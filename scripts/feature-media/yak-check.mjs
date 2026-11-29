@@ -30,8 +30,9 @@ function negativeControls() {
   rejects('outside viewport', () => panel.style.transform = 'translateX(-4000px)', () => panel.setAttribute('style', style));
   rejects('outside delivery crop', () => {}, () => {}, { crop: [0.8, 0, 0.2, 1] });
   rejects('unreadable image size', () => {}, () => {}, { minImageWidth: 2000 });
-  const reply = messages.find(m => m !== root), next = reply.nextSibling, parent = reply.parentElement;
-  rejects('missing thread reply', () => reply.remove(), () => parent.insertBefore(reply, next));
+  // The check needs two replies, so take away all but one however many the thread has.
+  const spare = messages.filter(m => m !== root).slice(1), parent = spare[0].parentElement, after = spare.at(-1).nextSibling;
+  rejects('missing thread reply', () => spare.forEach(m => m.remove()), () => spare.forEach(m => parent.insertBefore(m, after)));
   const list = root.parentElement, listStyle = list.getAttribute('style');
   rejects('scroll clipping', () => { list.style.height = '20px'; list.style.overflow = 'hidden'; }, () => { if (listStyle === null) list.removeAttribute('style'); else list.setAttribute('style', listStyle); });
   const saved = window.__yakMeme;
