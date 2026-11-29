@@ -2,12 +2,17 @@
 // (timeout 1800 node scripts/perf/bench.js ...), not under nice: builds run niced, and so does the
 // browser unless it is pinned to a few cores, where nice would measure the scheduler instead of the
 // game. It takes a render lock (a GPU slot, or the software lock) through with-render-lock.sh one
-// scene at a time, so CI render checks can run between scenes.
+// office at a time, so CI render checks can run between them.
 //
 // node scripts/perf/bench.js [--gpu|--software] [--scenes garage,floor,hq,music,late]
 //   [--quality low,high] [--runs 3] [--warmup 3] [--seconds 8] [--size 1280x720]
 //   [--cores 2 | --cpus 30-31] [--refs <git-ref>,<git-ref>] [--json out.json] [--profile]
 //   [--quiet [minutes]]
+// <office>-walk and <office>-seeas (garage, floor, hq) draw the same office from inside, with its
+// ceiling and clear window panes: walk mode turns full circle at the door, the middle and near each
+// corner, See as rides up to six people, one tour per recording. Their calls and triangles are the
+// tour's median (callsMax, trianglesMax in the JSON). With the office's overhead scene in the same
+// run, the views alternate run by run and each inside view gets a line comparing it with overhead.
 // --quiet holds a quiet window (scripts/lib/quiet.sh, at most two a day) from after the builds until
 // the last scene, for a clean baseline: new local CI and other software renders wait for it. It
 // fails with quiet.sh's reason when the window is refused or the machine doesn't drain. Results
@@ -118,7 +123,7 @@ const KEEP_PLAYING = `(() => {
   for (let i = 0; i < 12; i++) {
     const b = [...document.querySelectorAll('button')].find((x) => x.getClientRects().length && ['Got it', 'Onward'].includes(x.textContent.trim()));
     if (b) b.click();
-    else if (H.clock.busy) dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+    else if (H.clock.busy && (H.controls.renderer?.firstPerson?.mode() ?? 'off') === 'off') dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
     else break;
   }
 })()`;
@@ -160,6 +165,11 @@ const SCENE_DEFS = {
   'floor-preinternet': { query: 'mock=floor&eras&eraArt=preinternet', setup: PREINTERNET_PROPS },
   'hq-preinternet': { query: 'mock=hq&eras&eraArt=preinternet', setup: PREINTERNET_PROPS },
 };
+// The same office from inside: walk mode and See as.
+for (const office of ['garage', 'floor', 'hq']) {
+  SCENE_DEFS[`${office}-walk`] = { ...SCENE_DEFS[office], office, view: 'walk' };
+  SCENE_DEFS[`${office}-seeas`] = { ...SCENE_DEFS[office], office, view: 'seeAs' };
+}
 {
   const unknown = SCENES.filter((s) => !SCENE_DEFS[s]);
   if (unknown.length) { console.error(`perf: unknown scene ${unknown.join(', ')}; known: ${Object.keys(SCENE_DEFS).join(', ')}`); process.exit(2); }
@@ -230,15 +240,100 @@ function instrument() {
     const gl = document.getElementById('scene').getContext('webgl2');
     const px = new Uint8Array(4);
     r.render = (dt) => {
+      P.tour?.step();
       const t0 = performance.now();
       if (window.__PHASES) { P.inRender = true; P.openSeg(); }
       orig(dt);
       if (window.__PHASES) P.closeSeg(gl);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       if (P.on) P.render.push(performance.now() - t0);
+      if (P.on) P.tour?.check();
     };
     r.__perfWrapped = true;
   };
+}
+
+// Enters a first-person view and keeps it moving, one tour per recording: walk mode makes a full turn
+// at the door, the middle of the room and near each corner; See as rides up to six people in turn.
+// The ui's Walk button enters, so the HUD is hidden as it is for a player. Every stop is looked
+// through before this returns, so the ceiling, glass and shaders exist before the recording, and
+// each look's draw counts are read then: reading them walks the scene, which would cost frame time.
+async function startTour({ view, seconds }) {
+  const P = window.__perf;
+  const R = window.__HITL.controls.renderer;
+  const fp = R.firstPerson;
+  const frame = () => new Promise((ok) => requestAnimationFrame(ok));
+  const until = async (what, done) => {
+    const t0 = performance.now();
+    while (!done()) {
+      if (performance.now() - t0 > 60000) throw new Error(`first person: ${what}`);
+      await frame();
+    }
+  };
+  await until('the Walk button never entered walk mode', () => {
+    const b = document.querySelector('.fp-walk');
+    if (b && !b.hidden) b.click();
+    return fp.mode() === 'walk';
+  });
+  await until('no ceiling was built', () => !!R.scene.getObjectByName('ceiling'));
+  let stops;
+  if (view === 'walk') {
+    const lo = { x: Infinity, z: Infinity }, hi = { x: -Infinity, z: -Infinity };
+    R.scene.getObjectByName('ceiling').traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.computeBoundingBox();
+      for (const k of ['x', 'z']) { lo[k] = Math.min(lo[k], o.geometry.boundingBox.min[k]); hi[k] = Math.max(hi[k], o.geometry.boundingBox.max[k]); }
+    });
+    const at = (a, b) => ({ x: (lo.x + hi.x) / 2 + a * (hi.x - lo.x), z: (lo.z + hi.z) / 2 + b * (hi.z - lo.z) });
+    const { x, z } = fp.walker;
+    stops = [{ x, z }, at(0, 0), at(-0.35, -0.35), at(0.35, -0.35), at(0.35, 0.35), at(-0.35, 0.35)];
+  } else {
+    let ids = [];
+    await until('nobody can be seen through', () => (ids = window.__HITL.state.staff.map((p) => p.id).filter((id) => fp.seeAs(id))).length > 0);
+    const n = Math.min(6, ids.length);
+    stops = Array.from({ length: n }, (_, i) => ids[Math.floor((i * ids.length) / n)]);
+  }
+  let stop = -1, turned = 0, held = 0;
+  const T = {
+    at: null, start: performance.now(), calls: [], tris: [], stray: 0, stops: stops.length,
+    step() {
+      const u = (T.at ?? (performance.now() - T.start) / (seconds * 1000)) % 1;
+      const i = Math.floor(u * stops.length);
+      if (view === 'walk') {
+        if (i !== stop || fp.mode() !== 'walk') { fp.walk({ ...stops[i], yaw: 0 }); turned = 0; }
+        const yaw = (u * stops.length - i) * Math.PI * 2;
+        fp.input({ yaw: yaw - turned });
+        turned = yaw;
+      } else if (i !== stop || fp.mode() !== 'seeAs') {
+        // Someone who has left the office hands their turn to the next one who is in.
+        for (let k = 0; k < stops.length; k++) { held = (i + k) % stops.length; if (fp.seeAs(stops[held])) break; }
+      }
+      stop = i;
+    },
+    check() { if (fp.mode() !== view) T.stray++; },
+  };
+  P.tour = T;
+  const looks = stops.length * 8;
+  for (let i = 0; i < looks; i++) {
+    T.at = (i + 0.5) / looks;
+    await frame(); await frame();
+    const { calls, triangles } = R.perf;
+    T.calls.push(calls); T.tris.push(triangles);
+  }
+  T.at = null;
+  T.start = performance.now();
+}
+
+// What a first-person recording drew: its draw counts over the tour, and whether the ceiling and
+// the clear window panes were up.
+function tourReport() {
+  const T = window.__perf.tour;
+  let ceiling = false, panes = 0, clearPanes = 0;
+  window.__HITL.controls.renderer.scene.traverse((o) => {
+    if (o.name === 'ceiling' && o.visible) ceiling = true;
+    if (o.userData.painted) { panes++; if (o.material !== o.userData.painted) clearPanes++; }
+  });
+  return { calls: T.calls, tris: T.tris, stray: T.stray, stops: T.stops, ceiling, panes, clearPanes };
 }
 
 function bundleSizes(dir) {
@@ -311,9 +406,10 @@ async function measure(browser, b, scene, quality) {
   const cdp = await ctx.newCDPSession(page);
   let profile = null;
   try {
+    if (def.view) await page.evaluate(startTour, { view: def.view, seconds: SECONDS });
     await page.waitForTimeout(WARMUP * 1000);
     if (PROFILE) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
-    await page.evaluate(() => { window.__perf.on = true; });
+    await page.evaluate(() => { const P = window.__perf; if (P.tour) P.tour.start = performance.now(); P.on = true; });
     await page.waitForTimeout(SECONDS * 1000);
     await page.evaluate(() => { window.__perf.on = false; });
     if (PROFILE) profile = (await cdp.send('Profiler.stop')).profile;
@@ -329,18 +425,29 @@ async function measure(browser, b, scene, quality) {
       phases: [...P.phases].map(([k, e]) => [k, e.ms, e.draws]),
     };
   });
+  const tour = def.view ? await page.evaluate(tourReport) : null;
   await cdp.send('HeapProfiler.collectGarbage');
   const heap = await cdp.send('Runtime.getHeapUsage');
   const dom = await cdp.send('Memory.getDOMCounters');
   await ctx.close();
-  if (errors.length) throw new Error(`${b.label} ${scene}/${quality}: page errors: ${errors.slice(0, 3).join(' | ')}`);
+  const where = `${b.label} ${scene}/${quality}`;
+  if (errors.length) throw new Error(`${where}: page errors: ${errors.slice(0, 3).join(' | ')}`);
+  if (tour && (tour.stray || !tour.ceiling || tour.clearPanes < tour.panes)) {
+    throw new Error(`${where}: not a first-person recording: ${tour.stray} frame(s) outside ${def.view}, ceiling ${tour.ceiling ? 'up' : 'missing'}, ${tour.clearPanes}/${tour.panes} panes clear`);
+  }
   const gaps = raw.ts.slice(1).map((t, i) => t - raw.ts[i]);
   return {
     frames: raw.ts.length, p50: quantile(gaps, 0.5), p95: quantile(gaps, 0.95), cpu: median(raw.cpu), render: median(raw.render),
+    render95: quantile(raw.render, 0.95),
     calls: raw.info?.calls, triangles: raw.info?.triangles, geometries: raw.info?.geometries, textures: raw.info?.textures,
     programs: raw.info?.programs, meshes: raw.info?.meshes, heapMB: heap.usedSize / 2 ** 20, dom: dom.nodes,
     mutPerSec: raw.mutations / SECONDS, loadMs, profile: profile && selfTimes(profile),
     phases: PHASES ? raw.phases.map(([k, ms, d]) => ({ pass: k, ms: median(ms), draws: median(d), frames: ms.length })) : undefined,
+    // A first-person view's counts change with every look, so they are the tour's median and maximum.
+    ...(tour && {
+      calls: median(tour.calls), callsMax: Math.max(...tour.calls), triangles: median(tour.tris), trianglesMax: Math.max(...tour.tris),
+      stops: tour.stops, panes: tour.panes,
+    }),
   };
 }
 
@@ -365,6 +472,14 @@ function formatRow(label, key, r) {
   return `${label.padEnd(12)} ${key.padEnd(11)} p50 ${pad(f1(r.p50), 6)}  p95 ${pad(f1(r.p95), 6)}  cpu ${pad(f1(r.cpu), 5)}  render ${pad(f1(r.render), 6)}  best ${pad(f1(r.best), 6)}`
     + `  calls ${pad(r.calls, 4)}  tris ${pad(k(r.triangles), 5)}  meshes ${pad(r.meshes, 4)}  geo ${pad(r.geometries, 4)}  tex ${pad(r.textures, 3)}`
     + `  prog ${pad(r.programs, 3)}  heap ${pad(f1(r.heapMB), 5)}MB  dom ${pad(r.dom, 5)}  mut/s ${pad(f1(r.mutPerSec), 6)}`;
+}
+
+// A first-person view beside the overhead view of the same office: each timing as inside/overhead.
+function formatVersus(label, key, r, over) {
+  const ms = (m) => `${m.replace('render95', 'render p95')} ${f1(r[m])}/${f1(over[m])}ms x${(r[m] / over[m]).toFixed(2)}`;
+  const k = (x) => `${Math.round(x / 1000)}k`;
+  return `${label.padEnd(12)} ${key.padEnd(17)} vs overhead: ${['render', 'render95', 'p50', 'p95', 'cpu'].map(ms).join('  ')}`
+    + `  calls ${Math.round(r.calls)} (max ${Math.round(r.callsMax)})/${over.calls}  tris ${k(r.triangles)} (max ${k(r.trianglesMax)})/${k(over.triangles)}  clear pane meshes ${r.panes}`;
 }
 
 // Ref worktrees go away however the run ends, including timeout's SIGTERM and Ctrl-C.
@@ -404,42 +519,50 @@ for (const b of builds) {
   console.log(`build ${b.label.padEnd(12)}${PROFILE ? " (unminified)" : ""} js ${kb(b.bundle.js.raw)} (gz ${kb(b.bundle.js.gz)})  css ${kb(b.bundle.css.raw)} (gz ${kb(b.bundle.css.gz)})`
     + (b.late ? `  late: week ${b.late.week} stage ${b.late.stage} staff ${b.late.staff}${b.late.over ? ' (over)' : ''}` : ''));
 }
+// Scenes of one office (its overhead view and the views from inside) are measured together.
+const groups = Map.groupBy(SCENES, (s) => SCENE_DEFS[s].office ?? s);
 let exitCode = 0;
 try {
-  for (const scene of SCENES) {
+  for (const [office, scenes] of groups) {
     for (const quality of QUALITIES) {
-      const key = `${scene}/${quality}`;
-      const runs = new Map(builds.map((b) => [b, []]));
+      const runs = new Map(scenes.map((s) => [s, new Map(builds.map((b) => [b, []]))]));
       const release = await takeRenderLock();
-      // Alternate builds run by run (A B B A ...) so drift in machine load hits each build alike.
+      // Alternate views and builds run by run (A B B A ...) so drift in machine load hits each alike.
       try {
         for (let i = 0; i < RUNS; i++) {
-          for (const b of i % 2 ? [...builds].reverse() : builds) runs.get(b).push(await measure(browser, b, scene, quality));
+          const order = (xs) => (i % 2 ? [...xs].reverse() : xs);
+          for (const scene of order(scenes)) for (const b of order(builds)) runs.get(scene).get(b).push(await measure(browser, b, scene, quality));
         }
       } finally {
         release();
       }
-      for (const b of builds) {
-        const rs = runs.get(b);
-        const keys = Object.keys(rs[0]).filter((k) => typeof rs[0][k] === 'number');
-        const med = Object.fromEntries(keys.map((k) => [k, median(rs.map((r) => r[k]))]));
-        // The fastest run: other jobs on shared cores only ever add time, so it is the steadiest figure.
-        med.best = Math.min(...rs.map((r) => r.render));
-        med.load = +load();
-        if (quiet?.ended) med.quietEnded = 1;
-        b.scenes[key] = { ...med, spread: { p50: rs.map((r) => +r.p50.toFixed(2)), render: rs.map((r) => +r.render.toFixed(2)) } };
-        console.log(`${formatRow(b.label, key, med)}  load ${med.load}${med.quietEnded ? '  (after the quiet window)' : ''}`);
-        if (PHASES) {
-          for (const ph of rs[Math.floor(rs.length / 2)].phases) console.log(`  phase ${ph.pass.padEnd(14)} ${f1(ph.ms).padStart(8)}ms  draws ${String(ph.draws).padStart(4)}`);
-        }
-        if (PROFILE) {
-          const total = {};
-          for (const r of rs) for (const [k, ms] of Object.entries(r.profile)) total[k] = (total[k] ?? 0) + ms / rs.length;
-          const all = Object.values(total).reduce((a, x) => a + x, 0);
-          for (const [k, ms] of Object.entries(total).sort((a, c) => c[1] - a[1]).slice(0, 15)) {
-            console.log(`  prof ${(ms / SECONDS).toFixed(1).padStart(6)}ms/s ${((100 * ms) / all).toFixed(1).padStart(5)}%  ${k}`);
+      for (const scene of scenes) {
+        const key = `${scene}/${quality}`;
+        for (const b of builds) {
+          const rs = runs.get(scene).get(b);
+          const keys = Object.keys(rs[0]).filter((k) => typeof rs[0][k] === 'number');
+          const med = Object.fromEntries(keys.map((k) => [k, median(rs.map((r) => r[k]))]));
+          // The fastest run: other jobs on shared cores only ever add time, so it is the steadiest figure.
+          med.best = Math.min(...rs.map((r) => r.render));
+          med.load = +load();
+          if (quiet?.ended) med.quietEnded = 1;
+          b.scenes[key] = { ...med, spread: { p50: rs.map((r) => +r.p50.toFixed(2)), render: rs.map((r) => +r.render.toFixed(2)) } };
+          console.log(`${formatRow(b.label, key, med)}  load ${med.load}${med.quietEnded ? '  (after the quiet window)' : ''}`);
+          if (PHASES) {
+            for (const ph of rs[Math.floor(rs.length / 2)].phases) console.log(`  phase ${ph.pass.padEnd(14)} ${f1(ph.ms).padStart(8)}ms  draws ${String(ph.draws).padStart(4)}`);
+          }
+          if (PROFILE) {
+            const total = {};
+            for (const r of rs) for (const [k, ms] of Object.entries(r.profile)) total[k] = (total[k] ?? 0) + ms / rs.length;
+            const all = Object.values(total).reduce((a, x) => a + x, 0);
+            for (const [k, ms] of Object.entries(total).sort((a, c) => c[1] - a[1]).slice(0, 15)) {
+              console.log(`  prof ${(ms / SECONDS).toFixed(1).padStart(6)}ms/s ${((100 * ms) / all).toFixed(1).padStart(5)}%  ${k}`);
+            }
           }
         }
+      }
+      for (const scene of scenes.filter((s) => SCENE_DEFS[s].view && scenes.includes(office))) {
+        for (const b of builds) console.log(formatVersus(b.label, `${scene}/${quality}`, b.scenes[`${scene}/${quality}`], b.scenes[`${office}/${quality}`]));
       }
     }
   }
