@@ -562,23 +562,34 @@ function wallMatFor(L) {
 //   surface: the ceiling plane's colour; grid: a drop ceiling's 0.5 m grid bars in that colour.
 //   panels: [lamp colour, every n tiles, w, d] flat light panels in a frame (troffers when d > w).
 //   cans: [lamp colour, every n tiles] round recessed downlights, on a checker.
-//   ducts: [colour, every n rows] round ducts hung along x.
-//   strips: [lamp colour, every n rows, drop] linear lights hung along x.
+//   ribs: colour of a metal deck's ribs along z, every RIB_STEP.
+//   ducts: [colour, every n rows] round spiral-seamed ducts hung along x.
+//   strips: [lamp colour, every n rows, drop] linear lights in a dark housing, hung along x.
 //   slats: colour of timber baffles along z, four to a tile.
 //   beams: [colour, every n rows] timber beams along x.
 //   pendants: [shade colour, lamp colour, every n tiles, drop]; off: every other pendant is dark.
-// Low keeps the surface and the lights and leaves out the grid, ducts, slats, beams and cords.
+// The garage has its own (GARAGE_CEILING): plywood on exposed rafters, its lamps where its room lights
+// are, and the door opener's rails. Runs stop short of columns and of furniture tall enough to reach
+// them; a pendant over tall furniture hangs shorter, or not at all when it can't clear it.
+// Low keeps the surface, the lights with their cords, and the garage rafters, and leaves out the rest.
 const CEILINGS = {
   preinternet: { surface: 'ceiling_tile_aged', grid: 'ceiling_grid_aged', panels: ['lamp_cool', 2, 0.5, 1.0] },
-  dotcom: { surface: 'ceiling_deck', ducts: ['metal_soft', 4], pendants: ['ceiling_shade_pop', 'lamp_warm', 3, 0.45] },
-  'dotcom-bust': { surface: 'ceiling_deck', ducts: ['metal_soft', 4], pendants: ['ceiling_shade_pop', 'lamp_warm', 3, 0.45], off: true },
+  dotcom: { surface: 'ceiling_deck', ribs: 'ceiling_deck_rib', ducts: ['metal_soft', 4], pendants: ['ceiling_shade_pop', 'lamp_warm', 3, 0.45] },
+  'dotcom-bust': { surface: 'ceiling_deck', ribs: 'ceiling_deck_rib', ducts: ['metal_soft', 4], pendants: ['ceiling_shade_pop', 'lamp_warm', 3, 0.45], off: true },
   web2: { surface: 'ceiling_plaster', cans: ['lamp_warm', 2] },
   classic: { surface: 'ceiling_tile', grid: 'ceiling_grid', panels: ['lamp_warm', 3, 0.62, 0.62] },
-  chatgbt: { surface: 'ceiling_deck', ducts: ['metal_dark', 4], strips: ['lamp_cool', 2, 0.25] },
+  chatgbt: { surface: 'ceiling_deck_black', ribs: 'ceiling_deck', ducts: ['metal_soft', 4], strips: ['lamp_cool', 2, 0.25] },
   agents: { surface: 'ceiling_deck', slats: 'wood_light', strips: ['screen_cyan', 3, 0.2] },
   consolidation: { surface: 'ceiling_tile_grey', grid: 'ceiling_grid_grey', panels: ['lamp_cool', 4, 0.62, 0.62] },
   plateau: { surface: 'ceiling_plaster_warm', beams: ['wood_honey', 2], pendants: ['pot_terracotta', 'lamp_warm', 3, 0.4] },
 };
+// The garage: rafters every RAFTER_STEP along z; bare bulbs before the 2000s, a hung shop light after.
+const GARAGE_CEILING = { surface: 'ceiling_plywood', rafters: 'ceiling_joist' };
+const GARAGE_BULB_ERAS = new Set(['preinternet', 'dotcom', 'dotcom-bust']);
+const RAFTER_STEP = 0.6;
+const RIB_STEP = 0.3;
+const CEILING_CLEAR = 0.1;       // gap kept between a hung fixture and the furniture under it
+const COLUMN_HALF = 0.19;        // a column's half width at its cap
 const CEILING_GLOW = 0.55;       // the ceiling's own light, standing in for light bounced up off the room
 const CEILING_LAMP = 1.8;        // the lights' glow
 const CEILING_STRIP = 0.6;       // of that, for strip lights, which bloom along their whole length
@@ -594,25 +605,57 @@ function cgeo(key, make) {
   if (!g) ceilingGeo.set(key, (g = make()));
   return g;
 }
-function buildCeiling(L, low, eraId = 'classic') {
-  const spec = CEILINGS[eraId] ?? CEILINGS.classic;
+// L: the stage layout; garage: draw the garage's own ceiling; columns: [{ x, z }] structural columns;
+// furniture: [{ x0, x1, z0, z1, top }] world boxes of placed items.
+export function buildCeiling(L, low, eraId = 'classic', { garage = false, columns = [], furniture = [] } = {}) {
+  const spec = garage ? GARAGE_CEILING : CEILINGS[eraId] ?? CEILINGS.classic;
   const g = new THREE.Group();
   g.name = 'ceiling';
-  const y = L.wallH;
+  const y = L.wallH, W2 = L.W / 2, D2 = L.D / 2;
   const decks = L.extras?.decks ?? [];
   const open = (x, z) => decks.some((d) => x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1);
+  // Everything a fixture must not pass through: columns and open decks reach the ceiling.
+  const blocks = [
+    ...columns.map((c) => ({ x0: c.x - COLUMN_HALF, x1: c.x + COLUMN_HALF, z0: c.z - COLUMN_HALF, z1: c.z + COLUMN_HALF, top: Infinity })),
+    ...decks.map((d) => ({ ...d, top: Infinity })),
+    ...furniture,
+  ];
+  // The top of whatever stands under a footprint (-Infinity for nothing).
+  const under = (x0, x1, z0, z1) => blocks.reduce((t, b) => (b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1 ? Math.max(t, b.top) : t), -Infinity);
+  // The pieces of a run from a0 to a1 along `axis` ('x' or 'z'), c0..c1 across it, whose underside is at
+  // `bottom`, left once everything reaching within `clear` of that underside is cut out, 5 cm wide.
+  const runs = (axis, a0, a1, c0, c1, bottom, clear = CEILING_CLEAR) => {
+    let out = [[a0, a1]];
+    for (const b of blocks) {
+      if (b.top <= bottom - clear) continue;
+      const [s0, s1, d0, d1] = axis === 'x' ? [b.x0, b.x1, b.z0, b.z1] : [b.z0, b.z1, b.x0, b.x1];
+      if (d1 <= c0 || d0 >= c1) continue;
+      out = out.flatMap(([s, e]) => (s1 + 0.05 <= s || s0 - 0.05 >= e ? [[s, e]] : [[s, Math.min(e, s0 - 0.05)], [Math.max(s, s1 + 0.05), e]]));
+      out = out.filter(([s, e]) => e - s > 0.06);
+    }
+    return out;
+  };
   const flat = { cast: false, receive: false };
   const add = (geo, m, x, yy, z) => g.add(mesh(geo, m, x, yy, z, flat));
+  // A unit-length piece stretched from s to e along `axis`, centred on `c` across it.
+  const span = (geo, m, axis, s, e, yy, c) => {
+    const o = mesh(geo, m, axis === 'x' ? (s + e) / 2 : c, yy, axis === 'x' ? c : (s + e) / 2, flat);
+    o.scale[axis] = e - s;
+    g.add(o);
+  };
   const tile = cgeo('tile', () => new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2));
   const barX = cgeo('barX', () => new THREE.BoxGeometry(1, 0.01, 0.024)), barZ = cgeo('barZ', () => new THREE.BoxGeometry(0.024, 0.01, 1));
   const lit = (name, k = 1) => glow(name, CEILING_LAMP * k);
+  const cord = cgeo('cord', () => new THREE.CylinderGeometry(0.007, 0.007, 1, 4));
+  const hang = (x, z, top, bottom) => { const o = mesh(cord, ceilingMat('metal_dark'), x, (top + bottom) / 2, z, flat); o.scale.y = top - bottom; g.add(o); };
   for (let i = 0; i < L.grid.w; i++) {
     for (let k = 0; k < L.grid.h; k++) {
-      const x = -L.W / 2 + i + 0.5, z = -L.D / 2 + k + 0.5;
+      const x = -W2 + i + 0.5, z = -D2 + k + 0.5;
       if (open(x, z)) continue;
       add(tile, ceilingMat(spec.surface), x, y, z);
+      const column = under(x - 0.05, x + 0.05, z - 0.05, z + 0.05) === Infinity;
       let lamp = false;
-      if (spec.panels) {
+      if (spec.panels && !column) {
         const [c, n, w, d] = spec.panels;
         if (i % n === 1 && k % n === 1) {
           lamp = true;
@@ -620,46 +663,139 @@ function buildCeiling(L, low, eraId = 'classic') {
           add(cgeo(`panel${w},${d}`, () => new THREE.BoxGeometry(w, 0.02, d)), lit(c), x, y - 0.012, z);
         }
       }
-      if (spec.cans && i % spec.cans[1] === k % 2) {
+      if (spec.cans && !column && i % spec.cans[1] === k % 2) {
         add(cgeo('can', () => new THREE.CylinderGeometry(0.09, 0.09, 0.012, 16)), lit(spec.cans[0]), x, y - 0.006, z);
       }
-      if (spec.strips && k % spec.strips[1] === 1) {
-        const [c, , drop] = spec.strips;
-        add(cgeo('strip', () => new THREE.BoxGeometry(1, 0.035, 0.07)), lit(c, CEILING_STRIP), x, y - drop, z);
-        if (!low && i % 2 === 0) add(cgeo(`hang${drop}`, () => new THREE.CylinderGeometry(0.006, 0.006, drop, 4)), ceilingMat('metal_dark'), x, y - drop / 2, z);
-      }
       if (spec.pendants && i % spec.pendants[2] === 1 && k % spec.pendants[2] === 1) {
-        const [shade, c, , drop] = spec.pendants;
+        // Hung shorter over tall furniture, and left out where even a short drop wouldn't clear it.
+        const [shade, c, , want] = spec.pendants;
         const n = spec.pendants[2];
-        const dark = spec.off && (Math.floor(i / n) + Math.floor(k / n)) % 2 === 1;
-        add(cgeo('shade', () => new THREE.CylinderGeometry(0.07, 0.17, 0.14, 16, 1, true)), ceilingMat(shade), x, y - drop, z);
-        add(cgeo('bulb', () => new THREE.CylinderGeometry(0.11, 0.11, 0.01, 16)), dark ? ceilingMat('screen_off') : lit(c), x, y - drop - 0.05, z);
-        if (!low) add(cgeo(`cord${drop}`, () => new THREE.CylinderGeometry(0.008, 0.008, drop, 4)), ceilingMat('metal_dark'), x, y - drop / 2 + 0.035, z);
+        const drop = Math.min(want, y - under(x - 0.17, x + 0.17, z - 0.17, z + 0.17) - CEILING_CLEAR - 0.08);
+        if (drop >= 0.12) {
+          const dark = spec.off && (Math.floor(i / n) + Math.floor(k / n)) % 2 === 1;
+          add(cgeo('shade', () => new THREE.CylinderGeometry(0.07, 0.17, 0.14, 16, 1, true)), ceilingMat(shade), x, y - drop, z);
+          add(cgeo('bulb', () => new THREE.CylinderGeometry(0.11, 0.11, 0.01, 16)), dark ? ceilingMat('screen_off') : lit(c), x, y - drop - 0.05, z);
+          hang(x, z, y, y - drop + 0.07);
+        }
       }
       if (low) continue;
       if (spec.grid) {
         // Tiles of 0.5 m: bars on this tile's edges, and through its middle unless a lamp sits there.
         for (const d of lamp ? [-0.5] : [-0.5, 0]) {
-          add(barX, ceilingMat(spec.grid), x, y - 0.005, z + d);
-          add(barZ, ceilingMat(spec.grid), x + d, y - 0.005, z);
+          for (const [s, e] of runs('x', x - 0.5, x + 0.5, z + d - 0.012, z + d + 0.012, y - 0.01, 0)) span(barX, ceilingMat(spec.grid), 'x', s, e, y - 0.005, z + d);
+          for (const [s, e] of runs('z', z - 0.5, z + 0.5, x + d - 0.012, x + d + 0.012, y - 0.01, 0)) span(barZ, ceilingMat(spec.grid), 'z', s, e, y - 0.005, x + d);
         }
-      }
-      if (spec.ducts && k % spec.ducts[1] === 2) {
-        add(cgeo('duct', () => new THREE.CylinderGeometry(0.15, 0.15, 1, 14, 1, true).rotateZ(Math.PI / 2)), ceilingMat(spec.ducts[0]), x, y - 0.26, z - 0.5);
-      }
-      if (spec.slats) {
-        for (const d of [-0.375, -0.125, 0.125, 0.375]) add(cgeo('slat', () => new THREE.BoxGeometry(0.06, 0.16, 1)), ceilingMat(spec.slats), x + d, y - 0.08, z);
-      }
-      if (spec.beams && k % spec.beams[1] === 0) {
-        add(cgeo('beam', () => new THREE.BoxGeometry(1, 0.18, 0.14)), ceilingMat(spec.beams[0]), x, y - 0.09, z - 0.5);
       }
     }
   }
+  // Runs the length or width of the room, laid out by row (along x) or by line (along z).
+  if (spec.strips) {
+    const [c, n, drop] = spec.strips;
+    const body = cgeo('stripBody', () => new THREE.BoxGeometry(1, 0.04, 0.09)), lens = cgeo('stripLens', () => new THREE.BoxGeometry(1, 0.012, 0.06));
+    for (let k = 1; k < L.grid.h; k += n) {
+      const z = -D2 + k + 0.5, b = y - drop - 0.026;
+      for (const [s, e] of runs('x', -W2 + 0.15, W2 - 0.15, z - 0.05, z + 0.05, b)) {
+        span(body, ceilingMat('metal_dark'), 'x', s, e, y - drop, z);
+        span(lens, lit(c, CEILING_STRIP), 'x', s + 0.02, e - 0.02, b + 0.006, z);
+        const hangers = Math.max(2, Math.round((e - s) / 2) + 1);
+        for (let h = 0; h < hangers; h++) hang(s + 0.15 + (e - s - 0.3) * h / (hangers - 1), z, y, y - drop + 0.02);
+      }
+    }
+  }
+  if (spec.rafters) {
+    for (let x = -W2 + RAFTER_STEP / 2; x < W2; x += RAFTER_STEP) {
+      for (const [s, e] of runs('z', -D2, D2, x - 0.03, x + 0.03, y - 0.16, 0)) span(cgeo('rafter', () => new THREE.BoxGeometry(0.05, 0.16, 1)), ceilingMat(spec.rafters), 'z', s, e, y - 0.08, x);
+    }
+  }
+  if (garage) garageFixtures(g, L, low, eraId, { under, hang, lit, add, span, runs });
+  if (low) return finishCeiling(g, low, eraId);
+  if (spec.ribs) {
+    for (let x = -W2 + RIB_STEP / 2; x < W2; x += RIB_STEP) {
+      for (const [s, e] of runs('z', -D2, D2, x - 0.04, x + 0.04, y - 0.04, 0)) span(cgeo('rib', () => new THREE.BoxGeometry(0.08, 0.04, 1)), ceilingMat(spec.ribs), 'z', s, e, y - 0.02, x);
+    }
+  }
+  if (spec.ducts) {
+    const [c, n] = spec.ducts;
+    const duct = cgeo('duct', () => new THREE.CylinderGeometry(0.15, 0.15, 1, 14, 1, true).rotateZ(Math.PI / 2));
+    const seam = cgeo('ductSeam', () => new THREE.CylinderGeometry(0.157, 0.157, 0.03, 14).rotateZ(Math.PI / 2));
+    for (let k = 2; k < L.grid.h; k += n) {
+      const z = -D2 + k, cy = y - 0.26;
+      for (const [s, e] of runs('x', -W2, W2, z - 0.16, z + 0.16, cy - 0.16)) {
+        span(duct, ceilingMat(c), 'x', s, e, cy, z);
+        for (let sx = s + 0.02; sx < e; sx += 0.75) add(seam, ceilingMat(c), sx, cy, z);
+        add(seam, ceilingMat(c), e - 0.02, cy, z);
+        for (let hx = s + 0.4; hx < e - 0.2; hx += 1.5) hang(hx, z, y, cy + 0.15);
+      }
+    }
+  }
+  if (spec.slats) {
+    for (let x = -W2 + 0.125; x < W2; x += 0.25) {
+      for (const [s, e] of runs('z', -D2, D2, x - 0.03, x + 0.03, y - 0.16)) span(cgeo('slat', () => new THREE.BoxGeometry(0.06, 0.16, 1)), ceilingMat(spec.slats), 'z', s, e, y - 0.08, x);
+    }
+  }
+  if (spec.beams) {
+    const [c, n] = spec.beams;
+    for (let k = 0; k < L.grid.h; k += n) {
+      const z = -D2 + k;
+      for (const [s, e] of runs('x', -W2, W2, z - 0.07, z + 0.07, y - 0.18)) span(cgeo('beam', () => new THREE.BoxGeometry(1, 0.18, 0.14)), ceilingMat(c), 'x', s, e, y - 0.09, z);
+    }
+  }
+  return finishCeiling(g, low, eraId);
+}
+
+function finishCeiling(g, low, eraId) {
   const merged = mergeStatic(g);
   merged.name = 'ceiling';
   merged.userData.low = low;
   merged.userData.era = eraId;
   return merged;
+}
+
+// The garage's lamps, one at each of its room lights, and (not on Low) the rails a garage door opener
+// runs on, from the door into the room.
+function garageFixtures(g, L, low, eraId, { under, hang, lit, add, span, runs }) {
+  const y = L.wallH;
+  const bulbs = GARAGE_BULB_ERAS.has(eraId);
+  for (const l of L.lights ?? []) {
+    if (bulbs) {
+      // A bare bulb in a porcelain holder, with its pull chain.
+      if (under(l.x - 0.08, l.x + 0.08, l.z - 0.08, l.z + 0.08) > y - 0.3 - CEILING_CLEAR) continue;
+      add(cgeo('bulbBase', () => new THREE.CylinderGeometry(0.05, 0.065, 0.06, 12)), ceilingMat('plastic_white'), l.x, y - 0.03, l.z);
+      add(cgeo('bulbGlass', () => new THREE.SphereGeometry(0.055, 12, 10)), lit('lamp_warm'), l.x, y - 0.11, l.z);
+      hang(l.x + 0.035, l.z, y - 0.05, y - 0.3);
+    } else {
+      // A twin-tube shop light hung on two chains, its housing across x.
+      const top = under(l.x - 0.62, l.x + 0.62, l.z - 0.1, l.z + 0.1);
+      const drop = Math.min(0.28, y - top - CEILING_CLEAR - 0.05);
+      if (drop < 0.08) continue;
+      add(cgeo('shopBody', () => new THREE.BoxGeometry(1.2, 0.04, 0.18)), ceilingMat('plastic_white'), l.x, y - drop, l.z);
+      for (const dz of [-0.045, 0.045]) add(cgeo('shopTube', () => new THREE.CylinderGeometry(0.016, 0.016, 1.12, 8).rotateZ(Math.PI / 2)), lit('lamp_cool', 0.8), l.x, y - drop - 0.03, l.z + dz);
+      for (const dx of [-0.45, 0.45]) hang(l.x + dx, l.z, y, y - drop + 0.02);
+    }
+  }
+  if (low) return;
+  const door = L.openings.find((o) => o.kind === 'garage');
+  if (!door || (door.wall !== 'x' && door.wall !== 'px')) return;
+  // Along x from the door's wall; `at` is the door's centre along that wall.
+  const inward = door.wall === 'x' ? 1 : -1, x0 = -inward * L.W / 2;
+  const rail = cgeo('doorRail', () => new THREE.BoxGeometry(1, 0.06, 0.04));
+  const rx = (d) => x0 + inward * d;
+  const along = (d0, d1) => [Math.min(rx(d0), rx(d1)), Math.max(rx(d0), rx(d1))];
+  for (const side of [-1, 1]) {
+    const z = door.at + side * (door.width / 2 + 0.03), yr = door.top + 0.12;
+    for (const [s, e] of runs('x', ...along(0.05, 2.3), z - 0.02, z + 0.02, yr - 0.03)) {
+      span(rail, ceilingMat('metal_soft'), 'x', s, e, yr, z);
+      hang(inward > 0 ? e - 0.1 : s + 0.1, z, y, yr + 0.03);
+    }
+  }
+  // The opener is left out whole when anything tall stands under its rail or motor.
+  const yo = y - 0.22;
+  const clear = runs('x', ...along(0.1, 2.92), door.at - 0.15, door.at + 0.15, yo - 0.11);
+  if (clear.length !== 1 || clear[0][1] - clear[0][0] < 2.81) return;
+  span(cgeo('openerRail', () => new THREE.BoxGeometry(1, 0.035, 0.05)), ceilingMat('metal_soft'), 'x', ...along(0.1, 2.6), yo, door.at);
+  add(cgeo('opener', () => new THREE.BoxGeometry(0.34, 0.16, 0.3)), ceilingMat('plastic_white'), rx(2.75), yo - 0.02, door.at);
+  add(cgeo('openerLens', () => new THREE.BoxGeometry(0.2, 0.012, 0.16)), lit('lamp_warm', 0.5), rx(2.75), yo - 0.105, door.at);
+  for (const d of [0.3, 2.75]) hang(rx(d), door.at, y, yo + (d > 1 ? 0.06 : 0.02));
 }
 
 // HQ expansion dressing (layout.js extras): the annex's carpet, the terrace deck with string lights,
@@ -919,6 +1055,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
   const dying = [];
   let dust = null;
   let deskSeed = 0;
+  let furnitureRev = 0;          // bumped whenever placed furniture changes shape or position
   let era = 'classic';
   let artEra = era;
   const lampMat = paletteMaterial('pal_lamp');
@@ -1081,6 +1218,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
       dirty = true;
     }
     if (dirty) {
+      furnitureRev++;
       dropBatch(); refresh();
       const key = blockKey;
       wallBlockers();
@@ -1235,7 +1373,21 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
       if (old.desk) e.desk = { ...old.desk, screen: e.obj.userData.screen, obj: e.obj, sign: null, screenKind: null, role: undefined };
       placed.set(old.id, e);
     }
-    if (n) { dropBatch(); refresh(); }
+    if (n) { furnitureRev++; dropBatch(); refresh(); }
+  }
+
+  // World boxes of the placed furniture at rest, for the ceiling to hang its fixtures clear of.
+  function furnitureBoxes() {
+    const out = [];
+    for (const e of placed.values()) {
+      const b = localBox(e), t = e.target;
+      const [x0, x1, z0, z1] = [
+        [b.min.x, b.max.x, b.min.z, b.max.z], [b.min.z, b.max.z, -b.max.x, -b.min.x],
+        [-b.max.x, -b.min.x, -b.max.z, -b.min.z], [-b.max.z, -b.min.z, b.min.x, b.max.x],
+      ][Math.round(t.rotY / (Math.PI / 2)) & 3];
+      out.push({ x0: t.x + x0, x1: t.x + x1, z0: t.z + z0, z1: t.z + z1, top: b.max.y });
+    }
+    return out;
   }
 
   function updatePoster() {
@@ -1395,12 +1547,14 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
       const [ox, oz] = OUTWARD[key];
       cur.walls[key].visible = inside || ox * camDir.x + oz * camDir.y < 0.2;
     }
-    // The era's ceiling exists once someone first looks from inside, and is rebuilt when the era or
-    // the quality setting changes while it shows.
+    // The era's ceiling exists once someone first looks from inside, and is rebuilt when the era, the
+    // quality setting or the furniture under it changes while it shows (once an era's refit is done).
     const roofEra = eraArtActive() && CEILINGS[artEra] ? artEra : era;
-    if (inside && (!cur.ceiling || cur.ceiling.userData.low !== low() || cur.ceiling.userData.era !== roofEra)) {
+    const c = cur.ceiling?.userData;
+    if (inside && (!c || c.low !== low() || c.era !== roofEra || (c.rev !== furnitureRev && !eraQueue.length))) {
       if (cur.ceiling) { cur.ceiling.removeFromParent(); cur.ceiling.traverse((o) => { if (o.isMesh && o.geometry.userData.merged) o.geometry.dispose(); }); }
-      cur.ceiling = buildCeiling(cur.L, low(), roofEra);
+      cur.ceiling = buildCeiling(cur.L, low(), roofEra, { garage: cur.stage === 0, columns: cur.columns, furniture: furnitureBoxes() });
+      cur.ceiling.userData.rev = furnitureRev;
       cur.root.add(cur.ceiling);
     }
     if (cur.ceiling) cur.ceiling.visible = inside;
