@@ -9,7 +9,7 @@ const SCRIPT = resolve(__dirname, '../../scripts/tools/test-order.mjs');
 const root = '/repo';
 const spec = (path) => ({ moduleId: `${root}/${path}`, project: { name: '', config: { sequence: { groupOrder: 0 }, isolate: true } } });
 // No duration cache, as on a fresh tree.
-const ctx = { config: { root, shard: null }, cache: { getFileTestResults: () => undefined, getFileStats: () => undefined } };
+const ctx = { config: { root, shard: null }, cache: { getTestSpecificationResult: () => undefined } };
 
 // The longest and shortest files on the live list, so the cases follow it as it is refreshed.
 const listed = Object.keys(DURATIONS).sort((a, b) => DURATIONS[b] - DURATIONS[a]);
