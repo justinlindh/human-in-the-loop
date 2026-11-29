@@ -61,9 +61,12 @@ jobs:
       # semantic-release releases from a configured branch it is on the tip of, and main may have moved past
       # the tested commit. So the tested commit becomes the `release` branch and is released from there.
       - name: Make the tested commit the release branch
-        run: |
-          git checkout -B release
-          git push --force origin release
+        run: git checkout -B release
+      # Only a real release moves the remote branch. A dry run needs it only to be behind the commit; for a
+      # commit older than the branch, semantic-release says the local branch is behind and computes nothing.
+      - name: Move the remote release branch to it
+        if: ${{ !inputs.dry_run }}
+        run: git push --force origin release
       - name: semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
