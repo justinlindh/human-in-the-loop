@@ -1,12 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { buildCeiling, STRIP_MIN } from './office.js';
+import { buildCeiling } from './office.js';
 import { stageLayout, tileCenter } from './layout.js';
 
 // The ceiling comes back unmerged, so strip bodies and hangers can be found by their geometry.
 vi.mock('./prims.js', async (importOriginal) => ({ ...(await importOriginal()), mergeStatic: (g) => g }));
 
-// A narrow tall item swept along a strip row in 10 cm steps cuts the strip into pieces. Every piece is
-// at least STRIP_MIN long, and every hanger that reaches strip height sits over a piece.
+// A narrow tall item swept along a strip row in 10 cm steps cuts the strip into pieces. No piece is a
+// stub shorter than STUB, and every hanger that reaches strip height sits over a piece.
+const STUB = 0.3;
 describe('first-person strip lights', () => {
   for (const [stage, era, row, drop] of [[1, 'chatgbt', 1, 0.25], [2, 'chatgbt', 3, 0.25], [1, 'agents', 1, 0.2], [2, 'agents', 4, 0.2]]) {
     it(`stage ${stage} ${era}: no stubs, and every hanger holds a piece`, () => {
@@ -25,7 +26,7 @@ describe('first-person strip lights', () => {
         });
         pieces += bodies.length;
         hangers += cords.length;
-        for (const [s, e] of bodies) expect(e - s, `piece ${s}..${e} with the item at ${x}`).toBeGreaterThanOrEqual(STRIP_MIN - 1e-9);
+        for (const [s, e] of bodies) expect(e - s, `piece ${s}..${e} with the item at ${x}`).toBeGreaterThanOrEqual(STUB);
         for (const hx of cords) expect(bodies.some(([s, e]) => hx >= s && hx <= e), `hanger at ${hx} with the item at ${x}`).toBe(true);
       }
       expect(pieces).toBeGreaterThan(0);
