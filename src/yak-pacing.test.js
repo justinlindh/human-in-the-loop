@@ -127,6 +127,38 @@ it('keeps flavour posts 20 s apart under quietYak and as today with it off', () 
   } finally { B.pacing = saved; }
 });
 
+// Which second each queued message shows on, stepping one second at a time.
+const shownAt = (p, seconds = 40) => {
+  const at = {};
+  for (let t = 1; t <= seconds; t++) for (const e of p.step(1, true)) at[e.id] = t;
+  return at;
+};
+const readingGap = B.yakMinGapSeconds;
+
+it('shows replies to the player\'s post at reading speed under quietYak, and still holds flavour 20 s', () => {
+  B.pacing = { ...savedPacing, quietYak: true };
+  const p = createYakPacer(); p.enqueue([msg('before')]); p.step(0, true);
+  p.step(1, true);
+  p.enqueue([msg('post')], { urgentIds: new Set(['post']) });
+  p.enqueue([msg('flavour'), msg('r1', { replyTo: 'post' }), msg('r2', { replyTo: 'post' })]);
+  expect(shownAt(p)).toEqual({ r1: readingGap, r2: 2 * readingGap, flavour: B.attention.yakGap });
+});
+
+it('lets no priority post shorten the quiet gap between flavour posts', () => {
+  B.pacing = { ...savedPacing, quietYak: true };
+  const p = createYakPacer(); p.enqueue([msg('a'), msg('b')]);
+  expect(p.step(0, true).map(e => e.id)).toEqual(['a']);
+  p.enqueue([msg('win', { channel: 'wins' })]);
+  expect(shownAt(p)).toEqual({ win: readingGap, b: B.attention.yakGap });
+});
+
+it('takes a flavour parent along at reading speed when a priority reply pulls it forward', () => {
+  B.pacing = { ...savedPacing, quietYak: true };
+  const p = createYakPacer(); p.enqueue([msg('first')]); p.step(0, true);
+  p.enqueue([msg('root'), msg('reply', { replyTo: 'root', important: true }), msg('after')]);
+  expect(shownAt(p)).toEqual({ root: readingGap, reply: 2 * readingGap, after: readingGap + B.attention.yakGap });
+});
+
 it('paces Yak chats through the Yak pacer, as the game does', () => {
   const frame = 0.1;
   const { metrics, timeline } = simulatePacing({ seed: 3, minutes: 12, frame });
