@@ -47,7 +47,7 @@ if (realAt >= 0) {
     const wt = join(work, `rev-${name}`);
     execFileSync('git', ['-C', repoDir, 'worktree', 'add', '--detach', '-q', wt, ref], { stdio: 'inherit' });
     try {
-      // The repository's checkout hook already links node_modules into a new worktree.
+      // The checkout hook gives a new worktree node_modules when the revision's lockfile matches.
       if (!existsSync(join(wt, 'node_modules'))) execFileSync('ln', ['-s', join(repoDir, 'node_modules'), join(wt, 'node_modules')]);
       mkdirSync(join(wt, 'scripts/pwa'), { recursive: true });
       mkdirSync(join(wt, 'public/pwa'), { recursive: true });

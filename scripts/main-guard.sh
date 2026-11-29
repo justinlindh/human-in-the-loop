@@ -177,7 +177,7 @@ gate() {
   fi
   if cmp -s "$REPO/package-lock.json" "$WT/package-lock.json" && [ -d "$REPO/node_modules" ] && [ ! -L "$REPO/node_modules" ] \
     && (cd "$REPO" && npm ls --depth=0 >/dev/null 2>&1); then
-    ln -s "$REPO/node_modules" "$WT/node_modules"
+    [ -e "$WT/node_modules" ] || ln -s "$REPO/node_modules" "$WT/node_modules"
   fi
   summary="$STATE/$cs.md"; out="$STATE/strict-$cs"; mkdir -p "$out"
   yield
@@ -306,7 +306,7 @@ if [ $(( now - $(cat "$STATE/perf-at" 2>/dev/null || echo 0) )) -ge "$PERF_EVERY
   yield
   WT="$ROOT/main-guard-perf-$short-$$"
   if git -C "$REPO" worktree add -q --detach "$WT" "$sha"; then
-    [ -d "$REPO/node_modules" ] && [ ! -L "$REPO/node_modules" ] && ln -s "$REPO/node_modules" "$WT/node_modules"
+    [ -d "$REPO/node_modules" ] && [ ! -L "$REPO/node_modules" ] && [ ! -e "$WT/node_modules" ] && ln -s "$REPO/node_modules" "$WT/node_modules"
     summary=""; out=""
     run "${MAIN_GUARD_PERF:-}" "$STATE/$short.perf.log" bash -c "timeout 1200 node scripts/perf/bench.js --software --cores 2 --quality low --scenes garage,floor --runs 3 --seconds 5 --refs '$sha^1,$sha' --json '$STATE/$short.perf.json' > '$STATE/$short.perf.txt' 2>&1; node scripts/perf/budget.js '$STATE/$short.perf.json'"
     perf_rc=$?

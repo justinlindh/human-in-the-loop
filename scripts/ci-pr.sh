@@ -241,7 +241,7 @@ fi
 # merge would land on (GitHub's merge ref can lag behind main).
 git -C "$REPO" fetch -q origin "$base"
 git -C "$REPO" worktree add -q --detach "$WT" "origin/$base"
-if ! git -C "$WT" -c user.name=ci -c user.email=ci@localhost merge -q --no-edit "refs/ci/pr-$pr/head" >/dev/null 2>&1; then
+if ! git -C "$WT" -c user.name=ci -c user.email=ci@localhost -c core.hooksPath=/dev/null merge -q --no-edit "refs/ci/pr-$pr/head" >/dev/null 2>&1; then
   files="$(git -C "$WT" diff --name-only --diff-filter=U | sed 's/^/- `/; s/$/`/')"
   body="$(mktemp)"
   printf '### Local CI: FAIL\n\nHead `%s` does not merge cleanly into `%s`. Conflicting files:\n\n%s\n' "${head:0:7}" "$base" "$files" >"$body"
@@ -258,15 +258,17 @@ fi
 base_sha="$(git -C "$REPO" rev-parse --short "origin/$base")"
 what="merged into $base at $base_sha"
 sha="$(git -C "$WT" rev-parse --short HEAD)"
-# Same lockfile as this checkout and a real, complete install there: share it; otherwise
-# ci-local installs clean.
+# Same lockfile as this checkout and a real, complete install there: use it (the checkout hook may
+# have copied it in already); otherwise drop what the base's checkout got, and ci-local installs clean.
 if cmp -s "$REPO/package-lock.json" "$WT/package-lock.json" && [ -d "$REPO/node_modules" ] && [ ! -L "$REPO/node_modules" ] \
   && (cd "$REPO" && npm ls --depth=0 >/dev/null 2>&1); then
-  ln -s "$REPO/node_modules" "$WT/node_modules"
+  [ -e "$WT/node_modules" ] || ln -s "$REPO/node_modules" "$WT/node_modules"
+else
+  rm -rf "$WT/node_modules"
 fi
 # main's self-tests run from the base worktree and import packages (playwright): they resolve them
 # from the tree under test's install, which ci-local makes before any test runs.
-[ -e "$TOOLS/node_modules" ] || ln -s "$WT/node_modules" "$TOOLS/node_modules"
+rm -rf "$TOOLS/node_modules"; ln -s "$WT/node_modules" "$TOOLS/node_modules"
 
 # The gate is main's local CI (from the base worktree) run on the tree under test, so a PR can never
 # loosen the checks it is judged by. A PR that changes local CI itself (ci-local.sh, the scripts it
