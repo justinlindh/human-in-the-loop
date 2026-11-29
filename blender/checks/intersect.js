@@ -29,7 +29,7 @@ const AXES = [[new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0)], [UP, DO
 const bvhs = new WeakMap();
 function bvhOf(geo) {
   let b = bvhs.get(geo);
-  if (!b) { b = new MeshBVH(geo, { indirect: true, maxLeafSize: 8 }); bvhs.set(geo, b); }
+  if (!b) { b = new MeshBVH(geo, { indirect: true, targetLeafSize: 8 }); bvhs.set(geo, b); }
   return b;
 }
 
