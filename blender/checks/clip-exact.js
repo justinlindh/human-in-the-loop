@@ -10,7 +10,7 @@ import { MeshBVH, ExtendedTriangle } from 'three-mesh-bvh';
 const bvhs = new WeakMap();
 function bvhOf(geo) {
   let b = bvhs.get(geo);
-  if (!b) { b = new MeshBVH(geo, { indirect: true, maxLeafSize: 8 }); bvhs.set(geo, b); }
+  if (!b) { b = new MeshBVH(geo, { indirect: true, targetLeafSize: 8 }); bvhs.set(geo, b); }
   return b;
 }
 
