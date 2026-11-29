@@ -16,4 +16,9 @@ describe('overlay layer order', () => {
     expect(popup).toBeGreaterThan(yak);
     expect(era).toBeGreaterThan(popup);
   });
+
+  it('keeps the first-person Exit button above any card shown over the view', () => {
+    const era = z('15-announcements.css', '.hitl .announce-back');
+    expect(z('53-firstperson.css', '.hitl.fp-card .fp')).toBeGreaterThan(era);
+  });
 });
