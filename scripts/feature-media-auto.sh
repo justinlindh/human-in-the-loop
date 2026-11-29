@@ -57,6 +57,9 @@ if [ $rc -ne 0 ]; then say "--stale failed (exit $rc)"; report_red "--stale exit
 ids="$(grep -E '^[A-Za-z0-9_.-]+$' <<<"$stale" | paste -sd, -)"
 if [ -z "$ids" ]; then say "nothing stale at $short"; report_green; echo "$sha" >"$STATE/last"; exit 0; fi
 say "re-rendering: $ids"
+# The browser build the installed Playwright asks for, which a package bump changes. It runs on every
+# render, not only after npm ci, so a failed download is retried; with the build present it does nothing.
+timeout 600 npx --no-install playwright install chromium >>"$log" 2>&1 || say "playwright install chromium failed"
 t0=$(date +%s)
 timeout "${FM_AUTO_TIMEOUT:-3000}" nice -n 10 npm run -s feature-media -- --only "$ids" --publish >>"$log" 2>&1; rc=$?
 say "render and publish exit $rc after $(( $(date +%s) - t0 )) s"
