@@ -132,6 +132,10 @@ export const PALETTE = {
   ceiling_plaster: '#f4f1ea',
   ceiling_plaster_warm: '#efe1cc',
   ceiling_deck: '#4a4756',
+  ceiling_deck_rib: '#5c5868',
+  ceiling_deck_black: '#2f2d37',
+  ceiling_plywood: '#d9bb8f',
+  ceiling_joist: '#b98a5a',
   ceiling_shade_pop: '#ef7a3c',
   lamp_cool: '#e4f0ff',
 
