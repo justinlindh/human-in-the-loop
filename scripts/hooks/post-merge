@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# After a merge or pull: refreshes this worktree's node_modules when the lockfile moved, or says to run
+# `npm ci` (scripts/node-modules.sh).
+set -u
+helper="$(dirname "$0")/../node-modules.sh"
+[ -f "$helper" ] && bash "$helper"
+exit 0
