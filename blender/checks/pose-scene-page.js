@@ -6,6 +6,9 @@
 // page each request gets), warm up, reseed and sample every requested frame.
 export const scenePage = async (o) => {
   const R = window.__hitlRender, S = window.__HITL.state;
+  // A seeded game that ended before the asked week (week-gate.mjs): nothing is measured unless its last week is accepted.
+  const short = o.gate && S.week < o.gate.week ? { week: S.week, over: S.gameOver?.reason ?? null } : null;
+  if (short && !o.gate.accept) return { short };
   // The visibility probes raycast every person every frame; a tree per mesh makes that cheap and
   // finds the same hits. --slow-raycast keeps three.js's own raycast.
   await window.__fastRaycast({ install: !o.slowRaycast });
@@ -37,7 +40,7 @@ export const scenePage = async (o) => {
   }
   const sampleMs = window.__wallNow() - sampleStart;
   const total = window.__drawAudit();
-  return { rows: out, profile: { initialization, warmupDraws: warmed.total - initialization.total, sampleDraws: total.total - warmed.total, total, warmMs, sampleMs, samplingMode: skipDraw ? 'no-draw' : 'rendered' } };
+  return { short, rows: out, profile: { initialization, warmupDraws: warmed.total - initialization.total, sampleDraws: total.total - warmed.total, total, warmMs, sampleMs, samplingMode: skipDraw ? 'no-draw' : 'rendered' } };
 };
 
 // A staged printer jam played through its resolution, with a camera ease and a chat emote: the rows
