@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { officeShape } from '../data/office.js';
+import { footprintCells, frontCells } from '../sim/office.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -1570,8 +1572,24 @@ export function setupPetPasser(R, S, species = 'dog', yaw = null, distance = 0.6
   return { id, at };
 }
 
-// The office robot broken by `cause` at its spot, then fixed by the nearest free person in the
-// office: the robot slap moment. Places a dock at tile (x, y) when the office has none.
+// A check dock at tile (x, y), or at the free tile nearest it when that one is under another item,
+// in another item's front zone, blocked or the door: a default tile picked for the floor mock holds
+// furniture in a bigger office.
+function checkDock(S, others, x, y, rot) {
+  const { grid, blocked, door } = officeShape(S.officeStage ?? 0, S.office.expansion ?? 0);
+  const taken = new Set([...blocked.map(([bx, by]) => `${bx},${by}`), `${door.x},${door.y}`]);
+  for (const p of others) {
+    for (const [cx, cy] of [...footprintCells(p.itemId, p.x, p.y, p.rot), ...frontCells(p.itemId, p.x, p.y, p.rot, p.level)]) taken.add(`${cx},${cy}`);
+  }
+  let best = null;
+  for (let ty = 0; ty < grid.h; ty++) for (let tx = 0; tx < grid.w; tx++) {
+    const d = (tx - x) ** 2 + (ty - y) ** 2;
+    if (!taken.has(`${tx},${ty}`) && (!best || d < best.d)) best = { x: tx, y: ty, d };
+  }
+  if (!best) throw new Error('robot fixture: no free tile for the dock');
+  return { id: 'check_robot', itemId: 'office_robot', level: 2, x: best.x, y: best.y, rot };
+}
+
 // A working office robot at a waffle party or a music night ('waffle_party' or 'music_night'),
 // thrown for the first staffer with three more dancing; the robot joins it at once. The dock's
 // default tile in the floor mock is one it reaches both posts from, in either camera view.
@@ -1583,7 +1601,7 @@ export function setupRobotParty(R, S, reward, { x = 4, y = 11, rot = 0 } = {}) {
   R.robot?.reset();
   // A dock an earlier case placed elsewhere moves to this case's tile.
   const placed = S.office.placed.filter((p) => p.id !== 'check_robot');
-  if (!placed.some((p) => p.itemId === 'office_robot')) S.office.placed = [...placed, { id: 'check_robot', itemId: 'office_robot', level: 2, x, y, rot }];
+  if (!placed.some((p) => p.itemId === 'office_robot')) S.office.placed = [...placed, checkDock(S, placed, x, y, rot)];
   S.robot = { status: 'ok', since: S.week, breakdowns: 0, sabotages: 0, calmUntil: 0, googly: false };
   R.sync(S);
   window.__advance(2);
@@ -1608,10 +1626,12 @@ export function setupMusic(R, S, { standup = false } = {}) {
   R.handleEvents([{ type: 'incentive', staffId: ids[0], reward: 'music_night', genre: 'corporate_synthwave', dancers: ids.slice(1, 4) }], S);
 }
 
+// The office robot broken by `cause` at its spot, then fixed by the nearest free person in the
+// office: the robot slap moment. Places a dock at tile (x, y) when the office has none.
 export function setupRobotFix(R, S, { cause = 'spin', x = 13, y = 0, rot = 0 } = {}) {
   R.perks.hold = true;
   S.pendingDecision = null;
-  if (!S.office.placed.some((p) => p.itemId === 'office_robot')) S.office.placed = [...S.office.placed, { id: 'check_robot', itemId: 'office_robot', level: 2, x, y, rot }];
+  if (!S.office.placed.some((p) => p.itemId === 'office_robot')) S.office.placed = [...S.office.placed, checkDock(S, S.office.placed, x, y, rot)];
   S.robot = { status: 'broken', cause, since: S.week, breakdowns: 1, sabotages: 0, calmUntil: 0, googly: false };
   R.sync(S);
   window.__advance(2);
@@ -1637,7 +1657,7 @@ export function setupRobotPass(R, S, { x = 4, y = 11, rot = 0 } = {}) {
   R.incentives?.reset();
   R.robot?.reset();
   const placed = S.office.placed.filter((p) => p.id !== 'check_robot');
-  if (!placed.some((p) => p.itemId === 'office_robot')) S.office.placed = [...placed, { id: 'check_robot', itemId: 'office_robot', level: 2, x, y, rot }];
+  if (!placed.some((p) => p.itemId === 'office_robot')) S.office.placed = [...placed, checkDock(S, placed, x, y, rot)];
   S.robot = { status: 'ok', since: S.week, breakdowns: 0, sabotages: 0, calmUntil: 0, googly: false };
   R.sync(S);
   window.__advance(2);
