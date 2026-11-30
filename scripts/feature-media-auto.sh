@@ -7,8 +7,8 @@
 # Run by hitl-feature-media.timer. It works in its own clone, so nobody's checkout is touched.
 # Usage: scripts/feature-media-auto.sh [--force]   (--force runs for the current main even if already done)
 # Env: FM_AUTO_STATE (default ~/.cache/hitl-ci/feature-media-auto), FM_AUTO_ORIGIN (the repo to clone,
-#      default this checkout's origin), FM_AUTO_TIMEOUT (seconds for the render, default 3000), GH (a
-#      stand-in for tests).
+#      default this checkout's origin), FM_AUTO_TIMEOUT (seconds for the render, its waits for GPU slots
+#      included, default 5400), GH (a stand-in for tests).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib/tmpdir.sh"
@@ -61,7 +61,7 @@ say "re-rendering: $ids"
 # render, not only after npm ci, so a failed download is retried; with the build present it does nothing.
 timeout 600 npx --no-install playwright install chromium >>"$log" 2>&1 || say "playwright install chromium failed"
 t0=$(date +%s)
-timeout "${FM_AUTO_TIMEOUT:-3000}" nice -n 10 npm run -s feature-media -- --only "$ids" --publish >>"$log" 2>&1; rc=$?
+timeout "${FM_AUTO_TIMEOUT:-5400}" nice -n 10 npm run -s feature-media -- --only "$ids" --publish >>"$log" 2>&1; rc=$?
 say "render and publish exit $rc after $(( $(date +%s) - t0 )) s"
 echo "$sha" >"$STATE/last"
 if [ $rc -eq 0 ]; then report_green; exit 0; fi
