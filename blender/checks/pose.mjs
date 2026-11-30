@@ -176,7 +176,7 @@ function parseRule(s) {
 }
 const cmp = { '<=': (a, b) => a <= b, '>=': (a, b) => a >= b, '<': (a, b) => a < b, '>': (a, b) => a > b };
 
-// The page query that picks the sim: a real seeded game (played `week` weeks by the bots, as scene.mjs does) or a mock.
+// The page query that picks the sim: a mock, or a real seeded game played up to `week` weeks on first choices.
 const sceneSource = (req) => (req.seed != null ? `seed=${req.seed}${req.week ? `&weeks=${Number(req.week)}` : ''}` : `mock=${req.mock ?? 'floor'}`);
 
 // Reads scene-mode options from argv flags or a --serve request's camelCase JSON keys, so both feed

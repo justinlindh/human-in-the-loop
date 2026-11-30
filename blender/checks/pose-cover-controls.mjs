@@ -1,7 +1,7 @@
-// Controls for the screen-space cover measures (pose-cover.js): each case runs pose.mjs --scene on the
-// floor mock and checks the exit code and verdict line.
+// Controls for the screen-space cover measures (pose-cover.js): each cover case runs pose.mjs --scene on
+// the floor mock and checks the exit code and verdict line; the last checks --week on a seeded game.
 //   node blender/checks/pose-cover-controls.mjs
-// Takes the render lock through pose.mjs; run under timeout and nice.
+// Runs on the studio engine (no browser, no render slot).
 import { spawnSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,8 +32,10 @@ control('the far eye is a different target from the near one', () => { assert.eq
 r = scene('--who', 's3', '--expect', 's3:coverHandNothing>=0.5');
 control('an unknown cover measure is refused', () => { assert.notEqual(r.code, 0); assert.match(r.out, /can't read scene rule/); });
 
-r = spawnSync(process.execPath, [POSE, '--scene', '--seed', '62', '--week', '40', '--warm', '0', '--frames', '1', '--patch-js', 'throw new Error("WEEK=" + S.week)'], { encoding: 'utf8', timeout: 300000 });
-control('--week stages the seeded game at that week', () => { assert.match(`${r.stdout}${r.stderr}`, /WEEK=40/); });
+// A seeded game staged on first choices ends when its money runs out, so the week asked for is an early one.
+const WEEK = '12';
+r = spawnSync(process.execPath, [POSE, '--scene', '--seed', '62', '--week', WEEK, '--warm', '0', '--frames', '1', '--patch-js', 'throw new Error("WEEK=" + S.week)'], { encoding: 'utf8', timeout: 300000 });
+control('--week stages the seeded game at that week', () => { const out = `${r.stdout}${r.stderr}`, staged = /WEEK=(\d+)/.exec(out)?.[1]; assert.equal(staged, WEEK, `asked for week ${WEEK}, staged ${staged ?? `nothing: ${out.trim().split('\n').at(-1)}`}`); });
 
 console.log(failures ? `pose-cover-controls: ${failures} control(s) failed` : 'pose-cover-controls: all controls pass');
 process.exit(failures ? 1 : 0);
