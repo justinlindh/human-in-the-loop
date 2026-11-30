@@ -158,6 +158,17 @@ run() { # <override> <log> <command...>, in the worktree $WT
   if [ -n "$override" ]; then (cd "$WT" && SUMMARY="$summary" OUT="$out" bash -c "$override") >"$log" 2>&1
   else (cd "$WT" && "$@") >"$log" 2>&1; fi
 }
+# A step that renders takes its render lock before its time limit starts, so the limit covers the run and
+# not the queue. A queue longer than RENDER_LOCK_WAIT exits 75, which says nothing about the commit.
+waits() { # <step> <GPU|software> <seconds>
+  echo "main-guard: $1 takes a $2 render lock; its ${3}s limit starts once it holds it"
+}
+# The reason a failure is the machine's: a lock wait that ran out (exit 75), or what infra_failure reads
+# in the log.
+machine_why() { # <exit code> [log]
+  [ "$1" -eq 75 ] && { echo "timed out waiting for the render lock"; return 0; }
+  infra_failure "${2:-/dev/null}" 999
+}
 
 # gate <commit>: runs the gate there. Sets ci_rc, gate_new (new sweep violations outside seeded games)
 # and seed_new (new ones only in seeded games), with the summary and logs under $STATE.
@@ -198,9 +209,12 @@ gate() {
     gate_err=1; ci_rc=0
     gate_why="$(grep -oE 'error: machine \([^|]*\)' "$summary" 2>/dev/null | sed 's/ *$//' | sort -u | paste -sd';' -)"
   fi
-  run "${MAIN_GUARD_STRICT:-}" "$STATE/$cs.strict.log" timeout 1800 bash "$NICE10" node blender/checks/sweep.mjs --gpu --strict --out "$out"
+  waits sweep GPU 1800
+  run "${MAIN_GUARD_STRICT:-}" "$STATE/$cs.strict.log" bash scripts/with-render-lock.sh --gpu timeout 1800 bash "$NICE10" node blender/checks/sweep.mjs --gpu --strict --out "$out"
+  local strict_rc=$?
   # Golden with no cache: local CI's golden skips scenes whose inputs it has seen pass, so a cache bug
   # would quietly stop it catching regressions. Here every scene renders, on every commit checked.
+  waits golden GPU 900
   run "${MAIN_GUARD_GOLDEN:-}" "$STATE/$cs.golden.log" env HITL_NO_CHECK_CACHE=1 bash scripts/with-render-lock.sh --gpu timeout 900 bash "$NICE10" node blender/checks/golden.mjs
   golden_rc=$?
   # A failing golden's images (actual, diff, and the identity check's two renders) live in this gate's
@@ -210,7 +224,7 @@ gate() {
       && echo "main-guard: kept golden's failure images in $STATE/$cs-golden"
   fi
   find "$STATE" -maxdepth 1 -type d -name '*-golden' -mtime +14 -exec rm -rf {} + 2>/dev/null
-  if [ "$golden_rc" -ne 0 ] && gwhy="$(infra_failure "$STATE/$cs.golden.log" 999)"; then
+  if [ "$golden_rc" -ne 0 ] && gwhy="$(machine_why "$golden_rc" "$STATE/$cs.golden.log")"; then
     gate_err=1; golden_rc=0; gate_why="${gate_why:+$gate_why; }golden: $gwhy"
   fi
   local counts
@@ -226,6 +240,10 @@ gate() {
     console.log(`${fresh.filter((v) => !seedOnly(v)).length} ${fresh.filter(seedOnly).length}`);
   ' "$out/report.json" "$STATE/$cs.gate-new.txt" "$STATE/$cs.seed-new.txt")"
   gate_new="${counts% *}"; seed_new="${counts#* }"
+  # A sweep that never got its lock ran nothing, so its missing report says nothing about the commit.
+  if [ "$strict_rc" -eq 75 ]; then
+    gate_err=1; gate_new=0; seed_new=0; gate_why="${gate_why:+$gate_why; }sweep: $(machine_why 75)"
+  fi
   git -C "$REPO" worktree remove --force "$WT" 2>/dev/null
   WT=""
 }
@@ -298,7 +316,8 @@ if [ "$gate_new" = 0 ]; then
 fi
 
 # Timing against the previous main commit, and phone-check: at most once per PERF_EVERY seconds, each
-# filed after two bad runs in a row. perf's bench pins and nices itself, so it runs under timeout only.
+# filed after two bad runs in a row. A check that never got its render lock counts as neither a good run
+# nor a bad one. perf's bench pins and nices itself, so it runs under timeout only.
 now=$(date +%s)
 if [ $(( now - $(cat "$STATE/perf-at" 2>/dev/null || echo 0) )) -ge "$PERF_EVERY" ] \
   && { [ -n "${MAIN_GUARD_PERF:-}" ] || git -C "$REPO" cat-file -e "$sha:scripts/perf/bench.js" 2>/dev/null; }; then
@@ -308,30 +327,38 @@ if [ $(( now - $(cat "$STATE/perf-at" 2>/dev/null || echo 0) )) -ge "$PERF_EVERY
   if git -C "$REPO" worktree add -q --detach "$WT" "$sha"; then
     [ -d "$REPO/node_modules" ] && [ ! -L "$REPO/node_modules" ] && [ ! -e "$WT/node_modules" ] && ln -s "$REPO/node_modules" "$WT/node_modules"
     summary=""; out=""
-    run "${MAIN_GUARD_PERF:-}" "$STATE/$short.perf.log" bash -c "timeout 1200 node scripts/perf/bench.js --software --cores 2 --quality low --scenes garage,floor --runs 3 --seconds 5 --refs '$sha^1,$sha' --json '$STATE/$short.perf.json' > '$STATE/$short.perf.txt' 2>&1; node scripts/perf/budget.js '$STATE/$short.perf.json'"
+    waits timing software 1200
+    run "${MAIN_GUARD_PERF:-}" "$STATE/$short.perf.log" bash -c "bash scripts/with-render-lock.sh --software bash -c 'timeout 1200 node scripts/perf/bench.js --software --cores 2 --quality low --scenes garage,floor --runs 3 --seconds 5 --refs \"$sha^1,$sha\" --json \"$STATE/$short.perf.json\" >\"$STATE/$short.perf.txt\" 2>&1'; [ \$? -ne 75 ] || exit 75; node scripts/perf/budget.js '$STATE/$short.perf.json'"
     perf_rc=$?
     # Phone and tablet playability on the same cadence, so a touch regression from a change the PR
     # path filter doesn't catch (render, sim) is found within the hour.
     phone_rc=0
     if [ -n "${MAIN_GUARD_PHONE:-}" ] || [ -f "$WT/scripts/phone-check.js" ]; then
-      run "${MAIN_GUARD_PHONE:-}" "$STATE/$short.phone.log" timeout 900 node scripts/phone-check.js --out "$STATE/phone-$short"
+      waits phone-check GPU 900
+      run "${MAIN_GUARD_PHONE:-}" "$STATE/$short.phone.log" bash scripts/with-render-lock.sh "--${HITL_GL:-gpu}" timeout 900 node scripts/phone-check.js --out "$STATE/phone-$short"
       phone_rc=$?
     fi
     git -C "$REPO" worktree remove --force "$WT" 2>/dev/null; WT=""
-    if [ $phone_rc -eq 0 ]; then pstreak=0; else pstreak=$(( $(cat "$STATE/phone-streak" 2>/dev/null || echo 0) + 1 )); fi
-    echo "$pstreak" >"$STATE/phone-streak"
-    echo "main-guard: phone-check $([ $phone_rc -eq 0 ] && echo passes || echo "fails, $pstreak run(s) in a row")"
-    phone_body="$STATE/$short.phone.issue"
-    { grep -E 'FAIL|Error|error' "$STATE/$short.phone.log"; tail -n 3 "$STATE/$short.phone.log"; } 2>/dev/null >"$phone_body"
-    if [ $phone_rc -eq 0 ]; then finding phone-regression "Phone and tablet playability failures found by the main guard" "phone-check fails on main" 0 "$phone_body"
-    elif [ "$pstreak" -ge 2 ]; then finding phone-regression "Phone and tablet playability failures found by the main guard" "phone-check fails on main, in $pstreak runs in a row" 1 "$phone_body"; fi
-    if [ $perf_rc -eq 0 ]; then streak=0; else streak=$(( $(cat "$STATE/perf-streak" 2>/dev/null || echo 0) + 1 )); fi
-    echo "$streak" >"$STATE/perf-streak"
-    echo "main-guard: timing $([ $perf_rc -eq 0 ] && echo "within budget" || echo "over budget, $streak run(s) in a row")"
-    perf_body="$STATE/$short.perf.issue"
-    { grep -E 'FAIL|x[0-9]' "$STATE/$short.perf.log"; echo; head -n 1 "$STATE/$short.perf.txt" 2>/dev/null; grep -E 'render' "$STATE/$short.perf.txt" 2>/dev/null; } >"$perf_body"
-    if [ $perf_rc -eq 0 ]; then finding perf-regression "Timing regressions found by the main guard" "a timing regression against the previous main commit" 0 "$perf_body"
-    elif [ "$streak" -ge 2 ]; then finding perf-regression "Timing regressions found by the main guard" "a timing regression against the previous main commit, in $streak runs in a row" 1 "$perf_body"; fi
+    if [ $phone_rc -eq 75 ]; then echo "main-guard: phone-check did not run: $(machine_why 75)"
+    else
+      if [ $phone_rc -eq 0 ]; then pstreak=0; else pstreak=$(( $(cat "$STATE/phone-streak" 2>/dev/null || echo 0) + 1 )); fi
+      echo "$pstreak" >"$STATE/phone-streak"
+      echo "main-guard: phone-check $([ $phone_rc -eq 0 ] && echo passes || echo "fails (exit $phone_rc), $pstreak run(s) in a row")"
+      phone_body="$STATE/$short.phone.issue"
+      { echo "phone-check exit $phone_rc"; grep -E 'FAIL|Error|error' "$STATE/$short.phone.log"; tail -n 3 "$STATE/$short.phone.log"; } 2>/dev/null >"$phone_body"
+      if [ $phone_rc -eq 0 ]; then finding phone-regression "Phone and tablet playability failures found by the main guard" "phone-check fails on main" 0 "$phone_body"
+      elif [ "$pstreak" -ge 2 ]; then finding phone-regression "Phone and tablet playability failures found by the main guard" "phone-check fails on main, in $pstreak runs in a row" 1 "$phone_body"; fi
+    fi
+    if [ $perf_rc -eq 75 ]; then echo "main-guard: timing did not run: $(machine_why 75)"
+    else
+      if [ $perf_rc -eq 0 ]; then streak=0; else streak=$(( $(cat "$STATE/perf-streak" 2>/dev/null || echo 0) + 1 )); fi
+      echo "$streak" >"$STATE/perf-streak"
+      echo "main-guard: timing $([ $perf_rc -eq 0 ] && echo "within budget" || echo "over budget, $streak run(s) in a row")"
+      perf_body="$STATE/$short.perf.issue"
+      { grep -E 'FAIL|x[0-9]' "$STATE/$short.perf.log"; echo; head -n 1 "$STATE/$short.perf.txt" 2>/dev/null; grep -E 'render' "$STATE/$short.perf.txt" 2>/dev/null; } >"$perf_body"
+      if [ $perf_rc -eq 0 ]; then finding perf-regression "Timing regressions found by the main guard" "a timing regression against the previous main commit" 0 "$perf_body"
+      elif [ "$streak" -ge 2 ]; then finding perf-regression "Timing regressions found by the main guard" "a timing regression against the previous main commit, in $streak runs in a row" 1 "$perf_body"; fi
+    fi
   fi
 fi
 
