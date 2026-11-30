@@ -85,12 +85,28 @@ for (const key of sizes) {
   // (or its index) to be published and recorded as current.
   if (publishing) rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  console.log(`feature-media: recording at ${size}: ${group.map((i) => i.id).join(', ')}`);
-  const cap = spawnSync('node', ['scripts/capture.js', '--manifest', MANIFEST, '--only', group.map((i) => i.id).join(','), '--out', dir, '--size', size, '--fps', String(FPS0), '--no-webm', ...(withAudio ? ['--audio'] : [])], { stdio: 'inherit' });
-  // Publishing carries on past a failed item: the others still render, and the failed one is named below.
-  if (cap.status !== 0) { console.error(`feature-media: capture.js exited ${cap.status}`); if (!publishing) process.exit(1); }
-  const index = existsSync(join(dir, 'index.json')) ? JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')) : {};
-  for (const [id, rec] of Object.entries(index.items ?? {})) if (group.some((i) => i.id === id)) recorded.set(id, { ...rec, dir, size: size.split('x').map(Number) });
+  // capture.js stops at an item that takes its run down (a throwing action, a dead page), so the items
+  // after that one are recorded in a further run. Three runs in a row that record nothing mean capture
+  // itself is broken, not three items.
+  let pending = group, silent = 0;
+  while (pending.length) {
+    console.log(`feature-media: recording at ${size}: ${pending.map((i) => i.id).join(', ')}`);
+    const started = new Date().toISOString();
+    const cap = spawnSync('node', ['scripts/capture.js', '--manifest', MANIFEST, '--only', pending.map((i) => i.id).join(','), '--out', dir, '--size', size, '--fps', String(FPS0), '--no-webm', ...(withAudio ? ['--audio'] : [])], { stdio: 'inherit' });
+    const index = existsSync(join(dir, 'index.json')) ? JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')) : {};
+    let last = -1;
+    pending.forEach((it, i) => {
+      const rec = index.items?.[it.id];
+      if (!rec || rec.capturedAt < started) return;
+      recorded.set(it.id, { ...rec, dir, size: size.split('x').map(Number) });
+      last = i;
+    });
+    if (cap.status === 0) break;
+    console.error(`feature-media: capture.js exited ${cap.status}`);
+    silent = last < 0 ? silent + 1 : 0;
+    if (silent >= 3) { console.error('feature-media: capture.js recorded nothing three runs in a row; giving up on this group'); break; }
+    pending = pending.slice(last + 2);
+  }
 }
 
 const rows = [];
@@ -98,8 +114,9 @@ let failed = 0;
 const failedItems = new Set();
 for (const it of items) {
   const rec = recorded.get(it.id);
-  if (publishing && (!rec || rec.error || rec.errors)) { failed++; failedItems.add(it.id); console.log(`FAIL ${it.id}: the capture did not record it cleanly${rec?.error ? `: ${rec.error}` : ''}`); continue; }
-  const dim = rec?.size ?? REC.split('x').map(Number), raw = rec?.dir ?? RAW;
+  // A failed item is named and the rest still render (and publish).
+  if (!rec || rec.error || rec.errors) { failed++; failedItems.add(it.id); console.log(`FAIL ${it.id}: ${rec ? `the capture did not record it cleanly${rec.error ? `: ${rec.error}` : ''}` : 'capture recorded nothing for it (see its output above)'}`); continue; }
+  const dim = rec.size, raw = rec.dir;
   for (const o of it.out ?? []) {
     const dest = join(OUT, o.path);
     mkdirSync(dirname(dest), { recursive: true });
@@ -110,7 +127,7 @@ for (const it of items) {
         if (!existsSync(png)) throw new Error(`no screenshot at ${t}s (the item's screenshots: ${JSON.stringify(it.screenshots)})`);
         run('ffmpeg', ['-v', 'error', '-y', '-i', png, '-vf', vf(o, dim), '-quality', String(o.quality ?? 82), dest], o.path);
       } else if (o.path.endsWith('.mp4')) {
-        const mp4 = rec?.file && join(raw, rec.file);
+        const mp4 = rec.file && join(raw, rec.file);
         if (!mp4 || !existsSync(mp4)) throw new Error('the item recorded no clip');
         const from = o.from ?? 0, len = o.seconds ?? (it.seconds - from), fps = o.fps ?? FPS0, x = o.loop === 'none' ? 0 : (o.xfade ?? 0.6);
         // A seamless loop: the clip's last x seconds are blended into its first x, then the middle follows.

@@ -54,11 +54,5 @@ g commit -q --allow-empty --amend -m "ci(integ): a real message"; OK="$(g rev-pa
 push "refs/heads/topic $OK refs/heads/integ/topic $ZERO"
 [ $rc -eq 0 ] && [ "$(runs)" -gt "$n" ] || fail "a conventional commit passes: rc $rc: $out"
 
-# A new worktree gets the main checkout's node_modules linked in (post-checkout).
-chmod +x "$HERE/post-checkout"; cp "$HERE/post-checkout" "$r/scripts/hooks/"
-g config core.hooksPath "$r/scripts/hooks"; mkdir -p "$r/node_modules"
-g worktree add -q "$tmp/wt" -b wt-branch >/dev/null 2>&1
-[ "$(readlink "$tmp/wt/node_modules" 2>/dev/null)" = "$r/node_modules" ] || fail "a new worktree gets node_modules linked from the main checkout"
-
 [ $fails -eq 0 ] && echo "pre-push: all cases pass"
 exit $fails

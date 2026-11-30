@@ -2,7 +2,7 @@ import { YAK_HELPERS, YAK_CHECK } from './yak.js';
 import {
   PLAY, PRE_UNTIL, PRE_DECISION, IN_OFFICE, DROP_UNSTAFFED, STAFF_IDLE, INCIDENT_ON_FLOOR, CHAT_HISTORY,
   BARE, CLEAN, STAGE_ONLY, YAK_ONLY, NO_CARD, CLEAR_CARDS, CLEAR_EARLY, DISMISS_AT, CHOOSE_WHEN, CLICK, CLICK_SEL, CLICK_STARTS, KEY,
-  FOLLOW, SEATED, BEST_VIEW, CAMLOG, WAFFLE_SETUP, WAFFLE_ACTIONS, MARK_MOMENTS, NO_SAY, PIN_PACING,
+  FOLLOW, SEATED, BEST_VIEW, CAMLOG, WAFFLE_SETUP, WAFFLE_ACTIONS, MARK_MOMENTS, NO_SAY, PIN_PACING, IDLE,
 } from '../capture-manifest.js';
 
 // Feature media: capture.js items (see scripts/capture-manifest.js for the item fields) with the files
@@ -420,9 +420,10 @@ export const ITEMS = [
   // New on the page: Yak, the Office Space nods, and decisions you can see.
   {
     // A meme posted mid-outage backfires: 😬 reactions and the team's replies under it, in #random.
-    // The large Yak keeps the game running (the maximised one pauses it).
+    // The large Yak keeps the game running (the maximised one pauses it). A stored game, the week before an
+    // outage on the Office Floor, so the replies arrive in time for the still.
     id: 'site-yak-backfire', title: 'Landing page: a meme mid-outage, and the replies', query: 'seed=2&speed=1', warmup: 0.5, still: true,
-    setup: `(async () => { await ${PRE_UNTIL({ weeks: 600, bot: 'balanced', turn: 's.office.stage < 1 || s.staff.length < 8', prep: IN_OFFICE + "s.policies.daily_standups = false;", after: CHAT_HISTORY, hit: '(c) => c.office.stage === 1 && c.outage?.weeks === 0' })}; ${YAK_ONLY}; ${YAK_HELPERS} })()`,
+    setup: `(async () => { await ${PIN_LOAD('yak-outage')}; const s = window.__HITL.state; ${CHAT_HISTORY} ${IDLE}; ${YAK_ONLY}; ${YAK_HELPERS} })()`,
     actions: [
       ...CLEAR_EARLY, ...DISMISS_AT([4, 5, 6, 12, 18, 24, 28, 30, 31, 32, 32.5, 32.9], { escape: false }),
       // The launch results card (its button reads "Nice!") can land any time after the first 30 s of play.

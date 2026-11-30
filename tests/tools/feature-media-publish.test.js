@@ -75,3 +75,71 @@ describe('feature-media publish.sh worktree guard', () => {
     expect(r.stderr).toContain('not a git worktree of its own');
   });
 });
+
+// Makes origin's pre-receive hook run `body`, so a push can be turned away.
+function onPush(f, body) {
+  const hook = join(f.origin, 'hooks/pre-receive');
+  writeFileSync(hook, `#!/bin/sh\n${body}\n`);
+  chmodSync(hook, 0o755);
+}
+const ahead = (f) => git(f.wt, 'rev-list', '--count', 'origin/feature-media..HEAD');
+// A commit left in the publish worktree that origin never received.
+function strand(f, file, subject) {
+  writeFileSync(join(f.wt, file), 'left behind\n');
+  git(f.wt, 'add', '-A');
+  git(f.wt, 'commit', '-q', '-m', subject);
+}
+
+describe('feature-media publish.sh push failures', () => {
+  it('retries a rejected push and publishes', async () => {
+    const f = fixture('once');
+    const marker = join(f.origin, 'rejected-once');
+    onPush(f, `[ -e "${marker}" ] && exit 0\ntouch "${marker}"\nexit 1`);
+    const r = await run(f);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stderr).toContain('push failed (attempt 1 of');
+    expect(git(f.origin, 'show', 'feature-media:still.webp')).toBe('not really a webp');
+    expect(ahead(f)).toBe('0');
+  });
+
+  it('fails when every push is rejected, and leaves no unpushed commit', async () => {
+    const f = fixture('always');
+    onPush(f, 'exit 1');
+    const r = await run({ ...f, env: { ...f.env, FEATURE_MEDIA_PUSH_TRIES: '1' } });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('nothing was published');
+    expect(r.stdout).not.toContain('still.webp');
+    expect(ahead(f)).toBe('0');
+  });
+
+  it('drops an unpushed publish left in the worktree, naming it, and publishes', async () => {
+    const f = fixture('stranded');
+    strand(f, 'old.webp', 'Feature media: old.webp');
+    const r = await run(f);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stderr).toContain('Feature media: old.webp');
+    expect(git(f.origin, 'ls-tree', '--name-only', 'feature-media').split('\n')).toEqual(['README', 'still.webp']);
+  });
+
+  it.each([
+    ['a commit it did not make', 'old.webp', 'notes'],
+    ['a publish subject over a file it does not publish', 'notes.txt', 'Feature media: notes'],
+  ])('refuses a worktree left on %s', async (_, file, subject) => {
+    const f = fixture(`foreign-${file}`);
+    strand(f, file, subject);
+    const head = git(f.wt, 'rev-parse', 'HEAD');
+    const r = await run(f);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('not on feature-media');
+    expect(git(f.wt, 'rev-parse', 'HEAD')).toBe(head);
+  });
+
+  it('fails when origin cannot be reached', async () => {
+    const f = fixture('gone');
+    git(f.repo, 'remote', 'set-url', 'origin', join(tmp, 'no-such.git'));
+    const r = await run(f);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('nothing was published');
+    expect(r.stdout).not.toContain('still.webp');
+  });
+});

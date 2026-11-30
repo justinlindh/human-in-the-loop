@@ -19,15 +19,8 @@ cd "$DIR"
 git checkout -q "$BRANCH"
 git reset -q --hard origin/main
 git clean -qfd -e node_modules
-# Share this checkout's install when it is a real, complete one for the same lockfile; otherwise install here.
-if [ ! -e node_modules ]; then
-  if cmp -s "$REPO/package-lock.json" package-lock.json && [ -d "$REPO/node_modules" ] && [ ! -L "$REPO/node_modules" ] \
-    && (cd "$REPO" && npm ls --depth=0 >/dev/null 2>&1); then
-    ln -s "$REPO/node_modules" node_modules
-  else
-    npm ci >/dev/null
-  fi
-fi
+# The preview's own install: a copy of this checkout's when that matches the lockfile, else installed here.
+bash "$REPO/scripts/node-modules.sh" "$DIR" || npm ci >/dev/null
 
 # The branch checked out in each lane worktree (sim, art, ui, audio), when there is one.
 LANES=()
