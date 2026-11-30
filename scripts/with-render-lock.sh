@@ -8,12 +8,13 @@
 #                             cores), so a loaded machine falls back to one holder at a time.
 #                             Runs that need the whole machine (timing baselines) use a quiet window
 #                             (scripts/lib/quiet.sh), which waits for every slot.
-#   --gpu                     one of HITL_GPU_SLOTS (default 8) GPU slots: GPU renders cost a small
-#                             fraction of the CPU and share the card well; the bound keeps many-browser
-#                             jobs within its memory. A slot is taken only while the card has
-#                             HITL_GPU_FREE_MB of free memory (default 3000; 0 turns the check off, and
-#                             it is skipped without nvidia-smi): a job that holds most of the card (a
-#                             model run) leaves browsers without a WebGL context, so they wait for it.
+#   --gpu                     one of HITL_GPU_SLOTS (default 3) GPU slots: GPU renders cost a small
+#                             fraction of the CPU; the bound keeps the jobs on the card at once within
+#                             what it holds up under, in memory and in stability. A slot is taken only
+#                             while the card has HITL_GPU_FREE_MB of free memory (default 3000; 0 turns
+#                             the check off, and it is skipped without nvidia-smi): a job that holds most
+#                             of the card (a model run) leaves browsers without a WebGL context, so they
+#                             wait for it.
 #                             A job that needs more than its share of the card (a model run) claims
 #                             weight: `--gpu --slots <n>` takes n slots at once and `--gpu --exclusive`
 #                             all of them, so it waits for the running jobs to finish and the small ones
@@ -50,7 +51,7 @@ cores="$(nproc 2>/dev/null || echo 4)"
 SOFT_SLOTS="${HITL_SOFT_SLOTS:-$((cores / 4 > 0 ? cores / 4 : 1))}"
 SOFT_LOAD="${HITL_SOFT_LOAD:-$((cores * 3 / 4))}"
 soft_locks=("$SOFT"); for i in $(seq 2 "$SOFT_SLOTS"); do soft_locks+=("$DIR/render-checks-$i.lock"); done
-SLOTS="${HITL_GPU_SLOTS:-8}"
+SLOTS="${HITL_GPU_SLOTS:-3}"
 gpu_locks=(); for i in $(seq 1 "$SLOTS"); do gpu_locks+=("$DIR/gpu-render-$i.lock"); done
 WAIT="${RENDER_LOCK_WAIT:-1800}"
 mkdir -p "$DIR"
