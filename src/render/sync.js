@@ -36,6 +36,7 @@ const CHAIR_BACK_M = 0.55;     // where a sitter stops behind their chair before
 const CHAIR_BACK_MAX_M = 0.85; // how far back that stop moves to keep a walker's head off the seat's own furniture
 const HEAD_LEAN_M = 0.3;       // how far ahead of the body a walker's head reaches
 const BODY_R = 0.2;            // a standing person's footprint radius
+const TALK_M = 1.0;            // how far from a colleague someone who walks over to talk stops
 // Walks keep a cell off furniture where the room allows (a chibi head is wider than the body and
 // reaches chair backs and desk edges at head height); a tight aisle is still taken.
 const WALK_CLEAR = { clear: 0.35, soft: true };
@@ -1125,8 +1126,19 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     if (r.temp || r.path.length || r.mode !== 'placed' || r.staff.mood === 'burnout') return false;
     const dx = r.pos.x - other.pos.x, dz = r.pos.z - other.pos.z;
     const d = Math.hypot(dx, dz);
-    if (d < NEAR_M || d - 1.0 > WALK * WALK_MAX_S) return false;
-    const spot = { x: other.pos.x + (dx / d) * 1.0, z: other.pos.z + (dz / d) * 1.0, yaw: Math.atan2(-dx, -dz), anim: 'idle' };
+    if (d < NEAR_M || d - TALK_M > WALK * WALK_MAX_S) return false;
+    // A place a step from the colleague, nearest the walker's side, where the head turned to talk
+    // keeps clear of furniture; with none, the line is said from where they are.
+    const nav = office.nav(), c = other.pos;
+    const at = pickSpot(c, {
+      ring: { radii: [TALK_M], count: 16, start: Math.atan2(dz, dx) },
+      needs: ['clear', 'roomy'],
+      checks: { clear: (q) => !nav.isBlocked(q.x, q.z, BODY_R), roomy: (q) => nav.room(q.x, q.z) >= HEAD_LEAN_M },
+      score: (q) => Math.hypot(q.x - r.pos.x, q.z - r.pos.z),
+      debug: debugSpots, moment: 'talk', search: 'approach',
+    });
+    if (!at) return false;
+    const spot = { x: at.x, z: at.z, yaw: Math.atan2(c.x - at.x, c.z - at.z), anim: 'idle' };
     r.temp = { anim: 'idle', t: 5, goal: spot, back: true, talk: true, sayText: text, sayMoment: moment };
     walkTo(r, spot);
     return true;
@@ -1364,7 +1376,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   // The rack an incident plays at (the first placed one), or null in an office without one.
   const incidentRack = () => office.current?.dyn.racks[0] ?? null;
   // A place on an arc round the rack on the side `r` comes from, apart from `places` and clear of
-  // furniture, so nobody crosses the group to reach their place.
+  // furniture by the head's lean as well as the body, so nobody crosses the group to reach their place.
   function arcSpot(r, hot, places) {
     const nav = office.nav();
     const toward = Math.atan2(r.pos.x - hot.x, r.pos.z - hot.z);
@@ -1372,7 +1384,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       const j = k % 7, ring = RESPOND.ring + Math.floor(k / 7) * RESPOND.ringStep;
       const a = toward + Math.ceil(j / 2) * RESPOND.turn * (j % 2 ? 1 : -1);
       const x = hot.x + Math.sin(a) * ring, z = hot.z + Math.cos(a) * ring;
-      if (nav.isBlocked(x, z, BODY_R) || places.some((p) => Math.hypot(p.x - x, p.z - z) < RESPOND.apart)) continue;
+      if (nav.isBlocked(x, z, BODY_R) || nav.room(x, z) < HEAD_LEAN_M || places.some((p) => Math.hypot(p.x - x, p.z - z) < RESPOND.apart)) continue;
       return { x, z, yaw: Math.atan2(hot.x - x, hot.z - z), anim: 'idle' };
     }
     return null;
