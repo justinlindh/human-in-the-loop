@@ -64,6 +64,9 @@
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl .panel-body { overflow-x: auto; }
   .hitl .setrow { flex-wrap: wrap; }
+  /* A toggle never drops under its label: the text beside it wraps instead, and the toggle stays centred. */
+  .hitl .setrow.togglerow { flex-wrap: nowrap; }
+  .hitl .setrow.togglerow > div:first-child { flex: 1; min-width: 0; }
   .hitl .panel-tabs { flex-wrap: wrap; row-gap: 0.25em; }
   .hitl .charts { grid-template-columns: minmax(0, 1fr); }
   .hitl .panel-wrap { top: calc(var(--topbar-h, 4.6em) + 0.3em); bottom: calc(var(--bottom-h, 6em) + 0.9em); }

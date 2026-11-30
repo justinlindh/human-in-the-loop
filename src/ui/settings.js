@@ -170,7 +170,9 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
     toggleClass(mute, 'on', settings.muted);
     const tilt = h('button.switch', { onclick: () => { set('tiltShift', !settings.tiltShift); toggleClass(tilt, 'on', settings.tiltShift); } }, h('span.knob'));
     toggleClass(tilt, 'on', settings.tiltShift);
-    const row = (label, hint, ctl) => h('div.setrow', null, h('div', null, h('b', { text: label }), hint ? h('div.small.muted', { text: hint }) : null), ctl);
+    // A row whose control is an on/off toggle keeps it beside the label on a phone; wider controls may wrap under it.
+    const isToggle = (ctl) => !!ctl?.matches && (ctl.matches('.switch') || (ctl.matches('.seg') && ctl.children.length === 2));
+    const row = (label, hint, ctl) => h(isToggle(ctl) ? 'div.setrow.togglerow' : 'div.setrow', null, h('div', null, h('b', { text: label }), hint ? h('div.small.muted', { text: hint }) : null), ctl);
     back.replaceChildren(h('div.modal.settings', null,
       h('div.mhead', null, icon('settings', { size: 24 }), h('h2', { text: 'Settings' }), h('span.spacer'),
         h('button.btn.x', { title: 'Close (Esc)', onclick: () => close() }, icon('close'))),
