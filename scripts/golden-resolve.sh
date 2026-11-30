@@ -4,8 +4,8 @@
 # rendering the merge. Run it in a checkout where `git merge` stopped on those conflicts.
 #   1. It refuses while any other file still conflicts (resolve and add those first).
 #   2. It keeps both sides of each conflicted image, renders just those scenes with
-#      `golden.mjs --update --only=<scenes>` (on the GPU, under the render lock the harness takes), and
-#      stages the new references.
+#      `golden.mjs --update --only=<scenes>` (on the GPU, under a render lock taken before the render's
+#      time limit starts), and stages the new references.
 #   3. It writes a sheet per scene (this branch | merged in | regenerated) under shots/golden-resolve/:
 #      post them with scripts/pr-media.sh for review as an image diff, then commit the merge.
 # A conflict where one side deleted a scene (its image exists on one side only) is resolved by hand:
@@ -14,6 +14,7 @@
 #   GOLDEN_CMD replaces the render command (tests); it gets the scene list as $1.
 set -uo pipefail
 sheets=1; [ "${1:-}" = --no-sheets ] && sheets=0
+here="$(cd "$(dirname "$0")" && pwd)"
 top="$(git rev-parse --show-toplevel)" || exit 2
 cd "$top"
 git rev-parse -q --verify MERGE_HEAD >/dev/null || { echo "golden-resolve: no merge in progress here" >&2; exit 2; }
@@ -44,7 +45,7 @@ for f in "${golden[@]}"; do
   git checkout -q --theirs -- "$f"
 done
 if [ -n "${GOLDEN_CMD:-}" ]; then bash -c "$GOLDEN_CMD" _ "$scenes"
-else HITL_NO_CHECK_CACHE=1 timeout 1200 nice -n 10 node blender/checks/golden.mjs --update "--only=$scenes"; fi
+else HITL_NO_CHECK_CACHE=1 bash "$here/with-render-lock.sh" "--${HITL_GL:-gpu}" timeout 1200 nice -n 10 node blender/checks/golden.mjs --update "--only=$scenes"; fi
 rc=$?
 [ $rc -eq 0 ] || { echo "golden-resolve: the render failed (exit $rc); the images are left as the merged-in side, unstaged" >&2; exit 1; }
 git add -- "${golden[@]}"

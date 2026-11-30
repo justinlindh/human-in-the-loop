@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Cases for scripts/capture.js that need no real footage: an item it rejects leaves nothing behind.
-# Exit 0 when all pass. It opens one small page (a GPU slot, or software GL where there is none).
+# Exit 0 when all pass, 75 when no GPU slot came. It opens small pages, all under one GPU slot.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# The whole file runs under that slot, taken before any case's time limit starts, so a queue never
+# counts against a limit.
+bash "$HERE/with-render-lock.sh" --gpu --held || exec bash "$HERE/with-render-lock.sh" --gpu bash "$0" "$@"
 # The tree under test (local CI sets CI_DIR), which has node_modules; local CI runs this test from a
 # checkout of main that has none.
 TREE="${CI_DIR:-$HERE/..}"

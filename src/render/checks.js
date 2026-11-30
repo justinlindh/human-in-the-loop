@@ -1710,6 +1710,34 @@ function robotPassAside(R, S) {
     held: +held.toFixed(2), sent, aside, home, closest: +closest.toFixed(3), clearM: ROBOT_PASS_CLEAR_M, insidePct: +(worst * 100).toFixed(2), inRobotPct: +(inRobot * 100).toFixed(2), closestFrame, worstFrame, inRobotFrame };
 }
 
+// The robot standing across a walk to the door: the route goes round it. Once it drives off, the
+// walker takes a fresh way that no longer goes round where it stood, and a route planned while it is
+// on the move ignores it.
+function robotDetour(R, S) {
+  R.setQuality('medium');
+  const { id, end } = setupRobotPass(R, S);
+  R.robot.force('home');
+  R.robot.arriveNow();
+  window.__advance(1);
+  R.catchFor(id, null, { walk: true });
+  const direct = R.walkDebug(id)?.path ?? [];
+  const mid = direct[Math.floor(direct.length / 2)];
+  if (!mid) return { name: 'moment:robot:detour', pass: false, error: 'the walker has no path to the door', end };
+  R.robot.holdAt(mid[0], mid[1]);
+  R.catchFor(id, null, { walk: true });
+  const round = R.walkDebug(id);
+  const near = (path) => Math.min(...path.map(([x, z]) => Math.hypot(x - mid[0], z - mid[1])));
+  R.robot.force('home');
+  window.__advance(1);
+  const after = R.walkDebug(id);
+  const moving = R.robot.peek().way.length > 0;
+  R.catchFor(id, null, { walk: true });
+  const onTheMove = R.walkDebug(id);
+  const planned = !!round?.roundedAt, replanned = !!after && !after.roundedAt && near(after.path) < near(round.path), ignored = moving && !!onTheMove && !onTheMove.roundedAt;
+  return { name: 'moment:robot:detour', pass: planned && replanned && ignored, planned, replanned, ignored,
+    robotAt: mid, roundNearM: round ? +near(round.path).toFixed(3) : null, afterNearM: after ? +near(after.path).toFixed(3) : null };
+}
+
 // The robot slap from each breakdown: the fixer reaches it, slaps it, and walks off; nobody stands in
 // furniture or in the robot, and the robot keeps out of furniture (except the chair it is stuck on).
 export async function runRobotChecks(R, S) {
@@ -1743,6 +1771,7 @@ export async function runRobotChecks(R, S) {
       ...(inRobot >= 0.01 && robotHits ? { robotHits } : {}) });
   }
   results.push(robotPassAside(R, S));
+  results.push(robotDetour(R, S));
   // At a waffle party it serves, at a music night it plays DJ: it gets to its post, keeps out of
   // furniture and people on the way there, while it's there and on the way home, and goes home after.
   for (const reward of ['waffle_party', 'music_night']) {

@@ -1,15 +1,21 @@
 // Controls for golden's identity cache record: each case runs golden.mjs for real against a
 // scratch cache (HITL_CHECK_CACHE_DIR) and checks its exit code and output.
 //   node blender/checks/golden-identity-controls.mjs
-// Takes golden's render lock through golden itself; run under timeout and nice.
+// Takes golden's render lock once, before any case; run under timeout and nice, with a limit that allows for the
+// wait in the queue.
 import { spawn, spawnSync } from 'node:child_process';
 import { rmSync, existsSync, readdirSync } from 'node:fs';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { holdRenderLock } from '../../scripts/lib/gl.js';
+import { wantGpu } from './harness.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+// Every golden run below, the interrupted one too, is covered by this lock, so none of their time limits counts a
+// wait in the queue. Taking it may run this script again under it, so it comes before anything is made.
+holdRenderLock(wantGpu() ? 'gpu' : 'software');
 const cache = makeTemp('golden-identity-');
 const identityRecord = join(cache, 'golden-identity-scenes', 'char-lineup.json');
 // Failure renders go to a scratch directory, so running this never touches the checkout's own shots.

@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { holdRenderLock } from '../lib/gl.js';
 
 function negativeControls() {
   const check = () => window.__assertYak();
@@ -45,6 +46,9 @@ function negativeControls() {
   (window.__captureMarks ??= []).push({ label: 'yak-regressions', passed, good });
 }
 
+// The render lock comes before the capture's time limit, so the limit bounds the run and not the wait in
+// the queue. Taking it may run this script again under it.
+holdRenderLock('gpu');
 const dir = mkdtempSync(join(tmpdir(), 'yak-capture-check-'));
 const out = resolve('shots/yak-check');
 try {
