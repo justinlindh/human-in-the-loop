@@ -2,8 +2,8 @@
  "accepted": [
   {
    "key": "person|person(walking)/head|water_cooler",
-   "worst": 0.117,
-   "state": "seed:1:w649",
+   "worst": 0.176,
+   "state": "seed:3:w480",
    "issue": 1138
   },
   {
@@ -13,9 +13,15 @@
    "issue": 1138
   },
   {
-   "key": "person|person(idle)/head|water_cooler",
-   "worst": 0.053,
-   "state": "seed:1:w70",
+   "key": "person|desk|person(moment pizza)/head",
+   "worst": 0.039,
+   "state": "seed:1:w575",
+   "issue": 1138
+  },
+  {
+   "key": "person|office_robot|person(walking)/head",
+   "worst": 0.02,
+   "state": "seed:2:w456",
    "issue": 1138
   },
   {

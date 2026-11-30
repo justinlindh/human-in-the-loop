@@ -230,9 +230,11 @@ const RUNG = (reward) => PLAY({ weeks: 176, after: `${IN_OFFICE}${CHAT_HISTORY}$
 // The world point of the person an incentive was staged for (window.__winner), for FOLLOW.
 const WINNER = `() => { const R = window.__hitlRender; let o = null; R.scene.traverse((x) => { if (!o && x.userData.staffId === window.__winner) o = x.parent; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`;
 
-// The framed caricature the award hangs on the wall (its world point is kept in userData.at), for FOLLOW.
-const CARICATURE = `() => { const R = window.__hitlRender; let g = null; R.scene.traverse((x) => { if (!g && x.userData.at && x.userData.at.y > 1) g = x; }); if (!g) return null;
-  const w = g.getWorldPosition(new g.position.constructor()), a = g.userData.at; return { x: w.x + a.x, y: w.y + a.y - 0.8, z: w.z + a.z - 1.2 }; }`;
+// The framed caricature the award hangs on either back wall (userData.at holds the picture's point and
+// its wall), for FOLLOW. The look point sits a little under the picture, so the frame shows more wall
+// below it than backdrop above.
+const CARICATURE = `() => { const R = window.__hitlRender; let g = null; R.scene.traverse((x) => { if (!g && x.userData.at?.wall) g = x; }); if (!g) return null;
+  const a = g.userData.at; return g.localToWorld(new g.position.constructor(a.x, a.y - 0.25, a.z)); }`;
 
 // The balloons the award ties to the winner's desk top, for FOLLOW (a bunch standing on the floor is
 // another moment's).
