@@ -234,6 +234,12 @@ const WINNER = `() => { const R = window.__hitlRender; let o = null; R.scene.tra
 const CARICATURE = `() => { const R = window.__hitlRender; let g = null; R.scene.traverse((x) => { if (!g && x.userData.at && x.userData.at.y > 1) g = x; }); if (!g) return null;
   const w = g.getWorldPosition(new g.position.constructor()), a = g.userData.at; return { x: w.x + a.x, y: w.y + a.y - 0.8, z: w.z + a.z - 1.2 }; }`;
 
+// The balloons the award ties to the winner's desk, for FOLLOW.
+const BALLOONS = `() => { const o = window.__hitlRender.scene.getObjectByName('balloons'); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`;
+
+// The rewards that leave something in the office: the camera moves there after the winner.
+const AWARD_PROPS = { balloons: BALLOONS, caricature: CARICATURE };
+
 export const ITEMS = [
   // The office, by stage and time.
   {
@@ -705,9 +711,8 @@ export const ITEMS = [
   ...['finger_traps', 'balloons', 'caricature', 'melon_bar'].map((reward) => ({
     id: `moment-incentive-${reward}`, title: `Staged moment: the ${reward} reward`, query: 'seed=1&speed=1', seconds: 20, warmup: 0.5, record: '3840x2160',
     setup: `(async () => { await ${RUNG(reward)}; ${CLEAN}; })()`,
-    // The caricature goes up on the wall once the award is done, so the camera moves there after the winner.
     actions: [...CLEAR_EARLY, ...WAFFLE_ACTIONS(20),
-      ...(reward === 'caricature' ? [...FOLLOW(WINNER, 3.4, 0, 8.9, 0, true), ...FOLLOW(CARICATURE, 3.4, 9, 20, 0, true)] : FOLLOW(WINNER, 3.4, 0, 20)),
+      ...(AWARD_PROPS[reward] ? [...FOLLOW(WINNER, 3.4, 0, 8.9, 0, true), ...FOLLOW(AWARD_PROPS[reward], 3.4, 9, 20, 0, true)] : FOLLOW(WINNER, 3.4, 0, 20)),
       // The award moves the ladder one rung; a run that missed it would publish an ordinary office.
       { at: 17, js: `(() => { const s = window.__HITL.state; if (s.flags.incentiveCount !== window.__rung + 1 || !window.__winner) console.error('capture: the ${reward} award did not happen on camera'); })()` },
       ...CAMLOG(20)], screenshots: [6, 10, 14],
