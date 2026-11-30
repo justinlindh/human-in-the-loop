@@ -31,7 +31,10 @@ stop_holder
 bash "$W" >/dev/null 2>&1; expect 'no command is a usage error' "$?" 2
 bash "$W" --gpu >/dev/null 2>&1; expect 'a mode with no command is a usage error' "$?" 2
 
-# GPU slots (three here, to keep the cases small).
+out="$(env -u HITL_GPU_SLOTS -u HITL_RENDER_LOCK_HELD bash "$W" --gpu --exclusive true 2>&1)"
+expect 'there are three GPU slots by default' "$(grep -c 'for 3 GPU render slots' <<<"$out")" 1
+
+# GPU slots (set here so a caller's own count does not change the cases).
 export HITL_GPU_SLOTS=3
 G1="$tmp/gpu-render-1.lock"; G2="$tmp/gpu-render-2.lock"; G3="$tmp/gpu-render-3.lock"
 busy() { for f in "$@"; do flock -n "$f" true || { echo held; return; }; done; echo free; }
