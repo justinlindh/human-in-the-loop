@@ -266,6 +266,7 @@ async function startTour({ view, seconds }) {
   const P = window.__perf;
   const R = window.__HITL.controls.renderer;
   const fp = R.firstPerson;
+  if (!fp) throw new Error('first person: this build has no first-person view');
   const frame = () => new Promise((ok) => requestAnimationFrame(ok));
   const until = async (what, done) => {
     const t0 = performance.now();
