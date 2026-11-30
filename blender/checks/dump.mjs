@@ -79,20 +79,21 @@ function pageFailed(errors) {
 }
 
 if (opt('trace-js')) { try { new Function('S', 'R', 'd', 'frame', `return (${opt('trace-js')});`); } catch (e) { console.error(`dump: --trace-js is not a JS expression: ${e.message}`); process.exit(2); } }
+const sweepRow = opt('sweep-row');
+if (sweepRow && images) { console.error('dump: --sweep-row writes no PNGs; drop --images (--browser dumps the window in a browser)'); process.exit(2); }
+// The render lock comes before the time limit, so --timeout bounds the run and not the wait in the queue. Taking it
+// may run this command again under it, so it also comes before anything is printed.
+if (useBrowser) { const { holdRenderLock } = await import('../../scripts/lib/gl.js'); holdRenderLock(wantGpu() ? 'gpu' : 'software'); }
 const kill = setTimeout(() => { console.error(`dump: timed out after ${timeout} s`); process.exit(124); }, timeout * 1000);
 // The timer above cannot fire inside the engine's long synchronous stretches; a watchdog process ends those.
 const watchdog = spawn(process.execPath, [fileURLToPath(new URL('../../scripts/tools/watchdog.mjs', import.meta.url)), String(process.pid), String(timeout + 2), `dump: timed out after ${timeout} s`], { stdio: ['pipe', 'ignore', 'inherit'] });
 watchdog.unref(); watchdog.stdin.unref(); watchdog.stdin.on('error', () => {});
 const dir = resolve(out);
 mkdirSync(dir, { recursive: true });
-const sweepRow = opt('sweep-row');
 if (sweepRow) {
   // The exact scene a sweep window sampled: the report's seed replayed as the sweep plays it (its mode's steps), stopped as
   // the window starts, then dumped like any scene. On the engine by default, or with --browser in a harness page as a
   // browser sweep plays its seeds, to compare the two engines on one window.
-  if (images) { console.error('dump: --sweep-row writes no PNGs; drop --images (--browser dumps the window in a browser)'); process.exit(2); }
-  // Taking the render lock may run this command again under it: take it before printing anything.
-  if (useBrowser) { const { holdRenderLock } = await import('../../scripts/lib/gl.js'); holdRenderLock(wantGpu() ? 'gpu' : 'software'); }
   const at = argv.indexOf('--sweep-row');
   const [reportFile, key] = [sweepRow, argv[at + 2]];
   const thing = argv[at + 3]?.startsWith('--') ? undefined : argv[at + 3];
