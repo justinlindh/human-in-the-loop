@@ -20,6 +20,11 @@ const PER_FRAME = 1;             // portraits rendered per frame (each is a few 
 const MAX_LIVE = 3;
 const IDEA_T = 0.45;            // seconds into the wave for the "has an idea" frame: the hand is up
 const IDEA_YAW = -0.3;          // radians the body turns for that frame
+const PORTRAIT_YAW = 0.5;       // radians the camera stands round from the front
+const PORTRAIT_TILT = 0.16 / 2.1; // camera rise per metre of distance: a little above eye level
+const CARI_SHOULDERS = 0.3;     // caricature: shoulder band below the chin, in head heights
+const CARI_HEADROOM = 0.06;     // and space above the head
+const CARI_DEPTH = 0.15;        // metres from the head's middle to its front, so the face fits too
 
 const bucketFor = (px) => BUCKETS.find((b) => b >= px) ?? BUCKETS[BUCKETS.length - 1];
 
@@ -62,8 +67,8 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
     // Three-quarter view, a little above eye level, framing head and shoulders.
     camera = new THREE.PerspectiveCamera(20, 1, 0.1, 20);
     // Eyes a little above the middle, shoulders and the role garment in view, room for hats.
-    const yaw = 0.5, d = 2.1;
-    camera.position.set(Math.sin(yaw) * d, 1.02, Math.cos(yaw) * d);
+    const d = 2.1;
+    camera.position.set(Math.sin(PORTRAIT_YAW) * d, 0.86 + d * PORTRAIT_TILT, Math.cos(PORTRAIT_YAW) * d);
     camera.lookAt(0, 0.86, 0);
     // Warm the programs up asynchronously with a sample character; portraits wait until ready.
     // The probe is kept (out of the scene) so its programs stay cached: disposing the last user of
@@ -244,17 +249,30 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
     }
   }
 
-  // A one-off caricature canvas (big head, beaming) for a framed picture in the office.
+  // A one-off caricature canvas (big head, beaming) for a framed picture in the office. The big
+  // head on a short body sits lower and larger than the menu framing expects, so the camera frames
+  // the head itself: hat or hair to chin, then a band of shoulder below.
   function caricature(person, px = 256) {
     if (!ready() || !init()) return null;
     const c = build({ ...person, mood: 'ok' }, true);
     c.setAnim('celebrate');
     c.update(0.25);
+    c.root.updateMatrixWorld(true);
+    // Per vertex: the face's morph targets and the pose's head tilt would inflate a bounds box.
+    const head = new THREE.Box3().setFromObject(c.head, true);
+    const h = head.max.y - head.min.y;
+    const bottom = head.min.y - h * CARI_SHOULDERS, top = head.max.y + h * CARI_HEADROOM;
+    const mid = head.getCenter(new THREE.Vector3());
+    mid.y = (bottom + top) / 2;
+    const d = (top - bottom) / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + CARI_DEPTH;
+    const was = { pos: camera.position.clone(), quat: camera.quaternion.clone() };
+    camera.position.set(mid.x + Math.sin(PORTRAIT_YAW) * d, mid.y + d * PORTRAIT_TILT, mid.z + Math.cos(PORTRAIT_YAW) * d);
+    camera.lookAt(mid);
     const out = document.createElement('canvas');
     out.width = out.height = px;
-    camera.position.y += 0.08;
     draw(px);
-    camera.position.y -= 0.08;
+    camera.position.copy(was.pos);
+    camera.quaternion.copy(was.quat);
     out.getContext('2d').drawImage(gl.domElement, 0, 0, px, px);
     c.dispose();
     return out;

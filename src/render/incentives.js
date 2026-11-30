@@ -3,7 +3,6 @@ import { getModel } from './models.js';
 import { mat, color } from './materials.js';
 import { roundedBox, roundedCylinder, mesh } from './prims.js';
 import { PALETTE as P } from './palette.js';
-import { wallGap } from './office.js';
 import { loadRig } from './rig.js';
 import { between, draw, shuffled } from './rand.js';
 
@@ -12,6 +11,37 @@ import { between, draw, shuffled } from './rand.js';
 // 'waffle_party' (a staged scene: the cart rolls in, the room goes dark around one warm pool of
 // light, the winner eats a towering stack alone under bunting, and colleagues crowd in on the camera
 // side to watch; the caricature goes up afterwards).
+
+const FRAME_W = 1.0;            // the caricature's gold frame, wide
+const FRAME_GAP = 0.1;          // kept clear on each side of it
+
+// Where the caricature hangs: the middle of the widest stretch of a back wall, wall z first, clear
+// of windows, doors, the era's wall pieces, tall furniture and the blocked tiles against the wall
+// (the garage's water heater, pillars). Failing that, hung high over tall furniture but clear of
+// the wall pieces and fixtures; failing that, clear of the openings alone.
+// busy is office.wallBusy ({ wall, a, b, decor }). Returns { wall, at } along the wall, or null.
+function frameSpot(L, busy) {
+  const openings = L.openings.filter((o) => o.wall === 'x' || o.wall === 'z').map((o) => ({ wall: o.wall, a: o.at - o.width / 2, b: o.at + o.width / 2 }));
+  // Blocked tiles are whole 1 m tiles; one in the first row or column stands against that wall.
+  const fixtures = (L.blocked ?? []).flatMap(([tx, ty]) => [
+    ...(ty === 0 ? [{ wall: 'z', a: -L.W / 2 + tx, b: -L.W / 2 + tx + 1 }] : []),
+    ...(tx === 0 ? [{ wall: 'x', a: -L.D / 2 + ty, b: -L.D / 2 + ty + 1 }] : []),
+  ]);
+  const passes = [busy.concat(fixtures), openings.concat(fixtures, busy.filter((b) => b.decor)), openings];
+  for (const spans of passes) {
+    for (const wall of ['z', 'x']) {
+      const len = wall === 'x' ? L.D : L.W;
+      const on = spans.filter((b) => b.wall === wall).map((b) => [b.a - FRAME_GAP, b.b + FRAME_GAP]).sort((p, q) => p[0] - q[0]);
+      let best = null, cursor = -len / 2 + 0.4;
+      for (const [a, b] of [...on, [len / 2 - 0.4, len / 2]]) {
+        if (a - cursor >= FRAME_W && (!best || a - cursor > best.len)) best = { wall, at: (a + cursor) / 2, len: a - cursor };
+        cursor = Math.max(cursor, b);
+      }
+      if (best) return { wall, at: best.at };
+    }
+  }
+  return null;
+}
 
 const PARTY_S = 15;
 // Music night: a dance break. The winner fully commits to the genre's dance, the next two bob along,
@@ -155,24 +185,29 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     if (!canvas || !cur) return;
     if (frame) frame.removeFromParent();
     const L = cur.L;
-    const gap = wallGap(L, 'z');
-    if (!gap || gap[1] - gap[0] < 1.3) return;
-    const x = (gap[0] + gap[1]) / 2;
-    const zw = -L.D / 2;
+    const spot = frameSpot(L, office.wallBusy ?? []);
+    if (!spot) return;
     const y = 1.78;           // high enough to clear boards and shelves in front of the wall
-    const g = new THREE.Group();
-    g.add(mesh(roundedBox(1.0, 1.12, 0.05, 0.015), mat('gold'), x, y, zw + 0.03));
-    g.add(mesh(roundedBox(0.88, 1.0, 0.01, 0.004), mat('paper'), x, y, zw + 0.058, { cast: false }));
+    // Built against wall z at the origin, then moved (and turned onto wall x) as a whole.
+    const g = new THREE.Group(), h = new THREE.Group();
+    g.add(h);
+    h.add(mesh(roundedBox(FRAME_W, 1.12, 0.05, 0.015), mat('gold'), 0, y, 0.03));
+    h.add(mesh(roundedBox(0.88, 1.0, 0.01, 0.004), mat('paper'), 0, y, 0.058, { cast: false }));
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.84), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.9 }));
-    pic.position.set(x, y + 0.05, zw + 0.066);
-    g.add(pic);
-    g.add(mesh(roundedBox(0.34, 0.06, 0.014, 0.004), mat('gold'), x, y - 0.46, zw + 0.064, { cast: false }));
+    pic.position.set(0, y + 0.05, 0.066);
+    h.add(pic);
+    h.add(mesh(roundedBox(0.34, 0.06, 0.014, 0.004), mat('gold'), 0, y - 0.46, 0.064, { cast: false }));
+    const onX = spot.wall === 'x';
+    const at = onX ? { x: -L.W / 2, y, z: spot.at } : { x: spot.at, y, z: -L.D / 2 };
+    h.position.set(at.x, 0, at.z);
+    if (onX) h.rotation.y = Math.PI / 2;
     cur.root.add(g);
     frame = g;
-    frame.userData.at = { x, y, z: zw };
-    setPictureLight({ x, y: 2.5, z: zw + 1.4 }, { x, y, z: zw }, 2.2);
+    // Where the picture hangs, in the office's own frame, and on which wall.
+    frame.userData.at = { ...at, wall: spot.wall };
+    setPictureLight(onX ? { x: at.x + 1.4, y: 2.5, z: at.z } : { x: at.x, y: 2.5, z: at.z + 1.4 }, at, 2.2);
   }
 
   // The most open patch of floor (farthest from anything blocked), for a party with no table.
