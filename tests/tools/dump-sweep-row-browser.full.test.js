@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { toolTmp } from '../../scripts/tools/tmp.mjs';
-import { spawnAsync } from './spawn-async.js';
+import { queuedMs, spawnAsync } from './spawn-async.js';
 
 const DUMP = resolve(__dirname, '../../blender/checks/dump.mjs');
 const tmp = mkdtempSync(join(toolTmp(), 'dump-sweep-row-browser-'));
@@ -13,7 +13,7 @@ const read = (dir) => JSON.parse(readFileSync(join(dir, 'dump.json'), 'utf8'));
 // A browser dump queues for the render lock before its own --timeout starts, so its limit here covers both: the
 // queue gives up by itself (exit 75), and so does the run (exit 124).
 const RUN_S = 300;
-const BROWSER_MS = ((Number(process.env.RENDER_LOCK_WAIT) || 1800) + RUN_S + 30) * 1000;
+const BROWSER_MS = queuedMs(RUN_S);
 const browser = (args) => spawnAsync(process.execPath, [DUMP, ...args, '--browser', '--timeout', String(RUN_S)], { timeout: BROWSER_MS });
 
 // The same sweep window, dumped on the engine and in a browser: the same office and the same people.

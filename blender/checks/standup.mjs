@@ -78,7 +78,11 @@ if (BROWSER) {
 for (const c of CASES) console.log(lines.get(c));
 console.log(`standup: ${CASES.length - failed} of ${CASES.length} passed${BROWSER ? ' (browser)' : ''}`);
 if (!failed && LIVE) {
-  const live = spawnSync('timeout', ['540', 'nice', '-n', '10', 'node', 'blender/checks/standup-live.mjs', ...argv.filter(a => a === '--gpu' || a === '--software')], { stdio: 'inherit' });
+  // The live part queues for the render lock and then limits its own run, so no limit here counts the queue. With
+  // setpriv it also ends with this process (a parent-death signal), while it waits too.
+  const cmd = ['nice', '-n', '10', 'node', 'blender/checks/standup-live.mjs', ...argv.filter(a => a === '--gpu' || a === '--software')];
+  if (spawnSync('setpriv', ['--pdeathsig', 'TERM', 'true'], { stdio: 'ignore' }).status === 0) cmd.unshift('setpriv', '--pdeathsig', 'TERM');
+  const live = spawnSync(cmd[0], cmd.slice(1), { stdio: 'inherit' });
   if (live.status !== 0) failed++;
   console.log(`standup: live conversations ${live.status === 0 ? 'passed' : 'FAILED'}`);
 }
