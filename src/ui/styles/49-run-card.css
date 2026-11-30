@@ -3,9 +3,28 @@
 .hitl .go-card-img { width: min(100%, 30em); height: auto; aspect-ratio: 1200 / 630; border-radius: 0.7em; border: 0.14em solid var(--line); background: var(--cream-2); }
 .hitl .go-share .btn { min-height: 44px; }
 .hitl .go-share-note { align-self: center; }
-/* A phone held sideways is shorter than the share card and the foot together, so the whole card
-   scrolls, stats beside the epilogue, and the foot stays pinned to the bottom of it. */
-@media (max-height: 500px) and (pointer: coarse) {
+/* A wide window too short to stack the share card under the stats: stats on the left, the epilogue
+   and the share card on the right, one scroll for the whole card, and the foot pinned with a fade
+   above it that hides whatever is still below. */
+@media (min-width: 801px) and (min-height: 501px) and (max-height: 930px) {
+  .hitl .go-card { display: grid; grid-template-columns: 17em minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; column-gap: 1.2em; width: min(70em, 100%); overflow-y: auto; }
+  .hitl .go-head, .hitl .go-foot { grid-column: 1 / -1; }
+  .hitl .go-head { padding: 0.5em 1.1em; }
+  .hitl .go-head h1 { font-size: 1.8em; }
+  .hitl .go-body { display: contents; }
+  .hitl .go-left { grid-column: 1; grid-row: 2 / span 2; padding: 0.7em 0 1.2em 1.1em; }
+  .hitl .go-epi { grid-column: 2; grid-row: 2; gap: 0.45em; padding: 0.7em 1.1em 0 0; }
+  .hitl .epi { font-size: 1em; padding: 0.3em 0.7em; }
+  .hitl .go-share { grid-column: 2; grid-row: 3; align-self: start; flex-direction: row; flex-wrap: wrap; align-items: flex-end; padding: 0.7em 1.1em 1.2em 0; }
+  .hitl .go-share .row { flex-direction: column; align-items: flex-start; }
+  .hitl .go-card-img { width: min(100%, 18em); }
+  .hitl .go-foot { position: sticky; bottom: 0; z-index: 1; padding: 0.5em 1.1em; }
+  .hitl .go-foot::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 1.2em; background: linear-gradient(transparent, var(--cream)); pointer-events: none; }
+}
+/* A window this short, a phone held sideways among them, cannot hold the share card and the foot
+   together, so the whole card scrolls, stats beside the epilogue, and the foot stays pinned to the
+   bottom of it. */
+@media (max-height: 500px) {
   .hitl .gameover { padding: 0.4em; }
   .hitl .go-card { overflow-y: auto; }
   .hitl .go-head { padding: 0.5em 0.8em; }
