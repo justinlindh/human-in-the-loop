@@ -6,7 +6,9 @@ Description=Human in the Loop: refresh the published feature media after a merge
 Type=oneshot
 Nice=15
 IOSchedulingClass=idle
-TimeoutStartSec=70min
+# Longer than the script's browser install and render timeouts together, so the script ends a run and
+# reports it before systemd does.
+TimeoutStartSec=110min
 Environment=HITL_REPO=%h/.cache/hitl-ci/auto/worktree
 Environment=TMPDIR=%h/.cache/hitl-ci/tmp
 ExecStart=/bin/bash -c 'exec bash "$HITL_REPO/scripts/feature-media-auto.sh"'
