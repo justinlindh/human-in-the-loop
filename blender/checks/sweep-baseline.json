@@ -8,8 +8,26 @@
   },
   {
    "key": "person|bookshelf|person(walking)/head",
-   "worst": 0.021,
-   "state": "event:open_plan_office:s3allHumansw259",
+   "worst": 0.024,
+   "state": "seed:1:w187",
+   "issue": 1138
+  },
+  {
+   "key": "person|person(idle)/head|water_cooler",
+   "worst": 0.053,
+   "state": "seed:1:w70",
+   "issue": 1138
+  },
+  {
+   "key": "person|noc|person(walking)/torso",
+   "worst": 0.034,
+   "state": "seed:1:w752",
+   "issue": 1138
+  },
+  {
+   "key": "person|noc|person(walking)/head",
+   "worst": 0.03,
+   "state": "seed:1:w752",
    "issue": 1138
   },
   {
@@ -38,8 +56,8 @@
   },
   {
    "key": "person|desk|person(walking)/head",
-   "worst": 0.055,
-   "state": "event:hearing_summons:s1allHumansw420",
+   "worst": 0.057,
+   "state": "seed:1:w170",
    "issue": 1138
   },
   {
