@@ -343,15 +343,20 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   }
 
   // A walk's route: a cell off furniture where the room allows, and round the office robot when it
-  // is out (the walk grid doesn't know it), unless there is no way round or the walk ends at it.
+  // stands out on the floor (the walk grid doesn't know it), unless there is no way round or the walk
+  // ends at it. A robot on the move will be elsewhere by the time they get there, so the route ignores
+  // it and keepOffRobot steps round it if they meet. `roundedAt` is where the robot stood when the
+  // last route went round it, so that route is walked afresh once it moves off.
   let robotOut = () => null;
+  let roundedAt = null;
   function walkPath(nav, from, to) {
     const b = robotOut();
+    roundedAt = null;
     // A walk to the robot itself (the slap) keeps off it up to just short of the goal.
-    const r = b && Math.min(b.r + BODY_R, Math.hypot(to.x - b.x, to.z - b.z) - 0.1);
+    const r = b && !b.way.length && Math.min(b.r + BODY_R, Math.hypot(to.x - b.x, to.z - b.z) - 0.1);
     if (r > 0.25) {
       const way = nav.path(from, to, WALK_CLEAR.clear, { ...WALK_CLEAR, avoid: [{ x: b.x, z: b.z, r }] });
-      if (way) return way;
+      if (way) { roundedAt = { x: b.x, z: b.z }; return way; }
     }
     return nav.path(from, to, WALK_CLEAR.clear, WALK_CLEAR);
   }
@@ -476,6 +481,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       const p = clearOf(r, nav);
       r.path = [p, ...walkPath(nav, p, { x: to.x, z: to.z }).slice(1)];
     }
+    r.roundedAt = roundedAt;
     r.speed = run ? RUN : isTired(r.staff) ? WALK * 0.7 : WALK;
     r.walkAnim = run ? 'run' : 'walk';
   }
@@ -2382,24 +2388,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       // A dancer this near their spot already holds the floor round it: straight on in.
       const g = r.temp?.holdsFloor && r.temp.goal;
       if (r.path.length && g && Math.hypot(r.pos.x - g.x, r.pos.z - g.z) < HOLD_NEAR_M) { r.path = [{ x: g.x, z: g.z }]; continue; }
-      if (r.path.length) {
-        const end = r.path[r.path.length - 1];
-        const goal = r.temp?.goal && !r.temp.enter ? r.temp.goal : r.goal;
-        const dest = goal && Math.hypot(goal.x - end.x, goal.z - end.z) < 0.9 ? goal : { x: end.x, z: end.z };
-        const speed = r.speed, anim = r.walkAnim;
-        // Someone still stepping off an item keeps going out by its side, the item still theirs.
-        const exit = r.exitFrom && r.path.includes(r.exitSide) && nearExit(r, r.exitSide, r.exitFrom) ? { from: r.exitFrom, side: r.exitSide } : null;
-        if (!exit) { r.exitFrom = null; r.exitSide = null; }
-        walkTo(r, dest);
-        if (exit) {
-          const to = r.path[r.path.length - 1] ?? dest;
-          r.path = [exit.side, ...walkPath(nav, exit.side, { x: to.x, z: to.z }).slice(1)];
-          r.exitFrom = exit.from;
-          r.exitSide = exit.side;
-        }
-        r.speed = speed; r.walkAnim = anim;
-        continue;
-      }
+      if (r.path.length) { rewalk(r, nav); continue; }
       // A dancer stands inside the floor they hold (incentives.js), so stays put.
       if (r.temp?.enter || r.temp?.lift || r.temp?.holdsFloor || r.goal?.seated && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.3) continue;
       if (nav.isBlocked(r.pos.x, r.pos.z, BODY_R)) stepOut(r, nav);
@@ -2407,9 +2396,38 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     // Someone on their way out takes a fresh way to the door; one still waving goodbye where
     // something now stands (not at their own desk) sets off at once.
     for (const r of leavers) {
-      if (r.exitPath && r.path.length) { walkTo(r, { ...office.current.zones.door }); r.speed = LEAVE_SPEED; }
+      if (r.exitPath && r.path.length) rewalkOut(r);
       else if (!r.exitPath && !(r.goal?.seated && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.3) && nav.isBlocked(r.pos.x, r.pos.z, BODY_R)) r.leaveT = Math.max(r.leaveT, WAVE_S);
     }
+  }
+
+  // A fresh way to where a walker was going, at the pace they were going.
+  function rewalk(r, nav) {
+    const end = r.path[r.path.length - 1];
+    const goal = r.temp?.goal && !r.temp.enter ? r.temp.goal : r.goal;
+    const dest = goal && Math.hypot(goal.x - end.x, goal.z - end.z) < 0.9 ? goal : { x: end.x, z: end.z };
+    const speed = r.speed, anim = r.walkAnim;
+    // Someone still stepping off an item keeps going out by its side, the item still theirs.
+    const exit = r.exitFrom && r.path.includes(r.exitSide) && nearExit(r, r.exitSide, r.exitFrom) ? { from: r.exitFrom, side: r.exitSide } : null;
+    if (!exit) { r.exitFrom = null; r.exitSide = null; }
+    walkTo(r, dest);
+    if (exit) {
+      const to = r.path[r.path.length - 1] ?? dest;
+      r.path = [exit.side, ...walkPath(nav, exit.side, { x: to.x, z: to.z }).slice(1)];
+      r.roundedAt = roundedAt;
+      r.exitFrom = exit.from;
+      r.exitSide = exit.side;
+    }
+    r.speed = speed; r.walkAnim = anim;
+  }
+  function rewalkOut(r) { walkTo(r, { ...office.current.zones.door }); r.speed = LEAVE_SPEED; }
+
+  // A walker whose route went round the robot where it stood takes a fresh way once it moves off.
+  function robotMoved() {
+    const b = robotOut(), nav = office.nav();
+    const gone = (r) => r.roundedAt && r.path.length && (!b || b.way.length || Math.hypot(b.x - r.roundedAt.x, b.z - r.roundedAt.z) > 0.3);
+    for (const r of recs.values()) if (!r.hidden && (r.mode === 'placed' || r.mode === 'enter') && gone(r)) rewalk(r, nav);
+    for (const r of leavers) if (r.exitPath && gone(r)) rewalkOut(r);
   }
 
   // The nearest point, in widening rings, where the whole body is clear.
@@ -2479,6 +2497,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     perks.update(dt, lastState);
     pets.update(dt);
     robot.update(dt);
+    robotMoved();
     radio.update(dt);
     incentives.update(dt);
     interview.update(dt);
@@ -2573,6 +2592,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
         narrow: r.narrow ?? [],
         robotHold: r.robotHold ? n(r.robotHoldT ?? 0) : 0,
         steppingAside: !!r.steppingAside,
+        roundedAt: r.roundedAt ? [n(r.roundedAt.x), n(r.roundedAt.z)] : null,
       };
     },
     // Whether someone is in a seated pose (for checks).

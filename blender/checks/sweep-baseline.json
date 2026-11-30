@@ -2,8 +2,8 @@
  "accepted": [
   {
    "key": "person|person(walking)/head|water_cooler",
-   "worst": 0.117,
-   "state": "seed:1:w649",
+   "worst": 0.05,
+   "state": "seed:2:w765",
    "issue": 1138
   },
   {
