@@ -8,7 +8,8 @@ fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 mkdir -p "$tmp/bin"
 # The stand-in tmux: one pane whose last lines come from $PANE_TEXT and whose input box is the file $SENT.in
 # (seen only while the pane is zoomed, as the real input line is below the rows the pane shows). The zoomed
-# screen also shows a spinner with FULL_BUSY, or with FULL_BUSY_AFTER once Enter was sent. send-keys
+# screen also shows a spinner with FULL_BUSY, while the file FULL_BUSY_FILE exists, or with FULL_BUSY_AFTER once
+# Enter was sent. Each zoom is a line in $SENT.zooms, saying whether Enter had been sent. send-keys
 # appends to the box (-l text), C-u empties it (not with STUBBORN), and Enter sends the box: the box holding
 # exactly /compact appends a compact_boundary line to $TRANSCRIPT (unless STICK); anything else is a message.
 cat >"$tmp/bin/tmux" <<'TMUX'
@@ -17,12 +18,13 @@ box="$SENT.in"; zoom="$SENT.zoom"
 case "$1" in
   list-panes) echo "%1 live fish" ;;
   display) [ -f "$zoom" ] && echo 1 || echo 0 ;;
-  resize-pane) if [ -f "$zoom" ]; then rm -f "$zoom"; else : >"$zoom"; fi ;;
+  resize-pane) if [ -f "$zoom" ]; then rm -f "$zoom"; else : >"$zoom"
+      if grep -q 'send-keys -t %1 Enter' "$SENT" 2>/dev/null; then echo after-enter; else echo before; fi >>"$SENT.zooms"; fi ;;
   # BUSY_AFTER: what the pane shows once Enter was sent (a compaction still running).
   capture-pane)
     if [ -f "$zoom" ]; then printf '%s\n' 'the last reply said to run /compact later'
       printf '%b\n' "${PANE_TEXT:-}" | tail -1 # the label row is on the full screen too
-      if [ -n "${FULL_BUSY:-}" ] || { [ -n "${FULL_BUSY_AFTER:-}" ] && grep -q 'send-keys -t %1 Enter' "$SENT" 2>/dev/null; }; then echo '✢ Working… (3s)'; fi
+      if [ -n "${FULL_BUSY:-}" ] || [ -e "${FULL_BUSY_FILE:-/nonexistent}" ] || { [ -n "${FULL_BUSY_AFTER:-}" ] && grep -q 'send-keys -t %1 Enter' "$SENT" 2>/dev/null; }; then echo '✢ Working… (3s)'; fi
       printf '%s\n' '────────' "❯ $(cat "$box" 2>/dev/null)" '────────'
     elif [ -n "${BUSY_AFTER:-}" ] && grep -q 'send-keys -t %1 Enter' "$SENT" 2>/dev/null; then printf '%b\n' "$BUSY_AFTER"
     else printf '%b\n' "${PANE_TEXT:-}"; fi; true ;;
@@ -106,13 +108,38 @@ run sim compact 5 --confirm-wait soon
 : >"$SENT"; PANE_TEXT='working… (3s)\n── @sim ─' run sim compact 1
 [ $rc -eq 1 ] && grep -q 'still busy' <<<"$out" && [ ! -s "$SENT" ] || fail "a busy pane is not sent to: rc $rc: $out"
 
-# A short pane that shows no spinner while mid-turn: the full-size look finds it, nothing is typed, and the
-# window is put back.
-: >"$SENT"; rm -f "$SENT.zoom" "$SENT.ran"; FULL_BUSY=1 run sim compact 1 --before-send 'touch "$SENT.ran"'
+zooms() { grep -c -x -- "$1" "$SENT.zooms"; }
+# A short pane that shows no spinner while busy, over many polls: one full-size look finds it, no second look
+# follows while the transcript stays as it is, nothing is typed, and the window is put back.
+: >"$SENT"; : >"$SENT.zooms"; rm -f "$SENT.zoom" "$SENT.ran"; FULL_BUSY=1 run sim compact 2 --before-send 'touch "$SENT.ran"'
 [ $rc -eq 1 ] && grep -q 'still busy' <<<"$out" && [ ! -s "$SENT" ] && [ ! -e "$SENT.ran" ] && [ ! -e "$SENT.zoom" ] || fail "busy only at full size is not sent to: rc $rc: $out $(cat "$SENT")"
-# After Enter, a pane that looks idle but is busy at full size is still compacting, not refusing.
-: >"$SENT"; STICK=1 FULL_BUSY_AFTER=1 run sim compact 5 --confirm-wait 1
-[ $rc -eq 1 ] && grep -q 'not confirmed after 1s' <<<"$out" && ! grep -q 'went idle' <<<"$out" || fail "a compaction seen only at full size is waited for: rc $rc: $out"
+[ "$(zooms before)" = 1 ] || fail "a lane busy over many polls is zoomed once: $(zooms before)"
+# Once its transcript changes it is looked at again.
+cp "$proj/sim1.jsonl" "$tmp/sim1.keep"; : >"$SENT"; : >"$SENT.zooms"; : >"$tmp/fullbusy"
+{ sleep 1; rm -f "$tmp/fullbusy"; echo '{"type":"system","subtype":"turn_duration"}' >>"$proj/sim1.jsonl"; } &
+FULL_BUSY_FILE="$tmp/fullbusy" run sim compact 20; wait
+[ $rc -eq 0 ] || fail "a lane whose turn ends after a busy look is compacted: rc $rc: $out"
+# An open turn in the transcript (a tool call out, or its result unanswered) is busy with no zoom at all.
+for last in '{"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use"}]}}' \
+  '{"type":"user","message":{"content":[{"type":"tool_result"}]}}'; do
+  cp "$tmp/sim1.keep" "$proj/sim1.jsonl"; printf '%s\n' "$last" '{"type":"attachment"}' >>"$proj/sim1.jsonl"
+  : >"$SENT"; : >"$SENT.zooms"; run sim compact 2
+  [ $rc -eq 1 ] && grep -q 'still busy' <<<"$out" && [ ! -s "$SENT" ] && [ ! -s "$SENT.zooms" ] || fail "an open turn waits without zooming: rc $rc: $out zooms $(cat "$SENT.zooms") last $last"
+done
+# The turn ending (or a subagent's own open turn, which is not the lane's) lets it go ahead.
+for last in '{"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text"}]}}' '{"type":"system","subtype":"turn_duration"}' \
+  '{"type":"assistant","isSidechain":true,"message":{"stop_reason":"tool_use","content":[]}}'; do
+  cp "$tmp/sim1.keep" "$proj/sim1.jsonl"; printf '%s\n' "$last" >>"$proj/sim1.jsonl"
+  : >"$SENT"; run sim compact 5
+  [ $rc -eq 0 ] || fail "a closed turn is compacted: rc $rc: $out last $last"
+done
+cp "$tmp/sim1.keep" "$proj/sim1.jsonl"
+# After Enter, a pane that looks idle but is busy at full size is still compacting, not refusing: one look, then
+# only the boundary or --confirm-wait ends the wait.
+: >"$SENT"; : >"$SENT.zooms"; STICK=1 FULL_BUSY_AFTER=1 run sim compact 5 --confirm-wait 2
+[ $rc -eq 1 ] && grep -q 'not confirmed after 2s' <<<"$out" && ! grep -q 'went idle' <<<"$out" || fail "a compaction seen only at full size is waited for: rc $rc: $out"
+# The idle look and the typing zoom before Enter; only this look comes after it.
+[ "$(zooms after-enter)" = 1 ] || fail "a long compaction on a short pane is zoomed once: $(zooms after-enter)"
 # A window already zoomed is left zoomed.
 : >"$SENT"; : >"$SENT.zoom"; run sim compact 5
 [ $rc -eq 0 ] && [ -e "$SENT.zoom" ] || fail "an already zoomed window is left as found: rc $rc: $out"
