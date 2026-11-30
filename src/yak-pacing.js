@@ -13,7 +13,8 @@ const remember = (set, id) => {
 };
 
 export function createYakPacer() {
-  let now = 0, gameNow = 0, free = 0, pending = [];
+  // `free` is when the last message has been read; `quiet` when flavour may follow flavour.
+  let now = 0, gameNow = 0, free = 0, quiet = 0, pending = [];
   const omitted = new Map();
   // Ids of posts shown at once (the player's own posts, reply prompts). Replies to them are answers
   // the player is waiting on, so they queue and expire like important posts.
@@ -24,9 +25,9 @@ export function createYakPacer() {
   const omit = (e) => { if (e.id) omitted.set(e.id, now); };
   function reserve(e) {
     const words = String(e.text ?? '').trim().split(/\s+/).filter(Boolean).length;
-    // Under quietYak a flavour post keeps the next one back for B.attention.yakGap.
-    const gap = B.pacing?.quietYak && !pri(e) ? Math.max(B.yakMinGapSeconds, B.attention.yakGap) : B.yakMinGapSeconds;
-    free = now + Math.max(gap, words * B.readSecondsPerWord + B.yakReadingGapSeconds);
+    free = now + Math.max(B.yakMinGapSeconds, words * B.readSecondsPerWord + B.yakReadingGapSeconds);
+    // Under quietYak a flavour post also keeps the next flavour post back for B.attention.yakGap.
+    if (B.pacing?.quietYak && !pri(e)) quiet = now + B.attention.yakGap;
   }
   function prune(state) {
     const parents = new Set();
@@ -57,7 +58,7 @@ export function createYakPacer() {
     for (const [id, at] of omitted) if (now - at > B.yakMemorySeconds) omitted.delete(id);
   }
   return {
-    reset() { answered.clear(); mine.clear(); now = 0; gameNow = 0; free = 0; pending = []; omitted.clear(); },
+    reset() { answered.clear(); mine.clear(); now = 0; gameNow = 0; free = 0; quiet = 0; pending = []; omitted.clear(); },
     enqueue(events, { urgentIds = new Set(), state, gameTime = gameNow } = {}) {
       const urgent = [];
       for (const e of events) {
@@ -81,8 +82,12 @@ export function createYakPacer() {
       if (now < free || !pending.length) return [];
       let i = pending.findIndex(x => mine.has(x.e.replyTo));
       if (i < 0) i = pending.findIndex(x => pri(x.e));
-      if (i < 0) i = 0;
-      // A priority reply still follows its parent when both are waiting.
+      if (i < 0) {
+        if (now < quiet) return [];
+        i = 0;
+      }
+      // A priority reply still follows its parent when both are waiting, and takes it along without
+      // the quiet gap.
       const seen = new Set();
       while (pending[i].e.replyTo && !seen.has(i)) {
         seen.add(i);
