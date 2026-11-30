@@ -1341,7 +1341,9 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
         // it, facing the camera, then back to the seat.
         const back = seatApproach(r.goal);
         const at = nav.isBlocked(back.x, back.z, BODY_R) ? standClear(nav, back) : back;
-        if (at && Math.hypot(at.x - r.goal.x, at.z - r.goal.z) < PARTY_STAND_M) {
+        // The jump and raised arms swing the head out past a cell-wide grid test: a neighbour's chair
+        // back closer than HEAD_LEAN_M keeps them cheering in their seat.
+        if (at && Math.hypot(at.x - r.goal.x, at.z - r.goal.z) < PARTY_STAND_M && nav.room(at.x, at.z) >= HEAD_LEAN_M) {
           const spot = { x: at.x, z: at.z, yaw: camYaw, anim: 'idle' };
           r.temp = { anim: 'celebrate', t, goal: spot, back: true, moment: 'company_party', stage };
           walkTo(r, spot);
@@ -1470,12 +1472,14 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     const hides = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z, along = dx * cx + dz * cz; return along > 0 && along < RESPOND.hideAlong && Math.abs(dx * cz - dz * cx) < RESPOND.hideAcross; };
     return {
       clear: (q) => !office.nav().isBlocked(q.x, q.z, BODY_R),
+      // The grid test above is a cell wide; a huddle pose leans the head toward the hub, over a chair back.
+      roomy: (q) => office.nav().room(q.x, q.z) >= HEAD_LEAN_M,
       apart: (q) => !places.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < RESPOND.apart),
       seats: (q) => !office.current.desks.some((d) => Math.hypot(d.seat.x - q.x, d.seat.z - q.z) < RESPOND.seatClear),
       unhidden: (q) => !(lead && hides(q, lead)) && !places.some((p) => hides(q, p) || hides(p, q)),
     };
   }
-  const SPOT_NEEDS = ['clear', 'apart', 'seats', 'unhidden'];
+  const SPOT_NEEDS = ['clear', 'roomy', 'apart', 'seats', 'unhidden'];
   function spotFree(q, lead, places) {
     const t = spotTests(lead, places);
     return SPOT_NEEDS.every((k) => t[k](q));

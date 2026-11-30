@@ -40,6 +40,9 @@ const TAP_SIT_X = -2.1;
 const TAP_SIT_OUT = 0.2;
 const TAP_SIT_LIFT = 0.18;
 const BLEND_S = 0.3;
+// A mug, cup or slice appears once the arm has blended out of the last pose: mid-blend from a walk
+// the hand still swings by the hip, inside the belly.
+const HAND_PROP_IN_S = BLEND_S;
 // Ground speed of the walk clip at its authored rate (chibi_rig.py): playback scales from it with
 // the walker's speed so feet do not slide.
 const WALK_CLIP_SPEED = 0.875;
@@ -1283,13 +1286,17 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     gestureSide = side < 0 ? -1 : 1;
     applyAnim(sit);
   }
+  function handProps() {
+    const out = animT >= HAND_PROP_IN_S;
+    attach(mug, mugParent, out && (anim === 'sip' || anim === 'water'));
+    attach(cup, mugParent, out && anim === 'cupsip');
+    attach(slice, mugParent, out && anim === 'eat');
+  }
   function applyAnim(name) {
     if (name === anim) return;
     anim = name;
     animT = 0;
-    attach(mug, mugParent, name === 'sip' || name === 'water');
-    attach(cup, mugParent, name === 'cupsip');
-    attach(slice, mugParent, name === 'eat');
+    handProps();
     if (held) attach(held, mugParent, true);
     // Lying people are lifted onto furniture with their root, and the floor ring would float with them.
     ring.visible = !LYING.has(name);
@@ -1381,6 +1388,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     flush += (want - flush) * (1 - Math.exp(-dt * 6));
     cheeks.set(flush);
     animT += dt;
+    handProps();
     pose(dt);
     syncBell(anim === 'deal' || anim === 'dealsit' ? (gestureSide > 0 ? 0 : 1) : -1, dt);
     blinkIn -= dt;
