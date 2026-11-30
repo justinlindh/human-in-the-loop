@@ -589,6 +589,7 @@ const GARAGE_BULB_ERAS = new Set(['preinternet', 'dotcom', 'dotcom-bust']);
 const RAFTER_STEP = 0.6;
 const RIB_STEP = 0.3;
 const CEILING_CLEAR = 0.1;       // gap kept between a hung fixture and the furniture under it
+const STRIP_MIN = 0.5;           // a strip light cut shorter than this by a column or furniture is left out
 const COLUMN_HALF = 0.19;        // a column's half width at its cap
 const CEILING_GLOW = 0.55;       // the ceiling's own light, standing in for light bounced up off the room
 const CEILING_LAMP = 1.8;        // the lights' glow
@@ -695,6 +696,7 @@ export function buildCeiling(L, low, eraId = 'classic', { garage = false, column
     for (let k = 1; k < L.grid.h; k += n) {
       const z = -D2 + k + 0.5, b = y - drop - 0.026;
       for (const [s, e] of runs('x', -W2 + 0.15, W2 - 0.15, z - 0.05, z + 0.05, b)) {
+        if (e - s < STRIP_MIN) continue;
         span(body, ceilingMat('metal_dark'), 'x', s, e, y - drop, z);
         span(lens, lit(c, CEILING_STRIP), 'x', s + 0.02, e - 0.02, b + 0.006, z);
         const hangers = Math.max(2, Math.round((e - s) / 2) + 1);
@@ -758,11 +760,12 @@ function garageFixtures(g, L, low, eraId, { under, hang, lit, add, span, runs })
   const bulbs = GARAGE_BULB_ERAS.has(eraId);
   for (const l of L.lights ?? []) {
     if (bulbs) {
-      // A bare bulb in a porcelain holder, with its pull chain.
-      if (under(l.x - 0.08, l.x + 0.08, l.z - 0.08, l.z + 0.08) > y - 0.3 - CEILING_CLEAR) continue;
+      // A bare bulb in a porcelain holder, with a short pull chain off the holder's rim ending in a bead.
+      if (under(l.x - 0.08, l.x + 0.08, l.z - 0.08, l.z + 0.08) > y - 0.21 - CEILING_CLEAR) continue;
       add(cgeo('bulbBase', () => new THREE.CylinderGeometry(0.05, 0.065, 0.06, 12)), ceilingMat('plastic_white'), l.x, y - 0.03, l.z);
       add(cgeo('bulbGlass', () => new THREE.SphereGeometry(0.055, 12, 10)), lit('lamp_warm'), l.x, y - 0.11, l.z);
-      hang(l.x + 0.035, l.z, y - 0.05, y - 0.3);
+      add(cgeo('pullChain', () => new THREE.CylinderGeometry(0.003, 0.003, 0.13, 4)), ceilingMat('metal_soft'), l.x + 0.06, y - 0.125, l.z);
+      add(cgeo('pullBead', () => new THREE.SphereGeometry(0.01, 6, 4)), ceilingMat('metal_soft'), l.x + 0.06, y - 0.195, l.z);
     } else {
       // A twin-tube shop light hung on two chains, its housing across x.
       const top = under(l.x - 0.62, l.x + 0.62, l.z - 0.1, l.z + 0.1);
