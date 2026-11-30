@@ -25,7 +25,7 @@ F
 cat >"$tmp/bin/tmux" <<F
 #!/usr/bin/env bash
 case "\$1" in
-  list-panes) echo %1 ;;
+  list-panes) echo "%1 live env claude --agent-name \${PANE_NAME:-lane} --team-name s" ;;
   # arrive: a teammate message reaches the lane (and is read at once, so its inbox stays empty) while the wait
   # for an idle pane goes on: it shows only in the transcript.
   capture-pane) [ -f "$tmp/arrive" ] && { printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":"<teammate-message teammate_id=\\\\"team-lead\\\\">new ask"}}\n' "\$(date -u +%FT%T.%3NZ)" >>"$tmp/t1.jsonl"; rm -f "$tmp/arrive"; }
@@ -143,6 +143,38 @@ got="$(CLAUDE_CONFIG_DIR="$cfg" bash -c '. "$1/hitl-lane-paths.sh"; lane_memory_
 got="$(HITL_MEMORY_DIR=/m HITL_TEAMS_DIR=/t bash -c '. "$1/hitl-lane-paths.sh"; lane_memory_dir; lane_teams_dir' _ "$HERE")"
 [ "$got" = $'/m\n/t' ] || fail "HITL_MEMORY_DIR and HITL_TEAMS_DIR win: $got"
 grep -nE '/home/|\.claude/(projects|teams)' "$HERE"/hitl-autocompact.sh "$HERE"/hitl-lane-paths.sh | grep -v '^\S*:[0-9]*:#' && fail "a machine path is in a script"
+
+# lane-pane.sh: the panes are the lines of $tmp/panes ("<id> <live|dead> <start command>"), each pane's screen
+# the file $tmp/screen<id>.
+mkdir -p "$tmp/panebin"
+cat >"$tmp/panebin/tmux" <<F
+#!/usr/bin/env bash
+case "\$1" in
+  list-panes) cat "$tmp/panes" ;;
+  capture-pane) cat "$tmp/screen\$4" 2>/dev/null; true ;;
+esac
+F
+chmod +x "$tmp/panebin/tmux"
+lp() { PATH="$tmp/panebin:$PATH" bash "$HERE/lane-pane.sh" "$@" >"$tmp/out" 2>"$tmp/err"; rc=$?; }
+rule='────────'
+# A label row with the prompt, a rule and a status line under it, as a lane pane shows it.
+label() { printf '%s\n' "✻ Worked for 3s" "" "$rule @$1 ─" "❯ " "$rule$rule" "  repo  main | ctx 23%"; }
+agent() { echo "$1 ${3:-live} \"cd /repo && env X=1 claude --agent-id $2@s --agent-name $2 --team-name s\""; }
+
+{ echo '%0 live '; agent %1 tools2; agent %2 tools; } >"$tmp/panes"; rm -f "$tmp"/screen%*
+lp tools; [ $rc -eq 0 ] && [ "$(cat "$tmp/out")" = %2 ] || fail "a pane showing nothing is found by its start command, not a longer name: $rc $(cat "$tmp/out" "$tmp/err")"
+printf '%s\n' '%0 live ' '%3 live fish' >"$tmp/panes"; label art >"$tmp/screen%3"
+lp art; [ $rc -eq 0 ] && [ "$(cat "$tmp/out")" = %3 ] || fail "a label row above the status lines is found: $rc $(cat "$tmp/out" "$tmp/err")"
+printf '%s\n' '● message @art about it' 'status @art' "  $rule @art ─" >"$tmp/screen%3"
+lp art; [ $rc -eq 1 ] && grep -q 'no pane shows @art' "$tmp/err" && [ ! -s "$tmp/out" ] || fail "text that only mentions the name is not its label row: $rc $(cat "$tmp/out" "$tmp/err")"
+{ agent %1 ui; } >"$tmp/panes"; label art >"$tmp/screen%1"
+lp art; [ $rc -eq 1 ] || fail "a pane started as another agent is not matched by its screen: $rc $(cat "$tmp/out")"
+{ agent %1 art dead; agent %2 art; } >"$tmp/panes"
+lp art; [ $rc -eq 0 ] && [ "$(cat "$tmp/out")" = %2 ] || fail "a dead pane is skipped: $rc $(cat "$tmp/out" "$tmp/err")"
+{ agent %1 art; agent %2 art; } >"$tmp/panes"
+lp art; [ $rc -eq 1 ] && grep -q 'more than one pane for @art: %1 %2' "$tmp/err" && [ ! -s "$tmp/out" ] || fail "two panes for a name are refused: $rc $(cat "$tmp/out" "$tmp/err")"
+for bad in "" "a b" "-x" '.*'; do lp "$bad"; [ $rc -eq 2 ] || fail "a bad name '$bad' exits 2: $rc"; done
+lp; [ $rc -eq 2 ] && grep -q 'Usage: lane-pane.sh' "$tmp/err" || fail "no argument exits 2 with usage: $rc"
 
 [ $fails -eq 0 ] && echo "hitl-lanes: all cases pass"
 exit $fails
