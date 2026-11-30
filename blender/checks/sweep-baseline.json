@@ -2,8 +2,8 @@
  "accepted": [
   {
    "key": "person|person(walking)/head|water_cooler",
-   "worst": 0.05,
-   "state": "seed:2:w765",
+   "worst": 0.049,
+   "state": "seed:3:w493",
    "issue": 1138
   },
   {
@@ -26,14 +26,14 @@
   },
   {
    "key": "person|noc|person(walking)/torso",
-   "worst": 0.034,
-   "state": "seed:1:w752",
+   "worst": 0.035,
+   "state": "seed:3:w636",
    "issue": 1138
   },
   {
    "key": "person|noc|person(walking)/head",
-   "worst": 0.03,
-   "state": "seed:1:w752",
+   "worst": 0.033,
+   "state": "seed:3:w830",
    "issue": 1138
   },
   {
