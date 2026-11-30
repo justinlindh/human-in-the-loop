@@ -7,19 +7,23 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 mkdir -p "$tmp/bin"
 # The stand-in tmux: one pane whose last lines come from $PANE_TEXT and whose input box is the file $SENT.in
-# (seen only while the pane is zoomed, as the real input line is below the rows the pane shows). send-keys
+# (seen only while the pane is zoomed, as the real input line is below the rows the pane shows). The zoomed
+# screen also shows a spinner with FULL_BUSY, or with FULL_BUSY_AFTER once Enter was sent. send-keys
 # appends to the box (-l text), C-u empties it (not with STUBBORN), and Enter sends the box: the box holding
 # exactly /compact appends a compact_boundary line to $TRANSCRIPT (unless STICK); anything else is a message.
 cat >"$tmp/bin/tmux" <<'TMUX'
 #!/usr/bin/env bash
 box="$SENT.in"; zoom="$SENT.zoom"
 case "$1" in
-  list-panes) echo "%1" ;;
+  list-panes) echo "%1 live fish" ;;
   display) [ -f "$zoom" ] && echo 1 || echo 0 ;;
   resize-pane) if [ -f "$zoom" ]; then rm -f "$zoom"; else : >"$zoom"; fi ;;
   # BUSY_AFTER: what the pane shows once Enter was sent (a compaction still running).
   capture-pane)
-    if [ -f "$zoom" ]; then printf '%s\n' 'the last reply said to run /compact later' '────────' "❯ $(cat "$box" 2>/dev/null)" '────────'
+    if [ -f "$zoom" ]; then printf '%s\n' 'the last reply said to run /compact later'
+      printf '%b\n' "${PANE_TEXT:-}" | tail -1 # the label row is on the full screen too
+      if [ -n "${FULL_BUSY:-}" ] || { [ -n "${FULL_BUSY_AFTER:-}" ] && grep -q 'send-keys -t %1 Enter' "$SENT" 2>/dev/null; }; then echo '✢ Working… (3s)'; fi
+      printf '%s\n' '────────' "❯ $(cat "$box" 2>/dev/null)" '────────'
     elif [ -n "${BUSY_AFTER:-}" ] && grep -q 'send-keys -t %1 Enter' "$SENT" 2>/dev/null; then printf '%b\n' "$BUSY_AFTER"
     else printf '%b\n' "${PANE_TEXT:-}"; fi; true ;;
   # MENTION: the transcript only gains a message that talks about the record, not the record.
@@ -43,7 +47,7 @@ mk() { # <file> <brief-name>: a teammate transcript
 mk sim1 sim
 # A lead-style transcript mentions the brief only after many other lines, and is newer.
 { for i in $(seq 1 30); do echo '{"type":"user","message":"filler"}'; done; echo '{"type":"user","message":"You are `sim`, on the team."}'; } >"$proj/lead.jsonl"
-export SENT="$tmp/sent" TRANSCRIPT="$proj/sim1.jsonl" CLAUDE_PROJECTS_DIR="$proj" RESET_POLL=0 RESET_IDLE_GRACE=0 RESET_KEY_GAP=0 RESET_SETTLE=0 PANE_REDRAW=0 PANE_GAP=0 PATH="$tmp/bin:$PATH" PANE_TEXT='ready\n  @sim'
+export SENT="$tmp/sent" TRANSCRIPT="$proj/sim1.jsonl" CLAUDE_PROJECTS_DIR="$proj" RESET_POLL=0 RESET_IDLE_GRACE=0 RESET_KEY_GAP=0 RESET_SETTLE=0 PANE_REDRAW=0 PANE_GAP=0 PATH="$tmp/bin:$PATH" PANE_TEXT='ready\n── @sim ─'
 run() { out="$(bash "$HERE/reset-teammate.sh" "$@" 2>&1)"; rc=$?; }
 
 : >"$SENT"; run sim compact 5 --log "$tmp/log"
@@ -57,9 +61,9 @@ mkt() { # <file> <brief-name> <last-record-time>
 }
 mkt live2 two 2026-10-07T09:00:00.000Z; mkt stale2 two 2026-10-04T09:00:00.000Z
 touch -d '1 hour ago' "$proj/live2.jsonl"; touch "$proj/stale2.jsonl"
-: >"$SENT"; TRANSCRIPT="$proj/live2.jsonl" PANE_TEXT='ready\n  @two' run two compact 5 --log "$tmp/log2"
+: >"$SENT"; TRANSCRIPT="$proj/live2.jsonl" PANE_TEXT='ready\n── @two ─' run two compact 5 --log "$tmp/log2"
 [ $rc -eq 0 ] && grep -q 'transcript=live2.jsonl' "$tmp/log2" || fail "the transcript written last is picked, not the newest mtime: rc $rc: $out $(cat "$tmp/log2" 2>/dev/null)"
-: >"$SENT"; TRANSCRIPT="$proj/stale2.jsonl" PANE_TEXT='ready\n  @two' run two compact 5
+: >"$SENT"; TRANSCRIPT="$proj/stale2.jsonl" PANE_TEXT='ready\n── @two ─' run two compact 5
 [ $rc -eq 0 ] || fail "a boundary in another candidate file confirms the compact: rc $rc: $out"
 rm -f "$proj"/live2.jsonl "$proj"/stale2.jsonl
 
@@ -85,7 +89,7 @@ STICK=1 run sim compact 1
 [ $rc -eq 1 ] && grep -q 'not confirmed: the pane went idle without compacting' <<<"$out" && grep -q '@sim' <<<"$out" && grep -q 'The pane right after /compact was typed' <<<"$out" || fail "a compact the pane refused ends at once with the pane text: rc $rc: $out"
 # A compaction still running keeps the wait up to --confirm-wait, whatever max-wait is; one that ends without a
 # boundary is not confirmed, and a message that only mentions the record is not the record.
-: >"$SENT"; STICK=1 BUSY_AFTER='compacting… (8m 23s)\n  @sim' run sim compact 60 --confirm-wait 1
+: >"$SENT"; STICK=1 BUSY_AFTER='compacting… (8m 23s)\n── @sim ─' run sim compact 60 --confirm-wait 1
 [ $rc -eq 1 ] && grep -q 'not confirmed after 1s' <<<"$out" || fail "--confirm-wait bounds the wait for a compaction that never ends: rc $rc: $out"
 STICK=1 MENTION=1 run sim compact 1
 [ $rc -eq 1 ] && grep -q 'not confirmed' <<<"$out" || fail "a message mentioning compact_boundary is not a boundary: rc $rc: $out"
@@ -96,20 +100,50 @@ run sim compact 5 --confirm-wait soon
 [ $rc -eq 3 ] && [ ! -s "$SENT" ] || fail "a failing --before-send ends the run with its code and sends nothing: rc $rc: $(cat "$SENT")"
 : >"$SENT"; run sim compact 5 --before-send 'echo checked >"$SENT.check"'
 [ $rc -eq 0 ] && [ -f "$SENT.check" ] && grep -q /compact "$SENT" || fail "a passing --before-send lets /compact go: rc $rc: $out"
-: >"$SENT"; PANE_TEXT='working… (3s)\n  @sim' run sim compact 1 --before-send 'touch "$SENT.ran"'
+: >"$SENT"; PANE_TEXT='working… (3s)\n── @sim ─' run sim compact 1 --before-send 'touch "$SENT.ran"'
 [ ! -e "$SENT.ran" ] || fail "--before-send does not run while the pane is busy"; rm -f "$SENT.ran" "$SENT.check"
 
-: >"$SENT"; PANE_TEXT='working… (3s)\n  @sim' run sim compact 1
+: >"$SENT"; PANE_TEXT='working… (3s)\n── @sim ─' run sim compact 1
 [ $rc -eq 1 ] && grep -q 'still busy' <<<"$out" && [ ! -s "$SENT" ] || fail "a busy pane is not sent to: rc $rc: $out"
 
-PANE_TEXT='ready\n  @other' run sim compact 1
+# A short pane that shows no spinner while mid-turn: the full-size look finds it, nothing is typed, and the
+# window is put back.
+: >"$SENT"; rm -f "$SENT.zoom" "$SENT.ran"; FULL_BUSY=1 run sim compact 1 --before-send 'touch "$SENT.ran"'
+[ $rc -eq 1 ] && grep -q 'still busy' <<<"$out" && [ ! -s "$SENT" ] && [ ! -e "$SENT.ran" ] && [ ! -e "$SENT.zoom" ] || fail "busy only at full size is not sent to: rc $rc: $out $(cat "$SENT")"
+# After Enter, a pane that looks idle but is busy at full size is still compacting, not refusing.
+: >"$SENT"; STICK=1 FULL_BUSY_AFTER=1 run sim compact 5 --confirm-wait 1
+[ $rc -eq 1 ] && grep -q 'not confirmed after 1s' <<<"$out" && ! grep -q 'went idle' <<<"$out" || fail "a compaction seen only at full size is waited for: rc $rc: $out"
+# A window already zoomed is left zoomed.
+: >"$SENT"; : >"$SENT.zoom"; run sim compact 5
+[ $rc -eq 0 ] && [ -e "$SENT.zoom" ] || fail "an already zoomed window is left as found: rc $rc: $out"
+rm -f "$SENT.zoom"
+# A run interrupted while it has the pane zoomed puts the window back, whichever call is zooming.
+for sig in INT TERM HUP; do
+  for call in screen read 'put x'; do
+    rm -f "$SENT.zoom"; : >"$SENT.in"
+    read -r sub arg <<<"$call"
+    PANE_REDRAW=1 setsid env --default-signal=INT bash "$REPO/scripts/tools/pane-input.sh" "$sub" %1 ${arg:+"$arg"} >/dev/null 2>&1 & pid=$!
+    for _ in $(seq 1 100); do [ -e "$SENT.zoom" ] && break; sleep 0.05; done
+    [ -e "$SENT.zoom" ] || fail "pane-input $sub zooms the pane"
+    kill -"$sig" -- "-$pid" 2>/dev/null; { wait "$pid"; rc=$?; } 2>/dev/null
+    [ $rc -ne 0 ] && [ ! -e "$SENT.zoom" ] || fail "pane-input $sub stopped by $sig puts the window back: rc $rc"
+  done
+  rm -f "$SENT.zoom"; : >"$SENT"
+  PANE_REDRAW=1 setsid env --default-signal=INT bash "$HERE/reset-teammate.sh" sim compact 5 >/dev/null 2>&1 & pid=$!
+  for _ in $(seq 1 100); do [ -e "$SENT.zoom" ] && break; sleep 0.05; done
+  kill -"$sig" -- "-$pid" 2>/dev/null; { wait "$pid"; rc=$?; } 2>/dev/null; sleep 0.2
+  [ $rc -ne 0 ] && [ ! -e "$SENT.zoom" ] && ! grep -q Enter "$SENT" || fail "reset-teammate stopped by $sig mid-look restores the window and sends nothing: rc $rc"
+done
+rm -f "$SENT.zoom"; : >"$SENT.in"
+
+PANE_TEXT='ready\n── @other ─' run sim compact 1
 [ $rc -eq 1 ] && grep -q 'no pane shows @sim' <<<"$out" || fail "no pane for the name: rc $rc: $out"
 
 # Real transcripts' first lines run past a pipe's buffer: the brief is still found every time.
 { echo '{"type":"user","message":"You are `big`, on the team."}'; head -c 300000 /dev/zero | tr '\0' x; echo; printf '{"type":"assistant","message":{%s}}\n' "$usage"; } >"$proj/big1.jsonl"
 missed=0
 for _ in $(seq 1 20); do
-  : >"$SENT"; TRANSCRIPT="$proj/big1.jsonl" PANE_TEXT='ready\n  @big' run big compact 5
+  : >"$SENT"; TRANSCRIPT="$proj/big1.jsonl" PANE_TEXT='ready\n── @big ─' run big compact 5
   [ $rc -eq 0 ] || missed=$((missed + 1))
 done
 [ $missed -eq 0 ] || fail "a brief before a large line is found every time: missed $missed of 20: $out"

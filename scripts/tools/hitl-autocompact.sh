@@ -90,11 +90,7 @@ mem="$(lane_memory_dir)"; mkdir -p "$mem"
 again="bash $(printf '%q' "$HERE/hitl-autocompact.sh") --memory $(printf '%q' "$mem") --teams $(printf '%q' "$teams") --recheck $since $name"
 bash "$HERE/../team/reset-teammate.sh" "$name" compact 60 --log "$mem/reset-trial.log" --before-send "$again" || { rc=$?; echo "not compacted $name (exit $rc): no restate prompt typed" >&2; exit "$rc"; }
 
-pane=""
-for p in $(tmux list-panes -a -F '#{pane_id}'); do
-  tmux capture-pane -p -t "$p" | tail -3 | grep -q "@$name\b" && { pane="$p"; break; }
-done
-[ -n "$pane" ] || { echo "compacted, but no pane shows @$name for the restate prompt" >&2; exit 1; }
+pane="$(bash "$HERE/lane-pane.sh" "$name")" || { echo "compacted $name, but found no pane for the restate prompt" >&2; exit 1; }
 sleep "${HITL_RESET_RESTATE_WAIT:-3}"
 restate="You've been compacted. Re-read memory/handoffs/$name.md, then in one message restate your paths, your open work and your open threads (who you're waiting on or owe a reply), and continue."
 # The prompt is typed into a cleared input box and checked there before Enter, so it can never be sent glued to

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Compacts an idle teammate's context with /compact, from outside its session.
 # Usage: scripts/team/reset-teammate.sh <name> compact [max-wait-seconds] [--log <file>] [--before-send <command>] [--confirm-wait <seconds>]
-# Finds the teammate's tmux pane by the "@<name>" bar on its last lines, waits until it is idle at
-# the prompt (default wait 1800 s), prints its context size, sends /compact, and confirms it from the
-# transcript's compact_boundary record. --log appends a row (time, name, mode, context size,
+# Finds the teammate's tmux pane (scripts/tools/lane-pane.sh), waits until it is idle at the prompt
+# (default wait 1800 s; checked on the pane's screen at full size before anything acts on it), prints its
+# context size, sends /compact, and confirms it from the transcript's compact_boundary record. --log appends a row (time, name, mode, context size,
 # transcript) to that file. --before-send runs a command (bash -c) once the pane is idle, just before
 # /compact is typed: a nonzero exit ends the run with that code and sends nothing. The idle wait is
 # max-wait; the confirm wait is --confirm-wait (default 600 s, a compaction can take minutes), and ends
@@ -46,17 +46,18 @@ if common="$(git -C "$here" rev-parse --path-format=absolute --git-common-dir 2>
 proj="${CLAUDE_PROJECTS_DIR:-$HOME/.claude/projects/$(printf '%s' "$repo" | sed 's/[^A-Za-z0-9]/-/g')}"
 [ -d "$proj" ] || { echo "no transcript directory at $proj" >&2; exit 1; }
 
-pane=""
-for p in $(tmux list-panes -a -F '#{pane_id}'); do
-  tmux capture-pane -p -t "$p" | tail -3 | grep -q "@$name\b" && { pane="$p"; break; }
-done
-[ -n "$pane" ] || { echo "no pane shows @$name" >&2; exit 1; }
+# The pane, transcript and input-box rules live in helpers shared with hitl-autocompact.sh (a copy of this
+# script outside the repository uses the helpers of the repository it is run from).
+helper() {
+  local d
+  for d in "$here" "$(git rev-parse --show-toplevel 2>/dev/null)" "$repo"; do
+    [ -f "$d/scripts/tools/$1" ] && { echo "$d/scripts/tools/$1"; return; }
+  done
+  echo "no scripts/tools/$1 in this checkout; merge origin/main" >&2; return 1
+}
+lane_pane="$(helper lane-pane.sh)" && picker="$(helper lane-transcript.sh)" && pane_input="$(helper pane-input.sh)" || exit 1
+pane="$(bash "$lane_pane" "$name")" || exit 1
 
-# The pick rules live in one helper shared with hitl-autocompact.sh (a copy of this script outside the
-# repository uses the helper of the repository it is run from).
-for picker in "$here" "$(git rev-parse --show-toplevel 2>/dev/null)" "$repo"; do
-  picker="$picker/scripts/tools/lane-transcript.sh"; [ -f "$picker" ] && break
-done
 candidates() { bash "$picker" "$proj" "$name" --all; } # every recent transcript whose first lines hold the brief
 transcript() { bash "$picker" "$proj" "$name"; }       # the one written most recently
 tokens() { # context size of the newest assistant turn in a transcript
@@ -64,7 +65,11 @@ tokens() { # context size of the newest assistant turn in a transcript
   tac "$1" | grep -m1 '"cache_read_input_tokens"' | grep -o '"usage":{[^}]*}' | head -1 \
     | grep -o '"\(input_tokens\|cache_read_input_tokens\|cache_creation_input_tokens\)":[0-9]*' | awk -F: '{s+=$2} END {print s+0}'
 }
-busy() { tmux capture-pane -p -t "$pane" | tail -8 | grep -qE '… \(|esc to interrupt'; }
+busy_re='… \(|esc to interrupt'
+busy() { tmux capture-pane -p -t "$pane" | tail -8 | grep -qE "$busy_re"; }
+# A pane a few rows tall can show no spinner mid-turn, so idle is acted on only after this full-size look too
+# (it zooms the pane for a moment).
+busy_full() { bash "$pane_input" screen "$pane" | grep -av '^[[:space:]]*$' | tail -8 | grep -qE "$busy_re"; }
 
 before="$(transcript)"
 [ -n "$before" ] || { echo "no transcript in $proj starts with $name's brief" >&2; exit 1; }
@@ -75,18 +80,21 @@ boundaries() { # counted over every candidate, so the compact is seen whichever 
 }
 pre="$(tokens "$before")"; n0="$(boundaries)"
 end=$((SECONDS + maxwait))
-while busy || { sleep "${RESET_POLL:-4}"; busy; }; do
-  [ $SECONDS -ge $end ] && { echo "$name still busy after ${maxwait}s" >&2; exit 1; }
-  sleep "${RESET_POLL:-5}"
-done
+still_busy() { [ $SECONDS -lt $end ] || { echo "$name still busy after ${maxwait}s" >&2; exit 1; }; sleep "${RESET_POLL:-5}"; }
+while :; do
+  while busy || { sleep "${RESET_POLL:-4}"; busy; }; do still_busy; done
 
-# The pane has to stay idle for RESET_SETTLE seconds (default 20) before anything is typed: a lane that
-# just ended its turn can look idle while its prompt does not take keys yet. Busy again restarts the count.
-calm=$SECONDS
-while [ $((SECONDS - calm)) -lt "${RESET_SETTLE:-20}" ]; do
-  sleep "${RESET_POLL:-5}"
-  busy && calm=$SECONDS
-  [ $SECONDS -ge $((end + ${RESET_SETTLE:-20})) ] && { echo "$name never stayed idle for ${RESET_SETTLE:-20}s" >&2; exit 1; }
+  # The pane has to stay idle for RESET_SETTLE seconds (default 20) before anything is typed: a lane that
+  # just ended its turn can look idle while its prompt does not take keys yet. Busy again restarts the count.
+  calm=$SECONDS
+  while [ $((SECONDS - calm)) -lt "${RESET_SETTLE:-20}" ]; do
+    sleep "${RESET_POLL:-5}"
+    busy && calm=$SECONDS
+    [ $SECONDS -ge $((end + ${RESET_SETTLE:-20})) ] && { echo "$name never stayed idle for ${RESET_SETTLE:-20}s" >&2; exit 1; }
+  done
+
+  busy_full || break
+  still_busy
 done
 
 # The caller's last look, right before the command is typed: a nonzero exit stops here, sending nothing.
@@ -98,10 +106,7 @@ fi
 # The input box is below the rows a lane pane shows, and text an earlier run left in it would get the command
 # appended and be sent as one message. pane-input.sh clears the box, types the command and checks the box holds
 # exactly the command (zooming the pane for a moment to see it); Enter goes only then.
-for pi in "$here" "$(git rev-parse --show-toplevel 2>/dev/null)" "$repo"; do
-  pi="$pi/scripts/tools/pane-input.sh"; [ -f "$pi" ] && break
-done
-bash "$pi" put "$pane" "/$mode" || { echo "$name: /$mode not typed; nothing was sent" >&2; exit 1; }
+bash "$pane_input" put "$pane" "/$mode" || { echo "$name: /$mode not typed; nothing was sent" >&2; exit 1; }
 tmux send-keys -t "$pane" Enter
 sleep "${RESET_KEY_GAP:-1}"
 typed="$(tmux capture-pane -p -t "$pane" | grep -v '^[[:space:]]*$' | tail -4)"
@@ -115,6 +120,7 @@ while :; do
   if busy; then idle=0; else
     [ "$idle" = 0 ] && idle=$SECONDS
     if [ $((SECONDS - idle)) -ge "${RESET_IDLE_GRACE:-30}" ]; then
+      if busy_full; then idle=0; sleep "${RESET_POLL:-5}"; continue; fi
       echo "$name: /$mode not confirmed: the pane went idle without compacting. Its last lines:" >&2
       tmux capture-pane -p -t "$pane" | grep -v '^[[:space:]]*$' | tail -4 >&2
       printf 'The pane right after /%s was typed:\n%s\n' "$mode" "$typed" >&2; break
