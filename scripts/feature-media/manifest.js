@@ -234,6 +234,24 @@ const WINNER = `() => { const R = window.__hitlRender; let o = null; R.scene.tra
 const CARICATURE = `() => { const R = window.__hitlRender; let g = null; R.scene.traverse((x) => { if (!g && x.userData.at && x.userData.at.y > 1) g = x; }); if (!g) return null;
   const w = g.getWorldPosition(new g.position.constructor()), a = g.userData.at; return { x: w.x + a.x, y: w.y + a.y - 0.8, z: w.z + a.z - 1.2 }; }`;
 
+// The balloons the award ties to the winner's desk top, for FOLLOW (a bunch standing on the floor is
+// another moment's).
+const BALLOONS = `() => { let o = null; window.__hitlRender.scene.traverse((x) => { if (!o && x.name === 'balloons' && x.position.y > 0.3) o = x; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`;
+
+// A look point that travels from one FOLLOW source to another over `seconds`, easing both ends.
+const GLIDE = (a, b, seconds) => `() => { const to = (${b})(), g = window.__glide ??= { t0: window.__capture.now, from: (${a})() }; if (!to || !g.from) return to;
+  const u = Math.min(1, (window.__capture.now - g.t0) / ${seconds * 1000}), k = u * u * (3 - 2 * u), mix = (p, q) => p + (q - p) * k;
+  return { x: mix(g.from.x, to.x), y: mix(g.from.y ?? 0.4, to.y ?? 0.4), z: mix(g.from.z, to.z) }; }`;
+
+// The winner without a height, so the camera looks at its usual height and their bubbles stay in frame.
+const WINNER_ON_FLOOR = `() => { const p = (${WINNER})(); return p && { x: p.x, z: p.z }; }`;
+
+// The rewards that leave something in the office: the camera stays on the winner while the award is
+// announced over them, then moves to the thing itself. The first follow asks for height because it
+// builds the camera tick the second one uses.
+const AWARD_PROPS = { balloons: BALLOONS, caricature: CARICATURE };
+const WINNER_THEN_PROP = (prop) => [...FOLLOW(WINNER_ON_FLOOR, 3.4, 0, 15.4, 0, true), ...FOLLOW(GLIDE(WINNER_ON_FLOOR, prop, 2), 3.4, 15.5, 22, 0, true)];
+
 export const ITEMS = [
   // The office, by stage and time.
   {
@@ -702,18 +720,21 @@ export const ITEMS = [
   },
 
   // docs/features/moments.md: the minor incentive rewards, awarded on camera in a real game.
-  ...['finger_traps', 'balloons', 'caricature', 'melon_bar'].map((reward) => ({
-    id: `moment-incentive-${reward}`, title: `Staged moment: the ${reward} reward`, query: 'seed=1&speed=1', seconds: 20, warmup: 0.5, record: '3840x2160',
-    setup: `(async () => { await ${RUNG(reward)}; ${CLEAN}; })()`,
-    // The caricature goes up on the wall once the award is done, so the camera moves there after the winner.
-    actions: [...CLEAR_EARLY, ...WAFFLE_ACTIONS(20),
-      ...(reward === 'caricature' ? [...FOLLOW(WINNER, 3.4, 0, 8.9, 0, true), ...FOLLOW(CARICATURE, 3.4, 9, 20, 0, true)] : FOLLOW(WINNER, 3.4, 0, 20)),
-      // The award moves the ladder one rung; a run that missed it would publish an ordinary office.
-      { at: 17, js: `(() => { const s = window.__HITL.state; if (s.flags.incentiveCount !== window.__rung + 1 || !window.__winner) console.error('capture: the ${reward} award did not happen on camera'); })()` },
-      ...CAMLOG(20)], screenshots: [6, 10, 14],
-    out: [{ path: `moments/incentive-${reward}.mp4`, size: '1280x720', from: 6, seconds: 11, loop: 'none', crop: { x: 0.25, y: 0.2, w: 0.5, h: 0.56 } }],
-    publish: true,
-  })),
+  ...['finger_traps', 'balloons', 'caricature', 'melon_bar'].map((reward) => {
+    const prop = AWARD_PROPS[reward], seconds = prop ? 22 : 20;
+    return {
+      id: `moment-incentive-${reward}`, title: `Staged moment: the ${reward} reward`, query: 'seed=1&speed=1', seconds, warmup: 0.5, record: '3840x2160',
+      setup: `(async () => { await ${RUNG(reward)}; ${CLEAN}; })()`,
+      actions: [...CLEAR_EARLY, ...WAFFLE_ACTIONS(seconds),
+        ...(prop ? WINNER_THEN_PROP(prop) : FOLLOW(WINNER, 3.4, 0, 20)),
+        // The award moves the ladder one rung; a run that missed it would publish an ordinary office.
+        { at: 17, js: `(() => { const s = window.__HITL.state; if (s.flags.incentiveCount !== window.__rung + 1 || !window.__winner) console.error('capture: the ${reward} award did not happen on camera'); })()` },
+        ...CAMLOG(seconds)], screenshots: prop ? [11, 14, 20] : [6, 10, 14],
+      // With a prop to show, the clip opens as the camera catches up with the winner.
+      out: [{ path: `moments/incentive-${reward}.mp4`, size: '1280x720', ...(prop ? { from: 10, seconds: 11.5 } : { from: 6, seconds: 11 }), loop: 'none', crop: { x: 0.25, y: 0.2, w: 0.5, h: 0.56 } }],
+      publish: true,
+    };
+  }),
 
   // docs/features/sound.md: the four music night genres. The live week raises the genre decision, the item
   // answers it, and the game's own spotlight camera follows the dance break.
