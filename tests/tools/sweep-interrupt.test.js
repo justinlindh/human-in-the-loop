@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { spawnSync, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { toolTmp } from '../../scripts/tools/tmp.mjs';
 
@@ -24,6 +24,72 @@ describe('an interrupted sweep', () => {
       expect(r.status).toBe(0);
     }, 130000);
   }
+});
+
+// A SIGTERM timed into the making of the control checkout, where the sweep is busy in synchronous git and file
+// work: during `git worktree add`, and during the file copies after it.
+describe('a sweep --against interrupted while its control checkout is made', () => {
+  const SWEEP = ['blender/checks/sweep.mjs', '--against', 'HEAD', '--mocks', 'garage', '--seeds', 'none', '--no-screen'];
+  const processes = () => execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' }).split('\n').map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], args: m[2] }));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Runs the sweep with a scratch directory of its own and checks that, once it has ended, nothing is left of
+  // the control checkout: no temp directory, no worktree entry, no process working in it.
+  async function inScratch(fn) {
+    const dir = mkdtempSync(join(toolTmp(), 'sweep-setup-'));
+    const scratch = join(dir, 'tmp'), out = join(dir, 'out');
+    mkdirSync(scratch);
+    const env = { ...process.env, HITL_TMP: scratch, HITL_NO_CHECK_CACHE: '1' };
+    try {
+      await fn({ dir, scratch, out, env, args: [...SWEEP, '--out', out] });
+      await expect.poll(() => readdirSync(scratch), { timeout: 30000 }).toEqual([]);
+      await expect.poll(() => processes().filter((p) => p.args.includes(scratch)), { timeout: 10000 }).toEqual([]);
+      expect(execFileSync('git', ['-C', ROOT, 'worktree', 'list'], { encoding: 'utf8' })).not.toContain(scratch);
+      expect(existsSync(join(out, 'report.json')), 'the sweep ran on to its report').toBe(false);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+
+  it('ends by a signal to the sweep alone during git worktree add, leaving the group that ran it alone', () => inScratch(async ({ scratch, env, args }) => {
+    // A shell leads the group, as a script or a CI step running the sweep would.
+    const shell = spawn('bash', ['-c', '"$@" >/dev/null 2>&1 & echo "pid $!"; wait $!; echo "exit $?"; sleep 5; echo survived', 'bash', process.execPath, ...args], { cwd: ROOT, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    let text = '';
+    shell.stdout.on('data', (d) => { text += d; });
+    const closed = new Promise((res) => shell.on('close', res));
+    try {
+      await expect.poll(() => /pid (\d+)/.test(text)).toBe(true);
+      const pid = Number(/pid (\d+)/.exec(text)[1]);
+      let seen = false;
+      while (!seen && !text.includes('exit ')) {
+        seen = processes().some((p) => p.args.includes('worktree add') && p.args.includes(scratch));
+        if (!seen) await sleep(2);
+      }
+      expect(seen, `no git worktree add seen: ${text}`).toBe(true);
+      process.kill(pid, 'SIGTERM');
+      await closed;
+      expect(text).toContain('exit 143');
+      expect(text).toContain('survived');
+    } finally { try { process.kill(-shell.pid, 'SIGKILL'); } catch { /* gone */ } }
+  }), 90000);
+
+  it('ends by a signal to its group during the copies that follow', () => inScratch(async ({ dir, env, args }) => {
+    // Sends the signal from inside the first copy into the checkout, which is after git has finished.
+    const preload = join(dir, 'signal-at-copy.mjs');
+    writeFileSync(preload, `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const real = fs.copyFileSync; let sent = false;
+fs.copyFileSync = (from, to, ...rest) => {
+  if (!sent && process.argv.includes('--against') && String(to).includes('hitl-wt-sweep-against')) { sent = true; console.log('signalling'); process.kill(-process.pid, 'SIGTERM'); }
+  return real(from, to, ...rest);
+};
+syncBuiltinESMExports();
+`);
+    const child = spawn(process.execPath, args, { cwd: ROOT, env: { ...env, NODE_OPTIONS: `--import ${preload}` }, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    let text = '';
+    child.stdout.on('data', (d) => { text += d; });
+    const [code, signal] = await new Promise((res) => child.on('close', (...a) => res(a)));
+    expect(text).toContain('signalling');
+    expect([code, signal]).toEqual([null, 'SIGTERM']);
+  }), 90000);
 });
 
 // A control checkout older than what the sweep's borrowed files import is refused before anything starts. A scratch

@@ -81,7 +81,8 @@ const defaultSignals = () => { for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']
 let reaper = null;
 if (engine) {
   defaultSignals();
-  reaper = spawn(process.execPath, [fileURLToPath(new URL('../../scripts/tools/reaper.mjs', import.meta.url))], { stdio: ['pipe', 'ignore', 'ignore'] });
+  // In a group of its own, so a signal to this run's group cannot end it before it has cleaned up.
+  reaper = spawn(process.execPath, [fileURLToPath(new URL('../../scripts/tools/reaper.mjs', import.meta.url))], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
   reaper.unref(); reaper.stdin.unref(); reaper.stdin.on('error', () => {});
 }
 const reap = (m) => { try { reaper?.stdin.write(`${JSON.stringify(m)}\n`); } catch { /* the reaper is gone */ } };
@@ -171,7 +172,9 @@ async function startControl(spec) {
   const lacks = needs.find(([, ok]) => !ok());
   if (lacks) { console.error(`sweep: --against ${spec} is too old to run this sweep's files (it has no ${lacks[0]}); use a ref that contains ${lacks[2]}`); process.exit(2); }
   // The worktree and the control's process group go away however this process ends.
-  const wt = await createWorktree({ repo: repoRoot, rev, label: 'sweep-against', patch, overlay });
+  // The engine takes signals at their default action (above), so the worktree installs no handler and the
+  // reaper hears of the temp directory before the checkout starts.
+  const wt = await createWorktree({ repo: repoRoot, rev, label: 'sweep-against', patch, overlay, signals: !engine, onTmp: (tmp) => reap({ tree: { repo: repoRoot, tmp } }) });
   const drop = new Set(['--update-baseline', '--prune']);
   const args = [];
   for (let i = 0; i < argv.length; i++) {
@@ -180,9 +183,7 @@ async function startControl(spec) {
   }
   const out = join(wt.tmp, 'out');
   const { child, done } = wt.spawn(process.execPath, [join(wt.path, 'blender/checks/sweep.mjs'), ...args, '--out', out], { stdio: ['ignore', 'ignore', 'inherit'] });
-  reap({ tree: { repo: repoRoot, tmp: wt.tmp } });
   reap({ group: child.pid });
-  if (engine) defaultSignals();
   return { label: asRoot ? spec.split('/').pop() : spec, rev: rev.slice(0, 8), out, wt, done };
 }
 async function endControl(c) {

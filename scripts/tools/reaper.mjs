@@ -6,7 +6,9 @@
 //   { "tree": { "repo": p, "tmp": p } }   a worktree's temp directory (worktree.mjs's layout) to remove
 //
 // When the owner's end of the pipe closes (it exited or was killed, however) everything listed is cleaned
-// up and this process exits. Usage: reaper.mjs (no arguments; reads stdin).
+// up, along with any process whose command line names a listed temp directory, and this process exits. Start
+// it detached, so a signal to the owner's process group cannot end it while it is still starting. Usage:
+// reaper.mjs (no arguments; reads stdin).
 import { createInterface } from 'node:readline';
 import { execFileSync } from 'node:child_process';
 import { removeTree } from './worktree.mjs';
@@ -22,23 +24,37 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 // A signal meant for the owner's group must not end the reaper before it has cleaned up.
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => {});
 
-const alive = (g) => { try { process.kill(-g, 0); return true; } catch { return false; } };
+// A process id, or a process group's id negated.
+const alive = (id) => { try { process.kill(id, 0); return true; } catch { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 process.stdin.on('close', async () => {
-  // What the listed groups started in groups of their own (a control sweep's screen step) is found by its
-  // command line naming a listed tree.
-  const strays = () => {
-    if (!trees.length) return [];
+  // What else works in a listed tree is found by its command line naming it. A process that leads a group
+  // (a control sweep's screen step) is ended with the group. Any other shares a group with processes that are
+  // not ours to end (the owner's `git worktree add`, in the group of whatever ran the owner), so it and its
+  // descendants are ended one by one.
+  const pids = new Set();
+  const findStrays = () => {
+    if (!trees.length) return;
+    let all = [];
     try {
-      return execFileSync('ps', ['-eo', 'pgid=,args='], { encoding: 'utf8' }).split('\n')
-        .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m) => m && trees.some((t) => m[2].includes(t.tmp))).map((m) => +m[1]);
-    } catch { return []; }
+      all = execFileSync('ps', ['-eo', 'pid=,ppid=,pgid=,args='], { encoding: 'utf8' }).split('\n')
+        .map((l) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], ppid: +m[2], pgid: +m[3], args: m[4] }));
+    } catch { return; }
+    const own = (p) => {
+      if (p.pid <= 1 || p.pid === process.pid || pids.has(p.pid)) return;
+      pids.add(p.pid);
+      for (const c of all) if (c.ppid === p.pid) own(c);
+    };
+    for (const p of all.filter((x) => trees.some((t) => x.args.includes(t.tmp)))) {
+      if (p.pid === p.pgid && p.pid > 1) groups.add(p.pgid); else own(p);
+    }
   };
-  for (let i = 0; i < 3; i++) { for (const g of strays()) if (g > 1) groups.add(g); await sleep(20); }
-  const live = [...groups].filter(alive);
-  for (const g of live) { try { process.kill(-g, 'SIGTERM'); } catch { /* gone */ } }
+  for (let i = 0; i < 3; i++) { findStrays(); await sleep(20); }
+  const live = [...[...groups].map((g) => -g), ...pids].filter(alive);
+  const signal = (id, sig) => { try { process.kill(id, sig); } catch { /* gone */ } };
+  for (const id of live) signal(id, 'SIGTERM');
   for (let i = 0; i < 6 && live.some(alive); i++) await sleep(50);
-  for (const g of live) { try { process.kill(-g, 'SIGKILL'); } catch { /* gone */ } }
+  for (const id of live) signal(id, 'SIGKILL');
   for (const t of trees) removeTree(t.repo, t.tmp);
   process.exit(0);
 });
