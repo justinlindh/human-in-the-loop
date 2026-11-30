@@ -101,12 +101,23 @@ expect 'timing runs at most once per interval' "$pl" '!out:timing'
 case_root="$tmp/root-phone"; phl="$tmp/phone.log"; pho="$tmp/phone.open"; : >"$pho"
 BAD_PHONE='echo "FAIL iphone14 placement: tap-to-place did not place"; exit 1'
 : >"$phl"; guard "$phl" "$pho" MAIN_GUARD_SUITE="$PASS" MAIN_GUARD_STRICT="$CLEAN" MAIN_GUARD_PHONE="$BAD_PHONE" -- --sha HEAD
-expect 'one phone-check failure files nothing' "$phl" '!phone-regression|out:fails, 1 run(s) in a row|state=success'
+expect 'one phone-check failure files nothing' "$phl" '!phone-regression|out:fails (exit 1), 1 run(s) in a row|state=success'
 : >"$phl"; guard "$phl" "$pho" MAIN_GUARD_SUITE="$PASS" MAIN_GUARD_STRICT="$CLEAN" MAIN_GUARD_PHONE="$BAD_PHONE" -- --sha HEAD
 expect 'a second phone-check failure files phone-regression, main stays green' "$phl" '--label phone-regression|state=success|!--label main-red --body'
 echo "phone-regression 70" >"$pho"
 : >"$phl"; guard "$phl" "$pho" MAIN_GUARD_SUITE="$PASS" MAIN_GUARD_STRICT="$CLEAN" -- --sha HEAD
 expect 'a passing phone-check closes it' "$phl" 'issue close 70'
+
+# A render lock that never comes (exit 75) judges nothing: no verdict from the sweep or golden, and no good
+# or bad run for timing or phone-check.
+case_root="$tmp/root-lock"; ll="$tmp/lock.log"; lo="$tmp/lock.open"; printf 'phone-regression 70\nperf-regression 60\n' >"$lo"
+: >"$ll"; guard "$ll" "$lo" MAIN_GUARD_SUITE="$PASS" MAIN_GUARD_STRICT="$CLEAN" MAIN_GUARD_PHONE='exit 75' MAIN_GUARD_PERF='exit 75' -- --sha HEAD
+expect 'phone-check and timing without a lock neither fail nor close' "$ll" 'out:phone-check did not run|out:timing did not run|state=success|!issue close|!issue create'
+: >"$ll"; guard "$ll" /dev/null MAIN_GUARD_SUITE="$PASS" MAIN_GUARD_STRICT='exit 75' -- --sha HEAD
+expect 'a sweep without a lock gives no verdict' "$ll" 'out:could not judge|out:sweep: timed out waiting for the render lock|!state=failure|!main-red --body'
+: >"$ll"; guard "$ll" /dev/null MAIN_GUARD_SUITE="$PASS" MAIN_GUARD_STRICT="$CLEAN" MAIN_GUARD_GOLDEN='exit 75' -- --sha HEAD
+expect 'a golden without a lock gives no verdict' "$ll" 'out:could not judge|out:golden: timed out waiting for the render lock|!state=failure'
+expect 'each rendering step says its limit starts with the lock' "$ll" 'out:sweep takes a GPU render lock|out:golden takes a GPU render lock'
 
 # Yield: while another process waits for the software lock, the guard does not start its gate.
 mkdir -p "$tmp/locks"; flock "$tmp/locks/render-checks.lock" sleep 30 & bg=$!

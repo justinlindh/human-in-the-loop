@@ -46,6 +46,11 @@ out="$(RENDER_LOCK_WAIT=2 bash "$W" --gpu echo ran)"; expect 'runs on the last f
 flock "$G3" sleep 30 & holders+=($!)
 sleep 0.3
 RENDER_LOCK_WAIT=1 bash "$W" --gpu echo ran >/dev/null 2>&1; expect 'waits, then exits 75 when every slot is busy' "$?" 75
+# A waiter killed from outside has already said it was waiting.
+out="$(RENDER_LOCK_WAIT=30 timeout 3 bash "$W" --gpu echo ran 2>&1)"
+expect 'a GPU waiter says so at once' "$(grep -c 'waiting for 1 GPU render slot' <<<"$out")" 1
+out="$(SOFT_POLL=1 RENDER_LOCK_WAIT=30 timeout 3 bash -c 'flock "$1" bash "$0" --software echo ran' "$W" "$L" 2>&1)"
+expect 'a software waiter says so at once' "$(grep -c 'waiting for a software render lock' <<<"$out")" 1
 out="$(RENDER_LOCK_WAIT=2 bash "$W" --software echo ran)"; expect 'busy GPU slots do not block the software lock' "$out" ran
 for h in "${holders[@]}"; do pkill -P "$h" 2>/dev/null; kill "$h" 2>/dev/null; wait "$h" 2>/dev/null; done
 out="$(HITL_GPU_SLOTS=1 RENDER_LOCK_WAIT=1 bash "$W" --gpu bash "$W" --gpu echo inner)"

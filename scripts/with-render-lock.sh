@@ -25,8 +25,8 @@
 # outermost call sets the weight; a nested call never asks for more.
 # Otherwise it waits for a lock, exports its PID as the holder, and execs the command, which keeps
 # the lock until it exits.
-# It always says what it did on stderr: the lock it took and how long it waited, or that a holder
-# already covers the run.
+# It always says what it did on stderr: that it is waiting, as soon as it has to, then the lock it took
+# and how long it waited, or that a holder already covers the run.
 # Usage: scripts/with-render-lock.sh [--gpu [--slots <n>|--exclusive]|--software] <command> [args...]
 #        scripts/with-render-lock.sh [--gpu|--software] --held   exit 0 if a caller's lock covers it
 #   RENDER_LOCK_WAIT  seconds to wait for a lock (default 1800); exit 75 if it runs out
@@ -86,7 +86,7 @@ if [ "$mode" = software ]; then
   t0=$SECONDS; t0r=$EPOCHREALTIME
   # A quiet window (scripts/lib/quiet.sh) holds software renders back; its own run passes through.
   source "$HERE/lib/quiet.sh"
-  slot=
+  slot=; said=0
   while :; do
     quiet_wait with-render-lock
     # Free slots first: slot 1 always, the others only while the machine has the cores for them.
@@ -100,6 +100,7 @@ if [ "$mode" = software ]; then
       exec 8>&-
     done
     if [ -z "$slot" ]; then
+      [ $said = 1 ] || { echo "with-render-lock: waiting for a software render lock" >&2; said=1; }
       exec 8>"$SOFT"
       if flock -w "${SOFT_POLL:-5}" 8; then slot=1; else exec 8>&-; fi
     fi
@@ -126,7 +127,7 @@ vram_free_mb() {
 GATE="$DIR/gpu-gate.lock"
 [ "$exclusive" = 1 ] && weight="$SLOTS"
 [ "$weight" -gt "$SLOTS" ] && weight="$SLOTS"
-t0=$SECONDS; t0r=$EPOCHREALTIME; said=0; vram_wait=0; gate_held=""
+t0=$SECONDS; t0r=$EPOCHREALTIME; said=0; queued=0; vram_wait=0; gate_held=""
 while :; do
   free=""; [ "$FREE_MB" -gt 0 ] 2>/dev/null && free="$(vram_free_mb)"
   if [ -n "$free" ] && [ "$free" -lt "$FREE_MB" ]; then
@@ -172,6 +173,7 @@ while :; do
     fi
     exec 7>&-
   fi
+  [ $queued = 1 ] || { echo "with-render-lock: waiting for $weight GPU render slot(s)" >&2; queued=1; }
   [ $((SECONDS - t0)) -lt "$WAIT" ] || { t0=$t0r; log_wait timed_out=1; echo "with-render-lock: no GPU render slot after ${WAIT}s" >&2; exit 75; }
   sleep 1
 done

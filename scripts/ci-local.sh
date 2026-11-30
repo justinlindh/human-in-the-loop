@@ -216,6 +216,8 @@ deps() {
   npm ci
 }
 step deps deps
+# The browser builds the installed Playwright asks for, which a package bump changes.
+step browsers bash "$SELF/playwright-browsers.sh"
 tracked_modules() { test -z "$(git ls-files node_modules)" || { echo "node_modules is tracked by git"; return 1; }; }
 step no-node-modules tracked_modules
 # Steps GitHub's own checks (.github/workflows/ci.yml) already run on the same merged code: a PR run
@@ -266,6 +268,7 @@ tool_step ci-covers bash "$SELF/ci-covers.test.sh"
 tool_step release bash "$SELF/release.test.sh"
 tool_step main-red bash "$SELF/main-red.test.sh"
 tool_step pwa-plugin bash "$SELF/pwa-plugin.test.sh"
+tool_step playwright-browsers bash "$SELF/playwright-browsers.test.sh"
 # Install, update, kill and relaunch in WebKit (about two minutes): the main guard's full run only.
 # It builds the whole game and serves it, so the game's source, its assets and page, the build config and the PWA scripts are its inputs.
 pwa_inputs='^(src/|public/|index\.html$|package(-lock)?\.json$|vite\.config\.js$|scripts/(pwa|vite-pwa|lib/))'
@@ -451,7 +454,7 @@ render_parts="'clip=node blender/checks/clip.mjs' 'clip-rig=node blender/checks/
 # on any machine, so they can gate; timing is never checked here. A production build per run, on a GPU slot.
 perf_budget() {
   [ -f scripts/perf/bench.js ] || { echo "no scripts/perf in this tree"; return 0; }
-  timeout 600 node scripts/perf/bench.js --scenes garage,floor,hq,music,floor-eras,floor-dotcom,floor-web2,hq-eras,hq-dotcom,hq-web2 --quality low,high --runs 1 --warmup 2 --seconds 1 --json "$LOGS/perf-counts.json" \
+  bash "$SELF/with-render-lock.sh" "--${HITL_GL:-gpu}" timeout 600 node scripts/perf/bench.js --scenes garage,floor,hq,music,floor-eras,floor-dotcom,floor-web2,hq-eras,hq-dotcom,hq-web2 --quality low,high --runs 1 --warmup 2 --seconds 1 --json "$LOGS/perf-counts.json" \
     && node scripts/perf/budget.js "$LOGS/perf-counts.json" --counts-only
 }
 # Phone and tablet playability (scripts/phone-check.js, on a GPU slot), for changes that can affect
@@ -465,7 +468,9 @@ phone_check() {
   if ! reaches '^(src/ui/|src/audio/|index\.html$|src/main\.js$|src/quality\.js$|src/render/(build|camera|index)\.js$)' "$files"; then
     echo "skipped: no UI, audio, page, camera or input changes"; return 0
   fi
-  timeout 900 node scripts/phone-check.js --out "$LOGS/phone"
+  # The lock comes before the time limit, here and in perf_budget, so the limit covers the run and not the
+  # queue for a slot.
+  bash "$SELF/with-render-lock.sh" "--${HITL_GL:-gpu}" timeout 900 node scripts/phone-check.js --out "$LOGS/phone"
 }
 # Staging readability (blender/checks/stage.mjs, on a GPU slot), for changes that can affect how a
 # character moment reads on screen: the renderer, the models, and the staging check and its helpers.
