@@ -56,7 +56,7 @@ mkt() { # <file> <brief-name> <last-record-time>
   printf '{"type":"user","message":"You are `%s`, on the team."}\n{"type":"assistant","timestamp":"%s","message":{%s}}\n' "$2" "$3" "$usage" >"$proj/$1.jsonl"
 }
 mkt live2 two 2026-10-07T09:00:00.000Z; mkt stale2 two 2026-10-04T09:00:00.000Z
-touch -d '2026-10-07 01:00' "$proj/live2.jsonl"; touch "$proj/stale2.jsonl"
+touch -d '1 hour ago' "$proj/live2.jsonl"; touch "$proj/stale2.jsonl"
 : >"$SENT"; TRANSCRIPT="$proj/live2.jsonl" PANE_TEXT='ready\n  @two' run two compact 5 --log "$tmp/log2"
 [ $rc -eq 0 ] && grep -q 'transcript=live2.jsonl' "$tmp/log2" || fail "the transcript written last is picked, not the newest mtime: rc $rc: $out $(cat "$tmp/log2" 2>/dev/null)"
 : >"$SENT"; TRANSCRIPT="$proj/stale2.jsonl" PANE_TEXT='ready\n  @two' run two compact 5
