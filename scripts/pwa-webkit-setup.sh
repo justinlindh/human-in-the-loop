@@ -18,7 +18,8 @@ fetch() {
   local pkg="$1" suite file
   for suite in noble-updates noble-security noble; do
     for comp in main universe; do
-      file=$(curl -fsS "http://archive.ubuntu.com/ubuntu/dists/$suite/$comp/binary-amd64/Packages.gz" | gunzip | awk -v p="$pkg" '$1=="Package:"{cur=$2} $1=="Filename:"&&cur==p{print $2; exit}')
+      # awk reads the whole list: stopping early breaks the pipe and fails the download under pipefail.
+      file=$(curl -fsS "http://archive.ubuntu.com/ubuntu/dists/$suite/$comp/binary-amd64/Packages.gz" | gunzip | awk -v p="$pkg" '$1=="Package:"{cur=$2} $1=="Filename:"&&cur==p&&!found{print $2; found=1}')
       if [ -n "$file" ]; then curl -fsS -o "$TMP/$pkg.deb" "http://archive.ubuntu.com/ubuntu/$file"; return 0; fi
     done
   done

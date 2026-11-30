@@ -216,6 +216,8 @@ deps() {
   npm ci
 }
 step deps deps
+# The browser builds the installed Playwright asks for, which a package bump changes.
+step browsers bash "$SELF/playwright-browsers.sh"
 tracked_modules() { test -z "$(git ls-files node_modules)" || { echo "node_modules is tracked by git"; return 1; }; }
 step no-node-modules tracked_modules
 # Steps GitHub's own checks (.github/workflows/ci.yml) already run on the same merged code: a PR run
@@ -266,6 +268,7 @@ tool_step ci-covers bash "$SELF/ci-covers.test.sh"
 tool_step release bash "$SELF/release.test.sh"
 tool_step main-red bash "$SELF/main-red.test.sh"
 tool_step pwa-plugin bash "$SELF/pwa-plugin.test.sh"
+tool_step playwright-browsers bash "$SELF/playwright-browsers.test.sh"
 # Install, update, kill and relaunch in WebKit (about two minutes): the main guard's full run only.
 # It builds the whole game and serves it, so the game's source, its assets and page, the build config and the PWA scripts are its inputs.
 pwa_inputs='^(src/|public/|index\.html$|package(-lock)?\.json$|vite\.config\.js$|scripts/(pwa|vite-pwa|lib/))'
