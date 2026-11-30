@@ -192,6 +192,20 @@ const NEAR_COST = 3;   // extra cost of a cell inside a soft clearance (one cell
 const PINCH_W = 0.45;
 const PINCH_COST = 8;
 const NAV_MARGIN = 0.12;
+// A window sill's reach into the room past the wall's inner face (office.js SILL_Z and its depth), and
+// the height under which a walking head reaches it.
+const SILL_IN = 0.15, HEAD_TOP = 1.2;
+// Each low window's sill as a rect along its wall, with the sill's overhang past the opening.
+function sillRects(L) {
+  const w = L.W / 2, d = L.D / 2;
+  return (L.openings ?? []).filter((o) => o.kind === 'window' && o.bottom < HEAD_TOP).map((o) => {
+    const a = o.at - o.width / 2 - 0.07, b = o.at + o.width / 2 + 0.07;
+    if (o.wall === 'x') return { x0: -w, x1: -w + SILL_IN, z0: a, z1: b };
+    if (o.wall === 'px') return { x0: w - SILL_IN, x1: w, z0: a, z1: b };
+    if (o.wall === 'z') return { x0: a, x1: b, z0: -d, z1: -d + SILL_IN };
+    return { x0: a, x1: b, z0: d - SILL_IN, z1: d };
+  });
+}
 export function createNav(L, obstacles, cell = 0.35) {
   const nx = Math.ceil(L.W / cell), nz = Math.ceil(L.D / cell);
   const blocked = new Uint8Array(nx * nz);
@@ -381,18 +395,20 @@ export function createNav(L, obstacles, cell = 0.35) {
     const last = pts.at(-1), gcx = center(gc % nx, Math.floor(gc / nx));
     if (cells.length > 1 && (gc % nx !== Math.max(0, Math.min(nx - 1, ix(end.x))) || Math.floor(gc / nx) !== Math.max(0, Math.min(nz - 1, iz(end.z)))) && (last.x !== gcx.x || last.z !== gcx.z)) pts.push(gcx);
     pts.push({ x: end.x, z: end.z });
+    startCentred(pts, cells[0]);
     roomier(pts);
     return pts;
   }
 
-  // Distance from a point to the nearest furniture rect or wall.
+  // Distance from a point to the nearest furniture rect, wall or window sill at head height (office.js
+  // builds the sill out into the room; it doesn't block the grid, but a head passing it needs room).
   // Only room up to ROOMY matters, so each cell keeps the obstacles that come within ROOMY of it.
   let nearby = null;
   function room(x, z) {
     if (!nearby) {
       nearby = Array.from({ length: nx * nz }, () => []);
       const m = ROOMY + cell;
-      for (const r of obstacles) {
+      for (const r of [...obstacles, ...sillRects(L)]) {
         for (let i = Math.max(0, ix(r.x0 - m)); i <= Math.min(nx - 1, ix(r.x1 + m)); i++) for (let k = Math.max(0, iz(r.z0 - m)); k <= Math.min(nz - 1, iz(r.z1 + m)); k++) nearby[i + k * nx].push(r);
       }
     }
@@ -427,6 +443,16 @@ export function createNav(L, obstacles, cell = 0.35) {
     for (let s = 0.05; s <= STEP_OFF + 1e-9; s += 0.05) { const t = Math.min(1, s / len); out.push(Math.min(ROOMY, room(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t))); }
     return out;
   };
+  // A walk that starts off its first cell's centre (a repath mid-walk) and whose straight first leg
+  // squeezes past furniture goes by that centre first, so roomier can move the leg after it to the
+  // middle of the gap; the first point is where they stand and never moves.
+  function startCentred(pts, first) {
+    if (first == null || pts.length < 3) return;
+    const c = center(first % nx, Math.floor(first / nx)), [a, b] = pts;
+    if (Math.hypot(a.x - c.x, a.z - c.z) < 0.02 || (b.x === c.x && b.z === c.z)) return;
+    if (roomAlong(a, b, STEP_OFF) >= ROOMY || roomAlong(c, b, STEP_OFF) <= roomAlong(a, b, STEP_OFF)) return;
+    pts.splice(1, 0, c);
+  }
   function roomier(pts) {
     const base = pts.slice(), last = pts.length - 1;
     const leg = (j) => [Math.min(ROOMY, roomAlong(pts[j], pts[j + 1], j === 0 ? STEP_OFF : 0, j === last - 1 ? STEP_OFF : 0)),
