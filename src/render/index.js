@@ -172,8 +172,12 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     return isSoftwareRenderer(String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
   })();
+  // Inside, walls and floor fill every pixel at full shading cost, so Low draws first person smaller still.
+  const FP_LOW_SCALE = 0.75;
+  let drawingInside = false;
   function pixelRatio() {
-    return q === 'low' ? (softwareGL ? 0.5 : 1) : Math.min(devicePixelRatio || 1, 2);
+    if (q !== 'low') return Math.min(devicePixelRatio || 1, 2);
+    return (softwareGL ? 0.5 : 1) * (drawingInside ? FP_LOW_SCALE : 1);
   }
 
   renderer.setPixelRatio(pixelRatio());
@@ -464,6 +468,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       if (cam !== drawCam) {
         drawCam = cam;
         post.setCamera(cam);
+        drawingInside = inside;
+        if (renderer.getPixelRatio() !== pixelRatio()) resize();
         // Up close a lamp or a glowing stack fills more of the frame: bloom is held lower in flight.
         post.bloom.strength = cam === rig.camera ? BLOOM : FLY_BLOOM;
       }
