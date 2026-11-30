@@ -133,6 +133,10 @@ export const ITEMS = [
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes('--write-game')) await writeGame();
 else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // The render lock comes before the time limit, so the limit bounds the capture and not the wait in the queue. The
+  // mode is the one capture.js asks for. Taking it may run this command again under it.
+  const { holdRenderLock } = await import('../../scripts/lib/gl.js');
+  holdRenderLock(process.argv.includes('--software') ? 'software' : 'gpu');
   const result = spawnSync('timeout', ['480', 'nice', '-n', '10', 'node', 'scripts/capture.js', '--manifest', fileURLToPath(import.meta.url), '--out', 'shots/standup-live', '--no-webm', ...process.argv.filter(a => a === '--gpu' || a === '--software')], { stdio: 'inherit' });
   process.exitCode = result.status ?? 1;
 }

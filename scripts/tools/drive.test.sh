@@ -8,6 +8,10 @@ mkdir -p "${HITL_TMP:=$HOME/.cache/hitl-ci/tmp}"; tmp="$(mktemp -d -p "$HITL_TMP
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 export HITL_TIMINGS=off
 d() { (cd "$TREE" && timeout 240 node scripts/tools/drive.mjs "$@" 2>&1); }
+# b is a run that opens a browser: it takes the render lock outside the time limit, so the limit does not count
+# the wait in the queue. d is for the argument errors, which exit before any lock.
+gl="${HITL_GL:-gpu}"; [ -z "${HITL_GL:-}" ] && [ -n "${CI:-}" ] && gl=software
+b() { (cd "$TREE" && bash scripts/with-render-lock.sh "--$gl" timeout 240 node scripts/tools/drive.mjs "$@" 2>&1); }
 out="$(d --sizes 800 --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q 'unknown size "800"' <<<"$out" || fail "a bad size exits 2: $rc $out"
 out="$(d --steps '{"shot":"a"}' --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q 'must be a JSON array' <<<"$out" || fail "steps that aren't an array exit 2: $rc $out"
 out="$(d --steps '[{"clik":"x"}]' --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q 'step 0' <<<"$out" || fail "an unknown step exits 2: $rc $out"
@@ -15,18 +19,18 @@ out="$(d --steps '[{"tick":0}]' --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -
 out="$(d --steps '[{"shot":""}]' --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] || fail "an empty shot name exits 2: $rc $out"
 out="$(d --mock floor --play squads:5 --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] || fail "--play with --mock exits 2: $rc $out"
 out="$(d --play squads:5 --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] || fail "--play without --seed exits 2: $rc $out"
-out="$(d --mock floor --sizes small,400x300t --name t --out "$tmp/o" --steps '[{"wait":200},{"eval":"1+1","as":"two"},{"count":"canvas","as":"canvases"},{"expect":"window.__HITL.state != null","msg":"has state"},{"shot":"s"}]' --json "$tmp/r.json")"; rc=$?
+out="$(b --mock floor --sizes small,400x300t --name t --out "$tmp/o" --steps '[{"wait":200},{"eval":"1+1","as":"two"},{"count":"canvas","as":"canvases"},{"expect":"window.__HITL.state != null","msg":"has state"},{"shot":"s"}]' --json "$tmp/r.json")"; rc=$?
 [ $rc -eq 0 ] && [ -s "$tmp/o/t-s-small.png" ] && [ -s "$tmp/o/t-s-400x300t.png" ] || fail "a run writes a shot per size: $rc $out"
 grep -q '"two": 2' "$tmp/r.json" && grep -q '"has state": true' "$tmp/r.json" || fail "results reach the json: $(cat "$tmp/r.json" 2>&1 | head -5)"
-out="$(d --mock floor --out "$tmp/o" --steps '[{"expect":"false","msg":"never"},{"click":".no-such-thing","timeout":1000},{"shot":"x"}]')"; rc=$?
+out="$(b --mock floor --out "$tmp/o" --steps '[{"expect":"false","msg":"never"},{"click":".no-such-thing","timeout":1000},{"shot":"x"}]')"; rc=$?
 [ $rc -eq 1 ] && grep -q 'expect failed: never' <<<"$out" && grep -q 'FAIL' <<<"$out" || fail "a failed expect or click exits 1 and says why: $rc $out"
-out="$(d --mock floor --out "$tmp/o" --steps '[{"click":".no-such-thing","optional":true},{"press":"Escape"},{"dismiss":true}]')"; rc=$?
+out="$(b --mock floor --out "$tmp/o" --steps '[{"click":".no-such-thing","optional":true},{"press":"Escape"},{"dismiss":true}]')"; rc=$?
 [ $rc -eq 0 ] || fail "an optional click that finds nothing passes: $rc $out"
 out="$(d --saves 9 --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q -- '--saves wants' <<<"$out" || fail "--saves out of range exits 2: $rc $out"
 out="$(d --storage-file "$tmp/none.json" --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q -- '--storage-file' <<<"$out" || fail "a missing --storage-file exits 2: $rc $out"
 # --saves and --storage-file are in localStorage before any page script runs, and a reload keeps what the page did.
 echo '{"probe":"seeded"}' >"$tmp/store.json"
-out="$(d --mock floor --saves 2 --storage-file "$tmp/store.json" --out "$tmp/o" --json "$tmp/st.json" --steps '[{"eval":"Object.keys(JSON.parse(localStorage.getItem(\"hitl.saves.v2\")).slots).length","as":"slots"},{"eval":"localStorage.getItem(\"probe\")","as":"probe"},{"eval":"localStorage.setItem(\"probe\",\"changed\"); location.reload(); 0"},{"waitFor":"window.__HITL_READY === true"},{"eval":"localStorage.getItem(\"probe\")","as":"after"}]')"; rc=$?
+out="$(b --mock floor --saves 2 --storage-file "$tmp/store.json" --out "$tmp/o" --json "$tmp/st.json" --steps '[{"eval":"Object.keys(JSON.parse(localStorage.getItem(\"hitl.saves.v2\")).slots).length","as":"slots"},{"eval":"localStorage.getItem(\"probe\")","as":"probe"},{"eval":"localStorage.setItem(\"probe\",\"changed\"); location.reload(); 0"},{"waitFor":"window.__HITL_READY === true"},{"eval":"localStorage.getItem(\"probe\")","as":"after"}]')"; rc=$?
 [ $rc -eq 0 ] && grep -q '"slots": 2' "$tmp/st.json" && grep -q '"probe": "seeded"' "$tmp/st.json" && grep -q '"after": "changed"' "$tmp/st.json" || fail "storage is seeded once, before the page: $rc $out $(cat "$tmp/st.json" 2>&1 | head -8)"
 # --play is runBot's game: the same seed, bot and week give the same company as the balance tools' loop.
 want="$(cd "$TREE" && node --input-type=module -e "
@@ -34,7 +38,7 @@ import { runBot } from './src/sim/bots.js'; import { dispatch } from './src/sim/
 const s = runBot('allHumans', 7, 90).state;
 if (s.pendingDecision) dispatch(s, { type: 'resolveDecision', choice: 0 });
 console.log(JSON.stringify({ week: s.week, cash: s.cash, staff: s.staff.length }));")"
-d --seed 7 --play allHumans:90 --setup 'return { week: s.week, cash: s.cash, staff: s.staff.length };' --out "$tmp/o" --json "$tmp/p.json" >/dev/null
+b --seed 7 --play allHumans:90 --setup 'return { week: s.week, cash: s.cash, staff: s.staff.length };' --out "$tmp/o" --json "$tmp/p.json" >/dev/null
 got="$(node -e "const r = JSON.parse(require('fs').readFileSync('$tmp/p.json','utf8')).desktop.setup; console.log(JSON.stringify(r))")"
 [ "$got" = "$want" ] || fail "--play matches runBot: drive $got, runBot $want"
 [ $fails -eq 0 ] && echo "drive: all cases pass"

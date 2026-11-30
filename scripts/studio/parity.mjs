@@ -13,7 +13,9 @@
 //   --tolerance       numbers within this of each other match (default 0.005; 0 for exact)
 //   --new-covers-only rows only the old tool prints are listed as not covered, not counted as differences
 //                     (the new tool runs a subset today); rows only the new tool prints always differ
-//   --timeout         seconds each command may run (default 900)
+//   --timeout         seconds each command may run (default 900). A preset takes the render lock before the first
+//                     command starts; for your own commands that open a browser, run parity under
+//                     scripts/with-render-lock.sh so the limit does not count their wait in the queue
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -117,6 +119,9 @@ async function main() {
   let grep;
   try { grep = new RegExp(cfg.grep ?? '.'); } catch (e) { console.error(`parity: bad --grep: ${e.message}`); return 2; }
   if (!(tolerance >= 0) || !(timeoutS > 0)) { console.error('parity: --tolerance and --timeout want positive numbers'); return 2; }
+  // A preset opens browser pages, which wait for a render lock: take it first, so --timeout bounds each command's
+  // run and not its wait in the queue. Taking it may run this command again under it.
+  if (preset) { const { holdRenderLock, glMode } = await import('../lib/gl.js'); holdRenderLock(glMode()); }
 
   const children = new Set();
   const stop = () => { for (const p of children) { try { process.kill(-p.pid, 'SIGTERM'); } catch { /* gone */ } } process.exit(143); };
