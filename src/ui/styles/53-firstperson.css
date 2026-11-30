@@ -23,7 +23,14 @@
 .hitl.fp-on > *:not(.fp, .popup-back, .announce-back, .gameover) { visibility: hidden; pointer-events: none; }
 /* With a card up the view's own layer sits above it, down to the Exit button: touch has no Esc key. */
 .hitl.fp-card .fp { z-index: 56; }
-.hitl.fp-card .fp-touch, .hitl.fp-card .fp-hint { display: none; }
+.hitl.fp-card .fp-touch, .hitl.fp-card .fp-hint, .hitl.fp-card .fp-who { display: none; }
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl .fp-walk { bottom: auto; top: calc(var(--topbar-h, 4.6em) + 0.5em + 54px); }
+}
+/* Small screens: a card keeps clear of Exit, below it when upright and beside it when sideways. */
+@media (max-width: 480px) {
+  .hitl.fp-card .modal-back:not(.docked), .hitl.fp-card .announce-back:not(.docked), .hitl.fp-card .gameover { padding-top: 4.6em; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  .hitl.fp-card .modal-back, .hitl.fp-card .announce-back, .hitl.fp-card .gameover { padding-right: calc(4.2em + 1.6em); }
 }
