@@ -666,6 +666,8 @@ export const ITEMS = [
       if (!p) throw new Error('no boxed release in this career');
       s.cash = Math.max(s.cash, 50000);
       dispatch(s, { type: 'orderBatch', productId: p.id, units: 500 });
+      // A card still waiting in the ask queue opens on load and keeps the Reports panel shut.
+      s.asks = [];
       if (!saveGame(s, localStorage)) throw new Error('could not save the era game');
       const r = window.__HITL.controls.continueGame();
       if (!r.ok) throw new Error('the game refused the era save: ' + (r.reason ?? ''));
