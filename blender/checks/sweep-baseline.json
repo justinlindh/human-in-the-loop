@@ -1,6 +1,12 @@
 {
  "accepted": [
   {
+   "key": "person|person(walking)/head|water_cooler",
+   "worst": 0.117,
+   "state": "seed:1:w649",
+   "issue": 1138
+  },
+  {
    "key": "person|bookshelf|person(walking)/head",
    "worst": 0.021,
    "state": "event:open_plan_office:s3allHumansw259",
