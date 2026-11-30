@@ -10,13 +10,18 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 const report = join(tmp, 'report.json');
 writeFileSync(report, JSON.stringify({ mode: 'fast', violations: [] }));
 const read = (dir) => JSON.parse(readFileSync(join(dir, 'dump.json'), 'utf8'));
+// A browser dump queues for the render lock before its own --timeout starts, so its limit here covers both: the
+// queue gives up by itself (exit 75), and so does the run (exit 124).
+const RUN_S = 300;
+const BROWSER_MS = ((Number(process.env.RENDER_LOCK_WAIT) || 1800) + RUN_S + 30) * 1000;
+const browser = (args) => spawnAsync(process.execPath, [DUMP, ...args, '--browser', '--timeout', String(RUN_S)], { timeout: BROWSER_MS });
 
 // The same sweep window, dumped on the engine and in a browser: the same office and the same people.
 describe('dump.mjs --sweep-row --browser', () => {
   it('dumps the window in a browser page, as the engine does', async () => {
     const [b, e] = [join(tmp, 'b'), join(tmp, 'e')];
     const args = ['--sweep-row', report, 'seed:1:w0', '--frames', '0,30'];
-    const [rb, re] = await Promise.all([spawnAsync(process.execPath, [DUMP, '--out', b, ...args, '--browser'], { timeout: 300000 }), spawnAsync(process.execPath, [DUMP, '--out', e, ...args], { timeout: 300000 })]);
+    const [rb, re] = await Promise.all([browser(['--out', b, ...args]), spawnAsync(process.execPath, [DUMP, '--out', e, ...args], { timeout: 300000 })]);
     expect(rb.status, rb.stderr).toBe(0);
     expect(re.status, re.stderr).toBe(0);
     expect(rb.stdout).toMatch(/-> .*dump\.json \(browser, /);
@@ -27,21 +32,21 @@ describe('dump.mjs --sweep-row --browser', () => {
     expect(ids(db).length).toBeGreaterThan(0);
     expect(ids(db)).toEqual(ids(de));
     expect(db.frames[0].items.map((i) => i.id).sort()).toEqual(de.frames[0].items.map((i) => i.id).sort());
-  }, 320000);
+  }, BROWSER_MS + 20000);
 
   // A page that logged an error may have stopped part way: no dump.json (an old one goes), exit 1, unless --page-errors-ok.
   it('fails a browser dump whose page logged an error, unless --page-errors-ok', async () => {
     const out = join(tmp, 'err');
-    const args = ['--out', out, '--mock', 'floor', '--browser', '--patch-js', 'console.error("dump-test boom")'];
-    const ok = await spawnAsync(process.execPath, [DUMP, ...args, '--page-errors-ok'], { timeout: 300000 });
+    const args = ['--out', out, '--mock', 'floor', '--patch-js', 'console.error("dump-test boom")'];
+    const ok = await browser([...args, '--page-errors-ok']);
     expect(ok.status, ok.stderr).toBe(0);
     expect(ok.stderr).toContain('dump: warning: 1 page error(s): dump-test boom (kept going: --page-errors-ok)');
     expect(read(out).frames.length).toBe(1);
-    const bad = await spawnAsync(process.execPath, [DUMP, ...args], { timeout: 300000 });
+    const bad = await browser(args);
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain('dump: 1 page error(s): dump-test boom; no dump.json written');
     expect(() => read(out)).toThrow();
-  }, 620000);
+  }, 2 * BROWSER_MS + 20000);
 
   it('refuses --images', async () => {
     const r = await spawnAsync(process.execPath, [DUMP, '--out', join(tmp, 'i'), '--sweep-row', report, 'seed:1:w0', '--images'], { timeout: 30000 });
