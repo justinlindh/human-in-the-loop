@@ -60,6 +60,15 @@
   .hitl .autorow .readouts { grid-column: 1 / span 3; }
   .hitl .autorow .whoaff { grid-column: 4; }
 }
+/* Portrait phones: the name and who is affected share the first line; the levels, the model and the
+   readouts each take a full row. */
+@media (max-width: 480px) {
+  .hitl .autorow { grid-template-columns: minmax(0, 1fr) minmax(0, auto); row-gap: 0.45em; }
+  .hitl .autorow .fname { grid-area: 1 / 1; }
+  .hitl .autorow .whoaff { grid-area: 1 / 2; }
+  .hitl .autorow .seg, .hitl .autorow .gpick, .hitl .autorow .readouts { grid-column: 1 / -1; }
+  .hitl .autorow .segb { flex: 1; }
+}
 
 /* policies */
 .hitl .policies { display: grid; grid-template-columns: repeat(auto-fill, minmax(20em, 1fr)); gap: 0.7em; }
