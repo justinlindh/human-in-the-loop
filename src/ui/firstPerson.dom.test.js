@@ -2,8 +2,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFirstPerson } from './firstPerson.js';
 
-let layer, fpApi, ctx, ui, frames;
+let layer, fpApi, ctx, ui, frames, cardKey, locked;
 beforeEach(() => {
+  locked = null;
+  Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => locked });
+  document.exitPointerLock = () => { locked = null; document.dispatchEvent(new Event('pointerlockchange')); };
+  cardKey = vi.fn();
   frames = [];
   vi.stubGlobal('requestAnimationFrame', (f) => { frames.push(f); return frames.length; });
   vi.stubGlobal('cancelAnimationFrame', () => {});
@@ -20,9 +24,15 @@ beforeEach(() => {
     input: vi.fn(),
   };
   ctx = { closeAll: vi.fn(), toast: vi.fn() };
-  ui = createFirstPerson({ layer, controls: { renderer: { firstPerson: fpApi } }, ctx, sfx: vi.fn() });
+  layer.requestPointerLock = vi.fn(() => { locked = layer; document.dispatchEvent(new Event('pointerlockchange')); });
+  ui = createFirstPerson({ layer, controls: { renderer: { firstPerson: fpApi } }, ctx, sfx: vi.fn(), cardKey });
 });
-afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); });
+// An instance left in a mode would go on taking the next test's keys.
+afterEach(() => { ui.exit(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
+
+const press = (code, key = code) => window.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true }));
+const click = (el) => el.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', button: 0, bubbles: true }));
+const hint = () => layer.querySelector('.fp-hint').textContent;
 
 const step = () => { const f = frames.shift(); f?.(); };
 
@@ -60,6 +70,59 @@ it('drops its controls when the renderer ends the mode by itself', () => {
   fpApi.exit();
   step();
   expect(ui.active).toBe(false);
+});
+
+for (const mode of ['walk', 'seeAs']) {
+  it(`${mode}: hotkeys reach nothing behind the view, and Esc leaves`, () => {
+    const hud = vi.fn();
+    window.addEventListener('keydown', hud);
+    if (mode === 'walk') ui.walk(); else ui.seeAs('s1', 'Ada');
+    for (const [code, key] of [['KeyT', 't'], ['KeyU', 'u'], ['Space', ' '], ['Digit2', '2'], ['KeyQ', 'q'], ['KeyW', 'w']]) press(code, key);
+    expect(hud).not.toHaveBeenCalled();
+    expect(cardKey).not.toHaveBeenCalled();
+    press('Escape', 'Escape');
+    expect(ui.active).toBe(false);
+    press('KeyT', 't');
+    expect(hud).toHaveBeenCalledTimes(1);
+    window.removeEventListener('keydown', hud);
+  });
+
+  it(`${mode}: a card takes the pointer and its keys, and the mode stays on after it`, () => {
+    if (mode === 'walk') ui.walk(); else ui.seeAs('s1', 'Ada');
+    press('KeyW', 'w');
+    ui.update(true, true);
+    expect(layer.classList.contains('fp-card')).toBe(true);
+    expect(locked).toBeNull();
+    press('Digit1', '1');
+    expect(cardKey).toHaveBeenCalledTimes(1);
+    press('KeyW', 'w');
+    step();
+    if (mode === 'walk') expect(fpApi.input).toHaveBeenLastCalledWith({ moveX: 0, moveZ: 0, yaw: 0, pitch: 0 });
+    // A click that answers the card never takes the mouse.
+    layer.requestPointerLock.mockClear();
+    click(layer);
+    expect(layer.requestPointerLock).not.toHaveBeenCalled();
+    ui.update(true, false);
+    expect(layer.classList.contains('fp-card')).toBe(false);
+    expect(ui.mode).toBe(mode);
+  });
+}
+
+it('walk: after the lock goes, a click anywhere on the view but a button takes it back', () => {
+  ui.walk();
+  expect(hint()).toMatch(/^WASD/);
+  for (const sel of ['.fp-touch', '.fp-look']) {
+    document.exitPointerLock();
+    expect(hint()).toMatch(/^Click to look around/);
+    layer.requestPointerLock.mockClear();
+    click(layer.querySelector(sel));
+    expect(layer.requestPointerLock).toHaveBeenCalledTimes(1);
+    expect(hint()).toMatch(/^WASD/);
+  }
+  document.exitPointerLock();
+  layer.requestPointerLock.mockClear();
+  click(layer.querySelector('.fp-exit'));
+  expect(layer.requestPointerLock).not.toHaveBeenCalled();
 });
 
 it('offers Walk only when the renderer has the views and nothing covers the scene', () => {
