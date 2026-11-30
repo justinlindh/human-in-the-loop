@@ -33,4 +33,24 @@ describe('first-person strip lights', () => {
       expect(hangers).toBeGreaterThan(0);
     });
   }
+
+  // The lit lens's lowest face below its housing's, on Low and otherwise, for the agents era's first row.
+  const lensBelow = (low) => {
+    const L = stageLayout(2), z = -L.D / 2 + 1.5, found = { body: null, lens: null };
+    buildCeiling(L, low, 'agents').traverse((o) => {
+      const p = o.geometry?.parameters;
+      if (!o.isMesh || !p || p.width !== 1 || Math.abs(o.position.z - z) > 1e-6) return;
+      const bottom = o.position.y - p.height / 2;
+      if (p.height === 0.04) found.body = bottom;
+      else if (o.material.emissiveIntensity > 0.6) found.lens = { bottom, depth: p.depth };
+    });
+    return { below: found.body - found.lens.bottom, depth: found.lens.depth };
+  };
+  it('Low hangs the lens deeper, as deep as the housing; other settings keep the tucked lens', () => {
+    const low = lensBelow(true), high = lensBelow(false);
+    expect(low.below).toBeGreaterThanOrEqual(0.02);
+    expect(low.depth).toBeCloseTo(0.09, 6);
+    expect(high.below).toBeCloseTo(0.006, 6);
+    expect(high.depth).toBeCloseTo(0.06, 6);
+  });
 });
