@@ -594,6 +594,11 @@ const COLUMN_HALF = 0.19;        // a column's half width at its cap
 const CEILING_GLOW = 0.55;       // the ceiling's own light, standing in for light bounced up off the room
 const CEILING_LAMP = 1.8;        // the lights' glow
 const CEILING_STRIP = 0.6;       // of that, for strip lights, which bloom along their whole length
+// A strip light's lens: [height, depth, how far it hangs below the housing]. Low draws first person at
+// a reduced scale, where a lens tucked under the housing thins below a pixel on a far row, so its lens
+// is as deep as the housing and hangs further below it.
+const STRIP_LENS = [0.012, 0.06, 0.006];
+const STRIP_LENS_LOW = [0.025, 0.09, 0.025];
 const ceilingMats = new Map();
 function ceilingMat(name) {
   let m = ceilingMats.get(name);
@@ -692,13 +697,14 @@ export function buildCeiling(L, low, eraId = 'classic', { garage = false, column
   // Runs the length or width of the room, laid out by row (along x) or by line (along z).
   if (spec.strips) {
     const [c, n, drop] = spec.strips;
-    const body = cgeo('stripBody', () => new THREE.BoxGeometry(1, 0.04, 0.09)), lens = cgeo('stripLens', () => new THREE.BoxGeometry(1, 0.012, 0.06));
+    const [lh, ld, below] = low ? STRIP_LENS_LOW : STRIP_LENS;
+    const body = cgeo('stripBody', () => new THREE.BoxGeometry(1, 0.04, 0.09)), lens = cgeo(`stripLens${lh},${ld}`, () => new THREE.BoxGeometry(1, lh, ld));
     for (let k = 1; k < L.grid.h; k += n) {
-      const z = -D2 + k + 0.5, b = y - drop - 0.026;
+      const z = -D2 + k + 0.5, b = y - drop - 0.02 - below;
       for (const [s, e] of runs('x', -W2 + 0.15, W2 - 0.15, z - 0.05, z + 0.05, b)) {
         if (e - s < STRIP_MIN) continue;
         span(body, ceilingMat('metal_dark'), 'x', s, e, y - drop, z);
-        span(lens, lit(c, CEILING_STRIP), 'x', s + 0.02, e - 0.02, b + 0.006, z);
+        span(lens, lit(c, CEILING_STRIP), 'x', s + 0.02, e - 0.02, b + lh / 2, z);
         const hangers = Math.max(2, Math.round((e - s) / 2) + 1);
         for (let h = 0; h < hangers; h++) hang(s + 0.15 + (e - s - 0.3) * h / (hangers - 1), z, y, y - drop + 0.02);
       }
