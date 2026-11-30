@@ -13,6 +13,10 @@
 //   modules    the checkout whose node_modules the tree links to (default: repo)
 //   patch      a diff (Buffer or string) applied to the tree, such as `git diff HEAD --binary`
 //   overlay    { 'path/in/tree': '/file/to/copy/there' }
+//   signals    false installs no SIGINT, SIGTERM or SIGHUP handler, for an owner that leaves those at
+//              their default action so it can be ended during a long synchronous stretch (a handler would
+//              only run afterwards); something else (reaper.mjs) must then remove the tree
+//   onTmp      called with the temp directory as soon as it exists, before anything is put in it
 // The worktree and everything spawned through wt.spawn (each child in its own process group) are
 // removed on every way out: dispose(), an exception in withWorktree, process.exit(), an uncaught
 // error, SIGINT, SIGTERM and SIGHUP. A run that was SIGKILLed leaves its tree behind; the next
@@ -25,18 +29,22 @@ import { toolTmp } from './tmp.mjs';
 
 const PREFIX = 'hitl-wt-';
 const live = new Set();
-let hooked = false;
+let exitHooked = false, signalsHooked = false;
 
 const git = (repo, args, opts = {}) => execFileSync('git', ['-C', repo, ...args], { stdio: ['ignore', 'pipe', 'ignore'], ...opts });
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 export function removeTree(repo, tmp) {
-  try { git(repo, ['worktree', 'remove', '--force', join(tmp, 'tree')]); } catch { /* removed below */ }
+  const path = join(tmp, 'tree');
+  // Forced twice: a `git worktree add` that was killed leaves its tree locked.
+  try { git(repo, ['worktree', 'remove', '--force', '--force', path]); } catch { /* removed below */ }
   rmSync(tmp, { recursive: true, force: true });
   // A process that was just killed can still be writing into the tree (a dev server's cache), so it is
   // removed again until it stays gone.
   for (let i = 0; i < 10 && existsSync(tmp); i++) { pause(100); rmSync(tmp, { recursive: true, force: true }); }
+  // Prune keeps the entry of a locked tree even when its directory is gone.
+  try { git(repo, ['worktree', 'unlock', path]); } catch { /* not locked, or not listed */ }
   try { git(repo, ['worktree', 'prune']); } catch { /* the repo may be gone */ }
 }
 
@@ -57,20 +65,24 @@ function reapStale() {
   }
 }
 
-function hook() {
-  if (hooked) return;
-  hooked = true;
-  process.on('exit', () => { for (const w of [...live]) w.disposeSync(); });
+function hook(signals) {
+  if (!exitHooked) {
+    exitHooked = true;
+    process.on('exit', () => { for (const w of [...live]) w.disposeSync(); });
+  }
+  if (!signals || signalsHooked) return;
+  signalsHooked = true;
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(sig, () => { for (const w of [...live]) w.disposeSync(); process.exit(128 + osConstants.signals[sig]); });
   }
 }
 
-export async function createWorktree({ repo = process.cwd(), rev = 'HEAD', label = 'tree', modules = null, patch = null, overlay = {} } = {}) {
-  hook();
+export async function createWorktree({ repo = process.cwd(), rev = 'HEAD', label = 'tree', modules = null, patch = null, overlay = {}, signals = true, onTmp = null } = {}) {
+  hook(signals);
   reapStale();
   repo = resolve(repo);
   const tmp = mkdtempSync(join(toolTmp(), `${PREFIX}${label}-`));
+  onTmp?.(tmp);
   writeFileSync(join(tmp, 'owner.json'), JSON.stringify({ pid: process.pid, repo }));
   const path = join(tmp, 'tree');
   const children = new Set();
