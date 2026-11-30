@@ -25,6 +25,9 @@ export const dumpPage = async (o) => {
       R.sync(S);
     }
   }
+  // A seeded game that ended before the asked week (week-gate.mjs): nothing is dumped unless its last week is accepted.
+  const short = o.gate && S.week < o.gate.week ? { week: S.week, over: S.gameOver?.reason ?? null } : null;
+  if (short && !o.gate.accept) return { short };
   // A browser run's draw brings every world matrix up to date; here nothing draws, so do it.
   const settle = () => R.scene.updateMatrixWorld(true);
   window.__step(o.warm);
@@ -42,5 +45,5 @@ export const dumpPage = async (o) => {
     if (o.traceJs) d.traceJs = await (await import('/blender/checks/patch-js.js')).evalJs(o.traceJs, { S, R, d, frame: f });
     frames.push({ frame: f, t: +(f / 30).toFixed(3), ...d });
   }
-  return frames;
+  return short ? { short, frames } : frames;
 };

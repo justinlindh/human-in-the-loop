@@ -11,7 +11,10 @@
 //        [--patch-js '<js>'] [--event '<json>'] [--warm 30] [--frames 0,15,30 | --clip <s> --every 6]
 //        [--who s3,s5] [--view 0] [--expect 's3:faceCovered<=0.1@0.8'] [--expect 'faceVisible>=0.9']
 //        [--slow-raycast] [--render-reference] [--browser] [--profile <file>] [--json out.json]
+//        [--accept-last-week]
 //   node blender/checks/pose.mjs --scene --serve     (one NDJSON request per stdin line, see below)
+//   A seeded game that ends before --week is refused (exit 2, naming both weeks; week-gate.mjs);
+//   --accept-last-week measures the week it ended at, with a warning (a --serve request: acceptLastWeek).
 //
 // Prints a row every --every frames (t, phase, animation, hand-to-face and hand-to-head distances in
 // metres, face angle to the camera in degrees) and a summary over the gesture's frames. --expect
@@ -71,6 +74,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { applyParams, currentText, paramSpecs, resolveParams } from './param.js';
 import { runSweep } from './param-sweep.js';
 import { runMatrixSweep } from './pose-matrix-sweep.js';
+import { parseWeek, reportShort, weekGate } from './week-gate.mjs';
 
 const argv = process.argv.slice(2);
 // A bare --matrix (last, or followed by another flag) is the whole matrix: every axis at its default.
@@ -205,7 +209,7 @@ function normalizeSceneRequest({ get, flag, getAll }) {
   // including a missing field, is on).
   const rigRaw = get('rig', 'on');
   return {
-    seed: get('seed', null), week: get('week', null), mock: get('mock', null), moment: get('moment', null), snapshot: get('snapshot', null),
+    seed: get('seed', null), week: parseWeek('pose', get('week', null)), acceptLastWeek: flag('accept-last-week'), mock: get('mock', null), moment: get('moment', null), snapshot: get('snapshot', null),
     rig: rigRaw !== 'off' && rigRaw !== false, view: Number(get('view', 0)), warm: Number(get('warm', 30)),
     frames, who: whoRaw ? (Array.isArray(whoRaw) ? whoRaw : String(whoRaw).split(',')) : null, rules,
     patchJs: get('patch-js', null),
@@ -218,10 +222,18 @@ function normalizeSceneRequest({ get, flag, getAll }) {
 
 // The sampling pass (pose-scene-page.js), against a freshly opened page or engine scene; the page and
 // whatever target it shows are the caller's job.
-const sampleArg = (req) => ({ view: req.view, warm: req.warm, patchJs: req.patchJs, events: req.events, frames: req.frames, who: req.who, cover: req.cover, renderReference: req.renderReference, slowRaycast: req.slowRaycast });
+const gateOf = (req) => weekGate({ seed: req.seed, week: req.week, loaded: !!(req.snapshot || req.moment), accept: req.acceptLastWeek });
+const sampleArg = (req) => ({ view: req.view, warm: req.warm, patchJs: req.patchJs, events: req.events, frames: req.frames, who: req.who, cover: req.cover, renderReference: req.renderReference, slowRaycast: req.slowRaycast, gate: gateOf(req) });
 async function runSample(page, req) {
   const { scenePage } = await import('./pose-scene-page.js');
   return page.evaluate(scenePage, sampleArg(req));
+}
+// A sample of a seeded game that ended before --week says so (week-gate.mjs); the message when that
+// refuses the request, else null.
+function refusal(req, { short }) {
+  if (!short) return null;
+  const said = reportShort('pose', gateOf(req), short);
+  return said.refused ? said.message : null;
 }
 
 // Why a request needs a browser page, or null when the studio engine answers it. Label and bubble
@@ -246,7 +258,7 @@ async function engineSample(req) {
   const page = { ...source, quality: 'medium', rig: req.rig, width: 1280, height: 800, params: PARAMS };
   const [r] = await runCases([{ page, module: fileURLToPath(new URL('./pose-scene-page.js', import.meta.url)), fn: 'scenePage', arg: sampleArg(req) }], { jobs: 1 });
   if (r.error) throw new Error(`pose: engine: ${r.error}`);
-  for (const row of r.value.rows) { row.faceCovered = null; row.coveredBy = null; }
+  for (const row of r.value.rows ?? []) { row.faceCovered = null; row.coveredBy = null; }
   return r.value;
 }
 
@@ -289,7 +301,9 @@ async function sceneMode() {
   if (req.mock != null && !MOCK_SCENARIOS.includes(req.mock)) { console.error(`pose: no mock scenario "${req.mock}" (want one of ${MOCK_SCENARIOS.join(', ')})`); return 2; }
   const why = browserReason(req);
   if (!why) {
-    const { rows, profile } = await engineSample(req);
+    const sample = await engineSample(req);
+    if (refusal(req, sample)) return 2;
+    const { rows, profile } = sample;
     profile.samplingMode = 'engine';
     Object.assign(profile, { readyMs: null, mode: 'engine', frames: req.frames, who: req.who });
     if (req.profilePath) writeFileSync(req.profilePath, JSON.stringify(profile, null, 2));
@@ -310,7 +324,9 @@ async function sceneMode() {
     const opened = target ? await openAt(H, target, { width: 1280, height: 800, quality: 'medium' }) : await H.openScene(`quality=medium&${sceneSource(req)}&rig=${req.rig ? 1 : 0}`, { width: 1280, height: 800 });
     const { page, errors } = opened;
     const readyMs = performance.now() - t0;
-    const { rows, profile } = await runSample(page, req);
+    const sample = await runSample(page, req);
+    if (refusal(req, sample)) return 2;
+    const { rows, profile } = sample;
     Object.assign(profile, { readyMs, mode: req.renderReference ? 'rendered-reference' : 'sampling-optimization', gl: glMode({ argv }), harnessPhases: { start: H.phases, open: opened.phases }, frames: req.frames, who: req.who });
     if (req.profilePath) writeFileSync(req.profilePath, JSON.stringify(profile, null, 2));
     const { code: printCode, ids } = printSceneResult(req, rows, profile, errors);
@@ -352,7 +368,10 @@ async function serveMode() {
     const { page, errors } = opened;
     try {
       const readyMs = performance.now() - t0;
-      const { rows, profile } = await runSample(page, req);
+      const sample = await runSample(page, req);
+      const refused = refusal(req, sample);
+      if (refused) throw new Error(refused);
+      const { rows, profile } = sample;
       Object.assign(profile, { readyMs, mode: req.renderReference ? 'rendered-reference' : 'sampling-optimization', gl: glMode({ argv }), harnessPhases: { start: H.phases, open: opened.phases }, frames: req.frames, who: req.who });
       if (req.profilePath) writeFileSync(req.profilePath, JSON.stringify(profile, null, 2));
       const { code, ids } = printSceneResult(req, rows, profile, errors);

@@ -5,8 +5,10 @@
 //   node blender/checks/dump.mjs --out <dir> [--mock floor | --seed N [--week W] [--bot balanced|none]]
 //        [--snapshot <path> | --moment '<find query>'] [--patch-js '<js>'] [--event '<json>'] [--warm 60]
 //        [--frames 0,30,60 | --clip <seconds> [--every 15]] [--size 1280x800] [--quality medium] [--trace]
-//        [--views 0,1,2,3] [--trace-js '<expr>'] [--images | --browser] [--page-errors-ok]
+//        [--views 0,1,2,3] [--trace-js '<expr>'] [--images | --browser] [--page-errors-ok] [--accept-last-week]
 //
+//   --accept-last-week  a seeded game that ends before --week is dumped at the week it ended, with a warning; without
+//                it such a run exits 2, naming both weeks, and writes no dump.json (it removes an old one in --out)
 //   --images     also write the PNGs (the frame, and the annotated one); this needs a browser and a GPU.
 //                Without it, dump.json is made on the studio engine (Node, nothing drawn): same fields
 //   --browser    make dump.json in the browser without PNGs (to compare with the engine)
@@ -41,6 +43,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { SEED_PLAY } from './sweep-plan.js';
+import { parseWeek, reportShort, weekGate } from './week-gate.mjs';
 import { join, resolve } from 'node:path';
 
 const argv = process.argv.slice(2);
@@ -57,7 +60,10 @@ const q = new URLSearchParams({ quality: opt('quality', 'medium') });
 // A seeded game is played to --week by a bot (as the sweep does), so the office is furnished and
 // staffed; --bot none only ticks the weeks, choosing the first option of every decision.
 const bot = opt('bot', 'balanced');
-const week = Number(opt('week', 0));
+let asked;
+try { asked = parseWeek('dump', argv.includes('--week') ? opt('week') : null); } catch (e) { console.error(e.message); process.exit(2); }
+const week = asked ?? 0;
+const acceptLastWeek = argv.includes('--accept-last-week');
 if (opt('seed')) { q.set('seed', opt('seed')); if (bot === 'none' && week) q.set('weeks', String(week)); } else q.set('mock', opt('mock', 'floor'));
 const timeout = Number(opt('timeout', 600));
 
@@ -76,6 +82,12 @@ function pageFailed(errors) {
   rmSync(join(resolve(out), 'dump.json'), { force: true });
   console.error(`dump: ${list}; no dump.json written (--page-errors-ok keeps going)`);
   return true;
+}
+// A seeded game that ended before --week (week-gate.mjs). A refused run leaves no dump.json behind either.
+function refuseShort(gate, short) {
+  const { refused } = reportShort('dump', gate, short);
+  if (refused) rmSync(join(resolve(out), 'dump.json'), { force: true });
+  return refused;
 }
 
 if (opt('trace-js')) { try { new Function('S', 'R', 'd', 'frame', `return (${opt('trace-js')});`); } catch (e) { console.error(`dump: --trace-js is not a JS expression: ${e.message}`); process.exit(2); } }
@@ -167,11 +179,14 @@ if (!useBrowser) {
   const seeded = opt('seed') ? { seed: Number(opt('seed')), ...(bot === 'none' && week ? { weeks: week } : {}) } : { mock: opt('mock', 'floor') };
   const page = { ...(target ? { snapshot: target.file } : seeded), quality: opt('quality', 'medium'), width: w, height: h };
   if (target) console.log(`dump: ${target.row ? `${target.row.id} seed ${target.row.seed} bot ${target.row.bot} week ${target.row.week}` : 'snapshot'} from ${target.file}`);
-  const [r] = await runCases([{ page, module: fileURLToPath(new URL('./dump-page.js', import.meta.url)), fn: 'dumpPage', arg: { warm, patchJs: opt('patch-js'), traceJs: opt('trace-js'), events: opt('event') ? JSON.parse(opt('event')) : null, loaded: !!target, bot: opt('seed') && bot !== 'none' ? bot : null, week, trace: argv.includes('--trace'), frames, width: w, height: h, views: opt('views') ? opt('views').split(',').map(Number) : null } }], { jobs: 1 });
+  const gate = weekGate({ seed: opt('seed'), week: asked, loaded: !!target, accept: acceptLastWeek });
+  const [r] = await runCases([{ page, module: fileURLToPath(new URL('./dump-page.js', import.meta.url)), fn: 'dumpPage', arg: { warm, patchJs: opt('patch-js'), traceJs: opt('trace-js'), events: opt('event') ? JSON.parse(opt('event')) : null, loaded: !!target, bot: opt('seed') && bot !== 'none' ? bot : null, week, gate, trace: argv.includes('--trace'), frames, width: w, height: h, views: opt('views') ? opt('views').split(',').map(Number) : null } }], { jobs: 1 });
   clearTimeout(kill);
   if (r.error) { console.error(`dump: engine: ${r.error}`); process.exit(1); }
-  const dumped = r.value;
-  writeFileSync(`${dir}/dump.json`, JSON.stringify({ scene: target ? { snapshot: target.file, row: target.row } : Object.fromEntries(q), warm, frames: dumped }, null, 1));
+  // The frames alone, or { short, frames? } for a game that ended before --week.
+  const { short, frames: dumped } = Array.isArray(r.value) ? { frames: r.value } : r.value;
+  if (short && refuseShort(gate, short)) process.exit(2);
+  writeFileSync(`${dir}/dump.json`, JSON.stringify({ scene: target ? { snapshot: target.file, row: target.row } : { ...Object.fromEntries(q), ...(short ? { stagedWeek: short.week } : {}) }, warm, frames: dumped }, null, 1));
   const last = dumped[dumped.length - 1];
   for (const line of spotReasons(last.spotSearches)) console.log(`spots: ${line}`);
   console.log(`dump: ${dumped.length} frame(s), ${last.people.length} people, ${last.items.length} items, ${last.props.length} props -> ${out}/dump.json (studio engine)`);
@@ -183,7 +198,8 @@ try {
   const target = opt('snapshot') || opt('moment') ? resolveTarget({ snapshot: opt('snapshot'), event: opt('moment') }) : null;
   const { page, errors, row } = target ? await openAt(H, target, { width: w, height: h, quality: opt('quality', 'medium') }) : { ...(await H.openScene(q.toString(), { width: w, height: h })), row: null };
   if (target) console.log(`dump: ${row ? `${row.id} seed ${row.seed} bot ${row.bot} week ${row.week}` : 'snapshot'} from ${target.file}`);
-  await page.evaluate(async (o) => {
+  const gate = weekGate({ seed: opt('seed'), week: asked, loaded: !!target, accept: acceptLastWeek });
+  const short = await page.evaluate(async (o) => {
     const R = window.__hitlRender, S = window.__HITL.state;
     if (o.trace && R.trace) R.trace.on = true;
     R.spotTrace = true;
@@ -199,10 +215,16 @@ try {
         R.sync(H.state);
       }
     }
+    // As dump-page.js: nothing is dumped from a game that ended before the asked week, unless its last week is accepted.
+    const state = window.__HITL.state;
+    const short = o.gate && state.week < o.gate.week ? { week: state.week, over: state.gameOver?.reason ?? null } : null;
+    if (short && !o.gate.accept) return short;
     window.__step(o.warm);
     if (o.patchJs) await (await import('/blender/checks/patch-js.js')).runJs(o.patchJs, { S, R });
     if (o.events) R.handleEvents([].concat(o.events), S);
-  }, { warm, patchJs: opt('patch-js'), events: opt('event') ? JSON.parse(opt('event')) : null, bot: opt('seed') && bot !== 'none' ? bot : null, week, loaded: !!target, trace: argv.includes('--trace') });
+    return short;
+  }, { warm, patchJs: opt('patch-js'), events: opt('event') ? JSON.parse(opt('event')) : null, bot: opt('seed') && bot !== 'none' ? bot : null, week, gate, loaded: !!target, trace: argv.includes('--trace') });
+  if (short && refuseShort(gate, short)) { await H.close(); process.exit(2); }
   const canvas = await page.$('canvas');
   const dumped = [];
   let at = 0;
@@ -227,7 +249,7 @@ try {
   }
   if (pageFailed(errors)) process.exitCode = 1;
   else {
-    writeFileSync(`${dir}/dump.json`, JSON.stringify({ scene: target ? { snapshot: target.file, row } : Object.fromEntries(q), warm, frames: dumped }, null, 1));
+    writeFileSync(`${dir}/dump.json`, JSON.stringify({ scene: target ? { snapshot: target.file, row } : { ...Object.fromEntries(q), ...(short ? { stagedWeek: short.week } : {}) }, warm, frames: dumped }, null, 1));
     const last = dumped[dumped.length - 1];
     for (const line of spotReasons(last.spotSearches)) console.log(`spots: ${line}`);
     console.log(`dump: ${dumped.length} frame(s), ${last.people.length} people, ${last.items.length} items, ${last.props.length} props -> ${out}/dump.json (${H.renderer})`);
