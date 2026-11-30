@@ -253,14 +253,17 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, low =
   }
 
   // Where a spot beside another at the item's front is walked into and out of from: straight in
-  // front of it, nearer in when something beside the item stands at the full distance, or null.
+  // front of it, nearer in when something beside the item stands at the full distance or comes
+  // within STEP_ROOM_M of it (a walker turns there, head leaning ahead of the feet), or null.
+  const STEP_ROOM_M = 0.35;
   function stepOutFor(e, def, i) {
     const spot = spotFor(e, def, i);
     for (const d of [def.stepIn, def.stepIn * 0.7, def.stepIn * 0.5]) {
       const q = { x: spot.x + Math.sin(e.target.rotY) * d, z: spot.z + Math.cos(e.target.rotY) * d };
       // The step itself runs straight, so nothing may stand between the point and the spot.
       const way = [0.25, 0.5, 0.75].map((t) => ({ x: spot.x + (q.x - spot.x) * t, z: spot.z + (q.z - spot.z) * t }));
-      if (!office.nav().isBlocked(q.x, q.z) && !way.some((p) => covered(e, p))) return q;
+      const nav = office.nav();
+      if (!nav.isBlocked(q.x, q.z) && nav.room(q.x, q.z) >= STEP_ROOM_M && !way.some((p) => covered(e, p))) return q;
     }
     return null;
   }
