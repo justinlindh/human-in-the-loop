@@ -261,25 +261,34 @@ try {
     await page.close();
     return failed;
   });
-  // A real spotlight: the printer taken out back, through the real game loop. The week before
-  // printer_jam is loaded and the card is answered with the choice that stages the smash. The moment
-  // must hold the clock to its end, or be let go only at B.attention.momentCap seconds of holding it;
-  // no week passes while it holds, and the weeks resume after.
+  // Real spotlights, through the real game loop: the week before the event is loaded and the game
+  // ticks into its card. A card holding the clock hides the spotlight's own hold, so each case that
+  // checks the hold has the card answered and the moment holding the clock alone:
+  // - the printer (answered with the choice that stages the smash) holds to its end, or is let go
+  //   only at B.attention.momentCap seconds;
+  // - a moment too short to reach that cap runs under a cap lowered in the page (`capAt`) and must
+  //   be let go at it.
+  // No week passes while a moment holds the clock, and the weeks resume after. The Skip and 4x cases
+  // leave the card open: they check that skipping lets go of the hold and stages the visitor once.
   if (!argv.includes('--no-spotlight')) for (const scene of [
     { query: 'printer_jam --stage floor --choice 0', event: 'printer_jam', kind: 'printer_jam', resolve: true },
-    { query: 'hearing_summons --seed 1', event: 'hearing_summons', kind: 'letter' },
-    { query: 'coffee_machine_broke', event: 'coffee_machine_broke', kind: 'fumes' },
+    { query: 'hearing_summons --seed 1', event: 'hearing_summons', kind: 'letter', capAt: 3 },
+    { query: 'coffee_machine_broke', event: 'coffee_machine_broke', kind: 'fumes', capAt: 3 },
+    { query: 'first_user_test', event: 'first_user_test', kind: 'first_user_test', capAt: 3 },
+    { query: 'efficiency_consultants', event: 'efficiency_consultants', kind: 'efficiency_consultants', capAt: 3 },
     { query: 'first_user_test', event: 'first_user_test', kind: 'first_user_test', skip: true },
     { query: 'efficiency_consultants', event: 'efficiency_consultants', kind: 'efficiency_consultants', fast: true },
   ]) checks.push(async (log, browser) => {
     let failed = 0;
     let target = null, why = '';
+    const skipping = !!(scene.skip || scene.fast);
+    const name = `real spotlight${scene.skip ? ' skipped' : scene.fast ? ' at 4x' : ''}`;
     try {
       target = resolveTarget({ event: `${scene.query} --pre` });
       if (!target.row?.preTick) { why = 'no pre-tick snapshot'; target = null; }
       else target.file = join(indexDir(simHash()), 'snapshots', target.row.preTick);
     } catch (e) { why = e.message; }
-    if (!target) { failed++; log(`LOOP FAIL real spotlight (${scene.kind}): ${why}`); }
+    if (!target) { failed++; log(`LOOP FAIL ${name} (${scene.kind}): ${why}`); }
     else {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
       const errors = [], warnings = [];
@@ -297,11 +306,21 @@ try {
       const r = await page.evaluate(async (scene) => {
         const H = window.__HITL, R = window.__hitlRender, S = () => H.state;
         const { B } = await import('/src/sim/balance.js');
-        const cap = B.attention.momentCap;
+        const cap = scene.capAt ?? B.attention.momentCap;
         if (!B.pacing.momentCap) return { error: 'B.pacing.momentCap is off, and these cases expect it' };
         const loaded = H.controls.continueGame();
         if (!loaded.ok) return { error: `continueGame: ${JSON.stringify(loaded)}` };
         H.setSpeed?.(1);
+        if (scene.capAt) {
+          // The game's attention clock is handed out only while the ask queue is on, which the index
+          // pin has off.
+          const queue = B.pacing.askQueue;
+          B.pacing.askQueue = true;
+          const attention = H.controls.attention;
+          B.pacing.askQueue = queue;
+          if (!attention?.config) return { error: 'no attention clock to lower the cap on (controls.attention)' };
+          attention.config.momentCap = scene.capAt;
+        }
         let f = 0;
         for (; f < 120 * 30 && S().pendingDecision?.eventId !== scene.event; f++) window.__frame(1);
         if (S().pendingDecision?.eventId !== scene.event) return { error: `${scene.event} never came up` };
@@ -309,13 +328,14 @@ try {
         // Frame by frame: is a spotlight up, and what week is it.
         // `held` is how long the clock has been held for it alone, null while nothing holds it.
         const on = [], weeks = [], held = [];
-        let skippedAt = -1;
+        const skipping = !!(scene.skip || scene.fast);
+        let skippedAt = -1, upFor = 0;
         const keys = new Set();
         // Once the spotlight is over and a week has passed, a few more frames settle it and the watch ends.
         let ended = -1, resumedAt = -1;
         for (let i = 0; i < 90 * 30; i++) {
           // The Skip and 4x cases count staged visitors, so they watch 30 s past the resume for a late duplicate.
-          if (resumedAt >= 0 && i - resumedAt >= (scene.skip || scene.fast ? 900 : 15)) break;
+          if (resumedAt >= 0 && i - resumedAt >= (skipping ? 900 : 15)) break;
           window.__frame(1);
           const sp = R.spotlight?.();
           const hold = H.clock.spotlight;
@@ -324,46 +344,67 @@ try {
           if (ended >= 0 && resumedAt < 0 && S().week > weeks[ended - 1]) resumedAt = i;
           if (sp?.kind === scene.kind) {
             keys.add(sp.key);
+            upFor++;
             if (skippedAt < 0 && (scene.skip || scene.fast)) {
               skippedAt = i;
               if (scene.fast) H.setSpeed(4);
               else document.querySelector('.mcap-skip').click();
             }
           }
-          if (S().pendingDecision && (scene.resolve || (!sp && on.includes(scene.kind) && (skippedAt < 0 || i > skippedAt + 90)))) H.dispatch({ type: 'resolveDecision', choice: 0 });
+          // Answered: at once for the printer (its choice stages the moment), a second into the
+          // spotlight under a lowered cap, and for a skipped one 3 s after the skip.
+          const answer = scene.resolve || (scene.capAt ? upFor >= 30 : skippedAt >= 0 && !sp && i > skippedAt + 90);
+          if (S().pendingDecision && answer) H.dispatch({ type: 'resolveDecision', choice: 0 });
         }
         const start = on.findIndex((k) => k === scene.kind);
         const end = start < 0 ? -1 : on.indexOf(null, start);
         // The hold starts the step after the renderer first reports the spotlight.
-        let heldFrames = 0, weeksHeld = 0, droppedAt = -1;
+        let heldFrames = 0, aloneFrames = 0, weeksHeld = 0, droppedAt = -1;
         for (let i = 0; i < held.length; i++) {
           if (held[i] === null) continue;
           heldFrames++;
-          if (i > 0 && held[i - 1] !== null) weeksHeld += weeks[i] - weeks[i - 1];
+          if (i > 0 && held[i - 1] !== null) {
+            if (held[i] > held[i - 1]) aloneFrames++;
+            weeksHeld += weeks[i] - weeks[i - 1];
+          }
         }
         for (let i = start + 1; start >= 0 && i < (end < 0 ? on.length : end); i++) if (held[i] === null) { droppedAt = i; break; }
         const heldFor = Math.max(0, ...held.filter((x) => x !== null));
-        return { cap, start, end, heldFrames, heldFor, weeksHeld, droppedAt, keys: keys.size, skippedAt, weekAtEnd: end > 0 ? weeks[end - 1] : null, weekLast: weeks[weeks.length - 1], seedWeek: S().week, kinds: [...new Set(on.filter(Boolean))] };
+        const released = skippedAt < 0 ? -1 : held.indexOf(null, skippedAt);
+        const releasedAfter = released < 0 ? -1 : released - skippedAt;
+        return { cap, start, end, heldFrames, aloneFrames, heldFor, weeksHeld, droppedAt, keys: keys.size, skippedAt, releasedAfter, weekAtEnd: end > 0 ? weeks[end - 1] : null, weekLast: weeks[weeks.length - 1], kinds: [...new Set(on.filter(Boolean))] };
       }, scene);
       const cut = warnings.filter((w) => /spotlight .* held the clock/.test(w));
-      // Let go before its end: only at the moment cap (a frame's slack for the clock's own steps).
-      const atCap = r.droppedAt >= 0 && r.heldFor >= r.cap - 0.1 && cut.length === 1 && cut[0].includes(`over ${r.cap}s`);
-      const holdOk = r.heldFrames > 0 && (r.droppedAt < 0 ? cut.length === 0 && r.heldFor <= r.cap + 0.1 : atCap);
+      const s = (x) => x?.toFixed(1);
+      // Let go before its end: only at the cap (a frame's slack for the clock's own steps).
+      const atCap = r.droppedAt >= 0 && r.heldFor >= r.cap - 0.1 && r.heldFor <= r.cap + 0.1 && cut.length === 1 && cut[0].includes(`over ${r.cap}s`);
+      // A hold counts only once the moment has kept the clock alone for a second.
+      const toEnd = r.droppedAt < 0 && cut.length === 0 && r.heldFor >= 1 && r.heldFor <= r.cap + 0.1;
+      const holdOk = atCap || (!scene.capAt && toEnd);
+      const logged = cut.length ? `: ${cut[0]}` : '';
       const holdText = !r.heldFrames ? 'it never held the clock'
-        : r.droppedAt < 0 ? `it held the clock to its end, ${r.heldFor.toFixed(1)} s of it alone${r.heldFor > r.cap + 0.1 ? `, past the ${r.cap} s cap` : ''}${cut.length ? `, yet logged: ${cut[0]}` : ''}`
-          : atCap ? `it held the clock ${r.heldFor?.toFixed(1)} s and was let go at the ${r.cap} s cap`
-            : `the hold was dropped after ${r.heldFor?.toFixed(1)} s, short of the ${r.cap} s cap${cut.length ? `: ${cut[0]}` : ''}`;
-      const checks = r.error ? [[false, r.error]] : [
-        [r.start >= 0, r.start >= 0 ? `the ${scene.kind} spotlight started ${(r.start / 30).toFixed(1)} s after the choice` : `no ${scene.kind} spotlight came up (seen: ${r.kinds.join(', ') || 'none'})`],
-        [r.start >= 0 && r.end > r.start, r.end > r.start ? `it ended by itself after ${((r.end - r.start) / 30).toFixed(1)} s` : 'it never ended in 90 s'],
+        : atCap ? `it held the clock ${s(r.heldFor)} s alone and was let go at the ${r.cap} s cap`
+          : r.droppedAt >= 0 ? `the hold was dropped after ${s(r.heldFor)} s alone, not at the ${r.cap} s cap${logged}`
+            : r.heldFor > r.cap + 0.1 ? `it held the clock ${s(r.heldFor)} s alone, past the ${r.cap} s cap${logged}`
+              : r.heldFor < 1 ? `it held the clock alone for only ${s(r.heldFor)} s${logged}`
+                : `it held the clock to its end, ${s(r.heldFor)} s of it alone${scene.capAt ? `, never reaching the ${r.cap} s cap` : ''}${logged}`;
+      // The hold's own checks, or for a skipped moment, that skipping let go of the clock.
+      const held = skipping ? [
+        [r.heldFrames > 0 && r.releasedAfter >= 0 && r.releasedAfter <= 2, r.heldFrames ? `the skip let go of the clock (${r.releasedAfter < 0 ? 'still held' : `frames later: ${r.releasedAfter}`})` : 'it never held the clock'],
+        [r.skippedAt >= 0 && r.keys === 1, `the staged visitor started only once (${r.keys} keys)`],
+      ] : [
         [holdOk, holdText],
-        [r.heldFrames > 0 && r.weeksHeld === 0, `no week passed while it held the clock (${r.weeksHeld})`],
+        [r.aloneFrames > 0 && r.weeksHeld === 0, `no week passed while it held the clock (${r.weeksHeld})`],
+      ];
+      const checks = r.error ? [[false, r.error]] : [
+        [r.start >= 0, r.start >= 0 ? `the ${scene.kind} spotlight started ${s(r.start / 30)} s after ${scene.resolve ? 'the choice' : 'its card came up'}` : `no ${scene.kind} spotlight came up (seen: ${r.kinds.join(', ') || 'none'})`],
+        [r.start >= 0 && r.end > r.start, r.end > r.start ? `it ended by itself after ${s((r.end - r.start) / 30)} s` : 'it never ended in 90 s'],
+        ...held,
         [r.end > r.start && r.weekLast > r.weekAtEnd, `the weeks resumed after it (week ${r.weekLast} once they did)`],
-        [!(scene.skip || scene.fast) || (r.skippedAt >= 0 && r.keys === 1), `Skip/4x starts the staged visitor only once (${r.keys} keys)`],
       ];
       const pass = checks.every(([ok]) => ok) && !errors.length;
       if (!pass) failed++;
-      log(`LOOP ${pass ? 'ok  ' : 'FAIL'} real spotlight (${scene.kind}, seed ${target.row.seed} week ${target.row.week}): ${checks.map(([ok, text]) => `${ok ? '' : 'NOT: '}${text}`).join('; ')}`);
+      log(`LOOP ${pass ? 'ok  ' : 'FAIL'} ${name} (${scene.kind}, seed ${target.row.seed} week ${target.row.week}${scene.capAt ? `, cap lowered to ${scene.capAt} s` : ''}): ${checks.map(([ok, text]) => `${ok ? '' : 'NOT: '}${text}`).join('; ')}`);
       if (errors.length) log(`page errors: ${errors.slice(0, 3).join('; ')}`);
       await page.close();
     }
