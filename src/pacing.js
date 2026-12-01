@@ -207,8 +207,9 @@ export function createPacer({ weekSeconds = WEEK_SECONDS } = {}) {
 }
 
 // The attention clock. The sim proposes asks (state.asks); this decides, in running real seconds, when
-// the player sees one. Pure: the caller feeds it frame time and what is open, and dispatches what it
-// returns (presentAsk for `present`, expireAsk for each id in `expire`).
+// the player sees one. Pure: the caller feeds it frame time and what is open, dispatches what it
+// returns (presentAsk for `present`, expireAsk for each id in `expire`, expireOpen for each of
+// `expireOpen`, drought for `drought`), and calls asked() on every askPresented.
 //
 // Every number is in running play seconds, so a paused game or an open modal never spends them.
 export const ATTENTION_DEFAULTS = {
@@ -225,10 +226,14 @@ const RANK = { emergency: 0, normal: 1, low: 2 };
 export function createAttention(cfg = {}) {
   const c = { ...ATTENTION_DEFAULTS, ...cfg };
   let t, lastAsk, lastClose, lastEvent, lastMoment, wasModal, windowStart, watched, waited, shownFor;
+  // When the last emergency opened, the running seconds since an ask reached the player, and whether a
+  // decision was open at the last tick.
+  let lastEmergency, unasked, wasDecision;
   function reset() {
     shownFor = new Map();
     t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; lastMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
+    lastEmergency = -Infinity; unasked = 0; wasDecision = false;
   }
   reset();
 
@@ -248,15 +253,22 @@ export function createAttention(cfg = {}) {
     momentReady() { return t - lastMoment >= c.momentWindow; },
     momentBegun() { lastMoment = t; this.beat(); },
     get momentCap() { return c.momentCap; },
+    // An ask reached the player (an askPresented event): the drought count starts again.
+    asked() { unasked = 0; },
     // One frame. `dt` real seconds; `running` the clock is running; `speed` the game speed; `realTime`
     // keeps every gap in real seconds at any speed (off, they shrink with speed). `modal` a pausing
     // beat (a decision or one of the game's own cards) is up; the player's own menus are not beats.
     // `held` a staged moment holds the clock: time passes for the gaps, not for expiry. `askOpen` any ask
     // is open and `decisionOpen` a decision is; only a decision blocks an emergency. `asks` the
-    // candidates ({ id, priority }) in sim order; `expiry` expiry is on.
-    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false } = {}) {
+    // candidates ({ id, priority }) in sim order; `expiry` expiry is on. `drought` is { pending, queued }
+    // while the sim's drought rule is on: whether it already waits on one, and whether the ask queue is
+    // on (off, no askPresented comes, and a decision opening counts as the ask).
+    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null } = {}) {
       const step = realTime ? dt : dt * Math.max(speed, 0);
       if (running || held) t += step;
+      if (running) unasked += step;
+      if (drought && !drought.queued && decisionOpen && !wasDecision) unasked = 0;
+      wasDecision = decisionOpen;
       if (modal && !wasModal) lastEvent = t;
       if (!modal && wasModal) lastClose = t;
       wasModal = modal;
@@ -270,7 +282,9 @@ export function createAttention(cfg = {}) {
 
       const ids = new Set(asks.map((a) => a.id));
       for (const id of [...waited.keys()]) if (!ids.has(id)) waited.delete(id);
-      const out = { present: null, expire: [], expireOpen: [] };
+      const out = { present: null, expire: [], expireOpen: [], drought: false };
+      // A long enough stretch with nothing to answer: the sim is asked to turn its next quiet event into a card.
+      out.drought = !!drought && !drought.pending && !asks.length && !decisionOpen && unasked >= c.drought;
       // Prompts and letters the player can see ({ kind, id }) run out after openExpiry play seconds
       // from when they were first seen here; the clock counts only while the game runs.
       const keys = new Set(shown.map((x) => `${x.kind}:${x.id}`));
@@ -292,7 +306,10 @@ export function createAttention(cfg = {}) {
       const head = asks.filter((a) => !out.expire.includes(a.id))
         .sort((a, b) => (RANK[a.priority] ?? 1) - (RANK[b.priority] ?? 1))[0];
       if (!head) return out;
-      if (head.priority !== 'emergency') {
+      if (head.priority === 'emergency') {
+        // An emergency on the heels of another waits its share of the fast gap, still first in line.
+        if (t - lastEmergency < (c.emergencyGapShare ?? 0) * (c.gapFast ?? c.gap)) return out;
+      } else {
         if (askOpen) return out;
         // Above 1x the gap is gapFast, so the player is not asked as often per play second as the economy runs.
         if (t - lastAsk < (speed > 1 ? c.gapFast ?? c.gap : c.gap)) return out;
@@ -301,6 +318,7 @@ export function createAttention(cfg = {}) {
       }
       out.present = head.id;
       lastAsk = t; lastEvent = t;
+      if (head.priority === 'emergency') lastEmergency = t;
       return out;
     },
   };

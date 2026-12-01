@@ -308,6 +308,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   // As in main.js: Yak chats wait in the Yak pacer unless they carry an open prompt or come from the player's own action.
   function route(events, direct = false) {
     if (!events?.length) return show(events);
+    if (events.some((e) => e.type === 'askPresented')) clock.asked();
     const urgentIds = new Set((state.chatPrompts ?? []).filter((p) => !p.resolved).map((p) => p.chatId));
     for (const e of events) if (e.type === 'chat') { counts.chatIn++; if (direct) urgentIds.add(e.id); }
     const urgent = yakPacer.enqueue(events, { urgentIds, state, gameTime: pacer.gameT });
@@ -488,6 +489,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       const out = clock.tick(frame, {
         running, held, speed, asks, realTime: B.pacing?.askRealTime !== false, expiry: queued && !!B.pacing?.askExpiry,
         openExpiry: !!B.pacing?.shownExpiry,
+        drought: B.pacing?.droughtRule ? { pending: !!state.droughtPending, queued } : null,
         shown: [
           ...state.chatPrompts.filter((p) => p.shownWeek != null && !p.resolved).map((p) => ({ kind: 'prompt', id: p.id })),
           ...(state.mail ?? []).filter((m) => m.shownWeek != null && m.options?.length && !m.resolved && !m.archived).map((m) => ({ kind: 'letter', id: m.id })),
@@ -500,6 +502,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       for (const x of out.expireOpen) route(dispatch(state, { type: 'expireOpen', kind: x.kind, id: x.id }).events);
       for (const askId of out.expire) route(dispatch(state, { type: 'expireAsk', askId }).events);
       if (out.present) route(dispatch(state, { type: 'presentAsk', askId: out.present }).events);
+      if (out.drought) route(dispatch(state, { type: 'drought' }).events);
     }
     if (running) playT += frame;
     if (menuPause) { paused.menu += frame; if (menu.kind === 'menu') paused.sessions += frame; }
