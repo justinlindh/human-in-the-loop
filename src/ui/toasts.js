@@ -20,6 +20,8 @@ const PLAYER_MS = 1500; // how long after a tap or key press a toast still count
 // time in a strip reserved at the bottom of the panel, so they never cover its controls.
 const ANSWER_MS = 4000;
 const TONE_RANK = { bad: 3, warn: 2, good: 1, info: 0 };
+// A sim warning that can go out of date while it waits: the condition under which it still holds.
+export const toastCondition = (text, getState) => (text.startsWith('Cash is negative.') ? () => getState().cash < 0 : undefined);
 // The toast a panel's dock shows: the most severe live one (newest among equals), except that a toast
 // answering the player's own action (a refusal's reason) outranks any severity for a few seconds.
 export function dockTop(live, now) {
@@ -221,6 +223,7 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
   }
   function drain() {
     qTimer = 0;
+    prune();
     if (quiet()) queue = queue.filter((x) => isWarn(x) || pnow() - x.at <= QUIET_STALE_MS);
     if (!queue.length) return;
     if (!canShow()) { qTimer = pAfter(GAP_MS, drain); return; }
@@ -240,7 +243,7 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     if (on === hidden) return;
     hidden = on;
     if (on) {
-      for (const t of [...live]) { waiting.push({ text: t.text, tone: t.tone, opts: { action: t.action, glyph: t.glyph, person: t.person }, at: t.at }); waiting[waiting.length - 1].opts.tag = t.tag; remove(t); }
+      for (const t of [...live]) { waiting.push({ text: t.text, tone: t.tone, opts: { action: t.action, glyph: t.glyph, person: t.person, stillTrue: t.stillTrue }, at: t.at }); waiting[waiting.length - 1].opts.tag = t.tag; remove(t); }
       waiting = waiting.slice(-MAX_WAITING);
       return;
     }
@@ -252,11 +255,21 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     for (const w of due) { curTag = w.opts.tag; show(w.text, w.tone, w.opts, w.at); curTag = undefined; }
   }
 
-  function show(text, tone = 'info', { action, glyph, person, player, timed } = {}, at = pnow()) {
-    if (!text) return;
-    if (!mayShow({ player })) { carriedTag = curTag; push(text, tone, { action, glyph, person }); return; }
+  // A toast may carry stillTrue(): once it returns false the toast is dropped wherever it is, whether on
+  // screen, queued, held for the week or waiting behind a card.
+  const gone = (o) => !!o?.stillTrue && !o.stillTrue();
+  function prune() {
+    queue = queue.filter((q) => !gone(q.opts));
+    waiting = waiting.filter((w) => !gone(w.opts));
+    if (held.some((q) => gone(q.opts))) { held = held.filter((q) => !gone(q.opts)); refreshMore(); }
+    for (const t of live.filter(gone)) remove(t);
+  }
+
+  function show(text, tone = 'info', { action, glyph, person, player, timed, stillTrue } = {}, at = pnow()) {
+    if (!text || gone({ stillTrue })) return;
+    if (!mayShow({ player })) { carriedTag = curTag; push(text, tone, { action, glyph, person, stillTrue }); return; }
     if (hidden) {
-      waiting.push({ text, tone: toneOf(tone), opts: { action, glyph, person }, at });
+      waiting.push({ text, tone: toneOf(tone), opts: { action, glyph, person, stillTrue }, at });
       waiting[waiting.length - 1].opts.tag = curTag;
       if (waiting.length > MAX_WAITING) waiting.shift();
       return;
@@ -265,7 +278,7 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     if (text === lastText && now - lastAt < 800) return;
     lastText = text;
     lastAt = now;
-    const t = { id: ++seq, text, tone: toneOf(tone), timer: 0, node: null, action, glyph, person, at, answer: !!player && !timed };
+    const t = { id: ++seq, text, tone: toneOf(tone), timer: 0, node: null, action, glyph, person, stillTrue, at, answer: !!player && !timed };
     t.tag = curTag;
     live.push(t);
     arm(t, LIFE[t.tone]);
@@ -284,5 +297,5 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     refreshMore();
   }
 
-  return { push, setDock, setWeek, setHidden, freeze, el };
+  return { push, setDock, setWeek, setHidden, prune, freeze, el };
 }

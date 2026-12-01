@@ -8,7 +8,7 @@ import { h, calendarDate, fmtMoney } from './dom.js';
 import { lineChart, sample } from './charts.js';
 import { calendarWeek } from '../sim/util.js';
 import { createHud } from './hud.js';
-import { createToasts } from './toasts.js';
+import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
 import { createMenu, MENU } from './menu.js';
 import { PANELS } from './panels/index.js';
@@ -446,6 +446,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     checkNewItems(state);
     // Phones hide toasts while a card is up (the stylesheet reads this class).
     if (layer.classList.contains('popup-open') !== !!popups.open) layer.classList.toggle('popup-open', !!popups.open);
+    toasts.prune();
     toasts.setHidden(PHONE.matches && (buildMode.on || !!popups.open));
     toasts.setWeek(state.week);
     advisors.update(state);
@@ -550,6 +551,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           if (launchToastCarded(carded, e.text)) break;
           const opts = who ? { action: () => menu.open('staff', { staffId: who.id, pickPath: true }) } : {};
           if (e.subjectId) opts.subject = String(e.subjectId);
+          opts.stillTrue = toastCondition(e.text, getState);
           toasts.push(text, e.tone, opts);
           break;
         }
