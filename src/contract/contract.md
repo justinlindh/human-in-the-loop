@@ -821,3 +821,22 @@ state.droughtPending: boolean   // saves without it load false
 
 - The attention clock presents an emergency that follows another emergency only once `B.attention.emergencyGapShare` of the fast gap has passed since the earlier one was presented. Emergencies still go ahead of every other ask. Bots present emergencies at once, as before.
 - The cyber attack roll skips any `cyber` event still inside its `cooldownWeeks`, so the same attack can't recur in a burst.
+
+## Boxed economy (#2066)
+
+A pre-internet boxed launch asks for its first order on the launch card itself, a sell-out shows in NEEDS YOU, and the gold master becomes a standing policy. designer's call is on #2066.
+
+```js
+{ type: 'launch', productId, boxed, orderPending }   // boxed: the product sells from stock; orderPending: true when a boxed product has no stock and nothing ordered, so the launch card offers the order buttons
+{ type: 'orderBatch', productId, units }             // units: one of B.preinternet.batches; refusals: 'No live boxed product' | 'Choose a listed batch size' | 'A batch is already on its way' | 'Not enough cash'
+needsSignals(state).outOfStock: [productId]          // live boxed products with no stock and no batch on the way while buyers are still asking
+policies: 'verify_masters'                           // "Verify every gold master": off by default; on, every boxed launch pays the verify cost and gets the verify effect; off, every launch ships on the deadline
+```
+
+- A boxed launch queues no first-order or gold-master card. The launch card shows one order button per `B.preinternet.batches` size, each dispatching `orderBatch`. If no batch is ordered within `B.preinternet.firstOrderWeeks`, the team orders the smallest batch and posts one Yak line saying so.
+- While a product is in `outOfStock`, NEEDS YOU lists it right after runway, with the order buttons inline. If it stays out of stock with nothing ordered for `B.preinternet.soldOutWeeks`, the team orders the smallest batch and posts one Yak line saying so. No sold-out card is raised.
+- `verify_masters` unlocks with the pre-internet chapter, through `unlocks['policy.verify_masters']`; `setPolicy` turns it on and off.
+- The customers goal counts installed boxed copies plus subscribers in every era; its text reads "copies in use" while the company is in the pre-internet era.
+- Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
+- An ask the player never saw expires with a neutral Yak line in every era: it names what the team chose and never blames the player.
+- Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
