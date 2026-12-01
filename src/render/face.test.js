@@ -24,6 +24,10 @@ const RULES = {
   worried: (x) => x.browTilt >= 0.012 && x.mouthOpen <= ok.mouthOpen && x.mouthCorner <= 0 && x.lidGap >= ok.lidGap * 0.95 && Math.abs(x.gazeX) >= 0.004,
   relieved: (x) => x.lidGap <= 0.03 && x.shine <= 0.002 && x.mouthCorner >= 0.01 && x.mouthOpen >= 0.018 && x.browTilt >= 0.006,
   frustrated: (x) => x.browTilt <= -0.012 && x.mouthCorner <= -0.01 && x.mouthOpen <= ok.mouthOpen && x.lidGap <= ok.lidGap * 0.95,
+  proud: (x) => x.mouthCorner >= ok.mouthCorner + 0.004 && x.mouthOpen <= ok.mouthOpen && x.lidGap <= ok.lidGap * 0.9 && x.browLift >= 0.006,
+  awed: (x) => x.mouthOpen >= 0.025 && x.lidGap >= ok.lidGap * 1.05 && x.browLift >= 0.01 && x.gazeY >= 0.005,
+  sheepish: (x) => x.mouthCorner >= 0.004 && x.browTilt >= 0.01 && x.gazeY < 0 && Math.abs(x.gazeX) >= 0.004,
+  eyeroll: (x) => x.gazeY >= 0.003 && x.lidGap <= ok.lidGap * 0.95 && x.mouthCorner <= 0 && x.browLift >= 0.006,
 };
 
 describe('face', () => {

@@ -52,7 +52,18 @@ export const EXPRESSIONS = {
   relieved: { happyEyes: 1, browSad: 0.55, smile: 0.7, open: 0.3 },
   // Fed up: brows down in the middle, a hard frown, lids lowered, glaring off to one side.
   frustrated: { browAngry: 1, frown: 0.85, lidHalf: 0.3, lookX: -0.6 },
+  // Pleased with themselves: a broad closed smile, lids eased down, brows and chin up.
+  proud: { smile: 1, lidHalf: 0.4, browUp: 0.6, lookUp: 0.2 },
+  // Taking in something big: mouth a little open, eyes wide and raised, brows up.
+  awed: { open: 0.5, wide: 0.6, browUp: 0.8, lookUp: 0.8 },
+  // Caught out: a crooked smile, brows tipped up, eyes down and away.
+  sheepish: { smirk: 0.7, browSad: 0.7, lookDown: 0.7, lookX: 0.6 },
+  // Not this again: eyes rolled up under heavy lids, one brow cocked, a flat mouth.
+  eyeroll: { lookUp: 1, lidHalf: 0.3, browSkew: 0.7, frown: 0.25 },
 };
+
+// Expressions whose look away is the point: their gaze holds even while the eyes follow a target.
+export const OWN_GAZE = new Set(['eyeroll', 'sheepish']);
 
 function surfZ(x, dz) {
   const k = 1 - (x / (HEAD_S[0] * HEAD_R)) ** 2 - (dz / (HEAD_S[2] * HEAD_R)) ** 2;
