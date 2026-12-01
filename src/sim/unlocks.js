@@ -54,6 +54,8 @@ export function checkUnlocks(ctx) {
     }
   };
   for (const c of CANDIDATES) if (c.era && !isUnlocked(state, c.key) && c.ready(state, h)) open(c.key);
+  // A silent companion whose host opened before it existed (an older save) opens as soon as its own trigger holds.
+  for (const c of CANDIDATES) if (c.with && isUnlocked(state, c.with) && !isUnlocked(state, c.key) && c.ready(state, h)) open(c.key, true);
   const last = state.flags.lastUnlockWeek;
   if (last !== undefined && state.week - last < B.unlockGapWeeks) return;
   const next = CANDIDATES.find((c) => !c.era && !c.with && !isUnlocked(state, c.key) && c.ready(state, h));

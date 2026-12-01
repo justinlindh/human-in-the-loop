@@ -212,6 +212,34 @@ describe('issue #2066: saves and bots', () => {
     expect(res.state.policies.verify_masters).toBeUndefined();
   });
 
+  it('a pre-internet save from before the policy, already past its first launch, opens it silently', () => {
+    const s = pre();
+    s.unlocks.marketing = 0;
+    const store = new Map();
+    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+    saveGame(s, storage);
+    const loaded = loadGame(storage).state;
+    const ctx = makeCtx(loaded);
+    checkUnlocks(ctx);
+    expect(loaded.unlocks['policy.verify_masters']).toBe(loaded.week);
+    expect(ctx.events.filter((e) => e.type === 'unlock').map((e) => e.key)).not.toContain('policy.verify_masters');
+    expect(dispatch(loaded, { type: 'setPolicy', id: 'verify_masters', on: true }).ok).toBe(true);
+    const c = createGame({ seed: 17 });
+    c.unlocks.marketing = 0;
+    checkUnlocks(makeCtx(c));
+    expect(c.unlocks['policy.verify_masters']).toBeUndefined();
+  });
+
+  it('a boxed product still waiting on its first order when the dot-com era arrives gets the fallback order', () => {
+    const s = pre();
+    finish(s);
+    const p = s.products[0];
+    s.era = { id: 'dotcom', since: s.week };
+    s.week = p.launchedWeek + B.preinternet.firstOrderWeeks;
+    step(s);
+    expect(p.boxed.deliveries.map((d) => d.units)).toEqual([small]);
+  });
+
   it('bots order boxes and set the gold master policy themselves', () => {
     let policyOn = false, ordered = 0;
     runBot('sensible', 3, 60, {

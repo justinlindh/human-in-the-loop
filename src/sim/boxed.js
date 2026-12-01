@@ -56,7 +56,7 @@ export function boxedStep(ctx) {
   const { state } = ctx;
   const out = outOfStock(state);
   for (const p of state.products.filter(liveBox)) {
-    const firstDue = awaitingFirstOrder(p) && state.era.id === 'preinternet' && state.week - p.launchedWeek >= B.preinternet.firstOrderWeeks;
+    const firstDue = awaitingFirstOrder(p) && state.week - p.launchedWeek >= B.preinternet.firstOrderWeeks;
     const reorderDue = out.includes(p.id) && state.week - p.boxed.soldOutWeek >= B.preinternet.soldOutWeeks;
     if (!firstDue && !reorderDue) continue;
     if (!orderBatch(ctx, { productId: p.id, units: B.preinternet.batches[0] }, { quiet: true }).ok) continue;
