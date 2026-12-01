@@ -52,9 +52,9 @@ const CARRY = 0.5;
 const AT_CAP = 0.9;
 const GAP_WEIGHT = 0.05;
 
-// Whether the frame caps apply: ?framecap=on or off says so; otherwise they are on for players and off
-// in an automated browser, whose tools drive or time every frame themselves.
-export const frameCapOn = (param, automated) => (param === 'on' ? true : param === 'off' ? false : !automated);
+// Whether the frame caps apply. They hold everywhere, automated browsers included; only ?framecap=off
+// in the address lifts them.
+export const frameCapOn = (param) => param !== 'off';
 
 // Passes `fps` of the frame callbacks offered to it each second, or all of them when they typically
 // arrive at about that rate or more slowly, so a display at about `fps` loses no frames to timer

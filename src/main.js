@@ -294,7 +294,7 @@ async function boot() {
 
   // The frame caps (pacing.js): at most FRAME_CAP frames a second, and the scene draws at IDLE_CAP
   // while its picture holds still. The clocks step by wall time, so neither changes game time.
-  const capped = frameCapOn(params.get('framecap'), navigator.webdriver === true);
+  const capped = frameCapOn(params.get('framecap'));
   const frameGate = createFrameGate(FRAME_CAP);
   const idleGate = createFrameGate(IDLE_CAP);
   let inputAt = -Infinity;

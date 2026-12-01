@@ -41,11 +41,21 @@ describe('createFrameGate', () => {
 });
 
 describe('frameCapOn', () => {
-  it('caps players and leaves automated browsers alone unless the address says otherwise', () => {
-    expect(frameCapOn(null, false)).toBe(true);
-    expect(frameCapOn(null, true)).toBe(false);
-    expect(frameCapOn('off', false)).toBe(false);
-    expect(frameCapOn('on', true)).toBe(true);
+  it('caps unless the address says off', () => {
+    for (const param of [null, '', 'on', '0', 'nonsense']) expect(frameCapOn(param), String(param)).toBe(true);
+    expect(frameCapOn('off')).toBe(false);
+  });
+});
+
+// The virtual-time tools (capture, the loop checks) offer one callback per frame at their own rate.
+describe('a frame gate on a stepped clock', () => {
+  it('passes every frame at the capture rates up to the cap', () => {
+    for (const fps of [10, 24, 30, 60]) {
+      const gate = createFrameGate(FRAME_CAP);
+      let now = 0, dropped = 0;
+      for (let i = 0; i < 600; i++) { now += 1000 / fps; if (!gate.due(now)) dropped++; }
+      expect(dropped, `${fps} fps`).toBe(0);
+    }
   });
 });
 
