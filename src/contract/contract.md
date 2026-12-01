@@ -815,7 +815,7 @@ state.droughtPending: boolean   // saves without it load false
 - The attention clock in `src/pacing.js` counts seconds of running play since an ask was last presented. When that reaches `B.attention.drought` with no ask waiting and `droughtPending` unset, it dispatches `drought`. The count restarts on every `askPresented`.
 - While `droughtPending` is set, the events system's next tick that can raise an event rolls one at once, without the weekly event chance, from the eligible events with choices (not those marked quiet). It raises it as a card (an ask with the queue on, directly with it off), and the flag clears at once. The usual holds (an open decision, a launch pause, the decision gap) still delay it; if no event qualifies, the flag stays set and the next week tries again. Events with no choices never fill a drought.
 - Any `askPresented` also clears `droughtPending`, whether or not the drought produced that ask, so a card that arrives on its own ends the drought.
-- The attention clock presents a drought's card without waiting out its watching-stretch hold (the quiet run a normal ask needs late in a window); the decision gap and emergency order still apply.
+- The first ask after a stretch of at least `B.attention.drought` with no ask, whether the drought's card or a natural one, skips the attention clock's watching-stretch hold (the quiet run a normal ask needs late in a window); the decision gap and emergency order still apply.
 - Bots never dispatch `drought`: the sim sets `droughtPending` itself after `B.attention.botDroughtWeeks` weeks with no ask presented, so balance runs never depend on the wall clock.
 
 ### Emergency spacing (#2035)
@@ -841,3 +841,26 @@ policies: 'verify_masters'                           // "Verify every gold maste
 - Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
 - An ask the player never saw expires with a neutral Yak line in every era: it names what the team chose and never blames the player.
 - Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
+
+## Theme packs (#547)
+
+Packs change how the company looks and sounds, never how strong it is: an earned pack adds props, staging, copy and Yak lines, and no choice that moves money or stats. designer's call and the owner's answers are on #547.
+
+```js
+createGame({ ..., packs })      // packs: array of pack ids active for this company; omitted means the two base packs
+state.founding.packs: [packId]  // fixed for the run; saves without it load with ['cubicle_classics', 'incubator_season']
+{ type: 'featEarned', featId }  // emitted once per run, the tick the feat happens
+```
+
+| packId | Starts | Earned by (featId) | Gates |
+|---|---|---|---|
+| `cubicle_classics` | unlocked, on | (base) | events `banner_company`, `cover_sheets`, `the_stapler`, `efficiency_consultants`, `printer_jam` (and prop `printer_out_of_order`), `saturday_ask` |
+| `incubator_season` | unlocked, on | (base) | events `incubator_house`, `the_box`, `tabs_or_spaces`, `is_it_kielbasa`, `oat_milk`; the `squish` research node stays in the base game with its effects, and the pack gates only its "Squish" name and launch post (off, the node shows a plain name and no post) |
+| `throwback` | locked | `boxed_to_dotcom`: from a pre-internet start, ship a boxed product and reach the Dot-com era | render only: outside its own eras the office mixes in early-era looks (CRT desks and cubicles, period wardrobe and tees, the pager billboard), fixed per desk and per person; no Build item or player choice |
+| `incident_room` | locked | `restored_from_backup`: after a ransomware breach, restore from backups instead of paying, and recover | war-room dressing for ops and the NOC, three Yak lines |
+| `rival_trophies` | locked | `outlasted_rival`: the rival's status becomes `dead` or `acquired` while the company runs | render moves the rival dartboard (drawn from rival state in `src/render/rival.js`) to the trophy case and adds a plaque; two Yak lines |
+
+- The sim gates each pack's content on `state.founding.packs` and nothing else; a loaded save keeps the packs it started with.
+- Unlocks live outside any save, in one local-storage record owned by `src/save/`: `{ packs: [packId] }`, holding the earned packs. ui writes a pack to it on `featEarned` and shows "Unlocked for your next company". Settings has "Reset unlocks", which empties it.
+- The founding screen lists every pack: unlocked ones as switches (earned packs default on), locked ones with their feat as the hint. Era starts are never gated by packs.
+- Bots found with the two base packs unless a balance run asks otherwise.
