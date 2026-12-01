@@ -819,4 +819,4 @@ state.droughtPending: boolean   // saves without it load false
 ### Emergency spacing (#2035)
 
 - The attention clock presents an emergency that follows another emergency only once `B.attention.emergencyGapShare` of the fast gap has passed since the earlier one was presented. Emergencies still go ahead of every other ask. Bots present emergencies at once, as before.
-- `cyber` events carry `cooldownWeeks` in their data, so the same one can't recur inside its cooldown.
+- The cyber attack roll skips any `cyber` event still inside its `cooldownWeeks`, so the same attack can't recur in a burst.
