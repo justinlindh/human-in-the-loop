@@ -855,10 +855,10 @@ state.founding.packs: [packId]  // fixed for the run; saves without it load with
 | packId | Starts | Earned by (featId) | Gates |
 |---|---|---|---|
 | `cubicle_classics` | unlocked, on | (base) | events `banner_company`, `cover_sheets`, `the_stapler`, `efficiency_consultants`, `printer_jam` (and prop `printer_out_of_order`), `saturday_ask` |
-| `incubator_season` | unlocked, on | (base) | events `incubator_house`, `the_box`, `tabs_or_spaces`, `is_it_kielbasa`, `squish` |
+| `incubator_season` | unlocked, on | (base) | events `incubator_house`, `the_box`, `tabs_or_spaces`, `is_it_kielbasa`, `oat_milk`; the `squish` research node stays in the base game with its effects, and the pack gates only its "Squish" name and launch post (off, the node shows a plain name and no post) |
 | `throwback` | locked | `boxed_to_dotcom`: from a pre-internet start, ship a boxed product and reach the Dot-com era | render only: outside its own eras the office mixes in early-era looks (CRT desks and cubicles, period wardrobe and tees, the pager billboard), fixed per desk and per person; no Build item or player choice |
 | `incident_room` | locked | `restored_from_backup`: after a ransomware breach, restore from backups instead of paying, and recover | war-room dressing for ops and the NOC, three Yak lines |
-| `rival_trophies` | locked | `outlasted_rival`: the rival's status becomes `dead` or `acquired` while the company runs | the dartboard to the trophy case, a plaque, two Yak lines |
+| `rival_trophies` | locked | `outlasted_rival`: the rival's status becomes `dead` or `acquired` while the company runs | render moves the rival dartboard (drawn from rival state in `src/render/rival.js`) to the trophy case and adds a plaque; two Yak lines |
 
 - The sim gates each pack's content on `state.founding.packs` and nothing else; a loaded save keeps the packs it started with.
 - Unlocks live outside any save, in one local-storage record owned by `src/save/`: `{ packs: [packId] }`, holding the earned packs. ui writes a pack to it on `featEarned` and shows "Unlocked for your next company". Settings has "Reset unlocks", which empties it.
