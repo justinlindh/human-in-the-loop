@@ -10,7 +10,7 @@ import { wardrobeLook } from './wardrobe.js';
 import { emoteMaterial } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
 import { rigClips, rigEnabled } from './rig.js';
-import { createFaceGeometry, faceWeights, bakeFace, EXPRESSIONS, MORPHS } from './face.js';
+import { createFaceGeometry, faceWeights, bakeFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
 
 // Chibi assembly from the named parts in chibi.glb, animated with plain transforms.
@@ -511,7 +511,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     const name = faceName();
     faceWeights(name, faceWant);
     if (closed) { faceWant[BLINK] = 1; for (const k of ['lidHalf', 'happyEyes', 'wide']) faceWant[MORPHS.indexOf(k)] = 0; }
-    if (faceLook && !closed) {
+    if (faceLook && !closed && !OWN_GAZE.has(name)) {
       const tg = faceLook.target;
       _look.copy(tg.isVector3 ? tg : tg.getWorldPosition(_look));
       headGroup.worldToLocal(_look).sub(eyeLocal);

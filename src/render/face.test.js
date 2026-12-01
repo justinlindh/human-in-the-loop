@@ -21,12 +21,45 @@ const RULES = {
   ok: (x) => x.mouthCorner >= 0.01 && x.lidGap >= 0.08,
   questioning: (x) => x.browLift >= 0.006 && x.lidGap >= ok.lidGap && Math.abs(x.mouthCorner) <= 0.006,
   tired: (x) => x.lidGap <= ok.lidGap * 0.75 && x.browTilt >= 0.006 && x.gazeY < 0,
+  worried: (x) => x.browTilt >= 0.012 && x.mouthOpen <= ok.mouthOpen && x.mouthCorner <= 0 && x.lidGap >= ok.lidGap * 0.95 && Math.abs(x.gazeX) >= 0.004,
+  relieved: (x) => x.lidGap <= 0.03 && x.shine <= 0.002 && x.mouthCorner >= 0.01 && x.mouthOpen >= 0.018 && x.browTilt >= 0.006,
+  frustrated: (x) => x.browTilt <= -0.012 && x.mouthCorner <= -0.01 && x.mouthOpen <= ok.mouthOpen && x.lidGap <= ok.lidGap * 0.95,
+  proud: (x) => x.mouthCorner >= ok.mouthCorner + 0.004 && x.mouthOpen <= ok.mouthOpen && x.lidGap <= ok.lidGap * 0.8 && x.browLift >= 0.01,
+  awed: (x) => x.mouthOpen >= 0.025 && x.lidGap >= ok.lidGap * 1.05 && x.browLift >= 0.01 && x.gazeY >= 0.005,
+  sheepish: (x) => x.mouthCorner >= 0.004 && x.browTilt >= 0.01 && x.gazeY < 0 && Math.abs(x.gazeX) >= 0.004,
+  // Rolled up: the eye sits higher than in any other face by ROLL_CLEAR (see below), squashed to
+  // its top under the lid, with no catchlight.
+  eyeroll: (x) => x.lidGap <= ok.lidGap * 0.65 && x.shine <= 0.002 && x.mouthCorner <= 0 && x.browLift >= 0.006,
 };
+const ROLL_CLEAR = 0.008;
+// proud is the level-up face, shown often: it has to stand clear of the resting face.
+const PROUD_FROM_OK = 0.025;
 
 describe('face', () => {
   it('has a rule for every expression, and each one passes', () => {
     expect(Object.keys(RULES).sort()).toEqual(Object.keys(EXPRESSIONS).sort());
     for (const [name, rule] of Object.entries(RULES)) expect([name, rule(m(name))]).toEqual([name, true]);
+  });
+
+  // Two expressions closer than this over the measures (mm) read as one face at default zoom.
+  // flat is coasting's alias.
+  it('keeps every expression apart from its nearest neighbour', () => {
+    const keys = ['mouthCorner', 'mouthOpen', 'browTilt', 'browLift', 'lidGap', 'gazeX', 'gazeY', 'shine'];
+    const names = Object.keys(EXPRESSIONS).filter((n) => n !== 'flat');
+    const all = Object.fromEntries(names.map((n) => [n, m(n)]));
+    for (const a of names) for (const b of names) {
+      if (a >= b) continue;
+      const d = Math.hypot(...keys.map((k) => (all[a][k] - all[b][k]) * 1000));
+      expect([a, b, d >= 10]).toEqual([a, b, true]);
+    }
+  });
+
+  it('rolls the eyes higher than any other face looks up, and keeps proud well clear of ok', () => {
+    const roll = m('eyeroll').gazeY;
+    for (const n of Object.keys(EXPRESSIONS)) if (n !== 'eyeroll') expect([n, roll - m(n).gazeY >= ROLL_CLEAR]).toEqual([n, true]);
+    const keys = ['mouthCorner', 'mouthOpen', 'browTilt', 'browLift', 'lidGap', 'gazeX', 'gazeY', 'shine'];
+    const p = m('proud');
+    expect(Math.hypot(...keys.map((k) => p[k] - ok[k]))).toBeGreaterThanOrEqual(PROUD_FROM_OK);
   });
 
   it('names only known morphs in every expression', () => {

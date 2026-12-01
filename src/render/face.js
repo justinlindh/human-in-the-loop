@@ -27,7 +27,7 @@ const RINGS = 3, SEGS = 16, MOUTH_N = 13, BROW_N = 5;
 export const MORPHS = [
   'blink', 'lidHalf', 'happyEyes', 'wide', 'lookX', 'lookUp', 'lookDown',
   'browUp', 'browAngry', 'browSad', 'browSkew',
-  'smile', 'frown', 'open', 'grin', 'grit', 'smirk', 'wobble', 'talk', 'dull',
+  'smile', 'frown', 'open', 'grin', 'grit', 'smirk', 'wobble', 'talk', 'dull', 'roll',
 ];
 
 export const EXPRESSIONS = {
@@ -46,7 +46,26 @@ export const EXPRESSIONS = {
   // Voice bark faces: a puzzled lift of one brow, and worn-out heavy lids.
   questioning: { browSkew: 1, browUp: 0.5, wide: 0.3, lookUp: 0.3 },
   tired: { lidHalf: 0.85, browSad: 0.5, lookDown: 0.35 },
+  // A decision hanging: brows knit up in the middle, a wavering closed mouth, eyes off to the side.
+  worried: { browSad: 0.8, browUp: 0.3, wobble: 0.6, frown: 0.25, lookX: 0.6 },
+  // Phew: eyes squeezed shut in a smile, brows tipped up, the mouth a little open on the exhale.
+  relieved: { happyEyes: 1, browSad: 0.55, smile: 0.7, open: 0.3 },
+  // Fed up: brows down in the middle, a hard frown, lids lowered, glaring off to one side.
+  frustrated: { browAngry: 1, frown: 0.85, lidHalf: 0.3, lookX: -0.6 },
+  // Pleased with themselves: a broad closed smile, lids eased down, brows and chin up.
+  proud: { smile: 1, lidHalf: 0.8, browUp: 0.9, lookUp: 0.2 },
+  // Taking in something big: mouth a little open, eyes wide and raised, brows up.
+  awed: { open: 0.5, wide: 0.6, browUp: 0.8, lookUp: 0.8 },
+  // Caught out: a crooked smile, brows tipped up, eyes down and away.
+  // The gaze weights go past 1: the look morphs are sized for following a target, and an averted
+  // look has to carry the whole face.
+  sheepish: { smirk: 0.7, browSad: 0.7, lookDown: 1.2, lookX: 1.2 },
+  // Not this again: eyes rolled up under the lids, one brow cocked, a flat mouth.
+  eyeroll: { roll: 1, lookUp: 0.9, lookX: 0.4, browSkew: 1, frown: 0.25 },
 };
+
+// Expressions whose look away is the point: their gaze holds even while the eyes follow a target.
+export const OWN_GAZE = new Set(['eyeroll', 'sheepish']);
 
 function surfZ(x, dz) {
   const k = 1 - (x / (HEAD_S[0] * HEAD_R)) ** 2 - (dz / (HEAD_S[2] * HEAD_R)) ** 2;
@@ -72,6 +91,8 @@ function eye(s, m) {
     if (m === 'lookX') x += 0.007;
     if (m === 'lookUp') z += 0.008;
     if (m === 'lookDown') z -= 0.009;
+    // Rolled up: only the top of the eye shows under the lid, a dome with a flat lower edge.
+    if (m === 'roll' && z < 0) z *= 0.12;
     return [cx + x, cz + z, out];
   };
   pts.push(at(0, 0));
@@ -90,7 +111,7 @@ function eyeTris(base) {
 }
 function shine(s, m) {
   let cx = s * EX + 0.011, cz = EZ + 0.016, k = 1;
-  if (m === 'blink' || m === 'happyEyes' || m === 'dull') k = 0;
+  if (m === 'blink' || m === 'happyEyes' || m === 'dull' || m === 'roll') k = 0;
   if (m === 'lidHalf') { cz -= 0.014; k = 0.7; }
   if (m === 'wide') { cx = s * EX + 0.011 * 1.15; cz = EZ + 0.016 * 1.18; k = 1.15; }
   if (m === 'lookX') cx += 0.011;
