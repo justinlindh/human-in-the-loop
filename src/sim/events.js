@@ -389,11 +389,23 @@ export function eventsSystem(ctx) {
   const subjects = resolveSubjects(state, ev);
   const subjectId = subjects.length ? pick(ctx.rng, subjects).id : null;
   const p = cardChance(state, ev);
-  if (p < 1 && !chance(ctx.rng, p)) fireQuietly(ctx, ev, subjectId);
-  else fireEvent(ctx, ev, subjectId);
+  const quiet = p < 1 && !chance(ctx.rng, p);
+  // A drought turns the next event that would play out quietly into a card; gags marked quiet stay quiet.
+  const drought = quiet && B.pacing.droughtRule && state.droughtPending && ev.choices && !ev.quiet;
+  if (quiet && !drought) fireQuietly(ctx, ev, subjectId);
+  else if (fireEvent(ctx, ev, subjectId) && drought) state.droughtPending = false;
 }
 
 registerSystem('events', eventsSystem, 70);
+
+// The attention clock found a long stretch with nothing to answer: the next quiet event comes as a card.
+registerAction('drought', (ctx) => {
+  const { state } = ctx;
+  if (!B.pacing.droughtRule) return { ok: false, reason: 'Drought rule is off' };
+  if (state.droughtPending) return { ok: false, reason: 'Already pending' };
+  state.droughtPending = true;
+  return { ok: true };
+});
 
 // Systems later in the week can send the person a desk prop was staged for home (the remote roll, a
 // burnout leave). At the end of the week the prop moves to someone who is still in, so the moment has a cast.

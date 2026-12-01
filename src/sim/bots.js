@@ -514,9 +514,13 @@ function runRobot(s) {
 
 // With the ask queue on, a bot plays the attention clock's part: asks other than emergencies that waited
 // B.attention.botExpiryWeeks expire (with askExpiry on), an emergency is presented at once, and anything else
-// once B.attention.botGapWeeks have passed since the last one.
+// once B.attention.botGapWeeks have passed since the last one. With nothing waiting for
+// B.attention.botDroughtWeeks since the last ask, it sets the drought flag the clock's drought action would.
 export function botAsks(s, { onEvents = null } = {}) {
-  if (!askQueueOn() || !s.asks?.length) return;
+  if (!askQueueOn()) return;
+  if (B.pacing.droughtRule && !s.droughtPending && !s.asks?.length && !s.pendingDecision
+    && s.week - (s.flags.lastAskWeek ?? 0) >= B.attention.botDroughtWeeks) s.droughtPending = true;
+  if (!s.asks?.length) return;
   const prev = sink;
   sink = onEvents;
   try {
