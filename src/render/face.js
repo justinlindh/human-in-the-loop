@@ -57,9 +57,11 @@ export const EXPRESSIONS = {
   // Taking in something big: mouth a little open, eyes wide and raised, brows up.
   awed: { open: 0.5, wide: 0.6, browUp: 0.8, lookUp: 0.8 },
   // Caught out: a crooked smile, brows tipped up, eyes down and away.
-  sheepish: { smirk: 0.7, browSad: 0.7, lookDown: 0.7, lookX: 0.6 },
-  // Not this again: eyes rolled up under heavy lids, one brow cocked, a flat mouth.
-  eyeroll: { lookUp: 1, lidHalf: 0.3, browSkew: 0.7, frown: 0.25 },
+  // The gaze weights go past 1: the look morphs are sized for following a target, and an averted
+  // look has to carry the whole face.
+  sheepish: { smirk: 0.7, browSad: 0.7, lookDown: 1.2, lookX: 1.2 },
+  // Not this again: eyes rolled up and aside, one brow cocked, a flat mouth.
+  eyeroll: { lookUp: 1.5, lookX: 0.6, lidHalf: 0.15, browSkew: 0.7, frown: 0.25 },
 };
 
 // Expressions whose look away is the point: their gaze holds even while the eyes follow a target.
