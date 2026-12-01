@@ -13,6 +13,7 @@ import { FUNCTIONS } from './state.js';
 import { MODELS } from '../data/models.js';
 import { CHATTER } from '../data/chatter.js';
 import { EVENTS, INCIDENT_EVENT } from '../data/events.js';
+import { PERIOD_MARKETS } from '../data/early-eras.js';
 import { modifierBonus } from './modifiers.js';
 import { fillChat } from './chat.js';
 import { researchBonus } from './bonus.js';
@@ -30,10 +31,12 @@ const ROGUE_KINDS = {
 const CYBER_KINDS = ['credential_stuffing', 'ransomware', 'supply_chain', 'data_exfiltration', 'phishing'];
 // The attacks the roll can pick: kinds whose event is not cooling down from a breach that landed. When every
 // kind is cooling down, the one whose cooldown ends soonest, so neglecting security never buys a quiet week.
+// CEO phishing (the gift-card email) waits for Classic.
 export function openCyberKinds(state) {
   const until = (k) => state.flags[`cd_${INCIDENT_EVENT[k]}`] ?? -1;
-  const open = CYBER_KINDS.filter((k) => until(k) <= state.week);
-  return open.length ? open : [CYBER_KINDS.reduce((a, k) => (until(k) < until(a) ? k : a))];
+  const kinds = PERIOD_MARKETS[state.era.id] ? CYBER_KINDS.filter((k) => k !== 'phishing') : CYBER_KINDS;
+  const open = kinds.filter((k) => until(k) <= state.week);
+  return open.length ? open : [kinds.reduce((a, k) => (until(k) < until(a) ? k : a))];
 }
 
 // Incident kinds that can take a product down; stolen data and phished money hurt cash and trust instead.

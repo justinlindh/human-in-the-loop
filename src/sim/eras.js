@@ -47,6 +47,8 @@ const NEEDS_ITEM = [
 ];
 
 const modernOffice = /\b(Yak|Slack|Zoom|TikTok|Twitter|LinkedOut|GitHug|podcasts?|cloud|mobile|smartphone|video call|ring light|Product Hunch|Hackerspews|creator economy|remote wave|pull requests?|PRs?|livestream|cryptocurrency|crypto|bitcoin|vibes|touch grass|starred the repo|custom emoji)\b/i;
+// Words that need the web, kept out of the pre-internet era (the dot-com boom has them all).
+const webOnly = /\b(traffic|signups?|metrics? in real time|dashboards?|websites?|webinars?|apps?|SSO|phishing|sent from my phone)\b/i;
 
 // Which of the text gates a line trips. Pure in the text, so it is worked out once per distinct line;
 // the cache is dropped whole when it grows large (lines with names filled in are many).
@@ -60,6 +62,7 @@ function marks(text) {
     ai: AI_WORDS.test(text),
     agent: AGENT_WORDS.test(text),
     modern: modernOffice.test(text),
+    web: webOnly.test(text),
     items: NEEDS_ITEM.filter(([re]) => re.test(text)).map(([, ids]) => ids),
     progress: NEEDS_PROGRESS.filter(([re]) => re.test(text)).map(([, ok]) => ok),
   };
@@ -73,13 +76,13 @@ const officeHas = (state, text) => marks(text).items.every((ids) => (state.offic
 export const eraOnlyAllowsText = (state, text) => {
   const m = marks(String(text ?? ''));
   return (eraIndex(state) > 0 || !m.ai) && (!m.agent || eraAtLeast(state, 'agents'))
-    && (!PERIOD_MARKETS[state.era?.id] || !m.modern);
+    && (!PERIOD_MARKETS[state.era?.id] || !m.modern) && (state.era?.id !== 'preinternet' || !m.web);
 };
 
 // Words that assume progress the company may not have yet, and what they need.
 export const NEEDS_PROGRESS = [
   // Something has launched and people use it.
-  [/\b(launched|since launch|after launch|shipped|customers?|users|reviews?|five-star|revenue|MRR|churn|signups?|on-?call|support tickets?|the pager|in prod|production)\b/i,
+  [/\b(launched|since launch|after launch|shipped|customers?|users|reviews?|five-star|revenue|MRR|churn|signups?|traffic|on-?call|support tickets?|the pager|in prod|production)\b/i,
     (s) => s.stats.launches > 0 && s.products.some((p) => !p.killed)],
   // A past incident.
   [/\b(postmortem|the last incident|last outage)\b/i, (s) => s.stats.incidents > 0],
