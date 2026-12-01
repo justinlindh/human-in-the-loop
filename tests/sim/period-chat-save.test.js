@@ -23,6 +23,8 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
   original.asks ??= [];
   expect(s.radio).toEqual({ on: false, station: null });
   original.radio ??= { on: false, station: null };
+  expect(s.droughtPending).toBe(false);
+  original.droughtPending ??= false;
   expect(s.chatLog).toEqual(original.chatLog);
   // An old save's prompts load unshown (shownWeek null), as the contract asks.
   for (const p of original.chatPrompts) p.shownWeek ??= null;

@@ -191,9 +191,25 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
 const hasResign = (fx) => !!fx && (fx.resign || hasResign(fx.cond?.then) || hasResign(fx.cond?.else)
   || hasResign(fx.gamble?.effects) || hasResign(fx.gamble?.else) || (fx.later ?? []).some((l) => hasResign(l.effects)));
 
+// The people each event has come up for, newest last (state.flags.eventSubjects), so a repeat on the same
+// person is the founder's call and a `oncePerSubject` event never picks them again. People who have left are
+// dropped from every list when a new name is noted, which keeps the lists to the current staff.
+const seenOn = (state, eventId, subjectId) => !!subjectId && (state.flags.eventSubjects?.[eventId] ?? []).includes(subjectId);
+function noteSubject(state, eventId, subjectId) {
+  if (!subjectId || !state.staff.some((p) => p.id === subjectId) || seenOn(state, eventId, subjectId)) return;
+  const all = (state.flags.eventSubjects ??= {});
+  const here = new Set(state.staff.map((p) => p.id));
+  for (const [id, list] of Object.entries(all)) {
+    const kept = list.filter((x) => here.has(x));
+    if (kept.length) all[id] = kept;
+    else delete all[id];
+  }
+  (all[eventId] ??= []).push(subjectId);
+}
+
 // Candidate subjects for an event. Events that can make someone leave never pick a founder.
 export function resolveSubjects(state, ev) {
-  const present = state.staff.filter((p) => p.mood !== 'away');
+  const present = state.staff.filter((p) => p.mood !== 'away' && !(ev.oncePerSubject && seenOn(state, ev.id, p.id)));
   const canLeave = (ev.choices ?? [{ effects: ev.auto }]).some((c) => hasResign(c.effects));
   const people = (canLeave ? present.filter((p) => !p.founder) : present)
     .filter((p) => ev.stage?.anchor !== 'subjectDesk' || !p.remote);
@@ -267,6 +283,12 @@ function scriptedEvents(ctx) {
 }
 
 export function fireEvent(ctx, ev, subjectId) {
+  const fired = fireNow(ctx, ev, subjectId);
+  if (fired) noteSubject(ctx.state, ev.id, subjectId);
+  return fired;
+}
+
+function fireNow(ctx, ev, subjectId) {
   const { state } = ctx;
   // A low-stakes event (yak) arrives as a Yak reply prompt instead of a popup while prompts are on, or waits
   // for another week when a prompt is already open. It keeps the popup's place in the decision cadence, so
@@ -367,11 +389,23 @@ export function eventsSystem(ctx) {
   const subjects = resolveSubjects(state, ev);
   const subjectId = subjects.length ? pick(ctx.rng, subjects).id : null;
   const p = cardChance(state, ev);
-  if (p < 1 && !chance(ctx.rng, p)) fireQuietly(ctx, ev, subjectId);
-  else fireEvent(ctx, ev, subjectId);
+  const quiet = p < 1 && !chance(ctx.rng, p);
+  // A drought turns the next event that would play out quietly into a card; gags marked quiet stay quiet.
+  const drought = quiet && B.pacing.droughtRule && state.droughtPending && ev.choices && !ev.quiet;
+  if (quiet && !drought) fireQuietly(ctx, ev, subjectId);
+  else if (fireEvent(ctx, ev, subjectId) && drought) state.droughtPending = false;
 }
 
 registerSystem('events', eventsSystem, 70);
+
+// The attention clock found a long stretch with nothing to answer: the next quiet event comes as a card.
+registerAction('drought', (ctx) => {
+  const { state } = ctx;
+  if (!B.pacing.droughtRule) return { ok: false, reason: 'Drought rule is off' };
+  if (state.droughtPending) return { ok: false, reason: 'Already pending' };
+  state.droughtPending = true;
+  return { ok: true };
+});
 
 // Systems later in the week can send the person a desk prop was staged for home (the remote roll, a
 // burnout leave). At the end of the week the prop moves to someone who is still in, so the moment has a cast.
@@ -402,12 +436,18 @@ export function carefulChoice(state, ev, open, subjectId = null) {
 
 // A quiet event resolves itself, applied as a resolved card would apply it, with one Yak line saying what
 // happened. A gag or a postmortem (`quiet` in its data) takes its ask default, or with `quiet: 'pick'` a
-// choice of its own; anything else played quietly takes carefulChoice.
+// choice of its own; a repeat on the same person takes the ask default too, unless that default is a founder's
+// call; anything else played quietly takes carefulChoice. A choice that leaves a cost or an Active effect also
+// says so in a toast.
 function resolveQuietly(ctx, ev, subjectId, own = null) {
   const { state } = ctx;
   const open = ev.choices.map((c, i) => i).filter((i) => !choiceBlocker(state, ev.choices[i], subjectId));
   if (!open.length) return false;
-  const preferred = ev.quiet === 'pick' ? pick(ctx.rng, open) : ev.quiet ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
+  const repeat = seenOn(state, ev.id, subjectId);
+  noteSubject(state, ev.id, subjectId);
+  const safeDefault = !founderCall(state, ev.choices[defaultChoiceOf(ev)] ?? {}, subjectId);
+  const preferred = ev.quiet === 'pick' && !repeat ? pick(ctx.rng, open)
+    : ev.quiet || (repeat && safeDefault) ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
   const choice = open.includes(preferred) ? preferred : open[0];
   const c = ev.choices[choice];
   if (ev.marks) state.flags[ev.marks] = state.week;
@@ -416,6 +456,7 @@ function resolveQuietly(ctx, ev, subjectId, own = null) {
   const fill = (t) => fillText(state, ctx.rng, t, subjectId, vars).replaceAll('{incident}', incident?.label ?? 'the incident');
   const stage = ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null;
   const scheduled = state.scheduled.length;
+  const before = costMark(state);
   applyEffects(ctx, c.quietEffects ?? c.effects, subjectId, ev.id, vars);
   // A follow-up of an event nobody saw rolls the card share again when it comes due (processScheduled).
   for (const x of state.scheduled.slice(scheduled)) if (x.kind === 'event') x.payload.quiet = true;
@@ -425,12 +466,33 @@ function resolveQuietly(ctx, ev, subjectId, own = null) {
   }
   if (c.leaves) leaveProp(state, c.leaves, stage, subjectId);
   ctx.emit({ type: 'quietEvent', eventId: ev.id, subjectId: subjectId ?? null, choice, stage: stage ? { staffId: null, ...stage } : null });
+  const cost = costWords(state, before);
+  if (cost) ctx.emit({ type: 'toast', text: `The office chose "${fill(c.label)}" for "${fill(ev.title)}": ${cost}.`, tone: 'warn' });
   const line = ev.quietLine
     ? { channel: ev.quietLine.channel, text: fill(ev.quietLine.text) }
     : { channel: 'general', text: `${fill(ev.title)}: "${fill(c.label)}". ${c.outcome ? fill(c.outcome) : ''}`.trim() };
   const raise = raiseLine(state, c.quietEffects ?? c.effects, subjectId);
   emitChat(ctx, raise ? { channel: 'general', text: `${line.text} ${raise}`, important: true, from: '@officebot' } : { ...line, from: '@officebot' });
   return true;
+}
+
+// What a quiet choice left behind that costs something: cash spent, payroll added, tech debt added, or an
+// Active effect (a modifier). costMark is taken before the effects, costWords after; null when it cost nothing.
+const payroll = (state) => state.staff.reduce((a, p) => a + p.salary, 0);
+const costMark = (state) => ({ cash: state.cash, payroll: payroll(state), debt: state.comprehensionDebt, mods: state.modifiers.length });
+const dollars = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
+function costWords(state, before) {
+  const parts = [];
+  if (state.cash < before.cash - 0.5) parts.push(`-${dollars(before.cash - state.cash)}`);
+  if (payroll(state) > before.payroll + 0.5) parts.push(`payroll +${dollars(payroll(state) - before.payroll)}/wk`);
+  if (state.comprehensionDebt > before.debt + 1e-9) parts.push(`tech debt +${Math.round((state.comprehensionDebt - before.debt) * 10) / 10}`);
+  // One effect can add several modifiers under one label: name each label and length once.
+  const effects = new Set(state.modifiers.slice(before.mods).map((m) => {
+    const weeks = m.untilWeek - state.week;
+    return `Active effect${m.label ? ` "${m.label}"` : ''} for ${weeks} ${weeks === 1 ? 'week' : 'weeks'}`;
+  }));
+  parts.push(...effects);
+  return parts.length ? parts.join(', ') : null;
 }
 
 // The payroll note on a raise the office gave without asking, so the player sees where the money went.
