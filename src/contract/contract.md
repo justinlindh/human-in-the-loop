@@ -840,3 +840,26 @@ policies: 'verify_masters'                           // "Verify every gold maste
 - Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
 - An ask the player never saw expires with a neutral Yak line in every era: it names what the team chose and never blames the player.
 - Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
+
+## Theme packs (#547)
+
+Packs change how the company looks and sounds, never how strong it is: an earned pack adds props, staging, copy and Yak lines, and no choice that moves money or stats. designer's call and the owner's answers are on #547.
+
+```js
+createGame({ ..., packs })      // packs: array of pack ids active for this company; omitted means the two base packs
+state.founding.packs: [packId]  // fixed for the run; saves without it load with ['cubicle_classics', 'incubator_season']
+{ type: 'featEarned', featId }  // emitted once per run, the tick the feat happens
+```
+
+| packId | Starts | Earned by (featId) | Gates |
+|---|---|---|---|
+| `cubicle_classics` | unlocked, on | (base) | events `banner_company`, `cover_sheets`, `the_stapler`, `efficiency_consultants`, `printer_jam` (and prop `printer_out_of_order`), `saturday_ask` |
+| `incubator_season` | unlocked, on | (base) | events `incubator_house`, `the_box`, `tabs_or_spaces`, `is_it_kielbasa`, `squish` |
+| `throwback` | locked | `boxed_to_dotcom`: from a pre-internet start, ship a boxed product and reach the Dot-com era | early-era props and wardrobe in any era's Build and staff looks |
+| `incident_room` | locked | `restored_from_backup`: after a ransomware breach, restore from backups instead of paying, and recover | war-room dressing for ops and the NOC, three Yak lines |
+| `rival_trophies` | locked | `outlasted_rival`: the rival's status becomes `dead` or `acquired` while the company runs | the dartboard to the trophy case, a plaque, two Yak lines |
+
+- The sim gates each pack's content on `state.founding.packs` and nothing else; a loaded save keeps the packs it started with.
+- Unlocks live outside any save, in one local-storage record owned by `src/save/`: `{ packs: [packId] }`, holding the earned packs. ui writes a pack to it on `featEarned` and shows "Unlocked for your next company". Settings has "Reset unlocks", which empties it.
+- The founding screen lists every pack: unlocked ones as switches (earned packs default on), locked ones with their feat as the hint. Era starts are never gated by packs.
+- Bots found with the two base packs unless a balance run asks otherwise.
