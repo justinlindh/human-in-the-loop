@@ -18,6 +18,14 @@ export function mentions(item, ...texts) {
 // A violation of an accepted key that got clearly worse than its accepted depth counts as new.
 export const isWorse = (value, worst) => worst !== undefined && value > worst * 1.25 + 0.005;
 
+// The `--mocks` names that name no scene: not `<scenario>` or `<scenario>@<era>` out of these lists.
+export function unknownMocks(names, scenarios, eras) {
+  return names.filter((name) => {
+    const [mock, era, ...rest] = name.split('@');
+    return rest.length > 0 || !scenarios.includes(mock) || (era !== undefined && !eras.includes(era));
+  });
+}
+
 // What a previous report's violations need to be checked again: the weeks of each seeded game, the
 // mocks, and the indexed moments (their queries are recorded on the report's windows).
 // `only` narrows it to the named states.
