@@ -10,6 +10,23 @@ import { ANGLES } from '../data/angles.js';
 import { incumbentFor } from '../data/incumbents.js';
 import { eraAtLeast } from './eras.js';
 import { isPeriod } from '../data/period-content.js';
+import { EARLY_ERAS, EARLY_ORDER, PERIOD_MARKETS } from '../data/early-eras.js';
+import { ERAS } from '../data/eras.js';
+import { START_YEAR } from './util.js';
+
+// The New Product grid's categories: in an early chapter, the ones open now and the ones the next chapter
+// opens (named by it); from Classic on, every category, a locked one dated by the year it opens.
+export function categoryOutlook(state) {
+  const open = new Set(state.market.unlockedCategories);
+  const i = EARLY_ORDER.indexOf(state.era.id);
+  const nextId = i >= 0 ? EARLY_ORDER[i + 1] : undefined;
+  const next = i < 0 ? null : nextId
+    ? { name: EARLY_ERAS.find((e) => e.id === nextId).name, ids: PERIOD_MARKETS[nextId].categories }
+    : { name: ERAS[0].name, ids: Object.values(CATEGORIES).filter((c) => c.unlockYear <= START_YEAR).map((c) => c.id) };
+  return Object.values(CATEGORIES)
+    .filter((c) => open.has(c.id) || !next || next.ids.includes(c.id))
+    .map((c) => ({ id: c.id, unlocked: open.has(c.id), arrives: open.has(c.id) ? null : next ? `With ${next.name}` : String(c.unlockYear) }));
+}
 
 export const cloneChance = (state) => B.cloneChanceBase * (1 + B.cloneChanceYearGrowth * marketYear(state));
 

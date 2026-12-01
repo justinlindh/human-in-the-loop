@@ -12,7 +12,12 @@ import { ANGLES } from '../data/angles.js';
 // The newer Saasies: Best AI Feature (from the ChatGBT moment), Best Place to Work, and Most Trusted
 // (from Consolidation). Each is judged on this year, and each pays out in its own currency: hype for the
 // product, pride for the team, brand for trust.
-function otherAwards(ctx) {
+const aiWinner = (state) => (eraAtLeast(state, 'chatgbt')
+  ? liveProducts(state).filter((p) => ANGLES[p.angle]?.ai && p.score >= B.awardAiScore).sort((a, b) => b.score - a.score)[0] ?? null
+  : null);
+
+// `poty` is this year's Product of the Year: when it also wins Best AI Feature, its award line already named both.
+function otherAwards(ctx, poty) {
   const { state } = ctx;
   const since = state.flags.yearStart ?? { resignations: 0, breaches: 0, incidents: 0 };
   const win = (title, detail) => {
@@ -20,9 +25,11 @@ function otherAwards(ctx) {
     ctx.emit({ type: 'award', text: `${title}: ${detail}` });
     emitChat(ctx, { channel: 'wins', from: '@saasies', text: `And the Saasie for ${title} goes to... ${detail}!` });
   };
-  if (eraAtLeast(state, 'chatgbt')) {
-    const ai = liveProducts(state).filter((p) => ANGLES[p.angle]?.ai && p.score >= B.awardAiScore).sort((a, b) => b.score - a.score)[0];
-    if (ai) { win('Best AI Feature', ai.name); ai.hype = Math.min(100, ai.hype + B.awardAiHype); }
+  const ai = aiWinner(state);
+  if (ai) {
+    if (ai === poty) state.stats.awards++;
+    else win('Best AI Feature', ai.name);
+    ai.hype = Math.min(100, ai.hype + B.awardAiHype);
   }
   // Best Place to Work: a big team, everyone in good spirits, high meaning, and nobody quit this year.
   const team = state.staff.filter((p) => p.mood !== 'away');
@@ -81,16 +88,23 @@ export function annualSystem(ctx) {
     raiseDecision(ctx, 'hearing_summons', null, { queue: true });
   }
   if (week === 50) {
-    const best = liveProducts(state).filter((p) => p.score >= 8).sort((a, b) => b.score - a.score || b.mrr - a.mrr)[0];
+    const qualified = liveProducts(state).filter((p) => p.score >= 8).sort((a, b) => b.score - a.score || b.mrr - a.mrr);
+    // The judges pass over the last winner when anything else qualifies, and say "again" when nothing does.
+    const best = qualified.find((p) => p.id !== state.flags.potyWinner) ?? qualified[0];
     if (best) {
       state.brand = Math.min(100, state.brand + 6);
       for (const p of state.staff) if (p.role === 'engineer' || p.role === 'designer') p.meaning = Math.min(100, p.meaning + B.meaningAwardBonus);
       state.stats.awards++;
-      ctx.emit({ type: 'award', text: `Product of the Year: ${best.name}` });
-      ctx.emit({ type: 'celebrate', staffId: null, cause: `Product of the Year: ${best.name}` });
-      emitChat(ctx, { channel: 'wins', from: '@saasies', text: `And the Saasie for Product of the Year goes to... ${best.name}!` });
+      const again = best.id === state.flags.potyWinner;
+      state.flags.potyWinner = best.id;
+      const both = aiWinner(state) === best;
+      const title = `Product of the Year${again ? ' again' : ''}${both ? `${again ? ',' : ''} and Best AI Feature` : ''}`;
+      ctx.emit({ type: 'award', text: `${title}: ${best.name}` });
+      ctx.emit({ type: 'celebrate', staffId: null, cause: `${title}: ${best.name}` });
+      const saasie = both ? 'Saasies for Product of the Year and Best AI Feature both go' : 'Saasie for Product of the Year goes';
+      emitChat(ctx, { channel: 'wins', from: '@saasies', text: `And the ${saasie} to... ${best.name}${again ? '. Again!' : '!'}` });
     }
-    otherAwards(ctx);
+    otherAwards(ctx, best ?? null);
     if (state.flags.worstOutageYear === yearIndex) {
       ctx.emit({ type: 'award', text: `Worst Outage: ${state.flags.worstOutageProduct ?? 'your product'}. The trophy is a melted server.` });
     }

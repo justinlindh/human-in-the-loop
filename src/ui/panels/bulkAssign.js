@@ -20,6 +20,8 @@ export function staffUpMatches(pool, { from, roles, seniority }) {
   return pool.filter((p) => (!from.size || from.has(p.assignment.type)) && (!roles.size || roles.has(p.role)) && (!seniority.size || seniority.has(p.seniority)));
 }
 
+export const NO_MAINTENANCE_NOTE = 'This leaves no engineer on maintenance, and maintenance pays down tech debt.';
+
 // Engineers on maintenance pay down tech debt. True when moving the picked ids would leave none.
 export function leavesNoMaintenance(s, picked) {
   const maint = s.staff.filter((p) => p.role === 'engineer' && isAvailable(p) && p.assignment?.type === 'maintenance');
@@ -38,7 +40,7 @@ export function openStaffUp(ctx, projectId) {
   const chipsEl = h('div.col.sufilters');
   const listEl = h('div.picker.sulist');
   const countEl = h('span.small.muted');
-  const maintNote = h('div.small.sumaint', { text: 'This leaves no engineer on maintenance, and maintenance pays down tech debt.' });
+  const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
   const goT = h('span');
   const go = h('button.btn.go.big', { onclick: () => commit() }, icon('launch'), ' ', goT);
 

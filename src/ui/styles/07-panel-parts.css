@@ -67,7 +67,8 @@
 .hitl .pick.on .check { background: var(--green); color: #fff; }
 .hitl .pick .pn { flex: 1; min-width: 0; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hitl .pick .pr { width: 0.6em; height: 1.6em; border-radius: 0.3em; border: 0.12em solid var(--ink); flex: none; }
-.hitl .pick .busy { font-size: 0.65em; background: var(--cream-3); border-radius: 1em; padding: 0 0.4em; }
+.hitl .pick .pjob { color: var(--ink-soft); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.hitl .pick .pjob.onproj { color: #8a5200; }
 .hitl .summary { margin-top: 0.6em; display: flex; flex-direction: column; gap: 0.35em; }
 .hitl .blockwhy { font-weight: 800; font-size: 0.95em; text-align: center; padding: 0.35em 0.5em; border-radius: 0.5em; background: var(--cream-3); }
 .hitl .sumrow { display: flex; justify-content: space-between; align-items: center; font-size: 0.9em; }
@@ -148,4 +149,4 @@
 .hitl .staffup .suchip.on { background: var(--ink); color: var(--cream); }
 .hitl .staffup .sulist { height: min(22em, 46vh); max-height: none; overflow-y: auto; }
 .hitl .staffup .sufrom { margin-left: auto; white-space: nowrap; }
-.hitl .staffup .sumaint { background: #fff4dc; color: var(--ink); border: 0.12em solid var(--warn); border-radius: 0.6em; padding: 0.3em 0.6em; font-weight: 600; }
+.hitl .staffup .sumaint, .hitl .buildside .sumaint { background: #fff4dc; color: var(--ink); border: 0.12em solid var(--warn); border-radius: 0.6em; padding: 0.3em 0.6em; font-weight: 600; }

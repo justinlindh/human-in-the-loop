@@ -3,7 +3,7 @@ import { createRng, chance, pick, int } from './rng.js';
 import { registerAction, registerSystem } from './registry.js';
 import { applyEffects, checkCondition, requireReason } from './effects.js';
 import { emitChat } from './chat.js';
-import { eraAllowsText, currentEra } from './eras.js';
+import { eraAllowsText, eraLines, currentEra } from './eras.js';
 import { liveProducts } from './projects.js';
 import { decisionVars, fillText } from './events.js';
 import { grantBlocker } from './props.js';
@@ -301,7 +301,7 @@ function growReplyAll(ctx) {
   const staff = present(state).filter((p) => !p.founder);
   for (let i = int(ctx.rng, 1, 2); i > 0 && staff.length; i--) {
     const who = pick(ctx.rng, staff);
-    const lines = storm.agents && chance(ctx.rng, 0.3) ? REPLY_ALL.agentReplies : REPLY_ALL.replies;
+    const lines = storm.agents && chance(ctx.rng, 0.3) ? REPLY_ALL.agentReplies : eraLines(state, REPLY_ALL.replies);
     addMail(ctx, { kind: 'reply_all_reply', category: 'staff', from: staffSender(state, who), to: storm.to,
       subject: `Re: ${root.subject}`, body: pick(ctx.rng, lines), threadId: root.id, inReplyTo: root.id, important: false });
   }
@@ -366,7 +366,7 @@ function growYakStorm(ctx) {
   if (state.week >= storm.until) { delete state.flags.replyAll; return; }
   const staff = present(state).filter((p) => !p.founder);
   for (let i = int(ctx.rng, 1, 2); i > 0 && staff.length; i--) {
-    const lines = storm.agents && chance(ctx.rng, 0.3) ? REPLY_ALL.agentReplies : REPLY_ALL.replies;
+    const lines = storm.agents && chance(ctx.rng, 0.3) ? REPLY_ALL.agentReplies : eraLines(state, REPLY_ALL.replies);
     emitChat(ctx, { channel: 'random', person: pick(ctx.rng, staff), text: pick(ctx.rng, lines) });
   }
 }
