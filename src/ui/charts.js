@@ -30,6 +30,18 @@ export function niceScale(v) {
   return { max: step * ticks, ticks };
 }
 
+// The axis for values from lo to hi. With values below zero, both ends land on one step, so zero is a
+// gridline.
+export function axisScale(lo, hi) {
+  if (!(lo < 0)) return { min: 0, ...niceScale(hi) };
+  const top = Math.max(0, hi);
+  const whole = niceScale(top - lo);
+  const step = whole.max / whole.ticks;
+  const min = -Math.ceil(-lo / step - 1e-9) * step;
+  const max = Math.ceil(top / step - 1e-9) * step || 0; // never -0
+  return { min, max, ticks: Math.round((max - min) / step) };
+}
+
 function frame(g, w, hgt, pad, max, min, fmt, weeks, ticks = 4) {
   const x0 = pad.l, x1 = w - pad.r, y0 = pad.t, y1 = hgt - pad.b;
   g.font = FONT(10);
@@ -71,11 +83,11 @@ export function lineChart({ weeks, series, w = 420, h: hgt = 150, fmt = (v) => S
   if (!g) return c;
   const all = series.flatMap((s) => s.values).filter(Number.isFinite);
   const lo0 = Math.min(min, ...all.filter((v) => v < min));
-  const sc = max !== undefined ? { max, ticks: 4 } : niceScale(Math.max(1, ...all) - Math.min(0, lo0));
-  const lo = lo0 < 0 ? -niceScale(-lo0).max : lo0;
-  const top = max ?? (lo < 0 ? niceScale(Math.max(1, ...all)).max : sc.max);
+  const sc = max !== undefined ? { min: lo0, max, ticks: 4 } : axisScale(lo0, Math.max(lo0 < 0 ? 0 : 1, ...all));
+  const lo = lo0 < 0 ? sc.min : lo0;
+  const top = sc.max;
   const pad = { l: 46, r: 12, t: 10, b: 20 };
-  const f = frame(g, w, hgt, pad, top, lo, fmt, weeks, lo < 0 ? 4 : sc.ticks);
+  const f = frame(g, w, hgt, pad, top, lo, fmt, weeks, sc.ticks);
   const n = weeks.length;
   if (n < 2) {
     g.fillStyle = 'rgba(42,38,48,0.5)'; g.font = FONT(11); g.textAlign = 'center';
