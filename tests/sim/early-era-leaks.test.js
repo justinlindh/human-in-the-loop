@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createGame } from '../../src/sim/state.js';
-import { eraOnlyAllowsText, eraAllowsText } from '../../src/sim/eras.js';
+import { eraOnlyAllowsText, eraAllowsText, eraLines } from '../../src/sim/eras.js';
+import { REPLY_ALL } from '../../src/data/mail.js';
 import { openCyberKinds } from '../../src/sim/incidents.js';
 import { categoryOutlook } from '../../src/sim/market.js';
 import { CATEGORIES } from '../../src/data/categories.js';
@@ -27,6 +28,12 @@ describe('issue #2065: modern lines stay out of early eras', () => {
     const s = start('preinternet');
     for (const l of PRE_WEB) expect(eraOnlyAllowsText(s, l), l).toBe(false);
     expect(eraOnlyAllowsText(s, 'Off for two weeks. If the phone rings, I am not here.')).toBe(true);
+  });
+
+  it('a reply-all storm in 1990 has no phone replies, and keeps them later', () => {
+    const phone = 'Sent from my phone. Please remove me.';
+    expect(eraLines(start('preinternet'), REPLY_ALL.replies)).not.toContain(phone);
+    expect(eraLines(start('classic'), REPLY_ALL.replies)).toContain(phone);
   });
 
   it('the same lines still fit the dot-com boom and Classic', () => {
