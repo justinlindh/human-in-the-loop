@@ -10,7 +10,7 @@ import { wardrobeLook } from './wardrobe.js';
 import { emoteMaterial } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
 import { rigClips, rigEnabled } from './rig.js';
-import { createFaceGeometry, faceWeights, bakeFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
+import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
 
 // Chibi assembly from the named parts in chibi.glb, animated with plain transforms.
@@ -59,6 +59,7 @@ const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take the 
 let faceMorphs = true;
 export function setFaceMorphs(on) { faceMorphs = !!on; }
 const BLINK = MORPHS.indexOf('blink');
+const EYE_IDX = new Set(EYE_SHAPES.map((k) => MORPHS.indexOf(k)));
 const LOOK_X = MORPHS.indexOf('lookX'), LOOK_UP = MORPHS.indexOf('lookUp'), LOOK_DOWN = MORPHS.indexOf('lookDown');
 const TALK = MORPHS.indexOf('talk');
 const FACE_BLEND_S = 0.18;   // default seconds an expression takes to blend in or out
@@ -510,7 +511,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     if (!FACE_GEO) return;
     const name = faceName();
     faceWeights(name, faceWant);
-    if (closed) { faceWant[BLINK] = 1; for (const k of ['lidHalf', 'happyEyes', 'wide']) faceWant[MORPHS.indexOf(k)] = 0; }
+    if (closed) closeEyes(faceWant);
     if (faceLook && !closed && !OWN_GAZE.has(name)) {
       const tg = faceLook.target;
       _look.copy(tg.isVector3 ? tg : tg.getWorldPosition(_look));
@@ -526,8 +527,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     let moving = false;
     if (faceMorphs) {
       const k = 1 - Math.exp(-dt / Math.max(0.02, faceExpr?.blend ?? FACE_BLEND_S) * 3);
+      // A blink shuts and reopens in one step, eye shapes with it, so a short blink closes every face fully.
+      const snapEyes = closed || eyesShut;
+      eyesShut = closed;
       for (let i = 0; i < faceW.length; i++) {
-        faceW[i] += (faceWant[i] - faceW[i]) * (i === BLINK ? 1 : k);
+        faceW[i] += (faceWant[i] - faceW[i]) * (i === BLINK || (snapEyes && EYE_IDX.has(i)) ? 1 : k);
         if (Math.abs(faceWant[i] - faceW[i]) > 0.01) moving = true;
       }
       moving ||= !!faceLook || faceTalk > 0;
@@ -583,6 +587,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let blinkIn = 2 + rand() * 3;
   let blinkT = 0;
   let blinkHeld = null;   // true or false: the eyes follow setBlink instead of blinking on their own
+  let eyesShut = false;   // the eyes were closed last face update
   let emoteKind = null;
   let emoteT = 0;
   let tint = 0;

@@ -48,13 +48,13 @@ describe('reaction faces', () => {
     expect(one({ type: 'aiHireExposed', staffId: 's4' })[0].key).toBe('exposedAi');
   });
 
-  it('gives a minor incident to its product owner, and leaves caught and misread ones to staging', () => {
-    expect(one({ type: 'incident', productId: 'p1', severity: 2 })).toEqual([{ who: { ids: ['s3'] }, key: 'minorIncident' }]);
+  it('gives a major incident to its product owner, and leaves caught and misread ones to staging', () => {
+    expect(one({ type: 'incident', productId: 'p1', severity: 2 })).toEqual([{ who: { ids: ['s3'] }, key: 'incident' }]);
     expect(one({ type: 'incident', productId: 'p1', severity: 4 })).toEqual([]);
     expect(one({ type: 'incident', productId: 'p1', severity: 2, caught: true })).toEqual([]);
     expect(one({ type: 'incident', productId: 'p1', severity: 2, misread: true })).toEqual([]);
     // A product nobody owns: no face.
-    expect(one({ type: 'incident', productId: 'p9', severity: 1 })).toEqual([{ who: { ids: [] }, key: 'minorIncident' }]);
+    expect(one({ type: 'incident', productId: 'p9', severity: 1 })).toEqual([{ who: { ids: [] }, key: 'incident' }]);
   });
 
   it('worries the subject of a decision, or the founders, and panics an emergency owner', () => {

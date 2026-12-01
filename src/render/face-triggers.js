@@ -7,7 +7,7 @@
 export const REACT = {
   away: { name: 'relieved', hold: 2 },
   back: { name: 'delighted', hold: 2, emote: 'sparkle' },
-  minorIncident: { name: 'gritted', hold: 2.5 },
+  incident: { name: 'gritted', hold: 2.5 },
   caught: { name: 'smug', hold: 2 },
   resolved: { name: 'relieved', hold: 2 },
   // awayEmote: a bystander turned away from the camera shows this instead of a face it can't see.
@@ -61,7 +61,7 @@ export function faceTriggers(e, state, events = []) {
       return [];
     case 'incident':
       if (e.caught || e.misread || !(e.severity >= 1 && e.severity <= 3)) return [];
-      return [{ who: ids(ownerOf(state, e.productId)), key: 'minorIncident' }];
+      return [{ who: ids(ownerOf(state, e.productId)), key: 'incident' }];
     case 'incidentResolved':
       return [{ who: 'office', key: 'resolved' }];
     case 'resign':

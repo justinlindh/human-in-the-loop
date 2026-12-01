@@ -230,6 +230,14 @@ export function faceWeights(name, out = new Float32Array(MORPHS.length)) {
   return out;
 }
 
+// The morphs that reshape the eye itself; a blink clears them so every face closes to the same line.
+export const EYE_SHAPES = ['lidHalf', 'happyEyes', 'wide', 'roll'];
+export function closeEyes(w) {
+  w[MORPHS.indexOf('blink')] = 1;
+  for (const k of EYE_SHAPES) w[MORPHS.indexOf(k)] = 0;
+  return w;
+}
+
 // Positions with the morphs applied, as a new array.
 function applied(geo, w) {
   const p = geo.attributes.position.array, out = new Float32Array(p);
