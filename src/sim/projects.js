@@ -37,7 +37,8 @@ export const findProduct = (state, id) => state.products.find((p) => p.id === id
 // Scores a finished project. Quality is stat points per point of effort (the team's skill mix),
 // judged against a bar that rises each year the project started, up to a cap; combo fit and trends add or subtract a flat amount.
 // Uses rng for per-outlet noise.
-export function reviewScore(state, project) {
+// `remember` is for reviews the player will see: their quotes join the run's memory (see pressReviews).
+export function reviewScore(state, project, { remember = false } = {}) {
   const stats = project.stats;
   const total = sum(STATS, (st) => stats[st]);
   const yearIndex = marketYear(state, project.startedWeek ?? state.week);
@@ -47,7 +48,7 @@ export function reviewScore(state, project) {
   const fit = comboFit(project.category, project.angle) * trendMods(state, project.category, project.angle);
   const imbalance = total > 0 ? ['features', 'polish', 'reliability'].filter((st) => stats[st] / total < B.balancePenaltyBelow).length : 3;
   const base = clamp(B.reviewBase + B.reviewScale * (quality / bar - 1) + B.fitScoreScale * (fit - 1) - 0.8 * imbalance, 1, 10);
-  const reviews = pressReviews(state, base, { update: project.kind === 'update' });
+  const reviews = pressReviews(state, base, { update: project.kind === 'update', remember });
   return { score: meanScore(reviews), reviews, base, fit, quality };
 }
 
@@ -59,15 +60,28 @@ const meanScore = (reviews) => round(sum(reviews, (r) => r.score) / reviews.leng
 // Uncentred reviews draw an offset then a quote per outlet from state.rng, outlet by outlet.
 // Centred reviews (shifted so they average to the target) are only for display, so they draw from their own
 // stream and leave state.rng exactly as it would otherwise be.
-export function pressReviews(state, target, { update = false, centered = false, rng = state.rng } = {}) {
+// With `remember`, quotes shown earlier in the run (state.flags.shownQuotes) wait until every quote that fits
+// has had its turn. Each quote is still one draw, so memory changes the words and never the random stream.
+export function pressReviews(state, target, { update = false, centered = false, rng = state.rng, remember = false } = {}) {
   const used = new Set();
+  const shown = remember ? (state.flags.shownQuotes ??= []) : [];
   const quoteFor = (score) => {
     const band = score < 5 ? 'low' : score >= 8 ? 'high' : 'mid';
     const all = eraIndex(state) > 0 ? [...REVIEW_QUOTES[band], ...AI_REVIEW_QUOTES[band]] : REVIEW_QUOTES[band];
     const fits = all.filter((q) => typeof q === 'string' || q.when === (update ? 'update' : 'first')).map((q) => (typeof q === 'string' ? q : q.text));
-    const fresh = fits.filter((q) => !used.has(q));
+    let fresh = fits.filter((q) => !used.has(q) && !shown.includes(q));
+    if (!fresh.length && remember) {
+      // Every quote that fits has been shown: a new pass starts. This review's quotes and the last few shown
+      // before it (one launch's worth) sit the new pass out, so neighbouring launches never share one.
+      const recent = shown.filter((q) => fits.includes(q) && !used.has(q)).slice(-PRESS.length);
+      const keep = shown.filter((q) => !fits.includes(q) || used.has(q) || recent.includes(q));
+      shown.splice(0, shown.length, ...keep);
+      fresh = fits.filter((q) => !used.has(q) && !shown.includes(q));
+      if (!fresh.length) fresh = fits.filter((q) => !used.has(q));
+    }
     const quote = pick(rng, fresh.length ? fresh : fits);
     used.add(quote);
+    if (remember) shown.push(quote);
     return quote;
   };
   const toHalf = (x) => Math.round(clamp(x, 1, 10) * 2) / 2;
@@ -179,7 +193,7 @@ const shares = (stats) => {
 
 function launchNew(ctx, j) {
   const { state } = ctx;
-  const review = reviewScore(state, j);
+  const review = reviewScore(state, j, { remember: true });
   const share = shares(j.stats);
   const baseHealth = clamp(50 + 150 * share('reliability'), 30, 100);
   const product = {
@@ -232,7 +246,7 @@ function complete(ctx, j) {
     // Seeded from things fixed to the product (its launch week, version and place in the product list), never its
     // id, so ids handed out elsewhere cannot change the scores an update gets.
     const shown = createRng(state.seed * 7577 + state.week * 131 + (pr.launchedWeek ?? 0) * 97 + pr.version * 13 + state.products.indexOf(pr) * 7919);
-    const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown });
+    const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
     Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + 3), wrapperHit: false });
     ctx.emit({ type: 'launch', productId: pr.id });
     ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}.`, tone: 'good' });
