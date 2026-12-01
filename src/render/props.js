@@ -6,6 +6,7 @@ import { roundedBox, roundedCylinder, mesh } from './prims.js';
 import { getModel } from './models.js';
 import { mat, glow } from './materials.js';
 import { holdSeconds } from './reading.js';
+import { packOn } from './packs.js';
 
 // Staged props (contract: Staged props): the open decision's stage prop and the lingering
 // office.props, diffed each sync. New props pop in, gone ones shrink away, on the frame clock.
@@ -93,6 +94,12 @@ export function createProps(office, screens = null) {
     if ((state.officeStage ?? 0) >= 1 && kk && !out.some((w) => PRINTER_PROPS.has(w.prop))) {
       out.push({ key: `kitchen|printer|${kk}|${printerMoves}`, prop: 'printer', anchor: 'kitchen' });
     }
+    // The Incident Room pack (#547): the war room round the ops corner, while there is one.
+    const ops = packOn(state, 'incident_room') && opsItem(state.office?.placed ?? []);
+    if (ops) {
+      const at = `${ops.id}@${ops.x},${ops.y},${ops.rot ?? 0}`;
+      for (const prop of ['war_skull', 'war_corner']) out.push({ key: `pack|${prop}|${at}`, prop, x: ops.x, y: ops.y, anchor: 'ops', pack: 'incident_room' });
+    }
     return out;
   }
 
@@ -113,10 +120,11 @@ export function createProps(office, screens = null) {
     screens?.setOverlay(overlay);
     const kk = kitchenKey(state);
     if (printerSpot && printerSpot.kitchen !== kk) printerSpot = null;
-    // Furniture placed over the printer sends it to a new spot.
-    for (const e of live.values()) {
-      const r = !e.gone && e.prop === 'printer' && e.obj.userData.rect;
-      if (r && [...(office.placed?.values() ?? [])].some((o) => o.obj && boxHitsRect(new THREE.Box3().setFromObject(o.obj), r))) { printerMoves++; printerSpot = null; }
+    // Furniture placed over the printer or the war-room corner sends it to a new spot.
+    for (const [k, e] of live) {
+      const r = !e.gone && (e.prop === 'printer' || e.obj.userData.repick) && e.obj.userData.rect;
+      if (!r || ![...(office.placed?.values() ?? [])].some((o) => o.obj && boxHitsRect(new THREE.Box3().setFromObject(o.obj), r))) continue;
+      if (e.prop === 'printer') { printerMoves++; printerSpot = null; } else { dispose(e.obj); live.delete(k); }
     }
     const want = wanted(state);
     const keys = new Set(want.map((w) => w.key));
@@ -143,7 +151,8 @@ export function createProps(office, screens = null) {
       }
       const printerAt = () => (printerSpot && printerSpot.kitchen === kk ? printerSpot : null);
       const obj = BUILDERS[w.prop](cur.L, w, { busy: office.wallBusy.concat(taken), state, office, onDesk, printerAt });
-      if (!obj) continue;
+      // Pack dressing with no room for it waits for its anchor to move rather than searching again.
+      if (!obj) { if (w.pack) dropped.add(w.key); continue; }
       obj.userData.propId = w.prop;
       if (obj.userData.blocks) obj.userData.rect = floorRect(obj, obj.userData.blockPart);
       const inPlace = swapped && KITCHEN_SWAP.has(w.prop);
@@ -217,7 +226,9 @@ export function createProps(office, screens = null) {
 
   // For checks: a counter's free grids for a prop this tall, one per level, as rows of '.' and '#'.
   const counterMap = (e, tall) => counterGrid(e, tall).map((g) => { const rows = []; for (let k = 0; k < g.nz; k++) { let r = ''; for (let i = 0; i < g.nx; i++) r += g.free[i + k * g.nx] ? '.' : '#'; rows.push(r); } return { y: g.y, rows }; });
-  return { sync, update, decided, quiet, objectOf, current, deskMap, counterMap, goneAt, pin, unpin, get overlay() { return overlay; }, get ids() { return [...Object.keys(BUILDERS), ...Object.keys(SCREEN_OVERLAYS)]; } };
+  // The stretches of back wall the wall props up now hang on, as { wall, a, b }.
+  const wallSpans = () => [...live.values()].filter((l) => !l.gone && l.obj.userData.span).map((l) => l.obj.userData.span);
+  return { sync, update, decided, quiet, objectOf, current, deskMap, counterMap, goneAt, pin, unpin, wallSpans, get overlay() { return overlay; }, get ids() { return [...Object.keys(BUILDERS), ...Object.keys(SCREEN_OVERLAYS)]; } };
 }
 
 // Frees what a prop made for itself: geometry and materials marked own. Palette materials (mat()),
@@ -289,7 +300,8 @@ const tapeGeo = new THREE.PlaneGeometry(0.1, 0.035);  // shared by every tape st
 let tapeMat = null;
 
 // A printed picture taped to the wall at eye level, a little crooked.
-function wallPrint(tex, { w = 0.84, h = 0.63, tilt = 0.035, y = 1.45 } = {}) {
+// frame: hung in a dark wood frame instead of taped up.
+function wallPrint(tex, { w = 0.84, h = 0.63, tilt = 0.035, y = 1.45, frame = false } = {}) {
   return (L, anchor, env) => {
     const spot = wallSpot(L, anchor, env.busy, w);
     const g = new THREE.Group();
@@ -303,6 +315,12 @@ function wallPrint(tex, { w = 0.84, h = 0.63, tilt = 0.035, y = 1.45 } = {}) {
     sheet.userData.noAO = true;
     sheet.receiveShadow = true;
     g.add(sheet);
+    if (frame) {
+      const f = mesh(roundedBox(w + 0.09, h + 0.09, 0.04, 0.01, 2), mat('wood_dark'), 0, 0, -0.024);
+      f.rotation.z = tilt;
+      g.add(f);
+      return g;
+    }
     tapeMat ??= new THREE.MeshStandardMaterial({ color: new THREE.Color(P.paper_sheet), roughness: 0.6, transparent: true, opacity: 0.75 });
     for (const sx of [-1, 1]) {
       const tape = new THREE.Mesh(tapeGeo, tapeMat);
@@ -1885,7 +1903,102 @@ function frenchPress() {
   return g;
 }
 
+// #547, the Incident Room pack: the ops corner turned war room. The ransomware skull, printed and
+// framed with what was paid for it, hangs on the wall nearest the NOC, monitoring wall or rack;
+// on clear floor beside it, a camp cot with a crumpled blanket and a tower of pizza boxes.
+const OPS_KINDS = ['noc', 'monitoring_wall', 'server_rack'];
+function opsItem(placed) {
+  for (const k of OPS_KINDS) { const e = placed.find((p) => p.itemId === k); if (e) return e; }
+  return null;
+}
+const warSkull = () => canvasTex('war_skull', 384, 480, (ctx, W, H) => {
+  ctx.fillStyle = '#12090c'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = P.alarm_red; ctx.lineWidth = 10; ctx.strokeRect(16, 16, W - 32, H - 32);
+  const cx = W / 2, cy = 186;
+  ctx.fillStyle = '#e8e2d4';
+  ctx.beginPath(); ctx.arc(cx, cy, 94, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(cx - 56, cy + 58, 112, 62);
+  ctx.fillStyle = '#12090c';
+  for (const dx of [-38, 38]) { ctx.beginPath(); ctx.arc(cx + dx, cy - 4, 26, 0, Math.PI * 2); ctx.fill(); }
+  ctx.beginPath(); ctx.moveTo(cx, cy + 28); ctx.lineTo(cx - 14, cy + 54); ctx.lineTo(cx + 14, cy + 54); ctx.fill();
+  for (let i = -2; i <= 2; i++) ctx.fillRect(cx + i * 22 - 3, cy + 86, 6, 34);
+  text(ctx, 'PAY UP', cx, 356, 56, P.alarm_red, 900);
+  // In marker over the demand: what the company paid.
+  ctx.save(); ctx.translate(cx, 420); ctx.rotate(-0.08);
+  text(ctx, 'PAID: $0', 0, 0, 50, P.marker_green, 700);
+  ctx.restore();
+});
+function warCot() {
+  const g = new THREE.Group();
+  const L = 1.8, Wd = 0.66, H = 0.38;
+  for (const sz of [-1, 1]) {
+    const rail = mesh(roundedCylinder(0.018, 0.018, L, 0.005, 8), mat('metal_soft'), L / 2, H, sz * Wd / 2);
+    rail.rotation.z = Math.PI / 2;
+    g.add(rail);
+  }
+  // Crossed legs at each end and the middle.
+  for (const x of [-L / 2 + 0.08, 0, L / 2 - 0.08]) for (const s of [-1, 1]) {
+    const leg = mesh(roundedCylinder(0.014, 0.014, Math.hypot(H, Wd) * 0.98, 0.004, 6), mat('metal_soft'), x, 0, -s * Wd / 2);
+    leg.rotation.x = s * Math.atan2(Wd, H);
+    g.add(leg);
+  }
+  g.add(mesh(roundedBox(L - 0.04, 0.03, Wd - 0.02, 0.01, 2), mat('fabric_sage'), 0, H + 0.01, 0));
+  g.add(mesh(roundedBox(0.36, 0.09, 0.46, 0.04, 3), mat('paper'), -L / 2 + 0.26, H + 0.07, 0));
+  const blanket = mesh(roundedBox(0.95, 0.08, Wd - 0.02, 0.04, 3), mat('fabric_teal'), 0.28, H + 0.06, 0);
+  blanket.rotation.y = 0.08;
+  g.add(blanket);
+  g.add(mesh(roundedBox(0.4, 0.07, 0.3, 0.03, 3), mat('fabric_teal'), -0.12, H + 0.09, 0.12));
+  return g;
+}
+function pizzaTower(n = 8) {
+  const g = new THREE.Group();
+  const lid = cardTex('pizza', 128, 128, (ctx, W, H) => {
+    ctx.fillStyle = P.wood_light; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = P.fabric_terracotta; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(W / 2, H / 2, 38, 0, Math.PI * 2); ctx.stroke();
+    text(ctx, 'PIZZA', W / 2, H / 2, 24, P.fabric_terracotta);
+  });
+  for (let i = 0; i < n; i++) {
+    const box = new THREE.Group();
+    box.add(mesh(roundedBox(0.42, 0.05, 0.42, 0.008, 1), mat('wood_light'), 0, 0.025, 0));
+    const top = new THREE.Mesh(plane(0.4, 0.4), flatMat(lid));
+    top.rotation.x = -Math.PI / 2; top.position.y = 0.051;
+    box.add(top);
+    box.position.set(Math.sin(i * 2.3) * 0.025, i * 0.052, Math.cos(i * 1.7) * 0.025);
+    box.rotation.y = Math.sin(i * 1.3) * 0.18;
+    g.add(box);
+  }
+  return g;
+}
+function warCorner(L, anchor, env) {
+  const { box } = itemAt(L, anchor, env.office, OPS_KINDS);
+  const mid = box.getCenter(new THREE.Vector3());
+  const g = new THREE.Group();
+  const cot = warCot();
+  const tower = pizzaTower();
+  tower.position.set(1.18, 0, -0.06);
+  g.add(cot, tower);
+  g.userData.spotMoment = 'war_corner';
+  // Long side along whichever axis finds clear floor nearer the ops corner.
+  let best = null;
+  for (const rot of [0, Math.PI / 2]) {
+    g.rotation.y = rot;
+    const q = clearSpot(L, env.office, g, { x: mid.x, z: mid.z });
+    if (q.x === mid.x && q.z === mid.z) continue;
+    const d = Math.hypot(q.x - mid.x, q.z - mid.z);
+    if (d < 4 && (!best || d < best.d)) best = { ...q, rot, d };
+  }
+  if (!best) return null;
+  g.rotation.y = best.rot;
+  g.position.set(best.x, 0, best.z);
+  g.traverse((c) => { if (c.isMesh) c.castShadow = true; });
+  g.userData.blocks = true;
+  g.userData.repick = true;
+  return g;
+}
+
 const BUILDERS = {
+  war_skull: wallPrint(warSkull, { w: 0.6, h: 0.75, tilt: 0, y: 1.5, frame: true }),
+  war_corner: warCorner,
   picture_pingpong: wallPrint(pingPongPicture(false)),
   picture_pingpong_ball: wallPrint(pingPongPicture(true)),
   brochure: wallPrint(brochure),
