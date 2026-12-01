@@ -109,7 +109,9 @@ export const respondPage = async () => {
 };
 
 // Planted control: a slab far thinner than the vertex spacing through a head. The vertex count of
-// the old measure reads nothing; the exact measure must flag it.
+// the old measure reads nothing; the exact measure must flag it. The slab goes in the tallest band of
+// the head's middle half that holds no sampled vertex, thin enough to fit it, so the control holds
+// however the head and hair are built.
 export const controlPage = async () => {
   const R = window.__hitlRender, S = window.__HITL.state;
   const C = await import('/src/render/checks.js');
@@ -119,11 +121,15 @@ export const controlPage = async () => {
   R.scene.traverse((o) => { if (!root && o.userData.staffId === S.staff[0].id) root = o.parent; });
   root.updateMatrixWorld(true);
   root.traverse((o) => { if (!head && o.isMesh && o.userData.part === 'head') head = o; });
-  const c = new T.Box3().setFromObject(head).getCenter(new T.Vector3());
-  const slab = window.__tool(() => new T.Mesh(new T.BoxGeometry(2, 0.004, 2), new T.MeshBasicMaterial()));
-  slab.position.copy(c);
-  R.scene.add(slab); slab.updateMatrixWorld(true);
+  const box = new T.Box3().setFromObject(head);
+  const c = box.getCenter(new T.Vector3());
   const pts = C.probe.vertices(root, 8);
+  const quarter = (box.max.y - box.min.y) / 4, lo = box.min.y + quarter, hi = box.max.y - quarter;
+  const ys = [lo, ...pts.map((p) => p.y).filter((y) => y > lo && y < hi).sort((a, b) => a - b), hi];
+  const band = ys.slice(1).map((y, i) => [ys[i], y]).reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a));
+  const slab = window.__tool(() => new T.Mesh(new T.BoxGeometry(2, Math.min(0.004, (band[1] - band[0]) / 2), 2), new T.MeshBasicMaterial()));
+  slab.position.set(c.x, (band[0] + band[1]) / 2, c.z);
+  R.scene.add(slab); slab.updateMatrixWorld(true);
   const old = C.probe.insideCount(pts, [slab]) / pts.length;
   const now = C.probe.bodyInside(root, [slab]);
   R.scene.remove(slab);
