@@ -46,6 +46,12 @@ export const EXPRESSIONS = {
   // Voice bark faces: a puzzled lift of one brow, and worn-out heavy lids.
   questioning: { browSkew: 1, browUp: 0.5, wide: 0.3, lookUp: 0.3 },
   tired: { lidHalf: 0.85, browSad: 0.5, lookDown: 0.35 },
+  // A decision hanging: brows knit up in the middle, a wavering closed mouth, eyes off to the side.
+  worried: { browSad: 0.8, browUp: 0.3, wobble: 0.6, frown: 0.25, lookX: 0.6 },
+  // Phew: eyes squeezed shut in a smile, brows tipped up, the mouth a little open on the exhale.
+  relieved: { happyEyes: 1, browSad: 0.55, smile: 0.7, open: 0.3 },
+  // Fed up: brows down in the middle, a hard frown, lids lowered, glaring off to one side.
+  frustrated: { browAngry: 1, frown: 0.85, lidHalf: 0.3, lookX: -0.6 },
 };
 
 function surfZ(x, dz) {

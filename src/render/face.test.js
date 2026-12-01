@@ -21,12 +21,28 @@ const RULES = {
   ok: (x) => x.mouthCorner >= 0.01 && x.lidGap >= 0.08,
   questioning: (x) => x.browLift >= 0.006 && x.lidGap >= ok.lidGap && Math.abs(x.mouthCorner) <= 0.006,
   tired: (x) => x.lidGap <= ok.lidGap * 0.75 && x.browTilt >= 0.006 && x.gazeY < 0,
+  worried: (x) => x.browTilt >= 0.012 && x.mouthOpen <= ok.mouthOpen && x.mouthCorner <= 0 && x.lidGap >= ok.lidGap * 0.95 && Math.abs(x.gazeX) >= 0.004,
+  relieved: (x) => x.lidGap <= 0.03 && x.shine <= 0.002 && x.mouthCorner >= 0.01 && x.mouthOpen >= 0.018 && x.browTilt >= 0.006,
+  frustrated: (x) => x.browTilt <= -0.012 && x.mouthCorner <= -0.01 && x.mouthOpen <= ok.mouthOpen && x.lidGap <= ok.lidGap * 0.95,
 };
 
 describe('face', () => {
   it('has a rule for every expression, and each one passes', () => {
     expect(Object.keys(RULES).sort()).toEqual(Object.keys(EXPRESSIONS).sort());
     for (const [name, rule] of Object.entries(RULES)) expect([name, rule(m(name))]).toEqual([name, true]);
+  });
+
+  // Two expressions closer than this over the measures (mm) read as one face at default zoom.
+  // flat is coasting's alias.
+  it('keeps every expression apart from its nearest neighbour', () => {
+    const keys = ['mouthCorner', 'mouthOpen', 'browTilt', 'browLift', 'lidGap', 'gazeX', 'gazeY', 'shine'];
+    const names = Object.keys(EXPRESSIONS).filter((n) => n !== 'flat');
+    const all = Object.fromEntries(names.map((n) => [n, m(n)]));
+    for (const a of names) for (const b of names) {
+      if (a >= b) continue;
+      const d = Math.hypot(...keys.map((k) => (all[a][k] - all[b][k]) * 1000));
+      expect([a, b, d >= 10]).toEqual([a, b, true]);
+    }
   });
 
   it('names only known morphs in every expression', () => {
