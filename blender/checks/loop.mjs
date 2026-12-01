@@ -31,6 +31,7 @@ const pinIndexPacing = (page) => indexPlay.pinIndexPacing?.(page);
 import { simHash, indexDir, readIndex } from '../../scripts/events/lib.js';
 import { join } from 'node:path';
 import { fmtTrace, fmtActor, ACTOR_JS } from './diag.mjs';
+import { runCases } from './loop-run.mjs';
 import { graphBase, graphPassedAt, recordGraphPass, requestedFiles } from './cache.mjs';
 
 const argv = process.argv.slice(2);
@@ -149,8 +150,10 @@ try {
     return failed;
   });
   // Spotlight hold (main.js): while the renderer reports a spotlight moment, no week passes but the
-  // office keeps rendering; once it ends the weeks resume, and one held past main.js's cap is let go.
-  // The renderer's spotlight() is stood in for here, so the hold is checked on its own.
+  // office keeps rendering; once it ends the weeks resume. Under the moment cap (B.pacing.momentCap)
+  // a moment holds the clock for B.attention.momentCap seconds at most (less when its
+  // expectedSeconds is short), one moment per B.attention.momentWindow holds it, and music night
+  // never does. The renderer's spotlight() is stood in for here, so the hold is checked on its own.
   if (!argv.includes('--no-spotlight')) checks.push(async (log, browser) => {
     let failed = 0;
     const page = await browser.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 1 });
@@ -165,8 +168,12 @@ try {
       await page.evaluate(() => window.__frame(1));
       await new Promise((r) => setTimeout(r, 50));
     }
-    const r = await page.evaluate(() => {
+    const r = await page.evaluate(async () => {
       const H = window.__HITL, R = window.__hitlRender, S = () => H.state;
+      const { B } = await import('/src/sim/balance.js');
+      const cap = B.attention.momentCap, momentWindow = B.attention.momentWindow;
+      const attention = H.controls.attention;
+      if (!B.pacing.momentCap || !attention) return { error: 'B.pacing.momentCap or askQueue is off, and these cases expect both' };
       H.setSpeed?.(1);
       const clear = () => { for (let i = 0; i < 40 && S().pendingDecision; i++) { H.dispatch({ type: 'resolveDecision', choice: 0 }); window.__frame(1); } };
       // Frames per week at speed 1, measured on this page.
@@ -175,71 +182,77 @@ try {
       let f = 0;
       while (S().week === w0 && f < 30 * 60) { window.__frame(1); clear(); f++; }
       const perWeek = f;
-      const span = Math.max(3 * perWeek, 90);
-      const run = (n) => {
-        const w = S().week, fr = H.clock.frames;
+      // Long enough for the weeks to be seen to move.
+      const resume = 3 * perWeek / 30;
+      // `answer` resolves any card as it comes up, so a card can't be what keeps the weeks still.
+      const run = (seconds, { answer = false } = {}) => {
+        const asked = Math.round(seconds * 30), w = S().week, fr = H.clock.frames;
         let spot = 0, frozen = 0;
-        for (let i = 0; i < n; i++) { window.__frame(1); if (H.clock.spotlight) spot++; if (H.clock.frozen) frozen++; }
-        return { weeks: S().week - w, frames: H.clock.frames - fr, spot, frozen };
+        for (let i = 0; i < asked; i++) { window.__frame(1); if (answer) clear(); if (H.clock.spotlight) spot++; if (H.clock.frozen) frozen++; }
+        return { weeks: S().week - w, frames: H.clock.frames - fr, asked, spot, frozen };
       };
       const had = Object.getOwnPropertyDescriptor(R, 'spotlight');
-      R.spotlight = () => ({ kind: 'check', key: 'hold-1', since: 0 });
-      const held = run(span);
-      R.spotlight = () => null;
-      clear();
-      const after = run(span);
+      const none = () => { R.spotlight = () => null; clear(); };
+      const show = (key, more = {}) => { R.spotlight = () => ({ kind: 'check', key, since: 0, ...more }); };
+      // The next moment may hold the clock: a whole moment window of play has passed.
+      const openWindow = () => attention.tick(momentWindow);
+      const fresh = (key, more) => { none(); openWindow(); show(key, more); };
+
+      fresh('hold-1');
+      const held = run(cap - 2);
+      none();
+      const after = run(resume);
       // A spotlight under an open card for longer than the cap: the time the card holds the clock
       // doesn't count, so once the card resolves the spotlight still holds it.
       let seek = 0;
       while (!S().pendingDecision && seek < 60 * perWeek) { window.__frame(1); seek++; }
       const card = { found: !!S().pendingDecision, event: S().pendingDecision?.eventId ?? null };
       if (card.found) {
-        R.spotlight = () => ({ kind: 'check', key: 'card-1', since: 0 });
-        for (let i = 0; i < 62 * 30 && S().pendingDecision; i++) window.__frame(1);
+        openWindow();
+        show('card-1');
+        for (let i = 0; i < (cap + 5) * 30 && S().pendingDecision; i++) window.__frame(1);
         card.stillOpen = !!S().pendingDecision;
         H.dispatch({ type: 'resolveDecision', choice: 0 });
-        card.afterCard = run(span);
-        R.spotlight = () => null;
-        clear();
+        card.afterCard = run(cap - 2);
       }
-      // A spotlight that never ends: let go after the cap, then the weeks move again.
-      R.spotlight = () => ({ kind: 'check', key: 'stuck-1', since: 0 });
-      const stuck = run(62 * 30 + span);
-      // A long spotlight (a music night) that says how long it plays: held past the 60 s default,
-      // and let go only after its own length with slack (90 s expected: about 122 s).
-      // Cards answered first: time under a card never counts toward the cap.
-      R.spotlight = () => null;
-      clear();
-      R.spotlight = () => ({ kind: 'check', key: 'long-1', since: 0, expectedSeconds: 90 });
-      const longHeld = run(100 * 30);
-      const longGone = run(30 * 30 + span);
-      // A wrong expectedSeconds (milliseconds by mistake) is clamped to the ceiling, with a warning.
-      R.spotlight = () => null;
-      clear();
-      R.spotlight = () => ({ kind: 'check', key: 'ms-1', since: 0, expectedSeconds: 90000 });
-      const msHeld = run(170 * 30);
-      const msGone = run(20 * 30 + span);
+      // A spotlight that holds up to `limit` seconds and is let go past it.
+      const capped = (key, limit, more) => { fresh(key, more); return { limit, before: run(limit - 1), past: run(1 + resume, { answer: true }) }; };
+      // One that never ends, one that says it is short, and one whose expectedSeconds is wrong
+      // (milliseconds by mistake).
+      const stuck = capped('stuck-1', cap);
+      const brief = capped('short-1', Math.min(4 * 1.25 + 10, cap), { expectedSeconds: 4 });
+      const ms = capped('ms-1', cap, { expectedSeconds: 90000 });
+      // A second moment inside the window plays without holding the clock, and so does music night.
+      fresh('first-1');
+      const first = run(2);
+      none();
+      show('second-1');
+      const second = run(resume, { answer: true });
+      fresh('night-1', { kind: 'music_night' });
+      const night = run(resume, { answer: true });
       if (had) Object.defineProperty(R, 'spotlight', had); else delete R.spotlight;
-      return { perWeek, span, held, after, card, stuck, longHeld, longGone, msHeld, msGone };
+      return { cap, momentWindow, perWeek, held, after, card, stuck, brief, ms, first, second, night };
     });
-    const warned = warnings.some((w) => /spotlight .*stuck-1 held the clock/.test(w));
-    const longWarn = warnings.find((w) => /spotlight .*long-1 held the clock/.test(w)) ?? '';
+    const warnedAt = (key, limit) => warnings.some((w) => w.includes(`${key} held the clock over ${limit}s`));
+    const warnedAbout = (key) => warnings.some((w) => w.includes(`${key} held the clock`));
     const msClamp = warnings.some((w) => /spotlight .*ms-1 expects 90000s; holding the clock 180s at most/.test(w));
-    const msLet = warnings.some((w) => /spotlight .*ms-1 held the clock over 180s/.test(w));
-    const cardWarned = warnings.some((w) => /spotlight .*card-1 held the clock/.test(w));
+    const letGo = (name, key, x) => [x.before.weeks === 0 && x.before.spot === x.before.asked && x.past.weeks >= 1 && warnedAt(key, x.limit),
+      `${name} held ${x.limit - 1} s (${x.before.weeks} weeks, spotlight on ${x.before.spot} of ${x.before.asked} frames) and was let go at ${x.limit} s (${warnedAt(key, x.limit) ? 'logged' : 'no such warning'}; ${x.past.weeks} weeks after)`];
     const c = r.card;
-    const checks = [
-      [r.held.weeks === 0, `no week passed in ${r.held.frames} frames of a spotlight (${(r.span / r.perWeek).toFixed(1)} weeks' worth)`],
-      [r.held.frames === r.span && r.held.frozen === 0, `the office kept rendering, unfrozen (${r.held.frozen} frozen frames)`],
-      [r.held.spot === r.span, `clock.spotlight reported it on every frame (${r.held.spot} of ${r.span})`],
-      [r.after.weeks >= 2, `the weeks resumed after it ended (${r.after.weeks} in the same span)`],
-      [c.found && c.stillOpen && !cardWarned && c.afterCard?.weeks === 0 && c.afterCard?.spot === r.span,
-        c.found ? `a spotlight under the ${c.event} card for 62 s still held the clock after the card resolved (${c.afterCard?.weeks} weeks, spotlight on ${c.afterCard?.spot} of ${r.span} frames${cardWarned ? ', but it was let go' : ''})` : 'no decision card came up to hold a spotlight under'],
-      [r.longHeld.weeks === 0 && r.longHeld.spot === r.longHeld.frames && r.longGone.weeks >= 1 && /over 122\.5s/.test(longWarn),
-        `a spotlight expecting 90 s held for 100 s with no week passing (${r.longHeld.weeks}), then was let go at its own cap (${longWarn ? longWarn.replace(/^.*held the clock /, '') : 'no warning'}; ${r.longGone.weeks} weeks after)`],
-      [msClamp && r.msHeld.weeks === 0 && msLet && r.msGone.weeks >= 1,
-        `a spotlight expecting 90000 s was clamped to 180 s (warning ${msClamp ? 'logged' : 'missing'}), held 170 s (${r.msHeld.weeks} weeks) and let go at 180 s (${msLet ? 'logged' : 'not let go'}; ${r.msGone.weeks} weeks after)`],
-      [r.stuck.weeks >= 1 && warned, `one held past the cap was let go (${r.stuck.weeks} weeks after, warning ${warned ? 'logged' : 'missing'})`],
+    const checks = r.error ? [[false, r.error]] : [
+      [r.held.weeks === 0, `no week passed in ${r.held.frames} frames of a spotlight (${(r.held.asked / r.perWeek).toFixed(1)} weeks' worth)`],
+      [r.held.frames === r.held.asked && r.held.frozen === 0, `the office kept rendering, unfrozen (${r.held.frozen} frozen frames)`],
+      [r.held.spot === r.held.asked, `clock.spotlight reported it on every frame (${r.held.spot} of ${r.held.asked})`],
+      [r.after.weeks >= 2, `the weeks resumed after it ended (${r.after.weeks} in 3 weeks' time)`],
+      [c.found && c.stillOpen && !warnedAbout('card-1') && c.afterCard?.weeks === 0 && c.afterCard?.spot === c.afterCard?.asked,
+        c.found ? `a spotlight under the ${c.event} card for ${r.cap + 5} s still held the clock after the card resolved (${c.afterCard?.weeks} weeks, spotlight on ${c.afterCard?.spot} of ${c.afterCard?.asked} frames${warnedAbout('card-1') ? ', but it was let go' : ''})` : 'no decision card came up to hold a spotlight under'],
+      letGo('one that never ends', 'stuck-1', r.stuck),
+      letGo('one expecting 4 s', 'short-1', r.brief),
+      letGo('one expecting 90000 s', 'ms-1', r.ms),
+      [msClamp, `its expectedSeconds was clamped, with a warning (${msClamp ? 'logged' : 'missing'})`],
+      [r.first.spot === r.first.asked && r.second.spot === 0 && r.second.weeks >= 1,
+        `a second moment inside the ${r.momentWindow} s window did not hold the clock (spotlight on ${r.second.spot} frames, ${r.second.weeks} weeks)`],
+      [r.night.spot === 0 && r.night.weeks >= 1, `music night did not hold the clock (spotlight on ${r.night.spot} frames, ${r.night.weeks} weeks)`],
     ];
     const pass = checks.every(([ok]) => ok) && !errors.length;
     if (!pass) failed++;
@@ -249,8 +262,9 @@ try {
     return failed;
   });
   // A real spotlight: the printer taken out back, through the real game loop. The week before
-  // printer_jam is loaded, the card is answered with the choice that stages the smash, and from the
-  // spotlight's start to its end no week may pass; the weeks resume after, and no hold is cut short.
+  // printer_jam is loaded and the card is answered with the choice that stages the smash. The moment
+  // must hold the clock to its end, or be let go only at B.attention.momentCap seconds of holding it;
+  // no week passes while it holds, and the weeks resume after.
   if (!argv.includes('--no-spotlight')) for (const scene of [
     { query: 'printer_jam --stage floor --choice 0', event: 'printer_jam', kind: 'printer_jam', resolve: true },
     { query: 'hearing_summons --seed 1', event: 'hearing_summons', kind: 'letter' },
@@ -280,8 +294,11 @@ try {
         await new Promise((r) => setTimeout(r, 50));
       }
       await pinIndexPacing(page);
-      const r = await page.evaluate((scene) => {
+      const r = await page.evaluate(async (scene) => {
         const H = window.__HITL, R = window.__hitlRender, S = () => H.state;
+        const { B } = await import('/src/sim/balance.js');
+        const cap = B.attention.momentCap;
+        if (!B.pacing.momentCap) return { error: 'B.pacing.momentCap is off, and these cases expect it' };
         const loaded = H.controls.continueGame();
         if (!loaded.ok) return { error: `continueGame: ${JSON.stringify(loaded)}` };
         H.setSpeed?.(1);
@@ -290,7 +307,8 @@ try {
         if (S().pendingDecision?.eventId !== scene.event) return { error: `${scene.event} never came up` };
         if (scene.resolve) H.dispatch({ type: 'resolveDecision', choice: 0 });
         // Frame by frame: is a spotlight up, and what week is it.
-        const on = [], weeks = [];
+        // `held` is how long the clock has been held for it alone, null while nothing holds it.
+        const on = [], weeks = [], held = [];
         let skippedAt = -1;
         const keys = new Set();
         // Once the spotlight is over and a week has passed, a few more frames settle it and the watch ends.
@@ -300,7 +318,8 @@ try {
           if (resumedAt >= 0 && i - resumedAt >= (scene.skip || scene.fast ? 900 : 15)) break;
           window.__frame(1);
           const sp = R.spotlight?.();
-          on.push(sp ? sp.kind : null); weeks.push(S().week);
+          const hold = H.clock.spotlight;
+          on.push(sp ? sp.kind : null); weeks.push(S().week); held.push(hold?.kind === scene.kind ? hold.heldFor : null);
           if (ended < 0 && !sp && on.includes(scene.kind)) ended = i;
           if (ended >= 0 && resumedAt < 0 && S().week > weeks[ended - 1]) resumedAt = i;
           if (sp?.kind === scene.kind) {
@@ -315,16 +334,32 @@ try {
         }
         const start = on.findIndex((k) => k === scene.kind);
         const end = start < 0 ? -1 : on.indexOf(null, start);
-        return { start, end, keys: keys.size, skippedAt, weekAtStart: weeks[start], weekAtEnd: end > 0 ? weeks[end - 1] : null, weekLast: weeks[weeks.length - 1], seedWeek: S().week, kinds: [...new Set(on.filter(Boolean))] };
+        // The hold starts the step after the renderer first reports the spotlight.
+        let heldFrames = 0, weeksHeld = 0, droppedAt = -1;
+        for (let i = 0; i < held.length; i++) {
+          if (held[i] === null) continue;
+          heldFrames++;
+          if (i > 0 && held[i - 1] !== null) weeksHeld += weeks[i] - weeks[i - 1];
+        }
+        for (let i = start + 1; start >= 0 && i < (end < 0 ? on.length : end); i++) if (held[i] === null) { droppedAt = i; break; }
+        const heldFor = Math.max(0, ...held.filter((x) => x !== null));
+        return { cap, start, end, heldFrames, heldFor, weeksHeld, droppedAt, keys: keys.size, skippedAt, weekAtEnd: end > 0 ? weeks[end - 1] : null, weekLast: weeks[weeks.length - 1], seedWeek: S().week, kinds: [...new Set(on.filter(Boolean))] };
       }, scene);
       const cut = warnings.filter((w) => /spotlight .* held the clock/.test(w));
+      // Let go before its end: only at the moment cap (a frame's slack for the clock's own steps).
+      const atCap = r.droppedAt >= 0 && r.heldFor >= r.cap - 0.1 && cut.length === 1 && cut[0].includes(`over ${r.cap}s`);
+      const holdOk = r.heldFrames > 0 && (r.droppedAt < 0 ? cut.length === 0 && r.heldFor <= r.cap + 0.1 : atCap);
+      const holdText = !r.heldFrames ? 'it never held the clock'
+        : r.droppedAt < 0 ? `it held the clock to its end, ${r.heldFor.toFixed(1)} s of it alone${r.heldFor > r.cap + 0.1 ? `, past the ${r.cap} s cap` : ''}${cut.length ? `, yet logged: ${cut[0]}` : ''}`
+          : atCap ? `it held the clock ${r.heldFor?.toFixed(1)} s and was let go at the ${r.cap} s cap`
+            : `the hold was dropped after ${r.heldFor?.toFixed(1)} s, short of the ${r.cap} s cap${cut.length ? `: ${cut[0]}` : ''}`;
       const checks = r.error ? [[false, r.error]] : [
         [r.start >= 0, r.start >= 0 ? `the ${scene.kind} spotlight started ${(r.start / 30).toFixed(1)} s after the choice` : `no ${scene.kind} spotlight came up (seen: ${r.kinds.join(', ') || 'none'})`],
         [r.start >= 0 && r.end > r.start, r.end > r.start ? `it ended by itself after ${((r.end - r.start) / 30).toFixed(1)} s` : 'it never ended in 90 s'],
-        [r.end > r.start && r.weekAtStart === r.weekAtEnd, `no week passed while it played (week ${r.weekAtStart} to ${r.weekAtEnd})`],
+        [holdOk, holdText],
+        [r.heldFrames > 0 && r.weeksHeld === 0, `no week passed while it held the clock (${r.weeksHeld})`],
         [r.end > r.start && r.weekLast > r.weekAtEnd, `the weeks resumed after it (week ${r.weekLast} once they did)`],
         [!(scene.skip || scene.fast) || (r.skippedAt >= 0 && r.keys === 1), `Skip/4x starts the staged visitor only once (${r.keys} keys)`],
-        [cut.length === 0, cut.length ? `the hold was cut short: ${cut[0]}` : 'the hold was never cut short'],
       ];
       const pass = checks.every(([ok]) => ok) && !errors.length;
       if (!pass) failed++;
@@ -335,29 +370,24 @@ try {
     return failed;
   });
   for (const c of checks.slice(queries.length)) c.heavy = true; // the spotlight checks
-  const outs = checks.map(() => null);
   // The slow checks start first so the last one to finish is a short one; the output keeps the checks' order.
   const order = checks.map((_, i) => i).sort((a, b) => (checks[b].heavy ? 1 : 0) - (checks[a].heavy ? 1 : 0) || a - b);
-  let next = 0, printed = 0;
-  const flush = () => { while (printed < outs.length && outs[printed]) { for (const l of outs[printed]) console.log(l); printed++; } };
-  await Promise.all(Array.from({ length: Math.min(jobs, checks.length) }, async (_, w) => {
-    const { browser } = await launchChromium(chromium, { mode, label: w ? `loop ${w + 1}` : 'loop' });
-    browsers.push(browser);
-    // Every page this browser opens reports what it requests, for the cache record.
-    const newPage = browser.newPage.bind(browser);
-    browser.newPage = async (...a) => { const p = await newPage(...a); p.on('request', (r) => requested.add(r.url())); return p; };
-    while (next < checks.length) {
-      const i = order[next++], lines = [];
-      try { failed += await checks[i]((l) => lines.push(l), browser); } catch (e) { failed++; lines.push(`LOOP FAIL check ${i + 1}: ${e.message}`); }
-      outs[i] = lines;
-      flush();
-    }
-  }));
+  failed = await runCases(checks, {
+    jobs,
+    order,
+    start: async (w) => {
+      const { browser } = await launchChromium(chromium, { mode, label: w ? `loop ${w + 1}` : 'loop' });
+      browsers.push(browser);
+      // Every page this browser opens reports what it requests, for the cache record.
+      const newPage = browser.newPage.bind(browser);
+      browser.newPage = async (...a) => { const p = await newPage(...a); p.on('request', (r) => requested.add(r.url())); return p; };
+      return browser;
+    },
+  });
 } finally {
   await Promise.all(browsers.map((b) => b.close()));
   await server.close();
 }
-const total = queries.length + (argv.includes('--no-spotlight') ? 0 : 6);
-console.log(`loop: ${total - failed} of ${total} checks passed through the game loop`);
+console.log(`loop: ${checks.length - failed} of ${checks.length} checks passed through the game loop`);
 if (!failed) recordGraphPass('loop', cacheKey, requestedFiles(requested));
 process.exit(failed ? 1 : 0);
