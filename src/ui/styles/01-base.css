@@ -39,6 +39,8 @@
   user-select: none;
 }
 .hitl * { box-sizing: border-box; }
+/* The hidden attribute wins over any display rule, such as a button's. */
+.hitl [hidden] { display: none !important; }
 .hitl .num, .hitl .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .hitl button { font: inherit; color: inherit; cursor: pointer; }
 .hitl button:disabled { cursor: not-allowed; }
