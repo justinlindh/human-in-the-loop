@@ -594,6 +594,33 @@ describe('attention clock', () => {
     }
   });
 
+  // Play with a launch card often enough that no watching stretch forms, then an ask arriving at
+  // `at`, in the part of the window that is held clear. Returns the second it opened, or null.
+  const openedAt = (at, { drought = { pending: true, queued: true }, beats = [60, 120, 230, 350, 400], lastAsked = null } = {}) => {
+    const att = createAttention(B.attention);
+    for (let i = 1; i <= B.attention.watchWindow + 100; i++) {
+      if (beats.includes(i)) { att.tick(1, { drought, running: false, modal: true }); att.tick(1, { drought, running: false }); }
+      if (i === lastAsked) att.asked();
+      if (att.tick(1, { drought, asks: i >= at ? [ask('d')] : [], expiry: false }).present) return i;
+    }
+    return null;
+  };
+
+  it('opens an ask waiting after a drought where the window is held clear, once the quiet is over', () => {
+    expect(openedAt(460)).toBe(460);
+    const opened = openedAt(451, { beats: [60, 120, 230, 350, 450] });
+    expect(opened).toBeGreaterThanOrEqual(450 + B.attention.quiet - 1);
+    expect(opened).toBeLessThan(450 + B.attention.watchStretch - 1);
+  });
+
+  it('keeps the hold for an ask short of the drought line, and with the drought rule off', () => {
+    const released = 400 + B.attention.watchStretch - 1;
+    expect(openedAt(460, { lastAsked: 400 })).toBeGreaterThanOrEqual(released);
+    expect(openedAt(460, { drought: null })).toBeGreaterThanOrEqual(released);
+    // Arriving short of the line, it waits for the line and no longer.
+    expect(openedAt(460, { lastAsked: 240 })).toBe(240 + B.attention.drought - 1);
+  });
+
   it('starts the drought count over on reset', () => {
     const att = createAttention(B.attention);
     reports(att, 200);

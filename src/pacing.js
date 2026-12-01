@@ -385,8 +385,10 @@ export function createAttention(cfg = {}) {
         if (askOpen) return out;
         // Above 1x the gap is gapFast, so the player is not asked as often per play second as the economy runs.
         if (t - lastAsk < (speed > 1 ? c.gapFast ?? c.gap : c.gap)) return out;
-        // The end of a window stays clear when it has had no watching stretch yet.
-        if (!watched && t - windowStart >= c.watchWindow - c.watchStretch && stretch() < c.watchStretch) return out;
+        // The end of a window stays clear when it has had no watching stretch yet, except after a
+        // drought: that long with nothing to answer has been watching enough, whatever beats broke it.
+        const dry = !!drought && unasked >= c.drought;
+        if (!dry && !watched && t - windowStart >= c.watchWindow - c.watchStretch && stretch() < c.watchStretch) return out;
       }
       out.present = head.id;
       lastAsk = t; lastEvent = t;
