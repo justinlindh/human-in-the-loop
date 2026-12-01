@@ -16,3 +16,4 @@ export { placementCheck, suggestPlacement, adjacencyPreview, footprintCells, sea
 export { stageIncentive } from './incentives.js';
 export { postOptions } from './posts.js';
 export { goalHelpers } from './goals.js';
+export { needsSignals } from './needs.js';
