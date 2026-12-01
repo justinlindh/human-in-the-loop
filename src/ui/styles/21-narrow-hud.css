@@ -22,7 +22,7 @@
   .hitl .bottom { grid-template-columns: minmax(0, 1fr); }
   .hitl .bottom > .chat { max-width: 17em; }
   .hitl .bottom > .chat .chat-body { height: 6.5em; }
-  .hitl .menu { justify-self: stretch; row-gap: 0.35em; }
+  .hitl .menu { justify-self: stretch; margin-left: 0; row-gap: 0.35em; }
   .hitl .mbtn { width: calc(25% - 0.3em); min-width: 3.9em; height: 4em; }
 }
 

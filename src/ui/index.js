@@ -10,7 +10,7 @@ import { calendarWeek } from '../sim/util.js';
 import { createHud } from './hud.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
-import { createMenu, MENU } from './menu.js';
+import { createMenu, MENU, menuOrder } from './menu.js';
 import { PANELS } from './panels/index.js';
 import { forgetOverseers } from './panels/automation.js';
 import { createPopups, launchToastCarded } from './popups.js';
@@ -223,9 +223,10 @@ export function createUI({ root, getState, dispatch, controls }) {
   function syncMenus(state, animate = false) {
     const u = state.unlocks;
     const policiesIn = !!u && Object.keys(u).some((k) => k.startsWith('policy.') || k === 'standups');
-    const sig = u ? Object.keys(u).sort().join() : 'all';
+    const sig = u ? Object.entries(u).map(([k, week]) => `${k}:${week}`).sort().join() : 'all';
     if (sig === menuSig) return;
     menuSig = sig;
+    menu.setOrder(menuOrder(u));
     for (const id of ['marketing', 'ops', 'models']) menu.setVisible(id, !u || u[id] != null, { animate });
     // Policies and Automation each get their own button once their first unlock arrives.
     menu.setVisible('policies', !u || policiesIn, { animate });

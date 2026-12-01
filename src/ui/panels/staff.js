@@ -127,7 +127,8 @@ export function staffPanel(ctx, arg) {
   let sinceFor = null, sinceList = [];
   let sort = { col: 'role', dir: 1 };
 
-  const t = tabs([{ id: 'team', icon: 'menu.staff', label: 'Team' }, { id: 'squads', icon: 'team', label: 'Squads' }, { id: 'hire', icon: 'hire', label: 'Hire' }], tab, (id) => { tab = id; detailId = null; landing = null; t.set(id); render(); });
+  // Squads unlocks later, so it goes last and Hire keeps its place.
+  const t = tabs([{ id: 'team', icon: 'menu.staff', label: 'Team' }, { id: 'hire', icon: 'hire', label: 'Hire' }, { id: 'squads', icon: 'team', label: 'Squads' }], tab, (id) => { tab = id; detailId = null; landing = null; t.set(id); render(); });
   const host = h('div');
 
   const table = liveView(

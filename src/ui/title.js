@@ -277,10 +277,12 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   function eraStep() {
     const garage = ['garage', 'Found a company', 'Start with your two founders in a garage.'];
     const takeover = ['takeover', 'Take over a company', 'Inherit the people, products and history of a company already running.'];
-    const modeCards = h('div.takeover-choices', { role: 'group', 'aria-label': 'Company start' },
+    const modeCards = h('div.takeover-choices', { role: 'group', 'aria-labelledby': 'start-mode-q' },
       ...[garage, takeover].map(([id, name, text]) =>
         h('button.start-mode', { dataset: { startMode: id }, onclick: () => { draft.startMode = id; sfx('click'); refresh(); } },
           h('b', { text: name }), h('span.small', { text }))));
+    // A second question under its own rule, so the two choices don't read as two more eras.
+    const modePick = h('div.start-pick', null, h('b', { id: 'start-mode-q', text: 'How do you start?' }), modeCards);
     const eraCards = h('div.era-starts', { role: 'group', 'aria-label': 'Starting era' }, ...Object.values(ERA_STARTS).map((e) =>
       h('button.era-start', { dataset: { era: e.id }, onclick: () => { draft.startEra = e.id; sfx('click'); refresh(); } },
         h('b', { text: e.name }), routeOf(e.id) ? h('span.pill.trait', { text: `Route: ${routeOf(e.id).name}` }) : null, h('span.small.eblurb', { text: e.blurb }),
@@ -316,7 +318,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     frame('era', h('div.fbody', null,
       h('b', { text: 'When does your company begin?' }),
       h('div.small.muted', { text: 'Classic is the full modern run. Earlier starts trade score for their own kit; you can change this until you start.' }),
-      eraCards, modeCards), () => { sfx('click'); STEP.identity(); }, 'Next: company');
+      eraCards, modePick), () => { sfx('click'); STEP.identity(); }, 'Next: company');
     refresh();
   }
 
@@ -402,7 +404,18 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   function fundingStep() {
     let nextBtn;
     const fundingLabel = h('b', { text: 'How are you paying for this?' });
-    const scoreNote = h('div.small.muted');
+    // Score terms wait behind "What's score?": the step opens on money and strings attached.
+    const scoreNote = h('div.small');
+    const scoreBody = h('div.score-body', { id: 'score-help' }, h('div.small', { text: erasPreview
+      ? 'When the game ends, your company is scored on what it built. Outside money and earlier starts give up some of that score for what you get now.'
+      : 'When the game ends, your company gets a final score. More money now means a slightly smaller score later.' }), scoreNote);
+    const scoreBtn = h('button.btn.small', { type: 'button', 'aria-controls': 'score-help', onclick: () => { draft.showScore = !draft.showScore; sfx('click'); showScore(); } }, "What's score?");
+    const scoreHelp = h('div.score-help', null, scoreBtn, scoreBody);
+    const showScore = () => {
+      scoreBody.hidden = !draft.showScore;
+      scoreBtn.setAttribute('aria-expanded', String(!!draft.showScore));
+      for (const card of cards) card.querySelector('.pill').hidden = !draft.showScore;
+    };
     const error = h('div.small.bad-t', { role: 'alert', hidden: true });
     // The era is picked on the first step; this line shows the pick and goes back to change it.
     const eraNow = h('span.small.era-pick-now');
@@ -419,10 +432,11 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       const kit = B.eraStarts[draft.startEra];
       const total = B.funding[draft.funding].cash + kit.cash;
       const fundMult = B.funding[draft.funding].scoreMult;
+      if (erasPreview) setText(scoreNote, `Expected score for this start: ${shareText(kit, true)}${fundMult < 1 ? `, times the funding factor x${fundMult}` : ''}.`);
       const career = draft.startEra === 'preinternet' ? `${B.preinternet.weeks} weeks of boxed software, ${B.dotcom.weeks} of dot-com, ${B.web2.weeks} of Web 2.0, then twenty modern years. Earlier years pass faster.`
         : draft.startEra === 'dotcom' ? `${B.dotcom.weeks} weeks of dot-com, ${B.web2.weeks} weeks of Web 2.0, then twenty modern years.`
         : draft.startEra === 'web2' ? `${B.web2.weeks} weeks of Web 2.0, then twenty modern years. New web products include old-browser QA work.` : 'A twenty-year company career.';
-      setText(summary, `${ERA_STARTS[draft.startEra].name}${routeOf(draft.startEra) ? ` (${routeOf(draft.startEra).name})` : ''}: ${fmtMoney(total)} starting cash, ${OFFICE_STAGES[kit.officeStage].name}, ${kit.desks} desks. Expected score ${shareText(kit, true)}${fundMult < 1 ? `, times the funding factor x${fundMult}` : ''}. Two founders, no products yet. ${career}`);
+      setText(summary, `${ERA_STARTS[draft.startEra].name}${routeOf(draft.startEra) ? ` (${routeOf(draft.startEra).name})` : ''}: ${fmtMoney(total)} starting cash, ${OFFICE_STAGES[kit.officeStage].name}, ${kit.desks} desks. Two founders, no products yet. ${career}`);
     };
     const cards = FUNDING.map((f) => {
       const mult = fundingMult(f);
@@ -447,12 +461,11 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       setText(error, '');
       error.hidden = true;
       setText(fundingLabel, takeover ? 'How was the company originally funded?' : 'How are you paying for this?');
-      setText(scoreNote, takeover ? `Expected score ${shareText({ scoreShare: B.takeover.scoreShare[draft.startEra] }, true)}. Funding and earned cuts affect your final score. The company keeps its age and twentieth-anniversary checkpoint.`
-        : erasPreview ? 'Funding then scales the expected score. Classic keeps the full score; other starts trade score for a kit.' : 'When the game ends, your company gets a final score. More money now means a slightly smaller score later.');
+      if (takeover) setText(scoreNote, `Expected score ${shareText({ scoreShare: B.takeover.scoreShare[draft.startEra] }, true)}. Funding and earned cuts affect your final score. The company keeps its age and twentieth-anniversary checkpoint.`);
       if (nextBtn && erasPreview) nextBtn.replaceChildren(icon('launch'), ' ', takeover ? 'Review the company' : 'Start the company');
       const era = ERA_STARTS[draft.startEra];
       const kit = B.eraStarts[draft.startEra];
-      setText(eraNow, takeover ? `Take over a ${era.name} company` : `${era.name} · ${shareText(kit)}`);
+      setText(eraNow, takeover ? `Take over a ${era.name} company` : era.name);
       const skipped = era.skippedGoals.map((id) => GOALS.find((g) => g.id === id)?.name).join(', ');
       const unlocks = era.unlocks.map((key) => key === 'policy.pair' ? 'AI as Pair' : key[0].toUpperCase() + key.slice(1)).join(', ');
       setText(unlockNote, unlocks ? `Already open: ${unlocks}. Policies start off.` : 'Classic is the full modern run, with the ordinary unlocks and goals.');
@@ -476,7 +489,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       fundingLabel,
       cardsEl,
       erasPreview ? summary : null,
-      scoreNote, erasPreview ? error : null), () => {
+      scoreHelp, erasPreview ? error : null), () => {
       if (draft.startMode !== 'takeover') { start(); return; }
       if (!draft.seed.trim()) draft.seed = String(Math.floor(Math.random() * 1e9));
       prepare(nextBtn, () => {
@@ -490,6 +503,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       });
     }, 'Start the company');
     refreshEra();
+    showScore();
   }
 
   async function prepare(button, build) {

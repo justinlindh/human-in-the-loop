@@ -50,6 +50,13 @@ export function enterDeskPlacement(ctx, { label = 'Place a desk', onPlaced = nul
   ctx.build.enter(DESK_ITEM, { label, onPlaced, onCancel });
 }
 
+// A hire, or coming back from desk placement, puts another candidate's button under the pointer, so
+// Hire ignores clicks for a moment after either: a double click hires once.
+export const HIRE_SETTLE_MS = 600;
+let settleUntil = 0;
+const settle = () => { settleUntil = performance.now() + HIRE_SETTLE_MS; };
+const reopenHiring = (ctx) => { settle(); ctx.open('staff', { tab: 'hire' }); };
+
 // Place the desks c needs, then hire c. Leaving placement early cancels the hire (no fee is charged;
 // desks already placed stay).
 export function hireWithDesk(ctx, c) {
@@ -67,9 +74,9 @@ export function hireWithDesk(ctx, c) {
         ctx.toast(gone ? `${c.name} is no longer a candidate. The desk stays.` : `Couldn't hire ${c.name}: ${why}. The desk stays.`, 'warn');
         ctx.sfx('error');
       }
-      ctx.open('staff', { tab: 'hire' });
+      reopenHiring(ctx);
     },
-    onCancel: () => { ctx.toast(`Hiring ${c.name} cancelled`); ctx.open('staff', { tab: 'hire' }); },
+    onCancel: () => { ctx.toast(`Hiring ${c.name} cancelled`); reopenHiring(ctx); },
   });
 }
 
@@ -97,9 +104,10 @@ export function hireView(ctx) {
         const btnT = h('span', { text: 'Hire' });
         const btn = h('button.btn.go', {
           onclick: () => {
+            if (performance.now() < settleUntil) return;
             const st = ctx.getState();
             if (needsDesk(st)) { ctx.sfx('click'); hireWithDesk(ctx, c); return; }
-            if (ctx.act({ type: 'hire', candidateId: c.id }).ok) ctx.sfx('coin');
+            if (ctx.act({ type: 'hire', candidateId: c.id }).ok) { settle(); ctx.sfx('coin'); }
           },
         }, btnT);
         const why = h('span.why.small');

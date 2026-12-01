@@ -3,9 +3,8 @@ import { setTip } from './tooltip.js';
 import { h, toggleClass, setText, clear } from './dom.js';
 import { icon } from './icons.js';
 
-// Fixed order that follows a typical game: the four menus you start with, then the rest in the
-// order they usually unlock (first launch, five people, first incident, the ChatGBT moment), so a
-// new button usually lands at the right end and positions stay the same from game to game.
+// The four menus every game starts with, then the ones that unlock. On the bar an unlocked menu goes
+// after the ones already there (menuOrder), so a button never moves from under the pointer.
 export const MENU = [
   { id: 'build', label: 'Build', key: 'B', accent: '#4f8cff' },
   { id: 'staff', label: 'Staff', key: 'T', accent: '#34c38f' },
@@ -17,6 +16,24 @@ export const MENU = [
   { id: 'models', label: 'Models', key: 'V', accent: '#9b6bff' },
   { id: 'automation', label: 'Automation', key: 'U', accent: '#3fb6b0' },
 ];
+
+// The week a menu's first unlock arrived; 0 for the menus every game has.
+function unlockWeek(id, unlocks) {
+  if (id === 'policies') {
+    const weeks = Object.entries(unlocks).filter(([k]) => k.startsWith('policy.') || k === 'standups').map(([, week]) => week);
+    return weeks.length ? Math.min(...weeks) : Infinity;
+  }
+  if (['marketing', 'ops', 'models', 'automation'].includes(id)) return unlocks[id] ?? Infinity;
+  return 0;
+}
+
+// Menu ids in bar order: by unlock week, so a new menu appends. Without unlocks, the order of MENU.
+export function menuOrder(unlocks) {
+  const ids = MENU.map((m) => m.id);
+  if (!unlocks) return ids;
+  const week = Object.fromEntries(ids.map((id) => [id, unlockWeek(id, unlocks)]));
+  return ids.sort((a, b) => (week[a] === week[b] ? 0 : week[a] < week[b] ? -1 : 1));
+}
 
 // Bottom menu plus the single open panel. Panels are { title, icon, accent, wide?, build(ctx, arg) -> { el, update?(state), foot? , destroy?() } }.
 export function createMenu({ bottom, panelRoot, panels, ctx, onChange }) {
@@ -38,6 +55,8 @@ export function createMenu({ bottom, panelRoot, panels, ctx, onChange }) {
       badge, newTags[m.id], h('span.key', { text: m.key }), icos[m.id] = h('span.ico', null, icon(`menu.${m.id}`)), labels[m.id]);
     menu.append(buttons[m.id]);
   }
+  // The bar sits where it would with every button on it, so it grows to the right (05-bottom-row.css).
+  menu.style.setProperty('--slots', String(MENU.length));
   bottom.append(menu);
   // When the menu scrolls sideways (phones), fade the edge that has more buttons past it.
   const edges = () => {
@@ -118,6 +137,11 @@ export function createMenu({ bottom, panelRoot, panels, ctx, onChange }) {
     if (on && animate) { b.classList.remove('slidein'); void b.offsetWidth; b.classList.add('slidein'); }
   }
 
+  // Moves only the buttons that are out of place, so focus and animations on the rest are undisturbed.
+  function setOrder(ids) {
+    ids.forEach((id, i) => { if (menu.children[i] !== buttons[id]) menu.insertBefore(buttons[id], menu.children[i] ?? null); });
+  }
+
   function setNew(id, on) {
     if (newTags[id]) toggleClass(newTags[id], 'show', on);
   }
@@ -138,5 +162,5 @@ export function createMenu({ bottom, panelRoot, panels, ctx, onChange }) {
     icos[id].replaceChildren(icon(iconId));
   }
 
-  return { open, close, toggle, update, setBadge, setAlarm, setVisible, setNew, setLabel, setIcon, isVisible: (id) => !hidden.has(id), get current() { return current?.id ?? null; }, get dockEl() { return current?.dock ?? null; }, clearAll: () => { close(); clear(wrap); } };
+  return { open, close, toggle, update, setBadge, setAlarm, setVisible, setOrder, setNew, setLabel, setIcon, isVisible: (id) => !hidden.has(id), get current() { return current?.id ?? null; }, get dockEl() { return current?.dock ?? null; }, clearAll: () => { close(); clear(wrap); } };
 }
