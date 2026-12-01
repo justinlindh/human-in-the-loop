@@ -55,7 +55,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, cpSy
 import { dirname, resolve, join, basename } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { planReplay, mentions, isWorse, SEED_PLAY } from './sweep-plan.js';
+import { planReplay, mentions, isWorse, unknownMocks, SEED_PLAY } from './sweep-plan.js';
 import { createWorktree } from '../../scripts/tools/worktree.mjs';
 import { graphBase, graphOutput, graphPassedAt, recordGraphPass, requestedFiles } from './cache.mjs';
 import { checkoutOf } from './checkout.mjs';
@@ -109,7 +109,24 @@ const whole = (flag, v) => {
   return Number(v);
 };
 if (opt('seeds')) M.seeds = list(opt('seeds')).map((s) => whole('seeds', s));
-if (opt('mocks')) M.mocks = list(opt('mocks'));
+// A name the game lacks would play as some other office and read as clean. The names come from the
+// checkout's game code, read in a process of its own: the engine hooks the game's modules as it loads
+// them, so none may be loaded here first. A checkout that exports no scenario list is taken as asked.
+const checkMocks = (names) => {
+  const at = (file) => JSON.stringify(new URL(`../../src/${file}`, import.meta.url).href);
+  const code = `const { MOCK_SCENARIOS: mocks } = await import(${at('dev/mockSim.js')});
+    const { ERA_IDS = [] } = await import(${at('data/eras.js')}).catch(() => ({}));
+    const { EARLY_ORDER = [] } = await import(${at('data/early-eras.js')}).catch(() => ({}));
+    console.log(JSON.stringify({ mocks, eras: [...EARLY_ORDER, ...ERA_IDS] }));`;
+  let known;
+  try { known = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' })); } catch { console.error('sweep: cannot read the mock names from src/'); process.exit(2); }
+  if (!known.mocks) return;
+  const bad = unknownMocks(names, known.mocks, known.eras);
+  if (!bad.length) return;
+  console.error(`sweep: --mocks has no ${bad.map((b) => `"${b}"`).join(', ')}. A mock is <scenario> or <scenario>@<era>, or --mocks none.\n  scenarios: ${known.mocks.join(', ')}\n  eras: ${known.eras.join(', ')}`);
+  process.exit(2);
+};
+if (opt('mocks')) checkMocks(M.mocks = list(opt('mocks')));
 if (opt('seed-limit')) M.seedLimit = whole('seed-limit', opt('seed-limit'));
 // A replay checks the states the report names and nothing else; a scoped run keeps to the mock that
 // holds the footprint pass.
