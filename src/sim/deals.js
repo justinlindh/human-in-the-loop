@@ -8,9 +8,9 @@ import { DEAL_CUSTOMERS } from '../data/deal-customers.js';
 // nothing the game plays on. Each product's sales add up over B.dealGroupWeeks and are reported once at the
 // end of the window. A week whose reported sales top B.dealBeatPace times the company's own average over the
 // last B.dealBeatWeeks weeks (silent weeks count as zero), and reach B.dealBeatFloor, makes all of them
-// notable: the weekly beat. Sales-team MRR and box revenue keep separate paces. A product's first deal is
-// always notable; the rest belong in a quiet line. Names come from a stream of their own, so the game's
-// random state never moves.
+// notable: the weekly beat. A product's first deal is always notable; the rest belong in a quiet line. Box
+// sales are notable only in a product's first sales week, since the HUD carries the weekly box figure.
+// Names come from a stream of their own, so the game's random state never moves.
 
 const tally = (state) => (state.flags.deals ??= { open: {}, firsts: [] });
 const windowEnds = (state) => (state.week + 1) % Math.max(1, B.dealGroupWeeks) === 0;
@@ -65,10 +65,10 @@ export function flushDeals(ctx) {
   const weekRevenue = deals.reduce((n, d) => n + (d.revenue ?? 0), 0);
   const t = tally(ctx.state);
   const beatMrr = beats(t.paceMrr ??= [], weekMrr);
-  const beatBox = beats(t.paceBox ??= [], weekRevenue);
+  delete t.paceBox;
   for (const d of deals) {
     ctx.emit(d.boxed
-      ? { ...d, weekRevenue, notable: d.first || beatBox }
+      ? { ...d, weekRevenue, notable: d.first }
       : { ...d, weekMrr, notable: d.first || beatMrr });
   }
 }
