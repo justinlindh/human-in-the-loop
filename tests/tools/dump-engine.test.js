@@ -47,6 +47,18 @@ describe.concurrent('dump on the studio engine', () => {
     expect(read(out).frames[0].trace).toBeInstanceOf(Array);
   }, 250000);
 
+  // First person draws through another camera, which makes the renderer re-read its own size settings.
+  it('dumps a scene a patch has put into first person', async () => {
+    const out = join(tmp, 'first-person');
+    const patch = "const e = R.probe('s3').eyes; R.firstPerson.walk({ x: e[0] + 0.64, z: e[2] + 0.64, yaw: -2.36 });";
+    const r = await run('--out', out, '--mock', 'floor', '--frames', '0,10', '--patch-js', patch, '--trace-js', '[R.firstPerson.mode(), R.firstPerson.camera.position.y]');
+    expect(r.status, r.stderr).toBe(0);
+    const [, later] = read(out).frames;
+    expect(later.traceJs[0]).toBe('walk');
+    // The walker's eyes, off the floor: the first-person camera was stepped.
+    expect(later.traceJs[1]).toBeGreaterThan(0.5);
+  }, 250000);
+
   it('refuses a missing --out and reports a missing snapshot plainly', async () => {
     const none = await run('--mock', 'floor');
     expect(none.status).toBe(2);
