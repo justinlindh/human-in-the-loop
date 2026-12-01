@@ -93,6 +93,12 @@ const FUMES_RULES = [
 // A boxed sale has no seller in the sim: whoever the render picks (the product's owner, else its
 // project crew) raises the retail box the way a seller rings the bell, and the box clears the head
 // the way the bell does.
+const farewellSpec = (scenario, faces, want) => ({ moment: 'farewell', scenario, beat: 'watch', role: 'bystander', rules: [
+  share('face', want, (x) => faces.includes(x.face), 0.9),
+  share('watching', 'face within 75 deg of the person leaving', (x) => x.targetAngle <= 75, 0.6),
+  share('reads', 'face within 80 deg of the camera, or an emote over the head', (x) => x.faceCam <= 80 || !!x.emote, 0.9),
+  share('visible', 'body >= 50% unblocked', (x) => x.visible >= 0.5, 0.8),
+] });
 const boxSeller = (scenario) => ({ moment: 'deal', scenario, beat: 'ring', role: 'seller', rules: [
   share('handUp', 'the holder raises the box throughout the beat', (x) => x.anim === 'dealsit', 0.9),
   share('boxUp', 'the box sits at least 0.08 m above the eyes', (x) => (x.held?.up ?? -1) >= 0.08, 0.7),
@@ -158,6 +164,11 @@ const SPECS = {
     share('reads', 'face within 80 deg of the camera, or a "!" over the head', (x) => x.faceCam <= 80 || x.emote === 'exclamation', 0.9),
     share('visible', 'body >= 50% unblocked', (x) => x.visible >= 0.5, 0.8),
   ] },
+  // Someone leaves of their own accord, or an AI hire is found out: the nearest colleagues turn to
+  // watch them go, wearing the reason's face, eyes on them.
+  'farewell.bystander': farewellSpec('farewell', ['sad'], 'moved on: bystanders look sad'),
+  'farewell_poached.bystander': farewellSpec('farewell_poached', ['sideeye'], 'poached: bystanders side-eye them'),
+  'farewell_exposed.bystander': farewellSpec('farewell_exposed', ['shocked', 'sideeye'], 'an AI found out: shocked, then side-eye'),
   // A hire interviewed by a laptop at the meeting table: seated facing it, then tapping its screen.
   'ai_interview.ask': { moment: 'ai_interview', beat: 'ask', role: 'candidate', rules: [
     share('seated', 'seated at the table for the question, forearms on it', (x) => x.anim === 'tablesit', 0.9),
@@ -443,6 +454,12 @@ const SCENARIOS = {
     setup: "(await import('/src/render/checks.js')).setupDeal(R, S, { boxed: true, via: 'project' })" },
   fired: { query: 'mock=floor', patch: {}, seconds: 3,
     setup: "(await import('/src/render/checks.js')).setupFired(R, S)" },
+  farewell: { query: 'mock=floor', patch: {}, seconds: 3.5,
+    setup: "(await import('/src/render/checks.js')).setupFired(R, S, { reason: 'moved_on' })" },
+  farewell_poached: { moment: 'farewell', query: 'mock=floor', patch: {}, seconds: 3.5,
+    setup: "(await import('/src/render/checks.js')).setupFired(R, S, { reason: 'poached' })" },
+  farewell_exposed: { moment: 'farewell', query: 'mock=floor', patch: {}, seconds: 3.5,
+    setup: "(await import('/src/render/checks.js')).setupFired(R, S, { reason: 'exposed' })" },
   ai_interview: { query: 'mock=floor', patch: {}, seconds: 9,
     setup: "(await import('/src/render/checks.js')).setupAiInterview(R, S)" },
   click: { query: 'mock=floor', patch: {}, seconds: 2,

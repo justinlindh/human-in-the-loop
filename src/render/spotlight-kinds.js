@@ -29,6 +29,9 @@ export const MOMENT_KINDS = {
   ai_interview: { spotlight: false, seconds: 8.6 },
   // Someone fired: the nearest colleagues turn to watch them go, shocked.
   fired: { spotlight: false, seconds: 2 },
+  // Someone leaves of their own accord or is found out: the nearest colleagues watch them go, sad,
+  // side-eyed or shocked.
+  farewell: { spotlight: false, seconds: 3 },
   // Someone the player clicks turns to the camera with a face for their mood.
   click: { spotlight: false, seconds: 2.5 },
   coffee: { spotlight: false },

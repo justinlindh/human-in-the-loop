@@ -203,7 +203,7 @@ const OVERLAY = {
 // NOC screens (shop item `noc`): dashboards while humans watch, scrolling agent logs while agents do, red
 // during an alert. A misread (the agents called an alert routine) flashes an all-clear before the red.
 const NOC_KINDS = ['uptime', 'map', 'graph', 'list', 'graph', 'uptime'];
-const MISREAD_GREEN = 1.4;   // seconds of false all-clear before the red lands
+export const MISREAD_GREEN = 1.4;   // seconds of false all-clear before the red lands
 const MISREAD_S = 3.2;       // seconds the misread beat lasts
 const AGENT_LINES = ['triage: routine', 'ack: looks fine', 'auto-close #', 'retry ok', 'noise, muting', 'false positive', 'self-healed', 'ok ok ok'];
 
