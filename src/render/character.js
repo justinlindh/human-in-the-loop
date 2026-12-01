@@ -63,7 +63,9 @@ const EYE_IDX = new Set(EYE_SHAPES.map((k) => MORPHS.indexOf(k)));
 const LOOK_X = MORPHS.indexOf('lookX'), LOOK_UP = MORPHS.indexOf('lookUp'), LOOK_DOWN = MORPHS.indexOf('lookDown');
 const TALK = MORPHS.indexOf('talk');
 const FACE_BLEND_S = 0.18;   // default seconds an expression takes to blend in or out
-const HEAD_LOOK = 0.7;       // radians the head turns, either way, toward a lookAt target
+const ROLL_HEAD = [0.32, 0.22];   // eye-roll head tip back and side swing (radians)
+const ROLL_SWING_S = 1.2;          // seconds the eye-roll's side swing takes
+const HEAD_LOOK = 0.7;      // radians the head turns, either way, toward a lookAt target
 const SLEEPING = new Set(['lie', 'nap', 'desknap']);
 // Facepalm shoulder pitch, lift and spread for the palm hand, then head bow and body lean, standing and seated.
 const PALM_STAND = [-2.75, 0.14, 0.27, -0.6, 0.08];
@@ -588,6 +590,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let blinkT = 0;
   let blinkHeld = null;   // true or false: the eyes follow setBlink instead of blinking on their own
   let eyesShut = false;   // the eyes were closed last face update
+  let rollT = 0;          // seconds into the current eye-roll
   let emoteKind = null;
   let emoteT = 0;
   let tint = 0;
@@ -1218,6 +1221,14 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     }
     if (mood === 'coasting' && !seated && anim === 'idle') { tgt.headX += 0.25; tgt.lean += 0.12; }
     if (tired && !seated && anim === 'idle') { tgt.headX += 0.3; tgt.lean += 0.15; tgt.bodyY -= 0.015; }
+    // An eye-roll tips the head back and swings it once to the side with the eyes, so it reads from
+    // behind a monitor at default zoom.
+    rollT = faceName() === 'eyeroll' ? rollT + dt : 0;
+    if (rollT > 0) {
+      const u = Math.min(1, rollT / ROLL_SWING_S);
+      tgt.headX -= ROLL_HEAD[0] * Math.min(1, rollT / 0.25);
+      tgt.headZ += ROLL_HEAD[1] * Math.sin(u * Math.PI);
+    }
     // Following a target turns the head part of the way; the eyes do the rest (updateFace).
     if (faceLook) {
       const tg = faceLook.target;
