@@ -18,14 +18,15 @@ function setup(w, hgt) {
   return { c, g };
 }
 
-// Picks a round step so the axis has 2 to 4 even ticks.
-function niceScale(v) {
-  if (!(v > 0)) return { max: 1, ticks: 2 };
+// Picks a round, whole-number step so the axis has up to 4 even ticks. Labels print as whole numbers,
+// so a fractional step would repeat them.
+export function niceScale(v) {
+  if (!(v > 0)) return { max: 1, ticks: 1 };
   const raw = v / 4;
   const p = 10 ** Math.floor(Math.log10(raw));
-  let step = 10 * p;
-  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= raw) { step = m * p; break; }
-  const ticks = Math.max(2, Math.ceil(v / step - 1e-9));
+  let step = Math.max(1, 10 * p);
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= raw && Number.isInteger(m * p)) { step = m * p; break; }
+  const ticks = Math.max(v <= 1 ? 1 : 2, Math.ceil(v / step - 1e-9));
   return { max: step * ticks, ticks };
 }
 
