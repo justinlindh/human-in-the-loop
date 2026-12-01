@@ -196,6 +196,15 @@ export function buildCharLineup(group) {
   return new THREE.Box3(new THREE.Vector3(-w / 2, 0, -d / 2), new THREE.Vector3(w / 2, 1.4, d / 2));
 }
 
+// The monitor game switch (monitor-game.js): `?game=1` starts a session as soon as anyone sits
+// free at their desk and starts another whenever one ends, `?game=stall` plays the burnt-out stare,
+// `?game=<staff id>` picks who plays. Returns null without the query.
+export function gameSwitch() {
+  const v = new URLSearchParams(globalThis.location?.search ?? '').get('game');
+  if (!v) return null;
+  return v === '1' ? {} : v === 'stall' ? { stall: true } : { id: v };
+}
+
 // Every facial expression (face.js), one person each, all facing the camera, across skins and
 // hair styles. Query `look=1` turns the eyes toward the board's centre; `face=a,b` shows only those
 // expressions (one name frames a single close-up).

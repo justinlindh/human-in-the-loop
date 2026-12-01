@@ -15,6 +15,7 @@ import { createRobot } from './robot.js';
 import { createIncentives, HOLD_NEAR_M } from './incentives.js';
 import { createRadio } from './radio.js';
 import { createMonitorGame } from './monitor-game.js';
+import { gameSwitch } from './debug.js';
 import { createMoments } from './moments.js';
 import { createMomentCamera } from './momentcam.js';
 import { createSpotlights } from './spotlight.js';
@@ -1706,7 +1707,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   const momentCam = createMomentCamera(rig);
   const spotlights = createSpotlights({ camera: momentCam });
   const radio = createRadio({ office, parent: group, low });
-  const game = createMonitorGame({ office, recs, emote, deskKind });
+  const game = createMonitorGame({ office, recs, emote, deskKind, forced: gameSwitch, getCamera: () => rig?.camera ?? null, busy: () => moments.active.some(([, k]) => k !== 'game') || !!standup || !!incentives.party || !!incentives.dance });
   const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot });
   // Ambient moments wait out a standup or party; a decision's own moment does not (the game holds
   // still behind its card, so a standup or party under way would never end).
@@ -2605,6 +2606,8 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     quietKey = spot?.key ?? null;
     officeGrowth.update(dt, { paused });
     if (paused) {
+      // An open decision ends a game session (its clock doesn't run while paused).
+      if (lastState?.pendingDecision) game.update(0, lastState);
       // With a decision open (momentsToo), the moment it stages still plays: its actors, its
       // visitors and the moment camera. Everything else holds still.
       const staging = momentsToo && !!lastState?.pendingDecision;
@@ -2642,7 +2645,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     robot.update(dt);
     robotMoved();
     radio.update(dt);
-    game.update(dt);
+    game.update(dt, lastState);
     incentives.update(dt);
     interview.update(dt);
     moments.update(dt, lastState);
@@ -2700,7 +2703,8 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     // The desk staff member `id` sits at, or null.
     seatOf(id) { return recs.get(id)?.seat ?? null; },
     // Staff member `id` plays the monitor game at their desk for `seconds` (monitor-game.js).
-    playGame(id, seconds) { return game.start(recs.get(id), seconds); },
+    playGame(id, seconds, opts) { return game.start(recs.get(id), seconds, { keep: true, ...opts }); },
+    get game() { return { session: game.session, schedule: game.schedule, shows: game.shows }; },
     // For checks and the scene dump: where someone is headed and why (read only).
     // The moment ownership trace: trace.on = true starts it; lines(n) are the last n entries.
     trace: {

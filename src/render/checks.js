@@ -1293,8 +1293,9 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
   const step = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
   for (let i = 0; i < 180; i++) step();
   // 'farewell' and 'fired' go last: each takes the person leaving out of the state.
-  for (const kind of ['growth', 'company_party', 'deal', 'click', 'ai_interview', 'farewell', 'fired']) {
+  for (const kind of ['growth', 'company_party', 'deal', 'click', 'ai_interview', 'game', 'farewell', 'fired']) {
     if (kind === 'growth') S.staff.find((p) => p.id === 's6').legend = true;
+    else if (kind === 'game') setupGame(R, S, { seconds: 8, walker: false });
     else if (kind === 'deal') setupDeal(R, S);
     else if (kind === 'click') setupClick(R, S);
     else if (kind === 'ai_interview') setupAiInterview(R, S, { settle: 0 });
@@ -1312,7 +1313,7 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
         const root = charOf(R.scene, id), st = R.moments.staging(id), rec = R.perks.peek(id);
         // Seated cheers and the first steps away from a seat may occupy their own chair.
         const leaving = kind === 'fired' || kind === 'farewell';
-        const own = kind === 'company_party' || kind === 'deal' || kind === 'click' || leaving || st.role === 'coworker' || st.beat === 'walk' ? new Set([rec.seat]) : new Set();
+        const own = kind === 'company_party' || kind === 'deal' || kind === 'click' || kind === 'game' || leaving || st.role === 'coworker' || st.beat === 'walk' ? new Set([rec.seat]) : new Set();
         // A seated bystander stays in the chair they were in while desks are reassigned round them.
         if (leaving && R.isSeated(id)) own.add(nearestDesk(R, root.position.x, root.position.z));
         // The interview sits at the meeting table, in its chair, until they get up from it.
@@ -1527,25 +1528,40 @@ export function setupFired(R, S, { near = 4, maxFrames = 600, reason = 'fired' }
   return pick;
 }
 
-// The game moment: someone settled at a desk with a mouse plays the factory game for `seconds`; with
-// `walker`, the colleague farthest from them then walks to just behind their chair, catching them.
-// Returns { id, walker } or null when nobody at a monitor desk can play.
-export function setupGame(R, S, { seconds = 20, walker = true, maxFrames = 600 } = {}) {
+// The game moment: someone (not a founder) settled at a desk with a mouse plays the factory game
+// for `seconds`, or stares at it burnt out with `stall`. With `walker`, after `walkAfter` frames a
+// founder steps into the aisle 4.5 m to one side and walks to just behind their chair, catching them. Returns { id, walker } or null when
+// nobody at a monitor desk can play.
+export function setupGame(R, S, { seconds = 20, stall = false, walker = true, walkAfter = 90, maxFrames = 600 } = {}) {
   R.perks.hold = true;
   S.pendingDecision = null;
   const settled = (id) => { const w = R.walkOf(id); return w && !w.hidden && !w.path.length && !w.temp && w.goal; };
   let id = null;
   for (let f = 0; f < maxFrames && !id; f++) {
-    id = S.staff.map((p) => p.id).find((x) => settled(x)?.seated && R.office.deskMouse(R.seatOf(x)) && R.playGame(x, seconds)) ?? null;
+    // The game picks players whose screen the camera sees; so does the check, waiting up to half
+    // of maxFrames for one to sit down before it takes anyone.
+    const can = S.staff.filter((p) => !p.founder && settled(p.id)?.seated && R.office.deskMouse(R.seatOf(p.id))).map((p) => p.id);
+    const shown = can.filter((x) => R.game?.shows(x));
+    id = (shown.length || f < maxFrames / 2 ? shown : can).find((x) => R.playGame(x, seconds, { stall })) ?? null;
     if (!id) window.__advance(1);
   }
   if (!id) return null;
   if (!walker) return { id, walker: null };
+  window.__advance(walkAfter);
   const g = R.walkOf(id).goal;
-  const others = S.staff.map((p) => [p.id, R.walkOf(p.id)]).filter(([x, w]) => x !== id && w && !w.hidden && !w.temp?.moment);
-  const far = others.sort((a, b) => Math.hypot(b[1].goal.x - g.x, b[1].goal.z - g.z) - Math.hypot(a[1].goal.x - g.x, a[1].goal.z - g.z))[0]?.[0];
-  if (far) R.walkTo(far, g.x - Math.sin(g.yaw) * 1.1, g.z - Math.cos(g.yaw) * 1.1);
-  return { id, walker: far ?? null };
+  const founders = S.staff.filter((p) => p.founder).map((p) => [p.id, R.walkOf(p.id)]).filter(([, w]) => w && !w.hidden && !w.temp?.moment);
+  const far = founders[0]?.[0];
+  if (!far) return { id, walker: null };
+  // The founder starts on free floor about 5 m of walking from behind the chair, then walks there.
+  const nav = R.office.nav();
+  const bx = g.x - Math.sin(g.yaw) * 1.1, bz = g.z - Math.cos(g.yaw) * 1.1;
+  const walked = (p) => { const q = nav.path(p, { x: bx, z: bz }); let n = 0, a = p; for (const b of q ?? []) { n += Math.hypot(b.x - a.x, b.z - a.z); a = b; } return q?.length ? n : Infinity; };
+  const from = Array.from({ length: 16 }, (_, i) => nav.freePoint(bx + Math.cos(i * Math.PI / 8) * 4, bz + Math.sin(i * Math.PI / 8) * 4))
+    .map((p) => ({ ...p, d: Math.hypot(p.x - g.x, p.z - g.z), w: walked(p) })).filter((p) => p.d > 3 && p.w < 8)
+    .sort((a, b) => Math.abs(a.w - 5) - Math.abs(b.w - 5))[0];
+  if (from) { R.standAt(far, from.x, from.z); window.__advance(1); }
+  R.walkTo(far, bx, bz);
+  return { id, walker: far };
 }
 
 // The ai_interview moment: hires the first candidate under the AI interview policy, as the sim

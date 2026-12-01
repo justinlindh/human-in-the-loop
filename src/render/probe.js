@@ -80,7 +80,7 @@ export function createProbe({ scene, camera, office, charOf, stagingOf = () => n
     root.updateMatrixWorld(true);
     const pts = [];
     root.traverse((o) => {
-      if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position || o.userData.pickProxy) return;
+      if (!o.isMesh || !(o.visible || o.userData.drawnByBatch) || !o.geometry?.attributes?.position || o.userData.pickProxy) return;
       const pos = o.geometry.attributes.position;
       const step = Math.max(1, Math.floor(pos.count / 6));
       for (let i = 0; i < pos.count; i += step) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
@@ -163,7 +163,8 @@ export function createProbe({ scene, camera, office, charOf, stagingOf = () => n
     // the body's visibility, and its larger screen side against the person's screen height, which
     // does not depend on the zoom.
     let targetVisible = null, targetScale = null;
-    if (st.target?.isObject3D && st.target.visible) {
+    // A target the office batch draws in its place (a desk's monitor) counts as shown.
+    if (st.target?.isObject3D && (st.target.visible || st.target.userData.drawnByBatch)) {
       if (vc.n % 3 === 1 || vc.target !== st.target) {
         const tp = samplePoints(st.target);
         vc.target = st.target;

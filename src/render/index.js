@@ -567,7 +567,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     walkOf(id) { return staff?.walkOf(id) ?? null; },
     seatOf(id) { return staff?.seatOf(id) ?? null; },
     // Test hook: staff member `id` plays the monitor game at their desk for `seconds` (false if they can't).
-    playGame(id, seconds = 12) { return staff?.playGame(id, seconds) ?? false; },
+    playGame(id, seconds = 12, opts = {}) { return staff?.playGame(id, seconds, opts) ?? false; },
+    // The monitor game: the running session ({ id, desk, stall, snapped } or null) and the schedule.
+    get game() { return staff?.game ?? null; },
     // Test hook for faces: show an expression on staff member `id` (character.js express).
     express(id, name, o) { const c = charOf(id); if (!c) return false; c.express(name, o); return true; },
     // Test hook: staff member `id`'s eyes follow `target` (an Object3D or Vector3; null stops).

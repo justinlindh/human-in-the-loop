@@ -1313,6 +1313,12 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     rebatchSwaps();
   }
 
+  // Opens a game session on the factory screen that desk `id` shows while someone plays at it.
+  function startDeskGame(id, opts) {
+    const d = deskById(id);
+    if (d?.screen && screens) screens.startFactory(d.seed ?? 0, opts);
+  }
+
   // LED meshes on racks and wall screens, rebuilt when furniture changes.
   let ledCache = null;
   function leds() {
@@ -1497,8 +1503,8 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
   function dropBatch() {
     idleT = 0;
     if (!batch) return;
-    for (const m of batch.members) m.visible = true;
-    for (const m of batch.swaps) m.visible = true;
+    for (const m of batch.members) { m.visible = true; m.userData.drawnByBatch = false; }
+    for (const m of batch.swaps) { m.visible = true; m.userData.drawnByBatch = false; }
     disposeGroup(batch.group);
     if (batch.swapGroup) disposeGroup(batch.swapGroup);
     batch = null;
@@ -1506,7 +1512,8 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
   function buildSwaps() {
     if (!batch.swaps.length) return;
     batch.swapGroup = batchMeshes(batch.swaps, cur.furniture);
-    for (const m of batch.swaps) m.visible = false;
+    // Hidden meshes the batch draws in their place; drawnByBatch tells the probe they still show.
+    for (const m of batch.swaps) { m.visible = false; m.userData.drawnByBatch = true; }
     cur.furniture.add(batch.swapGroup);
   }
   function rebatchSwaps() {
@@ -1538,7 +1545,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     }
     if (members.length + swaps.length < 2) return;
     const group = batchMeshes(members, cur.furniture);
-    for (const m of members) m.visible = false;
+    for (const m of members) { m.visible = false; m.userData.drawnByBatch = true; }
     cur.furniture.add(group);
     batch = { group, members, swaps, swapGroup: null, owners };
     buildSwaps();
@@ -1656,7 +1663,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
 
   return {
     sightBlockers,
-    setStage, setPlaced, freeChair, setDeskScreen, setDeskSign, setDeskRole, setEra, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    setStage, setPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     get placed() { return placed; },
