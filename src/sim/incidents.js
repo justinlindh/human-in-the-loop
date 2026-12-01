@@ -12,7 +12,7 @@ import { raiseDecision } from './events.js';
 import { FUNCTIONS } from './state.js';
 import { MODELS } from '../data/models.js';
 import { CHATTER } from '../data/chatter.js';
-import { INCIDENT_EVENT } from '../data/events.js';
+import { EVENTS, INCIDENT_EVENT } from '../data/events.js';
 import { modifierBonus } from './modifiers.js';
 import { fillChat } from './chat.js';
 import { researchBonus } from './bonus.js';
@@ -28,6 +28,8 @@ const ROGUE_KINDS = {
   marketing: ['mass_email'], qa: ['prompt_injection_leak'], ops: ['prompt_injection_leak'],
 };
 const CYBER_KINDS = ['credential_stuffing', 'ransomware', 'supply_chain', 'data_exfiltration', 'phishing'];
+// The attacks the roll can pick: kinds whose event is not cooling down from a breach that landed.
+export const openCyberKinds = (state) => CYBER_KINDS.filter((k) => (state.flags[`cd_${INCIDENT_EVENT[k]}`] ?? -1) <= state.week);
 
 // Incident kinds that can take a product down; stolen data and phished money hurt cash and trust instead.
 export const OUTAGE_KINDS = new Set(['db_wipe', 'runaway_spend', 'refund_hallucination', 'pricing_rewrite', 'mass_email', 'prompt_injection_leak', 'ransomware', 'supply_chain']);
@@ -376,10 +378,13 @@ export function incidentsSystem(ctx) {
     landIncident(ctx, { kind, severity, caught: chance(ctx.rng, catchChance(state)), model: state.automation[fn].model, fn });
   }
 
-  if (chance(ctx.rng, cyberChance(state))) {
-    const kind = pick(ctx.rng, CYBER_KINDS);
+  const open = openCyberKinds(state);
+  if (chance(ctx.rng, cyberChance(state)) && open.length) {
+    const kind = pick(ctx.rng, open);
     if (next(ctx.rng) * 100 > securityPosture(state)) {
       state.stats.breaches++;
+      const ev = EVENTS[INCIDENT_EVENT[kind]];
+      state.flags[`cd_${ev.id}`] = state.week + ev.cooldownWeeks;
       landIncident(ctx, { kind, severity: int(ctx.rng, 1, 5), caught: nocRoll(state, 3, nocCatch(state)), model: null });
     } else {
       ctx.emit({ type: 'toast', text: `Security blocked a ${KIND_LABEL[kind]} attempt.`, tone: 'good', topic: 'blocked', subjectId: null, short: shortText(`Blocked: ${KIND_LABEL[kind]}`) });

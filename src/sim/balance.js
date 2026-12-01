@@ -127,6 +127,8 @@ export const B = {
   },
   ransomFloor: 10000, ransomCap: 400000, ransomCashShare: 0.2, ransomMrrMonths: 0.5, ransomMaxCashShare: 0.6,
   cyberGraceWeeks: 26, cyberBase: 0.006, cyberPerMrr: 0.00000004, cyberMax: 0.12,
+  // Once an attack lands, the attack roll skips that kind for this many weeks, so one attack can't repeat in a burst.
+  cyberCooldownWeeks: 104,
   incidentCashPerSeverity: 4000, incidentCashYearGrowth: 0.3, outageMinSeverity: 3,
   postureSecurityPerSkill: 3.2, postureAudit: 20, postureAuditDecay: 0.4, postureTooling: 12, postureDebtPenalty: 0.5,
   auditCost: 15000, toolingWeekly: 900, consultantCost: 45000, founderFixMult: 1.5, bridgeOfferCooldownWeeks: 26,
@@ -248,7 +250,7 @@ export const B = {
   pacing: {
     askQueue: true, askExpiry: true, askRealTime: true, momentCap: true, askRates: true, letterMail: true, quietEvents: true,
     quietToasts: true, oneLaunchCard: true, unlockPips: true, advisorGlow: true, quietYak: true, mailArchive: true, deskBubbles: true,
-    shownExpiry: true,
+    shownExpiry: true, droughtRule: true,
   },
   // The attention clock, in real seconds: `gap` is the least running play between two asks (`gapFast` above
   // 1x speed), `launchGap` the least between two launch cards (`launchGapFast` above 1x), `quiet` the hush
@@ -260,9 +262,13 @@ export const B = {
   // staleWeeks no longer fits and is dropped. At most queueCap non-emergency asks wait; a new one past that
   // sends the least pressing, oldest one to its default at once. Under B.pacing.shownExpiry a Yak prompt or
   // letter on screen closes after openExpiry seconds of running play (expireOpen).
+  // Under B.pacing.droughtRule, `drought` seconds of running play with no ask presented turn the next quiet
+  // event into a card; bots stand in botDroughtWeeks for it (240 s at 8 s a week). An emergency that follows
+  // another waits emergencyGapShare of the fast gap after the first was presented.
   attention: {
     gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25, watchWindow: 600, watchStretch: 180, yakGap: 20,
     botGapWeeks: 11, botExpiryWeeks: 22, staleWeeks: 52, queueCap: 3, openExpiry: 120,
+    drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5,
   },
   // Under B.pacing.askRates the game shows about 0.4 asks per running minute at 1x in all. The staff-prompt
   // roll is cut. Random events still roll at randomEventChance; cardChance is the share that becomes a card,

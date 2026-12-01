@@ -618,7 +618,7 @@ const list = [
 
   // Cyber (raised by the incidents system for severe landed attacks)
   {
-    id: 'credential_stuffing', kind: 'cyber', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'credential_stuffing', kind: 'cyber', weight: 0, cooldownWeeks: B.cyberCooldownWeeks, random: false, subject: null,
     when: () => true,
     title: 'Credential stuffing',
     text: 'Someone is trying ten million leaked passwords against {product}. Some of them work.',
@@ -628,7 +628,7 @@ const list = [
     ],
   },
   {
-    id: 'ransomware', kind: 'cyber', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'ransomware', kind: 'cyber', weight: 0, cooldownWeeks: B.cyberCooldownWeeks, random: false, subject: null,
     when: () => true,
     stage: { prop: 'screens_skull', anchor: 'screens' },
     title: 'Ransomware',
@@ -639,7 +639,7 @@ const list = [
     ],
   },
   {
-    id: 'supply_chain', kind: 'cyber', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'supply_chain', kind: 'cyber', weight: 0, cooldownWeeks: B.cyberCooldownWeeks, random: false, subject: null,
     when: () => true,
     title: 'Supply chain compromise',
     text: 'A tiny package someone installed at 2 a.m. turned out to be a crypto miner in a trench coat.',
@@ -649,7 +649,7 @@ const list = [
     ],
   },
   {
-    id: 'data_exfiltration', kind: 'cyber', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'data_exfiltration', kind: 'cyber', weight: 0, cooldownWeeks: B.cyberCooldownWeeks, random: false, subject: null,
     when: () => true,
     title: 'Data exfiltration',
     text: 'Customer data is for sale on a forum with a very bad font.',
@@ -659,7 +659,7 @@ const list = [
     ],
   },
   {
-    id: 'phishing_ceo', kind: 'cyber', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'phishing_ceo', kind: 'cyber', weight: 0, cooldownWeeks: B.cyberCooldownWeeks, random: false, subject: null,
     when: () => true,
     stage: { prop: 'gift_cards', anchor: 'subjectDesk' },
     title: 'The CEO wants gift cards',
