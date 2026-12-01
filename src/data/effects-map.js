@@ -15,6 +15,8 @@ export const POLICY_EFFECTS = {
   no_crunch: [['strain build-up', 'noCrunchStrainMult', 'mult'], ['output', 'noCrunchOutput', 'pct']],
   crunch: [['output', 'crunchOutput', 'pct'], ['strain a week on project or maintenance work', 'crunchStrain', 'num'], ['meaning drain', 'crunchMeaningDrain', 'num']],
   top_pay: [['chance an outside offer is taken', 'topPayAttrition', 'mult']],
+  verify_masters: [['cost per boxed launch', 'preinternet.verifyCost', 'count'], ['reliability and maximum health per boxed launch', 'preinternet.verifyReliability', 'num'],
+    ['deadline bonus given up per launch', 'preinternet.rushCash', 'count'], ['tech debt avoided per launch', 'preinternet.rushDebt', 'count']],
   office_upkeep: [['chance an outside offer is taken', 'upkeepAttrition', 'mult'], ['meaning recovery a week', 'upkeepMeaningRecovery', 'num']],
   ai_interviews: [['hiring fee', 'aiInterviews.feeMult', 'mult'], ['weeks between new candidate pools', 'aiInterviews.refreshWeeks', 'count'],
     ['extra candidates', 'aiInterviews.extraCandidates', 'count'], ['share of candidates whose own AI did the interview', 'aiInterviews.gamerChance', 'share'],

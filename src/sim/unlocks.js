@@ -47,13 +47,15 @@ export function checkUnlocks(ctx) {
   const open = (key, quiet = false) => {
     state.unlocks[key] = state.week;
     if (key === 'paths') offerPaths(state);
-    for (const c of CANDIDATES) if (c.with === key && !isUnlocked(state, c.key)) open(c.key, true);
+    for (const c of CANDIDATES) if (c.with === key && !isUnlocked(state, c.key) && c.ready(state, h)) open(c.key, true);
     if (!quiet) {
       ctx.emit({ type: 'unlock', key });
       if (showsCard(ctx, key)) ctx.state.flags.lastPauseWeek = ctx.state.week;
     }
   };
   for (const c of CANDIDATES) if (c.era && !isUnlocked(state, c.key) && c.ready(state, h)) open(c.key);
+  // A silent companion whose host opened before it existed (an older save) opens as soon as its own trigger holds.
+  for (const c of CANDIDATES) if (c.with && isUnlocked(state, c.with) && !isUnlocked(state, c.key) && c.ready(state, h)) open(c.key, true);
   const last = state.flags.lastUnlockWeek;
   if (last !== undefined && state.week - last < B.unlockGapWeeks) return;
   const next = CANDIDATES.find((c) => !c.era && !c.with && !isUnlocked(state, c.key) && c.ready(state, h));

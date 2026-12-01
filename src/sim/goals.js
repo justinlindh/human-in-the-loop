@@ -4,15 +4,22 @@ import { liveProducts } from './projects.js';
 import { totalMrr } from './products.js';
 import { categoryLeaders } from './market.js';
 import { ipoBlocker } from './endgame.js';
+import { installedCustomers } from './boxed.js';
 import { GOALS } from '../data/goals.js';
 import { RESEARCH } from '../data/research.js';
+
+// A goal's name and description as the player reads them now: its eraText for the current era, else its own.
+export function goalText(state, goal) {
+  const t = goal.eraText?.[state.era?.id];
+  return { name: t?.name ?? goal.name, desc: t?.desc ?? goal.desc };
+}
 
 // Lazy helpers for goals' done and progress tests: the expensive ones are only computed when asked.
 export function goalHelpers(state) {
   const h = {};
   const lazy = (k, fn) => Object.defineProperty(h, k, { get: () => fn(), enumerable: true });
   lazy('mrr', () => totalMrr(state));
-  lazy('customers', () => sum(liveProducts(state), (p) => p.customers));
+  lazy('customers', () => sum(liveProducts(state), installedCustomers));
   lazy('leaders', () => categoryLeaders(state).length);
   lazy('ipoReady', () => !ipoBlocker(state));
   lazy('desks', () => (state.office?.placed ?? []).filter((i) => i.itemId === 'desk').length);

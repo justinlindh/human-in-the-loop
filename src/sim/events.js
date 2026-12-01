@@ -21,7 +21,7 @@ import { emitChat } from './chat.js';
 import { eraOnlyAllowsText, eraAtLeast, currentEra, eraIndex } from './eras.js';
 import { openEventPrompt, promptSlotFree } from './prompts.js';
 import { deliversAsMail, mailSlotFree, openEventMail, mailEventNotice } from './mail.js';
-import { preinternetChoiceReason, batchText } from './boxed.js';
+import { preinternetChoiceReason } from './boxed.js';
 import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency } from './asks.js';
 import { sensibleValue, founderCall } from './value.js';
 import { periodAllows, periodText } from '../data/period-content.js';
@@ -77,8 +77,6 @@ export function fillText(state, rng, text, subjectId, vars = null) {
     .replaceAll('{foundationCost}', money(Math.max(0, state.cash) * B.foundationCashShare))
     .replaceAll('{summitSmall}', `$${Math.round(summitCost(state, 'small') / 1000)}k`)
     .replaceAll('{summitBig}', `$${Math.round(summitCost(state, 'big') / 1000)}k`)
-    .replaceAll('{batchSmall}', () => batchText(state, subjectId, B.preinternet.batches[0]))
-    .replaceAll('{batchLarge}', () => batchText(state, subjectId, B.preinternet.batches[1]))
     .replaceAll('{ransom}', `$${Math.round(v.ransom ?? ransomFor(state)).toLocaleString('en-US')}`);
 }
 

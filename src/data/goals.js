@@ -1,7 +1,8 @@
 // Milestones shown in the Goals card. done(state, h) is checked every week and after every action;
 // h = { mrr, customers, leaders, ipoReady, desks, treeDone }. reward: { cash, brand } applied once; rewardText: the
 // same in short words ("+$5K, +2 brand"); trophy: shown on the shelf. progress(state, h), on count goals, returns { n, of }
-// for a progress bar, with n capped at of; h comes from goalHelpers in src/sim/goals.js.
+// for a progress bar, with n capped at of; h comes from goalHelpers in src/sim/goals.js. eraText: { [eraId]: { name, desc } }
+// replaces the name and desc while that era is current; read them through goalText in src/sim/goals.js.
 import { DOTCOM_GOALS } from './dotcom.js';
 import { WEB2_GOALS } from './web2.js';
 import { PREINTERNET_GOALS } from './preinternet.js';
@@ -38,6 +39,8 @@ export const GOALS = [
   {
     id: 'customers_1k', group: 'Growing', name: '1,000 customers', trophy: true,
     desc: 'A thousand people pay you money every month. Some of them even use the product.',
+    eraText: { preinternet: { name: '1,000 copies in use',
+      desc: 'A thousand copies installed on a thousand beige computers. Some of them even mailed back the registration card.' } },
     reward: { cash: 10000, brand: 2 }, done: (s, h) => h.customers >= 1000,
     progress: (s, h) => ({ n: Math.min(1000, h.customers), of: 1000 }),
   },

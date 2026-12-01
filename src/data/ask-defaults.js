@@ -18,6 +18,6 @@ export const ASK_DEFAULTS = {
   coffee_machine_broke: 1, coffee_wanted: 1, coffee_wanted_corner: 1, banner_company: 0, cover_sheets: 1, the_stapler: 1,
   efficiency_consultants: 2, printer_jam: 1, saturday_ask: 1, the_box: 1, oat_milk: 2, is_it_kielbasa: 2, tabs_or_spaces: 2,
   dotcom_ipo_frenzy: 0, dotcom_bust: 0, dotcom_y2k_oncall: 1,
-  pre_master_disk: 1, pre_cd_rom: 1, pre_first_order: 0, pre_sold_out: 0,
+  pre_cd_rom: 1,
   ai_interview_watch: 1, ai_interview_loop: 1,
 };

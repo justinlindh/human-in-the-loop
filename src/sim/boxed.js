@@ -14,8 +14,55 @@ export const newInventory = () => ({
   returnUnits: 0, salesHistory: [], grossSales: 0, retailerFees: 0, refunds: 0, manufacturingCost: 0,
   patchCost: 0, patches: 0, patchedVersion: 1, weeklyNet: 0, salesWeek: null,
   delivered: 0, buybackCost: 0, withdrawn: 0, buybackWeek: null, returnsSettled: false, master: null,
-  upgradeCarry: 0, soldOutAsked: false,
+  upgradeCarry: 0, unmet: false, soldOutWeek: null,
 });
+
+// A boxed product waiting on its first order: nothing in stock, nothing delivered, nothing on the way.
+export const awaitingFirstOrder = (p) => !!p.boxed && !p.boxed.stock && !p.boxed.delivered && !p.boxed.deliveries.length;
+
+// The launch event for a new product or version: boxed when it sells from stock, orderPending while it waits on
+// its first order (the launch card then offers the order buttons).
+export const launchEvent = (p) => ({ type: 'launch', productId: p.id, boxed: !!p.boxed, orderPending: awaitingFirstOrder(p) });
+
+// Live boxed products sold out with buyers still asking and nothing on the way (NEEDS YOU lists them).
+export const outOfStock = (state) => state.products
+  .filter(isOutOfStock).map((p) => p.id);
+// Had a delivery, no stock now, nothing on the way, and last week's demand above copies sold.
+function isOutOfStock(p) {
+  const inv = p.boxed;
+  return liveBox(p) && inv.delivered > 0 && !inv.stock && !inv.deliveries.length && !!inv.unmet;
+}
+
+// The gold master under the verify_masters policy, at a boxed launch: verify when it is on and affordable, else
+// ship on the deadline.
+export function applyMaster(ctx, p) {
+  const { state } = ctx;
+  if (state.policies.verify_masters && state.cash >= B.preinternet.verifyCost) {
+    p.boxed.master = 'verify';
+    state.cash -= B.preinternet.verifyCost;
+    p.stats.reliability += B.preinternet.verifyReliability;
+    p.baseHealth = Math.min(100, p.baseHealth + B.preinternet.verifyReliability);
+    p.health = Math.min(p.baseHealth, p.health + B.preinternet.verifyReliability);
+  } else {
+    p.boxed.master = 'rush';
+    state.cash += B.preinternet.rushCash;
+    bumpDebt(state, B.preinternet.rushDebt);
+  }
+}
+
+// When the player has not ordered: the smallest batch after firstOrderWeeks from launch, or after soldOutWeeks
+// sold out, with one Yak line. A batch the company cannot afford waits for a later week.
+export function boxedStep(ctx) {
+  const { state } = ctx;
+  const out = outOfStock(state);
+  for (const p of state.products.filter(liveBox)) {
+    const firstDue = awaitingFirstOrder(p) && state.week - p.launchedWeek >= B.preinternet.firstOrderWeeks;
+    const reorderDue = out.includes(p.id) && state.week - p.boxed.soldOutWeek >= B.preinternet.soldOutWeeks;
+    if (!firstDue && !reorderDue) continue;
+    if (!orderBatch(ctx, { productId: p.id, units: B.preinternet.batches[0] }, { quiet: true }).ok) continue;
+    emitChat(ctx, { channel: 'general', from: '@officebot', text: `Ops ordered ${p.boxed.deliveries.at(-1).units.toLocaleString('en-US')} copies of ${p.name}.` });
+  }
+}
 
 // The upgrade cycle: each week one installed copy in B.preinternet.upgradeWeeks ages out, and its owner is
 // back in the market for the new version (retail demand is the market's target less the installed base).
@@ -59,14 +106,8 @@ export function patchQuote(state, p) {
   return { cost, reason };
 }
 
-// A batch's price for a decision hint: "100 copies, $800".
-export function batchText(state, productId, requested) {
-  const q = batchQuote(state, state.products.find((x) => x.id === productId), requested);
-  return `${(q.units || requested).toLocaleString('en-US')} copies, $${q.cost.toLocaleString('en-US')}`;
-}
-
-// The orderBatch action, also what an order choice on a decision card runs.
-function orderBatch(ctx, { productId, units }) {
+// The orderBatch action. quiet: no toast (the team's own order, which posts its own Yak line).
+function orderBatch(ctx, { productId, units }, { quiet = false } = {}) {
   const { state } = ctx, p = state.products.find((x) => x.id === productId);
   const quote = batchQuote(state, p, units);
   if (quote.reason) return { ok: false, reason: quote.reason };
@@ -75,12 +116,11 @@ function orderBatch(ctx, { productId, units }) {
   p.boxed.unitsOrdered += quote.units;
   p.boxed.manufacturingCost += quote.cost;
   if (state.flags.preinternet?.cdCredit) state.flags.preinternet.cdCredit = false;
-  ctx.emit({ type: 'toast', tone: 'info', text: `${p.name}: ${quote.units} copies ordered. Delivery in ${B.preinternet.leadWeeks} playable weeks.` });
+  p.boxed.soldOutWeek = null;
+  if (!quiet) ctx.emit({ type: 'toast', tone: 'info', text: `${p.name}: ${quote.units} copies ordered. Delivery in ${B.preinternet.leadWeeks} playable weeks.` });
   return { ok: true };
 }
-registerAction('orderBatch', orderBatch);
-
-const orderSize = (choice) => (typeof choice === 'string' && choice.startsWith('order:') ? Number(choice.slice(6)) : null);
+registerAction('orderBatch', (ctx, payload) => orderBatch(ctx, payload));
 
 registerAction('mailPatch', (ctx, { productId }) => {
   const { state } = ctx, p = state.products.find((x) => x.id === productId);
@@ -99,7 +139,7 @@ export function sellBoxes(ctx, p, demand) {
   const { state } = ctx, inv = p.boxed;
   const deliveryWeek = state.week + 1;
   const due = inv.deliveries.filter((d) => d.dueWeek <= deliveryWeek);
-  for (const batch of due) { inv.stock += batch.units; inv.stockCost += batch.cost; inv.delivered += batch.units; inv.soldOutAsked = false; }
+  for (const batch of due) { inv.stock += batch.units; inv.stockCost += batch.cost; inv.delivered += batch.units; inv.soldOutWeek = null; }
   inv.deliveries = inv.deliveries.filter((d) => d.dueWeek > deliveryWeek);
   if (due.length && inv.buybackWeek === null) {
     inv.buybackWeek = deliveryWeek + B.preinternet.buybackDelayWeeks;
@@ -127,33 +167,20 @@ export function sellBoxes(ctx, p, demand) {
   if (sale?.week === state.week) sale.net += inv.weeklyNet;
   else inv.salesHistory.push({ week: state.week, net: inv.weeklyNet });
   p.customers = 0; p.mrr = 0;
-  // Sold out with buyers left and nothing on the way: ask about a reorder, once per sell-out.
-  if (!inv.stock && !inv.deliveries.length && inv.delivered > 0 && !inv.soldOutAsked && Math.floor(demand) > sold) {
-    inv.soldOutAsked = raiseDecision(ctx, 'pre_sold_out', p.id);
-  }
+  // Buyers this week that the shelf could not serve; soldOutWeek marks when the product first entered outOfStock.
+  inv.unmet = Math.floor(demand) > sold;
+  inv.soldOutWeek = isOutOfStock(p) ? inv.soldOutWeek ?? state.week : null;
 }
 
-export function preinternetChoiceReason(state, choice, productId) {
-  const p = state.products.find((x) => x.id === productId);
-  if (choice === 'verify' && liveBox(p) && !p.boxed.master && state.cash < B.preinternet.verifyCost) return 'Not enough cash';
+export function preinternetChoiceReason(state, choice) {
   if (choice === 'cd' && !state.flags.preinternet?.cdChoice && state.cash < B.preinternet.cdCost) return 'Not enough cash';
-  if (orderSize(choice)) return batchQuote(state, p, orderSize(choice)).reason;
   return null;
 }
 
 export function preinternetEffect(ctx, choice, productId) {
   const { state } = ctx, p = state.products.find((x) => x.id === productId);
   if (preinternetChoiceReason(state, choice, productId)) return;
-  if (orderSize(choice)) { orderBatch(ctx, { productId, units: orderSize(choice) }); return; }
-  if ((choice === 'verify' || choice === 'rush') && liveBox(p) && !p.boxed.master) {
-    p.boxed.master = choice;
-    if (choice === 'verify') {
-      state.cash -= B.preinternet.verifyCost;
-      p.stats.reliability += B.preinternet.verifyReliability;
-      p.baseHealth = Math.min(100, p.baseHealth + B.preinternet.verifyReliability);
-      p.health = Math.min(p.baseHealth, p.health + B.preinternet.verifyReliability);
-    } else { state.cash += B.preinternet.rushCash; bumpDebt(state, B.preinternet.rushDebt); }
-  } else if (choice === 'returns' && liveBox(p) && !p.boxed.returnsSettled) {
+  if (choice === 'returns' && liveBox(p) && !p.boxed.returnsSettled) {
     const inv = p.boxed, cost = Math.min(B.preinternet.buybackCap, inv.stockCost * B.preinternet.buybackShare);
     state.cash -= cost; inv.buybackCost += cost; inv.withdrawn += inv.stock;
     inv.stock = inv.stockCost = 0; inv.returnsSettled = true;
