@@ -371,6 +371,10 @@ export function eventsSystem(ctx) {
   const { state } = ctx;
   if (state.pendingDecision) return;
   if (B.pacing.askRates && !launchPause(state) && scriptedEvents(ctx)) return;
+  if (B.pacing.droughtRule && state.droughtPending) {
+    if (!launchPause(state)) droughtCard(ctx);
+    return;
+  }
   const rolled = chance(ctx.rng, eventChance());
   const held = state.flags.heldRolls ?? 0;
   // A roll that lands while a launch or unlock is keeping decisions waiting is held (up to heldRollsMax) and
@@ -389,11 +393,20 @@ export function eventsSystem(ctx) {
   const subjects = resolveSubjects(state, ev);
   const subjectId = subjects.length ? pick(ctx.rng, subjects).id : null;
   const p = cardChance(state, ev);
-  const quiet = p < 1 && !chance(ctx.rng, p);
-  // A drought turns the next event that would play out quietly into a card; gags marked quiet stay quiet.
-  const drought = quiet && B.pacing.droughtRule && state.droughtPending && ev.choices && !ev.quiet;
-  if (quiet && !drought) fireQuietly(ctx, ev, subjectId);
-  else if (fireEvent(ctx, ev, subjectId) && drought) state.droughtPending = false;
+  if (p < 1 && !chance(ctx.rng, p)) fireQuietly(ctx, ev, subjectId);
+  else fireEvent(ctx, ev, subjectId);
+}
+
+// A pending drought skips the weekly roll: it raises a card from the events that ask something (gags marked
+// quiet left out), and with none ready the flag waits for next week.
+function droughtCard(ctx) {
+  const { state } = ctx;
+  const pool = eligibleEvents(state).filter((ev) => ev.choices && !ev.quiet);
+  if (!pool.length) return;
+  const ev = weighted(ctx.rng, pool, (e) => e.weight);
+  const subjects = resolveSubjects(state, ev);
+  const subjectId = subjects.length ? pick(ctx.rng, subjects).id : null;
+  if (fireEvent(ctx, ev, subjectId)) state.droughtPending = false;
 }
 
 registerSystem('events', eventsSystem, 70);

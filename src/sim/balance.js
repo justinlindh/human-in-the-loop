@@ -265,8 +265,8 @@ export const B = {
   // staleWeeks no longer fits and is dropped. At most queueCap non-emergency asks wait; a new one past that
   // sends the least pressing, oldest one to its default at once. Under B.pacing.shownExpiry a Yak prompt or
   // letter on screen closes after openExpiry seconds of running play (expireOpen).
-  // Under B.pacing.droughtRule, `drought` seconds of running play with no ask presented turn the next quiet
-  // event into a card; bots stand in botDroughtWeeks for it (240 s at 8 s a week). An emergency that follows
+  // Under B.pacing.droughtRule, `drought` seconds of running play with no ask presented raise a card the next
+  // week an event can come up; bots stand in botDroughtWeeks for it (240 s at 8 s a week). An emergency that follows
   // another waits emergencyGapShare of the fast gap after the first was presented.
   attention: {
     gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25, watchWindow: 600, watchStretch: 180, yakGap: 20,
