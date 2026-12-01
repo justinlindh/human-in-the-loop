@@ -37,11 +37,14 @@ export function createFrameClock({ step = LOGIC_STEP, maxCatchup = MAX_CATCHUP }
   };
 }
 
-// Frames the game runs a second at most, whatever the display's refresh or the browser's vsync setting.
+// Frames the game aims to run a second on a faster display, and the most it runs where the callbacks
+// show no display refresh (they arrive unevenly, or faster than any display, as with vsync off).
 export const FRAME_CAP = 60;
-// Frames the scene draws a second while its picture holds still: paused, or a menu or card over it.
-// Ambient scenery still moves then, so this stays high enough to look smooth.
+// Frames the scene aims to draw a second while its picture holds still: paused, or a menu or card over
+// it. Ambient scenery still moves then, so this stays high enough to look smooth.
 export const IDLE_CAP = 30;
+// The fastest callback rate taken for a display's refresh.
+export const MAX_REFRESH = 500;
 // Seconds after the player's last input during which the scene draws at FRAME_CAP: the camera eases on.
 export const INPUT_GRACE = 1.5;
 // A frame gate's tolerances, in intervals of its cap: how early a callback may arrive and still count
@@ -51,6 +54,15 @@ const EARLY = 0.25;
 const CARRY = 0.5;
 const AT_CAP = 0.9;
 const GAP_WEIGHT = 0.05;
+// The refresh meter: the gaps in one reading, the share of them that must sit near their median for
+// the callbacks to count as a display's, and how near that is, as a share of the median.
+const METER_GAPS = 60;
+const METER_STEADY = 0.9;
+const METER_NEAR = 0.15;
+// How early, in refreshes, a callback may arrive and still be the next game frame on a metered display.
+const REFRESH_EARLY = 0.4;
+// Leeway for a metered rate that reads just under a whole multiple.
+const ROUNDING = 0.05;
 
 // Whether the frame caps apply. They hold everywhere, automated browsers included; only ?framecap=off
 // in the address lifts them.
@@ -76,6 +88,66 @@ export function createFrameGate(fps) {
       // The carry is bounded, so a long pause earns no burst afterwards.
       if (due) credit = Math.min(Math.max(credit - 1, -EARLY), CARRY);
       return due;
+    },
+  };
+}
+
+// Reads the display's refresh from the times of the frame callbacks, a reading every METER_GAPS gaps.
+// `hz` is null until a reading is steady and no faster than MAX_REFRESH. `rate` is the last reading's
+// typical callbacks a second, steady or not (0 before the first).
+export function createRefreshMeter() {
+  const gaps = [];
+  let last = null;
+  let hz = null;
+  let rate = 0;
+  return {
+    see(now) {
+      if (last !== null && now > last) gaps.push(now - last);
+      last = now;
+      if (gaps.length < METER_GAPS) return;
+      const median = [...gaps].sort((a, b) => a - b)[METER_GAPS >> 1];
+      const near = gaps.filter((g) => Math.abs(g - median) <= median * METER_NEAR);
+      rate = 1000 / median;
+      hz = near.length >= METER_GAPS * METER_STEADY && rate <= MAX_REFRESH
+        ? (1000 * near.length) / near.reduce((sum, g) => sum + g, 0)
+        : null;
+      gaps.length = 0;
+    },
+    get hz() { return hz; },
+    get rate() { return rate; },
+  };
+}
+
+// Refreshes per game frame on a display of `hz`: the most that still gives about FRAME_CAP frames a
+// second or more, so frames are evenly spaced. A display under twice FRAME_CAP runs every refresh.
+export const refreshStride = (hz) => Math.max(1, Math.floor(hz / FRAME_CAP + ROUNDING));
+
+// Decides which frame callbacks are game frames (`due`, offered every callback) and which of those
+// draw the scene (`draws`, asked once per game frame). On a metered display a game frame comes every
+// refreshStride refreshes; otherwise at most FRAME_CAP a second. A still picture draws every few game
+// frames, about IDLE_CAP a second.
+export function createFramePacer() {
+  const meter = createRefreshMeter();
+  const unmetered = createFrameGate(FRAME_CAP);
+  let passed = null;
+  let sinceDraw = Infinity;
+  return {
+    due(now) {
+      meter.see(now);
+      const spaced = unmetered.due(now);
+      const { hz } = meter;
+      const due = hz === null ? spaced
+        : passed === null || now - passed >= ((refreshStride(hz) - REFRESH_EARLY) * 1000) / hz;
+      if (due) passed = now;
+      return due;
+    },
+    draws(still) {
+      const { hz, rate } = meter;
+      const frames = hz === null ? Math.min(FRAME_CAP, rate || FRAME_CAP) : hz / refreshStride(hz);
+      sinceDraw++;
+      const draw = !still || sinceDraw >= Math.max(1, Math.round(frames / IDLE_CAP + ROUNDING));
+      if (draw) sinceDraw = 0;
+      return draw;
     },
   };
 }

@@ -1,6 +1,6 @@
 import { createYakPacer } from './yak-pacing.js';
 import { createMockSim } from './dev/mockSim.js';
-import { createPacer, createFrameClock, createAttention, createFrameGate, frameCapOn, MAX_CATCHUP, MAX_STEP, FRAME_CAP, IDLE_CAP, INPUT_GRACE } from './pacing.js';
+import { createPacer, createFrameClock, createAttention, createFramePacer, frameCapOn, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
 import { B } from './sim/balance.js';
 import { autoQuality, deviceTraits, glRendererName } from './quality.js';
 import { registerPwa } from './dev/pwa.js';
@@ -292,11 +292,11 @@ async function boot() {
   let drawCount = 0;
   let frozen = false;
 
-  // The frame caps (pacing.js): at most FRAME_CAP frames a second, and the scene draws at IDLE_CAP
-  // while its picture holds still. The clocks step by wall time, so neither changes game time.
+  // The frame caps (pacing.js): game frames spaced by the display's refresh, at most FRAME_CAP a
+  // second where none shows, and the scene drawn about IDLE_CAP a second while its picture holds
+  // still. The clocks step by wall time, so neither changes game time.
   const capped = frameCapOn(params.get('framecap'));
-  const frameGate = createFrameGate(FRAME_CAP);
-  const idleGate = createFrameGate(IDLE_CAP);
+  const framePacer = createFramePacer();
   let inputAt = -Infinity;
   const noteInput = () => { inputAt = performance.now(); };
   // A resize counts too: it clears the canvas, so the next frame draws.
@@ -411,7 +411,7 @@ async function boot() {
     return n;
   }
   function frame(now) {
-    if (capped && !frameGate.due(now)) { requestAnimationFrame(frame); return; }
+    if (capped && !framePacer.due(now)) { requestAnimationFrame(frame); return; }
     frameCount++;
     const real = (now - last) / 1000;
     last = now;
@@ -422,7 +422,7 @@ async function boot() {
     renderer?.setPaused?.(frozen);
     if (renderer) {
       const still = capped && frozen && !sceneMoving(held) && now - inputAt > INPUT_GRACE * 1000;
-      if (!still || idleGate.due(now)) {
+      if (framePacer.draws(still)) {
         drawCount++;
         renderer.setTimeOfDay(forcedTime === 'night' ? 0.95 : forcedTime === 'day' ? 0.45 : dayClock);
         renderer.sync(sim.state);
