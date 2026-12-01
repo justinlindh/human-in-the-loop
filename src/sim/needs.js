@@ -11,7 +11,7 @@ import { boxAnnualSales, boxProductAnnualSales } from './boxed.js';
 // weakProducts: live products under B.needsYou.health health that hold at least B.needsYou.revenueShare of
 //   revenue, lowest health first, so a sick side product nobody pays for stays off the tray. A subscription
 //   product's share is its MRR over total MRR; a boxed product's (its mrr is 0) is its trailing-year net sales
-//   over every live boxed product's. A sole product with no revenue yet still counts;
+//   over every live boxed product's. With no revenue of its kind at all, every sick product counts;
 // noMaintenance: live products need upkeep that automation doesn't cover, and nobody present is on maintenance.
 export function needsSignals(state) {
   const T = B.needsYou;

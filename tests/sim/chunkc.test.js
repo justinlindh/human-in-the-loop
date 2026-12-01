@@ -78,6 +78,8 @@ describe('the AI Summit', () => {
 describe('the new Saasies', () => {
   it('Best AI Feature goes to the best AI product once AI is a thing', () => {
     const s = aiCompany();
+    s.products.find((p) => p.name === 'Draftly').score = 9;
+    s.products.find((p) => p.name === 'Draftly').angle = 'web';
     atWeekOfYear(s, 6, 50);
     expect(awards(run(s))).toContain('Best AI Feature: Summarizzle');
     const c = classicGame();

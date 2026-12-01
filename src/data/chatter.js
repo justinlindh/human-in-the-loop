@@ -26,6 +26,9 @@ export const CHATTER = {
     'Moved a ticket from left to right. Big day.',
     'The robot did my task. I made coffee.',
     'Reviewed 40 PRs. Understood 6.',
+    'Throughput at 900 a minute. Then I fed a belt into itself.',
+    'Not slacking. Studying supply chains. In Throughput.',
+    'Throughput tip: never let the boss see the red belt.',
   ],
   burnout: [
     '{product} is on fire and so am I.',
@@ -90,6 +93,9 @@ export const CHATTER = {
     'Found a cool paper. Reading it instead of working.',
     'Just watering the office plant. It is thriving.',
     'Waiting for the next project like a golden retriever.',
+    'My Throughput factory ships more than this company does.',
+    'Idle hands, busy belts. Throughput is a lifestyle.',
+    "No project yet, so I'm redesigning my Throughput factory.",
   ],
   overseer: [
     'The agent wrote a poem instead of a migration. Nice.',
