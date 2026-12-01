@@ -140,9 +140,9 @@ export const B = {
   reactions: { routineChance: 0.3, routineSecond: 0.25, replyChance: 0.12, pileOnChance: 0.012, pileOnMin: 6, pileOnMax: 10 },
   // Advisors (#808): runway tiers in weeks, debt tiers, the share of team knowledge one person holds, weeks
   // before an unused policy is worth a word (and for how long), how long a new era is, and how rarely an urgent line is pushed unprompted.
-  // NEEDS YOU warnings (#2034): runway at runwayWeeks or fewer, a live product under `health` health or
-  // `uptime` uptime. Uptime runs from B.uptimeFloor at 0 health to 1 at 100, so its line trips well before health's.
-  needsYou: { runwayWeeks: 8, health: 40, uptime: 0.9 },
+  // NEEDS YOU warnings: runway at runwayWeeks or fewer, a live product under `health` health that carries
+  // at least `mrrShare` of current MRR.
+  needsYou: { runwayWeeks: 8, health: 30, mrrShare: 0.1 },
   advisorsEnabled: true,
   advisor: {
     runwayWeeks: [12, 8, 4], burnoutShareUrgent: 1 / 3, debt: [30, 50, 70], busFactorMinHolders: 3, busFactorShare: [0.4, 0.55],

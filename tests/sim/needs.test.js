@@ -15,7 +15,7 @@ function burning() {
 
 describe('issue #2034: NEEDS YOU thresholds', () => {
   it('the thresholds are tunables in balance.js', () => {
-    expect(B.needsYou).toEqual({ runwayWeeks: 8, health: 40, uptime: 0.9 });
+    expect(B.needsYou).toEqual({ runwayWeeks: 8, health: 30, mrrShare: 0.1 });
   });
 
   it('runway: weeks of cash at this burn, low at B.needsYou.runwayWeeks or fewer', () => {
@@ -38,18 +38,26 @@ describe('issue #2034: NEEDS YOU thresholds', () => {
     expect(needsSignals(s)).toMatchObject({ runwayWeeks: null, lowRunway: false });
   });
 
-  it('weak products: live products under B.needsYou.health health or under B.needsYou.uptime uptime, worst first', () => {
+  it('weak products: live products under B.needsYou.health health carrying at least B.needsYou.mrrShare of MRR, worst first', () => {
     const s = burning();
-    const fine = addProduct(s, { health: 90, uptime: 0.95 });
-    const sick = addProduct(s, { health: 39, uptime: 0.7 });
-    const flaky = addProduct(s, { health: 70, uptime: 0.85 });
-    addProduct(s, { health: 10, uptime: 0.1, killed: true });
-    const weak = needsSignals(s).weakProducts;
-    expect(weak).toEqual([
-      { productId: sick.id, health: 39, uptime: 0.7, lowHealth: true, lowUptime: true },
-      { productId: flaky.id, health: 70, uptime: 0.85, lowHealth: false, lowUptime: true },
+    const fine = addProduct(s, { health: 90, uptime: 0.95, mrr: 5000 });
+    const sick = addProduct(s, { health: 29, uptime: 0.7, mrr: 2000 });
+    const sicker = addProduct(s, { health: 12, uptime: 0.4, mrr: 1000 });
+    const borderline = addProduct(s, { health: 30, uptime: 0.75, mrr: 1000 });
+    const tiny = addProduct(s, { health: 5, uptime: 0.2, mrr: 900 });
+    addProduct(s, { health: 10, uptime: 0.1, mrr: 5000, killed: true });
+    // Live MRR is 9900, so 990 is the floor: the 900 one is too small to bring the founder over.
+    expect(needsSignals(s).weakProducts).toEqual([
+      { productId: sicker.id, health: 12, mrr: 1000 },
+      { productId: sick.id, health: 29, mrr: 2000 },
     ]);
-    expect(weak.some((w) => w.productId === fine.id)).toBe(false);
+    for (const p of [fine, borderline, tiny]) expect(needsSignals(s).weakProducts.some((w) => w.productId === p.id)).toBe(false);
+  });
+
+  it('a lone product with no revenue yet still counts when it is sick', () => {
+    const s = burning();
+    const p = addProduct(s, { health: 20, mrr: 0 });
+    expect(needsSignals(s).weakProducts).toEqual([{ productId: p.id, health: 20, mrr: 0 }]);
   });
 
   it('nobody on maintenance: live products, a maintenance shortfall, and nobody present assigned to it', () => {
