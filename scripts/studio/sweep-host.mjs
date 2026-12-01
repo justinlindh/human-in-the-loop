@@ -35,10 +35,10 @@ async function engineMeasure() {
 }
 
 // One scene: the runtime, and the globals a page would hold.
-async function open({ state, mock, era, quality }) {
+async function open({ state, mock, era, quality, packs }) {
   mapped || mapAbsolutePaths();
   globalThis.__sweepMeasure ??= await engineMeasure();
-  const rt = await createRuntime({ state, mock, era, quality });
+  const rt = await createRuntime({ state, mock, era, quality, packs });
   const { R, S } = rt;
   // There is nothing to draw on: a render refreshes the scene and skips the draw.
   const render = R.render.bind(R);
@@ -104,7 +104,7 @@ async function feedEvents(R, S, game) {
 // `mock` and `era` name the scene when the report's name for it differs (`floor@dotcom`).
 export async function hostMock({ name, mock, era, quality, ...options }) {
   const { sampleMock } = await import('../../blender/checks/sample.js');
-  await open({ mock: mock ?? name, era, quality });
+  await open({ mock: mock ?? name, era, quality, packs: options.packs });
   return sampleMock({ name, ...options, crops: 0 });
 }
 
@@ -121,7 +121,7 @@ async function hostLoadedPinned({ file, ...options }) {
   const { sampleLoaded } = await import('../../blender/checks/sample.js');
   const { dispatch } = await import('../../src/sim/index.js');
   const state = await resolveState({ snapshot: file });
-  const { R, S, game } = await open({ state });
+  const { R, S, game } = await open({ state, packs: options.packs });
   await feedEvents(R, S, game);
   game.dispatch = (action) => { const res = dispatch(S, action); game.emit(res.events, true); return res; };
   return sampleLoaded({ ...options, crops: 0 });
@@ -137,7 +137,7 @@ async function hostSeedPinned({ seed, ...options }) {
   const { sampleSeed } = await import('../../blender/checks/sample.js');
   const { tick } = await import('../../src/sim/index.js');
   const state = await resolveState({ seed, week: 0 });
-  const { R, S, game } = await open({ state });
+  const { R, S, game } = await open({ state, packs: options.packs });
   await feedEvents(R, S, game);
   game.tickN = (n) => { for (let i = 0; i < n; i++) game.emit(tick(S)); };
   // The sampler reports its week on the console for a browser run's time limit; here it is noise.

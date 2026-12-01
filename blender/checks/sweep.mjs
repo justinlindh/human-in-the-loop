@@ -7,6 +7,8 @@
 //                                            and every item against its sim footprint
 //   node blender/checks/sweep.mjs --full     every mock for longer, several seeds, sampled often
 //   options: --seeds 1,2,3|none  --mocks floor,hq|none  --out <dir>  --timeout <s>  --gpu
+//            --packs a,b|none  found every state the run plays with these theme packs, in place of its own
+//                     (report.json carries them, so a replay plays them too)
 //            --browser  run the samplers in a browser instead of on the studio engine (the default;
 //                     the engine run adds a small browser step for the screen and tooltip checks,
 //                     --no-screen skips it)
@@ -55,7 +57,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, cpSy
 import { dirname, resolve, join, basename } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { planReplay, mentions, isWorse, unknownMocks, SEED_PLAY } from './sweep-plan.js';
+import { planReplay, mentions, isWorse, unknownMocks, packsQuery, SEED_PLAY } from './sweep-plan.js';
 import { createWorktree } from '../../scripts/tools/worktree.mjs';
 import { graphBase, graphOutput, graphPassedAt, recordGraphPass, requestedFiles } from './cache.mjs';
 import { checkoutOf } from './checkout.mjs';
@@ -109,24 +111,47 @@ const whole = (flag, v) => {
   return Number(v);
 };
 if (opt('seeds')) M.seeds = list(opt('seeds')).map((s) => whole('seeds', s));
-// A name the game lacks would play as some other office and read as clean. The names come from the
-// checkout's game code, read in a process of its own: the engine hooks the game's modules as it loads
-// them, so none may be loaded here first. A checkout that exports no scenario list is taken as asked.
-const checkMocks = (names) => {
+// A name the game lacks would play as some other office, or dress nothing, and read as clean. The names
+// come from the checkout's game code, read in a process of its own: the engine hooks the game's modules as
+// it loads them, so none may be loaded here first. A checkout that exports no such list is taken as asked.
+const gameNames = (flag) => {
   const at = (file) => JSON.stringify(new URL(`../../src/${file}`, import.meta.url).href);
-  const code = `const { MOCK_SCENARIOS: mocks } = await import(${at('dev/mockSim.js')});
-    const { ERA_IDS = [] } = await import(${at('data/eras.js')}).catch(() => ({}));
-    const { EARLY_ORDER = [] } = await import(${at('data/early-eras.js')}).catch(() => ({}));
-    console.log(JSON.stringify({ mocks, eras: [...EARLY_ORDER, ...ERA_IDS] }));`;
-  let known;
-  try { known = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' })); } catch { console.error('sweep: cannot read the mock names from src/'); process.exit(2); }
+  const code = `const read = (url) => import(url).catch(() => ({}));
+    const { MOCK_SCENARIOS: mocks } = await read(${at('dev/mockSim.js')});
+    const { ERA_IDS = [] } = await read(${at('data/eras.js')});
+    const { EARLY_ORDER = [] } = await read(${at('data/early-eras.js')});
+    const { BASE_PACKS, EARNED_PACKS = [] } = await read(${at('render/packs.js')});
+    console.log(JSON.stringify({ mocks, eras: [...EARLY_ORDER, ...ERA_IDS], packs: BASE_PACKS && [...BASE_PACKS, ...EARNED_PACKS] }));`;
+  try { return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' })); } catch { console.error(`sweep: cannot read the ${flag} names from src/`); process.exit(2); }
+};
+const quoted = (names) => names.map((b) => `"${b}"`).join(', ');
+const checkMocks = (names) => {
+  const known = gameNames('--mocks');
   if (!known.mocks) return;
   const bad = unknownMocks(names, known.mocks, known.eras);
   if (!bad.length) return;
-  console.error(`sweep: --mocks has no ${bad.map((b) => `"${b}"`).join(', ')}. A mock is <scenario> or <scenario>@<era>, or --mocks none.\n  scenarios: ${known.mocks.join(', ')}\n  eras: ${known.eras.join(', ')}`);
+  console.error(`sweep: --mocks has no ${quoted(bad)}. A mock is <scenario> or <scenario>@<era>, or --mocks none.\n  scenarios: ${known.mocks.join(', ')}\n  eras: ${known.eras.join(', ')}`);
   process.exit(2);
 };
 if (opt('mocks')) checkMocks(M.mocks = list(opt('mocks')));
+const checkPacks = (names) => {
+  // The control of an --against run plays the run's list: a pack its code lacks dresses nothing there.
+  if (process.env.HITL_SWEEP_CONTROL) return;
+  const { packs } = gameNames('--packs');
+  if (!packs) { console.log('sweep: this checkout names no theme packs (src/render/packs.js), so --packs only sets state.founding.packs'); return; }
+  const bad = names.filter((name) => !packs.includes(name));
+  if (!bad.length) return;
+  console.error(`sweep: --packs has no ${quoted(bad)}. It takes a comma list of theme packs, or none.\n  packs: ${packs.join(', ')}`);
+  process.exit(2);
+};
+// `--packs a,b` founds every state the run plays with those theme packs, in place of its own; a replayed
+// report brings the packs it was made with.
+if (argv.includes('--packs')) {
+  const value = opt('packs');
+  if (!value || value.startsWith('--')) { console.error('sweep: --packs wants a comma list of theme packs, or none'); process.exit(2); }
+  checkPacks(M.packs = list(value));
+} else if (replayed?.packs) M.packs = replayed.packs;
+const pagePacks = packsQuery(M.packs);
 if (opt('seed-limit')) M.seedLimit = whole('seed-limit', opt('seed-limit'));
 // A replay checks the states the report names and nothing else; a scoped run keeps to the mock that
 // holds the footprint pass.
@@ -199,7 +224,7 @@ async function startControl(spec) {
     if (!drop.has(argv[i])) args.push(argv[i]);
   }
   const out = join(wt.tmp, 'out');
-  const { child, done } = wt.spawn(process.execPath, [join(wt.path, 'blender/checks/sweep.mjs'), ...args, '--out', out], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const { child, done } = wt.spawn(process.execPath, [join(wt.path, 'blender/checks/sweep.mjs'), ...args, '--out', out], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HITL_SWEEP_CONTROL: '1' } });
   reap({ group: child.pid });
   return { label: asRoot ? spec.split('/').pop() : spec, rev: rev.slice(0, 8), out, wt, done };
 }
@@ -312,7 +337,7 @@ async function browserSeeds() {
     if (seedRun.stop) break;
     const HS = seedRun.harness = await startHarness();
     if (seedRun.stop) { await HS.close(); break; }
-    const { page, errors: e } = await HS.openScene(`quality=low&seed=${seed}`, { width: 1600, height: 1000 });
+    const { page, errors: e } = await HS.openScene(`quality=low&seed=${seed}${pagePacks}`, { width: 1600, height: 1000 });
     // The seed plays with the index's pacing switches, so its decisions open on the tick that raises them.
     await indexPlay.pinIndexPacing?.(page);
     let week = 0;
@@ -321,7 +346,7 @@ async function browserSeeds() {
     let limit;
     const r = await Promise.race([
       page.evaluate(async (o) => (await import('/blender/checks/sample.js')).sampleSeed(o),
-        { seed, weeks: M.weeks, every: M.every, seconds: M.seconds, stagedSeconds: M.stagedSeconds, maxStaged: M.maxStaged, step: M.step, known, worst: acceptedWorst, cropAll, item, only: plan?.seeds[seed] ?? null, screenOnly }),
+        { seed, weeks: M.weeks, every: M.every, seconds: M.seconds, stagedSeconds: M.stagedSeconds, maxStaged: M.maxStaged, step: M.step, known, worst: acceptedWorst, cropAll, item, only: plan?.seeds[seed] ?? null, screenOnly, packs: M.packs }),
       new Promise((res) => { limit = setTimeout(() => res(null), M.seedLimit * 1000); }),
     ]);
     clearTimeout(limit);
@@ -351,8 +376,8 @@ const seedsDone = engine ? null : browserSeeds().then((out) => ({ out }), (err) 
 try {
   for (const name of M.mocks) {
     const [mock, era] = name.split('@');
-    const o = { name, seconds: M.mockSeconds, every: M.step, known, worst: acceptedWorst, cropAll, item, propDesks: M.propMocks.includes(name) ? M.propDesks : 0, moments: M.momentMocks.includes(name) ? M.moments : null, grid: M.gridMocks.includes(name), screenOnly };
-    const { page, errors: e } = engine ? { page: null, errors: [] } : await H.openScene(`quality=${era ? 'medium' : 'low'}&mock=${mock}${era ? `&eras&eraArt=${era}` : ''}`, { width: 1600, height: 1000 });
+    const o = { name, seconds: M.mockSeconds, every: M.step, known, worst: acceptedWorst, cropAll, item, propDesks: M.propMocks.includes(name) ? M.propDesks : 0, moments: M.momentMocks.includes(name) ? M.moments : null, grid: M.gridMocks.includes(name), screenOnly, packs: M.packs };
+    const { page, errors: e } = engine ? { page: null, errors: [] } : await H.openScene(`quality=${era ? 'medium' : 'low'}&mock=${mock}${era ? `&eras&eraArt=${era}` : ''}${pagePacks}`, { width: 1600, height: 1000 });
     // An era scene runs at Medium, where the street's cars and bikes are built (Low leaves them out).
     const r = engine ? await host.hostMock({ ...o, mock, era, ...(era ? { quality: 'medium' } : {}) }) : await page.evaluate(async (o2) => (await import('/blender/checks/sample.js')).sampleMock(o2), o);
     const vs = r.violations;
@@ -369,8 +394,8 @@ try {
     const target = target_({ event: query });
     const row = target.row;
     const label = `event:${row.id}:s${row.seed}${row.bot}w${row.week}`;
-    const o = { label, open: M.stagedSeconds, after: 8, every: M.step, choice: row.choice, known, worst: acceptedWorst, cropAll, item, screenOnly };
-    const { page, errors: e } = engine ? { page: null, errors: [] } : await openAt(H, target, { width: 1600, height: 1000, quality: 'low' });
+    const o = { label, open: M.stagedSeconds, after: 8, every: M.step, choice: row.choice, known, worst: acceptedWorst, cropAll, item, screenOnly, packs: M.packs };
+    const { page, errors: e } = engine ? { page: null, errors: [] } : await openAt(H, target, { width: 1600, height: 1000, quality: 'low', query: pagePacks });
     const r = engine ? await host.hostLoaded({ file: target.file, ...o }) : await page.evaluate(async (o2) => (await import('/blender/checks/sample.js')).sampleLoaded(o2), o);
     found.push(...r.violations);
     windows.push(...r.windows.map((w) => ({ ...w, query })));
@@ -383,8 +408,8 @@ try {
   for (const file of (opt('snapshots') ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
     const target = target_({ snapshot: file });
     const label = `snap:${basename(file).replace(/\.json(\.gz)?$/, '')}`;
-    const o = { label, open: M.stagedSeconds, after: 8, every: M.step, choice: null, known, cropAll, item, screenOnly };
-    const { page, errors: e } = engine ? { page: null, errors: [] } : await openAt(H, target, { width: 1600, height: 1000, quality: 'low' });
+    const o = { label, open: M.stagedSeconds, after: 8, every: M.step, choice: null, known, cropAll, item, screenOnly, packs: M.packs };
+    const { page, errors: e } = engine ? { page: null, errors: [] } : await openAt(H, target, { width: 1600, height: 1000, quality: 'low', query: pagePacks });
     const r = engine ? await host.hostLoaded({ file: target.file, ...o }) : await page.evaluate(async (o2) => (await import('/blender/checks/sample.js')).sampleLoaded(o2), o);
     found.push(...r.violations);
     windows.push(...r.windows.map((w) => ({ ...w, snapshot: basename(file) })));
@@ -398,7 +423,7 @@ try {
     // time limit cuts a seed short; the seed limit applies to browser runs.
     for (const seed of M.seeds) {
       const s0 = wall();
-      const r = await seedInChild({ seed, weeks: M.weeks, every: M.every, seconds: M.seconds, stagedSeconds: M.stagedSeconds, maxStaged: M.maxStaged, step: M.step, known, worst: acceptedWorst, cropAll, item, only: plan?.seeds[seed] ?? null }, { reap: (group) => reap({ group }) });
+      const r = await seedInChild({ seed, weeks: M.weeks, every: M.every, seconds: M.seconds, stagedSeconds: M.stagedSeconds, maxStaged: M.maxStaged, step: M.step, known, worst: acceptedWorst, cropAll, item, only: plan?.seeds[seed] ?? null, packs: M.packs }, { reap: (group) => reap({ group }) });
       for (const f of r.loaded) globalThis.__hitlLoaded?.add(f);
       found.push(...r.violations);
       windows.push(...r.windows);
@@ -485,7 +510,7 @@ for (const v of all) {
 // status: baseline, new (fails), or advisory (new, seen only in seeded games, fast mode). Every
 // check measures render output, so art owns what it finds.
 const status = (v) => (fresh.includes(v) ? 'new' : advisory.includes(v) ? 'advisory' : 'baseline');
-writeFileSync(`${outDir}/report.json`, JSON.stringify({ mode: full ? 'full' : (replayed?.mode ?? 'fast'), checkout, windows, violations: all.map(({ crop, ...v }) => ({ ...v, status: status(v), owner: 'art' })), ...(screenLoads ? { loaded: requestedFiles(requested) } : {}) }, null, 1));
+writeFileSync(`${outDir}/report.json`, JSON.stringify({ mode: full ? 'full' : (replayed?.mode ?? 'fast'), ...(M.packs ? { packs: M.packs } : {}), checkout, windows, violations: all.map(({ crop, ...v }) => ({ ...v, status: status(v), owner: 'art' })), ...(screenLoads ? { loaded: requestedFiles(requested) } : {}) }, null, 1));
 // The same as a markdown table, for a PR comment (crops are named by file, not path).
 const md = ['| check | what | value (m, or share on screen) | state | t (s) | status | crop |', '|---|---|---|---|---|---|---|'];
 for (const v of all) md.push(`| ${v.check} | ${v.detail ?? `${v.a} ~ ${v.b}`} | ${v.value} | ${v.state} | ${v.t} | ${refKeys.includes(v.key) && !worse(v) ? (controlReport ? 'control' : 'baseline') : 'NEW'} | ${v.crop ? `${v.key.replace(/[^a-z0-9_-]+/gi, '_')}.png` : ''} |`);

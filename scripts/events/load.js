@@ -5,10 +5,10 @@
 //     snapshot  a snapshot path (as find.js prints it)
 //     event     a find query ("printer_jam --choice 0 --stage floor"); the first match with a snapshot.
 //               Without an index for this sim code, one is built first.
-//   openAt(H, target, { width, height, quality }) -> { page, errors, row, state: { week, pending } }
+//   openAt(H, target, { width, height, quality, query }) -> { page, errors, row, state: { week, pending } }
 //     H is a started harness (blender/checks/harness.mjs). The page loads the snapshot through the
 //     game's own save and continueGame, so it is the same state a player loading that save would see,
-//     decision open and prop staged. It is not stepped yet.
+//     decision open and prop staged. It is not stepped yet. query: more URL parameters (`&packs=a`).
 import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { gunzipSync } from 'node:zlib';
@@ -77,8 +77,8 @@ export async function applySnapshot(page, file) {
   return { week: res.week, pending: res.pending };
 }
 
-export async function openAt(H, target, { width = 1280, height = 800, quality = 'medium', slot = 0 } = {}) {
-  const { page, errors } = await H.openScene(`quality=${quality}`, { width, height, slot });
+export async function openAt(H, target, { width = 1280, height = 800, quality = 'medium', slot = 0, query = '' } = {}) {
+  const { page, errors } = await H.openScene(`quality=${quality}${query}`, { width, height, slot });
   const state = await applySnapshot(page, target.file);
   return { page, errors, row: target.row, state };
 }

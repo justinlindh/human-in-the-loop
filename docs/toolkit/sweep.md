@@ -1,5 +1,5 @@
 ---
-tool: `blender/checks/sweep.mjs [--full] [--browser] [--no-screen] [--gpu] [--item <id>] [--replay <report.json>] [--against <root|ref>]`
+tool: `blender/checks/sweep.mjs [--full] [--browser] [--no-screen] [--gpu] [--item <id>] [--packs a,b|none] [--replay <report.json>] [--against <root|ref>]`
 section: render
 covers: blender/checks/sweep.mjs blender/checks/sweep-seed.mjs blender/checks/sweep-plan.js blender/checks/checkout.mjs scripts/studio/sweep-host.mjs scripts/studio/sweep-parity.mjs tests/tools/sweep-engine.test.js tests/tools/sweep-seed.test.js tests/tools/sweep-yak.test.js src/main.js
 ---
@@ -8,6 +8,8 @@ The scene integrity sweep: walks every mock and bot-played seeded games (every f
 A pair whose vertices sit under the tolerance but whose surfaces cross is measured by the crossing curve too (a thin surface such as a desk top or whiteboard through a head has no vertex inside it): it counts when the curve spans at least half of the smaller mesh and the smaller mesh has points on both sides of the other, and its depth reads as half the curve's extent. A thing only sunk into a surface is not counted. `tests/tools/intersect-thin.test.js` plants a slab of 1, 3, 6, 12 and 25 cm through a head-sized sphere.
 
 Saved states from a `find.js --where` scan, which the index doesn't hold so `--moments` can't name them: `--snapshots a.json.gz,b.json.gz` (each match's `snapshotFile` from `--json`) loads each one and plays it as a moment (16 s, plus 8 s after any decision), labelled `snap:<name>`; findings count as seed findings. With `--seeds none --mocks none` it checks only those states. The office robot is one of the bodies checked, against everything but its own dock.
+
+`--packs incident_room,throwback` founds every state the run plays (mocks, moments, snapshots and seeded games) with those theme packs, so the dressing a pack adds is built and checked. The list replaces the state's own `founding.packs`, as `createGame({ packs })` does, so name the base packs too where their content matters; `--packs none` turns every pack off. The page checks and an `--against` control get the same list (the control does not refuse a pack its code lacks), `report.json` carries it, and `--replay` and `dump.mjs --sweep-row` play that report's packs (`--packs` on a replay overrides them). A name the checkout's game code (`src/render/packs.js`) does not list ends the run with exit 2 and the valid ones, before anything plays; a checkout with no such list takes the names as asked and says so. Pack dressing that waits on state a scene lacks (a dead rival, an ops item) still needs a scene that has it.
 
 The moments pass also plays dog and cat greetings on Medium quality to cover the reaching pose, then the robot's moments and, where the renderer has the monitor game, a session a founder walks up on and one stared at burnt out (`moment:game:play`, `moment:game:stall`; the pass's played list says `game:<state>:nobody` when nobody could play), and restores Low for the rest of the sweep.
 

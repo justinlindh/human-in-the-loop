@@ -18,6 +18,10 @@ export function mentions(item, ...texts) {
 // A violation of an accepted key that got clearly worse than its accepted depth counts as new.
 export const isWorse = (value, worst) => worst !== undefined && value > worst * 1.25 + 0.005;
 
+// The page parameters that dress a browser scene in a run's `--packs` from its first frame. `eras` loads the era
+// models with the rest, so a scene stepped without waiting for them is built.
+export const packsQuery = (packs) => (packs ? `&packs=${packs.join(',')}&eras` : '');
+
 // The `--mocks` names that name no scene: not `<scenario>` or `<scenario>@<era>` out of these lists.
 export function unknownMocks(names, scenarios, eras) {
   return names.filter((name) => {
