@@ -1,6 +1,174 @@
 import { describe, it, expect } from 'vitest';
-import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention } from './pacing.js';
+import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, frameCapOn, FRAME_CAP, IDLE_CAP } from './pacing.js';
 import { B } from './sim/balance.js';
+
+// The rate a gate passes callbacks arriving at `hz` for a minute, each up to `jitter` ms early or late.
+function passed(gate, hz, jitter = 0) {
+  let n = 0;
+  const total = Math.round(hz * 60);
+  for (let i = 0; i < total; i++) if (gate.due((i * 1000) / hz + (i % 2 ? jitter : -jitter))) n++;
+  return n / 60;
+}
+
+describe('createFrameGate', () => {
+  it('holds a fast display or an unlimited browser to the cap', () => {
+    for (const hz of [75, 90, 120, 144, 165, 240, 1000, 5000]) {
+      for (const cap of [FRAME_CAP, IDLE_CAP]) {
+        const rate = passed(createFrameGate(cap), hz);
+        expect(rate, `${hz} Hz capped at ${cap}`).toBeGreaterThan(cap * 0.97);
+        expect(rate, `${hz} Hz capped at ${cap}`).toBeLessThan(cap * 1.05);
+      }
+    }
+  });
+
+  it('passes every frame of a display at the cap or below it, jitter and all', () => {
+    for (const hz of [24, 30, 50, 59.94, 60, 60.05]) {
+      expect(passed(createFrameGate(FRAME_CAP), hz, 1.5), `${hz} Hz`).toBeCloseTo(Math.round(hz * 60) / 60, 5);
+    }
+  });
+
+  it('draws every other frame of a 60 Hz display at the idle rate', () => {
+    expect(passed(createFrameGate(IDLE_CAP), 60, 1.5)).toBeCloseTo(30, 0);
+  });
+
+  it('passes one frame after a long gap, not a burst', () => {
+    const gate = createFrameGate(60);
+    gate.due(0);
+    expect(gate.due(5000)).toBe(true);
+    expect(gate.due(5001)).toBe(false);
+    expect(gate.due(5002)).toBe(false);
+  });
+});
+
+describe('frameCapOn', () => {
+  it('caps unless the address says off', () => {
+    for (const param of [null, '', 'on', '0', 'nonsense']) expect(frameCapOn(param), String(param)).toBe(true);
+    expect(frameCapOn('off')).toBe(false);
+  });
+});
+
+// Offers a pacer `seconds` of callbacks at `hz`, each up to `jitter` ms early or late, and returns the
+// times of its game frames and of the frames that drew. `still(i, t)` says whether the picture holds
+// still at the i-th game frame.
+function paced(pacer, hz, { seconds = 20, jitter = 0, still = () => false, from = 0 } = {}) {
+  const frames = [], draws = [];
+  for (let i = 0; i < Math.round(hz * seconds); i++) {
+    const t = from + (i * 1000) / hz + (i % 2 ? jitter : -jitter);
+    if (!pacer.due(t)) continue;
+    if (pacer.draws(still(frames.length, t))) draws.push(t);
+    frames.push(t);
+  }
+  return { frames, draws };
+}
+// The distinct gaps between times after the first `skip` ms, in refreshes of `hz`.
+function spread(times, hz, skip = 3000) {
+  const t = times.filter((x) => x > times[0] + skip);
+  return [...new Set(t.slice(1).map((x, i) => Math.round(((x - t[i]) * hz) / 1000)))].sort((a, b) => a - b);
+}
+const perSecond = (times, from, to) => times.filter((t) => t >= from && t < to).length / ((to - from) / 1000);
+
+describe('createRefreshMeter', () => {
+  const read = (hz, jitter = 0, n = 200) => {
+    const meter = createRefreshMeter();
+    for (let i = 0; i < n; i++) meter.see((i * 1000) / hz + (i % 2 ? jitter : -jitter));
+    return meter;
+  };
+
+  it('reads a steady display, jitter and the odd missed refresh included', () => {
+    for (const hz of [30, 60, 75, 90, 120, 144, 165, 240, 360]) expect(read(hz, 20 / hz).hz, `${hz} Hz`).toBeCloseTo(hz, 0);
+    const meter = createRefreshMeter();
+    let t = 0;
+    for (let i = 0; i < 200; i++) { t += (i % 20 === 7 ? 2000 : 1000) / 90; meter.see(t); }
+    expect(meter.hz).toBeCloseTo(90, 0);
+  });
+
+  it('reads nothing from too few frames, an uneven stream or one faster than any display', () => {
+    expect(read(60, 0, 30).hz).toBe(null);
+    expect(read(5000).hz).toBe(null);
+    const uneven = createRefreshMeter();
+    let t = 0;
+    for (let i = 0; i < 200; i++) { t += i % 3 ? 1 : 12; uneven.see(t); }
+    expect(uneven.hz).toBe(null);
+  });
+});
+
+describe('createFramePacer', () => {
+  it('runs every refresh of a display under twice the cap', () => {
+    for (const hz of [60, 75, 90, 100]) {
+      const { frames } = paced(createFramePacer(), hz, { jitter: 0.3 });
+      expect(spread(frames, hz), `${hz} Hz`).toEqual([1]);
+    }
+  });
+
+  it('spaces game frames evenly on a faster display', () => {
+    for (const [hz, stride] of [[119.88, 2], [120, 2], [144, 2], [165, 2], [180, 3], [240, 4], [360, 6]]) {
+      expect(refreshStride(hz), `${hz} Hz`).toBe(stride);
+      const { frames } = paced(createFramePacer(), hz, { jitter: 20 / hz });
+      expect(spread(frames, hz), `${hz} Hz`).toEqual([stride]);
+    }
+  });
+
+  it('draws a still office evenly, about the idle rate', () => {
+    for (const [hz, gap] of [[60, 2], [75, 3], [90, 3], [120, 4], [144, 4], [165, 6], [240, 8]]) {
+      const { draws } = paced(createFramePacer(), hz, { jitter: 20 / hz, still: () => true });
+      expect(spread(draws, hz), `${hz} Hz`).toEqual([gap]);
+    }
+  });
+
+  it('holds a stream faster than any display, and an uneven one, to the cap', () => {
+    const fast = paced(createFramePacer(), 5000);
+    expect(perSecond(fast.frames, 2000, 20000)).toBeCloseTo(FRAME_CAP, -0.5);
+    // An unlimited browser under load: one long frame, then a run of quick ones.
+    const pacer = createFramePacer();
+    const frames = [];
+    for (let i = 0, t = 0; t < 20000; i++) { t += i % 12 ? 0.4 : 9; if (pacer.due(t)) frames.push(t); }
+    expect(perSecond(frames, 2000, 20000)).toBeLessThan(FRAME_CAP * 1.05);
+  });
+
+  it('never runs a steady stream at twice the cap or more', () => {
+    for (const hz of [101, 117, 150, 200, 225, 300, 390, 480, 700, 1000]) {
+      const { frames } = paced(createFramePacer(), hz);
+      expect(perSecond(frames, 2000, 20000), `${hz} Hz`).toBeLessThan(FRAME_CAP * 2);
+    }
+  });
+
+  it('follows a display that changes rate, and falls back when the stream turns unlimited', () => {
+    const pacer = createFramePacer();
+    paced(pacer, 144, { seconds: 5 });
+    expect(spread(paced(pacer, 60, { seconds: 10, from: 5000 }).frames, 60)).toEqual([1]);
+    const loose = paced(pacer, 4000, { seconds: 10, from: 15000 }).frames;
+    expect(perSecond(loose, 15000, 16000)).toBeLessThan(FRAME_CAP * 2);
+    expect(perSecond(loose, 17000, 25000)).toBeCloseTo(FRAME_CAP, -0.5);
+  });
+
+  it('keeps a still office at the idle rate after rapid switching between still and moving', () => {
+    for (const hz of [60, 144]) {
+      const pacer = createFramePacer();
+      paced(pacer, hz, { seconds: 10, still: (i) => i % 2 === 0 });
+      const { draws } = paced(pacer, hz, { seconds: 10, from: 10000, still: () => true });
+      expect(perSecond(draws, 11000, 20000), `${hz} Hz`).toBeLessThan(IDLE_CAP * 1.25);
+    }
+  });
+
+  it('draws the first frame and every moving one', () => {
+    const pacer = createFramePacer();
+    expect(pacer.draws(true)).toBe(true);
+    const { frames, draws } = paced(createFramePacer(), 144);
+    expect(draws).toEqual(frames);
+  });
+});
+
+// The virtual-time tools (capture, the loop checks) offer one callback per frame at their own rate.
+describe('a frame gate on a stepped clock', () => {
+  it('passes every frame at the capture rates up to the cap', () => {
+    for (const fps of [10, 24, 30, 60]) {
+      const pacer = createFramePacer();
+      let now = 0, dropped = 0;
+      for (let i = 0; i < 600; i++) { now += 1000 / fps; if (!pacer.due(now)) dropped++; }
+      expect(dropped, `${fps} fps`).toBe(0);
+    }
+  });
+});
 
 const say = (id, staffId, text, replyTo = null) => ({ type: 'say', id, week: 0, staffId, text, toId: null, replyTo });
 const chat = (id, fromId, text) => ({ type: 'chat', id, fromId, from: fromId, text, replyTo: null, channel: 'general', reactions: {} });

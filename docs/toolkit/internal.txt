@@ -22,3 +22,4 @@ blender/checks/bvh.js             three-mesh-bvh by package name, for harness pa
 blender/checks/clip-exact.js      the clip check's exact triangle-crossing measure
 blender/checks/clip-groups.mjs    which clip groups run on which page, and the empty-group check
 blender/checks/robot-contact.js   the robot.slap hand-to-head measure stage.mjs and the slap run share
+blender/checks/loop-run.mjs       loop.mjs's case runner and failure count

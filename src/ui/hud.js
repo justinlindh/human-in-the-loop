@@ -12,6 +12,7 @@ import { projectLabel, stalledProject } from './panels/common.js';
 import { orderGoals } from './goalOrder.js';
 import { GOALS, ERA, strainOf, STRAIN_WARN, incidentLabel } from './v2content.js';
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
+import { needsSignals } from '../sim/needs.js';
 
 export const liveProducts = (s) => s.products.filter((p) => !p.killed);
 export const totalMrr = (s) => liveProducts(s).reduce((a, p) => a + (Number.isFinite(p.mrr) ? p.mrr : 0), 0);
@@ -72,6 +73,32 @@ function groupEffects(s) {
   return [...out.values()].slice(0, 4);
 }
 
+const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
+
+// Money running out, nobody on upkeep and products failing, in that order; the sim decides each.
+function businessWarnings(s) {
+  const sig = needsSignals(s);
+  const out = [];
+  if (s.cash < 0) {
+    out.push({ key: 'cash', icon: 'money', urgent: true, text: sig.redWeeksLeft == null ? 'Cash is in the red' : `${weeks(sig.redWeeksLeft)} in the red left`, go: ['reports'] });
+  } else if (sig.lowRunway) {
+    out.push({ key: 'runway', icon: 'money', urgent: true, text: sig.runwayWeeks ? `${weeks(sig.runwayWeeks)} of cash left` : 'Under a week of cash left', go: ['reports'] });
+  }
+  if (sig.noMaintenance) out.push({ key: 'upkeep', icon: 'refresh', text: 'Nobody is on maintenance', go: ['staff'] });
+  // Several failing products fold into one line naming the worst.
+  const [worst, ...others] = sig.weakProducts;
+  if (worst) {
+    const name = s.products.find((p) => p.id === worst.productId)?.name ?? 'A product';
+    const stats = `health ${Math.round(worst.health)}, uptime ${Math.round(worst.uptime * 100)}%`;
+    out.push({
+      key: others.length ? `weak:${others.length + 1}` : `weak:${worst.productId}`, icon: 'warn',
+      text: others.length ? `${others.length + 1} products failing, worst ${name}: ${stats}` : `${name} is failing: ${stats}`,
+      go: ['reports', { productId: worst.productId }],
+    });
+  }
+  return out;
+}
+
 // Things waiting on the player, most urgent first. Each has a click-to-fix target.
 export function needsYou(s) {
   const out = [];
@@ -79,7 +106,7 @@ export function needsYou(s) {
     const p = s.products.find((x) => x.id === s.outage.productId);
     out.push({ key: 'outage', icon: 'tray.outage', text: `Nobody can fix ${p?.name ?? 'the outage'}`, go: ['ops'] });
   }
-  if (s.cash < 0) out.push({ key: 'cash', icon: 'money', text: 'Cash is in the red', go: ['reports'] });
+  out.push(...businessWarnings(s));
   // Several unstaffed projects fold into one line that opens the Projects tab.
   const empty = s.projects.filter((j) => stalledProject(s, j));
   if (empty.length === 1) {
@@ -253,7 +280,7 @@ export function createHud({ root, controls, ui }) {
           // An item can carry a one-tap fix next to it (e.g. time off for someone exhausted).
           const quick = n.quick ? h('button.btn.small.go.nquick', { onclick: (e) => { e.stopPropagation(); ui.act?.(n.quick.action); } }, n.quick.label) : null;
           const later = n.later ? h('button.btn.small.nquick', { onclick: (e) => { e.stopPropagation(); n.later.run(); traySig = ''; } }, n.later.label) : null;
-          const needRow = h('div.needrow', null, h('button.need', { onclick: () => ui.open(...n.go), title: 'Click to fix' },
+          const needRow = h('div.needrow', null, h(`button.need${n.urgent ? '.urgent' : ''}`, { onclick: () => ui.open(...n.go), title: 'Click to fix' },
             icon(n.icon, { size: 14 }), h('span', { text: n.text }), h('span.go', { text: '›' })), quick, later);
           needRow.dataset.needKey = n.key ?? '';
           return needRow;

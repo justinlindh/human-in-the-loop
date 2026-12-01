@@ -7,7 +7,7 @@ const STATE_KEYS = [
   'version', 'seed', 'rng', 'companyName', 'week', 'nextId', 'cash', 'brand', 'institutionalKnowledge',
   'comprehensionDebt', 'debtFlow', 'officeStage', 'staff', 'candidates', 'candidatesWeek', 'projects', 'products',
   'automation', 'policies', 'campaigns', 'security', 'ops', 'market', 'models', 'office', 'fame', 'founding', 'research', 'modifiers', 'scheduled', 'chatLog', 'chatPrompts', 'mail', 'asks', 'discoveredCombos', 'outage',
-  'incidentLog', 'lowCashWeeks', 'pendingDecision', 'flags', 'stats', 'history', 'gameOver',
+  'incidentLog', 'lowCashWeeks', 'pendingDecision', 'droughtPending', 'flags', 'stats', 'history', 'gameOver',
   'era', 'eraSchedule', 'unlocks', 'goals', 'lockdown', 'workPolicy', 'squads', 'pets', 'rival', 'purpose', 'robot', 'radio',
 ];
 

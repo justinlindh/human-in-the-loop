@@ -6,7 +6,7 @@ import { researchView } from './research.js';
 import { ERA, agentsHere } from '../v2content.js';
 import { STATS, STAT } from '../stats.js';
 import { picker, personOption } from '../picker.js';
-import { openStaffUp, staffUpPool } from './bulkAssign.js';
+import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
 import { marketSize } from '../../sim/products.js';
@@ -16,7 +16,7 @@ import { WEB2_COPY } from '../../data/early-eras.js';
 import { y2kProjectOpen, y2kSeason } from '../../sim/y2k.js';
 import { Y2K_PROJECT } from '../../data/y2k.js';
 import { hasInventory } from './inventory.js';
-import { projectLabel, KIND_LABEL, isAvailable, assignmentText, suggestName, automatedProject, NAME_MAX } from './common.js';
+import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
 
 // Product stats as the player sees them (Freshness is stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
@@ -49,7 +49,7 @@ export function buildPanel(ctx, arg) {
   const newView = liveView(
     (s) => [form.category, form.angle, form.model, form.size, s.market.unlockedCategories.join(), s.market.unlockedAngles.join(),
       Object.values(s.models).map((m) => `${m.available}${m.deprecated}${m.capability}`).join(), s.officeStage, s.era?.id,
-      s.staff.map((p) => `${p.id}${p.mood}${p.assignment.type}`).join()].join('|'),
+      s.staff.map((p) => `${p.id}${p.mood}${p.assignment.type}${p.assignment.targetId}`).join(), s.outage?.responderIds?.join()].join('|'),
     (s, bind) => renderNew(s, bind));
 
   const projView = liveView(
@@ -198,19 +198,19 @@ export function buildPanel(ctx, arg) {
       const tag = h('span.sqtag');
       const row = h('button.pick', {
         onclick: () => { if (form.team.has(p.id)) form.team.delete(p.id); else form.team.add(p.id); refreshTeam(); },
-        title: onProj ? `Currently on ${assignmentText(s, p)}. Picking moves them.` : assignmentText(s, p),
+        title: onProj ? `Currently on ${assignmentText(s, p)}. Picking moves them.` : doingText(s, p),
       },
       h('span.check', null, icon('check')),
       portrait(p, 30),
       (() => {
         const b = STATS.reduce((m, y) => ((p.skills?.[y.id] ?? 0) > (p.skills?.[m.id] ?? 0) ? y : m), STATS[0]);
         return h('span.pn', null, h('span.pnl', null, h('b', { text: p.name }), h('span.faint', { text: ` Lv${p.level}` })),
+          h(`span.pjob${onProj ? '.onproj' : ''}`, { text: doingText(s, p) }),
           h('span.bestskill.pb', { title: `Best skill: ${b.skill} (drives ${b.product})` }, icon(b.icon, { size: 12 }), ` ${b.skill}`));
       })(),
       h('span.pr', { style: { background: ROLES[p.role]?.color } }),
       h('span.pm', null, icon(`mood.${p.mood === 'away' ? 'away' : p.mood}`)),
-      tag,
-      onProj ? h('span.busy', { text: 'busy' }) : null);
+      tag);
       toggleClass(row, 'on', form.team.has(p.id));
       rows.set(p.id, { row, tag });
       team.append(row);
@@ -222,7 +222,10 @@ export function buildPanel(ctx, arg) {
     const cashAfter = h('span.num');
     const startBtn = h('button.btn.go.big', { onclick: () => start() }, icon('launch'), ' Start building');
     const note = h('div.faint.small');
+    // Always laid out, so Start building stays put when the warning comes and goes.
+    const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
     bind((st) => {
+      maintNote.style.visibility = leavesNoMaintenance(st, form.team) ? '' : 'hidden';
       setText(cashAfter, fmtMoney(st.cash - size.cost));
       setClass(cashAfter, `num ${st.cash - size.cost < 0 ? 'bad-t' : ''}`);
       const reason = blocker(st);
@@ -250,6 +253,7 @@ export function buildPanel(ctx, arg) {
           compatibilityMult(s, form.angle) > 1 ? h('div.small.legacy-compat', { text: `Internet Exploder 6 compatibility: +${Math.round((compatibilityMult(s, form.angle) - 1) * 100)}% work included. A present senior Legacy Whisperer reduces the extra work. Senior engineers earn it after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null)),
       h('div.buildside', null,
         h('div.section', null, h('h3', null, `${needsModel ? 6 : 5}. Team`, countEl), avail.length ? strip.el : null, avail.length ? team : h('div.empty', { text: 'Everyone is away.' }),
+          maintNote,
           h('div.small.muted.teamhint', { text: 'Stronger people make a better product. More people make it faster.' })),
         summary));
   }

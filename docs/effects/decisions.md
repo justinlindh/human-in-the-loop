@@ -555,7 +555,7 @@ incident · raised by a rule
 
 ## Credential stuffing `credential_stuffing`
 
-cyber · raised by a rule
+cyber · raised by a rule · cooldown 104 weeks
 
 | Choice | Effects |
 |---|---|
@@ -564,7 +564,7 @@ cyber · raised by a rule
 
 ## Ransomware `ransomware`
 
-cyber · raised by a rule · staged: screens_skull
+cyber · raised by a rule · cooldown 104 weeks · staged: screens_skull
 
 | Choice | Effects |
 |---|---|
@@ -573,7 +573,7 @@ cyber · raised by a rule · staged: screens_skull
 
 ## Supply chain compromise `supply_chain`
 
-cyber · raised by a rule
+cyber · raised by a rule · cooldown 104 weeks
 
 | Choice | Effects |
 |---|---|
@@ -582,7 +582,7 @@ cyber · raised by a rule
 
 ## Data exfiltration `data_exfiltration`
 
-cyber · raised by a rule
+cyber · raised by a rule · cooldown 104 weeks
 
 | Choice | Effects |
 |---|---|
@@ -591,7 +591,7 @@ cyber · raised by a rule
 
 ## The CEO wants gift cards `phishing_ceo`
 
-cyber · raised by a rule · staged: gift_cards
+cyber · raised by a rule · cooldown 104 weeks · staged: gift_cards
 
 | Choice | Effects |
 |---|---|

@@ -802,3 +802,22 @@ Behind `B.pacing.shownExpiry`. With it off, prompts and letters keep today's wee
 { type: 'askPresented', askId, kind, priority, mailId, promptId }   // presentAsk opened it; mailId set for a letter, promptId for a prompt, both null for a decision (it is pendingDecision). ui brings a presented letter or prompt in front of the player
 { type: 'quietEvent', eventId, subjectId, choice, stage }          // behind B.pacing.quietEvents: an event resolved with no card; choice is the index applied, or null for an event with no choices; stage is the resolved { prop, anchor, x, y, staffId } or null. Render stages the prop and plays any moment ambiently (subject to momentCap); ui may show a bubble. One Yak line names what happened
 ```
+
+### Drought rule (#2035)
+
+Behind `B.pacing.droughtRule`. A long stretch with nothing to answer turns the next quiet event into a card.
+
+```js
+state.droughtPending: boolean   // saves without it load false
+{ type: 'drought' }             // the attention clock dispatches it; sets droughtPending; works while paused; refusals: 'Drought rule is off' | 'Already pending'
+```
+
+- The attention clock in `src/pacing.js` counts seconds of running play since an ask was last presented. When that reaches `B.attention.drought` with no ask waiting and `droughtPending` unset, it dispatches `drought`. The count restarts on every `askPresented`.
+- While `droughtPending` is set, the events system's next tick that can raise an event rolls one at once, without the weekly event chance, from the eligible events with choices (not those marked quiet). It raises it as a card (an ask with the queue on, directly with it off), and the flag clears at once. The usual holds (an open decision, a launch pause, the decision gap) still delay it; if no event qualifies, the flag stays set and the next week tries again. Events with no choices never fill a drought.
+- Any `askPresented` also clears `droughtPending`, whether or not the drought produced that ask, so a card that arrives on its own ends the drought.
+- Bots never dispatch `drought`: the sim sets `droughtPending` itself after `B.attention.botDroughtWeeks` weeks with no ask presented, so balance runs never depend on the wall clock.
+
+### Emergency spacing (#2035)
+
+- The attention clock presents an emergency that follows another emergency only once `B.attention.emergencyGapShare` of the fast gap has passed since the earlier one was presented. Emergencies still go ahead of every other ask. Bots present emergencies at once, as before.
+- The cyber attack roll skips any `cyber` event still inside its `cooldownWeeks`, so the same attack can't recur in a burst.
