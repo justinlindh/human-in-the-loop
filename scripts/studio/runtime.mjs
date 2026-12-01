@@ -8,8 +8,9 @@ const HOLD_S = 1e9;
 // width/height: the page's viewport in CSS pixels (the camera fit and HUD insets follow it), with the
 // canvas filling it from the top-left corner as a harness page's does. transform: the loader's (loader.mjs).
 // era: an era id the scene's company was founded in (`preinternet`, `dotcom`, `web2`, `agents`, ...), so
-// the scene wears that era's art as a founded era career does.
-export async function createRuntime({ state, mock = 'floor', quality = 'low', rig = null, era = null, traceRandom = false, initialPerkDelay, script = [], initialSync = true, width, height, transform } = {}) {
+// the scene wears that era's art as a founded era career does. packs: theme pack ids the company was founded
+// with, in place of the state's own; set before the renderer first sees the state.
+export async function createRuntime({ state, mock = 'floor', quality = 'low', rig = null, era = null, packs = null, traceRandom = false, initialPerkDelay, script = [], initialSync = true, width, height, transform } = {}) {
   const clock = installPlatform(fileURLToPath(new URL('../../', import.meta.url)), { quality, rig });
   installLoader({ initialPerkDelay, transform });
   // The UI's presentation clock (src/ui/pclock.js) moves a frame with every stepped frame, as the game's frame
@@ -28,6 +29,7 @@ export async function createRuntime({ state, mock = 'floor', quality = 'low', ri
     S.era = { id: era, since: 0 };
     if (era === 'dotcom') S.flags = { ...S.flags, dotcom: { phase: 'growth', entered: 0, float: null, settled: false, recovered: false } };
   }
+  if (packs) S.founding = { ...S.founding, packs: [...packs] };
   const canvas = new Element('canvas');
   if (width && height) {
     globalThis.innerWidth = canvas.clientWidth = width;

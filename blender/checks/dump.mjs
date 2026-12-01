@@ -42,7 +42,7 @@ import { resolveTarget, openAt } from '../../scripts/events/load.js';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { SEED_PLAY } from './sweep-plan.js';
+import { packsQuery, SEED_PLAY } from './sweep-plan.js';
 import { parseWeek, reportShort, weekGate } from './week-gate.mjs';
 import { join, resolve } from 'node:path';
 
@@ -124,7 +124,8 @@ if (sweepRow) {
   const play = SEED_PLAY[report.mode ?? 'fast'];
   if (!play) { console.error(`dump: --sweep-row: the report's mode "${report.mode}" is not one this dump knows`); process.exit(2); }
   const here = inState(state);
-  const seedOpts = { seed: Number(m[1]), ...play, only: [Number(m[2])], stopAt: Number(m[2]), known: [], worst: {} };
+  // A report from a `--packs` run played its seeds with those packs.
+  const seedOpts = { seed: Number(m[1]), ...play, only: [Number(m[2])], stopAt: Number(m[2]), known: [], worst: {}, ...(report.packs ? { packs: report.packs } : {}) };
   const dumpOpts = { warm: 0, patchJs: opt('patch-js'), traceJs: opt('trace-js'), trace: argv.includes('--trace'), frames, views: opt('views') ? opt('views').split(',').map(Number) : null };
   const notReached = (r) => { console.error(`dump: --sweep-row: seed ${m[1]} played to week ${r.end.week}${r.end.over ? ` (${r.end.over})` : ''} without a window at week ${m[2]}`); process.exit(1); };
   let r, dumped, engineName;
@@ -153,7 +154,7 @@ if (sweepRow) {
     const { pinIndexPacing } = await import('../../scripts/events/play.js');
     const HS = await startHarness({ gpu: wantGpu() });
     try {
-      const { page, errors } = await HS.openScene(`quality=low&seed=${m[1]}`, { width: 1600, height: 1000 });
+      const { page, errors } = await HS.openScene(`quality=low&seed=${m[1]}${packsQuery(report.packs)}`, { width: 1600, height: 1000 });
       await pinIndexPacing(page);
       r = await page.evaluate(async (o) => (await import('/blender/checks/sample.js')).sampleSeed(o), { ...seedOpts, crops: 0 });
       if (pageFailed(errors)) { await HS.close(); process.exit(1); }

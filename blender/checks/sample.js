@@ -395,8 +395,14 @@ async function gridPass(R, S, C, { rots = [0, 1, 2, 3], only = null } = {}) {
 }
 
 
-export async function sampleMock({ name, seconds = 20, every = 1, known = [], worst = {}, crops = 60, cropAll = false, propDesks = 0, moments = null, grid = false, item = null, screenOnly = false }) {
+// `sweep.mjs --packs`: the state plays on as a company founded with these theme packs, which replace its own.
+function foundWith(state, packs) {
+  if (packs) state.founding = { ...state.founding, packs: [...packs] };
+}
+
+export async function sampleMock({ name, seconds = 20, every = 1, known = [], worst = {}, crops = 60, cropAll = false, propDesks = 0, moments = null, grid = false, item = null, screenOnly = false, packs = null }) {
   const R = window.__hitlRender, S = window.__HITL.state;
+  foundWith(S, packs);
   R.moments.full = true;
   const C = createCollector({ state: `mock:${name}`, known, worst, crops, cropAll, tol: TOL, item });
   stepWorld(R, S, 90);
@@ -425,8 +431,9 @@ export async function sampleMock({ name, seconds = 20, every = 1, known = [], wo
 // A loaded snapshot of an indexed moment (scripts/events): `open` seconds as loaded (the decision
 // open, its prop staged), then, if a decision is open, the choice made (the index's, or 0) and
 // `after` seconds more.
-export async function sampleLoaded({ label, open = 16, after = 8, every = 1, choice = 0, known = [], worst = {}, crops = 60, cropAll = false, item = null, screenOnly = false }) {
+export async function sampleLoaded({ label, open = 16, after = 8, every = 1, choice = 0, known = [], worst = {}, crops = 60, cropAll = false, item = null, screenOnly = false, packs = null }) {
   const R = window.__hitlRender, H = window.__HITL;
+  foundWith(H.state, packs);
   SCREEN_ONLY = screenOnly;
   R.moments.full = true;
   const C = createCollector({ state: label, known, worst, crops, cropAll, tol: TOL, item });
@@ -440,8 +447,9 @@ export async function sampleLoaded({ label, open = 16, after = 8, every = 1, cho
   return { violations: C.list, windows: [{ state: label, why: 'event', bodies: X.bodies(R).length, staff: H.state.staff.length }] };
 }
 
-export async function sampleSeed({ seed, bot = 'balanced', weeks = 1040, every = 52, seconds = 6, stagedSeconds = 20, step = 1, known = [], worst = {}, crops = 60, cropAll = false, maxStaged = 6, item = null, only = null, screenOnly = false, stopAt = null }) {
+export async function sampleSeed({ seed, bot = 'balanced', weeks = 1040, every = 52, seconds = 6, stagedSeconds = 20, step = 1, known = [], worst = {}, crops = 60, cropAll = false, maxStaged = 6, item = null, only = null, screenOnly = false, stopAt = null, packs = null }) {
   const R = window.__hitlRender, H = window.__HITL;
+  foundWith(H.state, packs);
   SCREEN_ONLY = screenOnly;
   const { botDecide, botTurn } = await import('/src/sim/bots.js');
   R.moments.full = true;
