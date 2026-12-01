@@ -10,7 +10,8 @@ import { packsOf, EARNED_PACKS } from './packs.js';
 // crossed out once the rival is gone (dead, acquired, or merged).
 //
 // With the Rival Trophies pack (#547), a rival that died or was bought while the company ran is
-// outlasted: a "We outlasted <name>" plaque hangs where the dartboard was, and the board retires
+// outlasted: a "We outlasted <name>" plaque hangs near where the dartboard was (moved along the
+// walls until it clears windows, wall pieces, tall furniture and wall props), and the board retires
 // to a little shelf over the trophy case. That shelf also carries a medallion for each earned
 // pack this company was founded with.
 
@@ -173,6 +174,24 @@ function medallion(pack) {
   return g;
 }
 
+// Where the plaque hangs: the dartboard's spot on wall x if it is clear, else the nearest clear
+// stretch of wall x, else of wall z from the corner they share. busy is { wall, a, b } along the
+// wall. Returns { wall, at }, or null when neither wall has room.
+const PLAQUE_GAP = 0.08;
+export function plaqueSpot(L, busy, prefer) {
+  for (const wall of ['x', 'z']) {
+    const len = wall === 'x' ? L.D : L.W;
+    const half = PLAQUE.w / 2 + PLAQUE_GAP;
+    const spans = busy.filter((b) => b.wall === wall);
+    const free = (at) => at - half > -len / 2 + 0.3 && at + half < len / 2 - 0.3 && spans.every((b) => at + half <= b.a || at - half >= b.b);
+    const want = wall === 'x' ? prefer : -len / 2;
+    for (let k = 0; k <= len * 20; k++) {
+      for (const at of [want + k * 0.05, want - k * 0.05]) if (free(at)) return { wall, at };
+    }
+  }
+  return null;
+}
+
 // The shelf over the trophy case: a floating walnut shelf on the wall behind it (or, for a case
 // standing in the room, its own top), holding the retired dartboard and the medallions.
 const SHELF = { w: 0.9, d: 0.2, gap: 0.32 };
@@ -213,7 +232,7 @@ function trophyShelf(L, e, { rival, packs, top }) {
   return g;
 }
 
-export function createRival({ office }) {
+export function createRival({ office, wallProps = () => [] }) {
   let board = null;
   let note = null;
   let shelf = null;
@@ -271,18 +290,28 @@ export function createRival({ office }) {
     const wb = rival && [...office.placed.values()].find((e) => kindOf(e.itemId) === 'whiteboard' || e.itemId === 'whiteboard_wall');
     const gone = !!rival && GONE.has(rival.status);
     const tk = tc ? `${tc.id}@${tc.x},${tc.y},${tc.rot ?? 0},${tc.level}` : '';
-    const k = `${cur.stage}|${rival?.name}|${rival?.logoColor}|${gone}|${outlasted}|${wb?.id ?? ''}|${tk}|${medals}`;
+    // The plaque re-places when anything on the walls moves.
+    const busy = outlasted ? office.wallBusy.concat(wallProps()) : [];
+    const bk = busy.map((b) => `${b.wall}${b.a.toFixed(2)},${b.b.toFixed(2)}`).sort().join(';');
+    const k = `${cur.stage}|${rival?.name}|${rival?.logoColor}|${gone}|${outlasted}|${wb?.id ?? ''}|${tk}|${medals}|${bk}`;
     if (k === key && stageSeen === cur && (!note || note.parent === wb?.obj)) return;
     key = k;
     stageSeen = cur;
     clear();
     const L = cur.L;
     const gap = wallGap(L, 'x');
-    if (rival && gap && gap[1] - gap[0] > 1.2) {
-      board = outlasted ? plaque(rival) : dartboard(rival);
-      if (outlasted) board.rotation.y = Math.PI / 2;
-      else board.rotation.z = -Math.PI / 2;
-      board.position.set(-L.W / 2 + 0.03, outlasted ? 1.45 : 1.6, gap[1] - 0.45);
+    if (outlasted) {
+      const spot = plaqueSpot(L, busy, gap ? gap[1] - 0.45 : 0);
+      if (spot) {
+        board = plaque(rival);
+        if (spot.wall === 'x') { board.rotation.y = Math.PI / 2; board.position.set(-L.W / 2 + 0.03, 1.45, spot.at); }
+        else board.position.set(spot.at, 1.45, -L.D / 2 + 0.03);
+        cur.root.add(board);
+      }
+    } else if (rival && gap && gap[1] - gap[0] > 1.2) {
+      board = dartboard(rival);
+      board.rotation.z = -Math.PI / 2;
+      board.position.set(-L.W / 2 + 0.03, 1.6, gap[1] - 0.45);
       cur.root.add(board);
     }
     if (tc && (outlasted || medals.length)) {
@@ -299,5 +328,6 @@ export function createRival({ office }) {
     }
   }
 
-  return { sync, clear };
+  // The dartboard or plaque on the wall, for checks.
+  return { sync, clear, get board() { return board; } };
 }

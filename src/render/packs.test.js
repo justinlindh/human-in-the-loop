@@ -47,3 +47,20 @@ test('Throwback keeps a CRT on every third desk where the era has none', async (
   expect(m.throwbackCrt(1, 'classic')).toBe(false);
   expect(m.eraArtWanted(company())).toBe(false);
 });
+
+test('the outlasted plaque hangs clear of everything on the walls', async () => {
+  const { plaqueSpot, PLAQUE } = await load('./rival.js');
+  const L = { W: 16, D: 12 };
+  const clear = (s, busy) => busy.filter((b) => b.wall === s.wall).every((b) => s.at + PLAQUE.w / 2 <= b.a || s.at - PLAQUE.w / 2 >= b.b);
+  expect(plaqueSpot(L, [], 2)).toEqual({ wall: 'x', at: 2 });
+  const sign = [{ wall: 'x', a: 1.5, b: 3.0 }];
+  const s = plaqueSpot(L, sign, 2);
+  expect(s.wall).toBe('x');
+  expect(clear(s, sign)).toBe(true);
+  expect(Math.abs(s.at - 2)).toBeLessThan(1.3);
+  const full = [{ wall: 'x', a: -6, b: 6 }, { wall: 'z', a: -8, b: -5 }];
+  const z = plaqueSpot(L, full, 2);
+  expect(z.wall).toBe('z');
+  expect(clear(z, full)).toBe(true);
+  expect(plaqueSpot(L, [{ wall: 'x', a: -6, b: 6 }, { wall: 'z', a: -8, b: 8 }], 2)).toBe(null);
+});

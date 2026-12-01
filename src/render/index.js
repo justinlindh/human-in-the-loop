@@ -150,7 +150,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
-    rival = createRival({ office });
+    rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
     Promise.all([loadModels(), rigLoaded]).then(() => { ready = true; });
   }
   const applyDebugCamera = () => {
@@ -537,6 +537,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     isSpeaking(id) { const root = staff?.charOf(id)?.root; return !!root && floating.speaking(root); },
     // Staged props (props.js), for checks.
     get props() { return props; },
+    // The rival's wall touches (rival.js), for checks.
+    get rival() { return rival; },
     // Draw calls and triangles for the last frame (all passes) and a smoothed CPU frame time.
     get perf() {
       let meshes = 0;
