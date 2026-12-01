@@ -7,7 +7,7 @@ import { roundedBox, roundedCylinder, mesh, mergeStatic, batchMeshes } from './p
 import { getModel, hasModel, itemModelName } from './models.js';
 import { stageLayout, createNav, placedTransform, footprint, tileCenter } from './layout.js';
 import { carpetTexture } from './carpet.js';
-import { eraArtActive, eraArtCrt } from './era-art.js';
+import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 
 const T = 0.2;            // wall thickness
 const SILL_Z = 0.18;       // a window sill's centre, out from the wall's centre line (0.15 m into the room)
@@ -343,7 +343,7 @@ function oldMonitor(g) {
 // freeChair: the chair stays its own object (not merged), so it can roll (office.freeChair).
 function deskSet(i, stageIdx, screens, era, freeChair = false, artEra = era) {
   const g = new THREE.Group();
-  const crt = eraArtCrt(artEra);
+  const crt = eraArtCrt(artEra) || throwbackCrt(i, artEra);
   // Desk sets are one tile wide, so neighbours butt together into a bench.
   const desk = getModel(crt ? 'era_crt_desk' : 'desk');
   if (crt) {
@@ -1366,6 +1366,14 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     return true;
   }
 
+  // The Throwback pack switching (a new company): desks rebuild in place, as for an era change.
+  let throwbackSeen = false;
+  function setThrowback(on) {
+    if (on === throwbackSeen) return;
+    throwbackSeen = on;
+    if (cur) eraQueue = [...placed.keys()].filter((pid) => kindOf(placed.get(pid).itemId) === 'desk');
+  }
+
   const ERA_DRESSED = new Set(['desk', 'meeting', 'cooler']);
   const ERA_PER_FRAME = 4;
   let eraQueue = [];
@@ -1663,7 +1671,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
 
   return {
     sightBlockers,
-    setStage, setPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    setStage, setPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     get placed() { return placed; },

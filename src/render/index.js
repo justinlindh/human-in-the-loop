@@ -16,7 +16,7 @@ import { createScreens } from './screens.js';
 import { createOffice } from './office.js';
 import { createProps } from './props.js';
 import { createSurroundings } from './surroundings.js';
-import { eraArtActive, eraArtWanted, syncEraArt } from './era-art.js';
+import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive } from './era-art.js';
 import { wardrobeEra } from './wardrobe.js';
 import { isSoftwareRenderer } from '../quality.js';
 import { createProbe } from './probe.js';
@@ -282,6 +282,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (!office || !ready || !state) return;
     // Before any build: it also decides whether era art is on for this company.
     const artEra = syncEraArt(state);
+    office.setThrowback(throwbackActive());
     reseed(state.seed, state.week);
     const stage = state.officeStage ?? 0;
     const moving = !firstStage && pendingUpgrade;
@@ -296,6 +297,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       pendingUpgrade = false;
     }
     // Era dressing; a change after the first build gets the window-light swell.
+    surroundings?.setThrowback(throwbackActive());
     surroundings?.setEra(eraArtActive() ? artEra : null);
     if (office.setEra(state.era?.id ?? 'classic', artEra)) {
       screens.setEra(office.era, !stageJustBuilt && !firstSync);

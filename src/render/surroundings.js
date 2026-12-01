@@ -322,6 +322,7 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
   let viewYaw = Math.PI / 4;
   let built = null;        // { stage, L, lite } of the current build
   let era = null;
+  let throwback = false;
 
   function clear() {
     if (!cur) return;
@@ -501,8 +502,10 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
       }
     }
 
-    if (era) {
-      const [name, technology] = eraBillboard(era);
+    // The Throwback pack (#547) puts the pre-internet pager billboard up where no era has its own.
+    const signEra = era ?? (throwback ? 'preinternet' : null);
+    if (signEra) {
+      const [name, technology] = eraBillboard(signEra);
       const sign = getModel(name);
       sign.position.y = gy;
       if (technology === 'led') {
@@ -718,6 +721,11 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
     era = id;
     if (built) setStage(built.stage, built.L);
   }
+  function setThrowback(on) {
+    if (throwback === on) return;
+    throwback = on;
+    if (built && !era) setStage(built.stage, built.L);
+  }
 
   function update(dt, env) {
     if (!cur) return;
@@ -773,8 +781,9 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
     const size = (mv) => (mv.bike ? [BIKE_L, BIKE_W] : [CAR_L, CAR_W]);
     const cars = cur.movers.filter((mv) => mv.car).map((mv) => { const [l, w] = size(mv); return { bike: !!mv.bike, x0: mv.car.position.x - l / 2, x1: mv.car.position.x + l / 2, z0: mv.z - w / 2, z1: mv.z + w / 2 }; });
     const lanes = cur.movers.map((mv) => { const [l, w] = size(mv); return { bike: !!mv.bike, z0: mv.z - w / 2, z1: mv.z + w / 2, x0: Math.min(mv.x0, mv.x1) - l / 2, x1: Math.max(mv.x0, mv.x1) + l / 2 }; });
-    return { era, billboard: era ? eraBillboard(era)[0] : null, fascia: era === 'preinternet' ? cur.rentalFront : null, feet: cur.feet, cars, lanes };
+    const signEra = era ?? (throwback ? 'preinternet' : null);
+    return { era, billboard: signEra ? eraBillboard(signEra)[0] : null, fascia: era === 'preinternet' ? cur.rentalFront : null, feet: cur.feet, cars, lanes };
   }
 
-  return { setStage, setEra, setQuality, setViewYaw, update, exterior, get group() { return root; } };
+  return { setStage, setEra, setThrowback, setQuality, setViewYaw, update, exterior, get group() { return root; } };
 }

@@ -1,4 +1,5 @@
 import { calendarDate } from '../sim/util.js';
+import { packOn } from './packs.js';
 
 // Era art is on for any company founded in an era mode, which follows its saved calendar and era, and
 // for a fixed preview (`?eras&eraArt=<era>`, the mock scenes). A Classic founding keeps the ordinary
@@ -32,16 +33,23 @@ export const ERA_STREET = {
 };
 
 const eraArtOn = (state) => ERA_ART_PREVIEW || (!ERAS_OFF && !!state.founding?.startEra);
-// Whether this company wears era art (or era clothes), so the era models must be loaded first.
-export const eraArtWanted = (state) => !!state && eraArtOn(state);
+// Whether this company wears era art or era clothes (an era start, or the Throwback pack), so the
+// era models must be loaded first.
+export const eraArtWanted = (state) => !!state && (eraArtOn(state) || packOn(state, 'throwback'));
 // Whether the company the renderer last synced wears era art; builds read it.
 let active = ERA_ART_PREVIEW;
+let throwback = false;
 export const eraArtActive = () => active;
+export const throwbackActive = () => throwback;
 export const eraArtCrt = (era) => active && ['preinternet', 'dotcom', 'dotcom-bust'].includes(era);
+// The Throwback pack (#547): where the era has no CRTs of its own, every third desk keeps one, with
+// its cubicle and period gear, fixed by the desk's seed.
+export const throwbackCrt = (seed, era) => throwback && !eraArtCrt(era) && seed % 3 === 1;
 
 // The renderer calls this at the top of each sync, before anything is built.
 export function syncEraArt(state) {
   active = eraArtOn(state);
+  throwback = packOn(state, 'throwback');
   return eraArtEra(state);
 }
 

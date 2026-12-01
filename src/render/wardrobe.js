@@ -1,6 +1,7 @@
 import { hashLook } from './look.js';
 import { PALETTE } from './palette.js';
 import { ERA_ART_PREVIEW, ERAS_OFF, eraArtEra } from './era-art.js';
+import { packOn } from './packs.js';
 
 export const WARDROBE_MODELS = ['era_attire'];
 export const TEE_PRINTS = ['parcel_paws', 'onlineland', 'y2k', 'shoutbook', 'tuesday', 'beta_forever', 'weekend', 'ship_it'];
@@ -16,16 +17,27 @@ const TEES = {
   ship_it: { shirt: 'paper', trim: 'fabric_teal', neckline: 'raglan' },
 };
 
+// The wardrobe everyone wears: an early era's, or 'throwback' (the Throwback pack, #547) where
+// the era has none of its own, which dresses one person in four in a period look.
 export function wardrobeEra(state) {
   if (ERAS_OFF) return null;
   const era = ERA_ART_PREVIEW ? eraArtEra(state) : state?.founding?.startEra ? state.era?.id : null;
-  return ['preinternet', 'dotcom', 'dotcom-bust', 'web2'].includes(era) ? era : null;
+  if (['preinternet', 'dotcom', 'dotcom-bust', 'web2'].includes(era)) return era;
+  return packOn(state, 'throwback') ? 'throwback' : null;
 }
+
+const THROWBACK_ERAS = ['preinternet', 'dotcom', 'web2'];
 
 // Clothes follow the career; each person's cut and print stay stable within that wardrobe.
 export function wardrobeLook(appearance, era) {
   if (!era) return null;
   const h = hashLook(appearance);
+  if (era === 'throwback') {
+    // Fixed per person: one in four, in an early era's look, a parody tee or a polo in the web years.
+    if (h % 4 !== 1) return null;
+    const pick = THROWBACK_ERAS[(h >>> 3) % THROWBACK_ERAS.length];
+    return wardrobeLook({ ...appearance, wardrobeVariant: appearance.wardrobeVariant ?? ((h >>> 7) % 2 ? 3 : 2) }, pick);
+  }
   const variant = appearance.wardrobeVariant ?? h % 4;
   if (era === 'preinternet') return {
     era, cut: 'shirt', leg: 'khaki', glasses: true,
