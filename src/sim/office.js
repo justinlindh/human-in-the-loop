@@ -315,11 +315,29 @@ export function autoArrange(stageIdx, placed) {
   return { placed: placed.filter((p) => byId.has(p.id)).map((p) => byId.get(p.id)), left };
 }
 
-const EFFECT_LABEL = {
+// Player-facing words for every item effect and adjacency key the placement preview can show.
+export const EFFECT_LABEL = {
   meaningRecovery: 'meaning recovery', novelty: 'freshness', staminaRecovery: 'stamina recovery',
   knowledgeGain: 'learning speed', uptimeFloor: 'uptime floor', staminaDrain: 'stamina drain', output: 'output',
   burnoutResign: 'burnout resignations', oversight: 'oversight', maintenanceNeed: 'maintenance load', brandDecay: 'brand decay',
+  knowledgeShare: 'shared know-how', batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
+  bannerAcquisition: 'dot-com customer acquisition', nocCatch: 'early catches', outageFix: 'outage fixing',
 };
+
+// The water cooler is not an item bonus: coolerShare closes a share of the gap to the crowd's expert each week,
+// for a crowd of two or more. Its preview says that, in the item card's words.
+const coolerGap = () => `closes ${Math.round(B.cooler.share * 100)}% of the gap to the group's expert`;
+function coolerEffect(item, links) {
+  const mine = links.filter((l) => l.key === 'knowledgeShare' && l.target === 'desk');
+  if (!mine.length && item !== 'water_cooler') return null;
+  if (item !== 'water_cooler') return { key: 'knowledgeShare', delta: 0, text: `Water cooler in reach: ${coolerGap()} each week, with 2+ people there` };
+  const paid = mine.filter((l) => l.paid).length;
+  const empty = mine.length - paid;
+  const emptyBit = empty ? `${empty} empty ${empty === 1 ? 'desk' : 'desks'}` : '';
+  if (paid >= 2) return { key: 'knowledgeShare', delta: B.cooler.share, text: `Weekly: ${coolerGap()} for ${paid} people nearby${emptyBit ? ` (${emptyBit})` : ''}` };
+  const bits = [`${paid} nearby`, emptyBit].filter(Boolean).join(', ');
+  return { key: 'knowledgeShare', delta: 0, text: `Weekly: ${coolerGap()} once 2+ people sit within ${B.cooler.radius} tiles (${bits})` };
+}
 
 // What placing (or moving, with id) an item at (x, y, rot) would do, measured exactly as itemBonus pays:
 // links: every adjacency link involving the item ({ sourceId, targetId, target, key, value, paid, text });
@@ -339,6 +357,7 @@ export function adjacencyPreview(state, { itemId, x, y, rot = 0, id = null }) {
   // A move can also lose links the item has now.
   const lost = moving ? adjacencyLinks(state.office.placed, occupiedDesks(state)).filter(involves(moving.id)) : [];
   for (const l of links) {
+    if (l.key === 'knowledgeShare') { l.text = `${coolerGap()} each week`; continue; }
     const each = `+${Math.round(l.value * 1000) / 10}% ${EFFECT_LABEL[l.key] ?? l.key}`;
     l.text = l.target === 'item' ? `${each} per neighbour` : l.paid ? `${each} at this desk, averaged over the team` : `${each} once someone sits at this desk`;
   }
@@ -346,7 +365,9 @@ export function adjacencyPreview(state, { itemId, x, y, rot = 0, id = null }) {
   const staff = waiting ? state.staff.map((p) => (p === waiting ? { ...p, deskId: candidate.id } : p)) : state.staff;
   const after = { ...state, staff, office: { ...state.office, placed: layout } };
   const keys = new Set([...links.map((l) => l.key), ...lost.map((l) => l.key), ...Object.keys(ITEMS[item].effects[candidate.level - 1] ?? {})]);
-  const effects = [];
+  keys.delete('knowledgeShare');
+  const cooler = coolerEffect(item, links);
+  const effects = cooler ? [cooler] : [];
   for (const key of keys) {
     const delta = itemBonus(after, key) - itemBonus(state, key);
     const paid = links.filter((l) => l.key === key && l.target === 'desk' && l.paid).length;
