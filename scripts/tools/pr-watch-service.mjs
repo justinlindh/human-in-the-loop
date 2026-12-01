@@ -16,8 +16,10 @@
 // Drafts and PRs labelled awaiting-user are left to the lead's own watcher. The author lane comes from
 // the branch prefix (integ/ integrator, lead/ team-lead, <lane>/ that lane); a tools/ branch belongs to
 // tools2 when a ../gamedev-tools2 worktree has it checked out, else tools. A site changelog/ branch is
-// video's. Anything else goes to team-lead.
-// Each message is sent once per PR, head and event (state in ~/.cache/hitl-ci/pr-watch-state.json).
+// video's. Anything else goes to team-lead. A PR keeps the lane found for it; while that is
+// team-lead it is worked out again each pass, so a lane that joins the team takes its PRs over.
+// Each message is sent once per PR, head and event (state in ~/.cache/hitl-ci/pr-watch-state.json);
+// one team-lead heard for a lane or reviewer not on the team is sent to them too once they join.
 // The service never pushes, merges or reruns anything.
 //
 //   node scripts/tools/pr-watch-service.mjs [--once] [--dry-run] [--interval <s>] [--status-every <min>]
@@ -263,19 +265,27 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
     if (!rs.includes(state.assigned[n])) { state.assigned[n] = rs[state.next % rs.length]; state.next++; }
     return state.assigned[n];
   };
+  // An event is owed until it is sent. One team-lead heard for a lane or reviewer that was not on the
+  // team is owed to them once they join; what a first pass only recorded stays unsent.
+  const owed = (key, to) => {
+    const was = state.sent[key];
+    return !was || (!was.seeded && was.to === 'team-lead' && to !== 'team-lead');
+  };
   const events = [];
   for (const repo of [null, SITE]) {
     const snap = await ensureFresh(repo ? { file: siteSnapshotFile(), maxAgeMs, force, fetchPrs: () => ghList(repo) } : { maxAgeMs, force });
     if (!snap) { log(`${repo ?? 'this repository'} skipped: no PR snapshot and GitHub could not be read`); continue; }
     const prs = snap.prs.filter((p) => (p.baseRefName ?? 'main') === 'main');
     const required = requiredChecks(repo);
-    // A PR's lane is fixed the first time it is seen, so a later branch switch in a worktree can't move it.
+    // A PR's lane is fixed once found, so a later branch switch in a worktree can't move it. team-lead
+    // may only be standing in for a lane not yet on the team, so it is worked out again each pass.
+    const laneFor = (br, kept) => (kept && kept !== 'team-lead' ? kept : repo ? siteLane(br, team.members) : authorLane(br, team.members, wts));
     const lane = (br) => {
       const pr = prs.find((p) => p.headRefName === br);
-      return state.open[prId(repo, pr?.number)]?.lane ?? (repo ? siteLane(br, team.members) : authorLane(br, team.members, wts));
+      return laneFor(br, state.open[prId(repo, pr?.number)]?.lane);
     };
-    // The verdict review is looked up only for a changes message not yet sent.
-    const verdictFor = (pr) => (n) => (state.sent[`${prId(repo, n)}@${pr.headRefOid}:changes`] ? null : lastVerdict(repo, n));
+    // The verdict review is looked up only for a changes message still owed.
+    const verdictFor = (pr) => (n) => (owed(`${prId(repo, n)}@${pr.headRefOid}:changes`, lane(pr.headRefName)) ? lastVerdict(repo, n) : null);
     for (const pr of prs) {
       events.push(...prEvents(pr, { repo, required, trusted, lane, assign: (n) => assign(prId(repo, n)), verdict: verdictFor(pr) }));
       state.open[prId(repo, pr.number)] = { branch: pr.headRefName, lane: lane(pr.headRefName), head: pr.headRefOid, ...(repo ? { repo } : {}) };
@@ -290,13 +300,14 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
       delete state.open[id];
       delete state.assigned[id];
       if (!info.lane) continue;
+      const to = laneFor(info.branch, info.lane);
       const it = repo ? `Site PR ${repo}#${n} (${info.branch})` : `PR #${n} (${info.branch})`;
-      if (c.state === 'MERGED') events.push({ event: 'merged', key: `${id}:merged`, to: info.lane, text: `${it} merged${c.merge ? ` at ${c.merge}` : ''}. Message the teammates its Affects section names who must act now; nothing else to watch.` });
-      else events.push({ event: 'closed', key: `${id}:closed`, to: info.lane, text: `${it} was closed without merging.` });
+      if (c.state === 'MERGED') events.push({ event: 'merged', key: `${id}:merged`, to, text: `${it} merged${c.merge ? ` at ${c.merge}` : ''}. Message the teammates its Affects section names who must act now; nothing else to watch.` });
+      else events.push({ event: 'closed', key: `${id}:closed`, to, text: `${it} was closed without merging.` });
     }
   }
   for (const e of events) {
-    if (state.sent[e.key]) continue;
+    if (!owed(e.key, e.to)) continue;
     if (dryRun) { console.log(`would tell ${e.to}: ${e.text}`); continue; }
     // A first pass records the author events already true; a ready PR still gets its reviewer, so a
     // lost record never leaves the queue silent.
