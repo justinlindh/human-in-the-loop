@@ -101,13 +101,13 @@ Product = {
                                           // at Yak's "Important only" level every message is still logged, and only important ones (incidents, wins, or flagged) raise unread counts; a bot post counts only when flagged
                                           // image: optional { id, alt } on posts that carry a picture (a meme); id is a meme image id from src/data/memes.js, and ui maps it to its files;
                                           // alt is the picture's short caption and equals text, so readers of text alone still get a sensible line; ui shows text when the image is missing
-{ type: 'launch', productId }
+{ type: 'launch', productId, boxed, orderPending }   // boxed and orderPending: see "Boxed economy (#2066)"
 { type: 'deal', productId, customer, customers, mrr, week, sellerId, first, notable }
                                           // the sales team won customers on a product this week. customer: a parody company name; customers: how many;
                                           // mrr: monthly revenue they add; sellerId: the salesperson with the largest share of the sales boost;
                                           // first: the product's first deal; notable: first, or mrr at least B.dealNotableMrr. Organic growth emits nothing
 { type: 'deal', productId, units, revenue, week, boxed: true, first, notable }
-                                          // boxed-software sales (pre-internet): units sold and net receipts this week; notable: first, or revenue at least B.dealNotableBoxRevenue
+                                          // boxed-software sales (pre-internet): units sold and net receipts this week; notable: only in the product's first sales week
 { type: 'incident', kind, productId, caught, severity, misread }   // misread: true when the NOC's agents read the alert as routine (NOC, #342)
 { type: 'resign', staffId, name, fired, reason }    // fired: true when the player fired them; reason: 'fired'|'burnout'|'moved_on'|'poached'|'retired'|'exposed' (older saves may omit it; treat missing as 'burnout' when fired is false)
 { type: 'hire', staffId }
@@ -815,6 +815,7 @@ state.droughtPending: boolean   // saves without it load false
 - The attention clock in `src/pacing.js` counts seconds of running play since an ask was last presented. When that reaches `B.attention.drought` with no ask waiting and `droughtPending` unset, it dispatches `drought`. The count restarts on every `askPresented`.
 - While `droughtPending` is set, the events system's next tick that can raise an event rolls one at once, without the weekly event chance, from the eligible events with choices (not those marked quiet). It raises it as a card (an ask with the queue on, directly with it off), and the flag clears at once. The usual holds (an open decision, a launch pause, the decision gap) still delay it; if no event qualifies, the flag stays set and the next week tries again. Events with no choices never fill a drought.
 - Any `askPresented` also clears `droughtPending`, whether or not the drought produced that ask, so a card that arrives on its own ends the drought.
+- The attention clock presents a drought's card without waiting out its watching-stretch hold (the quiet run a normal ask needs late in a window); the decision gap and emergency order still apply.
 - Bots never dispatch `drought`: the sim sets `droughtPending` itself after `B.attention.botDroughtWeeks` weeks with no ask presented, so balance runs never depend on the wall clock.
 
 ### Emergency spacing (#2035)
@@ -829,13 +830,13 @@ A pre-internet boxed launch asks for its first order on the launch card itself, 
 ```js
 { type: 'launch', productId, boxed, orderPending }   // boxed: the product sells from stock; orderPending: true when a boxed product has no stock and nothing ordered, so the launch card offers the order buttons
 { type: 'orderBatch', productId, units }             // units: one of B.preinternet.batches; refusals: 'No live boxed product' | 'Choose a listed batch size' | 'A batch is already on its way' | 'Not enough cash'
-needsSignals(state).outOfStock: [productId]          // live boxed products with no stock and no batch on the way while buyers are still asking
+needsSignals(state).outOfStock: [productId]          // live boxed products that have had a delivery, now have no stock and no batch on the way, and last week had more demand than copies sold
 policies: 'verify_masters'                           // "Verify every gold master": off by default; on, every boxed launch pays the verify cost and gets the verify effect; off, every launch ships on the deadline
 ```
 
 - A boxed launch queues no first-order or gold-master card. The launch card shows one order button per `B.preinternet.batches` size, each dispatching `orderBatch`. If no batch is ordered within `B.preinternet.firstOrderWeeks`, the team orders the smallest batch and posts one Yak line saying so.
 - While a product is in `outOfStock`, NEEDS YOU lists it right after runway, with the order buttons inline. If it stays out of stock with nothing ordered for `B.preinternet.soldOutWeeks`, the team orders the smallest batch and posts one Yak line saying so. No sold-out card is raised.
-- `verify_masters` unlocks with the pre-internet chapter, through `unlocks['policy.verify_masters']`; `setPolicy` turns it on and off.
+- `verify_masters` unlocks at a pre-internet company's first launch, alongside Marketing and with no unlock card of its own, through `unlocks['policy.verify_masters']`; `setPolicy` turns it on and off.
 - The customers goal counts installed boxed copies plus subscribers in every era; its text reads "copies in use" while the company is in the pre-internet era.
 - Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
 - An ask the player never saw expires with a neutral Yak line in every era: it names what the team chose and never blames the player.
