@@ -9,7 +9,7 @@ A pair whose vertices sit under the tolerance but whose surfaces cross is measur
 
 Saved states from a `find.js --where` scan, which the index doesn't hold so `--moments` can't name them: `--snapshots a.json.gz,b.json.gz` (each match's `snapshotFile` from `--json`) loads each one and plays it as a moment (16 s, plus 8 s after any decision), labelled `snap:<name>`; findings count as seed findings. With `--seeds none --mocks none` it checks only those states. The office robot is one of the bodies checked, against everything but its own dock.
 
-The moments pass also plays dog and cat greetings on Medium quality to cover the reaching pose, then restores Low for the rest of the sweep.
+The moments pass also plays dog and cat greetings on Medium quality to cover the reaching pose, then the robot's moments and, where the renderer has the monitor game, a session a founder walks up on and one stared at burnt out (`moment:game:play`, `moment:game:stall`; the pass's played list says `game:<state>:nobody` when nobody could play), and restores Low for the rest of the sweep.
 
 Both engines feed a seeded game's events the way the game does: chat goes through the Yak pacer (`src/yak-pacing.js`) and reaches the renderer as the pacer releases it, one 1/30 s step per frame the sampler advances (`__HITL.yakStep`, main.js's in the browser and sweep-host.mjs's on the engine), so the renderer is shown the same chat in both. A seeded run also steps the pacer through a week of game time (`WEEK_SECONDS`) after every week it plays, between windows too, so a post from a week no window sampled is shown or expires in its own time and not at the next window.
 
