@@ -28,8 +28,13 @@ const ROGUE_KINDS = {
   marketing: ['mass_email'], qa: ['prompt_injection_leak'], ops: ['prompt_injection_leak'],
 };
 const CYBER_KINDS = ['credential_stuffing', 'ransomware', 'supply_chain', 'data_exfiltration', 'phishing'];
-// The attacks the roll can pick: kinds whose event is not cooling down from a breach that landed.
-export const openCyberKinds = (state) => CYBER_KINDS.filter((k) => (state.flags[`cd_${INCIDENT_EVENT[k]}`] ?? -1) <= state.week);
+// The attacks the roll can pick: kinds whose event is not cooling down from a breach that landed. When every
+// kind is cooling down, the one whose cooldown ends soonest, so neglecting security never buys a quiet week.
+export function openCyberKinds(state) {
+  const until = (k) => state.flags[`cd_${INCIDENT_EVENT[k]}`] ?? -1;
+  const open = CYBER_KINDS.filter((k) => until(k) <= state.week);
+  return open.length ? open : [CYBER_KINDS.reduce((a, k) => (until(k) < until(a) ? k : a))];
+}
 
 // Incident kinds that can take a product down; stolen data and phished money hurt cash and trust instead.
 export const OUTAGE_KINDS = new Set(['db_wipe', 'runaway_spend', 'refund_hallucination', 'pricing_rewrite', 'mass_email', 'prompt_injection_leak', 'ransomware', 'supply_chain']);
@@ -378,9 +383,8 @@ export function incidentsSystem(ctx) {
     landIncident(ctx, { kind, severity, caught: chance(ctx.rng, catchChance(state)), model: state.automation[fn].model, fn });
   }
 
-  const open = openCyberKinds(state);
-  if (chance(ctx.rng, cyberChance(state)) && open.length) {
-    const kind = pick(ctx.rng, open);
+  if (chance(ctx.rng, cyberChance(state))) {
+    const kind = pick(ctx.rng, openCyberKinds(state));
     if (next(ctx.rng) * 100 > securityPosture(state)) {
       state.stats.breaches++;
       const ev = EVENTS[INCIDENT_EVENT[kind]];

@@ -29,7 +29,7 @@ function onlyEvent(s, id) {
 const TEST = (over = {}) => ({
   id: '__test_drought', kind: 'staff', title: 'Coffee machine vote', text: 'The team wants a vote.', random: true, weight: 1,
   cooldownWeeks: 0, subject: null, when: () => true, defaultChoice: 1,
-  choices: [{ label: 'Hold the vote', effects: { brand: 1 } }, { label: 'Ignore it', effects: {} }], ...over,
+  choices: [{ label: 'Hold the vote', hint: 'Brand up', effects: { brand: 1 } }, { label: 'Ignore it', hint: 'Nothing', effects: {} }], ...over,
 });
 
 let keep;
@@ -160,6 +160,21 @@ describe('issue #2035: drought rule', () => {
     tick(s);
     expect(s.droughtPending).toBe(false);
   });
+
+  it('any ask presented ends the drought, including one that was a card on its own', () => {
+    const s = company();
+    EVENTS.__test_drought = TEST();
+    onlyEvent(s, '__test_drought');
+    B.askRates.cardChance = 1;
+    const ctx = makeCtx(s);
+    eventsSystem(ctx);
+    const ask = s.asks.find((a) => a.ref?.eventId === '__test_drought');
+    expect(ask).toBeTruthy();
+    s.droughtPending = true;
+    const res = dispatch(s, { type: 'presentAsk', askId: ask.id });
+    expect(res.events).toContainEqual(expect.objectContaining({ type: 'askPresented', askId: ask.id }));
+    expect(s.droughtPending).toBe(false);
+  });
 });
 
 describe('issue #2035: cyber cooldown', () => {
@@ -175,21 +190,38 @@ describe('issue #2035: cyber cooldown', () => {
     expect(openCyberKinds(s)).toEqual(['credential_stuffing', 'supply_chain', 'data_exfiltration', 'phishing']);
   });
 
-  it('a breach starts its kind\'s cooldown, so the same attack never lands twice inside it', () => {
+  it('with every kind cooling down, the roll takes the one whose cooldown ends soonest, never a quiet week', () => {
+    const s = company();
+    CYBER.forEach((k, i) => { s.flags[`cd_${INCIDENT_EVENT[k]}`] = s.week + 50 - i; });
+    expect(openCyberKinds(s)).toEqual(['phishing']);
+  });
+
+  it('a breach starts its kind\'s cooldown, so the same attack lands again only after all five have', () => {
     const s = company();
     B.cyberBase = 1;
     B.cyberMax = 1;
     // Nobody on security and deep tech debt: no posture, so every attack lands.
     s.comprehensionDebt = 100;
     const landed = [];
-    for (let i = 0; i < 300; i++) {
+    let rolls = 0;
+    for (; rolls < 300 && landed.length < 6; rolls++) {
       const ctx = makeCtx(s);
       incidentsSystem(ctx);
       for (const e of ctx.events) if (e.type === 'incident' && CYBER.includes(e.kind)) landed.push(e.kind);
       s.outage = null;
     }
-    expect(landed.length).toBeGreaterThan(0);
-    expect(new Set(landed).size).toBe(landed.length);
+    expect(landed.length).toBe(6);
+    expect(new Set(landed.slice(0, 5)).size).toBe(5);
     for (const kind of landed) expect(s.flags[`cd_${INCIDENT_EVENT[kind]}`]).toBe(s.week + B.cyberCooldownWeeks);
+  });
+
+  it('a blocked attempt starts no cooldown', () => {
+    const s = company();
+    B.cyberBase = 1;
+    B.cyberMax = 1;
+    s.comprehensionDebt = 0;
+    s.security.auditBoost = 1000;
+    for (let i = 0; i < 50; i++) incidentsSystem(makeCtx(s));
+    for (const kind of CYBER) expect(s.flags[`cd_${INCIDENT_EVENT[kind]}`]).toBeUndefined();
   });
 });
