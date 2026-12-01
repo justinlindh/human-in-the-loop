@@ -34,10 +34,13 @@ export const boxRevenue = (state) => state.products.reduce((n, p) => n + (p.boxe
   && (p.boxed.salesWeek === state.week || p.boxed.salesWeek === state.week - 1) ? p.boxed.weeklyNet : 0), 0);
 const liveBox = (p) => !!p?.boxed && !p.killed;
 
+// One boxed product's realized net sales over a trailing year.
+export const boxProductAnnualSales = (state, p) => (p.boxed?.salesHistory ?? [])
+  .filter((sale) => sale.week >= state.week - B.preinternet.valuationWeeks && sale.week <= state.week)
+  .reduce((n, sale) => n + sale.net, 0);
+
 // Value realized net sales over a trailing year, without treating installations as subscribers.
-export const boxAnnualSales = (state) => state.products.filter(liveBox).reduce((total, p) => total
-  + (p.boxed.salesHistory ?? []).filter((sale) => sale.week >= state.week - B.preinternet.valuationWeeks && sale.week <= state.week)
-    .reduce((n, sale) => n + sale.net, 0), 0);
+export const boxAnnualSales = (state) => state.products.filter(liveBox).reduce((total, p) => total + boxProductAnnualSales(state, p), 0);
 
 export function batchQuote(state, p, requested) {
   const reason = !liveBox(p) ? 'No live boxed product' : !B.preinternet.batches.includes(requested) ? 'Choose a listed batch size'

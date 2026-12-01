@@ -24,6 +24,8 @@ import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { holdSeconds } from './reading.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
 import { lookYaw } from './turn.js';
+import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
+import { MISREAD_GREEN } from './screens.js';
 import { pickSpot, spotDebug, spotRing } from './spots.js';
 import { between, draw, fixed } from './rand.js';
 
@@ -566,8 +568,43 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     r.emoteT = seconds;
   }
 
+  // Reaction faces (face-triggers.js). Someone acting in a staged moment keeps the moment's face.
+  // A face held until released is kept in heldFaces (rec -> REACT key); `later` holds beats that
+  // follow another ({ at, fn }, on playTime).
+  const heldFaces = new Map();
+  const later = [];
+  function react(r, key, { look = null, force = false } = {}) {
+    const f = REACT[key];
+    if (!f || !r || r.hidden || (!force && r.temp?.moment && r.temp.moment !== 'click')) return false;
+    r.char.express(f.name, { hold: f.hold });
+    if (f.hold === Infinity) heldFaces.set(r, key);
+    else heldFaces.delete(r);
+    if (look) r.char.lookAt(look, { hold: Math.min(f.hold, 3) });
+    if (f.emote) emote(r, f.emote, f.emoteS ?? Math.min(f.hold, 3));
+    if (f.then) later.push({ at: playTime + f.hold, fn: () => recs.get(r.id) === r && react(r, f.then, { look, force: true }) });
+    return true;
+  }
+  // Held faces whose REACT key is in `keys` end (unless something else took the face since).
+  function releaseFaces(keys) {
+    for (const [r, key] of heldFaces) {
+      if (!keys.includes(key)) continue;
+      heldFaces.delete(r);
+      if (r.char.expression === REACT[key].name) r.char.express(null);
+    }
+  }
+  function runLater() {
+    for (let i = later.length - 1; i >= 0; i--) {
+      const q = later[i];
+      if (playTime < q.at) continue;
+      later.splice(i, 1);
+      q.fn();
+    }
+  }
+
   function sync(state) {
     lastState = state;
+    if (!state?.pendingDecision) releaseFaces(['decision', 'emergency']);
+    if (!state?.gameOver) releaseFaces(['won', 'lost']);
     growth.sync(state);
     officeGrowth.sync(state);
     const cur = office.current;
@@ -615,7 +652,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       r.staff = s;
       r.char.setWardrobe(wardrobeEra(state));
     }
-    if (stageChanged) { for (const r of recs.values()) r.seat = null; momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); incentives.reset(); moments.reset(); spotlights.clear(); }
+    if (stageChanged) { for (const r of recs.values()) r.seat = null; later.length = 0; momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); incentives.reset(); moments.reset(); spotlights.clear(); }
     assignSeats(list, state);
 
     const roleIndex = { oversight: 0, hard: 0, security: 0 };
@@ -628,6 +665,9 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       if (s.assignment?.type === 'oversight') roleIndex.oversight++;
       if (s.assignment?.type === 'hardProblem') roleIndex.hard++;
       const g = goalFor(s, r, idx);
+      // Off on time away: relieved as they get up to go.
+      if (s.mood === 'away' && r.simMood && r.simMood !== 'away' && !stageChanged) react(r, 'away');
+      r.simMood = s.mood;
       if (r.char.mood !== s.mood && s.mood !== 'away') r.char.setMood(s.mood);
       r.char.setTired(isTired(s));
       r.char.setLegend(!!s.legend);
@@ -727,7 +767,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       switch (e.type) {
         case 'hire': if (e.staffId) hired.add(e.staffId); break;
         case 'aiInterview': if (e.staged && e.staffId) interview.want(e.staffId); break;
-        case 'decisionResolved': momentSpeech.clear(e.eventId); moments.decided(e); getProps()?.decided?.(e); break;
+        case 'decisionResolved': releaseFaces(['decision', 'emergency']); momentSpeech.clear(e.eventId); moments.decided(e); getProps()?.decided?.(e); break;
         // Resolved with no card: its stage goes up for a beat and its moment plays as if answered.
         case 'quietEvent': getProps()?.quiet?.(e); moments.decided({ ...e, quiet: true }); break;
         case 'chatPromptResolved': {
@@ -745,7 +785,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
           const r = recs.get(e.staffId);
           if (!r || r.hidden) break;
           if (STAT_TONES.has(e.tone) || e.tone === 'good') labels.stat(e.text, e.tone, r.char.root);
-          else if (e.tone === 'bad') emote(r, /z/i.test(e.text) ? 'zzz' : 'storm', 3);
+          else if (e.tone === 'bad') emote(r, sleepyBubble(e.text) ? 'zzz' : 'storm', 3);
           break;
         }
         case 'chat': {
@@ -801,6 +841,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
         default: break;
       }
       faceEvent(e);
+      faceReactions(e, state, events);
     }
     officeGrowth.events(events ?? [], state);
   }
@@ -880,6 +921,8 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     const seated = [...recs.values()].filter((r) => present(r) && r.char.seated)
       .map((r) => [between(0, 1, 'fx'), r]).sort((a, b) => a[0] - b[0]).map(([, r]) => r);
     if (!seated.length) return false;
+    // Everyone at a desk gets it: eyes roll for as long as the envelopes keep landing.
+    for (const r of seated) react(r, 'replyall');
     seated.slice(0, REPLY_ALL.count).forEach((r, i) => {
       const at = ambientT + i * REPLY_ALL.gapS;
       waiting.push({ envelope: r, at }, at);
@@ -959,17 +1002,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       // swivel), shocked.
       const gone = recs.get(e.staffId);
       if (!shown(gone)) return;
-      // Only those whose turn brings the leaver into view, the most camera-facing first.
-      const camYaw = Math.PI / 4 + (rig?.yawStep ?? 0) * Math.PI / 2;
-      const toward = (r) => {
-        const yaw = Math.atan2(gone.pos.x - r.pos.x, gone.pos.z - r.pos.z);
-        if (!r.char.seated) return yaw;
-        const d = Math.atan2(Math.sin(yaw - r.goal.yaw), Math.cos(yaw - r.goal.yaw));
-        return r.goal.yaw + Math.max(-SWIVEL, Math.min(SWIVEL, d));
-      };
-      const sees = (r) => { const yaw = Math.atan2(gone.pos.x - r.pos.x, gone.pos.z - r.pos.z), t = toward(r); return Math.cos(yaw - t) >= Math.cos(FACE_SEE); };
-      const near = [...recs.values()].filter((r) => r !== gone && shown(r) && !r.temp && !r.path.length && r.goal && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.25 && r.staff.mood !== 'away' && r.pos.distanceTo(gone.pos) < FACE_NEAR_M && sees(r))
-        .sort((a, b) => Math.cos(toward(b) - camYaw) - Math.cos(toward(a) - camYaw)).slice(0, FACE_NEAR_MAX);
+      const { near, toward, camYaw } = bystanders(gone);
       for (const r of near) {
         const seat = r.char.seated ? r.goal : null;
         r.temp = {
@@ -984,6 +1017,71 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
         if (Math.cos(toward(r) - camYaw) < FACE_AWAY_COS) emote(r, 'exclamation', FACE_HOLD.fired);
       }
     }
+  }
+
+  // People near someone leaving, settled at their spot and free, whose turn (seated, a swivel)
+  // brings the leaver into view: at most FACE_NEAR_MAX, the most camera-facing first. toward(r) is
+  // the heading each turns to.
+  function bystanders(gone) {
+    const camYaw = Math.PI / 4 + (rig?.yawStep ?? 0) * Math.PI / 2;
+    const toward = (r) => {
+      const yaw = Math.atan2(gone.pos.x - r.pos.x, gone.pos.z - r.pos.z);
+      if (!r.char.seated) return yaw;
+      const d = Math.atan2(Math.sin(yaw - r.goal.yaw), Math.cos(yaw - r.goal.yaw));
+      return r.goal.yaw + Math.max(-SWIVEL, Math.min(SWIVEL, d));
+    };
+    const sees = (r) => { const yaw = Math.atan2(gone.pos.x - r.pos.x, gone.pos.z - r.pos.z), t = toward(r); return Math.cos(yaw - t) >= Math.cos(FACE_SEE); };
+    const near = [...recs.values()].filter((r) => r !== gone && !r.hidden && !r.temp && !r.path.length && r.goal && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.25 && r.staff.mood !== 'away' && r.pos.distanceTo(gone.pos) < FACE_NEAR_M && sees(r))
+      .sort((a, b) => Math.cos(toward(b) - camYaw) - Math.cos(toward(a) - camYaw)).slice(0, FACE_NEAR_MAX);
+    return { near, toward, camYaw };
+  }
+
+  // The reaction faces of face-triggers.js. Whole-office reactions skip people away or working
+  // remotely.
+  function faceReactions(e, state, events) {
+    for (const { who, key } of faceTriggers(e, state, events)) {
+      if (who === 'office') {
+        const look = key === 'eraAgents' ? incidentRack() : null;
+        for (const r of recs.values()) if (present(r)) react(r, key, { look });
+      } else if (who.bystandersOf != null) {
+        const gone = recs.get(who.bystandersOf);
+        if (!gone || gone.hidden) continue;
+        farewell(gone, key);
+      } else {
+        for (const id of who.ids) {
+          const r = recs.get(id);
+          // A level-up shows at most once a game week per person.
+          if (key === 'levelUp') { if (!r || r.proudWeek === state?.week) continue; r.proudWeek = state?.week; }
+          react(r, key);
+        }
+      }
+      if (key === 'reveal') founderFacepalm();
+    }
+  }
+
+  // Someone leaves of their own accord (or is found out): the nearest colleagues turn to watch them
+  // go (seated, a swivel), wearing the reason's face and its follow-up, eyes on them.
+  function farewell(gone, key) {
+    const { near, toward, camYaw } = bystanders(gone);
+    const f = REACT[key], t = f.hold + (f.then ? REACT[f.then].hold : 0);
+    for (const r of near) {
+      if (!react(r, key, { look: gone.char.head })) continue;
+      if (f.awayEmote && Math.cos(toward(r) - camYaw) < FACE_AWAY_COS) emote(r, f.awayEmote, t);
+      r.temp = {
+        anim: r.char.seated ? 'sit' : 'idle', t, keepPos: true, moment: 'farewell',
+        stage: { beat: 'watch', role: 'bystander', target: gone.char.root },
+        tick: (rr, dt) => { rr.yaw = angleLerp(rr.yaw, toward(rr), 1 - Math.exp(-dt * 8)); return false; },
+      };
+    }
+  }
+
+  // A gamed hire's real skills show: a founder free to react drops their face into their hand.
+  function founderFacepalm() {
+    const f = [...recs.values()].find((r) => r.staff.founder && present(r) && !r.temp?.moment && !LYING.has(r.char.anim));
+    if (!f) return;
+    const yaw = rig?.yaw ?? Math.PI / 4;
+    // The hand on the cheek nearer the camera.
+    f.char.gesture('facepalm', REACT.reveal.hold, Math.sin(f.yaw - yaw) >= 0 ? 1 : -1);
   }
 
   // Conversations: a say that answers or addresses someone in the office is staged between the
@@ -1407,17 +1505,31 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     const L = cur.L;
     const hot = incidentRack()?.position ?? new THREE.Vector3(0, 0, 0);
     fx.alarm(new THREE.Vector3(0, 0, 0), Math.min(L.W, L.D) * 0.3, e.caught ? 1.6 : 3.2);
+    const crew = () => [...recs.values()].filter((r) => !r.hidden && r.mode === 'placed' && !taken(r) && !r.temp?.incident)
+      .sort((a, b) => a.pos.distanceToSquared(hot) - b.pos.distanceToSquared(hot))
+      .slice(0, e.caught ? 1 : 4);
+    if (e.misread && !e.caught) {
+      // The NOC's agents read it as routine: while its screen shows the false all-clear, the
+      // people on call stay calm. Then the red lands and the response starts.
+      misreadUntil = playTime + MISREAD_GREEN;
+      const onCall = state?.outage?.responderIds?.map((id) => recs.get(id)).filter(Boolean) ?? [];
+      for (const r of onCall.length ? onCall : crew()) react(r, 'misread');
+      later.push({ at: misreadUntil, fn: () => respond(e, lastState, crew) });
+      return;
+    }
+    respond(e, state, crew);
+  }
+  function respond(e, state, crew) {
     if (!e.caught) rig?.shake(0.22, 0.4);
     // An outage with named responders: they go to the rack and stay (updateResponders).
     if (!e.caught && state?.outage?.responderIds?.length && (hub = findHub(responderIds(state)))) return;
     // Otherwise the nearest few people run to the servers, then go back. People already responding
-    // keep their places.
-    const near = [...recs.values()].filter((r) => !r.hidden && r.mode === 'placed' && !taken(r) && !r.temp?.incident)
-      .sort((a, b) => a.pos.distanceToSquared(hot) - b.pos.distanceToSquared(hot))
-      .slice(0, e.caught ? 1 : 4);
-    for (const r of near) {
+    // keep their places. Whoever caught it early looks pleased with themselves.
+    const hot = incidentRack()?.position ?? new THREE.Vector3(0, 0, 0);
+    for (const r of crew()) {
       emote(r, 'exclamation', 3);
       if (!e.caught) r.char.express('panicked', { hold: FACE_PANIC_S });
+      else react(r, 'caught');
       const spot = arcSpot(r, hot, rackPlaces(r));
       if (!spot) continue;
       r.temp = { anim: 'idle', t: 5.5, goal: spot, back: true, run: true, incident: true };
@@ -1520,9 +1632,11 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     return spot && { x: spot.x, z: spot.z, yaw: Math.atan2(aim.x - spot.x, aim.z - spot.z), anim: 'idle' };
   }
 
-  let outageAt = 0;
+  // misreadUntil: the end of a misread alarm's false all-clear, when the panic starts.
+  let outageAt = 0, misreadUntil = -Infinity;
   function outageFaces(outage) {
-    const want = playTime - outageAt < FACE_PANIC_S ? 'panicked' : 'gritted';
+    if (playTime < misreadUntil) return;
+    const want = playTime - Math.max(outageAt, misreadUntil) < FACE_PANIC_S ? 'panicked' : 'gritted';
     const founders = (outage.severity ?? 0) >= FACE_OUTAGE_SEV, ids = outage.responderIds ?? [];
     for (const r of recs.values()) {
       if (r.hidden || !(ids.includes(r.id) || (founders && r.staff.founder))) continue;
@@ -2497,11 +2611,17 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       }
       if (staging) updateMomentSpeech(dt);
       talkWhilePaused(dt, staging);
+      // A face held through the pause (worry while a decision waits) still blends in.
+      for (const r of heldFaces.keys()) {
+        if (r.hidden || r.talkUntil > voiceT || (staging && (r.temp?.moment || r.temp?.party))) continue;
+        r.char.faceOnly(dt);
+      }
       announceFaces();
       return;
     }
     startGrowth();
     playTime += dt;
+    runLater();
     speech.step(dt, lastState?.staff?.length ?? 0);
     if (office.navVersion !== navSeen) { navSeen = office.navVersion; repath(); }
     updateStandup(dt);

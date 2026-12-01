@@ -10,7 +10,7 @@ import { wardrobeLook } from './wardrobe.js';
 import { emoteMaterial } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
 import { rigClips, rigEnabled } from './rig.js';
-import { createFaceGeometry, faceWeights, bakeFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
+import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
 
 // Chibi assembly from the named parts in chibi.glb, animated with plain transforms.
@@ -59,10 +59,13 @@ const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take the 
 let faceMorphs = true;
 export function setFaceMorphs(on) { faceMorphs = !!on; }
 const BLINK = MORPHS.indexOf('blink');
+const EYE_IDX = new Set(EYE_SHAPES.map((k) => MORPHS.indexOf(k)));
 const LOOK_X = MORPHS.indexOf('lookX'), LOOK_UP = MORPHS.indexOf('lookUp'), LOOK_DOWN = MORPHS.indexOf('lookDown');
 const TALK = MORPHS.indexOf('talk');
 const FACE_BLEND_S = 0.18;   // default seconds an expression takes to blend in or out
-const HEAD_LOOK = 0.7;       // radians the head turns, either way, toward a lookAt target
+const ROLL_HEAD = [0.32, 0.22];   // eye-roll head tip back and side swing (radians)
+const ROLL_SWING_S = 1.2;          // seconds the eye-roll's side swing takes
+const HEAD_LOOK = 0.7;      // radians the head turns, either way, toward a lookAt target
 const SLEEPING = new Set(['lie', 'nap', 'desknap']);
 // Facepalm shoulder pitch, lift and spread for the palm hand, then head bow and body lean, standing and seated.
 const PALM_STAND = [-2.75, 0.14, 0.27, -0.6, 0.08];
@@ -510,7 +513,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     if (!FACE_GEO) return;
     const name = faceName();
     faceWeights(name, faceWant);
-    if (closed) { faceWant[BLINK] = 1; for (const k of ['lidHalf', 'happyEyes', 'wide']) faceWant[MORPHS.indexOf(k)] = 0; }
+    if (closed) closeEyes(faceWant);
     if (faceLook && !closed && !OWN_GAZE.has(name)) {
       const tg = faceLook.target;
       _look.copy(tg.isVector3 ? tg : tg.getWorldPosition(_look));
@@ -526,8 +529,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     let moving = false;
     if (faceMorphs) {
       const k = 1 - Math.exp(-dt / Math.max(0.02, faceExpr?.blend ?? FACE_BLEND_S) * 3);
+      // A blink shuts and reopens in one step, eye shapes with it, so a short blink closes every face fully.
+      const snapEyes = closed || eyesShut;
+      eyesShut = closed;
       for (let i = 0; i < faceW.length; i++) {
-        faceW[i] += (faceWant[i] - faceW[i]) * (i === BLINK ? 1 : k);
+        faceW[i] += (faceWant[i] - faceW[i]) * (i === BLINK || (snapEyes && EYE_IDX.has(i)) ? 1 : k);
         if (Math.abs(faceWant[i] - faceW[i]) > 0.01) moving = true;
       }
       moving ||= !!faceLook || faceTalk > 0;
@@ -583,6 +589,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let blinkIn = 2 + rand() * 3;
   let blinkT = 0;
   let blinkHeld = null;   // true or false: the eyes follow setBlink instead of blinking on their own
+  let eyesShut = false;   // the eyes were closed last face update
+  let rollT = 0;          // seconds into the current eye-roll
   let emoteKind = null;
   let emoteT = 0;
   let tint = 0;
@@ -1213,6 +1221,14 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     }
     if (mood === 'coasting' && !seated && anim === 'idle') { tgt.headX += 0.25; tgt.lean += 0.12; }
     if (tired && !seated && anim === 'idle') { tgt.headX += 0.3; tgt.lean += 0.15; tgt.bodyY -= 0.015; }
+    // An eye-roll tips the head back and swings it once to the side with the eyes, so it reads from
+    // behind a monitor at default zoom.
+    rollT = faceName() === 'eyeroll' ? rollT + dt : 0;
+    if (rollT > 0) {
+      const u = Math.min(1, rollT / ROLL_SWING_S);
+      tgt.headX -= ROLL_HEAD[0] * Math.min(1, rollT / 0.25);
+      tgt.headZ += ROLL_HEAD[1] * Math.sin(u * Math.PI);
+    }
     // Following a target turns the head part of the way; the eyes do the rest (updateFace).
     if (faceLook) {
       const tg = faceLook.target;

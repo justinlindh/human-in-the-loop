@@ -77,26 +77,33 @@ describe('issue #2035: drought rule', () => {
     expect(s.droughtPending).toBe(false);
   });
 
-  it('with a drought pending, a rolled event that would play out quietly becomes an ask, and the flag clears', () => {
+  const raised = (s) => s.asks.some((a) => a.ref?.eventId === '__test_drought') || s.pendingDecision?.eventId === '__test_drought';
+
+  it('with a drought pending, the next week raises an event as a card without the weekly roll, and the flag clears', () => {
     const s = company();
     EVENTS.__test_drought = TEST();
     onlyEvent(s, '__test_drought');
+    B.randomEventChance = 0;
     s.droughtPending = true;
     const ctx = makeCtx(s);
     eventsSystem(ctx);
     expect(ctx.events.some((e) => e.type === 'quietEvent')).toBe(false);
-    expect(s.asks.some((a) => a.ref?.eventId === '__test_drought') || s.pendingDecision?.eventId === '__test_drought').toBe(true);
+    expect(raised(s)).toBe(true);
     expect(s.droughtPending).toBe(false);
   });
 
-  it('without a drought pending, the same event plays out quietly', () => {
+  it('without a drought pending, the same week raises nothing, and a rolled event still plays out quietly', () => {
     const s = company();
     EVENTS.__test_drought = TEST();
     onlyEvent(s, '__test_drought');
+    B.randomEventChance = 0;
+    eventsSystem(makeCtx(s));
+    expect(raised(s)).toBe(false);
+    B.randomEventChance = 1;
     const ctx = makeCtx(s);
     eventsSystem(ctx);
     expect(ctx.events).toContainEqual(expect.objectContaining({ type: 'quietEvent', eventId: '__test_drought' }));
-    expect(s.asks.some((a) => a.ref?.eventId === '__test_drought')).toBe(false);
+    expect(raised(s)).toBe(false);
   });
 
   it('with the rule off, a pending flag changes nothing', () => {
@@ -105,23 +112,67 @@ describe('issue #2035: drought rule', () => {
     onlyEvent(s, '__test_drought');
     s.droughtPending = true;
     B.pacing.droughtRule = false;
+    B.randomEventChance = 0;
+    eventsSystem(makeCtx(s));
+    expect(raised(s)).toBe(false);
+    B.randomEventChance = 1;
     const ctx = makeCtx(s);
     eventsSystem(ctx);
     expect(ctx.events.some((e) => e.type === 'quietEvent')).toBe(true);
     expect(s.droughtPending).toBe(true);
   });
 
-  it('an event with no choices, or a gag marked quiet, still plays out quietly and leaves the flag for the next one', () => {
+  it('an event with no choices, or a gag marked quiet, is never the drought card: the flag stays and nothing plays that week', () => {
     for (const over of [{ choices: undefined, auto: { brand: 1 } }, { quiet: true }]) {
       const s = company();
       EVENTS.__test_drought = TEST(over);
       onlyEvent(s, '__test_drought');
       s.droughtPending = true;
-      const ctx = makeCtx(s);
-      eventsSystem(ctx);
-      expect(s.asks.some((a) => a.ref?.eventId === '__test_drought')).toBe(false);
-      expect(s.pendingDecision).toBeNull();
+      for (let w = 0; w < 3; w++) {
+        const ctx = makeCtx(s);
+        eventsSystem(ctx);
+        expect(ctx.events.some((e) => e.type === 'quietEvent')).toBe(false);
+        s.week += 1;
+      }
+      expect(raised(s)).toBe(false);
       expect(s.droughtPending).toBe(true);
+    }
+  });
+
+  it('the drought card picks only from events that ask something', () => {
+    const s = company();
+    EVENTS.__test_drought = TEST();
+    EVENTS.__test_gag = TEST({ id: '__test_gag', quiet: true, weight: 1e6 });
+    try {
+      for (const k of Object.keys(EVENTS)) if (k !== '__test_drought' && k !== '__test_gag') s.flags[`cd_${k}`] = 1e9;
+      s.droughtPending = true;
+      eventsSystem(makeCtx(s));
+      expect(raised(s)).toBe(true);
+      expect(s.droughtPending).toBe(false);
+    } finally { delete EVENTS.__test_gag; }
+  });
+
+  it('an open decision, a launch pause or the decision gap holds the drought card back, and it comes once they clear', () => {
+    const holds = [
+      (s) => { s.pendingDecision = { eventId: 'poached_by_bigco', subjectId: null }; },
+      (s) => { s.flags.lastPauseWeek = s.week; },
+      (s) => { s.flags.lastPauseWeek = s.week - 1; s.flags.lastDecisionWeek = s.week - 1; },
+    ];
+    for (const hold of holds) {
+      const s = company();
+      EVENTS.__test_drought = TEST();
+      onlyEvent(s, '__test_drought');
+      B.randomEventChance = 0;
+      s.droughtPending = true;
+      hold(s);
+      eventsSystem(makeCtx(s));
+      expect(raised(s)).toBe(false);
+      expect(s.droughtPending).toBe(true);
+      s.pendingDecision = null;
+      s.week += B.decisionGapWeeks;
+      eventsSystem(makeCtx(s));
+      expect(raised(s)).toBe(true);
+      expect(s.droughtPending).toBe(false);
     }
   });
 
@@ -152,10 +203,11 @@ describe('issue #2035: drought rule', () => {
     expect(s.droughtPending).toBe(true);
   });
 
-  it('a drought flag pending in a bot game is spent by the next quiet event, over real weeks', () => {
+  it('a drought flag pending in a bot game is spent on the next week\'s card, over real weeks', () => {
     const s = company();
     EVENTS.__test_drought = TEST();
     onlyEvent(s, '__test_drought');
+    B.randomEventChance = 0;
     s.droughtPending = true;
     tick(s);
     expect(s.droughtPending).toBe(false);

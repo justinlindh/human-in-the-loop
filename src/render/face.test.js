@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { createFaceGeometry, faceWeights, faceMetrics, bakeFace, EXPRESSIONS, MORPHS } from './face.js';
+import { createFaceGeometry, faceWeights, faceMetrics, bakeFace, closeEyes, EXPRESSIONS, EYE_SHAPES, MORPHS } from './face.js';
 
 const geo = createFaceGeometry({ ink: { color: new THREE.Color(0.1, 0.1, 0.1) }, shine: { color: new THREE.Color(1, 1, 1) } });
 const m = (name) => faceMetrics(geo, faceWeights(name));
@@ -60,6 +60,14 @@ describe('face', () => {
     const keys = ['mouthCorner', 'mouthOpen', 'browTilt', 'browLift', 'lidGap', 'gazeX', 'gazeY', 'shine'];
     const p = m('proud');
     expect(Math.hypot(...keys.map((k) => p[k] - ok[k]))).toBeGreaterThanOrEqual(PROUD_FROM_OK);
+  });
+
+  // A blink reads as a blink in every face: each closes to the resting face's closed line.
+  it('closes every expression\'s eyes to the same line', () => {
+    const shut = (n) => faceMetrics(geo, closeEyes(faceWeights(n))).lidGap;
+    const rest = shut('ok');
+    for (const n of Object.keys(EXPRESSIONS)) expect([n, Math.abs(shut(n) - rest) <= 0.002]).toEqual([n, true]);
+    for (const k of EYE_SHAPES) expect(MORPHS).toContain(k);
   });
 
   it('names only known morphs in every expression', () => {

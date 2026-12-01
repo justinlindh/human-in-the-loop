@@ -142,9 +142,9 @@ export const B = {
   reactions: { routineChance: 0.3, routineSecond: 0.25, replyChance: 0.12, pileOnChance: 0.012, pileOnMin: 6, pileOnMax: 10 },
   // Advisors (#808): runway tiers in weeks, debt tiers, the share of team knowledge one person holds, weeks
   // before an unused policy is worth a word (and for how long), how long a new era is, and how rarely an urgent line is pushed unprompted.
-  // NEEDS YOU warnings: runway at runwayWeeks or fewer, a live product under `health` health that carries
-  // at least `mrrShare` of current MRR.
-  needsYou: { runwayWeeks: 8, health: 30, mrrShare: 0.1 },
+  // NEEDS YOU warnings: runway at runwayWeeks or fewer, a live product under `health` health that holds at
+  // least `revenueShare` of the company's revenue.
+  needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1 },
   advisorsEnabled: true,
   advisor: {
     runwayWeeks: [12, 8, 4], burnoutShareUrgent: 1 / 3, debt: [30, 50, 70], busFactorMinHolders: 3, busFactorShare: [0.4, 0.55],
@@ -265,8 +265,8 @@ export const B = {
   // staleWeeks no longer fits and is dropped. At most queueCap non-emergency asks wait; a new one past that
   // sends the least pressing, oldest one to its default at once. Under B.pacing.shownExpiry a Yak prompt or
   // letter on screen closes after openExpiry seconds of running play (expireOpen).
-  // Under B.pacing.droughtRule, `drought` seconds of running play with no ask presented turn the next quiet
-  // event into a card; bots stand in botDroughtWeeks for it (240 s at 8 s a week). An emergency that follows
+  // Under B.pacing.droughtRule, `drought` seconds of running play with no ask presented raise a card the next
+  // week an event can come up; bots stand in botDroughtWeeks for it (240 s at 8 s a week). An emergency that follows
   // another waits emergencyGapShare of the fast gap after the first was presented.
   attention: {
     gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25, watchWindow: 600, watchStretch: 180, yakGap: 20,
