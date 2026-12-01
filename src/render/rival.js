@@ -174,19 +174,23 @@ function medallion(pack) {
   return g;
 }
 
-// Where the plaque hangs: the dartboard's spot on wall x if it is clear, else the nearest clear
-// stretch of wall x, else of wall z from the corner they share. busy is { wall, a, b } along the
-// wall. Returns { wall, at }, or null when neither wall has room.
-const PLAQUE_GAP = 0.08;
-export function plaqueSpot(L, busy, prefer) {
-  for (const wall of ['x', 'z']) {
-    const len = wall === 'x' ? L.D : L.W;
-    const half = PLAQUE.w / 2 + PLAQUE_GAP;
-    const spans = busy.filter((b) => b.wall === wall);
-    const free = (at) => at - half > -len / 2 + 0.3 && at + half < len / 2 - 0.3 && spans.every((b) => at + half <= b.a || at - half >= b.b);
-    const want = wall === 'x' ? prefer : -len / 2;
-    for (let k = 0; k <= len * 20; k++) {
-      for (const at of [want + k * 0.05, want - k * 0.05]) if (free(at)) return { wall, at };
+// Where the dartboard or plaque (w wide) hangs: the preferred spot on wall x if it is clear, else
+// the nearest clear stretch of wall x, else of wall z from the corner they share. busy is
+// { wall, a, b } along the wall. It keeps a hand's width from its neighbours, or a finger's when
+// no stretch is that wide. Returns { wall, at }, or null when neither wall has room.
+const WALL_GAPS = [0.15, 0.05];
+export const BOARD_W = 0.52;
+export function rivalSpot(L, busy, prefer, w) {
+  for (const gap of WALL_GAPS) {
+    for (const wall of ['x', 'z']) {
+      const len = wall === 'x' ? L.D : L.W;
+      const half = w / 2 + gap;
+      const spans = busy.filter((b) => b.wall === wall);
+      const free = (at) => at - half > -len / 2 + 0.3 && at + half < len / 2 - 0.3 && spans.every((b) => at + half <= b.a || at - half >= b.b);
+      const want = wall === 'x' ? prefer : -len / 2;
+      for (let k = 0; k <= len * 20; k++) {
+        for (const at of [want + k * 0.05, want - k * 0.05]) if (free(at)) return { wall, at };
+      }
     }
   }
   return null;
@@ -290,8 +294,8 @@ export function createRival({ office, wallProps = () => [] }) {
     const wb = rival && [...office.placed.values()].find((e) => kindOf(e.itemId) === 'whiteboard' || e.itemId === 'whiteboard_wall');
     const gone = !!rival && GONE.has(rival.status);
     const tk = tc ? `${tc.id}@${tc.x},${tc.y},${tc.rot ?? 0},${tc.level}` : '';
-    // The plaque re-places when anything on the walls moves.
-    const busy = outlasted ? office.wallBusy.concat(wallProps()) : [];
+    // The board or plaque re-places when anything on the walls moves.
+    const busy = rival ? office.wallBusy.concat(wallProps()) : [];
     const bk = busy.map((b) => `${b.wall}${b.a.toFixed(2)},${b.b.toFixed(2)}`).sort().join(';');
     const k = `${cur.stage}|${rival?.name}|${rival?.logoColor}|${gone}|${outlasted}|${wb?.id ?? ''}|${tk}|${medals}|${bk}`;
     if (k === key && stageSeen === cur && (!note || note.parent === wb?.obj)) return;
@@ -300,18 +304,18 @@ export function createRival({ office, wallProps = () => [] }) {
     clear();
     const L = cur.L;
     const gap = wallGap(L, 'x');
-    if (outlasted) {
-      const spot = plaqueSpot(L, busy, gap ? gap[1] - 0.45 : 0);
-      if (spot) {
-        board = plaque(rival);
-        if (spot.wall === 'x') { board.rotation.y = Math.PI / 2; board.position.set(-L.W / 2 + 0.03, 1.45, spot.at); }
-        else board.position.set(spot.at, 1.45, -L.D / 2 + 0.03);
-        cur.root.add(board);
-      }
-    } else if (rival && gap && gap[1] - gap[0] > 1.2) {
-      board = dartboard(rival);
-      board.rotation.z = -Math.PI / 2;
-      board.position.set(-L.W / 2 + 0.03, 1.6, gap[1] - 0.45);
+    const w = outlasted ? PLAQUE.w : BOARD_W;
+    const spot = rival && rivalSpot(L, busy, gap ? gap[1] - 0.45 : 0, w);
+    if (spot) {
+      const onX = spot.wall === 'x';
+      const y = outlasted ? 1.45 : 1.6;
+      board = outlasted ? plaque(rival) : dartboard(rival);
+      if (outlasted) board.rotation.y = onX ? Math.PI / 2 : 0;
+      else if (onX) board.rotation.z = -Math.PI / 2;
+      else board.rotation.x = Math.PI / 2;
+      if (onX) board.position.set(-L.W / 2 + 0.03, y, spot.at);
+      else board.position.set(spot.at, y, -L.D / 2 + 0.03);
+      board.userData.span = { wall: spot.wall, a: spot.at - w / 2, b: spot.at + w / 2 };
       cur.root.add(board);
     }
     if (tc && (outlasted || medals.length)) {
