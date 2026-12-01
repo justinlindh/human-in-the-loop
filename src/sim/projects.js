@@ -21,7 +21,7 @@ import { applyCompatibility, compatibleLaunch } from './web2.js';
 import { y2kProjectOpen } from './y2k.js';
 import { Y2K_PROJECT } from '../data/y2k.js';
 import { isPeriod, periodCopy } from '../data/period-content.js';
-import { newInventory } from './boxed.js';
+import { newInventory, applyMaster, launchEvent } from './boxed.js';
 
 const STAT_LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'Freshness' };
 
@@ -209,17 +209,14 @@ function launchNew(ctx, j) {
   state.products.push(product);
   if (j.angle === 'boxed') {
     product.boxed = newInventory();
-    if (state.era.id === 'preinternet') {
-      raiseDecision(ctx, 'pre_master_disk', product.id, { queue: true });
-      raiseDecision(ctx, 'pre_first_order', product.id, { queue: true });
-    }
+    if (state.era.id === 'preinternet') applyMaster(ctx, product);
   }
   compatibleLaunch(state, j, product);
   const combo = `${j.category}:${j.angle}`;
   if (!(combo in state.discoveredCombos)) state.discoveredCombos[combo] = round(review.fit, 2);
   for (const c of state.campaigns) if (c.projectId === j.id) { c.projectId = null; c.productId = product.id; }
   state.stats.launches++;
-  ctx.emit({ type: 'launch', productId: product.id });
+  ctx.emit(launchEvent(product));
   ctx.state.flags.lastPauseWeek = ctx.state.week;
   ctx.emit({ type: 'celebrate', staffId: null, cause: `${product.name} launched` });
   ctx.emit({ type: 'toast', text: `${product.name} launched! Reviews average ${product.score}.`, tone: product.score >= 6 ? 'good' : 'warn' });
@@ -248,7 +245,7 @@ function complete(ctx, j) {
     const shown = createRng(state.seed * 7577 + state.week * 131 + (pr.launchedWeek ?? 0) * 97 + pr.version * 13 + state.products.indexOf(pr) * 7919);
     const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
     Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + 3), wrapperHit: false });
-    ctx.emit({ type: 'launch', productId: pr.id });
+    ctx.emit(launchEvent(pr));
     ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}.`, tone: 'good' });
     for (const p of team) p.meaning = Math.min(100, p.meaning + B.meaningLaunchBonus);
   } else if (j.kind === 'migration' && pr && !pr.killed) {

@@ -16,7 +16,7 @@ import { raiseDecision } from './events.js';
 import { PERIOD_MARKETS, EARLY_ERAS } from '../data/early-eras.js';
 import { dotcomStep } from './dotcom.js';
 import { web2Step } from './web2.js';
-import { preinternetStep } from './boxed.js';
+import { preinternetStep, boxedStep } from './boxed.js';
 
 const VENDOR_LINES = [
   '{model} v{version} is here! Smarter, faster, and only slightly more expensive to think about.',
@@ -131,6 +131,7 @@ export function calendarStart(ctx) {
   eraStep(ctx);
   web2Step(ctx);
   preinternetStep(ctx);
+  boxedStep(ctx);
   if (week > 0 && calendarWeek(ctx.state) % 52 === 0) openMarkets(ctx);
   trendStep(ctx);
   const every = eraAtLeast(ctx.state, 'consolidation') ? B.consolidationVendorEveryWeeks : B.vendorReleaseEveryWeeks;

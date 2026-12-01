@@ -1358,15 +1358,6 @@ era · raised by a rule · cooldown 52 weeks
 | Share the watch | volunteer on call; no cost or work penalty |
 | Book Clive at triple rate | cash -$9,000; Clive on call; no extra protection; requires you can afford Clive’s triple rate |
 
-## The gold master `pre_master_disk`
-
-misc · raised by a rule · cooldown 156 weeks
-
-| Choice | Effects |
-|---|---|
-| Verify the master | cash -$2,000; product reliability and maximum health +5 |
-| Ship on the deadline | cash +$3,000; debt +3 |
-
 ## The boxes came back `pre_retail_returns`
 
 misc · raised by a rule · cooldown 156 weeks
@@ -1381,26 +1372,6 @@ misc · raised by a rule · cooldown 156 weeks
 |---|---|
 | Master a CD release | cash -$4,000; next batch capacity +25%, charged per copy |
 | Keep the disks | keep disks; no cost |
-
-## Empty shelves `pre_first_order`
-
-misc · raised by a rule · cooldown 156 weeks · about one of your live products
-
-| Choice | Effects |
-|---|---|
-| Order 100 copies | order 100 copies through the Inventory order: cash -$800 before discounts, on the shelves in 2 weeks |
-| Order 500 copies | order 500 copies through the Inventory order: cash -$4,000 before discounts, on the shelves in 2 weeks |
-| Hold off | no order; no cost |
-
-## Sold out `pre_sold_out`
-
-misc · raised by a rule · cooldown 156 weeks · about one of your live products
-
-| Choice | Effects |
-|---|---|
-| Order 100 copies | order 100 copies through the Inventory order: cash -$800 before discounts, on the shelves in 2 weeks |
-| Order 500 copies | order 500 copies through the Inventory order: cash -$4,000 before discounts, on the shelves in 2 weeks |
-| Hold off | no order; no cost |
 
 ## Interview flagged for review `ai_interview_watch`
 

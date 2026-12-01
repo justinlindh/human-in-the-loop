@@ -66,4 +66,10 @@ export const POLICIES = {
     unlock: (s) => B.aiInterviews.enabled && ERA_IDS.indexOf(s.era.id) >= ERA_IDS.indexOf('agents'),
     desc: 'Candidates sit alone with a screen that interviews them. Half the hiring fee and a faster pool, but candidates are harder to read, some had their own AI do the talking, and people hear about it.',
   },
+  // Opens silently with Marketing at a pre-internet company's first launch; off, every boxed launch ships on the deadline.
+  verify_masters: {
+    id: 'verify_masters', with: 'marketing', lockText: 'Opens with your first boxed launch', name: 'Verify every gold master', weeklyCost: 0,
+    unlock: (s) => s.era.id === 'preinternet',
+    desc: `Every boxed release is checked before duplication: $${B.preinternet.verifyCost.toLocaleString('en-US')} a launch for +${B.preinternet.verifyReliability} reliability. Off, it ships on the deadline: +$${B.preinternet.rushCash.toLocaleString('en-US')} from the distributor and +${B.preinternet.rushDebt} tech debt.`,
+  },
 };

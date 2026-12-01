@@ -4,6 +4,7 @@ import { chance, pick } from './rng.js';
 import { newId, clamp } from './util.js';
 import { raiseDecision } from './events.js';
 import { liveProducts } from './projects.js';
+import { launchEvent } from './boxed.js';
 import { totalMrr } from './products.js';
 import { moonshotWeekly } from './economy.js';
 import { testPurpose } from './purpose.js';
@@ -63,7 +64,7 @@ function launchMoonshot(ctx, m) {
   state.stats.launches++;
   addFame(state, B.moonshotWinFame);
   state.brand = clamp(state.brand + B.moonshotWinBrand, 0, 100);
-  ctx.emit({ type: 'launch', productId: state.products.at(-1).id });
+  ctx.emit(launchEvent(state.products.at(-1)));
   state.flags.lastPauseWeek = state.week;
   ctx.emit({ type: 'celebrate', staffId: null, cause: `${state.products.at(-1).name} launched` });
   ctx.emit({ type: 'toast', tone: 'good', text: `Project ${m.name} works. It is a whole new product, and the internet has opinions. Good ones.` });

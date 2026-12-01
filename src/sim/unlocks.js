@@ -47,7 +47,7 @@ export function checkUnlocks(ctx) {
   const open = (key, quiet = false) => {
     state.unlocks[key] = state.week;
     if (key === 'paths') offerPaths(state);
-    for (const c of CANDIDATES) if (c.with === key && !isUnlocked(state, c.key)) open(c.key, true);
+    for (const c of CANDIDATES) if (c.with === key && !isUnlocked(state, c.key) && c.ready(state, h)) open(c.key, true);
     if (!quiet) {
       ctx.emit({ type: 'unlock', key });
       if (showsCard(ctx, key)) ctx.state.flags.lastPauseWeek = ctx.state.week;

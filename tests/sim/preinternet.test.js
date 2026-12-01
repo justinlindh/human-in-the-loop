@@ -5,7 +5,7 @@ import { makeCtx } from '../../src/sim/registry.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { productsSystem, totalMrr } from '../../src/sim/products.js';
 import { calendarStart } from '../../src/sim/vendors.js';
-import { newInventory, sellBoxes, batchQuote, patchQuote, preinternetEffect, preinternetStep, ageInstalls } from '../../src/sim/boxed.js';
+import { newInventory, sellBoxes, batchQuote, patchQuote, preinternetEffect, preinternetStep, ageInstalls, applyMaster } from '../../src/sim/boxed.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { FUNDING_IDS } from '../../src/data/funding.js';
 import { addProduct, pinPacing } from './helpers.js';
@@ -133,15 +133,14 @@ describe('physical distribution arithmetic', () => {
     }
   });
 
-  it('charges master verification once and applies the alternative deadline bonus once', () => {
-    for (const choice of ['verify', 'rush']) {
+  it('the gold master policy charges verification or pays the deadline bonus', () => {
+    for (const on of [true, false]) {
       const s = game(), p = product(s), cash = s.cash, reliability = p.stats.reliability;
-      preinternetEffect(makeCtx(s), choice, p.id);
-      expect(s.cash).toBe(cash + (choice === 'verify' ? -2000 : 3000));
-      expect(p.stats.reliability).toBe(reliability + (choice === 'verify' ? 5 : 0));
-      const once = structuredClone(s);
-      preinternetEffect(makeCtx(s), choice, p.id);
-      expect(s).toEqual(once);
+      if (on) s.policies.verify_masters = true;
+      applyMaster(makeCtx(s), p);
+      expect(p.boxed.master).toBe(on ? 'verify' : 'rush');
+      expect(s.cash).toBe(cash + (on ? -2000 : 3000));
+      expect(p.stats.reliability).toBe(reliability + (on ? 5 : 0));
     }
   });
 
@@ -272,6 +271,7 @@ describe('physical distribution arithmetic', () => {
     p.boxed.installed = 100; p.health = 20; expect(patchQuote(s, p).cost).toBe(200);
     s.ops.maintenanceCapacity = 100000; productsSystem(makeCtx(s)); expect(p.health).toBe(20);
     p.boxed.installed = 8000; expect(patchQuote(s, p).cost).toBe(10000);
+    s.goals.customers_1k = { done: true, week: s.week };
     s.cash = 9999; const before = structuredClone(s);
     expect(dispatch(s, { type: 'mailPatch', productId: p.id }).ok).toBe(false); expect(s).toEqual(before);
     s.cash = 20000; expect(dispatch(s, { type: 'mailPatch', productId: p.id }).ok).toBe(true);
@@ -319,9 +319,9 @@ describe('physical distribution arithmetic', () => {
     const s = game(), p = product(s); p.boxed.stock = 13; p.boxed.stockCost = 104; p.score = 5;
     sellBoxes(makeCtx(s), p, 3);
     expect(dispatch(s, { type: 'orderBatch', productId: p.id, units: 500 }).ok).toBe(true);
-    expect(raiseDecision(makeCtx(s), 'pre_master_disk', p.id)).toBe(true);
+    expect(raiseDecision(makeCtx(s), 'pre_cd_rom', null)).toBe(true);
     const loaded = roundtrip(s); expect(loaded).toEqual(s);
-    expect(loaded.pendingDecision.eventId).toBe('pre_master_disk');
+    expect(loaded.pendingDecision.eventId).toBe('pre_cd_rom');
     for (let n = 0; n < 20; n++) {
       for (const st of [s, loaded]) {
         while (st.pendingDecision) dispatch(st, { type: 'resolveDecision', choice: st.pendingDecision.choices.length - 1 });

@@ -1,6 +1,7 @@
 // Strategy bots for the balance harness. Each bot is (state) -> action[] and is called once a week
 // before tick, after any pending decision has been resolved with the bot's own chooser.
 import { B } from './balance.js';
+import { isUnlocked } from './unlocks.js';
 import { sensibleValue } from './value.js';
 import { dateOf, sum, earlyWeeks } from './util.js';
 import { createGame } from './state.js';
@@ -603,6 +604,8 @@ export function botTurn(name, s, { onEvents = null } = {}) {
     answerPrompts(name, s);
     answerMail(name, s);
     for (const a of BOTS[name](s)) dispatch(s, a);
+    // Every bot but the reckless one verifies its gold masters once the policy opens.
+    if (name !== 'recklessHumans' && !s.policies.verify_masters && isUnlocked(s, 'policy.verify_masters')) dispatch(s, { type: 'setPolicy', id: 'verify_masters', on: true });
     for (const p of liveProducts(s).filter((p) => p.boxed)) {
       if (!p.boxed.deliveries.length && p.boxed.stock <= B.preinternet.batches[0]) {
         const units = [...B.preinternet.batches].reverse().find((units) => !batchQuote(s, p, units).reason);
