@@ -35,9 +35,10 @@ export function createTutorial({ layer, sfx, controls, ui }) {
   const text = h('p');
   const count = h('span.small.muted');
   const next = h('button.btn.go.small', { onclick: () => go(i + 1) }, 'Next');
-  const bubble = h('div.coach', null, title, text, h('div.row', null, count, h('span.spacer'),
-    h('button.btn.small', { onclick: () => finish() }, 'Skip tour'), next));
-  const root = h('div.coach-layer', null, ring, bubble);
+  const bubble = h('div.coach', null, title, text, h('div.row', null, count, h('span.spacer'), next));
+  // Skip stays in its own corner: inside the moving card it would land where Next just was.
+  const skip = h('div.coach.coach-corner', null, h('button.btn.small', { onclick: () => finish() }, 'Skip tour'));
+  const root = h('div.coach-layer', null, ring, bubble, skip);
   root.style.display = 'none';
   layer.append(root);
   let i = -1;
@@ -63,6 +64,13 @@ export function createTutorial({ layer, sfx, controls, ui }) {
     if (step.place === 'above') y = r.top - box.top - bh - 16;
     x = Math.max(12, Math.min(box.width - bw - 12, x));
     y = Math.max(12, Math.min(box.height - bh - 12, y));
+    // The card keeps clear of the Skip corner: beside it where there is room, else under it.
+    const c = skip.getBoundingClientRect();
+    const left = c.left - box.left - 10, under = c.bottom - box.top + 10;
+    if (x + bw > left && y < under) {
+      if (left - bw >= 12) x = left - bw;
+      else y = Math.min(box.height - bh - 12, under);
+    }
     Object.assign(bubble.style, { left: `${x}px`, top: `${y}px` });
   }
 

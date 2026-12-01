@@ -47,6 +47,14 @@
 .hitl .fs-era .tl-form > .row:last-child { position: sticky; bottom: 0; z-index: 1; padding: 0.5em 0; background: var(--cream); }
 .hitl .era-start-summary { padding: 0.7em; background: var(--cream-3); border-radius: 0.5em; font-weight: 600; }
 .hitl .takeover-choices, .hitl .takeover-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6em; }
+/* Found or take over: a ruled-off question answered with round radio pills, unlike the era cards. */
+.hitl .start-pick { display: flex; flex-direction: column; gap: 0.5em; margin-top: 0.4em; padding-top: 0.8em; border-top: 0.2em solid var(--ink); }
+.hitl .start-mode { position: relative; padding-left: 2.6em; border-radius: 1.8em; }
+.hitl .start-mode::before { content: ''; position: absolute; left: 0.85em; top: 50%; width: 1.1em; height: 1.1em; transform: translateY(-50%); border-radius: 50%; border: 0.16em solid var(--ink); background: var(--cream); box-sizing: border-box; }
+.hitl .start-mode.on::before { background: radial-gradient(circle, var(--ink) 0 38%, var(--yellow) 45%); }
+.hitl .score-help { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4em; }
+.hitl .score-help .btn { min-height: 44px; }
+.hitl .score-body { display: flex; flex-direction: column; gap: 0.4em; align-self: stretch; padding: 0.6em 0.7em; background: var(--cream-3); border-radius: 0.5em; }
 .hitl .takeover-fact { display: flex; flex-direction: column; gap: 0.25em; padding: 0.65em; background: var(--cream-3); border-radius: 0.5em; overflow-wrap: anywhere; }
 .hitl .takeover-detail summary { cursor: pointer; padding: 0.7em; min-height: 44px; border: var(--bw) solid var(--ink); border-radius: 0.5em; }
 .hitl .takeover-detail li { margin: 0.4em 0; overflow-wrap: anywhere; }

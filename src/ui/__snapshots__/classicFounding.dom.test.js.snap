@@ -150,6 +150,11 @@ exports[`keeps the default founding flow and complete state for bootstrapped 1`]
         {
           "disabled": false,
           "selected": false,
+          "text": "What's score?",
+        },
+        {
+          "disabled": false,
+          "selected": false,
           "text": "◀ Back",
         },
         {
@@ -159,7 +164,7 @@ exports[`keeps the default founding flow and complete state for bootstrapped 1`]
         },
       ],
       "inputs": [],
-      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
+      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.What's score?When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
     },
     {
       "buttons": [
@@ -181,6 +186,11 @@ exports[`keeps the default founding flow and complete state for bootstrapped 1`]
         {
           "disabled": false,
           "selected": false,
+          "text": "What's score?",
+        },
+        {
+          "disabled": false,
+          "selected": false,
           "text": "◀ Back",
         },
         {
@@ -190,7 +200,7 @@ exports[`keeps the default founding flow and complete state for bootstrapped 1`]
         },
       ],
       "inputs": [],
-      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
+      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.What's score?When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
     },
   ],
   "options": {
@@ -357,6 +367,11 @@ exports[`keeps the default founding flow and complete state for family 1`] = `
         {
           "disabled": false,
           "selected": false,
+          "text": "What's score?",
+        },
+        {
+          "disabled": false,
+          "selected": false,
           "text": "◀ Back",
         },
         {
@@ -366,7 +381,7 @@ exports[`keeps the default founding flow and complete state for family 1`] = `
         },
       ],
       "inputs": [],
-      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
+      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.What's score?When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
     },
     {
       "buttons": [
@@ -388,6 +403,11 @@ exports[`keeps the default founding flow and complete state for family 1`] = `
         {
           "disabled": false,
           "selected": false,
+          "text": "What's score?",
+        },
+        {
+          "disabled": false,
+          "selected": false,
           "text": "◀ Back",
         },
         {
@@ -397,7 +417,7 @@ exports[`keeps the default founding flow and complete state for family 1`] = `
         },
       ],
       "inputs": [],
-      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
+      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.What's score?When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
     },
   ],
   "options": {
@@ -564,6 +584,11 @@ exports[`keeps the default founding flow and complete state for preseed 1`] = `
         {
           "disabled": false,
           "selected": false,
+          "text": "What's score?",
+        },
+        {
+          "disabled": false,
+          "selected": false,
           "text": "◀ Back",
         },
         {
@@ -573,7 +598,7 @@ exports[`keeps the default founding flow and complete state for preseed 1`] = `
         },
       ],
       "inputs": [],
-      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
+      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.What's score?When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
     },
     {
       "buttons": [
@@ -595,6 +620,11 @@ exports[`keeps the default founding flow and complete state for preseed 1`] = `
         {
           "disabled": false,
           "selected": false,
+          "text": "What's score?",
+        },
+        {
+          "disabled": false,
+          "selected": false,
           "text": "◀ Back",
         },
         {
@@ -604,7 +634,7 @@ exports[`keeps the default founding flow and complete state for preseed 1`] = `
         },
       ],
       "inputs": [],
-      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
+      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingHow are you paying for this?Bootstrapped$110KFull final scoreAbout $110k of savings and a credit card. Nobody to answer to, and a full score if you make it.⚠️ No outside pressure. Also no safety net.Friends and Family$150KFinal score x0.97About $150k from people who love you: more runway, fewer panicked weeks.⚠️ Every so often, someone at dinner asks how the company is doing.Pre-seed VC$300KFinal score x0.96About $300k, a little press, and intros to two senior candidates who would never look at a garage otherwise.⚠️ Investors push for growth now and for automation later. They have a deck about it.What's score?When the game ends, your company gets a final score. More money now means a slightly smaller score later.◀ Back🚀 Start the company",
     },
   ],
   "options": {

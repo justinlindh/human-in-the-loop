@@ -50,8 +50,8 @@
   .hitl .chip { padding: 0.2em 0.55em; }
   .hitl .chip .val { font-size: 1.1em; }
   .hitl .chip .sub { display: none; }
-  .hitl .menu { flex-wrap: nowrap; }
-  .hitl .mbtn { width: 3.5em; height: 3.2em; }
+  .hitl .menu { --mbtn-w: 3.5em; flex-wrap: nowrap; }
+  .hitl .mbtn { height: 3.2em; }
   .hitl .mbtn .lbl { font-size: 0.62em; }
   .hitl .panel-wrap { top: calc(var(--topbar-h, 4.6em) + 0.3em); bottom: calc(var(--bottom-h, 6em) + 0.9em); }
   .hitl .panel { max-height: 100%; }

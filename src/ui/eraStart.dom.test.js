@@ -51,7 +51,7 @@ it('picks the era first, shows the kit and combined score, preserves the choice 
   document.querySelectorAll('.fund')[1].click();
   expect(document.querySelector('.era-line').textContent).toContain(ERA_STARTS.agents.name);
   expect(document.querySelector('.era-start-summary').textContent).toContain('$390K');
-  expect(document.querySelector('.era-start-summary').textContent).toContain(`${Math.round(B.eraStarts.agents.scoreShare * 100)}% of Classic`);
+  expect(document.querySelector('.score-body').textContent).toContain(`${Math.round(B.eraStarts.agents.scoreShare * 100)}% of Classic`);
   expect(document.body.textContent).toContain('Skipped without rewards');
   click('Back'); click('Back'); click('Back');
   expect(document.querySelector('.fstep.on').textContent).toContain('Era');
@@ -103,6 +103,18 @@ it('keeps the era dialog, cards and focus while picking each era in place', () =
   }
 });
 
+it('keeps every score term off the funding step until "What\'s score?" is tapped', () => {
+  open();
+  document.querySelector('[data-era="agents"]').click();
+  toFunding();
+  const shown = () => [...document.querySelectorAll('.fbody *')].filter((el) => !el.children.length && !el.closest('[hidden]')).map((el) => el.textContent).join(' ');
+  expect(shown()).not.toMatch(/Funding score|% of Classic|funding factor|x0\./);
+  click("What's score?");
+  expect(shown()).toContain(`Funding score x${B.funding.preseed.scoreMult}`);
+  expect(shown()).toContain(`${Math.round(B.eraStarts.agents.scoreShare * 100)}% of Classic`);
+  expect([...document.querySelectorAll('button')].find((b) => b.textContent === "What's score?").getAttribute('aria-expanded')).toBe('true');
+});
+
 it('shows the kit, score and notes for each era on the funding step', () => {
   for (const id of Object.keys(ERA_STARTS)) {
     const kit = B.eraStarts[id];
@@ -122,8 +134,9 @@ it('shows the kit, score and notes for each era on the funding step', () => {
     const route = Object.values(CAREER_MODES).find((m) => m.startEra === id);
     expect(summary.includes(`(${route?.name})`)).toBe(!!route);
     expect(summary).toContain(fmtMoney(B.funding.family.cash + kit.cash));
-    expect(summary).toContain(kit.scoreShare >= 1 ? 'the same as Classic' : `${Math.round(kit.scoreShare * 100)}% of Classic`);
-    expect(summary).toContain(`funding factor x${B.funding.family.scoreMult}`);
+    const score = dialog.querySelector('.score-body').textContent;
+    expect(score).toContain(kit.scoreShare >= 1 ? 'the same as Classic' : `${Math.round(kit.scoreShare * 100)}% of Classic`);
+    expect(score).toContain(`funding factor x${B.funding.family.scoreMult}`);
     expect(dialog.textContent.includes('Skipped without rewards')).toBe(ERA_STARTS[id].skippedGoals.length > 0);
     expect(dialog.textContent.includes('Already open')).toBe(ERA_STARTS[id].unlocks.length > 0);
     document.body.replaceChildren();
