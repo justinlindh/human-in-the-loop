@@ -130,7 +130,7 @@ describe('askRates: fewer events and staff prompts come up', () => {
     expect(structural(s, { flag: { name: 'diluted', value: true } })).toBe(true);
     expect(structural(s, { flag: { name: 'incubatorCut', value: true } })).toBe(true);
     expect(structural(s, { meaning: 6, flag: { name: 'heardSkeptic', value: true } })).toBe(false);
-    expect(structural(s, { startCraft: true, meaning: 5 })).toBe(false);
+    expect(structural(s, { startCraft: true, meaning: 5 })).toBe(true);
     expect(structural(s, { modifier: { key: 'output', value: 0.1, weeks: 14 } })).toBe(true);
     expect(structural(s, { modifier: { key: 'output', value: 0.1, weeks: 13 } })).toBe(false);
     expect(structural(s, { cash: -11000 })).toBe(true);
@@ -140,15 +140,15 @@ describe('askRates: fewer events and staff prompts come up', () => {
     expect(structural(s, { brand: 2, meaning: 5, teamMeaning: 1 })).toBe(false);
   });
 
-  it('founder calls also cover pay cuts, the founder\'s time off, pets and buying things, but not raises', () => {
+  it('founder calls also cover pay changes either way, the founder\'s time off, pets and buying things', () => {
     const s = company();
     s.cash = 100000;
     const founder = s.staff.find((p) => p.founder);
     const staff = s.staff.find((p) => !p.founder);
-    expect(structural(s, { salaryPct: 8, meaning: 1 })).toBe(false);
+    expect(structural(s, { salaryPct: 8, meaning: 1 })).toBe(true);
     expect(structural(s, { salaryPct: -10 })).toBe(true);
     expect(structural(s, { teamSalaryPct: -5 })).toBe(true);
-    expect(structural(s, { teamSalaryPct: 8 })).toBe(false);
+    expect(structural(s, { teamSalaryPct: 8 })).toBe(true);
     expect(structural(s, { cond: { then: { teamSalaryPct: -3 } } })).toBe(true);
     expect(structural(s, { adoptPet: 'dog' })).toBe(true);
     expect(structural(s, { buyItem: 'espresso' })).toBe(true);
@@ -207,15 +207,15 @@ describe('askRates: fewer events and staff prompts come up', () => {
     expect(s.chatLog.at(-1).text).toBe('Test card: "Shrug".');
   });
 
-  it('a raise the office gives quietly posts an important line in #general saying who got how much', () => {
+  it('a raise the office gives quietly (its only, default choice) posts an important line in #general saying who got how much', () => {
     B.pacing.quietEvents = true;
     const s = company();
     s.cash = 100000;
     const who = s.staff.find((p) => !p.founder);
-    EVENTS.__test_pay = { id: '__test_pay', kind: 'staff', title: 'Pay talk', subject: 'randomStaff', defaultChoice: 1,
-      choices: [{ label: 'Raise them', effects: { salaryPct: 10, meaning: 30 } }, { label: 'Shrug', effects: {} }] };
-    EVENTS.__test_team = { id: '__test_team', kind: 'staff', title: 'Pay equity', subject: null, defaultChoice: 1,
-      choices: [{ label: 'Fix it', effects: { teamSalaryPct: 8, teamMeaning: 10 } }, { label: 'Shrug', effects: {} }] };
+    EVENTS.__test_pay = { id: '__test_pay', kind: 'staff', title: 'Pay talk', subject: 'randomStaff', defaultChoice: 0,
+      choices: [{ label: 'Raise them', effects: { salaryPct: 10, meaning: 30 } }] };
+    EVENTS.__test_team = { id: '__test_team', kind: 'staff', title: 'Pay equity', subject: null, defaultChoice: 0,
+      choices: [{ label: 'Fix it', effects: { teamSalaryPct: 8, teamMeaning: 10 } }] };
     const ctx = makeCtx(s);
     try {
       raiseDecision(ctx, '__test_pay', who.id, { quiet: true });

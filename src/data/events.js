@@ -92,7 +92,7 @@ const list = [
     auto: { teamMeaning: -1 },
   },
   {
-    id: 'poached_by_bigco', kind: 'staff', weight: 2, cooldownWeeks: 26, random: true, subject: 'seniorStaff',
+    id: 'poached_by_bigco', kind: 'staff', weight: 2, cooldownWeeks: 26, random: true, subject: 'seniorStaff', oncePerSubject: true,
     when: (s) => s.week >= 26,
     title: 'A recruiter is circling',
     text: '{incumbent} offered {name} a job with a title that has three words and one of them is "Principal".',
