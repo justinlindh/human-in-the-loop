@@ -332,6 +332,15 @@ async function momentsPass(R, S, C, { open = 10, after = 5, choices = 1, every =
   }
   R.incentives?.reset();
   S.office.placed = savedPlaced; S.robot = savedRobot; R.sync(S); stepWorld(R, S, 60);
+  // The monitor game: played until a founder walks up behind, then stared at burnt out. A checkout
+  // whose renderer has no game has no setup for it.
+  const { setupGame } = await import('/src/render/checks.js');
+  for (const [state, opts] of setupGame ? [['play', { seconds: 10 }], ['stall', { seconds: 8, stall: true, walker: false }]] : []) {
+    if (!setupGame(R, S, opts)) { played.push(`game:${state}:nobody`); continue; }
+    window_(R, S, C.at(`moment:game:${state}`), { seconds: 8, every });
+    stepWorld(R, S, 150);
+    played.push(`game:${state}`);
+  }
   R.setQuality('low');
   return played;
 }
