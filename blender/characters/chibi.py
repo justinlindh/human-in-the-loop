@@ -141,10 +141,14 @@ join(h, 'hair_0')                                                   # short crop
 h = at_head([hair_cap('h1cap', 0.09, NAPE, side_z=-0.14, scale=(1.1, 1.05, 1.0), rings=13),
              lump('h1fringe', 0.1, (0, -0.16, 0.125), (1.6, 0.55, 0.4))])
 join(h, 'hair_1')                                                   # bob
-h = at_head([hair_cap('h2cap', 0.08, -0.12), lump('h2back', 0.19, (0, 0.11, -0.15), (1.15, 0.55, 1.35), subdiv=1),
+# Long hair and the ponytail cover the skull to the nape as well: the long fall and the tail hang
+# behind the head, and from a back or three-quarter view any skull left bare between cap and fall
+# reads as a gap, the fall a shell floating off the head. The fall is smooth for the same reason.
+h = at_head([hair_cap('h2cap', 0.08, NAPE, side_z=-0.14, scale=(1.06, 1.02, 1.0), rings=13),
+             use(uvsphere('h2back', 0.19, (0, 0.11, -0.15), None, seg=14, rings=9, scale=(1.15, 0.55, 1.35)), 'hair'),
              lump('h2fringe', 0.09, (-0.05, -0.16, 0.13), (1.5, 0.55, 0.4))])
 join(h, 'hair_2')                                                   # long
-h = at_head([hair_cap('h3cap', 0.09, -0.08), lump('h3tie', 0.05, (0, 0.24, 0.02), (1, 1, 1)),
+h = at_head([hair_cap('h3cap', 0.09, NAPE, side_z=-0.03, rings=13), lump('h3tie', 0.05, (0, 0.24, 0.02), (1, 1, 1)),
              lump('h3tail', 0.09, (0, 0.3, -0.1), (0.8, 0.8, 1.6), subdiv=1)])
 join(h, 'hair_3')                                                   # ponytail
 spikes = [hair_cap('h4cap', 0.1, -0.05)]
@@ -209,7 +213,8 @@ ridge = []
 for i, (y, z, r) in enumerate([(-0.16, 0.16, 0.05), (-0.1, 0.215, 0.06), (-0.02, 0.24, 0.064), (0.07, 0.228, 0.062), (0.15, 0.18, 0.056), (0.2, 0.09, 0.05), (0.21, -0.02, 0.045)]):
     ridge.append(puff(f'h10r{i}', r, (0, y, z), (0.75, 1.0, 1.25), seg=8, rings=6))
 join(at_head(ridge), 'hair_10')                                     # mohawk
-join(at_head([hair_cap('h11cap', 0.12, NAPE, r=HEAD_R + 0.008, side_z=-0.02, rings=13)]), 'hair_11')   # buzz cut
+# The buzz cut stands far enough off the head that the skull's vertices stay under its flat facets.
+join(at_head([hair_cap('h11cap', 0.12, NAPE, r=HEAD_R + 0.012, side_z=-0.02, rings=13)]), 'hair_11')   # buzz cut
 h = at_head([hair_cap('h12cap', 0.07, NAPE, side_z=-0.1, scale=(1.08, 1.03, 1.0), rings=13)]
             + [puff(f'h12tie{sx}', 0.03, (sx * 0.2, 0.08, -0.04), seg=8, rings=5) for sx in (-1, 1)]
             + [puff(f'h12tail{sx}', 0.07, (sx * 0.22, 0.1, -0.13), (0.8, 0.8, 1.5)) for sx in (-1, 1)])
