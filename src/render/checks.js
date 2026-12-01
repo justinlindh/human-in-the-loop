@@ -1292,12 +1292,13 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
   R.perks.hold = true;
   const step = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
   for (let i = 0; i < 180; i++) step();
-  // 'fired' goes last: it takes the fired person out of the state.
-  for (const kind of ['growth', 'company_party', 'deal', 'click', 'ai_interview', 'fired']) {
+  // 'farewell' and 'fired' go last: each takes the person leaving out of the state.
+  for (const kind of ['growth', 'company_party', 'deal', 'click', 'ai_interview', 'farewell', 'fired']) {
     if (kind === 'growth') S.staff.find((p) => p.id === 's6').legend = true;
     else if (kind === 'deal') setupDeal(R, S);
     else if (kind === 'click') setupClick(R, S);
     else if (kind === 'ai_interview') setupAiInterview(R, S, { settle: 0 });
+    else if (kind === 'farewell') setupFired(R, S, { reason: 'moved_on' });
     else if (kind === 'fired') setupFired(R, S);
     else R.handleEvents([{ type: 'celebrate', staffId: null }], S);
     let worst = 0, worstWho = null, samples = 0, seen = false, ended = false;
@@ -1310,9 +1311,10 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
       for (const [id] of actors) {
         const root = charOf(R.scene, id), st = R.moments.staging(id), rec = R.perks.peek(id);
         // Seated cheers and the first steps away from a seat may occupy their own chair.
-        const own = kind === 'company_party' || kind === 'deal' || kind === 'click' || kind === 'fired' || st.role === 'coworker' || st.beat === 'walk' ? new Set([rec.seat]) : new Set();
+        const leaving = kind === 'fired' || kind === 'farewell';
+        const own = kind === 'company_party' || kind === 'deal' || kind === 'click' || leaving || st.role === 'coworker' || st.beat === 'walk' ? new Set([rec.seat]) : new Set();
         // A seated bystander stays in the chair they were in while desks are reassigned round them.
-        if (kind === 'fired' && R.isSeated(id)) own.add(nearestDesk(R, root.position.x, root.position.z));
+        if (leaving && R.isSeated(id)) own.add(nearestDesk(R, root.position.x, root.position.z));
         // The interview sits at the meeting table, in its chair, until they get up from it.
         if (kind === 'ai_interview' && st.beat !== 'walk') own.add(R.office.current.zones.meeting?.id);
         const overlap = bodyInside(root, furnitureOf(R, own), false);
@@ -1504,8 +1506,9 @@ export function setupClick(R, S, { count = 4, maxFrames = 600, voice = false } =
 const VOICE_EMOTIONS = ['annoyed', 'happy', 'tired', 'questioning', 'sighing'];
 
 // Fires the settled person with the most settled colleagues within `near` metres, then drops
-// them from the state so they wave and walk out. Returns the fired person's id, or null.
-export function setupFired(R, S, { near = 4, maxFrames = 600 } = {}) {
+// them from the state so they wave and walk out. Returns the fired person's id, or null. Another
+// `reason` ('moved_on', 'poached', 'exposed') has them resign instead (the farewell moment).
+export function setupFired(R, S, { near = 4, maxFrames = 600, reason = 'fired' } = {}) {
   R.perks.hold = true;
   S.pendingDecision = null;
   const settled = (id) => { const w = R.walkOf(id); return w && !w.hidden && !w.path.length && !w.temp && w.goal; };
@@ -1519,7 +1522,7 @@ export function setupFired(R, S, { near = 4, maxFrames = 600 } = {}) {
   }
   if (!pick) return null;
   const p = S.staff.find((x) => x.id === pick);
-  R.handleEvents([{ type: 'resign', staffId: pick, name: p.name, fired: true, reason: 'fired' }], S);
+  R.handleEvents([{ type: 'resign', staffId: pick, name: p.name, fired: reason === 'fired', reason }], S);
   S.staff = S.staff.filter((x) => x.id !== pick);
   return pick;
 }
