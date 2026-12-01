@@ -202,6 +202,84 @@ describe('pr-watch-service', () => {
     } finally { t.done(); }
   }, 120000);
 
+  it('moves a PR first seen without its lane to that lane once it joins, with what team-lead heard in its place', () => {
+    const t = setup();
+    const members = (names) => writeFileSync(join(t.team, 'config.json'), JSON.stringify({ createdAt: 1, members: names.map((name) => ({ name })) }));
+    const away = MEMBERS.filter((n) => !['sim', 'art', 'ui'].includes(n));
+    const review = { verdict: 'abc reviewer2 https://example/review/1' };
+    // #4 changes and #5 conflict are true at once; #2 and #11 have nothing for their author yet; lead/ and codex/ stay team-lead's.
+    const mine = [pr(4, 'sim/d', {}, 'SUCCESS', 'FAILURE'), pr(5, 'art/e', { mergeable: 'CONFLICTING' }, 'PENDING'),
+      pr(8, 'lead/h', { mergeable: 'CONFLICTING' }, 'PENDING'), pr(12, 'codex/m', { mergeable: 'CONFLICTING' }, 'PENDING')];
+    const quiet = [pr(2, 'ui/b', {}, 'PENDING'), pr(11, 'art/k', {}, 'PENDING')];
+    const lanes = () => JSON.parse(readFileSync(join(t.dir, 'state.json'), 'utf8')).open;
+    try {
+      t.empty();
+      members(away);
+      t.world({ prs: [...mine, ...quiet], ...review });
+      expect(t.once().status).toBe(0);
+      expect(Object.keys(t.told())).toEqual(['team-lead']);
+      expect(t.told()['team-lead']).toHaveLength(4);
+      t.drain();
+      // Still away: nothing is said twice.
+      expect(t.once().status).toBe(0);
+      expect(t.told()).toEqual({});
+      // The lanes join, and #2 merges before a pass sees it open with its lane there.
+      members(MEMBERS);
+      t.world({ prs: [...mine, quiet[1]], closed: { 2: { state: 'MERGED', mergeCommit: { oid: 'feedface12345678' } } }, ...review });
+      const dry = t.once('--dry-run');
+      expect(dry.stdout.split('\n').filter(Boolean).map((l) => l.match(/^would tell (\S+): PR #(\d+)/).slice(1).join(' ')).sort()).toEqual(['art 5', 'sim 4', 'ui 2']);
+      expect(t.once().status).toBe(0);
+      expect(t.told()).toEqual({
+        art: [expect.stringMatching(/^PR #5 \(art\/e\) .*conflicts with main/)],
+        sim: [expect.stringMatching(/^PR #4 \(sim\/d\) .*changes requested by reviewer2: https:\/\/example\/review\/1\./)],
+        ui: [expect.stringMatching(/^PR #2 \(ui\/b\) merged at feedface/)],
+      });
+      expect(lanes()).toMatchObject({ 4: { lane: 'sim' }, 5: { lane: 'art' }, 8: { lane: 'team-lead' }, 11: { lane: 'art' }, 12: { lane: 'team-lead' } });
+      t.drain();
+      expect(t.once().status).toBe(0);
+      expect(t.told()).toEqual({});
+      // A lane once found is kept while it is away again.
+      members(away);
+      t.world({ prs: [pr(11, 'art/k', {}, 'FAILURE')], closed: Object.fromEntries([4, 5, 8, 12].map((n) => [n, { state: 'CLOSED' }])), ...review });
+      expect(t.once().status).toBe(0);
+      expect(t.told().art).toEqual(expect.arrayContaining([expect.stringMatching(/^PR #11 .*required check failed/), expect.stringMatching(/^PR #5 .*closed without merging/)]));
+    } finally { t.done(); }
+  }, 120000);
+
+  it("sends a reviewer who joins a Dependabot PR's conflict that team-lead heard with no reviewer on the team", () => {
+    const t = setup();
+    // team-lead works in this checkout, so the team is this repository's even with no reviewer.
+    const lead = resolve(__dirname, '../..');
+    const members = (names) => writeFileSync(join(t.team, 'config.json'), JSON.stringify({ createdAt: 1, members: names.map((name) => ({ name, ...(name === 'team-lead' ? { cwd: lead } : {}) })) }));
+    try {
+      t.empty();
+      members(MEMBERS.filter((n) => !n.startsWith('reviewer')));
+      t.world({ prs: [pr(30, 'dependabot/npm_and_yarn/vite-7.1.0', { author: { login: 'app/dependabot' }, mergeable: 'CONFLICTING' })] });
+      expect(t.once().status).toBe(0);
+      expect(t.told()['team-lead']).toHaveLength(2);
+      t.drain();
+      members(MEMBERS);
+      expect(t.once().status).toBe(0);
+      expect(t.told()).toEqual({ reviewer: [expect.stringMatching(/^PR #30 .*conflicts with main/), expect.stringMatching(/^PR #30 .*is ready for review/)] });
+      t.drain();
+      expect(t.once().status).toBe(0);
+      expect(t.told()).toEqual({});
+    } finally { t.done(); }
+  }, 120000);
+
+  it('never sends what a first pass recorded, even when the lane joins later', () => {
+    const t = setup();
+    const members = (names) => writeFileSync(join(t.team, 'config.json'), JSON.stringify({ createdAt: 1, members: names.map((name) => ({ name })) }));
+    try {
+      members(MEMBERS.filter((n) => n !== 'art'));
+      t.world({ prs: [pr(5, 'art/e', { mergeable: 'CONFLICTING' }, 'PENDING')] });
+      expect(t.once().status).toBe(0);
+      members(MEMBERS);
+      expect(t.once().status).toBe(0);
+      expect(t.told()).toEqual({});
+    } finally { t.done(); }
+  }, 120000);
+
   it('--dry-run prints who would be told what and writes no inbox and no state', () => {
     const t = setup();
     try {
