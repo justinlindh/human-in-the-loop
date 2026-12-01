@@ -1,6 +1,6 @@
 import { createYakPacer } from './yak-pacing.js';
 import { createMockSim } from './dev/mockSim.js';
-import { createPacer, createFrameClock, createAttention, MAX_CATCHUP, MAX_STEP } from './pacing.js';
+import { createPacer, createFrameClock, createAttention, createFrameGate, frameCapOn, MAX_CATCHUP, MAX_STEP, FRAME_CAP, IDLE_CAP, INPUT_GRACE } from './pacing.js';
 import { B } from './sim/balance.js';
 import { autoQuality, deviceTraits, glRendererName } from './quality.js';
 import { registerPwa } from './dev/pwa.js';
@@ -240,7 +240,7 @@ async function boot() {
     get state() { return sim.state; },
     get playing() { return playing; },
     get titleShown() { return !!document.querySelector('.title-mode'); },
-    get clock() { return { acc: pacer.acc, queued: pacer.queued, speed, frames: frameCount, busy: ui?.isBusy?.() ?? null, dayClock, frozen, spotlight: spot }; },
+    get clock() { return { acc: pacer.acc, queued: pacer.queued, speed, frames: frameCount, draws: drawCount, busy: ui?.isBusy?.() ?? null, dayClock, frozen, spotlight: spot }; },
     dispatch,
     setSpeed: controls.setSpeed,
     tickN: (n) => { for (let i = 0; i < n; i++) route(sim.tick(), sim.state); },
@@ -281,14 +281,42 @@ async function boot() {
   // Coming back to the page starts the clock afresh: the time it was hidden is not replayed.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) leftPage();
-    else { last = performance.now(); frameClock.reset(); }
+    else { last = lastDraw = performance.now(); frameClock.reset(); }
   });
 
   let last = performance.now();
+  let lastDraw = last;
   let dayClock = 0.35;
   let firstFrame = true;
   let frameCount = 0;
+  let drawCount = 0;
   let frozen = false;
+
+  // The frame caps (pacing.js): at most FRAME_CAP frames a second, and the scene draws at IDLE_CAP
+  // while its picture holds still. The clocks step by wall time, so neither changes game time.
+  const capped = frameCapOn(params.get('framecap'), navigator.webdriver === true);
+  const frameGate = createFrameGate(FRAME_CAP);
+  const idleGate = createFrameGate(IDLE_CAP);
+  let inputAt = -Infinity;
+  const noteInput = () => { inputAt = performance.now(); };
+  // A resize counts too: it clears the canvas, so the next frame draws.
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'touchstart', 'touchmove', 'resize']) {
+    addEventListener(type, noteInput, { capture: true, passive: true });
+  }
+  let lastView = '';
+  // Whether the scene may be moving although the clock is stopped: a staged moment, the first-person
+  // or flying camera, or the overhead camera still on its way somewhere.
+  function sceneMoving(held) {
+    if (held || renderer.flying || (renderer.firstPerson?.mode() ?? 'off') !== 'off') return true;
+    // A decision over a running game holds the office but plays the moment it stages.
+    if (sim.state.pendingDecision && speed > 0
+      && (renderer.moments?.active.length || renderer.moments?.extras().length || renderer.incentives?.party || renderer.incentives?.dance)) return true;
+    const v = renderer.view?.();
+    const view = v ? [v.x, v.y, v.z, v.zoom].map((n) => n.toFixed(3)).join() : '';
+    const moved = view !== lastView;
+    lastView = view;
+    return moved;
+  }
   // Spotlight hold: while the renderer plays a spotlight moment (renderer.spotlight() returns it),
   // no sim ticks run, queued events wait and the day doesn't turn, but the office keeps moving: the
   // hold stops the clock, it doesn't freeze the renderer. It composes with the decision freeze (a
@@ -383,18 +411,25 @@ async function boot() {
     return n;
   }
   function frame(now) {
+    if (capped && !frameGate.due(now)) { requestAnimationFrame(frame); return; }
     frameCount++;
     const real = (now - last) / 1000;
     last = now;
     stepClocks(real);
-    // The drawn frame's own step, capped so a stalled tab doesn't make the animation jump.
+    // The frame's own step, capped so a stalled tab doesn't make the animation jump.
     const dt = Math.min(MAX_STEP, real);
     const { menuPause, running, held } = logic;
     renderer?.setPaused?.(frozen);
     if (renderer) {
-      renderer.setTimeOfDay(forcedTime === 'night' ? 0.95 : forcedTime === 'day' ? 0.45 : dayClock);
-      renderer.sync(sim.state);
-      renderer.render(dt);
+      const still = capped && frozen && !sceneMoving(held) && now - inputAt > INPUT_GRACE * 1000;
+      if (!still || idleGate.due(now)) {
+        drawCount++;
+        renderer.setTimeOfDay(forcedTime === 'night' ? 0.95 : forcedTime === 'day' ? 0.45 : dayClock);
+        renderer.sync(sim.state);
+        // The animation step covers the time since the scene last drew, which skipped frames stretch.
+        renderer.render(Math.min(MAX_STEP, (now - lastDraw) / 1000));
+        lastDraw = now;
+      }
     }
     ui?.update(sim.state);
     // State-driven music and ambience; the same pause picture the renderer gets.

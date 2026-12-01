@@ -1,6 +1,53 @@
 import { describe, it, expect } from 'vitest';
-import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention } from './pacing.js';
+import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, createFrameGate, frameCapOn, FRAME_CAP, IDLE_CAP } from './pacing.js';
 import { B } from './sim/balance.js';
+
+// The rate a gate passes callbacks arriving at `hz` for a minute, each up to `jitter` ms early or late.
+function passed(gate, hz, jitter = 0) {
+  let n = 0;
+  const total = Math.round(hz * 60);
+  for (let i = 0; i < total; i++) if (gate.due((i * 1000) / hz + (i % 2 ? jitter : -jitter))) n++;
+  return n / 60;
+}
+
+describe('createFrameGate', () => {
+  it('holds a fast display or an unlimited browser to the cap', () => {
+    for (const hz of [75, 90, 120, 144, 165, 240, 1000, 5000]) {
+      for (const cap of [FRAME_CAP, IDLE_CAP]) {
+        const rate = passed(createFrameGate(cap), hz);
+        expect(rate, `${hz} Hz capped at ${cap}`).toBeGreaterThan(cap * 0.97);
+        expect(rate, `${hz} Hz capped at ${cap}`).toBeLessThan(cap * 1.05);
+      }
+    }
+  });
+
+  it('passes every frame of a display at the cap or below it, jitter and all', () => {
+    for (const hz of [24, 30, 50, 59.94, 60, 60.05]) {
+      expect(passed(createFrameGate(FRAME_CAP), hz, 1.5), `${hz} Hz`).toBeCloseTo(Math.round(hz * 60) / 60, 5);
+    }
+  });
+
+  it('draws every other frame of a 60 Hz display at the idle rate', () => {
+    expect(passed(createFrameGate(IDLE_CAP), 60, 1.5)).toBeCloseTo(30, 0);
+  });
+
+  it('passes one frame after a long gap, not a burst', () => {
+    const gate = createFrameGate(60);
+    gate.due(0);
+    expect(gate.due(5000)).toBe(true);
+    expect(gate.due(5001)).toBe(false);
+    expect(gate.due(5002)).toBe(false);
+  });
+});
+
+describe('frameCapOn', () => {
+  it('caps players and leaves automated browsers alone unless the address says otherwise', () => {
+    expect(frameCapOn(null, false)).toBe(true);
+    expect(frameCapOn(null, true)).toBe(false);
+    expect(frameCapOn('off', false)).toBe(false);
+    expect(frameCapOn('on', true)).toBe(true);
+  });
+});
 
 const say = (id, staffId, text, replyTo = null) => ({ type: 'say', id, week: 0, staffId, text, toId: null, replyTo });
 const chat = (id, fromId, text) => ({ type: 'chat', id, fromId, from: fromId, text, replyTo: null, channel: 'general', reactions: {} });

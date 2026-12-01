@@ -37,6 +37,49 @@ export function createFrameClock({ step = LOGIC_STEP, maxCatchup = MAX_CATCHUP }
   };
 }
 
+// Frames the game runs a second at most, whatever the display's refresh or the browser's vsync setting.
+export const FRAME_CAP = 60;
+// Frames the scene draws a second while its picture holds still: paused, or a menu or card over it.
+// Ambient scenery still moves then, so this stays high enough to look smooth.
+export const IDLE_CAP = 30;
+// Seconds after the player's last input during which the scene draws at FRAME_CAP: the camera eases on.
+export const INPUT_GRACE = 1.5;
+// A frame gate's tolerances, in intervals of its cap: how early a callback may arrive and still count
+// as due; the most one frame carries into the next; and how far apart callbacks typically are when
+// they arrive at about the cap, with the share each new gap has in that estimate.
+const EARLY = 0.25;
+const CARRY = 0.5;
+const AT_CAP = 0.9;
+const GAP_WEIGHT = 0.05;
+
+// Whether the frame caps apply: ?framecap=on or off says so; otherwise they are on for players and off
+// in an automated browser, whose tools drive or time every frame themselves.
+export const frameCapOn = (param, automated) => (param === 'on' ? true : param === 'off' ? false : !automated);
+
+// Passes `fps` of the frame callbacks offered to it each second, or all of them when they typically
+// arrive at about that rate or more slowly, so a display at about `fps` loses no frames to timer
+// jitter or to a refresh rate just above it.
+export function createFrameGate(fps) {
+  const interval = 1000 / fps;
+  let last = null;
+  let credit = 0;
+  let typical = 0;
+  return {
+    due(now) {
+      if (last === null) { last = now; return true; }
+      const gap = Math.max(0, now - last) / interval;
+      last = now;
+      // A long pause counts as a gap of two, so it hardly moves the estimate.
+      typical += (Math.min(gap, 2) - typical) * GAP_WEIGHT;
+      credit += gap;
+      const due = typical >= AT_CAP || credit >= 1 - EARLY;
+      // The carry is bounded, so a long pause earns no burst afterwards.
+      if (due) credit = Math.min(Math.max(credit - 1, -EARLY), CARRY);
+      return due;
+    },
+  };
+}
+
 // Longest single pacer step honoured, so a stalled tab cannot jump weeks but slow machines keep real time.
 export const MAX_STEP = 0.25;
 // How long a speech bubble stays up, in real seconds: long enough to read at a relaxed pace. Faster
