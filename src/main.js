@@ -92,6 +92,7 @@ async function boot() {
 
   const route = (events, state, direct = false) => {
     if (!events?.length) return;
+    if (events.some((e) => e.type === 'askPresented')) attention.asked();
     if (window.__hitlHooks?.origin?.() === 'player') direct = true;
     const urgentIds = new Set((state.chatPrompts ?? []).filter(p => !p.resolved).map(p => p.chatId));
     if (direct) for (const e of events) if (e.type === 'chat') urgentIds.add(e.id);
@@ -355,7 +356,8 @@ async function boot() {
   // Everything that reads the clock lives in logicStep; a frame draws once with its real elapsed time.
   const frameClock = createFrameClock();
   let logic = { menuPause: false, running: false, held: false };
-  // Runs the attention clock for one step: opens the ask it picks and expires the ones that waited too long.
+  // Runs the attention clock for one step: opens the ask it picks, expires the ones that waited too
+  // long, and reports a drought.
   function runAttention(dt, running, held) {
     const s = sim.state;
     const week = s.week;
@@ -370,6 +372,8 @@ async function boot() {
       modal: !!s.pendingDecision || !!ui?.beatOpen?.(),
       realTime: B.pacing?.askRealTime !== false, expiry: queued && !!B.pacing?.askExpiry,
       openExpiry: !!B.pacing?.shownExpiry && !s.gameOver,
+      // A state without the drought flag (a mock game) reads as already waiting.
+      drought: B.pacing?.droughtRule && !s.gameOver ? { pending: s.droughtPending !== false, queued: askQueueOn() } : null,
       shown: [
         ...(s.chatPrompts ?? []).filter((p) => p.shownWeek != null && !p.resolved).map((p) => ({ kind: 'prompt', id: p.id })),
         ...(s.mail ?? []).filter((m) => m.shownWeek != null && m.options?.length && !m.resolved && !m.archived).map((m) => ({ kind: 'letter', id: m.id })),
@@ -380,6 +384,7 @@ async function boot() {
     for (const x of out.expireOpen) act({ type: 'expireOpen', kind: x.kind, id: x.id });
     for (const askId of out.expire) act({ type: 'expireAsk', askId });
     if (out.present) act({ type: 'presentAsk', askId: out.present });
+    if (out.drought) act({ type: 'drought' });
   }
   function logicStep(dt) {
     // The UI reports busy while a panel or modal is open (auto-pause for menus).

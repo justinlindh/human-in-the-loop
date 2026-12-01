@@ -529,6 +529,105 @@ describe('attention clock', () => {
     expect(at(4, 'emergency').length).toBe(2);
   });
 
+  it('spaces an emergency that follows another by its share of the fast gap, at any speed', () => {
+    for (const speed of [1, 2]) {
+      const att = createAttention(B.attention);
+      const { opened } = drive(att, 400, [ask('a', 'emergency'), ask('b', 'emergency'), ask('c', 'emergency')], { speed, expiry: false });
+      const gap = B.attention.emergencyGapShare * B.attention.gapFast;
+      expect(opened.map((o) => o[1])).toEqual(['a', 'b', 'c']);
+      expect(opened[1][0] - opened[0][0]).toBe(gap);
+      expect(opened[2][0] - opened[1][0]).toBe(gap);
+    }
+  });
+
+  it('keeps a waiting emergency ahead of the other asks, and does not space it after a normal one', () => {
+    const att = createAttention(B.attention);
+    const asks = [ask('first', 'emergency')];
+    drive(att, 1, asks, { expiry: false });
+    asks.push(ask('n'), ask('second', 'emergency'));
+    const { opened } = drive(att, 400, asks, { expiry: false });
+    expect(opened.map((o) => o[1])).toEqual(['second', 'n']);
+    const fresh = createAttention(B.attention);
+    drive(fresh, 1, [ask('n')], { expiry: false });
+    expect(drive(fresh, 5, [ask('e', 'emergency')], { expiry: false }).opened).toEqual([[2, 'e']]);
+  });
+
+  // Ticks a drought-watching clock a second at a time and returns the seconds it reported a drought.
+  const reports = (att, seconds, { pending = false, queued = true, ...opts } = {}) => {
+    const at = [];
+    for (let i = 1; i <= seconds; i++) if (att.tick(1, { drought: { pending, queued }, ...opts }).drought) at.push(i);
+    return at;
+  };
+
+  it('reports a drought after B.attention.drought seconds of running play with no ask', () => {
+    const att = createAttention(B.attention);
+    expect(reports(att, 300, { running: false })).toEqual([]);
+    expect(reports(att, B.attention.drought)).toEqual([B.attention.drought]);
+  });
+
+  it('counts real seconds toward a drought at 4x', () => {
+    expect(reports(createAttention(B.attention), B.attention.drought, { speed: 4 })).toEqual([B.attention.drought]);
+  });
+
+  it('reports no drought while one is pending, an ask waits, a decision is open or the rule is off', () => {
+    const long = B.attention.drought + 60;
+    expect(reports(createAttention(B.attention), long, { pending: true })).toEqual([]);
+    expect(reports(createAttention(B.attention), long, { asks: [ask('a')], askOpen: true, expiry: false })).toEqual([]);
+    expect(reports(createAttention(B.attention), long, { decisionOpen: true })).toEqual([]);
+    const off = createAttention(B.attention);
+    for (let i = 0; i < long; i++) expect(off.tick(1).drought).toBe(false);
+  });
+
+  it('starts the drought count again when an ask is presented', () => {
+    const att = createAttention(B.attention);
+    reports(att, 200);
+    att.asked();
+    expect(reports(att, B.attention.drought)).toEqual([B.attention.drought]);
+  });
+
+  it('starts it again when a decision opens with the ask queue off, and not with it on', () => {
+    for (const [queued, first] of [[false, B.attention.drought], [true, B.attention.drought - 200]]) {
+      const att = createAttention(B.attention);
+      reports(att, 200, { queued });
+      att.tick(1, { drought: { pending: false, queued }, running: false, decisionOpen: true, modal: true });
+      expect(reports(att, B.attention.drought, { queued })[0], `queued ${queued}`).toBe(first);
+    }
+  });
+
+  // Play with a launch card often enough that no watching stretch forms, then an ask arriving at
+  // `at`, in the part of the window that is held clear. Returns the second it opened, or null.
+  const openedAt = (at, { drought = { pending: true, queued: true }, beats = [60, 120, 230, 350, 400], lastAsked = null } = {}) => {
+    const att = createAttention(B.attention);
+    for (let i = 1; i <= B.attention.watchWindow + 100; i++) {
+      if (beats.includes(i)) { att.tick(1, { drought, running: false, modal: true }); att.tick(1, { drought, running: false }); }
+      if (i === lastAsked) att.asked();
+      if (att.tick(1, { drought, asks: i >= at ? [ask('d')] : [], expiry: false }).present) return i;
+    }
+    return null;
+  };
+
+  it('opens an ask waiting after a drought where the window is held clear, once the quiet is over', () => {
+    expect(openedAt(460)).toBe(460);
+    const opened = openedAt(451, { beats: [60, 120, 230, 350, 450] });
+    expect(opened).toBeGreaterThanOrEqual(450 + B.attention.quiet - 1);
+    expect(opened).toBeLessThan(450 + B.attention.watchStretch - 1);
+  });
+
+  it('keeps the hold for an ask short of the drought line, and with the drought rule off', () => {
+    const released = 400 + B.attention.watchStretch - 1;
+    expect(openedAt(460, { lastAsked: 400 })).toBeGreaterThanOrEqual(released);
+    expect(openedAt(460, { drought: null })).toBeGreaterThanOrEqual(released);
+    // Arriving short of the line, it waits for the line and no longer.
+    expect(openedAt(460, { lastAsked: 240 })).toBe(240 + B.attention.drought - 1);
+  });
+
+  it('starts the drought count over on reset', () => {
+    const att = createAttention(B.attention);
+    reports(att, 200);
+    att.reset();
+    expect(reports(att, B.attention.drought)).toEqual([B.attention.drought]);
+  });
+
   it('keeps time for staged moments with no asks queued', () => {
     const att = createAttention();
     for (let round = 0; round < 3; round++) {
