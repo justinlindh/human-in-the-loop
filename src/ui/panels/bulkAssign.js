@@ -56,10 +56,12 @@ export function openStaffUp(ctx, projectId) {
   function render() {
     const roles = [...new Set(pool.map((p) => p.role))].map((id) => ({ id, label: roleName(id) }));
     const levels = SENIORITY.filter((x) => pool.some((p) => p.seniority === x.id));
-    chipsEl.replaceChildren(
+    // A filter with one choice is left out; the DOM would print a null child as text.
+    chipsEl.replaceChildren(...[
       group('From', FROM.filter((x) => pool.some((p) => p.assignment.type === x.id)), f.from),
       roles.length > 1 ? group('Role', roles, f.roles) : null,
-      levels.length > 1 ? group('Seniority', levels, f.seniority) : null);
+      levels.length > 1 ? group('Seniority', levels, f.seniority) : null,
+    ].filter(Boolean));
     const shown = staffUpMatches(pool, f);
     // Filters pick: everyone shown starts picked; a tap on a row drops or re-adds them.
     picked.clear();
