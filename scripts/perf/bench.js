@@ -7,10 +7,13 @@
 // node scripts/perf/bench.js [--gpu|--software] [--scenes garage,floor,hq,music,late]
 //   [--quality low,high] [--runs 3] [--warmup 3] [--seconds 8] [--size 1280x720]
 //   [--cores 2 | --cpus 30-31] [--refs <git-ref>,<git-ref>] [--json out.json] [--profile]
-//   [--capped] [--quiet [minutes]]
-// --capped leaves the browser's frame rate limit on, so the GPU idles between frames instead of
-// running flat out. render and cpu still time each frame's work; p50 and p95, the interval between
-// frames, then sit at the display interval unless a frame overruns it.
+//   [--uncapped] [--quiet [minutes]]
+// Frames are capped unless --uncapped: the browser keeps vsync and its frame rate limit and the game
+// keeps its own cap, so the GPU idles between frames. render and cpu time each frame's work; p50 and
+// p95, the interval between frames, sit at the display interval unless a frame overruns it.
+// --uncapped lifts the browser's limits and the game's (?framecap=off) and runs the GPU flat out. It
+// is for a person to ask for by hand: no CI step, gate or other tool passes it. --capped names the
+// default and is accepted.
 // <office>-walk and <office>-seeas (garage, floor, hq) draw the same office from inside, with its
 // ceiling and clear window panes: walk mode turns full circle at the door, the middle and near each
 // corner, See as rides up to six people, one tour per recording. Their calls and triangles are the
@@ -30,8 +33,8 @@
 // with --cores 2 stands in for a weak device. Without --refs it measures the working tree. With --refs it builds each
 // ref in a temporary worktree and alternates between them run by run, so machine load hits every
 // build alike; compare builds from the same invocation, not across invocations.
-// Without --capped the frame rate is uncapped (no vsync). Each frame ends with a one-pixel readback
-// that waits for the GPU, so frame time is the whole frame's cost. Per scene and quality, the median across runs:
+// Each frame ends with a one-pixel readback that waits for the GPU, so render is the whole frame's
+// cost. Per scene and quality, the median across runs:
 //   p50/p95  interval between frames (ms)            cpu     main-thread rAF work per frame (ms)
 //   render   renderer.render per frame, GPU included  best    the fastest run's render
 //   calls/tris/meshes/geo/tex/prog  renderer.info
@@ -61,7 +64,8 @@ const REFS = typeof arg('refs', null) === 'string' ? arg('refs').split(',') : nu
 const REF_DIR = join(ROOT, '.vite/perf-refs');
 const PROFILE = !!arg('profile', false);
 const PHASES = !!arg('phases', false);
-const CAPPED = !!arg('capped', false);
+const UNCAPPED = !!arg('uncapped', false);
+if (UNCAPPED && arg('capped', false)) { console.error('perf: --capped and --uncapped exclude each other'); process.exit(2); }
 const QUIET = arg('quiet', null) === null ? null : arg('quiet') === true ? 20 : Number(arg('quiet'));
 const CPUS = typeof arg('cpus', null) === 'string' ? arg('cpus')
   : arg('cores', null) ? `${cpus().length - Number(arg('cores'))}-${cpus().length - 1}` : null;
@@ -379,12 +383,14 @@ async function prepare({ label, root }) {
   return { label, root, server, base: server.resolvedUrls.local[0], bundle: bundleSizes(outDir), late, scenes: {} };
 }
 
-const browserArgs = [...(CAPPED ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']), '--enable-precise-memory-info'];
+const browserArgs = [...(UNCAPPED ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []), '--enable-precise-memory-info'];
 
 async function measure(browser, b, scene, quality) {
   const def = SCENE_DEFS[scene];
   const q = new URLSearchParams(def.query);
   q.set('quality', quality);
+  // Under lifted browser limits the game's own cap would skip most callbacks, and each would count as a frame.
+  if (UNCAPPED) q.set('framecap', 'off');
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   const errors = [];
@@ -519,7 +525,7 @@ const kb = (n) => `${Math.round(n / 1024)}KB`;
 // Machine load next to every result: timings taken on a busy machine aren't a baseline.
 const load = () => loadavg()[0].toFixed(1);
 const loadAtStart = load();
-console.log(`perf  gl=${GL} size=${W}x${H} runs=${RUNS} warmup=${WARMUP}s seconds=${SECONDS} cpus=${affinity ?? '?'}/${cpus().length} load=${loadAtStart}${CAPPED ? ' capped' : ''}${quiet ? ` quiet=${QUIET}m` : ''}`);
+console.log(`perf  gl=${GL} size=${W}x${H} runs=${RUNS} warmup=${WARMUP}s seconds=${SECONDS} cpus=${affinity ?? '?'}/${cpus().length} load=${loadAtStart}${UNCAPPED ? ' uncapped' : ' capped'}${quiet ? ` quiet=${QUIET}m` : ''}`);
 for (const b of builds) {
   console.log(`build ${b.label.padEnd(12)}${PROFILE ? " (unminified)" : ""} js ${kb(b.bundle.js.raw)} (gz ${kb(b.bundle.js.gz)})  css ${kb(b.bundle.css.raw)} (gz ${kb(b.bundle.css.gz)})`
     + (b.late ? `  late: week ${b.late.week} stage ${b.late.stage} staff ${b.late.staff}${b.late.over ? ' (over)' : ''}` : ''));
@@ -583,7 +589,7 @@ try {
 const jsonOut = arg('json', null);
 if (typeof jsonOut === 'string') {
   const out = {
-    gl: GL, glName, size: `${W}x${H}`, runs: RUNS, warmup: WARMUP, seconds: SECONDS, cpus: affinity, hostCpus: cpus().length, loadAtStart: +loadAtStart, capped: CAPPED, quiet: QUIET,
+    gl: GL, glName, size: `${W}x${H}`, runs: RUNS, warmup: WARMUP, seconds: SECONDS, cpus: affinity, hostCpus: cpus().length, loadAtStart: +loadAtStart, capped: !UNCAPPED, quiet: QUIET,
     builds: builds.map((b) => ({ label: b.label, bundle: b.bundle, late: b.late && { week: b.late.week, stage: b.late.stage, staff: b.late.staff }, scenes: b.scenes })),
   };
   mkdirSync(resolve(jsonOut, '..'), { recursive: true });
