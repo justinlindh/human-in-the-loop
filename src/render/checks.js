@@ -1527,6 +1527,27 @@ export function setupFired(R, S, { near = 4, maxFrames = 600, reason = 'fired' }
   return pick;
 }
 
+// The game moment: someone settled at a desk with a mouse plays the factory game for `seconds`; with
+// `walker`, the colleague farthest from them then walks to just behind their chair, catching them.
+// Returns { id, walker } or null when nobody at a monitor desk can play.
+export function setupGame(R, S, { seconds = 20, walker = true, maxFrames = 600 } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  const settled = (id) => { const w = R.walkOf(id); return w && !w.hidden && !w.path.length && !w.temp && w.goal; };
+  let id = null;
+  for (let f = 0; f < maxFrames && !id; f++) {
+    id = S.staff.map((p) => p.id).find((x) => settled(x)?.seated && R.office.deskMouse(R.seatOf(x)) && R.playGame(x, seconds)) ?? null;
+    if (!id) window.__advance(1);
+  }
+  if (!id) return null;
+  if (!walker) return { id, walker: null };
+  const g = R.walkOf(id).goal;
+  const others = S.staff.map((p) => [p.id, R.walkOf(p.id)]).filter(([x, w]) => x !== id && w && !w.hidden && !w.temp?.moment);
+  const far = others.sort((a, b) => Math.hypot(b[1].goal.x - g.x, b[1].goal.z - g.z) - Math.hypot(a[1].goal.x - g.x, a[1].goal.z - g.z))[0]?.[0];
+  if (far) R.walkTo(far, g.x - Math.sin(g.yaw) * 1.1, g.z - Math.cos(g.yaw) * 1.1);
+  return { id, walker: far ?? null };
+}
+
 // The ai_interview moment: hires the first candidate under the AI interview policy, as the sim
 // reports it (a hire and a staged aiInterview in one tick), once the office has settled for
 // `settle` frames. Returns the new hire's id, or null when the office has no free meeting chair.

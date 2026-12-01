@@ -169,6 +169,18 @@ const SPECS = {
   'farewell.bystander': farewellSpec('farewell', ['sad'], 'moved on: bystanders look sad'),
   'farewell_poached.bystander': farewellSpec('farewell_poached', ['sideeye'], 'poached: bystanders side-eye them'),
   'farewell_exposed.bystander': farewellSpec('farewell_exposed', ['shocked', 'sideeye'], 'an AI found out: shocked, then side-eye'),
+  // Someone plays the factory game at their desk, then snaps back to work as a colleague walks by.
+  'game.play': { moment: 'game', beat: 'play', role: 'player', rules: [
+    share('playing', 'leaning in over the desk in the game pose', (x) => x.anim === 'gamesit', 0.9),
+    share('screenSeen', 'their monitor (the game is the joke) >= 50% unblocked', (x) => x.targetVisible >= 0.5, 0.8),
+    share('visible', 'body >= 50% unblocked (seated behind a desk)', (x) => x.visible >= 0.5, 0.8),
+  ] },
+  'game.snap': { moment: 'game', beat: 'snap', role: 'player', rules: [
+    share('backToWork', 'typing again', (x) => x.anim === 'typing', 0.9),
+    share('sheepish', 'caught: a sheepish face', (x) => x.face === 'sheepish', 0.8),
+    share('reads', 'face within 80 deg of the camera, or the sweat drop over the head', (x) => x.faceCam <= 80 || x.emote === 'sweat', 0.9),
+    share('visible', 'body >= 50% unblocked (seated behind a desk)', (x) => x.visible >= 0.5, 0.8),
+  ] },
   // A hire interviewed by a laptop at the meeting table: seated facing it, then tapping its screen.
   'ai_interview.ask': { moment: 'ai_interview', beat: 'ask', role: 'candidate', rules: [
     share('seated', 'seated at the table for the question, forearms on it', (x) => x.anim === 'tablesit', 0.9),
@@ -454,6 +466,8 @@ const SCENARIOS = {
     setup: "(await import('/src/render/checks.js')).setupDeal(R, S, { boxed: true, via: 'project' })" },
   fired: { query: 'mock=floor', patch: {}, seconds: 3,
     setup: "(await import('/src/render/checks.js')).setupFired(R, S)" },
+  game: { query: 'mock=floor', patch: {}, seconds: 7,
+    setup: "(await import('/src/render/checks.js')).setupGame(R, S)" },
   farewell: { query: 'mock=floor', patch: {}, seconds: 3.5,
     setup: "(await import('/src/render/checks.js')).setupFired(R, S, { reason: 'moved_on' })" },
   farewell_poached: { moment: 'farewell', query: 'mock=floor', patch: {}, seconds: 3.5,

@@ -104,7 +104,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const backdrop = createBackdrop();
   scene.background = backdrop.texture;
   lighting.env.listeners.add(backdrop.update);
-  const screens = createScreens();
+  const screens = createScreens({ low: () => q === 'low' });
 
   const params = new URLSearchParams(location.search);
   // Authored clips for the poses the rig covers are the default look; Low quality (and ?rig=0) keeps
@@ -565,6 +565,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     },
     isSeated(id) { return staff?.isSeated(id) ?? false; },
     walkOf(id) { return staff?.walkOf(id) ?? null; },
+    seatOf(id) { return staff?.seatOf(id) ?? null; },
+    // Test hook: staff member `id` plays the monitor game at their desk for `seconds` (false if they can't).
+    playGame(id, seconds = 12) { return staff?.playGame(id, seconds) ?? false; },
     // Test hook for faces: show an expression on staff member `id` (character.js express).
     express(id, name, o) { const c = charOf(id); if (!c) return false; c.express(name, o); return true; },
     // Test hook: staff member `id`'s eyes follow `target` (an Object3D or Vector3; null stops).
@@ -581,6 +584,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get trace() { return staff?.trace ?? null; },
     get incentives() { return staff?.incentives ?? null; },
     standAt(id, x, z) { return staff?.standAt(id, x, z) ?? false; },
+    walkTo(id, x, z) { return staff?.walkTo(id, x, z) ?? false; },
     get pets() { return staff?.pets ?? null; },
     get robot() { return staff?.robot ?? null; },
     get incentivesFrame() { return staff?.incentives.frameAt ?? null; },

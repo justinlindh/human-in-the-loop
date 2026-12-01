@@ -377,6 +377,7 @@ function deskSet(i, stageIdx, screens, era, freeChair = false, artEra = era) {
     onTop.add(mesh(roundedBox(0.36, 0.018, 0.13, 0.006), mat('plastic_charcoal'), 0, 0.629, KEYS_Z));
     onTop.add(mesh(roundedBox(0.33, 0.006, 0.1, 0.002, 1), mat('metal_soft'), 0, 0.64, KEYS_Z, { cast: false }));
     onTop.add(mesh(roundedBox(0.055, 0.02, 0.085, 0.02), mat('plastic_charcoal'), 0.27, 0.63, KEYS_Z + 0.01));
+    g.userData.mouse = new THREE.Vector3(0.27, 0.64 + DY, KEYS_Z + 0.01);
   }
   if (!crt) {
     if (era === 'classic' && !laptop) oldMonitor(mon);
@@ -546,6 +547,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   g.userData.chairs = inner.userData.chairs ?? [];
   g.userData.table = inner.userData.table ?? null;
   g.userData.screen = inner.userData.screen ?? null;
+  g.userData.mouse = inner.userData.mouse ?? null;
   g.userData.rug = inner.userData.rug ?? null;
   if (p.itemId === 'noc') dressNoc(g, inner, f);
   // The office robot's charging pad, in item space (the robot parks on it).
@@ -1294,6 +1296,13 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
   function deskById(id) {
     return placed.get(id)?.desk ?? null;
   }
+  // The top of a desk's mouse in world space, or null for a desk without one (a laptop, a CRT).
+  function deskMouse(id) {
+    const o = deskById(id)?.obj, p = o?.userData.mouse;
+    if (!p) return null;
+    o.updateWorldMatrix(true, false);
+    return p.clone().applyMatrix4(o.userData.fit).applyMatrix4(o.matrixWorld);
+  }
 
   // kind: 'work' (the desk's own variant) | 'gray' | 'red' | 'off'. Swaps only on change.
   function setDeskScreen(id, kind) {
@@ -1647,7 +1656,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
 
   return {
     sightBlockers,
-    setStage, setPlaced, freeChair, setDeskScreen, setDeskSign, setDeskRole, setEra, setQuality, leds, update, nav, tuckMeetingChairs, deskById,
+    setStage, setPlaced, freeChair, setDeskScreen, setDeskSign, setDeskRole, setEra, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     get placed() { return placed; },

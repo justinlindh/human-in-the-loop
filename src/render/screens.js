@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
+import { drawFactory, factoryStep } from './factory-screen.js';
 
 // Screen content drawn into a small pool of canvases and shared by every monitor that shows the
 // same variant. Canvases redraw at 4 Hz. Screens are MeshBasicMaterial with the color pushed
@@ -164,6 +165,11 @@ const DRAW = {
     ctx.fillRect(W / 2 - 4, 66, 8, 28);
     ctx.fillRect(W / 2 - 4, 100, 8, 8);
   },
+  // A staffer playing a game instead of working (factory-screen.js).
+  factory(v, t) {
+    drawFactory(v.ctx, W, H, v.seed, t);
+    v.step = factoryStep(v.seed, t);
+  },
   off(v) {
     v.ctx.fillStyle = P.screen_off;
     v.ctx.fillRect(0, 0, W, H);
@@ -304,7 +310,8 @@ function drawNocSign(v, days, alert, t) {
 
 export const SCREEN_VARIANTS = ['code', 'code', 'code', 'ui', 'chart', 'code', 'ui', 'chart'];
 
-export function createScreens() {
+// low() -> Low quality: the game screen redraws only when its build moves on, not with every belt tick.
+export function createScreens({ low = () => false } = {}) {
   const pool = new Map();
   // The takeover on every monitor ('red' | 'skull' | null): a screen made while one is up shows it
   // too (a decision card holds the office still, so no later redraw would come).
@@ -331,7 +338,7 @@ export function createScreens() {
     return v;
   }
 
-  // Material for a screen: kind is code | ui | chart | game | gray | red | off; seed picks a variant.
+  // Material for a screen: kind is code | ui | chart | game | factory | gray | red | off; seed picks a variant.
   function material(kind, seed = 0) {
     // Red has variants too, so an outage under the ransomware skull can flicker out of step.
     const s = kind === 'gray' || kind === 'off' ? 0 : seed % 4;
@@ -543,6 +550,7 @@ export function createScreens() {
     for (const v of pool.values()) {
       if (overlay) takeover(v, t);
       else if (v.static) continue;
+      else if (v.kind === 'factory' && low() && v.step === factoryStep(v.seed, t)) continue;
       else DRAW[v.kind](v, t);
       v.tex.needsUpdate = true;
     }
