@@ -192,14 +192,19 @@ const hasResign = (fx) => !!fx && (fx.resign || hasResign(fx.cond?.then) || hasR
   || hasResign(fx.gamble?.effects) || hasResign(fx.gamble?.else) || (fx.later ?? []).some((l) => hasResign(l.effects)));
 
 // The people each event has come up for, newest last (state.flags.eventSubjects), so a repeat on the same
-// person is the founder's call and a `oncePerSubject` event never picks them again.
-const SUBJECTS_KEPT = 20;
+// person is the founder's call and a `oncePerSubject` event never picks them again. People who have left are
+// dropped from every list when a new name is noted, which keeps the lists to the current staff.
 const seenOn = (state, eventId, subjectId) => !!subjectId && (state.flags.eventSubjects?.[eventId] ?? []).includes(subjectId);
 function noteSubject(state, eventId, subjectId) {
   if (!subjectId || !state.staff.some((p) => p.id === subjectId) || seenOn(state, eventId, subjectId)) return;
-  const list = ((state.flags.eventSubjects ??= {})[eventId] ??= []);
-  list.push(subjectId);
-  if (list.length > SUBJECTS_KEPT) list.shift();
+  const all = (state.flags.eventSubjects ??= {});
+  const here = new Set(state.staff.map((p) => p.id));
+  for (const [id, list] of Object.entries(all)) {
+    const kept = list.filter((x) => here.has(x));
+    if (kept.length) all[id] = kept;
+    else delete all[id];
+  }
+  (all[eventId] ??= []).push(subjectId);
 }
 
 // Candidate subjects for an event. Events that can make someone leave never pick a founder.
@@ -419,16 +424,18 @@ export function carefulChoice(state, ev, open, subjectId = null) {
 
 // A quiet event resolves itself, applied as a resolved card would apply it, with one Yak line saying what
 // happened. A gag or a postmortem (`quiet` in its data) takes its ask default, or with `quiet: 'pick'` a
-// choice of its own; a repeat on the same person takes the ask default too; anything else played quietly
-// takes carefulChoice. A choice that leaves a cost or an Active effect also says so in a toast.
+// choice of its own; a repeat on the same person takes the ask default too, unless that default is a founder's
+// call; anything else played quietly takes carefulChoice. A choice that leaves a cost or an Active effect also
+// says so in a toast.
 function resolveQuietly(ctx, ev, subjectId, own = null) {
   const { state } = ctx;
   const open = ev.choices.map((c, i) => i).filter((i) => !choiceBlocker(state, ev.choices[i], subjectId));
   if (!open.length) return false;
   const repeat = seenOn(state, ev.id, subjectId);
   noteSubject(state, ev.id, subjectId);
+  const safeDefault = !founderCall(state, ev.choices[defaultChoiceOf(ev)] ?? {}, subjectId);
   const preferred = ev.quiet === 'pick' && !repeat ? pick(ctx.rng, open)
-    : ev.quiet || repeat ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
+    : ev.quiet || (repeat && safeDefault) ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
   const choice = open.includes(preferred) ? preferred : open[0];
   const c = ev.choices[choice];
   if (ev.marks) state.flags[ev.marks] = state.week;
@@ -467,10 +474,12 @@ function costWords(state, before) {
   if (state.cash < before.cash - 0.5) parts.push(`-${dollars(before.cash - state.cash)}`);
   if (payroll(state) > before.payroll + 0.5) parts.push(`payroll +${dollars(payroll(state) - before.payroll)}/wk`);
   if (state.comprehensionDebt > before.debt + 1e-9) parts.push(`tech debt +${Math.round((state.comprehensionDebt - before.debt) * 10) / 10}`);
-  for (const m of state.modifiers.slice(before.mods)) {
+  // One effect can add several modifiers under one label: name each label and length once.
+  const effects = new Set(state.modifiers.slice(before.mods).map((m) => {
     const weeks = m.untilWeek - state.week;
-    parts.push(`Active effect${m.label ? ` "${m.label}"` : ''} for ${weeks} ${weeks === 1 ? 'week' : 'weeks'}`);
-  }
+    return `Active effect${m.label ? ` "${m.label}"` : ''} for ${weeks} ${weeks === 1 ? 'week' : 'weeks'}`;
+  }));
+  parts.push(...effects);
   return parts.length ? parts.join(', ') : null;
 }
 

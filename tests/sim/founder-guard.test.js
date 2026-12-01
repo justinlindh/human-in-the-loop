@@ -91,6 +91,30 @@ describe('issue #2033: repeats on the same person', () => {
     expect(left).toContain(other.id);
   });
 
+  it('a repeat whose ask default is a founder call takes the careful choice instead', () => {
+    const { s } = company();
+    const founder = s.staff.find((p) => p.founder);
+    const ev = EVENTS.family_intern;
+    expect(founderCall(s, ev.choices[defaultChoiceOf(ev)], founder.id)).toBe(true);
+    const candidates = s.candidates.length;
+    quietly(s, 'family_intern', founder.id);
+    const second = quietly(s, 'family_intern', founder.id);
+    expect(ev.choices[chosen(second)].label).toBe('Politely decline');
+    expect(s.candidates.length).toBe(candidates);
+  });
+
+  it('remembers every current subject, with no cap, and forgets people who left', () => {
+    const { s, senior } = company();
+    const bench = Array.from({ length: 25 }, () => addStaff(s, 'engineer', 'senior', { remote: false }));
+    for (const p of [senior, ...bench]) quietly(s, 'poached_by_bigco', p.id);
+    expect(resolveSubjects(s, EVENTS.poached_by_bigco).map((p) => p.id)).not.toContain(senior.id);
+    s.staff = s.staff.filter((p) => p.id !== bench[0].id);
+    const fresh = addStaff(s, 'engineer', 'senior', { remote: false });
+    quietly(s, 'poached_by_bigco', fresh.id);
+    expect(s.flags.eventSubjects.poached_by_bigco).not.toContain(bench[0].id);
+    expect(s.flags.eventSubjects.poached_by_bigco).toContain(senior.id);
+  });
+
   it('what it remembers stays JSON and finite', () => {
     const { s, senior } = company();
     quietly(s, 'poached_by_bigco', senior.id);
@@ -126,6 +150,16 @@ describe('issue #2033: "The office chose X" for quiet costs', () => {
     expect(t.text).toContain('Active effect');
     const mod = s.modifiers.at(-1);
     expect(mod.source).toBe(id);
+  });
+
+  it('an effect with two modifiers under one label names it once', () => {
+    const { s } = company();
+    EVENTS.__test_twin = { id: '__test_twin', kind: 'staff', title: 'Twin test', text: '', subject: null, defaultChoice: 0, quiet: true,
+      choices: [{ label: 'Keep it', effects: { modifier: [{ key: 'output', value: -0.1, weeks: 52, label: 'Four-day week' }, { key: 'meaningRecovery', value: 0.4, weeks: 52, label: 'Four-day week' }] } }] };
+    let events;
+    try { events = quietly(s, '__test_twin', null); } finally { delete EVENTS.__test_twin; }
+    const [t] = officeToasts(events);
+    expect(t.text).toBe('The office chose "Keep it" for "Twin test": Active effect "Four-day week" for 52 weeks.');
   });
 
   it('a quiet outcome with no cost raises no toast', () => {
