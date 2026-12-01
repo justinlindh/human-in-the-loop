@@ -812,8 +812,9 @@ state.droughtPending: boolean   // saves without it load false
 { type: 'drought' }             // the attention clock dispatches it; sets droughtPending; works while paused; refusals: 'Drought rule is off' | 'Already pending'
 ```
 
-- The attention clock in `src/pacing.js` counts seconds of running play since an ask was last presented. When that reaches `B.attention.drought` with no ask waiting, it dispatches `drought`.
-- While `droughtPending` is set, the next rolled random event with choices that would resolve quietly raises its decision as an ask instead (no `quietEvent`), and the flag clears. Events with no choices still resolve quietly.
+- The attention clock in `src/pacing.js` counts seconds of running play since an ask was last presented. When that reaches `B.attention.drought` with no ask waiting and `droughtPending` unset, it dispatches `drought`. The count restarts on every `askPresented`.
+- While `droughtPending` is set, the next rolled random event with choices that would resolve quietly raises its decision as an ask instead (no `quietEvent`). Events with no choices still resolve quietly.
+- Any `askPresented` clears `droughtPending`, whether or not the drought produced that ask.
 - Bots never dispatch `drought`: the sim sets `droughtPending` itself after `B.attention.botDroughtWeeks` weeks with no ask presented, so balance runs never depend on the wall clock.
 
 ### Emergency spacing (#2035)
