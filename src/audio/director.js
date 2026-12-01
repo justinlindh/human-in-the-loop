@@ -18,7 +18,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS } from './manifest.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -90,6 +90,7 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
   let lastStateRef = null;
   let lastDeal = null; // when a deal sound last played
   let dealEra = null; // the era id of the latest state, for sounds that follow a renderer event
+  let stingerEnd = 0; // when every stinger played so far has finished
   function officeProps(state, t, quiet) {
     const out = [];
     const now = new Set((state?.office?.props ?? []).map((x) => x.prop));
@@ -159,6 +160,7 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
     // A ducking cue carries its duck key; the host holds it for the buffer's actual length.
     const cmd = { op: 'play', cue: id, file: pick(c.files), bus: c.bus, gain: gain * j * (c.gain ?? 1), at: t, priority: c.priority ?? 5 };
     if (c.duck) cmd.duck = c.duck;
+    if (id.startsWith('stinger.')) stingerEnd = Math.max(stingerEnd, t + (entryFor(cmd.file)?.duration ?? 0));
     return [cmd];
   }
 
@@ -265,13 +267,14 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
       if (state?.era?.id) dealEra = state.era.id;
       const out = [];
       const seen = new Set();
+      const after = []; // cues that start once this batch's stingers, and any earlier one, have finished
       // A promotion follows the level-up that caused it in the same batch: that person gets the fanfare only.
       const promotedIds = new Set((events ?? []).filter((e) => e.type === 'promoted').map((e) => e.staffId));
       for (const e of events ?? []) {
         if (e.type === 'levelUp' && promotedIds.has(e.staffId)) continue;
         const rule = ON_EVENT[e.type];
         const id = typeof rule === 'function' ? rule(e, state) : rule;
-        if (id && !seen.has(id)) { seen.add(id); out.push(...playCue(id, t, { speed })); }
+        if (id && !seen.has(id)) { seen.add(id); if (AFTER_STINGERS.has(id)) after.push(id); else out.push(...playCue(id, t, { speed })); }
         const extra = ERA_EXTRAS[e.type]?.(e, state);
         if (extra && !seen.has(extra.cue)) { seen.add(extra.cue); out.push(...playCue(extra.cue, t + extra.delay, { speed })); }
         // A door under arrivals and departures.
@@ -295,6 +298,7 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
           }
         }
       }
+      for (const id of after) out.push(...playCue(id, Math.max(t, stingerEnd), { speed }));
       return out;
     },
 

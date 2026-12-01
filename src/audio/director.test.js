@@ -443,6 +443,21 @@ describe('audio director', () => {
     expect(CUES['sfx.sales_register']).toBeUndefined();
   });
 
+  it('plays the feat unlock sting at once on its own, and after any stinger still sounding', () => {
+    const feat = { type: 'featEarned', featId: 'outlasted_rival' };
+    const sting = (cmds) => cmds.find((c) => c.cue === 'stinger.feat');
+    expect(sting(createDirector().events([feat], state(), 10))).toMatchObject({ at: 10, file: 'stingers/feat', duck: 'stinger' });
+    // The same batch, listed before the era arrival that earns it.
+    const batch = createDirector().events([{ ...feat, featId: 'boxed_to_dotcom' }, { type: 'era', eraId: 'dotcom' }], state(), 10);
+    expect(sting(batch).at).toBeCloseTo(10 + ASSETS.stingers.era_dotcom.duration);
+    // A later batch, while a launch stinger is still sounding, and one after it has finished.
+    const d = createDirector();
+    d.events([{ type: 'launch', productId: 'p1' }], state(), 10);
+    expect(sting(d.events([feat], state(), 11)).at).toBeCloseTo(10 + ASSETS.stingers.launch.duration);
+    expect(sting(d.events([feat], state(), 60)).at).toBe(60);
+    expect(sting(createDirector({ quality: 'low' }).events([feat], state(), 10))).toBeTruthy();
+  });
+
   it('a boxed sale plays its own sound in every era, and eras without a bell fall back to the handbell', () => {
     const plays = (cmds) => cmds.filter((c) => c.op === 'play').map((c) => c.cue);
     for (const [i, era] of ['preinternet', 'dotcom', 'classic', 'agents'].entries()) {

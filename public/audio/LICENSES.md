@@ -111,6 +111,7 @@ Generated with ACE-Step 1.5 using the same model and settings as the music (XL-s
 | `stingers/era_dotcom.ogg` | dot-com era arrival (same pipeline, seed 9922) | 4.8 s |
 | `stingers/era_web2.ogg` | Web 2.0 era arrival (same pipeline, seed 9931) | 4.3 s |
 | `stingers/dotcom_bust.ogg` | the dot-com bust begins (same pipeline, seed 9941) | 4.6 s |
+| `stingers/feat.ogg` | a feat unlocks a theme pack; not ACE-Step: Kenney (kenney.nl), CC0 1.0: rpg-audio metalLatch, then music-jingles SAX02 from 0.22 s, levelled to -20 dBFS RMS | 1.1 s |
 
 ## UI sounds (candidates)
 
