@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
+import { drawFactory, factoryKey } from './factory-screen.js';
 
 // Screen content drawn into a small pool of canvases and shared by every monitor that shows the
 // same variant. Canvases redraw at 4 Hz. Screens are MeshBasicMaterial with the color pushed
@@ -164,6 +165,13 @@ const DRAW = {
     ctx.fillRect(W / 2 - 4, 66, 8, 28);
     ctx.fillRect(W / 2 - 4, 100, 8, 8);
   },
+  // A staffer playing a game instead of working (factory-screen.js). A screen started with
+  // startFactory plays a session from its start; any other loops the build.
+  factory(v, t) {
+    const e = t - (v.t0 ?? 0), opts = { stall: !!v.stall, loop: v.t0 == null, low: !!v.low };
+    drawFactory(v.ctx, W, H, v.seed, e, opts);
+    v.key = factoryKey(v.seed, e, opts);
+  },
   off(v) {
     v.ctx.fillStyle = P.screen_off;
     v.ctx.fillRect(0, 0, W, H);
@@ -304,7 +312,8 @@ function drawNocSign(v, days, alert, t) {
 
 export const SCREEN_VARIANTS = ['code', 'code', 'code', 'ui', 'chart', 'code', 'ui', 'chart'];
 
-export function createScreens() {
+// low() -> Low quality: the game screen redraws only when its build moves on, not with every belt tick.
+export function createScreens({ low = () => false } = {}) {
   const pool = new Map();
   // The takeover on every monitor ('red' | 'skull' | null): a screen made while one is up shows it
   // too (a decision card holds the office still, so no later redraw would come).
@@ -331,11 +340,20 @@ export function createScreens() {
     return v;
   }
 
-  // Material for a screen: kind is code | ui | chart | game | gray | red | off; seed picks a variant.
+  // Material for a screen: kind is code | ui | chart | game | factory | gray | red | off; seed picks a variant.
   function material(kind, seed = 0) {
     // Red has variants too, so an outage under the ransomware skull can flicker out of step.
     const s = kind === 'gray' || kind === 'off' ? 0 : seed % 4;
     return variant(`${kind}:${s}`).mat;
+  }
+
+  // Starts a game session on the factory screen for `seed` (the one material('factory', seed)
+  // gives): the build opens small and grows from now; stall plays a player who builds nothing.
+  function startFactory(seed, { stall = false } = {}) {
+    const v = variant(`factory:${seed % 4}`);
+    v.t0 = t; v.stall = stall; v.low = low();
+    if (!overlay) { DRAW.factory(v, t); v.tex.needsUpdate = true; }
+    return v.mat;
   }
 
   // Desk screens cycle through a fixed variant list by desk index.
@@ -543,6 +561,7 @@ export function createScreens() {
     for (const v of pool.values()) {
       if (overlay) takeover(v, t);
       else if (v.static) continue;
+      else if (v.kind === 'factory' && (v.low = low()) && v.key === factoryKey(v.seed, t - (v.t0 ?? 0), { stall: !!v.stall, loop: v.t0 == null, low: true })) continue;
       else DRAW[v.kind](v, t);
       v.tex.needsUpdate = true;
     }
@@ -555,5 +574,5 @@ export function createScreens() {
     for (const m of mats) if (m.userData.bright) m.color.setScalar(b * (m.userData.eraGlow ?? 1));
   }
 
-  return { material, deskMaterial, wallMaterial: () => wallMat, windowMaterial: () => winMat, setAutomation, alarm, update, setBrightness, setEra, setOverlay, nocMaterial, setNoc, nocMisread, get nocAllClear() { return noc.misread > 0 && MISREAD_S - noc.misread < MISREAD_GREEN; }, get overlay() { return overlay; } };
+  return { material, startFactory, deskMaterial, wallMaterial: () => wallMat, windowMaterial: () => winMat, setAutomation, alarm, update, setBrightness, setEra, setOverlay, nocMaterial, setNoc, nocMisread, get nocAllClear() { return noc.misread > 0 && MISREAD_S - noc.misread < MISREAD_GREEN; }, get overlay() { return overlay; } };
 }

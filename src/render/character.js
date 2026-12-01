@@ -28,12 +28,15 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
 // Shoulder angle that puts seated hands on the keys, before subtracting the pose's forward lean.
 const TYPE_REACH = -1.32;
+// The game pose at a desk: lean, head bow, extra mouse-arm reach, keys-hand spread, mouse-arm pitch and spread.
+const GAME_SIT = [0.3, 0.16, 0, 0.18, 0.18, -0.25];
+const GAME_STARE_LEAN = 0.14;
 // A seated tap on a laptop screen: the arm reaches forward to screen height, turned out toward a
 // laptop off to that side, and lifts off the screen between taps.
 const TAP_SIT_X = -2.1;
@@ -76,7 +79,7 @@ const PALM_SIT = [-2.75, 0.14, 0.27, -0.6, 0.08];
 // screen, not over it) and pitch (back, clear of the face), the ringing swing, the chin lift, the
 // bounce in the chair and the shoulder's lift (metres), so the bell clears the hat.
 const DEAL_POSE = [2.5, -0.3, 0.25, 0.2, 0.03, 0.16];
-const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'tired', 'desknap', 'recoil', 'sigh', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit']);
+const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'tired', 'desknap', 'recoil', 'sigh', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
 
 const roleMats = new Map();
 // A role's own colour shares the palette material; any other colour (an advisor's accent) gets its own.
@@ -1142,6 +1145,31 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armLZ = 0.2; tgt.armRZ = -0.2;
         tgt.twist = s(t * 3 + phase) * 0.05;
         break;
+      case 'gamesit': {
+        // Playing a game at the desk: leaning in, head forward, one hand tapping the keys and the
+        // other out on the mouse, nudging it about.
+        const [lean, head, reach, keysZ, mouseX, mouseZ] = GAME_SIT;
+        tgt.lean = lean;
+        tgt.headX = head + s(t * 0.9 + phase) * 0.03;
+        tgt.armRX = TYPE_REACH - lean + Math.abs(s(t * 14)) * -0.05;
+        tgt.armRZ = -keysZ;
+        tgt.armLX = TYPE_REACH - lean + reach + mouseX + s(t * 3.1 + phase) * 0.03;
+        tgt.armLZ = mouseZ + s(t * 2.3 + phase) * 0.04;
+        tgt.twist = s(t * 1.7 + phase) * 0.03;
+        break;
+      }
+      case 'gamestare': {
+        // Burnt out in front of the game: sat back a little, hands resting on keys and mouse, still.
+        const [, , reach, keysZ, mouseX, mouseZ] = GAME_SIT;
+        const lean = GAME_STARE_LEAN;
+        tgt.lean = lean;
+        tgt.headX = 0.04;
+        tgt.armRX = TYPE_REACH - lean;
+        tgt.armRZ = -keysZ;
+        tgt.armLX = TYPE_REACH - lean + reach + mouseX;
+        tgt.armLZ = mouseZ;
+        break;
+      }
       case 'read':
         tgt.lean = -0.1;
         tgt.headX = 0.35 + s(t * 0.3 + phase) * 0.04;

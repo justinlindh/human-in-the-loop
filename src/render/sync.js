@@ -14,6 +14,8 @@ import { createPets } from './pets.js';
 import { createRobot } from './robot.js';
 import { createIncentives, HOLD_NEAR_M } from './incentives.js';
 import { createRadio } from './radio.js';
+import { createMonitorGame } from './monitor-game.js';
+import { gameSwitch } from './debug.js';
 import { createMoments } from './moments.js';
 import { createMomentCamera } from './momentcam.js';
 import { createSpotlights } from './spotlight.js';
@@ -652,7 +654,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       r.staff = s;
       r.char.setWardrobe(wardrobeEra(state));
     }
-    if (stageChanged) { for (const r of recs.values()) r.seat = null; later.length = 0; momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); incentives.reset(); moments.reset(); spotlights.clear(); }
+    if (stageChanged) { for (const r of recs.values()) r.seat = null; later.length = 0; momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); spotlights.clear(); }
     assignSeats(list, state);
 
     const roleIndex = { oversight: 0, hard: 0, security: 0 };
@@ -741,15 +743,24 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     radio.sync(state);
 
     // Desk screens and sabbatical signs.
-    const outage = !!state.outage;
+    deskSitters = occupied;
+    deskOutage = !!state.outage;
     for (const d of cur.desks) {
       const s = occupied.get(d.id);
       const away = s && (s.mood === 'away' || s.assignment?.type === 'sabbatical');
       office.setDeskSign(d.id, !!away);
-      const kind = outage ? 'red' : !s || away ? 'off' : s.mood === 'coasting' || s.mood === 'burnout' ? 'gray' : 'work';
-      office.setDeskScreen(d.id, kind);
+      office.setDeskScreen(d.id, !deskOutage && s && !away && game.playing(s.id) ? 'factory' : deskKind(d.id));
       office.setDeskRole(d.id, s && !away ? s.role : null);
     }
+  }
+
+  // What a desk's screen shows from its sitter's state alone: red in an outage, off with nobody
+  // there, gray when they're coasting or burnt out, else their work.
+  let deskSitters = new Map(), deskOutage = false;
+  function deskKind(id) {
+    const s = deskSitters.get(id);
+    const away = s && (s.mood === 'away' || s.assignment?.type === 'sabbatical');
+    return deskOutage ? 'red' : !s || away ? 'off' : s.mood === 'coasting' || s.mood === 'burnout' ? 'gray' : 'work';
   }
 
   function recByName(name) {
@@ -1696,6 +1707,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   const momentCam = createMomentCamera(rig);
   const spotlights = createSpotlights({ camera: momentCam });
   const radio = createRadio({ office, parent: group, low });
+  const game = createMonitorGame({ office, recs, emote, deskKind, forced: gameSwitch, getCamera: () => rig?.camera ?? null, busy: () => moments.active.some(([, k]) => k !== 'game') || !!standup || !!incentives.party || !!incentives.dance });
   const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot });
   // Ambient moments wait out a standup or party; a decision's own moment does not (the game holds
   // still behind its card, so a standup or party under way would never end).
@@ -2594,6 +2606,8 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     quietKey = spot?.key ?? null;
     officeGrowth.update(dt, { paused });
     if (paused) {
+      // An open decision ends a game session (its clock doesn't run while paused).
+      if (lastState?.pendingDecision) game.update(0, lastState);
       // With a decision open (momentsToo), the moment it stages still plays: its actors, its
       // visitors and the moment camera. Everything else holds still.
       const staging = momentsToo && !!lastState?.pendingDecision;
@@ -2631,6 +2645,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     robot.update(dt);
     robotMoved();
     radio.update(dt);
+    game.update(dt, lastState);
     incentives.update(dt);
     interview.update(dt);
     moments.update(dt, lastState);
@@ -2685,6 +2700,11 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   return {
     // A staff member's character (character.js), for the staging probe.
     charOf(id) { return recs.get(id)?.char ?? null; },
+    // The desk staff member `id` sits at, or null.
+    seatOf(id) { return recs.get(id)?.seat ?? null; },
+    // Staff member `id` plays the monitor game at their desk for `seconds` (monitor-game.js).
+    playGame(id, seconds, opts) { return game.start(recs.get(id), seconds, { keep: true, ...opts }); },
+    get game() { return { session: game.session, schedule: game.schedule, shows: game.shows }; },
     // For checks and the scene dump: where someone is headed and why (read only).
     // The moment ownership trace: trace.on = true starts it; lines(n) are the last n entries.
     trace: {
@@ -2771,6 +2791,14 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       r.temp = { anim: 'idle', t: 30, goal: { x, z, yaw: 0, anim: 'idle' }, back: true };
       r.path = [];
       r.pos.set(x, 0, z);
+      return true;
+    },
+    // Test hook: staff member `id` walks to the free floor nearest (x, z), then goes back to their spot.
+    walkTo(id, x, z) {
+      const r = recs.get(id);
+      if (!r || r.hidden) return false;
+      r.temp = null;
+      walkTo(r, office.nav().freePoint(x, z));
       return true;
     },
     get standup() { return standup ? { phase: standup.phase, n: standup.people.length, i: standup.speech.index, at: { ...standup.at }, quietR: standup.quietR } : null; },

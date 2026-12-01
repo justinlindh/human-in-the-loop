@@ -32,6 +32,8 @@ export const MOMENT_KINDS = {
   // Someone leaves of their own accord or is found out: the nearest colleagues watch them go, sad,
   // side-eyed or shocked.
   farewell: { spotlight: false, seconds: 3 },
+  // Someone plays the factory game at their desk, and snaps back to work when a founder walks by.
+  game: { spotlight: false, seconds: 30 },
   // Someone the player clicks turns to the camera with a face for their mood.
   click: { spotlight: false, seconds: 2.5 },
   coffee: { spotlight: false },
