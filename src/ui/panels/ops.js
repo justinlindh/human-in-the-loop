@@ -1,6 +1,7 @@
 import { h, setText, setWidth, fmtMoney, toggleClass, setClass, calendarDate } from '../dom.js';
 import { B } from '../content.js';
 import { incidentLabel } from '../v2content.js';
+import { outageClock } from '../incident.js';
 import { postureParts as simPostureParts, outageHeadline } from '../../sim/incidents.js';
 import { liveView, meter } from '../widgets.js';
 import { icon } from '../icons.js';
@@ -40,7 +41,7 @@ export function opsPanel(ctx) {
         const o = s.outage;
         const p = s.products.find((x) => x.id === o.productId);
         const wk = h('b.num');
-        bind((st) => st.outage && setText(wk, `${st.outage.weeks}w down`));
+        bind((st) => st.outage && setText(wk, outageClock(st.products.find((x) => x.id === st.outage.productId), st.outage.weeks).short));
         outageCard = h('div.card.outage', null,
           h('div.row', null, icon('tray.outage', { size: 24 }), h('div', null,
             h('b.otitle', { text: outageHeadline(p, o.kind) }),

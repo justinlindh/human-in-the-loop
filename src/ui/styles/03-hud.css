@@ -75,7 +75,7 @@
   box-shadow: 0 0.2em 0 var(--ink); padding: 0.4em 0.6em; cursor: pointer;
 }
 .hitl .tray-card .t { display: flex; justify-content: space-between; align-items: baseline; gap: 0.4em; font-weight: 600; font-size: 0.95em; }
-.hitl .tray-card .t .k { color: var(--ink-soft); font-weight: 500; font-size: 0.85em; }
+.hitl .tray-card .t .k { color: var(--ink-soft); font-weight: 500; font-size: 0.85em; flex: none; white-space: nowrap; }
 .hitl .tray-card .bar { margin-top: 0.25em; }
 .hitl .tray-card.alert { background: var(--red); color: #fff; border-color: var(--ink); animation: hitl-shake 2.4s ease-in-out infinite; }
 .hitl .tray-card.alert .t .k { color: #ffe6e6; }
