@@ -35,6 +35,38 @@ describe.concurrent('observed pacing arguments and metadata', () => {
     ]);
   });
 
+  describe('the page player\'s dismiss pattern', () => {
+    const CARD_FILES = ['src/ui/popups.js', 'src/ui/announce.js', 'src/ui/tutorial.js', 'src/ui/index.js'];
+    // Card buttons that are not a dismissal, with why the pattern leaves them out.
+    const NOT_DISMISSALS = {
+      Next: 'advances a tour step; the player ends the tour with Skip tour',
+      'Show me': 'opens the office menu; the same card has Later',
+    };
+    const patternOf = (src) => {
+      const m = src.match(/\/\^\(([^()]*)\)\$\/\.test\(x\.textContent\.trim\(\)\)/);
+      if (!m) throw new Error('pace-browser.js: the card dismiss pattern is not where this test looks for it');
+      return new RegExp(`^(${m[1]})$`);
+    };
+    // Each button the card files build with a literal label, e.g. h('button.btn', { onclick }, 'Got it').
+    // A call among the children (an icon) is dropped first, so its arguments are not read as labels.
+    const labelsOf = (src) => [...src.matchAll(/h\('button[^']*',.*\}, ([^\n]*)\)[;,]?$/gm)]
+      .flatMap((m) => [...m[1].replace(/\w+\([^()]*\)/g, '').matchAll(/'([^']+)'/g)].map((l) => l[1].trim()));
+    const missing = (patternSrc, read = (f) => readFileSync(f, 'utf8')) => {
+      const pattern = patternOf(patternSrc);
+      return CARD_FILES.flatMap((f) => labelsOf(read(f)).filter((l) => !pattern.test(l) && !(l in NOT_DISMISSALS)).map((l) => `${f}: "${l}"`));
+    };
+    const source = readFileSync('scripts/pace-browser.js', 'utf8');
+
+    it('matches every card button label in src/ui, so a card cannot stall a run', () => {
+      expect(CARD_FILES.flatMap((f) => labelsOf(readFileSync(f, 'utf8'))).length).toBeGreaterThan(8);
+      expect(missing(source)).toEqual([]);
+    });
+
+    it('names the file and label a pattern misses', () => {
+      expect(missing(source.replace('|Let the team order', ''))).toEqual(['src/ui/popups.js: "Let the team order"']);
+    });
+  });
+
   it('does not count closing or actionability updates as new attention', () => {
     const records = [
       { kind: 'toast', sequence: 1, transition: 'shown', origin: 'player', actionable: true },
