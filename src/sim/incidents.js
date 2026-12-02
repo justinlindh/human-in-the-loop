@@ -123,6 +123,14 @@ const isUnrecoverable = (state, severity) => fixCapacity(state)
   < severity * (0.4 + state.comprehensionDebt / 100) * Math.max(0, 1 + researchBonus(state, 'unrecoverableThreshold'))
     * (1 + B.outageComplexityPerProduct * liveProducts(state).length);
 
+// A boxed product has no service to go down: a compromised build ships on its disks, any other fault breaks
+// the copies already installed.
+export function outageHeadline(p, kind) {
+  const name = p?.name ?? 'A product';
+  if (!p?.boxed) return `${name} is down`;
+  return kind === 'supply_chain' ? `${name} ships infected disks` : `${name} is broken on customers' machines`;
+}
+
 export function startOutage(ctx, { productId, kind, severity, cost = { cash: 0, brand: 0 }, cause = '', notes = null, misread = false }) {
   const { state } = ctx;
   state.flags.outageSeq = (state.flags.outageSeq ?? 0) + 1;
@@ -133,7 +141,7 @@ export function startOutage(ctx, { productId, kind, severity, cost = { cash: 0, 
   const p = state.products.find((x) => x.id === productId);
   noteWorstOutage(state, p);
   state.flags.outageRescueAsked = false;
-  ctx.emit({ type: 'toast', text: `${p?.name ?? 'A product'} is down.${state.outage.unrecoverable ? ' Nobody knows how to fix it.' : ''}`, tone: 'bad' });
+  ctx.emit({ type: 'toast', text: `${outageHeadline(p, kind)}.${state.outage.unrecoverable ? ' Nobody knows how to fix it.' : ''}`, tone: 'bad' });
   warRoomLine(ctx);
   askForRescue(ctx);
 }
