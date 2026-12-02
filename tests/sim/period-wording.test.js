@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createGame } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { fillText } from '../../src/sim/events.js';
-import { startOutage } from '../../src/sim/incidents.js';
+import { startOutage, clearOutage } from '../../src/sim/incidents.js';
 import { newInventory } from '../../src/sim/boxed.js';
 import { EVENTS } from '../../src/data/events.js';
 import { addProduct } from './helpers.js';
@@ -15,6 +15,24 @@ function boxed(s) {
   p.angle = 'boxed'; p.customers = p.mrr = 0; p.boxed = newInventory();
   return p;
 }
+
+const recoveryOf = (s, p, kind) => {
+  startOutage(makeCtx(s), { productId: p.id, kind, severity: 3 });
+  const ctx = makeCtx(s);
+  clearOutage(ctx, '');
+  return ctx.events.find((e) => e.type === 'toast' && e.tone === 'good').text;
+};
+
+describe('issue #2153: a boxed product recovers in its own words', () => {
+  it('fixed disks go back on shelves, broken installs work again, a service is back up', () => {
+    const s = createGame({ seed: 1, startEra: 'preinternet' });
+    const p = boxed(s);
+    expect(recoveryOf(s, p, 'supply_chain')).toBe("ClipNet's fixed disks are back on shelves.");
+    expect(recoveryOf(s, p, 'ransomware')).toBe("ClipNet works on customers' machines again.");
+    const c = createGame({ seed: 1 });
+    expect(recoveryOf(c, addProduct(c, { name: 'Ledgerly' }), 'supply_chain')).toBe('Ledgerly is back up.');
+  });
+});
 
 const toastOf = (s, p, kind) => {
   const ctx = makeCtx(s);

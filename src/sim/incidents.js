@@ -131,6 +131,13 @@ export function outageHeadline(p, kind) {
   return kind === 'supply_chain' ? `${name} ships infected disks` : `${name} is broken on customers' machines`;
 }
 
+// The recovery that matches outageHeadline.
+export function outageRecoveryLine(p, kind) {
+  const name = p?.name ?? 'The product';
+  if (!p?.boxed) return `${name} is back up`;
+  return kind === 'supply_chain' ? `${name}'s fixed disks are back on shelves` : `${name} works on customers' machines again`;
+}
+
 export function startOutage(ctx, { productId, kind, severity, cost = { cash: 0, brand: 0 }, cause = '', notes = null, misread = false }) {
   const { state } = ctx;
   state.flags.outageSeq = (state.flags.outageSeq ?? 0) + 1;
@@ -176,7 +183,7 @@ export function clearOutage(ctx, how) {
     for (const e of engineers) e.knowledge = Math.min(100, e.knowledge + B.blamelessKnowledge);
     helped.push('Blameless culture: every engineer learned from it');
   } else for (const e of engineers) e.meaning = Math.max(0, e.meaning - 5);
-  ctx.emit({ type: 'toast', text: `${p?.name ?? 'The product'} is back up${how}.`, tone: 'good' });
+  ctx.emit({ type: 'toast', text: `${outageRecoveryLine(p, o.kind)}${how}.`, tone: 'good' });
   outageRecovered(ctx, o);
   closeOutage(ctx, o, helped, hurt);
 }
