@@ -15,6 +15,18 @@ describe('popup spacing under the attention clock', () => {
   });
 });
 
+describe('popup spacing: clear', () => {
+  it('is true unless a popup was up on the last frame, whatever the quiet clock says', () => {
+    const s = createSpacing({ gap: 30000, attention: () => ({ quietOk: () => false }) });
+    expect(s.ready()).toBe(false);
+    expect(s.clear()).toBe(true);
+    s.tick(16, true, true);
+    expect(s.clear()).toBe(false);
+    s.tick(16, true, false);
+    expect(s.clear()).toBe(true);
+  });
+});
+
 describe('popup spacing', () => {
   it('lets the first popup through, then waits for 30 s of unpaused play after each one closes', () => {
     const s = createSpacing({ gap: 30000 });
