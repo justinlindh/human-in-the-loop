@@ -1,7 +1,7 @@
 import { h, setText, setWidth, fmtMoney, toggleClass, setClass, calendarDate } from '../dom.js';
 import { B } from '../content.js';
 import { incidentLabel } from '../v2content.js';
-import { postureParts as simPostureParts } from '../../sim/incidents.js';
+import { postureParts as simPostureParts, outageHeadline } from '../../sim/incidents.js';
 import { liveView, meter } from '../widgets.js';
 import { icon } from '../icons.js';
 import { NOC_MODES, modeBlurb, nocPlaced, nocStatus, nocEffect } from '../nocMode.js';
@@ -43,7 +43,7 @@ export function opsPanel(ctx) {
         bind((st) => st.outage && setText(wk, `${st.outage.weeks}w down`));
         outageCard = h('div.card.outage', null,
           h('div.row', null, icon('tray.outage', { size: 24 }), h('div', null,
-            h('b.otitle', { text: `${p?.name ?? 'A product'} is down` }),
+            h('b.otitle', { text: outageHeadline(p, o.kind) }),
             h('div.small', { text: incidentLabel(s, o.kind) })),
           h('span.spacer'), severityPips(o.severity), wk),
           o.unrecoverable

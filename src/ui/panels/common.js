@@ -1,5 +1,6 @@
 import { ASSIGNMENT_LABEL, B } from '../content.js';
 import { createRng, next } from '../../sim/rng.js';
+import { outageHeadline } from '../../sim/incidents.js';
 import { productName } from '../../data/product-names.js';
 import { ERA_IDS } from '../../data/eras.js';
 import { ROLE_JOBS, ROLE_JOBS_FALLBACK } from '../../data/roles.js';
@@ -21,7 +22,7 @@ export function projectLabel(state, j) {
 const DEFAULT_NAMES = new Set(['The Big Refactor', 'Refactor', 'Craft project']);
 export function doingText(state, p) {
   // Responders leave their work while an outage lasts; their assignment waits for the all-clear.
-  if (state.outage?.responderIds?.includes(p.id)) return `Responding: ${state.products?.find((x) => x.id === state.outage.productId)?.name ?? 'a product'} is down`;
+  if (state.outage?.responderIds?.includes(p.id)) return `Responding: ${outageHeadline(state.products?.find((x) => x.id === state.outage.productId), state.outage.kind)}`;
   const a = p.assignment ?? { type: 'idle' };
   const j = a.type === 'project' ? state.projects.find((x) => x.id === a.targetId) : null;
   if (!j) return assignmentText(state, p);

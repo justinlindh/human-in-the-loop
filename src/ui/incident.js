@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { portrait } from './widgets.js';
 import { incidentLabel } from './v2content.js';
 import { EVENTS, INCIDENT_EVENT } from '../data/events.js';
+import { outageHeadline } from '../sim/incidents.js';
 
 // Decisions that are an incident's postmortem: the attack follow-up, and every rogue-agent SEV decision
 // (raised at the all-clear). An attack's own decision comes at the alarm and isn't one.
@@ -97,7 +98,7 @@ export function createIncidentCard({ layer, ctx }) {
       : h('div.small.bad-t', { text: 'Nobody is free to respond.' });
     el.replaceChildren(...[
       h('div.inchead', null, h('span.pill.incsev', null, icon('tray.outage', { size: 13 }), ` ${sevText(o.severity)}`),
-        h('b.inctitle', { text: `${p?.name ?? 'A product'} is down` }), h('span.spacer'), weeks),
+        h('b.inctitle', { text: outageHeadline(p, o.kind) }), h('span.spacer'), weeks),
       // The cause usually names the kind already ("ransomware got past..."); the label shows when it doesn't.
       o.cause && o.cause.toLowerCase().startsWith(incidentLabel(s, o.kind, '').toLowerCase()) ? null : h('div.small.inckind', { text: incidentLabel(s, o.kind, 'Outage') }),
       o.cause ? h('div.small.inccause', { text: sentence(o.cause) }) : null,
