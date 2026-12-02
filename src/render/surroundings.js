@@ -23,7 +23,7 @@ const FLOOR_UP = 7.5;              // how far the Office Floor sits above its pl
 const EDGE = 0.8;                  // board left round the outermost building's footprint
 const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
 
-const COL = {
+export const COL = {
   grass: '#bccb9f', grass_dark: '#a8bb8a', asphalt: '#77737c', line: '#efe6d2', kerb: '#d9d0c2',
   paving: '#ddd0bb', paving_dark: '#cdbfa8', soil: '#8a6a52', fence: '#efe6d8',
   house: ['#efe2cc', '#dfe3e6', '#ecd6c8'], roof: ['#b9765c', '#8d8a9a', '#a9816a'],

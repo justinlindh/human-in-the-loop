@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { drawFactory, factoryKey } from './factory-screen.js';
+import { COL } from './surroundings.js';
 
 // Screen content drawn into a small pool of canvases and shared by every monitor that shows the
 // same variant. Canvases redraw at 4 Hz. Screens are MeshBasicMaterial with the color pushed
@@ -405,7 +406,10 @@ export function createScreens({ low = () => false } = {}) {
   }
   function alarm(seconds) { wall.alarm = Math.max(wall.alarm, seconds); }
 
-  // Windows: sky and a city skyline, blended by daylight; lit windows appear at night.
+  // Windows: the view outside at this stage, blended by daylight. The garage looks onto the suburban
+  // street (houses in the street's own colours, a fence and lawn, a tree and a streetlight); the
+  // Office Floor and HQ look onto the city skyline, with HQ's campus treetops in front. Lit windows
+  // appear at night. Low leaves out the tree, the streetlight and the treetops, as the street does.
   const win = makeCanvas(128, 128);
   win.tex.colorSpace = THREE.SRGBColorSpace;
   const winMat = new THREE.MeshBasicMaterial({ map: win.tex, color: new THREE.Color(1, 1, 1) });
@@ -417,24 +421,64 @@ export function createScreens({ low = () => false } = {}) {
     while (x < 132) { const w = 10 + r() * 18; b.push({ x, w, h: 30 + r() * 60, lit: Array.from({ length: 24 }, () => r() < 0.35) }); x += w + 2; }
     return b;
   })();
-  let winKey = -1;
-  function drawWindows(daylight) {
-    const q = Math.round(daylight * 8);
-    if (q === winKey) return;
-    winKey = q;
-    const d = q / 8;
-    const { ctx } = win;
-    const [top, bottom] = sky(d);
-    top.lerp(eraTint, 0.22 * d + 0.08);
-    bottom.lerp(eraTint, 0.3 * d + 0.1);
-    const g = ctx.createLinearGradient(0, 0, 0, 128);
-    g.addColorStop(0, `#${top.getHexString(THREE.SRGBColorSpace)}`);
-    g.addColorStop(1, `#${bottom.getHexString(THREE.SRGBColorSpace)}`);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
+  // The street seen from the garage: [x, width, wall top, ridge top] on the 128 px canvas, the far
+  // house first (hazed toward the sky), each with which of its two windows are lit at night.
+  const SUBURB = [[34, 34, 64, 46, true], [-10, 52, 60, 34], [48, 42, 66, 42], [90, 50, 58, 32]].map(([x, w, wall, ridge, far], i) => ({ x, w, wall, ridge, far: !!far, house: COL.house[i % 3], roof: COL.roof[(i + 1) % 3], lit: [i % 2 === 0, i !== 2] }));
+  const GROUND = 112;
+  const hex = (c) => `#${c.getHexString(THREE.SRGBColorSpace)}`;
+  const NIGHT = new THREE.Color('#1a2040');
+  // A street colour at daylight d: toward the night blue by `k` in the dark.
+  const shade = (c, d, k = 0.7) => hex(new THREE.Color(c).lerp(NIGHT, (1 - d) * k));
+  let winKey = '', view = 'suburb';
+  function blob(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+  function drawSuburb(ctx, d, bottom, full) {
+    for (const h of SUBURB) {
+      const haze = (c) => h.far ? hex(new THREE.Color(shade(c, d)).lerp(bottom, 0.45)) : shade(c, d);
+      ctx.fillStyle = haze(h.house);
+      ctx.fillRect(h.x, h.wall, h.w, GROUND - h.wall);
+      // The hip roof from the front: a trapezoid with eaves past the walls.
+      ctx.fillStyle = haze(h.roof);
+      ctx.beginPath();
+      ctx.moveTo(h.x - 3, h.wall + 1); ctx.lineTo(h.x + h.w + 3, h.wall + 1); ctx.lineTo(h.x + h.w * 0.7, h.ridge); ctx.lineTo(h.x + h.w * 0.3, h.ridge);
+      ctx.fill();
+      if (h.far) continue;
+      const wy = h.wall + 9;
+      h.lit.forEach((on, i) => {
+        ctx.fillStyle = on && d < 0.5 ? P.city_lit : shade('#9fb3c4', d, 0.75);
+        ctx.fillRect(h.x + h.w * (i ? 0.68 : 0.12), wy, 11, 11);
+      });
+      ctx.fillStyle = shade(P.wood_dark, d);
+      ctx.fillRect(h.x + h.w * 0.43, GROUND - 22, 9, 22);
+    }
+    ctx.fillStyle = shade(COL.grass, d);
+    ctx.fillRect(0, GROUND, 128, 128 - GROUND);
+    if (full) {
+      ctx.fillStyle = shade(P.wood_dark, d);
+      ctx.fillRect(84, 84, 5, GROUND - 84);
+      for (const [x, y, r, c] of [[86, 70, 17, P.leaf_dark], [72, 80, 12, P.leaf], [101, 79, 12, P.leaf_dark], [87, 53, 12, P.leaf]]) { ctx.fillStyle = shade(c, d, 0.75); blob(ctx, x, y, r); }
+      // A streetlight, glowing at night.
+      ctx.fillStyle = shade(P.metal_dark, d, 0.4);
+      ctx.fillRect(14, 38, 3, 86);
+      ctx.fillRect(14, 38, 13, 3);
+      if (d < 0.75) {
+        const glow = ctx.createRadialGradient(25, 44, 1, 25, 44, 22);
+        glow.addColorStop(0, `rgba(255,207,150,${0.85 * (1 - d)})`);
+        glow.addColorStop(1, 'rgba(255,207,150,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(3, 22, 44, 44);
+      }
+      ctx.fillStyle = d < 0.5 ? P.lamp_warm : shade(P.metal_dark, d, 0.4);
+      ctx.fillRect(21, 41, 9, 4);
+    }
+    // The picket fence along the lot, in front of the street.
+    ctx.fillStyle = shade(COL.fence, d, 0.65);
+    for (let x = 2; x < 128; x += 8) ctx.fillRect(x, 110, 3, 14);
+    ctx.fillRect(0, 115, 128, 2);
+  }
+  function drawSkyline(ctx, d, full) {
     const bld = new THREE.Color('#1a2040').lerp(new THREE.Color('#b9c6cf'), d);
     for (const b of skyline) {
-      ctx.fillStyle = `#${bld.getHexString(THREE.SRGBColorSpace)}`;
+      ctx.fillStyle = hex(bld);
       ctx.fillRect(b.x, 128 - b.h, b.w, b.h);
       if (d < 0.5) {
         ctx.fillStyle = P.city_lit;
@@ -446,6 +490,26 @@ export function createScreens({ low = () => false } = {}) {
         }
       }
     }
+    // HQ's campus trees in front of the skyline.
+    if (view === 'campus' && full) for (let x = -4, i = 0; x < 136; x += 15, i++) { ctx.fillStyle = shade(i % 2 ? P.leaf : P.leaf_dark, d, 0.75); blob(ctx, x, 124 - (i % 3) * 3, 11); }
+  }
+  function drawWindows(daylight) {
+    const q = Math.round(daylight * 8), full = !low();
+    const key = `${q}|${view}|${full}`;
+    if (key === winKey) return;
+    winKey = key;
+    const d = q / 8;
+    const { ctx } = win;
+    const [top, bottom] = sky(d);
+    top.lerp(eraTint, 0.22 * d + 0.08);
+    bottom.lerp(eraTint, 0.3 * d + 0.1);
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, hex(top));
+    g.addColorStop(1, hex(bottom));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    if (view === 'suburb') drawSuburb(ctx, d, bottom, full);
+    else drawSkyline(ctx, d, full);
     // Glass sheen
     ctx.fillStyle = `rgba(255,255,255,${0.08 + d * 0.1})`;
     ctx.beginPath();
@@ -468,7 +532,12 @@ export function createScreens({ low = () => false } = {}) {
     swell = flourish ? 1 : 0;
     wallMat.userData.eraGlow = id === 'agents' ? 1.35 : id === 'plateau' ? 0.75 : 1;
     wallMat.color.setScalar(brightness * wallMat.userData.eraGlow);
-    winKey = -1;
+    winKey = '';
+  }
+  // The window view for an office stage: the suburban street from the garage, the city above it.
+  function setStage(stage) {
+    view = stage === 0 ? 'suburb' : stage === 2 ? 'campus' : 'city';
+    drawWindows(lastDaylight);
   }
   drawWindows(1);
 
@@ -549,7 +618,7 @@ export function createScreens({ low = () => false } = {}) {
       eraT = Math.min(1, eraT + dt / 2.5);
       eraTint.copy(eraFrom).lerp(eraTo, eraT);
       swell = Math.max(0, swell - dt / 3);
-      winKey = -1;
+      winKey = '';
     }
     wall.alarm = Math.max(0, wall.alarm - dt);
     noc.misread = Math.max(0, noc.misread - dt);
@@ -574,5 +643,5 @@ export function createScreens({ low = () => false } = {}) {
     for (const m of mats) if (m.userData.bright) m.color.setScalar(b * (m.userData.eraGlow ?? 1));
   }
 
-  return { material, startFactory, deskMaterial, wallMaterial: () => wallMat, windowMaterial: () => winMat, setAutomation, alarm, update, setBrightness, setEra, setOverlay, nocMaterial, setNoc, nocMisread, get nocAllClear() { return noc.misread > 0 && MISREAD_S - noc.misread < MISREAD_GREEN; }, get overlay() { return overlay; } };
+  return { material, startFactory, deskMaterial, wallMaterial: () => wallMat, windowMaterial: () => winMat, setStage, setAutomation, alarm, update, setBrightness, setEra, setOverlay, nocMaterial, setNoc, nocMisread, get nocAllClear() { return noc.misread > 0 && MISREAD_S - noc.misread < MISREAD_GREEN; }, get overlay() { return overlay; } };
 }

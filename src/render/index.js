@@ -289,6 +289,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0 })) {
       stageJustBuilt = true;
       surroundings?.setStage(stage, office.current.L);
+      screens.setStage(stage);
       rig.setBounds(office.bounds, true, moving);
       // The big HQ floor starts a little closer so seated staff read; the whole office is a scroll away.
       rig.setZoom(STAGE_ZOOM[stage] ?? 1, moving);
