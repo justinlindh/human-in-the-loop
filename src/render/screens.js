@@ -427,8 +427,9 @@ export function createScreens({ low = () => false } = {}) {
   const GROUND = 112;
   const hex = (c) => `#${c.getHexString(THREE.SRGBColorSpace)}`;
   const NIGHT = new THREE.Color('#1a2040');
-  // A street colour at daylight d: toward the night blue by `k` in the dark.
-  const shade = (c, d, k = 0.7) => hex(new THREE.Color(c).lerp(NIGHT, (1 - d) * k));
+  // A street colour at daylight d: toward the night blue by `k` in the dark, deep enough that lit
+  // windows and the streetlight are the bright points at night.
+  const shade = (c, d, k = 0.93) => hex(new THREE.Color(c).lerp(NIGHT, (1 - d) * k));
   let winKey = '', view = 'suburb', street = null;
   function blob(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
   // The era's data centre lot behind the houses, standing in for the far house: the plot's
@@ -500,7 +501,7 @@ export function createScreens({ low = () => false } = {}) {
       if (h.far) continue;
       const wy = h.wall + 9;
       h.lit.forEach((on, i) => {
-        ctx.fillStyle = on && d < 0.5 ? P.city_lit : shade('#9fb3c4', d, 0.75);
+        ctx.fillStyle = on && d < 0.5 ? P.city_lit : shade('#9fb3c4', d);
         ctx.fillRect(h.x + h.w * (i ? 0.68 : 0.12), wy, 11, 11);
       });
       ctx.fillStyle = shade(P.wood_dark, d);
@@ -511,7 +512,7 @@ export function createScreens({ low = () => false } = {}) {
     if (full) {
       ctx.fillStyle = shade(P.wood_dark, d);
       ctx.fillRect(84, 84, 5, GROUND - 84);
-      for (const [x, y, r, c] of [[86, 70, 17, P.leaf_dark], [72, 80, 12, P.leaf], [101, 79, 12, P.leaf_dark], [87, 53, 12, P.leaf]]) { ctx.fillStyle = shade(c, d, 0.75); blob(ctx, x, y, r); }
+      for (const [x, y, r, c] of [[86, 70, 17, P.leaf_dark], [72, 80, 12, P.leaf], [101, 79, 12, P.leaf_dark], [87, 53, 12, P.leaf]]) { ctx.fillStyle = shade(c, d, 0.85); blob(ctx, x, y, r); }
       // A streetlight, glowing at night.
       ctx.fillStyle = shade(P.metal_dark, d, 0.4);
       ctx.fillRect(14, 38, 3, 86);
@@ -527,7 +528,7 @@ export function createScreens({ low = () => false } = {}) {
       ctx.fillRect(21, 41, 9, 4);
     }
     // The picket fence along the lot, in front of the street.
-    ctx.fillStyle = shade(COL.fence, d, 0.65);
+    ctx.fillStyle = shade(COL.fence, d, 0.82);
     for (let x = 2; x < 128; x += 8) ctx.fillRect(x, 110, 3, 14);
     ctx.fillRect(0, 115, 128, 2);
   }
