@@ -135,7 +135,8 @@ export const lowStride = (hz) => evenStride(hz, FRAME_CAP);
 // frames, about IDLE_CAP a second. While `low` is set a metered display runs every lowStride
 // refreshes instead, so frames never pass FRAME_CAP, and every evenStride(hz, IDLE_CAP) refreshes
 // while `holding` is set (the picture is still), so the still rate is an even share at IDLE_CAP or
-// under; an unmetered display is the same as without it.
+// under; an unmetered display is the same as without it. `wake` makes the next callback a game frame at
+// the moving rate, for input that arrives while the picture waits out a slow still frame.
 export function createFramePacer() {
   const meter = createRefreshMeter();
   const unmetered = createFrameGate(FRAME_CAP);
@@ -152,6 +153,7 @@ export function createFramePacer() {
     set low(on) { low = !!on; },
     get holding() { return holding; },
     set holding(on) { holding = !!on; },
+    wake() { holding = false; passed = null; },
     due(now) {
       meter.see(now);
       const spaced = unmetered.due(now);
