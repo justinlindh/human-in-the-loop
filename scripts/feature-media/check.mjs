@@ -43,7 +43,7 @@ export async function check({ writeBaseline = false } = {}) {
   const notes = [];
   const itemsByManifest = {};
   for (const m of MANIFESTS) itemsByManifest[m] = (await import(pathToFileURL(join(ROOT, m)).href)).ITEMS;
-  const itemIds = new Set(Object.values(itemsByManifest).flat().map((i) => i.id));
+  const itemIds = new Set(Object.values(itemsByManifest).flat().flatMap((i) => [i.id, ...(i.out ?? []).map((o) => o.publishAs).filter(Boolean)]));
 
   const own = itemsByManifest['scripts/feature-media/manifest.js'];
   const publishedNames = new Set(own.filter((i) => i.publish).flatMap((i) => [i.id, ...(i.out ?? []).map((o) => o.publishAs).filter(Boolean)]));
