@@ -24,7 +24,7 @@ const RETIRED = {
 
 const BREAKDOWN = [
   ['valuation', 'Valuation points'], ['brand', 'Brand'], ['wellbeing', 'Staff wellbeing'],
-  ['caught', 'Incidents caught'], ['breaches', 'Breaches'], ['resignations', 'Resignations'],
+  ['caught', 'Incidents caught'], ['breaches', 'Breaches not caught'], ['resignations', 'Resignations'],
 ];
 
 // The breakdown rows that count events, and the run stat each counts.

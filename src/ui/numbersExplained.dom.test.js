@@ -58,7 +58,7 @@ describe('Game over score lines', () => {
 
   it('says how many breaches and what each cost, and "none" for no incidents caught', () => {
     const text = over({ breaches: 1, caught: 0 });
-    expect(text).toContain('Breaches (1 × 200)');
+    expect(text).toContain('Breaches not caught (1 × 200)');
     expect(text).toContain('Incidents caught (none)');
   });
 

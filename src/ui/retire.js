@@ -40,7 +40,7 @@ export function projectedScore(s) {
   }
 }
 
-const PARTS = { valuation: 'Valuation', brand: 'Brand', wellbeing: 'Team wellbeing', caught: 'Incidents caught', breaches: 'Breaches', resignations: 'Resignations' };
+const PARTS = { valuation: 'Valuation', brand: 'Brand', wellbeing: 'Team wellbeing', caught: 'Incidents caught', breaches: 'Breaches not caught', resignations: 'Resignations' };
 
 // Confirmation modal with the projected score. Dispatches { type: 'retire' } on confirm.
 export function openRetire(ctx) {
