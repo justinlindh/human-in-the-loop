@@ -71,6 +71,7 @@ export function dropReason(state, j, pr, team, review) {
   if (builders.every((p) => p.seniority === 'junior')) return builders.length === 1 ? 'one junior on it' : 'an all-junior team';
   const year = (week) => Math.min(marketYear(state, week), B.expectationYearsCap);
   if (year(j.startedWeek) > year(pr.launchedWeek ?? j.startedWeek)) return 'reviewers expect more every year';
+  if ((j.agentEffort ?? 0) > 0.5 * j.progress) return 'mostly built by agents';
   return 'a team light on skill';
 }
 
@@ -115,10 +116,21 @@ export function pressReviews(state, target, { update = false, centered = false, 
   }
   const offsets = PRESS.map(() => range(rng, -B.reviewNoise, B.reviewNoise));
   const shift = sum(offsets, (o) => o) / offsets.length;
-  return PRESS.map((outlet, i) => {
-    const score = toHalf(target + offsets[i] - shift);
-    return { outlet: periodCopy(state, 'press', outlet).name, score, quote: quoteFor(score) };
-  });
+  const raw = offsets.map((o) => clamp(target + o - shift, 1, 10));
+  const scores = raw.map(toHalf);
+  // Rounding each outlet to a half point can move their mean off the target. Nudge the outlets that rounded
+  // furthest, half a point each, until the halves add up to the sum nearest the target's.
+  const want = Math.round(clamp(target, 1, 10) * 2 * scores.length);
+  let gap = want - Math.round(sum(scores, (x) => x) * 2);
+  const order = scores.map((_, i) => i).sort((a, b) => Math.sign(gap) * ((raw[b] - scores[b]) - (raw[a] - scores[a])) || a - b);
+  for (const i of order) {
+    if (!gap) break;
+    const next = scores[i] + Math.sign(gap) / 2;
+    if (next < 1 || next > 10) continue;
+    scores[i] = next;
+    gap -= Math.sign(gap);
+  }
+  return PRESS.map((outlet, i) => ({ outlet: periodCopy(state, 'press', outlet).name, score: scores[i], quote: quoteFor(scores[i]) }));
 }
 
 // Founders built the company, so any founder can build, whatever their role.
@@ -128,7 +140,7 @@ function baseProject(state, fields) {
   return {
     id: newId(state, 'j'), kind: fields.kind, name: fields.name, category: fields.category ?? null, angle: fields.angle ?? null,
     model: fields.model ?? null, size: fields.size ?? 'small', researchId: fields.researchId ?? null, pointsNeeded: fields.pointsNeeded, progress: 0,
-    stats: zeroPoints(), productId: fields.productId ?? null, startedWeek: state.week, bankedHype: 0,
+    stats: zeroPoints(), productId: fields.productId ?? null, startedWeek: state.week, bankedHype: 0, agentEffort: 0,
   };
 }
 
@@ -221,7 +233,7 @@ function launchNew(ctx, j) {
   const product = {
     id: newId(state, 'p'), name: j.name, category: j.category, angle: j.angle, model: j.model,
     modelVersion: j.model ? state.models[j.model].version : 0, version: 1, size: j.size,
-    stats: { ...j.stats }, score: review.score, reviews: review.reviews,
+    stats: { ...j.stats }, score: review.score, reviewBase: review.base, reviews: review.reviews,
     customers: 0, mrr: 0, hype: clamp(j.bankedHype, 0, 100),
     novelty: clamp(30 * share('novelty') * review.fit, 0, 10),
     health: baseHealth, baseHealth, uptime: 1, launchedWeek: state.week,
@@ -258,11 +270,15 @@ function complete(ctx, j) {
     for (const p of team) p.meaning = Math.min(100, p.meaning + B.meaningLaunchBonus);
   } else if (j.kind === 'update' && pr && !pr.killed) {
     for (const st of STATS) pr.stats[st] = pr.stats[st] * 0.6 + j.stats[st];
-    // The new version's standing blends its old score with the update's own reviews, as it always has; the
-    // outlets then review that blended product, so the scores shown average to the score the product gets.
+    // The new version's score moves from the old one by the change in review base, so an update built as well as
+    // the last version keeps its score and only the work moves it; the score tracks the latest work plus the
+    // launch's press luck. The outlets then review that target, so the scores shown average to the score the
+    // product gets. reviewScore still draws its own uncentred reviews from state.rng, which keeps the random stream
+    // as it was.
     const review = reviewScore(state, j);
     const prevScore = pr.score;
-    const target = B.updateOldScoreWeight * pr.score + (1 - B.updateOldScoreWeight) * review.score;
+    const target = clamp(pr.score + review.base - (pr.reviewBase ?? pr.score), 1, 10);
+    pr.reviewBase = review.base;
     // Seeded from things fixed to the product (its launch week, version and place in the product list), never its
     // id, so ids handed out elsewhere cannot change the scores an update gets.
     const shown = createRng(state.seed * 7577 + state.week * 131 + (pr.launchedWeek ?? 0) * 97 + pr.version * 13 + state.products.indexOf(pr) * 7919);
@@ -270,7 +286,7 @@ function complete(ctx, j) {
     Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + 3), wrapperHit: false });
     const why = pr.score < prevScore ? dropReason(state, j, pr, team, review) : null;
     ctx.emit(launchEvent(pr, { prevScore, dropReason: why }));
-    ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}${why ? `, down from ${prevScore}: ${why}` : ''}.`, tone: why ? 'info' : 'good' });
+    ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}${why ? `, down from ${prevScore}: ${why}` : ''}.`, tone: !why ? 'good' : round(prevScore - pr.score, 1) >= B.updateDropWarn ? 'warn' : 'info' });
     for (const p of team) p.meaning = Math.min(100, p.meaning + B.meaningLaunchBonus);
   } else if (j.kind === 'migration' && pr && !pr.killed) {
     pr.model = j.model;
@@ -329,6 +345,7 @@ export function projectsSystem(ctx) {
       j.stats[st] += gained[st] * speed * f * bonus;
     }
     j.progress = Math.min(j.pointsNeeded, j.progress + step * f);
+    j.agentEffort = (j.agentEffort ?? 0) + (ctx.weekAgentEffort?.[j.id] ?? 0) * speed * f;
     const top = [...(ctx.contributors?.[j.id] ?? [])]
       .sort((a, b) => sum(STATS, (st) => b.pts[st]) - sum(STATS, (st) => a.pts[st])).slice(0, 3);
     for (const c of top) {

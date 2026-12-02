@@ -34,7 +34,8 @@ describe('issue #2167: an update that scores worse than the last version says so
     expect(pr.score).toBeLessThan(9);
     expect(launch).toMatchObject({ productId: pr.id, prevScore: 9, dropReason: 'one junior on it' });
     expect(toast.text).toBe(`Inboxer v2 shipped. Reviews average ${pr.score}, down from 9: one junior on it.`);
-    expect(toast.tone).toBe('info');
+    expect(9 - pr.score).toBeGreaterThanOrEqual(0.5);
+    expect(toast.tone).toBe('warn');
   });
 
   it('a whole team of juniors is named as such', () => {
