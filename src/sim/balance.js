@@ -8,7 +8,8 @@ export const B = {
     // Weeks the team waits for the player before ordering the smallest batch: after a launch with no order, and
     // after a sell-out with nothing ordered.
     firstOrderWeeks: 2, soldOutWeeks: 4,
-    buybackShare: 0.2, buybackCap: 8000, buybackDelayWeeks: 4, cdWeek: 78, cdCost: 4000, cdCapacity: 0.25,
+    // At the shelf clearance the retailer keeps shelfWeeks of copies at the rate sold since the first delivery.
+    buybackShare: 0.2, buybackCap: 8000, buybackDelayWeeks: 4, shelfWeeks: 8, cdWeek: 78, cdCost: 4000, cdCapacity: 0.25,
     duplicatorCosts: [3000, 6000, 12000], duplicatorRelief: [0.1, 0.2, 0.3],
     shelfCosts: [2000, 4000, 8000], shelfDemand: [0.1, 0.15, 0.2],
     launchReward: { cash: 5000, brand: 2 }, botPatchHealth: 50,
