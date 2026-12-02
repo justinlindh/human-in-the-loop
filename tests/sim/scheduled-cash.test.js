@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { makeCtx } from '../../src/sim/registry.js';
+import { tick } from '../../src/sim/index.js';
 import { applyEffects, processScheduled } from '../../src/sim/effects.js';
 import { needsSignals } from '../../src/sim/needs.js';
 import { advice } from '../../src/sim/advisors.js';
@@ -95,7 +96,8 @@ describe('issue #2154: committed cash is seen coming and seen landing', () => {
     s.cash = -net * 6 + 100;
     expect(needsSignals(s).runwayWeeks).toBe(6);
     schedule(s, 2, -72000, 'Bridge loan repaid');
-    expect(needsSignals(s).runwayWeeks).toBe(1);
+    // It lands in the third tick: two weeks survive.
+    expect(needsSignals(s).runwayWeeks).toBe(2);
     expect(needsSignals(s).lowRunway).toBe(true);
     const tip = advice(s).find((a) => a.key === 'runway');
     expect(tip.tier).toBe(3);
@@ -109,9 +111,37 @@ describe('issue #2154: committed cash is seen coming and seen landing', () => {
     expect(net).toBeGreaterThan(0);
     s.cash = 10000;
     expect(needsSignals(s).runwayWeeks).toBe(null);
-    schedule(s, 5, -(10000 + net * 5 + 1), 'Bridge loan repaid');
-    expect(needsSignals(s).runwayWeeks).toBe(4);
+    schedule(s, 5, -(10000 + net * 6 + 1), 'Bridge loan repaid');
+    expect(needsSignals(s).runwayWeeks).toBe(5);
     schedule(s, 3, 1e9, 'Windfall');
     expect(needsSignals(s).runwayWeeks).toBe(null);
+  });
+
+  // Ticks a quiet copy of the game until cash goes below zero: the weeks that end at or above zero.
+  function survived(s, cap = 60) {
+    const t = structuredClone(s);
+    let weeks = 0;
+    while (weeks < cap) {
+      if (t.pendingDecision) { t.pendingDecision = null; continue; }
+      tick(t);
+      if (t.cash < 0) return weeks;
+      weeks++;
+    }
+    return null;
+  }
+
+  it.each([
+    ['no commitment', 6, null],
+    ['a repayment of 72K due in 2', 6, [2, -72000]],
+    ['38 weeks of net due in 4, with 40 weeks of cash', 40, [4, (n) => 38 * n]],
+    ['an inflow that lands the week after the cash runs out', 4, [5, (n) => -10 * n]],
+    ['the same inflow a week sooner', 4, [4, (n) => -10 * n]],
+    ['the hosting savings landing after the cash runs out', 7, [8, 8000]],
+  ])('runway matches the real ticks: %s', (_, cashWeeks, entry) => {
+    const s = game();
+    const net = netOf(s);
+    s.cash = -net * cashWeeks + 100;
+    if (entry) schedule(s, entry[0], typeof entry[1] === 'function' ? entry[1](net) : entry[1]);
+    expect(needsSignals(s).runwayWeeks).toBe(survived(s));
   });
 });

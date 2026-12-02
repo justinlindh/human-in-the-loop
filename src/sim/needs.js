@@ -13,8 +13,9 @@ export const committed = (state) => (state.scheduled ?? [])
   .map((x) => ({ week: x.week, cash: x.payload.effects.cash, label: scheduledLabel(x.payload) }))
   .sort((a, b) => a.week - b.week);
 
-// Committed cash as [weeks from now, cash].
-const committedCash = (state) => committed(state).map((c) => [Math.max(0, c.week - state.week), c.cash]);
+// Committed cash as [the week of net it lands with, cash]. An entry due at state.week + d lands during the
+// (d + 1)th tick, which runs while state.week still equals its week.
+const committedCash = (state) => committed(state).map((c) => [Math.max(1, c.week - state.week + 1), c.cash]);
 
 // Whole weeks before cash goes below zero at this week's net plus the cash already scheduled to land, or null when
 // it never does (or is below zero already). `committed` says whether a scheduled change shortened it.
