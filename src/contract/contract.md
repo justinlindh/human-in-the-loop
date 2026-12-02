@@ -83,7 +83,7 @@ Project = {
 Product = {
   id, name, category, angle, model, modelVersion, version /*1,2,...*/, size,
   stats: { features, polish, reliability, novelty }, score /*0..10*/,
-  reviewBase,    // noise-free review base (1..10) of the last version shipped; an update moves score by a share (set in balance.js) of the change in it; null in older saves, where sim reads score
+  reviewBase,    // noise-free review base (1..10) of the last version shipped; an update moves score by a share (set in balance.js) of the change in it; a save without it, and an acquired product, start it at score
   reviews: [{ outlet, score, quote }],
   customers, mrr, hype /*0..100*/, novelty /*0..10*/, health /*0..100*/, baseHealth, uptime /*0..1*/,
   launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null*/, migrationDueWeek /*or null*/, killed,
