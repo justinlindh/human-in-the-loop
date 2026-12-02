@@ -191,9 +191,9 @@ export const B = {
     dotcom: { cash: 140000, officeStage: 0, desks: 4, scoreMult: 0.61, scoreShare: 0.9, exitMrrMult: 1.35 },
     classic: { cash: 0, officeStage: 0, desks: 2, scoreMult: 1, scoreShare: 1, exitMrrMult: 1 },
     chatgbt: { cash: 90000, officeStage: 0, desks: 3, scoreMult: 1, scoreShare: 0.7, exitMrrMult: 0.84 },
-    agents: { cash: 240000, officeStage: 0, desks: 4, scoreMult: 0.6, scoreShare: 0.4, exitMrrMult: 0.77, incidentGraceWeeks: 260, incidentSeverityCap: 2 },
+    agents: { cash: 240000, officeStage: 0, desks: 4, scoreMult: 0.6, scoreShare: 0.4, exitMrrMult: 0.78, incidentGraceWeeks: 260, incidentSeverityCap: 2 },
     consolidation: { cash: 390000, officeStage: 0, desks: 4, scoreMult: 1, scoreShare: 0.28, exitMrrMult: 0.7 },
-    plateau: { cash: 540000, officeStage: 0, desks: 4, scoreMult: 1, scoreShare: 0.19, exitMrrMult: 0.54 },
+    plateau: { cash: 540000, officeStage: 0, desks: 4, scoreMult: 1, scoreShare: 0.19, exitMrrMult: 0.56 },
   },
   // Takeover scoreShare targets use the same pooled median ratio, including the inherited career.
   // Derive scoreMult from the target and raw median. Re-measure after factor, balance or bot changes,
