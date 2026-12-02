@@ -48,6 +48,7 @@
 .hitl .rev-top .rscore { flex-shrink: 0; }
 .hitl .batch-review { display: flex; flex-direction: column; gap: 0.2em; }
 .hitl .rscore { font-size: 1.5em; font-weight: 700; }
+.hitl .droplead { text-align: center; margin-top: 0.3em; color: var(--bad); font-weight: 600; }
 .hitl .rscore.great, .hitl .final.great b { color: var(--good); }
 .hitl .rscore.ok, .hitl .final.ok b { color: var(--blue); }
 .hitl .rscore.meh, .hitl .final.meh b { color: var(--warn); }

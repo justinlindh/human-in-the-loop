@@ -380,8 +380,6 @@ export function createUI({ root, getState, dispatch, controls }) {
   addEventListener('keydown', onKey);
 
 
-  const launchScores = new Map(); // last seen review score per product, to spot notable updates
-
   // Per-person meaning samples, one per week, for the staff sparkline. UI-side only.
   let loggedWeek = -1;
   let loggedState = null;
@@ -392,8 +390,6 @@ export function createUI({ root, getState, dispatch, controls }) {
       announcer.reset(); spacing.reset(); growth.reset(); forgetOverseers(); advisors.reset(); officePrompt.reset(); buildMode.exit(); menuSig = null;
       for (const id of newMenus) menu.setNew(id, false);
       newMenus.clear();
-      launchScores.clear();
-      for (const p of state.products) launchScores.set(p.id, p.score);
     }
     if (state.week === loggedWeek) return;
     loggedWeek = state.week;
@@ -598,16 +594,16 @@ export function createUI({ root, getState, dispatch, controls }) {
         case 'launch': {
           // New products always get the launch popup; updates only when the score moved noticeably.
           const p = state.products.find((x) => x.id === e.productId);
-          const prev = launchScores.get(e.productId);
-          if (p) launchScores.set(e.productId, p.score);
+          // The sim says what the version before scored (null for a new product) and why a lower score fell.
+          const prev = e.prevScore ?? undefined;
           // Under oneLaunchCard an update never gets a card: a "shipped" bubble over the team says it, and
           // the sim's toast stays only when nothing draws the bubble.
           if (p && p.version > 1 && pacingOn('oneLaunchCard')) {
-            if (routeAmbient(ambient, e, state, { oneLaunchCard: true, prevScore: prev })) carded.push(p.name);
+            if (routeAmbient(ambient, e, state, { oneLaunchCard: true, prevScore: prev, dropReason: e.dropReason })) carded.push(p.name);
             break;
           }
           if (!p || p.version <= 1 || prev === undefined || Math.abs(p.score - prev) > 0.5) {
-            popups.queueLaunch(e.productId);
+            popups.queueLaunch(e.productId, prev !== undefined && p && p.score < prev ? { prevScore: prev, dropReason: e.dropReason } : null);
             if (p) carded.push(p.name);
           }
           break;
