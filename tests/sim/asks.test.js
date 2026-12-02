@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, onTestFinished } from 'vitest';
-import { dispatch } from '../../src/sim/index.js';
+import { createGame, dispatch } from '../../src/sim/index.js';
 import { promptsSystem } from '../../src/sim/prompts.js';
 import { PROMPTS } from '../../src/data/prompts.js';
 import { makeCtx } from '../../src/sim/registry.js';
@@ -280,9 +280,9 @@ describe('issue #1646: the ask queue', () => {
     expect(tired.meaning).toBe(Math.max(0, Math.min(100, meaning + (t.ignored.effects.meaning ?? 0))));
   });
 
-  it('the era beats and mission tests are marked noExpire, and the postmortem is no emergency', () => {
+  it('the era beats (the 1990 CD-ROM choice too) and mission tests are marked noExpire, and the postmortem is no emergency', () => {
     const marked = Object.keys(EVENTS).filter((id) => EVENTS[id].noExpire).sort();
-    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'mission_test_demo', 'mission_test_support', 'vc_offer']);
+    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'mission_test_demo', 'mission_test_support', 'pre_cd_rom', 'vc_offer']);
     B.pacing.askQueue = true;
     B.pacing.quietEvents = false;
     const s = company();
@@ -291,6 +291,19 @@ describe('issue #1646: the ask queue', () => {
     B.pacing.askExpiry = true;
     expect(dispatch(s, { type: 'expireAsk', askId: s.asks[0].id }).ok).toBe(true);
     expect(s.asks).toEqual([]);
+  });
+
+  it('issue #2169: a queued 1990 CD-ROM choice waits for the player instead of taking its default', () => {
+    B.pacing.askQueue = true;
+    B.pacing.quietEvents = false;
+    B.pacing.askExpiry = true;
+    const s = createGame({ seed: 17, startEra: 'preinternet' });
+    s.week = 78;
+    raiseDecision(makeCtx(s), 'pre_cd_rom', null, { queue: true });
+    const ask = s.asks.find((a) => a.ref?.eventId === 'pre_cd_rom');
+    expect(ask.expiresWeek).toBeNull();
+    expect(dispatch(s, { type: 'expireAsk', askId: ask.id })).toMatchObject({ ok: false, reason: 'This one needs an answer' });
+    expect(s.asks).toContain(ask);
   });
 
   it('an expired noc_bet puts the agents on the glass', () => {
