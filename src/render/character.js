@@ -67,6 +67,9 @@ const LOOK_X = MORPHS.indexOf('lookX'), LOOK_UP = MORPHS.indexOf('lookUp'), LOOK
 const TALK = MORPHS.indexOf('talk');
 const FACE_BLEND_S = 0.18;   // default seconds an expression takes to blend in or out
 const ROLL_HEAD = [0.32, 0.22];   // eye-roll head tip back and side swing (radians)
+// 'batswing': arm pitch at the top and at the blow, the lean at the top, and the arms' outward spread
+// at the top and at the blow (negative brings the hands in).
+const BAT_SWING = [-2.7, -1.75, -0.12, 0.2, -0.1];
 const ROLL_SWING_S = 1.2;          // seconds the eye-roll's side swing takes
 const HEAD_LOOK = 0.7;      // radians the head turns, either way, toward a lookAt target
 const SLEEPING = new Set(['lie', 'nap', 'desknap']);
@@ -891,9 +894,10 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         const cyc = (animT % 1.1) / 1.1;
         const down = cyc < 0.55 ? cyc / 0.55 : cyc < 0.7 ? 1 : 1 - (cyc - 0.7) / 0.3;
         const e = down * down;
-        tgt.armRX = tgt.armLX = -3.0 + e * 1.25;
-        tgt.armRZ = -0.1; tgt.armLZ = 0.1;
-        tgt.lean = -0.12 + e * 0.3;
+        tgt.armRX = tgt.armLX = BAT_SWING[0] + e * (BAT_SWING[1] - BAT_SWING[0]);
+        // The hands part at the top, either side of the head, and meet again on the blow.
+        tgt.armRZ = BAT_SWING[3] + e * (BAT_SWING[4] - BAT_SWING[3]); tgt.armLZ = -tgt.armRZ;
+        tgt.lean = BAT_SWING[2] + e * 0.3;
         tgt.bodyY = -e * 0.03;
         break;
       }
