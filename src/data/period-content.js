@@ -144,12 +144,24 @@ const PERIOD_TEXT = {
   'A tiny package someone installed at 2 a.m. turned out to be a crypto miner in a trench coat.': 'A utility from a download mirror came with an extra program. It has been sending your files to a stranger.',
   'You now know what left-pad is. Again.': 'Every utility has a supplier. You now have a very long list of questions for them.',
   'Customers grumble, then enable two-factor.': 'Customers grumble, then choose passwords that are not their own names.',
+  '{rival} just launched in your market. Their founder, {rivalFounder}, says your product "feels a bit last year". Their launch video has a drone shot.':
+    '{rival} just launched in your market. Their founder, {rivalFounder}, says your product "feels a bit last year". Their launch party had a fog machine.',
+  'You do not watch the launch video. You watch it twice.': 'You do not read about their launch party. You read about it twice.',
+  'Your reply gets more likes than their launch. Or it does not. The internet decides.': 'Your reply gets more attention than their launch. Or it does not. The readers decide.',
+};
+// Wording for one era only, checked before the shared table.
+const PERIOD_ERA_TEXT = {
+  preinternet: {
+    'Fire back online': 'Fire back in the trade press',
+    'A tiny package someone installed at 2 a.m. turned out to be a crypto miner in a trench coat.':
+      'A shareware utility from a borrowed disk came with an extra program. It has been copying itself onto the master disks.',
+  },
 };
 export function periodText(state, text) {
   if (!isPeriod(state) || typeof text !== 'string') return text;
   if (state.era.id === 'dotcom' || state.era.id === 'preinternet') text = text
     .replaceAll('office Wi-Fi', 'office file server').replace(/\bwi-?fi\b/gi, 'network');
-  return (PERIOD_TEXT[text] ?? text).replaceAll('Yak', PERIOD_CHAT_APPS[state.era.id].name)
+  return (PERIOD_ERA_TEXT[state.era.id]?.[text] ?? PERIOD_TEXT[text] ?? text).replaceAll('Yak', PERIOD_CHAT_APPS[state.era.id].name)
     .replaceAll('TechCrunchy', SHARED.press.techcrunchy.name).replaceAll('The Vergence', SHARED.press.vergence.name)
     .replaceAll('Hacker Olds', SHARED.press.hackerolds.name);
 }
