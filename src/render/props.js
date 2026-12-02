@@ -180,13 +180,16 @@ export function createProps(office, screens = null) {
     let ended = false;
     for (const [k, a] of after) if ((a.t -= a.play ? playDt : dt) <= 0) { after.delete(k); ended = true; }
     if (ended && lastState) sync(lastState);
-    let moved = false;
+    let moved = false, replace = false;
     for (const [k, e] of live) {
       e.t += dt;
       e.obj.userData.tick?.(dt);
       const f = e.obj.userData.follow;
       if (f && !e.gone) {
         const desk = office.placed?.get(f.deskId);
+        // A desk rebuilt in place (an era's dressing) may have something new where the prop sat on
+        // its top: the prop finds its spot again.
+        if (desk && f.obj && desk.obj !== f.obj && e.obj.userData.deskRect) { dispose(e.obj); live.delete(k); moved = true; replace = true; continue; }
         if (desk) {
           follow(e.obj, desk);
           const r = e.obj.userData.rect;
@@ -208,6 +211,7 @@ export function createProps(office, screens = null) {
         e.obj.scale.setScalar(q < 0.7 ? Math.max(0.001, (q / 0.7) * 1.15) : 1.15 - ((q - 0.7) / 0.3) * 0.15);
       }
     }
+    if (replace && lastState) sync(lastState);
     if (moved) pushObstacles();
   }
 
@@ -562,7 +566,7 @@ function atDesk(build, { x: lx = -0.5, z: lz = -0.28, rot = 0.3, y = TOP_Y, scal
         }
       }
       if (spot) {
-        g.userData.follow = { deskId: desk.id, lx: spot.x, lz: spot.z, rot, y };
+        g.userData.follow = { deskId: desk.id, obj: desk.obj, lx: spot.x, lz: spot.z, rot, y };
         if (onTop) g.userData.deskRect = spot.rect;
         follow(g, desk);
       } else if (group && (spot = onCounter(env.office, g, item, scale, rot, e))) {

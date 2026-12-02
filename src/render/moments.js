@@ -69,7 +69,9 @@ const OFF_DOOR_NEAR = 2.5;   // metres from the door within which a staged inter
 const FAR_TURN = 0.44;       // radians a ring spot's facing may turn off its centre toward the camera
 const SWING_AT = 0.9;        // and swings from this far off it
 const JAM_SCALE = 1.2;       // the jammed printer's scale as staged (props.js)
-const BAT_SHOULDER = [Math.PI, 0, -0.4];   // the bat's turn in the hand, resting back over the shoulder
+const BAT_SHOULDER = [Math.PI, 0, 0.5];    // the bat's turn in the hand, resting back over the shoulder, tipped out clear of the back
+const BAT_SWING = [0, 0, 0];               // the bat's turn in the hand through 'batswing'
+const BAT_UP_S = 0.15;                     // seconds the arm takes to come up before the bat is in hand
 const HAMMER_SHOULDER = [2.8, 0, 0.43];   // the sledgehammer's, carried the same way, its head out past the shoulder, where it still shows over a walker coming toward the camera
 const SHOULDER_UP_S = 0.3;  // seconds of walking before the hammer goes up on the shoulder, once the arm is there
 const CHAIR_CLEAR = 0.65;   // metres from a desk seat a carrier keeps: the chair reaches about 0.36 from it, plus a body
@@ -1448,12 +1450,16 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     if (near[2]) {
       pm.bat = batHeld();
       pm.bat.rotation.set(...BAT_SHOULDER);
-      near[2].char.setHeld(pm.bat);
+      // It comes into the hand once the arm is up at the shoulder (printerTick).
+      pm.batIn = BAT_UP_S;
     }
     near.forEach((r, i) => {
       const goal = gatherSpot(spots[i], obj.position, pm.clearR);
-      r.temp = { anim: 'idle', t: 1e6, goal, moment: 'printer', stage: { beat: 'gather', role: i < 2 ? 'carrier' : 'bat', target: obj, held: i < 2 ? obj : pm.bat } };
+      const bat = i === 2;
+      r.temp = { anim: bat ? 'shoulder' : 'idle', t: 1e6, goal, moment: 'printer', stage: { beat: 'gather', role: bat ? 'bat' : 'carrier', target: obj, held: bat ? pm.bat : obj } };
       walkTo(r, goal);
+      // The bat rides on the shoulder from the moment it is in hand.
+      if (bat) r.walkAnim = 'shoulderwalk';
       r.path = aroundPrinter(r.pos, r.path, obj.position, pm.clearR);
     });
     return true;
@@ -1623,6 +1629,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   function printerTick(dt) {
     const pm = printer;
     if (!pm) return;
+    if (pm.batIn > 0 && (pm.batIn -= dt) <= 0) pm.people[2]?.char.setHeld(pm.bat);
     pm.t += dt;
     if (!pm.smashed) pm.wreck.visible = false;
     if (pm.phase === 'off') { if (pm.cue + dt >= CUE.end) printerEnd(); else pm.cue += dt; return; }
@@ -1637,7 +1644,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         const grips = carrySpots(pm, along(pm.route, 0));
         pm.liftS = pm.people.map((r, i) => Math.max(LIFT_STEP_S, 1.5 * arcLength(pm.liftFrom[i], grips[i], pm.obj.position, pm.clearR) / (r.speed || 1)));
         pm.liftEnd = Math.max(...pm.liftS);
-        pm.people.forEach((r, i) => { r.temp.keepPos = true; r.temp.stage.beat = 'lift'; setAnim(r, pm.liftS[i] > LIFT_STEP_S ? 'walk' : i < 2 ? 'carryhold' : 'shoulder'); });
+        pm.people.forEach((r, i) => { r.temp.keepPos = true; r.temp.stage.beat = 'lift'; setAnim(r, pm.liftS[i] > LIFT_STEP_S ? (i < 2 ? 'walk' : 'shoulderwalk') : i < 2 ? 'carryhold' : 'shoulder'); });
       }
       return;
     }
@@ -1649,7 +1656,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         if (!r) return;
         const k = Math.min(1, pm.t / pm.liftS[i]), e = k * k * (3 - 2 * k);
         place(r, { ...q, ...roundPrinter(pm.liftFrom[i], q, pm.obj.position, pm.clearR, e) });
-        if (k >= 1 && r.temp.anim === 'walk') setAnim(r, i < 2 ? 'carryhold' : 'shoulder');
+        if (k >= 1 && (r.temp.anim === 'walk' || r.temp.anim === 'shoulderwalk')) setAnim(r, i < 2 ? 'carryhold' : 'shoulder');
       });
       pm.obj.position.y = Math.min(1, Math.max(0, pm.t - (pm.liftEnd - LIFT_STEP_S)) / 0.5) * gripY(pm);
       if (pm.t >= pm.liftEnd + 0.2) {
@@ -1710,7 +1717,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     if (pm.phase === 'smash') {
       const next = CUE.hits[pm.hit];
       // Each blow: the swing starts so its downstroke lands on the word; between blows, back on the shoulder.
-      if (bat && next != null && pm.swung < pm.hit && t >= next - SWING_HIT) { pm.swung = pm.hit; pm.bat.rotation.set(0, 0, 0); setAnim(bat, 'batswing', true); }
+      if (bat && next != null && pm.swung < pm.hit && t >= next - SWING_HIT) { pm.swung = pm.hit; pm.bat.rotation.set(...BAT_SWING); setAnim(bat, 'batswing', true); }
       if (next != null && t >= next) {
         if (pm.mid) dispatch('hit', 'printer_jam', pm.mid, { hit: pm.hit });
         pm.hit++;
