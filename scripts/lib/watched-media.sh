@@ -4,7 +4,9 @@
 # (src/render/, src/ui/, src/audio/, public/models/) or its body has a Screenshots or Clips entry.
 # Its media is every image, video and audio file linked from the pr-media branch in its body or in
 # comments from a login in scripts/ci-trusted (a video's GIF preview comes with the video; scripts
-# and text are not media). Each must be named by a --watched flag, or by --superseded when a later
+# and text are not media), and, for a PR in the site repository (--repo naming one other than the
+# game's; the site commits its stills in the PR), every such file the PR adds or changes. Each must be named by a --watched
+# flag, or by --superseded when a later
 # file replaced it: its URL or its file name. A PR
 # judged by its media with none posted cannot pass until the author posts some. --code-only
 # "<why>" lets the pass through without media; review-verdict.sh prints the reason in the verdict.
@@ -19,26 +21,33 @@ if [ "${1:-}" = --names ]; then shift; for w in "$@"; do name "$w"; done | sort 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 usage="usage: watched-media.sh <pr> [--watched <url or file>]... [--superseded <url or file>]... [--code-only <why>] [--repo <owner/name>]"
 pr="${1:?$usage}"; shift
-R=(); api="repos/{owner}/{repo}"; watched=(); why=""
+R=(); api="repos/{owner}/{repo}"; watched=(); why=""; repo=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --watched|--superseded) watched+=("${2:?$usage}"); shift 2 ;;
     --code-only) why="${2:?$usage}"; shift 2 ;;
-    --repo) R=(-R "${2:?$usage}"); api="repos/$2"; shift 2 ;;
+    --repo) R=(-R "${2:?$usage}"); api="repos/$2"; repo="$2"; shift 2 ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
 done
 [ -n "$why" ] && exit 0
+GAME_REPO=justinlindh/human-in-the-loop
 VISIBLE='^(src/render/|src/ui/|src/audio/|public/models/)'
 MEDIA='\.(png|jpe?g|gif|webp|mp4|webm|mov|mkv|wav|mp3|ogg|flac|m4a)$'
 trusted="$(grep -Ev '^[[:space:]]*(#|$)' "$HERE/ci-trusted" | jq -Rnc '[inputs]')"
 view="$(gh pr view "${R[@]}" "$pr" --json body,comments)" || { echo "watched-media: can't read #$pr" >&2; exit 2; }
-# The files list from the API, paged: gh pr view stops at 100.
-paths="$(gh api "$api/pulls/$pr/files" --paginate --jq '.[].filename')" || { echo "watched-media: can't list #$pr's files" >&2; exit 2; }
+# The files list from the API, paged: gh pr view stops at 100. One line each: its status, a tab, its path.
+files="$(gh api "$api/pulls/$pr/files" --paginate --jq '.[] | [.status, .filename] | @tsv')" || { echo "watched-media: can't list #$pr's files" >&2; exit 2; }
+paths="$(cut -f2 <<<"$files")"
 body="$(jq -r '.body' <<<"$view")"
 text="$(jq -r --argjson t "$trusted" '.body, (.comments[] | select(.author.login as $a | $t | index($a)) | .body)' <<<"$view")"
 media="$(grep -oE 'pr-media/(site-)?((pr|issue)-)?[0-9]+/[^])?" [:space:]]+' <<<"$text" | sed 's|.*/||' \
   | grep -iE "$MEDIA" | sort -u)"
+# A PR in the site repository commits its media: what it adds or changes counts, what it removes does not.
+if [ -n "$repo" ] && [ "$repo" != "$GAME_REPO" ]; then
+  committed="$(awk -F'\t' '$1 != "removed" { print $2 }' <<<"$files" | grep -iE "$MEDIA" | sed 's|.*/||')"
+  media="$(printf '%s\n%s\n' "$media" "$committed" | grep -v '^$' | sort -u)"
+fi
 media="$(while read -r m; do
   [ -n "$m" ] || continue
   case "$m" in *-preview.gif) grep -qE "^${m%-preview.gif}\.[A-Za-z0-9]+$" <<<"$media" && continue ;; esac
