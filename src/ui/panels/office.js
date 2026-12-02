@@ -11,7 +11,7 @@ import { weeklyCosts } from '../../sim/economy.js';
 import { call, SIMX } from '../simapi.js';
 import { touchUI } from '../media.js';
 import { hasBoombox, radioCard } from '../radio.js';
-import { gateWords } from '../officeGate.js';
+import { gateWords, unmetGates } from '../officeGate.js';
 
 const EFFECT_LABEL = {
   batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
@@ -145,11 +145,11 @@ function legacyOfficePanel(ctx) {
   return { el: view.el, update: (s, f) => view.update(s, f) };
 }
 
-// Why the move to the next office is blocked (the sim's stage gate, then cash), or ''.
+// Everything blocking the move to the next office, one requirement per line (the stage gate's, then cash), or ''.
 function moveBlocker(s, next) {
-  const gate = call('officeGateReason', s, next);
-  if (gate) return gateWords(s, next, gate);
-  return s.cash < next.upgradeCost ? 'Not enough cash' : '';
+  const lines = unmetGates(s, next);
+  if (s.cash < next.upgradeCost) lines.push('Not enough cash');
+  return lines.join('\n');
 }
 
 const MAX_EXPANSION = 3;
@@ -232,8 +232,9 @@ function buildPalette(ctx, arg) {
             icon('office'), ` ${nextStep?.name ? `Build the ${nextStep.name}` : 'Expand the HQ'}${Number.isFinite(cost) ? ` · ${fmtMoney(cost)}` : ''}`);
           const why = h('span.why.small');
           bind((st) => {
-            const gate = nextStep ? call('officeGateReason', st, nextStep) : call('officeGateReason', st, stageIx);
-            const r = gateWords(st, nextStep ?? stage, gate) ?? (Number.isFinite(cost) && st.cash < cost ? 'Not enough cash' : '');
+            const lines = nextStep ? unmetGates(st, nextStep) : [gateWords(st, stage, call('officeGateReason', st, stageIx))].filter(Boolean);
+            if (Number.isFinite(cost) && st.cash < cost) lines.push('Not enough cash');
+            const r = lines.join('\n');
             btn.disabled = !!r; setText(why, r ?? ''); setTip(btn, r ?? '');
           });
           right = h('div.col.right', null,

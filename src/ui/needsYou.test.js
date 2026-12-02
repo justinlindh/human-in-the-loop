@@ -21,7 +21,7 @@ describe('NEEDS YOU business warnings', () => {
     const s = burning();
     expect(keys(s)).not.toContain('runway');
     s.cash = burn(s) * 6 + 1;
-    expect(row(s, 'runway')).toMatchObject({ text: '6 weeks of cash left', urgent: true, go: ['reports'] });
+    expect(row(s, 'runway')).toMatchObject({ text: '6 weeks of cash left', urgent: true, go: ['money'] });
     s.cash = burn(s) + 1;
     expect(row(s, 'runway').text).toBe('1 week of cash left');
     s.cash = 1;

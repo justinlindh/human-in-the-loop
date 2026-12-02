@@ -4,7 +4,7 @@
 // worded it.
 import { fmtMoney } from './dom.js';
 import { calendarDate } from '../sim/util.js';
-import { totalMrr } from '../sim/products.js';
+import { totalMrr, officeGateReason } from '../sim/products.js';
 
 const mrrOf = totalMrr;
 const REVENUE_OR_SAVINGS = /^Needs \$[\d,]+ MRR, or \$[\d,]+ in the bank from /;
@@ -16,6 +16,23 @@ function whenOf(s, week) {
   const left = Math.max(0, week - s.week);
   const d = calendarDate(s, week);
   return { label: s.founding?.startEra ? `company week ${week}` : `${d.year} · Q${d.quarter} · Wk ${d.week}`, weeks: `${left} week${left === 1 ? '' : 's'}` };
+}
+
+// Each requirement of a stage's gate on its own; the revenue-or-savings keys are one requirement.
+const GATE_PARTS = [['week'], ['launches'], ['liveProducts'], ['staff'], ['brand'], ['mrr', 'orCash', 'orCashWeek']];
+
+// Every requirement the company does not meet yet, one line each, worded as gateWords words them. The sim's
+// gate reports only its first; asking it about one requirement at a time gets them all in its own words.
+export function unmetGates(s, stage) {
+  const g = stage?.gate ?? {};
+  const out = [];
+  for (const keys of GATE_PARTS) {
+    if (!g[keys[0]]) continue;
+    const part = { gate: Object.fromEntries(keys.filter((k) => g[k] != null).map((k) => [k, g[k]])) };
+    const reason = officeGateReason(s, part);
+    if (reason) out.push(gateWords(s, part, reason));
+  }
+  return out;
 }
 
 // stage: the stage or expansion step being gated; reason: the sim's reason for it.

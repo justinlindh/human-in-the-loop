@@ -74,3 +74,30 @@ it('shows the queued toast after presentation time, not after the wall clock sta
   pTick(250); pTick(250); pTick(250);
   expect(shown()).toEqual(['First note', 'Second note']);
 });
+
+const stackTexts = (toasts) => [...toasts.el.querySelectorAll('.toast:not(.out) .tt')].map((n) => n.textContent);
+
+it('a warning that arrives last in a burst sits at the top of the stack', () => {
+  const root = document.createElement('div');
+  document.body.append(root);
+  const toasts = createToasts(root);
+  toasts.push('Moved to the Office Floor', 'good', { always: true });
+  toasts.push('Desks unlocked', 'info', { always: true });
+  for (let i = 0; i < 3; i++) pTick(700);
+  expect(stackTexts(toasts)).toEqual(['Moved to the Office Floor', 'Desks unlocked']);
+  toasts.push('The office chose a favourite chair', 'warn');
+  toasts.push('Production is down', 'bad');
+  expect(stackTexts(toasts)).toEqual(['The office chose a favourite chair', 'Production is down', 'Moved to the Office Floor', 'Desks unlocked']);
+});
+
+it('a full stack drops its oldest minor toast, not a warning', () => {
+  const root = document.createElement('div');
+  document.body.append(root);
+  const toasts = createToasts(root);
+  toasts.push('Cash is low', 'warn');
+  for (let i = 1; i <= 5; i++) { toasts.push(`News ${i}`, 'info', { always: true }); pTick(800); }
+  const texts = stackTexts(toasts);
+  expect(texts[0]).toBe('Cash is low');
+  expect(texts).not.toContain('News 1');
+  expect(texts).toHaveLength(5);
+});
