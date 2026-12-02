@@ -429,10 +429,65 @@ export function createScreens({ low = () => false } = {}) {
   const NIGHT = new THREE.Color('#1a2040');
   // A street colour at daylight d: toward the night blue by `k` in the dark.
   const shade = (c, d, k = 0.7) => hex(new THREE.Color(c).lerp(NIGHT, (1 - d) * k));
-  let winKey = '', view = 'suburb';
+  let winKey = '', view = 'suburb', street = null;
   function blob(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+  // The era's data centre lot behind the houses, standing in for the far house: the plot's
+  // "coming soon" board, the steel frame under a crane, the finished shed, or the overgrown one.
+  function drawDatacentre(ctx, d, bottom, full) {
+    const haze = (c, k = 0.35) => hex(new THREE.Color(shade(c, d)).lerp(bottom, k));
+    const rect = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    const light = (c, x, y, w, h) => {
+      if (d < 0.6 && full) {
+        const glow = ctx.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, 6 + w / 2);
+        glow.addColorStop(0, `${c}aa`);
+        glow.addColorStop(1, `${c}00`);
+        rect(glow, x - 6, y - 6, w + 12, h + 12);
+      }
+      rect(d < 0.6 ? c : haze(c, 0.2), x, y, w, h);
+    };
+    if (street === 'era_datacentre_plot') {
+      rect(haze(P.wood_honey), 30, 92, 52, 20);
+      rect(haze(P.wall_cream), 64, 80, 16, 12);
+      rect(haze(P.metal_dark), 40, 30, 2, 82);
+      rect(haze(P.metal_dark), 62, 30, 2, 82);
+      rect(haze(P.paper_sheet, 0.2), 36, 20, 32, 14);
+      rect(haze(P.ink, 0.2), 40, 23, 24, 2);
+      rect(haze(P.fabric_teal, 0.2), 43, 28, 18, 2);
+      rect(haze(P.fabric_teal, 0.2), 35, 34, 34, 3);
+      return;
+    }
+    if (street === 'era_datacentre_build') {
+      rect(haze(P.wall_cream), 31, 48, 15, 64);
+      for (const x of [30, 47, 64, 80]) rect(haze(P.fabric_terracotta), x, 46, 2, 66);
+      for (const y of [46, 78]) rect(haze(P.fabric_terracotta), 30, y, 52, 2);
+      rect(haze(P.fabric_mustard), 24, 9, 3, 103);
+      for (let y = 14; y < 104; y += 9) rect(haze(P.ink, 0.5), 24, y, 3, 1);
+      rect(haze(P.fabric_mustard), 18, 7, 74, 3);
+      rect(haze(P.slab_edge), 12, 5, 8, 6);
+      rect(haze(P.wall_cream), 26, 10, 5, 4);
+      rect(haze(P.ink, 0.5), 80, 10, 1, 28);
+      rect(haze(P.fabric_terracotta), 74, 38, 13, 3);
+      light(P.led_red, 90, 4, 3, 3);
+      light(P.led_red, 24, 5, 3, 3);
+      return;
+    }
+    const overgrown = street === 'era_datacentre_overgrown';
+    rect(haze(overgrown ? P.wall_sage : P.wall_cream), 30, 30, 52, 82);
+    rect(haze(P.metal_dark), 29, 28, 54, 3);
+    for (let x = 42; x < 80; x += 5) rect(haze(overgrown ? P.leaf_dark : P.metal_soft), x, 34, 2, 78);
+    if (overgrown) {
+      for (const [x, y, r] of [[34, 52, 7], [36, 42, 5], [76, 48, 6], [73, 58, 5]]) { ctx.fillStyle = haze(P.leaf, 0.25); blob(ctx, x, y, r); }
+      for (const x of [38, 70]) { rect(haze(P.wood_honey), x - 5, 24, 10, 4); ctx.fillStyle = haze(P.leaf, 0.25); blob(ctx, x, 22, 5); }
+      return;
+    }
+    for (const x of [33, 48, 63]) rect(haze(P.metal_soft), x, 22, 12, 6);
+    rect(haze(P.fabric_teal), 32, 38, 9, 4);
+    light(P.led_green, 44, 33, 34, 2);
+  }
   function drawSuburb(ctx, d, bottom, full) {
+    if (street) drawDatacentre(ctx, d, bottom, full);
     for (const h of SUBURB) {
+      if (h.far && street) continue;
       const haze = (c) => h.far ? hex(new THREE.Color(shade(c, d)).lerp(bottom, 0.45)) : shade(c, d);
       ctx.fillStyle = haze(h.house);
       ctx.fillRect(h.x, h.wall, h.w, GROUND - h.wall);
@@ -495,7 +550,7 @@ export function createScreens({ low = () => false } = {}) {
   }
   function drawWindows(daylight) {
     const q = Math.round(daylight * 8), full = !low();
-    const key = `${q}|${view}|${full}`;
+    const key = `${q}|${view}|${street}|${full}`;
     if (key === winKey) return;
     winKey = key;
     const d = q / 8;
@@ -537,6 +592,11 @@ export function createScreens({ low = () => false } = {}) {
   // The window view for an office stage: the suburban street from the garage, the city above it.
   function setStage(stage) {
     view = stage === 0 ? 'suburb' : stage === 2 ? 'campus' : 'city';
+    drawWindows(lastDaylight);
+  }
+  // The data centre model on the era's street (a plot, a build or a finished shed), or null.
+  function setStreet(model) {
+    street = model ?? null;
     drawWindows(lastDaylight);
   }
   drawWindows(1);
@@ -643,5 +703,5 @@ export function createScreens({ low = () => false } = {}) {
     for (const m of mats) if (m.userData.bright) m.color.setScalar(b * (m.userData.eraGlow ?? 1));
   }
 
-  return { material, startFactory, deskMaterial, wallMaterial: () => wallMat, windowMaterial: () => winMat, setStage, setAutomation, alarm, update, setBrightness, setEra, setOverlay, nocMaterial, setNoc, nocMisread, get nocAllClear() { return noc.misread > 0 && MISREAD_S - noc.misread < MISREAD_GREEN; }, get overlay() { return overlay; } };
+  return { material, startFactory, deskMaterial, wallMaterial: () => wallMat, windowMaterial: () => winMat, setStage, setStreet, setAutomation, alarm, update, setBrightness, setEra, setOverlay, nocMaterial, setNoc, nocMisread, get nocAllClear() { return noc.misread > 0 && MISREAD_S - noc.misread < MISREAD_GREEN; }, get overlay() { return overlay; } };
 }
