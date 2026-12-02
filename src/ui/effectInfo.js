@@ -12,6 +12,7 @@ export const EFFECT_BLURB = {
   oversight: 'Hours people spend checking agent work.',
   rogueRisk: 'The chance an agent goes rogue.',
   attrition: 'How often people take outside offers.',
+  boxDemand: 'How many boxed copies stores sell.',
 };
 
 export const effectBlurb = (key) => EFFECT_BLURB[key] ?? '';
