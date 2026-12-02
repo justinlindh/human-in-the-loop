@@ -1,5 +1,6 @@
 import { B } from './balance.js';
 import { runBot } from './bots.js';
+import { handOverFeats } from './packs.js';
 import { FUNDING } from '../data/funding.js';
 
 export const canTakeOver = (era) => Object.hasOwn(B.takeover.scoreMult, era);
@@ -17,6 +18,7 @@ export function buildTakeover({ startEra, funding, ...options }) {
   }
   delete state.flags.botDecorFull;
   delete state.flags.botStandup;
+  handOverFeats(state);
   Object.assign(state.founding, {
     startMode: 'takeover', takeoverEra: startEra, takeoverWeek: state.week, takeoverBot: bot,
     eraScoreMult: B.takeover.scoreMult[startEra],
