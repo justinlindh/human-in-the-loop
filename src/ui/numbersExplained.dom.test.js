@@ -1,0 +1,68 @@
+// @vitest-environment happy-dom
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { createGame } from '../sim/state.js';
+import { staffPanel } from './panels/staff.js';
+import { createGameOver } from './gameover.js';
+import { cashBreakdown } from './cashBreakdown.js';
+
+vi.mock('./eraPreview.js', () => ({ erasPreview: true }));
+vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
+afterAll(() => vi.unstubAllGlobals());
+afterEach(() => { document.body.replaceChildren(); vi.clearAllTimers(); vi.useRealTimers(); });
+
+describe('Staff list', () => {
+  it('shows each person\'s weekly pay in a column, with the total payroll in the summary', () => {
+    const s = createGame({ seed: 11 });
+    const panel = staffPanel({ getState: () => s, act: vi.fn(() => ({ ok: true })), sfx: vi.fn(), toast: vi.fn(), open: vi.fn(), growth: { hasUnseen: () => false } });
+    document.body.append(panel.el);
+    panel.update(s, true);
+    const heads = [...document.querySelectorAll('.stafftable th')].map((t) => t.textContent.trim());
+    expect(heads).toContain('Pay/wk');
+    const pay = [...document.querySelectorAll('.stafftable td.paycol')].map((c) => c.textContent);
+    expect(pay).toHaveLength(s.staff.length);
+    expect(pay[0]).toMatch(/^\$/);
+    expect(document.body.textContent).toMatch(/\/wk payroll/);
+  });
+
+  it('calls the growth pill "Grew", not "New"', () => {
+    const s = createGame({ seed: 11 });
+    const panel = staffPanel({ getState: () => s, act: vi.fn(() => ({ ok: true })), sfx: vi.fn(), toast: vi.fn(), open: vi.fn(), growth: { hasUnseen: () => true } });
+    document.body.append(panel.el);
+    panel.update(s, true);
+    const pill = document.querySelector('.pill.grew');
+    expect(pill.textContent).toBe('Grew');
+  });
+});
+
+describe('Money card', () => {
+  it('has Coming in, Going out and a net line', () => {
+    const s = createGame({ seed: 11 });
+    const el = cashBreakdown(s);
+    expect(el.textContent).toContain('Going out');
+    expect(el.textContent).toContain('Salaries');
+    expect(el.textContent).toMatch(/Net, per week/);
+  });
+});
+
+describe('Game over score lines', () => {
+  const over = (patch) => {
+    vi.useFakeTimers();
+    const s = createGame({ seed: 11, startEra: 'preinternet' });
+    s.stats = { ...s.stats, ...patch };
+    s.gameOver = { won: false, reason: 'runway', score: 1, epilogue: [] };
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    createGameOver({ layer, controls: {}, sfx: () => {} }).update(s);
+    return layer.textContent;
+  };
+
+  it('says how many breaches and what each cost, and "none" for no incidents caught', () => {
+    const text = over({ breaches: 1, caught: 0 });
+    expect(text).toContain('Breaches (1 × 200)');
+    expect(text).toContain('Incidents caught (none)');
+  });
+
+  it('explains the era multiplier as a share of a Classic run', () => {
+    expect(over({})).toMatch(/Scaled so a typical run lands near 95% of a Classic run's score/);
+  });
+});

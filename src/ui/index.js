@@ -41,6 +41,7 @@ import { createAnnouncer } from './announce.js';
 import { openRecap } from './recap.js';
 import { toastUnlocks } from '../sim/unlocks.js';
 import { goalText } from '../sim/goals.js';
+import { cashBreakdown } from './cashBreakdown.js';
 import { createCallGrid } from './callgrid.js';
 import { featUnlock } from './packs.js';
 import { createTooltips } from './tooltip.js';
@@ -302,7 +303,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   function moneyModal() {
     const s = getState();
     const hist = sample(s.history ?? []);
-    const body = h('div.moneychart', null, h('div.small.muted', { text: `Cash now ${fmtMoney(s.cash)}. Cash at the end of each week.` }));
+    const body = h('div.moneychart', null, h('div.small.muted', { text: `Cash now ${fmtMoney(s.cash)}. Below the breakdown: cash at the end of each week.` }), cashBreakdown(s));
     ctx.openModal({ title: 'Money', iconName: 'money', body, cls: 'small' });
     // The chart is drawn once the card is on screen, so it fits the card's real width.
     const W = Math.max(240, Math.floor(body.clientWidth || 320) - 4);

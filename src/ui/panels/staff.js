@@ -88,6 +88,7 @@ const COLS = [
   { id: 'name', label: 'Name', key: (p) => p.name },
   { id: 'role', label: 'Role', key: (p) => p.role },
   { id: 'level', label: 'Level', key: (p) => SEN_ORDER[p.seniority] * 100 + p.level },
+  { id: 'salary', label: 'Pay/wk', key: (p) => p.salary ?? 0 },
   { id: 'best', label: 'Best at', key: (p) => STATS.findIndex((x) => x.id === STATS.reduce((m, y) => ((p.skills?.[y.id] ?? 0) > (p.skills?.[m.id] ?? 0) ? y : m), STATS[0]).id) },
   { id: 'meaning', label: 'Meaning', key: (p) => p.meaning },
   { id: 'knowledge', label: 'Know-how', key: (p) => p.knowledge },
@@ -134,7 +135,7 @@ export function staffPanel(ctx, arg) {
   const table = liveView(
     (s) => [sort.col, sort.dir, meaningShown(s), s.projects.map((j) => j.id).join(), s.policies?.sabbatical ? 1 : 0, (s.outage?.responderIds ?? []).join(),
       (s.squads ?? []).map((sq) => `${sq.name}:${sq.memberIds.join()}`).join(';'),
-      s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}${p.seniority}${p.level}${p.path}${p.pathPending}${p.legend}${p.remote ? 'r' : ''}`).join()].join('|'),
+      s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}${p.seniority}${p.level}${p.path}${p.pathPending}${p.legend}${p.remote ? 'r' : ''}${p.salary}`).join()].join('|'),
     (s, bind) => renderTable(s, bind));
   const detail = liveView(
     (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), landing ? `${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5)].join('|') : 'gone'; },
@@ -173,7 +174,7 @@ export function staffPanel(ctx, arg) {
       const rec = h('div.recline');
       const top = h('span.pill.tiny.top');
       // Grew since you last opened their card (#549).
-      const grew = h('span.pill.tiny.grew', { text: 'New', title: 'Grew since you last looked' });
+      const grew = h('span.pill.tiny.grew', { text: 'Grew', title: 'Gained a level, skill or trait since you last opened their card' });
       grew.style.display = ctx.growth?.hasUnseen(p.id) ? '' : 'none';
       let recWeek = null;
       const tired = h('span.tired', { title: 'Running low on energy' }, icon('battery.low', { size: 16 }));
@@ -181,6 +182,7 @@ export function staffPanel(ctx, arg) {
       const mVal = h('span.num');
       const kFill = h('i', { style: { background: '#3fb6b0' } });
       const kVal = h('span.num');
+      const pay = h('span', { title: 'Weekly salary. It is part of the weekly payroll on the Cash card.' });
       const tr = h('tr', { onclick: () => { detailId = p.id; render(); }, title: 'Click for details' },
         h('td.nm', null, h('div.row', null, portrait(p, 30), h('div', null, h('b', { text: p.name }), p.founder ? h('span.pill.ink.tiny', { text: 'Founder' }) : null,
           s.outage?.responderIds?.includes(p.id) ? h('span.pill.tiny.bad', { title: 'Responding to the outage; back to their work at the all-clear' }, icon('tray.outage', { size: 11 }), ' Responding') : null,
@@ -188,6 +190,7 @@ export function staffPanel(ctx, arg) {
           p.remote ? h('span.pill.tiny.remote', { title: 'Working from home this week' }, icon('home', { size: 11 }), ' Home') : null, pathBadge(p), grew, top, rec))),
         h('td', null, roleChip(p.role)),
         h('td', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
+        h('td.paycol.num', null, pay),
         h('td.bestcol', null, bestChip(p)),
         h('td.mcol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', null, h('span.mico', null, icon(`mood.${p.mood}`, { size: 19 })), h('div.bar', null, mFill), mVal, tired)),
         h('td.kcol', null, h('div.row', null, h('div.bar', null, kFill), kVal)),
@@ -198,6 +201,7 @@ export function staffPanel(ctx, arg) {
       bind((st) => {
         const cur = st.staff.find((x) => x.id === p.id);
         if (!cur) return;
+        setText(pay, fmtMoney(cur.salary ?? 0));
         const v = showM ? cur.meaning : cur.stamina ?? 0;
         setWidth(mFill, v / 100);
         const c = showM ? moodColor(cur) : '#ffb020';
@@ -225,6 +229,7 @@ export function staffPanel(ctx, arg) {
     return [
       h('div.row.wrap.summaryline', null,
         h('span.pill', null, icon('team'), ` ${s.staff.length}/${cap} seats`),
+        h('span.pill', { title: 'Everyone\'s salary added up, every week' }, icon('money'), ` ${fmtMoney(s.staff.reduce((n, p) => n + (p.salary ?? 0), 0))}/wk payroll`),
         h('span', { class: sad ? 'pill warn' : 'pill good' }, icon(sad ? 'mood.coasting' : 'mood.ok'), sad ? ` ${sad} unhappy` : ' Everyone is okay'),
         h('span', { class: juniors && mentored < juniors ? 'pill warn' : 'pill' }, icon('mentor'), ` ${mentored}/${juniors} juniors mentored`),
         h('span.spacer'),

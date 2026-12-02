@@ -17,6 +17,7 @@ import { orderRow } from './panels/boxedOrder.js';
 import { boxRevenue } from '../sim/boxed.js';
 import { goalText } from '../sim/goals.js';
 import { EVENTS } from '../data/events.js';
+import { effectBlurb } from './effectInfo.js';
 
 export const liveProducts = (s) => s.products.filter((p) => !p.killed);
 export const totalMrr = (s) => liveProducts(s).reduce((a, p) => a + (Number.isFinite(p.mrr) ? p.mrr : 0), 0);
@@ -284,6 +285,7 @@ export function createHud({ root, controls, ui }) {
   const allNeeds = (s) => [...(ui.extraNeeds?.(s) ?? []), ...needsYou(s)];
   let traySig = '';
   let trendOpen = false;
+  const openEffects = new Set();
   let trayBinds = [];
 
   function buildTray(s) {
@@ -361,15 +363,28 @@ export function createHud({ root, controls, ui }) {
       const list = h('div.effects');
       for (const e of effects) {
         const left = h('span.k.num');
-        list.append(h('div.effect', { title: e.parts.map((m) => `${keyLabel(m.key)} ${fmtValue(m)}`).join(', ') },
+        // Tap a row for what each of its parts does; the open rows survive the tray being rebuilt.
+        const id = `${e.label}|${e.untilWeek}|${e.from ?? ''}`;
+        const detail = h('div.effdesc', null,
+          ...e.parts.map((m) => h('div', null, h('b', { text: `${keyLabel(m.key)} ${fmtValue(m)}` }), effectBlurb(m.key) ? ` ${effectBlurb(m.key)}` : '')));
+        const row = h('div.effect', { role: 'button', tabindex: '0', 'aria-expanded': String(openEffects.has(id)) },
           h('span.en', null, h('span.enl', { text: e.label }), e.from && e.from !== e.label ? h('span.enfrom', { text: e.from }) : null),
           h('span.arrows', null, ...e.parts.map((m) => {
-            return h(`span.arr.${isGood(m) ? 'good' : 'bad'}`, { title: `${keyLabel(m.key)} ${fmtValue(m)}` }, icon(m.value >= 0 ? 'arrow.up' : 'arrow.down', { size: 13 }));
+            return h(`span.arr.${isGood(m) ? 'good' : 'bad'}`, null, icon(m.value >= 0 ? 'arrow.up' : 'arrow.down', { size: 13 }));
           })),
-          left));
+          left);
+        const block = h('div.effectblock', null, row, detail);
+        const toggle = () => {
+          if (openEffects.has(id)) openEffects.delete(id); else openEffects.add(id);
+          block.classList.toggle('open', openEffects.has(id)); row.setAttribute('aria-expanded', String(openEffects.has(id)));
+        };
+        row.addEventListener('click', toggle);
+        row.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(); } });
+        block.classList.toggle('open', openEffects.has(id));
+        list.append(block);
         trayBinds.push((st) => setText(left, `${Math.max(0, e.untilWeek - st.week)}w`));
       }
-      tray.append(h('div.tray-card.effects-card', { title: 'Temporary effects from your decisions' },
+      tray.append(h('div.tray-card.effects-card', { title: 'Temporary effects from your decisions. Tap one for what it does.' },
         h('div.t', null, h('span', null, icon('tray.effects'), ' Active effects')), list));
     }
     if (s.market?.trend && s.market.trend !== 'steady') {
