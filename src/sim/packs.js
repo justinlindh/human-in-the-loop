@@ -47,15 +47,23 @@ export function warRoomLine(ctx) {
 
 const OUTLASTED = new Set(['dead', 'acquired']);
 
+// Feats that are a standing fact about the company, checked every week.
+const STANDING = {
+  outlasted_rival: (s) => OUTLASTED.has(s.rival?.status),
+  boxed_to_dotcom: (s) => s.founding?.startEra === 'preinternet' && eraAtLeast(s, 'dotcom') && s.products.some((p) => p.boxed),
+};
+
+// A taken-over company starts with none of its predecessor's feats except those whose condition still holds,
+// which would otherwise fire for free on the first tick. A restore still waiting on its outage is forgotten.
+export function handOverFeats(state) {
+  if (state.flags.feats) state.flags.feats = Object.fromEntries(Object.entries(state.flags.feats).filter(([id]) => STANDING[id]?.(state)));
+  delete state.flags.backupRestoreSeq;
+}
+
 export function featsSystem(ctx) {
   const { state } = ctx;
-  if (OUTLASTED.has(state.rival?.status)) {
-    state.flags.rivalOutlastedWeek ??= state.week;
-    earnFeat(ctx, 'outlasted_rival');
-  }
-  if (state.founding?.startEra === 'preinternet' && eraAtLeast(state, 'dotcom') && state.products.some((p) => p.boxed)) {
-    earnFeat(ctx, 'boxed_to_dotcom');
-  }
+  if (STANDING.outlasted_rival(state)) state.flags.rivalOutlastedWeek ??= state.week;
+  for (const [id, holds] of Object.entries(STANDING)) if (holds(state)) earnFeat(ctx, id);
   // Rival Trophies: a line on each of the first anniversaries of outlasting the rival.
   const since = state.flags.rivalOutlastedWeek;
   const said = state.flags.trophyLines ?? 0;
