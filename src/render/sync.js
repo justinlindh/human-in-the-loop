@@ -1809,9 +1809,10 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   }
 
   // Whether a walker may drift aside to (x, z): PASS_CLEAR_M from furniture (or no nearer than they
-  // already are), and with a straight line from
-  // there to the next point of their route that stays off it, since the walk heads straight there
-  // from wherever the drift left them (a waypoint metres away, past the corner the route went round).
+  // already are), and with a straight line from there to the next point of their route that stays
+  // off it and keeps as much room (PASS_CLEAR_M, or what the line from where they stand has), since
+  // the walk heads straight there from wherever the drift left them (a waypoint metres away, past
+  // the corner the route went round).
   function driftClear(r, x, z, nav) {
     if (nav.isBlocked(x, z) || nav.room(x, z) < Math.min(PASS_CLEAR_M, nav.room(r.pos.x, r.pos.z))) return false;
     const t = r.path[0];
@@ -1819,7 +1820,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     // The last cell before the point is left out: a route can end on a seat inside its desk's cells.
     const d = Math.hypot(t.x - x, t.z - z), n = Math.ceil(d / (nav.cell / 2));
     for (let i = 1; i < n && d * (1 - i / n) > nav.cell; i++) if (nav.isBlocked(x + (t.x - x) * i / n, z + (t.z - z) * i / n)) return false;
-    return true;
+    return nav.roomAlong({ x, z }, t, 0, nav.cell) >= Math.min(PASS_CLEAR_M, nav.roomAlong(r.pos, t, 0, nav.cell)) - 0.001;
   }
 
   // Whether a way round someone (a nav path from `from`) keeps PASS_CLEAR_M of furniture, or no less
