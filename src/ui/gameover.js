@@ -27,6 +27,9 @@ const BREAKDOWN = [
   ['caught', 'Incidents caught'], ['breaches', 'Breaches'], ['resignations', 'Resignations'],
 ];
 
+// The breakdown rows that count events, and the run stat each counts.
+const COUNTED = { caught: 'caught', breaches: 'breaches', resignations: 'resignations' };
+
 // End-of-run screen: headline, score breakdown, epilogue lines revealed one at a time.
 export function createGameOver({ layer, controls, sfx, act }) {
   const root = h('div.gameover');
@@ -51,7 +54,10 @@ export function createGameOver({ layer, controls, sfx, act }) {
     const lines = (g.epilogue ?? []).map((t) => h('p.epi', { text: t }));
     const rows = run?.breakdown ? BREAKDOWN.filter(([k]) => k in run.breakdown).map(([k, label]) => {
       const v = Math.round(run.breakdown[k]) || 0;
-      return h('div.kv', null, h('span', { text: label }), h(`b.num${v < 0 ? '.bad-t' : ''}`, { text: `${v > 0 ? '+' : ''}${fmtNum(v)}` }));
+      // A counted row says how many and what each is worth, so "Breaches -200" is one breach, not a total of 200.
+      const n = COUNTED[k] ? s.stats?.[COUNTED[k]] ?? 0 : null;
+      const text = n === null ? label : n === 0 ? `${label} (none)` : `${label} (${fmtNum(n)} × ${fmtNum(Math.round(Math.abs(v) / n))})`;
+      return h('div.kv', null, h('span', { text }), h(`b.num${v < 0 ? '.bad-t' : ''}`, { text: `${v > 0 ? '+' : ''}${fmtNum(v)}` }));
     }) : [];
     // Multipliers under the raw rows, so the breakdown lands exactly on the score.
     if (run?.breakdown) {
@@ -62,8 +68,10 @@ export function createGameOver({ layer, controls, sfx, act }) {
       const funding = B.funding[s.founding?.funding]?.scoreMult ?? 1;
       if (funding !== 1) rows.push(h('div.kv', null, h('span', { text: 'Funding' }), h('b.num', { text: `x${funding}` })));
       if (s.flags?.incubatorCut) rows.push(h('div.kv', null, h('span', { text: 'Incubator cut' }), h('b.num', { text: `x${1 - s.flags.incubatorCut}` })));
-      if (erasPreview && s.founding?.startEra) rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.startEra]?.name ?? s.founding.startEra} start` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })));
-      if (erasPreview && s.founding?.startMode === 'takeover') rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.takeoverEra]?.name ?? s.founding.takeoverEra} takeover` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })));
+      // The era multiplier is the dial that keeps an earlier start's score at its stated share of a Classic run's.
+      const eraNote = (share) => (share ? h('div.small.muted.kvnote', { text: `Scaled so a typical run lands near ${Math.round(share * 100)}% of a Classic run's score.` }) : null);
+      if (erasPreview && s.founding?.startEra) rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.startEra]?.name ?? s.founding.startEra} start` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(s.founding.startEra !== 'classic' ? B.eraStarts[s.founding.startEra]?.scoreShare : null));
+      if (erasPreview && s.founding?.startMode === 'takeover') rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.takeoverEra]?.name ?? s.founding.takeoverEra} takeover` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(B.takeover?.scoreShare?.[s.founding.takeoverEra]));
       rows.push(h('div.kv.sum', null, h('span', { text: 'Score' }), h('b.num', { text: fmtNum(g.score ?? run.score) })));
     }
     const anniversary = g.reason === 'anniversary';
