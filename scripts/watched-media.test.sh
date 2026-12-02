@@ -64,6 +64,14 @@ out="$(check --watched clip.mp4 --watched 'https://github.com/o/r/blob/pr-media/
 [ $? -eq 0 ] || fail "all watched, by name and by URL, should pass: $out"
 out="$(check --watched clip.mp4 --watched still.png --watched stil.png)"
 [ $? -eq 1 ] && grep -q 'no media named' <<<"$out" && grep -q 'stil.png' <<<"$out" || fail "a misspelt name is refused: $out"
+# A video's GIF preview may be named, and never has to be; it does not stand in for the video.
+out="$(check --watched clip.mp4 --watched still.png --watched clip-preview.gif)"; [ $? -eq 0 ] || fail "a verdict may name the video's preview gif: $out"
+out="$(check --watched clip.mp4 --watched still.png --watched 'https://github.com/o/r/blob/pr-media/pr-9/clip-preview.gif?raw=true')"; [ $? -eq 0 ] || fail "a preview gif named by URL: $out"
+out="$(check --watched clip-preview.gif --watched still.png)"; [ $? -eq 1 ] && grep -q 'clip.mp4' <<<"$out" || fail "the preview does not stand in for its video: $out"
+out="$(check --watched clip.mp4 --watched still.png --watched other-preview.gif)"; [ $? -eq 1 ] && grep -q 'no media named' <<<"$out" && grep -q 'other-preview.gif' <<<"$out" || fail "a preview of a video not on the PR is refused: $out"
+pr '["src/sim/a.js"]' "$(url solo-preview.gif)"
+out="$(check)"; [ $? -eq 1 ] && grep -q 'solo-preview.gif' <<<"$out" || fail "a preview gif with no video beside it is media to watch: $out"
+out="$(check --watched solo-preview.gif)"; [ $? -eq 0 ] || fail "that gif watched: $out"
 
 pr '["src/ui/a.js"]' 'body' justinlindh "$(url after.png)"
 out="$(check --watched other.png)"; [ $? -eq 1 ] && grep -q after.png <<<"$out" || fail "media in a trusted comment counts: $out"
