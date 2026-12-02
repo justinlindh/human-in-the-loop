@@ -8,8 +8,8 @@ const DUMP = resolve(__dirname, '../../blender/checks/dump.mjs');
 const tmp = mkdtempSync(join(toolTmp(), 'dump-sweep-row-full-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-// A moment the replay never reaches is found only by playing the whole mock through, which takes
-// about a minute: it runs with the full suite, not the fast one.
+// A moment the replay never reaches is found only by playing the whole mock through, which is slow
+// on a loaded machine: it runs with the full suite, not the fast one, under an explicit 300 s limit.
 describe('dump.mjs --sweep-row, a moment the replay never reaches', () => {
   it('exits 1 for a moment this checkout never plays, as a report from other code can name', async () => {
     const report = join(tmp, 'older.json');
