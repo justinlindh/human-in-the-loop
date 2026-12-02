@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { pickSpot, spotDebug } from './spots.js';
+import { pickSpot, spotDebug, spotRing } from './spots.js';
 import { PALETTE as P } from './palette.js';
 import { createCharacter } from './character.js';
 import { wardrobeEra } from './wardrobe.js';
@@ -40,6 +40,7 @@ const rnd = (a, b) => between(a, b, 'moments');
 // How willing someone is to wander off for a moment, by what they are assigned to.
 const IDLE_W = { idle: 4, maintenance: 1, support: 0.8, sales: 0.8, marketing: 0.8, security: 0.6, project: 0.5, mentor: 0.4, oversight: 0.3, hardProblem: 0.2 };
 const BODY_R = 0.22;
+const HEAD_ROOM_M = 0.3;     // room off furniture and walls a stander needs for the head to lean in
 // The moments this module plays, for checks that need to know what exists (blender/checks/stage.mjs).
 const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview'];
 const READ_S = 2.2, SLUMP_S = 2.0;   // the letter moment: reading it, then the reaction
@@ -551,14 +552,19 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       if (!r) return;
       const at = p.obj.position;
       const nav = office.nav();
-      // A spot beside the hammer to pick it up from: the nearest free ring round it, widening when
-      // it stands among desks or against a wall, else the nearest walkable point.
-      let pick = null;
-      for (const d of [0.7, 0.9, 1.1, 1.4, 1.8]) for (let i = 0; i < 16 && !pick; i++) {
-        const a = (i / 16) * Math.PI * 2, x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d;
-        if (!nav.isBlocked(x, z, BODY_R)) pick = { x, z, yaw: Math.atan2(at.x - x, at.z - z) };
-      }
-      if (!pick) { const q = nav.freePoint(at.x, at.z); pick = { x: q.x, z: q.z, yaw: Math.atan2(at.x - q.x, at.z - q.z) }; }
+      // A spot beside the hammer to pick it up from: the nearest ring round it with the body clear and
+      // a head's room off furniture, widening when it stands among desks or against a wall; else the
+      // nearest clear one, else the nearest walkable point.
+      const ring = [...spotRing(at, { radii: [0.7, 0.9, 1.1, 1.4, 1.8], count: 16 })];
+      const clear = (q) => !nav.isBlocked(q.x, q.z, BODY_R);
+      const q = pickSpot(at, {
+        candidates: ring,
+        needs: ['clear', 'roomy'],
+        checks: { clear, roomy: (q) => nav.room(q.x, q.z) >= HEAD_ROOM_M },
+        fallback: () => ring.find(clear) ?? nav.freePoint(at.x, at.z),
+        debug, moment: 'hammer', search: 'fetch',
+      });
+      const pick = { x: q.x, z: q.z, yaw: Math.atan2(at.x - q.x, at.z - q.z) };
       // The wall it goes to, with the all-hands screen over it when the room allows a throw.
       const w = wallSpot(at, { screen: !!parent }) ?? wallSpot(at);
       if (!w) { hammerDone = p.obj; return; }
