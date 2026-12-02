@@ -29,11 +29,25 @@ describe('issue #2154: committed cash is seen coming and seen landing', () => {
     expect(s.cash).toBe(cash - 72000);
   });
 
-  it('an inflow is good news, and an entry without a note uses its event title', () => {
+  it('an inflow is good news, and an entry without a note is a plain payment or income', () => {
     const s = game();
     schedule(s, 1, 8000, null);
+    schedule(s, 1, -500, null);
     s.week += 1;
-    expect(land(s)).toEqual([{ type: 'toast', text: `${EVENTS.bridge_loan.title}: +$8,000.`, tone: 'good' }]);
+    expect(land(s)).toEqual([{ type: 'toast', text: 'Scheduled income: +$8,000.', tone: 'good' },
+      { type: 'toast', text: 'Scheduled payment: -$500.', tone: 'bad' }]);
+  });
+
+  it('needsSignals lists committed cash, soonest first, with labels', () => {
+    const s = game();
+    expect(needsSignals(s).committed).toEqual([]);
+    schedule(s, 26, -72000, 'Bridge loan repaid');
+    schedule(s, 8, 8000, null);
+    applyEffects(makeCtx(s), { later: [{ inWeeks: 3, effects: { brand: 1 } }] }, null, 'x');
+    expect(needsSignals(s).committed).toEqual([
+      { week: s.week + 8, cash: 8000, label: 'Scheduled income' },
+      { week: s.week + 26, cash: -72000, label: 'Bridge loan repaid' },
+    ]);
   });
 
   it('a scheduled effect with no cash still lands quietly', () => {

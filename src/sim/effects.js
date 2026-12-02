@@ -23,6 +23,7 @@ import { emitChat } from './chat.js';
 import { bumpDebt } from './debt.js';
 import { raiseDecision, ransomFor, summitCost, cardChance } from './events.js';
 import { backupRestored } from './packs.js';
+import { scheduledLabel } from './needs.js';
 import { agentSpend, rivalMergePrice } from './economy.js';
 import { acquireCompany, bestDeal, dealBlocker } from './acquire.js';
 import { moonshotEffect, lastBetEffect } from './moonshot.js';
@@ -330,9 +331,6 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
     }
   }
 }
-
-// What a scheduled consequence is called: its own note, or the title of the event that scheduled it.
-export const scheduledLabel = (payload) => payload.note ?? EVENTS[payload.source]?.title ?? 'A delayed effect';
 
 // Weekly: applies due scheduled consequences and raises due follow-up events.
 export function processScheduled(ctx) {

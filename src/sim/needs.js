@@ -4,10 +4,17 @@ import { liveProducts } from './projects.js';
 import { totalMrr } from './products.js';
 import { boxAnnualSales, boxProductAnnualSales, outOfStock } from './boxed.js';
 
-// Scheduled cash changes still to land, as [weeks from now, cash], soonest first.
-const committedCash = (state) => (state.scheduled ?? [])
+// What a scheduled cash change is called: its own note, or a plain payment or income.
+export const scheduledLabel = (payload) => payload.note ?? ((payload.effects?.cash ?? 0) < 0 ? 'Scheduled payment' : 'Scheduled income');
+
+// Scheduled 'effects' entries with a top-level cash change, soonest first.
+export const committed = (state) => (state.scheduled ?? [])
   .filter((x) => x.kind === 'effects' && x.payload?.effects?.cash)
-  .map((x) => [Math.max(0, x.week - state.week), x.payload.effects.cash]).sort((a, b) => a[0] - b[0]);
+  .map((x) => ({ week: x.week, cash: x.payload.effects.cash, label: scheduledLabel(x.payload) }))
+  .sort((a, b) => a.week - b.week);
+
+// Committed cash as [weeks from now, cash].
+const committedCash = (state) => committed(state).map((c) => [Math.max(0, c.week - state.week), c.cash]);
 
 // Whole weeks before cash goes below zero at this week's net plus the cash already scheduled to land, or null when
 // it never does (or is below zero already). `committed` says whether a scheduled change shortened it.
@@ -36,7 +43,8 @@ export function runway(state) {
 //   product's share is its MRR over total MRR; a boxed product's (its mrr is 0) is its trailing-year net sales
 //   over every live boxed product's. With no revenue of its kind at all, every sick product counts;
 // noMaintenance: live products need upkeep that automation doesn't cover, and nobody present is on maintenance;
-// outOfStock: ids of live boxed products sold out with buyers still asking and no batch on the way.
+// outOfStock: ids of live boxed products sold out with buyers still asking and no batch on the way;
+// committed: cash still scheduled to land, [{ week, cash, label }], soonest first.
 export function needsSignals(state) {
   const T = B.needsYou;
   const runwayWeeks = runway(state).weeks;
@@ -55,5 +63,5 @@ export function needsSignals(state) {
     .sort((a, b) => a.health - b.health);
   const someoneOn = state.staff.some((p) => p.mood !== 'away' && p.assignment?.type === 'maintenance');
   const noMaintenance = live.length > 0 && state.ops.maintenanceShortfall > 0 && !someoneOn;
-  return { runwayWeeks, lowRunway: runwayWeeks !== null && runwayWeeks <= T.runwayWeeks, redWeeksLeft, weakProducts, noMaintenance, outOfStock: outOfStock(state) };
+  return { runwayWeeks, lowRunway: runwayWeeks !== null && runwayWeeks <= T.runwayWeeks, redWeeksLeft, weakProducts, noMaintenance, outOfStock: outOfStock(state), committed: committed(state) };
 }
