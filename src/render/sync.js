@@ -81,6 +81,7 @@ const PASS_SIDE_M = 0.55;      // until the other is this far to one side of the
 const PASS_STAND_M = 0.65;     // or, passing someone standing still, this far
 const STAND_HOLD_M = 0.75;     // a walker who can't get round someone standing holds this far short
 const STAND_WAIT_S = 3;        // for this long at most
+const SEAT_WAIT_S = 8;         // or this long when still getting out of a seat, with no way round from there
 const STAND_MEET_M = 1;        // nobody drifts round or holds for someone their walk ends this near, or on a moment
 const CROSS_R = 2;             // walkers whose lines cross within this of each other
 const CROSS_DOT = 0.5;         // (headings no more alike or opposed than this, as a cosine)
@@ -336,15 +337,35 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       const mentee = recs.get(s.assignment.targetId);
       const md = mentee?.seat != null ? office.deskById(mentee.seat) : null;
       if (md && mentee.staff.mood !== 'away') {
-        const f = md.seat.rotY;
-        const rx = Math.cos(f), rz = -Math.sin(f);
-        return { x: md.seat.x - rx * 0.55 - Math.sin(f) * 0.15, z: md.seat.z - rz * 0.55 - Math.cos(f) * 0.15, yaw: f + 0.7, anim: 'idle', key: `mentor-${mentee.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true };
+        const at = mentorSpot(md);
+        return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `mentor-${mentee.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true };
       }
     }
     if (desk) return { ...seated(desk), key: `desk-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}-${s.mood}-${isTired(s) ? 't' : ''}` };
     const W = Z.wander?.length ? Z.wander : [Z.door];
     const w = W[r.id.length % W.length];
     return { x: w.x + fixed('nodesk-x', s.id) - 0.5, z: w.z + fixed('nodesk-z', s.id) - 0.5, yaw: fixed('nodesk-yaw', s.id) * 6.28, anim: 'idle', key: 'nodesk' };
+  }
+
+  // Where a mentor stands at the mentee's desk: just behind and beside the seat where the body is clear
+  // and the head has room off the desks and chairs, nearest that first spot; facing the mentee's screen.
+  function mentorSpot(md) {
+    const f = md.seat.rotY, rx = Math.cos(f), rz = -Math.sin(f), bx = -Math.sin(f) * 0.15, bz = -Math.cos(f) * 0.15;
+    const want = { x: md.seat.x - rx * 0.55 + bx, z: md.seat.z - rz * 0.55 + bz };
+    const nav = office.nav();
+    const at = pickSpot(md.seat, {
+      candidates: [want, { x: md.seat.x + rx * 0.55 + bx, z: md.seat.z + rz * 0.55 + bz }, ...spotRing(md.seat, { radii: [0.6, 0.8, 1], count: 16 })],
+      needs: ['clear', 'roomy', 'seats'],
+      checks: {
+        clear: (q) => !nav.isBlocked(q.x, q.z, BODY_R),
+        roomy: (q) => nav.room(q.x, q.z) >= HEAD_LEAN_M,
+        seats: (q) => !office.current.desks.some((d) => d !== md && Math.hypot(d.seat.x - q.x, d.seat.z - q.z) < RESPOND.seatClear),
+      },
+      score: (q) => Math.hypot(q.x - want.x, q.z - want.z),
+      minScore: 0, fallback: want, debug: debugSpots, moment: 'mentor', search: 'beside',
+    });
+    const aim = { x: md.seat.x + Math.sin(f) * 0.55, z: md.seat.z + Math.cos(f) * 0.55 };
+    return { x: at.x, z: at.z, yaw: Math.atan2(aim.x - at.x, aim.z - at.z) };
   }
 
   // A walk's route: a cell off furniture where the room allows, and round the office robot when it
@@ -464,9 +485,15 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     if (goal.seated) to = seatApproach(goal);
     r.path = walkPath(nav, { x: r.pos.x, z: r.pos.z }, { x: to.x, z: to.z });
     r.path.shift();
-    // Leaving a seat at an item (the NOC) the way they came: back out behind the chair first, the item
-    // still theirs until they're clear of it, as at a desk.
-    if (from && from !== goal && from.seated && from.uses && Math.hypot(r.pos.x - from.x, r.pos.z - from.z) < 0.3) {
+    // Leaving a seat at an item (the NOC) the way they came, from the seat or partway along the slide onto
+    // it: back out behind the chair first, the item still theirs until they're clear of it, as at a desk.
+    const onSlide = (seat) => {
+      const d = Math.hypot(r.pos.x - seat.x, r.pos.z - seat.z);
+      if (d < 0.3) return true;
+      const b = seatApproach(seat);
+      return nav.isBlocked(r.pos.x, r.pos.z) && d < Math.hypot(b.x - seat.x, b.z - seat.z) + 0.1;
+    };
+    if (from && from !== goal && from.seated && from.uses && onSlide(from)) {
       const back = seatApproach(from);
       r.path = [back, ...walkPath(nav, back, { x: to.x, z: to.z }).slice(1)];
       r.exitFrom = from.uses;
@@ -1910,10 +1937,13 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       const need = PERSON_GAP - Math.abs(a.lat);
       const x = r.pos.x + a.sx * need, z = r.pos.z + a.sz * need;
       if (driftClear(r, x, z, nav)) continue;
+      // Still getting out of a seat, a way round would start through the seat's own furniture: they
+      // wait in it instead, longer, until the stander moves.
+      const inSeat = nav.isBlocked(r.pos.x, r.pos.z);
       if (r.standHold?.id !== o.id) {
         // First try another way round them; hold only when there is none.
         r.standHold = { id: o.id, t: 0 };
-        const way = nav.path(r.pos, end, WALK_CLEAR.clear, { ...WALK_CLEAR, avoid: [{ x: o.pos.x, z: o.pos.z, r: PERSON_GAP + BODY_R }] });
+        const way = !inSeat && nav.path(r.pos, end, WALK_CLEAR.clear, { ...WALK_CLEAR, avoid: [{ x: o.pos.x, z: o.pos.z, r: PERSON_GAP + BODY_R }] });
         if (way && way.length >= 2 && wayClear(nav, r.pos, way)) {
           r.path = [...way.slice(1, -1), end];
           r.standHold.rerouted = true;
@@ -1922,7 +1952,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       }
       if (r.standHold.rerouted) return false;
       r.standHold.t += dt;
-      return r.standHold.t < STAND_WAIT_S;
+      return r.standHold.t < (inSeat ? SEAT_WAIT_S : STAND_WAIT_S);
     }
     return false;
   }
@@ -2267,7 +2297,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   }
 
   // Keeps a gathering indoors: the ring's center moves inward until every spot is inside the walls
-  // with a margin. onFloor then moves each spot to the nearest walkable point.
+  // with a margin. onFloor then moves each spot to the nearest point where a stander fits.
   function indoors(spots) {
     const L = office.current.L;
     const M = 0.6;
@@ -2284,9 +2314,26 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     }
     return spots;
   }
+  // Each spot moves to the nearest point with the body clear, a head's room off furniture and walls,
+  // and a step from the spots already placed; with none in reach, to the nearest walkable point.
   function onFloor(spots) {
     const nav = office.nav();
-    for (const p of spots) Object.assign(p, nav.freePoint(p.x, p.z));
+    const placed = [];
+    spots.forEach((p, i) => {
+      const at = pickSpot(p, {
+        candidates: [{ x: p.x, z: p.z }, ...spotRing(p, { radii: [0.2, 0.35, 0.5, 0.7, 0.9], count: 12 })],
+        needs: ['clear', 'roomy', 'apart'],
+        checks: {
+          clear: (q) => !nav.isBlocked(q.x, q.z, BODY_R),
+          roomy: (q) => nav.room(q.x, q.z) >= HEAD_LEAN_M,
+          apart: (q) => !placed.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < RESPOND.seatClear),
+        },
+        score: (q) => Math.hypot(q.x - p.x, q.z - p.z),
+        minScore: 0, fallback: () => nav.freePoint(p.x, p.z), debug: debugSpots, moment: 'standup', search: `ring${i}`,
+      });
+      Object.assign(p, { x: at.x, z: at.z });
+      placed.push(p);
+    });
     return spots;
   }
 
@@ -2418,7 +2465,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
         const t = (i / steps) * Math.PI * 2 + k * 0.3;
         const lx = Math.cos(t) * a, lz = Math.sin(t) * b;
         const p = { x: M.x + c * lx + sn * lz, z: M.z - sn * lx + c * lz, cx: M.x, cz: M.z };
-        if (Math.abs(p.x) > L.W / 2 - 0.6 || Math.abs(p.z) > L.D / 2 - 0.6 || nav.isBlocked(p.x, p.z, 0.25)) continue;
+        if (Math.abs(p.x) > L.W / 2 - 0.6 || Math.abs(p.z) > L.D / 2 - 0.6 || nav.isBlocked(p.x, p.z, 0.25) || nav.room(p.x, p.z) < HEAD_LEAN_M) continue;
         // Standing between the camera and the table hides the people in its chairs.
         const toCam = ((p.x - M.x) * camX + (p.z - M.z) * camZ) / Math.hypot(p.x - M.x, p.z - M.z);
         cands.push({ p, score: k + Math.max(0, toCam) * 3 });
