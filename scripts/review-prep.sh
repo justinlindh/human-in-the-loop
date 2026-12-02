@@ -88,14 +88,17 @@ while [ $# -gt 0 ]; do
     *) echo "$usage" >&2; exit 2 ;;
   esac
 done
+[ "${force:-0}" != 1 ] || [ "${done_:-0}" = 1 ] || { echo "$usage" >&2; exit 2; }
 if [ "${done_:-0}" = 1 ]; then
   [ -n "$root" ] || { echo "review-prep: --done needs --dir <root> or HITL_REVIEW_DIR" >&2; exit 2; }
   if [ "${force:-0}" != 1 ] && [ -d "$root/review-$pr" ]; then
     at="$(git -C "$root/review-$pr" rev-parse HEAD 2>/dev/null)"
-    state="$(gh pr view "$pr" --json state --jq .state 2>/dev/null)"
+    # gh names the repository from where it runs: this checkout, whatever directory --done is run from.
+    unread() { echo "review-prep: can't read #$pr's $1 from GitHub, so its checkouts stay; run --done again, or add --force to remove them anyway" >&2; exit 1; }
+    state="$(cd "$REPO" && gh pr view "$pr" --json state --jq .state 2>/dev/null)" || unread state
     if [ "$state" != MERGED ] && [ "$state" != CLOSED ]; then
-      posted="$(gh api "repos/{owner}/{repo}/pulls/$pr/reviews?per_page=100" --paginate \
-        --jq '.[] | select((.body // "") | test("^\\*\\*Verdict: (pass|changes requested)\\*\\*")) | .commit_id' 2>/dev/null)"
+      posted="$(cd "$REPO" && gh api "repos/{owner}/{repo}/pulls/$pr/reviews?per_page=100" --paginate \
+        --jq '.[] | select((.body // "") | test("^\\*\\*Verdict: (pass|changes requested)\\*\\*")) | .commit_id' 2>/dev/null)" || unread reviews
       [ -n "$at" ] && grep -qx "$at" <<<"$posted" || {
         echo "review-prep: no verdict is posted on ${at:0:7} (the head $root/review-$pr is at), so #$pr's checkouts stay; post it and run --done again, or add --force to remove them anyway" >&2; exit 1; }
     fi
