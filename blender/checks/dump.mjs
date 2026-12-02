@@ -141,6 +141,23 @@ if (sweepRow) {
   const [mockScene, mockEra] = mockName?.split('@') ?? [];
   const mockOpts = m ? null : { name: mockName, ...mockPlay(mode, mockName), stopAt: state, known: [], worst: {}, ...packs };
   if (mockOpts && state.startsWith('moment:') && !mockOpts.moments) { console.error(`dump: --sweep-row: ${mockName} plays no moments in a ${mode} sweep; name one that does with --mock (${MOCK_PLAY[mode].momentMocks.join(', ')})`); process.exit(2); }
+  // A sweep's report lists the windows it played. A mock, moment or seed it never played would replay as a clean
+  // window with no rows, so it is refused first, naming what the report did play. A report without windows is taken as is.
+  const windows = Array.isArray(report.windows) ? report.windows : [];
+  if (windows.length) {
+    const list = (items) => (items.length ? items.join(', ') : 'none');
+    const refuse = (what, had) => { console.error(`dump: --sweep-row: ${reportFile} never played ${what} (it played ${had})`); process.exit(2); };
+    if (m) {
+      const seeds = [...new Set(windows.map((x) => /^seed:(\d+):/.exec(x.state)?.[1]).filter(Boolean))];
+      if (!seeds.includes(m[1])) refuse(`seed ${m[1]}`, `seeds ${list(seeds)}`);
+    } else {
+      const mocks = [...new Set(windows.filter((x) => x.why === 'mock').map((x) => x.state.slice(5)))];
+      if (!mocks.includes(mockName)) refuse(`the ${mockName} mock`, `mocks ${list(mocks)}`);
+      const moment = state.startsWith('moment:') ? state.slice(7).replace(/:choice\d+$/, '') : null;
+      const played = windows.find((x) => x.why === 'moments' && x.state === `mock:${mockName}`)?.played ?? [];
+      if (moment && !played.includes(moment)) refuse(`the moment ${moment} in the ${mockName} mock`, `${played.length} moments there${played.length ? `, among them ${list(played.slice(0, 8))}` : ''}`);
+    }
+  }
   const dumpOpts = { warm: 0, patchJs: opt('patch-js'), traceJs: opt('trace-js'), trace: argv.includes('--trace'), frames, views: opt('views') ? opt('views').split(',').map(Number) : null };
   const notReached = (r) => {
     if (m) console.error(`dump: --sweep-row: seed ${m[1]} played to week ${r.end.week}${r.end.over ? ` (${r.end.over})` : ''} without a window at week ${m[2]}`);
