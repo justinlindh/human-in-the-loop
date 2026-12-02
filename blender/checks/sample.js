@@ -260,6 +260,15 @@ async function propsPass(R, S, C, desks) {
   }
 }
 
+// dump.mjs --sweep-row names the window a replay stops at, as it starts (`stopAt` of sampleMock).
+let STOP_AT = null;
+const STOP = Symbol('stop');
+// The collector for the window `state`, or the end of the replay when it stops there.
+function entering(C, state) {
+  if (state === STOP_AT) throw STOP;
+  return C.at(state);
+}
+
 // Every moment, played on purpose so none depends on a seeded game firing it: each decision event
 // with a caption (src/data/moments.js) or a staged prop opens on a person with a desk, with its prop
 // staged as the sim would, plays for `open` seconds, resolves with each of the first `choices`
@@ -285,7 +294,7 @@ async function momentsPass(R, S, C, { open = 10, after = 5, choices = 1, every =
     for (let c = 0; c < Math.min(choices, ev.choices?.length ?? 1); c++) {
       S.pendingDecision = { eventId, subjectId: subject.id, stage: ev.stage ? { ...ev.stage, x: tile.x ?? 4, y: tile.y ?? 0 } : null };
       R.handleEvents([{ type: 'decision' }], S);
-      const C2 = C.at(`moment:${eventId}${choices > 1 ? `:choice${c}` : ''}`);
+      const C2 = entering(C, `moment:${eventId}${choices > 1 ? `:choice${c}` : ''}`);
       window_(R, S, C2, { seconds: open, every });
       S.pendingDecision = null;
       R.handleEvents([{ type: 'decisionResolved', eventId, choice: c, subjectId: subject.id }], S);
@@ -300,7 +309,7 @@ async function momentsPass(R, S, C, { open = 10, after = 5, choices = 1, every =
     const desk = S.office.placed.find((p) => p.id === R.perks.peek(subject.id).seat) ?? S.office.placed[0];
     const id = `sweep_moment_${prop}`;
     S.office.props.push({ id, prop, x: desk.x, y: desk.y, since: S.week, until: { weeks: 2 } });
-    window_(R, S, C.at(`moment:${prop}`), { seconds: open, every });
+    window_(R, S, entering(C, `moment:${prop}`), { seconds: open, every });
     S.office.props = S.office.props.filter((p) => p.id !== id);
     stepWorld(R, S, 60);
     played.push(prop);
@@ -311,7 +320,7 @@ async function momentsPass(R, S, C, { open = 10, after = 5, choices = 1, every =
   for (const species of ['dog', 'cat']) {
     R.pets.reset();
     setupPetPasser(R, S, species);
-    window_(R, S, C.at(`moment:pet:${species}`), { seconds: 5, every });
+    window_(R, S, entering(C, `moment:pet:${species}`), { seconds: 5, every });
     played.push(`pet:${species}`);
   }
   S.pets = savedPets; R.sync(S);
@@ -320,14 +329,14 @@ async function momentsPass(R, S, C, { open = 10, after = 5, choices = 1, every =
   const savedPlaced = S.office.placed, savedRobot = S.robot;
   for (const cause of ['spin', 'stuck', 'cone', 'emptyDesk', 'unplug']) {
     setupRobotFix(R, S, { cause });
-    window_(R, S, C.at(`moment:robot:${cause}`), { seconds: 8, every });
+    window_(R, S, entering(C, `moment:robot:${cause}`), { seconds: 8, every });
     played.push(`robot:${cause}`);
   }
   // It serves at a waffle party and plays DJ at a music night.
   const { setupRobotParty } = await import('/src/render/checks.js');
   for (const reward of ['waffle_party', 'music_night']) {
     setupRobotParty(R, S, reward);
-    window_(R, S, C.at(`moment:robot:${reward}`), { seconds: 10, every });
+    window_(R, S, entering(C, `moment:robot:${reward}`), { seconds: 10, every });
     played.push(`robot:${reward}`);
   }
   R.incentives?.reset();
@@ -337,7 +346,7 @@ async function momentsPass(R, S, C, { open = 10, after = 5, choices = 1, every =
   const { setupGame } = await import('/src/render/checks.js');
   for (const [state, opts] of setupGame ? [['play', { seconds: 10 }], ['stall', { seconds: 8, stall: true, walker: false }]] : []) {
     if (!setupGame(R, S, opts)) { played.push(`game:${state}:nobody`); continue; }
-    window_(R, S, C.at(`moment:game:${state}`), { seconds: 8, every });
+    window_(R, S, entering(C, `moment:game:${state}`), { seconds: 8, every });
     stepWorld(R, S, 150);
     played.push(`game:${state}`);
   }
@@ -400,7 +409,17 @@ function foundWith(state, packs) {
   if (packs) state.founding = { ...state.founding, packs: [...packs] };
 }
 
-export async function sampleMock({ name, seconds = 20, every = 1, known = [], worst = {}, crops = 60, cropAll = false, propDesks = 0, moments = null, grid = false, item = null, screenOnly = false, packs = null }) {
+// stopAt: a state this replay ends at as its window starts (`mock:<name>`, the office window, or a moment's
+// `moment:...`), the scene as the sweep sampled it; the result is `{ stopped: { why } }`.
+export async function sampleMock(o) {
+  STOP_AT = o.stopAt ?? null;
+  try { return await playMock(o); } catch (e) {
+    if (e === STOP) return { stopped: { why: o.stopAt }, violations: [], windows: [] };
+    throw e;
+  } finally { STOP_AT = null; }
+}
+
+async function playMock({ name, seconds = 20, every = 1, known = [], worst = {}, crops = 60, cropAll = false, propDesks = 0, moments = null, grid = false, item = null, screenOnly = false, packs = null }) {
   const R = window.__hitlRender, S = window.__HITL.state;
   foundWith(S, packs);
   R.moments.full = true;
@@ -416,6 +435,7 @@ export async function sampleMock({ name, seconds = 20, every = 1, known = [], wo
   if (propDesks) { R.perks.hold = true; await propsPass(R, S, C, propDesks); R.perks.hold = false; }
   if (grid) { R.perks.hold = true; await gridPass(R, S, C, { only: item }); R.perks.hold = false; }
   const here = !item || S.office.placed.some((p) => p.itemId === item);
+  if (STOP_AT === `mock:${name}`) throw STOP;
   if (here) window_(R, S, C, { seconds, every });
   const tips = item ? 0 : tooltipPass(R, C);
   const windows = [{ state: `mock:${name}`, why: 'mock', bodies: X.bodies(R).length, staff: S.staff.length, tooltips: tips }];
