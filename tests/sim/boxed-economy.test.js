@@ -38,7 +38,7 @@ describe('issue #2066: a boxed launch asks for its first order on the launch car
     const s = pre();
     const events = finish(s);
     const p = s.products[0];
-    expect(events).toContainEqual({ type: 'launch', productId: p.id, boxed: true, orderPending: true });
+    expect(events).toContainEqual({ type: 'launch', productId: p.id, boxed: true, orderPending: true, prevScore: null, dropReason: null });
     expect(s.pendingDecision).toBeNull();
     expect((s.asks ?? []).map((a) => a.ref.eventId)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^pre_/)]));
     expect(s.scheduled.some((x) => RETIRED.includes(x.payload?.eventId))).toBe(false);
@@ -47,7 +47,7 @@ describe('issue #2066: a boxed launch asks for its first order on the launch car
   it('a subscription launch carries boxed and orderPending false', () => {
     const s = createGame({ seed: 17 });
     const events = finish(s, 'web');
-    expect(events).toContainEqual({ type: 'launch', productId: s.products[0].id, boxed: false, orderPending: false });
+    expect(events).toContainEqual({ type: 'launch', productId: s.products[0].id, boxed: false, orderPending: false, prevScore: null, dropReason: null });
   });
 
   it('with no order within firstOrderWeeks, the team orders the smallest batch and says so once', () => {

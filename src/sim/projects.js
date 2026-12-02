@@ -48,10 +48,30 @@ export function reviewScore(state, project, { remember = false } = {}) {
   const quality = effort > 0 ? total / effort : 0;
   const bar = 1 + B.expectationGrowth * Math.min(yearIndex, B.expectationYearsCap);
   const fit = comboFit(project.category, project.angle) * trendMods(state, project.category, project.angle);
-  const imbalance = total > 0 ? ['features', 'polish', 'reliability'].filter((st) => stats[st] / total < B.balancePenaltyBelow).length : 3;
-  const base = clamp(B.reviewBase + B.reviewScale * (quality / bar - 1) + B.fitScoreScale * (fit - 1) - 0.8 * imbalance, 1, 10);
+  const starved = BALANCED.filter((st) => total <= 0 || stats[st] / total < B.balancePenaltyBelow);
+  const pulls = { quality: B.reviewScale * (quality / bar - 1), fit: B.fitScoreScale * (fit - 1), balance: -IMBALANCE_PENALTY * starved.length };
+  const base = clamp(B.reviewBase + pulls.quality + pulls.fit + pulls.balance, 1, 10);
   const reviews = pressReviews(state, base, { update: project.kind === 'update', remember });
-  return { score: meanScore(reviews), reviews, base, fit, quality };
+  return { score: meanScore(reviews), reviews, base, fit, quality, pulls, starved };
+}
+
+const BALANCED = ['features', 'polish', 'reliability'];
+const IMBALANCE_PENALTY = 0.8;
+const listed = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
+// The main reason an update reviewed below the version before it, as a short phrase for the ship toast: whichever
+// of the review's pulls (skill against this year's bar, the category fit, a starved stat) dragged it down most.
+export function dropReason(state, j, pr, team, review) {
+  const [main] = Object.entries(review.pulls).filter(([, v]) => v < 0).sort((a, b) => a[1] - b[1]);
+  if (main?.[0] === 'balance') return `not enough ${listed(review.starved)}`;
+  if (main?.[0] === 'fit') return trendMods(state, j.category, j.angle) < 1 ? 'the trend turned against it' : 'a poor fit for its category';
+  if (main?.[0] !== 'quality') return 'a tough act to follow';
+  const builders = team.filter((p) => p.mood !== 'away');
+  if (!builders.length) return state.automation.engineering.level > 0 ? 'agents built it alone' : 'nobody left on it';
+  if (builders.every((p) => p.seniority === 'junior')) return builders.length === 1 ? 'one junior on it' : 'an all-junior team';
+  const year = (week) => Math.min(marketYear(state, week), B.expectationYearsCap);
+  if (year(j.startedWeek) > year(pr.launchedWeek ?? j.startedWeek)) return 'reviewers expect more every year';
+  return 'a team light on skill';
 }
 
 // The product score is the outlets' mean at the precision the game shows.
@@ -240,15 +260,17 @@ function complete(ctx, j) {
     for (const st of STATS) pr.stats[st] = pr.stats[st] * 0.6 + j.stats[st];
     // The new version's standing blends its old score with the update's own reviews, as it always has; the
     // outlets then review that blended product, so the scores shown average to the score the product gets.
-    const fresh = reviewScore(state, j).score;
-    const target = B.updateOldScoreWeight * pr.score + (1 - B.updateOldScoreWeight) * fresh;
+    const review = reviewScore(state, j);
+    const prevScore = pr.score;
+    const target = B.updateOldScoreWeight * pr.score + (1 - B.updateOldScoreWeight) * review.score;
     // Seeded from things fixed to the product (its launch week, version and place in the product list), never its
     // id, so ids handed out elsewhere cannot change the scores an update gets.
     const shown = createRng(state.seed * 7577 + state.week * 131 + (pr.launchedWeek ?? 0) * 97 + pr.version * 13 + state.products.indexOf(pr) * 7919);
     const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
     Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + 3), wrapperHit: false });
-    ctx.emit(launchEvent(pr));
-    ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}.`, tone: 'good' });
+    const why = pr.score < prevScore ? dropReason(state, j, pr, team, review) : null;
+    ctx.emit(launchEvent(pr, { prevScore, dropReason: why }));
+    ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}${why ? `, down from ${prevScore}: ${why}` : ''}.`, tone: why ? 'info' : 'good' });
     for (const p of team) p.meaning = Math.min(100, p.meaning + B.meaningLaunchBonus);
   } else if (j.kind === 'migration' && pr && !pr.killed) {
     pr.model = j.model;
