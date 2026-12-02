@@ -22,6 +22,7 @@ import { cuttable, consultantRating } from '../data/office-nods.js';
 import { emitChat } from './chat.js';
 import { bumpDebt } from './debt.js';
 import { raiseDecision, ransomFor, summitCost, cardChance } from './events.js';
+import { backupRestored } from './packs.js';
 import { agentSpend, rivalMergePrice } from './economy.js';
 import { acquireCompany, bestDeal, dealBlocker } from './acquire.js';
 import { moonshotEffect, lastBetEffect } from './moonshot.js';
@@ -272,6 +273,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
     emitChat(ctx, { channel: c.channel ?? 'general', from: c.from, text });
   }
   if (fx.ransom) state.cash -= vars?.ransom ?? ransomFor(state);
+  if (fx.backupRestore) backupRestored(ctx);
   if (fx.musicNight) danceBreak(ctx, fx.musicNight);
   if (fx.summit === 'skip') {
     state.flags.summitDeclines = (state.flags.summitDeclines ?? 0) + 1;

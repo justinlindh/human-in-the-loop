@@ -41,7 +41,7 @@ describe('game state', () => {
     expect(Object.values(s.goals).every((g) => g.done === false && g.week === null)).toBe(true);
     expect(s.market.categories.crm.incumbentStrength).toBe(650);
     expect({ ...s.office, placed: s.office.placed.map((p) => p.itemId) }).toEqual({ stage: 0, placed: ['desk', 'desk'], expansion: 0, props: [] });
-    expect(s.founding).toEqual({ founders: ['engineer', 'designer'], funding: 'bootstrapped', logoColor: '#ffb020', tagline: '' });
+    expect(s.founding).toEqual({ founders: ['engineer', 'designer'], funding: 'bootstrapped', logoColor: '#ffb020', tagline: '', packs: ['cubicle_classics', 'incubator_season'] });
     expect(s.research).toEqual({ done: [] });
     expect(s.modifiers).toEqual([]);
     expect(s.scheduled).toEqual([]);
