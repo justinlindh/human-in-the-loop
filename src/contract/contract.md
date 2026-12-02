@@ -839,22 +839,23 @@ policies: 'verify_masters'                           // "Verify every gold maste
 - `verify_masters` unlocks at a pre-internet company's first launch, alongside Marketing and with no unlock card of its own, through `unlocks['policy.verify_masters']`; `setPolicy` turns it on and off.
 - The customers goal counts installed boxed copies plus subscribers in every era; its text reads "copies in use" while the company is in the pre-internet era.
 - Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
+- An ask the player never saw expires with a neutral Yak line in every era: it names what the team chose and never blames the player.
+- Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
 
 ## Committed cash (#2154)
 
 Cash a decision has already committed for a later week (a bridge loan's repayment, savings that arrive later) is visible before it lands, counts in the runway, and is announced when it lands.
 
 ```js
-needsSignals(state).committed: [{ week, cash, label }]   // scheduled 'effects' entries with a top-level cash change, soonest first; cash is signed; label is the entry's note
-needsSignals(state).runwayWeeks                          // whole weeks until cash, plus the weekly net, plus committed cash due by then, goes below zero; null while that never happens
-{ type: 'toast', tone, text }                            // emitted when a committed cash entry lands, e.g. "Bridge loan repaid: -$72,000."
+needsSignals(state).committed: [{ week, cash, label }]   // scheduled 'effects' entries with a top-level cash change, soonest first; cash is signed; label from the entry's note
+needsSignals(state).runwayWeeks                          // whole weeks until cash, plus the weekly net, plus committed cash due by then, goes below zero; null while that never happens, and null while cash is already below zero (redWeeksLeft covers that)
+{ type: 'toast', tone, text }                            // when a committed cash entry lands: tone 'bad' for an outflow, 'good' for an inflow; text "<label>: <signed amount>.", e.g. "Bridge loan repaid: -$72,000."
 ```
 
-- A scheduled `effects` entry with a cash change carries a `note` (data); it labels the `committed` row and the toast. An entry without a note is labelled "Scheduled payment" or "Scheduled income".
+- The label is set in data as `note` on a `later` entry (`later: [{ inWeeks, note, effects }]`), and sim stores it as `payload.note` on the scheduled entry. An entry without a note is labelled "Scheduled payment" for an outflow or "Scheduled income" for an inflow.
+- Delayed cash always sits at the top level of a `later` entry's effects. A `gamble` or other conditional inside a `later` entry carries no cash; an uncertain delayed amount is not allowed in data, so every delayed cash change is known in advance and announced.
 - `committed` is the only view of `scheduled` the UI gets; other scheduled payloads stay hidden.
-- The CFO advisor's runway uses the same calculation as `runwayWeeks`, so the two always agree.
-- An ask the player never saw expires with a neutral Yak line in every era: it names what the team chose and never blames the player.
-- Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
+- The CFO advisor's runway uses the same calculation as `runwayWeeks`, so the two always agree. When committed cash shortened it, the advisor's line says "counting cash already committed".
 
 ## Theme packs (#547)
 
