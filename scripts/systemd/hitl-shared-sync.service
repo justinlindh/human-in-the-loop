@@ -1,0 +1,10 @@
+# Fast-forwards the shared checkout to origin/main when it is clean and on main (scripts/shared-sync.sh).
+[Unit]
+Description=Human in the Loop: keep the shared checkout level with origin/main
+
+[Service]
+Type=oneshot
+Nice=10
+TimeoutStartSec=20min
+Environment=HITL_REPO=%h/.cache/hitl-ci/auto/worktree
+ExecStart=/bin/bash -c 'exec bash "$HITL_REPO/scripts/shared-sync.sh"'
