@@ -62,13 +62,25 @@ function fmtValue(m) {
   return pct ? `${sign}${Math.round(m.value * 100)}%` : `${sign}${Math.round(m.value * 10) / 10}/wk`;
 }
 
+// An event's title with the placeholders state can answer filled in (company, rival); null when one is still
+// open, so a row never shows "{incumbent}" and shows its own name alone.
+export function sourceTitle(s, id) {
+  const raw = EVENTS[id]?.title;
+  if (!raw) return null;
+  const title = raw
+    .replaceAll('{company}', s.companyName ?? '')
+    .replaceAll('{rivalFounder}', s.rival?.founderName ?? '{rivalFounder}')
+    .replaceAll('{rival}', s.rival?.name ?? '{rival}');
+  return /[{}]/.test(title) ? null : title;
+}
+
 // Modifiers sharing a label and end week (one decision's effects) show as one row.
 export function groupEffects(s) {
   const out = new Map();
   for (const m of s.modifiers ?? []) {
     if (!(m.untilWeek > s.week)) continue;
     const k = `${m.label}|${m.untilWeek}|${m.source ?? ''}`;
-    if (!out.has(k)) out.set(k, { label: m.label, untilWeek: m.untilWeek, from: EVENTS[m.source]?.title ?? null, parts: [] });
+    if (!out.has(k)) out.set(k, { label: m.label, untilWeek: m.untilWeek, from: sourceTitle(s, m.source), parts: [] });
     out.get(k).parts.push(m);
   }
   return [...out.values()].slice(0, 4);
