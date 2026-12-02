@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { gateWords } from './officeGate.js';
+import { gateWords, unmetGates } from './officeGate.js';
 import { OFFICE_STAGES } from '../data/office.js';
 import { officeGateReason } from '../sim/products.js';
 
@@ -35,6 +35,22 @@ it('after savings count, says how far each way is', () => {
 
 it('words an era start by company week', () => {
   expect(words(game({ cash: 709000, founding: { startEra: 'agents' } }))).toContain('counts from company week 135 (in 31 weeks)');
+});
+
+it('lists every unmet requirement at once, in the sim\'s words', () => {
+  const lines = unmetGates(game({ week: 80, stats: { launches: 0 }, staff: [{}, {}], brand: 5, products: [] }), floor);
+  expect(lines).toEqual([
+    'Available from 2021 · Q1 · Wk 1 (in 24 weeks).',
+    'Needs 2 launches',
+    'Needs 6 people',
+    'Needs brand 15',
+    'Needs $250K MRR (you have $0), or $450K in the bank from 2021 · Q3 · Wk 32 (you have $0).',
+  ]);
+});
+
+it('lists only what is still missing, and nothing for an open gate', () => {
+  expect(unmetGates(game({ staff: [{}, {}], products: [{ id: 'a', mrr: 300000 }] }), floor)).toEqual(['Needs 6 people']);
+  expect(unmetGates(game({ products: [{ id: 'a', mrr: 300000 }] }), floor)).toEqual([]);
 });
 
 it('leaves open gates and every other reason as the sim worded them', () => {

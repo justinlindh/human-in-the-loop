@@ -74,6 +74,20 @@ it('a cash-positive company still sees a runway when a repayment would sink it',
   expect(root.querySelector('.chip.cash .sub').textContent).toBe(`${want} wk runway`);
 });
 
+it('the runway row on NEEDS YOU opens the money breakdown, not Reports', () => {
+  const s = game(1);
+  s.cash = Math.round(-weeklyNet(s) * 3);
+  const opened = { money: 0, menu: [] };
+  const root = document.createElement('div');
+  document.body.append(root);
+  const hud = createHud({ root, controls: { getSpeed: () => 1 }, ui: { open: (...a) => opened.menu.push(a), openMoney: () => { opened.money++; }, setSpeed() {} } });
+  root.append(hud.el);
+  hud.update(s);
+  const row = [...root.querySelectorAll('.need')].find((n) => n.textContent.includes('of cash left'));
+  row.click();
+  expect(opened).toEqual({ money: 1, menu: [] });
+});
+
 it('no scheduled cash adds no rows', () => {
   const s = game(1);
   s.scheduled = [];

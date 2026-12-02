@@ -98,9 +98,9 @@ function businessWarnings(s) {
   const sig = needsSignals(s);
   const out = [];
   if (s.cash < 0) {
-    out.push({ key: 'cash', icon: 'money', urgent: true, text: sig.redWeeksLeft == null ? 'Cash is in the red' : `${weeks(sig.redWeeksLeft)} in the red left`, go: ['reports'] });
+    out.push({ key: 'cash', icon: 'money', urgent: true, text: sig.redWeeksLeft == null ? 'Cash is in the red' : `${weeks(sig.redWeeksLeft)} in the red left`, go: ['money'] });
   } else if (sig.lowRunway) {
-    out.push({ key: 'runway', icon: 'money', urgent: true, text: sig.runwayWeeks ? `${weeks(sig.runwayWeeks)} of cash left` : 'Under a week of cash left', go: ['reports'] });
+    out.push({ key: 'runway', icon: 'money', urgent: true, text: sig.runwayWeeks ? `${weeks(sig.runwayWeeks)} of cash left` : 'Under a week of cash left', go: ['money'] });
   }
   // A boxed product with buyers and no stock: the three order buttons sit on the row.
   for (const id of sig.outOfStock ?? []) {
@@ -309,7 +309,7 @@ export function createHud({ root, controls, ui }) {
           // An item can carry a one-tap fix next to it (e.g. time off for someone exhausted).
           const quick = n.quick ? h('button.btn.small.go.nquick', { onclick: (e) => { e.stopPropagation(); ui.act?.(n.quick.action); } }, n.quick.label) : null;
           const later = n.later ? h('button.btn.small.nquick', { onclick: (e) => { e.stopPropagation(); n.later.run(); traySig = ''; } }, n.later.label) : null;
-          const needRow = h('div.needrow', null, h(`button.need${n.urgent ? '.urgent' : ''}`, { onclick: () => ui.open(...n.go), title: 'Click to fix' },
+          const needRow = h('div.needrow', null, h(`button.need${n.urgent ? '.urgent' : ''}`, { onclick: () => (n.go[0] === 'money' ? ui.openMoney?.() : ui.open(...n.go)), title: 'Click to fix' },
             icon(n.icon, { size: 14 }), h('span', { text: n.text }), h('span.go', { text: '›' })), quick, later);
           needRow.dataset.needKey = n.key ?? '';
           const product = n.orders ? s.products.find((p) => p.id === n.orders) : null;

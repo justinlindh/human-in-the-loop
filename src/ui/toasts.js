@@ -22,6 +22,12 @@ const ANSWER_MS = 4000;
 const TONE_RANK = { bad: 3, warn: 2, good: 1, info: 0 };
 // A sim warning that can go out of date while it waits: the condition under which it still holds.
 export const toastCondition = (text, getState) => (text.startsWith('Cash is negative.') ? () => getState().cash < 0 : undefined);
+const isSevere = (t) => TONE_RANK[t.tone] >= TONE_RANK.warn;
+// The toast to drop when the stack is full: the oldest of the least severe, never a fresh answer to a tap.
+export function leastWorth(live, now) {
+  const rank = (t) => TONE_RANK[t.tone] + (t.answer && now - t.at < ANSWER_MS ? 10 : 0);
+  return live.reduce((a, t) => (rank(t) < rank(a) ? t : a));
+}
 // The toast a panel's dock shows: the most severe live one (newest among equals), except that a toast
 // answering the player's own action (a refusal's reason) outranks any severity for a few seconds.
 export function dockTop(live, now) {
@@ -265,6 +271,18 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     for (const t of live.filter(gone)) remove(t);
   }
 
+  // A warning or bad toast goes at the top of the stack, below any other warnings already there; the rest
+  // arrive at the bottom, so a burst of news never buries the one that needs a decision.
+  function place(t) {
+    if (isSevere(t)) {
+      for (const c of el.children) {
+        const o = live.find((x) => String(x.id) === c.dataset.toastId);
+        if (o && o !== t && !isSevere(o)) { el.insertBefore(t.node, c); return; }
+      }
+    }
+    el.insertBefore(t.node, moreChip);
+  }
+
   function show(text, tone = 'info', { action, glyph, person, player, timed, stillTrue } = {}, at = pnow()) {
     if (!text || gone({ stillTrue })) return;
     if (!mayShow({ player })) { carriedTag = curTag; push(text, tone, { action, glyph, person, stillTrue }); return; }
@@ -283,8 +301,8 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     live.push(t);
     arm(t, LIFE[t.tone]);
     if (dock) renderDock();
-    else { t.node = node(t, 'toast'); el.insertBefore(t.node, moreChip); markCut(t.node); }
-    while (live.length > maxVisible()) remove(live[0]);
+    else { t.node = node(t, 'toast'); place(t); markCut(t.node); }
+    while (live.length > maxVisible()) remove(leastWorth(live, pnow()));
   }
 
   // Pass a panel's strip element to dock there, or null to go back to the corner stack.
@@ -293,7 +311,7 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     dock = d;
     for (const t of live) if (t.node) { t.node.remove(); t.node = null; }
     if (dock) renderDock();
-    else for (const t of live) { t.node = node(t, 'toast'); t.node.classList.add('still'); el.insertBefore(t.node, moreChip); markCut(t.node); }
+    else for (const t of live) { t.node = node(t, 'toast'); t.node.classList.add('still'); place(t); markCut(t.node); }
     refreshMore();
   }
 

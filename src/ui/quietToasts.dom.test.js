@@ -126,7 +126,7 @@ describe('toasts under quietToasts', () => {
     pTick(1);
     toasts.push('Production is down', 'bad');
     toasts.push('Not enough cash to hire', 'warn', { player: true });
-    expect(texts()).toEqual(['Goal complete: Launch it', 'Production is down', 'Not enough cash to hire']);
+    expect(texts()).toEqual(['Production is down', 'Not enough cash to hire', 'Goal complete: Launch it']);
   });
 
   it('keeps a warning in the 15 s queue, where today it shows at once', () => {
