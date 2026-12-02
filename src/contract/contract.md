@@ -106,7 +106,7 @@ Product = {
 { type: 'launch', productId, boxed, orderPending, prevScore, dropReason }   // boxed and orderPending: see "Boxed economy (#2066)"
                                           // emitted for a first launch and for each shipped update. prevScore: the product's score before an update, null on a first launch;
                                           // dropReason: on an update that scored below prevScore, a short lower-case phrase naming the main cause ("one junior on it"), else null.
-                                          // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>: <dropReason>." on a drop (tone 'info'),
+                                          // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>: <dropReason>." on a drop (tone 'warn' for a drop of 0.5 or more, 'info' for a smaller one),
                                           // and "<name> v<n> shipped. Reviews average <score>." otherwise (tone 'good'); ui reads both fields, never parses the toast
 { type: 'deal', productId, customer, customers, mrr, week, sellerId, first, notable }
                                           // the sales team won customers on a product this week. customer: a parody company name; customers: how many;
