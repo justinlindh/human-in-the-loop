@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { packChoices, defaultPacks, packsSummary, packUnlockToast } from './packs.js';
+import { packChoices, defaultPacks, packsSummary, packUnlockToast, featUnlock } from './packs.js';
 import { recordFeat, UNLOCKS_KEY } from '../save/unlocks.js';
 import { PACKS, FEATS } from '../data/packs.js';
 
@@ -44,5 +44,21 @@ describe('the unlock toast', () => {
     expect(packUnlockToast(recordFeat(storage, 'outlasted_rival'))).toBe('Unlocked for your next company: Rival Trophies');
     expect(packUnlockToast(recordFeat(storage, 'outlasted_rival'))).toBeNull();
     expect(packUnlockToast(recordFeat(storage, 'no_such_feat'))).toBeNull();
+  });
+});
+
+describe('what a feat does for the player', () => {
+  it('toasts and sounds the sting once, when the pack newly unlocks', () => {
+    const storage = memory();
+    expect(featUnlock(storage, 'restored_from_backup')).toEqual({ text: 'Unlocked for your next company: Incident Room', sound: 'packUnlocked' });
+  });
+
+  it('shows and plays nothing for a feat whose pack is already unlocked, an unknown feat or a refusing storage', () => {
+    const storage = memory();
+    featUnlock(storage, 'restored_from_backup');
+    expect(featUnlock(storage, 'restored_from_backup')).toBeNull();
+    expect(featUnlock(storage, 'no_such_feat')).toBeNull();
+    const refusing = { getItem: () => null, setItem: () => { throw new Error('blocked'); }, removeItem: () => {} };
+    expect(featUnlock(refusing, 'outlasted_rival')).toBeNull();
   });
 });

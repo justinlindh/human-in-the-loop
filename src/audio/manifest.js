@@ -194,7 +194,6 @@ export const ON_EVENT = {
   gameOver: (e, s) => (s?.gameOver?.won ? 'stinger.win' : 'stinger.gameover'),
   era: (e) => ERA_SOUNDS[e.eraId ?? e.era]?.stinger ?? 'stinger.era',
   unlock: 'ui.unlock',
-  featEarned: 'stinger.feat',
   goal: 'ui.goal',
   // A music night plays its genre's track (in the director); the other rewards get their sting.
   incentive: (e) => (e.reward === 'waffle_party' ? 'stinger.waffle' : e.reward === 'music_night' ? null : 'sfx.reward'),
@@ -204,6 +203,8 @@ export const ON_EVENT = {
 export const UI_CUES = {
   move: 'sfx.move', click: 'ui.click', open: 'ui.open', close: 'ui.close', confirm: 'ui.confirm', error: 'ui.error', coin: 'ui.coin',
   blip: 'ui.blip', decision: 'ui.decision', fanfare: 'stinger.win', gameover: 'stinger.gameover', award: 'sfx.award',
+  // The interface plays this when a feat newly unlocks a theme pack (not for every feat the sim reports).
+  packUnlocked: 'stinger.feat',
 };
 
 // One bed per era. bpm sets the bar length for quantized crossfades; the key picks the placeholder chords.

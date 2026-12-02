@@ -302,8 +302,11 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
       return out;
     },
 
-    // A UI 'hitl:sfx' name.
-    cue(name, t) { return playCue(UI_CUES[name] ?? name, t); },
+    // A UI 'hitl:sfx' name. A cue that follows stingers waits for any still sounding, as it does from events().
+    cue(name, t) {
+      const id = UI_CUES[name] ?? name;
+      return playCue(id, AFTER_STINGERS.has(id) ? Math.max(t, stingerEnd) : t);
+    },
 
     // The renderer staged someone using a perk prop.
     prop(itemId, t) { return PROP_CUES[itemId] ? playCue(PROP_CUES[itemId], t) : []; },

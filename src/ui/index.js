@@ -42,8 +42,7 @@ import { openRecap } from './recap.js';
 import { toastUnlocks } from '../sim/unlocks.js';
 import { goalText } from '../sim/goals.js';
 import { createCallGrid } from './callgrid.js';
-import { recordFeat } from '../save/unlocks.js';
-import { packUnlockToast } from './packs.js';
+import { featUnlock } from './packs.js';
 import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
 import { createMomentCaptions } from './moments.js';
@@ -614,8 +613,12 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'featEarned': {
           // A feat earned in this run unlocks a pack for the next companies; the record says whether it is new.
-          const text = packUnlockToast(recordFeat(undefined, e.featId));
-          if (text) { toasts.push(text, 'good'); sfx('coin'); }
+          const unlock = featUnlock(undefined, e.featId);
+          if (unlock) {
+            toasts.push(unlock.text, 'good');
+            // After this batch reaches the audio director, so the sting waits for any stinger the batch starts.
+            queueMicrotask(() => sfx(unlock.sound));
+          }
           break;
         }
         case 'goal': {

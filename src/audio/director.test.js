@@ -443,19 +443,22 @@ describe('audio director', () => {
     expect(CUES['sfx.sales_register']).toBeUndefined();
   });
 
-  it('plays the feat unlock sting at once on its own, and after any stinger still sounding', () => {
+  it('plays the feat unlock sting only when the interface asks for it, after any stinger still sounding', () => {
     const feat = { type: 'featEarned', featId: 'outlasted_rival' };
     const sting = (cmds) => cmds.find((c) => c.cue === 'stinger.feat');
-    expect(sting(createDirector().events([feat], state(), 10))).toMatchObject({ at: 10, file: 'stingers/feat', duck: 'stinger' });
-    // The same batch, listed before the era arrival that earns it.
-    const batch = createDirector().events([{ ...feat, featId: 'boxed_to_dotcom' }, { type: 'era', eraId: 'dotcom' }], state(), 10);
-    expect(sting(batch).at).toBeCloseTo(10 + ASSETS.stingers.era_dotcom.duration);
-    // A later batch, while a launch stinger is still sounding, and one after it has finished.
+    // The sim's featEarned alone is silent: the interface decides whether a pack newly unlocked.
+    expect(sting(createDirector().events([feat], state(), 10))).toBeUndefined();
+    expect(sting(createDirector().cue('packUnlocked', 10))).toMatchObject({ at: 10, file: 'stingers/feat', duck: 'stinger' });
+    // The same batch as the era arrival that earns it: the era stinger first, then the sting.
+    const batch = createDirector();
+    batch.events([{ ...feat, featId: 'boxed_to_dotcom' }, { type: 'era', eraId: 'dotcom' }], state(), 10);
+    expect(sting(batch.cue('packUnlocked', 10)).at).toBeCloseTo(10 + ASSETS.stingers.era_dotcom.duration);
+    // A later cue, while a launch stinger is still sounding, and one after it has finished.
     const d = createDirector();
     d.events([{ type: 'launch', productId: 'p1' }], state(), 10);
-    expect(sting(d.events([feat], state(), 11)).at).toBeCloseTo(10 + ASSETS.stingers.launch.duration);
-    expect(sting(d.events([feat], state(), 60)).at).toBe(60);
-    expect(sting(createDirector({ quality: 'low' }).events([feat], state(), 10))).toBeTruthy();
+    expect(sting(d.cue('packUnlocked', 11)).at).toBeCloseTo(10 + ASSETS.stingers.launch.duration);
+    expect(sting(d.cue('packUnlocked', 60)).at).toBe(60);
+    expect(sting(createDirector({ quality: 'low' }).cue('packUnlocked', 10))).toBeTruthy();
   });
 
   it('a boxed sale plays its own sound in every era, and eras without a bell fall back to the handbell', () => {
