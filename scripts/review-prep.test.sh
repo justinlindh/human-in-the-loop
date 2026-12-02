@@ -86,6 +86,10 @@ echo m >"$r/m"; g -C "$r" add -A; g -C "$r" commit -qm "main moves"; g -C "$r" p
 cat >"$tmp/bin/gh" <<F
 #!/usr/bin/env bash
 # --done's lookups: the PR's state, and the heads its verdict reviews judged ($tmp/verdicts; a missing file fails the call).
+# Like gh, they name the repository from the directory they run in, and fail outside a checkout of it.
+case "\$*" in
+  *"--json state"*|"api repos/{owner}/{repo}/pulls/9/reviews"*) case "\$PWD" in "$r"*) ;; *) echo "gh: not a git repository" >&2; exit 1 ;; esac ;;
+esac
 case "\$*" in
   *"--json state"*) cat "$tmp/state"; exit 0 ;;
   "api repos/{owner}/{repo}/pulls/9/reviews"*) cat "$tmp/verdicts" || exit 1; exit 0 ;;
@@ -124,7 +128,7 @@ rp --json --merged; [ $rc -eq 1 ] && ! jq -e . <<<"$out" >/dev/null 2>&1 || fail
 # --done: while the PR is open the checkouts stay until a verdict is posted on the head they are at.
 stays() { [ $rc -eq 1 ] && grep -q 'no verdict is posted' <<<"$out" && [ -d "$tmp/wt/review-9" ] && [ -d "$tmp/wt/review-9-base" ]; }
 echo OPEN >"$tmp/state"; rm -f "$tmp/verdicts"; rp --base
-rp --done; stays || fail "--done keeps the checkouts when the reviews can't be read: $rc $out"
+rp --done; [ $rc -eq 1 ] && grep -q "can't read #9's reviews" <<<"$out" && ! grep -q 'no verdict is posted' <<<"$out" && [ -d "$tmp/wt/review-9" ] || fail "--done keeps the checkouts and says the reviews can't be read, not that no verdict is posted: $rc $out"
 : >"$tmp/verdicts"
 rp --done; stays || fail "--done keeps the checkouts when no verdict is posted: $rc $out"
 printf '%s\n' "$first" >"$tmp/verdicts"
@@ -132,6 +136,15 @@ rp --done; stays || fail "--done keeps the checkouts when the verdict is on anot
 rp --done --force; [ $rc -eq 0 ] && [ ! -d "$tmp/wt/review-9" ] && [ ! -d "$tmp/wt/review-9-base" ] || fail "--done --force removes them anyway: $rc $out"
 rp --base; printf '%s\n%s\n' "$first" "$head" >"$tmp/verdicts"
 rp --done; [ $rc -eq 0 ] && [ ! -d "$tmp/wt/review-9" ] && [ ! -d "$tmp/wt/review-9-base" ] || fail "--done removes the checkouts once a verdict is on their head: $rc $out"
+# Run from outside any checkout, gh has no repository of its own: the lookups still go through this one.
+rp --base; printf '%s\n' "$head" >"$tmp/verdicts"
+out="$(cd "$tmp" && PATH="$tmp/bin:$PATH" bash "$r/scripts/review-prep.sh" 9 --dir "$tmp/wt" --done 2>&1)"; rc=$?
+[ $rc -eq 0 ] && [ ! -d "$tmp/wt/review-9" ] && [ ! -d "$tmp/wt/review-9-base" ] || fail "--done from outside a checkout finds the verdict: $rc $out"
+rp --base; rm -f "$tmp/verdicts"
+out="$(cd "$tmp" && PATH="$tmp/bin:$PATH" bash "$r/scripts/review-prep.sh" 9 --dir "$tmp/wt" --done 2>&1)"; rc=$?
+[ $rc -eq 1 ] && [ -d "$tmp/wt/review-9" ] && grep -q "can't read" <<<"$out" || fail "--done from outside a checkout with the lookup failing says so and keeps them: $rc $out"
+# --force is for --done only.
+rp --force; [ $rc -eq 2 ] && grep -q '^usage:' <<<"$out" && [ -d "$tmp/wt/review-9" ] || fail "--force without --done is a usage error: $rc $out"
 rp --base --merged --head-at "${first:0:7}" >/dev/null; rm -f "$tmp/verdicts"; echo MERGED >"$tmp/state"
 rp --done; [ $rc -eq 0 ] && [ ! -d "$tmp/wt/review-9" ] && ! ls "$tmp/wt" | grep -q 'review-9' || fail "--done on a merged PR needs no verdict: $rc $out $(ls "$tmp/wt")"
 
