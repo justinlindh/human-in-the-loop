@@ -21,8 +21,10 @@ export const newInventory = () => ({
 export const awaitingFirstOrder = (p) => !!p.boxed && !p.boxed.stock && !p.boxed.delivered && !p.boxed.deliveries.length;
 
 // The launch event for a new product or version: boxed when it sells from stock, orderPending while it waits on
-// its first order (the launch card then offers the order buttons).
-export const launchEvent = (p) => ({ type: 'launch', productId: p.id, boxed: !!p.boxed, orderPending: awaitingFirstOrder(p) });
+// its first order (the launch card then offers the order buttons). An update passes the score before it shipped
+// and, when it scored lower, the main reason why (see dropReason in projects.js).
+export const launchEvent = (p, { prevScore = null, dropReason = null } = {}) =>
+  ({ type: 'launch', productId: p.id, boxed: !!p.boxed, orderPending: awaitingFirstOrder(p), prevScore, dropReason });
 
 // Live boxed products sold out with buyers still asking and nothing on the way (NEEDS YOU lists them).
 export const outOfStock = (state) => state.products
