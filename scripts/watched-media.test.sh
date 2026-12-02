@@ -7,20 +7,22 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 mkdir -p "$tmp/bin"
 # gh pr view prints the PR the case wrote to $tmp/pr.json (or its head for --jq .headRefOid); gh pr
-# review saves the posted body; gh api answers with nothing.
+# review saves the posted body; gh api lists the PR's files as the API does (filename and status, a
+# file's status being "modified" unless the case says otherwise) through the --jq filter it is given.
 cat >"$tmp/bin/gh" <<EOF
 #!/usr/bin/env bash
 case "\$1 \$2" in
   "pr view") case "\$*" in *headRefOid*) echo abcdef0123456789 ;; *) cat "$tmp/pr.json" ;; esac ;;
-  "api repos/{owner}/{repo}/pulls/9/files") jq -r '.files[].path' "$tmp/pr.json" ;;
+  "api repos/"*"/pulls/9/files") f=.; while [ \$# -gt 0 ]; do [ "\$1" = --jq ] && f="\$2"; shift; done
+    jq -c '.files | map({ filename: .path, status: (.status // "modified") })' "$tmp/pr.json" | jq -r "\$f" ;;
   "pr review") while [ \$# -gt 0 ]; do [ "\$1" = --body-file ] && cp "\$2" "$tmp/posted"; shift; done ;;
 esac
 exit 0
 EOF
 chmod +x "$tmp/bin/gh"
-pr() { # <files as a JSON array> <body> [<comment author> <comment body>]
+pr() { # <files as a JSON array of paths, or of { path, status } objects> <body> [<comment author> <comment body>]
   jq -n --argjson f "$1" --arg b "$2" --arg a "${3:-}" --arg c "${4:-}" \
-    '{ body: $b, files: ($f | map({ path: . })), comments: (if $a == "" then [] else [{ author: { login: $a }, body: $c }] end) }' >"$tmp/pr.json"
+    '{ body: $b, files: ($f | map(if type == "string" then { path: . } else . end)), comments: (if $a == "" then [] else [{ author: { login: $a }, body: $c }] end) }' >"$tmp/pr.json"
 }
 check() { PATH="$tmp/bin:$PATH" bash "$HERE/lib/watched-media.sh" 9 "$@"; }
 url() { echo "![x](https://github.com/o/r/blob/pr-media/pr-9/$1?raw=true)"; }
@@ -72,6 +74,24 @@ site() { echo "![x](https://github.com/o/r/blob/pr-media/site-9/$1?raw=true)"; }
 pr '["index.html"]' "$(site gal-sheet.png)"
 out="$(check)"; [ $? -eq 1 ] && grep -q gal-sheet.png <<<"$out" || fail "site-repo media counts: $out"
 out="$(check --watched gal-sheet.png)"; [ $? -eq 0 ] || fail "site-repo media watched: $out"
+
+# A PR in the site repository (--repo) commits its stills: what it adds or changes is its media, what it
+# removes is not, and the game repo's own committed images are not counted.
+SITE=justinlindh/humanintheloopgame-site
+files='[{"path":"changelog/entries.json"},{"path":"changelog/media/d/a.webp","status":"added"},{"path":"changelog/media/d/b.png","status":"modified"},{"path":"changelog/media/d/old.webp","status":"removed"}]'
+pr "$files" 'The changelog entry for the day.'
+out="$(check --repo $SITE)"; [ $? -eq 1 ] && grep -q a.webp <<<"$out" && grep -q b.png <<<"$out" && ! grep -q old.webp <<<"$out" || fail "a site PR's committed media is its media, a removed file is not: $out"
+out="$(check --repo $SITE --watched a.webp --watched b.png)"; [ $? -eq 0 ] || fail "a site PR's committed media watched: $out"
+out="$(check --repo $SITE --watched a.webp)"; [ $? -eq 1 ] && grep -q b.png <<<"$out" && ! grep -q a.webp <<<"$out" || fail "one committed still left unwatched: $out"
+out="$(check --repo $SITE --watched a.webp --watched b.png --watched old.webp)"; [ $? -eq 1 ] && grep -q 'no media named' <<<"$out" && grep -q old.webp <<<"$out" || fail "a removed file cannot be named as watched: $out"
+out="$(check --repo $SITE --watched 'https://site/changelog/media/d/a.webp' --watched b.png)"; [ $? -eq 0 ] || fail "a committed still named by a path: $out"
+out="$(check)"; [ $? -eq 0 ] || fail "without --repo a PR's committed images are not its media: $out"
+out="$(check --repo justinlindh/human-in-the-loop)"; [ $? -eq 0 ] || fail "the game repo named by --repo still has no committed media: $out"
+pr "$files" "$(site c.png)"
+out="$(check --repo $SITE --watched a.webp --watched b.png)"; [ $? -eq 1 ] && grep -q c.png <<<"$out" || fail "committed and pr-media stills are both its media: $out"
+out="$(check --repo $SITE --watched a.webp --watched b.png --watched c.png)"; [ $? -eq 0 ] || fail "committed and pr-media stills all watched: $out"
+pr '["changelog/entries.json","changelog/media/d/new.webp"]' 'The changelog entry for the day.'
+out="$(check --repo $SITE --code-only 'copy only')"; [ $? -eq 0 ] || fail "--code-only still lets a site PR through: $out"
 pr '["src/ui/a.js"]' "$(url first.png) $(url first-v2.png)"
 out="$(check --watched first-v2.png --superseded first.png)"; [ $? -eq 0 ] || fail "--superseded covers a replaced file: $out"
 out="$(check --watched first-v2.png --superseded gone.png)"; [ $? -eq 1 ] && grep -q gone.png <<<"$out" || fail "--superseded names a file on the PR: $out"
@@ -95,6 +115,10 @@ pr '["src/ui/a.js"]' "$(url after.png) $(url before.png)"
 out="$(verdict pass "$tmp/body" --watched after.png --superseded before.png)"
 [ $? -eq 0 ] && grep -qx 'Not watched, superseded: before.png' "$tmp/posted" || fail "review-verdict lists superseded media apart: $out"
 out="$(verdict changes "$tmp/body")"; [ $? -eq 0 ] && [ -f "$tmp/posted" ] || fail "changes needs no media: $out"
+pr '["changelog/entries.json","changelog/media/d/a.webp","changelog/media/d/b.webp"]' 'The changelog entry for the day.'
+out="$(verdict pass "$tmp/body" --repo $SITE)"; [ $? -eq 1 ] && [ ! -f "$tmp/posted" ] && grep -q 'a.webp' <<<"$out" || fail "review-verdict refuses a site pass that watched none of its committed stills: $out"
+out="$(verdict pass "$tmp/body" --repo $SITE --watched a.webp --watched b.webp)"
+[ $? -eq 0 ] && grep -qx 'Watched: a.webp, b.webp' "$tmp/posted" || fail "review-verdict lists a site PR's committed stills as watched: $out"
 
 [ $fails -eq 0 ] && echo "watched-media: all cases pass"
 exit $fails
