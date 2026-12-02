@@ -358,7 +358,7 @@ describe('founding', () => {
   it('founders come from their archetypes', () => {
     for (const [a, b] of [['hustler', 'seller'], ['operator', 'researcher'], ['designer', 'engineer']]) {
       const s = createGame({ seed: 4, founders: [a, b], funding: 'family', logoColor: '#123456', tagline: 'We do things' });
-      expect(s.founding).toEqual({ founders: [a, b], funding: 'family', logoColor: '#123456', tagline: 'We do things' });
+      expect(s.founding).toEqual({ founders: [a, b], funding: 'family', logoColor: '#123456', tagline: 'We do things', packs: ['cubicle_classics', 'incubator_season'] });
       expect(s.staff.map((p) => p.role)).toEqual([ARCHETYPES[a].role, ARCHETYPES[b].role]);
       expect(s.staff.map((p) => p.traits)).toEqual([[ARCHETYPES[a].trait], [ARCHETYPES[b].trait]]);
       expect(s.staff.every((p) => p.founder && p.archetype)).toBe(true);

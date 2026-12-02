@@ -25,6 +25,7 @@ import { preinternetChoiceReason } from './boxed.js';
 import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency } from './asks.js';
 import { sensibleValue, founderCall } from './value.js';
 import { periodAllows, periodText } from '../data/period-content.js';
+import { packAllows } from './packs.js';
 
 // What attackers ask for: sized to the company's cash and revenue, between a floor and a cap, and never
 // more than a share of the cash in hand, so paying hurts without ending a careful company.
@@ -125,7 +126,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   const { state } = ctx;
   const ev = EVENTS[eventId];
   if (!ev || !ev.choices) return false;
-  if (!periodAllows(state, 'events', eventId)) return false;
+  if (!periodAllows(state, 'events', eventId) || !packAllows(state, eventId)) return false;
   if (ev.eras && !ev.eras.includes(currentEra(state).id)) return false;
   if (!decisionGateOpen(state, eventId)) return false;
   // A decision with `fits` is dropped, not queued, once it no longer applies (a queued card can come due late).
@@ -245,8 +246,9 @@ export function helpers(state) {
 const eventText = (state, ev) => [ev.title, ev.text, ev.chat ?? '', ...(ev.choices ?? []).flatMap((c) => [c.label, c.hint, c.outcome ?? ''])]
   .map((text) => periodText(state, text)).join(' ');
 
-// An event fits the era if it names the era explicitly, or names none and its text fits.
-export const eventFitsEra = (state, ev) => periodAllows(state, 'events', ev.id)
+// An event fits the era if it names the era explicitly, or names none and its text fits. An event of a pack
+// the company was founded without fits no era.
+export const eventFitsEra = (state, ev) => periodAllows(state, 'events', ev.id) && packAllows(state, ev.id)
   && (ev.eras ? ev.eras.includes(currentEra(state).id) : eraOnlyAllowsText(state, eventText(state, ev)));
 
 export function eligibleEvents(state) {

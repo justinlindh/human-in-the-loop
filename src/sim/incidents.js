@@ -22,6 +22,7 @@ import { lockedReason } from './unlocks.js';
 import { bumpDebt } from './debt.js';
 import { itemBonus } from './bonus.js';
 import { nocCatch, nocRoll, nocMisread } from './noc.js';
+import { warRoomLine, outageRecovered } from './packs.js';
 export { responding } from './responders.js';
 
 const ROGUE_KINDS = {
@@ -133,6 +134,7 @@ export function startOutage(ctx, { productId, kind, severity, cost = { cash: 0, 
   noteWorstOutage(state, p);
   state.flags.outageRescueAsked = false;
   ctx.emit({ type: 'toast', text: `${p?.name ?? 'A product'} is down.${state.outage.unrecoverable ? ' Nobody knows how to fix it.' : ''}`, tone: 'bad' });
+  warRoomLine(ctx);
   askForRescue(ctx);
 }
 
@@ -167,6 +169,7 @@ export function clearOutage(ctx, how) {
     helped.push('Blameless culture: every engineer learned from it');
   } else for (const e of engineers) e.meaning = Math.max(0, e.meaning - 5);
   ctx.emit({ type: 'toast', text: `${p?.name ?? 'The product'} is back up${how}.`, tone: 'good' });
+  outageRecovered(ctx, o);
   closeOutage(ctx, o, helped, hurt);
 }
 

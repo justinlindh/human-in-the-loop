@@ -173,7 +173,8 @@ export const SAY_SOLO_LINES = {
 export const JOKES = [
   {
     // Ends in the tabs_or_spaces decision, raised the week after the last beat, with {a} as its subject.
-    id: 'joke_tabs_spaces', stream: 'chat', channel: 'general', then: 'tabs_or_spaces',
+    // Part of the Incubator Season pack: a company founded without it never carries this joke.
+    id: 'joke_tabs_spaces', stream: 'chat', channel: 'general', then: 'tabs_or_spaces', pack: 'incubator_season',
     cast: { a: 'engineer', b: 'engineer' },
     beats: [
       [

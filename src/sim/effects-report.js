@@ -70,6 +70,7 @@ const SPECIAL = {
   clearOutage: () => 'the outage clears',
   postmortem: () => `responders off their work ${B.postmortemWeeks} more week(s); tech debt -${B.postmortemDebt}; responders' knowledge +${B.postmortemKnowledge}; responders' meaning -${B.postmortemMeaning} unless Blameless Postmortems`,
   ransom: () => 'you pay the ransom',
+  backupRestore: () => 'you restore from backups (with recovery, earns the Incident Room pack)',
   rivalMerge: () => 'you buy the rival (priced by its strength)',
   rivalFate: (v) => `the rival ${v === 'dead' ? 'shuts down' : v}`,
   agentAudit: () => `an agent audit: ${B.agentAuditWeeks} weeks of agent spend, rogue risk -${Math.round(B.agentAuditRogueRelief * 100)}% for 52 weeks`,

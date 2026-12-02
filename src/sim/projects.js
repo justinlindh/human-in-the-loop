@@ -10,6 +10,8 @@ import { TRENDS } from '../data/trends.js';
 import { PRESS, REVIEW_QUOTES, AI_REVIEW_QUOTES } from '../data/press.js';
 import { CATEGORIES } from '../data/categories.js';
 import { RESEARCH, RESEARCH_ANNOUNCE } from '../data/research.js';
+import { PACK_COPY } from '../data/packs.js';
+import { packOn } from './packs.js';
 import { ANGLES } from '../data/angles.js';
 import { lockedReason } from './unlocks.js';
 import { eraAtLeast, eraIndex } from './eras.js';
@@ -263,7 +265,10 @@ function complete(ctx, j) {
     state.research.done.push(r.id);
     (ctx.happenings ??= {}).research = true;
     ctx.emit({ type: 'toast', text: `${r.name} is live. ${r.desc}`, tone: 'good' });
-    const announce = RESEARCH_ANNOUNCE[r.id];
+    // A node a pack names keeps its own launch post only while the company has that pack; without it, the
+    // node ships with the line every other node gets.
+    const own = PACK_COPY.research[r.id];
+    const announce = !own || packOn(state, own.pack) ? RESEARCH_ANNOUNCE[r.id] : null;
     if (announce) emitChat(ctx, { channel: 'wins', from: '@launchbot', text: announce, important: true });
     else emitChat(ctx, { channel: 'wins', person: team[0] ?? null, from: team[0]?.name ?? '@buildbot', text: `${r.name} shipped. Internal tools are the best tools.` });
   } else if (j.kind === 'y2k_compliance') {

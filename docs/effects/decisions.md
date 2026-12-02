@@ -569,7 +569,7 @@ cyber · raised by a rule · cooldown 104 weeks · staged: screens_skull
 | Choice | Effects |
 |---|---|
 | Pay the ransom | you pay the ransom |
-| Restore from backups | if know-how is 40 or more: know-how +2; otherwise brand -4, customers -20% |
+| Restore from backups | you restore from backups (with recovery, earns the Incident Room pack); if know-how is 40 or more: know-how +2; otherwise brand -4, customers -20% |
 
 ## Supply chain compromise `supply_chain`
 
