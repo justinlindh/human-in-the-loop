@@ -3,6 +3,7 @@ import { dispatch } from '../../src/sim/index.js';
 import { workSystem } from '../../src/sim/work.js';
 import { projectsSystem, reviewScore } from '../../src/sim/projects.js';
 import { makeCtx } from '../../src/sim/registry.js';
+import { B } from '../../src/sim/balance.js';
 import { game, addStaff } from './helpers.js';
 
 const SEEDS = Array.from({ length: 16 }, (_, i) => i + 1);
@@ -129,5 +130,23 @@ describe('human in the loop', () => {
     const withAuto = band([['engineer', 'senior'], ['designer', 'senior']], { founders: false, category: 'email', angle: 'summarizer', assist: true });
     expect(withAuto.weeks).toBeLessThan(humans.weeks * 0.8);
     expect(withAuto.score).toBeGreaterThan(humans.score - 0.6);
+  });
+});
+
+describe('issue #2176: the neglected-stat penalty is a balance number', () => {
+  it('each starved stat costs B.balancePenalty off the review base', () => {
+    const s = game();
+    const p = { kind: 'new', category: 'notes', angle: 'copilot', size: 'small', pointsNeeded: 400, startedWeek: 0, stats: { features: 400, polish: 0, reliability: 0, novelty: 0 } };
+    const { pulls, starved } = reviewScore(s, p);
+    expect(B.balancePenalty).toBe(0.8);
+    expect(starved).toEqual(['polish', 'reliability']);
+    expect(pulls.balance).toBe(-B.balancePenalty * 2);
+    const was = B.balancePenalty;
+    try {
+      B.balancePenalty = 2;
+      expect(reviewScore(s, p).pulls.balance).toBe(-4);
+    } finally {
+      B.balancePenalty = was;
+    }
   });
 });

@@ -94,7 +94,7 @@ export const B = {
     medium: { points: 1000, cost: 8000, minStage: 0 },
     large: { points: 2400, cost: 25000, minStage: 1 },
   },
-  pointsGrowthPerYear: 0.1, expectationGrowth: 0.1, expectationYearsCap: 5, reviewNoise: 0.9, balancePenaltyBelow: 0.08,
+  pointsGrowthPerYear: 0.1, expectationGrowth: 0.1, expectationYearsCap: 5, reviewNoise: 0.9, balancePenaltyBelow: 0.08, balancePenalty: 0.8,
   qualityBase: 0.5, autoQualityBase: 0.3, autoQualityPerCap: 0.6, autoAssistQuality: 0.9,
   reviewBase: 6.1, reviewScale: 4.1, fitScoreScale: 3.3, reviewsReliabilityBonus: 0.1, updateDropWarn: 0.5,
   migrationPoints: 250, updatePointsMult: 0.3, refactorPoints: 450, craftPoints: 320,
