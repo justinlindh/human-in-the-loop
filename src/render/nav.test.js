@@ -68,4 +68,16 @@ describe('nav.path', () => {
     // No point lies beyond the goal along the walk.
     for (const p of pts) expect(p.x).toBeLessThanOrEqual(to.x + 1e-9);
   });
+
+  it('never steps past a goal tucked between a chair and a box to come back to it', () => {
+    // Three desk sets in a row with two boxes on the floor behind them; the goal sits in the gap
+    // behind the last chair, off its cell row.
+    const desks = [-6, -5, -4].flatMap((x) => [{ x0: x - 0.75, x1: x + 0.75, z0: -4, z1: -3.3 }, { x0: x - 0.3, x1: x + 0.3, z0: -4.6, z1: -4.03 }]);
+    const boxes = [{ x0: -3.419, x1: -2.482, z0: -5.369, z1: -4.631 }, { x0: -5.307, x1: -3.966, z0: -5.449, z1: -5.037 }];
+    const nav = createNav({ W: 15, D: 12 }, [...desks, ...boxes]);
+    const to = { x: -3.87, z: -4.9 };
+    const pts = nav.path({ x: -7.04, z: -4.54 }, to);
+    expect(pts.at(-1)).toEqual(to);
+    for (const p of pts) expect(p.x).toBeLessThanOrEqual(to.x + 1e-9);
+  });
 });

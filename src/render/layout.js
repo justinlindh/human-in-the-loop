@@ -401,7 +401,7 @@ export function createNav(L, obstacles, cell = 0.35) {
     const plain = pts.slice();
     roomier(pts);
     if (cells.length && leastRoom(pts) < HEAD_ROOM) {
-      const better = viaEndCells(plain, cells[0], cells.at(-1), leastRoom(pts));
+      const better = viaEndCells(plain, cells[0], cells.at(-1), pts);
       if (better) pts.splice(0, pts.length, ...better);
     }
     return pts;
@@ -482,18 +482,26 @@ export function createNav(L, obstacles, cell = 0.35) {
     for (let j = 1; j < last; j++) shift(j, j);
   }
 
-  // The least room along a walk, leaving out the stretch next to its own start and end.
-  const leastRoom = (pts) => {
+  // The least room along a walk, leaving out the stretch next to its own start and end (`ends`
+  // false measures those too).
+  const leastRoom = (pts, ends = true) => {
+    const skip = ends ? STEP_OFF : 0;
     let d = Infinity;
-    for (let j = 1; j < pts.length; j++) d = Math.min(d, roomAlong(pts[j - 1], pts[j], j === 1 ? STEP_OFF : 0, j === pts.length - 1 ? STEP_OFF : 0));
+    for (let j = 1; j < pts.length; j++) d = Math.min(d, roomAlong(pts[j - 1], pts[j], j === 1 ? skip : 0, j === pts.length - 1 ? skip : 0));
     return d;
+  };
+  // Whether a walk turns back on itself at its second point or its second to last.
+  const turnsBack = (w) => {
+    const back = (a, b, c) => (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z) < -1e-4;
+    return w.length > 2 && (back(w[0], w[1], w[2]) || back(w.at(-3), w.at(-2), w.at(-1)));
   };
   // A walk that starts or ends off its cell's centre runs its first or last leg at a slant, toward
   // whatever is beside it, and a walk whose cells lie in one line is that one leg alone, with no turn
   // for roomier to move. Going by the first cell's centre, the last's, or both puts the stretch
   // between on the cell centres, where roomier can move it. Each added point is the start's or end's
-  // own spot along that stretch, so the walk neither doubles back nor overshoots. The way with the
-  // most room is kept, when it has more than `was`.
+  // own spot along that stretch. The way with the most room is kept when it has more than `was` (the
+  // plain way after roomier), never turns back at either end, and leaves no less room than `was`
+  // next to the start and end, which the measure of room leaves out.
   function viaEndCells(plain, first, lastCell, was) {
     const c0 = center(first % nx, Math.floor(first / nx)), cN = center(lastCell % nx, Math.floor(lastCell / nx));
     const has = (c) => plain.some((p) => Math.abs(p.x - c.x) < 0.02 && Math.abs(p.z - c.z) < 0.02);
@@ -510,11 +518,12 @@ export function createNav(L, obstacles, cell = 0.35) {
     if (head) ways.push([plain[0], ...head, ...plain.slice(1)]);
     if (tail) ways.push([...plain.slice(0, -1), ...tail, plain.at(-1)]);
     if (head && tail) ways.push([plain[0], ...head, ...plain.slice(1, -1), ...tail, plain.at(-1)]);
-    let best = null, bd = was + 0.01;
+    let best = null, bd = leastRoom(was) + 0.01;
+    const whole = leastRoom(was, false) - 0.001;
     for (const w of ways) {
       roomier(w);
       const d = leastRoom(w);
-      if (d > bd) { best = w; bd = d; }
+      if (d > bd && !turnsBack(w) && leastRoom(w, false) >= whole) { best = w; bd = d; }
     }
     return best;
   }
