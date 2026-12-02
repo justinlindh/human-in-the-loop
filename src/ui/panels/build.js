@@ -10,6 +10,7 @@ import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } fr
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
 import { marketSize } from '../../sim/products.js';
+import { categoryOutlook } from '../../sim/market.js';
 import { modelCostPerCustomer } from '../../sim/economy.js';
 import { compatibilityMult } from '../../sim/web2.js';
 import { WEB2_COPY } from '../../data/early-eras.js';
@@ -92,16 +93,20 @@ export function buildPanel(ctx, arg) {
 
     // Category grid
     const catGrid = h('div.tiles.cats');
-    for (const c of CATEGORIES) {
-      const unlocked = s.market.unlockedCategories.includes(c.id);
+    // In an early chapter the grid shows what is open and what the next chapter opens, each locked tile saying
+    // when; from Classic on it is every category, dated by year.
+    for (const { id, unlocked, arrives } of categoryOutlook(s)) {
+      const c = CATEGORIES.find((x) => x.id === id);
+      if (!c) continue;
+      const lockText = /^\d{4}$/.test(arrives) ? `Unlocks in ${arrives}` : `Arrives ${arrives?.charAt(0).toLowerCase()}${arrives?.slice(1)}`;
       const tile = h('button.tile', {
         disabled: !unlocked,
-        title: unlocked ? `${c.name}: ${form.angle === 'boxed' ? `${fmtMoney(B.preinternet.price)}/box` : `$${c.price}/customer/month`}, ${fmtNum(marketSize(s, c.id))} potential customers today${c.compliance ? '. Compliance-heavy.' : ''}` : `Unlocks in ${c.unlockYear}`,
+        title: unlocked ? `${c.name}: ${form.angle === 'boxed' ? `${fmtMoney(B.preinternet.price)}/box` : `$${c.price}/customer/month`}, ${fmtNum(marketSize(s, c.id))} potential customers today${c.compliance ? '. Compliance-heavy.' : ''}` : lockText,
         onclick: () => { form.category = c.id; refreshNew(); },
       },
       h('span.ti', null, icon(unlocked ? `cat.${c.id}` : 'lock')),
       h('span.tn', { text: c.name }),
-      h('span.ts.num', { text: unlocked ? form.angle === 'boxed' ? `${fmtMoney(B.preinternet.price)}/box` : `$${c.price}/mo${s.era.id === 'preinternet' ? ' service' : ''}` : `${c.unlockYear}` }),
+      h('span.ts.num', { text: unlocked ? form.angle === 'boxed' ? `${fmtMoney(B.preinternet.price)}/box` : `$${c.price}/mo${s.era.id === 'preinternet' ? ' service' : ''}` : arrives }),
       c.compliance && unlocked ? h('span.tag', { title: 'Compliance-heavy' }, icon('compliance')) : null,
       unlocked ? trendBadge(trendMult(s, 'category', c.id)) : null);
       toggleClass(tile, 'on', form.category === c.id);
@@ -373,7 +378,8 @@ export function buildPanel(ctx, arg) {
         h('b', null, icon('update'), ' Update a product'),
         h('span.small.muted', { text: 'Makes it fresh again and gets new reviews.' }),
         live.length ? h('div.row', null, updSel.el, h('button.btn.small.blue', { onclick: () => startKind({ kind: 'update', productId: updSel.value }) }, 'Start')) : h('span.faint.small', { text: 'No live products yet.' })),
-      h('div.card.other', null,
+      // Migration is about a vendor's model version: with no live product built on one (the early eras), no card.
+      !live.some((p) => p.model) && !migr.length ? null : h('div.card.other', null,
         h('b', null, icon('migrate'), ' Model migration'),
         h('span.small.muted', { text: 'Vendors deprecate old versions. Skipping a migration hurts health.' }),
         migr.length ? h('div.col', null, ...migr.map((p) => h('div.row', { dataset: p.id === arg?.productId ? { product: p.id } : {} },

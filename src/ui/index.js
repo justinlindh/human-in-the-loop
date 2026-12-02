@@ -316,7 +316,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null) });
   decisionOpen = () => popups.open;
   const gameover = createGameOver({ layer, controls, sfx, act });
-  const tutorial = createTutorial({ layer, sfx, controls, ui });
+  const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
   const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone) });
   watchFullscreen(layer);
   ui.openSettings = () => settings.open();
