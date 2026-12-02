@@ -149,6 +149,8 @@
 .hitl .pnums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4em; }
 .hitl .pnums div { display: flex; flex-direction: column; }
 .hitl .pnums b { font-size: 1.15em; }
+.hitl .stockline { font-weight: 700; margin-top: 0.2em; }
+.hitl .stockline.soldout { color: var(--warn); }
 .hitl .pbars { display: flex; flex-direction: column; gap: 0.2em; }
 .hitl .pbars .pstat { grid-template-columns: 4.5em 1fr 2.4em; font-weight: 600; }
 .hitl .pacts .gpick { max-width: 11em; font-size: 0.85em; }

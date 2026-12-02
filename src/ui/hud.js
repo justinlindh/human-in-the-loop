@@ -13,6 +13,9 @@ import { orderGoals } from './goalOrder.js';
 import { GOALS, ERA, strainOf, STRAIN_WARN, incidentLabel } from './v2content.js';
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
 import { needsSignals } from '../sim/needs.js';
+import { orderRow } from './panels/boxedOrder.js';
+import { boxRevenue } from '../sim/boxed.js';
+import { goalText } from '../sim/goals.js';
 
 export const liveProducts = (s) => s.products.filter((p) => !p.killed);
 export const totalMrr = (s) => liveProducts(s).reduce((a, p) => a + (Number.isFinite(p.mrr) ? p.mrr : 0), 0);
@@ -83,6 +86,11 @@ function businessWarnings(s) {
     out.push({ key: 'cash', icon: 'money', urgent: true, text: sig.redWeeksLeft == null ? 'Cash is in the red' : `${weeks(sig.redWeeksLeft)} in the red left`, go: ['reports'] });
   } else if (sig.lowRunway) {
     out.push({ key: 'runway', icon: 'money', urgent: true, text: sig.runwayWeeks ? `${weeks(sig.runwayWeeks)} of cash left` : 'Under a week of cash left', go: ['reports'] });
+  }
+  // A boxed product with buyers and no stock: the three order buttons sit on the row.
+  for (const id of sig.outOfStock ?? []) {
+    const name = s.products.find((p) => p.id === id)?.name ?? 'A product';
+    out.push({ key: `sold:${id}`, icon: 'warn', urgent: true, text: `${name} sold out`, go: ['reports', { tab: 'inventory' }], orders: id });
   }
   if (sig.noMaintenance) out.push({ key: 'upkeep', icon: 'refresh', text: 'Nobody is on maintenance', go: ['staff'] });
   // Several failing products fold into one line naming the worst.
@@ -168,6 +176,11 @@ export function createHud({ root, controls, ui }) {
   const mrr = h('div.chip.mrr', { title: 'Monthly recurring revenue across live products' },
     h('div.lbl', { text: 'MRR' }), h('div.val', null, mrrVal, mrrTrend), mrrSub);
 
+  // Box sales, a pre-internet product's income: beside Cash, and it stands in for MRR while nothing recurring is live.
+  const boxVal = h('span.num');
+  const boxes = h('div.chip.boxes', { title: 'Net box sales a week, after the retailer', style: { display: 'none' } },
+    h('div.lbl', { text: 'Boxes' }), h('div.val', null, boxVal, h('span.per', { text: '/wk' })));
+
   const teamVal = h('span.num');
   const teamSub = h('div.sub.opt');
   const team = h('div.chip.team', { title: 'Headcount and office capacity', onclick: () => ui.open('staff'), style: { cursor: 'pointer' } },
@@ -218,7 +231,7 @@ export function createHud({ root, controls, ui }) {
   }
   const speed = h('div.chip.speed', null, pausedTag, menuTag, ...speedBtns, ui.advisorButton ?? null, ui.mailButton ?? null, muteBtn, gear);
 
-  const bar = h('div.topbar', null, company, cash, mrr, team, meters, h('div.spacer'), speed);
+  const bar = h('div.topbar', null, company, cash, boxes, mrr, team, meters, h('div.spacer'), speed);
   // The bar wraps onto more rows on narrow screens; the tray and toasts sit below its real height.
   if (typeof ResizeObserver === 'function') {
     // Written on the next frame: changing layout inside the observer callback would loop it.
@@ -283,7 +296,13 @@ export function createHud({ root, controls, ui }) {
           const needRow = h('div.needrow', null, h(`button.need${n.urgent ? '.urgent' : ''}`, { onclick: () => ui.open(...n.go), title: 'Click to fix' },
             icon(n.icon, { size: 14 }), h('span', { text: n.text }), h('span.go', { text: '›' })), quick, later);
           needRow.dataset.needKey = n.key ?? '';
-          return needRow;
+          const product = n.orders ? s.products.find((p) => p.id === n.orders) : null;
+          if (!product) return needRow;
+          // The sold-out row carries its own order buttons on a second line.
+          const orders = orderRow({ act: (a) => ui.act?.(a) ?? { ok: false } }, product, { compact: true });
+          orders.update(s);
+          trayBinds.push((st) => orders.update(st));
+          return h('div.needblock', null, needRow, h('div.needorder', null, orders.el));
         })));
     }
     if (s.outage) {
@@ -318,7 +337,10 @@ export function createHud({ root, controls, ui }) {
       if (next.length) {
         tray.append(h('div.tray-card.goals', { title: 'Milestones. Each one pays a small reward. Click for the full list.', onclick: () => ui.openGoals?.() },
           h('div.t', null, h('span', null, icon('star', { size: 14 }), ' Goals'), h('span.k', { text: goalsDoneText(done, all.length) })),
-          ...next.map((g) => h('div.goal', null, h('span.gbox'), h('div', null, h('b', { text: g.name }), h('div.small.muted', { text: g.desc }), progressBar(s, g))))));
+          ...next.map((g) => {
+            const t = goalText(s, g);
+            return h('div.goal', null, h('span.gbox'), h('div', null, h('b', { text: t.name }), h('div.small.muted', { text: t.desc }), progressBar(s, g)));
+          })));
       }
     }
     const effects = groupEffects(s);
@@ -431,6 +453,12 @@ export function createHud({ root, controls, ui }) {
       mrrTrend.replaceChildren(icon(`arrow.${dir}`));
     }
     setText(mrrSub, `${fmtNum(totalCustomers(s))} customers`);
+    const live = liveProducts(s);
+    const hasBoxed = live.some((p) => p.boxed);
+    const boxesOnly = hasBoxed && live.every((p) => p.boxed);
+    if (hasBoxed !== last.hasBoxed) { last.hasBoxed = hasBoxed; boxes.style.display = hasBoxed ? '' : 'none'; }
+    if (boxesOnly !== last.boxesOnly) { last.boxesOnly = boxesOnly; mrr.style.display = boxesOnly ? 'none' : ''; }
+    if (hasBoxed) setText(boxVal, fmtMoney(boxRevenue(s)));
 
     const cap = capacityOf(s);
     setText(teamVal, `${s.staff.length}/${cap}`);

@@ -3,6 +3,8 @@ import { FUNCTIONS, FUNCTION_INFO, MODEL, MODELS, ROLES, B, POLICIES, POLICY, po
 
 // Policies that cannot be on together. Data can declare it with excludes: [ids]; the standup pair is known here too.
 const EXCLUSIVE = [['daily_standups', 'async_standups']];
+// Policies that cost a one-off amount each time something happens rather than a weekly one.
+const PER_LAUNCH_COST = { verify_masters: () => B.preinternet.verifyCost };
 function exclusiveWith(p) {
   const ids = new Set([].concat(p.excludes ?? []));
   for (const group of EXCLUSIVE) if (group.includes(p.id)) group.filter((x) => x !== p.id).forEach((x) => ids.add(x));
@@ -232,7 +234,7 @@ function panelOf(ctx, tab) {
         h('div.row', null, h('b.pname', { text: p.name }), h('span.spacer'), sw),
         h('div.small', { text: p.desc }),
         h('div.row.wrap', null,
-          (() => { const c = call('policyCost', s, p.id) ?? p.weeklyCost; const grows = c !== (p.weeklyCost ?? 0); return h('span.pill', { title: !c ? 'No weekly cost' : grows ? `${fmtMoney(c)} a week now. Grows with the company.` : `${fmtMoney(c)} a week` }, icon('money'), c ? ` ${fmtMoney(c)}/wk` : ' Free'); })(),
+          (() => { const c = call('policyCost', s, p.id) ?? p.weeklyCost; const grows = c !== (p.weeklyCost ?? 0); const perLaunch = PER_LAUNCH_COST[p.id]?.(); if (perLaunch) return h('span.pill', { title: `${fmtMoney(perLaunch)} for each boxed launch; no weekly cost` }, icon('money'), ` ${fmtMoney(perLaunch)}/launch`); return h('span.pill', { title: !c ? 'No weekly cost' : grows ? `${fmtMoney(c)} a week now. Grows with the company.` : `${fmtMoney(c)} a week` }, icon('money'), c ? ` ${fmtMoney(c)}/wk` : ' Free'); })(),
           !unlocked && !on ? h('span.pill.warn', null, icon('lock', { size: 12 }), ` ${policyLockText(p)}`) : on ? h('span.pill.good', null, icon('check'), ' Active') : null,
           rivals.length ? h('span', { class: rivalOn && !on ? 'pill warn' : 'pill', title: 'Only one of these can be on at a time' },
             icon('migrate', { size: 12 }), rivalOn && !on ? ` Turns off ${POLICY[rivalOn].name}` : ` Either this or ${rivals.map((id) => POLICY[id].name).join(', ')}`) : null));
