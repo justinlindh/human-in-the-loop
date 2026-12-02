@@ -49,14 +49,13 @@ export function reviewScore(state, project, { remember = false } = {}) {
   const bar = 1 + B.expectationGrowth * Math.min(yearIndex, B.expectationYearsCap);
   const fit = comboFit(project.category, project.angle) * trendMods(state, project.category, project.angle);
   const starved = BALANCED.filter((st) => total <= 0 || stats[st] / total < B.balancePenaltyBelow);
-  const pulls = { quality: B.reviewScale * (quality / bar - 1), fit: B.fitScoreScale * (fit - 1), balance: -IMBALANCE_PENALTY * starved.length };
+  const pulls = { quality: B.reviewScale * (quality / bar - 1), fit: B.fitScoreScale * (fit - 1), balance: -B.balancePenalty * starved.length };
   const base = clamp(B.reviewBase + pulls.quality + pulls.fit + pulls.balance, 1, 10);
   const reviews = pressReviews(state, base, { update: project.kind === 'update', remember });
   return { score: meanScore(reviews), reviews, base, fit, quality, pulls, starved };
 }
 
 const BALANCED = ['features', 'polish', 'reliability'];
-const IMBALANCE_PENALTY = 0.8;
 const listed = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
 // The main reason an update reviewed below the version before it, as a short phrase for the ship toast: whichever
