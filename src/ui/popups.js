@@ -323,7 +323,9 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     }
     if (pendingLetter && !shown && !launch && !letter && !holdLaunch) { const id = pendingLetter; pendingLetter = null; showLetter(s, id); return; }
     const spaced = !pacingOn('oneLaunchCard') || launchGapOver();
-    if (!holdLaunch && !shown && !launch && !letter && queue.length && !s.gameOver && spaced && (ctx.spacing?.ready() ?? true)) {
+    // A launch result shows as it lands: it is not held for the quiet between other cards (that wait ran weeks
+    // behind at speed), only for a card already up and, under oneLaunchCard, the gap since the last launch card.
+    if (!holdLaunch && !shown && !launch && !letter && queue.length && !s.gameOver && spaced && (ctx.spacing?.clear?.() ?? true)) {
       if (queue.length > 1) { const ids = queue.splice(0); if (!showBatch(s, ids)) queue.length = 0; }
       else while (queue.length && !showLaunch(s, queue.shift()));
     }
