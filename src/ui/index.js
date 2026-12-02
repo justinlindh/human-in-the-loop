@@ -41,6 +41,8 @@ import { createAnnouncer } from './announce.js';
 import { openRecap } from './recap.js';
 import { toastUnlocks } from '../sim/unlocks.js';
 import { createCallGrid } from './callgrid.js';
+import { recordFeat } from '../save/unlocks.js';
+import { packUnlockToast } from './packs.js';
 import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
 import { createMomentCaptions } from './moments.js';
@@ -606,6 +608,12 @@ export function createUI({ root, getState, dispatch, controls }) {
             popups.queueLaunch(e.productId);
             if (p) carded.push(p.name);
           }
+          break;
+        }
+        case 'featEarned': {
+          // A feat earned in this run unlocks a pack for the next companies; the record says whether it is new.
+          const text = packUnlockToast(recordFeat(undefined, e.featId));
+          if (text) { toasts.push(text, 'good'); sfx('coin'); }
           break;
         }
         case 'goal': {

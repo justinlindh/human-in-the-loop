@@ -2,6 +2,7 @@ import { h, setText, toggleClass } from './dom.js';
 import { icon } from './icons.js';
 import { SAVE_NOTE } from './saveNote.js';
 import { downloadSave } from './saveFiles.js';
+import { resetUnlocks } from '../save/unlocks.js';
 import { pacingOn } from './pacing.js';
 import { fullscreenAvailable, fullscreenActive, toggleFullscreen, onFullscreenChange } from './fullscreen.js';
 
@@ -216,8 +217,34 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
         canExport() ? row('Export a copy', 'Saves this company as a file. Import it on the title screen in another browser or device.',
           h('button.btn.small', { onclick: () => exportNow() }, icon('save.export'), ' Export')) : null,
         ...(canLeave() ? backToTitle(row) : []),
+        h('h3.sethead', { text: 'Unlocks' }),
+        ...resetUnlocksRow(row),
         h('div.small.muted.keyhelp', null, 'Keys: ', h('span.kbd', { text: 'Space' }), ' pause, ', h('span.kbd', { text: '1' }), h('span.kbd', { text: '2' }), h('span.kbd', { text: '3' }),
           ' speed, letters open panels, ', h('span.kbd', { text: 'Esc' }), ' closes.'))));
+  }
+
+  // Theme packs earned by play live outside any save; this forgets them (the base packs stay). The confirm is in
+  // the panel, so it works by touch and says what is lost.
+  function resetUnlocksRow(row) {
+    const ask = h('button.btn.small', { type: 'button', onclick: () => arm(true) }, 'Reset unlocks');
+    const go = h('button.btn.small.danger', { type: 'button', onclick: () => {
+      resetUnlocks();
+      arm(false);
+      toast?.('Unlocks reset: the earned theme packs are locked again.', 'info');
+      sfx('confirm');
+    } }, 'Reset');
+    const keep = h('button.btn.small', { type: 'button', onclick: () => arm(false) }, 'Keep them');
+    const confirm = h('div.backconfirm', { role: 'group', 'aria-label': 'Reset unlocks' },
+      h('div.small', { text: 'Every theme pack you earned is locked again until you earn it. Companies already founded keep their packs.' }),
+      h('div.row', null, go, keep));
+    confirm.style.display = 'none';
+    function arm(on) {
+      confirm.style.display = on ? '' : 'none';
+      ask.style.display = on ? 'none' : '';
+      if (on) confirm.scrollIntoView?.({ block: 'nearest' });
+      sfx('click');
+    }
+    return [row('Reset unlocks', 'Forgets the theme packs earned across companies, so you can earn them again.', ask), confirm];
   }
 
   // Only for a game in progress that the host can save and read back.

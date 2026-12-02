@@ -59,6 +59,31 @@ exports[`keeps the default founding flow and complete state for bootstrapped 1`]
         },
         {
           "disabled": false,
+          "selected": true,
+          "text": "",
+        },
+        {
+          "disabled": false,
+          "selected": true,
+          "text": "",
+        },
+        {
+          "disabled": true,
+          "selected": false,
+          "text": "",
+        },
+        {
+          "disabled": true,
+          "selected": false,
+          "text": "",
+        },
+        {
+          "disabled": true,
+          "selected": false,
+          "text": "",
+        },
+        {
+          "disabled": false,
           "selected": false,
           "text": "◀ Back",
         },
@@ -82,7 +107,7 @@ exports[`keeps the default founding flow and complete state for bootstrapped 1`]
           "value": "",
         },
       ],
-      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingDCompany name🎲 SuggestLogo colorTagline🎲 SuggestSeed optional: the same seed plays the same game◀ BackNext: founders",
+      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingDCompany name🎲 SuggestLogo colorTagline🎲 SuggestTheme packs 2 on, 3 to earnLooks and words only; a pack never changes how strong the company is.Cubicle ClassicsA banner with a question, cover sheets for the cover sheets, a much-loved stapler and a printer with opinions.Incubator SeasonAn incubator with a hot tub, a very shiny box, a lobby full of oat milk and the eternal tabs question.🔒 ThrowbackLocked: Found a company before the internet, ship a boxed product, and make it to the Dot-com era.🔒 Incident RoomLocked: After a ransomware breach, restore from backups instead of paying, and get back up.🔒 Rival TrophiesLocked: Outlast your rival: be there when it shuts down or sells.Seed optional: the same seed plays the same game◀ BackNext: founders",
     },
     {
       "buttons": [
@@ -211,6 +236,10 @@ exports[`keeps the default founding flow and complete state for bootstrapped 1`]
     ],
     "funding": "bootstrapped",
     "logoColor": "#ffb020",
+    "packs": [
+      "cubicle_classics",
+      "incubator_season",
+    ],
     "seed": 250000000,
     "tagline": "Build software. Keep the humans.",
   },
@@ -276,6 +305,31 @@ exports[`keeps the default founding flow and complete state for family 1`] = `
         },
         {
           "disabled": false,
+          "selected": true,
+          "text": "",
+        },
+        {
+          "disabled": false,
+          "selected": true,
+          "text": "",
+        },
+        {
+          "disabled": true,
+          "selected": false,
+          "text": "",
+        },
+        {
+          "disabled": true,
+          "selected": false,
+          "text": "",
+        },
+        {
+          "disabled": true,
+          "selected": false,
+          "text": "",
+        },
+        {
+          "disabled": false,
           "selected": false,
           "text": "◀ Back",
         },
@@ -299,7 +353,7 @@ exports[`keeps the default founding flow and complete state for family 1`] = `
           "value": "",
         },
       ],
-      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingDCompany name🎲 SuggestLogo colorTagline🎲 SuggestSeed optional: the same seed plays the same game◀ BackNext: founders",
+      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingDCompany name🎲 SuggestLogo colorTagline🎲 SuggestTheme packs 2 on, 3 to earnLooks and words only; a pack never changes how strong the company is.Cubicle ClassicsA banner with a question, cover sheets for the cover sheets, a much-loved stapler and a printer with opinions.Incubator SeasonAn incubator with a hot tub, a very shiny box, a lobby full of oat milk and the eternal tabs question.🔒 ThrowbackLocked: Found a company before the internet, ship a boxed product, and make it to the Dot-com era.🔒 Incident RoomLocked: After a ransomware breach, restore from backups instead of paying, and get back up.🔒 Rival TrophiesLocked: Outlast your rival: be there when it shuts down or sells.Seed optional: the same seed plays the same game◀ BackNext: founders",
     },
     {
       "buttons": [
@@ -428,6 +482,10 @@ exports[`keeps the default founding flow and complete state for family 1`] = `
     ],
     "funding": "family",
     "logoColor": "#ffb020",
+    "packs": [
+      "cubicle_classics",
+      "incubator_season",
+    ],
     "seed": 250000000,
     "tagline": "Build software. Keep the humans.",
   },
@@ -493,6 +551,31 @@ exports[`keeps the default founding flow and complete state for preseed 1`] = `
         },
         {
           "disabled": false,
+          "selected": true,
+          "text": "",
+        },
+        {
+          "disabled": false,
+          "selected": true,
+          "text": "",
+        },
+        {
+          "disabled": true,
+          "selected": false,
+          "text": "",
+        },
+        {
+          "disabled": true,
+          "selected": false,
+          "text": "",
+        },
+        {
+          "disabled": true,
+          "selected": false,
+          "text": "",
+        },
+        {
+          "disabled": false,
           "selected": false,
           "text": "◀ Back",
         },
@@ -516,7 +599,7 @@ exports[`keeps the default founding flow and complete state for preseed 1`] = `
           "value": "",
         },
       ],
-      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingDCompany name🎲 SuggestLogo colorTagline🎲 SuggestSeed optional: the same seed plays the same game◀ BackNext: founders",
+      "text": "A tiny company simHumanin theLoopBuild software. Keep the humans.1 Company2 Founders3 FundingDCompany name🎲 SuggestLogo colorTagline🎲 SuggestTheme packs 2 on, 3 to earnLooks and words only; a pack never changes how strong the company is.Cubicle ClassicsA banner with a question, cover sheets for the cover sheets, a much-loved stapler and a printer with opinions.Incubator SeasonAn incubator with a hot tub, a very shiny box, a lobby full of oat milk and the eternal tabs question.🔒 ThrowbackLocked: Found a company before the internet, ship a boxed product, and make it to the Dot-com era.🔒 Incident RoomLocked: After a ransomware breach, restore from backups instead of paying, and get back up.🔒 Rival TrophiesLocked: Outlast your rival: be there when it shuts down or sells.Seed optional: the same seed plays the same game◀ BackNext: founders",
     },
     {
       "buttons": [
@@ -645,6 +728,10 @@ exports[`keeps the default founding flow and complete state for preseed 1`] = `
     ],
     "funding": "preseed",
     "logoColor": "#ffb020",
+    "packs": [
+      "cubicle_classics",
+      "incubator_season",
+    ],
     "seed": 250000000,
     "tagline": "Build software. Keep the humans.",
   },
