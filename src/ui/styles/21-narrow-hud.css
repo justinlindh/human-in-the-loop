@@ -8,7 +8,7 @@
   .hitl .chip.speed { order: 1; flex: none; }
   /* The spacer becomes a line break after the first row. */
   .hitl .topbar > .spacer { order: 2; flex: 0 0 100%; height: 0; }
-  .hitl .chip.cash, .hitl .chip.mrr, .hitl .chip.team { order: 3; flex: 1 1 0; }
+  .hitl .chip.cash, .hitl .chip.boxes, .hitl .chip.mrr, .hitl .chip.team { order: 3; flex: 1 1 0; }
   .hitl .chip.meters { order: 4; flex: 1 1 100%; justify-content: space-between; }
   .hitl .chip.meters .hmeter { min-width: 0; flex: 1; }
   .hitl .tray { width: min(17em, calc(100% - 1.2em)); }

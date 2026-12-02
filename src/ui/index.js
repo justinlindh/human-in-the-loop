@@ -40,6 +40,7 @@ import { setPortraitSource } from './widgets.js';
 import { createAnnouncer } from './announce.js';
 import { openRecap } from './recap.js';
 import { toastUnlocks } from '../sim/unlocks.js';
+import { goalText } from '../sim/goals.js';
 import { createCallGrid } from './callgrid.js';
 import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
@@ -288,8 +289,9 @@ export function createUI({ root, getState, dispatch, controls }) {
       const head = g.group && g.group !== group ? h('div.ggroup', { text: (group = g.group) }) : null;
       const reward = goalReward(g);
       const wk = st.done && st.week != null ? calendarDate(s, st.week) : null;
+      const t = goalText(s, g);
       return [head, h(`div.goal${st.done ? '.done' : ''}`, null, h('span.gbox'),
-        h('div', null, h('b', { text: g.name }), h('div.small.muted', { text: st.skipped ? 'Skipped by starting era' : g.desc ?? '' }), st.done || st.skipped ? null : progressBar(s, g), reward && !st.skipped ? h('div.small', { text: `Reward: ${reward}` }) : null),
+        h('div', null, h('b', { text: t.name }), h('div.small.muted', { text: st.skipped ? 'Skipped by starting era' : t.desc ?? '' }), st.done || st.skipped ? null : progressBar(s, g), reward && !st.skipped ? h('div.small', { text: `Reward: ${reward}` }) : null),
         wk ? h('span.gwk', { text: `${wk.year} Q${wk.quarter}` }) : null)].filter(Boolean);
     }));
     ctx.openModal({ title: `Goals: ${goalsDoneText(list.filter((g) => s.goals[g.id].done && !s.goals[g.id].skipped).length, list.filter((g) => !s.goals[g.id].skipped).length)}`, iconName: 'star', body, cls: 'small' });
@@ -621,7 +623,7 @@ export function createUI({ root, getState, dispatch, controls }) {
             });
           }
           const reward = goalReward(g);
-          toasts.push(`Goal complete: ${g?.name ?? e.goalId}${reward ? ` (${reward})` : ''}`, 'good', { action: () => goalsModal() });
+          toasts.push(`Goal complete: ${g ? goalText(state, g).name : e.goalId}${reward ? ` (${reward})` : ''}`, 'good', { action: () => goalsModal() });
           sfx('coin');
           break;
         }
