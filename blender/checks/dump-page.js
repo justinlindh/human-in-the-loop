@@ -38,11 +38,15 @@ export const dumpPage = async (o) => {
   let at = 0, seen = -1;
   for (const f of o.frames) {
     window.__step(f - at);
+    // A frame that is not stepped to (the first, or a repeat) has not been drawn yet.
+    if (o.images && f === at) R.render(0);
     settle();
     at = f;
     const d = dump.dumpFrame(R, S, { views: o.views });
     if (R.trace?.on) { d.trace = R.trace.lines(600).filter((l) => l.seq > seen); if (d.trace.length) seen = d.trace[d.trace.length - 1].seq; }
     if (o.traceJs) d.traceJs = await (await import('/blender/checks/patch-js.js')).evalJs(o.traceJs, { S, R, d, frame: f });
+    // With o.images the tool process draws the frame and writes the PNGs (window.__shot is exposed by it).
+    if (o.images) await window.__shot(f, dump.annotate(R, d));
     frames.push({ frame: f, t: +(f / 30).toFixed(3), ...d });
   }
   return short ? { short, frames } : frames;

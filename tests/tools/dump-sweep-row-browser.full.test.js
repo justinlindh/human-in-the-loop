@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { toolTmp } from '../../scripts/tools/tmp.mjs';
 import { queuedMs, spawnAsync } from './spawn-async.js';
@@ -48,9 +48,14 @@ describe('dump.mjs --sweep-row --browser', () => {
     expect(() => read(out)).toThrow();
   }, 2 * BROWSER_MS + 20000);
 
-  it('refuses --images', async () => {
-    const r = await spawnAsync(process.execPath, [DUMP, '--out', join(tmp, 'i'), '--sweep-row', report, 'seed:1:w0', '--images'], { timeout: 30000 });
-    expect(r.status).toBe(2);
-    expect(r.stderr).toContain('--sweep-row writes no PNGs');
-  });
+  it('writes the frame and the annotated frame of each dumped frame with --images', async () => {
+    const out = join(tmp, 'img');
+    const r = await spawnAsync(process.execPath, [DUMP, '--out', out, '--sweep-row', report, 'seed:1:w0', '--frames', '0,30', '--images', '--timeout', String(RUN_S)], { timeout: BROWSER_MS });
+    expect(r.status, r.stderr).toBe(0);
+    expect(read(out).scene.engine).toBe('browser');
+    expect(readdirSync(out).sort()).toEqual(['0000-annotated.png', '0000.png', '0030-annotated.png', '0030.png', 'dump.json']);
+    for (const f of readdirSync(out).filter((x) => x.endsWith('.png'))) expect(readFileSync(join(out, f)).subarray(1, 4).toString()).toBe('PNG');
+    // The first frame is drawn too: an undrawn canvas is the page's flat background and its interface, far smaller.
+    expect(statSync(join(out, '0000.png')).size).toBeGreaterThan(200000);
+  }, BROWSER_MS + 20000);
 });
