@@ -30,6 +30,9 @@ export function createSpacing({ gap = GAP_MS, maxWeeks = MAX_WEEKS, attention = 
       const clock = attention?.();
       if (clock) return !wasOpen && clock.quietOk();
       return !wasOpen && (first || playMs - lastClose >= gap || week - closeWeek >= maxWeeks); },
+    // True when no popup was up on the last frame. A launch result uses this alone: it is the news of the moment,
+    // so it is not held for the quiet other cards wait out.
+    clear() { return !wasOpen; },
     // Seconds of play still to wait (for debugging and tests).
     get waitMs() { return first || week - closeWeek >= maxWeeks ? 0 : Math.max(0, gap - (playMs - lastClose)); },
     get playMs() { return playMs; },
