@@ -20,8 +20,8 @@
   },
   {
    "key": "person|office_robot|person(walking)/head",
-   "worst": 0.075,
-   "state": "seed:2:w623",
+   "worst": 0.02,
+   "state": "seed:2:w456",
    "issue": 1138
   },
   {
