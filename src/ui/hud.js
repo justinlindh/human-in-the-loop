@@ -13,6 +13,7 @@ import { orderGoals } from './goalOrder.js';
 import { GOALS, ERA, strainOf, STRAIN_WARN, incidentLabel } from './v2content.js';
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
 import { needsSignals } from '../sim/needs.js';
+import { outageHeadline } from '../sim/incidents.js';
 import { orderRow } from './panels/boxedOrder.js';
 import { boxRevenue } from '../sim/boxed.js';
 import { goalText } from '../sim/goals.js';
@@ -325,7 +326,7 @@ export function createHud({ root, controls, ui }) {
       const p = s.products.find((x) => x.id === o.productId);
       const k = h('span.k');
       tray.append(h('div.tray-card.alert', { onclick: () => (ui.showIncident ? ui.showIncident() : ui.open('ops')) },
-        h('div.t', null, h('span', null, icon('tray.outage'), ` ${p?.name ?? 'Product'} is down`), k),
+        h('div.t', null, h('span', null, icon('tray.outage'), ` ${outageHeadline(p ?? { name: 'Product' }, o.kind)}`), k),
         h('div', { style: { fontSize: '0.82em', marginTop: '0.15em' }, text: o.unrecoverable ? 'Nobody here can debug this.' : incidentLabel(s, o.kind, 'Outage') })));
       trayBinds.push((st) => st.outage && setText(k, `SEV${6 - st.outage.severity} · ${st.outage.weeks}w`));
     }

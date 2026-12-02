@@ -12,6 +12,13 @@ function targets(s) {
   ];
 }
 
+// A boxed product has buyers, not signups; with nothing picked, a pre-internet company reads as boxed.
+export function boxedTarget(s, t) {
+  if (!t) return s.era?.id === 'preinternet';
+  if (t.kind === 'product') return !!s.products.find((p) => p.id === t.id)?.boxed;
+  return s.projects.find((j) => j.id === t.id)?.angle === 'boxed';
+}
+
 function hypeOf(s, t) {
   if (!t) return 0;
   if (t.kind === 'product') return s.products.find((p) => p.id === t.id)?.hype ?? 0;
@@ -126,7 +133,7 @@ export function marketingPanel(ctx, arg) {
           ? h('div.section', null, h('h3', null, 'Promote', h('span.aside', { text: 'pre-launch hype carries over at launch' })), tgtRow)
           : h('div.empty', { text: 'Nothing to promote yet. Start a product in Build: you can hype it before launch.' }),
         h('div.section', null, stats),
-        h('div.section', null, h('h3', null, 'Channels', h('span.aside', { text: 'hype brings signups now, brand keeps customers forever' })), chans),
+        h('div.section', null, h('h3', null, 'Channels', h('span.aside', { text: `hype brings ${boxedTarget(s, target) ? 'buyers' : 'signups'} now, brand keeps customers forever` })), chans),
         h('div.section', null, h('h3', null, `Running campaigns (${s.campaigns.length})`),
           s.campaigns.length ? active : h('div.empty', { text: 'No campaigns running.' })),
       ];
