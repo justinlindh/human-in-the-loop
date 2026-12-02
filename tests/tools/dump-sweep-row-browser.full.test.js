@@ -32,6 +32,15 @@ describe('dump.mjs --sweep-row --browser', () => {
     expect(ids(db).length).toBeGreaterThan(0);
     expect(ids(db)).toEqual(ids(de));
     expect(db.frames[0].items.map((i) => i.id).sort()).toEqual(de.frames[0].items.map((i) => i.id).sort());
+    // Frame 0 is measured from the placed camera, not the origin: every person's box is on the 1600x1000 canvas.
+    for (const d of [db, de]) {
+      expect(Math.hypot(...[].concat(d.frames[0].camera?.pos ?? d.frames[0].camera))).toBeGreaterThan(1);
+      for (const p of d.frames[0].people) {
+        const [x, y, w, h] = p.screen;
+        expect(Math.min(x, y), p.id).toBeGreaterThanOrEqual(0);
+        expect(Math.max(x + w - 1600, y + h - 1000), p.id).toBeLessThanOrEqual(0);
+      }
+    }
   }, BROWSER_MS + 20000);
 
   // A page that logged an error may have stopped part way: no dump.json (an old one goes), exit 1, unless --page-errors-ok.

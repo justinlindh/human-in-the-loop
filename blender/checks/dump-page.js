@@ -32,6 +32,9 @@ export const dumpPage = async (o) => {
   const settle = () => R.scene.updateMatrixWorld(true);
   window.__step(o.warm);
   settle();
+  // A loaded sweep window has not been drawn, so its camera is still at the origin; one update without the draw
+  // places it, and everything measured from it (screen boxes, visibility, facing the camera) is then the real one.
+  if (o.placeCamera) R.render(0, { draw: false });
   if (o.patchJs) await (await import('/blender/checks/patch-js.js')).runJs(o.patchJs, { S, R });
   if (o.events) R.handleEvents([].concat(o.events), S);
   const frames = [];

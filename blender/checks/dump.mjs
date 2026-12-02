@@ -158,7 +158,7 @@ if (sweepRow) {
       if (moment && !played.includes(moment)) refuse(`the moment ${moment} in the ${mockName} mock`, `${played.length} moments there${played.length ? `, among them ${list(played.slice(0, 8))}` : ''}`);
     }
   }
-  const dumpOpts = { warm: 0, images, patchJs: opt('patch-js'), traceJs: opt('trace-js'), trace: argv.includes('--trace'), frames, views: opt('views') ? opt('views').split(',').map(Number) : null };
+  const dumpOpts = { warm: 0, placeCamera: true, images, patchJs: opt('patch-js'), traceJs: opt('trace-js'), trace: argv.includes('--trace'), frames, views: opt('views') ? opt('views').split(',').map(Number) : null };
   const notReached = (r) => {
     if (m) console.error(`dump: --sweep-row: seed ${m[1]} played to week ${r.end.week}${r.end.over ? ` (${r.end.over})` : ''} without a window at week ${m[2]}`);
     else console.error(`dump: --sweep-row: the ${mockName} mock played through without reaching ${state} (this checkout's sweep has no such window${state.startsWith('moment:') ? `; a moment's name is its event id, with :choiceN in a full sweep` : ''})`);
