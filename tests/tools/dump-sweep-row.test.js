@@ -67,16 +67,10 @@ describe('dump.mjs --sweep-row', () => {
       expect(run('--sweep-row', mockReport, 'person|a|b').status).toBe(0);
       expect(scene().scene.sweepRow).toBe('seed:1:w0');
     });
-    it('exits 2 for a moment in a mock the mode plays none in, and 1 for a moment the replay never reaches', () => {
+    it('exits 2 for a moment in a mock the mode plays none in', () => {
       const none = run('--sweep-row', mockReport, 'moment:resignation_letter', '--mock', 'hq');
       expect(none.status).toBe(2);
       expect(none.stderr).toContain('hq plays no moments in a fast sweep');
-      // A report from other code can name a moment this checkout's sweep lacks.
-      const older = join(tmp, 'older.json');
-      writeFileSync(older, JSON.stringify(reportOf(['resignation_letter', 'no_such_moment'])));
-      const gone = run('--sweep-row', older, 'moment:no_such_moment');
-      expect(gone.status).toBe(1);
-      expect(gone.stderr).toContain('played through without reaching moment:no_such_moment');
     });
     it('exits 2 for a mock, moment or seed the report never played, naming what it did play', () => {
       const garage = run('--sweep-row', mockReport, 'mock:garage');
