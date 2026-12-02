@@ -305,7 +305,7 @@ describe('delayed consequences', () => {
   });
 
   it('the polarity table covers every modifierBonus key', () => {
-    expect(Object.keys(MODIFIER_KEYS).sort()).toEqual(['acquisition', 'attrition', 'brandPerWeek', 'churn', 'hype', 'meaningDrain', 'meaningRecovery', 'oversight', 'output', 'rogueRisk', 'staminaDrain', 'xp'].sort());
+    expect(Object.keys(MODIFIER_KEYS).sort()).toEqual(['acquisition', 'attrition', 'boxDemand', 'brandPerWeek', 'churn', 'hype', 'meaningDrain', 'meaningRecovery', 'oversight', 'output', 'rogueRisk', 'staminaDrain', 'xp'].sort());
     for (const [k, v] of Object.entries(MODIFIER_KEYS)) {
       expect(v.key).toBe(k);
       expect(['up', 'down']).toContain(v.goodWhen);

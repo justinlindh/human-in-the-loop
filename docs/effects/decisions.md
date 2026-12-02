@@ -1373,6 +1373,48 @@ misc · raised by a rule · cooldown 156 weeks
 | Master a CD release | cash -$4,000; next batch capacity +25%, charged per copy |
 | Keep the disks | keep disks; no cost |
 
+## One booth left `pre_trade_show`
+
+market · weight 2 · cooldown 26 weeks
+
+When: `(s, h) => h.live.length > 0`
+
+| Choice | Effects |
+|---|---|
+| Book the booth | cash -$6,000; brand +2; hype on your newest product +10 |
+| Walk the floor | nothing |
+
+## A review copy by Friday `pre_magazine_review`
+
+market · weight 2 · cooldown 28 weeks · about one of your live products
+
+When: `(s, h) => h.live.length > 0`
+
+| Choice | Effects |
+|---|---|
+| Send the current build | brand +2; if a live product scores 7 or more: brand +4, hype on your newest product +10; otherwise brand -3, hype on your newest product -6 |
+| Wait for the next issue | nothing |
+
+## An end cap, exclusively `pre_distributor_exclusive`
+
+market · weight 2 · cooldown 30 weeks · about one of your live boxed products
+
+| Choice | Effects |
+|---|---|
+| Sign the exclusive | cash -$4,000; Box sales +30% for 26 weeks ("End-cap exclusive") |
+| Keep every channel | nothing |
+
+## Shareware, please `pre_shareware_bbs`
+
+market · weight 2 · cooldown 26 weeks
+
+When: `(s, h) => h.live.length > 0`
+
+| Choice | Effects |
+|---|---|
+| Let them post it | brand +3; hype on your newest product +8; Box sales -15% for 13 weeks ("Shareware copies") |
+| Keep it in the box | nothing |
+
 ## Interview flagged for review `ai_interview_watch`
 
 misc · raised by a rule
