@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createHud } from './hud.js';
 import { doingText } from './panels/common.js';
 import { boxedTarget } from './panels/marketing.js';
-import { outageClock } from './incident.js';
+import { outageClock, backUpTitle, recoveryText } from './incident.js';
 import { game, addProduct } from '../../tests/sim/helpers.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
@@ -47,6 +47,16 @@ it('the outage clock says recall for a boxed product and down for a service', ()
   expect(outageClock({ boxed: {} }, 0).long).toBe('Recall this week');
   expect(outageClock({}, 1)).toEqual({ short: '1w down', long: 'Down 1 week' });
   expect(outageClock(undefined, 0).long).toBe('Down this week');
+});
+
+it('the all-clear says the disks are back for a boxed product and "back up" for a service', () => {
+  const s = game(1);
+  const p = addProduct(s);
+  const r = { productId: p.id, kind: 'supply_chain', severity: 3, weeks: 2 };
+  expect(backUpTitle(s, r)).toBe(`${p.name} is back up · SEV3`);
+  p.boxed = { stock: 0 };
+  expect(backUpTitle(s, r)).toBe(`${p.name}'s fixed disks are back on shelves · SEV3`);
+  expect(recoveryText(s, { ...r, kind: 'db_wipe' })).toBe(`${p.name} works on customers' machines again`);
 });
 
 it('Marketing says buyers for a boxed target and signups for a service one', () => {

@@ -34,7 +34,7 @@ import { createTutorial, tutorialDone } from './tutorial.js';
 import { createBuildMode } from './buildmode.js';
 import { createCamRotate } from './camrot.js';
 import { createFirstPerson } from './firstPerson.js';
-import { createIncidentCard, createResolutions, resolutionBlock, backUpTitle } from './incident.js';
+import { createIncidentCard, createResolutions, resolutionBlock, backUpTitle, recoveryText } from './incident.js';
 import { openTarget } from './openTarget.js';
 import { setPortraitSource } from './widgets.js';
 import { createAnnouncer } from './announce.js';
@@ -578,7 +578,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           // A severe incident's resolution heads the postmortem decision that follows; a minor one gets a toast.
           if (e.severity >= 4) break;
           if (routeAmbient(ambient, e, state, { quiet: pacingOn('quietToasts') })) break;
-          toasts.push(`${state.products.find((x) => x.id === e.productId)?.name ?? 'The product'} is back up after ${e.weeks} week${e.weeks === 1 ? '' : 's'}.`, 'good', {
+          toasts.push(`${recoveryText(state, e)} after ${e.weeks} week${e.weeks === 1 ? '' : 's'}.`, 'good', {
             action: () => {
               let close = null;
               const ok = h('button.btn.go', { onclick: () => close?.() }, 'Got it');

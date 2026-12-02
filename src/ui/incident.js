@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { portrait } from './widgets.js';
 import { incidentLabel } from './v2content.js';
 import { EVENTS, INCIDENT_EVENT } from '../data/events.js';
-import { outageHeadline } from '../sim/incidents.js';
+import { outageHeadline, outageRecoveryLine } from '../sim/incidents.js';
 
 // Decisions that are an incident's postmortem: the attack follow-up, and every rogue-agent SEV decision
 // (raised at the all-clear). An attack's own decision comes at the alarm and isn't one.
@@ -44,7 +44,8 @@ export const outageClock = (p, weeks) => {
   return { short: `${weeks}w ${word}`, long: weeks ? `${p?.boxed ? 'Recall' : 'Down'} ${weeks} week${weeks === 1 ? '' : 's'}` : `${p?.boxed ? 'Recall' : 'Down'} this week` };
 };
 
-export const backUpTitle =(s, r) => `${s.products.find((p) => p.id === r.productId)?.name ?? 'The product'} is back up · ${sevText(r.severity)}`;
+export const recoveryText = (s, r) => outageRecoveryLine(s.products.find((p) => p.id === r.productId), r.kind);
+export const backUpTitle = (s, r) => `${recoveryText(s, r)} · ${sevText(r.severity)}`;
 
 // Resolutions seen recently, for the postmortem decision that follows one (it may wait behind another decision).
 export function createResolutions(max = 6) {

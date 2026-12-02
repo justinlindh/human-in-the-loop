@@ -6,7 +6,7 @@ import { EVENTS } from '../data/events.js';
 import { icon } from './icons.js';
 import { pressOutlet } from './press.js';
 import { portrait, portraitLive, roleChip } from './widgets.js';
-import { resolutionBlock, backUpTitle } from './incident.js';
+import { resolutionBlock, backUpTitle, recoveryText } from './incident.js';
 import { pacingOn } from './pacing.js';
 import { B } from '../sim/balance.js';
 import { letterView } from './letterView.js';
@@ -160,7 +160,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const res = resolutionFor(d, s);
     shownRes = res;
     const head = res
-      ? h('div.mhead', null, icon('check', { size: 24 }), h('h2', { text: res.severity != null ? backUpTitle(s, res) : `${product?.name ?? 'The product'} is back up` }), h('span.spacer'),
+      ? h('div.mhead', null, icon('check', { size: 24 }), h('h2', { text: res.severity != null ? backUpTitle(s, res) : recoveryText(s, res) }), h('span.spacer'),
         h('span.mtag', { text: 'Postmortem' }))
       : h('div.mhead', null, icon(leader ? 'idea' : 'decision', { size: 24 }), h('h2', { text: d.title }), h('span.spacer'),
         h('span.mtag', { text: leader ? 'Leadership idea' : 'Decision' }));
