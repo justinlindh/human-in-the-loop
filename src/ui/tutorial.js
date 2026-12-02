@@ -1,4 +1,5 @@
 import { h, setText } from './dom.js';
+import { chatAppName } from '../data/early-eras.js';
 
 const KEY = 'hitl.tutorialDone';
 
@@ -13,7 +14,8 @@ const STEPS = [
     text: 'Hire, assign work, and watch how people feel. Tired people slow down, and burnt-out people leave.' },
   { target: '.mbtn[data-menu="office"]', place: 'above', title: 'The office',
     text: 'Everyone needs a desk. Place furniture here, and move somewhere bigger as the company grows.' },
-  { target: '.chat', place: 'right', title: 'Yak',
+  // A title may be a function of the state: the chat app is named for the era (the panel's own title).
+  { target: '.chat', place: 'right', title: (s) => chatAppName(s),
     text: 'The team talks here. It is the quickest way to hear that something is going wrong.' },
   { target: '.chip.speed', place: 'below-left', title: 'Time',
     text: 'Pause and speed live here (Space, 1, 2, and 3 on a keyboard). The game waits for you whenever there is a decision to make.' },
@@ -28,7 +30,7 @@ function markDone() {
 }
 
 // Dismissible coach marks for the HUD and the speed controls.
-export function createTutorial({ layer, sfx, controls, ui }) {
+export function createTutorial({ layer, sfx, controls, ui, getState = null }) {
   let resume = null; // speed to restore when the tips close
   const ring = h('div.coach-ring');
   const title = h('b');
@@ -84,7 +86,7 @@ export function createTutorial({ layer, sfx, controls, ui }) {
     if (i < 0 && resume === null) { resume = controls?.getSpeed?.() ?? 1; controls?.setSpeed?.(0); }
     i = n;
     const step = STEPS[i];
-    setText(title, step.title);
+    setText(title, typeof step.title === 'function' ? step.title(getState?.()) : step.title);
     setText(text, step.text);
     setText(count, `${i + 1} of ${STEPS.length}`);
     setText(next, i === STEPS.length - 1 ? 'Got it' : 'Next');

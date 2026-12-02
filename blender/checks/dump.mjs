@@ -15,7 +15,8 @@
 //   --page-errors-ok  a browser run whose page logged errors still writes dump.json (default: exit 1, none written)
 //   --bot        who plays a seeded game to --week (default balanced; none only ticks the weeks)
 //   --patch-js   statements run with S (state) and R (renderer) after the warm-up, before frame 0
-//   --sweep-row  <report.json> <state or violation key> [<person id>]: the scene a sweep window sampled (seed:3:w556), as the
+//   --sweep-row  <report.json> <state or violation key> [<person id>]: the scene a sweep window sampled (seed:3:w556,
+//                mock:floor, moment:resignation_letter; --mock hq for a moment of that mock), as the
 //                window starts, on the engine (or with --browser, in a page as a browser sweep plays it; no --images).
 //                Prints the report's rows in that window, and whether the person is there.
 //   --snapshot   start from an indexed moment's snapshot (scripts/events/find.js prints paths)
@@ -42,7 +43,7 @@ import { resolveTarget, openAt } from '../../scripts/events/load.js';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { packsQuery, SEED_PLAY } from './sweep-plan.js';
+import { MOCK_PLAY, mockPlay, packsQuery, SEED_PLAY } from './sweep-plan.js';
 import { parseWeek, reportShort, weekGate } from './week-gate.mjs';
 import { join, resolve } from 'node:path';
 
@@ -118,16 +119,34 @@ if (sweepRow) {
   if (mismatch) console.error(`dump: warning: ${mismatch}`);
   const rows = (report.violations ?? []).filter((v) => v.key === key || v.state === key || (v.states ?? []).includes(key));
   const inState = (st) => (report.violations ?? []).filter((v) => v.state === st || (v.states ?? []).includes(st));
-  const state = /^seed:\d+:w\d+$/.test(key) ? key : (rows[0]?.states ?? [rows[0]?.state]).find((s) => /^seed:\d+:w\d+$/.test(s ?? ''));
+  // A state named on the command line is the one loaded: a seeded window, a mock's office window or one of the
+  // moments the sweep plays in a mock. A violation key takes a seeded state of its row, else a mock or moment one.
+  const SEEDED = /^seed:\d+:w\d+$/, MOCKED = /^(mock|moment):./;
+  const state = SEEDED.test(key) || MOCKED.test(key) ? key : (() => {
+    const list = (rows[0]?.states ?? [rows[0]?.state]).filter(Boolean);
+    return list.find((s) => SEEDED.test(s)) ?? list.find((s) => MOCKED.test(s));
+  })();
   const m = /^seed:(\d+):w(\d+)$/.exec(state ?? '');
-  if (!m) { console.error(`dump: --sweep-row: "${key}" names no seeded window in ${reportFile} (a state like seed:3:w556, or a violation key whose states include one)`); process.exit(2); }
-  const play = SEED_PLAY[report.mode ?? 'fast'];
+  if (!state) { console.error(`dump: --sweep-row: "${key}" names no state this dump can load in ${reportFile} (a seeded window like seed:3:w556, a mock's office window like mock:floor, a moment like moment:resignation_letter, or a violation key whose states include one)`); process.exit(2); }
+  const mode = report.mode ?? 'fast';
+  const play = SEED_PLAY[mode];
   if (!play) { console.error(`dump: --sweep-row: the report's mode "${report.mode}" is not one this dump knows`); process.exit(2); }
   const here = inState(state);
-  // A report from a `--packs` run played its seeds with those packs.
-  const seedOpts = { seed: Number(m[1]), ...play, only: [Number(m[2])], stopAt: Number(m[2]), known: [], worst: {}, ...(report.packs ? { packs: report.packs } : {}) };
+  // A report from a `--packs` run played its states with those packs.
+  const packs = report.packs ? { packs: report.packs } : {};
+  const seedOpts = m ? { seed: Number(m[1]), ...play, only: [Number(m[2])], stopAt: Number(m[2]), known: [], worst: {}, ...packs } : null;
+  // A mock's window or moment: the mock replayed as the sweep plays it in this mode, stopped as that window starts.
+  // A moment is in the floor mock unless --mock names another that plays moments in the mode.
+  const mockName = m ? null : state.startsWith('mock:') ? state.slice(5) : opt('mock', 'floor');
+  const [mockScene, mockEra] = mockName?.split('@') ?? [];
+  const mockOpts = m ? null : { name: mockName, ...mockPlay(mode, mockName), stopAt: state, known: [], worst: {}, ...packs };
+  if (mockOpts && state.startsWith('moment:') && !mockOpts.moments) { console.error(`dump: --sweep-row: ${mockName} plays no moments in a ${mode} sweep; name one that does with --mock (${MOCK_PLAY[mode].momentMocks.join(', ')})`); process.exit(2); }
   const dumpOpts = { warm: 0, patchJs: opt('patch-js'), traceJs: opt('trace-js'), trace: argv.includes('--trace'), frames, views: opt('views') ? opt('views').split(',').map(Number) : null };
-  const notReached = (r) => { console.error(`dump: --sweep-row: seed ${m[1]} played to week ${r.end.week}${r.end.over ? ` (${r.end.over})` : ''} without a window at week ${m[2]}`); process.exit(1); };
+  const notReached = (r) => {
+    if (m) console.error(`dump: --sweep-row: seed ${m[1]} played to week ${r.end.week}${r.end.over ? ` (${r.end.over})` : ''} without a window at week ${m[2]}`);
+    else console.error(`dump: --sweep-row: the ${mockName} mock played through without reaching ${state} (this checkout's sweep has no such window${state.startsWith('moment:') ? `; a moment's name is its event id, with :choiceN in a full sweep` : ''})`);
+    process.exit(1);
+  };
   let r, dumped, engineName;
   if (!useBrowser) {
     const host = await import('../../scripts/studio/sweep-host.mjs');
@@ -136,7 +155,7 @@ if (sweepRow) {
     // runs: leave the signals at their default action so a SIGTERM ends the run at once.
     const defaultSignals = () => { for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.removeAllListeners(sig); };
     defaultSignals();
-    r = await host.hostSeed(seedOpts);
+    r = m ? await host.hostSeed(seedOpts) : await host.hostMock({ ...mockOpts, mock: mockScene, era: mockEra, ...(mockEra ? { quality: 'medium' } : {}) });
     if (!r.stopped) notReached(r);
     // The visibility probes cast thousands of rays a frame: through per-mesh trees, as on every harness page.
     // The tree module makes three.js objects on load, so it loads on the tool stream.
@@ -154,9 +173,10 @@ if (sweepRow) {
     const { pinIndexPacing } = await import('../../scripts/events/play.js');
     const HS = await startHarness({ gpu: wantGpu() });
     try {
-      const { page, errors } = await HS.openScene(`quality=low&seed=${m[1]}${packsQuery(report.packs)}`, { width: 1600, height: 1000 });
-      await pinIndexPacing(page);
-      r = await page.evaluate(async (o) => (await import('/blender/checks/sample.js')).sampleSeed(o), { ...seedOpts, crops: 0 });
+      const scene = m ? `quality=low&seed=${m[1]}` : `quality=${mockEra ? 'medium' : 'low'}&mock=${mockScene}${mockEra ? `&eras&eraArt=${mockEra}` : ''}`;
+      const { page, errors } = await HS.openScene(`${scene}${packsQuery(report.packs)}`, { width: 1600, height: 1000 });
+      if (m) await pinIndexPacing(page);
+      r = await page.evaluate(async ([fn, o]) => (await import('/blender/checks/sample.js'))[fn](o), m ? ['sampleSeed', { ...seedOpts, crops: 0 }] : ['sampleMock', { ...mockOpts, crops: 0 }]);
       if (pageFailed(errors)) { await HS.close(); process.exit(1); }
       if (!r.stopped) { await HS.close(); notReached(r); }
       dumped = await page.evaluate(async (o) => (await import('/blender/checks/dump-page.js')).dumpPage(o), dumpOpts);
@@ -165,8 +185,9 @@ if (sweepRow) {
     } finally { await HS.close(); }
   }
   clearTimeout(kill);
-  writeFileSync(`${dir}/dump.json`, JSON.stringify({ scene: { sweepRow: state, report: reportFile, why: r.stopped.why, mode: report.mode ?? 'fast', engine: useBrowser ? 'browser' : 'studio' }, warm: 0, frames: dumped }, null, 1));
-  console.log(`dump: ${state} (${r.stopped.why}), the scene as the window starts; the report's rows in it: ${here.length ? `${here.slice(0, 6).map((v) => v.detail).join('; ')}${here.length > 6 ? `; and ${here.length - 6} more` : ''}` : 'none'}`);
+  const why = m ? r.stopped.why : state.startsWith('mock:') ? 'office window' : 'moment';
+  writeFileSync(`${dir}/dump.json`, JSON.stringify({ scene: { sweepRow: state, report: reportFile, why, mode: report.mode ?? 'fast', engine: useBrowser ? 'browser' : 'studio' }, warm: 0, frames: dumped }, null, 1));
+  console.log(`dump: ${state} (${why}), the scene as the window starts; the report's rows in it: ${here.length ? `${here.slice(0, 6).map((v) => v.detail).join('; ')}${here.length > 6 ? `; and ${here.length - 6} more` : ''}` : 'none'}`);
   const people = dumped[0].people;
   if (thing) console.log(people.some((p) => p.id === thing) ? `dump: ${thing} is in the scene${(() => { const p = people.find((q) => q.id === thing); return ` at (${p.pos[0].toFixed(2)}, ${p.pos[2].toFixed(2)})`; })()}` : `dump: ${thing} is not in the scene (${people.length} people)`);
   console.log(`dump: ${dumped.length} frame(s), ${people.length} people -> ${out}/dump.json (${engineName})`);

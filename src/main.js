@@ -300,8 +300,13 @@ async function boot() {
   const framePacer = createFramePacer();
   let inputAt = -Infinity;
   // Whether the last frame's picture held still, so the pacer spaces the next game frame for it.
+  // Input ends that at once, so it is answered by the next refresh, not the next slow still frame.
   let stillPicture = false;
-  const noteInput = () => { inputAt = performance.now(); };
+  const noteInput = () => {
+    inputAt = performance.now();
+    stillPicture = false;
+    framePacer.wake();
+  };
   // A resize counts too: it clears the canvas, so the next frame draws.
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'touchstart', 'touchmove', 'resize']) {
     addEventListener(type, noteInput, { capture: true, passive: true });

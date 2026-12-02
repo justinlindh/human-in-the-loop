@@ -7,3 +7,15 @@
 .hitl .inventory-action .btn, .hitl .inventory-link { min-height: 44px; white-space: normal; }
 .hitl .inventory-warning { color: var(--ink-soft); }
 .hitl .inventory-link { margin: 0.5em 0; width: 100%; }
+/* Order buttons on the launch card and the Needs strip. */
+.hitl .orders { display: flex; flex-direction: column; gap: 0.25em; }
+.hitl .orderrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5em; }
+.hitl .ordercell { display: flex; flex-direction: column; gap: 0.2em; align-items: stretch; text-align: center; }
+.hitl .ordercell .btn { min-height: 44px; justify-content: center; white-space: normal; }
+.hitl .orderrow.compact { gap: 0.3em; }
+.hitl .orderrow.compact .btn { min-height: 36px; padding: 0.1em 0.2em; font-size: 0.78em; flex-direction: column; gap: 0; line-height: 1.15; white-space: nowrap; }
+.hitl .orderrow.compact .oprice { font-size: 0.9em; font-weight: 600; color: var(--ink-soft); }
+@media (pointer: coarse) { .hitl .orderrow.compact .btn { min-height: 44px; } }
+.hitl .ordercard { display: flex; flex-direction: column; gap: 0.35em; padding: 0.6em 0.7em; margin-top: 0.5em; background: var(--cream-2); border: 0.15em solid var(--ink); border-radius: 0.7em; }
+.hitl .masterline { text-align: center; margin-top: 0.4em; color: var(--ink-soft); }
+.hitl .needorder { padding: 0 0.2em 0.2em; }

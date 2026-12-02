@@ -12,6 +12,7 @@ import { ERA_STARTS, CAREER_MODES } from '../data/era-modes.js';
 import { B } from '../sim/balance.js';
 import { OFFICE_STAGES } from '../data/office.js';
 import { GOALS } from '../data/goals.js';
+import { goalText } from '../sim/goals.js';
 import { erasPreview } from './eraPreview.js';
 import { suggestCompany } from './companyNames.js';
 import { periodCopy } from '../data/period-content.js';
@@ -494,7 +495,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       const era = ERA_STARTS[draft.startEra];
       const kit = B.eraStarts[draft.startEra];
       setText(eraNow, takeover ? `Take over a ${era.name} company` : era.name);
-      const skipped = era.skippedGoals.map((id) => GOALS.find((g) => g.id === id)?.name).join(', ');
+      const skipped = era.skippedGoals.map((id) => { const g = GOALS.find((x) => x.id === id); return g ? goalText({ era: { id: draft.startEra } }, g).name : null; }).filter(Boolean).join(', ');
       const unlocks = era.unlocks.map((key) => key === 'policy.pair' ? 'AI as Pair' : key[0].toUpperCase() + key.slice(1)).join(', ');
       setText(unlockNote, unlocks ? `Already open: ${unlocks}. Policies start off.` : 'Classic is the full modern run, with the ordinary unlocks and goals.');
       setText(skippedNote, skipped ? `Skipped without rewards: ${skipped}.` : '');

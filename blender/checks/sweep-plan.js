@@ -7,6 +7,20 @@ export const SEED_PLAY = {
   full: { weeks: 1040, every: 13, seconds: 8, stagedSeconds: 24, maxStaged: 40, step: 0.5 },
 };
 
+// How each sweep mode plays its mocks: which get the staged-prop, footprint and moments passes, and for how
+// long the office window runs. dump.mjs --sweep-row replays a report's mock with its mode's values.
+export const MOCK_PLAY = {
+  fast: { propMocks: ['floor', 'hq'], propDesks: 3, gridMocks: ['floor'], momentMocks: ['floor'], moments: { open: 10, after: 5, choices: 1 }, mockSeconds: 6 },
+  full: { propMocks: ['garage', 'floor', 'hq'], propDesks: 8, gridMocks: ['floor'], momentMocks: ['floor', 'hq'], moments: { open: 20, after: 10, choices: 2 }, mockSeconds: 30 },
+};
+
+// What sampleMock gets for the mock `name` in a mode (null for a mode this does not know).
+export function mockPlay(mode, name) {
+  const p = MOCK_PLAY[mode];
+  if (!p) return null;
+  return { seconds: p.mockSeconds, every: SEED_PLAY[mode].step, propDesks: p.propMocks.includes(name) ? p.propDesks : 0, moments: p.momentMocks.includes(name) ? p.moments : null, grid: p.gridMocks.includes(name) };
+}
+
 // Whether a violation involves the item: its id as a whole token in either thing or the detail
 // (`noc` matches `noc/pal_plastic_charcoal` and `noc#3[frame]`, not `snocone` or `noc_l2`; `desk`
 // does not match `standing_desk`).
