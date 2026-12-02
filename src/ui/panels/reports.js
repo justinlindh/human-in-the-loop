@@ -133,7 +133,7 @@ export function reportsPanel(ctx, arg) {
             ...[
               ['Hires', st.hires], ['Juniors hired', st.juniorsHired], ['Resignations', st.resignations],
               ['Launches', st.launches], ['Awards', st.awards], ['Incidents caught', `${st.caught ?? 0}/${st.incidents ?? 0}`],
-              ['Breaches', st.breaches], ['Peak MRR', money(st.peakMrr ?? 0)], ['Seniors now', seniors],
+              ['Attacks that got through', st.breaches], ['Peak MRR', money(st.peakMrr ?? 0)], ['Seniors now', seniors],
             ].map(([k, v]) => h('div.kv', null, h('span', { text: k }), h('b.num', { text: String(v ?? 0) }))))),
       ];
     });

@@ -24,7 +24,7 @@ const RETIRED = {
 
 const BREAKDOWN = [
   ['valuation', 'Valuation points'], ['brand', 'Brand'], ['wellbeing', 'Staff wellbeing'],
-  ['caught', 'Incidents caught'], ['breaches', 'Breaches not caught'], ['resignations', 'Resignations'],
+  ['caught', 'Incidents caught'], ['breaches', 'Attacks that got through'], ['resignations', 'Resignations'],
 ];
 
 // The breakdown rows that count events, and the run stat each counts.
@@ -54,7 +54,7 @@ export function createGameOver({ layer, controls, sfx, act }) {
     const lines = (g.epilogue ?? []).map((t) => h('p.epi', { text: t }));
     const rows = run?.breakdown ? BREAKDOWN.filter(([k]) => k in run.breakdown).map(([k, label]) => {
       const v = Math.round(run.breakdown[k]) || 0;
-      // A counted row says how many and what each is worth, so "Breaches -200" is one breach, not a total of 200.
+      // A counted row says how many and what each is worth, so "Attacks that got through -200" is one attack, not a total of 200.
       const n = COUNTED[k] ? s.stats?.[COUNTED[k]] ?? 0 : null;
       const text = n === null ? label : n === 0 ? `${label} (none)` : `${label} (${fmtNum(n)} × ${fmtNum(Math.round(Math.abs(v) / n))})`;
       return h('div.kv', null, h('span', { text }), h(`b.num${v < 0 ? '.bad-t' : ''}`, { text: `${v > 0 ? '+' : ''}${fmtNum(v)}` }));
