@@ -1,4 +1,9 @@
 /* ---------- modal popups ---------- */
+/* The Money card's weekly breakdown. */
+.hitl .cashbreak { display: flex; flex-direction: column; gap: 0.1em; margin: 0.5em 0 0.8em; padding: 0.6em 0.7em; background: var(--cream-2); border: 0.15em solid var(--ink); border-radius: 0.7em; }
+.hitl .cashbreak .kv { display: flex; justify-content: space-between; gap: 1em; font-size: 0.92em; border-bottom: 0.1em dashed var(--line); padding: 0.15em 0; }
+.hitl .cashbreak .kv.sum { font-weight: 700; border-bottom: 0.15em solid var(--ink); margin-top: 0.3em; }
+.hitl .cashbreak .kv:last-child { border-bottom: 0; }
 .hitl .modal-back { position: absolute; inset: 0; pointer-events: auto; background: rgba(42, 38, 48, 0.45); display: flex; align-items: center; justify-content: center; padding: 1em; z-index: 20; animation: hitl-fade 160ms ease both; }
 @keyframes hitl-fade { from { opacity: 0; } to { opacity: 1; } }
 .hitl .modal { width: min(44em, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--cream); border: 0.22em solid var(--ink); border-radius: 1.2em; box-shadow: 0 0.4em 0 var(--ink), 0 1.2em 3em rgba(0,0,0,0.35); overflow: hidden; animation: hitl-modal-in 280ms cubic-bezier(.2,1.5,.4,1) both; }

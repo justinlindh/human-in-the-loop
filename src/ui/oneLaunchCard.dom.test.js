@@ -159,6 +159,34 @@ describe('oneLaunchCard', () => {
     expect(shippedDetail(p, undefined).tone).toBe('good');
   });
 
+  it('a launch shows as it lands even while the quiet other cards wait out has not passed', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    let clear = true;
+    const spacing = { ready: () => false, clear: () => clear };
+    const ctx = { controls: { getSpeed: () => speed, setSpeed: (n) => { speed = n; } }, sfx: vi.fn(), act: vi.fn(() => ({ ok: true })), getState: state, spacing };
+    const p = createPopups({ layer, ctx, toasts: { setDock: vi.fn() }, restoreDock: vi.fn() });
+    const s = state();
+    p.queueLaunch(1);
+    p.update(s);
+    expect(heading(layer)).toBe('Alpha launched!');
+  });
+
+  it('a launch still waits for the frame after another popup closes', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    let clear = false;
+    const ctx = { controls: { getSpeed: () => speed, setSpeed: (n) => { speed = n; } }, sfx: vi.fn(), act: vi.fn(() => ({ ok: true })), getState: state, spacing: { ready: () => true, clear: () => clear } };
+    const p = createPopups({ layer, ctx, toasts: { setDock: vi.fn() }, restoreDock: vi.fn() });
+    const s = state();
+    p.queueLaunch(1);
+    p.update(s);
+    expect(heading(layer)).toBeUndefined();
+    clear = true;
+    p.update(s);
+    expect(heading(layer)).toBe('Alpha launched!');
+  });
+
   it('off: the open card stays alone and the next launch waits for its own card', () => {
     B.pacing = { oneLaunchCard: false };
     const { layer, p } = setup();
