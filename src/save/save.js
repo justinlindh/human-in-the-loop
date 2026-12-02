@@ -142,6 +142,9 @@ function normalize(state) {
     delete state.flags.shippedBy;
   }
   for (const j of state.projects) if (!('researchId' in j)) j.researchId = null;
+  for (const j of state.projects) j.agentEffort ??= 0;
+  // A product saved before review bases were kept is measured from its score.
+  for (const p of state.products) p.reviewBase ??= p.score;
   // Installed copies include the launch release even when no patch has been mailed.
   for (const p of state.products) if (p.boxed) p.boxed.patchedVersion = Math.max(1, p.boxed.patchedVersion ?? 1);
   // Per-id maps gain an entry for every id the data knows, so lookups by id never miss.
