@@ -10,7 +10,7 @@ UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 CLONE="$HOME/.cache/hitl-ci/main-guard/clone"
 if [ "${1:-}" = --remove ]; then
   systemctl --user disable --now hitl-main-guard.timer hitl-auto-ci.timer hitl-tmp-clean.timer hitl-shared-sync.timer hitl-feature-media.timer hitl-changelog.timer hitl-dashboard.service hitl-pr-watch.service 2>/dev/null || true
-  rm -f "$UNITS/hitl-shared-sync.service" "$UNITS/hitl-shared-sync.timer""$UNITS/hitl-changelog.service" "$UNITS/hitl-changelog.timer" "$UNITS/hitl-feature-media.service" "$UNITS/hitl-feature-media.timer" "$UNITS/hitl-main-guard.service" "$UNITS/hitl-main-guard.timer" "$UNITS/hitl-auto-ci.service" "$UNITS/hitl-auto-ci.timer" "$UNITS/hitl-tmp-clean.service" "$UNITS/hitl-tmp-clean.timer" "$UNITS/hitl-dashboard.service" "$UNITS/hitl-pr-watch.service"
+  rm -f "$UNITS/hitl-shared-sync.service" "$UNITS/hitl-shared-sync.timer" "$UNITS/hitl-changelog.service" "$UNITS/hitl-changelog.timer" "$UNITS/hitl-feature-media.service" "$UNITS/hitl-feature-media.timer" "$UNITS/hitl-main-guard.service" "$UNITS/hitl-main-guard.timer" "$UNITS/hitl-auto-ci.service" "$UNITS/hitl-auto-ci.timer" "$UNITS/hitl-tmp-clean.service" "$UNITS/hitl-tmp-clean.timer" "$UNITS/hitl-dashboard.service" "$UNITS/hitl-pr-watch.service"
   rm -rf "$UNITS/hitl-dashboard.service.d"
   rm -rf "$UNITS/hitl-main-guard.service.d"
   systemctl --user daemon-reload

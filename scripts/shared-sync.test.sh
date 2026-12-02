@@ -2,7 +2,7 @@
 # Cases for scripts/shared-sync.sh against scratch repositories. Exit 0 when all pass.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+tmp="$(mktemp -d "${TMPDIR:-$HOME/.cache/hitl-ci/tmp}/shared-sync.XXXXXX")"; trap 'rm -rf "$tmp"' EXIT
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 origin="$tmp/origin.git"; git init -q --bare -b main "$origin"
@@ -51,6 +51,16 @@ case "$out" in *diverged*) ;; *) fail "a diverged checkout says so" ;; esac
 fresh; push seven; touch "$(git -C "$tmp/co" rev-parse --path-format=absolute --git-path MERGE_HEAD)"; before="$(head_of)"
 run >/dev/null
 [ "$(head_of)" = "$before" ] || fail "a checkout mid-merge is left alone"
+
+fresh; push eight; before="$(head_of)"
+(cd "$tmp/co" && exec bash -c 'sleep 30; :' scripts/ci-pr.sh) & busy=$!
+sleep 0.3
+out="$(run)"
+[ "$(head_of)" = "$before" ] || fail "a checkout with CI running in it is left alone"
+case "$out" in *"in use"*) ;; *) fail "a busy checkout says so" ;; esac
+kill "$busy" 2>/dev/null; wait "$busy" 2>/dev/null
+run >/dev/null
+[ "$(head_of)" = "$(git -C "$seed" rev-parse HEAD)" ] || fail "the update goes through once CI is done"
 
 out="$(SHARED_SYNC_DIR="$tmp/missing" bash "$HERE/shared-sync.sh" 2>&1)"; rc=$?
 [ $rc -eq 0 ] && case "$out" in *"no checkout"*) ;; *) fail "a missing checkout is reported" ;; esac || fail "a missing checkout exits 0"
