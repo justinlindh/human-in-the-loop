@@ -82,6 +82,8 @@ export const CUES = {
   'ui.desknet_ping': { bus: 'ui', files: ['ui/desknet_ping'], cooldown: 4, priority: 1, scaleWithSpeed: true, gain: 0.7, delivered: true },
   'ui.awayim_ping': { bus: 'ui', files: ['ui/awayim_ping'], cooldown: 4, priority: 1, scaleWithSpeed: true, gain: 0.7, delivered: true },
   'ui.hipcheck_ping': { bus: 'ui', files: ['ui/hipcheck_ping'], cooldown: 4, priority: 1, scaleWithSpeed: true, gain: 0.7, delivered: true },
+  // A feat unlocks a theme pack for later companies (see AFTER_STINGERS).
+  'stinger.feat': { bus: 'sfx', files: ['stingers/feat'], cooldown: 5, priority: 8, gain: 0.8, duck: 'stinger', delivered: true },
   // Sparse period context cues: long cooldowns, soft, and dropped first under load.
   'stinger.dotcom_bust': { bus: 'sfx', files: ['stingers/dotcom_bust'], cooldown: 30, priority: 8, duck: 'stinger', delivered: true },
   'sfx.disk_seek': { bus: 'sfx', files: ['sfx/disk_seek'], cooldown: 30, priority: 1, scaleWithSpeed: true, gain: 0.7, delivered: true },
@@ -116,6 +118,9 @@ export const DEAL_CUES = {
   consolidation: 'sfx.deal_bell_agents',
   plateau: 'sfx.deal_bell_agents',
 };
+// Event cues that wait until every stinger already sounding has finished: a feat is earned by a launch,
+// an era arrival or another moment with its own stinger, and the two are heard in turn.
+export const AFTER_STINGERS = new Set(['stinger.feat']);
 // A period cue that follows an event's main sound, after `delay` seconds so a stinger is not masked.
 // Boxed (on-prem) software in the early eras sounds like a retail box; otherwise a launch is a
 // floppy copy (pre-internet) or a pressed CD (dot-com).
@@ -189,6 +194,7 @@ export const ON_EVENT = {
   gameOver: (e, s) => (s?.gameOver?.won ? 'stinger.win' : 'stinger.gameover'),
   era: (e) => ERA_SOUNDS[e.eraId ?? e.era]?.stinger ?? 'stinger.era',
   unlock: 'ui.unlock',
+  featEarned: 'stinger.feat',
   goal: 'ui.goal',
   // A music night plays its genre's track (in the director); the other rewards get their sting.
   incentive: (e) => (e.reward === 'waffle_party' ? 'stinger.waffle' : e.reward === 'music_night' ? null : 'sfx.reward'),

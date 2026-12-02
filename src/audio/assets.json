@@ -621,6 +621,10 @@
   "dotcom_bust": {
    "file": "stingers/dotcom_bust.ogg",
    "duration": 4.57
+  },
+  "feat": {
+   "file": "stingers/feat.ogg",
+   "duration": 1.063
   }
  },
  "ui": {
