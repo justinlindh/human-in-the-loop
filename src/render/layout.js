@@ -191,10 +191,15 @@ const NEAR_COST = 3;   // extra cost of a cell inside a soft clearance (one cell
 // a walker this much more again, so a route squeezes through one only when going round is long.
 const PINCH_W = 0.45;
 const PINCH_COST = 8;
+// In a second search for a walk that squeezes past furniture, the extra cost of a cell nearer than
+// HEAD_ROOM to it, and how much longer than the first way the way round may be.
+const TIGHT_COST = 3, ROUND_MAX = 1.5;
 const NAV_MARGIN = 0.12;
 // A window sill's reach into the room past the wall's inner face (office.js SILL_Z and its depth), and
 // the height under which a walking head reaches it.
 const SILL_IN = 0.15, HEAD_TOP = 1.2;
+// Room a walking head needs from furniture: its radius and a little more.
+const HEAD_ROOM = 0.24;
 // Each low window's sill as a rect along its wall, with the sill's overhang past the opening.
 function sillRects(L) {
   const w = L.W / 2, d = L.D / 2;
@@ -279,7 +284,7 @@ export function createNav(L, obstacles, cell = 0.35) {
   // A* on the grid with 8-way moves between two cells. Returns the cell each was reached from
   // (came) and whether the goal was reached; a failed search leaves `closed` holding every cell the
   // start can reach.
-  function search(si, sk, gi, gk, blocked, near) {
+  function search(si, sk, gi, gk, blocked, near, tightCells = null) {
     const N = nx * nz;
     const g = new Float32Array(N).fill(Infinity);
     const came = new Int32Array(N).fill(-1);
@@ -308,7 +313,7 @@ export function createNav(L, obstacles, cell = 0.35) {
           const n = a + b * nx;
           if (blocked[n] || closed[n]) continue;
           if (di && dk && (blocked[ci + di + ck * nx] || blocked[ci + (ck + dk) * nx])) continue;
-          const cost = g[cur] + (di && dk ? Math.SQRT2 : 1) + (near?.[n] ? NEAR_COST + (pinched()[n] ? PINCH_COST : 0) : 0);
+          const cost = g[cur] + (di && dk ? Math.SQRT2 : 1) + (near?.[n] ? NEAR_COST + (pinched()[n] ? PINCH_COST : 0) : 0) + (tightCells?.[n] ? TIGHT_COST : 0);
           if (cost < g[n]) {
             g[n] = cost;
             came[n] = cur;
@@ -378,9 +383,34 @@ export function createNav(L, obstacles, cell = 0.35) {
       res = search(si, sk, gi, gk, blocked, near);
       if (!res.found) return [{ x: from.x, z: from.z }, { x: from.x, z: from.z }];
     }
-    const cells = [];
-    for (let n = gi + gk * nx; n !== -1; n = res.came[n]) cells.push(n);
-    cells.reverse();
+    const cellsOf = (r) => {
+      const out = [];
+      for (let n = gi + gk * nx; n !== -1; n = r.came[n]) out.push(n);
+      return out.reverse();
+    };
+    const cells = cellsOf(res);
+    const pts = wayAlong(cells, from, end);
+    const plain = pts.slice();
+    roomier(pts);
+    if (cells.length && leastRoom(pts) < HEAD_ROOM) {
+      const better = viaEndCells(plain, cells[0], cells.at(-1), pts);
+      if (better) pts.splice(0, pts.length, ...better);
+    }
+    // A walk that still passes furniture nearer than a head's room is searched again with cells that
+    // near costing more. The way round is kept when it has more room all along and isn't much longer.
+    if (cells.length && leastRoom(pts) < HEAD_ROOM) {
+      const again = search(si, sk, gi, gk, blocked, near, tight());
+      if (again.found) {
+        const w = wayAlong(cellsOf(again), from, end);
+        roomier(w);
+        if (leastRoom(w) > leastRoom(pts) + 0.01 && leastRoom(w, false) >= leastRoom(pts, false) - 0.001 && walkLength(w) <= walkLength(pts) * ROUND_MAX) pts.splice(0, pts.length, ...w);
+      }
+    }
+    return pts;
+  }
+
+  // The walk's points along a run of cells: its start, the turning points, and its end.
+  function wayAlong(cells, from, end) {
     const pts = [{ x: from.x, z: from.z }];
     // A start moved to another region begins at its cell, not across whatever lies between.
     if (cells.length && (cells[0] % nx !== Math.max(0, Math.min(nx - 1, ix(from.x))) || Math.floor(cells[0] / nx) !== Math.max(0, Math.min(nz - 1, iz(from.z))))) pts.push(center(cells[0] % nx, Math.floor(cells[0] / nx)));
@@ -396,8 +426,19 @@ export function createNav(L, obstacles, cell = 0.35) {
     if (cells.length > 1 && (gc % nx !== Math.max(0, Math.min(nx - 1, ix(end.x))) || Math.floor(gc / nx) !== Math.max(0, Math.min(nz - 1, iz(end.z)))) && (last.x !== gcx.x || last.z !== gcx.z)) pts.push(gcx);
     pts.push({ x: end.x, z: end.z });
     startCentred(pts, cells[0]);
-    roomier(pts);
     return pts;
+  }
+  const walkLength = (pts) => pts.reduce((s, p, j) => (j ? s + Math.hypot(p.x - pts[j - 1].x, p.z - pts[j - 1].z) : 0), 0);
+  // Free cells whose centre lies nearer than HEAD_ROOM to furniture, a wall or a sill.
+  let tightGrid = null;
+  function tight() {
+    if (tightGrid) return tightGrid;
+    tightGrid = new Uint8Array(nx * nz);
+    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+      const c = center(i, k);
+      if (!grid0[i + k * nx] && room(c.x, c.z) < HEAD_ROOM) tightGrid[i + k * nx] = 1;
+    }
+    return tightGrid;
   }
 
   // Distance from a point to the nearest furniture rect, wall or window sill at head height (office.js
@@ -473,6 +514,52 @@ export function createNav(L, obstacles, cell = 0.35) {
     };
     for (let j = 1; j < last - 1; j++) shift(j, j + 1);
     for (let j = 1; j < last; j++) shift(j, j);
+  }
+
+  // The least room along a walk, leaving out the stretch next to its own start and end (`ends`
+  // false measures those too).
+  const leastRoom = (pts, ends = true) => {
+    const skip = ends ? STEP_OFF : 0;
+    let d = Infinity;
+    for (let j = 1; j < pts.length; j++) d = Math.min(d, roomAlong(pts[j - 1], pts[j], j === 1 ? skip : 0, j === pts.length - 1 ? skip : 0));
+    return d;
+  };
+  // Whether a walk turns back on itself at its second point or its second to last.
+  const turnsBack = (w) => {
+    const back = (a, b, c) => (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z) < -1e-4;
+    return w.length > 2 && (back(w[0], w[1], w[2]) || back(w.at(-3), w.at(-2), w.at(-1)));
+  };
+  // A walk that starts or ends off its cell's centre runs its first or last leg at a slant, toward
+  // whatever is beside it, and a walk whose cells lie in one line is that one leg alone, with no turn
+  // for roomier to move. Going by the first cell's centre, the last's, or both puts the stretch
+  // between on the cell centres, where roomier can move it. Each added point is the start's or end's
+  // own spot along that stretch. The way with the most room is kept when it has more than `was` (the
+  // plain way after roomier), never turns back at either end, and leaves no less room than `was`
+  // next to the start and end, which the measure of room leaves out.
+  function viaEndCells(plain, first, lastCell, was) {
+    const c0 = center(first % nx, Math.floor(first / nx)), cN = center(lastCell % nx, Math.floor(lastCell / nx));
+    const has = (c) => plain.some((p) => Math.abs(p.x - c.x) < 0.02 && Math.abs(p.z - c.z) < 0.02);
+    // p moved onto the line through c and toward, no further than half a cell from c.
+    const onLine = (p, c, toward) => {
+      const dx = toward.x - c.x, dz = toward.z - c.z, len = Math.hypot(dx, dz);
+      if (len < 1e-6) return c;
+      const t = Math.max(-cell / 2, Math.min(cell / 2, ((p.x - c.x) * dx + (p.z - c.z) * dz) / len));
+      return { x: c.x + (dx / len) * t, z: c.z + (dz / len) * t };
+    };
+    const head = has(c0) ? null : [onLine(plain[0], c0, plain.length > 2 ? plain[1] : cN)];
+    const tail = has(cN) || first === lastCell ? null : [onLine(plain.at(-1), cN, plain.length > 2 ? plain.at(-2) : c0)];
+    const ways = [];
+    if (head) ways.push([plain[0], ...head, ...plain.slice(1)]);
+    if (tail) ways.push([...plain.slice(0, -1), ...tail, plain.at(-1)]);
+    if (head && tail) ways.push([plain[0], ...head, ...plain.slice(1, -1), ...tail, plain.at(-1)]);
+    let best = null, bd = leastRoom(was) + 0.01;
+    const whole = leastRoom(was, false) - 0.001;
+    for (const w of ways) {
+      roomier(w);
+      const d = leastRoom(w);
+      if (d > bd && !turnsBack(w) && leastRoom(w, false) >= whole) { best = w; bd = d; }
+    }
+    return best;
   }
 
   // The point itself when it is walkable, else the center of the nearest walkable cell.

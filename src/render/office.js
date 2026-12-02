@@ -277,6 +277,9 @@ const FREE_STANDING = new Set(['desk', 'meeting', 'plant', 'couch', 'pingpong', 
 // Models with a piece meant to stand on the tile in front of their footprint.
 const FRONT_ZONE = new Set(['espresso_l3', 'standing_desk_l2', 'standing_desk_l3', 'server_rack_l3', 'noc_l2', 'noc_l3']);
 const FRONT_ZONE_M = 0.21;
+// Of those, the ones whose front piece stands at body height (the bar's stools), so walkers keep off
+// it; a mat or a floor grate stays walkable.
+const FRONT_BLOCKS = new Set(['espresso_l3']);
 const LOUNGE = new Set(['couch', 'nap_pod', 'arcade', 'library', 'plant_wall', 'bookshelf']);
 
 // Desk sets face -Z at rot 0: desk in the back tile row, chair and sitter in the front row.
@@ -1106,8 +1109,9 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     // round what they can see and a use spot just in front stays walkable.
     const b = localBox(e);
     const cl = (v, lim) => Math.max(-lim, Math.min(lim, v));
-    // The NOC's desk reaches onto its front zone, and its chairs further; those block too.
-    const front = e.itemId === 'noc' && e.obj.userData.noc?.level >= 2 ? FRONT_ZONE_M : 0;
+    // The NOC's desk and the espresso bar's stools reach onto the front zone (the NOC's chairs
+    // further); those block too.
+    const front = (e.itemId === 'noc' ? e.obj.userData.noc?.level >= 2 : FRONT_BLOCKS.has(itemModelName(e.itemId, e.level))) ? FRONT_ZONE_M : 0;
     const box = e.itemId === 'noc' ? nocBox(e) : b;
     // Leaves and a board stand at head height, where a chibi is widest: walkers keep further off.
     const margin = HEAD_HIGH.has(kind) ? HEAD_MARGIN : undefined;
