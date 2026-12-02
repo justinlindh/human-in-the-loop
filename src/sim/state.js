@@ -16,6 +16,7 @@ import { applyEraStart } from './era-start.js';
 import { startEraId } from '../data/era-modes.js';
 import { buildTakeover } from './takeover.js';
 import { tasteFor } from './radio.js';
+import { foundingPacks } from '../data/packs.js';
 
 export const FUNCTIONS = ['engineering', 'support', 'sales', 'marketing', 'qa', 'ops'];
 // state.robot from the week an office robot is placed.
@@ -28,15 +29,15 @@ function founderPair(founders) {
   return ok ? [...founders] : [...DEFAULT_FOUNDERS];
 }
 
-export function createGame({ seed = 1, companyName = 'Loopworks', logoColor = '#ffb020', tagline = '', founders, funding = 'bootstrapped', startEra = 'classic', startMode = 'garage' } = {}) {
-  const opts = { seed, companyName, logoColor, tagline, founders, funding, startEra };
+export function createGame({ seed = 1, companyName = 'Loopworks', logoColor = '#ffb020', tagline = '', founders, funding = 'bootstrapped', startEra = 'classic', startMode = 'garage', packs } = {}) {
+  const opts = { seed, companyName, logoColor, tagline, founders, funding, startEra, packs };
   const state = startMode === 'takeover' ? buildTakeover(opts) : buildGarage(opts);
   // Tastes are set here rather than on the first tick, so a week-0 save reloads equal to the game it saved.
   if (B.boombox.enabled) for (const p of state.staff) p.taste ??= tasteFor(state, p.id);
   return state;
 }
 
-function buildGarage({ seed, companyName, logoColor, tagline, founders, funding, startEra }) {
+function buildGarage({ seed, companyName, logoColor, tagline, founders, funding, startEra, packs }) {
   const fundingId = FUNDING[funding] ? funding : 'bootstrapped';
   const pair = founderPair(founders);
   const state = {
@@ -70,7 +71,7 @@ function buildGarage({ seed, companyName, logoColor, tagline, founders, funding,
     office: { stage: 0, placed: [], expansion: 0, props: [] },
     fame: 0,
     lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
-    founding: { founders: pair, funding: fundingId, logoColor: String(logoColor), tagline: String(tagline).slice(0, 80) },
+    founding: { founders: pair, funding: fundingId, logoColor: String(logoColor), tagline: String(tagline).slice(0, 80), packs: foundingPacks(packs) },
     research: { done: [] },
     modifiers: [],
     scheduled: [],

@@ -5,6 +5,7 @@ import { emitChat } from './chat.js';
 import { automationExposure } from './automation.js';
 import { eraAllowsText, currentEra, eraIndex } from './eras.js';
 import { seatOf } from './office.js';
+import { packOn } from './packs.js';
 import { TALK, SAY_SOLO, RUNNING_JOKES, CAST_SPECS, SITUATIONS, AT_CHANNEL, AT_CHANNEL_WARRANTED } from '../data/talk.js';
 import { CATEGORIES } from '../data/categories.js';
 import { MODELS } from '../data/models.js';
@@ -19,13 +20,14 @@ const around = (state) => state.staff.filter((p) => p.mood !== 'away');
 const live = (state) => state.products.filter((p) => !p.killed);
 
 // Per-run choices, rolled once from a side stream so they do not disturb the main one:
-// which rare exchanges exist in this run and which running jokes this cast will carry.
+// which rare exchanges exist in this run and which running jokes this cast will carry. A joke of a pack the
+// company was founded without is never carried.
 function talkState(state) {
   if (state.flags.talk) return state.flags.talk;
   const r = createRng(state.seed * 7717 + 3);
   const rareOff = TALK.filter((t) => t.rare && !chance(r, B.rareExchangeShare)).map((t) => t.id);
   const jokes = {};
-  for (const j of shuffle(r, RUNNING_JOKES).slice(0, B.runningJokesPerRun)) jokes[j.id] = { cast: null, step: 0, next: null };
+  for (const j of shuffle(r, RUNNING_JOKES.filter((x) => !x.pack || packOn(state, x.pack))).slice(0, B.runningJokesPerRun)) jokes[j.id] = { cast: null, step: 0, next: null };
   state.flags.talk = { rareOff, jokes, recent: [], cd: {} };
   return state.flags.talk;
 }

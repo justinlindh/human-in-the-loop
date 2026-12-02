@@ -1,4 +1,5 @@
 import { PERIOD_CHAT_APPS } from './early-eras.js';
+import { PACK_COPY, BASE_PACKS } from './packs.js';
 
 export const isPeriod = (state) => !!PERIOD_CHAT_APPS[state?.era?.id];
 
@@ -56,7 +57,11 @@ export const PERIOD_COPY = {
   } },
 };
 
+// A row's copy for this company: its era's wording, and the plain wording where the row belongs to a pack the
+// company was founded without.
 export function periodCopy(state, pool, row) {
+  const own = PACK_COPY[pool]?.[row?.id];
+  if (own && !(state?.founding?.packs ?? BASE_PACKS).includes(own.pack)) row = { ...row, ...own.plain };
   const copy = PERIOD_COPY[state?.era?.id]?.[pool]?.[row?.id];
   if (!copy) return row;
   const result = { ...row, ...copy };

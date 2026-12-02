@@ -4,6 +4,7 @@ import { SAVE_VERSION } from '../sim/state.js';
 import { calendarDate } from '../sim/util.js';
 import { EVENTS } from '../data/events.js';
 import { RETIRED_BOXED_EVENTS } from '../data/preinternet.js';
+import { foundingPacks } from '../data/packs.js';
 import { MODELS } from '../data/models.js';
 import { INCUMBENTS } from '../data/incumbents.js';
 import { GOALS } from '../data/goals.js';
@@ -159,6 +160,8 @@ function normalize(state) {
   for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= false; delete p.boxed.soldOutAsked; }
   state.office.expansion ??= 0;
   state.office.props ??= [];
+  // A company keeps the packs it was founded with; one saved before packs existed has the base packs.
+  if (state.founding) state.founding.packs = foundingPacks(state.founding.packs);
   // The coffee corner became the water cooler, in the same spot.
   for (const p of state.office.placed) if (p.itemId === 'coffee_corner') p.itemId = 'water_cooler';
   state.fame ??= 0;

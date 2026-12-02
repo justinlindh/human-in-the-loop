@@ -28,7 +28,8 @@ describe('career saves across builds', () => {
     const loaded = loadGame(memory(original));
     expect(loaded.ok).toBe(true);
     const s = loaded.state;
-    expect(s.founding).toEqual(original.founding);
+    // A save from before theme packs loads with the two base packs.
+    expect(s.founding).toEqual({ ...original.founding, packs: ['cubicle_classics', 'incubator_season'] });
     expect(calendarDate(s)).toEqual(calendarDate(original));
     expect(earlyWeeks(s)).toBe(earlyWeeks(original));
     expect(careerMode(s)).toBe(key.startsWith('long_career') ? 'long_career' : 'era_start');

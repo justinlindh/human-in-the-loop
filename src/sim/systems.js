@@ -40,3 +40,4 @@ import './advisors.js';
 import './squads.js';
 import './noc.js';
 import './robot.js';
+import './packs.js';
