@@ -254,6 +254,36 @@ const WINNER_ON_FLOOR = `() => { const p = (${WINNER})(); return p && { x: p.x, 
 const AWARD_PROPS = { balloons: BALLOONS, caricature: CARICATURE };
 const WINNER_THEN_PROP = (prop) => [...FOLLOW(WINNER_ON_FLOOR, 3.4, 0, 15.4, 0, true), ...FOLLOW(GLIDE(WINNER_ON_FLOOR, prop, 2), 3.4, 15.5, 22, 0, true)];
 
+// The clock crawls once the session has started, so no week turns and no decision interrupts it. A
+// paused clock would also freeze the screen, which runs on the sim's time.
+const CRAWL = '(() => { window.__HITL.setSpeed?.(0.01); })()';
+// The monitor the game runs on (the debug switch `?game=1` starts a session), for FOLLOW.
+const GAME_DESK = `() => { const R = window.__hitlRender, g = R.game?.session; const sc = g && R.office.deskById(g.desk)?.screen; if (!sc) return null;
+  const p = sc.getWorldPosition(new R.THREE.Vector3()); return { x: p.x, y: p.y, z: p.z }; }`;
+// The camera's point for the recruiter's farewell: the person RECRUITER_NEXT picked, where they stood
+// when their card opened (the office is frozen then), and once a colleague turns to watch them go
+// (the first with the 'farewell' moment), the middle of the two. The leaver walks out of frame; the
+// watcher and the desk stay in it.
+const SUBJECT_HELD = `() => { const R = window.__hitlRender, s = window.__HITL.state;
+  const at = (id) => { let o = null; R.scene.traverse((x) => { if (!o && x.userData.staffId === id) o = x.parent; }); if (!o) return null; const p = o.getWorldPosition(new o.position.constructor()); return { x: p.x, z: p.z }; };
+  if (!window.__subjAt && window.__subj != null) { const a = at(window.__subj); if (!a || s.pendingDecision?.eventId !== 'poached_by_bigco') return a; window.__subjAt = a; }
+  if (window.__by == null) window.__by = s.staff.find((p) => R.walkOf?.(p.id)?.temp?.moment === 'farewell')?.id;
+  const a = window.__subjAt, b = window.__by != null ? at(window.__by) : null;
+  return a && b ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : a; }`;
+// Schedules the BigCo recruiter for next week about the senior with the most colleagues within 4 m (the
+// farewell's reach), so the farewell has people to watch them go, and runs the clock until the card opens.
+const RECRUITER_NEXT = `(() => { if (window.__subj) return; const R = window.__hitlRender, H = window.__HITL, s = H.state;
+  const at = new Map(); R.scene.traverse((o) => { if (o.userData.staffId) at.set(o.userData.staffId, o.parent.getWorldPosition(new o.position.constructor())); });
+  const near = (p) => s.staff.filter((q) => q.id !== p.id && at.has(q.id) && at.get(q.id).distanceTo(at.get(p.id)) < 4).length;
+  const seniors = s.staff.filter((p) => p.seniority === 'senior' && !p.founder && at.has(p.id));
+  if (!seniors.length) return;
+  const who = seniors.reduce((a, b) => (near(b) > near(a) ? b : a));
+  window.__subj = who.id;
+  (s.scheduled ??= []).push({ id: 'sch_pin', week: s.week + 1, kind: 'event', payload: { eventId: 'poached_by_bigco', subjectId: who.id } });
+  H.setSpeed?.(4); })()`;
+// Any other decision that turns up first is answered with its first choice, as a player would.
+const ANSWER_OTHERS = (eventId, from, to) => Array.from({ length: Math.round((to - from) * 2) }, (_, i) => ({ at: from + i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (d && d.eventId !== '${eventId}') H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` }));
+
 export const ITEMS = [
   // The office, by stage and time.
   {
@@ -876,4 +906,45 @@ export const ITEMS = [
     out: [{ path: `yak/${kind}.webp`, size: '640x747', from: 22, crop: { x: 0, y: 0.43, w: 0.27, h: 0.56 }, publishAs: `yak-${kind}` }],
     publish: true,
   })),
+
+  // docs/features/office.md: Throughput. The debug switch starts a session for someone whose screen
+  // the camera sees, and the camera stays on them.
+  {
+    id: 'office-game', title: 'Throughput: someone plays a factory game on their monitor', ...OFFICE(400, 's.office.stage === 1 && s.staff.length >= 12'), query: 'seed=1&speed=1&time=day&game=1', seconds: 14,
+    actions: [{ at: 0, js: 'window.__hitlRender.setTiltShift(false)' }, ...CLEAR_EARLY, { at: 0.8, js: CRAWL }, ...FOLLOW(GAME_DESK, 5, 1, 14, 0, true), ...CAMLOG(14)],
+    screenshots: [8],
+    record: '3840x2160',
+    // The middle of the 4K recording: the monitor is the centre of the frame.
+    out: [{ path: 'office/game.mp4', size: '1280x720', from: 2, seconds: 11, loop: 'none', crop: { x: 0.375, y: 0.375, w: 0.25, h: 0.25 } }],
+    publish: true,
+  },
+  // The burnt-out version: the same screen, the line backing up and the count draining.
+  {
+    id: 'office-game-stall', title: 'Throughput: a burnt-out player stares at a jammed line', ...OFFICE(400, 's.office.stage === 1 && s.staff.length >= 12'), query: 'seed=1&speed=1&time=day&game=stall', seconds: 16,
+    actions: [{ at: 0, js: 'window.__hitlRender.setTiltShift(false)' }, ...CLEAR_EARLY, { at: 0.8, js: CRAWL }, ...FOLLOW(GAME_DESK, 5, 1, 16, 0, true), ...CAMLOG(16)],
+    screenshots: [14],
+    record: '3840x2160',
+    out: [{ path: 'office/game-stall.mp4', size: '1280x720', from: 2, seconds: 13, loop: 'none', crop: { x: 0.375, y: 0.375, w: 0.25, h: 0.25 } }],
+    publish: true,
+  },
+
+  // docs/features/decisions.md and people.md: the BigCo recruiter, raised by the game's own tick for a
+  // seated senior among colleagues (the index's subjects stand alone), then "Wish them well", and the
+  // people nearest turning to watch them go.
+  {
+    id: 'decision-poached_by_bigco', title: 'The BigCo recruiter: the card, then the farewell', query: 'seed=1&speed=1&time=day', seconds: 26, warmup: 6,
+    setup: `(async () => { await ${PLAY({ weeks: 400, until: "s.office.stage === 1 && s.staff.length >= 12 && s.staff.filter((p) => p.seniority === 'senior' && !p.founder).length >= 2", after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; ${CLEAN}; document.getElementById('clean-shot').textContent += ' #labels .hitl-stat, #labels .hitl-banner { display: none !important; }'; ${NO_SAY}; })()`,
+    actions: [...CLEAR_EARLY, ...Array.from({ length: 12 }, (_, i) => ({ at: 0.3 + i * 0.5, js: RECRUITER_NEXT })),
+      { at: 7, js: `(() => { if (!window.__subj) console.error('capture: no senior for the recruiter'); })()` },
+      ...FOLLOW(SUBJECT_HELD, 3.2, 0.5, 26), ...ANSWER_OTHERS('poached_by_bigco', 0.5, 12), ...CHOOSE_WHEN('poached_by_bigco', 1, 1, 26, 6),
+      // The clock ran at 4x to reach the week; the farewell plays at normal speed.
+      ...Array.from({ length: 50 }, (_, i) => ({ at: 1 + i * 0.5, js: `(() => { const H = window.__HITL; if (H.state.pendingDecision?.eventId === 'poached_by_bigco') window.__sawCard = true; else if (window.__sawCard && !window.__slowed) { window.__slowed = true; H.setSpeed?.(1); } })()` })),
+      ...CAMLOG(26)],
+    screenshots: [11],
+    out: [
+      { path: 'decisions/poached_by_bigco.webp', size: '1280x720', from: 11, publishAs: 'decision-poached_by_bigco' },
+      { path: 'moments/farewell.mp4', size: '1280x720', from: 12, seconds: 11, loop: 'none', publishAs: 'moment-farewell' },
+    ],
+    publish: true,
+  },
 ];
