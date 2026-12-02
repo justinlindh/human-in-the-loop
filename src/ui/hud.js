@@ -462,9 +462,12 @@ export function createHud({ root, controls, ui }) {
       setText(cashSub, net !== null && net > 0 ? `In the red, holding · ${left} wk left` : `Broke! ${left} losing wk left`);
       setClass(cashSub, net !== null && net > 0 ? 'sub warn' : 'sub bad');
     } else {
-      if (net !== null && net < 0) {
-        const wk = Math.floor(s.cash / -net);
-        setText(cashSub, wk > 99 ? `${fmtMoney(net)}/wk` : `${wk} wk runway`);
+      // The sim's runway counts cash already scheduled to land, so a repayment shortens it here too, even
+      // while the weekly net is positive.
+      if (trayDue || last.runway === undefined) last.runway = needsSignals(s).runwayWeeks;
+      const wk = last.runway;
+      if (wk != null) {
+        setText(cashSub, wk > 99 ? `${fmtMoney(net ?? 0, { sign: true })}/wk` : `${wk} wk runway`);
         setClass(cashSub, wk <= 12 ? 'sub bad' : wk <= 30 ? 'sub warn' : 'sub');
       } else {
         setText(cashSub, net === null ? 'Runway: fine' : `${fmtMoney(net, { sign: true })}/wk`);
