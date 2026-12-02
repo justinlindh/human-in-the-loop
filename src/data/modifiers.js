@@ -7,6 +7,7 @@ const rows = [
   ['brandPerWeek', 'Brand per week', 'up', 'flat'],
   ['churn', 'Customer churn', 'down', 'pct'],
   ['acquisition', 'Customer acquisition', 'up', 'pct'],
+  ['boxDemand', 'Box sales', 'up', 'pct'],
   ['staminaDrain', 'Stamina drain', 'down', 'pct'],
   ['xp', 'Learning speed', 'up', 'pct'],
   ['oversight', 'Oversight hours', 'up', 'pct'],

@@ -226,6 +226,7 @@ export function resolveSubjects(state, ev) {
     case 'founder': return people.filter((p) => p.founder);
     case 'veteranStaff': return people.filter((p) => state.week - (p.hiredWeek ?? 0) >= B.nods.staplerTenureWeeks);
     case 'randomProduct': return liveProducts(state);
+    case 'boxedProduct': return liveProducts(state).filter((p) => p.boxed);
     case 'compatibleProduct': return liveProducts(state).filter((p) => p.legacyCompatible);
     default: return [];
   }

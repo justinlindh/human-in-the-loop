@@ -53,7 +53,7 @@ export function sensibleValue(s, fx, depth = 0) {
   if (fx.gamble) v += fx.gamble.p * sensibleValue(s, fx.gamble.effects, depth + 1) + (1 - fx.gamble.p) * sensibleValue(s, fx.gamble.else, depth + 1);
   for (const l of fx.later ?? []) v += 0.8 * sensibleValue(s, l.effects, depth + 1);
   for (const m of [fx.modifier].flat().filter(Boolean)) {
-    const good = ['output', 'meaningRecovery', 'hype', 'brandPerWeek', 'acquisition', 'xp', 'oversight'].includes(m.key);
+    const good = ['output', 'meaningRecovery', 'hype', 'brandPerWeek', 'acquisition', 'boxDemand', 'xp', 'oversight'].includes(m.key);
     v += (good ? 1 : -1) * m.value * Math.min(m.weeks, 26) * 0.15;
   }
   if (fx.win === 'acquired') v -= 100;

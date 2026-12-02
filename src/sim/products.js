@@ -106,7 +106,9 @@ export function productsSystem(ctx) {
     if (p.boxed) {
       const rate = (B.acquisitionRate + B.hypeAcquisition * p.hype + salesBoost) * (1 + state.brand / 200)
         * Math.max(0, 1 + modifierBonus(state, 'acquisition')) * pathAcquisition * dotcomAcquisition(state);
-      const demand = Math.max(0, target - p.boxed.installed) * Math.min(1, rate) * (1 + itemBonus(state, 'retailDemand'));
+      // boxDemand moves retail sales alone; acquisition above moves boxed and service products alike.
+      const demand = Math.max(0, target - p.boxed.installed) * Math.min(1, rate) * (1 + itemBonus(state, 'retailDemand'))
+        * Math.max(0, 1 + modifierBonus(state, 'boxDemand'));
       sellBoxes(ctx, p, state.outage?.productId === p.id ? 0 : demand);
       ageInstalls(p);
     } else if (p.customers < target) {

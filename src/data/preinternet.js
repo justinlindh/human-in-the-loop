@@ -27,11 +27,11 @@ const FOUNDER_EVENTS = [
       { label: 'Wait for the next issue', hint: 'No cost', effects: {},
         outcome: 'This issue goes to print with a cover story about screensavers.' },
     ] },
-  { ...market, id: 'pre_distributor_exclusive', subject: 'randomProduct', cooldownWeeks: 30, when: (s, h) => h.live.some((p) => p.boxed),
+  { ...market, id: 'pre_distributor_exclusive', subject: 'boxedProduct', cooldownWeeks: 30, when: () => true,
     title: 'An end cap, exclusively',
     text: 'A software distributor offers {product} the end cap in every store it supplies, as long as nobody else gets to sell it.',
     choices: [
-      { label: 'Sign the exclusive', hint: '-$4,000 in co-op fees; box sales +30% for 26 weeks', effects: { cash: -4000, modifier: [{ key: 'acquisition', value: 0.3, weeks: 26, label: 'End-cap exclusive' }] },
+      { label: 'Sign the exclusive', hint: '-$4,000 in co-op fees; box sales +30% for 26 weeks', effects: { cash: -4000, modifier: [{ key: 'boxDemand', value: 0.3, weeks: 26, label: 'End-cap exclusive' }] },
         outcome: 'The box now greets everyone who walks in. Some of them pick it up on purpose.' },
       { label: 'Keep every channel', hint: 'No cost', effects: {},
         outcome: 'The end cap goes to a flight simulator. It deserves it, honestly.' },
@@ -40,7 +40,7 @@ const FOUNDER_EVENTS = [
     title: 'Shareware, please',
     text: 'A bulletin board sysop wants to post a shareware cut of your product. "Pay if you like it," says the readme. Some people will.',
     choices: [
-      { label: 'Let them post it', hint: 'Brand +3, hype +8 on your newest product; box sales -15% for 13 weeks', effects: { brand: 3, hype: 8, modifier: [{ key: 'acquisition', value: -0.15, weeks: 13, label: 'Shareware copies' }] },
+      { label: 'Let them post it', hint: 'Brand +3, hype +8 on your newest product; box sales -15% for 13 weeks', effects: { brand: 3, hype: 8, modifier: [{ key: 'boxDemand', value: -0.15, weeks: 13, label: 'Shareware copies' }] },
         outcome: 'It downloads at 2400 baud. Three people mail in a cheque, and one of them includes a drawing.' },
       { label: 'Keep it in the box', hint: 'No cost', effects: {},
         outcome: 'The sysop calls you a suit. It is the nicest thing anyone has called you this week.' },

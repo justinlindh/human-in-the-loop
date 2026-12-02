@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createGame, dispatch } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
-import { eligibleEvents, hasStakes, raiseDecision } from '../../src/sim/events.js';
+import { eligibleEvents, hasStakes, raiseDecision, resolveSubjects } from '../../src/sim/events.js';
+import { productsSystem } from '../../src/sim/products.js';
 import { eraOnlyAllowsText } from '../../src/sim/eras.js';
 import { newInventory } from '../../src/sim/boxed.js';
 import { modifierBonus } from '../../src/sim/modifiers.js';
@@ -71,7 +72,7 @@ describe('issue #2128: the 1990 founders-only stretch has more to ask', () => {
     const play = (id, label, setup = () => {}) => {
       const s = founders();
       setup(s);
-      const subject = EVENTS[id].subject === 'randomProduct' ? s.products[0].id : null;
+      const subject = ['randomProduct', 'boxedProduct'].includes(EVENTS[id].subject) ? s.products[0].id : null;
       expect(raiseDecision(makeCtx(s), id, subject), id).toBe(true);
       const before = { cash: s.cash, brand: s.brand, hype: s.products[0].hype, acq: modifierBonus(s, 'acquisition') };
       const choice = EVENTS[id].choices.findIndex((c) => c.label === label);
@@ -87,16 +88,47 @@ describe('issue #2128: the 1990 founders-only stretch has more to ask', () => {
     r = play('pre_magazine_review', 'Send the current build', (s) => { s.products[0].score = 5; });
     expect(r.s.brand).toBeLessThan(r.before.brand);
     r = play('pre_distributor_exclusive', 'Sign the exclusive');
-    expect(modifierBonus(r.s, 'acquisition')).toBeGreaterThan(r.before.acq);
+    expect(modifierBonus(r.s, 'boxDemand')).toBeCloseTo(0.3);
+    expect(modifierBonus(r.s, 'acquisition')).toBe(r.before.acq);
     expect(r.s.cash).toBeLessThan(r.before.cash);
     r = play('pre_shareware_bbs', 'Let them post it');
     expect(r.s.brand).toBeGreaterThan(r.before.brand);
-    expect(modifierBonus(r.s, 'acquisition')).toBeLessThan(r.before.acq);
+    expect(modifierBonus(r.s, 'boxDemand')).toBeCloseTo(-0.15);
+    expect(modifierBonus(r.s, 'acquisition')).toBe(r.before.acq);
     for (const [id, label] of [['pre_trade_show', 'Walk the floor'], ['pre_magazine_review', 'Wait for the next issue'],
       ['pre_distributor_exclusive', 'Keep every channel'], ['pre_shareware_bbs', 'Keep it in the box']]) {
       r = play(id, label);
       expect(r.s.cash, id).toBe(r.before.cash);
       expect(modifierBonus(r.s, 'acquisition'), id).toBe(r.before.acq);
+      expect(modifierBonus(r.s, 'boxDemand'), id).toBe(0);
     }
+  });
+
+  it('offers the end cap only to a boxed product, even beside a service product', () => {
+    const s = founders();
+    const service = addProduct(s, { score: 8 });
+    expect(service.boxed).toBeFalsy();
+    expect(resolveSubjects(s, EVENTS.pre_distributor_exclusive).map((p) => p.id)).toEqual([s.products[0].id]);
+    s.products[0].killed = true;
+    expect(eligibleEvents(s).map((e) => e.id)).not.toContain('pre_distributor_exclusive');
+  });
+
+  it('moves box sales only: a service product signs up just as fast', () => {
+    const week = (boxDemand) => {
+      const s = founders();
+      const box = s.products[0];
+      box.boxed.stock = 1e6;
+      const service = addProduct(s, { score: 8 });
+      service.customers = 0;
+      if (boxDemand) s.modifiers.push({ id: 'm1', key: 'boxDemand', value: boxDemand, label: 'test', untilWeek: s.week + 10, source: 'test' });
+      productsSystem(makeCtx(s));
+      return { sold: box.boxed.unitsSold, signups: service.customers };
+    };
+    const base = week(0), up = week(0.3), down = week(-0.15);
+    expect(base.sold).toBeGreaterThan(0);
+    expect(up.sold).toBeGreaterThan(base.sold);
+    expect(down.sold).toBeLessThan(base.sold);
+    expect(up.signups).toBe(base.signups);
+    expect(down.signups).toBe(base.signups);
   });
 });

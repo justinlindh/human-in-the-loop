@@ -59,7 +59,7 @@ export const SUBJECT_LABELS = {
   randomStaff: 'anyone in', seniorStaff: 'a senior', juniorStaff: 'a junior', unmentoredJunior: 'a junior without a mentor',
   burnoutStaff: 'someone burnt out', coastingStaff: 'someone coasting', workingStaff: 'someone at work (not a founder)',
   automatedSenior: 'a senior whose work is at least half automated', mentorStaff: 'a mentor', founder: 'a founder',
-  veteranStaff: 'a long-serving person', randomProduct: 'one of your live products',
+  veteranStaff: 'a long-serving person', randomProduct: 'one of your live products', boxedProduct: 'one of your live boxed products',
 };
 
 // Office item rules that live in code rather than in the item's effects, as (B) => text.

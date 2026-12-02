@@ -1397,13 +1397,11 @@ When: `(s, h) => h.live.length > 0`
 
 ## An end cap, exclusively `pre_distributor_exclusive`
 
-market · weight 2 · cooldown 30 weeks · about one of your live products
-
-When: `(s, h) => h.live.some((p) => p.boxed)`
+market · weight 2 · cooldown 30 weeks · about one of your live boxed products
 
 | Choice | Effects |
 |---|---|
-| Sign the exclusive | cash -$4,000; Customer acquisition +30% for 26 weeks ("End-cap exclusive") |
+| Sign the exclusive | cash -$4,000; Box sales +30% for 26 weeks ("End-cap exclusive") |
 | Keep every channel | nothing |
 
 ## Shareware, please `pre_shareware_bbs`
@@ -1414,7 +1412,7 @@ When: `(s, h) => h.live.length > 0`
 
 | Choice | Effects |
 |---|---|
-| Let them post it | brand +3; hype on your newest product +8; Customer acquisition -15% for 13 weeks ("Shareware copies") |
+| Let them post it | brand +3; hype on your newest product +8; Box sales -15% for 13 weeks ("Shareware copies") |
 | Keep it in the box | nothing |
 
 ## Interview flagged for review `ai_interview_watch`

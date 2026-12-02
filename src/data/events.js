@@ -24,7 +24,7 @@ import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
 export const SUBJECTS = [
   'compatibleProduct',
   null, 'randomStaff', 'seniorStaff', 'juniorStaff', 'unmentoredJunior', 'burnoutStaff', 'coastingStaff', 'workingStaff',
-  'automatedSenior', 'mentorStaff', 'founder', 'randomProduct', 'veteranStaff',
+  'automatedSenior', 'mentorStaff', 'founder', 'randomProduct', 'boxedProduct', 'veteranStaff',
 ];
 
 export const EVENT_KINDS = ['staff', 'leadership', 'market', 'vendor', 'incident', 'cyber', 'annual', 'misc', 'era', 'world'];
