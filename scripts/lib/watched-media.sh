@@ -3,9 +3,10 @@
 # posting a pass). A PR is judged by its media when it changes what a player sees or hears
 # (src/render/, src/ui/, src/audio/, public/models/) or its body has a Screenshots or Clips entry.
 # Its media is every image, video and audio file linked from the pr-media branch in its body or in
-# comments from a login in scripts/ci-trusted (a video's GIF preview comes with the video; scripts
-# and text are not media), and, for a PR in the site repository (--repo naming one other than the
-# game's; the site commits its stills in the PR), every such file the PR adds or changes. Each must be named by a --watched
+# comments from a login in scripts/ci-trusted (a video's GIF preview comes with the video: it may be
+# named, never has to be; scripts and text are not media), and, for a PR in the site repository
+# (--repo naming one other than the game's; the site commits its stills in the PR), every such file
+# the PR adds or changes. Each must be named by a --watched
 # flag, or by --superseded when a later
 # file replaced it: its URL or its file name. A PR
 # judged by its media with none posted cannot pass until the author posts some. --code-only
@@ -48,11 +49,10 @@ if [ -n "$repo" ] && [ "$repo" != "$GAME_REPO" ]; then
   committed="$(awk -F'\t' '$1 != "removed" { print $2 }' <<<"$files" | grep -iE "$MEDIA" | sed 's|.*/||')"
   media="$(printf '%s\n%s\n' "$media" "$committed" | grep -v '^$' | sort -u)"
 fi
-media="$(while read -r m; do
-  [ -n "$m" ] || continue
-  case "$m" in *-preview.gif) grep -qE "^${m%-preview.gif}\.[A-Za-z0-9]+$" <<<"$media" && continue ;; esac
-  echo "$m"
-done <<<"$media")"
+preview_of() { case "$1" in *-preview.gif) grep -qE "^${1%-preview.gif}\.[A-Za-z0-9]+$" <<<"$media" ;; *) false ;; esac; }
+# A video's preview is on the PR but isn't a file to watch: naming it is allowed, never required.
+previews="$(while read -r m; do [ -n "$m" ] && preview_of "$m" && echo "$m"; done <<<"$media")"
+media="$(while read -r m; do [ -n "$m" ] && ! preview_of "$m" && echo "$m"; done <<<"$media")"
 
 visible="$(grep -E "$VISIBLE" <<<"$paths" | head -3 | tr '\n' ' ' | sed 's/ $//')"
 # A Screenshots or Clips entry: a heading of that name, or a labelled line with something after the
@@ -69,7 +69,8 @@ if [ -z "$media" ]; then
   exit 1
 fi
 named="$(for w in ${watched[@]+"${watched[@]}"}; do name "$w"; done | sort -u)"
-unknown="$(comm -23 <(printf '%s\n' "$named" | grep -v '^$') <(printf '%s\n' "$media"))"
+known="$(printf '%s\n%s\n' "$media" "$previews" | grep -v '^$' | sort -u)"
+unknown="$(comm -23 <(printf '%s\n' "$named" | grep -v '^$') <(printf '%s\n' "$known"))"
 missing="$(comm -13 <(printf '%s\n' "$named" | grep -v '^$') <(printf '%s\n' "$media"))"
 if [ -n "$unknown" ]; then
   echo "watched-media: #$pr has no media named:"; sed 's/^/  /' <<<"$unknown"

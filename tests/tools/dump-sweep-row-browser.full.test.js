@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { toolTmp } from '../../scripts/tools/tmp.mjs';
 import { queuedMs, spawnAsync } from './spawn-async.js';
@@ -32,6 +32,20 @@ describe('dump.mjs --sweep-row --browser', () => {
     expect(ids(db).length).toBeGreaterThan(0);
     expect(ids(db)).toEqual(ids(de));
     expect(db.frames[0].items.map((i) => i.id).sort()).toEqual(de.frames[0].items.map((i) => i.id).sort());
+    // The engine's viewport is the browser page's: the same person's screen box is the same, to the pixel's drawing noise.
+    for (const p of db.frames[0].people) {
+      const q = de.frames[0].people.find((x) => x.id === p.id);
+      p.screen.forEach((v, i) => expect(Math.abs(v - q.screen[i]), `${p.id} screen[${i}]`).toBeLessThan(3));
+    }
+    // Frame 0 is measured from the placed camera, not the origin: every person's box is on the 1600x1000 canvas.
+    for (const d of [db, de]) {
+      expect(Math.hypot(...[].concat(d.frames[0].camera?.pos ?? d.frames[0].camera))).toBeGreaterThan(1);
+      for (const p of d.frames[0].people) {
+        const [x, y, w, h] = p.screen;
+        expect(Math.min(x, y), p.id).toBeGreaterThanOrEqual(0);
+        expect(Math.max(x + w - 1600, y + h - 1000), p.id).toBeLessThanOrEqual(0);
+      }
+    }
   }, BROWSER_MS + 20000);
 
   // A page that logged an error may have stopped part way: no dump.json (an old one goes), exit 1, unless --page-errors-ok.
@@ -48,9 +62,14 @@ describe('dump.mjs --sweep-row --browser', () => {
     expect(() => read(out)).toThrow();
   }, 2 * BROWSER_MS + 20000);
 
-  it('refuses --images', async () => {
-    const r = await spawnAsync(process.execPath, [DUMP, '--out', join(tmp, 'i'), '--sweep-row', report, 'seed:1:w0', '--images'], { timeout: 30000 });
-    expect(r.status).toBe(2);
-    expect(r.stderr).toContain('--sweep-row writes no PNGs');
-  });
+  it('writes the frame and the annotated frame of each dumped frame with --images', async () => {
+    const out = join(tmp, 'img');
+    const r = await spawnAsync(process.execPath, [DUMP, '--out', out, '--sweep-row', report, 'seed:1:w0', '--frames', '0,30', '--images', '--timeout', String(RUN_S)], { timeout: BROWSER_MS });
+    expect(r.status, r.stderr).toBe(0);
+    expect(read(out).scene.engine).toBe('browser');
+    expect(readdirSync(out).sort()).toEqual(['0000-annotated.png', '0000.png', '0030-annotated.png', '0030.png', 'dump.json']);
+    for (const f of readdirSync(out).filter((x) => x.endsWith('.png'))) expect(readFileSync(join(out, f)).subarray(1, 4).toString()).toBe('PNG');
+    // The first frame is drawn too: an undrawn canvas is the page's flat background and its interface, far smaller.
+    expect(statSync(join(out, '0000.png')).size).toBeGreaterThan(200000);
+  }, BROWSER_MS + 20000);
 });

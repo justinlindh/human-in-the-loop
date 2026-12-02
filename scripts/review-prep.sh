@@ -3,7 +3,10 @@
 # lane, the sections of its description a verdict rests on, its media, and a checkout of its head.
 # Usage: scripts/review-prep.sh <pr> [--dir <root>] [--no-checkout] [--base] [--diff [path...]]
 #          [--since <sha>] [--head-at <sha>] [--merged] [--base-at <sha>] [--bot] [--json]
-#        scripts/review-prep.sh <pr> --done [--dir <root>]   removes that PR's review worktrees
+#        scripts/review-prep.sh <pr> --done [--dir <root>] [--force]   removes that PR's review worktrees
+#                  While the PR is open it keeps them (exit 1) unless a verdict is posted on the head the
+#                  checkout is at, so a verdict that failed to post leaves the checkout to retry from.
+#                  --force removes them anyway; a PR that is merged or closed needs no verdict.
 #   --dir          where checkouts go (default $HITL_REVIEW_DIR): one worktree per PR, <root>/review-<pr>,
 #                  reset to the head on each run. node_modules comes from this checkout when the lockfiles
 #                  match (hard-linked, or copied across filesystems), else from npm ci; the output says which.
@@ -65,7 +68,7 @@ media_in() { # <text>
 
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
-usage="usage: scripts/review-prep.sh <pr> [--dir <root>] [--no-checkout] [--base] [--diff [path...]] [--since <sha>] [--head-at <sha>] [--merged] [--base-at <sha>] [--bot] [--json]"
+usage="usage: scripts/review-prep.sh <pr> [--dir <root>] [--no-checkout] [--base] [--diff [path...]] [--since <sha>] [--head-at <sha>] [--merged] [--base-at <sha>] [--bot] [--json] | scripts/review-prep.sh <pr> --done [--dir <root>] [--force]"
 pr="${1:-}"; case "$pr" in ''|*[!0-9]*) echo "$usage" >&2; exit 2 ;; esac; shift
 root="${HITL_REVIEW_DIR:-}"; checkout=1; want_base=0; diff=0; dpaths=(); since=""; bot=0; json=0; dir_given=0; head_at=""; merged=0; base_at=""
 while [ $# -gt 0 ]; do
@@ -81,11 +84,25 @@ while [ $# -gt 0 ]; do
     --bot) bot=1; checkout=0; want_base=0; head_at=""; merged=0; base_at=""; shift ;;
     --json) json=1; shift ;;
     --done) done_=1; shift ;;
+    --force) force=1; shift ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
 done
+[ "${force:-0}" != 1 ] || [ "${done_:-0}" = 1 ] || { echo "$usage" >&2; exit 2; }
 if [ "${done_:-0}" = 1 ]; then
   [ -n "$root" ] || { echo "review-prep: --done needs --dir <root> or HITL_REVIEW_DIR" >&2; exit 2; }
+  if [ "${force:-0}" != 1 ] && [ -d "$root/review-$pr" ]; then
+    at="$(git -C "$root/review-$pr" rev-parse HEAD 2>/dev/null)"
+    # gh names the repository from where it runs: this checkout, whatever directory --done is run from.
+    unread() { echo "review-prep: can't read #$pr's $1 from GitHub, so its checkouts stay; run --done again, or add --force to remove them anyway" >&2; exit 1; }
+    state="$(cd "$REPO" && gh pr view "$pr" --json state --jq .state 2>/dev/null)" || unread state
+    if [ "$state" != MERGED ] && [ "$state" != CLOSED ]; then
+      posted="$(cd "$REPO" && gh api "repos/{owner}/{repo}/pulls/$pr/reviews?per_page=100" --paginate \
+        --jq '.[] | select((.body // "") | test("^\\*\\*Verdict: (pass|changes requested)\\*\\*")) | .commit_id' 2>/dev/null)" || unread reviews
+      [ -n "$at" ] && grep -qx "$at" <<<"$posted" || {
+        echo "review-prep: no verdict is posted on ${at:0:7} (the head $root/review-$pr is at), so #$pr's checkouts stay; post it and run --done again, or add --force to remove them anyway" >&2; exit 1; }
+    fi
+  fi
   for wt in "$root/review-$pr" "$root/review-$pr-base" "$root/review-$pr-merged" "$root"/review-"$pr"-at-*; do
     [ -d "$wt" ] && git -C "$REPO" worktree remove --force "$wt" && echo "removed $wt"
   done

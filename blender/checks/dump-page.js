@@ -32,17 +32,24 @@ export const dumpPage = async (o) => {
   const settle = () => R.scene.updateMatrixWorld(true);
   window.__step(o.warm);
   settle();
+  // A loaded sweep window has not been drawn, so its camera is still at the origin; one update without the draw
+  // places it, and everything measured from it (screen boxes, visibility, facing the camera) is then the real one.
+  if (o.placeCamera) R.render(0, { draw: false });
   if (o.patchJs) await (await import('/blender/checks/patch-js.js')).runJs(o.patchJs, { S, R });
   if (o.events) R.handleEvents([].concat(o.events), S);
   const frames = [];
   let at = 0, seen = -1;
   for (const f of o.frames) {
     window.__step(f - at);
+    // A frame that is not stepped to (the first, or a repeat) has not been drawn yet.
+    if (o.images && f === at) R.render(0);
     settle();
     at = f;
     const d = dump.dumpFrame(R, S, { views: o.views });
     if (R.trace?.on) { d.trace = R.trace.lines(600).filter((l) => l.seq > seen); if (d.trace.length) seen = d.trace[d.trace.length - 1].seq; }
     if (o.traceJs) d.traceJs = await (await import('/blender/checks/patch-js.js')).evalJs(o.traceJs, { S, R, d, frame: f });
+    // With o.images the tool process draws the frame and writes the PNGs (window.__shot is exposed by it).
+    if (o.images) await window.__shot(f, dump.annotate(R, d));
     frames.push({ frame: f, t: +(f / 30).toFixed(3), ...d });
   }
   return short ? { short, frames } : frames;
