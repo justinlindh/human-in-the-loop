@@ -45,7 +45,7 @@ State = {
   items: [{ id, itemId, level /*1..3*/ }],     // office shop items; array index is the slot; max slots per stage in OFFICE_STAGES[stage].itemSlots
   research: { done: [researchIds] },
   modifiers: [{ id, key, value, label, untilWeek, source }],   // temporary effects from decisions; key names a sim bonus (e.g. 'output', 'meaningRecovery')
-  scheduled: [{ id, week, kind /*'effects'|'event'*/, payload }],   // delayed consequences and follow-up events; UI does not reveal payloads
+  scheduled: [{ id, week, kind /*'effects'|'event'*/, payload }],   // delayed consequences and follow-up events; UI does not reveal payloads (committed cash shows through needsSignals.committed)
   discoveredCombos: { ['cat:angle']: fitNumber },
   outage: null | { productId, kind, severity, weeks, unrecoverable, responderIds, etaWeeks, cost, cause, misread },   // see Incidents (#830) and NOC (#342)
   incidentLog: [{ week, kind, productId, caught, severity }],   // last 30
@@ -841,6 +841,21 @@ policies: 'verify_masters'                           // "Verify every gold maste
 - Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
 - An ask the player never saw expires with a neutral Yak line in every era: it names what the team chose and never blames the player.
 - Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
+
+## Committed cash (#2154)
+
+Cash a decision has already committed for a later week (a bridge loan's repayment, savings that arrive later) is visible before it lands, counts in the runway, and is announced when it lands.
+
+```js
+needsSignals(state).committed: [{ week, cash, label }]   // scheduled 'effects' entries with a top-level cash change, soonest first; cash is signed; label from the entry's note
+needsSignals(state).runwayWeeks                          // whole weeks until cash, plus the weekly net, plus committed cash due by then, goes below zero; null while that never happens, and null while cash is already below zero (redWeeksLeft covers that)
+{ type: 'toast', tone, text }                            // when a committed cash entry lands: tone 'bad' for an outflow, 'good' for an inflow; text "<label>: <signed amount>.", e.g. "Bridge loan repaid: -$72,000."
+```
+
+- The label is set in data as `note` on a `later` entry (`later: [{ inWeeks, note, effects }]`), and sim stores it as `payload.note` on the scheduled entry. An entry without a note is labelled "Scheduled payment" for an outflow or "Scheduled income" for an inflow.
+- Delayed cash always sits at the top level of a `later` entry's effects. A `gamble` or other conditional inside a `later` entry carries no cash; an uncertain delayed amount is not allowed in data, so every delayed cash change is known in advance and announced.
+- `committed` is the only view of `scheduled` the UI gets; other scheduled payloads stay hidden.
+- The CFO advisor's runway uses the same calculation as `runwayWeeks`, so the two always agree. When committed cash shortened it, the advisor's line says "counting cash already committed".
 
 ## Theme packs (#547)
 
