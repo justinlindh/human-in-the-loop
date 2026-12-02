@@ -146,6 +146,28 @@ describe('createFramePacer', () => {
     }
   });
 
+  it('draws a still Low office at an even share of the refresh at the idle rate or under', () => {
+    for (const [hz, stride, rate] of [[60, 2, 30], [75, 3, 25], [90, 3, 30], [100, 4, 25], [120, 4, 30], [144, 5, 28.8], [165, 6, 27.5], [240, 8, 30]]) {
+      const pacer = createFramePacer();
+      pacer.low = true;
+      pacer.holding = true;
+      const { draws } = paced(pacer, hz, { seconds: 20, jitter: 20 / hz, still: () => true });
+      expect(spread(draws, hz), `${hz} Hz`).toEqual([stride]);
+      expect(perSecond(draws, 5000, 15000), `${hz} Hz`).toBeCloseTo(rate, 0);
+    }
+    const pacer = createFramePacer();
+    pacer.low = true;
+    const seen = [];
+    for (let i = 0; i < 75 * 30; i++) {
+      pacer.holding = i >= 75 * 10 && i < 75 * 20;
+      const at = (i * 1000) / 75;
+      if (pacer.due(at) && pacer.draws(pacer.holding)) seen.push(at);
+    }
+    expect(perSecond(seen, 5000, 10000), 'moving').toBeCloseTo(37.5, 0);
+    expect(perSecond(seen, 13000, 19000), 'still').toBeCloseTo(25, 0);
+    expect(perSecond(seen, 24000, 29000), 'moving again').toBeCloseTo(37.5, 0);
+  });
+
   it('holds a stream faster than any display, and an uneven one, to the cap', () => {
     const fast = paced(createFramePacer(), 5000);
     expect(perSecond(fast.frames, 2000, 20000)).toBeCloseTo(FRAME_CAP, -0.5);
