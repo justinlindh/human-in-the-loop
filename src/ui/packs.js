@@ -1,5 +1,5 @@
 import { PACKS, FEATS } from '../data/packs.js';
-import { unlockedPacks } from '../save/unlocks.js';
+import { unlockedPacks, recordFeat } from '../save/unlocks.js';
 
 // One row per pack for the founding screen: whether this player can switch it on yet, and while locked, what
 // earns it.
@@ -22,3 +22,11 @@ export const packUnlockToast = (packId) => {
   const pack = PACKS.find((p) => p.id === packId);
   return pack ? `Unlocked for your next company: ${pack.name}` : null;
 };
+
+// What a featEarned does for the player: records it, and when it newly unlocks a pack returns the toast text and
+// the sound to play. A feat for an already unlocked pack, an unknown feat or a refusing storage returns null: no
+// toast and no sound.
+export function featUnlock(storage, featId) {
+  const text = packUnlockToast(recordFeat(storage, featId));
+  return text ? { text, sound: 'packUnlocked' } : null;
+}
