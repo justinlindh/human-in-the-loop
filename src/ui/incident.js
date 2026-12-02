@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { portrait } from './widgets.js';
 import { incidentLabel } from './v2content.js';
 import { EVENTS, INCIDENT_EVENT } from '../data/events.js';
-import { outageHeadline } from '../sim/incidents.js';
+import { outageHeadline, outageRecoveryLine } from '../sim/incidents.js';
 
 // Decisions that are an incident's postmortem: the attack follow-up, and every rogue-agent SEV decision
 // (raised at the all-clear). An attack's own decision comes at the alarm and isn't one.
@@ -38,7 +38,14 @@ export function resolutionBlock(s, r) {
     names.length ? h('div.small.muted', { text: `Responders: ${names.join(', ')}` }) : null);
 }
 
-export const backUpTitle = (s, r) => `${s.products.find((p) => p.id === r.productId)?.name ?? 'The product'} is back up · ${sevText(r.severity)}`;
+// The clock on an outage: a service is down, a boxed product is in recall.
+export const outageClock = (p, weeks) => {
+  const word = p?.boxed ? 'recall' : 'down';
+  return { short: `${weeks}w ${word}`, long: weeks ? `${p?.boxed ? 'Recall' : 'Down'} ${weeks} week${weeks === 1 ? '' : 's'}` : `${p?.boxed ? 'Recall' : 'Down'} this week` };
+};
+
+export const recoveryText = (s, r) => outageRecoveryLine(s.products.find((p) => p.id === r.productId), r.kind);
+export const backUpTitle = (s, r) => `${recoveryText(s, r)} · ${sevText(r.severity)}`;
 
 // Resolutions seen recently, for the postmortem decision that follows one (it may wait behind another decision).
 export function createResolutions(max = 6) {
@@ -90,7 +97,7 @@ export function createIncidentCard({ layer, ctx }) {
       setText(cash, c.cost?.cash ? `-${fmtMoney(Math.abs(c.cost.cash))}` : '$0');
       setText(brand, c.cost?.brand ? `-${Math.round(Math.abs(c.cost.brand) * 10) / 10}` : '0');
       setText(cust, c.cost?.customers ? `-${fmtCustomers(c.cost.customers)}` : '0');
-      setText(weeks, c.weeks ? `Down ${c.weeks} week${c.weeks === 1 ? '' : 's'}` : 'Down this week');
+      setText(weeks, outageClock(st.products.find((x) => x.id === c.productId), c.weeks).long);
     });
     const who = people.length
       ? h('div.incwho', null, h('span.small.muted', { text: 'On it:' }), ...people.map((x) => h('button.incface', { type: 'button', title: `${x.name}: responding`, onclick: () => ctx.open('staff', { staffId: x.id }) },
