@@ -374,14 +374,23 @@ export function robotTouch(A, B, ba, bb) {
   return false;
 }
 
+// The robot's own rule (src/render/robot.js furnitureBoxes): a part whose top is within PLATE_H of the floor
+// (a desk set's mat, a rug) is rolled over, so the robot against it is not measured at all. A skipPart() rule.
+export function robotPlate(A, B, ba, bb) {
+  if (A.kind === 'robot') return bb.max.y <= PLATE_H;
+  if (B.kind === 'robot') return ba.max.y <= PLATE_H;
+  return false;
+}
+
 // Pairs of bodies that interpenetrate by more than `tol` metres. skip(a, b) leaves out pairs that
 // are not to be compared at all (wall against wall). touch(A, B, boxA, boxB) marks mesh pairs where
 // any surface crossing counts, however shallow: a thin slab through a mesh leaves no vertex inside
 // either, so such a pair reads at least the thinnest side of the two meshes' shared box. measure(a, b,
 // tol) replaces how one mesh pair is read (the studio engine's reading, scripts/studio/sweep-host.mjs): it
-// returns null when the meshes do not touch, else [{ depth, at }, ...] as pairDepths does.
+// returns null when the meshes do not touch, else [{ depth, at }, ...] as pairDepths does. skipPart(A, B, boxA,
+// boxB) leaves out one mesh pair of two bodies that are otherwise compared.
 const measureHere = (a, b, tol) => (touching(a, b) ? pairDepths(a, b, tol) : null);
-export function overlaps(list, { tol = 0.01, skip = () => false, touch = () => false, measure = measureHere } = {}) {
+export function overlaps(list, { tol = 0.01, skip = () => false, skipPart = () => false, touch = () => false, measure = measureHere } = {}) {
   const out = [];
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const A = list[i], B = list[j];
@@ -390,7 +399,7 @@ export function overlaps(list, { tol = 0.01, skip = () => false, touch = () => f
     const parts = [];
     for (const a of A.meshes) for (const b of B.meshes) {
       const ba = a.geometry.boundingBox.clone().applyMatrix4(a.matrixWorld), bb = b.geometry.boundingBox.clone().applyMatrix4(b.matrixWorld);
-      if (!ba.intersectsBox(bb)) continue;
+      if (!ba.intersectsBox(bb) || skipPart(A, B, ba, bb)) continue;
       const rs = measure(a, b, tol);
       if (!rs) continue;
       let d = Math.max(...rs.map((r) => { if (r.depth > depth) { depth = r.depth; at = r.at; } return r.depth; }));
