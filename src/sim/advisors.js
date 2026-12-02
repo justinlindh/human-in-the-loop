@@ -1,8 +1,9 @@
 import { B } from './balance.js';
 import { createRng, pick } from './rng.js';
 import { registerAction, registerSystem } from './registry.js';
-import { weeklyRevenue, weeklyCosts, policyCost } from './economy.js';
+import { policyCost } from './economy.js';
 import { totalMrr } from './products.js';
+import { runway } from './needs.js';
 import { mentorOf, validateAssignment } from './staff.js';
 import { POLICIES } from '../data/policies.js';
 import { freeBuilders } from './projects.js';
@@ -35,12 +36,13 @@ function observe(state) {
     out.push({ key, advisor, severity, tier, text: line(state, key, lines, vars), why, target, cooldownWeeks: B.advisor.cooldownWeeks, since: noticed[key] ?? state.week });
   const A = B.advisor;
 
-  const net = weeklyRevenue(state) - Object.values(weeklyCosts(state)).reduce((a, v) => a + v, 0);
+  const cash = runway(state);
   if (state.cash < 0) add('runway', 'cfo', 3, 3, ADVICE_LINES.runway.red, {}, 'Cash: in the red', { panel: 'reports' });
-  else if (net < 0) {
-    const weeks = Math.floor(state.cash / -net);
+  else if (cash.weeks !== null) {
+    const { weeks } = cash;
     const tier = A.runwayWeeks.filter((w) => weeks < w).length;
-    if (tier) add('runway', 'cfo', tier === 1 ? 2 : 3, tier, ADVICE_LINES.runway[tier], { weeks }, `Runway: ${weeks} weeks at this burn`, { panel: 'reports' });
+    const why = `Runway: ${weeks} weeks at this burn${cash.committed ? ', counting cash already committed' : ''}`;
+    if (tier) add('runway', 'cfo', tier === 1 ? 2 : 3, tier, ADVICE_LINES.runway[tier], { weeks }, why, { panel: 'reports' });
   }
 
   const burnt = state.staff.filter((p) => p.mood === 'burnout');

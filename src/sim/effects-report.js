@@ -254,7 +254,7 @@ function debtFile() {
 function advisorsFile() {
   const A = B.advisor;
   const rows = [
-    ['Runway', 'CFO', `under ${A.runwayWeeks.join(' / ')} weeks of cash at this burn (tiers 1 to 3), or in the red`],
+    ['Runway', 'CFO', `under ${A.runwayWeeks.join(' / ')} weeks of cash at this burn, counting cash already scheduled such as a loan repayment (tiers 1 to 3), or in the red`],
     ['Burnout', 'people lead', `one person burnt out; two or more; two or more and at least ${Math.round(A.burnoutShareUrgent * 100)}% of the team`],
     ['Tech debt', 'tech lead', `at ${A.debt.join(' / ')}`],
     ['One person holds the know-how', 'tech lead', `one of ${A.busFactorMinHolders} or more holders has ${A.busFactorShare.map((x) => `${Math.round(x * 100)}%`).join(' / ')} of the team's knowledge`],

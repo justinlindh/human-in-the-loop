@@ -23,6 +23,7 @@ import { emitChat } from './chat.js';
 import { bumpDebt } from './debt.js';
 import { raiseDecision, ransomFor, summitCost, cardChance } from './events.js';
 import { backupRestored } from './packs.js';
+import { scheduledLabel } from './needs.js';
 import { agentSpend, rivalMergePrice } from './economy.js';
 import { acquireCompany, bestDeal, dealBlocker } from './acquire.js';
 import { moonshotEffect, lastBetEffect } from './moonshot.js';
@@ -242,7 +243,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
     state.modifiers.push({ id: newId(state, 'mod'), key: m.key, value: m.value, label: m.label, untilWeek: state.week + m.weeks, source });
   }
   for (const l of fx.later ?? []) {
-    state.scheduled.push({ id: newId(state, 'sch'), week: state.week + l.inWeeks, kind: 'effects', payload: { effects: l.effects, subjectId, source } });
+    state.scheduled.push({ id: newId(state, 'sch'), week: state.week + l.inWeeks, kind: 'effects', payload: { effects: l.effects, subjectId, source, ...(l.note ? { note: l.note } : {}) } });
   }
   if (fx.followUp) {
     state.scheduled.push({ id: newId(state, 'sch'), week: state.week + fx.followUp.inWeeks, kind: 'event', payload: { eventId: fx.followUp.eventId, subjectId } });
@@ -339,6 +340,11 @@ export function processScheduled(ctx) {
     if (x.kind === 'effects') {
       state.scheduled = state.scheduled.filter((y) => y !== x);
       applyEffects(ctx, x.payload.effects, x.payload.subjectId, x.payload.source);
+      const cash = x.payload.effects?.cash;
+      if (cash) {
+        const amount = `${cash < 0 ? '-' : '+'}$${Math.abs(Math.round(cash)).toLocaleString('en-US')}`;
+        ctx.emit({ type: 'toast', text: `${scheduledLabel(x.payload)}: ${amount}.`, tone: cash < 0 ? 'bad' : 'good' });
+      }
     } else if (x.kind === 'event' && !state.pendingDecision && EVENTS[x.payload.eventId]) {
       state.scheduled = state.scheduled.filter((y) => y !== x);
       const ev = EVENTS[x.payload.eventId];
