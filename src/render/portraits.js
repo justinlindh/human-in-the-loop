@@ -35,7 +35,7 @@ function keyOf(p, px) {
 export function createPortraits({ ready, lowQuality = () => false, wardrobe = () => null }) {
   let gl = null;
   let compiled = false;
-  let scene, camera;
+  let scene, camera, probe;
   const cache = new Map();     // key -> url (insertion order doubles as LRU)
   const queue = new Map();     // key -> { person, px }
   const pending = new Set();   // keys rendered and being encoded
@@ -74,7 +74,7 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
     // The probe is kept (out of the scene) so its programs stay cached: disposing the last user of
     // a program frees it, and every portrait would then compile it again synchronously. Its own id
     // keeps it off the renderer's shared 'timing' stream, which only pages with a UI would draw from.
-    const probe = build({ id: 'portrait-probe', appearance: {}, role: 'engineer', mood: 'ok' });
+    probe = build({ id: 'portrait-probe', appearance: {}, role: 'engineer', mood: 'ok' });
     gl.compileAsync(scene, camera).then(() => { compiled = true; }, () => { compiled = true; }).finally(() => scene.remove(probe.root));
     return true;
   }
@@ -270,7 +270,11 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
     camera.lookAt(mid);
     const out = document.createElement('canvas');
     out.width = out.height = px;
+    // A caricature can't wait for the warm-up like update() does, so the probe sits this draw out.
+    const probeShown = probe.root.visible;
+    probe.root.visible = false;
     draw(px);
+    probe.root.visible = probeShown;
     camera.position.copy(was.pos);
     camera.quaternion.copy(was.quat);
     out.getContext('2d').drawImage(gl.domElement, 0, 0, px, px);
