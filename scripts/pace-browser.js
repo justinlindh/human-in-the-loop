@@ -310,7 +310,7 @@ export async function installPlayer(o) {
       if (['card', 'tutorial'].includes(r.kind) || (r.kind === 'panel' && !P.task)) {
         if (!due(key, dwell(r.words ?? r.text, r.actionable, r.kind))) continue;
         const b = [...document.querySelectorAll('.modal button,.announce button,.coach button,.panel-head button')]
-          .find((x) => x.checkVisibility() && /^(Got it|Onward|Nice!|Later|Skip tour|Close|See the decision)$/.test(x.textContent.trim()));
+          .find((x) => x.checkVisibility() && /^(Got it|Onward|Nice!|Let the team order|Later|Skip tour|Close|See the decision)$/.test(x.textContent.trim()));
         if (b) click(b);
       }
     }
