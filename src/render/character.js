@@ -197,21 +197,21 @@ function makeCheeks(tpl, skin) {
 const _hands = [new THREE.Vector3(), new THREE.Vector3()];
 const haloGeo = new THREE.TorusGeometry(0.14, 0.022, 8, 28).rotateX(Math.PI / 2);
 // The deal bell, rung in the pumping fist: a chibi arm can't lift a fist above the head, so the bell
-// is what clears the hat from above. Built in the arm's frame (down the arm is -y): handle in the
-// fist, the cup flaring out past it.
+// is what clears the hat from above. Built in the wrist's frame (down the arm is -y): handle in the
+// fist, the cup flaring out past it, so it rings from the wrist.
 const BELL_GEO = {
-  handle: new THREE.CylinderGeometry(0.016, 0.016, 0.13, 8).translate(0, -0.265, 0),
-  cup: new THREE.CylinderGeometry(0.03, 0.075, 0.11, 16).translate(0, -0.385, 0),
-  lip: new THREE.TorusGeometry(0.075, 0.01, 6, 20).rotateX(Math.PI / 2).translate(0, -0.44, 0),
-  clapper: new THREE.SphereGeometry(0.02, 8, 6).translate(0, -0.455, 0),
+  handle: new THREE.CylinderGeometry(0.016, 0.016, 0.13, 8).translate(0, -0.065, 0),
+  cup: new THREE.CylinderGeometry(0.03, 0.075, 0.11, 16).translate(0, -0.185, 0),
+  lip: new THREE.TorusGeometry(0.075, 0.01, 6, 20).rotateX(Math.PI / 2).translate(0, -0.24, 0),
+  clapper: new THREE.SphereGeometry(0.02, 8, 6).translate(0, -0.255, 0),
 };
 const BELL_RING = { rate: 16, swing: 0.35 };
 let bellMetal = null;
 // A boxed-software sale raises the product's retail box in the same fist: a fat shrink-wrapped box
 // that reads as a box from any side, with a paper band across the front and the fist at its foot.
 const RETAIL_BOX_GEO = {
-  body: new THREE.BoxGeometry(0.15, 0.2, 0.1).translate(0, -0.37, 0),
-  band: new THREE.BoxGeometry(0.156, 0.055, 0.106).translate(0, -0.4, 0),
+  body: new THREE.BoxGeometry(0.15, 0.2, 0.1).translate(0, -0.17, 0),
+  band: new THREE.BoxGeometry(0.156, 0.055, 0.106).translate(0, -0.2, 0),
 };
 const RETAIL_BOX_SHAKE = { rate: 7, swing: 0.12 };
 // A product's box is one of these colours, so two products' boxes tell apart.
@@ -1374,13 +1374,16 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     return g;
   }
   function syncBell(side, dt) {
-    if (side < 0) { if (bell) bell.visible = false; if (retailBox) retailBox.visible = false; return; }
+    // Put away, it leaves the arm: nothing hidden stays hung in the hand.
+    if (side < 0) { bell?.removeFromParent(); retailBox?.removeFromParent(); return; }
     const prop = dealProp === 'box' ? (retailBox ??= buildDealProp('box')) : (bell ??= buildDealProp('bell'));
     const other = prop === retailBox ? bell : retailBox;
-    if (other) other.visible = false;
+    other?.removeFromParent();
     if (prop === retailBox) prop.children[0].material = retailBoxMat(boxTint);
-    const arm = arms[side].shoulder;
-    if (prop.parent !== arm) arm.add(prop);
+    // The left wrist is dropped once the hands are baked; the prop puts it back to hang from.
+    const { shoulder, wrist } = arms[side];
+    if (wrist.parent !== shoulder) shoulder.add(wrist);
+    if (prop.parent !== wrist) wrist.add(prop);
     prop.visible = true;
     bellT += dt;
     const ring = prop === retailBox ? RETAIL_BOX_SHAKE : BELL_RING;
