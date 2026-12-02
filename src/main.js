@@ -299,6 +299,8 @@ async function boot() {
   const capped = frameCapOn(params.get('framecap'));
   const framePacer = createFramePacer();
   let inputAt = -Infinity;
+  // Whether the last frame's picture held still, so the pacer spaces the next game frame for it.
+  let stillPicture = false;
   const noteInput = () => { inputAt = performance.now(); };
   // A resize counts too: it clears the canvas, so the next frame draws.
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'touchstart', 'touchmove', 'resize']) {
@@ -416,6 +418,10 @@ async function boot() {
     return n;
   }
   function frame(now) {
+    // Low is the weak-device path: an even share of the display's refresh that stays at 60 or under,
+    // following the setting.
+    framePacer.low = activeQuality === 'low';
+    framePacer.holding = stillPicture;
     if (capped && !framePacer.due(now)) { requestAnimationFrame(frame); return; }
     frameCount++;
     const real = (now - last) / 1000;
@@ -427,6 +433,7 @@ async function boot() {
     renderer?.setPaused?.(frozen);
     if (renderer) {
       const still = capped && frozen && !sceneMoving(held) && now - inputAt > INPUT_GRACE * 1000;
+      stillPicture = still;
       if (framePacer.draws(still)) {
         drawCount++;
         renderer.setTimeOfDay(forcedTime === 'night' ? 0.95 : forcedTime === 'day' ? 0.45 : dayClock);

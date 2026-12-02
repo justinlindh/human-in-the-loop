@@ -122,28 +122,48 @@ export function createRefreshMeter() {
 // second or more, so frames are evenly spaced. A display under twice FRAME_CAP runs every refresh.
 export const refreshStride = (hz) => Math.max(1, Math.floor(hz / FRAME_CAP + ROUNDING));
 
+// Refreshes per game frame at `cap` frames a second or under: the fewest that keep frames there, so a
+// display of `hz` runs at hz / evenStride(hz, cap), an even share that never passes `cap`.
+export const evenStride = (hz, cap) => Math.max(1, Math.ceil(hz / cap - ROUNDING));
+
+// Refreshes per game frame on Low quality: an even share at FRAME_CAP or under.
+export const lowStride = (hz) => evenStride(hz, FRAME_CAP);
+
 // Decides which frame callbacks are game frames (`due`, offered every callback) and which of those
 // draw the scene (`draws`, asked once per game frame). On a metered display a game frame comes every
 // refreshStride refreshes; otherwise at most FRAME_CAP a second. A still picture draws every few game
-// frames, about IDLE_CAP a second.
+// frames, about IDLE_CAP a second. While `low` is set a metered display runs every lowStride
+// refreshes instead, so frames never pass FRAME_CAP, and every evenStride(hz, IDLE_CAP) refreshes
+// while `holding` is set (the picture is still), so the still rate is an even share at IDLE_CAP or
+// under; an unmetered display is the same as without it.
 export function createFramePacer() {
   const meter = createRefreshMeter();
   const unmetered = createFrameGate(FRAME_CAP);
   let passed = null;
   let sinceDraw = Infinity;
+  let low = false;
+  let holding = false;
+  const stride = (hz) => {
+    if (!low) return refreshStride(hz);
+    return holding ? evenStride(hz, IDLE_CAP) : lowStride(hz);
+  };
   return {
+    get low() { return low; },
+    set low(on) { low = !!on; },
+    get holding() { return holding; },
+    set holding(on) { holding = !!on; },
     due(now) {
       meter.see(now);
       const spaced = unmetered.due(now);
       const { hz } = meter;
       const due = hz === null ? spaced
-        : passed === null || now - passed >= ((refreshStride(hz) - REFRESH_EARLY) * 1000) / hz;
+        : passed === null || now - passed >= ((stride(hz) - REFRESH_EARLY) * 1000) / hz;
       if (due) passed = now;
       return due;
     },
     draws(still) {
-      const { hz, rate } = meter;
-      const frames = hz === null ? Math.min(FRAME_CAP, rate || FRAME_CAP) : hz / refreshStride(hz);
+      const { rate, hz } = meter;
+      const frames = hz === null ? Math.min(FRAME_CAP, rate || FRAME_CAP) : hz / stride(hz);
       sinceDraw++;
       const draw = !still || sinceDraw >= Math.max(1, Math.round(frames / IDLE_CAP + ROUNDING));
       if (draw) sinceDraw = 0;

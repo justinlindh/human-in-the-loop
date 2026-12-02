@@ -16,6 +16,7 @@ import { needsSignals } from '../sim/needs.js';
 import { orderRow } from './panels/boxedOrder.js';
 import { boxRevenue } from '../sim/boxed.js';
 import { goalText } from '../sim/goals.js';
+import { EVENTS } from '../data/events.js';
 
 export const liveProducts = (s) => s.products.filter((p) => !p.killed);
 export const totalMrr = (s) => liveProducts(s).reduce((a, p) => a + (Number.isFinite(p.mrr) ? p.mrr : 0), 0);
@@ -64,13 +65,25 @@ function fmtValue(m) {
   return pct ? `${sign}${Math.round(m.value * 100)}%` : `${sign}${Math.round(m.value * 10) / 10}/wk`;
 }
 
+// An event's title with the placeholders state can answer filled in (company, rival); null when one is still
+// open, so a row never shows "{incumbent}" and shows its own name alone.
+export function sourceTitle(s, id) {
+  const raw = EVENTS[id]?.title;
+  if (!raw) return null;
+  const title = raw
+    .replaceAll('{company}', s.companyName ?? '')
+    .replaceAll('{rivalFounder}', s.rival?.founderName ?? '{rivalFounder}')
+    .replaceAll('{rival}', s.rival?.name ?? '{rival}');
+  return /[{}]/.test(title) ? null : title;
+}
+
 // Modifiers sharing a label and end week (one decision's effects) show as one row.
-function groupEffects(s) {
+export function groupEffects(s) {
   const out = new Map();
   for (const m of s.modifiers ?? []) {
     if (!(m.untilWeek > s.week)) continue;
-    const k = `${m.label}|${m.untilWeek}`;
-    if (!out.has(k)) out.set(k, { label: m.label, untilWeek: m.untilWeek, parts: [] });
+    const k = `${m.label}|${m.untilWeek}|${m.source ?? ''}`;
+    if (!out.has(k)) out.set(k, { label: m.label, untilWeek: m.untilWeek, from: sourceTitle(s, m.source), parts: [] });
     out.get(k).parts.push(m);
   }
   return [...out.values()].slice(0, 4);
@@ -349,7 +362,7 @@ export function createHud({ root, controls, ui }) {
       for (const e of effects) {
         const left = h('span.k.num');
         list.append(h('div.effect', { title: e.parts.map((m) => `${keyLabel(m.key)} ${fmtValue(m)}`).join(', ') },
-          h('span.en', { text: e.label }),
+          h('span.en', null, h('span.enl', { text: e.label }), e.from && e.from !== e.label ? h('span.enfrom', { text: e.from }) : null),
           h('span.arrows', null, ...e.parts.map((m) => {
             return h(`span.arr.${isGood(m) ? 'good' : 'bad'}`, { title: `${keyLabel(m.key)} ${fmtValue(m)}` }, icon(m.value >= 0 ? 'arrow.up' : 'arrow.down', { size: 13 }));
           })),

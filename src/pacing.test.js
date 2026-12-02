@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, frameCapOn, FRAME_CAP, IDLE_CAP } from './pacing.js';
+import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP } from './pacing.js';
 import { B } from './sim/balance.js';
 
 // The rate a gate passes callbacks arriving at `hz` for a minute, each up to `jitter` ms early or late.
@@ -108,11 +108,64 @@ describe('createFramePacer', () => {
     }
   });
 
+  it('runs Low at an even share of the refresh that stays at the cap or under', () => {
+    for (const [hz, stride, rate] of [[60, 1, 60], [75, 2, 37.5], [90, 2, 45], [100, 2, 50], [120, 2, 60], [144, 3, 48], [165, 3, 55], [240, 4, 60]]) {
+      expect(lowStride(hz), `${hz} Hz`).toBe(stride);
+      const pacer = createFramePacer();
+      pacer.low = true;
+      const { frames } = paced(pacer, hz, { seconds: 20, jitter: 20 / hz });
+      expect(spread(frames, hz), `${hz} Hz`).toEqual([stride]);
+      expect(perSecond(frames, 5000, 15000), `${hz} Hz`).toBeCloseTo(rate, 0);
+    }
+  });
+
+  it('keeps Low at the cap where no steady refresh shows, and follows the switch either way', () => {
+    const pacer = createFramePacer();
+    pacer.low = true;
+    const uneven = [];
+    let t = 0;
+    for (let i = 0; i < 4000; i++) { t += i % 3 ? 1 : 12; if (pacer.due(t)) uneven.push(t); }
+    expect(perSecond(uneven, 1000, t - 1000)).toBeLessThanOrEqual(FRAME_CAP + 1);
+
+    const switching = createFramePacer();
+    const seen = [];
+    for (let i = 0; i < 90 * 30; i++) {
+      switching.low = i >= 90 * 10 && i < 90 * 20;
+      const at = (i * 1000) / 90;
+      if (switching.due(at)) seen.push(at);
+    }
+    expect(perSecond(seen, 5000, 10000), 'before').toBeCloseTo(90, -1);
+    expect(perSecond(seen, 13000, 19000), 'low').toBeCloseTo(45, 0);
+    expect(perSecond(seen, 24000, 29000), 'after').toBeCloseTo(90, -1);
+  });
+
   it('draws a still office evenly, about the idle rate', () => {
     for (const [hz, gap] of [[60, 2], [75, 3], [90, 3], [120, 4], [144, 4], [165, 6], [240, 8]]) {
       const { draws } = paced(createFramePacer(), hz, { jitter: 20 / hz, still: () => true });
       expect(spread(draws, hz), `${hz} Hz`).toEqual([gap]);
     }
+  });
+
+  it('draws a still Low office at an even share of the refresh at the idle rate or under', () => {
+    for (const [hz, stride, rate] of [[60, 2, 30], [75, 3, 25], [90, 3, 30], [100, 4, 25], [120, 4, 30], [144, 5, 28.8], [165, 6, 27.5], [240, 8, 30]]) {
+      const pacer = createFramePacer();
+      pacer.low = true;
+      pacer.holding = true;
+      const { draws } = paced(pacer, hz, { seconds: 20, jitter: 20 / hz, still: () => true });
+      expect(spread(draws, hz), `${hz} Hz`).toEqual([stride]);
+      expect(perSecond(draws, 5000, 15000), `${hz} Hz`).toBeCloseTo(rate, 0);
+    }
+    const pacer = createFramePacer();
+    pacer.low = true;
+    const seen = [];
+    for (let i = 0; i < 75 * 30; i++) {
+      pacer.holding = i >= 75 * 10 && i < 75 * 20;
+      const at = (i * 1000) / 75;
+      if (pacer.due(at) && pacer.draws(pacer.holding)) seen.push(at);
+    }
+    expect(perSecond(seen, 5000, 10000), 'moving').toBeCloseTo(37.5, 0);
+    expect(perSecond(seen, 13000, 19000), 'still').toBeCloseTo(25, 0);
+    expect(perSecond(seen, 24000, 29000), 'moving again').toBeCloseTo(37.5, 0);
   });
 
   it('holds a stream faster than any display, and an uneven one, to the cap', () => {

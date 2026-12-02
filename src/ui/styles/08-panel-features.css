@@ -88,7 +88,9 @@
 .hitl .effects-card { cursor: default; }
 .hitl .effects { display: flex; flex-direction: column; gap: 0.2em; margin-top: 0.3em; }
 .hitl .effect { display: grid; grid-template-columns: 1fr auto 2.2em; gap: 0.4em; align-items: center; font-size: 0.82em; }
-.hitl .effect .en { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hitl .effect .en { display: flex; flex-direction: column; min-width: 0; }
+.hitl .effect .en > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hitl .effect .enfrom { font-size: 0.85em; color: var(--ink-soft); }
 .hitl .effect .k { text-align: right; color: var(--ink-soft); }
 .hitl .arr.good { color: var(--good); }
 .hitl .arr.bad { color: var(--bad); }

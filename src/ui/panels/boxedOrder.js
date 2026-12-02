@@ -60,7 +60,10 @@ export function orderRow(ctx, p, { compact = false, onOrdered = null } = {}) {
       if (compact) { setText(count, fmtNum(o.copies)); setText(price, fmtMoney(o.cost)); } else setText(button, `Order ${fmtNum(o.copies)}`);
       button.disabled = !!o.reason;
       if (note) setText(note, o.reason ?? `${fmtMoney(o.cost)}, ${arrivalText()}`);
-      else button.title = o.reason ?? `${fmtMoney(o.cost)}, ${arrivalText()}`;
+      else {
+        const tip = o.reason ?? `${fmtMoney(o.cost)}, ${arrivalText()}`;
+        if (button.dataset.tip !== tip) button.dataset.tip = tip;
+      }
       toggleClass(cell, 'blocked', !!o.reason);
     });
   };
