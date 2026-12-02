@@ -122,28 +122,37 @@ export function createRefreshMeter() {
 // second or more, so frames are evenly spaced. A display under twice FRAME_CAP runs every refresh.
 export const refreshStride = (hz) => Math.max(1, Math.floor(hz / FRAME_CAP + ROUNDING));
 
+// Refreshes per game frame on Low quality: the fewest that keep frames at FRAME_CAP or under, so a
+// display of `hz` runs at hz / lowStride(hz), an even share that never passes FRAME_CAP.
+export const lowStride = (hz) => Math.max(1, Math.ceil(hz / FRAME_CAP - ROUNDING));
+
 // Decides which frame callbacks are game frames (`due`, offered every callback) and which of those
 // draw the scene (`draws`, asked once per game frame). On a metered display a game frame comes every
 // refreshStride refreshes; otherwise at most FRAME_CAP a second. A still picture draws every few game
-// frames, about IDLE_CAP a second.
+// frames, about IDLE_CAP a second. While `low` is set a metered display runs every lowStride
+// refreshes instead, so frames never pass FRAME_CAP; an unmetered one is the same as without it.
 export function createFramePacer() {
   const meter = createRefreshMeter();
   const unmetered = createFrameGate(FRAME_CAP);
   let passed = null;
   let sinceDraw = Infinity;
+  let low = false;
+  const stride = (hz) => (low ? lowStride(hz) : refreshStride(hz));
   return {
+    get low() { return low; },
+    set low(on) { low = !!on; },
     due(now) {
       meter.see(now);
       const spaced = unmetered.due(now);
       const { hz } = meter;
       const due = hz === null ? spaced
-        : passed === null || now - passed >= ((refreshStride(hz) - REFRESH_EARLY) * 1000) / hz;
+        : passed === null || now - passed >= ((stride(hz) - REFRESH_EARLY) * 1000) / hz;
       if (due) passed = now;
       return due;
     },
     draws(still) {
-      const { hz, rate } = meter;
-      const frames = hz === null ? Math.min(FRAME_CAP, rate || FRAME_CAP) : hz / refreshStride(hz);
+      const { rate, hz } = meter;
+      const frames = hz === null ? Math.min(FRAME_CAP, rate || FRAME_CAP) : hz / stride(hz);
       sinceDraw++;
       const draw = !still || sinceDraw >= Math.max(1, Math.round(frames / IDLE_CAP + ROUNDING));
       if (draw) sinceDraw = 0;
