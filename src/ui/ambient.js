@@ -51,10 +51,13 @@ export function createAmbient({ target = globalThis } = {}) {
   return { send, sendDetail };
 }
 
-// A product update shipping: "v3: 8.4" over the product's team, warn when the score fell by more than half a point.
+// A product update shipping: "v3: 8.4" over the product's team, "v3: 6.6, was 7.8" when it scored lower than the
+// version before, and warn when the score fell by more than half a point. The reason a score fell is too long for a
+// bubble; the sim's toast and the launch card carry it.
 export function shippedDetail(p, prevScore) {
-  const fell = prevScore !== undefined && prevScore - p.score > 0.5;
-  return { topic: 'shipped', subjectId: p.id, subjectKind: 'product', text: clip(`v${p.version}: ${p.score.toFixed(1)}`), icon: 'launch', tone: fell ? 'warn' : 'good' };
+  const lower = prevScore != null && p.score < prevScore;
+  const was = lower ? `, was ${prevScore.toFixed(1)}` : '';
+  return { topic: 'shipped', subjectId: p.id, subjectKind: 'product', text: clip(`v${p.version}: ${p.score.toFixed(1)}${was}`), icon: 'launch', tone: lower && prevScore - p.score > 0.5 ? 'warn' : 'good' };
 }
 
 // A card-less gag (`quietEvent`): a short caption and glyph per event, and a generic one for the rest.

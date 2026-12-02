@@ -159,6 +159,27 @@ describe('oneLaunchCard', () => {
     expect(shippedDetail(p, undefined).tone).toBe('good');
   });
 
+  it('the shipped bubble says what the last version scored when this one scored lower', () => {
+    const p = { id: 7, name: 'Alpha', version: 2, score: 6.6 };
+    expect(shippedDetail(p, 7.8)).toMatchObject({ text: 'v2: 6.6, was 7.8', tone: 'warn' });
+    expect(shippedDetail(p, 6.9)).toMatchObject({ text: 'v2: 6.6, was 6.9', tone: 'good' });
+    expect(shippedDetail(p, 5.0).text).toBe('v2: 6.6');
+    expect(shippedDetail(p, null).text).toBe('v2: 6.6');
+  });
+
+  it('the launch card of an update that scored lower says by how much and why, once', () => {
+    const { layer, p } = setup();
+    const s = state();
+    s.products[0] = { ...product(1, 'Alpha'), version: 2, score: 6.6 };
+    p.queueLaunch(1, { prevScore: 7.8, dropReason: 'one junior on it' });
+    p.update(s);
+    expect(layer.querySelector('.droplead')?.textContent).toBe('Down from 7.8: one junior on it.');
+    layer.querySelector('.btn.go').click();
+    p.queueLaunch(1);
+    p.update(s);
+    expect(layer.querySelector('.droplead')).toBeNull();
+  });
+
   it('a launch shows as it lands even while the quiet other cards wait out has not passed', () => {
     const layer = document.createElement('div');
     document.body.append(layer);

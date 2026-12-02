@@ -35,6 +35,7 @@ export const launchToastCarded = (names, text) => pacingOn('oneLaunchCard') && n
 // toasts dock in its strip so a refused choice's reason shows right under the choices.
 export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = () => null }) {
   const queue = []; // launch results waiting for the screen
+  const drops = new Map(); // product id -> { prevScore, dropReason } for an update that scored below its last version
   let playSinceCard = Infinity; // ms of running play since the last launch card closed, for the oneLaunchCard gap
   let cardClosedAt = -Infinity; // the attention clock's play seconds when the last launch card closed
   let lastT = pnow();
@@ -209,12 +210,17 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const ok = orders ? h('button.btn', { onclick: () => closeLaunch() }, 'Let the team order')
       : h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');
     const master = masterLine(p);
+    // An update that scored below the version before it says so, and why.
+    const drop = drops.get(p.id);
+    drops.delete(p.id);
+    const dropLine = drop && p.score < drop.prevScore
+      ? h('div.small.droplead', { text: `Down from ${drop.prevScore.toFixed(1)}${drop.dropReason ? `: ${drop.dropReason}` : ''}.` }) : null;
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
     backdrop.replaceChildren(h('div.modal.launch', null,
       h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: p.version > 1 ? `${p.name} v${p.version} is out!` : `${p.name} launched!` }), h('span.spacer'),
         h('span.mtag', { text: 'Launch day' })),
-      h('div.mbody', null, h('div.revs', null, ...cards), final,
+      h('div.mbody', null, h('div.revs', null, ...cards), final, dropLine,
         master ? h('div.small.masterline', { text: master }) : null,
         orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null,
         h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok)),
@@ -377,7 +383,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     showLetter(s, mailId);
   }
 
-  function queueLaunch(productId) {
+  function queueLaunch(productId, drop = null) {
+    if (drop) drops.set(productId, drop); else drops.delete(productId);
     if (!queue.includes(productId)) queue.push(productId);
     if (queue.length > 6) queue.splice(0, queue.length - 6);
   }
