@@ -53,10 +53,12 @@ const STANDING = {
   boxed_to_dotcom: (s) => s.founding?.startEra === 'preinternet' && eraAtLeast(s, 'dotcom') && s.products.some((p) => p.boxed),
 };
 
-// A taken-over company starts with none of its predecessor's feats except those whose condition still holds,
-// which would otherwise fire for free on the first tick. A restore still waiting on its outage is forgotten.
+// A taken-over company starts with exactly the feats whose condition holds at hand-over, recorded or not, so
+// none fires for free on the first tick; every other predecessor feat, and a restore still waiting on its
+// outage, is forgotten. A company with no feats to keep and none recorded is left without the flag.
 export function handOverFeats(state) {
-  if (state.flags.feats) state.flags.feats = Object.fromEntries(Object.entries(state.flags.feats).filter(([id]) => STANDING[id]?.(state)));
+  const kept = Object.fromEntries(Object.entries(STANDING).filter(([, holds]) => holds(state)).map(([id]) => [id, state.flags.feats?.[id] ?? state.week]));
+  if (state.flags.feats || Object.keys(kept).length) state.flags.feats = kept;
   delete state.flags.backupRestoreSeq;
 }
 

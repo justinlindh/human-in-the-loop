@@ -7,7 +7,8 @@ import { EVENTS } from '../../src/data/events.js';
 import { addProduct, pinPacing } from './helpers.js';
 
 // The predecessor's run ends having restored from backups (feat recorded, and a restore still waiting on an
-// outage) and having outlasted its rival.
+// outage) and having outlasted its rival, with that feat recorded unless predecessor.recordRival is false.
+const predecessor = vi.hoisted(() => ({ recordRival: true }));
 vi.mock('../../src/sim/bots.js', async (importOriginal) => {
   const real = await importOriginal();
   return {
@@ -16,7 +17,7 @@ vi.mock('../../src/sim/bots.js', async (importOriginal) => {
       const r = real.runBot(...args);
       const s = r.state;
       s.rival = { name: 'Rivo', founderName: 'Dana', logoColor: '#e5484d', categoryId: 'crm', strength: 50, status: 'dead' };
-      s.flags.feats = { restored_from_backup: s.week - 30, outlasted_rival: s.week - 20 };
+      s.flags.feats = { restored_from_backup: s.week - 30, ...(predecessor.recordRival ? { outlasted_rival: s.week - 20 } : {}) };
       s.flags.backupRestoreSeq = s.flags.outageSeq ?? 0;
       s.flags.rivalOutlastedWeek = s.week - 20;
       s.flags.trophyLines = 0;
@@ -55,5 +56,18 @@ describe('issue #547: a takeover starts with only the feats that still stand', (
     const ctx = makeCtx(t);
     clearOutage(ctx, '');
     expect(feats(ctx.events)).toEqual(['restored_from_backup']);
+  });
+});
+
+describe('issue #547: a standing feat holds at hand-over even when the predecessor never recorded it', () => {
+  predecessor.recordRival = false;
+  const s = createGame({ seed: 1, startEra: 'chatgbt', startMode: 'takeover' });
+  predecessor.recordRival = true;
+
+  it('records it at the hand-over week and fires nothing on the first tick', () => {
+    expect(s.flags.feats).toEqual({ outlasted_rival: s.week });
+    const t = structuredClone(s);
+    t.pendingDecision = null;
+    expect(feats(tick(t))).toEqual([]);
   });
 });
