@@ -77,11 +77,13 @@ Staff = {
 Project = {
   id, kind /*new|update|migration|refactor|craft|research*/, name, category, angle, model, size /*small|medium|large*/, researchId /*research kind only, else null*/,
   pointsNeeded, progress, stats: { features, polish, reliability, novelty }, productId /*or null*/, startedWeek, bankedHype,
+  agentEffort,   // effort points engineering automation has put in so far, counted in progress like people's effort; 0 at start
 }
 
 Product = {
   id, name, category, angle, model, modelVersion, version /*1,2,...*/, size,
   stats: { features, polish, reliability, novelty }, score /*0..10*/,
+  reviewBase,    // noise-free review base (1..10) of the last version shipped; an update moves score by a share (set in balance.js) of the change in it; null in older saves, where sim reads score
   reviews: [{ outlet, score, quote }],
   customers, mrr, hype /*0..100*/, novelty /*0..10*/, health /*0..100*/, baseHealth, uptime /*0..1*/,
   launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null*/, migrationDueWeek /*or null*/, killed,
@@ -104,7 +106,8 @@ Product = {
 { type: 'launch', productId, boxed, orderPending, prevScore, dropReason }   // boxed and orderPending: see "Boxed economy (#2066)"
                                           // emitted for a first launch and for each shipped update. prevScore: the product's score before an update, null on a first launch;
                                           // dropReason: on an update that scored below prevScore, a short lower-case phrase naming the main cause ("one junior on it"), else null.
-                                          // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>: <dropReason>." (tone 'info' on a drop, 'good' otherwise)
+                                          // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>: <dropReason>." on a drop (tone 'info'),
+                                          // and "<name> v<n> shipped. Reviews average <score>." otherwise (tone 'good'); ui reads both fields, never parses the toast
 { type: 'deal', productId, customer, customers, mrr, week, sellerId, first, notable }
                                           // the sales team won customers on a product this week. customer: a parody company name; customers: how many;
                                           // mrr: monthly revenue they add; sellerId: the salesperson with the largest share of the sales boost;
