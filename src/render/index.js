@@ -16,7 +16,7 @@ import { createScreens } from './screens.js';
 import { createOffice } from './office.js';
 import { createProps } from './props.js';
 import { createSurroundings } from './surroundings.js';
-import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive } from './era-art.js';
+import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive, ERA_STREET } from './era-art.js';
 import { wardrobeEra } from './wardrobe.js';
 import { isSoftwareRenderer } from '../quality.js';
 import { createProbe } from './probe.js';
@@ -289,6 +289,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0 })) {
       stageJustBuilt = true;
       surroundings?.setStage(stage, office.current.L);
+      screens.setStage(stage);
       rig.setBounds(office.bounds, true, moving);
       // The big HQ floor starts a little closer so seated staff read; the whole office is a scroll away.
       rig.setZoom(STAGE_ZOOM[stage] ?? 1, moving);
@@ -299,6 +300,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // Era dressing; a change after the first build gets the window-light swell.
     surroundings?.setThrowback(throwbackActive());
     surroundings?.setEra(eraArtActive() ? artEra : null);
+    screens.setStreet(eraArtActive() && artEra ? ERA_STREET[artEra]?.datacentre : null);
     if (office.setEra(state.era?.id ?? 'classic', artEra)) {
       screens.setEra(office.era, !stageJustBuilt && !firstSync);
       lighting.setEraTone(office.era);
