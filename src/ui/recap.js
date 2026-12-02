@@ -5,7 +5,8 @@ import { icon } from './icons.js';
 import { goalText } from '../sim/goals.js';
 import { capacityOf } from './content.js';
 import { ERA, ERAS, GOAL, incidentLabel } from './v2content.js';
-import { needsYou, weeklyNet, liveProducts, totalMrr, totalCustomers } from './hud.js';
+import { needsYou, liveProducts, totalMrr, totalCustomers } from './hud.js';
+import { needsSignals } from '../sim/needs.js';
 
 const RECENT = 4;
 
@@ -56,8 +57,8 @@ export function openRecap(ctx) {
   const s = ctx.getState();
   if (!s || s.gameOver) return;
   const d = calendarDate(s);
-  const net = weeklyNet(s);
-  const runway = s.cash < 0 ? 'In the red' : net !== null && net < 0 ? `${Math.floor(s.cash / -net)} wk runway` : 'Cash is growing';
+  const weeksLeft = needsSignals(s).runwayWeeks;
+  const runway = s.cash < 0 ? 'In the red' : weeksLeft != null ? `${weeksLeft} wk runway` : 'Cash is growing';
   const live = liveProducts(s);
   const cap = capacityOf(s);
   const era = ERA[s.era?.id];

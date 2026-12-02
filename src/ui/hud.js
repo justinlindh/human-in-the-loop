@@ -360,8 +360,23 @@ export function createHud({ root, controls, ui }) {
       }
     }
     const effects = groupEffects(s);
-    if (effects.length) {
+    const owed = needsSignals(s).committed.slice(0, 3);
+    if (effects.length || owed.length) {
       const list = h('div.effects');
+      // Cash already scheduled to land (a loan repayment, a delayed saving), soonest first.
+      for (const c of owed) {
+        const due = h('span.enfrom');
+        const left = h('span.k.num');
+        list.append(h('div.effectblock', null, h('div.effect.committed', null,
+          h('span.en', null, h('span.enl', { text: c.label }), due),
+          h('span.arrows', null, h(`span.arr.${c.cash >= 0 ? 'good' : 'bad'}`, null, icon(c.cash >= 0 ? 'arrow.up' : 'arrow.down', { size: 13 }))),
+          left)));
+        trayBinds.push((st) => {
+          const n = Math.max(0, c.week - st.week);
+          setText(due, `${fmtMoney(Math.abs(c.cash))} ${c.cash < 0 ? 'due' : 'arrives'} ${n === 0 ? 'this week' : `in ${weeks(n)}`}`);
+          setText(left, `${n}w`);
+        });
+      }
       for (const e of effects) {
         const left = h('span.k.num');
         // Tap a row for what each of its parts does; the open rows survive the tray being rebuilt.
@@ -447,9 +462,12 @@ export function createHud({ root, controls, ui }) {
       setText(cashSub, net !== null && net > 0 ? `In the red, holding · ${left} wk left` : `Broke! ${left} losing wk left`);
       setClass(cashSub, net !== null && net > 0 ? 'sub warn' : 'sub bad');
     } else {
-      if (net !== null && net < 0) {
-        const wk = Math.floor(s.cash / -net);
-        setText(cashSub, wk > 99 ? `${fmtMoney(net)}/wk` : `${wk} wk runway`);
+      // The sim's runway counts cash already scheduled to land, so a repayment shortens it here too, even
+      // while the weekly net is positive.
+      if (trayDue || last.runway === undefined) last.runway = needsSignals(s).runwayWeeks;
+      const wk = last.runway;
+      if (wk != null) {
+        setText(cashSub, wk > 99 ? `${fmtMoney(net ?? 0, { sign: true })}/wk` : `${wk} wk runway`);
         setClass(cashSub, wk <= 12 ? 'sub bad' : wk <= 30 ? 'sub warn' : 'sub');
       } else {
         setText(cashSub, net === null ? 'Runway: fine' : `${fmtMoney(net, { sign: true })}/wk`);
@@ -559,7 +577,7 @@ export function createHud({ root, controls, ui }) {
     last.trayAt = now;
     if (!neg) last.redLeft = null;
     // Goal progress bars move weekly, so the week is part of the signature while any goal shows one.
-    const sig = `${SIMX.goalHelpers ? s.week : ''}|${Object.entries(s.goals ?? {}).map(([k, v]) => `${k}${v.done}`).join()}|${allNeeds(s).map((n) => `${n.key}${n.text}`).join(',')}|${s.outage ? `${s.outage.productId}:${s.outage.unrecoverable}` : ''}|${s.projects.map((j) => j.id).join(',')}|${s.market?.trend}|${(s.modifiers ?? []).map((m) => m.id).join(',')}`;
+    const sig = `${SIMX.goalHelpers ? s.week : ''}|${Object.entries(s.goals ?? {}).map(([k, v]) => `${k}${v.done}`).join()}|${allNeeds(s).map((n) => `${n.key}${n.text}`).join(',')}|${s.outage ? `${s.outage.productId}:${s.outage.unrecoverable}` : ''}|${s.projects.map((j) => j.id).join(',')}|${s.market?.trend}|${(s.modifiers ?? []).map((m) => m.id).join(',')}|${(s.scheduled ?? []).map((x) => `${x.week}${x.payload?.effects?.cash ?? ''}`).join(',')}`;
     if (sig !== traySig) { traySig = sig; buildTray(s); }
     for (const b of trayBinds) b(s);
   }

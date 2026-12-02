@@ -92,6 +92,7 @@
 .hitl .effectblock.open .effdesc { display: flex; flex-direction: column; gap: 0.2em; }
 .hitl .effectblock.open .effdesc b { color: var(--ink); }
 @media (pointer: coarse) { .hitl .effect { min-height: 44px; } }
+.hitl .effect.committed { cursor: default; min-height: 1.9em; }
 .hitl .effect .en { display: flex; flex-direction: column; min-width: 0; }
 .hitl .effect .en > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hitl .effect .enfrom { font-size: 0.85em; color: var(--ink-soft); }
