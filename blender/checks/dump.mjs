@@ -4,7 +4,7 @@
 //
 //   node blender/checks/dump.mjs --out <dir> [--mock floor | --seed N [--week W] [--bot balanced|none]]
 //        [--snapshot <path> | --moment '<find query>'] [--patch-js '<js>'] [--event '<json>'] [--warm 60]
-//        [--frames 0,30,60 | --clip <seconds> [--every 15]] [--size 1280x800] [--quality medium] [--trace]
+//        [--frames 0,30,60 | --clip <seconds> [--every 15]] [--size 1280x800 (1600x1000 with --sweep-row)] [--quality medium] [--trace]
 //        [--views 0,1,2,3] [--trace-js '<expr>'] [--images | --browser] [--page-errors-ok] [--accept-last-week]
 //
 //   --accept-last-week  a seeded game that ends before --week is dumped at the week it ended, with a warning; without
@@ -52,7 +52,8 @@ const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
 const out = opt('out');
 if (!out) { console.error('dump: --out is required'); process.exit(2); }
-const [w, h] = opt('size', '1280x800').split('x').map(Number);
+// A sweep window is sampled at the sweep's 1600x1000, which the browser page of --sweep-row also is.
+const [w, h] = opt('size', argv.includes('--sweep-row') ? '1600x1000' : '1280x800').split('x').map(Number);
 const warm = Number(opt('warm', 60));
 const every = Number(opt('every', 15));
 const framesArg = opt('frames', '0');

@@ -32,6 +32,11 @@ describe('dump.mjs --sweep-row --browser', () => {
     expect(ids(db).length).toBeGreaterThan(0);
     expect(ids(db)).toEqual(ids(de));
     expect(db.frames[0].items.map((i) => i.id).sort()).toEqual(de.frames[0].items.map((i) => i.id).sort());
+    // The engine's viewport is the browser page's: the same person's screen box is the same, to the pixel's drawing noise.
+    for (const p of db.frames[0].people) {
+      const q = de.frames[0].people.find((x) => x.id === p.id);
+      p.screen.forEach((v, i) => expect(Math.abs(v - q.screen[i]), `${p.id} screen[${i}]`).toBeLessThan(3));
+    }
     // Frame 0 is measured from the placed camera, not the origin: every person's box is on the 1600x1000 canvas.
     for (const d of [db, de]) {
       expect(Math.hypot(...[].concat(d.frames[0].camera?.pos ?? d.frames[0].camera))).toBeGreaterThan(1);
