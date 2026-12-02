@@ -434,7 +434,7 @@ export function createScreens({ low = () => false } = {}) {
   // The era's data centre lot behind the houses, standing in for the far house: the plot's
   // "coming soon" board, the steel frame under a crane, the finished shed, or the overgrown one.
   function drawDatacentre(ctx, d, bottom, full) {
-    const haze = (c, k = 0.35) => hex(new THREE.Color(shade(c, d)).lerp(bottom, k));
+    const haze = (c, k = 0.15) => hex(new THREE.Color(shade(c, d)).lerp(bottom, k));
     const rect = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
     const light = (c, x, y, w, h) => {
       if (d < 0.6 && full) {
@@ -460,15 +460,16 @@ export function createScreens({ low = () => false } = {}) {
       rect(haze(P.wall_cream), 31, 48, 15, 64);
       for (const x of [30, 47, 64, 80]) rect(haze(P.fabric_terracotta), x, 46, 2, 66);
       for (const y of [46, 78]) rect(haze(P.fabric_terracotta), 30, y, 52, 2);
-      rect(haze(P.fabric_mustard), 24, 9, 3, 103);
-      for (let y = 14; y < 104; y += 9) rect(haze(P.ink, 0.5), 24, y, 3, 1);
-      rect(haze(P.fabric_mustard), 18, 7, 74, 3);
-      rect(haze(P.slab_edge), 12, 5, 8, 6);
-      rect(haze(P.wall_cream), 26, 10, 5, 4);
-      rect(haze(P.ink, 0.5), 80, 10, 1, 28);
-      rect(haze(P.fabric_terracotta), 74, 38, 13, 3);
-      light(P.led_red, 90, 4, 3, 3);
-      light(P.led_red, 24, 5, 3, 3);
+      // The crane's mast stands in the gap between the near houses, its jib reaching right.
+      rect(haze(P.fabric_mustard), 43, 19, 4, 93);
+      for (let y = 24; y < 108; y += 8) rect(haze(P.ink, 0.4), 43, y, 4, 1);
+      rect(haze(P.fabric_mustard), 34, 17, 68, 3);
+      rect(haze(P.slab_edge), 30, 15, 8, 6);
+      rect(haze(P.wall_cream), 47, 20, 5, 4);
+      rect(haze(P.ink, 0.4), 92, 20, 1, 24);
+      rect(haze(P.fabric_terracotta), 86, 44, 13, 3);
+      light(P.led_red, 99, 14, 3, 3);
+      light(P.led_red, 43, 15, 4, 3);
       return;
     }
     const overgrown = street === 'era_datacentre_overgrown';
