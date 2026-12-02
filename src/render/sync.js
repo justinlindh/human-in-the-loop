@@ -336,15 +336,35 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       const mentee = recs.get(s.assignment.targetId);
       const md = mentee?.seat != null ? office.deskById(mentee.seat) : null;
       if (md && mentee.staff.mood !== 'away') {
-        const f = md.seat.rotY;
-        const rx = Math.cos(f), rz = -Math.sin(f);
-        return { x: md.seat.x - rx * 0.55 - Math.sin(f) * 0.15, z: md.seat.z - rz * 0.55 - Math.cos(f) * 0.15, yaw: f + 0.7, anim: 'idle', key: `mentor-${mentee.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true };
+        const at = mentorSpot(md);
+        return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `mentor-${mentee.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true };
       }
     }
     if (desk) return { ...seated(desk), key: `desk-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}-${s.mood}-${isTired(s) ? 't' : ''}` };
     const W = Z.wander?.length ? Z.wander : [Z.door];
     const w = W[r.id.length % W.length];
     return { x: w.x + fixed('nodesk-x', s.id) - 0.5, z: w.z + fixed('nodesk-z', s.id) - 0.5, yaw: fixed('nodesk-yaw', s.id) * 6.28, anim: 'idle', key: 'nodesk' };
+  }
+
+  // Where a mentor stands at the mentee's desk: just behind and beside the seat where the body is clear
+  // and the head has room off the desks and chairs, nearest that first spot; facing the mentee's screen.
+  function mentorSpot(md) {
+    const f = md.seat.rotY, rx = Math.cos(f), rz = -Math.sin(f), bx = -Math.sin(f) * 0.15, bz = -Math.cos(f) * 0.15;
+    const want = { x: md.seat.x - rx * 0.55 + bx, z: md.seat.z - rz * 0.55 + bz };
+    const nav = office.nav();
+    const at = pickSpot(md.seat, {
+      candidates: [want, { x: md.seat.x + rx * 0.55 + bx, z: md.seat.z + rz * 0.55 + bz }, ...spotRing(md.seat, { radii: [0.6, 0.8, 1], count: 16 })],
+      needs: ['clear', 'roomy', 'seats'],
+      checks: {
+        clear: (q) => !nav.isBlocked(q.x, q.z, BODY_R),
+        roomy: (q) => nav.room(q.x, q.z) >= HEAD_LEAN_M,
+        seats: (q) => !office.current.desks.some((d) => d !== md && Math.hypot(d.seat.x - q.x, d.seat.z - q.z) < RESPOND.seatClear),
+      },
+      score: (q) => Math.hypot(q.x - want.x, q.z - want.z),
+      minScore: 0, fallback: want, debug: debugSpots, moment: 'mentor', search: 'beside',
+    });
+    const aim = { x: md.seat.x + Math.sin(f) * 0.55, z: md.seat.z + Math.cos(f) * 0.55 };
+    return { x: at.x, z: at.z, yaw: Math.atan2(aim.x - at.x, aim.z - at.z) };
   }
 
   // A walk's route: a cell off furniture where the room allows, and round the office robot when it
