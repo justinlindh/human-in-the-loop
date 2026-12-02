@@ -251,7 +251,7 @@ export function buildPanel(ctx, arg) {
         pickGuide(s),
         preset ? h('div.starterhint', null, icon('idea', { size: 18 }), h('span', { text: 'A good first product is picked for you: Email × Summarizer on ChatGBT, small, with both founders. Great combos earn stars once they launch. Press Start building, or change anything.' })) : null,
         h('div.section', null, h('h3', null, '1. Name'), nameRow),
-        h('div.section', null, h('h3', null, '2. Category', h('span.aside', { text: 'price per customer per month' })), catGrid),
+        h('div.section', null, h('h3', null, '2. Category', h('span.aside', { text: form.angle === 'boxed' ? 'price per box' : 'price per customer per month' })), catGrid),
         h('div.section', null, h('h3', null, `3. ${!hasEras ? 'AI angle' : ANGLES.some((a) => a.ai && s.market.unlockedAngles.includes(a.id)) ? 'Angle' : 'Approach'}`, h('span.aside', null, icon('star', { size: 12 }), ' = combos you have launched')), angGrid),
         needsModel ? h('div.section', null, h('h3', null, '4. Model vendor'), modelGrid) : null,
         h('div.section', null, h('h3', null, `${needsModel ? 5 : 4}. Size`), sizeRow,

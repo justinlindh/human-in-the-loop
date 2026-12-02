@@ -1,6 +1,6 @@
 // The end-of-run share card: what the run came to, drawn on a canvas in the game's own type and palette, so the
 // picture players save is exactly the one they see. Everything is built in the browser; nothing leaves it.
-import { fmtMoney, fmtNum } from './dom.js';
+import { fmtMoney, fmtNum, calendarDate } from './dom.js';
 import { B } from '../sim/balance.js';
 import { ERA_STARTS, CAREER_MODES, careerMode } from '../data/era-modes.js';
 import { erasPreview } from './eraPreview.js';
@@ -32,7 +32,9 @@ export function runCardData(s, { title, score }) {
   if (mode === 'long_career') route = CAREER_MODES.long_career.name;
   else if (erasPreview && startName && start !== 'classic') route = startName;
   const share = erasPreview && start && start !== 'classic' ? B.eraStarts[start]?.scoreShare : null;
-  const years = Math.floor((s.week ?? 0) / WEEKS_PER_YEAR);
+  // Calendar years, so an early chapter's faster calendar counts the same years the HUD date shows.
+  const calWeek = (d) => d.yearIndex * WEEKS_PER_YEAR + d.week - 1;
+  const years = Math.max(0, Math.floor((calWeek(calendarDate(s)) - calWeek(calendarDate(s, 0))) / WEEKS_PER_YEAR));
   return {
     company: s.companyName || 'Your company',
     initial: (s.companyName || '?').slice(0, 1).toUpperCase(),

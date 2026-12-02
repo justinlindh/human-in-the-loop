@@ -436,9 +436,13 @@ export function createHud({ root, controls, ui }) {
     const now = pnow();
     if (now - (last.netAt ?? -Infinity) > 250) { last.net = weeklyNet(s); last.netAt = now; }
     const net = last.net;
+    // The tray rebuilds on its own beat; the cash tile reads the weeks left on that same beat, so the two
+    // never show different counts for the same state.
+    const trayDue = now - (last.trayAt ?? -Infinity) >= 200;
     if (neg) {
       // Only losing weeks in the red count toward folding, so a profitable week is "holding".
-      const left = Math.max(0, (B.runwayLoseWeeks ?? 8) - (s.lowCashWeeks ?? 0));
+      if (trayDue || last.redLeft == null) last.redLeft = needsSignals(s).redWeeksLeft;
+      const left = last.redLeft ?? Math.max(0, (B.runwayLoseWeeks ?? 8) - (s.lowCashWeeks ?? 0));
       setText(cashSub, net !== null && net > 0 ? `In the red, holding · ${left} wk left` : `Broke! ${left} losing wk left`);
       setClass(cashSub, net !== null && net > 0 ? 'sub warn' : 'sub bad');
     } else {
@@ -550,9 +554,9 @@ export function createHud({ root, controls, ui }) {
     const busy = sp > 0 && !!ui.isBusy?.();
     if (busy !== last.busy) { last.busy = busy; menuTag.style.display = busy ? 'inline' : 'none'; }
 
-    const now2 = pnow();
-    if (now2 - (last.trayAt ?? -Infinity) < 200) { for (const b of trayBinds) b(s); return; }
-    last.trayAt = now2;
+    if (!trayDue) { for (const b of trayBinds) b(s); return; }
+    last.trayAt = now;
+    if (!neg) last.redLeft = null;
     // Goal progress bars move weekly, so the week is part of the signature while any goal shows one.
     const sig = `${SIMX.goalHelpers ? s.week : ''}|${Object.entries(s.goals ?? {}).map(([k, v]) => `${k}${v.done}`).join()}|${allNeeds(s).map((n) => `${n.key}${n.text}`).join(',')}|${s.outage ? `${s.outage.productId}:${s.outage.unrecoverable}` : ''}|${s.projects.map((j) => j.id).join(',')}|${s.market?.trend}|${(s.modifiers ?? []).map((m) => m.id).join(',')}`;
     if (sig !== traySig) { traySig = sig; buildTray(s); }

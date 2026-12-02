@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('./eraPreview.js', () => ({ erasPreview: true }));
 const { runCardData, cardFileName, pressLine } = await import('./runCard.js');
 const { createGame } = await import('../sim/state.js');
+const { calendarDate } = await import('../sim/util.js');
 
 const finish = (s, o = {}) => { s.gameOver = { won: true, reason: 'ipo', score: 1234.6, epilogue: [], ...o }; return s; };
 
@@ -25,6 +26,13 @@ describe('runCardData', () => {
   it('calls the pre-internet start the long career', () => {
     const s = finish(createGame({ seed: 3, companyName: 'Boxco', startEra: 'preinternet' }));
     expect(runCardData(s, { title: 'x', score: 1 }).route).toBe('The Long Career');
+  });
+
+  it('counts the years on the HUD calendar, which runs faster than the sim in the early chapters', () => {
+    const s = finish(createGame({ seed: 3, companyName: 'Boxco', startEra: 'preinternet' }));
+    s.week = 126;
+    expect([calendarDate(s, 0).year, calendarDate(s).year]).toEqual([1990, 1995]);
+    expect(runCardData(s, { title: 'x', score: 1 }).years).toBe(5);
   });
 });
 
