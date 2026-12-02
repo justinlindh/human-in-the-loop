@@ -57,6 +57,7 @@ describe('completing goals', () => {
     const s = classicGame();
     const p = addProduct(s, { model: null, angle: 'web' });
     s.stats.incidents = 1;
+    s.stats.caught = 1;
     s.outage = { productId: p.id, kind: 'ransomware', severity: 3, weeks: 1, unrecoverable: false };
     expect(goalsOf(check(s))).not.toContain('first_incident');
     s.outage = null;

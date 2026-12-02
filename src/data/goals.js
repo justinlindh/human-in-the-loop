@@ -34,7 +34,9 @@ export const GOALS = [
   {
     id: 'first_incident', group: 'Growing', name: 'Survive an incident', trophy: true,
     desc: 'Something breaks, you fix it, you write it down. Welcome to operations.',
-    reward: { cash: 3000, brand: 0 }, done: (s) => s.stats.incidents >= 1 && !s.outage,
+    // Only an incident the player saw or handled counts: one the team caught, or one that got a resolution (an outage
+    // that ended, or a severe one with its decision). An uncaught minor one is only a toast.
+    reward: { cash: 3000, brand: 0 }, done: (s) => (s.stats.caught >= 1 || s.flags.lastIncident != null) && !s.outage,
   },
   {
     id: 'customers_1k', group: 'Growing', name: '1,000 customers', trophy: true,
