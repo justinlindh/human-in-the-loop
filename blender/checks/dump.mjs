@@ -17,7 +17,8 @@
 //   --patch-js   statements run with S (state) and R (renderer) after the warm-up, before frame 0
 //   --sweep-row  <report.json> <state or violation key> [<person id>]: the scene a sweep window sampled (seed:3:w556,
 //                mock:floor, moment:resignation_letter; --mock hq for a moment of that mock), as the
-//                window starts, on the engine (or with --browser, in a page as a browser sweep plays it; no --images).
+//                window starts, on the engine (or with --browser, in a page as a browser sweep plays it; --images
+//                does the same and also writes the PNGs, in the sweep's low-quality look).
 //                Prints the report's rows in that window, and whether the person is there.
 //   --snapshot   start from an indexed moment's snapshot (scripts/events/find.js prints paths)
 //   --moment     start from the first indexed moment matching a find query, e.g. 'printer_jam --choice 0'
@@ -93,7 +94,6 @@ function refuseShort(gate, short) {
 
 if (opt('trace-js')) { try { new Function('S', 'R', 'd', 'frame', `return (${opt('trace-js')});`); } catch (e) { console.error(`dump: --trace-js is not a JS expression: ${e.message}`); process.exit(2); } }
 const sweepRow = opt('sweep-row');
-if (sweepRow && images) { console.error('dump: --sweep-row writes no PNGs; drop --images (--browser dumps the window in a browser)'); process.exit(2); }
 // The render lock comes before the time limit, so --timeout bounds the run and not the wait in the queue. Taking it
 // may run this command again under it, so it also comes before anything is printed.
 if (useBrowser) { const { holdRenderLock } = await import('../../scripts/lib/gl.js'); holdRenderLock(wantGpu() ? 'gpu' : 'software'); }
@@ -158,7 +158,7 @@ if (sweepRow) {
       if (moment && !played.includes(moment)) refuse(`the moment ${moment} in the ${mockName} mock`, `${played.length} moments there${played.length ? `, among them ${list(played.slice(0, 8))}` : ''}`);
     }
   }
-  const dumpOpts = { warm: 0, patchJs: opt('patch-js'), traceJs: opt('trace-js'), trace: argv.includes('--trace'), frames, views: opt('views') ? opt('views').split(',').map(Number) : null };
+  const dumpOpts = { warm: 0, placeCamera: true, images, patchJs: opt('patch-js'), traceJs: opt('trace-js'), trace: argv.includes('--trace'), frames, views: opt('views') ? opt('views').split(',').map(Number) : null };
   const notReached = (r) => {
     if (m) console.error(`dump: --sweep-row: seed ${m[1]} played to week ${r.end.week}${r.end.over ? ` (${r.end.over})` : ''} without a window at week ${m[2]}`);
     else console.error(`dump: --sweep-row: the ${mockName} mock played through without reaching ${state} (this checkout's sweep has no such window${state.startsWith('moment:') ? `; a moment's name is its event id, with :choiceN in a full sweep` : ''})`);
@@ -193,6 +193,15 @@ if (sweepRow) {
       const scene = m ? `quality=low&seed=${m[1]}` : `quality=${mockEra ? 'medium' : 'low'}&mock=${mockScene}${mockEra ? `&eras&eraArt=${mockEra}` : ''}`;
       const { page, errors } = await HS.openScene(`${scene}${packsQuery(report.packs)}`, { width: 1600, height: 1000 });
       if (m) await pinIndexPacing(page);
+      if (images) {
+        // The page asks for each frame's PNGs once it has stepped to the frame.
+        const canvas = await page.$('canvas');
+        await page.exposeFunction('__shot', async (f, annotated) => {
+          const name = String(f).padStart(4, '0');
+          await canvas.screenshot({ path: `${dir}/${name}.png` });
+          writeFileSync(`${dir}/${name}-annotated.png`, Buffer.from(annotated.split(',')[1], 'base64'));
+        });
+      }
       r = await page.evaluate(async ([fn, o]) => (await import('/blender/checks/sample.js'))[fn](o), m ? ['sampleSeed', { ...seedOpts, crops: 0 }] : ['sampleMock', { ...mockOpts, crops: 0 }]);
       if (pageFailed(errors)) { await HS.close(); process.exit(1); }
       if (!r.stopped) { await HS.close(); notReached(r); }

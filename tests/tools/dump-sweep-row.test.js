@@ -23,6 +23,19 @@ describe('dump.mjs --sweep-row', () => {
     expect(d.frames[0].people.length).toBeGreaterThan(0);
     expect(run('--sweep-row', report, 'person|person|person').status).toBe(0);
   });
+  it('measures frame 0 from the placed camera: off the origin, each person on screen', () => {
+    expect(run('--sweep-row', report, 'seed:1:w0', '--frames', '0,30').status).toBe(0);
+    const f0 = JSON.parse(readFileSync(join(tmp, 'out/dump.json'), 'utf8')).frames[0];
+    expect(Math.hypot(...[].concat(f0.camera?.pos ?? f0.camera))).toBeGreaterThan(1);
+    expect(f0.people.length).toBeGreaterThan(0);
+    for (const p of f0.people) {
+      const [x, y, w, h] = p.screen;
+      expect(x, p.id).toBeGreaterThanOrEqual(0);
+      expect(y, p.id).toBeGreaterThanOrEqual(0);
+      expect(x + w, p.id).toBeLessThanOrEqual(1600);
+      expect(y + h, p.id).toBeLessThanOrEqual(1000);
+    }
+  });
   it('warns when the report names no commit or another commit than this checkout', () => {
     expect(run('--sweep-row', report, 'seed:1:w0').stderr).toContain("dump: warning: report has no commit; can't check it was made from this checkout");
     const other = join(tmp, 'other.json');
@@ -36,13 +49,12 @@ describe('dump.mjs --sweep-row', () => {
     expect(r.status).toBe(1);
     expect(r.stdout).toContain('s99999 is not in the scene');
   });
-  it('exits 2 for a missing key, an unknown state, a missing report, and --images', () => {
+  it('exits 2 for a missing key, an unknown state and a missing report', () => {
     expect(run('--sweep-row', report).status).toBe(2);
     expect(run('--sweep-row', report, 'seed:1:w7x').status).toBe(2);
     const m = run('--sweep-row', join(tmp, 'none.json'), 'seed:1:w0');
     expect(m.status).toBe(2);
     expect(m.stderr).toContain('cannot read the report');
-    expect(run('--sweep-row', report, 'seed:1:w0', '--images').status).toBe(2);
   });
   describe('a mock or moment the sweep plays on purpose', () => {
     const mockReport = join(tmp, 'mock.json');
