@@ -18,7 +18,11 @@
 .hitl .tl-slots { display: flex; flex-direction: column; gap: 0.4em; }
 .hitl .tl-slot { gap: 0.55em; }
 .hitl .tl-slot .slogo { width: 1.8em; height: 1.8em; font-size: 0.85em; border-width: 0.14em; }
-.hitl .tl-slot .sinfo { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.hitl .tl-slot .sinfo { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; min-width: 0; flex: 1; text-align: left; }
+/* A long company name clips with an ellipsis and the date line wraps, inside the button: nothing runs under
+   Export or the delete button. */
+.hitl .tl-slot .sinfo > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hitl .tl-slot .sinfo > span { max-width: 100%; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .hitl .rtiles { grid-template-columns: repeat(2, 1fr); } }
 .hitl .fwarn { display: flex; align-items: center; gap: 0.2em; background: #fff4dc; border: 0.14em solid var(--warn); border-radius: 0.7em; padding: 0.35em 0.6em; font-weight: 600; font-size: 0.9em; }
 .hitl.recapping > .modal-back:not(.generic), .hitl.recapping > .announce-back { visibility: hidden; }

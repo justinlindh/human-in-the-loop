@@ -90,7 +90,10 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     };
     const when = [m?.year ?? week?.year, ERA[m?.eraId]?.name, m?.over ? 'finished' : null, ago(m?.savedAt)].filter(Boolean).join(' · ');
     const old = isOldSave(slot);
-    const btn = h('button.btn.big.tl-btn.tl-slot', { disabled: !slot.ok && !old, title: slot.ok ? `Continue ${m?.companyName ?? 'your company'}` : slot.reason, onclick: load },
+    const btn = h('button.btn.big.tl-btn.tl-slot', {
+      // The full name is the accessible label (the visible one clips with an ellipsis); no hover tooltip, which
+      // would sit over the New game button above and does not exist on touch.
+      disabled: !slot.ok && !old, 'aria-label': slot.ok ? `Continue ${m?.companyName ?? 'your company'}${when ? `, ${when}` : ''}` : `Continue: ${slot.reason}`, onclick: load },
       m ? h('span.slogo', { style: { background: m.logoColor ?? '' }, text: (m.companyName || '?').slice(0, 1).toUpperCase() }) : icon('continue'),
       h('span.sinfo', null, h('b', { text: m?.companyName ? `Continue ${m.companyName}` : 'Continue' }),
         when ? h('span.small.muted', { text: when }) : null));
@@ -103,7 +106,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     }, m?.companyName) : null;
     // Export keeps a copy of the save as a file, for another browser or device (Import there).
     const exp = slot.id && !old && controls.exportSave ? h('button.btn.tl-exp', {
-      title: `Export ${m?.companyName ?? 'this save'} as a file`, 'aria-label': `Export ${m?.companyName ?? 'this save'}`,
+      'aria-label': `Export ${m?.companyName ?? 'this save'} as a file`,
       onclick: () => {
         const text = controls.exportSave(slot.id);
         if (!text) { toast('Could not read that save', 'warn'); return; }
@@ -135,7 +138,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   }
 
   function deleteButton(onConfirm, name) {
-    const b = h('button.btn.tl-del', { title: `Delete ${name ?? 'this save'}`, 'aria-label': `Delete ${name ?? 'this save'}` }, icon('close'));
+    const b = h('button.btn.tl-del', { 'aria-label': `Delete ${name ?? 'this save'}` }, icon('close'));
     const gate = confirmGate({
       outsideOf: b,
       onChange: (on) => { b.classList.toggle('armed', on); b.replaceChildren(on ? h('span', { text: 'Delete?' }) : icon('close')); },
