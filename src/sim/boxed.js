@@ -1,8 +1,8 @@
 import { B } from './balance.js';
 import { itemBonus } from './bonus.js';
 import { registerAction } from './registry.js';
-import { raiseDecision, fireEvent } from './events.js';
-import { PREINTERNET_EVENTS, PREINTERNET_CHAT } from '../data/preinternet.js';
+import { raiseDecision } from './events.js';
+import { PREINTERNET_EVENTS, PREINTERNET_CHAT, clearanceText } from '../data/preinternet.js';
 import { emitChat } from './chat.js';
 import { bumpDebt } from './debt.js';
 import { chapterStart } from './util.js';
@@ -144,9 +144,6 @@ export function sellBoxes(ctx, p, demand) {
   if (due.length && inv.buybackWeek === null) {
     inv.buybackWeek = deliveryWeek + B.preinternet.buybackDelayWeeks;
   }
-  if (inv.buybackWeek !== null && deliveryWeek >= inv.buybackWeek && !inv.returnsSettled) {
-    fireEvent(ctx, PREINTERNET_EVENTS.find((e) => e.id === 'pre_retail_returns'), p.id);
-  }
   const sold = Math.min(inv.stock, Math.max(0, Math.floor(demand)));
   inv.stockCost *= inv.stock > 0 ? (inv.stock - sold) / inv.stock : 0;
   inv.stock -= sold; inv.unitsSold += sold;
@@ -167,9 +164,30 @@ export function sellBoxes(ctx, p, demand) {
   if (sale?.week === state.week) sale.net += inv.weeklyNet;
   else inv.salesHistory.push({ week: state.week, net: inv.weeklyNet });
   p.customers = 0; p.mrr = 0;
+  if (inv.buybackWeek !== null && deliveryWeek >= inv.buybackWeek) clearShelf(ctx, p);
   // Buyers this week that the shelf could not serve; soldOutWeek marks when the product first entered outOfStock.
   inv.unmet = Math.floor(demand) > sold;
   inv.soldOutWeek = isOutOfStock(p) ? inv.soldOutWeek ?? state.week : null;
+}
+
+// The retailer's one shelf clearance, after that week's sales. It keeps shelfWeeks of copies at the rate sold
+// since the first delivery and withdraws the rest, billing a capped share of the withdrawn copies' remaining
+// manufacturing cost. The notice comes only when something is withdrawn.
+export function clearShelf(ctx, p) {
+  const { state } = ctx, inv = p?.boxed;
+  if (!liveBox(p) || inv.returnsSettled) return;
+  inv.returnsSettled = true;
+  const firstDelivery = (inv.buybackWeek ?? state.week + 1) - B.preinternet.buybackDelayWeeks;
+  const weeks = Math.max(1, state.week + 2 - firstDelivery);
+  const keep = Math.ceil(B.preinternet.shelfWeeks * inv.unitsSold / weeks);
+  const cleared = Math.max(0, inv.stock - keep);
+  if (!cleared) return;
+  const share = inv.stockCost * cleared / inv.stock;
+  const cost = Math.min(B.preinternet.buybackCap, share * B.preinternet.buybackShare);
+  state.cash -= cost; inv.buybackCost += cost; inv.withdrawn += cleared;
+  inv.stock -= cleared; inv.stockCost = inv.stock ? inv.stockCost - share : 0;
+  const ev = PREINTERNET_EVENTS.find((e) => e.id === 'pre_retail_returns');
+  ctx.emit({ type: 'toast', text: `${ev.title}: ${clearanceText(cleared, p.name, cost)}`, tone: 'info' });
 }
 
 export function preinternetChoiceReason(state, choice) {
@@ -180,11 +198,8 @@ export function preinternetChoiceReason(state, choice) {
 export function preinternetEffect(ctx, choice, productId) {
   const { state } = ctx, p = state.products.find((x) => x.id === productId);
   if (preinternetChoiceReason(state, choice, productId)) return;
-  if (choice === 'returns' && liveBox(p) && !p.boxed.returnsSettled) {
-    const inv = p.boxed, cost = Math.min(B.preinternet.buybackCap, inv.stockCost * B.preinternet.buybackShare);
-    state.cash -= cost; inv.buybackCost += cost; inv.withdrawn += inv.stock;
-    inv.stock = inv.stockCost = 0; inv.returnsSettled = true;
-  } else if ((choice === 'cd' || choice === 'disks') && state.era.id === 'preinternet'
+  if (choice === 'returns') clearShelf(ctx, p);
+  else if ((choice === 'cd' || choice === 'disks') && state.era.id === 'preinternet'
     && state.week - chapterStart(state, 'preinternet') >= B.preinternet.cdWeek) {
     const f = state.flags.preinternet ??= {};
     if (f.cdChoice) return;

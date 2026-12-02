@@ -46,11 +46,15 @@ const FOUNDER_EVENTS = [
         outcome: 'The sysop calls you a suit. It is the nicest thing anyone has called you this week.' },
     ] },
 ];
+export const clearanceText = (cleared, product, buyback) =>
+  `The retailer cleared ${cleared.toLocaleString('en-US')} unsold ${product} boxes. Buyback $${Math.round(buyback).toLocaleString('en-US')}.`;
+
 // A boxed launch asks for no card: its first order is on the launch card, a sell-out is in NEEDS YOU, and the
 // gold master follows the verify_masters policy (src/sim/boxed.js).
 export const PREINTERNET_EVENTS = [
   { ...chapter, id: 'pre_retail_returns', title: 'The boxes came back',
-    text: 'The retailer is clearing the first batch from its shelves. Unsold copies are withdrawn. The buyback bill uses their remaining manufacturing cost; customer refunds are accounted for separately.',
+    // The toast itself is clearanceText, with the copies and the bill.
+    text: 'The retailer cleared the unsold {product} boxes it does not expect to sell.',
     auto: { preinternet: 'returns' } },
   { ...chapter, id: 'pre_cd_rom', title: 'More room, same deadline',
     text: 'A CD can fit the product and the manual. Marketing has asked how much of that space could be the logo.',
