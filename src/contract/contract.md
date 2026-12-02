@@ -849,7 +849,7 @@ Packs change how the company looks and sounds, never how strong it is: an earned
 ```js
 createGame({ ..., packs })      // packs: array of pack ids active for this company; omitted means the two base packs
 state.founding.packs: [packId]  // fixed for the run; saves without it load with ['cubicle_classics', 'incubator_season']
-{ type: 'featEarned', featId }  // emitted once per run, the tick the feat happens
+{ type: 'featEarned', featId }  // emitted once per run, from the tick or the action in which the feat happens (a decision choice can earn one)
 ```
 
 | packId | Starts | Earned by (featId) | Gates |

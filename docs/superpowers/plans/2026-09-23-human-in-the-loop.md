@@ -331,18 +331,37 @@ Blurbs in the spec's voice (Claudius "will politely decline to delete prod", Gro
 
 ```
 10 calendar-start  unlocks, trend countdown, vendor releases          S9
+11 ladder          lockdown, remote work, calls, rivals, pets         -
+12 standup         standup-policy updates                             -
+13 purpose         mission and Purpose                                -
+14 beats           mid-era one-time decisions                         -
+15 moonshot        the moonshot lab and its check-ins                 -
+16 props           staged props for open decisions                    -
 20 work            people and automation output                       S4
 30 projects        progress, completion, launch                       S4
+32 squads          squads unlock; posting a squad                     -
 40 products        customers, churn, mrr, health, uptime              S5
 45 marketing       campaigns, hype, brand                             S6
+48 vacation        natural vacations and postponements                -
+49 strain          weekly strain from real load                       -
 50 meaning         drain, recovery, moods, resignations               S7
+51 incentives      the incentive award ladder                         -
+52 move-on         long-tenured people leave on good terms            -
+53 attrition       outside offers taken, friend referrals             -
 55 knowledge       staff knowledge, IK, comprehension debt            S8
 60 market          clones, incumbents copy                            S9
+62 for-sale        small companies up for sale                        -
 65 incidents       rogue agents, cyber, outages                       S10
+66 noc             the NOC catches incidents early                    -
+67 robot           how the staff feel about the robot                 -
+69 windows         floor-window events on their due week              -
 70 events          random events, decisions                           S11
 75 annual          expo, awards, year summary                         S11
 80 economy         costs, revenue, runway                             S5
+83 ai-interviews   AI video interviews policy                         -
 85 staff-upkeep    xp, levels, candidates, stamina, sabbaticals       S3
+86 unlocks         systems open in priority order                     -
+87 goals           goal completion and rewards                        -
 88 chat            Yak announcements, conversations, mood chatter     S12c
 89 prompts         open, refresh and expire Yak reply prompts         -
 90 endgame         win and lose                                       S12
