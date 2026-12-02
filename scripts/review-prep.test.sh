@@ -85,6 +85,11 @@ g -C "$r" push -q origin "$head:refs/pull/9/head"; g -C "$r" checkout -q main
 echo m >"$r/m"; g -C "$r" add -A; g -C "$r" commit -qm "main moves"; g -C "$r" push -q origin main; newmain="$(g -C "$r" rev-parse HEAD)"; oldmain="$(g -C "$r" rev-parse HEAD~1)"
 cat >"$tmp/bin/gh" <<F
 #!/usr/bin/env bash
+# --done's lookups: the PR's state, and the heads its verdict reviews judged ($tmp/verdicts; a missing file fails the call).
+case "\$*" in
+  *"--json state"*) cat "$tmp/state"; exit 0 ;;
+  "api repos/{owner}/{repo}/pulls/9/reviews"*) cat "$tmp/verdicts" || exit 1; exit 0 ;;
+esac
 case "\$1 \$2" in
   "pr view") jq -n --arg h "$head" '{number: 9, title: "t", author: {login: "justinlindh"}, isCrossRepository: false, headRefName: "tools/x", headRefOid: \$h, baseRefName: "main", isDraft: false, labels: [], body: "", createdAt: "2026-01-01T00:00:00Z", mergeable: "MERGEABLE", statusCheckRollup: [], comments: [], reviews: [], files: [], url: "u"}' ;;
   "api repos/{owner}/{repo}/pulls/9/files") printf 'b\t1\t0\n' ;;
@@ -116,7 +121,19 @@ echo conflict >"$r/b"; g -C "$r" add -A; g -C "$r" commit -qm "main adds b"; g -
 rp --merged; [ $rc -eq 1 ] && grep -q 'does not merge cleanly' <<<"$out" && grep -q ' b' <<<"$out" || fail "--merged on a conflict exits 1 naming the file: $rc $out"
 [ ! -d "$tmp/wt/review-9-merged" ] || fail "a conflict leaves no merged checkout behind"
 rp --json --merged; [ $rc -eq 1 ] && ! jq -e . <<<"$out" >/dev/null 2>&1 || fail "--json --merged on a conflict exits 1 with no JSON: $rc $out"
-rp --done; [ ! -d "$tmp/wt/review-9" ] && [ ! -d "$tmp/wt/review-9-merged" ] && ! ls "$tmp/wt" | grep -q 'review-9-at-' || fail "--done removes every checkout: $(ls "$tmp/wt")"
+# --done: while the PR is open the checkouts stay until a verdict is posted on the head they are at.
+stays() { [ $rc -eq 1 ] && grep -q 'no verdict is posted' <<<"$out" && [ -d "$tmp/wt/review-9" ] && [ -d "$tmp/wt/review-9-base" ]; }
+echo OPEN >"$tmp/state"; rm -f "$tmp/verdicts"; rp --base
+rp --done; stays || fail "--done keeps the checkouts when the reviews can't be read: $rc $out"
+: >"$tmp/verdicts"
+rp --done; stays || fail "--done keeps the checkouts when no verdict is posted: $rc $out"
+printf '%s\n' "$first" >"$tmp/verdicts"
+rp --done; stays || fail "--done keeps the checkouts when the verdict is on another head: $rc $out"
+rp --done --force; [ $rc -eq 0 ] && [ ! -d "$tmp/wt/review-9" ] && [ ! -d "$tmp/wt/review-9-base" ] || fail "--done --force removes them anyway: $rc $out"
+rp --base; printf '%s\n%s\n' "$first" "$head" >"$tmp/verdicts"
+rp --done; [ $rc -eq 0 ] && [ ! -d "$tmp/wt/review-9" ] && [ ! -d "$tmp/wt/review-9-base" ] || fail "--done removes the checkouts once a verdict is on their head: $rc $out"
+rp --base --merged --head-at "${first:0:7}" >/dev/null; rm -f "$tmp/verdicts"; echo MERGED >"$tmp/state"
+rp --done; [ $rc -eq 0 ] && [ ! -d "$tmp/wt/review-9" ] && ! ls "$tmp/wt" | grep -q 'review-9' || fail "--done on a merged PR needs no verdict: $rc $out $(ls "$tmp/wt")"
 
 [ $fails -eq 0 ] && echo "review-prep: all cases pass"
 exit $fails
