@@ -12,6 +12,37 @@ const schedule = (s, inWeeks, cash, note, source = 'bridge_loan') =>
   applyEffects(makeCtx(s), { later: [{ inWeeks, ...(note ? { note } : {}), effects: { cash } }] }, null, source);
 const land = (s) => { const ctx = makeCtx(s); processScheduled(ctx); return ctx.events.filter((e) => e.type === 'toast'); };
 
+// Every `later` entry in an effects tree, with where it sits.
+function laterEntries(fx, where, out = []) {
+  if (!fx || typeof fx !== 'object') return out;
+  for (const l of fx.later ?? []) { out.push({ where, effects: l.effects }); laterEntries(l.effects, `${where} later`, out); }
+  for (const branch of [fx.gamble?.effects, fx.gamble?.else, fx.cond?.then, fx.cond?.else]) laterEntries(branch, where, out);
+  return out;
+}
+// Cash under a gamble or a condition anywhere inside a delayed effect.
+function hiddenCash(fx) {
+  if (!fx || typeof fx !== 'object') return false;
+  const branches = [fx.gamble?.effects, fx.gamble?.else, fx.cond?.then, fx.cond?.else].filter(Boolean);
+  return branches.some((b) => b.cash !== undefined || hiddenCash(b)) || (fx.later ?? []).some((l) => hiddenCash(l.effects));
+}
+
+describe('issue #2154: delayed cash is known in advance', () => {
+  it('the check catches cash under a gamble or a condition inside a later entry', () => {
+    expect(laterEntries({ later: [{ inWeeks: 2, effects: { gamble: { p: 0.5, effects: { cash: -1 } } } }] }, 'x').some((l) => hiddenCash(l.effects))).toBe(true);
+    expect(laterEntries({ later: [{ inWeeks: 2, effects: { cond: { test: 'ik40', then: {}, else: { cash: 5 } } } }] }, 'x').some((l) => hiddenCash(l.effects))).toBe(true);
+    expect(laterEntries({ later: [{ inWeeks: 2, effects: { cash: -1, gamble: { p: 0.5, effects: { brand: 1 } } } }] }, 'x').some((l) => hiddenCash(l.effects))).toBe(false);
+  });
+
+  it('no event schedules cash under a gamble or a condition', () => {
+    const entries = Object.values(EVENTS).flatMap((e) => [
+      ...(e.choices ?? []).flatMap((c, i) => laterEntries(c.effects, `${e.id} choice ${i}`)),
+      ...laterEntries(e.auto, `${e.id} auto`),
+    ]);
+    expect(entries.length).toBeGreaterThan(10);
+    expect(entries.filter((l) => hiddenCash(l.effects)).map((l) => l.where)).toEqual([]);
+  });
+});
+
 describe('issue #2154: committed cash is seen coming and seen landing', () => {
   it('the bridge loan and the hosting savings name what they are', () => {
     expect(EVENTS.bridge_loan.choices[0].effects.later[0].note).toBe('Bridge loan repaid');
