@@ -46,18 +46,18 @@ describe('issue #2154: delayed cash is known in advance', () => {
 
 describe('issue #2154: committed cash is seen coming and seen landing', () => {
   it('the bridge loan and the hosting savings name what they are', () => {
-    expect(EVENTS.bridge_loan.choices[0].effects.later[0].note).toBe('Bridge loan repaid');
+    expect(EVENTS.bridge_loan.choices[0].effects.later[0].note).toBe('Bridge loan repayment');
     const hosting = Object.values(EVENTS).flatMap((e) => e.choices ?? []).find((c) => c.label === 'Spend a sprint optimizing');
-    expect(hosting.effects.later[0].note).toBe('Hosting savings arrived');
+    expect(hosting.effects.later[0].note).toBe('Hosting savings');
   });
 
   it('a scheduled cash change says what it was when it lands', () => {
     const s = game();
-    schedule(s, 2, -72000, 'Bridge loan repaid');
+    schedule(s, 2, -72000, 'Bridge loan repayment');
     s.week += 1; expect(land(s)).toEqual([]);
     const cash = s.cash;
     s.week += 1;
-    expect(land(s)).toEqual([{ type: 'toast', text: 'Bridge loan repaid: -$72,000.', tone: 'bad' }]);
+    expect(land(s)).toEqual([{ type: 'toast', text: 'Bridge loan repayment: -$72,000.', tone: 'bad' }]);
     expect(s.cash).toBe(cash - 72000);
   });
 
@@ -73,12 +73,12 @@ describe('issue #2154: committed cash is seen coming and seen landing', () => {
   it('needsSignals lists committed cash, soonest first, with labels', () => {
     const s = game();
     expect(needsSignals(s).committed).toEqual([]);
-    schedule(s, 26, -72000, 'Bridge loan repaid');
+    schedule(s, 26, -72000, 'Bridge loan repayment');
     schedule(s, 8, 8000, null);
     applyEffects(makeCtx(s), { later: [{ inWeeks: 3, effects: { brand: 1 } }] }, null, 'x');
     expect(needsSignals(s).committed).toEqual([
       { week: s.week + 8, cash: 8000, label: 'Scheduled income' },
-      { week: s.week + 26, cash: -72000, label: 'Bridge loan repaid' },
+      { week: s.week + 26, cash: -72000, label: 'Bridge loan repayment' },
     ]);
   });
 
@@ -95,7 +95,7 @@ describe('issue #2154: committed cash is seen coming and seen landing', () => {
     expect(net).toBeLessThan(0);
     s.cash = -net * 6 + 100;
     expect(needsSignals(s).runwayWeeks).toBe(6);
-    schedule(s, 2, -72000, 'Bridge loan repaid');
+    schedule(s, 2, -72000, 'Bridge loan repayment');
     // It lands in the third tick: two weeks survive.
     expect(needsSignals(s).runwayWeeks).toBe(2);
     expect(needsSignals(s).lowRunway).toBe(true);
@@ -111,7 +111,7 @@ describe('issue #2154: committed cash is seen coming and seen landing', () => {
     expect(net).toBeGreaterThan(0);
     s.cash = 10000;
     expect(needsSignals(s).runwayWeeks).toBe(null);
-    schedule(s, 5, -(10000 + net * 6 + 1), 'Bridge loan repaid');
+    schedule(s, 5, -(10000 + net * 6 + 1), 'Bridge loan repayment');
     expect(needsSignals(s).runwayWeeks).toBe(5);
     schedule(s, 3, 1e9, 'Windfall');
     expect(needsSignals(s).runwayWeeks).toBe(null);

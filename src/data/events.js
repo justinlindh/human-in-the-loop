@@ -448,7 +448,7 @@ const list = [
     title: 'The bank account is red',
     text: 'The balance has a minus sign in front of it. Your accountant has started using the word "concerning" in every sentence.',
     choices: [
-      { label: 'Take a bridge loan', hint: '+$60k now; repay $72k in 26 weeks, effects later; a small brand hit', effects: { cash: 60000, brand: -1, later: [{ inWeeks: 26, note: 'Bridge loan repaid', effects: { cash: -72000 } }] }, outcome: 'The bank agrees. The interest rate has a lot of confidence in it.' },
+      { label: 'Take a bridge loan', hint: '+$60k now; repay $72k in 26 weeks, effects later; a small brand hit', effects: { cash: 60000, brand: -1, later: [{ inWeeks: 26, note: 'Bridge loan repayment', effects: { cash: -72000 } }] }, outcome: 'The bank agrees. The interest rate has a lot of confidence in it.' },
       { label: 'Cut costs', hint: '+$10k now; less output and slower recovery for 12 weeks', effects: { cash: 10000, modifier: [{ key: 'output', value: -0.1, weeks: 12, label: 'Cost cutting' }, { key: 'meaningRecovery', value: -0.3, weeks: 12, label: 'Cost cutting' }] }, outcome: 'No more fancy oat milk. The team notices. The team notices everything.' },
       { label: 'Ride it out', hint: 'Eight losing weeks in the red and the company is done', effects: {}, outcome: 'You stare at the revenue chart and will it upward.' },
     ],
@@ -1040,7 +1040,7 @@ const list = [
     title: 'The hosting bill',
     text: 'The hosting invoice has a new line item called "Egress". Nobody knows what egress is. Everyone is paying for it.',
     choices: [
-      { label: 'Spend a sprint optimizing', hint: 'Less output for 4 weeks; savings arrive later', effects: { modifier: { key: 'output', value: -0.1, weeks: 4, label: 'Cost-cutting sprint' }, later: [{ inWeeks: 8, note: 'Hosting savings arrived', effects: { cash: 8000 } }] }, outcome: 'Someone finds a test server that has been running since the garage. It had a name. It was Kevin.' },
+      { label: 'Spend a sprint optimizing', hint: 'Less output for 4 weeks; savings arrive later', effects: { modifier: { key: 'output', value: -0.1, weeks: 4, label: 'Cost-cutting sprint' }, later: [{ inWeeks: 8, note: 'Hosting savings', effects: { cash: 8000 } }] }, outcome: 'Someone finds a test server that has been running since the garage. It had a name. It was Kevin.' },
       { label: 'Just pay it', hint: '-$6k', effects: { cash: -6000 }, outcome: 'You pay it. Egress remains a mystery, like most of the cloud.' },
     ],
   },
