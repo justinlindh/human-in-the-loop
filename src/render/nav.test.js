@@ -54,4 +54,18 @@ describe('nav.path', () => {
     expect(along.length).toBeGreaterThanOrEqual(2);
     for (const p of along) expect(p.z).toBeLessThan(-4.5);
   });
+
+  it('keeps a head clear of a chair beside a straight walk that starts and ends off the cell centres', () => {
+    // A desk and its chair; the walk passes just in front of the chair on one row of cells, from a
+    // point below that row's centres to one above them, so a single leg slants toward the chair.
+    const nav = createNav({ W: 15, D: 12 }, [{ x0: 1.7, x1: 2.3, z0: -4.6, z1: -4.03 }, { x0: 1.25, x1: 2.75, z0: -4, z1: -3.3 }]);
+    const from = { x: -0.82, z: -4.88 }, to = { x: 3.05, z: -4.65 };
+    const pts = nav.path(from, to);
+    expect(pts[0]).toEqual(from);
+    expect(pts.at(-1)).toEqual(to);
+    // Past the first and last step, the head (0.22 m) keeps clear of the chair.
+    for (let i = 1; i < pts.length; i++) expect(nav.roomAlong(pts[i - 1], pts[i], i === 1 ? 0.35 : 0, i === pts.length - 1 ? 0.35 : 0)).toBeGreaterThan(0.24);
+    // No point lies beyond the goal along the walk.
+    for (const p of pts) expect(p.x).toBeLessThanOrEqual(to.x + 1e-9);
+  });
 });
