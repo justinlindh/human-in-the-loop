@@ -849,10 +849,11 @@ Cash a decision has already committed for a later week (a bridge loan's repaymen
 ```js
 needsSignals(state).committed: [{ week, cash, label }]   // scheduled 'effects' entries with a top-level cash change, soonest first; cash is signed; label from the entry's note
 needsSignals(state).runwayWeeks                          // whole weeks until cash, plus the weekly net, plus committed cash due by then, goes below zero; null while that never happens, and null while cash is already below zero (redWeeksLeft covers that)
-{ type: 'toast', tone, text }                            // when a committed cash entry lands: tone 'bad' for an outflow, 'good' for an inflow; text "<label>: <signed amount>.", e.g. "Bridge loan repaid: -$72,000."
+{ type: 'toast', tone, text }                            // when a committed cash entry lands: tone 'bad' for an outflow, 'good' for an inflow; text "<label>: <signed amount>.", e.g. "Bridge loan repayment: -$72,000."
 ```
 
-- The label is set in data as `note` on a `later` entry (`later: [{ inWeeks, note, effects }]`), and sim stores it as `payload.note` on the scheduled entry. An entry without a note is labelled "Scheduled payment" for an outflow or "Scheduled income" for an inflow.
+- The label is set in data as `note` on a `later` entry (`later: [{ inWeeks, note, effects }]`), and sim stores it as `payload.note` on the scheduled entry. An entry without a note is labelled "Scheduled payment" for an outflow or "Scheduled income" for an inflow. A note is a noun phrase with no tense ("Bridge loan repayment", "Hosting savings"), because the same label titles the pending row before the cash lands and the toast when it does.
+- Every runway figure the UI shows (the Cash tile, NEEDS YOU, the welcome-back recap) reads `runwayWeeks`; none recomputes it from cash and the weekly net.
 - Delayed cash always sits at the top level of a `later` entry's effects. A `gamble` or other conditional inside a `later` entry carries no cash; an uncertain delayed amount is not allowed in data, so every delayed cash change is known in advance and announced.
 - `committed` is the only view of `scheduled` the UI gets; other scheduled payloads stay hidden.
 - The CFO advisor's runway uses the same calculation as `runwayWeeks`, so the two always agree. When committed cash shortened it, the advisor's line says "counting cash already committed".
