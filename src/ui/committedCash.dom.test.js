@@ -51,6 +51,18 @@ it('the cash tile and the welcome-back recap count a repayment the cash cannot c
   expect(body.textContent).toContain(`${want} wk runway`);
 });
 
+it('a repayment due inside the window cuts every runway figure to the weeks before it', () => {
+  const s = game(1);
+  s.cash = Math.round(-weeklyNet(s) * 12);
+  s.scheduled.push({ week: s.week + 3, kind: 'effects', payload: { effects: { cash: -72000 }, note: 'Bridge loan repayment' } });
+  expect(needsSignals(s).runwayWeeks).toBe(3);
+  const { root } = mount(s);
+  expect(root.querySelector('.chip.cash .sub').textContent).toBe('3 wk runway');
+  let body;
+  openRecap({ getState: () => s, openModal: (o) => { body = o.body; return () => {}; } });
+  expect(body.textContent).toContain('3 wk runway');
+});
+
 it('a cash-positive company still sees a runway when a repayment would sink it', () => {
   const s = game(1);
   s.staff.length = 1;
