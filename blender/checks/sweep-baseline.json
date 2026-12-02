@@ -20,8 +20,8 @@
   },
   {
    "key": "person|office_robot|person(walking)/head",
-   "worst": 0.048,
-   "state": "seed:4:w470",
+   "worst": 0.075,
+   "state": "seed:2:w623",
    "issue": 1138
   },
   {
@@ -74,14 +74,14 @@
   },
   {
    "key": "person|desk|person(walking)/legR",
-   "worst": 0.079,
-   "state": "seed:2:w202",
+   "worst": 0.027,
+   "state": "seed:1:w535",
    "issue": 1138
   },
   {
    "key": "person|desk|person(walking)/legL",
-   "worst": 0.081,
-   "state": "seed:2:w202",
+   "worst": 0.025,
+   "state": "seed:1:w208",
    "issue": 1138
   },
   {
