@@ -101,7 +101,10 @@ Product = {
                                           // at Yak's "Important only" level every message is still logged, and only important ones (incidents, wins, or flagged) raise unread counts; a bot post counts only when flagged
                                           // image: optional { id, alt } on posts that carry a picture (a meme); id is a meme image id from src/data/memes.js, and ui maps it to its files;
                                           // alt is the picture's short caption and equals text, so readers of text alone still get a sensible line; ui shows text when the image is missing
-{ type: 'launch', productId, boxed, orderPending }   // boxed and orderPending: see "Boxed economy (#2066)"
+{ type: 'launch', productId, boxed, orderPending, prevScore, dropReason }   // boxed and orderPending: see "Boxed economy (#2066)"
+                                          // emitted for a first launch and for each shipped update. prevScore: the product's score before an update, null on a first launch;
+                                          // dropReason: on an update that scored below prevScore, a short lower-case phrase naming the main cause ("one junior on it"), else null.
+                                          // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>: <dropReason>." (tone 'info' on a drop, 'good' otherwise)
 { type: 'deal', productId, customer, customers, mrr, week, sellerId, first, notable }
                                           // the sales team won customers on a product this week. customer: a parody company name; customers: how many;
                                           // mrr: monthly revenue they add; sellerId: the salesperson with the largest share of the sales boost;
@@ -828,7 +831,7 @@ state.droughtPending: boolean   // saves without it load false
 A pre-internet boxed launch asks for its first order on the launch card itself, a sell-out shows in NEEDS YOU, and the gold master becomes a standing policy. designer's call is on #2066.
 
 ```js
-{ type: 'launch', productId, boxed, orderPending }   // boxed: the product sells from stock; orderPending: true when a boxed product has no stock and nothing ordered, so the launch card offers the order buttons
+{ type: 'launch', productId, boxed, orderPending, prevScore, dropReason }   // prevScore and dropReason: see the event list; boxed: the product sells from stock; orderPending: true when a boxed product has no stock and nothing ordered, so the launch card offers the order buttons
 { type: 'orderBatch', productId, units }             // units: one of B.preinternet.batches; refusals: 'No live boxed product' | 'Choose a listed batch size' | 'A batch is already on its way' | 'Not enough cash'
 needsSignals(state).outOfStock: [productId]          // live boxed products that have had a delivery, now have no stock and no batch on the way, and last week had more demand than copies sold
 policies: 'verify_masters'                           // "Verify every gold master": off by default; on, every boxed launch pays the verify cost and gets the verify effect; off, every launch ships on the deadline
