@@ -16,6 +16,12 @@
 .hitl .fbody > .row { align-items: center; gap: 0.7em; }
 .hitl .flogo { flex: none; width: 3.4em; height: 3.4em; border-radius: 0.8em; border: var(--bw) solid var(--ink); box-shadow: 0 0.2em 0 var(--ink); display: grid; place-items: center; font-weight: 700; font-size: 1.5em; color: #fff; text-shadow: 0 0.08em 0 var(--ink); }
 .hitl .swatches { display: flex; gap: 0.45em; flex-wrap: wrap; }
+.hitl .fpacks { background: var(--cream-2); border: 0.15em solid var(--ink); border-radius: 0.7em; padding: 0 0.7em; }
+.hitl .fpacks summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 0.3em; }
+.hitl .fpacks[open] { padding-bottom: 0.6em; }
+.hitl .packrow { display: flex; align-items: center; justify-content: space-between; gap: 0.8em; padding: 0.45em 0; border-top: 0.12em dashed var(--line); }
+.hitl .packrow .switch { flex: none; }
+.hitl .packrow.locked { opacity: 0.75; }
 .hitl .swatch { width: 2em; height: 2em; border-radius: 50%; border: 0.16em solid var(--ink); cursor: pointer; padding: 0; transition: transform 120ms; }
 .hitl .swatch:hover { transform: translateY(-0.1em); }
 .hitl .swatch.on { box-shadow: 0 0 0 0.18em var(--cream), 0 0 0 0.36em var(--ink); transform: scale(1.08); }
