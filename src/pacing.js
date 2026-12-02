@@ -125,24 +125,29 @@ export const refreshStride = (hz) => Math.max(1, Math.floor(hz / FRAME_CAP + ROU
 // Decides which frame callbacks are game frames (`due`, offered every callback) and which of those
 // draw the scene (`draws`, asked once per game frame). On a metered display a game frame comes every
 // refreshStride refreshes; otherwise at most FRAME_CAP a second. A still picture draws every few game
-// frames, about IDLE_CAP a second.
+// frames, about IDLE_CAP a second. While `flat` is set the display's refresh is ignored and game
+// frames run at most FRAME_CAP a second on any display.
 export function createFramePacer() {
   const meter = createRefreshMeter();
   const unmetered = createFrameGate(FRAME_CAP);
   let passed = null;
   let sinceDraw = Infinity;
+  let flat = false;
   return {
+    get flat() { return flat; },
+    set flat(on) { flat = !!on; },
     due(now) {
       meter.see(now);
       const spaced = unmetered.due(now);
-      const { hz } = meter;
+      const hz = flat ? null : meter.hz;
       const due = hz === null ? spaced
         : passed === null || now - passed >= ((refreshStride(hz) - REFRESH_EARLY) * 1000) / hz;
       if (due) passed = now;
       return due;
     },
     draws(still) {
-      const { hz, rate } = meter;
+      const { rate } = meter;
+      const hz = flat ? null : meter.hz;
       const frames = hz === null ? Math.min(FRAME_CAP, rate || FRAME_CAP) : hz / refreshStride(hz);
       sinceDraw++;
       const draw = !still || sinceDraw >= Math.max(1, Math.round(frames / IDLE_CAP + ROUNDING));

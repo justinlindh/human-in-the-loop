@@ -416,6 +416,8 @@ async function boot() {
     return n;
   }
   function frame(now) {
+    // Low is the weak-device path: a flat cap whatever the display's refresh, following the setting.
+    framePacer.flat = activeQuality === 'low';
     if (capped && !framePacer.due(now)) { requestAnimationFrame(frame); return; }
     frameCount++;
     const real = (now - last) / 1000;

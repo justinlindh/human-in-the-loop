@@ -108,6 +108,27 @@ describe('createFramePacer', () => {
     }
   });
 
+  it('keeps to the cap on any display while flat, and follows the switch either way', () => {
+    for (const hz of [60, 75, 90, 120, 144, 165, 240]) {
+      const pacer = createFramePacer();
+      pacer.flat = true;
+      const { frames } = paced(pacer, hz, { seconds: 20, jitter: 20 / hz });
+      const rate = perSecond(frames, 5000, 15000);
+      expect(rate, `${hz} Hz`).toBeLessThanOrEqual(FRAME_CAP + 1);
+      expect(rate, `${hz} Hz`).toBeGreaterThanOrEqual(Math.min(hz, FRAME_CAP) - 2);
+    }
+    const pacer = createFramePacer();
+    const seen = [];
+    for (let i = 0; i < 90 * 30; i++) {
+      pacer.flat = i >= 90 * 10 && i < 90 * 20;
+      const t = (i * 1000) / 90;
+      if (pacer.due(t)) seen.push(t);
+    }
+    expect(perSecond(seen, 5000, 10000), 'before').toBeCloseTo(90, -1);
+    expect(perSecond(seen, 13000, 19000), 'flat').toBeLessThanOrEqual(FRAME_CAP + 1);
+    expect(perSecond(seen, 24000, 29000), 'after').toBeCloseTo(90, -1);
+  });
+
   it('draws a still office evenly, about the idle rate', () => {
     for (const [hz, gap] of [[60, 2], [75, 3], [90, 3], [120, 4], [144, 4], [165, 6], [240, 8]]) {
       const { draws } = paced(createFramePacer(), hz, { jitter: 20 / hz, still: () => true });
