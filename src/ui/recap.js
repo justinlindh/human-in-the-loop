@@ -2,6 +2,7 @@
 // happened most recently. Everything is read from the loaded state; nothing is stored for it.
 import { h, fmtMoney, fmtNum, calendarDate } from './dom.js';
 import { icon } from './icons.js';
+import { goalText } from '../sim/goals.js';
 import { capacityOf } from './content.js';
 import { ERA, ERAS, GOAL, incidentLabel } from './v2content.js';
 import { needsYou, weeklyNet, liveProducts, totalMrr, totalCustomers } from './hud.js';
@@ -28,7 +29,7 @@ export function recentMoments(s) {
     }
   }
   for (const [id, g] of Object.entries(s.goals ?? {})) {
-    if (g.done && Number.isFinite(g.week)) out.push({ week: g.week, icon: 'star', text: `Goal: ${GOAL[id]?.name ?? id}` });
+    if (g.done && Number.isFinite(g.week)) out.push({ week: g.week, icon: 'star', text: `Goal: ${GOAL[id] ? goalText(s, GOAL[id]).name : id}` });
   }
   for (const inc of s.incidentLog ?? []) {
     const prod = s.products?.find((p) => p.id === inc.productId);

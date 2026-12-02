@@ -168,6 +168,50 @@ describe('createFramePacer', () => {
     expect(perSecond(seen, 24000, 29000), 'moving again').toBeCloseTo(37.5, 0);
   });
 
+  it('answers input on a still office at the next refresh, on every quality', () => {
+    for (const low of [true, false]) {
+      for (const hz of [60, 75, 90, 144]) {
+        const period = 1000 / hz;
+        // Input at each phase of a refresh, spread over a few still frames.
+        for (let phase = 0; phase < 12; phase++) {
+          const pacer = createFramePacer();
+          pacer.low = low;
+          const wakeAt = 6000 + (phase * 7 + 3) * period + (period * phase) / 12;
+          let awake = false;
+          let drewAt = null;
+          for (let i = 0; i < hz * 10 && drewAt === null; i++) {
+            const t = (i * 1000) / hz;
+            if (!awake && t > wakeAt) { pacer.wake(); awake = true; }
+            pacer.holding = !awake;
+            if (pacer.due(t) && pacer.draws(!awake) && awake) drewAt = t;
+          }
+          expect(drewAt - wakeAt, `${low ? 'low' : 'normal'} ${hz} Hz phase ${phase}`).toBeLessThanOrEqual(period + 0.01);
+        }
+      }
+    }
+  });
+
+  it('keeps the moving rate while input lands before every refresh', () => {
+    for (const low of [true, false]) {
+      for (const hz of [60, 75, 90, 120, 144]) {
+        const rates = [false, true].map((input) => {
+          const pacer = createFramePacer();
+          pacer.low = low;
+          const frames = [];
+          for (let i = 0; i < hz * 12; i++) {
+            const t = (i * 1000) / hz;
+            // The picture is moving, so the game never reports it as still.
+            pacer.holding = false;
+            if (input) pacer.wake();
+            if (pacer.due(t) && pacer.draws(false)) frames.push(t);
+          }
+          return perSecond(frames, 3000, 11000);
+        });
+        expect(rates[1], `${low ? 'low' : 'normal'} ${hz} Hz`).toBeCloseTo(rates[0], 5);
+      }
+    }
+  });
+
   it('holds a stream faster than any display, and an uneven one, to the cap', () => {
     const fast = paced(createFramePacer(), 5000);
     expect(perSecond(fast.frames, 2000, 20000)).toBeCloseTo(FRAME_CAP, -0.5);

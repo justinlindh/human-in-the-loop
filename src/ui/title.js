@@ -12,12 +12,14 @@ import { ERA_STARTS, CAREER_MODES } from '../data/era-modes.js';
 import { B } from '../sim/balance.js';
 import { OFFICE_STAGES } from '../data/office.js';
 import { GOALS } from '../data/goals.js';
+import { goalText } from '../sim/goals.js';
 import { erasPreview } from './eraPreview.js';
 import { suggestCompany } from './companyNames.js';
 import { periodCopy } from '../data/period-content.js';
 import { createGame } from '../sim/state.js';
 import { canTakeOver } from '../sim/takeover.js';
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
+import { packChoices, defaultPacks, packsSummary } from './packs.js';
 
 const KIT_FUNDING = {
   bootstrapped: 'Savings and a credit card, plus the era kit. Nobody to answer to.',
@@ -212,7 +214,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
 
   function newGameView() {
     preparedTakeover = null;
-    draft = { companyName: suggestCompany(), logoColor: LOGO_COLORS[0], tagline: TAGLINES[0], seed: '', founders: [], funding: 'bootstrapped', startEra: 'classic', startMode: 'garage', replaceId: null };
+    draft = { companyName: suggestCompany(), logoColor: LOGO_COLORS[0], tagline: TAGLINES[0], seed: '', founders: [], funding: 'bootstrapped', startEra: 'classic', startMode: 'garage', replaceId: null, packs: defaultPacks() };
     const list = controls.listSaves?.();
     if (Array.isArray(list) && list.length >= (controls.maxSaves ?? MAX_SAVES)) replaceView(list);
     else STEP[flow()[0]]();
@@ -349,11 +351,38 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       h('label', null, h('b', { text: 'Logo color' }), swatches),
       h('label', null, h('b', { text: 'Tagline' }),
         h('div.row', null, tagIn, h('button.btn.small', { onclick: () => { draft.tagline = TAGLINES[(TAGLINES.indexOf(draft.tagline) + 1) % TAGLINES.length]; tagIn.value = draft.tagline; } }, icon('dice'), ' Suggest'))),
+      packsRow(),
       h('label', null, h('b', { text: 'Seed' }), h('span.small.muted', { text: ' optional: the same seed plays the same game' }), seedIn),
       err), next, 'Next: founders');
     setLogo();
     // On a touch device in full screen, opening the keyboard drops full screen, so the player taps the field.
     if (!(fullscreenActive() && window.matchMedia?.('(pointer: coarse)').matches)) setTimeout(() => { nameIn.focus(); nameIn.select(); }, 0);
+  }
+
+  // Theme packs: looks and words only. Base and earned packs are switches (earned ones start on); the rest show
+  // what earns them. Closed, the row is one line.
+  function packsRow() {
+    const choices = packChoices();
+    const summary = h('span.small.muted');
+    const sync = () => setText(summary, packsSummary(choices, draft.packs));
+    const rows = choices.map(({ pack, locked, hint }) => {
+      const on = !locked && draft.packs.includes(pack.id);
+      const sw = h('button.switch', {
+        type: 'button', disabled: locked, 'aria-pressed': String(on), 'aria-label': pack.name,
+        onclick: () => {
+          const next = !draft.packs.includes(pack.id);
+          draft.packs = next ? [...draft.packs, pack.id] : draft.packs.filter((id) => id !== pack.id);
+          sw.classList.toggle('on', next); sw.setAttribute('aria-pressed', String(next)); sync(); sfx('click');
+        },
+      }, h('span.knob'));
+      sw.classList.toggle('on', on);
+      return h(`div.packrow${locked ? '.locked' : ''}`, { dataset: { pack: pack.id } },
+        h('div', null, h('b', null, locked ? icon('lock', { size: 13 }) : null, locked ? ' ' : '', pack.name),
+          h('div.small.muted', { text: locked ? `Locked: ${hint}` : pack.blurb })), sw);
+    });
+    sync();
+    return h('details.fpacks', null, h('summary', null, h('b', { text: 'Theme packs' }), ' ', summary),
+      h('div.small.muted', { text: 'Looks and words only; a pack never changes how strong the company is.' }), ...rows);
   }
 
   function foundersStep() {
@@ -466,7 +495,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       const era = ERA_STARTS[draft.startEra];
       const kit = B.eraStarts[draft.startEra];
       setText(eraNow, takeover ? `Take over a ${era.name} company` : era.name);
-      const skipped = era.skippedGoals.map((id) => GOALS.find((g) => g.id === id)?.name).join(', ');
+      const skipped = era.skippedGoals.map((id) => { const g = GOALS.find((x) => x.id === id); return g ? goalText({ era: { id: draft.startEra } }, g).name : null; }).filter(Boolean).join(', ');
       const unlocks = era.unlocks.map((key) => key === 'policy.pair' ? 'AI as Pair' : key[0].toUpperCase() + key.slice(1)).join(', ');
       setText(unlockNote, unlocks ? `Already open: ${unlocks}. Policies start off.` : 'Classic is the full modern run, with the ordinary unlocks and goals.');
       setText(skippedNote, skipped ? `Skipped without rewards: ${skipped}.` : '');
@@ -528,7 +557,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     const seed = raw ? Number(raw) : Math.floor(Math.random() * 1e9);
     return {
       companyName: draft.companyName.trim(), seed, logoColor: draft.logoColor, tagline: draft.tagline.trim(),
-      founders: [...draft.founders], funding: draft.funding,
+      founders: [...draft.founders], funding: draft.funding, packs: [...draft.packs],
       ...(erasPreview ? { startEra: draft.startEra } : {}),
       ...(erasPreview && draft.startMode === 'takeover' ? { startMode: 'takeover' } : {}),
     };

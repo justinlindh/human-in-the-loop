@@ -12,6 +12,8 @@ import { B } from '../sim/balance.js';
 import { letterView } from './letterView.js';
 import { hasOpenChoice } from './mail.js';
 import { interviewBlock } from './interviewCard.js';
+import { orderRow, masterLine } from './panels/boxedOrder.js';
+import { awaitingFirstOrder } from '../sim/boxed.js';
 
 const LEADERSHIP_IDS = new Set(['ceo_replace_support', 'four_day_week', 'ai_first_mandate', 'rebrand', 'pivot_pitch', 'open_plan_office',
   'hackathon_week', 'founder_burnout', 'ceo_support_fallout', 'four_day_week_review', 'ai_first_review']);
@@ -200,13 +202,22 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       h('div.rquote', { text: `"${r.quote}"` })));
     const verdict = VERDICT.find(([min]) => p.score >= min)?.[1] ?? '';
     const final = h(`div.final.${tier(p.score)}`, null, h('span.small', { text: 'Review average' }), h('b.num', { text: p.score.toFixed(1) }), h('span.verdict', { text: verdict }));
-    const ok = h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');
+    // A boxed product with nothing ordered asks for its first batch here; the team orders the smallest one
+    // after a couple of weeks if the player leaves it.
+    const orders = awaitingFirstOrder(p) ? orderRow(ctx, p, { onOrdered: () => closeLaunch() }) : null;
+    orders?.update(s);
+    const ok = orders ? h('button.btn', { onclick: () => closeLaunch() }, 'Let the team order')
+      : h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');
+    const master = masterLine(p);
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
     backdrop.replaceChildren(h('div.modal.launch', null,
       h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: p.version > 1 ? `${p.name} v${p.version} is out!` : `${p.name} launched!` }), h('span.spacer'),
         h('span.mtag', { text: 'Launch day' })),
-      h('div.mbody', null, h('div.revs', null, ...cards), final, h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok)),
+      h('div.mbody', null, h('div.revs', null, ...cards), final,
+        master ? h('div.small.masterline', { text: master }) : null,
+        orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null,
+        h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok)),
       dock));
     backdrop.style.display = '';
     toasts.setDock(dock);
@@ -232,6 +243,14 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
           h('span.small.muted', { text: p.version > 1 ? 'update' : 'new' }), h('span.spacer'),
           h(`span.lbscore.num.${tier(p.score)}`, { text: p.score.toFixed(1) }), h('span.verdict.small', { text: verdict })),
         best ? h('div.batch-review', null, pressOutlet(best.outlet, { compact: true }), h('div.rquote.small', { text: `"${best.quote}"` })) : null,
+        (() => {
+          if (!awaitingFirstOrder(p)) return null;
+          const card = h('div.ordercard');
+          const orders = orderRow(ctx, p, { compact: true, onOrdered: () => card.replaceChildren(h('span.pill.good', null, icon('check', { size: 12 }), ' First batch ordered')) });
+          orders.update(s);
+          card.append(h('b', { text: `Order ${p.name}'s first batch` }), orders.el);
+          return card;
+        })(),
         nextSteps(s, p));
     });
     const ok = h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');

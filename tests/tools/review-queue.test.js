@@ -166,24 +166,45 @@ describe('review-queue command', () => {
     } finally { rmSync(t.dir, { recursive: true, force: true }); }
   }, 20000);
 
-  // gh as the reviews and compare calls answer after their --jq: #5's last verdict asked for changes on head
-  // `judged`, and the PR's own non-merge commits are c1 at `judged` and whatever OWN_<sha> lists at a later head.
-  it('a head that only merges main over a changes verdict is not waiting; an own commit since, or a pass, is', () => {
-    const t = setup([pr(5, { headRefOid: 'merge'.padEnd(40, '0') }), pr(6, { headRefOid: 'fixed'.padEnd(40, '0') }), pr(7, { headRefOid: 'other'.padEnd(40, '0') })]);
+  // gh as the reviews and compare calls answer after their --jq. Every PR's last verdict asked for changes on head
+  // `judged` (#7's was a pass), whose own commit is c1. A later head lists its commits not in main as
+  // `<sha> <parents>`; a merge of main (m1) is plain when the files it changes against c1 carry exactly the
+  // lines main changed (files as `{f, p, s}`, the patch left out of a binary one).
+  it('a head that only merges main over a changes verdict is not waiting; an own commit, an edit inside a merge, or a pass is', () => {
+    const heads = { okmerge: 5, fixed: 6, pass: 7, edited: 8, okbinary: 9, badbinary: 10, unread: 11, badlines: 12 };
+    const t = setup(Object.entries(heads).map(([h, n]) => pr(n, { headRefOid: h.padEnd(40, '0') })));
+    const file = (f, p, s = 'x') => JSON.stringify({ f, ...(p == null ? {} : { p }), s });
+    const patch = (at, ...ch) => `@@ -${at},3 +${at},3 @@\n ctx\n${ch.join('\n')}`;
+    // Main's change since the sides parted: a.js and an image; each merge lists what it changes against c1.
+    const mainSide = [file('a.js', patch(1, '-a', '+b')), file('img.png', null, 'blob1')];
+    const merges = {
+      mrgA: [file('a.js', patch(40, '-a', '+b')), file('img.png', null, 'blob1')],
+      mrgB: [file('a.js', patch(40, '-a', '+b')), file('own.js', patch(1, '-x', '+y'))],
+      mrgC: [file('img.png', null, 'blob1')],
+      mrgD: [file('img.png', null, 'blob2')],
+      mrgF: [file('a.js', patch(1, '-a', '+b', '+extra'))],
+    };
+    const commits = { okmerge: 'mrgA', edited: 'mrgB', okbinary: 'mrgC', badbinary: 'mrgD', unread: 'mrgE', badlines: 'mrgF' };
     try {
       writeFileSync(join(t.dir, 'gh'), `#!/bin/sh
 case "$*" in
-  *pulls/5/reviews*|*pulls/6/reviews*) echo "true judged" ;;
   *pulls/7/reviews*) echo "false judged" ;;
-  *compare/main...judged*) echo "c1" ;;
-  *compare/main...merge*) echo "c1" ;;
-  *compare/main...fixed*) echo "c1 c2" ;;
+  *pulls/*/reviews*) echo "true judged" ;;
+  *compare/main...judged*) echo "c1 p0" ;;
+  *compare/main...fixed*) printf 'c1 p0\\nc2 c1\\n' ;;
+${Object.entries(commits).map(([h, m]) => `  *compare/main...${h}*) printf 'c1 p0\\n${m} c1,m1\\n' ;;`).join('\n')}
+  *compare/main...pass*) printf 'c1 p0\\nmrgA c1,m1\\n' ;;
+  *compare/c1...m1*) printf '%s\\n' '[${mainSide.join(',')}]' ;;
+${Object.entries(merges).map(([m, files]) => `  *compare/c1...${m}*) printf '%s\\n' '[${files.join(',')}]' ;;`).join('\n')}
+  *compare/c1...mrgE*) echo boom >&2; exit 1 ;;
   *) cat "${t.dir}/queue.json" ;;
 esac
 `);
       const r = run(t.env);
       expect(r.status).toBe(0);
-      expect(lines(r.stdout).map((l) => l.split(' ')[1])).toEqual(['#6', '#7']);
+      // Held: #5 (main's lines only, other line numbers) and #9 (the image by its blob). Waiting: #6 own commit,
+      // #7 a pass, #8 an own file in the merge, #10 another blob, #11 lists that can't be read, #12 an added line.
+      expect(lines(r.stdout).map((l) => l.split(' ')[1])).toEqual(['#6', '#7', '#8', '#10', '#11', '#12']);
     } finally { rmSync(t.dir, { recursive: true, force: true }); }
   });
 

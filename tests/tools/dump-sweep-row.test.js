@@ -44,6 +44,52 @@ describe('dump.mjs --sweep-row', () => {
     expect(m.stderr).toContain('cannot read the report');
     expect(run('--sweep-row', report, 'seed:1:w0', '--images').status).toBe(2);
   });
+  describe('a mock or moment the sweep plays on purpose', () => {
+    const mockReport = join(tmp, 'mock.json');
+    // A sweep's report lists the windows it played: the floor mock and its moments, and seed 1.
+    const windows = (played) => [{ state: 'mock:floor', why: 'mock' }, { state: 'mock:floor', why: 'moments', played }, { state: 'seed:1:w0', why: 'stage 0' }];
+    const reportOf = (played) => ({ mode: 'fast', windows: windows(played), violations: [{ check: 'person', key: 'person|a|b', state: 'moment:resignation_letter', states: ['moment:resignation_letter', 'seed:1:w0'], detail: 's1 in s2' }] });
+    writeFileSync(mockReport, JSON.stringify(reportOf(['resignation_letter', 'pet:dog'])));
+    const scene = () => JSON.parse(readFileSync(join(tmp, 'out/dump.json'), 'utf8'));
+
+    it('loads the moment named, not another window of the row it is in', () => {
+      const r = run('--sweep-row', mockReport, 'moment:resignation_letter', '--frames', '0,60');
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toContain('moment:resignation_letter (moment), the scene as the window starts');
+      expect(scene().scene).toMatchObject({ sweepRow: 'moment:resignation_letter', why: 'moment' });
+      // The moment's decision is open and its prop comes in after the window starts.
+      expect(JSON.stringify(scene().frames[0].props)).not.toContain('envelope');
+      expect(JSON.stringify(scene().frames[1].props)).toContain('envelope');
+    });
+    it("loads a mock's office window, and takes a seeded state first for a violation key", () => {
+      expect(run('--sweep-row', mockReport, 'mock:floor').status).toBe(0);
+      expect(scene().scene).toMatchObject({ sweepRow: 'mock:floor', why: 'office window' });
+      expect(run('--sweep-row', mockReport, 'person|a|b').status).toBe(0);
+      expect(scene().scene.sweepRow).toBe('seed:1:w0');
+    });
+    it('exits 2 for a moment in a mock the mode plays none in, and 1 for a moment the replay never reaches', () => {
+      const none = run('--sweep-row', mockReport, 'moment:resignation_letter', '--mock', 'hq');
+      expect(none.status).toBe(2);
+      expect(none.stderr).toContain('hq plays no moments in a fast sweep');
+      // A report from other code can name a moment this checkout's sweep lacks.
+      const older = join(tmp, 'older.json');
+      writeFileSync(older, JSON.stringify(reportOf(['resignation_letter', 'no_such_moment'])));
+      const gone = run('--sweep-row', older, 'moment:no_such_moment');
+      expect(gone.status).toBe(1);
+      expect(gone.stderr).toContain('played through without reaching moment:no_such_moment');
+    });
+    it('exits 2 for a mock, moment or seed the report never played, naming what it did play', () => {
+      const garage = run('--sweep-row', mockReport, 'mock:garage');
+      expect(garage.status).toBe(2);
+      expect(garage.stderr).toContain('never played the garage mock (it played mocks floor)');
+      const moment = run('--sweep-row', mockReport, 'moment:hackathon');
+      expect(moment.status).toBe(2);
+      expect(moment.stderr).toContain('never played the moment hackathon in the floor mock (it played 2 moments there, among them resignation_letter, pet:dog)');
+      const seed = run('--sweep-row', mockReport, 'seed:9:w0');
+      expect(seed.status).toBe(2);
+      expect(seed.stderr).toContain('never played seed 9 (it played seeds 1)');
+    });
+  });
   it('exits 1 for a window the replay never reaches', () => {
     const r = run('--sweep-row', report, 'seed:1:w7');
     expect(r.status).toBe(1);
