@@ -485,9 +485,15 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     if (goal.seated) to = seatApproach(goal);
     r.path = walkPath(nav, { x: r.pos.x, z: r.pos.z }, { x: to.x, z: to.z });
     r.path.shift();
-    // Leaving a seat at an item (the NOC) the way they came: back out behind the chair first, the item
-    // still theirs until they're clear of it, as at a desk.
-    if (from && from !== goal && from.seated && from.uses && Math.hypot(r.pos.x - from.x, r.pos.z - from.z) < 0.3) {
+    // Leaving a seat at an item (the NOC) the way they came, from the seat or partway along the slide onto
+    // it: back out behind the chair first, the item still theirs until they're clear of it, as at a desk.
+    const onSlide = (seat) => {
+      const d = Math.hypot(r.pos.x - seat.x, r.pos.z - seat.z);
+      if (d < 0.3) return true;
+      const b = seatApproach(seat);
+      return nav.isBlocked(r.pos.x, r.pos.z) && d < Math.hypot(b.x - seat.x, b.z - seat.z) + 0.1;
+    };
+    if (from && from !== goal && from.seated && from.uses && onSlide(from)) {
       const back = seatApproach(from);
       r.path = [back, ...walkPath(nav, back, { x: to.x, z: to.z }).slice(1)];
       r.exitFrom = from.uses;
