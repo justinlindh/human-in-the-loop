@@ -80,4 +80,16 @@ describe('nav.path', () => {
     expect(pts.at(-1)).toEqual(to);
     for (const p of pts) expect(p.x).toBeLessThanOrEqual(to.x + 1e-9);
   });
+
+  it('walks the middle of the gap between a robot and a bar, not along the robot\'s back', () => {
+    // A robot with its back 0.85 m from an espresso bar's stools, water coolers beside them, a desk
+    // in front. The cells along the robot's back are nearer it than a head's room.
+    const nav = createNav({ W: 33, D: 16 }, [
+      { x0: -2.132, x1: -0.868, z0: -7.94, z1: -7.59 }, { x0: -0.407, x1: 1.407, z0: -7.94, z1: -6.79 },
+      { x0: -2.132, x1: -0.868, z0: -5.94, z1: -5.59 }, { x0: 0.25, x1: 2.75, z0: -4.7, z1: -4 },
+      { x0: -0.333, x1: 0.333, z0: -5.94, z1: -5 }]);
+    const pts = nav.path({ x: -0.64, z: -5.38 }, { x: 0.95, z: -5.69 }, 0.35, { soft: true });
+    // Past the first and last step, the head keeps its room from the robot.
+    for (let i = 1; i < pts.length; i++) expect(nav.roomAlong(pts[i - 1], pts[i], i === 1 ? 0.35 : 0, i === pts.length - 1 ? 0.35 : 0)).toBeGreaterThan(0.24);
+  });
 });
