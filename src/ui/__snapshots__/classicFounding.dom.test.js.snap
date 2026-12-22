@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`keeps the default founding flow and complete state for bootstrapped > state 1`] = `"948344c49bb4b478ecb599f662ac5e56a6f5167ec279bac4dfbbffe37850ae40"`;
+exports[`keeps the default founding flow and complete state for bootstrapped > state 1`] = `"aa9c5539b369022bb13ed4924035d98d6ee66d691760903e3eae3f857dd0588a"`;
 
 exports[`keeps the default founding flow and complete state for bootstrapped 1`] = `
 {
@@ -246,7 +246,7 @@ exports[`keeps the default founding flow and complete state for bootstrapped 1`]
 }
 `;
 
-exports[`keeps the default founding flow and complete state for family > state 1`] = `"6e89748cec18f55b1315143491f8185a2fed0074b9625d9b0ae4c3c8e1ceea1a"`;
+exports[`keeps the default founding flow and complete state for family > state 1`] = `"0050fb1a44e320aa0cbc358b2475642e8e5f67316a9cc6fdbc0b1a8eaab3ab75"`;
 
 exports[`keeps the default founding flow and complete state for family 1`] = `
 {
@@ -492,7 +492,7 @@ exports[`keeps the default founding flow and complete state for family 1`] = `
 }
 `;
 
-exports[`keeps the default founding flow and complete state for preseed > state 1`] = `"6a92f3e11f8e35a97482180191ff43caf3404faa50c5d5c542241de80ef0cec0"`;
+exports[`keeps the default founding flow and complete state for preseed > state 1`] = `"93a8c803774fcb5c242dbe83d5e84e4f3246c95be427241473f3c59deb8ef7dd"`;
 
 exports[`keeps the default founding flow and complete state for preseed 1`] = `
 {

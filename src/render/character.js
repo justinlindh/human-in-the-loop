@@ -9,6 +9,7 @@ import { printParts, wardrobePrintParts } from './prints.js';
 import { wardrobeLook } from './wardrobe.js';
 import { emoteMaterial } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
+import { createTrail, hairTrail, SCARF_TRAIL } from './trail.js';
 import { rigClips, rigEnabled } from './rig.js';
 import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
@@ -24,8 +25,10 @@ const TALL_STEP = 0.022;                    // metres of leg for each step of he
 const TORSO_H = 0.30;
 const BUILD_W = [0.26, 0.3, 0.36];
 const SHOULDER_X = [0.148, 0.166, 0.194];   // shoulder pivots, out from the spine (chibi.py)
-// The camera looks down on everyone, so a chin held a little high shows more of the face.
-const CHIN_UP = 0.12, CHIN_TYPE = 0.06;
+// The camera looks down on everyone, so a chin held a little high shows more of the face. Typing leans
+// the body in, so the chin comes up further to keep the face level with the screen; someone studying a
+// laptop (opts.looksDown) looks down at it instead.
+const CHIN_UP = 0.12, CHIN_TYPE = 0.24, CHIN_LAPTOP = 0.06;
 const SEAT_HIP_Y = 0.47;
 const HEAD_TOP = HIP_Y + TORSO_H + 0.43;
 // Seconds into the slap anim when the hand lands (robot.js times the robot's jolt to it).
@@ -436,6 +439,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   } else if (role && role !== 'support' && look.garment) {
     garment = P(look.garment === 'hood_tucked' ? 'role_engineer_tucked' : `role_${role}`);
     garment.scale.set(wide, 1, bdepth);
+    if (role === 'designer') garment.userData.trail = SCARF_TRAIL;
     torso.add(garment);
     torsoParts.push(garment);
   }
@@ -462,7 +466,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   if (CHEEK_FLUSH) headGroup.add(cheeks.group);
   // Under a hat only the hair below its edge is drawn; whole styles would push through it.
   const showing = hat ? UNDER_HAT[hairIdx] : hairIdx === BALD ? null : hairPart;
-  if (showing) { const h = P(showing); headGroup.add(h); headParts.push(h); }
+  if (showing) { const h = P(showing); h.userData.trail = hairTrail(showing); headGroup.add(h); headParts.push(h); }
   if (BEARD_PARTS.has(look.face.beard)) { const b = P(`beard_${look.face.beard}`); b.traverse((o) => { if (o.isMesh) o.material = own.beard; }); headGroup.add(b); headParts.push(b); }
   if (acc !== 'none') {
     const a = P(acc === 'glasses' ? FRAME_PARTS[look.frames.shape] : `acc_${look.hat?.part ?? acc}`);
@@ -540,6 +544,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   // Bake the rigid parts under each pivot into one mesh (about 10 draws a person, not 20).
   const bm = bakedMaterial();
+  const trails = [];
+  if (hairTrail(showing)) trails.push(createTrail(headGroup, [0, -0.05, -0.12], 'hair', bm.userData.trail[0].value));
+  if (garment?.userData.trail) trails.push(createTrail(torso, [0.04, 0.16, 0.12], 'scarf', bm.userData.trail[1].value));
   const ownSet = new Set(Object.values(own));
   const tintable = (m) => ownSet.has(m);
   const baked = [];
@@ -1347,8 +1354,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     body.scale.set(1 / Math.sqrt(cur.squash), cur.squash, 1 / Math.sqrt(cur.squash));
     const up = HIP_Y + (SEATED.has(anim) || LYING.has(anim) || CROUCHED.has(anim) ? 0 : rise);
     hips.position.y += (up - hips.position.y) * k;
-    // The chin comes down a little to look at a screen, under a rig clip as well.
-    const chin = (anim === 'typing' ? CHIN_TYPE : CHIN_UP) + neck.rotation.x;
+    // The neck carries the chin, so a rig clip keeps it too.
+    const chin = (anim !== 'typing' ? CHIN_UP : opts.looksDown ? CHIN_LAPTOP : CHIN_TYPE) + neck.rotation.x;
     if (Math.abs(chin) > 1e-4) { neck.rotation.x -= chin * Math.min(1, dt * 8); neck.updateMatrix(); }
     // Shoulder lifts settle back on either path, so a rig clip never keeps a gesture's raised shoulder.
     arms[0].shoulder.position.y = TORSO_H - 0.06 + cur.armLY;
@@ -1520,6 +1527,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     animT += dt;
     handProps();
     pose(dt);
+    for (const s of trails) s.update(dt);
     syncBell(anim === 'deal' || anim === 'dealsit' ? (gestureSide > 0 ? 0 : 1) : -1, dt);
     blinkIn -= dt;
     // The burnout stare barely blinks.

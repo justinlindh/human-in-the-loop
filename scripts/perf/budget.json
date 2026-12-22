@@ -15,7 +15,7 @@
     "floor/low": {
       "calls": 290,
       "triangles": 215000,
-      "programs": 24,
+      "programs": 27,
       "textures": 39
     },
     "floor/high": {
@@ -39,7 +39,7 @@
     "floor-eras/low": {
       "calls": 290,
       "triangles": 215000,
-      "programs": 24,
+      "programs": 27,
       "textures": 39
     },
     "floor-eras/high": {
@@ -51,7 +51,7 @@
     "floor-dotcom/low": {
       "calls": 290,
       "triangles": 215000,
-      "programs": 24,
+      "programs": 27,
       "textures": 39
     },
     "floor-dotcom/high": {
@@ -63,7 +63,7 @@
     "floor-web2/low": {
       "calls": 290,
       "triangles": 215000,
-      "programs": 24,
+      "programs": 27,
       "textures": 39
     },
     "floor-web2/high": {
@@ -75,7 +75,7 @@
     "floor-preinternet/low": {
       "calls": 310,
       "triangles": 215000,
-      "programs": 24,
+      "programs": 27,
       "textures": 39
     },
     "floor-preinternet/high": {
@@ -135,7 +135,7 @@
     "music/low": {
       "calls": 320,
       "triangles": 225000,
-      "programs": 24,
+      "programs": 27,
       "textures": 39
     },
     "music/high": {

@@ -54,6 +54,8 @@ export const B = {
   growthDigestMin: 3,
   // Level and training entries kept in a person's growth history; milestones are kept for good.
   growthHistoryMax: 20,
+  // Weeks between one training and the next for the same person, whichever program they take.
+  trainingGapWeeks: 26,
   xpPerLevel: 60, xpPerWeekWorking: 8, promoteMidLevel: 5, promoteSeniorLevel: 10, maxLevel: 20,
   juniorXpAutomationPenalty: 0.7, mentorXpMult: 2.2, mentorOutputMult: 0.6,
   basePoints: 4, pointsPerLevel: 1.1,

@@ -26,21 +26,21 @@ export function nextLoops(shown, ids) {
   return new Map((ids ?? []).map((id) => [id, shown.get(id) ?? 0]));
 }
 
-// three's ACES tone mapping: into its colour space, a curve on each channel, and back out.
-const ACES_IN = [0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777];
-const ACES_OUT = [1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602];
-const aces = (v) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
-function unAces(y) {
-  let lo = 0, hi = 50;
-  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (aces(m) < y) lo = m; else hi = m; }
-  return lo;
-}
+// three's neutral tone mapping, undone: it lowers every channel a little, and over KNEE it squeezes the
+// strongest channel and greys the rest towards it. The last of the way to full strength takes light
+// strong enough to bloom, so a colour stops at BRIGHTEST.
+const KNEE = 0.76, GREYS = 0.15, BRIGHTEST = 0.93;
 // The scene colour that the tone mapping turns into `hex`, so the loop matches the interface's yellow.
 export function beforeToneMapping(hex, exposure) {
   const c = new THREE.Color(hex), v = new THREE.Vector3(c.r, c.g, c.b);
-  v.applyMatrix3(new THREE.Matrix3().set(...ACES_OUT).invert());
-  v.set(unAces(v.x), unAces(v.y), unAces(v.z));
-  return v.applyMatrix3(new THREE.Matrix3().set(...ACES_IN).invert()).multiplyScalar(0.6 / exposure);
+  const top = Math.min(BRIGHTEST, Math.max(c.r, c.g, c.b));
+  if (top > KNEE) {
+    const peak = (1 - KNEE) ** 2 / (1 - top) - (1 - KNEE) + KNEE;
+    const grey = 1 - 1 / (GREYS * (peak - top) + 1);
+    for (const k of ['x', 'y', 'z']) v[k] = Math.max(0, (Math.min(v[k], top) - grey * top) / (1 - grey)) * (peak / top);
+  }
+  const low = Math.min(v.x, v.y, v.z);
+  return v.addScalar(low < 0.04 ? Math.sqrt(low / 6.25) - low : 0.04).multiplyScalar(1 / exposure);
 }
 
 const vertexShader = `

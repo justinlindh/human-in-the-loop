@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createGame, dispatch } from '../../src/sim/index.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { placementCheck, findSpot } from '../../src/sim/office.js';
+import { placementCheck, findSpot, facesCamera } from '../../src/sim/office.js';
+import { ERA_STARTS } from '../../src/data/era-modes.js';
 import { B } from '../../src/sim/balance.js';
 import { GOALS } from '../../src/data/goals.js';
 
@@ -20,6 +21,14 @@ describe('founders start at their own desks (#975)', () => {
         const others = s.office.placed.filter((p) => p.id !== d.id);
         expect(placementCheck({ ...s, office: { ...s.office, placed: others } }, { itemId: 'desk', x: d.x, y: d.y, rot: d.rot }).ok).toBe(true);
       }
+    }
+  });
+
+  it('every starting desk faces the camera, on every start', () => {
+    for (const startEra of [undefined, ...Object.keys(ERA_STARTS)]) {
+      const s = createGame({ seed: 3, companyName: 'Faces', startEra });
+      expect(desks(s).length, startEra).toBeGreaterThanOrEqual(2);
+      for (const d of desks(s)) expect(facesCamera(d), `${startEra} (${d.x}, ${d.y}) rot ${d.rot}`).toBe(true);
     }
   });
 
