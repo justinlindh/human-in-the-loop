@@ -312,14 +312,19 @@ const cutOff = (page, rootSel) => page.evaluate((sel) => {
 const longHud = (page) => page.evaluate(async () => {
   const { createGame } = await import('/src/sim/state.js');
   const { newInventory } = await import('/src/sim/boxed.js');
-  const { addProduct } = await import('/tests/sim/helpers.js');
   const s = window.__HITL.state;
   for (const k of Object.keys(s)) delete s[k];
   Object.assign(s, createGame({ seed: 17, startEra: 'preinternet', companyName: 'Single Pane Of Glass Co.' }));
-  const p = addProduct(s);
-  p.angle = 'boxed'; p.customers = p.mrr = 0; p.boxed = newInventory();
-  Object.assign(p.boxed, { stock: 232, delivered: 1000, unitsSold: 768, weeklyNet: 12400, salesWeek: s.week });
-  addProduct(s).mrr = 888888;
+  // Products are written out here: the page may only import from src/, or Vite reloads it mid-check.
+  const addProduct = (over) => s.products.push({
+    id: `p${s.nextId++}`, name: 'Inboxer', category: 'email', angle: 'summarizer', model: 'chatgbt', modelVersion: 1,
+    version: 1, size: 'small', stats: { features: 150, polish: 100, reliability: 100, novelty: 50 }, score: 7, reviewBase: 7,
+    reviews: [], customers: 0, mrr: 0, hype: 0, novelty: 5, health: 90, baseHealth: 90, uptime: 1,
+    launchedWeek: s.week, copyAtWeek: s.week + 40, copied: false, wrapperHit: false, ownerId: null,
+    migrationDueWeek: null, killed: false, ...over,
+  });
+  addProduct({ angle: 'boxed', boxed: Object.assign(newInventory(), { stock: 232, delivered: 1000, unitsSold: 768, weeklyNet: 12400, salesWeek: s.week }) });
+  addProduct({ mrr: 888888 });
   Object.assign(s, { cash: 88888888, brand: 100, institutionalKnowledge: 100, comprehensionDebt: 100, fame: 100, debtFlow: { net: 10.4, work: 10.4 } });
   window.__HITL.setSpeed(0);
 });
