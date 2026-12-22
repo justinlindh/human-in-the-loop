@@ -36,7 +36,7 @@
 .hitl .sqrow .sqpostpick { flex: 1 1 10em; min-width: 0; max-width: 16em; }
 .hitl .sqmore { min-width: 2.6em; }
 .hitl .sqmore .pk-caret { display: none; }
-.hitl .pill.sqchip { background: #efe7ff; }
+.hitl .pill.squadpill { background: #efe7ff; }
 
 /* Member picker and the one-member card. */
 .hitl .modal.squads .mbody { display: flex; flex-direction: column; min-height: 0; }
