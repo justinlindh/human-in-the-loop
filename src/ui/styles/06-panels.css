@@ -21,9 +21,9 @@
 .hitl .panel-head .x { margin-left: auto; width: 2.1em; height: 2.1em; padding: 0; border-radius: 0.6em; color: var(--ink); text-shadow: none; }
 /* Tabs are keys, all visible: the open one is sunk, not a colour of its own. */
 .hitl .panel-tabs { display: flex; gap: 0.4em; padding: 0.5em 0.8em 0.55em; background: var(--cream-2); border-bottom: 2px solid var(--line); }
-.hitl .tab { pointer-events: auto; border: 0; border-radius: var(--radius-chip); padding: 0.35em 0.9em; background: var(--gloss), var(--paper); box-shadow: var(--rim), 0 3px 0 var(--paper-edge); font-weight: 700; cursor: pointer; transition: transform var(--move-release), box-shadow var(--move-release); }
-.hitl .tab:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--paper-edge); transition-duration: 80ms; }
-.hitl .tab.on { background: var(--held); transform: translateY(2px); box-shadow: var(--sunken); }
+.hitl .tab { pointer-events: auto; border: 0; border-radius: var(--radius-chip); padding: 0.35em 0.9em; background: var(--gloss), var(--paper); box-shadow: var(--rim), 0 0 0 1px var(--paper-edge), 0 4px 0 1px var(--paper-edge); font-weight: 700; cursor: pointer; transition: transform var(--move-release), box-shadow var(--move-release); }
+.hitl .tab:active { transform: translateY(3px); box-shadow: 0 0 0 1px var(--paper-edge), 0 1px 0 1px var(--paper-edge); transition-duration: 80ms; }
+.hitl .tab.on { background: var(--held); transform: translateY(2px); box-shadow: var(--held-in); }
 .hitl .panel-body { padding: 0.8em 0.9em 1em; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; min-height: 0; }
 .hitl .panel-foot { display: flex; gap: 0.5em; align-items: center; padding: 0.6em 0.9em; border-top: var(--bw) solid var(--ink); background: var(--cream-2); }
 

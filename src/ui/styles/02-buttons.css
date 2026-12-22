@@ -1,4 +1,6 @@
 /* ---------- buttons ---------- */
+/* What is on is sunk and ringed, so it reads without colour. */
+.hitl, .hitl .nx { --held-in: var(--sunken), inset 0 0 0 2px var(--frame); }
 /* The kit's button, for today's interface and the new screen alike. Raised means press: it sinks onto a
    1px ledge under a finger, and what is on sits down in its slot. */
 .hitl .btn, .hitl .nx .nx-btn {
@@ -9,13 +11,12 @@
   border-radius: var(--radius-button);
   background: var(--gloss), var(--paper);
   color: var(--ink);
-  box-shadow: var(--rim), 0 var(--ledge) 0 var(--ledge-ink), var(--cast-s);
+  box-shadow: var(--rim), 0 0 0 1px var(--ledge-ink), 0 var(--ledge) 0 1px var(--ledge-ink), var(--cast-s);
   font-weight: 700;
   cursor: pointer;
   transition: transform var(--move-release), box-shadow var(--move-release);
 }
 .hitl .btn {
-  --ledge: min(var(--edge-button), 4px);
   display: inline-flex; align-items: center; justify-content: center; gap: 0.4em;
   padding: 0.45em 0.9em;
   line-height: 1.1;
@@ -24,7 +25,7 @@
 @media (hover: hover) {
   .hitl .btn:hover:not(:disabled), .hitl .nx .nx-btn:hover:not(:disabled) { filter: brightness(1.04); }
 }
-.hitl .btn:active:not(:disabled), .hitl .nx .nx-btn:active:not(:disabled) { transform: translateY(calc(var(--ledge) - 1px)); box-shadow: 0 1px 0 var(--ledge-ink); transition-duration: 80ms; }
+.hitl .btn:active:not(:disabled), .hitl .nx .nx-btn:active:not(:disabled) { transform: translateY(calc(var(--ledge) - 1px)); box-shadow: 0 0 0 1px var(--ledge-ink), 0 1px 0 1px var(--ledge-ink); transition-duration: 80ms; }
 .hitl .btn:focus-visible, .hitl .nx .nx-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* Yellow is your turn: the one thing most people will do. A small one, as in a row of a list, is a second
@@ -35,7 +36,7 @@
 .hitl .btn:where(.danger) { --ledge-ink: var(--danger-edge); background: var(--gloss), var(--danger); color: var(--on-dark); }
 .hitl .btn.small { padding: 0.25em 0.6em; font-size: 0.88em; border-radius: var(--radius-chip); }
 .hitl .btn.on, .hitl .nx .nx-btn.nx-held,
-.hitl .btn.on:active:not(:disabled) { background: var(--held); color: var(--ink); transform: translateY(2px); box-shadow: var(--sunken); }
+.hitl .btn.on:active:not(:disabled) { background: var(--held); color: var(--ink); transform: translateY(2px); box-shadow: var(--held-in); }
 .hitl .btn:disabled, .hitl .nx .nx-btn:disabled { background: var(--off); color: var(--off-ink); box-shadow: none; cursor: default; }
 .hitl .btn .key { font-size: max(12px, 0.75em); opacity: 0.75; font-family: var(--font-figures); }
 

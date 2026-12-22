@@ -9,7 +9,7 @@
 /* The bar starts where a full one (--slots buttons) would, centred, and fills rightwards; extra rows
    stack above the first. So a menu that unlocks never moves the buttons already there. */
 .hitl .menu {
-  --mbtn-w: 4.6em;
+  --mbtn-w: max(4.6em, 70px);
   --full: calc(var(--slots, 9) * var(--mbtn-w) + (var(--slots, 9) - 1) * 0.4em + 0.8em);
   justify-self: start; margin-left: max(0px, calc((100% - var(--full)) / 2));
   display: flex; flex-wrap: wrap-reverse; justify-content: flex-start; gap: 0.4em; max-width: 100%; min-width: 0; pointer-events: auto; padding: 0.4em; background: var(--ink); border-radius: 1.1em; box-shadow: var(--soft);
@@ -22,7 +22,7 @@
 @media (max-height: 500px) and (pointer: coarse) { .hitl .menu { max-width: 100%; margin-left: max(0px, calc((100% - var(--full)) / 2)); } }
 .hitl .mbtn {
   position: relative; width: var(--mbtn-w); height: 4.4em; border-radius: var(--radius-button); border: 0;
-  background: var(--gloss), var(--paper); box-shadow: var(--rim), 0 4px 0 var(--paper-edge);
+  background: var(--gloss), var(--paper); box-shadow: var(--rim), 0 0 0 1px var(--paper-edge), 0 5px 0 1px var(--paper-edge);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1em;
   transition: transform var(--move-release), box-shadow var(--move-release);
 }
@@ -32,7 +32,7 @@
 @media (hover: hover) { .hitl .mbtn:hover { filter: brightness(1.04); } }
 .hitl .mbtn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--paper-edge); transition-duration: 80ms; }
 /* The open menu sits down in its slot. */
-.hitl .mbtn.active { background: var(--held); box-shadow: var(--sunken); transform: translateY(3px); }
+.hitl .mbtn.active { background: var(--held); box-shadow: var(--held-in); transform: translateY(3px); }
 .hitl .mbtn .badge {
   position: absolute; top: -0.45em; left: -0.35em; min-width: 1.5em; height: 1.5em; border-radius: 1em; padding: 0 0.35em;
   background: var(--red); color: #fff; font-size: 0.7em; font-weight: 700; display: none; place-items: center; border: 0.14em solid var(--ink);

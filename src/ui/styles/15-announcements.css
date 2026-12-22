@@ -1,6 +1,6 @@
 /* ---------- unlocks, era cards, goals, retire ---------- */
 .hitl .mbtn .newtag {
-  position: absolute; top: -0.7em; right: -0.5em; display: none; padding: 0.05em 0.4em; border-radius: 0.6em;
+  position: absolute; top: -1.15em; right: -0.5em; display: none; padding: 0.05em 0.4em; border-radius: 0.6em;
   background: var(--frame); color: var(--on-dark); font-size: max(12px, 0.66em); font-weight: 700;
   transform: rotate(8deg); animation: hitl-newtag 1.6s ease-in-out infinite;
 }
