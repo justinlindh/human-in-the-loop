@@ -4,7 +4,7 @@ import { registerAction, registerSystem } from './registry.js';
 import { policyCost } from './economy.js';
 import { totalMrr } from './products.js';
 import { runway } from './needs.js';
-import { mentorOf, validateAssignment } from './staff.js';
+import { mentorOf, trainReason, validateAssignment } from './staff.js';
 import { POLICIES } from '../data/policies.js';
 import { freeBuilders } from './projects.js';
 import { isUnlocked } from './unlocks.js';
@@ -213,7 +213,8 @@ function optionsFor(state, a) {
       const senior = someoneFor(state, { type: 'mentor', targetId: junior.id }, (p) => p.seniority === 'senior');
       if (senior) assign(`Have ${first(senior)} mentor ${first(junior)}`, senior, { type: 'mentor', targetId: junior.id });
       if (policyOpen('apprenticeship')) opt('Switch on the Apprenticeship Program', 'policies', 'apprenticeship');
-      opt(`Send ${first(junior)} to training`, 'staff', junior.id, { focus: 'training' });
+      const student = unmentored.find((p) => !trainReason(state, p.id));
+      if (student) opt(`Send ${first(student)} to training`, 'staff', student.id, { focus: 'training' });
       break;
     }
     case 'migration': {
