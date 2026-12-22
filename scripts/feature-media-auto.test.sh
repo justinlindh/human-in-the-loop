@@ -19,7 +19,9 @@ if (a.includes('--stale')) { process.stdout.write(fs.readFileSync(process.env.FM
 const id = a[a.indexOf('--only') + 1];
 // A render holds a real GPU slot, as capture.js does, when FM_SLOT names with-render-lock.sh.
 if (process.env.FM_SLOT) require('child_process').spawnSync('bash', [process.env.FM_SLOT, '--gpu', 'bash', '-c', `echo ${id} >>"$FM_ORDER"; sleep 2`], { stdio: 'inherit' });
+if (process.env.FM_SLOW === id) require('child_process').spawnSync('sleep', ['20']);
 if (process.env.FM_HOLD_DURING === id) fs.writeFileSync(process.env.FM_AUTO_STATE + '/hold', `${Math.floor(Date.now() / 1000) + 60}\ntesting\n`);
+if (process.env.FM_FAIL === id) process.exit(3);
 process.exit(Number(process.env.FM_RENDER_RC || 0));
 EOF
 g add -A && g commit -q -m base
@@ -94,6 +96,20 @@ run; [ $rc -eq 0 ] && [ "$(grep -c -- '--publish' "$FM_CALLS")" = 2 ] && [ -s "$
 rm -f "$tmp/state/last"
 FM_AUTO_TIMEOUT=0 run; [ $rc -eq 0 ] && ! grep -q -- '--publish' "$FM_CALLS" && grep -q 'out of time' "$tmp/out" && [ ! -e "$tmp/state/last" ] && [ ! -e "$FM_GH_CALLS" ] \
   || fail "ids past the pass's time wait for a later run, with no red issue: $rc $(cat "$tmp/out")"
+
+# The pass's time ends inside an id, the first or the last: it waits for a later run, and nothing is red.
+for slow in moment-a moment-b; do
+  rm -f "$tmp/state/last"
+  FM_SLOW=$slow FM_AUTO_TIMEOUT=6 run; [ $rc -eq 0 ] && grep -q 'stopped, out of time' "$tmp/out" && [ ! -e "$tmp/state/last" ] && [ ! -e "$FM_GH_CALLS" ] \
+    || fail "an id cut by the pass's end ($slow) is no failure: $rc $(cat "$tmp/out")"
+done
+# An id that runs past its own cap is a failure.
+FM_SLOW=moment-a FM_AUTO_ID_TIMEOUT=3 run --force; [ $rc -eq 1 ] && grep -q 'moment-a exit 124' "$tmp/out" && grep -q 'issue' "$FM_GH_CALLS" \
+  || fail "an id past its own cap fails: $rc $(cat "$tmp/out")"
+# A pass that stops early with a failed id reports it once for the commit, not on every retry.
+rm -f "$tmp/state/last" "$tmp/state/"*.reported
+FM_FAIL=moment-a FM_HOLD_DURING=moment-a FM_AUTO_TIMEOUT=600 run; rm -f "$tmp/state/hold"
+FM_FAIL=moment-a FM_SLOW=moment-b FM_AUTO_TIMEOUT=6 run; [ $rc -eq 1 ] && [ ! -e "$FM_GH_CALLS" ] || fail "the same failure is not reported twice: $rc $(cat "$tmp/out")"
 
 [ $fails -eq 0 ] && echo "feature-media-auto: all cases pass"
 exit $fails

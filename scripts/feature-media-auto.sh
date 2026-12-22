@@ -107,13 +107,19 @@ for id in "${list[@]}"; do
   why="$(blocked)"; [ -z "$why" ] || break
   left=$(( deadline - $(date +%s) ))
   if [ "$left" -le 0 ]; then why="out of time for this pass"; break; fi
-  [ "$left" -le "${FM_AUTO_ID_TIMEOUT:-2400}" ] || left="${FM_AUTO_ID_TIMEOUT:-2400}"
+  # The id's limit is its own cap, or what is left of the pass when that is less.
+  pass_cut=1; [ "$left" -lt "${FM_AUTO_ID_TIMEOUT:-2400}" ] || { pass_cut=0; left="${FM_AUTO_ID_TIMEOUT:-2400}"; }
   timeout "$left" nice -n 10 npm run -s feature-media -- --only "$id" --publish >>"$log" 2>&1; rc=$?
+  # Cut off by the pass's end is no failure of the id: it waits for a later run like those not reached.
+  if [ $rc -eq 124 ] && [ $pass_cut -eq 1 ]; then why="out of time for this pass"; break; fi
   [ $rc -eq 0 ] || { say "$id exit $rc"; failed+=("$id (exit $rc)"); }
   done_n=$(( done_n + 1 ))
 done
 say "$done_n of ${#list[@]} rendered in $(( $(date +%s) - t0 )) s"
-[ ${#failed[@]} -eq 0 ] || report_red "re-render failed: ${failed[*]}"
+# A pass that stops early runs again on the same commit, so the same failures are reported once for it.
+if [ ${#failed[@]} -gt 0 ] && { [ -z "$why" ] || [ "$(cat "$STATE/$short.reported" 2>/dev/null)" != "${failed[*]}" ]; }; then
+  report_red "re-render failed: ${failed[*]}"; echo "${failed[*]}" >"$STATE/$short.reported"
+fi
 # Stopped early: the commit is not recorded, so a later run renders what is still stale.
 if [ -n "$why" ]; then say "stopped, $why; the rest waits for a later run"; [ ${#failed[@]} -eq 0 ]; exit; fi
 echo "$sha" >"$STATE/last"
