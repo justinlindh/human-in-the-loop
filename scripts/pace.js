@@ -289,6 +289,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const decisions = [];
   // Asks with little running play between them interrupt the player once.
   let presented = 0, interruptions = 0, lastAskPlayT = -Infinity;
+  const bigAsks = [];
   let lastStaged = -Infinity; // play time of the last staged standup
   let stagedUntil = -Infinity; // real time a staged standup finishes talking
   let stagedSeconds = 0;
@@ -520,7 +521,12 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       });
       for (const x of out.expireOpen) route(dispatch(state, { type: 'expireOpen', kind: x.kind, id: x.id }).events);
       for (const askId of out.expire) route(dispatch(state, { type: 'expireAsk', askId }).events);
-      if (out.present) route(dispatch(state, { type: 'presentAsk', askId: out.present }).events);
+      if (out.present) {
+        // Weeks each question that waits for its answer spent in the queue.
+        const ask = state.asks.find((a) => a.id === out.present);
+        if (ask && needsAnswer(ask)) bigAsks.push({ eventId: ask.ref.eventId, waitedWeeks: state.week - ask.week });
+        route(dispatch(state, { type: 'presentAsk', askId: out.present }).events);
+      }
       if (out.drought) route(dispatch(state, { type: 'drought' }).events);
     }
     if (running) playT += frame;
@@ -571,6 +577,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     menuSessions: sessionCount(timeline),
     popupsPerMinute: perMin(popups),
     asks: { count: presented, perMinute: perMin(presented), interruptions, interruptionsPerMinute: perMin(interruptions) },
+    bigAsks,
     decisions: {
       count: decisions.length, perMinute: perMin(decisions.length),
       gapSeconds: gaps.length ? { min: r1(gaps[0]), p10: r1(pct(gaps, 0.1)), p25: r1(pct(gaps, 0.25)), median: r1(pct(gaps, 0.5)), p75: r1(pct(gaps, 0.75)), p90: r1(pct(gaps, 0.9)), max: r1(gaps.at(-1)), mean: r1(gaps.reduce((a, b) => a + b, 0) / gaps.length) } : null,
@@ -612,6 +619,7 @@ function printSummary(m, overlaps) {
   L('decisions', `${m.decisions.count} (${m.decisions.perMinute}/min)`);
   L('asks put forward', `${m.asks.count} (${m.asks.perMinute}/min)`);
   L('interruptions', `${m.asks.interruptions} (${m.asks.interruptionsPerMinute}/min, asks back to back counted once)`);
+  L('big questions (weeks waited)', m.bigAsks.length ? m.bigAsks.map((a) => `${a.eventId} ${a.waitedWeeks}`).join(', ') : 'none presented');
   if (m.decisions.gapSeconds) {
     const g = m.decisions.gapSeconds;
     L('  gap between (real s)', `min ${g.min}  p10 ${g.p10}  p25 ${g.p25}  median ${g.median}  p75 ${g.p75}  p90 ${g.p90}  max ${g.max}  mean ${g.mean}`);
