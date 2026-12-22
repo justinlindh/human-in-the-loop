@@ -2,7 +2,7 @@
 // own renderer, writes docs/readme/logo.svg (loop ring, check badge, character, wordmark, Approve
 // button; Fredoka embedded so the file stands alone), and exports the PNGs from that SVG.
 //
-//   node blender/logo/build.mjs [--out docs/readme] [--gpu]   (--gpu or HITL_GPU=1: render on the GPU)
+//   node blender/logo/build.mjs [--out docs/readme] [--redraw] [--gpu]   (--gpu or HITL_GPU=1: render on the GPU)
 //
 // Writes logo.svg, logo.png and logo-dark-theme.png (the wide logo; the dark variant lightens the
 // grey text), logo-square.png (the mark alone) and social-preview.png (1280x640, on cream).
@@ -28,12 +28,23 @@ const LOOP = '#ffc145', LOOP_EDGE = '#6e4a0c';
 const font = readFileSync(resolve(HERE, 'fredoka-latin.woff2')).toString('base64');
 
 const H = await startHarness({ gpu: wantGpu() });
-const { page, errors } = await H.openScene('quality=high&mock=garage', { width: 640, height: 400 });
-const art = await page.evaluate(async ({ person, pose }) => {
-  const m = await import('/blender/logo/bust.js');
-  return m.renderBust(person, pose);
-}, CHARACTER);
-if (errors.length) { console.error(errors); process.exitCode = 1; }
+// The character is the one already drawn into docs/readme/logo.svg; --redraw renders him afresh from
+// the game's current models.
+async function drawCharacter() {
+  const { page, errors } = await H.openScene('quality=high&mock=garage', { width: 640, height: 400 });
+  const drawn = await page.evaluate(async ({ person, pose }) => {
+    const m = await import('/blender/logo/bust.js');
+    return m.renderBust(person, pose);
+  }, CHARACTER);
+  if (errors.length) { console.error(errors); process.exitCode = 1; }
+  return drawn;
+}
+function keptCharacter() {
+  const m = readFileSync(resolve(HERE, '../../docs/readme/logo.svg'), 'utf8').match(/<image href="(data:image\/png;base64,[^"]+)"[^>]* width="([\d.]+)" height="([\d.]+)"/);
+  if (!m) throw new Error('logo: no character in docs/readme/logo.svg; run with --redraw');
+  return { url: m[1], width: Number(m[2]), height: Number(m[3]) };
+}
+const art = args.includes('--redraw') ? await drawCharacter() : keptCharacter();
 
 // The mark: ring centre (CX, CY), radius R. The character stands in the ring, its cut-off bottom
 // rounded by the ring's inside; higher up it may overlap the ring (the waving hand does).
