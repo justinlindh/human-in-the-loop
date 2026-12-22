@@ -22,9 +22,9 @@ it('updates the active Y2K caption by beat and keeps Skip operable', () => {
   layer.remove();
 });
 
-it('skips a spotlight at top speed, but lets the office move swoop', () => {
+it('skips a spotlight at top speed, but lets a filmed office move swoop', () => {
   const layer = document.createElement('div');
-  let spot = { key: 'move-1', kind: 'office_move' };
+  let spot = { key: 'move-1', kind: 'office_move', holds: true };
   const endSpotlight = vi.fn(() => { spot = null; });
   const captions = createMomentCaptions(layer, { getRenderer: () => ({ spotlight: () => spot, endSpotlight }), getSpeed: () => 4 });
   captions.update();
