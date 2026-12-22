@@ -1,0 +1,234 @@
+// A balance or pair run played on GitHub's runners instead of this machine.
+//
+//   node scripts/remote-balance.mjs balance [balance.js options] [--ref <ref>]
+//   node scripts/remote-balance.mjs pair [pair.js options]          (--a and --b take a ref or a checkout)
+//   either: [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]
+//
+// .github/workflows/balance.yml calls the same file as `ci plan`, `ci shard <i>` and `ci join`: the
+// seeds are split over a matrix, each shard plays them with the ref's own sim, and the join job reports
+// through balance.js or pair.js, so the table and JSON are the local tools' own.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseFields, compare, markdown } from './events/pair-report.js';
+
+const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair> [options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]';
+const MAX_SHARDS = 20;
+const GAMES_PER_SHARD = 75;
+// What a shard runs from this checkout inside the ref's tree, so an older ref can still be sharded.
+const OVERLAY = ['scripts/balance.js', 'scripts/lib/timing.js', 'scripts/events/pair-report.js'];
+
+const fail = (message, code = 2) => { console.error(`remote-balance: ${message}`); process.exit(code); };
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 27, ...opts }).trim();
+const git = (args, cwd = HARNESS) => run('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+
+// Only commits on one of this repository's own branches are played.
+function onABranch(sha) {
+  try { return git(['branch', '-r', '--contains', sha]).split('\n').some((l) => l.trim().startsWith('origin/')); } catch { return false; }
+}
+
+function node(args, cwd, env = {}) {
+  const r = spawnSync(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 1 << 27, env: { ...process.env, ...env } });
+  process.stdout.write(r.stdout ?? '');
+  if (r.status !== 0) fail(`${args[0]} exited ${r.status}`, 1);
+  return r.stdout;
+}
+
+// ---- on the runner -------------------------------------------------------------------------------
+
+function tree(spec, side) {
+  const dir = join(process.env.RUNNER_TEMP, `side-${side}`);
+  if (!existsSync(dir)) {
+    git(['worktree', 'add', '-q', '--detach', dir, spec[side]]);
+    if (spec.kind === 'balance') for (const f of OVERLAY) { mkdirSync(dirname(join(dir, f)), { recursive: true }); copyFileSync(join(HARNESS, f), join(dir, f)); }
+  }
+  return dir;
+}
+
+const balanceArgs = (o) => ['--seeds', String(o.seeds), '--bots', o.bots.join(','), '--start-era', o.startEra ?? 'classic', '--start-mode', o.startMode,
+  ...o.sets.flatMap((s) => ['--set', s])];
+const pairArgs = (o) => ['--seeds', String(o.seeds), '--bots', o.bots.join(','), ...(o.startEra ? ['--start-era', o.startEra] : []), ...(o.fields ? ['--fields', o.fields] : [])];
+
+function ci(step, index) {
+  const spec = JSON.parse(process.env.SPEC);
+  const sides = ['a', 'b'].filter((s) => spec[s]);
+  for (const s of sides) if (!/^[0-9a-f]{40}$/.test(spec[s]) || !onABranch(spec[s])) fail(`side ${s} (${spec[s]}) is not a commit on a branch of this repository`);
+  if (step === 'plan') {
+    appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(Array.from({ length: spec.shards }, (_, i) => i))}\n`);
+    return;
+  }
+  const parts = join(process.env.RUNNER_TEMP, 'parts');
+  const o = spec.options;
+  if (step === 'shard') {
+    const i = Number(index);
+    for (const side of sides) {
+      mkdirSync(parts, { recursive: true });
+      const out = join(parts, `${side}-${i}.json`);
+      if (spec.kind === 'balance') node(['scripts/balance.js', ...balanceArgs(o), '--jobs', '4', '--shard', `${i}/${spec.shards}`, '--part-out', out], tree(spec, side));
+      else {
+        const PAIR_SPEC = JSON.stringify({ bots: o.bots, seeds: o.seeds, jobs: 4, fields: parseFields(o.fields ?? ''), startEra: o.startEra, shard: [i, spec.shards] });
+        node([join(HARNESS, 'scripts/events/pair.js'), '--side', tree(spec, side), '--out', out], HARNESS, { PAIR_SPEC, PAIR_SIDE_NAME: side });
+      }
+    }
+    return;
+  }
+  const out = join(process.env.RUNNER_TEMP, 'result');
+  mkdirSync(out, { recursive: true });
+  const json = join(out, 'result.json');
+  let table;
+  if (spec.kind === 'pair') {
+    table = node([join(HARNESS, 'scripts/events/pair.js'), ...pairArgs(o), '--a', tree(spec, 'a'), '--b', tree(spec, 'b'), '--parts', parts, '--json', json], HARNESS);
+  } else {
+    const report = (side, extra) => {
+      const dir = join(process.env.RUNNER_TEMP, `parts-${side}`);
+      mkdirSync(dir, { recursive: true });
+      for (const f of readdirSync(parts)) if (f.startsWith(`${side}-`)) copyFileSync(join(parts, f), join(dir, f));
+      return node(['scripts/balance.js', ...balanceArgs(o), '--parts', dir, ...extra], tree(spec, side));
+    };
+    if (spec.a) report('a', ['--json', join(out, 'base.json')]);
+    table = report('b', ['--json', json, ...(spec.a ? ['--baseline', join(out, 'base.json')] : [])]);
+  }
+  writeFileSync(join(out, 'table.txt'), table);
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${sides.map((s) => `${s}: \`${spec[s]}\``).join('  ')}\n\n\`\`\`\n${table}\`\`\`\n`);
+}
+
+// ---- on this machine -----------------------------------------------------------------------------
+
+function parse(argv) {
+  const kind = argv[0];
+  if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance or pair\n${USAGE}`);
+  const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'fetch', 'workflow-ref'];
+  const known = new Set([...common, ...(kind === 'balance' ? ['start-mode', 'set', 'baseline', 'ref'] : ['a', 'b', 'fields', 'screen', 'expect', 'timeout'])]);
+  const got = { kind, sets: [] };
+  for (let i = 1; i < argv.length; i++) {
+    const name = /^--([a-z-]+)$/.exec(argv[i])?.[1];
+    if (name === 'start') { got.start = true; continue; }
+    if (!name || !known.has(name)) fail(`unrecognised argument ${argv[i]}\n${USAGE}`);
+    const value = argv[++i];
+    if (value === undefined || value.startsWith('--')) fail(`--${name} needs a value`);
+    if (name === 'set') got.sets.push(value); else got[name] = value;
+  }
+  return got;
+}
+
+// A ref, or a checkout's HEAD when the value is a directory, as a commit GitHub has.
+function commit(value, flag) {
+  let sha;
+  if (existsSync(value) && statSync(value).isDirectory()) {
+    if (git(['status', '--porcelain', '--untracked-files=no', '--', 'src', 'scripts'], value)) fail(`${flag}: that checkout has uncommitted changes in src or scripts; commit and push them`);
+    sha = git(['rev-parse', 'HEAD'], value);
+  } else {
+    try { sha = git(['rev-parse', `${value}^{commit}`]); } catch { fail(`${flag}: unknown ref ${value}`); }
+  }
+  if (!onABranch(sha)) fail(`${flag}: ${sha.slice(0, 8)} is on no branch of origin; push it first`);
+  return sha;
+}
+
+async function build(got) {
+  const { BOTS } = await import('../src/sim/bots.js');
+  const seeds = Number(got.seeds ?? (got.kind === 'pair' ? 300 : 100));
+  if (!Number.isSafeInteger(seeds) || seeds < 1) fail('--seeds must be a positive whole number');
+  // Bots are named by the ref, which may have ones this checkout lacks; only the default list is read here.
+  const bots = (got.bots ?? Object.keys(BOTS).join(',')).split(',');
+  if (got.fields) { try { parseFields(got.fields); } catch (e) { fail(`--fields: ${e.message}`); } }
+  if (got.screen) console.log('remote-balance: --screen is a local shortcut; the whole run is played');
+  try { git(['fetch', '-q', 'origin']); } catch { fail('cannot fetch origin'); }
+  const spec = { kind: got.kind, options: { seeds, bots, sets: got.sets, startMode: got['start-mode'] ?? 'garage', startEra: got['start-era'] ?? null, fields: got.fields ?? null } };
+  if (got.kind === 'pair') {
+    spec.a = commit(got.a ?? 'origin/main', '--a');
+    spec.b = commit(got.b ?? 'HEAD', '--b');
+  } else {
+    if (got.baseline === 'main') spec.a = commit('origin/main', '--baseline main');
+    else if (got.baseline && !existsSync(got.baseline)) fail('cannot read baseline JSON');
+    spec.b = commit(got.ref ?? 'HEAD', '--ref');
+  }
+  const games = seeds * bots.length * (spec.a ? 2 : 1);
+  spec.shards = Number(got.shards ?? Math.min(MAX_SHARDS, Math.ceil(games / GAMES_PER_SHARD)));
+  if (!Number.isSafeInteger(spec.shards) || spec.shards < 1 || spec.shards > 256) fail('--shards must be 1 to 256');
+  return spec;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const gh = (args) => run('gh', args, { cwd: HARNESS, stdio: ['ignore', 'pipe', 'pipe'] });
+
+async function dispatch(spec, workflowRef) {
+  const tag = `${process.pid}-${Date.now().toString(36)}`;
+  try {
+    gh(['workflow', 'run', 'balance.yml', '--ref', workflowRef ?? 'main', '-f', `spec=${JSON.stringify(spec)}`, '-f', `tag=${tag}`, '-f', `node=${process.versions.node}`]);
+  } catch (e) { fail(`GitHub would not start the run: ${String(e.stderr ?? e.message).trim()}`, 1); }
+  for (let i = 0; i < 40; i++) {
+    await sleep(3000);
+    const found = JSON.parse(gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '30', '--json', 'databaseId,displayTitle'])).find((r) => r.displayTitle === `balance ${tag}`);
+    if (found) return String(found.databaseId);
+  }
+  fail('the run was started but never appeared in `gh run list`', 1);
+}
+
+async function wait(id) {
+  let last = '';
+  let errors = 0;
+  for (;;) {
+    let view;
+    try { view = JSON.parse(gh(['run', 'view', id, '--json', 'status,conclusion,jobs,url'])); errors = 0; } catch (e) {
+      if (++errors >= 10) fail(`cannot read run ${id}: ${String(e.stderr ?? e.message).trim()}`, 1);
+      await sleep(30000);
+      continue;
+    }
+    const done = view.jobs.filter((j) => j.status === 'completed').length;
+    const line = `${view.status}, ${done}/${view.jobs.length} jobs done`;
+    if (line !== last) console.log(`remote-balance: ${line}`);
+    last = line;
+    if (view.status === 'completed') return view;
+    await sleep(20000);
+  }
+}
+
+async function local(argv) {
+  const got = parse(argv);
+  let id = got.fetch;
+  if (!id) {
+    const spec = await build(got);
+    id = await dispatch(spec, got['workflow-ref']);
+    console.log(`remote-balance: run ${id}, ${spec.shards} shard(s); ${['a', 'b'].filter((s) => spec[s]).map((s) => `${s} ${spec[s].slice(0, 8)}`).join(', ')}`);
+    if (got.start) { console.log(`remote-balance: bring it back with --fetch ${id}`); return; }
+  }
+  // An interrupted wait cancels a run this process started; a fetched one is left alone.
+  if (!got.fetch) for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+    process.on(sig, () => {
+      try { gh(['run', 'cancel', id]); console.error(`remote-balance: cancelled run ${id}`); } catch { console.error(`remote-balance: could not cancel run ${id}`); }
+      process.exit(code);
+    });
+  }
+  const view = await wait(id);
+  if (view.conclusion !== 'success') {
+    let log = '';
+    try { log = gh(['run', 'view', id, '--log-failed']).split('\n').slice(-30).join('\n'); } catch { /* the URL has it */ }
+    fail(`run ${id} ended ${view.conclusion}: ${view.url}\n${log}`, 1);
+  }
+  const tmpRoot = join(homedir(), '.cache', 'hitl-ci', 'tmp');
+  mkdirSync(tmpRoot, { recursive: true });
+  const dir = mkdtempSync(join(tmpRoot, 'remote-balance-'));
+  try {
+    gh(['run', 'download', id, '--name', 'result', '--dir', dir]);
+    process.stdout.write(readFileSync(join(dir, 'table.txt'), 'utf8'));
+    const result = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'));
+    if (got.json) copyFileSync(join(dir, 'result.json'), got.json);
+    if (got.baseline && got.baseline !== 'main') {
+      const base = JSON.parse(readFileSync(got.baseline, 'utf8'));
+      const paired = compare(base.runs, result.runs);
+      if (paired.onlyA.length || paired.onlyB.length) fail('baseline and run seed sets differ');
+      console.log(markdown(paired, { a: `${base.startEra}/${base.startMode ?? 'garage'}`, b: `${result.startEra}/${result.startMode}` }));
+    }
+    console.log(`remote-balance: ${view.url}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const argv = process.argv.slice(2);
+if (argv[0] === 'ci') ci(argv[1], argv[2]);
+else if (!argv.length || argv.includes('--help') || argv.includes('-h')) console.log(USAGE);
+else await local(argv);
