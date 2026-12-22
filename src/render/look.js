@@ -8,6 +8,7 @@ import { PALETTE, SKINS, ROLE_COLORS } from './palette.js';
 //   hair: 0..12 (the style drawn), build: 0..2, accessory: 'none'|'glasses'|'headphones'|'beanie'|'cap',
 //   capBack: bool, print: a chest graphic id or null, garment: 'hood'|'hood_tucked'|'scarf'|'blazer'|'headset'|'vest'|'jacket'|null,
 //   roleColor: '#rrggbb',
+//   face: { age, eyes, brow, marks, iris: a palette key, beard, tall: -2..2 },   // see faceLook
 //   linear: { skin, hairColor, shirt, pants, hatColor }   // [r, g, b] in linear light, for rendering
 // }
 //
@@ -92,6 +93,45 @@ function printFor(a, role, h) {
   return list[(h >>> 11) % list.length];
 }
 
+// The features that tell two people apart: age, eyes, brows, marks, facial hair and height. Each comes
+// from its own stream of the look's hash, so none follows another, the role, the skin, the hair or the
+// build. An appearance can name any of them (`face: { eyes: 'narrow', beard: 'full' }`).
+export const EYES = ['round', 'wide', 'narrow', 'tall', 'soft', 'keen'];
+export const BROWS = ['plain', 'fine', 'heavy', 'arched', 'flat'];
+export const BEARDS = ['none', 'stubble', 'moustache', 'goatee', 'short', 'full'];
+export const MARKS = ['none', 'freckles', 'mole', 'blush'];
+export const AGES = ['young', 'adult', 'older'];
+const IRIS = ['iris', 'iris_dark', 'iris_hazel', 'iris_green', 'iris_blue', 'iris_grey'];
+const WEIGHTS = {
+  age: [22, 56, 22], eyes: [20, 16, 18, 14, 17, 15], brow: [26, 18, 20, 18, 18], marks: [46, 20, 16, 18],
+  beard: [66, 9, 7, 5, 8, 5], iris: [28, 22, 15, 12, 13, 10], tall: [14, 22, 28, 22, 14],
+};
+function stream(h, salt) {
+  let x = Math.imul(h ^ (salt * 0x9e3779b1), 0x85ebca6b);
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+function weighted(weights, u) {
+  let left = u * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < weights.length; i++) if ((left -= weights[i]) < 0) return i;
+  return weights.length - 1;
+}
+export function faceLook(a, h = hashLook(a)) {
+  const set = a.face ?? {};
+  const roll = (key, salt, list) => set[key] ?? list[weighted(WEIGHTS[key], stream(h, salt))];
+  const age = roll('age', 1, AGES);
+  return {
+    age, eyes: roll('eyes', 2, EYES), brow: roll('brow', 3, BROWS), marks: roll('marks', 4, MARKS), iris: roll('iris', 5, IRIS),
+    // Nobody young has more than stubble.
+    beard: set.beard ?? (age === 'young' ? BEARDS[weighted([88, 12], stream(h, 6))] : roll('beard', 6, BEARDS)),
+    side: stream(h, 9) < 0.5 ? -1 : 1,
+    tall: set.tall ?? weighted(WEIGHTS.tall, stream(h, 7)) - 2,      // -2 short .. 2 tall
+  };
+}
+
+// Older people's hair has gone some way to grey; how far is theirs.
+const SILVER = lin('#c9c6c0');
+
 const GARMENT = { engineer: 'hood', designer: 'scarf', marketer: 'blazer', support: 'headset', security: 'vest', sales: 'jacket' };
 const LONG_HAIR = 2;
 
@@ -109,6 +149,11 @@ export function characterLook(appearance = {}, role = null, roleColor = null) {
     pants: characterColor(a.pants ?? '#2e3440', 0.1),
     hatColor: hat ? lin(PALETTE[HAT_COLORS[h % HAT_COLORS.length]]) : null,
   };
+  const face = faceLook(a, h);
+  if (face.age === 'older') {
+    const grey = 0.08 + 0.8 * stream(h, 8) ** 1.4, c = lerp(linear.hairColor, SILVER, grey), l = luma(c);
+    linear.hairColor = lerp(c, [l, l * 0.98, l * 0.93], Math.min(1, grey * 1.3));     // it loses its red as it pales
+  }
   let garment = GARMENT[role] ?? null;
   if (garment === 'hood' && hair === LONG_HAIR && !hat) garment = 'hood_tucked';
   return {
@@ -117,6 +162,6 @@ export function characterLook(appearance = {}, role = null, roleColor = null) {
     hatName: hat ? HAT_COLORS[h % HAT_COLORS.length] : null,
     hair, build: Math.max(0, Math.min(2, a.build ?? 1)), accessory,
     capBack: accessory === 'cap' && (a.capBack ?? h % 4 === 1),
-    garment, print: printFor(a, role, h), roleColor: roleHex, linear,
+    garment, print: printFor(a, role, h), roleColor: roleHex, face, linear,
   };
 }

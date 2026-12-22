@@ -329,6 +329,32 @@ export function buildCastBoard(group) {
   return new THREE.Box3(new THREE.Vector3(-r, 0, -r), new THREE.Vector3(r, 1.2, r));
 }
 
+// A crowd to tell apart: real people, passed in rather than picked. Rows of `row`, facing the camera.
+// Query: looks (JSON: [[name, role, appearance], ...], as a game's staff have them), turn, anim, row.
+export function buildCrowdBoard(group) {
+  const qp = new URLSearchParams(location.search);
+  const people = JSON.parse(qp.get('looks') ?? '[]');
+  const per = Number(qp.get('row') ?? 8), rows = Math.ceil(people.length / per);
+  const dx = 0.66, dz = 1.2, w = per * dx + 0.4, d = rows * dz + 0.4;
+  const board = new THREE.Group();
+  board.rotation.y = Math.PI / 4;
+  group.add(board);
+  board.add(mesh(roundedBox(w, 0.3, d, 0.08), mat('slab_side'), 0, -0.15, 0), mesh(roundedBox(w - 0.1, 0.04, d - 0.1, 0.02), mat('floor_wood'), 0, 0.02, 0));
+  group.userData.windowMaterials = [];
+  const chars = [];
+  group.userData.update = (dt) => { for (const c of chars) c.update(dt); };
+  loadModels(['chibi']).then(() => people.forEach(([name, role, appearance], n) => {
+    const c = createCharacter(appearance, ROLE_COLORS[role], { role, seed: name });
+    c.root.position.set((n % per - (per - 1) / 2) * dx, 0.04, (Math.floor(n / per) - (rows - 1) / 2) * dz);
+    c.root.rotation.y = THREE.MathUtils.degToRad(Number(qp.get('turn') ?? 0));
+    if (qp.get('anim')) c.setAnim(qp.get('anim'));
+    board.add(c.root);
+    chars.push(c);
+  }));
+  const r = Math.max(w, d) * 0.36;
+  return new THREE.Box3(new THREE.Vector3(-r, 0, -r), new THREE.Vector3(r, 1.2, r));
+}
+
 // Object icon board: every icon in public/icons/objects at 16, 24, and 48 px on cream and ink.
 export function buildIconBoard(group, overlayEl) {
   group.userData.windowMaterials = [];

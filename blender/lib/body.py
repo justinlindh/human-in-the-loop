@@ -53,6 +53,12 @@ def on_head(d, lift=0.0):
     return d * (lo + lift)
 
 
+def at_face(x, z, lift):
+    """The point `lift` in front of the face at (x, z)."""
+    d = V(x, -0.2, z)
+    return on_head(d / np.linalg.norm(d), lift)
+
+
 def hem_z(p, i):
     """Height of the hem: it curves up at the front and back, so it clears the seat when someone leans over."""
     return 0.036 * (p[..., 1] / WAIST[i][1]) ** 2

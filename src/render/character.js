@@ -10,7 +10,7 @@ import { wardrobeLook } from './wardrobe.js';
 import { emoteMaterial } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
 import { rigClips, rigEnabled } from './rig.js';
-import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
+import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
 
 // Chibi assembly from the named parts in chibi.glb, animated with plain transforms.
@@ -20,6 +20,7 @@ const LEG_L = 0.25;
 const SHOE_H = 0.06;
 const SHOE_LIFT = 0.021;                    // the soles ride just over the desk mats' height
 const HIP_Y = LEG_L + SHOE_H;
+const TALL_STEP = 0.022;                    // metres of leg for each step of height (look.js)
 const TORSO_H = 0.30;
 const BUILD_W = [0.26, 0.3, 0.36];
 const SHOULDER_X = [0.148, 0.166, 0.194];   // shoulder pivots, out from the spine (chibi.py)
@@ -54,16 +55,35 @@ const HAND_PROP_IN_S = BLEND_S;
 // the walker's speed so feet do not slide.
 const WALK_CLIP_SPEED = 0.875;
 export const LYING = new Set(['lie', 'nap', 'sprawl']);
-// The face (face.js): one geometry shared by every character, its morph targets blended per person.
-// Shared geometry bakes its colours in, so face parts use fixed palette colours only. A settled
-// face, and every face with morphs off (Low quality), shows its expression baked once into a static
-// geometry instead, keyed by expression and whether the eyes are shut, and swapped whole.
-// Darker skins get their own copy with a warm red mouth, which an ink mouth would vanish against.
-const FACE_GEOS = new Map();     // 'light' | 'dark' -> morph geometry
-const FACE_BAKED = new Map();    // '<variant>:<expression>[:closed]' -> baked geometry
+// The face (face.js): the shapes a person's face blends between are worked out once from their look and
+// kept while recently used. Each character draws its own copy, whose points are rewritten only while
+// the face moves, so faces need no morph textures. Darker skins get a warm red mouth, which an ink
+// mouth would vanish against.
+const FACES = new Map();         // look -> the face's shapes, most recent last
+const FACES_KEPT = 96;
 const FACE_MOUTH_DARK = new THREE.Color('#d0646e');
-const FACE_IRIS = new THREE.Color(PALETTE.iris);
-const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take the 'dark' face
+const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take that mouth
+const BEARD_PARTS = new Set(['moustache', 'goatee', 'short', 'full']);   // stubble is drawn on the face
+const BLUSH = new THREE.Color(PALETTE.blush);
+function faceFor(look, skin, hair, ink, shine, head) {
+  const f = look.face, key = [f.eyes, f.brow, f.age, f.marks, f.iris, f.beard === 'stubble', f.side, look.skin, look.hairColor, head?.geometry.id].join('|');
+  let g = FACES.get(key);
+  if (!g) {
+    const s = skin.clone().convertLinearToSRGB(), dark = 0.2126 * s.r + 0.7152 * s.g + 0.0722 * s.b < DARK_SKIN_LUMA;
+    const on = (color, tint = false) => ({ ...ink, color, tint, roughness: tint ? 0.75 : ink.roughness });
+    g = createFaceGeometry({
+      ink, shine, iris: on(mat(f.iris).color), mouth: dark ? on(FACE_MOUTH_DARK) : ink,
+      // Brows follow the hair, darkened enough to read on any skin.
+      brow: on(hair.clone().lerp(ink.color, 0.5)),
+      skin: on(skin, true), mark: on(skin.clone().multiplyScalar(dark ? 0.42 : 0.6), true), mole: on(skin.clone().multiplyScalar(0.22), true),
+      blush: on(skin.clone().lerp(BLUSH, dark ? 0.3 : 0.55), true), stubble: on(skin.clone().lerp(hair.clone().lerp(ink.color, 0.4), dark ? 0.6 : 0.42), true),
+    }, head, f);
+  }
+  FACES.delete(key);
+  FACES.set(key, g);
+  if (FACES.size > FACES_KEPT) FACES.delete(FACES.keys().next().value);
+  return g;
+}
 let faceMorphs = true;
 export function setFaceMorphs(on) { faceMorphs = !!on; }
 const BLINK = MORPHS.indexOf('blink');
@@ -322,7 +342,10 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   root.name = 'character';
   const body = new THREE.Group();
   const hips = new THREE.Group();
-  hips.position.y = HIP_Y;
+  // Height is all in the legs, so a pose's hands and head meet the same way at any height, and everyone
+  // sits alike.
+  const rise = look.face.tall * TALL_STEP;
+  hips.position.y = HIP_Y + rise;
   root.add(body);
   body.add(hips);
 
@@ -331,7 +354,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     pivot.position.set(sx * 0.075 * (0.85 + build * 0.12), 0, 0);
     const leg = wardrobe ? E(wardrobe.leg === 'cargo' ? `cargo_${sx < 0 ? 'l' : 'r'}` : wardrobe.leg) : P('leg');
     const shoe = P('shoe');
-    shoe.position.y = SHOE_LIFT - LEG_L;
+    leg.scale.y = 1 + rise / LEG_L;
+    shoe.position.y = SHOE_LIFT - LEG_L - rise;
     pivot.add(leg, shoe);
     hips.add(pivot);
     pivot.userData.parts = [leg, shoe];
@@ -415,6 +439,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   if (CHEEK_FLUSH) headGroup.add(cheeks.group);
   // A hat replaces the hair; drawing both makes them fight through each other.
   if (!hat) { const h = P(hairPart); headGroup.add(h); headParts.push(h); }
+  if (BEARD_PARTS.has(look.face.beard)) { const b = P(`beard_${look.face.beard}`); headGroup.add(b); headParts.push(b); }
   if (acc !== 'none') {
     const a = P(`acc_${acc}`);
     // Hats take a colour picked from the person's look, so a row of cap wearers are not clones.
@@ -491,20 +516,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   baked.push(bakeParts(headParts, headGroup, bm, tintable));
   for (const a of arms) baked.push(bakeParts(a.parts, a.shoulder, bm, tintable));
   ['legL', 'legR', 'torso', 'head', 'armL', 'armR'].forEach((n, i) => { if (baked[i]) baked[i].userData.part = n; });
-  // The face: one mesh on the head, its expression blended from morph targets (face.js), or with
-  // morphs off a baked copy per settled expression. The geometry is shared; the per-person tint
-  // lives on the material.
-  const skinSrgb = own.skin.color.clone().convertLinearToSRGB();
-  const faceVariant = 0.2126 * skinSrgb.r + 0.7152 * skinSrgb.g + 0.0722 * skinSrgb.b < DARK_SKIN_LUMA ? 'dark' : 'light';
-  if (!FACE_GEOS.has(faceVariant) && tpl) {
-    const src = (o) => { const m = o.isMesh ? o.material : o.children.find((c) => c.isMesh)?.material; return { color: m?.color ?? new THREE.Color(0.1, 0.1, 0.1), roughness: m?.roughness, metalness: m?.metalness, tint: m ? tintable(m) : false }; };
-    const ink = src(eyes);
-    const g = createFaceGeometry({ ink, shine: src(shine), iris: { ...ink, color: FACE_IRIS }, mouth: faceVariant === 'dark' ? { ...ink, color: FACE_MOUTH_DARK } : ink }, headParts[0].isMesh ? headParts[0] : null);
-    g.userData.shared = true;
-    FACE_GEOS.set(faceVariant, g);
-  }
-  const FACE_GEO = FACE_GEOS.get(faceVariant) ?? null;
-  const faceMesh = new THREE.Mesh(FACE_GEO ?? new THREE.BufferGeometry(), bm);
+  // The face: one mesh on the head, its expression blended on the processor (face.js). The per-person
+  // tint lives on the material.
+  const src = (o) => { const m = o.isMesh ? o.material : o.children.find((c) => c.isMesh)?.material; return { color: m?.color ?? new THREE.Color(0.1, 0.1, 0.1), roughness: m?.roughness, metalness: m?.metalness, tint: m ? tintable(m) : false }; };
+  const FACE_GEO = tpl ? faceFor(look, base.skin, base.hair, src(eyes), src(shine), headParts[0].isMesh ? headParts[0] : null) : null;
+  const faceMesh = new THREE.Mesh(FACE_GEO ? bakeFace(FACE_GEO, faceWeights('ok')) : new THREE.BufferGeometry(), bm);
   faceMesh.name = 'baked';
   faceMesh.receiveShadow = true;
   faceMesh.userData.noAO = true;
@@ -517,7 +533,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let faceExpr = null;      // { name, t: seconds left, blend }
   let faceLook = null;      // { target: Object3D | Vector3, t: seconds left }
   let faceTalk = 0;         // mouth opening for speech, 0..1
-  let faceShown = null;     // the baked key on show with morphs off
+  const faceDrawn = faceWeights('ok');                // the weights its points were last written with
   const _look = new THREE.Vector3(), _lookHead = new THREE.Vector3();
   function faceName() {
     if (anim === 'facepalm' || anim === 'facepalmsit') return 'burnout';
@@ -539,34 +555,22 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       faceWant[LOOK_DOWN] = Math.max(0, Math.min(1, -pitch / 0.5));
     }
     faceWant[TALK] = Math.max(faceWant[TALK], faceTalk);
-    // Morphs only while the face moves (blending, following a target, talking); a settled face
-    // shows its baked copy, which draws without the morph cost.
-    let moving = false;
-    if (faceMorphs) {
+    // Blends over time, or with morphs off (Low quality) shows each expression whole.
+    if (!faceMorphs) faceW.set(faceWant);
+    else {
       const k = 1 - Math.exp(-dt / Math.max(0.02, faceExpr?.blend ?? FACE_BLEND_S) * 3);
       // A blink shuts and reopens in one step, eye shapes with it, so a short blink closes every face fully.
       const snapEyes = closed || eyesShut;
       eyesShut = closed;
       for (let i = 0; i < faceW.length; i++) {
         faceW[i] += (faceWant[i] - faceW[i]) * (i === BLINK || (snapEyes && EYE_IDX.has(i)) ? 1 : k);
-        if (Math.abs(faceWant[i] - faceW[i]) > 0.01) moving = true;
+        if (Math.abs(faceWant[i] - faceW[i]) < 0.01) faceW[i] = faceWant[i];
       }
-      moving ||= !!faceLook || faceTalk > 0;
     }
-    if (moving) {
-      if (faceMesh.geometry !== FACE_GEO) { faceMesh.geometry = FACE_GEO; faceMesh.updateMorphTargets(); faceShown = null; }
-      const inf = faceMesh.morphTargetInfluences;
-      for (let i = 0; i < faceW.length; i++) inf[i] = faceW[i];
-    } else {
-      const key = `${faceVariant}:${name}${closed ? ':closed' : ''}`;
-      if (key !== faceShown) {
-        let g = FACE_BAKED.get(key);
-        if (!g) { g = bakeFace(FACE_GEO, faceWant); FACE_BAKED.set(key, g); }
-        faceMesh.geometry = g;
-        faceShown = key;
-      }
-      faceW.set(faceWant);
-    }
+    // The points are written only when the face has changed since they last were.
+    let moved = false;
+    for (let i = 0; i < faceW.length && !moved; i++) moved = faceW[i] !== faceDrawn[i];
+    if (moved) { poseFace(faceMesh.geometry, FACE_GEO, faceW); faceDrawn.set(faceW); }
   }
   // Shows an expression for `hold` seconds (Infinity: until cleared with express(null)), blending
   // in and out over `blend` seconds. A name that isn't in EXPRESSIONS clears it.
@@ -1306,6 +1310,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     for (const key in cur) cur[key] += (tgt[key] - cur[key]) * k;
 
     body.scale.set(1 / Math.sqrt(cur.squash), cur.squash, 1 / Math.sqrt(cur.squash));
+    const up = HIP_Y + (SEATED.has(anim) || LYING.has(anim) ? 0 : rise);
+    hips.position.y += (up - hips.position.y) * k;
     // The chin comes down a little to look at a screen, under a rig clip as well.
     const chin = (anim === 'typing' ? CHIN_TYPE : CHIN_UP) + neck.rotation.x;
     if (Math.abs(chin) > 1e-4) { neck.rotation.x -= chin * Math.min(1, dt * 8); neck.updateMatrix(); }

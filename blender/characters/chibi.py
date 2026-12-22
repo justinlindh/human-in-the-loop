@@ -2,7 +2,7 @@
 object whose origin is its pivot, so the game assembles and animates them with plain transforms:
 
   head (neck pivot at origin, head centre at z = HC), eyes, eye_shine, mouth_smile, mouth_flat,
-  mouth_frown, blush, hair_0..12, hair_6_hp, acc_glasses, acc_headphones, acc_beanie, acc_cap
+  mouth_frown, blush, hair_0..12, hair_6_hp, beard_moustache, _goatee, _short, _full, acc_glasses, acc_headphones, acc_beanie, acc_cap
   torso_0..2 (waist pivot), lanyard, badge
   role_engineer (hood), role_engineer_tucked, role_designer (scarf), role_marketer (blazer),
   role_support (headset), role_security (vest), role_sales (jacket and gold tie)
@@ -356,8 +356,55 @@ if want('hair_6'):
 if want('hair_6_hp'):
     curls('hair_6_hp', pressed=True)
 
+# ---------------------------------------------------------------- facial hair
+# The mouth is drawn by the game (face.js), and at its widest it reaches this far from its centre.
+MOUTH = (0.0, -0.086, 0.06, 0.034)            # x, z, half-width, half-height
+
+
+def moustache(F, w=1.0, k=0.004):
+    for sx in (-1, 1):
+        pts = [at_face(sx * x, z, 0.006) for x, z in ((0.002, -0.046), (0.03, -0.047), (0.06, -0.058), (0.078 * w, -0.08))]
+        F.add(tube([tuple(p) for p in pts], [0.009, 0.0125, 0.0105, 0.004], 0.004), k)
+
+
+def beard(name, tris, cheek, thick, long=0.0, narrow=None):
+    """Hair over the jaw: `cheek` is its upper edge by degrees round from the front, `thick` its depth
+    at the cheek and the chin, `long` how far it hangs below the chin."""
+    F = Field((-0.26, -0.27, -0.29), (0.26, 0.08, 0.03), 0.0042)
+    az, top = zip(*cheek)
+
+    def jaw(p):
+        a = np.degrees(np.abs(np.arctan2(p[..., 0], -p[..., 1])))
+        down = np.clip((-0.07 - p[..., 2]) / 0.1, 0, 1)
+        locks = 0.003 * np.cos(np.radians(a) * 17) * down
+        d = smax(skull_d(p) - (thick[0] + (thick[1] - thick[0]) * down + locks), p[..., 2] - np.interp(a, az, top).astype(np.float32), 0.014)
+        d = smax(d, (a - az[-1]) * 0.0035, 0.01)
+        return d if narrow is None else smax(d, np.abs(p[..., 0]) - narrow, 0.014)
+    F.add(jaw)
+    if long:
+        F.add(ellipsoid((0, -0.135, -0.165 - long * 0.4), (0.088, 0.062, 0.05 + long * 0.6), rot(-10, 0, 0)), 0.03)
+    x, z, w, h = MOUTH
+    F.cut(lambda p: (np.sqrt(((p[..., 0] - x) / w) ** 2 + ((p[..., 2] - z) / h) ** 2) - 1) * h, 0.008)
+    if narrow is None:
+        moustache(F)
+    F.cut(lambda p: skull_d(p) + 0.01, 0.0)
+    at_head(F.mesh(name, tris, HAIR, soft=1.0))
+
+
+if want('beard_moustache'):
+    F = Field((-0.12, -0.26, -0.13), (0.12, -0.08, 0.0), 0.003)
+    moustache(F, 1.08)
+    F.cut(lambda p: skull_d(p) + 0.008, 0.0)
+    at_head(F.mesh('beard_moustache', 260, HAIR))
+if want('beard_goatee'):
+    beard('beard_goatee', 260, [(0, -0.1), (180, -0.1)], (0.012, 0.024), narrow=0.048)
+if want('beard_short'):
+    beard('beard_short', 620, [(0, -0.05), (20, -0.052), (34, -0.066), (58, -0.06), (76, -0.03), (90, 0.01)], (0.008, 0.016))
+if want('beard_full'):
+    beard('beard_full', 800, [(0, -0.046), (20, -0.048), (34, -0.056), (58, -0.045), (76, -0.015), (92, 0.02)], (0.014, 0.034), long=0.05)
+
 # ---------------------------------------------------------------- body
-BODY = ((-0.25, -0.22, -0.06), (0.25, 0.24, T + 0.12))
+BODY =((-0.25, -0.22, -0.06), (0.25, 0.24, T + 0.12))
 for i in range(3):
     if want(f'torso_{i}'):
         F = Field(*BODY, 0.0045)
@@ -582,9 +629,6 @@ if want('acc_cap'):
 
 # ---------------------------------------------------------------- parts the game only reads positions from
 if want('eyes'):
-    def at_face(x, z, out):
-        d = V(x, -0.2, z)
-        return on_head(d / np.linalg.norm(d), out)
     es, sh = [], []
     for sx in (-1, 1):
         c = at_face(sx * EX, EZ, -0.003)
@@ -604,7 +648,7 @@ if want('eyes'):
 if ONLY is None:
     require_parts(['head', 'eyes', 'eye_shine', 'mouth_smile', 'mouth_flat', 'mouth_frown', 'blush',
                    *[f'hair_{i}' for i in range(13)], 'hair_6_hp', 'acc_glasses', 'acc_headphones', 'acc_beanie', 'acc_cap',
-                   'torso_0', 'torso_1', 'torso_2', 'lanyard', 'badge', 'arm', 'hand', 'leg', 'shoe', 'mug',
+                   *[f'beard_{b}' for b in ('moustache', 'goatee', 'short', 'full')], 'torso_0', 'torso_1', 'torso_2', 'lanyard', 'badge', 'arm', 'hand', 'leg', 'shoe', 'mug',
                    *[f'role_{r}' for r in ('engineer', 'designer', 'marketer', 'support', 'security', 'sales')],
                    'role_engineer_tucked'])
 # The budget covers the whole kit; a character draws one part per slot (one hair, one role garment),

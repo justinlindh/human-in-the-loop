@@ -8,13 +8,16 @@ import * as THREE from 'three';
 // front view, matching the head part), dz up from the head centre, out off the head surface.
 // A point maps to head space as (x, HEAD_C + dz, surface z + out); the head faces +z.
 //
-// createFaceGeometry(colors, head?) -> BufferGeometry with morphAttributes.position, in MORPHS order.
-//   colors: { ink: { color, roughness, metalness, tint }, shine: { ... }, iris?: { ... }, mouth?: { ... } }
-//   (the mouth and iris take ink's colour unless given their own)
+// createFaceGeometry(colors, head?, type?) -> BufferGeometry with morphAttributes.position, in MORPHS
+//   order: the shapes a face blends between. It is not drawn itself.
+//   colors: { ink: { color, roughness, metalness, tint }, shine: { ... }, and the iris, mouth, brow, skin,
+//   mark, mole, blush and stubble the same way } (any left out takes ink's colour)
 //   head: the head part's mesh, whose front the face is laid on.
+//   type: { eyes, brow, age, marks, beard, side }, as look.js picks them; side 1 or -1 places a mole.
 // EXPRESSIONS: name -> { morph: weight }. MORPHS: the morph target names.
 // faceWeights(name, out?) -> Float32Array of MORPHS.length weights for an expression.
-// bakeFace(geometry, weights) -> a static copy with those weights applied (Low quality).
+// bakeFace(geometry, weights) -> a copy to draw, with those weights applied and no morph targets.
+// poseFace(drawn, geometry, weights) moves such a copy to other weights.
 // faceMetrics(geometry, weights) -> { shine, mouthCorner, mouthOpen, browTilt, browLift, lidGap, gazeX, gazeY },
 //   the measures checks use, in metres (browTilt: inner end above the outer end, positive is sad).
 
@@ -116,6 +119,29 @@ function surfNormal(x, y, z, out) {
   return out.set(x / (a * a), (y - HEAD_C) / (b * b), z / (c * c)).normalize();
 }
 
+// What makes one face not another (look.js picks them). Eyes: width and height against the plain eye,
+// the height of the upper half on its own, how far the outer corner rises, and the lid line's weight.
+const EYE_TYPES = {
+  round: {}, wide: { w: 1.16, h: 0.98 }, narrow: { w: 1.1, h: 0.86, top: 0.8, lid: 0.8 },
+  tall: { w: 0.86, h: 1.1, lid: 1.5 }, soft: { w: 1.02, h: 0.96, tilt: -0.24, lid: 1.15 }, keen: { w: 1.08, h: 0.88, tilt: 0.28, lid: 1.8 },
+};
+const BROW_TYPES = {
+  plain: {}, fine: { h: 0.55, len: 0.94 }, heavy: { h: 1.75, len: 1.06 }, arched: { h: 0.9, arch: 2.3, lift: 0.003 }, flat: { h: 1.25, arch: -0.2, lift: -0.003 },
+};
+// Young eyes are larger and sit lower on the face; older ones are a little smaller under fuller brows.
+const AGE_TYPES = { young: { eye: 1.1, drop: 0.009, gap: 0.002, brow: 0.8 }, adult: {}, older: { eye: 0.88, drop: -0.002, brow: 1.25, lines: true } };
+let V = null;                             // the face being built
+function faceType({ eyes = 'round', brow = 'plain', age = 'adult', marks = 'none', beard = 'none', side = 1 } = {}) {
+  const e = { w: 1, h: 1, top: 1, tilt: 0, lid: 1, ...EYE_TYPES[eyes] }, b = { h: 1, arch: 1, len: 1, lift: 0, ...BROW_TYPES[brow] };
+  const a = { eye: 1, drop: 0, gap: 0, brow: 1, lines: false, ...AGE_TYPES[age] };
+  return { ...e, w: e.w * a.eye, h: e.h * a.eye, drop: a.drop, gap: a.gap, lines: a.lines, brow: { ...b, h: b.h * a.brow }, marks, stubble: beard === 'stubble', side };
+}
+// Moves a point of the plain eye to where this face's eye has it.
+function eyeType(s, [x, z, out]) {
+  const dx = (x - s * EX) * V.w, dz = (z - EZ) * V.h * (z > EZ ? V.top : 1);
+  return [s * (EX + V.gap) + dx, EZ - V.drop + dz + V.tilt * s * dx, out];
+}
+
 // Each feature returns its vertices' face-plane points for a given single morph (null: basis),
 // as [x, dz, out] triples, and its triangles; every call returns the same count in the same order.
 // eyeAt gives a point of the eye by its share of the way out to the rim and its angle; the lid line
@@ -160,7 +186,7 @@ function lid(s, m) {
     const u = i / (LID_N - 1), th = Math.PI * (LID.inner + (LID.outer - LID.inner) * u);   // from the inner corner to the outer
     const a = s > 0 ? Math.PI - th : th;
     // Three points across, each clear of the skin, or its facets show through the line.
-    const edge = 1 + LID.w * (0.15 + 0.85 * u) * Math.min(1, 6 * (1 - u) + 0.35);
+    const edge = 1 + LID.w * V.lid * (0.15 + 0.85 * u) * Math.min(1, 6 * (1 - u) + 0.35);
     pts.push(at(edge, a, 0.002), at((edge + 0.86) / 2, a, 0.0035), at(0.86, a, 0.004));
   }
   return pts;
@@ -213,12 +239,13 @@ function brow(s, m) {
   const pts = [];
   for (let i = 0; i < BROW_N; i++) {
     const u = i / (BROW_N - 1);   // 0 inner, 1 outer
-    let x = s * (BROW.inner + (BROW.outer - BROW.inner) * u), z = BROW.z + 0.008 * Math.sin(u * Math.PI);
+    const x = s * (BROW.inner + (BROW.outer - BROW.inner) * V.brow.len * u);
+    let z = BROW.z + V.brow.lift + 0.008 * V.brow.arch * Math.sin(u * Math.PI);
     if (m === 'browUp') z += 0.014;
     if (m === 'browAngry') z += -0.013 * (1 - u) + 0.005 * u;
     if (m === 'browSad') z += 0.013 * (1 - u) - 0.006 * u;
     if (m === 'browSkew') z += s < 0 ? 0.013 : -0.004;
-    const h = BROW.h * (1 - 0.35 * u);
+    const h = BROW.h * V.brow.h * (1 - 0.35 * u);
     pts.push([x, z + h, 0.004], [x, z - h, 0.004]);
   }
   return pts;
@@ -251,17 +278,67 @@ function mouth(m) {
   return pts;
 }
 
-// Every feature in mesh order: its point function and triangles, and which colour it takes.
+// A round spot: its centre, then its rim. `soft` spots fade from their colour to the skin at the rim.
+const SPOT_N = 8;
+const spot = (x, z, r, rz = r, out = 0.0022) => [[x, z, out], ...Array.from({ length: SPOT_N }, (_, i) => {
+  const th = (i / SPOT_N) * Math.PI * 2;
+  return [x + r * Math.cos(th), z + rz * Math.sin(th), out];
+})];
+const fades = (n) => Array.from({ length: n }, (_, i) => (i ? 0 : 1));
+// A thin tapering line through three points.
+function crease(a, b, c, w = 0.0026) {
+  const pts = [], n = 6;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, k = 1 - t, h = w * Math.sin(Math.PI * (0.12 + 0.76 * t));
+    const x = k * k * a[0] + 2 * k * t * b[0] + t * t * c[0], z = k * k * a[1] + 2 * k * t * b[1] + t * t * c[1];
+    const dx = 2 * k * (b[0] - a[0]) + 2 * t * (c[0] - b[0]), dz = 2 * k * (b[1] - a[1]) + 2 * t * (c[1] - b[1]), l = Math.hypot(dx, dz);
+    pts.push([x - (dz / l) * h, z + (dx / l) * h, 0.0024], [x + (dz / l) * h, z - (dx / l) * h, 0.0024]);
+  }
+  return pts;
+}
+const creaseTris = (b) => stripTris(b, 7, false);
+const FRECKLES = [[0.052, -0.05], [0.07, -0.063], [0.088, -0.052], [0.106, -0.066], [0.124, -0.054], [0.014, -0.037]];
+// A day's beard: a patch round the jaw that fades out up the cheeks and under the chin.
+const STUBBLE = { x: 13, z: 6 };
+function stubble() {
+  const pts = [], fade = [];
+  for (let j = 0; j < STUBBLE.z; j++) for (let i = 0; i < STUBBLE.x; i++) {
+    const t = (i / (STUBBLE.x - 1)) * 2 - 1, u = j / (STUBBLE.z - 1);
+    const top = -0.05 - 0.012 * (1 - Math.abs(t)), low = -0.172 + 0.055 * t * t;
+    pts.push([t * 0.165, top + (low - top) * u, 0.0016]);
+    fade.push(Math.min(1, 2.6 * u) * Math.min(1, 3 * (1 - u)) * Math.min(1, 2.4 * (1 - Math.abs(t))));
+  }
+  return { pts, fade };
+}
+function stubbleTris(base) {
+  const t = [], n = STUBBLE.x;
+  for (let j = 0; j < STUBBLE.z - 1; j++) for (let i = 0; i < n - 1; i++) { const a = base + j * n + i; t.push([a, a + n, a + 1], [a + 1, a + n, a + n + 1]); }
+  return t;
+}
+
+// Every feature in mesh order: its point function and triangles, and which colour it takes (`fade`:
+// how much of that colour each vertex has against the skin's). Parts of an eye name its side.
 function features() {
   const list = [];
-  for (const s of [-1, 1]) list.push({ pts: (m) => eye(s, m), tris: eyeTris, color: 'ink', id: `eye${s}` });
-  for (const s of [-1, 1]) {
-    list.push({ pts: (m) => iris(s, m), tris: (b) => stripTris(b, IRIS_N, true), color: 'iris', id: `iris${s}` });
-    list.push({ pts: (m) => glint(s, m), tris: shineTris, color: 'shine', id: `glint${s}` });
-    list.push({ pts: (m) => lid(s, m), tris: (b) => lidTris(b, s < 0), color: 'ink', id: `lid${s}` });
+  const still = (id, color, pts, tris, fade) => list.push({ pts: () => pts, tris, color, id, fade });
+  if (V.stubble) { const { pts, fade } = stubble(); still('stubble', 'stubble', pts, stubbleTris, fade); }
+  if (V.marks === 'blush') for (const s of [-1, 1]) still(`blush${s}`, 'blush', spot(s * 0.128, -0.06, 0.04, 0.027, 0.0018), shineTris, fades(SPOT_N + 1));
+  if (V.marks === 'freckles') for (const s of [-1, 1]) FRECKLES.forEach(([x, z], i) => still(`freckle${s}${i}`, 'mark', spot(s * x, z, 0.0048), shineTris));
+  if (V.marks === 'mole') still('mole', 'mole', spot(V.side * 0.074, -0.062, 0.0066), shineTris);
+  if (V.lines) for (const s of [-1, 1]) {
+    still(`smileLine${s}`, 'mark', crease([s * 0.05, -0.038], [s * 0.076, -0.056], [s * 0.074, -0.094], 0.0032), creaseTris);
+    still(`eyeLine${s}`, 'mark', crease([s * (EX - 0.03), -0.062], [s * EX, -0.076], [s * (EX + 0.034), -0.058], 0.0026), creaseTris);
+    still(`crowA${s}`, 'mark', crease([s * 0.142, 0.012], [s * 0.156, 0.018], [s * 0.168, 0.03]), creaseTris);
+    still(`crowB${s}`, 'mark', crease([s * 0.142, -0.006], [s * 0.156, -0.01], [s * 0.168, -0.02]), creaseTris);
   }
-  for (const s of [-1, 1]) list.push({ pts: (m) => shine(s, m), tris: shineTris, color: 'shine', id: `shine${s}` });
-  for (const s of [-1, 1]) list.push({ pts: (m) => brow(s, m), tris: (b) => stripTris(b, BROW_N, s < 0), color: 'ink', id: `brow${s}` });
+  for (const s of [-1, 1]) list.push({ eye: s, pts: (m) => eye(s, m), tris: eyeTris, color: 'ink', id: `eye${s}` });
+  for (const s of [-1, 1]) {
+    list.push({ eye: s, pts: (m) => iris(s, m), tris: (b) => stripTris(b, IRIS_N, true), color: 'iris', id: `iris${s}` });
+    list.push({ eye: s, pts: (m) => glint(s, m), tris: shineTris, color: 'shine', id: `glint${s}` });
+    list.push({ eye: s, pts: (m) => lid(s, m), tris: (b) => lidTris(b, s < 0), color: 'ink', id: `lid${s}` });
+  }
+  for (const s of [-1, 1]) list.push({ eye: s, pts: (m) => shine(s, m), tris: shineTris, color: 'shine', id: `shine${s}` });
+  for (const s of [-1, 1]) list.push({ pts: (m) => brow(s, m), tris: (b) => stripTris(b, BROW_N, s < 0), color: 'brow', id: `brow${s}` });
   list.push({ pts: (m) => mouth(m), tris: (b) => stripTris(b, MOUTH_N, false), color: 'mouth', id: 'mouth' });
   return list;
 }
@@ -275,9 +352,17 @@ const toHead = ([x, dz, out], n = new THREE.Vector3()) => {
 // Which vertex ranges belong to which feature, for the checks.
 let RANGES = null;
 
-export function createFaceGeometry(colors, head = null) {
-  front = head ? readFront(head) : null;
-  const feats = features();
+const fronts = new WeakMap();             // head geometry -> its depth grid
+function frontOf(head) {
+  if (!fronts.has(head.geometry)) fronts.set(head.geometry, readFront(head));
+  return fronts.get(head.geometry);
+}
+
+export function createFaceGeometry(colors, head = null, type = {}) {
+  front = head ? frontOf(head) : null;
+  V = faceType(type);
+  const mixed = new THREE.Color();
+  const feats = features().map((f) => (f.eye ? { ...f, pts: (m) => f.pts(m).map((p) => eyeType(f.eye, p)) } : f));
   const pos = [], nor = [], col = [], surf = [], idx = [];
   const morph = MORPHS.map(() => []);
   const n = new THREE.Vector3();
@@ -286,12 +371,14 @@ export function createFaceGeometry(colors, head = null) {
     const base = pos.length / 3, basis = f.pts(null);
     RANGES[f.id] = [base, base + basis.length];
     const c = colors[f.color] ?? colors.ink;
-    for (const p of basis) {
+    basis.forEach((p, i) => {
       const h = toHead(p, n);
       pos.push(...h); nor.push(n.x, n.y, n.z);
-      col.push(c.color.r, c.color.g, c.color.b);
+      mixed.copy(c.color);
+      if (f.fade && colors.skin) mixed.lerp(colors.skin.color, 1 - f.fade[i]);
+      col.push(mixed.r, mixed.g, mixed.b);
       surf.push(c.roughness ?? 0.8, c.metalness ?? 0, c.tint ? 1 : 0);
-    }
+    });
     MORPHS.forEach((m, k) => {
       const pm = f.pts(m);
       for (let i = 0; i < pm.length; i++) {
@@ -329,24 +416,28 @@ export function closeEyes(w) {
   return w;
 }
 
-// Positions with the morphs applied, as a new array.
-function applied(geo, w) {
-  const p = geo.attributes.position.array, out = new Float32Array(p);
+// Positions with the morphs applied, into `out`.
+function applied(geo, w, out = new Float32Array(geo.attributes.position.array.length)) {
+  out.set(geo.attributes.position.array);
   geo.morphAttributes.position.forEach((a, k) => {
-    if (!w[k]) return;
-    for (let i = 0; i < out.length; i++) out[i] += a.array[i] * w[k];
+    const d = a.array, v = w[k];
+    if (v) for (let i = 0; i < out.length; i++) out[i] += d[i] * v;
   });
   return out;
 }
 
 export function bakeFace(geo, w) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(applied(geo, w), 3));
-  for (const k of ['normal', 'color', 'aSurf']) g.setAttribute(k, geo.attributes[k]);
-  g.setIndex(geo.index);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(applied(geo, w), 3).setUsage(THREE.DynamicDrawUsage));
+  for (const k of ['normal', 'color', 'aSurf']) g.setAttribute(k, geo.attributes[k].clone());
+  g.setIndex(geo.index.clone());
   g.computeBoundingSphere();
-  g.userData.shared = true;
+  g.boundingSphere.radius += 0.02;           // room for the features to move
   return g;
+}
+export function poseFace(drawn, geo, w) {
+  applied(geo, w, drawn.attributes.position.array);
+  drawn.attributes.position.needsUpdate = true;
 }
 
 export function faceMetrics(geo, w) {

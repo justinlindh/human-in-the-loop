@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { characterLook, PRINTS } from './look.js';
+import { characterLook, PRINTS, EYES, BROWS, BEARDS, MARKS, AGES } from './look.js';
 import { DESIGNS } from './prints.js';
 import { ROLE_COLORS } from './palette.js';
 
@@ -67,5 +67,29 @@ describe('characterLook', () => {
       expect(new Set(prints.filter(Boolean))).toEqual(new Set(PRINTS[role]));
     }
     for (const list of Object.values(PRINTS)) for (const d of list) expect(DESIGNS[d], d).toBeTypeOf('function');
+  });
+
+  const share = (list, ok) => list.filter(ok).length / list.length;
+  it('gives every kind of face to someone, the same one each time', () => {
+    const faces = looks.map((a) => characterLook(a, 'designer').face);
+    for (const [key, all] of [['eyes', EYES], ['brow', BROWS], ['beard', BEARDS], ['marks', MARKS], ['age', AGES]]) {
+      expect(new Set(faces.map((f) => f[key])), key).toEqual(new Set(all));
+      for (const v of all) expect([key, v, share(faces, (f) => f[key] === v) < 0.8]).toEqual([key, v, true]);
+    }
+    expect(looks.map((a) => characterLook(a, 'designer').face)).toEqual(faces);
+    expect(new Set(faces.map((f) => f.tall))).toEqual(new Set([-2, -1, 0, 1, 2]));
+  });
+  it('ties no feature to a role, a skin or a build', () => {
+    for (const a of looks.slice(0, 80)) {
+      const own = characterLook(a, 'designer').face;
+      for (const role of Object.keys(ROLE_COLORS)) expect(characterLook(a, role).face).toEqual(own);
+      for (const build of [0, 2]) expect(characterLook({ ...a, build }, 'designer').face).toEqual(own);
+    }
+    const bySkin = [0, 1, 2, 3, 4, 5].map((skin) => share(looks.map((a) => characterLook({ ...a, skin }, 'designer').face), (f) => f.beard !== 'none'));
+    for (const s of bySkin) { expect(s).toBeGreaterThan(0.18); expect(s).toBeLessThan(0.38); }
+  });
+  it('takes any feature an appearance names', () => {
+    const f = characterLook({ ...base, face: { eyes: 'keen', beard: 'full', age: 'older', tall: 2 } }, 'sales').face;
+    expect([f.eyes, f.beard, f.age, f.tall]).toEqual(['keen', 'full', 'older', 2]);
   });
 });
