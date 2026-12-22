@@ -23,6 +23,8 @@ const CHARACTER = {
 };
 
 const INK = '#2a2630', GREY = '#6b5f52', GREY_DARK_THEME = '#d8c9b4', BLUE = '#4f8cff', GREEN = '#34c38f', CREAM = '#fbf5ea';
+// The ring: yellow, which in the interface means a human is needed. The darker edge holds it on cream.
+const LOOP = '#ffc145', LOOP_EDGE = '#6e4a0c';
 const font = readFileSync(resolve(HERE, 'fredoka-latin.woff2')).toString('base64');
 
 const H = await startHarness({ gpu: wantGpu() });
@@ -41,7 +43,8 @@ const [ax, ay] = pt(-78), [bx, by] = pt(38);
 const artH = 196, artW = (artH * art.width) / art.height;
 const mark = `<g id="mark">
     <clipPath id="inring"><circle cx="${CX}" cy="${CY}" r="${R - 12}"/><rect x="0" y="0" width="${CX * 2 + R}" height="${CY + 45}"/></clipPath>
-    <path d="M ${ax} ${ay} A ${R} ${R} 0 1 0 ${bx} ${by}" fill="none" stroke="${BLUE}" stroke-width="26" stroke-linecap="round"/>
+    <path d="M ${ax} ${ay} A ${R} ${R} 0 1 0 ${bx} ${by}" fill="none" stroke="${LOOP_EDGE}" stroke-width="27" stroke-linecap="round"/>
+    <path d="M ${ax} ${ay} A ${R} ${R} 0 1 0 ${bx} ${by}" fill="none" stroke="${LOOP}" stroke-width="23.5" stroke-linecap="round"/>
     <image href="${art.url}" x="${(CX - artW * 0.42).toFixed(1)}" y="${CY - 94}" width="${artW.toFixed(1)}" height="${artH}" clip-path="url(#inring)"/>
     <g transform="translate(212 74) rotate(-6)">
       <rect x="-34" y="-34" width="68" height="68" rx="14" fill="${GREEN}" stroke="${INK}" stroke-width="7"/>
