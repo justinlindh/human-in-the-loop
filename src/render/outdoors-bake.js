@@ -414,53 +414,76 @@ export function createSunMap() {
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   const mat = new THREE.ShaderMaterial({ name: 'outdoors_caster', side: THREE.DoubleSide, vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }' });
   const box = new THREE.Box3(), dir = new THREE.Vector3(), mid = new THREE.Vector3(), corner = new THREE.Vector3();
-  let rt = null, size = 0, key = '', casters = [];
-  function resize(n) {
-    if (n === size) return;
-    rt?.depthTexture.dispose(); rt?.dispose();
-    size = n;
-    const depth = new THREE.DepthTexture(n, n, THREE.UnsignedIntType);
+  // `maps`: the one in use, and with a `share` a second that the next is drawn into over several frames.
+  let maps = [], size = 0, share = Infinity, sunKey = '', shownKey = '', casters = [], left = null;
+  function target(n) {
+    const depth = new THREE.DepthTexture(n, n, THREE.UnsignedShortType);
     depth.compareFunction = THREE.LessEqualCompare;
     depth.minFilter = depth.magFilter = THREE.LinearFilter;
-    rt = new THREE.WebGLRenderTarget(n, n, { depthTexture: depth, generateMipmaps: false });
-    OUT.uSunMap.value = depth;
+    return new THREE.WebGLRenderTarget(n, n, { depthTexture: depth, generateMipmaps: false });
+  }
+  function resize(n, count) {
+    if (n === size && count === maps.length) return;
+    for (const m of maps) { m.depthTexture.dispose(); m.dispose(); }
+    size = n;
+    maps = Array.from({ length: count }, () => target(n));
     OUT.uTexel.value = 1 / n;
   }
-  function clear() { for (const c of casters) scene.remove(c.mesh); casters = []; key = ''; }
+  function clear() { for (const c of casters) scene.remove(c.mesh); casters = []; sunKey = shownKey = ''; left = null; }
+
+  // Draws casters off the front of `left`, about `most` triangles of them, and says whether it is done.
+  function draw(renderer, into, first, most) {
+    for (const c of casters) c.mesh.visible = false;
+    for (let n = 0; left.length && n < most;) { const c = left.shift(); c.mesh.visible = true; n += c.tris; }
+    const was = renderer.getRenderTarget(), auto = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(into);
+    if (first) renderer.clear();
+    renderer.render(scene, cam);
+    renderer.setRenderTarget(was);
+    renderer.autoClear = auto;
+    if (left.length) return false;
+    left = null;
+    return true;
+  }
+
   return {
     clear,
     // list: [{ geometry, of }]; the caster shows and hides with the scene object `of`, when it has one.
-    set(list, bounds, n) {
+    // most: the triangles to draw in one frame when only the sun has moved.
+    set(list, bounds, n, most = Infinity) {
       clear();
-      casters = list.map(({ geometry, of }) => ({ mesh: new THREE.Mesh(geometry, mat), of }));
+      share = most;
+      casters = list.map(({ geometry, of }) => ({ mesh: new THREE.Mesh(geometry, mat), of, tris: (geometry.index ?? geometry.attributes.position).count / 3 }));
       for (const c of casters) { c.mesh.frustumCulled = false; scene.add(c.mesh); }
       box.copy(bounds);
-      resize(n);
+      resize(n, most < Infinity ? 2 : 1);
     },
     update(renderer, sunDir) {
-      if (!rt || !renderer || !casters.length) return;
-      const shown = (c) => !c.of || c.of.visible;
-      const k = `${sunDir.toArray().map((v) => v.toFixed(2))}|${casters.map((c) => Number(shown(c))).join('')}`;
-      if (k === key) return;
-      key = k;
-      for (const c of casters) c.mesh.visible = shown(c);
-      box.getCenter(mid);
-      cam.position.copy(mid).addScaledVector(dir.copy(sunDir).normalize(), 90);
-      cam.lookAt(mid);
-      cam.updateMatrixWorld();
-      let x = 0, y = 0;
-      for (let i = 0; i < 8; i++) {
-        corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(cam.matrixWorldInverse);
-        x = Math.max(x, Math.abs(corner.x)); y = Math.max(y, Math.abs(corner.y));
-      }
-      cam.left = -x; cam.right = x; cam.top = y; cam.bottom = -y;
-      cam.updateProjectionMatrix();
+      if (!maps.length || !renderer || !casters.length) return;
+      const shown = casters.filter((c) => !c.of || c.of.visible), sun = sunDir.toArray().map((v) => v.toFixed(2)).join(), who = shown.map((c) => casters.indexOf(c)).join();
+      const now = who !== shownKey, start = now || (!left && sun !== sunKey);
+      if (!start && !left) return;
+      if (start) { left = shown; shownKey = who; sunKey = sun; aim(sunDir); }
+      const into = maps[maps.length - 1];
+      if (!draw(renderer, into, start, now ? Infinity : share)) return;
+      maps.unshift(maps.pop());
+      OUT.uSunMap.value = into.depthTexture;
       OUT.uSunM.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-      const was = renderer.getRenderTarget();
-      renderer.setRenderTarget(rt);
-      renderer.clear();
-      renderer.render(scene, cam);
-      renderer.setRenderTarget(was);
     },
   };
+
+  function aim(sunDir) {
+    box.getCenter(mid);
+    cam.position.copy(mid).addScaledVector(dir.copy(sunDir).normalize(), 90);
+    cam.lookAt(mid);
+    cam.updateMatrixWorld();
+    let x = 0, y = 0;
+    for (let i = 0; i < 8; i++) {
+      corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(cam.matrixWorldInverse);
+      x = Math.max(x, Math.abs(corner.x)); y = Math.max(y, Math.abs(corner.y));
+    }
+    cam.left = -x; cam.right = x; cam.top = y; cam.bottom = -y;
+    cam.updateProjectionMatrix();
+  }
 }

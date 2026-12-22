@@ -32,7 +32,7 @@ export function layOutdoors(options) {
 const pavements = (A, ext, strips) => { for (const [a, b] of strips) A.patch(ext.x0, ext.x1, a, b, 'out_walk', KIND.paving); };
 
 function garage(A, { sign, life, plot }) {
-  const { hw, hd, L, gy, roll, keep, put, tree, conifer, shrub, flowers, lamp, parked, patch, bed, border, island, run, house, walk } = A;
+  const { hw, hd, L, gy, lite, roll, keep, put, tree, conifer, shrub, flowers, lamp, parked, patch, bed, border, island, run, house, walk } = A;
   const z0 = hd + 3.2, width = 3.4, z1 = z0 + width, ext = { x0: -hw - 17, x1: hw + 17, z0: -hd - 15, z1: z1 + 10.5 };
   if (life?.scooters) keep.push(footprint(-hw + 1, z0 - 0.9, 2.2, 0.9));
   A.road('x', z0, width);
@@ -133,8 +133,8 @@ function garage(A, { sign, life, plot }) {
   put('bench', hw + 9.6, z1 + 0.75, { ry: PI, small: true });
 
   // The far edge is wooded.
-  for (let x = ext.x0 + 1.2; x < ext.x1 - 1; x += 1.9) (roll() < 0.5 ? conifer : (a, b, c) => tree(a, b, c, { far: true }))(x + roll() - 0.5, ext.z0 + 1.1 + roll() * 1.3, 3.2 + roll());
-  for (let z = ext.z0 + 3; z < ext.z1 - 1; z += 3.1) if (z < z0 - 3 || z > z1 + 3) { tree(ext.x0 + 1.2, z, 3.2, { far: true }); tree(ext.x1 - 1.2, z + 0.7, 3.2, { far: true }); }
+  for (let x = ext.x0 + 1.2; x < ext.x1 - 1; x += lite ? 3 : 1.9) (roll() < 0.5 ? conifer : (a, b, c) => tree(a, b, c, { far: true }))(x + roll() - 0.5, ext.z0 + 1.1 + roll() * 1.3, 3.2 + roll());
+  for (let z = ext.z0 + 3; z < ext.z1 - 1; z += lite ? 5 : 3.1) if (z < z0 - 3 || z > z1 + 3) { tree(ext.x0 + 1.2, z, 3.2, { far: true }); tree(ext.x1 - 1.2, z + 0.7, 3.2, { far: true }); }
   walk([[ext.x0 + 1, z1 + 0.6], [ext.x1 - 1, z1 + 0.6]], 1, true);
   if (!life) walk([[ext.x1 - 1, z0 - 0.75], [ext.x0 + 1, z0 - 0.75]]);
   if (!plot) walk([[ext.x0 + 1, -hd - 2.9], [ext.x1 - 1, -hd - 2.9]]);
@@ -153,7 +153,7 @@ function city(A, { life, plot }) {
   building(0, 0, 2 * hw + 0.3, 2 * hd + 0.3, { own: true, style: 'brick', wall: 'out_brick_tan', gh: 2.35, sh: 1.6, seed: 21 });
 
   // The pavement round this building: street trees, lamps and somewhere to sit.
-  const streetTree = (x, z, h) => { put('pit', x, z); tree(x, z, h); };
+  const streetTree = (x, z, h) => { put('pit', x, z, { small: true }); tree(x, z, h); };
   for (let x = -hw + 1; x < x0 - 1; x += 4.2) { streetTree(x, z0 - 0.75, 2.9); lamp(x + 2.1, z0 - 0.4); }
   for (let z = -hd - 3; z < z0 - 3; z += 4.4) { streetTree(x0 - 0.75, z, 2.8); lamp(x0 - 0.4, z + 2.2, PI / 2); }
   put('bench', hw + 1.2, -2, { ry: PI / 2 }); put('bench', hw + 1.2, 3, { ry: PI / 2 });
@@ -361,7 +361,7 @@ function campus(A, { life, plot }) {
     grove(building(x, z1 + 5.2, 6.4, 5.6, { floors: 2 + ((i * 7) % 3), style: TOWN[(i * 3 + 1) % 8], roof: i % 2 ? 'garden' : 'terrace' }), x, z1 + 5.2, 6.4, i);
   }
   for (let x = ext.x0 + 2.4; x < ext.x1 - 2; x += 4.8) {
-    put('pit', x, z1 + 0.7); tree(x, z1 + 0.7, 2.7);
+    put('pit', x, z1 + 0.7, { small: true }); tree(x, z1 + 0.7, 2.7);
     lamp(x + 2.4, z1 + 0.35, PI);
     lamp(x + 2.4, back + 3.4, PI);
     if (Math.abs(x) > hw + 1 && Math.abs(x + 1 - kx) > 7) tree(x + 1, z0 - 2.4, 2.8);

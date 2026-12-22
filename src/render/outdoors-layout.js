@@ -14,7 +14,9 @@ const PITCH_RUN = Math.SQRT2;      // metres of ground a metre of height hides a
 
 export const LEAVES = ['out_leaf_a', 'out_leaf_b', 'out_leaf_c', 'out_leaf_d'];
 export const CLOTH = ['out_red', 'fabric_teal', 'fabric_mustard', 'out_blue', 'fabric_sage'];
-export const PAINT = ['out_red', 'out_blue', 'pot_cream', 'out_green', 'fabric_mustard', 'fabric_slate', 'out_blue_pale', 'out_brick_dark'];
+// The kit pieces that have a light version for Low.
+const LIGHT = { car_hatch: 'car_lo', car_sedan: 'car_lo', car_van: 'van_lo', car_pickup: 'van_lo', lamp: 'lamp_lo', parasol: 'parasol_lo', bench: 'bench_lo', acbig: 'ac' };
+export const PAINT = ['out_coral', 'out_blue', 'pot_cream', 'out_green', 'fabric_mustard', 'fabric_slate', 'out_blue_pale', 'out_brick_dark'];
 const WALLS = {
   brick: ['out_brick', 'out_brick_red', 'out_brick_tan', 'out_brick_dark'],
   stucco: ['wall_warm', 'wall_sage', 'out_stucco', 'out_wall_blue'],
@@ -86,6 +88,7 @@ export function createLayout({ stage, L, hw, hd, up, gy, plot = null, life = nul
   // stand. `small` pieces are left out on Low, `over` skips the kept-clear areas, `only` limits the
   // turns, and an `id` lists its footprint for the checks.
   function put(name, x, z, { y = 0, ry = 0, s = 1, sy = s, small = false, mask, only = ALL_TURNS, id = null, over = false, ...look } = {}) {
+    if (lite) name = LIGHT[name] ?? name;
     if ((small && lite) || !hasPiece(name)) return 0;
     const f = footOf(name, x, z, ry, s);
     if (!over && !free(f)) return 0;
@@ -243,7 +246,7 @@ export function createLayout({ stage, L, hw, hd, up, gy, plot = null, life = nul
       const u = (i + 0.5 - bays / 2) * bw, y = gh + k * sh, n = i + k * 31 + 40;
       if (!b.trimmed) { glass(u, y + sh * 0.18, bw - 0.09, sh * (style === 'tower' ? 0.72 : 0.56), 0.03, n); continue; }
       const gw = 0.62, h = sh * 0.58, y0 = y + sh * 0.24;
-      if (near) F.box(u, y0 - 0.05, 0, gw + 0.14, h + 0.12, 0.035, trim);
+      if (full) F.box(u, y0 - 0.05, 0, gw + 0.14, h + 0.12, 0.035, trim);
       else F.panel(u - gw / 2 - 0.06, u + gw / 2 + 0.06, y0 - 0.06, y0 + h + 0.06, 0.02, trim);
       glass(u, y0, gw, h, 0.04, n);
       if (!full) continue;
@@ -294,7 +297,7 @@ export function createLayout({ stage, L, hw, hd, up, gy, plot = null, life = nul
     terrace: { floor: ['floor_wood_dark', KIND.boards], kit: ['parasol', 'pergola', 'planter', 'parasol', 'roofgarden', 'bench'] },
     works: { floor: ['floor_concrete', KIND.concrete], kit: ['acbig', 'duct', 'solar', 'vent', 'ac', 'skylight', 'solar', 'dish'] },
   };
-  const FAR_KIT = ['hut', 'acbig', 'ac'], ROOF_ON_LOW = ['hut', 'acbig', 'tank', 'solar', 'pergola', 'greenhouse', 'parasol', 'vegbed', 'bench'];
+  const FAR_KIT = ['hut', 'acbig', 'ac'], ROOF_ON_LOW = ['hut', 'acbig', 'tank', 'solar', 'parasol', 'vegbed', 'bench'];
   function roofOf(S, b, use) {
     const { x, z, w, d, H, near, hz, kind, mask, floors, seed, wall } = b, p = 0.16, cap = mix(wall, 'paper', 0.18);
     for (const [bx, bz, bw, bd] of [[x, z + d / 2 - p / 2, w + 0.1, p], [x, z - d / 2 + p / 2, w + 0.1, p], [x + w / 2 - p / 2, z, p, d - 2 * p], [x - w / 2 + p / 2, z, p, d - 2 * p]]) {

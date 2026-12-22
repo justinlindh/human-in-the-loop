@@ -95,7 +95,7 @@ export function buildOutdoors(lay, { parent, scene, root }) {
   const block = new THREE.BoxGeometry(2 * lay.hw, lay.up + 2.6, 2 * lay.hd).translate(0, gy + (lay.up + 2.6) / 2, 0);
   owned.push(block);
   casters.push({ geometry: block, of: null });
-  sunMap.set(casters, new THREE.Box3(new THREE.Vector3(ext.x0, gy, ext.z0), new THREE.Vector3(ext.x1, Math.min(topY, 16), ext.z1)), lite ? 1024 : 4096);
+  sunMap.set(casters, new THREE.Box3(new THREE.Vector3(ext.x0, gy, ext.z0), new THREE.Vector3(ext.x1, Math.min(topY, 16), ext.z1)), lite ? 1024 : 4096, lite ? 1200 : Infinity);
   const pools = add(lay.pools.geometry(), poolMaterial());
   pools.renderOrder = 2;
 
