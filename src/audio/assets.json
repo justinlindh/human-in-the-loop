@@ -689,6 +689,14 @@
   "hipcheck_ping": {
    "file": "ui/hipcheck_ping.ogg",
    "duration": 0.6
+  },
+  "press": {
+   "file": "ui/press.ogg",
+   "duration": 0.09
+  },
+  "press_main": {
+   "file": "ui/press_main.ogg",
+   "duration": 0.15
   }
  },
  "sfx": {

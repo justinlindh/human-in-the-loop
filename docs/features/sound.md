@@ -18,3 +18,4 @@
 - **Voices**: short barks from a cast of voices, with emotions (happy, excited, laughing, questioning, annoyed, tired, sighing); staggered group cheers over a crowd bed for launches, waffle parties, music nights and eras; a sigh for a burnout exit, a warm goodbye for a friendly one. `capture 6-3-voices`
 - **Event sounds**: alarms for incidents, a save sound for caught ones, outage and fixed cues, hire and resign, awards, rewards, and a soft ping for Yak prompts.
 - **Growth sounds**: a soft chime when someone levels up (spaced out, and skipped at top speed and on Low), a brighter stinger for a promotion,, which replaces the chime for the level-up that caused it, and a small pop for an earned trait or a trained skill.
+- **Moulded button presses**: a soft wooden press for the new interface's buttons, a deeper one for the main (yellow or green) button. Cues: `ui.press`, `ui.press_main`. media: none (a sound; nothing to see)
