@@ -1,0 +1,180 @@
+/* The new interface. Everything is scoped under .nx, and every value comes from tokens.css.
+   Sizes and places follow the kit's BUILD-FIRST table. */
+@font-face { font-family: 'Baloo 2'; font-weight: 400 800; font-display: swap; src: url(./assets/Baloo2.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-weight: 700; font-display: swap; src: url(./assets/BarlowSemiCondensed-Bold.woff2) format('woff2'); }
+
+/* ---------- today's parts the new screen replaces ---------- */
+.hitl.nxt > .topbar, .hitl.nxt > .tray, .hitl.nxt > .bottom > .menu, .hitl.nxt > .bottom > .menubar { display: none !important; }
+.hitl.nxt:not(.nx-chat) > .bottom .chat { display: none !important; }
+.hitl.title-mode .nx, .hitl.over .nx { display: none; }
+
+.hitl .nx { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-words); color: var(--ink); font-size: var(--text-body); line-height: 1.25; z-index: 5; }
+.hitl .nx [hidden] { display: none !important; }
+.hitl .nx b { font-weight: 700; }
+.hitl .nx .nx-fig, .hitl .nx .nx-counter, .hitl .nx .nx-delta, .hitl .nx .nx-cost { font-family: var(--font-figures); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.hitl .nx .nx-frame { pointer-events: auto; background: var(--gloss), var(--frame); border-radius: var(--radius-frame); box-shadow: var(--rim), 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-m); padding: var(--space-2); }
+
+/* A raised button: the ledge it presses into stays on Low quality, the soft parts do not. */
+.hitl .nx .nx-btn { pointer-events: auto; font: inherit; font-weight: 700; font-size: var(--text-button); color: var(--ink); background: var(--gloss), var(--paper); border: 0; border-radius: var(--radius-button); min-width: var(--size-hit); height: calc(var(--size-hit) - var(--edge-button)); margin-bottom: var(--edge-button); padding: 0 var(--space-3); box-shadow: var(--rim), 0 var(--edge-button) 0 var(--paper-edge), var(--cast-s); cursor: pointer; transition: transform var(--move-release), box-shadow var(--move-release); }
+.hitl .nx .nx-btn:active { transform: translateY(calc(var(--edge-button) - 1px)); box-shadow: 0 1px 0 var(--paper-edge); transition-duration: 80ms; }
+.hitl .nx .nx-btn.nx-turn { background: var(--gloss), var(--turn); box-shadow: var(--rim), 0 var(--edge-button) 0 var(--turn-edge), var(--cast-s); }
+.hitl .nx .nx-btn.nx-held { background: var(--held); transform: translateY(2px); box-shadow: 0 2px 0 var(--frame-edge); }
+
+/* ---------- top bar ---------- */
+.hitl .nx .nx-top { position: absolute; left: 16px; top: 14px; max-width: calc(100% - 420px); display: grid; grid-template-columns: repeat(8, auto); column-gap: var(--space-5); align-items: center; padding: 0; background: var(--paper); border: 6px solid var(--frame); overflow: hidden; }
+.hitl .nx .nx-company { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: var(--space-2) var(--space-5); background: var(--frame); color: var(--on-dark); min-width: 0; }
+.hitl .nx .nx-name { font-size: var(--text-heading); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14em; }
+.hitl .nx .nx-date { font-size: var(--text-note); color: var(--frame-soft); }
+.hitl .nx .nx-money { position: relative; }
+.hitl .nx .nx-counter { display: inline-block; background: var(--counter); color: var(--counter-ink); border-radius: var(--radius-chip); padding: 2px var(--space-3); font-size: var(--text-number-xl); letter-spacing: 0.06em; box-shadow: var(--sunken); white-space: nowrap; }
+.hitl .nx .nx-counter.nx-neg { background: var(--danger); }
+.hitl .nx .nx-delta { position: absolute; right: -8px; top: calc(100% - 4px); z-index: 1; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); padding: 0 var(--space-2); font-size: var(--text-number-s); white-space: nowrap; }
+.hitl .nx .nx-stat { display: flex; flex-direction: column; white-space: nowrap; }
+.hitl .nx .nx-stat > span, .hitl .nx .nx-mlabel { font-size: var(--text-label); color: var(--ink-soft); }
+.hitl .nx .nx-stat .nx-fig { font-size: var(--text-number-l); }
+.hitl .nx .nx-stat .nx-fig.nx-bad { color: var(--danger-ink); }
+.hitl .nx .nx-meter { min-width: 9em; padding-right: var(--space-2); }
+.hitl .nx .nx-mlabel { display: flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; }
+.hitl .nx .nx-mlabel .nx-fig { margin-left: auto; font-size: var(--text-number-s); color: var(--ink); }
+.hitl .nx .nx-rate { color: var(--debt-ink); font-weight: 700; }
+/* The wire: beads sit a step apart, with room for three more between the counted ones and the rest. */
+.hitl .nx .nx-wire { --step: calc(var(--size-bead) + 1px); --run: calc(var(--step) * 12); position: relative; display: block; width: var(--run); height: var(--size-bead); padding: 3px 5px; border-radius: 1em; background: var(--well); box-shadow: var(--sunken); }
+.hitl .nx .nx-wire::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; margin-top: -1px; background: var(--bead-off); }
+.hitl .nx .nx-wire i { --x: calc(var(--run) - var(--step) * (10 - var(--i))); position: absolute; left: 5px; top: 3px; width: var(--size-bead); height: var(--size-bead); border-radius: 50%; background-color: var(--bead-off); transform: translateX(calc(var(--x) + var(--lean, 0px))); transition-property: transform, background-color; transition-duration: 250ms; transition-timing-function: cubic-bezier(.3,1.5,.5,1), step-end; }
+.hitl .nx .nx-wire i[data-spot="on"] { --x: calc(var(--step) * var(--i)); }
+.hitl .nx .nx-wire i[data-spot="half"] { --x: calc((var(--run) - var(--step) * 10) / 2 + var(--step) * var(--i)); }
+.hitl .nx .nx-meter.nx-m-brand i[data-spot="on"] { background-color: var(--brand); }
+.hitl .nx .nx-meter.nx-m-know i[data-spot="on"] { background-color: var(--knowhow); }
+.hitl .nx .nx-meter.nx-m-debt i[data-spot="on"] { background-color: var(--debt); }
+.hitl .nx .nx-meter.nx-jump i { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .hitl .nx .nx-wire i { transition: none !important; } }
+.hitl .nx .nx-calendar { grid-column: 1 / -1; display: flex; gap: var(--space-5); align-items: center; padding: var(--space-1) var(--space-5) var(--space-2); border-top: 2px solid var(--line); font-size: var(--text-note); font-weight: 700; white-space: nowrap; overflow: hidden; min-height: 2em; }
+.hitl .nx .nx-calendar span::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; background: var(--frame); vertical-align: -1px; }
+.hitl .nx .nx-date-mark.nx-t-money::before { background: var(--debt) !important; }
+.hitl .nx .nx-date-mark.nx-t-good::before { background: var(--stamina) !important; }
+.hitl .nx .nx-date-mark.nx-t-news::before { background: var(--knowhow) !important; }
+
+/* ---------- time ---------- */
+.hitl .nx .nx-time { position: absolute; right: 16px; top: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-3); }
+.hitl .nx .nx-keys { display: flex; gap: var(--space-2); }
+.hitl .nx .nx-keys .nx-btn { width: var(--size-key); height: calc(var(--size-key) - var(--edge-button)); padding: 0; }
+.hitl .nx .nx-stopped { background: var(--turn); border-radius: var(--radius-chip); padding: var(--space-1) var(--space-3); font-weight: 700; box-shadow: 0 3px 0 var(--turn-edge); }
+
+/* ---------- things that need you ---------- */
+.hitl .nx .nx-needs { position: absolute; left: 16px; top: 168px; width: 372px; max-height: calc(100% - 168px - 240px); overflow-y: auto; padding: 0; background: var(--paper); border: 6px solid var(--frame); }
+.hitl .nx .nx-needhead { pointer-events: auto; display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--size-hit); border: 0; background: none; font: inherit; color: var(--ink); padding: var(--space-2) var(--space-3); text-align: left; cursor: pointer; }
+.hitl .nx .nx-count { flex: none; width: 2em; height: 2em; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ink); background: var(--turn-tint); font-weight: 700; }
+.hitl .nx .nx-row { display: flex; gap: var(--space-3); padding: var(--space-3); border-top: 2px solid var(--line); }
+.hitl .nx .nx-row > img { flex: none; width: var(--size-alert-picture); height: var(--size-alert-picture); object-fit: contain; }
+.hitl .nx .nx-row.nx-t-danger { background: var(--danger); color: var(--on-dark); }
+.hitl .nx .nx-rowbody { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.hitl .nx .nx-rowbody > b { font-size: var(--text-name); }
+.hitl .nx .nx-rowbody > span { font-size: var(--text-note); }
+.hitl .nx .nx-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* ---------- menus ---------- */
+.hitl .nx .nx-menu { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: var(--space-2); }
+.hitl .nx .nx-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: var(--size-menu-w); height: var(--size-menu-h); padding: 0 0 var(--space-1); }
+.hitl .nx .nx-item img { width: var(--size-menu-picture); height: var(--size-menu-picture); margin-bottom: -8px; }
+.hitl .nx .nx-badge { position: absolute; right: -6px; top: -8px; min-width: 1.6em; height: 1.6em; border-radius: 1em; background: var(--turn); color: var(--ink); border: 2px solid var(--on-dark); display: grid; place-items: center; font-size: var(--text-label); }
+.hitl .nx .nx-badge.nx-danger { background: var(--danger); color: var(--on-dark); }
+
+/* ---------- chat ---------- */
+.hitl .nx .nx-yak { pointer-events: auto; position: absolute; left: 16px; bottom: 16px; width: 372px; background: var(--gloss), var(--chat); border-radius: var(--radius-frame); box-shadow: var(--rim), 0 var(--edge-frame) 0 var(--chat-edge), var(--cast-m); padding: var(--space-2); }
+.hitl .nx .nx-mascot { position: absolute; left: 4px; bottom: calc(100% - 18px); pointer-events: none; }
+.hitl .nx .nx-yakhead { display: flex; justify-content: space-between; align-items: center; color: var(--on-dark); padding-left: var(--space-2); }
+.hitl .nx .nx-lines { background: var(--paper); border-radius: var(--radius-row); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); min-height: 6em; }
+.hitl .nx .nx-line { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-note); min-width: 0; }
+.hitl .nx .nx-line img { flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.hitl .nx .nx-line div:not(.nx-face) { display: flex; flex-direction: column; min-width: 0; }
+.hitl .nx .nx-line span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hitl.nx-asking .nx .nx-lines, .hitl.nx-asking .nx .nx-mascot { display: none; }
+.hitl.nx-asking .nx .nx-yak { width: auto; }
+
+/* ---------- office marks ---------- */
+.hitl .nx .nx-office { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
+.hitl .nx .nx-mark { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.hitl .nx .nx-ring { position: absolute; left: calc(var(--wide) / -2); top: calc(var(--tall) - var(--wide) * 0.55); width: var(--wide); height: calc(var(--wide) * 0.55); border: var(--size-loop) solid var(--turn); border-radius: 50%; box-shadow: 0 0 0 2px var(--turn-line), inset 0 0 0 2px var(--turn-line); box-sizing: border-box; }
+.hitl .nx .nx-label { position: absolute; left: 0; bottom: 6px; transform: translateX(-50%); white-space: nowrap; font: 700 var(--text-label)/1 var(--font-words); border: 0; border-radius: var(--radius-chip); background: var(--ink); color: var(--on-dark); padding: var(--space-2) var(--space-2); }
+/* The finger gets 44px; the button drawn inside it is slimmer. */
+.hitl .nx .nx-label.nx-act { pointer-events: auto; cursor: pointer; height: 44px; bottom: 0; display: flex; align-items: center; padding: 0; background: none; box-shadow: none; }
+.hitl .nx .nx-label.nx-act > span { display: flex; align-items: center; height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--gloss), var(--turn); color: var(--ink); box-shadow: 0 var(--edge-button) 0 var(--turn-edge), var(--cast-s); }
+
+/* ---------- the question ---------- */
+.hitl .nx .nx-card { pointer-events: auto; position: absolute; right: 16px; bottom: 16px; width: var(--size-card-w); max-height: calc(100% - 130px); overflow-y: auto; box-sizing: border-box; background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-card); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); animation: nx-in var(--move-open) both; }
+@keyframes nx-in { from { transform: translateY(16px); opacity: 0; } }
+.hitl .nx .nx-title { background: var(--gloss), var(--turn); border-radius: var(--radius-row); padding: var(--space-2) var(--space-4); box-shadow: 0 4px 0 var(--turn-edge); }
+.hitl .nx .nx-title h2 { margin: 0; font-size: var(--text-title); line-height: 1.1; }
+.hitl .nx .nx-asker { display: flex; align-items: center; gap: var(--space-3); }
+.hitl .nx .nx-asker > div { display: flex; flex-direction: column; align-items: flex-start; }
+.hitl .nx .nx-card p { margin: 0; }
+.hitl .nx .nx-have { display: grid; grid-template-columns: 1fr repeat(3, minmax(4em, auto)); gap: 0 var(--space-3); background: var(--well); box-shadow: var(--sunken); border-radius: var(--radius-row); padding: var(--space-2) var(--space-3); font-size: var(--text-label); align-items: baseline; }
+.hitl .nx .nx-have .nx-head, .hitl .nx .nx-have .nx-fig { text-align: right; }
+.hitl .nx .nx-have .nx-fig { font-size: var(--text-number-s); min-height: 1.2em; }
+.hitl .nx .nx-choices { display: flex; flex-direction: column; gap: var(--space-2); }
+.hitl .nx .nx-choice { touch-action: manipulation; display: flex; align-items: center; gap: var(--space-3); min-height: var(--size-choice); width: 100%; text-align: left; font: inherit; color: var(--ink); background: var(--gloss), var(--row); border: 3px solid transparent; border-radius: var(--radius-row); box-shadow: 0 var(--edge-row) 0 var(--row-edge), var(--cast-s); padding: var(--space-2) var(--space-3); margin-bottom: var(--edge-row); cursor: pointer; }
+.hitl .nx .nx-choice.nx-on { border-color: var(--turn); box-shadow: 0 0 0 2px var(--turn-line); }
+.hitl .nx .nx-choice.nx-off { opacity: 0.65; }
+.hitl .nx .nx-key { flex: none; width: var(--size-choice-key); height: var(--size-choice-key); display: grid; place-items: center; border-radius: var(--radius-chip); background: var(--turn); box-shadow: 0 3px 0 var(--turn-edge); font-weight: 700; }
+.hitl .nx .nx-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hitl .nx .nx-what b { font-size: var(--text-name); }
+.hitl .nx .nx-sub { font-size: var(--text-note); color: var(--ink-soft); }
+.hitl .nx .nx-costs { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.hitl .nx .nx-cost { font-size: var(--text-number-m); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.hitl .nx .nx-cost::before { content: ''; width: var(--size-cost-picture, 20px); height: var(--size-cost-picture, 20px); background: url(./assets/cost-cash.webp) center / contain no-repeat; }
+.hitl .nx .nx-cost.nx-c-strain::before { background-image: url(./assets/cost-stamina.webp); }
+.hitl .nx .nx-cost.nx-c-brand::before { background-image: url(./assets/cost-brand.webp); }
+.hitl .nx .nx-cost.nx-bad { color: var(--danger-ink); }
+.hitl .nx .nx-vague { font-size: var(--text-label); font-weight: 700; background: var(--well); border-radius: var(--radius-chip); padding: var(--space-1) var(--space-2); }
+
+/* ---------- 1024x640 ---------- */
+.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: var(--space-2); border-width: 4px; }
+.hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 11em; }
+.hitl .nx[data-size="small"] .nx-stat:nth-of-type(n+4), .hitl .nx[data-size="small"] .nx-meter.nx-m-know, .hitl .nx[data-size="small"] .nx-meter.nx-m-brand { display: none; }
+.hitl .nx[data-size="small"] .nx-calendar { padding: 0 var(--space-3); min-height: 1.6em; }
+.hitl .nx[data-size="small"] .nx-time { right: 8px; top: 6px; }
+.hitl .nx[data-size="small"] .nx-needs, .hitl .nx[data-size="phone"] .nx-needs { left: 8px; top: 96px; width: 360px; max-height: calc(100% - 220px); }
+.hitl .nx[data-size="small"] .nx-menu { bottom: 8px; }
+.hitl .nx[data-size="small"] .nx-yak { left: 8px; bottom: 8px; width: auto; }
+.hitl .nx[data-size="small"] .nx-lines, .hitl .nx[data-size="small"] .nx-mascot { display: none; }
+.hitl .nx[data-size="small"] .nx-card { right: 8px; bottom: 8px; max-height: calc(100% - 92px); }
+
+/* ---------- phone ---------- */
+.hitl .nx[data-size="phone"] .nx-top { left: 6px; right: 6px; top: 8px; max-width: none; grid-template-columns: 1fr auto; column-gap: var(--space-2); border-width: 4px; }
+.hitl .nx[data-size="phone"] .nx-company { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: 2px var(--space-3); }
+.hitl .nx[data-size="phone"] .nx-money { padding: var(--space-1) var(--space-2); }
+.hitl .nx[data-size="phone"] .nx-stat:nth-of-type(n+4), .hitl .nx[data-size="phone"] .nx-meter.nx-m-know, .hitl .nx[data-size="phone"] .nx-meter.nx-m-brand, .hitl .nx[data-size="phone"] .nx-calendar, .hitl .nx[data-size="phone"] .nx-wire { display: none; }
+.hitl .nx[data-size="phone"] .nx-meter.nx-m-debt { grid-column: 1; grid-row: 3; padding: 0 var(--space-3) var(--space-1); min-width: 0; }
+.hitl .nx[data-size="phone"] .nx-stat { grid-column: 2; grid-row: 2 / span 2; padding-right: var(--space-2); }
+.hitl .nx[data-size="phone"] .nx-time { left: 6px; right: 6px; top: 118px; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
+.hitl .nx[data-size="phone"] .nx-needs { left: 6px; right: 6px; width: auto; top: 182px; max-height: calc(100% - 320px); }
+.hitl .nx[data-size="phone"] .nx-menu { left: 5px; right: 5px; bottom: 5px; transform: none; justify-content: space-between; gap: 2px; padding: var(--space-1); }
+.hitl .nx[data-size="phone"] .nx-item { font-size: var(--text-label); height: 66px; }
+.hitl .nx[data-size="phone"] .nx-item img { width: 34px; height: 34px; margin-bottom: 0; }
+
+/* Walk and the turn buttons, still today's elements, in the new dress. */
+.hitl.nxt .camrot .btn, .hitl.nxt .btn.fp-walk { background: #f8f1e3; border: 0; border-radius: 12px; box-shadow: 0 5px 0 #cdbd9f, 1px 7px 6px -1px #1c241f2e; font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 700; color: #2b2a33; min-width: 46px; min-height: 44px; }
+.hitl.nxt .camrot-b svg, .hitl.nxt .camrot-b img, .hitl.nxt .camrot-b .ico { display: none; }
+.hitl.nxt .camrot-b::after { content: '\25C0'; }
+.hitl.nxt .camrot-b + .camrot-b::after { content: '\25B6'; }
+.hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
+.hitl .nx[data-size="phone"] .nx-lines .nx-line:not(:last-child), .hitl .nx[data-size="phone"] .nx-mascot { display: none; }
+.hitl .nx[data-size="phone"] .nx-lines { min-height: 0; }
+.hitl .nx[data-size="phone"] .nx-yakhead { display: none; }
+.hitl .nx[data-size="phone"] .nx-card { left: 4px; right: 4px; bottom: 4px; width: auto; max-height: 68%; }
+.hitl .nx[data-size="phone"] .nx-have .nx-head { font-size: var(--text-note); }
+.hitl.nx-asking .nx[data-size="phone"] .nx-menu, .hitl.nx-asking .nx[data-size="phone"] .nx-needs, .hitl.nx-asking .nx[data-size="phone"] .nx-yak { display: none; }
+.hitl.nx-asking .nx[data-size="phone"] .nx-keys { display: none; }
+/* A phone card stays low so the office and its loops show over it: a small portrait, and a story that
+   opens in full on a tap. */
+.hitl .nx[data-size="phone"] .nx-card { gap: var(--space-2); }
+.hitl .nx[data-size="phone"] .nx-asker > :first-child { width: 36px; height: 36px; }
+.hitl .nx[data-size="phone"] .nx-card > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 0; cursor: pointer; }
+.hitl .nx[data-size="phone"] .nx-card > p.nx-all { display: block; }
+.hitl .nx[data-size="phone"] .nx-have { padding-block: var(--space-1); }
+.hitl .nx[data-size="phone"] .nx-choice { padding-block: var(--space-1); min-height: 52px; }
+.hitl.nx-asking .nx[data-size="phone"] .nx-time { left: auto; justify-content: flex-end; }
+.hitl .nx .nx-yak.nx-quiet .nx-lines, .hitl .nx[data-size="phone"] .nx-yak.nx-quiet { display: none; }
+.hitl .nx[data-size="small"] .nx-yakhead { gap: var(--space-2); }
+.hitl .nx .nx-face { flex: none; width: 34px; height: 34px; display: grid; place-items: center; }

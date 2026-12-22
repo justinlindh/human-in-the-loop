@@ -1,0 +1,91 @@
+// The new screen's rules that need no DOM.
+import { readFileSync, readdirSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { choiceView, totals, upkeepShort, shortAmount } from './model.js';
+import { moves, beadCount } from './beads.js';
+
+const part = (key, amount, over = {}) => ({ key, label: key, amount, unit: 'points', direction: null, vague: false, who: 'company', whoIds: [], weeks: null, inWeeks: 0, good: true, ...over });
+
+describe('a choice on the card', () => {
+  const here = new Set(['a', 'b']);
+  it('puts cash, stamina and brand in columns and skips people who are not on staff', () => {
+    const v = choiceView([part('cash', 40000, { unit: 'cash' }), part('teamStrain', -15, { who: 'people', whoIds: ['a', 'stranger'] }), part('ik', -3)], here);
+    expect(v.cells.cash.amount).toBe(40000);
+    expect(v.cells.strain.amount).toBe(-15);
+    expect(v.who).toEqual(['a']);
+    expect(v.moved.ik).toBe(-3);
+    expect(v.notes).toEqual(['ik -3']);
+  });
+  it('says hard to say for a vague part and keeps a delayed one out of the totals', () => {
+    const v = choiceView([part('surprise', null, { vague: true }), part('cash', 500, { unit: 'cash', inWeeks: 4 })], here);
+    expect(v.vague).toBe(true);
+    expect(v.cells.cash).toBeUndefined();
+  });
+  it('adds up parts with the same key, and says when a meter is already at its end', () => {
+    const s = { cash: 0, brand: 0, staff: [{ id: 'a', strain: 0, mood: 'ok' }, { id: 'b', strain: 0, mood: 'ok' }] };
+    const v = choiceView([part('strain', -16, { who: 'people', whoIds: ['a'] }), part('strain', -8, { who: 'people', whoIds: ['b'] })], here);
+    expect(totals(s, v).next.strain).toBe(88);
+    expect(v.each.get('b')).toBe(-8);
+    expect(shortAmount(part('strain', 0, { direction: 'up' }))).toBe('already full');
+    expect(shortAmount(part('brand', 0, { direction: 'down' }))).toBe('already empty');
+  });
+  it('adds up only parts that land together', () => {
+    const loan = choiceView([part('cash', 60000, { unit: 'cash' }), part('cash', -72000, { unit: 'cash', inWeeks: 26 })], here);
+    expect(loan.cells.cash.amount).toBe(60000);
+    expect(loan.notes.join()).toContain('in 26 wk');
+    expect(choiceView([part('brand', 2, { whoIds: [] }), part('brand', 4, { whoIds: [] })], here).cells.brand.amount).toBe(6);
+    const box = choiceView([part('brand', 1), part('brand', null, { vague: true, inWeeks: 30 })], here);
+    expect(box.cells.brand.amount).toBe(1);
+    expect(box.notes.join()).toContain('hard to say');
+  });
+  it('shares a stamina change over the whole team by how many it touches', () => {
+    const s = { cash: 100, brand: 61, staff: [{ id: 'a', strain: 0, mood: 'ok' }, { id: 'b', strain: 0, mood: 'ok' }] };
+    const t = totals(s, choiceView([part('strain', -20, { who: 'people', whoIds: ['a'] })], here));
+    expect(t.now.strain).toBe(100);
+    expect(t.next.strain).toBe(90);
+  });
+});
+
+describe('upkeep', () => {
+  const on = { assignment: { type: 'maintenance' }, mood: 'ok' };
+  it('asks for the people the shortfall is worth, and leaves an empty rota to its own row', () => {
+    expect(upkeepShort({ ops: { maintenanceShortfall: 0.5 }, staff: [on, on] })).toBe(2);
+    expect(upkeepShort({ ops: { maintenanceShortfall: 0.5 }, staff: [] })).toBe(0);
+    expect(upkeepShort({ ops: { maintenanceShortfall: 0 }, staff: [on] })).toBe(0);
+  });
+});
+
+describe('the abacus', () => {
+  it('counts a bead per ten points', () => {
+    expect(beadCount(0)).toBe(0);
+    expect(beadCount(61)).toBe(6);
+    expect(beadCount(100)).toBe(10);
+  });
+  it('moves the bead nearest the gap first, never over 700 ms in all', () => {
+    expect(moves(3, 5).order).toEqual([3, 4]);
+    expect(moves(5, 3).order).toEqual([4, 3]);
+    expect(moves(0, 10).total).toBeLessThanOrEqual(700);
+  });
+  it('drops four or more together', () => {
+    expect(moves(9, 5)).toMatchObject({ delay: 0, total: 350 });
+  });
+});
+
+// Today's styles reach any element by a bare class (`.hitl .act` stacks its children), so every class the
+// new interface uses starts nx-.
+describe('class names in the new interface', () => {
+  it('are all prefixed', () => {
+    const dir = new URL('.', import.meta.url);
+    const bare = [];
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.js') && !f.includes('.test.'))) {
+      // Filled-in parts of a template are dropped, so only the literal class names are read.
+      const src = readFileSync(new URL(file, dir), 'utf8').replace(/\$\{[^}]*\}/g, 'x');
+      const used = [
+        ...[...src.matchAll(/\bh\((?:[^'`()]*\? )?['`]([a-z0-9]+(?:\.[^'`]*)?)['`]/g)].flatMap((m) => m[1].split('.').slice(1)),
+        ...[...src.matchAll(/(?:toggleClass\([^,]+, |classList\.(?:add|remove|toggle)\()'([^']+)'/g)].map((m) => m[1]),
+      ];
+      bare.push(...used.filter((c) => c && c !== 'x' && !c.startsWith('nx') && c !== 'btn').map((c) => `${file}: ${c}`));
+    }
+    expect(bare).toEqual([]);
+  });
+});

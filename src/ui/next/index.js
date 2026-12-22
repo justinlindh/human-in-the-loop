@@ -1,0 +1,277 @@
+// The new interface (?ui=next): the ordinary week and a question. It mounts in its own element beside
+// today's interface, hides the parts it replaces, and opens today's panels for everything else.
+import './tokens.css';
+import './next.css';
+import { h, setText, fmtMoney, calendarDate, toggleClass } from '../dom.js';
+import { portraitImg } from '../widgets.js';
+import { phoneLayout } from '../media.js';
+import { weeklyNet, totalMrr } from '../hud.js';
+import { needsSignals } from '../../sim/needs.js';
+import { capacityOf } from '../content.js';
+import { needRows, dates, idlePeople, firstName, shortAmount } from './model.js';
+import { createQuestion } from './question.js';
+import { createOffice } from './office.js';
+import { createMeter } from './beads.js';
+import { icon } from '../icons.js';
+import { BOT_ICON } from '../chat.js';
+import { mailOn, unreadCount } from '../mail.js';
+
+const picture = import.meta.glob('./assets/*.webp', { eager: true, query: '?url', import: 'default' });
+const img = (name, size, cls = '') => h(`img${cls ? `.${cls}` : ''}`, { src: picture[`./assets/${name}.webp`], width: size, height: size, alt: '' });
+
+export const nextWanted = (search = globalThis.location?.search) => new URLSearchParams(search ?? '').get('ui') === 'next';
+
+const MENUS = [
+  { id: 'build', name: 'Products', pic: 'menu-products' },
+  { id: 'staff', name: 'People', pic: 'menu-people' },
+  { id: 'office', name: 'Office', pic: 'menu-office' },
+  { id: 'reports', name: 'Company', pic: 'menu-company' },
+  { id: 'models', name: 'AI', pic: 'menu-ai' },
+];
+// Which menu a row of "things need you" is counted on.
+const menuOf = (row) => ({ ops: 'build', build: 'build', staff: 'staff', office: 'office', models: 'models' }[row.go?.[0]] ?? 'reports');
+
+// At most this many marks in the office carry words.
+const WORDS = 3;
+// How long an office party is left to itself.
+const PARTY_MS = 12000;
+
+export function createNextUI({ layer, getState, controls, ui, choose }) {
+  const root = h('div.nx');
+  layer.classList.add('nxt');
+  layer.append(root);
+
+  // ---- top bar
+  const name = h('b.nx-name');
+  const date = h('span.nx-date');
+  const cash = h('span.nx-counter');
+  const delta = h('span.nx-delta', { hidden: true });
+  const week = h('b.nx-fig');
+  const income = h('b.nx-fig');
+  const team = h('b.nx-fig');
+  const brand = createMeter('brand', 'Brand');
+  const know = createMeter('know', 'Know-how');
+  const debt = createMeter('debt', 'Tech debt');
+  const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
+  const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
+  const calendar = h('div.nx-calendar');
+  const top = h('div.nx-frame.nx-top', null,
+    h('div.nx-company', null, name, date),
+    h('div.nx-money', null, cash, delta),
+    fig('Each week', week), fig('Income', income), fig('Team', team),
+    brand.el, know.el, debt.el,
+    calendar);
+
+  // ---- time
+  const SPEEDS = [[0, 'II', 'Pause (Space)'], [1, '1x', 'Normal speed (1)'], [2, '2x', 'Fast (2)'], [4, '4x', 'Fastest (3)']];
+  const speedBtns = SPEEDS.map(([k, text, title]) => h('button.nx-btn', { type: 'button', 'aria-label': title, text, onclick: () => ui.setSpeed(k) }));
+  const stopped = h('div.nx-stopped', { hidden: true, text: 'Stopped for your answer' });
+  const mailCount = h('span.nx-badge', { hidden: true });
+  const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => ui.open('mail') }, icon('mail', { size: 22 }), mailCount);
+  const time = h('div.nx-time', null,
+    h('div.nx-frame.nx-keys', null, ...speedBtns, mail,
+      h('button.nx-btn', { type: 'button', 'aria-label': 'Menu and settings', text: '☰', onclick: () => ui.openSettings() })),
+    stopped);
+
+  // ---- things that need you
+  const later = new Set();
+  let unfolded = false;
+  const needs = h('div.nx-frame.nx-needs');
+  let needsSig = '';
+
+  // ---- menus
+  const badges = {};
+  const items = {};
+  const menu = h('nav.nx-frame.nx-menu', null, ...MENUS.map((m) => {
+    badges[m.id] = h('span.nx-badge', { hidden: true });
+    return (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => ui.open(m.id) }, img(m.pic, 64), h('span', { text: m.name }), badges[m.id]));
+  }));
+
+  // ---- chat
+  const lines = [];
+  const chatList = h('div.nx-lines');
+  const yak = h('div.nx-yak.nx-quiet', null, img('yak', 92, 'nx-mascot'),
+    h('div.nx-yakhead', null, h('b', { text: 'Yak' }), h('button.nx-btn', { type: 'button', text: 'Reply', onclick: () => toggleClass(layer, 'nx-chat', !layer.classList.contains('nx-chat')) })),
+    chatList);
+
+  root.append(top, time, needs, menu, yak);
+
+  const office = createOffice({ root, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
+  let previewView = null;
+  let officeSig = '';
+  const question = createQuestion({ root, choose, onPreview: (v) => { previewView = v; officeSig = ''; } });
+
+  function go(target) { if (target?.[0] === 'money') ui.openMoney(); else if (target) ui.open(target[0], target[1]); }
+
+  function needRow(s, r) {
+    const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
+    return h(`div.nx-row.nx-t-${r.tone}`, null, pic,
+      h('div.nx-rowbody', null, h('b', { text: r.title }), r.note ? h('span', { text: r.note }) : null,
+        h('div.nx-acts', null,
+          h('button.nx-btn.nx-turn', { type: 'button', text: r.verb, onclick: () => go(r.go) }),
+          r.quick ? h('button.nx-btn', { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null,
+          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { later.add(r.key); needsSig = ''; } }) : null)));
+  }
+
+  function renderNeeds(s, rows, folded) {
+    needs.hidden = !rows.length;
+    toggleClass(needs, 'nx-folded', folded);
+    if (!rows.length) return needs.replaceChildren();
+    const head = h('button.nx-needhead', { type: 'button', onclick: () => { unfolded = !unfolded; needsSig = ''; } },
+      h('span.nx-count', { text: String(rows.length) }), h('b', { text: folded ? rows[0].title : `${rows.length === 1 ? 'thing needs' : 'things need'} you` }));
+    needs.replaceChildren(head, ...(folded ? [] : rows.slice(0, 4).map((r) => needRow(s, r))));
+  }
+
+  let partyUntil = 0;
+  function renderOffice(s) {
+    if (question.open) {
+      const cost = previewView?.cells.strain;
+      const inside = (id) => !s.staff.find((p) => p.id === id)?.remote;
+      const own = (id) => (cost ? shortAmount({ ...cost, amount: previewView.each.get(id) ?? cost.amount }) : '');
+      return office.set(previewView ? previewView.who.filter(inside).map((id, i) => ({ id, ring: true, text: i < WORDS ? own(id) : '' })) : []);
+    }
+    // One person speaks for all who are idle (the list counts the rest), and not over a party.
+    const idle = performance.now() < partyUntil || later.has('idle') ? [] : idlePeople(s).filter((p) => !p.remote).slice(0, 1);
+    office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => ui.open('staff', { staffId: p.id }) })));
+  }
+
+  let slowAt = -Infinity;
+  let calSig = '';
+  function update(s) {
+    const now = performance.now();
+    const d = calendarDate(s);
+    const small = !phoneLayout() && (innerWidth < 1500 || innerHeight < 800);
+    const size = phoneLayout() ? 'phone' : small ? 'small' : 'desktop';
+    if (root.dataset.size !== size) { root.dataset.size = size; needsSig = ''; }
+    const q = controls.getQuality?.() === 'low' ? 'low' : 'high';
+    if (root.dataset.quality !== q) root.dataset.quality = q;
+    const era = s.era?.id ?? 'classic';
+    if (root.dataset.era !== era) root.dataset.era = era;
+
+    setText(name, s.companyName || 'Your Lab');
+    setText(date, `${d.year} Q${d.quarter} Wk ${d.week}`);
+    setText(cash, `$${Math.round(s.cash).toLocaleString('en-US')}`);
+    toggleClass(cash, 'nx-neg', s.cash < 0);
+    const speed = controls.getSpeed?.() ?? 0;
+    speedBtns.forEach((b, i) => toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision ? 0 : speed)));
+    stopped.hidden = !s.pendingDecision;
+
+    seedChat(s);
+    frameOffice(s, now);
+    mail.hidden = !mailOn(s);
+    if (!mail.hidden) { const unread = unreadCount(s); mailCount.hidden = !unread; setText(mailCount, unread); }
+    question.update(s, s.pendingDecision ?? null);
+    toggleClass(layer, 'nx-asking', question.open);
+    const preview = previewView?.cells.cash;
+    delta.hidden = !preview;
+    if (preview) setText(delta, shortAmount(preview));
+    for (const [m, part, key] of meters) {
+      const moved = previewView?.moved[part];
+      m.set(s[key], { now, jump: speed >= 4, preview: moved ? s[key] + moved : null });
+    }
+
+    if (now - slowAt >= 250) {
+      slowAt = now;
+      const net = weeklyNet(s);
+      setText(week, net == null ? '' : fmtMoney(net, { sign: true }));
+      toggleClass(week, 'nx-bad', net < 0);
+      setText(income, `${fmtMoney(totalMrr(s))}/mo`);
+      setText(team, `${s.staff.length} of ${capacityOf(s)}`);
+      const flow = s.debtFlow?.net;
+      setText(debt.rate, Number.isFinite(flow) && Math.abs(flow) >= 0.05 ? `${flow > 0 ? '+' : ''}${flow.toFixed(1)}/wk` : '');
+
+      const list = dates(s, needsSignals(s).committed);
+      const sig = list.map((x) => `${x.text}${x.in}`).join('|');
+      if (sig !== calSig) {
+        calSig = sig;
+        calendar.replaceChildren(h('span.nx-now', { text: 'Now' }), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` })));
+      }
+
+      const rows = needRows(s, ui.extraNeeds?.(s) ?? [], later);
+      const folded = question.open || (size !== 'desktop' && !unfolded);
+      const nsig = `${folded}|${rows.map((r) => r.key + r.title).join(',')}`;
+      if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded); officeSig = ''; }
+
+      // The counts on the menu add up to the list, and a count with danger in it is red.
+      for (const m of MENUS) {
+        const mine = rows.filter((r) => menuOf(r) === m.id);
+        const b = badges[m.id];
+        b.hidden = !mine.length;
+        setText(b, mine.length);
+        toggleClass(b, 'nx-danger', mine.some((r) => r.tone === 'danger'));
+        const absent = m.id === 'models' && !!s.unlocks && s.unlocks.models == null;
+        if (items[m.id].hidden !== absent) items[m.id].hidden = absent;
+      }
+    }
+    const osig = [now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), later.has('idle')].join('|');
+    if (osig !== officeSig) {
+      officeSig = osig;
+      renderOffice(s);
+    }
+    office.place(now);
+  }
+
+  function say(e, s) {
+    const who = s.staff.find((p) => p.id === e.fromId || p.name === e.from);
+    const face = who ? portraitImg(who, 34) : h('div.nx-face', null, icon(e.from?.startsWith('@') ? BOT_ICON[e.from] ?? 'bot.generic' : 'bot.news', { size: 24 }));
+    lines.push(h('div.nx-line', null, face,
+      h('div', null, h('b', { text: who ? firstName(who) : String(e.from ?? 'News') }), h('span', { text: e.text }))));
+    if (lines.length > 3) lines.shift();
+    chatList.replaceChildren(...lines);
+    yak.classList.remove('nx-quiet');
+  }
+
+  // A company's chat starts with the last lines of its saved log.
+  let chatState = null;
+  function seedChat(s) {
+    if (s === chatState) return;
+    chatState = s;
+    lines.length = 0;
+    chatList.replaceChildren();
+    yak.classList.add('nx-quiet');
+    for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);
+  }
+
+  // On a phone the whole block is too far off to read faces, so an office opens closer in: once for each
+  // office a company moves into, after the camera has settled on it. A question lifts the office clear of
+  // the card, and puts it back.
+  const CLOSER = 2.4, LIFT = 0.16, SETTLE_MS = 2500;
+  let framed = null, office0 = null, officeAt = 0, lifted = null;
+  function frameOffice(s, now) {
+    if (root.dataset.size !== 'phone') return;
+    const r = controls.renderer ?? controls.getRenderer?.();
+    const v = r?.view?.();
+    if (!v) return;
+    const key = `${s.companyName}|${s.officeStage}`;
+    if (key !== office0) { office0 = key; officeAt = now; }
+    if (framed !== key && now - officeAt > SETTLE_MS) {
+      framed = key;
+      r.easeTo(v.x, v.z, Math.min(v.zoomMax ?? v.zoom * CLOSER, v.zoom * CLOSER), 6);
+      return;
+    }
+    if (framed !== key) return;
+    if (s.pendingDecision && !lifted) {
+      lifted = { x: v.x, z: v.z, zoom: v.zoom };
+      const by = (innerHeight / 40 / v.zoom) * LIFT * v.officeScale;
+      r.easeTo(v.x + by, v.z + by, v.zoom, 6);
+    } else if (!s.pendingDecision && lifted) {
+      r.easeTo(lifted.x, lifted.z, lifted.zoom, 6);
+      lifted = null;
+    }
+  }
+
+  return {
+    update,
+    handleEvents(events, s) {
+      seedChat(s);
+      for (const e of events) {
+        if (e.type === 'chat') say(e, s);
+        else if (e.type === 'award' || (e.type === 'celebrate' && !e.staffId)) partyUntil = performance.now() + PARTY_MS;
+      }
+    },
+    // The game's news, which today's interface toasts, is a line in the chat here.
+    news(text, s) { seedChat(s); say({ from: 'News', text }, s); },
+    // Today's decision card stays for the ones with their own furniture (an interview feed).
+    handles: (d) => d.eventId !== 'ai_interview_watch',
+  };
+}

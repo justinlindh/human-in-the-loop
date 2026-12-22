@@ -23,7 +23,7 @@ const MIN_H = 6, MAX_H = 44;
 // Messages that still count as new at the Important level: incidents, wins, and bot posts
 // (launches, pages, awards, news), or anything the sim marks important.
 const LEVEL_ICON = { all: 'sound.on', important: 'star', off: 'sound.off' };
-const BOT_ICON = {
+export const BOT_ICON = {
   '@pagerbot': 'bot.pager', '@vendorbot': 'bot.vendor', '@launchbot': 'bot.launch', '@shipbot': 'bot.launch', '@hr-bot': 'bot.hr',
   '@saasies': 'bot.awards', '@officebot': 'bot.office', '@hackerspewsbot': 'bot.hn', '@newsbot': 'bot.news', '@buildbot': 'bot.build',
 };
