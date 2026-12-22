@@ -869,13 +869,14 @@ needsSignals(state).runwayWeeks                          // whole weeks until ca
 Every choice can show its effects as numbers before the player takes it.
 
 ```js
-choiceEffects(state, source) -> [{ parts: Part[], surprise }]   // pure export from src/sim/index.js; changes nothing and draws no game randomness. source: state.pendingDecision, a Yak prompt or a letter. One entry per choice or option, in the same order.
-// surprise: true when part of the result is random or deliberately hidden; UI writes "hard to say" after the parts
+choiceEffects(state, source) -> [Part[]]   // pure export from src/sim/index.js; changes nothing and draws no game randomness. source: state.pendingDecision, a Yak prompt or a letter. One list per choice or option, in the same order; [] when there is nothing to show (UI keeps the hint)
 Part = {
-  key,        // 'cash' | 'brand' | 'strain' | 'teamMeaning' | 'output' | 'resign' ...; UI may pick an icon by it
+  key,        // 'cash' | 'brand' | 'strain' | 'teamMeaning' | 'output' | 'resign' | 'followUp' | 'surprise' ...; UI may pick an icon by it
   label,      // plain name to show: 'Cash', 'Brand', 'Stamina', 'Work speed'
-  amount,     // signed number in the label's direction (a tiring choice is Stamina -15), or null when the effect has none
+  amount,     // signed number in the label's direction (a tiring choice is Stamina -15), or null when there is none to show
   unit,       // 'cash' | 'cashPerWeek' | 'points' | 'pct' | 'count' | null; pct 10 means 10%
+  direction,  // 'up' | 'down' | null, in the label's direction like amount
+  vague,      // true: UI writes "hard to say" for the size, and amount is null
   who,        // 'company' | 'people' | 'product'
   whoIds,     // the staff or product ids it touches, each paying the full amount; [] for the company
   weeks,      // how long it lasts, or null when it is permanent or one-off
@@ -886,8 +887,11 @@ Part = {
 
 - `whoIds` holds the people the choice would touch if it were taken now: the whole team, a project's crew or one person. UI shows the amount over each of them while a choice is previewed.
 - Amounts are what this company would pay or earn now (a ransom, a merger price), not a range from the data.
-- A delayed effect is shown before the choice is taken, with `inWeeks`. After it is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
-- `surprise` hides nothing the player needs in order to judge the danger: a choice that can cost cash, people or a product says so in its parts or its hint.
+- A gamble shows its certain parts with numbers, and the rest as one `surprise` part with `vague` true, and `inWeeks` when it lands later. It never shows the odds.
+- A delayed effect may be shown before the choice is taken. Cash, output and repairs show their number and week. Meaning, team meaning, brand, hype and customers show direction and week only. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
+- A follow-up question is one `followUp` part with its week, without saying what it will ask.
+- Conditions are worked out when the card opens, so the player sees what would really happen.
+- Nothing vague hides a danger: a choice that can cost cash, people or a product says so in its parts or its hint.
 - `hint` stays, and says in words what the numbers don't.
 
 ## Theme packs (#547)
