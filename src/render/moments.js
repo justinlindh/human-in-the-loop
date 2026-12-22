@@ -44,7 +44,8 @@ const HEAD_ROOM_M = 0.3;     // room off furniture and walls a stander needs for
 // The moments this module plays, for checks that need to know what exists (blender/checks/stage.mjs).
 const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview'];
 const READ_S = 2.2, SLUMP_S = 2.0;   // the letter moment: reading it, then the reaction
-const CHAIR_ROLL = 0.5;      // how far a chair rolls back when someone gets up from it
+const CHAIR_ROLL = 0.56;     // how far a chair rolls back when someone gets up from it
+const RIDE_BACK = 0.075;     // how far they ride back on it first: knees out from under the desk, clear of the chair
 const SIDE_OUT = 0.62;       // how far sideways someone steps out of their chair
 const SIDE_SQUEEZE = 0.5;    // in a row of desks side by side: out between their chair and the next
 const STAND_BACK = 0.8;      // then how far back into the aisle, clear of the chair
@@ -939,7 +940,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     // reading spot across the room (the fallback) is walked round what stands between.
     const grid = (a, b) => nav.path({ x: a.x, z: a.z }, { x: b.x, z: b.z }).slice(1);
     const route = side ? [{ x: side.x, z: side.z }, ...grid(side, spot)] : grid(seat, spot);
-    if (chair) rolls.push({ r, deskId, chair, z0: chair.position.z, k: 0, seat, sat: 0, route });
+    if (chair) rolls.push({ r, deskId, chair, z0: chair.position.z, k: 0, seat, back, sat: 0, route });
     // Read, then react: the letter goes up in front of their face for a beat, then down on the desk
     // and they slump over the news.
     const env = p.obj;
@@ -968,7 +969,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         return true;
       },
     };
-    // They wait in the chair until it has rolled back (updateRolls), then step out.
+    // They sit in the chair until it has rolled back (updateRolls), then step out.
     if (chair) r.temp.delay = 99; else r.path = route;
     spotlightActors('letter', p.obj, [r]);
   }
@@ -984,7 +985,10 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       const want = q.route || r.temp || !r.char.seated ? 1 : 0;
       q.k += (want - q.k) * (1 - Math.exp(-dt * 9));
       q.chair.position.z = q.z0 + q.k * CHAIR_ROLL;
-      if (q.route && q.k > 0.9 && r.temp?.moment === 'letter') { r.temp.delay = 0; r.path = q.route; q.route = null; }
+      if (q.route && r.temp?.moment === 'letter') {
+        r.pos.set(q.seat.x + q.back[0] * RIDE_BACK * q.k, 0, q.seat.z + q.back[1] * RIDE_BACK * q.k);
+        if (q.k > 0.9) { r.temp.delay = 0; r.path = q.route; q.route = null; }
+      }
       if (r.char.seated && !r.temp && q.k < 0.02) {
         q.sat += dt;
         if (q.sat > 0.4) { office.freeChair?.(q.deskId, false); rolls.splice(i, 1); }
