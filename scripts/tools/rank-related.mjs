@@ -1,8 +1,11 @@
 // The test files a change reaches, most relevant first, cut to a cap: smoke's capped related run.
 //
-//   node scripts/tools/rank-related.mjs --cap <n> [--base <ref>] --changed <path>... < test-files
+//   node scripts/tools/rank-related.mjs --cap <n> [--extra <m>] [--base <ref>] --changed <path>... < test-files
 //
-// Reads candidate test files (one per line, repo-relative) on stdin and prints at most n of them, ordered by:
+// Reads candidate test files (one per line, repo-relative) on stdin and prints at most n + m of them.
+// n places go to changed tests and then the changed lanes' tests, shared between the lanes; m go to
+// the other folders that reach the change, nearest first, shared between the folders; a place nobody
+// takes goes to the next ranked. The ranking is by:
 //   1. changed test files;
 //   2. tests in a changed file's own lane (src/sim, src/data and src/save go with tests/sim; src/<x>
 //      with src/<x> and tests/<x>; scripts and blender with tests/tools);
@@ -16,7 +19,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { ROOT, direct } from './full-select.mjs';
 import { DURATIONS } from './test-order.mjs';
 
@@ -62,7 +65,7 @@ export function words(changed, diff = '') {
 const read = (path) => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
 const hash = (s) => createHash('sha1').update(s).digest('hex');
 
-export function rank(tests, changed, { root = ROOT, durations = DURATIONS, diff = '' } = {}) {
+function score(tests, changed, { root = ROOT, durations = DURATIONS, diff = '' } = {}) {
   const set = new Set(changed);
   const lanes = new Set(changed.map(lane).filter(Boolean));
   const patterns = words(changed, diff).map((w) => new RegExp(`(?<![\\w$])${w.replace(/[^\w-]/g, '\\$&')}(?![\\w$])`));
@@ -73,8 +76,33 @@ export function rank(tests, changed, { root = ROOT, durations = DURATIONS, diff 
       d: distance(t, set, root), s: Math.ceil(durations[t] ?? 1), h: hash(t),
     };
   })
-    .sort((a, b) => a.own - b.own || b.named - a.named || a.d - b.d || a.s - b.s || (a.h < b.h ? -1 : a.h > b.h ? 1 : 0))
-    .map((x) => x.t);
+    .sort((a, b) => a.own - b.own || b.named - a.named || a.d - b.d || a.s - b.s || (a.h < b.h ? -1 : a.h > b.h ? 1 : 0));
+}
+
+export const rank = (tests, changed, opts) => score(tests, changed, opts).map((x) => x.t);
+
+// Up to n entries, one from each queue in turn, so no queue takes the places of another.
+function deal(queues, n) {
+  const out = [];
+  for (let i = 0; out.length < n && queues.some((q) => i < q.length); i++) {
+    for (const q of queues) if (i < q.length && out.length < n) out.push(q[i]);
+  }
+  return out;
+}
+
+const byFolder = (list) => [...Map.groupBy(list, (x) => lane(x.t) ?? dirname(x.t)).values()];
+
+// The tests to run: cap places for the changed tests and then the changed lanes, shared between those
+// lanes; extra places for the other folders that reach the change, nearest first, shared between those
+// folders; any place nobody took goes to the next ranked.
+export function pick(tests, changed, { cap, extra = 0, ...opts }) {
+  const all = score(tests, changed, opts);
+  const changedTests = all.filter((x) => x.own === 0).slice(0, cap);
+  const inLane = deal(byFolder(all.filter((x) => x.own === 1)), cap - changedTests.length);
+  const near = all.filter((x) => x.own === 2 && x.d < Infinity).sort((a, b) => a.d - b.d);
+  const picked = new Set([...changedTests, ...inLane, ...deal(byFolder(near), extra)]);
+  for (const x of all) { if (picked.size >= cap + extra) break; picked.add(x); }
+  return [...picked].map((x) => x.t);
 }
 
 // The changed lines of the changed source files, or nothing when git cannot say.
@@ -89,12 +117,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2);
   const i = argv.indexOf('--cap'), j = argv.indexOf('--changed'), k = argv.indexOf('--base');
   const cap = Number(argv[i + 1]);
-  if (i < 0 || !Number.isInteger(cap) || cap < 1 || j < 0 || j < i || (k >= 0 && (k > j || !argv[k + 1] || argv[k + 1].startsWith('--')))) {
-    console.error('usage: rank-related.mjs --cap <n> [--base <ref>] --changed <path>... < test-files');
+  const e = argv.indexOf('--extra');
+  const extra = e >= 0 ? Number(argv[e + 1] || NaN) : 0;
+  if (i < 0 || !Number.isInteger(cap) || cap < 1 || j < 0 || j < i || (k >= 0 && (k > j || !argv[k + 1] || argv[k + 1].startsWith('--')))
+    || e > j || !Number.isInteger(extra) || extra < 0) {
+    console.error('usage: rank-related.mjs --cap <n> [--extra <m>] [--base <ref>] --changed <path>... < test-files');
     process.exit(2);
   }
   const changed = argv.slice(j + 1);
   const tests = readFileSync(0, 'utf8').split('\n').map((s) => s.trim()).filter(Boolean);
   const diff = diffOf(changed, k >= 0 ? argv[k + 1] : undefined);
-  for (const t of rank(tests, changed, { diff }).slice(0, cap)) console.log(t);
+  for (const t of pick(tests, changed, { cap, extra, diff })) console.log(t);
 }
