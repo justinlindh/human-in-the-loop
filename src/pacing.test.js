@@ -771,14 +771,35 @@ describe('a question and an open panel', () => {
     const under = secs(att, 400, { asks: normal, panel: true });
     expect(under).toEqual({ opened: [], expired: [] });
     const after = secs(att, 10, { asks: normal });
-    expect(after.opened).toEqual([[3, 'a']]);
+    expect(after.opened).toEqual([[5, 'a']]);
+  });
+
+  it('starts the breath again when another panel opens', () => {
+    const att = createAttention();
+    secs(att, 10, { asks: normal, panel: true });
+    expect(secs(att, 4, { asks: normal }).opened).toEqual([]);
+    secs(att, 1, { asks: normal, panel: true });
+    expect(secs(att, 10, { asks: normal }).opened).toEqual([[5, 'a']]);
+  });
+
+  it('counts the breath in real seconds at any speed, and only while the clock runs', () => {
+    const att = createAttention();
+    secs(att, 10, { asks: normal, panel: true });
+    expect(secs(att, 60, { asks: normal, running: false }).opened).toEqual([]);
+    expect(secs(att, 10, { asks: normal, speed: 4, realTime: false }).opened[0]).toEqual([5, 'a']);
+  });
+
+  it('holds the timer through the breath, so a question cannot expire unseen', () => {
+    const att = createAttention({ expiry: 2 });
+    secs(att, 10, { asks: normal, panel: true });
+    expect(secs(att, 4, { asks: normal })).toEqual({ opened: [], expired: [] });
   });
 
   // "Pause in menus" on: the panel stops the clock, and the question is due as it closes.
   it('takes a breath before a question that is due as the panel closes', () => {
     const att = createAttention();
     expect(secs(att, 60, { asks: normal, panel: true, running: false }).opened).toEqual([]);
-    expect(secs(att, 10, { asks: normal }).opened).toEqual([[3, 'a']]);
+    expect(secs(att, 10, { asks: normal }).opened).toEqual([[5, 'a']]);
   });
 
   it('makes an emergency wait the same way, with the setting on or off', () => {
