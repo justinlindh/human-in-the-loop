@@ -29,6 +29,9 @@ export const CUES = {
   'ui.confirm': { bus: 'ui', files: ['ui/confirm'], cooldown: 0.05, priority: 3 },
   'ui.error': { bus: 'ui', files: ['ui/error'], cooldown: 0.2, priority: 3 },
   'ui.coin': { bus: 'ui', files: ['ui/coin'], cooldown: 0.08, priority: 3 },
+  // Presses of the moulded buttons: ordinary, and the main (yellow or green) one.
+  'ui.press': { bus: 'ui', files: ['ui/press'], cooldown: 0.05, priority: 2, delivered: true },
+  'ui.press_main': { bus: 'ui', files: ['ui/press_main'], cooldown: 0.05, priority: 3, delivered: true },
   'ui.blip': { bus: 'ui', files: ['ui/blip'], cooldown: 0.25, priority: 1 },
   // A Yak reply prompt opened: a soft ping, spaced out so it never nags.
   'ui.prompt': { bus: 'ui', files: ['ui/blip'], cooldown: 4, priority: 3, gain: 0.7 },
@@ -202,6 +205,7 @@ export const ON_EVENT = {
 // UI 'hitl:sfx' names -> cue ids.
 export const UI_CUES = {
   move: 'sfx.move', click: 'ui.click', open: 'ui.open', close: 'ui.close', confirm: 'ui.confirm', error: 'ui.error', coin: 'ui.coin',
+  press: 'ui.press', pressMain: 'ui.press_main',
   blip: 'ui.blip', decision: 'ui.decision', fanfare: 'stinger.win', gameover: 'stinger.gameover', award: 'sfx.award',
   // The interface plays this when a feat newly unlocks a theme pack (not for every feat the sim reports).
   packUnlocked: 'stinger.feat',
@@ -267,7 +271,7 @@ export const PLAYLIST_LOOKAHEAD_S = 0.5; // how early the switch is scheduled be
 // Impacts on a staged moment's hits (hitl:moment phase 'hit', fired on the frame each lands).
 export const MOMENT_HITS = { printer_jam: 'sfx.printerSmash' };
 // While a moment or spotlight plays, unrelated one-shot sounds hold off; the player's own clicks stay.
-export const FOCUS_KEEP = new Set(['ui.click', 'ui.open', 'ui.close', 'ui.confirm', 'ui.error', 'ui.coin']);
+export const FOCUS_KEEP = new Set(['ui.click', 'ui.open', 'ui.close', 'ui.confirm', 'ui.error', 'ui.coin', 'ui.press', 'ui.press_main']);
 // A spotlight keeps its own sounds: per kind (the same string as its hitl:moment key), the cues it
 // plays and whether its crowd may cheer. Staged moments (the printer and the rest) keep only their hits.
 // A kind not listed keeps cheers and stingers, so a new celebration is never silenced by default.
