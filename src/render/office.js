@@ -1118,6 +1118,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     placed.clear();
     dying.length = 0;
     eraQueue = [];
+    deskSeed = 0;   // each desk's clutter, as a fresh page would lay it out
     cleared = true;
   }
 
