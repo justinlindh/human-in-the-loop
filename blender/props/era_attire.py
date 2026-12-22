@@ -1,10 +1,16 @@
-"""Period clothes in the chibi kit's waist, hip and neck pivot spaces, with flat shirt artwork."""
+"""Period clothes in the chibi kit's waist, hip and neck pivot spaces, with flat shirt artwork.
+
+The clothes are cut from the people's own body shapes (blender/lib/body.py), so they sit on the cloth."""
 import os, sys, math
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from era import *
-import bmesh
+import sculpt
+from sculpt import *
+from body import *
 from mathutils import Vector
 reset()
+if '--detail' not in sys.argv:                # the triangle targets below are for close-up renders
+    sculpt.DETAIL = 0.33 if out_path().endswith('_low.glb') else 0.5
 
 
 def slot(name, color):
@@ -16,64 +22,94 @@ def slot(name, color):
 shirt = slot('shirt', 'paper')
 pants = slot('pants', 'wall_trim')
 role = slot('role', 'fabric_teal')
+trim = slot('trim', 'wall_cream')
+FRONT = V(0, -1, 0)
+TORSO = ((-0.27, -0.2, -0.05), (0.27, 0.2, TORSO_H + 0.08))
+
+
+def on_chest(points, widths, thick, tris, name, material):
+    """A flat strip lying on the chest through (x, z, lift) points."""
+    F = Field((-0.13, -0.17, -0.03), (0.13, 0.0, TORSO_H + 0.05), 0.0032)
+    F.add(tube([tuple(chest_at(*p)) for p in points], widths, 0.0, [thick] * len(points), [FRONT] * len(points)))
+    return F.mesh(name, tris, material)
 
 
 def collar(name):
-    return [box(name + str(s), (0.075, 0.025, 0.068), (s * 0.047, -0.098, 0.263), shirt,
-                0.009, 1, rot=(0, s * math.radians(28), 0)) for s in (-1, 1)]
+    F = Field((-0.13, -0.17, TORSO_H - 0.1), (0.13, 0.12, TORSO_H + 0.06), 0.0034)
+    F.add(torus((0, 0.0, TORSO_H + 0.002), 0.069, 0.013, rot(14, 0, 0), 1.0, 0.95, 1.2))
+    F.cut(ellipsoid((0, -0.09, TORSO_H + 0.012), (0.018, 0.05, 0.04)), 0.004)
+    for sx in (-1, 1):
+        tip = [chest_at(sx * 0.046, TORSO_H - 0.03, 0.007), chest_at(sx * 0.058, TORSO_H - 0.05, 0.006)]
+        F.add(tube([(sx * 0.026, -0.076, TORSO_H - 0.006), *map(tuple, tip)], [0.017, 0.024, 0.014], 0.004,
+                   [0.008] * 3, [V(sx * 0.3, -1, 0.3)] * 3), 0.004)
+    return F.mesh(name, 420, shirt)
 
 
-join(collar('collar') + [
-    box('placket', (0.014, 0.016, 0.20), (0, -0.106, 0.15), 'wall_trim', 0.004),
-    box('tie_knot', (0.035, 0.012, 0.032), (0, -0.110, 0.263), role, 0.006),
-    box('tie_blade', (0.042, 0.008, 0.16), (0, -0.111, 0.169), role, 0.004),
-    box('belt', (0.22, 0.016, 0.026), (0, -0.083, 0.055), 'wood_walnut', 0.009),
-    box('buckle', (0.04, 0.014, 0.024), (0, -0.097, 0.055), 'gold', 0.006),
-], 'attire_shirt')
+def belt():
+    F = Field(*TORSO, 0.0042)
+    F.add(hem_band(B, 0.013, -0.004, 0.027))
+    y = -WAIST[B][1] - 0.013
+    return [F.mesh('belt', 300, mat('wood_walnut')),
+            box('buckle', (0.042, 0.012, 0.03), (0, y, 0.012 + float(hem_z(V(0, y, 0), B))), 'gold', 0.005, 1)]
 
-join(collar('polo_collar') + [
-    box('polo_buttons', (0.018, 0.015, 0.07), (0, -0.11, 0.224), 'wall_trim', 0.004),
-], 'attire_polo')
 
-# The fleece leaves the polo's collar visible and stops inside the existing shoulder envelope.
-fleece = [box('fleece_body', (0.312, 0.222, 0.30), (0, 0, 0.15), 'fabric_slate', 0.10, 3)]
-fleece += collar('fleece_collar')
-fleece += [box('zip', (0.012, 0.012, 0.15), (0, -0.113, 0.172), 'wall_trim', 0.004, 1),
-           box('zip_pull', (0.02, 0.012, 0.026), (0, -0.13, 0.227), 'metal_soft', 0.004, 1)]
+knot = Field((-0.04, -0.15, TORSO_H - 0.08), (0.04, -0.05, TORSO_H + 0.02), 0.003)
+knot.add(ellipsoid(tuple(chest_at(0, TORSO_H - 0.03, 0.01)), (0.019, 0.014, 0.019), n=2.6))
+join([collar('collar'), *belt(),
+      knot.mesh('tie_knot', 90, role),
+      on_chest([(0, 0.255, 0.008), (0, 0.13, 0.008), (0, 0.092, 0.006)], [0.013, 0.025, 0.006], 0.008, 150, 'tie_blade', role)],
+     'attire_shirt')
+
+join([collar('polo_collar'),
+      on_chest([(0, 0.268, 0.002), (0, 0.235, 0.002), (0, 0.2, 0.002)], [0.011] * 3, 0.006, 80, 'polo_placket', mat('wall_trim'))],
+     'attire_polo')
+
+# A fleece gilet, zipped to the chest over the polo.
+F = Field(*TORSO, 0.0044)
+F.add(shell(0.017))
+F.add(torus((0, 0.006, TORSO_H + 0.0), 0.078, 0.016, rot(16, 0, 0), 1.05, 0.96, 1.3), 0.006)
+F.cut(lambda p: smax(np.abs(p[..., 0]) - np.interp(p[..., 2], [0.2, TORSO_H + 0.03], [0.0, 0.05]).astype(np.float32),
+                     p[..., 1], 0.0), 0.005)
+fleece = [F.mesh('fleece_body', 1000, mat('fabric_slate')),
+          on_chest([(0, 0.2, 0.017), (0, 0.12, 0.017), (0, 0.056, 0.017)], [0.006] * 3, 0.005, 80, 'zip', mat('wall_trim')),
+          box('zip_pull', (0.018, 0.012, 0.028), tuple(chest_at(0, 0.19, 0.023)), 'metal_soft', 0.004, 1)]
 for s in (-1, 1):
-    fleece.append(box('fleece_pocket', (0.063, 0.012, 0.015), (s * 0.08, -0.106, 0.073), 'ink', 0.005, 1,
-                      rot=(0, s * math.radians(-18), 0)))
+    fleece.append(on_chest([(s * 0.052, 0.098, 0.017), (s * 0.088, 0.058, 0.017)], [0.007] * 2, 0.004, 50, 'fleece_pocket', mat('ink')))
 join(fleece, 'attire_fleece')
 
-for kind, radius in [('khaki', 0.058), ('cargo_l', 0.051), ('cargo_r', 0.051), ('jeans', 0.046)]:
-    parts = [cyl(kind, radius, 0.25, (0, 0, -0.125), pants, verts=12, bevel=0.028, segments=1)]
-    if kind == 'khaki':
-        for x in (-0.021, 0.021):
-            parts.append(box('pleat', (0.006, 0.01, 0.12), (x, -0.058, -0.082), 'baseboard', 0.003, 1))
-    if kind.startswith('cargo'):
-        for s in (-1,) if kind == 'cargo_l' else (1,):
-            parts += [box('cargo_pocket', (0.018, 0.048, 0.082), (s * 0.046, 0, -0.125), pants, 0.008, 1),
-                      box('cargo_flap', (0.018, 0.048, 0.018), (s * 0.046, 0, -0.087), 'baseboard', 0.006, 1)]
+leg = {'khaki': (0.066, 0.061, 0.055), 'cargo_l': (0.066, 0.062, 0.056), 'cargo_r': (0.066, 0.062, 0.056), 'jeans': (0.064, 0.055, 0.047)}
+for kind, radii in leg.items():
+    F = leg_field(radii, turn_up=kind == 'khaki')
+    s = {'cargo_l': -1, 'cargo_r': 1}.get(kind)
+    if s:
+        F.add(rbox((s * 0.058, 0, -0.135), (0.016, 0.031, 0.042), 0.01), 0.003)
+    parts = [F.mesh(kind, 340 if s else 300, pants)]
+    if kind == 'khaki':                       # a pressed crease
+        parts.append(box('crease', (0.006, 0.008, 0.17), (0, -0.0605, -0.11), 'baseboard', 0.002, 1, rot=(math.radians(-3), 0, 0)))
+    if s:
+        parts.append(box('cargo_flap', (0.02, 0.066, 0.02), (s * 0.066, 0, -0.1), 'baseboard', 0.006, 1))
     if kind == 'jeans':
-        parts.append(cyl('cuff', 0.048, 0.025, (0, 0, -0.232), 'fabric_slate', verts=12, bevel=0.005, segments=1))
+        G = Field((-0.08, -0.08, -LEG_L - 0.03), (0.08, 0.08, -LEG_L + 0.06), 0.0034)
+        G.add(torus((0, 0, -LEG_L + 0.016), 0.044, 0.012, flat=1.7))
+        G.keep(lambda p: -p[..., 2] - LEG_L - 0.004, 0.006)
+        parts.append(G.mesh('cuff', 160, mat('fabric_slate')))
     join(parts, 'attire_' + kind)
 
-# Open frames preserve both eyes; the thick brow is the period cue.
-frames = []
-for s in (-1, 1):
-    frames.append(torus('frame', 0.057, 0.009, (s * 0.072, -0.207, 0.21), 'wood_walnut',
-                        rot=(math.pi / 2, 0, 0), major_seg=12, minor_seg=4))
-frames.append(box('bridge', (0.035, 0.012, 0.012), (0, -0.221, 0.225), 'wood_walnut', 0.004))
-join(frames, 'attire_glasses')
+# The thick brow is the period cue.
+glasses('attire_glasses', mat('wood_walnut'), rim=0.0085, brow=0.005)
 
-cyl('attire_cuff', 0.049, 0.028, (0, 0, -0.11), role, verts=12, bevel=0.005, segments=1)
-lanyard = []
+F = Field((-0.07, -0.07, -0.15), (0.07, 0.08, -0.07), 0.0032)
+F.add(torus((0, 0.003, -0.11), 0.042, 0.007, flat=2.0))
+F.mesh('attire_cuff', 170, role)
+
+# Worn over a hoodie, so the strap comes off the hood's roll and the card clears the pouch.
+F = Field((-0.1, -0.17, 0.12), (0.1, 0.0, TORSO_H + 0.05), 0.0032)
 for s in (-1, 1):
-    lanyard.append(box('strap', (0.009, 0.008, 0.11), (s * 0.03, -0.114, 0.245), role, 0.003, 1,
-                       rot=(0, s * math.radians(25), 0)))
-lanyard += [box('id_card', (0.053, 0.012, 0.06), (0, -0.128, 0.171), 'paper', 0.006),
-            box('id_stripe', (0.041, 0.003, 0.012), (0, -0.136, 0.186), role, 0.003)]
-join(lanyard, 'attire_lanyard')
+    F.add(tube([(s * 0.056, -0.112, TORSO_H + 0.0), (s * 0.036, -0.118, TORSO_H - 0.05), (s * 0.005, -0.112, TORSO_H - 0.1)],
+               [0.008] * 3, 0.0, [0.005] * 3, [FRONT] * 3))
+join([F.mesh('strap', 200, role),
+      box('id_card', (0.056, 0.01, 0.062), (0, -0.112, 0.167), 'paper', 0.005, 1),
+      box('id_stripe', (0.042, 0.004, 0.012), (0, -0.118, 0.182), role, 0.0015, 1)], 'attire_lanyard')
 
 
 def flat(name, pts, color):
@@ -258,54 +294,25 @@ ink('ship_it', [
     word('*ish', 0.04, 0.078, 0.059, 0.025, 'ink'),
 ])
 
-# The tee arm shares the chibi arm envelope; the extra ring is a fabric-to-skin boundary.
-arm = cyl('attire_tee_arm', 0.047, 0.2, (0, 0, -0.1), shirt, verts=12, bevel=0.03, segments=2)
-bpy.context.view_layer.objects.active = arm
-for modifier in list(arm.modifiers):
-    bpy.ops.object.modifier_apply(modifier=modifier.name)
-bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-arm.data.materials.append(mat('skin_1'))
-bm = bmesh.new()
-bm.from_mesh(arm.data)
-bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
-                      plane_co=(0, 0, -0.105), plane_no=(0, 0, 1), dist=0.00001)
-for face in bm.faces:
-    if face.calc_center_median().z < -0.105:
-        face.material_index = 1
-bm.to_mesh(arm.data)
-bm.free()
+# A short sleeve over a bare arm, inside the kit arm's outline.
+F = Field((-0.09, -0.09, -0.15), (0.09, 0.09, 0.08), 0.0035)
+F.add(arm_shape(0.003))
+F.keep(lambda p: -p[..., 2] - 0.107, 0.004)
+G = Field((-0.09, -0.09, -ARM_L - 0.05), (0.09, 0.09, 0.0), 0.0035)
+G.add(arm_shape(-0.005))
+G.keep(lambda p: p[..., 2] + 0.085, 0.003)
+join([F.mesh('sleeve', 220, shirt), G.mesh('bare_arm', 180, mat('skin_1'))], 'attire_tee_arm')
 
-trim = slot('trim', 'wall_cream')
-neckline = []
-for i in range(12):
-    a, b = math.pi + i * math.pi / 12, math.pi + (i + 1) * math.pi / 12
-    pts = [(math.cos(t) * r, 0.278 + math.sin(t) * r * 0.37) for t, r in ((a, 0.082), (b, 0.082), (b, 0.064), (a, 0.064))]
-    ob = flat('neck', pts, 'paper')
-    ob.data.materials[0] = trim
-    neckline.append(ob)
-join(neckline, 'attire_ringer')
+F = Field((-0.11, -0.11, TORSO_H - 0.05), (0.11, 0.11, TORSO_H + 0.05), 0.0034)
+F.add(neckband(0.0155))
+F.mesh('attire_ringer', 320, trim)
+
 # Shoulder colour wraps the torso's sides and back along a diagonal raglan cut.
-for build, (w, d) in enumerate(((0.26, 0.19), (0.3, 0.21), (0.36, 0.24))):
-    raglan = []
-    for s in (-1, 1):
-        ob = box('raglan', (w, d, 0.3), (0, 0, 0.15), trim, bevel=0)
-        soften(ob, min(w, d) * 0.45, 3, hard=False)
-        bpy.context.view_layer.objects.active = ob
-        for modifier in list(ob.modifiers):
-            bpy.ops.object.modifier_apply(modifier=modifier.name)
-        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        bm = bmesh.new()
-        bm.from_mesh(ob.data)
-        bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
-                              plane_co=(0, 0, 0.225 / 0.65), plane_no=(s * 0.3 / w, 0, 0.65), dist=0.00001)
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if s * f.calc_center_median().x * 0.3 / w + 0.65 * f.calc_center_median().z < 0.225], context='FACES')
-        bm.normal_update()
-        for v in bm.verts:
-            v.co += v.normal * 0.0015
-        bm.to_mesh(ob.data)
-        bm.free()
-        raglan.append(ob)
-    join(raglan, 'attire_raglan_' + str(build))
+for build, width in enumerate((0.26, 0.3, 0.36)):
+    F = Field(*TORSO, 0.0044)
+    s = shell(0.006, -0.012, build)
+    F.add(lambda p: smax(s(p), 0.225 - np.abs(p[..., 0]) * 0.3 / width - 0.65 * p[..., 2], 0.002))
+    F.mesh(f'attire_raglan_{build}', 760, trim)
 
 sleeve = []
 for angle in range(0, 360, 60):
@@ -314,8 +321,11 @@ for angle in range(0, 360, 60):
         ob = flat('sleeve_motif', [(-0.014, z - 0.012), (0.014, z), (-0.008, z + 0.014)],
                   'fabric_mustard' if angle % 120 else 'paper')
         for v in ob.data.vertices:
-            t = a + v.co.x / 0.048
-            v.co.x, v.co.y = math.sin(t) * 0.0485, -math.cos(t) * 0.0485
+            # The arm bows back a little and narrows towards the wrist.
+            h = v.co.z
+            r = float(np.interp(-h, [0.004, 0.09, 0.18], ARM_R)) + 0.0025
+            t = a + v.co.x / r
+            v.co.x, v.co.y = math.sin(t) * r, float(np.interp(-h, [0.004, 0.09, 0.18], [0, 0.005, -0.002])) - math.cos(t) * r
         sleeve.append(ob)
 join(sleeve, 'attire_pattern_sleeve')
 
@@ -327,10 +337,5 @@ for ob in bpy.context.scene.objects:
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    if ob.name == 'attire_glasses':
-        for v in ob.data.vertices:
-            k = 1 - (v.co.x / 0.2226) ** 2 - ((v.co.z - 0.22) / 0.2016) ** 2
-            v.co.y = -0.21 * math.sqrt(max(0, k)) - 0.003 + (v.co.y + 0.207) * 0.15
-        ob.data.update()
 
-export(budget=8000, zfight_kit=True)
+export(budget=10000, zfight_kit=True)
