@@ -11,6 +11,10 @@ const fmt = (key, v) => (v == null ? '' : key === 'cash' ? fmtMoney(v) : key ===
 
 export function createQuestion({ root, choose, onPreview }) {
   const el = h('div.nx-card', { role: 'dialog', 'aria-modal': 'false', hidden: true });
+  const below = h('div.nx-below', { text: 'More below ▾', hidden: true });
+  const more = () => { below.hidden = el.scrollTop + el.clientHeight >= el.scrollHeight - 8; };
+  el.addEventListener('scroll', more, { passive: true });
+  addEventListener('resize', more);
   root.append(el);
   let shown = null;
   let views = [];
@@ -51,7 +55,9 @@ export function createQuestion({ root, choose, onPreview }) {
       // People at home get no mark in the office, so the card says how many there are.
       const away = v.who.filter((id) => s.staff.find((p) => p.id === id)?.remote).length;
       const touches = v.who.length ? `Touches ${v.who.length} ${v.who.length === 1 ? 'person' : 'people'}${away ? `, ${away} at home` : ''}` : '';
-      const sub = [touches, ...v.notes].filter(Boolean).join(' · ');
+      const shares = [...v.each.values()];
+      const same = shares.length && shares.every((n) => n === shares[0]);
+      const sub = [same ? `${touches}, ${shortAmount({ ...v.cells.strain, amount: shares[0] })} each` : touches, ...v.notes].filter(Boolean).join(' · ');
       const b = h(`button.nx-choice${off ? '.nx-off' : ''}`, { type: 'button' },
         h('span.nx-key', { text: String(i + 1) }),
         h('span.nx-what', null, h('b', { text: c.label }),
@@ -60,7 +66,13 @@ export function createQuestion({ root, choose, onPreview }) {
           c.hint ? h('span.nx-sub.nx-hint', { text: c.hint }) : null,
           sub ? h('span.nx-sub', { text: sub }) : null),
         h('span.nx-costs', null,
-          ...HEADS.map(([key]) => (v.cells[key] ? h(`span.nx-cost.nx-c-${key}${v.cells[key].good === false ? '.nx-bad' : ''}`, { text: shortAmount(v.cells[key]) }) : null)),
+          ...HEADS.map(([key]) => {
+            const cell = v.cells[key];
+            if (!cell) return null;
+            // Stamina in the column is what the team loses on average; each person's share is named under the choice.
+            const amount = key === 'strain' && v.each.size && here.size ? Math.round(v.pooled / here.size) : cell.amount;
+            return h(`span.nx-cost.nx-c-${key}${cell.good === false ? '.nx-bad' : ''}`, { text: shortAmount({ ...cell, amount }) });
+          }),
           v.vague ? h('span.nx-vague', { text: 'hard to say' }) : null));
       // A finger or a held button previews; letting go on the same row agrees; sliding off takes it back.
       b.addEventListener('pointerenter', () => preview(ctxState(), i));
@@ -75,7 +87,9 @@ export function createQuestion({ root, choose, onPreview }) {
       asker ? h('div.nx-asker', null, portrait(asker, 56), h('div', null, h('b', { text: asker.name }), roleChip(asker.role))) : null,
       h('p', { text: d.text }),
       table,
-      h('div.nx-choices', null, ...buttons));
+      h('div.nx-choices', null, ...buttons),
+      below);
+    requestAnimationFrame(more);
   }
 
   let latest = null;

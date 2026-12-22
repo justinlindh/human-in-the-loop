@@ -1,5 +1,5 @@
-// Marks in the office, placed over people from the renderer's screen rectangles: a ring at their feet,
-// a label over their head, and what a previewed choice would cost each of them.
+// Marks in the office: the renderer's loop at a person's feet, and over their head a label placed from the
+// renderer's screen rectangle. Only marks with words need placing.
 import { h } from '../dom.js';
 
 const EVERY_MS = 100;
@@ -9,14 +9,21 @@ export function createOffice({ root, getRenderer }) {
   const layer = h('div.nx-office');
   root.append(layer);
   let marks = [];
+  let looped = '';
   let at = -Infinity;
 
   // marks: [{ id, ring, text, onClick }]
   function set(next) {
-    marks = next.slice(0, MAX);
+    // A loop breathes as it appears, so the same people are never set twice.
+    const ids = next.filter((m) => m.ring).map((m) => m.id);
+    const r = getRenderer();
+    if (r?.setLoops && ids.join() !== looped) {
+      looped = ids.join();
+      r.setLoops(ids);
+    }
+    marks = next.filter((m) => m.text).slice(0, MAX);
     layer.replaceChildren(...marks.map((m) => h('div.nx-mark', null,
-      m.ring ? h('i.nx-ring') : null,
-      m.text ? m.onClick ? h('button.nx-label.nx-act', { type: 'button', onclick: m.onClick }, h('span', { text: m.text })) : h('span.nx-label', { text: m.text }) : null)));
+      m.onClick ? h('button.nx-label.nx-act', { type: 'button', onclick: m.onClick }, h('span', { text: m.text })) : h('span.nx-label', { text: m.text }))));
     at = -Infinity;
   }
 
@@ -30,10 +37,7 @@ export function createOffice({ root, getRenderer }) {
       el.hidden = !box;
       if (!box) return;
       const w = box.width ?? box.right - box.left;
-      const ht = box.height ?? box.bottom - box.top;
       el.style.transform = `translate(${Math.round(box.left + w / 2)}px, ${Math.round(box.top)}px)`;
-      el.style.setProperty('--tall', `${Math.round(ht)}px`);
-      el.style.setProperty('--wide', `${Math.round(Math.max(w * 1.25, 36))}px`);
     });
   }
 
