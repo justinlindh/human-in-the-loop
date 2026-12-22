@@ -1103,12 +1103,19 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
   function makeEntry(p, fixedSeed) {
     const seed = fixedSeed ?? (kindOf(p.itemId) === 'desk' ? deskSeed++ : placed.size);
     const model = buildPlacedModel(p, cur.stage, screens, seed, era, artEra);
+    // The part of a floor item that hangs on the wall behind it (the coffee bar's shelf of cups) merges
+    // on its own, so it can go with the wall.
+    const onWall = model.getObjectByName(`${model.userData.model}_hung`);
+    const apart = new THREE.Group();
+    if (onWall) apart.attach(onWall);
     const obj = mergeStatic(model);
     obj.userData = { ...model.userData, kind: 'placed', placedId: p.id, itemId: p.itemId };
+    const hung = onWall ? mergeStatic(apart).children.slice() : null;
+    if (hung) obj.add(...hung);
     const target = placedTransform(cur.L, p);
     place(obj, target.x, 0, target.z, target.rotY);
     cur.furniture.add(obj);
-    return { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed };
+    return { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed, hung };
   }
 
   // Takes out all the furniture at once, ahead of a setPlaced for another company: its items reuse the
@@ -1502,9 +1509,8 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     if (idleT >= BATCH_AFTER && placed.size) buildBatch();
   }
 
-  // The wall a placed item hangs on, or null when it stands on the floor or away from every wall.
-  function hungOn(e) {
-    if (!WALL_HUNG.has(e.obj.userData.model)) return null;
+  // The wall a placed item has its back to, or null when it stands away from every wall.
+  function wallBehind(e) {
     const t = e.target, bx = -Math.sin(t.rotY), bz = -Math.cos(t.rotY);
     const depth = (Math.abs(bx) > 0.5 ? t.w : t.h) / 2;
     return WALL_KEYS.find((key) => {
@@ -1515,14 +1521,25 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
 
   // Whatever hangs on a wall goes and comes back with it: the era's pieces, anything added to the
   // office's root that names its wall (userData.span.wall or userData.hangs), and boards from the
-  // shop. A board stays up while the player is building, so it can be found and moved.
+  // shop. A board stays up while the player is building, so it can be found and moved. A floor item's
+  // hung part shows only with a wall behind it, so out in the room it is left off.
   function hangWithWalls(building) {
     const up = (key) => cur.walls[key].visible;
     let changed = false;
     for (const o of dressing?.userData.pieces ?? []) if (o.visible !== up(o.userData.hangs)) { o.visible = !o.visible; changed = true; }
     for (const o of cur.root.children) { const key = o.userData.span?.wall ?? o.userData.hangs; if (key) o.visible = up(key); }
     for (const e of placed.values()) {
-      const key = hungOn(e), hide = !!key && !building && !up(key);
+      if (!e.hung && !WALL_HUNG.has(e.obj.userData.model)) continue;
+      const key = wallBehind(e);
+      if (e.hung) {
+        const show = !!key && up(key);
+        if (show === (e.hungUp ?? true)) continue;
+        e.hungUp = show;
+        dropBatch();          // first: it shows every mesh it had been drawing
+        for (const m of e.hung) m.visible = show;
+        continue;
+      }
+      const hide = !!key && !building && !up(key);
       if (hide === !!e.wallDown) continue;
       e.wallDown = hide;
       e.obj.visible = !hide;
