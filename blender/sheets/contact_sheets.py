@@ -114,14 +114,15 @@ def render_rows(glb):
     objs = [o for o in bpy.data.objects if o not in before and o.type == 'MESH']
     if not objs:
         return None
-    # Part kits (chibi, pets) import every part at the origin: lay them out in a row instead.
+    # Kits import every part at the origin: lay them out in a grid with this many metres between parts.
     name = os.path.splitext(os.path.basename(glb))[0]
-    if name in ('chibi', 'pets'):
+    step = {'chibi': 0.5, 'pets': 0.5, 'out_kit': 6.5}.get(name)
+    if step:
         roots = sorted((o for o in bpy.data.objects if o not in before and o.parent is None), key=lambda o: o.name)
         cols = max(1, math.ceil(math.sqrt(len(roots))))
         for i, o in enumerate(roots):
-            o.location.x += (i % cols) * 0.5
-            o.location.y += (i // cols) * 0.5
+            o.location.x += (i % cols) * step
+            o.location.y += (i // cols) * step
     bpy.context.view_layer.update()
     lo = Vector((1e9, 1e9, 1e9)); hi = Vector((-1e9, -1e9, -1e9))
     for o in objs:
