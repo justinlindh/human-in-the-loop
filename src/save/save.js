@@ -179,10 +179,10 @@ function normalize(state) {
     state.outage.cost ??= { cash: 0, brand: 0, customers: 0 };
     state.outage.cause ??= '';
   }
-  // Saves from before sticky seats: seat everyone in staff order.
+  // Saves from before sticky seats: seat everyone in staff order, at the desks they had.
   if (state.staff.some((p) => !('deskId' in p))) {
     for (const p of state.staff) p.deskId = null;
-    assignSeats(state);
+    assignSeats(state, { inOrder: true });
   }
   return state;
 }
