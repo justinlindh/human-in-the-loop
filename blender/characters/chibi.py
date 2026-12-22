@@ -399,10 +399,10 @@ def hair_15():                                # a headscarf: close round the fac
     F = Field((-0.34, -0.34, -0.36), (0.34, 0.34, 0.3), 0.005)
     F.add(lambda p: skull_d(p) - 0.03)
     F.add(ellipsoid((0, 0.045, 0.06), (0.222, 0.2, 0.2), n=2.2), 0.05)
-    F.add(ellipsoid((0, 0.0, -0.215), (0.158, 0.135, 0.082), n=2.2), 0.05)                      # gathered at the neck
-    F.add(torus((0, -0.012, -0.236), 0.128, 0.034, rot(10, 0, 0), 1.12, 0.96, 0.9), 0.02)       # and one turn round it
-    n = [V(0.3, -1, 0.2)] * 3
-    F.add(tube([(-0.13, -0.09, -0.2), (0.0, -0.165, -0.25), (0.1, -0.15, -0.31)], [0.05, 0.055, 0.04], 0.01, [0.016] * 3, n), 0.012)   # the loose end
+    F.add(ellipsoid((0, 0.012, -0.215), (0.158, 0.122, 0.082), n=2.2), 0.05)                    # gathered at the neck, flat enough in front for a mug
+    F.add(torus((0, 0.004, -0.236), 0.128, 0.032, rot(10, 0, 0), 1.12, 0.84, 0.9), 0.02)        # and one turn round it
+    n = [V(-0.3, -1, 0.2)] * 3
+    F.add(tube([(0.13, -0.075, -0.2), (0.0, -0.136, -0.25), (-0.1, -0.13, -0.31)], [0.05, 0.055, 0.04], 0.01, [0.016] * 3, n), 0.012)   # the loose end, away from the hand that holds a mug
     F.cut(lambda p: smax((np.sqrt((p[..., 0] / 0.18) ** 2 + ((p[..., 2] + 0.012) / 0.17) ** 2) - 1) * 0.15, p[..., 1] + 0.06, 0.0), 0.02)
 
     def folds(p):                              # shallow creases from the brow over the crown

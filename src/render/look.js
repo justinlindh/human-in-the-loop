@@ -86,7 +86,7 @@ const EXTRA_HAIR = [8, 9, 10, 11, 12];
 const MORE_HAIR = [13, 14, 15, 16, 17, 18, 19];
 const MORE_SHARE = 0.45;
 export const HEADPHONE_HAIR = new Set([11, 14, 15, 17, 19]);
-const HEADSCARF = 15;
+export const HEADSCARF = 15;
 const SCARF_COLORS = ['fabric_teal', 'fabric_terracotta', 'fabric_rose', 'fabric_plum', 'fabric_navy', 'wall_cream', 'fabric_sage', 'ink'];
 function hairStyle(a, accessory, role, h, voice) {
   const base = Math.max(0, Math.min(7, a.hair ?? 0));
@@ -220,7 +220,9 @@ export function characterLook(appearance = {}, role = null, roleColor = null, vo
   }
   linear.beard = beardColor(linear.hairColor, linear.skin);
   let garment = GARMENT[role] ?? null;
-  if (hair === HEADSCARF) linear.scarf = lin(PALETTE[SCARF_COLORS[Math.floor(stream(h, 12) * SCARF_COLORS.length)]]);
+  // A designer's headscarf is their scarf, in the role's colour, not one over another.
+  if (hair === HEADSCARF && garment === 'scarf') { garment = null; linear.scarf = lin(roleHex); }
+  else if (hair === HEADSCARF) linear.scarf = lin(PALETTE[SCARF_COLORS[Math.floor(stream(h, 12) * SCARF_COLORS.length)]]);
   const down = HAIR_DOWN.has(hair) || (hat && hair === BRAIDS);      // under a hat, braids fall loose too
   if (garment === 'hood' && down) garment = 'hood_tucked';
   const top = topOf(a, role, h, linear.shirt);

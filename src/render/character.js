@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { getTemplate } from './models.js';
 import { mat, color, paletteMaterial } from './materials.js';
 import { ROLE_COLORS, PALETTE } from './palette.js';
-import { characterLook } from './look.js';
+import { characterLook, HEADSCARF } from './look.js';
 import { printParts, wardrobePrintParts } from './prints.js';
 import { wardrobeLook } from './wardrobe.js';
 import { emoteMaterial } from './emotes.js';
@@ -68,9 +68,10 @@ const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take that
 const UNDER_HAT = { 0: 'under_short', 1: 'under_bob', 2: 'under_long', 3: 'under_short', 4: 'under_short', 5: 'under_short', 6: 'under_curly',
   7: 'under_short', 8: 'under_curly', 9: 'under_short', 11: 'hair_11', 12: 'under_long',
   13: 'under_bob', 14: 'hair_14', 16: 'under_short', 18: 'under_curly', 19: 'under_long' };
-// How far a drinker's beard moves the mug's path, and the most it moves: arm lift and arm out, in radians.
+// How far a drinker's beard or headscarf moves the mug's path, as a share of the most it moves: arm lift
+// and arm out, in radians.
 const SIP_BEARD = { short: 0.4, full: 1 };
-const SIP_WIDE = { lift: -0.15, out: 0.15 };
+const SIP_WIDE = { lift: -0.15, out: 0.15, scarf: 1 };
 const FRAME_PARTS = { round: 'acc_glasses', square: 'acc_glasses_square', cat: 'acc_glasses_cat' };
 const BALD = 17;
 const BEARD_PARTS =new Set(['moustache', 'goatee', 'short', 'full']);   // stubble is drawn on the face
@@ -432,7 +433,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         torso.add(trim); torsoParts.push(trim);
       }
     }
-  } else if (role && role !== 'support') {
+  } else if (role && role !== 'support' && look.garment) {
     garment = P(look.garment === 'hood_tucked' ? 'role_engineer_tucked' : `role_${role}`);
     garment.scale.set(wide, 1, bdepth);
     torso.add(garment);
@@ -868,8 +869,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       case 'cupsip': {
         const cyc = (t % 4) / 4;
         const up = cyc < 0.45 ? Math.sin((cyc / 0.45) * Math.PI) : 0;
-        // Someone with a beard to clear stops a little lower and further out.
-        const by = SIP_BEARD[look.face.beard] ?? 0;
+        // Someone with a beard or a headscarf to clear stops a little lower and further out.
+        const by = Math.max(SIP_BEARD[look.face.beard] ?? 0, hairIdx === HEADSCARF ? SIP_WIDE.scarf : 0);
         tgt.armRX = -0.6 - up * (1.4 + by * SIP_WIDE.lift);
         // Between sips the mug rests out from the belly; it crosses in only on the way to the mouth.
         tgt.armRZ = 0.05 - up * (0.5 - by * SIP_WIDE.out);

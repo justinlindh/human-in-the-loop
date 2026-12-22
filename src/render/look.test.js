@@ -57,6 +57,8 @@ describe('characterLook', () => {
       expect([l.accessory, l.hatColor, l.linear.scarf.length]).toEqual(['none', null, 3]);
     }
     for (const a of looks) expect(characterLook(a, 'designer', null, 'masc').hair).not.toBe(15);
+    expect(characterLook({ ...base, style: 15 }, 'designer').garment).toBeNull();
+    expect(characterLook({ ...base, style: 15 }, 'marketer').garment).toBe('blazer');
   });
   it('under headphones or a support headset, gives only the extra styles that fit the band', () => {
     for (const a of looks) {
