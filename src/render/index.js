@@ -11,7 +11,7 @@ import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
 import { createFly } from './fly.js';
 import { createFirstPerson } from './firstperson.js';
 import { setRingsShown, setFaceMorphs } from './character.js';
-import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard } from './debug.js';
+import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard, buildCrowdBoard } from './debug.js';
 import { setGlowScale, mat } from './materials.js';
 import { loadModels, hasModel, useLightKit, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
 import { setRigEnabled } from './rig.js';
@@ -72,7 +72,7 @@ const DEBUG_VIEWS = {
   kit: { '1': buildKitBoard },
   props: { '1': buildPropLineup },
   items: { '1': buildItemLineup },
-  chars: { '1': buildCharLineup, '2': buildCharTurnaround, '3': buildWardrobeLineup, '4': buildWardrobeLineup, '5': buildFaceBoard, '6': buildCastBoard },
+  chars: { '1': buildCharLineup, '2': buildCharTurnaround, '3': buildWardrobeLineup, '4': buildWardrobeLineup, '5': buildFaceBoard, '6': buildCastBoard, '7': buildCrowdBoard },
   icons: { objects: (g) => buildIconBoard(g, labelsElRef) },
 };
 

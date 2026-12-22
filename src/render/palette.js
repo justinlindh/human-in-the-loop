@@ -64,6 +64,9 @@ export const PALETTE = {
   fabric_mustard: '#d8a444',
   fabric_terracotta: '#c7734f',
   fabric_slate: '#6c7589',
+  fabric_plum: '#80597f',
+  fabric_rose: '#cf8f98',
+  fabric_navy: '#3d4f73',
   cardboard: '#c9a06e',
   paper_sheet: '#f7f1e6',
   whiteboard: '#f6f3ee',
@@ -97,6 +100,11 @@ export const PALETTE = {
   skin_5: '#5f3b28',
   eye: '#2f2a33',
   iris: '#a8703c',
+  iris_dark: '#6b4027',
+  iris_hazel: '#b08a3a',
+  iris_green: '#6f9a4e',
+  iris_blue: '#5b93c9',
+  iris_grey: '#93a3ad',
   blush: '#eea596',
 
   // Role accents (match ROLES colors in the sim data)
