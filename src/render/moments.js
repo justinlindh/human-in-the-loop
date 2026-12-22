@@ -176,7 +176,7 @@ function seededRand(key) {
   };
 }
 
-export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, low = () => false }) {
+export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, low = () => false }) {
   const debug = spotDebug(office);
   const choose = (at, moment, search, options) => pickSpot(at, {
     debug, moment, search,
@@ -747,6 +747,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     h.screen.shatter();
     if (h.mid) dispatch('hit', 'open_plan_office', h.mid, { hit: 'screen' });
     if (!lite()) wallDust(h.plan.screen.x - w.n[0] * 0.1, h.plan.screen.y, h.plan.screen.z - w.n[1] * 0.1);
+    loose?.burst([h.plan.screen.x - w.n[0] * 0.25, h.plan.screen.y, h.plan.screen.z - w.n[1] * 0.25], { kinds: ['glint', 'shard', 'glint', 'chunk', 'glint', 'key'], n: 34, dir: [-w.n[0] * 1.6, 0, -w.n[1] * 1.6], power: 1.4, up: 2.4 });
     // It drops to the floor under the screen, lying along the wall.
     h.held.position.copy(parent.worldToLocal(new THREE.Vector3(w.x - w.n[0] * HAMMER_LAND.out, 0.07, w.z - w.n[1] * HAMMER_LAND.out)));
     h.held.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(w.n[1], 0, -w.n[0]));
@@ -1790,6 +1791,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         pm.hit++;
         const c = pm.end;
         wallDust(c.x, c.y + 0.25, c.z);
+        loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'shard', 'sheet', 'chunk', 'sheet', 'key'], n: pm.hit === CUE.hits.length ? 24 : 10, power: 1.7, up: 4 });
         pm.squash = 1;
         [a, b].forEach((r) => setAnim(r, 'celebrate', true));
         if (pm.hit === CUE.hits.length) {
