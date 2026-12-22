@@ -15,7 +15,7 @@ import { setRigEnabled } from './rig.js';
 import { createScreens } from './screens.js';
 import { createOffice } from './office.js';
 import { createProps } from './props.js';
-import { createSurroundings } from './surroundings.js';
+import { createSurroundings, groundY } from './surroundings.js';
 import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive } from './era-art.js';
 import { wardrobeEra } from './wardrobe.js';
 import { isSoftwareRenderer } from '../quality.js';
@@ -134,7 +134,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   labelLayer.name = 'labels';
   scene.add(labelLayer);
   const floating = createLabels(labelLayer);
-  const loose = createLoose({ parent: scene, getOffice: () => office, low: () => q === 'low' });
+  // Nothing is thrown about for anyone who asked for less motion.
+  const lessMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const loose = createLoose({ parent: scene, getOffice: () => office, ground: groundY, low: () => q === 'low' || !!lessMotion?.matches });
   const fx = createFx({ scene, overlayEl: labelsEl, loose });
   const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
   const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);

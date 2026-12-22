@@ -27,6 +27,7 @@ export function createPhysics({ floorY = 0 } = {}) {
   const bodies = [], pool = [];
   let used = 0;
   let fixed = [];                // { min, max } boxes, world space, y up
+  let floor = null;              // { x, z, ground }: the floor's half sizes, and the height of what is round it
   let left = 0;
   const stats = { steps: 0, contacts: 0, awake: 0 };
 
@@ -35,6 +36,9 @@ export function createPhysics({ floorY = 0 } = {}) {
     fixed = list.map(({ min, max }) => ({ min, max, pos: min.clone().add(max).multiplyScalar(0.5), axes: WORLD, h: [(max.x - min.x) / 2, (max.y - min.y) / 2, (max.z - min.z) / 2] }));
     for (const b of bodies) wake(b);
   }
+  // Without this the floor goes on for ever. With it, a body past the edge falls to the ground.
+  function setFloor(f) { floor = f; }
+  const UNDER = 0.05;            // a body this far below the floor has gone over its edge
 
   // half: the box's half sizes in the object's own frame; centre: that box's centre in the same frame.
   function add(object, { half, centre = [0, 0, 0], mass = 1, bounce = 0.3, friction = 0.5, vel = [0, 0, 0], spin = [0, 0, 0], drag = 0.05, onHit = null } = {}) {
@@ -184,7 +188,8 @@ export function createPhysics({ floorY = 0 } = {}) {
     for (const k of b.corners) {
       _r.copy(k).applyQuaternion(b.q);
       const y = b.pos.y + _r.y;
-      if (y < floorY + NEAR) touch(b, _r, _n.set(0, 1, 0), floorY - y);
+      const over = floor && (b.pos.y < floorY - UNDER || Math.abs(b.pos.x + _r.x) > floor.x || Math.abs(b.pos.z + _r.z) > floor.z), top = over ? floor.ground : floorY;
+      if (y < top + NEAR) touch(b, _r, _n.set(0, 1, 0), top - y);
     }
     const R = b.r + NEAR;
     for (const f of fixed) {
@@ -241,5 +246,5 @@ export function createPhysics({ floorY = 0 } = {}) {
     }
   }
 
-  return { add, remove, wake, setFixed, update, bodies, stats };
+  return { add, remove, wake, setFixed, setFloor, update, bodies, stats };
 }

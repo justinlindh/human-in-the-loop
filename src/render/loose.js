@@ -17,6 +17,7 @@ const TOP = 2.2;                 // nothing above this is collided with
 const LIE_S = 30, FADE_S = 0.8;  // how long a piece lies about, and its shrink at the end
 const MAP_CELL = 0.1;
 const WALL_H = 3, WALL_T = 0.4;
+const LIP = 0.35;                // how far the floor slab goes on past the room (office.js)
 // What jumps when a new office lands: from how many desks, how many sheets each, and how fast (m/s).
 const THUMP = { desks: 12, sheets: 5, paper: 13, folder: 7.5, heavy: 4.6, out: 1.6, paperOut: 9 };
 const DESK_Y = [0.4, 0.95], DESK_M2 = 0.15;   // the heights a desktop can be, and its least area
@@ -97,7 +98,8 @@ export function columnBoxes(obj, { cell = CELL, top = TOP } = {}) {
   return out;
 }
 
-export function createLoose({ parent, getOffice, low = () => false }) {
+// ground: the height of the ground outside an office stage.
+export function createLoose({ parent, getOffice, ground = () => -0.3, low = () => false }) {
   const group = new THREE.Group();
   group.name = 'loose';
   parent.add(group);
@@ -129,6 +131,17 @@ export function createLoose({ parent, getOffice, low = () => false }) {
     if (e) atRest(office.current, () => boxesOf(e));
     else Object.assign(warmed, { cur: office.current, rev: office.navVersion });
   }
+  // Draws one piece too small to see for a frame once the office is measured, so the shaders they all
+  // share are compiled before anything is thrown. The next update puts it away.
+  let primed = false;
+  function prime() {
+    if (primed || warmed.cur !== getOffice().current) return;
+    const m = meshOf('mug');
+    m.setMatrixAt(0, m4.makeScale(0, 0, 0));
+    m.instanceMatrix.needsUpdate = true;
+    m.count = 1; m.visible = true;
+    primed = moved = true;
+  }
 
   // Measures the office as it stands, if it has changed since the last time.
   function ready() {
@@ -146,6 +159,7 @@ export function createLoose({ parent, getOffice, low = () => false }) {
     }
     map = { H, nx, nz, W, D };
     const wall = (x0, z0, x1, z1) => ({ min: new THREE.Vector3(x0, 0, z0), max: new THREE.Vector3(x1, WALL_H, z1) });
+    world.setFloor({ x: W + LIP, z: D + LIP, ground: ground(cur.stage) });
     world.setFixed([...solid, wall(-W - WALL_T, -D - WALL_T, W + WALL_T, -D), wall(-W - WALL_T, -D, -W, D + WALL_T)]);
     return true;
   }
@@ -223,15 +237,13 @@ export function createLoose({ parent, getOffice, low = () => false }) {
     const cur = getOffice()?.current;
     if (cur && !low()) warm(getOffice());
     if (cur?.dropFrom && cur.landed && cur !== hit) { hit = cur; thump(); }
-    if (!live.length && !moved) return;
+    if (!live.length && !moved) { if (cur && !low()) prime(); return; }
     // Another office, or a switch to Low: nothing that was lying about comes along.
     if (!cur || low() || cur !== seen) while (live.length) drop(live[0]);
     else if (live.length && dt > 0) {
       ready();
       world.update(dt);
-      const { W, D } = cur.L;
-      // Off the open edge of the office a piece falls out of the world.
-      for (const p of [...live]) if (p.body.age > LIE_S + FADE_S || p.body.pos.y < -3 || Math.abs(p.body.pos.x) > W / 2 + 2 || Math.abs(p.body.pos.z) > D / 2 + 2) drop(p);
+      for (const p of [...live]) if (p.body.age > LIE_S + FADE_S) drop(p);
       moved ||= world.stats.awake > 0 || live.some((p) => p.body.age > LIE_S);
     }
     if (moved) paint();
@@ -241,6 +253,7 @@ export function createLoose({ parent, getOffice, low = () => false }) {
   return {
     ready, toss, shove, burst, update, heightAt, world, live, group,
     get solid() { return solid; },
+    get rev() { return rev; },       // goes up when the furniture that was measured changes
     // The office things can lie in now: it changes with a move, and there is none on Low.
     get room() { return low() ? null : getOffice()?.current ?? null; },
   };

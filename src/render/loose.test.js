@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { columnBoxes, createLoose } from './loose.js';
 import { createPhysics } from './physics.js';
+import { createFx } from './fx.js';
 import { reset } from './rand.js';
 
 const DT = 1 / 60;
@@ -22,6 +23,7 @@ function room({ low = false } = {}) {
 }
 const run = (loose, s) => { for (let t = 0; t < s; t += DT) loose.update(DT); };
 beforeEach(reset);
+afterEach(() => vi.unstubAllGlobals());
 
 describe('loose things', () => {
   it('stand furniture in as boxes at the height of its top', () => {
@@ -117,6 +119,38 @@ describe('loose things', () => {
     expect(loose.live.every((p) => p.body.v.y > 1)).toBe(true);
     loose.update(DT);
     expect(loose.live).toHaveLength(n);
+  });
+
+  it('fall to the ground when they go over the open edge, and lie on the slab short of it', () => {
+    const { loose } = room();
+    const over = [loose.toss('chunk', [0, 1, 3.5], { vel: [0, 1, 4] }), loose.toss('sheet', [4.5, 1, 0], { vel: [6, 1, 0] })], short = loose.toss('mug', [0, 0.2, 4.1], { spin: [0, 0, 0], turn: [0, 0, 0] });
+    run(loose, 8);
+    for (const p of over) {
+      expect(p.object.position.y).toBeLessThan(-0.15);
+      expect(p.object.position.y).toBeGreaterThan(-0.35);
+      expect(p.body.asleep).toBe(true);
+    }
+    expect(short.object.position.y).toBeCloseTo(0.05, 1);
+  });
+
+  it('draw one unseen piece ahead of time, for a single frame', () => {
+    const { loose } = room(), drawn = () => loose.group.children.some((m) => m.visible);
+    const frames = Array.from({ length: 8 }, () => { loose.update(DT); return drawn(); });
+    expect(frames.filter(Boolean)).toHaveLength(1);
+    expect(loose.live).toHaveLength(0);
+  });
+
+  it('let confetti fall on when the desk it lies on goes', () => {
+    vi.stubGlobal('document', { createElement: () => ({ style: {} }) });
+    const { loose, office, parent } = room(), fx = createFx({ scene: parent, loose });
+    fx.confetti(2, 1.2, 0, { spread: 0.1, power: 0.2 });
+    const heights = () => { const m = fx.group.children.find((c) => c.isInstancedMesh), at = new THREE.Matrix4(); return Array.from({ length: m.count }, (_, i) => { m.getMatrixAt(i, at); return at.elements[13]; }); };
+    for (let t = 0; t < 6; t += DT) fx.update(DT);
+    expect(heights().filter((y) => y > 0.5).length).toBeGreaterThan(20);
+    office.placed.clear();
+    office.navVersion++;
+    for (let t = 0; t < 4; t += DT) fx.update(DT);
+    expect(Math.max(...heights())).toBeLessThan(0.05);
   });
 
   it('never number more than their kind allows', () => {

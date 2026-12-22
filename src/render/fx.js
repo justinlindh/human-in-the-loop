@@ -62,14 +62,24 @@ export function createFx({ scene, overlayEl, loose = null }) {
     s.mesh.instanceMatrix.needsUpdate = true;
   }
 
+  // The furniture changed: whatever was lying on something that is gone falls on.
+  function unrest(s) {
+    for (let i = 0; i < PIECES; i++) {
+      const j = i * 3, top = loose.heightAt(s.p[j], s.p[j + 2]);
+      if (!s.rest[i] || top === null || s.p[j + 1] < top + 0.05) continue;
+      s.rest[i] = 0; s.down--;
+      s.v[j] = s.v[j + 1] = s.v[j + 2] = 0;
+    }
+  }
+
   function confetti(x, y, z, { spread = 1, power = 1 } = {}) {
     let s = systems.find((q) => !q.active);
     if (!s && systems.length < MAX_CONFETTI) { s = makeSystem(); systems.push(s); }
     if (!s) s = systems.reduce((a, b) => (a.t > b.t ? a : b));
-    // With somewhere to land it lies about a while; on Low it vanishes as it reaches the floor.
+    // With somewhere to land it lies about a while; on Low, or with reduced motion, it vanishes as it reaches the floor.
     s.room = loose?.ready() ? loose.room : null;
     s.active = true; s.t = 0; s.life = s.room ? LIE_S : 2.6;
-    s.rest.fill(0); s.down = 0;
+    s.rest.fill(0); s.down = 0; s.rev = loose?.rev;
     s.mesh.visible = true;
     for (let i = 0; i < PIECES; i++) {
       const a = spray() * Math.PI * 2, r = spray() * 0.25 * spread;
@@ -90,6 +100,8 @@ export function createFx({ scene, overlayEl, loose = null }) {
       if (k >= 1 || (s.room && s.room !== loose.room)) { s.active = false; s.mesh.visible = false; continue; }
       if (s.room) {
         const left = s.life - s.t;
+        loose.ready();
+        if (s.rev !== loose.rev) { s.rev = loose.rev; unrest(s); }
         if (s.down < PIECES || left < FADE_S) flutter(s, dt, Math.max(0.001, Math.min(1, left / FADE_S)));
         continue;
       }
