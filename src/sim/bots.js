@@ -511,9 +511,9 @@ function takeOffers(s, noHelper = () => {}) {
   if (s.outage?.unrecoverable && !failing.includes(s.outage.productId)) failing.push(s.outage.productId);
   for (const productId of failing) {
     const fixable = productCauses(s, productId).filter((c) => c.fix);
-    const alone = fixable.find((c) => c.fix === 'staff' && !c.helpers.length);
-    if (alone) noHelper(CAUSE_JOBS[alone.key], productId);
-    const cause = fixable.find((c) => c !== alone);
+    const alone = fixable.filter((c) => c.fix === 'staff' && !c.helpers.length);
+    for (const c of alone) noHelper(CAUSE_JOBS[c.key], productId);
+    const cause = fixable.find((c) => !alone.includes(c));
     if (cause?.fix === 'staff') dispatch(s, { type: 'assign', staffId: anyOf(s, `help:${productId}`, cause.helpers).staffId, assignment: { type: CAUSE_JOBS[cause.key], targetId: null } });
     else if (cause?.fix === 'update') dispatch(s, { type: 'startProject', kind: 'update', productId });
     else if (cause?.fix === 'consultants') dispatch(s, { type: 'callConsultants' });

@@ -3,7 +3,7 @@ import { B } from '../../src/sim/balance.js';
 import { dispatch, productCauses, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { projectsSystem } from '../../src/sim/projects.js';
-import { assertFinite, runBot } from '../../src/sim/bots.js';
+import { assertFinite, botTurn, runBot } from '../../src/sim/bots.js';
 import { competition, productAppeal } from '../../src/sim/products.js';
 import { newInventory } from '../../src/sim/boxed.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
@@ -301,6 +301,19 @@ describe('who could help', () => {
     expect(by[alone.id]).toMatchObject({ stops: true, delay: null });
     expect(by[pair.id].stops).toBe(false);
     expect(by[pair.id].delay).toBeGreaterThan(0);
+  });
+
+  it('leaves the bots that take the offers standing when several causes need people and nobody can help', () => {
+    for (const bot of ['follower', 'trusting']) {
+      const { s, p } = team();
+      p.health = 20;
+      s.ops.supportShortfall = 0.9;
+      s.candidates = [];
+      addStaff(s, 'designer', 'mid', { assignment: idle, founder: true });
+      const alone = productCauses(s, p.id).filter((c) => c.fix === 'staff');
+      expect(alone.map((c) => c.helpers.length)).toEqual([0, 0]);
+      expect(() => botTurn(bot, s)).not.toThrow();
+    }
   });
 
   it('stays valid through whole games of every kind of start', () => {
