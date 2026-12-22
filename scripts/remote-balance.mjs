@@ -2,6 +2,7 @@
 //
 //   node scripts/remote-balance.mjs balance [balance.js options] [--ref <ref>]
 //   node scripts/remote-balance.mjs pair [pair.js options]          (--a and --b take a ref or a checkout)
+//   node scripts/remote-balance.mjs exec [--ref <ref>] -- <command> ({shard} and {shards} are filled in)
 //   either: [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]
 //
 // .github/workflows/balance.yml calls the same file as `ci plan`, `ci shard <i>` and `ci join`: the
@@ -15,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { parseFields, compare, markdown } from './events/pair-report.js';
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair> [options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]';
+const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec> [options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
 const MAX_SHARDS = 20;
 const GAMES_PER_SHARD = 75;
 // What a shard runs from this checkout inside the ref's tree, so an older ref can still be sharded.
@@ -62,6 +63,20 @@ function ci(step, index) {
   }
   const parts = join(process.env.RUNNER_TEMP, 'parts');
   const o = spec.options;
+  if (step === 'shard' && spec.kind === 'exec') {
+    const i = Number(index);
+    mkdirSync(parts, { recursive: true });
+    const dir = tree(spec, 'b');
+    const [cmd, ...args] = spec.command.map((a) => a.replaceAll('{shards}', String(spec.shards)).replaceAll('{shard}', String(i)));
+    // Only a command that is more than plain node needs the packages.
+    if (cmd !== 'node') execFileSync('npm', ['ci'], { cwd: dir, stdio: 'inherit' });
+    const r = spawnSync(cmd, args, { cwd: dir, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 1 << 27 });
+    process.stdout.write(r.stdout ?? '');
+    // The join job reports a failed command with its output, so the shard itself passes.
+    writeFileSync(join(parts, `b-${i}.out`), r.stdout ?? '');
+    writeFileSync(join(parts, `b-${i}.code`), String(r.status ?? 1));
+    return;
+  }
   if (step === 'shard') {
     const i = Number(index);
     for (const side of sides) {
@@ -79,7 +94,11 @@ function ci(step, index) {
   mkdirSync(out, { recursive: true });
   const json = join(out, 'result.json');
   let table;
-  if (spec.kind === 'pair') {
+  if (spec.kind === 'exec') {
+    const shards = Array.from({ length: spec.shards }, (_, i) => i);
+    table = shards.map((i) => readFileSync(join(parts, `b-${i}.out`), 'utf8')).join('');
+    writeFileSync(join(out, 'exit.txt'), String(Math.max(...shards.map((i) => Number(readFileSync(join(parts, `b-${i}.code`), 'utf8'))))));
+  } else if (spec.kind === 'pair') {
     table = node([join(HARNESS, 'scripts/events/pair.js'), ...pairArgs(o), '--a', tree(spec, 'a'), '--b', tree(spec, 'b'), '--parts', parts, '--json', json], HARNESS);
   } else {
     const report = (side, extra) => {
@@ -92,16 +111,26 @@ function ci(step, index) {
     table = report('b', ['--json', json, ...(spec.a ? ['--baseline', join(out, 'base.json')] : [])]);
   }
   writeFileSync(join(out, 'table.txt'), table);
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${sides.map((s) => `${s}: \`${spec[s]}\``).join('  ')}\n\n\`\`\`\n${table}\`\`\`\n`);
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${sides.map((s) => `${s}: \`${spec[s]}\``).join('  ')}\n\n\`\`\`\n${table.slice(-200000)}\`\`\`\n`);
 }
 
 // ---- on this machine -----------------------------------------------------------------------------
 
 function parse(argv) {
   const kind = argv[0];
-  if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance or pair\n${USAGE}`);
+  if (kind === 'exec') {
+    const cut = argv.indexOf('--');
+    const command = cut < 0 ? [] : argv.slice(cut + 1);
+    if (!command.length) fail(`exec wants -- and then the command\n${USAGE}`);
+    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'fetch', 'workflow-ref', 'ref']), command };
+  }
+  if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance, pair or exec\n${USAGE}`);
   const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'fetch', 'workflow-ref'];
-  const known = new Set([...common, ...(kind === 'balance' ? ['start-mode', 'set', 'baseline', 'ref'] : ['a', 'b', 'fields', 'screen', 'expect', 'timeout'])]);
+  return parseOptions(kind, argv, [...common, ...(kind === 'balance' ? ['start-mode', 'set', 'baseline', 'ref'] : ['a', 'b', 'fields', 'screen', 'expect', 'timeout'])]);
+}
+
+function parseOptions(kind, argv, names) {
+  const known = new Set(names);
   const got = { kind, sets: [] };
   for (let i = 1; i < argv.length; i++) {
     const name = /^--([a-z-]+)$/.exec(argv[i])?.[1];
@@ -127,7 +156,17 @@ function commit(value, flag) {
   return sha;
 }
 
+const shardCount = (value) => {
+  const n = Number(value);
+  if (!Number.isSafeInteger(n) || n < 1 || n > 256) fail('--shards must be 1 to 256');
+  return n;
+};
+
 async function build(got) {
+  if (got.kind === 'exec') {
+    try { git(['fetch', '-q', 'origin']); } catch { fail('cannot fetch origin'); }
+    return { kind: 'exec', command: got.command, b: commit(got.ref ?? 'HEAD', '--ref'), shards: shardCount(got.shards ?? 1), options: {} };
+  }
   const { BOTS } = await import('../src/sim/bots.js');
   const seeds = Number(got.seeds ?? (got.kind === 'pair' ? 300 : 100));
   if (!Number.isSafeInteger(seeds) || seeds < 1) fail('--seeds must be a positive whole number');
@@ -146,8 +185,7 @@ async function build(got) {
     spec.b = commit(got.ref ?? 'HEAD', '--ref');
   }
   const games = seeds * bots.length * (spec.a ? 2 : 1);
-  spec.shards = Number(got.shards ?? Math.min(MAX_SHARDS, Math.ceil(games / GAMES_PER_SHARD)));
-  if (!Number.isSafeInteger(spec.shards) || spec.shards < 1 || spec.shards > 256) fail('--shards must be 1 to 256');
+  spec.shards = shardCount(got.shards ?? Math.min(MAX_SHARDS, Math.ceil(games / GAMES_PER_SHARD)));
   return spec;
 }
 
@@ -214,6 +252,11 @@ async function local(argv) {
   try {
     gh(['run', 'download', id, '--name', 'result', '--dir', dir]);
     process.stdout.write(readFileSync(join(dir, 'table.txt'), 'utf8'));
+    if (got.kind === 'exec') {
+      process.exitCode = Number(readFileSync(join(dir, 'exit.txt'), 'utf8'));
+      console.error(`remote-balance: ${view.url}`);
+      return;
+    }
     const result = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'));
     if (got.json) copyFileSync(join(dir, 'result.json'), got.json);
     if (got.baseline && got.baseline !== 'main') {
