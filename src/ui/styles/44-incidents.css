@@ -38,6 +38,9 @@
 .hitl.incident-open .toasts { top: calc(var(--topbar-h, 4.6em) + 1.2em + var(--inc-h, 0px)); }
 
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
-  .hitl .inccard { top: calc(var(--topbar-h, 4.6em) + 0.5em); left: 0.5em; right: 0.5em; width: auto; }
+  /* Under the folded tray's button, which stays in reach; the open tray takes the card's place (it has its own
+     outage row). */
+  .hitl .inccard { top: calc(var(--topbar-h, 4.6em) + 0.5em + 44px + 0.5em); left: 0.5em; right: 0.5em; width: auto; }
+  .hitl:not(.nxt):not(.tray-shut) .inccard { display: none; }
   .hitl.incident-open .toasts { top: auto; }
 }

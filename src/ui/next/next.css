@@ -1,7 +1,5 @@
-/* The new interface. Everything is scoped under .nx, and every value comes from tokens.css.
+/* The new interface. Everything is scoped under .nx, and every value comes from styles/00-tokens.css.
    Sizes and places follow the kit's BUILD-FIRST table. */
-@font-face { font-family: 'Baloo 2'; font-weight: 400 800; font-display: swap; src: url(./assets/Baloo2.woff2) format('woff2'); }
-@font-face { font-family: 'Barlow Semi Condensed'; font-weight: 700; font-display: swap; src: url(./assets/BarlowSemiCondensed-Bold.woff2) format('woff2'); }
 
 /* ---------- today's parts the new screen replaces ---------- */
 .hitl.nxt > .topbar, .hitl.nxt > .tray, .hitl.nxt > .bottom > .menu, .hitl.nxt > .bottom > .menubar { display: none !important; }
