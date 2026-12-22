@@ -20,7 +20,7 @@ function play() {
   const rec = (id) => globalThis.__recs.get(id);
   let holds = 0;
   // One game week is seven seconds of play; the clock stands still while a scene holds it.
-  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.advance(1 / 30); const s = R.spotlight(); if (s?.holds) holds++; else if (s) seen.unheld = (seen.unheld ?? 0) + 1; note?.(i); } };
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); const s = R.spotlight(); if (s?.holds) holds++; else if (s) seen.unheld = (seen.unheld ?? 0) + 1; note?.(i); } };
   const next = () => { const ev = tick(S) ?? []; if (S.pendingDecision) dispatch(S, { type: 'resolveDecision', choice: 0 }); R.handleEvents(ev, S); return ev; };
   run(3);
   const who = S.staff[0].id, out = { who };

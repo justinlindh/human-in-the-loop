@@ -9,6 +9,8 @@ export const WEEK_SECONDS = 8.0;
 export const SPREAD = 0.85;
 // Events that land the moment they happen; everything else trickles out across the week.
 export const IMMEDIATE = new Set(['decision', 'incident', 'launch', 'gameOver', 'officeUpgrade', 'standup', 'era', 'unlock', 'goal', 'incidentResolved']);
+// What training gives someone, and the growth events that tell the same news.
+const LANDING = new Set(['trainingLanded', 'skillTrained', 'levelUp', 'promoted', 'traitEarned']);
 // Seconds per logic step of the game loop (createFrameClock). Small enough that no step spans a pacer
 // boundary that matters (a week is at least two seconds), large enough that a slow frame's catch-up
 // stays a few dozen steps. A power of two, so the clocks sum it without rounding error and a week
@@ -273,7 +275,10 @@ export function createPacer({ weekSeconds = WEEK_SECONDS } = {}) {
       paced = carried;
       // The renderer paces moment dialogue while the decision or spotlight holds the sim clock.
       const later = [];
-      for (const e of events) (IMMEDIATE.has(e.type) || (isSay(e) && e.moment) ? now : later).push(e);
+      // Someone back from training is shown as they walk in, with everything it brought them at once.
+      const back = new Set(events.filter((e) => e.type === 'trainingLanded').map((e) => e.staffId));
+      const landing = (e) => LANDING.has(e.type) && back.has(e.staffId);
+      for (const e of events) (IMMEDIATE.has(e.type) || landing(e) || (isSay(e) && e.moment) ? now : later).push(e);
       // Replies wait on the line they answer, so only the rest take slots across the week.
       const slotted = later.filter((e) => !isReply(e));
       let k = 0;
@@ -330,7 +335,7 @@ const RANK = { emergency: 0, normal: 1, low: 2 };
 
 export function createAttention(cfg = {}) {
   const c = { ...ATTENTION_DEFAULTS, ...cfg };
-  let t, lastAsk, lastClose, lastEvent, lastMoment, wasModal, windowStart, watched, waited, shownFor;
+  let t, lastAsk, lastClose, lastEvent, nextMoment, wasModal, windowStart, watched, waited, shownFor;
   // When the last emergency opened, the running seconds since an ask reached the player, and whether a
   // decision was open at the last tick.
   let lastEmergency, unasked, wasDecision;
@@ -342,7 +347,7 @@ export function createAttention(cfg = {}) {
   let owed;
   function reset() {
     shownFor = new Map();
-    t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; lastMoment = -Infinity;
+    t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; nextMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
     lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined; owed = 0;
   }
@@ -360,9 +365,10 @@ export function createAttention(cfg = {}) {
     quietOk(modal = false) { return !modal && quietOver(); },
     // A beat (launch card, era, staged moment) opened or closed just now.
     beat() { lastEvent = t; lastClose = t; },
-    // Staged moments: one per window.
-    momentReady() { return t - lastMoment >= c.momentWindow; },
-    momentBegun() { lastMoment = t; this.beat(); },
+    // Staged moments: one per window. A moment may bring a shorter window of its own, which never cuts
+    // short one already running.
+    momentReady() { return t >= nextMoment; },
+    momentBegun(window = c.momentWindow) { nextMoment = Math.max(nextMoment, t + window); this.beat(); },
     get momentCap() { return c.momentCap; },
     // An ask reached the player (an askPresented event): the drought count starts again.
     asked() { unasked = 0; },

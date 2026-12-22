@@ -342,6 +342,15 @@ describe('pacer scheduling', () => {
     expect(now.map((e) => e.type)).toEqual(['incidentResolved', 'decision']);
   });
 
+  it('presents what training gave someone at once, in order, and spreads other people\'s growth', () => {
+    const p = createPacer();
+    const mine = [{ type: 'trainingLanded', staffId: 'a' }, { type: 'skillTrained', staffId: 'a' }, { type: 'traitEarned', staffId: 'a' }, { type: 'levelUp', staffId: 'a' }, { type: 'promoted', staffId: 'a' }];
+    const theirs = [{ type: 'levelUp', staffId: 'b' }, { type: 'bubble', staffId: 'a' }];
+    expect(p.schedule([theirs[0], ...mine, theirs[1]])).toEqual(mine);
+    expect(run(p, WEEK_SECONDS).map((x) => x.e)).toEqual(theirs);
+    expect(p.schedule([{ type: 'levelUp', staffId: 'a' }])).toEqual([]);
+  });
+
   it('releases a reply only after the line it answers has been up for its reading time', () => {
     const gaps = {};
     for (const speed of [1, 2]) {
@@ -748,6 +757,22 @@ describe('attention clock', () => {
     drive(att, 101, []);
     expect(att.momentReady()).toBe(true);
     expect(att.momentCap).toBe(25);
+  });
+
+  it('lets a moment ask for a shorter window, which never cuts one already running short', () => {
+    const att = createAttention();
+    att.momentBegun(60);
+    drive(att, 59, []);
+    expect(att.momentReady()).toBe(false);
+    drive(att, 1, []);
+    expect(att.momentReady()).toBe(true);
+    att.momentBegun();
+    drive(att, 10, []);
+    att.momentBegun(60);
+    drive(att, 200, []);
+    expect(att.momentReady()).toBe(false);
+    drive(att, 90, []);
+    expect(att.momentReady()).toBe(true);
   });
 });
 
