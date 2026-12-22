@@ -247,6 +247,20 @@ function resolveEvent(ctx, mail, choice) {
 
 // The thing a template's effects land on: its staff member or founder, or its product.
 const aboutId = (t, mc) => (t.about === 'product' ? mc.productId : t.about ? mc.staffId : null);
+// What replying to everyone in a reply-all storm costs.
+const stormEffects = () => ({ modifier: { key: 'output', value: B.mail.replyAllOutput, weeks: 1, label: 'Reply-all storm' } });
+
+// What each reply to an open letter applies, for choiceEffects: [effects, subjectId] pairs. An event that
+// arrives as a letter places no granted item, so its choices are passed on without one.
+export function mailChoices(state, mail) {
+  if (!mail?.options?.length || mail.resolved) return [];
+  const mc = state.flags.mailCtx?.[mail.id] ?? {};
+  const one = (effects, subjectId, source, vars = null) => ({ choice: null, on: [[effects, subjectId ?? null]], source, vars });
+  if (mail.kind === REPLY_ALL_KIND) return mail.options.map((_, i) => one(i === 0 ? stormEffects() : {}, null, 'mail:reply_all'));
+  const t = TEMPLATES[mail.kind];
+  if (t) return t.options.map((o) => one(o.effects, aboutId(t, mc), `mail:${t.id}`));
+  return EVENTS[mail.kind].choices.map((c) => one(c.effects, mc.subjectId, mail.kind, mc.vars ?? null));
+}
 
 function resolveTemplate(ctx, mail, choice) {
   const { state } = ctx;
@@ -317,7 +331,7 @@ function resolveReplyAll(ctx, mail, choice) {
         subject: `Re: ${mail.subject}`, body: REPLY_ALL.options[0].reply, threadId: mail.id, inReplyTo: mail.id, important: false });
     }
     state.flags.replyAllSent = (state.flags.replyAllSent ?? 0) + 1;
-    applyEffects(ctx, { modifier: { key: 'output', value: B.mail.replyAllOutput, weeks: 1, label: 'Reply-all storm' } }, null, 'mail:reply_all');
+    applyEffects(ctx, stormEffects(), null, 'mail:reply_all');
     if (storm?.rootId === mail.id) storm.until = Math.max(storm.until, state.week + 2);
     return REPLY_ALL.options[0].reply;
   }

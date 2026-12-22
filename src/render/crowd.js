@@ -28,7 +28,9 @@ const TINY_M = 0.005;            // an offset this small is dropped once nothing
 const PASSES = 6;
 const SIDE_HOLD_S = 0.8;         // a pair keeps the side it chose for this long after parting
 const SIDE_TURN_M = 0.08;       // unless they would miss by this much on the other side
-const HEAD_ON = -0.5;           // two walkers whose headings' cosine is under this are meeting head-on
+const TURN_FULL_M = 0.3;        // short of room by this much, people turn a shoulder all the way
+const TURN_S = 0.6;             // how long that eases in before they are level, and out after
+const HEAD_ON = -0.5;          // two walkers whose headings' cosine is under this are meeting head-on
 const VEL_S = 0.12;             // smoothing of the measured velocities
 const STILL_V = 0.1;             // slower than this without a route is standing still, metres a second
 const JUMP_M = 0.6;             // a longer move than this in one frame is a placement, not a walk
@@ -54,9 +56,10 @@ export function createCrowd({ isBlocked = () => false } = {}) {
   // and pace their speed along it (path empty when they are staying, missing when nobody knows),
   // r half the room they need, up when they are off the floor and in nobody's way.
   // Sets ox, oz (the offset), v (how fast it moved) and slow (the share of their speed to walk at
-  // next frame) on each.
+  // next frame) on each, and tx, tz: toward whoever is squeezing past them, longer the tighter it is,
+  // with fx, fz the same length toward where that person comes from.
   function step(bodies, dt) {
-    if (!dt) { for (const b of bodies) { const s = of(b.id); b.ox = s.x; b.oz = s.z; b.v = 0; b.slow = s.slow; } return bodies; }
+    if (!dt) { for (const b of bodies) { const s = of(b.id); b.ox = s.x; b.oz = s.z; b.v = 0; b.slow = s.slow; b.tx = b.tz = b.fx = b.fz = 0; } return bodies; }
     const n = bodies.length, vk = 1 - Math.exp(-dt / VEL_S), keep = Math.exp(-KEEP * dt);
     for (const b of bodies) {
       const s = b.s = of(b.id);
@@ -64,7 +67,7 @@ export function createCrowd({ isBlocked = () => false } = {}) {
       const dx = b.x - s.bx, dz = b.z - s.bz, jump = s.fresh || Math.hypot(dx, dz) > JUMP_M;
       s.ux = jump ? 0 : s.ux + (dx / dt - s.ux) * vk; s.uz = jump ? 0 : s.uz + (dz / dt - s.uz) * vk;
       s.bx = b.x; s.bz = b.z; s.fresh = jump;
-      b.wx = 0; b.wz = 0; b.want = 1; b.free = !isBlocked(b.x, b.z);
+      b.wx = 0; b.wz = 0; b.tx = b.tz = b.fx = b.fz = 0; b.want = 1; b.free = !isBlocked(b.x, b.z);
       for (const [k, v] of s.sides) if ((v.t -= dt) <= 0) s.sides.delete(k);
     }
     for (const b of bodies) lay(b);
@@ -121,6 +124,12 @@ export function createCrowd({ isBlocked = () => false } = {}) {
       share = a.still ? 1 - part : part;
     }
     const need = full * ease((Math.abs(t) - near) / AHEAD_S);
+    // How much each turns a shoulder for it, toward the side the other passes on.
+    if (!a.light && !b.light) {
+      const turn = Math.min(1, full / TURN_FULL_M) * ease((t > 0 ? t - near : -t) / TURN_S);
+      a.tx += nx * turn; a.tz += nz * turn; b.tx -= nx * turn; b.tz -= nz * turn;
+      a.fx -= vx / v * turn; a.fz -= vz / v * turn; b.fx += vx / v * turn; b.fz += vz / v * turn;
+    }
     for (const [w, part] of [[a, -share], [b, 1 - share]]) {
       w.wx += nx * need * part; w.wz += nz * need * part;
       // Sidestepping still to do against the time left to do it in.
