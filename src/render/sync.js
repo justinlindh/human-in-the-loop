@@ -29,6 +29,7 @@ import { lookYaw } from './turn.js';
 import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
+import { createCrowd } from './crowd.js';
 import { between, draw, fixed } from './rand.js';
 
 // Keeps one character per staff member in step with state, and plays event effects.
@@ -75,11 +76,11 @@ const PERSON_GAP = 0.45;       // two people's centres nearer than this overlap
 const PARTY_MERGE_S = 1.5;     // two company-wide celebrations this close make one party
 const PARTY_CHEER_S = 3;       // how long each person cheers at a company party, once in place
 const PARTY_STAND_M = 1.2;     // a seated cheerer stands up no further than this from their seat
-const PASS_R = 1.2;            // walkers closing on each other within this start to pass (passWalkers)
-const PASS_K = 0.8;            // how fast they drift aside, as a share of walking speed
-const PASS_SIDE_M = 0.55;      // until the other is this far to one side of their line
-const PASS_STAND_M = 0.65;     // or, passing someone standing still, this far
-const STAND_HOLD_M = 0.75;     // a walker who can't get round someone standing holds this far short
+const PASS_R = 1.2;            // a wait for someone standing in the way ends once they are this far off
+const PASS_STAND_M = 0.65;     // someone standing further than this to one side of the line isn't in the way
+const STAND_GIVE = 0.5;       // how freely someone standing makes room, against a walker's 1 (crowd.js)
+const SHIFT_V = 0.2, SHIFT_OFF_V = 0.08;   // moved aside faster than the first they start stepping, and stop under the second
+const STAND_HOLD_M = 0.75;    // a walker who can't get round someone standing holds this far short
 const STAND_WAIT_S = 3;        // for this long at most
 const SEAT_WAIT_S = 8;         // or this long when still getting out of a seat, with no way round from there
 const STAND_MEET_M = 1;        // nobody drifts round or holds for someone their walk ends this near, or on a moment
@@ -90,7 +91,7 @@ const CROSS_WAIT_S = 3;        // for this long at most
 const PASS_DOT = 0.2;        // headings more alike than this (cosine) are going the same way
 const PASS_MEET_M = 0.6;       // a walk ending this near the other person is walking to meet them
 const PASS_FOLLOW_M = 0.55;    // someone following another holds back to this far behind
-const PASS_CLEAR_M = 0.3;      // and nobody drifts aside to within this of furniture
+const PASS_CLEAR_M = 0.3;      // the room from furniture it takes to step round someone
 const STEP_OFF_M = 0.35;       // a way round someone may end this close to furniture (a seat in its desk)
 const AISLE_HALF_M = 0.35;     // the way is too narrow for two where a body this far out either side hits furniture
 const AISLE_STEP_M = 0.25;     // how finely a route ahead is checked for that
@@ -253,6 +254,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   }
 
   function disposeRec(r) {
+    crowd.forget(r);
     labels.clearFor(r.char.root);
     r.char.dispose();
   }
@@ -1497,7 +1499,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     // Floor already spoken for, as { a, b } steps taken together: whoever isn't getting up from a desk
     // stays put, and each step out is added as it is chosen. Chairs back to back step out across each
     // other, so both ends and the way between have to be clear.
-    const held = [...recs.values()].filter((r) => !r.hidden && !(r.char.seated && r.goal?.seated)).map((r) => ({ a: { ...r.pos }, b: { ...r.pos } }));
+    const held = [...recs.values()].filter((r) => !r.hidden && !(r.char.seated && r.goal?.seated)).map((r) => ({ a: { ...r.pos }, b: { ...(r.path[r.path.length - 1] ?? r.pos) } }));
     const stepClear = (a, b) => held.every((h) => [0, 0.25, 0.5, 0.75, 1].every((k) => Math.hypot(
       a.x + (b.x - a.x) * k - h.a.x - (h.b.x - h.a.x) * k, a.z + (b.z - a.z) * k - h.a.z - (h.b.z - h.a.z) * k) >= CELEBRATE_APART));
     for (const r of crowd) {
@@ -1791,7 +1793,8 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     }
     dir.set(target.x - r.pos.x, 0, target.z - r.pos.z);
     const d = dir.length();
-    const step = r.speed * dt;
+    // Someone on a moment keeps its timing.
+    const speed = r.speed * (r.temp?.moment ? 1 : r.slow ?? 1), step = speed * dt;
     if (d <= step) {
       r.pos.set(target.x, 0, target.z);
       r.path.shift();
@@ -1801,15 +1804,53 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       r.yaw = angleLerp(r.yaw, r.temp?.walkYaw ?? Math.atan2(dir.x, dir.z), 1 - Math.exp(-dt * 12));
     }
     keepOffRobot(r, target);
-    passWalkers(r, dt);
-    r.char.setMoveSpeed(r.speed);
+    followWalkers(r, dt);
+    r.char.setMoveSpeed(speed);
     r.char.setAnim(anim);
   }
 
-  // The walk grid doesn't know where people are: two walkers closing on each other each drift to
-  // their own right, as people passing in a corridor do, and rejoin their route once past. Anyone
-  // walking to meet the other is left alone.
-  function passWalkers(r, dt) {
+  // The last step of a frame: everyone on the floor is drawn clear of everyone else (crowd.js).
+  const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z) });
+  const crowdList = [];
+
+  // How freely someone gives way. Whoever is seated, lying, at an item or in place in a scene stays
+  // exactly there, as does a walker whose hands are on something a scene is carrying.
+  function givesWay(r) {
+    const t = r.temp;
+    if (r.char.seated || LYING.has(r.char.anim)) return 0;
+    if (r.path.length && !r.wait) return t?.moment && /^carry/.test(r.char.anim) ? 0 : 1;
+    return t?.moment || t?.party || t?.perkKey ? 0 : STAND_GIVE;
+  }
+
+  // Someone standing idle who is moved aside takes steps instead of sliding.
+  function standAnim(r, anim) {
+    if (!r.shift || anim !== 'idle') return anim;
+    r.char.setMoveSpeed(r.shift);
+    return 'walk';
+  }
+
+  function spreadOut(dt) {
+    crowdList.length = 0;
+    for (const list of [recs.values(), leavers]) for (const r of list) {
+      if (r.hidden || !r.char.root.visible || (!r.path.length && (r.temp?.lift ?? 0) > 0.2)) continue;
+      const b = r.body ??= { id: r };
+      b.x = r.pos.x; b.z = r.pos.z; b.give = givesWay(r);
+      const t = r.wait ? null : r.path[0];
+      b.ahead = t ? Math.hypot(t.x - r.pos.x, t.z - r.pos.z) / Math.max(r.speed, 0.1) : Infinity;
+      crowdList.push(b);
+    }
+    for (const b of crowd.step(crowdList, dt)) {
+      const p = b.id.char.root.position;
+      p.x += b.ox; p.z += b.oz;
+      b.id.slow = b.slow;
+      b.id.shift = b.v > (b.id.shift ? SHIFT_OFF_V : SHIFT_V) ? b.v : 0;
+    }
+  }
+
+  // The walk grid doesn't know where people are: someone right behind another going the same way holds
+  // back rather than walk into them. Stepping aside is spreadOut's job. Anyone walking to meet the
+  // other is left alone.
+  function followWalkers(r, dt) {
     r.drift = null;
     if (!r.path.length) return;
     const h = heading(r);
@@ -1818,44 +1859,22 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     for (const o of recs.values()) {
       if (o === r || o.hidden || !o.char?.root.visible) continue;
       const dx = o.pos.x - r.pos.x, dz = o.pos.z - r.pos.z, d = Math.hypot(dx, dz);
-      if (d >= PASS_R || d < 1e-4) continue;
-      if (!o.path.length || o.wait) { passStander(r, o, h, end, dx, dz, dt); continue; }
+      if (d >= PASS_FOLLOW_M || d < 1e-4 || !o.path.length || o.wait) continue;
       const oEnd = o.path[o.path.length - 1];
       if (Math.hypot(end.x - o.pos.x, end.z - o.pos.z) < PASS_MEET_M || Math.hypot(oEnd.x - r.pos.x, oEnd.z - r.pos.z) < PASS_MEET_M) continue;
       const oh = heading(o);
       if (!oh) continue;
       const lat = h.x * dz - h.z * dx;
       const lon = h.x * dx + h.z * dz;
-      if (h.x * oh.x + h.z * oh.z > PASS_DOT && Math.abs(lon) > Math.abs(lat)) {
-        // Going the same way, right behind the other: hold back this step rather than walk into them.
-        if (lon > 0 && d < PASS_FOLLOW_M) {
-          const k = Math.min(r.speed * dt, PASS_FOLLOW_M - d);
-          r.pos.set(r.pos.x - h.x * k, 0, r.pos.z - h.z * k);
-          r.drift = { rule: 'hold-back', other: o.id, step: [-h.x * k, -h.z * k], refused: false };
-        }
-        continue;
+      if (h.x * oh.x + h.z * oh.z > PASS_DOT && lon > Math.abs(lat)) {
+        const k = Math.min(r.speed * dt, PASS_FOLLOW_M - d);
+        r.pos.set(r.pos.x - h.x * k, 0, r.pos.z - h.z * k);
+        r.drift = { rule: 'hold-back', other: o.id, step: [-h.x * k, -h.z * k], refused: false };
       }
-      // closing: their velocities bring them nearer
-      if ((h.x * r.speed - oh.x * o.speed) * dx + (h.z * r.speed - oh.z * o.speed) * dz <= 0) continue;
-      let sx, sz, rule;
-      if (h.x * oh.x + h.z * oh.z > PASS_DOT) {
-        // Going the same way side by side and converging: each steps away from the other.
-        if (d > PASS_SIDE_M + 0.1) continue;
-        sx = -dx / d; sz = -dz / d; rule = 'step-apart';
-      } else {
-        // Head-on or crossing: to their own right, until the other is clear of their line.
-        if (Math.abs(lat) > PASS_SIDE_M) continue;
-        sx = -h.z; sz = h.x; rule = 'pass-right';
-      }
-      const k = r.speed * dt * PASS_K;
-      const x = r.pos.x + sx * k, z = r.pos.z + sz * k;
-      const refused = !driftClear(r, x, z, office.nav());
-      if (!refused) r.pos.set(x, 0, z);
-      r.drift = { rule, other: o.id, step: [sx * k, sz * k], refused };
     }
   }
 
-  // Whether a walker may drift aside to (x, z): PASS_CLEAR_M from furniture (or no nearer than they
+  // Whether a walker has room to step aside to (x, z): PASS_CLEAR_M from furniture (or no nearer than they
   // already are), and with a straight line from there to the next point of their route that stays
   // off it and keeps as much room (PASS_CLEAR_M, or what the line from where they stand has), since
   // the walk heads straight there from wherever the drift left them (a waypoint metres away, past
@@ -1891,18 +1910,6 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     if (lon <= 0 || Math.abs(lat) > PASS_STAND_M) return null;
     const s = lat > 0 ? -1 : 1;
     return { lon, lat, sx: -h.z * s, sz: h.x * s };
-  }
-
-  // A walker drifts away from someone standing on their line until clear of them, when furniture
-  // leaves room on that side (waitsForStander holds them when it doesn't).
-  function passStander(r, o, h, end, dx, dz, dt) {
-    const a = standerAhead(r, o, h, end);
-    if (!a) return;
-    const k = r.speed * dt * PASS_K, nav = office.nav();
-    const x = r.pos.x + a.sx * k, z = r.pos.z + a.sz * k;
-    const refused = !driftClear(r, x, z, nav);
-    if (!refused) r.pos.set(x, 0, z);
-    r.drift = { rule: 'pass-stander', other: o.id, step: refused ? null : [a.sx * k, a.sz * k], refused };
   }
 
   // Two walkers whose lines bring them within PERSON_GAP of each other within CROSS_LOOK_S: the one
@@ -2183,7 +2190,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       } else {
         if (tp.sayText) { speak(tp.sayText, r, { moment: tp.sayMoment }); tp.sayText = null; }
         tp.t -= dt;
-        if (!tp.tick?.(r, dt, tp)) c.setAnim(tp.anim);
+        if (!tp.tick?.(r, dt, tp)) c.setAnim(standAnim(r, tp.anim));
         if (tp.goal && !tp.keepPos) r.yaw = angleLerp(r.yaw, r.face?.yaw ?? tp.goal.yaw, 1 - Math.exp(-dt * 6));
         // Someone standing where they would step out to: they wait at the spot a moment longer (a
         // few times at most, so someone who stays there can't hold them for good).
@@ -2223,7 +2230,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
         else {
           if (d > 0.05 && d <= GLIDE_M) r.pos.lerp(dir.set(g.x, 0, g.z), 1 - Math.exp(-dt * 8));
           r.yaw = angleLerp(r.yaw, r.face?.yaw ?? g.yaw, 1 - Math.exp(-dt * 8));
-          c.setAnim(g.anim);
+          c.setAnim(standAnim(r, g.anim));
         }
       }
     }
@@ -2715,6 +2722,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
         r.char.root.rotation.y = r.yaw;
         if (!r.hidden) r.char.breathe(dt);
       }
+      spreadOut(0);
       if (staging) updateMomentSpeech(dt);
       talkWhilePaused(dt, staging);
       // A face held through the pause (worry while a decision waits) still blends in.
@@ -2749,6 +2757,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     for (let i = leavers.length - 1; i >= 0; i--) {
       if (!updateLeaver(leavers[i], dt)) { disposeRec(leavers[i]); leavers.splice(i, 1); }
     }
+    spreadOut(dt);
     updateLeds(dt);
   }
 
@@ -2812,14 +2821,15 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       const pt = (p) => p && { x: p.x, z: p.z, ...(p.yaw != null ? { yaw: p.yaw } : {}) };
       const t = r.temp;
       return {
-        mode: r.mode, hidden: !!r.hidden, speed: r.speed ?? null, path: r.path.map(pt),
+        // at: where the walk has them; they are drawn up to a shoulder's width from it (spreadOut)
+        mode: r.mode, hidden: !!r.hidden, at: pt(r.pos), anim: r.char.anim, speed: r.speed ?? null, path: r.path.map(pt),
         goal: r.goal && { ...pt(r.goal), key: r.goal.key ?? null, anim: r.goal.anim ?? null, seated: !!r.goal.seated, hidden: !!r.goal.hidden },
         temp: t && { anim: t.anim ?? null, t: t.t ?? null, delay: t.delay ?? 0, moment: t.moment ?? null, standup: !!t.standup, perk: t.perkKey ?? null, back: !!t.back, keepPos: !!t.keepPos, goal: pt(t.goal), by: r.tempBy },
       };
     },
     // Test hook: what a walker decided this frame (for checks and the studio's walker fact), or null
-    // when they aren't walking. drift is passWalkers' rule, the other person, the step it applied
-    // (null when refused) and whether furniture refused it; wait is a hold (stepIn, aisle, cross or
+    // when they aren't walking. drift is followWalkers' hold-back, the other person and the step it
+    // took back; wait is a hold (stepIn, aisle, cross or
     // stander) and how long it has lasted; narrow marks the route ahead too narrow for two.
     walkDebug(id) {
       const r = recs.get(id);
