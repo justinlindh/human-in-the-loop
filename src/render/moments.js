@@ -44,8 +44,8 @@ const HEAD_ROOM_M = 0.3;     // room off furniture and walls a stander needs for
 // The moments this module plays, for checks that need to know what exists (blender/checks/stage.mjs).
 const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview'];
 const READ_S = 2.2, SLUMP_S = 2.0;   // the letter moment: reading it, then the reaction
-const CHAIR_ROLL = 0.56;     // how far a chair rolls back when someone gets up from it
-const RIDE_BACK = 0.075;     // how far they ride back on it first: knees out from under the desk, clear of the chair
+const CHAIR_ROLL = 0.64;     // how far a chair rolls back when someone gets up from it
+const RIDE_BACK = 0.11;      // how far they ride back on it first: the longest legs out from under the desk, clear of the chair
 const SIDE_OUT = 0.62;       // how far sideways someone steps out of their chair
 const SIDE_SQUEEZE = 0.5;    // in a row of desks side by side: out between their chair and the next
 const STAND_BACK = 0.8;      // then how far back into the aisle, clear of the chair
