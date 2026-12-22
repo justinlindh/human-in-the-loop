@@ -21,6 +21,7 @@ import { progressBar, goalsDoneText } from './goalProgress.js';
 import { createGrowth, growthToast } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
+import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
 import { icon } from './icons.js';
 import { createSettings } from './settings.js';
@@ -169,6 +170,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.openAdvisors = () => advisors.open();
   const officePrompt = createOfficePrompt();
   ui.extraNeeds = (s) => officePrompt.rows(s);
+  const runwaySlow = createRunwaySlow();
   const hud = createHud({ root: layer, controls, ui });
 
   const bottom = h('div.bottom');
@@ -387,7 +389,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // A new or loaded game is a new state object whose staff ids restart, so drop old samples.
     if (state !== loggedState) {
       loggedState = state; ctx.meaningLog.clear(); loggedWeek = -1; chat.reset(state);
-      announcer.reset(); spacing.reset(); growth.reset(); forgetOverseers(); advisors.reset(); officePrompt.reset(); buildMode.exit(); menuSig = null;
+      announcer.reset(); spacing.reset(); growth.reset(); forgetOverseers(); advisors.reset(); officePrompt.reset(); runwaySlow.reset(); buildMode.exit(); menuSig = null;
       for (const id of newMenus) menu.setNew(id, false);
       newMenus.clear();
     }
@@ -442,6 +444,12 @@ export function createUI({ root, getState, dispatch, controls }) {
     pTick(dt);
     const running = !holdForMoment() && (ctx.controls?.getSpeed?.() ?? 1) > 0 && !isBusy() && !state.pendingDecision && !state.gameOver && !layer.classList.contains('title-mode');
     spacing.tick(dt, running, !!(popups.open || announcer.open || state.pendingDecision), state.week);
+    const slow = running ? runwaySlow.check(state, ctx.controls?.getSpeed?.() ?? 1) : null;
+    if (slow) {
+      lastSpeed = 1;
+      ctx.controls.setSpeed(1);
+      toasts.push(runwaySlowText(slow.weeks), 'warn', { player: true, action: () => ui.openMoney?.() });
+    }
     captions.update();
     if (!holdForMoment()) announcer.pump();
     checkNewItems(state);
