@@ -12,6 +12,7 @@ import { assignSeats } from '../sim/office.js';
 import { voiceFor } from '../sim/staff.js';
 import { ensureRecord } from '../sim/record.js';
 import { tasteFor } from '../sim/radio.js';
+import { needsAnswer } from '../sim/asks.js';
 import { B } from '../sim/balance.js';
 import { tick } from '../sim/tick.js';
 
@@ -159,7 +160,16 @@ function normalize(state) {
   for (const x of [...state.chatPrompts, ...state.mail]) x.shownWeek ??= null;
   // Boxed launches and sell-outs raise no cards: a saved one is dropped, and the sell-out clock starts afresh.
   state.asks = state.asks.filter((a) => !RETIRED_BOXED_EVENTS.includes(a.ref?.eventId));
-  for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; }
+  for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; if (needsAnswer(a)) a.expiresWeek = null; }
+  // Someone always watches a NOC whose choice came up: people, unless the player handed it over.
+  if (state.flags.nocBetAsked && !state.ops.noc && state.pendingDecision?.eventId !== 'noc_bet') {
+    Object.assign(state.ops, { noc: 'humans', nocSince: null });
+    state.asks = state.asks.filter((a) => a.ref?.eventId !== 'noc_bet');
+  }
+  // A waiting question whose event is a notice plays as one at the next tick.
+  const notices = state.asks.filter((a) => EVENTS[a.ref?.eventId]?.quiet === 'notice');
+  state.asks = state.asks.filter((a) => !notices.includes(a));
+  for (const a of notices) state.scheduled.push({ id: `sch_${a.id}`, week: state.week, kind: 'event', payload: { eventId: a.ref.eventId, subjectId: a.ref.subjectId } });
   state.scheduled = state.scheduled.filter((x) => !RETIRED_BOXED_EVENTS.includes(x.payload?.eventId));
   if (RETIRED_BOXED_EVENTS.includes(state.pendingDecision?.eventId)) state.pendingDecision = null;
   for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= false; delete p.boxed.soldOutAsked; }

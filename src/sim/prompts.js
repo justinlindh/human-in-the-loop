@@ -18,8 +18,8 @@ import { grantBlocker, leaveProp, stageTile } from './props.js';
 import { placeNow, findSpot, layoutOf } from './office.js';
 
 // Yak reply prompts: a staff post with two or three founder replies, open for a few weeks. Answering applies
-// the option's effects and posts the founder's reply and the poster's answer in the thread; letting it expire
-// applies the template's `ignored` consequence. What set a prompt off lives in flags.promptCtx by prompt id,
+// the option's effects and posts the founder's reply and the poster's answer in the thread; seeing it and letting
+// it expire applies the template's `ignored` consequence. What set a prompt off lives in flags.promptCtx by prompt id,
 // so the thread can name the same product or project when it resolves.
 
 // Prompts draw from their own stream, seeded from the game seed, the week and the prompt sequence, so with
@@ -283,12 +283,6 @@ export function openQueuedStaffPrompt(ctx, ref) {
   return openStaffPrompt(ctx, t, { poster, productId: ref.productId, projectId: ref.projectId }, true);
 }
 
-// An unanswered queued staff prompt: the template's ignored outcome, on its poster.
-export function expireQueuedStaffPrompt(ctx, ref) {
-  const t = TEMPLATES[ref.promptTemplate];
-  if (t) applyEffects(ctx, t.ignored.effects, ref.posterId, `prompt:${t.id}`);
-}
-
 // fromQueue: its cooldown and history were set when it was queued.
 function openStaffPrompt(ctx, t, hit, fromQueue = false) {
   const { state } = ctx;
@@ -327,7 +321,14 @@ function threadLine(ctx, prompt, person, lines, pc) {
   return emitChat(ctx, { channel: prompt.channel, person, text: pick(ctx.rng, texts), replyTo: prompt.chatId }).id;
 }
 
+// A prompt the player never saw closes with no effect and no line.
 function resolve(ctx, prompt, choice) {
+  if (choice === null && unseen(prompt)) {
+    prompt.resolved = { choice, week: ctx.state.week, replyId: null };
+    delete ctx.state.flags.promptCtx?.[prompt.id];
+    ctx.emit({ type: 'chatPromptResolved', promptId: prompt.id, choice });
+    return;
+  }
   if (!TEMPLATES[prompt.kind] && EVENTS[prompt.kind]?.yak) { resolveEvent(ctx, prompt, choice); return; }
   const { state } = ctx;
   const t = TEMPLATES[prompt.kind];
@@ -377,9 +378,11 @@ export function promptsSystem(outer) {
 
 registerSystem('prompts', promptsSystem, 89);
 
-// Under B.pacing.shownExpiry a prompt or letter expires by weeks only until it is shown; after that the
-// presentation clock closes it with expireOpen.
-export const expiresByWeek = (x) => !B.pacing.shownExpiry || x.shownWeek === null || x.shownWeek === undefined;
+// Under B.pacing.shownExpiry the presentation layer reports when the player sees a prompt or letter, so one
+// without a shownWeek was never seen. It expires by weeks only until then; after that the presentation clock
+// closes it with expireOpen.
+export const unseen = (x) => !!B.pacing.shownExpiry && (x.shownWeek ?? null) === null;
+export const expiresByWeek = (x) => !B.pacing.shownExpiry || unseen(x);
 
 registerAction('promptShown', (outer, { promptId }) => {
   const prompt = (outer.state.chatPrompts ?? []).find((p) => p.id === promptId);

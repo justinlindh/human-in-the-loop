@@ -2,6 +2,7 @@ import { B } from './balance.js';
 import { clamp } from './util.js';
 import { registerSystem } from './registry.js';
 import { raiseDecision } from './events.js';
+import { cardWaiting } from './asks.js';
 import { eraAtLeast } from './eras.js';
 
 // How far Purpose sits from neutral, -1..1 (0 when there is no mission yet).
@@ -22,12 +23,13 @@ export function testPurpose(state, deltas, text) {
   if (p.tests.length > B.purposeTestsKept) p.tests.splice(0, p.tests.length - B.purposeTestsKept);
 }
 
-// The mission decision arrives a couple of months into the Agents era.
+// The mission decision arrives a couple of months into the Agents era, and again if it was asked, never
+// answered and no card is left (a save can lose one).
 export function purposeSystem(ctx) {
   const { state } = ctx;
-  if (state.purpose || state.flags.missionAsked !== undefined || !eraAtLeast(state, 'agents')) return;
+  if (state.purpose || !eraAtLeast(state, 'agents') || cardWaiting(state, 'mission_statement')) return;
   if (state.week < state.era.since + B.missionAfterWeeks && state.era.id === 'agents') return;
-  state.flags.missionAsked = state.week;
+  state.flags.missionAsked ??= state.week;
   raiseDecision(ctx, 'mission_statement', null, { queue: true });
 }
 
