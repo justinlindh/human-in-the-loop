@@ -751,6 +751,49 @@ describe('attention clock', () => {
   });
 });
 
+describe('a question and an open panel', () => {
+  const secs = (att, n, opts) => {
+    const opened = [];
+    const expired = [];
+    for (let i = 1; i <= n; i++) {
+      const out = att.tick(1, opts);
+      if (out.present) opened.push([i, out.present]);
+      expired.push(...out.expire);
+    }
+    return { opened, expired };
+  };
+  const emergency = [{ id: 'fire', priority: 'emergency' }];
+  const normal = [{ id: 'a', priority: 'normal' }];
+
+  // "Pause in menus" off: the clock runs while the panel is open.
+  it('holds a question and its timer while a panel is open over a running clock', () => {
+    const att = createAttention();
+    const under = secs(att, 400, { asks: normal, panel: true });
+    expect(under).toEqual({ opened: [], expired: [] });
+    const after = secs(att, 10, { asks: normal });
+    expect(after.opened).toEqual([[3, 'a']]);
+  });
+
+  // "Pause in menus" on: the panel stops the clock, and the question is due as it closes.
+  it('takes a breath before a question that is due as the panel closes', () => {
+    const att = createAttention();
+    expect(secs(att, 60, { asks: normal, panel: true, running: false }).opened).toEqual([]);
+    expect(secs(att, 10, { asks: normal }).opened).toEqual([[3, 'a']]);
+  });
+
+  it('makes an emergency wait the same way, with the setting on or off', () => {
+    for (const running of [true, false]) {
+      const att = createAttention();
+      expect(secs(att, 60, { asks: emergency, panel: true, running }).opened).toEqual([]);
+      expect(secs(att, 10, { asks: emergency }).opened[0]).toEqual([3, 'fire']);
+    }
+  });
+
+  it('adds no wait when no panel was open', () => {
+    expect(secs(createAttention(), 1, { asks: emergency }).opened).toEqual([[1, 'fire']]);
+  });
+});
+
 describe('asks that need an answer', () => {
   const unexpiring = Object.keys(EVENTS).filter((id) => EVENTS[id].noExpire);
   const queued = (eventId) => {
