@@ -321,6 +321,8 @@ export const ATTENTION_DEFAULTS = {
   momentCap: 25,      // longest a staged moment may hold the clock
   watchWindow: 600,   // every window holds a stretch with no ask and no beat ...
   watchStretch: 180,  // ... this long
+  panelBreath: 5,     // running real seconds after a panel closes before a question opens ...
+  panelBreathEmergency: 3, // ... or an emergency
 };
 const RANK = { emergency: 0, normal: 1, low: 2 };
 
@@ -330,11 +332,13 @@ export function createAttention(cfg = {}) {
   // When the last emergency opened, the running seconds since an ask reached the player, and whether a
   // decision was open at the last tick.
   let lastEmergency, unasked, wasDecision;
+  // Running real seconds since the last panel closed.
+  let sincePanel;
   function reset() {
     shownFor = new Map();
     t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; lastMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
-    lastEmergency = -Infinity; unasked = 0; wasDecision = false;
+    lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity;
   }
   reset();
 
@@ -364,7 +368,10 @@ export function createAttention(cfg = {}) {
     // candidates ({ id, priority }) in sim order; `expiry` expiry is on. `drought` is { pending, queued }
     // while the sim's drought rule is on: whether it already waits on one, and whether the ask queue is
     // on (off, no askPresented comes, and a decision opening counts as the ask).
-    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null } = {}) {
+    // `panel` the player has a panel open that questions wait behind: none opens, emergencies included, and
+    // no ask's wait counts. After it closes, `panelBreath` running real seconds pass before one opens
+    // (`panelBreathEmergency` for an emergency), and the wait still does not count.
+    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, panel = false, askOpen = false,decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null } = {}) {
       const step = realTime ? dt : dt * Math.max(speed, 0);
       if (running || held) t += step;
       if (running) unasked += step;
@@ -397,16 +404,20 @@ export function createAttention(cfg = {}) {
         // c.openExpiry comes from B.attention; the clock holds no number of its own for it.
         if (openExpiry && shownFor.get(k) >= c.openExpiry) out.expireOpen.push({ kind: x.kind, id: x.id });
       }
+      if (panel) sincePanel = 0;
+      else if (running) sincePanel += dt;
+      const settling = panel || sincePanel < c.panelBreath;
       for (const a of asks) {
         if (!waited.has(a.id)) waited.set(a.id, 0);
         if (a.priority === 'emergency') continue;
-        if (running) waited.set(a.id, waited.get(a.id) + step);
+        if (running && !settling) waited.set(a.id, waited.get(a.id) + step);
         if (expiry && waited.get(a.id) >= c.expiry && !c.needsAnswer?.(a)) out.expire.push(a.id);
       }
-      if (!running || modal || decisionOpen || !asks.length || !quietOver()) return out;
+      if (!running || modal || decisionOpen || panel || !asks.length || !quietOver()) return out;
       const head = asks.filter((a) => !out.expire.includes(a.id))
         .sort((a, b) => (RANK[a.priority] ?? 1) - (RANK[b.priority] ?? 1))[0];
       if (!head) return out;
+      if (sincePanel < (head.priority === 'emergency' ? c.panelBreathEmergency : c.panelBreath)) return out;
       if (head.priority === 'emergency') {
         // An emergency on the heels of another waits its share of the fast gap, still first in line.
         if (t - lastEmergency < (c.emergencyGapShare ?? 0) * (c.gapFast ?? c.gap)) return out;
