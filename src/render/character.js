@@ -66,7 +66,9 @@ const FACE_MOUTH_DARK = new THREE.Color('#d0646e');
 const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take that mouth
 // The part that stands for each hairstyle under a hat; a mohawk has nothing to show.
 const UNDER_HAT = { 0: 'under_short', 1: 'under_bob', 2: 'under_long', 3: 'under_short', 4: 'under_short', 5: 'under_short', 6: 'under_curly',
-  7: 'under_short', 8: 'under_curly', 9: 'under_short', 11: 'hair_11', 12: 'under_long' };
+  7: 'under_short', 8: 'under_curly', 9: 'under_short', 11: 'hair_11', 12: 'under_long',
+  13: 'under_bob', 14: 'hair_14', 16: 'under_short', 18: 'under_curly', 19: 'under_long' };
+const BALD = 17;
 const BEARD_PARTS =new Set(['moustache', 'goatee', 'short', 'full']);   // stubble is drawn on the face
 const BLUSH = new THREE.Color(PALETTE.blush);
 function faceFor(look, skin, hair, ink, shine, head) {
@@ -308,6 +310,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     pants: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.pants), roughness: 0.85 }),
     beard: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.beard), roughness: 0.7 }),
   };
+  if (look.linear.scarf) own.scarf = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.scarf), roughness: 0.85 });
   const base = Object.fromEntries(Object.entries(own).map(([k, m]) => [k, m.color.clone()]));
   if (wardrobe) {
     own.shirt.color.set(wardrobe.shirt);
@@ -325,6 +328,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         const n = (mm?.name ?? '').toLowerCase();
         if (n.startsWith('pal_skin')) return own.skin;
         if (n.startsWith('pal_hair')) return own.hair;
+        if (n.startsWith('pal_scarf')) return own.scarf ?? own.hair;
         if (n.startsWith('pal_shirt')) return own.shirt;
         if (n.startsWith('pal_pants')) return own.pants;
         if (n.startsWith('pal_role')) return roleMat;
@@ -443,16 +447,16 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const cheeks = makeCheeks(tpl, own.skin.color);
   if (CHEEK_FLUSH) headGroup.add(cheeks.group);
   // Under a hat only the hair below its edge is drawn; whole styles would push through it.
-  const showing = hat ? UNDER_HAT[hairIdx] : hairPart;
+  const showing = hat ? UNDER_HAT[hairIdx] : hairIdx === BALD ? null : hairPart;
   if (showing) { const h = P(showing); headGroup.add(h); headParts.push(h); }
   if (BEARD_PARTS.has(look.face.beard)) { const b = P(`beard_${look.face.beard}`); b.traverse((o) => { if (o.isMesh) o.material = own.beard; }); headGroup.add(b); headParts.push(b); }
   if (acc !== 'none') {
-    const a = P(`acc_${acc}`);
-    // Hats take a colour picked from the person's look, so a row of cap wearers are not clones.
+    const a = P(`acc_${look.hat?.part ?? acc}`);
+    // Hats take a shape and colours picked from the person's look, so a row of cap wearers are not clones.
     if (hat) {
-      const pickHat = look.hatName;
-      const body = new Set([mat('fabric_teal'), mat('fabric_terracotta')]);
-      a.traverse((m) => { if (m.isMesh && body.has(m.material)) m.material = mat(pickHat); });
+      const body = new Set([mat('fabric_teal'), mat('fabric_terracotta')]), trim = mat('fabric_mustard');
+      a.traverse((m) => { if (m.isMesh) m.material = body.has(m.material) ? mat(look.hat.color) : m.material === trim ? mat(look.hat.trim) : m.material; });
+      if (look.hat.pom) { const p = P('acc_beanie_pom'); headGroup.add(p); headParts.push(p); }
     }
     // Most caps face forward; about one person in four wears theirs backwards.
     if (look.capBack) a.rotateY(Math.PI);

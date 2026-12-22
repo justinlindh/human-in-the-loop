@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { characterLook, PRINTS, EYES, BROWS, BEARDS, MARKS, AGES } from './look.js';
+import { characterLook, HEADPHONE_HAIR, PRINTS,EYES, BROWS, BEARDS, MARKS, AGES } from './look.js';
 import { DESIGNS } from './prints.js';
 import { ROLE_COLORS } from './palette.js';
 
@@ -7,7 +7,7 @@ const base = { skin: 2, hair: 3, hairColor: '#7a4b2a', shirt: '#9b6bff', pants: 
 
 describe('characterLook', () => {
   it('returns hex colours and the role colour', () => {
-    const l = characterLook(base, 'engineer');
+    const l = characterLook({ ...base, style: 3 }, 'engineer');
     for (const k of ['skin', 'hairColor', 'shirt', 'pants']) expect(l[k]).toMatch(/^#[0-9a-f]{6}$/);
     expect(l.roleColor).toBe(ROLE_COLORS.engineer);
     expect(l.garment).toBe('hood');
@@ -45,17 +45,24 @@ describe('characterLook', () => {
   it('moves some looks onto the extra hair styles, and keeps the rest on the sim\'s own', () => {
     const styles = looks.map((a) => characterLook(a, 'designer').hair);
     const extra = styles.filter((h) => h >= 8).length / styles.length;
-    expect(new Set(styles.filter((h) => h >= 8))).toEqual(new Set([8, 9, 10, 11, 12]));
-    expect(extra).toBeGreaterThan(0.25);
-    expect(extra).toBeLessThan(0.5);
+    expect(new Set(styles.filter((h) => h >= 8))).toEqual(new Set([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]));
+    expect(extra).toBeGreaterThan(0.5);
+    expect(extra).toBeLessThan(0.75);
     looks.forEach((a, i) => { if (styles[i] < 8) expect(styles[i]).toBe(a.hair); });
     expect(looks.map((a) => characterLook(a, 'designer').hair)).toEqual(styles);
   });
-  it('under headphones or a support headset, gives only the buzz cut of the extra styles', () => {
+  it('wears a headscarf without a hat, and not with a masc voice', () => {
+    for (const accessory of ['beanie', 'cap']) {
+      const l = characterLook({ ...base, style: 15, accessory }, 'designer');
+      expect([l.accessory, l.hatColor, l.linear.scarf.length]).toEqual(['none', null, 3]);
+    }
+    for (const a of looks) expect(characterLook(a, 'designer', null, 'masc').hair).not.toBe(15);
+  });
+  it('under headphones or a support headset, gives only the extra styles that fit the band', () => {
     for (const a of looks) {
       for (const [app, role] of [[{ ...a, accessory: 'headphones' }, 'engineer'], [a, 'support']]) {
         const h = characterLook(app, role).hair;
-        expect(h < 8 || h === 11).toBe(true);
+        expect(h < 8 || HEADPHONE_HAIR.has(h)).toBe(true);
       }
     }
   });

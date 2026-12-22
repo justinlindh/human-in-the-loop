@@ -5,18 +5,19 @@ import { PALETTE, SKINS, ROLE_COLORS } from './palette.js';
 //
 // characterLook(appearance, role, roleColor?, voice?) -> {      // voice: their voice's set, 'fem' or 'masc'
 //   skin, hairColor, shirt, pants, hatColor: '#rrggbb' (null without a hat),
-//   hair: 0..12 (the style drawn), build: 0..2, accessory: 'none'|'glasses'|'headphones'|'beanie'|'cap',
+//   hair: 0..19 (the style drawn), build: 0..2, accessory: 'none'|'glasses'|'headphones'|'beanie'|'cap',
 //   capBack: bool, print: a chest graphic id or null, garment: 'hood'|'hood_tucked'|'scarf'|'blazer'|'headset'|'vest'|'jacket'|null,
+//   hat: { part: 'beanie'|'cap'|'ballcap'|'bucket', pom, color, trim: palette keys } or null,
 //   roleColor: '#rrggbb',
 //   face: { age, eyes, brow, marks, iris: a palette key, beard, tall: -2..2 },   // see faceLook
-//   linear: { skin, hairColor, shirt, pants, hatColor, beard }   // [r, g, b] in linear light, for rendering
+//   linear: { skin, hairColor, shirt, pants, hatColor, beard, scarf? }   // [r, g, b] in linear light, for rendering
 // }
 //
 // Rules: appearance colors are muted a little and kept off pure black; a shirt too close to the
 // role color is swapped for a palette fabric; support wears only its headset (glasses allowed); a
 // hat takes a color (and, for a cap, a direction) from a hash of the look; an engineer with long hair
 // wears the hoodie without its hood. The sim picks hair 0..7; a hash of the look moves some people
-// onto the extra styles 8..12, and gives most people in a role that shows its shirt a role graphic.
+// onto the extra styles 8..19, and gives most people in a role that shows its shirt a role graphic.
 
 const toLinear = (c) => (c < 0.04045 ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4));
 const toSRGB = (c) => (c < 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 0.41666) - 0.055);
@@ -58,7 +59,15 @@ export function shirtColor(hex, roleHex) {
   return ok.length ? ok[h % ok.length] : c;
 }
 
-const HAT_COLORS = ['fabric_teal', 'fabric_terracotta', 'fabric_mustard', 'fabric_slate', 'fabric_sage', 'wood_walnut'];
+const HAT_COLORS = ['fabric_teal', 'fabric_terracotta', 'fabric_mustard', 'fabric_slate', 'fabric_sage', 'wood_walnut', 'fabric_plum', 'fabric_rose', 'fabric_navy', 'wall_cream'];
+// The sim says beanie or cap; the look says which kind, in what colour, and the colour of its cuff,
+// bill or band.
+const CAPS = ['cap', 'ballcap', 'bucket'];
+function hatOf(accessory, h) {
+  const n = HAT_COLORS.length, i = Math.floor(stream(h, 13) * n);
+  return { part: accessory === 'cap' ? CAPS[Math.floor(stream(h, 14) * CAPS.length)] : 'beanie', pom: accessory === 'beanie' && stream(h, 14) < 0.55,
+    color: HAT_COLORS[i], trim: HAT_COLORS[(i + 1 + Math.floor(stream(h, 15) * (n - 1))) % n] };
+}
 export function hashLook(a) {
   const s = `${a.hairColor}|${a.shirt}|${a.pants}|${a.skin}|${a.hair}`;
   let h = 7;
@@ -66,16 +75,23 @@ export function hashLook(a) {
   return h;
 }
 
-// Extra hair styles: 8 afro, 9 space buns, 10 mohawk, 11 buzz cut, 12 pigtails. Only the buzz cut
-// fits under a band and ear cups (headphones, or support's headset).
+// Extra hair styles: 8 afro, 9 space buns, 10 mohawk, 11 buzz cut, 12 pigtails; then 13 locs, 14 rows
+// braided close, 15 headscarf, 16 high-top fade, 17 bald, 18 curly bob, 19 long and wavy, which go to a
+// share of the people left with one of the sim's own. Only some fit under a band and ear cups
+// (headphones, or support's headset).
 const EXTRA_HAIR = [8, 9, 10, 11, 12];
-const HEADPHONE_HAIR = new Set([11]);
-function hairStyle(a, accessory, role, h) {
+const MORE_HAIR = [13, 14, 15, 16, 17, 18, 19];
+const MORE_SHARE = 0.45;
+export const HEADPHONE_HAIR = new Set([11, 14, 15, 17, 19]);
+const HEADSCARF = 15;
+const SCARF_COLORS = ['fabric_teal', 'fabric_terracotta', 'fabric_rose', 'fabric_plum', 'fabric_navy', 'wall_cream', 'fabric_sage', 'ink'];
+function hairStyle(a, accessory, role, h, voice) {
   const base = Math.max(0, Math.min(7, a.hair ?? 0));
   if (a.style != null) return a.style;
   const k = (h >>> 5) % 13;
-  if (k < 8) return base;
-  const style = EXTRA_HAIR[k - 8];
+  if (k < 8 && stream(h, 10) >= MORE_SHARE) return base;
+  let style = k < 8 ? MORE_HAIR[Math.floor(stream(h, 11) * MORE_HAIR.length)] : EXTRA_HAIR[k - 8];
+  if (style === HEADSCARF && voice === 'masc') style = base;
   return (accessory === 'headphones' || role === 'support') && !HEADPHONE_HAIR.has(style) ? base : style;
 }
 
@@ -145,21 +161,22 @@ function beardColor(hair, skin) {
 }
 
 const GARMENT = { engineer: 'hood', designer: 'scarf', marketer: 'blazer', support: 'headset', security: 'vest', sales: 'jacket' };
-const LONG_HAIR = 2, BRAIDS = 12;
+const BRAIDS = 12, HAIR_DOWN = new Set([2, 13, 14, HEADSCARF, 19]);      // styles that cover a hood
 
 export function characterLook(appearance = {}, role = null, roleColor = null, voice = null) {
   const a = appearance ?? {};
   const roleHex = roleColor ?? ROLE_COLORS[role] ?? PALETTE.role_engineer;
-  const accessory = role === 'support' && a.accessory !== 'glasses' ? 'none' : a.accessory ?? 'none';
-  const hat = accessory === 'beanie' || accessory === 'cap';
+  let accessory = role === 'support' && a.accessory !== 'glasses' ? 'none' : a.accessory ?? 'none';
   const h = hashLook(a);
-  const hair = hairStyle(a, accessory, role, h);
+  const hair = hairStyle(a, accessory, role, h, voice);
+  if (hair === HEADSCARF && (accessory === 'beanie' || accessory === 'cap')) accessory = 'none';
+  const hat = accessory === 'beanie' || accessory === 'cap' ? { ...hatOf(accessory, h), ...a.hat } : null;
   const linear = {
     skin: lin(SKINS[a.skin ?? 1] ?? SKINS[1]),
     hairColor: characterColor(a.hairColor ?? '#4a3222', 0.05),
     shirt: shirtColor(a.shirt ?? '#4f8cff', roleHex),
     pants: characterColor(a.pants ?? '#2e3440', 0.1),
-    hatColor: hat ? lin(PALETTE[HAT_COLORS[h % HAT_COLORS.length]]) : null,
+    hatColor: hat ? lin(PALETTE[hat.color]) : null,
   };
   const face = faceLook(a, h, voice);
   if (face.age === 'older') {
@@ -168,12 +185,13 @@ export function characterLook(appearance = {}, role = null, roleColor = null, vo
   }
   linear.beard = beardColor(linear.hairColor, linear.skin);
   let garment = GARMENT[role] ?? null;
-  const down = hair === LONG_HAIR || (hat && hair === BRAIDS);      // under a hat, braids fall loose too
+  if (hair === HEADSCARF) linear.scarf = lin(PALETTE[SCARF_COLORS[Math.floor(stream(h, 12) * SCARF_COLORS.length)]]);
+  const down = HAIR_DOWN.has(hair) || (hat && hair === BRAIDS);      // under a hat, braids fall loose too
   if (garment === 'hood' && down) garment = 'hood_tucked';
   return {
     skin: hexOf(linear.skin), hairColor: hexOf(linear.hairColor), shirt: hexOf(linear.shirt), pants: hexOf(linear.pants),
     hatColor: linear.hatColor ? hexOf(linear.hatColor) : null,
-    hatName: hat ? HAT_COLORS[h % HAT_COLORS.length] : null,
+    hat,
     hair, hairDown: down, build: Math.max(0, Math.min(2, a.build ?? 1)), accessory,
     capBack: accessory === 'cap' && (a.capBack ?? h % 4 === 1),
     garment, print: printFor(a, role, h), roleColor: roleHex, face, linear,

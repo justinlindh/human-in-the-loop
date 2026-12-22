@@ -2,7 +2,7 @@
 object whose origin is its pivot, so the game assembles and animates them with plain transforms:
 
   head (neck pivot at origin, head centre at z = HC), eyes, eye_shine, mouth_smile, mouth_flat,
-  mouth_frown, blush, hair_0..12, hair_6_hp, under_short, _curly, _bob, _long (hair below a hat), beard_moustache, _goatee, _short, _full, acc_glasses, acc_headphones, acc_beanie, acc_cap
+  mouth_frown, blush, hair_0..19 (17 is bald and has none), hair_6_hp, under_short, _curly, _bob, _long (hair below a hat), beard_moustache, _goatee, _short, _full, acc_glasses, acc_headphones, acc_beanie, acc_cap
   torso_0..2 (waist pivot), lanyard, badge
   role_engineer (hood), role_engineer_tucked, role_designer (scarf), role_marketer (blazer),
   role_support (headset), role_security (vest), role_sales (jacket and gold tie)
@@ -356,6 +356,121 @@ if want('hair_6'):
 if want('hair_6_hp'):
     curls('hair_6_hp', pressed=True)
 
+SCARF = pmat('pal_scarf', '#8a5fa8')          # a headscarf's cloth; the game gives each its own colour
+
+
+def hair_13():                                # locs to the shoulder, parted off the face
+    h = Hair(SHORT, 0.016)
+    for ring, (el, n) in enumerate([(70, 7), (46, 12), (20, 15)]):
+        for i in range(n):
+            az = (i + 0.5 * (ring % 2)) * 360 / n - 180
+            if abs(az) < (78 if ring == 2 else 34):
+                continue
+            side = 1 if az > 0 else -1
+            out = side * max(abs(az), 74)                      # those over the brow are swept round to the side
+            low = -0.2 - 0.03 * ((i * 5 + ring) % 3) - 0.03 * (abs(out) > 120)
+            d = direction(out, 0)
+            pts = [on_head(direction(az, el), 0.012), on_head(direction((az + out) / 2, el * 0.55 + 4), 0.03 - 0.004 * ring),
+                   on_head(direction(out, -8), 0.022 + 0.01 * (2 - ring)), V(d[0] * (0.218 + 0.012 * (2 - ring)), d[1] * 0.205 + 0.01, low)]
+            h.free(pts, [0.021, 0.023, 0.022, 0.017], 0.004)
+    h.done('hair_13', 2300)
+
+
+def hair_14():                                # rows braided close to the head, into a bunch at the nape
+    h = Hair(SHORT, 0.004)
+    for j in range(-3, 4):
+        side = math.radians(j * 23)
+        pts = []
+        for i in range(12):
+            u = i / 11
+            over = math.radians(34 + 8 * (abs(j) == 0) + (206 - 34) * u)          # from the brow, over the crown, to the nape
+            s = side * (1 - 0.72 * max(0, u - 0.45) / 0.55)
+            d = V(math.sin(s), -math.cos(s) * math.cos(over), math.cos(s) * math.sin(over))
+            pts.append(on_head(d, 0.007))
+        h.F.add(tube(pts, [0.012, *([0.0165, 0.0145] * 5), 0.012]), 0.002)
+    h.F.add(torus((0, 0.212, -0.075), 0.03, 0.013, rot(74, 0, 0)), 0.004)
+    for i in range(5):
+        x = (i - 2) * 0.026
+        h.free([V(x * 0.4, 0.2, -0.075), V(x, 0.246, -0.13), V(x * 1.25, 0.232, -0.23), V(x * 1.2, 0.222, -0.29 + 0.012 * abs(i - 2))], [0.016, 0.02, 0.018, 0.01], 0.003)
+    h.done('hair_14', 2500)
+
+
+def hair_15():                                # a headscarf: close round the face, folded under the chin, over the shoulders
+    F = Field((-0.34, -0.34, -0.36), (0.34, 0.34, 0.3), 0.005)
+    F.add(lambda p: skull_d(p) - 0.03)
+    F.add(ellipsoid((0, 0.045, 0.06), (0.222, 0.2, 0.2), n=2.2), 0.05)
+    F.add(ellipsoid((0, 0.0, -0.215), (0.158, 0.135, 0.082), n=2.2), 0.05)                      # gathered at the neck
+    F.add(torus((0, -0.012, -0.236), 0.128, 0.034, rot(10, 0, 0), 1.12, 0.96, 0.9), 0.02)       # and one turn round it
+    n = [V(0.3, -1, 0.2)] * 3
+    F.add(tube([(-0.13, -0.09, -0.2), (0.0, -0.165, -0.25), (0.1, -0.15, -0.31)], [0.05, 0.055, 0.04], 0.01, [0.016] * 3, n), 0.012)   # the loose end
+    F.cut(lambda p: smax((np.sqrt((p[..., 0] / 0.18) ** 2 + ((p[..., 2] + 0.012) / 0.17) ** 2) - 1) * 0.15, p[..., 1] + 0.06, 0.0), 0.02)
+
+    def folds(p):                              # shallow creases from the brow over the crown
+        return np.abs(np.sin(np.arctan2(p[..., 0], p[..., 2] + 0.35) * 13)) * 0.02 + 0.236 - length(p - V(0, 0.02, 0.0))
+    F.cut(lambda p: smax(-folds(p) + 0.005, -(p[..., 2] - 0.02), 0.01) + 0.03, 0.01)
+    F.cut(lambda p: skull_d(p) + 0.012, 0.0)
+    at_head(F.mesh('hair_15', 2000, SCARF, soft=1.0))
+
+
+def hair_16():                                # high-top fade: a tall flat top, the sides taken down to nothing
+    h = Hair(SHORT, 0.006)
+
+    def top(p):
+        x, y, z = p[..., 0], p[..., 1], p[..., 2]
+        r = 0.176 + 0.02 * np.clip((z - 0.12) / 0.16, 0, 1)
+        g = ((np.abs(x) / r) ** 3 + (np.abs(y - 0.005) / (r * 0.98)) ** 3) ** (1 / 3)
+        tilt = 0.29 + 0.1 * x - 0.06 * (y + 0.1)
+        return smax(smax((g - 1) * r, z - tilt, 0.03), 0.105 - 0.12 * np.clip(y, 0, 0.2) - z, 0.02) - 0.003 * np.cos(x * 130) * np.cos(y * 130)
+    top.box = (V(-0.22, -0.22, 0.05), V(0.22, 0.23, 0.34))
+    h.F.add(top, 0.012)
+    h.done('hair_16', 1500)
+
+
+def hair_18():                                # a jaw-length bob of loose curls, full at the sides
+    h = Hair(FULL, 0.024)
+    for i in range(150):
+        z = 1 - (i + 0.5) / 150 * 1.78
+        az, el = math.degrees(i * GOLDEN) % 360 - 180, math.degrees(math.asin(z))
+        a = abs(az)
+        lim = float(np.interp(a, [0, 32, 50, 66, 180], [35, 31, 12, -52, -52]))
+        if el < lim:
+            continue
+        r = 0.042 + 0.013 * ((i * 37) % 10) / 10
+        swell = 0.012 + 0.022 * math.exp(-((el + 14) / 30) ** 2) * min(1, a / 90)      # no wider than the other long styles
+        h.blob(tuple(on_head(direction(az, el), swell)), (r, r, r * 1.05), 0.008)
+    h.done('hair_18', 2400)
+
+
+def hair_19():                                # long and wavy from a low side parting
+    h = Hair([(0, FRONT + 0.02), (30, FRONT + 0.004), (52, 0.055), (66, -0.03), (80, -0.1), (100, -0.14), (180, -0.17)], 0.026)
+
+    def fall(p):
+        x, y, z = p[..., 0], p[..., 1], p[..., 2]
+        wave = 0.016 * np.sin(z * 38) * np.clip((0.05 - z) / 0.12, 0, 1)
+        ks = [-0.36, -0.22, -0.06, 0.1]
+        rx = np.interp(z, ks, [0.2, 0.246, 0.256, 0.25]).astype(np.float32) + wave
+        ry = np.interp(z, ks, [0.075, 0.12, 0.205, 0.226]).astype(np.float32) + wave
+        cy = np.interp(z, ks, [0.105, 0.095, 0.03, 0.008]).astype(np.float32)
+        a = np.arctan2(x, y - cy)
+        flute = np.cos(a * 7 + 1.6 * np.sin(z * 30))
+        d = (np.sqrt((x / rx) ** 2 + ((y - cy) / ry) ** 2) - 1) * np.minimum(rx, ry) - 0.011 * flute * np.clip((0.12 - z) / 0.3, 0, 1)
+        return smax(smax(d, -0.335 + 0.026 * (1 - flute) + 0.03 * a * a - z, 0.024), smax(z - 0.12, -0.01 - y, 0.0), 0.03)
+    fall.box = (V(-0.32, -0.05, -0.4), V(0.32, 0.3, 0.16))
+    h.F.add(fall, 0.02)
+    for a, b, w in [((34, 72), (-22, 31), 0.07), ((34, 72), (-56, 16), 0.07), ((30, 76), (-84, 2), 0.07), ((36, 70), (58, 20), 0.06), ((44, 70), (84, 2), 0.066)]:
+        h.lock(a, b, w, 0.026, (0.018, 0.042, 0.022), tip=0.6, root=0.7, bend=0.06 if b[0] < 0 else -0.04, k=0.006)
+    for sx in (-1, 1):
+        e = direction(sx * 96, 0)
+        pts = [on_head(direction(sx * 90, 22), 0.022), on_head(direction(sx * 97, -8), 0.034), V(sx * 0.236, 0.012, -0.15), V(sx * 0.262, 0.0, -0.22), V(sx * 0.222, -0.02, -0.3)]
+        h.strand(pts, [e] * 5, 0.06, 0.03, 0.4, 0.75, 0.008)
+    h.done('hair_19', 2500)
+
+
+for style in (hair_13, hair_14, hair_15, hair_16, hair_18, hair_19):          # 17 is bald
+    if want(style.__name__):
+        style()
+
+
 # What shows of a head of hair below a hat. It stays inside the hats' own shapes and stops where they
 # hide it; the band of hair over the brow is a thin one, so eyes and brows still show.
 UNDER_TOP = 0.13
@@ -658,8 +773,8 @@ if want('acc_beanie'):
         q = math.sqrt(max(0, 1 - z * z))
         P.add(ellipsoid((0.036 * q * math.cos(i * GOLDEN), 0.012 + 0.036 * q * math.sin(i * GOLDEN), 0.302 + 0.034 * z), (0.02,) * 3), 0.006)
     P.add(ellipsoid((0, 0.012, 0.302), (0.042,) * 3), 0.006)
-    c = P.mesh('bn_pom', 320, mat('paper'))
-    at_head(join([a, b, c], 'acc_beanie'))
+    at_head(join([a, b], 'acc_beanie'))
+    at_head(P.mesh('acc_beanie_pom', 320, mat('paper')))
 if want('acc_cap'):
     line = FRONT + 0.03                       # high, with a short bill tipped up: from above the eyes still show
     F = Field((-0.3, -0.29, -0.16), (0.3, 0.3, 0.32), 0.0045)
@@ -684,6 +799,54 @@ if want('acc_cap'):
     G.cut(lambda p: skull_d(p) - 0.004, 0.002)
     b = G.mesh('cp_bill', 380, mat('fabric_teal'))
     at_head(join([a, b], 'acc_cap'))
+if want('acc_ballcap'):                       # a baseball cap: a tall front, a curved bill, a contrasting button and bill
+    line = FRONT + 0.03
+    F = Field((-0.3, -0.3, -0.16), (0.3, 0.3, 0.34), 0.0045)
+
+    def crown(p):
+        a = np.degrees(np.arctan2(p[..., 0], -p[..., 1]))
+        seam = 0.0035 * np.exp(-((((a + 30) % 60) - 30) / 3.0) ** 2)
+        s = smin(ellipsoid((0, 0.012, 0.03), (0.238, 0.228, 0.238), n=2.15)(p), ellipsoid((0, -0.085, 0.13), (0.165, 0.142, 0.13), n=2.4)(p), 0.03)
+        tilt = p[..., 2] - line + np.clip(np.abs(p[..., 0]) - 0.05, 0, 0.2) * 0.32 + np.clip(p[..., 1], 0, 0.3) * 0.2
+        return smax(s + seam, -tilt, 0.008)
+    F.add(crown)
+    a = F.mesh('bc', 900, mat('fabric_teal'))
+    G = Field((-0.24, -0.46, 0.0), (0.24, 0.05, 0.32), 0.004)
+
+    def bill(p):
+        x, y = p[..., 0] / 0.142, (p[..., 1] + 0.17) / 0.17
+        g = (np.abs(x) ** 2.6 + np.abs(y) ** 2.6) ** (1 / 2.6)
+        z = line + 0.012 - (p[..., 1] + 0.2) * 0.2 - (p[..., 0] ** 2) * 2.0
+        return smax((g - 1) * 0.14, np.abs(p[..., 2] - z) - 0.0075, 0.008)
+    G.add(bill)
+    G.cut(ellipsoid((0, 0.012, 0.03), (0.232, 0.222, 0.232), n=2.15), 0.002)
+    G.add(ellipsoid((0, 0.012, 0.268), (0.022, 0.022, 0.013)), 0.0)
+    b = G.mesh('bc_bill', 420, mat('fabric_mustard'))
+    at_head(join([a, b], 'acc_ballcap'))
+if want('acc_bucket'):                        # a bucket hat, its brim lifted at the front so the eyes show
+    line = FRONT + 0.034
+    F = Field((-0.36, -0.36, -0.06), (0.36, 0.36, 0.32), 0.0048)
+
+    def bucket(p):
+        x, y, z = p[..., 0], p[..., 1] - 0.012, p[..., 2]
+        lift = line - np.clip(y + 0.1, 0, 0.35) * 0.16
+        r = np.sqrt(x * x + (y / 0.96) ** 2)
+        side = r - np.interp(z, [0.05, 0.27], [0.246, 0.196]).astype(np.float32)
+        crown = smax(smax(side, z - 0.268 + r * r * 0.35, 0.022), lift - z, 0.006)
+        slope = lift + 0.014 - (r - 0.23) * np.interp(np.arctan2(np.abs(x), -y), [0.5, 1.3], [0.3, 1.05]).astype(np.float32)
+        return smin(crown, smax(np.abs(z - slope) - 0.0105, smax(r - 0.29, 0.2 - r, 0.004), 0.008), 0.022)
+    F.add(bucket)
+    a = F.mesh('bk', 1300, mat('fabric_teal'))
+    G = Field((-0.3, -0.3, -0.02), (0.3, 0.3, 0.26), 0.0045)
+
+    def band(p):
+        x, y, z = p[..., 0], p[..., 1] - 0.012, p[..., 2]
+        lift = line - np.clip(y + 0.1, 0, 0.35) * 0.16
+        r = np.sqrt(x * x + (y / 0.96) ** 2) - np.interp(z, [0.05, 0.27], [0.246, 0.196]).astype(np.float32)
+        return smax(np.abs(r) - 0.005, np.abs(z - lift - 0.04) - 0.013, 0.003)
+    G.add(band)
+    b = G.mesh('bk_band', 300, mat('fabric_mustard'))
+    at_head(join([a, b], 'acc_bucket'))
 
 # ---------------------------------------------------------------- parts the game only reads positions from
 if want('eyes'):
@@ -705,7 +868,7 @@ if want('eyes'):
 
 if ONLY is None:
     require_parts(['head', 'eyes', 'eye_shine', 'mouth_smile', 'mouth_flat', 'mouth_frown', 'blush',
-                   *[f'hair_{i}' for i in range(13)], 'hair_6_hp', 'acc_glasses', 'acc_headphones', 'acc_beanie', 'acc_cap',
+                   *[f'hair_{i}' for i in (*range(17), 18, 19)], 'hair_6_hp', 'acc_glasses', 'acc_headphones', 'acc_beanie', 'acc_beanie_pom', 'acc_cap', 'acc_ballcap', 'acc_bucket',
                    'under_short', 'under_curly', 'under_bob', 'under_long', *[f'beard_{b}' for b in ('moustache', 'goatee', 'short', 'full')], 'torso_0', 'torso_1', 'torso_2', 'lanyard', 'badge', 'arm', 'hand', 'leg', 'shoe', 'mug',
                    *[f'role_{r}' for r in ('engineer', 'designer', 'marketer', 'support', 'security', 'sales')],
                    'role_engineer_tucked'])
