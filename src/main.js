@@ -474,10 +474,16 @@ async function boot() {
   }
 }
 
-registerPwa();
-boot().catch((e) => {
+const bootFailed = (e) => {
   console.error(e);
   // Ready stays true so a waiting check doesn't hang; the error says the game never came up.
   window.__HITL_BOOT_ERROR = String(e?.message || e);
   window.__HITL_READY = true;
-});
+};
+
+// ?speedtest opens the speed test in place of the game.
+if (params.has('speedtest')) import('./dev/speedtest.js').then((m) => m.runSpeedTest()).catch(bootFailed);
+else {
+  registerPwa();
+  boot().catch(bootFailed);
+}
