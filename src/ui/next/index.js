@@ -8,7 +8,7 @@ import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, awardInChat, LEAVE_WEEKS } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, LEAVE_WEEKS } from './model.js';
 import { createQuestion } from './question.js';
 import { createOffice } from './office.js';
 import { createMeter } from './beads.js';
@@ -189,7 +189,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     const size = phoneLayout() ? 'phone' : small ? 'small' : 'desktop';
     if (root.dataset.size !== size) { root.dataset.size = size; needsSig = ''; }
     // An upright tablet has no room for the keys beside the bar.
-    toggleClass(root, 'nx-narrow', size === 'small' && innerWidth < 960);
+    toggleClass(root, 'nx-narrow', size === 'small' && innerWidth < 1024);
     const q = controls.getQuality?.() === 'low' ? 'low' : 'high';
     if (root.dataset.quality !== q) root.dataset.quality = q;
     const era = s.era?.id ?? 'classic';
@@ -353,7 +353,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     // The game's news, which today's interface toasts, is a line in the chat here.
     news(text, s) { seedChat(s); say({ from: 'News', text }, s); },
     // Whether the player can read this award in the chat: only a full screen shows the chat's lines.
-    showsAward: (e, events) => root.dataset.size === 'desktop' && awardInChat(e, events),
+    showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
     // Today's decision card stays for the ones with their own furniture (an interview feed).
     handles: (d) => d.eventId !== 'ai_interview_watch',
   };

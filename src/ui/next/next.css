@@ -206,7 +206,13 @@
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl.nxt .camrot { top: calc(var(--topbar-h, 4.6em) + 86px); }
   .hitl.nxt .fp-walk { top: calc(var(--topbar-h, 4.6em) + 140px); }
-  .hitl.nxt .inccard { top: var(--nx-clear, 12em); z-index: 6; }
+}
+/* Upright, the outage card hangs below the keys. Sideways it takes the room beside them, ends above the menu and scrolls. */
+@media (max-width: 480px) {
+  .hitl.nxt .inccard { top: var(--nx-clear, 12em); }
+}
+@media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt .inccard { left: auto; width: min(21em, calc(100% - 392px)); max-height: calc(100% - var(--topbar-h, 7em) - 92px); overflow-y: auto; touch-action: pan-y; z-index: 6; }
 }
 .hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
 .hitl .nx[data-size="phone"] .nx-lines .nx-line:not(:last-child), .hitl .nx[data-size="phone"] .nx-mascot { display: none; }

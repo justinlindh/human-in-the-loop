@@ -2,14 +2,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../sim/index.js';
-import { choiceView, totals, upkeepShort, shortAmount, needRows, awardInChat } from './model.js';
+import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward } from './model.js';
 import { moves, beadCount } from './beads.js';
 
 describe('an award', () => {
-  const chat = { type: 'chat', from: '@saasies', text: 'And the Saasie for Most Trusted goes to... Acme!' };
-  it('is in the chat only when the awards bot names its winner', () => {
-    expect(awardInChat({ type: 'award', text: 'Most Trusted: Acme' }, [chat])).toBe(true);
-    expect(awardInChat({ type: 'award', text: 'Worst Outage: Boxes. The trophy is a melted server.' }, [chat])).toBe(false);
+  it('is left to the chat unless it is the one the chat never says', () => {
+    expect(chatCarriesAward({ type: 'award', text: 'Most Trusted: Acme' })).toBe(true);
+    expect(chatCarriesAward({ type: 'award', text: 'Worst Outage: Boxes. The trophy is a melted server.' })).toBe(false);
   });
 });
 
