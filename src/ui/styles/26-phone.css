@@ -97,6 +97,10 @@
   .hitl .tray-toggle .tsm { gap: 0.55em; }
   .hitl .tray-toggle .tsmi { display: inline-flex; align-items: center; gap: 0.15em; font-weight: 700; }
   .hitl .tray-toggle .tsmi b { font-weight: 600; }
+  /* All the readouts fit, with an outage's alert among them: tighter, and wrapping before anything is cut. */
+  .hitl .tray-toggle { gap: 0.35em; padding-inline: 0.45em; max-width: calc(100% - 1.2em); flex-wrap: wrap; row-gap: 0; }
+  .hitl .tray-toggle .tsm { gap: 0.35em; }
+  .hitl .tray-toggle .tsm i { margin-left: 0; }
   /* A sideways-scrolling menu fades on the side with more buttons past its edge. */
   .hitl .menu.more-right { mask-image: linear-gradient(to right, #000 calc(100% - 3em), transparent); }
   .hitl .menu.more-left { mask-image: linear-gradient(to left, #000 calc(100% - 3em), transparent); }

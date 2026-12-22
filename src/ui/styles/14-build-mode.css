@@ -14,7 +14,7 @@
 .hitl .bstatus.bad { color: var(--bad); }
 .hitl .bstatus.good { color: var(--good); }
 .hitl .bstatus.warn { color: #8a5200; }
-.hitl .buildtip.warn { background: var(--warn); color: var(--ink); }
+.hitl .buildtip.warn { background: var(--turn); color: var(--ink); }
 .hitl .warn-t { color: #8a5200; font-weight: 700; border-left: 0.3em solid var(--warn); padding-left: 0.5em; }
 .hitl .buildbar .btn { white-space: nowrap; }
 .hitl .buildtip {

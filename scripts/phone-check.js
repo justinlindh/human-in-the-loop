@@ -472,6 +472,29 @@ const CHECKS = {
     await longHud(page);
     await wait(page, 800);
     await measure('hud', '.topbar > .chip');
+    // With a build, an outage and the goals all going, the left column shows whole and Yak sits below it.
+    await page.evaluate(async () => {
+      const { startOutage } = await import('/src/sim/incidents.js');
+      const s = window.__HITL.state;
+      window.__HITL.dispatch({ type: 'startProject', kind: 'new', name: 'Chartster', category: 'email', angle: 'boxed', model: null, size: 'small' });
+      startOutage({ state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: () => {} },
+        { productId: s.products[s.products.length - 1].id, kind: 'outage', severity: 3, cause: 'A bad deploy took the database down.' });
+      s.pendingDecision = null;
+      s.asks = [];
+    });
+    for (const [width, height] of [[1024, 640], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      await wait(page, 800);
+      const left = await page.evaluate(() => {
+        const t = document.querySelector('.tray');
+        return { cards: t.querySelectorAll('.tray-card').length, goals: !!t.querySelector('.goals'), alert: !!t.querySelector('.alert'),
+          hidden: t.scrollHeight - t.clientHeight, under: t.getBoundingClientRect().bottom - document.querySelector('.bottom > .chat').getBoundingClientRect().top };
+      });
+      await shot(`fit-left-${width}`);
+      if (!left.goals || !left.alert || left.cards < 3) fails.push(`left column at ${width}x${height}: wanted a build, an outage and goals, found ${left.cards} cards`);
+      if (left.hidden > 1) fails.push(`left column at ${width}x${height}: ${left.hidden} px scrolled out of sight`);
+      if (left.under > 1) fails.push(`left column at ${width}x${height}: ${Math.round(left.under)} px under Yak`);
+    }
     await page.evaluate(async () => (await import('/src/save/save.js')).saveGame(window.__HITL.state, localStorage));
     const url = new URL(page.url());
     url.searchParams.set('title', '1');
