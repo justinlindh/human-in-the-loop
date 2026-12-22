@@ -30,6 +30,11 @@ function angleLerp(a, b, k) {
 }
 
 // Pivots in the game's frame (y up, front +z), matching how pets.py models each part.
+// Half the room a pet is given on the floor, how far ahead of its origin its middle is, and how far off
+// someone standing its way goes round them.
+const PET_R = 0.12, PET_MID = 0.12, PET_AVOID_M = 0.4;
+// A pet moved aside faster than this (metres a second) steps instead of sliding.
+const STEP_V = 0.12;
 const RIG = {
   dog: { hip: 0.19, legs: [[-0.07, -0.02], [0.07, -0.02], [-0.07, 0.2], [0.07, 0.2]], neck: [0, 0.27, 0.27], ears: [[-0.1, 0.16, 0.0], [0.1, 0.16, 0.0]], tail: [0, 0.25, -0.12], extra: ['dog_eyes', 'dog_nose'] },
   cat: { hip: 0.15, legs: [[-0.055, -0.01], [0.055, -0.01], [-0.055, 0.15], [0.055, 0.15]], neck: [0, 0.21, 0.19], ears: [[-0.065, 0.16, -0.02], [0.065, 0.16, -0.02]], tail: [0, 0.2, -0.1], extra: ['cat_eyes', 'cat_nose'] },
@@ -105,9 +110,9 @@ function buildPet(species, look) {
 // A passer stopping to pet an animal: seconds before the same pet is greeted again, the distance
 // band (metres) a passer must be in, seconds before the same person stops again, and how often a
 // pet looks for passers.
-const PET_GREET = { petCooldownS: 18, minM: 0.56, maxM: 1.05, staffCooldownS: 25, scanS: 0.15 };
+const PET_GREET = { petCooldownS: 18, minM: 0.56, maxM: 1.05, roomM: 0.7, staffCooldownS: 25, scanS: 0.15 };
 
-export function createPets({ office, recs, emote: staffEmote, parent, getProps = () => null, resumeWalk, low = () => false }) {
+export function createPets({ office, recs, emote: staffEmote, parent, getProps = () => null, resumeWalk, low = () => false, gone = () => {}, robotAt = () => null }) {
   const pets = new Map();       // pet id -> rec
   const pens = [];
   const staffCooldown = new Map();
@@ -151,7 +156,40 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
       const pos = spawnAt(p.species);
       pets.set(p.id, { id: p.id, data: p, species: p.species === 'cat' ? 'cat' : 'dog', rig, pos, yaw: 0, path: [], mode: 'idle', t: rnd(1, 3), y: 0, pose: 'stand', emoteT: 0, phase: chance() * 6 });
     }
-    for (const [id, r] of pets) if (!want.has(id)) { releasePetter(r); r.rig.root.removeFromParent(); pets.delete(id); }
+    for (const [id, r] of pets) if (!want.has(id)) { releasePetter(r); r.rig.root.removeFromParent(); pets.delete(id); gone(r); }
+  }
+
+  // Whether it stays exactly where it is, for people to walk round: lying down or being petted.
+  const staysPut = (r) => !!r.petter || (r.pose === 'lie' && !r.path.length);
+
+  // Each pet as a disc for crowd.js, round the middle of its body. One that is up and about makes
+  // room for people.
+  function bodies() {
+    return [...pets.values()].map((r) => {
+      const b = r.body ??= { id: r, r: PET_R, light: true };
+      b.x = r.pos.x + Math.sin(r.yaw) * PET_MID; b.z = r.pos.z + Math.cos(r.yaw) * PET_MID;
+      b.up = !!r.hop || r.y > 0.2;
+      b.give = b.up || staysPut(r) ? 0 : 1;
+      b.path = r.petter || r.hop ? null : r.path; b.pace = r.speed;
+      return b;
+    });
+  }
+
+  // Draws a pet where crowd.js put it.
+  function shift(b) {
+    const r = b.id;
+    r.rig.root.position.x = r.pos.x + b.ox; r.rig.root.position.z = r.pos.z + b.oz;
+    r.slow = b.slow;
+    r.stepping = b.v > STEP_V;
+  }
+
+  // Pets resting on the floor, for the robot to keep off as it does people.
+  function resting() {
+    return bodies().filter((b) => !b.up && !b.id.path.length).map((b) => {
+      const w = b.id.still ??= { path: [], pos: {}, petId: b.id.id };
+      w.pos.x = b.x; w.pos.z = b.z;
+      return w;
+    });
   }
 
   function releasePetter(r) {
@@ -175,6 +213,8 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
       if (who.hidden || who.goal?.hidden || who.mode !== 'placed' || who.temp || !who.path.length || who.exitFrom || who.char.seated || (staffCooldown.get(who.id) ?? 0) > clock) continue;
       const d = Math.hypot(who.pos.x - r.pos.x, who.pos.z - r.pos.z);
       if (d < PET_GREET.minM || d > PET_GREET.maxM) continue;
+      // They stop where they are, so not on top of someone else.
+      if ([...recs.values()].some((o) => o !== who && !o.hidden && Math.hypot(o.pos.x - who.pos.x, o.pos.z - who.pos.z) < PET_GREET.roomM)) continue;
       // Stop the passer with room for the pet to turn, then let the pet approach along
       // the clear segment. The person's feet stay planted throughout the greeting.
       const nav = office.nav();
@@ -209,7 +249,14 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
 
   function walkTo(r, x, z, run = false) {
     const nav = office.nav();
-    r.path = nav.path({ x: r.pos.x, z: r.pos.z }, { x, z });
+    // Round anyone standing in the way, and the robot where it has stopped: by less when it starts or
+    // ends close beside them.
+    const bot = robotAt();
+    const still = [...recs.values()].filter((w) => !w.hidden && !w.path.length && !w.char.seated).map((w) => w.pos);
+    if (bot && !bot.way.length) still.push(bot);
+    const avoid = still.map((p) => ({ x: p.x, z: p.z, r: Math.min(PET_AVOID_M, Math.hypot(p.x - r.pos.x, p.z - r.pos.z) - 0.04, Math.hypot(p.x - x, p.z - z) - 0.04) })).filter((a) => a.r > PET_R);
+    const from = { x: r.pos.x, z: r.pos.z };
+    r.path = (avoid.length ? nav.path(from, { x, z }, undefined, { avoid }) : null) ?? nav.path(from, { x, z });
     r.path.shift();
     r.speed = run ? RUN : SPEED[r.species];
   }
@@ -318,7 +365,7 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
 
   function pose(r, dt, t) {
     const g = r.rig;
-    const moving = r.path.length > 0 || !!r.hop;
+    const moving = r.path.length > 0 || !!r.hop || !!r.stepping;
     const k = 1 - Math.exp(-dt * 10);
     let bodyY = RIG[r.species].hip, legSwing = 0, tailWag = Math.sin(t * 3 + r.phase) * 0.2, headTilt = 0, lie = 0;
     if (moving) {
@@ -423,7 +470,7 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
         const tgt = r.path[0];
         dir.set(tgt.x - r.pos.x, 0, tgt.z - r.pos.z);
         const d = dir.length();
-        const step = r.speed * dt;
+        const step = r.speed * (r.slow ?? 1) * dt;
         if (d <= step) { r.pos.set(tgt.x, 0, tgt.z); r.path.shift(); } else {
           dir.multiplyScalar(1 / d);
           r.pos.addScaledVector(dir, step);
@@ -505,7 +552,7 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
   }
 
   function reset() {
-    for (const r of pets.values()) { releasePetter(r); r.rig.root.removeFromParent(); }
+    for (const r of pets.values()) { releasePetter(r); r.rig.root.removeFromParent(); gone(r); }
     staffCooldown.clear();
     pets.clear();
     for (const p of pens) p.m.removeFromParent();
@@ -513,7 +560,7 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
   }
 
   return {
-    sync, update, reset,
+    sync, update, reset, bodies, shift, resting,
     get count() { return pets.size; },
     // Checks place an idle pet beside a walking route and can set the incoming headings.
     standAt(id, x, z, passer = null) {
