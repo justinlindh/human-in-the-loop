@@ -185,7 +185,7 @@ export function createFirstPerson({ getOffice, getStaff, onAutoExit = () => {} }
         if (ahead && left < ARRIVE_M) want += wrap(spot.yaw - want) * (1 - left / ARRIVE_M);
         else if (!ahead && Math.hypot(spot.x - p.eyes.x, spot.z - p.eyes.z) < ARRIVE_M) want = spot.yaw;
       }
-      const pitch = Math.asin(THREE.MathUtils.clamp(p.forward.y, -1, 1));
+      const pitch = Math.asin(THREE.MathUtils.clamp((p.sight ?? p.forward).y, -1, 1));
       view.yaw = fresh ? want : view.yaw + wrap(want - view.yaw) * (1 - Math.exp(-dt * TURN));
       pos.copy(p.eyes).addScaledVector(tmp.set(Math.sin(view.yaw), 0, Math.cos(view.yaw)), AHEAD_M);
       if (fresh) camera.position.copy(pos);

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
+import { EYES, BROWS, AGES } from './look.js';
 import { createFaceGeometry, faceWeights, faceMetrics, bakeFace, closeEyes, EXPRESSIONS, EYE_SHAPES, MORPHS } from './face.js';
 
 const geo = createFaceGeometry({ ink: { color: new THREE.Color(0.1, 0.1, 0.1) }, shine: { color: new THREE.Color(1, 1, 1) } });
@@ -89,6 +90,22 @@ describe('face', () => {
     let worst = 0;
     for (let i = 0; i < b.length; i++) worst = Math.max(worst, Math.abs(b[i] - morphed[i]));
     expect(worst).toBeLessThan(1e-6);
+  });
+
+  // The rules above hold for the plain face; every other eye, brow and age has to keep the ones that
+  // tell a mood apart: open against shut, wide against heavy-lidded, and brows up against down.
+  it('keeps moods apart on every kind of face', () => {
+    const colors = { ink: { color: new THREE.Color(0.1, 0.1, 0.1) }, shine: { color: new THREE.Color(1, 1, 1) } };
+    for (const eyes of EYES) for (const brow of BROWS) for (const age of AGES) {
+      const g = createFaceGeometry(colors, null, { eyes, brow, age, marks: 'freckles', beard: 'stubble' });
+      const of = (n) => faceMetrics(g, faceWeights(n)), who = `${eyes} ${brow} ${age}`, rest = of('ok');
+      const shut = faceMetrics(g, closeEyes(faceWeights('ok'))).lidGap;
+      expect([who, 'shut', shut < rest.lidGap * 0.35]).toEqual([who, 'shut', true]);
+      expect([who, 'heavy', of('coasting').lidGap < rest.lidGap * 0.92]).toEqual([who, 'heavy', true]);
+      expect([who, 'wide', of('shocked').lidGap > rest.lidGap * 1.08]).toEqual([who, 'wide', true]);
+      expect([who, 'angry', of('gritted').browTilt < rest.browTilt - 0.01]).toEqual([who, 'angry', true]);
+      expect([who, 'sad', of('sad').browTilt > rest.browTilt + 0.01]).toEqual([who, 'sad', true]);
+    }
   });
 
   it('stays on the front of the head and above its surface', () => {
