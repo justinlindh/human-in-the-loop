@@ -68,6 +68,7 @@ Staff = {
   // type: project|maintenance|oversight|mentor|hardProblem|support|sales|security|marketing|idle|sabbatical
   mood /*ok|coasting|burnout|away*/, burnoutWeeks, sabbaticalWeeksLeft,
   salary, hiredWeek, founder /*bool*/,
+  trainedWeek /*week they last started a training program, or null if never*/,
   path /*career path id or null*/, pathPending /*bool: promoted to senior, path not chosen yet*/, legend /*bool*/,
   record: { mentorWeeks, catches, hardProblemWeeks },   // counters for earned traits
   appearance: { skin /*0..5*/, hair /*0..7*/, hairColor /*hex*/, shirt /*hex*/, pants /*hex*/, accessory /*none|glasses|headphones|beanie|cap*/, build /*0..2*/ },
@@ -438,6 +439,18 @@ p.growth = [{ week, kind, detail }]   // newest last
 - Milestones ('promoted', 'trait', 'path', 'legend') are kept for good. 'level' and 'trained' entries are capped at `B.growthHistoryMax`, and the oldest of those drop off first.
 - Candidates start with `[]`. The history leaves with the person.
 - It draws no randomness. Old saves load a missing `growth` as `[]`.
+
+### How often someone can train (#2301)
+
+```js
+trainReason(state, staffId, program?) -> string | null   // pure export from src/sim/index.js: why this person can't train now, in the words `train` refuses with, or null
+```
+
+- One training per person every `B.trainingGapWeeks` weeks, counted from `trainedWeek`. The wait is shared by all three programs.
+- During the wait `train` refuses with 'Trained recently. Can go again in N weeks' ('1 week' for one).
+- Without `program`, `trainReason` leaves cash out, so UI can say whether the person is free to train before a program is picked.
+- The training card shows when someone can go next instead of hiding them, and its buttons are off with the reason beside them.
+- Saves without `trainedWeek` load with it null, so everyone in them can train at once.
 
 ## Advisors (#808)
 
