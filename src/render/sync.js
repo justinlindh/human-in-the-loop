@@ -2934,6 +2934,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       }
       return spotlights.cut();
     },
+    // The player's own view at once, whatever moment the camera is on.
+    giveViewBack() { momentCam.giveBack(); },
     officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, spotlights, setCharacterShadows,
     get playTime() { return playTime; },
     // Test hook: stand a person at a floor point, idle, with no errand.

@@ -13,11 +13,8 @@
 
 .hitl .nx .nx-frame { pointer-events: auto; background: var(--gloss), var(--frame); border-radius: var(--radius-frame); box-shadow: var(--rim), 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-m); padding: var(--space-2); }
 
-/* A raised button: the ledge it presses into stays on Low quality, the soft parts do not. */
-.hitl .nx .nx-btn { pointer-events: auto; font: inherit; font-weight: 700; font-size: var(--text-button); color: var(--ink); background: var(--gloss), var(--paper); border: 0; border-radius: var(--radius-button); min-width: var(--size-hit); height: calc(var(--size-hit) - var(--edge-button)); margin-bottom: var(--edge-button); padding: 0 var(--space-3); box-shadow: var(--rim), 0 var(--edge-button) 0 var(--paper-edge), var(--cast-s); cursor: pointer; transition: transform var(--move-release), box-shadow var(--move-release); }
-.hitl .nx .nx-btn:active { transform: translateY(calc(var(--edge-button) - 1px)); box-shadow: 0 1px 0 var(--paper-edge); transition-duration: 80ms; }
-.hitl .nx .nx-btn.nx-turn { background: var(--gloss), var(--turn); box-shadow: var(--rim), 0 var(--edge-button) 0 var(--turn-edge), var(--cast-s); }
-.hitl .nx .nx-btn.nx-held { background: var(--held); transform: translateY(2px); box-shadow: 0 2px 0 var(--frame-edge); }
+/* Sizes of this screen's buttons; the material is the shared one in styles/02-buttons.css. */
+.hitl .nx .nx-btn { font: inherit; font-weight: 700; font-size: var(--text-button); min-width: var(--size-hit); height: calc(var(--size-hit) - var(--edge-button)); margin-bottom: var(--edge-button); padding: 0 var(--space-3); }
 
 /* ---------- top bar ---------- */
 .hitl .nx .nx-top { position: absolute; left: 16px; top: 14px; max-width: calc(100% - 420px); display: grid; grid-template-columns: repeat(8, auto); column-gap: var(--space-5); align-items: center; padding: 0; background: var(--paper); border: 6px solid var(--frame); overflow: hidden; }

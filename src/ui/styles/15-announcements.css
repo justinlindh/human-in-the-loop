@@ -1,11 +1,12 @@
 /* ---------- unlocks, era cards, goals, retire ---------- */
 .hitl .mbtn .newtag {
-  position: absolute; top: -0.7em; right: -0.5em; display: none; padding: 0.05em 0.4em; border-radius: 0.6em;
-  background: var(--yellow); color: var(--ink); border: 0.14em solid var(--ink); font-size: 0.66em; font-weight: 700;
-  transform: rotate(8deg); box-shadow: 0 0.12em 0 var(--ink); animation: hitl-newtag 1.6s ease-in-out infinite;
+  /* On the left, clear of the shortcut letter, and low enough to survive the phone's scrolling menu. */
+  position: absolute; top: -0.7em; left: -0.1em; display: none; padding: 0.05em 0.4em; border-radius: 0.6em;
+  background: var(--frame); color: var(--on-dark); font-size: max(12px, 0.66em); font-weight: 700;
+  transform: rotate(-8deg); animation: hitl-newtag 1.6s ease-in-out infinite;
 }
 .hitl .mbtn .newtag.show { display: block; }
-@keyframes hitl-newtag { 0%, 100% { transform: rotate(8deg) scale(1); } 50% { transform: rotate(8deg) scale(1.12); } }
+@keyframes hitl-newtag { 0%, 100% { transform: rotate(-8deg) scale(1); } 50% { transform: rotate(-8deg) scale(1.12); } }
 .hitl .mbtn.slidein { animation: hitl-slidein 600ms cubic-bezier(.2,1.5,.4,1) both; }
 @keyframes hitl-slidein { 0% { opacity: 0; transform: translateY(2.5em) scale(0.6); } 100% { opacity: 1; transform: none; } }
 .hitl .announce-back { position: absolute; inset: 0; z-index: 55; pointer-events: auto; display: grid; place-items: center; padding: 1em; background: rgba(42, 38, 48, 0.45); animation: hitl-fade 200ms both; }

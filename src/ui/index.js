@@ -55,12 +55,14 @@ import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, mailBeats, mailOn } from './mail.js';
 import { cardOptions, showCard } from './cards.js';
+import { watchPresses, pressCue } from './pressSound.js';
 import { GOALS, GOAL, goalReward, SIM_HAS_MEANING_UNLOCK, unlockInfo, CATALOG } from './v2content.js';
 
 // UI sound cues go out as window events so the audio lane needs no reference to the UI.
 export function sfx(name) {
-  window.dispatchEvent(new CustomEvent('hitl:sfx', { detail: name }));
+  window.dispatchEvent(new CustomEvent('hitl:sfx', { detail: pressCue(name) }));
 }
+watchPresses();
 
 const PANEL_REFRESH_MS = 150;
 

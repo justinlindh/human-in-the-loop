@@ -25,7 +25,7 @@
 .hitl .go-head, .hitl .go-foot { flex: none; }
 .hitl.ended > .announce-back, .hitl.ended > .modal-back { visibility: hidden; }
 .hitl .callgrid .btn { color: var(--ink); }
-.hitl .tl-slot.pickable.on { color: var(--ink); background: #fff4dc; box-shadow: 0 0.2em 0 var(--ink), 0 0 0 0.2em var(--yellow); }
+.hitl .tl-slot.pickable.on { color: var(--ink); background: var(--held); box-shadow: var(--held-in); }
 .hitl .cgface { position: relative; display: block; width: 3.4em; height: 3.4em; border-radius: 0.55em; overflow: hidden; }
 .hitl .cgface .portrait { width: 3.4em !important; height: 3.4em !important; }
 .hitl .cgtile .cgmute { position: absolute; top: 0.2em; right: 0.2em; width: 1.4em; height: 1.4em; border-radius: 50%; display: grid; place-items: center; background: var(--red); border: 0.12em solid var(--ink); }
