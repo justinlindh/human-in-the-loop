@@ -191,6 +191,15 @@ describe('apply with media chosen by rule', () => {
     expect(big.entries.find((x) => x.date === day).items[0].media.map((x) => x.src).at(-1)).toBe(`media/${day}/9-strip.webp`);
   });
 
+  it('drops a still with a flat white margin round it, saying why', () => {
+    const two = new Map([[3, { stills: ['sheet', 'shot'].map((n) => ({ url: `${PM}/pr-3/${n}.png?raw=true`, caption: n })), clips: [] }]]);
+    const draft = { date: day, headline: 'H', items: [{ area: 'UI', title: 'Three', body: 'b', refs: ['#3'] }] };
+    const r = apply({ site, day, draft, sources: two, convert, frame, framed: (f) => f.endsWith('3-sheet.webp'), fetchFile: fetchOk });
+    expect(r.entries.find((x) => x.date === day).items[0].media.map((x) => x.src)).toEqual([`media/${day}/3-shot.webp`]);
+    expect(r.notes).toEqual([`dropped media: ${PM}/pr-3/sheet.png?raw=true has a flat white margin round it (a labelled crop or a contact sheet)`]);
+    expect(readdirSync(join(site, `changelog/media/${day}`))).toEqual(['3-shot.webp']);
+  });
+
   it('shows a file once when two picks land on the same name, and says so as a duplicate', () => {
     const dup = new Map([[8, { stills: [{ url: `${PM}/pr-8/a.png?raw=true`, caption: 'A' }, { url: `${PM}/pr-8/v2/a.png?raw=true`, caption: 'A again' }], clips: [] }]]);
     const draft = { date: day, headline: 'H', items: [{ area: 'UI', title: 'Eight', body: 'b', refs: ['#8'] }] };

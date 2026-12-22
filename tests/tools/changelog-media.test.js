@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { toolTmp } from '../../scripts/tools/tmp.mjs';
-import { CAP, clipFrame, pickMedia, score, sourcesFor, toWebp } from '../../scripts/tools/changelog-media.mjs';
+import { CAP, clipFrame, margined, pickMedia, score, sourcesFor, toWebp } from '../../scripts/tools/changelog-media.mjs';
 
 const tmp = mkdtempSync(join(toolTmp(), 'changelog-media-test-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -108,6 +108,18 @@ describe('ffmpeg steps', () => {
     expect(Number(probe.stdout.trim())).toBe(1280);
     expect(clipFrame(clip, f)).toBe(true);
     expect(readFileSync(f).subarray(8, 12).toString()).toBe('WEBP');
+  });
+  it('flags a picture with a flat white margin all round, and not a full frame, a cream panel or one white side', () => {
+    const make = (name, filter, color = 'darkslateblue') => {
+      const f = join(tmp, name);
+      expect(spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${color}:s=320x180`, '-vf', filter, '-frames:v', '1', f], { encoding: 'utf8' }).status).toBe(0);
+      return f;
+    };
+    expect(margined(make('sheet.webp', 'pad=iw+12:ih+40:6:34:color=white'))).toBe(true);
+    expect(margined(make('full.webp', 'null'))).toBe(false);
+    expect(margined(make('cream.webp', 'pad=iw+12:ih+12:6:6:color=0xFBF5E9'))).toBe(false);
+    expect(margined(make('side.webp', 'pad=iw+40:ih:40:0:color=white'))).toBe(false);
+    expect(margined(join(tmp, 'missing.webp'))).toBe(false);
   });
   it('reports false and leaves nothing when the input is not media', () => {
     const bad = join(tmp, 'bad.png');
