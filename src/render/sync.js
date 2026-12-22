@@ -26,6 +26,7 @@ import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { holdSeconds } from './reading.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
 import { lookYaw } from './turn.js';
+import { pathLength } from './layout.js';
 import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
@@ -138,7 +139,7 @@ const BODY_BOX = { r: 0.45, h: 1.3 };
 const SPOT_RADII = { rack: [0.9, 1.1, 1.4, 1.8], desk: [0.6, 0.9, 1.2, 1.6] };
 const RESPOND = { ring: 1.1, ringStep: 0.5, apart: 0.6, turn: 0.45, tries: 21, anims: ['rackfix', 'point', 'rackfix'], huddleAnims: ['pointscreen', 'idle', 'idle'], cheer: 1.4, seatClear: 0.5, sideWeight: 0.3, hideAcross: 0.4, hideAlong: 2.2, columnCost: 2, retry: 2 };
 const NEAR_M = 1.8;            // closer than this, a conversation needs no walk
-const WALK_MAX_S = 1.0;        // a walk-over longer than this is skipped; the opener talks from where they are
+const WALK_MAX_S = 1.0;        // a walk-over longer than this, along the way they would take, is skipped; the opener talks from where they are
 const FAST_HOLD = 0.9;         // at 4x, a line waits this long for a reply before showing
 
 const jitter = (a, b) => between(a, b, 'fx');
@@ -1274,7 +1275,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   function approach(r, other, text, moment = null) {
-    if (r.temp || r.path.length || r.mode !== 'placed' || r.staff.mood === 'burnout') return false;
+    // From a chair they turn and say it: getting up, round the desk and back for one line looks busy.
+    if (r.char.seated || r.temp || r.path.length || r.mode !== 'placed' || r.staff.mood === 'burnout') return false;
     const dx = r.pos.x - other.pos.x, dz = r.pos.z - other.pos.z;
     const d = Math.hypot(dx, dz);
     if (d < NEAR_M || d - TALK_M > WALK * WALK_MAX_S) return false;
@@ -1290,8 +1292,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     });
     if (!at) return false;
     const spot = { x: at.x, z: at.z, yaw: Math.atan2(c.x - at.x, c.z - at.z), anim: 'idle' };
-    r.temp = { anim: 'idle', t: 5, goal: spot, back: true, talk: true, sayText: text, sayMoment: moment };
+    // The way round what stands between them can be much longer than the gap.
     walkTo(r, spot);
+    if (pathLength(r.pos, r.path) > WALK * WALK_MAX_S) { r.path = []; return false; }
+    r.temp = { anim: 'idle', t: 5, goal: spot, back: true, talk: true, sayText: text, sayMoment: moment };
     return true;
   }
 
