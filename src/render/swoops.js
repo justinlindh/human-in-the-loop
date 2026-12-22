@@ -18,7 +18,8 @@ import { createSwoop, setSwoopAsk, moveShot, smashShot, MOVE } from './swoop.js'
 import { createSwoopRules } from './swoop-rules.js';
 
 const HANDS_OFF_MS = 4000;   // the player steered the camera this recently: leave it alone
-const TALL = 0.9;            // metres: something this high beside the desks hides them from a low camera
+const SEEN_S = 1;            // a swoop that ran this long counts as seen
+const TALL = 0.9;           // metres: something this high beside the desks hides them from a low camera
 const THUMP = 0.022, BLOW = 0.012;   // how hard a landing and a bat knock the camera
 
 // The player's settings (hitl:cameraSettings): swoops on or off; without that setting, off for anyone
@@ -44,6 +45,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
 
   function onEnd(kind, skipped) {
     const staff = getStaff();
+    // Cut as it starts (the Skip that top speed presses by itself), it hasn't been seen.
+    if (swoop.t >= SEEN_S) rules.played(kind);
     if (kind === 'office_move') { getOffice()?.dropNow(); staff?.spotlights.end(key); key = null; }
     // The printer's own zoom is under the swoop; whoever pressed wants the view they had before it.
     if (skipped) staff?.giveViewBack();
@@ -69,7 +72,6 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     const keys = moveShot({ hw: L.W / 2 + 0.2, hd: L.D / 2 + 0.2, gy, street, focus: { x: mid('x'), z: mid('z') }, yaw: rig.yaw, length, ok, sees });
     if (!keys) { length = null; office.dropNow(); return false; }
     getSurroundings().holdTraffic(MOVE[length].fall);
-    rules.played('office_move');
     return swoop.play('office_move', keys, { beats: [{ t: MOVE[length].land, amp: THUMP }] });
   }
 
@@ -95,7 +97,6 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (!free()) return null;
     const keys = smashShot({ c, bat, yaw: rig.yaw, length: size, ok: smashSight({ c, bat }) });
     if (!swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor: (c.y ?? 0) + 0.12 })) return null;
-    rules.played(kind);
     return size;
   });
 

@@ -54,6 +54,7 @@ export function curve(t, v, m, s) {
 const PRESS = ['pointerdown', 'keydown', 'wheel'];
 const REST = ['mousedown', 'pointerup', 'pointercancel', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick'];
 const CLICK_MS = 350;          // how long after the pointer lifts its click may still arrive
+const SCROLL_MS = 250;         // a pause this long ends a scroll
 function createPressGuard(onPress) {
   const w = typeof window === 'undefined' ? null : window;
   const opts = { capture: true, passive: false };
@@ -78,8 +79,28 @@ function createPressGuard(onPress) {
     if (e.type === 'pointerdown') {
       for (const n of REST) w.addEventListener(n, rest, opts);
       w.addEventListener('pointerdown', letGo, opts);
-    }
+    } else if (e.type === 'wheel') swallowScroll();
+    else swallowKey(e.code ?? e.key);
     onPress();
+  }
+  // One scroll is many wheel events: it is over once none has come for a moment.
+  function swallowScroll() {
+    let quietFor = 0;
+    const over = () => w.removeEventListener('wheel', more, opts);
+    const wait = () => { clearTimeout(quietFor); quietFor = setTimeout(over, SCROLL_MS); };
+    const more = (e) => { quiet(e); wait(); };
+    w.addEventListener('wheel', more, opts);
+    wait();
+  }
+  // A held key repeats until it is lifted. Another key pressed meanwhile works as usual.
+  function swallowKey(held) {
+    const same = (e) => (e.code ?? e.key) === held;
+    const over = () => { w.removeEventListener('keydown', more, opts); w.removeEventListener('keyup', up, opts); w.removeEventListener('blur', over); };
+    const more = (e) => { if (!same(e)) return; if (e.repeat) quiet(e); else over(); };
+    const up = (e) => { if (same(e)) { quiet(e); over(); } };
+    w.addEventListener('keydown', more, opts);
+    w.addEventListener('keyup', up, opts);
+    w.addEventListener('blur', over);
   }
   function listen(on) { for (const n of PRESS) w?.[on ? 'addEventListener' : 'removeEventListener'](n, press, opts); }
   return { listen };
