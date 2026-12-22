@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
-import { choiceEffects, dispatch } from '../../src/sim/index.js';
+import { choiceEffects, createGame, dispatch, scoreRun } from '../../src/sim/index.js';
 import { makeCandidate } from '../../src/sim/staff.js';
 import { PLAIN, MEASURED, SILENT } from '../../src/sim/choice-effects.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { applyEffects } from '../../src/sim/effects.js';
+import { equityKept } from '../../src/sim/endgame.js';
 import { choiceBlocker, decisionVars, ransomFor } from '../../src/sim/events.js';
 import { assertFinite, runBot } from '../../src/sim/bots.js';
 import { EVENTS } from '../../src/data/events.js';
@@ -54,7 +55,8 @@ describe('choiceEffects', () => {
           expect(['company', 'people', 'product'], ev.id).toContain(p.who);
           if (p.who === 'company') expect(p.whoIds, ev.id).toEqual([]); else expect(p.whoIds.length, `${ev.id} ${p.key}`).toBeGreaterThan(0);
           if (p.vague) expect(p.amount, ev.id).toBeNull();
-          if (p.amount !== null) expect(p.direction, ev.id).toBe(p.amount > 0 ? 'up' : 'down');
+          if (p.amount) expect(p.direction, ev.id).toBe(p.amount > 0 ? 'up' : 'down');
+          if (p.amount === 0) expect([p.direction !== null, p.good], `${ev.id} ${p.key}`).toEqual([true, null]);
         }
       }
     }
@@ -75,25 +77,51 @@ describe('choiceEffects', () => {
     expect([...missing]).toEqual([]);
   });
 
-  it('shows the cash, brand and tech debt each available choice really moves', () => {
+  // Every number the parts report, read off a state: company meters by key, people and products by key and id.
+  const read = (s) => {
+    const out = { cash: s.cash, brand: s.brand, debt: s.comprehensionDebt, ik: s.institutionalKnowledge, fame: s.fame ?? 0, purpose: s.purpose.value };
+    for (const p of s.staff) Object.assign(out, { [`meaning ${p.id}`]: p.meaning, [`strain ${p.id}`]: -(p.strain ?? 0), [`knowledge ${p.id}`]: p.knowledge });
+    for (const p of s.products) Object.assign(out, { [`hype ${p.id}`]: p.hype, [`health ${p.id}`]: p.health, [`polish ${p.id}`]: p.stats.polish });
+    return out;
+  };
+  const KEY = { teamMeaning: 'meaning', teamStrain: 'strain' };
+
+  it.each([0, 3, 50, 97, 100])('shows what each available choice really moves, with every meter at %i', (fill) => {
     const wrong = [];
+    let checked = 0;
     for (const ev of Object.values(EVENTS)) {
       if (!ev.choices || ev.id.startsWith('ai_interview')) continue;
       ev.choices.forEach((choice, i) => {
         const c = company();
+        const { s } = c;
+        Object.assign(s, { brand: fill, comprehensionDebt: fill, institutionalKnowledge: fill, fame: fill, purpose: { mission: 'craft', value: fill, tests: [], ...s.purpose } });
+        s.purpose.value = fill;
+        for (const p of s.staff) Object.assign(p, { meaning: fill, strain: fill, knowledge: fill });
+        Object.assign(c.product, { hype: fill, health: fill, legacyCompatible: true });
         const subjectId = subjectOf(ev, c);
-        if (choice.grant || choiceBlocker(c.s, choice, subjectId)) return;
-        const vars = decisionVars(c.s, c.s.rng, subjectId);
-        const parts = choiceEffects(c.s, card(ev.id, subjectId, vars))[i];
-        const sum = (key) => parts.filter((p) => p.key === key && !p.inWeeks).reduce((a, p) => a + (p.amount ?? 0), 0);
-        const was = { cash: c.s.cash, brand: c.s.brand, debt: c.s.comprehensionDebt };
-        applyEffects(makeCtx(c.s), choice.effects, subjectId, ev.id, vars);
-        const moved = { cash: c.s.cash - was.cash, brand: c.s.brand - was.brand, debt: c.s.comprehensionDebt - was.debt };
-        const random = parts.some((p) => p.key === 'surprise' && !p.inWeeks);
-        for (const k of ['cash', 'brand', 'debt']) if (Math.abs(sum(k) - moved[k]) > 0.51 && !(random && (k !== 'cash' || choice.effects.gamble))) wrong.push([ev.id, choice.label, k, sum(k), moved[k]]);
+        if (choice.grant || choice.effects?.mission || choiceBlocker(s, choice, subjectId)) return;
+        const vars = decisionVars(s, s.rng, subjectId);
+        const parts = choiceEffects(s, card(ev.id, subjectId, vars))[i];
+        if (parts.some((p) => p.key === 'surprise' && !p.inWeeks)) return;
+        const was = read(s);
+        applyEffects(makeCtx(s), choice.effects, subjectId, ev.id, vars);
+        const now = read(s);
+        const told = {};
+        for (const p of parts.filter((x) => !x.inWeeks && x.amount !== null)) {
+          for (const id of p.whoIds.length ? p.whoIds : [null]) {
+            const k = [KEY[p.key] ?? p.key, id].filter(Boolean).join(' ');
+            told[k] = (told[k] ?? 0) + p.amount;
+          }
+        }
+        for (const k of Object.keys(was)) {
+          if (now[k] === undefined) continue;
+          checked++;
+          if (Math.abs((told[k] ?? 0) - (now[k] - was[k])) > 0.51) wrong.push([ev.id, choice.label, k, told[k] ?? 0, now[k] - was[k]]);
+        }
       });
     }
     expect(wrong).toEqual([]);
+    expect(checked).toBeGreaterThan(1000);
   });
 });
 
@@ -139,6 +167,61 @@ describe('what each part says', () => {
     expect(find(e, 'meaningRecovery')).toMatchObject({ amount: 50, weeks: 8, good: true });
     expect(find(e, 'followUp')).toMatchObject({ inWeeks: 8, amount: null, vague: false });
     expect(e.some((p) => p.vague)).toBe(false);
+  });
+
+  it('a nearly full meter gains only its room, and a full or empty one shows 0 and which way it would have gone', () => {
+    const { s, senior } = company();
+    const up = Object.values(EVENTS).flatMap((ev) => (ev.choices ?? []).map((c) => [ev.id, c])).find(([, c]) => c.effects?.brand === 2 && !c.effects.gamble);
+    const down = Object.values(EVENTS).flatMap((ev) => (ev.choices ?? []).map((c) => [ev.id, c])).find(([, c]) => c.effects?.brand === -3 && !c.effects.gamble && !c.effects.customersPct);
+    const at = ([id, c], n) => { s.brand = n; return find(shown(s, id, c.label, senior.id), 'brand'); };
+    expect(at(up, 99)).toMatchObject({ amount: 1, direction: 'up', good: true });
+    expect(at(up, 100)).toMatchObject({ amount: 0, unit: 'points', direction: 'up', good: null, vague: false });
+    expect(at(down, 1)).toMatchObject({ amount: -1, direction: 'down', good: false });
+    expect(at(down, 0)).toMatchObject({ amount: 0, direction: 'down', good: null });
+  });
+
+  it('a team effect splits by what each person really gains', () => {
+    const { s, senior, junior } = company();
+    senior.meaning = 2;
+    junior.meaning = 0;
+    const parts = shown(s, 'four_day_week_review', 'Back to five days');
+    expect(parts.map((p) => [p.key, p.amount, p.direction, p.whoIds.length])).toEqual([
+      ['teamMeaning', -4, 'down', s.staff.length - 2], ['teamMeaning', -2, 'down', 1], ['teamMeaning', 0, 'down', 1]]);
+    expect(parts[1].whoIds).toEqual([senior.id]);
+    expect(parts[2].whoIds).toEqual([junior.id]);
+  });
+
+  it('a meter moved in code says so when it is already full', () => {
+    const { s } = company();
+    s.fame = 100;
+    expect(find(shown(s, 'last_bet', 'Start a foundation'), 'fame')).toMatchObject({ amount: 0, direction: 'up', good: null });
+  });
+
+  it('shows the polish a fix buys, and the bigger batch a CD release buys', () => {
+    const { s, product } = company();
+    product.legacyCompatible = true;
+    expect(find(shown(s, 'web2_grey_png', 'Patch the image loader', product.id), 'polish')).toMatchObject({ label: 'Polish', amount: 3, unit: 'points', who: 'product', whoIds: [product.id], good: true });
+    const old = createGame({ seed: 1, startEra: 'preinternet' });
+    old.week = 400;
+    old.cash = 900000;
+    expect(find(shown(old, 'pre_cd_rom', 'Master a CD release'), 'batch')).toMatchObject({ amount: B.preinternet.cdCapacity * 100, unit: 'pct', good: true });
+  });
+
+  it('giving away equity shows as its own part, and matches what the final score loses', () => {
+    for (const [id, label, pct] of [['vc_offer', 'Take the money', -20], ['incubator_house', 'Move in', -10]]) {
+      const { s } = company();
+      expect(find(shown(s, id, label), 'score'), id).toMatchObject({ label: 'Final score', amount: pct, unit: 'pct', direction: 'down', good: false, who: 'company' });
+      const cash = s.cash;
+      const was = scoreRun(s).score;
+      applyEffects(makeCtx(s), EVENTS[id].choices.find((c) => c.label === label).effects, null, id);
+      s.cash = cash;
+      expect(scoreRun(s).score / was).toBeCloseTo(1 + pct / 100, 1);
+      expect(equityKept(s)).toBeCloseTo(1 + pct / 100, 10);
+      // Equity already given away for the same reason costs nothing more.
+      if (id === 'vc_offer') expect(find(shown(s, id, label), 'score')).toBeUndefined();
+    }
+    const { s } = company();
+    expect(find(shown(s, 'incubator_house', 'Counter at five percent'), 'score')).toMatchObject({ amount: null, vague: true, direction: 'down', good: false });
   });
 
   it('prices what this company would pay now', () => {

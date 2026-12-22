@@ -11,6 +11,9 @@ import { OFFICE_STAGES } from '../data/office.js';
 import { periodCopy } from '../data/period-content.js';
 import { boxAnnualSales } from './boxed.js';
 
+// The share of the final score the founders kept after giving equity away: outside money and the incubator's cut.
+export const equityKept = (state) => (state.flags.diluted ? B.dilutionScoreMult : 1) * (1 - (state.flags.incubatorCut ?? 0));
+
 export function scoreRun(state) {
   const mrr = totalMrr(state);
   const valuation = (mrr * 12 + boxAnnualSales(state)) * (4 + (8 * state.brand) / 100) + Math.max(0, state.cash);
