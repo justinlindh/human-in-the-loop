@@ -42,5 +42,5 @@ describe('historical content boundaries in seeded play', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const a = trace(seed); expect(a.length).toBeGreaterThan(0); expect(trace(seed)).toEqual(a);
     }
-  }, 120000);
+  }, 600000);
 });

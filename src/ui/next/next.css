@@ -144,6 +144,18 @@
 .hitl .nx .nx-cost.nx-bad { color: var(--danger-ink); }
 .hitl .nx .nx-vague { font-size: var(--text-label); font-weight: 700; background: var(--well); border-radius: var(--radius-chip); padding: var(--space-1) var(--space-2); }
 
+/* Just above the small layout the bar is at its fullest, so its parts tighten to stay clear of the keys. */
+@media (max-width: 1499px) {
+  .hitl .nx[data-size="desktop"] .nx-top { max-width: calc(100% - 370px); column-gap: 6px; }
+  .hitl .nx[data-size="desktop"] .nx-company { max-width: 9.5em; }
+  .hitl .nx[data-size="desktop"] .nx-counter { font-size: var(--text-number-m); letter-spacing: 0; }
+  .hitl .nx[data-size="desktop"] .nx-meter { --size-bead: 6px; padding-right: 0; }
+}
+/* An open card takes the right side, so the menu centres in what is left of the floor. */
+@media (max-width: 1699px) {
+  .hitl.nx-asking .nx[data-size="desktop"] .nx-menu { left: calc((100% - var(--size-card-w) - 16px) / 2); }
+}
+
 /* ---------- 1024x640 ---------- */
 .hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; border-width: 4px; }
 .hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 9.5em; }
@@ -163,6 +175,13 @@
 .hitl .nx[data-size="small"] .nx-asker > :first-child { width: 36px; height: 36px; }
 .hitl .nx[data-size="small"] .nx-have { padding-block: var(--space-1); }
 .hitl .nx[data-size="small"] .nx-choice { padding-block: var(--space-1); min-height: 52px; }
+
+/* ---------- upright tablet: the bar takes the width and the keys drop below it ---------- */
+.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); }
+.hitl .nx.nx-narrow .nx-company { max-width: 8em; }
+.hitl .nx.nx-narrow .nx-time { top: 92px; }
+.hitl .nx.nx-narrow .nx-needs { top: 170px; max-height: calc(100% - 294px); }
+.hitl .nx.nx-narrow .nx-card { bottom: 100px; max-height: calc(100% - 270px); }
 
 /* ---------- phone ---------- */
 .hitl .nx[data-size="phone"] .nx-top { left: 6px; right: 6px; top: 8px; max-width: none; grid-template-columns: 1fr auto; column-gap: var(--space-2); border-width: 4px; }
@@ -187,6 +206,13 @@
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl.nxt .camrot { top: calc(var(--topbar-h, 4.6em) + 86px); }
   .hitl.nxt .fp-walk { top: calc(var(--topbar-h, 4.6em) + 140px); }
+}
+/* Upright, the outage card hangs below the keys. Sideways it takes the room beside them, ends above the menu and scrolls. */
+@media (max-width: 480px) {
+  .hitl.nxt .inccard { top: var(--nx-clear, 12em); }
+}
+@media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt .inccard { left: auto; width: min(21em, calc(100% - 392px)); max-height: calc(100% - var(--topbar-h, 7em) - 92px); overflow-y: auto; touch-action: pan-y; z-index: 6; }
 }
 .hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
 .hitl .nx[data-size="phone"] .nx-lines .nx-line:not(:last-child), .hitl .nx[data-size="phone"] .nx-mascot { display: none; }

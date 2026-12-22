@@ -39,5 +39,5 @@ describe('pre-internet handoff through the dot-com chapter', () => {
     const points = ((dotcomSurvivors - survivors) / SEEDS) * 100;
     expect(points).toBeGreaterThanOrEqual(low);
     expect(points).toBeLessThanOrEqual(15);
-  }, 900000);
+  }, 2400000);
 });

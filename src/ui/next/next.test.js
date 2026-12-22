@@ -2,8 +2,15 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../sim/index.js';
-import { choiceView, totals, upkeepShort, shortAmount, needRows } from './model.js';
+import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward } from './model.js';
 import { moves, beadCount } from './beads.js';
+
+describe('an award', () => {
+  it('is left to the chat unless it is the one the chat never says', () => {
+    expect(chatCarriesAward({ type: 'award', text: 'Most Trusted: Acme' })).toBe(true);
+    expect(chatCarriesAward({ type: 'award', text: 'Worst Outage: Boxes. The trophy is a melted server.' })).toBe(false);
+  });
+});
 
 const part = (key, amount, over = {}) => ({ key, label: key, amount, unit: 'points', direction: null, vague: false, who: 'company', whoIds: [], weeks: null, inWeeks: 0, good: true, ...over });
 

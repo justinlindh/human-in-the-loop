@@ -22,6 +22,10 @@ export const LEAVE_WEEKS = 8;
 // Questions in Yak that still wait for a reply.
 export const openPrompts = (s) => (s.chatPrompts ?? []).filter((p) => !p.resolved);
 
+// Whether the awards bot also announces this award in the chat. Chat arrives apart from other events and
+// later, so this goes by the award itself: the worst-outage trophy is the one with no line.
+export const chatCarriesAward = (e) => !e.text.startsWith('Worst Outage:');
+
 // How many more people upkeep needs: the shortfall in units of what one person on it covers now. With nobody
 // on it, needsYou's own row says so.
 export function upkeepShort(s) {
