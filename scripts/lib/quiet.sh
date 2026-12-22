@@ -6,7 +6,8 @@
 #       load1 is under QUIET_LOAD (default 10), then runs the command with the window held, for at
 #       most N minutes (default 20, at most 30). Prints how long it waited. Logs kind=quiet with
 #       wait_s, held_s and exit to the timing log. Exits with the command's status, or:
-#         3  refused: two windows were already held in the last 24 hours
+#         3  refused: a release or main guard run is going, or two windows were already held in the
+#            last 24 hours
 #         4  the machine didn't drain within QUIET_DRAIN_WAIT seconds (default 1800); says why
 #   scripts/lib/quiet.sh status     prints the current window's holder, or "none"
 # Sourced, it defines quiet_wait <who>: returns once no window is asked for or held (a window whose
@@ -61,6 +62,14 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   [ $# -gt 0 ] || { echo "$usage" >&2; exit 2; }
   [[ "$minutes" =~ ^[0-9]+$ ]] && [ "$minutes" -ge 1 ] || { echo "$usage" >&2; exit 2; }
   [ "$minutes" -le 30 ] || { echo "quiet: at most 30 minutes; asked for $minutes" >&2; exit 2; }
+
+  # A release runs the main guard, whose renders a window would hold back, and it would load the
+  # machine under the measurement too.
+  guard="${CI_WORKTREE_ROOT:-$HOME/.cache/hitl-ci}/main-guard/guard.lock"
+  if [ -e "$guard" ] && ! flock -n "$guard" true 2>/dev/null; then
+    echo "quiet: refused: a release or main guard run is going; try again when it ends" >&2
+    exit 3
+  fi
 
   # At most two windows a day.
   now=$(date +%s); hist="$DIR/quiet.history"; touch "$hist"
