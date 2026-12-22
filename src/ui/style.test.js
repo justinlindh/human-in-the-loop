@@ -5,6 +5,15 @@ import { readFileSync, readdirSync } from 'node:fs';
 const dir = new URL('./styles/', import.meta.url);
 const files = readdirSync(dir).filter((f) => f.endsWith('.css')).sort();
 
+describe('the kit\'s values', () => {
+  const values = (css) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[a-z0-9-]+):\s*([^;}]+)/g)].map(([, k, v]) => `${k}:${v.trim()}`);
+  it('are the same in the game as in the design kit', () => {
+    const game = readFileSync(new URL('00-tokens.css', dir), 'utf8');
+    const kit = readFileSync(new URL('../../docs/design/ui/kit/tokens.css', import.meta.url), 'utf8');
+    expect(values(game)).toEqual(values(kit));
+  });
+});
+
 describe('ui stylesheets', () => {
   it('are all numbered so their load order is explicit', () => {
     expect(files.length).toBeGreaterThan(0);

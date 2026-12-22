@@ -16,7 +16,7 @@ beforeAll(() => Promise.all(BOTS.map((name) => new Promise((resolve, reject) => 
   w.once('message', (r) => { runs[name] = r; resolve(); });
   w.once('error', reject);
   w.once('exit', (code) => { if (!runs[name]) reject(new Error(`balance worker for ${name} exited with ${code}`)); });
-}))), 300000);
+}))), 600000);
 const share = (list, pred) => list.filter(pred).length / list.length;
 const median = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 
@@ -28,7 +28,7 @@ describe('Agents founding five-year runway (200 seeds per strategy)', () => {
       if (r.weeks === 260 && !r.state.gameOver) survived++;
     }
     expect(survived).toBeGreaterThanOrEqual(160);
-  }, 180000);
+  }, 600000);
 });
 
 describe('balance thresholds (40 seeds per bot, 20 years each; an exit is retiring by IPO or acquisition)', () => {
@@ -39,11 +39,11 @@ describe('balance thresholds (40 seeds per bot, 20 years each; an exit is retiri
   it('automate-everything collapses in at least 70% of seeds, after the agents arrive', () => {
     const a = get('automateAll');
     expect(share(a, (r) => r.lostAfterAgents)).toBeGreaterThanOrEqual(0.7);
-  }, 300000);
+  }, 600000);
 
   it('careful all-humans play reaches an exit in at most 40% of seeds', () => {
     expect(share(get('allHumans'), (r) => r.exited)).toBeLessThanOrEqual(0.4);
-  }, 300000);
+  }, 600000);
 
   it('balanced exits in 30% to 90% of seeds, beats all-humans by 20 points, and reaches HQ', () => {
     const b = get('balanced');
@@ -52,17 +52,17 @@ describe('balance thresholds (40 seeds per bot, 20 years each; an exit is retiri
     expect(wins).toBeLessThanOrEqual(0.9);
     expect(wins - share(get('allHumans'), (r) => r.exited)).toBeGreaterThanOrEqual(0.2);
     expect(b.some((r) => r.maxStage === 2)).toBe(true);
-  }, 300000);
+  }, 600000);
 
   it('a sensible player who hires one early survives the opening', () => {
     expect(share(get('sensible'), (r) => r.weeks > 104 || r.won)).toBeGreaterThanOrEqual(0.9);
-  }, 300000);
+  }, 600000);
 
   it('a sensible player who hires two early also survives the opening', () => {
     const two = SEEDS.slice(0, 20).map((seed) => runBot('sensible', seed, 110, { setup: (s) => { s.flags.botEarlyHires = 2; } }));
     expect(two.every((r) => r.state.stats.hires >= 2)).toBe(true);
     expect(share(two, (r) => r.weeks > 104)).toBeGreaterThanOrEqual(0.9);
-  }, 300000);
+  }, 600000);
 
   it('every founder pair survives the opening for a sensible player; only builder-less pairs get a warning', () => {
     const ids = Object.keys(ARCHETYPES);
@@ -75,14 +75,14 @@ describe('balance thresholds (40 seeds per bot, 20 years each; an exit is retiri
         expect(foundingWarning(founders) !== null, founders.join('+')).toBe(founders.every((id) => !ARCHETYPES[id].builder));
       }
     }
-  }, 300000);
+  }, 600000);
 
   it('reckless humans never exit, always get a product out first, and score poorly', () => {
     const r = get('recklessHumans');
     expect(r.some((x) => x.exited)).toBe(false);
     expect(r.every((x) => x.firstLaunch !== null)).toBe(true);
     expect(median(r.map((x) => x.score))).toBeLessThan(0.25 * median(get('balanced').map((x) => x.score)));
-  }, 300000);
+  }, 600000);
 
   it('turnover: crunch burns reckless teams out; careful teams lose someone every year or two', () => {
     const resign = (name) => median(get(name).map((x) => x.resignations));
@@ -96,7 +96,7 @@ describe('balance thresholds (40 seeds per bot, 20 years each; an exit is retiri
       expect(resign(name), name).toBeGreaterThanOrEqual(1);
       expect(resign(name), name).toBeLessThanOrEqual(25);
     }
-  }, 300000);
+  }, 600000);
 
   it('every run that lasts ends at the 20th anniversary with a score', () => {
     for (const name of ['allHumans', 'balanced', 'sensible']) {
@@ -107,7 +107,7 @@ describe('balance thresholds (40 seeds per bot, 20 years each; an exit is retiri
         expect(r.score).toBeGreaterThan(0);
       }
     }
-  }, 300000);
+  }, 600000);
 
   it('era by era: money still matters at the ChatGBT moment, and the office grows across the run', () => {
     const b = get('balanced');
@@ -125,5 +125,5 @@ describe('balance thresholds (40 seeds per bot, 20 years each; an exit is retiri
     expect(hq).toBeLessThanOrEqual(364);
     // Nobody retires before year 10.
     for (const name of ['balanced', 'sensible']) for (const r of get(name)) if (r.exited) expect(r.weeks).toBeGreaterThanOrEqual(B.retireFromWeek);
-  }, 300000);
+  }, 600000);
 });

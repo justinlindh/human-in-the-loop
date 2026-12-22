@@ -32,6 +32,8 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
   // An old save's prompts load unshown (shownWeek null) and with no size, as the contract asks.
   for (const p of original.chatPrompts) { p.shownWeek ??= null; p.size ??= null; }
   expect(s.chatPrompts).toEqual(original.chatPrompts);
+  // Nobody in an old save has a recorded training, so everyone can go now.
+  for (const p of [...original.staff, ...original.candidates]) p.trainedWeek ??= null;
   expect(s.flags.posts).toEqual(original.flags.posts);
   expect(s.founding).toEqual(original.founding);
   expect(s.era).toEqual(original.era);

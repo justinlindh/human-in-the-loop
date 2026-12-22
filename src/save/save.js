@@ -26,7 +26,7 @@ const REQUIRED_KEYS = [
 
 const STATE_DEFAULTS = () => ({ droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
   debtFlow: { work: 0, automation: 0, products: 0, lowKnowledge: 0, seniors: 0, maintenance: 0, reviews: 0, oneOff: 0, net: 0 } });
-const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [] });
+const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null });
 
 const store = (storage) => storage ?? globalThis.localStorage;
 
@@ -165,6 +165,7 @@ function normalize(state) {
   }
   // Boxed launches and sell-outs raise no cards: a saved one is dropped, and the sell-out clock starts afresh.
   state.asks = state.asks.filter((a) => !RETIRED_BOXED_EVENTS.includes(a.ref?.eventId));
+  for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; }
   state.scheduled = state.scheduled.filter((x) => !RETIRED_BOXED_EVENTS.includes(x.payload?.eventId));
   if (RETIRED_BOXED_EVENTS.includes(state.pendingDecision?.eventId)) state.pendingDecision = null;
   for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= false; delete p.boxed.soldOutAsked; }
@@ -185,10 +186,10 @@ function normalize(state) {
     state.outage.cost ??= { cash: 0, brand: 0, customers: 0 };
     state.outage.cause ??= '';
   }
-  // Saves from before sticky seats: seat everyone in staff order.
+  // Saves from before sticky seats: seat everyone in staff order, at the desks they had.
   if (state.staff.some((p) => !('deskId' in p))) {
     for (const p of state.staff) p.deskId = null;
-    assignSeats(state);
+    assignSeats(state, { inOrder: true });
   }
   return state;
 }

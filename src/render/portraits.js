@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withoutLeastLight } from './bake.js';
 import { createCharacter } from './character.js';
 import { EXPRESSIONS } from './face.js';
 import { ROLE_COLORS, PALETTE } from './palette.js';
@@ -19,8 +20,10 @@ const MAX_CACHE = 320;
 const PER_FRAME = 1;             // portraits rendered per frame (each is a few ms of GPU work)
 const MAX_LIVE = 3;
 const IDEA_T = 0.45;            // seconds into the wave for the "has an idea" frame: the hand is up
-const IDEA_YAW = -0.3;          // radians the body turns for that frame
-const PORTRAIT_YAW = 0.5;       // radians the camera stands round from the front
+export const IDEA_YAW = -0.3;         // radians the body turns for that frame
+const FIT = 0.95;               // how far to each side of the frame a raised hand and big hair may reach
+const LOOK_AT = new THREE.Vector3(0, 0.86, 0);   // the point the camera looks at
+const PORTRAIT_YAW = 0.5;      // radians the camera stands round from the front
 const PORTRAIT_TILT = 0.16 / 2.1; // camera rise per metre of distance: a little above eye level
 const CARI_SHOULDERS = 0.3;     // caricature: shoulder band below the chin, in head heights
 const CARI_HEADROOM = 0.06;     // and space above the head
@@ -30,6 +33,42 @@ const bucketFor = (px) => BUCKETS.find((b) => b >= px) ?? BUCKETS[BUCKETS.length
 
 function keyOf(p, px) {
   return `${p.id}|${p.role}|${p.mood ?? 'ok'}|${p.expression ?? ''}|${p.legend ? 1 : 0}|${p.roleColor ?? ''}|${p.pose ?? ''}${p.poseT ?? ''}|${JSON.stringify(p.appearance ?? {})}|${px}`;
+}
+
+// Three-quarter view, a little above eye level, framing head and shoulders: eyes a little above the
+// middle, shoulders and the role garment in view, room for hats.
+export function portraitCamera() {
+  const camera = new THREE.PerspectiveCamera(20, 1, 0.1, 20), d = 2.1;
+  camera.position.set(Math.sin(PORTRAIT_YAW) * d, LOOK_AT.y + d * PORTRAIT_TILT, Math.cos(PORTRAIT_YAW) * d);
+  camera.lookAt(LOOK_AT);
+  return camera;
+}
+
+// How far a character's head and hands reach across the camera's frame, -1 to 1 being its edges.
+export function reachAcross(c, camera) {
+  camera.updateMatrixWorld();
+  c.root.updateMatrixWorld(true);
+  let lo = Infinity, hi = -Infinity;
+  const v = new THREE.Vector3();
+  c.root.traverse((o) => {
+    if (!o.isMesh || !['head', 'armL', 'armR'].includes(o.userData.part)) return;
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).project(camera);
+      if (Math.abs(v.y) < 1) { lo = Math.min(lo, v.x); hi = Math.max(hi, v.x); }
+    }
+  });
+  return [lo, hi];
+}
+// Moves and shrinks a character until their head and raised hand both fit the frame from side to side.
+export function fitAcross(c, camera) {
+  const [lo, hi] = reachAcross(c, camera);
+  if (lo > -FIT && hi < FIT) return;
+  const k = Math.min(1, (2 * FIT) / (hi - lo)), mid = Math.max(hi * k - FIT, Math.min(0, lo * k + FIT));
+  const metres = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.distanceTo(LOOK_AT);
+  c.root.scale.multiplyScalar(k);
+  c.root.position.copy(LOOK_AT).multiplyScalar(1 - k)
+    .addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), -mid * metres);
 }
 
 export function createPortraits({ ready, lowQuality = () => false, wardrobe = () => null }) {
@@ -53,23 +92,18 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
     // Shader status checks are synchronous GPU round trips; programs compile in parallel instead.
     gl.debug.checkShaderErrors = false;
     gl.outputColorSpace = THREE.SRGBColorSpace;
-    gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.1;
+    gl.toneMapping = THREE.NeutralToneMapping;     // as the office (index.js), so a face matches its owner
+    gl.toneMappingExposure = 1.15;
     gl.setClearColor(0x000000, 0);
     scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(new THREE.Color(PALETTE.hemi_sky_day), new THREE.Color(PALETTE.hemi_ground_day), 1.6));
-    const key = new THREE.DirectionalLight(new THREE.Color(PALETTE.sun_day), 2.6);
+    scene.add(new THREE.HemisphereLight(new THREE.Color(PALETTE.hemi_sky_day), new THREE.Color(PALETTE.paper), 2.1));
+    const key = new THREE.DirectionalLight(new THREE.Color(PALETTE.room_sun), 2.5);
     key.position.set(1.2, 2.2, 2.0);
     scene.add(key);
     const rim = new THREE.DirectionalLight(new THREE.Color(PALETTE.screen_cyan), 1.1);
     rim.position.set(-1.5, 1.4, -1.6);
     scene.add(rim);
-    // Three-quarter view, a little above eye level, framing head and shoulders.
-    camera = new THREE.PerspectiveCamera(20, 1, 0.1, 20);
-    // Eyes a little above the middle, shoulders and the role garment in view, room for hats.
-    const d = 2.1;
-    camera.position.set(Math.sin(PORTRAIT_YAW) * d, 0.86 + d * PORTRAIT_TILT, Math.cos(PORTRAIT_YAW) * d);
-    camera.lookAt(0, 0.86, 0);
+    camera = portraitCamera();
     // Warm the programs up asynchronously with a sample character; portraits wait until ready.
     // The probe is kept (out of the scene) so its programs stay cached: disposing the last user of
     // a program frees it, and every portrait would then compile it again synchronously. Its own id
@@ -80,7 +114,7 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
   }
 
   function build(person, caricature = false) {
-    const c = createCharacter(person.appearance ?? {}, person.roleColor ?? ROLE_COLORS[person.role], { role: person.role, seed: person.id,
+    const c = createCharacter(person.appearance ?? {}, person.roleColor ?? ROLE_COLORS[person.role], { role: person.role, seed: person.id, voice: person.voice?.set,
       wardrobe: Object.hasOwn(person, 'wardrobe') ? person.wardrobe : wardrobe() });
     if (caricature) {
       // Big head, small body: the party-favour caricature look.
@@ -100,13 +134,13 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
     if (person.pose === 'idea') c.root.rotation.y = IDEA_YAW;
     c.update(person.pose === 'idea' ? person.poseT ?? IDEA_T : 0.016);
     scene.add(c.root);
+    if (person.pose === 'idea') fitAcross(c, camera);
     return c;
   }
-
   function draw(px) {
     gl.setPixelRatio(1);
     gl.setSize(px, px, false);
-    gl.render(scene, camera);
+    withoutLeastLight(() => gl.render(scene, camera));
   }
 
   // Encoding happens in a worker: the main thread only renders (a few ms) and reads the pixels

@@ -2,23 +2,21 @@
    Everything is sized in em off .hitl so the whole overlay scales with the window. */
 
 .hitl {
-  --ink: #2a2630;
-  --ink-soft: #5b5361;
-  --ink-faint: #8f8795;
-  --cream: #fbf5ea;
-  --cream-2: #f4ead8;
-  --cream-3: #e9dbc2;
-  --line: #d9c9ad;
+  /* The kit's colours under the names these sheets use (--ink, --ink-soft, --line and --good are the kit's own).
+     There is no faint ink: it would not be readable. */
+  --ink-faint: var(--ink-soft);
+  --cream: var(--paper);
+  --cream-2: color-mix(in srgb, var(--paper), var(--well));
+  --cream-3: var(--well);
   --blue: #4f8cff;
   --pink: #ff7eb6;
-  --yellow: #ffb020;
-  --green: #34c38f;
-  --red: #e5484d;
+  --yellow: var(--turn);
+  --green: var(--good);
+  --red: var(--danger);
   --purple: #9b6bff;
   --teal: #3fb6b0;
-  --good: #25a877;
-  --warn: #e8930c;
-  --bad: #e5484d;
+  --warn: var(--debt-ink);
+  --bad: var(--danger-ink);
   --radius: 0.9em;
   --bw: 0.19em;
   --pop: 0 0.25em 0 var(--ink);
@@ -29,19 +27,22 @@
   /* Its own stacking context above the 3D label layer, whose labels carry depth z-indexes. */
   z-index: 10000;
   pointer-events: none;
-  font-family: 'Fredoka', system-ui, sans-serif;
+  font-family: var(--font-words);
   font-weight: 500;
   color: var(--ink);
-  --fs: clamp(12px, calc(0.42vw + 0.62vh + 2.2px), 16px);
+  --fs: clamp(13px,calc(0.42vw + 0.62vh + 2.2px), 17px);
   font-size: var(--fs);
   line-height: 1.25;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
 .hitl * { box-sizing: border-box; }
+/* The words font's kerning closes up the space beside a quote. Set on every element, since the `font`
+   shorthand puts kerning back. */
+.hitl, .hitl * { font-kerning: none; }
 /* The hidden attribute wins over any display rule, such as a button's. */
 .hitl [hidden] { display: none !important; }
-.hitl .num, .hitl .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.hitl .num, .hitl .mono { font-family: var(--font-figures); font-weight: 700; font-variant-numeric: tabular-nums; }
 .hitl button { font: inherit; color: inherit; cursor: pointer; }
 .hitl button:disabled { cursor: not-allowed; }
 .hitl input, .hitl select { font: inherit; color: var(--ink); }

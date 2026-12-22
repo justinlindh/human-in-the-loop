@@ -33,7 +33,8 @@ describe('issue #1646: the ask queue', () => {
     for (const k of ['askQueue', 'askExpiry', 'shownExpiry', 'askRealTime', 'momentCap', 'askRates', 'letterMail', 'quietEvents', 'quietToasts', 'oneLaunchCard', 'unlockPips', 'advisorGlow', 'quietYak', 'mailArchive', 'deskBubbles', 'droughtRule']) expect(B.pacing[k], k).toBe(true);
     expect(B.attention).toEqual({ gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25,
       watchWindow: 600, watchStretch: 180, yakGap: 20, botGapWeeks: 11, botExpiryWeeks: 22, staleWeeks: 52, queueCap: 3, openExpiry: 120,
-      drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5 });
+      drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5, followUpGap: 5,
+      panelBreath: 5, panelBreathEmergency: 3, bigWaitCap: 150 });
   });
 
   it('above 1x, asks and launch cards wait longer than at 1x', () => {
@@ -64,7 +65,7 @@ describe('issue #1646: the ask queue', () => {
     expect(a.events).toContainEqual({ type: 'askQueued', askId: s.asks[0].id, kind: 'decision', priority: 'normal' });
     raise(s, 'agent_db_wipe');
     expect(s.asks.map((x) => [x.kind, x.priority])).toEqual([['decision', 'normal'], ['decision', 'emergency']]);
-    for (const x of s.asks) expect(Object.keys(x).sort()).toEqual(['defaultChoice', 'expiresWeek', 'id', 'kind', 'priority', 'ref', 'week']);
+    for (const x of s.asks) expect(Object.keys(x).sort()).toEqual(['attackId', 'defaultChoice', 'expiresWeek', 'id', 'kind', 'priority', 'ref', 'rush', 'week']);
     expect(dispatch(s, { type: 'presentAsk' }).ok).toBe(true);
     expect(s.pendingDecision.eventId).toBe('agent_db_wipe');
     expectFail(expect, dispatch, s, { type: 'presentAsk' }, 'Finish the open decision first');
@@ -105,13 +106,14 @@ describe('issue #1646: the ask queue', () => {
     s.chatPrompts = [];
     s.mail = [];
     const presented = (r) => r.events.filter((e) => e.type === 'askPresented');
+    const unmarked = { attackId: null, rush: false };
     const [prompt, letter, decision] = s.asks.map((a) => a.id);
     let r = dispatch(s, { type: 'presentAsk', askId: prompt });
-    expect(presented(r)).toEqual([{ type: 'askPresented', askId: prompt, kind: 'prompt', priority: 'low', mailId: null, promptId: s.chatPrompts.at(-1).id }]);
+    expect(presented(r)).toEqual([{ type: 'askPresented', askId: prompt, kind: 'prompt', priority: 'low', mailId: null, promptId: s.chatPrompts.at(-1).id, ...unmarked }]);
     r = dispatch(s, { type: 'presentAsk', askId: letter });
-    expect(presented(r)).toEqual([{ type: 'askPresented', askId: letter, kind: 'letter', priority: 'low', mailId: s.mail[0].id, promptId: null }]);
+    expect(presented(r)).toEqual([{ type: 'askPresented', askId: letter, kind: 'letter', priority: 'low', mailId: s.mail[0].id, promptId: null, ...unmarked }]);
     r = dispatch(s, { type: 'presentAsk', askId: decision });
-    expect(presented(r)).toEqual([{ type: 'askPresented', askId: decision, kind: 'decision', priority: 'normal', mailId: null, promptId: null }]);
+    expect(presented(r)).toEqual([{ type: 'askPresented', askId: decision, kind: 'decision', priority: 'normal', mailId: null, promptId: null, ...unmarked }]);
     s.pendingDecision = null;
     // A candidate whose subject has gone opens nothing and says nothing.
     s.asks = [{ id: 'ask99', kind: 'decision', priority: 'normal', week: s.week, expiresWeek: null, defaultChoice: null, ref: { eventId: 'no_such_event', subjectId: null } }];

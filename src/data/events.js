@@ -607,8 +607,9 @@ const list = [
   },
 
   {
-    id: 'outage_unfixable', kind: 'incident', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'outage_unfixable', kind: 'incident', weight: 0, cooldownWeeks: 0, random: false, subject: null, rush: true,
     when: () => true,
+    fits: (s, productId) => !!s.outage?.unrecoverable && s.outage.productId === productId,
     title: 'Nobody here can debug this',
     text: '{product} is down and nobody on staff understands the part that broke. The logs are long, confident, and wrong.',
     choices: [

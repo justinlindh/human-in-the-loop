@@ -47,7 +47,7 @@
 .hitl .pill.ink { background: var(--ink); color: var(--cream); }
 
 /* ---------- shortcut help ---------- */
-.hitl .kbd { display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 0.8em; padding: 0 0.35em; border: 0.12em solid var(--ink); border-radius: 0.3em; background: var(--cream); box-shadow: 0 0.1em 0 var(--ink); }
+.hitl .kbd { display: inline-block; font-family: var(--font-figures); font-size: 0.85em; padding: 0 0.35em; border: 0.12em solid var(--ink); border-radius: 0.3em; background: var(--cream); box-shadow: 0 0.1em 0 var(--ink); }
 
 /* ---------- small screens ---------- */
 @media (max-width: 1280px), (max-height: 720px) {

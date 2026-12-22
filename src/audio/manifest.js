@@ -19,6 +19,8 @@ export const DUCK = {
   cheer: { music: 0.6, attack: 0.05, release: 1.5 },
   decision: { music: 0.45, attack: 0.3, release: 1.2 },
   stinger: { music: 0.25, attack: 0.3, release: 1 },
+  // The hush before a training result.
+  trainPause: { music: 0.1, attack: 0.5, release: 0.8 },
 };
 
 // priority 1..10 (higher steals lower on a full bus); cooldown in s per cue; files: variants picked by rng.
@@ -29,6 +31,19 @@ export const CUES = {
   'ui.confirm': { bus: 'ui', files: ['ui/confirm'], cooldown: 0.05, priority: 3 },
   'ui.error': { bus: 'ui', files: ['ui/error'], cooldown: 0.2, priority: 3 },
   'ui.coin': { bus: 'ui', files: ['ui/coin'], cooldown: 0.08, priority: 3 },
+  // Presses of the moulded buttons: ordinary, and the main (yellow or green) one.
+  'ui.press': { bus: 'ui', files: ['ui/press'], cooldown: 0.05, priority: 2, delivered: true },
+  'ui.press_main': { bus: 'ui', files: ['ui/press_main'], cooldown: 0.05, priority: 3, delivered: true },
+  // The training scenes (hitl:training, see TRAINING). Each cue's files are takes of one sound.
+  ...Object.fromEntries([
+    ['train.stat1', 'stat1', 3], ['train.stat2', 'stat2', 3], ['train.stat3', 'stat3', 3], ['train.biggest', 'biggest', 3],
+    ['train.zero', 'zero', 3], ['train.greeting', 'greeting', 3], ['train.held', 'held', 2, 'trainPause'], ['train.chord', 'chord', 3, null, 7],
+    ['train.breakthrough', 'breakthrough', 1, 'stinger', 8], ['train.idea', 'idea', 1, null, 7],
+  ].map(([id, name, takes, duck, priority = 6]) => [id, {
+    // The sounds that close or crown a scene outrank its knocks, so a full bus never drops them.
+    bus: 'sfx', cooldown: 0.05, priority, delivered: true, ...(duck && { duck }),
+    files: takes > 1 ? Array.from({ length: takes }, (_, i) => `sfx/train_${name}_${i + 1}`) : [`sfx/train_${name}`],
+  }])),
   'ui.blip': { bus: 'ui', files: ['ui/blip'], cooldown: 0.25, priority: 1 },
   // A Yak reply prompt opened: a soft ping, spaced out so it never nags.
   'ui.prompt': { bus: 'ui', files: ['ui/blip'], cooldown: 4, priority: 3, gain: 0.7 },
@@ -105,6 +120,24 @@ export const CUES = {
   'moment.sledge_run': { bus: 'sfx', files: ['sfx/sledge_run'], cooldown: 1, priority: 6, gain: 0.8, delivered: true },
   'moment.sledge_shatter': { bus: 'sfx', files: ['sfx/sledge_shatter'], cooldown: 1, priority: 9, gain: 0.9, delivered: true },
 };
+// The training scenes send a window event `hitl:training` with detail { sound, step?, kind?, on?, full? }:
+//   greeting      they walk back in
+//   held          the hush before the first number; the music all but stops
+//   stat          a stat moves; `step` 1, 2 or 3 for the first, second, third, each higher
+//   biggest       the last and biggest stat: lowest and fullest
+//   zero          a stat that did not move
+//   chord         the line saying what it means; a skipped scene goes straight here
+//   breakthrough  the breakthrough, with two colleagues' surprise
+//   idea          they bring back a product idea
+//   loop          `kind` 'course' | 'workshop' | 'conference', `on` true to start and false to stop
+// At top speed only a sound marked `full` (a scene that holds the clock) is heard.
+export const TRAINING = {
+  sounds: ['greeting', 'held', 'stat', 'biggest', 'zero', 'chord', 'breakthrough', 'idea'],
+  steps: 3,
+  loops: { course: 'sfx/train_loop_course', workshop: 'sfx/train_loop_workshop', conference: 'sfx/train_loop_conference' },
+  fade: 0.4,
+};
+
 // A notable deal's beat: a boxed sale (the seller raises a retail box) has its own sound; otherwise the era
 // picks the bell, and an era not listed in DEAL_CUES (Classic, the ChatGBT moment) rings the handbell. All of
 // them share one clock: at most one deal sound per DEAL_GAP_S seconds, whichever cue it is.
@@ -185,6 +218,9 @@ export const ON_EVENT = {
   // The founder's quick post: a small cheer when it lands, a wince when it backfires, nothing when flat.
   posted: (e) => ({ landed: 'sfx.reward', backfired: 'sfx.bad' })[e.outcome] ?? null,
   // Growth (#549). A promotion's level-up in the same batch plays only the promotion (see director).
+  // Silent here: the training scene sends its own sounds (hitl:training), and that person's level-up,
+  // promotion and trait sounds in the same batch are skipped (see director).
+  trainingLanded: null,
   levelUp: 'sfx.levelUp',
   promoted: 'sfx.promotion',
   traitEarned: 'sfx.trait',
@@ -202,6 +238,7 @@ export const ON_EVENT = {
 // UI 'hitl:sfx' names -> cue ids.
 export const UI_CUES = {
   move: 'sfx.move', click: 'ui.click', open: 'ui.open', close: 'ui.close', confirm: 'ui.confirm', error: 'ui.error', coin: 'ui.coin',
+  press: 'ui.press', pressMain: 'ui.press_main',
   blip: 'ui.blip', decision: 'ui.decision', fanfare: 'stinger.win', gameover: 'stinger.gameover', award: 'sfx.award',
   // The interface plays this when a feat newly unlocks a theme pack (not for every feat the sim reports).
   packUnlocked: 'stinger.feat',
@@ -267,7 +304,7 @@ export const PLAYLIST_LOOKAHEAD_S = 0.5; // how early the switch is scheduled be
 // Impacts on a staged moment's hits (hitl:moment phase 'hit', fired on the frame each lands).
 export const MOMENT_HITS = { printer_jam: 'sfx.printerSmash' };
 // While a moment or spotlight plays, unrelated one-shot sounds hold off; the player's own clicks stay.
-export const FOCUS_KEEP = new Set(['ui.click', 'ui.open', 'ui.close', 'ui.confirm', 'ui.error', 'ui.coin']);
+export const FOCUS_KEEP = new Set(['ui.click', 'ui.open', 'ui.close', 'ui.confirm', 'ui.error', 'ui.coin', 'ui.press', 'ui.press_main']);
 // A spotlight keeps its own sounds: per kind (the same string as its hitl:moment key), the cues it
 // plays and whether its crowd may cheer. Staged moments (the printer and the rest) keep only their hits.
 // A kind not listed keeps cheers and stingers, so a new celebration is never silenced by default.

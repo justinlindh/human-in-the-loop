@@ -150,7 +150,7 @@ describe('worktree.mjs', () => {
     mkdirSync(join(dir, 'tree'), { recursive: true });
     const n = sleepFor(6);
     spawnSync('bash', ['-c', `cd "$TREE" && { setsid -f bash -c 'while :; do mkdir -p sub; touch sub/f; sleep 0.01; done; sleep ${n}' >/dev/null 2>&1; }`], { env: { ...process.env, TREE: join(dir, 'tree') } });
-    const writers = () => spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8' }).stdout.split('\n').filter((l) => l.includes(`sleep ${n}`)).length;
+    const writers = () => spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout.split('\n').filter((l) => l.includes(`sleep ${n}`)).length;
     await expect.poll(writers).toBe(1);
     const reaper = spawn(process.execPath, [REAPER], { stdio: ['pipe', 'ignore', 'inherit'], detached: true });
     reaper.stdin.end(`${JSON.stringify({ tree: { repo, tmp: dir } })}\n`);

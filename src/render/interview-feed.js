@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withoutLeastLight } from './bake.js';
 import { createCharacter } from './character.js';
 import { PALETTE, ROLE_COLORS } from './palette.js';
 
@@ -102,12 +103,12 @@ export function createInterviewFeeds({ ready, lowQuality = () => false, wardrobe
     } catch { gl = null; return false; }
     gl.debug.checkShaderErrors = false;
     gl.outputColorSpace = THREE.SRGBColorSpace;
-    gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.05;
+    gl.toneMapping = THREE.NeutralToneMapping;     // as the office (index.js)
+    gl.toneMappingExposure = 1.15;
     gl.setClearColor(0x000000, 0);
     scene = new THREE.Scene();
-    const hemi = new THREE.HemisphereLight(new THREE.Color(PALETTE.hemi_sky_day), new THREE.Color(PALETTE.hemi_ground_day), 1.5);
-    const key = new THREE.DirectionalLight(new THREE.Color(PALETTE.sun_day), 2.2);
+    const hemi = new THREE.HemisphereLight(new THREE.Color(PALETTE.hemi_sky_day), new THREE.Color(PALETTE.paper), 1.9);
+    const key = new THREE.DirectionalLight(new THREE.Color(PALETTE.room_sun), 2.1);
     key.position.set(-1.6, 2.0, 1.2);
     // The laptop's glow from below the lens.
     const screen = new THREE.PointLight(new THREE.Color(PALETTE.screen_cyan), 0.9, 3, 1.5);
@@ -187,7 +188,7 @@ export function createInterviewFeeds({ ready, lowQuality = () => false, wardrobe
 
   function build(f) {
     const p = f.person;
-    const c = createCharacter(p.appearance ?? {}, p.roleColor ?? ROLE_COLORS[p.role], { role: p.role, seed: `feed${f.key}`, wardrobe: wardrobe() });
+    const c = createCharacter(p.appearance ?? {}, p.roleColor ?? ROLE_COLORS[p.role], { role: p.role, seed: `feed${f.key}`, voice: p.voice?.set, wardrobe: wardrobe() });
     c.setRingScale(0.0001);
     c.pickProxy.visible = false;
     c.setShadows(false);
@@ -484,7 +485,7 @@ export function createInterviewFeeds({ ready, lowQuality = () => false, wardrobe
       gl.setSize(W, H, false);
       if (f.leaver) scene.add(f.leaver.root);
       scene.add(f.char.root);
-      gl.render(scene, camera);
+      withoutLeastLight(() => gl.render(scene, camera));
       scene.remove(f.char.root);
       if (f.leaver) scene.remove(f.leaver.root);
       fctx.drawImage(gl.domElement, 0, 0, W, H);

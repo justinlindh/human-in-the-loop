@@ -51,8 +51,8 @@
 .hitl .fs-era .era-start, .hitl .fs-era .start-mode { min-height: 44px; }
 /* The eight cards scroll on a phone; Back and Next stay in reach. */
 /* A sticky row stops at its scroller's padding, so these forms have none below and the row carries it. */
-.hitl .fs-era .tl-form, .hitl .takeover .tl-form { padding-bottom: 0; }
-.hitl .fs-era .tl-form > .row:last-child { position: sticky; bottom: 0; z-index: 1; margin: 0 -0.3em; padding: 0.5em 0.3em 1em; background: var(--cream); }
+.hitl .founding .tl-form, .hitl .takeover .tl-form { padding-bottom: 0; }
+.hitl .founding .tl-form > .row:last-child { position: sticky; bottom: 0; z-index: 1; margin: 0 -0.3em; padding: 0.5em 0.3em 1em; background: var(--cream); }
 .hitl .era-start-summary { padding: 0.7em; background: var(--cream-3); border-radius: 0.5em; font-weight: 600; }
 .hitl .takeover-choices, .hitl .takeover-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6em; }
 /* Found or take over: a ruled-off question answered with round radio pills, unlike the era cards. */

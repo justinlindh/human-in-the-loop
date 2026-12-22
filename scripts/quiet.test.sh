@@ -8,7 +8,8 @@ pids=()
 cleanup() { for p in ${pids[@]+"${pids[@]}"}; do kill "$p" 2>/dev/null; done; rm -rf "$tmp"; }
 trap cleanup EXIT
 export HITL_LOCK_DIR="$tmp/locks" HITL_TIMINGS="$tmp/timings.jsonl" QUIET_POLL=0.2 QUIET_LOAD=100000 HITL_CI_SLOTS=2
-mkdir -p "$HITL_LOCK_DIR"
+export CI_WORKTREE_ROOT="$tmp/ci"
+mkdir -p "$HITL_LOCK_DIR" "$CI_WORKTREE_ROOT/main-guard"
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 Q="$HERE/lib/quiet.sh"
 
@@ -28,6 +29,16 @@ bash "$Q" run -- false 2>/dev/null; rc=$?
 # A third window within 24 hours is refused with exit 3.
 out="$(bash "$Q" run -- true 2>&1)"; rc=$?
 [ $rc -eq 3 ] && grep -q 'refused' <<<"$out" || fail "a third window in a day should be refused with exit 3 (rc $rc: $out)"
+: >"$HITL_LOCK_DIR/quiet.history"
+
+# No window while a release or main guard run holds the guard lock; one again once it is free.
+flock -o "$CI_WORKTREE_ROOT/main-guard/guard.lock" sleep 30 & pids+=($!)
+sleep 0.3
+out="$(bash "$Q" run -- true 2>&1)"; rc=$?
+[ $rc -eq 3 ] && grep -q 'release or main guard run' <<<"$out" || fail "a window during a release should be refused with exit 3 (rc $rc: $out)"
+kill "${pids[-1]}" 2>/dev/null; wait "${pids[-1]}" 2>/dev/null
+out="$(bash "$Q" run -- true 2>&1)"; rc=$?
+[ $rc -eq 0 ] || fail "a window should open once the guard lock is free (rc $rc: $out)"
 : >"$HITL_LOCK_DIR/quiet.history"
 
 # The window waits for running CI to drain, and gives up with exit 4 and the reason.

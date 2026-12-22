@@ -7,8 +7,9 @@
 # that are not plain JS under src/, tests/ or scripts/ (docs, data, config, shell scripts) have no
 # import graph to follow and are left to the release. Run `npm run test:fast` by hand for the full suite.
 # Usage: scripts/test-push.sh [--cap N]
-#   --cap N   run at most N test files, the most relevant first (scripts/tools/rank-related.mjs), and
-#             say so when it cuts; smoke uses it to stay fast. Locally every reached test runs.
+#   --cap N   run at most N test files of the changed lanes and N/2 from other folders the change
+#             reaches (scripts/tools/rank-related.mjs), and say so when it cuts; smoke uses it to stay
+#             fast. Locally every reached test runs.
 #   HITL_PUSH_TEST_MAX=N skips a change that reaches more than N test files.
 set -uo pipefail
 cap=''
@@ -38,14 +39,16 @@ fi
 # merge. HITL_PUSH_TEST_MAX, when set, skips one that reaches more than that many test files.
 reached="$(npx vitest list --filesOnly --changed "$base" 2>/dev/null | grep '\.test\.[cm]\?js$' | grep -vx 'tests/sim/balance.test.js' | grep -v '\.full\.test\.js$')"
 count="$(grep -c . <<<"$reached")"
-if [ -n "$cap" ] && [ "$count" -gt "$cap" ]; then
+extra=$(( ${cap:-0} / 2 ))
+if [ -n "$cap" ] && [ "$count" -gt $(( cap + extra )) ]; then
   # shellcheck disable=SC2086
   spawned="$(node scripts/tools/spawned-tests.mjs $files 2>/dev/null)"
   # shellcheck disable=SC2086
-  picked="$(printf '%s\n' "$reached" "$spawned" | sed '/^$/d' | grep -v '\.full\.test\.js$' | sort -u | node scripts/tools/rank-related.mjs --cap "$cap" --changed $files)"
+  picked="$(printf '%s\n' "$reached" "$spawned" | sed '/^$/d' | grep -v '\.full\.test\.js$' | grep -vx 'tests/sim/balance.test.js' | sort -u | node scripts/tools/rank-related.mjs --cap "$cap" --extra "$extra" --changed $files)"
   # An empty pick would make vitest run every test: fall back to the first N reached.
   [ -n "$picked" ] || picked="$(head -n "$cap" <<<"$reached")"
-  echo "test-push: CAPPED: the changes reach $count test files; running the $cap most relevant (nearest by import), $((count - cap)) not run before merge (the release runs the full suite)"
+  n="$(grep -c . <<<"$picked")"
+  echo "test-push: CAPPED: the changes reach $count test files; running the $n most relevant ($cap for the changed lanes, $extra for other folders), $((count - n)) not run before merge (the release runs the full suite)"
   # shellcheck disable=SC2086
   exec bash scripts/nice10.sh bash scripts/test-cache.sh npx vitest run --passWithNoTests $picked
 fi

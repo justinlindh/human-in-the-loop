@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pathLength } from './layout.js';
 
 // First-person views: a perspective camera the renderer draws through instead of the isometric rig.
 //
@@ -43,12 +44,6 @@ const SIDE_RAD = 0.45;
 const ARRIVE_M = 1.5;
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-
-function pathLength(from, path) {
-  let n = 0, at = from;
-  for (const q of path ?? []) { n += Math.hypot(q.x - at.x, q.z - at.z); at = q; }
-  return n;
-}
 
 // The point LOOK_AHEAD_M along a walk path from `from`, or null when the path is shorter than a
 // step (standing, or arriving).
@@ -185,7 +180,7 @@ export function createFirstPerson({ getOffice, getStaff, onAutoExit = () => {} }
         if (ahead && left < ARRIVE_M) want += wrap(spot.yaw - want) * (1 - left / ARRIVE_M);
         else if (!ahead && Math.hypot(spot.x - p.eyes.x, spot.z - p.eyes.z) < ARRIVE_M) want = spot.yaw;
       }
-      const pitch = Math.asin(THREE.MathUtils.clamp(p.forward.y, -1, 1));
+      const pitch = Math.asin(THREE.MathUtils.clamp((p.sight ?? p.forward).y, -1, 1));
       view.yaw = fresh ? want : view.yaw + wrap(want - view.yaw) * (1 - Math.exp(-dt * TURN));
       pos.copy(p.eyes).addScaledVector(tmp.set(Math.sin(view.yaw), 0, Math.cos(view.yaw)), AHEAD_M);
       if (fresh) camera.position.copy(pos);

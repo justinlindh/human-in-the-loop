@@ -352,7 +352,7 @@ const VERT_LITE = /* glsl */`
 attribute vec4 aCol; attribute vec4 aGlow;
 uniform vec3 uSunDir, uSunColor, uSky, uGround, uLamp; uniform float uNight, uWin; uniform vec4 uAir; uniform mat4 uSunM;
 varying vec3 vLit, vShade, vAt; varying vec2 vG; varying vec3 vLamp;
-vec3 shown(vec3 o) { return uAir.w > 0.0 ? o : sRGBTransferOETF(vec4(ACESFilmicToneMapping(o), 1.0)).rgb; }
+vec3 shown(vec3 o) { return uAir.w > 0.0 ? o : sRGBTransferOETF(vec4(NeutralToneMapping(o), 1.0)).rgb; }
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vec3 n = normalize(mat3(modelMatrix) * normal.xyz), c = pow(aCol.rgb, vec3(2.2)), glow = pow(aGlow.rgb, vec3(2.2));
@@ -372,7 +372,9 @@ uniform vec3 uHome; uniform float uNight; uniform sampler2DShadow uSunMap;
 varying vec3 vLit, vShade, vAt; varying vec2 vG; varying vec3 vLamp;
 void main() {
   vec3 o = mix(vShade, vLit, any(greaterThan(abs(vAt - 0.5), vec3(0.5))) ? 1.0 : texture(uSunMap, vAt));
-  if (uNight > 0.15 && uHome.z > 0.0) { float home = max(0.0, 1.0 - length(max(abs(vG) - uHome.xy, 0.0)) / 7.0); o += vLamp * (uHome.z * home * (0.55 + 0.65 * home)); }
+  // The colours are tone mapped already, so lamp light fills only the room left under white: added
+  // whole, it would clip bright ground to a pure yellow.
+  if (uNight > 0.15 && uHome.z > 0.0) { float home = max(0.0, 1.0 - length(max(abs(vG) - uHome.xy, 0.0)) / 7.0); o += (1.0 - min(o, 1.0)) * vLamp * (uHome.z * home * (0.55 + 0.65 * home)); }
   gl_FragColor = vec4(o, 1.0);
 }`;
 

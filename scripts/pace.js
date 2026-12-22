@@ -26,6 +26,7 @@ import { createPacer, createAttention, WEEK_SECONDS, readSeconds } from '../src/
 import { B } from '../src/sim/balance.js';
 import { speechMax } from '../src/render/speech-budget.js';
 import { createYakPacer, importantChat } from '../src/yak-pacing.js';
+import { PIP_SYSTEMS } from '../src/ui/unlockPips.js';
 
 // Modelled human time, in real seconds. Each range is [min, max], drawn uniformly.
 const HUMAN = {
@@ -151,6 +152,9 @@ const milestoneLine = (m) => (m.milestones.length ? m.milestones.map((x) => `${x
 // Office stages are timed in game weeks; the spacing and quiet rules are in real time at 1x.
 const PACING_TARGETS = { floorWeeks: [104, 156], hqWeeks: [260, 364], maxUnlocksPerMinute: 2, maxQuietAfterTenMinutes: 45, maxImportantWaitSeconds: 90, maxImportantQueuedAtEnd: 15 };
 
+// An ask less than this many running seconds after the last one belongs to the same interruption.
+const BACK_TO_BACK = 20;
+
 // Pass or fail per target. Unlocks that arrive with an era do not count toward the per-minute cap.
 function checkTargets(m) {
   const weekOf = (label) => m.milestones.find((x) => x.label === label)?.week ?? null;
@@ -208,11 +212,13 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   let dead = { seconds: 0, from: 0, week: 0 };
   let deadLater = 0; // longest quiet stretch starting after the opening ten minutes
   let quietOver45 = 0;
+  let quietOver300 = 0;
   const touch = () => {
     const gap = t - lastActive;
     if (gap > dead.seconds) dead = { seconds: gap, from: lastActive, week: state.week };
     if (lastActive >= 600) deadLater = Math.max(deadLater, gap);
     if (gap > 45) quietOver45++;
+    if (gap > 300) quietOver300++;
     lastActive = t;
   };
   const log = (kind, text, extra = {}) => {
@@ -225,6 +231,8 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   let menu = null; // { until, kind } while a menu, launch popup, or card is open (the UI auto-pauses)
   const cards = []; // queued modal cards: { kind, seconds, text }
   const launchQueue = [];
+  let launchClosed = -Infinity;
+  let unanswerable = 0, longUnasked = 0;
   const launchScores = new Map();
   let botDue = true;
   let nextSession = 0; // batch player: the week of the next routine menu session
@@ -282,6 +290,9 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const milestones = []; // { minute, week, label } for first launch, office stages, eras, unlocks
   const milestone = (label) => milestones.push({ minute: r1(t / 60), week: state.week, label });
   const decisions = [];
+  // Asks with little running play between them interrupt the player once.
+  let presented = 0, interruptions = 0, lastAskPlayT = -Infinity;
+  const bigAsks = [];
   let lastStaged = -Infinity; // play time of the last staged standup
   let stagedUntil = -Infinity; // real time a staged standup finishes talking
   let stagedSeconds = 0;
@@ -311,7 +322,14 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   // As in main.js: Yak chats wait in the Yak pacer unless they carry an open prompt or come from the player's own action.
   function route(events, direct = false) {
     if (!events?.length) return show(events);
-    if (events.some((e) => e.type === 'askPresented')) clock.asked();
+    for (const e of events) {
+      if (e.type !== 'askPresented') continue;
+      clock.asked();
+      // Cards, letters and prompts the clock puts forward, counted singly and as interruptions.
+      presented++;
+      if (playT - lastAskPlayT >= BACK_TO_BACK) interruptions++;
+      lastAskPlayT = playT;
+    }
     const urgentIds = new Set((state.chatPrompts ?? []).filter((p) => !p.resolved).map((p) => p.chatId));
     for (const e of events) if (e.type === 'chat') { counts.chatIn++; if (direct) urgentIds.add(e.id); }
     const urgent = yakPacer.enqueue(events, { urgentIds, state, gameTime: pacer.gameT });
@@ -372,7 +390,10 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
           break;
         }
         case 'era': if (firsts.era[e.eraId] === undefined) milestone(`era ${e.eraId}`); firsts.era[e.eraId] ??= t; log('era', e.eraId); cards.push({ kind: 'era', seconds: draw(HUMAN.eraCard), text: e.eraId }); break;
-        case 'unlock': attention ??= 'unlock'; if (firsts.unlock[e.key] === undefined) milestone(`+${e.key}`); firsts.unlock[e.key] ??= t; log('unlock', e.key); cards.push({ kind: 'unlock', seconds: draw(HUMAN.unlockCard), text: e.key }); break;
+        case 'unlock': attention ??= 'unlock'; if (firsts.unlock[e.key] === undefined) milestone(`+${e.key}`); firsts.unlock[e.key] ??= t; log('unlock', e.key);
+          // As in the page: a card of its own only for a whole new system; an era's card lists its unlocks.
+          if (!B.pacing?.unlockPips || (PIP_SYSTEMS.has(e.key) && !events.some((x) => x.type === 'era'))) cards.push({ kind: 'unlock', seconds: draw(HUMAN.unlockCard), text: e.key });
+          break;
         case 'goal': firsts.goal[e.goalId] ??= t; log('goal', e.goalId); break;
         case 'chat': {
           counts.chat++;
@@ -450,8 +471,9 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     } else if (!menu && !activeSpots.size && cards.length) {
       const c = cards.shift();
       menu = { until: t + c.seconds, kind: `${c.kind} card` };
-    } else if (!menu && !activeSpots.size && launchQueue.length) {
-      launchQueue.shift();
+    } else if (!menu && !activeSpots.size && launchQueue.length && clock.playSeconds - launchClosed >= (speed > 1 ? B.attention.launchGapFast : B.attention.launchGap)) {
+      // As in the page: launch results wait the launch gap, and all that are waiting share one card.
+      launchQueue.length = 0;
       counts.launchPopups++;
       menu = { until: t + draw(HUMAN.launch), kind: 'launch' };
     } else if (!menu && botDue && !state.pendingDecision && (player === 'eager' || attention || state.week >= nextSession)) {
@@ -471,7 +493,10 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
         log('menu', `${n} action${n === 1 ? '' : 's'}, ${r1(seconds)}s${why}`);
       }
     }
-    if (menu && t >= menu.until) menu = null;
+    if (menu && t >= menu.until) {
+      if (menu.kind === 'launch') launchClosed = clock.playSeconds;
+      menu = null;
+    }
 
     // One frame of main.js.
     const menuPause = !!menu;
@@ -501,15 +526,28 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
         ],
         askOpen: !!state.pendingDecision || state.chatPrompts.some((p) => !p.resolved)
           || (state.mail ?? []).some((m) => m.options?.length && !m.resolved && !m.archived),
-        decisionOpen: !!state.pendingDecision,
+        decisionOpen: !!state.pendingDecision, savedAttack: state.flags?.lastAskAttackId ?? null,
         modal: !!state.pendingDecision || (!!menu && menu.kind !== 'menu'),
       });
       for (const x of out.expireOpen) route(dispatch(state, { type: 'expireOpen', kind: x.kind, id: x.id }).events);
       for (const askId of out.expire) route(dispatch(state, { type: 'expireAsk', askId }).events);
-      if (out.present) route(dispatch(state, { type: 'presentAsk', askId: out.present }).events);
+      if (out.present) {
+        // Weeks each question that waits for its answer spent in the queue.
+        const ask = state.asks.find((a) => a.id === out.present);
+        if (ask && needsAnswer(ask)) bigAsks.push({ eventId: ask.ref.eventId, waitedWeeks: state.week - ask.week });
+        route(dispatch(state, { type: 'presentAsk', askId: out.present }).events);
+      }
       if (out.drought) route(dispatch(state, { type: 'drought' }).events);
     }
-    if (running) playT += frame;
+    if (running) {
+      playT += frame;
+      // Running play with no decision, letter or prompt open to answer.
+      const open = !!state.pendingDecision || state.chatPrompts.some((p) => !p.resolved)
+        || (state.mail ?? []).some((m) => m.options?.length && !m.resolved && !m.archived);
+      if (open) unanswerable = 0;
+      else if (unanswerable < 300 && unanswerable + frame >= 300) { unanswerable += frame; longUnasked++; }
+      else unanswerable += frame;
+    }
     if (menuPause) { paused.menu += frame; if (menu.kind === 'menu') paused.sessions += frame; }
     else if (state.pendingDecision) paused.decision += frame;
     if (pacer.step(frame, { speed, running })) {
@@ -556,6 +594,13 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     pausedShare: { spotlight: r2(spotlight.addedSeconds / t), decision: r2(paused.decision / t), menu: r2(paused.menu / t), menuSessions: r2(paused.sessions / t) },
     menuSessions: sessionCount(timeline),
     popupsPerMinute: perMin(popups),
+    bigAsks,
+    // Rates are per minute of running play, not of all elapsed time.
+    asks: {
+      count: presented, interruptions, runningMinutes: r1(playT / 60),
+      perMinute: r2(presented / Math.max(1e-9, playT / 60)), interruptionsPerMinute: r2(interruptions / Math.max(1e-9, playT / 60)),
+      over300sWithNothingOpen: longUnasked,
+    },
     decisions: {
       count: decisions.length, perMinute: perMin(decisions.length),
       gapSeconds: gaps.length ? { min: r1(gaps[0]), p10: r1(pct(gaps, 0.1)), p25: r1(pct(gaps, 0.25)), median: r1(pct(gaps, 0.5)), p75: r1(pct(gaps, 0.75)), p90: r1(pct(gaps, 0.9)), max: r1(gaps.at(-1)), mean: r1(gaps.reduce((a, b) => a + b, 0) / gaps.length) } : null,
@@ -579,7 +624,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       era: toMin(firsts.era), goal: toMin(firsts.goal), unlock: toMin(firsts.unlock),
     },
     milestones,
-    longestQuiet: { seconds: r1(dead.seconds), fromMinute: r1(dead.from / 60), week: dead.week, afterTenMinutes: r1(deadLater), over45s: quietOver45 },
+    longestQuiet: { seconds: r1(dead.seconds), fromMinute: r1(dead.from / 60), week: dead.week, afterTenMinutes: r1(deadLater), over45s: quietOver45, over300s: quietOver300 },
   };
   return { metrics, timeline, overlaps: bubbleStats.overlaps, state };
 }
@@ -592,9 +637,13 @@ function printSummary(m, overlaps) {
   L('spotlights (estimated)', `${m.spotlight.count} scenes, ${m.spotlight.skipped} skipped; ${m.spotlight.addedSeconds}s (${m.spotlight.addedMinutes} min) added outside cards and menus`);
   L('menu sessions (w/ changes)', Object.entries(m.menuSessions).map(([k, v]) => `${k} ${v}`).join('  '));
   L('real minutes per game year', m.minutesPerYear);
-  L('longest quiet stretch', `${m.longestQuiet.seconds}s from minute ${m.longestQuiet.fromMinute} (week ${m.longestQuiet.week}); after minute 10: ${m.longestQuiet.afterTenMinutes}s; stretches over 45s: ${m.longestQuiet.over45s}`);
+  L('longest quiet stretch', `${m.longestQuiet.seconds}s from minute ${m.longestQuiet.fromMinute} (week ${m.longestQuiet.week}); after minute 10: ${m.longestQuiet.afterTenMinutes}s; stretches over 45s: ${m.longestQuiet.over45s}, over 300s: ${m.longestQuiet.over300s}`);
   L('popups per minute', m.popupsPerMinute);
   L('decisions', `${m.decisions.count} (${m.decisions.perMinute}/min)`);
+  L('asks put forward', `${m.asks.count} (${m.asks.perMinute}/min of ${m.asks.runningMinutes} running)`);
+  L('interruptions', `${m.asks.interruptions} (${m.asks.interruptionsPerMinute}/min, asks back to back counted once)`);
+  L('big questions (weeks waited)', m.bigAsks.length ? m.bigAsks.map((a) => `${a.eventId} ${a.waitedWeeks}`).join(', ') : 'none presented');
+  L('  over 300s with none open', m.asks.over300sWithNothingOpen);
   if (m.decisions.gapSeconds) {
     const g = m.decisions.gapSeconds;
     L('  gap between (real s)', `min ${g.min}  p10 ${g.p10}  p25 ${g.p25}  median ${g.median}  p75 ${g.p75}  p90 ${g.p90}  max ${g.max}  mean ${g.mean}`);

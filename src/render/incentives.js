@@ -207,6 +207,7 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     frame = g;
     // Where the picture hangs, in the office's own frame, and on which wall.
     frame.userData.at = { ...at, wall: spot.wall };
+    frame.userData.hangs = spot.wall;
     setPictureLight(onX ? { x: at.x + 1.4, y: 2.5, z: at.z } : { x: at.x, y: 2.5, z: at.z + 1.4 }, at, 2.2);
   }
 
@@ -610,6 +611,8 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
   }
 
   function reset() {
+    balloons?.obj.removeFromParent();
+    frame?.removeFromParent();
     balloons = null;
     frame = null;
     setPictureLight(null);

@@ -22,6 +22,8 @@ import { ROAD } from './outdoors-layout.js';
 const T = 0.25;                    // wall thickness margin round the office footprint
 const GROUND_Y = -0.3;             // board top on the ground-level stages
 const FLOOR_UP = 7.5;              // how far the Office Floor sits above its plaza
+// The height of the ground outside an office stage; its floor is at 0.
+export const groundY = (stage) => GROUND_Y - (stage === 1 ? FLOOR_UP : 0);
 const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
 
 // Backdrop materials for Low: unlit materials shaded per vertex by the sun and hemisphere only,
@@ -486,7 +488,8 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
     if (!ready()) return;
     const night = env?.night ?? 0;
     for (const { material, color } of cur.signMats) material.color.copy(color).multiplyScalar(0.8 + night * 0.2);
-    if ((built?.lite || era) && lighting) updateBacklight(lighting);
+    const light = lighting?.outside ?? lighting;
+    if ((built?.lite || era) && light) updateBacklight(light);
     for (const pm of cur.paintMats) pm.emissiveIntensity = night * 0.35;
     for (const w of cur.glows) { w.material.opacity = night * (w.isSprite ? 0.9 : 0.7); w.visible = night > 0.02; }
     // Clouds stay in the half of the sky behind the office from wherever the camera looks, drifting
@@ -529,7 +532,7 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
     }
     // The Plateau's town keeps fewer lights on at night.
     const windows = era && ERA_STREET[era]?.quiet ? 0.3 : 1;
-    if (lighting) cur.scenery.update(dt, night, { lighting, yaw: viewYaw, windows, vehicles: cur.movers.filter((mv) => mv.car).map((mv) => mv.car) });
+    if (light) cur.scenery.update(dt, night, { lighting: light, yaw: viewYaw, windows, vehicles: cur.movers.filter((mv) => mv.car).map((mv) => mv.car) });
   }
 
   // The scenery's own passes. Called only for a frame that is drawn; update never draws.

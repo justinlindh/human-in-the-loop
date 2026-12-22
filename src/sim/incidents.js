@@ -138,8 +138,15 @@ export function outageRecoveryLine(p, kind) {
   return kind === 'supply_chain' ? `${name}'s fixed disks are back on shelves` : `${name} works on customers' machines again`;
 }
 
-export function startOutage(ctx, { productId, kind, severity, cost = { cash: 0, brand: 0 }, cause = '', notes = null, misread = false }) {
+// Names an attack, or an outage no attack caused, so every card it raises can carry the same id.
+function nextAttackId(state) {
+  state.flags.attackSeq = (state.flags.attackSeq ?? 0) + 1;
+  return `attack${state.flags.attackSeq}`;
+}
+
+export function startOutage(ctx, { productId, kind, severity, cost = { cash: 0, brand: 0 }, cause = '', notes = null, misread = false, attackId = null }) {
   const { state } = ctx;
+  state.flags.outageAttackId = attackId ?? nextAttackId(state);
   state.flags.outageSeq = (state.flags.outageSeq ?? 0) + 1;
   state.outage = { productId, kind, severity, weeks: 0, unrecoverable: isUnrecoverable(state, severity),
     responderIds: responderIds(state), etaWeeks: null, cost: { cash: cost.cash, brand: cost.brand, customers: 0 }, cause, misread };
@@ -158,7 +165,16 @@ function askForRescue(ctx) {
   const { state } = ctx;
   if (!state.outage?.unrecoverable || state.flags.outageRescueAsked) return;
   state.flags.outageRescueAsked = true;
-  raiseDecision(ctx, 'outage_unfixable', state.outage.productId, { queue: true });
+  raiseDecision(ctx, 'outage_unfixable', state.outage.productId, { queue: true, attackId: state.flags.outageAttackId ?? null });
+}
+
+// Drops a rescue card still waiting to open. Returns whether there was one.
+function dropRescue(state) {
+  const asks = state.asks ?? [];
+  const left = asks.filter((a) => a.ref?.eventId !== 'outage_unfixable');
+  if (left.length === asks.length) return false;
+  state.asks = left;
+  return true;
 }
 
 const RESCUE_LINE = {
@@ -201,6 +217,7 @@ export function outageProductGone(ctx) {
 
 function closeOutage(ctx, o, helped, hurt) {
   const { state } = ctx;
+  dropRescue(state);
   resolveIncident(ctx, { productId: o.productId, kind: o.kind, severity: o.severity, weeks: o.weeks, cost: o.cost ?? { cash: 0, brand: 0, customers: 0 },
     responderIds: o.responderIds ?? [], helped: [...fixHelped(state, o.responderIds ?? []), ...helped], hurt: [...fixHurt(state), ...hurt] });
 }
@@ -270,6 +287,8 @@ function outageStep(ctx) {
   o.unrecoverable = isUnrecoverable(state, o.severity);
   o.responderIds = responderIds(state);
   noteWorstOutage(state, state.products.find((p) => p.id === o.productId));
+  // Someone can fix it now: a rescue card nobody has seen goes, and may come back if they no longer can.
+  if (!o.unrecoverable && dropRescue(state)) state.flags.outageRescueAsked = false;
   askForRescue(ctx);
   const need = weeksToFix(state, o.severity);
   o.etaWeeks = o.unrecoverable ? null : Math.max(0, need - o.weeks);
@@ -365,7 +384,8 @@ export function landIncident(ctx, { kind, severity, caught, model, fn = null }) 
     emitChat(ctx, { channel: 'incidents', person: who, text: filledLine(ctx, CHATTER.incident, who, product) });
   }
   // An attack's decision responds to the attack itself, so it comes at the alarm.
-  if (severity >= 4 && !model) raiseDecision(ctx, INCIDENT_EVENT[kind], productId, { queue: true });
+  const attackId = model ? null : nextAttackId(state);
+  if (severity >= 4 && !model) raiseDecision(ctx, INCIDENT_EVENT[kind], productId, { queue: true, attackId });
   const why = explain(state, kind, model, fn);
   if (misread) {
     why.cause = `the NOC's agents read the alert as routine, then ${why.cause}`;
@@ -373,7 +393,7 @@ export function landIncident(ctx, { kind, severity, caught, model, fn = null }) 
     emitChat(ctx, { channel: 'incidents', from: '@pagerbot', text: 'Correction: the NOC agents marked this "expected behavior" for the first hour. It was not.' });
   }
   if (severity >= B.outageMinSeverity && OUTAGE_KINDS.has(kind) && !state.outage && product) {
-    startOutage(ctx, { productId, kind, severity, cost, cause: why.cause, notes: { helped: why.helped, hurt: why.hurt }, misread });
+    startOutage(ctx, { productId, kind, severity, cost, cause: why.cause, notes: { helped: why.helped, hurt: why.hurt }, misread, attackId });
   } else if (severity >= 4) {
     resolveIncident(ctx, { productId, kind, severity, weeks: 0, cost: { ...cost, customers: 0 }, responderIds: responderIds(state), helped: why.helped, hurt: why.hurt });
   }

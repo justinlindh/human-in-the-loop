@@ -47,9 +47,10 @@ export function createYakPacer() {
         && (!state.outage || x.outage !== (state.flags?.outageSeq ?? 0));
       const stale = now - x.at > B.yakMaxWaitSeconds || gameNow - x.gameAt > B.yakMaxWaitGameSeconds;
       // Important posts outlive ordinary ones but still expire in game time, so a fast game can't back
-      // them up for minutes. The incident alerts themselves (bot posts in #incidents) never expire.
-      const alert = x.e.channel === 'incidents' && !x.e.fromId;
-      const staleImportant = !alert && gameNow - x.gameAt > B.yakImportantMaxWaitGameSeconds;
+      // them up for minutes. The incident alerts themselves (bot posts in #incidents) never expire, and
+      // neither do the awards bot's lines, which can be the only place an award is said.
+      const kept = (x.e.channel === 'incidents' && !x.e.fromId) || x.e.from === '@saasies';
+      const staleImportant = !kept && gameNow - x.gameAt > B.yakImportantMaxWaitGameSeconds;
       const expired = pri(x.e) ? staleImportant : stale || omitted.has(x.e.replyTo);
       if (ended || (!parents.has(x.e.id) && expired)) {
         omit(x.e); pending.splice(i, 1);

@@ -16,6 +16,7 @@ const askMods = import.meta.glob('./sim/asks.js');
 const params = new URLSearchParams(location.search);
 const mockScenario = params.get('mock');
 const isSnap = params.has('snap');
+const nextUi = params.get('ui') === 'next';
 // ?seed or ?weeks skips the title and plays immediately (tests, snapshots, reproducible runs).
 const directPlay = !!mockScenario || params.has('seed') || params.has('weeks');
 // Ambient day/night runs on real time so higher game speeds never strobe the scene.
@@ -378,8 +379,10 @@ async function boot() {
       || (s.mail ?? []).some((m) => m.options?.length && !m.resolved && !m.archived);
     // Only decisions and the game's own cards are beats; the player's own menus pause the clock but do not start a quiet.
     const out = attention.tick(dt, {
-      running, held, speed, asks, askOpen, decisionOpen: !!s.pendingDecision,
+      running, held, speed, asks, askOpen, decisionOpen: !!s.pendingDecision, savedAttack: s.flags?.lastAskAttackId ?? null,
       modal: !!s.pendingDecision || !!ui?.beatOpen?.(),
+      // With "Pause in menus" off the clock runs under a panel, and the question still waits for it to close.
+      panel: nextUi && ui?.playerMenu?.() === true,
       realTime: B.pacing?.askRealTime !== false, expiry: queued && !!B.pacing?.askExpiry,
       openExpiry: !!B.pacing?.shownExpiry && !s.gameOver,
       // A state without the drought flag (a mock game) reads as already waiting.
