@@ -33,7 +33,8 @@ function options(argv) {
   return o;
 }
 
-const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).trim();
+// No optional locks: a `git status` that refreshed an index would make its checkout look touched.
+const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }).trim();
 const tryGit = (dir, ...args) => { try { return git(dir, ...args); } catch { return null; } };
 const real = (p) => { try { return realpathSync(p); } catch { return p; } };
 const inside = (path, dir) => path === dir || path.startsWith(dir + sep);

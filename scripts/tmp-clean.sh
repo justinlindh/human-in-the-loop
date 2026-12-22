@@ -25,7 +25,8 @@ holds_work() { # <entry>
   while IFS= read -r -d '' mark; do
     dir="${mark%/.git}"
     refs=(HEAD); [ -d "$mark" ] && refs+=(--branches)
-    status="$(git -C "$dir" status --porcelain 2>/dev/null)" || { echo "$dir: git cannot read it"; return 0; }
+    # No optional locks: a refreshed index would make the checkout look touched.
+    status="$(GIT_OPTIONAL_LOCKS=0 git -C "$dir" status --porcelain 2>/dev/null)" || { echo "$dir: git cannot read it"; return 0; }
     [ -z "$status" ] || { echo "$dir: loose edits"; return 0; }
     [ ! -d "$mark" ] || [ -z "$(git -C "$dir" stash list 2>/dev/null)" ] || { echo "$dir: stashed work"; return 0; }
     ahead="$(git -C "$dir" rev-list --count "${refs[@]}" --not --remotes 2>/dev/null)" || { echo "$dir: git cannot read its history"; return 0; }
