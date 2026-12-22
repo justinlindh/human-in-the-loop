@@ -100,6 +100,33 @@ describe.concurrent('studio clip', () => {
     expect([...run, ...engine].filter(alive)).toEqual([]);
   }, 60000);
 
+  // Stand-ins for group processes: a real crash would leave a core dump on every run.
+  it('runs a crashed group once more, and no other failure', async () => {
+    const { EventEmitter } = await import('node:events');
+    const { runGroups } = await import('../../scripts/studio/clip.mjs');
+    const play = async (ends) => {
+      let started = 0;
+      const warned = [];
+      const start = () => {
+        const end = ends[started++];
+        const p = new EventEmitter();
+        p.stderr = new EventEmitter();
+        p.kill = () => {};
+        queueMicrotask(() => { if (end.reply) p.emit('message', end.reply); p.emit('exit', end.signal ? null : 0, end.signal ?? null); });
+        return p;
+      };
+      const got = await runGroups({ groups: ['seats'], jobs: 1, start, warn: (l) => warned.push(l) });
+      return { ...got, started, warned };
+    };
+    const retried = await play([{ signal: 'SIGABRT' }, { reply: { cases: [1] } }]);
+    expect(retried).toEqual({ results: { seats: [1] }, errors: [], started: 2, warned: ['clip: group seats crashed, running it once more: exited SIGABRT'] });
+    const failed = await play([{ reply: { error: 'boom' } }]);
+    expect(failed).toEqual({ results: {}, errors: ['seats: boom'], started: 1, warned: [] });
+    const stopped = await play([{ signal: 'SIGTERM' }]);
+    expect(stopped.errors).toEqual(['seats: exited SIGTERM']);
+    expect(stopped.started).toBe(1);
+  });
+
   it('a failing variant is named beside its case', async () => {
     const { summary, tagLine } = await import('../../blender/checks/clip-both.mjs');
     expect(tagLine('rig', 'CLIP FAIL moment:letter {"insidePct":9.91}')).toBe('CLIP FAIL [rig] moment:letter {"insidePct":9.91}');
