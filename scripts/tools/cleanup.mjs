@@ -26,7 +26,8 @@ function options(argv) {
     const a = argv[i], v = argv[i + 1];
     if (a === '--apply') o.apply = true;
     else if (a === '--help' || a === '-h') { console.log(USAGE); process.exit(0); }
-    else if (numbers[a] && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0) { o[numbers[a]] = Number(v); i++; }
+    // Number('') is 0, so a blank value (an unset variable) is refused rather than read as "no limit".
+    else if (numbers[a] && v?.trim() && Number.isFinite(Number(v)) && Number(v) >= 0) { o[numbers[a]] = Number(v); i++; }
     else if ((a === '--repo' || a === '--cache') && v) { o[a.slice(2)] = resolve(v); i++; }
     else { console.error(`cleanup: bad argument "${a}"\n${USAGE}`); process.exit(2); }
   }
@@ -78,16 +79,21 @@ function size(path) {
 }
 const mb = (n) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
 
-// Directories with a .git of their own under `path`, the path itself included.
-function checkouts(path, depth = 6) {
+// Every directory with a .git of its own under `path`, the path itself included, however deep: a
+// checkout can hold others in folders its own status ignores.
+function checkouts(path) {
   let st;
   try { st = lstatSync(path); } catch { return []; }
   if (!st.isDirectory()) return [];
-  if (existsSync(join(path, '.git'))) return [path];
-  if (depth === 0) return [];
   let names = [];
   try { names = readdirSync(path); } catch { return []; }
-  return names.filter((n) => n !== 'node_modules').flatMap((n) => checkouts(join(path, n), depth - 1));
+  const here = names.includes('.git') ? [path] : [];
+  return here.concat(names.filter((n) => n !== 'node_modules' && n !== '.git').flatMap((n) => checkouts(join(path, n))));
+}
+
+// How many ignored files and folders removing a checkout takes with it.
+function ignored(dir) {
+  return (tryGit(dir, 'status', '--porcelain', '--ignored') ?? '').split('\n').filter((l) => l.startsWith('!! ') && !/(^|\/)node_modules\/?$/.test(l)).length;
 }
 
 // Why a checkout holds work that would be lost, or null when everything in it is on origin. A clone
@@ -133,12 +139,18 @@ function keeper(main, repo, cache) {
   const parent = dirname(main), name = basename(main);
   let lanes = [];
   try { lanes = readFileSync(join(repo, 'scripts/hooks/claude/lanes.txt'), 'utf8').split('\n').map((l) => l.split(/\s+/)[0]).filter((l) => /^\w/.test(l)); } catch { /* none listed */ }
-  const own = new Set([...lanes, 'tools2', 'reviewer', 'reviewer2', 'design', 'mods'].map((l) => join(parent, `${name}-${l}`)));
+  // A lane's checkouts are `<name>-<lane>` and any `<name>-<lane>-<more>` beside the main one.
+  const own = [...lanes, 'tools2', 'reviewer', 'reviewer2', 'design', 'mods'].map((l) => `${name}-${l}`);
+  const lanesOwn = (path) => {
+    if (!path.startsWith(parent + sep)) return false;
+    const top = path.slice(parent.length + 1).split(sep)[0];
+    return own.some((o) => top === o || top.startsWith(`${o}-`));
+  };
   const service = [join(cache, 'auto'), join(cache, 'lead-tools'), join(cache, 'release-wt'), join(dirname(cache), 'hitl-pr-media'), join(dirname(cache), 'hitl-feature-media')];
   const never = [join(homedir(), 'craftwork'), join(homedir(), 'src', 'trellis2-lab')];
   return (path) => {
     if (path === main) return 'the main checkout';
-    if ([...own].some((d) => inside(path, d))) return "a lane's checkout";
+    if (lanesOwn(path)) return "a lane's checkout";
     if (basename(path).startsWith(`${name}-artlab`) || never.some((d) => inside(path, d))) return 'a lab checkout';
     if (service.some((d) => inside(path, d))) return "a service's checkout";
     return null;
@@ -183,10 +195,11 @@ export function cleanup(o) {
   const verb = apply ? 'removed' : 'would remove';
   const drop = (label, what, act) => {
     if (apply) {
-      try { act(); } catch (e) { failed++; say(`  FAILED to remove ${what}: ${e.message.split('\n')[0]}`); return; }
+      try { act(); } catch (e) { failed++; say(`  FAILED to remove ${what}: ${e.message.split('\n')[0]}`); return false; }
     }
     removed++;
     say(`  ${verb} ${what}${label ? ` (${label})` : ''}`);
+    return true;
   };
 
   say(`cleanup ${new Date(now).toISOString()}: ${apply ? 'removing' : 'report only, nothing is removed'}`);
@@ -194,17 +207,24 @@ export function cleanup(o) {
 
   say('\nWorktrees');
   const gone = new Set();
-  for (const w of all) {
+  // Deepest first, so a worktree inside another is judged, and gone if it may, before its holder.
+  for (const w of [...all].sort((a, b) => b.path.length - a.path.length)) {
     const path = real(w.path);
     const why = kept(path);
     if (why) continue;
     if (w.gone || !existsSync(path)) { say(`  ${w.path}: directory already gone, its record is pruned`); continue; }
     const age = inside(path, scratch) ? o.scratchHours / 24 : o.days;
     const since = now - age * DAY;
-    const reason = w.locked ? 'locked' : inUse(path) ? 'in use' : unsafe(path, origin)
+    let reason = w.locked ? 'locked' : inUse(path) ? 'in use' : unsafe(path, origin)
       ?? (w.branch && prs?.has(w.branch) ? `open PR for ${w.branch}` : touched(path, since) > since ? `changed in the last ${age} day(s)` : null);
-    if (reason) say(`  kept ${w.path}: ${reason}`);
-    else { gone.add(path); drop(w.branch, w.path, () => git(repo, 'worktree', 'remove', path)); }
+    if (!reason) {
+      const held = checkouts(path).find((d) => d !== path && !gone.has(d));
+      if (held) reason = `holds another checkout, ${held}`;
+    }
+    if (reason) { say(`  kept ${w.path}: ${reason}`); continue; }
+    const extra = ignored(path);
+    const label = [w.branch, extra ? `${extra} ignored path(s) go with it` : null].filter(Boolean).join(', ');
+    if (drop(label, w.path, () => git(repo, 'worktree', 'remove', path))) gone.add(path);
   }
   if (apply) tryGit(repo, 'worktree', 'prune');
 
@@ -251,7 +271,7 @@ export function cleanup(o) {
   for (const e of sized.sort((a, b) => a.at - b.at)) {
     if (total <= o.cacheGb * 1e9) break;
     // A running job's entries are recent or open; a record under SMALL frees nothing worth its use.
-    if (e.bytes < SMALL || e.at > now - DAY || inUse(e.path)) continue;
+    if (e.bytes < SMALL || e.at > now - DAY || inUse(e.path) || checkouts(e.path).length) continue;
     total -= e.bytes;
     drop(mb(e.bytes), e.path, () => rmSync(e.path, { recursive: true, force: true }));
   }

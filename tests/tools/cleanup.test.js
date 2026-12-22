@@ -132,6 +132,71 @@ describe('cleanup', () => {
     expect(branches()).toContain('topic/merged');
   });
 
+  it('keeps a worktree git refuses to remove, with its branch and the scratch entry holding it', () => {
+    execFileSync('git', ['init', '-q', '-b', 'main', at('sub')]);
+    git(at('sub'), '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'sub');
+    git(repo, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', at('sub'), 'sub');
+    git(repo, 'commit', '-qm', 'submodule');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    const outside = worktree('refused', 'topic/refused');
+    const inScratch = worktree(join('cache', 'tmp', 'job', 'wt'), 'topic/job');
+    // A submodule checked out and then dropped leaves its repository under the worktree's git directory,
+    // which is enough for git to refuse the removal while the tree itself holds no second checkout.
+    for (const dir of [outside, inScratch]) {
+      git(dir, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
+      git(dir, 'submodule', '--quiet', 'deinit', '-f', 'sub');
+    }
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(1);
+    expect(r.stdout).toContain('FAILED to remove');
+    for (const dir of [outside, inScratch]) expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(true);
+    for (const b of ['topic/refused', 'topic/job']) expect(branches()).toContain(b);
+  });
+
+  it('keeps a worktree holding another checkout with work in an ignored folder', () => {
+    writeFileSync(join(repo, '.gitignore'), '.vite/\n');
+    git(repo, 'add', '.gitignore');
+    git(repo, 'commit', '-qm', 'ignore');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    const holder = worktree('holder', 'topic/holder');
+    const nested = join(holder, '.vite', 'perf-refs', 'abc');
+    git(repo, 'worktree', 'add', '-q', '--detach', nested, 'main');
+    writeFileSync(join(nested, 'work'), 'x');
+    const scratchHolder = join(cache, 'tmp', 'clone');
+    execFileSync('git', ['clone', '-q', at('origin.git'), scratchHolder], { stdio: 'ignore' });
+    execFileSync('git', ['init', '-q', join(scratchHolder, '.vite', 'mine')]);
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    for (const dir of [holder, nested, scratchHolder]) expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(true);
+    expect(r.stdout).toContain(`holds another checkout, ${nested}`);
+  });
+
+  it('says how many ignored paths go with a worktree', () => {
+    writeFileSync(join(repo, '.gitignore'), 'shots/\n');
+    git(repo, 'add', '.gitignore');
+    git(repo, 'commit', '-qm', 'ignore');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    const done = worktree('done', 'topic/done');
+    file(join(done, 'shots', 'a.png'), 10, 0);
+    expect(run().stdout).toContain(`would remove ${done} (topic/done, 1 ignored path(s) go with it)`);
+  });
+
+  it("treats every checkout named for a lane as the lane's", () => {
+    const more = worktree('game-art-outdoors', 'art/outdoors');
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    expect(existsSync(more)).toBe(true);
+  });
+
+  it('refuses a blank number', () => {
+    const s = scene();
+    for (const value of ['', ' ']) {
+      const r = run('--apply', '--days', value);
+      expect(r.status, r.stdout).toBe(2);
+    }
+    expect(existsSync(s.done)).toBe(true);
+  });
+
   it('refuses a bad argument', () => {
     const r = run('--aply');
     expect(r.status).toBe(2);
