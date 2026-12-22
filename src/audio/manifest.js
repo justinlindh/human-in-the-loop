@@ -32,8 +32,8 @@ export const CUES = {
   // Presses of the moulded buttons: ordinary, and the main (yellow or green) one.
   'ui.press': { bus: 'ui', files: ['ui/press'], cooldown: 0.05, priority: 2, delivered: true },
   'ui.press_main': { bus: 'ui', files: ['ui/press_main'], cooldown: 0.05, priority: 3, delivered: true },
-  // A meter's beads knocking home. They sit on the sound-effects bus so that slider turns them off, and
-  // their priority drops them on Low and at top speed. Timing is BEADS.
+  // A meter's beads knocking home. They sit on the sound-effects bus so that slider turns them off. The
+  // director keeps them silent at top speed and on a phone on Low. Timing is BEADS.
   'sfx.bead': { bus: 'sfx', files: ['ui/bead_1', 'ui/bead_2', 'ui/bead_3', 'ui/bead_4', 'ui/bead_5'], priority: 1, gain: 0.6, delivered: true },
   'sfx.beadDrop': { bus: 'sfx', files: ['ui/bead_drop'], priority: 1, gain: 0.6, delivered: true },
   'ui.blip': { bus: 'ui', files: ['ui/blip'], cooldown: 0.25, priority: 1 },

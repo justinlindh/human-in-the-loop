@@ -10,12 +10,13 @@ import { createLoops } from './loops.js';
 import { createDucked } from './ducked.js';
 import { createFrameClock } from './frameclock.js';
 import { voiceDetail } from './voiceevent.js';
+import { isPhone, deviceTraits } from '../quality.js';
 
 const KEEP_COMMANDS = 60;
 
 export function createAudio({ quality = 'high' } = {}) {
   const AC = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
-  const director = createDirector({ seed: 7, quality });
+  const director = createDirector({ seed: 7, quality, phone: isPhone(deviceTraits()) });
   let ctx = null, mix = null, loader = null;
   let lastState = null;
   // Until the host passes state, read it from the dev hook so music and group cheers still work.

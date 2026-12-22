@@ -881,11 +881,22 @@ describe('bead knocks', () => {
     files.slice(1).forEach((f, i) => expect(f).not.toBe(files[i]));
   });
 
-  it('is silent at 4x, on Low, and for no beads', () => {
+  it('is silent on a phone on Low', () => {
+    expect(beads(createDirector({ quality: 'low', phone: true }), 2, 1)).toEqual([]);
+    const d = createDirector({ phone: true });
+    d.setQuality('low');
+    expect(beads(d, 2, 1)).toEqual([]);
+  });
+
+  it('knocks on a computer on Low and on a phone on High', () => {
+    expect(beads(createDirector({ quality: 'low' }), 2, 1)).toHaveLength(2);
+    expect(beads(createDirector({ quality: 'high', phone: true }), 2, 1)).toHaveLength(2);
+  });
+
+  it('is silent at 4x and for no beads', () => {
     const d = createDirector();
     d.update(state(), 0, { speed: 4 });
     expect(beads(d, 2, 1)).toEqual([]);
-    expect(beads(createDirector({ quality: 'low' }), 2, 1)).toEqual([]);
     expect(beads(createDirector(), 0, 1)).toEqual([]);
     expect(createDirector().beads(undefined, 1)).toEqual([]);
   });

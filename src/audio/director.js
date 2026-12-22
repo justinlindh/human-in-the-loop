@@ -66,7 +66,7 @@ export function bedSeconds(era, bed) {
   return MUSIC_BARS * (60 / (MUSIC[era]?.bpm ?? 100)) * 4;
 }
 
-export function createDirector({ seed = 1, quality = 'high', beds: bedOverride = null } = {}) {
+export function createDirector({ seed = 1, quality = 'high', phone = false, beds: bedOverride = null } = {}) {
   const rng = mulberry32(seed);
   let q = quality;
   const lastCue = new Map();      // cue id -> t
@@ -318,7 +318,8 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
       if (n < 1) return [];
       const id = detail.together ? 'sfx.beadDrop' : 'sfx.bead';
       const c = CUES[id];
-      if (q === 'low' || speedNow >= 4 || !allowed(id) || !c.files.every((f) => entryFor(f)?.file)) return [];
+      // A weak phone (a phone on Low) slides its beads without the knock.
+      if ((phone && q === 'low') || speedNow >= 4 ||!allowed(id) || !c.files.every((f) => entryFor(f)?.file)) return [];
       const start = t + (detail.together ? BEADS.drop : BEADS.slide);
       if (start - beadEnd < BEADS.rest) return [];
       const knocks = detail.together ? 1 : n;
