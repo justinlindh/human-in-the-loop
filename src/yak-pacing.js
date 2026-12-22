@@ -50,7 +50,7 @@ export function createYakPacer() {
       // them up for minutes. The incident alerts themselves (bot posts in #incidents) never expire, and
       // neither do the awards bot's lines, which can be the only place an award is said.
       const kept = (x.e.channel === 'incidents' && !x.e.fromId) || x.e.from === '@saasies';
-      const staleImportant = !kept &&gameNow - x.gameAt > B.yakImportantMaxWaitGameSeconds;
+      const staleImportant = !kept && gameNow - x.gameAt > B.yakImportantMaxWaitGameSeconds;
       const expired = pri(x.e) ? staleImportant : stale || omitted.has(x.e.replyTo);
       if (ended || (!parents.has(x.e.id) && expired)) {
         omit(x.e); pending.splice(i, 1);

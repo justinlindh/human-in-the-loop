@@ -428,6 +428,17 @@ const CHECKS = {
     await reach('needs list', '.nx-needhead');
     await reach('outage card', '.inccard .incfoot button');
     await reach('menu after the card', '.nx-item', 4);
+    // With the card tucked away, the list's own buttons are the way to the outage, with a line in the chat.
+    await page.evaluate(() => {
+      window.__HITL.emit([{ type: 'chat', id: 'phone-check-line', channel: 'incidents', from: '@pagerbot', text: 'Still down. Customers have started a group chat about it, and they sound organised.' }]);
+      // The clock may be stopped, so let the chat deliver by hand.
+      for (let i = 0; i < 20; i++) window.__HITL.yakStep(1);
+      for (const b of document.querySelectorAll('.inccard .incfoot button')) if (b.textContent === 'Hide') b.click();
+      if (!document.querySelector('.nx-needs .nx-acts')) document.querySelector('.nx-needhead')?.click();
+    });
+    await wait(page, 800);
+    await shot('next-needs');
+    await reach('needs list buttons', '.nx-needs .nx-acts .nx-btn');
     const asked = await page.evaluate(async () => {
       const { raiseDecision } = await import('/src/sim/events.js');
       const s = window.__HITL.state;

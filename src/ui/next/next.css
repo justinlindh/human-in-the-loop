@@ -201,6 +201,8 @@
 .hitl .nx[data-size="phone"] .nx-menu { left: 5px; right: 5px; bottom: 5px; transform: none; justify-content: space-between; gap: 2px; padding: var(--space-1); }
 .hitl .nx[data-size="phone"] .nx-item { font-size: var(--text-label); height: 66px; }
 .hitl .nx[data-size="phone"] .nx-item img { width: 34px; height: 34px; margin-bottom: 0; }
+/* Ahead of the sideways rules below, which narrow it. */
+.hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
 
 /* Walk and the turn buttons, still today's elements, in the new dress. */
 .hitl.nxt .camrot .btn, .hitl.nxt .btn.fp-walk { background: #f8f1e3; border: 0; border-radius: 12px; box-shadow: 0 5px 0 #cdbd9f, 1px 7px 6px -1px #1c241f2e; font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 700; color: #2b2a33; min-width: 46px; min-height: 44px; }
@@ -223,7 +225,6 @@
   .hitl .nx[data-size="phone"] .nx-yak { right: auto; width: 372px; }
   .hitl.nxt .inccard { left: auto; width: min(21em, calc(100% - 392px)); top: var(--nx-clear, 8em); max-height: calc(100% - var(--nx-clear, 8em) - 84px); overflow-y: auto; touch-action: pan-y; z-index: 6; }
 }
-.hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
 .hitl .nx[data-size="phone"] .nx-lines .nx-line:not(:last-child), .hitl .nx[data-size="phone"] .nx-mascot { display: none; }
 .hitl .nx[data-size="phone"] .nx-lines { min-height: 0; }
 .hitl .nx[data-size="phone"] .nx-yakhead { display: none; }
