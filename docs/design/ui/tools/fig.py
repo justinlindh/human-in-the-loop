@@ -50,8 +50,13 @@ def main(a):
         sys.exit(__doc__)
     port, what, rest = a[0], a[1], a[2:]
     if what == 'batch':
-        with open(rest[0]) as f:
-            commands = json.load(f)
+        try:
+            with open(rest[0]) as f:
+                commands = json.load(f)
+        except OSError as e:
+            sys.exit(f'fig.py: cannot read {rest[0]}: {e.strerror}')
+        except ValueError as e:
+            sys.exit(f'fig.py: {rest[0]} is not valid JSON: {e}')
         r = call(port, 'engine.execute', {'command': 'command.batch', 'params': {'label': 'fig.py batch', 'commands': commands}})
     elif what == 'shot':
         r = call(port, 'ui.screenshot', {})

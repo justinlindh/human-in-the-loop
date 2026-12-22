@@ -23,7 +23,7 @@ Low quality and weak phones need no second rule: `data-quality="low"` turns the 
 | Yak | 16, 850, 372x206 | 8, 506, 44 high | 6, 704, 44 high |
 | Question | right 16, bottom 16, 496 wide | right 8, bottom 8, 424 wide | bottom, 382 wide |
 
-The menu always has that order. AI arrives last in a game, so nothing already there moves when it does. The counts on the menu add up to the "needs you" list: here Products 2 (the outage and the missing designer) and People 1 (Bo). A count is red if any of it is danger. Until a menu opens, its place at the right end is simply not there.
+The menu always has that order. AI arrives last in a game, so nothing already there moves when it does. The counts on the menu add up to the "needs you" list: here Products 2 (the outage and the missing designer) and People 1 (Bo). A count is red if any of it is danger. "Upkeep needs 2 more" (or however many) is also a row in the list, at every size, and counts towards "N things need you" and the People count; the pictures were drawn without it. Until a menu opens, its place at the right end is simply not there.
 
 The beads in the top bar slide when a value changes: see "Moving" in `KIT-RULES.md`.
 
