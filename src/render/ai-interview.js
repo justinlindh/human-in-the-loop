@@ -168,6 +168,7 @@ export function createAiInterview({ labels, parent, low = () => false, camYaw = 
     wanted: (id) => want.has(id),
     drop: (id) => want.delete(id),
     start, update, stop,
+    reset() { want.clear(); stop(); },
     get active() { return cur && { staffId: cur.r.id, beat: cur.beat, t: +cur.t.toFixed(2) }; },
   };
 }

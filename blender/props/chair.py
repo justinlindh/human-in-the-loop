@@ -1,23 +1,64 @@
-'''Office chair: five-star base with casters, gas lift, cushioned seat and backrest.'''
+'''Office chair: a thick seat that rolls down in front, a back that wraps the sitter in a grey shell,
+bent arm posts and a cast five-star base. The game seats people by its seat top (0.43) and back.'''
 import os, sys, math
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
+import numpy as np
+from sculpt import Field, V, ellipsoid, rbox, rot, tube
+from soft import pipe, slab
 
 reset()
+F = Field((-0.33, -0.33, -0.01), (0.33, 0.33, 0.16), 0.0045)
 parts = []
 for i in range(5):
     a = math.radians(90 + i * 72)
-    cx, cy = math.cos(a) * 0.14, math.sin(a) * 0.14
-    parts.append(box(f'arm{i}', (0.28, 0.045, 0.035), (cx, cy, 0.065), 'plastic_charcoal', bevel=0.012, segments=2, rot=(0, 0, a)))
-    parts.append(uvsphere(f'caster{i}', 0.032, (math.cos(a) * 0.27, math.sin(a) * 0.27, 0.032), 'plastic_charcoal', seg=8, rings=5))
-parts.append(cyl('hub', 0.05, 0.05, (0, 0, 0.07), 'plastic_charcoal', verts=16, bevel=0.01))
-parts.append(cyl('lift', 0.022, 0.24, (0, 0, 0.2), 'metal_soft', verts=12, bevel=0.005))
-parts.append(box('seatpan', (0.4, 0.38, 0.03), (0, 0, 0.33), 'plastic_charcoal', bevel=0.01))
-parts.append(box('seat', (0.46, 0.44, 0.08), (0, -0.01, 0.385), 'fabric_slate', bevel=0.035, segments=3))
-parts.append(box('spine', (0.05, 0.03, 0.26), (0, 0.22, 0.44), 'plastic_charcoal', bevel=0.01, rot=(math.radians(-8), 0, 0)))
-parts.append(box('back', (0.44, 0.07, 0.4), (0, 0.25, 0.72), 'fabric_slate', bevel=0.03, segments=3, rot=(math.radians(-8), 0, 0)))
+    c, s = math.cos(a), math.sin(a)
+    F.add(tube([(0, 0, 0.1), (c * 0.13, s * 0.13, 0.086), (c * 0.262, s * 0.262, 0.064)], [0.034, 0.026, 0.019], 0.01), 0.02)
+    parts.append(cyl(f'caster{i}', 0.034, 0.034, (c * 0.262, s * 0.262, 0.034), 'plastic_charcoal', verts=9, bevel=0, rot=(math.pi / 2, 0, a + 0.5)))
+F.add(ellipsoid((0, 0, 0.1), (0.05, 0.05, 0.04)), 0.02)
+parts.append(F.mesh('star', 360, mat('plastic_charcoal')))
+parts.append(cyl('lift', 0.024, 0.2, (0, 0, 0.22), 'plastic_grey', verts=10, bevel=0))
+parts.append(slab('pan', 0.36, 0.34, 0.035, 0.08, (0, 0.0, 0.33), 'plastic_charcoal', bevel=0))
+
+
+def seat(p):
+    q = p - V(0, -0.01, 0.383)
+    lip = np.clip(-q[..., 1] - 0.1, 0, 1)             # the front edge drops away behind the knees
+    dish = 0.35 * np.clip(0.03 - q[..., 0] ** 2 - 0.6 * q[..., 1] ** 2, 0, 1)
+    q = np.stack([q[..., 0], q[..., 1], q[..., 2] + lip ** 2 * 1.4 + dish], axis=-1)
+    return ellipsoid((0, 0, 0), (0.242, 0.232, 0.048), None, 3.2)(q)
+
+
+S = Field((-0.3, -0.3, 0.28), (0.3, 0.28, 0.47), 0.005)
+S.add(seat)
+parts.append(S.mesh('seat', 320, mat('fabric_slate'), soft=1.6))
+
+# The back: a curved sheet cut to a rounded outline, wider at the hips; a shell with the cushion in it.
+TILT, BACK = rot(-9, 0, 0), V(0, 0.262, 0.715)
+
+
+def sheet(thick, y):
+    def f(p):
+        q = (p - BACK) @ TILT
+        return rbox((0, 0, 0), (0.4, thick, 0.4), 0.006)(np.stack([q[..., 0], q[..., 1] - y + 1.15 * q[..., 0] ** 2 - 0.35 * np.clip(q[..., 2] + 0.05, -1, 0) ** 2, q[..., 2]], axis=-1))
+    return f
+
+
+def outline(half_x, half_z, n=3.2):
+    def f(p):
+        q = (p - BACK) @ TILT
+        w = 1 - 0.1 * np.clip(q[..., 2] / 0.21, -1, 1)
+        return (((np.abs(q[..., 0]) / (half_x * w)) ** n + (np.abs(q[..., 2]) / half_z) ** n) ** (1 / n) - 1) * min(half_x, half_z)
+    return f
+
+
+for name, thick, y, half, k, tris, m in (('shell', 0.013, 0.022, (0.232, 0.212), 0.014, 400, 'plastic_grey'), ('cushion', 0.024, -0.008, (0.212, 0.192), 0.034, 340, 'fabric_slate')):
+    B = Field((-0.3, 0.08, 0.42), (0.3, 0.42, 1.0), 0.0052)
+    B.add(sheet(thick, y)).keep(outline(*half), k)
+    parts.append(B.mesh(name, tris, mat(m), soft=1.55))
+parts.append(pipe('spine', [(0, 0.1, 0.335), (0, 0.235, 0.355), (0, 0.292, 0.46), (0, 0.297, 0.64)], [0.024, 0.026, 0.024, 0.017], 'plastic_charcoal', 110))
 for sx in (-1, 1):
-    parts.append(box(f'armpost{sx}', (0.03, 0.03, 0.16), (sx * 0.22, 0.02, 0.47), 'plastic_charcoal', bevel=0.008))
-    parts.append(box(f'armpad{sx}', (0.06, 0.24, 0.03), (sx * 0.22, 0.0, 0.56), 'plastic_charcoal', bevel=0.012))
+    parts.append(pipe(f'post{sx}', [(sx * 0.16, 0.05, 0.338), (sx * 0.246, 0.05, 0.36), (sx * 0.256, 0.04, 0.45), (sx * 0.245, 0.03, 0.55)], [0.017, 0.018, 0.016, 0.014], 'plastic_charcoal', 76))
+    parts.append(slab(f'pad{sx}', 0.062, 0.22, 0.028, 0.028, (sx * 0.24, 0.0, 0.562), 'plastic_charcoal', bevel=0.01))
 join(parts, 'chair')
 export()

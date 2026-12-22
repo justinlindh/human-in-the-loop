@@ -28,7 +28,7 @@
 }
 .hitl .mbtn .ico { font-size: 1.55em; line-height: 1; }
 .hitl .mbtn .lbl { font-size: 0.72em; font-weight: 600; }
-.hitl .mbtn .key { position: absolute; top: 0.2em; right: 0.35em; font-size: 0.68em; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: var(--ink-soft); }
+.hitl .mbtn .key { position: absolute; top: 0.2em; right: 0.35em; font-size: max(12px, 0.72em); font-weight: 700; font-family: var(--font-figures); color: var(--ink-soft); }
 .hitl .mbtn:hover { transform: translateY(-0.15em); background: #fff8ec; }
 .hitl .mbtn.active { background: var(--yellow); box-shadow: inset 0 -0.3em 0 #d98f00; transform: translateY(-0.2em); }
 .hitl .mbtn .badge {

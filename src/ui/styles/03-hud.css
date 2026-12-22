@@ -57,7 +57,7 @@
 .hitl .bar.thick { height: 0.9em; }
 .hitl .bar.brand > i { background: var(--purple); }
 .hitl .bar.ik > i { background: var(--teal); }
-.hitl .bar.debt > i { background: var(--warn); }
+.hitl .bar.debt > i { background: var(--debt); }
 .hitl .bar.debt.hot > i { background: var(--bad); }
 .hitl .bar.ik.low > i { background: var(--bad); }
 

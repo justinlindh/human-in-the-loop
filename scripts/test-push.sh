@@ -42,7 +42,7 @@ if [ -n "$cap" ] && [ "$count" -gt "$cap" ]; then
   # shellcheck disable=SC2086
   spawned="$(node scripts/tools/spawned-tests.mjs $files 2>/dev/null)"
   # shellcheck disable=SC2086
-  picked="$(printf '%s\n' "$reached" "$spawned" | sed '/^$/d' | grep -v '\.full\.test\.js$' | sort -u | node scripts/tools/rank-related.mjs --cap "$cap" --changed $files)"
+  picked="$(printf '%s\n' "$reached" "$spawned" | sed '/^$/d' | grep -v '\.full\.test\.js$' | grep -vx 'tests/sim/balance.test.js' | sort -u | node scripts/tools/rank-related.mjs --cap "$cap" --changed $files)"
   # An empty pick would make vitest run every test: fall back to the first N reached.
   [ -n "$picked" ] || picked="$(head -n "$cap" <<<"$reached")"
   echo "test-push: CAPPED: the changes reach $count test files; running the $cap most relevant (nearest by import), $((count - cap)) not run before merge (the release runs the full suite)"

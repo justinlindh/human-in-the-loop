@@ -69,6 +69,20 @@ one 'a green gate keeps no step logs' "$PASS" "$CLEAN" '' 'state=success'
 compgen -G "$case_root/main-guard/*-steps" >/dev/null && { echo "FAIL a green gate should remove its step logs"; fails=$((fails + 1)); }
 one 'a new violation outside seeded games makes main red' "$PASS" "$NEW_MOCK" '' 'state=failure|description=Red: sweep|--label main-red'
 one 'a seed-only violation leaves main green and opens a sweep-finding issue' "$PASS" "$NEW_SEED" '' 'state=success|--label sweep-finding|!--label main-red --body'
+one 'a row seen only in an indexed moment and a seeded game is a finding too' "$PASS" "$(report new '["event:printer_jam:s1","seed:1:w303"]')" '' 'state=success|--label sweep-finding|!--label main-red --body'
+# The guard reads the report as the sweep writes it: rows judged and listed by the sweep's own code,
+# exiting 1 when any is new, as a strict run does.
+cat >"$tmp/strict.mjs" <<JS
+import { writeFileSync } from 'node:fs';
+import { judge, reportRows } from '$REPO/blender/checks/sweep-plan.js';
+const rows = JSON.parse(process.argv[2]).map(([key, state]) => ({ key, value: 0.1, states: [state] }));
+const judged = judge(rows, [{ key: 'known', worst: 0.1 }], true);
+writeFileSync(process.env.OUT + '/report.json', JSON.stringify({ violations: reportRows(rows, judged) }));
+process.exit(judged.fresh.length ? 1 : 0);
+JS
+swept() { echo "node '$tmp/strict.mjs' '$1'"; }
+one 'the sweep'"'"'s seed-only rows leave main green' "$PASS" "$(swept '[["known","mock:hq"],["fresh","seed:1:w303"]]')" '' 'state=success|--label sweep-finding|!--label main-red --body'
+one 'the sweep'"'"'s new row in a mock makes main red' "$PASS" "$(swept '[["fresh","mock:hq"],["other","seed:1:w303"]]')" '' 'state=failure|description=Red: sweep|--label main-red'
 one 'a clean sweep closes the open sweep-finding issue' "$PASS" "$CLEAN" 'sweep-finding 52' 'state=success|issue close 52'
 one 'a clean sweep leaves a hand-filed sweep-finding issue open' "$PASS" "$CLEAN" 'sweep-finding 53 hand' 'state=success|!issue close 53'
 one 'a clean sweep closes only its own sweep-finding issue' "$PASS" "$CLEAN" 'sweep-finding 53 hand;sweep-finding 52' 'state=success|issue close 52|!issue close 53'

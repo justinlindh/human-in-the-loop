@@ -34,7 +34,7 @@
 .hitl .pk-row .pk-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hitl .pk-row .pk-top .role { font-size: 0.72em; }
 .hitl .pk-row .pk-sub { font-size: 0.78em; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hitl .pk-row .pk-stat { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; font-size: 0.82em; color: var(--ink-soft); flex: none; }
+.hitl .pk-row .pk-stat { font-family: var(--font-figures); font-variant-numeric: tabular-nums; font-size: 0.86em; color: var(--ink-soft); flex: none; }
 .hitl .pk-row .pk-tag { flex: none; font-size: 0.7em; font-weight: 700; border-radius: 1em; padding: 0.1em 0.55em; border: 0.12em solid var(--ink); }
 .hitl .pk-row .pk-tag.busy { background: #ffe1c2; }
 .hitl .pk-row .pk-tag.free { background: #c9f0dc; }

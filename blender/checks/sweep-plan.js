@@ -47,6 +47,29 @@ export const personSides = (a, b) => [`person(${meeting(a)})`, `person(${meeting
 // A violation of an accepted key that got clearly worse than its accepted depth counts as new.
 export const isWorse = (value, worst) => worst !== undefined && value > worst * 1.25 + 0.005;
 
+// Indexed moments come from seeded games too, so they count as seed findings.
+export const seedOnly = (v) => v.states.every((s) => s.startsWith('seed:') || s.startsWith('event:'));
+
+// A run's violations against the accepted ones (`ref`, {key, worst}): `fresh` are the new or clearly worse
+// ones that fail it. Unless `strict`, one seen only in seeded games is `advisory` instead.
+export function judge(violations, ref, strict) {
+  const worst = new Map(ref.map((b) => [b.key, b.worst]));
+  const fresh = [], advisory = [];
+  for (const v of violations) {
+    if (!worst.has(v.key) || isWorse(v.value, worst.get(v.key))) (strict || !seedOnly(v) ? fresh : advisory).push(v);
+  }
+  return { fresh, advisory };
+}
+
+// report.json's rows: the run's violations without their crops, each with its status (`new`, `advisory`
+// or `baseline`). Every check measures render output, so art owns what it finds.
+export function reportRows(violations, { fresh, advisory }) {
+  return violations.map((v) => {
+    const { crop, ...row } = v;
+    return { ...row, status: fresh.includes(v) ? 'new' : advisory.includes(v) ? 'advisory' : 'baseline', owner: 'art' };
+  });
+}
+
 // The page parameters that dress a browser scene in a run's `--packs` from its first frame. `eras` loads the era
 // models with the rest, so a scene stepped without waiting for them is built.
 export const packsQuery = (packs) => (packs ? `&packs=${packs.join(',')}&eras` : '');

@@ -30,7 +30,7 @@ describe('an interrupted sweep', () => {
 // work: during `git worktree add`, and during the file copies after it.
 describe('a sweep --against interrupted while its control checkout is made', () => {
   const SWEEP = ['blender/checks/sweep.mjs', '--against', 'HEAD', '--mocks', 'garage', '--seeds', 'none', '--no-screen'];
-  const processes = () => execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' }).split('\n').map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], args: m[2] }));
+  const processes = () => execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n').map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], args: m[2] }));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // Runs the sweep with a scratch directory of its own and checks that, once it has ended, nothing is left of
