@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runBot, BOTS } from '../../src/sim/bots.js';
+import { runBot, STRATEGIES } from '../../src/sim/bots.js';
 import { B } from '../../src/sim/balance.js';
 
 const seeds = Array.from({ length: 200 }, (_, i) => i + 1);
@@ -7,9 +7,6 @@ const seeds = Array.from({ length: 200 }, (_, i) => i + 1);
 // design, and the early chapters' market stays at its 2019 size, so it gets a lower floor; it also leans on
 // the free health and output its Yak prompt answers give, which come once or twice a year per template.
 const floors = { recklessHumans: { bust: 165, recovery: 140 } };
-// follower and trusting play whatever the interface offers, to test the offers, so these floors don't apply.
-const STRATEGIES = Object.keys(BOTS).filter((bot) => bot !== 'follower' && bot !== 'trusting');
-
 describe('dot-com founding runway', () => {
   it.each(STRATEGIES)('%s can launch and reach the bust and recovery', (bot) => {
     const runs = seeds.map((seed) => runBot(bot, seed, B.dotcom.weeks + 1, { founding: { startEra: 'dotcom' } }));

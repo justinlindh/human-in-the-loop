@@ -25,6 +25,7 @@ import { readFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { touchedSpecs } from './stage-touched.js';
+import { retryCrash } from '../../scripts/studio/crash-retry.mjs';
 
 const args = process.argv.slice(2);
 const BROWSER = args.includes('--browser');
@@ -611,7 +612,7 @@ const stageArgs = ({ moment, scenario, view }) => {
 // One engine process per scenario and view; a crash or a thrown error is a page error of that task.
 const hosts = new Set();
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { for (const p of hosts) p.kill('SIGTERM'); process.exit(143); });
-const onEngine = (task) => new Promise((resolve) => {
+const runHost = (task) => new Promise((resolve) => {
   const p = fork(fileURLToPath(new URL('../../scripts/studio/stage-host.mjs', import.meta.url)), [], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'], ...(TRACK_LOADS ? { execArgv: [...process.execArgv, '--import', LOAD_LOG_HOOK], env: { ...process.env, HITL_LOAD_TRACK: '1' } } : {}) });
   hosts.add(p);
   let got = null, err = '';
@@ -619,11 +620,13 @@ const onEngine = (task) => new Promise((resolve) => {
   p.on('message', (m) => { got = m; for (const f of m.loaded ?? []) loadedByHosts.add(f); });
   p.on('exit', (code, signal) => {
     hosts.delete(p);
-    if (got?.ok) resolve({ res: got.res, errors: got.errors });
-    else resolve({ res: { actors: [], samples: [], spots: {} }, errors: [got?.error ?? `stage host exited ${code ?? signal}: ${err.trim().split('\n').slice(-3).join(' | ')}`] });
+    const error = got?.error ?? `stage host exited ${code ?? signal}: ${err.trim().split('\n').slice(-3).join(' | ')}`;
+    const result = got?.ok ? { res: got.res, errors: got.errors } : { res: { actors: [], samples: [], spots: {} }, errors: [error] };
+    resolve({ replied: !!got, signal, error, result });
   });
   p.send({ query: SCENARIOS[task.scenario].query, era: SCENARIOS[task.scenario].era ?? null, args: stageArgs(task) });
 });
+const onEngine = (task) => retryCrash(() => runHost(task), `stage: ${task.scenario}`);
 let next = 0;
 await Promise.all(Array.from({ length: Math.min(JOBS, tasks.length) }, async (_, slot) => {
   while (next < tasks.length) {

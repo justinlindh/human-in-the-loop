@@ -3,6 +3,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { toolTmp } from '../../scripts/tools/tmp.mjs';
 import { spawnAsync } from './spawn-async.js';
+import { EventEmitter } from 'node:events';
+import { runCases } from '../../scripts/studio/page-host.mjs';
 import { join, resolve } from 'node:path';
 
 const HOST = resolve(__dirname, '../../scripts/studio/page-host.mjs');
@@ -75,4 +77,42 @@ describe.concurrent('studio page host', () => {
     for (let i = 0; i < 60 && running.some(alive); i++) await new Promise((r) => setTimeout(r, 50));
     expect(running.filter(alive)).toEqual([]);
   }, 60000);
+
+  // Stand-ins for case processes: a real crash would leave a core dump on every run.
+  const fakeCases = async (ends) => {
+    let started = 0;
+    const warned = [];
+    const start = () => {
+      const end = ends[started++];
+      const p = new EventEmitter();
+      p.stderr = new EventEmitter();
+      p.kill = () => {};
+      p.send = () => queueMicrotask(() => {
+        if (end.reply) p.emit('message', end.reply);
+        p.emit('exit', end.signal ? null : end.code ?? 0, end.signal ?? null);
+      });
+      return p;
+    };
+    const [result] = await runCases([{ fn: 'measure' }], { jobs: 1, start, warn: (line) => warned.push(line) });
+    return { result, started, warned };
+  };
+
+  it('runs a crashed case once more and says so', async () => {
+    const { result, started, warned } = await fakeCases([{ signal: 'SIGABRT' }, { reply: { value: 7 } }]);
+    expect(result).toEqual({ value: 7 });
+    expect(started).toBe(2);
+    expect(warned).toEqual(['page-host: case 0 (measure) crashed, running it once more: case process exited SIGABRT']);
+  });
+
+  it('reports a case that crashes twice, and retries no other failure', async () => {
+    const twice = await fakeCases([{ signal: 'SIGSEGV' }, { signal: 'SIGABRT' }, { reply: { value: 7 } }]);
+    expect(twice.started).toBe(2);
+    expect(twice.result.error).toBe('case process exited SIGABRT');
+    for (const end of [{ reply: { error: 'wrong' } }, { code: 1 }, { signal: 'SIGKILL' }, { signal: 'SIGTERM' }]) {
+      const once = await fakeCases([end, { reply: { value: 7 } }]);
+      expect(once.started, JSON.stringify(end)).toBe(1);
+      expect(once.warned).toEqual([]);
+      expect(once.result.error).toBeDefined();
+    }
+  });
 });
