@@ -3,7 +3,7 @@ import { PALETTE as P } from './palette.js';
 import { mat, color, glow, glass, paletteMaterial, setGlowBase } from './materials.js';
 import { dressNoc, nocObstacles } from './noc.js';
 import { ROLE_COLORS } from './palette.js';
-import { roundedBox, roundedCylinder, mesh, mergeStatic, batchMeshes } from './prims.js';
+import { roundedBox, roundedCylinder, roundedSheet, mesh, mergeStatic, batchMeshes } from './prims.js';
 import { getModel, hasModel, itemModelName } from './models.js';
 import { stageLayout, createNav, placedTransform, footprint, tileCenter } from './layout.js';
 import { carpetTexture } from './carpet.js';
@@ -388,7 +388,7 @@ function deskSet(i, stageIdx, screens, era, freeChair = false, artEra = era) {
     deskEra(onTop, i, era, laptop);
   }
   // Team mat under the whole set, tinted by whoever sits here (hidden until someone does).
-  const rug = mesh(roundedBox(0.92, 0.012, 1.9, 0.006, 1), mat('laminate'), 0, 0.008, 0, { cast: false });
+  const rug = mesh(roundedSheet(0.92, 1.9), mat('laminate'), 0, 0.014, 0, { cast: false });
   rug.userData.dynamic = true;
   rug.userData.batch = true;
   rug.userData.noAO = true;
