@@ -22,11 +22,35 @@ export const POOL = 6;
 // Wider than this (width over height) reads as a strip or a row of frames, not one scene.
 export const WIDE = 2.2;
 
-// A picture's width over height, from ffprobe; null when it can't be read.
-export function aspect(file) {
+// A picture's [width, height], from ffprobe; null when it can't be read.
+function dimensions(file) {
   const r = run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file]);
   const [w, h] = String(r.stdout ?? '').trim().split(',').map(Number);
-  return w > 0 && h > 0 ? w / h : null;
+  return w > 0 && h > 0 ? [w, h] : null;
+}
+export function aspect(file) {
+  const [w, h] = dimensions(file) ?? [];
+  return w ? w / h : null;
+}
+
+// Whether a picture sits in a flat near-white margin on all four sides, as a labelled crop or a contact
+// sheet (scripts/sheet.sh, media-sheet) does and a capture of the game does not. False when it can't be
+// read. A compressed white stays at or above MARGIN_WHITE; the interface's cream panels do not reach it.
+export const MARGIN_WHITE = 244;
+export function margined(file) {
+  const [w, h] = dimensions(file) ?? [];
+  if (!(w >= 8 && h >= 8)) return false;
+  const r = spawnSync('nice', ['-n', '10', 'timeout', '120', 'ffmpeg', '-v', 'error', '-i', file, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 28 });
+  if (r.status !== 0 || r.stdout.length < w * h * 3) return false;
+  const px = r.stdout;
+  const white = (x, y) => { const i = (y * w + x) * 3; return Math.min(px[i], px[i + 1], px[i + 2]) >= MARGIN_WHITE; };
+  // The outermost two lines of one side, nearly all white.
+  const flat = (length, at) => {
+    let n = 0;
+    for (let i = 0; i < length; i++) for (let d = 0; d < 2; d++) n += white(...at(i, d)) ? 1 : 0;
+    return n >= length * 2 * 0.99;
+  };
+  return flat(w, (i, d) => [i, d]) && flat(w, (i, d) => [i, h - 1 - d]) && flat(h, (i, d) => [d, i]) && flat(h, (i, d) => [w - 1 - d, i]);
 }
 
 // Lower is better: a before/main shot, a contact strip or side-by-side pair (a high-low quality pair too)

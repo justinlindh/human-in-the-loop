@@ -8,7 +8,9 @@
 //
 // A PR is player-visible when its Conventional Commits type is in --types (default feat, fix) and its
 // scope is in --scopes (default art, ui, sim, audio, pacing), or when it touched docs/features/ at
-// all (so a capture PR counts only when it changed a feature entry). Every other PR is listed under
+// all (so a capture PR counts only when it changed a feature entry). Either way it must change
+// something a player runs (src/ but not tests, public/, index.html), so a PR that only writes about or
+// records a feature does not report it again. Every other PR is listed under
 // `skipped` with the reason, so nothing is lost silently. Days follow --tz (default the machine's
 // zone); --since-first starts at 2026-09-23 and ends today. The docs/features entries come from the
 // PR's merge commit against its first parent, so they are what the PR changed on main. The run starts
@@ -63,11 +65,16 @@ export function parseTitle(title) {
   return m ? { type: m[1], scope: m[2] ?? null, breaking: !!m[3] } : null;
 }
 
-// Whether a PR is player-visible, and why or why not.
-export function classify({ title, touchesFeatures }, { scopes = DEFAULT_SCOPES, types = DEFAULT_TYPES } = {}) {
+// Whether any of these paths is part of the game a player runs. Docs, tooling, capture and media
+// scripts, checks and tests are not.
+export const playerRuns = (files) => files.some((f) => (f.startsWith('src/') || f.startsWith('public/') || f === 'index.html') && !/\.test\.[cm]?js$/.test(f));
+
+// Whether a PR is player-visible, and why or why not. `runs` is false for a PR known to change nothing
+// a player runs, whatever its title says or which feature entries it wrote.
+export function classify({ title, touchesFeatures, runs = true }, { scopes = DEFAULT_SCOPES, types = DEFAULT_TYPES } = {}) {
   const t = parseTitle(title);
-  if (t && types.includes(t.type) && t.scope && scopes.includes(t.scope)) return { visible: true, reason: `${t.type}(${t.scope})` };
-  if (touchesFeatures) return { visible: true, reason: 'docs/features' };
+  const why = t && types.includes(t.type) && t.scope && scopes.includes(t.scope) ? `${t.type}(${t.scope})` : touchesFeatures ? 'docs/features' : null;
+  if (why) return runs ? { visible: true, reason: why } : { visible: false, reason: 'nothing a player runs' };
   if (!t) return { visible: false, reason: 'not a Conventional Commits title' };
   if (!types.includes(t.type)) return { visible: false, reason: `type ${t.type}` };
   return { visible: false, reason: t.scope ? `scope ${t.scope}` : 'no scope' };
@@ -244,6 +251,9 @@ export function featuresDiff(oid, { git = defaultGit } = {}) {
   return git(['diff', '--no-color', '-U0', `${oid}^1`, oid, '--', 'docs/features']);
 }
 
+// The paths one merged PR changed (its merge commit against the first parent), for a commit known here.
+const mergedFiles = (oid, { git = defaultGit } = {}) => (git(['diff', '--name-only', `${oid}^1`, oid]) ?? '').split('\n').filter(Boolean);
+
 // Which lane's player-facing code a path belongs to; null for tooling, tests, docs and the rest.
 const AREAS = [['art', ['src/render/', 'blender/', 'public/models/']], ['ui', ['src/ui/', 'public/icons/']], ['sim', ['src/sim/', 'src/data/', 'src/save/']], ['audio', ['src/audio/', 'public/audio/']], ['docs/features', ['docs/features/']]];
 export const areasOf = (files) => [...new Set(files.flatMap((f) => AREAS.filter(([, ps]) => ps.some((p) => f.startsWith(p))).map(([a]) => a)))];
@@ -282,7 +292,8 @@ export function build({ from, to }, opts = {}) {
     const oid = pr.mergeCommit?.oid;
     const diff = featuresDiff(oid, { git });
     const touchesFeatures = !!diff && diff.trim().length > 0;
-    const c = classify({ title: pr.title, touchesFeatures }, { scopes, types });
+    // A commit unknown here has no file list, so its PR is taken as changing the game.
+    const c = classify({ title: pr.title, touchesFeatures, runs: diff === null || playerRuns(mergedFiles(oid, { git })) }, { scopes, types });
     if (!c.visible) { day.skipped.push({ number: pr.number, title: pr.title, reason: c.reason }); continue; }
     const t = parseTitle(pr.title);
     day.prs.push({
