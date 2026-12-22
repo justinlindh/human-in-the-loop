@@ -223,35 +223,6 @@ def trailing_plant(p, x, y, z, s=1.0, seed=2):
     return place(parts, x, y, 0)
 
 
-def espresso_machine(p, x, y, z, s=1.0, body='plastic_charcoal', groups=1, led='coffee_led'):
-    W = 0.34 * s * (1 + 0.45 * (groups - 1))
-    parts = [
-        box(f'{p}m_body', (W, 0.32 * s, 0.44 * s), (0, 0.05 * s, z + 0.22 * s), body, bevel=0.035 * s),
-        box(f'{p}m_face', (W - 0.04 * s, 0.02 * s, 0.18 * s), (0, -0.115 * s, z + 0.33 * s), 'metal_soft', bevel=0.012 * s),
-        box(f'{p}m_hood', (W, 0.2 * s, 0.05 * s), (0, -0.12 * s, z + 0.4 * s), body, bevel=0.02 * s),
-        box(f'{p}m_tray', (W - 0.06 * s, 0.14 * s, 0.03 * s), (0, -0.16 * s, z + 0.015 * s), 'metal_soft', bevel=0.01 * s),
-    ]
-    for g in range(groups):
-        gx = (g - (groups - 1) / 2) * 0.2 * s
-        parts.append(cyl(f'{p}m_group{g}', 0.04 * s, 0.05 * s, (gx, -0.17 * s, z + 0.35 * s), 'metal_soft', verts=16, bevel=0.008))
-        parts.append(box(f'{p}m_handle{g}', (0.02 * s, 0.12 * s, 0.02 * s), (gx, -0.26 * s, z + 0.34 * s), 'plastic_charcoal', bevel=0.008))
-        parts += mug(f'{p}m_cup{g}', gx, -0.16 * s, z + 0.03 * s)
-    parts.append(cyl(f'{p}m_knob', 0.022 * s, 0.02 * s, (W / 2 - 0.07 * s, -0.13 * s, z + 0.33 * s), 'plastic_charcoal', verts=12, bevel=0.005, rot=(math.pi / 2, 0, 0)))
-    place(parts, x, y, 0)
-    if led:
-        l = box(led, (0.025, 0.01, 0.025), (-W / 2 + 0.07 * s, -0.128 * s, z + 0.36 * s), 'led_amber', bevel=0)
-        place([l], x, y, 0)
-    return parts
-
-
-def grinder(p, x, y, z, s=1.0, body='plastic_charcoal'):
-    parts = [
-        box(f'{p}g_base', (0.14 * s, 0.2 * s, 0.26 * s), (0, 0, z + 0.13 * s), body, bevel=0.025 * s),
-        lathe(f'{p}g_hopper', [(0.001, 0.26 * s), (0.04 * s, 0.26 * s), (0.07 * s, 0.4 * s), (0.07 * s, 0.42 * s), (0.001, 0.42 * s)], (0, 0, z), 'glass_frame', steps=12),
-    ]
-    return place(parts, x, y, 0)
-
-
 def counter(p, x=0, y=0, rz=0, W=0.95, D=0.56, H=0.82, body='laminate', top='wood_honey', doors=2):
     parts = [
         box(f'{p}cabinet', (W, D - 0.04, H - 0.06), (0, 0.02, 0.04 + (H - 0.06) / 2), body, bevel=0.02),

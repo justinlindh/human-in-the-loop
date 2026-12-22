@@ -630,11 +630,11 @@ describe('attention clock', () => {
     expect(at(4, 'emergency').length).toBe(2);
   });
 
-  it('spaces an emergency that follows another by its share of the fast gap, at any speed', () => {
-    for (const speed of [1, 2]) {
+  it('spaces an emergency that follows another by its share of the fast gap at 1x, and all of it faster', () => {
+    for (const [speed, share] of [[1, B.attention.emergencyGapShare], [2, 1]]) {
       const att = createAttention(B.attention);
       const { opened } = drive(att, 400, [ask('a', 'emergency'), ask('b', 'emergency'), ask('c', 'emergency')], { speed, expiry: false });
-      const gap = B.attention.emergencyGapShare * B.attention.gapFast;
+      const gap = share * B.attention.gapFast;
       expect(opened.map((o) => o[1])).toEqual(['a', 'b', 'c']);
       expect(opened[1][0] - opened[0][0]).toBe(gap);
       expect(opened[2][0] - opened[1][0]).toBe(gap);
@@ -748,6 +748,251 @@ describe('attention clock', () => {
     drive(att, 101, []);
     expect(att.momentReady()).toBe(true);
     expect(att.momentCap).toBe(25);
+  });
+});
+
+describe('big questions at 2x and 4x', () => {
+  const clock = (over = {}) => createAttention({ gap: 90, gapFast: 150, watchWindow: 1e9, needsAnswer: (a) => !!a.big, ...over });
+  const ask = (id, extra = {}) => ({ id, priority: 'normal', attackId: null, rush: false, ...extra });
+  const big = (id) => ask(id, { big: true });
+  const until = (att, asks, opts = {}, limit = 900) => {
+    for (let i = 1; i <= limit; i++) {
+      const { present } = att.tick(1, { asks, expiry: false, ...opts });
+      if (present) return [i, present];
+    }
+    return null;
+  };
+  const card = (att) => { att.tick(1, { modal: true, running: false }); att.tick(0, { running: false }); };
+  // One everyday ask presented and its card closed.
+  const after = (speed, over) => {
+    const att = clock(over);
+    expect(until(att, [ask('a')], { speed })).toEqual([1, 'a']);
+    card(att);
+    return att;
+  };
+
+  it('puts a big one ahead of everyday ones, and behind an emergency', () => {
+    expect(until(clock(), [ask('a'), big('b')], { speed: 2 })).toEqual([1, 'b']);
+    expect(until(clock(), [big('b'), ask('e', { priority: 'emergency' })], { speed: 2 })).toEqual([1, 'e']);
+  });
+
+  it('opens it after the 1x gap, and makes the next everyday one wait as much longer', () => {
+    for (const speed of [2, 4]) {
+      const att = after(speed);
+      expect(until(att, [big('b'), ask('n')], { speed })).toEqual([90, 'b']);
+      card(att);
+      // The 150 s fast gap and the 60 s the big one came early.
+      expect(until(att, [ask('n')], { speed })).toEqual([210, 'n']);
+      card(att);
+      expect(until(att, [ask('m')], { speed })).toEqual([150, 'm']);
+    }
+  });
+
+  it('adds up early big ones to the cap and no further', () => {
+    const att = after(2);
+    for (const id of ['b1', 'b2', 'b3']) {
+      expect(until(att, [big(id)], { speed: 2 })).toEqual([90, id]);
+      card(att);
+    }
+    expect(until(att, [ask('n')], { speed: 2 })).toEqual([300, 'n']);
+  });
+
+  it('skips the watching stretch a window keeps at its end', () => {
+    const att = after(2, { watchWindow: 200, watchStretch: 180 });
+    expect(until(att, [big('b')], { speed: 2 })).toEqual([90, 'b']);
+  });
+
+  it('still waits behind an open ask', () => {
+    expect(until(clock(), [big('b')], { speed: 2, askOpen: true }, 300)).toBeNull();
+  });
+
+  it('changes nothing at 1x', () => {
+    const att = after(1);
+    expect(until(att, [ask('n'), big('b')])).toEqual([90, 'n']);
+  });
+});
+
+describe('emergencies spaced out, and what follows a card', () => {
+  const clock = () => createAttention({ gap: 90, gapFast: 150, emergencyGapShare: 0.5, watchWindow: 1e9 });
+  const sos = (id, extra = {}) => ({ id, priority: 'emergency', attackId: null, rush: false, ...extra });
+  // Ticks a second at a time until an ask opens; the seconds it took and which.
+  const until = (att, asks, opts = {}, limit = 600) => {
+    for (let i = 1; i <= limit; i++) {
+      const { present } = att.tick(1, { asks, expiry: false, ...opts });
+      if (present) return [i, present];
+    }
+    return null;
+  };
+  // A card opens over the ask just presented, and the player closes it.
+  const card = (att) => { att.tick(1, { modal: true, running: false }); att.tick(0, { running: false }); };
+  const opened = (first, opts) => {
+    const att = clock();
+    expect(until(att, [first], opts)).toEqual([1, first.id]);
+    card(att);
+    return att;
+  };
+
+  it('spaces emergencies by its share of the fast gap at 1x and all of it at 2x and 4x', () => {
+    for (const [speed, wait] of [[1, 75], [2, 150], [4, 150]]) {
+      const att = opened(sos('a'), { speed });
+      // The card's own second is not play.
+      expect(until(att, [sos('b')], { speed })).toEqual([wait, 'b']);
+    }
+  });
+
+  it('opens the second card of one attack 5 s after the first closes, past the gap and the quiet', () => {
+    const att = opened(sos('a', { attackId: 'x' }), { speed: 2 });
+    expect(until(att, [sos('b', { attackId: 'x', priority: 'normal' })], { speed: 2 })).toEqual([5, 'b']);
+  });
+
+  it('opens a rush ask 5 s after any card closes, ahead of everything waiting', () => {
+    const att = opened(sos('a'));
+    expect(until(att, [sos('b'), { id: 'n', priority: 'normal' }, sos('r', { rush: true, priority: 'normal' })])).toEqual([5, 'r']);
+  });
+
+  it('puts the same attack ahead of a rush ask, and the rush ask right after it', () => {
+    const att = opened(sos('a', { attackId: 'x' }));
+    const rest = [sos('r', { rush: true }), sos('same', { attackId: 'x' })];
+    expect(until(att, rest)).toEqual([5, 'same']);
+    card(att);
+    expect(until(att, rest.slice(0, 1))).toEqual([5, 'r']);
+  });
+
+  it('lets a rescue card go before its own attack, which then follows it', () => {
+    const att = opened(sos('a'));
+    const rescue = sos('r', { rush: true, attackId: 'y' });
+    const attack = sos('b', { attackId: 'y' });
+    expect(until(att, [attack, rescue])).toEqual([5, 'r']);
+    card(att);
+    expect(until(att, [attack])).toEqual([5, 'b']);
+  });
+
+  it('counts the gap to the next ask from the second card of an attack', () => {
+    const att = opened(sos('a', { attackId: 'x' }), { speed: 2 });
+    until(att, [sos('b', { attackId: 'x' })], { speed: 2 });
+    card(att);
+    expect(until(att, [sos('c')], { speed: 2 })).toEqual([150, 'c']);
+  });
+
+  it('knows the last attack from the save after a load', () => {
+    const att = clock();
+    expect(until(att, [sos('b', { attackId: 'x', priority: 'normal' })], { savedAttack: 'x', askOpen: true })).toEqual([1, 'b']);
+  });
+
+  it('keeps a follow-up waiting while a card is up', () => {
+    const att = opened(sos('a'));
+    expect(until(att, [sos('r', { rush: true })], { modal: true }, 30)).toBeNull();
+  });
+
+  it('keeps a rescue card that comes due behind a panel until the breath after it closes', () => {
+    for (const [priority, wait] of [['emergency', 3], ['normal', 5]]) {
+      const att = opened(sos('a'));
+      const rescue = [sos('r', { rush: true, priority })];
+      expect(until(att, rescue, { panel: true }, 60)).toBeNull();
+      expect(until(att, rescue)).toEqual([wait, 'r']);
+    }
+  });
+});
+
+// main.js passes speed 0 while the player has paused, with `running` still true under either interface.
+describe('a question and a paused game', () => {
+  const tick = (att, n, opts) => {
+    const out = { opened: [], expired: [] };
+    for (let i = 1; i <= n; i++) {
+      const res = att.tick(1, opts);
+      if (res.present) out.opened.push([i, res.present]);
+      out.expired.push(...res.expire);
+    }
+    return out;
+  };
+
+  it('opens nothing while paused, an emergency included, and no wait runs', () => {
+    for (const priority of ['normal', 'emergency']) {
+      const att = createAttention();
+      expect(tick(att, 400, { asks: [{ id: 'a', priority }], speed: 0 })).toEqual({ opened: [], expired: [] });
+      expect(tick(att, 1, { asks: [{ id: 'a', priority }] }).opened).toEqual([[1, 'a']]);
+    }
+  });
+
+  it('keeps what is left of the breath after a panel for when play resumes', () => {
+    const att = createAttention();
+    const asks = [{ id: 'a', priority: 'normal' }];
+    tick(att, 1, { asks, panel: true });
+    expect(tick(att, 2, { asks }).opened).toEqual([]);
+    expect(tick(att, 60, { asks, speed: 0 }).opened).toEqual([]);
+    expect(tick(att, 3, { asks }).opened).toEqual([[3, 'a']]);
+  });
+
+  it('keeps the quiet after a card for when play resumes', () => {
+    const att = createAttention();
+    const asks = [{ id: 'a', priority: 'normal' }];
+    att.tick(1, { modal: true, running: false });
+    expect(tick(att, 100, { asks, speed: 0 }).opened).toEqual([]);
+    expect(tick(att, 45, { asks }).opened).toEqual([[45, 'a']]);
+  });
+});
+
+describe('a question and an open panel', () => {
+  const secs = (att, n, opts) => {
+    const opened = [];
+    const expired = [];
+    for (let i = 1; i <= n; i++) {
+      const out = att.tick(1, opts);
+      if (out.present) opened.push([i, out.present]);
+      expired.push(...out.expire);
+    }
+    return { opened, expired };
+  };
+  const emergency = [{ id: 'fire', priority: 'emergency' }];
+  const normal = [{ id: 'a', priority: 'normal' }];
+
+  // "Pause in menus" off: the clock runs while the panel is open.
+  it('holds a question and its timer while a panel is open over a running clock', () => {
+    const att = createAttention();
+    const under = secs(att, 400, { asks: normal, panel: true });
+    expect(under).toEqual({ opened: [], expired: [] });
+    const after = secs(att, 10, { asks: normal });
+    expect(after.opened).toEqual([[5, 'a']]);
+  });
+
+  it('starts the breath again when another panel opens', () => {
+    const att = createAttention();
+    secs(att, 10, { asks: normal, panel: true });
+    expect(secs(att, 4, { asks: normal }).opened).toEqual([]);
+    secs(att, 1, { asks: normal, panel: true });
+    expect(secs(att, 10, { asks: normal }).opened).toEqual([[5, 'a']]);
+  });
+
+  it('counts the breath in real seconds at any speed, and only while the clock runs', () => {
+    const att = createAttention();
+    secs(att, 10, { asks: normal, panel: true });
+    expect(secs(att, 60, { asks: normal, running: false }).opened).toEqual([]);
+    expect(secs(att, 10, { asks: normal, speed: 4, realTime: false }).opened[0]).toEqual([5, 'a']);
+  });
+
+  it('holds the timer through the breath, so a question cannot expire unseen', () => {
+    const att = createAttention({ expiry: 2 });
+    secs(att, 10, { asks: normal, panel: true });
+    expect(secs(att, 4, { asks: normal })).toEqual({ opened: [], expired: [] });
+  });
+
+  // "Pause in menus" on: the panel stops the clock, and the question is due as it closes.
+  it('takes a breath before a question that is due as the panel closes', () => {
+    const att = createAttention();
+    expect(secs(att, 60, { asks: normal, panel: true, running: false }).opened).toEqual([]);
+    expect(secs(att, 10, { asks: normal }).opened).toEqual([[5, 'a']]);
+  });
+
+  it('makes an emergency wait the same way, with the setting on or off', () => {
+    for (const running of [true, false]) {
+      const att = createAttention();
+      expect(secs(att, 60, { asks: emergency, panel: true, running }).opened).toEqual([]);
+      expect(secs(att, 10, { asks: emergency }).opened[0]).toEqual([3, 'fire']);
+    }
+  });
+
+  it('adds no wait when no panel was open', () => {
+    expect(secs(createAttention(), 1, { asks: emergency }).opened).toEqual([[1, 'fire']]);
   });
 });
 

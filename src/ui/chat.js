@@ -94,6 +94,8 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     const hgt = Math.max(MIN_H, Math.min(MAX_H, height ?? sz.h));
     if (sz.w) layerEl().style.setProperty('--yak-w', `${sz.w}em`); else layerEl().style.removeProperty('--yak-w');
     el.style.setProperty('--yak-h', `${hgt}em`);
+    // The height nobody chose, which a short window may cut down.
+    toggleClass(el, 'ydef', size === 'small' && height === null);
     sizeBtns.forEach((b, i) => toggleClass(b, 'on', Object.keys(SIZES)[i] === size && height === null));
   }
   function setSize(k, hgt) {

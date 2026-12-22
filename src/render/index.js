@@ -4,19 +4,21 @@ import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { createSceneGraph } from './scene.js';
 import { createCameraRig } from './camera.js';
 import { createLighting, createBackdrop } from './lighting.js';
+import { createReflections } from './reflections.js';
+import { loadSurfaces } from './surfaces.js';
 import { createPost } from './post.js';
 import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
 import { createFly } from './fly.js';
 import { createFirstPerson } from './firstperson.js';
 import { setRingsShown, setFaceMorphs } from './character.js';
-import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard } from './debug.js';
+import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard, buildCrowdBoard } from './debug.js';
 import { setGlowScale, mat } from './materials.js';
 import { loadModels, hasModel, useLightKit, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
 import { setRigEnabled } from './rig.js';
 import { createScreens } from './screens.js';
 import { createOffice } from './office.js';
 import { createProps } from './props.js';
-import { createSurroundings } from './surroundings.js';
+import { createSurroundings, groundY } from './surroundings.js';
 import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive } from './era-art.js';
 import { wardrobeEra } from './wardrobe.js';
 import { isSoftwareRenderer } from '../quality.js';
@@ -24,7 +26,9 @@ import { createProbe } from './probe.js';
 import { createLabels } from './labels.js';
 import { createFx } from './fx.js';
 import { createLoops } from './loops.js';
+import { createLoose } from './loose.js';
 import { createStaffSync } from './sync.js';
+import { setTrailing } from './trail.js';
 import { reseed, reset as resetRand } from './rand.js';
 import { createBuild } from './build.js';
 import { createPortraits } from './portraits.js';
@@ -69,7 +73,7 @@ const DEBUG_VIEWS = {
   kit: { '1': buildKitBoard },
   props: { '1': buildPropLineup },
   items: { '1': buildItemLineup },
-  chars: { '1': buildCharLineup, '2': buildCharTurnaround, '3': buildWardrobeLineup, '4': buildWardrobeLineup, '5': buildFaceBoard, '6': buildCastBoard },
+  chars: { '1': buildCharLineup, '2': buildCharTurnaround, '3': buildWardrobeLineup, '4': buildWardrobeLineup, '5': buildFaceBoard, '6': buildCastBoard, '7': buildCrowdBoard },
   icons: { objects: (g) => buildIconBoard(g, labelsElRef) },
 };
 
@@ -87,7 +91,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping;   // leaves palette colours as they are, and only rolls off the brightest
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -104,6 +108,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const { scene, office: debugRoot } = createSceneGraph();
   const rig = createCameraRig(canvas);
   const lighting = createLighting(scene, { shadowSize: q === 'low' ? 1024 : 2048 });
+  const reflections = createReflections(renderer, scene, lighting.env);
+  reflections.setQuality(q);
+  lighting.setQuality(q);
   const backdrop = createBackdrop();
   scene.background = backdrop.texture;
   lighting.env.listeners.add(backdrop.update);
@@ -134,7 +141,11 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   labelLayer.name = 'labels';
   scene.add(labelLayer);
   const floating = createLabels(labelLayer);
-  const fx = createFx({ scene, overlayEl: labelsEl });
+  // Nothing is thrown about for anyone who asked for less motion.
+  const lessMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const loose = createLoose({ parent: scene, getOffice: () => office, ground: groundY, low: () => q === 'low' || !!lessMotion?.matches });
+  setTrailing(() => q !== 'low' && !lessMotion?.matches);
+  const fx = createFx({ scene, overlayEl: labelsEl, loose });
   const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
   const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);
   let ready = false;
@@ -145,7 +156,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   if (debugBuild) {
     const b = debugBuild(debugRoot);
     // The view builds when its models load; ready follows a tick later, once it has built.
-    Promise.all([loadModels(), rigLoaded]).then(() => Promise.resolve()).then(() => { ready = true; });
+    Promise.all([loadModels(), loadSurfaces(), rigLoaded]).then(() => Promise.resolve()).then(() => { ready = true; });
     rig.setBounds(b);
     lighting.fitShadow(b);
     lighting.setInteriorLights([{ x: -2, y: 2.4, z: -2 }, { x: 2, y: 2.4, z: 2 }]);
@@ -153,10 +164,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low' });
     props = createProps(office, screens);
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
-    staff = createStaffSync({ office, parent: scene, labels: floating, fx, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
+    staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
-    Promise.all([loadModels(), rigLoaded]).then(() => { ready = true; });
+    Promise.all([loadModels(), loadSurfaces(), rigLoaded]).then(() => { ready = true; });
   }
   const applyDebugCamera = () => {
     if (params.get('zoom')) rig.setZoom(Number(params.get('zoom')));
@@ -245,6 +256,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let lastT = -1;
   let pendingUpgrade = false;
   let stageJustBuilt = false;
+  let company = null;   // the state object of the company on show: another object is another company
   let buildSig = '';
   let partyDim = 0;
   let washT = 0;   // seconds the red takeover has been up
@@ -291,6 +303,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     const artEra = syncEraArt(state);
     office.setThrowback(throwbackActive());
     reseed(state.seed, state.week);
+    // Another company (the title's, a new one, a save): its office is there from the start, not moved into.
+    const another = state !== company;
+    if (another) { if (company) { office.clearPlaced(); stageJustBuilt = true; } company = state; pendingUpgrade = false; }
     const stage = state.officeStage ?? 0;
     const moving = !firstStage && pendingUpgrade;
     if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0 })) {
@@ -354,6 +369,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       q = nq;
       applyQuality();
       post.setQuality(q);
+      reflections.setQuality(q);
+      lighting.setQuality(q);
       office?.setQuality();
       resize();
     },
@@ -496,7 +513,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       debugRoot.userData.update?.(dt);
       const paused = speedZero || menuPaused;
       const simDt = paused ? 0 : dt;
-      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside });
+      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, building: !!build?.mode });
       nocT += dt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
       surroundings?.setViewYaw(rig.yaw, inside);
@@ -510,6 +527,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       staff?.update(dt, { paused, moments: paused && !speedZero });
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
       fx.update(simDt, dt);
+      loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too
       props?.update(dt, simDt);
       build?.update(dt, scene);
       portraits.update(dt);
@@ -552,6 +570,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     isSpeaking(id) { const root = staff?.charOf(id)?.root; return !!root && floating.speaking(root); },
     // Staged props (props.js), for checks.
     get props() { return props; },
+    // What has fallen and is lying about (loose.js), for checks.
+    get loose() { return loose; },
     // The rival's wall touches (rival.js), for checks.
     get rival() { return rival; },
     // Draw calls and triangles for the last frame (all passes) and a smoothed CPU frame time.

@@ -3,10 +3,10 @@ import { PALETTE as P } from './palette.js';
 import { mat, color, glow, glass, paletteMaterial, setGlowBase } from './materials.js';
 import { dressNoc, nocObstacles } from './noc.js';
 import { ROLE_COLORS } from './palette.js';
-import { roundedBox, roundedCylinder, roundedSheet, mesh, mergeStatic, batchMeshes } from './prims.js';
+import { roundedBox, roundedCylinder, mesh, mergeStatic, batchMeshes } from './prims.js';
 import { getModel, hasModel, itemModelName } from './models.js';
 import { stageLayout, createNav, placedTransform, footprint, tileCenter } from './layout.js';
-import { carpetTexture } from './carpet.js';
+import { surfaceMaterial, surfaceTexture, carpetColor, metreUV, matSheet } from './surfaces.js';
 import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 
 const T = 0.2;            // wall thickness
@@ -15,102 +15,12 @@ const SLAB = 0.35;        // floor slab thickness
 const WALL_KEYS = ['x', 'z', 'px', 'pz'];
 const OUTWARD = { x: [-1, 0], z: [0, -1], px: [1, 0], pz: [0, 1] };
 
-// Tileable floor and wall textures, drawn once per kind.
-const texCache = new Map();
-function canvasTex(key, size, draw, repeat) {
-  let t = texCache.get(key);
-  if (t) return t;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d'), size);
-  t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  t.userData.repeat = repeat;
-  texCache.set(key, t);
-  return t;
-}
-
-function speckle(ctx, s, n, colors, r = 1.2, seed = 1) {
-  let k = seed;
-  const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < n; i++) {
-    ctx.fillStyle = colors[i % colors.length];
-    ctx.globalAlpha = 0.25 + rnd() * 0.35;
-    ctx.beginPath();
-    ctx.arc(rnd() * s, rnd() * s, r * (0.5 + rnd()), 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-}
-
-const FLOORS = {
-  concrete: () => canvasTex('concrete', 256, (ctx, s) => {
-    ctx.fillStyle = P.floor_concrete; ctx.fillRect(0, 0, s, s);
-    speckle(ctx, s, 900, [P.floor_concrete_dark, '#c8c1b6', '#a59c90'], 1.4, 7);
-    ctx.strokeStyle = P.floor_concrete_dark; ctx.globalAlpha = 0.7; ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, s - 2, s - 2);
-    ctx.globalAlpha = 1;
-  }, 3),
-  carpet: () => carpetTexture(),
-  tile: () => canvasTex('tile', 256, (ctx, s) => {
-    ctx.fillStyle = P.floor_tile; ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = P.floor_tile_alt;
-    ctx.fillRect(0, 0, s / 2, s / 2); ctx.fillRect(s / 2, s / 2, s / 2, s / 2);
-    ctx.strokeStyle = '#c9bfae'; ctx.lineWidth = 3;
-    for (const v of [0, s / 2]) { ctx.beginPath(); ctx.moveTo(v, 0); ctx.lineTo(v, s); ctx.moveTo(0, v); ctx.lineTo(s, v); ctx.stroke(); }
-  }, 1.6),
-  wood: () => canvasTex('wood', 256, (ctx, s) => {
-    const n = 8;
-    for (let i = 0; i < n; i++) {
-      ctx.fillStyle = i % 3 === 0 ? P.floor_wood_dark : P.floor_wood;
-      ctx.fillRect(0, (i * s) / n, s, s / n);
-      ctx.fillStyle = '#b88352';
-      ctx.fillRect(((i * 97) % s), (i * s) / n, 2, s / n);
-    }
-    ctx.strokeStyle = '#b07d4c'; ctx.lineWidth = 1.5;
-    for (let i = 0; i <= n; i++) { ctx.beginPath(); ctx.moveTo(0, (i * s) / n); ctx.lineTo(s, (i * s) / n); ctx.stroke(); }
-  }, 2.4),
-};
-
-// Outdoor decking for the roof terrace: warm planks with dark gaps.
-FLOORS.deck = () => canvasTex('deck', 256, (ctx, s) => {
-  const n = 6;
-  for (let i = 0; i < n; i++) {
-    ctx.fillStyle = i % 2 ? P.wood_light : P.floor_wood;
-    ctx.fillRect(0, (i * s) / n, s, s / n);
-    ctx.fillStyle = P.wood_dark;
-    ctx.fillRect(((i * 131) % s), (i * s) / n, 3, s / n);
-  }
-  ctx.fillStyle = P.wood_walnut;
-  for (let i = 0; i <= n; i++) ctx.fillRect(0, (i * s) / n - 2, s, 4);
-}, 1.5);
-
-const WALLS = {
-  block: () => canvasTex('block', 256, (ctx, s) => {
-    ctx.fillStyle = '#e4dccd'; ctx.fillRect(0, 0, s, s);
-    ctx.strokeStyle = '#cfc4b1'; ctx.lineWidth = 3;
-    const rows = 4;
-    for (let r = 0; r < rows; r++) {
-      const y = (r * s) / rows;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(s, y); ctx.stroke();
-      const off = r % 2 ? s / 4 : 0;
-      for (let x = off; x < s; x += s / 2) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + s / rows); ctx.stroke(); }
-    }
-    speckle(ctx, s, 300, ['#d3c9b8'], 1, 5);
-  }, 1.6),
-};
-
-function surfaceMat(key, colorName, tex) {
-  const cacheKey = `surf|${key}`;
-  let m = texCache.get(cacheKey);
-  if (m) return m;
-  m = new THREE.MeshStandardMaterial({ color: new THREE.Color('#ffffff'), map: tex ?? null, roughness: 0.85, metalness: 0 });
-  if (!tex) m.color.copy(color(colorName));
-  texCache.set(cacheKey, m);
-  return m;
-}
+// Painted block in the garage, brick in the second office, plaster in HQ and on every column.
+const WALLS = { block: ['block', P.wall_cream], cream: ['brick', P.wall_cream], sage: ['plaster', P.wall_sage] };
+const wallMatFor = (L) => surfaceMaterial(...WALLS[L.wall]);
+const plasterFor = (L) => surfaceMaterial('plaster', WALLS[L.wall][1]);
+// Every carpet in the office shares one material, which tintFloors gives the era's colour.
+const carpetMat = () => surfaceMaterial('carpet', P.carpet_classic);
 
 // A plane lying on the floor with world-scaled UVs so tiles stay square.
 function floorPlane(w, d, material, y = 0.001) {
@@ -144,8 +54,8 @@ function buildWall(L, key, wallMat) {
   const seg = (a, b, y0, y1) => {
     if (b - a < 0.01 || y1 - y0 < 0.01) return;
     const c = (a + b) / 2, l = b - a, h = y1 - y0;
-    const m = new THREE.Mesh(roundedBox(alongX ? l : T, h, alongX ? T : l, 0.01, 1), wallMat);
     const off = alongX ? [c, 0] : [0, c];
+    const m = new THREE.Mesh(metreUV(roundedBox(alongX ? l : T, h, alongX ? T : l, 0.01, 1), wallMat.userData.surface, off[0], y0 + h / 2, off[1]), wallMat);
     m.position.set(off[0], y0 + h / 2, off[1]);
     m.castShadow = true; m.receiveShadow = true;
     g.add(m);
@@ -280,6 +190,8 @@ const FRONT_ZONE_M = 0.21;
 // Of those, the ones whose front piece stands at body height (the bar's stools), so walkers keep off
 // it; a mat or a floor grate stays walkable.
 const FRONT_BLOCKS = new Set(['espresso_l3']);
+// Boards that hang on the wall behind them rather than stand on the floor.
+const WALL_HUNG = new Set(['whiteboard_wall_l2', 'whiteboard_wall_l3']);
 const LOUNGE = new Set(['couch', 'nap_pod', 'arcade', 'library', 'plant_wall', 'bookshelf']);
 
 // Desk sets face -Z at rot 0: desk in the back tile row, chair and sitter in the front row.
@@ -388,7 +300,7 @@ function deskSet(i, stageIdx, screens, era, freeChair = false, artEra = era) {
     deskEra(onTop, i, era, laptop);
   }
   // Team mat under the whole set, tinted by whoever sits here (hidden until someone does).
-  const rug = mesh(roundedSheet(0.92, 1.9), mat('laminate'), 0, 0.014, 0, { cast: false });
+  const rug = mesh(matSheet(0.92, 1.9), surfaceMaterial('mat', P.laminate), 0, 0.014, 0, { cast: false });
   rug.userData.dynamic = true;
   rug.userData.batch = true;
   rug.userData.noAO = true;
@@ -556,10 +468,6 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   // The office robot's charging pad, in item space (the robot parks on it).
   if (p.itemId === 'office_robot') g.userData.dock = new THREE.Vector3(0, 0, 0.1).applyMatrix4(g.userData.fit);
   return g;
-}
-
-function wallMatFor(L) {
-  return L.wall === 'block' ? surfaceMat('block', null, WALLS.block()) : mat(L.wall === 'sage' ? 'wall_sage' : 'wall_cream');
 }
 
 // Each era's ceiling for first-person views (never drawn overhead), at the wall tops and open over a
@@ -818,10 +726,10 @@ function addExpansion(L, statics) {
   const ex = L.extras ?? {};
   if (ex.annex) {
     const a = ex.annex;
-    statics.add(floorPlane(a.x1 - a.x0, a.z1 - a.z0, surfaceMat('carpet', null, FLOORS.carpet()), 0.003).translateX((a.x0 + a.x1) / 2).translateZ((a.z0 + a.z1) / 2));
+    statics.add(floorPlane(a.x1 - a.x0, a.z1 - a.z0, carpetMat(), 0.003).translateX((a.x0 + a.x1) / 2).translateZ((a.z0 + a.z1) / 2));
   }
   for (const d of ex.decks ?? []) {
-    statics.add(floorPlane(d.x1 - d.x0, d.z1 - d.z0, surfaceMat('deck', null, FLOORS.deck()), 0.004).translateX((d.x0 + d.x1) / 2).translateZ((d.z0 + d.z1) / 2));
+    statics.add(floorPlane(d.x1 - d.x0, d.z1 - d.z0, surfaceMaterial('deck'), 0.004).translateX((d.x0 + d.x1) / 2).translateZ((d.z0 + d.z1) / 2));
     // String lights: poles at the deck's inner corners and midpoints, bulbs sagging between them.
     const poles = [[d.x0 + 0.2, d.z0 + 0.2], [d.x0 + 0.2, (d.z0 + d.z1) / 2], [d.x0 + 0.2, d.z1 - 0.2], [d.x1 - 0.2, d.z1 - 0.2], [d.x1 - 0.2, (d.z0 + d.z1) / 2], [d.x1 - 0.2, d.z0 + 0.2]];
     for (const [x, z] of poles) {
@@ -847,7 +755,7 @@ function addExpansion(L, statics) {
   }
   for (const c of ex.columns ?? []) {
     const H = 1.15;
-    statics.add(mesh(roundedBox(0.4, H, 0.4, 0.04), wallMatFor(L), c.x, H / 2, c.z));
+    statics.add(mesh(metreUV(roundedBox(0.4, H, 0.4, 0.04), 'plaster'), plasterFor(L), c.x, H / 2, c.z));
     statics.add(mesh(roundedBox(0.44, 0.1, 0.44, 0.02), mat('baseboard'), c.x, 0.05, c.z));
     statics.add(mesh(roundedBox(0.42, 0.04, 0.42, 0.01), mat('slab_edge'), c.x, H + 0.02, c.z));
   }
@@ -862,7 +770,7 @@ const COLUMN_FADE = 0.25;      // opacity of a column standing in front of someo
 export function makeColumns(L, columns) {
   const H = L.wallH, n = columns.length;
   // roundedBox geometry is shared by everything of that size: move copies, never the shared one.
-  const shaft = roundedBox(0.34, H, 0.34, 0.03).clone().translate(0, H / 2, 0);
+  const shaft = metreUV(roundedBox(0.34, H, 0.34, 0.03), 'plaster').translate(0, H / 2, 0);
   const capGeo = roundedBox(0.38, 0.04, 0.38, 0.01).clone().translate(0, H + 0.02, 0);
   const faded = (base) => {
     const m = base.clone();
@@ -877,7 +785,7 @@ export function makeColumns(L, columns) {
     m.customProgramCacheKey = () => 'hitl-column-fade';
     return m;
   };
-  const wall = wallMatFor(L), cap = mat('slab_edge');
+  const wall = plasterFor(L), cap = mat('slab_edge');
   const fadeWall = faded(wall), fadeCap = faded(cap);
   const make = (geo, material, cast) => {
     const m = new THREE.InstancedMesh(geo, material, n);
@@ -930,11 +838,11 @@ function buildStage(stageIdx, screens, expansion = 0) {
   statics.add(mesh(roundedBox(L.W + 2 * T + 0.34, 0.06, L.D + 2 * T + 0.34, 0.03, 2), mat('slab_edge'), 0, -SLAB + 0.03, 0));
   if (L.floor === 'twotone') {
     const split = L.split;
-    statics.add(floorPlane(split + L.W / 2, L.D, surfaceMat('wood', null, FLOORS.wood())).translateX((split - L.W / 2) / 2));
-    statics.add(floorPlane(L.W / 2 - split, L.D, surfaceMat('tile', null, FLOORS.tile())).translateX((split + L.W / 2) / 2));
+    statics.add(floorPlane(split + L.W / 2, L.D, surfaceMaterial('wood')).translateX((split - L.W / 2) / 2));
+    statics.add(floorPlane(L.W / 2 - split, L.D, surfaceMaterial('tile')).translateX((split + L.W / 2) / 2));
     statics.add(mesh(roundedBox(0.06, 0.012, L.D, 0.004, 1), mat('metal_soft'), split, 0.004, 0, { cast: false }));
   } else {
-    statics.add(floorPlane(L.W, L.D, surfaceMat(L.floor, null, FLOORS[L.floor]())));
+    statics.add(floorPlane(L.W, L.D, L.floor === 'carpet' ? carpetMat() : surfaceMaterial(L.floor)));
   }
 
   const wallMat = wallMatFor(L);
@@ -966,7 +874,7 @@ function buildStage(stageIdx, screens, expansion = 0) {
   }
   addExpansion(L, statics);
   const dm = tileCenter(L, L.door.x, L.door.y);
-  statics.add(mesh(roundedBox(0.9, 0.02, 0.6, 0.01), mat('rug_teal'), dm.x, 0.011, dm.z + 0.1, { cast: false }));
+  statics.add(mesh(matSheet(0.9, 0.6), surfaceMaterial('mat', P.rug_teal), dm.x, 0.012, dm.z + 0.1, { cast: false }));
 
   root.add(mergeStatic(statics));
   const columnSet = columns.length ? makeColumns(L, columns) : null;
@@ -1203,12 +1111,26 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     return { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed };
   }
 
+  // Takes out all the furniture at once, ahead of a setPlaced for another company: its items reuse the
+  // same ids, and would otherwise slide over from where the last company had them.
+  let cleared = false;
+  function clearPlaced() {
+    dropBatch();
+    for (const { obj } of [...placed.values(), ...dying]) obj.removeFromParent();
+    placed.clear();
+    dying.length = 0;
+    eraQueue = [];
+    deskSeed = 0;   // each desk's clutter, as a fresh page would lay it out
+    cleared = true;
+  }
+
   // Mirrors office.placed. New items pop in, moved items slide, removed items shrink away.
   function setPlaced(list = []) {
     if (!cur) return [];
     const seen = new Set();
     const changed = [];
-    let dirty = false;
+    let dirty = cleared;
+    cleared = false;
     for (const p of list) {
       if (!p) continue;
       seen.add(p.id);
@@ -1434,7 +1356,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     cur.root.add(dressing);
     setQuality();
   }
-  function setQuality() { tintFloors(era, low()); }
+  function setQuality() { tintFloors(era); }
   let dressing = null;
   let blockKey = '';
   // Stretches of the back walls hidden behind tall furniture, so wall pieces hang where they show.
@@ -1484,6 +1406,8 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
   }
 
   // Team mat under a desk set, tinted by the sitter's role; an empty desk gets a neutral mat.
+  // Every mat is muted so the person on it stays the brighter; pink and purple need it most.
+  const LOUD_MATS = new Set(['designer', 'sales']);
   const rugMats = new Map();
   function setDeskRole(id, role) {
     const d = deskById(id);
@@ -1493,8 +1417,10 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     const key = role ?? 'none';
     let m = rugMats.get(key);
     if (!m) {
-      const base = color(cur.L.floor === 'concrete' ? 'floor_concrete' : 'laminate');
-      m = new THREE.MeshStandardMaterial({ color: role ? new THREE.Color(ROLE_COLORS[role] ?? P.laminate).lerp(base, 0.55) : color('wall_trim').clone().lerp(base, 0.5), roughness: 0.95 });
+      const base = color('stone_alt');
+      const c = role ? new THREE.Color(ROLE_COLORS[role] ?? P.laminate).lerp(base, 0.55) : color('wall_trim').clone().lerp(base, 0.5);
+      if (role) { const { h, s, l } = c.getHSL({}); c.setHSL(h, s * (LOUD_MATS.has(role) ? 0.7 : 0.85), l); }
+      m = new THREE.MeshStandardMaterial({ color: c, map: surfaceTexture('mat'), roughness: 0.95 });
       rugMats.set(key, m);
     }
     rug.material = m;
@@ -1550,9 +1476,12 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     // The wall dressing shares most of its palette materials with the furniture, so its merged
     // meshes join the batch and those materials draw once.
     if (dressing?.parent) {
-      owners.push(dressing);
-      for (const m of dressing.children) {
-        if (m.isMesh && m.visible && !m.userData.dynamic && !Array.isArray(m.material) && !m.material.map) members.push(m);
+      for (const g of [dressing, ...dressing.userData.pieces]) {
+        if (!g.visible) continue;
+        owners.push(g);
+        for (const m of g.children) {
+          if (m.isMesh && m.visible && !m.userData.dynamic && !Array.isArray(m.material) && !m.material.map) members.push(m);
+        }
       }
     }
     if (members.length + swaps.length < 2) return;
@@ -1573,9 +1502,38 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     if (idleT >= BATCH_AFTER && placed.size) buildBatch();
   }
 
+  // The wall a placed item hangs on, or null when it stands on the floor or away from every wall.
+  function hungOn(e) {
+    if (!WALL_HUNG.has(e.obj.userData.model)) return null;
+    const t = e.target, bx = -Math.sin(t.rotY), bz = -Math.cos(t.rotY);
+    const depth = (Math.abs(bx) > 0.5 ? t.w : t.h) / 2;
+    return WALL_KEYS.find((key) => {
+      const [ox, oz] = OUTWARD[key];
+      return bx * ox + bz * oz > 0.5 && (cur.L[ox ? 'W' : 'D'] / 2) - (t.x * ox + t.z * oz) - depth < 0.35;
+    }) ?? null;
+  }
+
+  // Whatever hangs on a wall goes and comes back with it: the era's pieces, anything added to the
+  // office's root that names its wall (userData.span.wall or userData.hangs), and boards from the
+  // shop. A board stays up while the player is building, so it can be found and moved.
+  function hangWithWalls(building) {
+    const up = (key) => cur.walls[key].visible;
+    let changed = false;
+    for (const o of dressing?.userData.pieces ?? []) if (o.visible !== up(o.userData.hangs)) { o.visible = !o.visible; changed = true; }
+    for (const o of cur.root.children) { const key = o.userData.span?.wall ?? o.userData.hangs; if (key) o.visible = up(key); }
+    for (const e of placed.values()) {
+      const key = hungOn(e), hide = !!key && !building && !up(key);
+      if (hide === !!e.wallDown) continue;
+      e.wallDown = hide;
+      e.obj.visible = !hide;
+      changed = true;
+    }
+    if (changed) dropBatch();
+  }
+
   const camDir = new THREE.Vector2();
-  // inside: a first-person view, which sees every wall (no cutaway).
-  function update(dt, { yaw = Math.PI / 4, env, inside = false } = {}) {
+  // inside: a first-person view, which sees every wall (no cutaway). building: build mode is on.
+  function update(dt, { yaw = Math.PI / 4, env, inside = false, building = false } = {}) {
     if (!cur) return;
     if (eraQueue.length) rebuildForEra();
     updateBatch(dt);
@@ -1584,6 +1542,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
       const [ox, oz] = OUTWARD[key];
       cur.walls[key].visible = inside || ox * camDir.x + oz * camDir.y < 0.2;
     }
+    hangWithWalls(building);
     // The era's ceiling exists once someone first looks from inside, and is rebuilt when the era, the
     // quality setting or the furniture under it changes while it shows (once an era's refit is done).
     const roofEra = eraArtActive() && CEILINGS[artEra] ? artEra : era;
@@ -1675,7 +1634,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
 
   return {
     sightBlockers,
-    setStage, setPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    setStage, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     get placed() { return placed; },
@@ -1836,7 +1795,8 @@ function eraAccent(era) {
   let m = eraMats.get(era);
   if (!m) {
     const [key, soften] = ERA_ACCENT[era] ?? ERA_ACCENT.classic;
-    m = new THREE.MeshStandardMaterial({ color: color(key).clone().lerp(color('wall_cream'), soften), roughness: 0.8 });
+    m = new THREE.MeshStandardMaterial({ color: color(key).clone().lerp(color('wall_cream'), soften), map: surfaceTexture('panel'), roughness: 0.8 });
+    m.userData.shared = true;
     eraMats.set(era, m);
   }
   return m;
@@ -1879,7 +1839,7 @@ function eraDressing(L, era, blockers = [], artEra = era) {
       const len = b - a, mid = (a + b) / 2;
       const along = wall === 'z';
       const x = along ? mid : -L.W / 2 + 0.012, z = along ? -L.D / 2 + 0.012 : mid;
-      g.add(mesh(roundedBox(along ? len : 0.02, BAND_H, along ? 0.02 : len, 0.006, 1), accent, x, BAND_H / 2, z, { cast: false }));
+      g.add(mesh(metreUV(roundedBox(along ? len : 0.02, BAND_H, along ? 0.02 : len, 0.006, 1), 'panel', x, 0, z), accent, x, BAND_H / 2, z, { cast: false }));
       g.add(mesh(roundedBox(along ? len : 0.05, 0.05, along ? 0.05 : len, 0.012, 1), rail, x, BAND_H, z, { cast: false }));
     }
   }
@@ -1894,20 +1854,29 @@ function eraDressing(L, era, blockers = [], artEra = era) {
     sl.got.push(pc);
     sl.left -= pc.w + 0.4;
   }
+  const hung = { z: new THREE.Group(), x: new THREE.Group() };
   for (const sl of slots) {
     const total = sl.got.reduce((n, pc) => n + pc.w, 0);
     const gap = (sl.len - total) / (sl.got.length + 1);
     let at = sl.at - sl.len / 2 + gap;
     for (const pc of sl.got) {
-      g.add(pc.make(L, { wall: sl.wall, at: at + pc.w / 2 }));
+      hung[sl.wall].add(pc.make(L, { wall: sl.wall, at: at + pc.w / 2 }));
       g.userData.spans.push({ wall: sl.wall, a: at, b: at + pc.w });
       at += pc.w + gap;
     }
   }
-  // Nothing on the wall moves, so the bands, rails and pieces draw as one mesh per material.
+  // Nothing on the wall moves, so the bands and rails draw as one mesh per material, and so do each
+  // wall's pieces. Those are apart because they go with their wall when it is cut away; the bands stay,
+  // as the low wall that is left.
   const merged = mergeStatic(g);
   merged.name = 'era';
   merged.userData.spans = g.userData.spans;
+  merged.userData.pieces = Object.entries(hung).filter(([, h]) => h.children.length).map(([wall, h]) => {
+    const m = mergeStatic(h);
+    m.userData.hangs = wall;
+    merged.add(m);
+    return m;
+  });
   return merged;
 }
 
@@ -1941,21 +1910,17 @@ function eraArtPieces(era) {
 // Frees the dressing's merged geometry and textured materials; palette materials are shared.
 function disposeDressing(o) {
   if (o.userData.shared) return;
-  if (o.isMesh) { if (o.geometry?.userData.merged) o.geometry.dispose(); if (o.material?.map) o.material.dispose(); }
+  if (o.isMesh) { if (o.geometry?.userData.merged) o.geometry.dispose(); if (o.material?.map && !o.material.userData.shared) o.material.dispose(); }
   for (const c of o.children) disposeDressing(c);
 }
-// Hard floors take a faint accent wash; carpet carries its own era palette and motif.
-const floorBase = new Map();
-function tintFloors(era, low) {
-  const carpet = texCache.get('surf|carpet');
-  if (carpet) carpet.map = carpetTexture(era, low);
-  const [key] = ERA_ACCENT[era] ?? ERA_ACCENT.classic;
-  const wash = color(key);
+// The carpet takes the era's own colour; the hard floors take a faint wash of the era's accent.
+const WASH = 0.06;
+function tintFloors(era) {
+  carpetMat().color.set(carpetColor(era));
+  const accent = era === 'classic' ? null : ERA_ACCENT[era];
   for (const k of ['wood', 'tile', 'concrete', 'deck']) {
-    const m = texCache.get(`surf|${k}`);
-    if (!m) continue;
-    if (!floorBase.has(k)) floorBase.set(k, m.color.clone());
-    m.color.copy(floorBase.get(k)).lerp(wash, era === 'classic' ? 0 : 0.1);
+    const c = surfaceMaterial(k).color.setScalar(1);
+    if (accent) c.lerp(color(accent[0]), WASH);
   }
 }
 

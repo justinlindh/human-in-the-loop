@@ -4,7 +4,7 @@
 // game. It takes a render lock (a GPU slot, or the software lock) through with-render-lock.sh one
 // office at a time, so CI render checks can run between them.
 //
-// node scripts/perf/bench.js [--gpu|--software|--igpu] [--scenes garage,floor,hq,music,late]
+// node scripts/perf/bench.js [--gpu|--software|--igpu] [--scenes garage,floor,hq,music,late,move,printer,party]
 //   [--quality low,high] [--runs 3] [--warmup 3] [--seconds 8] [--size 1280x720]
 //   [--cores 2 | --cpus 30-31] [--refs <git-ref>,<git-ref>] [--json out.json] [--profile]
 //   [--uncapped] [--quiet [minutes]] [--variants 'name:query;name:query']
@@ -175,6 +175,54 @@ const PREINTERNET_PROPS = `(() => {
   window.__perfProps = got;
 })()`;
 
+// The big moments, each set off once in mid-recording from inside a frame. seen is true once the game
+// really played it: a run that missed its moment would otherwise report a clean, quiet office.
+const OFFICE_MOVE = {
+  seconds: 8,
+  // The mock company has no upgradeOffice action, so this makes the state change the action makes.
+  trigger: `(() => {
+    const H = window.__HITL;
+    const s = H.state;
+    s.officeStage++;
+    s.office = { ...s.office, stage: s.officeStage, expansion: 0, props: [] };
+    H.emit([{ type: 'officeUpgrade', stage: s.officeStage }]);
+    const old = H.controls.renderer.office.current;
+    window.__moment = { seen: () => H.controls.renderer.office.current !== old, why: 'the bigger office was never built' };
+  })()`,
+};
+const PRINTER_HIT = {
+  seconds: 25,
+  trigger: `(() => {
+    const H = window.__HITL;
+    const who = H.state.staff.find((p) => p.mood !== 'away' && !p.remote);
+    let hits = 0;
+    addEventListener('hitl:moment', (e) => { if (e.detail?.phase === 'hit' && e.detail.key === 'printer_jam') hits++; });
+    // The printer jams and waits to be decided on, then "Take it out back" leaves the wreck.
+    const S = H.state;
+    S.office.props = [...(S.office.props ?? []), { id: 'bench_jam', prop: 'printer_jammed', anchor: 'kitchen', x: 1, y: 1, since: S.week, until: { weeks: 2 } }];
+    setTimeout(() => {
+      S.office.props = S.office.props.filter((p) => p.id !== 'bench_jam');
+      S.office.props.push({ id: 'bench_wreck', prop: 'printer_wrecked', x: 1, y: 1, since: S.week, until: { weeks: 2 } });
+      H.emit([{ type: 'decisionResolved', eventId: 'printer_jam', choice: 0, subjectId: who.id }]);
+    }, 4000);
+    // Low quality drops the staged blows, so there the decision alone is the moment.
+    const low = new URLSearchParams(location.search).get('quality') === 'low';
+    window.__moment = { seen: () => (low ? S.office.props.some((p) => p.id === 'bench_wreck') : hits > 0), why: 'no blow landed on the printer' };
+  })()`,
+};
+const PARTY = {
+  seconds: 10,
+  trigger: `(() => {
+    const H = window.__HITL;
+    const who = H.state.staff.find((p) => p.mood !== 'away' && !p.remote);
+    let started = false;
+    const look = () => { started ||= !!H.controls.renderer.incentives?.party; if (!started) requestAnimationFrame(look); };
+    H.emit([{ type: 'incentive', staffId: who.id, reward: 'waffle_party' }]);
+    look();
+    window.__moment = { seen: () => started, why: 'no party started' };
+  })()`,
+};
+
 const SCENE_DEFS = {
   garage: { query: 'mock=garage' },
   floor: { query: 'mock=floor' },
@@ -190,6 +238,9 @@ const SCENE_DEFS = {
   'hq-web2': { query: 'mock=hq&eras&eraArt=web2' },
   'floor-preinternet': { query: 'mock=floor&eras&eraArt=preinternet', setup: PREINTERNET_PROPS },
   'hq-preinternet': { query: 'mock=hq&eras&eraArt=preinternet', setup: PREINTERNET_PROPS },
+  move: { query: 'mock=garage', moment: OFFICE_MOVE },
+  printer: { query: 'mock=floor', moment: PRINTER_HIT },
+  party: { query: 'mock=hq', moment: PARTY },
 };
 // The same office from inside: walk mode and See as.
 for (const office of ['garage', 'floor', 'hq']) {
@@ -448,7 +499,9 @@ async function measure(browser, b, scene, quality) {
     const got = await page.evaluate(() => window.__perfProps);
     if (!got?.disk_duplicator || !got?.retail_shelf) throw new Error(`could not place the pre-internet props: ${JSON.stringify(got)}`);
   }
-  const keep = setInterval(() => { page.evaluate(KEEP_PLAYING).catch(() => {}); }, 1000);
+  // A moment is left alone: the Escape that closes cards would also skip it.
+  const keep = def.moment ? null : setInterval(() => { page.evaluate(KEEP_PLAYING).catch(() => {}); }, 1000);
+  let before = null;
   const cdp = await ctx.newCDPSession(page);
   let profile = null;
   try {
@@ -456,7 +509,14 @@ async function measure(browser, b, scene, quality) {
     await page.waitForTimeout(WARMUP * 1000);
     if (PROFILE) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
     await page.evaluate(() => { const P = window.__perf; if (P.tour) P.tour.start = performance.now(); P.on = true; });
-    await page.waitForTimeout(SECONDS * 1000);
+    if (def.moment) {
+      await page.waitForTimeout(1000);
+      before = await page.evaluate(() => ({ ...window.__HITL.controls.renderer.perf }));
+      await page.evaluate((code) => new Promise((ok, fail) => requestAnimationFrame(() => { try { (0, eval)(code); ok(); } catch (e) { fail(e); } })), def.moment.trigger);
+      await page.waitForTimeout(def.moment.seconds * 1000);
+      const missed = await page.evaluate(() => (window.__moment.seen() ? null : window.__moment.why ?? 'it never happened'));
+      if (missed) throw new Error(`${b.label} ${scene}/${quality}: the moment did not play: ${missed}`);
+    } else await page.waitForTimeout(SECONDS * 1000);
     await page.evaluate(() => { window.__perf.on = false; });
     if (PROFILE) profile = (await cdp.send('Profiler.stop')).profile;
   } finally {
@@ -485,6 +545,14 @@ async function measure(browser, b, scene, quality) {
   return {
     frames: raw.ts.length, p50: quantile(gaps, 0.5), p95: quantile(gaps, 0.95), cpu: median(raw.cpu), render: median(raw.render),
     render95: quantile(raw.render, 0.95),
+    // The longest freeze of a moment, and what was built for the first time while it played.
+    ...(def.moment && {
+      stall: Math.max(...gaps),
+      work: Math.max(...raw.cpu),
+      newPrograms: raw.info.programs - before.programs,
+      newTextures: raw.info.textures - before.textures,
+      newGeometries: raw.info.geometries - before.geometries,
+    }),
     ...(GL === 'igpu' && { gpu: median(raw.gpu), gpuFrames: raw.gpu.length }),
     calls: raw.info?.calls, triangles: raw.info?.triangles, geometries: raw.info?.geometries, textures: raw.info?.textures,
     programs: raw.info?.programs, meshes: raw.info?.meshes, heapMB: heap.usedSize / 2 ** 20, dom: dom.nodes,
@@ -594,10 +662,16 @@ try {
           const med = Object.fromEntries(keys.map((k) => [k, median(rs.map((r) => r[k]))]));
           // The fastest run: other jobs on shared cores only ever add time, so it is the steadiest figure.
           med.best = Math.min(...rs.map((r) => r.render));
+          // A real freeze happens in every run, and load only lengthens one, so the least is the moment's own.
+          if (rs[0].stall !== undefined) med.stall = Math.min(...rs.map((r) => r.stall));
           med.load = +load();
           if (quiet?.ended) med.quietEnded = 1;
           b.scenes[key] = { ...med, spread: { p50: rs.map((r) => +r.p50.toFixed(2)), render: rs.map((r) => +r.render.toFixed(2)), ...(GL === 'igpu' && { gpu: rs.map((r) => +r.gpu.toFixed(2)) }) } };
           console.log(`${formatRow(b.label, key, med)}  load ${med.load}${med.quietEnded ? '  (after the quiet window)' : ''}`);
+          if (med.stall !== undefined) {
+            console.log(`${b.label.padEnd(12)} ${key.padEnd(11)} moment: longest freeze ${f1(med.stall)}ms (runs ${rs.map((r) => Math.round(r.stall)).join('/')})  longest frame work ${f1(med.work)}ms`
+              + `  first built: ${med.newPrograms} shaders, ${med.newTextures} textures, ${med.newGeometries} geometries`);
+          }
           if (PHASES) {
             for (const ph of rs[Math.floor(rs.length / 2)].phases) console.log(`  phase ${ph.pass.padEnd(14)} ${f1(ph.ms).padStart(8)}ms  draws ${String(ph.draws).padStart(4)}`);
           }

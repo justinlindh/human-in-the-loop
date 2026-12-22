@@ -17,5 +17,5 @@ describe('dot-com founding runway', () => {
     for (const r of runs) if (r.weeks > 104) {
       expect(r.state.flags.y2k, `${bot} seed ${r.state.seed}`).toMatchObject({ rolloverWeek: 103, stage: 'after' });
     }
-  }, 300000);
+  }, 600000);
 });

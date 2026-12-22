@@ -42,6 +42,15 @@ for bad in '--cap 0' '--cap x' '--cap' '--bogus'; do
   runcap $bad
   [ $rc -eq 2 ] || fail "bad arguments ($bad) exit 2: rc $rc: $out"
 done
+# Under the cap, the tests that run a changed file by its path join the pick, but never the balance
+# test or a whole-game one.
+printf 'console.log("tests/sim/balance.test.js\\ntests/sim/other.test.js\\ntests/sim/x.full.test.js");\n' >"$r/scripts/tools/spawned-tests.mjs"
+mkdir -p "$r/src/sim"; echo 'x' >"$r/src/sim/balance.js"; rm -f "$tmp/runs"
+FAKE_COUNT=3 runcap --cap 2
+[ $rc -eq 0 ] && grep -q 'CAPPED' <<<"$out" && ! grep -q 'balance.test.js' "$tmp/runs" && ! grep -q 'full.test.js' "$tmp/runs" \
+  && grep -q 'tests/sim/other.test.js' "$tmp/runs" || fail "a capped balance.js change leaves the balance test to the release: rc $rc: $(cat "$tmp/runs" 2>/dev/null): $out"
+rm -f "$r/src/sim/balance.js" "$r/scripts/tools/spawned-tests.mjs"
+
 # A shell script a test runs by its path goes to test-related (which adds that test); one no test
 # runs, and a shell test, run nothing here.
 rm -f "$r/src/a.js" "$tmp/runs"

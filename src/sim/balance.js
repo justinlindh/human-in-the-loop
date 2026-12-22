@@ -54,6 +54,8 @@ export const B = {
   growthDigestMin: 3,
   // Level and training entries kept in a person's growth history; milestones are kept for good.
   growthHistoryMax: 20,
+  // Weeks between one training and the next for the same person, whichever program they take.
+  trainingGapWeeks: 26,
   xpPerLevel: 60, xpPerWeekWorking: 8, promoteMidLevel: 5, promoteSeniorLevel: 10, maxLevel: 20,
   juniorXpAutomationPenalty: 0.7, mentorXpMult: 2.2, mentorOutputMult: 0.6,
   basePoints: 4, pointsPerLevel: 1.1,
@@ -285,11 +287,16 @@ export const B = {
   // letter on screen closes after openExpiry seconds of running play (expireOpen).
   // Under B.pacing.droughtRule, `drought` seconds of running play with no ask presented raise a card the next
   // week an event can come up; bots stand in botDroughtWeeks for it (240 s at 8 s a week). An emergency that follows
-  // another waits emergencyGapShare of the fast gap after the first was presented.
+  // another waits emergencyGapShare of the fast gap after the first was presented. A card from the attack last
+  // presented, or a rush card, opens followUpGap seconds of running play after the last card closes. After a
+  // panel the player opened closes, an ask waits panelBreath real seconds of running play, an emergency
+  // panelBreathEmergency. Above 1x a question that never expires may open after the 1x gap, and the next
+  // everyday ask then waits longer by the time it came early, bigWaitCap seconds of running play at most.
   attention: {
     gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25, watchWindow: 600, watchStretch: 180, yakGap: 20,
     botGapWeeks: 11, botExpiryWeeks: 22, staleWeeks: 52, queueCap: 3, openExpiry: 120,
-    drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5,
+    drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5, followUpGap: 5,
+    panelBreath: 5, panelBreathEmergency: 3, bigWaitCap: 150,
   },
   // Under B.pacing.askRates the game shows about 0.4 asks per running minute at 1x in all. The staff-prompt
   // roll is cut. Random events still roll at randomEventChance; cardChance is the share that becomes a card,

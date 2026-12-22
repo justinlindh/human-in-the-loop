@@ -1,15 +1,22 @@
 // The test files a change reaches, most relevant first, cut to a cap: smoke's capped related run.
 //
-//   node scripts/tools/rank-related.mjs --cap <n> --changed <path>... < test-files
+//   node scripts/tools/rank-related.mjs --cap <n> [--base <ref>] --changed <path>... < test-files
 //
-// Reads candidate test files (one per line, repo-relative) on stdin and prints at most n of them.
-// Relevance is the import distance from the test to the nearest changed file (full-select's graph:
-// static imports and the repo files string literals name): a changed test file is 0, a test that imports
-// a changed file is 1, and so on. Ties go to the shorter test (test-order.mjs durations, unknown as 1 s),
-// then the path. A candidate the graph doesn't connect to the change ranks last.
+// Reads candidate test files (one per line, repo-relative) on stdin and prints at most n of them, ordered by:
+//   1. changed test files;
+//   2. tests in a changed file's own lane (src/sim, src/data and src/save go with tests/sim; src/<x>
+//      with src/<x> and tests/<x>; scripts and blender with tests/tools);
+//   3. tests that name more of the changed modules and of the keys on their changed lines (against
+//      --base, by default the merge base with origin/main);
+//   4. the shorter import distance to a changed file (full-select's graph: static imports and the repo
+//      files string literals name), a test the graph does not connect ranking last;
+//   5. the shorter test, by whole seconds (test-order.mjs durations, unknown as 1 s);
+//   6. a hash of the path, so tests equal in all of the above are picked from all over the alphabet.
 // Exit 0, 2 on bad arguments.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { ROOT, direct } from './full-select.mjs';
 import { DURATIONS } from './test-order.mjs';
 
@@ -32,22 +39,62 @@ export function distance(test, changed, root = ROOT) {
   return Infinity;
 }
 
-export function rank(tests, changed, { root = ROOT, durations = DURATIONS } = {}) {
+// The lane folder a source or test file belongs to, or null.
+export function lane(path) {
+  if (/^(scripts|blender)\//.test(path)) return 'tools';
+  const m = /^(?:src|tests)\/([^/]+)\//.exec(path);
+  if (!m) return null;
+  return m[1] === 'data' || m[1] === 'save' ? 'sim' : m[1];
+}
+
+// What a test might name about the change: each changed module's name, and every key or assigned name
+// on a changed line of its diff (`diff` is `git diff -U0` output).
+export function words(changed, diff = '') {
+  const out = new Set();
+  for (const f of changed) if (!/\.test\.[cm]?js$/.test(f)) out.add(basename(f).replace(/\.([cm]?[jt]s|sh)$/, ''));
+  for (const line of diff.split('\n')) {
+    if (!/^[+-](?![+-])/.test(line)) continue;
+    for (const m of line.slice(1).replace(/\/\/.*$/, '').matchAll(/([A-Za-z_$][\w$]*)\s*(?::|=(?![=>]))/g)) out.add(m[1]);
+  }
+  return [...out].filter((w) => w.length > 3 && w !== 'index');
+}
+
+const read = (path) => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
+const hash = (s) => createHash('sha1').update(s).digest('hex');
+
+export function rank(tests, changed, { root = ROOT, durations = DURATIONS, diff = '' } = {}) {
   const set = new Set(changed);
-  return tests.map((t) => ({ t, d: distance(t, set, root), s: durations[t] ?? 1 }))
-    .sort((a, b) => a.d - b.d || a.s - b.s || (a.t < b.t ? -1 : a.t > b.t ? 1 : 0))
+  const lanes = new Set(changed.map(lane).filter(Boolean));
+  const patterns = words(changed, diff).map((w) => new RegExp(`(?<![\\w$])${w.replace(/[^\w-]/g, '\\$&')}(?![\\w$])`));
+  return tests.map((t) => {
+    const text = read(join(root, t));
+    return {
+      t, own: set.has(t) ? 0 : lanes.has(lane(t)) ? 1 : 2, named: patterns.filter((p) => p.test(text)).length,
+      d: distance(t, set, root), s: Math.ceil(durations[t] ?? 1), h: hash(t),
+    };
+  })
+    .sort((a, b) => a.own - b.own || b.named - a.named || a.d - b.d || a.s - b.s || (a.h < b.h ? -1 : a.h > b.h ? 1 : 0))
     .map((x) => x.t);
+}
+
+// The changed lines of the changed source files, or nothing when git cannot say.
+function diffOf(changed, base) {
+  const sources = changed.filter((f) => !/\.test\.[cm]?js$/.test(f));
+  if (!sources.length) return '';
+  const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 });
+  try { return git('diff', '-U0', base ?? git('merge-base', 'origin/main', 'HEAD').trim(), '--', ...sources); } catch { return ''; }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2);
-  const i = argv.indexOf('--cap'), j = argv.indexOf('--changed');
+  const i = argv.indexOf('--cap'), j = argv.indexOf('--changed'), k = argv.indexOf('--base');
   const cap = Number(argv[i + 1]);
-  if (i < 0 || !Number.isInteger(cap) || cap < 1 || j < 0 || j < i) {
-    console.error('usage: rank-related.mjs --cap <n> --changed <path>... < test-files');
+  if (i < 0 || !Number.isInteger(cap) || cap < 1 || j < 0 || j < i || (k >= 0 && (k > j || !argv[k + 1] || argv[k + 1].startsWith('--')))) {
+    console.error('usage: rank-related.mjs --cap <n> [--base <ref>] --changed <path>... < test-files');
     process.exit(2);
   }
   const changed = argv.slice(j + 1);
   const tests = readFileSync(0, 'utf8').split('\n').map((s) => s.trim()).filter(Boolean);
-  for (const t of rank(tests, changed).slice(0, cap)) console.log(t);
+  const diff = diffOf(changed, k >= 0 ? argv[k + 1] : undefined);
+  for (const t of rank(tests, changed, { diff }).slice(0, cap)) console.log(t);
 }

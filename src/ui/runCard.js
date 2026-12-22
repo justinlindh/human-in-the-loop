@@ -67,13 +67,13 @@ function roundRect(ctx, x, y, w, h, r) {
 // Shrinks the font until the text fits the width.
 function fit(ctx, text, weight, size, maxW) {
   let px = size;
-  ctx.font = `${weight} ${px}px Fredoka, system-ui, sans-serif`;
-  while (px > 18 && ctx.measureText(text).width > maxW) { px -= 2; ctx.font = `${weight} ${px}px Fredoka, system-ui, sans-serif`; }
+  ctx.font = `${weight} ${px}px 'Baloo 2', system-ui, sans-serif`;
+  while (px > 18 && ctx.measureText(text).width > maxW) { px -= 2; ctx.font = `${weight} ${px}px 'Baloo 2', system-ui, sans-serif`; }
   return px;
 }
 
 export async function drawRunCard(data, canvas = document.createElement('canvas')) {
-  try { await Promise.all([document.fonts.load('700 40px Fredoka'), document.fonts.load('600 40px Fredoka')]); } catch { /* the system font stands in */ }
+  try { await Promise.all([document.fonts.load("700 40px 'Baloo 2'"), document.fonts.load("600 40px 'Baloo 2'")]); } catch { /* the system font stands in */ }
   canvas.width = CARD_W; canvas.height = CARD_H;
   const ctx = canvas.getContext('2d');
   ctx.textBaseline = 'alphabetic';
@@ -90,24 +90,24 @@ export async function drawRunCard(data, canvas = document.createElement('canvas'
   // Logo tile and company.
   ctx.fillStyle = data.logoColor; roundRect(ctx, 64, 52, 96, 96, 22); ctx.fill();
   ctx.lineWidth = 6; ctx.strokeStyle = C.ink; ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.font = '700 62px Fredoka, system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff'; ctx.font = '700 62px "Baloo 2", system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(data.initial, 112, 122);
   ctx.textAlign = 'left'; ctx.fillStyle = C.ink;
   fit(ctx, data.company, 700, 58, 760);
   ctx.fillText(data.company, 184, 98);
-  ctx.fillStyle = C.inkSoft; ctx.font = '600 28px Fredoka, system-ui, sans-serif';
+  ctx.fillStyle = C.inkSoft; ctx.font = '600 28px "Baloo 2", system-ui, sans-serif';
   ctx.fillText(`${data.route} · ${data.years} ${data.years === 1 ? 'year' : 'years'} survived`, 186, 138);
   // Ending headline.
   ctx.fillStyle = C.ink;
   fit(ctx, data.ending, 700, 76, HEAD_MAX);
   ctx.fillText(data.ending, 64, 262);
   // Score block.
-  ctx.fillStyle = C.inkSoft; ctx.font = '600 28px Fredoka, system-ui, sans-serif';
+  ctx.fillStyle = C.inkSoft; ctx.font = '600 28px "Baloo 2", system-ui, sans-serif';
   ctx.fillText('FINAL SCORE', 64, 318);
-  ctx.fillStyle = C.ink; ctx.font = '700 120px Fredoka, system-ui, sans-serif';
+  ctx.fillStyle = C.ink; ctx.font = '700 120px "Baloo 2", system-ui, sans-serif';
   ctx.fillText(fmtNum(data.score), 60, 422);
   if (data.share != null) {
-    ctx.fillStyle = C.inkSoft; ctx.font = '600 26px Fredoka, system-ui, sans-serif';
+    ctx.fillStyle = C.inkSoft; ctx.font = '600 26px "Baloo 2", system-ui, sans-serif';
     ctx.fillText(`This start scores ${data.share}% of a Classic run`, 64, 460);
   }
   // The press line, in quotes, under the score.
@@ -115,7 +115,7 @@ export async function drawRunCard(data, canvas = document.createElement('canvas'
     ctx.fillStyle = C.ink; const q = `\u201c${data.press.quote}\u201d`;
     fit(ctx, q, 600, 30, CARD_W - 64 * 2 - 270 - 40);
     ctx.fillText(q, 64, 508);
-    ctx.fillStyle = C.inkSoft; ctx.font = '600 22px Fredoka, system-ui, sans-serif';
+    ctx.fillStyle = C.inkSoft; ctx.font = '600 22px "Baloo 2", system-ui, sans-serif';
     ctx.fillText(`${data.press.outlet} on ${data.press.product}`, 64, 538);
   }
   // Highlight stats in sticker tiles on the right.
@@ -124,12 +124,12 @@ export async function drawRunCard(data, canvas = document.createElement('canvas'
     const y = 214 + i * (tileH + gap);
     ctx.fillStyle = '#fff'; roundRect(ctx, x, y, tileW, tileH, 20); ctx.fill();
     ctx.lineWidth = 5; ctx.strokeStyle = C.ink; ctx.stroke();
-    ctx.fillStyle = C.inkSoft; ctx.font = '600 24px Fredoka, system-ui, sans-serif'; ctx.fillText(label, x + 22, y + 36);
-    ctx.fillStyle = C.ink; ctx.font = '700 42px Fredoka, system-ui, sans-serif'; ctx.fillText(value, x + 22, y + 80);
+    ctx.fillStyle = C.inkSoft; ctx.font = '600 24px "Baloo 2", system-ui, sans-serif'; ctx.fillText(label, x + 22, y + 36);
+    ctx.fillStyle = C.ink; ctx.font = '700 42px "Baloo 2", system-ui, sans-serif'; ctx.fillText(value, x + 22, y + 80);
   });
   // Footer.
-  ctx.fillStyle = C.ink; ctx.font = '700 30px Fredoka, system-ui, sans-serif'; ctx.fillText('Human in the Loop', 64, CARD_H - 52);
-  ctx.textAlign = 'right'; ctx.fillStyle = C.inkSoft; ctx.font = '600 26px Fredoka, system-ui, sans-serif';
+  ctx.fillStyle = C.ink; ctx.font = '700 30px "Baloo 2", system-ui, sans-serif'; ctx.fillText('Human in the Loop', 64, CARD_H - 52);
+  ctx.textAlign = 'right'; ctx.fillStyle = C.inkSoft; ctx.font = '600 26px "Baloo 2", system-ui, sans-serif';
   ctx.fillText(SITE, CARD_W - 64, CARD_H - 52);
   ctx.textAlign = 'left';
   return canvas;

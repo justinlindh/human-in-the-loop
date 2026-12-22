@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createNav } from './layout.js';
+import { createNav, pathLength } from './layout.js';
 
 // A closed ring of furniture with an empty pocket inside it, like a sitter boxed in by desks.
 const L = { W: 10, D: 10 };
@@ -16,6 +16,18 @@ function crosses(nav, a, b) {
   for (let i = 1; i < n; i++) if (nav.isBlocked(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return true;
   return false;
 }
+
+describe('pathLength', () => {
+  it('measures the way round two desks between neighbours, not the gap', () => {
+    // Two desks side by side with their chairs behind; the walkers are 2 m apart across them.
+    const nav = createNav(L, [{ x0: -1.5, x1: 1.5, z0: -0.6, z1: 0.6 }]);
+    const a = { x: 0, z: -1 }, b = { x: 0, z: 1 };
+    expect(pathLength(a, nav.path(a, b))).toBeGreaterThan(4);
+    const open = createNav(L, []);
+    expect(pathLength(a, open.path(a, b))).toBeCloseTo(2, 1);
+    expect(pathLength(a, [])).toBe(0);
+  });
+});
 
 describe('nav.path', () => {
   it('leaves furniture by the region that reaches the goal instead of a straight line through it', () => {

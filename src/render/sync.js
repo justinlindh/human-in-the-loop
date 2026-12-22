@@ -26,6 +26,7 @@ import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { holdSeconds } from './reading.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
 import { lookYaw } from './turn.js';
+import { pathLength } from './layout.js';
 import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
@@ -48,7 +49,7 @@ const WALK_CLEAR = { clear: 0.35, soft: true };
 const BESIDE_DRIFT = 0.3;      // per metre moved, how much nearness to the item a moved use spot gives up
 const CELEBRATE_ROOM = 0.25;   // clear floor around someone who stops to celebrate
 const CELEBRATE_APART = 0.5;   // and nobody else nearer than this
-const GLIDE_M = 0.8;           // further than this from their spot (beyond a seat's last step), people walk to it
+const GLIDE_M = CHAIR_BACK_MAX_M + 0.1; // further than this from their spot (beyond a seat's last step), people walk to it
 const REWALK_S = 3;            // seconds between tries for someone left short of a spot they can't reach
 const DOOR_SPREAD = 0.45;      // how far apart people leaving by the door head for
 // Facial expressions for events (faceEvent): seconds each holds, and who sees a firing.
@@ -138,7 +139,7 @@ const BODY_BOX = { r: 0.45, h: 1.3 };
 const SPOT_RADII = { rack: [0.9, 1.1, 1.4, 1.8], desk: [0.6, 0.9, 1.2, 1.6] };
 const RESPOND = { ring: 1.1, ringStep: 0.5, apart: 0.6, turn: 0.45, tries: 21, anims: ['rackfix', 'point', 'rackfix'], huddleAnims: ['pointscreen', 'idle', 'idle'], cheer: 1.4, seatClear: 0.5, sideWeight: 0.3, hideAcross: 0.4, hideAlong: 2.2, columnCost: 2, retry: 2 };
 const NEAR_M = 1.8;            // closer than this, a conversation needs no walk
-const WALK_MAX_S = 1.0;        // a walk-over longer than this is skipped; the opener talks from where they are
+const WALK_MAX_S = 1.0;        // a walk-over longer than this, along the way they would take, is skipped; the opener talks from where they are
 const FAST_HOLD = 0.9;         // at 4x, a line waits this long for a reply before showing
 
 const jitter = (a, b) => between(a, b, 'fx');
@@ -148,7 +149,7 @@ function angleLerp(a, b, k) {
   return a + d * k;
 }
 
-export function createStaffSync({ office, parent, labels, fx, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, getProps = () => null, low = () => false }) {
+export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, getProps = () => null, low = () => false }) {
   const speech = createSpeechBudget();
   const momentSpeech = createMomentSpeech();
   function speak(text, r, e = {}, checked = false) {
@@ -176,6 +177,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   let lastStage = -1;
   let firstSync = true;
   let lastState = null;
+  let company = null;          // the state object of the company on show
   const ledMats = {
     green: glow('led_green', 4), dim: glow('led_green', 0.5, 'dim'), amber: glow('led_amber', 4),
     red: glow('led_red', 5), redDim: glow('led_red', 1.2, 'dim'),
@@ -232,7 +234,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   }
 
   function makeRec(s) {
-    const char = createCharacter(s.appearance, ROLE_COLORS[s.role], { role: s.role, seed: s.id, wardrobe: wardrobeEra(lastState) });
+    const char = createCharacter(s.appearance, ROLE_COLORS[s.role], { role: s.role, seed: s.id, voice: s.voice?.set, wardrobe: wardrobeEra(lastState) });
     if (!charShadows) char.setShadows(false);
     char.pickProxy.userData.staffId = s.id;
     group.add(char.root);
@@ -639,7 +641,31 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     }
   }
 
+  // Ends every scene under way: a new office, or another company's.
+  function dropScenes() {
+    later.length = 0;
+    momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); spotlights.clear();
+  }
+  // Another company's state: staff, pet and desk ids start again from the same few in every game, so
+  // nothing kept by id belongs to it. Everyone goes at once, and the next sync puts its people in place.
+  function forgetCompany() {
+    if (standup) endStandup();
+    dropScenes();
+    interview.reset();
+    loose?.clear();
+    for (const r of [...recs.values(), ...leavers]) disposeRec(r);
+    recs.clear();
+    leavers.length = 0;
+    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ]) kept.clear();
+    growthCast = []; partyCast = []; partyBanner = false; lastParty = -1e9; companyUntil = 0;
+    outageSeen = false; hub = null; misreadUntil = -Infinity;
+    if (growthGlow) growthGlow.visible = false;
+    firstSync = true;
+  }
+
   function sync(state) {
+    // The sim changes one state object in place for as long as a game lasts.
+    if (state !== company) { if (company) forgetCompany(); company = state; }
     lastState = state;
     if (!state?.pendingDecision) releaseFaces(['decision', 'emergency']);
     if (!state?.gameOver) releaseFaces(['won', 'lost']);
@@ -690,7 +716,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       r.staff = s;
       r.char.setWardrobe(wardrobeEra(state));
     }
-    if (stageChanged) { for (const r of recs.values()) r.seat = null; later.length = 0; momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); spotlights.clear(); }
+    if (stageChanged) { for (const r of recs.values()) r.seat = null; dropScenes(); }
     assignSeats(list, state);
 
     const roleIndex = { oversight: 0, hard: 0, security: 0 };
@@ -1274,7 +1300,8 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   }
 
   function approach(r, other, text, moment = null) {
-    if (r.temp || r.path.length || r.mode !== 'placed' || r.staff.mood === 'burnout') return false;
+    // From a chair they turn and say it: getting up, round the desk and back for one line looks busy.
+    if (r.char.seated || r.temp || r.path.length || r.mode !== 'placed' || r.staff.mood === 'burnout') return false;
     const dx = r.pos.x - other.pos.x, dz = r.pos.z - other.pos.z;
     const d = Math.hypot(dx, dz);
     if (d < NEAR_M || d - TALK_M > WALK * WALK_MAX_S) return false;
@@ -1290,8 +1317,10 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     });
     if (!at) return false;
     const spot = { x: at.x, z: at.z, yaw: Math.atan2(c.x - at.x, c.z - at.z), anim: 'idle' };
-    r.temp = { anim: 'idle', t: 5, goal: spot, back: true, talk: true, sayText: text, sayMoment: moment };
+    // The way round what stands between them can be much longer than the gap.
     walkTo(r, spot);
+    if (pathLength(r.pos, r.path) > WALK * WALK_MAX_S) { r.path = []; return false; }
+    r.temp = { anim: 'idle', t: 5, goal: spot, back: true, talk: true, sayText: text, sayMoment: moment };
     return true;
   }
 
@@ -1750,7 +1779,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   // Perk visits (coffee, nap pod, couch, arcade, shelves, tables) replace plain wandering.
   // No new visits start while a standup or a music night holds the floor.
   const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance, low });
-  const pets = createPets({ office, recs, emote, parent: group, getProps, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut() });
+  const pets = createPets({ office, recs, emote, parent: group, getProps, loose, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut() });
   const robot = createRobot({ office, recs, emote, parent: group, walkTo, restingPets: () => pets.resting(), inView: (q) => moments.inView(q, { body: true, walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
   robotOut = () => robot.blocker();
   const momentCam = createMomentCamera(rig);
@@ -1760,7 +1789,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot });
   // Ambient moments wait out a standup or party; a decision's own moment does not (the game holds
   // still behind its card, so a standup or party under way would never end).
-  const moments = createMoments({ office, recs, walkTo, emote, getProps, low, fx, parent: group, note: (id, what, detail) => traceLine(id, what, detail), getYaw: () => rig?.yaw ?? Math.PI / 4, getCamera: () => rig?.camera ?? null, spotlights, isBusy: () => !lastState?.pendingDecision && !lastState?.chatPrompts?.some((c) => !c.resolved && c.stage) && (!!standup || !!incentives.party || !!incentives.dance) });
+  const moments = createMoments({ office, recs, walkTo, emote, getProps, low, fx, loose, parent: group, note: (id, what, detail) => traceLine(id, what, detail), getYaw: () => rig?.yaw ?? Math.PI / 4, getCamera: () => rig?.camera ?? null, spotlights, isBusy: () => !lastState?.pendingDecision && !lastState?.chatPrompts?.some((c) => !c.resolved && c.stage) && (!!standup || !!incentives.party || !!incentives.dance) });
 
   const dir = new THREE.Vector3();
   function stepWalker(r, dt, anim) {
@@ -2645,6 +2674,8 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       const g = r.temp?.holdsFloor && r.temp.goal;
       if (r.path.length && g && Math.hypot(r.pos.x - g.x, r.pos.z - g.z) < HOLD_NEAR_M) { r.path = [{ x: g.x, z: g.z }]; continue; }
       if (r.path.length) { rewalk(r, nav); continue; }
+      // In the chair for a moment (or sliding into it), whatever they were doing before it.
+      if (r.char.seated && (r.temp?.claim || r.temp?.delay > 0)) continue;
       // A dancer stands inside the floor they hold (incentives.js), so stays put.
       if (r.temp?.enter || r.temp?.lift || r.temp?.holdsFloor || r.goal?.seated && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.3) continue;
       if (nav.isBlocked(r.pos.x, r.pos.z, BODY_R)) stepOut(r, nav);
