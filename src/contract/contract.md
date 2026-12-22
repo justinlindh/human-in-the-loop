@@ -804,23 +804,31 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 
 - The default is the event's own `defaultChoice`, else its entry in `src/data/ask-defaults.js`, else its choice with no effect. It applies only to something the player was shown and didn't answer; a prompt or letter takes its ignore outcome then, and the Yak line names what the team picked. It never costs more than answering cautiously.
 - With `B.pacing.askExpiry` on, at most `B.attention.queueCap` non-emergency asks wait. When another arrives, the least pressing, oldest one expires at once and emits `askExpired`. With it off, nothing expires: `expireAsk` refuses with 'Expiry is off', and the queue has no cap.
-- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the VC offer, the mission tests, the company's mission, the work policy and the moonshot's unveiling. They wait behind emergencies and ahead of every other ask, at every speed, oldest first at 1x.
+- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the work policy and the moonshot's unveiling. They wait behind emergencies and ahead of every other ask, at every speed, oldest first at 1x.
 
 ```js
-opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, VC offer, mission tests, the mission), false for the work policy, the moonshot's unveiling and every other ask
+opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission), false for the work policy, the moonshot's unveiling and every other ask
 ```
 
-- Above 1x, the attention clock may open an ask with `opensEarly` after the 1x gap, and the next everyday ask makes up the time. The other must-answer asks come after those and wait for the normal gap.
+- Above 1x, the attention clock may open an ask with `opensEarly` after the 1x gap, and the next everyday ask makes up the time. An ask with `opensEarly` also skips the watching-stretch hold. The other must-answer asks come after those: they wait for the normal gap plus any time owed, and that hold applies to them.
 
 ### A question nobody saw (#2239)
 
 - **Seen** means it was on screen: a decision once it is presented, a Yak prompt or letter once its `shownWeek` is set. An ask still in `state.asks` was never seen.
-- A question that goes away unseen changes nothing, whether it ran out, was pushed out by the cap, went stale, or was a prompt or letter that reached `expiresWeek` unshown. No default, no ignore outcome and no Yak line. `askExpired` still fires for an ask that ran out or was pushed out, so a log can count it.
+- A question that goes away unseen changes nothing, whether it ran out, was pushed out by the cap, went stale, or was a prompt or letter that reached `expiresWeek` unshown. No default, no ignore outcome and no Yak line. A letter the player archives without opening was their choice to ignore, so it keeps its ignore outcome. `askExpired` still fires for an ask that ran out or was pushed out, so a log can count it.
 - Something shown and left unanswered still takes its default or its ignore outcome, with its Yak line.
 - What the world does by itself still happens: a rival whose merger offer went unseen shuts down, the dot-com bust and the Y2K night shift arrive, and a moonshot lab the player already funded carries on at its weekly cost.
 - **The moonshot's unveiling** waits for the player. Its weekly cost stops while it waits, and an extension runs from the answer.
-- **Notices, never questions:** the agents' invoice, the floor next door and companies for sale play as a `quietEvent` with an important Yak line. The NOC choice isn't asked either: when it would have come, `state.ops.noc` is 'humans' with `nocSince` null, and the player changes it with the switch in Ops.
-- Old saves: a waiting must-answer ask stops running out, a waiting notice plays as one, and a mission or work policy that was raised but never answered is raised again.
+- **Notices, never questions:** these four play as a `quietEvent` with an important Yak line. What each does is fixed, never picked from the event's choices, and its line says so:
+
+| Notice | What happens | What the line tells the player |
+|---|---|---|
+| The agents' invoice (`agent_invoice`) | It is paid in full, never disputed | What was paid |
+| The floor next door | Nothing is bought | It is empty, and they can buy it from the office menu |
+| Companies for sale | Nothing is bought | They are for sale, and where to find them |
+| The NOC (`noc_bet`) | `state.ops.noc` becomes 'humans', with `nocSince` null | Agents can watch it now, and the switch is in Ops |
+
+- Old saves: a waiting must-answer ask stops running out, a waiting notice plays as one, and a mission or work policy that was raised but never answered is raised again. A save with `flags.nocBetAsked` set and `ops.noc` null loads with `ops.noc` 'humans', so the switch works.
 - Until they are answered, the company has no mission, and everyone works from the office.
 
 ### Shown prompts and letters
@@ -832,7 +840,7 @@ Behind `B.pacing.shownExpiry`. With it off, prompts and letters keep today's wee
 { type: 'expireOpen', kind, id }         // kind: 'prompt' | 'letter'; the presentation clock dispatches after B.attention.openExpiry seconds of running play since it was shown; applies the ignore outcome; refusals: 'Expiry is off' (B.pacing.shownExpiry off) | 'No such prompt' | 'No such letter' | 'Already answered'
 ```
 
-- With the switch on, `expiresWeek` applies only while `shownWeek` is null, and an unshown prompt or letter that reaches it goes away without effect. A shown one never expires by weeks: it closes when answered or through `expireOpen` (or `expireAsk` when it came from the queue).
+- With the switch on, `expiresWeek` applies only while `shownWeek` is null, and an unshown prompt or letter that reaches it goes away without effect. A shown one never expires by weeks: it closes when answered or through `expireOpen`.
 - A letter is shown when `readMail` first opens it, which sets its `shownWeek`. A letter the queue presents counts as shown only once ui has opened it with `readMail`.
 - Bots never dispatch `promptShown`, so balance runs keep the week-based expiry.
 - Saves without `shownWeek` load with it null.
