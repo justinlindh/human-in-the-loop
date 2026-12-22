@@ -299,7 +299,7 @@ def bookshelf(p, x=0, y=0, rz=0, W=0.95, D=0.34, H=1.6, seed=11, wood='wood_hone
     zs = [base + T / 2 + i * (H - base - T) / n for i in range(n + 1)]
     for i, z in enumerate(zs):
         parts.append(box(f'{p}shelf{i}', (W - 2 * T + 0.004, D - 0.02, T * 0.8), (0, 0.006, z), wood, bevel=0))
-    c = seed
+    c, yellow = seed, 0
     for s in range(n):
         z0, room = zs[s] + T * 0.4, zs[s + 1] - zs[s] - T * 0.8
         xx, end = -W / 2 + T + 0.015, W / 2 - T - 0.015
@@ -315,7 +315,7 @@ def bookshelf(p, x=0, y=0, rz=0, W=0.95, D=0.34, H=1.6, seed=11, wood='wood_hone
                     parts.append(cyl(f'{p}globef{s}', 0.05, 0.05, (cx, -0.02, z0 + 0.025), 'gold', verts=12, bevel=0, r2=0.018))
                 elif what == 2:
                     for k in range(3):
-                        parts.append(slab(f'{p}flat{s}{k}', 0.19 - k * 0.012, 0.23, 0.045, 0.014, (cx, -0.02, z0 + 0.023 + k * 0.046), BOOKS[(c + k * 2) % 6], bevel=0, n=2, rot=(0, 0, 0.12 * (k - 1))))
+                        parts.append(slab(f'{p}flat{s}{k}', 0.19 - k * 0.012, 0.23, 0.045, 0.014, (cx, -0.02, z0 + 0.023 + k * 0.046), BOOKS[(c + k * 2) % len(BOOKS)], bevel=0, n=2, rot=(0, 0, 0.12 * (k - 1))))
                 else:
                     parts.append(slab(f'{p}crate{s}', 0.19, 0.24, 0.16, 0.025, (cx, -0.02, z0 + 0.08), 'cardboard', bevel=0.01, n=2))
                     parts.append(front(f'{p}label{s}', 0.09, 0.05, 0.006, 0.012, cx, -0.142, z0 + 0.09, 'paper_sheet'))
@@ -326,9 +326,14 @@ def bookshelf(p, x=0, y=0, rz=0, W=0.95, D=0.34, H=1.6, seed=11, wood='wood_hone
                 break
             if rnd.random() < 0.3:
                 c += 1
+            # A long run of mustard reads as one yellow block, so past the second book it turns slate.
+            colour = BOOKS[c % len(BOOKS)]
+            yellow = yellow + 1 if colour == 'fabric_mustard' else 0
+            if yellow > 2:
+                colour = 'fabric_slate'
             lean = 0.16 if rnd.random() < 0.1 and xx + w + 0.06 < end else 0
             cx, y0 = xx + w / 2 + h / 2 * math.sin(lean), -D / 2 + 0.05 + d / 2
-            parts.append(box(f'{p}book{s}_{xx:.3f}', (w, d, h), (cx, y0, z0 + h / 2 * math.cos(lean) + w / 2 * math.sin(lean)), BOOKS[c % 6], bevel=0, rot=(0, lean, 0)))
+            parts.append(box(f'{p}book{s}_{xx:.3f}', (w, d, h), (cx, y0, z0 + h / 2 * math.cos(lean) + w / 2 * math.sin(lean)), colour, bevel=0, rot=(0, lean, 0)))
             if w > 0.06 and not lean:
                 parts.append(box(f'{p}band{s}_{xx:.3f}', (w + 0.002, 0.004, 0.028), (cx, y0 - d / 2 - 0.001, z0 + h * 0.76), 'gold' if c % 2 else 'mug', bevel=0))
             xx += w + 0.004 + h * math.sin(lean)
@@ -348,7 +353,7 @@ def side_table(p, x=0, y=0, rz=0, r=0.22, h=0.48):
 def pile(p, x, y, z, n=2, seed=3):
     """A few books lying on each other."""
     rnd = random.Random(seed)
-    return [slab(f'{p}{k}', rnd.uniform(0.16, 0.21), rnd.uniform(0.2, 0.24), 0.045, 0.014, (x, y, z + 0.0235 + k * 0.046), BOOKS[(seed + k * 2) % 6], bevel=0, n=2, rot=(0, 0, rnd.uniform(-0.3, 0.3))) for k in range(n)]
+    return [slab(f'{p}{k}', rnd.uniform(0.16, 0.21), rnd.uniform(0.2, 0.24), 0.045, 0.014, (x, y, z + 0.0235 + k * 0.046), BOOKS[(seed + k * 2) % len(BOOKS)], bevel=0, n=2, rot=(0, 0, rnd.uniform(-0.3, 0.3))) for k in range(n)]
 
 
 # ---- server racks -----------------------------------------------------------------------------

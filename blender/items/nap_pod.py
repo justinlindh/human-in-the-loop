@@ -19,7 +19,7 @@ def l1():
     F = Field((-0.62, -0.5, -0.02), (0.62, 0.6, 0.82), 0.011)
     F.add(ellipsoid((0, 0.05, 0.24), (0.51, 0.465, 0.24), None, 2.4))
     F.add(ellipsoid((0, 0.3, 0.42), (0.42, 0.21, 0.3), None, 2.2), 0.1)
-    parts = [F.mesh('bag', 620, mat('fabric_mustard'), soft=1.8)]
+    parts = [F.mesh('bag', 620, mat('fabric_terracotta'), soft=1.8)]
     for i, (w, d, turn) in enumerate(((0.4, 0.3, 0.35), (0.36, 0.26, 0.25))):
         parts.append(soft.slab(f'blanket{i}', w, d, 0.055, 0.04, (0.62, -0.1, 0.028 + i * 0.054), 'fabric_teal', bevel=0.022, segments=2, rot=(0, 0, turn)))
     return parts + soft.pile('sb', -0.62, -0.12, 0.0, seed=4)
