@@ -2,9 +2,10 @@
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
-import kit
+import soft
 
 reset()
-join(kit.laptop('l_'), 'laptop')
+join(soft.laptop('l_'), 'laptop')
 scale_all(1.3)
+require_parts(['laptop_screen'])
 export()
