@@ -352,7 +352,7 @@ const VERT_LITE = /* glsl */`
 attribute vec4 aCol; attribute vec4 aGlow;
 uniform vec3 uSunDir, uSunColor, uSky, uGround, uLamp; uniform float uNight, uWin; uniform vec4 uAir; uniform mat4 uSunM;
 varying vec3 vLit, vShade, vAt; varying vec2 vG; varying vec3 vLamp;
-vec3 shown(vec3 o) { return uAir.w > 0.0 ? o : sRGBTransferOETF(vec4(ACESFilmicToneMapping(o), 1.0)).rgb; }
+vec3 shown(vec3 o) { return uAir.w > 0.0 ? o : sRGBTransferOETF(vec4(NeutralToneMapping(o), 1.0)).rgb; }
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vec3 n = normalize(mat3(modelMatrix) * normal.xyz), c = pow(aCol.rgb, vec3(2.2)), glow = pow(aGlow.rgb, vec3(2.2));

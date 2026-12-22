@@ -53,12 +53,12 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
     // Shader status checks are synchronous GPU round trips; programs compile in parallel instead.
     gl.debug.checkShaderErrors = false;
     gl.outputColorSpace = THREE.SRGBColorSpace;
-    gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.1;
+    gl.toneMapping = THREE.NeutralToneMapping;     // as the office (index.js), so a face matches its owner
+    gl.toneMappingExposure = 1.15;
     gl.setClearColor(0x000000, 0);
     scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(new THREE.Color(PALETTE.hemi_sky_day), new THREE.Color(PALETTE.hemi_ground_day), 1.6));
-    const key = new THREE.DirectionalLight(new THREE.Color(PALETTE.sun_day), 2.6);
+    scene.add(new THREE.HemisphereLight(new THREE.Color(PALETTE.hemi_sky_day), new THREE.Color(PALETTE.paper), 2.1));
+    const key = new THREE.DirectionalLight(new THREE.Color(PALETTE.room_sun), 2.5);
     key.position.set(1.2, 2.2, 2.0);
     scene.add(key);
     const rim = new THREE.DirectionalLight(new THREE.Color(PALETTE.screen_cyan), 1.1);
