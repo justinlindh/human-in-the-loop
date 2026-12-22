@@ -13,6 +13,8 @@ export const MOMENT_KINDS = {
   letter: { spotlight: true, seconds: 7, zoom: 2, caption: 'An envelope, a deep breath, and some unwelcome news.' },
   fumes: { spotlight: true, seconds: 6, zoom: 2, caption: 'Something is smoking. Someone has volunteered to fan it.' },
   carrier: { spotlight: true, seconds: 7, zoom: 2, caption: 'There is someone new in the carrier.' },
+  // The move to a new office, while a swoop films it (swoops.js); without one it plays on unheld.
+  office_move: { spotlight: true, seconds: 5 },
   // Routine life and ambient celebrations play on without holding the clock: only scenes that
   // follow from a decision (and the staged moments above) spotlight.
   pizza: { spotlight: false },

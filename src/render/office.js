@@ -1037,7 +1037,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     return out;
   }
 
-  function setStage(stage, { animate = false, expansion = 0 } = {}) {
+  function setStage(stage, { animate = false, expansion = 0, wait = 0 } = {}) {
     const ex = stage === 2 ? expansion : 0;
     if (cur && cur.key === `${stage}:${ex}`) return false;
     const next = buildStage(stage, screens, ex);
@@ -1066,12 +1066,16 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
       // flat; dust on landing.
       cur.dropFrom = leaving.s.L.wallH + DROP_OVER;
       cur.root.position.y = cur.dropFrom;
-      cur.enterT = 0;
+      // wait: seconds before it starts to come down (a camera on its way); it stays out of sight.
+      cur.enterT = -wait;
+      cur.root.visible = !wait;
     } else if (grow) {
       spawnDust(cur.L);
     }
     return true;
   }
+  // The camera it waited for isn't coming (or has gone): it comes down now.
+  function dropNow() { if (cur?.enterT < 0) cur.enterT = 0; }
 
   function disposeStage(s) {
     holder.remove(s.root);
@@ -1555,7 +1559,8 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     // as it lands, then squashes a little and dust puffs out.
     if (cur.enterT !== undefined) {
       cur.enterT += dt;
-      const q = Math.min(1, cur.enterT / ENTER_S);
+      if (cur.enterT >= 0) cur.root.visible = true;
+      const q = Math.min(1, Math.max(0, cur.enterT) / ENTER_S);
       // Falls for the first LAND_AT of the time, speeding up, then squashes on the landing.
       const f = Math.min(1, q / LAND_AT);
       cur.root.position.y = cur.dropFrom * (1 - f * f);
@@ -1599,7 +1604,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
 
   return {
     sightBlockers,
-    setStage, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     get placed() { return placed; },

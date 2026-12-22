@@ -446,7 +446,7 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
     group.add(merged.flat, merged.px, merged.nx, merged.pz, merged.nz, dyn);
     root.add(group);
     const scenery = buildOutdoors(layout, { parent: group, scene: parent, root });
-    cur = { group, scenery, sides: { px: merged.px, nx: merged.nx, pz: merged.pz, nz: merged.nz }, movers: movers.map((mv) => ({ ...mv, t: rnd() * mv.gap[1], car: null })), clouds, drones, glows, feet, dyn, owned, signMats, paintMats, rentalFront };
+    cur = { group, scenery, sides: { px: merged.px, nx: merged.nx, pz: merged.pz, nz: merged.nz }, movers: movers.map((mv) => ({ ...mv, t: rnd() * mv.gap[1], car: null })), clouds, drones, glows, feet, dyn, owned, signMats, paintMats, rentalFront, gy, street: streets[0] };
     applyYaw();
   }
 
@@ -544,8 +544,11 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
     const cars = cur.movers.filter((mv) => mv.car).map((mv) => { const [l, w] = size(mv); return { bike: !!mv.bike, x0: mv.car.position.x - l / 2, x1: mv.car.position.x + l / 2, z0: mv.z - w / 2, z1: mv.z + w / 2 }; });
     const lanes = cur.movers.map((mv) => { const [l, w] = size(mv); return { bike: !!mv.bike, z0: mv.z - w / 2, z1: mv.z + w / 2, x0: Math.min(mv.x0, mv.x1) - l / 2, x1: Math.max(mv.x0, mv.x1) + l / 2 }; });
     const signEra = era ?? (throwback ? 'preinternet' : null);
-    return { era, billboard: signEra ? eraBillboard(signEra)[0] : null, fascia: era === 'preinternet' ? cur.rentalFront : null, feet: cur.feet, cars, lanes };
+    return { era, billboard: signEra ? eraBillboard(signEra)[0] : null, fascia: era === 'preinternet' ? cur.rentalFront : null, feet: cur.feet, cars, lanes, gy: cur.gy, street: cur.street };
   }
 
-  return { setStage, setEra, setThrowback, setQuality, setViewYaw, update, draw, exterior, get group() { return root; }, get windowView() { return cur?.scenery.view ?? null; } };
+  // Nothing new drives in for this many seconds (a camera is on the road).
+  function holdTraffic(s) { for (const mv of cur?.movers ?? []) if (!mv.car) mv.t = Math.max(mv.t, s); }
+
+  return { setStage, setEra, setThrowback, setQuality, setViewYaw, update, draw, exterior, holdTraffic, get group() { return root; }, get windowView() { return cur?.scenery.view ?? null; } };
 }
