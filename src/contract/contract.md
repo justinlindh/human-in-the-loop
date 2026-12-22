@@ -88,7 +88,7 @@ Product = {
   customers, mrr, hype /*0..100*/, novelty /*0..10*/, health /*0..100*/, baseHealth, uptime /*0..1*/,
   launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null*/, migrationDueWeek /*or null*/, killed,
   causeOrder,    // [key], saved; the last order of productCauses, set by tick for products that have causes, so they don't swap places every week; [] when a save lacks it
-  releaseFreshness,   // saved; the novelty at its last release (launch or update), or null in a save without it; null shows no age cause until the next release
+  releaseFreshness,   // saved; the novelty at its last release (launch or update), or null in a save without it; null shows no age cause until the next release; an acquired product starts it at its novelty
 }
 ```
 
@@ -924,7 +924,7 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 // detail: numbers the game already shows ("Uptime 62%", "Freshness 1.9 of 10, was 5.3 at release", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
 // fix: 'staff' | 'update' | 'migrate' | 'order' | 'consultants' | null
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
-//   null: nothing the player can do on a live product (its vendor, for one), and detail says so
+//   null: nothing to start now, because it is already being dealt with (people on the outage, an update or migration under way, copies on order) or because no action changes it on a live product. For its vendor (trust or compliance), detail says so
 // helpers: up to 4 [{ staffId, skill, value, seniority, stamina, leaves, delay, stops }], freest first, never by skill; [] unless fix is 'staff'
 //   skill, value: the skill the job uses and theirs in it, or both null for support, which no skill affects; UI shows seniority there
 //   leaves: the assignment they'd drop, or null when idle
