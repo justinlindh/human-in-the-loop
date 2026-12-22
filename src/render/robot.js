@@ -32,8 +32,10 @@ const PATH_CLEAR = 0.2;
 const STUCK_R = 0.2;
 // How near a walker's centre may come to the robot's.
 const KEEP_OFF_R = 0.42;
-// Longest it waits for someone in its way before going on.
+// How long it waits for someone in its way before it looks for another way round them, and how long it
+// keeps trying before it goes on regardless.
 const YIELD_S = 3;
+const YIELD_MAX_S = 45;
 // Furthest it turns from the camera at a party post (radians), so its face still shows, and how
 // long it waits after a party before heading home, while the others start back.
 const PARTY_TURN = 1.75;
@@ -124,7 +126,7 @@ export function buildRig() {
   return { root, body, torso, head, eyes, led, eyeMat, ledMat, tray, cup, can, note, googly, cable, emote, cone };
 }
 
-export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: walkStaff, inView = () => true, camYaw = () => Math.PI / 4 }) {
+export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: walkStaff, restingPets = () => [], inView = () => true, camYaw = () => Math.PI / 4 }) {
   let rec = null;          // the robot, while a dock stands
   let lastState = null;
   let breakdown = null;    // the latest robot/breakdown event: { cause, deskStaffId }
@@ -191,19 +193,25 @@ export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: w
   // when it can; walkers move off and are left to waits() and sidestep(). Someone waiting on the robot
   // (robotHold) counts as standing still, so it drives off round them, by less than KEEP_OFF_R when
   // they stand closer than that to its start.
-  function route(a, b, { home = false } = {}) {
+  // `round`: only a way that keeps off them will do.
+  function route(a, b, { home = false, round = false } = {}) {
     const nav = office.nav();
-    const avoid = [...recs.values()]
+    const avoid = folk()
       .filter((w) => !w.hidden && w.mode !== 'hidden' && (!w.path.length || w.robotHold) && !w.char?.seated && Math.hypot(w.pos.x - b.x, w.pos.z - b.z) > KEEP_OFF_R + 0.08 && Math.hypot(w.pos.x - a.x, w.pos.z - a.z) > (w.robotHold ? BODY_R + 0.05 : KEEP_OFF_R))
       .map((w) => ({ x: w.pos.x, z: w.pos.z, r: Math.min(KEEP_OFF_R, Math.hypot(w.pos.x - a.x, w.pos.z - a.z) - 0.04) }));
-    return (avoid.length ? nav.path(a, b, PATH_CLEAR, { avoid }) : null) ?? nav.path(a, b, PATH_CLEAR) ?? (home ? nav.path(a, b, PATH_CLEAR, { soft: true }) : null);
+    const way = avoid.length ? nav.path(a, b, PATH_CLEAR, { avoid }) : null;
+    if (round) return way;
+    return way ?? nav.path(a, b, PATH_CLEAR) ?? (home ? nav.path(a, b, PATH_CLEAR, { soft: true }) : null);
   }
 
-  // A person standing or walking within KEEP_OFF_R of the robot, ahead of it on its way.
+  // Everyone it keeps off: people, and pets resting on the floor.
+  function folk() { return [...recs.values(), ...restingPets()]; }
+
+  // Someone standing or walking within KEEP_OFF_R of the robot, ahead of it on its way.
   function blockedBy(r) {
     const tgt = r.path[0];
     const hx = tgt.x - r.pos.x, hz = tgt.z - r.pos.z, hl = Math.hypot(hx, hz) || 1;
-    for (const w of recs.values()) {
+    for (const w of folk()) {
       // One waiting at its edge for it to move off is not waited for in turn, unless they are
       // stepping out of its way.
       if (w.hidden || w.mode === 'hidden' || tgt.around === w || (w.robotHold && !w.steppingAside)) continue;
@@ -230,7 +238,8 @@ export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: w
     const px = -hz / hl, pz = hx / hl;
     // It may not come nearer the one it goes round than it is now.
     const room = Math.min(SIDESTEP_M[0] - 0.05, Math.hypot(w.pos.x - r.pos.x, w.pos.z - r.pos.z) - 0.02);
-    const clear = (x, z) => !nav.isBlocked(x, z, PATH_CLEAR) && [...recs.values()].every((o) => o.hidden || Math.hypot(o.pos.x - x, o.pos.z - z) >= (o === w ? room : KEEP_OFF_R));
+    const all = folk();
+    const clear = (x, z) => !nav.isBlocked(x, z, PATH_CLEAR) && all.every((o) => o.hidden || Math.hypot(o.pos.x - x, o.pos.z - z) >= (o === w ? room : KEEP_OFF_R));
     const leg = (a, b) => {
       const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1));
       for (let k = 1; k <= n; k++) if (!clear(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n)) return false;
@@ -260,6 +269,24 @@ export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: w
     const q = sidestep(r, w);
     if (!q) { if (skip) r.path.unshift(skip); return true; }
     r.path.unshift(...q);
+    return !!blockedBy(r);
+  }
+
+  // Whether it stays where it is this frame for someone in its way. Someone still there after YIELD_S
+  // is standing there: it takes another way to where it was going, or keeps waiting for one.
+  function yields(r, dt) {
+    if (!waits(r)) { r.yieldT = r.retryT = 0; return false; }
+    r.yieldT = (r.yieldT ?? 0) + dt;
+    r.retryT = (r.retryT ?? 0) + dt;
+    if (r.yieldT >= YIELD_MAX_S) return false;
+    if (r.retryT < YIELD_S) return true;
+    r.retryT = 0;
+    const w = blockedBy(r);
+    if (w?.path.length) return false;
+    const way = route({ x: r.pos.x, z: r.pos.z }, r.path[r.path.length - 1], { round: true });
+    if (!(way?.length > 1)) return true;
+    way.shift();
+    r.path = way;
     return !!blockedBy(r);
   }
 
@@ -606,10 +633,9 @@ export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: w
     } else if (r.path.length && r.holdT > 0) {
       // Holding back while people walk to (or away from) a party.
       r.holdT -= dt;
-    } else if (r.path.length && waits(r) && (r.yieldT = (r.yieldT ?? 0) + dt) < YIELD_S) {
+    } else if (r.path.length && yields(r, dt)) {
       // Someone right ahead: it waits for them to pass.
     } else if (r.path.length) {
-      r.yieldT = 0;
       const tgt = r.path[0];
       dir.set(tgt.x - r.pos.x, 0, tgt.z - r.pos.z);
       const d = dir.length(), step = SPEED * (r.speedK ?? 1) * dt;

@@ -6,12 +6,17 @@
 // whatever is missing there, beforehand and back afterwards. A walker who can't get that far aside in
 // time without darting is told to slow down (`slow`). Anyone still overlapping is then pushed apart.
 // `give` says who moves: 0 stays put (seated, holding something), 1 moves freely; a pair shares the
-// move by it, and two who both stay put are left as they are.
+// move by it, and two who both stay put are left as they are. A pet (`light`) makes all the room
+// for a person when it can move at all, and only pets keep off the robot (`petsOnly`): people have
+// their own rules for it.
 
 const PERSON_R = 0.26;           // half the room a person is given, metres: a little over what they need
 const AIM = PERSON_R * 2 + 0.02; // the room aimed for between two centres
 const AHEAD_S = 0.8;             // how long before and after a pass the offset eases in and out
-const FAR = 4;                   // pairs further apart than this are skipped, metres
+const STEP_S = 0.1, STEPS = 14;  // how finely and how far ahead routes are followed, seconds and steps
+const ROOM_STEPS = 3;            // of those, how many an offset has to stay clear of furniture for
+const PARTS = [1, 0.75, 0.5, 0.25];   // the shares of an offset tried when the whole of it doesn't fit
+const FAR = 4;                 // pairs further apart than this are skipped, metres
 const SETTLE_S = 0.09;          // how long an offset takes to follow where it should be
 const SIDE_V = 1.1;             // metres a second an offset may change
 const BACK_V = 2;                // and how fast it eases back out of furniture
@@ -19,12 +24,24 @@ const OFF_M = 0.6;               // the furthest anyone is drawn from their walk
 const SLOW_MIN = 0.4;           // the least share of their speed a walker is slowed to
 const SLOW_RATE = 3;             // how fast that share changes, per second
 const KEEP = 3;                  // how fast a push fades once it is not needed, per second
+const TINY_M = 0.005;            // an offset this small is dropped once nothing asks for it
 const PASSES = 6;
 const SIDE_HOLD_S = 0.8;         // a pair keeps the side it chose for this long after parting
 const SIDE_TURN_M = 0.08;       // unless they would miss by this much on the other side
 const HEAD_ON = -0.5;           // two walkers whose headings' cosine is under this are meeting head-on
 const VEL_S = 0.12;             // smoothing of the measured velocities
-const JUMP_M = 0.6;              // a longer move than this in one frame is a placement, not a walk
+const STILL_V = 0.1;             // slower than this without a route is standing still, metres a second
+const JUMP_M = 0.6;             // a longer move than this in one frame is a placement, not a walk
+
+// The room a pair aims for between their centres, and how much of it the first of them makes (null
+// when neither moves for the other).
+const aimOf = (a, b) => (a.r ?? PERSON_R) + (b.r ?? PERSON_R) + 0.02;
+function shareOf(a, b) {
+  if (a.up || b.up || (a.petsOnly && !b.light) || (b.petsOnly && !a.light) || !(a.give + b.give)) return null;
+  if (a.light && !b.light && a.give) return 1;
+  if (b.light && !a.light && b.give) return 0;
+  return a.give / (a.give + b.give);
+}
 
 const ease = (k) => { const c = Math.cos(Math.min(1, Math.max(0, k)) * Math.PI / 2); return c * c; };
 
@@ -33,8 +50,11 @@ export function createCrowd({ isBlocked = () => false } = {}) {
   const fresh = () => ({ x: 0, z: 0, vx: 0, vz: 0, px: 0, pz: 0, ux: 0, uz: 0, bx: 0, bz: 0, slow: 1, fresh: true, sides: new Map() });
   const of = (id) => { let s = state.get(id); if (!s) state.set(id, s = fresh()); return s; };
 
-  // bodies: [{ id, x, z, give, ahead }], ahead the seconds until they next turn or stop. Sets ox, oz
-  // (the offset), v (how fast it moved) and slow (the share of their speed to walk at next frame) on each.
+  // bodies: [{ id, x, z, give, path, pace, r, light, petsOnly, up }]: path the turns of their route
+  // and pace their speed along it (path empty when they are staying, missing when nobody knows),
+  // r half the room they need, up when they are off the floor and in nobody's way.
+  // Sets ox, oz (the offset), v (how fast it moved) and slow (the share of their speed to walk at
+  // next frame) on each.
   function step(bodies, dt) {
     if (!dt) { for (const b of bodies) { const s = of(b.id); b.ox = s.x; b.oz = s.z; b.v = 0; b.slow = s.slow; } return bodies; }
     const n = bodies.length, vk = 1 - Math.exp(-dt / VEL_S), keep = Math.exp(-KEEP * dt);
@@ -47,11 +67,12 @@ export function createCrowd({ isBlocked = () => false } = {}) {
       b.wx = 0; b.wz = 0; b.want = 1; b.free = !isBlocked(b.x, b.z);
       for (const [k, v] of s.sides) if ((v.t -= dt) <= 0) s.sides.delete(k);
     }
+    for (const b of bodies) lay(b);
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) lookAhead(bodies[i], bodies[j]);
     for (const b of bodies) {
       const l = Math.hypot(b.wx, b.wz);
       if (l > AIM) { b.wx *= AIM / l; b.wz *= AIM / l; }
-      place(b, b.s.px * keep, b.s.pz * keep) || place(b, 0, 0) || (b.ox = b.oz = 0);
+      place(b, b.wx + b.s.px * keep, b.wz + b.s.pz * keep);
     }
     for (let it = 0; it < PASSES && pushApart(bodies); it++);
     for (const b of bodies) settle(b, dt);
@@ -60,60 +81,113 @@ export function createCrowd({ isBlocked = () => false } = {}) {
 
   // Where the pair passes closest, and the room missing there, shared out by give.
   function lookAhead(a, b) {
-    const sum = a.give + b.give, dx = b.x - a.x, dz = b.z - a.z;
-    if (!sum || Math.abs(dx) > FAR || Math.abs(dz) > FAR) return;
-    const vx = b.s.ux - a.s.ux, vz = b.s.uz - a.s.uz, vv = vx * vx + vz * vz;
+    let share = shareOf(a, b);
+    const dx = b.x - a.x, dz = b.z - a.z;
+    if (share === null || (a.still && b.still) || Math.abs(dx) > FAR || Math.abs(dz) > FAR) return;
+    const aim = aimOf(a, b), p = a.track, q = b.track;
+    // The step at which their routes bring them nearest: 0 when they are already past each other.
+    let k = 0, best = dx * dx + dz * dz;
+    for (let i = 1; i <= STEPS; i++) {
+      const ex = q[2 * i] - p[2 * i], ez = q[2 * i + 1] - p[2 * i + 1], d = ex * ex + ez * ez;
+      if (d < best) { best = d; k = i; }
+    }
+    // Their speeds as they get there, and from those exactly when and by how much they miss.
+    const [aux, auz, bux, buz] = k ? [...speedAt(p, k), ...speedAt(q, k)] : [a.s.ux, a.s.uz, b.s.ux, b.s.uz];
+    const vx = bux - aux, vz = buz - auz, vv = vx * vx + vz * vz;
     if (vv < 0.04) return;                                       // moving together: pushApart handles it
-    const v = Math.sqrt(vv), t = -(dx * vx + dz * vz) / vv, near = AIM / v;
-    if (Math.abs(t) > near + AHEAD_S || t > Math.min(a.ahead, b.ahead)) return;
-    const m = (dx * vz - dz * vx) / v;                           // signed miss distance, across their closing line
-    if (Math.abs(m) >= AIM) return;
+    const ex = q[2 * k] - p[2 * k], ez = q[2 * k + 1] - p[2 * k + 1], v = Math.sqrt(vv), near = aim / v;
+    const off = -(ex * vx + ez * vz) / vv, late = k ? Math.max(-STEP_S / 2, Math.min(STEP_S / 2, off)) : Math.min(0, off);
+    const t = k * STEP_S + late;
+    // No nearer than now, though they were closing in: one of them turns away or stops first.
+    if (!k && off > STEP_S) return;
+    if (Math.abs(t) > near + AHEAD_S || (k && Math.hypot(ex + vx * late, ez + vz * late) >= aim)) return;
+    const m = (ex * vz - ez * vx) / v;                           // signed miss distance, across their closing line
+    if (Math.abs(m) >= aim) return;
     let side = a.s.sides.get(b.id);
     // Head-on, each goes to their own right, as people passing in a corridor do; otherwise whichever
     // side they would already pass on.
-    const facing = a.s.ux * b.s.ux + a.s.uz * b.s.uz < HEAD_ON * Math.hypot(a.s.ux, a.s.uz) * Math.hypot(b.s.ux, b.s.uz) - 0.01;
+    const facing = aux * bux + auz * buz < HEAD_ON * Math.hypot(aux, auz) * Math.hypot(bux, buz) - 0.01;
     if (!side) a.s.sides.set(b.id, side = { s: facing || Math.abs(m) < 0.03 ? -1 : Math.sign(m), t: 0 });
     // Now clearly passing on the other side: keeping to this one would push them through each other,
     // as would changing over once they are already beside each other.
-    if (side.s * m < -SIDE_TURN_M && Math.hypot(dx, dz) > AIM) side.s = -side.s;
+    if (side.s * m < -SIDE_TURN_M && Math.hypot(dx, dz) > aim) side.s = -side.s;
     side.t = SIDE_HOLD_S;
-    const nx = vz / v * side.s, nz = -vx / v * side.s, full = AIM - side.s * m;
+    const nx = vz / v * side.s, nz = -vx / v * side.s, full = aim - side.s * m;
+    // Whoever is walking goes round someone standing, who makes up only what the walker has no time for.
+    if (a.still !== b.still && share > 0 && share < 1) {
+      const w = a.still ? b : a, own = a.still ? 1 - share : share;
+      const reach = (w.s.x * nx + w.s.z * nz) * (a.still ? 1 : -1) + SIDE_V * Math.max(0, t - near);
+      const part = t < -near ? 1 : Math.max(own, Math.min(1, reach / full));
+      share = a.still ? 1 - part : part;
+    }
     const need = full * ease((Math.abs(t) - near) / AHEAD_S);
-    for (const [p, k] of [[a, -a.give / sum], [b, b.give / sum]]) {
-      p.wx += nx * need * k; p.wz += nz * need * k;
+    for (const [w, part] of [[a, -share], [b, 1 - share]]) {
+      w.wx += nx * need * part; w.wz += nz * need * part;
       // Sidestepping still to do against the time left to do it in.
-      const left = Math.abs(full * k) - (p.s.x * nx + p.s.z * nz) * Math.sign(k), time = t - near;
-      if (k && time > 0 && left > SIDE_V * time) p.want = Math.min(p.want, SIDE_V * time / left);
+      const left = Math.abs(full * part) - (w.s.x * nx + w.s.z * nz) * Math.sign(part), time = t - near;
+      if (part && time > 0 && left > SIDE_V * time) w.want = Math.min(w.want, SIDE_V * time / left);
     }
   }
 
-  function place(b, px, pz) {
-    const x = b.wx + px, z = b.wz + pz;
-    if (b.free && isBlocked(b.x + x, b.z + z)) return false;
-    b.ox = x; b.oz = z;
+  // Where someone will be over the next STEPS steps: along their route to its end, where they are
+  // when it is empty, or on in a straight line when it isn't known.
+  function lay(b) {
+    const out = b.track ??= new Float64Array(2 * STEPS + 2), path = b.path, step = (b.pace ?? 0) * b.s.slow * STEP_S;
+    let x = b.x, z = b.z, i = 0;
+    out[0] = x; out[1] = z;
+    b.still = path ? !path.length : Math.hypot(b.s.ux, b.s.uz) < STILL_V;
+    for (let k = 1; k <= STEPS; k++) {
+      if (!path) { x += b.s.ux * STEP_S; z += b.s.uz * STEP_S; } else {
+        for (let left = step; left > 0 && i < path.length;) {
+          const dx = path[i].x - x, dz = path[i].z - z, d = Math.hypot(dx, dz);
+          if (d <= left) { x = path[i].x; z = path[i].z; left -= d; i++; } else { x += dx * left / d; z += dz * left / d; left = 0; }
+        }
+      }
+      out[2 * k] = x; out[2 * k + 1] = z;
+    }
+  }
+  const speedAt = (track, k) => [(track[2 * k] - track[2 * k - 2]) / STEP_S, (track[2 * k + 1] - track[2 * k - 1]) / STEP_S];
+
+  // Whether someone can be drawn (x, z) off their walk without going into furniture, now and over the
+  // next ROOM_STEPS steps of it. Steps in furniture (their own seat) say nothing, and nobody getting
+  // up from or into their seat is moved aside.
+  function roomFor(b, x, z) {
+    if (!b.free) return false;
+    if (isBlocked(b.x + x, b.z + z)) return false;
+    for (let k = 1; k <= ROOM_STEPS; k++) {
+      const tx = b.track[2 * k], tz = b.track[2 * k + 1];
+      if (isBlocked(tx + x, tz + z) && !isBlocked(tx, tz)) return false;
+    }
     return true;
+  }
+
+  // Sets where the offset should go: as much of it as there is room for.
+  function place(b, x, z) {
+    const part = PARTS.find((f) => roomFor(b, x * f, z * f)) ?? 0;
+    b.ox = x * part; b.oz = z * part;
   }
 
   // One round of pushing apart whoever would still overlap, never into furniture.
   function pushApart(bodies) {
     let any = false;
     for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
-      const a = bodies[i], b = bodies[j], sum = a.give + b.give;
-      if (!sum) continue;
+      const a = bodies[i], b = bodies[j], aim = aimOf(a, b);
       let dx = b.x + b.ox - a.x - a.ox, dz = b.z + b.oz - a.z - a.oz, d = Math.hypot(dx, dz);
-      if (d >= AIM - 1e-4) continue;
+      if (d >= aim - 1e-4) continue;
+      const share = shareOf(a, b);
+      if (share === null) continue;
       any = true;
-      const push = AIM - d;
+      const push = aim - d;
       if (d < 1e-3) { const t = (i * 2.4 + j) % 6.283; dx = Math.cos(t); dz = Math.sin(t); d = 1; }
       const ux = dx / d, uz = dz / d;
       const move = (p, k) => {
         const x = p.ox + ux * k, z = p.oz + uz * k;
         if (Math.hypot(x, z) > OFF_M) return false;
-        if (p.free && isBlocked(p.x + x, p.z + z)) return false;
+        if (!roomFor(p, x, z)) return false;
         p.ox = x; p.oz = z;
         return true;
       };
-      const ka = push * a.give / sum, kb = push * b.give / sum;
+      const ka = push * share, kb = push * (1 - share);
       const okA = !ka || move(a, -ka), okB = !kb || move(b, kb);
       // Someone against furniture can't give way, so the other takes all of it.
       if (!okA && okB && b.give) move(b, ka); else if (!okB && okA && a.give) move(a, -kb);
@@ -143,6 +217,8 @@ export function createCrowd({ isBlocked = () => false } = {}) {
         s.vx = s.vz = 0;
       }
     }
+    // The last few millimetres of an offset nobody needs any more.
+    if (!b.wx && !b.wz && Math.hypot(b.ox, b.oz) < TINY_M && Math.hypot(s.x, s.z) < TINY_M) s.x = s.z = s.vx = s.vz = s.px = s.pz = 0;
     const want = Math.max(SLOW_MIN, b.want);
     s.slow += Math.max(-SLOW_RATE * dt, Math.min(SLOW_RATE * dt, want - s.slow));
     b.v = Math.hypot(s.x - b.ox0, s.z - b.oz0) / dt;

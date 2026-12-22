@@ -1750,8 +1750,8 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   // Perk visits (coffee, nap pod, couch, arcade, shelves, tables) replace plain wandering.
   // No new visits start while a standup or a music night holds the floor.
   const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance, low });
-  const pets = createPets({ office, recs, emote, parent: group, getProps, resumeWalk: walkTo, low });
-  const robot = createRobot({ office, recs, emote, parent: group, walkTo, inView: (q) => moments.inView(q, { body: true, walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
+  const pets = createPets({ office, recs, emote, parent: group, getProps, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut() });
+  const robot = createRobot({ office, recs, emote, parent: group, walkTo, restingPets: () => pets.resting(), inView: (q) => moments.inView(q, { body: true, walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
   robotOut = () => robot.blocker();
   const momentCam = createMomentCamera(rig);
   const spotlights = createSpotlights({ camera: momentCam });
@@ -1809,16 +1809,17 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     r.char.setAnim(anim);
   }
 
-  // The last step of a frame: everyone on the floor is drawn clear of everyone else (crowd.js).
+  // The last step of a frame: everyone on the floor, pets included, is drawn clear of everyone else
+  // (crowd.js).
   const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z) });
-  const crowdList = [];
+  const NO_WAY = [], crowdList = [], robotBody = { id: 'robot', give: 0, r: 0.28, petsOnly: true };
 
   // How freely someone gives way. Whoever is seated, lying, at an item or in place in a scene stays
   // exactly there, as does a walker whose hands are on something a scene is carrying.
   function givesWay(r) {
     const t = r.temp;
     if (r.char.seated || LYING.has(r.char.anim)) return 0;
-    if (r.path.length && !r.wait) return t?.moment && /^carry/.test(r.char.anim) ? 0 : 1;
+    if (r.path.length) return t?.moment && /^carry/.test(r.char.anim) ? 0 : r.wait ? STAND_GIVE : 1;
     return t?.moment || t?.party || t?.perkKey ? 0 : STAND_GIVE;
   }
 
@@ -1832,14 +1833,21 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   function spreadOut(dt) {
     crowdList.length = 0;
     for (const list of [recs.values(), leavers]) for (const r of list) {
-      if (r.hidden || !r.char.root.visible || (!r.path.length && (r.temp?.lift ?? 0) > 0.2)) continue;
+      if (r.hidden || !r.char.root.visible) continue;
       const b = r.body ??= { id: r };
-      b.x = r.pos.x; b.z = r.pos.z; b.give = givesWay(r);
-      const t = r.wait ? null : r.path[0];
-      b.ahead = t ? Math.hypot(t.x - r.pos.x, t.z - r.pos.z) / Math.max(r.speed, 0.1) : Infinity;
+      // Up on a couch or a pod they are in nobody's way, and any offset they arrived with eases out.
+      b.up = !r.path.length && (r.temp?.lift ?? 0) > 0.2;
+      b.x = r.pos.x; b.z = r.pos.z; b.give = b.up ? 0 : givesWay(r);
+      // No route tells crowd.js nothing (a scene can move someone without one); an empty one, that they stay.
+      b.path = r.wait || r.robotHold ? NO_WAY : !r.path.length && r.temp?.moment ? null : r.path; b.pace = r.speed;
       crowdList.push(b);
     }
+    crowdList.push(...pets.bodies());
+    const bot = robotOut();
+    if (bot) { robotBody.x = bot.x; robotBody.z = bot.z; crowdList.push(robotBody); }
     for (const b of crowd.step(crowdList, dt)) {
+      if (b === robotBody) continue;
+      if (b.light) { pets.shift(b); continue; }
       const p = b.id.char.root.position;
       p.x += b.ox; p.z += b.oz;
       b.id.slow = b.slow;
