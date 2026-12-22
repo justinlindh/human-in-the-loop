@@ -30,7 +30,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { aspect, CAP, clipFrame, pickMedia, POOL, sourcesFor, toWebp, UNSEEN, WIDE } from './changelog-media.mjs';
+import { aspect, CAP, clipFrame, margined, pickMedia, POOL, sourcesFor, toWebp, UNSEEN, WIDE } from './changelog-media.mjs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -88,7 +88,7 @@ const rawUrl = (u) => u.replace(/\?raw=true$/, '').replace(new RegExp(`^https://
 // one much wider than tall goes behind the rest, and the first `cap` are kept (the still check passes a
 // larger cap and makes the final cut itself). `attached` lists what each item got; `wanted` the items
 // about something on screen left with no still.
-export function apply({ site, day, draft, keep = null, sources = null, cap = CAP, fetchFile = defaultFetch, convert = toWebp, frame = clipFrame, ratio = aspect }) {
+export function apply({ site, day, draft, keep = null, sources = null, cap = CAP, fetchFile = defaultFetch, convert = toWebp, frame = clipFrame, ratio = aspect, framed = margined }) {
   const root = join(site, 'changelog');
   const file = join(root, 'entries.json');
   const entries = JSON.parse(readFileSync(file, 'utf8'));
@@ -125,6 +125,7 @@ export function apply({ site, day, draft, keep = null, sources = null, cap = CAP
         const src = place(rawUrl(p.url), name, { clip: p.kind === 'clip' });
         if (!src) notes.push(`dropped media: could not ${p.kind === 'clip' ? 'cut a frame from' : 'download'} ${p.url}`);
         else if (media.some((m) => m.src === src)) notes.push(`skipped media: ${p.url} is the same file as ${src}, already shown`);
+        else if (framed(join(root, src))) notes.push(`dropped media: ${p.url} has a flat white margin round it (a labelled crop or a contact sheet)`);
         else media.push({ src, kind: 'image', ...(p.caption ? { caption: p.caption } : {}) });
       }
       // A picture much wider than tall is likely a strip or a row of frames: it goes behind the others.
