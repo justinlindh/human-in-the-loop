@@ -33,7 +33,8 @@ export const launchToastCarded = (names, text) => pacingOn('oneLaunchCard') && n
 
 // Modal layer for decisions and launch results. While a modal is open,
 // toasts dock in its strip so a refused choice's reason shows right under the choices.
-export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = () => null }) {
+// elsewhere(decision): true when another screen draws that decision, so this one only holds its place and keys.
+export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = () => null, elsewhere = () => false }) {
   const queue = []; // launch results waiting for the screen
   const drops = new Map(); // product id -> { prevScore, dropReason } for an update that scored below its last version
   let playSinceCard = Infinity; // ms of running play since the last launch card closed, for the oneLaunchCard gap
@@ -311,7 +312,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       if (letter) { pendingLetter = letter.mailId; resumeSpeed = letter.prevSpeed; letter = null; }
       if (launch) { const ids = [].concat(launch.productId); launch.timers.forEach(pClear); resumeSpeed = launch.prevSpeed; launch = null; queue.unshift(...ids); }
       shown = d;
-      renderDecision(s, d);
+      if (elsewhere(d)) { ctx.unmaxYak?.(); choiceBtns = []; shownRes = null; backdrop.style.display = 'none'; backdrop.replaceChildren(); ctx.sfx('decision'); }
+      else renderDecision(s, d);
       return;
     }
     // A postmortem's resolution can arrive after its decision; redraw with the full summary.

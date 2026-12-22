@@ -216,12 +216,18 @@ export class Soup {
     return true;
   }
 
-  geometry() {
+  // lastFirst: triangles in the reverse of the order they were added, for layers built bottom up.
+  geometry(lastFirst = false) {
     const g = new THREE.BufferGeometry(), n = this.n;
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, n * 3), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, n * 4), 4, true));
-    g.setAttribute('aCol', new THREE.BufferAttribute(this.col.slice(0, n * 4), 4, true));
-    g.setAttribute('aGlow', new THREE.BufferAttribute(this.glow.slice(0, n * 4), 4, true));
+    const part = (all, k) => {
+      const a = all.slice(0, n * k), step = k * 3;
+      if (lastFirst) for (let t = 0; t < a.length; t += step) a.set(all.subarray(n * k - t - step, n * k - t), t);
+      return a;
+    };
+    g.setAttribute('position', new THREE.BufferAttribute(part(this.pos, 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(part(this.nor, 4), 4, true));
+    g.setAttribute('aCol', new THREE.BufferAttribute(part(this.col, 4), 4, true));
+    g.setAttribute('aGlow', new THREE.BufferAttribute(part(this.glow, 4), 4, true));
     return g;
   }
 
@@ -290,17 +296,12 @@ float sunlight(vec3 w, vec3 n) {
   vec4 q = uSunM * vec4(w + n * 0.07 + uSunDir * 0.03, 1.0);
   vec3 c = q.xyz * 0.5 + 0.5;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
-#ifdef LITE
-  return texture(uSunMap, c);
-#else
   float s = 0.0;
   for (int i = 0; i < 9; i++) s += texture(uSunMap, vec3(c.xy + (vec2(float(i % 3), float(i / 3)) - 1.0) * uTexel * 1.3, c.z));
   return s / 9.0;
-#endif
 }
 // The patterns, by KIND. g is the ground position; along runs level across a wall.
 vec3 surface(vec3 c, float k, vec3 w, vec3 n) {
-#ifndef LITE
   vec2 g = w.xz; float along = dot(w.xz, normalize(vec2(n.z, -n.x) + 1e-5));
   if (k < 0.5) return c;
   if (k < 1.5 || (k > 9.5 && k < 10.5)) {
@@ -320,7 +321,6 @@ vec3 surface(vec3 c, float k, vec3 w, vec3 n) {
   if (k < 12.5) { vec2 t = g / 1.15; c *= 0.97 + 0.06 * h2(floor(t)); return c * (1.0 - 0.13 * max(ln(t.x, 0.014), ln(t.y, 0.014))); }
   if (k < 13.5) { c *= 0.95 + 0.09 * ns(g * 0.9 + w.y); return n.y > 0.5 ? c * (1.0 - 0.12 * max(ln(g.x / 1.5, 0.008), ln(g.y / 1.5, 0.008))) : c; }
   if (k < 14.5) return c * (0.86 + 0.26 * (0.5 + 0.5 * sin(along * 0.55 + w.y * 0.8 + 1.3)));
-#endif
   return c;
 }
 void main() {
@@ -328,9 +328,7 @@ void main() {
   vec3 c = surface(vCol, vKind, vW, n);
   float s = max(dot(n, uSunDir), 0.0);
   if (s > 0.0) s *= sunlight(vW, n);
-#ifndef LITE
   if (uCloud > 0.0) { vec2 p = (vW.xz - uSunDir.xz * vW.y) * 0.075 + vec2(uTime * 0.016, uTime * 0.007); s *= 1.0 - uCloud * smoothstep(0.52, 0.78, ns(p) * 0.72 + ns(p * 2.7) * 0.28); }
-#endif
   vec3 o = c * (uSunColor * s + mix(uGround, uSky, 0.5 * n.y + 0.5)) * RECIPROCAL_PI;
   // A touch less colour than indoors, so the office stays the most vivid thing in view.
   o = mix(vec3(dot(o, vec3(0.3, 0.59, 0.11))), o, 0.92);
@@ -344,11 +342,45 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// Low: the scenery fills most of the screen, so everything but the shadow is worked out at the
+// corners, tone mapped there too. A pixel reads the shadow once and picks between the corner's
+// colours in sun and in shade. Nothing has a pattern, and no moving thing has limbs.
+const VERT_LITE = /* glsl */`
+#include <common>
+#include <tonemapping_pars_fragment>
+#include <colorspace_pars_fragment>
+attribute vec4 aCol; attribute vec4 aGlow;
+uniform vec3 uSunDir, uSunColor, uSky, uGround, uLamp; uniform float uNight, uWin; uniform vec4 uAir; uniform mat4 uSunM;
+varying vec3 vLit, vShade, vAt; varying vec2 vG; varying vec3 vLamp;
+vec3 shown(vec3 o) { return uAir.w > 0.0 ? o : sRGBTransferOETF(vec4(ACESFilmicToneMapping(o), 1.0)).rgb; }
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vec3 n = normalize(mat3(modelMatrix) * normal.xyz), c = pow(aCol.rgb, vec3(2.2)), glow = pow(aGlow.rgb, vec3(2.2));
+  float on = smoothstep(aGlow.a, aGlow.a + 0.1, uNight), dim = 1.0 - 0.7 * on * step(0.02, glow.r);
+  vec3 o = c * mix(uGround, uSky, 0.5 * n.y + 0.5) * RECIPROCAL_PI, s = c * uSunColor * max(dot(n, uSunDir), 0.0) * RECIPROCAL_PI;
+  o = mix(vec3(dot(o, vec3(0.3, 0.59, 0.11))), o, 0.92) * dim + glow * on * uWin;
+  s = mix(vec3(dot(s, vec3(0.3, 0.59, 0.11))), s, 0.92) * dim + o;
+  if (uAir.w > 0.0) { float far = uAir.w * (0.45 + 0.55 * smoothstep(3.0, 22.0, distance(w.xyz, cameraPosition))); o = mix(o, uAir.rgb, far); s = mix(s, uAir.rgb, far); }
+  vShade = shown(o); vLit = shown(s);
+  vLamp = (shown(o + c * uLamp * smoothstep(0.15, 0.6, uNight)) - vShade) * (uAir.w > 0.0 ? 0.5 : 1.0);
+  vG = w.xz;
+  vAt = (uSunM * vec4(w.xyz + n * 0.07 + uSunDir * 0.03, 1.0)).xyz * 0.5 + 0.5;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const FRAG_LITE = /* glsl */`
+uniform vec3 uHome; uniform float uNight; uniform sampler2DShadow uSunMap;
+varying vec3 vLit, vShade, vAt; varying vec2 vG; varying vec3 vLamp;
+void main() {
+  vec3 o = mix(vShade, vLit, any(greaterThan(abs(vAt - 0.5), vec3(0.5))) ? 1.0 : texture(uSunMap, vAt));
+  if (uNight > 0.15 && uHome.z > 0.0) { float home = max(0.0, 1.0 - length(max(abs(vG) - uHome.xy, 0.0)) / 7.0); o += vLamp * (uHome.z * home * (0.55 + 0.65 * home)); }
+  gl_FragColor = vec4(o, 1.0);
+}`;
+
 const sceneryMats = {};
 export function sceneryMaterial(lite) {
-  return (sceneryMats[lite ? 'lite' : 'full'] ??= new THREE.ShaderMaterial({
-    name: lite ? 'outdoors_lite' : 'outdoors', uniforms: OUT, defines: lite ? { LITE: 1 } : {}, vertexShader: VERT, fragmentShader: `#include <common>\n${FRAG}`,
-  }));
+  return (sceneryMats[lite ? 'lite' : 'full'] ??= new THREE.ShaderMaterial(lite
+    ? { name: 'outdoors_lite', uniforms: OUT, vertexShader: VERT_LITE, fragmentShader: FRAG_LITE }
+    : { name: 'outdoors', uniforms: OUT, vertexShader: VERT, fragmentShader: `#include <common>\n${FRAG}` }));
 }
 
 // Pools of light on the ground at night, and soft shadows under moving things: flat quads with a
