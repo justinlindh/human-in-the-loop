@@ -1,0 +1,12 @@
+# Lists abandoned worktrees, merged branches, finished jobs' scratch and old cache entries
+# (scripts/tools/cleanup.mjs). It removes nothing without --apply.
+[Unit]
+Description=Human in the Loop: list what the weekly cleanup would remove
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+Environment=HITL_REPO=%h/.cache/hitl-ci/auto/worktree
+Environment=TMPDIR=%h/.cache/hitl-ci/tmp
+ExecStart=/bin/bash -c 'exec node "$HITL_REPO/scripts/tools/cleanup.mjs"'

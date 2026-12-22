@@ -292,6 +292,43 @@ export function buildCharTurnaround(group) {
   return new THREE.Box3(new THREE.Vector3(-2.4, 0, -0.9), new THREE.Vector3(2.4, 1.2, 0.9));
 }
 
+// The character kit at a glance: every hair style once, then every hat, glasses and headphones, over
+// every role, build and skin. Rows run across the screen, facing the camera.
+// Query: turn (degrees round from facing the camera), only (entries by number), anim, row (how many a row).
+const CAST = [
+  // hair style, skin, hair colour, shirt, trousers, build, role, accessory
+  [0, 0, 1, 0, 0, 1, 'engineer', 'none'], [1, 2, 6, 2, 3, 0, 'designer', 'none'], [2, 3, 2, 6, 5, 0, 'marketer', 'none'],
+  [3, 1, 7, 3, 0, 1, 'support', 'none'], [4, 4, 0, 1, 1, 1, 'engineer', 'none'], [5, 5, 5, 5, 0, 0, 'sales', 'none'],
+  [6, 3, 1, 4, 2, 1, 'designer', 'none'], [7, 1, 4, 6, 3, 2, 'sales', 'none'], [8, 5, 6, 9, 0, 2, 'security', 'none'],
+  [9, 0, 3, 8, 5, 0, 'engineer', 'none'], [10, 2, 7, 7, 1, 1, 'marketer', 'none'], [11, 4, 0, 0, 4, 2, 'security', 'none'],
+  [12, 0, 3, 1, 3, 0, 'support', 'none'], [0, 3, 6, 2, 0, 1, 'marketer', 'beanie'], [1, 1, 4, 3, 1, 0, 'designer', 'headphones'],
+  [2, 2, 5, 5, 2, 1, 'engineer', 'glasses'], [4, 0, 5, 6, 2, 2, 'sales', 'cap'], [6, 5, 0, 8, 3, 1, 'engineer', 'headphones'],
+];
+export function buildCastBoard(group) {
+  const qp = new URLSearchParams(location.search), only = qp.get('only')?.split(',').map(Number);
+  const cast = (only ?? CAST.map((c, i) => i)).map((i) => [i, CAST[i]]).filter(([, c]) => c);
+  const per = Math.max(1, Number(qp.get('row') ?? Math.min(6, cast.length))), rows = Math.ceil(cast.length / per);
+  const dx = 0.72, dz = 1.25, w = per * dx + 0.4, d = rows * dz + 0.4;
+  const board = new THREE.Group();
+  board.rotation.y = Math.PI / 4;
+  group.add(board);
+  board.add(mesh(roundedBox(w, 0.3, d, 0.08), mat('slab_side'), 0, -0.15, 0), mesh(roundedBox(w - 0.1, 0.04, d - 0.1, 0.02), mat('floor_wood'), 0, 0.02, 0));
+  group.userData.windowMaterials = [];
+  const chars = [];
+  group.userData.update = (dt) => { for (const c of chars) c.update(dt); };
+  loadModels(['chibi']).then(() => cast.forEach(([i, [style, skin, hc, shirt, pants, build, role, accessory]], n) => {
+    const c = createCharacter({ hair: style, style, skin, hairColor: HAIRC[hc], shirt: SHIRTS[shirt], pants: PANTS[pants], build, accessory, print: null }, ROLE_COLORS[role], { role, seed: `cast-${i}` });
+    c.root.position.set((n % per - (per - 1) / 2) * dx, 0.04, (Math.floor(n / per) - (rows - 1) / 2) * dz);
+    c.root.rotation.y = THREE.MathUtils.degToRad(Number(qp.get('turn') ?? 0));
+    c.root.name = `cast-${i}`;
+    if (qp.get('anim')) c.setAnim(qp.get('anim'));
+    board.add(c.root);
+    chars.push(c);
+  }));
+  const r = Math.max(w, d) * 0.36;
+  return new THREE.Box3(new THREE.Vector3(-r, 0, -r), new THREE.Vector3(r, 1.2, r));
+}
+
 // Object icon board: every icon in public/icons/objects at 16, 24, and 48 px on cream and ink.
 export function buildIconBoard(group, overlayEl) {
   group.userData.windowMaterials = [];

@@ -18,9 +18,13 @@ import { draw } from './rand.js';
 
 const LEG_L = 0.25;
 const SHOE_H = 0.06;
+const SHOE_LIFT = 0.021;                    // the soles ride just over the desk mats' height
 const HIP_Y = LEG_L + SHOE_H;
 const TORSO_H = 0.30;
 const BUILD_W = [0.26, 0.3, 0.36];
+const SHOULDER_X = [0.148, 0.166, 0.194];   // shoulder pivots, out from the spine (chibi.py)
+// The camera looks down on everyone, so a chin held a little high shows more of the face.
+const CHIN_UP = 0.12, CHIN_TYPE = 0.06;
 const SEAT_HIP_Y = 0.47;
 const HEAD_TOP = HIP_Y + TORSO_H + 0.43;
 // Seconds into the slap anim when the hand lands (robot.js times the robot's jolt to it).
@@ -58,6 +62,7 @@ export const LYING = new Set(['lie', 'nap', 'sprawl']);
 const FACE_GEOS = new Map();     // 'light' | 'dark' -> morph geometry
 const FACE_BAKED = new Map();    // '<variant>:<expression>[:closed]' -> baked geometry
 const FACE_MOUTH_DARK = new THREE.Color('#d0646e');
+const FACE_IRIS = new THREE.Color(PALETTE.iris);
 const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take the 'dark' face
 let faceMorphs = true;
 export function setFaceMorphs(on) { faceMorphs = !!on; }
@@ -82,10 +87,10 @@ const tighten = (k) => { const a = Math.min(1, Math.abs(k)); return Math.sign(k)
 const PASSING = new Set(['walk', 'run', 'idle', 'fidget']);
 const SLEEPING = new Set(['lie', 'nap', 'desknap']);
 // Facepalm shoulder pitch, lift and spread for the palm hand, then head bow and body lean, standing and seated.
-const PALM_STAND = [-2.75, 0.14, 0.27, -0.6, 0.08];
-const PALM_SHOULDER_REF = 0.18;   // metres from the spine to the shoulder of the middle build
+const PALM_STAND = [-3.0, 0.14, 0.2, -0.6, 0.08];
+const PALM_SHOULDER_REF = 0.166;  // metres from the spine to the shoulder of the middle build
 const PALM_BUILD_K = 3;
-const PALM_SIT = [-2.75, 0.14, 0.27, -0.6, 0.08];
+const PALM_SIT = [-3.0, 0.14, 0.2, -0.6, 0.08];
 // The deal bell: the raised arm's shoulder roll (up and out, so the bell stands beside the head on
 // screen, not over it) and pitch (back, clear of the face), the ringing swing, the chin lift, the
 // bounce in the chair and the shoulder's lift (metres), so the bell clears the hat.
@@ -326,7 +331,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     pivot.position.set(sx * 0.075 * (0.85 + build * 0.12), 0, 0);
     const leg = wardrobe ? E(wardrobe.leg === 'cargo' ? `cargo_${sx < 0 ? 'l' : 'r'}` : wardrobe.leg) : P('leg');
     const shoe = P('shoe');
-    shoe.position.y = -LEG_L;
+    shoe.position.y = SHOE_LIFT - LEG_L;
     pivot.add(leg, shoe);
     hips.add(pivot);
     pivot.userData.parts = [leg, shoe];
@@ -340,8 +345,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const wScale = BUILD_W[build] / BUILD_W[1];
   const lanyard = P('lanyard');
   const badge = P('badge');
-  const bdepth = [0.9, 1, 1.15][build];
-  lanyard.scale.set(wScale, 1, bdepth);
+  const bdepth = [0.9, 1, 1.15][build], wide = [0.9, 1, 1.15][build];   // clothes made for the middle build
+  lanyard.scale.set(wide, 1, bdepth);
   badge.position.z = (bdepth - 1) * 0.115;
   const torsoParts = [torsoMesh];
   if (!wardrobe) {
@@ -355,13 +360,13 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       garment.traverse((o) => { if (o.isMesh && o.material === roleMat) o.material = own.shirt; });
     } else if (wardrobe.cut !== 'tee') garment = E(wardrobe.cut);
     if (garment) {
-      garment.scale.set(wScale, 1, bdepth);
+      garment.scale.set(wide, 1, bdepth);
       torso.add(garment);
       torsoParts.push(garment);
     }
     if (wardrobe.cut === 'hoodie') {
       const id = E('lanyard');
-      id.scale.set(wScale, 1, bdepth);
+      id.scale.set(wide, 1, bdepth);
       torso.add(id); torsoParts.push(id);
     }
     if (wardrobe.print && wardrobe.cut !== 'hoodie' && attire) {
@@ -377,20 +382,13 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         }
       }
       if (wardrobe.tee?.neckline) {
-        if (wardrobe.tee.neckline === 'raglan') {
-          const trim = E(`raglan_${build}`);
-          torso.add(trim); torsoParts.push(trim);
-        } else {
-          const trim = E('ringer');
-          for (const m of wardrobePrintParts(trim, torso, targets, `${build}|ringer|${wardrobe.tee.trim}`, wScale)) {
-            torso.add(m); torsoParts.push(m);
-          }
-        }
+        const trim = E(wardrobe.tee.neckline === 'raglan' ? `raglan_${build}` : 'ringer');
+        torso.add(trim); torsoParts.push(trim);
       }
     }
   } else if (role && role !== 'support') {
     garment = P(look.garment === 'hood_tucked' ? 'role_engineer_tucked' : `role_${role}`);
-    garment.scale.set(wScale, 1, bdepth);
+    garment.scale.set(wide, 1, bdepth);
     torso.add(garment);
     torsoParts.push(garment);
   }
@@ -402,6 +400,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   const neck = new THREE.Group();
   neck.position.y = TORSO_H - 0.01;
+  neck.rotation.x = -CHIN_UP;
   torso.add(neck);
   const headGroup = new THREE.Group();
   neck.add(headGroup);
@@ -434,9 +433,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   const arms = [-1, 1].map((sx) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(sx * (BUILD_W[build] / 2 + 0.03), TORSO_H - 0.06, 0);
+    shoulder.position.set(sx * SHOULDER_X[build], TORSO_H - 0.06, 0);
     const tee = wardrobe?.tee;
     const arm = tee && !tee.longSleeve ? E('tee_arm') : P('arm');
+    // A jacket has sleeves of its own colour.
+    if (!wardrobe && (role === 'marketer' || role === 'sales')) arm.traverse((o) => { if (o.isMesh && o.material === own.shirt) o.material = roleMat; });
     if (tee?.neckline === 'raglan') arm.traverse(o => {
       if (o.isMesh && o.material === own.shirt) o.material = mat(tee.trim);
     });
@@ -498,7 +499,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   if (!FACE_GEOS.has(faceVariant) && tpl) {
     const src = (o) => { const m = o.isMesh ? o.material : o.children.find((c) => c.isMesh)?.material; return { color: m?.color ?? new THREE.Color(0.1, 0.1, 0.1), roughness: m?.roughness, metalness: m?.metalness, tint: m ? tintable(m) : false }; };
     const ink = src(eyes);
-    const g = createFaceGeometry({ ink, shine: src(shine), mouth: faceVariant === 'dark' ? { ...ink, color: FACE_MOUTH_DARK } : ink });
+    const g = createFaceGeometry({ ink, shine: src(shine), iris: { ...ink, color: FACE_IRIS }, mouth: faceVariant === 'dark' ? { ...ink, color: FACE_MOUTH_DARK } : ink }, headParts[0].isMesh ? headParts[0] : null);
     g.userData.shared = true;
     FACE_GEOS.set(faceVariant, g);
   }
@@ -746,14 +747,14 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       case 'slumped':
         // Leaning poses sit back in the chair so the torso stays clear of the desk edge.
         tgt.bodyZ = -0.06;
-        tgt.lean = 0.42;
+        tgt.lean = 0.37;
         tgt.headX = 0.5 + s(t * 0.6 + phase) * 0.05;
         tgt.headZ = 0.12;
         // Arm angles are relative to the leaning torso: hands rest on the keys, typing slowly.
-        tgt.armLX = tgt.armRX = TYPE_REACH - 0.42 - 0.22;
+        tgt.armLX = tgt.armRX = TYPE_REACH - 0.37 - 0.22;
         tgt.armLZ = 0.22; tgt.armRZ = -0.22;
         tgt.armLX -= Math.abs(s(t * 5)) * 0.05;
-        tgt.bodyY -= 0.03;
+        tgt.bodyY -= 0.015;
         break;
       case 'burnout': {
         const sigh = Math.max(0, s(t * 1.4 + phase)) ** 6;
@@ -868,7 +869,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       case 'shoulderwalk':
         // Something heavy resting on the right shoulder: the hand at the shoulder, the load behind.
         tgt.armRX = -1.8; tgt.armRZ = -0.45;
-        tgt.headX = -0.05;
+        tgt.headX = CHIN_UP - 0.05;
         tgt.bodyY = s(t * 2.2 + phase) * 0.006;
         if (anim === 'shoulderwalk') {
           tgt.legL = Math.sin(t * 7) * 0.4; tgt.legR = -Math.sin(t * 7) * 0.4;
@@ -914,7 +915,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armRZ = -0.12 + wu * 1.12 - hit * 1.5 + back * 0.5;
         tgt.twist = -wu * 0.2 + hit * 0.35 - back * 0.15;
         tgt.lean = 0.04 + hit * 0.1 - back * 0.1;
-        tgt.headX = 0.08;
+        tgt.headX = 0.08 + CHIN_UP;
         break;
       }
       case 'batswing': {
@@ -928,6 +929,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         // The hands part at the top, either side of the head, and meet again on the blow.
         tgt.armRZ = BAT_SWING[3] + e * (BAT_SWING[4] - BAT_SWING[3]); tgt.armLZ = -tgt.armRZ;
         tgt.lean = BAT_SWING[2] + e * 0.3;
+        // Eyes on the target through the whole stroke, against the body's lean.
+        tgt.headX = CHIN_UP + 0.3 - e * 0.18;
         tgt.bodyY = -e * 0.03;
         break;
       }
@@ -990,9 +993,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       case 'readpaper':
         // Standing, a sheet held low in both hands and tipped up toward the face, head bent to read it.
-        tgt.armLX = tgt.armRX = -1.85;
+        tgt.armLX = tgt.armRX = -2;
         tgt.armLZ = 0.15; tgt.armRZ = -0.15;
-        tgt.headX = 0.25 + s(t * 0.9 + phase) * 0.03;
+        tgt.headX = 0.34 +s(t * 0.9 + phase) * 0.03;
         tgt.lean = 0.02;
         break;
       case 'slump':
@@ -1013,7 +1016,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armLX = -2.1 + f * 0.3; tgt.armRX = -1.4 - f * 0.25;
         tgt.armLZ = -0.75 + f * 0.25; tgt.armRZ = 0.5 + f * 0.3;
         tgt.lean = -0.22;
-        tgt.headX = -0.18;
+        tgt.headX = CHIN_UP - 0.18;
         tgt.headZ = 0.45;
         tgt.bodyY = Math.abs(s(t * 13)) * 0.012;
         break;
@@ -1150,6 +1153,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       case 'sit':
         tgt.lean = -0.18;
+        tgt.headX = CHIN_UP;
         tgt.headZ = s(t * 0.5 + phase) * 0.08;
         tgt.armLX = tgt.armRX = -0.5;
         tgt.armLZ = 0.3; tgt.armRZ = -0.3;
@@ -1302,6 +1306,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     for (const key in cur) cur[key] += (tgt[key] - cur[key]) * k;
 
     body.scale.set(1 / Math.sqrt(cur.squash), cur.squash, 1 / Math.sqrt(cur.squash));
+    // The chin comes down a little to look at a screen, under a rig clip as well.
+    const chin = (anim === 'typing' ? CHIN_TYPE : CHIN_UP) + neck.rotation.x;
+    if (Math.abs(chin) > 1e-4) { neck.rotation.x -= chin * Math.min(1, dt * 8); neck.updateMatrix(); }
     // Shoulder lifts settle back on either path, so a rig clip never keeps a gesture's raised shoulder.
     arms[0].shoulder.position.y = TORSO_H - 0.06 + cur.armLY;
     arms[1].shoulder.position.y = TORSO_H - 0.06 + cur.armRY;
