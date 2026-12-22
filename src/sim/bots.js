@@ -28,7 +28,7 @@ import { ITEMS } from '../data/items.js';
 import { ROLES } from '../data/roles.js';
 import { SQUAD_NAMES } from '../data/squads.js';
 import { batchQuote, patchQuote } from './boxed.js';
-import { askQueueOn, headAsk, dropStale, expirable } from './asks.js';
+import { askQueueOn, headAsk, expirable } from './asks.js';
 import { next, sideRng } from './rng.js';
 import { needsSignals } from './needs.js';
 import { CAUSE_JOBS, productCauses } from './causes.js';
@@ -621,7 +621,6 @@ export function botAsks(s, { onEvents = null } = {}) {
   const prev = sink;
   sink = onEvents;
   try {
-    dropStale(s);
     if (B.pacing.askExpiry) {
       for (const a of s.asks.filter((x) => expirable(x) && s.week - x.week >= B.attention.botExpiryWeeks)) dispatch(s, { type: 'expireAsk', askId: a.id });
     }
@@ -696,6 +695,12 @@ export function botTurn(name, s, { onEvents = null } = {}) {
     furnish(s);
     if (name !== 'recklessHumans') decorate(s);
     if (NOC_BOTS.has(name)) runNoc(s);
+    // The week the NOC choice opens, a bot sets who watches as it would have answered the card.
+    if (s.ops.noc === 'humans' && s.flags.nocBetAsked === s.week - 1) {
+      const { choices } = EVENTS.noc_bet;
+      const mode = choices[pickDecision(s, CHOOSERS[name], { eventId: 'noc_bet', choices })].effects.nocMode;
+      if (mode !== 'humans') dispatch(s, { type: 'setNocMode', mode });
+    }
     if (ROBOT_BOTS.has(name)) runRobot(s);
     answerPrompts(name, s);
     answerMail(name, s);

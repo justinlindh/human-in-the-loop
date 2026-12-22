@@ -3,6 +3,7 @@ import { createRng, chance, pick, range, int, shuffle } from './rng.js';
 import { registerSystem, registerAction } from './registry.js';
 import { emitChat } from './chat.js';
 import { raiseDecision } from './events.js';
+import { cardWaiting } from './asks.js';
 import { makeCandidate, hireCandidate, removeStaff } from './staff.js';
 import {
   CALIBRATE_LINES, INTERVIEW_CHATTER, REVEAL_LINES, WATCH_QUESTIONS, FOLLOW_UPS, CATCH_LINES, WRONG_REJECT_LINES, EXPOSED_LINES,
@@ -211,6 +212,12 @@ export function aiInterviewSystem(ctx) {
       const p = state.staff.find((s) => s.id === x.staffId);
       if (p) expose(ctx, p);
     }
+  }
+  // A tape whose card went without being seen: the candidate can still be watched.
+  if (state.flags.aiWatch && !cardWaiting(state, 'ai_interview_watch')) {
+    const c = state.candidates.find((x) => x.id === state.flags.aiWatch.candidateId);
+    if (c) c.watched = false;
+    delete state.flags.aiWatch;
   }
   if (!interviewsOn(state)) return;
   const rng = sideRng(state, 4);
