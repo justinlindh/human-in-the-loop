@@ -63,7 +63,7 @@ The interface between the simulation and the other layers (state shape, events, 
 
 The latest tagged build is playable at https://play.humanintheloopgame.com/, and each release deploys there automatically. The website, with the trailer, is https://humanintheloopgame.com/.
 
-To run it locally you need Node.js (CI uses Node 25) with npm.
+To run it locally you need Node.js (CI uses the version in `.nvmrc`) with npm.
 
 ```sh
 npm ci

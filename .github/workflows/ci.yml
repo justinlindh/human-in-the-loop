@@ -57,7 +57,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.cls.outputs.mode != 'light'
         with:
-          node-version: 25
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
         if: steps.cls.outputs.mode != 'light'
@@ -85,7 +85,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: 25
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: Smoke checks
@@ -139,7 +139,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.cls.outputs.mode == 'full' && steps.bal.outputs.run == 'true'
         with:
-          node-version: 25
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
         if: steps.cls.outputs.mode == 'full' && steps.bal.outputs.run == 'true'
@@ -179,7 +179,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.cls.outputs.mode == 'full'
         with:
-          node-version: 25
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
         if: steps.cls.outputs.mode == 'full'
@@ -243,7 +243,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.cls.outputs.mode == 'full' && (steps.need.outputs.guard == 'true' || steps.need.outputs.perf == 'true')
         with:
-          node-version: 25
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
         if: steps.cls.outputs.mode == 'full' && (steps.need.outputs.guard == 'true' || steps.need.outputs.perf == 'true')
