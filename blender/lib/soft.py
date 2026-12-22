@@ -9,7 +9,7 @@ import bpy
 import bmesh
 from mathutils import Vector
 from common import mat, _finish, box, cyl, lathe, plane, place, torus, uvsphere
-from sculpt import Field, ellipsoid, tube
+from sculpt import Field, V, ellipsoid, rbox, rot, smax, tube
 
 GREENS = ['leaf', 'leaf_dark', 'leaf', 'leaf_light']
 
@@ -52,6 +52,16 @@ def slab(name, w, d, t, r, loc, material, bevel=0.01, segments=1, n=3, rot=(0, 0
 def front(name, w, h, t, r, x, y, z, material, bevel=0.0, n=2, segments=1):
     """A rounded panel facing the viewer, its middle at depth y."""
     return slab(name, w, h, t, r, (x, y, z), material, bevel=bevel, segments=segments, n=n, rot=(math.pi / 2, 0, 0))
+
+
+def pad(name, c, half, material, tris, n=3.4, puff=0.0, r=None, voxel=0.006):
+    """A stuffed cushion: a boxy ellipsoid, its broad faces swollen by puff."""
+    m = max(half) + 0.05
+    F = Field(tuple(v - m for v in c), tuple(v + m for v in c), voxel)
+    F.add(ellipsoid(c, half, r, n))
+    if puff:
+        F.add(ellipsoid(c, tuple(h * (1 + puff if h == min(half) else 0.8) for h in half), r, 2.2), 0.02)
+    return F.mesh(name, tris, mat(material), soft=1.6)
 
 
 def leaf(name, base, yaw, pitch, L, W, droop, material, stations=4, cup=0.25, t=0.004):
@@ -202,6 +212,143 @@ def rolling_board(p, x=0, y=0, rz=0, W=1.4, H=0.85, Z=1.0, seed=4):
     for i, c in enumerate(['marker_blue', 'marker_green', 'marker_orange']):
         parts.append(cyl(f'{p}marker{i}', 0.014, 0.13, (-0.24 + i * 0.15, -0.06, Z - H / 2 + 0.006), c, verts=8, bevel=0, rot=(0, math.pi / 2, 0)))
     return place(parts, x, y, rz)
+
+
+# ---- lounge -----------------------------------------------------------------------------------
+
+def couch(p, x=0, y=0, rz=0, W=1.7, D=0.82, fabric='fabric_teal', pillow='fabric_mustard', throw='rug_mustard', blanket=None):
+    """A two-seater with plump cushions, a pillow at -x (where a napper's head goes) and a throw
+    folded over the other arm. blanket is the colour of one lying over the seat's front edge."""
+    F = Field((-0.95, -0.5, 0.05), (0.95, 0.52, 0.95), 0.011)
+    F.add(rbox((0, 0.01, 0.235), (0.79, 0.37, 0.115), 0.05))
+    F.add(rbox((0, 0.31, 0.45), (0.78, 0.085, 0.29), 0.08, rot(-7, 0, 0)), 0.03)
+    for sx in (-1, 1):
+        F.add(rbox((sx * 0.755, -0.01, 0.31), (0.092, 0.385, 0.18), 0.085), 0.02)
+        F.add(tube([(sx * 0.762, -0.33, 0.465), (sx * 0.762, 0.3, 0.48)], [0.087, 0.087]), 0.03)
+    # Frame and cushions are one closed skin: the game settles a sleeper by the first surface above
+    # each point of the body, so a hidden inner surface would leave them sunk in.
+    for sx in (-1, 1):
+        F.add(ellipsoid((sx * 0.333, -0.09, 0.405), (0.326, 0.315, 0.077), None, 4.2))
+        F.add(ellipsoid((sx * 0.333, 0.272, 0.56), (0.322, 0.09, 0.25), rot(-12, 0, 0), 4))
+    parts = [F.mesh(f'{p}body', 1500, mat(fabric), soft=1.2)]
+    if blanket:
+        # A skin over the couch's own surface, cut to the piece that lies on the seat and hangs down in front.
+        B = Field(tuple(F.lo), (0.95, 0.52, 0.95), F.h)
+        B.D = np.maximum(F.D - 0.024, -(F.D + 0.012))
+        B.keep(lambda q: np.abs(q[..., 0] - 0.33 - 0.12 * q[..., 1]) - 0.21 - 0.01 * np.sin(q[..., 1] * 30), 0.015)
+        B.keep(lambda q: q[..., 1] - 0.1 + 0.15 * q[..., 0], 0.015).keep(lambda q: 0.27 + 0.01 * np.sin(q[..., 0] * 34) - q[..., 2], 0.015)
+        parts.append(B.mesh(f'{p}blanket', 280, mat(blanket), soft=1.6))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            parts.append(cyl(f'{p}leg{sx}{sy}', 0.022, 0.126, (sx * 0.72, sy * 0.3, 0.066), 'wood_dark', verts=8, bevel=0, r2=0.034, rot=(math.radians(-8 * sy), math.radians(8 * sx), 0)))
+    lean = rot(-22, 12, 0)
+
+    def cushion(q):
+        q = np.abs((q - V(-0.49, 0.145, 0.62)) @ lean)
+        a, b = q[..., 0] / 0.175, q[..., 2] / 0.175
+        swell = np.sqrt(np.clip((1 - a ** 2.6) * (1 - b ** 2.6), 0, 1))
+        edge = np.maximum(q[..., 0], q[..., 2]) - 0.172 + 0.02 * (1 - np.maximum(a, b) * np.minimum(a, b))
+        return np.maximum((q[..., 1] - 0.012 - 0.052 * swell) * 0.7, edge)
+    Q = Field((-0.76, -0.16, 0.36), (-0.22, 0.27, 0.88), 0.006)
+    Q.add(cushion)
+    parts.append(Q.mesh(f'{p}pillow', 240, mat(pillow), soft=1.6))
+    if throw:
+        arm = lambda q: np.minimum(tube([(0.762, -0.33, 0.465), (0.762, 0.3, 0.48)], [0.1, 0.1])(q), rbox((0.755, 0, 0.33), (0.106, 0.5, 0.17), 0.09)(q))
+        G = Field((0.6, -0.36, 0.16), (0.95, 0.14, 0.64), 0.007)
+        G.add(lambda q: np.maximum(arm(q), -(arm(q) + 0.02)))
+        G.keep(lambda q: np.abs(q[..., 1] + 0.12) - 0.15 - 0.012 * np.sin(q[..., 2] * 40), 0.012)
+        G.keep(lambda q: 0.24 + 0.012 * np.sin(q[..., 1] * 45) - q[..., 2], 0.01)
+        parts.append(G.mesh(f'{p}throw', 240, mat(throw), soft=1.4))
+    return place(squash(parts, W / 1.7, D / 0.82, 1), x, y, rz)
+
+
+def armchair(p, x=0, y=0, rz=0, fabric='fabric_terracotta', tris=560):
+    """A tub chair: a drum whose rim drops from the back to the arms, hollowed out over the seat."""
+    F = Field((-0.48, -0.47, 0.05), (0.48, 0.5, 0.97), 0.009)
+
+    def tub(q):
+        a, b, c = np.abs(q[..., 0]), q[..., 1], q[..., 2]
+        ring = ((a / 0.385) ** 3.4 + (np.abs(b) / 0.38) ** 3.4) ** (1 / 3.4) * 0.38
+        top = 0.54 + 0.29 / (1 + np.exp(-(b - 0.12) * 14))
+        drum = smax(smax(ring - 0.38, (c - top) * 0.75, 0.09), 0.13 - c, 0.07)
+        inner = ((a / 0.262) ** 4 + (np.abs(np.maximum(b, -0.05) + 0.02) / 0.245) ** 4) ** 0.25 * 0.255 - 0.255
+        return smax(drum, -smax(inner, 0.33 - c, 0.03), 0.05)
+    F.add(tub)
+    parts = [F.mesh(f'{p}tub', tris, mat(fabric), soft=1.5),
+             pad(f'{p}seat', (0, -0.05, 0.4), (0.262, 0.3, 0.075), fabric, 180, n=3.6, puff=0.12, voxel=0.008),
+             pad(f'{p}lumbar', (0, 0.19, 0.6), (0.2, 0.065, 0.12), 'paper_sheet', 120, n=3.2, puff=0.2, r=rot(-14, 0, 0), voxel=0.008)]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            parts.append(cyl(f'{p}leg{sx}{sy}', 0.02, 0.146, (sx * 0.27, sy * 0.26, 0.076), 'wood_dark', verts=8, bevel=0, r2=0.032, rot=(math.radians(-10 * sy), math.radians(10 * sx), 0)))
+    return place(parts, x, y, rz)
+
+
+BOOKS = ['fabric_teal', 'fabric_mustard', 'fabric_terracotta', 'paper_sheet', 'fabric_slate', 'fabric_sage']
+
+
+def bookshelf(p, x=0, y=0, rz=0, W=0.95, D=0.34, H=1.6, seed=11, wood='wood_honey'):
+    """Thick books in runs of colour, with a plant, a globe, a crate or a flat pile on each shelf."""
+    rnd = random.Random(seed)
+    T, base = 0.045, 0.1
+    parts = [box(f'{p}back', (W - T, 0.02, H - base - 0.02), (0, D / 2 - 0.012, base + (H - base) / 2), 'wood_light', bevel=0)]
+    for sx in (-1, 1):
+        parts.append(slab(f'{p}side{sx}', H - base, D, T, 0.05, (sx * (W / 2 - T / 2), 0, base + (H - base) / 2), wood, bevel=0.01, rot=(0, math.pi / 2, 0)))
+        for sy in (-1, 1):
+            parts.append(cyl(f'{p}leg{sx}{sy}', 0.018, base + 0.01, (sx * (W / 2 - 0.09), sy * (D / 2 - 0.07), (base + 0.01) / 2), 'wood_dark', verts=8, bevel=0, r2=0.028))
+    n = max(3, round(H / 0.4))
+    zs = [base + T / 2 + i * (H - base - T) / n for i in range(n + 1)]
+    for i, z in enumerate(zs):
+        parts.append(box(f'{p}shelf{i}', (W - 2 * T + 0.004, D - 0.02, T * 0.8), (0, 0.006, z), wood, bevel=0))
+    c = seed
+    for s in range(n):
+        z0, room = zs[s] + T * 0.4, zs[s + 1] - zs[s] - T * 0.8
+        xx, end = -W / 2 + T + 0.015, W / 2 - T - 0.015
+        gap = (s + seed) % 3                     # which third of the shelf holds something that is not a book
+        while xx < end - 0.05:
+            u = (xx + W / 2) / W
+            if gap / 3 <= u < gap / 3 + 0.06 and xx < end - 0.2:
+                cx, what = xx + 0.1, (s + seed) % 4
+                if what == 0:
+                    parts += settle(squash(rosette(f'{p}pl{s}', s + 1), 0.5, 0.5, 0.5), cx, -0.03, z0)
+                elif what == 1:
+                    parts.append(uvsphere(f'{p}globe{s}', 0.075, (cx, -0.02, z0 + 0.12), 'marker_blue', seg=12, rings=8))
+                    parts.append(cyl(f'{p}globef{s}', 0.05, 0.05, (cx, -0.02, z0 + 0.025), 'gold', verts=12, bevel=0, r2=0.018))
+                elif what == 2:
+                    for k in range(3):
+                        parts.append(slab(f'{p}flat{s}{k}', 0.19 - k * 0.012, 0.23, 0.045, 0.014, (cx, -0.02, z0 + 0.023 + k * 0.046), BOOKS[(c + k * 2) % 6], bevel=0, n=2, rot=(0, 0, 0.12 * (k - 1))))
+                else:
+                    parts.append(slab(f'{p}crate{s}', 0.19, 0.24, 0.16, 0.025, (cx, -0.02, z0 + 0.08), 'cardboard', bevel=0.01, n=2))
+                    parts.append(front(f'{p}label{s}', 0.09, 0.05, 0.006, 0.012, cx, -0.142, z0 + 0.09, 'paper_sheet'))
+                xx += 0.215
+                continue
+            w, h, d = rnd.uniform(0.042, 0.07), room * rnd.uniform(0.66, 0.9), rnd.uniform(0.2, 0.25)
+            if xx + w > end:
+                break
+            if rnd.random() < 0.3:
+                c += 1
+            lean = 0.16 if rnd.random() < 0.1 and xx + w + 0.06 < end else 0
+            cx, y0 = xx + w / 2 + h / 2 * math.sin(lean), -D / 2 + 0.05 + d / 2
+            parts.append(box(f'{p}book{s}_{xx:.3f}', (w, d, h), (cx, y0, z0 + h / 2 * math.cos(lean) + w / 2 * math.sin(lean)), BOOKS[c % 6], bevel=0, rot=(0, lean, 0)))
+            if w > 0.06 and not lean:
+                parts.append(box(f'{p}band{s}_{xx:.3f}', (w + 0.002, 0.004, 0.028), (cx, y0 - d / 2 - 0.001, z0 + h * 0.76), 'gold' if c % 2 else 'mug', bevel=0))
+            xx += w + 0.004 + h * math.sin(lean)
+    return place(parts, x, y, rz)
+
+
+def side_table(p, x=0, y=0, rz=0, r=0.22, h=0.48):
+    """A round top on three splayed wooden legs."""
+    parts = [lathe(f'{p}top', [(0.001, -0.04), (r - 0.025, -0.04), (r, -0.02), (r - 0.008, 0), (0.001, 0)], (0, 0, h), 'wood_honey', steps=22)]
+    for i in range(3):
+        a = math.radians(30 + i * 120)
+        t, b = Vector((math.cos(a) * r * 0.5, math.sin(a) * r * 0.5, h - 0.035)), Vector((math.cos(a) * r * 0.85, math.sin(a) * r * 0.85, 0.004))
+        parts.append(cyl(f'{p}leg{i}', 0.014, (t - b).length, tuple((t + b) / 2), 'wood_dark', verts=8, bevel=0, r2=0.022, rot=tuple((t - b).to_track_quat('Z', 'Y').to_euler())))
+    return place(parts, x, y, rz)
+
+
+def pile(p, x, y, z, n=2, seed=3):
+    """A few books lying on each other."""
+    rnd = random.Random(seed)
+    return [slab(f'{p}{k}', rnd.uniform(0.16, 0.21), rnd.uniform(0.2, 0.24), 0.045, 0.014, (x, y, z + 0.0235 + k * 0.046), BOOKS[(seed + k * 2) % 6], bevel=0, n=2, rot=(0, 0, rnd.uniform(-0.3, 0.3))) for k in range(n)]
 
 
 # ---- server racks -----------------------------------------------------------------------------
