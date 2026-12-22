@@ -3,8 +3,6 @@ name: balance
 # Bot games for a balance or pair run, split by seed over a matrix. Started by
 # scripts/remote-balance.mjs, which also brings the result back (docs/toolkit/remote-balance.md).
 on:
-  push:
-    branches: [integ/remote-balance]
   workflow_dispatch:
     inputs:
       spec:
