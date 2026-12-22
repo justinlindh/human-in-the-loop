@@ -34,6 +34,10 @@ export function runway(state) {
   return { weeks, net, committed: weeks !== plain };
 }
 
+const lowRunway = (weeks) => weeks !== null && weeks <= B.needsYou.runwayWeeks;
+// Whether the tray shows a cash line: the runway is low, or cash is already below zero.
+export const cashWarning = (state) => state.cash < 0 || lowRunway(runway(state).weeks);
+
 // What the NEEDS YOU tray warns about, read from state without changing it (ui never recomputes these):
 // runwayWeeks: whole weeks before cash goes below zero at this week's net, counting cash already scheduled to
 //   land (a loan repayment, a delayed saving); null while it never does, or when cash is already below zero;
@@ -64,5 +68,5 @@ export function needsSignals(state) {
     .sort((a, b) => a.health - b.health);
   const someoneOn = state.staff.some((p) => p.mood !== 'away' && p.assignment?.type === 'maintenance');
   const noMaintenance = live.length > 0 && state.ops.maintenanceShortfall > 0 && !someoneOn;
-  return { runwayWeeks, lowRunway: runwayWeeks !== null && runwayWeeks <= T.runwayWeeks, redWeeksLeft, weakProducts, noMaintenance, outOfStock: outOfStock(state), committed: committed(state) };
+  return { runwayWeeks, lowRunway: lowRunway(runwayWeeks), redWeeksLeft, weakProducts, noMaintenance, outOfStock: outOfStock(state), committed: committed(state) };
 }

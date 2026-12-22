@@ -1,4 +1,8 @@
 import { B } from './balance.js';
+import { freeMentor } from './effects.js';
+import { cashWarning } from './needs.js';
+import { EVENTS } from '../data/events.js';
+import { MODIFIER_KEYS } from '../data/modifiers.js';
 
 // Effects that make a structural or identity call: automation and models, policies, the NOC, pivots and
 // product or market switches, people joining or leaving, exits, era bets, the mission and the moonshot,
@@ -10,23 +14,52 @@ export const STRUCTURAL_KEYS = ['setAutomation', 'automationBump', 'migrateOff',
 // Story flags that give away part of the company; other flags only remember what happened.
 export const EQUITY_FLAGS = ['diluted', 'incubatorCut'];
 
+// How strictly `structural` judges cash. `short`: the tray warns about cash, so every spend counts. `income`:
+// money coming in counts as a swing too, not only money going out. LEAST_BAD is the rule carefulChoice falls
+// back to when every choice is the founder's call.
+export const LEAST_BAD = { short: false, income: false };
+const ruleFor = (s) => ({ short: cashWarning(s), income: true });
+
+// Effects that take cash, some without a `cash` amount of their own.
+const spends = (fx) => fx.cash < 0 || !!(fx.consultants || fx.ransom || fx.agentAudit || fx.agentInvoice || (fx.summit && fx.summit !== 'skip'));
+// A modifier that works against the player.
+const harmful = (m) => (MODIFIER_KEYS[m.key]?.goodWhen === 'down' ? m.value > 0 : m.value < 0);
+
+// Whether an `assign` effect takes someone off a product being built, new or an update. The one who moves is
+// the mentor when a junior gets paired up, otherwise the event's subject.
+const PRODUCT_BUILDS = ['new', 'update'];
+function leavesBuild(s, assign, subjectId) {
+  const subject = s.staff.find((p) => p.id === subjectId);
+  const moved = assign.type !== 'mentor' ? subject : subject?.seniority === 'junior' ? freeMentor(s, subject) : null;
+  if (moved?.assignment.type !== 'project') return false;
+  return s.projects.some((j) => j.id === moved.assignment.targetId && PRODUCT_BUILDS.includes(j.kind));
+}
+
 // Whether effects make a founder's call: a structural key, an equity flag, any change to one person's or the
 // team's pay, the founder's own time off (subjectId is the event's subject), a modifier over
-// B.askRates.structuralWeeks, or a cash swing over B.askRates.structuralCashShare of the cash in hand.
-export function structural(s, fx, subjectId = null, depth = 0) {
+// B.askRates.structuralWeeks, a cash swing over B.askRates.structuralCashShare of the cash in hand, taking
+// someone off a product being built, or a follow-up event that asks a founder's call. With `rule.short`, any
+// spend and any harmful modifier is one too; a follow-up is judged without that, since it comes later.
+export function structural(s, fx, subjectId = null, depth = 0, rule = ruleFor(s)) {
   if (!fx || depth > 3) return false;
+  if (rule.short && (spends(fx) || [fx.modifier].flat().some((m) => m && harmful(m)))) return true;
+  if (fx.assign && leavesBuild(s, fx.assign, subjectId)) return true;
+  if (fx.followUp && EVENTS[fx.followUp.eventId]?.choices?.some((c) => !!c.grant || structural(s, playedQuietly(c), subjectId, depth + 1, { ...rule, short: false }))) return true;
   if (STRUCTURAL_KEYS.some((k) => fx[k] !== undefined && fx[k] !== null && fx[k] !== false)) return true;
   if (EQUITY_FLAGS.includes(fx.flag?.name)) return true;
   if (fx.salaryPct || fx.teamSalaryPct) return true;
   if (fx.awayWeeks && s.staff.some((p) => p.id === subjectId && p.founder)) return true;
-  if (fx.cash && Math.abs(fx.cash) > Math.max(0, s.cash) * B.askRates.structuralCashShare) return true;
+  if ((fx.cash < 0 || (rule.income && fx.cash)) && Math.abs(fx.cash) > Math.max(0, s.cash) * B.askRates.structuralCashShare) return true;
   if ([fx.modifier].flat().some((m) => m && m.weeks > B.askRates.structuralWeeks)) return true;
   const nested = [fx.cond?.then, fx.cond?.else, fx.gamble?.effects, fx.gamble?.else, ...(fx.later ?? []).map((l) => l.effects)];
-  return nested.some((n) => structural(s, n, subjectId, depth + 1));
+  return nested.some((n) => structural(s, n, subjectId, depth + 1, rule));
 }
 
-// Whether a choice is the founder's to make: its effects are structural, or it grants an item.
-export const founderCall = (s, c, subjectId = null) => !!c.grant || structural(s, c.effects, subjectId);
+// What a choice does when the office takes it with no card.
+export const playedQuietly = (c) => c.quietEffects ?? c.effects;
+
+// Whether a choice is the founder's to make: what it does with no card is structural, or it grants an item.
+export const founderCall = (s, c, subjectId = null, rule = ruleFor(s)) => !!c.grant || structural(s, playedQuietly(c), subjectId, 0, rule);
 
 // Rough value of an effects object for a careful player.
 export function sensibleValue(s, fx, depth = 0) {
