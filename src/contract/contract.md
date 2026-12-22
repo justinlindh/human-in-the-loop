@@ -69,6 +69,7 @@ Staff = {
   mood /*ok|coasting|burnout|away*/, burnoutWeeks, sabbaticalWeeksLeft,
   salary, hiredWeek, founder /*bool*/,
   trainedWeek /*week they last started a training program, or null if never*/,
+  training /*null | { program, focus, startWeek, landsWeek }: the training they are on (#2252)*/,
   path /*career path id or null*/, pathPending /*bool: promoted to senior, path not chosen yet*/, legend /*bool*/,
   record: { mentorWeeks, catches, hardProblemWeeks },   // counters for earned traits
   appearance: { skin /*0..5*/, hair /*0..7*/, hairColor /*hex*/, shirt /*hex*/, pants /*hex*/, accessory /*none|glasses|headphones|beanie|cap*/, build /*0..2*/ },
@@ -423,7 +424,7 @@ People's growth is announced as events, so render, ui and audio can make it visi
 { type: 'skillTrained', staffId, skill, gain }      // when a training program raises a skill
 ```
 
-- Emitted by the tick (or by the `train` action, for `skillTrained`) exactly where the change happens. They draw no randomness, so balance can't move.
+- Emitted by the tick exactly where the change happens. They draw no randomness, so balance can't move.
 - Founders emit them too.
 - The sim emits every event. Throttling at high speed is the job of render, ui and audio.
 - The big tier uses state, not new events: `p.path` set by `choosePath`, and `p.legend`, which also keeps its existing `celebrate` event.
@@ -432,7 +433,7 @@ People's growth is announced as events, so render, ui and audio can make it visi
 ```js
 p.growth = [{ week, kind, detail }]   // newest last
 // kind: 'level' { level, gains } | 'promoted' { seniority } | 'trait' { traitId, source }
-//     | 'trained' { skill, gain, program } | 'path' { pathId } | 'legend' {}
+//     | 'trained' { program, stats, breakthrough, idea } | 'path' { pathId } | 'legend' {}
 ```
 
 - Entries are recorded at the same moment as the matching event.
@@ -451,6 +452,43 @@ trainReason(state, staffId, program?) -> string | null   // pure export from src
 - Without `program`, `trainReason` leaves cash out, so UI can say whether the person is free to train before a program is picked.
 - The training card shows when someone can go next instead of hiding them, and its buttons are off with the reason beside them.
 - Saves without `trainedWeek` load with it null, so everyone in them can train at once.
+
+### Training lands on the return (#2252)
+
+Paying and going stay as they are. What a program gives arrives when the person is back, all at once, with one event that a scene can be staged from.
+
+```js
+p.training = null | { program, focus, startWeek, landsWeek }   // the training a person is on; focus: a skill name, workshop only, else null
+
+trainOffer(state, staffId, program, focus?) -> null | {        // pure export from src/sim/index.js: what the program can give this person, for the card before paying
+  skills: [{ skill, min, max }],                               // 1 or 2; the range each can rise by, capped at 100. skill is null for a conference's second one when the role uses several others: it is picked on the return, and the card says "one other skill"
+  xp, knowledge: { min, max }, meaning: { min, max }, brand, awayWeeks, cost,
+}
+
+{ type: 'trainingLanded', staffId, program, focus,
+  first,                               // bool: the company's first landing of this program
+  stats: [{ key, from, to }],          // in reveal order; key: a skill name | 'knowledge' | 'meaning'
+  level: { from, to }, promoted: null | 'mid' | 'senior', salary: { from, to }, legend /*bool: this landing made them one*/,
+  breakthrough: null | { traitId } | { skill, gain },
+  idea: null | { category, angle } }
+
+state.training = { sinceBreakthrough, lastBreakthroughWeek, lastIdeaWeek, landed: { [program]: count } }
+state.comboIdeas = { ['cat:angle']: { staffId, name, week } }   // ideas brought back from training and not launched yet
+```
+
+- **Going:** `train` takes the cost, sets `trainedWeek` and `training`, and sends the person away for a conference or a course. It gives nothing yet and no longer emits `skillTrained`.
+- **Landing:** in the tick of `landsWeek`. That is the week the person is back from a conference or a course, and the next week for a workshop, whose person never leaves. `training` goes back to null and everything lands in that tick: skills, xp, knowledge, meaning and brand.
+- **Reveal order of `stats`:** know-how, then meaning, for those that moved; then the skills, smallest rise first and biggest last, and on a tie the role's main skill last. A skill that rolled 0 is listed with `from === to`. Brand is left out.
+- **Which skills:** a workshop raises the chosen one and always gives something. A course raises the two skills the person's role uses most, and a conference their main one and one other the role uses, picked on the return. A role that uses one skill gets both rolls on it. If every roll is 0, the main skill gets 1.
+- **Results vary** within the ranges in `B.training`. The rolls come from a random stream of their own, so a game in which nobody trains is unchanged.
+- **Level-ups and a promotion from the training's xp happen in the same tick.** Their own events still follow (`levelUp`, `promoted`), and `trainingLanded` comes first, with `stats`, `level` and `salary` already covering them, so a scene shows one old and one new value for each. `skillTrained` is emitted for each skill that rose, and its `gain` is the training's part only, without what a level-up added.
+- **One reaction per landing:** for a person with a `trainingLanded` in a tick, render, ui and audio skip the separate badges, bubbles and sounds of their `skillTrained`, `levelUp`, `promoted` and `traitEarned` in that tick.
+- **Breakthrough:** a return from a conference or a course has the chance `B.training.breakthrough`, at most once every `B.training.breakthroughGapWeeks` in the whole company. It is certain on the first return allowed once `sinceBreakthrough` reaches `B.training.breakthroughSure`; the yearly limit wins, and the count keeps running meanwhile. Workshops don't count. Half the time (`B.training.breakthroughTrait`) it is a new trait without a drawback, which also emits `traitEarned` with source 'training'. Otherwise, or when the person has no room for a trait or has every one on their role's list, the main skill gets `B.training.breakthroughSkill` instead of its roll; at 100, the role's next skill with room gets it. With no room anywhere there is no breakthrough, and the count carries on.
+- **Idea:** a conference or a course can bring one back (`B.training.idea`, by program), at most one every `B.training.ideaGapWeeks` in the whole company. It is a category and angle with a fit of `B.training.ideaFit` or more that isn't in `discoveredCombos` and that the player can build now. Agentic angles and compliance-heavy categories are left out, as in the filled-in product. It is added to `discoveredCombos` and `comboIdeas`, and leaves `comboIdeas` when the pair launches. Until then ui names whose idea it is on that pair in New product and Reports; `name` keeps it readable if the person leaves. When no pair is left, nothing happens.
+- **Leaving early:** if the person leaves the company or the run ends first, nothing lands and the cost isn't returned.
+- `growth` keeps its 'trained' entry, recorded on landing: `{ program, stats, breakthrough, idea }`. Entries from older saves carry `{ skill, gain, program }`, and readers accept both.
+- **Old saves:** a missing `training` loads as null on a person and with zero counts and null weeks on the state, and a missing `comboIdeas` as `{}`. Someone already away on a course in such a save has had its gains, so nothing lands when they return.
+- Several people can land in one tick. Each gets an event, and how they share a scene is up to render and ui.
 
 ## Advisors (#808)
 
@@ -1003,7 +1041,7 @@ jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }] 
 ```js
 fillInProduct(state) -> { category, angle, model, size, why }   // pure export from src/sim/index.js: what the New Product form starts with
 // model: null unless the angle needs one. size: always 'small'
-// why: 'starter' a good first product | 'known' a pair the player has shipped, going by the fit they saw | 'new' a pair they haven't tried, fit unknown
+// why: 'starter' a good first product | 'known' a pair the player has shipped, going by the fit they saw, or one that came back from training as an idea | 'new' a pair they haven't tried, fit unknown
 ```
 
 - UI says why the pair is there, in the player's words, and shows the fit they saw for a 'known' pair, because the last one left can be a weak one. The player can change everything before starting.
