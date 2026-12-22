@@ -23,8 +23,10 @@ const HIP_Y = LEG_L + SHOE_H;
 const TORSO_H = 0.30;
 const BUILD_W = [0.26, 0.3, 0.36];
 const SHOULDER_X = [0.148, 0.166, 0.194];   // shoulder pivots, out from the spine (chibi.py)
-// The camera looks down on everyone, so a chin held a little high shows more of the face.
-const CHIN_UP = 0.12, CHIN_TYPE = 0.06;
+// The camera looks down on everyone, so a chin held a little high shows more of the face. Typing leans
+// the body in, so the chin comes up further to keep the face level with the screen; someone studying a
+// laptop (opts.looksDown) looks down at it instead.
+const CHIN_UP = 0.12, CHIN_TYPE = 0.24, CHIN_LAPTOP = 0.06;
 const SEAT_HIP_Y = 0.47;
 const HEAD_TOP = HIP_Y + TORSO_H + 0.43;
 // Seconds into the slap anim when the hand lands (robot.js times the robot's jolt to it).
@@ -1306,8 +1308,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     for (const key in cur) cur[key] += (tgt[key] - cur[key]) * k;
 
     body.scale.set(1 / Math.sqrt(cur.squash), cur.squash, 1 / Math.sqrt(cur.squash));
-    // The chin comes down a little to look at a screen, under a rig clip as well.
-    const chin = (anim === 'typing' ? CHIN_TYPE : CHIN_UP) + neck.rotation.x;
+    // The neck carries the chin, so a rig clip keeps it too.
+    const chin = (anim !== 'typing' ? CHIN_UP : opts.looksDown ? CHIN_LAPTOP : CHIN_TYPE) + neck.rotation.x;
     if (Math.abs(chin) > 1e-4) { neck.rotation.x -= chin * Math.min(1, dt * 8); neck.updateMatrix(); }
     // Shoulder lifts settle back on either path, so a rig clip never keeps a gesture's raised shoulder.
     arms[0].shoulder.position.y = TORSO_H - 0.06 + cur.armLY;

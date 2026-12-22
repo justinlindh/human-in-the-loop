@@ -1060,7 +1060,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     return pinned ? { ...look, ...pinned } : look;
   }
   function makeVisitor(event, anim, rand, key, pinned = null, wardrobe = null) {
-    const c = createCharacter(visitorLook(event, rand, pinned), P.metal_soft, { seed: `visitor-${key}`, wardrobe });
+    const c = createCharacter(visitorLook(event, rand, pinned), P.metal_soft, { seed: `visitor-${key}`, wardrobe, looksDown: true });
     c.setRingScale(0.0001);
     c.pickProxy.visible = false;
     c.setAnim(anim);
