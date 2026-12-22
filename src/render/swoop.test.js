@@ -100,6 +100,17 @@ describe('the printer', () => {
   });
 });
 
+describe('the printer from every side', () => {
+  it('never films over the shoulder of whoever has the bat', () => {
+    for (let i = 0; i < 16; i++) {
+      const w = (i / 16) * 2 * Math.PI, bat = { x: Math.sin(w) * 0.9, z: Math.cos(w) * 0.9 };
+      for (const k of smashShot({ c: { x: 0, z: 0 }, bat, yaw: Math.PI / 4 }).filter((q) => !q.overhead)) {
+        expect((k.pos[0] * bat.x + k.pos[2] * bat.z) / (Math.hypot(k.pos[0], k.pos[2]) * 0.9)).toBeLessThan(0.35);
+      }
+    }
+  });
+});
+
 describe('ending it by a press', () => {
   afterEach(() => vi.useRealTimers());
   it.each(['pointerdown', 'keydown', 'wheel'])('%s ends it at any point, and reaches nothing else', (type) => {

@@ -225,6 +225,7 @@ export const SMASH = {
   full: { in: 0.78, hold: 3.72, seconds: 5.4 },
   short: { in: 0.5, hold: 1, seconds: 2.2, before: 1.1 },
 };
+const SIDE_ON = 1.7;   // radians: the furthest round from facing them the camera stands
 // c is the printer, bat where the one with the bat stands, yaw the overhead view's; ok(pos) says
 // whether the camera fits there and sees them.
 export function smashShot({ c, bat, yaw, length = 'full', ok = () => true }) {
@@ -234,6 +235,8 @@ export function smashShot({ c, bat, yaw, length = 'full', ok = () => true }) {
   let turn = yaw - away;
   turn -= Math.round(turn / (2 * PI)) * 2 * PI;
   const side = Math.sign(turn) || 1;
+  // Toward the overhead view's side, but never behind whoever has the bat: their back would hide it all.
+  turn = side * Math.min(Math.abs(turn), SIDE_ON);
   const look = [c.x + (ux / ul) * 0.42, 0.78, c.z + (uz / ul) * 0.42];
   // Side on to the swing if there is room, so the printer doesn't stand in front of whoever has the bat.
   for (const R of [1.5, 1.3]) for (const k of [0.95, 1.1, 0.8, 1.25, 0.65, 0.45]) {
