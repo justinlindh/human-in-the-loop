@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { segments, shellWrites, ownersOf, branchSwitch, parseNotice, noticeNote, stripTrailers, createdPr, heldPr, isRenderJob, loadOf, repoRelative } from '../../scripts/tools/mods/hitl-guards/hooks/rules.ts';
+import { segments, shellWrites, ownersOf, branchSwitch, parseNotice, noticeNote, stripTrailers, createdPr, heldPr, isRenderJob, busyCores, handWrittenWait, repoRelative } from '../../scripts/tools/mods/hitl-guards/hooks/rules.ts';
 
 const LANES = readFileSync(resolve(__dirname, '../../scripts/hooks/claude/lanes.txt'), 'utf8');
 const paths = (cmd) => shellWrites(cmd).map((w) => `${w.how}: ${w.path}`);
@@ -122,10 +122,22 @@ describe('hitl-guards rules', () => {
     expect(isRenderJob('node scripts/feature-media/render.mjs --all')).toBe(true);
   });
 
-  it('reads the 1-minute load from /proc/loadavg text', () => {
-    expect(loadOf('41.52 38.10 30.00 3/900 1234\n')).toBe(41.52);
-    expect(loadOf('')).toBe(null);
-    expect(loadOf('x y z')).toBe(null);
+  it('reads busy cores from two /proc/stat readings, with iowait as idle', () => {
+    const stat = (user, idle, iowait) => `cpu  ${user} 0 0 ${idle} ${iowait} 0 0 0 0 0\ncpu0 0\ncpu1 0\ncpu2 0\ncpu3 0\n`;
+    expect(busyCores(stat(0, 0, 0), stat(100, 100, 200))).toEqual({ busy: 1, cores: 4 });
+    expect(busyCores(stat(0, 0, 0), stat(0, 0, 0))).toBe(null);
+    expect(busyCores('', 'x')).toBe(null);
+  });
+
+  it('knows a hand-written wait on the load average from text that mentions one', () => {
+    for (const c of [
+      'while [ $(cut -d. -f1 /proc/loadavg) -gt 40 ]; do sleep 30; done; npm test',
+      'cd x && until awk \'$1 < 40\' /proc/loadavg; do sleep 5; done',
+      `bash -c 'i=0; while [ "$(cut -d. -f1 /proc/loadavg)" -ge 40 ]; do sleep 15; done'; node x.js`,
+    ]) expect(handWrittenWait(c), c).toBe(true);
+    for (const c of ['cut -d" " -f1 /proc/loadavg', 'grep -n "while.*/proc/loadavg" scripts/x.sh', 'git commit -m "no more while loops on /proc/loadavg"', 'scripts/tools/wait-quiet.sh -- npm test']) {
+      expect(handWrittenWait(c), c).toBe(false);
+    }
   });
 
   it('makes this checkout and sibling worktree paths in gh pr text repo-relative, and only there', () => {

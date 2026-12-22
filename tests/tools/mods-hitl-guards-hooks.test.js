@@ -2,23 +2,30 @@ import { describe, it, expect } from 'vitest';
 import { register } from '../../scripts/tools/mods/hitl-guards/hooks/register.ts';
 
 // The mod's Bash hooks against a fake engine: a session in /w, `$.process.run` answered by `answer`, the load
-// read from a list, `$.clock.sleep` counted instead of waited. `bash(command)` runs the Bash chain the way the
+// read from a list (each entry the busy cores of 32 for one look), `$.clock.sleep` counted instead of waited,
+// its long sleeps only. `bash(command)` runs the Bash chain the way the
 // engine does and returns what the last hook answers; `ran` is the commands the chain let through.
 // The session sits in `cwd`; unless `answer` says otherwise git's top level is `top` (none: not a repo), which
 // has lanes.txt unless `lanes` is false.
-function engine({ loads = ['10 10 10 1/1 1\n'], answer = () => undefined, cwd = '/w', top = '/w', lanes = true } = {}) {
+function engine({ loads = [10], answer = () => undefined, cwd = '/w', top = '/w', lanes = true } = {}) {
   const hooks = [];
   register((event, matcher, hook) => hooks.push({ event, matcher: hook ? matcher : undefined, hook: hook ?? matcher }));
   const ran = [], statuses = [], calls = [];
-  let sleeps = 0, reads = 0;
+  let sleeps = 0, reads = 0, busy = 0, idle = 0, looks = 0;
+  // Each pair of reads is one look: the second adds 100 ticks with `loads[look]` of 32 cores busy.
+  const stat = () => {
+    if (!loads.length) return '';
+    if (reads++ % 2) { const b = loads[Math.min(looks++, loads.length - 1)]; busy += b * 100; idle += (32 - b) * 100; }
+    return `cpu  ${busy} 0 0 ${idle} 0 0 0 0 0 0\n${Array.from({ length: 32 }, (_, i) => `cpu${i} 0`).join('\n')}\n`;
+  };
   const $ = {
     session: { cwd: async () => cwd },
     env: { get: async () => '/home/u' },
     ui: { status: (s) => statuses.push(s) },
-    clock: { sleep: async () => { sleeps++; } },
+    clock: { sleep: async (ms) => { if (ms > 2000) sleeps++; } },
     fs: {
       read: async (path) => {
-        if (path === '/proc/loadavg') return loads[Math.min(reads++, loads.length - 1)];
+        if (path === '/proc/stat') return stat();
         if (path.endsWith('/scripts/hooks/claude/lanes.txt') && lanes) return 'tools    scripts/tools/\n';
         throw new Error('no such file');
       },
@@ -46,8 +53,8 @@ const CREATED = 'https://github.com/me/repo/pull/77\n';
 const view = (info) => (argv) => (argv[1] === 'pr' && argv[2] === 'view' ? { stdout: JSON.stringify(info) } : argv[1] === 'pr' && argv[2] === 'merge' ? { exitCode: 0 } : argv[0] === 'git' ? { stdout: '/w\n' } : undefined);
 
 describe('holding a render for the load', () => {
-  it('waits while the load is at 40 or more, then runs the render and says how long it held', async () => {
-    const t = engine({ loads: ['45 40 30 1/1 1', '44 40 30 1/1 1', '12 30 30 1/1 1'] });
+  it('waits while three quarters of the cores are busy, then runs the render and says how long it held', async () => {
+    const t = engine({ loads: [31, 24, 12] });
     const r = await t.bash('node blender/checks/golden.mjs');
     expect(t.sleeps).toBe(2);
     expect(r.text).toBe('ok');
@@ -55,33 +62,42 @@ describe('holding a render for the load', () => {
     expect(t.statuses.at(-1)).toBeUndefined();
   });
 
-  it('refuses after ten minutes of a load that never drops', async () => {
-    const t = engine({ loads: ['60 50 40 1/1 1'] });
+  it('runs after ten minutes on a machine that stays busy, but refuses a bench', async () => {
+    const t = engine({ loads: [32] });
     const r = await t.bash('npm run capture -- --only x');
-    expect(r.deny).toMatch(/load is still 60 after 10 min/);
+    expect(r.text).toBe('ok');
+    expect(r.context.join('\n')).toContain('held 600 s for cores to free up, with 32 of 32 cores still busy, then ran it.');
     expect(t.sleeps).toBe(40);
+    const bench = engine({ loads: [32] });
+    expect((await bench.bash('node scripts/perf/bench.js')).deny).toMatch(/still busy after 10 min, so this timing run did not start/);
+  });
+
+  it('refuses a hand-written wait on the load average', async () => {
+    const t = engine();
+    expect((await t.bash('while [ $(cut -d. -f1 /proc/loadavg) -gt 40 ]; do sleep 30; done; npm test')).deny).toMatch(/wait-quiet\.sh/);
   });
 
   it('does not hold a command that only mentions a render, or any command below the limit', async () => {
-    const heavy = engine({ loads: ['90 80 70 1/1 1'] });
+    const heavy = engine({ loads: [32] });
     expect((await heavy.bash('grep -n capture scripts/capture.js')).text).toBe('ok');
     expect(heavy.sleeps).toBe(0);
-    const calm = engine({ loads: ['3 3 3 1/1 1'] });
+    const calm = engine({ loads: [3] });
     expect((await calm.bash('node blender/checks/stage.mjs')).context).toBeUndefined();
     expect(calm.sleeps).toBe(0);
   });
 
   it('does not hold the turn for a background render: the wait moves into the shell', async () => {
-    const t = engine({ loads: ['90 80 70 1/1 1'] });
+    const t = engine({ loads: [32] });
     const r = await t.bash('node blender/checks/stage.mjs', 'ok', { run_in_background: true });
     expect(t.sleeps).toBe(0);
-    expect(r._command).toMatch(/^bash -c '.*\/proc\/loadavg.*'; node blender\/checks\/stage\.mjs$/);
-    const plain = engine({ loads: ['90 80 70 1/1 1'] });
+    expect(r._command).toBe('bash "$(git rev-parse --show-toplevel)/scripts/tools/wait-quiet.sh"; node blender/checks/stage.mjs');
+    expect((await t.bash('node scripts/perf/bench.js', 'ok', { run_in_background: true }))._command).toContain('wait-quiet.sh" --timing; ');
+    const plain = engine({ loads: [32] });
     expect((await plain.bash('git status', 'ok', { run_in_background: true }))._command).toBe('git status');
   });
 
   it('runs the render when the load cannot be read', async () => {
-    // An empty list makes the fake's read of /proc/loadavg return nothing to parse.
+    // An empty list makes the fake's read of /proc/stat return nothing to parse.
     const t = engine({ loads: [] });
     expect((await t.bash('node blender/checks/stage.mjs')).text).toBe('ok');
     expect(t.sleeps).toBe(0);
@@ -138,7 +154,7 @@ describe('local paths in gh pr text', () => {
 describe('only in a checkout of this repo', () => {
   const RENDER = 'node blender/checks/golden.mjs';
   const TRAILER = 'git commit -m "x\n\nClaude-Session: https://claude.ai/code/session_01ABC"';
-  const HOT = ['60 50 40 1/1 1'];
+  const HOT = [32];
   it('passes every call on untouched in a session outside any git repo, and in another git repo', async () => {
     for (const where of [{ cwd: '/home/u', top: null }, { cwd: '/home/u/src/other', top: '/home/u/src/other', lanes: false }]) {
       const t = engine({ ...where, loads: HOT });
@@ -151,7 +167,7 @@ describe('only in a checkout of this repo', () => {
   });
   it('acts in a lane worktree, found by its own top level', async () => {
     const t = engine({ cwd: '/home/u/src/gamedev-art/src', top: '/home/u/src/gamedev-art', loads: HOT });
-    expect((await t.bash(RENDER)).deny).toMatch(/load is still 60/);
+    expect((await t.bash(RENDER)).context.join('\n')).toContain('cores still busy');
     await t.bash(TRAILER);
     expect(t.ran.at(-1)).toBe('git commit -m "x\n\n"');
   });
