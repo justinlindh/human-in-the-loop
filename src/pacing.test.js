@@ -751,6 +751,108 @@ describe('attention clock', () => {
   });
 });
 
+// main.js passes speed 0 while the player has paused, with `running` still true under either interface.
+describe('a question and a paused game', () => {
+  const tick = (att, n, opts) => {
+    const out = { opened: [], expired: [] };
+    for (let i = 1; i <= n; i++) {
+      const res = att.tick(1, opts);
+      if (res.present) out.opened.push([i, res.present]);
+      out.expired.push(...res.expire);
+    }
+    return out;
+  };
+
+  it('opens nothing while paused, an emergency included, and no wait runs', () => {
+    for (const priority of ['normal', 'emergency']) {
+      const att = createAttention();
+      expect(tick(att, 400, { asks: [{ id: 'a', priority }], speed: 0 })).toEqual({ opened: [], expired: [] });
+      expect(tick(att, 1, { asks: [{ id: 'a', priority }] }).opened).toEqual([[1, 'a']]);
+    }
+  });
+
+  it('keeps what is left of the breath after a panel for when play resumes', () => {
+    const att = createAttention();
+    const asks = [{ id: 'a', priority: 'normal' }];
+    tick(att, 1, { asks, panel: true });
+    expect(tick(att, 2, { asks }).opened).toEqual([]);
+    expect(tick(att, 60, { asks, speed: 0 }).opened).toEqual([]);
+    expect(tick(att, 3, { asks }).opened).toEqual([[3, 'a']]);
+  });
+
+  it('keeps the quiet after a card for when play resumes', () => {
+    const att = createAttention();
+    const asks = [{ id: 'a', priority: 'normal' }];
+    att.tick(1, { modal: true, running: false });
+    expect(tick(att, 100, { asks, speed: 0 }).opened).toEqual([]);
+    expect(tick(att, 45, { asks }).opened).toEqual([[45, 'a']]);
+  });
+});
+
+describe('a question and an open panel', () => {
+  const secs = (att, n, opts) => {
+    const opened = [];
+    const expired = [];
+    for (let i = 1; i <= n; i++) {
+      const out = att.tick(1, opts);
+      if (out.present) opened.push([i, out.present]);
+      expired.push(...out.expire);
+    }
+    return { opened, expired };
+  };
+  const emergency = [{ id: 'fire', priority: 'emergency' }];
+  const normal = [{ id: 'a', priority: 'normal' }];
+
+  // "Pause in menus" off: the clock runs while the panel is open.
+  it('holds a question and its timer while a panel is open over a running clock', () => {
+    const att = createAttention();
+    const under = secs(att, 400, { asks: normal, panel: true });
+    expect(under).toEqual({ opened: [], expired: [] });
+    const after = secs(att, 10, { asks: normal });
+    expect(after.opened).toEqual([[5, 'a']]);
+  });
+
+  it('starts the breath again when another panel opens', () => {
+    const att = createAttention();
+    secs(att, 10, { asks: normal, panel: true });
+    expect(secs(att, 4, { asks: normal }).opened).toEqual([]);
+    secs(att, 1, { asks: normal, panel: true });
+    expect(secs(att, 10, { asks: normal }).opened).toEqual([[5, 'a']]);
+  });
+
+  it('counts the breath in real seconds at any speed, and only while the clock runs', () => {
+    const att = createAttention();
+    secs(att, 10, { asks: normal, panel: true });
+    expect(secs(att, 60, { asks: normal, running: false }).opened).toEqual([]);
+    expect(secs(att, 10, { asks: normal, speed: 4, realTime: false }).opened[0]).toEqual([5, 'a']);
+  });
+
+  it('holds the timer through the breath, so a question cannot expire unseen', () => {
+    const att = createAttention({ expiry: 2 });
+    secs(att, 10, { asks: normal, panel: true });
+    expect(secs(att, 4, { asks: normal })).toEqual({ opened: [], expired: [] });
+  });
+
+  // "Pause in menus" on: the panel stops the clock, and the question is due as it closes.
+  it('takes a breath before a question that is due as the panel closes', () => {
+    const att = createAttention();
+    expect(secs(att, 60, { asks: normal, panel: true, running: false }).opened).toEqual([]);
+    expect(secs(att, 10, { asks: normal }).opened).toEqual([[5, 'a']]);
+  });
+
+  it('makes an emergency wait the same way, with the setting on or off', () => {
+    for (const running of [true, false]) {
+      const att = createAttention();
+      expect(secs(att, 60, { asks: emergency, panel: true, running }).opened).toEqual([]);
+      expect(secs(att, 10, { asks: emergency }).opened[0]).toEqual([3, 'fire']);
+    }
+  });
+
+  it('adds no wait when no panel was open', () => {
+    expect(secs(createAttention(), 1, { asks: emergency }).opened).toEqual([[1, 'fire']]);
+  });
+});
+
 describe('asks that need an answer', () => {
   const unexpiring = Object.keys(EVENTS).filter((id) => EVENTS[id].noExpire);
   const queued = (eventId) => {
