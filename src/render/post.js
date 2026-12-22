@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
+import { MsaaRenderPass } from './msaa-pass.js';
 
 // Tilt-shift blur that keeps a sharp band around the focus line (the stock shaders blur
 // linearly from a single line, which softens the center of the office too).
@@ -33,7 +33,7 @@ function tiltShader(horizontal) {
 
 export function createPost(renderer, scene, camera, quality) {
   const composer = new EffectComposer(renderer);
-  const renderPass = new RenderPass(scene, camera);
+  const renderPass = new MsaaRenderPass(scene, camera);
   composer.addPass(renderPass);
 
   const size = renderer.getSize(new THREE.Vector2());
@@ -120,6 +120,6 @@ export function createPost(renderer, scene, camera, quality) {
       renderer.setRenderTarget(null);
       renderer.render(scene, renderPass.camera);
     },
-    dispose() { composer.dispose(); gtao.dispose?.(); bloom.dispose(); smaa.dispose?.(); },
+    dispose() { composer.dispose(); renderPass.dispose(); gtao.dispose?.(); bloom.dispose(); smaa.dispose?.(); },
   };
 }
