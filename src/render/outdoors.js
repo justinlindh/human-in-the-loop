@@ -81,7 +81,7 @@ export function buildOutdoors(lay, { parent, scene, root }) {
   let topY = 4;
   for (const [mask, soup] of lay.groups) {
     if (!soup.n) continue;
-    for (const geometry of soup.geometries(lite ? BLOCK.low : BLOCK.high)) {
+    for (const geometry of soup.geometries(...(lite ? [BLOCK.low, 600] : [BLOCK.high]))) {
       const o = add(geometry);
       o.userData.mask = mask;
       o.frustumCulled = true;
