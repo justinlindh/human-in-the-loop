@@ -68,6 +68,9 @@ const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take that
 const UNDER_HAT = { 0: 'under_short', 1: 'under_bob', 2: 'under_long', 3: 'under_short', 4: 'under_short', 5: 'under_short', 6: 'under_curly',
   7: 'under_short', 8: 'under_curly', 9: 'under_short', 11: 'hair_11', 12: 'under_long',
   13: 'under_bob', 14: 'hair_14', 16: 'under_short', 18: 'under_curly', 19: 'under_long' };
+// How far a drinker's beard moves the mug's path, and the most it moves: arm lift and arm out, in radians.
+const SIP_BEARD = { short: 0.4, full: 1 };
+const SIP_WIDE = { lift: -0.15, out: 0.15 };
 const FRAME_PARTS = { round: 'acc_glasses', square: 'acc_glasses_square', cat: 'acc_glasses_cat' };
 const BALD = 17;
 const BEARD_PARTS =new Set(['moustache', 'goatee', 'short', 'full']);   // stubble is drawn on the face
@@ -865,9 +868,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       case 'cupsip': {
         const cyc = (t % 4) / 4;
         const up = cyc < 0.45 ? Math.sin((cyc / 0.45) * Math.PI) : 0;
-        tgt.armRX = -0.6 - up * 1.4;
+        // Someone with a beard to clear stops a little lower and further out.
+        const by = SIP_BEARD[look.face.beard] ?? 0;
+        tgt.armRX = -0.6 - up * (1.4 + by * SIP_WIDE.lift);
         // Between sips the mug rests out from the belly; it crosses in only on the way to the mouth.
-        tgt.armRZ = 0.05 - up * 0.5;
+        tgt.armRZ = 0.05 - up * (0.5 - by * SIP_WIDE.out);
         tgt.headX = -up * 0.25;
         tgt.bodyY = s(t * 2.2 + phase) * 0.006;
         break;
