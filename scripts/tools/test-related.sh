@@ -19,7 +19,7 @@ else
 fi
 full() { echo "test-related: $1: running the full test:fast"; [ "$list" = 1 ] && exit 0; exec npm run test:fast; }
 [ -n "$files" ] || { echo "test-related: no changes against ${base:0:9}: nothing to run"; exit 0; }
-# Tests that run a changed script by its path (spawned, not imported), which vitest related can't see.
+# Tests that run a changed script by its path or scan changed files, which vitest related can't see.
 spawned="$(node scripts/tools/spawned-tests.mjs $files 2>/dev/null)"
 # The changed shell scripts some test reaches, from one more walk (none when no test was found).
 shells="$(grep -E '^scripts/([^/]+/)?[^/]+\.sh$' <<<"$files" || true)"
@@ -43,7 +43,7 @@ done <<<"$files"
 files="$(sed '/^$/d' <<<"$keep")"
 [ -n "$files$spawned" ] || { echo "test-related: only files no test reads changed (docs, .claude, markdown): nothing to run"; exit 0; }
 [ -n "$files" ] && echo "test-related: $(wc -l <<<"$files") changed file(s)"
-[ -n "$spawned" ] && echo "test-related: plus $(wc -l <<<"$spawned") test file(s) that run a changed script by its path: $(tr '\n' ' ' <<<"$spawned")"
+[ -n "$spawned" ] && echo "test-related: plus $(wc -l <<<"$spawned") test file(s) that run or scan a changed file: $(tr '\n' ' ' <<<"$spawned")"
 [ "$list" = 1 ] && { printf '%s\n' "$files" "$spawned" | sed '/^$/d' | sort -u; exit 0; }
 # A test file given to vitest related runs itself. Whole-game tests (*.full.test.js) and balance run at
 # release, as in test:fast.

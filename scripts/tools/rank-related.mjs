@@ -6,7 +6,7 @@
 // n places go to changed tests and then the changed lanes' tests, shared between the lanes; m go to
 // the other folders that reach the change, nearest first, shared between the folders; a place nobody
 // takes goes to the next ranked. The ranking is by:
-//   1. changed test files;
+//   1. changed test files, and the tests that scan a changed file (spawned-tests);
 //   2. tests in a changed file's own lane (src/sim, src/data and src/save go with tests/sim; src/<x>
 //      with src/<x> and tests/<x>; scripts and blender with tests/tools);
 //   3. tests that name more of the changed modules and of the keys on their changed lines (against
@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { ROOT, direct } from './full-select.mjs';
+import { scannersOf } from './spawned-tests.mjs';
 import { DURATIONS } from './test-order.mjs';
 
 // Import distance from test to the nearest file in changed, or Infinity (breadth first, so shortest).
@@ -67,12 +68,14 @@ const hash = (s) => createHash('sha1').update(s).digest('hex');
 
 function score(tests, changed, { root = ROOT, durations = DURATIONS, diff = '' } = {}) {
   const set = new Set(changed);
+  // A test that scans a changed file ranks with the changed tests.
+  const scanning = new Set(scannersOf(changed));
   const lanes = new Set(changed.map(lane).filter(Boolean));
   const patterns = words(changed, diff).map((w) => new RegExp(`(?<![\\w$])${w.replace(/[^\w-]/g, '\\$&')}(?![\\w$])`));
   return tests.map((t) => {
     const text = read(join(root, t));
     return {
-      t, own: set.has(t) ? 0 : lanes.has(lane(t)) ? 1 : 2, named: patterns.filter((p) => p.test(text)).length,
+      t, own: set.has(t) || scanning.has(t) ? 0 : lanes.has(lane(t)) ? 1 : 2, named: patterns.filter((p) => p.test(text)).length,
       d: distance(t, set, root), s: Math.ceil(durations[t] ?? 1), h: hash(t),
     };
   })
