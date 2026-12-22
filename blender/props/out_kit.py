@@ -1175,6 +1175,10 @@ def passer(hair, hat=None, bag=None, flare=0.21):
     lathe([(0, 0.2), (flare, 0.2), (flare * 0.97, 0.3), (0.15, 0.55), (0.1, 0.67), (0, 0.69)], 0, 0, 0, 's:coat', n=11)
     ring(0.1, 0.035, 0, 0, 0.66, 's:hat', n=9, k=4)
     for s, t in ((-1, 'arml'), (1, 'armr')):
+        if hat == 'umbrella' and s > 0:          # the arm that holds it up stays still
+            bar((0, 0.15, 0.6), (0.1, 0.2, 0.5), 0.05, 's:coat', 5)
+            blob(0.05, 0.11, 0.2, 0.52, 's:skin', sub=1)
+            continue
         bar((0, s * 0.15, 0.6), (0.02, s * 0.22, 0.36), 0.05, f's:coat-{t}', 5)
         blob(0.05, 0.02, s * 0.225, 0.33, f's:skin-{t}', sub=1)
     blob(0.22, 0.0, 0, 0.87, 's:skin', sub=2, sz=0.95)
@@ -1187,7 +1191,7 @@ def passer(hair, hat=None, bag=None, flare=0.21):
     elif hat == 'bowler':
         lathe([(0, 1.0), (0.25, 1.0), (0.28, 1.05), (0.215, 1.03), (0.21, 1.2), (0.13, 1.3), (0, 1.32)], -0.02, 0, 0, 's:hat', n=12)
     elif hat == 'umbrella':
-        cyl(0.014, 1.2, 0.1, 0.2, 0.34, 'metal_dark', n=4)
+        cyl(0.014, 1.06, 0.11, 0.2, 0.44, 'metal_dark', n=4)
         lathe([(0, 1.44), (0.52, 1.36), (0.38, 1.53), (0.2, 1.61), (0, 1.64)], 0.1, 0.2, 0, 's:hat', n=8)
     if bag == 'basket':
         cyl(0.11, 0.13, 0.03, 0.3, 0.17, 'wall_trim-armr', n=8, r2=0.14)
@@ -1240,6 +1244,67 @@ def bird():
     for s in (-1, 1):
         v = [(0.09, s * 0.02, 0.01), (-0.07, s * 0.02, 0.01), (-0.02, s * 0.22, 0.1), (-0.12, s * 0.42, 0.05)]
         add('wing', v + [(x, y, z - 0.004) for x, y, z in v], [(0, 1, 2), (1, 3, 2), (4, 6, 5), (5, 6, 7), (0, 4, 5, 1), (1, 5, 7, 3), (3, 7, 6, 2), (2, 6, 4, 0)], 'whiteboard')
+
+
+# ---- light versions for the Low setting: the same size and colours, without the fittings --------
+
+def lo_wheels(xs, W, r=0.2):
+    for x in xs:
+        cyl(r, W + 0.04, x, 0, r, TYRE, n=8, axis='y')
+
+
+def lo_lights(L, W, z):
+    for s in (-1, 1):
+        box(0.04, 0.2, 0.1, L / 2, s * (W / 2 - 0.18), z, 'g:out_headlight:25', skip=4)
+        box(0.04, 0.2, 0.09, -L / 2, s * (W / 2 - 0.16), z + 0.02, 'g:led_red:25', skip=5)
+
+
+@piece
+def car_lo():
+    L, W = 2.1, 1.0
+    extrude([(-L / 2, 0.16), (L / 2, 0.16), (L / 2, 0.46), (0.5, 0.56), (-L / 2, 0.6)], W, 'y', 's:paint')
+    extrude([(-0.86, 0.56), (0.48, 0.54), (0.14, 0.92), (-0.64, 0.92)], W - 0.12, 'y', GLASS)
+    box(0.84, W - 0.1, 0.06, -0.25, 0, 0.92, 's:paint', skip=0)
+    lo_wheels((-0.64, 0.66), W)
+    lo_lights(L, W, 0.36)
+
+
+@piece
+def van_lo():
+    L, W = 2.2, 1.04
+    extrude([(-L / 2, 0.17), (L / 2, 0.17), (L / 2, 0.56), (0.7, 0.66), (0.28, 0.66), (0.28, 1.26), (-L / 2, 1.26)], W, 'y', 's:paint')
+    extrude([(0.28, 0.66), (0.74, 0.66), (0.4, 1.18), (0.28, 1.18)], W - 0.12, 'y', GLASS)
+    lo_wheels((-0.66, 0.68), W)
+    lo_lights(L, W, 0.4)
+
+
+@piece
+def lamp_lo():
+    cyl(0.07, 2.75, 0, 0, 0, IRON, n=5, r2=0.045, cap=False)
+    bar((0, 0, 2.72), (0, -0.66, 2.78), 0.035, IRON, 4)
+    cyl(0.24, 0.18, 0, -0.64, 2.56, IRON, n=7, r2=0.06)
+    lathe([(0, -0.13), (0.17, 0.0), (0, 0.005)], 0, -0.64, 2.55, 'g:lamp_warm:18', n=6)
+
+
+@piece
+def parasol_lo():
+    cyl(0.03, 1.72, 0, 0, 0, 'pot_cream', n=4, cap=False)
+    n, r = 8, 0.95
+    for i in range(n):
+        (ax, ay), (bx, by) = polar(r, 360 * i / n), polar(r, 360 * (i + 1) / n)
+        add('cloth', [(0, 0, 1.78), (ax, ay, 1.36), (bx, by, 1.36), (0, 0, 1.36)], [(0, 1, 2), (3, 2, 1), (0, 3, 1), (0, 2, 3)], 's:cloth' if i % 2 else 's:cloth2')
+    cyl(0.42, 0.05, 0, 0, 0.6, 'wood_light', n=8)
+    for a in (40, 160, 280):
+        x, y = polar(0.72, a)
+        box(0.34, 0.34, 0.05, x, y, 0.36, 's:cloth', rz=a, skip=0)
+
+
+@piece
+def bench_lo():
+    for x in (-0.55, 0.55):
+        box(0.06, 0.4, 0.38, x, 0, 0, IRON, skip=0)
+    box(1.4, 0.38, 0.05, 0, -0.01, 0.38, 'wood_honey')
+    box(1.4, 0.05, 0.28, 0, 0.23, 0.5, 'wood_honey', rx=-8)
 
 
 # ---- build ------------------------------------------------------------------------------------
