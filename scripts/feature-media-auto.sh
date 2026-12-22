@@ -14,7 +14,8 @@
 #        scripts/feature-media-auto.sh --unhold | --status
 # Env: FM_AUTO_STATE (default ~/.cache/hitl-ci/feature-media-auto), FM_AUTO_ORIGIN (the repo to clone,
 #      default this checkout's origin), FM_AUTO_TIMEOUT (seconds for all the renders, their waits for GPU
-#      slots included, default 5400), FM_AUTO_YIELD (seconds left free between ids, default 3),
+#      slots included, default 5400; what is left then waits for a later run), FM_AUTO_ID_TIMEOUT (the
+#      most one id may take, default 2400), FM_AUTO_YIELD (seconds left free between ids, default 3),
 #      FM_AUTO_GUARD_LOCK (the lock the release suite holds), GH (a stand-in for tests).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -105,7 +106,8 @@ for id in "${list[@]}"; do
   [ "$done_n" -eq 0 ] || sleep "${FM_AUTO_YIELD:-3}"
   why="$(blocked)"; [ -z "$why" ] || break
   left=$(( deadline - $(date +%s) ))
-  if [ "$left" -le 0 ]; then say "out of time before $id"; failed+=("$id (out of time)"); break; fi
+  if [ "$left" -le 0 ]; then why="out of time for this pass"; break; fi
+  [ "$left" -le "${FM_AUTO_ID_TIMEOUT:-2400}" ] || left="${FM_AUTO_ID_TIMEOUT:-2400}"
   timeout "$left" nice -n 10 npm run -s feature-media -- --only "$id" --publish >>"$log" 2>&1; rc=$?
   [ $rc -eq 0 ] || { say "$id exit $rc"; failed+=("$id (exit $rc)"); }
   done_n=$(( done_n + 1 ))

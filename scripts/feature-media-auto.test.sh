@@ -91,5 +91,9 @@ FM_HOLD_DURING=moment-a run; [ $rc -eq 0 ] && [ "$(grep -c -- '--publish' "$FM_C
 rm -f "$tmp/state/hold"
 run; [ $rc -eq 0 ] && [ "$(grep -c -- '--publish' "$FM_CALLS")" = 2 ] && [ -s "$tmp/state/last" ] || fail "a later run picks it up: $rc $(cat "$tmp/out")"
 
+rm -f "$tmp/state/last"
+FM_AUTO_TIMEOUT=0 run; [ $rc -eq 0 ] && ! grep -q -- '--publish' "$FM_CALLS" && grep -q 'out of time' "$tmp/out" && [ ! -e "$tmp/state/last" ] && ! grep -q 'issue create' "$FM_GH_CALLS" \
+  || fail "ids past the pass's time wait for a later run, with no red issue: $rc $(cat "$tmp/out")"
+
 [ $fails -eq 0 ] && echo "feature-media-auto: all cases pass"
 exit $fails
