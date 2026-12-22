@@ -20,6 +20,25 @@ export function* spotRing(center, { radii, count = 12, start = 0, centerFirst = 
   }
 }
 
+// Who goes to which spot when a group sets off together: out[i] is the index of person i's spot. Swaps
+// pairs until the walks add up to the least, in straight lines, which also leaves no two of those lines
+// crossing. Needs at least as many spots as people; `allowed(i, k)` keeps person i to some of them, and
+// the starting order (person i at spot i) has to be allowed.
+export function matchSpots(people, spots, allowed = () => true) {
+  const out = spots.map((_, k) => k), n = people.length;
+  const cost = (i, k) => (i < n ? Math.hypot(people[i].x - spots[k].x, people[i].z - spots[k].z) : 0);
+  const may = (i, k) => i >= n || allowed(i, k);
+  for (let swapped = true; swapped;) {
+    swapped = false;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < out.length; j++) {
+      const a = out[i], b = out[j];
+      if (!may(i, b) || !may(j, a) || cost(i, b) + cost(j, a) >= cost(i, a) + cost(j, b) - 1e-6) continue;
+      out[i] = b; out[j] = a; swapped = true;
+    }
+  }
+  return out.slice(0, n);
+}
+
 const point = (q) => q == null ? null : Object.fromEntries(['x', 'y', 'z', 'yaw'].filter((k) => Number.isFinite(q[k])).map((k) => [k, q[k]]));
 
 // Checks return true or a reason (false uses the check's name). Candidates may carry extra fields
