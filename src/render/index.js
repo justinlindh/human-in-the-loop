@@ -28,6 +28,7 @@ import { createFx } from './fx.js';
 import { createLoops } from './loops.js';
 import { createLoose } from './loose.js';
 import { createStaffSync } from './sync.js';
+import { setTrailing } from './trail.js';
 import { reseed, reset as resetRand } from './rand.js';
 import { createBuild } from './build.js';
 import { createPortraits } from './portraits.js';
@@ -143,6 +144,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   // Nothing is thrown about for anyone who asked for less motion.
   const lessMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const loose = createLoose({ parent: scene, getOffice: () => office, ground: groundY, low: () => q === 'low' || !!lessMotion?.matches });
+  setTrailing(() => q !== 'low' && !lessMotion?.matches);
   const fx = createFx({ scene, overlayEl: labelsEl, loose });
   const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
   const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);

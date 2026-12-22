@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { MsaaRenderPass } from './msaa-pass.js';
+import { bakedNormals } from './bake.js';
 
 // Tilt-shift blur that keeps a sharp band around the focus line (the stock shaders blur
 // linearly from a single line, which softens the center of the office too).
@@ -46,12 +47,17 @@ export function createPost(renderer, scene, camera, quality) {
   // Relies on GTAOPass internals (_overrideVisibility, _visibilityCache) as of three 0.186;
   // recheck on a three upgrade. GTAO's normal/depth pass only hides points and lines. Sprites, transparent surfaces (glass,
   // floor rings), and objects flagged userData.noAO would otherwise stamp dark AO halos.
+  const baked = [];
+  const baseRestore = gtao._restoreVisibility.bind(gtao);
+  gtao._restoreVisibility = function restore() { baseRestore(); for (const [o, m] of baked.splice(0)) o.material = m; };
   const baseHide = gtao._overrideVisibility.bind(gtao);
   gtao._overrideVisibility = function hideNonOpaque() {
     baseHide();
     const cache = this._visibilityCache;
     this.scene.traverse((o) => {
       if (!o.visible) return;
+      // Hair and scarves that trail are drawn here where the picture has them.
+      if (o.isMesh && o.material?.userData?.trail) { baked.push([o, o.material]); o.material = bakedNormals(o.material); }
       const transparent = o.isMesh && [].concat(o.material).some((m) => m?.transparent);
       if (o.isSprite || transparent || o.userData.noAO) { o.visible = false; cache.push(o); }
     });

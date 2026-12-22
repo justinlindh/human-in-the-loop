@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TRAIL_GLSL } from './trail.js';
 
 // Character part baking: the rigid parts under one animated pivot become a single mesh drawn with
 // one material. Each vertex carries its source material's colour, roughness, metalness, and
@@ -11,9 +12,11 @@ const LUMA = 'vec3(0.2126, 0.7152, 0.0722)';
 export function bakedMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0 });
   m.userData.tint = { value: 0 };
+  // How far loose hair and scarf ends lag, in the head's and the torso's space (trail.js).
+  m.userData.trail = [{ value: new THREE.Vector4(0, 0, 0, 0) }, { value: new THREE.Vector4(0, 0, 0, 0) }];
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTint = m.userData.tint;
-    sh.vertexShader = sh.vertexShader
+    sh.vertexShader = trailing(sh, m).vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 aSurf;\nvarying vec3 vSurf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');
     sh.fragmentShader = sh.fragmentShader
@@ -27,8 +30,30 @@ export function bakedMaterial() {
   return m;
 }
 
+// Adds the lag of a baked material's loose ends to a vertex shader.
+function trailing(sh, material) {
+  [sh.uniforms.uTrailHead, sh.uniforms.uTrailBody] = material.userData.trail;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', `#include <common>\nattribute vec2 aTrail;\nuniform vec4 uTrailHead, uTrailBody;\n${TRAIL_GLSL}`)
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = trailedScarf(trailedHair(transformed, uTrailHead, aTrail.x), uTrailBody, aTrail.y);');
+  return sh;
+}
+
+// The normals-only stand-in for a baked material in the shading pass, which draws every mesh with a
+// material of its own: loose ends have to be where the picture has them.
+export function bakedNormals(material) {
+  if (material.userData.normals) return material.userData.normals;
+  const m = new THREE.MeshNormalMaterial({ blending: THREE.NoBlending });
+  m.allowOverride = false;
+  m.onBeforeCompile = (sh) => { trailing(sh, material); };
+  m.customProgramCacheKey = () => 'hitl-baked-normals';
+  material.addEventListener('dispose', () => m.dispose());
+  return (material.userData.normals = m);
+}
+
 // Merges the meshes under `nodes` into one mesh in `into`'s space. `tintable(material)` says which
-// source materials follow the mood tint. The source meshes are detached. Returns the new mesh.
+// source materials follow the mood tint. A node's `userData.trail` is the rule for its loose ends
+// (trail.js). The source meshes are detached. Returns the new mesh.
 export function bakeParts(nodes, into, material, tintable) {
   into.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(into.matrixWorld).invert();
@@ -38,9 +63,9 @@ export function bakeParts(nodes, into, material, tintable) {
   const sources = [];
   for (const n of nodes) {
     n.updateMatrixWorld(true);
-    n.traverse((o) => { if (o.isMesh && o.visible !== false) sources.push(o); });
+    n.traverse((o) => { if (o.isMesh && o.visible !== false) sources.push([o, n.userData.trail]); });
   }
-  for (const o of sources) {
+  for (const [o, rule] of sources) {
     const mat = Array.isArray(o.material) ? o.material[0] : o.material;
     const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
@@ -56,6 +81,9 @@ export function bakeParts(nodes, into, material, tintable) {
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 3));
+    const trail = new Float32Array(n * 2), at = g.attributes.position;
+    if (rule) for (let i = 0; i < n; i++) trail[i * 2 + rule.channel] = rule.weight(at.getX(i), at.getY(i), at.getZ(i));
+    g.setAttribute('aTrail', new THREE.BufferAttribute(trail, 2));
     geos.push(g);
     cast ||= o.castShadow;
     noAO &&= !!o.userData.noAO;
