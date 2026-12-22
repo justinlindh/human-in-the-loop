@@ -66,7 +66,8 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   # A release runs the main guard, whose renders a window would hold back, and it would load the
   # machine under the measurement too.
   guard="${CI_WORKTREE_ROOT:-$HOME/.cache/hitl-ci}/main-guard/guard.lock"
-  if [ -e "$guard" ] && ! flock -n "$guard" true 2>/dev/null; then
+  # /proc/locks is read so that the lock is never taken here, which would turn a release away.
+  if [ -e "$guard" ] && grep -q "FLOCK .*:$(stat -c %i "$guard") " /proc/locks; then
     echo "quiet: refused: a release or main guard run is going; try again when it ends" >&2
     exit 3
   fi
