@@ -30,6 +30,9 @@ import * as P from './clip-pages.js';
 import { runBoth, exitFlushed } from './clip-both.mjs';
 
 const argv = process.argv.slice(2);
+// An argument it does not know is refused: two commands run together would otherwise drop a variant unsaid.
+const unknown = argv.find((a, i) => !['--rig', '--plain', '--browser', '--jobs'].includes(a) && !/^--(only|jobs|browser-step)=/.test(a) && argv[i - 1] !== '--jobs');
+if (unknown !== undefined) { console.error(`clip: unknown argument ${unknown} (--plain, --rig, --only=<names>, --jobs=N, --browser)`); process.exit(2); }
 const RIG = argv.includes('--rig');
 const PLAIN = argv.includes('--plain');
 if (RIG && PLAIN) { console.error('clip: --plain and --rig each run one variant; give neither to run both'); process.exit(2); }

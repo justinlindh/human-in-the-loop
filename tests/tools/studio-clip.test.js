@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { spawnAsync } from './spawn-async.js';
 
 const CLIP = resolve(__dirname, '../../scripts/studio/clip.mjs');
@@ -83,7 +84,17 @@ describe.concurrent('studio clip', () => {
     expect(none.stdout.match(/no case matches/g)).toHaveLength(1);
     const both = await spawnAsync(process.execPath, [clip, '--plain', '--rig'], { timeout: 60000, env });
     expect(both.status).toBe(2);
+    const joined = await spawnAsync(process.execPath, [clip, '--plainclip-rig=node', 'blender/checks/clip.mjs', '--rig'], { timeout: 60000, env });
+    expect(joined.status).toBe(2);
+    expect(joined.stderr).toContain('unknown argument --plainclip-rig=node');
   }, 260000);
+
+  it('the release run has one render check per variant', async () => {
+    const line = readFileSync(resolve(__dirname, '../../scripts/ci-local.sh'), 'utf8').split('\n').find((l) => l.startsWith('render_parts="'));
+    const parts = [...line.matchAll(/'([^']*)'/g)].map((m) => m[1]);
+    expect(line.slice(14, -1)).toBe(parts.map((p) => `'${p}'`).join(' '));
+    expect(parts.filter((p) => p.startsWith('clip'))).toEqual(['clip=node blender/checks/clip.mjs --plain', 'clip-rig=node blender/checks/clip.mjs --rig']);
+  });
 
   it('blender/checks/clip.mjs running both variants stops the one under way when interrupted', async () => {
     const child = spawn(process.execPath, [resolve(__dirname, '../../blender/checks/clip.mjs'), '--only=desk:,couch', '--jobs=2'], { stdio: 'ignore', env: { ...process.env, HITL_NO_CHECK_CACHE: '1' } });
