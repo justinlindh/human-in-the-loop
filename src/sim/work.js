@@ -63,8 +63,8 @@ export function automationPoints(state) {
 const AUTOMATABLE = new Set(['new', 'update', 'migration']);
 const addInto = (into, pts, mult = 1) => { for (const st of STATS) into[st] += pts[st] * mult; };
 
-// Fills ctx.weekEffort, ctx.weekStats, and ctx.contributors (keyed by project id) for the
-// projects system, and writes this week's maintenance capacity.
+// Fills ctx.weekEffort, ctx.weekStats, ctx.contributors and ctx.weekAgentEffort (the automation's part of
+// weekEffort), all keyed by project id, for the projects system, and writes this week's maintenance capacity.
 export function workSystem(ctx) {
   const { state } = ctx;
   const weekEffort = {};
@@ -99,6 +99,7 @@ export function workSystem(ctx) {
   }
 
   const auto = automationPoints(state);
+  const weekAgentEffort = {};
   const targets = state.projects.filter((j) => AUTOMATABLE.has(j.kind));
   if (targets.length) {
     const n = targets.length;
@@ -112,6 +113,7 @@ export function workSystem(ctx) {
       const q = Math.max(autoQ, B.autoAssistQuality * humanQ);
       addInto(weekEffort[j.id], auto, share);
       addInto(weekStats[j.id], auto, share * q);
+      weekAgentEffort[j.id] = sum(STATS, (st) => auto[st]) * share;
     }
   } else {
     maintenance += auto.features + auto.polish + auto.reliability + auto.novelty;
@@ -130,6 +132,7 @@ export function workSystem(ctx) {
   ctx.weekEffort = weekEffort;
   ctx.weekStats = weekStats;
   ctx.contributors = contributors;
+  ctx.weekAgentEffort = weekAgentEffort;
 }
 
 registerSystem('work', workSystem, 20);
