@@ -28,7 +28,7 @@ import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSecon
 import { lookYaw } from './turn.js';
 import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
-import { pickSpot, spotDebug, spotRing } from './spots.js';
+import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
 import { between, draw, fixed } from './rand.js';
 
 // Keeps one character per staff member in step with state, and plays event effects.
@@ -111,6 +111,7 @@ const TIRED_STAMINA = 25;           // below this a person shows the exhaustion 
 const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && Number.isFinite(s.stamina) && s.stamina < TIRED_STAMINA;
 const STAT_TONES = new Set(['features', 'polish', 'reliability', 'novelty']);
 const QUIET_R = 4;          // metres round a spotlight moment where only its own lines are spoken
+const LEAVE_GAP_S = 0.2, LEAVE_MAX_S = 2.5;   // between one person leaving a standup and the next, and for all of them
 const STANDUP_QUIET_M = 1.5;  // beyond the standup ring, how far other speech stays quiet
 // Choosing who facepalms at a backfired post: someone in the camera's line within nearM to farM in
 // front and acrossM to the side hides them; the weights favour clear, standing and idle people; a
@@ -526,6 +527,12 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     if (!c) return false;
     return Math.hypot(r.pos.x - c.x, r.pos.z - c.z) < Math.hypot(side.x - c.x, side.z - c.z) + EXIT_NEAR_M;
   }
+
+  // Whether someone on their feet already overlaps anyone else who is.
+  const touching = (r) => {
+    for (const o of recs.values()) if (o !== r && !o.hidden && !o.char?.seated && Math.hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z) < PERSON_GAP) return true;
+    return false;
+  };
 
   // Whether anyone else stands within PERSON_GAP of the point someone would step out to.
   function stepOutTaken(r, q) {
@@ -1486,8 +1493,14 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     let k = 0;
     const cast = [];
     const camYaw = rig?.yaw ?? Math.PI / 4, nav = office.nav();
-    for (const r of recs.values()) {
-      if (r.hidden || r.mode !== 'placed' || taken(r) || !roomToCelebrate(r)) continue;
+    const crowd = [...recs.values()].filter((r) => !r.hidden && r.mode === 'placed' && !taken(r) && roomToCelebrate(r));
+    // Floor already spoken for, as { a, b } steps taken together: whoever isn't getting up from a desk
+    // stays put, and each step out is added as it is chosen. Chairs back to back step out across each
+    // other, so both ends and the way between have to be clear.
+    const held = [...recs.values()].filter((r) => !r.hidden && !(r.char.seated && r.goal?.seated)).map((r) => ({ a: { ...r.pos }, b: { ...r.pos } }));
+    const stepClear = (a, b) => held.every((h) => [0, 0.25, 0.5, 0.75, 1].every((k) => Math.hypot(
+      a.x + (b.x - a.x) * k - h.a.x - (h.b.x - h.a.x) * k, a.z + (b.z - a.z) * k - h.a.z - (h.b.z - h.a.z) * k) >= CELEBRATE_APART));
+    for (const r of crowd) {
       const stage = { beat: 'cheer', role: r.char.seated ? 'seated' : 'standing' };
       const t = PARTY_CHEER_S + (k++ % 5) * 0.12;
       if (r.char.seated && r.goal?.seated) {
@@ -1496,11 +1509,15 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
         const back = seatApproach(r.goal);
         const at = nav.isBlocked(back.x, back.z, BODY_R) ? standClear(nav, back) : back;
         // The jump and raised arms swing the head out past a cell-wide grid test: a neighbour's chair
-        // back closer than HEAD_LEAN_M keeps them cheering in their seat.
-        if (at && Math.hypot(at.x - r.goal.x, at.z - r.goal.z) < PARTY_STAND_M && nav.room(at.x, at.z) >= HEAD_LEAN_M) {
+        // back closer than HEAD_LEAN_M keeps them cheering in their seat, as does anyone in the way.
+        if (at && stepClear(r.pos, at) && (at === back || !brushesOther(r.goal, r.pos, at)) && Math.hypot(at.x - r.goal.x, at.z - r.goal.z) < PARTY_STAND_M && nav.room(at.x, at.z) >= HEAD_LEAN_M) {
           const spot = { x: at.x, z: at.z, yaw: camYaw, anim: 'idle' };
           r.temp = { anim: 'celebrate', t, goal: spot, back: true, moment: 'company_party', stage };
+          held.push({ a: { ...r.pos }, b: spot });
           walkTo(r, spot);
+          // Straight there: a grid route starts from the free cell beside the chair, where a whole row
+          // getting up at once would meet.
+          r.path = [{ x: at.x, z: at.z }];
           cast.push(r);
           continue;
         }
@@ -1532,9 +1549,12 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     return null;
   }
   // Places already taken round the rack: other responders and anyone whose own goal stands there
-  // (an overseer watching the racks).
+  // (an overseer watching the racks) or who is standing there now.
   function rackPlaces(except) {
-    return [...recs.values()].filter((r) => r !== except).flatMap((r) => [r.temp?.incident || r.temp?.respond ? r.temp.goal : null, !r.goal?.seated && !r.goal?.hidden ? r.goal : null]).filter(Boolean);
+    return [...recs.values()].filter((r) => r !== except).flatMap((r) => [
+      r.temp?.incident || r.temp?.respond ? r.temp.goal : null, !r.goal?.seated && !r.goal?.hidden ? r.goal : null,
+      !r.hidden && !r.path.length && !r.char.seated ? r.pos : null,
+    ]).filter(Boolean);
   }
 
   function incident(e, state) {
@@ -1934,6 +1954,8 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       if (o === r || o.hidden || !o.char?.root.visible) continue;
       const a = standerAhead(r, o, h, end);
       if (!a || a.lon > STAND_HOLD_M || Math.abs(a.lat) > PERSON_GAP) continue;
+      // Joining a standup past someone already in place there: they won't move until it ends.
+      if (r.temp?.standup && o.temp?.standup) continue;
       const need = PERSON_GAP - Math.abs(a.lat);
       const x = r.pos.x + a.sx * need, z = r.pos.z + a.sz * need;
       if (driftClear(r, x, z, nav)) continue;
@@ -2127,16 +2149,17 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       r.wait = { kind: 'stepIn', timer: r.temp?.inWait ?? 0 };
       c.setMoveSpeed(0);
       c.setAnim('idle');
-    // Someone at a standup or on a moment keeps its timing and walks on through the holds below.
-    } else if (r.path.length && !taken(r) && waitsForAisle(r, dt)) {
+    // Someone on a moment keeps its timing and walks on through the holds below.
+    // Nor does anyone stop where they already touch somebody: holding there would keep the two merged.
+    } else if (r.path.length && !r.temp?.moment && !touching(r) && waitsForAisle(r, dt)) {
       r.wait = { kind: 'aisle', timer: r.aisleWait ?? 0 };
       c.setMoveSpeed(0);
       c.setAnim('idle');
-    } else if (r.path.length && !taken(r) && waitsToCross(r, dt)) {
+    } else if (r.path.length && !r.temp?.moment && !touching(r) && waitsToCross(r, dt)) {
       r.wait = { kind: 'cross', timer: r.crossWait };
       c.setMoveSpeed(0);
       c.setAnim('idle');
-    } else if (r.path.length && !taken(r) && waitsForStander(r, dt)) {
+    } else if (r.path.length && !r.temp?.moment && !touching(r) && waitsForStander(r, dt)) {
       r.wait = { kind: 'stander', timer: r.standHold.t };
       c.setMoveSpeed(0);
       c.setAnim('idle');
@@ -2420,9 +2443,13 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       ...seated.map((l, i) => ({ seat: seats[i], x: seats[i].x, z: seats[i].z })),
       ...(standing.length ? (office.current.zones.meeting ? standersNear(office.current.zones.meeting, standing.length, seats.slice(0, seated.length)) : ringSpots(standing.length)) : []),
     ];
+    // Speakers share out the best chairs among themselves and everyone else the other places, each group
+    // so that its walks are shortest and don't cross.
+    const best = Math.min(speaks.size, seated.length);
+    const placeOf = matchSpots(attendees.map((l) => recs.get(l.staffId).pos), spots, (i, k) => i < best === k < best);
     const people = attendees.map((l, i) => {
       const r = recs.get(l.staffId);
-      const sp = spots[i];
+      const sp = spots[placeOf[i]];
       labels.clearFor(r.char.root);
       if (sp.seat) {
         const st = sp.seat;
@@ -2436,10 +2463,11 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
         r.temp = { anim: 'idle', t: Infinity, goal: spot, standup: true };
         walkTo(r, spot);
       }
-      // Everyone arrives within GATHER seconds (weeks are short); far walkers jog.
+      // They make for arriving within GATHER seconds (weeks are short) by jogging, but never faster than
+      // a run: from far across a big office they come in late.
       let len = 0, px = r.pos.x, pz = r.pos.z;
       for (const q of r.path) { len += Math.hypot(q.x - px, q.z - pz); px = q.x; pz = q.z; }
-      const need = len / (GATHER / (speed >= 2 ? 2 : 1));
+      const need = Math.min(RUN, len / (GATHER / (speed >= 2 ? 2 : 1)));
       if (need > r.speed) { r.speed = need; r.walkAnim = need > 2 ? 'run' : 'walk'; }
       return { r };
     });
@@ -2489,20 +2517,32 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     return [...seats].sort((a, b) => Math.cos(b.yaw - yaw) - Math.cos(a.yaw - yaw));
   }
 
+  // The meeting is over: they go in turn, whoever stands furthest out first, so nobody has to get past
+  // someone who hasn't set off yet.
+  function closeStandup() {
+    const out = ({ r }) => Math.hypot(r.pos.x - standup.at.x, r.pos.z - standup.at.z);
+    office.tuckMeetingChairs(false);
+    standup.phase = 'leave';
+    standup.t = 0;
+    standup.leaving = [...standup.people].sort((a, b) => out(b) - out(a));
+    standup.gap = Math.min(LEAVE_GAP_S, LEAVE_MAX_S / standup.leaving.length);
+  }
+  function leaveStandup(r) {
+    if (!recs.has(r.id) || r.temp?.standup !== true) return;
+    const tp = r.temp;
+    r.temp = null;
+    if (!r.goal || r.goal.hidden) return;
+    walkTo(r, r.goal);
+    // Out of a meeting chair the way they got in: back behind it first, then on to their spot.
+    if (tp.seat && tp.enter.from && r.path.length) {
+      const side = tp.enter.side;
+      r.path = [side, ...walkPath(office.nav(), side, r.path[r.path.length - 1]).slice(1)];
+    }
+  }
+  // Everyone still there goes at once.
   function endStandup() {
     office.tuckMeetingChairs(false);
-    for (const { r } of standup.people) {
-      if (!recs.has(r.id) || r.temp?.standup !== true) continue;
-      const tp = r.temp;
-      r.temp = null;
-      if (!r.goal || r.goal.hidden) continue;
-      walkTo(r, r.goal);
-      // Out of a meeting chair the way they got in: back behind it first, then on to their spot.
-      if (tp.seat && tp.enter.from && r.path.length) {
-        const side = tp.enter.side;
-        r.path = [side, ...walkPath(office.nav(), side, r.path[r.path.length - 1]).slice(1)];
-      }
-    }
+    for (const { r } of standup.people) leaveStandup(r);
     standup = null;
   }
 
@@ -2546,11 +2586,15 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       if (st.speech.done) { st.phase = 'close'; st.t = 0; }
       return;
     }
-    if (st.phase === 'close' && st.t > 0.3) endStandup();
+    if (st.phase === 'close' && st.t > 0.3) closeStandup();
+    if (st.phase === 'leave') {
+      while (st.leaving.length && st.t >= st.gap * (st.people.length - st.leaving.length)) leaveStandup(st.leaving.shift().r);
+      if (!st.leaving.length) standup = null;
+    }
   }
 
   function refreshStandupContext() {
-    if (!standup || !lastState) return;
+    if (!standup || standup.phase === 'leave' || !lastState) return;
     const revision = standupRevision(standup.context, lastState);
     if (!revision) return;
     const st = standup;
@@ -2770,7 +2814,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       return {
         mode: r.mode, hidden: !!r.hidden, speed: r.speed ?? null, path: r.path.map(pt),
         goal: r.goal && { ...pt(r.goal), key: r.goal.key ?? null, anim: r.goal.anim ?? null, seated: !!r.goal.seated, hidden: !!r.goal.hidden },
-        temp: t && { anim: t.anim ?? null, t: t.t ?? null, delay: t.delay ?? 0, moment: t.moment ?? null, perk: t.perkKey ?? null, back: !!t.back, keepPos: !!t.keepPos, goal: pt(t.goal), by: r.tempBy },
+        temp: t && { anim: t.anim ?? null, t: t.t ?? null, delay: t.delay ?? 0, moment: t.moment ?? null, standup: !!t.standup, perk: t.perkKey ?? null, back: !!t.back, keepPos: !!t.keepPos, goal: pt(t.goal), by: r.tempBy },
       };
     },
     // Test hook: what a walker decided this frame (for checks and the studio's walker fact), or null

@@ -86,6 +86,7 @@ export function acquireCompany(ctx, targetId) {
     reviews: [], customers, mrr, hype: 10, novelty: 4, health: 85, baseHealth: 85, uptime: 1, launchedWeek: state.week,
     copyAtWeek: state.week + B.copyDelayWeeks[1], copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false,
   };
+  product.reviewBase = product.score;
   state.products.push(product);
   const roles = ['engineer', 'engineer', 'designer', 'support', 'sales', 'marketer'];
   const joined = [];

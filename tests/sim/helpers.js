@@ -104,6 +104,7 @@ export function addProduct(state, over = {}) {
     launchedWeek: state.week, copyAtWeek: state.week + 40, copied: false, wrapperHit: false, ownerId: null,
     migrationDueWeek: null, killed: false, ...over,
   };
+  p.reviewBase ??= p.score;
   state.products.push(p);
   return p;
 }
