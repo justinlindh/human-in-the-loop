@@ -513,7 +513,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       debugRoot.userData.update?.(dt);
       const paused = speedZero || menuPaused;
       const simDt = paused ? 0 : dt;
-      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside });
+      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, building: !!build?.mode });
       nocT += dt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
       surroundings?.setViewYaw(rig.yaw, inside);
