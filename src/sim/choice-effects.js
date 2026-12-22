@@ -1,10 +1,13 @@
 // What each open choice would do, as data the interface can show before the player takes it (choiceEffects).
-// Plain effects are read from the data. Effects priced or decided in code (MEASURED) are applied to a copy of
-// the state and compared, so what is shown is what the choice does. Nothing here changes the given state.
+// Everything landing now is applied to a copy of the state and compared, so what is shown is what would really
+// change: a nearly full meter gains only the room it has left, and a full one shows 0. What lands later is read
+// from the data. Nothing here changes the given state.
 import { B } from './balance.js';
 import { FUNCTIONS } from './state.js';
 import { makeCtx } from './registry.js';
 import { weeklyCosts } from './economy.js';
+import { STATS } from './staff.js';
+import { equityKept } from './endgame.js';
 import { applyEffects, checkCondition, freeMentor } from './effects.js';
 import { promptChoices } from './prompts.js';
 import { mailChoices } from './mail.js';
@@ -12,17 +15,19 @@ import { EVENTS } from '../data/events.js';
 import { ITEMS } from '../data/items.js';
 import { MODIFIER_KEYS } from '../data/modifiers.js';
 
-// Points added to one number. sign -1: the label runs the other way from the effect (strain up is stamina down).
+// Points added to a meter that runs from 0 to 100, kept in `field` (the effect's own key when absent). sign -1:
+// the label runs the other way from the effect (strain up is stamina down). Listed in the order applyEffects
+// applies them, which matters when two of them meet a full or empty meter.
 const POINTS = {
   brand: { label: 'Brand', who: 'company' },
-  ik: { label: 'Know-how', who: 'company' },
-  debt: { label: 'Tech debt', who: 'company', goodWhen: 'down' },
+  ik: { label: 'Know-how', who: 'company', field: 'institutionalKnowledge' },
+  debt: { label: 'Tech debt', who: 'company', field: 'comprehensionDebt', goodWhen: 'down' },
   fame: { label: 'Fame', who: 'company' },
+  teamMeaning: { label: 'Meaning', who: 'team', field: 'meaning' },
   meaning: { label: 'Meaning', who: 'person' },
   knowledge: { label: 'Knowledge', who: 'person' },
   strain: { label: 'Stamina', who: 'person', sign: -1 },
-  teamMeaning: { label: 'Meaning', who: 'team' },
-  teamStrain: { label: 'Stamina', who: 'team', sign: -1 },
+  teamStrain: { label: 'Stamina', who: 'team', field: 'strain', sign: -1 },
   hype: { label: 'Hype', who: 'product' },
   health: { label: 'Product health', who: 'product' },
 };
@@ -31,7 +36,7 @@ const TEAM_MODIFIERS = ['output', 'meaningRecovery', 'meaningDrain', 'staminaDra
 // A delayed change to one of these shows which way it goes, never how much.
 const SIZE_HIDDEN_LATER = ['meaning', 'teamMeaning', 'brand', 'hype', 'customersPct'];
 // What a gamble must own up to when one of its outcomes costs it.
-const DANGERS = ['cash', 'resign', 'closes', 'customers'];
+const DANGERS = ['cash', 'resign', 'closes', 'customers', 'score'];
 const ASSIGN_LABELS = { hardProblem: 'Moves to a hard problem', sabbatical: 'Goes on sabbatical' };
 const CANDIDATES = { single: 1 };
 
@@ -40,9 +45,9 @@ const CANDIDATES = { single: 1 };
 export const MEASURED = {
   consultants: ['The outage ends', true], clearOutage: ['The outage ends', true], postmortem: ['Written up', true],
   ransom: null, backupRestore: ['Restore from backups', null], summit: null, agentAudit: null, agentInvoice: null,
-  setAutomation: null, automationBump: null, agentCap: null, rivalMerge: null, rivalFate: null, rivalHit: ['The rival takes a hit', true],
+  setAutomation: null, automationBump: null, agentCap: null, rivalMerge: null, rivalFate: (v) => (v === 'dead' ? ['The rival shuts down', true] : null), rivalHit: ['The rival takes a hit', true],
   acquireBest: null, expandNow: ['A bigger office', true], buyItem: null, upgradeItem: null, purpose: null,
-  pivot: ['Your newest plan changes', null], startCraft: ['A craft project starts', true], migrateOff: ['Products must change model', false],
+  pivot: ['A new product gets started', true], startCraft: ['A craft project starts', true], migrateOff: ['Products must change model', false],
   modelBoost: null, workPolicy: ['The work policy changes', null], nocMode: ['Who watches the systems changes', null],
   mission: ['Your mission is set', null], adoptPet: ['A pet joins the office', true], win: ['The game ends', null],
   openOffer: ['An offer to buy the company opens', null], efficiencyCuts: null, dotcom: null, preinternet: null,
@@ -53,9 +58,9 @@ export const MEASURED = {
 const RANDOM = { moonshot: ['resolve'], lastBet: ['moonshot'], aiInterview: ['hire', 'reject'], priceHike: null, vendorOutage: null };
 const isRandom = (k, v) => k in RANDOM && (RANDOM[k] === null || RANDOM[k].includes(v));
 // Jokes and bookkeeping, with nothing to show beyond the hint.
-export const SILENT = ['chat', 'flag', 'musicNight', 'robot', 'ownerFlag', 'deskPromise', 'gpuShortageWeeks'];
+export const SILENT = ['chat', 'musicNight', 'robot', 'ownerFlag', 'deskPromise', 'gpuShortageWeeks'];
 // Everything choicePart reads itself.
-export const PLAIN = [...Object.keys(POINTS), 'cash', 'customersPct', 'salaryPct', 'teamSalaryPct', 'awayWeeks', 'assign',
+export const PLAIN = [...Object.keys(POINTS), 'cash', 'flag', 'customersPct', 'salaryPct', 'teamSalaryPct', 'awayWeeks', 'assign',
   'candidates', 'clones', 'modifier', 'later', 'followUp', 'cond', 'gamble'];
 
 const round = (n) => Math.round(n * 100) / 100;
@@ -64,7 +69,7 @@ function part(key, label, { amount = null, unit = null, who = 'company', whoIds 
   const dir = direction ?? (amount ? (amount > 0 ? 'up' : 'down') : null);
   const money = unit === 'cash' || unit === 'cashPerWeek';
   return { key, label, amount: vague || amount === null ? null : money ? Math.round(amount) : round(amount), unit: vague ? null : unit, direction: dir, vague, who, whoIds, weeks, inWeeks,
-    good: good !== undefined ? good : dir === null ? null : dir === goodWhen };
+    good: good !== undefined ? good : dir === null || amount === 0 ? null : dir === goodWhen };
 }
 
 function targets(state, subjectId) {
@@ -91,11 +96,48 @@ function modifierPart(m, on, inWeeks) {
 const payroll = (state) => state.staff.reduce((a, p) => a + p.salary, 0);
 const runningCosts = (state) => Object.values(weeklyCosts(state)).reduce((a, v) => a + v, 0);
 
-// The parts of effects worked out in code: `fx` applied to a copy of the state, then compared with it.
-function measure(state, fx, subjectId, source, vars, inWeeks) {
+// One part per different change in `read` across `list`, each naming who it changes. Someone a full or empty
+// meter leaves unchanged gets amount 0 when `wanted` says which way it would have gone.
+function changes(key, label, list, read, { sign = 1, unit = 'points', wanted = null, ...more }) {
+  const by = new Map();
+  for (const x of list) {
+    const d = round(read(x) * sign);
+    if (d || wanted) by.set(d, [...(by.get(d) ?? []), x.id]);
+  }
+  return [...by].map(([amount, whoIds]) => part(key, label, { amount, unit, whoIds, ...more, ...(amount ? {} : { direction: wanted }) }));
+}
+
+// A copy deep enough for the plain effects, which only set numbers on the state, its people and its products.
+const fork = (s) => ({ ...s, flags: { ...s.flags }, staff: s.staff.map((p) => ({ ...p })), products: s.products.map((p) => ({ ...p })) });
+const way = (n) => (n > 0 ? 'up' : 'down');
+
+// Meters from 0 to 100 that effects worked out in code can move.
+const METERS = [
+  ['brand', 'Brand', (s) => s.brand, (s, v) => { s.brand = v; }],
+  ['fame', 'Fame', (s) => s.fame ?? 0, (s, v) => { s.fame = v; }],
+  ['debt', 'Tech debt', (s) => s.comprehensionDebt, (s, v) => { s.comprehensionDebt = v; }, 'down'],
+  ['purpose', 'Purpose', (s) => s.purpose?.value ?? null, (s, v) => { if (s.purpose) s.purpose.value = v; }],
+];
+const atEnd = (v) => v !== null && (v <= 0 || v >= 100);
+
+// The meters `fx` pushes against a full or empty end, so nothing moves: applied again with those at the middle.
+function blockedMeters(state, after, run) {
+  const stuck = METERS.filter(([, , read]) => atEnd(read(state)) && read(after) === read(state));
+  if (!stuck.length) return [];
+  const mid = structuredClone(state);
+  for (const [, , , write] of stuck) write(mid, 50);
+  run(mid);
+  return stuck.filter(([, , read]) => read(mid) !== 50).map(([key, label, read]) => part(key, label, { amount: 0, unit: 'points', direction: way(read(mid) - 50) }));
+}
+
+// The parts of effects worked out in code: `fx` applied to a copy of `cur.s`, then compared with it. The copy
+// becomes `cur.s` unless something in `fx` is random.
+function measure(cur, fx, subjectId, source, vars, inWeeks) {
   const out = [];
+  const state = cur.s;
   const after = structuredClone(state);
-  applyEffects(makeCtx(after), fx, subjectId, source, vars);
+  const run = (s) => applyEffects(makeCtx(s), fx, subjectId, source, vars);
+  run(after);
   const add = (key, label, amount, unit, more = {}) => { if (Math.abs(amount) >= (unit.startsWith('cash') ? 0.5 : 0.005)) out.push(part(key, label, { amount, unit, inWeeks, ...more })); };
   add('cash', 'Cash', after.cash - state.cash, 'cash');
   const now = new Map(after.staff.map((p) => [p.id, p]));
@@ -103,11 +145,11 @@ function measure(state, fx, subjectId, source, vars, inWeeks) {
   add('staff', 'People', after.staff.length - (state.staff.length - left.length), 'count');
   const certain = Object.entries(fx).filter(([k, v]) => !isRandom(k, v));
   if (!certain.length) return out;
+  if (certain.length === Object.keys(fx).length && !inWeeks) cur.s = after;
 
-  add('brand', 'Brand', after.brand - state.brand, 'points');
-  add('fame', 'Fame', (after.fame ?? 0) - (state.fame ?? 0), 'points');
-  add('debt', 'Tech debt', after.comprehensionDebt - state.comprehensionDebt, 'points', { goodWhen: 'down' });
-  add('purpose', 'Purpose', (after.purpose?.value ?? 0) - (state.purpose?.value ?? after.purpose?.value ?? 0), 'points');
+  for (const [key, label, read, , goodWhen] of METERS) if (read(state) !== null) add(key, label, read(after) - read(state), 'points', { goodWhen });
+  if (!inWeeks) out.push(...blockedMeters(state, after, run));
+  add('score', 'Final score', (equityKept(after) / equityKept(state) - 1) * 100, 'pct');
   for (const fn of FUNCTIONS) {
     add('automation', `${fn === 'qa' ? 'QA' : fn[0].toUpperCase() + fn.slice(1)} automation`, (after.automation[fn].level - state.automation[fn].level) * 100, 'pct', { good: null });
   }
@@ -119,30 +161,36 @@ function measure(state, fx, subjectId, source, vars, inWeeks) {
   // People: who leaves, who applies, and one part per different change in meaning or knowledge.
   if (left.length) out.push(part('resign', 'Leaves the company', { who: 'people', whoIds: left, inWeeks, good: false }));
   add('candidates', 'Candidates', after.candidates.length - state.candidates.length, 'count');
+  const staying = state.staff.filter((p) => now.has(p.id));
   for (const [key, label] of [['meaning', 'Meaning'], ['knowledge', 'Knowledge']]) {
-    const by = new Map();
-    for (const p of state.staff) {
-      const d = now.has(p.id) ? round(now.get(p.id)[key] - p[key]) : 0;
-      if (d) by.set(d, [...(by.get(d) ?? []), p.id]);
-    }
-    for (const [d, whoIds] of by) add(key, label, d, 'points', { who: 'people', whoIds });
+    out.push(...changes(key, label, staying, (p) => now.get(p.id)[key] - p[key], { who: 'people', inWeeks }));
   }
 
-  // Products: which close, how many arrive, and the share of customers each one gains or loses.
+  // The office: what is bought, and what goes up a level.
+  const items = new Map(state.office.placed.map((p) => [p.id, p]));
+  for (const p of after.office.placed) {
+    const had = items.get(p.id);
+    if (!had) add('item', ITEMS[p.itemId].name, 1, 'count');
+    else if (p.level !== had.level) add('item', `${ITEMS[p.itemId].name} level`, p.level - had.level, 'count');
+  }
+
+  // Products: which close, how many arrive, how good each one is, and the customers it gains or loses.
   const products = new Map(after.products.map((p) => [p.id, p]));
   const live = state.products.filter((p) => !p.killed);
   const closed = live.filter((p) => products.get(p.id)?.killed !== false && products.get(p.id)?.killed !== undefined).map((p) => p.id);
   if (closed.length) out.push(part('closes', 'Closes', { who: 'product', whoIds: closed, inWeeks, good: false }));
   add('products', 'Products', after.products.length - state.products.length, 'count');
-  const share = new Map();
-  for (const p of live) {
-    const d = p.customers > 0 && !closed.includes(p.id) ? Math.round(((products.get(p.id)?.customers ?? p.customers) / p.customers - 1) * 100) : 0;
-    if (d) share.set(d, [...(share.get(d) ?? []), p.id]);
+  const kept = live.filter((p) => !closed.includes(p.id) && products.has(p.id));
+  for (const st of STATS) {
+    out.push(...changes(st, st[0].toUpperCase() + st.slice(1), kept, (p) => products.get(p.id).stats[st] - p.stats[st], { who: 'product', inWeeks }));
   }
-  for (const [d, whoIds] of share) add('customers', 'Customers', d, 'pct', { who: 'product', whoIds });
+  out.push(...changes('health', 'Product health', kept, (p) => products.get(p.id).health - p.health, { who: 'product', inWeeks }));
+  const share = (p) => (p.customers > 0 ? Math.round((products.get(p.id).customers / p.customers - 1) * 100) : 0);
+  out.push(...changes('customers', 'Customers', kept, share, { unit: 'pct', who: 'product', inWeeks }));
+  if (after.flags.preinternet?.cdCredit && !state.flags.preinternet?.cdCredit) add('batch', 'Copies in the next batch', B.preinternet.cdCapacity * 100, 'pct');
 
-  for (const [k] of certain) {
-    const words = MEASURED[k];
+  for (const [k, v] of certain) {
+    const words = typeof MEASURED[k] === 'function' ? MEASURED[k](v) : MEASURED[k];
     if (words) out.push(part(k, words[0], { inWeeks, good: words[1] }));
   }
   const weekly = after.flags.moonshot?.weekly;
@@ -152,24 +200,57 @@ function measure(state, fx, subjectId, source, vars, inWeeks) {
   return out;
 }
 
-function partsOf(state, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
+// The parts of `fx`. `cur.s` is a working copy that each effect landing now is applied to in turn, so two
+// effects on one meter share the room it has left.
+function partsOf(cur, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
   if (!fx || depth > 3) return [];
+  const state = cur.s;
   const on = targets(state, subjectId);
   const out = [];
+  const apply = (one) => applyEffects(makeCtx(cur.s), one, subjectId, source, vars);
   const put = (key, label, who, more) => { const t = touches(on, who); if (t) out.push(part(key, label, { ...t, inWeeks, ...more })); };
   const vague = (key) => inWeeks > 0 && SIZE_HIDDEN_LATER.includes(key);
 
-  if (fx.cash) put('cash', 'Cash', 'company', { amount: fx.cash, unit: 'cash' });
-  for (const [key, k] of Object.entries(POINTS)) {
-    if (fx[key]) put(key, k.label, k.who, { amount: fx[key] * (k.sign ?? 1), unit: 'points', goodWhen: k.goodWhen, vague: vague(key) });
+  if (fx.cash) {
+    if (!inWeeks) apply({ cash: fx.cash });
+    put('cash', 'Cash', 'company', { amount: fx.cash, unit: 'cash' });
   }
-  if (fx.customersPct) put('customers', 'Customers', 'product', { amount: fx.customersPct, unit: 'pct', vague: vague('customersPct') });
+  for (const [key, k] of Object.entries(POINTS)) {
+    if (!fx[key]) continue;
+    const sign = k.sign ?? 1;
+    const wanted = way(fx[key] * sign);
+    if (inWeeks) { put(key, k.label, k.who, { amount: fx[key] * sign, unit: 'points', goodWhen: k.goodWhen, vague: vague(key) }); continue; }
+    if (k.who === 'company') {
+      const was = cur.s[k.field ?? key] ?? 0;
+      apply({ [key]: fx[key] });
+      const amount = round(((cur.s[k.field ?? key] ?? 0) - was) * sign);
+      put(key, k.label, 'company', { amount, unit: 'points', goodWhen: k.goodWhen, ...(amount ? {} : { direction: wanted }) });
+      continue;
+    }
+    const t = touches(on, k.who);
+    if (!t) continue;
+    const list = k.who === 'product' ? 'products' : 'staff';
+    const read = (id) => cur.s[list].find((x) => x.id === id)[k.field ?? key] ?? 0;
+    const was = new Map(t.whoIds.map((id) => [id, read(id)]));
+    apply({ [key]: fx[key] });
+    out.push(...changes(key, k.label, t.whoIds.map((id) => ({ id })), ({ id }) => read(id) - was.get(id), { sign, wanted, goodWhen: k.goodWhen, who: t.who }));
+  }
+  if (fx.customersPct) {
+    const none = !inWeeks && on.product.length > 0 && !(cur.s.products.find((p) => p.id === on.product[0]).customers > 0);
+    put('customers', 'Customers', 'product', { amount: none ? 0 : fx.customersPct, unit: 'pct', vague: vague('customersPct'), direction: way(fx.customersPct) });
+  }
+  if (fx.flag && !inWeeks) {
+    const was = equityKept(cur.s);
+    apply({ flag: fx.flag });
+    const amount = round((equityKept(cur.s) / was - 1) * 100);
+    if (amount) put('score', 'Final score', 'company', { amount, unit: 'pct' });
+  }
   for (const [pct, who] of [[fx.salaryPct, 'person'], [fx.teamSalaryPct, 'team']]) {
     if (!pct || !on[who].length) continue;
+    const was = payroll(cur.s);
+    apply(who === 'team' ? { teamSalaryPct: pct } : { salaryPct: pct });
     put('salary', 'Pay', who, { amount: pct, unit: 'pct' });
-    const raised = structuredClone(state.staff);
-    applyEffects({ state: { ...state, staff: raised } }, who === 'team' ? { teamSalaryPct: pct } : { salaryPct: pct }, subjectId);
-    put('payroll', 'Payroll', 'company', { amount: payroll({ staff: raised }) - payroll(state), unit: 'cashPerWeek', goodWhen: 'down' });
+    put('payroll', 'Payroll', 'company', { amount: payroll(cur.s) - was, unit: 'cashPerWeek', goodWhen: 'down' });
   }
   if (fx.awayWeeks) put('awayWeeks', 'Time off', 'person', { weeks: fx.awayWeeks });
   if (fx.assign) {
@@ -183,15 +264,14 @@ function partsOf(state, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
   for (const m of [fx.modifier].flat().filter(Boolean)) out.push(modifierPart(m, on, inWeeks));
 
   const coded = Object.fromEntries(Object.entries(fx).filter(([k, v]) => v && (k in MEASURED || k in RANDOM)));
-  if (Object.keys(coded).length) out.push(...measure(state, coded, subjectId, source, vars, inWeeks));
-  if (fx.cond) out.push(...partsOf(state, checkCondition(state, fx.cond.test, subjectId) ? fx.cond.then : fx.cond.else, subjectId, source, vars, inWeeks, depth + 1));
-  for (const l of fx.later ?? []) out.push(...partsOf(state, l.effects, subjectId, source, vars, inWeeks + l.inWeeks, depth + 1));
+  if (Object.keys(coded).length) out.push(...measure(cur, coded, subjectId, source, vars, inWeeks));
+  if (fx.cond) out.push(...partsOf(cur, checkCondition(cur.s, fx.cond.test, subjectId) ? fx.cond.then : fx.cond.else, subjectId, source, vars, inWeeks, depth + 1));
+  for (const l of fx.later ?? []) out.push(...partsOf(cur, l.effects, subjectId, source, vars, inWeeks + l.inWeeks, depth + 1));
   if (fx.followUp && !fx.followUp.maybe) out.push(part('followUp', 'Comes back', { inWeeks: inWeeks + fx.followUp.inWeeks }));
-  // A gamble keeps its odds and outcomes to itself, except that it says when it could cost cash, a person, a
-  // product or customers.
+  // A gamble keeps its odds and outcomes to itself, except that it says when it could cost one of DANGERS.
   const risks = new Map();
   for (const o of [fx.gamble?.effects, fx.gamble?.else]) {
-    for (const p of partsOf(state, o, subjectId, source, vars, inWeeks, depth + 1)) {
+    for (const p of partsOf({ s: fork(cur.s) }, o, subjectId, source, vars, inWeeks, depth + 1)) {
       if (DANGERS.includes(p.key) && p.good === false) risks.set(p.key, { ...p, amount: null, unit: null, direction: 'down', vague: true });
     }
   }
@@ -217,7 +297,8 @@ function choicesOf(state, source) {
 
 export function choiceEffects(state, source) {
   return choicesOf(state, source).map(({ choice, on, source: from, vars }) => {
-    const parts = on.flatMap(([fx, subjectId]) => partsOf(state, fx, subjectId, from, vars));
+    const cur = { s: fork(state) };
+    const parts = on.flatMap(([fx, subjectId]) => partsOf(cur, fx, subjectId, from, vars));
     if (choice?.grant) {
       const item = ITEMS[choice.grant.item];
       if (!(choice.effects?.cash < 0)) parts.push(part('cash', 'Cash', { amount: -item.costs[0], unit: 'cash' }));
