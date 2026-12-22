@@ -8,6 +8,9 @@ import { PALETTE, SKINS, ROLE_COLORS } from './palette.js';
 //   hair: 0..19 (the style drawn), build: 0..2, accessory: 'none'|'glasses'|'headphones'|'beanie'|'cap',
 //   capBack: bool, print: a chest graphic id or null, garment: 'hood'|'hood_tucked'|'scarf'|'blazer'|'headset'|'vest'|'jacket'|null,
 //   hat: { part: 'beanie'|'cap'|'ballcap'|'bucket', pom, color, trim: palette keys } or null,
+//   frames: { shape: 'round'|'square'|'cat', color: a palette key } or null, without glasses,
+//   ears: { kind: 'none'|'studs'|'hoops'|'aids', color: a palette key or null }, shoes: a palette key,
+//   top: { cut: 'plain'|'stripes'|'block'|'sleeves', trim: a palette key or null },
 //   roleColor: '#rrggbb',
 //   face: { age, eyes, brow, marks, iris: a palette key, beard, tall: -2..2 },   // see faceLook
 //   linear: { skin, hairColor, shirt, pants, hatColor, beard, scarf? }   // [r, g, b] in linear light, for rendering
@@ -160,6 +163,38 @@ function beardColor(hair, skin) {
   return lerp(c, [to * 1.12, to * 0.98, to * 0.86], 0.45);
 }
 
+// Glasses frames: round, square or cat-eye, in a colour that stands out from the skin.
+export const FRAMES = ['round', 'square', 'cat'];
+const FRAME_COLORS = ['plastic_charcoal', 'wood_walnut', 'gold', 'metal_soft', 'fabric_terracotta'];
+const FRAME_APART = 0.35;     // how far apart, in display values
+// Earrings and hearing aids go to people whose hair and headwear leave the ear showing.
+export const EARS = ['none', 'studs', 'hoops', 'aids'];
+const EARS_SHOW = new Set([0, 3, 4, 5, 7, 9, 10, 11, 14, 16, 17]);
+const EAR_COLORS = { studs: ['gold', 'metal_soft'], hoops: ['gold', 'metal_soft'], aids: ['fabric_teal', 'fabric_rose', 'wall_cream', 'fabric_plum'] };
+const SHOES = ['plastic_charcoal', 'plastic_charcoal', 'wood_walnut', 'fabric_navy', 'fabric_terracotta', 'fabric_teal', 'fabric_mustard', 'plastic_white'];
+// A top with a second colour: stripes, a block across the lower half, or the sleeves. Only the roles
+// whose shirt shows wear one; under a vest only the sleeves do.
+export const TOPS = ['plain', 'stripes', 'block', 'sleeves'];
+const TOPS_OF = { engineer: TOPS, designer: TOPS, support: TOPS, security: ['plain', 'sleeves'] };
+const TRIMS = ['paper', 'fabric_navy', 'fabric_mustard', 'fabric_terracotta', 'fabric_teal', 'fabric_plum', 'fabric_rose', 'fabric_sage', 'ink'];
+const TRIM_APART = 0.36;      // how far apart the two colours are, in display values
+const TOP_WEIGHTS = [34, 22, 22, 22], EAR_WEIGHTS = [38, 26, 22, 14];
+const pickOf = (list, u) => list[Math.floor(u * list.length)];
+const shown = (c) => c.map((v) => toSRGB(Math.max(0, v)));
+
+function topOf(a, role, h, shirt) {
+  const cuts = TOPS_OF[role] ?? ['plain'];
+  const cut = a.top?.cut ?? cuts[weighted(TOP_WEIGHTS.slice(0, cuts.length), stream(h, 20))];
+  if (cut === 'plain') return { cut, trim: null };
+  const apart = TRIMS.filter((k) => dist(shown(lin(PALETTE[k])), shown(shirt)) >= TRIM_APART);
+  return { cut, trim: a.top?.trim ?? pickOf(apart, stream(h, 21)) };
+}
+function earsOf(a, role, h, hair, accessory) {
+  const covered = !EARS_SHOW.has(hair) || accessory === 'headphones' || role === 'support' || (hair === 14 && accessory !== 'none' && accessory !== 'glasses');
+  const kind = covered ? 'none' : a.ears?.kind ?? EARS[weighted(EAR_WEIGHTS, stream(h, 18))];
+  return { kind, color: kind === 'none' ? null : a.ears?.color ?? pickOf(EAR_COLORS[kind], stream(h, 19)) };
+}
+
 const GARMENT = { engineer: 'hood', designer: 'scarf', marketer: 'blazer', support: 'headset', security: 'vest', sales: 'jacket' };
 const BRAIDS = 12, HAIR_DOWN = new Set([2, 13, 14, HEADSCARF, 19]);      // styles that cover a hood
 
@@ -188,12 +223,16 @@ export function characterLook(appearance = {}, role = null, roleColor = null, vo
   if (hair === HEADSCARF) linear.scarf = lin(PALETTE[SCARF_COLORS[Math.floor(stream(h, 12) * SCARF_COLORS.length)]]);
   const down = HAIR_DOWN.has(hair) || (hat && hair === BRAIDS);      // under a hat, braids fall loose too
   if (garment === 'hood' && down) garment = 'hood_tucked';
+  const top = topOf(a, role, h, linear.shirt);
+  const frameColors = FRAME_COLORS.filter((k) => dist(shown(lin(PALETTE[k])), shown(linear.skin)) >= FRAME_APART);
+  const frames = accessory === 'glasses' ? { shape: pickOf(FRAMES, stream(h, 16)), color: pickOf(frameColors, stream(h, 17)), ...a.frames } : null;
   return {
+    frames, ears: earsOf(a, role, h, hair, accessory), shoes: a.shoes ?? pickOf(SHOES, stream(h, 22)), top,
     skin: hexOf(linear.skin), hairColor: hexOf(linear.hairColor), shirt: hexOf(linear.shirt), pants: hexOf(linear.pants),
     hatColor: linear.hatColor ? hexOf(linear.hatColor) : null,
     hat,
     hair, hairDown: down, build: Math.max(0, Math.min(2, a.build ?? 1)), accessory,
     capBack: accessory === 'cap' && (a.capBack ?? h % 4 === 1),
-    garment, print: printFor(a, role, h), roleColor: roleHex, face, linear,
+    garment, print: top.cut === 'stripes' ? null : printFor(a, role, h), roleColor: roleHex, face, linear,
   };
 }

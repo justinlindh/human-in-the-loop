@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { characterLook, HEADPHONE_HAIR, PRINTS,EYES, BROWS, BEARDS, MARKS, AGES } from './look.js';
+import { characterLook, HEADPHONE_HAIR, PRINTS, EYES, BROWS, BEARDS, MARKS, AGES, FRAMES, EARS, TOPS } from './look.js';
 import { DESIGNS } from './prints.js';
 import { ROLE_COLORS } from './palette.js';
 
@@ -110,6 +110,24 @@ describe('characterLook', () => {
       const { linear } = characterLook({ ...base, hairColor, skin, face: { age: 'adult', beard: 'full' } }, 'designer');
       const a = l(linear.beard), b = l(linear.skin);
       expect([hairColor, skin, Math.max(a, b) / Math.min(a, b) >= 1.3]).toEqual([hairColor, skin, true]);
+    }
+  });
+  it('gives every frame, earring and two-colour top to someone', () => {
+    const all = looks.map((a) => characterLook({ ...a, accessory: 'glasses' }, 'designer'));
+    expect(new Set(all.map((l) => l.frames.shape))).toEqual(new Set(FRAMES));
+    expect(new Set(all.map((l) => l.ears.kind))).toEqual(new Set(EARS));
+    expect(new Set(all.map((l) => l.top.cut))).toEqual(new Set(TOPS));
+    expect(new Set(all.map((l) => l.shoes)).size).toBeGreaterThan(5);
+    for (const l of all) expect([l.top.cut, !!l.top.trim, l.top.cut === 'stripes' && !!l.print]).toEqual([l.top.cut, l.top.cut !== 'plain', false]);
+    expect(characterLook(looks[0], 'designer').frames).toBeNull();
+  });
+  it('puts nothing on an ear that is covered, and no second colour under a jacket', () => {
+    for (const a of looks) {
+      expect(characterLook({ ...a, accessory: 'headphones' }, 'engineer').ears.kind).toBe('none');
+      expect(characterLook(a, 'support').ears.kind).toBe('none');
+      expect(characterLook({ ...a, style: 19, ears: { kind: 'hoops' } }, 'designer').ears.kind).toBe('none');
+      for (const role of ['marketer', 'sales']) expect(characterLook(a, role).top.cut).toBe('plain');
+      expect(['plain', 'sleeves']).toContain(characterLook(a, 'security').top.cut);
     }
   });
   it('takes any feature an appearance names', () => {

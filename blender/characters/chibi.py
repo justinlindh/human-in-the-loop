@@ -2,11 +2,11 @@
 object whose origin is its pivot, so the game assembles and animates them with plain transforms:
 
   head (neck pivot at origin, head centre at z = HC), eyes, eye_shine, mouth_smile, mouth_flat,
-  mouth_frown, blush, hair_0..19 (17 is bald and has none), hair_6_hp, under_short, _curly, _bob, _long (hair below a hat), beard_moustache, _goatee, _short, _full, acc_glasses, acc_headphones, acc_beanie, acc_cap
-  torso_0..2 (waist pivot), lanyard, badge
+  mouth_frown, blush, hair_0..19 (17 is bald and has none), hair_6_hp, under_short, _curly, _bob, _long (hair below a hat), beard_moustache, _goatee, _short, _full, acc_glasses, acc_glasses_square, _cat, ear_studs, _hoops, _aids, acc_headphones, acc_beanie, acc_cap
+  torso_0..2 (waist pivot), top_stripes_0..2, top_block_0..2 (a second colour over a torso), lanyard, badge
   role_engineer (hood), role_engineer_tucked, role_designer (scarf), role_marketer (blazer),
   role_support (headset), role_security (vest), role_sales (jacket and gold tie)
-  arm (shoulder pivot), hand (wrist pivot), leg (hip pivot), shoe (ankle pivot), mug
+  arm, sleeve_stripes (shoulder pivot), hand (wrist pivot), leg (hip pivot), shoe (ankle pivot), mug
 
   blender -b -P blender/characters/chibi.py -- --out public/models/chibi.glb
       an --out ending in _low.glb writes the lighter kit Low quality loads
@@ -591,6 +591,22 @@ for i in range(3):
         hips = H.mesh(f'torso_{i}_hips', 260, PANTS)
         join([top, hips], f'torso_{i}')
 
+# A second colour over a plain top: two stripes round the chest, or the whole lower half; and the
+# stripes' match on the sleeve.
+for i in range(3):
+    if want(f'top_stripes_{i}'):
+        F = Field(*BODY, 0.0045)
+        F.add(cloth_bands(i, 0.0045, [(0.052, 0.09), (0.128, 0.166)]))
+        F.mesh(f'top_stripes_{i}', 420, mat('paper'))
+    if want(f'top_block_{i}'):
+        F = Field(*BODY, 0.0045)
+        F.add(cloth_bands(i, 0.0045, [(0, 0.15)]))
+        F.mesh(f'top_block_{i}', 360, mat('paper'))
+if want('sleeve_stripes'):
+    F = Field((-0.09, -0.09, -ARM_L - 0.05), (0.09, 0.09, 0.08), 0.0035)
+    F.add(lambda p: smax(arm_shape(0.004)(p), np.minimum(np.abs(p[..., 2] + 0.062), np.abs(p[..., 2] + 0.122)) - 0.0165, 0.002))
+    F.mesh('sleeve_stripes', 200, mat('paper'))
+
 if want('arm'):
     F = Field((-0.09, -0.09, -ARM_L - 0.05), (0.09, 0.09, 0.08), 0.0035)
     F.add(arm_shape())
@@ -733,6 +749,27 @@ if want('badge'):
 
 if want('acc_glasses'):
     glasses('acc_glasses', mat('plastic_charcoal'))
+if want('acc_glasses_square'):
+    glasses('acc_glasses_square', mat('plastic_charcoal'), rim=0.0075, brow=0.002, shape=rim_square)
+if want('acc_glasses_cat'):
+    glasses('acc_glasses_cat', mat('plastic_charcoal'), rim=0.0052, brow=0.0035, shape=rim_cat)
+# Earrings and hearing aids, for styles that leave the ear showing. Bigger than life, so they read from afar.
+if want('ear_studs'):
+    F = Field((-0.27, -0.05, -0.11), (0.27, 0.06, -0.04), 0.0028)
+    for sx in (-1, 1):
+        F.add(ellipsoid((sx * 0.23, 0.0, -0.074), (0.0135, 0.0135, 0.0135)))
+    at_head(F.mesh('ear_studs', 120, mat('gold')))
+if want('ear_hoops'):
+    F = Field((-0.28, -0.07, -0.16), (0.28, 0.08, -0.04), 0.0028)
+    for sx in (-1, 1):
+        F.add(torus((sx * 0.232, 0.0, -0.1), 0.029, 0.0062, rot(90, 0, sx * 40)))
+    at_head(F.mesh('ear_hoops', 260, mat('gold')))
+if want('ear_aids'):                          # a case behind the ear, with a tube forward into it
+    F = Field((-0.28, -0.06, -0.09), (0.28, 0.1, 0.06), 0.0028)
+    for sx in (-1, 1):
+        F.add(tube([(sx * 0.24, 0.062, -0.045), (sx * 0.246, 0.054, -0.008), (sx * 0.246, 0.026, 0.02)], [0.0125, 0.0145, 0.01]))
+        F.add(tube([(sx * 0.246, 0.026, 0.02), (sx * 0.247, -0.008, 0.012), (sx * 0.236, -0.016, -0.026)], [0.008, 0.0062, 0.009]), 0.003)
+    at_head(F.mesh('ear_aids', 260, mat('fabric_teal')))
 if want('acc_headphones'):
     F = Field((-0.33, -0.12, -0.13), (0.33, 0.14, 0.32), 0.0045)
 
@@ -868,10 +905,10 @@ if want('eyes'):
 
 if ONLY is None:
     require_parts(['head', 'eyes', 'eye_shine', 'mouth_smile', 'mouth_flat', 'mouth_frown', 'blush',
-                   *[f'hair_{i}' for i in (*range(17), 18, 19)], 'hair_6_hp', 'acc_glasses', 'acc_headphones', 'acc_beanie', 'acc_beanie_pom', 'acc_cap', 'acc_ballcap', 'acc_bucket',
-                   'under_short', 'under_curly', 'under_bob', 'under_long', *[f'beard_{b}' for b in ('moustache', 'goatee', 'short', 'full')], 'torso_0', 'torso_1', 'torso_2', 'lanyard', 'badge', 'arm', 'hand', 'leg', 'shoe', 'mug',
+                   *[f'hair_{i}' for i in (*range(17), 18, 19)], 'hair_6_hp', 'acc_glasses', 'acc_glasses_square', 'acc_glasses_cat', 'ear_studs', 'ear_hoops', 'ear_aids', 'acc_headphones', 'acc_beanie', 'acc_beanie_pom', 'acc_cap', 'acc_ballcap', 'acc_bucket',
+                   'under_short', 'under_curly', 'under_bob', 'under_long', *[f'beard_{b}' for b in ('moustache', 'goatee', 'short', 'full')], 'torso_0', 'torso_1', 'torso_2', *[f'top_{t}_{i}' for t in ('stripes', 'block') for i in range(3)], 'sleeve_stripes', 'lanyard', 'badge', 'arm', 'hand', 'leg', 'shoe', 'mug',
                    *[f'role_{r}' for r in ('engineer', 'designer', 'marketer', 'support', 'security', 'sales')],
                    'role_engineer_tucked'])
 # The budget covers the whole kit; a character draws one part per slot (one hair, one role garment),
 # so variants such as hair_6_hp add to the file, not to any one person.
-export(budget=36000, zfight_kit=True)
+export(budget=38000, zfight_kit=True)

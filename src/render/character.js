@@ -68,6 +68,7 @@ const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take that
 const UNDER_HAT = { 0: 'under_short', 1: 'under_bob', 2: 'under_long', 3: 'under_short', 4: 'under_short', 5: 'under_short', 6: 'under_curly',
   7: 'under_short', 8: 'under_curly', 9: 'under_short', 11: 'hair_11', 12: 'under_long',
   13: 'under_bob', 14: 'hair_14', 16: 'under_short', 18: 'under_curly', 19: 'under_long' };
+const FRAME_PARTS = { round: 'acc_glasses', square: 'acc_glasses_square', cat: 'acc_glasses_cat' };
 const BALD = 17;
 const BEARD_PARTS =new Set(['moustache', 'goatee', 'short', 'full']);   // stubble is drawn on the face
 const BLUSH = new THREE.Color(PALETTE.blush);
@@ -348,6 +349,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const P = (name) => (tpl ? skinMats(part(tpl, name), CASTERS.test(name), !TINY.test(name)) : new THREE.Group());
   const E = (name) => (attire ? skinMats(part(attire, `attire_${name}`), /^(shirt|polo|fleece|khaki|cargo_|jeans)/.test(name)) : new THREE.Group());
 
+  // Swap one palette material of a part for another.
+  const recolor = (o, from, to) => { o.traverse((m) => { if (m.isMesh && m.material === mat(from)) m.material = mat(to); }); return o; };
+
   const root = new THREE.Group();
   root.name = 'character';
   const body = new THREE.Group();
@@ -363,7 +367,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     const pivot = new THREE.Group();
     pivot.position.set(sx * 0.075 * (0.85 + build * 0.12), 0, 0);
     const leg = wardrobe ? E(wardrobe.leg === 'cargo' ? `cargo_${sx < 0 ? 'l' : 'r'}` : wardrobe.leg) : P('leg');
-    const shoe = P('shoe');
+    const shoe = recolor(P('shoe'), 'plastic_charcoal', look.shoes);
     leg.scale.y = 1 + rise / LEG_L;
     shoe.position.y = SHOE_LIFT - LEG_L - rise;
     pivot.add(leg, shoe);
@@ -383,9 +387,14 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   lanyard.scale.set(wide, 1, bdepth);
   badge.position.z = (bdepth - 1) * 0.115;
   const torsoParts = [torsoMesh];
+  let topCloth = null;
   if (!wardrobe) {
     torso.add(lanyard, badge);
     torsoParts.push(lanyard, badge);
+    if (look.top.cut === 'stripes' || look.top.cut === 'block') {
+      topCloth = recolor(P(`top_${look.top.cut}_${build}`), 'paper', look.top.trim);
+      torso.add(topCloth); torsoParts.push(topCloth);
+    }
   }
   let garment = null;
   if (wardrobe) {
@@ -428,8 +437,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   }
   // A role graphic on the shirt front (the engineer's goes on the hoodie pouch).
   if (!wardrobe && look.print) {
-    const targets = role === 'engineer' && garment ? [torsoMesh, garment] : [torsoMesh];
-    for (const m of printParts(look.print, role, torso, targets, `${build}|${look.garment}`, wScale)) { torso.add(m); torsoParts.push(m); }
+    const targets = [torsoMesh, ...(role === 'engineer' && garment ? [garment] : []), ...(topCloth ? [topCloth] : [])];
+    for (const m of printParts(look.print, role, torso, targets, `${build}|${look.garment}|${!!topCloth}`, wScale)) { torso.add(m); torsoParts.push(m); }
   }
 
   const neck = new THREE.Group();
@@ -452,7 +461,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   if (showing) { const h = P(showing); headGroup.add(h); headParts.push(h); }
   if (BEARD_PARTS.has(look.face.beard)) { const b = P(`beard_${look.face.beard}`); b.traverse((o) => { if (o.isMesh) o.material = own.beard; }); headGroup.add(b); headParts.push(b); }
   if (acc !== 'none') {
-    const a = P(`acc_${look.hat?.part ?? acc}`);
+    const a = P(acc === 'glasses' ? FRAME_PARTS[look.frames.shape] : `acc_${look.hat?.part ?? acc}`);
+    if (acc === 'glasses') recolor(a, 'plastic_charcoal', look.frames.color);
     // Hats take a shape and colours picked from the person's look, so a row of cap wearers are not clones.
     if (hat) {
       const body = new Set([mat('fabric_teal'), mat('fabric_terracotta')]), trim = mat('fabric_mustard');
@@ -464,6 +474,10 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     headGroup.add(a);
     headParts.push(a);
   }
+  if (look.ears.kind !== 'none') {
+    const e = recolor(P(`ear_${look.ears.kind}`), look.ears.kind === 'aids' ? 'fabric_teal' : 'gold', look.ears.color);
+    headGroup.add(e); headParts.push(e);
+  }
   if (wardrobe?.glasses) { const glasses = E('glasses'); headGroup.add(glasses); headParts.push(glasses); }
   if (role === 'support') { const h = P('role_support'); headGroup.add(h); headParts.push(h); }
 
@@ -474,6 +488,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     const arm = tee && !tee.longSleeve ? E('tee_arm') : P('arm');
     // A jacket has sleeves of its own colour.
     if (!wardrobe && (role === 'marketer' || role === 'sales')) arm.traverse((o) => { if (o.isMesh && o.material === own.shirt) o.material = roleMat; });
+    if (!wardrobe && look.top.cut === 'sleeves') arm.traverse((o) => { if (o.isMesh && o.material === own.shirt) o.material = mat(look.top.trim); });
+    const stripes = !wardrobe && look.top.cut === 'stripes' ? recolor(P('sleeve_stripes'), 'paper', look.top.trim) : null;
+    if (stripes) shoulder.add(stripes);
     if (tee?.neckline === 'raglan') arm.traverse(o => {
       if (o.isMesh && o.material === own.shirt) o.material = mat(tee.trim);
     });
@@ -491,7 +508,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     const pattern = tee?.allOver ? E('pattern_sleeve') : null;
     if (pattern) shoulder.add(pattern);
     torso.add(shoulder);
-    return { shoulder, wrist, parts: [arm, hand, ...(cuff ? [cuff] : []), ...(pattern ? [pattern] : [])] };
+    return { shoulder, wrist, parts: [arm, hand, ...(stripes ? [stripes] : []), ...(cuff ? [cuff] : []), ...(pattern ? [pattern] : [])] };
   });
   const mug = P('mug');
   mug.position.set(0, -0.06, 0.04);
@@ -773,8 +790,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       case 'burnout': {
         const sigh = Math.max(0, s(t * 1.4 + phase)) ** 6;
-        tgt.bodyZ = -0.12;
-        tgt.lean = 0.52 - sigh * 0.2;
+        tgt.bodyZ = -0.15;
+        tgt.lean = 0.45 - sigh * 0.16;
         tgt.headX = 0.45;
         tgt.headZ = 0.35;
         // Head down on folded arms that lie on the desk.
