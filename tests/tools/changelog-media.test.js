@@ -109,7 +109,7 @@ describe('ffmpeg steps', () => {
     expect(clipFrame(clip, f)).toBe(true);
     expect(readFileSync(f).subarray(8, 12).toString()).toBe('WEBP');
   });
-  it('flags a picture with a flat white margin all round, and not a full frame, a cream panel or one white side', () => {
+  it.skipIf(!hasFfmpeg)('flags a picture with a flat white margin all round, and not a full frame, a cream panel or one white side', () => {
     const make = (name, filter, color = 'darkslateblue') => {
       const f = join(tmp, name);
       expect(spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${color}:s=320x180`, '-vf', filter, '-frames:v', '1', f], { encoding: 'utf8' }).status).toBe(0);
