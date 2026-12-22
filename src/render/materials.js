@@ -7,12 +7,14 @@ import { PALETTE } from './palette.js';
 const cache = new Map();
 const colorCache = new Map();
 
+// The shared colour for a palette name, frozen because every caller gets the same object: clone()
+// it before a lerp or set.
 export function color(name) {
   let c = colorCache.get(name);
   if (!c) {
     const hex = PALETTE[name] ?? (name.startsWith('#') ? name : null);
     if (!hex) throw new Error(`palette: unknown color ${name}`);
-    c = new THREE.Color(hex);
+    c = Object.freeze(new THREE.Color(hex));
     colorCache.set(name, c);
   }
   return c;
