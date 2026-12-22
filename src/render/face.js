@@ -298,16 +298,18 @@ function crease(a, b, c, w = 0.0026) {
 }
 const creaseTris = (b) => stripTris(b, 7, false);
 const FRECKLES = [[0.052, -0.05], [0.07, -0.063], [0.088, -0.052], [0.106, -0.066], [0.124, -0.054], [0.014, -0.037]];
-// A day's beard: a patch round the jaw, a little lighter at its edges.
-const STUBBLE = { x: 13, z: 6 };
+// A day's beard: a patch round the jaw that narrows up to a sideburn at each ear and fades at its
+// edges. Clear of the mouth it stands further off, so the head's own facets don't come through.
+const STUBBLE = { x: 19, z: 8 };
 function stubble() {
   const pts = [], fade = [];
   for (let j = 0; j < STUBBLE.z; j++) for (let i = 0; i < STUBBLE.x; i++) {
     const t = (i / (STUBBLE.x - 1)) * 2 - 1, u = j / (STUBBLE.z - 1);
     // It starts over the lip and climbs the cheeks: from the game's camera the chin itself curves out of sight.
-    const top = -0.036 - 0.026 * Math.exp(-(((Math.abs(t) - 0.42) / 0.16) ** 2)) + 0.03 * t * t, low = -0.172 + 0.055 * t * t;
-    pts.push([t * 0.178, top + (low - top) * u, 0.0026]);
-    fade.push(0.55 + 0.45 * Math.min(1, 5 * u, 4 * (1 - u), 4 * (1 - Math.abs(t))));
+    const top = -0.036 - 0.026 * Math.exp(-(((Math.abs(t) - 0.42) / 0.16) ** 2)) + 0.045 * t * t, low = -0.172 + 0.05 * t * t + 0.115 * t ** 6;
+    const away = Math.min(1, Math.max(0, (u - 0.6) / 0.25, (Math.abs(t) - 0.55) / 0.2));
+    pts.push([t * 0.19, top + (low - top) * u, 0.0026 + 0.0022 * away]);
+    fade.push(Math.min(1, 0.45 + 4 * u, 5 * (1 - u), 0.12 + 3.2 * (1 - Math.abs(t))));
   }
   return { pts, fade };
 }
