@@ -82,13 +82,15 @@ export function createQuestion({ root, choose, onPreview }) {
       b.addEventListener('click', () => choose(i));
       return b;
     });
-    el.replaceChildren(
+    // replaceChildren writes a missing part out as the word "null", so those are left out first.
+    el.replaceChildren(...[
       h('div.nx-title', null, h('h2', { text: d.title })),
       asker ? h('div.nx-asker', null, portrait(asker, 56), h('div', null, h('b', { text: asker.name }), roleChip(asker.role))) : null,
       h('p', { text: d.text }),
       table,
       h('div.nx-choices', null, ...buttons),
-      below);
+      below,
+    ].filter(Boolean));
     requestAnimationFrame(more);
   }
 
