@@ -1,6 +1,6 @@
 // localStorage persistence for the sim state. storage defaults to globalThis.localStorage;
 // tests pass any object with getItem/setItem/removeItem.
-import { SAVE_VERSION } from '../sim/state.js';
+import { SAVE_VERSION, noTraining } from '../sim/state.js';
 import { calendarDate } from '../sim/util.js';
 import { EVENTS } from '../data/events.js';
 import { RETIRED_BOXED_EVENTS } from '../data/preinternet.js';
@@ -24,9 +24,9 @@ const REQUIRED_KEYS = [
   'flags', 'stats', 'history', 'gameOver', 'era', 'eraSchedule', 'unlocks', 'goals', 'office', 'founding',
 ];
 
-const STATE_DEFAULTS = () => ({ droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
+const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
   debtFlow: { work: 0, automation: 0, products: 0, lowKnowledge: 0, seniors: 0, maintenance: 0, reviews: 0, oneOff: 0, net: 0 } });
-const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null });
+const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null, training: null });
 
 const store = (storage) => storage ?? globalThis.localStorage;
 
