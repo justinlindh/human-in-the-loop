@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { pickSpot, spotDebug, spotRing } from './spots.js';
+import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
 import { PALETTE as P } from './palette.js';
 import { createCharacter } from './character.js';
 import { wardrobeEra } from './wardrobe.js';
@@ -53,8 +53,12 @@ const CARRY_SPEED = [0.5, 3];  // metres a second: the printer carry takes the c
 const PAIR_CLEAR = 0.7;      // metres a printer carry keeps from furniture, either side of its way
 const GRIP_OUT = 0.2;        // how far each carrier stands out from the printer's side
 const WALL_STEP_OUT = 0.9;   // a printer against a wall is first carried this far straight out from it
-const BAT_BEHIND = 0.9;      // the one with the bat follows this far behind the printer
-const BAT_ASIDE = 0.5;       // and, before it has gone that far, stands this far out past a carrier
+const BAT_BEHIND = 0.9;      // the one with the bat follows at least this far behind the printer
+const BAT_APART = 0.6;       // and never nearer than this to either carrier
+const BAT_JOIN_M = 2.5;      // how far along the way they may fall in behind it, from where they waited
+const TURN_M = 0.4;          // and turns onto each new line over this much of the way
+const BAT_WAITS =[0, 0.2, 0.4];   // seconds they may let the carriers step round first, before going to their swing
+const BAT_STEP_S = 0.6;      // and how long that step takes
 const LIFT_STEP_S = 0.4;     // seconds the carriers take to settle onto their grips as they lift
 const COLUMN_SCREEN_R = 0.45;  // a column's half-width on screen for staging: its corner-on width plus a body's
 const WATCH_AT = 1.05, WATCH_S = 1;   // where the carriers watch from (metres off the printer), and how long they take to get there
@@ -69,7 +73,7 @@ const OFF_DOOR_NEAR = 2.5;   // metres from the door within which a staged inter
 const FAR_TURN = 0.44;       // radians a ring spot's facing may turn off its centre toward the camera
 const SWING_AT = 0.9;        // and swings from this far off it
 const JAM_SCALE = 1.2;       // the jammed printer's scale as staged (props.js)
-const BAT_SHOULDER = [Math.PI, 0, 0.5];    // the bat's turn in the hand, resting back over the shoulder, tipped out clear of the back
+const BAT_SHOULDER = [3.7, 0, 0.3];        // the bat's turn in the hand, resting up and back over the shoulder, tipped out just clear of the head and back
 const BAT_SWING = [0, 0, 0];               // the bat's turn in the hand through 'batswing'
 const BAT_UP_S = 0.15;                     // seconds the arm takes to come up before the bat is in hand
 const HAMMER_SHOULDER = [2.8, 0, 0.43];   // the sledgehammer's, carried the same way, its head out past the shoulder, where it still shows over a walker coming toward the camera
@@ -1424,7 +1428,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const wreck = wreckObj();
     const L = office.current?.L;
     if (!at || !wreck || !L || printer || lite() || !parent) return false;
-    const near = free().sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z)).slice(0, 3);
+    let near = free().sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z)).slice(0, 3);
     if (near.length < 2) return false;
     const obj = printerModel();
     obj.scale.setScalar(JAM_SCALE);
@@ -1439,13 +1443,14 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     // Gathering and the lift, then the cue from the carry to the walk-off.
     pm.spot = spotlights?.begin('printer_jam', printerEnd, PRINTER_GATHER_S + CUE.end, () => pm.obj.visible ? pm.obj.getWorldPosition(new THREE.Vector3()) : pm.end);
     pm.twists = twists(pm);
-    const c = along(route, 0), ba = Math.atan2(c.dir[0], c.dir[1]) + Math.PI / 2, aside = pm.side + BAT_ASIDE;
-    const nav = office.nav();
-    pm.batAside = [
-      { x: Math.sin(ba) * aside, z: Math.cos(ba) * aside }, { x: -Math.sin(ba) * aside, z: -Math.cos(ba) * aside },
-      { x: -c.dir[0] * BAT_BEHIND, z: -c.dir[1] * BAT_BEHIND },
-    ].find((o) => !nav.isBlocked(c.x + o.x, c.z + o.z, BODY_R)) ?? null;
+    const c = along(route, 0);
+    pm.follow = batFollow(pm);
+    pm.batPlan = batPlan(pm);
     const spots = carrySpots(pm, c);
+    // Each takes the place that keeps their walks shortest, so they don't cross on the way there.
+    const cast = [];
+    matchSpots(near.map((r) => r.pos), spots.slice(0, near.length)).forEach((k, i) => { cast[k] = near[i]; });
+    pm.people = near = cast;
     obj.rotation.y = carryYaw(pm);
     if (near[2]) {
       pm.bat = batHeld();
@@ -1531,13 +1536,71 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   function carrySpots(pm, c) {
     const a = carryYaw(pm) + Math.PI / 2, perp = [Math.sin(a), Math.cos(a)];
     const out = [1, -1].map((k) => ({ x: c.x + perp[0] * pm.side * k, y: c.y, z: c.z + perp[1] * pm.side * k, yaw: Math.atan2(-perp[0] * k, -perp[1] * k) }));
-    const b = along(pm.route, Math.max(0, pm.s - BAT_BEHIND));
-    // Until the printer is a bat's length out, the bat stands on open floor beside or behind where it
-    // started (batAside) rather than in it, closing onto the way behind it as it goes.
-    const k = Math.max(0, 1 - pm.s / BAT_BEHIND), off = pm.batAside ?? { x: 0, z: 0 };
-    out.push({ x: b.x + off.x * k, y: b.y, z: b.z + off.z * k, yaw: Math.atan2(b.dir[0], b.dir[1]) });
+    out.push(batAt(pm, pm.s, pm.batPlan));
     return out;
   }
+  // The two carriers with the printer at distance s along its way.
+  function carriersAt(pm, s) {
+    const c = along(pm.route, s), a = carryYaw(pm, s) + Math.PI / 2;
+    return [1, -1].map((k) => ({ x: c.x + Math.sin(a) * pm.side * k, z: c.z + Math.cos(a) * pm.side * k }));
+  }
+  const gapTo = (q, others) => Math.min(...others.map((p) => Math.hypot(p.x - q.x, p.z - q.z)));
+  // How far behind the printer the bat follows, every TWIST_STEP of the way: further where it is
+  // carried end on, with a carrier walking behind it, and changing over a short stretch.
+  function batFollow(pm) {
+    const need = [];
+    for (let s = 0; s <= pm.len + 1e-6; s += TWIST_STEP) {
+      const pair = carriersAt(pm, s);
+      let b = BAT_BEHIND;
+      while (b < s && gapTo(along(pm.route, s - b), pair) < BAT_APART) b += 0.05;
+      need.push(b);
+    }
+    const n = Math.round(TWIST_EASE / TWIST_STEP);
+    return windowed(windowed(need, n, (xs) => Math.max(...xs)), n, (xs) => xs.reduce((a, x) => a + x, 0) / xs.length);
+  }
+  const followAt = (pm, s) => pm.follow[Math.min(pm.follow.length - 1, Math.round(s / TWIST_STEP))];
+  // Where the bat is with the printer at distance s: waiting at the plan's spot until s0, then over to
+  // the way at its join point, on it by s1, and from there following.
+  function batAt(pm, s, plan) {
+    const b = along(pm.route, Math.max(0, s - followAt(pm, s))), way = Math.atan2(b.dir[0], b.dir[1]);
+    if (!plan) return { x: b.x, y: b.y, z: b.z, yaw: way };
+    const { spot, join, s0, s1 } = plan, over = Math.atan2(join.x - spot.x, join.z - spot.z);
+    const turned = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * Math.min(1, Math.max(0, k));
+    if (s >= s1) return { x: b.x, y: b.y, z: b.z, yaw: turned(over, way, (s - s1) / TURN_M) };
+    const c = along(pm.route, s), k = Math.max(0, (s - s0) / (s1 - s0));
+    return { x: spot.x + (join.x - spot.x) * k, y: 0, z: spot.z + (join.z - spot.z) * k, yaw: turned(Math.atan2(c.x - spot.x, c.z - spot.z), over, (s - s0) / TURN_M) };
+  }
+  // Where the bat waits while the printer is lifted, and where it falls in behind: the open floor round
+  // the start that keeps furthest off both carriers until it is following them, then the nearest.
+  function batPlan(pm) {
+    const nav = office.nav(), start = along(pm.route, 0);
+    const plans = (function* () {
+      for (const spot of spotRing(start, { radii: [0.9, 1.1, 1.3, 1.6, 2], count: 16 })) {
+        for (let j = 0; j <= Math.min(BAT_JOIN_M, pm.len); j += 0.25) yield { ...spot, spot, join: along(pm.route, j), j };
+      }
+    })();
+    return choose(start, 'printer', 'bat', {
+      candidates: plans, needs: ['clear', 'chairClear', 'wayClear', 'inTime'], checks: {
+        wayClear: (q) => [0.25, 0.5, 0.75].every((k) => !nav.isBlocked(q.x + (q.join.x - q.x) * k, q.z + (q.join.z - q.z) * k)),
+        // On the way by the time the printer is far enough past the join point, at about its own speed.
+        inTime: (q) => {
+          let s1 = 0;
+          while (s1 < pm.len && s1 - followAt(pm, s1) < q.j) s1 += TWIST_STEP;
+          const d = Math.hypot(q.join.x - q.x, q.join.z - q.z);
+          Object.assign(q, { s1, s0: Math.max(0, s1 - d) });
+          return s1 < pm.len && d <= (s1 - q.s0) * 1.25;
+        },
+      },
+      score: (q) => {
+        let gap = Infinity;
+        for (let s = 0; s <= q.s1; s += TWIST_STEP) gap = Math.min(gap, gapTo(batAt(pm, s, q), carriersAt(pm, s)));
+        return Math.max(0, BAT_APART - gap) * 20 + Math.hypot(q.x - start.x, q.z - start.z);
+      },
+      fallback: null,
+    });
+  }
+  // f over each entry of arr and the n either side of it.
+  const windowed = (arr, n, f) => arr.map((_, i) => f(arr.slice(Math.max(0, i - n), i + n + 1)));
   // The printer's heading at distance s: along the way (read over a stretch of it, so corners turn
   // smoothly), turned by the twist there.
   function carryYaw(pm, s = pm.s) {
@@ -1570,9 +1633,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       const endClear = clear(c.x + c.dir[0] * pm.side, c.z + c.dir[1] * pm.side) && clear(c.x - c.dir[0] * pm.side, c.z - c.dir[1] * pm.side);
       keepAcross.push(!onWay && !endClear);
     }
-    const win = (arr, n, f) => arr.map((_, i) => f(arr.slice(Math.max(0, i - n), i + n + 1)));
-    const endOn = win(raw, Math.round(END_ON_HOLD / TWIST_STEP), (xs) => Math.max(...xs)).map((v, i) => (keepAcross[i] ? 0 : v));
-    return win(endOn, Math.round(TWIST_EASE / TWIST_STEP), (xs) => (xs.reduce((a, x) => a + x, 0) / xs.length) * Math.PI / 2);
+    const endOn = windowed(raw, Math.round(END_ON_HOLD / TWIST_STEP), (xs) => Math.max(...xs)).map((v, i) => (keepAcross[i] ? 0 : v));
+    return windowed(endOn, Math.round(TWIST_EASE / TWIST_STEP), (xs) => (xs.reduce((a, x) => a + x, 0) / xs.length) * Math.PI / 2);
   }
   function batHeld() {
     const g = new THREE.Group();
@@ -1662,7 +1724,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       if (pm.t >= pm.liftEnd + 0.2) {
         pm.phase = 'carry'; pm.t = 0;
         pm.speed = Math.min(CARRY_SPEED[1], Math.max(CARRY_SPEED[0], pm.len / CUE.down));
-        pm.people.forEach((r, i) => { r.temp.stage.beat = 'carry'; setAnim(r, i < 2 ? 'carry' : 'shoulderwalk'); });
+        pm.people.forEach((r, i) => { r.temp.stage.beat = 'carry'; setAnim(r, i < 2 ? 'carry' : 'shoulder'); });
         pm.mid = dispatch('start', 'printer_jam');
       }
       return;
@@ -1673,6 +1735,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       pm.s = Math.min(pm.len, pm.s + pm.speed * dt);
       const c = along(pm.route, pm.s);
       carrySpots(pm, c).forEach((q, i) => pm.people[i] && place(pm.people[i], q));
+      if (bat) { const gait = pm.s > (pm.batPlan?.s0 ?? 0) ? 'shoulderwalk' : 'shoulder'; if (bat.temp.anim !== gait) setAnim(bat, gait); }
       pm.obj.position.set(c.x, c.y + gripY(pm), c.z);
       pm.obj.rotation.y = carryYaw(pm);
       if (pm.s >= pm.len && t >= CUE.down - 0.5) {
@@ -1681,6 +1744,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         pm.from = pm.people.map((r) => ({ x: r.pos.x, z: r.pos.z }));
         pm.watch = watchSpots(pm, c);
         pm.swingSpot = swingSpot(pm, c);
+        pm.batWait = batWait(pm);
         a.temp.stage.beat = b.temp.stage.beat = 'set';
         setAnim(a, 'idle'); setAnim(b, 'idle');
         if (bat) { setAnim(bat, 'shoulderwalk'); bat.temp.stage = { beat: 'ready', role: 'bat', held: pm.bat, target: pm.obj }; }
@@ -1692,22 +1756,21 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       const c = pm.end;
       pm.obj.position.y = c.y + gripY(pm) * (1 - e);
       pm.obj.scale.setScalar(JAM_SCALE + (pm.scale1 - JAM_SCALE) * e);
-      const ang = carryYaw(pm) + Math.PI / 2, perp = [Math.sin(ang), Math.cos(ang)];
       // The carriers step round behind it, as the camera sees it, to watch.
-      const kw = Math.min(1, pm.t / WATCH_S), ew = kw * kw * (3 - 2 * kw);
+      const kw = Math.min(1, pm.t / WATCH_S);
       [a, b].forEach((r, i) => {
-        const to = pm.watch?.[i] ?? { x: pm.from[i].x + perp[0] * 0.45 * (i ? -1 : 1), z: pm.from[i].z + perp[1] * 0.45 * (i ? -1 : 1) };
-        const at = roundPrinter(pm.from[i], to, c, pm.clearR, ew);
+        const at = stepBack(pm, i, pm.t);
         r.pos.x = at.x; r.pos.z = at.z;
         if (r.temp.anim !== (kw < 1 ? 'walk' : 'idle')) setAnim(r, kw < 1 ? 'walk' : 'idle');
         if (kw >= 1) r.temp.stage.beat = 'watch';
       });
       if (bat) {
-        const to = pm.swingSpot;
-        bat.pos.x = pm.from[2].x + (to.x - pm.from[2].x) * e; bat.pos.z = pm.from[2].z + (to.z - pm.from[2].z) * e;
+        const at = batStep(pm, pm.t, pm.batWait);
+        bat.pos.x = at.x; bat.pos.z = at.z;
         const aim = pm.aim ?? c;
         bat.yaw = Math.atan2(aim.x - bat.pos.x, aim.z - bat.pos.z);
-        if (k >= 1 && bat.temp.anim !== 'shoulder') setAnim(bat, 'shoulder');
+        const gait = at.k > 0 && at.k < 1 ? 'shoulderwalk' : 'shoulder';
+        if (bat.temp.anim !== gait) setAnim(bat, gait);
       }
       // Both carriers turn to watch it get what it deserves.
       [a, b].forEach((r) => { r.yaw = angleTo(r, c); });
@@ -1742,6 +1805,28 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       if (t >= CUE.off) { pm.phase = 'off'; pm.t = 0; release(pm); }
       return;
     }
+  }
+  // The printer is down: where carrier i is t seconds later, stepping round it to watch.
+  function stepBack(pm, i, t) {
+    const k = Math.min(1, t / WATCH_S), side = i ? -1 : 1, ang = carryYaw(pm) + Math.PI / 2, from = pm.from[i];
+    const to = pm.watch?.[i] ?? { x: from.x + Math.sin(ang) * 0.45 * side, z: from.z + Math.cos(ang) * 0.45 * side };
+    return roundPrinter(from, to, pm.end, pm.clearR, k * k * (3 - 2 * k));
+  }
+  // And where the bat is, on its way to the swing spot after `wait` seconds.
+  function batStep(pm, t, wait) {
+    const k = Math.min(1, Math.max(0, (t - wait) / BAT_STEP_S)), e = k * k * (3 - 2 * k), from = pm.from[2], to = pm.swingSpot;
+    return { x: from.x + (to.x - from.x) * e, z: from.z + (to.z - from.z) * e, k };
+  }
+  // The wait that keeps the bat furthest from the carriers on that step, up to the room they need.
+  function batWait(pm) {
+    if (!pm.from[2]) return 0;
+    let best = 0, most = -1;
+    for (const wait of BAT_WAITS) {
+      let gap = BAT_APART;
+      for (let t = 0; t <= WATCH_S; t += 0.05) gap = Math.min(gap, gapTo(batStep(pm, t, wait), [stepBack(pm, 0, t), stepBack(pm, 1, t)]));
+      if (gap > most + 1e-3) { most = gap; best = wait; }
+    }
+    return best;
   }
   // Where the bat swings from: beside the printer as the camera sees it, so the swing shows in
   // profile over it, nothing stands in front, and it is clear of furniture, chairs and the carriers.
