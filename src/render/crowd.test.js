@@ -77,6 +77,25 @@ describe('crowd', () => {
     expect(Math.hypot(bodies[1].ox, bodies[1].oz)).toBeLessThan(0.03);
   });
 
+  it('says which side someone squeezes past on and where they come from, only while they pass', () => {
+    const crowd = createCrowd(), a = { id: 'a', x: -4, z: 0.05, give: 1, pace: 1.25 }, b = { id: 'b', x: 0, z: 0, give: 0.5, path: [] };
+    let most = 0;
+    for (let t = 0; t < 6; t += DT) {
+      a.x += 1.25 * (a.slow ?? 1) * DT; a.path = [{ x: 9, z: 0.05 }];
+      crowd.step([a, b], DT);
+      const turn = Math.hypot(b.tx, b.tz);
+      expect(a.tx + b.tx).toBeCloseTo(0);
+      expect(a.tz + b.tz).toBeCloseTo(0);
+      expect(Math.hypot(b.fx, b.fz)).toBeCloseTo(turn);
+      if (Math.abs(a.x) > 2) expect(turn).toBe(0);
+      if (turn < most) continue;
+      most = turn;
+      expect(b.fx).toBeLessThanOrEqual(0);                                       // it comes from the -x side
+      expect(Math.sign(b.tz)).toBe(Math.sign(turn && a.z + a.oz - b.z - b.oz));  // and goes by on this side
+    }
+    expect(most).toBeGreaterThan(0.8);
+  });
+
   it('leaves alone two whose routes turn away from each other first', () => {
     const crowd = createCrowd();
     const a = { id: 'a', x: -1, z: 0, give: 1, pace: 1.25, path: [{ x: -0.6, z: 0 }, { x: -0.6, z: 4 }] };
