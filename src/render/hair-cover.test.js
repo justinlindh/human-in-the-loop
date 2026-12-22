@@ -11,8 +11,9 @@ const HEAD_C = 0.22;          // the head's centre above the neck pivot (blender
 const NAPE_Y = HEAD_C - 0.11; // the lowest skull the hair covers at the back
 const BACK = -0.6;            // surface facing back at least this much (normal z; the face looks along +z)
 // Styles that cover the back of the head: short crop, bob, long, ponytail, side swoop, afro, space
-// buns, buzz cut, pigtails. Spiky, bun and curly leave an undercut; the mohawk a bare scalp.
-const COVERING = [0, 1, 2, 3, 7, 8, 9, 11, 12];
+// buns, buzz cut, pigtails, locs, rows, headscarf, fade, curly bob, long and wavy. Spiky, bun and
+// curly leave an undercut; the mohawk a bare scalp.
+const COVERING = [0, 1, 2, 3, 7, 8, 9, 11, 12, 13, 14, 15, 16, 18, 19];
 
 let template;
 beforeAll(async () => {

@@ -21,7 +21,7 @@
 .hitl .announce.era .erahead { padding: 1.2em 1.3em 1em; background: var(--ink); color: var(--cream); display: flex; flex-direction: column; gap: 0.3em; }
 .hitl .announce.era .erahead .kicker { color: var(--yellow); }
 .hitl .announce.era .erahead h2 { font-size: 2.3em; color: var(--cream); }
-.hitl .announce.era .erahead .year { font-family: 'JetBrains Mono', monospace; font-size: 0.9em; color: #cfc6d6; }
+.hitl .announce.era .erahead .year { font-family: var(--font-figures); font-size: 0.9em; color: #cfc6d6; }
 .hitl .announce.era .erabody { padding: 1em 1.3em 1.2em; display: flex; flex-direction: column; gap: 0.7em; }
 .hitl .announce.era.chatgbt .erahead { background: #2f5fd0; }
 .hitl .announce.era.agents .erahead { background: #0f7f79; }
@@ -35,7 +35,7 @@
 .hitl .goal.done .gbox { background: var(--green); display: grid; place-items: center; }
 .hitl .goal.done .gbox::after { content: '\2713'; color: #fff; font-size: 0.7em; font-weight: 700; }
 .hitl .goal.done b { text-decoration: line-through; text-decoration-thickness: 0.1em; color: var(--ink-soft); }
-.hitl .goal .gwk { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.8em; color: var(--ink-soft); white-space: nowrap; }
+.hitl .goal .gwk { margin-left: auto; font-family: var(--font-figures); font-size: 0.85em; color: var(--ink-soft); white-space: nowrap; }
 .hitl .tray-card.goals { cursor: pointer; }
 .hitl .retirecard { display: flex; align-items: center; gap: 0.9em; flex-wrap: wrap; background: #fff4dc; border-color: var(--ink); margin-bottom: 0.8em; }
 .hitl .retirecard .big { font-size: 1.25em; }

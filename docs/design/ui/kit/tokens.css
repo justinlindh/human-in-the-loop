@@ -1,6 +1,6 @@
 /* The kit's values. tokens.json holds the same ones, and so do the variables in boards/kit.figcraft: change all three together.
-   Set these only on the new interface's own element. Some names (--ink, --ink-soft, --line, --good) are also used by the
-   game's base styles, so on a shared element they would recolour the old interface. */
+   The game's copy is src/ui/styles/00-tokens.css: the same values, set on the whole interface and again on the new
+   screen's element (.hitl .nx), whose size, quality and era overrides live there. */
 .hitl {
   --font-words: 'Baloo 2', system-ui, sans-serif;
   --font-figures: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;

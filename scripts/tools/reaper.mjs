@@ -49,7 +49,7 @@ process.stdin.on('close', async () => {
     if (!trees.length) return;
     let all = [];
     try {
-      all = execFileSync('ps', ['-eo', 'pid=,ppid=,pgid=,args='], { encoding: 'utf8' }).split('\n')
+      all = execFileSync('ps', ['-eo', 'pid=,ppid=,pgid=,args='], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n')
         .map((l) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], ppid: +m[2], pgid: +m[3], args: m[4] }));
     } catch { return; }
     // Walked afresh each time: a process found before may have started another since.

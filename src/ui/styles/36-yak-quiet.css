@@ -9,5 +9,3 @@
 /* Settings choices keep their full labels; the hint beside them wraps instead. */
 .hitl .settings .setrow > .seg { flex-shrink: 0; }
 .hitl .settings .segb { white-space: nowrap; }
-/* Bold Fredoka kerns a space before V, W or Y down to almost nothing ("Parisa Volkov"). */
-.hitl .msg .who { word-spacing: 0.14em; }

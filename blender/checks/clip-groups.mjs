@@ -1,6 +1,6 @@
 // Which clip groups run where, so a group can never be skipped without a word (used by clip.mjs and
 // scripts/studio/clip.mjs).
-import { OWN_PAGES, ERA_SEATS } from './clip-pages.js';
+import { OWN_PAGES, ERA_SEATS, CUTAWAYS } from './clip-pages.js';
 
 // Each group of checks and the names of its cases (the fixed part; desk, head and use cases add ids).
 export const GROUPS = {
@@ -9,8 +9,8 @@ export const GROUPS = {
   seats: ['desks:all-seated', 'desk:', 'head:'],
   perks: ['couch:sit', 'couch:nap', 'beanbag:sprawl', 'napPod:lie', 'arcade:stool', 'library:armchair'],
   dance: ['dance:motivational_polka', 'dance:corporate_synthwave', 'dance:aggressive_bossa_nova', 'dance:sad_lofi', 'dance:trackLength'],
-  walk: ['walk:dropOnWalk', 'walk:dropOnStand', 'walk:walkers'],
-  props: ['prop:dropOnWalk', 'prop:dropOnStand', 'moment:pizza', 'prop:groupOnMovedTable', 'moment:hammer', 'moment:letter', 'moment:printer', 'moment:visitor:flinch', 'moment:visitor:explain', 'moment:behind-card', 'moment:prompt-stage', 'prop:stageStaff', 'prop:pivotBoard', 'moment:letter-claim', 'moment:letter-lifecycle', 'moment:cooler'],
+  walk: ['walk:dropOnWalk', 'walk:dropOnStand', 'walk:walkers', 'walk:chat-from-chair', 'walk:chat-stroll'],
+  props: ['prop:dropOnWalk', 'prop:dropOnStand', 'moment:pizza', 'prop:groupOnMovedTable', 'moment:hammer', 'moment:letter', 'moment:printer', 'moment:visitor:flinch', 'moment:visitor:explain', 'moment:behind-card', 'moment:prompt-stage', 'prop:stageStaff', 'prop:pivotBoard', 'moment:letter-claim', 'moment:letter-lifecycle', 'moment:letter-wall', 'moment:cooler'],
   y2k: ['moment:y2k', 'prop:y2k-printer-isolation'],
   pairs: ['pairs:floor'],
   use: ['use:espresso', 'use:water_cooler', 'use:plant_wall', 'use:bookshelf'],
@@ -20,6 +20,7 @@ export const GROUPS = {
   celebrations: ['moment:growth', 'moment:company_party', 'moment:deal', 'moment:click', 'moment:ai_interview', 'moment:game', 'moment:farewell', 'moment:fired'],
   respond: ['moment:respond:rack', 'moment:respond:desk'],
   control: ['control:head-through-slab'],
+  ...Object.fromEntries(CUTAWAYS.map(([id]) => [`cutaway-${id}`, [`${id}:cutaway:`]])),
   // The seated checks in each founded era's office.
   ...Object.fromEntries(ERA_SEATS.map(([era]) => [`era-${era}`, [`era:${era}:`]])),
 };

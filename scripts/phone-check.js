@@ -104,7 +104,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit', 'next'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -370,7 +370,93 @@ const spills = (page, sel) => page.evaluate((selector) => {
 
 const FIT_SIZES = [[1000, 700], [1100, 700], [1280, 720], [1440, 900], [1600, 900], [1920, 1080]];
 
+// Which of the elements matching `sel` a finger can't reach: something else is on top of the middle of
+// it, or it is off the screen. An element inside a scrolling box is scrolled into view first.
+const outOfReach = (page, sel) => page.evaluate((selector) => {
+  const shown = [...document.querySelectorAll(selector)].filter((e) => e.getBoundingClientRect().width > 0);
+  const lost = shown.filter((e) => {
+    e.scrollIntoView({ block: 'nearest' });
+    const r = e.getBoundingClientRect();
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !top || !e.contains(top);
+  }).map((e) => (e.textContent || e.getAttribute('aria-label') || e.className).trim().slice(0, 20));
+  return { found: shown.length, lost };
+}, sel);
+
 const CHECKS = {
+  // The new interface (?ui=next) with the longest HUD: what a player taps during an outage and on a
+  // question can be reached, and nothing in the top bar spills or is covered.
+  async next({ page, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); }));
+    const reach = async (what, sel, min = 1) => {
+      const { found, lost } = await outOfReach(page, sel);
+      if (found < min) fails.push(`${what}: ${found} on screen, wanted ${min}`);
+      if (lost.length) fails.push(`${what} out of reach: ${lost.join(', ')}`);
+    };
+    const bar = async (when) => {
+      const { out } = await spills(page, '.nx-top > :not(.nx-calendar)');
+      for (const o of out) fails.push(`${when}, top bar: ${o}`);
+      const under = await page.evaluate(() => {
+        const a = document.querySelector('.nx-top').getBoundingClientRect(), b = document.querySelector('.nx-keys').getBoundingClientRect();
+        return b.width > 0 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      });
+      if (under) fails.push(`${when}: the keys cover the top bar`);
+    };
+    await longHud(page);
+    await wait(page, 800);
+    await clearCards(page);
+    await page.evaluate(async () => {
+      const { startOutage } = await import('/src/sim/incidents.js');
+      const s = window.__HITL.state;
+      startOutage({ state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: () => {} },
+        { productId: s.products[s.products.length - 1].id, kind: 'outage', severity: 3, cause: 'A bad deploy took the database down.' });
+    });
+    await wait(page, 1500);
+    // The outage can bring a question with it, which would cover what is measured first.
+    await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.asks = []; });
+    await wait(page, 800);
+    await shot('next-outage');
+    await bar('outage');
+    await reach('menu', '.nx-item', 4);
+    await reach('keys', '.nx-keys .nx-btn', 3);
+    await reach('needs list', '.nx-needhead');
+    await reach('outage card', '.inccard .incfoot button');
+    await reach('menu after the card', '.nx-item', 4);
+    // With the card tucked away, the list's own buttons are the way to the outage, with a line in the chat.
+    await page.evaluate(() => {
+      window.__HITL.emit([{ type: 'chat', id: 'phone-check-line', channel: 'incidents', from: '@pagerbot', text: 'Still down. Customers have started a group chat about it, and they sound organised.' }]);
+      // The clock may be stopped, so let the chat deliver by hand.
+      for (let i = 0; i < 20; i++) window.__HITL.yakStep(1);
+      for (const b of document.querySelectorAll('.inccard .incfoot button')) if (b.textContent === 'Hide') b.click();
+      if (!document.querySelector('.nx-needs .nx-acts')) document.querySelector('.nx-needhead')?.click();
+    });
+    await wait(page, 800);
+    await shot('next-needs');
+    await reach('needs list buttons', '.nx-needs .nx-acts .nx-btn');
+    const asked = await page.evaluate(async () => {
+      const { raiseDecision } = await import('/src/sim/events.js');
+      const s = window.__HITL.state;
+      s.pendingDecision = null;
+      const ctx = { state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: () => {} };
+      for (const id of ['mission_statement', 'four_day_week', 'big_customer_threat']) {
+        try { if (raiseDecision(ctx, id, null, { asked: true, quiet: true })) return true; } catch { /* not for this company */ }
+      }
+      return false;
+    });
+    if (!asked) fails.push('no question could be raised');
+    await wait(page, 1500);
+    await shot('next-question');
+    await bar('question');
+    await reach('choices', '.nx-card .nx-choice', 2);
+    return { fails };
+  },
+
   async fit({ page, shot }) {
     const fails = [];
     const measure = async (what, sel) => {
@@ -386,6 +472,29 @@ const CHECKS = {
     await longHud(page);
     await wait(page, 800);
     await measure('hud', '.topbar > .chip');
+    // With a build, an outage and the goals all going, the left column shows whole and Yak sits below it.
+    await page.evaluate(async () => {
+      const { startOutage } = await import('/src/sim/incidents.js');
+      const s = window.__HITL.state;
+      window.__HITL.dispatch({ type: 'startProject', kind: 'new', name: 'Chartster', category: 'email', angle: 'boxed', model: null, size: 'small' });
+      startOutage({ state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: () => {} },
+        { productId: s.products[s.products.length - 1].id, kind: 'outage', severity: 3, cause: 'A bad deploy took the database down.' });
+      s.pendingDecision = null;
+      s.asks = [];
+    });
+    for (const [width, height] of [[1024, 640], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      await wait(page, 800);
+      const left = await page.evaluate(() => {
+        const t = document.querySelector('.tray');
+        return { cards: t.querySelectorAll('.tray-card').length, goals: !!t.querySelector('.goals'), alert: !!t.querySelector('.alert'),
+          hidden: t.scrollHeight - t.clientHeight, under: t.getBoundingClientRect().bottom - document.querySelector('.bottom > .chat').getBoundingClientRect().top };
+      });
+      await shot(`fit-left-${width}`);
+      if (!left.goals || !left.alert || left.cards < 3) fails.push(`left column at ${width}x${height}: wanted a build, an outage and goals, found ${left.cards} cards`);
+      if (left.hidden > 1) fails.push(`left column at ${width}x${height}: ${left.hidden} px scrolled out of sight`);
+      if (left.under > 1) fails.push(`left column at ${width}x${height}: ${Math.round(left.under)} px under Yak`);
+    }
     await page.evaluate(async () => (await import('/src/save/save.js')).saveGame(window.__HITL.state, localStorage));
     const url = new URL(page.url());
     url.searchParams.set('title', '1');

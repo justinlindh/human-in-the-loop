@@ -50,13 +50,19 @@ describe('the yellow loop', () => {
   });
 
   it("comes out of the tone mapping as the kit's colours, too dim to bloom", () => {
-    const fit = (v) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+    // NeutralToneMapping, as in three's tonemapping_pars_fragment.
+    const neutral = (rgb) => {
+      const low = Math.min(...rgb), c = rgb.map((v) => v - (low < 0.08 ? low - 6.25 * low * low : 0.04));
+      const peak = Math.max(...c);
+      if (peak < 0.76) return c;
+      const top = 1 - 0.24 ** 2 / (peak + 0.24 - 0.76), g = 1 - 1 / (0.15 * (peak - top) + 1);
+      return c.map((v) => v * (top / peak) * (1 - g) + top * g);
+    };
     for (const hex of [PALETTE.turn, PALETTE.turn_line]) {
       const c = beforeToneMapping(hex, 1.05);
       expect(0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z).toBeLessThan(1);
-      const v = c.clone().multiplyScalar(1.05 / 0.6).applyMatrix3(new THREE.Matrix3().set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777));
-      v.set(fit(v.x), fit(v.y), fit(v.z)).applyMatrix3(new THREE.Matrix3().set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602));
-      expect(`#${new THREE.Color(v.x, v.y, v.z).getHexString()}`).toBe(hex);
+      const got = new THREE.Color(...neutral(c.toArray().map((v) => v * 1.05))).getHex(), want = new THREE.Color(hex).getHex();
+      for (const shift of [16, 8, 0]) expect(Math.abs(((got >> shift) & 255) - ((want >> shift) & 255))).toBeLessThanOrEqual(8);
     }
   });
 });

@@ -839,3 +839,18 @@ describe('audio director', () => {
   });
 });
 
+describe('moulded button presses', () => {
+  it('gives the ordinary and the main button their own delivered sounds', () => {
+    const d = createDirector();
+    expect(d.cue('press', 1).map((c) => [c.cue, c.file, c.bus])).toEqual([['ui.press', 'ui/press', 'ui']]);
+    expect(d.cue('pressMain', 2).map((c) => [c.cue, c.file, c.bus])).toEqual([['ui.press_main', 'ui/press_main', 'ui']]);
+    for (const id of ['ui/press', 'ui/press_main']) expect(ASSETS.ui[id.slice(3)].file).toBe(`${id}.ogg`);
+  });
+  it('keeps the player\'s own presses through a staged moment', () => {
+    const d = createDirector();
+    d.moment({ key: 'printer_jam', phase: 'start', id: 'm1' }, 1);
+    expect(d.cue('press', 2)).toHaveLength(1);
+    expect(d.cue('pressMain', 3)).toHaveLength(1);
+  });
+});
+

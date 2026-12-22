@@ -10,7 +10,7 @@ set -euo pipefail
 IN=${1:?captures dir}; OUT=${2:?output mp4}
 source "$(dirname "$0")/kit.sh"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-kit_trim "$IN/share-printer.mp4" "$TMP/body.mp4" 1.2 26.6 1280:720:640:140
+kit_trim "$IN/share-printer.mp4" "$TMP/body.mp4" 1.2 41.8 1280:720:640:140
 kit_lower "$TMP/body.mp4" "$TMP/titled.mp4" "PC LOAD LETTER" 0.3 2.6
 kit_end "$TMP/end.mp4" humanintheloopgame.com 2.5
 kit_xfade "$OUT" 0.4 "$TMP/titled.mp4" "$TMP/end.mp4"

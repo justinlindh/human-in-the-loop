@@ -327,6 +327,86 @@ function furnitureOf(R, skip = new Set()) {
   return out;
 }
 
+// Nothing stays in mid-air when the camera turns and a near wall is cut away. The office is hung with
+// everything there is: the era's pieces, wall props, the rival's dartboard, and a wall board on every
+// wall. In each of the four views, whatever is up high against a cut-away wall and has nothing under it
+// fails; what hangs on the walls still standing has to show.
+export async function runCutawayChecks(R, S) {
+  const results = [], L = () => R.office.current.L;
+  const step = (n) => { for (let i = 0; i < n; i++) { R.sync(S); R.render(1 / 30, { draw: false }); } };
+  const { footprint, placedTransform } = await import('./layout.js');
+  const WALLS = { x: [-1, 0], z: [0, -1], px: [1, 0], pz: [0, 1] };
+  S.rival = { name: 'Mockly', status: 'active', logoColor: '#4f8cff' };
+  S.pendingDecision = null;
+  S.office.props = ['photo_lake', 'war_skull', 'mug_typo'].map((prop, i) => ({ id: `hung_${i}`, prop, x: i % 2 ? 0 : 3, y: i % 2 ? 3 : 0, since: S.week, until: { weeks: 99 } }));
+  step(1);
+  const grid = L().grid, boards = {};
+  S.office.placed = S.office.placed.filter((p) => p.itemId === 'desk').slice(0, 2);
+  for (const rot of [0, 1, 2, 3]) {
+    // Against the wall behind it, at the far end of it.
+    const f = footprint('whiteboard_wall', rot), back = placedTransform(L(), { itemId: 'whiteboard_wall', x: 0, y: 0, rot }).rotY;
+    const key = Object.keys(WALLS).find((k) => -Math.sin(back) * WALLS[k][0] - Math.cos(back) * WALLS[k][1] > 0.5);
+    const x = key === 'x' ? 0 : key === 'px' ? grid.w - f.w : grid.w - f.w - 1, y = key === 'z' ? 0 : key === 'pz' ? grid.h - f.h : grid.h - f.h - 1;
+    boards[key] = `hung_board_${key}`;
+    S.office.placed.push({ id: boards[key], itemId: 'whiteboard_wall', level: rot % 2 ? 3 : 2, x, y, rot });
+  }
+  S.office.placed.push({ id: 'standing_board', itemId: 'whiteboard', level: 1, x: 4, y: 4, rot: 0 });
+  step(90);
+
+  const box = new THREE.Box3();
+  const shown = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+  // High things within reach of a wall, by wall: [name, ...]; `drawnByBatch` meshes show through the batch.
+  const highBy = () => {
+    const cur = R.office.current, out = { x: [], z: [], px: [], pz: [] };
+    cur.root.updateMatrixWorld(true);
+    const skip = new Set([cur.furniture, cur.ceiling, ...Object.values(cur.walls)]);
+    const boardIds = new Set(Object.values(boards));
+    // A thing whose lowest part is near the floor stands on it (a column, the water heater). The era's
+    // group also holds the low bands, so its pieces count one by one.
+    const stands = (o) => o.name !== 'era' && box.setFromObject(o).min.y < 0.5;
+    const visit = (o) => {
+      if (!o.visible && !o.userData.drawnByBatch) return;
+      if (o.isMesh && o.geometry?.attributes?.position) {
+        box.setFromObject(o);
+        // How far its face toward the room is from each wall: it hangs on the nearest.
+        const reach = (k) => { const [ox, oz] = WALLS[k], half = (ox ? L().W : L().D) / 2; return ox + oz > 0 ? half - (ox ? box.min.x : box.min.z) : half + (ox ? box.max.x : box.max.z); };
+        if (!box.isEmpty() && box.min.y > 1.02) {
+          const k = Object.keys(WALLS).reduce((a, b) => (reach(b) < reach(a) ? b : a));
+          if (reach(k) < 0.5) out[k].push(`${o.name || o.parent?.name || o.type}/${[].concat(o.material)[0]?.name ?? ''}@${box.min.toArray().map((v) => v.toFixed(1))}`);
+        }
+      }
+      for (const c of o.children) visit(c);
+    };
+    for (const c of cur.root.children) if (!skip.has(c) && !stands(c)) visit(c);
+    for (const e of R.office.placed.values()) if (boardIds.has(e.id) && shown(e.obj)) out[e.id.slice('hung_board_'.length)].push(e.id);
+    return out;
+  };
+  for (let turn = 0; turn < 4; turn++) {
+    const cur = R.office.current, high = highBy();
+    const down = Object.keys(WALLS).filter((k) => !cur.walls[k].visible), up = Object.keys(WALLS).filter((k) => cur.walls[k].visible);
+    const floating = down.flatMap((k) => high[k].map((n) => `${k}:${n}`));
+    // The two decorated walls carry several things each, the others only their board.
+    const missing = up.filter((k) => high[k].length < (k === 'x' || k === 'z' ? 2 : 1));
+    const standing = shown(R.office.placed.get('standing_board').obj);
+    results.push({ name: `cutaway:view-${turn}`, pass: down.length === 2 && !floating.length && !missing.length && standing, down, floating, missing, standing, hangs: Object.fromEntries(up.map((k) => [k, high[k].length])) });
+    if (turn === 2) {
+      // Build mode brings the boards back to be found; without it a click where one hangs misses it.
+      const id = boards[down[0]], e = R.office.placed.get(id);
+      R.setBuildMode({ select: true }); step(3);
+      const inBuild = shown(e.obj), at = R.screenRectOf({ kind: 'item', id });
+      R.setBuildMode(null); step(3);
+      const hit = at ? R.pick(at.left + at.width / 2, at.top + at.height / 2) : null;
+      results.push({ name: 'cutaway:build-mode', pass: inBuild && !shown(e.obj) && !!hit && hit.id !== id, inBuild, hidden: !shown(e.obj), clicked: hit?.id ?? null });
+      R.firstPerson.walk(); step(3);
+      const all = highBy(), gone = Object.keys(WALLS).filter((k) => !all[k].length);
+      R.firstPerson.exit(); step(3);
+      results.push({ name: 'cutaway:first-person', pass: !gone.length, gone });
+    }
+    R.rotateView(1); step(60);
+  }
+  return results;
+}
+
 export async function runWalkChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   const step = (n = 1) => { for (let i = 0; i < n; i++) { R.sync(S); R.advance(dt); } };
@@ -418,6 +498,41 @@ export async function runWalkChecks(R, S, { dt = 1 / 30 } = {}) {
     }
     R.perks.hold = true;
     results.push({ name: 'walk:walkers', pass: worst < 0.01 && samples > 20, worstInsidePct: +(100 * worst).toFixed(2), worstWho, worstAt, samples });
+  }
+
+  // 4. Opening a chat: from a chair the line is said sitting down, however close the next one is. On
+  //    their feet, with open floor between, someone still strolls over.
+  {
+    const say = (id, from, to) => R.handleEvents([{ type: 'say', id, week: S.week, staffId: from, toId: to, text: 'The label said Dimitry. Very clearly.' }], S);
+    S.staff = S.staff.filter((p) => p.mood === 'ok' && p.assignment?.type !== 'hardProblem').slice(0, 2);
+    const [a, b] = S.staff.map((p) => p.id);
+    // Facing away, facing the camera, and along the back wall as a new company's desks stand, where the
+    // hop from chair to chair is short.
+    for (const [rot, y] of [[0, 5], [2, 5], [2, 0]]) {
+      S.office.placed = [5, 7].map((x, i) => ({ id: `chat_${rot}_${y}_${i}`, itemId: 'desk', level: 1, x, y, rot }));
+      // One direction leaves the chair on the open side and the other round the desk. Each waits long
+      // enough for the desks to fill and the speech budget to let the next line through.
+      for (const [way, from, to] of [['there', a, b], ['back', b, a]]) {
+        step(900);
+        const apart = charOf(R.scene, a).position.distanceTo(charOf(R.scene, b).position), sat = R.isSeated(a) && R.isSeated(b);
+        say(`chat-${rot}-${y}-${way}`, from, to);
+        let up = 0, spoke = false;
+        for (let i = 0; i < 90; i++) { step(1); if (!R.isSeated(a) || !R.isSeated(b)) up++; spoke ||= R.isSpeaking(from); }
+        results.push({ name: `walk:chat-from-chair:${rot}-${y}-${way}`, pass: sat && up === 0 && spoke, sat, framesUp: up, spoke, seatsApart: +apart.toFixed(2) });
+      }
+    }
+    S.office.placed = [];
+    step(900);
+    const at = charOf(R.scene, b).position.clone(), far = 2.05;
+    // On a side of the speaker with nothing in between.
+    const nav = R.office.nav();
+    const [sx, sz] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([x, z]) => [0.35, 0.7, 1.05, 1.4, 1.75, 2.05].every((k) => !nav.isBlocked(at.x + x * k, at.z + z * k, 0.3)));
+    R.standAt(a, at.x + sx * far, at.z + sz * far);
+    step(2);
+    say('chat-open', b, a);
+    let near = Infinity, spoke = false;
+    for (let i = 0; i < 120; i++) { step(1); near = Math.min(near, charOf(R.scene, a).position.distanceTo(charOf(R.scene, b).position)); spoke ||= R.isSpeaking(b); }
+    results.push({ name: 'walk:chat-stroll', pass: near < 1.3 && spoke, cameWithin: +near.toFixed(2), startedAt: far, spoke });
   }
   return results;
 }
@@ -1316,8 +1431,60 @@ export async function runPropChecks(R, S, { dt = 1 / 30 } = {}) {
     results.push({ name: 'moment:letter-lifecycle', pass: Object.values(lifecycle).every((c) => c.pass), ...lifecycle });
     R.moments.full = false;
   }
+  await letterAtWalls(R, S, results);
   R.perks.hold = false;
   return results;
+}
+
+// A letter at a desk with a wall close behind its chair: along the side wall, along the back wall, and
+// in the corner between them. Its sitter gets into the seat in the first place, reads the letter and sits
+// down again; they and the chair stay out of the walls and they stay clear of all furniture.
+//   seatOff:   metres from the seat once everyone has settled
+//   sheetPct:  share of the letter in hand that is inside their desk or what stands on it
+//   chairWall: how far into a wall the chair gets (its star base may touch the skirting)
+//   bodyWall:  how far into a wall the reader gets
+async function letterAtWalls(R, S, results) {
+  const LAYOUTS = { side: [1, [[0, 5], [0, 3], [0, 7]]], back: [2, [[6, 0], [3, 0], [9, 0]]], corner: [1, [[0, 0], [0, 3]]] };
+  const frame = (n) => { for (let i = 0; i < n; i++) { R.sync(S); R.render(1 / 30); } };
+  const keep = { placed: S.office.placed, staff: S.staff, props: S.office.props };
+  const cases = {}, box = new THREE.Box3();
+  R.moments.full = true;
+  for (const [name, [rot, spots]] of Object.entries(LAYOUTS)) {
+    S.office.placed = spots.map(([x, y], i) => ({ id: `wall_${name}_${i}`, itemId: 'desk', level: 1, x, y, rot }));
+    S.staff = keep.staff.filter((p) => p.mood !== 'away' && p.assignment?.type !== 'hardProblem').slice(0, spots.length);
+    S.office.props = [];
+    frame(30 * 30);
+    const id = `wall_${name}_0`, e = R.office.placed.get(id), who = S.staff.find((p) => R.perks.peek(p.id)?.seat === id);
+    if (!who) { cases[name] = { id: null, pass: false }; continue; }
+    const root = charOf(R.scene, who.id), seat = e.desk.seat, L = R.office.current.L, outside = (b) => Math.max(0, -L.W / 2 - b.min.x, -L.D / 2 - b.min.z);
+    const seatOff = Math.hypot(root.position.x - seat.x, root.position.z - seat.z);
+    who.deskId = id;       // where the envelope goes
+    S.office.props = [{ id: 'letter_prop', prop: 'envelope', anchor: 'subjectDesk', staffId: who.id, x: e.x, y: e.y, since: S.week, until: { weeks: 2 } }];
+    let read = false, back = false, inside = 0, worst = null, sheet = 0, chairWall = 0, bodyWall = 0;
+    for (let i = 0; i < 30 * 25 && !back; i++) {
+      frame(1);
+      const temp = R.walkOf(who.id)?.temp, up = temp?.moment === 'letter', chair = R.office.placed.get(id).chair;
+      if (chair) chairWall = Math.max(chairWall, outside(box.setFromObject(chair)));
+      if (!up) { back = read && R.isSeated(who.id); continue; }
+      if (R.moments.staging(who.id)?.beat === 'read') { read = true; S.office.props = []; }
+      const body = new THREE.Box3().setFromPoints(vertices(root, 8, (o) => shown(o, root)));
+      bodyWall = Math.max(bodyWall, outside(body));
+      const held = R.moments.staging(who.id)?.held;
+      if (held) { const pts = vertices(held, 1); sheet = Math.max(sheet, insideCount(pts, meshes(R.office.placed.get(id).obj)) / pts.length, exact?.(held, meshes(R.office.placed.get(id).obj), () => true) ?? 0); }
+      if (R.isSeated(who.id)) continue;
+      for (const p of R.office.placed.values()) for (const m of meshes(p.obj)) {
+        const v = bodyInside(root, [m], false);
+        if (v > inside) { inside = v; worst = `${p.id} ${m.material.name}`; }
+      }
+    }
+    delete who.deskId;
+    cases[name] = { id: who.id, pass: seatOff < 0.1 && read && back && inside < 0.01 && sheet < 0.01 && chairWall < 0.03 && bodyWall < 0.03, seatOff: +seatOff.toFixed(2), read, back, insidePct: +(100 * inside).toFixed(2), worst, sheetPct: +(100 * sheet).toFixed(2), chairWall: +chairWall.toFixed(2), bodyWall: +bodyWall.toFixed(2) };
+  }
+  results.push({ name: 'moment:letter-wall', pass: Object.values(cases).every((c) => c.pass), ...cases });
+  Object.assign(S.office, { placed: keep.placed, props: keep.props });
+  S.staff = keep.staff;
+  R.moments.full = false;
+  frame(30);
 }
 
 // Pair perks in a small office: a foosball table on a free tile with room round it. The start rules

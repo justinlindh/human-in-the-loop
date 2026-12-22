@@ -1,6 +1,5 @@
 // The new interface (?ui=next): the ordinary week and a question. It mounts in its own element beside
 // today's interface, hides the parts it replaces, and opens today's panels for everything else.
-import './tokens.css';
 import './next.css';
 import { h, setText, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
@@ -216,9 +215,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const low = size === 'phone' ? [top] : [top, time];
       const under = Math.round(Math.max(...low.map((el) => el.offsetTop + el.offsetHeight)));
       if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
-      // A phone's outage card hangs below the keys and the head of the needs list.
+      // A phone's outage card hangs below the head of the needs list, or else below the keys. Sideways it
+      // stands beside the keys, so with no list it starts under the bar.
       const head = needs.hidden ? null : needs.firstElementChild;
-      const clear = head ? needs.offsetTop + head.offsetHeight + 8 : time.offsetTop + time.offsetHeight;
+      const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight;
+      const clear = head ? needs.offsetTop + head.offsetHeight + 8 : bare;
       if (size === 'phone' && clear !== phoneClear) { phoneClear = clear; layer.style.setProperty('--nx-clear', `${clear}px`); }
     }
     if (!more.hidden) {

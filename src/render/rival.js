@@ -217,6 +217,7 @@ function trophyShelf(L, e, { rival, packs, top }) {
     g.add(mesh(new THREE.BoxGeometry(SHELF.w, 0.035, SHELF.d), mat('wood_walnut'), 0, -0.018, SHELF.d / 2));
     for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.025, 0.12, 0.12), mat('metal_dark'), sx * (SHELF.w / 2 - 0.12), -0.09, 0.07));
     depth = SHELF.d / 2;
+    g.userData.hangs = wall;
   }
   g.position.set(onWall ? back.x - bx * 0.06 : x, y, onWall ? back.z - bz * 0.06 : z);
   g.rotation.y = rotY;

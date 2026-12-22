@@ -65,8 +65,8 @@ export const PLAY = ({ weeks, bot = 'balanced', until = 'false', keepDecision = 
 // A bare frame for the reel: the side overlays (top bar, tray, Yak, menu, toasts) hidden, so the
 // office and the beat fill the frame; the decision card and the moment caption stay. YAK brings Yak
 // back, at the right where the reel's crop keeps it, for a beat whose payoff is a message.
-export const BARE = `(() => { const st = document.createElement('style'); st.id = 'reel-bare'; st.textContent = '#ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .camrot, #ui .camhint { display: none !important; }'; document.head.append(st); })()`;
-const YAK = `(() => { const st = document.getElementById('reel-bare'); if (st) st.textContent = '#ui .topbar, #ui .tray, #ui .menu, #ui .toasts { display: none !important; } #ui .chat.yak { position: fixed !important; left: auto !important; right: 24px !important; top: 300px !important; bottom: auto !important; width: 380px !important; }'; })()`;
+export const BARE = `(() => { const st = document.createElement('style'); st.id = 'reel-bare'; st.textContent = '#ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .camrot, #ui .camhint, #ui .fp-walk { display: none !important; }'; document.head.append(st); })()`;
+const YAK = `(() => { const st = document.getElementById('reel-bare'); if (st) st.textContent = '#ui .topbar, #ui .tray, #ui .menu, #ui .toasts, #ui .fp-walk { display: none !important; } #ui .chat.yak { position: fixed !important; left: auto !important; right: 24px !important; top: 300px !important; bottom: auto !important; width: 380px !important; }'; })()`;
 // Unlock and tip cards that queue up during a fast-forward, closed the way a player would ("Later",
 // "Got it"), so the nod's decision card is what shows.
 export const CLEAR_CARDS = `(() => { for (let i = 0; i < 8; i++) { const b = [...document.querySelectorAll('button')].find((x) => x.getClientRects().length && ['Later', 'Got it', 'Next', 'Onward', 'Nice!'].includes(x.textContent.trim())); if (!b) break; b.click(); } })()`;
@@ -180,7 +180,7 @@ export const PRE_UNTIL = ({ weeks, hit, bot = 'allHumans', prep = '', after = ''
 export const PRE_DECISION = (eventId, weeks, cond = 'true') => PRE_UNTIL({ weeks, hit: `(c) => c.pendingDecision?.eventId === '${eventId}' && (${cond})` });
 // The side overlays hidden (top bar, tray, bottom bar, toasts, tray toggle), Yak included; cards and
 // captions stay. The style element's id is 'clean-shot', for a shot that hides more.
-export const CLEAN = `(() => { const st = document.createElement('style'); st.id = 'clean-shot'; st.textContent = '#ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .tray-toggle, #ui .camrot, #ui .camhint { display: none !important; }'; document.head.append(st); })()`;
+export const CLEAN = `(() => { const st = document.createElement('style'); st.id = 'clean-shot'; st.textContent = '#ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .tray-toggle, #ui .camrot, #ui .camhint, #ui .fp-walk { display: none !important; }'; document.head.append(st); })()`;
 // Only the office: every overlay is invisible but still laid out, so the cards a fast-forward queues
 // can still be closed (a paused game would freeze the shot).
 export const STAGE_ONLY = `(() => { const st = document.createElement('style'); st.textContent = '#ui > * { visibility: hidden !important; }'; document.head.append(st); })()`;
@@ -564,27 +564,27 @@ export const ITEMS = [
   // up a second into the clip. The moment camera follows staged moments; props get a close focus.
   {
     // The shareable printer clip: the nods-printer beat with the card held about 6 s before the choice.
-    id: 'share-printer', group: 'share', title: 'PC LOAD LETTER (shareable)', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor --choice 0', pre: true, seconds: 31, warmup: 6.5,
+    id: 'share-printer', group: 'share', title: 'PC LOAD LETTER (shareable)', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor --choice 0', pre: true, seconds: 43, warmup: 6.5,
     setup: `(() => { ${BARE}; })()`,
     actions: [
       { at: 0, js: MARK_MOMENTS }, ...[0, 0.5, 1, 1.5].map((at) => ({ at, js: CLEAR_CARDS })),
-      ...NODS_FOLLOW(['printer_jammed'], 2.4, 0, 31),
+      ...NODS_FOLLOW(['printer_jammed'], 2.4, 0, 43),
       { at: 7, js: KEY('1', 'Digit1') },
       ...DISMISS_AT([7.5, 8, 9], { escape: false }),
-      ...CAMLOG(31),
+      ...CAMLOG(43),
     ],
-    screenshots: [4, 17, 23, 28.5],
+    screenshots: [4, 25, 35, 41],
   },
   {
-    id: 'nods-printer', group: 'nods', title: 'PC LOAD LETTER: the printer taken out back', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor --choice 0', pre: true, seconds: 25, warmup: 6.5,
+    id: 'nods-printer', group: 'nods', title: 'PC LOAD LETTER: the printer taken out back', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor --choice 0', pre: true, seconds: 39, warmup: 6.5,
     setup: `(() => { ${BARE}; })()`,
-    actions: [...CAMLOG(25), 
+    actions: [...CAMLOG(39),
       { at: 0, js: MARK_MOMENTS }, ...[0, 0.5, 1, 1.5].map((at) => ({ at, js: CLEAR_CARDS })),
-      ...NODS_FOLLOW(['printer_jammed'], 2.4, 0, 25),
+      ...NODS_FOLLOW(['printer_jammed'], 2.4, 0, 39),
       { at: 3.5, js: KEY('1', 'Digit1') },
       ...DISMISS_AT([4, 4.5, 5.5], { escape: false }),
     ],
-    screenshots: [2, 14, 20],
+    screenshots: [2, 22, 32, 37],
   },
   {
     id: 'nods-stapler', group: 'nods', title: 'The red stapler, and the lost and found', query: 'seed=1&speed=1', moment: 'the_stapler', pre: true, seconds: 14.5, warmup: 6.5,
