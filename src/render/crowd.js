@@ -21,7 +21,8 @@ const SLOW_RATE = 3;             // how fast that share changes, per second
 const KEEP = 3;                  // how fast a push fades once it is not needed, per second
 const PASSES = 6;
 const SIDE_HOLD_S = 0.8;         // a pair keeps the side it chose for this long after parting
-const HEAD_ON = -0.5;            // two walkers whose headings' cosine is under this are meeting head-on
+const SIDE_TURN_M = 0.08;       // unless they would miss by this much on the other side
+const HEAD_ON = -0.5;           // two walkers whose headings' cosine is under this are meeting head-on
 const VEL_S = 0.12;             // smoothing of the measured velocities
 const JUMP_M = 0.6;              // a longer move than this in one frame is a placement, not a walk
 
@@ -72,6 +73,9 @@ export function createCrowd({ isBlocked = () => false } = {}) {
     // side they would already pass on.
     const facing = a.s.ux * b.s.ux + a.s.uz * b.s.uz < HEAD_ON * Math.hypot(a.s.ux, a.s.uz) * Math.hypot(b.s.ux, b.s.uz) - 0.01;
     if (!side) a.s.sides.set(b.id, side = { s: facing || Math.abs(m) < 0.03 ? -1 : Math.sign(m), t: 0 });
+    // Now clearly passing on the other side: keeping to this one would push them through each other,
+    // as would changing over once they are already beside each other.
+    if (side.s * m < -SIDE_TURN_M && Math.hypot(dx, dz) > AIM) side.s = -side.s;
     side.t = SIDE_HOLD_S;
     const nx = vz / v * side.s, nz = -vx / v * side.s, full = AIM - side.s * m;
     const need = full * ease((Math.abs(t) - near) / AHEAD_S);
