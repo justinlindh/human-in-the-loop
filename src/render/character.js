@@ -373,15 +373,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         }
       }
       if (wardrobe.tee?.neckline) {
-        if (wardrobe.tee.neckline === 'raglan') {
-          const trim = E(`raglan_${build}`);
-          torso.add(trim); torsoParts.push(trim);
-        } else {
-          const trim = E('ringer');
-          for (const m of wardrobePrintParts(trim, torso, targets, `${build}|ringer|${wardrobe.tee.trim}`, wScale)) {
-            torso.add(m); torsoParts.push(m);
-          }
-        }
+        const trim = E(wardrobe.tee.neckline === 'raglan' ? `raglan_${build}` : 'ringer');
+        torso.add(trim); torsoParts.push(trim);
       }
     }
   } else if (role && role !== 'support') {

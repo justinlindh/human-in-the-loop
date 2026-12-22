@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
 import sculpt
 from sculpt import *
+from body import *
 import bpy
 import numpy as np
 
@@ -36,11 +37,6 @@ ONLY = set(A[A.index('--only') + 1].split(',')) if '--only' in A else None
 want = lambda n: ONLY is None or n in ONLY
 if '--detail' not in sys.argv:                # the triangle targets below are for close-up renders
     sculpt.DETAIL = 0.33 if out_path().endswith('_low.glb') else 0.5
-
-HC = 0.22                                     # head centre above the neck pivot
-TORSO_H = 0.30
-LEG_L = 0.25
-ARM_L = 0.2
 
 
 def pmat(name, hexv):
@@ -54,42 +50,8 @@ HAIR, SHIRT = pmat('pal_hair', '#4a3222'), pmat('pal_shirt', '#4f8cff')
 PANTS, ROLE = pmat('pal_pants', '#2e3440'), pmat('pal_role', '#4f8cff')
 SKIN = mat('skin_1')
 
-
-def at_head(o):
-    """Head parts are sculpted around the head centre and hung from the neck pivot."""
-    o.location.z += HC
-    return o
-
-
 # ---------------------------------------------------------------- head
-SKULL = [ellipsoid((0, 0.0, 0.012), (0.218, 0.2, 0.196), n=2.35),
-         ellipsoid((0, -0.018, -0.07), (0.196, 0.178, 0.128), n=2.2)]
-CHEEK = 0.07                                  # how softly the jaw joins the skull
 EAR = (0.218, 0.012, -0.03)
-
-
-def skull_d(p):
-    return smin(SKULL[0](p), SKULL[1](p), CHEEK)
-
-
-def direction(az, el):
-    """Unit direction: az 0 faces the viewer (-Y), positive az turns to +X; el is up."""
-    a, e = math.radians(az), math.radians(el)
-    return V(math.cos(e) * math.sin(a), -math.cos(e) * math.cos(a), math.sin(e))
-
-
-def on_head(d, lift=0.0):
-    """The point `lift` above the skull along direction d."""
-    d = V(*d)
-    lo, hi = 0.1, 0.4
-    for _ in range(26):
-        mid = (lo + hi) / 2
-        if float(skull_d((d * mid)[None])[0]) < 0:
-            lo = mid
-        else:
-            hi = mid
-    return d * (lo + lift)
-
 
 if want('head'):
     F = Field((-0.27, -0.26, -0.25), (0.27, 0.24, 0.24), 0.0042)
@@ -395,40 +357,13 @@ if want('hair_6_hp'):
     curls('hair_6_hp', pressed=True)
 
 # ---------------------------------------------------------------- body
-T = TORSO_H
-WAIST = [(0.112, 0.082), (0.13, 0.092), (0.158, 0.112)]
-CHEST = [(0.124, 0.09), (0.144, 0.1), (0.174, 0.12)]
-SHOULDER = [0.148, 0.166, 0.194]              # shoulder pivots, out from the spine; character.js has the same
-
-
-def torso_shape(i, grow=0.0):
-    w, c = WAIST[i], CHEST[i]
-
-    def f(p):
-        u = np.clip(p[..., 2] / T, 0, 1)
-        # Half-width and depth by height: a hem, a slight waist, a chest, then sloping shoulders.
-        ks = [0, 0.12, 0.35, 0.68, 0.86, 1.0]
-        rx = np.interp(u, ks, [w[0] + 0.006, w[0], w[0] - 0.002, c[0], c[0] - 0.012, 0.062]).astype(np.float32) + grow
-        ry = np.interp(u, ks, [w[1] + 0.006, w[1], w[1], c[1], c[1] - 0.012, 0.056]).astype(np.float32) + grow
-        x, y = np.abs(p[..., 0]), np.abs(p[..., 1])
-        n = 2.5
-        g = ((x / rx) ** n + (y / ry) ** n) ** (1 / n)
-        side = (g - 1) * np.minimum(rx, ry) * 0.86
-        d = smax(side, np.maximum(-p[..., 2] - 0.004, p[..., 2] - T - 0.004 - grow), 0.012)
-        q = np.stack([(x - SHOULDER[i] + 0.014) / 0.05, p[..., 1] / 0.05, (p[..., 2] - T + 0.062) / 0.052], axis=-1)
-        return smin(d, (np.sqrt(np.sum(q * q, axis=-1)) - 1) * 0.05 - grow, 0.045)
-    m = V(max(c[0], SHOULDER[i] + 0.036) + grow + 0.05, c[1] + grow + 0.05, 0)
-    f.box = (V(0, 0, -0.03) - m, V(0, 0, T + 0.04) + m)
-    return f
-
-
 BODY = ((-0.25, -0.22, -0.06), (0.25, 0.24, T + 0.12))
 for i in range(3):
     if want(f'torso_{i}'):
         F = Field(*BODY, 0.0045)
         F.add(torso_shape(i))
         F.add(torus((0, 0, 0.012), WAIST[i][0], 0.009, sx=1.0, sy=WAIST[i][1] / WAIST[i][0], flat=1.5), 0.006)     # hem
-        F.add(torus((0, -0.004, T - 0.004), 0.066, 0.013, rot(10, 0, 0), 1.0, 0.95), 0.004)                        # neckband
+        F.add(neckband(), 0.004)
         top = F.mesh(f'torso_{i}_top', 760, SHIRT)
         H = Field((-0.22, -0.18, -0.1), (0.22, 0.18, 0.08), 0.0045)
         H.add(ellipsoid((0, 0, 0.0), (WAIST[i][0] - 0.004, WAIST[i][1] - 0.004, 0.052), n=2.5))
@@ -439,7 +374,7 @@ for i in range(3):
 
 if want('arm'):
     F = Field((-0.09, -0.09, -ARM_L - 0.05), (0.09, 0.09, 0.08), 0.0035)
-    F.add(tube([(0, 0, -0.004), (0, 0.005, -ARM_L * 0.45), (0, -0.002, -ARM_L + 0.02)], [0.045, 0.042, 0.037]))
+    F.add(arm_shape())
     F.add(torus((0, -0.002, -ARM_L + 0.014), 0.033, 0.0115, flat=1.25), 0.005)
     F.mesh('arm', 300, SHIRT)
 if want('hand'):
@@ -449,11 +384,7 @@ if want('hand'):
     F.add(tube([(0, 0, 0.012), (0, 0, -0.02)], [0.026, 0.028]), 0.012)                                               # wrist
     F.mesh('hand', 300, SKIN)
 if want('leg'):
-    F = Field((-0.1, -0.1, -LEG_L - 0.04), (0.1, 0.1, 0.08), 0.0038)
-    F.add(tube([(0, 0, 0.0), (0, -0.003, -LEG_L * 0.5), (0, 0, -LEG_L + 0.012)], [0.066, 0.06, 0.054]))
-    F.add(torus((0, 0, -LEG_L + 0.014), 0.05, 0.0115, flat=1.7), 0.004)                                             # turn-up
-    F.keep(lambda p: -p[..., 2] - LEG_L - 0.004, 0.006)
-    F.mesh('leg', 300, PANTS)
+    leg_field().mesh('leg', 300, PANTS)
 if want('shoe'):
     U = Field((-0.09, -0.15, -0.09), (0.09, 0.09, 0.05), 0.0032)
     U.add(ellipsoid((0, -0.052, -0.03), (0.05, 0.066, 0.032), n=2.4))
@@ -474,22 +405,6 @@ if want('mug'):
     lathe('mug', [(0.001, 0), (0.035, 0), (0.04, 0.01), (0.042, 0.08), (0.037, 0.08), (0.034, 0.015), (0.001, 0.015)], (0, 0, 0), 'mug', steps=16)
 
 # ---------------------------------------------------------------- clothes that carry the role colour
-B = 1                                         # modelled on the middle build; the game scales the width
-
-
-def shell(out, inn=0.002):
-    a, b = torso_shape(B, out), torso_shape(B, inn)
-
-    def f(p):
-        return smax(a(p), -b(p), 0.003)
-    f.box = a.box
-    return f
-
-
-def front(depth=0.0):
-    return CHEST[B][1] + depth
-
-
 def hoodie(name, hood):
     F = Field((-0.26, -0.24, -0.04), (0.26, 0.3, T + 0.2), 0.0045)
     F.add(torus((0, 0.004, T + 0.0), 0.088, 0.03, rot(14, 0, 0), 1.05, 0.98, 0.95))
@@ -596,17 +511,8 @@ if want('lanyard'):
 if want('badge'):
     box('badge', (0.058, 0.01, 0.074), (0, -front(0.008), T - 0.142), 'paper', bevel=0.004, segments=2)
 
-EX, EZ = 0.088, 0.0                           # eye centres as the glasses frame them
 if want('acc_glasses'):
-    F = Field((-0.27, -0.27, -0.09), (0.27, 0.06, 0.09), 0.0032)
-    r = 0.062
-    for sx in (-1, 1):
-        c = on_head(direction(sx * math.degrees(math.atan2(EX, 0.2)), math.degrees(math.atan2(EZ, 0.2))), 0.016)
-        F.add(torus(tuple(c), r, 0.0068, rot(90, 0, sx * 20), 1.0, 0.92))
-        F.add(tube([tuple(c + V(sx * r * 0.95, 0.02, 0.012)), (sx * 0.232, -0.06, 0.01), (sx * 0.236, 0.005, 0.0)], [0.0055] * 3))
-    f0 = on_head(direction(0, 4), 0.018)
-    F.add(tube([(-EX + r, float(f0[1]) + 0.004, EZ + 0.012), (0, float(f0[1]), EZ + 0.02), (EX - r, float(f0[1]) + 0.004, EZ + 0.012)], [0.0055] * 3))
-    at_head(F.mesh('acc_glasses', 620, mat('plastic_charcoal')))
+    glasses('acc_glasses', mat('plastic_charcoal'))
 if want('acc_headphones'):
     F = Field((-0.33, -0.12, -0.13), (0.33, 0.14, 0.32), 0.0045)
 
