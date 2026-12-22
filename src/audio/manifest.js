@@ -37,10 +37,11 @@ export const CUES = {
   // The training scenes (hitl:training, see TRAINING). Each cue's files are takes of one sound.
   ...Object.fromEntries([
     ['train.stat1', 'stat1', 3], ['train.stat2', 'stat2', 3], ['train.stat3', 'stat3', 3], ['train.biggest', 'biggest', 3],
-    ['train.zero', 'zero', 3], ['train.greeting', 'greeting', 3], ['train.held', 'held', 2, 'trainPause'], ['train.chord', 'chord', 3],
-    ['train.breakthrough', 'breakthrough', 1, 'stinger'], ['train.idea', 'idea', 1],
-  ].map(([id, name, takes, duck]) => [id, {
-    bus: 'sfx', cooldown: 0.05, priority: 6, delivered: true, ...(duck && { duck }),
+    ['train.zero', 'zero', 3], ['train.greeting', 'greeting', 3], ['train.held', 'held', 2, 'trainPause'], ['train.chord', 'chord', 3, null, 7],
+    ['train.breakthrough', 'breakthrough', 1, 'stinger', 8], ['train.idea', 'idea', 1, null, 7],
+  ].map(([id, name, takes, duck, priority = 6]) => [id, {
+    // The sounds that close or crown a scene outrank its knocks, so a full bus never drops them.
+    bus: 'sfx', cooldown: 0.05, priority, delivered: true, ...(duck && { duck }),
     files: takes > 1 ? Array.from({ length: takes }, (_, i) => `sfx/train_${name}_${i + 1}`) : [`sfx/train_${name}`],
   }])),
   'ui.blip': { bus: 'ui', files: ['ui/blip'], cooldown: 0.25, priority: 1 },
