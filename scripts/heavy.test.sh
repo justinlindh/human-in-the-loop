@@ -38,5 +38,64 @@ s=$(date +%s); h -- sleep 2 >/dev/null 2>&1 & a=$!; h -- sleep 2 >/dev/null 2>&1
 s=$(date +%s); out="$(HITL_HEAVY_LOAD=0 HITL_HEAVY_QUIET=2 h -- true)"; rc=$?; held=$(( $(date +%s) - s ))
 [ $rc -eq 0 ] && [ "$held" -ge 2 ] && grep -q 'for the load to drop' <<<"$out" || fail "a busy machine holds the job, then it runs: rc $rc after ${held}s: $out"
 
+# The limit is said at the start, and job.sh's given limit is taken on.
+unset HITL_JOB_TIMEOUT HITL_JOB_TIMEOUT_GIVEN HITL_JOB_STARTED HITL_HEAVY_PRIORITY
+out="$(h -- true)"; grep -q 'may run 3600s' <<<"$out" || fail "the limit is printed: $out"
+J="$HERE/tools/job.sh"; export HITL_JOBS_DIR="$tmp/jobs"
+out="$(bash "$J" run long --timeout 14000 -- bash "$HERE/heavy.sh" -- true)"; grep -q 'may run 14000s' <<<"$out" && ! grep -q warning <<<"$out" || fail "job.sh --timeout is passed on: $out"
+out="$(bash "$J" run plain -- bash "$HERE/heavy.sh" -- true)"; grep -q 'may run 3600s' <<<"$out" && ! grep -q warning <<<"$out" || fail "job.sh's default passes nothing on: $out"
+out="$(bash "$J" run short -- bash "$HERE/heavy.sh" --timeout 14000 -- true)"; grep -q 'warning: job.sh stops this job' <<<"$out" || fail "a longer limit than job.sh's is warned about: $out"
+
+# Turns, with one slot. Each job appends its name when it runs.
+export HITL_HEAVY_SLOTS=1
+log="$tmp/order"
+# queue <name> [heavy.sh options]: starts a job and returns once it has its place in line.
+pids=()
+queue() {
+  local name="$1"; shift
+  bash "$HERE/heavy.sh" "$@" -- bash -c "echo $name >>'$log'; sleep 0.3" >"$tmp/$name.out" 2>&1 & pids+=($!)
+  for _ in $(seq 50); do [ -n "$(find "$HITL_HEAVY_DIR/queue" -name "*.${pids[-1]}")" ] && return; sleep 0.1; done
+  fail "$name never joined the line"
+}
+h -- sleep 6 >/dev/null 2>&1 & holder=$!
+sleep 1
+queue a; queue b; queue rev --priority review; queue rel --priority release
+out="$(h --status)"
+grep -Eq '^slot 1: held [0-9]+s \[ordinary\], pid [0-9]+ in [^:]+: sleep 6' <<<"$out" || fail "status names the holder: $out"
+[ "$(grep -o '^waiting [0-9]*s \[[a-z]*\]' <<<"$out" | grep -o '\[.*' | tr '\n' ' ')" = "[priority] [priority] [ordinary] [ordinary] " ] || fail "status lists waiters in turn order: $out"
+wait "$holder" "${pids[@]}"
+[ "$(tr '\n' ' ' <"$log")" = "rev rel a b " ] || fail "review and release go first, then the order asked: $(cat "$log")"
+out="$(h --status)"; grep -q '^slot 1: free' <<<"$out" && grep -q 'nothing waiting' <<<"$out" || fail "status of an idle queue: $out"
+
+# An ordinary job gets a turn after two priority ones in a row.
+: >"$log"; pids=()
+h -- sleep 5 >/dev/null 2>&1 & holder=$!
+sleep 1
+export HITL_HEAVY_STREAK=2
+queue a; queue r1 --priority review; queue r2 --priority review; queue r3 --priority review
+wait "$holder" "${pids[@]}"
+[ "$(tr '\n' ' ' <"$log")" = "r1 r2 a r3 " ] || fail "an ordinary job still gets a turn: $(cat "$log")"
+unset HITL_HEAVY_STREAK
+
+# A waiter that was killed loses its place; one that gave up leaves none behind.
+: >"$log"; pids=()
+h -- sleep 4 >/dev/null 2>&1 & holder=$!
+sleep 1
+queue dead; kill -9 "${pids[0]}"; wait "${pids[0]}" 2>/dev/null; queue next
+wait "$holder" "${pids[1]}"
+[ "$(cat "$log")" = next ] || fail "a killed waiter doesn't block the line: $(cat "$log")"
+[ -z "$(find "$HITL_HEAVY_DIR/queue" -type f)" ] || fail "no tickets are left behind"
+
+# The environment marks a job as well as the flag, and a bad value or option is refused.
+out="$(HITL_HEAVY_PRIORITY=release h -- true)"; grep -q 'release priority' <<<"$out" || fail "HITL_HEAVY_PRIORITY: $out"
+h --priority urgent -- true 2>/dev/null; [ $? -eq 2 ] || fail "an unknown priority exits 2"
+h --prio review -- true 2>/dev/null; [ $? -eq 2 ] || fail "an unknown option exits 2"
+
+# A job holding a slot through an older script (the lock and nothing else) is respected.
+( exec 8>"$HITL_HEAVY_DIR/slot-1.lock"; flock 8; exec sleep 3 ) & old=$!
+sleep 0.5
+s=$(date +%s); out="$(h --priority review -- true)"; [ $(( $(date +%s) - s )) -ge 2 ] || fail "an older script's lock is honored: $out"
+wait "$old"
+
 [ $fails -eq 0 ] && echo "heavy: all cases pass"
 exit $fails
