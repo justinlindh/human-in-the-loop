@@ -92,6 +92,16 @@ describe('the product a new one comes filled in with', () => {
     expect(fillInProduct(s)).toMatchObject({ category: 'pm', angle: 'web', why: 'known' });
   });
 
+  it('marks its last resort as new, since the player has never shipped it', () => {
+    // Nothing known, and every open category is one the game doesn't pick for the player.
+    const s = shipped({});
+    s.stats.launches = 1;
+    s.market.unlockedCategories = Object.keys(CATEGORIES).filter((c) => CATEGORIES[c].compliance);
+    const f = fillInProduct(s);
+    expect(f.why).toBe('new');
+    expect([s.market.unlockedCategories.includes(f.category), s.market.unlockedAngles.includes(f.angle)]).toEqual([true, true]);
+  });
+
   it('counts a product still being built, so two forms in a row never offer the same category', () => {
     const s = createGame({ seed: 4, companyName: 'x' });
     s.cash = 1e6;
