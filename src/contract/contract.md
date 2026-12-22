@@ -922,9 +922,10 @@ chatPrompts[i].size                // 'small' for a small decision that opened a
 ```js
 productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
 // detail: numbers the game already shows ("Uptime 62%", "Freshness 1.9 of 10, was 5.3 at release", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
-// fix: 'staff' | 'update' | 'migrate' | 'order' | 'consultants' | null
+// fix: 'staff' | 'update' | 'migrate' | 'order' | 'patch' | 'consultants' | null
+//   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
-//   null: nothing to start now, because it is already being dealt with (people on the outage, an update or migration under way, copies on order) or because no action changes it on a live product. For its vendor (trust or compliance), detail says so
+//   null: nothing to start now, because it is already being dealt with (people on the outage, an update or migration under way, copies on order), because a boxed product has no installed customers to mail, or because no action changes it on a live product. For its vendor (trust or compliance), detail says so
 // helpers: up to 4 [{ staffId, skill, value, seniority, stamina, leaves, delay, stops }], freest first, never by skill; [] unless fix is 'staff'
 //   skill, value: the skill the job uses and theirs in it, or both null for support, which no skill affects; UI shows seniority there
 //   leaves: the assignment they'd drop, or null when idle
@@ -933,7 +934,10 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 ```
 
 - Causes are ranked by the revenue each one costs. That estimate isn't sent, and UI doesn't show one. Nothing here draws game randomness.
+- A boxed product that is worn and short of upkeep has two causes, one per fix: its health ('patch') and its upkeep ('staff').
+- The read works from today's assignments, so a cause changes as soon as someone is sent, while the clock is stopped too.
 - `helpers` is a short list, not a ranking. UI marks nobody as best, picks nobody in advance, and always offers a way to see everyone.
+- A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because their stamina can still be full.
 
 ### Jobs for someone idle
 
