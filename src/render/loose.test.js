@@ -1,0 +1,92 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { columnBoxes, createLoose } from './loose.js';
+import { createPhysics } from './physics.js';
+import { reset } from './rand.js';
+
+const DT = 1 / 60;
+const box = (w, h, d, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d)); m.position.set(x, y + h / 2, z); return m; };
+
+// A desk on legs, and an office with one of them two metres right of the middle.
+function desk() {
+  const g = new THREE.Group();
+  g.add(box(1.2, 0.04, 0.6, 0, 0.56, 0), ...[[-0.55, -0.25], [0.55, -0.25], [-0.55, 0.25], [0.55, 0.25]].map(([x, z]) => box(0.05, 0.56, 0.05, x, 0, z)));
+  return g;
+}
+function room({ low = false } = {}) {
+  const parent = new THREE.Group(), obj = desk();
+  obj.position.set(2, 0, 0);
+  const office = { navVersion: 1, current: { L: { W: 10, D: 8 } }, placed: new Map([['p1', { id: 'p1', itemId: 'desk', level: 1, rot: 0, obj }]]) };
+  const set = { low };
+  return { office, set, parent, loose: createLoose({ parent, getOffice: () => office, low: () => set.low }) };
+}
+const run = (loose, s) => { for (let t = 0; t < s; t += DT) loose.update(DT); };
+beforeEach(reset);
+
+describe('loose things', () => {
+  it('stand furniture in as boxes at the height of its top', () => {
+    const boxes = columnBoxes(desk());
+    expect(Math.max(...boxes.map((b) => b.max.y))).toBeCloseTo(0.6, 2);
+    const area = boxes.filter((b) => Math.abs(b.max.y - 0.6) < 0.02).reduce((sum, b) => sum + (b.max.x - b.min.x) * (b.max.z - b.min.z), 0);
+    expect(area).toBeCloseTo(1.2 * 0.6, 1);
+  });
+
+  it('come to rest on the desk they are dropped on, and on the floor beside it', () => {
+    const { loose } = room();
+    loose.toss('mug', [2, 1, 0]);
+    loose.toss('mug', [-2, 1, 0]);
+    run(loose, 5);
+    const low = loose.live.map((p) => Math.min(...p.body.corners.map((c) => c.clone().applyQuaternion(p.body.q).add(p.body.pos).y)));
+    expect(low[0]).toBeCloseTo(0.6, 1);
+    expect(low[1]).toBeCloseTo(0, 1);
+    expect(loose.live.every((p) => p.body.asleep)).toBe(true);
+  });
+
+  it('lie about for a while, then go, and leave nothing drawn', () => {
+    const { loose } = room();
+    loose.burst([0, 1, 0], { kinds: ['shard', 'chunk', 'sheet'], n: 12 });
+    run(loose, 20);
+    expect(loose.live.length).toBeGreaterThan(9);
+    run(loose, 15);
+    expect(loose.live).toHaveLength(0);
+    expect(loose.group.children.some((m) => m.visible)).toBe(false);
+  });
+
+  it('are off on Low, and go when the office or the quality changes', () => {
+    const { loose, set, office } = room({ low: true });
+    expect(loose.toss('mug', [0, 1, 0])).toBe(false);
+    expect(loose.group.children).toHaveLength(0);
+    set.low = false;
+    expect(loose.toss('mug', [0, 1, 0])).toBe(true);
+    set.low = true;
+    loose.update(DT);
+    expect(loose.live).toHaveLength(0);
+    set.low = false;
+    loose.toss('mug', [0, 1, 0]);
+    office.current = { L: { W: 14, D: 10 } };
+    loose.update(DT);
+    expect(loose.live).toHaveLength(0);
+  });
+
+  it('never number more than their kind allows', () => {
+    const { loose } = room();
+    loose.burst([0, 1, 0], { kinds: ['mug'], n: 40 });
+    expect(loose.live).toHaveLength(16);
+  });
+});
+
+describe('the rigid bodies', () => {
+  it('settle on top of what they fell on, whatever their shape and spin', () => {
+    let seed = 1;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (const half of [[0.006, 0.006, 0.06], [0.04, 0.045, 0.04], [0.08, 0.003, 0.11], [0.12, 0.1, 0.12]]) for (let i = 0; i < 12; i++) {
+      const w = createPhysics(), o = { position: new THREE.Vector3((rnd() - 0.5) * 1.2, 0.9 + rnd() * 0.6, (rnd() - 0.5) * 0.6), quaternion: new THREE.Quaternion(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize() };
+      w.setFixed([{ min: new THREE.Vector3(-0.7, 0, -0.35), max: new THREE.Vector3(0.7, 0.6, 0.35) }]);
+      const b = w.add(o, { half, vel: [(rnd() - 0.5) * 3, rnd() * 2, (rnd() - 0.5) * 3], spin: [(rnd() - 0.5) * 16, (rnd() - 0.5) * 16, (rnd() - 0.5) * 16] });
+      for (let t = 0; t < 8 && !b.asleep; t += DT) w.update(DT);
+      const low = Math.min(...b.corners.map((c) => c.clone().applyQuaternion(b.q).add(b.pos).y));
+      expect(b.asleep).toBe(true);
+      expect(Math.min(Math.abs(low), Math.abs(low - 0.6))).toBeLessThan(0.012);
+    }
+  });
+});
