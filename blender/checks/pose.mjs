@@ -75,6 +75,9 @@ import { applyParams, currentText, paramSpecs, resolveParams } from './param.js'
 import { runSweep } from './param-sweep.js';
 import { runMatrixSweep } from './pose-matrix-sweep.js';
 import { parseWeek, reportShort, weekGate } from './week-gate.mjs';
+import { printHelp } from './usage.mjs';
+
+printHelp(import.meta.url);
 
 const argv = process.argv.slice(2);
 // A bare --matrix (last, or followed by another flag) is the whole matrix: every axis at its default.
