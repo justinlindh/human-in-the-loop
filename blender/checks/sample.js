@@ -86,7 +86,7 @@ function checkFrame(R, C, t, memo) {
 
 // People against the world and each other: nobody's head or torso (or legs, walking) inside
 // furniture, props, walls or another person, except what they are using.
-function checkPeople(R, C, t, list = X.bodies(R)) {
+export function checkPeople(R, C, t, list = X.bodies(R)) {
   const ps = X.people(R, list);
   const skip = (A, B) => {
     const [p, w] = A.kind === 'person' ? [A, B] : [B, A];
@@ -101,7 +101,11 @@ function checkPeople(R, C, t, list = X.bodies(R)) {
       C.add(R, 'person', t, `person(${doing(p)})/${pp}`, w.label, q.depth, o.at, `${p.id} (${doing(p)}) ${pp} in ${w.label}${w.id ? `#${w.id}` : ''}[${wp}]`);
     }
   }
+  // Two people get more room than a person and a thing: a shallower clip is a pixel or two at game zoom.
+  // The limit is applied to the result: passed as tol it would also switch a pair 2 to 4 cm deep to the
+  // crossing reading (pairDepths), which is far larger.
   for (const o of X.overlaps(ps, { tol: C.tol.person, measure: C.measure })) {
+    if (o.depth <= C.tol.between) continue;
     const [a, b] = [o.a, o.b].map((p) => ({ ...p, standup: !!R.walkOf?.(p.id)?.temp?.standup }));
     C.add(R, 'person', t, ...personSides(a, b), o.depth, o.at, `${a.id} (${meeting(a)}) in ${b.id} (${meeting(b)})`);
   }
@@ -232,7 +236,7 @@ function window_(R, S, C, { seconds, every, t0 = 0, quiet = false, screenOnly = 
 // ends up on the ground past the door in the garage and the HQ.
 const OUTSIDE = { printer_wrecked: [0, 2] };
 
-const TOL = { overlap: 0.01, float: 0.015, hand: 0.08, bounds: 0.02, person: 0.02, self: 0.01, grid: 0.03, screen: 0.15 };
+export const TOL = { overlap: 0.01, float: 0.015, hand: 0.08, bounds: 0.02, person: 0.02, between: 0.04, self: 0.01, grid: 0.03, screen: 0.15 };
 
 // Every staged prop the renderer can draw, put on `desks` different desks one at a time (desk
 // models vary by seat and era: monitor or laptop, plant, papers), and checked once it has popped in.

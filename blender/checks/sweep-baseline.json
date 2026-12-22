@@ -104,12 +104,6 @@
   },
   {
    "issue": 2188,
-   "key": "person|person(idle)|person(walking)",
-   "worst": 0.023,
-   "state": "seed:1:w328"
-  },
-  {
-   "issue": 2188,
    "key": "person|person(moment company_party)|person(moment company_party)",
    "worst": 0.226,
    "state": "seed:1:w535"
