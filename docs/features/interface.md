@@ -1,5 +1,7 @@
 # Interface
 
+- **One look**: the whole interface uses the design kit's type (Baloo 2 for words, Barlow Semi Condensed for figures) and colours (`docs/design/ui/`).
+
 - **HipCheck**: found a Web 2.0 company to see it. Its blue-grey room chrome, checked speech-bubble emblem, Trebuchet type, ruled message list and presence strip frame browser-testing and wiki chatter. Room labels change while saved channel keys, unread counts, threads and reply actions stay stable. The post picker carries the same skin on desktop and phone. Classic restores Yak. The founding summary shows the historical route and score factor, and Build shows compatibility work in the visible estimate and project card. `id: web2` `id: hipcheck` Media: [HipCheck panel](https://github.com/justinlindh/human-in-the-loop/blob/feature-media/iface-hipcheck.webp?raw=true). The Build compatibility estimate and the founding summary's route line: `id: legacy_compat` `id: web2_best_viewed` media: pending (#550)
 
 - **AwayIM**: found a dot-com company to see it. Square bevels, a blue title bar, yellow status strip, hourglass emblem, Tahoma controls and serif messages recall desktop instant messaging. Buddy names lead each line with a colon, reactions display as text emoticons, and the Office Chat, Help Desk and Water Cooler labels retain their original saved channel keys. Keyboard replies, post actions and phone controls use the same contracts as Yak. `id: dotcom` `id: awayim` Media: [AwayIM panel](https://github.com/justinlindh/human-in-the-loop/blob/feature-media/iface-awayim.webp?raw=true).
