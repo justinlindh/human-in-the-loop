@@ -130,6 +130,15 @@ From Kenney's "Interface Sounds" pack, CC0 1.0 (public domain; credit to Kenney,
 | `ui/goal.ogg` | confirmation_004 |
 | `ui/unlock.ogg` | maximize_008 |
 
+Meter beads and moulded buttons, mono, trimmed short and dry:
+
+| File | Source |
+|---|---|
+| `ui/bead_1.ogg` to `ui/bead_5.ogg` | freesound.org 'Woodblock-soft.wav' by hollandm, CC0 1.0 (https://freesound.org/people/hollandm/sounds/692828/), five takes varied by playback rate and damping |
+| `ui/bead_drop.ogg` | the same woodblock, three strikes layered a few milliseconds apart and lowered |
+| `ui/press.ogg` | freesound.org 'UI Click Soft Tap' by Qvantor, CC0 1.0 (https://freesound.org/people/Qvantor/sounds/878237/), trimmed and filtered |
+| `ui/press_main.ogg` | the same tap lowered, layered with Kenney (kenney.nl) impact-sounds impactWood_light_002, CC0 1.0 |
+
 The three period chat pings are original synthesis (no samples), mono, with a soft high shelf and peaks at or below -3 dBFS, released CC0 by the project:
 
 | File | Used for |

@@ -48,7 +48,7 @@ export function createAudio({ quality = 'high' } = {}) {
       mix.setUser('muted', user.muted);
       for (const [b, v] of Object.entries(busUser)) mix.setUser(b, v);
       // Small sounds decode up front; music and voice banks load on first use.
-      loader.preload(['stingers/launch', 'stingers/era', 'stingers/office', 'stingers/waffle', 'stingers/win', 'stingers/gameover', 'sfx/award', 'ui/click', 'ui/open', 'ui/close', 'ui/confirm', 'ui/error', 'ui/coin', 'ui/blip', 'voice/crowd', 'ambience/typing', 'sfx/door']);
+      loader.preload(['stingers/launch', 'stingers/era', 'stingers/office', 'stingers/waffle', 'stingers/win', 'stingers/gameover', 'sfx/award', 'ui/click', 'ui/open', 'ui/close', 'ui/confirm', 'ui/error', 'ui/coin', 'ui/blip', 'voice/crowd', 'ambience/typing', 'sfx/door', 'ui/press', 'ui/press_main', 'ui/bead_1', 'ui/bead_2', 'ui/bead_3', 'ui/bead_4', 'ui/bead_5', 'ui/bead_drop']);
       // iOS wants a sound started inside the gesture.
       const s = ctx.createBufferSource();
       s.buffer = ctx.createBuffer(1, 1, 22050);
@@ -85,9 +85,10 @@ export function createAudio({ quality = 'high' } = {}) {
   }
   const ready = () => ctx && ctx.state === 'running';
 
-  function playBuffer(buf, bus, gain, at, { offset = 0, duration } = {}) {
+  function playBuffer(buf, bus, gain, at, { offset = 0, duration, rate = 1 } = {}) {
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    src.playbackRate.value = rate;
     const g = ctx.createGain();
     g.gain.value = gain;
     src.connect(g).connect(mix.bus[bus] ?? mix.bus.sfx);
@@ -159,7 +160,7 @@ export function createAudio({ quality = 'high' } = {}) {
           } else if (c.duck) {
             ducked.play(c);
           } else {
-            playBuffer(loader.get(c.file), c.bus, c.gain, c.at);
+            playBuffer(loader.get(c.file), c.bus, c.gain, c.at, { rate: c.rate });
           }
         } else if (c.op === 'music') startMusic(c);
         else if (c.op === 'loop') loops.set(c);
@@ -195,6 +196,7 @@ export function createAudio({ quality = 'high' } = {}) {
     addEventListener('hitl:propUse', (e) => runD(director.prop(e.detail?.itemId, now())));
     addEventListener('hitl:moment', (e) => runD(director.moment(e.detail, now())));
     addEventListener('hitl:dealBell', (e) => runD(director.dealBell(e.detail, now())));
+    addEventListener('hitl:beads', (e) => runD(director.beads(e.detail, now())));
     addEventListener('hitl:characterClick', (e) => runD(director.poke(e.detail?.staffId, stateNow(), now())));
     addEventListener('hitl:audioSettings', (e) => {
       const d = e.detail ?? {};

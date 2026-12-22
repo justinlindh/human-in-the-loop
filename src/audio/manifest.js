@@ -29,6 +29,13 @@ export const CUES = {
   'ui.confirm': { bus: 'ui', files: ['ui/confirm'], cooldown: 0.05, priority: 3 },
   'ui.error': { bus: 'ui', files: ['ui/error'], cooldown: 0.2, priority: 3 },
   'ui.coin': { bus: 'ui', files: ['ui/coin'], cooldown: 0.08, priority: 3 },
+  // Presses of the moulded buttons: ordinary, and the main (yellow or green) one.
+  'ui.press': { bus: 'ui', files: ['ui/press'], cooldown: 0.05, priority: 2, delivered: true },
+  'ui.press_main': { bus: 'ui', files: ['ui/press_main'], cooldown: 0.05, priority: 3, delivered: true },
+  // A meter's beads knocking home. They sit on the sound-effects bus so that slider turns them off, and
+  // their priority drops them on Low and at top speed. Timing is BEADS.
+  'sfx.bead': { bus: 'sfx', files: ['ui/bead_1', 'ui/bead_2', 'ui/bead_3', 'ui/bead_4', 'ui/bead_5'], priority: 1, gain: 0.6, delivered: true },
+  'sfx.beadDrop': { bus: 'sfx', files: ['ui/bead_drop'], priority: 1, gain: 0.6, delivered: true },
   'ui.blip': { bus: 'ui', files: ['ui/blip'], cooldown: 0.25, priority: 1 },
   // A Yak reply prompt opened: a soft ping, spaced out so it never nags.
   'ui.prompt': { bus: 'ui', files: ['ui/blip'], cooldown: 4, priority: 3, gain: 0.7 },
@@ -105,6 +112,11 @@ export const CUES = {
   'moment.sledge_run': { bus: 'sfx', files: ['sfx/sledge_run'], cooldown: 1, priority: 6, gain: 0.8, delivered: true },
   'moment.sledge_shatter': { bus: 'sfx', files: ['sfx/sledge_shatter'], cooldown: 1, priority: 9, gain: 0.9, delivered: true },
 };
+// Bead knocks, in seconds from the start of the slide, matching the kit's bead motion. A run is one knock per
+// bead, `gap` apart (closer when that would pass `longest`), each `semitone` higher and a little louder
+// (`ramp`: first and last gain). `rest` is the least silence between one change's sound and the next.
+export const BEADS = { slide: 0.25, drop: 0.35, gap: 0.09, longest: 0.7, rest: 0.4, semitone: 1, ramp: [0.85, 1], most: 10 };
+
 // A notable deal's beat: a boxed sale (the seller raises a retail box) has its own sound; otherwise the era
 // picks the bell, and an era not listed in DEAL_CUES (Classic, the ChatGBT moment) rings the handbell. All of
 // them share one clock: at most one deal sound per DEAL_GAP_S seconds, whichever cue it is.
@@ -202,6 +214,7 @@ export const ON_EVENT = {
 // UI 'hitl:sfx' names -> cue ids.
 export const UI_CUES = {
   move: 'sfx.move', click: 'ui.click', open: 'ui.open', close: 'ui.close', confirm: 'ui.confirm', error: 'ui.error', coin: 'ui.coin',
+  press: 'ui.press', pressMain: 'ui.press_main',
   blip: 'ui.blip', decision: 'ui.decision', fanfare: 'stinger.win', gameover: 'stinger.gameover', award: 'sfx.award',
   // The interface plays this when a feat newly unlocks a theme pack (not for every feat the sim reports).
   packUnlocked: 'stinger.feat',
@@ -267,7 +280,7 @@ export const PLAYLIST_LOOKAHEAD_S = 0.5; // how early the switch is scheduled be
 // Impacts on a staged moment's hits (hitl:moment phase 'hit', fired on the frame each lands).
 export const MOMENT_HITS = { printer_jam: 'sfx.printerSmash' };
 // While a moment or spotlight plays, unrelated one-shot sounds hold off; the player's own clicks stay.
-export const FOCUS_KEEP = new Set(['ui.click', 'ui.open', 'ui.close', 'ui.confirm', 'ui.error', 'ui.coin']);
+export const FOCUS_KEEP = new Set(['ui.click', 'ui.open', 'ui.close', 'ui.confirm', 'ui.error', 'ui.coin', 'ui.press', 'ui.press_main']);
 // A spotlight keeps its own sounds: per kind (the same string as its hitl:moment key), the cues it
 // plays and whether its crowd may cheer. Staged moments (the printer and the rest) keep only their hits.
 // A kind not listed keeps cheers and stingers, so a new celebration is never silenced by default.

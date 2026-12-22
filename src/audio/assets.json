@@ -689,6 +689,38 @@
   "hipcheck_ping": {
    "file": "ui/hipcheck_ping.ogg",
    "duration": 0.6
+  },
+  "bead_1": {
+   "file": "ui/bead_1.ogg",
+   "duration": 0.11
+  },
+  "bead_2": {
+   "file": "ui/bead_2.ogg",
+   "duration": 0.11
+  },
+  "bead_3": {
+   "file": "ui/bead_3.ogg",
+   "duration": 0.11
+  },
+  "bead_4": {
+   "file": "ui/bead_4.ogg",
+   "duration": 0.11
+  },
+  "bead_5": {
+   "file": "ui/bead_5.ogg",
+   "duration": 0.11
+  },
+  "bead_drop": {
+   "file": "ui/bead_drop.ogg",
+   "duration": 0.16
+  },
+  "press": {
+   "file": "ui/press.ogg",
+   "duration": 0.09
+  },
+  "press_main": {
+   "file": "ui/press_main.ogg",
+   "duration": 0.15
   }
  },
  "sfx": {
