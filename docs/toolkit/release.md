@@ -1,8 +1,8 @@
 ---
-tool: `scripts/release.sh [--sha <rev>] [--dry-run]`, `.github/workflows/release.yml`
+tool: `scripts/release.sh [--resume] [--sha <rev>] [--dry-run]`, `.github/workflows/release.yml`
 section: ci
 who: team-lead (cuts releases on the owner's go), integrator
-covers: scripts/release.sh scripts/release.test.sh
+covers: scripts/release.sh scripts/release.test.sh scripts/tools/step-ledger.sh
 ---
 Releases happen when we choose, not on every merge. `scripts/release.sh` runs the whole suite on a commit of main and publishes it only if everything passes. It runs on this machine because the checks need its GPU.
 
@@ -10,6 +10,14 @@ Releases happen when we choose, not on every merge. `scripts/release.sh` runs th
 2. **All green**: the commit gets the `release-gate` status and `release.yml` is dispatched for it. The workflow publishes only a commit that carries that status. It makes that commit the `release` branch and runs semantic-release from there (tag, GitHub release), so a main that has moved on since the suite started changes nothing, then deploys Pages from the new tag. A real release that makes no tag (nothing releasable since the last one) fails the run. The script waits for the workflow's result: a failed workflow opens or comments on a `release-red` issue, and only a published release closes an open one.
 3. **Anything red, or the run could not judge** (a machine failure twice): nothing is published, and one issue labelled `release-red` opens (or takes a comment) naming the commit and the failing steps. Fix forward or revert, then run it again.
 4. **`--dry-run`**: runs the suite and prints what would happen. No status, no issue; `release.yml` is asked only for its own dry run, which prints the next version, publishes nothing and leaves the `release` branch where it is. For a commit older than that branch it says the local branch is behind and prints no version.
+
+**A red that was not the commit's fault** (a flaky check, a test's time limit on a busy machine): `scripts/release.sh --resume --sha <sha>` runs only the steps that have not passed on that exact commit, and publishes if every step then has.
+
+- Every release run records each step's result as it finishes, in `~/.cache/hitl-ci/release/<sha>.tsv` (`HITL_RELEASE_STATE` moves it). Only `--resume` reads passes back.
+- A pass is reused when it is under 12 hours old, newer than the step's last failure, and ran with the same node, installed packages and delta base. Anything else runs: a step cut off, one that never ran, and every step when any line of the record is broken. `deps`, `browsers` and `no-node-modules` always run.
+- The output names what was reused and from which run, and every step that passed only on a second try (a release-red issue closed by the release says so too).
+- A step that has failed twice on the commit stops the release. So does a step that failed and was then skipped for reading nothing that changed; a run without `--resume` judges it afresh.
+- A commit whose `ci-local.sh` keeps no record runs all of local CI again.
 
 The main guard does not run on every merge (no timer); the guard script itself is the release's suite. The `smoke` check ([smoke](smoke.md)) is what a PR passes.
 

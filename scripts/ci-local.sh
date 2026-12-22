@@ -21,6 +21,10 @@ done
 
 # Tools come from this script's own checkout; the tree under test is CI_DIR (default: that checkout).
 SELF="$(cd "$(dirname "$0")" && pwd)"
+# A release run records each step's result, and a resumed one skips the steps already passed
+# (scripts/tools/step-ledger.sh). Every other run has no record.
+source "$SELF/tools/step-ledger.sh"
+ledger_init
 # Every test run here is real: scripts/test-cache.sh never skips one.
 export HITL_NO_TEST_CACHE=1
 # Every step's wall and CPU time go to the team's timing log (scripts/lib/timing.sh).
@@ -81,8 +85,15 @@ machine_why() { # <rc> <log> <seconds>: prints the reason when the failure is th
   [ "$1" -eq 75 ] && { echo "timed out waiting for a lock"; return 0; }
   infra_failure "$2" "$3"
 }
+reused_step() { # <name>: records a step an earlier release run passed, instead of running it
+  local from
+  from="$(ledger_reuse "$1")" || return 1
+  record "$1" "skipped: passed in release run $from" 0
+  timing_log kind=step tool=ci-local step="$1" skipped=1 reused=1 wall_s=0 exit=0
+}
 step() {
   local name="$1"; shift
+  ! reused_step "$name" || return 0
   local t0 c0 b0 rc=0; t0=$(now); c0=$(timing_child_cpu); b0=$(bal_running)
   local log="$LOGS/$name.log" why=""
   rm -f "$LOGS/$name.retry.log"
@@ -96,14 +107,14 @@ step() {
     "$@" >"$LOGS/$name.retry.log" 2>&1 || rc=$?
     last=$(( $(now) - t1 ))
     { echo "---- retry after a machine failure ($why)"; cat "$LOGS/$name.retry.log"; } >>"$log"
-    [ $rc -eq 0 ] && note "$name passed only on its retry after a machine failure ($why)"
+    [ $rc -eq 0 ] && { note "$name passed only on its retry after a machine failure ($why)"; ledger_add "$name" machine; }
   fi
   local wall=$(( $(now) - t0 ))
-  if [ $rc -eq 0 ]; then record "$name" pass "$wall"
+  if [ $rc -eq 0 ]; then record "$name" pass "$wall"; ledger_done "$name" 0 "$log"
   else
     local lastlog="$log"; [ -f "$LOGS/$name.retry.log" ] && lastlog="$LOGS/$name.retry.log"
-    if why="$(machine_why "$rc" "$lastlog" "$last")"; then record "$name" "error: machine ($why)" "$wall"
-    else record "$name" FAIL "$wall"; fi
+    if why="$(machine_why "$rc" "$lastlog" "$last")"; then record "$name" "error: machine ($why)" "$wall"; ledger_done "$name" "$rc" "" machine
+    else record "$name" FAIL "$wall"; ledger_done "$name" "$rc"; fi
     echo "---- $name failed; last lines:"; tail -n 25 "$log"
   fi
   # CPU counts only when the background balance run did not finish (and add its own) meanwhile.
@@ -119,12 +130,16 @@ step() {
 declare -a PNAMES PPIDS
 pstep() {
   local name="$1"; shift
+  ! reused_step "$name" || return 0
   (
     me=$BASHPID; c0=$(timing_child_cpu "$me"); t0=$(now); rc=0
     rm -f "$LOGS/$name.retry.log"
     HITL_VITE_CACHE=".vite/parallel-$name" "$@" >"$LOGS/$name.log" 2>&1 || rc=$?
     wall=$(( $(now) - t0 ))
     echo "$rc $wall" >"$LOGS/$name.result"
+    # Written here, not when the step is collected, so a run cut off meanwhile keeps the result.
+    if [ $rc -ne 0 ] && machine_why "$rc" "$LOGS/$name.log" "$wall" >/dev/null; then ledger_done "$name" "$rc" "" machine
+    else ledger_done "$name" "$rc" "$LOGS/$name.log"; fi
     timing_log kind=step tool=ci-local step="$name" wall_s="$wall" cpu_s="$(awk -v a="$(timing_child_cpu "$me")" -v b="$c0" 'BEGIN { printf "%.2f", a - b }')" exit=$rc parallel=1
   ) &
   PNAMES+=("$name"); PPIDS+=($!)
@@ -220,6 +235,10 @@ step deps deps
 step browsers bash "$SELF/playwright-browsers.sh"
 tracked_modules() { test -z "$(git ls-files node_modules)" || { echo "node_modules is tracked by git"; return 1; }; }
 step no-node-modules tracked_modules
+# From here on a resumed release may reuse a pass: the steps above set up the tree and always run. A
+# delta base this repository does not have says nothing about what an earlier run skipped.
+if [ "$full_delta" = 1 ]; then ledger_env "$PWD" "$CI_FULL_BASE"
+elif [ -z "${CI_FULL_BASE:-}" ]; then ledger_env "$PWD" ""; fi
 # Steps GitHub's own checks (.github/workflows/ci.yml) already run on the same merged code: a PR run
 # records them as covered there, and the main guard (CI_FULL=1) still runs them here, so a red main
 # gets its issue and bisect.
@@ -347,8 +366,12 @@ if [ "$bal_mode" = full ] && [ "${HITL_NO_CHECK_CACHE:-}" != 1 ]; then
   [ -n "$bal_hash" ] && [ -f "$BAL_CACHE/$bal_hash.pass" ] && bal_passed="$(cat "$BAL_CACHE/$bal_hash.pass")"
   [ -n "$bal_hash" ] && timing_log kind=cache tool=test:balance cache="$([ -n "$bal_passed" ] && echo hit || echo miss)" input="$bal_hash"
 fi
-bal_t0=$(now)
-if [ "$bal_mode" = github ]; then
+bal_t0=$(now); bal_reused=""
+# A balance run that failed on this commit is not answered by a cached pass of the same sim inputs.
+if [ "${LEDGER_RESUME:-0}" = 1 ] && ledger_outstanding "${LEDGER:-}" | grep -qx test:balance; then bal_passed=""; fi
+if bal_reused="$(ledger_reuse test:balance)"; then
+  echo "test:balance: passed in release run $bal_reused"
+elif [ "$bal_mode" = github ]; then
   echo "test:balance: skipped: GitHub's balance check runs it"
 elif [ "$bal_mode" = light ]; then
   echo "test:balance: skipped: no sim changes"
@@ -359,6 +382,8 @@ else
     me=$BASHPID; c0=$(timing_child_cpu "$me"); t0=$(now); rc=0
     npm run test:balance || rc=$?
     timing_log kind=step tool=ci-local step=test:balance wall_s=$(( $(now) - t0 )) cpu_s="$(awk -v a="$(timing_child_cpu "$me")" -v b="$c0" 'BEGIN { printf "%.2f", a - b }')" exit=$rc
+    if [ $rc -ne 0 ] && infra_failure "$LOGS/test:balance.log" $(( $(now) - t0 )) >/dev/null; then ledger_done test:balance "$rc" "" machine
+    else ledger_done test:balance "$rc"; fi
     if [ $rc -eq 0 ] && [ -n "$bal_hash" ]; then
       { mkdir -p "$BAL_CACHE" && git rev-parse --short HEAD >"$BAL_CACHE/$bal_hash.pass"; } 2>/dev/null || true
     fi
@@ -440,6 +465,7 @@ render_step() { # <name> <gpu|software> <command>
   if [ $rc -eq 75 ]; then note "$name: timed out waiting for the $mode render lock (on the retry)"; return 75; fi
   if [ $rc -eq 0 ]; then
     note "$name passed only on its retry. First pass: ${why:-exit without a message}"
+    ledger_add "$name" machine
     return 0
   fi
   note "$name failed twice. First pass: ${why:-exit without a message}"
@@ -574,7 +600,8 @@ pjoin "$browser_t0"
 commits() { "$SELF/check-commits.sh" "$(git merge-base "$BASE" HEAD)" HEAD "$TITLE"; }
 gh_step commits commits commits
 
-if [ -n "$bal_passed" ]; then record test:balance "skipped: these sim inputs passed on $bal_passed" 0; timing_log kind=step tool=ci-local step=test:balance skipped=1 cached=1 wall_s=0 exit=0;
+if [ -n "$bal_reused" ]; then record test:balance "skipped: passed in release run $bal_reused" 0; timing_log kind=step tool=ci-local step=test:balance skipped=1 reused=1 wall_s=0 exit=0;
+elif [ -n "$bal_passed" ]; then record test:balance "skipped: these sim inputs passed on $bal_passed" 0; timing_log kind=step tool=ci-local step=test:balance skipped=1 cached=1 wall_s=0 exit=0;
 elif [ "$bal_mode" = github ]; then record test:balance "skipped: GitHub's balance check runs it" 0; timing_log kind=step tool=ci-local step=test:balance skipped=1 github=1 wall_s=0 exit=0;
 elif [ -z "$bal_pid" ]; then record test:balance "skipped: no sim changes" 0; timing_log kind=step tool=ci-local step=test:balance skipped=1 wall_s=0 exit=0;
 elif wait "$bal_pid"; then record test:balance pass $(( $(now) - bal_t0 ));

@@ -42,6 +42,9 @@ fi
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 # infra_failure: tells a machine failure (out of disk, memory or GPU) from a real one.
 source "$REPO/scripts/lib/ci-capacity.sh"
+# release.sh's record of which steps have passed on the commit (none for any other run).
+source "$REPO/scripts/tools/step-ledger.sh"
+ledger_init
 ROOT="${CI_WORKTREE_ROOT:-$HOME/.cache/hitl-ci}"
 LOCKS="${HITL_LOCK_DIR:-$HOME/.cache/hitl-ci}"
 STATE="$ROOT/main-guard"
@@ -200,8 +203,16 @@ gate() {
   # them (MAIN_GUARD_NO_DELTA=1 runs everything). The commit itself is never its own base.
   local base; base="$(cat "$STATE/last-green" 2>/dev/null)"
   { [ "${MAIN_GUARD_NO_DELTA:-}" = 1 ] || [ "$base" = "$c" ]; } && base=""
-  run "${MAIN_GUARD_SUITE:-}" "$STATE/$cs.log" env CI_FULL=1 CI_SKIP_SWEEP=1 ${base:+CI_FULL_BASE=$base} CI_DIR="$WT" bash "$WT/scripts/ci-local.sh" --base "$c^1" --summary "$summary"
+  # The record is one commit's: a bisect's other commits are not written to it.
+  local ledger="${LEDGER:-}"
+  [ "$c" = "$sha" ] || ledger=""
+  (
+    [ -z "$ledger" ] || export HITL_STEP_LEDGER="$ledger" HITL_STEP_RUN="$LEDGER_RUN" HITL_STEP_RESUME="$LEDGER_RESUME"
+    run "${MAIN_GUARD_SUITE:-}" "$STATE/$cs.log" env CI_FULL=1 CI_SKIP_SWEEP=1 ${base:+CI_FULL_BASE=$base} CI_DIR="$WT" bash "$WT/scripts/ci-local.sh" --base "$c^1" --summary "$summary"
+  )
   ci_rc=$?
+  local LEDGER="$ledger"
+  if [ -z "$base" ] || git -C "$WT" cat-file -e "$base^{commit}" 2>/dev/null; then ledger_env "$WT" "$base"; else LEDGER_ENV=""; fi
   unset CI_LOGS
   [ "$ci_rc" -eq 0 ] && rm -rf "$STATE/$cs-steps"
   find "$STATE" -maxdepth 1 -type d -name '*-steps' -mtime +14 -exec rm -rf {} + 2>/dev/null
@@ -209,14 +220,28 @@ gate() {
     gate_err=1; ci_rc=0
     gate_why="$(grep -oE 'error: machine \([^|]*\)' "$summary" 2>/dev/null | sed 's/ *$//' | sort -u | paste -sd';' -)"
   fi
-  waits sweep GPU 1800
-  run "${MAIN_GUARD_STRICT:-}" "$STATE/$cs.strict.log" bash scripts/with-render-lock.sh --gpu timeout 1800 bash "$NICE10" node blender/checks/sweep.mjs --gpu --strict --out "$out"
-  local strict_rc=$?
+  local strict_rc=0 strict_reused="" golden_reused=""
+  if strict_reused="$(ledger_reuse strict-sweep)"; then
+    echo "main-guard: the strict sweep passed in release run $strict_reused; not run again"
+  else
+    # A report left by an earlier run of this commit must not stand in for one this run never wrote.
+    rm -f "$out/report.json"
+    waits sweep GPU 1800
+    run "${MAIN_GUARD_STRICT:-}" "$STATE/$cs.strict.log" bash scripts/with-render-lock.sh --gpu timeout 1800 bash "$NICE10" node blender/checks/sweep.mjs --gpu --strict --out "$out"
+    strict_rc=$?
+  fi
   # Golden with no cache: local CI's golden skips scenes whose inputs it has seen pass, so a cache bug
   # would quietly stop it catching regressions. Here every scene renders, on every commit checked.
-  waits golden GPU 900
-  run "${MAIN_GUARD_GOLDEN:-}" "$STATE/$cs.golden.log" env HITL_NO_CHECK_CACHE=1 bash scripts/with-render-lock.sh --gpu timeout 900 bash "$NICE10" node blender/checks/golden.mjs
-  golden_rc=$?
+  if golden_reused="$(ledger_reuse golden-uncached)"; then
+    echo "main-guard: the uncached golden run passed in release run $golden_reused; not run again"
+    golden_rc=0
+  else
+    waits golden GPU 900
+    run "${MAIN_GUARD_GOLDEN:-}" "$STATE/$cs.golden.log" env HITL_NO_CHECK_CACHE=1 bash scripts/with-render-lock.sh --gpu timeout 900 bash "$NICE10" node blender/checks/golden.mjs
+    golden_rc=$?
+    if [ "$golden_rc" -ne 0 ] && machine_why "$golden_rc" "$STATE/$cs.golden.log" >/dev/null; then ledger_done golden-uncached "$golden_rc" "" machine
+    else ledger_done golden-uncached "$golden_rc"; fi
+  fi
   # A failing golden's images (actual, diff, and the identity check's two renders) live in this gate's
   # worktree, which goes when the gate ends: keep them beside the commit's logs, for two weeks.
   if [ "$golden_rc" -ne 0 ] && compgen -G "$WT/shots/golden/*.png" >/dev/null; then
@@ -227,8 +252,9 @@ gate() {
   if [ "$golden_rc" -ne 0 ] && gwhy="$(machine_why "$golden_rc" "$STATE/$cs.golden.log")"; then
     gate_err=1; golden_rc=0; gate_why="${gate_why:+$gate_why; }golden: $gwhy"
   fi
-  local counts
-  counts="$(node -e '
+  local counts="0 0"
+  if [ -n "$strict_reused" ]; then : >"$STATE/$cs.gate-new.txt"; : >"$STATE/$cs.seed-new.txt"
+  else counts="$(node -e '
     const fs = require("fs"); let r;
     try { r = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch { console.log("-1 0"); process.exit(0); }
     const states = (v) => v.states ?? [v.state];
@@ -239,7 +265,15 @@ gate() {
     fs.writeFileSync(process.argv[3], lines(fresh.filter(seedOnly)));
     console.log(`${fresh.filter((v) => !seedOnly(v)).length} ${fresh.filter(seedOnly).length}`);
   ' "$out/report.json" "$STATE/$cs.gate-new.txt" "$STATE/$cs.seed-new.txt")"
+  fi
   gate_new="${counts% *}"; seed_new="${counts#* }"
+  if [ -z "$strict_reused" ]; then
+    case "$strict_rc" in
+      75) ledger_done strict-sweep 75 "" machine ;;
+      130|143) ;;
+      *) if [ "$gate_new" = 0 ]; then ledger_done strict-sweep 0; else ledger_done strict-sweep 1; fi ;;
+    esac
+  fi
   # A sweep that never got its lock ran nothing, so its missing report says nothing about the commit.
   if [ "$strict_rc" -eq 75 ]; then
     gate_err=1; gate_new=0; seed_new=0; gate_why="${gate_why:+$gate_why; }sweep: $(machine_why 75)"
