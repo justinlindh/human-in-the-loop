@@ -153,6 +153,7 @@ export function wardrobePrintParts(source, torso, targets, key, wScale, polo = f
         const g = new TessellateModifier(0.012, 10).modify(flat);
         flat.dispose();
         const p = g.attributes.position;
+        const off = new Set();
         for (let i = 0; i < p.count; i++) {
           const x = (p.getX(i) * (polo ? 0.38 : 1) + (polo ? -0.07 : 0)) * wScale * (back ? -1 : 1);
           const y = polo ? (p.getY(i) - 0.145) * 0.38 + 0.18 : p.getY(i);
@@ -161,10 +162,15 @@ export function wardrobePrintParts(source, torso, targets, key, wScale, polo = f
           _d.set(0, 0, back ? 1 : -1).transformDirection(torso.matrixWorld);
           ray.set(_o, _d);
           const hit = ray.intersectObjects(targets, true)[0];
-          if (!hit) throw new Error(`Wardrobe print misses shirt: ${key}`);
+          if (!hit) { off.add(Math.floor(i / 3)); continue; }
           _n.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).transformDirection(inv);
           const q = hit.point.applyMatrix4(inv).addScaledVector(_n, lift);
           p.setXYZ(i, q.x, q.y, q.z);
+        }
+        // An all-over pattern is cut off where the cloth ends.
+        if (off.size) {
+          if (off.size * 3 >= p.count) throw new Error(`Wardrobe print misses shirt: ${key}`);
+          g.setIndex(Array.from({ length: p.count }, (_, i) => i).filter((i) => !off.has(Math.floor(i / 3))));
         }
         g.computeVertexNormals();
         g.userData.shared = true;

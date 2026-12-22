@@ -83,6 +83,7 @@ export const PALETTE = {
   skin_4: '#8e5a3b',
   skin_5: '#5f3b28',
   eye: '#2f2a33',
+  iris: '#a8703c',
   blush: '#eea596',
 
   // Role accents (match ROLES colors in the sim data)
