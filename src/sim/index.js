@@ -20,3 +20,4 @@ export { needsSignals } from './needs.js';
 export { choiceEffects } from './choice-effects.js';
 export { productCauses } from './causes.js';
 export { jobSuggestions } from './jobs.js';
+export { fillInProduct } from './fill-in.js';

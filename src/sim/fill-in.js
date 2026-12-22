@@ -51,5 +51,6 @@ export function fillInProduct(state) {
     const hot = angles.filter((a) => (trend.angleMods[a] ?? 1) > 1);
     return answer([category, pick('angle', hot.length ? hot : angles, state.week)], 'new');
   }
-  return known.length ? answer(best(known, promise), 'known') : answer([unlockedCategories[0], unlockedAngles[0]], 'new');
+  if (known.length) return answer(best(known, promise), 'known');
+  return answer([unlockedCategories.find(easyCategory) ?? unlockedCategories[0], unlockedAngles.find(easyAngle) ?? unlockedAngles[0]], 'new');
 }

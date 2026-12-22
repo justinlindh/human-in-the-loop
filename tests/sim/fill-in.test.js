@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
 import { fillInProduct } from '../../src/sim/fill-in.js';
-import { createGame, dispatch } from '../../src/sim/index.js';
+import { createGame, dispatch, fillInProduct as fromIndex } from '../../src/sim/index.js';
 import { ANGLES } from '../../src/data/angles.js';
 import { CATEGORIES } from '../../src/data/categories.js';
 import { ERA_STARTS } from '../../src/data/era-modes.js';
@@ -100,6 +100,16 @@ describe('the product a new one comes filled in with', () => {
     const f = fillInProduct(s);
     expect(f.why).toBe('new');
     expect([s.market.unlockedCategories.includes(f.category), s.market.unlockedAngles.includes(f.angle)]).toEqual([true, true]);
+    // With an easy category open but already sold in, it still picks that over one with rules to meet.
+    const t = shipped({});
+    t.stats.launches = 1;
+    t.market.unlockedCategories = ['legal', 'notes'];
+    addProduct(t, { category: 'notes', angle: 'web' });
+    expect(fillInProduct(t)).toMatchObject({ category: 'notes', why: 'new' });
+  });
+
+  it('is what the interface reads', () => {
+    expect(fromIndex).toBe(fillInProduct);
   });
 
   it('counts a product still being built, so two forms in a row never offer the same category', () => {
