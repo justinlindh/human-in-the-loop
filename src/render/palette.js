@@ -58,6 +58,7 @@ export const PALETTE = {
   metal_soft: '#b9bcc4',
   metal_dark: '#4d4a55',
   plastic_white: '#f2ece1',
+  plastic_grey: '#92909a',
   plastic_charcoal: '#3b3742',
   fabric_sage: '#8eab8a',
   fabric_teal: '#4f8a87',
