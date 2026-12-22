@@ -102,6 +102,18 @@ export function glass(name = 'glass', opacity = 0.28) {
   return m;
 }
 
+// Gold under a display case's own light strip: strips only look lit, so the metal carries their light.
+function goldLit() {
+  let m = cache.get('gold_lit');
+  if (m) return m;
+  m = mat('gold').clone();
+  m.emissive = color('gold').clone();
+  m.emissiveIntensity = 0.4;
+  m.name = 'pal_gold_lit';
+  cache.set('gold_lit', m);
+  return m;
+}
+
 // Solid-color material that is not shared, for per-character tints.
 export function tinted(hex, roughness = 0.8) {
   return new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness, metalness: 0 });
@@ -116,6 +128,7 @@ const SLOTS = {
   lamp: () => glow('lamp_warm', 2.5),
   glass: () => glass(),
   glass_clear: () => glass('glass_clear', 0.1),
+  gold_lit: () => goldLit(),
   window: () => glow('window_day', 0.4, 'window'),
   neon_pink: () => glow('screen_pink', 3),
   neon_cyan: () => glow('screen_cyan', 3),

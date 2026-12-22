@@ -502,7 +502,7 @@ def monitor_wall(p, y=0, W=2.3, H=1.2, Z=1.38, tiles=None, leds=3, depth=0.5):
 
 # ---- awards and stools -------------------------------------------------------------------------
 
-def trophy(p, x, y, z, s=1.0, kind='cup', fine=False):
+def trophy(p, x, y, z, s=1.0, kind='cup', fine=False, gold='gold'):
     """An award on a stepped plinth: a two-handled cup, a star, a shield-shaped plaque or a glass orb.
     fine is for the big ones."""
     parts = [
@@ -511,18 +511,18 @@ def trophy(p, x, y, z, s=1.0, kind='cup', fine=False):
     ]
     if kind == 'cup':
         bowl = [(0.05, 0.09), (0.046, 0.108), (0.018, 0.128), (0.017, 0.165), (0.05, 0.192), (0.1, 0.25), (0.112, 0.35), (0.122, 0.362), (0.108, 0.366), (0.088, 0.27), (0.001, 0.235)]
-        parts.append(lathe(f'{p}bowl', bowl, (0, 0, 0), 'gold', steps=18 if fine else 10))
+        parts.append(lathe(f'{p}bowl', bowl, (0, 0, 0), gold, steps=18 if fine else 10))
         for sx in (-1, 1):
-            parts.append(torus(f'{p}handle{sx}', 0.05, 0.014, (sx * 0.115, 0, 0.285), 'gold', rot=(math.pi / 2, 0, 0), major_seg=14 if fine else 8, minor_seg=5 if fine else 4))
+            parts.append(torus(f'{p}handle{sx}', 0.05, 0.014, (sx * 0.115, 0, 0.285), gold, rot=(math.pi / 2, 0, 0), major_seg=14 if fine else 8, minor_seg=5 if fine else 4))
     elif kind == 'star':
         pts = [((0.112 if i % 2 == 0 else 0.054) * math.cos(math.radians(90 + 36 * i)), (0.112 if i % 2 == 0 else 0.054) * math.sin(math.radians(90 + 36 * i))) for i in range(10)]
-        parts.append(cyl(f'{p}stem', 0.022, 0.13, (0, 0, 0.15), 'gold', verts=8, bevel=0, r2=0.014))
-        parts.append(outline(f'{p}star', pts, 0.045, (0, 0, 0.29), 'gold', bevel=0.012))
+        parts.append(cyl(f'{p}stem', 0.022, 0.13, (0, 0, 0.15), gold, verts=8, bevel=0, r2=0.014))
+        parts.append(outline(f'{p}star', pts, 0.045, (0, 0, 0.29), gold, bevel=0.012))
     elif kind == 'plaque':
         parts.append(front(f'{p}shield', 0.2, 0.25, 0.035, 0.075, 0, 0, 0.215, 'wood_honey', n=4))
-        parts.append(front(f'{p}plate', 0.135, 0.16, 0.012, 0.045, 0, -0.022, 0.22, 'gold', n=3))
+        parts.append(front(f'{p}plate', 0.135, 0.16, 0.012, 0.045, 0, -0.022, 0.22, gold, n=3))
     else:
-        parts.append(cyl(f'{p}cradle', 0.035, 0.06, (0, 0, 0.12), 'gold', verts=10, bevel=0, r2=0.05))
+        parts.append(cyl(f'{p}cradle', 0.035, 0.06, (0, 0, 0.12), gold, verts=10, bevel=0, r2=0.05))
         parts.append(uvsphere(f'{p}orb', 0.085, (0, 0, 0.225), 'fabric_teal', seg=12, rings=8))
     return settle(squash(parts, s, s, s), x, y, z)
 

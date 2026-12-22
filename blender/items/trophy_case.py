@@ -49,8 +49,13 @@ def l2():
         if i:
             parts.append(slab(f'shelf{i}', W2 - 0.1, D2 - 0.09, 0.018, 0.02, (0, Y2, z - 0.009), 'glass_frame', bevel=0, n=1))
         for k, kind in enumerate(kinds):
-            parts += trophy(f't{i}{k}', (k - 0.5) * 0.42, Y2 - 0.02, z, s=1.02, kind=kind)
+            parts += trophy(f't{i}{k}', (k - 0.5) * 0.42, Y2 - 0.02, z, s=1.02, kind=kind, gold='gold_lit')
     return parts
+
+
+def l2_lights():
+    """A strip of light under the lid and under each shelf, behind the front posts."""
+    join([box(f'tc_strip{j}', (W2 - 0.14, 0.022, 0.014), (0, Y2 - D2 / 2 + 0.062, z), 'lamp', bevel=0) for j, z in enumerate((0.722, 1.182, H2 - 0.03))], 'trophy_case_lamp_glow')
 
 
 def l2_glass():
@@ -98,5 +103,5 @@ def l3_lights():
 
 
 reset(); join(l1(), 'trophy_case_l1'); export(tier_path(1), budget=BUDGET[1])
-reset(); join(l2(), 'trophy_case_l2'); l2_glass(); export(tier_path(2), budget=BUDGET[2])
+reset(); join(l2(), 'trophy_case_l2'); l2_lights(); l2_glass(); export(tier_path(2), budget=BUDGET[2])
 reset(); join(l3(), 'trophy_case_l3'); l3_lights(); export(tier_path(3), budget=BUDGET[3])

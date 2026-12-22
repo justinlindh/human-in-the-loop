@@ -83,6 +83,7 @@ export const PALETTE = {
   noc_panel: '#454c5c',
   case_teal: '#3f6a69',
   gold: '#e3b04b',
+  gold_lit: '#e3b04b',           // gold in a lit case (materials.js)
   mug: '#f1ebe0',
   coffee: '#5a3a2a',
   turn: '#ffc145',        // the interface kit's "your turn" yellow and its hairline (loops.js)
