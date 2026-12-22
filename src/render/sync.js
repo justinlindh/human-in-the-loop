@@ -2814,7 +2814,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       return {
         mode: r.mode, hidden: !!r.hidden, speed: r.speed ?? null, path: r.path.map(pt),
         goal: r.goal && { ...pt(r.goal), key: r.goal.key ?? null, anim: r.goal.anim ?? null, seated: !!r.goal.seated, hidden: !!r.goal.hidden },
-        temp: t && { anim: t.anim ?? null, t: t.t ?? null, delay: t.delay ?? 0, moment: t.moment ?? null, perk: t.perkKey ?? null, back: !!t.back, keepPos: !!t.keepPos, goal: pt(t.goal), by: r.tempBy },
+        temp: t && { anim: t.anim ?? null, t: t.t ?? null, delay: t.delay ?? 0, moment: t.moment ?? null, standup: !!t.standup, perk: t.perkKey ?? null, back: !!t.back, keepPos: !!t.keepPos, goal: pt(t.goal), by: r.tempBy },
       };
     },
     // Test hook: what a walker decided this frame (for checks and the studio's walker fact), or null
