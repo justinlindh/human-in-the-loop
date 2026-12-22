@@ -1,5 +1,6 @@
 import { pnow } from './pclock.js';
 import { phoneLayout } from './media.js';
+import { fitTopbar } from './topbarFit.js';
 import { sparkValues, sparkTone, sparkSig, drawCashSpark } from './cashSpark.js';
 import { SIMX } from './simapi.js';
 import { progressBar, goalsDoneText } from './goalProgress.js';
@@ -248,6 +249,7 @@ export function createHud({ root, controls, ui }) {
   const speed = h('div.chip.speed', null, pausedTag, menuTag, ...speedBtns, ui.advisorButton ?? null, ui.mailButton ?? null, muteBtn, gear);
 
   const bar = h('div.topbar', null, company, cash, boxes, mrr, team, meters, h('div.spacer'), speed);
+  fitTopbar(bar, company, [cash, boxes, mrr, team, meters, speed]);
   // The bar wraps onto more rows on narrow screens; the tray and toasts sit below its real height.
   if (typeof ResizeObserver === 'function') {
     // Written on the next frame: changing layout inside the observer callback would loop it.
