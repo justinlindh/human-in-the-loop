@@ -48,7 +48,7 @@ function unlockedMenus(s) {
   return new Set(MORE.filter((id) => (id === 'policies' ? Object.keys(u).some((k) => k.startsWith('policy.') || k === 'standups') : u[id] != null)));
 }
 
-export function createNextUI({ layer, getState, controls, ui, chatPanel, choose }) {
+export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose }) {
   const root = h('div.nx');
   layer.classList.add('nxt');
   layer.append(root);
@@ -159,6 +159,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, choose 
 
   let partyUntil = 0;
   function renderOffice(s) {
+    // Nothing is asked for behind the title screen.
+    if (!running()) return office.set([]);
     if (question.open) {
       const cost = previewView?.cells.strain;
       const inside = (id) => !s.staff.find((p) => p.id === id)?.remote;
@@ -247,7 +249,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, choose 
         if (items[m.id].hidden !== absent) items[m.id].hidden = absent;
       }
     }
-    const osig = [now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), [...later].join(), s.week].join('|');
+    const osig = [running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), [...later].join(), s.week].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
@@ -307,6 +309,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, choose 
 
   return {
     update,
+    // Escape closes what is open on top.
+    closeTop() { if (more.hidden) return false; more.hidden = true; return true; },
     showChat() { showChat(); chatFor = true; },
     handleEvents(events, s) {
       seedChat(s);
