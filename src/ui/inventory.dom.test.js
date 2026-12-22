@@ -53,6 +53,18 @@ it('disables a fresh full-health release with a visible reason and enables a ver
   expect(patch.disabled).toBe(true);
 });
 
+it('asks for an order after a clearance only while no batch is on the way', () => {
+  const s = createGame({ seed: 17, startEra: 'preinternet' }), p = addProduct(s);
+  p.angle = 'boxed'; p.boxed = newInventory(); Object.assign(p.boxed, { delivered: 100, withdrawn: 100, returnsSettled: true });
+  s.cash = 1e6;
+  const view = inventoryView({ getState: () => s, act: (a) => dispatch(s, a), open: vi.fn() });
+  document.body.append(view.el); view.update(s, true);
+  expect(view.el.textContent).toContain('The retailer cleared the shelf. Order a batch to try again.');
+  view.el.querySelector('.inventory-action button').click(); view.update(s);
+  expect(view.el.textContent).not.toContain('Order a batch to try again');
+  expect(view.el.textContent).toContain('Out of stock. Demand cannot become sales until a batch arrives.');
+});
+
 it('keeps inventory controls available in a saved career without the preview parameter', () => {
   vi.useFakeTimers();
   const s = createGame({ seed: 17, startEra: 'preinternet' });
