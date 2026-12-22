@@ -321,7 +321,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   // The tray's outage card brings a hidden incident card back, else opens Ops.
   ui.showIncident = () => { if (incidentCard.hidden) incidentCard.reveal(); else menu.open('ops'); };
   const next = nextWanted() ? createNextUI({
-    layer, getState, controls, ui, chatPanel: chat,
+    layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
   }) : null;
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d) });
@@ -373,7 +373,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (!ctx.modal && announcer.onKey(e)) return;
     if (ui.modalKey?.(e)) return;
     if (buildMode.onKey(e)) return;
-    if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
+    if (e.key === 'Escape') { if (next?.closeTop() || menu.close()) e.preventDefault(); return; }
     if (e.code === 'Space') { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
     if (e.key === '2') return ui.setSpeed(2);
@@ -574,7 +574,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'chat': chat.add(e, e.week ?? state.week); break;
         case 'askPresented': {
-          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.showChat(); chat.revealPrompt(id); } });
+          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.presented(); chat.revealPrompt(id); } });
           break;
         }
         case 'say': callGrid.say(e, state); break;
@@ -606,7 +606,9 @@ export function createUI({ root, getState, dispatch, controls }) {
           toasts.push(e.caught ? `An overseer caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
           break;
         }
-        case 'award': toasts.push(e.text, 'good', { always: true, glyph: 'award' }); break;
+        case 'award':
+          // The new screen's chat already carries the news.
+          if (!next) toasts.push(e.text, 'good', { always: true, glyph: 'award' }); break;
         case 'launch': {
           // New products always get the launch popup; updates only when the score moved noticeably.
           const p = state.products.find((x) => x.id === e.productId);
