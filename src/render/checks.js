@@ -1632,7 +1632,8 @@ export function setupPetPasser(R, S, species = 'dog', yaw = null, distance = 0.6
   R.standAt(id, at.x, at.z);
   R.catchFor(id, null, { walk: true });
   window.__advance(1);
-  const pos = charOf(R.scene, id).position;
+  // From their walk, not where they are drawn: someone passing can have moved them aside a little.
+  const pos = R.walkOf(id).at;
   R.pets.standAt('check_pet', pos.x, pos.z + distance, { id, yaw, petYaw });
   return { id, at };
 }

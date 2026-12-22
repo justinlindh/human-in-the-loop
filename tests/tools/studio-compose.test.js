@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { spawnAsync } from './spawn-async.js';
 import { compose, ComposeError } from '../../scripts/studio/compose.mjs';
 
@@ -8,6 +9,13 @@ const STUDIO = resolve(__dirname, '../../scripts/studio');
 const scene = (...args) => spawnAsync(process.execPath, [`${STUDIO}/scene.mjs`, ...args], { timeout: 240000 });
 const sweep = (...args) => spawnAsync(process.execPath, [`${STUDIO}/compare-sweep.mjs`, ...args], { timeout: 240000 });
 const comp = (file, ...args) => scene('--compose', `${EX}/${file}`, ...args);
+// The furthest the crowd's look-ahead eases someone aside (metres), read from its source.
+const stepAsideLimit = () => {
+  const src = readFileSync(resolve(__dirname, '../../src/render/crowd.js'), 'utf8');
+  const radius = /const PERSON_R = ([\d.]+);/.exec(src), spare = /const AIM = PERSON_R \* 2 \+ ([\d.]+);/.exec(src);
+  if (!radius || !spare) throw new Error('src/render/crowd.js no longer defines PERSON_R and AIM in the form this reads');
+  return Number(radius[1]) * 2 + Number(spare[1]);
+};
 
 // Every engine run the file reads, started together before the first test so they overlap; a test awaits
 // its own by name.
@@ -150,8 +158,13 @@ describe('studio scene --compose', () => {
     const at = (r, id) => person(r, id).position;
     const act = (r, id) => person(r, id).person.activity;
     const bo = rows.map((r) => at(r, 'bo'));
-    // held still until `until` (6.5 s), then walking
-    expect(new Set(bo.slice(0, 13).map((p) => p.join())).size).toBe(1);
+    // Held until `until` (6.5 s): bo never walks, only steps aside while ada passes and comes back to the
+    // point. Then bo walks.
+    const off = (p) => Math.hypot(p[0] - bo[0][0], p[2] - bo[0][2]);
+    const held = rows.slice(0, 13);
+    expect(held.map((r) => act(r, 'bo'))).toEqual(held.map(() => 'idle'));
+    expect(Math.max(...bo.slice(0, 13).map(off))).toBeLessThanOrEqual(stepAsideLimit());
+    expect(off(bo[12])).toBeLessThan(0.01);
     expect(act(rows[14], 'bo')).toBe('walk');
     const sip = rows.find((r) => act(r, 'ada') === 'sip');
     if (sip) {
