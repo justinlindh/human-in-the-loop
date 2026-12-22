@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isSoftwareRenderer } from '../../src/quality.js';
 import { logTiming } from './timing.js';
 import { trackRun } from './timing.js';
@@ -27,8 +27,29 @@ export function glMode({ argv = process.argv, env = process.env, fallback = env.
   return fallback;
 }
 
+// 'igpu' is the processor's built-in AMD or Intel graphics, standing for an ordinary computer. It
+// draws through Mesa's EGL, so it needs that driver's vendor file and the card's own render node.
+const MESA_EGL = '/usr/share/glvnd/egl_vendor.d/50_mesa.json';
+
+export function findIgpu(sys = '/sys/class/drm') {
+  for (const node of readdirSync(sys).filter((n) => n.startsWith('renderD')).sort()) {
+    const vendor = readFileSync(join(sys, node, 'device/vendor'), 'utf8').trim();
+    if (vendor === '0x1002' || vendor === '0x8086') {
+      return { node: `/dev/dri/${node}`, pci: basename(realpathSync(join(sys, node, 'device'))) };
+    }
+  }
+  throw new Error('igpu: no AMD or Intel render node on this machine');
+}
+
 export function glArgs(mode) {
+  if (mode === 'igpu') return ['--use-angle=gl-egl', '--use-gl=angle', '--ignore-gpu-blocklist', '--enable-gpu', `--render-node-override=${findIgpu().node}`];
   return mode === 'software' ? SOFTWARE_GL_ARGS : GPU_GL_ARGS;
+}
+
+// The environment a browser in `mode` starts with, or undefined to inherit this process's.
+export function glEnv(mode, env = process.env) {
+  if (mode !== 'igpu') return undefined;
+  return { ...env, __EGL_VENDOR_LIBRARY_FILENAMES: MESA_EGL, DRI_PRIME: `pci-${findIgpu().pci.replace(/[:.]/g, '_')}` };
 }
 
 // The WebGL2 renderer string a browser reports, or null without WebGL2.
@@ -48,6 +69,7 @@ export async function rendererOf(browser) {
 
 // Whether a renderer string satisfies a mode: the GPU needs a hardware renderer.
 export function rendererMatches(mode, renderer) {
+  if (mode === 'igpu') return typeof renderer === 'string' && /\b(amd|radeon|intel)\b/i.test(renderer) && !isSoftwareRenderer(renderer);
   if (mode !== 'gpu') return true;
   return typeof renderer === 'string' && renderer !== '' && !isSoftwareRenderer(renderer);
 }
@@ -75,13 +97,15 @@ async function withBrowserTmp(launch) {
 // team's timing log (scripts/lib/timing.js).
 export async function launchChromium(chromium, { mode = glMode(), label = 'browser', args = [], ...opts } = {}) {
   trackRun(basename(process.argv[1] ?? label).replace(/\.m?js$/, ''), { gl: mode, args: process.argv.slice(2).join(' ').slice(0, 120) });
-  const browser = await withBrowserTmp(() => chromium.launch({ ...opts, args: [...glArgs(mode), ...args] }));
+  const env = glEnv(mode);
+  const browser = await withBrowserTmp(() => chromium.launch({ ...opts, ...(env && { env: { ...env, TMPDIR: process.env.TMPDIR } }), args: [...glArgs(mode), ...args] }));
   const renderer = await rendererOf(browser);
   console.log(`${label}: GL ${mode} (${renderer ?? 'no WebGL2'})`);
   watchWebglLoss(browser, { label, mode });
   if (!rendererMatches(mode, renderer)) {
     await browser.close();
-    throw new Error(`${label}: asked for the GPU but got ${renderer ?? 'no WebGL2'}; set HITL_GL=software to run on SwiftShader`);
+    throw new Error(mode === 'igpu' ? `${label}: asked for the built-in GPU but got ${renderer ?? 'no WebGL2'}`
+      : `${label}: asked for the GPU but got ${renderer ?? 'no WebGL2'}; set HITL_GL=software to run on SwiftShader`);
   }
   return { browser, renderer, mode };
 }

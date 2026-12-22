@@ -4,10 +4,17 @@
 // game. It takes a render lock (a GPU slot, or the software lock) through with-render-lock.sh one
 // office at a time, so CI render checks can run between them.
 //
-// node scripts/perf/bench.js [--gpu|--software] [--scenes garage,floor,hq,music,late]
+// node scripts/perf/bench.js [--gpu|--software|--igpu] [--scenes garage,floor,hq,music,late]
 //   [--quality low,high] [--runs 3] [--warmup 3] [--seconds 8] [--size 1280x720]
 //   [--cores 2 | --cpus 30-31] [--refs <git-ref>,<git-ref>] [--json out.json] [--profile]
-//   [--uncapped] [--quiet [minutes]]
+//   [--uncapped] [--quiet [minutes]] [--variants 'name:query;name:query']
+// --variants measures each build once per variant, adding the variant's query to the address (it may
+// be empty), alternating them run by run like refs. After each scene, every variant gets a line with
+// its render time over the first variant's: the ratio within each round, as median (min to max).
+// --igpu draws on the processor's built-in graphics, which stands for an ordinary computer. It adds
+// gpu, the graphics time per render from a timer query, which other load on the machine moves far
+// less than render; the versus lines compare gpu, and refs get them as variants do. One --igpu run
+// at a time holds a lock, since two on that chip spoil each other.
 // Frames are capped unless --uncapped: the browser keeps vsync and its frame rate limit and the game
 // keeps its own cap, so the GPU idles between frames. render and cpu time each frame's work; p50 and
 // p95, the interval between frames, sit at the display interval unless a frame overruns it.
@@ -47,13 +54,13 @@ import { execFileSync, spawn } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { cpus, loadavg } from 'node:os';
+import { cpus, homedir, loadavg } from 'node:os';
 import { arg, median, quantile } from './stats.js';
 import { glMode, launchChromium } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
-const GL = glMode();
+const GL = arg('igpu', false) ? 'igpu' : glMode();
 const SCENES = String(arg('scenes', 'garage,floor,hq,music,late')).split(',');
 const QUALITIES = String(arg('quality', 'low,high')).split(',');
 const RUNS = Number(arg('runs', 3));
@@ -64,6 +71,14 @@ const REFS = typeof arg('refs', null) === 'string' ? arg('refs').split(',') : nu
 const REF_DIR = join(ROOT, '.vite/perf-refs');
 const PROFILE = !!arg('profile', false);
 const PHASES = !!arg('phases', false);
+const VARIANTS = typeof arg('variants', null) === 'string' ? arg('variants').split(';').filter(Boolean).map((v) => {
+  const i = v.indexOf(':');
+  return i < 0 ? { name: v, query: '' } : { name: v.slice(0, i), query: v.slice(i + 1) };
+}) : null;
+if (arg('variants', null) !== null && !(VARIANTS?.length && VARIANTS.every((v) => v.name) && new Set(VARIANTS.map((v) => v.name)).size === VARIANTS.length)) {
+  console.error("perf: --variants takes 'name:query;name:query' with distinct names");
+  process.exit(2);
+}
 const UNCAPPED = !!arg('uncapped', false);
 if (UNCAPPED && arg('capped', false)) { console.error('perf: --capped and --uncapped exclude each other'); process.exit(2); }
 const QUIET = arg('quiet', null) === null ? null : arg('quiet') === true ? 20 : Number(arg('quiet'));
@@ -73,10 +88,15 @@ const CPUS = typeof arg('cpus', null) === 'string' ? arg('cpus')
 // Holds a render lock (a GPU slot, or the software lock for SwiftShader) until release() is called.
 // Inside a caller that already holds a covering lock, with-render-lock.sh runs straight through.
 async function takeRenderLock() {
-  const p = spawn('bash', [join(ROOT, 'scripts/with-render-lock.sh'), `--${GL}`, 'sh', '-c', 'echo locked; read _'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const hold = ['sh', '-c', 'echo locked; read _'];
+  const locks = process.env.HITL_LOCK_DIR || join(homedir(), '.cache/hitl-ci');
+  if (GL === 'igpu') mkdirSync(locks, { recursive: true });
+  const [cmd, args] = GL === 'igpu' ? ['flock', [join(locks, 'igpu.lock'), ...hold]]
+    : ['bash', [join(ROOT, 'scripts/with-render-lock.sh'), `--${GL}`, ...hold]];
+  const p = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'inherit'] });
   await new Promise((ok, fail) => {
     p.stdout.once('data', ok);
-    p.once('exit', (code) => fail(new Error(`render lock: with-render-lock.sh exited ${code}`)));
+    p.once('exit', (code) => fail(new Error(`render lock: ${cmd} exited ${code}`)));
   });
   return () => { p.stdin.end(); };
 }
@@ -186,7 +206,7 @@ for (const office of ['garage', 'floor', 'hq']) {
 // Installed before page scripts: sums every rAF callback's work per frame, keyed by the frame's
 // timestamp, and counts DOM mutations while recording.
 function instrument() {
-  const P = { on: false, frames: new Map(), mutations: 0, render: [] };
+  const P = { on: false, frames: new Map(), mutations: 0, render: [], gpu: [] };
   window.__perf = P;
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (cb) => raf((t) => {
@@ -247,12 +267,27 @@ function instrument() {
     const orig = r.render.bind(r);
     const gl = document.getElementById('scene').getContext('webgl2');
     const px = new Uint8Array(4);
+    const timer = window.__GPUTIME ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
+    if (window.__GPUTIME && !timer) throw new Error('perf: this GL has no timer queries');
+    const pending = [];
+    const collect = () => {
+      while (pending.length && gl.getQueryParameter(pending[0].q, gl.QUERY_RESULT_AVAILABLE)) {
+        const { q, on } = pending.shift();
+        const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+        // Under half a millisecond the game held the picture and drew nothing.
+        if (on && ms >= 0.5 && !gl.getParameter(timer.GPU_DISJOINT_EXT)) P.gpu.push(ms);
+        gl.deleteQuery(q);
+      }
+    };
     r.render = (dt) => {
       P.tour?.step();
       const t0 = performance.now();
+      let query = null;
+      if (timer) { collect(); query = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, query); }
       if (window.__PHASES) { P.inRender = true; P.openSeg(); }
       orig(dt);
       if (window.__PHASES) P.closeSeg(gl);
+      if (query) { gl.endQuery(timer.TIME_ELAPSED_EXT); pending.push({ q: query, on: P.on }); }
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       if (P.on) P.render.push(performance.now() - t0);
       if (P.on) P.tour?.check();
@@ -389,6 +424,7 @@ async function measure(browser, b, scene, quality) {
   const def = SCENE_DEFS[scene];
   const q = new URLSearchParams(def.query);
   q.set('quality', quality);
+  for (const [k, v] of new URLSearchParams(b.query)) q.set(k, v);
   // Under lifted browser limits the game's own cap would skip most callbacks, and each would count as a frame.
   if (UNCAPPED) q.set('framecap', 'off');
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
@@ -396,6 +432,7 @@ async function measure(browser, b, scene, quality) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   if (PHASES) await page.addInitScript(() => { window.__PHASES = true; });
+  if (GL === 'igpu') await page.addInitScript(() => { window.__GPUTIME = true; });
   await page.addInitScript(instrument);
   if (def.late) await page.addInitScript((entries) => { for (const [k, v] of entries) localStorage.setItem(k, v); }, b.late.entries);
   const t0 = Date.now();
@@ -431,7 +468,7 @@ async function measure(browser, b, scene, quality) {
     const P = window.__perf;
     const ts = [...P.frames.keys()].sort((a, c) => a - c);
     return {
-      ts, cpu: ts.map((t) => P.frames.get(t)), render: P.render, mutations: P.mutations,
+      ts, cpu: ts.map((t) => P.frames.get(t)), render: P.render, gpu: P.gpu, mutations: P.mutations,
       info: window.__HITL.controls.renderer?.perf ?? null,
       phases: [...P.phases].map(([k, e]) => [k, e.ms, e.draws]),
     };
@@ -450,6 +487,7 @@ async function measure(browser, b, scene, quality) {
   return {
     frames: raw.ts.length, p50: quantile(gaps, 0.5), p95: quantile(gaps, 0.95), cpu: median(raw.cpu), render: median(raw.render),
     render95: quantile(raw.render, 0.95),
+    ...(GL === 'igpu' && { gpu: median(raw.gpu), gpuFrames: raw.gpu.length }),
     calls: raw.info?.calls, triangles: raw.info?.triangles, geometries: raw.info?.geometries, textures: raw.info?.textures,
     programs: raw.info?.programs, meshes: raw.info?.meshes, heapMB: heap.usedSize / 2 ** 20, dom: dom.nodes,
     mutPerSec: raw.mutations / SECONDS, loadMs, profile: profile && selfTimes(profile),
@@ -480,7 +518,8 @@ const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : '-');
 const pad = (x, n) => String(x ?? '-').padStart(n);
 function formatRow(label, key, r) {
   const k = (x) => (Number.isFinite(x) ? `${Math.round(x / 1000)}k` : '-');
-  return `${label.padEnd(12)} ${key.padEnd(11)} p50 ${pad(f1(r.p50), 6)}  p95 ${pad(f1(r.p95), 6)}  cpu ${pad(f1(r.cpu), 5)}  render ${pad(f1(r.render), 6)}  best ${pad(f1(r.best), 6)}`
+  const gpu = r.gpu === undefined ? '' : `gpu ${pad(f1(r.gpu), 6)} (${Math.round(r.gpuFrames)} frames)  `;
+  return `${label.padEnd(12)} ${key.padEnd(11)} ${gpu}p50${pad(f1(r.p50), 6)}  p95 ${pad(f1(r.p95), 6)}  cpu ${pad(f1(r.cpu), 5)}  render ${pad(f1(r.render), 6)}  best ${pad(f1(r.best), 6)}`
     + `  calls ${pad(r.calls, 4)}  tris ${pad(k(r.triangles), 5)}  meshes ${pad(r.meshes, 4)}  geo ${pad(r.geometries, 4)}  tex ${pad(r.textures, 3)}`
     + `  prog ${pad(r.programs, 3)}  heap ${pad(f1(r.heapMB), 5)}MB  dom ${pad(r.dom, 5)}  mut/s ${pad(f1(r.mutPerSec), 6)}`;
 }
@@ -507,6 +546,8 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { removeRefWork
 const specs = REFS ? REFS.map(checkout) : [{ label: 'worktree', root: ROOT }];
 const builds = [];
 for (const s of specs) builds.push(await prepare(s));
+// One entry per measured configuration: each build, once per variant.
+const configs = VARIANTS ? builds.flatMap((b) => VARIANTS.map((v) => ({ ...b, label: REFS ? `${b.label}:${v.name}` : v.name, query: v.query, base0: b, scenes: {} }))) : builds;
 let quiet = null;
 if (QUIET !== null) {
   try {
@@ -536,20 +577,20 @@ let exitCode = 0;
 try {
   for (const [office, scenes] of groups) {
     for (const quality of QUALITIES) {
-      const runs = new Map(scenes.map((s) => [s, new Map(builds.map((b) => [b, []]))]));
+      const runs = new Map(scenes.map((s) => [s, new Map(configs.map((b) => [b, []]))]));
       const release = await takeRenderLock();
       // Alternate views and builds run by run (A B B A ...) so drift in machine load hits each alike.
       try {
         for (let i = 0; i < RUNS; i++) {
           const order = (xs) => (i % 2 ? [...xs].reverse() : xs);
-          for (const scene of order(scenes)) for (const b of order(builds)) runs.get(scene).get(b).push(await measure(browser, b, scene, quality));
+          for (const scene of order(scenes)) for (const b of order(configs)) runs.get(scene).get(b).push(await measure(browser, b, scene, quality));
         }
       } finally {
         release();
       }
       for (const scene of scenes) {
         const key = `${scene}/${quality}`;
-        for (const b of builds) {
+        for (const b of configs) {
           const rs = runs.get(scene).get(b);
           const keys = Object.keys(rs[0]).filter((k) => typeof rs[0][k] === 'number');
           const med = Object.fromEntries(keys.map((k) => [k, median(rs.map((r) => r[k]))]));
@@ -557,7 +598,7 @@ try {
           med.best = Math.min(...rs.map((r) => r.render));
           med.load = +load();
           if (quiet?.ended) med.quietEnded = 1;
-          b.scenes[key] = { ...med, spread: { p50: rs.map((r) => +r.p50.toFixed(2)), render: rs.map((r) => +r.render.toFixed(2)) } };
+          b.scenes[key] = { ...med, spread: { p50: rs.map((r) => +r.p50.toFixed(2)), render: rs.map((r) => +r.render.toFixed(2)), ...(GL === 'igpu' && { gpu: rs.map((r) => +r.gpu.toFixed(2)) }) } };
           console.log(`${formatRow(b.label, key, med)}  load ${med.load}${med.quietEnded ? '  (after the quiet window)' : ''}`);
           if (PHASES) {
             for (const ph of rs[Math.floor(rs.length / 2)].phases) console.log(`  phase ${ph.pass.padEnd(14)} ${f1(ph.ms).padStart(8)}ms  draws ${String(ph.draws).padStart(4)}`);
@@ -571,9 +612,18 @@ try {
             }
           }
         }
+        const metric = GL === 'igpu' ? 'gpu' : 'render';
+        const later = VARIANTS ? configs.filter((c, i) => i % VARIANTS.length) : GL === 'igpu' ? configs.slice(1) : [];
+        for (const b of later) {
+          const first = VARIANTS ? configs.find((x) => x.base0 === b.base0) : configs[0];
+          const ratios = runs.get(scene).get(b).map((r, i) => r[metric] / runs.get(scene).get(first)[i][metric]);
+          const x = (v) => `x${v.toFixed(2)}`;
+          b.scenes[key].versus = { of: first.label, metric, median: median(ratios), min: Math.min(...ratios), max: Math.max(...ratios) };
+          console.log(`${b.label.padEnd(12)} ${key.padEnd(11)} ${metric} vs ${first.label}: ${x(median(ratios))} (${x(Math.min(...ratios))} to ${x(Math.max(...ratios))})`);
+        }
       }
       for (const scene of scenes.filter((s) => SCENE_DEFS[s].view && scenes.includes(office))) {
-        for (const b of builds) console.log(formatVersus(b.label, `${scene}/${quality}`, b.scenes[`${scene}/${quality}`], b.scenes[`${office}/${quality}`]));
+        for (const b of configs) console.log(formatVersus(b.label, `${scene}/${quality}`, b.scenes[`${scene}/${quality}`], b.scenes[`${office}/${quality}`]));
       }
     }
   }
@@ -590,7 +640,7 @@ const jsonOut = arg('json', null);
 if (typeof jsonOut === 'string') {
   const out = {
     gl: GL, glName, size: `${W}x${H}`, runs: RUNS, warmup: WARMUP, seconds: SECONDS, cpus: affinity, hostCpus: cpus().length, loadAtStart: +loadAtStart, capped: !UNCAPPED, quiet: QUIET,
-    builds: builds.map((b) => ({ label: b.label, bundle: b.bundle, late: b.late && { week: b.late.week, stage: b.late.stage, staff: b.late.staff }, scenes: b.scenes })),
+    builds: configs.map((b) => ({ label: b.label, query: b.query, bundle: b.bundle, late: b.late && { week: b.late.week, stage: b.late.stage, staff: b.late.staff }, scenes: b.scenes })),
   };
   mkdirSync(resolve(jsonOut, '..'), { recursive: true });
   writeFileSync(jsonOut, `${JSON.stringify(out, null, 2)}\n`);
