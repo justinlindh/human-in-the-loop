@@ -1,89 +1,99 @@
-"""Office shop: trophy_case. l1 low shelf with one trophy, l2 glass case, l3 lit display wall."""
+"""Office shop: trophy_case. l1 a low bench with one trophy, l2 a glass cabinet on turned legs, l3 a wall unit with one big cup under an arch."""
 import os, sys, math
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
-import kit
+import soft
+from soft import front, slab, trophy
 
 # Shop item tiers share one footprint: back edge near y = +0.5 (against a wall), front faces -Y.
 BUDGET = {1: 3000, 2: 4000, 3: 6000}
+WOOD = 'wood_walnut'
 
 
-def build(level, fn, name):
-    reset()
-    join(fn(), f'{name}_l{level}')
-    export(tier_path(level), budget=BUDGET[level])
+def turned_leg(name, x, y, h):
+    return lathe(name, [(0.001, 0), (0.022, 0), (0.026, 0.12 * h), (0.02, 0.3 * h), (0.035, 0.7 * h), (0.035, 0.88 * h), (0.026, h)], (x, y, 0), WOOD, steps=10)
 
 
 def l1():
-    parts = [box('bench', (1.0, 0.36, 0.06), (0, 0.25, 0.46), 'wood_honey', bevel=0.015)]
+    parts = [slab('bench', 1.0, 0.36, 0.055, 0.08, (0, 0.25, 0.4625), WOOD, bevel=0.014, segments=2, n=4),
+             slab('lower', 0.86, 0.28, 0.03, 0.05, (0, 0.25, 0.15), WOOD, bevel=0.008)]
     for sx in (-1, 1):
-        parts.append(box(f'side{sx}', (0.05, 0.36, 0.46), (sx * 0.475, 0.25, 0.23), 'wood_honey', bevel=0.012))
-    parts.append(box('lower', (0.9, 0.34, 0.03), (0, 0.25, 0.1), 'wood_honey', bevel=0.01))
-    parts += kit.trophy('t1', -0.15, 0.25, 0.49, s=1.0)
-    parts += kit.stack_books('sb', 0.25, 0.25, 0.115, n=3)
-    parts.append(box('frame', (0.24, 0.03, 0.18), (0.3, 0.35, 0.58), 'wood_dark', bevel=0.008, rot=(math.radians(-10), 0, 0)))
-    parts.append(box('cert', (0.2, 0.005, 0.14), (0.3, 0.333, 0.58), 'paper_sheet', bevel=0, rot=(math.radians(-10), 0, 0)))
+        for sy in (-1, 1):
+            parts.append(turned_leg(f'leg{sx}{sy}', sx * 0.42, 0.25 + sy * 0.12, 0.44))
+    parts += trophy('t1', -0.17, 0.25, 0.49, s=0.95, fine=True)
+    parts += soft.pile('sb', 0.2, 0.25, 0.165, n=3, seed=3)
+    # A framed certificate, leaning back on its stand.
+    lean = math.radians(-10)
+    for name, w, h, t, r, y, m in (('frame', 0.26, 0.2, 0.025, 0.025, 0.335, 'wood_honey'), ('cert', 0.2, 0.14, 0.006, 0.01, 0.3185, 'paper_sheet'), ('seal', 0.036, 0.036, 0.004, 0.017, 0.312, 'gold')):
+        o = front(name, w, h, t, r, 0.27 + (0.06 if name == 'seal' else 0), y, 0.592 - (0.035 if name == 'seal' else 0), m)
+        o.rotation_euler.x += lean
+        if name == 'seal':
+            o.location.y -= 0.006
+        parts.append(o)
     return parts
 
 
+W2, D2, H2, Y2 = 0.95, 0.42, 1.67, 0.25
+
+
 def l2():
-    W, D, H = 0.95, 0.42, 1.7
-    parts = [
-        box('plinth', (W, D, 0.12), (0, 0.25, 0.06), 'wood_walnut', bevel=0.015),
-        box('crown', (W + 0.04, D + 0.04, 0.06), (0, 0.25, H + 0.03), 'wood_walnut', bevel=0.015),
-        box('back', (W - 0.04, 0.02, H - 0.12), (0, 0.45, 0.06 + H / 2), 'fabric_slate', bevel=0.004),
-    ]
+    parts = [slab('base', W2, D2, 0.09, 0.06, (0, Y2, 0.215), WOOD, bevel=0.012, n=4),
+             slab('crown', W2 + 0.04, D2 + 0.04, 0.055, 0.08, (0, Y2, H2 + 0.0075), WOOD, bevel=0.014, segments=2, n=4),
+             slab('crown_step', W2 - 0.16, D2 - 0.12, 0.045, 0.08, (0, Y2, H2 + 0.055), WOOD, bevel=0.012, n=4),
+             front('back', W2 - 0.05, H2 - 0.28, 0.025, 0.02, 0, Y2 + D2 / 2 - 0.03, 0.95, 'case_teal', n=1)]
     for sx in (-1, 1):
         for sy in (-1, 1):
-            parts.append(box(f'post{sx}{sy}', (0.035, 0.035, H - 0.12), (sx * (W / 2 - 0.02), 0.25 + sy * (D / 2 - 0.02), 0.06 + H / 2), 'wood_walnut', bevel=0.008))
-    kinds = [('cup', 'star', 'plaque'), ('orb', 'cup'), ('plaque', 'star', 'cup')]
-    for i, z in enumerate((0.12, 0.62, 1.12)):
-        parts.append(box(f'shelf{i}', (W - 0.06, D - 0.06, 0.02), (0, 0.25, z + 0.01), 'glass_frame', bevel=0.004))
-        ks = kinds[i]
-        for k, kind in enumerate(ks):
-            parts += kit.trophy(f't{i}{k}', (k - (len(ks) - 1) / 2) * 0.28, 0.25, z + 0.02, s=0.8, kind=kind)
+            parts.append(cyl(f'post{sx}{sy}', 0.02, H2 - 0.27, (sx * (W2 / 2 - 0.035), Y2 + sy * (D2 / 2 - 0.035), 0.95), WOOD, verts=10, bevel=0))
+            parts.append(turned_leg(f'leg{sx}{sy}', sx * (W2 / 2 - 0.08), Y2 + sy * (D2 / 2 - 0.08), 0.18))
+    for i, (z, kinds) in enumerate(((0.26, ('plaque', 'cup')), (0.75, ('star', 'orb')), (1.21, ('cup', 'plaque')))):
+        if i:
+            parts.append(slab(f'shelf{i}', W2 - 0.1, D2 - 0.09, 0.018, 0.02, (0, Y2, z - 0.009), 'glass_frame', bevel=0, n=1))
+        for k, kind in enumerate(kinds):
+            parts += trophy(f't{i}{k}', (k - 0.5) * 0.42, Y2 - 0.02, z, s=1.02, kind=kind)
     return parts
 
 
 def l2_glass():
-    W, D, H = 0.95, 0.42, 1.7
-    g = [plane('tc_glass_front', W - 0.06, H - 0.14, (0, 0.25 - D / 2 + 0.005, 0.06 + H / 2), 'glass')]
+    h = H2 - 0.28
+    g = [plane('tc_glass_front', W2 - 0.08, h, (0, Y2 - D2 / 2 + 0.035, 0.95), 'glass_clear')]
     for sx in (-1, 1):
-        g.append(plane(f'tc_glass_side{sx}', D - 0.06, H - 0.14, (sx * (W / 2 - 0.005), 0.25, 0.06 + H / 2), 'glass', rot=(math.pi / 2, 0, math.pi / 2)))
+        g.append(plane(f'tc_glass_side{sx}', D2 - 0.08, h, (sx * (W2 / 2 - 0.035), Y2, 0.95), 'glass_clear', rot=(math.pi / 2, 0, math.pi / 2)))
     return g
 
 
+W3, H3, Y3 = 2.1, 1.95, 0.3
+SHELVES = (0.16, 0.74, 1.32)
+
+
 def l3():
-    W, H = 2.1, 1.95
-    parts = [box('wallunit', (W, 0.4, 0.1), (0, 0.3, 0.05), 'wood_walnut', bevel=0.02),
-             box('backpanel', (W, 0.06, H), (0, 0.47, H / 2), 'wood_walnut', bevel=0.02)]
-    cols, rows = 4, 3
-    cw = (W - 0.1) / cols
-    rh = (H - 0.2) / rows
-    for c in range(cols + 1):
-        parts.append(box(f'div{c}', (0.04, 0.36, H - 0.1), (-W / 2 + 0.05 + c * cw, 0.3, 0.1 + (H - 0.1) / 2), 'wood_walnut', bevel=0.008))
-    for r in range(rows + 1):
-        parts.append(box(f'shelf{r}', (W - 0.06, 0.36, 0.04), (0, 0.3, 0.1 + r * rh), 'wood_walnut', bevel=0.008))
-    kinds = ['cup', 'star', 'plaque', 'orb']
-    for r in range(rows):
-        for c in range(cols):
-            if (r, c) == (1, 1) or (r, c) == (1, 2):
-                continue
-            parts += kit.trophy(f't{r}{c}', -W / 2 + 0.05 + (c + 0.5) * cw, 0.3, 0.12 + r * rh, s=0.75, kind=kinds[(r + c) % 4])
-    # Centerpiece spanning the middle two niches
-    parts.append(box('podium', (0.5, 0.3, 0.12), (0, 0.3, 0.12 + rh + 0.06), 'gold', bevel=0.02))
-    parts += kit.trophy('big', 0, 0.3, 0.12 + rh + 0.12, s=1.3, kind='cup')
-    return parts
+    parts = [slab('plinth', W3, 0.4, 0.16, 0.06, (0, Y3, 0.08), WOOD, bevel=0.014),
+             front('back', W3 - 0.08, H3 - 0.21, 0.03, 0.02, 0, 0.48, H3 / 2 + 0.03, 'case_teal', n=1),
+             slab('crown', W3, 0.4, 0.07, 0.07, (0, Y3, H3 - 0.035), WOOD, bevel=0.016, segments=2, n=4)]
+    for x in (-1.01, -0.36, 0.36, 1.01):
+        parts.append(box(f'upright{x}', (0.06, 0.36, H3 - 0.2), (x, Y3 + 0.01, H3 / 2 + 0.03), WOOD, bevel=0.012, segments=1))
+    kinds = ('cup', 'star', 'plaque', 'orb')
+    for sx in (-1, 1):
+        for j, z in enumerate(SHELVES):
+            if j:
+                parts.append(box(f'shelf{sx}{j}', (0.6, 0.34, 0.035), (sx * 0.685, Y3 + 0.015, z - 0.0175), WOOD, bevel=0))
+            for k in (-1, 1):
+                parts += trophy(f't{sx}{j}{k}', sx * 0.685 + k * 0.145, Y3 - 0.02, z, s=0.92, kind=kinds[(j + (k > 0) + (sx > 0) * 2) % 4])
+    # The middle bay: an arch over one big cup on a round stepped stand.
+    r, top, z0 = 0.33, H3 - 0.07, 1.48
+    arch = [(r * math.cos(math.radians(a)), z0 + r * math.sin(math.radians(a))) for a in range(0, 181, 20)]
+    half = len(arch) // 2
+    parts.append(soft.outline('arch_r', arch[:half + 1] + [(arch[half][0], top), (r, top)], 0.3, (0, Y3, 0), WOOD))
+    parts.append(soft.outline('arch_l', arch[half:] + [(-r, top), (arch[half][0], top)], 0.3, (0, Y3, 0), WOOD))
+    for k, (rad, z, m) in enumerate(((0.165, 0.2, 'wood_honey'), (0.14, 0.28, WOOD), (0.115, 0.36, 'wood_honey'))):
+        o = cyl(f'stand{k}', rad * 1.75, 0.08, (0, Y3 - 0.01, z), m, verts=20, bevel=0.01, segments=1)
+        o.scale.y = 0.62
+        parts.append(o)
+    big = trophy('big', 0, 0, 0.4, s=1.9, fine=True)
+    return parts + place(soft.squash(big, 1, 0.74, 1), 0, Y3 - 0.015)      # shallower than it is wide, to stand clear of the back
 
 
 def l3_lights():
-    W, H = 2.1, 1.95
-    cols, rows = 4, 3
-    cw = (W - 0.1) / cols
-    rh = (H - 0.2) / rows
-    strips = []
-    for r in range(rows):
-        strips.append(box(f'tc_strip{r}', (W - 0.2, 0.02, 0.012), (0, 0.16, 0.1 + (r + 1) * rh - 0.03), 'lamp', bevel=0))
+    strips = [box(f'tc_strip{sx}{j}', (0.54, 0.02, 0.014), (sx * 0.685, 0.15, z - 0.045), 'lamp', bevel=0) for sx in (-1, 1) for j, z in enumerate((0.74, 1.32, H3 - 0.07))]
     join(strips, 'trophy_case_lamp_glow')
 
 

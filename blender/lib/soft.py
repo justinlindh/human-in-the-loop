@@ -457,6 +457,107 @@ def laptop(p, x=0, y=0, z=0, rz=0, screen='laptop_screen'):
     return parts
 
 
+def display(name, W, H, x, y, z, r=0.05, t=0.06, edge=0.03, bevel=0.012, n=3):
+    """A wall screen: a near-black rounded frame, its front at depth y, round a <name>_screen quad."""
+    plane(f'{name}_screen', W - 2 * edge, H - 2 * edge, (x, y - 0.002, z), 'screen')
+    return [front(f'{name}_frame', W, H, t, r, x, y + t / 2, z, 'plastic_charcoal', bevel=bevel, n=n)]
+
+
+def monitor_wall(p, y=0, W=2.3, H=1.2, Z=1.38, tiles=None, leds=3, depth=0.5):
+    """A big screen on two wooden posts over a rounded sideboard, one door of which is a slatted vent
+    with the status lights (wall_led_N) behind it. tiles=(cols, rows) draws seams over the screen."""
+    parts = display('wall', W, H, 0, y + 0.02, Z, r=0.08, t=0.085, edge=0.05, bevel=0.018, n=4)
+    parts.append(front(f'{p}back', W * 0.7, H * 0.6, 0.04, 0.06, 0, y + 0.122, Z, 'metal_dark'))
+    for sx in (-1, 1):
+        parts.append(front(f'{p}post{sx}', 0.15, Z, 0.055, 0.05, sx * W * 0.35, y + 0.15, Z / 2, 'wood_honey', bevel=0.012))
+    if tiles:
+        cols, rows = tiles
+        for i in range(1, cols):
+            parts.append(box(f'{p}seamv{i}', (0.018, 0.006, H - 0.1), (-W / 2 + W * i / cols, y + 0.0165, Z), 'plastic_charcoal', bevel=0))
+        for j in range(1, rows):
+            parts.append(box(f'{p}seamh{j}', (W - 0.1, 0.0066, 0.018), (0, y + 0.0165, Z - H / 2 + H * j / rows), 'plastic_charcoal', bevel=0))
+    cw, cy, n = 2.0, y + 0.07 - depth / 2, 4
+    face, dw = cy - depth / 2, (cw - 0.2) / n
+    parts += [
+        slab(f'{p}body', cw, depth, 0.44, 0.09, (0, cy, 0.362), 'plastic_grey', bevel=0.016, n=4),
+        slab(f'{p}top', cw + 0.04, depth + 0.04, 0.046, 0.1, (0, cy, 0.607), 'wood_honey', bevel=0.014, segments=2, n=4),
+    ]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            parts.append(cyl(f'{p}foot{sx}{sy}', 0.022, 0.15, (sx * (cw / 2 - 0.14), cy + sy * (depth / 2 - 0.1), 0.075), 'wood_dark', verts=10, bevel=0, r2=0.032))
+    dyn = []
+    for i in range(n):
+        x = (i - (n - 1) / 2) * dw
+        if i != 2:
+            parts.append(front(f'{p}door{i}', dw - 0.03, 0.35, 0.024, 0.03, x, face - 0.006, 0.365, 'laminate', bevel=0.006))
+            parts.append(front(f'{p}pull{i}', 0.12, 0.022, 0.02, 0.009, x, face - 0.022, 0.485, 'wood_dark'))
+            continue
+        parts.append(front(f'{p}bay', dw - 0.03, 0.35, 0.014, 0.03, x, face - 0.003, 0.365, 'plastic_charcoal'))
+        for k in range(5):
+            parts.append(front(f'{p}slat{k}', dw - 0.075, 0.026, 0.018, 0.01, x, face - 0.017, 0.245 + k * 0.06, 'plastic_grey'))
+        for k in range(leds):
+            dyn.append(box(f'wall_led_{k}', (0.05, 0.012, 0.024), (x + (k % 3 - 1) * 0.12, face - 0.014, 0.455 - 0.06 * (k // 3) - 0.0005, ), 'led', bevel=0))
+    return parts
+
+
+# ---- awards and stools -------------------------------------------------------------------------
+
+def trophy(p, x, y, z, s=1.0, kind='cup', fine=False):
+    """An award on a stepped plinth: a two-handled cup, a star, a shield-shaped plaque or a glass orb.
+    fine is for the big ones."""
+    parts = [
+        slab(f'{p}plinth', 0.2, 0.2, 0.05, 0.05, (0, 0, 0.025), 'wood_dark', bevel=0.008 if fine else 0),
+        slab(f'{p}step', 0.145, 0.145, 0.04, 0.04, (0, 0, 0.07), 'wood_dark', bevel=0),
+    ]
+    if kind == 'cup':
+        bowl = [(0.05, 0.09), (0.046, 0.108), (0.018, 0.128), (0.017, 0.165), (0.05, 0.192), (0.1, 0.25), (0.112, 0.35), (0.122, 0.362), (0.108, 0.366), (0.088, 0.27), (0.001, 0.235)]
+        parts.append(lathe(f'{p}bowl', bowl, (0, 0, 0), 'gold', steps=18 if fine else 10))
+        for sx in (-1, 1):
+            parts.append(torus(f'{p}handle{sx}', 0.05, 0.014, (sx * 0.115, 0, 0.285), 'gold', rot=(math.pi / 2, 0, 0), major_seg=14 if fine else 8, minor_seg=5 if fine else 4))
+    elif kind == 'star':
+        pts = [((0.112 if i % 2 == 0 else 0.054) * math.cos(math.radians(90 + 36 * i)), (0.112 if i % 2 == 0 else 0.054) * math.sin(math.radians(90 + 36 * i))) for i in range(10)]
+        parts.append(cyl(f'{p}stem', 0.022, 0.13, (0, 0, 0.15), 'gold', verts=8, bevel=0, r2=0.014))
+        parts.append(outline(f'{p}star', pts, 0.045, (0, 0, 0.29), 'gold', bevel=0.012))
+    elif kind == 'plaque':
+        parts.append(front(f'{p}shield', 0.2, 0.25, 0.035, 0.075, 0, 0, 0.215, 'wood_honey', n=4))
+        parts.append(front(f'{p}plate', 0.135, 0.16, 0.012, 0.045, 0, -0.022, 0.22, 'gold', n=3))
+    else:
+        parts.append(cyl(f'{p}cradle', 0.035, 0.06, (0, 0, 0.12), 'gold', verts=10, bevel=0, r2=0.05))
+        parts.append(uvsphere(f'{p}orb', 0.085, (0, 0, 0.225), 'fabric_teal', seg=12, rings=8))
+    return settle(squash(parts, s, s, s), x, y, z)
+
+
+def outline(name, pts, t, loc, material, bevel=0.0):
+    """A flat shape cut from a board t thick, its outline given as (x, z) points, facing the viewer."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    near, far = [[bm.verts.new((px, sy * t / 2, pz)) for px, pz in pts] for sy in (-1, 1)]
+    bm.faces.new(near)
+    bm.faces.new(list(reversed(far)))
+    for i in range(len(pts)):
+        j = (i + 1) % len(pts)
+        bm.faces.new((near[j], near[i], far[i], far[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    return _finish(o, name, material, bevel, 1)
+
+
+def stool(p, x, y, h=0.62, seat='fabric_terracotta'):
+    """A padded round seat on a flared foot, with a foot ring."""
+    parts = [
+        lathe(f'{p}seat', [(0.001, h - 0.07), (0.15, h - 0.07), (0.172, h - 0.05), (0.172, h - 0.025), (0.14, h - 0.004), (0.001, h)], (0, 0, 0), seat, steps=16),
+        lathe(f'{p}foot', [(0.001, 0), (0.16, 0), (0.158, 0.016), (0.045, 0.036), (0.025, 0.07), (0.023, h - 0.068)], (0, 0, 0), 'metal_soft', steps=14),
+        torus(f'{p}ring', 0.125, 0.012, (0, 0, h * 0.36), 'metal_soft', major_seg=14, minor_seg=5),
+    ]
+    return place(parts, x, y, 0)
+
+
 # ---- plants -----------------------------------------------------------------------------------
 
 def tall_plant(p='', seed=5, sparse=False):

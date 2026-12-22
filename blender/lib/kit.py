@@ -5,10 +5,7 @@ placement x, y, rz, and returns the list of static parts to join. Parts that the
 (screens, LEDs) are created as separate named objects and are not returned.
 """
 import math
-import random
-from common import box, cyl, uvsphere, torus, plane, lathe, prism, place
-
-BOOKS = ['fabric_teal', 'fabric_mustard', 'fabric_terracotta', 'fabric_slate', 'fabric_sage', 'paper_sheet', 'wood_dark', 'cardboard']
+from common import box, cyl, uvsphere, torus, plane, lathe, place
 
 
 def desk(p, x=0, y=0, rz=0, W=1.3, D=0.7, H=0.62, top='wood_honey', frame='metal_dark', tray=True):
@@ -24,37 +21,6 @@ def desk(p, x=0, y=0, rz=0, W=1.3, D=0.7, H=0.62, top='wood_honey', frame='metal
         parts.append(box(f'{p}tray', (W - 0.4, 0.12, 0.07), (0, D / 2 - 0.14, H - T - 0.08), 'metal_soft', bevel=0.012))
         parts.append(cyl(f'{p}cable', 0.012, H - T - 0.1, (0.28, D / 2 - 0.12, (H - T - 0.1) / 2), 'plastic_charcoal', verts=8, bevel=0))
     return place(parts, x, y, rz)
-
-
-def monitor(p, x=0, y=0, z=0, rz=0, W=0.62, H=0.38, screen='monitor_screen'):
-    Z = z + 0.37 * H / 0.38
-    parts = [
-        box(f'{p}mbase', (0.24, 0.17, 0.018), (0, 0.02, z + 0.009), 'plastic_charcoal', bevel=0.008),
-        box(f'{p}mneck', (0.05, 0.03, Z - z - 0.15), (0, 0.05, z + (Z - z - 0.15) / 2 + 0.01), 'metal_soft', bevel=0.01),
-        box(f'{p}bezel', (W, 0.035, H), (0, 0, Z), 'plastic_charcoal', bevel=0.012),
-        box(f'{p}hump', (W * 0.42, 0.05, H * 0.47), (0, 0.035, Z), 'plastic_charcoal', bevel=0.02),
-    ]
-    place(parts, x, y, rz)
-    scr = plane(screen, W - 0.04, H - 0.05, (0, -0.0182, Z + 0.006), 'screen')
-    place([scr], x, y, rz)
-    return parts
-
-
-def laptop(p, x=0, y=0, z=0, rz=0, screen='laptop_screen'):
-    W, D = 0.34, 0.24
-    tilt = math.radians(-18)
-    parts = [
-        box(f'{p}lbase', (W, D, 0.018), (0, 0, z + 0.009), 'metal_soft', bevel=0.006),
-        box(f'{p}lkeys', (W - 0.05, D * 0.45, 0.003), (0, 0.02, z + 0.019), 'plastic_charcoal', bevel=0),
-    ]
-    hz = z + 0.018 + 0.11 * math.cos(tilt)
-    hy = D / 2 + 0.11 * math.sin(-tilt) - 0.005
-    parts.append(box(f'{p}lid', (W, 0.012, 0.22), (0, hy, hz), 'metal_soft', bevel=0.005, rot=(tilt, 0, 0)))
-    place(parts, x, y, rz)
-    # The screen sits just proud of the lid's inner face, along the lid's tilted normal.
-    scr = plane(screen, W - 0.03, 0.19, (0, hy - 0.0078 * math.cos(tilt), hz + 0.0078 * math.sin(-tilt)), 'screen', rot=(math.pi / 2 + tilt, 0, 0))
-    place([scr], x, y, rz)
-    return parts
 
 
 def rack(p, x=0, y=0, rz=0, W=0.6, D=0.68, H=1.56, glass_door=False, led=None):
@@ -103,11 +69,6 @@ def mug(p, x, y, z, material='mug'):
     return parts
 
 
-def stack_books(p, x, y, z, n=3, seed=3):
-    rnd = random.Random(seed)
-    return [box(f'{p}sb{k}', (rnd.uniform(0.16, 0.22), rnd.uniform(0.2, 0.25), 0.04), (x, y, z + 0.02 + k * 0.042), rnd.choice(BOOKS), bevel=0.006, segments=1, rot=(0, 0, rnd.uniform(-0.3, 0.3))) for k in range(n)]
-
-
 def counter(p, x=0, y=0, rz=0, W=0.95, D=0.56, H=0.82, body='laminate', top='wood_honey', doors=2):
     parts = [
         box(f'{p}cabinet', (W, D - 0.04, H - 0.06), (0, 0.02, 0.04 + (H - 0.06) / 2), body, bevel=0.02),
@@ -120,26 +81,6 @@ def counter(p, x=0, y=0, rz=0, W=0.95, D=0.56, H=0.82, body='laminate', top='woo
         parts.append(box(f'{p}door{i}', (dw - 0.03, 0.02, H - 0.16), (dx, -D / 2 + 0.005, 0.07 + (H - 0.16) / 2), body, bevel=0.012))
         parts.append(box(f'{p}knob{i}', (0.012, 0.03, 0.12), (dx + (dw / 2 - 0.06) * (1 if i % 2 == 0 else -1), -D / 2 - 0.012, H - 0.18), 'wood_dark', bevel=0.005))
     return place(parts, x, y, rz)
-
-
-def trophy(p, x, y, z, s=1.0, kind='cup'):
-    seg = 1 if s < 1 else 2
-    parts = [box(f'{p}plinth', (0.2 * s, 0.2 * s, 0.08 * s), (0, 0, z + 0.04 * s), 'wood_walnut', bevel=0.012 * s, segments=seg)]
-    if kind == 'cup':
-        prof = [(0.001, 0.08), (0.05, 0.08), (0.05, 0.095), (0.015, 0.11), (0.015, 0.17), (0.03, 0.19), (0.075, 0.23), (0.1, 0.31), (0.105, 0.35), (0.095, 0.35), (0.001, 0.28)]
-        parts.append(lathe(f'{p}cup', [(r * s, zz * s) for r, zz in prof], (0, 0, z), 'gold', steps=12 if s < 1 else 16))
-        for sx in (-1, 1):
-            parts.append(torus(f'{p}handle{sx}', 0.045 * s, 0.011 * s, (sx * 0.1 * s, 0, z + 0.28 * s), 'gold', rot=(math.pi / 2, 0, 0), major_seg=10, minor_seg=4))
-    elif kind == 'star':
-        parts.append(cyl(f'{p}post', 0.015 * s, 0.14 * s, (0, 0, z + 0.15 * s), 'gold', verts=8, bevel=0))
-        parts.append(cyl(f'{p}star', 0.09 * s, 0.03 * s, (0, 0, z + 0.3 * s), 'gold', verts=5, bevel=0.006, rot=(math.pi / 2, 0, 0)))
-    elif kind == 'plaque':
-        parts.append(box(f'{p}plq', (0.18 * s, 0.03 * s, 0.24 * s), (0, 0, z + 0.2 * s), 'wood_dark', bevel=0.01 * s, rot=(math.radians(-12), 0, 0)))
-        parts.append(box(f'{p}plqg', (0.13 * s, 0.01 * s, 0.16 * s), (0, -0.02 * s, z + 0.2 * s), 'gold', bevel=0.004, rot=(math.radians(-12), 0, 0)))
-    elif kind == 'orb':
-        parts.append(cyl(f'{p}post', 0.03 * s, 0.1 * s, (0, 0, z + 0.13 * s), 'gold', verts=10, bevel=0.005, segments=seg))
-        parts.append(uvsphere(f'{p}orb', 0.09 * s, (0, 0, z + 0.26 * s), 'gold', seg=16, rings=10))
-    return place(parts, x, y, 0)
 
 
 def floor_lamp(p, x, y, h=1.5, shade='paper_sheet'):
@@ -162,59 +103,3 @@ def stool(p, x, y, h=0.62, seat='fabric_terracotta'):
         torus(f'{p}sring', 0.13, 0.012, (0, 0, h * 0.35), 'metal_soft', major_seg=16, minor_seg=5),
     ]
     return place(parts, x, y, 0)
-
-
-def arcade_cabinet(p, x=0, y=0, rz=0, body='role_sales', trim='plastic_charcoal', screen='arcade_screen', marquee='neon_pink'):
-    W = 0.66
-    side = [(0.3, 0.0), (0.3, 1.72), (-0.08, 1.72), (-0.12, 1.5), (-0.02, 1.46), (-0.08, 1.05), (-0.32, 0.98), (-0.32, 0.86), (-0.12, 0.8), (-0.12, 0.0)]
-    parts = [
-        prism(f'{p}sideL', side, 0.05, (-W / 2 + 0.025, 0, 0), body, bevel=0.012),
-        prism(f'{p}sideR', side, 0.05, (W / 2 - 0.025, 0, 0), body, bevel=0.012),
-        box(f'{p}core', (W - 0.1, 0.36, 1.66), (0, 0.11, 0.83), trim, bevel=0.01),
-        box(f'{p}kick', (W - 0.1, 0.02, 0.78), (0, -0.12, 0.4), body, bevel=0.01),
-        box(f'{p}panel', (W - 0.08, 0.3, 0.05), (0, -0.2, 0.93), trim, bevel=0.012, rot=(math.radians(-12), 0, 0)),
-        box(f'{p}coin', (0.14, 0.02, 0.1), (0, -0.13, 0.55), 'metal_soft', bevel=0.006),
-        box(f'{p}bezel', (W - 0.08, 0.04, 0.46), (0, -0.05, 1.25), trim, bevel=0.01, rot=(math.radians(-14), 0, 0)),
-    ]
-    parts.append(cyl(f'{p}stick', 0.012, 0.08, (-0.14, -0.22, 1.0), 'metal_soft', verts=8, bevel=0))
-    parts.append(uvsphere(f'{p}ball', 0.03, (-0.14, -0.22, 1.05), 'role_designer', seg=10, rings=6))
-    for i, c in enumerate(['role_marketer', 'role_support', 'role_engineer']):
-        parts.append(cyl(f'{p}btn{i}', 0.022, 0.02, (0.03 + i * 0.07, -0.22 + i * 0.012, 0.965 + i * 0.003), c, verts=12, bevel=0.004, rot=(math.radians(-12), 0, 0)))
-    place(parts, x, y, rz)
-    scr = plane(screen, W - 0.16, 0.36, (0, -0.075, 1.25), 'screen', rot=(math.pi / 2 - math.radians(14), 0, 0))
-    mq = box(f'{p}_marquee', (W - 0.1, 0.03, 0.16), (0, -0.07, 1.6), marquee, bevel=0)
-    place([scr, mq], x, y, rz)
-    return parts
-
-
-def monitor_wall(p, x=0, y=0, rz=0, W=2.3, H=1.2, Z=1.38, console=True, tiles=None, screen='wall_screen', led='wall_led', leds=3):
-    """Big display on posts; tiles=(cols, rows) draws video-wall seams over one screen quad."""
-    parts = [
-        box(f'{p}bezel', (W, 0.08, H), (0, 0.06, Z), 'plastic_charcoal', bevel=0.025),
-        box(f'{p}back', (W - 0.4, 0.1, H - 0.4), (0, 0.13, Z), 'metal_dark', bevel=0.03),
-    ]
-    for sx in (-1, 1):
-        parts.append(box(f'{p}post{sx}', (0.08, 0.08, Z - H / 2 + 0.1), (sx * (W / 2 - 0.3), 0.13, (Z - H / 2 + 0.1) / 2), 'metal_dark', bevel=0.015))
-    if tiles:
-        cols, rows = tiles
-        for i in range(1, cols):
-            parts.append(box(f'{p}seamv{i}', (0.02, 0.01, H - 0.08), (-W / 2 + W * i / cols, 0.012, Z), 'plastic_charcoal', bevel=0))
-        for j in range(1, rows):
-            parts.append(box(f'{p}seamh{j}', (W - 0.08, 0.01, 0.02), (0, 0.012, Z - H / 2 + H * j / rows), 'plastic_charcoal', bevel=0))
-    if console:
-        cw = min(W - 0.3, 2.0)
-        parts += [
-            box(f'{p}console', (cw, 0.5, 0.6), (0, -0.18, 0.3), 'plastic_charcoal', bevel=0.03),
-            box(f'{p}console_top', (cw + 0.04, 0.54, 0.04), (0, -0.18, 0.61), 'wood_walnut', bevel=0.015),
-            box(f'{p}console_face', (cw - 0.2, 0.02, 0.36), (0, -0.44, 0.3), 'metal_dark', bevel=0.01),
-        ]
-        n = max(1, int(cw / 0.7))
-        for i in range(n):
-            parts.append(box(f'{p}kbd{i}', (0.36, 0.14, 0.02), ((i - (n - 1) / 2) * 0.7, -0.26, 0.64), 'metal_soft', bevel=0.006))
-    place(parts, x, y, rz)
-    dyn = [plane(screen, W - 0.1, H - 0.1, (0, 0.018, Z), 'screen')]
-    if console:
-        for i in range(leds):
-            dyn.append(box(f'{led}_{i}', (0.035, 0.012, 0.035), ((i - (leds - 1) / 2) * 0.3, -0.455, 0.42), 'led', bevel=0))
-    place(dyn, x, y, rz)
-    return parts

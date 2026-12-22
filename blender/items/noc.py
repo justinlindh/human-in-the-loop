@@ -1,12 +1,15 @@
-"""Office shop: noc. l1 a TV on a rolling cart with a pager, l2 a dark corner with a wall of screens and a curved
-desk, l3 a full operations wall with a two-tier desk and a beacon.
+"""Office shop: noc. l1 a TV on a rolling cart with a pager, l2 a dark ribbed corner with a wall of screens and a
+curved desk, l3 a full operations wall with a two-tier desk and a beacon.
 
 Screens the game draws: noc_wallN_screen (the dashboards), noc_deskN_screen (desk monitors) and noc_sign_screen
 (the days-since sign). The beacon is noc_beacon_led. Sitters and chairs are placed by the renderer."""
 import os, sys, math
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
-import kit
+from common import _finish
+import bmesh
+import soft
+from soft import display, front, slab
 
 # Shop item tiers share one footprint: back edge near y = +0.5 (against a wall), front faces -Y.
 # Levels 2 and 3 have a front zone, so their desk may reach a little past y = -0.5.
@@ -19,140 +22,149 @@ def build(level, fn, name):
     export(tier_path(level), budget=BUDGET[level])
 
 
-def screen_panel(name, w, h, x, y, z, bezel='plastic_charcoal'):
-    """A flat display facing -Y: a bezel box with its screen quad just proud of the front."""
-    parts = [box(f'{name}_bezel', (w, 0.06, h), (x, y, z), bezel, bevel=0.012 if w > 0.6 else 0.006, segments=1 if w <= 0.6 else 2)]
-    plane(f'{name}_screen', w - 0.05, h - 0.05, (x, y - 0.0315, z), 'screen')
-    return parts
-
-
 def sign(w, h, x, y, z):
-    parts = [box('sign_frame', (w + 0.05, 0.03, h + 0.05), (x, y + 0.005, z), 'metal_dark', bevel=0.008)]
     plane('noc_sign_screen', w, h, (x, y - 0.0115, z), 'screen')
-    return parts
-
-
-def caster(p, x, y):
-    return [cyl(f'{p}wheel', 0.035, 0.03, (x, y, 0.035), 'plastic_charcoal', verts=8, bevel=0, rot=(0, math.pi / 2, 0)),
-            box(f'{p}fork', (0.04, 0.04, 0.04), (x, y, 0.08), 'metal_soft', bevel=0.005)]
+    return [front('sign_frame', w + 0.09, h + 0.08, 0.04, 0.06, x, y + 0.01, z, 'wood_honey', bevel=0.008)]
 
 
 def l1():
-    parts = []
-    # The AV cart: two shelves on four posts and casters.
+    # An AV cart: three trays between four round posts, on casters.
     cx, cy = -0.25, 0.05
+    parts = []
     for i, z in enumerate((0.18, 0.62, 0.95)):
-        parts.append(box(f'cart_shelf{i}', (0.8, 0.5, 0.03), (cx, cy, z), 'metal_soft', bevel=0))
+        parts.append(slab(f'cart_shelf{i}', 0.82, 0.5, 0.034, 0.07, (cx, cy, z), 'metal_soft', bevel=0.008))
     for sx in (-1, 1):
         for sy in (-1, 1):
-            parts.append(box(f'cart_post{sx}{sy}', (0.03, 0.03, 0.86), (cx + sx * 0.37, cy + sy * 0.22, 0.54), 'metal_dark', bevel=0))
-            parts += caster(f'cart_c{sx}{sy}', cx + sx * 0.35, cy + sy * 0.2)
-    # A too-big TV strapped on top, showing a green dashboard.
-    parts.append(box('tv_foot', (0.3, 0.2, 0.04), (cx, cy + 0.05, 0.985), 'plastic_charcoal', bevel=0.01))
-    parts.append(box('tv_neck', (0.06, 0.04, 0.12), (cx, cy + 0.08, 1.06), 'plastic_charcoal', bevel=0.01))
-    parts += screen_panel('noc_wall0', 1.0, 0.6, cx, cy + 0.02, 1.42)
-    parts.append(box('tv_strap', (1.02, 0.07, 0.03), (cx, cy + 0.03, 1.2), 'role_marketer', bevel=0))
-    # The pager in its cradle, a coiled cable and a mug on the middle shelf; a cable box below.
-    parts.append(box('cradle', (0.16, 0.12, 0.04), (cx + 0.2, cy - 0.08, 0.655), 'plastic_charcoal', bevel=0))
-    parts.append(box('pager', (0.11, 0.05, 0.14), (cx + 0.2, cy - 0.08, 0.73), 'plastic_charcoal', bevel=0.015))
-    plane('noc_desk0_screen', 0.08, 0.05, (cx + 0.2, cy - 0.106, 0.755), 'screen')
-    parts.append(torus('coil', 0.07, 0.012, (cx - 0.18, cy - 0.05, 0.645), 'plastic_charcoal', major_seg=12, minor_seg=4))
-    parts += kit.mug('mug_', cx - 0.02, cy - 0.12, 0.635)
-    parts.append(box('cablebox', (0.3, 0.3, 0.12), (cx - 0.22, cy, 0.255), 'plastic_charcoal', bevel=0.015))
-    # The days-since sign, taped to the cart's front edge.
-    parts += sign(0.42, 0.14, cx, cy - 0.26, 0.82)
-    # One person's kit: a folding chair angled at the TV, and a laptop bag on the cart's bottom shelf.
-    fx, fy, rz = 0.85, -0.2, math.radians(35)
-    chair = [box('fc_seat', (0.4, 0.38, 0.03), (0, 0, 0.45), 'metal_soft', bevel=0),
-             box('fc_back', (0.4, 0.03, 0.3), (0, 0.19, 0.72), 'metal_soft', bevel=0)]
+            at = (cx + sx * 0.35, cy + sy * 0.19)
+            parts.append(cyl(f'cart_post{sx}{sy}', 0.018, 0.86, (*at, 0.52), 'metal_dark', verts=8, bevel=0))
+            parts.append(cyl(f'cart_wheel{sx}{sy}', 0.045, 0.034, (*at, 0.045), 'plastic_charcoal', verts=12, bevel=0, rot=(0, math.pi / 2, 0)))
+    # A too-big TV strapped on top.
+    parts.append(slab('tv_foot', 0.36, 0.2, 0.03, 0.06, (cx, cy + 0.06, 0.982), 'plastic_charcoal', bevel=0.007))
+    parts.append(front('tv_neck', 0.12, 0.16, 0.035, 0.02, cx, cy + 0.08, 1.07, 'plastic_charcoal'))
+    parts += display('noc_wall0', 1.0, 0.6, cx, cy - 0.012, 1.42, r=0.06, t=0.07)
+    parts.append(front('tv_back', 0.7, 0.36, 0.04, 0.05, cx, cy + 0.076, 1.42, 'metal_dark'))
+    parts.append(slab('tv_strap', 1.024, 0.13, 0.032, 0.02, (cx, cy + 0.045, 1.19), 'role_marketer', bevel=0, n=1))
+    # The pager in its cradle, a coiled cable and a mug on the middle shelf; a cable box and a bag below.
+    parts.append(slab('cradle', 0.16, 0.12, 0.04, 0.025, (cx + 0.2, cy - 0.08, 0.657), 'plastic_grey', bevel=0))
+    parts.append(front('pager', 0.12, 0.15, 0.05, 0.03, cx + 0.2, cy - 0.08, 0.745, 'plastic_charcoal', bevel=0.008))
+    plane('noc_desk0_screen', 0.08, 0.05, (cx + 0.2, cy - 0.1065, 0.768), 'screen')
+    parts.append(torus('coil', 0.07, 0.013, (cx - 0.18, cy - 0.05, 0.65), 'plastic_charcoal', major_seg=14, minor_seg=5))
+    parts += soft.mug('mug_', cx - 0.02, cy - 0.12, 0.637)
+    parts.append(slab('cablebox', 0.3, 0.3, 0.11, 0.03, (cx - 0.21, cy, 0.252), 'plastic_charcoal', bevel=0.01))
+    parts.append(soft.pad('bag', (cx + 0.16, cy, 0.302), (0.18, 0.115, 0.105), 'fabric_slate', 170, puff=0.05, voxel=0.01))
+    # The days-since sign, hung on the cart's front edge.
+    parts += sign(0.42, 0.14, cx, cy - 0.27, 0.8)
+    # A folding chair angled at the TV.
+    chair = [slab('fc_seat', 0.4, 0.38, 0.03, 0.06, (0, 0, 0.45), 'metal_soft', bevel=0.008),
+             front('fc_back', 0.4, 0.28, 0.03, 0.06, 0, 0.19, 0.74, 'metal_soft', bevel=0.008)]
     for sx in (-1, 1):
-        chair.append(box(f'fc_legf{sx}', (0.025, 0.025, 0.52), (sx * 0.18, -0.12, 0.265), 'metal_dark', bevel=0, rot=(math.radians(-12), 0, 0)))
-        chair.append(box(f'fc_legb{sx}', (0.025, 0.025, 0.9), (sx * 0.18, 0.16, 0.45), 'metal_dark', bevel=0, rot=(math.radians(8), 0, 0)))
-    parts += place(chair, fx, fy, rz)
-    parts.append(box('bag', (0.34, 0.22, 0.2), (cx + 0.1, cy, 0.3), 'fabric_slate', bevel=0.04))
+        chair.append(cyl(f'fc_legf{sx}', 0.014, 0.52, (sx * 0.18, -0.12, 0.262), 'metal_dark', verts=8, bevel=0, rot=(math.radians(-12), 0, 0)))
+        chair.append(cyl(f'fc_legb{sx}', 0.014, 0.88, (sx * 0.18, 0.16, 0.442), 'metal_dark', verts=8, bevel=0, rot=(math.radians(8), 0, 0)))
+    return parts + place(chair, 0.85, -0.2, math.radians(35))
+
+
+def arc(name, R, y0, a, near, far, z0, z1, material, n=12, bevel=0.0):
+    """One curved board on a circle of radius R centred at (0, y0 + R), from angle -a to a (0 is straight
+    ahead): near and far are how far its two long edges stand from the circle, toward the viewer and away."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    rings = []
+    for i in range(n + 1):
+        t = -a + 2 * a * i / n
+        ring = [bm.verts.new((r * math.sin(t), y0 + R - r * math.cos(t), z)) for r, z in ((R - far, z0), (R + near, z0), (R + near, z1), (R - far, z1))]
+        if rings:
+            for k in range(4):
+                bm.faces.new((rings[-1][k], rings[-1][(k + 1) % 4], ring[(k + 1) % 4], ring[k]))
+        rings.append(ring)
+    bm.faces.new(rings[0])
+    bm.faces.new(list(reversed(rings[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    return _finish(o, name, material, bevel, 1)
+
+
+def on_arc(R, y0, a, near=0.0):
+    r = R + near
+    return r * math.sin(a), y0 + R - r * math.cos(a)
+
+
+def curved_desk(R, y0, a, ribs):
+    """A solid curved desk: a pale top over a ribbed front, as the wall behind it."""
+    parts = [arc('desk_top', R, y0, a, 0.21, 0.21, 0.695, 0.745, 'wood_honey', bevel=0.014),
+             arc('desk_body', R, y0, a - 0.012, 0.165, 0.13, 0.05, 0.695, 'noc_panel'),
+             arc('desk_kick', R, y0, a - 0.03, 0.13, 0.1, 0.0, 0.05, 'plastic_charcoal')]
+    for i in range(ribs):
+        t = (a - 0.05) * (2 * i / (ribs - 1) - 1)
+        parts.append(front(f'desk_rib{i}', 0.03, 0.6, 0.02, 0.008, *on_arc(R, y0, t, 0.168), 0.372, 'plastic_charcoal', n=1))
+        parts[-1].rotation_euler.z = t
     return parts
 
 
-def curved_desk(p, R, a0, a1, n, y0, H=0.72, D=0.42, top='wood_walnut'):
-    """A desk bent on a circle of radius R centred at (0, y0 + R), spanning angles a0..a1 (0 is straight ahead)."""
-    parts = []
-    step = (a1 - a0) / n
-    seg_w = 2 * R * math.sin(step / 2) + 0.03
+def panel(W, H, y):
+    """The dark ribbed wall behind the screens, with a strip of light down each side."""
+    parts = [front('panel', W, H, 0.08, 0.15, 0, y, H / 2, 'noc_panel', bevel=0.02, n=5)]
+    n = 13
     for i in range(n):
-        a = a0 + (i + 0.5) * step
-        x, y = R * math.sin(a), y0 + R - R * math.cos(a)
-        parts.append(box(f'{p}top{i}', (seg_w, D, 0.05), (x, y, H), top, bevel=0.012, rot=(0, 0, a)))
-        parts.append(box(f'{p}body{i}', (seg_w, D - 0.08, H - 0.1), (x - math.sin(a) * 0.04 * 0, y + 0.04, (H - 0.1) / 2 + 0.02), 'plastic_charcoal', bevel=0.012, rot=(0, 0, a)))
-        parts.append(box(f'{p}face{i}', (seg_w - 0.06, 0.02, 0.4), (x + math.sin(a) * -0.19, y - math.cos(a) * 0.19 + 0.02, 0.36), 'metal_dark', bevel=0.004, rot=(0, 0, a)))
+        parts.append(box(f'rib{i}', (0.03, 0.02, H - 0.16), ((W - 0.5) * (i / (n - 1) - 0.5), y - 0.046, H / 2), 'plastic_charcoal', bevel=0))
+    for sx in (-1, 1):
+        parts.append(front(f'glow{sx}', 0.036, H - 0.45, 0.03, 0.016, sx * (W / 2 - 0.09), y - 0.05, H / 2, 'neon_cyan', n=1))
     return parts
 
 
-def desk_monitors(p, R, angles, y0, z, start=0, W=0.42, H=0.26):
+def desk_monitors(R, angles, y0, W, H):
     parts = []
     for k, a in enumerate(angles):
-        x, y = R * math.sin(a), y0 + R - R * math.cos(a) + 0.08
-        parts += kit.monitor(f'{p}{k}', x, y, z, rz=a, W=W, H=H, screen=f'noc_desk{start + k}_screen')
+        x, y = on_arc(R, y0, a, -0.08)
+        parts += soft.monitor(f'dm{k}', x, y, 0.745, rz=a, W=W, H=H, screen=f'noc_desk{k}_screen')
     return parts
 
 
-def dark_backdrop(W, H, y):
-    parts = [box('backdrop', (W, 0.06, H), (0, y, H / 2), 'plastic_charcoal', bevel=0.02)]
-    # The blue glow: light strips along the top and the floor edge of the screen wall.
-    for sx in (-1, 1):
-        parts.append(box(f'glow_side{sx}', (0.03, 0.03, H - 0.5), (sx * (W / 2 - 0.07), y - 0.05, H / 2 + 0.1), 'neon_cyan', bevel=0))
-    parts.append(box('glow_low', (W - 0.2, 0.03, 0.03), (0, y - 0.05, 0.32), 'neon_cyan', bevel=0))
-    return parts
+def keyboards(R, angles, y0):
+    return [slab(f'kbd{k}', 0.32, 0.12, 0.02, 0.025, (*on_arc(R, y0, a, 0.1), 0.755), 'metal_soft', bevel=0, rot=(0, 0, a)) for k, a in enumerate(angles)]
 
 
 def l2():
-    parts = dark_backdrop(2.8, 2.1, 0.44)
-    # A 3 x 2 wall of screens.
-    i = 0
-    for row, z in enumerate((1.5, 0.98)):
-        for col, x in enumerate((-0.88, 0.0, 0.88)):
-            parts += screen_panel(f'noc_wall{i}', 0.84, 0.5, x, 0.38, z)
-            i += 1
-    parts += sign(1.0, 0.3, 0.0, 0.39, 1.93)
-    # The curved desk, in the front of the footprint.
-    parts += curved_desk('cd_', 2.6, -0.42, 0.42, 6, -0.5)
-    parts += desk_monitors('dm', 2.6, (-0.26, 0.0, 0.26), -0.5, 0.745)
-    for k, a in enumerate((-0.13, 0.13)):
-        parts.append(box(f'kbd{k}', (0.34, 0.12, 0.02), (2.6 * math.sin(a), -0.5 + 2.6 - 2.6 * math.cos(a) - 0.08, 0.755), 'metal_soft', bevel=0, rot=(0, 0, a)))
-    parts += kit.mug('mug_', 0.55, -0.4, 0.745)
-    return parts
+    parts = panel(2.8, 2.1, 0.43)
+    for i in range(6):
+        parts += display(f'noc_wall{i}', 0.85, 0.51, (i % 3 - 1) * 0.875, 0.345, 1.5 if i < 3 else 0.975)
+    parts += sign(0.94, 0.2, 0.0, 0.36, 1.915)
+    parts += curved_desk(2.6, -0.5, 0.42, 13)
+    parts += desk_monitors(2.6, (-0.26, 0.0, 0.26), -0.5, 0.42, 0.26)
+    parts += keyboards(2.6, (-0.13, 0.13), -0.5)
+    return parts + soft.mug('mug_', 0.98, -0.42, 0.745)
 
 
 def l3():
-    parts = dark_backdrop(2.8, 2.4, 0.46)
-    # The operations wall: a big centre screen flanked by 2 x 2 tiles each side.
-    parts += screen_panel('noc_wall0', 1.1, 0.76, 0.0, 0.4, 1.55)
-    i = 1
-    for side in (-1, 1):
-        for row, z in enumerate((1.8, 1.3)):
-            for col in range(2):
-                x = side * (0.8 + col * 0.42)
-                parts += screen_panel(f'noc_wall{i}', 0.4, 0.44, x, 0.4, z)
-                i += 1
-    # A ticker strip under the big screen.
-    parts += screen_panel('noc_wall9', 1.1, 0.14, 0.0, 0.4, 1.04)
-    parts += sign(1.1, 0.34, 0.0, 0.41, 2.18)
-    # The beacon on a post at the right end.
-    parts.append(box('beacon_post', (0.05, 0.05, 0.3), (1.3, 0.3, 2.45), 'metal_dark', bevel=0.008))
-    # Two tiers: a raised back rail behind the curved front desk.
-    parts.append(box('tier_rail', (2.4, 0.12, 0.95), (0, 0.18, 0.475), 'plastic_charcoal', bevel=0.02))
-    parts.append(box('tier_top', (2.44, 0.2, 0.04), (0, 0.18, 0.97), 'wood_walnut', bevel=0.012))
+    parts = panel(2.8, 2.4, 0.45)
+    # A big centre screen with two by two tiles each side, and a ticker strip under it.
+    parts += display('noc_wall0', 1.1, 0.76, 0.0, 0.36, 1.55, r=0.06)
+    for i in range(8):
+        side, row, col = (-1 if i < 4 else 1), (i % 4) // 2, i % 2
+        parts += display(f'noc_wall{i + 1}', 0.4, 0.46, side * (0.785 + col * 0.415), 0.37, (1.8, 1.3)[row], r=0.04, bevel=0, t=0.05, edge=0.025)
+    parts += display('noc_wall9', 1.1, 0.15, 0.0, 0.37, 1.045, r=0.04, bevel=0, t=0.05, edge=0.025)
+    parts += sign(1.06, 0.24, 0.0, 0.38, 2.17)
+    parts.append(cyl('beacon_post', 0.022, 0.3, (1.3, 0.33, 2.44), 'metal_dark', verts=8, bevel=0))
+    parts.append(cyl('beacon_cup', 0.06, 0.035, (1.3, 0.33, 2.585), 'metal_dark', verts=12, bevel=0))
+    # Two tiers: a raised counter behind the curved front desk.
+    parts.append(slab('tier_body', 2.36, 0.14, 0.93, 0.05, (0, 0.18, 0.465), 'noc_panel', bevel=0))
+    parts.append(slab('tier_top', 2.44, 0.22, 0.045, 0.08, (0, 0.18, 0.9675), 'wood_honey', bevel=0.012, n=4))
     for k, x in enumerate((-0.84, -0.28, 0.28, 0.84)):
-        parts += kit.monitor(f'tm{k}', x, 0.2, 0.99, W=0.4, H=0.24, screen=f'noc_desk{4 + k}_screen')
-    parts += curved_desk('cd_', 2.4, -0.48, 0.48, 7, -0.52)
-    parts += desk_monitors('dm', 2.4, (-0.32, -0.11, 0.11, 0.32), -0.52, 0.745)
-    for k, a in enumerate((-0.22, 0.0, 0.22)):
-        parts.append(box(f'kbd{k}', (0.34, 0.12, 0.02), (2.4 * math.sin(a), -0.52 + 2.4 - 2.4 * math.cos(a) - 0.08, 0.755), 'metal_soft', bevel=0, rot=(0, 0, a)))
-    return parts
+        parts += display(f'noc_desk{4 + k}', 0.4, 0.25, x, 0.17, 1.17, r=0.025, t=0.035, edge=0.018, bevel=0, n=2)
+        parts.append(front(f'tm_neck{k}', 0.07, 0.1, 0.025, 0.01, x, 0.218, 1.04, 'metal_soft', n=1))
+        parts.append(slab(f'tm_foot{k}', 0.2, 0.13, 0.016, 0.05, (x, 0.2, 0.998), 'plastic_white', bevel=0))
+    parts += curved_desk(2.4, -0.52, 0.48, 14)
+    parts += desk_monitors(2.4, (-0.32, -0.11, 0.11, 0.32), -0.52, 0.42, 0.26)
+    return parts + keyboards(2.4, (-0.22, 0.0, 0.22), -0.52)
 
 
 build(1, l1, 'noc')
 build(2, l2, 'noc')
 reset()
 join(l3(), 'noc_l3')
-uvsphere('noc_beacon_led', 0.07, (1.3, 0.3, 2.64), 'led_red', seg=10, rings=6)
+uvsphere('noc_beacon_led', 0.065, (1.3, 0.33, 2.645), 'led_red', seg=10, rings=6)
 export(tier_path(3), budget=BUDGET[3])
