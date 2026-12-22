@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
 import { PALETTE as P } from './palette.js';
 import { createCharacter } from './character.js';
+import { SET_LOOK } from './look.js';
 import { wardrobeEra } from './wardrobe.js';
 import { printerModel, visitorChairModel, QUIET_JAM_S } from './props.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
@@ -145,6 +146,9 @@ function summonsMat() {
 const VISITOR_HAIR = ['#2a2630', '#4a3222', '#6b4a2e', '#b5562b', '#d9b36a', '#8a8a8a'];
 const VISITOR_SHIRT = ['#9aa3b5', '#d9a441', '#6f8fc0', '#9ab58a', '#c78a8a', '#e8e2d6'];
 const VISITOR_PANTS = ['#2e3440', '#3b4a6b', '#5b4a3a', '#6b6b6b'];
+// The efficiency consultants are set characters in suits and round glasses: six of them, one a skin.
+const CONSULTANT_HAIR = [1, 1, 11, 1, 1, 10];
+export const consultantLook = (skin) => ({ ...SET_LOOK, skin, hair: 1, style: CONSULTANT_HAIR[skin], print: null, hairColor: '#4a3222', shirt: '#3b4a6b', pants: '#2e3440', build: 1, accessory: 'glasses' });
 
 // Dust knocked off a wall: a few soft puffs burst out from the point hit and fall away.
 let dustTex = null;
@@ -1055,7 +1059,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   function visitorLook(event, rand, pinned = null) {
     const pick = (a) => a[Math.floor(rand() * a.length)];
     const look = event === 'efficiency_consultants'
-      ? { skin: Math.floor(rand() * 6), hair: 1, hairColor: '#4a3222', shirt: '#3b4a6b', pants: '#2e3440', build: 1, accessory: 'glasses' }
+      ? consultantLook(Math.floor(rand() * 6))
       : { skin: Math.floor(rand() * 6), hair: Math.floor(rand() * 8), hairColor: pick(VISITOR_HAIR), shirt: pick(VISITOR_SHIRT), pants: pick(VISITOR_PANTS), build: 1 + Math.floor(rand() * 2), accessory: pick(['none', 'none', 'glasses', 'cap', 'beanie']) };
     return pinned ? { ...look, ...pinned } : look;
   }

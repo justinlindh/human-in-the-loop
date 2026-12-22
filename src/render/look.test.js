@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { characterLook, HEADPHONE_HAIR, PRINTS, EYES, BROWS, BEARDS, MARKS, AGES, FRAMES, EARS, TOPS } from './look.js';
+import { characterLook, HEADPHONE_HAIR, HEADSCARF, SET_LOOK,PRINTS, EYES, BROWS, BEARDS, MARKS, AGES, FRAMES, EARS, TOPS } from './look.js';
 import { DESIGNS } from './prints.js';
 import { ROLE_COLORS } from './palette.js';
 
@@ -106,13 +106,33 @@ describe('characterLook', () => {
     // Only the facial hair follows the voice.
     looks.forEach((a, i) => expect({ ...characterLook(a, 'designer', null, 'fem').face, beard: masc[i].beard }).toEqual(masc[i]));
   });
-  it('keeps facial hair apart from any skin', () => {
-    const l = ([r, g, b]) => r * 0.2126 + g * 0.7152 + b * 0.0722 + 0.05;
-    for (const hairColor of HAIRC) for (let skin = 0; skin < 6; skin++) {
-      const { linear } = characterLook({ ...base, hairColor, skin, face: { age: 'adult', beard: 'full' } }, 'designer');
-      const a = l(linear.beard), b = l(linear.skin);
-      expect([hairColor, skin, Math.max(a, b) / Math.min(a, b) >= 1.3]).toEqual([hairColor, skin, true]);
+  it('keeps facial hair apart from any skin, in the hair\'s own colour or a darker shade of it', () => {
+    const lum = ([r, g, b]) => r * 0.2126 + g * 0.7152 + b * 0.0722, l = (c) => lum(c) + 0.05;
+    for (const hairColor of HAIRC) for (let skin = 0; skin < 6; skin++) for (const age of AGES) {
+      const { linear } = characterLook({ ...base, hairColor, skin, face: { age, beard: 'full' } }, 'designer');
+      const a = l(linear.beard), b = l(linear.skin), k = lum(linear.beard) / lum(linear.hairColor);
+      expect([hairColor, skin, age, Math.max(a, b) / Math.min(a, b) >= 1.3, k <= 1.0001]).toEqual([hairColor, skin, age, true, true]);
+      // No channel comes out lighter than the hair's by more than a touch of warmth.
+      linear.beard.forEach((v, i) => expect(v).toBeLessThanOrEqual(linear.hairColor[i] * 1.05));
     }
+    // Black hair comes with a black beard on every skin.
+    for (let skin = 0; skin < 6; skin++) {
+      const { linear } = characterLook({ ...base, hairColor: '#1c1c24', skin, face: { age: 'adult', beard: 'full' } }, 'designer');
+      expect(linear.beard).toEqual(linear.hairColor);
+    }
+  });
+  it('never puts facial hair under a headscarf, whatever the voice', () => {
+    for (const a of looks) for (const voice of [null, 'fem', 'masc']) for (const role of [null, 'designer', 'support']) {
+      const l = characterLook(a, role, null, voice);
+      expect(l.hair === HEADSCARF && l.face.beard !== 'none').toBe(false);
+    }
+    expect(looks.some((a) => characterLook(a, null).hair === HEADSCARF)).toBe(true);
+    expect(looks.some((a) => characterLook(a, null).face.beard !== 'none')).toBe(true);
+  });
+  it('deals nothing to a character whose look is set', () => {
+    const drop = ({ shirt, pants, hairColor, skin, linear, face: { side, ...face }, ...l }) => ({ ...l, face });
+    const set = looks.slice(0, 200).map((a) => drop(characterLook({ ...a, ...SET_LOOK, accessory: 'glasses', hair: 1, style: 1, print: null }, 'designer')));
+    for (const l of set) expect(l).toEqual(set[0]);
   });
   it('gives every frame, earring and two-colour top to someone', () => {
     const all = looks.map((a) => characterLook({ ...a, accessory: 'glasses' }, 'designer'));
