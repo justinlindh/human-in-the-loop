@@ -67,6 +67,15 @@ describe('the office move', () => {
     }
   });
 
+  it('goes round something tall by the desks, or over it when it stands on every side', () => {
+    const end = (sees) => moveShot({ ...FLOOR, sees }).at(-2).pos, plain = end(() => true);
+    const plant = [(plain[0] + FLOOR.focus.x) / 2, (plain[2] + FLOOR.focus.z) / 2];
+    const round = end((p) => Math.hypot(p[0] - plant[0], p[2] - plant[1]) > 0.75);
+    expect(round[1]).toBe(plain[1]);
+    expect(round[0]).not.toBeCloseTo(plain[0], 1);
+    expect(end(() => false)[1]).toBeGreaterThan(2);
+  });
+
   it('gives up when nothing leads in', () => {
     expect(moveShot({ ...FLOOR, ok: () => false })).toBe(null);
   });

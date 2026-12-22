@@ -166,21 +166,28 @@ export const MOVE = {
   full: { fall: 1.98, land: 2.7, seconds: 5 },
   short: { fall: 0.3, land: 1.02, seconds: 2.2 },
 };
-// focus is the busiest desks' middle, where it ends up; ok(pos) says whether the camera fits there.
+const LOW = 1.35;   // metres: the camera's height among the desks
+// focus is the busiest desks' middle, where it ends up; ok(pos) says whether the camera fits there,
+// and sees(pos) whether it can see past what stands there.
 // The walls and the scenery toward the overhead view are down, so the camera comes in from that
 // side: worked out for the starting view, and mirrored for the other three. Only the front has a
 // street to fly along; from behind it comes in over the trees. Null when no way in is clear.
-export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, length = 'full', ok = () => true }) {
+export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, length = 'full', ok = () => true, sees = ok }) {
   const mx = sin(yaw) < 0 ? -1 : 1, mz = cos(yaw) < 0 ? -1 : 1;
   const flip = (p) => [mx * p[0], p[1], mz * p[2]];
-  const f = { x: mx * focus.x, z: mz * focus.z }, fits = (p) => ok(flip(p));
+  const f = { x: mx * focus.x, z: mz * focus.z };
   const up = gy < -2, back = mz < 0, plaza = !back && street.z0 - hd > 8;
   // Down the middle of the road, or on the campus nearer the office: the trees opposite lean over it.
   const zs = street.z0 + street.width / 2 + (plaza ? -0.9 : 0.3);
-  // The way in: from outside the front to a few metres short of the desks, on a line nothing stands on.
+  // The way in: from outside the front to a few metres short of the desks, on a line nothing stands
+  // on. It ends low, with nothing tall between it and the desks, or else high enough to look over.
   const line = (a) => (d, y) => [f.x + sin(a) * d, y, f.z + cos(a) * d];
-  const open = (a) => { const at = line(a), far = (hd - f.z) / cos(a); return fits(at(3.2, 1.35)) && fits(at((3.2 + far) / 2, 1.5)) && fits(at(far, 1.6)); };
-  const a = [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, -0.15].find(open);
+  const open = (a, y) => {
+    const p = line(a), far = (hd - f.z) / cos(a);
+    return [3.2, (3.2 + far) / 2, far].every((d) => ok(flip(p(d, y)))) && (y > LOW || [2.7, 2.1, 1.5].every((d) => sees(flip(p(d, y)))));
+  };
+  let a, end;
+  for (end of [LOW, 2.3]) { a = [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, -0.15, 0.95, -0.35].find((k) => open(k, end)); if (a != null) break; }
   if (a == null) return null;
   const at = line(a), out = (hd + (plaza ? 4 : 2.4) - f.z) / cos(a), look = [f.x, 0.75, f.z];
   const { land, seconds } = MOVE[length];
@@ -201,7 +208,7 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, length = 'fu
       { t: 2.05, pos: [hw + 0.8, gy + 2, zs - 0.2], look: [hw - 6, up ? -1 : 1.4, hd - 1.5], fov: 58 },
     ]),
     { t: 2.85, pos: at(out + (back ? 1.5 : 0), back ? 3.3 : up ? 2.1 : 1.8), look, fov: 56 },
-    { t: 4.05, pos: at(3.2, 1.35), look, fov: 50 },
+    { t: 4.05, pos: at(3.2, end), look, fov: 50 },
     { t: seconds, overhead: true },
   ];
   return keys.map((k) => (k.overhead ? k : { ...k, pos: flip(k.pos), look: flip(k.look) }));

@@ -18,6 +18,7 @@ import { createSwoop, setSwoopAsk, moveShot, smashShot, MOVE } from './swoop.js'
 import { createSwoopRules } from './swoop-rules.js';
 
 const HANDS_OFF_MS = 4000;   // the player steered the camera this recently: leave it alone
+const TALL = 0.9;            // metres: something this high beside the desks hides them from a low camera
 const THUMP = 0.022, BLOW = 0.012;   // how hard a landing and a bat knock the camera
 
 // The player's settings (hitl:cameraSettings): swoops on or off; without that setting, off for anyone
@@ -60,9 +61,12 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     const seats = placed.map((e) => e.desk?.seat).filter(Boolean);
     const crowd = seats.map((s) => seats.filter((o) => Math.hypot(o.x - s.x, o.z - s.z) < 2.5)).sort((a, b) => b.length - a.length)[0] ?? [{ x: 0, z: 0 }];
     const mid = (k) => crowd.reduce((n, s) => n + s[k], 0) / crowd.length;
-    const ok = (p) => (columns ?? []).every((c) => Math.hypot(c.x - p[0], c.z - p[2]) > 0.9)
-      && placed.every((e) => !e.target || Math.hypot(e.target.x - p[0], e.target.z - p[2]) > 0.7);
-    const keys = moveShot({ hw: L.W / 2 + 0.2, hd: L.D / 2 + 0.2, gy, street, focus: { x: mid('x'), z: mid('z') }, yaw: rig.yaw, length, ok });
+    const apart = (list, r) => (p) => list.every((q) => Math.hypot(q.x - p[0], q.z - p[2]) > r);
+    const box = new THREE.Box3(), items = placed.filter((e) => e.target);
+    const tall = items.filter((e) => !e.desk && box.setFromObject(e.obj).max.y - box.min.y > TALL);
+    const inside = apart(items.map((e) => e.target), 0.7), pillars = apart(columns ?? [], 0.9);
+    const ok = (p) => pillars(p) && inside(p), sees = apart([...tall.map((e) => e.target), ...(columns ?? [])], 0.75);
+    const keys = moveShot({ hw: L.W / 2 + 0.2, hd: L.D / 2 + 0.2, gy, street, focus: { x: mid('x'), z: mid('z') }, yaw: rig.yaw, length, ok, sees });
     if (!keys) { length = null; office.dropNow(); return false; }
     getSurroundings().holdTraffic(MOVE[length].fall);
     rules.played('office_move');

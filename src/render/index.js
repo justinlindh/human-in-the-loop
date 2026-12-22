@@ -208,7 +208,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   // holds it off; a paused game doesn't, since the office still moves in while paused.
   const swoops = createSwoops({
     rig, getOffice: () => office, getStaff: () => staff, getSurroundings: () => surroundings,
-    busy: () => fp.mode !== 'off' || fly.active || !!build?.mode || decisionOpen || (menuPaused && !speedZero),
+    busy: () => fp.mode !== 'off' || fly.active || !!build?.mode || decisionOpen || menuOpen || (menuPaused && !speedZero),
   });
   let swoopDrawn = false;
   // First-person views (firstperson.js). The overhead view is saved on entry and put back on exit.
@@ -271,6 +271,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let washT = 0;   // seconds the red takeover has been up
   let speedZero = false;
   let menuPaused = false;
+  let menuOpen = false;
   let firstSync = true;
 
   let decisionOpen = false;
@@ -400,6 +401,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
     setSpeed(k) { speedZero = k === 0; if (k > 0) staff?.setSpeed(k); },
     setPaused(on) { menuPaused = !!on; },
+    // The player has a panel or dialog open, whether or not it stops the clock.
+    setMenuOpen(on) { menuOpen = !!on; },
     get paused() { return speedZero || menuPaused; },
     // Models loaded: the office and people can be built (headless checks wait on this).
     get ready() { return ready; },

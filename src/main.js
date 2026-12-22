@@ -410,7 +410,10 @@ async function boot() {
     // The UI reports busy while a panel or modal is open (auto-pause for menus).
     const menuPause = ui?.isBusy?.() === true;
     const free = playing && !menuPause && !sim.state.pendingDecision && !sim.state.gameOver && !document.hidden;
-    const held = spotlightHold(dt, free && speed > 0, playing && (ui?.playerMenu ? ui.playerMenu() : menuPause));
+    // Whether the player has a menu open, which may not stop the clock ("Pause in menus" off).
+    const menuOpen = playing && (ui?.playerMenu ? ui.playerMenu() : menuPause);
+    renderer?.setMenuOpen?.(menuOpen);
+    const held = spotlightHold(dt, free && speed > 0, menuOpen);
     const running = free && !held;
     if (playing) runAttention(dt, running, held);
     if (pacer.step(dt, { speed, running })) {
