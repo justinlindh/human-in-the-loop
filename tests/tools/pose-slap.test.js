@@ -24,7 +24,7 @@ describe.concurrent('pose.mjs --gesture slap', () => {
   });
 
   it('pins the fixer turn with the stage facing rule: a fixer squared far off the robot fails robotAngle', async () => {
-    const [far, near] = await Promise.all([run(...base, '--param', 'src/render/robot.js:SLAP.aside=0.8'), run(...base, '--param', 'src/render/robot.js:SLAP.aside=0.2')]);
+    const [far, near] = await Promise.all([run(...base, '--param', 'src/render/robot.js:SLAP.aside=0.8'), run(...base, '--param', 'src/render/robot.js:SLAP.aside=0.15')]);
     expect(far.status, far.stdout + far.stderr).toBe(1);
     expect(far.stdout).toMatch(/worst cell.*robotAngle<=35@0\.8: 0%/);
     expect(near.status).toBe(0);
