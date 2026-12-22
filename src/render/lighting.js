@@ -5,16 +5,20 @@ const C = (k) => new THREE.Color(PALETTE[k]);
 const INTERIOR_COUNT = 6;
 const REACH = 11, DECAY = 1.25;             // an interior lamp's range and falloff
 const MERGED_REACH = 16, MERGED_DECAY = 0.6, MERGED_GAIN = 1.2; // a lamp standing in for several (Low)
+const SUN_DAY = 3.7, SUN_NIGHT = 0.55;      // a strong key over a dim fill, so shade stays shade
+const FILL_DAY = 0.48, FILL_NIGHT = 0.5;
+const FILL_LOW = 1.8;                     // Low has no reflections (reflections.js), so its fill makes up their light
+const LAMP_NIGHT = 9;
 
 // Key sun with soft shadows, hemisphere fill, and a fixed pool of warm interior lights
 // (fixed count so materials never recompile when lamps turn on).
 export function createLighting(scene, { shadowSize = 2048 } = {}) {
   const env = { daylight: 1, night: 0, dusk: 0, listeners: new Set() };
 
-  const hemi = new THREE.HemisphereLight(C('hemi_sky_day'), C('hemi_ground_day'), 1.2);
+  const hemi = new THREE.HemisphereLight(C('room_sky'), C('room_bounce'), FILL_DAY);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(C('sun_day'), 3.4);
+  const sun = new THREE.DirectionalLight(C('room_sun'), SUN_DAY);
   sun.castShadow = true;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.bias = -0.0004;
@@ -24,7 +28,7 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
 
   const interior = [];
   for (let i = 0; i < INTERIOR_COUNT; i++) {
-    const l = new THREE.PointLight(C('lamp_warm'), 0, REACH, DECAY);
+    const l = new THREE.PointLight(C('room_lamp'), 0, REACH, DECAY);
     l.position.set(0, -50, 0);
     scene.add(l);
     interior.push(l);
@@ -98,7 +102,7 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
     });
   }
   function setLamps() {
-    const lamp = THREE.MathUtils.lerp(0, 7.5, THREE.MathUtils.smoothstep(env.night, 0.2, 0.9));
+    const lamp = THREE.MathUtils.lerp(0, LAMP_NIGHT, THREE.MathUtils.smoothstep(env.night, 0.2, 0.9));
     interior.forEach((l, i) => { l.intensity = interiorSpots[i] ? lamp * (interiorSpots[i].power ?? 1) : 0; });
   }
   function setInteriorLights(points) {
@@ -115,9 +119,10 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
     setLamps();
   }
 
-  const skyDay = C('hemi_sky_day'), skyNight = C('hemi_sky_night');
-  const gDay = C('hemi_ground_day'), gNight = C('hemi_ground_night');
-  const sunDay = C('sun_day'), sunDusk = C('sun_dusk'), moon = C('moon');
+  const skyDay = C('room_sky'), skyNight = C('hemi_sky_night');
+  const gDay = C('room_bounce'), gNight = C('hemi_ground_night');
+  const fillDusk = C('room_dusk');
+  const sunDay = C('room_sun'), sunDusk = C('room_sun_dusk'), moon = C('moon');
   const tmpC = new THREE.Color();
 
   let viewYaw = Math.PI / 4;
@@ -140,13 +145,14 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
     env.night = 1 - daylight;
     env.dusk = dusk;
 
-    hemi.color.copy(skyNight).lerp(skyDay, daylight);
+    // The sky's own blue on the way down would turn a warm floor mauve, so dusk fills with peach.
+    hemi.color.copy(skyNight).lerp(skyDay, daylight).lerp(fillDusk, dusk * 0.7);
     hemi.groundColor.copy(gNight).lerp(gDay, daylight);
-    hemi.intensity = THREE.MathUtils.lerp(0.55, 0.85, daylight);
+    hemi.intensity = THREE.MathUtils.lerp(FILL_NIGHT, FILL_DAY, daylight);
 
     tmpC.copy(sunDay).lerp(sunDusk, dusk * 0.8);
-    sun.color.copy(moon).lerp(tmpC, daylight);
-    sun.intensity = THREE.MathUtils.lerp(0.55, 3.4, daylight);
+    sun.color.copy(moon).lerp(tmpC, Math.max(daylight, dusk));
+    sun.intensity = THREE.MathUtils.lerp(SUN_NIGHT, SUN_DAY, daylight);
 
     // Sun swings a little across the day; the key stays upper left of the view for readability.
     const az = viewYaw - Math.PI / 4 + THREE.MathUtils.degToRad(THREE.MathUtils.lerp(12, 34, THREE.MathUtils.clamp(t * 2 - 0.5, 0, 1)));
@@ -168,7 +174,7 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
   // Incident alarm: pulls the fill toward red and dims the sun so it reads even in daylight.
   const baseHemi = new THREE.Color(), baseGround = new THREE.Color();
   const alarmRed = C('alarm_red');
-  let baseSun = 3.4;
+  let baseSun = SUN_DAY;
   let baseHemiI = 1;
   let alarmK = 0;
   // Era tone: each era leans the fill toward its own colour; Plateau goes furthest (warm) and its
@@ -189,8 +195,13 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
     dimK = k;
     applyAlarm();
   }
+  let fillGain = 1;
+  function setQuality(q) {
+    fillGain = q === 'low' ? FILL_LOW : 1;
+    applyAlarm();
+  }
   function applyAlarm() {
-    hemi.intensity = baseHemiI * Math.max(0.15, 1 - 0.45 * dimK);
+    hemi.intensity = baseHemiI * fillGain * Math.max(0.15, 1 - 0.45 * dimK);
     hemi.color.copy(baseHemi).lerp(eraWarm, 0.16 * warmK).lerp(alarmRed, 0.55 * alarmK);
     hemi.groundColor.copy(baseGround).lerp(eraWarm, 0.12 * warmK).lerp(alarmRed, 0.35 * alarmK);
     sun.intensity = baseSun * (1 - 0.1 * warmK) * (1 - 0.45 * alarmK) * Math.max(0.12, 1 - 0.4 * dimK);
@@ -208,7 +219,7 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
     sun.shadow.map = null;
   }
 
-  return { env, hemi, sun, interior, fitShadow, setInteriorLights, setInteriorBudget, setTimeOfDay, setViewYaw, setShadowSize, setAlarm, setEraTone, setSkeleton, setAccent, setPictureLight };
+  return { env, hemi, sun, interior, fitShadow, setInteriorLights, setInteriorBudget, setTimeOfDay, setViewYaw, setShadowSize, setQuality, setAlarm, setEraTone, setSkeleton, setAccent, setPictureLight };
 }
 
 export function createBackdrop() {

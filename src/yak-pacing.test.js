@@ -205,6 +205,16 @@ it('keeps important posts from backing up at 4x-rate traffic, and never expires 
   for (const id of alerts) if (t - enqueuedAt.get(id) > 60) expect(shown.has(id)).toBe(true);
 });
 
+it('never expires an award line, however long it waits', () => {
+  const p = createYakPacer();
+  const award = { type: 'chat', id: 'award', fromId: null, from: '@saasies', channel: 'wins', text: 'And the Saasie goes to... Acme!' };
+  const other = { ...award, id: 'other', from: '@launchbot' };
+  p.enqueue([award, other], { gameTime: 0 });
+  const later = B.yakImportantMaxWaitGameSeconds + 1;
+  expect(p.step(B.yakMinGapSeconds, true, { gameTime: later }).map((e) => e.id)).toEqual(['award']);
+  expect(p.queued).toBe(0);
+});
+
 it('reports the longest important-post wait at 4x within the pacing target', () => {
   const { metrics } = simulatePacing({ seed: 3, speed: 4, weeks: 520, frame: 0.1 });
   expect(metrics.chat.important.longestWaitSeconds).toBeLessThanOrEqual(90);
