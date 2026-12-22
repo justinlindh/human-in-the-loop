@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createTrail, hairTrail, SCARF_TRAIL, setTrailing, trailed, TRAIL_GLSL } from './trail.js';
 
 const DT = 1 / 60;
-function walker(kind = 'hair', at = [0, -0.05, -0.12]) {
+function walker(kind = 'hair', at = [0, -0.05, -0.12], settled = true) {
   const pivot = new THREE.Object3D(), out = new THREE.Vector4(), trail = createTrail(pivot, at, kind, out);
   // Moves for `seconds` at vx, vz (metres a second) and vy, turning at `spin` (radians a second); returns every lag on the way.
   const go = (seconds, vx = 0, vz = 0, { spin = 0, vy = 0 } = {}) => {
@@ -14,6 +14,7 @@ function walker(kind = 'hair', at = [0, -0.05, -0.12]) {
     }
     return all;
   };
+  if (settled) go(0.6);
   return { pivot, out, trail, go };
 }
 const reach = (o) => Math.hypot(o.x, o.z);
@@ -37,6 +38,7 @@ describe('trailing hair and scarves', () => {
   it('keeps the lag in the space of whoever wears it, whichever way they face', () => {
     const w = walker();
     w.pivot.rotation.y = Math.PI / 2;   // facing +x
+    w.go(6);
     const lag = w.go(1, 1.4, 0).at(-1);
     expect(lag.z).toBeLessThan(-0.05);
     expect(Math.abs(lag.x)).toBeLessThan(0.001);
@@ -74,6 +76,12 @@ describe('trailing hair and scarves', () => {
     const moving = w.go(0.5, 0, 1.4).at(-1);
     w.trail.update(0);
     expect(w.out.equals(moving)).toBe(true);
+  });
+
+  it('holds still while someone just made eases into their pose', () => {
+    const w = walker('hair', [0, -0.05, -0.12], false);
+    for (const o of w.go(0.45, 0, 1.4, { spin: 5, vy: -1 })) expect(o.length()).toBe(0);
+    expect(w.go(0.5, 0, 1.4).at(-1).length()).toBeGreaterThan(0.05);
   });
 
   it('is off, and at rest, when trailing is not wanted', () => {

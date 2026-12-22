@@ -10,6 +10,7 @@ import * as THREE from 'three';
 const SWAY = { hz: 1.35, damp: 0.14, lean: 0.075, max: 0.27 };   // lean: seconds of travel the ends hang behind a steady walk
 const TURN = { hz: 1.5, damp: 0.17, max: 0.65 };
 const STEP = 0.012, JUMP = 1;      // the springs' longest step in seconds; metres in one frame that mean "placed", not "moved"
+const SETTLE = 0.5;                // seconds a new person's hair holds still
 // A strand swings on an arc: its end rises by LIFT times the square of the reach, or it would stretch.
 const LIFT = 1.5;
 // How much of a rise or drop of the body reaches the ends: up lifts them and spreads them, down is held back.
@@ -94,7 +95,7 @@ const soft = (v, max) => max * Math.tanh(v / max);
 export function createTrail(pivot, at, kind, out) {
   const anchor = new THREE.Vector3(...at), last = new THREE.Vector3(), vel = new THREE.Vector3();
   const p = new THREE.Vector3(), v = new THREE.Vector3(), rule = KIND[kind];
-  let set = false, yaw = 0, y = 0, vy = 0;
+  let set = false, yaw = 0, y = 0, vy = 0, settling = SETTLE;
   const w = Math.PI * 2 * SWAY.hz, wy = Math.PI * 2 * TURN.hz;
   function reset() { set = false; out.set(0, 0, 0, 0); }
   return {
@@ -105,8 +106,9 @@ export function createTrail(pivot, at, kind, out) {
       const m = pivot.matrixWorld.elements;
       _at.copy(anchor).applyMatrix4(pivot.matrixWorld);
       const flat = Math.hypot(m[8], m[10]), faces = Math.atan2(m[8], m[10]);
-      // Someone placed somewhere new did not swing there.
-      if (!set || last.distanceTo(_at) > JUMP) {
+      // Someone placed somewhere new did not swing there, and someone just made is still easing into a pose.
+      settling = Math.max(0, settling - dt);
+      if (!set || settling || last.distanceTo(_at) > JUMP) {
         p.copy(_at); last.copy(_at); v.set(0, 0, 0); vel.set(0, 0, 0); yaw = y = faces; vy = 0; out.set(0, 0, 0, 0); set = true;
         return;
       }
