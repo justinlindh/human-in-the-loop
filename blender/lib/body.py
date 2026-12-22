@@ -73,7 +73,8 @@ def torso_shape(i, grow=0.0):
         side = (g - 1) * np.minimum(rx, ry) * 0.86
         d = smax(side, np.maximum(hem_z(p, i) - p[..., 2] - 0.004, p[..., 2] - T - 0.004 - grow), 0.012)
         q = np.stack([(x - SHOULDER[i] + 0.014) / 0.05, p[..., 1] / 0.05, (p[..., 2] - T + 0.062) / 0.052], axis=-1)
-        return smin(d, (np.sqrt(np.sum(q * q, axis=-1)) - 1) * 0.05 - grow, 0.045)
+        d = smin(d, (np.sqrt(np.sum(q * q, axis=-1)) - 1) * 0.05 - grow, 0.045)
+        return smax(d, x - SHOULDER[i] - 0.004, 0.012)      # the arm covers it from here out
     m = V(max(c[0], SHOULDER[i] + 0.036) + grow + 0.05, c[1] + grow + 0.05, 0)
     f.box = (V(0, 0, -0.03) - m, V(0, 0, T + 0.04) + m)
     return f

@@ -345,8 +345,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const wScale = BUILD_W[build] / BUILD_W[1];
   const lanyard = P('lanyard');
   const badge = P('badge');
-  const bdepth = [0.9, 1, 1.15][build];
-  lanyard.scale.set(wScale, 1, bdepth);
+  const bdepth = [0.9, 1, 1.15][build], wide = [0.9, 1, 1.15][build];   // clothes made for the middle build
+  lanyard.scale.set(wide, 1, bdepth);
   badge.position.z = (bdepth - 1) * 0.115;
   const torsoParts = [torsoMesh];
   if (!wardrobe) {
@@ -360,13 +360,13 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       garment.traverse((o) => { if (o.isMesh && o.material === roleMat) o.material = own.shirt; });
     } else if (wardrobe.cut !== 'tee') garment = E(wardrobe.cut);
     if (garment) {
-      garment.scale.set(wScale, 1, bdepth);
+      garment.scale.set(wide, 1, bdepth);
       torso.add(garment);
       torsoParts.push(garment);
     }
     if (wardrobe.cut === 'hoodie') {
       const id = E('lanyard');
-      id.scale.set(wScale, 1, bdepth);
+      id.scale.set(wide, 1, bdepth);
       torso.add(id); torsoParts.push(id);
     }
     if (wardrobe.print && wardrobe.cut !== 'hoodie' && attire) {
@@ -388,7 +388,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     }
   } else if (role && role !== 'support') {
     garment = P(look.garment === 'hood_tucked' ? 'role_engineer_tucked' : `role_${role}`);
-    garment.scale.set(wScale, 1, bdepth);
+    garment.scale.set(wide, 1, bdepth);
     torso.add(garment);
     torsoParts.push(garment);
   }
