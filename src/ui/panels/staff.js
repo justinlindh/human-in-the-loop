@@ -239,7 +239,7 @@ export function staffPanel(ctx, arg) {
         h('span', { class: sad ? 'pill warn' : 'pill good' }, icon(sad ? 'mood.coasting' : 'mood.ok'), sad ? ` ${sad} unhappy` : ' Everyone is okay'),
         h('span', { class: juniors && mentored < juniors ? 'pill warn' : 'pill' }, icon('mentor'), ` ${mentored}/${juniors} juniors mentored`),
         h('span.spacer'),
-        h('button.btn.small.primary', { onclick: () => { tab = 'hire'; t.set('hire'); render(); } }, icon('hire'), ' Hire people')),
+        h('button.btn.small.primary.main', { onclick: () => { tab = 'hire'; t.set('hire'); render(); } }, icon('hire'), ' Hire people')),
       h('table.stafftable', null, h('thead', null, head), body),
     ];
   }

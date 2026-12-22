@@ -967,7 +967,8 @@ function boardSide(e, L = e.L) {
 }
 
 // The office: current stage shell, placed furniture, cutaway, night lamps, and stage transitions.
-export function createOffice({ parent, screens, lighting, low = () => false }) {
+// onLanded(): the new office has come down onto the old one's spot, on an office move.
+export function createOffice({ parent, screens, lighting, low = () => false, onLanded = () => {} }) {
   const holder = new THREE.Group();
   holder.name = 'officeHolder';
   parent.add(holder);
@@ -1608,7 +1609,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
       }
       const land = f >= 1 ? Math.sin(((q - LAND_AT) / (1 - LAND_AT)) * Math.PI) * 0.05 : 0;
       cur.root.scale.set(1 + land * 0.5, 1 - land, 1 + land * 0.5);
-      if (f >= 1 && !cur.landed) { cur.landed = true; spawnDust(cur.L); }
+      if (f >= 1 && !cur.landed) { cur.landed = true; spawnDust(cur.L); onLanded(); }
       if (q >= 1) { cur.root.position.y = 0; cur.root.scale.setScalar(1); delete cur.enterT; }
     }
     if (dust) {
@@ -1642,6 +1643,8 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
+    // A new office is on its way down.
+    get dropping() { return cur?.enterT !== undefined; },
     get placed() { return placed; },
     get bounds() { return cur?.bounds; },
     // Stretches of the back walls already taken, as { wall, a, b } along the wall: windows, doors,

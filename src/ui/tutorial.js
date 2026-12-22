@@ -36,7 +36,7 @@ export function createTutorial({ layer, sfx, controls, ui, getState = null }) {
   const title = h('b');
   const text = h('p');
   const count = h('span.small.muted');
-  const next = h('button.btn.go.small', { onclick: () => go(i + 1) }, 'Next');
+  const next = h('button.btn.go.main.small',{ onclick: () => go(i + 1) }, 'Next');
   const bubble = h('div.coach', null, title, text, h('div.row', null, count, h('span.spacer'), next));
   // Skip stays in its own corner: inside the moving card it would land where Next just was.
   const skip = h('div.coach.coach-corner', null, h('button.btn.small', { onclick: () => finish() }, 'Skip tour'));

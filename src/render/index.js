@@ -162,7 +162,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     lighting.fitShadow(b);
     lighting.setInteriorLights([{ x: -2, y: 2.4, z: -2 }, { x: 2, y: 2.4, z: 2 }]);
   } else {
-    office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low' });
+    office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low', onLanded: announceLanded });
     props = createProps(office, screens);
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
@@ -303,6 +303,11 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     boomboxHeld = state;
     return false;
   }
+  // Once for every office move or expansion, as the new office is down (audio's landing sound):
+  // window event hitl:officeLanded.
+  function announceLanded() {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:officeLanded'));
+  }
   function sync(state) {
     decisionOpen = !!state?.pendingDecision;
     if (state && !eraModelsReady(state)) return;
@@ -328,6 +333,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       if (firstStage) applyDebugCamera();
       firstStage = false;
       pendingUpgrade = false;
+      // An expansion grows in place: nothing drops, so it has landed already.
+      if (moving && !office.dropping) announceLanded();
     }
     // Era dressing; a change after the first build gets the window-light swell.
     surroundings?.setThrowback(throwbackActive());

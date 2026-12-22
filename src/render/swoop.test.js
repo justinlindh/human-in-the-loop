@@ -123,9 +123,8 @@ describe('ending it by a press', () => {
       expect(s.active).toBe(false);
       expect(ended).toHaveBeenCalledWith('office_move', true);
       expect(under).not.toHaveBeenCalled();
-      press('pointerdown');
-      press(type);
-      expect(under).toHaveBeenCalled();
+      // The next press is the player's again (a scroll has its own test below).
+      if (type !== 'wheel') { press('pointerdown'); press(type); expect(under).toHaveBeenCalled(); }
       document.body.removeEventListener(type, under);
     }
   });
@@ -141,6 +140,39 @@ describe('ending it by a press', () => {
     press('click');
     expect(click).toHaveBeenCalledTimes(1);
     document.body.removeEventListener('click', click);
+  });
+
+  it('swallows the whole scroll that ends it, and the next scroll zooms as ever', () => {
+    vi.useFakeTimers();
+    const wheel = vi.fn(), s = createSwoop({ rig: fakeRig() });
+    document.body.addEventListener('wheel', wheel);
+    s.play('office_move', moveShot(FLOOR));
+    for (let i = 0; i < 40; i++) { press('wheel'); vi.advanceTimersByTime(16); }
+    vi.advanceTimersByTime(200);
+    press('wheel');
+    expect(wheel).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300);
+    press('wheel');
+    expect(wheel).toHaveBeenCalledTimes(1);
+    document.body.removeEventListener('wheel', wheel);
+  });
+
+  it('swallows a held key until it is lifted, and no other key', () => {
+    const down = vi.fn(), up = vi.fn(), s = createSwoop({ rig: fakeRig() });
+    document.body.addEventListener('keydown', down);
+    document.body.addEventListener('keyup', up);
+    s.play('office_move', moveShot(FLOOR));
+    press('keydown', { code: 'KeyW' });
+    for (let i = 0; i < 5; i++) press('keydown', { code: 'KeyW', repeat: true });
+    expect(down).not.toHaveBeenCalled();
+    press('keydown', { code: 'KeyE' });
+    expect(down).toHaveBeenCalledTimes(1);
+    press('keyup', { code: 'KeyW' });
+    expect(up).not.toHaveBeenCalled();
+    press('keydown', { code: 'KeyW' });
+    expect(down).toHaveBeenCalledTimes(2);
+    document.body.removeEventListener('keydown', down);
+    document.body.removeEventListener('keyup', up);
   });
 
   it("leaves the browser's own shortcuts alone", () => {
@@ -222,6 +254,17 @@ describe('when one plays', () => {
     expect(move()).toBe(null);
     settings({ momentCamera: false, swoops: true });
     expect(move()).not.toBe(null);
+  });
+
+  it('counts as seen only once it has run a second', () => {
+    expect(smash()).toBe('full');
+    swoops.step(0.5);
+    swoops.cancel();
+    expect(askSwoop('printer_jam', { plan: true })).toBe('full');
+    smash();
+    swoops.step(1.2);
+    swoops.cancel();
+    expect(askSwoop('printer_jam', { plan: true })).toBe(null);
   });
 
   it("puts the player's own view back at once when they press during the printer", () => {
