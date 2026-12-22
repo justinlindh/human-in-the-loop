@@ -10,7 +10,7 @@ from body import *
 from mathutils import Vector
 reset()
 if '--detail' not in sys.argv:                # the triangle targets below are for close-up renders
-    sculpt.DETAIL = 0.5
+    sculpt.DETAIL = 0.33 if out_path().endswith('_low.glb') else 0.5
 
 
 def slot(name, color):

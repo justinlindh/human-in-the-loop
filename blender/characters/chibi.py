@@ -198,12 +198,12 @@ def hair_2():                                 # long, centre parting, falling pa
     h.done('hair_2', 2400)
 
 
-def pulled(h, to, n=13, w=0.05):
-    """Hair combed back from the hairline to a tie at direction `to`."""
+def pulled(h, to, n=13, w=0.05, k=0.004):
+    """Hair combed back from the hairline to a tie at direction `to`; k blends the locks together."""
     for i in range(n):
         az = -150 + 300 * i / (n - 1)
         el = float(np.interp(abs(az), [0, 40, 75, 100, 150], [33, 28, 6, -10, -28]))
-        h.lock((az, el), to, w, 0.016, (0.006, 0.02, 0.016), tip=0.45, root=0.8, k=0.004)
+        h.lock((az, el), to, w, 0.016, (0.006, 0.02, 0.016), tip=0.45, root=0.8, k=k)
 
 
 def hair_3():                                 # high ponytail with loose front strands
@@ -232,10 +232,10 @@ def hair_4():                                 # messy, tips kicked up
 
 def hair_5():                                 # top bun, wound
     h = Hair(SWEPT, 0.014)
-    pulled(h, (180, 72))
-    h.blob((0, 0.075, 0.262), (0.082, 0.08, 0.066), 0.004)
-    for i in range(3):
-        h.F.add(torus((0, 0.075, 0.236 + i * 0.026), 0.064 - i * 0.016, 0.026, rot(8 * (-1) ** i, 6, 0)), 0.003)
+    pulled(h, (180, 72), n=9, w=0.062, k=0.018)
+    h.lock((180, -32), (180, 66), 0.085, 0.016, (0.006, 0.02, 0.016), tip=0.5, root=0.9, k=0.022)   # up the nape
+    h.blob((0, 0.075, 0.266), (0.084, 0.082, 0.068), 0.008)
+    h.F.add(torus((0, 0.075, 0.226), 0.062, 0.022, rot(-6, 0, 0)), 0.012)
     for sx in (-1, 1):
         h.lock((sx * 50, 30), (sx * 62, -20), 0.018, 0.012, (0.012, 0.026, 0.018), tip=0.2)
     h.done('hair_5')
