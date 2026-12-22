@@ -187,6 +187,7 @@ export const PALETTE = {
   room_lamp: '#ffdcb6',
   hemi_sky_night: '#4a5590',
   hemi_ground_night: '#3a3148',
+  room_night_bounce: '#c39d7c',
 
   // The world outside the office (blender/props/out_kit.py and src/render/outdoors*.js)
   out_red: '#d9674e',

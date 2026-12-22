@@ -3,7 +3,7 @@ import { dateOf } from './dom.js';
 
 const INK = '#2a2630';
 const GRID = 'rgba(42,38,48,0.10)';
-const FONT = (px, w = 500) => `${w} ${px}px 'JetBrains Mono', ui-monospace, monospace`;
+const FONT = (px, w = 500) => `${w} ${px}px 'Barlow Semi Condensed', 'Arial Narrow', sans-serif`;
 
 function setup(w, hgt) {
   const c = document.createElement('canvas');

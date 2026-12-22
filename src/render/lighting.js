@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from './palette.js';
+import { setLeastLight } from './bake.js';
 
 const C = (k) => new THREE.Color(PALETTE[k]);
 const INTERIOR_COUNT = 6;
@@ -9,6 +10,8 @@ const SUN_DAY = 3.7, SUN_NIGHT = 0.55;      // a strong key over a dim fill, so 
 const FILL_DAY = 0.48, FILL_NIGHT = 0.5;
 const FILL_LOW = 1.8;                     // Low has no reflections (reflections.js), so its fill makes up their light
 const LAMP_NIGHT = 9;
+const BOUNCE_NIGHT = 0.9;               // lamplight off the floor, so the backs of walls and chairs aren't black
+const LEAST_NIGHT = 0.85;                 // the least light people are seen by (bake.js)
 
 // Key sun with soft shadows, hemisphere fill, and a fixed pool of warm interior lights
 // (fixed count so materials never recompile when lamps turn on).
@@ -124,9 +127,14 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
   const fillDusk = C('room_dusk');
   const sunDay = C('room_sun'), sunDusk = C('room_sun_dusk'), moon = C('moon');
   const tmpC = new THREE.Color();
+  const bounce = C('room_night_bounce'), lampC = C('room_lamp'), leastC = new THREE.Color();
 
   let viewYaw = Math.PI / 4;
   let lastT = 0.45;
+
+  // The same sun and sky as the world outside sees them (outdoors.js, surroundings.js), which has no
+  // lamplit floor under it.
+  const outside = { sun, hemi: { color: hemi.color, groundColor: new THREE.Color(), get intensity() { return hemi.intensity; } } };
 
   // The key follows camera rotation so it always comes from the viewer's upper left.
   function setViewYaw(y) {
@@ -203,7 +211,10 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
   function applyAlarm() {
     hemi.intensity = baseHemiI * fillGain * Math.max(0.15, 1 - 0.45 * dimK);
     hemi.color.copy(baseHemi).lerp(eraWarm, 0.16 * warmK).lerp(alarmRed, 0.55 * alarmK);
-    hemi.groundColor.copy(baseGround).lerp(eraWarm, 0.12 * warmK).lerp(alarmRed, 0.35 * alarmK);
+    outside.hemi.groundColor.copy(baseGround).lerp(eraWarm, 0.12 * warmK).lerp(alarmRed, 0.35 * alarmK);
+    // Shared out by the fill's own strength, so the bounce is as bright on every quality.
+    hemi.groundColor.copy(outside.hemi.groundColor).add(tmpC.copy(bounce).multiplyScalar((BOUNCE_NIGHT * env.night) / (baseHemiI * fillGain)));
+    setLeastLight(leastC.copy(lampC).lerp(alarmRed, 0.35 * alarmK).multiplyScalar(LEAST_NIGHT * env.night * (1 - 0.35 * dimK)));
     sun.intensity = baseSun * (1 - 0.1 * warmK) * (1 - 0.45 * alarmK) * Math.max(0.12, 1 - 0.4 * dimK);
   }
   function setAlarm(k) {
@@ -219,7 +230,7 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
     sun.shadow.map = null;
   }
 
-  return { env, hemi, sun, interior, fitShadow, setInteriorLights, setInteriorBudget, setTimeOfDay, setViewYaw, setShadowSize, setQuality, setAlarm, setEraTone, setSkeleton, setAccent, setPictureLight };
+  return { env, hemi, sun, outside, interior, fitShadow, setInteriorLights, setInteriorBudget, setTimeOfDay, setViewYaw, setShadowSize, setQuality, setAlarm, setEraTone, setSkeleton, setAccent, setPictureLight };
 }
 
 export function createBackdrop() {
