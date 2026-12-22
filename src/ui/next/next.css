@@ -183,6 +183,12 @@
 .hitl .nx.nx-narrow .nx-needs { top: 170px; max-height: calc(100% - 294px); }
 .hitl .nx.nx-narrow .nx-card { bottom: 100px; max-height: calc(100% - 270px); }
 
+/* The keys sit below the bar here, so the stopped sign goes beside them and stays off the card. */
+.hitl .nx.nx-narrow .nx-stopped { position: absolute; right: calc(100% + 8px); top: 12px; white-space: nowrap; }
+@media (max-width: 699px) {
+  .hitl .nx.nx-narrow .nx-stat:nth-of-type(n+4) { display: none; }
+}
+
 /* ---------- phone ---------- */
 .hitl .nx[data-size="phone"] .nx-top { left: 6px; right: 6px; top: 8px; max-width: none; grid-template-columns: 1fr auto; column-gap: var(--space-2); border-width: 4px; }
 .hitl .nx[data-size="phone"] .nx-company { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: 2px var(--space-3); }
@@ -207,12 +213,15 @@
   .hitl.nxt .camrot { top: calc(var(--topbar-h, 4.6em) + 86px); }
   .hitl.nxt .fp-walk { top: calc(var(--topbar-h, 4.6em) + 140px); }
 }
-/* Upright, the outage card hangs below the keys. Sideways it takes the room beside them, ends above the menu and scrolls. */
+/* Upright, the outage card hangs below the keys. Sideways it takes the room beside them, under the needs list, ends above the menu and scrolls. */
 @media (max-width: 480px) {
   .hitl.nxt .inccard { top: var(--nx-clear, 12em); }
 }
 @media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
-  .hitl.nxt .inccard { left: auto; width: min(21em, calc(100% - 392px)); max-height: calc(100% - var(--topbar-h, 7em) - 92px); overflow-y: auto; touch-action: pan-y; z-index: 6; }
+  /* Sideways there is no height under the keys: the needs list takes the room beside them, and the chat stays under the keys. */
+  .hitl .nx[data-size="phone"] .nx-needs { left: auto; right: 6px; top: calc(var(--topbar-h, 7em) + 6px); width: min(21em, calc(100% - 392px)); max-height: calc(100% - var(--topbar-h, 7em) - 92px); }
+  .hitl .nx[data-size="phone"] .nx-yak { right: auto; width: 372px; }
+  .hitl.nxt .inccard { left: auto; width: min(21em, calc(100% - 392px)); top: var(--nx-clear, 8em); max-height: calc(100% - var(--nx-clear, 8em) - 84px); overflow-y: auto; touch-action: pan-y; z-index: 6; }
 }
 .hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
 .hitl .nx[data-size="phone"] .nx-lines .nx-line:not(:last-child), .hitl .nx[data-size="phone"] .nx-mascot { display: none; }
