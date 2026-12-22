@@ -12,7 +12,7 @@
   --mbtn-w: max(4.6em, 70px);
   --full: calc(var(--slots, 9) * var(--mbtn-w) + (var(--slots, 9) - 1) * 0.4em + 0.8em);
   justify-self: start; margin-left: max(0px, calc((100% - var(--full)) / 2));
-  display: flex; flex-wrap: wrap-reverse; justify-content: flex-start; gap: 0.4em; max-width: 100%; min-width: 0; pointer-events: auto; padding: 0.4em; background: var(--ink); border-radius: 1.1em; box-shadow: var(--soft);
+  display: flex; flex-wrap: wrap-reverse; justify-content: flex-start; gap: 0.4em; max-width: 100%; min-width: 0; pointer-events: auto; padding: 0.4em; background: var(--gloss), var(--frame); border-radius: var(--radius-frame); box-shadow: var(--rim), 0 5px 0 var(--frame-edge), var(--cast-m);
 }
 /* Without the third column the camera buttons sit over the end of the menu's own, so the bar stops
    short of them. Where they move to the top (phones), it takes the full width. */
