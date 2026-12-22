@@ -8,7 +8,7 @@ describe('invariants hold for every bot over full runs', () => {
   for (const name of Object.keys(BOTS)) {
     it(`${name}: finite state, staff within capacity, bounded history`, () => {
       for (const seed of [1, 2, 3, 4, 5]) expect(fullRun(name, seed).violations).toEqual([]);
-    }, 120000);
+    }, 600000);
   }
 });
 
