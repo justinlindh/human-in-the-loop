@@ -1,0 +1,86 @@
+[
+ {
+  "file": "menu-products.webp",
+  "shown": 64,
+  "pixels": 128,
+  "bytes": 2770,
+  "use": "menu"
+ },
+ {
+  "file": "menu-people.webp",
+  "shown": 64,
+  "pixels": 128,
+  "bytes": 6148,
+  "use": "menu"
+ },
+ {
+  "file": "menu-office.webp",
+  "shown": 64,
+  "pixels": 128,
+  "bytes": 4262,
+  "use": "menu"
+ },
+ {
+  "file": "menu-ai.webp",
+  "shown": 64,
+  "pixels": 128,
+  "bytes": 3232,
+  "use": "menu"
+ },
+ {
+  "file": "menu-company.webp",
+  "shown": 64,
+  "pixels": 128,
+  "bytes": 2830,
+  "use": "menu"
+ },
+ {
+  "file": "alert-danger.webp",
+  "shown": 66,
+  "pixels": 132,
+  "bytes": 3036,
+  "use": "danger alert"
+ },
+ {
+  "file": "alert-question.webp",
+  "shown": 66,
+  "pixels": 132,
+  "bytes": 3280,
+  "use": "question alert"
+ },
+ {
+  "file": "alert-news.webp",
+  "shown": 40,
+  "pixels": 80,
+  "bytes": 2408,
+  "use": "news"
+ },
+ {
+  "file": "yak.webp",
+  "shown": 92,
+  "pixels": 184,
+  "bytes": 5092,
+  "use": "chat"
+ },
+ {
+  "file": "cost-cash.webp",
+  "shown": 22,
+  "pixels": 44,
+  "bytes": 1792,
+  "use": "cash effect"
+ },
+ {
+  "file": "cost-stamina.webp",
+  "shown": 22,
+  "pixels": 44,
+  "bytes": 1254,
+  "use": "stamina effect"
+ },
+ {
+  "file": "cost-brand.webp",
+  "shown": 22,
+  "pixels": 44,
+  "bytes": 1374,
+  "use": "brand effect"
+ }
+]

@@ -311,6 +311,8 @@ export function createPacer({ weekSeconds = WEEK_SECONDS } = {}) {
 // `expireOpen`, drought for `drought`), and calls asked() on every askPresented.
 //
 // Every number is in running play seconds, so a paused game or an open modal never spends them.
+// `cfg.needsAnswer(ask)` is true for an ask the sim refuses to expire: it never goes into `expire`,
+// and waits until it can be presented.
 export const ATTENTION_DEFAULTS = {
   gap: 90,            // least play seconds between one ask opening and the next
   quiet: 45,          // least play seconds after any modal or beat closes before an ask opens
@@ -399,7 +401,7 @@ export function createAttention(cfg = {}) {
         if (!waited.has(a.id)) waited.set(a.id, 0);
         if (a.priority === 'emergency') continue;
         if (running) waited.set(a.id, waited.get(a.id) + step);
-        if (expiry && waited.get(a.id) >= c.expiry) out.expire.push(a.id);
+        if (expiry && waited.get(a.id) >= c.expiry && !c.needsAnswer?.(a)) out.expire.push(a.id);
       }
       if (!running || modal || decisionOpen || !asks.length || !quietOver()) return out;
       const head = asks.filter((a) => !out.expire.includes(a.id))

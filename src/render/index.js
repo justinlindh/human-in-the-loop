@@ -148,7 +148,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   } else {
     office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low' });
     props = createProps(office, screens);
-    surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting, renderer });
+    surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
@@ -514,7 +514,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       // Hidden for the draw only: walkers read root.visible in the next update.
       const near = inside ? fp.tooClose() : [];
       for (const c of near) c.root.visible = false;
-      if (draw) post.render(dt);
+      if (draw) { surroundings?.draw(renderer); post.render(dt); }
       for (const c of near) c.root.visible = true;
       labels.render(scene, cam);
       const ls = labels.getSize();
