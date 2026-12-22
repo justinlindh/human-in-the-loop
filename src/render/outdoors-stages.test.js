@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 let kit = null;
 vi.mock('./models.js', () => ({ getTemplate: (name) => (name === 'out_kit' ? kit : null) }));
+const { Soup } = await import('./outdoors-bake.js');
 const { layOutdoors } = await import('./outdoors-stages.js');
 const { turnsShowing, ALL_TURNS, TURNS } = await import('./outdoors-layout.js');
 
@@ -36,6 +37,14 @@ describe('the world outside', () => {
     const [a, b] = [lay(1, false, {}), lay(1, false, {})];
     expect(a.ground.n).toBe(b.ground.n);
     expect([...a.groups].map(([mask, s]) => [mask, s.n])).toEqual([...b.groups].map(([mask, s]) => [mask, s.n]));
+  });
+
+  it('leaves out the undersides of kit pieces only where nobody looks up at them', () => {
+    const corners = (y, seenFrom) => { const s = new Soup(64, seenFrom); s.kit('parasol', 0, y, 0, { slots: { cloth: 'paper', cloth2: 'paper' } }); return s.n; };
+    const whole = corners(0);
+    expect(corners(0, 0.7)).toBeLessThan(whole);
+    expect(corners(0, 9)).toBeLessThan(corners(0, 0.7));
+    expect(corners(5, 0.7)).toBe(whole);
   });
 
   it('keeps everything on the board', () => {

@@ -62,6 +62,15 @@ export function readMaterial(name) {
   return { type, key, at: Number(at) / 100, kind: (type === 'w' ? KIND.glass : Number(kind)) + 32 * (LIMB[limb] ?? 0) };
 }
 
+// Which triangles face down enough that nobody at their height or above can see them.
+function undersides(pos) {
+  return Uint8Array.from({ length: pos.length / 9 }, (_, t) => {
+    const i = t * 9, ax = pos[i + 3] - pos[i], ay = pos[i + 4] - pos[i + 1], az = pos[i + 5] - pos[i + 2], bx = pos[i + 6] - pos[i], by = pos[i + 7] - pos[i + 1], bz = pos[i + 8] - pos[i + 2];
+    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    return ny < -0.3 * Math.hypot(nx, ny, nz) ? 1 : 0;
+  });
+}
+
 const flat = new Map();
 // A piece as parts of loose triangles, one part for each of its materials.
 function partsOf(name) {
@@ -76,7 +85,8 @@ function partsOf(name) {
     if (!o.isMesh) return;
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     g.applyMatrix4(mw.multiplyMatrices(inv, o.matrixWorld));
-    parts.push({ pos: g.attributes.position.array, nor: g.attributes.normal.array, n: g.attributes.position.count, ...readMaterial(o.material.name) });
+    const pos = g.attributes.position.array;
+    parts.push({ pos, nor: g.attributes.normal.array, n: g.attributes.position.count, under: undersides(pos), ...readMaterial(o.material.name) });
   });
   flat.set(name, parts);
   return parts;
@@ -104,7 +114,8 @@ export function pieceBox(name) {
 
 const UP = [0, 1, 0];
 export class Soup {
-  constructor(verts = 4096) { this.n = 0; this.alloc(verts); }
+  // seenFrom: the lowest height anybody looks from; kit pieces lose the undersides below it.
+  constructor(verts = 4096, seenFrom = -Infinity) { this.n = 0; this.seenFrom = seenFrom; this.alloc(verts); }
 
   alloc(cap) {
     const grow = (T, k, old) => { const a = new T(cap * k); if (old) a.set(old.subarray(0, this.n * k)); return a; };
@@ -197,6 +208,7 @@ export class Soup {
       }
       const k = rgb(haze ? mix(color, haze[0], haze[1]) : color);
       for (let i = 0; i < p.n; i++) {
+        if (i % 3 === 0 && p.under[i / 3] && y + p.pos[i * 3 + 1] * sy < this.seenFrom) { i += 2; continue; }
         const a = i * 3, px = p.pos[a] * s, py = p.pos[a + 1], pz = p.pos[a + 2] * s, nx = p.nor[a], nz = p.nor[a + 2];
         this.vert(x + px * c + pz * q, y + py * sy, z - px * q + pz * c, nx * c + nz * q, p.nor[a + 1], -nx * q + nz * c, k, p.kind, g, py < 0.04 ? 0.82 : 1);
       }
@@ -212,12 +224,32 @@ export class Soup {
     g.setAttribute('aGlow', new THREE.BufferAttribute(this.glow.slice(0, n * 4), 4, true));
     return g;
   }
+
+  // The same triangles as one geometry per `cell` metres of ground, so what is off screen can be
+  // skipped. Blocks under `least` corners share one geometry between them instead of a draw each.
+  geometries(cell, least = 1500) {
+    const blocks = new Map(), of = new Int32Array(this.n / 3);
+    const key = (t) => (Math.floor((this.pos[t * 9] + this.pos[t * 9 + 3] + this.pos[t * 9 + 6]) / (3 * cell)) + 512) * 1024 + Math.floor((this.pos[t * 9 + 2] + this.pos[t * 9 + 5] + this.pos[t * 9 + 8]) / (3 * cell)) + 512;
+    for (let t = 0; t < of.length; t++) { of[t] = key(t); blocks.set(of[t], (blocks.get(of[t]) ?? 0) + 3); }
+    const whole = [...blocks].filter(([, n]) => n >= least).map(([k]) => k), parts = new Map(whole.map((k) => [k, new Soup(blocks.get(k))]));
+    let rest = null;
+    for (let t = 0; t < of.length; t++) {
+      const s = parts.get(of[t]) ?? (rest ??= new Soup(2048));
+      if (s.n + 3 > s.cap) s.alloc(s.cap * 2);
+      s.pos.set(this.pos.subarray(t * 9, t * 9 + 9), s.n * 3);
+      for (const k of ['nor', 'col', 'glow']) s[k].set(this[k].subarray(t * 12, t * 12 + 12), s.n * 4);
+      s.n += 3;
+    }
+    return [...parts.values(), ...(rest ? [rest] : [])].map((s) => s.geometry());
+  }
 }
 
 // ---- shading ----------------------------------------------------------------------------------
 
 // Uniforms shared by every outdoor material. uAir pales the picture drawn for the office windows.
+// uHome: the office's half width and depth, and how strongly it glows onto what is near it at night.
 export const OUT = {
+  uHome: { value: new THREE.Vector3(1, 1, 0) }, uLamp: { value: new THREE.Color(PALETTE.lamp_warm) },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() },
   uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
   uNight: { value: 0 }, uWin: { value: 1 }, uTime: { value: 0 }, uCloud: { value: 0 },
@@ -246,7 +278,7 @@ void main() {
 }`;
 
 const FRAG = /* glsl */`
-uniform vec3 uSunDir, uSunColor, uSky, uGround;
+uniform vec3 uSunDir, uSunColor, uSky, uGround, uHome, uLamp;
 uniform float uNight, uWin, uTime, uCloud, uTexel; uniform vec4 uAir;
 uniform sampler2DShadow uSunMap; uniform mat4 uSunM;
 varying vec3 vCol; varying vec3 vN; varying vec3 vW; varying vec4 vGlow; flat varying float vKind;
@@ -302,6 +334,8 @@ void main() {
   vec3 o = c * (uSunColor * s + mix(uGround, uSky, 0.5 * n.y + 0.5)) * RECIPROCAL_PI;
   // A touch less colour than indoors, so the office stays the most vivid thing in view.
   o = mix(vec3(dot(o, vec3(0.3, 0.59, 0.11))), o, 0.92);
+  float home = max(0.0, 1.0 - length(max(abs(vW.xz) - uHome.xy, 0.0)) / 7.0);
+  o += c * uLamp * (uHome.z * home * home * smoothstep(0.15, 0.6, uNight));
   float on = smoothstep(vGlow.a, vGlow.a + 0.1, uNight);
   o = mix(o, o * 0.3, on * step(0.02, vGlow.r)) + vGlow.rgb * on * uWin;
   if (uAir.w > 0.0) o = mix(o, uAir.rgb, uAir.w * (0.45 + 0.55 * smoothstep(3.0, 22.0, distance(vW, cameraPosition))));

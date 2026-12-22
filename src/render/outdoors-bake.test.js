@@ -65,6 +65,18 @@ describe('the scenery soup', () => {
     }
   });
 
+  it('splits into blocks of ground that hold every triangle once', () => {
+    const s = new Soup(3), cell = 10;
+    for (let i = 0; i < 12; i++) for (let k = 0; k <= i; k++) s.rect(i * 4 - 20, i * 4 - 19, k, k + 1, 0, 'leaf');
+    const parts = s.geometries(cell, 30), corners = (g) => { const p = g.attributes.position; return Array.from({ length: p.count }, (_, i) => `${p.getX(i)},${p.getZ(i)}`); };
+    expect(parts.length).toBeGreaterThan(3);
+    expect(parts.flatMap(corners).sort()).toEqual(corners(s.geometry()).sort());
+    for (const g of parts.slice(0, -1)) {
+      g.computeBoundingBox();
+      expect(g.boundingBox.max.x - g.boundingBox.min.x).toBeLessThan(cell + 1);
+    }
+  });
+
   it('keeps what it holds when it grows', () => {
     const s = new Soup(3);
     for (let i = 0; i < 5; i++) s.rect(i, i + 1, 0, 1, i, 'leaf', KIND.grass);

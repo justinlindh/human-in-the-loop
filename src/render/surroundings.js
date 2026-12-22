@@ -199,7 +199,7 @@ export function createSurroundings({ parent, low = () => false, lighting = null,
   parent.add(root);
   const drawer = renderer?.getRenderTarget ? renderer : null;   // the studio engine's stand-in renderer has no targets to draw to
   let cur = null;          // { group, scenery, sides: { px, nx, pz, nz }, movers, clouds, ... }
-  let viewYaw = Math.PI / 4;
+  let viewYaw = Math.PI / 4, inside = false;
   let want = null;         // { stage, L } to show
   let built = null;        // { stage, L, lite } of the current build, or null when it is out of date
   let era = null;
@@ -453,13 +453,16 @@ export function createSurroundings({ parent, low = () => false, lighting = null,
     if (!cur) return;
     const cx = Math.sin(viewYaw), cz = Math.cos(viewYaw);
     const show = { px: cx < 0.3, nx: cx > -0.3, pz: cz < 0.3, nz: cz > -0.3 };
-    for (const k of Object.keys(cur.sides)) cur.sides[k].visible = show[k];
-    cur.scenery.applyYaw(viewYaw);
+    for (const k of Object.keys(cur.sides)) cur.sides[k].visible = inside || show[k];
+    cur.scenery.applyYaw(viewYaw, inside);
   }
 
-  function setViewYaw(yaw) {
-    if (Math.abs(yaw - viewYaw) < 1e-3) return;
+  // The overhead view's turn, and whether the camera is inside the office instead, where nothing
+  // outside can hide it.
+  function setViewYaw(yaw, within = false) {
+    if (Math.abs(yaw - viewYaw) < 1e-3 && within === inside) return;
     viewYaw = yaw;
+    inside = within;
     applyYaw();
   }
 

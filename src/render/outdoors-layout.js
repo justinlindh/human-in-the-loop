@@ -65,9 +65,11 @@ export function blobby(x, z, rx, rz, seed, n = 36) {
 
 export function createLayout({ stage, L, hw, hd, up, gy, plot = null, life = null, lite = false }) {
   const roll = seeded(stage * 77 + 5), pick = (a) => a[Math.floor(roll() * a.length)];
+  const EYES = 0.7;   // the first-person camera, sunk in a chair
+  const FAR = up ? Infinity : 7;   // metres from the office past which a tree is drawn simply: the city's square is close to the view
   const ground = new Soup(16384), pools = new Pools(), groups = new Map();
   const feet = [], cars = [], walks = [], roads = [], keep = [];
-  const soupFor = (mask) => { let s = groups.get(mask); if (!s) { s = new Soup(8192); groups.set(mask, s); } return s; };
+  const soupFor = (mask) => { let s = groups.get(mask); if (!s) { s = new Soup(8192, EYES); groups.set(mask, s); } return s; };
   const free = (f) => !keep.some((k) => hits(f, k)) && !(plot && hits(f, plot, 0.15));
   const turnsOf = (f, h, y = 0, clear = h > 3.4 ? 3.2 : h > 1 ? 0.2 : 0) => turnsShowing(f, gy + y + h, hw, hd, clear);
 
@@ -81,23 +83,24 @@ export function createLayout({ stage, L, hw, hd, up, gy, plot = null, life = nul
   }
 
   // A kit piece on the ground, or `y` above it. Returns the turns it shows in, 0 when it does not
-  // stand. `small` pieces are left out on Low, `over` skips the kept-clear areas, and an `id` lists its
-  // footprint for the checks.
-  function put(name, x, z, { y = 0, ry = 0, s = 1, sy = s, small = false, mask, id = null, over = false, ...look } = {}) {
+  // stand. `small` pieces are left out on Low, `over` skips the kept-clear areas, `only` limits the
+  // turns, and an `id` lists its footprint for the checks.
+  function put(name, x, z, { y = 0, ry = 0, s = 1, sy = s, small = false, mask, only = ALL_TURNS, id = null, over = false, ...look } = {}) {
     if ((small && lite) || !hasPiece(name)) return 0;
     const f = footOf(name, x, z, ry, s);
     if (!over && !free(f)) return 0;
-    const m = mask ?? turnsOf(f, pieceBox(name).y1 * sy, y);
+    const m = (mask ?? turnsOf(f, pieceBox(name).y1 * sy, y)) & only;
     if (!m) return 0;
     soupFor(m).kit(name, x, gy + y, z, { ry, s, sy, seed: roll() * 100, ...look });
     if (id) feet.push({ id, ...f });
     return m;
   }
 
-  function tree(x, z, h = 2.8, { y = 0, hue = null, far = false } = {}) {
+  function tree(x, z, h = 2.8, { y = 0, hue = null, far = false, only } = {}) {
     const a = roll(), leaf = hue ?? pick(LEAVES);
-    const name = far || lite ? 'tree_lo' : ['tree_a', 'tree_b', 'tree_c'][Math.floor(a * 3)];
-    put(name, x, z, { y, s: h * (0.92 + 0.16 * roll()), ry: a * 6.28, slots: { leaf, leaf2: mix(leaf, 'paper', 0.14) } });
+    const off = Math.max(Math.abs(x) - hw, Math.abs(z) - hd);
+    const name = far || lite || off > FAR ? 'tree_lo' : ['tree_a', 'tree_b', 'tree_c'][Math.floor(a * 3)];
+    put(name, x, z, { y, only, s: h * (0.92 + 0.16 * roll()), ry: a * 6.28, slots: { leaf, leaf2: mix(leaf, 'paper', 0.14) } });
   }
   const conifer = (x, z, h = 3) => put('conifer', x, z, { s: h * (0.85 + 0.3 * roll()), ry: roll() * 6, slots: { leaf: mix('out_green', 'out_leaf_d', roll()) } });
   const shrub = (x, z, s = 1) => put(roll() < 0.45 ? 'shrub_bloom' : 'shrub', x, z, { s: s * (0.8 + 0.4 * roll()), ry: roll() * 6, small: true, slots: { leaf: pick(LEAVES), flower: pick(['out_pink', 'flame_core', 'paper']) } });
@@ -128,10 +131,10 @@ export function createLayout({ stage, L, hw, hd, up, gy, plot = null, life = nul
   // A planted border: a strip of dark soil thick with flowers and low bushes.
   function border(x0, x1, z0, z1) {
     bed(rounded(x0, x1, z0, z1, 0.2, 4), lite ? 'out_leaf_a' : 'out_earth', KIND.gravel, { rim: 0.05, h: 0.05, edge: 'out_plaza_dark' });
-    const wide = x1 - x0 > z1 - z0, n = Math.floor((wide ? x1 - x0 : z1 - z0) / 0.55);
+    const wide = x1 - x0 > z1 - z0, n = Math.floor((wide ? x1 - x0 : z1 - z0) / 0.64);
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / n, x = wide ? x0 + t * (x1 - x0) : (x0 + x1) / 2, z = wide ? (z0 + z1) / 2 : z0 + t * (z1 - z0);
-      if (i % 3 === 1) shrub(x, z, 0.6); else flowers(x, z, 0.62);
+      if (i % 2) shrub(x, z, 0.68); else flowers(x, z, 0.7);
     }
   }
 

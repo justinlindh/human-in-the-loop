@@ -6,12 +6,14 @@ import { ALL_TURNS, TURNS, ROAD, PAINT } from './outdoors-layout.js';
 // sun shadow, light on the ground at night, and the parts that move: cars, passers-by, birds. The
 // office's windows show a picture of this same scenery.
 
+const UNDERSIDES = 0.7;            // moving pieces stand on the ground: no underside below this shows
+const BLOCK = 12;                  // metres of ground drawn, or skipped, together
 const pieces = new Map();
 // A kit piece in given colours as geometry of its own, for things that move.
 function pieceGeometry(name, slots) {
   const key = `${name}|${JSON.stringify(slots)}`;
   let g = pieces.get(key);
-  if (!g) { const s = new Soup(2048); s.kit(name, 0, 0, 0, { slots }); g = s.geometry(); pieces.set(key, g); }
+  if (!g) { const s = new Soup(2048, UNDERSIDES); s.kit(name, 0, 0, 0, { slots }); g = s.geometry(); pieces.set(key, g); }
   return g;
 }
 function movingPiece(name, slots, lite) {
@@ -67,6 +69,7 @@ function blobMesh() {
 export function buildOutdoors(lay, { parent, scene, root }) {
   const { gy, lite, ext } = lay, group = new THREE.Group(), owned = [], sides = [], casters = [];
   group.name = 'outdoors';
+  OUT.uHome.value.set(lay.hw, lay.hd, lay.up ? 0 : 0.7);   // upstairs, the glow stays above the street
   const add = (geometry, material = sceneryMaterial(lite)) => {
     const o = new THREE.Mesh(geometry, material);
     o.frustumCulled = false; o.matrixAutoUpdate = false; o.userData.noAO = true;
@@ -78,19 +81,23 @@ export function buildOutdoors(lay, { parent, scene, root }) {
   let topY = 4;
   for (const [mask, soup] of lay.groups) {
     if (!soup.n) continue;
-    const o = add(soup.geometry());
-    o.userData.mask = mask;
-    o.geometry.computeBoundingBox();
-    topY = Math.max(topY, o.geometry.boundingBox.max.y);
-    if (mask !== ALL_TURNS) sides.push(o);
-    casters.push({ geometry: o.geometry, of: o });
+    for (const geometry of soup.geometries(BLOCK)) {
+      const o = add(geometry);
+      o.userData.mask = mask;
+      o.frustumCulled = true;
+      geometry.computeBoundingBox();
+      topY = Math.max(topY, geometry.boundingBox.max.y);
+      if (mask !== ALL_TURNS) sides.push(o);
+      casters.push({ geometry, of: o });
+    }
   }
   // The office itself, so its shadow falls on the ground outside.
   const block = new THREE.BoxGeometry(2 * lay.hw, lay.up + 2.6, 2 * lay.hd).translate(0, gy + (lay.up + 2.6) / 2, 0);
   owned.push(block);
   casters.push({ geometry: block, of: null });
   sunMap.set(casters, new THREE.Box3(new THREE.Vector3(ext.x0, gy, ext.z0), new THREE.Vector3(ext.x1, Math.min(topY, 16), ext.z1)), lite ? 1024 : 4096);
-  add(lay.pools.geometry(), poolMaterial()).renderOrder = 2;
+  const pools = add(lay.pools.geometry(), poolMaterial());
+  pools.renderOrder = 2;
 
   const roll = seeded(31), live = (name, slots) => { const o = movingPiece(name, slots, lite); group.add(o); return o; };
   const people = lay.walks.flatMap((way, w) => {
@@ -126,6 +133,7 @@ export function buildOutdoors(lay, { parent, scene, root }) {
     for (const o of scene.children) if (o !== root && !o.isLight) show(o, false);
     for (const o of [blobs, ...birds, ...people.flatMap((p) => [p.mesh, p.dog])]) if (o) show(o, false);
     for (const o of sides) show(o, true);
+    if (lite) show(pools, false);   // drawing them into the picture takes a shader of its own
     const target = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(view);
@@ -191,10 +199,11 @@ export function buildOutdoors(lay, { parent, scene, root }) {
   return {
     group, view: view.texture,
     // Shows what stands clear of the office from this yaw: between two turns, only what both allow.
-    applyYaw(yaw) {
+    // `all` shows everything, for a camera inside the office.
+    applyYaw(yaw, all = false) {
       const near = TURNS.map(([dx, dz], k) => [dx * Math.sin(yaw) + dz * Math.cos(yaw), k]).sort((a, b) => b[0] - a[0]);
       const need = (1 << near[0][1]) | (near[0][0] > 0.985 ? 0 : 1 << near[1][1]);
-      for (const o of sides) o.visible = (o.userData.mask & need) === need;
+      for (const o of sides) o.visible = all || (o.userData.mask & need) === need;
     },
     update(dt, night, { lighting, renderer, yaw, windows = 1, vehicles = [] }) {
       time += dt;
@@ -205,6 +214,7 @@ export function buildOutdoors(lay, { parent, scene, root }) {
       for (const v of vehicles) { const k = v.scale.x; if (k > 0.05) blob(v.position.x, gy - ROAD + 0.016, v.position.z, (v.userData.len ?? 1.4) * 1.3 * k, 1.75 * k, v.rotation.y); }
       for (const p of people) stroll(p, dt);
       blobs.count = n;
+      blobs.visible = n > 0;
       blobs.instanceMatrix.needsUpdate = true;
       fly(dt, night, yaw);
       drawView(renderer, night, windows);

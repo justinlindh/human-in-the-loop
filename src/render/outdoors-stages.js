@@ -1,5 +1,5 @@
 import { KIND, mix } from './outdoors-bake.js';
-import { createLayout, footprint, rounded, blobby, CLOTH, ROAD } from './outdoors-layout.js';
+import { createLayout, footprint, rounded, blobby, ALL_TURNS, CLOTH, ROAD } from './outdoors-layout.js';
 
 // Where everything outside the office stands, per stage: the garage on a suburban street, the Office
 // Floor over a city block, and HQ on its campus. Distances run from the office's outer walls (hw, hd).
@@ -332,15 +332,33 @@ function campus(A, { life, plot }) {
   for (const [x, z] of [[-3.4, -8.4], [3.2, -8.8], [-4.8, -11.4], [3.4, -11.8]]) island(kx + x, z, 1.1, 2.9);
   tree(kx - 7, -1, 3.4); tree(kx - 6.8, 6, 3.2);
 
-  // The town: across the back road, down the left and over the front street.
+  // The town: across the back road, down the left and over the front street. The ground under a row of
+  // it is a park, whose trees stand in the turned views that leave the buildings out.
+  const park = (z) => {
+    patch(ext.x0, ext.x1, z - 2.6, z + 2.4, 'out_lawn', KIND.mown, 2);
+    patch(ext.x0, ext.x1, z - 0.45, z + 0.45, 'wall_trim', KIND.gravel, 3);
+  };
+  const grove = (b, x, z, w, i) => {
+    const only = ALL_TURNS & ~(b?.mask ?? 0);
+    if (!only) return;
+    tree(x - w * 0.24, z - 1.5, 2.5 + roll() * 0.8, { only, hue: i % 4 === 1 ? AUTUMN : i % 5 === 2 ? 'out_blossom' : null });
+    if (i % 2) tree(x + w * 0.2, z + 1.4, 2.4 + roll() * 0.6, { only }); else put('bench', x + w * 0.12, z - 0.9, { only });
+    for (const [u, v] of [[0.3, -1.7], [-0.32, 1.3], [0.02, 1.8]]) if ((i + v > 0) || u > 0) put('flowers', x + u * w, z + v, { s: 1.2, ry: i, only, small: true, slots: { leaf: 'out_leaf_a', flower: i % 2 ? 'out_yellow' : 'paper' } });
+  };
+  patch(ext.x0, ext.x1, ext.z0, back - 1.4, 'out_plaza', KIND.plaza);
+  park(back - 4.8);
   for (let x = ext.x0 + 1, i = 0; x < ext.x1 - 7; i++) {
     const w = 5 + roll() * 1.8;
-    building(x + w / 2, back - 4.8, w, 5.6, { floors: 3 + Math.floor(roll() * 4), style: TOWN[i % 8] });
+    const b = building(x + w / 2, back - 4.8, w, 5.6, { floors: 3 + Math.floor(roll() * 4), style: TOWN[i % 8] });
+    grove(b, x + w / 2, back - 4.8, w, i);
     x += w + (i % 3 === 2 ? 1.6 : 0.35);
   }
   for (const [z, d, floors, style] of [[-hd - 4, 6.4, 5, 'ribbon'], [-3.6, 6, 4, 'brick'], [3, 6, 6, 'tower'], [9.4, 5.6, 3, 'stucco']]) building(ext.x0 + 3.4, z, 5.6, d, { floors, style });
   patch(ext.x0, ext.x1, z1 + 1.4, ext.z1, 'out_plaza', KIND.plaza);
-  for (let i = 0, x = ext.x0 + 4; x < ext.x1 - 3; i++, x += 7.4) building(x, z1 + 5.2, 6.4, 5.6, { floors: 2 + ((i * 7) % 3), style: TOWN[(i * 3 + 1) % 8], roof: i % 2 ? 'garden' : 'terrace' });
+  park(z1 + 5.2);
+  for (let i = 0, x = ext.x0 + 4; x < ext.x1 - 3; i++, x += 7.4) {
+    grove(building(x, z1 + 5.2, 6.4, 5.6, { floors: 2 + ((i * 7) % 3), style: TOWN[(i * 3 + 1) % 8], roof: i % 2 ? 'garden' : 'terrace' }), x, z1 + 5.2, 6.4, i);
+  }
   for (let x = ext.x0 + 2.4; x < ext.x1 - 2; x += 4.8) {
     put('pit', x, z1 + 0.7); tree(x, z1 + 0.7, 2.7);
     lamp(x + 2.4, z1 + 0.35, PI);

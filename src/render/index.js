@@ -488,7 +488,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside });
       nocT += dt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
-      surroundings?.setViewYaw(rig.yaw);
+      surroundings?.setViewYaw(rig.yaw, inside);
       surroundings?.update(dt, lighting.env);
       screens.setWindowView(surroundings?.windowView ?? null);
       // In first person nobody is hidden behind a column the way the overhead view hides them: all solid.
