@@ -29,9 +29,10 @@
 
 /* Yellow is your turn: the one thing most people will do. A small one, as in a row of a list, is a second
    button like the rest, so a list never turns yellow all the way down. */
-.hitl .btn.go:not(.small), .hitl .btn.primary:not(.small), .hitl .btn.main, .hitl .nx .nx-btn.nx-turn { --ledge-ink: var(--turn-edge); background: var(--gloss), var(--turn); }
+/* :where() keeps the colours weaker than the on and off states below. */
+.hitl .btn:where(.go:not(.small), .primary:not(.small), .main), .hitl .nx .nx-btn:where(.nx-turn) { --ledge-ink: var(--turn-edge); background: var(--gloss), var(--turn); }
 /* Red is danger: something that cannot be taken back. */
-.hitl .btn.danger { --ledge-ink: var(--danger-edge); background: var(--gloss), var(--danger); color: var(--on-dark); }
+.hitl .btn:where(.danger) { --ledge-ink: var(--danger-edge); background: var(--gloss), var(--danger); color: var(--on-dark); }
 .hitl .btn.small { padding: 0.25em 0.6em; font-size: 0.88em; border-radius: var(--radius-chip); }
 .hitl .btn.on, .hitl .nx .nx-btn.nx-held,
 .hitl .btn.on:active:not(:disabled) { background: var(--held); color: var(--ink); transform: translateY(2px); box-shadow: var(--sunken); }
