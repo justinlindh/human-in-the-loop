@@ -62,12 +62,12 @@ export function readMaterial(name) {
   return { type, key, at: Number(at) / 100, kind: (type === 'w' ? KIND.glass : Number(kind)) + 32 * (LIMB[limb] ?? 0) };
 }
 
-// Which triangles face down enough that nobody at their height or above can see them.
+// Which triangles face down so steeply that the overhead view, 35 degrees down, never sees their front.
 function undersides(pos) {
   return Uint8Array.from({ length: pos.length / 9 }, (_, t) => {
     const i = t * 9, ax = pos[i + 3] - pos[i], ay = pos[i + 4] - pos[i + 1], az = pos[i + 5] - pos[i + 2], bx = pos[i + 6] - pos[i], by = pos[i + 7] - pos[i + 1], bz = pos[i + 8] - pos[i + 2];
     const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-    return ny < -0.3 * Math.hypot(nx, ny, nz) ? 1 : 0;
+    return ny < -0.82 * Math.hypot(nx, ny, nz) ? 1 : 0;
   });
 }
 

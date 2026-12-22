@@ -1175,6 +1175,10 @@ def passer(hair, hat=None, bag=None, flare=0.21):
     lathe([(0, 0.2), (flare, 0.2), (flare * 0.97, 0.3), (0.15, 0.55), (0.1, 0.67), (0, 0.69)], 0, 0, 0, 's:coat', n=11)
     ring(0.1, 0.035, 0, 0, 0.66, 's:hat', n=9, k=4)
     for s, t in ((-1, 'arml'), (1, 'armr')):
+        if hat == 'umbrella' and s > 0:          # the arm that holds it up stays still
+            bar((0, 0.15, 0.6), (0.1, 0.2, 0.5), 0.05, 's:coat', 5)
+            blob(0.05, 0.11, 0.2, 0.52, 's:skin', sub=1)
+            continue
         bar((0, s * 0.15, 0.6), (0.02, s * 0.22, 0.36), 0.05, f's:coat-{t}', 5)
         blob(0.05, 0.02, s * 0.225, 0.33, f's:skin-{t}', sub=1)
     blob(0.22, 0.0, 0, 0.87, 's:skin', sub=2, sz=0.95)
@@ -1187,7 +1191,7 @@ def passer(hair, hat=None, bag=None, flare=0.21):
     elif hat == 'bowler':
         lathe([(0, 1.0), (0.25, 1.0), (0.28, 1.05), (0.215, 1.03), (0.21, 1.2), (0.13, 1.3), (0, 1.32)], -0.02, 0, 0, 's:hat', n=12)
     elif hat == 'umbrella':
-        cyl(0.014, 1.2, 0.1, 0.2, 0.34, 'metal_dark', n=4)
+        cyl(0.014, 1.06, 0.11, 0.2, 0.44, 'metal_dark', n=4)
         lathe([(0, 1.44), (0.52, 1.36), (0.38, 1.53), (0.2, 1.61), (0, 1.64)], 0.1, 0.2, 0, 's:hat', n=8)
     if bag == 'basket':
         cyl(0.11, 0.13, 0.03, 0.3, 0.17, 'wall_trim-armr', n=8, r2=0.14)

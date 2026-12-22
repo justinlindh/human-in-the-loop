@@ -7,7 +7,7 @@ import { ALL_TURNS, TURNS, ROAD, PAINT } from './outdoors-layout.js';
 // office's windows show a picture of this same scenery.
 
 const UNDERSIDES = 0.7;            // moving pieces stand on the ground: no underside below this shows
-const BLOCK = 12;                  // metres of ground drawn, or skipped, together
+const BLOCK = { high: 12, low: 8 };   // metres of ground drawn, or skipped, together
 const pieces = new Map();
 // A kit piece in given colours as geometry of its own, for things that move.
 function pieceGeometry(name, slots) {
@@ -81,7 +81,7 @@ export function buildOutdoors(lay, { parent, scene, root }) {
   let topY = 4;
   for (const [mask, soup] of lay.groups) {
     if (!soup.n) continue;
-    for (const geometry of soup.geometries(BLOCK)) {
+    for (const geometry of soup.geometries(lite ? BLOCK.low : BLOCK.high)) {
       const o = add(geometry);
       o.userData.mask = mask;
       o.frustumCulled = true;
@@ -95,7 +95,7 @@ export function buildOutdoors(lay, { parent, scene, root }) {
   const block = new THREE.BoxGeometry(2 * lay.hw, lay.up + 2.6, 2 * lay.hd).translate(0, gy + (lay.up + 2.6) / 2, 0);
   owned.push(block);
   casters.push({ geometry: block, of: null });
-  sunMap.set(casters, new THREE.Box3(new THREE.Vector3(ext.x0, gy, ext.z0), new THREE.Vector3(ext.x1, Math.min(topY, 16), ext.z1)), lite ? 1024 : 4096, lite ? 1200 : Infinity);
+  sunMap.set(casters, new THREE.Box3(new THREE.Vector3(ext.x0, gy, ext.z0), new THREE.Vector3(ext.x1, Math.min(topY, 16), ext.z1)), lite ? 1024 : 4096, lite ? 1200 : 6000);
   const pools = add(lay.pools.geometry(), poolMaterial());
   pools.renderOrder = 2;
 
