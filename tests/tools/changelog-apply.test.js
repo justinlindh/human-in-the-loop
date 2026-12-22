@@ -200,6 +200,18 @@ describe('apply with media chosen by rule', () => {
     expect(readdirSync(join(site, `changelog/media/${day}`))).toEqual(['3-shot.webp']);
   });
 
+  it('counts no sheet against the candidates, and takes a clip frame when every still is one', () => {
+    const still = (n) => ({ url: `${PM}/pr-4/${n}.png?raw=true`, caption: n });
+    const clips = [{ url: `${PM}/pr-4/walk.mp4?raw=true`, caption: 'A walk' }];
+    const draft = { date: day, headline: 'H', items: [{ area: 'UI', title: 'Four', body: 'b', refs: ['#4'] }] };
+    const framed = (f) => f.includes('sheet');
+    const srcs = (names) => apply({ site, day, draft, sources: new Map([[4, { stills: names.map(still), clips }]]), cap: 6, convert, frame, framed, fetchFile: fetchOk })
+      .entries.find((x) => x.date === day).items[0].media.map((x) => x.src);
+    const sheets = [1, 2, 3, 4, 5, 6].map((n) => `sheet${n}`);
+    expect(srcs([...sheets, 'good'])).toEqual([`media/${day}/4-good.webp`]);
+    expect(srcs(sheets)).toEqual([`media/${day}/4-walk-frame.webp`]);
+  });
+
   it('shows a file once when two picks land on the same name, and says so as a duplicate', () => {
     const dup = new Map([[8, { stills: [{ url: `${PM}/pr-8/a.png?raw=true`, caption: 'A' }, { url: `${PM}/pr-8/v2/a.png?raw=true`, caption: 'A again' }], clips: [] }]]);
     const draft = { date: day, headline: 'H', items: [{ area: 'UI', title: 'Eight', body: 'b', refs: ['#8'] }] };
