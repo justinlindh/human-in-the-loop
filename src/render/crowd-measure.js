@@ -21,7 +21,7 @@ const TURN_M = 0.1;        // this near a turn in their route, the line to it sa
 // walking both this frame and the last.
 function sideways(was, p, dt) {
   if (!was?.to || !p.to) return null;
-  const dx = p.to.x - p.x, dz = p.to.z - p.z, d = Math.hypot(dx, dz);
+  const dx = p.to.x - p.at.x, dz = p.to.z - p.at.z, d = Math.hypot(dx, dz);
   return d < TURN_M ? null : ((p.z - was.z) * dx - (p.x - was.x) * dz) / d / dt;
 }
 
@@ -43,7 +43,7 @@ export function crowdMeasure(R, S, { ids = null } = {}) {
     for (const id of ids ?? S.staff.map((p) => p.id)) {
       const root = rootOf(id), w = R.walkOf(id);
       if (!root?.parent || !root.visible || !w || w.hidden) { prev.delete(id); continue; }
-      here.push({ id, x: root.position.x, y: root.position.y, z: root.position.z, to: R.isSeated(id) ? null : w.path[0] ?? null, speed: w.speed });
+      here.push({ id, x: root.position.x, y: root.position.y, z: root.position.z, at: w.at, to: R.isSeated(id) ? null : w.path[0] ?? null, speed: w.speed });
     }
     for (let i = 0; i < here.length; i++) for (let j = i + 1; j < here.length; j++) {
       const a = here[i], b = here[j], d = Math.hypot(a.x - b.x, a.z - b.z);
