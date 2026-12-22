@@ -30,6 +30,9 @@
 //              the game
 //   yakdecision  a decision raised with the big Yak open shows on top of it, answering it works, the
 //              clock is released, and the minimize button is at least 44 px
+//   fit        desktop only, at 1000 to 1920 px wide: with the longest HUD (boxed era, long company name,
+//              three-digit meters, a weekly change, paused) nothing spills out of a top-bar tile, and with
+//              that company saved nothing spills out of a title button
 // Uses CDP Input.dispatchTouchEvent for real multi-touch. GL follows scripts/lib/gl.js, and the run
 // holds the matching render lock.
 import { waitForBoot } from './lib/boot.js';
@@ -101,7 +104,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -304,7 +307,95 @@ const cutOff = (page, rootSel) => page.evaluate((sel) => {
   return [...out].slice(0, 6);
 }, rootSel);
 
+// The longest of everything the desktop top bar and the title's saved-game button can hold: a boxed-era
+// company with a long name, three-digit meters with a weekly change, every meter and tile showing, paused.
+const longHud = (page) => page.evaluate(async () => {
+  const { createGame } = await import('/src/sim/state.js');
+  const { newInventory } = await import('/src/sim/boxed.js');
+  const s = window.__HITL.state;
+  for (const k of Object.keys(s)) delete s[k];
+  Object.assign(s, createGame({ seed: 17, startEra: 'preinternet', companyName: 'Single Pane Of Glass Co.' }));
+  // Products are written out here: the page may only import from src/, or Vite reloads it mid-check.
+  const addProduct = (over) => s.products.push({
+    id: `p${s.nextId++}`, name: 'Inboxer', category: 'email', angle: 'summarizer', model: 'chatgbt', modelVersion: 1,
+    version: 1, size: 'small', stats: { features: 150, polish: 100, reliability: 100, novelty: 50 }, score: 7, reviewBase: 7,
+    reviews: [], customers: 0, mrr: 0, hype: 0, novelty: 5, health: 90, baseHealth: 90, uptime: 1,
+    launchedWeek: s.week, copyAtWeek: s.week + 40, copied: false, wrapperHit: false, ownerId: null,
+    migrationDueWeek: null, killed: false, ...over,
+  });
+  addProduct({ angle: 'boxed', boxed: Object.assign(newInventory(), { stock: 232, delivered: 1000, unitsSold: 768, weeklyNet: 12400, salesWeek: s.week }) });
+  addProduct({ mrr: 888888 });
+  Object.assign(s, { cash: 88888888, brand: 100, institutionalKnowledge: 100, comprehensionDebt: 100, fame: 100, debtFlow: { net: 10.4, work: 10.4 } });
+  window.__HITL.setSpeed(0);
+});
+
+// What spills out of its box: the drawn rectangle of every text run, icon and bar inside each element
+// matching `sel` (clipped by any scrolling or clipping parent between), and boxes that leave the window or
+// cover a neighbour. Absolutely placed badges sit on their box's corner by design and are skipped.
+const spills = (page, sel) => page.evaluate((selector) => {
+  const out = new Set();
+  const boxes = [...document.querySelectorAll(selector)].filter((e) => e.getBoundingClientRect().width > 0);
+  const name = (e) => e.className.toString().replace(/^btn /, '').split(' ').slice(0, 3).join('.') || e.tagName;
+  const clipped = (node, box, r) => {
+    let { left, right, top, bottom } = r;
+    for (let q = node.parentElement; q && q !== box; q = q.parentElement) {
+      if (getComputedStyle(q).overflowX === 'visible') continue;
+      const c = q.getBoundingClientRect();
+      left = Math.max(left, c.left); right = Math.min(right, c.right); top = Math.max(top, c.top); bottom = Math.min(bottom, c.bottom);
+    }
+    return { left, right, top, bottom };
+  };
+  const placed = (e, box) => { for (let q = e; q && q !== box; q = q.parentElement) if (getComputedStyle(q).position === 'absolute') return true; return false; };
+  for (const box of boxes) {
+    const b = box.getBoundingClientRect();
+    if (b.left < -1 || b.right > innerWidth + 1) out.add(`${name(box)} leaves the window`);
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const el = n.nodeType === 1 ? n : n.parentElement;
+      if (placed(el, box) || getComputedStyle(el).visibility === 'hidden') continue;
+      let r;
+      if (n.nodeType === 1) r = n.getBoundingClientRect();
+      else { const range = document.createRange(); range.selectNodeContents(n); r = range.getBoundingClientRect(); }
+      if (!r.width || !r.height) continue;
+      const c = clipped(n, box, r);
+      if (c.right > c.left && (c.left < b.left - 1 || c.right > b.right + 1)) out.add(`${name(box)}: "${(n.textContent || name(el)).trim().slice(0, 24)}" spills out`);
+    }
+  }
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i].getBoundingClientRect(), b = boxes[j].getBoundingClientRect();
+    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.add(`${name(boxes[i])} covers ${name(boxes[j])}`);
+  }
+  return { found: boxes.length, out: [...out].slice(0, 6) };
+}, sel);
+
+const FIT_SIZES = [[1000, 700], [1100, 700], [1280, 720], [1440, 900], [1600, 900], [1920, 1080]];
+
 const CHECKS = {
+  async fit({ page, shot }) {
+    const fails = [];
+    const measure = async (what, sel) => {
+      for (const [width, height] of FIT_SIZES) {
+        await page.setViewportSize({ width, height });
+        await wait(page, 500);
+        const { found, out } = await spills(page, sel);
+        if (!found) fails.push(`${what} at ${width}x${height}: nothing to measure`);
+        for (const o of out) fails.push(`${what} at ${width}x${height}: ${o}`);
+        await shot(`fit-${what}-${width}`);
+      }
+    };
+    await longHud(page);
+    await wait(page, 800);
+    await measure('hud', '.topbar > .chip');
+    await page.evaluate(async () => (await import('/src/save/save.js')).saveGame(window.__HITL.state, localStorage));
+    const url = new URL(page.url());
+    url.searchParams.set('title', '1');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await page.locator('.tl-slot').first().waitFor({ timeout: 10000 });
+    await measure('title', '.tl-slotrow > .btn, .tl-btn');
+    return { fails };
+  },
+
   async pinch({ page, touch, vp }) {
     const fails = [];
     const cx = vp.width / 2, cy = vp.height * 0.55;
@@ -642,9 +733,12 @@ async function runPair(browser, { d, c }, log) {
 const work = [];
 for (const d of deviceNames) for (const c of checks) {
   if (d === 'desktop' && TOUCH_ONLY.has(c)) continue;
+  if (c === 'fit' && d !== 'desktop') continue;
   if (pairs && !pairs.some((p) => p.d === d && p.c === c)) continue;
   work.push({ d, c });
 }
+// fit is a desktop check, so a run that names no devices adds the desktop one for it.
+if (checks.includes('fit') && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c: 'fit' });
 const done = new Array(work.length), lines = work.map(() => []);
 let next = 0, printed = 0;
 const flush = () => { while (printed < work.length && done[printed]) { for (const l of lines[printed]) console.log(l); printed++; } };
