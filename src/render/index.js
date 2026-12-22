@@ -5,6 +5,7 @@ import { createSceneGraph } from './scene.js';
 import { createCameraRig } from './camera.js';
 import { createLighting, createBackdrop } from './lighting.js';
 import { createPost } from './post.js';
+import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
 import { createFly } from './fly.js';
 import { createFirstPerson } from './firstperson.js';
 import { setRingsShown, setFaceMorphs } from './character.js';
@@ -211,6 +212,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
 
   function applyQuality() {
     setRigEnabled(rigWanted());
+    setSoftShadows(q !== 'low');
+    lighting.sun.shadow.radius = SHADOW_RADIUS[q];
     lighting.setShadowSize(q === 'low' ? 1024 : 2048);
     // Sampling the sun's shadow map costs every lit pixel, which software GL draws on the CPU.
     lighting.sun.castShadow = !(q === 'low' && softwareGL);
