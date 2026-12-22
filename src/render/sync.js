@@ -2645,6 +2645,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const g = r.temp?.holdsFloor && r.temp.goal;
       if (r.path.length && g && Math.hypot(r.pos.x - g.x, r.pos.z - g.z) < HOLD_NEAR_M) { r.path = [{ x: g.x, z: g.z }]; continue; }
       if (r.path.length) { rewalk(r, nav); continue; }
+      // In the chair for a moment (or sliding into it), whatever they were doing before it.
+      if (r.char.seated && (r.temp?.claim || r.temp?.delay > 0)) continue;
       // A dancer stands inside the floor they hold (incentives.js), so stays put.
       if (r.temp?.enter || r.temp?.lift || r.temp?.holdsFloor || r.goal?.seated && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.3) continue;
       if (nav.isBlocked(r.pos.x, r.pos.z, BODY_R)) stepOut(r, nav);
