@@ -22,6 +22,12 @@ export const LEAVE_WEEKS = 8;
 // Questions in Yak that still wait for a reply.
 export const openPrompts = (s) => (s.chatPrompts ?? []).filter((p) => !p.resolved);
 
+// Whether the awards bot announces this award in the same batch of events. Not every award gets a chat line.
+export function awardInChat(e, events) {
+  const detail = e.text.slice(e.text.indexOf(': ') + 2);
+  return events.some((x) => x.type === 'chat' && x.from === '@saasies' && x.text.includes(detail));
+}
+
 // How many more people upkeep needs: the shortfall in units of what one person on it covers now. With nobody
 // on it, needsYou's own row says so.
 export function upkeepShort(s) {

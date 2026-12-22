@@ -607,8 +607,8 @@ export function createUI({ root, getState, dispatch, controls }) {
           break;
         }
         case 'award':
-          // The new screen's chat already carries the news.
-          if (!next) toasts.push(e.text, 'good', { always: true, glyph: 'award' }); break;
+          // Not said twice: the new screen's chat may already carry it.
+          if (!next?.showsAward(e, events)) toasts.push(e.text, 'good', { always: true, glyph: 'award' }); break;
         case 'launch': {
           // New products always get the launch popup; updates only when the score moved noticeably.
           const p = state.products.find((x) => x.id === e.productId);

@@ -8,7 +8,7 @@ import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, LEAVE_WEEKS } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, awardInChat, LEAVE_WEEKS } from './model.js';
 import { createQuestion } from './question.js';
 import { createOffice } from './office.js';
 import { createMeter } from './beads.js';
@@ -165,6 +165,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let partyUntil = 0;
   let measured = -Infinity;
   let barUnder = 0;
+  let phoneClear = 0;
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -187,6 +188,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     const small = !phoneLayout() && (innerWidth < 1400 || innerHeight < 700);
     const size = phoneLayout() ? 'phone' : small ? 'small' : 'desktop';
     if (root.dataset.size !== size) { root.dataset.size = size; needsSig = ''; }
+    // An upright tablet has no room for the keys beside the bar.
+    toggleClass(root, 'nx-narrow', size === 'small' && innerWidth < 960);
     const q = controls.getQuality?.() === 'low' ? 'low' : 'high';
     if (root.dataset.quality !== q) root.dataset.quality = q;
     const era = s.era?.id ?? 'classic';
@@ -213,6 +216,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const low = size === 'phone' ? [top] : [top, time];
       const under = Math.round(Math.max(...low.map((el) => el.offsetTop + el.offsetHeight)));
       if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
+      // A phone's outage card hangs below the keys and the head of the needs list.
+      const head = needs.hidden ? null : needs.firstElementChild;
+      const clear = head ? needs.offsetTop + head.offsetHeight + 8 : time.offsetTop + time.offsetHeight;
+      if (size === 'phone' && clear !== phoneClear) { phoneClear = clear; layer.style.setProperty('--nx-clear', `${clear}px`); }
     }
     if (!more.hidden) {
       // Locked menus are left out, as on today's bar.
@@ -345,6 +352,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     },
     // The game's news, which today's interface toasts, is a line in the chat here.
     news(text, s) { seedChat(s); say({ from: 'News', text }, s); },
+    // Whether the player can read this award in the chat: only a full screen shows the chat's lines.
+    showsAward: (e, events) => root.dataset.size === 'desktop' && awardInChat(e, events),
     // Today's decision card stays for the ones with their own furniture (an interview feed).
     handles: (d) => d.eventId !== 'ai_interview_watch',
   };
