@@ -37,6 +37,8 @@
   user-select: none;
 }
 .hitl * { box-sizing: border-box; }
+/* The words font's space closes up beside a quote, and news quotes what was chosen. */
+.hitl .toast, .hitl .dtoast { word-spacing: 0.12em; }
 /* The hidden attribute wins over any display rule, such as a button's. */
 .hitl [hidden] { display: none !important; }
 .hitl .num, .hitl .mono { font-family: var(--font-figures); font-weight: 700; font-variant-numeric: tabular-nums; }
