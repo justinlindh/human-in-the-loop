@@ -311,7 +311,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     update,
     // Escape closes what is open on top.
     closeTop() { if (more.hidden) return false; more.hidden = true; return true; },
-    showChat() { showChat(); chatFor = true; },
+    // A question the game has just put forward. The chat opens for it only while it is still open.
+    presented(id) {
+      if (!openPrompts(getState()).some((p) => p.id === id)) return;
+      showChat();
+      chatFor = true;
+    },
     handleEvents(events, s) {
       seedChat(s);
       for (const e of events) {
