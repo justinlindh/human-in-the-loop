@@ -43,6 +43,28 @@ describe('loose things', () => {
     expect(loose.live.every((p) => p.body.asleep)).toBe(true);
   });
 
+  it('find the furniture already measured, one kind a frame, and as it stands at rest', () => {
+    const { loose, office } = room(), root = new THREE.Group(), other = desk();
+    other.position.set(-2, 0, 1);
+    office.placed.set('p2', { id: 'p2', itemId: 'table', level: 1, rot: 0, obj: other });
+    root.add(office.placed.get('p1').obj, other);
+    root.position.y = 4;                          // on its way down
+    Object.assign(office.current, { root, dropFrom: 5 });
+    let reads = 0;
+    other.children[0].geometry.attributes.position = new Proxy(other.children[0].geometry.attributes.position, { get: (t, k) => { reads++; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } });
+    loose.update(DT);
+    const first = reads;
+    loose.update(DT);
+    expect(first).toBe(0);
+    expect(reads).toBeGreaterThan(0);
+    expect(root.position.y).toBe(4);
+    const after = reads;
+    office.current.landed = true;
+    expect(loose.ready()).toBe(true);
+    expect(reads).toBe(after);
+    expect(Math.max(...loose.solid.map((b) => b.max.y))).toBeCloseTo(0.6, 2);
+  });
+
   it('lie about for a while, then go, and leave nothing drawn', () => {
     const { loose } = room();
     loose.burst([0, 1, 0], { kinds: ['shard', 'chunk', 'sheet'], n: 12 });
@@ -55,10 +77,10 @@ describe('loose things', () => {
 
   it('are off on Low, and go when the office or the quality changes', () => {
     const { loose, set, office } = room({ low: true });
-    expect(loose.toss('mug', [0, 1, 0])).toBe(false);
+    expect(loose.toss('mug', [0, 1, 0])).toBe(null);
     expect(loose.group.children).toHaveLength(0);
     set.low = false;
-    expect(loose.toss('mug', [0, 1, 0])).toBe(true);
+    expect(loose.toss('mug', [0, 1, 0])).toBe(loose.live[0]);
     set.low = true;
     loose.update(DT);
     expect(loose.live).toHaveLength(0);
@@ -69,12 +91,25 @@ describe('loose things', () => {
     expect(loose.live).toHaveLength(0);
   });
 
+  it('stay where they are put until they are shoved off the desk', () => {
+    const { loose } = room(), mug = loose.toss('mug', [2, 0.67, 0.2], { spin: [0, 0, 0], turn: [0, 0, 0] });
+    run(loose, 1.6);
+    expect(mug.body.asleep).toBe(true);
+    expect(mug.object.position.y).toBeCloseTo(0.6 + 0.065, 1);
+    expect(loose.shove(mug, [0, 1.1, 1.9], [6, 0, 0])).toBe(true);
+    run(loose, 4);
+    expect(mug.object.position.z).toBeGreaterThan(0.5);
+    expect(mug.object.position.y).toBeLessThan(0.1);
+    run(loose, 30);
+    expect(loose.shove(mug, [0, 1, 0], [0, 0, 0])).toBe(false);
+  });
+
   it('jump off the desks once, when a new office lands', () => {
     const { loose, office } = room();
     office.current.dropFrom = 5;
     loose.update(DT);
     expect(loose.live).toHaveLength(0);
-    expect(loose.toss('mug', [0, 1, 0])).toBe(false);
+    expect(loose.toss('mug', [0, 1, 0])).toBe(null);
     office.current.landed = true;
     loose.update(DT);
     const n = loose.live.length;

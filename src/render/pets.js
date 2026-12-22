@@ -397,11 +397,13 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
     g.neck.rotation.z = r.pose === 'sit' && r.species === 'dog' ? Math.sin(t * 0.9) * 0.18 : 0;
   }
 
-  // A mug and a pen go off the open side of the desk, which is `out` from the cat. On Low, just a pen.
-  function knockPen(p) {
-    const go = (turn, speed, up) => ({ vel: [Math.cos(p.out + turn) * speed, up, Math.sin(p.out + turn) * speed] });
-    if (loose?.toss('mug', [p.x, p.y + 0.09, p.z], { ...go(rnd(-0.25, 0.25), 1.9, 1.1), spin: [Math.sin(p.out) * 6, 0, -Math.cos(p.out) * 6], turn: [0, 0, 0] })) {
-      loose.toss('pen', [p.x, p.y + 0.18, p.z], go(rnd(0.3, 0.6), 1.7, 1.6));
+  // The spot in front of a cat on a desk, and `out`, the way to the desk's open side.
+  const pawSpot = (p) => ({ x: p.x + (p.fx - p.x) * 0.33, y: p.y, z: p.z + (p.fz - p.z) * 0.33, out: Math.atan2(p.fz - p.z, p.fx - p.x) });
+  // Off the desk with the mug that stood there (set out as the cat arrived), and a pen. On Low, just a pen.
+  function knockPen(p, mug) {
+    const go = (turn, speed, up) => [Math.cos(p.out + turn) * speed, up, Math.sin(p.out + turn) * speed];
+    if (mug && loose.shove(mug, go(rnd(-0.25, 0.25), 1.9, 1.1), [Math.sin(p.out) * 6, 0, -Math.cos(p.out) * 6])) {
+      loose.toss('pen', [p.x, p.y + 0.18, p.z], { vel: go(rnd(0.3, 0.6), 1.7, 1.6) });
       return;
     }
     const m = new THREE.Mesh(penGeo, mat('marker_orange'));
@@ -487,8 +489,8 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
         r.t -= dt;
         arrive(r);
         if (r.knockT > 0 && (r.knockT -= dt) <= 0 && r.mode === 'knock' && r.perch && r.y > 0.3) {
-          const p = r.perch;
-          knockPen({ x: p.x + (p.fx - p.x) * 0.25, y: p.y, z: p.z + (p.fz - p.z) * 0.25, out: Math.atan2(p.fz - p.z, p.fx - p.x) });
+          knockPen(pawSpot(r.perch), r.mug);
+          r.mug = null;
           petEmote(r, 'sparkle', 1.2);
         }
         if (r.t <= 0) leave(r);
@@ -531,7 +533,11 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
       r.yaw = Math.atan2(p.fx - p.x, p.fz - p.z);
       r.pose = r.mode === 'sleep' ? 'lie' : 'swipe';
       if (r.mode === 'sleep') petEmote(r, 'zzz', 3);
-      else r.knockT = 1.6;
+      else {
+        r.knockT = 1.6;
+        const at = pawSpot(p);
+        r.mug = loose?.toss('mug', [at.x, at.y + 0.07, at.z], { spin: [0, 0, 0], turn: [0, rnd(0, 6), 0] }) ?? null;
+      }
     } else if (r.mode === 'chase') {
       r.pose = 'sit';
       petEmote(r, 'exclamation', 1.2);

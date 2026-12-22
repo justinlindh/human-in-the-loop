@@ -10,8 +10,7 @@ import { draw, shuffled } from './rand.js';
 // Only looks depend on them, and Low has none.
 //
 // Collision shapes are read off the furniture's own triangles, so any item works without authoring:
-// each item becomes a grid of column heights, merged into a few boxes. Nothing is measured until the
-// first thing falls, and each model is measured once.
+// each item becomes a grid of column heights, merged into a few boxes. Each model is measured once.
 
 const CELL = 0.06;               // metres a column
 const TOP = 2.2;                 // nothing above this is collided with
@@ -106,11 +105,29 @@ export function createLoose({ parent, getOffice, low = () => false }) {
   const shapes = new Map();        // item, level and turn -> its boxes about its own origin
   let map = null, solid = [], seen = null, rev = -1, moved = false, hit = null;
 
+  const keyOf = (e) => `${e.itemId}|${e.level}|${e.rot}`, warmed = { cur: null, rev: -1 };
   function boxesOf(e) {
-    const key = `${e.itemId}|${e.level}|${e.rot}`, at = e.obj.position;
+    const key = keyOf(e), at = e.obj.position;
     let s = shapes.get(key);
     if (!s) shapes.set(key, s = columnBoxes(e.obj).map(({ min, max }) => ({ min: min.sub(at), max: max.sub(at) })));
     return s.map(({ min, max }) => ({ min: min.clone().add(at), max: max.clone().add(at) }));
+  }
+
+  // Runs f with the office standing at rest: one on its way down is in the air, then squashed a little.
+  function atRest({ root }, f) {
+    if (!root) return f();
+    const squash = root.scale.clone(), y = root.position.y;
+    root.scale.setScalar(1); root.position.y = 0;
+    const got = f();
+    root.scale.copy(squash); root.position.y = y;
+    return got;
+  }
+  // Measures one new kind of item a frame, so the first thing to fall finds the whole office measured.
+  function warm(office) {
+    if (office.current === warmed.cur && office.navVersion === warmed.rev) return;
+    const e = [...office.placed.values()].find((p) => !shapes.has(keyOf(p)));
+    if (e) atRest(office.current, () => boxesOf(e));
+    else Object.assign(warmed, { cur: office.current, rev: office.navVersion });
   }
 
   // Measures the office as it stands, if it has changed since the last time.
@@ -121,11 +138,7 @@ export function createLoose({ parent, getOffice, low = () => false }) {
     if (cur === seen && office.navVersion === rev) return true;
     seen = cur; rev = office.navVersion;
     const W = cur.L.W / 2, D = cur.L.D / 2, nx = Math.ceil(cur.L.W / MAP_CELL), nz = Math.ceil(cur.L.D / MAP_CELL), H = new Float32Array(nx * nz);
-    // As it stands at rest: an office that has just landed is still squashed a little.
-    const { root } = cur, squash = root?.scale.clone(), y = root?.position.y;
-    if (root) { root.scale.setScalar(1); root.position.y = 0; }
-    solid = [...office.placed.values()].flatMap(boxesOf);
-    if (root) { root.scale.copy(squash); root.position.y = y; }
+    solid = atRest(cur, () => [...office.placed.values()].flatMap(boxesOf));
     const cell = (v, n) => Math.min(n - 1, Math.max(0, Math.floor(v / MAP_CELL)));
     for (const b of solid) {
       const x1 = cell(b.max.x + W, nx), z1 = cell(b.max.z + D, nz);
@@ -155,14 +168,23 @@ export function createLoose({ parent, getOffice, low = () => false }) {
   }
   function drop(p) { world.remove(p.body); live.splice(live.indexOf(p), 1); moved = true; }
 
-  // Throws one thing from `at`. Returns whether it did: false on Low, or with no office to land in.
+  // Throws one thing from `at` and returns it: null on Low, or with no office to land in.
   function toss(kind, at, { vel = [0, 0, 0], spin = [spread(14), spread(14), spread(14)], turn = [rnd() * 6, rnd() * 6, rnd() * 6] } = {}) {
-    if (!ready()) return false;
+    if (!ready()) return null;
     meshOf(kind);
     const same = live.filter((p) => p.kind === kind);
     if (same.length >= KINDS[kind].max) drop(same[0]);
     const object = { position: new THREE.Vector3(...at), quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)) };
-    live.push({ kind, object, body: world.add(object, { ...KINDS[kind], vel, spin }) });
+    const piece = { kind, object, body: world.add(object, { ...KINDS[kind], vel, spin }) };
+    live.push(piece);
+    return piece;
+  }
+  // Knocks something that is lying about. Returns whether it was still there.
+  function shove(piece, vel, spin) {
+    if (!live.includes(piece)) return false;
+    world.wake(piece.body);
+    piece.body.v.set(...vel);
+    piece.body.w.set(...spin);
     return true;
   }
 
@@ -199,6 +221,7 @@ export function createLoose({ parent, getOffice, low = () => false }) {
 
   function update(dt) {
     const cur = getOffice()?.current;
+    if (cur && !low()) warm(getOffice());
     if (cur?.dropFrom && cur.landed && cur !== hit) { hit = cur; thump(); }
     if (!live.length && !moved) return;
     // Another office, or a switch to Low: nothing that was lying about comes along.
@@ -216,7 +239,7 @@ export function createLoose({ parent, getOffice, low = () => false }) {
   }
 
   return {
-    ready, toss, burst, update, heightAt, world, live, group,
+    ready, toss, shove, burst, update, heightAt, world, live, group,
     get solid() { return solid; },
     // The office things can lie in now: it changes with a move, and there is none on Low.
     get room() { return low() ? null : getOffice()?.current ?? null; },
