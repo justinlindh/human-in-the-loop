@@ -887,11 +887,12 @@ Part = {
 
 - `whoIds` holds the people the choice would touch if it were taken now: the whole team, a project's crew or one person. UI shows the amount over each of them while a choice is previewed.
 - Amounts are what this company would pay or earn now (a ransom, a merger price), not a range from the data.
-- A gamble shows its certain parts with numbers, and the rest as one `surprise` part with `vague` true, and `inWeeks` when it lands later. It never shows the odds.
-- A delayed effect may be shown before the choice is taken. Cash, output and repairs show their number and week. Meaning, team meaning, brand, hype and customers show direction and week only. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
-- A follow-up question is one `followUp` part with its week, without saying what it will ask.
-- Conditions are worked out when the card opens, so the player sees what would really happen.
-- Nothing vague hides a danger: a choice that can cost cash, people or a product says so in its parts or its hint.
+- A gamble shows, in this order: its certain parts with numbers; one part with `direction: 'down'` and `vague` true for each of cash, people, a product and customers it can cost, whatever its hint says; and one `surprise` part with `vague` true for the rest. Each has `inWeeks` when it lands later. The odds are never shown.
+- A delayed effect may be shown before the choice is taken. Cash, output and repairs show their number and week. Meaning, team meaning, brand, hype and customers show their direction and week, with `amount` null and `vague` true. A delayed effect that is only a chat line isn't shown. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
+- A follow-up question is one `followUp` part with its week, without saying what it will ask. A follow-up that the hint only says may happen is marked in data and shows no part.
+- Conditions the player can see are worked out for the company as it is now, so the parts show what would really happen. Anything that depends on a fact the game hasn't shown the player (whether a candidate is an AI, for example) is treated as a gamble, and never gives the fact away.
+- The read answers for the moment it is called. A decision stops the clock, so once per card is enough; prompts and letters stay open for weeks, so UI reads again while one is open. It isn't cheap enough for every frame.
+- A choice that only makes a joke returns `[]`: no numbers and no "hard to say".
 - `hint` stays, and says in words what the numbers don't.
 
 ## Theme packs (#547)
