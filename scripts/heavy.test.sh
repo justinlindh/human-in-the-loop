@@ -97,5 +97,19 @@ sleep 0.5
 s=$(date +%s); out="$(h --priority review -- true)"; [ $(( $(date +%s) - s )) -ge 2 ] || fail "an older script's lock is honored: $out"
 wait "$old"
 
+# A waiter whose place is removed, alone or with the whole queue folder, takes it again, in the same
+# turn, and runs.
+for gone in ticket folder; do
+  : >"$log"; pids=()
+  h -- sleep 6 >/dev/null 2>&1 & holder=$!
+  sleep 1
+  queue a --wait-max 20
+  if [ $gone = ticket ]; then rm "$HITL_HEAVY_DIR"/queue/*."${pids[0]}"; else rm -rf "$HITL_HEAVY_DIR"; fi
+  sleep 2
+  queue b --wait-max 20
+  wait "$holder" "${pids[@]}"
+  [ "$(tr '\n' ' ' <"$log")" = "a b " ] && grep -q 'took it again' "$tmp/a.out" || fail "a waiter survives losing its $gone: $(cat "$log" "$tmp/a.out")"
+done
+
 [ $fails -eq 0 ] && echo "heavy: all cases pass"
 exit $fails
