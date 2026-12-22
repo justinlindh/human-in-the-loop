@@ -813,6 +813,11 @@ describe('emergencies spaced out, and what follows a card', () => {
     expect(until(att, [sos('c')], { speed: 2 })).toEqual([150, 'c']);
   });
 
+  it('knows the last attack from the save after a load', () => {
+    const att = clock();
+    expect(until(att, [sos('b', { attackId: 'x', priority: 'normal' })], { savedAttack: 'x', askOpen: true })).toEqual([1, 'b']);
+  });
+
   it('keeps a follow-up waiting while a card is up', () => {
     const att = opened(sos('a'));
     expect(until(att, [sos('r', { rush: true })], { modal: true }, 30)).toBeNull();

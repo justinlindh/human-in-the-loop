@@ -287,8 +287,8 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const milestones = []; // { minute, week, label } for first launch, office stages, eras, unlocks
   const milestone = (label) => milestones.push({ minute: r1(t / 60), week: state.week, label });
   const decisions = [];
-  // Cards with little running play between them interrupt the player once.
-  let interruptions = 0, lastCardPlayT = -Infinity;
+  // Asks with little running play between them interrupt the player once.
+  let presented = 0, interruptions = 0, lastAskPlayT = -Infinity;
   let lastStaged = -Infinity; // play time of the last staged standup
   let stagedUntil = -Infinity; // real time a staged standup finishes talking
   let stagedSeconds = 0;
@@ -318,7 +318,14 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   // As in main.js: Yak chats wait in the Yak pacer unless they carry an open prompt or come from the player's own action.
   function route(events, direct = false) {
     if (!events?.length) return show(events);
-    if (events.some((e) => e.type === 'askPresented')) clock.asked();
+    for (const e of events) {
+      if (e.type !== 'askPresented') continue;
+      clock.asked();
+      // Cards, letters and prompts the clock puts forward, counted singly and as interruptions.
+      presented++;
+      if (playT - lastAskPlayT > BACK_TO_BACK) interruptions++;
+      lastAskPlayT = playT;
+    }
     const urgentIds = new Set((state.chatPrompts ?? []).filter((p) => !p.resolved).map((p) => p.chatId));
     for (const e of events) if (e.type === 'chat') { counts.chatIn++; if (direct) urgentIds.add(e.id); }
     const urgent = yakPacer.enqueue(events, { urgentIds, state, gameTime: pacer.gameT });
@@ -376,8 +383,6 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
           const d = state.pendingDecision;
           log('decision', d ? d.title : '(decision)');
           decisions.push(t);
-          if (playT - lastCardPlayT > BACK_TO_BACK) interruptions++;
-          lastCardPlayT = playT;
           break;
         }
         case 'era': if (firsts.era[e.eraId] === undefined) milestone(`era ${e.eraId}`); firsts.era[e.eraId] ??= t; log('era', e.eraId); cards.push({ kind: 'era', seconds: draw(HUMAN.eraCard), text: e.eraId }); break;
@@ -510,7 +515,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
         ],
         askOpen: !!state.pendingDecision || state.chatPrompts.some((p) => !p.resolved)
           || (state.mail ?? []).some((m) => m.options?.length && !m.resolved && !m.archived),
-        decisionOpen: !!state.pendingDecision,
+        decisionOpen: !!state.pendingDecision, savedAttack: state.flags?.lastAskAttackId ?? null,
         modal: !!state.pendingDecision || (!!menu && menu.kind !== 'menu'),
       });
       for (const x of out.expireOpen) route(dispatch(state, { type: 'expireOpen', kind: x.kind, id: x.id }).events);
@@ -565,9 +570,9 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     pausedShare: { spotlight: r2(spotlight.addedSeconds / t), decision: r2(paused.decision / t), menu: r2(paused.menu / t), menuSessions: r2(paused.sessions / t) },
     menuSessions: sessionCount(timeline),
     popupsPerMinute: perMin(popups),
+    asks: { count: presented, perMinute: perMin(presented), interruptions, interruptionsPerMinute: perMin(interruptions) },
     decisions: {
       count: decisions.length, perMinute: perMin(decisions.length),
-      interruptions, interruptionsPerMinute: perMin(interruptions),
       gapSeconds: gaps.length ? { min: r1(gaps[0]), p10: r1(pct(gaps, 0.1)), p25: r1(pct(gaps, 0.25)), median: r1(pct(gaps, 0.5)), p75: r1(pct(gaps, 0.75)), p90: r1(pct(gaps, 0.9)), max: r1(gaps.at(-1)), mean: r1(gaps.reduce((a, b) => a + b, 0) / gaps.length) } : null,
     },
     toasts: { shownPerMinute: perMin(toastStats.shown), heldPerMinute: perMin(toastStats.held), ...toastStats },
@@ -605,7 +610,8 @@ function printSummary(m, overlaps) {
   L('longest quiet stretch', `${m.longestQuiet.seconds}s from minute ${m.longestQuiet.fromMinute} (week ${m.longestQuiet.week}); after minute 10: ${m.longestQuiet.afterTenMinutes}s; stretches over 45s: ${m.longestQuiet.over45s}, over 300s: ${m.longestQuiet.over300s}`);
   L('popups per minute', m.popupsPerMinute);
   L('decisions', `${m.decisions.count} (${m.decisions.perMinute}/min)`);
-  L('interruptions', `${m.decisions.interruptions} (${m.decisions.interruptionsPerMinute}/min, cards back to back counted once)`);
+  L('asks put forward', `${m.asks.count} (${m.asks.perMinute}/min)`);
+  L('interruptions', `${m.asks.interruptions} (${m.asks.interruptionsPerMinute}/min, asks back to back counted once)`);
   if (m.decisions.gapSeconds) {
     const g = m.decisions.gapSeconds;
     L('  gap between (real s)', `min ${g.min}  p10 ${g.p10}  p25 ${g.p25}  median ${g.median}  p75 ${g.p75}  p90 ${g.p90}  max ${g.max}  mean ${g.mean}`);

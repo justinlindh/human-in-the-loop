@@ -341,7 +341,7 @@ export function createAttention(cfg = {}) {
     shownFor = new Map();
     t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; lastMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
-    lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = null;
+    lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined;
   }
   reset();
 
@@ -376,7 +376,10 @@ export function createAttention(cfg = {}) {
     // (`panelBreathEmergency` for an emergency), and the wait still does not count.
     // A follow-up (an ask from the same attack as the last one presented, or a `rush` ask) opens
     // `followUpGap` after the last card closes, ahead of every other ask and past the gap and the quiet.
-    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null } = {}) {      const step = realTime ? dt : dt * Math.max(speed, 0);
+    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null } = {}) {
+      // After a reset (a game just loaded) the save says which attack was last presented.
+      if (lastAttack === undefined) lastAttack = savedAttack;
+      const step = realTime ? dt : dt * Math.max(speed, 0);
       if (running || held) t += step;
       if (running) unasked += step;
       if (drought && !drought.queued && decisionOpen && !wasDecision) unasked = 0;

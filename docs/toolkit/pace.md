@@ -44,7 +44,7 @@ The decision policy uses the existing bot's `botDecide`: after reading a visible
 
 Reports `spotlight.count`, `skipped`, `byKind`, and `addedSeconds`/`addedMinutes` in JSON, plus a summary line. These are presentation estimates from the render lane's `src/render/spotlight-kinds.js`, not browser measurements: travel, absent actors, manual skips and player camera input are not simulated. Only spotlight time outside decisions and menus counts as added time. At 4x scenes are counted as skipped. `--no-spotlights` removes modelled holds for comparison; `--weeks 1040 --seed 1 --speed 1` models a full run.
 
-The summary counts decisions, and interruptions (`decisions.interruptions`, `interruptionsPerMinute` in JSON): cards with 10 s or less of running play between them count once. It also counts quiet stretches over 45 s and over 300 s.
+The summary counts decisions, the asks the attention clock put forward, and interruptions (`asks` in JSON): asks with 10 s or less of running play between them count once. It also counts quiet stretches over 45 s and over 300 s.
 
 Tagged `say.moment` lines leave the weekly pacer immediately. Their reading order and scene timing belong to the renderer, which keeps them moving while a decision or spotlight holds the sim clock; use a real-game capture to judge those bubbles.
 
