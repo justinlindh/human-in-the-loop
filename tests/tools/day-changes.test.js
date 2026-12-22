@@ -157,8 +157,17 @@ describe('a merged PR against a real repository', () => {
       g('merge', '--no-ff', '-qm', `Merge ${branch}`, branch);
       oids[name] = g('rev-parse', 'HEAD').stdout.trim();
     };
-    merge('art/features', () => writeFileSync(join(dir, 'docs/features/nods.md'),
-      '# Nods\n\n- **Stapler**: red and shiny. `id: stapler` Media: [still](https://x.test/s.webp?raw=true)\n- **Box**: a cube. `id: box` media: none (text)\n'), 'features');
+    merge('art/features', () => {
+      writeFileSync(join(dir, 'docs/features/nods.md'),
+        '# Nods\n\n- **Stapler**: red and shiny. `id: stapler` Media: [still](https://x.test/s.webp?raw=true)\n- **Box**: a cube. `id: box` media: none (text)\n');
+      mkdirSync(join(dir, 'src/render'), { recursive: true });
+      writeFileSync(join(dir, 'src/render/stapler.js'), 'x\n');
+    }, 'features');
+    merge('docs/nod', () => {
+      writeFileSync(join(dir, 'docs/features/late.md'), '- **Recruiter**: old news. `id: recruiter` media: none (text)\n');
+      mkdirSync(join(dir, 'scripts/feature-media'), { recursive: true });
+      writeFileSync(join(dir, 'scripts/feature-media/manifest.js'), 'x\n');
+    }, 'docs');
     merge('tools/plain', () => writeFileSync(join(dir, 'README.md'), 'x\n'), 'plain');
     // Two commits made straight on main (the early history was merged by hand), one player-facing.
     mkdirSync(join(dir, 'src/ui'), { recursive: true });
@@ -182,6 +191,7 @@ describe('a merged PR against a real repository', () => {
       { number: 1, title: 'feat(ui): shiny stapler', body: '## What\nA shinier stapler.\n\nAuthor: x', mergedAt: '2026-10-06T01:00:00Z', mergeCommit: { oid: oids.features }, url: 'u1', author: { login: 'a' } },
       { number: 2, title: 'fix(tools): readme', body: '', mergedAt: '2026-10-06T02:00:00Z', mergeCommit: { oid: oids.plain }, url: 'u2', author: { login: 'b' } },
       { number: 3, title: 'fix(art): gone commit', body: '', mergedAt: '2026-10-06T03:00:00Z', mergeCommit: { oid: '0'.repeat(40) }, url: 'u3', author: { login: 'c' } },
+      { number: 4, title: 'feat(ui): record the recruiter', body: '', mergedAt: '2026-10-06T04:00:00Z', mergeCommit: { oid: oids.docs }, url: 'u4', author: { login: 'd' } },
     ];
     const gh = () => JSON.stringify(prs);
     const out = build({ from: '2026-10-05', to: '2026-10-06' }, { tz: 'America/Los_Angeles', gh, git: gitOut, ref: 'main' });
@@ -195,6 +205,8 @@ describe('a merged PR against a real repository', () => {
     expect(fx.days[0].prs[0].features.find((f) => f.title === 'Box').effects).toEqual([expect.objectContaining({ name: 'Box', kind: 'row' })]);
     expect(d5.prs[1].featuresUnavailable).toBe(true);
     expect(d5.skipped).toContainEqual({ number: 2, title: 'fix(tools): readme', reason: 'scope tools' });
+    // A PR that only documents and records a feature is not a source, whatever its title and entries say.
+    expect(d5.skipped).toContainEqual({ number: 4, title: 'feat(ui): record the recruiter', reason: 'nothing a player runs' });
     expect(d5.direct).toContainEqual(expect.objectContaining({ subject: 'Add the HUD', body: 'A clock and a cash counter.', areas: ['ui'], features: [] }));
     expect(d5.skipped).toContainEqual(expect.objectContaining({ title: 'Notes', reason: 'direct commit, no player-facing paths' }));
     expect(out.days[1]).toMatchObject({ prs: [], direct: [] });

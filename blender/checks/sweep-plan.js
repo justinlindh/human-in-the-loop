@@ -29,6 +29,21 @@ export function mentions(item, ...texts) {
   return texts.some((t) => t != null && re.test(String(t)));
 }
 
+// What a person is doing, as the person check's keys name it.
+export const doing = (p) => (p.walking ? 'walking' : p.moment ? `moment ${p.moment}` : p.anim ?? 'still');
+
+// The same between two people, where the walk into a moment or a standup is told apart from an
+// ordinary one.
+export const meeting = (p) => {
+  if (p.standup) return p.walking ? 'walking, standup' : 'standup';
+  if (p.walking && p.moment) return `walking, moment ${p.moment}`;
+  return doing(p);
+};
+
+// The two sides of a person-against-person row, one per situation, so an accepted overlap between
+// one pair of situations does not cover another.
+export const personSides = (a, b) => [`person(${meeting(a)})`, `person(${meeting(b)})`];
+
 // A violation of an accepted key that got clearly worse than its accepted depth counts as new.
 export const isWorse = (value, worst) => worst !== undefined && value > worst * 1.25 + 0.005;
 

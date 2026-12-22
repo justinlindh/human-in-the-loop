@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { CAP } from './changelog-media.mjs';
+import { CAP, namesFile } from './changelog-media.mjs';
 
 const EM_DASH = String.fromCharCode(8212);
 // Below this there is not enough budget left for a run worth having.
@@ -35,6 +35,7 @@ export function prompt(items, root) {
     'A still passes only if a player would see in it, plainly, what its item says. Turn a still down when:',
     '- it shows a different view or thing than the item describes: an item about first person, walking or seeing as someone needs an eye-level still, so an overhead one fails it; a settings screen fails an item about an office object;',
     '- it is a contact sheet, a grid, a strip or row of frames, or a side-by-side before/after or main/branch comparison (several small panels, often with file names or timestamps printed on them);',
+    '- a file name or a tool\'s label is printed on it outside the game\'s own interface, or a flat blank margin surrounds the picture;',
     '- it is a test or debug capture: bare geometry, a lone object on an empty background with labels, mostly blank;',
     '- the thing the item describes is too small to make out: imagine the still shown at a quarter of its size, as the changelog page shows it; if the menu, button, form or object the item is about would be a few pixels across there (a full phone or tablet screenshot where the change is one small panel), turn it down as too small. A crop of that thing passes;',
     '- it shows nearly the same as a still of the same item you already passed (the same screen cropped a little differently).',
@@ -62,7 +63,7 @@ export function parseReply(raw) {
 
 const cleanCaption = (c) => {
   const t = String(c ?? '').replace(new RegExp(EM_DASH, 'g'), ',').replace(/\s+/g, ' ').trim();
-  return t && !/startup/i.test(t) ? t.slice(0, 140) : '';
+  return t && !/startup/i.test(t) && !namesFile(t) ? t.slice(0, 140) : '';
 };
 
 // Applies a verdict to the items: each keeps its passing stills (up to cap) with the model's caption, or

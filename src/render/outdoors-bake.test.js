@@ -1,0 +1,142 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { PALETTE } from './palette.js';
+import * as THREE from 'three';
+import { KIND, OUT, Soup, createSunMap, mix, pane, readMaterial, rgb } from './outdoors-bake.js';
+
+// The JSON chunk of a .glb: a 12-byte header, then the chunk's length and type, then the text.
+function glb(name) {
+  const file = readFileSync(resolve(__dirname, `../../public/models/${name}.glb`));
+  return JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString('utf8'));
+}
+
+// Each triangle's corners and the normal its vertices carry.
+function triangles(soup) {
+  const at = (i) => Array.from(soup.pos.subarray(i * 3, i * 3 + 3));
+  return Array.from({ length: soup.n / 3 }, (_, t) => ({ p: [0, 1, 2].map((k) => at(t * 3 + k)), n: Array.from(soup.nor.subarray(t * 12, t * 12 + 3)).map((v) => v / 127) }));
+}
+function windsOutward({ p: [a, b, c], n }) {
+  const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]);
+  return (u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2] > 0;
+}
+
+describe('the outdoors kit', () => {
+  const kit = glb('out_kit'), names = kit.materials.map((m) => m.name);
+
+  it('colours every material from the palette, a slot or a window group', () => {
+    const kinds = Object.values(KIND);
+    for (const name of names) {
+      const m = readMaterial(name);
+      if (m.type === 'c' || m.type === 'g') expect(PALETTE[m.key], name).toBeTruthy();
+      expect(kinds, name).toContain(m.kind % 32);
+    }
+  });
+
+  it('stands every piece on its own origin, so a layout can put it anywhere', () => {
+    expect(kit.nodes.length).toBeGreaterThan(50);
+    for (const node of kit.nodes) expect(node.translation ?? [0, 0, 0], node.name).toEqual([0, 0, 0]);
+  });
+
+  it('refuses a material name it cannot read', () => {
+    for (const name of ['pal_leaf', 'c:leaf-tail', 'x:leaf']) expect(() => readMaterial(name), name).toThrow();
+    expect(readMaterial('g:lamp_warm:18')).toEqual({ type: 'g', key: 'lamp_warm', at: 0.18, kind: 0 });
+    expect(readMaterial('s:coat-armr')).toMatchObject({ type: 's', key: 'coat', kind: 32 * 4 });
+  });
+});
+
+describe('the scenery soup', () => {
+  it('faces every side of a box and a skirt outward, however it is turned', () => {
+    for (const ry of [0, 0.7, Math.PI / 2, 4]) {
+      const s = new Soup(4);
+      s.box(3, 0, -2, 2, 1, 1, 'leaf', { ry });
+      const all = triangles(s);
+      expect(all).toHaveLength(10);
+      for (const t of all) {
+        expect(windsOutward(t)).toBe(true);
+        const mid = [0, 1, 2].map((i) => t.p.reduce((a, q) => a + q[i], 0) / 3 - [3, 0.5, -2][i]);
+        expect(mid.reduce((a, v, i) => a + v * t.n[i], 0)).toBeGreaterThan(0);
+      }
+    }
+    const s = new Soup(4), ring = [[4, 4], [6, 4], [6, 7], [4, 7]];
+    s.skirt([...ring].reverse(), 0, 1, 'leaf');
+    for (const t of triangles(s)) {
+      const mid = [0, 2].map((i) => t.p.reduce((a, q) => a + q[i], 0) / 3);
+      expect((mid[0] - 5) * t.n[0] + (mid[1] - 5.5) * t.n[2]).toBeGreaterThan(0);
+    }
+  });
+
+  it('splits into blocks of ground that hold every triangle once', () => {
+    const s = new Soup(3), cell = 10;
+    for (let i = 0; i < 12; i++) for (let k = 0; k <= i; k++) s.rect(i * 4 - 20, i * 4 - 19, k, k + 1, 0, 'leaf');
+    const parts = s.geometries(cell, 30), corners = (g) => { const p = g.attributes.position; return Array.from({ length: p.count }, (_, i) => `${p.getX(i)},${p.getZ(i)}`); };
+    expect(parts.length).toBeGreaterThan(3);
+    expect(parts.flatMap(corners).sort()).toEqual(corners(s.geometry()).sort());
+    for (const g of parts.slice(0, -1)) {
+      g.computeBoundingBox();
+      expect(g.boundingBox.max.x - g.boundingBox.min.x).toBeLessThan(cell + 1);
+    }
+  });
+
+  it('keeps what it holds when it grows', () => {
+    const s = new Soup(3);
+    for (let i = 0; i < 5; i++) s.rect(i, i + 1, 0, 1, i, 'leaf', KIND.grass);
+    const g = s.geometry();
+    expect(g.attributes.position.count).toBe(30);
+    expect(g.attributes.position.getY(29)).toBe(4);
+    expect(Array.from(g.attributes.aCol.array.subarray(0, 4))).toEqual([...rgb('leaf'), KIND.grass]);
+  });
+});
+
+describe('the sun map', () => {
+  // Counts what each update draws, and into which target.
+  function setup(most) {
+    const drawn = [], parts = Array.from({ length: 6 }, () => ({ geometry: new THREE.BoxGeometry(1, 1, 1), of: { visible: true } }));
+    let into = null;
+    const renderer = { autoClear: true, getRenderTarget: () => null, setRenderTarget: (t) => { into = t ?? into; }, clear() {}, render: (scene) => drawn.push({ n: scene.children.filter((c) => c.visible).length, into }) };
+    const map = createSunMap();
+    map.set(parts, new THREE.Box3(new THREE.Vector3(-5, 0, -5), new THREE.Vector3(5, 3, 5)), 64, most);
+    return { map, renderer, drawn, parts };
+  }
+  const SUN = [new THREE.Vector3(0.2, 0.9, 0.3), new THREE.Vector3(0.4, 0.8, 0.3)];
+
+  it('draws a moved sun over several frames, and shows it only when it is whole', () => {
+    const { map, renderer, drawn, parts } = setup(20);
+    map.update(renderer, SUN[0]);
+    expect(drawn.map((d) => d.n)).toEqual([6]);
+    const shown = OUT.uSunMap.value;
+    map.update(renderer, SUN[1]);
+    map.update(renderer, SUN[1]);
+    expect(OUT.uSunMap.value).toBe(shown);
+    map.update(renderer, SUN[1]);
+    expect(drawn.map((d) => d.n)).toEqual([6, 2, 2, 2]);
+    expect(OUT.uSunMap.value).not.toBe(shown);
+    expect(OUT.uSunMap.value).toBe(drawn.at(-1).into.depthTexture);
+    map.update(renderer, SUN[1]);
+    expect(drawn).toHaveLength(4);
+    parts[0].of.visible = false;            // a turned view: at once
+    map.update(renderer, SUN[1]);
+    expect(drawn.at(-1).n).toBe(5);
+  });
+
+  it('draws it in one go when nothing limits it', () => {
+    const { map, renderer, drawn } = setup();
+    for (const s of SUN) map.update(renderer, s);
+    expect(drawn.map((d) => d.n)).toEqual([6, 6]);
+  });
+});
+
+describe('outdoor colours', () => {
+  it('mix palette keys and refuse unknown ones', () => {
+    expect(mix('leaf', 'soil', 0)).toBe(PALETTE.leaf);
+    expect(mix('leaf', 'soil', 1)).toBe(PALETTE.soil);
+    expect(() => rgb('no_such_colour')).toThrow();
+  });
+
+  it('light about the asked share of windows, and none at zero', () => {
+    const lit = (share) => Array.from({ length: 2000 }, (_, i) => pane(i % 40, i, share)).filter((w) => w.glow[3] < 255).length / 2000;
+    expect(lit(0)).toBe(0);
+    expect(lit(0.5)).toBeGreaterThan(0.44);
+    expect(lit(0.5)).toBeLessThan(0.56);
+  });
+});

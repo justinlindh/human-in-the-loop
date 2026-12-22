@@ -63,6 +63,9 @@ import { graphBase, graphOutput, graphPassedAt, recordGraphPass, requestedFiles 
 import { checkoutOf } from './checkout.mjs';
 import { seedInChild } from './sweep-seed.mjs';
 import { fileURLToPath } from 'node:url';
+import { printHelp } from './usage.mjs';
+
+printHelp(import.meta.url);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BASELINE = resolve(HERE, 'sweep-baseline.json');
@@ -196,7 +199,7 @@ async function startControl(spec) {
   }
   // A checkout given by path counts with its uncommitted edits to tracked files (a control patch).
   const patch = asRoot ? execFileSync('git', ['-C', spec, 'diff', 'HEAD', '--binary'], { maxBuffer: 1 << 28 }) : null;
-  const overlay = Object.fromEntries(['sweep.mjs', 'sweep-seed.mjs', 'sample.js', 'sweep-plan.js', 'cache.mjs', 'checkout.mjs'].map((f) => [`blender/checks/${f}`, join(HERE, f)]));
+  const overlay = Object.fromEntries(['sweep.mjs', 'sweep-seed.mjs', 'sample.js', 'sweep-plan.js', 'cache.mjs', 'checkout.mjs', 'usage.mjs'].map((f) => [`blender/checks/${f}`, join(HERE, f)]));
   for (const f of ['worktree.mjs', 'tmp.mjs']) overlay[`scripts/tools/${f}`] = join(repoRoot, 'scripts/tools', f);
   // An engine run on the other checkout is this checkout's engine on that checkout's game code.
   if (engine) {

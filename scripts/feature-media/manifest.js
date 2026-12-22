@@ -215,6 +215,19 @@ const ITEM_STILLS = [
   ['office_robot'], ['server_rack'], ['trophy_case'], ['boombox'],
 ];
 
+// The two-player tables are shot mid-game, at this second of running play.
+const TABLE_SHOT = { foosball: 9, ping_pong_table: 9 };
+// Notes when two people start playing the table, and fails the capture unless that game is still on at
+// the shot: a game lasts at least 7 s.
+const NOTE_PLAY = (itemId) => `addEventListener('hitl:propUse', (e) => { if (e.detail.itemId === '${itemId}' && e.detail.staffIds.length === 2) window.__playAt = window.__capture.now; });`;
+const STILL_PLAYING = `if (!(window.__capture.now - window.__playAt < 7000)) throw new Error('capture: nobody is playing the table at the shot');`;
+// Places a table on the free spot nearest the middle of the room, so both long sides are open to play from.
+const PLACE_MID = (itemId) => `const { suggestPlacement } = await import('/src/sim/office.js');
+      const rot = suggestPlacement(s, '${itemId}')?.rot ?? 0, cells = [];
+      for (let x = 2; x < 14; x++) for (let y = 2; y < 12; y++) cells.push({ x, y });
+      cells.sort((a, b) => Math.hypot(a.x - 7, a.y - 5) - Math.hypot(b.x - 7, b.y - 5));
+      if (!cells.some((c) => H.dispatch({ type: 'placeItem', itemId: '${itemId}', x: c.x, y: c.y, rot }).ok)) throw new Error('no free spot for ${itemId}');`;
+
 // A real game played to week 176 with the Incentives Program on and the ladder set to `reward`'s rung, then
 // advanced to the week before the award (found by ticking a copy ahead): the first live week awards it.
 const RUNG = (reward) => PLAY({ weeks: 176, after: `${IN_OFFICE}${CHAT_HISTORY}${DROP_UNSTAFFED}${STAFF_IDLE}
@@ -592,25 +605,26 @@ export const ITEMS = [
     setup: `(async () => {
       const H = window.__HITL, s = H.state; s.cash = 1e9;
       ${era ? `s.era = { id: '${era}', since: s.week };` : ''}
-      // An empty office, so the one item is the subject.
-      s.office.placed = []; s.staff = [];
+      // An empty office, so the one item is the subject; a table keeps two people, who walk over and play.
+      s.office.placed = []; s.staff = ${TABLE_SHOT[itemId] ? "s.staff.filter((p) => !p.founder).slice(0, 2).map((p) => Object.assign(p, { mood: 'ok' }))" : '[]'};
       ${itemId === 'boombox' ? "s.radio = { on: true, station: 'lofi' };" : ''}
-      const { suggestPlacement } = await import('/src/sim/office.js');
+      ${TABLE_SHOT[itemId] ? NOTE_PLAY(itemId) : ''}
+      ${TABLE_SHOT[itemId] ? PLACE_MID(itemId) : `const { suggestPlacement } = await import('/src/sim/office.js');
       const spot = suggestPlacement(s, ${JSON.stringify(itemId)});
       if (!spot) throw new Error('no free spot for ${itemId}');
       const r = H.dispatch({ type: 'placeItem', itemId: ${JSON.stringify(itemId)}, x: spot.x, y: spot.y, rot: spot.rot });
-      if (!r.ok) throw new Error('placeItem refused: ' + (r.reason ?? ''));
+      if (!r.ok) throw new Error('placeItem refused: ' + (r.reason ?? ''));`}
       const p = s.office.placed.filter((q) => q.itemId === ${JSON.stringify(itemId)}).pop();
       for (let i = 0; i < 4; i++) if (!H.dispatch({ type: 'upgradeItem', id: p.id }).ok) break;
       ${CLEAN};
       // The "new things to place" card that a stage or era change raises would cover the item.
       document.getElementById('clean-shot').textContent += ' #ui .announce-back, #ui .modal-back, #ui .modal-dock { display: none !important; }';
     })()`,
-    actions: [0.2, 0.6, 1, 1.4, 1.8].map((at) => ({ at, js: CLEAR_CARDS })),
+    actions: [...[0.2, 0.6, 1, 1.4, 1.8].map((at) => ({ at, js: CLEAR_CARDS })), ...(TABLE_SHOT[itemId] ? [{ at: TABLE_SHOT[itemId], js: STILL_PLAYING }] : [])],
     camera: [{ at: 0, target: { js: `(() => { let o = null; window.__hitlRender.scene.traverse((x) => { if (!o && x.userData.itemId === ${JSON.stringify(itemId)}) o = x; }); if (!o) return null; const v = o.getWorldPosition(new o.position.constructor()); return { x: v.x, z: v.z }; })()` }, zoom }],
-    screenshots: [2],
+    screenshots: [TABLE_SHOT[itemId] ?? 2],
     // The item sits at the middle of the frame; the 4K recording is cropped tight round it.
-    out: [{ path: `items/${itemId}.webp`, size: '1280x720', from: 2, crop: { x: 0.31, y: 0.285, w: 0.38, h: 0.43 } }],
+    out: [{ path: `items/${itemId}.webp`, size: '1280x720', from: TABLE_SHOT[itemId] ?? 2, crop: { x: 0.31, y: 0.285, w: 0.38, h: 0.43 } }],
     publish: true,
   })),
 

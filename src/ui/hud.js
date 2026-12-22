@@ -1,5 +1,6 @@
 import { pnow } from './pclock.js';
 import { phoneLayout } from './media.js';
+import { fitTopbar } from './topbarFit.js';
 import { sparkValues, sparkTone, sparkSig, drawCashSpark } from './cashSpark.js';
 import { SIMX } from './simapi.js';
 import { progressBar, goalsDoneText } from './goalProgress.js';
@@ -14,7 +15,7 @@ import { GOALS, ERA, strainOf, STRAIN_WARN, incidentLabel } from './v2content.js
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
 import { needsSignals } from '../sim/needs.js';
 import { outageHeadline } from '../sim/incidents.js';
-import { orderRow } from './panels/boxedOrder.js';
+import { orderRow, clearedByRetailer } from './panels/boxedOrder.js';
 import { boxRevenue } from '../sim/boxed.js';
 import { goalText } from '../sim/goals.js';
 import { EVENTS } from '../data/events.js';
@@ -104,8 +105,9 @@ function businessWarnings(s) {
   }
   // A boxed product with buyers and no stock: the three order buttons sit on the row.
   for (const id of sig.outOfStock ?? []) {
-    const name = s.products.find((p) => p.id === id)?.name ?? 'A product';
-    out.push({ key: `sold:${id}`, icon: 'warn', urgent: true, text: `${name} sold out`, go: ['reports', { tab: 'inventory' }], orders: id });
+    const p = s.products.find((x) => x.id === id);
+    const why = clearedByRetailer(p) ? 'cleared by the retailer' : 'sold out';
+    out.push({ key: `sold:${id}`, icon: 'warn', urgent: true, text: `${p?.name ?? 'A product'} ${why}`, go: ['reports', { tab: 'inventory' }], orders: id });
   }
   if (sig.noMaintenance) out.push({ key: 'upkeep', icon: 'refresh', text: 'Nobody is on maintenance', go: ['staff'] });
   // Several failing products fold into one line naming the worst.
@@ -247,6 +249,7 @@ export function createHud({ root, controls, ui }) {
   const speed = h('div.chip.speed', null, pausedTag, menuTag, ...speedBtns, ui.advisorButton ?? null, ui.mailButton ?? null, muteBtn, gear);
 
   const bar = h('div.topbar', null, company, cash, boxes, mrr, team, meters, h('div.spacer'), speed);
+  fitTopbar(bar, company, [cash, boxes, mrr, team, meters, speed]);
   // The bar wraps onto more rows on narrow screens; the tray and toasts sit below its real height.
   if (typeof ResizeObserver === 'function') {
     // Written on the next frame: changing layout inside the observer callback would loop it.

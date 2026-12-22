@@ -41,7 +41,9 @@ const UI = {
   toastBudget: 3,          // info and good toasts per game week; warn and bad always show
   toastDedupSeconds: 0.8,
   bubbleFade: 0.25,         // seconds; a bubble cut shorter than this still reads as whole
-  standupGather: 2.2,       // seconds (scaled by speed, max 2x) to gather before a daily standup talks
+  standupGather: 3.5,       // seconds for the first speaker to walk in, at any speed
+  standupLeaveGap: 0.2,     // seconds between one person leaving a staged standup and the next
+  standupLeaveMax: 2.5,     // and the most all of them take to leave
   standupStageGap: 165,    // real seconds of unpaused play between staged standups (never at 4x)
   standupMaxLines: 3,       // lines spoken at a staged standup
   standupLineGap: 0.3,      // seconds between staged lines
@@ -400,13 +402,15 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
             lastStaged = playT;
             counts.standupsStaged++;
             const k = speed >= 2 ? 2 : 1;
-            let at = t + UI.standupGather / k + 0.2 / k;
+            let at = t + UI.standupGather + 0.2 / k;
             for (const l of e.lines.filter((x) => present.has(x.staffId)).slice(0, UI.standupMaxLines)) {
               const beat = l.text ? readSeconds(l.text, speed) : UI.standupSilentBeat / k;
               if (l.text) bubble(l.staffId, l.text, at, beat, 'standup');
               at += beat + UI.standupLineGap / k;
             }
             at += UI.standupNod / k;
+            const n = e.lines.filter((x) => present.has(x.staffId)).length;
+            at += Math.min(UI.standupLeaveGap, UI.standupLeaveMax / n) * (n - 1);
             stagedSeconds += at - t;
             stagedUntil = at;
           }
