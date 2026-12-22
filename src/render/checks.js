@@ -1228,7 +1228,9 @@ export async function runPropChecks(R, S, { dt = 1 / 30 } = {}) {
     results.push({ name: 'prop:pivotBoard', pass: frontResult?.onWall === true && backResult?.onWall === false && frontResult.recorded && backResult.recorded, front, frontResult, back, backResult });
   }
   // 12. The letter's named reader is always castable under the decision freeze: caught in a
-  // standup, a party pose or mid-walk, they go to their seat and read it (#704).
+  // standup, a party pose, mid-walk or at work somewhere else, they go to their seat and read it.
+  // From the letter finding them there until the chair has rolled back, offSeat is the furthest they are
+  // from it, and sat is whether they stay seated.
   {
     R.moments.full = true;
     const frame = (n) => { for (let i = 0; i < n; i++) { R.sync(S); R.render(1 / 30); } };
@@ -1238,21 +1240,34 @@ export async function runPropChecks(R, S, { dt = 1 / 30 } = {}) {
       ['standup', (id) => R.catchFor(id, { anim: 'idle', t: Infinity, standup: true }, { walk: true })],
       ['party', (id) => R.catchFor(id, { anim: 'celebrate', t: 1.8, keepPos: true }, { walk: false })],
       ['walking', (id) => R.catchFor(id, null, { walk: true })],
+      // A hard problem is worked at the whiteboard, so their own place is not their seat. This one plays
+      // with the clock running, when people also step aside for furniture that moves.
+      ['whiteboard', (id) => { S.staff.find((p) => p.id === id).assignment = { type: 'hardProblem', targetId: null }; frame(30 * 12); }],
     ]) {
-      const who = S.staff.find((p) => R.perks.peek(p.id)?.seat && R.isSeated(p.id) && p.mood !== 'away' && !R.walkOf(p.id)?.temp?.moment);
+      // Someone new each time: a chair still out from the last letter would not move again.
+      const who = S.staff.find((p) => !Object.values(cases).some((c) => c.id === p.id) && R.perks.peek(p.id)?.seat && R.isSeated(p.id) && p.mood !== 'away' && !R.walkOf(p.id)?.temp?.moment);
       if (!who) { cases[name] = { id: null, read: false }; continue; }
+      const job = who.assignment;
       const deskId = R.perks.peek(who.id).seat, d = R.office.placed.get(deskId);
       catchThem(who.id);
       S.pendingDecision = { eventId: 'hearing_summons', subjectId: who.id, stage: { prop: 'envelope', anchor: 'subjectDesk', x: d.x, y: d.y, staffId: who.id } };
-      R.setPaused(true);
+      R.setPaused(name !== 'whiteboard');
       let read = false;
       for (let i = 0; i < 30 * 25 && !read; i++) { frame(1); read = R.perks.peek(who.id)?.temp?.anim === 'readpaper'; }
+      let offSeat = 0, sat = true;
+      const root = charOf(R.scene, who.id), seat = d.desk.seat;
+      for (let i = 0; read && i < 60 && !(R.walkOf(who.id)?.temp?.delay === 0); i++) {
+        offSeat = Math.max(offSeat, Math.hypot(root.position.x - seat.x, root.position.z - seat.z));
+        sat &&= R.isSeated(who.id);
+        frame(1);
+      }
       R.setPaused(false);
       S.pendingDecision = null;
+      who.assignment = job;
       frame(30 * 8);
-      cases[name] = { id: who.id, read };
+      cases[name] = { id: who.id, read, offSeat: +offSeat.toFixed(2), sat };
     }
-    results.push({ name: 'moment:letter-claim', pass: Object.values(cases).every((c) => c.read), ...cases });
+    results.push({ name: 'moment:letter-claim', pass: Object.values(cases).every((c) => c.read && c.sat && c.offSeat < 0.2), ...cases });
     const lifecycle = {};
     const waitFor = (test, frames = 900) => { for (let i = 0; i < frames; i++) { frame(1); if (test()) return true; } return false; };
     for (const name of ['cancel', 'low', 'away', 'away-read', 'cancel-away', 'fallback']) {
@@ -1301,8 +1316,60 @@ export async function runPropChecks(R, S, { dt = 1 / 30 } = {}) {
     results.push({ name: 'moment:letter-lifecycle', pass: Object.values(lifecycle).every((c) => c.pass), ...lifecycle });
     R.moments.full = false;
   }
+  await letterAtWalls(R, S, results);
   R.perks.hold = false;
   return results;
+}
+
+// A letter at a desk with a wall close behind its chair: along the side wall, along the back wall, and
+// in the corner between them. Its sitter gets into the seat in the first place, reads the letter and sits
+// down again; they and the chair stay out of the walls and they stay clear of all furniture.
+//   seatOff:   metres from the seat once everyone has settled
+//   sheetPct:  share of the letter in hand that is inside their desk or what stands on it
+//   chairWall: how far into a wall the chair gets (its star base may touch the skirting)
+//   bodyWall:  how far into a wall the reader gets
+async function letterAtWalls(R, S, results) {
+  const LAYOUTS = { side: [1, [[0, 5], [0, 3], [0, 7]]], back: [2, [[6, 0], [3, 0], [9, 0]]], corner: [1, [[0, 0], [0, 3]]] };
+  const frame = (n) => { for (let i = 0; i < n; i++) { R.sync(S); R.render(1 / 30); } };
+  const keep = { placed: S.office.placed, staff: S.staff, props: S.office.props };
+  const cases = {}, box = new THREE.Box3();
+  R.moments.full = true;
+  for (const [name, [rot, spots]] of Object.entries(LAYOUTS)) {
+    S.office.placed = spots.map(([x, y], i) => ({ id: `wall_${name}_${i}`, itemId: 'desk', level: 1, x, y, rot }));
+    S.staff = keep.staff.filter((p) => p.mood !== 'away' && p.assignment?.type !== 'hardProblem').slice(0, spots.length);
+    S.office.props = [];
+    frame(30 * 30);
+    const id = `wall_${name}_0`, e = R.office.placed.get(id), who = S.staff.find((p) => R.perks.peek(p.id)?.seat === id);
+    if (!who) { cases[name] = { id: null, pass: false }; continue; }
+    const root = charOf(R.scene, who.id), seat = e.desk.seat, L = R.office.current.L, outside = (b) => Math.max(0, -L.W / 2 - b.min.x, -L.D / 2 - b.min.z);
+    const seatOff = Math.hypot(root.position.x - seat.x, root.position.z - seat.z);
+    who.deskId = id;       // where the envelope goes
+    S.office.props = [{ id: 'letter_prop', prop: 'envelope', anchor: 'subjectDesk', staffId: who.id, x: e.x, y: e.y, since: S.week, until: { weeks: 2 } }];
+    let read = false, back = false, inside = 0, worst = null, sheet = 0, chairWall = 0, bodyWall = 0;
+    for (let i = 0; i < 30 * 25 && !back; i++) {
+      frame(1);
+      const temp = R.walkOf(who.id)?.temp, up = temp?.moment === 'letter', chair = R.office.placed.get(id).chair;
+      if (chair) chairWall = Math.max(chairWall, outside(box.setFromObject(chair)));
+      if (!up) { back = read && R.isSeated(who.id); continue; }
+      if (R.moments.staging(who.id)?.beat === 'read') { read = true; S.office.props = []; }
+      const body = new THREE.Box3().setFromPoints(vertices(root, 8, (o) => shown(o, root)));
+      bodyWall = Math.max(bodyWall, outside(body));
+      const held = R.moments.staging(who.id)?.held;
+      if (held) { const pts = vertices(held, 1); sheet = Math.max(sheet, insideCount(pts, meshes(R.office.placed.get(id).obj)) / pts.length, exact?.(held, meshes(R.office.placed.get(id).obj), () => true) ?? 0); }
+      if (R.isSeated(who.id)) continue;
+      for (const p of R.office.placed.values()) for (const m of meshes(p.obj)) {
+        const v = bodyInside(root, [m], false);
+        if (v > inside) { inside = v; worst = `${p.id} ${m.material.name}`; }
+      }
+    }
+    delete who.deskId;
+    cases[name] = { id: who.id, pass: seatOff < 0.1 && read && back && inside < 0.01 && sheet < 0.01 && chairWall < 0.03 && bodyWall < 0.03, seatOff: +seatOff.toFixed(2), read, back, insidePct: +(100 * inside).toFixed(2), worst, sheetPct: +(100 * sheet).toFixed(2), chairWall: +chairWall.toFixed(2), bodyWall: +bodyWall.toFixed(2) };
+  }
+  results.push({ name: 'moment:letter-wall', pass: Object.values(cases).every((c) => c.pass), ...cases });
+  Object.assign(S.office, { placed: keep.placed, props: keep.props });
+  S.staff = keep.staff;
+  R.moments.full = false;
+  frame(30);
 }
 
 // Pair perks in a small office: a foosball table on a free tile with room round it. The start rules

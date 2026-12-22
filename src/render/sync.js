@@ -48,7 +48,7 @@ const WALK_CLEAR = { clear: 0.35, soft: true };
 const BESIDE_DRIFT = 0.3;      // per metre moved, how much nearness to the item a moved use spot gives up
 const CELEBRATE_ROOM = 0.25;   // clear floor around someone who stops to celebrate
 const CELEBRATE_APART = 0.5;   // and nobody else nearer than this
-const GLIDE_M = 0.8;           // further than this from their spot (beyond a seat's last step), people walk to it
+const GLIDE_M = CHAIR_BACK_MAX_M + 0.1; // further than this from their spot (beyond a seat's last step), people walk to it
 const REWALK_S = 3;            // seconds between tries for someone left short of a spot they can't reach
 const DOOR_SPREAD = 0.45;      // how far apart people leaving by the door head for
 // Facial expressions for events (faceEvent): seconds each holds, and who sees a firing.
@@ -2645,6 +2645,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const g = r.temp?.holdsFloor && r.temp.goal;
       if (r.path.length && g && Math.hypot(r.pos.x - g.x, r.pos.z - g.z) < HOLD_NEAR_M) { r.path = [{ x: g.x, z: g.z }]; continue; }
       if (r.path.length) { rewalk(r, nav); continue; }
+      // In the chair for a moment (or sliding into it), whatever they were doing before it.
+      if (r.char.seated && (r.temp?.claim || r.temp?.delay > 0)) continue;
       // A dancer stands inside the floor they hold (incentives.js), so stays put.
       if (r.temp?.enter || r.temp?.lift || r.temp?.holdsFloor || r.goal?.seated && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.3) continue;
       if (nav.isBlocked(r.pos.x, r.pos.z, BODY_R)) stepOut(r, nav);

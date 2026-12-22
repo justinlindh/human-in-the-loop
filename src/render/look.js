@@ -150,17 +150,26 @@ export function faceLook(a, h = hashLook(a), voice = null) {
   };
 }
 
+// For a character drawn by hand rather than dealt: spread into their appearance, it leaves nothing to the
+// look's hash, so they never change when the choices above grow. Add a `style` to fix the hair too.
+export const SET_LOOK = {
+  face: { age: 'adult', eyes: 'round', brow: 'plain', marks: 'none', iris: 'iris', beard: 'none', tall: 0 },
+  frames: { shape: 'round', color: 'plastic_charcoal' }, ears: { kind: 'none' }, top: { cut: 'plain' }, shoes: 'plastic_charcoal',
+};
+
 // Older people's hair has gone some way to grey; how far is theirs.
 const SILVER = lin('#c9c6c0');
 
-// Facial hair is the hair's colour, kept apart from the skin round it so the jaw and mouth still read
-// from afar: lighter than dark skin, darker than light skin.
+// Facial hair is the hair's own colour. Where that is close to the skin it is a darker shade of it, never
+// a paler one: a pale beard means an older person, and its shape and soft shading do the rest. The
+// shade grows warmer as it darkens, so a blond's is golden brown and not khaki.
+const BEARD_PALER = 1.7, BEARD_DARKER = 0.55;    // light against the skin: enough either way
+const BEARD_WARM = 0.7;
 function beardColor(hair, skin) {
-  const l = luma(hair), s = luma(skin);
-  const to = s < 0.2 ? Math.max(l, s * 1.5 + 0.03) : Math.min(l, s * 0.5);
-  if (Math.abs(to - l) < 1e-4) return hair;
-  const c = hair.map((v) => v * (to / Math.max(l, 1e-4)));
-  return lerp(c, [to * 1.12, to * 0.98, to * 0.86], 0.45);
+  const l = Math.max(luma(hair), 1e-4), k = Math.min(1, (luma(skin) * BEARD_DARKER) / l);
+  if (k === 1 || l > luma(skin) * BEARD_PALER) return hair;
+  const c = hair.map((v) => v * (v / l) ** (BEARD_WARM * (1 - k)));
+  return c.map((v) => v * ((k * l) / luma(c)));
 }
 
 // Glasses frames: round, square or cat-eye, in a colour that stands out from the skin.
@@ -214,6 +223,7 @@ export function characterLook(appearance = {}, role = null, roleColor = null, vo
     hatColor: hat ? lin(PALETTE[hat.color]) : null,
   };
   const face = faceLook(a, h, voice);
+  if (hair === HEADSCARF) face.beard = 'none';      // whoever has no voice to go by gets one or the other
   if (face.age === 'older') {
     const grey = 0.08 + 0.8 * stream(h, 8) ** 1.4, c = lerp(linear.hairColor, SILVER, grey), l = luma(c);
     linear.hairColor = lerp(c, [l, l * 0.98, l * 0.93], Math.min(1, grey * 1.3));     // it loses its red as it pales
