@@ -9,7 +9,7 @@ export const GROUPS = {
   seats: ['desks:all-seated', 'desk:', 'head:'],
   perks: ['couch:sit', 'couch:nap', 'beanbag:sprawl', 'napPod:lie', 'arcade:stool', 'library:armchair'],
   dance: ['dance:motivational_polka', 'dance:corporate_synthwave', 'dance:aggressive_bossa_nova', 'dance:sad_lofi', 'dance:trackLength'],
-  walk: ['walk:dropOnWalk', 'walk:dropOnStand', 'walk:walkers'],
+  walk: ['walk:dropOnWalk', 'walk:dropOnStand', 'walk:walkers', 'walk:chat-from-chair', 'walk:chat-stroll'],
   props: ['prop:dropOnWalk', 'prop:dropOnStand', 'moment:pizza', 'prop:groupOnMovedTable', 'moment:hammer', 'moment:letter', 'moment:printer', 'moment:visitor:flinch', 'moment:visitor:explain', 'moment:behind-card', 'moment:prompt-stage', 'prop:stageStaff', 'prop:pivotBoard', 'moment:letter-claim', 'moment:letter-lifecycle', 'moment:letter-wall', 'moment:cooler'],
   y2k: ['moment:y2k', 'prop:y2k-printer-isolation'],
   pairs: ['pairs:floor'],

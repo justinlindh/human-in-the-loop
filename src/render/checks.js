@@ -499,6 +499,41 @@ export async function runWalkChecks(R, S, { dt = 1 / 30 } = {}) {
     R.perks.hold = true;
     results.push({ name: 'walk:walkers', pass: worst < 0.01 && samples > 20, worstInsidePct: +(100 * worst).toFixed(2), worstWho, worstAt, samples });
   }
+
+  // 4. Opening a chat: from a chair the line is said sitting down, however close the next one is. On
+  //    their feet, with open floor between, someone still strolls over.
+  {
+    const say = (id, from, to) => R.handleEvents([{ type: 'say', id, week: S.week, staffId: from, toId: to, text: 'The label said Dimitry. Very clearly.' }], S);
+    S.staff = S.staff.filter((p) => p.mood === 'ok' && p.assignment?.type !== 'hardProblem').slice(0, 2);
+    const [a, b] = S.staff.map((p) => p.id);
+    // Facing away, facing the camera, and along the back wall as a new company's desks stand, where the
+    // hop from chair to chair is short.
+    for (const [rot, y] of [[0, 5], [2, 5], [2, 0]]) {
+      S.office.placed = [5, 7].map((x, i) => ({ id: `chat_${rot}_${y}_${i}`, itemId: 'desk', level: 1, x, y, rot }));
+      // One direction leaves the chair on the open side and the other round the desk. Each waits long
+      // enough for the desks to fill and the speech budget to let the next line through.
+      for (const [way, from, to] of [['there', a, b], ['back', b, a]]) {
+        step(900);
+        const apart = charOf(R.scene, a).position.distanceTo(charOf(R.scene, b).position), sat = R.isSeated(a) && R.isSeated(b);
+        say(`chat-${rot}-${y}-${way}`, from, to);
+        let up = 0, spoke = false;
+        for (let i = 0; i < 90; i++) { step(1); if (!R.isSeated(a) || !R.isSeated(b)) up++; spoke ||= R.isSpeaking(from); }
+        results.push({ name: `walk:chat-from-chair:${rot}-${y}-${way}`, pass: sat && up === 0 && spoke, sat, framesUp: up, spoke, seatsApart: +apart.toFixed(2) });
+      }
+    }
+    S.office.placed = [];
+    step(900);
+    const at = charOf(R.scene, b).position.clone(), far = 2.05;
+    // On a side of the speaker with nothing in between.
+    const nav = R.office.nav();
+    const [sx, sz] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([x, z]) => [0.35, 0.7, 1.05, 1.4, 1.75, 2.05].every((k) => !nav.isBlocked(at.x + x * k, at.z + z * k, 0.3)));
+    R.standAt(a, at.x + sx * far, at.z + sz * far);
+    step(2);
+    say('chat-open', b, a);
+    let near = Infinity, spoke = false;
+    for (let i = 0; i < 120; i++) { step(1); near = Math.min(near, charOf(R.scene, a).position.distanceTo(charOf(R.scene, b).position)); spoke ||= R.isSpeaking(b); }
+    results.push({ name: 'walk:chat-stroll', pass: near < 1.3 && spoke, cameWithin: +near.toFixed(2), startedAt: far, spoke });
+  }
   return results;
 }
 

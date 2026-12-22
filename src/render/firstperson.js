@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pathLength } from './layout.js';
 
 // First-person views: a perspective camera the renderer draws through instead of the isometric rig.
 //
@@ -43,12 +44,6 @@ const SIDE_RAD = 0.45;
 const ARRIVE_M = 1.5;
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-
-function pathLength(from, path) {
-  let n = 0, at = from;
-  for (const q of path ?? []) { n += Math.hypot(q.x - at.x, q.z - at.z); at = q; }
-  return n;
-}
 
 // The point LOOK_AHEAD_M along a walk path from `from`, or null when the path is shorter than a
 // step (standing, or arriving).
