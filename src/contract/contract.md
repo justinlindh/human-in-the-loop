@@ -864,6 +864,32 @@ needsSignals(state).runwayWeeks                          // whole weeks until ca
 - `committed` is the only view of `scheduled` the UI gets; other scheduled payloads stay hidden.
 - The CFO advisor's runway uses the same calculation as `runwayWeeks`, so the two always agree. When committed cash shortened it, the advisor's line says "counting cash already committed".
 
+## What a choice does (#2248)
+
+Every choice can show its effects as numbers before the player takes it.
+
+```js
+choiceEffects(state, source) -> [{ parts: Part[], surprise }]   // pure export from src/sim/index.js; changes nothing and draws no game randomness. source: state.pendingDecision, a Yak prompt or a letter. One entry per choice or option, in the same order.
+// surprise: true when part of the result is random or deliberately hidden; UI writes "hard to say" after the parts
+Part = {
+  key,        // 'cash' | 'brand' | 'strain' | 'teamMeaning' | 'output' | 'resign' ...; UI may pick an icon by it
+  label,      // plain name to show: 'Cash', 'Brand', 'Stamina', 'Work speed'
+  amount,     // signed number in the label's direction (a tiring choice is Stamina -15), or null when the effect has none
+  unit,       // 'cash' | 'cashPerWeek' | 'points' | 'pct' | 'count' | null; pct 10 means 10%
+  who,        // 'company' | 'people' | 'product'
+  whoIds,     // the staff or product ids it touches, each paying the full amount; [] for the company
+  weeks,      // how long it lasts, or null when it is permanent or one-off
+  inWeeks,    // 0 now, otherwise the weeks until it lands
+  good,       // true | false | null: whether it helps the player
+}
+```
+
+- `whoIds` holds the people the choice would touch if it were taken now: the whole team, a project's crew or one person. UI shows the amount over each of them while a choice is previewed.
+- Amounts are what this company would pay or earn now (a ransom, a merger price), not a range from the data.
+- A delayed effect is shown before the choice is taken, with `inWeeks`. After it is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
+- `surprise` hides nothing the player needs in order to judge the danger: a choice that can cost cash, people or a product says so in its parts or its hint.
+- `hint` stays, and says in words what the numbers don't.
+
 ## Theme packs (#547)
 
 Packs change how the company looks and sounds, never how strong it is: an earned pack adds props, staging, copy and Yak lines, and no choice that moves money or stats. designer's call and the owner's answers are on #547.
