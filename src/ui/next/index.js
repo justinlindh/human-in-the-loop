@@ -67,7 +67,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
   const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
   const calendar = h('div.nx-calendar');
-  const top = h('div.nx-frame.nx-top', { onclick: () => toggleClass(top, 'nx-all', !top.classList.contains('nx-all')) },
+  const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
     h('div.nx-money', null, cash, delta),
     fig('Each week', week), fig('Income', income), fig('Team', team),
@@ -76,12 +76,17 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
   // ---- time
   const SPEEDS = [[0, 'II', 'Pause (Space)'], [1, '1x', 'Normal speed (1)'], [2, '2x', 'Fast (2)'], [4, '4x', 'Fastest (3)']];
-  const speedBtns = SPEEDS.map(([k, text, title]) => h('button.nx-btn', { type: 'button', 'aria-label': title, text, onclick: () => ui.setSpeed(k) }));
+  // A small screen has room for one running speed: that key shows the current one and steps through the rest.
+  let lastSpeed = 1;
+  const speedBtns = SPEEDS.map(([k, text, title]) => h('button.nx-btn', { type: 'button', 'aria-label': title, text, onclick: () => {
+    const cycles = root.dataset.size === 'small' && k > 0 && controls.getSpeed?.() === k;
+    ui.setSpeed(cycles ? (k === 4 ? 1 : k * 2) : k);
+  } }));
   const stopped = h('div.nx-stopped', { hidden: true, text: 'Stopped for your answer' });
   const mailCount = h('span.nx-badge', { hidden: true });
   const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => ui.open('mail') }, icon('mail', { size: 22 }), mailCount);
   const time = h('div.nx-time', null,
-    h('div.nx-frame.nx-keys', null, ...speedBtns, mail,
+    h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, mail,
       h('button.nx-btn', { type: 'button', 'aria-label': 'Menu and settings', text: '☰', onclick: () => { more.hidden = !more.hidden; } })),
     stopped);
 
@@ -96,13 +101,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const extras = MENU.filter((m) => MORE.includes(m.id)).map((m) => [m.id, h('button.nx-btn', { type: 'button', text: m.label, onclick: pick(() => ui.open(m.id)) })]);
   more.append(...extras.map(([, b]) => b), h('button.nx-btn', { type: 'button', text: 'Settings', onclick: pick(() => ui.openSettings()) }));
   time.append(more);
-  const needs = h('div.nx-frame.nx-needs');
+  const needs = h('div.nx-frame.nx-needs', { 'data-occludes': '' });
   let needsSig = '';
 
   // ---- menus
   const badges = {};
   const items = {};
-  const menu = h('nav.nx-frame.nx-menu', null, ...MENUS.map((m) => {
+  const menu = h('nav.nx-frame.nx-menu', { 'data-occludes': '' }, ...MENUS.map((m) => {
     badges[m.id] = h('span.nx-badge', { hidden: true });
     return (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => ui.open(m.id) }, img(m.pic, 64), h('span', { text: m.name }), badges[m.id]));
   }));
@@ -110,7 +115,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // ---- chat
   const lines = [];
   const chatList = h('div.nx-lines');
-  const yak = h('div.nx-yak.nx-quiet', null, img('yak', 92, 'nx-mascot'),
+  const yak = h('div.nx-yak.nx-quiet', { 'data-occludes': '' }, img('yak', 92, 'nx-mascot'),
     h('div.nx-yakhead', null, h('b', { text: 'Yak' }), h('button.nx-btn', { type: 'button', text: 'Reply', onclick: () => showChat() })),
     chatList);
 
@@ -158,6 +163,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   }
 
   let partyUntil = 0;
+  let measured = -Infinity;
+  let barUnder = 0;
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -190,11 +197,23 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setText(cash, `$${Math.round(s.cash).toLocaleString('en-US')}`);
     toggleClass(cash, 'nx-neg', s.cash < 0);
     const speed = controls.getSpeed?.() ?? 0;
-    speedBtns.forEach((b, i) => toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision ? 0 : speed)));
+    if (speed > 0) lastSpeed = speed;
+    speedBtns.forEach((b, i) => {
+      toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision ? 0 : speed));
+      toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
+    });
     stopped.hidden = !s.pendingDecision;
 
     seedChat(s);
     frameOffice(s, now);
+    if (now - measured > 250) {
+      measured = now;
+      // Today's notices hang below `--topbar-h`, so it follows this screen's bar. A phone's notices sit at the
+      // bottom, and its panels start under the bar alone.
+      const low = size === 'phone' ? [top] : [top, time];
+      const under = Math.round(Math.max(...low.map((el) => el.offsetTop + el.offsetHeight)));
+      if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
+    }
     if (!more.hidden) {
       // Locked menus are left out, as on today's bar.
       const open = unlockedMenus(s);
