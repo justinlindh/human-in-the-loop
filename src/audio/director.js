@@ -18,7 +18,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING } from './manifest.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -258,8 +258,46 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
     return out;
   }
 
+  // A training scene's room loop: one at a time, released like the scene loop.
+  let trainLoop = null;
+  const stopTrainLoop = () => {
+    if (!trainLoop) return [];
+    const id = trainLoop; trainLoop = null;
+    return [{ op: 'loop', id, bus: 'sfx', gain: 0, fade: TRAINING.fade }];
+  };
+  const trainTake = {}; // cue id -> the take played last
+  let trainingPreloaded = false;
+  const trainingFiles = () => [...Object.values(TRAINING.loops), ...Object.entries(CUES).filter(([id]) => id.startsWith('train.')).flatMap(([, c]) => c.files)];
+
   return {
     setQuality(v) { q = v === 'low' ? 'low' : 'high'; },
+
+    // hitl:training from the training scene (see TRAINING). These are the scene's own sounds, so a focus
+    // never holds them off.
+    training(detail, t) {
+      const sound = detail?.sound;
+      const quiet = speedNow >= 4 && !detail?.full;
+      if (sound === 'loop') {
+        const id = TRAINING.loops[detail.kind];
+        if (!detail.on) return !id || id === trainLoop ? stopTrainLoop() : [];
+        if (quiet || !id || id === trainLoop || !entryFor(id)?.file) return [];
+        const out = stopTrainLoop();
+        trainLoop = id;
+        return [...out, { op: 'loop', id, bus: 'sfx', gain: 1, fade: TRAINING.fade }];
+      }
+      if (quiet || !TRAINING.sounds.includes(sound)) return [];
+      const step = Math.max(1, Math.min(TRAINING.steps, Math.floor(detail.step) || 1));
+      const id = `train.${sound}${sound === 'stat' ? step : ''}`;
+      const out = playCue(id, t, { inMoment: true });
+      // A take never follows itself.
+      const { files } = CUES[id];
+      for (const c of out) {
+        const others = files.filter((f) => f !== trainTake[id]);
+        c.file = others.length ? pick(others) : files[0];
+        trainTake[id] = c.file;
+      }
+      return out;
+    },
 
     // Sim events at real time t. Same-cue events in one batch play once.
     events(events, state, t, { speed = 1 } = {}) {
@@ -270,7 +308,11 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
       const after = []; // cues that start once this batch's stingers, and any earlier one, have finished
       // A promotion follows the level-up that caused it in the same batch: that person gets the fanfare only.
       const promotedIds = new Set((events ?? []).filter((e) => e.type === 'promoted').map((e) => e.staffId));
+      // One reaction per training landing: its scene covers that person's growth.
+      const landedIds = new Set((events ?? []).filter((e) => e.type === 'trainingLanded').map((e) => e.staffId));
+      const covered = new Set(['skillTrained', 'levelUp', 'promoted', 'traitEarned']);
       for (const e of events ?? []) {
+        if (landedIds.has(e.staffId) && covered.has(e.type)) continue;
         if (e.type === 'levelUp' && promotedIds.has(e.staffId)) continue;
         const rule = ON_EVENT[e.type];
         const id = typeof rule === 'function' ? rule(e, state) : rule;
@@ -329,7 +371,10 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
       spotlight = ctx.spotlight ? (typeof ctx.spotlight === 'object' ? ctx.spotlight : { kind: typeof ctx.spotlight === 'string' ? ctx.spotlight : null }) : null;
       // A new or loaded game brings a new state object: no moment from the old one can still be playing.
       if (state?.era?.id) dealEra = state.era.id;
-      if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); lastDeal = null; } lastStateRef = state; }
+      if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); lastDeal = null; out.push(...stopTrainLoop()); trainingPreloaded = false; } lastStateRef = state; }
+      if (ctx.title) out.push(...stopTrainLoop());
+      // Someone is away on training: decode the scene's sounds before they are wanted.
+      if (!trainingPreloaded && state?.staff?.some((p) => p.training)) { trainingPreloaded = true; out.push({ op: 'preload', ids: trainingFiles() }); }
       if (sceneLoop && !momentsOn.has(sceneLoop.key)) out.push(...stopSceneLoop());
       if (Number.isFinite(ctx.speed)) speedNow = Math.max(1, ctx.speed);
       const hold = !!(ctx.menuPause || ctx.decision);
