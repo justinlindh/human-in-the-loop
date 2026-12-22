@@ -8,9 +8,9 @@ import { createPost } from './post.js';
 import { createFly } from './fly.js';
 import { createFirstPerson } from './firstperson.js';
 import { setRingsShown, setFaceMorphs } from './character.js';
-import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard } from './debug.js';
+import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard } from './debug.js';
 import { setGlowScale, mat } from './materials.js';
-import { loadModels, hasModel, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
+import { loadModels, hasModel, useLightKit, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
 import { setRigEnabled } from './rig.js';
 import { createScreens } from './screens.js';
 import { createOffice } from './office.js';
@@ -67,7 +67,7 @@ const DEBUG_VIEWS = {
   kit: { '1': buildKitBoard },
   props: { '1': buildPropLineup },
   items: { '1': buildItemLineup },
-  chars: { '1': buildCharLineup, '2': buildCharTurnaround, '3': buildWardrobeLineup, '4': buildWardrobeLineup, '5': buildFaceBoard },
+  chars: { '1': buildCharLineup, '2': buildCharTurnaround, '3': buildWardrobeLineup, '4': buildWardrobeLineup, '5': buildFaceBoard, '6': buildCastBoard },
   icons: { objects: (g) => buildIconBoard(g, labelsElRef) },
 };
 
@@ -81,6 +81,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   resetRand();
   labelsElRef = labelsEl;
   let q = ['low', 'medium', 'high'].includes(quality) ? quality : 'high';
+  useLightKit(q === 'low');
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;

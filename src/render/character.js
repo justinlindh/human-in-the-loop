@@ -21,6 +21,9 @@ const SHOE_H = 0.06;
 const HIP_Y = LEG_L + SHOE_H;
 const TORSO_H = 0.30;
 const BUILD_W = [0.26, 0.3, 0.36];
+const SHOULDER_X = [0.148, 0.166, 0.194];   // shoulder pivots, out from the spine (chibi.py)
+// The camera looks down on everyone, so a chin held a little high shows more of the face.
+const CHIN_UP = 0.12;
 const SEAT_HIP_Y = 0.47;
 const HEAD_TOP = HIP_Y + TORSO_H + 0.43;
 // Seconds into the slap anim when the hand lands (robot.js times the robot's jolt to it).
@@ -58,6 +61,7 @@ export const LYING = new Set(['lie', 'nap', 'sprawl']);
 const FACE_GEOS = new Map();     // 'light' | 'dark' -> morph geometry
 const FACE_BAKED = new Map();    // '<variant>:<expression>[:closed]' -> baked geometry
 const FACE_MOUTH_DARK = new THREE.Color('#d0646e');
+const FACE_IRIS = new THREE.Color(PALETTE.iris);
 const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take the 'dark' face
 let faceMorphs = true;
 export function setFaceMorphs(on) { faceMorphs = !!on; }
@@ -74,10 +78,10 @@ const ROLL_SWING_S = 1.2;          // seconds the eye-roll's side swing takes
 const HEAD_LOOK = 0.7;      // radians the head turns, either way, toward a lookAt target
 const SLEEPING = new Set(['lie', 'nap', 'desknap']);
 // Facepalm shoulder pitch, lift and spread for the palm hand, then head bow and body lean, standing and seated.
-const PALM_STAND = [-2.75, 0.14, 0.27, -0.6, 0.08];
-const PALM_SHOULDER_REF = 0.18;   // metres from the spine to the shoulder of the middle build
+const PALM_STAND = [-3.0, 0.14, 0.2, -0.6, 0.08];
+const PALM_SHOULDER_REF = 0.166;  // metres from the spine to the shoulder of the middle build
 const PALM_BUILD_K = 3;
-const PALM_SIT = [-2.75, 0.14, 0.27, -0.6, 0.08];
+const PALM_SIT = [-3.0, 0.14, 0.2, -0.6, 0.08];
 // The deal bell: the raised arm's shoulder roll (up and out, so the bell stands beside the head on
 // screen, not over it) and pitch (back, clear of the face), the ringing swing, the chin lift, the
 // bounce in the chair and the shoulder's lift (metres), so the bell clears the hat.
@@ -394,6 +398,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   const neck = new THREE.Group();
   neck.position.y = TORSO_H - 0.01;
+  neck.rotation.x = -CHIN_UP;
   torso.add(neck);
   const headGroup = new THREE.Group();
   neck.add(headGroup);
@@ -426,9 +431,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   const arms = [-1, 1].map((sx) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(sx * (BUILD_W[build] / 2 + 0.03), TORSO_H - 0.06, 0);
+    shoulder.position.set(sx * SHOULDER_X[build], TORSO_H - 0.06, 0);
     const tee = wardrobe?.tee;
     const arm = tee && !tee.longSleeve ? E('tee_arm') : P('arm');
+    // A jacket has sleeves of its own colour.
+    if (!wardrobe && (role === 'marketer' || role === 'sales')) arm.traverse((o) => { if (o.isMesh && o.material === own.shirt) o.material = roleMat; });
     if (tee?.neckline === 'raglan') arm.traverse(o => {
       if (o.isMesh && o.material === own.shirt) o.material = mat(tee.trim);
     });
@@ -490,7 +497,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   if (!FACE_GEOS.has(faceVariant) && tpl) {
     const src = (o) => { const m = o.isMesh ? o.material : o.children.find((c) => c.isMesh)?.material; return { color: m?.color ?? new THREE.Color(0.1, 0.1, 0.1), roughness: m?.roughness, metalness: m?.metalness, tint: m ? tintable(m) : false }; };
     const ink = src(eyes);
-    const g = createFaceGeometry({ ink, shine: src(shine), mouth: faceVariant === 'dark' ? { ...ink, color: FACE_MOUTH_DARK } : ink });
+    const g = createFaceGeometry({ ink, shine: src(shine), iris: { ...ink, color: FACE_IRIS }, mouth: faceVariant === 'dark' ? { ...ink, color: FACE_MOUTH_DARK } : ink }, headParts[0].isMesh ? headParts[0] : null);
     g.userData.shared = true;
     FACE_GEOS.set(faceVariant, g);
   }
@@ -960,9 +967,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       case 'readpaper':
         // Standing, a sheet held low in both hands and tipped up toward the face, head bent to read it.
-        tgt.armLX = tgt.armRX = -1.85;
+        tgt.armLX = tgt.armRX = -2;
         tgt.armLZ = 0.15; tgt.armRZ = -0.15;
-        tgt.headX = 0.25 + s(t * 0.9 + phase) * 0.03;
+        tgt.headX = 0.34 +s(t * 0.9 + phase) * 0.03;
         tgt.lean = 0.02;
         break;
       case 'slump':

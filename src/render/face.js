@@ -8,21 +8,56 @@ import * as THREE from 'three';
 // front view, matching the head part), dz up from the head centre, out off the head surface.
 // A point maps to head space as (x, HEAD_C + dz, surface z + out); the head faces +z.
 //
-// createFaceGeometry(colors) -> BufferGeometry with morphAttributes.position, in MORPHS order.
-//   colors: { ink: { color, roughness, metalness, tint }, shine: { ... }, mouth?: { ... } }
-//   (the mouth takes ink's colour unless given its own)
+// createFaceGeometry(colors, head?) -> BufferGeometry with morphAttributes.position, in MORPHS order.
+//   colors: { ink: { color, roughness, metalness, tint }, shine: { ... }, iris?: { ... }, mouth?: { ... } }
+//   (the mouth and iris take ink's colour unless given their own)
+//   head: the head part's mesh, whose front the face is laid on.
 // EXPRESSIONS: name -> { morph: weight }. MORPHS: the morph target names.
 // faceWeights(name, out?) -> Float32Array of MORPHS.length weights for an expression.
 // bakeFace(geometry, weights) -> a static copy with those weights applied (Low quality).
 // faceMetrics(geometry, weights) -> { shine, mouthCorner, mouthOpen, browTilt, browLift, lidGap, gazeX, gazeY },
 //   the measures checks use, in metres (browTilt: inner end above the outer end, positive is sad).
 
-const HEAD_R = 0.21, HEAD_C = 0.22, HEAD_S = [1.06, 1.0, 0.96];   // the head ellipsoid (chibi.py)
-const EX = 0.072, EZ = -0.01;            // eye centres
-const EYE = [0.03, 0.046];               // eye half-width, half-height
-const MZ = -0.07, MW = 0.03, MH = 0.0068;     // mouth centre, half-width, line half-thickness
-const BROW = { z: 0.05, inner: 0.04, outer: 0.094, h: 0.0062 };   // below most fringes
-const RINGS = 3, SEGS = 16, MOUTH_N = 13, BROW_N = 5;
+const HEAD_C = 0.22, HEAD_S = [0.218, 0.2, 0.196];   // head centre and half-axes (chibi.py)
+const EX = 0.09, EZ = 0.002;             // eye centres
+const EYE = [0.046, 0.065];              // eye half-width, half-height
+const MZ = -0.082, MW = 0.036, MH = 0.0078;     // mouth centre, half-width, line half-thickness
+const BROW = { z: 0.088, inner: 0.05, outer: 0.112, h: 0.0085 };   // below most fringes
+const LID = { inner: 0.2, outer: 1.06, w: 0.3 };   // the lid line's ends, in half-turns, and its width against the eye
+const RINGS = 3, SEGS = 16, MOUTH_N = 13, BROW_N = 5, IRIS_N = 11, LID_N = 9;
+
+// The front of the head as a grid of surface depths read off the head part, so the face lies on
+// whatever shape is modelled. Without a head part the face sits on a plain ellipsoid.
+const GRID = 72, REACH = 0.2;            // cells a side, and how far from the centre they reach
+let front = null;
+const cell = (v) => (v / REACH + 1) / 2 * (GRID - 1);
+function readFront(head) {
+  const p = head.geometry.attributes.position, ix = head.geometry.index, at = head.position;
+  const z = new Float32Array(GRID * GRID), v = [0, 1, 2].map(() => [0, 0, 0]);
+  const n = ix ? ix.count : p.count;
+  for (let t = 0; t < n; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const i = ix ? ix.getX(t + k) : t + k;
+      v[k][0] = cell(p.getX(i) + at.x); v[k][1] = cell(p.getY(i) + at.y - HEAD_C); v[k][2] = p.getZ(i) + at.z;
+    }
+    const [a, b, c] = v, area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (Math.abs(area) < 1e-9) continue;
+    const x0 = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]))), x1 = Math.min(GRID - 1, Math.floor(Math.max(a[0], b[0], c[0])));
+    const y0 = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]))), y1 = Math.min(GRID - 1, Math.floor(Math.max(a[1], b[1], c[1])));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const u = ((b[0] - x) * (c[1] - y) - (c[0] - x) * (b[1] - y)) / area;
+      const w = ((c[0] - x) * (a[1] - y) - (a[0] - x) * (c[1] - y)) / area;
+      if (u < -1e-6 || w < -1e-6 || u + w > 1 + 1e-6) continue;
+      z[y * GRID + x] = Math.max(z[y * GRID + x], u * a[2] + w * b[2] + (1 - u - w) * c[2]);
+    }
+  }
+  return z;
+}
+function gridZ(x, dz) {
+  const lim = (q) => Math.min(GRID - 1.001, Math.max(0, cell(q)));
+  const u = lim(x), v = lim(dz), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * GRID + i;
+  return (front[k] * (1 - a) + front[k + 1] * a) * (1 - b) + (front[k + GRID] * (1 - a) + front[k + GRID + 1] * a) * b;
+}
 
 export const MORPHS = [
   'blink', 'lidHalf', 'happyEyes', 'wide', 'lookX', 'lookUp', 'lookDown',
@@ -68,22 +103,26 @@ export const EXPRESSIONS = {
 export const OWN_GAZE = new Set(['eyeroll', 'sheepish']);
 
 function surfZ(x, dz) {
-  const k = 1 - (x / (HEAD_S[0] * HEAD_R)) ** 2 - (dz / (HEAD_S[2] * HEAD_R)) ** 2;
-  return HEAD_R * HEAD_S[1] * Math.sqrt(Math.max(0, k));
+  if (front) return gridZ(x, dz);
+  return HEAD_S[1] * Math.sqrt(Math.max(0, 1 - (x / HEAD_S[0]) ** 2 - (dz / HEAD_S[2]) ** 2));
 }
-// Unit normal of the head ellipsoid at a head-space point.
+// Unit normal of the head at a head-space point.
 function surfNormal(x, y, z, out) {
-  const a = HEAD_S[0] * HEAD_R, b = HEAD_S[2] * HEAD_R, c = HEAD_S[1] * HEAD_R;
+  if (front) {
+    const e = 0.012, dz = y - HEAD_C;
+    return out.set((gridZ(x - e, dz) - gridZ(x + e, dz)) / (2 * e), (gridZ(x, dz - e) - gridZ(x, dz + e)) / (2 * e), 1).normalize();
+  }
+  const [a, c, b] = HEAD_S;
   return out.set(x / (a * a), (y - HEAD_C) / (b * b), z / (c * c)).normalize();
 }
 
 // Each feature returns its vertices' face-plane points for a given single morph (null: basis),
 // as [x, dz, out] triples, and its triangles; every call returns the same count in the same order.
-function eye(s, m) {
-  const cx = s * EX, cz = EZ, pts = [];
-  const at = (rho, th) => {
+// eyeAt gives a point of the eye by its share of the way out to the rim and its angle; the lid line
+// runs just past the rim, so it bends with the eye in every shape.
+function eyeAt(s, m) {
+  return (rho, th, out = rho > 1 ? 0.0015 : 0.009 * Math.sqrt(Math.max(0, 1 - rho * rho)) - 0.003) => {
     let x = EYE[0] * rho * Math.cos(th), z = EYE[1] * rho * Math.sin(th);
-    const out = 0.009 * Math.sqrt(Math.max(0, 1 - rho * rho)) - 0.003;
     if (m === 'blink') z = z * 0.1 - 0.006;
     if (m === 'lidHalf' && z > 0) z *= 0.3;
     if (m === 'happyEyes') z = z * 0.12 + 0.014 * (1 - (x / EYE[0]) ** 2) - 0.004;
@@ -93,8 +132,11 @@ function eye(s, m) {
     if (m === 'lookDown') z -= 0.009;
     // Rolled up: only the top of the eye shows under the lid, a dome with a flat lower edge.
     if (m === 'roll' && z < 0) z *= 0.12;
-    return [cx + x, cz + z, out];
+    return [s * EX + x, EZ + z, out];
   };
+}
+function eye(s, m) {
+  const at = eyeAt(s, m), pts = [];
   pts.push(at(0, 0));
   for (let r = 1; r <= RINGS; r++) for (let i = 0; i < SEGS; i++) pts.push(at(r / RINGS, (i / SEGS) * Math.PI * 2));
   return pts;
@@ -108,6 +150,47 @@ function eyeTris(base) {
     t.push([a, c, d], [a, d, b]);
   }
   return t;
+}
+// A dark lid line over the eye, thickest toward the outer corner, so the eye still reads from afar.
+function lid(s, m) {
+  const at = eyeAt(s, m), pts = [];
+  for (let i = 0; i < LID_N; i++) {
+    const u = i / (LID_N - 1), th = Math.PI * (LID.inner + (LID.outer - LID.inner) * u);   // from the inner corner to the outer
+    const a = s > 0 ? Math.PI - th : th;
+    // Three points across, each clear of the skin, or its facets show through the line.
+    const edge = 1 + LID.w * (0.15 + 0.85 * u) * Math.min(1, 6 * (1 - u) + 0.35);
+    pts.push(at(edge, a, 0.002), at((edge + 0.86) / 2, a, 0.0035), at(0.86, a, 0.004));
+  }
+  return pts;
+}
+function lidTris(base, flip) {
+  const t = [];
+  for (let i = 0; i < LID_N - 1; i++) for (const k of [0, 1]) {
+    const a = base + i * 3 + k, b = a + 1, c = a + 3, d = a + 4;
+    t.push(flip ? [a, c, b] : [a, b, c], flip ? [b, c, d] : [b, d, c]);
+  }
+  return t;
+}
+// A warm crescent low in the eye and a small second glint. Both sink under the eye when it closes.
+const EYE_SHUT = new Set(['blink', 'happyEyes', 'roll', 'dull']);
+function iris(s, m) {
+  const pts = [], half = m === 'lidHalf' ? 0.75 : 1, sink = EYE_SHUT.has(m) ? 0.02 : 0;
+  const dx = m === 'lookX' ? 0.009 : 0, dz = m === 'lookUp' ? 0.009 : m === 'lookDown' ? -0.006 : 0;
+  for (let i = 0; i < IRIS_N; i++) {
+    const u = i / (IRIS_N - 1), a = Math.PI * (1.08 + 0.84 * u), outer = 0.8;
+    for (const r of [outer, outer - 0.34 * Math.sin(Math.PI * u)]) {
+      const x = Math.cos(a) * r, z = Math.sin(a) * r * half;
+      pts.push([s * EX + dx + EYE[0] * x, EZ + dz + EYE[1] * z, 0.009 * Math.sqrt(Math.max(0, 1 - x * x - z * z)) - 0.0018 - sink]);
+    }
+  }
+  return pts;
+}
+function glint(s, m) {
+  const shut = EYE_SHUT.has(m) || m === 'lidHalf', k = shut ? 0 : 1, sink = shut ? 0.02 : 0;
+  const cx = s * EX - 0.012 + (m === 'lookX' ? 0.009 : 0), cz = EZ - 0.02 + (m === 'lookUp' ? 0.009 : m === 'lookDown' ? -0.008 : 0);
+  const pts = [[cx, cz, 0.0085 - sink]];
+  for (let i = 0; i < 8; i++) { const th = (i / 8) * Math.PI * 2; pts.push([cx + 0.006 * k * Math.cos(th), cz + 0.007 * k * Math.sin(th), 0.0078 - sink]); }
+  return pts;
 }
 function shine(s, m) {
   let cx = s * EX + 0.011, cz = EZ + 0.016, k = 1;
@@ -170,6 +253,11 @@ function mouth(m) {
 function features() {
   const list = [];
   for (const s of [-1, 1]) list.push({ pts: (m) => eye(s, m), tris: eyeTris, color: 'ink', id: `eye${s}` });
+  for (const s of [-1, 1]) {
+    list.push({ pts: (m) => iris(s, m), tris: (b) => stripTris(b, IRIS_N, true), color: 'iris', id: `iris${s}` });
+    list.push({ pts: (m) => glint(s, m), tris: shineTris, color: 'shine', id: `glint${s}` });
+    list.push({ pts: (m) => lid(s, m), tris: (b) => lidTris(b, s < 0), color: 'ink', id: `lid${s}` });
+  }
   for (const s of [-1, 1]) list.push({ pts: (m) => shine(s, m), tris: shineTris, color: 'shine', id: `shine${s}` });
   for (const s of [-1, 1]) list.push({ pts: (m) => brow(s, m), tris: (b) => stripTris(b, BROW_N, s < 0), color: 'ink', id: `brow${s}` });
   list.push({ pts: (m) => mouth(m), tris: (b) => stripTris(b, MOUTH_N, false), color: 'mouth', id: 'mouth' });
@@ -185,7 +273,8 @@ const toHead = ([x, dz, out], n = new THREE.Vector3()) => {
 // Which vertex ranges belong to which feature, for the checks.
 let RANGES = null;
 
-export function createFaceGeometry(colors) {
+export function createFaceGeometry(colors, head = null) {
+  front = head ? readFront(head) : null;
   const feats = features();
   const pos = [], nor = [], col = [], surf = [], idx = [];
   const morph = MORPHS.map(() => []);

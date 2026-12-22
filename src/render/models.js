@@ -39,10 +39,15 @@ function prepare(root) {
   return root;
 }
 
+// Low quality draws people from a kit with fewer triangles (the same parts). It is chosen when the
+// kit first loads; changing quality later keeps the kit that is loaded.
+let lightKit = false;
+export function useLightKit(on) { lightKit = on; }
+
 function loadOne(name) {
   let p = pending.get(name);
   if (!p) {
-    const url = `${import.meta.env.BASE_URL}models/${name}.glb`;
+    const url = `${import.meta.env.BASE_URL}models/${name === 'chibi' && lightKit ? 'chibi_low' : name}.glb`;
     p = loader.loadAsync(url).then(
       (gltf) => { gltf.scene.userData.clips = gltf.animations; templates.set(name, prepare(gltf.scene)); },
       (err) => { console.warn(`models: could not load ${name}: ${err?.message ?? err}`); },

@@ -12,19 +12,34 @@ scripts=(blender/props/*.py blender/items/*.py)
 [ -f blender/characters/chibi.py ] && scripts+=(blender/characters/chibi.py)
 [ -f blender/characters/chibi_rig.py ] && scripts+=(blender/characters/chibi_rig.py)
 [ -f blender/characters/pets.py ] && scripts+=(blender/characters/pets.py)
-models=0
+# Sculpted models (scripts using blender/lib/sculpt.py) take minutes each, so one is rebuilt only when
+# its .glb is missing or its script or anything in blender/lib changed: this file keeps the hash each
+# was last built from. FORCE=1 rebuilds them all.
+stamps=blender/sculpted.sha256
+touch "$stamps"
+stamp_of() { cat "$1" blender/lib/*.py | sha256sum | cut -d' ' -f1; }
+models=0 kept=0
 # Coplanar overlapping faces (z-fighting) found by common.zfight_report, collected for review.
 zlog="$(mktemp)"
-for s in "${scripts[@]}"; do
-  name="$(basename "$s" .py)"
-  out="public/models/${name}.glb"
+build() { # script, model name
+  local s="$1" name="$2" out="public/models/$2.glb" stamp='' log
+  if grep -qE '^(from|import) sculpt' "$s"; then
+    stamp="$(stamp_of "$s")  $name"
+    if [ "${FORCE:-0}" != 1 ] && [ -f "$out" ] && grep -qxF "$stamp" "$stamps"; then echo "KEPT ${name}: unchanged"; kept=$((kept + 1)); return; fi
+  fi
   log="$("$BLENDER" -b --factory-startup -P "$s" -- --out "$out" 2>&1)" || { echo "$log" | tail -n 30; echo "FAILED: $s"; exit 1; }
   if ! grep -q "^MODEL " <<<"$log"; then echo "$log" | tail -n 30; echo "FAILED (no export): $s"; exit 1; fi
   grep "^MODEL " <<<"$log"
   grep "^ZFIGHT " <<<"$log" >>"$zlog" || true
   models=$((models + $(grep -c "^MODEL " <<<"$log")))
+  if [ -n "$stamp" ]; then { grep -vE "  ${name}\$" "$stamps" || true; echo "$stamp"; } | sort -k2 >"$stamps.new"; mv "$stamps.new" "$stamps"; fi
+}
+for s in "${scripts[@]}"; do
+  name="$(basename "$s" .py)"
+  build "$s" "$name"
+  if [ "$name" = chibi ]; then build "$s" chibi_low; fi   # the lighter kit Low quality loads
 done
-echo "built ${models} models from ${#scripts[@]} scripts"
+echo "built ${models} models from ${#scripts[@]} scripts, kept ${kept} unchanged"
 if [ -s "$zlog" ]; then echo "z-fighting report ($(wc -l <"$zlog") pairs):"; sed 's/^/  /' "$zlog"; else echo "z-fighting report: clean"; fi
 rm -f "$zlog"
 
