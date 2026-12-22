@@ -53,6 +53,12 @@ def on_head(d, lift=0.0):
     return d * (lo + lift)
 
 
+def at_face(x, z, lift):
+    """The point `lift` in front of the face at (x, z)."""
+    d = V(x, -0.2, z)
+    return on_head(d / np.linalg.norm(d), lift)
+
+
 def hem_z(p, i):
     """Height of the hem: it curves up at the front and back, so it clears the seat when someone leans over."""
     return 0.036 * (p[..., 1] / WAIST[i][1]) ** 2
@@ -100,6 +106,21 @@ def hem_band(build, out, inn, height):
     return f
 
 
+def cloth_bands(build, out, spans):
+    """Cloth laid over the torso between each (low, high) height, following the hem's curve at the bottom."""
+    s = shell(out, -0.004, build)
+
+    def f(p):
+        z = p[..., 2]
+        d = None
+        for lo, hi in spans:
+            b = np.maximum(lo - z, z - hi) if lo > 0 else z - hi
+            d = b if d is None else np.minimum(d, b)
+        return smax(s(p), d, 0.002)
+    f.box = s.box
+    return f
+
+
 def front(depth=0.0):
     return CHEST[B][1] + depth
 
@@ -137,15 +158,34 @@ def leg_field(radii=(0.066, 0.06, 0.054), turn_up=True):
     return F
 
 
-def glasses(name, material, rim=0.0068, brow=0.0):
-    """Frames round both eyes with temples back to the ears; `brow` thickens the top of each rim."""
+def rim_square(u, w):
+    """A square rim's outline: below 0 inside it. `u` runs outward from the nose, `w` up."""
+    return ((np.abs(u / 0.064) ** 5 + np.abs(w / 0.052) ** 5) ** 0.2 - 1) * 0.054
+
+
+def rim_cat(u, w):
+    """An outline that sweeps up to a point at its outer corner."""
+    lift = np.clip(u, 0, None)
+    w = w - 7.5 * lift ** 2 - 0.004
+    return (np.sqrt((u / 0.068) ** 2 + (w / 0.056) ** 2) - 1) * 0.056
+
+
+def glasses(name, material, rim=0.0068, brow=0.0, shape=None):
+    """Frames round both eyes with temples back to the ears; `brow` thickens the top of each rim. They are
+    round unless `shape` gives another outline."""
     F = Field((-0.27, -0.27, -0.09), (0.27, 0.06, 0.09), 0.0032)
     r = 0.062
     for sx in (-1, 1):
         c = on_head(direction(sx * math.degrees(math.atan2(EX, 0.2)), math.degrees(math.atan2(EZ, 0.2))), 0.016)
-        F.add(torus(tuple(c), r, rim, rot(90, 0, sx * 20), 1.0, 0.92))
+
+        def frame(p, c=c, sx=sx):
+            t = math.radians(20)
+            x, y, z = (p[..., k] - float(c[k]) for k in range(3))
+            u, depth = sx * x * math.cos(t) + y * math.sin(t), y * math.cos(t) - sx * x * math.sin(t)
+            return np.sqrt(shape(u, z) ** 2 + depth ** 2) - rim - brow * np.clip(z / 0.05, 0, 1)
+        F.add(frame if shape else torus(tuple(c), r, rim, rot(90, 0, sx * 20), 1.0, 0.92))
         F.add(tube([tuple(c + V(sx * r * 0.95, 0.02, 0.012)), (sx * 0.232, -0.06, 0.01), (sx * 0.236, 0.005, 0.0)], [0.0055] * 3))
-        if brow:
+        if brow and not shape:
             t = math.radians(20)
             arc = []
             for a in (-62, -31, 0, 31, 62):

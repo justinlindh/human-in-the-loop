@@ -57,7 +57,7 @@ function vertices(mesh) {
   return Array.from({ length: n }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, g.index ? g.index.getX(i) : i));
 }
 
-// bakeParts concatenates arm then hand, both non-indexed, in shoulder space. Validate that
+// bakeParts concatenates arm, hand, then anything on the sleeve, all non-indexed, in shoulder space. Validate that
 // each source shape survives as a translation before trusting the hand's triangle range.
 function handVertices(arm, template) {
   const parts = ['arm', 'hand'].map(name => {
@@ -67,7 +67,7 @@ function handVertices(arm, template) {
     return vertices(mesh).map(p => p.applyMatrix4(mesh.matrix));
   });
   const actual = vertices(arm);
-  if (actual.length !== parts[0].length + parts[1].length) throw new Error('pose: unsupported baked arm topology');
+  if (actual.length < parts[0].length + parts[1].length) throw new Error('pose: unsupported baked arm topology');
   let at = 0;
   for (const part of parts) {
     const offset = actual[at].clone().sub(part[0]);
@@ -76,7 +76,7 @@ function handVertices(arm, template) {
     }
     at += part.length;
   }
-  return actual.slice(parts[0].length);
+  return actual.slice(parts[0].length, parts[0].length + parts[1].length);
 }
 
 const localRect = (r, canvas) => ({ left: r.left - canvas.left, right: r.right - canvas.left, top: r.top - canvas.top, bottom: r.bottom - canvas.top });

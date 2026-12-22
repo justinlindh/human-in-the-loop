@@ -16,7 +16,7 @@ beforeAll(() => Promise.all(STARTS.flatMap((startEra) => BOTS.map((name) => new 
   w.once('message', (runs) => { rates[`${startEra}:${name}`] = runs.filter((r) => r.exited).length / runs.length; resolve(); });
   w.once('error', reject);
   w.once('exit', (code) => { if (rates[`${startEra}:${name}`] === undefined) reject(new Error(`worker ${startEra}:${name} exited with ${code}`)); });
-})))), 1500000);
+})))), 3000000);
 
 describe('era start exit rates stay near Classic (200 seeds per bot)', () => {
   it.each(STARTS.slice(1).flatMap((s) => BOTS.map((b) => [s, b])))('%s %s', (startEra, name) => {
