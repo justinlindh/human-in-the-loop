@@ -630,11 +630,11 @@ describe('attention clock', () => {
     expect(at(4, 'emergency').length).toBe(2);
   });
 
-  it('spaces an emergency that follows another by its share of the fast gap, at any speed', () => {
-    for (const speed of [1, 2]) {
+  it('spaces an emergency that follows another by its share of the fast gap at 1x, and all of it faster', () => {
+    for (const [speed, share] of [[1, B.attention.emergencyGapShare], [2, 1]]) {
       const att = createAttention(B.attention);
       const { opened } = drive(att, 400, [ask('a', 'emergency'), ask('b', 'emergency'), ask('c', 'emergency')], { speed, expiry: false });
-      const gap = B.attention.emergencyGapShare * B.attention.gapFast;
+      const gap = share * B.attention.gapFast;
       expect(opened.map((o) => o[1])).toEqual(['a', 'b', 'c']);
       expect(opened[1][0] - opened[0][0]).toBe(gap);
       expect(opened[2][0] - opened[1][0]).toBe(gap);
@@ -748,6 +748,83 @@ describe('attention clock', () => {
     drive(att, 101, []);
     expect(att.momentReady()).toBe(true);
     expect(att.momentCap).toBe(25);
+  });
+});
+
+describe('emergencies spaced out, and what follows a card', () => {
+  const clock = () => createAttention({ gap: 90, gapFast: 150, emergencyGapShare: 0.5, watchWindow: 1e9 });
+  const sos = (id, extra = {}) => ({ id, priority: 'emergency', attackId: null, rush: false, ...extra });
+  // Ticks a second at a time until an ask opens; the seconds it took and which.
+  const until = (att, asks, opts = {}, limit = 600) => {
+    for (let i = 1; i <= limit; i++) {
+      const { present } = att.tick(1, { asks, expiry: false, ...opts });
+      if (present) return [i, present];
+    }
+    return null;
+  };
+  // A card opens over the ask just presented, and the player closes it.
+  const card = (att) => { att.tick(1, { modal: true, running: false }); att.tick(0, { running: false }); };
+  const opened = (first, opts) => {
+    const att = clock();
+    expect(until(att, [first], opts)).toEqual([1, first.id]);
+    card(att);
+    return att;
+  };
+
+  it('spaces emergencies by its share of the fast gap at 1x and all of it at 2x and 4x', () => {
+    for (const [speed, wait] of [[1, 75], [2, 150], [4, 150]]) {
+      const att = opened(sos('a'), { speed });
+      // The card's own second is not play.
+      expect(until(att, [sos('b')], { speed })).toEqual([wait, 'b']);
+    }
+  });
+
+  it('opens the second card of one attack 5 s after the first closes, past the gap and the quiet', () => {
+    const att = opened(sos('a', { attackId: 'x' }), { speed: 2 });
+    expect(until(att, [sos('b', { attackId: 'x', priority: 'normal' })], { speed: 2 })).toEqual([5, 'b']);
+  });
+
+  it('opens a rush ask 5 s after any card closes, ahead of everything waiting', () => {
+    const att = opened(sos('a'));
+    expect(until(att, [sos('b'), { id: 'n', priority: 'normal' }, sos('r', { rush: true, priority: 'normal' })])).toEqual([5, 'r']);
+  });
+
+  it('puts the same attack ahead of a rush ask, and the rush ask right after it', () => {
+    const att = opened(sos('a', { attackId: 'x' }));
+    const rest = [sos('r', { rush: true }), sos('same', { attackId: 'x' })];
+    expect(until(att, rest)).toEqual([5, 'same']);
+    card(att);
+    expect(until(att, rest.slice(0, 1))).toEqual([5, 'r']);
+  });
+
+  it('lets a rescue card go before its own attack, which then follows it', () => {
+    const att = opened(sos('a'));
+    const rescue = sos('r', { rush: true, attackId: 'y' });
+    const attack = sos('b', { attackId: 'y' });
+    expect(until(att, [attack, rescue])).toEqual([5, 'r']);
+    card(att);
+    expect(until(att, [attack])).toEqual([5, 'b']);
+  });
+
+  it('counts the gap to the next ask from the second card of an attack', () => {
+    const att = opened(sos('a', { attackId: 'x' }), { speed: 2 });
+    until(att, [sos('b', { attackId: 'x' })], { speed: 2 });
+    card(att);
+    expect(until(att, [sos('c')], { speed: 2 })).toEqual([150, 'c']);
+  });
+
+  it('keeps a follow-up waiting while a card is up', () => {
+    const att = opened(sos('a'));
+    expect(until(att, [sos('r', { rush: true })], { modal: true }, 30)).toBeNull();
+  });
+
+  it('keeps a rescue card that comes due behind a panel until the breath after it closes', () => {
+    for (const [priority, wait] of [['emergency', 3], ['normal', 5]]) {
+      const att = opened(sos('a'));
+      const rescue = [sos('r', { rush: true, priority })];
+      expect(until(att, rescue, { panel: true }, 60)).toBeNull();
+      expect(until(att, rescue)).toEqual([wait, 'r']);
+    }
   });
 });
 

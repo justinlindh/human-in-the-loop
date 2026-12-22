@@ -151,6 +151,9 @@ const milestoneLine = (m) => (m.milestones.length ? m.milestones.map((x) => `${x
 // Office stages are timed in game weeks; the spacing and quiet rules are in real time at 1x.
 const PACING_TARGETS = { floorWeeks: [104, 156], hqWeeks: [260, 364], maxUnlocksPerMinute: 2, maxQuietAfterTenMinutes: 45, maxImportantWaitSeconds: 90, maxImportantQueuedAtEnd: 15 };
 
+// Most running seconds between two cards that still count as one interruption.
+const BACK_TO_BACK = 10;
+
 // Pass or fail per target. Unlocks that arrive with an era do not count toward the per-minute cap.
 function checkTargets(m) {
   const weekOf = (label) => m.milestones.find((x) => x.label === label)?.week ?? null;
@@ -208,11 +211,13 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   let dead = { seconds: 0, from: 0, week: 0 };
   let deadLater = 0; // longest quiet stretch starting after the opening ten minutes
   let quietOver45 = 0;
+  let quietOver300 = 0;
   const touch = () => {
     const gap = t - lastActive;
     if (gap > dead.seconds) dead = { seconds: gap, from: lastActive, week: state.week };
     if (lastActive >= 600) deadLater = Math.max(deadLater, gap);
     if (gap > 45) quietOver45++;
+    if (gap > 300) quietOver300++;
     lastActive = t;
   };
   const log = (kind, text, extra = {}) => {
@@ -282,6 +287,8 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const milestones = []; // { minute, week, label } for first launch, office stages, eras, unlocks
   const milestone = (label) => milestones.push({ minute: r1(t / 60), week: state.week, label });
   const decisions = [];
+  // Cards with little running play between them interrupt the player once.
+  let interruptions = 0, lastCardPlayT = -Infinity;
   let lastStaged = -Infinity; // play time of the last staged standup
   let stagedUntil = -Infinity; // real time a staged standup finishes talking
   let stagedSeconds = 0;
@@ -369,6 +376,8 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
           const d = state.pendingDecision;
           log('decision', d ? d.title : '(decision)');
           decisions.push(t);
+          if (playT - lastCardPlayT > BACK_TO_BACK) interruptions++;
+          lastCardPlayT = playT;
           break;
         }
         case 'era': if (firsts.era[e.eraId] === undefined) milestone(`era ${e.eraId}`); firsts.era[e.eraId] ??= t; log('era', e.eraId); cards.push({ kind: 'era', seconds: draw(HUMAN.eraCard), text: e.eraId }); break;
@@ -558,6 +567,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     popupsPerMinute: perMin(popups),
     decisions: {
       count: decisions.length, perMinute: perMin(decisions.length),
+      interruptions, interruptionsPerMinute: perMin(interruptions),
       gapSeconds: gaps.length ? { min: r1(gaps[0]), p10: r1(pct(gaps, 0.1)), p25: r1(pct(gaps, 0.25)), median: r1(pct(gaps, 0.5)), p75: r1(pct(gaps, 0.75)), p90: r1(pct(gaps, 0.9)), max: r1(gaps.at(-1)), mean: r1(gaps.reduce((a, b) => a + b, 0) / gaps.length) } : null,
     },
     toasts: { shownPerMinute: perMin(toastStats.shown), heldPerMinute: perMin(toastStats.held), ...toastStats },
@@ -579,7 +589,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       era: toMin(firsts.era), goal: toMin(firsts.goal), unlock: toMin(firsts.unlock),
     },
     milestones,
-    longestQuiet: { seconds: r1(dead.seconds), fromMinute: r1(dead.from / 60), week: dead.week, afterTenMinutes: r1(deadLater), over45s: quietOver45 },
+    longestQuiet: { seconds: r1(dead.seconds), fromMinute: r1(dead.from / 60), week: dead.week, afterTenMinutes: r1(deadLater), over45s: quietOver45, over300s: quietOver300 },
   };
   return { metrics, timeline, overlaps: bubbleStats.overlaps, state };
 }
@@ -592,9 +602,10 @@ function printSummary(m, overlaps) {
   L('spotlights (estimated)', `${m.spotlight.count} scenes, ${m.spotlight.skipped} skipped; ${m.spotlight.addedSeconds}s (${m.spotlight.addedMinutes} min) added outside cards and menus`);
   L('menu sessions (w/ changes)', Object.entries(m.menuSessions).map(([k, v]) => `${k} ${v}`).join('  '));
   L('real minutes per game year', m.minutesPerYear);
-  L('longest quiet stretch', `${m.longestQuiet.seconds}s from minute ${m.longestQuiet.fromMinute} (week ${m.longestQuiet.week}); after minute 10: ${m.longestQuiet.afterTenMinutes}s; stretches over 45s: ${m.longestQuiet.over45s}`);
+  L('longest quiet stretch', `${m.longestQuiet.seconds}s from minute ${m.longestQuiet.fromMinute} (week ${m.longestQuiet.week}); after minute 10: ${m.longestQuiet.afterTenMinutes}s; stretches over 45s: ${m.longestQuiet.over45s}, over 300s: ${m.longestQuiet.over300s}`);
   L('popups per minute', m.popupsPerMinute);
   L('decisions', `${m.decisions.count} (${m.decisions.perMinute}/min)`);
+  L('interruptions', `${m.decisions.interruptions} (${m.decisions.interruptionsPerMinute}/min, cards back to back counted once)`);
   if (m.decisions.gapSeconds) {
     const g = m.decisions.gapSeconds;
     L('  gap between (real s)', `min ${g.min}  p10 ${g.p10}  p25 ${g.p25}  median ${g.median}  p75 ${g.p75}  p90 ${g.p90}  max ${g.max}  mean ${g.mean}`);
