@@ -574,7 +574,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'chat': chat.add(e, e.week ?? state.week); break;
         case 'askPresented': {
-          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.presented(id); chat.revealPrompt(id); } });
+          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.presented(); chat.revealPrompt(id); } });
           break;
         }
         case 'say': callGrid.say(e, state); break;

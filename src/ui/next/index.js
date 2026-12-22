@@ -311,10 +311,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     update,
     // Escape closes what is open on top.
     closeTop() { if (more.hidden) return false; more.hidden = true; return true; },
-    // A question the game has just put forward. The chat opens for it only while it is still open.
-    presented(id) {
-      if (!openPrompts(getState()).some((p) => p.id === id)) return;
-      showChat();
+    // A question the game has just put forward. Today's chat opens itself for it while it is still open, so
+    // this only lets the chat be seen.
+    presented() {
+      layer.classList.add('nx-chat');
       chatFor = true;
     },
     handleEvents(events, s) {
