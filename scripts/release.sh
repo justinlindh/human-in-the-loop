@@ -10,33 +10,80 @@
 #   anything red, or the run cannot judge  nothing is published; one issue labelled release-red opens (or
 #              takes a comment) naming the commit and the failing steps
 # Usage: scripts/release.sh [--sha <rev>] [--dry-run]
+#        scripts/release.sh --resume --sha <rev> [--dry-run]
 #   --sha      release this commit instead of origin/main's tip
+#   --resume   run only the steps that have not passed on this commit, and publish if every step then
+#              has. A pass is reused when it is under 12 hours old and ran with the same node and
+#              installed packages (scripts/tools/step-ledger.sh); anything unclear runs again. A step
+#              that has failed twice on the commit stops the release, and so does one that has
+#              failed on the machine twice without passing since.
 #   --dry-run  run the suite, then print what would happen: no status, no issue, and release.yml is only
 #              asked for its own dry run (it prints the next version and publishes nothing)
-# Env: RELEASE_GUARD replaces the suite command (tests), RELEASE_REPO the repository for gh calls.
+# Env: RELEASE_GUARD replaces the suite command (tests), RELEASE_REPO the repository for gh calls,
+# HITL_RELEASE_STATE where each commit's step results are kept (default ~/.cache/hitl-ci/release).
 set -uo pipefail
-usage="usage: scripts/release.sh [--sha <rev>] [--dry-run]"
-sha_arg=""; dry=0
+usage="usage: scripts/release.sh [--sha <rev>] [--dry-run] | --resume --sha <rev> [--dry-run]"
+sha_arg=""; dry=0; resume=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --sha) sha_arg="${2:?$usage}"; shift 2 ;;
+    --resume) resume=1; shift ;;
     --dry-run) dry=1; shift ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
 done
+[ $resume = 0 ] || [ -n "$sha_arg" ] || { echo "release: --resume needs --sha, the commit to finish" >&2; echo "$usage" >&2; exit 2; }
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/tools/step-ledger.sh"
 cd "$(git rev-parse --show-toplevel)" || exit 2
 git fetch -q origin main || { echo "release: cannot fetch origin/main" >&2; exit 2; }
 sha="$(git rev-parse "${sha_arg:-origin/main}")" || exit 2
 short="${sha:0:8}"
 subject="$(git log -1 --format=%s "$sha")"
 log="$(mktemp "${TMPDIR:-/tmp}/release.XXXXXX")"; trap 'rm -f "$log"' EXIT
-echo "release: running the whole suite on $short ($subject)"
+state="${HITL_RELEASE_STATE:-$HOME/.cache/hitl-ci/release}"
+ledger="$state/$sha.tsv"
+mkdir -p "$state" 2>/dev/null && touch "$ledger" 2>/dev/null || { echo "release: cannot write $ledger; no step results are kept"; ledger=""; }
+run_id="$(date -u +%m%d-%H%M%S)-$$"
+if [ $resume = 1 ]; then
+  twice="$(ledger_failed_twice "$ledger" | paste -sd, -)"
+  if [ -n "$twice" ]; then
+    echo "release: $short is NOT released: failed twice on this commit: $twice. Fix it, or revert, and release the new commit." >&2
+    exit 1
+  fi
+  sick="$(ledger_machine_twice "$ledger" | paste -sd, -)"
+  if [ -n "$sick" ]; then
+    echo "release: $short is NOT released: failed on the machine (disk, memory, GPU or a lock) twice: $sick. Fix the machine, then run without --resume." >&2
+    exit 1
+  fi
+  [ -z "$ledger" ] || [ ! -s "$ledger" ] || ledger_readable "$ledger" || echo "release: the record for $short has a broken line, so every step runs"
+  echo "release: resuming $short ($subject): running what has not passed (run $run_id)"
+else
+  echo "release: running the whole suite on $short ($subject)"
+fi
+export HITL_STEP_LEDGER="$ledger" HITL_STEP_RUN="$run_id" HITL_STEP_RESUME="$resume"
 t0=$SECONDS
 if [ -n "${RELEASE_GUARD:-}" ]; then bash -c "$RELEASE_GUARD" >"$log" 2>&1; else bash scripts/main-guard.sh --sha "$sha" --no-post --no-bisect >"$log" 2>&1; fi
 rc=$?
 secs=$(( SECONDS - t0 ))
 cat "$log"
+unset HITL_STEP_LEDGER HITL_STEP_RUN HITL_STEP_RESUME
+# Which steps this run took from earlier ones, and which passed only after failing on this commit.
+reused=""; second=""; machine=""
+if [ -f "$ledger" ]; then
+  reused="$(awk -F'\t' -v run="$run_id" '
+    $5 == "pass" { from[$4] = $2 }
+    $5 == "reused" && $2 == run { by[from[$4]] = by[from[$4]] " " $4 }
+    END { for (r in by) printf "release: reused from run %s:%s\n", r, by[r] }' "$ledger" | sort)"
+  machine="$(awk -F'\t' '$5 == "machine" || $5 == "recovered" { printf "%s (run %s%s)\n", $4, $2, $5 == "recovered" ? ", passed on the retry" : "" }' "$ledger" | paste -sd';' - | sed 's/;/; /g')"
+  second="$(awk -F'\t' '
+    $5 == "fail" || $5 == "machine" || $5 == "recovered" || $5 == "retried" { if (!($4 in bad)) bad[$4] = $2 }
+    $5 == "pass" && ($4 in bad) { late[$4] = bad[$4] }
+    END { for (s in late) printf "%s (failed in run %s)\n", s, late[s] }' "$ledger" | sort | paste -sd';' - | sed 's/;/; /g')"
+fi
+[ -z "$reused" ] || echo "$reused"
+[ -z "$second" ] || echo "release: passed only on a second try: $second"
+[ -z "$machine" ] || echo "release: failures of the machine on this commit: $machine"
 verdict=""
 if grep -q "another guard is running" "$log"; then echo "release: the main guard is running; wait for it to finish" >&2; exit 2
 elif [ $rc -eq 0 ] && grep -q " PASS in " "$log"; then verdict=pass
@@ -45,6 +92,14 @@ else verdict=fail; fi
 what="$(sed -n 's/^main-guard: [0-9a-f]* FAIL (\(.*\)) in [0-9]*s$/\1/p' "$log" | head -n 1)"
 [ -n "$what" ] || what="$([ "$verdict" = unjudged ] && sed -n 's/^main-guard: could not judge [0-9a-f]* (\(.*\)); no verdict$/\1/p' "$log" | head -n 1 || true)"
 [ -n "$what" ] || what="see the run's log"
+sick="$(ledger_machine_twice "$ledger" | paste -sd, -)"
+[ "$verdict" = pass ] || [ -z "$sick" ] || what="$what; failed on the machine twice, so --resume stops here: $sick"
+# A resumed run publishes only when nothing on record is still failing: a step that failed before and was
+# skipped this time has not passed.
+if [ $resume = 1 ] && [ "$verdict" = pass ]; then
+  left="$(ledger_outstanding "$ledger" | paste -sd, -)"
+  [ -z "$left" ] || { verdict=fail; what="failed earlier on this commit and not passed since: $left (a run without --resume judges it afresh)"; }
+fi
 
 repo=(); slug='{owner}/{repo}'
 [ -n "${RELEASE_REPO:-}" ] && { repo=(--repo "$RELEASE_REPO"); slug="$RELEASE_REPO"; }
@@ -85,7 +140,7 @@ report_red() { # <short what> <headline>
       [ -n "$excerpt" ] || excerpt="$(tail -n 25 "$log")"
       printf '```\n%s\n```\n\n' "$excerpt"
     fi
-    echo "Nothing was published. Fix forward or revert, then run \`scripts/release.sh\` again."
+    echo "Nothing was published. Fix forward or revert, then run \`scripts/release.sh\` again. If the failure was not the commit's, \`scripts/release.sh --resume --sha $sha\` runs only what has not passed."
   } >"$body"
   if [ $dry = 1 ]; then echo "--- release-red issue (dry run, not opened) ---"; cat "$body"; rm -f "$body"; return 0; fi
   gh label create release-red "${repo[@]}" --color B60205 --description "the release suite failed" 2>/dev/null || true
@@ -115,7 +170,7 @@ if [ "$verdict" = pass ]; then
   echo "release: published from $short"
   # An earlier blocked release is cleared by this one.
   open="$(gh issue list "${repo[@]}" --label release-red --state open --json number --jq '.[0].number // empty')"
-  [ -z "$open" ] || gh issue close "$open" "${repo[@]}" --comment "Released from $short: the whole suite passes." >/dev/null
+  [ -z "$open" ] || gh issue close "$open" "${repo[@]}" --comment "Released from $short: the whole suite passes.${second:+ Passed only on a second try: $second.}" >/dev/null
   exit 0
 fi
 
