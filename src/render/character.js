@@ -543,8 +543,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   // Bake the rigid parts under each pivot into one mesh (about 10 draws a person, not 20).
   const bm = bakedMaterial();
   const trails = [];
-  if (hairTrail(showing)) trails.push(createTrail(headGroup, [0, 0.1, -0.2], 'hair', bm.userData.trail[0].value));
-  if (garment?.userData.trail) trails.push(createTrail(torso, [0.04, 0.12, 0.14], 'scarf', bm.userData.trail[1].value));
+  if (hairTrail(showing)) trails.push(createTrail(headGroup, [0, -0.05, -0.12], 'hair', bm.userData.trail[0].value));
+  if (garment?.userData.trail) trails.push(createTrail(torso, [0.04, 0.16, 0.12], 'scarf', bm.userData.trail[1].value));
   const ownSet = new Set(Object.values(own));
   const tintable = (m) => ownSet.has(m);
   const baked = [];

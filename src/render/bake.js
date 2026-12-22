@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TRAIL_GLSL } from './trail.js';
 
 // Character part baking: the rigid parts under one animated pivot become a single mesh drawn with
 // one material. Each vertex carries its source material's colour, roughness, metalness, and
@@ -12,7 +13,7 @@ export function bakedMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0 });
   m.userData.tint = { value: 0 };
   // How far loose hair and scarf ends lag, in the head's and the torso's space (trail.js).
-  m.userData.trail = [{ value: new THREE.Vector3() }, { value: new THREE.Vector3() }];
+  m.userData.trail = [{ value: new THREE.Vector4() }, { value: new THREE.Vector4() }];
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTint = m.userData.tint;
     sh.vertexShader = trailing(sh, m).vertexShader
@@ -33,8 +34,8 @@ export function bakedMaterial() {
 function trailing(sh, material) {
   [sh.uniforms.uTrailHead, sh.uniforms.uTrailBody] = material.userData.trail;
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec2 aTrail;\nuniform vec3 uTrailHead, uTrailBody;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += uTrailHead * aTrail.x + uTrailBody * aTrail.y;');
+    .replace('#include <common>', `#include <common>\nattribute vec2 aTrail;\nuniform vec4 uTrailHead, uTrailBody;\n${TRAIL_GLSL}`)
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = trailedScarf(trailedHair(transformed, uTrailHead, aTrail.x), uTrailBody, aTrail.y);');
   return sh;
 }
 
