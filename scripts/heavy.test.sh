@@ -97,5 +97,32 @@ sleep 0.5
 s=$(date +%s); out="$(h --priority review -- true)"; [ $(( $(date +%s) - s )) -ge 2 ] || fail "an older script's lock is honored: $out"
 wait "$old"
 
+# A waiter whose place is removed takes it again, in the same turn, and runs. The holder keeps the
+# slot until told to go, so a slow machine can't end it early.
+# hold: starts that holder.
+hold() {
+  rm -f "$tmp/go"
+  h -- bash -c "for _ in \$(seq 300); do [ -e '$tmp/go' ] && exit; sleep 0.2; done" >/dev/null 2>&1 & holder=$!
+  sleep 1
+}
+retaken() { for _ in $(seq 150); do grep -q 'took it again' "$tmp/$1.out" && return; sleep 0.2; done; }
+: >"$log"; pids=()
+hold
+queue a; queue b
+rm "$HITL_HEAVY_DIR"/queue/*."${pids[0]}"
+retaken a; touch "$tmp/go"
+wait "$holder" "${pids[@]}"
+[ "$(tr '\n' ' ' <"$log")" = "a b " ] && grep -q 'took it again' "$tmp/a.out" || fail "a waiter survives losing its place file: $(cat "$log" "$tmp/a.out")"
+
+# The same with the whole queue folder gone. That takes the slot lock with it, so the waiter may run
+# while the holder still does.
+: >"$log"; pids=()
+hold
+queue a --wait-max 30
+rm -rf "$HITL_HEAVY_DIR"
+wait "${pids[0]}"; rc=$?
+touch "$tmp/go"; wait "$holder"
+[ $rc -eq 0 ] && [ "$(cat "$log")" = a ] && grep -q 'took it again' "$tmp/a.out" || fail "a waiter survives losing the queue folder: rc $rc $(cat "$log" "$tmp/a.out")"
+
 [ $fails -eq 0 ] && echo "heavy: all cases pass"
 exit $fails
