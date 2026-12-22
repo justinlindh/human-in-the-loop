@@ -77,7 +77,10 @@ export function buildOutdoors(lay, { parent, scene, root }) {
     group.add(o);
     return o;
   };
-  add(lay.ground.geometry());
+  // Drawn after the office and nearest first (applyYaw), the ground last and its top layer first, so
+  // what something else covers is never shaded.
+  add(lay.ground.geometry(true)).renderOrder = 3;
+  const blocks = [];
   let topY = 4;
   for (const [mask, soup] of lay.groups) {
     if (!soup.n) continue;
@@ -87,6 +90,7 @@ export function buildOutdoors(lay, { parent, scene, root }) {
       o.frustumCulled = true;
       geometry.computeBoundingBox();
       topY = Math.max(topY, geometry.boundingBox.max.y);
+      blocks.push({ o, mid: geometry.boundingBox.getCenter(new THREE.Vector3()) });
       if (mask !== ALL_TURNS) sides.push(o);
       casters.push({ geometry, of: o });
     }
@@ -205,6 +209,8 @@ export function buildOutdoors(lay, { parent, scene, root }) {
       const near = TURNS.map(([dx, dz], k) => [dx * Math.sin(yaw) + dz * Math.cos(yaw), k]).sort((a, b) => b[0] - a[0]);
       const need = (1 << near[0][1]) | (near[0][0] > 0.985 ? 0 : 1 << near[1][1]);
       for (const o of sides) o.visible = all || (o.userData.mask & need) === need;
+      const toward = ({ mid }) => mid.x * Math.sin(yaw) + mid.z * Math.cos(yaw) + mid.y * 0.7;
+      blocks.sort((a, b) => toward(b) - toward(a)).forEach(({ o }, i) => { o.renderOrder = 1 + i / blocks.length; });
     },
     // Moves everything and submits nothing to the GPU: a frame can be updated and never drawn.
     update(dt, night, { lighting, yaw, windows = 1, vehicles = [] }) {
