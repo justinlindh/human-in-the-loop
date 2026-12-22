@@ -1,7 +1,8 @@
 // The new screen's rules that need no DOM.
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { choiceView, totals, upkeepShort, shortAmount } from './model.js';
+import { createGame } from '../../sim/index.js';
+import { choiceView, totals, upkeepShort, shortAmount, needRows } from './model.js';
 import { moves, beadCount } from './beads.js';
 
 const part = (key, amount, over = {}) => ({ key, label: key, amount, unit: 'points', direction: null, vague: false, who: 'company', whoIds: [], weeks: null, inWeeks: 0, good: true, ...over });
@@ -87,5 +88,20 @@ describe('class names in the new interface', () => {
       bare.push(...used.filter((c) => c && c !== 'x' && !c.startsWith('nx') && c !== 'btn').map((c) => `${file}: ${c}`));
     }
     expect(bare).toEqual([]);
+  });
+});
+
+describe('the needs list', () => {
+  const idle = (id) => ({ id, name: `${id} B`, mood: 'ok', strain: 0, skills: {}, traits: [], salary: 0, assignment: { type: 'idle' } });
+  const s = (week, ids) => ({ ...createGame({ seed: 1 }), week, staff: ids.map(idle), chatPrompts: [{ id: 'p1' }, { id: 'p2', resolved: { choice: 0 } }] });
+  it('lists an open Yak question', () => {
+    expect(needRows(s(1, [])).map((r) => r.key)).toContain('prompt:p1');
+    expect(needRows(s(1, [])).map((r) => r.key)).not.toContain('prompt:p2');
+  });
+  it('leaves the people left for a while, not idle people for good', () => {
+    const left = new Map([['idle:a', 9]]);
+    expect(needRows(s(1, ['a']), [], left).some((r) => r.leave.includes('idle:a'))).toBe(false);
+    expect(needRows(s(1, ['a', 'b']), [], left).find((r) => r.key === 'idle').leave).toEqual(['idle:b']);
+    expect(needRows(s(9, ['a']), [], left).some((r) => r.key === 'idle')).toBe(true);
   });
 });

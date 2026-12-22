@@ -14,7 +14,13 @@ export function teamStamina(s) {
 
 export const idlePeople = (s) => s.staff.filter((p) => p.assignment?.type === 'idle' && p.mood !== 'away');
 
-const VERB = { money: 'See money', refresh: 'Assign', team: 'Give work', warn: 'Look', path: 'Choose', migrate: 'Plan', 'tray.project': 'Choose', 'tray.outage': 'Send help', 'battery.low': 'Look' };
+const VERB = { money: 'See money', refresh: 'Assign', team: 'Give work', warn: 'Look', path: 'Choose', migrate: 'Plan', 'tray.project': 'Choose', 'tray.outage': 'Send help', 'battery.low': 'Look', chat: 'Answer' };
+
+// How long "Leave it" keeps a row, or a person, off the list.
+export const LEAVE_WEEKS = 8;
+
+// Questions in Yak that still wait for a reply.
+export const openPrompts = (s) => (s.chatPrompts ?? []).filter((p) => !p.resolved);
 
 // How many more people upkeep needs: the shortfall in units of what one person on it covers now. With nobody
 // on it, needsYou's own row says so.
@@ -25,8 +31,10 @@ export function upkeepShort(s) {
   return Math.max(1, Math.ceil((on * short) / Math.max(0.05, 1 - short)));
 }
 
-// The rows of "things need you", most urgent first. `later` holds the keys the player left.
-export function needRows(s, extra = [], later = new Set()) {
+// The rows of "things need you", most urgent first. `left` maps what the player left to the week it comes
+// back: a row's key, or `idle:<staffId>` for a person.
+export function needRows(s, extra = [], left = new Map()) {
+  const gone = (key) => left.get(key) > s.week;
   const out = [];
   if (s.outage) {
     const p = s.products.find((x) => x.id === s.outage.productId);
@@ -34,16 +42,19 @@ export function needRows(s, extra = [], later = new Set()) {
   }
   const more = upkeepShort(s);
   const upkeep = more ? [{ key: `upkeep:${more}`, icon: 'refresh', text: `Upkeep needs ${more} more`, go: ['staff'] }] : [];
-  for (const n of [...extra, ...needsYou(s), ...upkeep]) {
+  const prompts = openPrompts(s).map((p) => ({ key: `prompt:${p.id}`, icon: 'chat', text: 'Yak is waiting for your reply', go: ['yak', p.id] }));
+  for (const n of [...prompts, ...extra, ...needsYou(s), ...upkeep]) {
     if (s.outage && n.key === 'outage') continue;
-    const idle = n.key === 'idle' ? idlePeople(s) : null;
+    const idle = n.key === 'idle' ? idlePeople(s).filter((p) => !gone(`idle:${p.id}`)) : null;
+    if (idle && !idle.length) continue;
     const one = idle?.length === 1 ? idle[0] : null;
     out.push({
       key: n.key, tone: n.urgent ? 'danger' : 'ask', verb: VERB[n.icon] ?? 'Look', go: n.go, quick: n.quick,
-      title: one ? `${one.name} is idle` : n.text, note: '', person: one,
+      title: one ? `${one.name} is idle` : idle ? `${idle.length} people are idle` : n.text, note: '', person: one,
+      leave: idle ? idle.map((p) => `idle:${p.id}`) : [n.key],
     });
   }
-  return out.filter((r) => r.tone === 'danger' || !later.has(r.key));
+  return out.filter((r) => r.tone === 'danger' || !gone(r.key));
 }
 
 // Dates ahead on the calendar line, soonest first.

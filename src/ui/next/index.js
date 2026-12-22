@@ -8,7 +8,7 @@ import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, LEAVE_WEEKS } from './model.js';
 import { createQuestion } from './question.js';
 import { createOffice } from './office.js';
 import { createMeter } from './beads.js';
@@ -31,12 +31,14 @@ const MENUS = [
 // Which menu a row of "things need you" is counted on.
 const menuOf = (row) => ({ ops: 'build', build: 'build', staff: 'staff', office: 'office', models: 'models' }[row.go?.[0]] ?? 'reports');
 
+// Rows of the needs list before "and N more".
+const SHOWN = 4;
 // At most this many marks in the office carry words.
 const WORDS = 3;
 // How long an office party is left to itself.
 const PARTY_MS = 12000;
 
-export function createNextUI({ layer, getState, controls, ui, choose }) {
+export function createNextUI({ layer, getState, controls, ui, revealPrompt, choose }) {
   const root = h('div.nx');
   layer.classList.add('nxt');
   layer.append(root);
@@ -74,7 +76,9 @@ export function createNextUI({ layer, getState, controls, ui, choose }) {
     stopped);
 
   // ---- things that need you
-  const later = new Set();
+  // What the player left, and the week each comes back.
+  const later = new Map();
+  let allRows = false;
   let unfolded = false;
   const needs = h('div.nx-frame.nx-needs');
   let needsSig = '';
@@ -101,7 +105,11 @@ export function createNextUI({ layer, getState, controls, ui, choose }) {
   let officeSig = '';
   const question = createQuestion({ root, choose, onPreview: (v) => { previewView = v; officeSig = ''; } });
 
-  function go(target) { if (target?.[0] === 'money') ui.openMoney(); else if (target) ui.open(target[0], target[1]); }
+  // A Yak question is answered in today's chat, which opens for it and closes once nothing waits.
+  let chatFor = false;
+  function showChat() { layer.classList.add('nx-chat'); chatFor = true; }
+
+  function go(target) { if (target?.[0] === 'yak') { showChat(); revealPrompt(target[1]); } else if (target?.[0] === 'money') ui.openMoney(); else if (target) ui.open(target[0], target[1]); }
 
   function needRow(s, r) {
     const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
@@ -110,7 +118,7 @@ export function createNextUI({ layer, getState, controls, ui, choose }) {
         h('div.nx-acts', null,
           h('button.nx-btn.nx-turn', { type: 'button', text: r.verb, onclick: () => go(r.go) }),
           r.quick ? h('button.nx-btn', { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null,
-          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { later.add(r.key); needsSig = ''; } }) : null)));
+          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { for (const k of r.leave) later.set(k, s.week + LEAVE_WEEKS); needsSig = ''; } }) : null)));
   }
 
   function renderNeeds(s, rows, folded) {
@@ -119,7 +127,10 @@ export function createNextUI({ layer, getState, controls, ui, choose }) {
     if (!rows.length) return needs.replaceChildren();
     const head = h('button.nx-needhead', { type: 'button', onclick: () => { unfolded = !unfolded; needsSig = ''; } },
       h('span.nx-count', { text: String(rows.length) }), h('b', { text: folded ? rows[0].title : `${rows.length === 1 ? 'thing needs' : 'things need'} you` }));
-    needs.replaceChildren(head, ...(folded ? [] : rows.slice(0, 4).map((r) => needRow(s, r))));
+    const shown = allRows ? rows : rows.slice(0, SHOWN);
+    const rest = rows.length - SHOWN;
+    const more = rest > 0 ? h('button.nx-btn.nx-more', { type: 'button', text: allRows ? 'Show fewer' : `and ${rest} more`, onclick: () => { allRows = !allRows; needsSig = ''; } }) : null;
+    needs.replaceChildren(head, ...(folded ? [] : [...shown.map((r) => needRow(s, r)), ...(more ? [more] : [])]));
   }
 
   let partyUntil = 0;
@@ -131,7 +142,7 @@ export function createNextUI({ layer, getState, controls, ui, choose }) {
       return office.set(previewView ? previewView.who.filter(inside).map((id, i) => ({ id, ring: true, text: i < WORDS ? own(id) : '' })) : []);
     }
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
-    const idle = performance.now() < partyUntil || later.has('idle') ? [] : idlePeople(s).filter((p) => !p.remote).slice(0, 1);
+    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !(later.get(`idle:${p.id}`) > s.week)).slice(0, 1);
     office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => ui.open('staff', { staffId: p.id }) })));
   }
 
@@ -158,6 +169,7 @@ export function createNextUI({ layer, getState, controls, ui, choose }) {
 
     seedChat(s);
     frameOffice(s, now);
+    if (chatFor && !openPrompts(s).length) { chatFor = false; layer.classList.remove('nx-chat'); }
     mail.hidden = !mailOn(s);
     if (!mail.hidden) { const unread = unreadCount(s); mailCount.hidden = !unread; setText(mailCount, unread); }
     question.update(s, s.pendingDecision ?? null);
@@ -203,7 +215,7 @@ export function createNextUI({ layer, getState, controls, ui, choose }) {
         if (items[m.id].hidden !== absent) items[m.id].hidden = absent;
       }
     }
-    const osig = [now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), later.has('idle')].join('|');
+    const osig = [now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), [...later].join(), s.week].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
@@ -227,6 +239,7 @@ export function createNextUI({ layer, getState, controls, ui, choose }) {
     if (s === chatState) return;
     chatState = s;
     lines.length = 0;
+    later.clear();
     chatList.replaceChildren();
     yak.classList.add('nx-quiet');
     for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);
@@ -262,6 +275,7 @@ export function createNextUI({ layer, getState, controls, ui, choose }) {
 
   return {
     update,
+    showChat,
     handleEvents(events, s) {
       seedChat(s);
       for (const e of events) {

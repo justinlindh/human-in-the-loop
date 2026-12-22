@@ -321,7 +321,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   // The tray's outage card brings a hidden incident card back, else opens Ops.
   ui.showIncident = () => { if (incidentCard.hidden) incidentCard.reveal(); else menu.open('ops'); };
   const next = nextWanted() ? createNextUI({
-    layer, getState, controls, ui,
+    layer, getState, controls, ui, revealPrompt: (id) => chat.revealPrompt(id),
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
   }) : null;
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d) });
@@ -574,7 +574,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'chat': chat.add(e, e.week ?? state.week); break;
         case 'askPresented': {
-          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => chat.revealPrompt(id) });
+          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.showChat(); chat.revealPrompt(id); } });
           break;
         }
         case 'say': callGrid.say(e, state); break;

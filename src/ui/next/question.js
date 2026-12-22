@@ -48,7 +48,6 @@ export function createQuestion({ root, choose, onPreview }) {
     buttons = d.choices.map((c, i) => {
       const v = views[i];
       const off = c.available === false;
-      const known = Object.keys(v.cells).length || v.notes.length || v.vague;
       // People at home get no mark in the office, so the card says how many there are.
       const away = v.who.filter((id) => s.staff.find((p) => p.id === id)?.remote).length;
       const touches = v.who.length ? `Touches ${v.who.length} ${v.who.length === 1 ? 'person' : 'people'}${away ? `, ${away} at home` : ''}` : '';
@@ -56,8 +55,10 @@ export function createQuestion({ root, choose, onPreview }) {
       const b = h(`button.nx-choice${off ? '.nx-off' : ''}`, { type: 'button' },
         h('span.nx-key', { text: String(i + 1) }),
         h('span.nx-what', null, h('b', { text: c.label }),
-          off && c.reason ? h('span.nx-sub', { text: c.reason }) : sub ? h('span.nx-sub', { text: sub }) : null,
-          !known && c.hint ? h('span.nx-sub', { text: c.hint }) : null),
+          // The hint says in words what the figures cannot, so it is always on the row.
+          off && c.reason ? h('span.nx-sub', { text: c.reason }) : null,
+          c.hint ? h('span.nx-sub.nx-hint', { text: c.hint }) : null,
+          sub ? h('span.nx-sub', { text: sub }) : null),
         h('span.nx-costs', null,
           ...HEADS.map(([key]) => (v.cells[key] ? h(`span.nx-cost.nx-c-${key}${v.cells[key].good === false ? '.nx-bad' : ''}`, { text: shortAmount(v.cells[key]) }) : null)),
           v.vague ? h('span.nx-vague', { text: 'hard to say' }) : null));
@@ -72,7 +73,7 @@ export function createQuestion({ root, choose, onPreview }) {
     el.replaceChildren(
       h('div.nx-title', null, h('h2', { text: d.title })),
       asker ? h('div.nx-asker', null, portrait(asker, 56), h('div', null, h('b', { text: asker.name }), roleChip(asker.role))) : null,
-      h('p', { text: d.text, onclick: (e) => e.currentTarget.classList.toggle('nx-all') }),
+      h('p', { text: d.text }),
       table,
       h('div.nx-choices', null, ...buttons));
   }

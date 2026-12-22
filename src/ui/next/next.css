@@ -109,6 +109,9 @@
 .hitl .nx .nx-asker { display: flex; align-items: center; gap: var(--space-3); }
 .hitl .nx .nx-asker > div { display: flex; flex-direction: column; align-items: flex-start; }
 .hitl .nx .nx-card p { margin: 0; }
+.hitl .nx .nx-card > * { flex: none; }
+.hitl .nx .nx-hint { color: var(--ink); }
+.hitl .nx .nx-more { flex: none; width: 100%; min-height: var(--size-hit); }
 .hitl .nx .nx-have { display: grid; grid-template-columns: 1fr repeat(3, minmax(4em, auto)); gap: 0 var(--space-3); background: var(--well); box-shadow: var(--sunken); border-radius: var(--radius-row); padding: var(--space-2) var(--space-3); font-size: var(--text-label); align-items: baseline; }
 .hitl .nx .nx-have .nx-head, .hitl .nx .nx-have .nx-fig { text-align: right; }
 .hitl .nx .nx-have .nx-fig { font-size: var(--text-number-s); min-height: 1.2em; }
@@ -166,12 +169,9 @@
 .hitl .nx[data-size="phone"] .nx-have .nx-head { font-size: var(--text-note); }
 .hitl.nx-asking .nx[data-size="phone"] .nx-menu, .hitl.nx-asking .nx[data-size="phone"] .nx-needs, .hitl.nx-asking .nx[data-size="phone"] .nx-yak { display: none; }
 .hitl.nx-asking .nx[data-size="phone"] .nx-keys { display: none; }
-/* A phone card stays low so the office and its loops show over it: a small portrait, and a story that
-   opens in full on a tap. */
+/* A phone card keeps its furniture small, and scrolls when its choices are long. */
 .hitl .nx[data-size="phone"] .nx-card { gap: var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-asker > :first-child { width: 36px; height: 36px; }
-.hitl .nx[data-size="phone"] .nx-card > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 0; cursor: pointer; }
-.hitl .nx[data-size="phone"] .nx-card > p.nx-all { display: block; }
 .hitl .nx[data-size="phone"] .nx-have { padding-block: var(--space-1); }
 .hitl .nx[data-size="phone"] .nx-choice { padding-block: var(--space-1); min-height: 52px; }
 .hitl.nx-asking .nx[data-size="phone"] .nx-time { left: auto; justify-content: flex-end; }
