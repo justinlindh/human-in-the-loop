@@ -104,7 +104,7 @@ export const B = {
   acquisitionRate: 0.04, hypeAcquisition: 0.0012,
   baseChurn: 0.008, minChurn: 0.002, churnBrandRelief: 0.00004, wrapperChurn: 0.02, supportShortfallChurn: 0.02, outageChurn: 0.05,
   maintenancePerProduct: 3, maintenancePerCustomer: 1 / 4000, healthDecay: 6, healthRecovery: 1, uptimeFloor: 0.5,
-  noveltyDecay: 0.08, updateFreshness: 3,enterpriseComplianceMult: 0.75,
+  noveltyDecay: 0.08, updateFreshness: 3, enterpriseComplianceMult: 0.75,
   hypeDecay: 0.08, brandDecay: 0.03, brandDecayRate: 0.012, marketerHypePerWeek: 1.2, autoMarketingHype: 0.4,
   autoMarketingBrandPenalty: 0.6, wrapperGap: 2.5, wrapperBrandHit: 4,
   showHnEveryWeeks: 6, cloneChanceBase: 0.012, cloneChanceYearGrowth: 0.35, cloneDecay: 0.01,
@@ -151,8 +151,9 @@ export const B = {
   needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1 },
   // Why a product is failing (#2248): a cause is named when it costs minShare or more of the product's steady
   // revenue, `shown` at most, and moves up only when moveUp times the one above it; `helpers` people at most. A
-  // product feels old once it has lost staleLoss freshness since its last release.
-  causes: { minShare: 0.05, staleLoss: 2, shown: 3, moveUp: 1.2, helpers: 4 },
+  // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product
+  // costs what wearWeeks of wear would.
+  causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, shown: 3, moveUp: 1.2, helpers: 4 },
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more, or its certain cost
   // is over cashShare of the cash in hand.
   decisionSize: { modifierWeeks: 52, cashShare: 0.25 },
@@ -211,7 +212,7 @@ export const B = {
   // including any change to the bot that builds the inherited company.
   takeover: { bot: 'sensible', scoreMult: { chatgbt: 0.49, agents: 0.27 }, scoreShare: { chatgbt: 0.55, agents: 0.3 } },
   founderStrengthBonus: 3, founderIkWeight: 0.4, founderGeneralistWeights: { features: 0.3, polish: 0.15, reliability: 0.2, novelty: 0.1 },
-  botBuildersPerProject: 6, botTimeOffStrain: 70, botCancelUnstaffedWeeks: 2, botRehireWeeks: 13,botExpandCushion: 2, botDialCash: 3000000, botAcquireCushion: 4, botAcquireDesks: 3, botMoonshotCushion: 3, botFameBelow: 30, botFameCushion: 6,
+  botBuildersPerProject: 6, botTimeOffStrain: 70, botCancelUnstaffedWeeks: 2, botRehireWeeks: 13, botExpandCushion: 2, botDialCash: 3000000, botAcquireCushion: 4, botAcquireDesks: 3, botMoonshotCushion: 3, botFameBelow: 30, botFameCushion: 6,
   eraAutoEngMult: { classic: 1, chatgbt: 1, agents: 3, consolidation: 3, plateau: 2 },
   unlockGapWeeks: 6,
   lockdownWeek: 62, lockdownWeeks: 10, hybridRemoteShare: 0.4, remoteFirstShare: 0.65, remoteLearningMult: 0.6,

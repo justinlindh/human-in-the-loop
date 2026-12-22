@@ -4,7 +4,7 @@ import { dispatch, productCauses, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { assertFinite, botTurn, runBot } from '../../src/sim/bots.js';
-import { competition, productAppeal } from '../../src/sim/products.js';
+import { competition, maintenanceNeed, productAppeal, supportLoad } from '../../src/sim/products.js';
 import { newInventory } from '../../src/sim/boxed.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
 import { game, addStaff, addProduct, pinPacing, snapshot } from './helpers.js';
@@ -18,14 +18,18 @@ function company(over = {}) {
   s.week = 60;
   s.cash = 500000;
   s.staff = [];
-  s.ops.supportShortfall = 0;
-  s.ops.maintenanceShortfall = 0;
   s.rival = null;
   const p = addProduct(s, { name: 'Ledgerly', model: 'claudius', customers: 1000, mrr: 6000, health: 90, baseHealth: 90, novelty: 5.3, releaseFreshness: 5.3, hype: 0, uptime: 0.95, ...over });
   const healthy = { ...p, model: 'claudius', novelty: 5.3, uptime: 0.95 };
   const market = Object.assign(s.market.categories[p.category], { clones: 0, incumbentStrength: 1 });
   market.incumbentStrength = 0.999 * productAppeal(s, healthy) / competition(s, p).incumbent;
+  cover(s, {});
   return { s, p };
+}
+// Has automation cover these shares of what the customers and products need, on top of whatever the staff do.
+function cover(s, { support = 1.01, upkeep = 1.01 }) {
+  s.automation.support.level = support * supportLoad(s).need / B.autoSupportHours;
+  s.automation.ops.level = upkeep * maintenanceNeed(s) / (B.autoOpsMaintenance * s.models[s.automation.ops.model].capability / 100);
 }
 function reload(s) {
   const slots = new Map();
@@ -47,7 +51,7 @@ describe('productCauses', () => {
 
   it('gives every field, finite, and changes neither the state nor its random stream', () => {
     const { s, p } = company({ health: 20, novelty: 0, hype: 90, score: 4 });
-    Object.assign(s.ops, { supportShortfall: 0.6, maintenanceShortfall: 0.5 });
+    cover(s, { support: 0.4, upkeep: 0.5 });
     addStaff(s, 'support', 'mid', { hiredWeek: 1 });
     const before = snapshot(s);
     const out = productCauses(s, p.id);
@@ -58,18 +62,18 @@ describe('productCauses', () => {
       expect(Object.keys(c).sort()).toEqual(['detail', 'fix', 'helpers', 'key', 'label', 'urgent']);
       expect(c.label).toBeTruthy();
       expect(c.detail).toMatch(/\d/);
-      expect(['staff', 'update', 'migrate', 'order', 'consultants', null]).toContain(c.fix);
+      expect(['staff', 'update', 'migrate', 'order', 'consultants', null]).toContain(c.fix); // 'patch' is for boxed products alone
       if (c.fix !== 'staff') expect(c.helpers).toEqual([]);
     }
   });
 
   it('names each cause alone, with the number the game shows and the fix that works on it', () => {
     let { s, p } = company({ health: 30 });
-    s.ops.maintenanceShortfall = 0.5;
+    cover(s, { upkeep: 0.5 });
     expect(cause(s, p, 'upkeep')).toMatchObject({ detail: 'Uptime 65%', fix: 'staff', urgent: false });
 
     ({ s, p } = company());
-    s.ops.supportShortfall = 0.4;
+    cover(s, { support: 0.6 });
     expect(keys(s, p)).toEqual(['support']);
     expect(cause(s, p, 'support')).toMatchObject({ detail: 'Support covers 60% of tickets', fix: 'staff' });
 
@@ -164,7 +168,7 @@ describe('productCauses', () => {
 
   it('ranks by the revenue each one costs and shows at most three', () => {
     const { s, p } = company({ novelty: 7 });
-    s.ops.supportShortfall = 1;
+    cover(s, { support: 0 });
     s.market.categories.email.clones = 40;
     s.market.categories.email.incumbentStrength = 60;
     const all = keys(s, p);
@@ -174,7 +178,7 @@ describe('productCauses', () => {
 
   it('puts an outage first, marked urgent, and still ranks the others as if it were over', () => {
     const { s, p } = company({ novelty: 1, uptime: 0 });
-    s.ops.supportShortfall = 0.5;
+    cover(s, { support: 0.5 });
     const before = keys(s, p);
     s.outage = { productId: p.id, kind: 'ransomware', severity: 4, weeks: 3, responderIds: [], unrecoverable: false };
     const out = productCauses(s, p.id);
@@ -203,13 +207,52 @@ describe('productCauses', () => {
     expect(keys(s, p)).not.toContain('stock');
   });
 
+  it('splits a boxed product\'s lost health into bugs, which a patch fixes, and thin upkeep, which people do', () => {
+    const { s, p } = company({ boxed: { ...newInventory(), stock: 500, installed: 1000 }, customers: 0, mrr: 0, health: 40, uptime: 0.7 });
+    cover(s, {});
+    expect(cause(s, p, 'bugs')).toMatchObject({ detail: 'Health 40', fix: 'patch', helpers: [], urgent: false });
+    expect(keys(s, p)).not.toContain('upkeep');
+    cover(s, { upkeep: 0.6 });
+    expect(cause(s, p, 'upkeep')).toMatchObject({ detail: 'Upkeep covered 60%', fix: 'staff' });
+    // The patch works, and thin upkeep stays on the list, since it is what wears the patch off.
+    expect(dispatch(s, { type: 'mailPatch', productId: p.id }).ok).toBe(true);
+    expect(keys(s, p)).not.toContain('bugs');
+    expect(cause(s, p, 'upkeep')).toMatchObject({ detail: 'Upkeep covered 60%', fix: 'staff' });
+    // No cash still points at the patch; nobody to mail it to means there is nothing to do.
+    Object.assign(p, { health: 40 });
+    s.cash = 0;
+    expect(cause(s, p, 'bugs').fix).toBe('patch');
+    p.boxed.installed = 0;
+    cover(s, {});
+    expect(cause(s, p, 'bugs').fix).toBeNull();
+  });
+
+  it('reads today\'s assignments, so sending enough people settles a cause before the week turns', () => {
+    const { s, p } = company();
+    cover(s, { support: 0.8 });
+    s.ops.supportShortfall = 0.2;
+    const helper = addStaff(s, 'support', 'senior', { assignment: { type: 'idle', targetId: null } });
+    expect(cause(s, p, 'support')).toMatchObject({ detail: 'Support covers 80% of tickets', fix: 'staff' });
+    expect(cause(s, p, 'support').helpers.map((h) => h.staffId)).toEqual([helper.id]);
+    expect(dispatch(s, { type: 'assign', staffId: helper.id, assignment: { type: 'support', targetId: null } }).ok).toBe(true);
+    expect(keys(s, p)).not.toContain('support');
+
+    const sick = company({ health: 30 });
+    cover(sick.s, { upkeep: 0.5 });
+    sick.s.ops.maintenanceShortfall = 0.5;
+    const eng = addStaff(sick.s, 'engineer', 'senior', { assignment: { type: 'idle', targetId: null } });
+    expect(cause(sick.s, sick.p, 'upkeep').fix).toBe('staff');
+    eng.assignment = { type: 'maintenance', targetId: null };
+    expect(cause(sick.s, sick.p, 'upkeep')).toMatchObject({ fix: null, helpers: [] });
+  });
+
   it('keeps last week\'s order until a cause is 20% bigger than the one above it', () => {
     const { s, p } = company({ novelty: 2 });
-    s.ops.supportShortfall = 0.5;
+    cover(s, { support: 0.5 });
     const natural = keys(s, p);
     expect(natural).toHaveLength(2);
     // Whichever is second, find a support level that puts it just ahead of the other.
-    const worthOrder = (shortfall, order) => { s.ops.supportShortfall = shortfall; p.causeOrder = order; return keys(s, p); };
+    const worthOrder = (shortfall, order) => { cover(s, { support: 1 - shortfall }); p.causeOrder = order; return keys(s, p); };
     let tie = 0;
     for (let x = 0.01; x <= 1; x += 0.01) if (worthOrder(x, [])[0] === 'support') { tie = x; break; }
     expect(tie).toBeGreaterThan(0);
@@ -231,8 +274,9 @@ describe('productCauses', () => {
 
 describe('who could help', () => {
   function team() {
-    const { s, p } = company({ health: 30 });
-    s.ops.maintenanceShortfall = 0.8;
+    // Enough customers that one more person never covers the whole need.
+    const { s, p } = company({ health: 30, customers: 1000000 });
+    cover(s, { upkeep: 0.2 });
     const eng = (name, hiredWeek, reliability, assignment, over = {}) => {
       const x = addStaff(s, 'engineer', 'mid', { name, hiredWeek, mood: 'ok', remote: false, assignment, traits: [], ...over });
       x.skills.reliability = reliability;
@@ -270,7 +314,7 @@ describe('who could help', () => {
 
   it('lists support helpers by the hours they would give, and shows no skill for them', () => {
     const { s, p } = company();
-    s.ops.supportShortfall = 0.6;
+    cover(s, { support: 0.4 });
     const at = (name, seniority, over = {}) => addStaff(s, 'support', seniority, { name, traits: [], speed: 1, remote: false, assignment: idle, ...over });
     at('Jo One', 'junior', { hiredWeek: 1 });
     const senior = at('Sue Two', 'senior', { hiredWeek: 5 });
@@ -291,6 +335,18 @@ describe('who could help', () => {
     expect(helpers().map((h) => h.staffId)).toEqual([a.id, b.id]);
   });
 
+  it('leaves burnt-out people off, unless nobody else can do the job', () => {
+    const { eng, helpers } = team();
+    const spent = eng('Bea Spent', 1, 99, idle, { mood: 'burnout' });
+    eng('Bo Spent', 2, 99, idle, { mood: 'burnout' });
+    const tired = eng('Cy Coasting', 3, 40, idle, { mood: 'coasting' });
+    // One fit person is a list of one, and the burnt-out don't raise the bar they are held to.
+    expect(helpers().map((h) => h.staffId)).toEqual([tired.id]);
+    tired.mood = 'away';
+    expect(helpers().map((h) => h.staffId)).toContain(spent.id);
+    expect(helpers()).toHaveLength(2);
+  });
+
   it('says how much later a project would ship without them, and when it would stop', () => {
     const { s, eng, helpers } = team();
     const two = project(s, 'j2');
@@ -307,7 +363,7 @@ describe('who could help', () => {
     for (const bot of ['follower', 'trusting']) {
       const { s, p } = team();
       p.health = 20;
-      s.ops.supportShortfall = 0.9;
+      cover(s, { support: 0.1, upkeep: 0.2 });
       s.candidates = [];
       addStaff(s, 'designer', 'mid', { assignment: idle, founder: true });
       const alone = productCauses(s, p.id).filter((c) => c.fix === 'staff');

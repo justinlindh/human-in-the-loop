@@ -511,11 +511,14 @@ function takeOffers(s, noHelper = () => {}) {
   if (s.outage?.unrecoverable && !failing.includes(s.outage.productId)) failing.push(s.outage.productId);
   for (const productId of failing) {
     const fixable = productCauses(s, productId).filter((c) => c.fix);
-    const alone = fixable.filter((c) => c.fix === 'staff' && !c.helpers.length);
+    // A list of nothing but burnt-out people is as good as an empty one.
+    const spent = new Set(s.staff.filter((p) => p.mood === 'burnout').map((p) => p.id));
+    const alone = fixable.filter((c) => c.fix === 'staff' && c.helpers.every((h) => spent.has(h.staffId)));
     for (const c of alone) noHelper(CAUSE_JOBS[c.key], productId);
-    const cause = fixable.find((c) => !alone.includes(c));
+    const cause = fixable.find((c) => !alone.includes(c) && !(c.fix === 'patch' && patchQuote(s, s.products.find((p) => p.id === productId)).reason));
     if (cause?.fix === 'staff') dispatch(s, { type: 'assign', staffId: anyOf(s, `help:${productId}`, cause.helpers).staffId, assignment: { type: CAUSE_JOBS[cause.key], targetId: null } });
     else if (cause?.fix === 'update') dispatch(s, { type: 'startProject', kind: 'update', productId });
+    else if (cause?.fix === 'patch') dispatch(s, { type: 'mailPatch', productId });
     else if (cause?.fix === 'consultants') dispatch(s, { type: 'callConsultants' });
   }
   for (const p of present(s).filter((x) => x.assignment.type === 'idle')) {

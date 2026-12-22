@@ -2,10 +2,10 @@
 import { B } from './balance.js';
 import { registerSystem } from './registry.js';
 import { liveProducts, findProduct } from './projects.js';
-import { boxDemand, churnRate, competition, joinRate, marketSize, productAppeal, salesForce, supportHours, targetCustomers, uptimeAt } from './products.js';
+import { boxDemand, churnRate, competition, joinRate, maintenanceNeed, marketSize, productAppeal, salesForce, shortOf, supportHours, supportLoad, targetCustomers, uptimeAt } from './products.js';
 import { installedCustomers } from './boxed.js';
 import { perk } from './bonus.js';
-import { projectRates, weeksToShip } from './work.js';
+import { planWork, projectRates, weeksToShip } from './work.js';
 import { offered } from './advisors.js';
 import { responding } from './responders.js';
 import { CATEGORIES } from '../data/categories.js';
@@ -53,8 +53,17 @@ function stockCause(state, p) {
     detail: next ? `${count(next.units)} copies arrive in ${weeks(Math.max(1, next.dueWeek - state.week))}` : '0 copies on the shelf' };
 }
 
+// The company with its support and upkeep shortfalls worked out from today's assignments. The saved ones are last
+// week's, and someone the player has just sent counts at once. A shortfall that rounds to 0% is none.
+function today(state) {
+  const short = (have, need) => { const x = shortOf(have, need); return x < 0.005 ? 0 : x; };
+  const support = supportLoad(state);
+  return { ...state, ops: { ...state.ops, supportShortfall: short(support.have, support.need), maintenanceShortfall: short(planWork(state).maintenance, maintenanceNeed(state)) } };
+}
+
 // Every cause worth B.causes.minShare or more of the product's steady revenue, with what putting it right would
 // add. Each is measured with everything else left as it is, and as if an outage were over and the shelf stocked.
+// state is the company as today() has it.
 function measured(state, product) {
   const p = { ...product, uptime: uptimeAt(state, product.health) };
   const force = salesForce(state);
@@ -69,15 +78,24 @@ function measured(state, product) {
   };
   const against = (over) => steadyRevenue(state, p, force, { ...rivals, ...over }) - base;
 
-  // Lost health is shared between what is draining it now: missing upkeep and a migration past its date.
   const { maintenanceShortfall, supportShortfall } = state.ops;
-  const overdue = p.migrationDueWeek !== null && p.migrationDueWeek !== undefined && state.week > p.migrationDueWeek ? state.week - p.migrationDueWeek : 0;
   const upkeepDrain = B.healthDecay * Math.max(0, 1 + perk(state, 'healthDecay')) * maintenanceShortfall;
-  const drain = upkeepDrain + (overdue ? B.missedMigrationHealth : 0);
+  const upkeepFix = maintenanceShortfall > 0 ? 'staff' : null;
   const sick = p.health < p.baseHealth ? better({ uptime: uptimeAt(state, p.baseHealth) }) : 0;
-  const upkeepPart = drain > 0 ? upkeepDrain / drain : 1;
-  add('upkeep', 'Upkeep', p.boxed ? `Health ${Math.round(p.health)}` : `Uptime ${Math.round(100 * p.uptime)}%`, maintenanceShortfall > 0 ? 'staff' : null, sick * upkeepPart);
-  add('migration', 'Missed migration', `${weeks(overdue)} overdue`, underWay(state, p, 'migration') ? null : 'migrate', sick * (1 - upkeepPart));
+  if (p.boxed) {
+    // Copies already sold never mend by themselves: a patch does that, and upkeep only slows the wear. Thin upkeep
+    // is measured by the wear it brings on a freshly patched product, so it stays listed after a patch.
+    add('bugs', 'Bugs in the copies sold', `Health ${Math.round(p.health)}`, p.boxed.installed > 0 ? 'patch' : null, sick);
+    const worn = better({ uptime: uptimeAt(state, Math.max(0, p.baseHealth - upkeepDrain * B.causes.wearWeeks)) });
+    add('upkeep', 'Upkeep is thin', `Upkeep covered ${Math.round(100 * (1 - maintenanceShortfall))}%`, upkeepFix, better({ uptime: uptimeAt(state, p.baseHealth) }) - worn);
+  } else {
+    // Lost health is shared between what is draining it now: missing upkeep and a migration past its date.
+    const overdue = p.migrationDueWeek !== null && p.migrationDueWeek !== undefined && state.week > p.migrationDueWeek ? state.week - p.migrationDueWeek : 0;
+    const drain = upkeepDrain + (overdue ? B.missedMigrationHealth : 0);
+    const upkeepPart = drain > 0 ? upkeepDrain / drain : 1;
+    add('upkeep', 'Upkeep', `Uptime ${Math.round(100 * p.uptime)}%`, upkeepFix, sick * upkeepPart);
+    add('migration', 'Missed migration', `${weeks(overdue)} overdue`, underWay(state, p, 'migration') ? null : 'migrate', sick * (1 - upkeepPart));
+  }
 
   if (supportShortfall > 0) {
     const answered = { ...state, ops: { ...state.ops, supportShortfall: 0 } };
@@ -92,7 +110,7 @@ function measured(state, product) {
   add('copies', 'Copycats', `${clones} ${clones === 1 ? 'copycat' : 'copycats'} in its market`, update, against({ clones: 0 }));
   // Rivals count as bigger only beside this product at its best, so its own faults are never blamed on them.
   const best = productAppeal(state, { ...p, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: p.model && trustedModel(state, p) });
-  const holds =100 * installedCustomers(p) / marketSize(state, p.category);
+  const holds = 100 *installedCustomers(p) / marketSize(state, p.category);
   add('rivals', 'Bigger rivals', `Holds ${holds < 10 ? holds.toFixed(1) : Math.round(holds)}% of its market`, update, against({ incumbent: Math.min(rivals.incumbent, best) }));
   if (p.model) {
     const model = MODELS[p.model];
@@ -127,6 +145,7 @@ function settled(found, order) {
   return out;
 }
 
+// state is the company as today() has it.
 function ranked(state, p) {
   const urgent = [outageCause(state, p), stockCause(state, p)].filter(Boolean);
   return [...urgent, ...settled(measured(state, p), p.causeOrder ?? [])].slice(0, B.causes.shown);
@@ -149,10 +168,13 @@ const tied = (p) => (p.assignment.type === 'idle' ? 0 : p.assignment.type === 'p
 function helpersFor(state, type) {
   const skill = SKILL[type];
   const present = state.staff.filter((p) => p.mood !== 'away');
-  const bar = middle(present.map((p) => worthAt(state, p, skill)));
-  const able = present
+  const bar = middle(present.filter((p) => p.mood !== 'burnout').map((p) => worthAt(state, p, skill)));
+  const could = present
     .filter((p) => p.assignment.type !== type && offered(p, type) && (type !== 'maintenance' || (p.role === 'engineer' && !responding(state, p.id))))
     .sort((a, b) => tied(a) - tied(b) || a.hiredWeek - b.hiredWeek);
+  // Burnt-out people are offered only when nobody else can do the job.
+  const fit = could.filter((p) => p.mood !== 'burnout');
+  const able = fit.length ? fit : could;
   const skilled = able.filter((p) => worthAt(state, p, skill) >= bar);
   const picked = new Set((skilled.length < 2 ? [...skilled, ...able] : skilled).filter((p, i, all) => all.indexOf(p) === i).slice(0, B.causes.helpers));
   const rates = projectRates(state);
@@ -174,12 +196,13 @@ function withoutThem(state, p, rates) {
 export function productCauses(state, productId) {
   const p = findProduct(state, productId);
   if (!p || p.killed) return [];
-  return ranked(state, p).map(({ worth, ...c }) => ({ ...c, helpers: c.fix === 'staff' ? helpersFor(state, CAUSE_JOBS[c.key]) : [] }));
+  return ranked(today(state), p).map(({ worth, ...c }) => ({ ...c, helpers: c.fix === 'staff' ? helpersFor(state, CAUSE_JOBS[c.key]) : [] }));
 }
 
 // Remembers each product's order, so causes of about the same size don't swap places every week.
 export function causesSystem({ state }) {
-  for (const p of liveProducts(state)) p.causeOrder = ranked(state, p).map((c) => c.key);
+  const now = today(state);
+  for (const p of liveProducts(state)) p.causeOrder = ranked(now, p).map((c) => c.key);
 }
 
 registerSystem('causes', causesSystem, 97);
