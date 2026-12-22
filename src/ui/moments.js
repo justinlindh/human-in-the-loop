@@ -93,7 +93,8 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   function update() {
     syncSpotlight();
     for (let n = 0; spot && getSpeed() >= TOP_SPEED && n < 32; n++) {
-      if (spot.key === autoSkipped) break;
+      // The office move is only its camera swoop, short enough to play at any speed.
+      if (spot.key === autoSkipped || spot.kind === 'office_move') break;
       autoSkipped = spot.key;
       const line = spot.caption || momentCaption(spot.kind);
       getRenderer()?.endSpotlight?.();

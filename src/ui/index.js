@@ -49,6 +49,7 @@ import { featUnlock } from './packs.js';
 import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
 import { createMomentCaptions } from './moments.js';
+import { createSwoopFade } from './swoop.js';
 import { retireOptions } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
@@ -327,6 +328,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d) });
   decisionOpen = () => popups.open;
   const gameover = createGameOver({ layer, controls, sfx, act });
+  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver));
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
   const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone) });
   watchFullscreen(layer);
@@ -471,6 +473,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     hud.update(state);
     gameover.update(state);
     popups.update(state, { holdLaunch: holdForMoment() });
+    swoopFade.update();
     next?.update(state);
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);
