@@ -166,7 +166,7 @@ export function generateStaff(state, { role, seniority }) {
     assignment: { type: ROLES[role].defaultAssignment, targetId: null },
     mood: 'ok', burnoutWeeks: 0, sabbaticalWeeksLeft: 0,
     salary: 0, hiredWeek: state.week, founder: false, deskId: null, remote: false, call: null, strain: 0,
-    path: null, pathPending: seniority === 'senior' && state.unlocks?.paths !== undefined, legend: false, record: emptyRecord(), growth: [],
+    path: null, pathPending: seniority === 'senior' && state.unlocks?.paths !== undefined, legend: false, record: emptyRecord(), growth: [], trainedWeek: null,
     appearance: {
       skin: int(r, 0, 5), hair: int(r, 0, 7), hairColor: pick(r, HAIR), shirt: pick(r, SHIRTS),
       pants: pick(r, PANTS), accessory: pick(r, ACCESSORIES), build: int(r, 0, 2),
@@ -355,6 +355,17 @@ registerAction('assign', (ctx, { staffId, assignment }) => {
   return reason ? { ok: false, reason } : { ok: true };
 });
 
+// Why someone can't train now, in the words `train` refuses with, or null. Without a program it checks only
+// the person: away, or still inside the B.trainingGapWeeks wait that any program starts.
+export function trainReason(state, staffId, program = null) {
+  const p = findStaff(state, staffId);
+  if (!p) return 'No such staff member';
+  if (p.mood === 'away') return 'They are away';
+  const left = (p.trainedWeek ?? -Infinity) + B.trainingGapWeeks - state.week;
+  if (left > 0) return `Trained recently. Can go again in ${left} ${left === 1 ? 'week' : 'weeks'}`;
+  return program && state.cash < TRAINING[program].cost ? 'Not enough cash' : null;
+}
+
 registerAction('train', (ctx, { staffId, program, focus }) => {
   const { state } = ctx;
   const p = findStaff(state, staffId);
@@ -362,8 +373,9 @@ registerAction('train', (ctx, { staffId, program, focus }) => {
   const t = TRAINING[program];
   if (!t) return { ok: false, reason: 'Unknown program' };
   if (t.skill > 0 && !STATS.includes(focus)) return { ok: false, reason: 'Pick a skill to focus' };
-  if (p.mood === 'away') return { ok: false, reason: 'They are away' };
-  if (state.cash < t.cost) return { ok: false, reason: 'Not enough cash' };
+  const reason = trainReason(state, staffId, program);
+  if (reason) return { ok: false, reason };
+  p.trainedWeek = state.week;
   state.cash -= t.cost;
   const gain = t.xp * staffMods(p).xp;
   p.xp += gain;
