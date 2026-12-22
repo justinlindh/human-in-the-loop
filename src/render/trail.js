@@ -98,6 +98,7 @@ export function createTrail(pivot, at, kind, out) {
   let set = false, yaw = 0, y = 0, vy = 0, settling = SETTLE;
   const w = Math.PI * 2 * SWAY.hz, wy = Math.PI * 2 * TURN.hz;
   function reset() { set = false; out.set(0, 0, 0, 0); }
+  reset();
   return {
     reset,
     update(dt) {

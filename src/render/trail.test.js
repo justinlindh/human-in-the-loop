@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import * as THREE from 'three';
+import { bakedMaterial } from './bake.js';
 import { createTrail, hairTrail, SCARF_TRAIL, setTrailing, trailed, TRAIL_GLSL } from './trail.js';
 
 const DT = 1 / 60;
@@ -82,6 +83,15 @@ describe('trailing hair and scarves', () => {
     const w = walker('hair', [0, -0.05, -0.12], false);
     for (const o of w.go(0.45, 0, 1.4, { spin: 5, vy: -1 })) expect(o.length()).toBe(0);
     expect(w.go(0.5, 0, 1.4).at(-1).length()).toBeGreaterThan(0.05);
+  });
+
+  it('starts at rest, and stays there when trailing was never wanted', () => {
+    // A bare Vector4 has a w of 1, which here is a whole radian of twist.
+    for (const { value } of bakedMaterial().userData.trail) expect(value.toArray()).toEqual([0, 0, 0, 0]);
+    setTrailing(() => false);
+    const w = walker('hair', undefined, false);
+    expect(w.out.length()).toBe(0);
+    expect(w.go(0.5, 0, 1.4).every((o) => o.length() === 0)).toBe(true);
   });
 
   it('is off, and at rest, when trailing is not wanted', () => {
