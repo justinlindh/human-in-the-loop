@@ -484,6 +484,7 @@ const bootFailed = (e) => {
 // ?speedtest opens the speed test in place of the game.
 if (params.has('speedtest')) import('./dev/speedtest.js').then((m) => m.runSpeedTest()).catch(bootFailed);
 else {
-  registerPwa();
+  // The speed test's frames start no offline download: it would run while they are timed.
+  if (!params.has('speedframe')) registerPwa();
   boot().catch(bootFailed);
 }
