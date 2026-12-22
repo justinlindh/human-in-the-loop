@@ -54,7 +54,7 @@ heavy_pids() {
     [[ "$found" == *" $ppid "* ]] || echo "$p"
   done
 }
-age() { local s="$1"; if [ "$s" -ge 3600 ]; then echo "$((s / 3600))h$((s % 3600 / 60))m"; elif [ "$s" -ge 60 ]; then echo "$((s / 60))m$((s % 60))s"; else echo "${s}s"; fi; }
+age() { local s="${1:-0}"; if [ "$s" -ge 3600 ]; then echo "$((s / 3600))h$((s % 3600 / 60))m"; elif [ "$s" -ge 60 ]; then echo "$((s / 60))m$((s % 60))s"; else echo "${s}s"; fi; }
 # describe <pid>: the checkout it runs in and its command.
 describe() {
   local args cmd="" i=2 cwd
