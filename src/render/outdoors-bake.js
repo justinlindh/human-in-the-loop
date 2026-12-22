@@ -420,7 +420,8 @@ export function createSunMap() {
     const depth = new THREE.DepthTexture(n, n, THREE.UnsignedShortType);
     depth.compareFunction = THREE.LessEqualCompare;
     depth.minFilter = depth.magFilter = THREE.LinearFilter;
-    return new THREE.WebGLRenderTarget(n, n, { depthTexture: depth, generateMipmaps: false });
+    // Only the depth is read, so the colour that has to come with it is one byte a texel.
+    return new THREE.WebGLRenderTarget(n, n, { depthTexture: depth, generateMipmaps: false, format: THREE.RedFormat });
   }
   function resize(n, count) {
     if (n === size && count === maps.length) return;
