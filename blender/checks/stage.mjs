@@ -360,7 +360,7 @@ const SPECS = {
   // off the face's line; looking away from it is 60 and more.
   'visitor.test': { moment: 'visitor', beat: 'test', role: 'visitor', rules: [
     share('atScreen', 'face within 45 deg of the screen', (x) => x.targetAngle <= 45, 0.8),
-    visibleRule,
+    share('visible', 'body >= 60% unblocked (seated behind a desk)', (x) => x.visible >= 0.6, 0.9),
   ] },
   'visitor.explain': { moment: 'visitor', beat: 'explain', role: 'founder', rules: [
     share('atScreen', 'face within 45 deg of the screen in front of the visitor', (x) => x.targetAngle <= 45, 0.8),

@@ -1,0 +1,205 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { makeTemp } from '../../scripts/tools/tmp.mjs';
+
+const TOOL = resolve(__dirname, '../../scripts/tools/cleanup.mjs');
+let root, repo, cache, gh, sleeper;
+
+const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const at = (name) => join(root, name);
+const branches = () => git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n');
+const age = (path, days) => { const t = new Date(Date.now() - days * 86400e3); utimesSync(path, t, t); };
+const file = (path, bytes, days) => { mkdirSync(join(path, '..'), { recursive: true }); writeFileSync(path, Buffer.alloc(bytes, 1)); age(path, days); };
+const worktree = (name, branch) => {
+  git(repo, 'worktree', 'add', '-q', '-b', branch, at(name), 'main');
+  git(repo, 'push', '-q', 'origin', branch);
+  return at(name);
+};
+const run = (...args) => spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', ...args], { encoding: 'utf8', env: { ...process.env, GH: gh } });
+
+beforeEach(() => {
+  root = makeTemp('cleanup-test-');
+  repo = at('game');
+  cache = at('cache');
+  gh = at('gh');
+  writeFileSync(gh, '#!/bin/sh\necho \'[{"headRefName":"topic/open-pr"}]\'\n');
+  chmodSync(gh, 0o755);
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', at('origin.git')]);
+  execFileSync('git', ['clone', '-q', at('origin.git'), repo], { stdio: 'ignore' });
+  git(repo, 'config', 'user.email', 't@example.com');
+  git(repo, 'config', 'user.name', 't');
+  git(repo, 'config', 'commit.gpgsign', 'false');
+  mkdirSync(join(repo, 'scripts/hooks/claude'), { recursive: true });
+  writeFileSync(join(repo, 'scripts/hooks/claude/lanes.txt'), '# lanes\nart src/render/\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-qm', 'base');
+  git(repo, 'push', '-q', 'origin', 'HEAD:main');
+  mkdirSync(join(cache, 'tmp'), { recursive: true });
+});
+
+afterEach(() => {
+  sleeper?.kill('SIGKILL');
+  sleeper = null;
+  rmSync(root, { recursive: true, force: true });
+});
+
+// One of everything that must survive, and one of everything that may go.
+function scene() {
+  const done = worktree('done', 'topic/done');
+  const loose = worktree('loose', 'topic/loose');
+  writeFileSync(join(loose, 'scripts/hooks/claude/lanes.txt'), 'edited\n');
+  const untracked = worktree('untracked', 'topic/untracked');
+  writeFileSync(join(untracked, 'new-file'), 'x');
+  const unpushed = worktree('unpushed', 'topic/unpushed');
+  writeFileSync(join(unpushed, 'work'), 'x');
+  git(unpushed, 'add', 'work');
+  git(unpushed, 'commit', '-qm', 'work');
+  const open = worktree('open', 'topic/open-pr');
+  const lane = worktree('game-art', 'art/topic');
+  const lab = worktree('game-artlab-x', 'topic/lab');
+  const busy = worktree('busy', 'topic/busy');
+  sleeper = spawn('sleep', ['600'], { cwd: busy, stdio: 'ignore' });
+  git(repo, 'branch', 'topic/merged');
+  git(repo, 'branch', 'lab/idea');
+  const finished = join(cache, 'tmp', 'finished');
+  file(join(finished, 'run.log'), 10, 2);
+  age(finished, 2);
+  const held = join(cache, 'tmp', 'held');
+  execFileSync('git', ['clone', '-q', at('origin.git'), join(held, 'clone')], { stdio: 'ignore' });
+  writeFileSync(join(held, 'clone', 'edit'), 'x');
+  const foreign = join(cache, 'tmp', 'foreign');
+  execFileSync('git', ['init', '-q', foreign]);
+  return { done, loose, untracked, unpushed, open, lane, lab, busy, finished, held, foreign };
+}
+
+describe('cleanup', () => {
+  it('only lists without --apply', () => {
+    const s = scene();
+    const r = run();
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain(`would remove ${s.done}`);
+    expect(r.stdout).toContain('would remove topic/merged');
+    expect(r.stdout).toContain(`would remove ${s.finished}`);
+    for (const path of Object.values(s)) expect(existsSync(path), path).toBe(true);
+    expect(branches()).toContain('topic/merged');
+  });
+
+  it('removes what is safe and keeps loose edits, unpushed commits, work in use and protected checkouts', () => {
+    const s = scene();
+    const r = run('--apply');
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    for (const path of [s.done, s.finished]) expect(existsSync(path), path).toBe(false);
+    for (const path of [s.loose, s.untracked, s.unpushed, s.open, s.lane, s.lab, s.busy, s.held, s.foreign]) expect(existsSync(path), `${path}\n${r.stdout}`).toBe(true);
+    const left = branches();
+    expect(left).not.toContain('topic/merged');
+    for (const b of ['lab/idea', 'topic/loose', 'topic/unpushed', 'topic/open-pr', 'art/topic']) expect(left).toContain(b);
+    expect(r.stdout).toContain(`kept ${s.loose}: 1 loose edit(s)`);
+    expect(r.stdout).toContain(`kept ${s.unpushed}: 1 commit(s) not on GitHub`);
+    expect(r.stdout).toContain(`kept ${s.busy}: in use`);
+  });
+
+  it('keeps what is newer than the age limit', () => {
+    const s = scene();
+    const r = run('--apply', '--days', '14', '--scratch-hours', '96');
+    expect(r.status, r.stderr).toBe(0);
+    expect(existsSync(s.done)).toBe(true);
+    expect(existsSync(s.finished)).toBe(true);
+    expect(branches()).toContain('topic/merged');
+  });
+
+  it('trims the oldest large cache entries, never a clone, a recent one or a small record', () => {
+    const old = join(cache, 'gates', 'old'), newer = join(cache, 'gates', 'newer'), recent = join(cache, 'gates', 'recent');
+    for (const [dir, days] of [[old, 9], [newer, 5], [recent, 0]]) { file(join(dir, 'log'), 2e6, days); age(dir, days); }
+    const clone = join(cache, 'main-guard', 'clone', 'pack');
+    file(clone, 2e6, 30);
+    const record = join(cache, 'clip', 'a.pass');
+    file(record, 10, 30);
+    const r = run('--apply', '--cache-gb', '0.005');
+    expect(r.status, r.stderr).toBe(0);
+    expect(existsSync(old)).toBe(false);
+    for (const path of [newer, recent, clone, record]) expect(existsSync(path), `${path}\n${r.stdout}`).toBe(true);
+  });
+
+  it('removes nothing when the open PRs cannot be listed', () => {
+    const s = scene();
+    writeFileSync(gh, '#!/bin/sh\nexit 1\n');
+    const r = run('--apply');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('cannot prove anything safe');
+    for (const path of Object.values(s)) expect(existsSync(path), path).toBe(true);
+    expect(branches()).toContain('topic/merged');
+  });
+
+  it('keeps a worktree git refuses to remove, with its branch and the scratch entry holding it', () => {
+    execFileSync('git', ['init', '-q', '-b', 'main', at('sub')]);
+    git(at('sub'), '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'sub');
+    git(repo, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', at('sub'), 'sub');
+    git(repo, 'commit', '-qm', 'submodule');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    const outside = worktree('refused', 'topic/refused');
+    const inScratch = worktree(join('cache', 'tmp', 'job', 'wt'), 'topic/job');
+    // A submodule checked out and then dropped leaves its repository under the worktree's git directory,
+    // which is enough for git to refuse the removal while the tree itself holds no second checkout.
+    for (const dir of [outside, inScratch]) {
+      git(dir, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
+      git(dir, 'submodule', '--quiet', 'deinit', '-f', 'sub');
+    }
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(1);
+    expect(r.stdout).toContain('FAILED to remove');
+    for (const dir of [outside, inScratch]) expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(true);
+    for (const b of ['topic/refused', 'topic/job']) expect(branches()).toContain(b);
+  });
+
+  it('keeps a worktree holding another checkout with work in an ignored folder', () => {
+    writeFileSync(join(repo, '.gitignore'), '.vite/\n');
+    git(repo, 'add', '.gitignore');
+    git(repo, 'commit', '-qm', 'ignore');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    const holder = worktree('holder', 'topic/holder');
+    const nested = join(holder, '.vite', 'perf-refs', 'abc');
+    git(repo, 'worktree', 'add', '-q', '--detach', nested, 'main');
+    writeFileSync(join(nested, 'work'), 'x');
+    const scratchHolder = join(cache, 'tmp', 'clone');
+    execFileSync('git', ['clone', '-q', at('origin.git'), scratchHolder], { stdio: 'ignore' });
+    execFileSync('git', ['init', '-q', join(scratchHolder, '.vite', 'mine')]);
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    for (const dir of [holder, nested, scratchHolder]) expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(true);
+    expect(r.stdout).toContain(`holds another checkout, ${nested}`);
+  });
+
+  it('says how many ignored paths go with a worktree', () => {
+    writeFileSync(join(repo, '.gitignore'), 'shots/\n');
+    git(repo, 'add', '.gitignore');
+    git(repo, 'commit', '-qm', 'ignore');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    const done = worktree('done', 'topic/done');
+    file(join(done, 'shots', 'a.png'), 10, 0);
+    expect(run().stdout).toContain(`would remove ${done} (topic/done, 1 ignored path(s) go with it)`);
+  });
+
+  it("treats every checkout named for a lane as the lane's", () => {
+    const more = worktree('game-art-outdoors', 'art/outdoors');
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    expect(existsSync(more)).toBe(true);
+  });
+
+  it('refuses a blank number', () => {
+    const s = scene();
+    for (const value of ['', ' ']) {
+      const r = run('--apply', '--days', value);
+      expect(r.status, r.stdout).toBe(2);
+    }
+    expect(existsSync(s.done)).toBe(true);
+  });
+
+  it('refuses a bad argument', () => {
+    const r = run('--aply');
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('usage:');
+  });
+});

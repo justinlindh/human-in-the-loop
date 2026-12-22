@@ -7,7 +7,7 @@ import { postmortemSeverity } from '../../src/sim/incidents.js';
 import { moonshotSystem } from '../../src/sim/moonshot.js';
 import { promptChance } from '../../src/sim/prompts.js';
 import { processScheduled } from '../../src/sim/effects.js';
-import { STRUCTURAL_KEYS, structural, founderCall } from '../../src/sim/value.js';
+import { STRUCTURAL_KEYS, structural, founderCall, LEAST_BAD } from '../../src/sim/value.js';
 import { carefulChoice } from '../../src/sim/events.js';
 import { defaultChoiceOf } from '../../src/sim/asks.js';
 import { mailSystem, deliversAsMail } from '../../src/sim/mail.js';
@@ -124,6 +124,7 @@ describe('askRates: fewer events and staff prompts come up', () => {
   it('structural effects: automation, models, policies, the NOC, pivots, people, exits, long modifiers and big cash', () => {
     const s = company();
     s.cash = 100000;
+    s.products[0].mrr = 200000;
     for (const k of STRUCTURAL_KEYS) expect(structural(s, { [k]: 1 }), k).toBe(true);
     for (const k of ['setAutomation', 'automationBump', 'migrateOff', 'modelBoost', 'workPolicy', 'nocMode', 'pivot', 'resign',
       'efficiencyCuts', 'candidates', 'aiInterview', 'win', 'openOffer', 'mission', 'purpose', 'moonshot']) expect(STRUCTURAL_KEYS, k).toContain(k);
@@ -159,7 +160,7 @@ describe('askRates: fewer events and staff prompts come up', () => {
     expect(founderCall(s, { effects: { teamMeaning: 1 } }, null)).toBe(false);
   });
 
-  it('the office never makes a founder call on any quiet-eligible random event, unless every choice is one and it is the default', () => {
+  it('the office never makes a founder call on any quiet-eligible random event, unless every choice is one and it is the default or the least bad', () => {
     const states = [100000, 2e6].map((cash) => { const s = company(); s.cash = cash; return s; });
     const eligible = Object.values(EVENTS).filter((ev) => ev.random && ev.choices && !ev.quiet && !ev.noExpire && !ev.scripted && cardChance(states[0], ev) < 1);
     expect(eligible.length).toBeGreaterThan(20);
@@ -170,7 +171,7 @@ describe('askRates: fewer events and staff prompts come up', () => {
         const open = ev.choices.map((c, i) => i);
         const pick = carefulChoice(s, ev, open, subjectId);
         const anySafe = open.some((i) => !founderCall(s, ev.choices[i], subjectId));
-        if (founderCall(s, ev.choices[pick], subjectId) && (anySafe || pick !== defaultChoiceOf(ev))) wrong.push(`${ev.id}#${pick}`);
+        if (founderCall(s, ev.choices[pick], subjectId) && (anySafe || (pick !== defaultChoiceOf(ev) && founderCall(s, ev.choices[pick], subjectId, LEAST_BAD)))) wrong.push(`${ev.id}#${pick}`);
       }
     }
     expect(wrong).toEqual([]);
@@ -253,7 +254,7 @@ describe('askRates: fewer events and staff prompts come up', () => {
 });
 
 describe('quietEvents: small events play out without a card', () => {
-  const QUIET = ['ai_summit', 'ai_summit_hackathon', 'ai_summit_panel', 'conference_expo', 'four_day_week_review', 'incident_postmortem', 'music_night_genre', 'pet_mishap', 'ping_pong', 'printer_jam'];
+  const QUIET = ['ai_summit', 'ai_summit_hackathon', 'ai_summit_panel', 'conference_expo', 'incident_postmortem', 'music_night_genre', 'pet_mishap', 'ping_pong', 'printer_jam'];
 
   it('on, the first moonshot check-in asks and later ones keep going quietly', () => {
     B.pacing.quietEvents = true;

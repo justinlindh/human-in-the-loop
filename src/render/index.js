@@ -8,9 +8,9 @@ import { createPost } from './post.js';
 import { createFly } from './fly.js';
 import { createFirstPerson } from './firstperson.js';
 import { setRingsShown, setFaceMorphs } from './character.js';
-import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard } from './debug.js';
+import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard } from './debug.js';
 import { setGlowScale, mat } from './materials.js';
-import { loadModels, hasModel, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
+import { loadModels, hasModel, useLightKit, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
 import { setRigEnabled } from './rig.js';
 import { createScreens } from './screens.js';
 import { createOffice } from './office.js';
@@ -22,6 +22,7 @@ import { isSoftwareRenderer } from '../quality.js';
 import { createProbe } from './probe.js';
 import { createLabels } from './labels.js';
 import { createFx } from './fx.js';
+import { createLoops } from './loops.js';
 import { createStaffSync } from './sync.js';
 import { reseed, reset as resetRand } from './rand.js';
 import { createBuild } from './build.js';
@@ -67,7 +68,7 @@ const DEBUG_VIEWS = {
   kit: { '1': buildKitBoard },
   props: { '1': buildPropLineup },
   items: { '1': buildItemLineup },
-  chars: { '1': buildCharLineup, '2': buildCharTurnaround, '3': buildWardrobeLineup, '4': buildWardrobeLineup, '5': buildFaceBoard },
+  chars: { '1': buildCharLineup, '2': buildCharTurnaround, '3': buildWardrobeLineup, '4': buildWardrobeLineup, '5': buildFaceBoard, '6': buildCastBoard },
   icons: { objects: (g) => buildIconBoard(g, labelsElRef) },
 };
 
@@ -81,6 +82,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   resetRand();
   labelsElRef = labelsEl;
   let q = ['low', 'medium', 'high'].includes(quality) ? quality : 'high';
+  useLightKit(q === 'low');
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -132,6 +134,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   scene.add(labelLayer);
   const floating = createLabels(labelLayer);
   const fx = createFx({ scene, overlayEl: labelsEl });
+  const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
+  const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);
   let ready = false;
   let currentWardrobe = null;
   const portraits = createPortraits({ ready: () => ready, lowQuality: () => q === 'low', wardrobe: () => currentWardrobe });
@@ -401,6 +405,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     },
     // Warm plates under these placed ids (adjacency preview); null clears.
     highlightItems(ids) { build?.highlightItems(ids); },
+    // The yellow loop on the floor round these staff ids (loops.js), replacing the last set; [] or null
+    // clears. It follows them, and someone out of sight has none until they are back.
+    setLoops(ids) { loops.set(ids); },
+    get loops() { return { ids: loops.ids, drawn: loops.drawn }; },
     // The ghost's anchor tile and rotation, plus whether the validator accepted it.
     get buildTarget() { return build?.target ?? null; },
     // Why an item would get no games (perks.playHint): { placedId } for a placed one, or the build
@@ -507,6 +515,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const wash = washT ? RED_WASH.k * Math.min(1, washT * 2) * (1 - RED_WASH.pulse * (0.5 + 0.5 * Math.cos(washT * RED_WASH.hz * Math.PI * 2))) : 0;
       lighting.setAlarm(Math.max(fx.alarmLevel, wash));
       fx.setWash(wash * RED_WASH.edge);
+      const { w: viewW, h: viewH } = size();
+      loops.update(dt, { floorOf: standingAt, wpp: cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / viewH : 0, ratio: renderer.getPixelRatio(), viewW });
       scene.updateMatrixWorld();
       // Skipping the draw is exact only while post keeps no state between frames (golden checks this).
       // Hidden for the draw only: walkers read root.visible in the next update.
@@ -523,6 +533,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       perf.frames++;
     },
     dispose() {
+      loops.dispose();
       staff?.officeGrowth.dispose();
       rig.dispose();
       post.dispose();

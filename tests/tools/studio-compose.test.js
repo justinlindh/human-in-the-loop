@@ -291,9 +291,9 @@ describe('the sweep\'s collision rows on a composed scene', () => {
   it('give the same person-against-furniture rows as the engine, within 5 mm', async () => {
     const r = await run('overlap');
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout).toMatch(/match {2}ada\|c1\|torso\|pal_wood_honey/);
-    expect(r.stdout).toMatch(/match {2}ada\|c1\|head\|pal_wood_honey/);
-    expect(r.stdout).toContain('6 of 6 pairs match within 0.005 m');
+    expect(r.stdout).toMatch(/match {2}ada\|c1\|torso\|pal_cardboard/);
+    expect(r.stdout).toMatch(/match {2}ada\|c1\|head\|pal_paper_sheet/);
+    expect(r.stdout).toContain('5 of 5 pairs match within 0.005 m');
   }, 260000);
 
   it('runs a grid of positions round an item and finds no pair the engine misses (plant: every pair matches)', async () => {
