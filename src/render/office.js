@@ -1109,12 +1109,25 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     return { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed };
   }
 
+  // Takes out all the furniture at once, ahead of a setPlaced for another company: its items reuse the
+  // same ids, and would otherwise slide over from where the last company had them.
+  let cleared = false;
+  function clearPlaced() {
+    dropBatch();
+    for (const { obj } of [...placed.values(), ...dying]) obj.removeFromParent();
+    placed.clear();
+    dying.length = 0;
+    eraQueue = [];
+    cleared = true;
+  }
+
   // Mirrors office.placed. New items pop in, moved items slide, removed items shrink away.
   function setPlaced(list = []) {
     if (!cur) return [];
     const seen = new Set();
     const changed = [];
-    let dirty = false;
+    let dirty = cleared;
+    cleared = false;
     for (const p of list) {
       if (!p) continue;
       seen.add(p.id);
@@ -1585,7 +1598,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
 
   return {
     sightBlockers,
-    setStage, setPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    setStage, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     get placed() { return placed; },

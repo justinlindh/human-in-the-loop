@@ -610,6 +610,8 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
   }
 
   function reset() {
+    balloons?.obj.removeFromParent();
+    frame?.removeFromParent();
     balloons = null;
     frame = null;
     setPictureLight(null);

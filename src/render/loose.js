@@ -250,8 +250,11 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
     moved = false;
   }
 
+  // Sweeps up everything lying about.
+  function clear() { while (live.length) drop(live[0]); }
+
   return {
-    ready, toss, shove, burst, update, heightAt, world, live, group,
+    ready, toss, shove, burst, update, clear, heightAt, world, live, group,
     get solid() { return solid; },
     get rev() { return rev; },       // goes up when the furniture that was measured changes
     // The office things can lie in now: it changes with a move, and there is none on Low.

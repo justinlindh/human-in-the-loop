@@ -176,6 +176,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let lastStage = -1;
   let firstSync = true;
   let lastState = null;
+  let company = null;          // the state object of the company on show
   const ledMats = {
     green: glow('led_green', 4), dim: glow('led_green', 0.5, 'dim'), amber: glow('led_amber', 4),
     red: glow('led_red', 5), redDim: glow('led_red', 1.2, 'dim'),
@@ -639,7 +640,31 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     }
   }
 
+  // Ends every scene under way: a new office, or another company's.
+  function dropScenes() {
+    later.length = 0;
+    momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); spotlights.clear();
+  }
+  // Another company's state: staff, pet and desk ids start again from the same few in every game, so
+  // nothing kept by id belongs to it. Everyone goes at once, and the next sync puts its people in place.
+  function forgetCompany() {
+    if (standup) endStandup();
+    dropScenes();
+    interview.reset();
+    loose?.clear();
+    for (const r of [...recs.values(), ...leavers]) disposeRec(r);
+    recs.clear();
+    leavers.length = 0;
+    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ]) kept.clear();
+    growthCast = []; partyCast = []; partyBanner = false; lastParty = -1e9; companyUntil = 0;
+    outageSeen = false; hub = null; misreadUntil = -Infinity;
+    if (growthGlow) growthGlow.visible = false;
+    firstSync = true;
+  }
+
   function sync(state) {
+    // The sim changes one state object in place for as long as a game lasts.
+    if (state !== company) { if (company) forgetCompany(); company = state; }
     lastState = state;
     if (!state?.pendingDecision) releaseFaces(['decision', 'emergency']);
     if (!state?.gameOver) releaseFaces(['won', 'lost']);
@@ -690,7 +715,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.staff = s;
       r.char.setWardrobe(wardrobeEra(state));
     }
-    if (stageChanged) { for (const r of recs.values()) r.seat = null; later.length = 0; momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); spotlights.clear(); }
+    if (stageChanged) { for (const r of recs.values()) r.seat = null; dropScenes(); }
     assignSeats(list, state);
 
     const roleIndex = { oversight: 0, hard: 0, security: 0 };
