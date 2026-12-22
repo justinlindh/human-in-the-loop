@@ -4,11 +4,11 @@
 // (the golden images), for machines without a GPU (the GitHub runners set HITL_GL=software), and
 // for runs that stand in for a weak device. A run that asked for the GPU and got software GL fails
 // instead of quietly taking minutes of CPU.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isSoftwareRenderer } from '../../src/quality.js';
 import { logTiming } from './timing.js';
 import { trackRun } from './timing.js';
@@ -27,8 +27,68 @@ export function glMode({ argv = process.argv, env = process.env, fallback = env.
   return fallback;
 }
 
+// 'igpu' is the processor's built-in AMD or Intel graphics, standing for an ordinary computer. It
+// draws through Mesa's EGL, so it needs that driver's vendor file and the card's own render node.
+const MESA_EGL = '/usr/share/glvnd/egl_vendor.d/50_mesa.json';
+
+export function findIgpu(sys = '/sys/class/drm') {
+  for (const node of readdirSync(sys).filter((n) => n.startsWith('renderD')).sort()) {
+    const vendor = readFileSync(join(sys, node, 'device/vendor'), 'utf8').trim();
+    if (vendor === '0x1002' || vendor === '0x8086') {
+      return { node: `/dev/dri/${node}`, pci: basename(realpathSync(join(sys, node, 'device'))) };
+    }
+  }
+  throw new Error('igpu: no AMD or Intel render node on this machine');
+}
+
 export function glArgs(mode) {
+  if (mode === 'igpu') return ['--use-angle=gl-egl', '--use-gl=angle', '--ignore-gpu-blocklist', '--enable-gpu', `--render-node-override=${findIgpu().node}`];
   return mode === 'software' ? SOFTWARE_GL_ARGS : GPU_GL_ARGS;
+}
+
+// Two runs on the built-in chip spoil each other's timings, so each holds igpu.lock while its browser
+// is up, waiting for the one before. A tool that draws there without this lock shows up as the chip
+// being busy, and the run is refused. Resolves to the function that lets the lock go.
+const IGPU_BUSY_MAX = 30; // percent; a desktop's own drawing stays under it
+
+export async function holdIgpu({
+  dir = process.env.HITL_LOCK_DIR || join(homedir(), '.cache/hitl-ci'),
+  busyFile = join('/sys/class/drm', basename(findIgpu().node), 'device/gpu_busy_percent'),
+  say = (line) => console.error(line),
+} = {}) {
+  mkdirSync(dir, { recursive: true });
+  const p = spawn('flock', [join(dir, 'igpu.lock'), 'sh', '-c', 'echo locked; read _'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const release = () => { p.stdin.end(); };
+  const slow = setTimeout(() => say('igpu: waiting for another run to finish with the built-in graphics'), 1000);
+  try {
+    await new Promise((ok, fail) => {
+      p.stdout.once('data', ok);
+      p.once('error', fail);
+      p.once('exit', (code) => fail(new Error(`igpu: flock exited ${code}`)));
+    });
+  } finally {
+    clearTimeout(slow);
+  }
+  // Only the AMD driver publishes how busy the chip is.
+  if (existsSync(busyFile)) {
+    const samples = [];
+    for (let i = 0; i < 5; i++) {
+      samples.push(Number(readFileSync(busyFile, 'utf8')));
+      await new Promise((ok) => setTimeout(ok, 200));
+    }
+    const busy = samples.sort((a, b) => a - b)[2];
+    if (busy > IGPU_BUSY_MAX) {
+      release();
+      throw new Error(`igpu: the built-in graphics is ${busy}% busy with something that does not hold igpu.lock; try again when it is done`);
+    }
+  }
+  return release;
+}
+
+// The environment a browser in `mode` starts with, or undefined to inherit this process's.
+export function glEnv(mode, env = process.env) {
+  if (mode !== 'igpu') return undefined;
+  return { ...env, __EGL_VENDOR_LIBRARY_FILENAMES: MESA_EGL, DRI_PRIME: `pci-${findIgpu().pci.replace(/[:.]/g, '_')}` };
 }
 
 // The WebGL2 renderer string a browser reports, or null without WebGL2.
@@ -48,6 +108,7 @@ export async function rendererOf(browser) {
 
 // Whether a renderer string satisfies a mode: the GPU needs a hardware renderer.
 export function rendererMatches(mode, renderer) {
+  if (mode === 'igpu') return typeof renderer === 'string' && /\b(amd|radeon|intel)\b/i.test(renderer) && !isSoftwareRenderer(renderer);
   if (mode !== 'gpu') return true;
   return typeof renderer === 'string' && renderer !== '' && !isSoftwareRenderer(renderer);
 }
@@ -75,13 +136,23 @@ async function withBrowserTmp(launch) {
 // team's timing log (scripts/lib/timing.js).
 export async function launchChromium(chromium, { mode = glMode(), label = 'browser', args = [], ...opts } = {}) {
   trackRun(basename(process.argv[1] ?? label).replace(/\.m?js$/, ''), { gl: mode, args: process.argv.slice(2).join(' ').slice(0, 120) });
-  const browser = await withBrowserTmp(() => chromium.launch({ ...opts, args: [...glArgs(mode), ...args] }));
+  const release = mode === 'igpu' ? await holdIgpu() : null;
+  const env = glEnv(mode);
+  let browser;
+  try {
+    browser = await withBrowserTmp(() => chromium.launch({ ...opts, ...(env && { env: { ...env, TMPDIR: process.env.TMPDIR } }), args: [...glArgs(mode), ...args] }));
+  } catch (e) {
+    release?.();
+    throw e;
+  }
+  if (release) browser.on('disconnected', release);
   const renderer = await rendererOf(browser);
   console.log(`${label}: GL ${mode} (${renderer ?? 'no WebGL2'})`);
   watchWebglLoss(browser, { label, mode });
   if (!rendererMatches(mode, renderer)) {
     await browser.close();
-    throw new Error(`${label}: asked for the GPU but got ${renderer ?? 'no WebGL2'}; set HITL_GL=software to run on SwiftShader`);
+    throw new Error(mode === 'igpu' ? `${label}: asked for the built-in GPU but got ${renderer ?? 'no WebGL2'}`
+      : `${label}: asked for the GPU but got ${renderer ?? 'no WebGL2'}; set HITL_GL=software to run on SwiftShader`);
   }
   return { browser, renderer, mode };
 }

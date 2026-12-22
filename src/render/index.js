@@ -22,6 +22,7 @@ import { isSoftwareRenderer } from '../quality.js';
 import { createProbe } from './probe.js';
 import { createLabels } from './labels.js';
 import { createFx } from './fx.js';
+import { createLoops } from './loops.js';
 import { createStaffSync } from './sync.js';
 import { reseed, reset as resetRand } from './rand.js';
 import { createBuild } from './build.js';
@@ -132,6 +133,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   scene.add(labelLayer);
   const floating = createLabels(labelLayer);
   const fx = createFx({ scene, overlayEl: labelsEl });
+  const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
+  const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);
   let ready = false;
   let currentWardrobe = null;
   const portraits = createPortraits({ ready: () => ready, lowQuality: () => q === 'low', wardrobe: () => currentWardrobe });
@@ -147,7 +150,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   } else {
     office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low' });
     props = createProps(office, screens);
-    surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting, renderer });
+    surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
@@ -401,6 +404,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     },
     // Warm plates under these placed ids (adjacency preview); null clears.
     highlightItems(ids) { build?.highlightItems(ids); },
+    // The yellow loop on the floor round these staff ids (loops.js), replacing the last set; [] or null
+    // clears. It follows them, and someone out of sight has none until they are back.
+    setLoops(ids) { loops.set(ids); },
+    get loops() { return { ids: loops.ids, drawn: loops.drawn }; },
     // The ghost's anchor tile and rotation, plus whether the validator accepted it.
     get buildTarget() { return build?.target ?? null; },
     // Why an item would get no games (perks.playHint): { placedId } for a placed one, or the build
@@ -507,12 +514,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const wash = washT ? RED_WASH.k * Math.min(1, washT * 2) * (1 - RED_WASH.pulse * (0.5 + 0.5 * Math.cos(washT * RED_WASH.hz * Math.PI * 2))) : 0;
       lighting.setAlarm(Math.max(fx.alarmLevel, wash));
       fx.setWash(wash * RED_WASH.edge);
+      const { w: viewW, h: viewH } = size();
+      loops.update(dt, { floorOf: standingAt, wpp: cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / viewH : 0, ratio: renderer.getPixelRatio(), viewW });
       scene.updateMatrixWorld();
       // Skipping the draw is exact only while post keeps no state between frames (golden checks this).
       // Hidden for the draw only: walkers read root.visible in the next update.
       const near = inside ? fp.tooClose() : [];
       for (const c of near) c.root.visible = false;
-      if (draw) post.render(dt);
+      if (draw) { surroundings?.draw(renderer); post.render(dt); }
       for (const c of near) c.root.visible = true;
       labels.render(scene, cam);
       const ls = labels.getSize();
@@ -523,6 +532,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       perf.frames++;
     },
     dispose() {
+      loops.dispose();
       staff?.officeGrowth.dispose();
       rig.dispose();
       post.dispose();

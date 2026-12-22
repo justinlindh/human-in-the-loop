@@ -64,6 +64,8 @@ export const PALETTE = {
   gold: '#e3b04b',
   mug: '#f1ebe0',
   coffee: '#5a3a2a',
+  turn: '#ffc145',        // the interface kit's "your turn" yellow and its hairline (loops.js)
+  turn_line: '#6b4306',
 
   // Nature
   leaf: '#5ea35a',

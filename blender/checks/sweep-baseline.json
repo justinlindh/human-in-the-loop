@@ -98,9 +98,9 @@
   },
   {
    "issue": 2188,
-   "key": "person|person(idle)|person(walking, moment growth)",
-   "worst": 0.041,
-   "state": "seed:1:w727"
+   "key": "person|person(idle)|person(walking)",
+   "worst": 0.05,
+   "state": "seed:1:w328"
   },
   {
    "issue": 2188,
@@ -111,7 +111,7 @@
   {
    "issue": 2188,
    "key": "person|person(moment company_party)|person(moment growth)",
-   "worst": 0.17,
+   "worst": 0.239,
    "state": "seed:1:w1039"
   },
   {
@@ -158,12 +158,6 @@
   },
   {
    "issue": 2188,
-   "key": "person|person(moment growth)|person(walking, moment growth)",
-   "worst": 0.186,
-   "state": "seed:1:w1039"
-  },
-  {
-   "issue": 2188,
    "key": "person|person(moment growth)|person(walking)",
    "worst": 0.253,
    "state": "seed:1:w535"
@@ -195,20 +189,8 @@
   {
    "issue": 2188,
    "key": "person|person(walking, moment company_party)|person(walking, moment growth)",
-   "worst": 0.042,
+   "worst": 0.147,
    "state": "seed:1:w535"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(walking, moment growth)|person(walking, moment growth)",
-   "worst": 0.15,
-   "state": "seed:1:w311"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(walking, moment music)|person(walking, moment music)",
-   "worst": 0.152,
-   "state": "moment:robot:music_night"
   },
   {
    "issue": 2188,

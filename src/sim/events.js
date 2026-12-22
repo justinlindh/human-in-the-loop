@@ -23,7 +23,8 @@ import { openEventPrompt, promptSlotFree } from './prompts.js';
 import { deliversAsMail, mailSlotFree, openEventMail, mailEventNotice } from './mail.js';
 import { preinternetChoiceReason } from './boxed.js';
 import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency } from './asks.js';
-import { sensibleValue, founderCall } from './value.js';
+import { sensibleValue, founderCall, LEAST_BAD } from './value.js';
+import { cashWarning } from './needs.js';
 import { periodAllows, periodText } from '../data/period-content.js';
 import { packAllows } from './packs.js';
 
@@ -441,18 +442,20 @@ registerSystem('restage', restageSystem, 99);
 registerSystem('moment-talk', momentTalkSystem, 100);
 
 // What the office does with an event nobody saw: of the open choices that are not the founder's call, the one
-// a careful player values most. When every choice is the founder's call, it takes the ask default.
+// a careful player values most. When every choice is the founder's call and the tray warns about cash, a rolled event
+// is judged again without that warning and without counting money coming in (LEAST_BAD), so a short company
+// still avoids the bill it can avoid. With nothing left, it takes the ask default, as an event marked `quiet` does.
 export function carefulChoice(state, ev, open, subjectId = null) {
-  const safe = open.filter((i) => !founderCall(state, ev.choices[i], subjectId));
+  let safe = open.filter((i) => !founderCall(state, ev.choices[i], subjectId));
+  if (!safe.length && !ev.quiet && cashWarning(state)) safe = open.filter((i) => !founderCall(state, ev.choices[i], subjectId, LEAST_BAD));
   if (!safe.length) return defaultChoiceOf(ev);
   return safe.reduce((a, i) => (sensibleValue(state, ev.choices[i].effects) > sensibleValue(state, ev.choices[a].effects) ? i : a), safe[0]);
 }
 
 // A quiet event resolves itself, applied as a resolved card would apply it, with one Yak line saying what
-// happened. A gag or a postmortem (`quiet` in its data) takes its ask default, or with `quiet: 'pick'` a
-// choice of its own; a repeat on the same person takes the ask default too, unless that default is a founder's
-// call; anything else played quietly takes carefulChoice. A choice that leaves a cost or an Active effect also
-// says so in a toast.
+// happened. A gag or a postmortem (`quiet` in its data) and a repeat on the same person take the ask default,
+// unless that default is a founder's call; `quiet: 'pick'` takes a choice of its own; anything else takes
+// carefulChoice. A choice that leaves a cost or an Active effect also says so in a toast.
 function resolveQuietly(ctx, ev, subjectId, own = null) {
   const { state } = ctx;
   const open = ev.choices.map((c, i) => i).filter((i) => !choiceBlocker(state, ev.choices[i], subjectId));
@@ -461,7 +464,7 @@ function resolveQuietly(ctx, ev, subjectId, own = null) {
   noteSubject(state, ev.id, subjectId);
   const safeDefault = !founderCall(state, ev.choices[defaultChoiceOf(ev)] ?? {}, subjectId);
   const preferred = ev.quiet === 'pick' && !repeat ? pick(ctx.rng, open)
-    : ev.quiet || (repeat && safeDefault) ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
+    : (ev.quiet || repeat) && safeDefault ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
   const choice = open.includes(preferred) ? preferred : open[0];
   const c = ev.choices[choice];
   if (ev.marks) state.flags[ev.marks] = state.week;

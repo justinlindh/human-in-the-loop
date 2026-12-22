@@ -31,6 +31,9 @@ function punishes(fx) {
 }
 // The most a default may cost a careful player: a small one-off (meaning -5, brand -1, a few hundred dollars).
 const SMALL_COST = -1;
+// Defaults allowed to cost more, by event id. four_day_week_review: its other choice commits the company for
+// 52 weeks, a call the office never makes for the player.
+const COSTLIER = ['four_day_week_review'];
 
 describe('ask defaults are cautious', () => {
   // A mid-game company of eight, so a careful player values a hard problem as a team that size would.
@@ -48,7 +51,7 @@ describe('ask defaults are cautious', () => {
   });
 
   it('no default costs a careful player more than a small one-off', () => {
-    const bad = expirable.flatMap((ev) => defaultsOf(ev)
+    const bad = expirable.filter((ev) => !COSTLIER.includes(ev.id)).flatMap((ev) => defaultsOf(ev)
       .map(([via, i]) => [ev.id, via, i, Math.round(sensibleValue(s, ev.choices[i].effects) * 10) / 10])
       .filter((x) => x[3] < SMALL_COST));
     expect(bad).toEqual([]);

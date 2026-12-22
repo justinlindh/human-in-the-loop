@@ -102,27 +102,33 @@ describe('the sun map', () => {
 
   it('draws a moved sun over several frames, and shows it only when it is whole', () => {
     const { map, renderer, drawn, parts } = setup(20);
-    map.update(renderer, SUN[0]);
+    map.draw(renderer, SUN[0]);
     expect(drawn.map((d) => d.n)).toEqual([6]);
     const shown = OUT.uSunMap.value;
-    map.update(renderer, SUN[1]);
-    map.update(renderer, SUN[1]);
+    map.draw(renderer, SUN[1]);
+    map.draw(renderer, SUN[1]);
     expect(OUT.uSunMap.value).toBe(shown);
-    map.update(renderer, SUN[1]);
+    map.draw(renderer, SUN[1]);
     expect(drawn.map((d) => d.n)).toEqual([6, 2, 2, 2]);
     expect(OUT.uSunMap.value).not.toBe(shown);
     expect(OUT.uSunMap.value).toBe(drawn.at(-1).into.depthTexture);
-    map.update(renderer, SUN[1]);
+    map.draw(renderer, SUN[1]);
     expect(drawn).toHaveLength(4);
     parts[0].of.visible = false;            // a turned view: at once
-    map.update(renderer, SUN[1]);
+    map.draw(renderer, SUN[1]);
     expect(drawn.at(-1).n).toBe(5);
   });
 
-  it('draws it in one go when nothing limits it', () => {
+  it('draws it in one go when nothing limits it, or when it is asked for whole', () => {
     const { map, renderer, drawn } = setup();
-    for (const s of SUN) map.update(renderer, s);
+    for (const s of SUN) map.draw(renderer, s);
     expect(drawn.map((d) => d.n)).toEqual([6, 6]);
+    const some = setup(20);
+    some.map.draw(some.renderer, SUN[0]);
+    some.map.draw(some.renderer, SUN[1]);        // part way through one sun when another is wanted whole
+    some.map.draw(some.renderer, SUN[0], true);
+    expect(some.drawn.map((d) => d.n)).toEqual([6, 2, 6]);
+    expect(OUT.uSunMap.value).toBe(some.drawn.at(-1).into.depthTexture);
   });
 });
 
