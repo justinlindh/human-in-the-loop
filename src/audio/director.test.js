@@ -884,6 +884,15 @@ describe('training scene sounds', () => {
     expect(createDirector().training({ sound: 'held' }, 1)[0].duck).toBe('trainPause');
   });
 
+  it('keeps the closing sounds on Low, however fast the knocks before them came', () => {
+    const d = createDirector({ quality: 'low' });
+    d.training({ sound: 'held' }, 1);
+    for (const [i, sound] of ['stat', 'stat', 'biggest'].entries()) d.training({ sound, step: i + 1 }, 1.1 + i * 0.1);
+    expect(plays(d.training({ sound: 'chord' }, 1.35))).toEqual(['train.chord']);
+    expect(plays(d.training({ sound: 'breakthrough' }, 1.4))).toEqual(['train.breakthrough']);
+    expect(plays(d.training({ sound: 'idea' }, 1.45))).toEqual(['train.idea']);
+  });
+
   it('is heard through the scene\'s own focus', () => {
     const d = createDirector();
     d.moment({ key: 'printer_jam', phase: 'start', id: 'm1' }, 1);
