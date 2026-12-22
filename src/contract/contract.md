@@ -68,6 +68,7 @@ Staff = {
   // type: project|maintenance|oversight|mentor|hardProblem|support|sales|security|marketing|idle|sabbatical
   mood /*ok|coasting|burnout|away*/, burnoutWeeks, sabbaticalWeeksLeft,
   salary, hiredWeek, founder /*bool*/,
+  trainedWeek /*week they last started a training program, or null if never*/,
   path /*career path id or null*/, pathPending /*bool: promoted to senior, path not chosen yet*/, legend /*bool*/,
   record: { mentorWeeks, catches, hardProblemWeeks },   // counters for earned traits
   appearance: { skin /*0..5*/, hair /*0..7*/, hairColor /*hex*/, shirt /*hex*/, pants /*hex*/, accessory /*none|glasses|headphones|beanie|cap*/, build /*0..2*/ },
@@ -187,7 +188,7 @@ office: {
 // REMOVED: items[] (the fixed-slot shop list); shop items are now entries in office.placed.
 // gameOver.reason gains 'retired' (won: true, with retiredVia: 'ipo'|'acquired') and 'anniversary' (won: true; set at the end of week 1039, so state.week reads 1040); 'timeout' is gone.
 ```
-Seats: each Staff has `deskId` (the id of a placed desk, or null while they have no desk). A person keeps their desk until that desk is sold or they leave; only then is a free desk assigned (the lowest free desk in placed order). Moving a desk keeps its sitter. The renderer and adjacency `paid` read `deskId`; nobody else changes seat when one person leaves.
+Seats: each Staff has `deskId` (the id of a placed desk, or null while they have no desk). A person keeps their desk until that desk is sold or they leave; only then is a free desk assigned (the first free desk in placed order that faces the default camera, or the first free one when none does). Moving a desk keeps its sitter. The renderer and adjacency `paid` read `deskId`; nobody else changes seat when one person leaves.
 
 Grid: OFFICE_STAGES[stage].grid = { w, h }, .door = { x, y }, .blocked = [[x, y], ...]. Tile (0, 0) is the back corner where the two visible walls meet; x runs along the right-hand back wall, y along the left-hand back wall. Item footprints come from ITEMS[itemId].footprint = { w, h } before rotation (rot 1 and 3 swap w and h).
 
@@ -438,6 +439,18 @@ p.growth = [{ week, kind, detail }]   // newest last
 - Milestones ('promoted', 'trait', 'path', 'legend') are kept for good. 'level' and 'trained' entries are capped at `B.growthHistoryMax`, and the oldest of those drop off first.
 - Candidates start with `[]`. The history leaves with the person.
 - It draws no randomness. Old saves load a missing `growth` as `[]`.
+
+### How often someone can train (#2301)
+
+```js
+trainReason(state, staffId, program?) -> string | null   // pure export from src/sim/index.js: why this person can't train now, in the words `train` refuses with, or null
+```
+
+- One training per person every `B.trainingGapWeeks` weeks, counted from `trainedWeek`. The wait is shared by all three programs.
+- During the wait `train` refuses with 'Trained recently. Can go again in N weeks' ('1 week' for one).
+- Without `program`, `trainReason` leaves cash out, so UI can say whether the person is free to train before a program is picked.
+- The training card shows when someone can go next instead of hiding them, and its buttons are off with the reason beside them.
+- Saves without `trainedWeek` load with it null, so everyone in them can train at once.
 
 ## Advisors (#808)
 
@@ -767,8 +780,11 @@ An Agents-era hiring policy: an AI interviewer screens candidates. Cheaper and f
 Behind `B.pacing.askQueue`. With it off, decisions, Yak prompts and mail open as before. With it on, the sim proposes and the presentation layer decides when the player sees something.
 
 ```js
-state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref }]
+state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attackId, rush }]
   // kind: 'decision' | 'prompt' | 'letter'; priority: 'emergency' | 'normal' | 'low'
+  // attackId: string | null, the same on an attack's own card and on the rescue card ('outage_unfixable') for the outage it caused; null on every other ask,
+  //   the attack's postmortem included. An outage no attack caused gives its rescue card an id of its own
+  // rush: true on an ask that is useless if it comes late ('outage_unfixable'), else false
   // ref is sim-only (event id and subject, or mail template and context); ui and render read the other fields
 ```
 
@@ -776,7 +792,8 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref }]
 - Order: by priority (emergency, then normal, then low; emergencies are `incident` and `cyber` events unless marked `emergency: false` in their data (the postmortem is not one), plus any event or mail template marked `emergency: true`, which covers the cash-crisis `bridge_loan` and the legal `hearing_summons`; `app_store_rejection` is not one), and oldest first within a priority. Only the presentation layer opens an ask, one at a time.
 - `expiresWeek` is the created week plus `B.attention.staleWeeks` for normal and low asks, and null for emergencies. A candidate past it is dropped silently, with no default applied, when an ask is next presented: it no longer fits the game. Readers of `state.asks` ignore any ask past its `expiresWeek`.
 - Bots present the head after `B.attention.botGapWeeks`, and emergencies at once. With `B.pacing.askExpiry` on, a waiting non-emergency ask expires after `B.attention.botExpiryWeeks`. Balance runs never depend on the wall clock.
-- Saves without `asks` load with `asks: []`.
+- An emergency never expires, but one that no longer applies is dropped silently, with no default and no `askPresented`: `outage_unfixable` goes as soon as its outage ends or another product's takes its place, and at the next week's tick once someone on the team can fix it. If it was dropped unseen and the team can no longer fix that same outage, it is raised again.
+- Saves without `asks` load with `asks: []`. An ask saved without `attackId` or `rush` loads them as null and false.
 
 ### Actions: Attention queue
 
@@ -808,7 +825,7 @@ Behind `B.pacing.shownExpiry`. With it off, prompts and letters keep today's wee
 ```js
 { type: 'askQueued', askId, kind, priority }
 { type: 'askExpired', askId, kind }
-{ type: 'askPresented', askId, kind, priority, mailId, promptId }   // presentAsk opened it; mailId set for a letter, promptId for a prompt, both null for a decision (it is pendingDecision). ui brings a presented letter or prompt in front of the player
+{ type: 'askPresented', askId, kind, priority, mailId, promptId, attackId, rush }   // presentAsk opened it; mailId set for a letter, promptId for a prompt, both null for a decision (it is pendingDecision). ui brings a presented letter or prompt in front of the player
 { type: 'quietEvent', eventId, subjectId, choice, stage }          // behind B.pacing.quietEvents: an event resolved with no card; choice is the index applied, or null for an event with no choices; stage is the resolved { prop, anchor, x, y, staffId } or null. Render stages the prop and plays any moment ambiently (subject to momentCap); ui may show a bubble. One Yak line names what happened
 ```
 
@@ -829,7 +846,12 @@ state.droughtPending: boolean   // saves without it load false
 
 ### Emergency spacing (#2035)
 
-- The attention clock presents an emergency that follows another emergency only once `B.attention.emergencyGapShare` of the fast gap has passed since the earlier one was presented. Emergencies still go ahead of every other ask. Bots present emergencies at once, as before.
+- The attention clock presents an emergency that follows another emergency only once part of the fast gap has passed since the earlier one was presented: `B.attention.emergencyGapShare` of it at 1x, and all of it at 2x and faster. Emergencies still go ahead of every other ask. Bots present emergencies at once, as before.
+- **Follow-ups:** an ask opens `B.attention.followUpGap` seconds of running play after the last card closes, skipping the gap and the quiet run a normal ask needs, when either is true:
+  - its `attackId` is set and equals the `attackId` of the last ask presented. The two count as one interruption, and the gap to the next ask runs from the second of them;
+  - it is a `rush` ask, whatever was presented before it.
+- A follow-up still waits while a card or panel is open, like any ask.
+- A follow-up opens ahead of every other waiting ask, whatever their priority or age: one from the same attack first, then a `rush` ask. So a rescue card can open before its own attack's card, which then follows it.
 - The cyber attack roll skips any `cyber` event still inside its `cooldownWeeks`, so the same attack can't recur in a burst.
 
 ## Boxed economy (#2066)

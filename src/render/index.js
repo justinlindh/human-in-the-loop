@@ -4,12 +4,14 @@ import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { createSceneGraph } from './scene.js';
 import { createCameraRig } from './camera.js';
 import { createLighting, createBackdrop } from './lighting.js';
+import { createReflections } from './reflections.js';
+import { loadSurfaces } from './surfaces.js';
 import { createPost } from './post.js';
 import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
 import { createFly } from './fly.js';
 import { createFirstPerson } from './firstperson.js';
 import { setRingsShown, setFaceMorphs } from './character.js';
-import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard } from './debug.js';
+import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard, buildCrowdBoard } from './debug.js';
 import { setGlowScale, mat } from './materials.js';
 import { loadModels, hasModel, useLightKit, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
 import { setRigEnabled } from './rig.js';
@@ -70,7 +72,7 @@ const DEBUG_VIEWS = {
   kit: { '1': buildKitBoard },
   props: { '1': buildPropLineup },
   items: { '1': buildItemLineup },
-  chars: { '1': buildCharLineup, '2': buildCharTurnaround, '3': buildWardrobeLineup, '4': buildWardrobeLineup, '5': buildFaceBoard, '6': buildCastBoard },
+  chars: { '1': buildCharLineup, '2': buildCharTurnaround, '3': buildWardrobeLineup, '4': buildWardrobeLineup, '5': buildFaceBoard, '6': buildCastBoard, '7': buildCrowdBoard },
   icons: { objects: (g) => buildIconBoard(g, labelsElRef) },
 };
 
@@ -88,7 +90,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping;   // leaves palette colours as they are, and only rolls off the brightest
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -105,6 +107,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const { scene, office: debugRoot } = createSceneGraph();
   const rig = createCameraRig(canvas);
   const lighting = createLighting(scene, { shadowSize: q === 'low' ? 1024 : 2048 });
+  const reflections = createReflections(renderer, scene, lighting.env);
+  reflections.setQuality(q);
+  lighting.setQuality(q);
   const backdrop = createBackdrop();
   scene.background = backdrop.texture;
   lighting.env.listeners.add(backdrop.update);
@@ -149,7 +154,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   if (debugBuild) {
     const b = debugBuild(debugRoot);
     // The view builds when its models load; ready follows a tick later, once it has built.
-    Promise.all([loadModels(), rigLoaded]).then(() => Promise.resolve()).then(() => { ready = true; });
+    Promise.all([loadModels(), loadSurfaces(), rigLoaded]).then(() => Promise.resolve()).then(() => { ready = true; });
     rig.setBounds(b);
     lighting.fitShadow(b);
     lighting.setInteriorLights([{ x: -2, y: 2.4, z: -2 }, { x: 2, y: 2.4, z: 2 }]);
@@ -160,7 +165,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
-    Promise.all([loadModels(), rigLoaded]).then(() => { ready = true; });
+    Promise.all([loadModels(), loadSurfaces(), rigLoaded]).then(() => { ready = true; });
   }
   const applyDebugCamera = () => {
     if (params.get('zoom')) rig.setZoom(Number(params.get('zoom')));
@@ -358,6 +363,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       q = nq;
       applyQuality();
       post.setQuality(q);
+      reflections.setQuality(q);
+      lighting.setQuality(q);
       office?.setQuality();
       resize();
     },
