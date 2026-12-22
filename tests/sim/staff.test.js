@@ -181,6 +181,7 @@ describe('train', () => {
     expect(p.xp).toBe(TRAINING.workshop.xp * staffMods(p).xp);
     expect(res.events[0]).toMatchObject({ type: 'bubble', staffId: p.id, tone: 'good' });
     s.cash = 5;
+    p.trainedWeek = null;
     expectFail(expect, dispatch, s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' }, 'Not enough cash');
   });
 });
