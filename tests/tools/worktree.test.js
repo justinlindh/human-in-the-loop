@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { spawn, execFileSync } from 'node:child_process';
-import { rmSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, rmSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
 
@@ -141,6 +141,22 @@ describe('worktree.mjs', () => {
       expect([sleeping(inside), sleeping(outside)]).toEqual([0, 1]);
       expect(owner.exitCode ?? owner.signalCode).toBe(null);
     } finally { try { process.kill(-owner.pid, 'SIGKILL'); } catch { /* gone */ } }
+  });
+
+  // What a signalled `git worktree add` leaves: its checkout child, orphaned, writing into the tree, with the
+  // tree as its working directory and nowhere on its command line.
+  it.skipIf(!existsSync('/proc/self/cwd'))('the reaper ends an orphan that only works inside a listed tree', async () => {
+    const dir = join(tmp, 'hitl-wt-reap-orphan');
+    mkdirSync(join(dir, 'tree'), { recursive: true });
+    const n = sleepFor(6);
+    spawnSync('bash', ['-c', `cd "$TREE" && { setsid -f bash -c 'while :; do mkdir -p sub; touch sub/f; sleep 0.01; done; sleep ${n}' >/dev/null 2>&1; }`], { env: { ...process.env, TREE: join(dir, 'tree') } });
+    const writers = () => spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8' }).stdout.split('\n').filter((l) => l.includes(`sleep ${n}`)).length;
+    await expect.poll(writers).toBe(1);
+    const reaper = spawn(process.execPath, [REAPER], { stdio: ['pipe', 'ignore', 'inherit'], detached: true });
+    reaper.stdin.end(`${JSON.stringify({ tree: { repo, tmp: dir } })}\n`);
+    await new Promise((res) => reaper.on('close', res));
+    await expect.poll(writers).toBe(0);
+    expect(existsSync(dir)).toBe(false);
   });
 
   it('writes nothing to the system temp directory', () => {

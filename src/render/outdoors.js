@@ -127,7 +127,7 @@ export function buildOutdoors(lay, { parent, scene, root }) {
   let viewKey = '';
   function drawView(renderer, night, windows) {
     const key = `${Math.round(night * 12)}|${windows}`;
-    if (key === viewKey || !renderer) return;
+    if (key === viewKey) return;
     viewKey = key;
     const was = new Map(), show = (o, on) => { if (!was.has(o)) was.set(o, o.visible); o.visible = on; };
     for (const o of scene.children) if (o !== root && !o.isLight) show(o, false);
@@ -162,7 +162,8 @@ export function buildOutdoors(lay, { parent, scene, root }) {
     OUT.uGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * (0.95 + 0.85 * night));
   }
 
-  let time = 0, flock = -6, n = 0;
+  let time = 0, flock = -6, n = 0, undrawn = 0;
+  const now = { night: 0, windows: 1 };   // as of the last update
   const blob = (x, y, z, rx, rz, ry = 0) => { if (n < MOVER_BLOBS) blobs.setMatrixAt(n++, m4.makeRotationY(ry).scale(tmp.set(rx, 1, rz)).setPosition(x, y, z)); };
 
   // Passers-by walk their way from end to end and start again, growing in and out at its ends; a dog
@@ -205,11 +206,13 @@ export function buildOutdoors(lay, { parent, scene, root }) {
       const need = (1 << near[0][1]) | (near[0][0] > 0.985 ? 0 : 1 << near[1][1]);
       for (const o of sides) o.visible = all || (o.userData.mask & need) === need;
     },
-    update(dt, night, { lighting, renderer, yaw, windows = 1, vehicles = [] }) {
+    // Moves everything and submits nothing to the GPU: a frame can be updated and never drawn.
+    update(dt, night, { lighting, yaw, windows = 1, vehicles = [] }) {
       time += dt;
       OUT.uTime.value = time;
       light(lighting, night, windows);
-      sunMap.update(renderer, OUT.uSunDir.value);
+      Object.assign(now, { night, windows });
+      undrawn++;
       n = 0;
       for (const v of vehicles) { const k = v.scale.x; if (k > 0.05) blob(v.position.x, gy - ROAD + 0.016, v.position.z, (v.userData.len ?? 1.4) * 1.3 * k, 1.75 * k, v.rotation.y); }
       for (const p of people) stroll(p, dt);
@@ -217,7 +220,13 @@ export function buildOutdoors(lay, { parent, scene, root }) {
       blobs.visible = n > 0;
       blobs.instanceMatrix.needsUpdate = true;
       fly(dt, night, yaw);
-      drawView(renderer, night, windows);
+    },
+    // The sun's shadow and the windows' picture, before a frame that is drawn. After frames that
+    // weren't, the shadow catches up at once instead of over the next few.
+    draw(renderer) {
+      sunMap.draw(renderer, OUT.uSunDir.value, undrawn > 1);
+      undrawn = 0;
+      drawView(renderer, now.night, now.windows);
     },
     dispose() { parent.remove(group); view.dispose(); sunMap.clear(); blobs.dispose(); for (const g of owned) g.dispose(); },
   };

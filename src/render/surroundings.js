@@ -12,7 +12,7 @@ import { ROAD } from './outdoors-layout.js';
 // and outdoors.js. This file adds what the era puts in it (the billboard, a data centre, scooters,
 // bikes, drones), the clouds, and the traffic.
 //
-// createSurroundings({ parent, low, lighting, renderer }) -> { setStage(stage, L), setQuality(), setViewYaw(yaw), update(dt, env), windowView }
+// createSurroundings({ parent, low, lighting }) -> { setStage(stage, L), setQuality(), setViewYaw(yaw), update(dt, env), draw(renderer), windowView }
 //
 // The scenery shows each thing only in the turns where it stands clear of the office. An era piece
 // belongs to one side of the office (+x, -x, +z, -z) and shows while that side faces away from the
@@ -193,11 +193,10 @@ function advertTexture(era) {
   return texture;
 }
 
-export function createSurroundings({ parent, low = () => false, lighting = null, renderer = null }) {
+export function createSurroundings({ parent, low = () => false, lighting = null }) {
   const root = new THREE.Group();
   root.name = 'surroundings';
   parent.add(root);
-  const drawer = renderer?.getRenderTarget ? renderer : null;   // the studio engine's stand-in renderer has no targets to draw to
   let cur = null;          // { group, scenery, sides: { px, nx, pz, nz }, movers, clouds, ... }
   let viewYaw = Math.PI / 4, inside = false;
   let want = null;         // { stage, L } to show
@@ -530,8 +529,11 @@ export function createSurroundings({ parent, low = () => false, lighting = null,
     }
     // The Plateau's town keeps fewer lights on at night.
     const windows = era && ERA_STREET[era]?.quiet ? 0.3 : 1;
-    if (lighting) cur.scenery.update(dt, night, { lighting, renderer: drawer, yaw: viewYaw, windows, vehicles: cur.movers.filter((mv) => mv.car).map((mv) => mv.car) });
+    if (lighting) cur.scenery.update(dt, night, { lighting, yaw: viewYaw, windows, vehicles: cur.movers.filter((mv) => mv.car).map((mv) => mv.car) });
   }
+
+  // The scenery's own passes. Called only for a frame that is drawn; update never draws.
+  function draw(renderer) { if (lighting) cur?.scenery.draw(renderer); }
 
   // Checks: the standing things' floor rectangles and each moving car's rectangle right now.
   function exterior() {
@@ -543,5 +545,5 @@ export function createSurroundings({ parent, low = () => false, lighting = null,
     return { era, billboard: signEra ? eraBillboard(signEra)[0] : null, fascia: era === 'preinternet' ? cur.rentalFront : null, feet: cur.feet, cars, lanes };
   }
 
-  return { setStage, setEra, setThrowback, setQuality, setViewYaw, update, exterior, get group() { return root; }, get windowView() { return cur?.scenery.view ?? null; } };
+  return { setStage, setEra, setThrowback, setQuality, setViewYaw, update, draw, exterior, get group() { return root; }, get windowView() { return cur?.scenery.view ?? null; } };
 }

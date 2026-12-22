@@ -11,6 +11,7 @@ const uiMods = import.meta.glob('./ui/index.js');
 const audioMods = import.meta.glob('./audio/audio.js');
 const simMods = import.meta.glob('./sim/index.js');
 const saveMods = import.meta.glob('./save/save.js');
+const askMods = import.meta.glob('./sim/asks.js');
 
 const params = new URLSearchParams(location.search);
 const mockScenario = params.get('mock');
@@ -42,6 +43,8 @@ async function boot() {
     mockScenario ? null : loadOptional(simMods), mockScenario ? null : loadOptional(saveMods),
   ]);
   const realSim = !!simMod && !mockScenario;
+  // Loaded after the sim's entry point, so the sim's modules evaluate in their own order.
+  const askMod = realSim ? await loadOptional(askMods) : null;
 
   let sim;
   let playing = false;
@@ -103,7 +106,7 @@ async function boot() {
   // A tick's non-urgent events trickle out over the week instead of arriving in one frame.
   const pacer = createPacer();
   // The attention clock: when the sim's queued asks reach the player, and when staged moments may hold the clock.
-  const attention = createAttention(B.attention);
+  const attention = createAttention({ ...B.attention, needsAnswer: askMod?.needsAnswer });
   const askQueueOn = () => !!B.pacing?.askQueue;
   const dispatch = (action) => {
     const res = sim.dispatch(action);
