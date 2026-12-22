@@ -15,6 +15,24 @@ REPO="${TMP_CLEAN_REPO:-$(cd "$HERE/.." && pwd)}"
 # Untouched: nothing in it, at any depth, changed within the window.
 stale() { [ -z "$(find "$1" -mmin "-$MIN" -print -quit 2>/dev/null)" ]; }
 gone=0
+# Whether a checkout under an entry holds work that would be lost, printing which and why: loose
+# edits, a stash, commits no remote has, or one git cannot judge. A clone (its .git is a directory)
+# keeps its own branches and stash; a linked worktree's stay in the repository it belongs to.
+holds_work() { # <entry>
+  [ -d "$1" ] && [ ! -L "$1" ] || return 1
+  local mark dir status ahead
+  local -a refs
+  while IFS= read -r -d '' mark; do
+    dir="${mark%/.git}"
+    refs=(HEAD); [ -d "$mark" ] && refs+=(--branches)
+    status="$(git -C "$dir" status --porcelain 2>/dev/null)" || { echo "$dir: git cannot read it"; return 0; }
+    [ -z "$status" ] || { echo "$dir: loose edits"; return 0; }
+    [ ! -d "$mark" ] || [ -z "$(git -C "$dir" stash list 2>/dev/null)" ] || { echo "$dir: stashed work"; return 0; }
+    ahead="$(git -C "$dir" rev-list --count "${refs[@]}" --not --remotes 2>/dev/null)" || { echo "$dir: git cannot read its history"; return 0; }
+    [ "$ahead" = 0 ] || { echo "$dir: $ahead commit(s) on no remote"; return 0; }
+  done < <(find "$1" -maxdepth 7 -name node_modules -prune -o -name .git -print0 2>/dev/null)
+  return 1
+}
 drop() { # <dir>
   if [ $dry = 1 ]; then echo "would remove $1"; else rm -rf -- "$1"; echo "removed $1"; fi
   gone=$((gone + 1))
@@ -36,7 +54,9 @@ if [ -d "$DISK" ]; then
   for d in "$DISK"/* "$DISK"/.[!.]*; do
     [ -e "$d" ] || continue
     [ -O "$d" ] || continue
-    stale "$d" && drop "$d"
+    stale "$d" || continue
+    if work="$(holds_work "$d")"; then echo "kept $work"; continue; fi
+    drop "$d"
   done
 fi
 [ $dry = 1 ] || git -C "$REPO" worktree prune 2>/dev/null || true

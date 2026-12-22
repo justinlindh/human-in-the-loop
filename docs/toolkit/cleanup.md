@@ -2,7 +2,7 @@
 tool: `node scripts/tools/cleanup.mjs [--apply] [--days 14] [--scratch-hours 24] [--cache-gb 3]` (the hitl-cleanup timer, weekly)
 section: ci
 who: all
-covers: scripts/tools/cleanup.mjs tests/tools/cleanup.test.js
+covers: scripts/tools/cleanup.mjs tests/tools/cleanup.test.js scripts/systemd/hitl-cleanup.service scripts/systemd/hitl-cleanup.timer
 ---
 Lists this project's abandoned worktrees, merged local branches, scratch left by finished jobs and old cache entries; only `--apply` removes anything. Without it, it is safe to run at any time. The report is printed and kept under `~/.cache/hitl-ci/cleanup/`, and names what it kept and why.
 
@@ -12,3 +12,4 @@ Lists this project's abandoned worktrees, merged local branches, scratch left by
 - **Caches**: while logs, reports and rebuildable entries total more than `--cache-gb`, the oldest of at least 1 MB go. Clones, state files, anything changed in the last day or open in a process, and the newest event index stay.
 
 If origin cannot be fetched or `gh` cannot list the open PRs, nothing is removed and `--apply` exits 1. A bad argument exits 2.
+The timer (`scripts/systemd/install.sh` installs it; `journalctl --user -u hitl-cleanup` shows each run) only lists.
