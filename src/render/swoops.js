@@ -47,6 +47,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (kind === 'office_move') { getOffice()?.dropNow(); staff?.spotlights.end(key); key = null; }
     // The printer's own zoom is under the swoop; whoever pressed wants the view they had before it.
     if (skipped) staff?.giveViewBack();
+    if (kind === 'training') { rules.scenePlayed(); staff?.training.filmed(skipped); }
   }
 
   function beforeMove() {
@@ -73,23 +74,35 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     return swoop.play('office_move', keys, { beats: [{ t: MOVE[length].land, amp: THUMP }] });
   }
 
-  // The printer in plain sight, and whoever has the bat, and nothing within a hand's breadth of the lens.
-  function smashSight({ c, bat }) {
+  // clear(p, q, extra): nothing in the office stands between two points, or within `extra` metres past q.
+  function sight() {
     const { targets, drawn } = getOffice().sightBlockers({ shell: true });
     const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3();
-    const clear = (p, q, extra = 0) => {
+    return (p, q, extra = 0) => {
       from.set(...p);
       way.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
       ray.far = way.length() + extra;
       ray.set(from, way.normalize());
       return !ray.intersectObjects(targets, true).some((h) => h.object.isMesh && drawn(h.object));
     };
+  }
+  // The printer in plain sight, and whoever has the bat, and nothing within a hand's breadth of the lens.
+  function smashSight({ c, bat }) {
+    const clear = sight();
     return (p) => clear([c.x, 0.45, c.z], p, 0.25) && clear([bat.x, 0.75, bat.z], p, 0.1)
       && [0, 1, 2, 3].every((i) => clear(p, [p[0] + Math.sin(i * 1.571) * 0.2, p[1] + 0.05, p[2] + Math.cos(i * 1.571) * 0.2]));
   }
   // The printer asks when its camera should leave: first with `plan`, for how long a swoop it gets
   // ('full', 'short' or null), and then, when that one starts, for the swoop itself.
-  setSwoopAsk((kind, { plan = false, length: size, c, bat, hits = [] }) => {
+  // A training scene brings its own shot (`keys`); with `plan` it only asks whether the camera is
+  // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see.
+  setSwoopAsk((kind, { plan = false, length: size, c, bat, hits = [], keys: given, ended = false } = {}) => {
+    if (kind === 'sight') return sight();
+    if (kind === 'training') {
+      if (ended) return swoop.kind === 'training' ? swoop.cancel() : false;
+      if (!free() || !rules.sceneReady()) return null;
+      return plan || swoop.play('training', given) || null;
+    }
     if (kind !== 'printer_jam') return null;
     if (plan) return rules.want(kind);
     if (!free()) return null;

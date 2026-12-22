@@ -396,6 +396,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     },
     // Checks: the swoop playing now, if any (its debug), and cancel(), what a press does.
     get swoop() { return swoops; },
+    // Checks: someone back from training (training.js), its debug.
+    get training() { return staff?.training ?? null; },
     get flying() { return fly.active ? { t: +fly.t.toFixed(2), warnings: fly.warnings.slice() } : null; },
     setRig(on) { setRigEnabled(on); },
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).

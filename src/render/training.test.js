@@ -1,0 +1,114 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+// Someone sent on a course through the real game rules, from the wave to the last number, on the
+// studio engine: the whole renderer, in a process of its own.
+const ROOT = resolve(__dirname, '../..');
+function play() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const transform = (file, src) => (file.endsWith('/render/sync.js') ? src.replace('const recs = new Map();', 'const recs = globalThis.__recs = new Map();') : src);
+  const { createGame, dispatch, tick } = await at('src/sim/index.js');
+  const S = createGame({ seed: 7 });
+  S.cash = 1e6;
+  const { R, clock } = await createRuntime({ state: S, quality: process.env.QUALITY ?? 'medium', transform });
+  const heard = [];
+  for (const n of ['hitl:training', 'hitl:trainingCard', 'hitl:swoop']) window.addEventListener(n, (e) => heard.push({ n: n.slice(5), ...e.detail, landed: e.detail.landed?.staffId, others: e.detail.others?.length }));
+  const seen = {};
+  const rec = (id) => globalThis.__recs.get(id);
+  let holds = 0;
+  // One game week is seven seconds of play; the clock stands still while a scene holds it.
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.advance(1 / 30); const s = R.spotlight(); if (s?.holds) holds++; else if (s) seen.unheld = (seen.unheld ?? 0) + 1; note?.(i); } };
+  const next = () => { const ev = tick(S) ?? []; if (S.pendingDecision) dispatch(S, { type: 'resolveDecision', choice: 0 }); R.handleEvents(ev, S); return ev; };
+  run(3);
+  const who = S.staff[0].id, out = { who };
+  const sent = dispatch(S, { type: 'train', staffId: who, program: 'course' });
+  out.sent = sent.ok ?? sent;
+  R.handleEvents(sent.events ?? [], S);
+  out.anims = [];
+  let hiddenAt = null;
+  run(16, (i) => { const r = rec(who), a = r.char.anim; if (out.anims.at(-1) !== a) out.anims.push(a); if (r.hidden && hiddenAt == null) hiddenAt = i / 30; });
+  out.hiddenAt = hiddenAt;
+  let landed = null;
+  for (let w = 0; w < 5 && !landed; w++) { landed = next().find((e) => e.type === 'trainingLanded'); if (!landed) run(7); }
+  out.landed = landed;
+  const beats = [];
+  run(26, () => { const d = R.training.debug, k = d && d.size + ':' + d.phase; if (k && beats.at(-1) !== k) beats.push(k); if (d?.beats) out.beats = d.beats; });
+  out.phases = beats;
+  out.heard = heard.splice(0);
+  out.holdSeconds = +(holds / 30).toFixed(1);
+  out.after = { anim: rec(who).char.anim, hidden: rec(who).hidden, temp: rec(who).temp?.moment ?? null };
+  // The small one: someone else back soon after, and a press during a full one.
+  const land = (e) => { R.handleEvents([{ ...landed, ...e }], S); };
+  S.week++;
+  const other = S.staff[1].id;
+  holds = 0;
+  land({ staffId: other, first: false });
+  run(14);
+  out.small = heard.splice(0);
+  out.smallHeld = holds;
+  S.week++;
+  run(70);
+  land({ staffId: who, first: true });
+  run(14, () => { const d = R.training.debug; if (d?.phase === 'scene' && d.size === 'full' && d.t > 2.4 && !seen.pressed) { seen.pressed = true; R.swoop.cancel(); } });
+  out.pressed = !!seen.pressed;
+  out.cut = heard.splice(0);
+  out.cutAfter = { debug: R.training.debug, spot: R.spotlight()?.kind ?? null };
+  console.log('RESULT ' + JSON.stringify(out));
+  process.exit(0);
+`;
+}
+
+let out;
+beforeAll(() => {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', play()], { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
+  const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
+  if (!line) throw new Error(r.stderr.slice(-2000) || r.stdout.slice(-2000));
+  out = JSON.parse(line.slice(7));
+}, 130000);
+
+const said = (list, n) => list.filter((e) => e.n === n);
+const phases = (list) => said(list, 'trainingCard').map((e) => (e.phase === 'stat' ? `stat${e.all ? 's' : e.i}` : e.phase));
+const sounds = (list) => said(list, 'training').map((e) => e.sound + (e.step ?? ''));
+
+describe('someone sent on a course', () => {
+  it('waves goodbye, walks out and comes back', () => {
+    expect(out.sent).toBe(true);
+    expect(out.anims).toContain('wave');
+    expect(out.anims.at(-1)).toBe('walk');
+    expect(out.hiddenAt).toBeGreaterThan(3);
+    expect(out.landed).toMatchObject({ staffId: out.who, program: 'course', first: true });
+  });
+
+  it('shows what they gained one number at a time with the clock stopped, the first time', () => {
+    const rows = out.landed.stats.length;
+    expect(phases(out.heard)).toEqual(['open', ...out.landed.stats.map((_, i) => `stat${i}`), 'means', 'close']);
+    expect(said(out.heard, 'trainingCard')[0]).toMatchObject({ size: 'full', landed: out.who, others: 0, more: 0 });
+    expect(out.beats.stats).toHaveLength(rows);
+    expect(out.holdSeconds).toBeCloseTo(out.beats.end, 0);
+    expect(out.after).toEqual({ anim: expect.any(String), hidden: false, temp: null });
+  });
+
+  it('sounds each number as it lands: a rise, a zero, and the biggest last', () => {
+    const kinds = out.landed.stats.map((s, i, all) => (s.to === s.from ? 'zero' : i === all.length - 1 ? 'biggest' : `stat${i + 1}`));
+    expect(sounds(out.heard)).toEqual(['greeting', 'held', ...kinds, 'chord']);
+    expect(said(out.heard, 'training').every((e) => e.full)).toBe(true);
+  });
+
+  it('plays the next one small, all at once, without stopping the clock or moving the camera', () => {
+    expect(phases(out.small)).toEqual(['open', 'stats', 'means', 'close']);
+    expect(said(out.small, 'trainingCard').every((e) => e.size === 'medium')).toBe(true);
+    expect(said(out.small, 'training').some((e) => e.full)).toBe(false);
+    expect(said(out.small, 'swoop')).toEqual([]);
+    expect(out.smallHeld).toBe(0);
+  });
+
+  it('skips to the result on a press, with the last chord, and gives the clock back', () => {
+    expect(out.pressed).toBe(true);
+    expect(phases(out.cut)).toEqual(['open', 'skip']);
+    expect(sounds(out.cut)).toEqual(['greeting', 'held', 'chord']);
+    expect(out.cutAfter).toEqual({ debug: null, spot: null });
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createSwoopRules, SWOOP_GAP_S } from './swoop-rules.js';
+import { createSwoopRules, SCENE_GAP_S, SWOOP_GAP_S } from './swoop-rules.js';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 
@@ -46,6 +46,21 @@ describe('which moments get a swoop', () => {
     expect(r.want('office_move')).toBe('full');
     r.tick(1);
     expect(r.want('printer_jam')).toBe('full');
+  });
+
+  it('keeps a minute of play between a swoop and a training scene, either way round', () => {
+    const r = createSwoopRules({ store: memory() });
+    r.setGame(1);
+    expect(r.sceneReady()).toBe(true);
+    r.scenePlayed();
+    expect(r.want('printer_jam')).toBe(null);
+    expect(r.want('office_move')).toBe('full');
+    r.tick(SCENE_GAP_S);
+    expect(r.want('printer_jam')).toBe('full');
+    r.played('printer_jam');
+    expect(r.sceneReady()).toBe(false);
+    r.tick(SCENE_GAP_S);
+    expect(r.sceneReady()).toBe(true);
   });
 
   it('plays without storage, and with storage holding something else', () => {
