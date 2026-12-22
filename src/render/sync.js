@@ -1812,6 +1812,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
   // The last step of a frame: everyone on the floor, pets included, is drawn clear of everyone else
   // (crowd.js).
   const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z) });
+  const STAND_TURN = 0.7;   // how far someone standing turns for a passer, against a walker's 1
   const NO_WAY = [], crowdList = [], robotBody = { id: 'robot', give: 0, r: 0.28, petsOnly: true };
 
   // How freely someone gives way. Whoever is seated, lying, at an item or in place in a scene stays
@@ -1852,6 +1853,8 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       p.x += b.ox; p.z += b.oz;
       b.id.slow = b.slow;
       b.id.shift = b.v > (b.id.shift ? SHIFT_OFF_V : SHIFT_V) ? b.v : 0;
+      const ry = b.id.char.root.rotation.y, still = b.still ? STAND_TURN : 1;
+      b.id.char.setPass(b.give && !b.id.temp?.moment ? (b.tx * Math.cos(ry) - b.tz * Math.sin(ry)) * still : 0);
     }
   }
 
@@ -2830,7 +2833,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       const t = r.temp;
       return {
         // at: where the walk has them; they are drawn up to a shoulder's width from it (spreadOut)
-        mode: r.mode, hidden: !!r.hidden, at: pt(r.pos), anim: r.char.anim, speed: r.speed ?? null, path: r.path.map(pt),
+        mode: r.mode, hidden: !!r.hidden, at: pt(r.pos), anim: r.char.anim, pass: r.char.pass, speed: r.speed ?? null, path: r.path.map(pt),
         goal: r.goal && { ...pt(r.goal), key: r.goal.key ?? null, anim: r.goal.anim ?? null, seated: !!r.goal.seated, hidden: !!r.goal.hidden },
         temp: t && { anim: t.anim ?? null, t: t.t ?? null, delay: t.delay ?? 0, moment: t.moment ?? null, standup: !!t.standup, perk: t.perkKey ?? null, back: !!t.back, keepPos: !!t.keepPos, goal: pt(t.goal), by: r.tempBy },
       };
