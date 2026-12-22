@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { beforeToneMapping, breath, createLoops, nextLoops } from './loops.js';
+import { PALETTE } from './palette.js';
+
+const view = { floorOf: (id) => (id === 'away' ? null : { x: Number(id.slice(1)), z: 2 }), wpp: 0.015, ratio: 1, viewW: 1600 };
+
+describe('the yellow loop', () => {
+  it('draws nothing, and builds nothing, until somebody is asked for', () => {
+    const parent = new THREE.Group(), loops = createLoops({ parent, exposure: 1 });
+    loops.update(0.1, view);
+    loops.set([]);
+    loops.update(0.1, view);
+    expect(parent.children).toHaveLength(0);
+    expect(loops.drawn).toBe(0);
+  });
+
+  it('goes round everyone asked for who is there, and off again', () => {
+    const parent = new THREE.Group(), loops = createLoops({ parent, exposure: 1 });
+    loops.set(['s1', 'away', 's3', 's3']);
+    loops.update(0.1, view);
+    expect(loops.ids).toEqual(['s1', 'away', 's3']);
+    expect(loops.drawn).toBe(2);
+    loops.set(null);
+    loops.update(0.1, view);
+    expect(loops.drawn).toBe(0);
+    expect(parent.children[0].visible).toBe(false);
+  });
+
+  it('keeps a loop that stays from breathing again', () => {
+    const next = nextLoops(new Map([['s1', 5], ['s2', 3]]), ['s1', 's9']);
+    expect([...next]).toEqual([['s1', 5], ['s9', 0]]);
+  });
+
+  it('takes in the whole company when a choice touches everybody', () => {
+    const parent = new THREE.Group(), loops = createLoops({ parent, exposure: 1 });
+    for (const n of [3, 90, 5]) {
+      loops.set(Array.from({ length: n }, (_, i) => `s${i}`));
+      loops.update(0.1, view);
+      expect(loops.drawn).toBe(n);
+      expect(parent.children).toHaveLength(1);
+    }
+  });
+
+  it('breathes 4% three times, then rests', () => {
+    expect(breath(1.2)).toBeCloseTo(1.04);
+    expect(breath(2.4)).toBeCloseTo(1);
+    expect(breath(6)).toBeCloseTo(1.04);
+    expect(breath(8.4)).toBe(1);
+  });
+
+  it("comes out of the tone mapping as the kit's colours, too dim to bloom", () => {
+    const fit = (v) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+    for (const hex of [PALETTE.turn, PALETTE.turn_line]) {
+      const c = beforeToneMapping(hex, 1.05);
+      expect(0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z).toBeLessThan(1);
+      const v = c.clone().multiplyScalar(1.05 / 0.6).applyMatrix3(new THREE.Matrix3().set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777));
+      v.set(fit(v.x), fit(v.y), fit(v.z)).applyMatrix3(new THREE.Matrix3().set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602));
+      expect(`#${new THREE.Color(v.x, v.y, v.z).getHexString()}`).toBe(hex);
+    }
+  });
+});
