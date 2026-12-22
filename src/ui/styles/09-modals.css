@@ -12,7 +12,8 @@
 .hitl .modal.lead .mhead { background: var(--pink); }
 .hitl .modal .mhead h2 { margin: 0; font-size: 1.3em; font-weight: 700; line-height: 1.15; }
 .hitl .modal .mtag { font-size: 0.72em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; background: var(--ink); color: var(--cream); border-radius: 1em; padding: 0.15em 0.6em; white-space: nowrap; }
-.hitl .modal .mbody { padding: 0.9em 1em 0.8em; overflow-y: auto; display: flex; flex-direction: column; gap: 0.8em; }
+/* Parts that pop in from a larger scale (a launch's reviews and average) never give the card a sideways scrollbar. */
+.hitl .modal .mbody { padding: 0.9em 1em 0.8em; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 0.8em; }
 .hitl .modal .dtext p { margin: 0.4em 0 0; font-size: 1.05em; line-height: 1.4; }
 .hitl .modal .subj { display: flex; align-items: center; gap: 0.6em; }
 .hitl .leader { display: grid; grid-template-columns: auto 1fr; gap: 1em; align-items: center; }
