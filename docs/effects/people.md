@@ -55,9 +55,13 @@
 
 | Program | Cost | Gains | Away |
 |---|---|---|---|
-| Workshop | $2,000 | XP +30, skill +3 | - |
-| Conference | $8,000 | XP +80, meaning +10, brand +0.5 | 1 weeks |
-| Course | $5,000 | XP +60, knowledge +15 | 2 weeks |
+| Workshop | $2,000 | XP +30, chosen skill +1 to +5 | - |
+| Conference | $8,000 | XP +80, main skill and one other the role uses +0 to +4 each, meaning +7 to +13, brand +0.5, 15% product idea | 1 weeks |
+| Course | $5,000 | XP +60, the two skills the role uses most +0 to +4 each, knowledge +10 to +20, 10% product idea | 2 weeks |
+
+- One training per person every 26 weeks, whichever program. Everything lands on the return, or the next week for a workshop.
+- A return from a conference or course is a breakthrough 8% of the time, at most once every 52 weeks in the company, and for certain by the 15th without one: a trait half the time, otherwise +8 on one skill.
+- At most one product idea every 26 weeks in the company.
 
 ## Career paths
 
