@@ -72,6 +72,14 @@ const ROLL_HEAD = [0.32, 0.22];   // eye-roll head tip back and side swing (radi
 const BAT_SWING = [-2.7, -1.75, -0.12, 0.2, -0.1];
 const ROLL_SWING_S = 1.2;          // seconds the eye-roll's side swing takes
 const HEAD_LOOK = 0.7;      // radians the head turns, either way, toward a lookAt target
+// Squeezing past someone (setPass), at its tightest: radians the shoulders turn, the body leans
+// sideways and forward or back, and the head turns on top of the shoulders; the share of the sideways
+// lean the head keeps out of; where the near arm goes; and how fast it all follows, per second, and
+// lets go when something else takes the body over.
+const PASS = { twist: 0.95, roll: 0.34, bow: 0.24, look: 0, level: 0.4, armX: -0.95, armZ: 0.4, rate: 9, offRate: 12 };
+// Easy passes stay calm: the turn grows slowly until there is little room, then fast.
+const tighten = (k) => { const a = Math.min(1, Math.abs(k)); return Math.sign(k) * a * a * (3 - 2 * a); };
+const PASSING = new Set(['walk', 'run', 'idle', 'fidget']);
 const SLEEPING = new Set(['lie', 'nap', 'desknap']);
 // Facepalm shoulder pitch, lift and spread for the palm hand, then head bow and body lean, standing and seated.
 const PALM_STAND = [-2.75, 0.14, 0.27, -0.6, 0.08];
@@ -605,6 +613,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let flush = 0;
   let flushFor = 0;
   const cur = { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.1, armRX: 0, armRY: 0, armRZ: -0.1, squash: 1, twist: 0 };
+  let passTo = 0, pass = 0;   // which side someone is squeezing past on (1 their left, -1 their right) and how tightly
+  let passBowTo = 0, passBow = 0;   // the same in front (up to 1) or behind (down to -1)
   const tgt = { ...cur };
   const phase = rand() * Math.PI * 2;
 
@@ -659,6 +669,26 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       o.quaternion.slerpQuaternions(snap[i].q, tmpQ, e);
       o.position.lerpVectors(snap[i].p, o.position.clone(), e);
     });
+  }
+
+  // Squeezing past someone, on top of a clip or a procedural pose alike: the near shoulder turns
+  // back, the body leans away, the near arm tucks in across the front and the head turns to them.
+  // Someone passing right behind or in front of a stander has them lean forward or back out of the way.
+  function passPose(dt) {
+    const on = PASSING.has(anim) && !held ? 1 - Math.exp(-dt * PASS.rate) : 1 - Math.exp(-dt * PASS.offRate);
+    pass += ((PASSING.has(anim) && !held ? passTo : 0) - pass) * on;
+    passBow += ((PASSING.has(anim) && !held ? passBowTo : 0) - passBow) * on;
+    const p = Math.abs(pass);
+    if (p < 0.01 && Math.abs(passBow) < 0.01) return;
+    torso.rotation.x -= passBow * PASS.bow;
+    torso.rotation.y += pass * PASS.twist;
+    torso.rotation.z += pass * PASS.roll;
+    // The head stays more upright than the body, so the face still shows.
+    headGroup.rotation.z -= pass * PASS.roll * PASS.level;
+    if (!faceLook) headGroup.rotation.y += pass * PASS.look;
+    const near = arms[pass > 0 ? 1 : 0].shoulder.rotation;
+    near.x += (PASS.armX - near.x) * p;
+    near.z += (PASS.armZ * -Math.sign(pass) - near.z) * p;
   }
 
   function pose(dt) {
@@ -1285,6 +1315,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       arms[0].shoulder.rotation.set(cur.armLX, 0, cur.armLZ);
       arms[1].shoulder.rotation.set(cur.armRX, 0, cur.armRZ);
     }
+    passPose(dt);
     blendIn(dt);
     if (held?.userData.handSpan) {
       // Keep both palms on the shaft while the legs retain their walking animation.
@@ -1533,6 +1564,10 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     gesture: playGesture,
     root, head: headGroup, dealBell: () => (dealProp === 'box' ? retailBox : bell), setDealProp, setShadows, setAnim, setHeld, setMoveSpeed, setAnimRate, update, breathe, setEmote, setTint, setMood, setLegend, setTired, setRingScale, dispose, pickProxy,
     express, lookAt,
+    // Someone is squeezing past: on the left (up to 1) or right (down to -1), and in front (up to 1) or
+    // behind (down to -1), nearer 0 the more room there is.
+    setPass(side, ahead = 0) { passTo = tighten(side); passBowTo = tighten(ahead); },
+    get pass() { return { side: pass, ahead: passBow }; },
     // Mouth opening for speech, 0..1 (a voice take's loudness envelope).
     setTalk(v) { faceTalk = Math.max(0, Math.min(1, v)); },
     // Eyes shut (true) or open (false) from now on, with no blinks of their own; null hands blinking back.
