@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { distance, rank, words } from '../../scripts/tools/rank-related.mjs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { distance, pick, rank, words } from '../../scripts/tools/rank-related.mjs';
 
 describe('rank-related', () => {
   it('measures import distance to the nearest changed file', () => {
@@ -43,12 +46,40 @@ describe('rank-related', () => {
     expect(rank([...tests].reverse(), ['src/sim/none.js'], { durations: {} })).toEqual(rank(tests, ['src/sim/none.js'], { durations: {} }));
   });
 
+  it('shares the places between the changed lanes', () => {
+    const names = (dir) => Array.from({ length: 5 }, (_, i) => `${dir}/${i}.test.js`);
+    const tests = [...names('tests/sim'), ...names('src/ui'), ...names('tests/tools')];
+    const count = (list, dir) => list.filter((t) => t.startsWith(dir)).length;
+    // Equal in everything but the lane, so only the sharing decides.
+    const mixed = pick(tests, ['src/sim/none.js', 'src/ui/none.js'], { cap: 6, durations: {} });
+    expect([count(mixed, 'tests/sim'), count(mixed, 'src/ui'), mixed.length]).toEqual([3, 3, 6]);
+  });
+
+  it('gives the extra places to other folders that reach the change, nearest first in each', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rank-'));
+    const put = (path, text) => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); };
+    put('src/sim/a.js', '');
+    put('src/sim/b.js', "import './a.js';");
+    for (const i of [1, 2, 3]) put(`tests/sim/${i}.test.js`, "import '../../src/sim/a.js';");
+    put('src/ui/near.test.js', "import '../sim/a.js';");
+    put('src/ui/far.test.js', "import '../sim/b.js';");
+    put('src/render/far.test.js', "import '../sim/b.js';");
+    put('src/audio/none.test.js', '');
+    const tests = ['tests/sim/1.test.js', 'tests/sim/2.test.js', 'tests/sim/3.test.js', 'src/ui/far.test.js',
+      'src/ui/near.test.js', 'src/render/far.test.js', 'src/audio/none.test.js'];
+    const picked = pick(tests, ['src/sim/a.js'], { cap: 2, extra: 2, root, durations: {} });
+    rmSync(root, { recursive: true });
+    expect(picked.length).toBe(4);
+    expect(picked.filter((t) => t.startsWith('tests/sim/')).length).toBe(2);
+    expect(picked.slice(2).sort()).toEqual(['src/render/far.test.js', 'src/ui/near.test.js']);
+  });
+
   it('cuts to the cap and refuses bad arguments', () => {
     const run = (args, input) => spawnSync(process.execPath, ['scripts/tools/rank-related.mjs', ...args], { input, encoding: 'utf8', timeout: 15000 });
     const ok = run(['--cap', '1', '--changed', 'scripts/pace-browser.js'], 'tests/sim/x.test.js\ntests/tools/pace-browser.test.js\n');
     expect(ok.status).toBe(0);
     expect(ok.stdout.trim()).toBe('tests/tools/pace-browser.test.js');
-    for (const bad of [['--cap', '0', '--changed', 'x'], ['--changed', 'x'], ['--cap', '2']]) {
+    for (const bad of [['--cap', '0', '--changed', 'x'], ['--changed', 'x'], ['--cap', '2'], ['--cap', '2', '--extra', '--changed', 'x']]) {
       expect(run(bad, '').status).toBe(2);
     }
   });
