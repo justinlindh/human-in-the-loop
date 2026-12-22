@@ -16,7 +16,7 @@ import { setRigEnabled } from './rig.js';
 import { createScreens } from './screens.js';
 import { createOffice } from './office.js';
 import { createProps } from './props.js';
-import { createSurroundings } from './surroundings.js';
+import { createSurroundings, groundY } from './surroundings.js';
 import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive } from './era-art.js';
 import { wardrobeEra } from './wardrobe.js';
 import { isSoftwareRenderer } from '../quality.js';
@@ -24,6 +24,7 @@ import { createProbe } from './probe.js';
 import { createLabels } from './labels.js';
 import { createFx } from './fx.js';
 import { createLoops } from './loops.js';
+import { createLoose } from './loose.js';
 import { createStaffSync } from './sync.js';
 import { reseed, reset as resetRand } from './rand.js';
 import { createBuild } from './build.js';
@@ -134,7 +135,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   labelLayer.name = 'labels';
   scene.add(labelLayer);
   const floating = createLabels(labelLayer);
-  const fx = createFx({ scene, overlayEl: labelsEl });
+  // Nothing is thrown about for anyone who asked for less motion.
+  const lessMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const loose = createLoose({ parent: scene, getOffice: () => office, ground: groundY, low: () => q === 'low' || !!lessMotion?.matches });
+  const fx = createFx({ scene, overlayEl: labelsEl, loose });
   const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
   const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);
   let ready = false;
@@ -153,7 +157,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low' });
     props = createProps(office, screens);
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
-    staff = createStaffSync({ office, parent: scene, labels: floating, fx, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
+    staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
     Promise.all([loadModels(), rigLoaded]).then(() => { ready = true; });
@@ -510,6 +514,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       staff?.update(dt, { paused, moments: paused && !speedZero });
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
       fx.update(simDt, dt);
+      loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too
       props?.update(dt, simDt);
       build?.update(dt, scene);
       portraits.update(dt);
@@ -552,6 +557,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     isSpeaking(id) { const root = staff?.charOf(id)?.root; return !!root && floating.speaking(root); },
     // Staged props (props.js), for checks.
     get props() { return props; },
+    // What has fallen and is lying about (loose.js), for checks.
+    get loose() { return loose; },
     // The rival's wall touches (rival.js), for checks.
     get rival() { return rival; },
     // Draw calls and triangles for the last frame (all passes) and a smoothed CPU frame time.

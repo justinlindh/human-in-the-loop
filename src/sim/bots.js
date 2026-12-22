@@ -564,6 +564,11 @@ const randomChooser = (s, d, fx, i) => roll(s, `card:${d.eventId}:${i}`) - (d ==
 
 export const BOTS = { automateAll, allHumans, balanced, sensible, recklessHumans, squads, follower, trusting };
 
+// The bots that play a strategy, which the balance floors hold for. The others take whatever the interface offers,
+// to test the offers, and have targets of their own.
+const OFFER_BOTS = new Set(['follower', 'trusting']);
+export const STRATEGIES = Object.keys(BOTS).filter((name) => !OFFER_BOTS.has(name));
+
 export const CHOOSERS = { automateAll: cheapestChooser, allHumans: balancedChooser, balanced: balancedChooser, sensible: balancedChooser, recklessHumans: firstChooser, squads: balancedChooser, follower: randomChooser, trusting: balancedChooser };
 
 // Resolves pending decisions the way the named bot would. Returns how many bridge loans it took.
