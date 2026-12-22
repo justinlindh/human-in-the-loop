@@ -1,0 +1,3 @@
+/* A camera swoop takes the interface out of the way; a card that comes up cuts straight back in. */
+.hitl.swooping { opacity: 0; transition: opacity 0.3s; }
+.hitl.swoop-back { transition: opacity 0.3s; }

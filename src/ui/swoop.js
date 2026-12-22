@@ -1,0 +1,25 @@
+// A camera swoop flies in close for a few seconds (window event hitl:swoop { active, kind }), and the
+// interface fades out of the way. A card is never hidden by it: one that is up, or comes up, shows at once.
+import { toggleClass } from './dom.js';
+
+// A swoop whose end never arrives still gives the interface back.
+const MAX_MS = 12000;
+
+export function createSwoopFade(layer, cardUp = () => false) {
+  let timer = 0;
+  const end = (fade) => {
+    clearTimeout(timer);
+    if (!layer.classList.contains('swooping')) return;
+    toggleClass(layer, 'swoop-back', fade);
+    layer.classList.remove('swooping');
+  };
+  addEventListener('hitl:swoop', (e) => {
+    if (!e.detail?.active) { end(true); return; }
+    if (cardUp()) return;
+    layer.classList.remove('swoop-back');
+    layer.classList.add('swooping');
+    clearTimeout(timer);
+    timer = setTimeout(() => end(true), MAX_MS);
+  });
+  return { update: () => { if (layer.classList.contains('swooping') && cardUp()) end(false); } };
+}

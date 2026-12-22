@@ -24,6 +24,19 @@ describe('Settings rows', () => {
     for (const label of ['Master volume', 'Graphics quality', 'Advisors', 'Default speed']) expect(named(rows, label).classList.contains('togglerow')).toBe(false);
   });
 
+  it('keeps the player\'s camera swoop choice and tells the renderer', () => {
+    const sent = [];
+    const hear = (e) => sent.push(e.detail);
+    window.addEventListener('hitl:cameraSettings', hear);
+    const sw = named(open(), 'Camera swoops').querySelector('.switch');
+    expect(sent.at(-1)).toEqual({ momentCamera: true, swoops: true });
+    sw.click();
+    expect(sent.at(-1)).toEqual({ momentCamera: true, swoops: false });
+    document.body.replaceChildren();
+    expect(named(open(), 'Camera swoops').querySelector('.switch').classList.contains('on')).toBe(false);
+    window.removeEventListener('hitl:cameraSettings', hear);
+  });
+
   it('treats a two-choice control as a toggle', () => {
     expect(named(open(), 'Yak').classList.contains('togglerow')).toBe(yakLevels().length === 2);
   });
