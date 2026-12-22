@@ -938,7 +938,7 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 - The read works from today's assignments, so a cause changes as soon as someone is sent, while the clock is stopped too.
 - `helpers` is a short list, not a ranking. UI marks nobody as best, picks nobody in advance, and always offers a way to see everyone.
 - A patch the company can't afford is still `'patch'`; the button gives the refusal reason.
-- Short upkeep is listed even at full health, because it is what wears the product down.
+- On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
 - A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because their stamina can still be full.
 
 ### Jobs for someone idle
@@ -961,7 +961,8 @@ fillInProduct(state) -> { category, angle, model, size, why }   // pure export f
 
 - UI says why the pair is there, in the player's words, and shows the fit they saw for a 'known' pair, because the last one left can be a weak one. The player can change everything before starting.
 - A 'new' pair is chosen only from what the player can see (trend, market size, price), never by its hidden fit, and UI says its fit is unknown.
-- It prefers a category where the company has no product, live or being built.
+- It prefers a category where the company has no product, live or being built. A second product in the same category is still a common answer, when the open ones have nothing it would offer.
+- 'starter' and 'new' pairs leave out agentic angles and compliance-heavy categories. The player can still choose both.
 - It draws no game randomness, so reopening the form never rerolls it. The answer can still change within a week when the company does, for example when a product ships.
 
 ## Theme packs (#547)
