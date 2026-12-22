@@ -378,6 +378,7 @@ describe('training programs', () => {
     once(s, staffUpkeep);
     expect(b.mood).toBe('ok');
     const k = a.knowledge;
+    a.trainedWeek = null;
     dispatch(s, { type: 'train', staffId: a.id, program: 'course' });
     expect(a.knowledge).toBe(k + 15);
     expect(a.sabbaticalWeeksLeft).toBe(2);

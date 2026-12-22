@@ -38,12 +38,14 @@ export function defaultChoiceOf(ev) {
   return idle >= 0 ? idle : null;
 }
 
-function enqueue(ctx, { kind, priority, ref, defaultChoice }) {
+// attackId: the attack or outage that raised this card, the same on every card it raises. rush: useless if
+// it comes late, so the attention clock opens it without the usual gap.
+function enqueue(ctx, { kind, priority, ref, defaultChoice, attackId = null, rush = false }) {
   const { state } = ctx;
   state.asks ??= [];
   state.flags.askSeq = (state.flags.askSeq ?? 0) + 1;
   const ask = {
-    id: `ask${state.flags.askSeq}`, kind, priority, week: state.week, expiresWeek: null, defaultChoice, ref,
+    id: `ask${state.flags.askSeq}`, kind, priority, week: state.week, expiresWeek: null, defaultChoice, ref, attackId, rush,
   };
   if (expirable(ask)) ask.expiresWeek = state.week + B.attention.staleWeeks;
   state.asks.push(ask);
@@ -60,10 +62,10 @@ function enqueue(ctx, { kind, priority, ref, defaultChoice }) {
 const seqOf = (a) => Number(a.id.slice(3));
 
 // vars: a card that brings its own (an interview tape) keeps them for when it opens.
-export function queueDecision(ctx, eventId, subjectId, vars = null) {
+export function queueDecision(ctx, eventId, subjectId, vars = null, attackId = null) {
   const ev = EVENTS[eventId];
   return enqueue(ctx, { kind: 'decision', priority: decisionPriority(ev),
-    ref: { eventId, subjectId, ...(vars ? { vars } : {}) }, defaultChoice: defaultChoiceOf(ev) });
+    ref: { eventId, subjectId, ...(vars ? { vars } : {}) }, defaultChoice: defaultChoiceOf(ev), attackId, rush: !!ev.rush });
 }
 
 export function queuePrompt(ctx, ev, subjectId) {
@@ -90,10 +92,12 @@ export function dropStale(state) {
   }
 }
 
-// Emergencies first, then normal, then low; oldest first within each.
+// A card from the attack last shown goes first, then a rush card, then emergencies, normal and low; oldest first within each.
 export function headAsk(state) {
   const asks = state.asks ?? [];
-  return asks.length ? [...asks].sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
+  const last = state.flags.lastAskAttackId ?? null;
+  const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : 2);
+  return asks.length ? [...asks].sort((a, b) => follow(a) - follow(b) || RANK[a.priority] - RANK[b.priority] || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
 }
 
 const removeAsk = (state, id) => { state.asks = state.asks.filter((a) => a.id !== id); };
@@ -130,7 +134,8 @@ registerAction('presentAsk', (ctx, { askId } = {}) => {
     // New mail goes to the front of the inbox; new prompts go to the end of the list.
     const mailId = ask.kind === 'letter' && (state.flags.mailSeq ?? 0) > mailSeq ? state.mail[0]?.id ?? null : null;
     const promptId = ask.kind === 'prompt' && (state.flags.promptSeq ?? 0) > promptSeq ? state.chatPrompts.at(-1)?.id ?? null : null;
-    ctx.emit({ type: 'askPresented', askId: ask.id, kind: ask.kind, priority: ask.priority, mailId, promptId });
+    ctx.emit({ type: 'askPresented', askId: ask.id, kind: ask.kind, priority: ask.priority, mailId, promptId, attackId: ask.attackId ?? null, rush: !!ask.rush });
+    state.flags.lastAskAttackId = ask.attackId ?? null;
     // Any ask on screen ends a drought.
     state.droughtPending = false;
   }
