@@ -317,6 +317,8 @@ export function landIncident(ctx, { kind, severity, caught, model, fn = null }) 
     caught = false;
     severity = Math.min(5, severity + 1);
   }
+  // Attacks stay mild for a while after one that needed an answer, however it was read.
+  if (!model && state.week - (state.flags.cyberCardWeek ?? -Infinity) < B.cyberCalmWeeks) severity = Math.min(severity, B.cyberCalmSeverity);
   // A late founding gets time to build a team before incidents can take its products down.
   const kit = B.eraStarts[state.founding?.startEra];
   if (state.week < (kit?.incidentGraceWeeks ?? 0)) severity = Math.min(severity, kit.incidentSeverityCap);
@@ -365,7 +367,7 @@ export function landIncident(ctx, { kind, severity, caught, model, fn = null }) 
     emitChat(ctx, { channel: 'incidents', person: who, text: filledLine(ctx, CHATTER.incident, who, product) });
   }
   // An attack's decision responds to the attack itself, so it comes at the alarm.
-  if (severity >= 4 && !model) raiseDecision(ctx, INCIDENT_EVENT[kind], productId, { queue: true });
+  if (severity >= 4 && !model && raiseDecision(ctx, INCIDENT_EVENT[kind], productId, { queue: true })) state.flags.cyberCardWeek = state.week;
   const why = explain(state, kind, model, fn);
   if (misread) {
     why.cause = `the NOC's agents read the alert as routine, then ${why.cause}`;
