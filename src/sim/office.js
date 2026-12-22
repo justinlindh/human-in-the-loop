@@ -68,10 +68,16 @@ export const deskCapacity = (state) => desksOf(state.office.placed).length;
 // Desk ids someone sits at.
 export const occupiedDesks = (state) => new Set(state.staff.map((p) => p.deskId).filter(Boolean));
 
-// Sticky seats: everyone keeps their desk; anyone without one (new, or their desk was sold) takes the
-// lowest free desk in placed order.
-export function assignSeats(state) {
-  const desks = desksOf(state.office.placed);
+// The rotations a desk is tried in when it should show its sitter's face from the default camera, best first.
+export const FACING_ROTS = [2, 1, 0, 3];
+// Whether someone at this desk faces the default camera.
+export const facesCamera = (desk) => desk.rot === 1 || desk.rot === 2;
+
+// Sticky seats: everyone keeps their desk; anyone without one (new, or their desk was sold) takes the first free
+// desk that faces the camera, else the first free one, in placed order. inOrder ignores the facing.
+export function assignSeats(state, { inOrder = false } = {}) {
+  const placed = desksOf(state.office.placed);
+  const desks = inOrder ? placed : [...placed.filter(facesCamera), ...placed.filter((d) => !facesCamera(d))];
   const ids = new Set(desks.map((d) => d.id));
   const taken = new Set();
   for (const p of state.staff) {

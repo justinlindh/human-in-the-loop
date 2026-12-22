@@ -11,7 +11,7 @@ import { GOALS } from '../data/goals.js';
 import { ARCHETYPES, DEFAULT_FOUNDERS } from '../data/founders.js';
 import { FUNDING } from '../data/funding.js';
 import { rollEraSchedule } from './eras.js';
-import { findSpot, assignSeats } from './office.js';
+import { FACING_ROTS, findSpot, assignSeats } from './office.js';
 import { applyEraStart } from './era-start.js';
 import { startEraId } from '../data/era-modes.js';
 import { buildTakeover } from './takeover.js';
@@ -108,7 +108,7 @@ function buildGarage({ seed, companyName, logoColor, tagline, founders, funding,
   }
   // The kit includes a desk for each founder and may leave free desks for hiring.
   for (let i = 0; i < B.eraStarts[startEraId(startEra)].desks; i++) {
-    const spot = findSpot(state.officeStage, state.office.placed, 'desk', [0, 2, 1, 3]);
+    const spot = findSpot(state.officeStage, state.office.placed, 'desk', FACING_ROTS);
     state.office.placed.push({ id: newId(state, 'f'), itemId: 'desk', level: 1, x: spot.x, y: spot.y, rot: spot.rot });
   }
   assignSeats(state);
