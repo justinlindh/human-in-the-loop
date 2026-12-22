@@ -21,6 +21,7 @@ Your own drawing of one object on a transparent background, from a three-quarter
 - **TRELLIS.2:** MIT, code and weights.
 - **DINOv3**, its image encoder: Meta's own licence. It allows commercial use and puts no limit on the output. Anyone who shares the DINOv3 files must pass its licence on, so never commit or upload the weights. Don't use an ungated copy.
 - **nvdiffrast and nvdiffrec:** non-commercial. TRELLIS.2's own setup script asks for them; leave them out.
+- **RMBG-2.0**, the background remover TRELLIS.2 loads by default: non-commercial. Replace it with a stub that does nothing, and don't download it. That is why the drawing needs a transparent background.
 - **TripoSG:** for trials only, never for anything that ships. The project says MIT, but it contains code under licences that don't allow use of the output in some countries.
 - **Any other model:** check the licence of the code, the weights and every helper it downloads before trying it. "MIT" on a project page often doesn't cover all three.
 
