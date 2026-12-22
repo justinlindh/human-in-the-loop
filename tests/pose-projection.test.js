@@ -18,11 +18,11 @@ beforeAll(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function fixture(width = 640, height = 480) {
+function fixture(width = 640, height = 480, appearance = {}, opts = {}) {
   const ctx = new Proxy({}, { get: (_, k) => k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {} });
   const canvas = { getBoundingClientRect: () => ({ left: 37, top: 53, width, height }), getContext: () => ctx };
   vi.stubGlobal('document', { createElement: () => canvas, querySelector: () => canvas, querySelectorAll: () => [] });
-  const c = createCharacter({}, undefined, { seed: 'projection' });
+  const c = createCharacter(appearance, undefined, { seed: 'projection', ...opts });
   c.root.traverse(o => { if (o.userData.noAO && !o.visible && o.isMesh) o.userData.staffId = 's1'; });
   const scene = new THREE.Scene(), parent = new THREE.Group(); scene.add(parent); parent.add(c.root);
   const camera = new THREE.OrthographicCamera(-2, 2, 2, -1, 0.1, 100);
@@ -46,6 +46,20 @@ function handBounds(f, side) {
   return { left: Math.min(...points.map(p => p.x)), right: Math.max(...points.map(p => p.x)), top: Math.min(...points.map(p => p.y)), bottom: Math.max(...points.map(p => p.y)) };
 }
 function closeRect(a, b) { for (const k of ['left', 'right', 'top', 'bottom']) expect(a[k]).toBeCloseTo(b[k], 4); }
+
+it('finds the hand on a striped sleeve, whose bands are baked after it', async () => {
+  await setRigEnabled(false);
+  const count = (f) => f.part('armL').geometry.attributes.position.count;
+  const plain = fixture(640, 480, { top: { cut: 'plain' } }, { role: 'designer' });
+  const striped = fixture(640, 480, { top: { cut: 'stripes' } }, { role: 'designer' });
+  expect(count(striped)).toBeGreaterThan(count(plain));
+  for (const f of [plain, striped]) {
+    f.c.setAnim('typing');
+    for (let i = 0; i < 20; i++) f.c.update(1 / 30);
+    const row = f.measure();
+    for (const side of ['left', 'right']) closeRect(row.projected.hands[side].rect, handBounds(f, side));
+  }
+});
 
 it.each([false, true])('exports actual hand geometry across moving poses, rig=%s', async rig => {
   await setRigEnabled(rig);

@@ -4,13 +4,13 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { getTemplate } from './models.js';
 import { mat, color, paletteMaterial } from './materials.js';
 import { ROLE_COLORS, PALETTE } from './palette.js';
-import { characterLook } from './look.js';
+import { characterLook, HEADSCARF } from './look.js';
 import { printParts, wardrobePrintParts } from './prints.js';
 import { wardrobeLook } from './wardrobe.js';
 import { emoteMaterial } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
 import { rigClips, rigEnabled } from './rig.js';
-import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
+import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
 
 // Chibi assembly from the named parts in chibi.glb, animated with plain transforms.
@@ -20,6 +20,7 @@ const LEG_L = 0.25;
 const SHOE_H = 0.06;
 const SHOE_LIFT = 0.021;                    // the soles ride just over the desk mats' height
 const HIP_Y = LEG_L + SHOE_H;
+const TALL_STEP = 0.022;                    // metres of leg for each step of height (look.js)
 const TORSO_H = 0.30;
 const BUILD_W = [0.26, 0.3, 0.36];
 const SHOULDER_X = [0.148, 0.166, 0.194];   // shoulder pivots, out from the spine (chibi.py)
@@ -30,7 +31,7 @@ const HEAD_TOP = HIP_Y + TORSO_H + 0.43;
 // Seconds into the slap anim when the hand lands (robot.js times the robot's jolt to it).
 export const SLAP_AT = 0.5;
 
-const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
+const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
   'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
@@ -54,16 +55,46 @@ const HAND_PROP_IN_S = BLEND_S;
 // the walker's speed so feet do not slide.
 const WALK_CLIP_SPEED = 0.875;
 export const LYING = new Set(['lie', 'nap', 'sprawl']);
-// The face (face.js): one geometry shared by every character, its morph targets blended per person.
-// Shared geometry bakes its colours in, so face parts use fixed palette colours only. A settled
-// face, and every face with morphs off (Low quality), shows its expression baked once into a static
-// geometry instead, keyed by expression and whether the eyes are shut, and swapped whole.
-// Darker skins get their own copy with a warm red mouth, which an ink mouth would vanish against.
-const FACE_GEOS = new Map();     // 'light' | 'dark' -> morph geometry
-const FACE_BAKED = new Map();    // '<variant>:<expression>[:closed]' -> baked geometry
+const CROUCHED = new Set(['hide', 'flinch']);
+// The face (face.js): the shapes a person's face blends between are worked out once from their look and
+// kept while recently used. Each character draws its own copy, whose points are rewritten only while
+// the face moves, so faces need no morph textures. Darker skins get a warm red mouth, which an ink
+// mouth would vanish against.
+const FACES = new Map();         // look -> the face's shapes, most recent last
+const FACES_KEPT = 96;
 const FACE_MOUTH_DARK = new THREE.Color('#d0646e');
-const FACE_IRIS = new THREE.Color(PALETTE.iris);
-const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take the 'dark' face
+const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take that mouth
+// The part that stands for each hairstyle under a hat; a mohawk has nothing to show.
+const UNDER_HAT = { 0: 'under_short', 1: 'under_bob', 2: 'under_long', 3: 'under_short', 4: 'under_short', 5: 'under_short', 6: 'under_curly',
+  7: 'under_short', 8: 'under_curly', 9: 'under_short', 11: 'hair_11', 12: 'under_long',
+  13: 'under_bob', 14: 'hair_14', 16: 'under_short', 18: 'under_curly', 19: 'under_long' };
+// How far a drinker's beard or headscarf moves the mug's path, as a share of the most it moves: arm lift
+// and arm out, in radians.
+const SIP_BEARD = { short: 0.4, full: 1 };
+const SIP_WIDE = { lift: -0.15, out: 0.15, scarf: 1 };
+const FRAME_PARTS = { round: 'acc_glasses', square: 'acc_glasses_square', cat: 'acc_glasses_cat' };
+const BALD = 17;
+const BEARD_PARTS =new Set(['moustache', 'goatee', 'short', 'full']);   // stubble is drawn on the face
+const BLUSH = new THREE.Color(PALETTE.blush);
+function faceFor(look, skin, hair, ink, shine, head) {
+  const f = look.face, key = [f.eyes, f.brow, f.age, f.marks, f.iris, f.beard === 'stubble', f.side, look.skin, look.hairColor, head?.geometry.id].join('|');
+  let g = FACES.get(key);
+  if (!g) {
+    const s = skin.clone().convertLinearToSRGB(), dark = 0.2126 * s.r + 0.7152 * s.g + 0.0722 * s.b < DARK_SKIN_LUMA;
+    const on = (color, tint = false) => ({ ...ink, color, tint, roughness: tint ? 0.75 : ink.roughness });
+    g = createFaceGeometry({
+      ink, shine, iris: on(mat(f.iris).color), mouth: dark ? on(FACE_MOUTH_DARK) : ink,
+      // Brows follow the hair, darkened enough to read on any skin.
+      brow: on(hair.clone().lerp(ink.color, 0.5)),
+      skin: on(skin, true), mark: on(skin.clone().multiplyScalar(dark ? 0.42 : 0.6), true), mole: on(skin.clone().multiplyScalar(0.22), true),
+      blush: on(skin.clone().lerp(BLUSH, dark ? 0.3 : 0.55), true), stubble: on(skin.clone().lerp(hair.clone().lerp(ink.color, 0.6), dark ? 0.7 : 0.6), true),
+    }, head, f);
+  }
+  FACES.delete(key);
+  FACES.set(key, g);
+  if (FACES.size > FACES_KEPT) FACES.delete(FACES.keys().next().value);
+  return g;
+}
 let faceMorphs = true;
 export function setFaceMorphs(on) { faceMorphs = !!on; }
 const BLINK = MORPHS.indexOf('blink');
@@ -95,7 +126,7 @@ const PALM_SIT = [-3.0, 0.14, 0.2, -0.6, 0.08];
 // screen, not over it) and pitch (back, clear of the face), the ringing swing, the chin lift, the
 // bounce in the chair and the shoulder's lift (metres), so the bell clears the hat.
 const DEAL_POSE = [2.5, -0.3, 0.25, 0.2, 0.03, 0.16];
-const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'tired', 'desknap', 'recoil', 'sigh', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
+const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'tired', 'desknap', 'recoil', 'sigh', 'readpapersit', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
 
 const roleMats = new Map();
 // A role's own colour shares the palette material; any other colour (an advisor's accent) gets its own.
@@ -127,8 +158,9 @@ export function setRingsShown(on) {
 }
 const ringGeo = new THREE.RingGeometry(0.27, 0.33, 32).rotateX(-Math.PI / 2);
 // Two hands on a sledgehammer's shaft: shoulder pitch for the leading and the supporting arm, how
-// far a swing strokes them, its period in seconds, and how far each arm turns in toward the shaft.
-const HAMMER_GRIP = { leadX: -1.25, supportX: -1.65, swing: 0.55, swingS: 1.1, inward: 0.18 };
+// far a swing strokes them, its period in seconds, and how far each arm turns in toward the shaft. The
+// leading hand is high enough that the shaft clears the widest hair.
+const HAMMER_GRIP = { leadX: -1.4, supportX: -1.65, swing: 0.55, swingS: 1.1, inward: 0.18 };
 // Poses that aim at something in the world (petting an animal), left out of the standalone lineup.
 export const WORLD_ANIMS = new Set(['pet']);
 // The dilemma pose: how far the head turns each way (radians) and how fast it swings, and the
@@ -265,7 +297,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const attach = (o, parent, on) => { if (on && o.parent !== parent) parent.add(o); else if (!on && o.parent) o.removeFromParent(); };
   const tpl = getTemplate('chibi');
   const role = opts.role ?? null;
-  const look = characterLook(appearance, role, roleColor);
+  const look = characterLook(appearance, role, roleColor, opts.voice ?? null);
   const wardrobe = wardrobeLook(appearance, opts.wardrobe);
   const attire = getTemplate('era_attire');
   const build = look.build;
@@ -282,7 +314,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     hair: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.hairColor), roughness: 0.6 }),
     shirt: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.shirt), roughness: 0.85 }),
     pants: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.pants), roughness: 0.85 }),
+    beard: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.beard), roughness: 0.7 }),
   };
+  if (look.linear.scarf) own.scarf = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.scarf), roughness: 0.85 });
   const base = Object.fromEntries(Object.entries(own).map(([k, m]) => [k, m.color.clone()]));
   if (wardrobe) {
     own.shirt.color.set(wardrobe.shirt);
@@ -300,6 +334,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         const n = (mm?.name ?? '').toLowerCase();
         if (n.startsWith('pal_skin')) return own.skin;
         if (n.startsWith('pal_hair')) return own.hair;
+        if (n.startsWith('pal_scarf')) return own.scarf ?? own.hair;
         if (n.startsWith('pal_shirt')) return own.shirt;
         if (n.startsWith('pal_pants')) return own.pants;
         if (n.startsWith('pal_role')) return roleMat;
@@ -318,11 +353,17 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const P = (name) => (tpl ? skinMats(part(tpl, name), CASTERS.test(name), !TINY.test(name)) : new THREE.Group());
   const E = (name) => (attire ? skinMats(part(attire, `attire_${name}`), /^(shirt|polo|fleece|khaki|cargo_|jeans)/.test(name)) : new THREE.Group());
 
+  // Swap one palette material of a part for another.
+  const recolor = (o, from, to) => { o.traverse((m) => { if (m.isMesh && m.material === mat(from)) m.material = mat(to); }); return o; };
+
   const root = new THREE.Group();
   root.name = 'character';
   const body = new THREE.Group();
   const hips = new THREE.Group();
-  hips.position.y = HIP_Y;
+  // Height is all in the legs, so a pose's hands and head meet the same way at any height, and everyone
+  // sits alike.
+  const rise = look.face.tall * TALL_STEP;
+  hips.position.y = HIP_Y + rise;
   root.add(body);
   body.add(hips);
 
@@ -330,8 +371,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     const pivot = new THREE.Group();
     pivot.position.set(sx * 0.075 * (0.85 + build * 0.12), 0, 0);
     const leg = wardrobe ? E(wardrobe.leg === 'cargo' ? `cargo_${sx < 0 ? 'l' : 'r'}` : wardrobe.leg) : P('leg');
-    const shoe = P('shoe');
-    shoe.position.y = SHOE_LIFT - LEG_L;
+    const shoe = recolor(P('shoe'), 'plastic_charcoal', look.shoes);
+    leg.scale.y = 1 + rise / LEG_L;
+    shoe.position.y = SHOE_LIFT - LEG_L - rise;
     pivot.add(leg, shoe);
     hips.add(pivot);
     pivot.userData.parts = [leg, shoe];
@@ -349,14 +391,19 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   lanyard.scale.set(wide, 1, bdepth);
   badge.position.z = (bdepth - 1) * 0.115;
   const torsoParts = [torsoMesh];
+  let topCloth = null;
   if (!wardrobe) {
     torso.add(lanyard, badge);
     torsoParts.push(lanyard, badge);
+    if (look.top.cut === 'stripes' || look.top.cut === 'block') {
+      topCloth = recolor(P(`top_${look.top.cut}_${build}`), 'paper', look.top.trim);
+      torso.add(topCloth); torsoParts.push(topCloth);
+    }
   }
   let garment = null;
   if (wardrobe) {
     if (wardrobe.cut === 'hoodie') {
-      garment = P(hairIdx === 2 && !hat ? 'role_engineer_tucked' : 'role_engineer');
+      garment = P(look.hairDown ? 'role_engineer_tucked' : 'role_engineer');
       garment.traverse((o) => { if (o.isMesh && o.material === roleMat) o.material = own.shirt; });
     } else if (wardrobe.cut !== 'tee') garment = E(wardrobe.cut);
     if (garment) {
@@ -386,7 +433,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         torso.add(trim); torsoParts.push(trim);
       }
     }
-  } else if (role && role !== 'support') {
+  } else if (role && role !== 'support' && look.garment) {
     garment = P(look.garment === 'hood_tucked' ? 'role_engineer_tucked' : `role_${role}`);
     garment.scale.set(wide, 1, bdepth);
     torso.add(garment);
@@ -394,8 +441,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   }
   // A role graphic on the shirt front (the engineer's goes on the hoodie pouch).
   if (!wardrobe && look.print) {
-    const targets = role === 'engineer' && garment ? [torsoMesh, garment] : [torsoMesh];
-    for (const m of printParts(look.print, role, torso, targets, `${build}|${look.garment}`, wScale)) { torso.add(m); torsoParts.push(m); }
+    const targets = [torsoMesh, ...(role === 'engineer' && garment ? [garment] : []), ...(topCloth ? [topCloth] : [])];
+    for (const m of printParts(look.print, role, torso, targets, `${build}|${look.garment}|${!!topCloth}`, wScale)) { torso.add(m); torsoParts.push(m); }
   }
 
   const neck = new THREE.Group();
@@ -413,20 +460,27 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const shine = P('eye_shine');
   const cheeks = makeCheeks(tpl, own.skin.color);
   if (CHEEK_FLUSH) headGroup.add(cheeks.group);
-  // A hat replaces the hair; drawing both makes them fight through each other.
-  if (!hat) { const h = P(hairPart); headGroup.add(h); headParts.push(h); }
+  // Under a hat only the hair below its edge is drawn; whole styles would push through it.
+  const showing = hat ? UNDER_HAT[hairIdx] : hairIdx === BALD ? null : hairPart;
+  if (showing) { const h = P(showing); headGroup.add(h); headParts.push(h); }
+  if (BEARD_PARTS.has(look.face.beard)) { const b = P(`beard_${look.face.beard}`); b.traverse((o) => { if (o.isMesh) o.material = own.beard; }); headGroup.add(b); headParts.push(b); }
   if (acc !== 'none') {
-    const a = P(`acc_${acc}`);
-    // Hats take a colour picked from the person's look, so a row of cap wearers are not clones.
+    const a = P(acc === 'glasses' ? FRAME_PARTS[look.frames.shape] : `acc_${look.hat?.part ?? acc}`);
+    if (acc === 'glasses') recolor(a, 'plastic_charcoal', look.frames.color);
+    // Hats take a shape and colours picked from the person's look, so a row of cap wearers are not clones.
     if (hat) {
-      const pickHat = look.hatName;
-      const body = new Set([mat('fabric_teal'), mat('fabric_terracotta')]);
-      a.traverse((m) => { if (m.isMesh && body.has(m.material)) m.material = mat(pickHat); });
+      const body = new Set([mat('fabric_teal'), mat('fabric_terracotta')]), trim = mat('fabric_mustard');
+      a.traverse((m) => { if (m.isMesh) m.material = body.has(m.material) ? mat(look.hat.color) : m.material === trim ? mat(look.hat.trim) : m.material; });
+      if (look.hat.pom) { const p = P('acc_beanie_pom'); headGroup.add(p); headParts.push(p); }
     }
     // Most caps face forward; about one person in four wears theirs backwards.
     if (look.capBack) a.rotateY(Math.PI);
     headGroup.add(a);
     headParts.push(a);
+  }
+  if (look.ears.kind !== 'none') {
+    const e = recolor(P(`ear_${look.ears.kind}`), look.ears.kind === 'aids' ? 'fabric_teal' : 'gold', look.ears.color);
+    headGroup.add(e); headParts.push(e);
   }
   if (wardrobe?.glasses) { const glasses = E('glasses'); headGroup.add(glasses); headParts.push(glasses); }
   if (role === 'support') { const h = P('role_support'); headGroup.add(h); headParts.push(h); }
@@ -438,6 +492,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     const arm = tee && !tee.longSleeve ? E('tee_arm') : P('arm');
     // A jacket has sleeves of its own colour.
     if (!wardrobe && (role === 'marketer' || role === 'sales')) arm.traverse((o) => { if (o.isMesh && o.material === own.shirt) o.material = roleMat; });
+    if (!wardrobe && look.top.cut === 'sleeves') arm.traverse((o) => { if (o.isMesh && o.material === own.shirt) o.material = mat(look.top.trim); });
+    const stripes = !wardrobe && look.top.cut === 'stripes' ? recolor(P('sleeve_stripes'), 'paper', look.top.trim) : null;
+    if (stripes) shoulder.add(stripes);
     if (tee?.neckline === 'raglan') arm.traverse(o => {
       if (o.isMesh && o.material === own.shirt) o.material = mat(tee.trim);
     });
@@ -455,7 +512,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     const pattern = tee?.allOver ? E('pattern_sleeve') : null;
     if (pattern) shoulder.add(pattern);
     torso.add(shoulder);
-    return { shoulder, wrist, parts: [arm, hand, ...(cuff ? [cuff] : []), ...(pattern ? [pattern] : [])] };
+    return { shoulder, wrist, parts: [arm, hand, ...(stripes ? [stripes] : []), ...(cuff ? [cuff] : []), ...(pattern ? [pattern] : [])] };
   });
   const mug = P('mug');
   mug.position.set(0, -0.06, 0.04);
@@ -491,20 +548,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   baked.push(bakeParts(headParts, headGroup, bm, tintable));
   for (const a of arms) baked.push(bakeParts(a.parts, a.shoulder, bm, tintable));
   ['legL', 'legR', 'torso', 'head', 'armL', 'armR'].forEach((n, i) => { if (baked[i]) baked[i].userData.part = n; });
-  // The face: one mesh on the head, its expression blended from morph targets (face.js), or with
-  // morphs off a baked copy per settled expression. The geometry is shared; the per-person tint
-  // lives on the material.
-  const skinSrgb = own.skin.color.clone().convertLinearToSRGB();
-  const faceVariant = 0.2126 * skinSrgb.r + 0.7152 * skinSrgb.g + 0.0722 * skinSrgb.b < DARK_SKIN_LUMA ? 'dark' : 'light';
-  if (!FACE_GEOS.has(faceVariant) && tpl) {
-    const src = (o) => { const m = o.isMesh ? o.material : o.children.find((c) => c.isMesh)?.material; return { color: m?.color ?? new THREE.Color(0.1, 0.1, 0.1), roughness: m?.roughness, metalness: m?.metalness, tint: m ? tintable(m) : false }; };
-    const ink = src(eyes);
-    const g = createFaceGeometry({ ink, shine: src(shine), iris: { ...ink, color: FACE_IRIS }, mouth: faceVariant === 'dark' ? { ...ink, color: FACE_MOUTH_DARK } : ink }, headParts[0].isMesh ? headParts[0] : null);
-    g.userData.shared = true;
-    FACE_GEOS.set(faceVariant, g);
-  }
-  const FACE_GEO = FACE_GEOS.get(faceVariant) ?? null;
-  const faceMesh = new THREE.Mesh(FACE_GEO ?? new THREE.BufferGeometry(), bm);
+  // The face: one mesh on the head, its expression blended on the processor (face.js). The per-person
+  // tint lives on the material.
+  const src = (o) => { const m = o.isMesh ? o.material : o.children.find((c) => c.isMesh)?.material; return { color: m?.color ?? new THREE.Color(0.1, 0.1, 0.1), roughness: m?.roughness, metalness: m?.metalness, tint: m ? tintable(m) : false }; };
+  const FACE_GEO = tpl ? faceFor(look, base.skin, base.hair, src(eyes), src(shine), headParts[0].isMesh ? headParts[0] : null) : null;
+  const faceMesh = new THREE.Mesh(FACE_GEO ? bakeFace(FACE_GEO, faceWeights('ok')) : new THREE.BufferGeometry(), bm);
   faceMesh.name = 'baked';
   faceMesh.receiveShadow = true;
   faceMesh.userData.noAO = true;
@@ -517,7 +565,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let faceExpr = null;      // { name, t: seconds left, blend }
   let faceLook = null;      // { target: Object3D | Vector3, t: seconds left }
   let faceTalk = 0;         // mouth opening for speech, 0..1
-  let faceShown = null;     // the baked key on show with morphs off
+  const faceDrawn = faceWeights('ok');                // the weights its points were last written with
   const _look = new THREE.Vector3(), _lookHead = new THREE.Vector3();
   function faceName() {
     if (anim === 'facepalm' || anim === 'facepalmsit') return 'burnout';
@@ -539,34 +587,22 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       faceWant[LOOK_DOWN] = Math.max(0, Math.min(1, -pitch / 0.5));
     }
     faceWant[TALK] = Math.max(faceWant[TALK], faceTalk);
-    // Morphs only while the face moves (blending, following a target, talking); a settled face
-    // shows its baked copy, which draws without the morph cost.
-    let moving = false;
-    if (faceMorphs) {
+    // Blends over time, or with morphs off (Low quality) shows each expression whole.
+    if (!faceMorphs) faceW.set(faceWant);
+    else {
       const k = 1 - Math.exp(-dt / Math.max(0.02, faceExpr?.blend ?? FACE_BLEND_S) * 3);
       // A blink shuts and reopens in one step, eye shapes with it, so a short blink closes every face fully.
       const snapEyes = closed || eyesShut;
       eyesShut = closed;
       for (let i = 0; i < faceW.length; i++) {
         faceW[i] += (faceWant[i] - faceW[i]) * (i === BLINK || (snapEyes && EYE_IDX.has(i)) ? 1 : k);
-        if (Math.abs(faceWant[i] - faceW[i]) > 0.01) moving = true;
+        if (Math.abs(faceWant[i] - faceW[i]) < 0.01) faceW[i] = faceWant[i];
       }
-      moving ||= !!faceLook || faceTalk > 0;
     }
-    if (moving) {
-      if (faceMesh.geometry !== FACE_GEO) { faceMesh.geometry = FACE_GEO; faceMesh.updateMorphTargets(); faceShown = null; }
-      const inf = faceMesh.morphTargetInfluences;
-      for (let i = 0; i < faceW.length; i++) inf[i] = faceW[i];
-    } else {
-      const key = `${faceVariant}:${name}${closed ? ':closed' : ''}`;
-      if (key !== faceShown) {
-        let g = FACE_BAKED.get(key);
-        if (!g) { g = bakeFace(FACE_GEO, faceWant); FACE_BAKED.set(key, g); }
-        faceMesh.geometry = g;
-        faceShown = key;
-      }
-      faceW.set(faceWant);
-    }
+    // The points are written only when the face has changed since they last were.
+    let moved = false;
+    for (let i = 0; i < faceW.length && !moved; i++) moved = faceW[i] !== faceDrawn[i];
+    if (moved) { poseFace(faceMesh.geometry, FACE_GEO, faceW); faceDrawn.set(faceW); }
   }
   // Shows an expression for `hold` seconds (Infinity: until cleared with express(null)), blending
   // in and out over `blend` seconds. A name that isn't in EXPRESSIONS clears it.
@@ -758,8 +794,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       case 'burnout': {
         const sigh = Math.max(0, s(t * 1.4 + phase)) ** 6;
-        tgt.bodyZ = -0.12;
-        tgt.lean = 0.52 - sigh * 0.2;
+        tgt.bodyZ = -0.15;
+        tgt.lean = 0.45 - sigh * 0.16;
         tgt.headX = 0.45;
         tgt.headZ = 0.35;
         // Head down on folded arms that lie on the desk.
@@ -833,9 +869,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       case 'cupsip': {
         const cyc = (t % 4) / 4;
         const up = cyc < 0.45 ? Math.sin((cyc / 0.45) * Math.PI) : 0;
-        tgt.armRX = -0.6 - up * 1.4;
+        // Someone with a beard or a headscarf to clear stops a little lower and further out.
+        const by = Math.max(SIP_BEARD[look.face.beard] ?? 0, hairIdx === HEADSCARF ? SIP_WIDE.scarf : 0);
+        tgt.armRX = -0.6 - up * (1.4 + by * SIP_WIDE.lift);
         // Between sips the mug rests out from the belly; it crosses in only on the way to the mouth.
-        tgt.armRZ = 0.05 - up * 0.5;
+        tgt.armRZ = 0.05 - up * (0.5 - by * SIP_WIDE.out);
         tgt.headX = -up * 0.25;
         tgt.bodyY = s(t * 2.2 + phase) * 0.006;
         break;
@@ -992,8 +1030,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.bodyY = s(t * 1.6 + phase) * 0.006;
         break;
       case 'readpaper':
-        // Standing, a sheet held low in both hands and tipped up toward the face, head bent to read it.
-        tgt.armLX = tgt.armRX = -2;
+      case 'readpapersit':
+        // A sheet held low in both hands and tipped up toward the face, head bent to read it.
+        tgt.armLX = tgt.armRX = seated ? -2.25 : -2;
         tgt.armLZ = 0.15; tgt.armRZ = -0.15;
         tgt.headX = 0.34 +s(t * 0.9 + phase) * 0.03;
         tgt.lean = 0.02;
@@ -1306,6 +1345,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     for (const key in cur) cur[key] += (tgt[key] - cur[key]) * k;
 
     body.scale.set(1 / Math.sqrt(cur.squash), cur.squash, 1 / Math.sqrt(cur.squash));
+    const up = HIP_Y + (SEATED.has(anim) || LYING.has(anim) || CROUCHED.has(anim) ? 0 : rise);
+    hips.position.y += (up - hips.position.y) * k;
     // The chin comes down a little to look at a screen, under a rig clip as well.
     const chin = (anim === 'typing' ? CHIN_TYPE : CHIN_UP) + neck.rotation.x;
     if (Math.abs(chin) > 1e-4) { neck.rotation.x -= chin * Math.min(1, dt * 8); neck.updateMatrix(); }
@@ -1620,6 +1661,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       return {
         eyes: headGroup.localToWorld(eyeLocal.clone()),
         forward: new THREE.Vector3(0, 0, 1).applyQuaternion(q),
+        // Where they look, which the raised chin (held for the camera's sake) doesn't change.
+        sight: new THREE.Vector3(0, Math.sin(neck.rotation.x), Math.cos(neck.rotation.x)).applyQuaternion(q),
         head: headGroup.getWorldPosition(new THREE.Vector3()),
         hands: [hand(arms[0]), hand(arms[1])],
         anim,
