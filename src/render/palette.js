@@ -58,6 +58,7 @@ export const PALETTE = {
   metal_soft: '#b9bcc4',
   metal_dark: '#4d4a55',
   plastic_white: '#f2ece1',
+  plastic_grey: '#92909a',
   plastic_charcoal: '#3b3742',
   fabric_sage: '#8eab8a',
   fabric_teal: '#4f8a87',
@@ -187,6 +188,7 @@ export const PALETTE = {
   room_lamp: '#ffdcb6',
   hemi_sky_night: '#4a5590',
   hemi_ground_night: '#3a3148',
+  room_night_bounce: '#c39d7c',
 
   // The world outside the office (blender/props/out_kit.py and src/render/outdoors*.js)
   out_red: '#d9674e',

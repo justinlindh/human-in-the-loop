@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withoutLeastLight } from './bake.js';
 import { createCharacter } from './character.js';
 import { PALETTE, ROLE_COLORS } from './palette.js';
 
@@ -484,7 +485,7 @@ export function createInterviewFeeds({ ready, lowQuality = () => false, wardrobe
       gl.setSize(W, H, false);
       if (f.leaver) scene.add(f.leaver.root);
       scene.add(f.char.root);
-      gl.render(scene, camera);
+      withoutLeastLight(() => gl.render(scene, camera));
       scene.remove(f.char.root);
       if (f.leaver) scene.remove(f.leaver.root);
       fctx.drawImage(gl.domElement, 0, 0, W, H);

@@ -108,6 +108,14 @@ export const respondPage = async () => {
   return C.runRespondChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const cutawayPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runCutawayChecks(window.__hitlRender, window.__HITL.state);
+};
+
+// The offices the cut-away walls are checked in: each stage, and one with an early era's wall pieces.
+export const CUTAWAYS = [['garage', 'garage'], ['floor', 'floor'], ['hq', 'hq'], ['dotcom', 'floor', 'dotcom']];
+
 // Planted control: a slab far thinner than the vertex spacing through a head. The vertex count of
 // the old measure reads nothing; the exact measure must flag it. The slab goes in the tallest band of
 // the head's middle half that holds no sampled vertex, thin enough to fit it, so the control holds
@@ -147,6 +155,7 @@ export const OWN_PAGES = {
   celebrations: { mock: 'floor', rig: false, fn: celebrationsPage },
   respond: { mock: 'floor', rig: false, fn: respondPage },
   control: { mock: 'floor', rig: false, fn: controlPage },
+  ...Object.fromEntries(CUTAWAYS.map(([id, mock, era]) => [`cutaway-${id}`, { mock, rig: false, era, fn: cutawayPage, prefix: `${id}:` }])),
   // The seated poses and head bounds in a founded era's office (its desks, chairs and clothes), as
   // `era:<id>:desk:...`. The scene is a mock played with that era's art on.
   ...Object.fromEntries(ERA_SEATS.map(([era, mock]) => [`era-${era}`, { mock, rig: false, era, fn: mainPage, arg: { seats: true }, prefix: `era:${era}:` }])),

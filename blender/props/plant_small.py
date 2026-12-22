@@ -1,9 +1,9 @@
-'''Small floor plant: cream pot with a round leafy bush.'''
+'''Small plant: broad leaves in a cream pot dipped in terracotta.'''
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
-import kit
+import soft
 
 reset()
-join(kit.pot_plant('p_', pot='pot_cream', seed=7), 'plant_small')
+join(soft.bush('p_'), 'plant_small')
 export()
