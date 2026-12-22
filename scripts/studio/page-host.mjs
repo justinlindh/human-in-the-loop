@@ -13,6 +13,7 @@ import { fork } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { cpus } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { retryCrash } from './crash-retry.mjs';
 
 const self = fileURLToPath(import.meta.url);
 const ROOT = new URL('../../', import.meta.url);
@@ -93,31 +94,34 @@ export function fastRaycast(R) {
   };
 }
 
-// Runs the cases `jobs` at a time, each in its own process; results in case order.
-export async function runCases(cases, { jobs = Math.max(1, cpus().length >> 3) } = {}) {
+// Runs the cases `jobs` at a time, each in its own process; results in case order. A case whose process
+// crashes before it replies runs once more, and says so (crash-retry.mjs).
+export async function runCases(cases, { jobs = Math.max(1, cpus().length >> 3), start = () => fork(self, ['--case'], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }), warn = (line) => console.error(line) } = {}) {
   const results = new Array(cases.length);
   const running = new Set();
   const stop = (sig) => () => { for (const p of running) p.kill('SIGTERM'); process.exit(128 + (sig === 'SIGINT' ? 2 : sig === 'SIGHUP' ? 1 : 15)); };
   const handlers = ['SIGINT', 'SIGTERM', 'SIGHUP'].map((s) => [s, stop(s)]);
   for (const [s, h] of handlers) process.on(s, h);
+  const attempt = (c) => new Promise((done) => {
+    const p = start();
+    running.add(p);
+    let err = '', got = null;
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('message', (m) => { got = m; });
+    p.on('exit', (code, signal) => {
+      running.delete(p);
+      const tail = err.split('\n').filter((l) => l && !/^(BVH:|THREE\.WebGLRenderer: scene-engine: unsupported canvas context)/.test(l)).slice(-3).join(' | ');
+      const error = `case process exited ${code ?? signal}${tail ? `: ${tail}` : ''}`;
+      done({ replied: !!got, signal, error, result: got ?? { error } });
+    });
+    p.send(c);
+  });
   let next = 0;
   try {
     await Promise.all(Array.from({ length: Math.min(jobs, cases.length) }, async () => {
       while (next < cases.length) {
         const i = next++;
-        results[i] = await new Promise((done) => {
-          const p = fork(self, ['--case'], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
-          running.add(p);
-          let err = '', got = null;
-          p.stderr.on('data', (d) => { err += d; });
-          p.on('message', (m) => { got = m; });
-          p.on('exit', (code, signal) => {
-            running.delete(p);
-            const tail = err.split('\n').filter((l) => l && !/^(BVH:|THREE\.WebGLRenderer: scene-engine: unsupported canvas context)/.test(l)).slice(-3).join(' | ');
-            done(got ?? { error: `case process exited ${code ?? signal}${tail ? `: ${tail}` : ''}` });
-          });
-          p.send(cases[i]);
-        });
+        results[i] = await retryCrash(() => attempt(cases[i]), `page-host: case ${i} (${cases[i].fn})`, warn);
       }
     }));
   } finally {
