@@ -69,6 +69,7 @@ Staff = {
   mood /*ok|coasting|burnout|away*/, burnoutWeeks, sabbaticalWeeksLeft,
   salary, hiredWeek, founder /*bool*/,
   trainedWeek /*week they last started a training program, or null if never*/,
+  training /*null | { program, focus, startWeek, landsWeek }: the training they are on (#2252)*/,
   path /*career path id or null*/, pathPending /*bool: promoted to senior, path not chosen yet*/, legend /*bool*/,
   record: { mentorWeeks, catches, hardProblemWeeks },   // counters for earned traits
   appearance: { skin /*0..5*/, hair /*0..7*/, hairColor /*hex*/, shirt /*hex*/, pants /*hex*/, accessory /*none|glasses|headphones|beanie|cap*/, build /*0..2*/ },
@@ -451,6 +452,38 @@ trainReason(state, staffId, program?) -> string | null   // pure export from src
 - Without `program`, `trainReason` leaves cash out, so UI can say whether the person is free to train before a program is picked.
 - The training card shows when someone can go next instead of hiding them, and its buttons are off with the reason beside them.
 - Saves without `trainedWeek` load with it null, so everyone in them can train at once.
+
+### Training lands on the return (#2252)
+
+Paying and going stay as they are. What a program gives arrives when the person is back, all at once, with one event that a scene can be staged from.
+
+```js
+p.training = null | { program, focus, startWeek, landsWeek }   // the training a person is on; focus: a skill name, workshop only, else null
+
+trainOffer(state, staffId, program, focus?) -> null | {        // pure export from src/sim/index.js: what the program can give this person, for the card before paying
+  skills: [{ skill, min, max }],                               // 1 or 2 skills; the range each can rise by, capped at 100
+  xp, knowledge: { min, max }, meaning: { min, max }, brand, awayWeeks, cost,
+}
+
+{ type: 'trainingLanded', staffId, program, focus,
+  stats: [{ key, from, to }],          // what moved and what was rolled, in reveal order, the biggest rise last; key: a skill name | 'knowledge' | 'meaning'. A skill that rolled 0 is listed with from === to
+  level: { from, to }, promoted: null | 'mid' | 'senior', salary: { from, to },
+  breakthrough: null | { traitId } | { skill, gain },
+  idea: null | { category, angle } }
+```
+
+- **Going:** `train` takes the cost, sets `trainedWeek` and `training`, and sends the person away for a conference or a course. It gives nothing yet and no longer emits `skillTrained`.
+- **Landing:** in the tick of `landsWeek`. That is the week the person is back from a conference or a course, and the next week for a workshop, whose person never leaves. `training` goes back to null and everything lands in that tick: skills, xp, knowledge, meaning and brand.
+- **Which skills:** a workshop raises the chosen one and always gives something. A course raises the two skills the person's role uses most, and a conference their main one and one other. A role that uses one skill gets both rolls on it. If every roll is 0, the main skill gets 1.
+- **Results vary** within the ranges in `B.training`. The rolls come from a random stream of their own, so a game in which nobody trains is unchanged.
+- **Level-ups and a promotion from the training's xp happen in the same tick.** Their own events still follow (`levelUp`, `promoted`), and `trainingLanded` comes first, with `stats`, `level` and `salary` already covering them, so a scene shows one old and one new value for each. `skillTrained` is emitted for each skill that rose, as before.
+- **Breakthrough:** a return from a conference or a course has a small chance (`B.training.breakthrough`), at most once per `B.training.breakthroughGapWeeks` in the whole company, and certain after a long run of returns without one. It is a new trait without a drawback, which also emits `traitEarned` with source 'training', or a larger rise in the main skill when there is no room for a trait.
+- **Idea:** a conference or a course can bring back a category and angle that fit well and that the player hasn't launched together. It is added to `discoveredCombos`. When none is left, nothing happens.
+- **Leaving early:** if the person leaves the company or the run ends first, nothing lands and the cost isn't returned.
+- `state.training = { sinceBreakthrough, lastBreakthroughWeek, lastIdeaWeek }` keeps the counts between returns.
+- `growth` keeps its 'trained' entry, recorded on landing: `{ program, stats, breakthrough, idea }`. Entries from older saves carry `{ skill, gain, program }`, and readers accept both.
+- **Old saves:** a missing `training` loads as null, on a person and on the state. Someone already away on a course in such a save has had its gains, so nothing lands when they return.
+- Several people can land in one tick. Each gets an event, and how they share a scene is up to render and ui.
 
 ## Advisors (#808)
 
