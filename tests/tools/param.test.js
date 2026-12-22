@@ -146,7 +146,7 @@ describe('param-sweep runs', () => {
   const POSE = resolve(__dirname, '../../blender/checks/pose.mjs');
   const sweep = (values) => ['--gesture', 'facepalm', '--measure', 'hand0Face', '--sweep', `PALM_STAND[2]=${values}`];
   // The cells' command lines name their --json file, which sits in the sweep's dir under `tmp`.
-  const cellsLeft = (tmp) => spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8' }).stdout.split('\n').filter((l) => l.includes(tmp));
+  const cellsLeft = (tmp) => spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout.split('\n').filter((l) => l.includes(tmp));
 
   it('prints one value per column and removes its temp dir', async () => {
     const tmp = makeTemp('psweep-test-');
