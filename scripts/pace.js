@@ -292,6 +292,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const decisions = [];
   // Asks with little running play between them interrupt the player once.
   let presented = 0, interruptions = 0, lastAskPlayT = -Infinity;
+  const bigAsks = [];
   let lastStaged = -Infinity; // play time of the last staged standup
   let stagedUntil = -Infinity; // real time a staged standup finishes talking
   let stagedSeconds = 0;
@@ -530,7 +531,12 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       });
       for (const x of out.expireOpen) route(dispatch(state, { type: 'expireOpen', kind: x.kind, id: x.id }).events);
       for (const askId of out.expire) route(dispatch(state, { type: 'expireAsk', askId }).events);
-      if (out.present) route(dispatch(state, { type: 'presentAsk', askId: out.present }).events);
+      if (out.present) {
+        // Weeks each question that waits for its answer spent in the queue.
+        const ask = state.asks.find((a) => a.id === out.present);
+        if (ask && needsAnswer(ask)) bigAsks.push({ eventId: ask.ref.eventId, waitedWeeks: state.week - ask.week });
+        route(dispatch(state, { type: 'presentAsk', askId: out.present }).events);
+      }
       if (out.drought) route(dispatch(state, { type: 'drought' }).events);
     }
     if (running) {
@@ -588,6 +594,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     pausedShare: { spotlight: r2(spotlight.addedSeconds / t), decision: r2(paused.decision / t), menu: r2(paused.menu / t), menuSessions: r2(paused.sessions / t) },
     menuSessions: sessionCount(timeline),
     popupsPerMinute: perMin(popups),
+    bigAsks,
     // Rates are per minute of running play, not of all elapsed time.
     asks: {
       count: presented, interruptions, runningMinutes: r1(playT / 60),
@@ -635,6 +642,7 @@ function printSummary(m, overlaps) {
   L('decisions', `${m.decisions.count} (${m.decisions.perMinute}/min)`);
   L('asks put forward', `${m.asks.count} (${m.asks.perMinute}/min of ${m.asks.runningMinutes} running)`);
   L('interruptions', `${m.asks.interruptions} (${m.asks.interruptionsPerMinute}/min, asks back to back counted once)`);
+  L('big questions (weeks waited)', m.bigAsks.length ? m.bigAsks.map((a) => `${a.eventId} ${a.waitedWeeks}`).join(', ') : 'none presented');
   L('  over 300s with none open', m.asks.over300sWithNothingOpen);
   if (m.decisions.gapSeconds) {
     const g = m.decisions.gapSeconds;

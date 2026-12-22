@@ -751,6 +751,67 @@ describe('attention clock', () => {
   });
 });
 
+describe('big questions at 2x and 4x', () => {
+  const clock = (over = {}) => createAttention({ gap: 90, gapFast: 150, watchWindow: 1e9, needsAnswer: (a) => !!a.big, ...over });
+  const ask = (id, extra = {}) => ({ id, priority: 'normal', attackId: null, rush: false, ...extra });
+  const big = (id) => ask(id, { big: true });
+  const until = (att, asks, opts = {}, limit = 900) => {
+    for (let i = 1; i <= limit; i++) {
+      const { present } = att.tick(1, { asks, expiry: false, ...opts });
+      if (present) return [i, present];
+    }
+    return null;
+  };
+  const card = (att) => { att.tick(1, { modal: true, running: false }); att.tick(0, { running: false }); };
+  // One everyday ask presented and its card closed.
+  const after = (speed, over) => {
+    const att = clock(over);
+    expect(until(att, [ask('a')], { speed })).toEqual([1, 'a']);
+    card(att);
+    return att;
+  };
+
+  it('puts a big one ahead of everyday ones, and behind an emergency', () => {
+    expect(until(clock(), [ask('a'), big('b')], { speed: 2 })).toEqual([1, 'b']);
+    expect(until(clock(), [big('b'), ask('e', { priority: 'emergency' })], { speed: 2 })).toEqual([1, 'e']);
+  });
+
+  it('opens it after the 1x gap, and makes the next everyday one wait as much longer', () => {
+    for (const speed of [2, 4]) {
+      const att = after(speed);
+      expect(until(att, [big('b'), ask('n')], { speed })).toEqual([90, 'b']);
+      card(att);
+      // The 150 s fast gap and the 60 s the big one came early.
+      expect(until(att, [ask('n')], { speed })).toEqual([210, 'n']);
+      card(att);
+      expect(until(att, [ask('m')], { speed })).toEqual([150, 'm']);
+    }
+  });
+
+  it('adds up early big ones to the cap and no further', () => {
+    const att = after(2);
+    for (const id of ['b1', 'b2', 'b3']) {
+      expect(until(att, [big(id)], { speed: 2 })).toEqual([90, id]);
+      card(att);
+    }
+    expect(until(att, [ask('n')], { speed: 2 })).toEqual([300, 'n']);
+  });
+
+  it('skips the watching stretch a window keeps at its end', () => {
+    const att = after(2, { watchWindow: 200, watchStretch: 180 });
+    expect(until(att, [big('b')], { speed: 2 })).toEqual([90, 'b']);
+  });
+
+  it('still waits behind an open ask', () => {
+    expect(until(clock(), [big('b')], { speed: 2, askOpen: true }, 300)).toBeNull();
+  });
+
+  it('changes nothing at 1x', () => {
+    const att = after(1);
+    expect(until(att, [ask('n'), big('b')])).toEqual([90, 'n']);
+  });
+});
+
 describe('emergencies spaced out, and what follows a card', () => {
   const clock = () => createAttention({ gap: 90, gapFast: 150, emergencyGapShare: 0.5, watchWindow: 1e9 });
   const sos = (id, extra = {}) => ({ id, priority: 'emergency', attackId: null, rush: false, ...extra });

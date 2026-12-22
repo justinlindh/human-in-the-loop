@@ -324,6 +324,7 @@ export const ATTENTION_DEFAULTS = {
   panelBreath: 5,     // running real seconds after a panel closes before a question opens ...
   panelBreathEmergency: 3, // ... or an emergency
   followUpGap: 5,       // play seconds after the last card closes before a follow-up opens
+  bigWaitCap: 150,      // most extra play seconds the next everyday ask waits for big ones that came early
 };
 const RANK = { emergency: 0, normal: 1, low: 2 };
 
@@ -337,11 +338,13 @@ export function createAttention(cfg = {}) {
   let sincePanel;
   // Running play seconds since the last card closed, and the attack the last presented ask belongs to.
   let sinceCard, lastAttack;
+  // Extra play seconds the next everyday ask waits, for big ones that opened inside the fast gap.
+  let owed;
   function reset() {
     shownFor = new Map();
     t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; lastMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
-    lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined;
+    lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined; owed = 0;
   }
   reset();
 
@@ -435,7 +438,10 @@ export function createAttention(cfg = {}) {
       const followUp = live.find((a) => a.attackId && a.attackId === lastAttack) ?? live.find((a) => a.rush);
       if (followUp) return sinceCard >= c.followUpGap && settled(followUp) ? present(followUp) : out;
       if (!quietOver()) return out;
-      const head = live.sort((a, b) => (RANK[a.priority] ?? 1) - (RANK[b.priority] ?? 1))[0];
+      // Above 1x, a question that waits for its answer is big: it goes ahead of everyday ones.
+      const big = (a) => speed > 1 && a.priority !== 'emergency' && !!c.needsAnswer?.(a);
+      const rank = (a) => (big(a) ? 0.5 : RANK[a.priority] ?? 1);
+      const head = live.sort((a, b) => rank(a) - rank(b))[0];
       if (!head || !settled(head)) return out;
       if (head.priority === 'emergency') {
         // An emergency on the heels of another waits, still first in line: its share of the fast gap at
@@ -444,11 +450,20 @@ export function createAttention(cfg = {}) {
       } else {
         if (askOpen) return out;
         // Above 1x the gap is gapFast, so the player is not asked as often per play second as the economy runs.
-        if (t - lastAsk < (speed > 1 ? c.gapFast ?? c.gap : c.gap)) return out;
+        // A big ask opens after the 1x gap, and the next everyday one waits that much longer.
+        const fast = speed > 1 ? c.gapFast ?? c.gap : c.gap;
+        const since = t - lastAsk;
+        if (big(head)) {
+          if (since < c.gap) return out;
+          owed = Math.min(c.bigWaitCap, owed + Math.max(0, fast - since));
+          return present(head);
+        }
+        if (since < fast + (speed > 1 ? owed : 0)) return out;
         // The end of a window stays clear when it has had no watching stretch yet, except after a
         // drought: that long with nothing to answer has been watching enough, whatever beats broke it.
         const dry = !!drought && unasked >= c.drought;
         if (!dry && !watched && t - windowStart >= c.watchWindow - c.watchStretch && stretch() < c.watchStretch) return out;
+        owed = 0;
       }
       return present(head);
     },
