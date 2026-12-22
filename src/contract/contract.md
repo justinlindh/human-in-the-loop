@@ -767,8 +767,10 @@ An Agents-era hiring policy: an AI interviewer screens candidates. Cheaper and f
 Behind `B.pacing.askQueue`. With it off, decisions, Yak prompts and mail open as before. With it on, the sim proposes and the presentation layer decides when the player sees something.
 
 ```js
-state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref }]
+state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attackId, rush }]
   // kind: 'decision' | 'prompt' | 'letter'; priority: 'emergency' | 'normal' | 'low'
+  // attackId: string | null, the same on every ask that comes from one attack or outage, null on all others
+  // rush: true on an ask that is useless if it comes late ('outage_unfixable'), else false
   // ref is sim-only (event id and subject, or mail template and context); ui and render read the other fields
 ```
 
@@ -776,7 +778,8 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref }]
 - Order: by priority (emergency, then normal, then low; emergencies are `incident` and `cyber` events unless marked `emergency: false` in their data (the postmortem is not one), plus any event or mail template marked `emergency: true`, which covers the cash-crisis `bridge_loan` and the legal `hearing_summons`; `app_store_rejection` is not one), and oldest first within a priority. Only the presentation layer opens an ask, one at a time.
 - `expiresWeek` is the created week plus `B.attention.staleWeeks` for normal and low asks, and null for emergencies. A candidate past it is dropped silently, with no default applied, when an ask is next presented: it no longer fits the game. Readers of `state.asks` ignore any ask past its `expiresWeek`.
 - Bots present the head after `B.attention.botGapWeeks`, and emergencies at once. With `B.pacing.askExpiry` on, a waiting non-emergency ask expires after `B.attention.botExpiryWeeks`. Balance runs never depend on the wall clock.
-- Saves without `asks` load with `asks: []`.
+- An emergency never expires, but one that no longer applies is dropped silently when it would open, with no default and no `askPresented`: `outage_unfixable` when its outage is over, is on another product, or can now be fixed by someone on the team.
+- Saves without `asks` load with `asks: []`. An ask saved without `attackId` or `rush` loads them as null and false.
 
 ### Actions: Attention queue
 
@@ -808,7 +811,7 @@ Behind `B.pacing.shownExpiry`. With it off, prompts and letters keep today's wee
 ```js
 { type: 'askQueued', askId, kind, priority }
 { type: 'askExpired', askId, kind }
-{ type: 'askPresented', askId, kind, priority, mailId, promptId }   // presentAsk opened it; mailId set for a letter, promptId for a prompt, both null for a decision (it is pendingDecision). ui brings a presented letter or prompt in front of the player
+{ type: 'askPresented', askId, kind, priority, mailId, promptId, attackId, rush }   // presentAsk opened it; mailId set for a letter, promptId for a prompt, both null for a decision (it is pendingDecision). ui brings a presented letter or prompt in front of the player
 { type: 'quietEvent', eventId, subjectId, choice, stage }          // behind B.pacing.quietEvents: an event resolved with no card; choice is the index applied, or null for an event with no choices; stage is the resolved { prop, anchor, x, y, staffId } or null. Render stages the prop and plays any moment ambiently (subject to momentCap); ui may show a bubble. One Yak line names what happened
 ```
 
@@ -829,7 +832,11 @@ state.droughtPending: boolean   // saves without it load false
 
 ### Emergency spacing (#2035)
 
-- The attention clock presents an emergency that follows another emergency only once `B.attention.emergencyGapShare` of the fast gap has passed since the earlier one was presented. Emergencies still go ahead of every other ask. Bots present emergencies at once, as before.
+- The attention clock presents an emergency that follows another emergency only once part of the fast gap has passed since the earlier one was presented: `B.attention.emergencyGapShare` of it at 1x, and all of it at 2x and faster. Emergencies still go ahead of every other ask. Bots present emergencies at once, as before.
+- **Follow-ups:** an ask opens `B.attention.followUpGap` seconds of running play after the last card closes, skipping the gap and the quiet run a normal ask needs, when either is true:
+  - its `attackId` is set and equals the `attackId` of the last ask presented. The two count as one interruption, and the gap to the next ask runs from the first of them;
+  - it is a `rush` ask, whatever was presented before it.
+- A follow-up still waits while a card or panel is open, like any ask.
 - The cyber attack roll skips any `cyber` event still inside its `cooldownWeeks`, so the same attack can't recur in a burst.
 
 ## Boxed economy (#2066)
