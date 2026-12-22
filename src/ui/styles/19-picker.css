@@ -26,7 +26,7 @@
   border: 0.13em solid transparent; min-height: 2.2em;
 }
 .hitl .pk-row.pk-on { background: #fff; border-color: var(--ink); }
-.hitl .pk-row.sel { background: #fff3d6; }
+.hitl .pk-row.sel { background: var(--held); }
 .hitl .pk-row.sel.pk-on { background: #ffe9b8; }
 .hitl .pk-row.off { opacity: 0.45; cursor: default; }
 .hitl .pk-row .pk-main { flex: 1; min-width: 0; }

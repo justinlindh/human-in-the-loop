@@ -254,7 +254,7 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
   const canLeave = () => !!(controls.save && controls.newGame && getState?.()?.companyName && !layer.classList.contains('title-mode'));
   function backToTitle(row) {
     const ask = h('button.btn.small.backtitle', { type: 'button', onclick: () => arm(true) }, 'Back to title');
-    const go = h('button.btn.small.go', { type: 'button', onclick: () => leave() }, 'Save and go');
+    const go = h('button.btn.small.go.main', { type: 'button', onclick: () => leave() }, 'Save and go');
     const stay = h('button.btn.small', { type: 'button', onclick: () => arm(false) }, 'Stay');
     const confirm = h('div.backconfirm', { role: 'group', 'aria-label': 'Back to title' },
       h('div.small', { text: 'Your game is saved first. Continue on the title picks it up where you left off.' }),

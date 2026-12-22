@@ -1,8 +1,8 @@
 /* ---------- unlocks, era cards, goals, retire ---------- */
 .hitl .mbtn .newtag {
   position: absolute; top: -0.7em; right: -0.5em; display: none; padding: 0.05em 0.4em; border-radius: 0.6em;
-  background: var(--yellow); color: var(--ink); border: 0.14em solid var(--ink); font-size: 0.66em; font-weight: 700;
-  transform: rotate(8deg); box-shadow: 0 0.12em 0 var(--ink); animation: hitl-newtag 1.6s ease-in-out infinite;
+  background: var(--frame); color: var(--on-dark); font-size: max(12px, 0.66em); font-weight: 700;
+  transform: rotate(8deg); animation: hitl-newtag 1.6s ease-in-out infinite;
 }
 .hitl .mbtn .newtag.show { display: block; }
 @keyframes hitl-newtag { 0%, 100% { transform: rotate(8deg) scale(1); } 50% { transform: rotate(8deg) scale(1.12); } }
