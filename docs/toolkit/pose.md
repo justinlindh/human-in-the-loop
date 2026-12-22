@@ -2,9 +2,9 @@
 tool: `node blender/checks/pose.mjs --gesture <name> [--under <anim>] [--expect '<measure><op><value>@<share>'] [--root <checkout>] [--check-browser]`, or `--scene [--moment '<query>' | --mock m] [--who s3] [--frames a,b] [--serve]`
 section: render
 who: art
-covers: blender/checks/pose.mjs blender/checks/pose-measure.js blender/checks/pose-scene.js blender/checks/pose-held.js blender/checks/pose-rules.js blender/checks/pose-landmarks.js blender/checks/pose-visibility.js blender/checks/pose-projection.js blender/checks/pose-cover.js blender/checks/pose-cover-controls.mjs blender/checks/draw-audit.js blender/checks/pose-scene-page.js
+covers: blender/checks/pose-slices.mjs tests/tools/crash-retry-checks.test.js blender/checks/pose.mjs blender/checks/pose-measure.js blender/checks/pose-scene.js blender/checks/pose-held.js blender/checks/pose-rules.js blender/checks/pose-landmarks.js blender/checks/pose-visibility.js blender/checks/pose-projection.js blender/checks/pose-cover.js blender/checks/pose-cover-controls.mjs blender/checks/draw-audit.js blender/checks/pose-scene-page.js
 ---
-Standalone pose checks from geometry, with no rendering: `pose.mjs` plays a character through an animation (or a gesture over one) and measures each frame in well under a second, or stages a scene and measures who hides whom. Pick the task; each page is short and stands alone (files in `docs/toolkit/pose/`).
+Standalone pose checks from geometry, with no rendering: `pose.mjs` plays a character through an animation (or a gesture over one) and measures each frame in well under a second, or stages a scene and measures who hides whom. Pick the task; each page is short and stands alone (files in `docs/toolkit/pose/`). A `--matrix` slice or matrix-sweep value whose process crashes (a signal such as SIGABRT) runs once more, with a line on stderr.
 
 Tune a gesture:
 - [gesture](pose/gesture.md): one gesture run, its measures (hand to face and eye distances, face angle) and `--expect` rules.

@@ -24,7 +24,8 @@
 /* ---------- top bar ---------- */
 .hitl .nx .nx-top { position: absolute; left: 16px; top: 14px; max-width: calc(100% - 420px); display: grid; grid-template-columns: repeat(8, auto); column-gap: var(--space-5); align-items: center; padding: 0; background: var(--paper); border: 6px solid var(--frame); overflow: hidden; }
 .hitl .nx .nx-company { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: var(--space-2) var(--space-5); background: var(--frame); color: var(--on-dark); min-width: 0; }
-.hitl .nx .nx-name { font-size: var(--text-heading); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14em; }
+/* A long company name takes two lines before it is cut. */
+.hitl .nx .nx-name { font-size: var(--text-heading); line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 14em; }
 .hitl .nx .nx-date { font-size: var(--text-note); color: var(--frame-soft); }
 .hitl .nx .nx-money { position: relative; }
 .hitl .nx .nx-counter { display: inline-block; background: var(--counter); color: var(--counter-ink); border-radius: var(--radius-chip); padding: 2px var(--space-3); font-size: var(--text-number-xl); letter-spacing: 0.06em; box-shadow: var(--sunken); white-space: nowrap; }
@@ -69,6 +70,7 @@
 @media (max-width: 1699px) {
   .hitl .nx[data-size="desktop"] .nx-top { column-gap: var(--space-2); max-width: calc(100% - 356px); }
   .hitl .nx[data-size="desktop"] .nx-company { padding-inline: var(--space-2); max-width: 11em; }
+  .hitl .nx[data-size="desktop"] .nx-name { font-size: var(--text-label); }
   .hitl .nx[data-size="desktop"] .nx-meter { --size-bead: 8px; min-width: 0; }
   .hitl .nx[data-size="desktop"] .nx-stat .nx-fig { font-size: var(--text-number-s); }
   .hitl .nx[data-size="desktop"] .nx-time { right: 8px; }
@@ -143,23 +145,24 @@
 .hitl .nx .nx-vague { font-size: var(--text-label); font-weight: 700; background: var(--well); border-radius: var(--radius-chip); padding: var(--space-1) var(--space-2); }
 
 /* ---------- 1024x640 ---------- */
-.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: var(--space-2); border-width: 4px; }
-.hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 11em; }
-.hitl .nx[data-size="small"] .nx-stat:nth-of-type(n+4), .hitl .nx[data-size="small"] .nx-meter.nx-m-know, .hitl .nx[data-size="small"] .nx-meter.nx-m-brand { display: none; }
-.hitl .nx[data-size="small"] .nx-top { cursor: pointer; }
-.hitl .nx[data-size="small"] .nx-top.nx-all .nx-meter.nx-m-know, .hitl .nx[data-size="small"] .nx-top.nx-all .nx-meter.nx-m-brand { display: block; }
-.hitl .nx[data-size="small"] .nx-top .nx-meter { --size-bead: 8px; min-width: 0; }
-.hitl .nx[data-size="small"] .nx-name { white-space: normal; font-size: var(--text-label); line-height: 1.1; }
+.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; border-width: 4px; }
+.hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 9.5em; }
+.hitl .nx[data-size="small"] .nx-counter { font-size: var(--text-number-m); padding-inline: var(--space-2); letter-spacing: 0; }
+.hitl .nx[data-size="small"] .nx-stat .nx-fig { font-size: var(--text-number-s); }
+.hitl .nx[data-size="small"] .nx-meter { --size-bead: 5px; min-width: 0; padding-right: 0; }
+.hitl .nx[data-size="small"] .nx-mlabel { gap: var(--space-1); }
+/* One running speed at a time: the key shows it and steps to the next. */
+.hitl .nx[data-size="small"] .nx-keys .nx-other { display: none; }
 .hitl .nx[data-size="small"] .nx-calendar { padding: 0 var(--space-3); min-height: 1.6em; }
 .hitl .nx[data-size="small"] .nx-time { right: 8px; top: 6px; }
 .hitl .nx[data-size="small"] .nx-needs, .hitl .nx[data-size="phone"] .nx-needs { left: 8px; top: 96px; width: 360px; max-height: calc(100% - 220px); }
 .hitl .nx[data-size="small"] .nx-menu { bottom: 8px; left: 8px; transform: none; }
-.hitl .nx[data-size="small"] .nx-item { width: 94px; height: 66px; font-size: var(--text-label); }
-.hitl .nx[data-size="small"] .nx-item img { width: 40px; height: 40px; margin-bottom: -4px; }
-.hitl .nx[data-size="small"] .nx-card { width: 372px; }
 .hitl .nx[data-size="small"] .nx-yak { left: 8px; bottom: 100px; width: auto; }
 .hitl .nx[data-size="small"] .nx-lines, .hitl .nx[data-size="small"] .nx-mascot { display: none; }
-.hitl .nx[data-size="small"] .nx-card { right: 8px; bottom: 8px; max-height: calc(100% - 140px); }
+.hitl .nx[data-size="small"] .nx-card { right: 8px; bottom: 8px; max-height: calc(100% - 128px); gap: var(--space-2); }
+.hitl .nx[data-size="small"] .nx-asker > :first-child { width: 36px; height: 36px; }
+.hitl .nx[data-size="small"] .nx-have { padding-block: var(--space-1); }
+.hitl .nx[data-size="small"] .nx-choice { padding-block: var(--space-1); min-height: 52px; }
 
 /* ---------- phone ---------- */
 .hitl .nx[data-size="phone"] .nx-top { left: 6px; right: 6px; top: 8px; max-width: none; grid-template-columns: 1fr auto; column-gap: var(--space-2); border-width: 4px; }
@@ -179,6 +182,12 @@
 .hitl.nxt .camrot-b svg, .hitl.nxt .camrot-b img, .hitl.nxt .camrot-b .ico { display: none; }
 .hitl.nxt .camrot-b::after { content: '\25C0'; }
 .hitl.nxt .camrot-b + .camrot-b::after { content: '\25B6'; }
+/* Today's phone leftovers hang below the top bar: its folded tray goes, and the camera buttons clear the keys. */
+.hitl.nxt > .tray-toggle { display: none !important; }
+@media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt .camrot { top: calc(var(--topbar-h, 4.6em) + 86px); }
+  .hitl.nxt .fp-walk { top: calc(var(--topbar-h, 4.6em) + 140px); }
+}
 .hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
 .hitl .nx[data-size="phone"] .nx-lines .nx-line:not(:last-child), .hitl .nx[data-size="phone"] .nx-mascot { display: none; }
 .hitl .nx[data-size="phone"] .nx-lines { min-height: 0; }
@@ -200,3 +209,4 @@
 .hitl .nx .nx-below[hidden] { display: none; }
 .hitl .nx .nx-face { flex: none; width: 34px; height: 34px; display: grid; place-items: center; }
 .hitl.nx-chat .nx .nx-yak { display: none; }
+.hitl .nx[data-size="small"] .nx-name { font-size: var(--text-note); }

@@ -74,6 +74,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { applyParams, currentText, paramSpecs, resolveParams } from './param.js';
 import { runSweep } from './param-sweep.js';
 import { runMatrixSweep } from './pose-matrix-sweep.js';
+import { sliceCells } from './pose-slices.mjs';
 import { parseWeek, reportShort, weekGate } from './week-gate.mjs';
 import { printHelp } from './usage.mjs';
 
@@ -137,14 +138,10 @@ async function matrixOnEngine(total) {
   const args = argv.filter((a, i) => !drop.has(a) && !drop.has(argv[i - 1]) && a !== '--rows');
   const children = new Set();
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { for (const p of children) p.kill('SIGTERM'); process.exit(143); });
-  const parts = await Promise.all(Array.from({ length: n }, (_, k) => new Promise((done, fail) => {
-    const p = fork(fileURLToPath(import.meta.url), [...args, '--slice', `${k}/${n}`], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
-    children.add(p);
-    let got = null, err = '';
-    p.stderr.on('data', (d) => { err += d; });
-    p.on('message', (m) => { got = m; });
-    p.on('exit', (code, signal) => { children.delete(p); if (got) done(got.cells); else fail(new Error(`pose: matrix slice ${k}/${n} exited ${code ?? signal}: ${err.trim().split('\n').slice(-3).join(' | ')}`)); });
-  })));
+  const parts = await Promise.all(Array.from({ length: n }, (_, k) => sliceCells(
+    () => fork(fileURLToPath(import.meta.url), [...args, '--slice', `${k}/${n}`], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }),
+    `${k}/${n}`, { children },
+  )));
   // Slice k holds cells k, k + n, k + 2n...: interleaved back into matrix order.
   return Array.from({ length: total }, (_, i) => parts[i % n][Math.floor(i / n)]);
 }
