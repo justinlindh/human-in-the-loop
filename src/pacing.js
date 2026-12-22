@@ -376,8 +376,7 @@ export function createAttention(cfg = {}) {
     // (`panelBreathEmergency` for an emergency), and the wait still does not count.
     // A follow-up (an ask from the same attack as the last one presented, or a `rush` ask) opens
     // `followUpGap` after the last card closes, ahead of every other ask and past the gap and the quiet.
-    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, panel = false, askOpen = false, decisionOpen = false,asks = [], expiry = true, shown = [], openExpiry = false, drought = null } = {}) {
-      const step = realTime ? dt : dt * Math.max(speed, 0);
+    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null } = {}) {      const step = realTime ? dt : dt * Math.max(speed, 0);
       if (running || held) t += step;
       if (running) unasked += step;
       if (drought && !drought.queued && decisionOpen && !wasDecision) unasked = 0;

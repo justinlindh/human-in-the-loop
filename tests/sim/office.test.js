@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createGame, dispatch, scoreRun } from '../../src/sim/index.js';
-import { placementCheck, adjacencyPreview, footprintCells, seatTile, pathsClear, autoArrange, findSpot, deskCapacity, seatOf } from '../../src/sim/office.js';
+import { placementCheck, adjacencyPreview, footprintCells, seatTile, pathsClear, autoArrange, findSpot, deskCapacity, seatOf, assignSeats, facesCamera } from '../../src/sim/office.js';
 import { itemBonus } from '../../src/sim/bonus.js';
 import { eligibleEvents } from '../../src/sim/events.js';
 import { createRng, int, pick } from '../../src/sim/rng.js';
@@ -178,6 +178,20 @@ describe('desks are capacity', () => {
     const before = s.staff.map((p) => p.deskId);
     expect(dispatch(s, { type: 'sellItem', id: spare.id }).ok).toBe(true);
     expect(s.staff.map((p) => p.deskId)).toEqual(before);
+  });
+
+  it('fills desks that face the camera first, in placed order, and moves nobody already seated', () => {
+    const s = fresh();
+    s.staff = [];
+    s.office.placed = [0, 2, 3, 1].map((rot, i) => ({ id: `d${i}`, itemId: 'desk', level: 1, x: 2 * i, y: 2, rot }));
+    expect(s.office.placed.map(facesCamera)).toEqual([false, true, false, true]);
+    const people = Array.from({ length: 4 }, () => addStaff(s, 'engineer', 'mid'));
+    expect(people.map((p) => p.deskId)).toEqual(['d1', 'd3', 'd0', 'd2']);
+    // A free desk facing the camera pulls nobody out of their seat.
+    s.staff = s.staff.filter((p) => p !== people[0]);
+    assignSeats(s);
+    expect(people.slice(1).map((p) => p.deskId)).toEqual(['d3', 'd0', 'd2']);
+    expect(addStaff(s, 'engineer', 'mid').deskId).toBe('d1');
   });
 
   it('the first desk seats a founder, and adjacency pays for seated desks', () => {
