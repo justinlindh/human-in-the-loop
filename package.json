@@ -43,7 +43,7 @@
     "conventional-changelog-conventionalcommits": "9.3.1",
     "happy-dom": "21.0.4",
     "playwright": "^1.66.0",
-    "semantic-release": "25.0.9",
+    "semantic-release": "26.0.3",
     "three-mesh-bvh": "0.10.1",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
