@@ -36,7 +36,7 @@ const SIG = `SIG${opts.signal}`;
 
 // Every process as { pid, ppid, pgid, args }.
 function table() {
-  const out = execFileSync('ps', ['-eo', 'pid=,ppid=,pgid=,args='], { encoding: 'utf8' });
+  const out = execFileSync('ps', ['-eo', 'pid=,ppid=,pgid=,args='], { encoding: 'utf8', maxBuffer: 1 << 26 });
   return out.split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], ppid: +m[2], pgid: +m[3], args: m[4] }));
 }
 // The command's tree: its process group plus every descendant, whatever group it moved to.

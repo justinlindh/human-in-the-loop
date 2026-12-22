@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withoutLeastLight } from './bake.js';
 import { createCharacter } from './character.js';
 import { EXPRESSIONS } from './face.js';
 import { ROLE_COLORS, PALETTE } from './palette.js';
@@ -139,7 +140,7 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
   function draw(px) {
     gl.setPixelRatio(1);
     gl.setSize(px, px, false);
-    gl.render(scene, camera);
+    withoutLeastLight(() => gl.render(scene, camera));
   }
 
   // Encoding happens in a worker: the main thread only renders (a few ms) and reads the pixels

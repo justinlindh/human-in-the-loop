@@ -44,6 +44,10 @@ The decision policy uses the existing bot's `botDecide`: after reading a visible
 
 Reports `spotlight.count`, `skipped`, `byKind`, and `addedSeconds`/`addedMinutes` in JSON, plus a summary line. These are presentation estimates from the render lane's `src/render/spotlight-kinds.js`, not browser measurements: travel, absent actors, manual skips and player camera input are not simulated. Only spotlight time outside decisions and menus counts as added time. At 4x scenes are counted as skipped. `--no-spotlights` removes modelled holds for comparison; `--weeks 1040 --seed 1 --speed 1` models a full run.
 
+Launch results share one card that waits `launchGap` (`launchGapFast` above 1x) of running play after the last launch card closed, and an unlock gets a card of its own only for a whole new system (`PIP_SYSTEMS`), both as in the page.
+
+The summary counts decisions, the asks the attention clock put forward (decisions, letters and prompts), and interruptions (`asks` in JSON): an ask less than 20 s of running play after the one before belongs to the same interruption. Their rates are per minute of running play. `asks.over300sWithNothingOpen` counts stretches of 300 s of running play with no decision, letter or prompt open. It also counts quiet stretches (nothing new on screen) over 45 s and over 300 s, and `bigAsks` lists the weeks each question that waits for its answer spent in the queue.
+
 Tagged `say.moment` lines leave the weekly pacer immediately. Their reading order and scene timing belong to the renderer, which keeps them moving while a decision or spotlight holds the sim clock; use a real-game capture to judge those bubbles.
 
 Yak chats go through `src/yak-pacing.js` as in `main.js`: chats from the player's own actions and open prompts show at once (logged `urgent: true`), the rest wait out the Yak reading gap, and `chat.omitted` counts the lines the Yak pacer dropped. Chats the weekly pacer drops are never shown, as in the game.

@@ -9,6 +9,9 @@
 //     with two builds in the result (bench.js --refs base,head), the head's timing in those scenes
 //     may be at most max times the base's. Both builds ran interleaved in one invocation, so machine
 //     load mostly cancels. The late-game scene plays live and is too noisy to gate on.
+//   moments: { scenes, max, slackMs, minRuns }
+//     with two builds, the longest freeze of each moment scene (office move, printer hit, party) on
+//     its own line: the head fails when it is both max times the base's and slackMs longer.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { arg } from './stats.js';
@@ -42,6 +45,19 @@ if (base && budget.ratio && !arg('counts-only', false)) {
       if (ratio > budget.ratio.max) fails.push(`${line} > x${budget.ratio.max}`);
       else console.log(`ok   ${line}`);
     }
+  }
+}
+if (base && budget.moments && !arg('counts-only', false)) {
+  const { scenes, max, slackMs, minRuns } = budget.moments;
+  for (const key of scenes) {
+    const r = head.scenes[key], b = base.scenes[key];
+    if (r?.stall === undefined || b?.stall === undefined) continue;
+    checked++;
+    const line = `${key} freeze ${head.label} ${r.stall.toFixed(0)}ms vs ${base.label} ${b.stall.toFixed(0)}ms`;
+    // The least over several runs sheds the machine's load; fewer runs cannot tell the two apart.
+    if (result.runs < minRuns) fails.push(`${line}: needs --runs ${minRuns} or more`);
+    else if (r.stall > b.stall * max && r.stall > b.stall + slackMs) fails.push(`${line} > x${max} and +${slackMs}ms`);
+    else console.log(`ok   ${line}`);
   }
 }
 // A result that holds none of the budgeted scenes (a run that stopped early) is a failure, not a pass.

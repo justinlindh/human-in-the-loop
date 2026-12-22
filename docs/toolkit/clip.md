@@ -17,6 +17,10 @@ Characters against real furniture: seated poses in every mood, perk poses, and n
 
 `prop:pivotBoard` checks that a front-edge board sends the writing to a framed back-wall board, a board facing open room keeps it, and the shared picker records the face rejections and selection.
 
+The groups `cutaway-garage`, `cutaway-floor`, `cutaway-hq` and `cutaway-dotcom` hang each office with era pieces, wall props, the rival's dartboard and a wall board on every wall, then turn the camera through all four views. `cutaway:view-<n>` fails when anything stays up in mid-air by a wall that is cut away, or when a wall still standing has lost what hangs on it. A thing whose lowest part is near the floor counts as standing. `cutaway:build-mode` checks that a hidden board can't be clicked and comes back in build mode, `cutaway:first-person` that every wall shows its things.
+
+`walk:chat-from-chair:` seats two people at desks side by side (facing away, facing the camera, and along the back wall as a new company's desks stand) and has each open a line to the other: both stay seated and the line shows. `walk:chat-stroll` has someone on their feet do the same across open floor, and they walk over.
+
 `moment:letter-claim` checks that a letter's named reader reaches the reading pose when the decision freeze catches them walking, in a standup, or celebrating.
 
 `--only=y2k` runs the millennium watch on its own fresh scene through its countdown, quiet rollover and invoice beats, checking that its watchers stay clear of furniture. `prop:y2k-printer-isolation` verifies that the kitchen printer retains its identity, position and visibility throughout the watch, and that a jam, replay, Skip and removal of the rollover prop keep the two printers independent.

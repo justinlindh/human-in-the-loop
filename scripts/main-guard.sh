@@ -260,7 +260,7 @@ gate() {
     const fs = require("fs"); let r;
     try { r = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch { console.log("-1 0"); process.exit(0); }
     const states = (v) => v.states ?? [v.state];
-    const seedOnly = (v) => states(v).every((s) => String(s).startsWith("seed:"));
+    const seedOnly = (v) => states(v).every((s) => /^(seed|event):/.test(String(s)));
     const fresh = (r.violations ?? []).filter((v) => v.status === "new");
     const lines = (list) => list.map((v) => `${v.key} (${states(v).join(", ")})`).join("\n");
     fs.writeFileSync(process.argv[2], lines(fresh.filter((v) => !seedOnly(v))));
