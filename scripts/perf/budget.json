@@ -154,5 +154,18 @@
       "render"
     ],
     "max": 1.4
+  },
+  "moments": {
+    "scenes": [
+      "move/low",
+      "move/high",
+      "printer/low",
+      "printer/high",
+      "party/low",
+      "party/high"
+    ],
+    "max": 1.5,
+    "slackMs": 50,
+    "minRuns": 3
   }
 }
