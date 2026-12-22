@@ -6,7 +6,7 @@ placement x, y, rz, and returns the list of static parts to join. Parts that the
 """
 import math
 import random
-from common import box, cyl, sphere, uvsphere, torus, plane, lathe, prism, place, displace_noise
+from common import box, cyl, uvsphere, torus, plane, lathe, prism, place
 
 BOOKS = ['fabric_teal', 'fabric_mustard', 'fabric_terracotta', 'fabric_slate', 'fabric_sage', 'paper_sheet', 'wood_dark', 'cardboard']
 
@@ -175,54 +175,6 @@ def stack_books(p, x, y, z, n=3, seed=3):
     return [box(f'{p}sb{k}', (rnd.uniform(0.16, 0.22), rnd.uniform(0.2, 0.25), 0.04), (x, y, z + 0.02 + k * 0.042), rnd.choice(BOOKS), bevel=0.006, segments=1, rot=(0, 0, rnd.uniform(-0.3, 0.3))) for k in range(n)]
 
 
-def pot_plant(p, x=0, y=0, rz=0, s=1.0, pot='pot_terracotta', seed=1, tall=False, z=0.0, detail=2):
-    """Potted plant; s scales the whole thing. tall=True gives stems and several clusters."""
-    parts = []
-    if pot == 'pot_terracotta':
-        prof = [(0.001, 0), (0.17, 0), (0.19, 0.02), (0.22, 0.34), (0.245, 0.35), (0.25, 0.4), (0.225, 0.41), (0.205, 0.38), (0.001, 0.38)]
-        top = 0.38
-    else:
-        prof = [(0.001, 0), (0.12, 0), (0.13, 0.015), (0.15, 0.2), (0.165, 0.22), (0.16, 0.24), (0.14, 0.23), (0.001, 0.23)]
-        top = 0.23
-    prof = [(r * s, z * s) for r, z in prof]
-    top *= s
-    rs = prof[4][0]
-    parts.append(lathe(f'{p}pot', prof, (0, 0, 0), pot, steps=20 if detail > 1 else 12))
-    parts.append(cyl(f'{p}soil', rs * 0.85, 0.02 * s, (0, 0, top - 0.005 * s), 'soil', verts=16 if detail > 1 else 10, bevel=0.006 * s if detail > 1 else 0))
-    rnd = random.Random(seed)
-    if tall:
-        stems = [((0.05, -0.02), 1.2), ((-0.18, 0.08), 0.95), ((0.16, 0.12), 0.8)]
-        for i, ((sx, sy), h) in enumerate(stems):
-            dx, dy, dz = sx * s, sy * s, (h - 0.38) * s
-            L = math.sqrt(dx * dx + dy * dy + dz * dz)
-            parts.append(cyl(f'{p}stem{i}', 0.02 * s, L, (dx / 2, dy / 2, top + dz / 2), 'wood_dark', verts=8, bevel=0,
-                             rot=(-math.atan2(dy, dz), math.atan2(dx, math.sqrt(dy * dy + dz * dz)), 0)))
-        clusters = [((0.05, -0.02, 1.28), 0.3, 'leaf'), ((-0.2, 0.08, 1.0), 0.26, 'leaf_dark'), ((0.18, 0.12, 0.86), 0.22, 'leaf'),
-                    ((0.12, -0.1, 1.05), 0.2, 'leaf_light'), ((-0.08, -0.08, 1.45), 0.18, 'leaf_light')]
-    else:
-        clusters = [((0, 0, 0.36), 0.18, 'leaf'), ((0.09, -0.06, 0.3), 0.12, 'leaf_light'), ((-0.08, 0.05, 0.31), 0.13, 'leaf_dark')]
-        clusters = [((cx, cy, cz - 0.23 + 0.23), r, m) for (cx, cy, cz), r, m in clusters]
-    for i, ((cx, cy, cz), r, m) in enumerate(clusters):
-        o = sphere(f'{p}leaf{i}', r * s, (cx * s, cy * s, cz * s if tall else top + (cz - 0.23) * s), m, subdiv=detail, scale=(1, 1, 0.84))
-        displace_noise(o, strength=r * s * 0.33, size=0.25 * s, seed=seed * 7 + i)
-        parts.append(o)
-    for o in parts:
-        o.location.z += z
-    return place(parts, x, y, rz)
-
-
-def trailing_plant(p, x, y, z, s=1.0, seed=2):
-    """Small pot with vines hanging over the front edge (for shelves)."""
-    parts = [cyl(f'{p}tp', 0.09 * s, 0.14 * s, (0, 0, z + 0.07 * s), 'pot_cream', verts=12, bevel=0.01, segments=1)]
-    o = sphere(f'{p}tpl', 0.12 * s, (0, 0, z + 0.17 * s), 'leaf', subdiv=1, scale=(1, 1, 0.7))
-    displace_noise(o, strength=0.04 * s, size=0.2, seed=seed)
-    parts.append(o)
-    for k in range(3):
-        v = sphere(f'{p}vine{k}', 0.05 * s, ((k - 1) * 0.07 * s, -0.1 * s, z + (0.02 - k * 0.04) * s), 'leaf_dark' if k % 2 else 'leaf_light', subdiv=1, scale=(1, 0.8, 1.6))
-        parts.append(v)
-    return place(parts, x, y, 0)
-
-
 def counter(p, x=0, y=0, rz=0, W=0.95, D=0.56, H=0.82, body='laminate', top='wood_honey', doors=2):
     parts = [
         box(f'{p}cabinet', (W, D - 0.04, H - 0.06), (0, 0.02, 0.04 + (H - 0.06) / 2), body, bevel=0.02),
@@ -234,53 +186,6 @@ def counter(p, x=0, y=0, rz=0, W=0.95, D=0.56, H=0.82, body='laminate', top='woo
         dx = -W / 2 + dw * (i + 0.5)
         parts.append(box(f'{p}door{i}', (dw - 0.03, 0.02, H - 0.16), (dx, -D / 2 + 0.005, 0.07 + (H - 0.16) / 2), body, bevel=0.012))
         parts.append(box(f'{p}knob{i}', (0.012, 0.03, 0.12), (dx + (dw / 2 - 0.06) * (1 if i % 2 == 0 else -1), -D / 2 - 0.012, H - 0.18), 'wood_dark', bevel=0.005))
-    return place(parts, x, y, rz)
-
-
-def whiteboard_face(p, W, H, Z, fy, seed=4, density=1.0):
-    """Marker diagrams and sticky notes on a board face at depth fy, centered at height Z."""
-    rnd = random.Random(seed)
-    parts = []
-    # Each stroke sits a hair further out than the last so crossing strokes never share a plane.
-    lift = [0.0]
-    def out():
-        lift[0] += 0.0008
-        return fy - lift[0]
-    nbox = max(2, int(3 * density * W / 1.4))
-    for i in range(nbox):
-        bx = -W / 2 + 0.25 + rnd.uniform(0, W * 0.55)
-        bz = Z + rnd.uniform(-H * 0.25, H * 0.3)
-        w, h = rnd.uniform(0.2, 0.32), rnd.uniform(0.1, 0.16)
-        c = rnd.choice(['marker_blue', 'marker_green', 'marker_blue'])
-        for j, (dx, dz, sw, sh) in enumerate([(0, h / 2, w, 0.012), (0, -h / 2, w, 0.012), (-w / 2, 0, 0.012, h), (w / 2, 0, 0.012, h)]):
-            parts.append(box(f'{p}r{i}{j}', (sw, 0.004, sh), (bx + dx, out(), bz + dz), c, bevel=0))
-        if i:
-            parts.append(box(f'{p}a{i}', (0.012, 0.004, rnd.uniform(0.08, 0.16)), (bx - w / 2 - 0.02, out(), bz + 0.05), 'marker_orange', bevel=0, rot=(0, rnd.uniform(-1.2, 1.2), 0)))
-    for i in range(int(4 * density)):
-        parts.append(box(f'{p}line{i}', (rnd.uniform(0.1, 0.26), 0.004, 0.01), (W / 2 - 0.28, out(), Z + H * 0.35 - i * 0.07), 'marker_orange' if i == 0 else 'marker_blue', bevel=0))
-    notes = ['rug_mustard', 'fabric_sage', 'role_designer', 'screen_amber', 'fabric_mustard']
-    for i in range(int(3 * density)):
-        parts.append(box(f'{p}note{i}', (0.09, 0.006, 0.09), (W / 2 - 0.35 + rnd.uniform(-0.1, 0.2), out() - 0.002, Z - H * 0.15 - rnd.uniform(0, H * 0.25)), notes[i % len(notes)], bevel=0, rot=(0, rnd.uniform(-0.15, 0.15), 0)))
-    return parts
-
-
-def mobile_whiteboard(p, x=0, y=0, rz=0, W=1.4, H=0.85, Z=1.0, seed=4):
-    parts = [
-        box(f'{p}board', (W, 0.04, H), (0, 0, Z), 'whiteboard', bevel=0.01),
-        box(f'{p}frame_t', (W + 0.04, 0.05, 0.035), (0, 0, Z + H / 2), 'metal_soft', bevel=0.012),
-        box(f'{p}frame_b', (W + 0.04, 0.05, 0.035), (0, 0, Z - H / 2), 'metal_soft', bevel=0.012),
-        box(f'{p}frame_l', (0.035, 0.05, H), (-W / 2, 0, Z), 'metal_soft', bevel=0.012),
-        box(f'{p}frame_r', (0.035, 0.05, H), (W / 2, 0, Z), 'metal_soft', bevel=0.012),
-        box(f'{p}wtray', (0.6, 0.08, 0.02), (0, -0.05, Z - H / 2 - 0.01), 'metal_soft', bevel=0.006),
-    ]
-    for sx in (-1, 1):
-        parts.append(box(f'{p}post{sx}', (0.04, 0.04, Z + H / 2 - 0.05), (sx * (W / 2 + 0.03), 0.03, (Z + H / 2 - 0.05) / 2 + 0.05), 'metal_soft', bevel=0.012))
-        parts.append(box(f'{p}foot{sx}', (0.06, 0.5, 0.04), (sx * (W / 2 + 0.03), 0.03, 0.07), 'metal_soft', bevel=0.015))
-        for sy in (-1, 1):
-            parts.append(uvsphere(f'{p}wheel{sx}{sy}', 0.035, (sx * (W / 2 + 0.03), 0.03 + sy * 0.22, 0.035), 'plastic_charcoal', seg=8, rings=5))
-    parts += whiteboard_face(p, W, H, Z, -0.021, seed)
-    for i, c in enumerate(['marker_blue', 'marker_green', 'marker_orange']):
-        parts.append(cyl(f'{p}marker{i}', 0.01, 0.12, (-0.12 + i * 0.07, -0.04 - i * 0.021, Z - H / 2 + 0.01), c, verts=8, bevel=0, rot=(0, math.pi / 2, 0)))
     return place(parts, x, y, rz)
 
 

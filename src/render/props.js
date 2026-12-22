@@ -1637,9 +1637,9 @@ function whiteboardScrawl(L, anchor, env) {
     // Nearly the whole face, so none of the board's own writing shows round it.
     const pl = new THREE.Mesh(plane(across * 0.94, size.y * 0.9), m);
     // In front of anything already written on the board (the rival note sits 12 mm out).
+    // It is in the AO pass, or the contact shadows of what it hides would show through it.
     pl.position.z = side * (thick / 2 + 0.02);
     if (side < 0) pl.rotation.y = Math.PI;
-    pl.userData.noAO = true;
     g.add(pl);
   }
   return g;

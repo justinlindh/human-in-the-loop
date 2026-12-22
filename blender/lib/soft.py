@@ -8,7 +8,7 @@ import numpy as np
 import bpy
 import bmesh
 from mathutils import Vector
-from common import mat, _finish, box, cyl, lathe, plane, place, torus
+from common import mat, _finish, box, cyl, lathe, plane, place, torus, uvsphere
 from sculpt import Field, ellipsoid, tube
 
 GREENS = ['leaf', 'leaf_dark', 'leaf', 'leaf_light']
@@ -112,6 +112,162 @@ def settle(parts, x, y, z, rz=0):
     return place(parts, x, y, rz)
 
 
+# ---- desks and boards -------------------------------------------------------------------------
+
+def desk(p, x=0, y=0, rz=0, W=1.3, D=0.7, H=0.62, wide=1.0, pad=True):
+    """A honey top, a drawer unit under the sitter's right, tapered legs on the left and a panel
+    behind. wide stretches the legs' round section, for a desk the game squeezes sideways."""
+    px, pw, lx = W / 2 - 0.18, 0.28, -(W / 2 - 0.1)
+    parts = [
+        slab(f'{p}top', W, D, 0.05, 0.05, (0, 0, H - 0.029), 'wood_honey', bevel=0.016, segments=2, n=4),
+        slab(f'{p}ped', pw, D - 0.14, H - 0.12, 0.03, (px, 0.05, H / 2 + 0.01), 'laminate', bevel=0.012),
+        slab(f'{p}pedfoot', pw - 0.05, D - 0.22, 0.07, 0.02, (px, 0.06, 0.035), 'wood_dark', bevel=0, n=2),
+        slab(f'{p}legrail', 0.05, D - 0.2, 0.045, 0.01, (lx, 0, H - 0.075), 'wood_dark', bevel=0, n=1),
+        # Nearly flush with the top's back edge: set further in, the overhang's shadow speckles it.
+        front(f'{p}panel', W - 0.34, 0.32, 0.024, 0.03, -0.1, D / 2 - 0.026, H - 0.21, 'laminate'),
+    ]
+    if pad:
+        # Things stand at H, so the wood stops a hair below it and the mat fills most of the gap.
+        parts.append(slab(f'{p}mat', W - 0.44, 0.3, 0.006, 0.04, (-0.02, -0.17, H - 0.004), 'plastic_grey', bevel=0))
+    for z, h in ((H - 0.17, 0.2), (H - 0.415, 0.24)):
+        parts.append(front(f'{p}drawer{z}', pw - 0.05, h - 0.03, 0.022, 0.018, px, 0.114 - D / 2, z, 'laminate', bevel=0.006))
+        parts.append(front(f'{p}pull{z}', 0.12, 0.024, 0.026, 0.01, px, 0.094 - D / 2, z + h / 2 - 0.05, 'wood_dark', bevel=0.004))
+    for sy in (-1, 1):
+        leg = cyl(f'{p}leg{sy}', 0.021, H - 0.045, (lx, sy * (D / 2 - 0.095), (H - 0.045) / 2), 'wood_dark', verts=10, bevel=0, r2=0.034, rot=(math.radians(-5 * sy), math.radians(4), 0))
+        leg.scale = (wide, 1, 1)
+        parts.append(leg)
+    return place(parts, x, y, rz)
+
+
+NOTES = ['rug_mustard', 'fabric_sage', 'fabric_rose', 'fabric_teal']
+
+
+def note(name, size, x, y, z, i, turn=0.0):
+    o = front(name, size, size, 0.006, 0.008, x, y, z, NOTES[i % len(NOTES)], n=1)
+    o.rotation_euler[1] = turn
+    return o
+
+
+def board_face(p, W, H, Z, fy, x=0.0, seed=4, bars=4, notes=4):
+    """One idea drawn large on a board at depth fy: boxes in a flow, a rising chart, sticky notes.
+    It all stays within 6 mm of the board, behind the writing the game hangs in front of it."""
+    rnd = random.Random(seed)
+    parts, over = [], [fy - 0.0012 * i for i in range(3)]      # depths for strokes drawn over each other
+    k = min(1.25, W / 1.4)
+    cols = ['marker_blue', 'marker_green', 'marker_blue']
+    bw, bh = 0.24 * k, 0.15 * k
+    top, left = Z + H * 0.24, x - W / 2
+    for i in range(3):
+        bx = left + 0.2 * k + bw / 2 + i * (bw + 0.1 * k)
+        parts.append(front(f'{p}edge{i}', bw, bh, 0.003, 0.03, bx, over[0], top, cols[i]))
+        parts.append(front(f'{p}fill{i}', bw - 0.034, bh - 0.034, 0.003, 0.018, bx, over[1], top, 'mug'))
+        parts.append(box(f'{p}word{i}', (bw * 0.5, 0.003, 0.02), (bx, over[2], top + 0.005), cols[i], bevel=0))
+        if i:
+            parts.append(box(f'{p}arrow{i}', (0.075 * k, 0.003, 0.02), (bx - bw / 2 - 0.052 * k, over[1], top), 'marker_orange', bevel=0))
+    step = 0.1 * k
+    for i in range(bars):
+        h = H * (0.12 + 0.22 * (i / (bars - 1)) ** 1.4)
+        parts.append(front(f'{p}bar{i}', 0.07 * k, h, 0.003, 0.012, left + 0.24 * k + i * step, over[0], Z - H * 0.4 + h / 2, ['marker_blue', 'marker_blue', 'marker_green', 'marker_orange'][i * 4 // bars], n=1))
+    parts.append(box(f'{p}axis', (bars * step + 0.06, 0.003, 0.016), (left + 0.24 * k + (bars - 1) * step / 2, over[1], Z - H * 0.41), 'plastic_charcoal', bevel=0))
+    for i in range(notes):
+        parts.append(note(f'{p}note{i}', 0.115, x + W / 2 - 0.16 - (i % 2) * 0.14, over[1], Z - H * 0.02 - (i // 2) * 0.15, i, rnd.uniform(-0.14, 0.14)))
+    return parts
+
+
+def framed_board(p, W, H, Z, y):
+    """A white board in a rounded honey frame, writable on both sides; its front is at y - 0.023."""
+    return [
+        front(f'{p}frame', W + 0.07, H + 0.07, 0.034, 0.055, 0, y, Z, 'wood_honey', bevel=0.01, n=4),
+        front(f'{p}board', W - 0.01, H - 0.01, 0.046, 0.03, 0, y, Z, 'whiteboard'),
+        slab(f'{p}tray', min(0.7, W * 0.5), 0.1, 0.024, 0.03, (0, y - 0.05, Z - H / 2 - 0.02), 'wood_honey', bevel=0.007, n=2),
+    ]
+
+
+def rolling_board(p, x=0, y=0, rz=0, W=1.4, H=0.85, Z=1.0, seed=4):
+    parts = framed_board(p, W, H, Z, 0)
+    low = Z - H / 2 - 0.03
+    parts += [
+        slab(f'{p}eraser', 0.12, 0.05, 0.04, 0.016, (0.24, -0.055, Z - H / 2 + 0.012), 'fabric_teal', bevel=0.008, n=2),
+        cyl(f'{p}brace', 0.014, W - 0.24, (0, 0, 0.3), 'wood_dark', verts=8, bevel=0, rot=(0, math.pi / 2, 0)),
+    ]
+    for sx in (-1, 1):
+        # Both pairs of legs start under the board, so either face stays clear to write on.
+        parts.append(slab(f'{p}foot{sx}', 0.06, 0.12, 0.05, 0.02, (sx * (W / 2 - 0.14), 0, low), 'wood_dark', bevel=0.008, n=2))
+        for sy in (-1, 1):
+            a, b = Vector((sx * (W / 2 - 0.14), sy * 0.03, low)), Vector((sx * (W / 2 - 0.09), sy * 0.22, 0.05))
+            d = a - b
+            parts.append(cyl(f'{p}leg{sx}{sy}', 0.018, d.length, tuple((a + b) / 2), 'wood_dark', verts=8, bevel=0, r2=0.025, rot=tuple(d.to_track_quat('Z', 'Y').to_euler())))
+            parts.append(uvsphere(f'{p}wheel{sx}{sy}', 0.036, (b.x, b.y, 0.036), 'plastic_charcoal', seg=8, rings=5))
+    parts += board_face(p, W - 0.03, H - 0.03, Z, -0.023, seed=seed)
+    for i, c in enumerate(['marker_blue', 'marker_green', 'marker_orange']):
+        parts.append(cyl(f'{p}marker{i}', 0.014, 0.13, (-0.24 + i * 0.15, -0.06, Z - H / 2 + 0.006), c, verts=8, bevel=0, rot=(0, math.pi / 2, 0)))
+    return place(parts, x, y, rz)
+
+
+# ---- server racks -----------------------------------------------------------------------------
+
+UNITS = ['ups', 'drives', 'server', 'drives', 'server', 'switch']
+
+
+def rack(p, x=0, y=0, rz=0, W=0.6, D=0.68, H=1.56, glass_door=False, led='rack_led'):
+    """A rack of six units with patch cords, or behind a glass door. LEDs are named <led>_NN."""
+    hb = H - 0.07
+    parts = [
+        slab(f'{p}body', W, D, hb, 0.055, (0, 0, 0.065 + hb / 2), 'plastic_charcoal', bevel=0.02),
+        slab(f'{p}plinth', W - 0.07, D - 0.07, 0.07, 0.04, (0, 0, 0.035), 'metal_dark', bevel=0, n=2),
+        slab(f'{p}cap', W - 0.14, D - 0.2, 0.03, 0.05, (0, 0.03, H + 0.005), 'metal_dark', bevel=0.01),
+    ]
+    for i in range(3):
+        parts.append(box(f'{p}grille{i}', (W - 0.26, 0.05, 0.012), (0, -0.08 + i * 0.11, H + 0.024), 'plastic_charcoal', bevel=0))
+    if not glass_door:
+        for sx in (-1, 1):
+            parts.append(slab(f'{p}side{sx}', H - 0.34, D - 0.2, 0.012, 0.05, (sx * W / 2, 0.02, H / 2 + 0.02), 'metal_dark', bevel=0, n=2, rot=(0, math.pi / 2, 0)))
+    step = (H - 0.3) / 6
+    face = -D / 2 - 0.005 + (0.03 if glass_door else 0)
+    uh = step * 0.86
+    for i, kind in enumerate(UNITS):
+        z = 0.25 + i * step
+        f = face - 0.017
+        parts.append(front(f'{p}unit{i}', W - 0.09, uh, 0.03, 0.02, 0, face, z, {'drives': 'metal_soft', 'server': 'plastic_grey', 'ups': 'metal_dark', 'switch': 'metal_dark'}[kind]))
+        if kind == 'drives':
+            for r in range(2):
+                for c in range(4):
+                    cx, cz = -0.075 + c * 0.086, z + (r - 0.5) * uh * 0.44
+                    parts.append(box(f'{p}bay{i}{r}{c}', (0.072, 0.012, uh * 0.36), (cx, f - 0.003, cz), 'plastic_charcoal', bevel=0))
+                    if not glass_door and (r + c + i) % 2:
+                        parts.append(box(f'{p}tab{i}{r}{c}', (0.05, 0.008, 0.012), (cx, f - 0.012, cz - uh * 0.11), 'marker_blue' if (r + c + i) % 3 else 'marker_orange', bevel=0))
+        elif kind == 'server':
+            for r in range(3):
+                parts.append(box(f'{p}slot{i}{r}', (0.3, 0.006, 0.018), (0.05, f, z + (r - 1) * uh * 0.27), 'plastic_charcoal', bevel=0))
+        elif kind == 'ups':
+            parts.append(front(f'{p}lcd{i}', 0.2, uh * 0.5, 0.012, 0.014, 0.04, f, z, 'plastic_charcoal'))
+            parts.append(cyl(f'{p}knob{i}', 0.026, 0.024, (0.2, f, z), 'marker_orange', verts=10, bevel=0, rot=(math.pi / 2, 0, 0)))
+        else:
+            for c in range(6):
+                parts.append(box(f'{p}port{i}{c}', (0.034, 0.008, 0.04), (-0.08 + c * 0.052, f, z - 0.02), 'plastic_charcoal', bevel=0))
+            if not glass_door:
+                # Patch cords loop down over the units below and back in lower on the right.
+                for c, col in enumerate(['marker_orange', 'marker_blue', 'marker_green']):
+                    x0, x1, drop = -0.05 + c * 0.075, 0.2 + c * 0.018, 0.2 + c * 0.13
+                    parts.append(pipe(f'{p}cord{c}', [(x0, f, z - 0.02), (x0 + 0.01, f - 0.045, z - 0.06), ((x0 + x1) / 2, f - 0.05, z - drop * 0.75), (x1, f - 0.035, z - drop), (x1 + 0.03, f + 0.004, z - drop + 0.03)], [0.012] * 5, col, 64, voxel=0.0045))
+    if glass_door:
+        fz = 0.06 + (H - 0.06) / 2
+        for sx in (-1, 1):
+            parts.append(box(f'{p}dframe{sx}', (0.045, 0.034, H - 0.1), (sx * (W / 2 - 0.022), -D / 2 - 0.01, fz), 'metal_soft', bevel=0.012, segments=1))
+        parts.append(box(f'{p}dhandle', (0.026, 0.036, 0.34), (W / 2 - 0.08, -D / 2 - 0.04, fz), 'metal_soft', bevel=0.012, segments=1))
+    place(parts, x, y, rz)
+    leds = []
+    for i in range(6):
+        for j in range(2):
+            # Behind a glass door the LEDs sit on the body front, clear of both the body and the glass.
+            ly, ld = (-D / 2 - 0.004, 0.008) if glass_door else (face - 0.019, 0.012)
+            leds.append(box(f'{led}_{i * 2 + j:02d}', (0.032, ld, 0.032), (-W / 2 + 0.1 + j * 0.05, ly, 0.25 + i * step + step * 0.2), 'led', bevel=0))
+    place(leds, x, y, rz)
+    if glass_door:
+        place([plane(f'{p}glass', W - 0.08, H - 0.14, (0, -D / 2 - 0.012, 0.06 + (H - 0.06) / 2), 'glass')], x, y, rz)
+    return parts
+
+
 # ---- screens ----------------------------------------------------------------------------------
 
 def monitor(p, x=0, y=0, z=0, rz=0, W=0.62, H=0.38, screen='monitor_screen'):
@@ -138,7 +294,7 @@ def laptop(p, x=0, y=0, z=0, rz=0, screen='laptop_screen'):
         slab(f'{p}keys', W - 0.05, D * 0.42, 0.003, 0.008, (0, 0.025, 0.019), 'plastic_charcoal', bevel=0, n=1),
         slab(f'{p}track', 0.1, 0.055, 0.003, 0.008, (0, -0.075, 0.0185), 'plastic_white', bevel=0, n=1),
         slab(f'{p}lid', W, 0.226, 0.012, 0.022, (0, hy, hz), 'metal_soft', bevel=0.004, rot=lean),
-        slab(f'{p}bezel', W - 0.012, 0.212, 0.002, 0.016, (0, hy + 0.0062 * ny, hz + 0.0062 * nz), 'plastic_charcoal', bevel=0, rot=lean),
+        slab(f'{p}bezel', W - 0.012, 0.212, 0.002, 0.016, (0, hy + 0.0057 * ny, hz + 0.0057 * nz), 'plastic_charcoal', bevel=0, rot=lean),
         cyl(f'{p}mark', 0.02, 0.003, (0, hy - 0.007 * ny, hz - 0.007 * nz), 'plastic_white', verts=10, bevel=0, rot=lean),
     ]
     settle(parts, x, y, z, rz)
