@@ -9,6 +9,7 @@ import { printParts, wardrobePrintParts } from './prints.js';
 import { wardrobeLook } from './wardrobe.js';
 import { emoteMaterial } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
+import { createTrail, hairTrail, SCARF_TRAIL } from './trail.js';
 import { rigClips, rigEnabled } from './rig.js';
 import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
@@ -438,6 +439,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   } else if (role && role !== 'support' && look.garment) {
     garment = P(look.garment === 'hood_tucked' ? 'role_engineer_tucked' : `role_${role}`);
     garment.scale.set(wide, 1, bdepth);
+    if (role === 'designer') garment.userData.trail = SCARF_TRAIL;
     torso.add(garment);
     torsoParts.push(garment);
   }
@@ -464,7 +466,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   if (CHEEK_FLUSH) headGroup.add(cheeks.group);
   // Under a hat only the hair below its edge is drawn; whole styles would push through it.
   const showing = hat ? UNDER_HAT[hairIdx] : hairIdx === BALD ? null : hairPart;
-  if (showing) { const h = P(showing); headGroup.add(h); headParts.push(h); }
+  if (showing) { const h = P(showing); h.userData.trail = hairTrail(showing); headGroup.add(h); headParts.push(h); }
   if (BEARD_PARTS.has(look.face.beard)) { const b = P(`beard_${look.face.beard}`); b.traverse((o) => { if (o.isMesh) o.material = own.beard; }); headGroup.add(b); headParts.push(b); }
   if (acc !== 'none') {
     const a = P(acc === 'glasses' ? FRAME_PARTS[look.frames.shape] : `acc_${look.hat?.part ?? acc}`);
@@ -542,6 +544,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   // Bake the rigid parts under each pivot into one mesh (about 10 draws a person, not 20).
   const bm = bakedMaterial();
+  const trails = [];
+  if (hairTrail(showing)) trails.push(createTrail(headGroup, [0, -0.05, -0.12], 'hair', bm.userData.trail[0].value));
+  if (garment?.userData.trail) trails.push(createTrail(torso, [0.04, 0.16, 0.12], 'scarf', bm.userData.trail[1].value));
   const ownSet = new Set(Object.values(own));
   const tintable = (m) => ownSet.has(m);
   const baked = [];
@@ -1522,6 +1527,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     animT += dt;
     handProps();
     pose(dt);
+    for (const s of trails) s.update(dt);
     syncBell(anim === 'deal' || anim === 'dealsit' ? (gestureSide > 0 ? 0 : 1) : -1, dt);
     blinkIn -= dt;
     // The burnout stare barely blinks.

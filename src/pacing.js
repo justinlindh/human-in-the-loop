@@ -380,6 +380,8 @@ export function createAttention(cfg = {}) {
     // A follow-up (an ask from the same attack as the last one presented, or a `rush` ask) opens
     // `followUpGap` after the last card closes, ahead of every other ask and past the gap and the quiet.
     tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null } = {}) {
+      // Speed 0 is the player's pause: no ask opens by itself and no wait runs.
+      if (speed === 0) running = false;
       // After a reset (a game just loaded) the save says which attack was last presented.
       if (lastAttack === undefined) lastAttack = savedAttack;
       const step = realTime ? dt : dt * Math.max(speed, 0);

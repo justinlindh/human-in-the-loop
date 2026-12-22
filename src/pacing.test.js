@@ -894,6 +894,44 @@ describe('emergencies spaced out, and what follows a card', () => {
   });
 });
 
+// main.js passes speed 0 while the player has paused, with `running` still true under either interface.
+describe('a question and a paused game', () => {
+  const tick = (att, n, opts) => {
+    const out = { opened: [], expired: [] };
+    for (let i = 1; i <= n; i++) {
+      const res = att.tick(1, opts);
+      if (res.present) out.opened.push([i, res.present]);
+      out.expired.push(...res.expire);
+    }
+    return out;
+  };
+
+  it('opens nothing while paused, an emergency included, and no wait runs', () => {
+    for (const priority of ['normal', 'emergency']) {
+      const att = createAttention();
+      expect(tick(att, 400, { asks: [{ id: 'a', priority }], speed: 0 })).toEqual({ opened: [], expired: [] });
+      expect(tick(att, 1, { asks: [{ id: 'a', priority }] }).opened).toEqual([[1, 'a']]);
+    }
+  });
+
+  it('keeps what is left of the breath after a panel for when play resumes', () => {
+    const att = createAttention();
+    const asks = [{ id: 'a', priority: 'normal' }];
+    tick(att, 1, { asks, panel: true });
+    expect(tick(att, 2, { asks }).opened).toEqual([]);
+    expect(tick(att, 60, { asks, speed: 0 }).opened).toEqual([]);
+    expect(tick(att, 3, { asks }).opened).toEqual([[3, 'a']]);
+  });
+
+  it('keeps the quiet after a card for when play resumes', () => {
+    const att = createAttention();
+    const asks = [{ id: 'a', priority: 'normal' }];
+    att.tick(1, { modal: true, running: false });
+    expect(tick(att, 100, { asks, speed: 0 }).opened).toEqual([]);
+    expect(tick(att, 45, { asks }).opened).toEqual([[45, 'a']]);
+  });
+});
+
 describe('a question and an open panel', () => {
   const secs = (att, n, opts) => {
     const opened = [];
