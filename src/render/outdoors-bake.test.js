@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PALETTE } from './palette.js';
-import { KIND, Soup, mix, pane, readMaterial, rgb } from './outdoors-bake.js';
+import * as THREE from 'three';
+import { KIND, OUT, Soup, createSunMap, mix, pane, readMaterial, rgb } from './outdoors-bake.js';
 
 // The JSON chunk of a .glb: a 12-byte header, then the chunk's length and type, then the text.
 function glb(name) {
@@ -65,6 +66,18 @@ describe('the scenery soup', () => {
     }
   });
 
+  it('splits into blocks of ground that hold every triangle once', () => {
+    const s = new Soup(3), cell = 10;
+    for (let i = 0; i < 12; i++) for (let k = 0; k <= i; k++) s.rect(i * 4 - 20, i * 4 - 19, k, k + 1, 0, 'leaf');
+    const parts = s.geometries(cell, 30), corners = (g) => { const p = g.attributes.position; return Array.from({ length: p.count }, (_, i) => `${p.getX(i)},${p.getZ(i)}`); };
+    expect(parts.length).toBeGreaterThan(3);
+    expect(parts.flatMap(corners).sort()).toEqual(corners(s.geometry()).sort());
+    for (const g of parts.slice(0, -1)) {
+      g.computeBoundingBox();
+      expect(g.boundingBox.max.x - g.boundingBox.min.x).toBeLessThan(cell + 1);
+    }
+  });
+
   it('keeps what it holds when it grows', () => {
     const s = new Soup(3);
     for (let i = 0; i < 5; i++) s.rect(i, i + 1, 0, 1, i, 'leaf', KIND.grass);
@@ -72,6 +85,44 @@ describe('the scenery soup', () => {
     expect(g.attributes.position.count).toBe(30);
     expect(g.attributes.position.getY(29)).toBe(4);
     expect(Array.from(g.attributes.aCol.array.subarray(0, 4))).toEqual([...rgb('leaf'), KIND.grass]);
+  });
+});
+
+describe('the sun map', () => {
+  // Counts what each update draws, and into which target.
+  function setup(most) {
+    const drawn = [], parts = Array.from({ length: 6 }, () => ({ geometry: new THREE.BoxGeometry(1, 1, 1), of: { visible: true } }));
+    let into = null;
+    const renderer = { autoClear: true, getRenderTarget: () => null, setRenderTarget: (t) => { into = t ?? into; }, clear() {}, render: (scene) => drawn.push({ n: scene.children.filter((c) => c.visible).length, into }) };
+    const map = createSunMap();
+    map.set(parts, new THREE.Box3(new THREE.Vector3(-5, 0, -5), new THREE.Vector3(5, 3, 5)), 64, most);
+    return { map, renderer, drawn, parts };
+  }
+  const SUN = [new THREE.Vector3(0.2, 0.9, 0.3), new THREE.Vector3(0.4, 0.8, 0.3)];
+
+  it('draws a moved sun over several frames, and shows it only when it is whole', () => {
+    const { map, renderer, drawn, parts } = setup(20);
+    map.update(renderer, SUN[0]);
+    expect(drawn.map((d) => d.n)).toEqual([6]);
+    const shown = OUT.uSunMap.value;
+    map.update(renderer, SUN[1]);
+    map.update(renderer, SUN[1]);
+    expect(OUT.uSunMap.value).toBe(shown);
+    map.update(renderer, SUN[1]);
+    expect(drawn.map((d) => d.n)).toEqual([6, 2, 2, 2]);
+    expect(OUT.uSunMap.value).not.toBe(shown);
+    expect(OUT.uSunMap.value).toBe(drawn.at(-1).into.depthTexture);
+    map.update(renderer, SUN[1]);
+    expect(drawn).toHaveLength(4);
+    parts[0].of.visible = false;            // a turned view: at once
+    map.update(renderer, SUN[1]);
+    expect(drawn.at(-1).n).toBe(5);
+  });
+
+  it('draws it in one go when nothing limits it', () => {
+    const { map, renderer, drawn } = setup();
+    for (const s of SUN) map.update(renderer, s);
+    expect(drawn.map((d) => d.n)).toEqual([6, 6]);
   });
 });
 

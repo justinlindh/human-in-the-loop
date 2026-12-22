@@ -864,6 +864,37 @@ needsSignals(state).runwayWeeks                          // whole weeks until ca
 - `committed` is the only view of `scheduled` the UI gets; other scheduled payloads stay hidden.
 - The CFO advisor's runway uses the same calculation as `runwayWeeks`, so the two always agree. When committed cash shortened it, the advisor's line says "counting cash already committed".
 
+## What a choice does (#2248)
+
+Every choice can show its effects as numbers before the player takes it.
+
+```js
+choiceEffects(state, source) -> [Part[]]   // pure export from src/sim/index.js; changes nothing and draws no game randomness. source: state.pendingDecision, a Yak prompt or a letter. One list per choice or option, in the same order; [] when there is nothing to show (UI keeps the hint)
+Part = {
+  key,        // 'cash' | 'brand' | 'strain' | 'teamMeaning' | 'output' | 'resign' | 'followUp' | 'surprise' ...; UI may pick an icon by it
+  label,      // plain name to show: 'Cash', 'Brand', 'Stamina', 'Work speed'
+  amount,     // signed number in the label's direction (a tiring choice is Stamina -15), or null when there is none to show
+  unit,       // 'cash' | 'cashPerWeek' | 'points' | 'pct' | 'count' | null; pct 10 means 10%
+  direction,  // 'up' | 'down' | null, in the label's direction like amount
+  vague,      // true: UI writes "hard to say" for the size, and amount is null
+  who,        // 'company' | 'people' | 'product'
+  whoIds,     // the staff or product ids it touches, each paying the full amount; [] for the company
+  weeks,      // how long it lasts, or null when it is permanent or one-off
+  inWeeks,    // 0 now, otherwise the weeks until it lands
+  good,       // true | false | null: whether it helps the player
+}
+```
+
+- `whoIds` holds the people the choice would touch if it were taken now: the whole team, a project's crew or one person. UI shows the amount over each of them while a choice is previewed.
+- Amounts are what this company would pay or earn now (a ransom, a merger price), not a range from the data.
+- A gamble shows, in this order: its certain parts with numbers; one part with `direction: 'down'` and `vague` true for each of cash, people, a product and customers it can cost, whatever its hint says; and one `surprise` part with `vague` true for the rest. Each has `inWeeks` when it lands later. The odds are never shown.
+- A delayed effect may be shown before the choice is taken. Cash, output and repairs show their number and week. Meaning, team meaning, brand, hype and customers show their direction and week, with `amount` null and `vague` true. A delayed effect that is only a chat line isn't shown. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
+- A follow-up question is one `followUp` part with its week, without saying what it will ask. A follow-up that the hint only says may happen is marked in data and shows no part.
+- Conditions the player can see are worked out for the company as it is now, so the parts show what would really happen. Anything that depends on a fact the game hasn't shown the player (whether a candidate is an AI, for example) is treated as a gamble, and never gives the fact away.
+- The read answers for the moment it is called. A decision stops the clock, so once per card is enough; prompts and letters stay open for weeks, so UI reads again while one is open. It isn't cheap enough for every frame.
+- A choice that only makes a joke returns `[]`: no numbers and no "hard to say".
+- `hint` stays, and says in words what the numbers don't.
+
 ## Theme packs (#547)
 
 Packs change how the company looks and sounds, never how strong it is: an earned pack adds props, staging, copy and Yak lines, and no choice that moves money or stats. designer's call and the owner's answers are on #547.

@@ -159,6 +159,7 @@ export const PALETTE = {
 
   // The world outside the office (blender/props/out_kit.py and src/render/outdoors*.js)
   out_red: '#d9674e',
+  out_coral: '#d98a74',
   out_orange: '#e07a3c',
   out_yellow: '#e8c069',
   out_pink: '#e58aa0',
@@ -175,6 +176,28 @@ export const PALETTE = {
   out_car_glass: '#5d7a8c',
   out_window: '#8fb2c4',
   out_headlight: '#fff0c8',
+  out_grass: '#9fb87c',
+  out_lawn: '#a9c184',
+  out_lawn_dark: '#97b275',
+  out_meadow: '#8fab72',
+  out_leaf_a: '#7fa863',
+  out_leaf_b: '#6b9a5c',
+  out_leaf_c: '#8fb06a',
+  out_leaf_d: '#769f6b',
+  out_blossom: '#f0b6c0',
+  out_walk: '#cfc4b3',
+  out_plaza: '#dccfba',
+  out_plaza_dark: '#c2b39f',
+  out_asphalt: '#63636f',
+  out_clay: '#9a7156',
+  out_pond: '#7db3b8',
+  out_deck: '#b48a63',
+  out_haze: '#cfdce2',
+  out_brick_tan: '#c69479',
+  out_brick_dark: '#a06d61',
+  out_stucco: '#e0c3ae',
+  out_wall_mint: '#b9cbc4',
+  out_wall_blue: '#c3cdd9',
 };
 
 export const ROLE_COLORS = {

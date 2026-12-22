@@ -16,7 +16,7 @@ import { createScreens } from './screens.js';
 import { createOffice } from './office.js';
 import { createProps } from './props.js';
 import { createSurroundings } from './surroundings.js';
-import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive, ERA_STREET } from './era-art.js';
+import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive } from './era-art.js';
 import { wardrobeEra } from './wardrobe.js';
 import { isSoftwareRenderer } from '../quality.js';
 import { createProbe } from './probe.js';
@@ -148,7 +148,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   } else {
     office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low' });
     props = createProps(office, screens);
-    surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
+    surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting, renderer });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
@@ -290,7 +290,6 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0 })) {
       stageJustBuilt = true;
       surroundings?.setStage(stage, office.current.L);
-      screens.setStage(stage);
       rig.setBounds(office.bounds, true, moving);
       // The big HQ floor starts a little closer so seated staff read; the whole office is a scroll away.
       rig.setZoom(STAGE_ZOOM[stage] ?? 1, moving);
@@ -301,7 +300,6 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // Era dressing; a change after the first build gets the window-light swell.
     surroundings?.setThrowback(throwbackActive());
     surroundings?.setEra(eraArtActive() ? artEra : null);
-    screens.setStreet(eraArtActive() && artEra ? ERA_STREET[artEra]?.datacentre : null);
     if (office.setEra(state.era?.id ?? 'classic', artEra)) {
       screens.setEra(office.era, !stageJustBuilt && !firstSync);
       lighting.setEraTone(office.era);
@@ -491,8 +489,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside });
       nocT += dt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
-      surroundings?.setViewYaw(rig.yaw);
+      surroundings?.setViewYaw(rig.yaw, inside);
       surroundings?.update(dt, lighting.env);
+      screens.setWindowView(surroundings?.windowView ?? null);
       // In first person nobody is hidden behind a column the way the overhead view hides them: all solid.
       if (staff && office && (!flying || fly.path.fade)) office.fadeColumns(cam, inside ? [] : staff.positions(), dt);
       // A screen takeover is a staged moment: it plays on behind a decision card.
