@@ -3,7 +3,7 @@ import os, sys, math
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
 import soft
-from soft import front, slab, trophy
+from soft import box, front, slab, trophy
 
 # Shop item tiers share one footprint: back edge near y = +0.5 (against a wall), front faces -Y.
 BUDGET = {1: 3000, 2: 4000, 3: 6000}
@@ -40,7 +40,8 @@ def l2():
     parts = [slab('base', W2, D2, 0.09, 0.06, (0, Y2, 0.215), WOOD, bevel=0.012, n=4),
              slab('crown', W2 + 0.04, D2 + 0.04, 0.055, 0.08, (0, Y2, H2 + 0.0075), WOOD, bevel=0.014, segments=2, n=4),
              slab('crown_step', W2 - 0.16, D2 - 0.12, 0.045, 0.08, (0, Y2, H2 + 0.055), WOOD, bevel=0.012, n=4),
-             front('back', W2 - 0.05, H2 - 0.28, 0.025, 0.02, 0, Y2 + D2 / 2 - 0.03, 0.95, 'case_teal', n=1)]
+             front('back', W2 - 0.05, H2 - 0.28, 0.012, 0.02, 0, Y2 + D2 / 2 - 0.038, 0.95, 'case_teal', n=1),
+             front('rear', W2 - 0.05, H2 - 0.28, 0.014, 0.02, 0, Y2 + D2 / 2 - 0.025, 0.95, WOOD, n=1)]      # what a turned view sees
     for sx in (-1, 1):
         for sy in (-1, 1):
             parts.append(cyl(f'post{sx}{sy}', 0.02, H2 - 0.27, (sx * (W2 / 2 - 0.035), Y2 + sy * (D2 / 2 - 0.035), 0.95), WOOD, verts=10, bevel=0))
@@ -72,7 +73,8 @@ SHELVES = (0.16, 0.74, 1.32)
 
 def l3():
     parts = [slab('plinth', W3, 0.4, 0.16, 0.06, (0, Y3, 0.08), WOOD, bevel=0.014),
-             front('back', W3 - 0.08, H3 - 0.21, 0.03, 0.02, 0, 0.48, H3 / 2 + 0.03, 'case_teal', n=1),
+             front('back', W3 - 0.08, H3 - 0.21, 0.014, 0.02, 0, 0.472, H3 / 2 + 0.03, 'case_teal', n=1),
+             front('rear', W3 - 0.08, H3 - 0.21, 0.015, 0.02, 0, 0.4865, H3 / 2 + 0.03, WOOD, n=1),
              slab('crown', W3, 0.4, 0.07, 0.07, (0, Y3, H3 - 0.035), WOOD, bevel=0.016, segments=2, n=4)]
     for x in (-1.01, -0.36, 0.36, 1.01):
         parts.append(box(f'upright{x}', (0.06, 0.36, H3 - 0.2), (x, Y3 + 0.01, H3 / 2 + 0.03), WOOD, bevel=0.012, segments=1))

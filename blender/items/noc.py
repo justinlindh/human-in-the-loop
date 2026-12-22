@@ -9,7 +9,7 @@ from common import *
 from common import _finish
 import bmesh
 import soft
-from soft import display, front, slab
+from soft import box, display, front, slab
 
 # Shop item tiers share one footprint: back edge near y = +0.5 (against a wall), front faces -Y.
 # Levels 2 and 3 have a front zone, so their desk may reach a little past y = -0.5.
@@ -85,7 +85,8 @@ def arc(name, R, y0, a, near, far, z0, z1, material, n=12, bevel=0.0):
     bpy.context.collection.objects.link(o)
     bpy.context.view_layer.objects.active = o
     o.select_set(True)
-    return _finish(o, name, material, bevel, 1)
+    _finish(o, name, material, bevel, 1)
+    return o if bevel else soft.crisp(o)
 
 
 def on_arc(R, y0, a, near=0.0):

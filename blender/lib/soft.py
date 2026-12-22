@@ -8,13 +8,32 @@ import numpy as np
 import bpy
 import bmesh
 from mathutils import Vector
-from common import mat, _finish, box, cyl, lathe, plane, place, torus, uvsphere
+import common
+from common import mat, _finish, cyl, lathe, plane, place, torus, uvsphere
 from sculpt import Field, V, ellipsoid, rbox, rot, smax, tube
 
 GREENS = ['leaf', 'leaf_dark', 'leaf', 'leaf_light']
 
 
 # ---- shapes -----------------------------------------------------------------------------------
+
+def crisp(o, angle=35):
+    """Hard edges wherever two faces meet at more than angle degrees. Without a bevel, faces shade into
+    each other round their shared corners, and a broad flat one looks smudged."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    for e in bm.edges:
+        if len(e.link_faces) == 2 and e.calc_face_angle() > math.radians(angle):
+            e.smooth = False
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
+def box(name, size, loc, material, bevel=0.02, segments=2, rot=(0, 0, 0)):
+    o = common.box(name, size, loc, material, bevel=bevel, segments=segments, rot=rot)
+    return o if bevel else crisp(o)
+
 
 def slab(name, w, d, t, r, loc, material, bevel=0.01, segments=1, n=3, rot=(0, 0, 0)):
     """A board with rounded corners: w by d in plan, t thick, centred on loc. n is steps per corner."""
@@ -545,7 +564,8 @@ def outline(name, pts, t, loc, material, bevel=0.0):
     o.location = loc
     bpy.context.view_layer.objects.active = o
     o.select_set(True)
-    return _finish(o, name, material, bevel, 1)
+    _finish(o, name, material, bevel, 1)
+    return o if bevel else crisp(o)
 
 
 def stool(p, x, y, h=0.62, seat='fabric_terracotta'):

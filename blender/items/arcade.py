@@ -5,7 +5,7 @@ from common import *
 from common import _finish
 import bmesh
 import soft
-from soft import front, slab
+from soft import box, front, slab
 
 # Shop item tiers share one footprint: back edge near y = +0.5 (against a wall), front faces -Y.
 BUDGET = {1: 3000, 2: 4000, 3: 6000}
@@ -48,7 +48,7 @@ def edge_band(name, path, w, x, material, t=0.011):
     bpy.context.collection.objects.link(o)
     bpy.context.view_layer.objects.active = o
     o.select_set(True)
-    return _finish(o, name, material, 0, 1)
+    return soft.crisp(_finish(o, name, material, 0, 1))
 
 
 def cabinet(p, x=0, y=0, body='role_sales', screen='arcade_screen', marquee='neon_pink'):
