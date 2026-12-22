@@ -145,7 +145,7 @@ function beardColor(hair, skin) {
 }
 
 const GARMENT = { engineer: 'hood', designer: 'scarf', marketer: 'blazer', support: 'headset', security: 'vest', sales: 'jacket' };
-const LONG_HAIR = 2;
+const LONG_HAIR = 2, BRAIDS = 12;
 
 export function characterLook(appearance = {}, role = null, roleColor = null, voice = null) {
   const a = appearance ?? {};
@@ -168,12 +168,13 @@ export function characterLook(appearance = {}, role = null, roleColor = null, vo
   }
   linear.beard = beardColor(linear.hairColor, linear.skin);
   let garment = GARMENT[role] ?? null;
-  if (garment === 'hood' && hair === LONG_HAIR && !hat) garment = 'hood_tucked';
+  const down = hair === LONG_HAIR || (hat && hair === BRAIDS);      // under a hat, braids fall loose too
+  if (garment === 'hood' && down) garment = 'hood_tucked';
   return {
     skin: hexOf(linear.skin), hairColor: hexOf(linear.hairColor), shirt: hexOf(linear.shirt), pants: hexOf(linear.pants),
     hatColor: linear.hatColor ? hexOf(linear.hatColor) : null,
     hatName: hat ? HAT_COLORS[h % HAT_COLORS.length] : null,
-    hair, build: Math.max(0, Math.min(2, a.build ?? 1)), accessory,
+    hair, hairDown: down, build: Math.max(0, Math.min(2, a.build ?? 1)), accessory,
     capBack: accessory === 'cap' && (a.capBack ?? h % 4 === 1),
     garment, print: printFor(a, role, h), roleColor: roleHex, face, linear,
   };

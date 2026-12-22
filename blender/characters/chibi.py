@@ -2,7 +2,7 @@
 object whose origin is its pivot, so the game assembles and animates them with plain transforms:
 
   head (neck pivot at origin, head centre at z = HC), eyes, eye_shine, mouth_smile, mouth_flat,
-  mouth_frown, blush, hair_0..12, hair_6_hp, beard_moustache, _goatee, _short, _full, acc_glasses, acc_headphones, acc_beanie, acc_cap
+  mouth_frown, blush, hair_0..12, hair_6_hp, under_short, _curly, _bob, _long (hair below a hat), beard_moustache, _goatee, _short, _full, acc_glasses, acc_headphones, acc_beanie, acc_cap
   torso_0..2 (waist pivot), lanyard, badge
   role_engineer (hood), role_engineer_tucked, role_designer (scarf), role_marketer (blazer),
   role_support (headset), role_security (vest), role_sales (jacket and gold tie)
@@ -356,6 +356,64 @@ if want('hair_6'):
 if want('hair_6_hp'):
     curls('hair_6_hp', pressed=True)
 
+# What shows of a head of hair below a hat. It stays inside the hats' own shapes and stops where they
+# hide it; the band of hair over the brow is a thin one, so eyes and brows still show.
+UNDER_TOP = 0.13
+
+
+def under(name, line, thick, build, tris):
+    h = Hair(line, thick)
+    build(h)
+    h.F.keep(lambda p: p[..., 2] - UNDER_TOP, 0.006)
+    h.done(name, tris)
+
+
+def under_short(h):
+    for i in range(9):
+        az = 100 + i * 20
+        h.lock((az, 24), (az, -30 if abs(az - 180) > 30 else -34), 0.05, 0.013, (0.008, 0.016, 0.006), tip=0.35, root=0.9)
+
+
+def under_curly(h):
+    for i in range(96):
+        z = 1 - (i + 0.5) / 96 * 2
+        az, el = math.degrees(i * GOLDEN) % 360 - 180, math.degrees(math.asin(z))
+        if -46 + 14 * (abs(az) < 100) < el < 14 and abs(az) > 62:
+            r = 0.038 + 0.008 * ((i * 37) % 10) / 10
+            h.blob(tuple(on_head(direction(az, el), 0.02 + 0.014 * (el < 4))), (r, r, r), 0.007)
+
+
+def under_fall(hem, front):
+    """A fall of hair from under the hat to `hem`, with a lock in front of each shoulder down to `front`."""
+    def build(h):
+        def fall(p):
+            x, y, z = p[..., 0], p[..., 1], p[..., 2]
+            ks = [-0.34, -0.2, -0.06, 0.06]
+            rx = np.interp(z, ks, [0.16, 0.205, 0.236, 0.222]).astype(np.float32)
+            ry = np.interp(z, ks, [0.06, 0.1, 0.19, 0.2]).astype(np.float32)
+            cy = np.interp(z, ks, [0.11, 0.1, 0.03, 0.01]).astype(np.float32)
+            a = np.arctan2(x, y - cy)
+            flute = np.cos(a * 9)
+            d = (np.sqrt((x / rx) ** 2 + ((y - cy) / ry) ** 2) - 1) * np.minimum(rx, ry) - 0.008 * flute * np.clip((0.02 - z) / 0.2, 0, 1)
+            return smax(smax(d, hem + 0.02 * (1 - flute) + 0.03 * a * a - z, 0.02), smax(z - 0.1, -0.01 - y, 0.0), 0.03)
+        fall.box = (V(-0.29, -0.05, -0.36), V(0.29, 0.27, 0.13))
+        h.F.add(fall, 0.02)
+        for sx in (-1, 1):
+            e = direction(sx * 92, 0)
+            h.strand([on_head(direction(sx * 84, 18), 0.012), on_head(direction(sx * 90, -10), 0.024), V(sx * 0.226, 0.0, (front - 0.05) * 0.62), V(sx * 0.21, -0.01, front)],
+                     [e, e, e, e], 0.05, 0.026, 0.4, 0.75, 0.008)
+    return build
+
+
+if want('under_short'):
+    under('under_short', SHORT, 0.014, under_short, 900)
+if want('under_curly'):
+    under('under_curly', SHORT, 0.014, under_curly, 1300)
+if want('under_bob'):
+    under('under_bob', FULL, 0.016, under_fall(-0.2, -0.19), 1000)
+if want('under_long'):
+    under('under_long', FULL, 0.016, under_fall(-0.325, -0.28), 1300)
+
 # ---------------------------------------------------------------- facial hair
 # The mouth is drawn by the game (face.js), and at its widest it reaches this far from its centre.
 MOUTH = (0.0, -0.086, 0.06, 0.034)            # x, z, half-width, half-height
@@ -648,9 +706,9 @@ if want('eyes'):
 if ONLY is None:
     require_parts(['head', 'eyes', 'eye_shine', 'mouth_smile', 'mouth_flat', 'mouth_frown', 'blush',
                    *[f'hair_{i}' for i in range(13)], 'hair_6_hp', 'acc_glasses', 'acc_headphones', 'acc_beanie', 'acc_cap',
-                   *[f'beard_{b}' for b in ('moustache', 'goatee', 'short', 'full')], 'torso_0', 'torso_1', 'torso_2', 'lanyard', 'badge', 'arm', 'hand', 'leg', 'shoe', 'mug',
+                   'under_short', 'under_curly', 'under_bob', 'under_long', *[f'beard_{b}' for b in ('moustache', 'goatee', 'short', 'full')], 'torso_0', 'torso_1', 'torso_2', 'lanyard', 'badge', 'arm', 'hand', 'leg', 'shoe', 'mug',
                    *[f'role_{r}' for r in ('engineer', 'designer', 'marketer', 'support', 'security', 'sales')],
                    'role_engineer_tucked'])
 # The budget covers the whole kit; a character draws one part per slot (one hair, one role garment),
 # so variants such as hair_6_hp add to the file, not to any one person.
-export(budget=24000, zfight_kit=True)
+export(budget=36000, zfight_kit=True)

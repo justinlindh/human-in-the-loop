@@ -55,6 +55,7 @@ const HAND_PROP_IN_S = BLEND_S;
 // the walker's speed so feet do not slide.
 const WALK_CLIP_SPEED = 0.875;
 export const LYING = new Set(['lie', 'nap', 'sprawl']);
+const CROUCHED = new Set(['hide', 'flinch']);
 // The face (face.js): the shapes a person's face blends between are worked out once from their look and
 // kept while recently used. Each character draws its own copy, whose points are rewritten only while
 // the face moves, so faces need no morph textures. Darker skins get a warm red mouth, which an ink
@@ -63,7 +64,10 @@ const FACES = new Map();         // look -> the face's shapes, most recent last
 const FACES_KEPT = 96;
 const FACE_MOUTH_DARK = new THREE.Color('#d0646e');
 const DARK_SKIN_LUMA = 0.4;      // skins darker than this (sRGB luma) take that mouth
-const BEARD_PARTS = new Set(['moustache', 'goatee', 'short', 'full']);   // stubble is drawn on the face
+// The part that stands for each hairstyle under a hat; a mohawk has nothing to show.
+const UNDER_HAT = { 0: 'under_short', 1: 'under_bob', 2: 'under_long', 3: 'under_short', 4: 'under_short', 5: 'under_short', 6: 'under_curly',
+  7: 'under_short', 8: 'under_curly', 9: 'under_short', 11: 'hair_11', 12: 'under_long' };
+const BEARD_PARTS =new Set(['moustache', 'goatee', 'short', 'full']);   // stubble is drawn on the face
 const BLUSH = new THREE.Color(PALETTE.blush);
 function faceFor(look, skin, hair, ink, shine, head) {
   const f = look.face, key = [f.eyes, f.brow, f.age, f.marks, f.iris, f.beard === 'stubble', f.side, look.skin, look.hairColor, head?.geometry.id].join('|');
@@ -381,7 +385,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let garment = null;
   if (wardrobe) {
     if (wardrobe.cut === 'hoodie') {
-      garment = P(hairIdx === 2 && !hat ? 'role_engineer_tucked' : 'role_engineer');
+      garment = P(look.hairDown ? 'role_engineer_tucked' : 'role_engineer');
       garment.traverse((o) => { if (o.isMesh && o.material === roleMat) o.material = own.shirt; });
     } else if (wardrobe.cut !== 'tee') garment = E(wardrobe.cut);
     if (garment) {
@@ -438,8 +442,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const shine = P('eye_shine');
   const cheeks = makeCheeks(tpl, own.skin.color);
   if (CHEEK_FLUSH) headGroup.add(cheeks.group);
-  // A hat replaces the hair; drawing both makes them fight through each other.
-  if (!hat) { const h = P(hairPart); headGroup.add(h); headParts.push(h); }
+  // Under a hat only the hair below its edge is drawn; whole styles would push through it.
+  const showing = hat ? UNDER_HAT[hairIdx] : hairPart;
+  if (showing) { const h = P(showing); headGroup.add(h); headParts.push(h); }
   if (BEARD_PARTS.has(look.face.beard)) { const b = P(`beard_${look.face.beard}`); b.traverse((o) => { if (o.isMesh) o.material = own.beard; }); headGroup.add(b); headParts.push(b); }
   if (acc !== 'none') {
     const a = P(`acc_${acc}`);
@@ -1311,7 +1316,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     for (const key in cur) cur[key] += (tgt[key] - cur[key]) * k;
 
     body.scale.set(1 / Math.sqrt(cur.squash), cur.squash, 1 / Math.sqrt(cur.squash));
-    const up = HIP_Y + (SEATED.has(anim) || LYING.has(anim) ? 0 : rise);
+    const up = HIP_Y + (SEATED.has(anim) || LYING.has(anim) || CROUCHED.has(anim) ? 0 : rise);
     hips.position.y += (up - hips.position.y) * k;
     // The chin comes down a little to look at a screen, under a rig clip as well.
     const chin = (anim === 'typing' ? CHIN_TYPE : CHIN_UP) + neck.rotation.x;

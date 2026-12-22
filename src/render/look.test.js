@@ -31,7 +31,9 @@ describe('characterLook', () => {
   });
   it('tucks the hood for engineers with long hair', () => {
     expect(characterLook({ ...base, hair: 2 }, 'engineer').garment).toBe('hood_tucked');
-    expect(characterLook({ ...base, hair: 2, accessory: 'beanie' }, 'engineer').garment).toBe('hood');
+    expect(characterLook({ ...base, hair: 2, accessory: 'beanie' }, 'engineer').garment).toBe('hood_tucked');
+    expect(characterLook({ ...base, style: 12 }, 'engineer').garment).toBe('hood');
+    expect(characterLook({ ...base, style: 12, accessory: 'cap' }, 'engineer').garment).toBe('hood_tucked');
   });
 
   // Every sim appearance: skins, hair 0..7, hair colours, shirts (src/sim/staff.js ranges).
