@@ -4,7 +4,7 @@
 export const ASK_DEFAULTS = {
   senior_grumble: 0, junior_asks_mentor: 1, resignation_letter: 1, poached_by_bigco: 2, senior_side_project: 1,
   remote_debate: 0, ai_skeptic_speech: 1, no_show: 2, no_show_again: 0, public_complaint: 3, pay_equity_question: 2,
-  junior_overwhelmed: 1, ceo_replace_support: 2, ceo_support_fallout: 2, four_day_week: 1, four_day_week_review: 0,
+  junior_overwhelmed: 1, ceo_replace_support: 2, ceo_support_fallout: 2, four_day_week: 1, four_day_week_review: 1,
   ai_first_mandate: 1, ai_first_review: 1, pivot_pitch: 1, hackathon_week: 1, founder_burnout: 0,
   incumbent_copies_flavor: 1, big_customer_threat: 0, press_wrapper_mockery: 0, acquisition_offer: 1, vc_offer: 1,
   grokk_pr_scandal: 2, noc_bet: 0, incident_postmortem: 0,
