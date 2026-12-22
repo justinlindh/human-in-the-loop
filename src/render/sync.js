@@ -78,7 +78,9 @@ const PARTY_CHEER_S = 3;       // how long each person cheers at a company party
 const PARTY_STAND_M = 1.2;     // a seated cheerer stands up no further than this from their seat
 const PASS_R = 1.2;            // a wait for someone standing in the way ends once they are this far off
 const PASS_STAND_M = 0.65;     // someone standing further than this to one side of the line isn't in the way
-const STAND_HOLD_M = 0.75;     // a walker who can't get round someone standing holds this far short
+const STAND_GIVE = 0.5;       // how freely someone standing makes room, against a walker's 1 (crowd.js)
+const SHIFT_V = 0.2, SHIFT_OFF_V = 0.08;   // moved aside faster than the first they start stepping, and stop under the second
+const STAND_HOLD_M = 0.75;    // a walker who can't get round someone standing holds this far short
 const STAND_WAIT_S = 3;        // for this long at most
 const SEAT_WAIT_S = 8;         // or this long when still getting out of a seat, with no way round from there
 const STAND_MEET_M = 1;        // nobody drifts round or holds for someone their walk ends this near, or on a moment
@@ -1817,7 +1819,14 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
     const t = r.temp;
     if (r.char.seated || LYING.has(r.char.anim)) return 0;
     if (r.path.length && !r.wait) return t?.moment && /^carry/.test(r.char.anim) ? 0 : 1;
-    return t?.moment || t?.party || t?.perkKey ? 0 : 0.5;
+    return t?.moment || t?.party || t?.perkKey ? 0 : STAND_GIVE;
+  }
+
+  // Someone standing idle who is moved aside takes steps instead of sliding.
+  function standAnim(r, anim) {
+    if (!r.shift || anim !== 'idle') return anim;
+    r.char.setMoveSpeed(r.shift);
+    return 'walk';
   }
 
   function spreadOut(dt) {
@@ -1834,6 +1843,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       const p = b.id.char.root.position;
       p.x += b.ox; p.z += b.oz;
       b.id.slow = b.slow;
+      b.id.shift = b.v > (b.id.shift ? SHIFT_OFF_V : SHIFT_V) ? b.v : 0;
     }
   }
 
@@ -2180,7 +2190,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       } else {
         if (tp.sayText) { speak(tp.sayText, r, { moment: tp.sayMoment }); tp.sayText = null; }
         tp.t -= dt;
-        if (!tp.tick?.(r, dt, tp)) c.setAnim(tp.anim);
+        if (!tp.tick?.(r, dt, tp)) c.setAnim(standAnim(r, tp.anim));
         if (tp.goal && !tp.keepPos) r.yaw = angleLerp(r.yaw, r.face?.yaw ?? tp.goal.yaw, 1 - Math.exp(-dt * 6));
         // Someone standing where they would step out to: they wait at the spot a moment longer (a
         // few times at most, so someone who stays there can't hold them for good).
@@ -2220,7 +2230,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
         else {
           if (d > 0.05 && d <= GLIDE_M) r.pos.lerp(dir.set(g.x, 0, g.z), 1 - Math.exp(-dt * 8));
           r.yaw = angleLerp(r.yaw, r.face?.yaw ?? g.yaw, 1 - Math.exp(-dt * 8));
-          c.setAnim(g.anim);
+          c.setAnim(standAnim(r, g.anim));
         }
       }
     }
@@ -2812,7 +2822,7 @@ export function createStaffSync({ office, parent, labels, fx, rig, caricature = 
       const t = r.temp;
       return {
         // at: where the walk has them; they are drawn up to a shoulder's width from it (spreadOut)
-        mode: r.mode, hidden: !!r.hidden, at: pt(r.pos), speed: r.speed ?? null, path: r.path.map(pt),
+        mode: r.mode, hidden: !!r.hidden, at: pt(r.pos), anim: r.char.anim, speed: r.speed ?? null, path: r.path.map(pt),
         goal: r.goal && { ...pt(r.goal), key: r.goal.key ?? null, anim: r.goal.anim ?? null, seated: !!r.goal.seated, hidden: !!r.goal.hidden },
         temp: t && { anim: t.anim ?? null, t: t.t ?? null, delay: t.delay ?? 0, moment: t.moment ?? null, standup: !!t.standup, perk: t.perkKey ?? null, back: !!t.back, keepPos: !!t.keepPos, goal: pt(t.goal), by: r.tempBy },
       };

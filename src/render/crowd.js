@@ -33,9 +33,9 @@ export function createCrowd({ isBlocked = () => false } = {}) {
   const of = (id) => { let s = state.get(id); if (!s) state.set(id, s = fresh()); return s; };
 
   // bodies: [{ id, x, z, give, ahead }], ahead the seconds until they next turn or stop. Sets ox, oz
-  // (the offset) and slow (the share of their speed to walk at next frame) on each.
+  // (the offset), v (how fast it moved) and slow (the share of their speed to walk at next frame) on each.
   function step(bodies, dt) {
-    if (!dt) { for (const b of bodies) { const s = of(b.id); b.ox = s.x; b.oz = s.z; b.slow = s.slow; } return bodies; }
+    if (!dt) { for (const b of bodies) { const s = of(b.id); b.ox = s.x; b.oz = s.z; b.v = 0; b.slow = s.slow; } return bodies; }
     const n = bodies.length, vk = 1 - Math.exp(-dt / VEL_S), keep = Math.exp(-KEEP * dt);
     for (const b of bodies) {
       const s = b.s = of(b.id);
@@ -121,6 +121,7 @@ export function createCrowd({ isBlocked = () => false } = {}) {
   // into furniture, so it speeds up and slows down instead of jerking.
   function settle(b, dt) {
     const s = b.s, w = 2 / SETTLE_S, k = w * dt, decay = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k);
+    b.ox0 = s.fresh ? b.ox : s.x; b.oz0 = s.fresh ? b.oz : s.z;
     s.px = b.ox - b.wx; s.pz = b.oz - b.wz;
     if (s.fresh) { s.fresh = false; s.x = b.ox; s.z = b.oz; s.vx = s.vz = 0; } else {
       let ex = s.x - b.ox, ez = s.z - b.oz;
@@ -140,6 +141,7 @@ export function createCrowd({ isBlocked = () => false } = {}) {
     }
     const want = Math.max(SLOW_MIN, b.want);
     s.slow += Math.max(-SLOW_RATE * dt, Math.min(SLOW_RATE * dt, want - s.slow));
+    b.v = Math.hypot(s.x - b.ox0, s.z - b.oz0) / dt;
     b.ox = s.x; b.oz = s.z; b.slow = s.slow;
   }
 
