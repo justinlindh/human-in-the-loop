@@ -70,6 +70,7 @@ export const PALETTE = {
   fabric_navy: '#3d4f73',
   cardboard: '#c9a06e',
   paper_sheet: '#f7f1e6',
+  paper_loose: '#dbd4c7',        // sheets on the floor: under a lamp at night, brighter ones would bloom
   whiteboard: '#f6f3ee',
   marker_blue: '#4f7fd9',
   marker_green: '#3f9f6b',
