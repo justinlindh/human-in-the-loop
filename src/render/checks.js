@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { officeShape } from '../data/office.js';
 import { footprintCells, frontCells } from '../sim/office.js';
+import { crowdMeasure } from './crowd-measure.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -499,12 +500,29 @@ export async function runDanceLengthCheck(R, S, { dt = 1 / 30 } = {}) {
   return { name: 'dance:trackLength', pass: ok(plain, 16) && ok(long, 18.85 + 0.4 + 1), noTrackS: +plain.toFixed(2), withTrackS: +long.toFixed(2) };
 }
 
+// Steps until everyone called to a standup is in place, and returns how many seconds that took, or
+// null when someone hasn't made it in GATHER_MAX_S or was given a speed above a run.
+const GATHER_MAX_S = 12, RUN_MAX = 2.8;
+function gather(R, lines, step, dt) {
+  let fast = false;
+  for (let t = 0; t < GATHER_MAX_S; t += dt) {
+    step(1);
+    const walks = lines.map((l) => R.walkOf(l.staffId)).filter((w) => w?.path.length);
+    fast ||= walks.some((w) => w.speed > RUN_MAX + 1e-6);
+    if (walks.length) continue;
+    // Then the slide onto a chair.
+    step(30);
+    return fast ? null : +t.toFixed(1);
+  }
+  return null;
+}
+
 // A staged standup (issue #149): once everyone has gathered, nobody stands outside the walls, inside
 // furniture, or on top of someone else.
 export async function runStandupCheck(R, S, { dt = 1 / 30 } = {}) {
   const lines = S.staff.filter((p) => !p.remote && p.mood !== 'away').slice(0, 8).map((p, i) => ({ staffId: p.id, text: i < 2 ? 'Shipping it today.' : null }));
   R.handleEvents([{ type: 'standup', mode: 'daily', lines }], S);
-  for (let i = 0; i < 8 * 30; i++) { R.sync(S); R.advance(dt); }
+  const arrivedS = gather(R, lines, (n) => { for (let i = 0; i < n; i++) { R.sync(S); R.advance(dt); } }, dt);
   const L = R.office.current.L;
   const all = [];
   for (const e of R.office.placed.values()) all.push(...meshes(e.obj));
@@ -521,7 +539,7 @@ export async function runStandupCheck(R, S, { dt = 1 / 30 } = {}) {
     if (bodyInside(root, all, false) > 0.01) inside++;
   }
   // Nobody piles onto one spot: people in a ring stand at least 0.4 m apart.
-  return { pass: gathered === lines.length && outside === 0 && inside === 0 && minGap > 0.4, people: gathered, outside, insideFurniture: inside, minGap: +minGap.toFixed(2) };
+  return { pass: arrivedS !== null && gathered === lines.length && outside === 0 && inside === 0 && minGap > 0.4, arrivedS, people: gathered, outside, insideFurniture: inside, minGap: +minGap.toFixed(2) };
 }
 
 // A staged standup at a meeting table (issue #974): attendees fill its chairs, speakers first,
@@ -547,7 +565,7 @@ export async function runStandupTableCheck(R, S, { dt = 1 / 30, low = false } = 
   const M = R.office.current.zones.meeting;
   const lines = S.staff.filter((p) => !p.remote && p.mood !== 'away').slice(0, 8).map((p, i) => ({ staffId: p.id, text: i < 2 ? 'Shipping it today.' : null }));
   R.handleEvents([{ type: 'standup', mode: 'daily', lines }], S);
-  step(8 * 30);
+  const arrivedS = gather(R, lines, step, dt);
   const want = low ? 0 : Math.min(M.seats.length, lines.length);
   const chairs = new Set(M.seats.map((st) => st.chair));
   const standingIn = [];
@@ -593,9 +611,9 @@ export async function runStandupTableCheck(R, S, { dt = 1 / 30, low = false } = 
     const root = charOf(R.scene, l.staffId);
     return root && M.seats.some((st) => Math.hypot(st.x - root.position.x, st.z - root.position.z) < 0.2);
   }).length;
-  const pass = seated === want && offSeat === 0 && outside === 0 && inside === 0 && minGap > 0.4 && chairsWrong === 0 &&
+  const pass = arrivedS !== null && seated === want && offSeat === 0 && outside === 0 && inside === 0 && minGap > 0.4 && chairsWrong === 0 &&
     (low || (speakersSeated === Math.min(2, want) && faces.every((n) => n >= 1))) && !R.stats.standup && stillSeated === 0;
-  return { pass, seated, want, speakersSeated, offSeat, outside, insideFurniture: inside, minGap: +minGap.toFixed(2), chairsWrong, facesRead: faces, endedAfterS: t, stillAtTable: stillSeated };
+  return { pass, arrivedS, seated, want, speakersSeated, offSeat, outside, insideFurniture: inside, minGap: +minGap.toFixed(2), chairsWrong, facesRead: faces, endedAfterS: t, stillAtTable: stillSeated };
 }
 
 // The rollover has its own scene so its cast and random draws cannot alter other moment fixtures.
@@ -884,12 +902,14 @@ export async function runPropChecks(R, S, { dt = 1 / 30 } = {}) {
     const spots = [];
     const onSpot = (e) => spots.push(e.detail);
     addEventListener('hitl:spotlight', onSpot);
-    let spotSeen = false, quiet = null;
+    let spotSeen = false, quiet = null, cast = null;
     for (let i = 0; i < 30 * 30; i++) {
       step(1);
       const pm = R.moments.printerState;
       if (!pm) { if (phases.size) break; continue; }
       phases.add(pm.phase);
+      // The three of them against each other, from the lift on.
+      if (pm.phase !== 'gather' && pm.phase !== 'off') (cast ??= crowdMeasure(R, S, { ids: pm.people.map((r) => r.id) })).sample(dt);
       if (pm.phase === 'carry') spotSeen ||= R.spotlight?.()?.kind === 'printer_jam' && R.spotlight().expectedSeconds > 10;
       // Mid-carry: an unrelated line from a carrier is dropped, the moment's own line shows.
       if (pm.phase === 'carry' && pm.cue > 2 && quiet === null) {
@@ -910,11 +930,12 @@ export async function runPropChecks(R, S, { dt = 1 / 30 } = {}) {
       pbox.setFromObject(pm.obj);
       pm.people.forEach((r, k) => {
         const root = charOf(R.scene, r.id);
-        const own = new Set([R.perks.peek(r.id)?.seat]);
+        // Their own desk only while they are getting up from it.
+        const own = new Set(pm.phase === 'gather' ? [R.perks.peek(r.id)?.seat] : []);
         for (const e of R.office.placed.values()) {
           if (own.has(e.id)) continue;
           const v = bodyInside(root, meshes(e.obj), false);
-          if (v > worst) { worst = v; const ms = meshes(e.obj); worstWho = `${r.id} (${pm.phase} at ${pm.s.toFixed(2)} of ${pm.len.toFixed(2)} m, twist ${pm.twists?.[Math.round(pm.s / 0.1)]?.toFixed(2)}, clear ${pm.clear}, pos ${root.position.x.toFixed(2)},${root.position.z.toFixed(2)}) in ${e.itemId}:${e.id} [${ms.map((m) => [m.material.name, bodyInside(root, [m], false)]).filter(([, x]) => x > 0).map(([n, x]) => `${n}:${(100 * x).toFixed(1)}`).join(' ')}]`; worstAt = actorAt(R, r.id); }
+          if (v > worst) { worst = v; const ms = meshes(e.obj); worstWho = `${r.id} (${k < 2 ? `carrier ${k + 1}` : 'bat'}, ${pm.phase} at ${pm.s.toFixed(2)} of ${pm.len.toFixed(2)} m, twist ${pm.twists?.[Math.round(pm.s / 0.1)]?.toFixed(2)}, clear ${pm.clear}, pos ${root.position.x.toFixed(2)},${root.position.z.toFixed(2)}) in ${e.itemId}:${e.id} [${ms.map((m) => [m.material.name, bodyInside(root, [m], false)]).filter(([, x]) => x > 0).map(([n, x]) => `${n}:${(100 * x).toFixed(1)}`).join(' ')}]`; worstAt = actorAt(R, r.id); }
         }
         for (const p of R.props.current()) {
           if (p.prop === 'printer_wrecked') continue;
@@ -936,7 +957,8 @@ export async function runPropChecks(R, S, { dt = 1 / 30 } = {}) {
     const hitsOk = hits.join() === '0,1,2,3';
     const printerSpots = spots.filter((x) => x.kind === 'printer_jam');
     const spotOk = spotSeen && printerSpots.length === 2 && printerSpots[0].active && !printerSpots[1].active && printerSpots[0].key === printerSpots[1].key && !R.spotlight();
-    results.push({ name: 'moment:printer', pass: done && worst < 0.01 && chin > 0 && hitsOk && spotOk && quiet === true, phases: [...phases], hits, quiet, spotlight: { seen: spotSeen, events: spots.map((x) => `${x.active ? 'start' : 'end'} ${x.kind}`) }, samples, insidePct: +(100 * worst).toFixed(2), worstWho, worstAt, chinGap: +chin.toFixed(3), chinWho });
+    const apart = cast?.result();
+    results.push({ name: 'moment:printer', pass: done && worst < 0.01 && chin > 0 && hitsOk && spotOk && quiet === true && apart?.pairS === 0, phases: [...phases], castOverlapS: apart?.pairS ?? null, castNearest: apart?.nearest ?? null, hits, quiet, spotlight: { seen: spotSeen, events: spots.map((x) => `${x.active ? 'start' : 'end'} ${x.kind}`) }, samples, insidePct: +(100 * worst).toFixed(2), worstWho, worstAt, chinGap: +chin.toFixed(3), chinWho });
     R.moments.full = false;
     step(30);
   }
@@ -1302,11 +1324,13 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
     else if (kind === 'farewell') setupFired(R, S, { reason: 'moved_on' });
     else if (kind === 'fired') setupFired(R, S);
     else R.handleEvents([{ type: 'celebrate', staffId: null }], S);
-    let worst = 0, worstWho = null, samples = 0, seen = false, ended = false;
+    let worst = 0, worstWho = null, samples = 0, seen = false, ended = false, cast = null;
     for (let i = 0; i < 30 * 25; i++) {
       step();
       const actors = R.moments.active.filter(([, m]) => m === kind);
       if (actors.length) seen = true;
+      // Everyone at a company party gets up at once, from desks side by side and back to back.
+      if (kind === 'company_party' && actors.length) (cast ??= crowdMeasure(R, S, { ids: actors.map(([id]) => id) })).sample(dt);
       if (seen && !actors.length) { ended = true; break; }
       if (i % 3) continue;
       for (const [id] of actors) {
@@ -1323,7 +1347,8 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
         if (overlap > worst) { worst = overlap; worstWho = id; }
       }
     }
-    results.push({ name: 'moment:' + kind, pass: seen && ended && samples > 0 && worst < 0.01, seen, ended, samples, insidePct: +(100 * worst).toFixed(2), worstWho });
+    const apart = cast?.result();
+    results.push({ name: 'moment:' + kind, pass: seen && ended && samples > 0 && worst < 0.01 && !(apart?.pairS > 0), ...(apart && { castOverlapS: apart.pairS, castNearest: apart.nearest }), seen, ended, samples, insidePct: +(100 * worst).toFixed(2), worstWho });
     for (let i = 0; i < 180; i++) step();
   }
   return results;
