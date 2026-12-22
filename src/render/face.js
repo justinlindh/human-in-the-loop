@@ -119,15 +119,17 @@ function surfNormal(x, y, z, out) {
 // Each feature returns its vertices' face-plane points for a given single morph (null: basis),
 // as [x, dz, out] triples, and its triangles; every call returns the same count in the same order.
 // eyeAt gives a point of the eye by its share of the way out to the rim and its angle; the lid line
-// runs just past the rim, so it bends with the eye in every shape.
+// runs just past the rim, so it bends with the eye in every shape. The eye is a low dome whose rim
+// stays clear of the skin: sunk any lower, the head's facets show through as pinholes.
+const dome = (r2, lift) => 0.006 * Math.sqrt(Math.max(0, 1 - r2)) + lift;
 function eyeAt(s, m) {
-  return (rho, th, out = rho > 1 ? 0.0015 : 0.009 * Math.sqrt(Math.max(0, 1 - rho * rho)) - 0.003) => {
+  return (rho, th, out = dome(rho * rho, 0.0012)) => {
     let x = EYE[0] * rho * Math.cos(th), z = EYE[1] * rho * Math.sin(th);
     if (m === 'blink') z = z * 0.1 - 0.006;
     if (m === 'lidHalf' && z > 0) z *= 0.3;
     if (m === 'happyEyes') z = z * 0.12 + 0.014 * (1 - (x / EYE[0]) ** 2) - 0.004;
     if (m === 'wide') { x *= 1.15; z *= 1.18; }
-    if (m === 'lookX') x += 0.007;
+    if (m === 'lookX') x += 0.0075;
     if (m === 'lookUp') z += 0.008;
     if (m === 'lookDown') z -= 0.009;
     // Rolled up: only the top of the eye shows under the lid, a dome with a flat lower edge.
@@ -180,7 +182,7 @@ function iris(s, m) {
     const u = i / (IRIS_N - 1), a = Math.PI * (1.08 + 0.84 * u), outer = 0.8;
     for (const r of [outer, outer - 0.34 * Math.sin(Math.PI * u)]) {
       const x = Math.cos(a) * r, z = Math.sin(a) * r * half;
-      pts.push([s * EX + dx + EYE[0] * x, EZ + dz + EYE[1] * z, 0.009 * Math.sqrt(Math.max(0, 1 - x * x - z * z)) - 0.0018 - sink]);
+      pts.push([s * EX + dx + EYE[0] * x, EZ + dz + EYE[1] * z, dome(x * x + z * z, 0.002) - sink]);
     }
   }
   return pts;

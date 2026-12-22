@@ -53,6 +53,11 @@ def on_head(d, lift=0.0):
     return d * (lo + lift)
 
 
+def hem_z(p, i):
+    """Height of the hem: it curves up at the front and back, so it clears the seat when someone leans over."""
+    return 0.036 * (p[..., 1] / WAIST[i][1]) ** 2
+
+
 def torso_shape(i, grow=0.0):
     w, c = WAIST[i], CHEST[i]
 
@@ -66,7 +71,7 @@ def torso_shape(i, grow=0.0):
         n = 2.5
         g = ((x / rx) ** n + (y / ry) ** n) ** (1 / n)
         side = (g - 1) * np.minimum(rx, ry) * 0.86
-        d = smax(side, np.maximum(-p[..., 2] - 0.004, p[..., 2] - T - 0.004 - grow), 0.012)
+        d = smax(side, np.maximum(hem_z(p, i) - p[..., 2] - 0.004, p[..., 2] - T - 0.004 - grow), 0.012)
         q = np.stack([(x - SHOULDER[i] + 0.014) / 0.05, p[..., 1] / 0.05, (p[..., 2] - T + 0.062) / 0.052], axis=-1)
         return smin(d, (np.sqrt(np.sum(q * q, axis=-1)) - 1) * 0.05 - grow, 0.045)
     m = V(max(c[0], SHOULDER[i] + 0.036) + grow + 0.05, c[1] + grow + 0.05, 0)
@@ -81,6 +86,16 @@ def shell(out, inn=0.002, build=B):
     def f(p):
         return smax(a(p), -b(p), 0.003)
     f.box = a.box
+    return f
+
+
+def hem_band(build, out, inn, height):
+    """A band of cloth along the hem, `height` tall."""
+    s = shell(out, inn, build)
+
+    def f(p):
+        return smax(s(p), p[..., 2] - hem_z(p, build) - height, 0.004)
+    f.box = s.box
     return f
 
 

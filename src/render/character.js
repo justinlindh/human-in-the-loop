@@ -18,12 +18,13 @@ import { draw } from './rand.js';
 
 const LEG_L = 0.25;
 const SHOE_H = 0.06;
+const SHOE_LIFT = 0.021;                    // the soles ride just over the desk mats' height
 const HIP_Y = LEG_L + SHOE_H;
 const TORSO_H = 0.30;
 const BUILD_W = [0.26, 0.3, 0.36];
 const SHOULDER_X = [0.148, 0.166, 0.194];   // shoulder pivots, out from the spine (chibi.py)
 // The camera looks down on everyone, so a chin held a little high shows more of the face.
-const CHIN_UP = 0.12;
+const CHIN_UP = 0.12, CHIN_TYPE = 0.06;
 const SEAT_HIP_Y = 0.47;
 const HEAD_TOP = HIP_Y + TORSO_H + 0.43;
 // Seconds into the slap anim when the hand lands (robot.js times the robot's jolt to it).
@@ -330,7 +331,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     pivot.position.set(sx * 0.075 * (0.85 + build * 0.12), 0, 0);
     const leg = wardrobe ? E(wardrobe.leg === 'cargo' ? `cargo_${sx < 0 ? 'l' : 'r'}` : wardrobe.leg) : P('leg');
     const shoe = P('shoe');
-    shoe.position.y = -LEG_L;
+    shoe.position.y = SHOE_LIFT - LEG_L;
     pivot.add(leg, shoe);
     hips.add(pivot);
     pivot.userData.parts = [leg, shoe];
@@ -746,14 +747,14 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       case 'slumped':
         // Leaning poses sit back in the chair so the torso stays clear of the desk edge.
         tgt.bodyZ = -0.06;
-        tgt.lean = 0.42;
+        tgt.lean = 0.37;
         tgt.headX = 0.5 + s(t * 0.6 + phase) * 0.05;
         tgt.headZ = 0.12;
         // Arm angles are relative to the leaning torso: hands rest on the keys, typing slowly.
-        tgt.armLX = tgt.armRX = TYPE_REACH - 0.42 - 0.22;
+        tgt.armLX = tgt.armRX = TYPE_REACH - 0.37 - 0.22;
         tgt.armLZ = 0.22; tgt.armRZ = -0.22;
         tgt.armLX -= Math.abs(s(t * 5)) * 0.05;
-        tgt.bodyY -= 0.03;
+        tgt.bodyY -= 0.015;
         break;
       case 'burnout': {
         const sigh = Math.max(0, s(t * 1.4 + phase)) ** 6;
@@ -868,7 +869,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       case 'shoulderwalk':
         // Something heavy resting on the right shoulder: the hand at the shoulder, the load behind.
         tgt.armRX = -1.8; tgt.armRZ = -0.45;
-        tgt.headX = -0.05;
+        tgt.headX = CHIN_UP - 0.05;
         tgt.bodyY = s(t * 2.2 + phase) * 0.006;
         if (anim === 'shoulderwalk') {
           tgt.legL = Math.sin(t * 7) * 0.4; tgt.legR = -Math.sin(t * 7) * 0.4;
@@ -914,7 +915,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armRZ = -0.12 + wu * 1.12 - hit * 1.5 + back * 0.5;
         tgt.twist = -wu * 0.2 + hit * 0.35 - back * 0.15;
         tgt.lean = 0.04 + hit * 0.1 - back * 0.1;
-        tgt.headX = 0.08;
+        tgt.headX = 0.08 + CHIN_UP;
         break;
       }
       case 'batswing': {
@@ -928,6 +929,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         // The hands part at the top, either side of the head, and meet again on the blow.
         tgt.armRZ = BAT_SWING[3] + e * (BAT_SWING[4] - BAT_SWING[3]); tgt.armLZ = -tgt.armRZ;
         tgt.lean = BAT_SWING[2] + e * 0.3;
+        // Eyes on the target through the whole stroke, against the body's lean.
+        tgt.headX = CHIN_UP + 0.3 - e * 0.18;
         tgt.bodyY = -e * 0.03;
         break;
       }
@@ -1013,7 +1016,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armLX = -2.1 + f * 0.3; tgt.armRX = -1.4 - f * 0.25;
         tgt.armLZ = -0.75 + f * 0.25; tgt.armRZ = 0.5 + f * 0.3;
         tgt.lean = -0.22;
-        tgt.headX = -0.18;
+        tgt.headX = CHIN_UP - 0.18;
         tgt.headZ = 0.45;
         tgt.bodyY = Math.abs(s(t * 13)) * 0.012;
         break;
@@ -1150,6 +1153,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       case 'sit':
         tgt.lean = -0.18;
+        tgt.headX = CHIN_UP;
         tgt.headZ = s(t * 0.5 + phase) * 0.08;
         tgt.armLX = tgt.armRX = -0.5;
         tgt.armLZ = 0.3; tgt.armRZ = -0.3;
@@ -1302,6 +1306,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     for (const key in cur) cur[key] += (tgt[key] - cur[key]) * k;
 
     body.scale.set(1 / Math.sqrt(cur.squash), cur.squash, 1 / Math.sqrt(cur.squash));
+    // The chin comes down a little to look at a screen, under a rig clip as well.
+    const chin = (anim === 'typing' ? CHIN_TYPE : CHIN_UP) + neck.rotation.x;
+    if (Math.abs(chin) > 1e-4) { neck.rotation.x -= chin * Math.min(1, dt * 8); neck.updateMatrix(); }
     // Shoulder lifts settle back on either path, so a rig clip never keeps a gesture's raised shoulder.
     arms[0].shoulder.position.y = TORSO_H - 0.06 + cur.armLY;
     arms[1].shoulder.position.y = TORSO_H - 0.06 + cur.armRY;

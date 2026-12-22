@@ -47,10 +47,10 @@ def collar(name):
 
 def belt():
     F = Field(*TORSO, 0.0042)
-    s = shell(0.013, -0.004)
-    F.add(lambda p: smax(s(p), np.abs(p[..., 2] - 0.012) - 0.015, 0.004))
-    y = float(chest_at(0, 0.012, 0.013)[1])
-    return [F.mesh('belt', 300, mat('wood_walnut')), box('buckle', (0.042, 0.012, 0.03), (0, y, 0.012), 'gold', 0.005, 1)]
+    F.add(hem_band(B, 0.013, -0.004, 0.027))
+    y = -WAIST[B][1] - 0.013
+    return [F.mesh('belt', 300, mat('wood_walnut')),
+            box('buckle', (0.042, 0.012, 0.03), (0, y, 0.012 + float(hem_z(V(0, y, 0), B))), 'gold', 0.005, 1)]
 
 
 knot = Field((-0.04, -0.15, TORSO_H - 0.08), (0.04, -0.05, TORSO_H + 0.02), 0.003)
@@ -71,7 +71,7 @@ F.add(torus((0, 0.006, TORSO_H + 0.0), 0.078, 0.016, rot(16, 0, 0), 1.05, 0.96, 
 F.cut(lambda p: smax(np.abs(p[..., 0]) - np.interp(p[..., 2], [0.2, TORSO_H + 0.03], [0.0, 0.05]).astype(np.float32),
                      p[..., 1], 0.0), 0.005)
 fleece = [F.mesh('fleece_body', 1000, mat('fabric_slate')),
-          on_chest([(0, 0.2, 0.017), (0, 0.1, 0.017), (0, 0.004, 0.017)], [0.006] * 3, 0.005, 80, 'zip', mat('wall_trim')),
+          on_chest([(0, 0.2, 0.017), (0, 0.12, 0.017), (0, 0.056, 0.017)], [0.006] * 3, 0.005, 80, 'zip', mat('wall_trim')),
           box('zip_pull', (0.018, 0.012, 0.028), tuple(chest_at(0, 0.19, 0.023)), 'metal_soft', 0.004, 1)]
 for s in (-1, 1):
     fleece.append(on_chest([(s * 0.052, 0.098, 0.017), (s * 0.088, 0.058, 0.017)], [0.007] * 2, 0.004, 50, 'fleece_pocket', mat('ink')))

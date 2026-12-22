@@ -362,13 +362,12 @@ for i in range(3):
     if want(f'torso_{i}'):
         F = Field(*BODY, 0.0045)
         F.add(torso_shape(i))
-        F.add(torus((0, 0, 0.012), WAIST[i][0], 0.009, sx=1.0, sy=WAIST[i][1] / WAIST[i][0], flat=1.5), 0.006)     # hem
+        F.add(hem_band(i, 0.004, -0.01, 0.022), 0.003)
         F.add(neckband(), 0.004)
         top = F.mesh(f'torso_{i}_top', 760, SHIRT)
         H = Field((-0.22, -0.18, -0.1), (0.22, 0.18, 0.08), 0.0045)
-        H.add(ellipsoid((0, 0, 0.0), (WAIST[i][0] - 0.004, WAIST[i][1] - 0.004, 0.052), n=2.5))
-        for sx in (-1, 1):
-            H.add(ellipsoid((sx * 0.075 * (0.85 + i * 0.12), 0, -0.03), (0.062, 0.064, 0.05)), 0.03)
+        # The thighs' round tops do the rest, so someone seated rests on them and not in the cushion.
+        H.add(ellipsoid((0, 0, 0.02), (WAIST[i][0] - 0.006, WAIST[i][1] - 0.016, 0.034), n=2.5))
         hips = H.mesh(f'torso_{i}_hips', 260, PANTS)
         join([top, hips], f'torso_{i}')
 
@@ -445,16 +444,17 @@ if want('role_designer'):                     # a wound scarf with two tails
 
 def blazer(name, extra):
     F = Field((-0.28, -0.22, -0.05), (0.28, 0.22, T + 0.08), 0.0042)
-    F.add(shell(0.02))
+    thick, slim = shell(0.02), torso_shape(B, 0.013)
+    F.add(lambda p: smax(thick(p), np.where(p[..., 1] < 0, slim(p), -1).astype(np.float32), 0.0))   # slimmer in front, to clear a desk edge
 
-    def opening(p):                            # a deep V in front, closed at one button, cut away at the hem
+    def opening(p):                          # a deep V in front, closed at one button, cut away at the hem
         x, z = np.abs(p[..., 0]), p[..., 2]
         w = np.interp(z / T, [-0.1, 0.0, 0.3, 0.4, 1.05], [0.05, 0.034, 0.004, 0.004, 0.078]).astype(np.float32)
         return smax(x - w, p[..., 1] + 0.02, 0.0)
     F.cut(opening, 0.004)
     for sx in (-1, 1):                         # lapels, notched collar
         n = [V(sx * 0.25, -1, 0.1)] * 3
-        F.add(tube([(sx * 0.02, -front(0.022), T * 0.42), (sx * 0.05, -front(0.023), T * 0.66), (sx * 0.072, -front(-0.004), T * 0.9)], [0.008, 0.026, 0.02], 0.004, [0.007] * 3, n), 0.002)
+        F.add(tube([(sx * 0.02, -front(0.014), T * 0.42), (sx * 0.05, -front(0.015), T * 0.66), (sx * 0.072, -front(-0.008), T * 0.9)], [0.008, 0.026, 0.02], 0.004, [0.007] * 3, n), 0.002)
     F.add(torus((0, 0.008, T + 0.002), 0.074, 0.016, rot(20, 0, 0), 1.08, 0.95, 1.4), 0.004)
     F.cut(ellipsoid((0, -0.1, T + 0.03), (0.055, 0.06, 0.07)), 0.006)
     j = F.mesh(name + '_j', 1000, ROLE)
