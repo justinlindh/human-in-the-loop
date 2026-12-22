@@ -52,6 +52,12 @@ describe('crowd', () => {
     for (const b of bodies) expect(b.z + b.oz).toBeLessThanOrEqual(0.1);
   });
 
+  it('eases back, without popping, when a walk brings an offset up against furniture', () => {
+    const isBlocked = (x, z) => x > 0.2 && Math.abs(z) > 0.1;
+    const { side } = play([{ x: -3, z: 0, vx: 1.25 }, { x: 3, z: 0, vx: -1.25, give: 0 }], 4, { isBlocked });
+    expect(side).toBeLessThan(2.5);
+  });
+
   it('holds its offsets still while time is stopped', () => {
     const crowd = createCrowd(), a = { id: 1, x: 0, z: 0, give: 1, ahead: Infinity }, b = { id: 2, x: 0.2, z: 0, give: 1, ahead: Infinity };
     for (let i = 0; i < 30; i++) crowd.step([a, b], DT);

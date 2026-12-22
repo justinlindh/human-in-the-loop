@@ -14,7 +14,9 @@ const AHEAD_S = 0.8;             // how long before and after a pass the offset 
 const FAR = 4;                   // pairs further apart than this are skipped, metres
 const SETTLE_S = 0.09;          // how long an offset takes to follow where it should be
 const SIDE_V = 1.1;             // metres a second an offset may change
-const SLOW_MIN = 0.4;            // the least share of their speed a walker is slowed to
+const BACK_V = 2;                // and how fast it eases back out of furniture
+const OFF_M = 0.6;               // the furthest anyone is drawn from their walk
+const SLOW_MIN = 0.4;           // the least share of their speed a walker is slowed to
 const SLOW_RATE = 3;             // how fast that share changes, per second
 const KEEP = 3;                  // how fast a push fades once it is not needed, per second
 const PASSES = 6;
@@ -102,6 +104,7 @@ export function createCrowd({ isBlocked = () => false } = {}) {
       const ux = dx / d, uz = dz / d;
       const move = (p, k) => {
         const x = p.ox + ux * k, z = p.oz + uz * k;
+        if (Math.hypot(x, z) > OFF_M) return false;
         if (p.free && isBlocked(p.x + x, p.z + z)) return false;
         p.ox = x; p.oz = z;
         return true;
@@ -127,8 +130,12 @@ export function createCrowd({ isBlocked = () => false } = {}) {
       s.x = s.x - ex + (ex + jx) * decay; s.z = s.z - ez + (ez + jz) * decay;
       s.vx = (s.vx - w * jx) * decay; s.vz = (s.vz - w * jz) * decay;
       if (b.free && isBlocked(b.x + s.x, b.z + s.z)) {
-        const back = !isBlocked(b.x + x0, b.z + z0);
-        s.x = back ? x0 : 0; s.z = back ? z0 : 0; s.vx = s.vz = 0;
+        // Slide along the furniture, or hold; where the walk itself has brought the last offset up
+        // against it, ease back to the walk rather than pop there.
+        const slide = [[s.x, z0], [x0, s.z], [x0, z0]].find(([x, z]) => !isBlocked(b.x + x, b.z + z));
+        const back = Math.max(0, 1 - BACK_V * dt / Math.max(1e-6, Math.hypot(x0, z0)));
+        [s.x, s.z] = slide ?? [x0 * back, z0 * back];
+        s.vx = s.vz = 0;
       }
     }
     const want = Math.max(SLOW_MIN, b.want);
