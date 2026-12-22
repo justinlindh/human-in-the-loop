@@ -69,10 +69,13 @@ const onAssignment = (state, type) => state.staff.filter((p) => p.mood !== 'away
 // The share of a needed amount that is missing, 0 to 1.
 export const shortOf = (have, need) => (need > 0 ? clamp(1 - have / need, 0, 1) : 0);
 
+// The support hours someone would put in a week on that job.
+export const supportHours = (state, p) => B.supportHoursPerPerson * outputMult(state, p) * staffMods(p).supportHours;
+
 // Support hours the customers need a week, the hours each person on support puts in, and everything available.
 export function supportLoad(state) {
   const need = sum(liveProducts(state), installedCustomers) * B.supportHoursPerCustomer;
-  const supporters = onAssignment(state, 'support').map((p) => [p, B.supportHoursPerPerson * outputMult(state, p) * staffMods(p).supportHours]);
+  const supporters = onAssignment(state, 'support').map((p) => [p, supportHours(state, p)]);
   const peopleHours = sum(supporters, ([, h]) => h);
   return { need, supporters, peopleHours, have: peopleHours + state.automation.support.level * B.autoSupportHours };
 }

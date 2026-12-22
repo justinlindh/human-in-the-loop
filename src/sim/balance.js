@@ -151,8 +151,11 @@ export const B = {
   needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1 },
   // Why a product is failing (#2248): a cause is named when it costs minShare or more of the product's steady
   // revenue, `shown` at most, and moves up only when moveUp times the one above it; `helpers` people at most. A
-  // product feels old below `fresh` freshness.
-  causes: { minShare: 0.05, fresh: 5, shown: 3, moveUp: 1.2, helpers: 4 },
+  // product feels old once it has lost staleLoss freshness since its last release.
+  causes: { minShare: 0.05, staleLoss: 2, shown: 3, moveUp: 1.2, helpers: 4 },
+  // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more, or its certain cost
+  // is over cashShare of the cash in hand.
+  decisionSize: { modifierWeeks: 52, cashShare: 0.25 },
   // Suggested jobs (#2248): `shown` at most. A project is short of people below `crew` for its size, and security
   // is short below `posture`.
   jobs: { shown: 3, crew: { small: 2, medium: 3, large: 5 }, posture: 60 },
@@ -208,7 +211,7 @@ export const B = {
   // including any change to the bot that builds the inherited company.
   takeover: { bot: 'sensible', scoreMult: { chatgbt: 0.49, agents: 0.27 }, scoreShare: { chatgbt: 0.55, agents: 0.3 } },
   founderStrengthBonus: 3, founderIkWeight: 0.4, founderGeneralistWeights: { features: 0.3, polish: 0.15, reliability: 0.2, novelty: 0.1 },
-  botBuildersPerProject: 6, botTimeOffStrain: 70, botCancelUnstaffedWeeks: 2, botExpandCushion: 2, botDialCash: 3000000, botAcquireCushion: 4, botAcquireDesks: 3, botMoonshotCushion: 3, botFameBelow: 30, botFameCushion: 6,
+  botBuildersPerProject: 6, botTimeOffStrain: 70, botCancelUnstaffedWeeks: 2, botRehireWeeks: 13,botExpandCushion: 2, botDialCash: 3000000, botAcquireCushion: 4, botAcquireDesks: 3, botMoonshotCushion: 3, botFameBelow: 30, botFameCushion: 6,
   eraAutoEngMult: { classic: 1, chatgbt: 1, agents: 3, consolidation: 3, plateau: 2 },
   unlockGapWeeks: 6,
   lockdownWeek: 62, lockdownWeeks: 10, hybridRemoteShare: 0.4, remoteFirstShare: 0.65, remoteLearningMult: 0.6,

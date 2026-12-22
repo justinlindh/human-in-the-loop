@@ -57,7 +57,7 @@ function launchMoonshot(ctx, m) {
   state.products.push({
     id: newId(state, 'p'), name: m.name, category, angle: 'web', model: null, modelVersion: 0, version: 1, size: 'large',
     stats: { ...B.moonshotProduct.stats }, score: B.moonshotProduct.score, reviews: [],
-    customers, mrr: customers * CATEGORIES[category].price, hype: B.moonshotProduct.hype, novelty: B.moonshotProduct.novelty,
+    customers, mrr: customers * CATEGORIES[category].price, hype: B.moonshotProduct.hype, novelty: B.moonshotProduct.novelty, releaseFreshness: B.moonshotProduct.novelty,
     health: B.moonshotProduct.health, baseHealth: B.moonshotProduct.health, uptime: 1,
     launchedWeek: state.week, copyAtWeek: state.week + B.copyDelayWeeks[1], copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [],
   });

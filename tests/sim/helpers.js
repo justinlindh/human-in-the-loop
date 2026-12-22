@@ -105,6 +105,7 @@ export function addProduct(state, over = {}) {
     migrationDueWeek: null, killed: false, causeOrder: [], ...over,
   };
   p.reviewBase ??= p.score;
+  p.releaseFreshness ??= p.novelty;
   state.products.push(p);
   return p;
 }

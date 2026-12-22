@@ -145,7 +145,7 @@ function normalize(state) {
   for (const j of state.projects) j.agentEffort ??= 0;
   // A product saved before review bases were kept is measured from its score.
   for (const p of state.products) p.reviewBase ??= p.score;
-  for (const p of state.products) p.causeOrder ??= [];
+  for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; }
   // Installed copies include the launch release even when no patch has been mailed.
   for (const p of state.products) if (p.boxed) p.boxed.patchedVersion = Math.max(1, p.boxed.patchedVersion ?? 1);
   // Per-id maps gain an entry for every id the data knows, so lookups by id never miss.

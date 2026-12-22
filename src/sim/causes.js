@@ -2,7 +2,7 @@
 import { B } from './balance.js';
 import { registerSystem } from './registry.js';
 import { liveProducts, findProduct } from './projects.js';
-import { boxDemand, churnRate, competition, joinRate, marketSize, productAppeal, salesForce, targetCustomers, uptimeAt } from './products.js';
+import { boxDemand, churnRate, competition, joinRate, marketSize, productAppeal, salesForce, supportHours, targetCustomers, uptimeAt } from './products.js';
 import { installedCustomers } from './boxed.js';
 import { perk } from './bonus.js';
 import { projectRates, weeksToShip } from './work.js';
@@ -39,9 +39,11 @@ const underWay = (state, p, kind) => state.projects.some((j) => j.kind === kind 
 
 function outageCause(state, p) {
   if (state.outage?.productId !== p.id) return null;
-  const n = state.outage.weeks;
-  return { key: 'outage', label: p.boxed ? 'Broken on customers\' machines' : 'It is down', urgent: true, fix: null,
-    detail: n > 0 ? `Down for ${weeks(n)}` : 'Down for under 1 week' };
+  const { weeks: n, responderIds, unrecoverable } = state.outage;
+  const on = state.staff.filter((x) => x.mood !== 'away' && responderIds?.includes(x.id)).length;
+  // Whoever knows the systems best is on it already, so no assignment helps; only the consultants can.
+  return { key: 'outage', label: p.boxed ? 'Broken on customers\' machines' : 'It is down', urgent: true, fix: unrecoverable ? 'consultants' : null,
+    detail: `Down for ${n > 0 ? weeks(n) : 'under 1 week'}, ${on ? `${on} ${on === 1 ? 'person' : 'people'}` : 'nobody'} on it` };
 }
 
 function stockCause(state, p) {
@@ -82,19 +84,27 @@ function measured(state, product) {
     add('support', 'Unanswered support', `Support covers ${Math.round(100 * (1 - supportShortfall))}% of tickets`, 'staff', steadyRevenue(answered, p, force, rivals) - base);
   }
   const update = underWay(state, p, 'update') ? null : 'update';
-  const fresh = Math.max(p.novelty, B.causes.fresh);
-  add('age', 'It feels old', `Freshness ${p.novelty.toFixed(1)} of 10`, update, better({ novelty: fresh }));
+  const released = Math.max(p.novelty, p.releaseFreshness ?? 0);
+  if (released - p.novelty >= B.causes.staleLoss) {
+    add('age', 'It feels old', `Freshness ${p.novelty.toFixed(1)} of 10, was ${released.toFixed(1)} at release`, update, better({ novelty: Math.min(released, p.novelty + B.updateFreshness) }));
+  }
   const { clones } = state.market.categories[p.category];
   add('copies', 'Copycats', `${clones} ${clones === 1 ? 'copycat' : 'copycats'} in its market`, update, against({ clones: 0 }));
   // Rivals count as bigger only beside this product at its best, so its own faults are never blamed on them.
-  const best = productAppeal(state, { ...p, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: fresh, model: p.model && trustedModel(state, p) });
+  const best = productAppeal(state, { ...p, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: p.model && trustedModel(state, p) });
   const holds =100 * installedCustomers(p) / marketSize(state, p.category);
   add('rivals', 'Bigger rivals', `Holds ${holds < 10 ? holds.toFixed(1) : Math.round(holds)}% of its market`, update, against({ incumbent: Math.min(rivals.incumbent, best) }));
   if (p.model) {
     const model = MODELS[p.model];
-    const barred = CATEGORIES[p.category].compliance && !model.complianceOk;
-    add(barred ? 'compliance' : 'trust', barred ? 'Its model fails compliance' : 'A model few people trust', `${model.name}: brand trust ${Math.round(100 * model.trust)}%`,
-      null, better({ model: trustedModel(state, p) }));
+    const category = CATEGORIES[p.category];
+    // Only a migration already due to another vendor moves a live product; otherwise there is no fix, and the text says so.
+    const next = p.migrationDueWeek !== null && p.migrationDueWeek !== undefined ? state.flags[`migrateTo_${p.id}`] : null;
+    const moving = next && next !== p.model;
+    const why = moving ? `it is due to move to ${MODELS[next].name}` : 'a live product keeps its vendor';
+    const fix = moving && !underWay(state, p, 'migration') ? 'migrate' : null;
+    const worth = better({ model: moving ? next : trustedModel(state, p) });
+    if (category.compliance && !model.complianceOk) add('compliance', 'Its model fails compliance', `${model.name} is not approved for ${category.name}, and ${why}`, fix, worth);
+    else add('trust', 'A model few people trust', `${model.name}: brand trust ${Math.round(100 * model.trust)}%, and ${why}`, fix, worth);
   }
   const believable = 10 * (p.score + B.wrapperGap);
   if (p.hype > believable) add('hype', 'Oversold', `Hype ${Math.round(p.hype)}, score ${p.score.toFixed(1)}`, update, better({ hype: believable }));
@@ -122,9 +132,11 @@ function ranked(state, p) {
   return [...urgent, ...settled(measured(state, p), p.causeOrder ?? [])].slice(0, B.causes.shown);
 }
 
-// The job that works on each cause a person can fix, and the skill people are listed by.
+// The job that works on each cause a person can fix, and what makes someone good at it: the skill it uses, or for
+// support, which uses none, the hours they would put in.
 export const CAUSE_JOBS = { upkeep: 'maintenance', support: 'support' };
-const SKILL = { maintenance: 'reliability', support: 'reliability' };
+const SKILL = { maintenance: 'reliability', support: null };
+const worthAt = (state, p, skill) => (skill ? p.skills[skill] : supportHours(state, p));
 
 const middle = (values) => {
   const v = [...values].sort((a, b) => a - b);
@@ -137,15 +149,15 @@ const tied = (p) => (p.assignment.type === 'idle' ? 0 : p.assignment.type === 'p
 function helpersFor(state, type) {
   const skill = SKILL[type];
   const present = state.staff.filter((p) => p.mood !== 'away');
-  const bar = middle(present.map((p) => p.skills[skill]));
+  const bar = middle(present.map((p) => worthAt(state, p, skill)));
   const able = present
     .filter((p) => p.assignment.type !== type && offered(p, type) && (type !== 'maintenance' || (p.role === 'engineer' && !responding(state, p.id))))
     .sort((a, b) => tied(a) - tied(b) || a.hiredWeek - b.hiredWeek);
-  const skilled = able.filter((p) => p.skills[skill] >= bar);
+  const skilled = able.filter((p) => worthAt(state, p, skill) >= bar);
   const picked = new Set((skilled.length < 2 ? [...skilled, ...able] : skilled).filter((p, i, all) => all.indexOf(p) === i).slice(0, B.causes.helpers));
   const rates = projectRates(state);
   return able.filter((p) => picked.has(p)).map((p) => ({
-    staffId: p.id, skill, value: p.skills[skill], stamina: p.stamina,
+    staffId: p.id, skill, value: skill && p.skills[skill], seniority: p.seniority, stamina: p.stamina,
     leaves: p.assignment.type === 'idle' ? null : { ...p.assignment }, ...withoutThem(state, p, rates),
   }));
 }

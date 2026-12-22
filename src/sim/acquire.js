@@ -87,6 +87,7 @@ export function acquireCompany(ctx, targetId) {
     copyAtWeek: state.week + B.copyDelayWeeks[1], copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [],
   };
   product.reviewBase = product.score;
+  product.releaseFreshness = product.novelty;
   state.products.push(product);
   const roles = ['engineer', 'engineer', 'designer', 'support', 'sales', 'marketer'];
   const joined = [];
