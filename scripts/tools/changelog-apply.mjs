@@ -8,7 +8,7 @@
 //
 // --media chooses each drafted item's stills by rule instead of taking the draft's: up to three from
 // the PRs the item cites (changelog-media.mjs), made webp, or a frame from a PR clip when none of them
-// has a still. stdout then lists each item's stills (`media: <title>: ...`) and each item about
+// has a still that can be shown (a margined one, a sheet or labelled crop, cannot). stdout then lists each item's stills (`media: <title>: ...`) and each item about
 // something on screen left without one (`wanted: <area>: <title> (<refs>)`).
 // `keep` prints what a redraft keeps of a published entry given this tool's record for the day, and
 // `record` prints that record for the day's entry as it now stands (headline, titles and a fingerprint
@@ -30,7 +30,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { aspect, CAP, clipFrame, margined, pickMedia, POOL, sourcesFor, toWebp, UNSEEN, WIDE } from './changelog-media.mjs';
+import { aspect, CAP, clipFrame, margined, namesFile, pickMedia, POOL, sourcesFor, toWebp, UNSEEN, WIDE } from './changelog-media.mjs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -81,11 +81,19 @@ const defaultFetch = (url, dest) => {
 // A pr-media or feature-media link as the raw URL to download.
 const rawUrl = (u) => u.replace(/\?raw=true$/, '').replace(new RegExp(`^https://github\\.com/${GAME}/blob/`), `https://raw.githubusercontent.com/${GAME}/`);
 
+// A still's caption; one that names a file gives way to the item's title, or to none.
+const captioned = (caption, title) => {
+  const c = namesFile(caption) ? (namesFile(title) ? '' : title) : caption;
+  return c ? { caption: c } : {};
+};
+
+const clipsOnly =(sources) => new Map([...sources].map(([n, s]) => [n, { stills: [], clips: s.clips }]));
+
 // Applies the draft to the entries list and the media folder; returns { entries, notes, attached, wanted }.
 // With `sources` (changelog-media.mjs sourcesFor), each drafted item's media is chosen by rule from the
-// PRs it cites (pickMedia) and the draft's own media is ignored: stills are fetched and made webp, and a
-// clip, when no cited PR has a still, gives a frame from its middle. Up to POOL candidates are fetched,
-// one much wider than tall goes behind the rest, and the first `cap` are kept (the still check passes a
+// PRs it cites (pickMedia) and the draft's own media is ignored: stills are fetched and made webp until
+// POOL can be shown (margined ones are dropped and not counted), and a clip, when no still can be shown,
+// gives a frame from its middle. One much wider than tall goes behind the rest, and the first `cap` are kept (the still check passes a
 // larger cap and makes the final cut itself). `attached` lists what each item got; `wanted` the items
 // about something on screen left with no still.
 export function apply({ site, day, draft, keep = null, sources = null, cap = CAP, fetchFile = defaultFetch, convert = toWebp, frame = clipFrame, ratio = aspect, framed = margined }) {
@@ -118,16 +126,23 @@ export function apply({ site, day, draft, keep = null, sources = null, cap = CAP
     if (keptTitles.has(item.title)) { notes.push(`left out the drafted "${item.title}": the entry keeps its own`); continue; }
     if (sources) {
       let media = [];
-      for (const p of pickMedia(item.refs, sources, Math.max(cap, POOL))) {
+      const want = Math.max(cap, POOL);
+      // Failed fetches are capped too, so an unreachable host does not cost a timeout for every still.
+      let failed = 0;
+      const take = (p) => {
         const base = basename(rawUrl(p.url)).replace(/[^\w.-]/g, '-');
         const feature = /\/feature-media\//.test(p.url);
         const name = p.kind === 'clip' ? `${p.pr}-${base.replace(/\.[^.]+$/, '')}-frame.webp` : feature ? base : `${p.pr}-${base}`;
         const src = place(rawUrl(p.url), name, { clip: p.kind === 'clip' });
-        if (!src) notes.push(`dropped media: could not ${p.kind === 'clip' ? 'cut a frame from' : 'download'} ${p.url}`);
+        if (!src) { failed++; notes.push(`dropped media: could not ${p.kind === 'clip' ? 'cut a frame from' : 'download'} ${p.url}`); }
         else if (media.some((m) => m.src === src)) notes.push(`skipped media: ${p.url} is the same file as ${src}, already shown`);
         else if (framed(join(root, src))) notes.push(`dropped media: ${p.url} has a flat white margin round it (a labelled crop or a contact sheet)`);
-        else media.push({ src, kind: 'image', ...(p.caption ? { caption: p.caption } : {}) });
-      }
+        else media.push({ src, kind: 'image', ...captioned(p.caption, item.title) });
+      };
+      // A still that is dropped takes no candidate's place: the next one is fetched instead.
+      for (const p of pickMedia(item.refs, sources, Infinity)) if (p.kind === 'still' && media.length < want && failed < want) take(p);
+      // With no still to show (none posted, or every one a sheet), a frame from a cited PR's clip.
+      if (!media.length) for (const p of pickMedia(item.refs, clipsOnly(sources), cap)) take(p);
       // A picture much wider than tall is likely a strip or a row of frames: it goes behind the others.
       const wide = new Set(media.filter((m) => (ratio(join(root, m.src)) ?? 1) > WIDE).map((m) => m.src));
       for (const s of wide) notes.push(`ranked down a likely sheet (wider than ${WIDE}:1): ${s}`);
@@ -154,7 +169,7 @@ export function apply({ site, day, draft, keep = null, sources = null, cap = CAP
         }
       }
       if (!src) { notes.push(`dropped media: ${plan.drop}`); continue; }
-      media.push({ src, kind: 'image', ...(m.caption ? { caption: String(m.caption).trim() } : {}) });
+      media.push({ src, kind: 'image', ...captioned(String(m.caption ?? '').trim(), item.title) });
     }
     if (media.length) item.media = media;
     entry.items.push(item);

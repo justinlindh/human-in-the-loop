@@ -75,6 +75,8 @@ const ranked = (list) => list.map((x, i) => ({ x, i, s: score(x.url) })).sort((a
 // words for a posted still that has them, else the PR's summary (its title past `type(scope): `).
 const summary = (title = '') => { const s = title.replace(/^\w+(\([^)]*\))?!?:\s*/, '').trim(); return s ? s[0].toUpperCase() + s.slice(1) : ''; };
 const words = (label = '') => (/\s/.test(label.trim()) && !/\.(png|webp|jpe?g|gif|mp4)$/i.test(label.trim()) ? label.trim() : '');
+// A caption naming a file is never published (pr-media.sh writes link text like "a.mp4 (full video)").
+export const namesFile = (c) => /[\w-]\.(png|webp|jpe?g|gif|mp4|webm|mov|glb|m?js|json|md|wav|ogg|mp3)\b/i.test(c ?? '');
 const tidy = (c) => { const t = c.replace(/\s+/g, ' ').trim(); return /startup/i.test(t) ? '' : t.length > 110 ? `${t.slice(0, 107).replace(/\s+\S*$/, '')} ...` : t; };
 
 // The stills and clips posted on a PR, from gh: its body and every comment (pr-media.sh posts there).

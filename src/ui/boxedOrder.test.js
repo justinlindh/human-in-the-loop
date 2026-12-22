@@ -54,6 +54,16 @@ describe('stock line', () => {
     p.boxed.deliveries.push({ units: 100, cost: 800, dueWeek: 5 });
     expect(stockLine(p)).toEqual({ text: 'Sold out · 100 on the way', warn: true });
   });
+
+  it('says the retailer cleared a shelf that never sold, and sold out once anything has', () => {
+    const [s, p] = boxedGame();
+    Object.assign(p.boxed, { delivered: 100, withdrawn: 100, unmet: true });
+    expect(stockLine(p)).toEqual({ text: 'Cleared by the retailer', warn: true });
+    expect(needsYou(s).find((n) => n.key === `sold:${p.id}`).text).toBe(`${p.name} cleared by the retailer`);
+    p.boxed.unitsSold = 40;
+    expect(stockLine(p)).toEqual({ text: 'Sold out', warn: true });
+    expect(needsYou(s).find((n) => n.key === `sold:${p.id}`).text).toBe(`${p.name} sold out`);
+  });
 });
 
 describe('NEEDS YOU sold-out row', () => {

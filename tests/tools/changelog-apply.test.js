@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { toolTmp } from '../../scripts/tools/tmp.mjs';
 import { apply, fingerprint, keepFrom, mediaPlan, problems, recordOf } from '../../scripts/tools/changelog-apply.mjs';
+import { judge } from '../../scripts/tools/changelog-still-check.mjs';
 
 const SCRIPT = resolve(__dirname, '../../scripts/tools/changelog-apply.mjs');
 const tmp = mkdtempSync(join(toolTmp(), 'changelog-apply-test-'));
@@ -198,6 +199,36 @@ describe('apply with media chosen by rule', () => {
     expect(r.entries.find((x) => x.date === day).items[0].media.map((x) => x.src)).toEqual([`media/${day}/3-shot.webp`]);
     expect(r.notes).toEqual([`dropped media: ${PM}/pr-3/sheet.png?raw=true has a flat white margin round it (a labelled crop or a contact sheet)`]);
     expect(readdirSync(join(site, `changelog/media/${day}`))).toEqual(['3-shot.webp']);
+  });
+
+  it('counts no sheet against the candidates, and takes a clip frame when every still is one', () => {
+    const still = (n) => ({ url: `${PM}/pr-4/${n}.png?raw=true`, caption: n });
+    const clips = [{ url: `${PM}/pr-4/walk.mp4?raw=true`, caption: 'A walk' }];
+    const draft = { date: day, headline: 'H', items: [{ area: 'UI', title: 'Four', body: 'b', refs: ['#4'] }] };
+    const framed = (f) => f.includes('sheet');
+    const srcs = (names) => apply({ site, day, draft, sources: new Map([[4, { stills: names.map(still), clips }]]), cap: 6, convert, frame, framed, fetchFile: fetchOk })
+      .entries.find((x) => x.date === day).items[0].media.map((x) => x.src);
+    const sheets = [1, 2, 3, 4, 5, 6].map((n) => `sheet${n}`);
+    expect(srcs([...sheets, 'good'])).toEqual([`media/${day}/4-good.webp`]);
+    expect(srcs(sheets)).toEqual([`media/${day}/4-walk-frame.webp`]);
+  });
+
+  it('publishes no caption naming a file, with no still check to rewrite it', () => {
+    const clips = [{ url: `${PM}/pr-4/walk.mp4?raw=true`, caption: 'walk.mp4 (full video)' }];
+    const draft = { date: day, headline: 'H', items: [{ area: 'UI', title: 'Four', body: 'b', refs: ['#4'] }] };
+    const item = apply({ site, day, draft, sources: new Map([[4, { stills: [], clips }]]), convert, frame, fetchFile: fetchOk }).entries.find((x) => x.date === day).items[0];
+    judge([item], null);
+    expect(item.media.map((x) => x.caption)).toEqual(['Four']);
+    judge([item], { items: [{ item: 1, stills: [{ still: 1, pass: true, caption: 'Frame of walk-after.png' }] }] });
+    expect(item.media[0].caption).toBe('Four');
+  });
+
+  it('stops fetching once as many downloads have failed as it wants stills', () => {
+    const stills = Array.from({ length: 12 }, (_, i) => ({ url: `${PM}/pr-4/${i}.png?raw=true`, caption: 'A desk' }));
+    const draft = { date: day, headline: 'H', items: [{ area: 'UI', title: 'Four', body: 'b', refs: ['#4'] }] };
+    let tries = 0;
+    apply({ site, day, draft, sources: new Map([[4, { stills, clips: [] }]]), cap: 6, convert, frame, fetchFile: () => { tries++; return false; } });
+    expect(tries).toBe(6);
   });
 
   it('shows a file once when two picks land on the same name, and says so as a duplicate', () => {

@@ -21,15 +21,21 @@ export function masterLine(p) {
     : `Shipped on the deadline: +${fmtMoney(B.preinternet.rushCash)}, +${B.preinternet.rushDebt} tech debt. Change it in Policies.`;
 }
 
-// "Stock 240", "Sold out" (warn) while buyers are turned away, plus "100 on the way" when a batch is due.
+// An empty shelf the retailer's clearance emptied: the clearance keeps copies of anything that sells, so it
+// takes the last one only from a product that never sold.
+export const clearedByRetailer = (p) => !!p?.boxed && !p.boxed.stock && p.boxed.withdrawn > 0 && !p.boxed.unitsSold;
+
+// "Stock 240", "Sold out" (warn) while buyers are turned away, "Cleared by the retailer" (warn) when the
+// clearance took the lot, plus "100 on the way" when a batch is due.
 export function stockLine(p) {
   const b = p.boxed;
   if (!b) return { text: '', warn: false };
   const onWay = b.deliveries.reduce((n, d) => n + d.units, 0);
+  const cleared = !p.killed && clearedByRetailer(p);
   const soldOut = !b.stock && b.delivered > 0 && !!b.unmet;
-  const parts = [soldOut ? 'Sold out' : `Stock ${fmtNum(b.stock)}`];
+  const parts = [cleared ? 'Cleared by the retailer' : soldOut ? 'Sold out' : `Stock ${fmtNum(b.stock)}`];
   if (onWay) parts.push(`${fmtNum(onWay)} on the way`);
-  return { text: parts.join(' · '), warn: soldOut };
+  return { text: parts.join(' · '), warn: cleared || soldOut };
 }
 
 // Three order buttons for one product. `compact` is the tray's one-line form; the card form shows the cost
