@@ -94,6 +94,8 @@ reused_step() { # <name>: records a step an earlier release run passed, instead 
 step() {
   local name="$1"; shift
   ! reused_step "$name" || return 0
+  if ledger_failing "$name"; then local -x HITL_NO_CHECK_CACHE=1; fi
+  ledger_start "$name"
   local t0 c0 b0 rc=0; t0=$(now); c0=$(timing_child_cpu); b0=$(bal_running)
   local log="$LOGS/$name.log" why=""
   rm -f "$LOGS/$name.retry.log"
@@ -107,7 +109,7 @@ step() {
     "$@" >"$LOGS/$name.retry.log" 2>&1 || rc=$?
     last=$(( $(now) - t1 ))
     { echo "---- retry after a machine failure ($why)"; cat "$LOGS/$name.retry.log"; } >>"$log"
-    [ $rc -eq 0 ] && { note "$name passed only on its retry after a machine failure ($why)"; ledger_add "$name" machine; }
+    [ $rc -eq 0 ] && { note "$name passed only on its retry after a machine failure ($why)"; ledger_add "$name" recovered; }
   fi
   local wall=$(( $(now) - t0 ))
   if [ $rc -eq 0 ]; then record "$name" pass "$wall"; ledger_done "$name" 0 "$log"
@@ -132,6 +134,8 @@ pstep() {
   local name="$1"; shift
   ! reused_step "$name" || return 0
   (
+    if ledger_failing "$name"; then export HITL_NO_CHECK_CACHE=1; fi
+    ledger_start "$name"
     me=$BASHPID; c0=$(timing_child_cpu "$me"); t0=$(now); rc=0
     rm -f "$LOGS/$name.retry.log"
     HITL_VITE_CACHE=".vite/parallel-$name" "$@" >"$LOGS/$name.log" 2>&1 || rc=$?
@@ -368,7 +372,8 @@ if [ "$bal_mode" = full ] && [ "${HITL_NO_CHECK_CACHE:-}" != 1 ]; then
 fi
 bal_t0=$(now); bal_reused=""
 # A balance run that failed on this commit is not answered by a cached pass of the same sim inputs.
-if [ "${LEDGER_RESUME:-0}" = 1 ] && ledger_outstanding "${LEDGER:-}" | grep -qx test:balance; then bal_passed=""; fi
+bal_failing=0
+if ledger_failing test:balance; then bal_failing=1; bal_passed=""; fi
 if bal_reused="$(ledger_reuse test:balance)"; then
   echo "test:balance: passed in release run $bal_reused"
 elif [ "$bal_mode" = github ]; then
@@ -379,6 +384,8 @@ elif [ -n "$bal_passed" ]; then
   echo "test:balance: skipped: these sim inputs passed on ${bal_passed:-an earlier run}"
 else
   (
+    [ "$bal_failing" = 0 ] || export HITL_NO_CHECK_CACHE=1
+    ledger_start test:balance
     me=$BASHPID; c0=$(timing_child_cpu "$me"); t0=$(now); rc=0
     npm run test:balance || rc=$?
     timing_log kind=step tool=ci-local step=test:balance wall_s=$(( $(now) - t0 )) cpu_s="$(awk -v a="$(timing_child_cpu "$me")" -v b="$c0" 'BEGIN { printf "%.2f", a - b }')" exit=$rc
@@ -459,13 +466,14 @@ render_step() { # <name> <gpu|software> <command>
   echo "$name: first pass failed; retrying once"
   local why; why="$(grep -m1 -E 'Error|FAIL|failed' "$first" | cut -c1-200)"
   # A machine that ran out of something gets a moment to recover first.
-  infra_failure "$first" 999 >/dev/null && sleep "${CI_INFRA_RETRY_WAIT:-20}"
+  local second=retried
+  infra_failure "$first" 999 >/dev/null && { second=recovered; sleep "${CI_INFRA_RETRY_WAIT:-20}"; }
   render_pass "$mode" "$pass" >"$LOGS/$name.retry.log" 2>&1; rc=$?
   cat "$LOGS/$name.retry.log"
   if [ $rc -eq 75 ]; then note "$name: timed out waiting for the $mode render lock (on the retry)"; return 75; fi
   if [ $rc -eq 0 ]; then
     note "$name passed only on its retry. First pass: ${why:-exit without a message}"
-    ledger_add "$name" machine
+    ledger_add "$name" "$second"
     return 0
   fi
   note "$name failed twice. First pass: ${why:-exit without a message}"

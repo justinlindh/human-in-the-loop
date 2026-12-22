@@ -15,7 +15,8 @@
 #   --resume   run only the steps that have not passed on this commit, and publish if every step then
 #              has. A pass is reused when it is under 12 hours old and ran with the same node and
 #              installed packages (scripts/tools/step-ledger.sh); anything unclear runs again. A step
-#              that has failed twice on the commit stops the release.
+#              that has failed twice on the commit stops the release, and so does one that has
+#              failed on the machine twice without passing since.
 #   --dry-run  run the suite, then print what would happen: no status, no issue, and release.yml is only
 #              asked for its own dry run (it prints the next version and publishes nothing)
 # Env: RELEASE_GUARD replaces the suite command (tests), RELEASE_REPO the repository for gh calls,
@@ -50,6 +51,11 @@ if [ $resume = 1 ]; then
     echo "release: $short is NOT released: failed twice on this commit: $twice. Fix it, or revert, and release the new commit." >&2
     exit 1
   fi
+  sick="$(ledger_machine_twice "$ledger" | paste -sd, -)"
+  if [ -n "$sick" ]; then
+    echo "release: $short is NOT released: failed on the machine (disk, memory, GPU or a lock) twice: $sick. Fix the machine, then run without --resume." >&2
+    exit 1
+  fi
   [ -z "$ledger" ] || [ ! -s "$ledger" ] || ledger_readable "$ledger" || echo "release: the record for $short has a broken line, so every step runs"
   echo "release: resuming $short ($subject): running what has not passed (run $run_id)"
 else
@@ -63,19 +69,21 @@ secs=$(( SECONDS - t0 ))
 cat "$log"
 unset HITL_STEP_LEDGER HITL_STEP_RUN HITL_STEP_RESUME
 # Which steps this run took from earlier ones, and which passed only after failing on this commit.
-reused=""; second=""
+reused=""; second=""; machine=""
 if [ -f "$ledger" ]; then
   reused="$(awk -F'\t' -v run="$run_id" '
     $5 == "pass" { from[$4] = $2 }
     $5 == "reused" && $2 == run { by[from[$4]] = by[from[$4]] " " $4 }
     END { for (r in by) printf "release: reused from run %s:%s\n", r, by[r] }' "$ledger" | sort)"
+  machine="$(awk -F'\t' '$5 == "machine" || $5 == "recovered" { printf "%s (run %s%s)\n", $4, $2, $5 == "recovered" ? ", passed on the retry" : "" }' "$ledger" | paste -sd';' - | sed 's/;/; /g')"
   second="$(awk -F'\t' '
-    $5 == "fail" || $5 == "machine" { if (!($4 in bad)) bad[$4] = $2 }
+    $5 == "fail" || $5 == "machine" || $5 == "recovered" || $5 == "retried" { if (!($4 in bad)) bad[$4] = $2 }
     $5 == "pass" && ($4 in bad) { late[$4] = bad[$4] }
     END { for (s in late) printf "%s (failed in run %s)\n", s, late[s] }' "$ledger" | sort | paste -sd';' - | sed 's/;/; /g')"
 fi
 [ -z "$reused" ] || echo "$reused"
 [ -z "$second" ] || echo "release: passed only on a second try: $second"
+[ -z "$machine" ] || echo "release: failures of the machine on this commit: $machine"
 verdict=""
 if grep -q "another guard is running" "$log"; then echo "release: the main guard is running; wait for it to finish" >&2; exit 2
 elif [ $rc -eq 0 ] && grep -q " PASS in " "$log"; then verdict=pass
@@ -84,6 +92,8 @@ else verdict=fail; fi
 what="$(sed -n 's/^main-guard: [0-9a-f]* FAIL (\(.*\)) in [0-9]*s$/\1/p' "$log" | head -n 1)"
 [ -n "$what" ] || what="$([ "$verdict" = unjudged ] && sed -n 's/^main-guard: could not judge [0-9a-f]* (\(.*\)); no verdict$/\1/p' "$log" | head -n 1 || true)"
 [ -n "$what" ] || what="see the run's log"
+sick="$(ledger_machine_twice "$ledger" | paste -sd, -)"
+[ "$verdict" = pass ] || [ -z "$sick" ] || what="$what; failed on the machine twice, so --resume stops here: $sick"
 # A resumed run publishes only when nothing on record is still failing: a step that failed before and was
 # skipped this time has not passed.
 if [ $resume = 1 ] && [ "$verdict" = pass ]; then

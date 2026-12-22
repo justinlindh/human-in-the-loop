@@ -14,9 +14,11 @@ Releases happen when we choose, not on every merge. `scripts/release.sh` runs th
 **A red that was not the commit's fault** (a flaky check, a test's time limit on a busy machine): `scripts/release.sh --resume --sha <sha>` runs only the steps that have not passed on that exact commit, and publishes if every step then has.
 
 - Every release run records each step's result as it finishes, in `~/.cache/hitl-ci/release/<sha>.tsv` (`HITL_RELEASE_STATE` moves it). Only `--resume` reads passes back.
-- A pass is reused when it is under 12 hours old, newer than the step's last failure, and ran with the same node, installed packages and delta base. Anything else runs: a step cut off, one that never ran, and every step when any line of the record is broken. `deps`, `browsers` and `no-node-modules` always run.
+- A pass is reused when it is under 12 hours old, newer than the step's last failure and last start, and ran with the same node, installed packages and delta base. Anything else runs: a step cut off (even one that passed in an earlier run), one that never ran, and every step when any line of the record is broken. `deps`, `browsers` and `no-node-modules` always run.
 - The output names what was reused and from which run, and every step that passed only on a second try (a release-red issue closed by the release says so too).
-- A step that has failed twice on the commit stops the release. So does a step that failed and was then skipped for reading nothing that changed; a run without `--resume` judges it afresh.
+- A step that has failed twice on the commit stops the release. So does a step that failed and was then skipped for reading nothing that changed; a run without `--resume` judges it afresh. Only a real run clears a failure: a step with one outstanding runs with every check cache off.
+- A failure of the machine (disk, memory, GPU, lock time) is not one of the two. The same step failing on the machine twice without a pass between stops `--resume` with that reason. Every machine failure on the commit is named in the output.
+- The strict sweep is red when it exits non-zero on page errors, or with no new violation that explains it.
 - A commit whose `ci-local.sh` keeps no record runs all of local CI again.
 
 The main guard does not run on every merge (no timer); the guard script itself is the release's suite. The `smoke` check ([smoke](smoke.md)) is what a PR passes.

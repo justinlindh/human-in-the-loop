@@ -1,10 +1,11 @@
 # The record of which release-suite steps have passed on a commit, so `scripts/release.sh --resume`
 # runs only the rest. Sourced by release.sh, main-guard.sh and ci-local.sh. One line per event in
 # $HITL_STEP_LEDGER (one file per commit): <epoch> <run> <env> <step> <result>, tab-separated, where
-# result is pass, fail, machine, or reused.
-# A step is reused only when its last pass is newer than its last failure, ran with the same node,
-# installed packages and delta base, and is under 12 hours old. Anything else runs, and so does every
-# step when any line of the file cannot be read as written.
+# result is start, pass, fail, machine (failed on the machine), recovered or retried (passed on a second
+# attempt within one run, after a machine failure or any other), or reused.
+# A step is reused only when its last pass is newer than its last start or failure, ran with the same
+# node, installed packages and delta base, and is under 12 hours old. Anything else runs, and so does
+# every step when any line of the file cannot be read as written.
 LEDGER_MAX_AGE=43200
 # Takes the settings from the environment and removes them from it, so nothing a step starts (the
 # tool self-tests run this same code on stand-in suites) can write to or read from this record.
@@ -27,6 +28,8 @@ ledger_add() { # <step> <result>
   [ ! -s "$LEDGER" ] || [ -z "$(tail -c 1 "$LEDGER")" ] || echo >>"$LEDGER"
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$LEDGER_RUN" "${LEDGER_ENV:-unknown}" "$1" "$2" >>"$LEDGER"
 }
+# A step about to run voids any earlier pass of it, so one cut off in any way runs again.
+ledger_start() { ledger_add "$1" start; }
 # ledger_done <step> <exit code> [log] [machine]: records a step that just finished. One stopped by a
 # signal, or that only printed why it skipped itself, is left out, so it runs again.
 ledger_done() {
@@ -41,7 +44,7 @@ ledger_done() {
 ledger_readable() { # <file>
   [ -f "$1" ] && [ -r "$1" ] || return 1
   [ -z "$(tail -c 1 "$1")" ] || return 1
-  awk -F'\t' 'NF != 5 || $1 !~ /^[0-9]+$/ || $2 == "" || $3 == "" || $4 == "" || $5 !~ /^(pass|fail|machine|reused)$/ { exit 1 }' "$1"
+  awk -F'\t' 'NF != 5 || $1 !~ /^[0-9]+$/ || $2 == "" || $3 == "" || $4 == "" || $5 !~ /^(start|pass|fail|machine|recovered|retried|reused)$/ { exit 1 }' "$1"
 }
 # ledger_reuse <step>: when the step needs no run, records that and prints the run that passed it.
 ledger_reuse() {
@@ -49,7 +52,7 @@ ledger_reuse() {
   local from
   from="$(awk -F'\t' -v step="$1" -v env="$LEDGER_ENV" -v now="$(date +%s)" -v max="$LEDGER_MAX_AGE" '
     $4 != step { next }
-    $5 == "fail" || $5 == "machine" { run = "" }
+    $5 == "start" || $5 == "fail" || $5 == "machine" { run = "" }
     $5 == "pass" { run = ($3 == env && now - $1 <= max && $1 <= now) ? $2 : "" }
     END { if (run == "") exit 1; print run }' "$LEDGER")" || return 1
   ledger_add "$1" reused
@@ -60,7 +63,17 @@ ledger_outstanding() { # <file>
   [ -f "$1" ] || return 0
   awk -F'\t' '$5 == "fail" || $5 == "machine" { bad[$4] = 1 } $5 == "pass" { delete bad[$4] } END { for (s in bad) print s }' "$1" | sort
 }
-# The steps that have failed twice or more, one per line.
+# True when the step's last failure has no later pass. Such a step runs with every check cache off: a
+# check that skips itself on a remembered pass has not run.
+ledger_failing() { # <step>
+  [[ $'\n'"$(ledger_outstanding "${LEDGER:-}")"$'\n' == *$'\n'"$1"$'\n'* ]]
+}
+# The steps that have failed on the machine twice or more since they last passed, one per line.
+ledger_machine_twice() { # <file>
+  [ -f "$1" ] || return 0
+  awk -F'\t' '$5 == "machine" { n[$4]++ } $5 == "pass" { delete n[$4] } END { for (s in n) if (n[s] > 1) print s }' "$1" | sort
+}
+# The steps that have failed twice or more on anything but the machine, one per line.
 ledger_failed_twice() { # <file>
   [ -f "$1" ] || return 0
   awk -F'\t' '$5 == "fail" { n[$4]++ } END { for (s in n) if (n[s] > 1) print s }' "$1" | sort

@@ -227,6 +227,7 @@ gate() {
     # A report left by an earlier run of this commit must not stand in for one this run never wrote.
     rm -f "$out/report.json"
     waits sweep GPU 1800
+    ledger_start strict-sweep
     run "${MAIN_GUARD_STRICT:-}" "$STATE/$cs.strict.log" bash scripts/with-render-lock.sh --gpu timeout 1800 bash "$NICE10" node blender/checks/sweep.mjs --gpu --strict --out "$out"
     strict_rc=$?
   fi
@@ -237,6 +238,7 @@ gate() {
     golden_rc=0
   else
     waits golden GPU 900
+    ledger_start golden-uncached
     run "${MAIN_GUARD_GOLDEN:-}" "$STATE/$cs.golden.log" env HITL_NO_CHECK_CACHE=1 bash scripts/with-render-lock.sh --gpu timeout 900 bash "$NICE10" node blender/checks/golden.mjs
     golden_rc=$?
     if [ "$golden_rc" -ne 0 ] && machine_why "$golden_rc" "$STATE/$cs.golden.log" >/dev/null; then ledger_done golden-uncached "$golden_rc" "" machine
@@ -267,6 +269,15 @@ gate() {
   ' "$out/report.json" "$STATE/$cs.gate-new.txt" "$STATE/$cs.seed-new.txt")"
   fi
   gate_new="${counts% *}"; seed_new="${counts#* }"
+  # The sweep also exits non-zero on page errors, which its report does not carry. Only new rows from
+  # seeded games, with no page errors, explain a failed exit that does not make main red.
+  local page_errors; page_errors="$(grep '^sweep: page errors:' "$STATE/$cs.strict.log" 2>/dev/null | head -n 1)"
+  if [ -z "$strict_reused" ] && [ "$strict_rc" -ne 0 ] && [ "$strict_rc" -ne 75 ] && [ "$gate_new" = 0 ] \
+    && { [ "$seed_new" = 0 ] || [ -n "$page_errors" ]; }; then
+    gate_new=1
+    echo "the sweep exited $strict_rc: ${page_errors:-with no new violation to explain it}" >"$STATE/$cs.gate-new.txt"
+    echo "main-guard: $(cat "$STATE/$cs.gate-new.txt")"
+  fi
   if [ -z "$strict_reused" ]; then
     case "$strict_rc" in
       75) ledger_done strict-sweep 75 "" machine ;;

@@ -88,13 +88,17 @@ run "main-guard: abc1234 PASS in 5s" 0 --bogus
   grep -E '^(record|now|bal_running)\(\)' "$HERE/ci-local.sh"
   for f in reused_step step pstep pjoin; do sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh"; done
   cat <<'SH'
-timing_log() { :; }; timing_child_cpu() { echo 0; }; note() { :; }; machine_why() { return 1; }
+timing_log() { :; }; timing_child_cpu() { echo 0; }; note() { :; }; load1() { echo 0; }; CI_INFRA_RETRY_WAIT=0
+machine_why() { grep -q 'no space left' "$2" && echo "out of disk"; }
 declare -a NAMES RESULTS TIMES PNAMES PPIDS; LOGS="$(mktemp -d)"; bal_pid=""
 ledger_env "$PWD" ""
 work() {
   echo "$1" >>"$T/ran"
   [ ! -e "$T/hang-$1" ] || sleep 60
   [ ! -e "$T/skip-$1" ] || { echo "skipped: nothing it reads changed"; return 0; }
+  # A check with a remembered pass skips itself, unless every check cache is off.
+  if [ -e "$T/cached-$1" ] && [ "${HITL_NO_CHECK_CACHE:-}" != 1 ]; then echo "phone-check: skipped, reusing the clean pass"; return 0; fi
+  [ ! -e "$T/machine-$1" ] || { echo "no space left"; return 1; }
   [ ! -e "$T/fail-$1" ]
 }
 step alpha work alpha
@@ -102,7 +106,7 @@ pstep gamma work gamma
 pjoin "$(now)" >/dev/null
 step beta work beta
 rm -rf "$LOGS"
-red=""; for i in "${!NAMES[@]}"; do [ "${RESULTS[$i]}" != FAIL ] || red+="${red:+,}${NAMES[$i]}"; done
+red=""; for i in "${!NAMES[@]}"; do [[ "${RESULTS[$i]}" != FAIL && "${RESULTS[$i]}" != error:* ]] || red+="${red:+,}${NAMES[$i]}"; done
 [ -z "$red" ] && { echo "main-guard: abc1234 PASS in 1s"; exit 0; }
 echo "main-guard: abc1234 FAIL ($red) in 1s"; exit 1
 SH
@@ -156,6 +160,34 @@ commit skipped; : >"$tmp/fail-beta"; suite; rm "$tmp/fail-beta"
 [ $rc -eq 1 ] && ! published && told 'not passed since: beta' || fail "a failed step that then only skipped itself has not passed: $rc $(cat "$tmp/out")"
 rm "$tmp/skip-beta"
 
+# A run cut off during a step voids the pass an earlier run recorded for it.
+commit cut; suite; : >"$tmp/hang-beta"
+: >"$tmp/calls"; : >"$tmp/ran"
+( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" T="$tmp" RELEASE_GUARD="bash '$tmp/suite.sh'" exec setsid bash "$HERE/release.sh" ) >"$tmp/out" 2>&1 & runner=$!
+for _ in $(seq 100); do grep -q beta "$tmp/ran" && break; sleep 0.1; done
+kill -TERM -- "-$runner" 2>/dev/null; wait "$runner"
+rm "$tmp/hang-beta"; resume; rc=$?
+[ $rc -eq 0 ] && [ "$(ran)" = beta ] || fail "a step cut off after an earlier pass runs again: $rc ran=[$(ran)] $(cat "$tmp/out")"
+
+# A step that failed runs with every check cache off, so a remembered pass cannot clear it.
+for step in beta gamma; do
+  commit "cached-$step"; : >"$tmp/fail-$step"; suite; : >"$tmp/cached-$step"; resume; rc=$?
+  [ $rc -eq 1 ] && ! published && [ "$(ran)" = "$step" ] || fail "a check that would skip itself does not clear $step's failure: $rc ran=[$(ran)] $(cat "$tmp/out")"
+  rm "$tmp/fail-$step" "$tmp/cached-$step"
+done
+
+commit machine; : >"$tmp/machine-beta"; suite; rm "$tmp/machine-beta"; resume; rc=$?
+[ $rc -eq 0 ] && published && told 'failures of the machine on this commit: beta (run' || fail "one machine failure then a pass publishes and is named: $rc $(cat "$tmp/out")"
+commit sick; : >"$tmp/machine-beta"; suite; resume; rc=$?
+[ $rc -eq 1 ] && [ "$(ran)" = "beta beta" ] && told 'on the machine twice, so --resume stops here: beta' && ! told 'failed twice on this commit' \
+  || fail "a second machine failure says why it stops: $rc ran=[$(ran)] $(cat "$tmp/out")"
+rm "$tmp/machine-beta"; resume; rc=$?
+[ $rc -eq 1 ] && [ -z "$(ran)" ] && ! published && told 'failed on the machine (disk' || fail "two machine failures stop --resume: $rc $(ran) $(cat "$tmp/out")"
+suite; rc=$?
+[ $rc -eq 0 ] && published || fail "a run without --resume judges a fixed machine afresh: $rc $(cat "$tmp/out")"
+resume; rc=$?
+[ $rc -eq 0 ] || fail "a pass since the machine failures lets --resume run again: $rc $(cat "$tmp/out")"
+
 commit broken; suite; printf '123\tx' >>"$HITL_RELEASE_STATE/$(sha).tsv"; resume; rc=$?
 [ $rc -eq 0 ] && [ "$(ran)" = "alpha beta gamma" ] && told 'broken line' || fail "a half-written line runs everything: $rc $(ran)"
 
@@ -169,12 +201,14 @@ suite --resume; [ $? -eq 2 ] && [ -z "$(ran)" ] || fail "--resume without --sha 
 # Through the real main guard: its strict sweep and uncached golden run are reused the same way.
 mkdir -p "$tmp/guard"
 guard_suite='printf "| step | result | seconds |\n|---|---|---|\n| test:fast | pass | 1 |\n" >"$SUMMARY"; [ -e node_modules/.package-lock.json ] || { mkdir -p node_modules; echo x >node_modules/.package-lock.json; }'
+clean_sweep='echo sweep >>"$T/ran"; echo "{\"violations\":[]}" >"$OUT/report.json"'
+seed_row='echo "{\"violations\":[{\"key\":\"k\",\"status\":\"new\",\"state\":\"seed:2\"}]}" >"$OUT/report.json"'
 guarded() { # <golden exit> [release.sh args...]
   local golden="$1"; shift
   : >"$tmp/calls"; : >"$tmp/ran"
   ( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" T="$tmp" \
       CI_WORKTREE_ROOT="$tmp/guard" HITL_LOCK_DIR="$tmp/guard" MAIN_GUARD_NPM=true MAIN_GUARD_FETCH=true MAIN_GUARD_PERF=true MAIN_GUARD_PHONE=true MAIN_GUARD_PREWARM=true \
-      MAIN_GUARD_SUITE="$guard_suite" MAIN_GUARD_STRICT='echo sweep >>"$T/ran"; echo "{\"violations\":[]}" >"$OUT/report.json"' \
+      MAIN_GUARD_SUITE="$guard_suite" MAIN_GUARD_STRICT="${SWEEP:-$clean_sweep}" \
       MAIN_GUARD_GOLDEN="echo golden >>'$tmp/ran'; exit $golden" RELEASE_GUARD="bash '$HERE/main-guard.sh' --sha HEAD --no-post --no-bisect" bash "$HERE/release.sh" "$@" ) >"$tmp/out" 2>&1
 }
 commit guarded
@@ -183,6 +217,19 @@ guarded 1; rc=$?
 guarded 0 --resume --sha "$(sha)"; rc=$?
 [ $rc -eq 0 ] && published && [ "$(ran)" = golden ] && told 'reused from run .*strict-sweep' && told 'second try: golden-uncached' \
   || fail "a resumed guard runs golden again and not the sweep: $rc $(ran) $(cat "$tmp/out")"
+
+commit page-errors
+SWEEP="$clean_sweep; echo 'sweep: page errors: screen and tooltip step failed (exit 1)'; exit 1" guarded 0; rc=$?
+[ $rc -eq 1 ] && ! published && calls | grep -q 'page errors: screen and tooltip' || fail "a sweep with page errors and no new row is red: $rc $(cat "$tmp/out")"
+commit silent-exit
+SWEEP="$clean_sweep; exit 1" guarded 0; rc=$?
+[ $rc -eq 1 ] && ! published || fail "a sweep that exits non-zero with nothing new is red: $rc $(cat "$tmp/out")"
+commit seed-rows
+SWEEP="$seed_row; exit 1" guarded 0; rc=$?
+[ $rc -eq 0 ] && published || fail "new rows from seeded games alone still publish: $rc $(cat "$tmp/out")"
+commit seed-rows-and-errors
+SWEEP="$seed_row; echo 'sweep: page errors: seed:2: boom'; exit 1" guarded 0; rc=$?
+[ $rc -eq 1 ] && ! published || fail "page errors are red beside seeded rows too: $rc $(cat "$tmp/out")"
 
 [ $fails -eq 0 ] && echo "release: all cases pass"
 exit $fails
