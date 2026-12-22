@@ -19,7 +19,7 @@ if (a.includes('--stale')) { process.stdout.write(fs.readFileSync(process.env.FM
 const id = a[a.indexOf('--only') + 1];
 // A render holds a real GPU slot, as capture.js does, when FM_SLOT names with-render-lock.sh.
 if (process.env.FM_SLOT) require('child_process').spawnSync('bash', [process.env.FM_SLOT, '--gpu', 'bash', '-c', `echo ${id} >>"$FM_ORDER"; sleep 2`], { stdio: 'inherit' });
-if (process.env.FM_SLOW === id) require('child_process').spawnSync('sleep', ['20']);
+if ((process.env.FM_SLOW || '').split(',').includes(id)) require('child_process').spawnSync('sleep', ['20']);
 if (process.env.FM_HOLD_DURING === id) fs.writeFileSync(process.env.FM_AUTO_STATE + '/hold', `${Math.floor(Date.now() / 1000) + 60}\ntesting\n`);
 if (process.env.FM_FAIL === id) process.exit(3);
 process.exit(Number(process.env.FM_RENDER_RC || 0));
@@ -107,9 +107,17 @@ done
 FM_SLOW=moment-a FM_AUTO_ID_TIMEOUT=3 run --force; [ $rc -eq 1 ] && grep -q 'moment-a exit 124' "$tmp/out" && grep -q 'issue' "$FM_GH_CALLS" \
   || fail "an id past its own cap fails: $rc $(cat "$tmp/out")"
 # A pass that stops early with a failed id reports it once for the commit, not on every retry.
-rm -f "$tmp/state/last" "$tmp/state/"*.reported
+rm -f "$tmp/state/last" "$tmp/state/slow" "$tmp/state/"*.reported
 FM_FAIL=moment-a FM_HOLD_DURING=moment-a FM_AUTO_TIMEOUT=600 run; rm -f "$tmp/state/hold"
 FM_FAIL=moment-a FM_SLOW=moment-b FM_AUTO_TIMEOUT=6 run; [ $rc -eq 1 ] && [ ! -e "$FM_GH_CALLS" ] || fail "the same failure is not reported twice: $rc $(cat "$tmp/out")"
+
+# Ids that hang to their own cap go to the back of the next pass, and leave it again once they render.
+printf 'moment-a\nmoment-b\nmoment-c\n' >"$FM_STALE"
+order() { sed -n 's/^--only \(.*\) --publish$/\1/p' "$FM_CALLS" | paste -sd' '; }
+rm -f "$tmp/state/slow"
+FM_SLOW=moment-a,moment-b FM_AUTO_ID_TIMEOUT=3 run --force
+run --force; [ $rc -eq 0 ] && [ "$(order)" = 'moment-c moment-a moment-b' ] || fail "hung ids go last, in the order they hung: $(order) $(cat "$tmp/out")"
+run --force; [ "$(order)" = 'moment-a moment-b moment-c' ] || fail "an id that renders again takes its place back: $(order)"
 
 [ $fails -eq 0 ] && echo "feature-media-auto: all cases pass"
 exit $fails

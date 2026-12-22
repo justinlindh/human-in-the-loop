@@ -100,6 +100,13 @@ say "re-rendering: $ids"
 timeout 600 npx --no-install playwright install chromium >>"$log" 2>&1 || say "playwright install chromium failed"
 t0=$(date +%s); deadline=$(( t0 + ${FM_AUTO_TIMEOUT:-5400} ))
 IFS=, read -ra list <<<"$ids"
+# Ids that ran out their own cap go last, in the order they hung, so they can't keep the others waiting.
+SLOW="$STATE/slow"; touch "$SLOW"
+first=(); last=()
+for id in "${list[@]}"; do grep -qxF -- "$id" "$SLOW" || first+=("$id"); done
+while read -r id; do [[ ",$ids," != *",$id,"* ]] || last+=("$id"); done <"$SLOW"
+list=("${first[@]}" "${last[@]}")
+forget_slow() { grep -vxF -- "$1" "$SLOW" >"$SLOW.new"; mv "$SLOW.new" "$SLOW"; }
 failed=(); why=""; done_n=0
 for id in "${list[@]}"; do
   # The pause is what lets a job already waiting for a slot take the one the last id gave back.
@@ -113,6 +120,7 @@ for id in "${list[@]}"; do
   # Cut off by the pass's end is no failure of the id: it waits for a later run like those not reached.
   if [ $rc -eq 124 ] && [ $pass_cut -eq 1 ]; then why="out of time for this pass"; break; fi
   [ $rc -eq 0 ] || { say "$id exit $rc"; failed+=("$id (exit $rc)"); }
+  forget_slow "$id"; [ $rc -ne 124 ] || echo "$id" >>"$SLOW"
   done_n=$(( done_n + 1 ))
 done
 say "$done_n of ${#list[@]} rendered in $(( $(date +%s) - t0 )) s"
