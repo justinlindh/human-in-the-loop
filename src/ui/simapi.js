@@ -24,6 +24,7 @@ export const SIMX = {
   advice: find('advice'),
   ipoBlocker: find('ipoBlocker'),
   acquisitionOpen: find('acquisitionOpen'),
+  trainReason: find('trainReason'),
 };
 
 export function call(name, ...args) {

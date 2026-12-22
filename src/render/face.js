@@ -433,6 +433,7 @@ export function bakeFace(geo, w) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(applied(geo, w), 3).setUsage(THREE.DynamicDrawUsage));
   for (const k of ['normal', 'color', 'aSurf']) g.setAttribute(k, geo.attributes[k].clone());
+  g.setAttribute('aTrail', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));   // a face never trails (bake.js)
   g.setIndex(geo.index.clone());
   g.computeBoundingSphere();
   g.boundingSphere.radius += 0.02;           // room for the features to move
