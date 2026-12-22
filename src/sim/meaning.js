@@ -17,7 +17,8 @@ import { robotRefusal } from './robot.js';
 
 const SIGHS = ['sigh', '...', 'meh', 'ugh', 'zzz', 'why'];
 
-function weeklyMeaning(state, p) {
+// The meaning someone gains or loses in a week in the job they're in.
+export function weeklyMeaning(state, p) {
   const mods = staffMods(p);
   const exposure = automationExposure(state, p);
   const a = p.assignment.type;

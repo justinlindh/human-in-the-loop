@@ -20,6 +20,20 @@ export function roundedBox(w, h, d, r = null, seg = 2) {
   return cached(`rb|${r3(w)}|${r3(h)}|${r3(d)}|${r3(rad)}|${seg}`, () => new RoundedBoxGeometry(w, h, d, seg, rad));
 }
 
+// A flat sheet with rounded corners, facing up at y = 0. For mats: a side thinner than a pixel
+// draws as a row of dots.
+export function roundedSheet(w, d, r = 0.045) {
+  return cached(`rs|${r3(w)}|${r3(d)}|${r3(r)}`, () => {
+    const s = new THREE.Shape(), x = w / 2 - r, y = d / 2 - r;
+    s.absarc(x, y, r, 0, Math.PI / 2);
+    s.absarc(-x, y, r, Math.PI / 2, Math.PI);
+    s.absarc(-x, -y, r, Math.PI, Math.PI * 1.5);
+    s.absarc(x, -y, r, Math.PI * 1.5, Math.PI * 2);
+    // Without an index, like the rounded boxes it is merged with.
+    return new THREE.ShapeGeometry(s, 5).rotateX(-Math.PI / 2).toNonIndexed();
+  });
+}
+
 // Profile points for a lathe: a cylinder whose top and bottom rims are rounded.
 function roundedCylProfile(rTop, rBot, h, bevel, steps) {
   const pts = [new THREE.Vector2(0, 0)];
