@@ -49,14 +49,14 @@ describe.concurrent('studio clip', () => {
   }, 260000);
 
   it('runs every group but sky through blender/checks/clip.mjs with no browser when --only skips sky', async () => {
-    const r = await spawnAsync(process.execPath, [resolve(__dirname, '../../blender/checks/clip.mjs'), '--only=control'], { timeout: 240000, env: { ...process.env, HITL_NO_CHECK_CACHE: '1' } });
+    const r = await spawnAsync(process.execPath, [resolve(__dirname, '../../blender/checks/clip.mjs'), '--plain', '--only=control'], { timeout: 240000, env: { ...process.env, HITL_NO_CHECK_CACHE: '1' } });
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout + r.stderr).not.toMatch(/with-render-lock|harness: GL/);
     expect(r.stdout).toContain('clip: 1 of 1 passed (--only=control)');
   }, 260000);
 
   it('blender/checks/clip.mjs stops its engine groups when interrupted', async () => {
-    const child = spawn(process.execPath, [resolve(__dirname, '../../blender/checks/clip.mjs'), '--only=desk:,couch', '--jobs=2'], { stdio: 'ignore', env: { ...process.env, HITL_NO_CHECK_CACHE: '1' } });
+    const child = spawn(process.execPath, [resolve(__dirname, '../../blender/checks/clip.mjs'), '--plain', '--only=desk:,couch', '--jobs=2'], { stdio: 'ignore', env: { ...process.env, HITL_NO_CHECK_CACHE: '1' } });
     const kids = () => spawnSync('pgrep', ['-P', String(child.pid)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map(Number);
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const closed = new Promise((res) => child.on('close', (code, signal) => res({ code, signal })));
@@ -69,6 +69,45 @@ describe.concurrent('studio clip', () => {
     for (let i = 0; i < 60 && running.some(alive); i++) await new Promise((r) => setTimeout(r, 50));
     expect(running.filter(alive)).toEqual([]);
   }, 60000);
+
+  it('blender/checks/clip.mjs with no variant flag runs plain and then the rig, and names both', async () => {
+    const clip = resolve(__dirname, '../../blender/checks/clip.mjs');
+    const env = { ...process.env, HITL_NO_CHECK_CACHE: '1' };
+    const r = await spawnAsync(process.execPath, [clip, '--only=control'], { timeout: 240000, env });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain('CLIP ok   [plain] control:head-through-slab');
+    expect(r.stdout).toContain('CLIP ok   [rig] control:head-through-slab');
+    expect(r.stdout.trim().split('\n').pop()).toBe('clip: plain 1 of 1 passed; rig 1 of 1 passed');
+    const none = await spawnAsync(process.execPath, [clip, '--only=nothing-by-this-name'], { timeout: 240000, env });
+    expect(none.status).toBe(1);
+    expect(none.stdout.match(/no case matches/g)).toHaveLength(1);
+    const both = await spawnAsync(process.execPath, [clip, '--plain', '--rig'], { timeout: 60000, env });
+    expect(both.status).toBe(2);
+  }, 260000);
+
+  it('blender/checks/clip.mjs running both variants stops the one under way when interrupted', async () => {
+    const child = spawn(process.execPath, [resolve(__dirname, '../../blender/checks/clip.mjs'), '--only=desk:,couch', '--jobs=2'], { stdio: 'ignore', env: { ...process.env, HITL_NO_CHECK_CACHE: '1' } });
+    const kids = (pid) => spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map(Number);
+    const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const closed = new Promise((res) => child.on('close', (code, signal) => res({ code, signal })));
+    let run = [], engine = [];
+    for (let i = 0; i < 200 && !engine.length; i++) { await new Promise((r) => setTimeout(r, 50)); run = kids(child.pid); engine = run.flatMap(kids); }
+    expect(engine.length).toBeGreaterThan(0);
+    child.kill('SIGTERM');
+    const { code, signal } = await closed;
+    expect(code === 143 || signal === 'SIGTERM').toBe(true);
+    for (let i = 0; i < 60 && [...run, ...engine].some(alive); i++) await new Promise((r) => setTimeout(r, 50));
+    expect([...run, ...engine].filter(alive)).toEqual([]);
+  }, 60000);
+
+  it('a failing variant is named beside its case', async () => {
+    const { summary, tagLine } = await import('../../blender/checks/clip-both.mjs');
+    expect(tagLine('rig', 'CLIP FAIL moment:letter {"insidePct":9.91}')).toBe('CLIP FAIL [rig] moment:letter {"insidePct":9.91}');
+    expect(summary([{ variant: 'plain', code: 0, count: '908 of 908 passed', failed: [] }, { variant: 'rig', code: 1, count: '907 of 908 passed', failed: ['moment:letter'] }]))
+      .toBe('clip: plain 908 of 908 passed; rig 907 of 908 passed; FAILED: moment:letter [rig]');
+    expect(summary([{ variant: 'plain', code: 0, count: null, skipped: true, failed: [] }, { variant: 'rig', code: 139, count: null, failed: [] }]))
+      .toBe('clip: plain unchanged, skipped; rig exited 139; FAILED: the run itself (exit 139) [rig]');
+  });
 
   it('every registered group runs on exactly one side', async () => {
     const { GROUPS } = await import('../../blender/checks/clip-groups.mjs');

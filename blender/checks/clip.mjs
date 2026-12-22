@@ -1,7 +1,10 @@
 // Clipping checks on real furniture (src/render/checks.js), run headless against the mock office.
 //
-//   node blender/checks/clip.mjs          prints one line per check; exits 1 if any fails
-//   node blender/checks/clip.mjs --rig    the same with authored clips on (?rig=1)
+//   node blender/checks/clip.mjs          both variants below, plain then rig; prints one line per check,
+//                                         marked with its variant, and exits 1 if any fails in either
+//   node blender/checks/clip.mjs --rig    only with authored clips on (?rig=1), what players see on
+//                                         Medium and High
+//   node blender/checks/clip.mjs --plain  only without them, as on Low
 //   node blender/checks/clip.mjs --only=printer,desk:f3   only the cases whose names contain one of
 //                                         these; exits 1 if none does. A narrowed pass is not recorded
 //                                         in the cache, so a full run stays the gate.
@@ -24,9 +27,14 @@ import { inputHash, passedAt, recordPass } from './cache.mjs';
 import { fmtTrace, fmtActor } from './diag.mjs';
 import { GROUPS, OWN_PAGE, mainGroups, emptyGroups, groupsFor } from './clip-groups.mjs';
 import * as P from './clip-pages.js';
+import { runBoth } from './clip-both.mjs';
 
 const argv = process.argv.slice(2);
 const RIG = argv.includes('--rig');
+const PLAIN = argv.includes('--plain');
+if (RIG && PLAIN) { console.error('clip: --plain and --rig each run one variant; give neither to run both'); process.exit(2); }
+// The browser step of an engine run (internal, below) plays the variant its flags say.
+if (!RIG && !PLAIN && !argv.some((a) => a.startsWith('--browser-step='))) process.exit(await runBoth(fileURLToPath(import.meta.url), argv));
 const rig = RIG ? '&rig=1' : '';
 const BROWSER = argv.includes('--browser');
 // --jobs N or --jobs=N, as stage.mjs takes it.
