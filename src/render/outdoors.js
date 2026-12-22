@@ -38,7 +38,7 @@ export function streetCar(roll, lite, inTown = true) {
 }
 
 // Passers-by wear long coats in colours the staff never do.
-const COATS = [['out_yellow', 'out_blue_pale'], ['out_blossom', 'paper'], ['out_clay', 'ink'], ['out_window', 'out_red']];   // coat, and hat or umbrella
+const COATS = [['out_yellow', 'out_blue_pale'], ['out_blossom', 'paper'], ['out_clay', 'ink'], ['out_window', 'fabric_mustard']];   // coat, and hat or umbrella
 const LEGS = ['metal_dark', 'slab_edge', 'out_grille'], HAIR = ['wood_walnut', 'ink', 'out_brick_red', 'wood_honey'];
 const DOGS = ['wood_dark', 'wood_light', 'pot_cream'];
 const DOG_SIDE = 0.2, DOG_AHEAD = 0.75, MOVER_BLOBS = 40;

@@ -158,6 +158,7 @@ export const PALETTE = {
 
   // The world outside the office (blender/props/out_kit.py and src/render/outdoors*.js)
   out_red: '#d9674e',
+  out_coral: '#d98a74',
   out_orange: '#e07a3c',
   out_yellow: '#e8c069',
   out_pink: '#e58aa0',

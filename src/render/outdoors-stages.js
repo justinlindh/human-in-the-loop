@@ -11,7 +11,8 @@ import { createLayout, footprint, rounded, blobby, ALL_TURNS, CLOTH, ROAD } from
 
 const { PI } = Math;
 const AUTUMN = mix('fabric_mustard', 'out_leaf_c', 0.25), CREAM = 'pot_cream';
-const awning = (i) => ({ cloth: CLOTH[i % CLOTH.length], cloth2: CREAM });
+// Cloth out in the sun beside the office is softer than the shops' awnings, so it doesn't outshine the staff.
+const awning = (i) => ({ cloth: i % CLOTH.length ? CLOTH[i % CLOTH.length] : 'out_coral', cloth2: CREAM });
 
 export function layOutdoors(options) {
   const A = createLayout(options), { hw, hd } = A;
@@ -249,7 +250,7 @@ function campus(A, { life, plot }) {
     tree(e * 3.4, hd + 6.5, 2.5); tree(e * 5.4, hd + 6.4, 2.7); flowers(e * 4.4, hd + 6.6);
     put('bench', e * 4.3, hd + 4.3);
     lamp(e * 2.2, hd + 1, 0, 'lamp_bollard'); lamp(e * 2.2, hd + 7.6, 0, 'lamp_bollard'); lamp(e * 7.2, z0 - 1.1, 0, 'lamp_globe');
-    put('flag', e * 2.6, z0 - 2.2, { slots: { cloth: e < 0 ? 'out_red' : 'fabric_teal' } });
+    put('flag', e * 2.6, z0 - 2.2, { slots: { cloth: e < 0 ? 'out_coral' : 'fabric_teal' } });
   }
 
   // Lunch on the left of the plaza, a half court on the right.
