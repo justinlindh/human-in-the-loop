@@ -23,7 +23,7 @@ export function createOffice({ root, getRenderer }) {
     }
     marks = next.filter((m) => m.text).slice(0, MAX);
     layer.replaceChildren(...marks.map((m) => h('div.nx-mark', null,
-      m.onClick ? h('button.nx-label.nx-act', { type: 'button', onclick: m.onClick }, h('span', { text: m.text })) : h('span.nx-label', { text: m.text }))));
+      m.onClick ? h('button.nx-label.nx-act', { type: 'button', 'data-occludes': '', onclick: m.onClick }, h('span', { text: m.text })) : h('span.nx-label', { text: m.text }))));
     at = -Infinity;
   }
 

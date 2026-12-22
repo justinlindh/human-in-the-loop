@@ -10,7 +10,7 @@ const HEADS = [['cash', 'Cash'], ['strain', 'Stamina'], ['brand', 'Brand'], ['sc
 const fmt = (key, v) => (v == null ? '' : key === 'cash' ? fmtMoney(v) : key === 'score' ? `${v > 0 ? '+' : ''}${v}%` : String(v));
 
 export function createQuestion({ root, choose, onPreview }) {
-  const el = h('div.nx-card', { role: 'dialog', 'aria-modal': 'false', hidden: true });
+  const el = h('div.nx-card', { role: 'dialog', 'aria-modal': 'false', hidden: true, 'data-occludes': '' });
   const below = h('div.nx-below', { text: 'More below ▾', hidden: true });
   const more = () => { below.hidden = el.scrollTop + el.clientHeight >= el.scrollHeight - 8; };
   el.addEventListener('scroll', more, { passive: true });

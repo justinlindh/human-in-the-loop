@@ -6,25 +6,31 @@
 // seedInChild(options, { reap }) starts this file as a child in its own process group, hands it the options and
 // resolves with hostSeed's result and the child's `pid`. `reap(group)` is called with the child's group, for the caller's reaper to end
 // it if the caller dies. With HITL_LOAD_TRACK set, the result also lists the files the child loaded (`loaded`).
+// A child that crashes before replying runs once more from the start, and says so (crash-retry.mjs).
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { retryCrash } from '../../scripts/studio/crash-retry.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
+const startChild = () => spawn(process.execPath, [SELF], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], detached: true });
 
-export function seedInChild(options, { reap = () => {} } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SELF], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], detached: true });
+export async function seedInChild(options, { reap = () => {}, start = startChild, warn } = {}) {
+  const got = await retryCrash(() => new Promise((resolve, reject) => {
+    const child = start();
     reap(child.pid);
-    let result = null;
-    child.on('message', (m) => { result = m; });
+    let reply = null;
+    child.on('message', (m) => { reply = m; });
     child.on('error', reject);
     child.on('exit', (code, signal) => {
-      if (result?.error) reject(new Error(`sweep: seed ${options.seed}: ${result.error}`));
-      else if (result?.r) resolve({ ...result.r, loaded: result.loaded ?? [], pid: child.pid });
-      else reject(new Error(`sweep: seed ${options.seed} ended without a result (${signal ? `signal ${signal}` : `exit ${code}`})`));
+      const error = signal ? `signal ${signal}` : `exit ${code}`;
+      resolve({ replied: !!reply, signal, error, result: { reply, error, pid: child.pid } });
     });
     child.send(options);
-  });
+  }), `sweep: seed ${options.seed}`, warn);
+  const { reply, error, pid } = got;
+  if (reply?.error) throw new Error(`sweep: seed ${options.seed}: ${reply.error}`);
+  if (!reply?.r) throw new Error(`sweep: seed ${options.seed} ended without a result (${error})`);
+  return { ...reply.r, loaded: reply.loaded ?? [], pid };
 }
 
 if (process.argv[1] === SELF) {
