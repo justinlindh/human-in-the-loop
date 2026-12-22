@@ -10,7 +10,7 @@ main     CLAUDE.md src/contract/ docs/ .claude/agents/ .github/pull_request_temp
 lead     CLAUDE.md src/contract/ docs/ .claude/agents/ .github/pull_request_template.md README.md LICENSE
 sim      src/sim/ src/data/ src/save/ tests/ scripts/balance.js
 art      src/render/ blender/ public/models/ docs/readme/
-ui       src/ui/ src/audio/ public/icons/ scripts/phone-check.js
+ui       src/ui/ src/audio/ public/icons/ scripts/phone-check.js docs/design/ui/
 audio    src/audio/ public/audio/ scripts/trailer/ docs/trailer/ docs/readme/
 integ    scripts/ src/main.js src/pacing.js src/pacing.test.js src/yak-pacing.js src/yak-pacing.test.js src/quality.js src/quality.test.js src/dev/ index.html package.json package-lock.json vite.config.js .github/ .releaserc.json .nvmrc .gitignore README.md docs/readme/ .claude/settings.json
 tools    blender/checks/ scripts/events/ scripts/tools/ scripts/studio/ tests/tools/

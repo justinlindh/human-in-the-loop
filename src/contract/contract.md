@@ -52,7 +52,7 @@ State = {
   chatLog: [ChatEvent],   // the most recent chat events (same shape as the chat SimEvent), last 80, so the feed survives save and load
   lowCashWeeks,
   debtFlow: { work, automation, products, lowKnowledge, seniors, reviews, maintenance, oneOff, net },   // last week's comprehensionDebt change by source, signed (inflow +, paydown -), each the source's raw amount before the 0..100 clamp; oneOff sums departures, choices and the Big Refactor; net is the actual change after the clamp (so at debt 0, sources can read 'work +1, seniors -3' while net is 0, and ui can say the paydown is holding debt at zero); all zero at createGame and in old saves
-  pendingDecision: null | { eventId, title, text, subjectId, choices: [{ label, hint, available, reason }], vars },   // available false: requirement unmet, reason says why   // vars: placeholder values fixed when raised; UI may ignore
+  pendingDecision: null | { eventId, title, text, subjectId, size, choices: [{ label, hint, available, reason, agree }], vars },   // size, agree: see "Sizes, causes and suggested jobs (#2248)"   // available false: requirement unmet, reason says why   // vars: placeholder values fixed when raised; UI may ignore
   flags: {},
   stats: { hires, juniorsHired, resignations, incidents, caught, breaches, launches, awards, peakMrr },
   history: [{ week, cash, mrr, customers, brand, debt, ik, juniors, mids, seniors, avgMeaning, incidents }],
@@ -87,6 +87,7 @@ Product = {
   reviews: [{ outlet, score, quote }],
   customers, mrr, hype /*0..100*/, novelty /*0..10*/, health /*0..100*/, baseHealth, uptime /*0..1*/,
   launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null*/, migrationDueWeek /*or null*/, killed,
+  causeOrder,    // [key], saved; the last order of productCauses, set by tick for products that have causes, so they don't swap places every week; [] when a save lacks it
 }
 ```
 
@@ -340,6 +341,7 @@ ChatPrompt = {
   resolved: null | { choice, week, replyId },       // choice: index, or null when ignored; replyId: the founder's chat id, or null
   stage: null | { prop, anchor, x, y, staffId },   // an event delivered as a prompt keeps its staged prop, resolved as for pendingDecision.stage
   subjectId: null | staffId,                       // the event's subject, as pendingDecision.subjectId; moments cast the subject first
+  size,                                            // 'small' for a small decision that opened as a prompt (#2248), null for an ordinary prompt
 }
 ```
 
@@ -871,9 +873,9 @@ Every choice can show its effects as numbers before the player takes it.
 ```js
 choiceEffects(state, source) -> [Part[]]   // pure export from src/sim/index.js; changes nothing and draws no game randomness. source: state.pendingDecision, a Yak prompt or a letter. One list per choice or option, in the same order; [] when there is nothing to show (UI keeps the hint)
 Part = {
-  key,        // 'cash' | 'brand' | 'strain' | 'teamMeaning' | 'output' | 'resign' | 'followUp' | 'surprise' ...; UI may pick an icon by it
+  key,        // 'cash' | 'brand' | 'strain' | 'teamMeaning' | 'output' | 'resign' | 'score' | 'followUp' | 'surprise' ...; UI may pick an icon by it
   label,      // plain name to show: 'Cash', 'Brand', 'Stamina', 'Work speed'
-  amount,     // signed number in the label's direction (a tiring choice is Stamina -15), or null when there is none to show
+  amount,     // signed number in the label's direction (a tiring choice is Stamina -15), 0 when a full or empty meter leaves nothing to change, or null when there is none to show
   unit,       // 'cash' | 'cashPerWeek' | 'points' | 'pct' | 'count' | null; pct 10 means 10%
   direction,  // 'up' | 'down' | null, in the label's direction like amount
   vague,      // true: UI writes "hard to say" for the size, and amount is null
@@ -887,13 +889,57 @@ Part = {
 
 - `whoIds` holds the people the choice would touch if it were taken now: the whole team, a project's crew or one person. UI shows the amount over each of them while a choice is previewed.
 - Amounts are what this company would pay or earn now (a ransom, a merger price), not a range from the data.
-- A gamble shows, in this order: its certain parts with numbers; one part with `direction: 'down'` and `vague` true for each of cash, people, a product and customers it can cost, whatever its hint says; and one `surprise` part with `vague` true for the rest. Each has `inWeeks` when it lands later. The odds are never shown.
+- A meter shows only the change it has room for: brand at 98 with +5 gives +2. At 100 the part has `amount` 0, `direction` says which way it would have gone and `good` is null, so UI can write "already full" or "already empty".
+- A choice can have several parts with the same `key`: a team effect has one part per different amount, because each person has different room left, and a loan is cash now and cash later. UI adds up only the parts that land in the same week and last as long (`inWeeks` and `weeks` equal) and have an amount; the rest stay separate, each with its own week. Company parts (`whoIds` empty) simply add. For people, multiply each amount by the people in its `whoIds`, and divide by the size of the team for the average. UI never reads only the first part.
+- A choice that gives away equity shows one `score` part: label 'Final score', unit 'pct' (selling a fifth of the company is -20).
+- A gamble shows, in this order: its certain parts with numbers; one part with `direction: 'down'` and `vague` true for each of cash, people, a product, customers and the final score it can cost, whatever its hint says; and one `surprise` part with `vague` true for the rest. Each has `inWeeks` when it lands later. The odds are never shown.
 - A delayed effect may be shown before the choice is taken. Cash, output and repairs show their number and week. Meaning, team meaning, brand, hype and customers show their direction and week, with `amount` null and `vague` true. A delayed effect that is only a chat line isn't shown. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
 - A follow-up question is one `followUp` part with its week, without saying what it will ask. A follow-up that the hint only says may happen is marked in data and shows no part.
 - Conditions the player can see are worked out for the company as it is now, so the parts show what would really happen. Anything that depends on a fact the game hasn't shown the player (whether a candidate is an AI, for example) is treated as a gamble, and never gives the fact away.
 - The read answers for the moment it is called. A decision stops the clock, so once per card is enough; prompts and letters stay open for weeks, so UI reads again while one is open. It isn't cheap enough for every frame.
 - A choice that only makes a joke returns `[]`: no numbers and no "hard to say".
 - `hint` stays, and says in words what the numbers don't.
+
+## Sizes, causes and suggested jobs (#2248)
+
+### How big a decision is
+
+```js
+pendingDecision.size               // 'company' | 'ordinary', worked out when the card opens
+pendingDecision.choices[i].agree   // true: this choice changes the company, and UI asks for a second press
+chatPrompts[i].size                // 'small' for a small decision that opened as a prompt; null for an ordinary prompt
+```
+
+- An open `pendingDecision` always stops the clock. A small decision never becomes one: it opens as a Yak prompt, its choices are the prompt's `options`, it keeps its `stage`, and it runs on the prompt timer. Unanswered, it takes its ask default.
+- Opened from the queue, `askPresented` reports a small decision as `kind: 'prompt'` with its `promptId`, though `askQueued` said 'decision'.
+- A decision with more than three choices is never small, because a prompt holds two or three.
+- `size` in the event's data overrides the rule. `agree` is false on every choice unless the card's `size` is 'company', so a card set to 'ordinary' never asks for a second press. An event whose data sets 'company' also marks in data which of its choices ask.
+- Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
+
+### Why a product is failing
+
+```js
+productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
+// detail: a number the game already shows ("Uptime 62%"). urgent: an outage or an empty shelf, always first
+// fix: 'staff' | 'update' | 'model' | 'migrate' | 'order' | null
+// helpers: up to 4 [{ staffId, skill, value, stamina, leaves, delay, stops }], freest first, never by skill; [] unless fix is 'staff'
+//   leaves: the assignment they'd drop, or null when idle
+//   delay: whole weeks later the project they'd leave would ship, or null when there is no project or it can't be estimated
+//   stops: true when nobody else is on that project, so it would stop
+```
+
+- Causes are ranked by the revenue each one costs. That estimate isn't sent, and UI doesn't show one. Nothing here draws game randomness.
+- `helpers` is a short list, not a ranking. UI marks nobody as best, picks nobody in advance, and always offers a way to see everyone.
+
+### Jobs for someone idle
+
+```js
+jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }]   // pure export from src/sim/index.js; 0 to 3, always in group order
+// group: 'run' | 'build' | 'people'. assignment: ready for the assign action
+// change, worse: [{ label, from, to, unit }], e.g. { label: 'Upkeep covered', from: 40, to: 65, unit: 'pct' }; worse is [] when nothing suffers
+```
+
+- UI shows them in the order given, never says which is best, and adds "Something else", which opens every job.
 
 ## Theme packs (#547)
 

@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP } from './pacing.js';
 import { B } from './sim/balance.js';
+import { createGame, dispatch } from './sim/index.js';
+import { needsAnswer, queueDecision } from './sim/asks.js';
+import { EVENTS } from './data/events.js';
+import { saveGame, loadGame } from './save/save.js';
 
 // The rate a gate passes callbacks arriving at `hz` for a minute, each up to `jitter` ms early or late.
 function passed(gate, hz, jitter = 0) {
@@ -744,5 +748,51 @@ describe('attention clock', () => {
     drive(att, 101, []);
     expect(att.momentReady()).toBe(true);
     expect(att.momentCap).toBe(25);
+  });
+});
+
+describe('asks that need an answer', () => {
+  const unexpiring = Object.keys(EVENTS).filter((id) => EVENTS[id].noExpire);
+  const queued = (eventId) => {
+    const state = createGame({ seed: 1 });
+    queueDecision({ state, emit() {} }, eventId, null);
+    return state;
+  };
+  // Runs the clock over the sim's queue as the page does, for `seconds` of play.
+  const play = (clock, state, seconds, open) => {
+    const seen = { present: [], expire: [] };
+    for (let i = 0; i < seconds; i++) {
+      const out = clock.tick(1, { asks: state.asks, ...open });
+      seen.expire.push(...out.expire);
+      for (const askId of out.expire) dispatch(state, { type: 'expireAsk', askId });
+      if (out.present) { seen.present.push(out.present); break; }
+    }
+    return seen;
+  };
+  const clock = () => createAttention({ ...B.attention, needsAnswer });
+  const busy = { askOpen: true, decisionOpen: true };
+
+  it('covers the era choices, the offers and the mission tests', () => {
+    expect(unexpiring).toEqual(expect.arrayContaining(['era_chatgbt', 'era_agents', 'vc_offer', 'acquisition_offer', 'mission_test_support', 'mission_test_demo', 'pre_cd_rom']));
+  });
+
+  it.each(unexpiring)('%s is still shown after waiting past expiry', (eventId) => {
+    const state = queued(eventId);
+    const id = state.asks[0].id;
+    const c = clock();
+    expect(play(c, state, B.attention.expiry * 2, busy).expire).toEqual([]);
+    expect(play(c, state, 600).present).toEqual([id]);
+  });
+
+  it('a saved question that waited past expiry opens after a load', () => {
+    const state = queued('era_chatgbt');
+    play(clock(), state, B.attention.expiry * 2, busy);
+    const mem = new Map();
+    const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    saveGame(state, storage);
+    const loaded = loadGame(storage).state;
+    const [askId] = play(clock(), loaded, 600).present;
+    expect(dispatch(loaded, { type: 'presentAsk', askId }).ok).toBe(true);
+    expect(loaded.pendingDecision.eventId).toBe('era_chatgbt');
   });
 });

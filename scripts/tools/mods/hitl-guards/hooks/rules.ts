@@ -208,17 +208,34 @@ export function isRenderJob(command: string): boolean {
   });
 }
 
-// The 1-minute load average from /proc/loadavg text, or null when it does not read as one.
-export function loadOf(text: string): number | null {
-  const n = Number.parseFloat(text.trim().split(/\s+/)[0] ?? '');
-  return Number.isFinite(n) ? n : null;
+// Cores busy between two readings of /proc/stat, with iowait counted as idle, and the machine's core
+// count; null when the text does not read as two such readings. scripts/tools/wait-quiet.sh measures the same.
+export function busyCores(before: string, after: string): { busy: number; cores: number } | null {
+  const read = (text: string) => {
+    const t = /^cpu\s+(.*)$/m.exec(text)?.[1].trim().split(/\s+/).slice(0, 8).map(Number);
+    return t && t.length >= 5 && t.every(Number.isFinite) ? { total: t.reduce((a, b) => a + b, 0), quiet: t[3] + t[4] } : null;
+  };
+  const a = read(before), b = read(after), cores = after.match(/^cpu\d+ /gm)?.length ?? 0;
+  if (!a || !b || !cores || b.total <= a.total) return null;
+  return { busy: Math.round(((b.total - a.total - (b.quiet - a.quiet)) * cores) / (b.total - a.total)), cores };
 }
 
-// A shell prefix that waits for the 1-minute load to drop below `limit` (polling every 15 s, at most
-// `max` times), for a background command that must not hold the turn.
-export function loadWaitPrefix(limit: number, max: number): string {
-  return `bash -c 'i=0; while [ "$(cut -d. -f1 /proc/loadavg)" -ge ${limit} ] && [ $i -lt ${max} ]; do sleep 15; i=$((i+1)); done'; `;
+// Quiet means under three quarters of the cores busy, as wait-quiet.sh reads it.
+export const busyLimit = (cores: number): number => Math.ceil((cores * 3) / 4);
+
+// The wait ahead of a background command, so it does not hold the turn. A checkout without the helper
+// prints an error and runs the command anyway.
+export function quietPrefix(timing: boolean): string {
+  return `bash "$(git rev-parse --show-toplevel)/scripts/tools/wait-quiet.sh"${timing ? ' --timing' : ''}; `;
 }
+
+// Whether a render job measures time, so its wait has no cap.
+export const isTimingJob = (command: string): boolean => /scripts\/perf\/bench/.test(command);
+
+// A hand-written wait on the load average: a `while` or `until` loop that reads /proc/loadavg. Text that
+// only mentions one (a commit message, a grep pattern) does not start a command and passes.
+const LOAD_LOOP = /(?:^|[;&|({\n]|\bdo\b|\bbash\s+-c\s+['"])\s*(?:while|until)\b[^\n]*?\/proc\/loadavg/;
+export const handWrittenWait = (command: string): boolean => LOAD_LOOP.test(command);
 
 // Local paths in the --body and --title values of a `gh pr create|edit|comment` made repo-relative:
 // each root given (this checkout and its sibling worktrees, as absolute paths). Anything else in the

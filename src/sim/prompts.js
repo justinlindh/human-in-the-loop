@@ -159,6 +159,16 @@ function applyOption(ctx, o, pc) {
   if (o.productEffects && pc.productId) applyEffects(ctx, o.productEffects, pc.productId, `prompt:${pc.kind}`);
 }
 
+// What each reply to an open prompt applies, for choiceEffects: [effects, subjectId] pairs in order.
+export function promptChoices(state, prompt) {
+  const t = TEMPLATES[prompt.kind];
+  const pc = state.flags.promptCtx?.[prompt.id];
+  if (prompt.resolved) return [];
+  if (!t) return EVENTS[prompt.kind].choices.map((c) => ({ choice: c, on: [[c.effects, pc?.subjectId ?? null]], source: prompt.kind, vars: pc?.vars ?? null }));
+  return t.options.map((o) => ({ choice: null, source: `prompt:${prompt.kind}`, vars: null,
+    on: [[o.effects, pc?.posterId ?? null], ...(o.productEffects && pc?.productId ? [[o.productEffects, pc.productId]] : [])] }));
+}
+
 // Low-stakes events (those with `yak` in src/data/events.js) are delivered as Yak prompts instead of popups:
 // officebot posts the event, its choices become the replies, and its staged prop shows while it is open. If
 // nobody answers, yak.ignore names the mildest choice, which happens (or nothing, when it is null).

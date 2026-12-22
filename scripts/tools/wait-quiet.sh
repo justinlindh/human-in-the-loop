@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Waits for the machine to have cores to spare, then exits 0 or runs the command. Use this instead of a
+# hand-written loop on the load average: load also counts processes waiting on disk, so it can stay high
+# with cores idle. This reads busy cores from /proc/stat (iowait counts as idle).
+#   scripts/tools/wait-quiet.sh [--max <s>] [-- <command> [args...]]
+#       For work whose result does not depend on speed (sweeps, seeded runs, stepped captures, tests):
+#       waits at most 10 minutes (--max, HITL_WAIT_MAX), then goes ahead anyway.
+#   scripts/tools/wait-quiet.sh --timing [-- <command> [args...]]
+#       For frame-time and other timing measurements only: no cap, and it says every 10 minutes that it
+#       is still waiting.
+# Quiet means fewer than HITL_WAIT_BUSY cores busy (default: three quarters of them). It says on stderr how
+# long it waited. With a command, the exit status is the command's. Bad usage exits 2.
+# Env: HITL_WAIT_POLL (seconds between looks, 15), HITL_WAIT_SAMPLE (seconds each look measures, 2),
+# HITL_WAIT_SAY (seconds between --timing notices, 600), HITL_WAIT_STAT (file read for /proc/stat).
+set -uo pipefail
+
+usage() { echo "usage: scripts/tools/wait-quiet.sh [--timing] [--max <s>] [-- <command> [args...]]" >&2; exit 2; }
+timing=0; max="${HITL_WAIT_MAX:-600}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --timing) timing=1; shift ;;
+    --max) [ $# -ge 2 ] || usage; max="$2"; shift 2 ;;
+    -h|--help) sed -n '2,/^set -uo/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --) shift; break ;;
+    *) usage ;;
+  esac
+done
+[[ "$max" =~ ^[0-9]+$ ]] || usage
+
+stat="${HITL_WAIT_STAT:-/proc/stat}"
+sample="${HITL_WAIT_SAMPLE:-2}"; poll="${HITL_WAIT_POLL:-15}"; say="${HITL_WAIT_SAY:-600}"
+# "<total> <idle + iowait> <cores>"; nothing when the file does not read as /proc/stat.
+ticks() {
+  awk '$1 == "cpu" { for (i = 2; i <= 9; i++) t += $i; q = $5 + $6 } $1 ~ /^cpu[0-9]+$/ { n++ }
+    END { if (t && n) printf "%.0f %.0f %d\n", t, q, n }' "$stat" 2>/dev/null
+}
+# Sets busy and cores; fails when they cannot be measured.
+look() {
+  local a b t0 q0 t1 q1 _
+  a="$(ticks)"; [ -n "$a" ] || return 1
+  sleep "$sample"
+  b="$(ticks)"; [ -n "$b" ] || return 1
+  read -r t0 q0 _ <<<"$a"; read -r t1 q1 cores <<<"$b"
+  [ "$t1" -gt "$t0" ] || return 1
+  busy=$(( ((t1 - t0 - (q1 - q0)) * cores + (t1 - t0) / 2) / (t1 - t0) ))
+}
+
+t0=$SECONDS; said=0; next=$say
+while look; do
+  limit="${HITL_WAIT_BUSY:-$(( (cores * 3 + 3) / 4 ))}"
+  [ "$busy" -ge "$limit" ] || break
+  waited=$((SECONDS - t0))
+  if [ "$timing" = 0 ] && [ "$waited" -ge "$max" ]; then
+    echo "wait-quiet: still $busy of $cores cores busy after ${waited}s; going ahead" >&2
+    break
+  fi
+  if [ $said = 0 ]; then
+    echo "wait-quiet: $busy of $cores cores busy, waiting for under $limit" >&2; said=1
+  elif [ "$timing" = 1 ] && [ "$waited" -ge "$next" ]; then
+    echo "wait-quiet: still waiting after ${waited}s ($busy of $cores cores busy)" >&2; next=$((next + say))
+  fi
+  sleep "$poll"
+done
+[ $said = 1 ] && echo "wait-quiet: waited $((SECONDS - t0))s" >&2
+[ $# -gt 0 ] && exec "$@"
+exit 0
