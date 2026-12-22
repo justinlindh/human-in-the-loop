@@ -60,8 +60,9 @@ def cabinet(p, x=0, y=0, body='role_sales', screen='arcade_screen', marquee='neo
         parts.append(prism(f'{p}side{sx}', side, SIDE, (at, 0, 0), body, bevel=0.006, segments=1))
         parts.append(edge_band(f'{p}band{sx}', [q for q in side[top:] if q[0] < 0.25], SIDE + 0.008, at, 'mug'))
     parts += [
-        box(f'{p}core', (W - 2 * SIDE + 0.004, 0.24, 1.66), (0, 0.165, 0.86), 'plastic_charcoal', bevel=0),
-        box(f'{p}base', (W - 2 * SIDE + 0.004, 0.16, 0.89), (0, -0.01, 0.475), 'plastic_charcoal', bevel=0),
+        # The body stands on the floor; the sides stop just short of it, as if on a plinth.
+        box(f'{p}core', (W - 2 * SIDE + 0.004, 0.24, 1.69), (0, 0.165, 0.845), 'plastic_charcoal', bevel=0),
+        box(f'{p}base', (W - 2 * SIDE + 0.004, 0.16, 0.92), (0, -0.01, 0.46), 'plastic_charcoal', bevel=0),
         box(f'{p}head', (W - 2 * SIDE + 0.004, 0.22, 0.17), (0, -0.05, 1.606), 'plastic_charcoal', bevel=0),
         front(f'{p}kick', W - 2 * SIDE - 0.02, 0.58, 0.03, 0.05, 0, -0.1, 0.4, body, bevel=0.008),
         front(f'{p}coin', 0.2, 0.2, 0.02, 0.03, 0, -0.122, 0.44, 'metal_dark'),
