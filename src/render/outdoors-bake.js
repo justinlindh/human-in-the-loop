@@ -433,7 +433,7 @@ export function createSunMap() {
   function clear() { for (const c of casters) scene.remove(c.mesh); casters = []; sunKey = shownKey = ''; left = null; }
 
   // Draws casters off the front of `left`, about `most` triangles of them, and says whether it is done.
-  function draw(renderer, into, first, most) {
+  function drawSome(renderer, into, first, most) {
     for (const c of casters) c.mesh.visible = false;
     for (let n = 0; left.length && n < most;) { const c = left.shift(); c.mesh.visible = true; n += c.tris; }
     const was = renderer.getRenderTarget(), auto = renderer.autoClear;
@@ -460,14 +460,15 @@ export function createSunMap() {
       box.copy(bounds);
       resize(n, most < Infinity ? 2 : 1);
     },
-    update(renderer, sunDir) {
-      if (!maps.length || !renderer || !casters.length) return;
+    // Redraws what is out of date. whole: in one go, for a picture that can't wait a few frames.
+    draw(renderer, sunDir, whole = false) {
+      if (!maps.length || !casters.length) return;
       const shown = casters.filter((c) => !c.of || c.of.visible), sun = sunDir.toArray().map((v) => v.toFixed(2)).join(), who = shown.map((c) => casters.indexOf(c)).join();
-      const now = who !== shownKey, start = now || (!left && sun !== sunKey);
+      const now = who !== shownKey, start = now || ((whole || !left) && sun !== sunKey);
       if (!start && !left) return;
       if (start) { left = shown; shownKey = who; sunKey = sun; aim(sunDir); }
       const into = maps[maps.length - 1];
-      if (!draw(renderer, into, start, now ? Infinity : share)) return;
+      if (!drawSome(renderer, into, start, now || whole ? Infinity : share)) return;
       maps.unshift(maps.pop());
       OUT.uSunMap.value = into.depthTexture;
       OUT.uSunM.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
