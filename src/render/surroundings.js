@@ -22,6 +22,8 @@ import { ROAD } from './outdoors-layout.js';
 const T = 0.25;                    // wall thickness margin round the office footprint
 const GROUND_Y = -0.3;             // board top on the ground-level stages
 const FLOOR_UP = 7.5;              // how far the Office Floor sits above its plaza
+// The height of the ground outside an office stage; its floor is at 0.
+export const groundY = (stage) => GROUND_Y - (stage === 1 ? FLOOR_UP : 0);
 const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
 
 // Backdrop materials for Low: unlit materials shaded per vertex by the sun and hemisphere only,

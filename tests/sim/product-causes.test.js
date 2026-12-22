@@ -1,0 +1,389 @@
+import { describe, it, expect } from 'vitest';
+import { B } from '../../src/sim/balance.js';
+import { dispatch, productCauses, tick } from '../../src/sim/index.js';
+import { makeCtx } from '../../src/sim/registry.js';
+import { projectsSystem } from '../../src/sim/projects.js';
+import { assertFinite, botTurn, runBot } from '../../src/sim/bots.js';
+import { competition, maintenanceNeed, productAppeal, supportLoad } from '../../src/sim/products.js';
+import { newInventory } from '../../src/sim/boxed.js';
+import { loadGame, saveGame } from '../../src/save/save.js';
+import { game, addStaff, addProduct, pinPacing, snapshot } from './helpers.js';
+
+pinPacing({ askQueue: false, quietEvents: false });
+
+// A company with one product and no staff, up against rivals exactly as strong as that product is when it
+// is healthy and as fresh as at its last release.
+function company(over = {}) {
+  const s = game(1);
+  s.week = 60;
+  s.cash = 500000;
+  s.staff = [];
+  s.rival = null;
+  const p = addProduct(s, { name: 'Ledgerly', model: 'claudius', customers: 1000, mrr: 6000, health: 90, baseHealth: 90, novelty: 5.3, releaseFreshness: 5.3, hype: 0, uptime: 0.95, ...over });
+  const healthy = { ...p, model: 'claudius', novelty: 5.3, uptime: 0.95 };
+  const market = Object.assign(s.market.categories[p.category], { clones: 0, incumbentStrength: 1 });
+  market.incumbentStrength = 0.999 * productAppeal(s, healthy) / competition(s, p).incumbent;
+  cover(s, {});
+  return { s, p };
+}
+// Has automation cover these shares of what the customers and products need, on top of whatever the staff do.
+function cover(s, { support = 1.01, upkeep = 1.01 }) {
+  s.automation.support.level = support * supportLoad(s).need / B.autoSupportHours;
+  s.automation.ops.level = upkeep * maintenanceNeed(s) / (B.autoOpsMaintenance * s.models[s.automation.ops.model].capability / 100);
+}
+function reload(s) {
+  const slots = new Map();
+  const store = { getItem: (k) => slots.get(k) ?? null, setItem: (k, v) => slots.set(k, String(v)), removeItem: (k) => slots.delete(k) };
+  saveGame(s, store);
+  return loadGame(store).state;
+}
+const keys = (s, p) => productCauses(s, p.id).map((c) => c.key);
+const cause = (s, p, key) => productCauses(s, p.id).find((c) => c.key === key);
+
+describe('productCauses', () => {
+  it('finds nothing wrong with a healthy, fresh product that leads its market', () => {
+    const { s, p } = company();
+    expect(productCauses(s, p.id)).toEqual([]);
+    expect(productCauses(s, 'nope')).toEqual([]);
+    p.killed = true;
+    expect(productCauses(s, p.id)).toEqual([]);
+  });
+
+  it('gives every field, finite, and changes neither the state nor its random stream', () => {
+    const { s, p } = company({ health: 20, novelty: 0, hype: 90, score: 4 });
+    cover(s, { support: 0.4, upkeep: 0.5 });
+    addStaff(s, 'support', 'mid', { hiredWeek: 1 });
+    const before = snapshot(s);
+    const out = productCauses(s, p.id);
+    expect(snapshot(s)).toBe(before);
+    expect(out).toHaveLength(3);
+    assertFinite(out);
+    for (const c of out) {
+      expect(Object.keys(c).sort()).toEqual(['detail', 'fix', 'helpers', 'key', 'label', 'urgent']);
+      expect(c.label).toBeTruthy();
+      expect(c.detail).toMatch(/\d/);
+      expect(['staff', 'update', 'migrate', 'order', 'consultants', null]).toContain(c.fix); // 'patch' is for boxed products alone
+      if (c.fix !== 'staff') expect(c.helpers).toEqual([]);
+    }
+  });
+
+  it('names each cause alone, with the number the game shows and the fix that works on it', () => {
+    let { s, p } = company({ health: 30 });
+    cover(s, { upkeep: 0.5 });
+    expect(cause(s, p, 'upkeep')).toMatchObject({ detail: 'Uptime 65%', fix: 'staff', urgent: false });
+
+    ({ s, p } = company());
+    cover(s, { support: 0.6 });
+    expect(keys(s, p)).toEqual(['support']);
+    expect(cause(s, p, 'support')).toMatchObject({ detail: 'Support covers 60% of tickets', fix: 'staff' });
+
+    ({ s, p } = company({ novelty: 2.1 }));
+    expect(keys(s, p)).toEqual(['age']);
+    expect(cause(s, p, 'age')).toMatchObject({ detail: 'Freshness 2.1 of 10, was 5.3 at release', fix: 'update' });
+
+    ({ s, p } = company());
+    s.market.categories.email.clones = 3;
+    expect(keys(s, p)).toEqual(['copies']);
+    expect(cause(s, p, 'copies').detail).toBe('3 copycats in its market');
+
+    ({ s, p } = company());
+    s.market.categories.email.incumbentStrength = 5000;
+    expect(keys(s, p)).toEqual(['rivals']);
+
+    ({ s, p } = company({ hype: 90, score: 4 }));
+    expect(cause(s, p, 'hype')).toMatchObject({ detail: 'Hype 90, score 4.0', fix: 'update' });
+
+    ({ s, p } = company({ category: 'legal', model: 'grokk' }));
+    expect(cause(s, p, 'compliance')).toMatchObject({ detail: 'Grokk is not approved for Legal, and a live product keeps its vendor', fix: null });
+
+    ({ s, p } = company({ model: 'deepsleep' }));
+    expect(keys(s, p)).toEqual(['trust']);
+    expect(cause(s, p, 'trust')).toMatchObject({ detail: 'DeepSleep: brand trust 40%, and a live product keeps its vendor', fix: null });
+
+    ({ s, p } = company({ health: 30, migrationDueWeek: 55 }));
+    expect(cause(s, p, 'migration')).toMatchObject({ detail: '5 weeks overdue', fix: 'migrate' });
+    expect(keys(s, p)).not.toContain('upkeep');
+  });
+
+  it('offers the migration, not a dead end, while a product is due to move to another vendor', () => {
+    const { s, p } = company({ category: 'legal', model: 'grokk', migrationDueWeek: 80 });
+    // A migration that keeps the vendor (it retired an old version) doesn't help.
+    expect(cause(s, p, 'compliance')).toMatchObject({ fix: null, detail: expect.stringContaining('keeps its vendor') });
+    s.flags[`migrateTo_${p.id}`] = 'chatgbt';
+    expect(cause(s, p, 'compliance')).toMatchObject({ fix: 'migrate', detail: 'Grokk is not approved for Legal, and it is due to move to ChatGBT' });
+    s.projects.push({ id: 'j1', kind: 'migration', productId: p.id });
+    expect(cause(s, p, 'compliance').fix).toBeNull();
+    s.projects = [];
+    Object.assign(p, { category: 'email' });
+    expect(cause(s, p, 'trust')).toMatchObject({ fix: 'migrate', detail: 'Grokk: brand trust 35%, and it is due to move to ChatGBT' });
+  });
+
+  it('never blames rivals for the product\'s own faults', () => {
+    const { s, p } = company({ health: 20, uptime: 0.6, novelty: 1 });
+    expect(keys(s, p)).toEqual(expect.arrayContaining(['upkeep', 'age']));
+    expect(keys(s, p)).not.toContain('rivals');
+  });
+
+  it('calls a product old by what it has lost since its last release, however fresh it launched', () => {
+    const { s, p } = company({ novelty: 1.5, releaseFreshness: 1.5 });
+    expect(keys(s, p)).not.toContain('age');
+    p.releaseFreshness = 1.5 + B.causes.staleLoss - 0.1;
+    expect(keys(s, p)).not.toContain('age');
+    p.releaseFreshness = 1.5 + B.causes.staleLoss;
+    expect(keys(s, p)).toContain('age');
+    p.releaseFreshness = null;
+    expect(keys(s, p)).not.toContain('age');
+  });
+
+  it('notes the freshness at each release, and a save without it loads with none', () => {
+    const s = game(1);
+    for (const p of s.staff) p.assignment = { type: 'idle', targetId: null };
+    const res = dispatch(s, { type: 'startProject', kind: 'new', name: 'Ledgerly', category: 'email', angle: 'web', size: 'small' });
+    const j = s.projects.find((x) => x.id === res.projectId);
+    Object.assign(j, { progress: j.pointsNeeded - 0.001, stats: { features: 100, polish: 100, reliability: 100, novelty: 60 } });
+    projectsSystem({ ...makeCtx(s), weekEffort: { [j.id]: { features: 1, polish: 0, reliability: 0, novelty: 0 } } });
+    const p = s.products.find((x) => x.name === 'Ledgerly');
+    expect(p.releaseFreshness).toBe(p.novelty);
+    p.novelty = 1;
+    const up = dispatch(s, { type: 'startProject', kind: 'update', productId: p.id });
+    const u = s.projects.find((x) => x.id === up.projectId);
+    u.progress = u.pointsNeeded - 0.001;
+    projectsSystem({ ...makeCtx(s), weekEffort: { [u.id]: { features: 1, polish: 0, reliability: 0, novelty: 0 } } });
+    expect([p.novelty, p.releaseFreshness]).toEqual([1 + B.updateFreshness, 1 + B.updateFreshness]);
+    delete p.releaseFreshness;
+    expect(reload(s).products[0].releaseFreshness).toBeNull();
+  });
+
+  it('offers no fix that is already under way, or that would not help', () => {
+    let { s, p } = company({ novelty: 1 });
+    s.projects.push({ id: 'j1', kind: 'update', productId: p.id });
+    expect(cause(s, p, 'age').fix).toBeNull();
+    ({ s, p } = company({ health: 30, migrationDueWeek: 55 }));
+    s.projects.push({ id: 'j1', kind: 'migration', productId: p.id });
+    expect(cause(s, p, 'migration').fix).toBeNull();
+    // Upkeep is covered and health is climbing back by itself: more people would change nothing.
+    ({ s, p } = company({ health: 30 }));
+    expect(cause(s, p, 'upkeep')).toMatchObject({ fix: null, helpers: [] });
+  });
+
+  it('ranks by the revenue each one costs and shows at most three', () => {
+    const { s, p } = company({ novelty: 7 });
+    cover(s, { support: 0 });
+    s.market.categories.email.clones = 40;
+    s.market.categories.email.incumbentStrength = 60;
+    const all = keys(s, p);
+    expect(all.length).toBeLessThanOrEqual(B.causes.shown);
+    expect(all[0]).toBe('copies');
+  });
+
+  it('puts an outage first, marked urgent, and still ranks the others as if it were over', () => {
+    const { s, p } = company({ novelty: 1, uptime: 0 });
+    cover(s, { support: 0.5 });
+    const before = keys(s, p);
+    s.outage = { productId: p.id, kind: 'ransomware', severity: 4, weeks: 3, responderIds: [], unrecoverable: false };
+    const out = productCauses(s, p.id);
+    expect(out[0]).toMatchObject({ key: 'outage', urgent: true, detail: 'Down for 3 weeks, nobody on it', fix: null });
+    expect(out.slice(1).map((c) => c.key)).toEqual(before.slice(0, 2));
+    expect(out.slice(1).every((c) => !c.urgent)).toBe(true);
+  });
+
+  it('says who is on an outage, and offers the consultants once nobody can fix it', () => {
+    const { s, p } = company();
+    const ids = ['engineer', 'engineer'].map((r) => addStaff(s, r, 'mid').id);
+    s.outage = { productId: p.id, kind: 'ransomware', severity: 4, weeks: 1, responderIds: ids, unrecoverable: false };
+    expect(productCauses(s, p.id)[0]).toMatchObject({ detail: 'Down for 1 week, 2 people on it', fix: null });
+    s.outage.unrecoverable = true;
+    expect(productCauses(s, p.id)[0]).toMatchObject({ fix: 'consultants', helpers: [] });
+    expect(dispatch(s, { type: 'callConsultants' }).ok).toBe(true);
+    expect(keys(s, p)).not.toContain('outage');
+  });
+
+  it('puts an empty shelf first for a boxed product, with an order as the fix until one is on its way', () => {
+    const { s, p } = company({ boxed: newInventory(), customers: 0, mrr: 0 });
+    expect(productCauses(s, p.id)[0]).toMatchObject({ key: 'stock', urgent: true, fix: 'order', detail: '0 copies on the shelf' });
+    p.boxed.deliveries.push({ units: 500, cost: 100, dueWeek: s.week + 2 });
+    expect(productCauses(s, p.id)[0]).toMatchObject({ key: 'stock', fix: null, detail: '500 copies arrive in 2 weeks' });
+    p.boxed.stock = 500;
+    expect(keys(s, p)).not.toContain('stock');
+  });
+
+  it('splits a boxed product\'s lost health into bugs, which a patch fixes, and thin upkeep, which people do', () => {
+    const { s, p } = company({ boxed: { ...newInventory(), stock: 500, installed: 1000 }, customers: 0, mrr: 0, health: 40, uptime: 0.7 });
+    cover(s, {});
+    expect(cause(s, p, 'bugs')).toMatchObject({ detail: 'Health 40', fix: 'patch', helpers: [], urgent: false });
+    expect(keys(s, p)).not.toContain('upkeep');
+    cover(s, { upkeep: 0.6 });
+    expect(cause(s, p, 'upkeep')).toMatchObject({ detail: 'Upkeep covered 60%', fix: 'staff' });
+    // The patch works, and thin upkeep stays on the list, since it is what wears the patch off.
+    expect(dispatch(s, { type: 'mailPatch', productId: p.id }).ok).toBe(true);
+    expect(keys(s, p)).not.toContain('bugs');
+    expect(cause(s, p, 'upkeep')).toMatchObject({ detail: 'Upkeep covered 60%', fix: 'staff' });
+    // No cash still points at the patch; nobody to mail it to means there is nothing to do.
+    Object.assign(p, { health: 40 });
+    s.cash = 0;
+    expect(cause(s, p, 'bugs').fix).toBe('patch');
+    p.boxed.installed = 0;
+    cover(s, {});
+    expect(cause(s, p, 'bugs').fix).toBeNull();
+  });
+
+  it('reads today\'s assignments, so sending enough people settles a cause before the week turns', () => {
+    const { s, p } = company();
+    cover(s, { support: 0.8 });
+    s.ops.supportShortfall = 0.2;
+    const helper = addStaff(s, 'support', 'senior', { assignment: { type: 'idle', targetId: null } });
+    expect(cause(s, p, 'support')).toMatchObject({ detail: 'Support covers 80% of tickets', fix: 'staff' });
+    expect(cause(s, p, 'support').helpers.map((h) => h.staffId)).toEqual([helper.id]);
+    expect(dispatch(s, { type: 'assign', staffId: helper.id, assignment: { type: 'support', targetId: null } }).ok).toBe(true);
+    expect(keys(s, p)).not.toContain('support');
+
+    const sick = company({ health: 30 });
+    cover(sick.s, { upkeep: 0.5 });
+    sick.s.ops.maintenanceShortfall = 0.5;
+    const eng = addStaff(sick.s, 'engineer', 'senior', { assignment: { type: 'idle', targetId: null } });
+    expect(cause(sick.s, sick.p, 'upkeep').fix).toBe('staff');
+    eng.assignment = { type: 'maintenance', targetId: null };
+    expect(cause(sick.s, sick.p, 'upkeep')).toMatchObject({ fix: null, helpers: [] });
+  });
+
+  it('keeps last week\'s order until a cause is 20% bigger than the one above it', () => {
+    const { s, p } = company({ novelty: 2 });
+    cover(s, { support: 0.5 });
+    const natural = keys(s, p);
+    expect(natural).toHaveLength(2);
+    // Whichever is second, find a support level that puts it just ahead of the other.
+    const worthOrder = (shortfall, order) => { cover(s, { support: 1 - shortfall }); p.causeOrder = order; return keys(s, p); };
+    let tie = 0;
+    for (let x = 0.01; x <= 1; x += 0.01) if (worthOrder(x, [])[0] === 'support') { tie = x; break; }
+    expect(tie).toBeGreaterThan(0);
+    expect(worthOrder(tie, ['age', 'support'])).toEqual(['age', 'support']);
+    expect(worthOrder(tie, ['support', 'age'])).toEqual(['support', 'age']);
+    expect(worthOrder(Math.min(1, tie * 2), ['age', 'support'])).toEqual(['support', 'age']);
+  });
+
+  it('saves the order each week, and a save without it loads with an empty one', () => {
+    const s = game(1);
+    const p = addProduct(s, { novelty: 0, releaseFreshness: 5, customers: 1000 });
+    tick(s);
+    expect(p.causeOrder.length).toBeGreaterThan(0);
+    expect(p.causeOrder).toEqual(keys(s, p));
+    delete p.causeOrder;
+    expect(reload(s).products[0].causeOrder).toEqual([]);
+  });
+});
+
+describe('who could help', () => {
+  function team() {
+    // Enough customers that one more person never covers the whole need.
+    const { s, p } = company({ health: 30, customers: 1000000 });
+    cover(s, { upkeep: 0.2 });
+    const eng = (name, hiredWeek, reliability, assignment, over = {}) => {
+      const x = addStaff(s, 'engineer', 'mid', { name, hiredWeek, mood: 'ok', remote: false, assignment, traits: [], ...over });
+      x.skills.reliability = reliability;
+      return x;
+    };
+    return { s, p, eng, helpers: () => cause(s, p, 'upkeep').helpers };
+  }
+  const idle = { type: 'idle', targetId: null };
+  const project = (s, id) => { s.projects.push({ id, kind: 'refactor', name: id, size: 'small', pointsNeeded: 400, progress: 0, stats: {}, productId: null }); return { type: 'project', targetId: id }; };
+
+  it('lists the freest first, then the longest-serving, never by skill', () => {
+    const { s, eng, helpers } = team();
+    const onProject = eng('Pat Project', 1, 90, project(s, 'j1'));
+    const secured = eng('Sam Security', 2, 90, { type: 'security', targetId: null });
+    const newer = eng('Nia New', 9, 95, idle);
+    const older = eng('Ola Old', 3, 91, idle);
+    eng('Lo Skill', 0, 5, idle);
+    eng('Lo Two', 0, 5, idle);
+    const out = helpers();
+    expect(out.map((h) => h.staffId)).toEqual([older.id, newer.id, secured.id, onProject.id]);
+    expect(out[0]).toEqual({ staffId: older.id, skill: 'reliability', value: 91, seniority: 'mid', stamina: older.stamina, leaves: null, delay: null, stops: false });
+    expect(out[2].leaves).toEqual({ type: 'security', targetId: null });
+  });
+
+  it('leaves out people who are away, already on it, answering an incident or unable to do it', () => {
+    const { s, eng, helpers } = team();
+    eng('Al Away', 1, 90, { type: 'sabbatical', targetId: null }, { mood: 'away' });
+    eng('Mo Already', 1, 90, { type: 'maintenance', targetId: null });
+    const busy = eng('Bo Busy', 1, 90, idle);
+    addStaff(s, 'designer', 'senior', { assignment: idle });
+    const free = eng('Fay Free', 1, 90, idle);
+    s.flags.postmortem = { untilWeek: s.week + 2, staffIds: [busy.id] };
+    expect(helpers().map((h) => h.staffId)).toEqual([free.id]);
+  });
+
+  it('lists support helpers by the hours they would give, and shows no skill for them', () => {
+    const { s, p } = company();
+    cover(s, { support: 0.4 });
+    const at = (name, seniority, over = {}) => addStaff(s, 'support', seniority, { name, traits: [], speed: 1, remote: false, assignment: idle, ...over });
+    at('Jo One', 'junior', { hiredWeek: 1 });
+    const senior = at('Sue Two', 'senior', { hiredWeek: 5 });
+    const mid = at('Mia Three', 'mid', { hiredWeek: 9 });
+    at('Jo Four', 'junior', { hiredWeek: 0 });
+    for (const x of s.staff) x.skills.reliability = x.seniority === 'junior' ? 99 : 1;
+    const out = cause(s, p, 'support').helpers;
+    expect(out.map((h) => h.staffId)).toEqual([senior.id, mid.id]);
+    expect(out[0]).toMatchObject({ skill: null, value: null, seniority: 'senior' });
+  });
+
+  it('fills up with people below the middle when fewer than two are at or above it', () => {
+    const { s, eng, helpers } = team();
+    eng('Hi On It', 1, 99, { type: 'maintenance', targetId: null });
+    eng('Hi Too', 1, 99, { type: 'maintenance', targetId: null });
+    const a = eng('Lo One', 1, 10, idle);
+    const b = eng('Lo Two', 2, 20, idle);
+    expect(helpers().map((h) => h.staffId)).toEqual([a.id, b.id]);
+  });
+
+  it('leaves burnt-out people off, unless nobody else can do the job', () => {
+    const { eng, helpers } = team();
+    const spent = eng('Bea Spent', 1, 99, idle, { mood: 'burnout' });
+    eng('Bo Spent', 2, 99, idle, { mood: 'burnout' });
+    const tired = eng('Cy Coasting', 3, 40, idle, { mood: 'coasting' });
+    // One fit person is a list of one, and the burnt-out don't raise the bar they are held to.
+    expect(helpers().map((h) => h.staffId)).toEqual([tired.id]);
+    tired.mood = 'away';
+    expect(helpers().map((h) => h.staffId)).toContain(spent.id);
+    expect(helpers()).toHaveLength(2);
+  });
+
+  it('says how much later a project would ship without them, and when it would stop', () => {
+    const { s, eng, helpers } = team();
+    const two = project(s, 'j2');
+    const alone = eng('Al One', 1, 90, project(s, 'j1'));
+    const pair = eng('Pa Ir', 2, 90, two);
+    eng('Mate On', 3, 90, two);
+    const by = Object.fromEntries(helpers().map((h) => [h.staffId, h]));
+    expect(by[alone.id]).toMatchObject({ stops: true, delay: null });
+    expect(by[pair.id].stops).toBe(false);
+    expect(by[pair.id].delay).toBeGreaterThan(0);
+  });
+
+  it('leaves the bots that take the offers standing when several causes need people and nobody can help', () => {
+    for (const bot of ['follower', 'trusting']) {
+      const { s, p } = team();
+      p.health = 20;
+      cover(s, { support: 0.1, upkeep: 0.2 });
+      s.candidates = [];
+      addStaff(s, 'designer', 'mid', { assignment: idle, founder: true });
+      const alone = productCauses(s, p.id).filter((c) => c.fix === 'staff');
+      expect(alone.map((c) => c.helpers.length)).toEqual([0, 0]);
+      expect(() => botTurn(bot, s)).not.toThrow();
+    }
+  });
+
+  it('stays valid through whole games of every kind of start', () => {
+    for (const startEra of [undefined, 'preinternet', 'agents']) {
+      runBot('recklessHumans', 3, 300, { founding: { startEra }, onWeek: (s) => {
+        if (s.week % 13) return;
+        for (const p of s.products) {
+          const out = productCauses(s, p.id);
+          assertFinite(out);
+          expect(out.length).toBeLessThanOrEqual(3);
+          if (!p.killed) expect(out.map((c) => c.key).sort()).toEqual([...new Set(out.map((c) => c.key))].sort());
+          for (const h of out.flatMap((c) => c.helpers)) expect(s.staff.some((x) => x.id === h.staffId && x.mood !== 'away')).toBe(true);
+        }
+      } });
+    }
+  });
+});

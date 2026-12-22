@@ -25,7 +25,7 @@ const PRESETS = {
   // The clip check in harness pages against the engine (where only `sky` opens a page), with and
   // without the rig.
   clip: {
-    old: 'HITL_NO_CHECK_CACHE=1 node blender/checks/clip.mjs --browser', new: 'HITL_NO_CHECK_CACHE=1 node blender/checks/clip.mjs',
+    old: 'HITL_NO_CHECK_CACHE=1 node blender/checks/clip.mjs --plain --browser', new: 'HITL_NO_CHECK_CACHE=1 node blender/checks/clip.mjs --plain',
     grep: '^CLIP', tolerance: 0.005,
   },
   'clip-rig': {

@@ -11,6 +11,7 @@ import { createHud } from './hud.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
 import { createMenu, MENU, menuOrder } from './menu.js';
+import { createNextUI, nextWanted } from './next/index.js';
 import { PANELS } from './panels/index.js';
 import { forgetOverseers } from './panels/automation.js';
 import { createPopups, launchToastCarded } from './popups.js';
@@ -319,7 +320,11 @@ export function createUI({ root, getState, dispatch, controls }) {
   const incidentCard = createIncidentCard({ layer, ctx });
   // The tray's outage card brings a hidden incident card back, else opens Ops.
   ui.showIncident = () => { if (incidentCard.hidden) incidentCard.reveal(); else menu.open('ops'); };
-  const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null) });
+  const next = nextWanted() ? createNextUI({
+    layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
+    choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
+  }) : null;
+  const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d) });
   decisionOpen = () => popups.open;
   const gameover = createGameOver({ layer, controls, sfx, act });
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
@@ -368,7 +373,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (!ctx.modal && announcer.onKey(e)) return;
     if (ui.modalKey?.(e)) return;
     if (buildMode.onKey(e)) return;
-    if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
+    if (e.key === 'Escape') { if (next?.closeTop() || menu.close()) e.preventDefault(); return; }
     if (e.code === 'Space') { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
     if (e.key === '2') return ui.setSpeed(2);
@@ -466,6 +471,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     hud.update(state);
     gameover.update(state);
     popups.update(state, { holdLaunch: holdForMoment() });
+    next?.update(state);
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);
     incidentCard.update(state, covered || buildMode.on || gameover.open);
@@ -521,6 +527,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     const unlockKeys = events.filter((e) => e.type === 'unlock').map((e) => e.key);
     const era = events.find((e) => e.type === 'era') ?? null;
     if (unlockKeys.length || era) onUnlocksAndEra(unlockKeys, era, state);
+    next?.handleEvents(events, state);
     onGrowth(events, state);
     onDeals(events, state);
     onMail(events, state);
@@ -558,6 +565,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           // a topic, or news nothing draws, stays a toast.
           if (routeAmbient(ambient, e, state, { quiet: pacingOn('quietToasts') })) break;
           if (launchToastCarded(carded, e.text)) break;
+          if (next) { next.news(text, state); break; }
           const opts = who ? { action: () => menu.open('staff', { staffId: who.id, pickPath: true }) } : {};
           if (e.subjectId) opts.subject = String(e.subjectId);
           opts.stillTrue = toastCondition(e.text, getState);
@@ -566,7 +574,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'chat': chat.add(e, e.week ?? state.week); break;
         case 'askPresented': {
-          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => chat.revealPrompt(id) });
+          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.presented(); chat.revealPrompt(id); } });
           break;
         }
         case 'say': callGrid.say(e, state); break;
@@ -598,7 +606,9 @@ export function createUI({ root, getState, dispatch, controls }) {
           toasts.push(e.caught ? `An overseer caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
           break;
         }
-        case 'award': toasts.push(e.text, 'good', { always: true, glyph: 'award' }); break;
+        case 'award':
+          // Not said twice: the new screen's chat may already carry it.
+          if (!next?.showsAward(e)) toasts.push(e.text, 'good', { always: true, glyph: 'award' }); break;
         case 'launch': {
           // New products always get the launch popup; updates only when the score moved noticeably.
           const p = state.products.find((x) => x.id === e.productId);

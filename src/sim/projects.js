@@ -237,7 +237,7 @@ function launchNew(ctx, j) {
     novelty: clamp(30 * share('novelty') * review.fit, 0, 10),
     health: baseHealth, baseHealth, uptime: 1, launchedWeek: state.week,
     copyAtWeek: state.week + int(state.rng, B.copyDelayWeeks[0], B.copyDelayWeeks[1]),
-    copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false,
+    copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [],
   };
   state.products.push(product);
   if (j.angle === 'boxed') {
@@ -245,6 +245,7 @@ function launchNew(ctx, j) {
     if (state.era.id === 'preinternet') applyMaster(ctx, product);
   }
   compatibleLaunch(state, j, product);
+  product.releaseFreshness = product.novelty;
   const combo = `${j.category}:${j.angle}`;
   if (!(combo in state.discoveredCombos)) state.discoveredCombos[combo] = round(review.fit, 2);
   for (const c of state.campaigns) if (c.projectId === j.id) { c.projectId = null; c.productId = product.id; }
@@ -282,7 +283,8 @@ function complete(ctx, j) {
     // id, so ids handed out elsewhere cannot change the scores an update gets.
     const shown = createRng(state.seed * 7577 + state.week * 131 + (pr.launchedWeek ?? 0) * 97 + pr.version * 13 + state.products.indexOf(pr) * 7919);
     const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
-    Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + 3), wrapperHit: false });
+    Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + B.updateFreshness), wrapperHit: false });
+    pr.releaseFreshness = pr.novelty;
     const why = pr.score < prevScore ? dropReason(state, j, pr, team, review) : null;
     ctx.emit(launchEvent(pr, { prevScore, dropReason: why }));
     ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}${why ? `, down from ${prevScore}: ${why}` : ''}.`, tone: !why ? 'good' : round(prevScore - pr.score, 1) >= B.updateDropWarn ? 'warn' : 'info' });

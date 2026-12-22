@@ -421,18 +421,21 @@ function levelUp(ctx, p) {
   if (next === 'senior') onReachedSenior(ctx, p);
 }
 
+// How fast a working junior learns: a mentor speeds them up, and automated engineering slows one down without.
+export function juniorLearning(state, p, mentor = mentorOf(state, p)) {
+  return mentor ? B.mentorXpMult * staffMods(mentor).mentorBonus * remoteLearning(state, p) * remoteLearning(state, mentor)
+    : 1 - B.juniorXpAutomationPenalty * state.automation.engineering.level;
+}
+
 export function staffUpkeep(ctx) {
   const { state } = ctx;
-  const engLevel = state.automation.engineering.level;
   for (const p of state.staff) {
     const mods = staffMods(p);
     const working = isWorking(p);
     const mentor = p.seniority === 'junior' ? mentorOf(state, p) : null;
     if (working) {
       let gain = B.xpPerWeekWorking * mods.xp * Math.max(0, 1 + modifierBonus(state, 'xp'));
-      if (p.seniority === 'junior') {
-        gain *= mentor ? B.mentorXpMult * staffMods(mentor).mentorBonus * remoteLearning(state, p) * remoteLearning(state, mentor) : 1 - B.juniorXpAutomationPenalty * engLevel;
-      }
+      if (p.seniority === 'junior') gain *= juniorLearning(state, p, mentor);
       p.xp += gain;
       levelUp(ctx, p);
     }

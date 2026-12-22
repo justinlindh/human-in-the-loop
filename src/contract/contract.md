@@ -922,9 +922,10 @@ chatPrompts[i].size                // 'small' for a small decision that opened a
 ```js
 productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
 // detail: numbers the game already shows ("Uptime 62%", "Freshness 1.9 of 10, was 5.3 at release", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
-// fix: 'staff' | 'update' | 'migrate' | 'order' | 'consultants' | null
+// fix: 'staff' | 'update' | 'migrate' | 'order' | 'patch' | 'consultants' | null
+//   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
-//   null: nothing to start now, because it is already being dealt with (people on the outage, an update or migration under way, copies on order) or because no action changes it on a live product. For its vendor (trust or compliance), detail says so
+//   null: nothing to start now, because it is already being dealt with (people on the outage, an update or migration under way, copies on order), because a boxed product has no installed customers to mail, or because no action changes it on a live product. For its vendor (trust or compliance), detail says so
 // helpers: up to 4 [{ staffId, skill, value, seniority, stamina, leaves, delay, stops }], freest first, never by skill; [] unless fix is 'staff'
 //   skill, value: the skill the job uses and theirs in it, or both null for support, which no skill affects; UI shows seniority there
 //   leaves: the assignment they'd drop, or null when idle
@@ -933,7 +934,12 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 ```
 
 - Causes are ranked by the revenue each one costs. That estimate isn't sent, and UI doesn't show one. Nothing here draws game randomness.
+- A boxed product that is worn and short of upkeep has two causes, one per fix: its health ('patch') and its upkeep ('staff').
+- The read works from today's assignments, so a cause changes as soon as someone is sent, while the clock is stopped too.
 - `helpers` is a short list, not a ranking. UI marks nobody as best, picks nobody in advance, and always offers a way to see everyone.
+- A patch the company can't afford is still `'patch'`; the button gives the refusal reason.
+- On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
+- A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because their stamina can still be full.
 
 ### Jobs for someone idle
 
@@ -944,6 +950,20 @@ jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }] 
 ```
 
 - UI shows them in the order given, never says which is best, and adds "Something else", which opens every job.
+
+### What a new product comes filled in with
+
+```js
+fillInProduct(state) -> { category, angle, model, size, why }   // pure export from src/sim/index.js: what the New Product form starts with
+// model: null unless the angle needs one. size: always 'small'
+// why: 'starter' a good first product | 'known' a pair the player has shipped, going by the fit they saw | 'new' a pair they haven't tried, fit unknown
+```
+
+- UI says why the pair is there, in the player's words, and shows the fit they saw for a 'known' pair, because the last one left can be a weak one. The player can change everything before starting.
+- A 'new' pair is chosen only from what the player can see (trend, market size, price), never by its hidden fit, and UI says its fit is unknown.
+- It prefers a category where the company has no product, live or being built. A second product in the same category is still a common answer, when the open ones have nothing it would offer.
+- 'starter' and 'new' pairs leave out agentic angles and compliance-heavy categories. The player can still choose both.
+- It draws no game randomness, so reopening the form never rerolls it. The answer can still change within a week when the company does, for example when a product ships.
 
 ## Theme packs (#547)
 
