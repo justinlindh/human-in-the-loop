@@ -6,7 +6,7 @@ import { roundedSheet } from './prims.js';
 // material's colour; the rest carry their own. All load with the models, before the first office is
 // built, so none pops in.
 const METRES = { wood: 3.2, deck: 2.4, concrete: 3, tile: 2.4, carpet: 4, block: 2.4, brick: 2.4, plaster: 4, panel: 1.6, mat: 1 };
-const ROUGHNESS = { wood: 0.55, tile: 0.4, concrete: 0.8, deck: 0.75, carpet: 0.95, mat: 0.95, panel: 0.8 };
+const ROUGHNESS = { wood: 0.6, tile: 0.65, concrete: 0.8, deck: 0.75, carpet: 0.95, mat: 0.95, panel: 0.8 };
 
 const textures = new Map();
 const loading = [];
