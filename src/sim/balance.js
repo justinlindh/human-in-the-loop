@@ -104,7 +104,7 @@ export const B = {
   acquisitionRate: 0.04, hypeAcquisition: 0.0012,
   baseChurn: 0.008, minChurn: 0.002, churnBrandRelief: 0.00004, wrapperChurn: 0.02, supportShortfallChurn: 0.02, outageChurn: 0.05,
   maintenancePerProduct: 3, maintenancePerCustomer: 1 / 4000, healthDecay: 6, healthRecovery: 1, uptimeFloor: 0.5,
-  noveltyDecay: 0.08, enterpriseComplianceMult: 0.75,
+  noveltyDecay: 0.08, updateFreshness: 3,enterpriseComplianceMult: 0.75,
   hypeDecay: 0.08, brandDecay: 0.03, brandDecayRate: 0.012, marketerHypePerWeek: 1.2, autoMarketingHype: 0.4,
   autoMarketingBrandPenalty: 0.6, wrapperGap: 2.5, wrapperBrandHit: 4,
   showHnEveryWeeks: 6, cloneChanceBase: 0.012, cloneChanceYearGrowth: 0.35, cloneDecay: 0.01,
@@ -149,6 +149,13 @@ export const B = {
   // NEEDS YOU warnings: runway at runwayWeeks or fewer, a live product under `health` health that holds at
   // least `revenueShare` of the company's revenue.
   needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1 },
+  // Why a product is failing (#2248): a cause is named when it costs minShare or more of the product's steady
+  // revenue, `shown` at most, and moves up only when moveUp times the one above it; `helpers` people at most. A
+  // product feels old below `fresh` freshness.
+  causes: { minShare: 0.05, fresh: 5, shown: 3, moveUp: 1.2, helpers: 4 },
+  // Suggested jobs (#2248): `shown` at most. A project is short of people below `crew` for its size, and security
+  // is short below `posture`.
+  jobs: { shown: 3, crew: { small: 2, medium: 3, large: 5 }, posture: 60 },
   advisorsEnabled: true,
   advisor: {
     runwayWeeks: [12, 8, 4], burnoutShareUrgent: 1 / 3, debt: [30, 50, 70], busFactorMinHolders: 3, busFactorShare: [0.4, 0.55],

@@ -102,7 +102,7 @@ export function addProduct(state, over = {}) {
     version: 1, size: 'small', stats: { features: 150, polish: 100, reliability: 100, novelty: 50 }, score: 7,
     reviews: [], customers: 0, mrr: 0, hype: 0, novelty: 5, health: 90, baseHealth: 90, uptime: 1,
     launchedWeek: state.week, copyAtWeek: state.week + 40, copied: false, wrapperHit: false, ownerId: null,
-    migrationDueWeek: null, killed: false, ...over,
+    migrationDueWeek: null, killed: false, causeOrder: [], ...over,
   };
   p.reviewBase ??= p.score;
   state.products.push(p);

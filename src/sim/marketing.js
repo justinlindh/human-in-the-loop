@@ -50,13 +50,38 @@ registerAction('runCampaign', (ctx, { channel, productId, projectId }) => {
   return { ok: true };
 });
 
+// How much more hype a campaign brings with these marketers and this automation behind it.
+function campaignMults(state) {
+  return {
+    marketerMult: Math.min(2.5, 1 + 0.25 * sum(marketers(state), (p) => outputMult(state, p) * staffMods(p).hype)),
+    autoMult: (1 + B.autoMarketingHype * state.automation.marketing.level) * Math.max(0, 1 + modifierBonus(state, 'hype')),
+  };
+}
+
+// The product the marketers work on each week, the newest without a campaign, and the hype they add; null when
+// every product has one.
+function marketersPush(state) {
+  const covered = new Set(state.campaigns.map((c) => c.productId));
+  const product = [...liveProducts(state)].reverse().find((p) => !covered.has(p.id));
+  return product ? { product, hype: sum(marketers(state), (p) => B.marketerHypePerWeek * outputMult(state, p) * staffMods(p).hype) } : null;
+}
+
+// The hype each live product gains in a week as things stand, by product id, before hype fades.
+export function weeklyHype(state) {
+  const { marketerMult, autoMult } = campaignMults(state);
+  const out = Object.fromEntries(liveProducts(state).map((p) => [p.id, 0]));
+  for (const c of state.campaigns) if (c.productId in out) out[c.productId] += CHANNELS[c.channel].hype * marketerMult * autoMult;
+  const push = marketersPush(state);
+  if (push) out[push.product.id] += push.hype;
+  return out;
+}
+
 export function marketingSystem(ctx) {
   const { state } = ctx;
   const team = marketers(state);
-  const marketerMult = Math.min(2.5, 1 + 0.25 * sum(team, (p) => outputMult(state, p) * staffMods(p).hype));
+  const { marketerMult, autoMult } = campaignMults(state);
   const autoLevel = state.automation.marketing.level;
   const brandGain = Math.max(1, ...team.map((p) => staffMods(p).brandGain));
-  const autoMult = (1 + B.autoMarketingHype * autoLevel) * Math.max(0, 1 + modifierBonus(state, 'hype'));
 
   for (const c of state.campaigns) {
     const ch = CHANNELS[c.channel];
@@ -76,9 +101,8 @@ export function marketingSystem(ctx) {
   state.campaigns = state.campaigns.filter((c) => c.weeksLeft > 0);
 
   const live = liveProducts(state);
-  const covered = new Set(state.campaigns.map((c) => c.productId));
-  const target = [...live].reverse().find((p) => !covered.has(p.id));
-  if (target) target.hype += sum(team, (p) => B.marketerHypePerWeek * outputMult(state, p) * staffMods(p).hype);
+  const push = marketersPush(state);
+  if (push) push.product.hype += push.hype;
 
   const steady = sum(state.staff.filter((p) => p.mood !== 'away'), (p) => staffMods(p).brandPerWeek);
   // Brand fades faster the higher it is, so steady marketing settles instead of pinning at 100.

@@ -66,55 +66,91 @@ export const totalMrr = (state) => sum(liveProducts(state), (p) => p.mrr);
 
 const onAssignment = (state, type) => state.staff.filter((p) => p.mood !== 'away' && p.assignment.type === type);
 
+// The share of a needed amount that is missing, 0 to 1.
+export const shortOf = (have, need) => (need > 0 ? clamp(1 - have / need, 0, 1) : 0);
+
+// Support hours the customers need a week, the hours each person on support puts in, and everything available.
+export function supportLoad(state) {
+  const need = sum(liveProducts(state), installedCustomers) * B.supportHoursPerCustomer;
+  const supporters = onAssignment(state, 'support').map((p) => [p, B.supportHoursPerPerson * outputMult(state, p) * staffMods(p).supportHours]);
+  const peopleHours = sum(supporters, ([, h]) => h);
+  return { need, supporters, peopleHours, have: peopleHours + state.automation.support.level * B.autoSupportHours };
+}
+
+// The maintenance capacity the live products need a week.
+export const maintenanceNeed = (state) => sum(liveProducts(state), (p) => B.maintenancePerProduct + installedCustomers(p) * B.maintenancePerCustomer)
+  * Math.max(0, 1 + perk(state, 'maintenanceNeed'));
+
+// Who is selling, and what they and the support team do for every product: the boost to the join rate, and the
+// career paths' multipliers on joining and leaving.
+export function salesForce(state) {
+  const sellers = onAssignment(state, 'sales');
+  const peopleBoost = B.salesCloseBoostPerPerson * Math.min(sum(sellers, (p) => staffMods(p).salesBoost), 5);
+  return {
+    sellers, peopleBoost, salesBoost: peopleBoost + B.autoSalesBoost * state.automation.sales.level,
+    pathAcquisition: Math.max(1, ...sellers.map((p) => staffMods(p).acquisition)),
+    pathChurn: Math.min(1, ...onAssignment(state, 'support').map((p) => staffMods(p).churn)),
+  };
+}
+
+// The customers a product would hold if everyone who prefers it had already come.
+export function targetCustomers(state, p, c = competition(state, p)) {
+  return c.total > 0 ? marketSize(state, p.category) * c.appeal / c.total : 0;
+}
+
+// The share of the people it could still win that join in a week.
+export const joinRate = (state, p, force) => (B.acquisitionRate + B.hypeAcquisition * p.hype + force.salesBoost) * (1 + state.brand / 200)
+  * Math.max(0, 1 + modifierBonus(state, 'acquisition')) * force.pathAcquisition * dotcomAcquisition(state)
+  * (p.boxed || state.era.id !== 'dotcom' ? 1 : 1 + itemBonus(state, 'bannerAcquisition'));
+
+// Copies of a boxed product buyers ask for in a week.
+export const boxDemand = (state, p, target, rate) => Math.max(0, target - p.boxed.installed) * Math.min(1, rate) * (1 + itemBonus(state, 'retailDemand'))
+  * Math.max(0, 1 + modifierBonus(state, 'boxDemand'));
+
+// The share of a product's customers that leave in a week, with its service down or up.
+export const churnRate = (state, p, force, down = false) => Math.max(B.minChurn, B.baseChurn - B.churnBrandRelief * state.brand
+  + (p.hype / 10 > p.score + B.wrapperGap ? B.wrapperChurn : 0)
+  + state.ops.supportShortfall * B.supportShortfallChurn
+  + (1 - Math.min(10, p.novelty) / 10) * B.staleChurn
+  + (down ? B.outageChurn : 0)) * Math.max(0, 1 + modifierBonus(state, 'churn')) * force.pathChurn
+  * (1 - B.fameChurnRelief * (state.fame ?? 0) / 100);
+
+// The uptime a product runs at with this health, outages aside.
+export function uptimeAt(state, health) {
+  const floor = Math.min(0.9, B.uptimeFloor + perk(state, 'uptimeFloor'));
+  return floor + (1 - floor) * health / 100;
+}
+
 export function productsSystem(ctx) {
   const { state } = ctx;
   const live = liveProducts(state);
 
-  const customers = sum(live, installedCustomers);
-  const supportNeed = customers * B.supportHoursPerCustomer;
-  const supporters = onAssignment(state, 'support').map((p) => [p, B.supportHoursPerPerson * outputMult(state, p) * staffMods(p).supportHours]);
-  const peopleHours = sum(supporters, ([, h]) => h);
-  const supportHave = peopleHours + state.automation.support.level * B.autoSupportHours;
+  const support = supportLoad(state);
   // Tickets people handled this week, shared by the hours each put in.
-  const handled = Math.min(supportNeed, supportHave) * (supportHave > 0 ? peopleHours / supportHave : 0);
-  for (const [p, h] of supporters) if (peopleHours > 0) addToRecord(state, p, 'tickets', (handled * h / peopleHours) / B.recordTicketHours);
-  state.ops.supportShortfall = supportNeed > 0 ? clamp(1 - supportHave / supportNeed, 0, 1) : 0;
+  const handled = Math.min(support.need, support.have) * (support.have > 0 ? support.peopleHours / support.have : 0);
+  for (const [p, h] of support.supporters) if (support.peopleHours > 0) addToRecord(state, p, 'tickets', (handled * h / support.peopleHours) / B.recordTicketHours);
+  state.ops.supportShortfall = shortOf(support.have, support.need);
 
-  const maintNeed = sum(live, (p) => B.maintenancePerProduct + installedCustomers(p) * B.maintenancePerCustomer) * Math.max(0, 1 + perk(state, 'maintenanceNeed'));
-  const shortfall = maintNeed > 0 ? clamp(1 - state.ops.maintenanceCapacity / maintNeed, 0, 1) : 0;
+  const shortfall = shortOf(state.ops.maintenanceCapacity, maintenanceNeed(state));
   state.ops.maintenanceShortfall = shortfall;
 
-  const sellers = onAssignment(state, 'sales');
-  const peopleBoost = B.salesCloseBoostPerPerson * Math.min(sum(sellers, (p) => staffMods(p).salesBoost), 5);
-  const salesBoost = peopleBoost + B.autoSalesBoost * state.automation.sales.level;
+  const force = salesForce(state);
+  const { sellers, peopleBoost, salesBoost } = force;
   let soldCustomers = 0;
   let soldMrr = 0;
-  const pathAcquisition = Math.max(1, ...sellers.map((p) => staffMods(p).acquisition));
-  const pathChurn = Math.min(1, ...onAssignment(state, 'support').map((p) => staffMods(p).churn));
-  const uptimeFloor = Math.min(0.9, B.uptimeFloor + perk(state, 'uptimeFloor'));
   const decay = B.healthDecay * Math.max(0, 1 + perk(state, 'healthDecay'));
 
   // Targets use this week's appeal for every product before any customers move.
-  const targets = live.map((p) => {
-    const c = competition(state, p);
-    return c.total > 0 ? marketSize(state, p.category) * c.appeal / c.total : 0;
-  });
+  const targets = live.map((p) => targetCustomers(state, p));
 
   live.forEach((p, i) => {
     const tam = marketSize(state, p.category);
     const target = targets[i];
     if (p.boxed) {
-      const rate = (B.acquisitionRate + B.hypeAcquisition * p.hype + salesBoost) * (1 + state.brand / 200)
-        * Math.max(0, 1 + modifierBonus(state, 'acquisition')) * pathAcquisition * dotcomAcquisition(state);
-      // boxDemand moves retail sales alone; acquisition above moves boxed and service products alike.
-      const demand = Math.max(0, target - p.boxed.installed) * Math.min(1, rate) * (1 + itemBonus(state, 'retailDemand'))
-        * Math.max(0, 1 + modifierBonus(state, 'boxDemand'));
-      sellBoxes(ctx, p, state.outage?.productId === p.id ? 0 : demand);
+      sellBoxes(ctx, p, state.outage?.productId === p.id ? 0 : boxDemand(state, p, target, joinRate(state, p, force)));
       ageInstalls(p);
     } else if (p.customers < target) {
-      const rate = (B.acquisitionRate + B.hypeAcquisition * p.hype + salesBoost) * (1 + state.brand / 200)
-        * Math.max(0, 1 + modifierBonus(state, 'acquisition')) * pathAcquisition
-        * dotcomAcquisition(state) * (1 + (state.era.id === 'dotcom' ? itemBonus(state, 'bannerAcquisition') : 0));
+      const rate = joinRate(state, p, force);
       const before = p.customers;
       p.customers = Math.min(tam, p.customers + (target - p.customers) * Math.min(1, rate));
       // The salespeople's share of this week's new customers.
@@ -125,21 +161,15 @@ export function productsSystem(ctx) {
       addDeal(ctx, p, won, won * CATEGORIES[p.category].price, sellers);
     }
     const inOutage = state.outage?.productId === p.id;
-    const churnWith = (down) => Math.max(B.minChurn, B.baseChurn - B.churnBrandRelief * state.brand
-      + (p.hype / 10 > p.score + B.wrapperGap ? B.wrapperChurn : 0)
-      + state.ops.supportShortfall * B.supportShortfallChurn
-      + (1 - Math.min(10, p.novelty) / 10) * B.staleChurn
-      + (down ? B.outageChurn : 0)) * Math.max(0, 1 + modifierBonus(state, 'churn')) * pathChurn
-      * (1 - B.fameChurnRelief * (state.fame ?? 0) / 100);
-    const kept = Math.max(0, Math.floor(p.customers * (1 - churnWith(inOutage))));
-    if (inOutage && state.outage.cost) state.outage.cost.customers += Math.max(0, Math.floor(p.customers * (1 - churnWith(false))) - kept);
+    const kept = Math.max(0, Math.floor(p.customers * (1 - churnRate(state, p, force, inOutage))));
+    if (inOutage && state.outage.cost) state.outage.cost.customers += Math.max(0, Math.floor(p.customers * (1 - churnRate(state, p, force))) - kept);
     p.customers = kept;
 
     if (shortfall > 0) p.health -= decay * shortfall;
     else if (!p.boxed) p.health = Math.min(p.baseHealth, p.health + B.healthRecovery);
     if (p.migrationDueWeek !== null && state.week > p.migrationDueWeek) p.health -= B.missedMigrationHealth;
     p.health = clamp(p.health, 0, 100);
-    p.uptime = inOutage ? 0 : uptimeFloor + (1 - uptimeFloor) * p.health / 100;
+    p.uptime = inOutage ? 0 : uptimeAt(state, p.health);
 
     p.novelty = Math.max(0, p.novelty - B.noveltyDecay);
     p.mrr = p.customers * CATEGORIES[p.category].price;

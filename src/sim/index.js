@@ -18,3 +18,5 @@ export { postOptions } from './posts.js';
 export { goalHelpers, goalText } from './goals.js';
 export { needsSignals } from './needs.js';
 export { choiceEffects } from './choice-effects.js';
+export { productCauses } from './causes.js';
+export { jobSuggestions } from './jobs.js';

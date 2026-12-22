@@ -41,3 +41,4 @@ import './squads.js';
 import './noc.js';
 import './robot.js';
 import './packs.js';
+import './causes.js';
