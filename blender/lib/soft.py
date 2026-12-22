@@ -212,18 +212,21 @@ UNITS = ['ups', 'drives', 'server', 'drives', 'server', 'switch']
 def rack(p, x=0, y=0, rz=0, W=0.6, D=0.68, H=1.56, glass_door=False, led='rack_led'):
     """A rack of six units with patch cords, or behind a glass door. LEDs are named <led>_NN."""
     hb = H - 0.07
+    # An open rack's front is set back, so the cords end within 4 cm of D and the rack keeps its centre:
+    # people stand and gather by the model's bounds.
+    back = 0 if glass_door else 0.036
     parts = [
-        slab(f'{p}body', W, D, hb, 0.055, (0, 0, 0.065 + hb / 2), 'plastic_charcoal', bevel=0.02),
-        slab(f'{p}plinth', W - 0.07, D - 0.07, 0.07, 0.04, (0, 0, 0.035), 'metal_dark', bevel=0, n=2),
-        slab(f'{p}cap', W - 0.14, D - 0.2, 0.03, 0.05, (0, 0.03, H + 0.005), 'metal_dark', bevel=0.01),
+        slab(f'{p}body', W, D - back, hb, 0.055, (0, back / 2, 0.065 + hb / 2), 'plastic_charcoal', bevel=0.02),
+        slab(f'{p}plinth', W - 0.07, D - 0.07 - back, 0.07, 0.04, (0, back / 2, 0.035), 'metal_dark', bevel=0, n=2),
+        slab(f'{p}cap', W - 0.14, D - 0.2, 0.03, 0.05, (0, 0.03, H - 0.005), 'metal_dark', bevel=0.01),
     ]
     for i in range(3):
-        parts.append(box(f'{p}grille{i}', (W - 0.26, 0.05, 0.012), (0, -0.08 + i * 0.11, H + 0.024), 'plastic_charcoal', bevel=0))
+        parts.append(box(f'{p}grille{i}', (W - 0.26, 0.05, 0.012), (0, -0.08 + i * 0.11, H + 0.014), 'plastic_charcoal', bevel=0))
     if not glass_door:
         for sx in (-1, 1):
-            parts.append(slab(f'{p}side{sx}', H - 0.34, D - 0.2, 0.012, 0.05, (sx * W / 2, 0.02, H / 2 + 0.02), 'metal_dark', bevel=0, n=2, rot=(0, math.pi / 2, 0)))
+            parts.append(slab(f'{p}side{sx}', H - 0.34, D - 0.2, 0.012, 0.05, (sx * (W / 2 - 0.004), 0.03, H / 2 + 0.02), 'metal_dark', bevel=0, n=2, rot=(0, math.pi / 2, 0)))
     step = (H - 0.3) / 6
-    face = -D / 2 - 0.005 + (0.03 if glass_door else 0)
+    face = -D / 2 - 0.005 + (0.03 if glass_door else back)
     uh = step * 0.86
     for i, kind in enumerate(UNITS):
         z = 0.25 + i * step
@@ -249,7 +252,7 @@ def rack(p, x=0, y=0, rz=0, W=0.6, D=0.68, H=1.56, glass_door=False, led='rack_l
                 # Patch cords loop down over the units below and back in lower on the right.
                 for c, col in enumerate(['marker_orange', 'marker_blue', 'marker_green']):
                     x0, x1, drop = -0.05 + c * 0.075, 0.2 + c * 0.018, 0.2 + c * 0.13
-                    parts.append(pipe(f'{p}cord{c}', [(x0, f, z - 0.02), (x0 + 0.01, f - 0.045, z - 0.06), ((x0 + x1) / 2, f - 0.05, z - drop * 0.75), (x1, f - 0.035, z - drop), (x1 + 0.03, f + 0.004, z - drop + 0.03)], [0.012] * 5, col, 64, voxel=0.0045))
+                    parts.append(pipe(f'{p}cord{c}', [(x0, f, z - 0.02), (x0 + 0.01, f - 0.036, z - 0.06), ((x0 + x1) / 2, f - 0.04, z - drop * 0.75), (x1, f - 0.028, z - drop), (x1 + 0.03, f + 0.004, z - drop + 0.03)], [0.012] * 5, col, 64, voxel=0.0045))
     if glass_door:
         fz = 0.06 + (H - 0.06) / 2
         for sx in (-1, 1):
