@@ -582,7 +582,7 @@ def washing():
 def bbq():
     for x, y in ((-0.14, 0.1), (0.14, 0.1), (0, -0.16)):
         cyl(0.03, 0.5, x, y, 0, IRON, n=5)
-    lathe([(0, 0.42), (0.18, 0.44), (0.28, 0.56), (0.3, 0.66), (0.27, 0.78), (0.14, 0.88), (0, 0.9)], 0, 0, 0, 'summons_red', n=14)
+    lathe([(0, 0.42), (0.18, 0.44), (0.28, 0.56), (0.3, 0.66), (0.27, 0.78), (0.14, 0.88), (0, 0.9)], 0, 0, 0, 'out_grille', n=14)
     box(0.12, 0.04, 0.05, 0, 0, 0.895, IRON)
     box(0.32, 0.24, 0.03, 0.42, 0, 0.6, 'cardboard')
 
@@ -689,29 +689,13 @@ def trunk(tris, *limbs):
 
 
 def crown(tris, balls, m=LEAF, crease=0.012):
-    """Foliage as a few big smooth masses (centre, radius, height over width) that meet in a clean crease."""
+    """Foliage as a few big smooth masses (centre, radius, height over width) that meet in a clean crease.
+    A fourth number melts a mass into the ones before it over that distance instead."""
     c, r = np.array([b[0] for b in balls]), np.array([[b[1], b[1], b[1] * b[2]] for b in balls])
     F = Field(tuple((c - r).min(0) - 0.04), tuple((c + r).max(0) + 0.04), 0.01)
-    for at, size, tall in balls:
-        F.add(ellipsoid(at, (size, size, size * tall)), crease)
+    for at, size, tall, *melt in balls:
+        F.add(ellipsoid(at, (size, size, size * tall)), melt[0] if melt else crease)
     PARTS.append(F.mesh('crown', tris, M(m), soft=1.5))
-
-
-def tufts(tris, balls, seed, m=LEAF, size=0.048):
-    """Foliage as balls covered in smaller tufts, for a tree with open branches."""
-    rnd = random.Random(seed)
-    c, r = np.array([b[0] for b in balls]), np.array([[b[1]] for b in balls])
-    F = Field(tuple((c - r).min(0) - 0.07), tuple((c + r).max(0) + 0.07), 0.011)
-    for at, big in balls:
-        F.add(ellipsoid(at, (big, big, big * 0.88)), 0.02)
-        n = int(44 * (big / 0.2) ** 2)
-        for i in range(n):
-            z = 1 - (i + 0.5) / n * 1.9
-            a = i * 2.39996 + rnd.uniform(-0.25, 0.25)
-            q = math.sqrt(max(0, 1 - z * z)) * big
-            t = size * rnd.uniform(0.75, 1.2)
-            F.add(ellipsoid((at[0] + q * math.cos(a), at[1] + q * math.sin(a), at[2] + z * big * 0.88), (t, t, t * 0.8)), 0.022)
-    PARTS.append(F.mesh('tufts', tris, M(m), soft=2.6))
 
 
 # The trees are one metre tall, and the scene scales them.
@@ -726,9 +710,9 @@ def tree_a():
 
 @piece
 def tree_b():
-    """A tall street tree: one egg of foliage with two smaller clumps at its foot."""
+    """A tall street tree: one teardrop of foliage, widest low down, with a smaller mass part-way up one side."""
     trunk(90, ([(0, 0, 0.0), (0.012, 0, 0.2), (-0.004, 0, 0.42)], [0.045, 0.031, 0.027]))
-    crown(420, [((-0.01, 0.0, 0.67), 0.205, 1.6), ((0.13, -0.09, 0.45), 0.15, 0.95), ((-0.13, -0.05, 0.42), 0.135, 0.95)])
+    crown(420, [((0, 0, 0.5), 0.265, 0.86), ((-0.005, 0, 0.76), 0.175, 1.3, 0.16), ((0.14, -0.1, 0.66), 0.165, 0.92)])
 
 
 @piece
@@ -736,9 +720,9 @@ def tree_c():
     """An open tree: three clumps on separate branches."""
     trunk(180, ([(0.02, 0, 0.0), (-0.01, 0, 0.22), (0.02, 0, 0.5)], [0.04, 0.028, 0.02]),
           ([(0, 0, 0.26), (-0.15, 0.03, 0.5)], [0.022, 0.013]), ([(0.005, 0, 0.32), (0.16, -0.04, 0.54)], [0.02, 0.013]))
-    tufts(560,[((-0.18, 0.04, 0.6), 0.145), ((-0.1, -0.08, 0.7), 0.12)], 5)
-    tufts(560,[((0.17, -0.05, 0.63), 0.14), ((0.12, 0.09, 0.56), 0.12)], 6)
-    tufts(560,[((0.01, 0.01, 0.83), 0.155), ((0.0, 0.02, 0.68), 0.13)], 7, 's:leaf2~11')
+    crown(400, [((-0.2, 0.05, 0.6), 0.17, 0.86), ((-0.12, -0.1, 0.68), 0.135, 0.86)])
+    crown(400, [((0.19, -0.06, 0.62), 0.165, 0.86), ((0.13, 0.11, 0.55), 0.135, 0.86)])
+    crown(400, [((0.01, 0.0, 0.84), 0.185, 0.86), ((-0.04, 0.1, 0.72), 0.13, 0.86)], 's:leaf2~11')
 
 
 @piece
