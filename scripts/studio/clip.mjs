@@ -11,6 +11,7 @@ import { cpus } from 'node:os';
 import { GROUPS, OWN_PAGE } from '../../blender/checks/clip-groups.mjs';
 import * as PAGES from '../../blender/checks/clip-pages.js';
 import { fastRaycast } from './page-host.mjs';
+import { retryCrash } from './crash-retry.mjs';
 
 export const BROWSER_ONLY = ['sky'];
 export const ENGINE_GROUPS = Object.keys(GROUPS).filter((g) => !BROWSER_ONLY.includes(g));
@@ -47,33 +48,34 @@ async function playGroup(group, rig) {
 }
 
 // Plays each group in its own process, `jobs` at a time. Returns { results: { group: cases[] }, errors },
-// where an error names a group whose process ended without results.
-export async function runGroups({ groups = ENGINE_GROUPS, rig = false, jobs = Math.max(1, cpus().length >> 3) } = {}) {
+// where an error names a group whose process ended without results. A process that crashes before it
+// replies runs once more, and says so (crash-retry.mjs).
+export async function runGroups({ groups = ENGINE_GROUPS, rig = false, jobs = Math.max(1, cpus().length >> 3), start = (args) => fork(self, args, { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }), warn } = {}) {
   const results = {}, errors = [];
   const running = new Set();
   const stop = (sig) => () => { for (const p of running) p.kill('SIGTERM'); process.exit(128 + (sig === 'SIGINT' ? 2 : sig === 'SIGHUP' ? 1 : 15)); };
   const handlers = ['SIGINT', 'SIGTERM', 'SIGHUP'].map((s) => [s, stop(s)]);
   for (const [s, h] of handlers) process.on(s, h);
+  const attempt = (group) => new Promise((done) => {
+    const p = start(['--one', group, ...(rig ? ['--rig'] : [])]);
+    running.add(p);
+    let err = '', got = null;
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('message', (m) => { got = m; });
+    p.on('exit', (code, signal) => {
+      running.delete(p);
+      const tail = err.split('\n').filter((l) => l && !/^(BVH:|THREE\.WebGLRenderer: scene-engine: unsupported canvas context)/.test(l)).slice(-3).join(' | ');
+      const error = `exited ${code ?? signal}${tail ? `: ${tail}` : ''}`;
+      done({ replied: !!got, signal, error, result: got ?? { error } });
+    });
+  });
   let next = 0;
   try {
     await Promise.all(Array.from({ length: Math.min(jobs, groups.length) }, async () => {
       while (next < groups.length) {
         const group = groups[next++];
-        await new Promise((done) => {
-          const p = fork(self, ['--one', group, ...(rig ? ['--rig'] : [])], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
-          running.add(p);
-          let err = '';
-          p.stderr.on('data', (d) => { err += d; });
-          p.on('message', (m) => { if (m.error) errors.push(`${group}: ${m.error}`); else results[group] = m.cases; });
-          p.on('exit', (code, signal) => {
-            running.delete(p);
-            if (!(group in results) && !errors.some((e) => e.startsWith(`${group}:`))) {
-              const tail = err.split('\n').filter((l) => l && !/^(BVH:|THREE\.WebGLRenderer: scene-engine: unsupported canvas context)/.test(l)).slice(-3).join(' | ');
-              errors.push(`${group}: exited ${code ?? signal}${tail ? `: ${tail}` : ''}`);
-            }
-            done();
-          });
-        });
+        const m = await retryCrash(() => attempt(group), `clip: group ${group}`, warn);
+        if (m.error) errors.push(`${group}: ${m.error}`); else results[group] = m.cases;
       }
     }));
   } finally {

@@ -27,10 +27,10 @@ alive() { [ -s "$j/pid" ] && kill -0 "$(cat "$j/pid")" 2>/dev/null && [ ! -e "$j
 need() { [ -d "$j" ] || die "no job named $name (job.sh ls)"; }
 
 start() {
-  local timeout=3600 nice=10
+  local timeout=3600 nice=10 given=0
   while [ $# -gt 0 ] && [ "$1" != -- ]; do
     case "$1" in
-      --timeout) timeout="${2:?--timeout needs seconds}"; shift 2 ;;
+      --timeout) timeout="${2:?--timeout needs seconds}"; given=1; shift 2 ;;
       --nice) nice="${2:?--nice needs a level}"; shift 2 ;;
       *) die "unknown option $1 (start options come before --)" ;;
     esac
@@ -42,7 +42,8 @@ start() {
   printf '%s\n' "$*" >"$j/cmd"; date +%s >"$j/started"
   # A session of its own, so the job outlives this call and stop can signal its group. The exit code
   # is written last and atomically: its presence means the job ended.
-  JOB_DIR="$j" setsid bash -c 'nice -n "$1" timeout "$2" "${@:3}"; echo $? >"$JOB_DIR/exit.tmp"; mv "$JOB_DIR/exit.tmp" "$JOB_DIR/exit"' _ "$nice" "$timeout" "$@" >"$j/log" 2>&1 </dev/null &
+  # heavy.sh reads these: it takes a given limit as its own, and warns when this one would cut it off.
+  HITL_JOB_TIMEOUT="$timeout" HITL_JOB_TIMEOUT_GIVEN="$given" HITL_JOB_STARTED="$(cat "$j/started")" JOB_DIR="$j" setsid bash -c 'nice -n "$1" timeout "$2" "${@:3}"; echo $? >"$JOB_DIR/exit.tmp"; mv "$JOB_DIR/exit.tmp" "$JOB_DIR/exit"' _ "$nice" "$timeout" "$@" >"$j/log" 2>&1 </dev/null &
   echo $! >"$j/pid"
   echo "job $name: started, pid $(cat "$j/pid"), log $j/log"
 }

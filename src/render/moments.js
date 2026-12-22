@@ -44,7 +44,8 @@ const HEAD_ROOM_M = 0.3;     // room off furniture and walls a stander needs for
 // The moments this module plays, for checks that need to know what exists (blender/checks/stage.mjs).
 const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview'];
 const READ_S = 2.2, SLUMP_S = 2.0;   // the letter moment: reading it, then the reaction
-const CHAIR_ROLL = 0.5;      // how far a chair rolls back when someone gets up from it
+const CHAIR_ROLL = 0.56;     // how far a chair rolls back when someone gets up from it
+const RIDE_BACK = 0.075;     // how far they ride back on it first: knees out from under the desk, clear of the chair
 const SIDE_OUT = 0.62;       // how far sideways someone steps out of their chair
 const SIDE_SQUEEZE = 0.5;    // in a row of desks side by side: out between their chair and the next
 const STAND_BACK = 0.8;      // then how far back into the aisle, clear of the chair
@@ -175,7 +176,7 @@ function seededRand(key) {
   };
 }
 
-export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, low = () => false }) {
+export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, low = () => false }) {
   const debug = spotDebug(office);
   const choose = (at, moment, search, options) => pickSpot(at, {
     debug, moment, search,
@@ -746,6 +747,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     h.screen.shatter();
     if (h.mid) dispatch('hit', 'open_plan_office', h.mid, { hit: 'screen' });
     if (!lite()) wallDust(h.plan.screen.x - w.n[0] * 0.1, h.plan.screen.y, h.plan.screen.z - w.n[1] * 0.1);
+    loose?.burst([h.plan.screen.x - w.n[0] * 0.25, h.plan.screen.y, h.plan.screen.z - w.n[1] * 0.25], { kinds: ['glint', 'shard', 'glint', 'chunk', 'glint', 'key'], n: 34, dir: [-w.n[0] * 1.6, 0, -w.n[1] * 1.6], power: 1.4, up: 2.4 });
     // It drops to the floor under the screen, lying along the wall.
     h.held.position.copy(parent.worldToLocal(new THREE.Vector3(w.x - w.n[0] * HAMMER_LAND.out, 0.07, w.z - w.n[1] * HAMMER_LAND.out)));
     h.held.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(w.n[1], 0, -w.n[0]));
@@ -939,7 +941,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     // reading spot across the room (the fallback) is walked round what stands between.
     const grid = (a, b) => nav.path({ x: a.x, z: a.z }, { x: b.x, z: b.z }).slice(1);
     const route = side ? [{ x: side.x, z: side.z }, ...grid(side, spot)] : grid(seat, spot);
-    if (chair) rolls.push({ r, deskId, chair, z0: chair.position.z, k: 0, seat, sat: 0, route });
+    if (chair) rolls.push({ r, deskId, chair, z0: chair.position.z, k: 0, seat, back, sat: 0, route });
     // Read, then react: the letter goes up in front of their face for a beat, then down on the desk
     // and they slump over the news.
     const env = p.obj;
@@ -968,7 +970,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         return true;
       },
     };
-    // They wait in the chair until it has rolled back (updateRolls), then step out.
+    // They sit in the chair until it has rolled back (updateRolls), then step out.
     if (chair) r.temp.delay = 99; else r.path = route;
     spotlightActors('letter', p.obj, [r]);
   }
@@ -984,7 +986,10 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       const want = q.route || r.temp || !r.char.seated ? 1 : 0;
       q.k += (want - q.k) * (1 - Math.exp(-dt * 9));
       q.chair.position.z = q.z0 + q.k * CHAIR_ROLL;
-      if (q.route && q.k > 0.9 && r.temp?.moment === 'letter') { r.temp.delay = 0; r.path = q.route; q.route = null; }
+      if (q.route && r.temp?.moment === 'letter') {
+        r.pos.set(q.seat.x + q.back[0] * RIDE_BACK * q.k, 0, q.seat.z + q.back[1] * RIDE_BACK * q.k);
+        if (q.k > 0.9) { r.temp.delay = 0; r.path = q.route; q.route = null; }
+      }
       if (r.char.seated && !r.temp && q.k < 0.02) {
         q.sat += dt;
         if (q.sat > 0.4) { office.freeChair?.(q.deskId, false); rolls.splice(i, 1); }
@@ -1786,6 +1791,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         pm.hit++;
         const c = pm.end;
         wallDust(c.x, c.y + 0.25, c.z);
+        loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'shard', 'sheet', 'chunk', 'sheet', 'key'], n: pm.hit === CUE.hits.length ? 24 : 10, power: 1.7, up: 4 });
         pm.squash = 1;
         [a, b].forEach((r) => setAnim(r, 'celebrate', true));
         if (pm.hit === CUE.hits.length) {

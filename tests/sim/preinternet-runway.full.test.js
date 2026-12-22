@@ -1,10 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { runBot, BOTS, assertFinite } from '../../src/sim/bots.js';
+import { runBot, STRATEGIES, assertFinite } from '../../src/sim/bots.js';
 import { B } from '../../src/sim/balance.js';
 import { FUNDING_IDS } from '../../src/data/funding.js';
-
-// follower and trusting play whatever the interface offers, to test the offers, so the survival floor doesn't apply.
-const STRATEGIES = Object.keys(BOTS).filter((bot) => bot !== 'follower' && bot !== 'trusting');
 
 describe.each(FUNDING_IDS)('pre-internet opening with %s funding', (funding) => {
   it.each(STRATEGIES)('%s survives the physical chapter in most seeds unless it automates everything', (bot) => {
