@@ -40,7 +40,7 @@ export function inventoryView(ctx) {
             .forEach((value, i) => setText(values[i], value));
           setText(delivery, b.deliveries.length ? b.deliveries.map((d) => `${fmtNum(d.units)} copies due in ${Math.max(0, d.dueWeek - st.week)} playable weeks`).join('; ') : 'No batch on order.');
           setText(warning, b.buybackWeek !== null && !b.returnsSettled ? `First shelf clearance in ${Math.max(0, b.buybackWeek - st.week)} playable weeks. Copies that will not sell within ${B.preinternet.shelfWeeks} weeks will be withdrawn.`
-            : clearedByRetailer(current) && !current.killed ? 'The retailer cleared the shelf. Order a batch to sell again.'
+            : clearedByRetailer(current) && !b.deliveries.length && !current.killed ? 'The retailer cleared the shelf. Order a batch to try again.'
             : b.stock === 0 && !current.killed ? 'Out of stock. Demand cannot become sales until a batch arrives.' : current.killed ? 'This product is sunset. Its inventory record remains here.' : 'Box receipts exclude retailer fees and customer refunds; production and patch costs are listed separately.');
           for (const { units, button, reason } of buttons) {
             const quote = batchQuote(st, current, units);
