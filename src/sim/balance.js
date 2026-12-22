@@ -284,11 +284,12 @@ export const B = {
   // letter on screen closes after openExpiry seconds of running play (expireOpen).
   // Under B.pacing.droughtRule, `drought` seconds of running play with no ask presented raise a card the next
   // week an event can come up; bots stand in botDroughtWeeks for it (240 s at 8 s a week). An emergency that follows
-  // another waits emergencyGapShare of the fast gap after the first was presented.
+  // another waits emergencyGapShare of the fast gap after the first was presented. A card from the attack last
+  // presented, or a rush card, opens followUpGap seconds of running play after the last card closes.
   attention: {
     gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25, watchWindow: 600, watchStretch: 180, yakGap: 20,
     botGapWeeks: 11, botExpiryWeeks: 22, staleWeeks: 52, queueCap: 3, openExpiry: 120,
-    drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5,
+    drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5, followUpGap: 5,
   },
   // Under B.pacing.askRates the game shows about 0.4 asks per running minute at 1x in all. The staff-prompt
   // roll is cut. Random events still roll at randomEventChance; cardChance is the share that becomes a card,

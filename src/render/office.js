@@ -190,6 +190,8 @@ const FRONT_ZONE_M = 0.21;
 // Of those, the ones whose front piece stands at body height (the bar's stools), so walkers keep off
 // it; a mat or a floor grate stays walkable.
 const FRONT_BLOCKS = new Set(['espresso_l3']);
+// Boards that hang on the wall behind them rather than stand on the floor.
+const WALL_HUNG = new Set(['whiteboard_wall_l2', 'whiteboard_wall_l3']);
 const LOUNGE = new Set(['couch', 'nap_pod', 'arcade', 'library', 'plant_wall', 'bookshelf']);
 
 // Desk sets face -Z at rot 0: desk in the back tile row, chair and sitter in the front row.
@@ -1478,9 +1480,12 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     // The wall dressing shares most of its palette materials with the furniture, so its merged
     // meshes join the batch and those materials draw once.
     if (dressing?.parent) {
-      owners.push(dressing);
-      for (const m of dressing.children) {
-        if (m.isMesh && m.visible && !m.userData.dynamic && !Array.isArray(m.material) && !m.material.map) members.push(m);
+      for (const g of [dressing, ...dressing.userData.pieces]) {
+        if (!g.visible) continue;
+        owners.push(g);
+        for (const m of g.children) {
+          if (m.isMesh && m.visible && !m.userData.dynamic && !Array.isArray(m.material) && !m.material.map) members.push(m);
+        }
       }
     }
     if (members.length + swaps.length < 2) return;
@@ -1501,9 +1506,38 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     if (idleT >= BATCH_AFTER && placed.size) buildBatch();
   }
 
+  // The wall a placed item hangs on, or null when it stands on the floor or away from every wall.
+  function hungOn(e) {
+    if (!WALL_HUNG.has(e.obj.userData.model)) return null;
+    const t = e.target, bx = -Math.sin(t.rotY), bz = -Math.cos(t.rotY);
+    const depth = (Math.abs(bx) > 0.5 ? t.w : t.h) / 2;
+    return WALL_KEYS.find((key) => {
+      const [ox, oz] = OUTWARD[key];
+      return bx * ox + bz * oz > 0.5 && (cur.L[ox ? 'W' : 'D'] / 2) - (t.x * ox + t.z * oz) - depth < 0.35;
+    }) ?? null;
+  }
+
+  // Whatever hangs on a wall goes and comes back with it: the era's pieces, anything added to the
+  // office's root that names its wall (userData.span.wall or userData.hangs), and boards from the
+  // shop. A board stays up while the player is building, so it can be found and moved.
+  function hangWithWalls(building) {
+    const up = (key) => cur.walls[key].visible;
+    let changed = false;
+    for (const o of dressing?.userData.pieces ?? []) if (o.visible !== up(o.userData.hangs)) { o.visible = !o.visible; changed = true; }
+    for (const o of cur.root.children) { const key = o.userData.span?.wall ?? o.userData.hangs; if (key) o.visible = up(key); }
+    for (const e of placed.values()) {
+      const key = hungOn(e), hide = !!key && !building && !up(key);
+      if (hide === !!e.wallDown) continue;
+      e.wallDown = hide;
+      e.obj.visible = !hide;
+      changed = true;
+    }
+    if (changed) dropBatch();
+  }
+
   const camDir = new THREE.Vector2();
-  // inside: a first-person view, which sees every wall (no cutaway).
-  function update(dt, { yaw = Math.PI / 4, env, inside = false } = {}) {
+  // inside: a first-person view, which sees every wall (no cutaway). building: build mode is on.
+  function update(dt, { yaw = Math.PI / 4, env, inside = false, building = false } = {}) {
     if (!cur) return;
     if (eraQueue.length) rebuildForEra();
     updateBatch(dt);
@@ -1512,6 +1546,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
       const [ox, oz] = OUTWARD[key];
       cur.walls[key].visible = inside || ox * camDir.x + oz * camDir.y < 0.2;
     }
+    hangWithWalls(building);
     // The era's ceiling exists once someone first looks from inside, and is rebuilt when the era, the
     // quality setting or the furniture under it changes while it shows (once an era's refit is done).
     const roofEra = eraArtActive() && CEILINGS[artEra] ? artEra : era;
@@ -1824,20 +1859,29 @@ function eraDressing(L, era, blockers = [], artEra = era) {
     sl.got.push(pc);
     sl.left -= pc.w + 0.4;
   }
+  const hung = { z: new THREE.Group(), x: new THREE.Group() };
   for (const sl of slots) {
     const total = sl.got.reduce((n, pc) => n + pc.w, 0);
     const gap = (sl.len - total) / (sl.got.length + 1);
     let at = sl.at - sl.len / 2 + gap;
     for (const pc of sl.got) {
-      g.add(pc.make(L, { wall: sl.wall, at: at + pc.w / 2 }));
+      hung[sl.wall].add(pc.make(L, { wall: sl.wall, at: at + pc.w / 2 }));
       g.userData.spans.push({ wall: sl.wall, a: at, b: at + pc.w });
       at += pc.w + gap;
     }
   }
-  // Nothing on the wall moves, so the bands, rails and pieces draw as one mesh per material.
+  // Nothing on the wall moves, so the bands and rails draw as one mesh per material, and so do each
+  // wall's pieces. Those are apart because they go with their wall when it is cut away; the bands stay,
+  // as the low wall that is left.
   const merged = mergeStatic(g);
   merged.name = 'era';
   merged.userData.spans = g.userData.spans;
+  merged.userData.pieces = Object.entries(hung).filter(([, h]) => h.children.length).map(([wall, h]) => {
+    const m = mergeStatic(h);
+    m.userData.hangs = wall;
+    merged.add(m);
+    return m;
+  });
   return merged;
 }
 

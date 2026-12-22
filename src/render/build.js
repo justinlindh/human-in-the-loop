@@ -120,12 +120,14 @@ export function createBuild({ office, getCamera, canvas, hint = () => null, mark
     for (const h of hits) {
       let o = h.object;
       while (o && o.userData.placedId === undefined) o = o.parent;
-      if (o) return o.userData.placedId;
+      // Something hidden with the wall it hangs on is not there to click.
+      if (o && !office.placed.get(o.userData.placedId)?.wallDown) return o.userData.placedId;
     }
     // No mesh under the cursor: fall back to whichever footprint covers the tile.
     const t = pickTile(cx, cy);
     if (!t) return null;
     for (const e of office.placed.values()) {
+      if (e.wallDown) continue;
       const f = footprint(e.itemId, e.rot);
       if (t.x >= e.x && t.x < e.x + f.w && t.y >= e.y && t.y < e.y + f.h) return e.id;
     }

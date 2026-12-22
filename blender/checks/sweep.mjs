@@ -57,7 +57,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, cpSy
 import { dirname, resolve, join, basename } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { planReplay, mentions, isWorse, unknownMocks, packsQuery, MOCK_PLAY, SEED_PLAY } from './sweep-plan.js';
+import { planReplay, mentions, isWorse, judge, reportRows, unknownMocks,packsQuery, MOCK_PLAY, SEED_PLAY } from './sweep-plan.js';
 import { createWorktree } from '../../scripts/tools/worktree.mjs';
 import { graphBase, graphOutput, graphPassedAt, recordGraphPass, requestedFiles } from './cache.mjs';
 import { checkoutOf } from './checkout.mjs';
@@ -496,12 +496,10 @@ const worse = (v) => isWorse(v.value, worst.get(v.key));
 // play. In fast mode a new violation seen only in seeded states is advisory (printed, not failed);
 // --full or --strict fails on it too. Mocks and the props pass always count.
 const strict = full || argv.includes('--strict');
-// Indexed moments come from seeded games too, so they count as seed findings.
-const seedOnly = (v) => v.states.every((s) => s.startsWith('seed:') || s.startsWith('event:'));
-const fresh = [], advisory = [];
+const judged = judge(all, ref, strict);
+const { fresh, advisory } = judged;
 for (const v of all) {
-  const isNew = !refKeys.includes(v.key) || worse(v);
-  if (isNew) (strict || !seedOnly(v) ? fresh : advisory).push(v);
+  const isNew = fresh.includes(v) || advisory.includes(v);
   let shot = '';
   if (v.crop) {
     const file = `${outDir}/${v.key.replace(/[^a-z0-9_-]+/gi, '_')}.png`;
@@ -510,10 +508,7 @@ for (const v of all) {
   }
   console.log(`SWEEP ${isNew ? `${worse(v) ? 'WORSE' : 'NEW '}${advisory.includes(v) ? ' (seed, advisory)' : ''}` : 'base'} ${v.check} ${v.detail ?? `${v.a} ~ ${v.b}`} ${v.value}${unit(v)} at ${v.state} t=${v.t}s ${JSON.stringify(v.at)} x${v.count} in ${v.states.length} state(s)${issueOf.has(v.key) ? ` (#${issueOf.get(v.key)})` : ''}${shot}`);
 }
-// status: baseline, new (fails), or advisory (new, seen only in seeded games, fast mode). Every
-// check measures render output, so art owns what it finds.
-const status = (v) => (fresh.includes(v) ? 'new' : advisory.includes(v) ? 'advisory' : 'baseline');
-writeFileSync(`${outDir}/report.json`, JSON.stringify({ mode: full ? 'full' : (replayed?.mode ?? 'fast'), ...(M.packs ? { packs: M.packs } : {}), checkout, windows, violations: all.map(({ crop, ...v }) => ({ ...v, status: status(v), owner: 'art' })), ...(screenLoads ? { loaded: requestedFiles(requested) } : {}) }, null, 1));
+writeFileSync(`${outDir}/report.json`, JSON.stringify({ mode: full ? 'full' : (replayed?.mode ?? 'fast'), ...(M.packs ? { packs: M.packs } : {}), checkout, windows, violations: reportRows(all, judged),...(screenLoads ? { loaded: requestedFiles(requested) } : {}) }, null, 1));
 // The same as a markdown table, for a PR comment (crops are named by file, not path).
 const md = ['| check | what | value (m, or share on screen) | state | t (s) | status | crop |', '|---|---|---|---|---|---|---|'];
 for (const v of all) md.push(`| ${v.check} | ${v.detail ?? `${v.a} ~ ${v.b}`} | ${v.value} | ${v.state} | ${v.t} | ${refKeys.includes(v.key) && !worse(v) ? (controlReport ? 'control' : 'baseline') : 'NEW'} | ${v.crop ? `${v.key.replace(/[^a-z0-9_-]+/gi, '_')}.png` : ''} |`);
