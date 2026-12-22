@@ -4,10 +4,10 @@ import * as THREE from 'three';
 // the head and one for the torso give an offset; how far each vertex follows it is baked into the mesh
 // (bake.js), so nothing is simulated per strand.
 
-const TRAIL = { hz: 2.2, damp: 0.24, max: 0.09, step: 0.012, jump: 1 };
+const TRAIL = { hz: 1.6, damp: 0.27, max: 0.14, step: 0.012, jump: 1 };
 // How much of the offset is kept toward the body (hair would sink into the back, tails into the chest)
 // and along the strand (which would stretch it).
-const INWARD = { hair: 0.35, scarf: 0 };
+const INWARD = { hair: 0.45, scarf: 0 };
 const ALONG = 0.45;
 
 const HEAD_Y = 0.22;   // the head's centre above the neck pivot (blender/characters/chibi.py)

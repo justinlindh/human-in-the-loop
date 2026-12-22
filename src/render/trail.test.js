@@ -20,8 +20,8 @@ describe('trailing hair and scarves', () => {
     const w = walker();
     const lag = w.go(1, 0, 1.4);
     expect(lag.z).toBeLessThan(-0.02);
-    expect(lag.length()).toBeLessThan(0.1);
-    expect(w.go(2.5, 0, 0).length()).toBeLessThan(0.002);
+    expect(lag.length()).toBeLessThan(0.14);
+    expect(w.go(3, 0, 0).length()).toBeLessThan(0.002);
   });
 
   it('keeps the lag in the space of whoever wears it, whichever way they face', () => {
