@@ -49,6 +49,7 @@ const RIDE_BACK = 0.11;      // how far they ride back on it first: the longest 
 const SIDE_OUT = 0.62;       // how far sideways someone steps out of their chair
 const SIDE_SQUEEZE = 0.5;    // in a row of desks side by side: out between their chair and the next
 const STAND_BACK = 0.8;      // then how far back into the aisle, clear of the chair
+const SEAT_REACH = 0.8;      // from this near their seat, someone sits down by sliding in
 const TAKE_IT_OUT = 0;       // printer_jam's 'Take it out back' choice index
 const CARRY_SPEED = [0.5, 3];  // metres a second: the printer carry takes the cue's verse, within these
 const PAIR_CLEAR = 0.7;      // metres a printer carry keeps from furniture, either side of its way
@@ -896,10 +897,10 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     // caught them in gives way, and they go to their seat (claim). Someone the sim has out of the
     // office, or already in another moment, isn't taken.
     if (r && p.staffId === r.id && !r.temp?.claim && !(free().includes(r) && r.char.seated)) claim(r, deskId, p.obj);
-    // Ambient readers can still be sliding toward the chair in a seated animation.
-    // Wait for the anchor; named claims own their arrival during a decision freeze.
-    const seatedAtDesk = r && desk?.desk && Math.hypot(r.pos.x - desk.desk.seat.x, r.pos.z - desk.desk.seat.z) < 0.06;
-    const ready = r && (r.temp?.claim ? !r.path.length && r.char.seated : seatedAtDesk && free().includes(r) && r.char.seated);
+    // Readers can still be sliding toward the chair in a seated animation: wait until they are in it.
+    // A named reader whose way ended too far off to slide in reads where they are.
+    const off = r && desk?.desk ? Math.hypot(r.pos.x - desk.desk.seat.x, r.pos.z - desk.desk.seat.z) : Infinity;
+    const ready = r && r.char.seated && (r.temp?.claim ? !r.path.length && (off < 0.06 || off >= SEAT_REACH) : off < 0.06 && free().includes(r));
     // Not at their desk right now: look again shortly rather than after the full interval.
     if (!ready) {
       note(r?.id ?? null, 'refuse', { by: 'letter', why: !r ? `nobody sits at ${deskId}` : r.hidden ? 'out of the office' : !free().includes(r) ? `busy (${r.temp?.moment ?? r.temp?.anim ?? (r.path.length ? 'walking' : r.mode)})` : 'not seated' });
@@ -1010,7 +1011,9 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     if (!d?.seat) { note(r.id, 'refuse', { by: 'letter', why: 'no seat to go to' }); return; }
     const goal = { x: d.seat.x, z: d.seat.z, yaw: d.seat.rotY, anim: 'typing', seated: true };
     note(r.id, 'claim', { by: 'letter', from: r.temp?.anim ?? (r.path.length ? 'walking' : 'idle') });
-    r.temp = { anim: 'typing', t: Infinity, goal, moment: 'letter', claim: true, envelope, stage: { beat: 'wait', target: envelope } };
+    // A walk to a seat ends behind the chair: from there they slide in, as anyone sitting down does.
+    const tick = (rr, dt) => { if (Math.hypot(goal.x - rr.pos.x, goal.z - rr.pos.z) < SEAT_REACH) { const k = 1 - Math.exp(-dt * 8); rr.pos.x += (goal.x - rr.pos.x) * k; rr.pos.z += (goal.z - rr.pos.z) * k; } };
+    r.temp = { anim: 'typing', t: Infinity, goal, moment: 'letter', claim: true, envelope, tick, stage: { beat: 'wait', target: envelope } };
     walkTo(r, goal);
   }
   function releaseLetter(r) {
