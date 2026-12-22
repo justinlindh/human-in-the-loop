@@ -42,7 +42,7 @@ const KINDS = {
   pen: { max: 24, half: [0.014, 0.014, 0.11], mass: 0.05, bounce: 0.45, friction: 0.35, make: () => new THREE.CylinderGeometry(0.014, 0.014, 0.22, 6).rotateX(Math.PI / 2), mat: 'marker_orange' },
   folder: { max: 24, half: [0.14, 0.008, 0.19], mass: 0.1, bounce: 0.1, friction: 0.6, drag: 1.4, make: () => roundedBox(0.28, 0.016, 0.38, 0.006), mat: 'fabric_mustard' },
   binder: { max: 24, half: [0.14, 0.02, 0.18], mass: 0.3, bounce: 0.15, friction: 0.6, drag: 0.4, make: () => roundedBox(0.28, 0.04, 0.36, 0.012), mat: 'fabric_teal' },
-  sheet: { max: 64, half: [0.12, 0.002, 0.17], mass: 0.02, bounce: 0.05, friction: 0.6, drag: 4.5, make: () => new THREE.BoxGeometry(0.24, 0.004, 0.34), mat: 'paper_sheet' },
+  sheet: { max: 64, half: [0.12, 0.002, 0.17], mass: 0.02, bounce: 0.05, friction: 0.6, drag: 4.5, make: () => new THREE.BoxGeometry(0.24, 0.004, 0.34), mat: 'paper_loose' },
   shard: { max: 32, half: [0.1, 0.014, 0.07], mass: 0.12, bounce: 0.35, make: () => roundedBox(0.2, 0.028, 0.14, 0.01), mat: 'plastic_charcoal' },
   chunk: { max: 24, half: [0.095, 0.055, 0.075], mass: 0.3, bounce: 0.25, make: () => roundedBox(0.19, 0.11, 0.15, 0.018), mat: 'glass_frame' },
   glint: { max: 24, half: [0.08, 0.008, 0.055], mass: 0.05, bounce: 0.3, make: glassShard, mat: '#c4ecff' },
