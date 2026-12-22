@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { distance, pick, rank, words } from '../../scripts/tools/rank-related.mjs';
+import { scannersOf } from '../../scripts/tools/spawned-tests.mjs';
+import { makeTemp } from '../../scripts/tools/tmp.mjs';
 
 describe('rank-related', () => {
   it('measures import distance to the nearest changed file', () => {
@@ -56,7 +57,7 @@ describe('rank-related', () => {
   });
 
   it('gives the extra places to other folders that reach the change, nearest first in each', () => {
-    const root = mkdtempSync(join(tmpdir(), 'rank-'));
+    const root = makeTemp('rank-');
     const put = (path, text) => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); };
     put('src/sim/a.js', '');
     put('src/sim/b.js', "import './a.js';");
@@ -72,6 +73,14 @@ describe('rank-related', () => {
     expect(picked.length).toBe(4);
     expect(picked.filter((t) => t.startsWith('tests/sim/')).length).toBe(2);
     expect(picked.slice(2).sort()).toEqual(['src/render/far.test.js', 'src/ui/near.test.js']);
+  });
+
+  it('keeps a test that scans the changed files in the pick, though it imports none of them', () => {
+    const scan = 'tests/tools/tool-tmp.test.js';
+    for (const f of ['tests/tools/x.test.js', 'scripts/tools/x.mjs', 'blender/checks/x.mjs']) expect(scannersOf([f])).toEqual([scan]);
+    for (const f of ['src/sim/x.js', 'scripts/x.sh']) expect(scannersOf([f])).toEqual([]);
+    const tests = [...Array.from({ length: 9 }, (_, i) => `tests/tools/${i}.test.js`), scan];
+    expect(pick(tests, ['scripts/tools/none.mjs'], { cap: 2, durations: {} })[0]).toBe(scan);
   });
 
   it('cuts to the cap and refuses bad arguments', () => {
