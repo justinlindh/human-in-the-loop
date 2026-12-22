@@ -76,7 +76,7 @@ function faceFor(look, skin, hair, ink, shine, head) {
       // Brows follow the hair, darkened enough to read on any skin.
       brow: on(hair.clone().lerp(ink.color, 0.5)),
       skin: on(skin, true), mark: on(skin.clone().multiplyScalar(dark ? 0.42 : 0.6), true), mole: on(skin.clone().multiplyScalar(0.22), true),
-      blush: on(skin.clone().lerp(BLUSH, dark ? 0.3 : 0.55), true), stubble: on(skin.clone().lerp(hair.clone().lerp(ink.color, 0.4), dark ? 0.6 : 0.42), true),
+      blush: on(skin.clone().lerp(BLUSH, dark ? 0.3 : 0.55), true), stubble: on(skin.clone().lerp(hair.clone().lerp(ink.color, 0.6), dark ? 0.7 : 0.6), true),
     }, head, f);
   }
   FACES.delete(key);
@@ -285,7 +285,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const attach = (o, parent, on) => { if (on && o.parent !== parent) parent.add(o); else if (!on && o.parent) o.removeFromParent(); };
   const tpl = getTemplate('chibi');
   const role = opts.role ?? null;
-  const look = characterLook(appearance, role, roleColor);
+  const look = characterLook(appearance, role, roleColor, opts.voice ?? null);
   const wardrobe = wardrobeLook(appearance, opts.wardrobe);
   const attire = getTemplate('era_attire');
   const build = look.build;
@@ -302,6 +302,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     hair: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.hairColor), roughness: 0.6 }),
     shirt: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.shirt), roughness: 0.85 }),
     pants: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.pants), roughness: 0.85 }),
+    beard: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...look.linear.beard), roughness: 0.7 }),
   };
   const base = Object.fromEntries(Object.entries(own).map(([k, m]) => [k, m.color.clone()]));
   if (wardrobe) {
@@ -439,7 +440,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   if (CHEEK_FLUSH) headGroup.add(cheeks.group);
   // A hat replaces the hair; drawing both makes them fight through each other.
   if (!hat) { const h = P(hairPart); headGroup.add(h); headParts.push(h); }
-  if (BEARD_PARTS.has(look.face.beard)) { const b = P(`beard_${look.face.beard}`); headGroup.add(b); headParts.push(b); }
+  if (BEARD_PARTS.has(look.face.beard)) { const b = P(`beard_${look.face.beard}`); b.traverse((o) => { if (o.isMesh) o.material = own.beard; }); headGroup.add(b); headParts.push(b); }
   if (acc !== 'none') {
     const a = P(`acc_${acc}`);
     // Hats take a colour picked from the person's look, so a row of cap wearers are not clones.
@@ -1626,6 +1627,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       return {
         eyes: headGroup.localToWorld(eyeLocal.clone()),
         forward: new THREE.Vector3(0, 0, 1).applyQuaternion(q),
+        // Where they look, which the raised chin (held for the camera's sake) doesn't change.
+        sight: new THREE.Vector3(0, Math.sin(neck.rotation.x), Math.cos(neck.rotation.x)).applyQuaternion(q),
         head: headGroup.getWorldPosition(new THREE.Vector3()),
         hands: [hand(arms[0]), hand(arms[1])],
         anim,

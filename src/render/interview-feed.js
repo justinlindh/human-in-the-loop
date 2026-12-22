@@ -187,7 +187,7 @@ export function createInterviewFeeds({ ready, lowQuality = () => false, wardrobe
 
   function build(f) {
     const p = f.person;
-    const c = createCharacter(p.appearance ?? {}, p.roleColor ?? ROLE_COLORS[p.role], { role: p.role, seed: `feed${f.key}`, wardrobe: wardrobe() });
+    const c = createCharacter(p.appearance ?? {}, p.roleColor ?? ROLE_COLORS[p.role], { role: p.role, seed: `feed${f.key}`, voice: p.voice?.set, wardrobe: wardrobe() });
     c.setRingScale(0.0001);
     c.pickProxy.visible = false;
     c.setShadows(false);

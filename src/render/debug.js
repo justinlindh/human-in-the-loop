@@ -330,7 +330,7 @@ export function buildCastBoard(group) {
 }
 
 // A crowd to tell apart: real people, passed in rather than picked. Rows of `row`, facing the camera.
-// Query: looks (JSON: [[name, role, appearance], ...], as a game's staff have them), turn, anim, row.
+// Query: looks (JSON: [[name, role, appearance, voice?], ...], as a game's staff have them), turn, anim, row.
 export function buildCrowdBoard(group) {
   const qp = new URLSearchParams(location.search);
   const people = JSON.parse(qp.get('looks') ?? '[]');
@@ -343,8 +343,8 @@ export function buildCrowdBoard(group) {
   group.userData.windowMaterials = [];
   const chars = [];
   group.userData.update = (dt) => { for (const c of chars) c.update(dt); };
-  loadModels(['chibi']).then(() => people.forEach(([name, role, appearance], n) => {
-    const c = createCharacter(appearance, ROLE_COLORS[role], { role, seed: name });
+  loadModels(['chibi']).then(() => people.forEach(([name, role, appearance, voice], n) => {
+    const c = createCharacter(appearance, ROLE_COLORS[role], { role, seed: name, voice: voice?.set });
     c.root.position.set((n % per - (per - 1) / 2) * dx, 0.04, (Math.floor(n / per) - (rows - 1) / 2) * dz);
     c.root.rotation.y = THREE.MathUtils.degToRad(Number(qp.get('turn') ?? 0));
     if (qp.get('anim')) c.setAnim(qp.get('anim'));

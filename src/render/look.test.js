@@ -86,7 +86,22 @@ describe('characterLook', () => {
       for (const build of [0, 2]) expect(characterLook({ ...a, build }, 'designer').face).toEqual(own);
     }
     const bySkin = [0, 1, 2, 3, 4, 5].map((skin) => share(looks.map((a) => characterLook({ ...a, skin }, 'designer').face), (f) => f.beard !== 'none'));
-    for (const s of bySkin) { expect(s).toBeGreaterThan(0.18); expect(s).toBeLessThan(0.38); }
+    for (const s of bySkin) { expect(s).toBeGreaterThan(0.35); expect(s).toBeLessThan(0.6); }
+  });
+  it('gives facial hair only to a masc voice', () => {
+    for (const a of looks) expect(characterLook(a, 'designer', null, 'fem').face.beard).toBe('none');
+    const masc = looks.map((a) => characterLook(a, 'designer', null, 'masc').face);
+    expect(share(masc, (f) => f.beard !== 'none')).toBeGreaterThan(0.35);
+    // Only the facial hair follows the voice.
+    looks.forEach((a, i) => expect({ ...characterLook(a, 'designer', null, 'fem').face, beard: masc[i].beard }).toEqual(masc[i]));
+  });
+  it('keeps facial hair apart from any skin', () => {
+    const l = ([r, g, b]) => r * 0.2126 + g * 0.7152 + b * 0.0722 + 0.05;
+    for (const hairColor of HAIRC) for (let skin = 0; skin < 6; skin++) {
+      const { linear } = characterLook({ ...base, hairColor, skin, face: { age: 'adult', beard: 'full' } }, 'designer');
+      const a = l(linear.beard), b = l(linear.skin);
+      expect([hairColor, skin, Math.max(a, b) / Math.min(a, b) >= 1.3]).toEqual([hairColor, skin, true]);
+    }
   });
   it('takes any feature an appearance names', () => {
     const f = characterLook({ ...base, face: { eyes: 'keen', beard: 'full', age: 'older', tall: 2 } }, 'sales').face;
