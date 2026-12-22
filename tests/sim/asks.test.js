@@ -64,7 +64,7 @@ describe('issue #1646: the ask queue', () => {
     expect(a.events).toContainEqual({ type: 'askQueued', askId: s.asks[0].id, kind: 'decision', priority: 'normal' });
     raise(s, 'agent_db_wipe');
     expect(s.asks.map((x) => [x.kind, x.priority])).toEqual([['decision', 'normal'], ['decision', 'emergency']]);
-    for (const x of s.asks) expect(Object.keys(x).sort()).toEqual(['defaultChoice', 'expiresWeek', 'id', 'kind', 'priority', 'ref', 'week']);
+    for (const x of s.asks) expect(Object.keys(x).sort()).toEqual(['attackId', 'defaultChoice', 'expiresWeek', 'id', 'kind', 'priority', 'ref', 'rush', 'week']);
     expect(dispatch(s, { type: 'presentAsk' }).ok).toBe(true);
     expect(s.pendingDecision.eventId).toBe('agent_db_wipe');
     expectFail(expect, dispatch, s, { type: 'presentAsk' }, 'Finish the open decision first');
@@ -105,13 +105,14 @@ describe('issue #1646: the ask queue', () => {
     s.chatPrompts = [];
     s.mail = [];
     const presented = (r) => r.events.filter((e) => e.type === 'askPresented');
+    const unmarked = { attackId: null, rush: false };
     const [prompt, letter, decision] = s.asks.map((a) => a.id);
     let r = dispatch(s, { type: 'presentAsk', askId: prompt });
-    expect(presented(r)).toEqual([{ type: 'askPresented', askId: prompt, kind: 'prompt', priority: 'low', mailId: null, promptId: s.chatPrompts.at(-1).id }]);
+    expect(presented(r)).toEqual([{ type: 'askPresented', askId: prompt, kind: 'prompt', priority: 'low', mailId: null, promptId: s.chatPrompts.at(-1).id, ...unmarked }]);
     r = dispatch(s, { type: 'presentAsk', askId: letter });
-    expect(presented(r)).toEqual([{ type: 'askPresented', askId: letter, kind: 'letter', priority: 'low', mailId: s.mail[0].id, promptId: null }]);
+    expect(presented(r)).toEqual([{ type: 'askPresented', askId: letter, kind: 'letter', priority: 'low', mailId: s.mail[0].id, promptId: null, ...unmarked }]);
     r = dispatch(s, { type: 'presentAsk', askId: decision });
-    expect(presented(r)).toEqual([{ type: 'askPresented', askId: decision, kind: 'decision', priority: 'normal', mailId: null, promptId: null }]);
+    expect(presented(r)).toEqual([{ type: 'askPresented', askId: decision, kind: 'decision', priority: 'normal', mailId: null, promptId: null, ...unmarked }]);
     s.pendingDecision = null;
     // A candidate whose subject has gone opens nothing and says nothing.
     s.asks = [{ id: 'ask99', kind: 'decision', priority: 'normal', week: s.week, expiresWeek: null, defaultChoice: null, ref: { eventId: 'no_such_event', subjectId: null } }];

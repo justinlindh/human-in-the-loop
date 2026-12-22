@@ -108,21 +108,50 @@ export default mergeConfig(base, { root: ${JSON.stringify(repo)}, plugins: [{ na
     await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 60000 });
     return page;
   };
-  const entry = (page) => page.evaluate(() => document.querySelector('script[type=module]')?.getAttribute('src'));
+  // In the broken-build cases the page reloads itself, and a question caught by a reload loses its page:
+  // it is asked again of the next one until `ms` runs out.
+  const ask = async (page, fn, ms = 16000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      try { return await page.evaluate(fn); } catch (e) {
+        if (!/context was destroyed|because of a navigation/i.test(e.message) || Date.now() >= end) throw e;
+        await page.waitForTimeout(100);
+      }
+    }
+  };
+  // Waits for the document to be parsed, so a page caught mid-load still names its entry.
+  const entry = (page) => ask(page, () => new Promise((resolve) => {
+    const read = () => resolve(document.querySelector('script[type=module]')?.getAttribute('src'));
+    if (document.readyState === 'loading') addEventListener('DOMContentLoaded', read, { once: true }); else read();
+  }));
   const running = async (page) => {
     const src = await entry(page);
     return Object.entries(entries).find(([, e]) => e === src)?.[0] ?? '?';
   };
   const booted = (page, timeout = 30000) => page.waitForFunction(() => window.__HITL_READY === true, null, { timeout }).then(() => true, () => false);
   const stateIs = (page, name, timeout = 120000) => page.waitForFunction((n) => window.__HITL_OFFLINE?.state.state === n, name, { timeout, polling: 250 }).then(() => true, () => false);
-  const sets = (page) => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('hitl-set-')).sort());
-  const card = (page) => page.evaluate(() => !!document.querySelector('#hitl-boot-failed'));
-  const cardUp = async (page, ms = 16000) => { for (let i = 0; i < ms / 250; i++) { if (await card(page)) return true; await page.waitForTimeout(250); } return false; };
+  const sets = (page) => ask(page, async () => (await caches.keys()).filter((k) => k.startsWith('hitl-set-')).sort());
+  const card = (page) => ask(page, () => !!document.querySelector('#hitl-boot-failed'));
+  const cardUp = async (page, ms = 16000) => {
+    const end = Date.now() + ms;
+    do {
+      if (await card(page)) return true;
+      await page.waitForTimeout(250);
+    } while (Date.now() < end);
+    return false;
+  };
   const idOf = (dir) => JSON.parse(readFileSync(join(dir, 'pwa-assets.json'), 'utf8')).id;
 
   // ---- install
   let p = await launch();
   check('the first launch boots', await booted(p) && (await running(p)) === 'a');
+  check('a question cut off by a reload is asked again', await ask(p, () => {
+    if (sessionStorage.getItem('asked')) return true;
+    sessionStorage.setItem('asked', '1');
+    location.reload();
+    return new Promise(() => {});
+  }));
+  await booted(p);
   check('and downloads a whole set', await stateIs(p, 'ready') && (await sets(p)).join() === `hitl-set-${idOf(dirs.a)}`);
   await p.close();
   p = await launch();
@@ -154,7 +183,7 @@ export default mergeConfig(base, { root: ${JSON.stringify(repo)}, plugins: [{ na
   await p.close();
 
   // ---- no network (a launch counts as confirmed once the page has reported, so wait for that)
-  const tries = (page) => page.evaluate(async () => {
+  const tries = (page) => ask(page, async () => {
     const r = await (await caches.open('hitl-meta')).match(new URL('/__active', location.origin).href);
     return r ? (await r.json()).stalls || 0 : -1;
   });
@@ -191,7 +220,7 @@ export default mergeConfig(base, { root: ${JSON.stringify(repo)}, plugins: [{ na
   stuck = false;
 
   // ---- a build that cannot start. Each case installs a, then takes the update c, whose modules throw.
-  const origin = (page) => page.evaluate(() => performance.timeOrigin);
+  const origin = (page) => ask(page, () => performance.timeOrigin);
   const breakUpdate = async () => {
     await ctx.close();
     ctx = await newContext();
@@ -217,7 +246,8 @@ export default mergeConfig(base, { root: ${JSON.stringify(repo)}, plugins: [{ na
   await p.evaluate(() => { window.__hidden = true; });
   const t0 = await origin(p);
   await p.waitForTimeout(12000);
-  check('a page hidden for longer than the watchdog waits is left alone', (await origin(p)) === t0 && !(await card(p)) && (await tries(p)) === 0);
+  const hidden = { reloaded: (await origin(p)) !== t0, card: await card(p), stalls: await tries(p) };
+  check('a page hidden for longer than the watchdog waits is left alone', !hidden.reloaded && !hidden.card && hidden.stalls === 0, JSON.stringify(hidden));
   await p.evaluate(() => { window.__hidden = false; });
   check('and is reloaded once it is visible for that long', await p.waitForFunction((t) => performance.timeOrigin !== t, t0, { timeout: 30000 }).then(() => true, () => false));
   await p.close();
@@ -257,7 +287,11 @@ export default mergeConfig(base, { root: ${JSON.stringify(repo)}, plugins: [{ na
   // Nothing else to fall back on: a card with Retry, never a blank screen.
   p = await breakUpdate();
   await p.evaluate(async () => { for (const k of await caches.keys()) if (k.startsWith('hitl-set-') && !k.includes('v1.0.2')) await caches.delete(k); });
-  check('with no earlier build it shows "Loading failed" with Retry', await cardUp(p, 60000) && /Loading failed/.test(await p.evaluate(() => document.querySelector('#hitl-boot-failed')?.textContent || '')));
+  let reloads = 0;
+  p.on('load', () => { reloads++; });
+  check('with no earlier build it shows "Loading failed" with Retry', await cardUp(p, 60000) && /Loading failed/.test(await ask(p, () => document.querySelector('#hitl-boot-failed')?.textContent || '')));
+  // The watchdog's two automatic retries and no more: a page that kept reloading would never settle.
+  check('after reloading itself twice', reloads === 2, `${reloads} reloads`);
   root = dirs.d;
   const net = p.waitForEvent('load', { timeout: 60000 });
   await p.click('#hitl-boot-failed button');
