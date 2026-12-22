@@ -155,6 +155,25 @@ export const PALETTE = {
   hemi_ground_day: '#e8d2b0',
   hemi_sky_night: '#4a5590',
   hemi_ground_night: '#3a3148',
+
+  // The world outside the office (blender/props/out_kit.py and src/render/outdoors*.js)
+  out_red: '#d9674e',
+  out_orange: '#e07a3c',
+  out_yellow: '#e8c069',
+  out_pink: '#e58aa0',
+  out_blue: '#4f79b8',
+  out_blue_pale: '#7fa3c4',
+  out_green: '#5f8a6a',
+  out_green_dark: '#4b7056',
+  out_brick: '#b98872',
+  out_brick_red: '#b0705a',
+  out_earth: '#7b6250',
+  out_steel: '#d5d8dc',
+  out_grille: '#5b5a64',
+  out_panel: '#38507c',
+  out_car_glass: '#5d7a8c',
+  out_window: '#8fb2c4',
+  out_headlight: '#fff0c8',
 };
 
 export const ROLE_COLORS = {
