@@ -1494,7 +1494,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     let m = rugMats.get(key);
     if (!m) {
       const base = color(cur.L.floor === 'concrete' ? 'floor_concrete' : 'laminate');
-      m = new THREE.MeshStandardMaterial({ color: role ? new THREE.Color(ROLE_COLORS[role] ?? P.laminate).lerp(base, 0.55) : color('wall_trim').lerp(base, 0.5), roughness: 0.95 });
+      m = new THREE.MeshStandardMaterial({ color: role ? new THREE.Color(ROLE_COLORS[role] ?? P.laminate).lerp(base, 0.55) : color('wall_trim').clone().lerp(base, 0.5), roughness: 0.95 });
       rugMats.set(key, m);
     }
     rug.material = m;
