@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 
 // The most samples each quality may use, and the most graphics memory they may take. A dense or very
 // large display drops to fewer samples, then to none: its pixels are small enough to hide the steps.
-const MOST = { high: 4, medium: 2, low: 0 };
+// Medium takes none: it is for ordinary graphics chips, where every sample is felt.
+const MOST = { high: 4, medium: 0, low: 0 };
 const BUDGET = 150e6;
 const COLOR = 8, DEPTH = 4; // bytes a pixel: half-float RGBA, 24-bit depth
 
@@ -17,18 +16,21 @@ export function samplesFor(quality, pixels) {
   return [4, 2].find((s) => s <= (MOST[quality] ?? 0) && msaaBytes(pixels, s) <= BUDGET) ?? 0;
 }
 
-// Draws the scene into a multisampled target of its own and copies the result on, so only the scene
-// pays for the samples and every pass after it works on ordinary targets. With no samples it is an
-// ordinary render pass and holds no memory.
+// Draws the scene into a multisampled target of its own, so only the scene pays for the samples and
+// every pass after it works on ordinary targets. The next pass reads the picture from there (feed)
+// rather than from a full-screen copy. With no samples it is an ordinary render pass and holds no memory.
 export class MsaaRenderPass extends RenderPass {
   constructor(scene, camera, quality) {
     super(scene, camera);
     this.quality = quality;
     this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, resolveDepthBuffer: false });
     this.target.texture.name = 'scene-msaa';
-    this.copy = new THREE.ShaderMaterial({ ...CopyShader, uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms), depthTest: false, depthWrite: false });
-    this.copy.uniforms.tDiffuse.value = this.target.texture;
-    this.quad = new FullScreenQuad(this.copy);
+  }
+
+  // next: the pass that always follows this one while there are samples. It may only read its input.
+  feed(next) {
+    const render = next.render;
+    next.render = (renderer, writeBuffer, readBuffer, ...rest) => render.call(next, renderer, writeBuffer, this.samples ? this.target : readBuffer, ...rest);
   }
 
   get samples() { return this.target.samples; }
@@ -53,15 +55,8 @@ export class MsaaRenderPass extends RenderPass {
   }
 
   render(renderer, writeBuffer, readBuffer, dt, mask) {
-    if (!this.samples) { super.render(renderer, writeBuffer, readBuffer, dt, mask); return; }
-    super.render(renderer, writeBuffer, this.target, dt, mask);
-    renderer.setRenderTarget(readBuffer);
-    this.quad.render(renderer);
+    super.render(renderer, writeBuffer, this.samples ? this.target : readBuffer, dt, mask);
   }
 
-  dispose() {
-    this.target.dispose();
-    this.copy.dispose();
-    this.quad.dispose();
-  }
+  dispose() { this.target.dispose(); }
 }

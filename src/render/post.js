@@ -57,6 +57,7 @@ export function createPost(renderer, scene, camera, quality) {
     });
   };
   composer.addPass(gtao);
+  renderPass.feed(gtao);   // High alone has samples, and AO is on whenever it draws
   const dbg = new URLSearchParams(location.search).get('ao');
   if (dbg === '1') gtao.output = GTAOPass.OUTPUT.AO;
   if (dbg === '2') gtao.output = GTAOPass.OUTPUT.Denoise;

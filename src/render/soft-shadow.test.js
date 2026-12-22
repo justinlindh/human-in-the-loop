@@ -11,7 +11,7 @@ describe('soft shadows', () => {
   it('replaces only the 2D PCF filter of the three.js in use', () => {
     setSoftShadows(true);
     const soft = chunk();
-    expect(soft).toContain('vogelDiskSample( i, 20, phi )');
+    expect(soft).toContain('SOFT_TAPS[ 20 ]');
     expect(soft).not.toContain('vogelDiskSample( 0, 5, phi )');
     // Everything from the end of that filter on is three's own.
     const rest = plain.slice(plain.indexOf(') * 0.2;') + ') * 0.2;'.length);
