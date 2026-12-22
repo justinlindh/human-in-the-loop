@@ -13,6 +13,7 @@ import { fork } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { cpus } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { retryCrash } from './crash-retry.mjs';
 
 const self = fileURLToPath(import.meta.url);
 const ROOT = new URL('../../', import.meta.url);
@@ -93,12 +94,8 @@ export function fastRaycast(R) {
   };
 }
 
-// The signals of a process that crashed, as opposed to one that was stopped.
-const CRASHED = new Set(['SIGABRT', 'SIGSEGV', 'SIGBUS', 'SIGILL']);
-
 // Runs the cases `jobs` at a time, each in its own process; results in case order. A case whose process
-// crashes before it replies runs once more, and says so: Node's own worker threads can abort inside
-// glibc with none of the case's code at fault. A case that replies with an error is not run again.
+// crashes before it replies runs once more, and says so (crash-retry.mjs).
 export async function runCases(cases, { jobs = Math.max(1, cpus().length >> 3), start = () => fork(self, ['--case'], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }), warn = (line) => console.error(line) } = {}) {
   const results = new Array(cases.length);
   const running = new Set();
@@ -114,7 +111,8 @@ export async function runCases(cases, { jobs = Math.max(1, cpus().length >> 3), 
     p.on('exit', (code, signal) => {
       running.delete(p);
       const tail = err.split('\n').filter((l) => l && !/^(BVH:|THREE\.WebGLRenderer: scene-engine: unsupported canvas context)/.test(l)).slice(-3).join(' | ');
-      done({ reply: got ?? { error: `case process exited ${code ?? signal}${tail ? `: ${tail}` : ''}` }, crashed: !got && CRASHED.has(signal) });
+      const error = `case process exited ${code ?? signal}${tail ? `: ${tail}` : ''}`;
+      done({ replied: !!got, signal, error, result: got ?? { error } });
     });
     p.send(c);
   });
@@ -123,12 +121,7 @@ export async function runCases(cases, { jobs = Math.max(1, cpus().length >> 3), 
     await Promise.all(Array.from({ length: Math.min(jobs, cases.length) }, async () => {
       while (next < cases.length) {
         const i = next++;
-        let run = await attempt(cases[i]);
-        if (run.crashed) {
-          warn(`page-host: case ${i} (${cases[i].fn}) crashed, running it once more: ${run.reply.error}`);
-          run = await attempt(cases[i]);
-        }
-        results[i] = run.reply;
+        results[i] = await retryCrash(() => attempt(cases[i]), `page-host: case ${i} (${cases[i].fn})`, warn);
       }
     }));
   } finally {
