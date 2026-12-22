@@ -159,6 +159,7 @@ function normalize(state) {
   for (const x of [...state.chatPrompts, ...state.mail]) x.shownWeek ??= null;
   // Boxed launches and sell-outs raise no cards: a saved one is dropped, and the sell-out clock starts afresh.
   state.asks = state.asks.filter((a) => !RETIRED_BOXED_EVENTS.includes(a.ref?.eventId));
+  for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; }
   state.scheduled = state.scheduled.filter((x) => !RETIRED_BOXED_EVENTS.includes(x.payload?.eventId));
   if (RETIRED_BOXED_EVENTS.includes(state.pendingDecision?.eventId)) state.pendingDecision = null;
   for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= false; delete p.boxed.soldOutAsked; }

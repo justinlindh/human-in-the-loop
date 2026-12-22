@@ -123,7 +123,7 @@ function takeIncident(state, eventId, vars) {
   return inc;
 }
 
-export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, asked = false, fromQueue = false, vars: own = null, quiet = false } = {}) {
+export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, asked = false, fromQueue = false, vars: own = null, quiet = false, attackId = null } = {}) {
   const { state } = ctx;
   const ev = EVENTS[eventId];
   if (!ev || !ev.choices) return false;
@@ -136,7 +136,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   if (B.pacing.quietEvents && (ev.quiet || quiet) && !asked) return resolveQuietly(ctx, ev, subjectId, own);
   // With the ask queue on, a card the game raises waits there; one the player asked for opens at once.
   if (askQueueOn() && !fromQueue && !asked) {
-    queueDecision(ctx, eventId, subjectId, own);
+    queueDecision(ctx, eventId, subjectId, own, attackId);
     return true;
   }
   if (state.pendingDecision) {
