@@ -63,13 +63,14 @@ export function automationPoints(state) {
 const AUTOMATABLE = new Set(['new', 'update', 'migration']);
 const addInto = (into, pts, mult = 1) => { for (const st of STATS) into[st] += pts[st] * mult; };
 
-// Fills ctx.weekEffort, ctx.weekStats, ctx.contributors and ctx.weekAgentEffort (the automation's part of
-// weekEffort), all keyed by project id, for the projects system, and writes this week's maintenance capacity.
-export function workSystem(ctx) {
-  const { state } = ctx;
+// What the team and the automation would do in a week as assigned now, changing nothing. weekEffort, weekStats,
+// contributors and weekAgentEffort (the automation's part of weekEffort) are keyed by project id; credits lists who
+// earned points on a project or on maintenance, in staff order, and maintenance is the week's whole capacity.
+export function planWork(state) {
   const weekEffort = {};
   const weekStats = {};
   const contributors = {};
+  const credits = [];
   for (const j of state.projects) { weekEffort[j.id] = zeroPoints(); weekStats[j.id] = zeroPoints(); contributors[j.id] = []; }
   let maintenance = 0;
   const creative = state.projects.filter((j) => j.kind === 'new' || j.kind === 'update');
@@ -84,7 +85,7 @@ export function workSystem(ctx) {
       addInto(weekEffort[id], personEffort(state, p));
       addInto(weekStats[id], pts);
       contributors[id].push({ staffId: p.id, pts });
-      recordProjectWork(state, p, pts);
+      credits.push({ person: p, pts, record: recordProjectWork });
     } else if (t === 'hardProblem' && creative.length) {
       const nov = B.hardProblemNovelty * outputMult(state, p) * staffMods(p).hardProblemNovelty / creative.length;
       for (const j of creative) {
@@ -94,7 +95,7 @@ export function workSystem(ctx) {
     } else if (p.role === 'engineer' && (t === 'maintenance' || t === 'mentor')) {
       const pts = personPoints(state, p);
       maintenance += pts.features + pts.reliability;
-      if (t === 'maintenance') recordMaintenance(state, p, pts);
+      if (t === 'maintenance') credits.push({ person: p, pts, record: recordMaintenance });
     }
   }
 
@@ -128,11 +129,27 @@ export function workSystem(ctx) {
   const statPerk = { features: 1, polish: 1 + perk(state, 'polish'), reliability: 1 + perk(state, 'reliability') + qaBoost, novelty: 1 + perk(state, 'novelty') };
   for (const pts of Object.values(weekStats)) for (const st of STATS) pts[st] *= statPerk[st];
 
-  state.ops.maintenanceCapacity = maintenance;
-  ctx.weekEffort = weekEffort;
-  ctx.weekStats = weekStats;
-  ctx.contributors = contributors;
-  ctx.weekAgentEffort = weekAgentEffort;
+  return { weekEffort, weekStats, contributors, weekAgentEffort, credits, maintenance };
 }
+
+// Hands the week's plan to the projects system through ctx, credits the people who did it, and writes this
+// week's maintenance capacity.
+export function workSystem(ctx) {
+  const { state } = ctx;
+  const { maintenance, credits, ...week } = planWork(state);
+  for (const c of credits) c.record(state, c.person, c.pts);
+  state.ops.maintenanceCapacity = maintenance;
+  Object.assign(ctx, week);
+}
+
+// Points a week each project gains as staffed now, by project id.
+export function projectRates(state) {
+  const speed = state.policies.comprehension_reviews ? B.comprehensionReviewSpeed : 1;
+  const { weekEffort } = planWork(state);
+  return Object.fromEntries(state.projects.map((j) => [j.id, sum(STATS, (st) => weekEffort[j.id][st]) * speed]));
+}
+
+// Whole weeks until a project ships at that many points a week, or null when it isn't moving.
+export const weeksToShip = (j, rate) => (rate > 0 ? Math.max(1, Math.ceil((j.pointsNeeded - j.progress) / rate)) : null);
 
 registerSystem('work', workSystem, 20);
