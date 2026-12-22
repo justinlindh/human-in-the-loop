@@ -211,6 +211,12 @@ function sillRects(L) {
     return { x0: a, x1: b, z0: d - SILL_IN, z1: d };
   });
 }
+// How far it is from a point along a walk path, in metres.
+export function pathLength(from, path) {
+  let n = 0, at = from;
+  for (const q of path ?? []) { n += Math.hypot(q.x - at.x, q.z - at.z); at = q; }
+  return n;
+}
 export function createNav(L, obstacles, cell = 0.35) {
   const nx = Math.ceil(L.W / cell), nz = Math.ceil(L.D / cell);
   const blocked = new Uint8Array(nx * nz);
