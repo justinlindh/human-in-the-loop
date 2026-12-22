@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { CAP } from './changelog-media.mjs';
+import { CAP, namesFile } from './changelog-media.mjs';
 
 const EM_DASH = String.fromCharCode(8212);
 // Below this there is not enough budget left for a run worth having.
@@ -63,7 +63,7 @@ export function parseReply(raw) {
 
 const cleanCaption = (c) => {
   const t = String(c ?? '').replace(new RegExp(EM_DASH, 'g'), ',').replace(/\s+/g, ' ').trim();
-  return t && !/startup/i.test(t) ? t.slice(0, 140) : '';
+  return t && !/startup/i.test(t) && !namesFile(t) ? t.slice(0, 140) : '';
 };
 
 // Applies a verdict to the items: each keeps its passing stills (up to cap) with the model's caption, or
