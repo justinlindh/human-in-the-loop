@@ -35,16 +35,16 @@
 .hitl .nx .nx-mlabel .nx-fig { margin-left: auto; font-size: var(--text-number-s); color: var(--ink); }
 .hitl .nx .nx-rate { color: var(--debt-ink); font-weight: 700; }
 /* The wire: beads sit a step apart, with room for three more between the counted ones and the rest. */
-.hitl .nx .nx-wire { --step: calc(var(--size-bead) + 1px); --run: calc(var(--step) * 12); position: relative; display: block; width: var(--run); height: var(--size-bead); padding: 3px 5px; border-radius: 1em; background: var(--well); box-shadow: var(--sunken); }
-.hitl .nx .nx-wire::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; margin-top: -1px; background: var(--bead-off); }
-.hitl .nx .nx-wire i { --x: calc(var(--run) - var(--step) * (10 - var(--i))); position: absolute; left: 5px; top: 3px; width: var(--size-bead); height: var(--size-bead); border-radius: 50%; background-color: var(--bead-off); transform: translateX(calc(var(--x) + var(--lean, 0px))); transition-property: transform, background-color; transition-duration: 250ms; transition-timing-function: cubic-bezier(.3,1.5,.5,1), step-end; }
-.hitl .nx .nx-wire i[data-spot="on"] { --x: calc(var(--step) * var(--i)); }
-.hitl .nx .nx-wire i[data-spot="half"] { --x: calc((var(--run) - var(--step) * 10) / 2 + var(--step) * var(--i)); }
+.hitl :is(.nx, .nx-bare) .nx-wire { --step: calc(var(--size-bead) + 1px); --run: calc(var(--step) * 12); position: relative; display: block; width: var(--run); height: var(--size-bead); padding: 3px 5px; border-radius: 1em; background: var(--well); box-shadow: var(--sunken); }
+.hitl :is(.nx, .nx-bare) .nx-wire::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; margin-top: -1px; background: var(--bead-off); }
+.hitl :is(.nx, .nx-bare) .nx-wire i { --x: calc(var(--run) - var(--step) * (10 - var(--i))); position: absolute; left: 5px; top: 3px; width: var(--size-bead); height: var(--size-bead); border-radius: 50%; background-color: var(--bead-off); transform: translateX(calc(var(--x) + var(--lean, 0px))); transition-property: transform, background-color; transition-duration: 250ms; transition-timing-function: cubic-bezier(.3,1.5,.5,1), step-end; }
+.hitl :is(.nx, .nx-bare) .nx-wire i[data-spot="on"] { --x: calc(var(--step) * var(--i)); }
+.hitl :is(.nx, .nx-bare) .nx-wire i[data-spot="half"] { --x: calc((var(--run) - var(--step) * 10) / 2 + var(--step) * var(--i)); }
 .hitl .nx .nx-meter.nx-m-brand i[data-spot="on"] { background-color: var(--brand); }
-.hitl .nx .nx-meter.nx-m-know i[data-spot="on"] { background-color: var(--knowhow); }
+.hitl :is(.nx, .nx-bare) .nx-meter.nx-m-know i[data-spot="on"] { background-color: var(--knowhow); }
 .hitl .nx .nx-meter.nx-m-debt i[data-spot="on"] { background-color: var(--debt); }
-.hitl .nx .nx-meter.nx-jump i { transition: none !important; }
-@media (prefers-reduced-motion: reduce) { .hitl .nx .nx-wire i { transition: none !important; } }
+.hitl :is(.nx, .nx-bare) .nx-meter.nx-jump i { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .hitl :is(.nx, .nx-bare) .nx-wire i { transition: none !important; } }
 .hitl .nx .nx-calendar { grid-column: 1 / -1; display: flex; gap: var(--space-5); align-items: center; padding: var(--space-1) var(--space-5) var(--space-2); border-top: 2px solid var(--line); font-size: var(--text-note); font-weight: 700; white-space: nowrap; overflow: hidden; min-height: 2em; }
 .hitl .nx .nx-calendar span::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; background: var(--frame); vertical-align: -1px; }
 .hitl .nx .nx-date-mark.nx-t-money::before { background: var(--debt) !important; }

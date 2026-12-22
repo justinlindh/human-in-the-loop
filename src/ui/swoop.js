@@ -6,12 +6,15 @@ import { toggleClass } from './dom.js';
 const MAX_MS = 12000;
 
 export function createSwoopFade(layer, cardUp = () => false) {
-  let timer = 0;
+  let timer = 0, back = 0;
   const end = (fade) => {
     clearTimeout(timer);
     if (!layer.classList.contains('swooping')) return;
     toggleClass(layer, 'swoop-back', fade);
     layer.classList.remove('swooping');
+    // Only for the fade in: afterwards everything has its own transitions back.
+    clearTimeout(back);
+    if (fade) back = setTimeout(() => layer.classList.remove('swoop-back'), 350);
   };
   addEventListener('hitl:swoop', (e) => {
     if (!e.detail?.active) { end(true); return; }

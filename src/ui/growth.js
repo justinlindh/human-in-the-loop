@@ -29,8 +29,12 @@ export function createGrowth() {
   function add(events, week) {
     const people = new Map();
     const of = (id) => { if (!people.has(id)) people.set(id, { staffId: id, level: null, gains: {}, promoted: null, traits: [], trained: [] }); return people.get(id); };
+    // A training return has its own card: its level, promotion, trait and skill events raise nothing else.
+    const landed = new Set(events.filter((e) => e?.type === 'trainingLanded').map((e) => e.staffId));
     for (const e of events) {
       if (!e?.staffId) continue;
+      if (e.type === 'trainingLanded') note(e.staffId, { week, kind: 'trained', text: trainedText(e) });
+      if (landed.has(e.staffId)) continue;
       const u = bucket(e.staffId);
       const b = of(e.staffId);
       if (e.type === 'levelUp') {
@@ -63,6 +67,15 @@ export function createGrowth() {
   };
 }
 
+// What a training return gave ({ program, stats }), as one line.
+function trainedText(d) {
+  const prog = TRAINING[d.program]?.name;
+  const label = (k) => (k === 'knowledge' ? 'Know-how' : k === 'meaning' ? 'Meaning' : skillName(k));
+  const gains = (d.stats ?? []).map((s) => [label(s.key), Math.round(s.to) - Math.round(s.from)]).filter(([, n]) => n > 0);
+  const text = gains.map(([k, n]) => `${k} +${n}`).join(', ');
+  return `${prog ? `Back from a ${prog.toLowerCase()}` : 'Finished training'}${text ? `: ${text}` : ''}`;
+}
+
 // One saved history entry (p.growth) as a timeline line.
 function historyText(e) {
   const d = e.detail ?? {};
@@ -72,6 +85,7 @@ function historyText(e) {
     case 'trait': return `Earned ${traitInfo(d.traitId).name}`;
     case 'trained': {
       const prog = TRAINING[d.program]?.name;
+      if (d.stats) return trainedText(d);
       if (d.skill) return `Trained ${skillName(d.skill)} +${Math.round(d.gain ?? 0)}${prog ? ` (${prog})` : ''}`;
       return prog ? `Finished a ${prog.toLowerCase()}` : 'Finished training';
     }

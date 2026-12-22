@@ -1,0 +1,157 @@
+// The card that shows what someone brought back from training. The renderer stages the scene and sends the
+// beats (window event hitl:trainingCard, { phase, size, landed, others, more }); this draws the card and its
+// words. A full card stands to the right of the person; a medium one sits beside the screen's middle.
+import { h, fmtMoney, toggleClass } from './dom.js';
+import { icon } from './icons.js';
+import { createMeter } from './next/beads.js';
+import { skillName, seniorityName } from './growth.js';
+import { traitInfo, ANGLE, CATEGORY } from './content.js';
+import { TRAINING } from '../data/training.js';
+
+const CLOSE_MS = 200, SKIP_HOLD_MS = 1500;
+const MAX_MS = 25000;   // a scene whose close never arrives still takes its card away
+
+export const statName = (k) => (k === 'knowledge' ? 'Know-how' : k === 'meaning' ? 'Meaning' : skillName(k));
+const gain = (s) => Math.round(s.to) - Math.round(s.from);
+
+export function headNote(e) {
+  const what = (TRAINING[e.program]?.name ?? 'training').toLowerCase();
+  return e.first ? `Back from the company's first ${what}` : `Back from the ${what}`;
+}
+
+// What it means, in one line or two: the level, the promotion and the pay when they changed.
+export function meansLines(e, name) {
+  const first = name.split(' ')[0];
+  const lines = [];
+  if (e.legend) lines.push(`${first} is a legend now.`);
+  if (e.promoted) lines.push(`Promoted to ${seniorityName(e.promoted)}.`);
+  if (e.level && e.level.to > e.level.from) lines.push(`Level ${e.level.from} \u203a ${e.level.to}`);
+  if (e.salary && e.salary.to !== e.salary.from) lines.push(`Pay ${fmtMoney(e.salary.from)} \u203a ${fmtMoney(e.salary.to)} a week`);
+  if (lines.length) return lines;
+  const best = [...(e.stats ?? [])].sort((a, b) => gain(b) - gain(a))[0];
+  return [best && gain(best) > 0 ? `${first} is better at ${statName(best.key)}.` : `${first} is back. Not much stuck this time.`];
+}
+
+export function breakthroughLine(b) {
+  if (!b) return null;
+  return b.traitId ? `Breakthrough: ${traitInfo(b.traitId).name}` : `Breakthrough in ${statName(b.skill)}: +${Math.round(b.gain)}`;
+}
+
+export function ideaLine(idea) {
+  if (!idea) return null;
+  return `Came back with an idea: ${ANGLE[idea.angle]?.name ?? idea.angle} ${CATEGORY[idea.category]?.name ?? idea.category}`;
+}
+
+export function otherLine(e, name) {
+  const gains = (e.stats ?? []).filter((s) => gain(s) > 0).map((s) => `${statName(s.key)} +${gain(s)}`);
+  return `${name}: ${gains.join(', ') || 'no change this time'}`;
+}
+
+export function createTrainingCard(layer, { getState, win = window } = {}) {
+  let cur = null;
+
+  const nameOf = (id) => getState()?.staff?.find((p) => p.id === id)?.name ?? 'Someone';
+  const emit = (name, detail) => win.dispatchEvent(new CustomEvent(name, { detail }));
+  const still = () => !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  function open(d) {
+    remove();
+    const e = d.landed;
+    if (!e) return;
+    const name = nameOf(e.staffId);
+    const rows = (e.stats ?? []).map((s) => {
+      const meter = createMeter('know', statName(s.key));
+      meter.set(s.from, { jump: true });
+      const now = h('span.trc-now', { text: String(Math.round(s.from)) });
+      const el = h('div.trc-row', null,
+        h('div.trc-top', null, h('span.trc-name', { text: statName(s.key) }),
+          h('span.trc-was', { text: String(Math.round(s.from)) }), h('span.trc-arrow', { text: '\u203a' }), now,
+          h('span.trc-up', { text: `+${gain(s)}` })),
+        meter.el);
+      return { el, meter, now, s, lit: false };
+    });
+    const extra = (cls, iconName, text) => (text ? h(`div.trc-extra.${cls}`, null, icon(iconName, { size: 18 }), h('span', { text })) : null);
+    const breakthrough = extra('trc-break', 'idea', breakthroughLine(e.breakthrough));
+    const idea = extra('trc-idea', 'idea', ideaLine(e.idea));
+    const others = (d.others?.length || d.more) ? h('div.trc-others', null,
+      ...(d.others ?? []).map((o) => h('div', { text: otherLine(o, nameOf(o.staffId)) })),
+      d.more ? h('div', { text: `and ${d.more} more` }) : null) : null;
+    const means = h('div.trc-means', null, ...meansLines(e, name).map((t) => h('div', { text: t })));
+    const card = h('div.trc-card', { role: 'status', 'aria-live': 'polite', dataset: { occludes: '' } },
+      h('div.trc-head', null, h('b', { text: name }), h('span', { text: headNote(e) })),
+      h('div.trc-body', null, ...rows.map((r) => r.el), breakthrough, idea, others, means));
+    // nx-bare carries the kit's tokens and bead styles to a card outside the new screen.
+    const el = h(`div.nx-bare.trc.trc-${d.size === 'full' ? 'full' : 'medium'}`, null, card);
+    layer.append(el);
+    cur = { el, card, rows, breakthrough, idea, others, means, raf: 0, timer: win.setTimeout(close, MAX_MS), closing: 0 };
+  }
+
+  function lit(r, jump) {
+    if (r.lit) return;
+    r.lit = true;
+    r.el.classList.add('trc-lit');
+    const count = Math.abs(Math.round(r.s.to / 10) - Math.round(r.s.from / 10));
+    const quiet = jump || still();
+    r.meter.set(r.s.to, { jump: quiet });
+    if (!quiet && count) emit('hitl:beads', { count, together: false });
+  }
+
+  // Copies each counting number onto its row; the gain badge lands as the number arrives.
+  function frame(t = win.performance.now()) {
+    if (!cur) return;
+    let moving = false;
+    for (const r of cur.rows) {
+      if (!r.lit || r.done) continue;
+      r.meter.tick(t);
+      const v = r.meter.value.textContent;
+      if (r.now.textContent !== v) r.now.textContent = v;
+      if (v === String(Math.round(r.s.to))) { r.done = true; r.el.classList.add('trc-done'); } else moving = true;
+    }
+    cur.raf = moving ? win.requestAnimationFrame(frame) : 0;
+  }
+
+  function light(rows, jump) {
+    for (const r of rows) lit(r, jump);
+    if (!cur.raf) frame();
+  }
+
+  const reveal = (el) => toggleClass(el, 'trc-lit', true);
+
+  function skip() {
+    if (!cur) return;
+    light(cur.rows, true);
+    for (const el of [cur.breakthrough, cur.idea, cur.others, cur.means]) if (el) reveal(el);
+    win.clearTimeout(cur.timer);
+    cur.timer = win.setTimeout(close, SKIP_HOLD_MS);
+  }
+
+  function close() {
+    if (!cur || cur.closing) return;
+    const c = cur;
+    win.clearTimeout(c.timer);
+    c.card.classList.add('trc-out');
+    c.closing = win.setTimeout(() => { if (cur === c) cur = null; c.el.remove(); }, CLOSE_MS);
+  }
+
+  function remove() {
+    if (!cur) return;
+    win.clearTimeout(cur.timer);
+    win.clearTimeout(cur.closing);
+    win.cancelAnimationFrame(cur.raf);
+    cur.el.remove();
+    cur = null;
+  }
+
+  win.addEventListener('hitl:trainingCard', (ev) => {
+    const d = ev.detail ?? {};
+    if (d.phase === 'open') { open(d); return; }
+    if (!cur) return;
+    if (d.phase === 'stat') light(d.all ? cur.rows : cur.rows.slice(d.i, d.i + 1), false);
+    else if (d.phase === 'skip') skip();
+    else if (d.phase === 'close') close();
+    else if (d.phase === 'means') reveal(cur.means);
+    else if (cur[d.phase]) reveal(cur[d.phase]);
+  });
+
+  return { get open() { return !!cur; }, clear: remove };
+}
