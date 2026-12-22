@@ -54,7 +54,7 @@ heavy_pids() {
     [[ "$found" == *" $ppid "* ]] || echo "$p"
   done
 }
-age() { local s="$1"; if [ "$s" -ge 3600 ]; then echo "$((s / 3600))h$((s % 3600 / 60))m"; elif [ "$s" -ge 60 ]; then echo "$((s / 60))m$((s % 60))s"; else echo "${s}s"; fi; }
+age() { local s="${1:-0}"; if [ "$s" -ge 3600 ]; then echo "$((s / 3600))h$((s % 3600 / 60))m"; elif [ "$s" -ge 60 ]; then echo "$((s / 60))m$((s % 60))s"; else echo "${s}s"; fi; }
 # describe <pid>: the checkout it runs in and its command.
 describe() {
   local args cmd="" i=2 cwd
@@ -133,7 +133,9 @@ trap '[ -z "$mine" ] || rm -f "$mine"' EXIT
 exec 9>"$dir/queue.lock"
 flock 9
 mine="$dir/queue/$class.$(date +%s%N).$$"
-exec 7>"$mine"; flock -n 7
+# A blocking lock: --status may be holding the new file for the instant it takes to look at it.
+take_place() { exec 7>"$mine"; flock 7; }
+take_place
 flock -u 9
 
 # Under queue.lock: sets head to the ticket whose turn it is, and ordinary_waiting.
@@ -155,7 +157,11 @@ read_line() {
 
 t0=$(date +%s); said=0; got=""
 while :; do
+  # The queue's files can be removed under a waiter: reopen the lock, and take the same place again.
+  mkdir -p "$dir/queue"
+  exec 9>"$dir/queue.lock"
   flock 9
+  [ -e "$mine" ] || { take_place; echo "heavy: its place in line was removed; took it again"; }
   read_line
   if [ "$head" = "$mine" ]; then
     for i in $(seq 1 "$slots"); do
