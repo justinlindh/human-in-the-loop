@@ -48,7 +48,7 @@ const WALK_CLEAR = { clear: 0.35, soft: true };
 const BESIDE_DRIFT = 0.3;      // per metre moved, how much nearness to the item a moved use spot gives up
 const CELEBRATE_ROOM = 0.25;   // clear floor around someone who stops to celebrate
 const CELEBRATE_APART = 0.5;   // and nobody else nearer than this
-const GLIDE_M = 0.8;           // further than this from their spot (beyond a seat's last step), people walk to it
+const GLIDE_M = CHAIR_BACK_MAX_M + 0.1; // further than this from their spot (beyond a seat's last step), people walk to it
 const REWALK_S = 3;            // seconds between tries for someone left short of a spot they can't reach
 const DOOR_SPREAD = 0.45;      // how far apart people leaving by the door head for
 // Facial expressions for events (faceEvent): seconds each holds, and who sees a firing.
