@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { glMode, glArgs, rendererMatches, SOFTWARE_GL_ARGS, GPU_GL_ARGS } from './gl.js';
+import { glMode, glArgs, holdIgpu, rendererMatches, SOFTWARE_GL_ARGS, GPU_GL_ARGS } from './gl.js';
 
 const cases = [
   ['defaults to the GPU', () => assert.equal(glMode({ argv: [], env: {} }), 'gpu')],
@@ -22,7 +22,40 @@ const cases = [
   ['llvmpipe does not satisfy the GPU', () => assert.ok(!rendererMatches('gpu', 'llvmpipe (LLVM 19.1.7, 256 bits)'))],
   ['no WebGL2 does not satisfy the GPU', () => { assert.ok(!rendererMatches('gpu', null)); assert.ok(!rendererMatches('gpu', '')); }],
   ['software accepts any renderer', () => assert.ok(rendererMatches('software', 'SwiftShader'))],
+  ['the built-in graphics is AMD or Intel, never software or NVIDIA', () => {
+    assert.ok(rendererMatches('igpu', 'ANGLE (AMD, AMD Ryzen 9 (radeonsi raphael_mendocino ACO), OpenGL ES 3.2)'));
+    assert.ok(rendererMatches('igpu', 'ANGLE (Intel, Mesa Intel(R) UHD Graphics, OpenGL ES 3.2)'));
+    assert.ok(!rendererMatches('igpu', 'ANGLE (NVIDIA, Vulkan 1.4 (NVIDIA GeForce RTX 5090), NVIDIA)'));
+    assert.ok(!rendererMatches('igpu', 'llvmpipe (LLVM 19.1.7, 256 bits), AMD'));
+    assert.ok(!rendererMatches('igpu', null));
+  }],
 ];
+// The built-in graphics guard, against a made-up busy figure in a temporary lock directory.
+const igpuDir = mkdtempSync(join(tmpdir(), 'hitl-igpu-'));
+const busyFile = join(igpuDir, 'busy');
+const free = () => spawnSync('flock', ['-n', join(igpuDir, 'igpu.lock'), 'true']).status === 0;
+const settled = async (want) => { for (let i = 0; i < 100 && free() !== want; i++) await new Promise((ok) => setTimeout(ok, 50)); return free(); };
+writeFileSync(busyFile, '4\n');
+const first = await holdIgpu({ dir: igpuDir, busyFile });
+const heldWhileUp = !free();
+let secondIn = false;
+const said = [];
+const second = holdIgpu({ dir: igpuDir, busyFile, say: (l) => said.push(l) }).then((r) => { secondIn = true; return r; });
+await new Promise((ok) => setTimeout(ok, 1500));
+const secondWaited = !secondIn && said.some((l) => l.includes('waiting'));
+first();
+(await second)();
+const freedAfter = await settled(true);
+writeFileSync(busyFile, '88\n');
+const refused = await holdIgpu({ dir: igpuDir, busyFile }).then((r) => { r(); return ''; }, (e) => e.message);
+const freedOnRefusal = await settled(true);
+rmSync(igpuDir, { recursive: true, force: true });
+cases.push(
+  ['a built-in graphics run holds the lock', () => assert.ok(heldWhileUp)],
+  ['a second run waits for the first and says so', () => assert.ok(secondWaited && secondIn)],
+  ['releasing frees the lock', () => assert.ok(freedAfter)],
+  ['a chip busy with something else refuses the run and frees the lock', () => { assert.match(refused, /88% busy/); assert.ok(freedOnRefusal); }],
+);
 // holdRenderLock, end to end: a probe script takes the lock for a mode and reports which lock
 // files are busy while it runs (a lock this process holds reads as busy to a separate flock).
 const lib = fileURLToPath(new URL('./gl.js', import.meta.url));
