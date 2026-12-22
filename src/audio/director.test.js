@@ -284,10 +284,17 @@ describe('audio director', () => {
     expect(createDirector().events([{ type: 'incentive', reward: 'music_night', genre: 'yodel' }], s, 1).some((c) => c.op === 'dance')).toBe(true);
   });
 
+  it('sounds the office stinger as the new office lands, not when the move is bought', () => {
+    const d = createDirector();
+    expect(d.events([{ type: 'officeUpgrade' }], state(), 1).filter((c) => c.op === 'play')).toEqual([]);
+    const [sting] = d.officeLanded(3.7);
+    expect(sting).toMatchObject({ cue: 'stinger.office', at: 3.7, duck: 'stinger' });
+  });
+
   it('ducks the music under every stinger for the buffer, not a fixed time', () => {
     const d = createDirector();
     const s = state({ products: [{ id: 'p1', version: 1 }] });
-    const evs = [{ type: 'launch', productId: 'p1' }, { type: 'era', era: 'agents' }, { type: 'officeUpgrade' }, { type: 'award' }];
+    const evs = [{ type: 'launch', productId: 'p1' }, { type: 'era', era: 'agents' }, { type: 'award' }];
     for (const [i, e] of evs.entries()) {
       const cmds = d.events([e], s, 100 + i * 10);
       const sting = cmds.find((c) => c.op === 'play' && (c.cue.startsWith('stinger.') || c.cue === 'sfx.award'));

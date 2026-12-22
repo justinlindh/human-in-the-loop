@@ -141,6 +141,9 @@ export const TRAINING = {
 // picks the bell, and an era not listed in DEAL_CUES (Classic, the ChatGBT moment) rings the handbell. All of
 // them share one clock: at most one deal sound per DEAL_GAP_S seconds, whichever cue it is.
 export const DEAL_BOX = 'sfx.deal_box';
+// The longest a new office takes from its sim event to landing (a camera swoop on its way there holds it
+// back). A sting that waits for the others (AFTER_STINGERS) allows for it.
+export const OFFICE_LANDING_MAX_S = 3;
 export const DEAL_GAP_S = 30;
 export const DEAL_CUES = {
   preinternet: 'sfx.deal_bell_preinternet',
@@ -225,7 +228,8 @@ export const ON_EVENT = {
   traitEarned: 'sfx.trait',
   skillTrained: 'sfx.trait',
   award: 'sfx.award',
-  officeUpgrade: 'stinger.office',
+  // Silent here: the office stinger sounds as the new office lands (hitl:officeLanded from the renderer).
+  officeUpgrade: null,
   gameOver: (e, s) => (s?.gameOver?.won ? 'stinger.win' : 'stinger.gameover'),
   era: (e) => ERA_SOUNDS[e.eraId ?? e.era]?.stinger ?? 'stinger.era',
   unlock: 'ui.unlock',
