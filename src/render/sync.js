@@ -1750,7 +1750,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Perk visits (coffee, nap pod, couch, arcade, shelves, tables) replace plain wandering.
   // No new visits start while a standup or a music night holds the floor.
   const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance, low });
-  const pets = createPets({ office, recs, emote, parent: group, getProps, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut() });
+  const pets = createPets({ office, recs, emote, parent: group, getProps, loose, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut() });
   const robot = createRobot({ office, recs, emote, parent: group, walkTo, restingPets: () => pets.resting(), inView: (q) => moments.inView(q, { body: true, walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
   robotOut = () => robot.blocker();
   const momentCam = createMomentCamera(rig);

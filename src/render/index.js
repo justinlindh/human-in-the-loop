@@ -133,8 +133,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   labelLayer.name = 'labels';
   scene.add(labelLayer);
   const floating = createLabels(labelLayer);
-  const fx = createFx({ scene, overlayEl: labelsEl });
   const loose = createLoose({ parent: scene, getOffice: () => office, low: () => q === 'low' });
+  const fx = createFx({ scene, overlayEl: labelsEl, loose });
   const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
   const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);
   let ready = false;

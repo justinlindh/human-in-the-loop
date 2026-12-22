@@ -9,9 +9,12 @@ const MAX_CONFETTI = 6;
 const PIECES = 70;
 const CONFETTI_COLORS = [P.role_engineer, P.role_designer, P.role_marketer, P.role_support, P.role_sales, P.gold, P.paper, P.screen_cyan];
 const GRAVITY = -5.5;
+const LIE_S = 24, FADE_S = 1;   // how long confetti lasts once it can land, and its shrink at the end
+const BIGGER = 1.5;             // confetti that lies flat is seen at a slant, so its pieces are larger
 
 // Effects that are not tied to one character: confetti, the incident alarm, item placement cues.
-export function createFx({ scene, overlayEl }) {
+// loose: what is under a falling thing (loose.js).
+export function createFx({ scene, overlayEl, loose = null }) {
   const group = new THREE.Group();
   group.name = 'fx';
   scene.add(group);
@@ -30,14 +33,43 @@ export function createFx({ scene, overlayEl }) {
     mesh.visible = false;
     for (let i = 0; i < PIECES; i++) mesh.setColorAt(i, colors[i % colors.length]);
     group.add(mesh);
-    return { mesh, t: 0, life: 0, p: new Float32Array(PIECES * 3), v: new Float32Array(PIECES * 3), r: new Float32Array(PIECES * 3), active: false };
+    return { mesh, t: 0, life: 0, p: new Float32Array(PIECES * 3), v: new Float32Array(PIECES * 3), r: new Float32Array(PIECES * 3), rest: new Uint8Array(PIECES), down: 0, room: null, active: false };
+  }
+
+  // Paper falls slowly, swaying, and lies flat on the first thing under it: a desk, a sofa, the floor.
+  function flutter(s, dt, size) {
+    for (let i = 0; i < PIECES; i++) {
+      const j = i * 3, p = s.p, v = s.v;
+      if (!s.rest[i]) {
+        const sway = Math.sin(s.t * (4 + (s.r[j] % 3)) + i * 1.7), way = i * 2.4;
+        v[j + 1] += GRAVITY * dt;
+        if (v[j + 1] < 0) v[j + 1] += (Math.max(v[j + 1], -0.8 - 0.35 * Math.abs(sway)) - v[j + 1]) * Math.min(1, dt * 7);
+        v[j] *= 1 - dt * 1.6; v[j + 2] *= 1 - dt * 1.6;
+        const drift = v[j + 1] < 0 ? 0.55 * sway : 0, was = p[j + 1];
+        p[j] += (v[j] + drift * Math.cos(way)) * dt; p[j + 1] += v[j + 1] * dt; p[j + 2] += (v[j + 2] + drift * Math.sin(way)) * dt;
+        // A hair apart, so pieces that land on each other don't flicker. Past the open edge there is nothing to land on.
+        const top = loose.heightAt(p[j], p[j + 2]), flat = 0.012 + (i % 7) * 0.0012;
+        const at = top === null ? -3 : was >= top + flat ? top + flat : flat;
+        if (v[j + 1] < 0 && p[j + 1] <= at) { p[j + 1] = at; s.rest[i] = 1; s.down++; }
+        dummy.rotation.set(s.r[j] + s.t * s.r[j + 2] * (v[j + 1] > 0 ? 1 : 0.45), s.r[j + 1] + s.t * 2, sway * 0.6);
+      }
+      if (s.rest[i]) dummy.rotation.set(-Math.PI / 2, 0, s.r[j]);
+      dummy.position.set(p[j], p[j + 1], p[j + 2]);
+      dummy.scale.setScalar(size * BIGGER);
+      dummy.updateMatrix();
+      s.mesh.setMatrixAt(i, dummy.matrix);
+    }
+    s.mesh.instanceMatrix.needsUpdate = true;
   }
 
   function confetti(x, y, z, { spread = 1, power = 1 } = {}) {
     let s = systems.find((q) => !q.active);
     if (!s && systems.length < MAX_CONFETTI) { s = makeSystem(); systems.push(s); }
     if (!s) s = systems.reduce((a, b) => (a.t > b.t ? a : b));
-    s.active = true; s.t = 0; s.life = 2.6;
+    // With somewhere to land it lies about a while; on Low it vanishes as it reaches the floor.
+    s.room = loose?.ready() ? loose.room : null;
+    s.active = true; s.t = 0; s.life = s.room ? LIE_S : 2.6;
+    s.rest.fill(0); s.down = 0;
     s.mesh.visible = true;
     for (let i = 0; i < PIECES; i++) {
       const a = spray() * Math.PI * 2, r = spray() * 0.25 * spread;
@@ -55,7 +87,12 @@ export function createFx({ scene, overlayEl }) {
       if (!s.active) continue;
       s.t += dt;
       const k = s.t / s.life;
-      if (k >= 1) { s.active = false; s.mesh.visible = false; continue; }
+      if (k >= 1 || (s.room && s.room !== loose.room)) { s.active = false; s.mesh.visible = false; continue; }
+      if (s.room) {
+        const left = s.life - s.t;
+        if (s.down < PIECES || left < FADE_S) flutter(s, dt, Math.max(0.001, Math.min(1, left / FADE_S)));
+        continue;
+      }
       for (let i = 0; i < PIECES; i++) {
         const j = i * 3;
         s.v[j + 1] += GRAVITY * dt;

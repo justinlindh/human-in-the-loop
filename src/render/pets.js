@@ -112,7 +112,7 @@ function buildPet(species, look) {
 // pet looks for passers.
 const PET_GREET = { petCooldownS: 18, minM: 0.56, maxM: 1.05, roomM: 0.7, staffCooldownS: 25, scanS: 0.15 };
 
-export function createPets({ office, recs, emote: staffEmote, parent, getProps = () => null, resumeWalk, low = () => false, gone = () => {}, robotAt = () => null }) {
+export function createPets({ office, recs, emote: staffEmote, parent, getProps = () => null, loose = null, resumeWalk, low = () => false, gone = () => {}, robotAt = () => null }) {
   const pets = new Map();       // pet id -> rec
   const pens = [];
   const staffCooldown = new Map();
@@ -397,7 +397,13 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
     g.neck.rotation.z = r.pose === 'sit' && r.species === 'dog' ? Math.sin(t * 0.9) * 0.18 : 0;
   }
 
+  // A mug and a pen go off the open side of the desk, which is `out` from the cat. On Low, just a pen.
   function knockPen(p) {
+    const go = (turn, speed, up) => ({ vel: [Math.cos(p.out + turn) * speed, up, Math.sin(p.out + turn) * speed] });
+    if (loose?.toss('mug', [p.x, p.y + 0.09, p.z], { ...go(rnd(-0.25, 0.25), 1.9, 1.1), spin: [Math.sin(p.out) * 6, 0, -Math.cos(p.out) * 6], turn: [0, 0, 0] })) {
+      loose.toss('pen', [p.x, p.y + 0.18, p.z], go(rnd(0.3, 0.6), 1.7, 1.6));
+      return;
+    }
     const m = new THREE.Mesh(penGeo, mat('marker_orange'));
     m.castShadow = true;
     m.position.set(p.x, p.y + 0.02, p.z);
@@ -482,7 +488,7 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
         arrive(r);
         if (r.knockT > 0 && (r.knockT -= dt) <= 0 && r.mode === 'knock' && r.perch && r.y > 0.3) {
           const p = r.perch;
-          knockPen({ x: p.x + (p.fx - p.x) * 0.25, y: p.y, z: p.z + (p.fz - p.z) * 0.25 });
+          knockPen({ x: p.x + (p.fx - p.x) * 0.25, y: p.y, z: p.z + (p.fz - p.z) * 0.25, out: Math.atan2(p.fz - p.z, p.fx - p.x) });
           petEmote(r, 'sparkle', 1.2);
         }
         if (r.t <= 0) leave(r);

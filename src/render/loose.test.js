@@ -31,8 +31,9 @@ describe('loose things', () => {
     expect(area).toBeCloseTo(1.2 * 0.6, 1);
   });
 
-  it('come to rest on the desk they are dropped on, and on the floor beside it', () => {
-    const { loose } = room();
+  it('come to rest on the desk they are dropped on, even one drawn in a batch, and on the floor beside it', () => {
+    const { loose, office } = room();
+    office.placed.get('p1').obj.children.forEach((m) => { m.visible = false; });
     loose.toss('mug', [2, 1, 0]);
     loose.toss('mug', [-2, 1, 0]);
     run(loose, 5);
@@ -66,6 +67,21 @@ describe('loose things', () => {
     office.current = { L: { W: 14, D: 10 } };
     loose.update(DT);
     expect(loose.live).toHaveLength(0);
+  });
+
+  it('jump off the desks once, when a new office lands', () => {
+    const { loose, office } = room();
+    office.current.dropFrom = 5;
+    loose.update(DT);
+    expect(loose.live).toHaveLength(0);
+    expect(loose.toss('mug', [0, 1, 0])).toBe(false);
+    office.current.landed = true;
+    loose.update(DT);
+    const n = loose.live.length;
+    expect(n).toBeGreaterThan(3);
+    expect(loose.live.every((p) => p.body.v.y > 1)).toBe(true);
+    loose.update(DT);
+    expect(loose.live).toHaveLength(n);
   });
 
   it('never number more than their kind allows', () => {

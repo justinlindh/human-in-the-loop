@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createPhysics } from './physics.js';
 import { mat } from './materials.js';
 import { roundedBox } from './prims.js';
-import { draw } from './rand.js';
+import { draw, shuffled } from './rand.js';
 
 // Loose things in the office: bits flying off a smashed printer, a mug knocked off a desk, paper
 // thrown up by a landing. They fall, scatter, settle on whatever is under them and lie there a while.
@@ -17,10 +18,17 @@ const TOP = 2.2;                 // nothing above this is collided with
 const LIE_S = 30, FADE_S = 0.8;  // how long a piece lies about, and its shrink at the end
 const MAP_CELL = 0.1;
 const WALL_H = 3, WALL_T = 0.4;
+// What jumps when a new office lands: from how many desks, how many sheets each, and how fast (m/s).
+const THUMP = { desks: 12, sheets: 5, paper: 13, folder: 7.5, heavy: 4.6, out: 1.6, paperOut: 9 };
+const DESK_Y = [0.4, 0.95], DESK_M2 = 0.15;   // the heights a desktop can be, and its least area
 
 const rnd = () => draw('loose');
 const spread = (k) => (rnd() - 0.5) * k;
 
+const mugShape = () => mergeGeometries([
+  new THREE.CylinderGeometry(0.055, 0.047, 0.13, 14, 1, true), new THREE.CylinderGeometry(0.047, 0.047, 0.012, 14).translate(0, -0.059, 0),
+  new THREE.CylinderGeometry(0.049, 0.049, 0.004, 14).translate(0, 0.03, 0), new THREE.TorusGeometry(0.034, 0.01, 6, 10).translate(0.066, 0, 0),
+]);
 // A splinter of glass: a flat triangle with a little thickness.
 function glassShard() {
   const s = new THREE.Shape([[-0.08, -0.055], [0.08, -0.03], [0.01, 0.055]].map(([x, y]) => new THREE.Vector2(x, y)));
@@ -30,9 +38,11 @@ function glassShard() {
 // Pieces are drawn larger than life, so they read from the usual height of the camera.
 // Each kind is one instanced draw. max: how many lie about at once, the oldest going first.
 const KINDS = {
-  mug: { max: 16, half: [0.034, 0.042, 0.034], mass: 0.35, bounce: 0.35, make: () => new THREE.CylinderGeometry(0.034, 0.028, 0.084, 14), mat: 'mug' },
-  pen: { max: 24, half: [0.008, 0.008, 0.075], mass: 0.05, bounce: 0.45, friction: 0.35, make: () => new THREE.CylinderGeometry(0.009, 0.009, 0.15, 6).rotateX(Math.PI / 2), mat: 'marker_orange' },
-  sheet: { max: 48, half: [0.12, 0.002, 0.17], mass: 0.02, bounce: 0.05, friction: 0.6, drag: 4.5, make: () => new THREE.BoxGeometry(0.24, 0.004, 0.34), mat: 'paper_sheet' },
+  mug: { max: 16, half: [0.055, 0.065, 0.055], mass: 0.35, bounce: 0.35, make: mugShape, mat: 'marker_blue' },
+  pen: { max: 24, half: [0.014, 0.014, 0.11], mass: 0.05, bounce: 0.45, friction: 0.35, make: () => new THREE.CylinderGeometry(0.014, 0.014, 0.22, 6).rotateX(Math.PI / 2), mat: 'marker_orange' },
+  folder: { max: 24, half: [0.14, 0.008, 0.19], mass: 0.1, bounce: 0.1, friction: 0.6, drag: 1.4, make: () => roundedBox(0.28, 0.016, 0.38, 0.006), mat: 'fabric_mustard' },
+  binder: { max: 24, half: [0.14, 0.02, 0.18], mass: 0.3, bounce: 0.15, friction: 0.6, drag: 0.4, make: () => roundedBox(0.28, 0.04, 0.36, 0.012), mat: 'fabric_teal' },
+  sheet: { max: 64, half: [0.12, 0.002, 0.17], mass: 0.02, bounce: 0.05, friction: 0.6, drag: 4.5, make: () => new THREE.BoxGeometry(0.24, 0.004, 0.34), mat: 'paper_sheet' },
   shard: { max: 32, half: [0.1, 0.014, 0.07], mass: 0.12, bounce: 0.35, make: () => roundedBox(0.2, 0.028, 0.14, 0.01), mat: 'plastic_charcoal' },
   chunk: { max: 24, half: [0.095, 0.055, 0.075], mass: 0.3, bounce: 0.25, make: () => roundedBox(0.19, 0.11, 0.15, 0.018), mat: 'glass_frame' },
   glint: { max: 24, half: [0.08, 0.008, 0.055], mass: 0.05, bounce: 0.3, make: glassShard, mat: '#c4ecff' },
@@ -48,8 +58,9 @@ export function columnBoxes(obj, { cell = CELL, top = TOP } = {}) {
   const nx = Math.max(1, Math.ceil((box.max.x - box.min.x) / cell)), nz = Math.max(1, Math.ceil((box.max.z - box.min.z) / cell));
   const H = new Float32Array(nx * nz), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   const col = (v, from, n) => Math.min(n - 1, Math.max(0, Math.floor((v - from) / cell)));
+  // Hidden meshes count: the office draws furniture in batches and hides the originals.
   obj.traverse((o) => {
-    if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position || o.isSkinnedMesh) return;
+    if (!o.isMesh || !o.geometry?.attributes?.position || o.isSkinnedMesh) return;
     const p = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : p.count;
     for (let t = 0; t + 2 < n; t += 3) {
       [a, b, c].forEach((v, i) => v.fromBufferAttribute(p, ix ? ix.getX(t + i) : t + i).applyMatrix4(o.matrixWorld));
@@ -93,7 +104,7 @@ export function createLoose({ parent, getOffice, low = () => false }) {
   parent.add(group);
   const world = createPhysics(), live = [], meshes = new Map(), m4 = new THREE.Matrix4(), size = new THREE.Vector3();
   const shapes = new Map();        // item, level and turn -> its boxes about its own origin
-  let map = null, solid = [], seen = null, rev = -1, moved = false;
+  let map = null, solid = [], seen = null, rev = -1, moved = false, hit = null;
 
   function boxesOf(e) {
     const key = `${e.itemId}|${e.level}|${e.rot}`, at = e.obj.position;
@@ -110,7 +121,11 @@ export function createLoose({ parent, getOffice, low = () => false }) {
     if (cur === seen && office.navVersion === rev) return true;
     seen = cur; rev = office.navVersion;
     const W = cur.L.W / 2, D = cur.L.D / 2, nx = Math.ceil(cur.L.W / MAP_CELL), nz = Math.ceil(cur.L.D / MAP_CELL), H = new Float32Array(nx * nz);
+    // As it stands at rest: an office that has just landed is still squashed a little.
+    const { root } = cur, squash = root?.scale.clone(), y = root?.position.y;
+    if (root) { root.scale.setScalar(1); root.position.y = 0; }
     solid = [...office.placed.values()].flatMap(boxesOf);
+    if (root) { root.scale.copy(squash); root.position.y = y; }
     const cell = (v, n) => Math.min(n - 1, Math.max(0, Math.floor(v / MAP_CELL)));
     for (const b of solid) {
       const x1 = cell(b.max.x + W, nx), z1 = cell(b.max.z + D, nz);
@@ -159,6 +174,19 @@ export function createLoose({ parent, getOffice, low = () => false }) {
     }
   }
 
+  // A new office hits the ground: whatever lies on its desks jumps.
+  function thump() {
+    if (!ready()) return;
+    const area = (b) => (b.max.x - b.min.x) * (b.max.z - b.min.z);
+    const tops = [...getOffice().placed.values()].map((e) => boxesOf(e).filter((b) => b.max.y > DESK_Y[0] && b.max.y < DESK_Y[1]).sort((a, b) => area(b) - area(a))[0]).filter((b) => b && area(b) > DESK_M2);
+    shuffled(tops, 'loose').slice(0, THUMP.desks).forEach((b, i) => {
+      const jump = (kind, up, out) => toss(kind, [b.min.x + (0.15 + rnd() * 0.7) * (b.max.x - b.min.x), b.max.y + 0.08, b.min.z + (0.15 + rnd() * 0.7) * (b.max.z - b.min.z)], { vel: [spread(out), up * (0.75 + rnd() * 0.5), spread(out)], turn: [spread(0.6), rnd() * 6, spread(0.6)], spin: [spread(9), spread(5), spread(9)] });
+      for (let n = 0; n < THUMP.sheets; n++) jump('sheet', THUMP.paper, THUMP.paperOut);
+      jump(i % 2 ? 'folder' : 'binder', i % 2 ? THUMP.folder : THUMP.heavy, THUMP.out * 2);
+      jump(i % 2 ? 'mug' : 'pen', THUMP.heavy, THUMP.out);
+    });
+  }
+
   function paint() {
     const n = new Map();
     for (const p of live) {
@@ -170,8 +198,9 @@ export function createLoose({ parent, getOffice, low = () => false }) {
   }
 
   function update(dt) {
-    if (!live.length && !moved) return;
     const cur = getOffice()?.current;
+    if (cur?.dropFrom && cur.landed && cur !== hit) { hit = cur; thump(); }
+    if (!live.length && !moved) return;
     // Another office, or a switch to Low: nothing that was lying about comes along.
     if (!cur || low() || cur !== seen) while (live.length) drop(live[0]);
     else if (live.length && dt > 0) {
@@ -186,5 +215,10 @@ export function createLoose({ parent, getOffice, low = () => false }) {
     moved = false;
   }
 
-  return { ready, toss, burst, update, heightAt, world, live, group, get solid() { return solid; } };
+  return {
+    ready, toss, burst, update, heightAt, world, live, group,
+    get solid() { return solid; },
+    // The office things can lie in now: it changes with a move, and there is none on Low.
+    get room() { return low() ? null : getOffice()?.current ?? null; },
+  };
 }
