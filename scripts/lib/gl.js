@@ -4,11 +4,11 @@
 // (the golden images), for machines without a GPU (the GitHub runners set HITL_GL=software), and
 // for runs that stand in for a weak device. A run that asked for the GPU and got software GL fails
 // instead of quietly taking minutes of CPU.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
-import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isSoftwareRenderer } from '../../src/quality.js';
 import { logTiming } from './timing.js';
 import { trackRun } from './timing.js';
@@ -44,6 +44,45 @@ export function findIgpu(sys = '/sys/class/drm') {
 export function glArgs(mode) {
   if (mode === 'igpu') return ['--use-angle=gl-egl', '--use-gl=angle', '--ignore-gpu-blocklist', '--enable-gpu', `--render-node-override=${findIgpu().node}`];
   return mode === 'software' ? SOFTWARE_GL_ARGS : GPU_GL_ARGS;
+}
+
+// Two runs on the built-in chip spoil each other's timings, so each holds igpu.lock while its browser
+// is up, waiting for the one before. A tool that draws there without this lock shows up as the chip
+// being busy, and the run is refused. Resolves to the function that lets the lock go.
+const IGPU_BUSY_MAX = 30; // percent; a desktop's own drawing stays under it
+
+export async function holdIgpu({
+  dir = process.env.HITL_LOCK_DIR || join(homedir(), '.cache/hitl-ci'),
+  busyFile = join('/sys/class/drm', basename(findIgpu().node), 'device/gpu_busy_percent'),
+  say = (line) => console.error(line),
+} = {}) {
+  mkdirSync(dir, { recursive: true });
+  const p = spawn('flock', [join(dir, 'igpu.lock'), 'sh', '-c', 'echo locked; read _'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const release = () => { p.stdin.end(); };
+  const slow = setTimeout(() => say('igpu: waiting for another run to finish with the built-in graphics'), 1000);
+  try {
+    await new Promise((ok, fail) => {
+      p.stdout.once('data', ok);
+      p.once('error', fail);
+      p.once('exit', (code) => fail(new Error(`igpu: flock exited ${code}`)));
+    });
+  } finally {
+    clearTimeout(slow);
+  }
+  // Only the AMD driver publishes how busy the chip is.
+  if (existsSync(busyFile)) {
+    const samples = [];
+    for (let i = 0; i < 5; i++) {
+      samples.push(Number(readFileSync(busyFile, 'utf8')));
+      await new Promise((ok) => setTimeout(ok, 200));
+    }
+    const busy = samples.sort((a, b) => a - b)[2];
+    if (busy > IGPU_BUSY_MAX) {
+      release();
+      throw new Error(`igpu: the built-in graphics is ${busy}% busy with something that does not hold igpu.lock; try again when it is done`);
+    }
+  }
+  return release;
 }
 
 // The environment a browser in `mode` starts with, or undefined to inherit this process's.
@@ -97,8 +136,16 @@ async function withBrowserTmp(launch) {
 // team's timing log (scripts/lib/timing.js).
 export async function launchChromium(chromium, { mode = glMode(), label = 'browser', args = [], ...opts } = {}) {
   trackRun(basename(process.argv[1] ?? label).replace(/\.m?js$/, ''), { gl: mode, args: process.argv.slice(2).join(' ').slice(0, 120) });
+  const release = mode === 'igpu' ? await holdIgpu() : null;
   const env = glEnv(mode);
-  const browser = await withBrowserTmp(() => chromium.launch({ ...opts, ...(env && { env: { ...env, TMPDIR: process.env.TMPDIR } }), args: [...glArgs(mode), ...args] }));
+  let browser;
+  try {
+    browser = await withBrowserTmp(() => chromium.launch({ ...opts, ...(env && { env: { ...env, TMPDIR: process.env.TMPDIR } }), args: [...glArgs(mode), ...args] }));
+  } catch (e) {
+    release?.();
+    throw e;
+  }
+  if (release) browser.on('disconnected', release);
   const renderer = await rendererOf(browser);
   console.log(`${label}: GL ${mode} (${renderer ?? 'no WebGL2'})`);
   watchWebglLoss(browser, { label, mode });

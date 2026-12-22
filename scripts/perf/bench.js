@@ -13,8 +13,9 @@
 // its render time over the first variant's: the ratio within each round, as median (min to max).
 // --igpu draws on the processor's built-in graphics, which stands for an ordinary computer. It adds
 // gpu, the graphics time per render from a timer query, which other load on the machine moves far
-// less than render; the versus lines compare gpu, and refs get them as variants do. One --igpu run
-// at a time holds a lock, since two on that chip spoil each other.
+// less than render; the versus lines compare gpu, and refs get them as variants do. Two runs on that
+// chip spoil each other: a run waits for the one holding igpu.lock, and is refused while something
+// else keeps the chip busy.
 // Frames are capped unless --uncapped: the browser keeps vsync and its frame rate limit and the game
 // keeps its own cap, so the GPU idles between frames. render and cpu time each frame's work; p50 and
 // p95, the interval between frames, sit at the display interval unless a frame overruns it.
@@ -54,7 +55,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { cpus, homedir, loadavg } from 'node:os';
+import { cpus, loadavg } from 'node:os';
 import { arg, median, quantile } from './stats.js';
 import { glMode, launchChromium } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
@@ -88,15 +89,12 @@ const CPUS = typeof arg('cpus', null) === 'string' ? arg('cpus')
 // Holds a render lock (a GPU slot, or the software lock for SwiftShader) until release() is called.
 // Inside a caller that already holds a covering lock, with-render-lock.sh runs straight through.
 async function takeRenderLock() {
-  const hold = ['sh', '-c', 'echo locked; read _'];
-  const locks = process.env.HITL_LOCK_DIR || join(homedir(), '.cache/hitl-ci');
-  if (GL === 'igpu') mkdirSync(locks, { recursive: true });
-  const [cmd, args] = GL === 'igpu' ? ['flock', [join(locks, 'igpu.lock'), ...hold]]
-    : ['bash', [join(ROOT, 'scripts/with-render-lock.sh'), `--${GL}`, ...hold]];
-  const p = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'inherit'] });
+  // The built-in graphics has its own lock, which launchChromium holds for the whole run.
+  if (GL === 'igpu') return () => {};
+  const p = spawn('bash', [join(ROOT, 'scripts/with-render-lock.sh'), `--${GL}`, 'sh', '-c', 'echo locked; read _'], { stdio: ['pipe', 'pipe', 'inherit'] });
   await new Promise((ok, fail) => {
     p.stdout.once('data', ok);
-    p.once('exit', (code) => fail(new Error(`render lock: ${cmd} exited ${code}`)));
+    p.once('exit', (code) => fail(new Error(`render lock: with-render-lock.sh exited ${code}`)));
   });
   return () => { p.stdin.end(); };
 }
