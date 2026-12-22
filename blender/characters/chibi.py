@@ -419,7 +419,7 @@ def hair_16():                                # high-top fade: a tall flat top, 
         x, y, z = p[..., 0], p[..., 1], p[..., 2]
         r = 0.176 + 0.02 * np.clip((z - 0.12) / 0.16, 0, 1)
         g = ((np.abs(x) / r) ** 3 + (np.abs(y - 0.005) / (r * 0.98)) ** 3) ** (1 / 3)
-        tilt = 0.29 + 0.1 * x - 0.06 * (y + 0.1)
+        tilt = 0.27 + 0.1 * x - 0.06 * (y + 0.1)
         return smax(smax((g - 1) * r, z - tilt, 0.03), 0.105 - 0.12 * np.clip(y, 0, 0.2) - z, 0.02) - 0.003 * np.cos(x * 130) * np.cos(y * 130)
     top.box = (V(-0.22, -0.22, 0.05), V(0.22, 0.23, 0.34))
     h.F.add(top, 0.012)
@@ -833,8 +833,8 @@ if want('acc_bucket'):                        # a bucket hat, its brim lifted at
         r = np.sqrt(x * x + (y / 0.96) ** 2)
         side = r - np.interp(z, [0.05, 0.27], [0.246, 0.196]).astype(np.float32)
         crown = smax(smax(side, z - 0.268 + r * r * 0.35, 0.022), lift - z, 0.006)
-        slope = lift + 0.014 - (r - 0.23) * np.interp(np.arctan2(np.abs(x), -y), [0.5, 1.3], [0.3, 1.05]).astype(np.float32)
-        return smin(crown, smax(np.abs(z - slope) - 0.0105, smax(r - 0.29, 0.2 - r, 0.004), 0.008), 0.022)
+        slope = lift + 0.014 - (r - 0.23) * np.interp(np.arctan2(np.abs(x), -y), [0.7, 1.5], [0.0, 0.9]).astype(np.float32)
+        return smin(crown, smax(np.abs(z - slope) - 0.0105, smax(r - 0.288, 0.2 - r, 0.004), 0.008), 0.014)
     F.add(bucket)
     a = F.mesh('bk', 1300, mat('fabric_teal'))
     G = Field((-0.3, -0.3, -0.02), (0.3, 0.3, 0.26), 0.0045)
@@ -843,7 +843,7 @@ if want('acc_bucket'):                        # a bucket hat, its brim lifted at
         x, y, z = p[..., 0], p[..., 1] - 0.012, p[..., 2]
         lift = line - np.clip(y + 0.1, 0, 0.35) * 0.16
         r = np.sqrt(x * x + (y / 0.96) ** 2) - np.interp(z, [0.05, 0.27], [0.246, 0.196]).astype(np.float32)
-        return smax(np.abs(r) - 0.005, np.abs(z - lift - 0.04) - 0.013, 0.003)
+        return smax(np.abs(r) - 0.008, np.abs(z - lift - 0.052) - 0.013, 0.003)
     G.add(band)
     b = G.mesh('bk_band', 300, mat('fabric_mustard'))
     at_head(join([a, b], 'acc_bucket'))

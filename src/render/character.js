@@ -153,8 +153,9 @@ export function setRingsShown(on) {
 }
 const ringGeo = new THREE.RingGeometry(0.27, 0.33, 32).rotateX(-Math.PI / 2);
 // Two hands on a sledgehammer's shaft: shoulder pitch for the leading and the supporting arm, how
-// far a swing strokes them, its period in seconds, and how far each arm turns in toward the shaft.
-const HAMMER_GRIP = { leadX: -1.25, supportX: -1.65, swing: 0.55, swingS: 1.1, inward: 0.18 };
+// far a swing strokes them, its period in seconds, and how far each arm turns in toward the shaft. The
+// leading hand is high enough that the shaft clears the widest hair.
+const HAMMER_GRIP = { leadX: -1.4, supportX: -1.65, swing: 0.55, swingS: 1.1, inward: 0.18 };
 // Poses that aim at something in the world (petting an animal), left out of the standalone lineup.
 export const WORLD_ANIMS = new Set(['pet']);
 // The dilemma pose: how far the head turns each way (radians) and how fast it swings, and the
