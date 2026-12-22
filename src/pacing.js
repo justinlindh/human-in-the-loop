@@ -372,6 +372,8 @@ export function createAttention(cfg = {}) {
     // no ask's wait counts. After it closes, `panelBreath` running real seconds pass before one opens
     // (`panelBreathEmergency` for an emergency), and the wait still does not count.
     tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null } = {}) {
+      // Speed 0 is the player's pause: no ask opens by itself and no wait runs.
+      if (speed === 0) running = false;
       const step = realTime ? dt : dt * Math.max(speed, 0);
       if (running || held) t += step;
       if (running) unasked += step;
