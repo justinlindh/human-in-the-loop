@@ -33,7 +33,7 @@ function tiltShader(horizontal) {
 
 export function createPost(renderer, scene, camera, quality) {
   const composer = new EffectComposer(renderer);
-  const renderPass = new MsaaRenderPass(scene, camera);
+  const renderPass = new MsaaRenderPass(scene, camera, quality);
   composer.addPass(renderPass);
 
   const size = renderer.getSize(new THREE.Vector2());
@@ -80,6 +80,7 @@ export function createPost(renderer, scene, camera, quality) {
   let q = quality;
 
   function apply() {
+    renderPass.setQuality(q);
     gtao.enabled = q === 'high';
     bloom.enabled = q !== 'low';
     tiltH.enabled = tiltV.enabled = tiltOn && q !== 'low';
