@@ -127,7 +127,12 @@ function openingModel(L, o, screens) {
     const g = new THREE.Group();
     const m = getModel('window_frame');
     m.scale.set(o.width / 1.6, (o.top - o.bottom) / 1.3, 1);
-    m.traverse((c) => { if (c.isMesh && c.name.startsWith('window_glass')) { c.material = screens.windowMaterial(); c.castShadow = false; } });
+    m.traverse((c) => {
+      if (!c.isMesh) return;
+      if (c.name.startsWith('window_glass')) { c.material = screens.windowMaterial(); c.castShadow = false; }
+      // The handles, too small to shade: flagged as the wall's cap is (buildWall), they draw with it.
+      if (c.material === mat('slab_edge')) c.castShadow = c.receiveShadow = false;
+    });
     g.add(m);
     // The sill stands out into the room, so it is its own mesh (kept out of the wall's merge) that
     // hides when tall furniture stands against the wall below it (see sillBlockers).

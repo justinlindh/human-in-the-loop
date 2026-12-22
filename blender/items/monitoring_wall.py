@@ -24,7 +24,7 @@ def l1():
     parts.append(leg('legb', (0, 0.345, 0.95), (0, 0.4, 0.004), 0.03))
     parts += soft.desk('d_', 0, -0.3, W=1.0, D=0.55, pad=False)
     parts.append(slab('mat', 0.6, 0.25, 0.006, 0.04, (-0.02, -0.41, 0.616), 'plastic_grey', bevel=0))
-    parts += soft.laptop('l_', 0, -0.35, 0.62, screen='wall_laptop_screen')
+    parts += soft.laptop('l_', 0, -0.35, 0.62, screen='wall_laptop_screen', trim='laminate')
     return parts
 
 

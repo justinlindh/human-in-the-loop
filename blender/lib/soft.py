@@ -439,7 +439,7 @@ def monitor(p, x=0, y=0, z=0, rz=0, W=0.62, H=0.38, screen='monitor_screen'):
     return parts
 
 
-def laptop(p, x=0, y=0, z=0, rz=0, screen='laptop_screen'):
+def laptop(p, x=0, y=0, z=0, rz=0, screen='laptop_screen', trim='plastic_white'):
     W, D, tilt = 0.34, 0.24, math.radians(-18)
     lean = (math.pi / 2 + tilt, 0, 0)
     hz, hy = 0.018 + 0.11 * math.cos(tilt), D / 2 + 0.11 * math.sin(-tilt) - 0.005
@@ -447,10 +447,10 @@ def laptop(p, x=0, y=0, z=0, rz=0, screen='laptop_screen'):
     parts = [
         slab(f'{p}base', W, D, 0.018, 0.022, (0, 0, 0.009), 'metal_soft', bevel=0.006),
         slab(f'{p}keys', W - 0.05, D * 0.42, 0.003, 0.008, (0, 0.025, 0.019), 'plastic_charcoal', bevel=0, n=1),
-        slab(f'{p}track', 0.1, 0.055, 0.003, 0.008, (0, -0.075, 0.0185), 'plastic_white', bevel=0, n=1),
+        slab(f'{p}track', 0.1, 0.055, 0.003, 0.008, (0, -0.075, 0.0185), trim, bevel=0, n=1),
         slab(f'{p}lid', W, 0.226, 0.012, 0.022, (0, hy, hz), 'metal_soft', bevel=0.004, rot=lean),
         slab(f'{p}bezel', W - 0.012, 0.212, 0.002, 0.016, (0, hy + 0.0057 * ny, hz + 0.0057 * nz), 'plastic_charcoal', bevel=0, rot=lean),
-        cyl(f'{p}mark', 0.02, 0.003, (0, hy - 0.007 * ny, hz - 0.007 * nz), 'plastic_white', verts=10, bevel=0, rot=lean),
+        cyl(f'{p}mark', 0.02, 0.003, (0, hy - 0.007 * ny, hz - 0.007 * nz), trim, verts=10, bevel=0, rot=lean),
     ]
     settle(parts, x, y, z, rz)
     settle([plane(screen, W - 0.03, 0.19, (0, hy + 0.0078 * ny, hz + 0.0078 * nz), 'screen', rot=lean)], x, y, z, rz)
