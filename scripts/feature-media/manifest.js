@@ -217,6 +217,10 @@ const ITEM_STILLS = [
 
 // The two-player tables are shot mid-game, at this second of running play.
 const TABLE_SHOT = { foosball: 9, ping_pong_table: 9 };
+// Notes when two people start playing the table, and fails the capture unless that game is still on at
+// the shot: a game lasts at least 7 s.
+const NOTE_PLAY = (itemId) => `addEventListener('hitl:propUse', (e) => { if (e.detail.itemId === '${itemId}' && e.detail.staffIds.length === 2) window.__playAt = window.__capture.now; });`;
+const STILL_PLAYING = `if (!(window.__capture.now - window.__playAt < 7000)) throw new Error('capture: nobody is playing the table at the shot');`;
 // Places a table on the free spot nearest the middle of the room, so both long sides are open to play from.
 const PLACE_MID = (itemId) => `const { suggestPlacement } = await import('/src/sim/office.js');
       const rot = suggestPlacement(s, '${itemId}')?.rot ?? 0, cells = [];
@@ -604,6 +608,7 @@ export const ITEMS = [
       // An empty office, so the one item is the subject; a table keeps two people, who walk over and play.
       s.office.placed = []; s.staff = ${TABLE_SHOT[itemId] ? "s.staff.filter((p) => !p.founder).slice(0, 2).map((p) => Object.assign(p, { mood: 'ok' }))" : '[]'};
       ${itemId === 'boombox' ? "s.radio = { on: true, station: 'lofi' };" : ''}
+      ${TABLE_SHOT[itemId] ? NOTE_PLAY(itemId) : ''}
       ${TABLE_SHOT[itemId] ? PLACE_MID(itemId) : `const { suggestPlacement } = await import('/src/sim/office.js');
       const spot = suggestPlacement(s, ${JSON.stringify(itemId)});
       if (!spot) throw new Error('no free spot for ${itemId}');
@@ -615,7 +620,7 @@ export const ITEMS = [
       // The "new things to place" card that a stage or era change raises would cover the item.
       document.getElementById('clean-shot').textContent += ' #ui .announce-back, #ui .modal-back, #ui .modal-dock { display: none !important; }';
     })()`,
-    actions: [0.2, 0.6, 1, 1.4, 1.8].map((at) => ({ at, js: CLEAR_CARDS })),
+    actions: [...[0.2, 0.6, 1, 1.4, 1.8].map((at) => ({ at, js: CLEAR_CARDS })), ...(TABLE_SHOT[itemId] ? [{ at: TABLE_SHOT[itemId], js: STILL_PLAYING }] : [])],
     camera: [{ at: 0, target: { js: `(() => { let o = null; window.__hitlRender.scene.traverse((x) => { if (!o && x.userData.itemId === ${JSON.stringify(itemId)}) o = x; }); if (!o) return null; const v = o.getWorldPosition(new o.position.constructor()); return { x: v.x, z: v.z }; })()` }, zoom }],
     screenshots: [TABLE_SHOT[itemId] ?? 2],
     // The item sits at the middle of the frame; the 4K recording is cropped tight round it.
