@@ -323,6 +323,8 @@ export const ATTENTION_DEFAULTS = {
   watchStretch: 180,  // ... this long
   panelBreath: 5,     // running real seconds after a panel closes before a question opens ...
   panelBreathEmergency: 3, // ... or an emergency
+  followUpGap: 5,       // play seconds after the last card closes before a follow-up opens
+  bigWaitCap: 150,      // most extra play seconds the next everyday ask waits for big ones that came early
 };
 const RANK = { emergency: 0, normal: 1, low: 2 };
 
@@ -334,11 +336,15 @@ export function createAttention(cfg = {}) {
   let lastEmergency, unasked, wasDecision;
   // Running real seconds since the last panel closed.
   let sincePanel;
+  // Running play seconds since the last card closed, and the attack the last presented ask belongs to.
+  let sinceCard, lastAttack;
+  // Extra play seconds the next everyday ask waits, for big ones that opened inside the fast gap.
+  let owed;
   function reset() {
     shownFor = new Map();
     t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; lastMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
-    lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity;
+    lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined; owed = 0;
   }
   reset();
 
@@ -365,22 +371,26 @@ export function createAttention(cfg = {}) {
     // beat (a decision or one of the game's own cards) is up; the player's own menus are not beats.
     // `held` a staged moment holds the clock: time passes for the gaps, not for expiry. `askOpen` any ask
     // is open and `decisionOpen` a decision is; only a decision blocks an emergency. `asks` the
-    // candidates ({ id, priority }) in sim order; `expiry` expiry is on. `drought` is { pending, queued }
+    // candidates ({ id, priority, attackId, rush }) in sim order; `expiry` expiry is on. `drought` is { pending, queued }
     // while the sim's drought rule is on: whether it already waits on one, and whether the ask queue is
     // on (off, no askPresented comes, and a decision opening counts as the ask).
     // `panel` the player has a panel open that questions wait behind: none opens, emergencies included, and
     // no ask's wait counts. After it closes, `panelBreath` running real seconds pass before one opens
     // (`panelBreathEmergency` for an emergency), and the wait still does not count.
-    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null } = {}) {
+    // A follow-up (an ask from the same attack as the last one presented, or a `rush` ask) opens
+    // `followUpGap` after the last card closes, ahead of every other ask and past the gap and the quiet.
+    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null } = {}) {
       // Speed 0 is the player's pause: no ask opens by itself and no wait runs.
       if (speed === 0) running = false;
+      // After a reset (a game just loaded) the save says which attack was last presented.
+      if (lastAttack === undefined) lastAttack = savedAttack;
       const step = realTime ? dt : dt * Math.max(speed, 0);
       if (running || held) t += step;
       if (running) unasked += step;
       if (drought && !drought.queued && decisionOpen && !wasDecision) unasked = 0;
       wasDecision = decisionOpen;
       if (modal && !wasModal) lastEvent = t;
-      if (!modal && wasModal) lastClose = t;
+      if (!modal && wasModal) { lastClose = t; sinceCard = 0; } else if (running) sinceCard += step;
       wasModal = modal;
       // A held moment is a beat in progress: its quiet runs from the end of the hold, and it is not a watching stretch.
       if (modal || held) lastEvent = t;
@@ -415,27 +425,47 @@ export function createAttention(cfg = {}) {
         if (running && !settling) waited.set(a.id, waited.get(a.id) + step);
         if (expiry && waited.get(a.id) >= c.expiry && !c.needsAnswer?.(a)) out.expire.push(a.id);
       }
-      if (!running || modal || decisionOpen || panel || !asks.length || !quietOver()) return out;
-      const head = asks.filter((a) => !out.expire.includes(a.id))
-        .sort((a, b) => (RANK[a.priority] ?? 1) - (RANK[b.priority] ?? 1))[0];
-      if (!head) return out;
-      if (sincePanel < (head.priority === 'emergency' ? c.panelBreathEmergency : c.panelBreath)) return out;
+      if (!running || modal || decisionOpen || panel || !asks.length) return out;
+      const live = asks.filter((a) => !out.expire.includes(a.id));
+      const settled = (a) => sincePanel >= (a.priority === 'emergency' ? c.panelBreathEmergency : c.panelBreath);
+      const present = (a) => {
+        out.present = a.id;
+        lastAsk = t; lastEvent = t; lastAttack = a.attackId ?? null;
+        if (a.priority === 'emergency') lastEmergency = t;
+        return out;
+      };
+      // The same attack's ask first, then one that cannot wait. While it waits, nothing else goes ahead.
+      const followUp = live.find((a) => a.attackId && a.attackId === lastAttack) ?? live.find((a) => a.rush);
+      if (followUp) return sinceCard >= c.followUpGap && settled(followUp) ? present(followUp) : out;
+      if (!quietOver()) return out;
+      // Above 1x, a question that waits for its answer is big: it goes ahead of everyday ones.
+      const big = (a) => speed > 1 && a.priority !== 'emergency' && !!c.needsAnswer?.(a);
+      const rank = (a) => (big(a) ? 0.5 : RANK[a.priority] ?? 1);
+      const head = live.sort((a, b) => rank(a) - rank(b))[0];
+      if (!head || !settled(head)) return out;
       if (head.priority === 'emergency') {
-        // An emergency on the heels of another waits its share of the fast gap, still first in line.
-        if (t - lastEmergency < (c.emergencyGapShare ?? 0) * (c.gapFast ?? c.gap)) return out;
+        // An emergency on the heels of another waits, still first in line: its share of the fast gap at
+        // 1x, all of it at 2x and faster.
+        if (t - lastEmergency < (speed > 1 ? 1 : c.emergencyGapShare ?? 0) * (c.gapFast ?? c.gap)) return out;
       } else {
         if (askOpen) return out;
         // Above 1x the gap is gapFast, so the player is not asked as often per play second as the economy runs.
-        if (t - lastAsk < (speed > 1 ? c.gapFast ?? c.gap : c.gap)) return out;
+        // A big ask opens after the 1x gap, and the next everyday one waits that much longer.
+        const fast = speed > 1 ? c.gapFast ?? c.gap : c.gap;
+        const since = t - lastAsk;
+        if (big(head)) {
+          if (since < c.gap) return out;
+          owed = Math.min(c.bigWaitCap, owed + Math.max(0, fast - since));
+          return present(head);
+        }
+        if (since < fast + (speed > 1 ? owed : 0)) return out;
         // The end of a window stays clear when it has had no watching stretch yet, except after a
         // drought: that long with nothing to answer has been watching enough, whatever beats broke it.
         const dry = !!drought && unasked >= c.drought;
         if (!dry && !watched && t - windowStart >= c.watchWindow - c.watchStretch && stretch() < c.watchStretch) return out;
+        owed = 0;
       }
-      out.present = head.id;
-      lastAsk = t; lastEvent = t;
-      if (head.priority === 'emergency') lastEmergency = t;
-      return out;
+      return present(head);
     },
   };
 }

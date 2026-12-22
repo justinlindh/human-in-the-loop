@@ -379,7 +379,7 @@ async function boot() {
       || (s.mail ?? []).some((m) => m.options?.length && !m.resolved && !m.archived);
     // Only decisions and the game's own cards are beats; the player's own menus pause the clock but do not start a quiet.
     const out = attention.tick(dt, {
-      running, held, speed, asks, askOpen, decisionOpen: !!s.pendingDecision,
+      running, held, speed, asks, askOpen, decisionOpen: !!s.pendingDecision, savedAttack: s.flags?.lastAskAttackId ?? null,
       modal: !!s.pendingDecision || !!ui?.beatOpen?.(),
       // With "Pause in menus" off the clock runs under a panel, and the question still waits for it to close.
       panel: nextUi && ui?.playerMenu?.() === true,

@@ -33,7 +33,7 @@ describe('issue #1646: the ask queue', () => {
     for (const k of ['askQueue', 'askExpiry', 'shownExpiry', 'askRealTime', 'momentCap', 'askRates', 'letterMail', 'quietEvents', 'quietToasts', 'oneLaunchCard', 'unlockPips', 'advisorGlow', 'quietYak', 'mailArchive', 'deskBubbles', 'droughtRule']) expect(B.pacing[k], k).toBe(true);
     expect(B.attention).toEqual({ gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25,
       watchWindow: 600, watchStretch: 180, yakGap: 20, botGapWeeks: 11, botExpiryWeeks: 22, staleWeeks: 52, queueCap: 3, openExpiry: 120,
-      drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5 });
+      drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5, followUpGap: 5 });
   });
 
   it('above 1x, asks and launch cards wait longer than at 1x', () => {
