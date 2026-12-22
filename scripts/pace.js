@@ -26,6 +26,7 @@ import { createPacer, createAttention, WEEK_SECONDS, readSeconds } from '../src/
 import { B } from '../src/sim/balance.js';
 import { speechMax } from '../src/render/speech-budget.js';
 import { createYakPacer, importantChat } from '../src/yak-pacing.js';
+import { PIP_SYSTEMS } from '../src/ui/unlockPips.js';
 
 // Modelled human time, in real seconds. Each range is [min, max], drawn uniformly.
 const HUMAN = {
@@ -388,7 +389,10 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
           break;
         }
         case 'era': if (firsts.era[e.eraId] === undefined) milestone(`era ${e.eraId}`); firsts.era[e.eraId] ??= t; log('era', e.eraId); cards.push({ kind: 'era', seconds: draw(HUMAN.eraCard), text: e.eraId }); break;
-        case 'unlock': attention ??= 'unlock'; if (firsts.unlock[e.key] === undefined) milestone(`+${e.key}`); firsts.unlock[e.key] ??= t; log('unlock', e.key); cards.push({ kind: 'unlock', seconds: draw(HUMAN.unlockCard), text: e.key }); break;
+        case 'unlock': attention ??= 'unlock'; if (firsts.unlock[e.key] === undefined) milestone(`+${e.key}`); firsts.unlock[e.key] ??= t; log('unlock', e.key);
+          // As in the page: a card of its own only for a whole new system; an era's card lists its unlocks.
+          if (!B.pacing?.unlockPips || (PIP_SYSTEMS.has(e.key) && !events.some((x) => x.type === 'era'))) cards.push({ kind: 'unlock', seconds: draw(HUMAN.unlockCard), text: e.key });
+          break;
         case 'goal': firsts.goal[e.goalId] ??= t; log('goal', e.goalId); break;
         case 'chat': {
           counts.chat++;
