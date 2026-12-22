@@ -7,6 +7,10 @@ import { constants as osConstants } from 'node:os';
 
 export const VARIANTS = ['plain', 'rig'];
 
+// Exits once stdout has taken everything written to it: a bare process.exit cuts off the end of a long
+// report when stdout is a pipe.
+export const exitFlushed = (code) => new Promise(() => process.stdout.write('', () => process.exit(code)));
+
 // A line of one variant's output with the variant in it: `CLIP FAIL [rig] moment:letter {…}`.
 export const tagLine = (variant, line) => line.replace(/^(CLIP (?:ok {2}|FAIL) )/, `$1[${variant}] `)
   .replace(/^page errors:/, `page errors [${variant}]:`).replace(/^ {2}(worst|trace) /, `  [${variant}] $1 `);
@@ -43,6 +47,8 @@ export async function runBoth(script, argv, { write = (line) => console.log(line
       const read = new Promise((done) => lines.on('close', done));
       run.code = await new Promise((done) => child.on('close', (code, signal) => done(code ?? 128 + osConstants.signals[signal])));
       await read;
+      // A pass says how many passed, so a pass without that line lost part of its report.
+      if (!run.code && run.count === null && !run.skipped) run.failed.push('the report (no closing line)');
       runs.push(run);
       // A refused argument, or an --only that names no case, is the same answer twice.
       if (run.code === 2 || run.unmatched) return run.code;

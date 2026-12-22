@@ -127,6 +127,15 @@ describe.concurrent('studio clip', () => {
     expect(stopped.started).toBe(1);
   });
 
+  it('a long report reaches a pipe whole before the run exits', async () => {
+    const helper = resolve(__dirname, '../../blender/checks/clip-both.mjs');
+    const r = await spawnAsync(process.execPath, ['--input-type=module', '-e', `const { exitFlushed } = await import(${JSON.stringify(helper)}); for (let i = 0; i < 20000; i++) console.log('line ' + i + ' '.repeat(100)); await exitFlushed(1); console.log('after');`], { timeout: 60000 });
+    expect(r.status).toBe(1);
+    const lines = r.stdout.trim().split('\n');
+    expect(lines).toHaveLength(20000);
+    expect(lines.at(-1)).toMatch(/^line 19999/);
+  }, 90000);
+
   it('a failing variant is named beside its case', async () => {
     const { summary, tagLine } = await import('../../blender/checks/clip-both.mjs');
     expect(tagLine('rig', 'CLIP FAIL moment:letter {"insidePct":9.91}')).toBe('CLIP FAIL [rig] moment:letter {"insidePct":9.91}');
