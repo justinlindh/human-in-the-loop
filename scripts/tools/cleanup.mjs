@@ -1,0 +1,293 @@
+#!/usr/bin/env node
+// Lists, and with --apply removes, this project's abandoned worktrees, merged local branches,
+// scratch left by finished jobs and old cache entries.
+//
+//   node scripts/tools/cleanup.mjs [--apply] [--days 14] [--scratch-hours 24] [--cache-gb 3]
+//        [--repo <checkout>] [--cache <dir>]
+//
+// Nothing goes unless it is provably safe: no process inside it or holding a file of it open, no
+// loose edits, no commit that origin lacks, no open PR. Lane, service and lab checkouts are never
+// candidates. If origin or the open PR list cannot be read, --apply removes nothing and exits 1.
+// The report is printed and, under <cache>/cleanup/, kept.
+import { execFileSync } from 'node:child_process';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const USAGE = 'usage: node scripts/tools/cleanup.mjs [--apply] [--days 14] [--scratch-hours 24] [--cache-gb 3] [--repo <checkout>] [--cache <dir>]';
+const DAY = 86400e3;
+const SMALL = 1e6;
+
+function options(argv) {
+  const o = { apply: false, days: 14, scratchHours: 24, cacheGb: 3, repo: resolve(dirname(fileURLToPath(import.meta.url)), '../..'), cache: join(homedir(), '.cache', 'hitl-ci') };
+  const numbers = { '--days': 'days', '--scratch-hours': 'scratchHours', '--cache-gb': 'cacheGb' };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i], v = argv[i + 1];
+    if (a === '--apply') o.apply = true;
+    else if (a === '--help' || a === '-h') { console.log(USAGE); process.exit(0); }
+    // Number('') is 0, so a blank value (an unset variable) is refused rather than read as "no limit".
+    else if (numbers[a] && v?.trim() && Number.isFinite(Number(v)) && Number(v) >= 0) { o[numbers[a]] = Number(v); i++; }
+    else if ((a === '--repo' || a === '--cache') && v) { o[a.slice(2)] = resolve(v); i++; }
+    else { console.error(`cleanup: bad argument "${a}"\n${USAGE}`); process.exit(2); }
+  }
+  return o;
+}
+
+// No optional locks: a `git status` that refreshed an index would make its checkout look touched.
+const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }).trim();
+const tryGit = (dir, ...args) => { try { return git(dir, ...args); } catch { return null; } };
+const real = (p) => { try { return realpathSync(p); } catch { return p; } };
+const inside = (path, dir) => path === dir || path.startsWith(dir + sep);
+
+// Every path a running process stands in, names on its command line or holds open.
+function pathsInUse() {
+  const cwds = [], lines = [];
+  for (const pid of readdirSync('/proc')) {
+    if (!/^\d+$/.test(pid) || Number(pid) === process.pid) continue;
+    try { cwds.push(readlinkSync(`/proc/${pid}/cwd`)); } catch { /* gone, or another user's */ }
+    try { lines.push(readFileSync(`/proc/${pid}/cmdline`, 'utf8')); } catch { /* gone */ }
+    try { for (const fd of readdirSync(`/proc/${pid}/fd`)) { try { cwds.push(readlinkSync(`/proc/${pid}/fd/${fd}`)); } catch { /* closed */ } } } catch { /* gone */ }
+  }
+  return (dir) => cwds.some((p) => inside(p, dir))
+    || lines.some((l) => { for (let i = l.indexOf(dir); i >= 0; i = l.indexOf(dir, i + 1)) { const next = l[i + dir.length]; if (next === undefined || next === '\0' || next === '/' || next === ' ' || next === '"' || next === "'") return true; } return false; });
+}
+
+// The newest change anywhere under a path (links are not followed); stops early once past `since`.
+function newest(path, since = Infinity) {
+  let st;
+  try { st = lstatSync(path); } catch { return 0; }
+  let at = st.mtimeMs;
+  if (!st.isDirectory() || at > since) return at;
+  let names = [];
+  try { names = readdirSync(path); } catch { return Date.now(); }
+  for (const name of names) {
+    if (name === 'node_modules') continue;
+    at = Math.max(at, newest(join(path, name), since));
+    if (at > since) break;
+  }
+  return at;
+}
+
+function size(path) {
+  let st;
+  try { st = lstatSync(path); } catch { return 0; }
+  if (!st.isDirectory()) return st.blocks * 512;
+  let names = [];
+  try { names = readdirSync(path); } catch { return 0; }
+  return names.reduce((n, name) => n + size(join(path, name)), st.blocks * 512);
+}
+const mb = (n) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
+
+// Every directory with a .git of its own under `path`, the path itself included, however deep: a
+// checkout can hold others in folders its own status ignores.
+function checkouts(path) {
+  let st;
+  try { st = lstatSync(path); } catch { return []; }
+  if (!st.isDirectory()) return [];
+  let names = [];
+  try { names = readdirSync(path); } catch { return []; }
+  const here = names.includes('.git') ? [path] : [];
+  return here.concat(names.filter((n) => n !== 'node_modules' && n !== '.git').flatMap((n) => checkouts(join(path, n))));
+}
+
+// How many ignored files and folders removing a checkout takes with it.
+function ignored(dir) {
+  return (tryGit(dir, 'status', '--porcelain', '--ignored') ?? '').split('\n').filter((l) => l.startsWith('!! ') && !/(^|\/)node_modules\/?$/.test(l)).length;
+}
+
+// Why a checkout holds work that would be lost, or null when everything in it is on origin. A clone
+// (its .git is a directory) keeps its own branches and stash, so those count too, and it must be a
+// clone of this project.
+function unsafe(dir, origin) {
+  let clone = false;
+  try { clone = lstatSync(join(dir, '.git')).isDirectory(); } catch { /* git says below */ }
+  if (clone && tryGit(dir, 'remote', 'get-url', 'origin') !== origin) return "a clone of something else";
+  const status = tryGit(dir, 'status', '--porcelain', '--untracked-files=normal');
+  if (status === null) return 'git cannot read it';
+  if (status) return `${status.split('\n').length} loose edit(s)`;
+  if (clone && tryGit(dir, 'stash', 'list')) return 'stashed work';
+  const ahead = tryGit(dir, 'rev-list', '--count', 'HEAD', ...(clone ? ['--branches'] : []), '--not', '--remotes=origin');
+  if (ahead === null) return 'git cannot read its history';
+  if (ahead !== '0') return `${ahead} commit(s) not on GitHub`;
+  return null;
+}
+
+// When a checkout last changed: its HEAD's commit, its index and HEAD files, or its own files.
+function touched(dir, since) {
+  const gitDir = tryGit(dir, 'rev-parse', '--absolute-git-dir');
+  const commit = Number(tryGit(dir, 'log', '-1', '--format=%ct') ?? 0) * 1000;
+  const marks = gitDir ? ['HEAD', 'logs/HEAD'].map((f) => { try { return lstatSync(join(gitDir, f)).mtimeMs; } catch { return 0; } }) : [];
+  const at = Math.max(commit, ...marks);
+  return at > since ? at : Math.max(at, newest(dir, since));
+}
+
+function worktrees(repo) {
+  return git(repo, 'worktree', 'list', '--porcelain').split('\n\n').filter(Boolean).map((block) => {
+    const w = {};
+    for (const line of block.split('\n')) {
+      const [k, ...v] = line.split(' ');
+      w[k] = v.join(' ') || true;
+    }
+    return { path: w.worktree, branch: typeof w.branch === 'string' ? w.branch.replace('refs/heads/', '') : null, locked: !!w.locked, gone: !!w.prunable };
+  });
+}
+
+// Checkouts that are never candidates: the main one, each lane's, the labs and mods, and those the
+// timers and the pr-media and feature-media scripts run out of.
+function keeper(main, repo, cache) {
+  const parent = dirname(main), name = basename(main);
+  let lanes = [];
+  try { lanes = readFileSync(join(repo, 'scripts/hooks/claude/lanes.txt'), 'utf8').split('\n').map((l) => l.split(/\s+/)[0]).filter((l) => /^\w/.test(l)); } catch { /* none listed */ }
+  // A lane's checkouts are `<name>-<lane>` and any `<name>-<lane>-<more>` beside the main one.
+  const own = [...lanes, 'tools2', 'reviewer', 'reviewer2', 'design', 'mods'].map((l) => `${name}-${l}`);
+  const lanesOwn = (path) => {
+    if (!path.startsWith(parent + sep)) return false;
+    const top = path.slice(parent.length + 1).split(sep)[0];
+    return own.some((o) => top === o || top.startsWith(`${o}-`));
+  };
+  const service = [join(cache, 'auto'), join(cache, 'lead-tools'), join(cache, 'release-wt'), join(dirname(cache), 'hitl-pr-media'), join(dirname(cache), 'hitl-feature-media')];
+  const never = [join(homedir(), 'craftwork'), join(homedir(), 'src', 'trellis2-lab')];
+  return (path) => {
+    if (path === main) return 'the main checkout';
+    if (lanesOwn(path)) return "a lane's checkout";
+    if (basename(path).startsWith(`${name}-artlab`) || never.some((d) => inside(path, d))) return 'a lab checkout';
+    if (service.some((d) => inside(path, d))) return "a service's checkout";
+    return null;
+  };
+}
+
+function openPrs(repo) {
+  try {
+    const out = execFileSync(process.env.GH || 'gh',['pr', 'list', '--state', 'open', '--limit', '500', '--json', 'headRefName'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
+    return new Set(JSON.parse(out).map((p) => p.headRefName));
+  } catch { return null; }
+}
+
+// Cache entries that are logs, reports or can be rebuilt. Clones and state files are left out.
+function cacheEntries(cache) {
+  const list = (dir, keep = () => true) => { try { return readdirSync(join(cache, dir)).filter(keep).map((n) => join(cache, dir, n)); } catch { return []; } };
+  const events = list('events').sort((a, b) => newest(b) - newest(a)).slice(1);
+  return [
+    ...events,
+    ...list('main-guard', (n) => n !== 'clone' && !n.endsWith('.lock')),
+    ...list('feature-media-auto', (n) => /\.(log|issue\.md|reported)$/.test(n)),
+    ...list('auto', (n) => /^pr-\d+\.log$/.test(n)),
+    ...['gates', 'capture-scenes', 'clip', 'golden-scenes', 'golden-identity-scenes', 'browser-tmp', 'balance', 'pair', 'loop', 'failed'].flatMap((d) => list(d)),
+  ];
+}
+
+export function cleanup(o) {
+  const repo = real(o.repo), cache = real(o.cache), now = Date.now();
+  const lines = [];
+  const say = (s = '') => lines.push(s);
+  let removed = 0, failed = 0;
+  const fetched = tryGit(repo, 'fetch', '-q', '--prune', 'origin') !== null;
+  const prs = openPrs(repo);
+  const blind = !fetched ? 'origin cannot be fetched' : prs === null ? 'the open PRs cannot be listed (gh)' : null;
+  const apply = o.apply && !blind;
+  const inUse = pathsInUse();
+  const all = worktrees(repo);
+  const main = real(all[0].path);
+  const kept = keeper(main, main, cache);
+  const scratch = join(cache, 'tmp');
+  const origin = tryGit(repo, 'remote', 'get-url', 'origin');
+  const verb = apply ? 'removed' : 'would remove';
+  const drop = (label, what, act) => {
+    if (apply) {
+      try { act(); } catch (e) { failed++; say(`  FAILED to remove ${what}: ${e.message.split('\n')[0]}`); return false; }
+    }
+    removed++;
+    say(`  ${verb} ${what}${label ? ` (${label})` : ''}`);
+    return true;
+  };
+
+  say(`cleanup ${new Date(now).toISOString()}: ${apply ? 'removing' : 'report only, nothing is removed'}`);
+  if (blind) say(`cannot prove anything safe: ${blind}`);
+
+  say('\nWorktrees');
+  const gone = new Set();
+  // Deepest first, so a worktree inside another is judged, and gone if it may, before its holder.
+  for (const w of [...all].sort((a, b) => b.path.length - a.path.length)) {
+    const path = real(w.path);
+    const why = kept(path);
+    if (why) continue;
+    if (w.gone || !existsSync(path)) { say(`  ${w.path}: directory already gone, its record is pruned`); continue; }
+    const age = inside(path, scratch) ? o.scratchHours / 24 : o.days;
+    const since = now - age * DAY;
+    let reason = w.locked ? 'locked' : inUse(path) ? 'in use' : unsafe(path, origin)
+      ?? (w.branch && prs?.has(w.branch) ? `open PR for ${w.branch}` : touched(path, since) > since ? `changed in the last ${age} day(s)` : null);
+    if (!reason) {
+      const held = checkouts(path).find((d) => d !== path && !gone.has(d));
+      if (held) reason = `holds another checkout, ${held}`;
+    }
+    if (reason) { say(`  kept ${w.path}: ${reason}`); continue; }
+    const extra = ignored(path);
+    const label = [w.branch, extra ? `${extra} ignored path(s) go with it` : null].filter(Boolean).join(', ');
+    if (drop(label, w.path, () => git(repo, 'worktree', 'remove', path))) gone.add(path);
+  }
+  if (apply) tryGit(repo, 'worktree', 'prune');
+
+  say('\nMerged local branches');
+  const checkedOut = new Set(all.filter((w) => !(apply && gone.has(real(w.path)))).map((w) => w.branch));
+  const since = now - o.days * DAY;
+  const common = resolve(repo, git(repo, 'rev-parse', '--git-common-dir'));
+  const merged = git(repo, 'for-each-ref', '--merged', 'origin/main', '--format=%(refname:short)%09%(objectname)%09%(committerdate:unix)', 'refs/heads')
+    .split('\n').filter(Boolean).map((l) => l.split('\t'));
+  let held = 0;
+  for (const [branch, sha, date] of merged) {
+    let logAt = 0;
+    try { logAt = lstatSync(join(common, 'logs/refs/heads', branch)).mtimeMs; } catch { /* no reflog */ }
+    if (branch === 'main' || branch.startsWith('lab/') || checkedOut.has(branch) || prs?.has(branch) || Math.max(Number(date) * 1000, logAt) > since) { held++; continue; }
+    // update-ref with the old value refuses a branch that moved since it was listed.
+    drop(sha.slice(0, 8), branch, () => git(repo, 'update-ref', '-d', `refs/heads/${branch}`, sha));
+  }
+  const unmerged = git(repo, 'for-each-ref', '--no-merged', 'origin/main', '--format=%(refname:short)', 'refs/heads').split('\n').filter(Boolean);
+  const local = unmerged.filter((b) => tryGit(repo, 'rev-list', '--count', `refs/heads/${b}`, '--not', '--remotes=origin') !== '0');
+  say(`  kept ${held} merged (checked out, open PR, lab, main or newer than ${o.days} day(s)) and ${unmerged.length} unmerged, ${local.length} of them with commits not on GitHub`);
+  for (const b of local) say(`    ${b}`);
+
+  say('\nScratch left by finished jobs');
+  let entries = [];
+  try { entries = readdirSync(scratch); } catch { /* none */ }
+  const stale = now - o.scratchHours * 3600e3;
+  const registered = all.map((w) => real(w.path));
+  for (const name of entries.sort()) {
+    const path = join(scratch, name);
+    // Agent session directories are tmp-clean.sh's.
+    if (name.startsWith('claude-') || newest(path, stale) > stale || inUse(path)) continue;
+    // A registered worktree is judged above; an entry holding one that stays, stays.
+    if (registered.some((w) => inside(w, path) && !(gone.has(w)))) continue;
+    if (registered.includes(path)) continue;
+    const work = checkouts(path).filter((d) => !gone.has(d)).map((d) => unsafe(d, origin)).find(Boolean);
+    if (work) { say(`  kept ${path}: ${work}`); continue; }
+    drop(mb(size(path)), path, () => rmSync(path, { recursive: true, force: true }));
+  }
+
+  say(`\nCaches over ${o.cacheGb} GB, oldest first`);
+  const sized = cacheEntries(cache).map((path) => ({ path, bytes: size(path), at: newest(path) }));
+  let total = sized.reduce((n, e) => n + e.bytes, 0);
+  say(`  ${mb(total)} in logs, reports and rebuildable entries`);
+  for (const e of sized.sort((a, b) => a.at - b.at)) {
+    if (total <= o.cacheGb * 1e9) break;
+    // A running job's entries are recent or open; a record under SMALL frees nothing worth its use.
+    if (e.bytes < SMALL || e.at > now - DAY || inUse(e.path) || checkouts(e.path).length) continue;
+    total -= e.bytes;
+    drop(mb(e.bytes), e.path, () => rmSync(e.path, { recursive: true, force: true }));
+  }
+
+  say(`\n${removed} ${verb}${failed ? `, ${failed} failed` : ''}`);
+  const report = `${lines.join('\n')}\n`;
+  const out = join(cache, 'cleanup');
+  mkdirSync(out, { recursive: true });
+  const file = join(out, `${new Date(now).toISOString().replace(/[:.]/g, '-')}${apply ? '' : '-report'}.txt`);
+  writeFileSync(file, report);
+  return { report, file, code: (o.apply && blind) || failed ? 1 : 0 };
+}
+
+if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {
+  const { report, file, code } = cleanup(options(process.argv.slice(2)));
+  process.stdout.write(report);
+  console.log(`report kept in ${file}`);
+  process.exitCode = code;
+}
