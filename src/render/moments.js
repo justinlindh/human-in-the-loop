@@ -46,10 +46,12 @@ const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer'
 const READ_S = 2.2, SLUMP_S = 2.0;   // the letter moment: reading it, then the reaction
 const CHAIR_ROLL = 0.64;     // how far a chair rolls back when someone gets up from it
 const RIDE_BACK = 0.11;      // how far they ride back on it first: the longest legs out from under the desk, clear of the chair
+const CHAIR_DEEP = 0.4;      // and the room its own back needs behind the seat
+const SEAT_RISE = 0.16;      // how much higher someone's hands are in a chair than on their feet
 const SIDE_OUT = 0.62;       // how far sideways someone steps out of their chair
 const SIDE_SQUEEZE = 0.5;    // in a row of desks side by side: out between their chair and the next
 const STAND_BACK = 0.8;      // then how far back into the aisle, clear of the chair
-const SEAT_REACH = 0.8;      // from this near their seat, someone sits down by sliding in
+const SEAT_REACH = 0.95;     // from this near their seat, someone sits down by sliding in (sync.js GLIDE_M)
 const TAKE_IT_OUT = 0;       // printer_jam's 'Take it out back' choice index
 const CARRY_SPEED = [0.5, 3];  // metres a second: the printer carry takes the cue's verse, within these
 const PAIR_CLEAR = 0.7;      // metres a printer carry keeps from furniture, either side of its way
@@ -915,6 +917,10 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const ry = desk?.obj.rotation.y ?? 0, nav = office.nav(), yaw = getYaw();
     const ax = [Math.cos(ry), -Math.sin(ry)], back = [Math.sin(ry), Math.cos(ry)];
     const seat = { x: r.pos.x, z: r.pos.z };
+    // With a wall close behind, the chair has no room to roll and they none to stand: they read it where
+    // they sit, facing into the room.
+    const L = office.current.L, toWall = Math.min(...[[back[0], seat.x, L.W], [back[1], seat.z, L.D]].map(([b, v, size]) => (Math.abs(b) < 0.5 ? Infinity : size / 2 - v * Math.sign(b))));
+    const seated = toWall < CHAIR_ROLL + CHAIR_DEEP;
     // A clear side first; where desks stand side by side there is none, so they squeeze out between
     // their chair and the next one and straight back to the aisle.
     const at = (u) => ({ x: seat.x + ax[0] * u + back[0] * 0.2, z: seat.z + ax[1] * u + back[1] * 0.2 });
@@ -922,7 +928,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const wide = [1, -1].map((sg) => ({ ...at(SIDE_OUT * sg), wide: true })).sort(camFirst);
     const narrow = [1, -1].map((sg) => at(SIDE_SQUEEZE * sg)).sort(camFirst);
     const standing = (q) => ({ x: q.x + back[0] * STAND_BACK, z: q.z + back[1] * STAND_BACK });
-    const side = choose(seat, 'letter', 'side', { candidates: [...wide, ...narrow], needs: ['exitClear', 'clear', 'noColumn'], checks: {
+    const side = !seated && choose(seat, 'letter', 'side', { candidates: [...wide, ...narrow], needs: ['exitClear', 'clear', 'noColumn'], checks: {
       exitClear: (q) => !q.wide || !nav.isBlocked(q.x, q.z),
       clear: (q) => { const s = standing(q); return !nav.isBlocked(s.x, s.z, BODY_R); },
       noColumn: (q) => !columnInFront(standing(q)),
@@ -930,28 +936,30 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     // No way out sideways (a tight row of desks): they stand up behind their chair, or at the
     // nearest free floor.
     let spot;
-    if (side) spot = { x: side.x + back[0] * STAND_BACK, z: side.z + back[1] * STAND_BACK };
+    if (seated) spot = { ...seat };
+    else if (side) spot = { x: side.x + back[0] * STAND_BACK, z: side.z + back[1] * STAND_BACK };
     else {
       spot = choose(seat, 'letter', 'behind', { candidates: [1.0, 1.3, 1.6].map((d) => ({ x: seat.x + back[0] * d, z: seat.z + back[1] * d })), needs: ['clear'], fallback: () => nav.freePoint(seat.x + back[0], seat.z + back[1]) });
       note(r.id, 'fallback', { by: 'letter', why: 'no clear spot beside the chair: reads behind it' });
     }
-    spot.yaw = towardCamera(spot, p.obj.position);
+    spot.yaw = seated ? ry + Math.PI : towardCamera(spot, p.obj.position);
     // Push the chair back to get up; it rolls in again as they sit back down.
-    const chair = office.freeChair?.(deskId, true);
+    const chair = seated ? null : office.freeChair?.(deskId, true);
     // The step out beside the chair is straight; from there on they keep to the walk grid, so a
     // reading spot across the room (the fallback) is walked round what stands between.
     const grid = (a, b) => nav.path({ x: a.x, z: a.z }, { x: b.x, z: b.z }).slice(1);
-    const route = side ? [{ x: side.x, z: side.z }, ...grid(side, spot)] : grid(seat, spot);
+    const route = seated ? [] : side ? [{ x: side.x, z: side.z }, ...grid(side, spot)] : grid(seat, spot);
+    const poses = seated ? ['readpapersit', 'sigh'] : ['readpaper', 'slump'];
     if (chair) rolls.push({ r, deskId, chair, z0: chair.position.z, k: 0, seat, back, sat: 0, route });
     // Read, then react: the letter goes up in front of their face for a beat, then down on the desk
     // and they slump over the news.
     const env = p.obj;
     r.temp = {
-      anim: 'readpaper', t: READ_S + SLUMP_S, goal: spot, back: false, moment: 'letter', envelope: env, el: 0, stage: { beat: 'getup', target: env },
+      anim: poses[0], t: READ_S + SLUMP_S, goal: spot, back: false, moment: 'letter', envelope: env, el: 0, stage: { beat: 'getup', target: env },
       side: Math.sign(Math.sin(spot.yaw - getYaw()) || 1), readYaw: getYaw() + Math.PI / 6 * Math.sign(Math.sin(spot.yaw - getYaw()) || 1), slumpYaw: spot.yaw,
       tick: (rr, d, tp) => {
         tp.el += d;
-        if (!tp.sheet && tp.el < READ_S) { tp.sheet = letterSheet(p.prop === 'envelope_thick'); rr.char.root.add(tp.sheet); env.visible = false; }
+        if (!tp.sheet && tp.el < READ_S) { tp.sheet = letterSheet(p.prop === 'envelope_thick', seated); rr.char.root.add(tp.sheet); env.visible = false; }
         if (tp.el >= READ_S && tp.sheet) {
           tp.sheet.removeFromParent(); tp.sheet = null; env.visible = true;
           emote(rr, 'storm', 2.4);
@@ -960,14 +968,14 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
           if (tp.sheet) { tp.sheet.removeFromParent(); tp.sheet = null; env.visible = true; }
           // Back the way they came: to the side of the chair, then in.
           rr.temp = { anim: 'typing', t: 0.1, goal: rr.goal, moment: 'letter', envelope: env, stage: { beat: 'return' } };
-          rr.path = side ? [...grid(rr.pos, side), { x: seat.x, z: seat.z }] : grid(rr.pos, seat);
+          rr.path = seated ? [] : side ? [...grid(rr.pos, side), { x: seat.x, z: seat.z }] : grid(rr.pos, seat);
           return true;
         }
-        rr.char.setAnim(tp.el < READ_S ? 'readpaper' : 'slump');
+        rr.char.setAnim(poses[tp.el < READ_S ? 0 : 1]);
         tp.stage = tp.el < READ_S ? { beat: 'read', held: tp.sheet, target: tp.sheet } : { beat: 'slump', target: env };
         // Read turned a third of the way off the camera, so the face shows over the sheet; then turn to
         // the camera to take it in.
-        tp.goal.yaw = tp.el < READ_S ? tp.readYaw : tp.slumpYaw;
+        if (!seated) tp.goal.yaw = tp.el < READ_S ? tp.readYaw : tp.slumpYaw;
         return true;
       },
     };
@@ -1033,9 +1041,10 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       if (r.staff.mood === 'away' || r.goal?.hidden || (tp.claim && !cur.some((p) => p.obj === tp.envelope))) releaseLetter(r);
     }
   }
-  function letterSheet(summons = false) {
+  function letterSheet(summons = false, seated = false) {
     const g = summons ? new THREE.Mesh(SUMMONS_GEO, summonsMat()) : new THREE.Mesh(SHEET_GEO, sheetMat());
-    g.position.set(0, 0.65, 0.40);
+    // In the chair it is held higher and nearer, to show over the monitor.
+    g.position.set(0, seated ? 0.75 + SEAT_RISE : 0.65, seated ? 0.33 : 0.40);
     g.rotation.x = 0.44;
     g.userData.noAO = true;
     return g;
