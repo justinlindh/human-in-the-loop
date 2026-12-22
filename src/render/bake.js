@@ -8,6 +8,24 @@ import { TRAIL_GLSL } from './trail.js';
 
 const LUMA = 'vec3(0.2126, 0.7152, 0.0722)';
 
+// The least light a person is seen by, set after dark (lighting.js). The lamps hang where they hang,
+// so from the far side of the office they light only backs. This follows the view instead: it lifts
+// whatever the lamps leave dark, and fades out wherever they already reach. It falls on people alone,
+// so the room keeps its night. The small constant keeps black hair from swallowing it.
+const least = { value: new THREE.Color(0, 0, 0) };
+export function setLeastLight(color) { least.value.copy(color); }
+// Draws with it off, for scenes that bring their own lights (portraits, the interview feed).
+const NONE = new THREE.Color(0, 0, 0);
+export function withoutLeastLight(draw) {
+  const was = least.value;
+  least.value = NONE;
+  try { draw(); } finally { least.value = was; }
+}
+const LEAST_GLSL = `
+  vec3 dim = uLeast * (diffuseColor.rgb + 0.025) * (0.6 + 0.4 * max(dot(normal, vec3(-0.4, 0.5, 0.77)), 0.0));
+  outgoingLight = sqrt(outgoingLight * outgoingLight + dim * dim);
+`;
+
 // One material per character (it holds that character's tint); every one shares a shader program.
 export function bakedMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0 });
@@ -16,11 +34,13 @@ export function bakedMaterial() {
   m.userData.trail = [{ value: new THREE.Vector4(0, 0, 0, 0) }, { value: new THREE.Vector4(0, 0, 0, 0) }];
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTint = m.userData.tint;
+    sh.uniforms.uLeast = least;
     sh.vertexShader = trailing(sh, m).vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 aSurf;\nvarying vec3 vSurf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSurf;\nuniform float uTint;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSurf;\nuniform float uTint;\nuniform vec3 uLeast;')
+      .replace('#include <opaque_fragment>', `${LEAST_GLSL}\n#include <opaque_fragment>`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, ${LUMA})) * 0.92, uTint * vSurf.z);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vSurf.x;')
