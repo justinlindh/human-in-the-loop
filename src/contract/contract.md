@@ -769,7 +769,8 @@ Behind `B.pacing.askQueue`. With it off, decisions, Yak prompts and mail open as
 ```js
 state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attackId, rush }]
   // kind: 'decision' | 'prompt' | 'letter'; priority: 'emergency' | 'normal' | 'low'
-  // attackId: string | null, the same on every ask that comes from one attack or outage, null on all others
+  // attackId: string | null, the same on an attack's own card and on the rescue card ('outage_unfixable') for the outage it caused; null on every other ask,
+  //   the attack's postmortem included. An outage no attack caused gives its rescue card an id of its own
   // rush: true on an ask that is useless if it comes late ('outage_unfixable'), else false
   // ref is sim-only (event id and subject, or mail template and context); ui and render read the other fields
 ```
@@ -834,9 +835,10 @@ state.droughtPending: boolean   // saves without it load false
 
 - The attention clock presents an emergency that follows another emergency only once part of the fast gap has passed since the earlier one was presented: `B.attention.emergencyGapShare` of it at 1x, and all of it at 2x and faster. Emergencies still go ahead of every other ask. Bots present emergencies at once, as before.
 - **Follow-ups:** an ask opens `B.attention.followUpGap` seconds of running play after the last card closes, skipping the gap and the quiet run a normal ask needs, when either is true:
-  - its `attackId` is set and equals the `attackId` of the last ask presented. The two count as one interruption, and the gap to the next ask runs from the first of them;
+  - its `attackId` is set and equals the `attackId` of the last ask presented. The two count as one interruption, and the gap to the next ask runs from the second of them;
   - it is a `rush` ask, whatever was presented before it.
 - A follow-up still waits while a card or panel is open, like any ask.
+- A follow-up opens ahead of every other waiting ask, whatever their priority or age: one from the same attack first, then a `rush` ask. So a rescue card can open before its own attack's card, which then follows it.
 - The cyber attack roll skips any `cyber` event still inside its `cooldownWeeks`, so the same attack can't recur in a burst.
 
 ## Boxed economy (#2066)
