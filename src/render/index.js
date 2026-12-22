@@ -256,6 +256,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let lastT = -1;
   let pendingUpgrade = false;
   let stageJustBuilt = false;
+  let company = null;   // the state object of the company on show: another object is another company
   let buildSig = '';
   let partyDim = 0;
   let washT = 0;   // seconds the red takeover has been up
@@ -302,6 +303,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     const artEra = syncEraArt(state);
     office.setThrowback(throwbackActive());
     reseed(state.seed, state.week);
+    // Another company (the title's, a new one, a save): its office is there from the start, not moved into.
+    const another = state !== company;
+    if (another) { if (company) { office.clearPlaced(); stageJustBuilt = true; } company = state; pendingUpgrade = false; }
     const stage = state.officeStage ?? 0;
     const moving = !firstStage && pendingUpgrade;
     if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0 })) {

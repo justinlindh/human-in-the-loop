@@ -1,5 +1,27 @@
 import { describe, it, expect } from 'vitest';
-import { mentions, planReplay } from '../../blender/checks/sweep-plan.js';
+import { judge, mentions, planReplay, reportRows } from '../../blender/checks/sweep-plan.js';
+
+describe('report rows', () => {
+  const rows = [
+    { key: 'added', value: 0.1, states: ['mock:hq'], crop: 'data:x' },
+    { key: 'deeper', value: 0.2, states: ['mock:hq'] },
+    { key: 'seeded', value: 0.1, states: ['seed:1:w5', 'event:printer_jam:s1'] },
+    { key: 'known', value: 0.1, states: ['mock:hq'] },
+  ];
+  const ref = [{ key: 'deeper', worst: 0.1 }, { key: 'known', worst: 0.1 }];
+  const statuses = (strict) => reportRows(rows, judge(rows, ref, strict)).map((r) => r.status);
+
+  it('marks new, worse, advisory and accepted rows', () => {
+    expect(statuses(false)).toEqual(['new', 'new', 'advisory', 'baseline']);
+  });
+  it('fails a seed-only row in a strict run', () => {
+    expect(statuses(true)).toEqual(['new', 'new', 'new', 'baseline']);
+  });
+  it('leaves the crop out and names the owner', () => {
+    const [first] = reportRows(rows, judge(rows, ref, false));
+    expect(first).toEqual({ key: 'added', value: 0.1, states: ['mock:hq'], status: 'new', owner: 'art' });
+  });
+});
 
 describe('sweep scoping', () => {
   it('matches an item id as a whole token', () => {
