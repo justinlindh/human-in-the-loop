@@ -335,7 +335,7 @@ export function buildPanel(ctx, arg) {
       // A squad posted here gets a chip: its name and how many of it are on the project. Tap opens it.
       const squadChips = (s.squads ?? []).filter((q) => q.posting.type === 'project' && q.posting.targetId === j.id).map((q) => {
         const on = q.memberIds.filter((id) => people.some((p) => p.id === id)).length;
-        return h('button.pill.sqchip.projsq', { type: 'button', title: 'Open this squad', onclick: () => ctx.open('staff', { tab: 'squads', squadId: q.id }) },
+        return h('button.pill.squadpill.projsq', { type: 'button', title: 'Open this squad', onclick: () => ctx.open('staff', { tab: 'squads', squadId: q.id }) },
           icon('team', { size: 12 }), ` ${q.name} · ${on} of ${q.memberIds.length}`);
       });
       const meta = j.kind === 'research' ? 'Internal tool' : j.kind === 'new' ? `${CATEGORY[j.category]?.name ?? j.category} × ${ANGLES.find((a) => a.id === j.angle)?.name ?? j.angle}${j.model ? ` · ${MODEL[j.model]?.name ?? j.model}` : ''}` : KIND_LABEL[j.kind];
