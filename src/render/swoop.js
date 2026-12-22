@@ -4,10 +4,11 @@ import * as THREE from 'three';
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
 // when one plays.
 //
-// createSwoop({ rig, onEnd }) -> { play(kind, keys, { beats }), step(dt), cancel(), camera, active, kind, t }
+// createSwoop({ rig, onEnd }) -> { play(kind, keys, { beats, floor }), step(dt), cancel(), camera, active, kind, t }
 //   keys: [{ t, pos: [x, y, z], look: [x, y, z], fov }], seconds from the start; `overhead: true` in
 //     place of a position is the player's own view. The first and last keys are overhead.
 //   beats: [{ t, amp }], when the camera is knocked (a blow, a landing).
+//   floor: the lowest the camera may go: pulling back while it looks up would sink it.
 //   onEnd(kind, skipped): it ended, by itself or because the player pressed something.
 // While one plays, any press ends it and does nothing else. Every start and end is announced: window
 // event hitl:swoop { active, kind }.
@@ -118,6 +119,7 @@ export function createSwoop({ rig, onEnd = () => {} }) {
     const [x, y, z, yaw, pitch, ld, ll] = rows[0].map((_, j) => { const v = rows.map((r) => r[j]); return curve(ts, v, slopes(ts, v), s); });
     const dist = exp(ld), lens = exp(ll);
     camera.position.set(x + sin(yaw) * cos(pitch) * dist, y + sin(pitch) * dist, z + cos(yaw) * cos(pitch) * dist);
+    camera.position.y = Math.max(shot.floor, camera.position.y);
     camera.up.set(0, 1, 0);
     camera.lookAt(x, y, z);
     for (const b of shot.beats) {
@@ -143,9 +145,9 @@ export function createSwoop({ rig, onEnd = () => {} }) {
     onEnd(kind, skipped);
     return true;
   }
-  function play(kind, keys, { beats = [] } = {}) {
+  function play(kind, keys, { beats = [], floor = -Infinity } = {}) {
     if (shot || !keys) return false;
-    shot = { kind, keys, beats }; t = 0;
+    shot = { kind, keys, beats, floor }; t = 0;
     guard.listen(true);
     announce(true, kind);
     return true;
@@ -182,14 +184,17 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, length = 'fu
   // The way in: from outside the front to a few metres short of the desks, on a line nothing stands
   // on. It ends low, with nothing tall between it and the desks, or else high enough to look over.
   const line = (a) => (d, y) => [f.x + sin(a) * d, y, f.z + cos(a) * d];
+  const outside = (a) => (hd + (plaza ? 4 : 2.4) - f.z) / cos(a);
   const open = (a, y) => {
     const p = line(a), far = (hd - f.z) / cos(a);
+    // Through the front, not round the side, where there may be a neighbour's roof.
+    if (p(outside(a), y)[0] > hw + 0.5) return false;
     return [3.2, (3.2 + far) / 2, far].every((d) => ok(flip(p(d, y)))) && (y > LOW || [2.7, 2.1, 1.5].every((d) => sees(flip(p(d, y)))));
   };
   let a, end;
-  for (end of [LOW, 2.3]) { a = [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, -0.15, 0.95, -0.35].find((k) => open(k, end)); if (a != null) break; }
+  for (end of [LOW, 2.3]) { a = [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, -0.15, -0.35, -0.5, 0.95].find((k) => open(k, end)); if (a != null) break; }
   if (a == null) return null;
-  const at = line(a), out = (hd + (plaza ? 4 : 2.4) - f.z) / cos(a), look = [f.x, 0.75, f.z];
+  const at = line(a), out = outside(a), look = [f.x, 0.75, f.z];
   const { land, seconds } = MOVE[length];
   const keys = length === 'short' ? [
     { t: 0, overhead: true },

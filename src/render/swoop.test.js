@@ -76,6 +76,13 @@ describe('the office move', () => {
     expect(end(() => false)[1]).toBeGreaterThan(2);
   });
 
+  it('comes in through the front when the desks stand by a side wall', () => {
+    for (const x of [-8, 8]) for (const yaw of VIEWS) {
+      const keys = moveShot({ ...HQ, yaw, focus: { x, z: 1 } });
+      expect(Math.abs(keys.at(-3).pos[0])).toBeLessThan(HQ.hw + 1.5);
+    }
+  });
+
   it('gives up when nothing leads in', () => {
     expect(moveShot({ ...FLOOR, ok: () => false })).toBe(null);
   });
@@ -218,6 +225,11 @@ describe('when one plays', () => {
     expect(rig.zoom).toBe(before.zoom);
     for (let i = 0; i < 60; i++) cam.update(1 / 60);
     expect(rig.zoom).toBe(before.zoom);
+  });
+
+  it('never sinks through the floor, pulling back from the printer', () => {
+    smash();
+    while (swoops.step(1 / 60)) expect(swoops.camera.position.y).toBeGreaterThan(0.11);
   });
 
   it("goes back to the moment's own zoom when it plays to the end", () => {

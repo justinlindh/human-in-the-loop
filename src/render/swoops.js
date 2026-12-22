@@ -94,7 +94,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (plan) return rules.want(kind);
     if (!free()) return null;
     const keys = smashShot({ c, bat, yaw: rig.yaw, length: size, ok: smashSight({ c, bat }) });
-    if (!swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })) })) return null;
+    if (!swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor: (c.y ?? 0) + 0.12 })) return null;
     rules.played(kind);
     return size;
   });
