@@ -117,7 +117,8 @@ function observe(state) {
 const idleSquads = (state) => (state.squads ?? []).filter((sq) => sq.memberIds.length && sq.posting.type === 'idle'
   && sq.benchUntil === null && state.week - sq.postedWeek >= B.squadIdleWeeks);
 
-const offered = (p, type) => ['project', 'idle'].includes(type) || (type === 'mentor' ? p.seniority !== 'junior' : (ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK).includes(type));
+// Whether the staff screen offers someone a job.
+export const offered = (p, type) => ['project', 'idle'].includes(type) || (type === 'mentor' ? p.seniority !== 'junior' : (ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK).includes(type));
 // Nobody away, burned out or coasting gets suggested for more work.
 const UNFIT = new Set(['away', 'burnout', 'coasting']);
 

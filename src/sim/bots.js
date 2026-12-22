@@ -15,7 +15,7 @@ import { campaignCost } from './marketing.js';
 import { botProductName } from '../data/product-names.js';
 import { oversightRequired } from './automation.js';
 import { trendMods } from './projects.js';
-import { capacity } from './staff.js';
+import { capacity, hireProblem } from './staff.js';
 import { deskCapacity, suggestPlacement, deskCap, findSpot, layoutOf, upgradeProblem, purchaseProblem } from './office.js';
 import { scoreRun } from './endgame.js';
 import { comboFit } from '../data/combos.js';
@@ -29,6 +29,13 @@ import { ROLES } from '../data/roles.js';
 import { SQUAD_NAMES } from '../data/squads.js';
 import { batchQuote, patchQuote } from './boxed.js';
 import { askQueueOn, headAsk, dropStale, expirable } from './asks.js';
+import { next, sideRng } from './rng.js';
+import { needsSignals } from './needs.js';
+import { CAUSE_JOBS, productCauses } from './causes.js';
+import { jobSuggestions } from './jobs.js';
+import { advice, offered } from './advisors.js';
+import { companyChoices } from './sizes.js';
+import { PATHS } from '../data/paths.js';
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
 let sink = null;
@@ -140,6 +147,19 @@ function hireBest(s, filter, rank) {
 }
 
 const skillSum = (p) => sum(Object.values(p.skills));
+
+// The careful bots' hire: whichever role the company lacks, the most skilled candidate in it.
+function hireCarefully(s, needOverseer = false) {
+  const seniors = s.staff.filter((p) => p.seniority === 'senior').length;
+  const juniors = s.staff.filter((p) => p.seniority === 'junior').length;
+  const needSecurity = s.officeStage >= 1 && !s.staff.some((p) => p.role === 'security');
+  const hasProduct = liveProducts(s).length > 0;
+  const filter = needSecurity ? (c) => c.role === 'security'
+    : needOverseer ? (c) => c.role === 'engineer' && c.seniority !== 'junior'
+      : juniors < seniors ? (c) => c.seniority === 'junior'
+        : (c) => c.role === 'engineer' || c.role === 'designer' || (hasProduct && (c.role === 'marketer' || c.role === 'support'));
+  act(s, hireBest(s, filter, (a, b) => skillSum(b) - skillSum(a)));
+}
 
 function pairMentors(s) {
   const out = [];
@@ -263,12 +283,13 @@ function recklessHumans(s) {
   return [];
 }
 
+const BOT_PATHS = { engineer: 'architect', designer: 'ux_lead', marketer: 'growth_lead', support: 'support_lead', security: 'red_team_lead', sales: 'enterprise_ae' };
+const choosePath = (s, p) => { if (p.pathPending) dispatch(s, { type: 'choosePath', staffId: p.id, pathId: BOT_PATHS[p.role] }); };
+const choosePaths = (s) => { for (const p of present(s)) choosePath(s, p); };
+
 function careTeam(s) {
   for (const p of present(s)) {
-    if (p.pathPending) {
-      const pick = { engineer: 'architect', designer: 'ux_lead', marketer: 'growth_lead', support: 'support_lead', security: 'red_team_lead', sales: 'enterprise_ae' }[p.role];
-      dispatch(s, { type: 'choosePath', staffId: p.id, pathId: pick });
-    }
+    choosePath(s, p);
     if ((p.strain ?? 0) >= B.botTimeOffStrain && p.mood !== 'away') dispatch(s, { type: 'timeOff', staffId: p.id });
     else if (p.mood === 'burnout' && s.policies.sabbatical) dispatch(s, { type: 'assign', staffId: p.id, assignment: { type: 'sabbatical', targetId: null } });
     else if (p.mood === 'coasting' && p.seniority === 'senior' && s.staff.length >= 6 && p.assignment.type !== 'project' && p.assignment.type !== 'mentor') {
@@ -392,15 +413,7 @@ function balanced(s) {
   const atHq = s.officeStage === OFFICE_STAGES.length - 1;
   const reserve = atHq && s.cash > B.botDialCash ? B.botAcquireDesks : 0;
   if (s.staff.length < capacity(s) && (!atHq || s.staff.length < deskCap(s) - reserve) && canAffordHire(s)) {
-    const seniors = s.staff.filter((p) => p.seniority === 'senior').length;
-    const juniors = s.staff.filter((p) => p.seniority === 'junior').length;
-    const needSecurity = s.officeStage >= 1 && !s.staff.some((p) => p.role === 'security');
-    const needOverseer = overseersNeeded > overseers.length && !spareForOversight.length;
-    const filter = needSecurity ? (c) => c.role === 'security'
-      : needOverseer ? (c) => c.role === 'engineer' && c.seniority !== 'junior'
-        : juniors < seniors ? (c) => c.seniority === 'junior'
-          : (c) => c.role === 'engineer' || c.role === 'designer' || (hasProduct && (c.role === 'marketer' || c.role === 'support'));
-    act(s, hireBest(s, filter, (a, b) => skillSum(b) - skillSum(a)));
+    hireCarefully(s, overseersNeeded > overseers.length && !spareForOversight.length);
   }
   act(s, pairMentors(s));
   careTeam(s);
@@ -471,9 +484,87 @@ function sensible(s) {
   return balanced(s);
 }
 
-export const BOTS = { automateAll, allHumans, balanced, sensible, recklessHumans, squads };
+// The follower's own dice: one roll from 0 to 1 per question a week, never from the game's random stream.
+const roll = (s, question) => next(sideRng(s.seed, `follower:${question}`, s.week));
+const anyOf = (s, question, list) => list[Math.floor(roll(s, question) * list.length)];
 
-export const CHOOSERS = { automateAll: cheapestChooser, allHumans: balancedChooser, balanced: balancedChooser, sensible: balancedChooser, recklessHumans: firstChooser, squads: balancedChooser };
+// Takes whatever the interface offers and never compares: ships the filled-in product, gives idle people one of
+// their suggested jobs, sends someone from the short list at a failing product's first fixable cause, and answers
+// the NEEDS YOU rows. noHelper(job, productId) is called when a cause needs someone and there is nobody to send.
+function takeOffers(s, noHelper = () => {}) {
+  for (const p of present(s)) if ((p.strain ?? 0) >= B.strainWarn) dispatch(s, { type: 'timeOff', staffId: p.id });
+  if (s.stats.launches > 0) act(s, upgradeIfRich(s, 1.5, true));
+
+  if (!s.projects.some((j) => j.kind === 'new')) {
+    const { unlockedCategories: categories, unlockedAngles: angles } = s.market;
+    const known = Object.keys(s.discoveredCombos).map((k) => k.split(':')).filter(([c, a]) => categories.includes(c) && angles.includes(a));
+    const [category, angle] = known.length ? anyOf(s, 'product', known) : [anyOf(s, 'category', categories), anyOf(s, 'angle', angles)];
+    const model = Object.keys(s.models).find((m) => s.models[m].available && !s.models[m].deprecated);
+    const team = builders(s).filter((p) => p.assignment.type === 'idle' || (p.founder && p.assignment.type !== 'project'));
+    const res = team.length ? dispatch(s, { type: 'startProject', kind: 'new', name: botProductName(s, category), category, angle, model, size: 'small' }) : { ok: false };
+    if (res.ok) act(s, assignAll(s, team, res.projectId));
+  }
+  for (const p of liveProducts(s)) {
+    if (p.migrationDueWeek !== null && !s.projects.some((j) => j.kind === 'migration' && j.productId === p.id)) dispatch(s, { type: 'startProject', kind: 'migration', productId: p.id });
+  }
+  const failing = needsSignals(s).weakProducts.map((w) => w.productId);
+  if (s.outage?.unrecoverable && !failing.includes(s.outage.productId)) failing.push(s.outage.productId);
+  for (const productId of failing) {
+    const fixable = productCauses(s, productId).filter((c) => c.fix);
+    // A list of nothing but burnt-out people is as good as an empty one.
+    const spent = new Set(s.staff.filter((p) => p.mood === 'burnout').map((p) => p.id));
+    const alone = fixable.filter((c) => c.fix === 'staff' && c.helpers.every((h) => spent.has(h.staffId)));
+    for (const c of alone) noHelper(CAUSE_JOBS[c.key], productId);
+    const cause = fixable.find((c) => !alone.includes(c) && !(c.fix === 'patch' && patchQuote(s, s.products.find((p) => p.id === productId)).reason));
+    if (cause?.fix === 'staff') dispatch(s, { type: 'assign', staffId: anyOf(s, `help:${productId}`, cause.helpers).staffId, assignment: { type: CAUSE_JOBS[cause.key], targetId: null } });
+    else if (cause?.fix === 'update') dispatch(s, { type: 'startProject', kind: 'update', productId });
+    else if (cause?.fix === 'patch') dispatch(s, { type: 'mailPatch', productId });
+    else if (cause?.fix === 'consultants') dispatch(s, { type: 'callConsultants' });
+  }
+  for (const p of present(s).filter((x) => x.assignment.type === 'idle')) {
+    const offers = jobSuggestions(s, p.id);
+    if (offers.length) dispatch(s, { type: 'assign', staffId: p.id, assignment: anyOf(s, `job:${p.id}`, offers).assignment });
+  }
+}
+
+// The job behind an advisor's "hire someone": watching the agents in a new era, upkeep for the rest.
+const adviceJob = (key) => (key.startsWith('era:') ? 'oversight' : 'maintenance');
+
+// Hires a random affordable candidate who can do a job, at most once per need every B.botRehireWeeks.
+function hireFor(s, job, need) {
+  const hired = (s.flags.botHiredFor ??= {});
+  if (s.week - (hired[need] ?? -Infinity) < B.botRehireWeeks) return;
+  const able = s.candidates.filter((c) => !hireProblem(s, c.id) && offered(c, job) && (job !== 'maintenance' || c.role === 'engineer'));
+  if (able.length && dispatch(s, { type: 'hire', candidateId: anyOf(s, `hire:${need}`, able).id }).ok) hired[need] = s.week;
+}
+
+// A player on autopilot: takes every offer, hires only when the game points at a missing person, and picks at
+// random on cards, career paths and candidates.
+function follower(s) {
+  for (const p of present(s).filter((x) => x.pathPending)) {
+    dispatch(s, { type: 'choosePath', staffId: p.id, pathId: anyOf(s, `path:${p.id}`, Object.values(PATHS).filter((x) => x.role === p.role)).id });
+  }
+  // With nothing to report the advisors fill in with a look at the candidates, which points at no need.
+  for (const a of advice(s)) if (a.key !== 'fine' && a.options.some((o) => o.target.tab === 'hire')) hireFor(s, adviceJob(a.key), a.key);
+  takeOffers(s, (job, productId) => hireFor(s, job, `${job}:${productId}`));
+  return [];
+}
+
+// A player who trusts the offers but thinks about everything else: cards, career paths and hires as the careful
+// bots do them.
+function trusting(s) {
+  choosePaths(s);
+  if (canAffordHire(s) && s.staff.length < capacity(s)) hireCarefully(s);
+  takeOffers(s);
+  return [];
+}
+
+// Someone clicking through a card never confirms a choice that changes the company, unless every choice does.
+const randomChooser = (s, d, fx, i) => roll(s, `card:${d.eventId}:${i}`) - (d === s.pendingDecision && companyChoices(s, d)[i] ? 1 : 0);
+
+export const BOTS = { automateAll, allHumans, balanced, sensible, recklessHumans, squads, follower, trusting };
+
+export const CHOOSERS = { automateAll: cheapestChooser, allHumans: balancedChooser, balanced: balancedChooser, sensible: balancedChooser, recklessHumans: firstChooser, squads: balancedChooser, follower: randomChooser, trusting: balancedChooser };
 
 // Resolves pending decisions the way the named bot would. Returns how many bridge loans it took.
 // onEvents(events, action) receives the events of every dispatch.
@@ -567,7 +658,7 @@ function answerPrompts(name, s) {
     }
     const open = p.options.map((o, i) => (o.available ? i : -1)).filter((i) => i >= 0);
     const push = open.find((i) => /^Output up/.test(p.options[i].hint));
-    const choice = name === 'recklessHumans' && push !== undefined ? push : open[0];
+    const choice = name === 'follower' ? anyOf(s, `prompt:${p.kind}`, open) : name === 'recklessHumans' && push !== undefined ? push : open[0];
     if (choice !== undefined) dispatch(s, { type: 'answerPrompt', promptId: p.id, choice });
   }
 }
@@ -588,7 +679,7 @@ function answerMail(name, s) {
     else if (EVENTS[m.kind]?.choices) {
       const d = { eventId: m.kind, subjectId: s.flags.mailCtx?.[m.id]?.subjectId ?? null, choices: m.options };
       choice = pickDecision(s, CHOOSERS[name], d);
-    }
+    } else if (name === 'follower') choice = anyOf(s, `mail:${m.kind}`, open);
     dispatch(s, { type: 'answerMail', mailId: m.id, choice });
   }
 }
