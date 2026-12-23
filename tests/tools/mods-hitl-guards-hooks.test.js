@@ -113,7 +113,9 @@ describe('holding a timing run for the load', () => {
     const t = engine({ loads: [32] });
     const r = await t.bash(BENCH, 'ok', { run_in_background: true });
     expect(t.sleeps).toBe(0);
-    expect(r._command).toBe(`bash "$(git rev-parse --show-toplevel)/scripts/tools/wait-quiet.sh" --timing; ${BENCH}`);
+    // A wait that gives up ends the command; one that gets its turn holds the timing lock over the bench.
+    expect(r._command).toMatch(/wait-quiet\.sh".*bash "\$w" --timing \|\| exit; .*flock -s 8; /);
+    expect(r._command.endsWith(`; ${BENCH}`)).toBe(true);
   });
 
   it('runs the bench when the load cannot be read', async () => {

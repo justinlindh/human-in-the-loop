@@ -108,7 +108,7 @@ describe('the upkeep crew (#938)', () => {
     expect(squad.crewIds).toEqual(freed.crewIds);
     const r = dispatch(s, { type: 'startProject', kind: 'refactor' });
     const res = dispatch(s, { type: 'postSquad', squadId: squad.id, posting: { type: 'project', targetId: r.projectId } });
-    expect(res.skipped.filter((x) => x.reason === 'On upkeep crew').map((x) => x.staffId)).toEqual(freed.crewIds);
+    expect(res.skipped.filter((x) => x.reason === 'On maintenance crew').map((x) => x.staffId)).toEqual(freed.crewIds);
     for (const id of freed.crewIds) expect(s.staff.find((p) => p.id === id).assignment.type).toBe('maintenance');
   });
 

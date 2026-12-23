@@ -19,10 +19,13 @@
 .hitl .cgmore { grid-column: 1 / -1; text-align: center; font-size: 0.8em; color: #cfc6d6; }
 .hitl .pill.remote { background: #fff4dc; margin-left: 0.3em; }
 @media (max-width: 1200px) { .hitl .cgtiles { grid-template-columns: repeat(3, 1fr); } }
-/* The foot (Keep playing, New Game) stays in view; the body scrolls on small screens. */
-.hitl .go-card { display: flex; flex-direction: column; overflow: hidden; }
-.hitl .go-body { overflow-y: auto; min-height: 0; flex: 1; }
-.hitl .go-head, .hitl .go-foot { flex: none; }
+/* One scroll for the whole end card, every part at its full height, and the foot (Keep playing, New
+   Game) pinned to the bottom with a fade above it that says there is more below. */
+.hitl .go-card { display: flex; flex-direction: column; overflow-y: auto; }
+.hitl .go-card > * { flex: none; }
+.hitl .go-foot { position: sticky; bottom: 0; z-index: 1; flex-wrap: wrap; }
+.hitl .go-foot::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 1.2em; background: linear-gradient(transparent, var(--cream)); pointer-events: none; }
+.hitl .go-foot > .small { flex: 1 1 18em; }
 .hitl.ended > .announce-back, .hitl.ended > .modal-back { visibility: hidden; }
 .hitl .callgrid .btn { color: var(--ink); }
 .hitl .tl-slot.pickable.on { color: var(--ink); background: var(--held); box-shadow: var(--held-in); }

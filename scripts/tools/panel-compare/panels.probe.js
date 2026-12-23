@@ -4,6 +4,8 @@
 import { writeFileSync } from 'node:fs';
 import { it, vi } from 'vitest';
 import '../sim/index.js';
+import { decisionVars } from '../sim/events.js';
+import { createRng } from '../sim/rng.js';
 import { createMockSim } from '../dev/mockSim.js';
 import { runBot } from '../sim/bots.js';
 import { advice as adviceFor } from '../sim/advisors.js';
@@ -23,6 +25,78 @@ const { moveAvailable } = await load('./officePrompt.js');
 const { createGameOver } = await load('./gameover.js');
 const { createPostBar } = await load('./yakPosts.js');
 const { overseerCandidates } = await load('./panels/automation.js');
+// The new interface (?ui=next) has its own screen and question card; its panels are the ones above.
+const { createNextUI } = await load('./next/index.js');
+const { createQuestion } = await load('./next/question.js');
+const { EVENTS = {} } = await load('../data/events.js');
+const { decisionSize } = await load('../sim/sizes.js');
+
+const visible = (el) => !el.closest('[hidden]');
+const said = (root) => {
+  const copy = root.cloneNode(true);
+  copy.querySelectorAll('[hidden]').forEach((e) => e.remove());
+  return copy.textContent + [...copy.querySelectorAll('[title],[aria-label],button')].map((e) => `|${e.title ?? ''}${e.getAttribute('aria-label') ?? ''}${e.disabled ? '(off)' : ''}`).join('');
+};
+
+// The new screen on a wide window: what it says with every row shown, then what each button sends.
+function nextScreen(s) {
+  const calls = [];
+  const sends = (name) => (...a) => { calls.push([name, ...a]); return { ok: true }; };
+  let now = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const size = [innerWidth, innerHeight];
+  window.happyDOM.setViewport({ width: 1600, height: 900 });
+  document.body.replaceChildren();
+  const layer = document.body.appendChild(document.createElement('div'));
+  try {
+    const ui = { act: sends('act'), open: sends('open'), openMoney: sends('money'), openSettings: sends('settings'), setSpeed: sends('speed'), extraNeeds: () => [] };
+    const chatPanel = { el: document.createElement('div'), maximized: false, toggle: sends('chat.toggle'), setMax: sends('chat.max'), revealPrompt: sends('chat.reveal') };
+    const next = createNextUI({ layer, getState: () => s, controls: { getSpeed: () => 1, getQuality: () => 'high' }, ui, chatPanel, choose: sends('choose') });
+    next.update(s);
+    layer.querySelector('.nx-more')?.click();
+    now += 1000;
+    next.update(s);
+    const text = said(layer);
+    const pressed = [...layer.querySelectorAll('button')].filter(visible).map((b) => {
+      calls.length = 0;
+      b.click();
+      return [b.textContent, b.getAttribute('aria-label'), calls.slice()];
+    });
+    return { text, pressed };
+  } finally {
+    clock.mockRestore();
+    window.happyDOM.setViewport({ width: size[0], height: size[1] });
+    document.body.replaceChildren();
+  }
+}
+
+// One event's question card: as it opens, then each choice previewed and pressed, with what pressing, Agree and
+// Enter each send. The size, which picks the layout, is the one the game would give it.
+function card(s, ev, sized) {
+  const root = document.createElement('div');
+  const chosen = [];
+  const q = createQuestion({ root, choose: (i) => chosen.push(i), onPreview: () => {} });
+  const subjectId = s.staff[0]?.id;
+  const asked = { eventId: ev.id, subjectId, vars: decisionVars(s, createRng(1), subjectId) };
+  const { size, agree } = decisionSize ? decisionSize(s, asked) : { size: ev.size, agree: ev.choices.map((c) => !!c.agree) };
+  if (size === 'company') sized.company++;
+  sized.cards++;
+  const choices = ev.choices.map((c, i) => ({ label: c.label, hint: c.hint, available: true, agree: agree[i] }));
+  const d = { ...asked, size, title: ev.title, text: ev.text, choices };
+  q.update({ ...s, pendingDecision: d }, d);
+  const opened = said(root);
+  const sent = (press) => { chosen.length = 0; press(); return chosen.slice(); };
+  const pressed = [...root.querySelectorAll('button.nx-choice')].map((b) => {
+    b.dispatchEvent(new Event('focus'));
+    const tried = said(root.querySelector('.nx-have') ?? b);
+    const click = sent(() => b.click());
+    const after = said(root);
+    const agreed = sent(() => root.querySelector('.nx-agree')?.click());
+    const enter = sent(() => q.onKey?.({ key: 'Enter', target: root }));
+    return [tried, after, click, agreed, enter];
+  });
+  return [opened, ...pressed];
+}
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 
@@ -42,6 +116,7 @@ it('dumps what the interface shows', () => {
     const r = runBot(bot, seed, last, { founding, onWeek: (s) => { if (weeks.includes(s.week)) states[`${bot}-${seed}-w${s.week}`] = structuredClone(s); } });
     states[`${bot}-${seed}-end`] = structuredClone(r.state);
   }
+  const sized = { cards: 0, company: 0 };
   for (const [name, s] of Object.entries(states)) {
     const o = out[name] = { week: s.week, stage: s.officeStage, expansion: s.office?.expansion };
     const ctx = { getState: () => s, act: () => ({ ok: true }), sfx: () => {}, toast: () => {}, open: () => {}, openModal: (m) => { o.modal = m.body.textContent; return () => {}; }, growth: { hasUnseen: () => false, unseen: () => null, take: () => null }, build: null };
@@ -70,6 +145,10 @@ it('dumps what the interface shows', () => {
     }
     o.moves = attempt(() => (s.office.placed ?? []).slice(0, 12).map((p) => [P.checkPlace(s, { itemId: p.itemId, x: p.x + 1, y: p.y, rot: p.rot, moveId: p.id }), P.adjacencyPreview(s, { itemId: p.itemId, x: p.x, y: p.y, rot: p.rot, moveId: p.id }), P.rectOf(p), P.itemAt(s, p.x, p.y)?.id]));
     o.over = attempt(() => { const layer = document.createElement('div'); const g = { ...s, gameOver: s.gameOver ?? { won: true, reason: 'ipo', score: 5, epilogue: [] } }; createGameOver({ layer, controls: {}, sfx: () => {} }).update(g); return layer.textContent; });
+    if (createNextUI) o.next = attempt(() => nextScreen(structuredClone(s)));
+    if (createQuestion && (name === 'balanced-11-w30' || name === 'balanced-11-w200')) {
+      for (const ev of Object.values(EVENTS).filter((e) => e.choices)) o[`card.${ev.id}`] = attempt(() => card(s, ev, sized));
+    }
   }
   out.content = attempt(() => {
     const ids = V.ARCHETYPES.map((a) => a.id);
@@ -81,5 +160,6 @@ it('dumps what the interface shows', () => {
     };
   });
   out._missing = missing;
+  if (sized.cards) out._notes = [`${sized.cards} question cards drawn, ${sized.company} of them as company questions`];
   writeFileSync(process.env.PROBE_OUT, JSON.stringify(out, (k, v) => (typeof v === 'function' ? 'fn' : v === undefined ? 'undef' : v), 1));
 }, 600000);

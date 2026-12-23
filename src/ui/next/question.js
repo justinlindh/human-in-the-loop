@@ -125,6 +125,8 @@ export function createQuestion({ root, choose, onPreview }) {
       b.addEventListener('pointerleave', () => preview(ctxState(), picked));
       b.addEventListener('pointerdown', (e) => { b.releasePointerCapture?.(e.pointerId); preview(ctxState(), i); });
       b.addEventListener('focus', () => preview(ctxState(), i));
+      // Tabbing on past the choices puts the picked one back, so what is lit is what Agree takes.
+      b.addEventListener('blur', (e) => { if (!buttons.includes(e.relatedTarget)) preview(ctxState(), picked); });
       b.addEventListener('click', () => pick(i));
       return b;
     });
