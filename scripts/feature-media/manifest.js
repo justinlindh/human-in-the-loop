@@ -23,10 +23,14 @@ const LOOP = (name, from, seconds, crop, crf) => ({ path: `media/loops/${name}.m
 const MIDDLE = { x: 1 / 6, y: 1 / 6, w: 2 / 3, h: 2 / 3 };
 // The opening seconds of a staged nod: queued cards closed, and the view turned to see the prop.
 const OPEN = (props) => [...[0, 0.5, 1, 1.5].map((at) => ({ at, js: CLEAR_CARDS })), ...(props ? [1.5, 2, 2.5, 3].map((at) => ({ at, js: BEST_VIEW(props) })) : [])];
+// Quarter turns of the view, as the rotate key makes them, run in setup so the warm-up settles them.
+const TURN = (n) => `for (let i = 0; i < ${n}; i++) window.__hitlRender.rotateView(1);`;
+// Which view an office shot opens on: desks face one way, so a turned view shows faces.
+const FACES = { floor: 1, hq: 1 };
 // Everything in the office and nothing over it, from a real game played until `until`.
-const OFFICE = (weeks, until, time = 'day') => ({
+const OFFICE = (weeks, until, time = 'day', turns = 0) => ({
   query: `seed=1&speed=1&time=${time}`, warmup: 6,
-  setup: `(async () => { await ${PLAY({ weeks, until, after: IN_OFFICE })}; ${STAGE_ONLY}; })()`,
+  setup: `(async () => { await ${PLAY({ weeks, until, after: IN_OFFICE })}; ${STAGE_ONLY}; ${TURN(turns)} })()`,
 });
 
 // The growth timelapse (eras section): one company, seed 5, grown by the balanced bot and then, from
@@ -303,7 +307,7 @@ export const ITEMS = [
     // The hero: recorded at 4K with the tilt-shift off, so it stays crisp on large and HiDPI screens.
     // The camera drifts across the staff's centre and back along an eased path, so the loop's two
     // ends frame the same and the join shows no ghost. The still is taken from it.
-    id: 'site-hero', title: 'Landing page hero: the HQ by day, and a drift over it', ...OFFICE(500, HQ), seconds: 14.5, record: '3840x2160',
+    id: 'site-hero', title: 'Landing page hero: the HQ by day, and a drift over it', ...OFFICE(500, HQ, 'day', FACES.hq), seconds: 14.5, record: '3840x2160',
     camera: [{ at: 0, target: HERO_AT(-1.8, 0.9), zoom: 1.2 }, { at: 7, target: HERO_AT(1.8, -0.9), zoom: 1.2, ease: 'inOut' }, { at: 14, target: HERO_AT(-1.8, 0.9), zoom: 1.2, ease: 'inOut' }],
     actions: [{ at: 0, js: 'window.__hitlRender.setTiltShift(false)' }, ...CLEAR_EARLY, ...CAMLOG(14.5)],
     // The stills are cut from the loop's own opening frame (0), not a later one: the site checks the
@@ -317,12 +321,12 @@ export const ITEMS = [
     ],
   },
   {
-    id: 'site-hq-night', title: 'Landing page: the HQ at night', ...OFFICE(500, HQ, 'night'), still: true,
+    id: 'site-hq-night', title: 'Landing page: the HQ at night', ...OFFICE(500, HQ, 'night', FACES.hq), still: true,
     actions: CLEAR_EARLY, screenshots: [4],
     out: [{ path: 'img/hq-night.webp', size: '1600x900' }],
   },
   {
-    id: 'site-floor', title: 'Landing page: the Office Floor', ...OFFICE(400, 's.office.stage === 1 && s.staff.length >= 12'), still: true,
+    id: 'site-floor', title: 'Landing page: the Office Floor', ...OFFICE(400, 's.office.stage === 1 && s.staff.length >= 12', 'day', FACES.floor), still: true,
     actions: CLEAR_EARLY, screenshots: [4],
     out: [{ path: 'img/floor.webp', size: '1600x900' }],
   },
@@ -330,6 +334,12 @@ export const ITEMS = [
     id: 'site-garage', title: 'Landing page: the garage, two founders at their first desks', ...OFFICE(2, 'false'), warmup: 4, still: true,
     actions: CLEAR_EARLY, screenshots: [4],
     out: [{ path: 'img/garage.webp', size: '1600x900' }],
+  },
+  {
+    // The office in its surroundings: the view as far out as the camera goes, on the HQ.
+    id: 'site-outdoors', title: 'Landing page: the HQ and the streets around it', ...OFFICE(500, HQ), still: true,
+    actions: CLEAR_EARLY, camera: [{ at: 0, target: VIEW0, zoom: 0.7 }], screenshots: [4],
+    out: [{ path: 'img/outdoors.webp', size: '1600x900' }],
   },
   {
     id: 'site-lockdown', title: 'Landing page: lockdown, the call over the empty office', query: 'seed=1&speed=1', warmup: 1, still: true,
@@ -416,15 +426,13 @@ export const ITEMS = [
     out: [LOOP('ransomware', 5, 4.2, { x: 0, y: 1 / 6, w: 2 / 3, h: 2 / 3 }, 27)],
   },
   {
-    // The on-screen rotate control (always up once the renderer offers it), not a cut: an
-    // establishing hold, a quarter turn right, a hold on the new side, then back left to the start,
-    // so the loop's two ends frame the same. UI stays up (full) since the control is the subject.
-    id: 'site-loop-rotate', title: 'Landing page loop: turning the view with the rotate control', ...OFFICE(500, HQ), seconds: 10,
-    setup: `(async () => { await ${PLAY({ weeks: 500, until: HQ, after: IN_OFFICE })}; ${CLEAN}; })()`,
+    // Turning the view, not a cut: an establishing hold, a quarter turn right, a hold on the new
+    // side, then back left to the start, so the loop's two ends frame the same. Nothing over the office.
+    id: 'site-loop-rotate', title: 'Landing page loop: turning the view', ...OFFICE(500, HQ), seconds: 10,
     actions: [
       ...CLEAR_EARLY,
-      { at: 2.2, js: CLICK_SEL('.camrot-b[aria-label="Turn the view right"]') },
-      { at: 6.0, js: CLICK_SEL('.camrot-b[aria-label="Turn the view left"]') },
+      { at: 2.2, js: 'window.__hitlRender.rotateView(1)' },
+      { at: 6.0, js: 'window.__hitlRender.rotateView(-1)' },
       ...CAMLOG(10),
     ],
     screenshots: [1, 3, 5, 9],
@@ -442,7 +450,8 @@ export const ITEMS = [
     ['web2', 'era-web2', 'web2', 5, 1.5, { x: 0.40, y: 0.24, w: 0.52, h: 0.52 }],
   ].map(([name, pin, era, at, zoom, crop]) => ({
     id: `site-still-era-${name}`, title: `Landing page: ${name} era office`, query: 'seed=7&speed=1&eras', still: true, warmup: 0.5, seconds: at + 1.5,
-    setup: `(async () => { await ${PIN_LOAD(pin)}; ${CLEAN}; if (window.__HITL.state.era.id !== '${era}') console.error('capture: not in the ${era} era'); })()`,
+    // The room shots keep the default view, where the era's wall dressing is; the clothes shot turns for faces.
+    setup: `(async () => { await ${PIN_LOAD(pin)}; ${CLEAN}; ${TURN(name === 'people' ? 1 : 0)} if (window.__HITL.state.era.id !== '${era}') console.error('capture: not in the ${era} era'); })()`,
     actions: [...Array.from({ length: 20 }, (_, i) => ({ at: i + 0.2, js: CLEAR_CARDS })), ...CHOOSE_WHEN(null, 0, 1, 30, 3)],
     // The camera eases to the middle of the staff, as the game's own moment camera does.
     camera: [{ at: 0, target: { js: `(() => { let n = 0, x = 0, z = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined) { const v = o.parent.getWorldPosition(new o.parent.position.constructor()); x += v.x; z += v.z; n++; } }); return window.__people ??= (n ? { x: x / n, z: z / n } : null); })()` }, zoom }],
@@ -512,11 +521,12 @@ export const ITEMS = [
     out: [{ path: 'img/yak-backfire.webp', size: '1280x800', from: 60.1, crop: { x: 376 / 1920, y: 190 / 1080, w: 1168 / 1920, h: 730 / 1080 } }], publish: true,
   },
   {
-    id: 'site-printer', title: 'Landing page loop: the printer taken out back', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor', pre: true, seconds: 25, warmup: 6.5,
+    // The loop starts close to the first blow: the carry out back comes first and is left out.
+    id: 'site-printer', title: 'Landing page loop: the printer taken out back', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor', pre: true, seconds: 40, warmup: 6.5,
     setup: CLEAN,
-    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), ...FOLLOW(['printer_jammed'], 2.4, 0, 25), { at: 3.5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([4, 4.5, 5.5], { escape: false }), ...CAMLOG(25)],
-    screenshots: [17, 20],
-    out: [LOOP('printer', 17.5, 6, MIDDLE)],
+    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), ...FOLLOW(['printer_jammed'], 2.4, 0, 40), { at: 3.5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([4, 4.5, 5.5], { escape: false }), ...CAMLOG(40)],
+    screenshots: [29, 33],
+    out: [LOOP('printer', 28.5, 7, MIDDLE)],
   },
   {
     // "Let them keep it" leaves the stapler on the desk. Recorded at 4K for a native crop.
