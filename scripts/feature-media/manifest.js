@@ -578,7 +578,7 @@ export const ITEMS = [
     id: 'site-rival-sign', title: 'Landing page: days since they copied us', query: 'seed=1&speed=1', moment: 'rival_jab --stage floor', pre: true, warmup: 6.5, still: true, record: '3840x2160',
     setup: `(async () => { ${CLEAN}; ${NO_LABELS}; })()`,
     actions: [...CLEAR_EARLY, ...CHOOSE_WHEN('rival_jab', 0, 1, 14), ...DISMISS_AT([12, 13], { escape: false }), ...FOLLOW(BOX('sign_rival_copied'), 3.2, 0, 20),
-      { at: 13.5, js: `(() => { const H = window.__HITL, p = window.__hitlRender.props.current().find((x) => x.prop === 'sign_rival_copied'); if (!p) console.error('capture: no sign; props ' + window.__hitlRender.props.current().map((x) => x.prop).join(',') + ' pending ' + H.state.pendingDecision?.eventId + ' stage ' + H.state.office.stage + ' week ' + H.state.week); })()` }],
+      { at: 13.5, js: `(() => { if (!window.__hitlRender.props.current().some((x) => x.prop === 'sign_rival_copied')) console.error('capture: the rival sign is not up'); })()` }],
     screenshots: [14],
     out: [STILL('rival-sign', 14, { x: 0.2917, y: 0.2315, w: 0.4167, h: 0.4167 })],
   },
