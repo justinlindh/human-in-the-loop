@@ -20,6 +20,11 @@
 .hitl .chat-head .ymark { pointer-events: auto; cursor: pointer; font-family: inherit; display: none; font-size: 0.7em; font-weight: 700; color: var(--ink); background: var(--yellow); border: 0.12em solid var(--ink); border-radius: 1em; padding: 0.05em 0.5em; }
 .hitl .chat-head .ymark.show { display: inline-block; }
 .hitl .ctab.prompt::after { content: ''; width: 0.45em; height: 0.45em; border-radius: 50%; background: var(--yellow); border: 0.1em solid var(--ink); }
+/* A small question on a phone, in one button: what is asked, and how long is left. */
+.hitl .sprev { pointer-events: auto; touch-action: manipulation; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 5px 8px; border: 2px solid var(--ink); border-left-width: 7px; border-left-color: var(--yellow); border-radius: 10px; background: #fff8e6; color: var(--ink); font: inherit; font-size: max(13px, 0.82em); line-height: 1.25; text-align: left; }
+.hitl .sprev[hidden] { display: none; }
+.hitl .sprev-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 700; }
+.hitl .sprev-left { font-size: max(12px, 0.9em); color: var(--ink-soft); }
 @media (pointer: coarse) {
   .hitl .yp-opt { min-height: 44px; }
   .hitl .chat-head .ymark { min-height: 32px; padding: 0 0.8em; }

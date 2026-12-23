@@ -3,7 +3,7 @@
 // lands, { phase: 'due', ids }); this draws the card and its
 // words. A full card stands to the right of the person; a medium one stands beside them with a tail and
 // follows them, or beside the screen's middle when they aren't in view.
-import { spotBeside, freeArea } from './cardSpot.js';
+import { placeBeside } from './cardSpot.js';
 import { h, fmtMoney, toggleClass } from './dom.js';
 import { icon } from './icons.js';
 import { createMeter } from './next/beads.js';
@@ -127,39 +127,10 @@ export function createTrainingCard(layer, { getState, getRenderer = () => null, 
     }
   }
 
-  // Puts the small card beside its person, every frame while it is up: the view can move under it.
   function follow() {
     if (!cur) return;
-    const c = cur;
-    c.follow = win.requestAnimationFrame(follow);
-    const box = getRenderer()?.screenRectOf?.({ kind: 'staff', id: c.staffId });
-    const seen = box && box.left < win.innerWidth && box.left + box.width > 0 && box.top < win.innerHeight && box.top + box.height > 0;
-    // The placed card has its own width, so it is measured in that form, and only when the window or what it
-    // holds changes: switching the class every frame would redo the card's styles for nothing.
-    const sized = `${win.innerWidth}x${win.innerHeight} ${c.card.scrollHeight}`;
-    if (seen && sized !== c.sized) {
-      const was = c.el.classList.contains('trc-placed');
-      c.el.classList.add('trc-placed');
-      c.size = { width: c.card.offsetWidth, height: c.card.offsetHeight };
-      c.el.classList.toggle('trc-placed', was);
-      c.sized = sized;
-    }
-    const size = c.size ?? { width: 0, height: 0 };
-    const upright = win.innerWidth <= 700 && win.innerHeight > win.innerWidth;
-    const spot = seen ? spotBeside(box, size, (x, w) => freeArea(layer, win, x, w), { width: win.innerWidth, upright, keep: c.side }) : null;
-    c.side = spot?.side ?? null;
-    c.tail.hidden = !spot;
-    toggleClass(c.el, 'trc-placed', !!spot);
-    const key = spot ? `${spot.side} ${spot.x} ${spot.y} ${spot.along} ${size.width} ${size.height}` : '';
-    if (key === c.spot) return;
-    c.spot = key;
-    c.card.style.left = spot ? `${spot.x}px` : '';
-    c.card.style.top = spot ? `${spot.y}px` : '';
-    if (!spot) return;
-    const across = spot.side === 'left' || spot.side === 'right';
-    c.tail.dataset.side = spot.side;
-    c.tail.style.left = `${across ? spot.x + (spot.side === 'left' ? size.width : 0) : spot.x + spot.along}px`;
-    c.tail.style.top = `${across ? spot.y + spot.along : spot.y + (spot.side === 'above' ? size.height : 0)}px`;
+    cur.follow = win.requestAnimationFrame(follow);
+    placeBeside(cur, { layer, win, getRenderer });
   }
 
   function lit(r, jump) {

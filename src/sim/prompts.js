@@ -17,11 +17,12 @@ import { askQueueOn, defaultChoiceOf, queueStaffPrompt } from './asks.js';
 import { expireLetter } from './mail.js';
 import { grantBlocker, leaveProp, stageTile } from './props.js';
 import { placeNow, findSpot, layoutOf } from './office.js';
+import { noteDecision, NO_ANSWER } from './office-log.js';
 
 // Yak reply prompts: a staff post with two or three founder replies, open for a few weeks. Answering applies
 // the option's effects and posts the founder's reply and the poster's answer in the thread; seeing it and letting
 // it expire applies the template's `ignored` consequence. What set a prompt off lives in flags.promptCtx by prompt id,
-// so the thread can name the same product or project when it resolves.
+// so the thread can name the same product or project when it resolves, with `title`, the question as it was asked.
 
 // Prompts draw from their own stream, seeded from the game seed, the week and the prompt sequence, so with
 // prompts switched off (B.chatPromptsEnabled) a seeded game plays exactly as it would without them.
@@ -192,7 +193,7 @@ export function openEventPrompt(outer, ev, subjectId, { size = null, vars: own =
   const msg = emitChat(ctx, { channel: 'general', from: '@officebot', text: `${fill2(ev.title)}: ${fill2(ev.text)}`, important: true });
   state.flags.promptSeq = (state.flags.promptSeq ?? 0) + 1;
   const id = `cp${state.flags.promptSeq}`;
-  (state.flags.promptCtx ??= {})[id] = { kind: ev.id, event: true, subjectId, vars };
+  (state.flags.promptCtx ??= {})[id] = { kind: ev.id, event: true, subjectId, vars, title: fill2(ev.title) };
   state.chatPrompts.push({
     id, kind: ev.id, size, chatId: msg.id, channel: 'general', fromId: null, week: state.week,
     expiresWeek: state.week + B.chatPromptExpiryWeeks, shownWeek: null,
@@ -210,6 +211,9 @@ function botLine(ctx, prompt, text) {
   return emitChat(ctx, { channel: prompt.channel, from: '@officebot', text, replyTo: prompt.chatId, important: true }).id;
 }
 
+// The question a prompt asked, for the office's log. A save can hold an open prompt with no title of its own.
+const askedAs = (state, prompt, pc) => pc.title ?? state.chatLog.find((m) => m.id === prompt.chatId)?.text ?? 'A question in Yak';
+
 // Applies an event prompt's choice (or its ignore choice) the way resolving the decision would.
 function resolveEvent(ctx, prompt, choice) {
   const { state } = ctx;
@@ -225,12 +229,15 @@ function resolveEvent(ctx, prompt, choice) {
       if (founder) replyId = emitChat(ctx, { channel: prompt.channel, person: founder, text: fill2(c.label), replyTo: prompt.chatId }).id;
     }
     if (choice !== null || !eventChoiceBlocker(state, c, pc.subjectId)) {
+      const noted = choice === null ? noteDecision(state, { how: 'unanswered', eventId: ev.id, subjectId: pc.subjectId, title: askedAs(state, prompt, pc),
+        choice: prompt.options[index].label, on: [[c.effects, pc.subjectId]], source: ev.id, vars: pc.vars, grants: c }) : null;
       applyEffects(ctx, c.effects, pc.subjectId, ev.id, pc.vars);
       if (c.grant) {
         placeNow(ctx, c.grant.item, findSpot(layoutOf(state), state.office.placed, c.grant.item));
         if (c.effects?.cash < 0) state.cash += ITEMS[c.grant.item].costs[0];
       }
       if (c.leaves) leaveProp(state, c.leaves, prompt.stage ?? null, pc.subjectId);
+      noted?.();
       emitMomentTalk(ctx, { ...prompt, eventId: ev.id }, index);
       if (c.outcome) botLine(ctx, prompt, choice === null ? `Nobody answered, so: ${fill2(c.outcome)}` : fill2(c.outcome));
     }
@@ -297,7 +304,7 @@ function openStaffPrompt(ctx, t, hit, fromQueue = false) {
   const msg = emitChat(ctx, { channel: t.channel, person: hit.poster, text: pick(ctx.rng, texts) });
   state.flags.promptSeq = (state.flags.promptSeq ?? 0) + 1;
   const id = `cp${state.flags.promptSeq}`;
-  (state.flags.promptCtx ??= {})[id] = pc;
+  (state.flags.promptCtx ??= {})[id] = { ...pc, title: msg.text };
   state.chatPrompts.push({
     id, kind: t.id, size: null, chatId: msg.id, channel: t.channel, fromId: hit.poster.id, week: state.week,
     expiresWeek: state.week + B.chatPromptExpiryWeeks, shownWeek: null,
@@ -340,7 +347,11 @@ function resolve(ctx, prompt, choice) {
   const poster = state.staff.find((p) => p.id === pc.posterId) ?? null;
   let replyId = null;
   if (choice === null) {
-    applyEffects(ctx, t.ignored.effects, pc.posterId, `prompt:${prompt.kind}`);
+    const source = `prompt:${prompt.kind}`;
+    const noted = noteDecision(state, { how: 'unanswered', subjectId: pc.posterId, title: askedAs(state, prompt, pc), choice: NO_ANSWER,
+      on: [[t.ignored.effects, pc.posterId]], source });
+    applyEffects(ctx, t.ignored.effects, pc.posterId, source);
+    noted();
     threadLine(ctx, prompt, poster, t.ignored.line, pc);
   } else {
     const o = t.options[choice];
