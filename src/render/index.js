@@ -49,6 +49,9 @@ const RECOVER_WEEKS = 6;
 // slowly, and reddens the screen's edges (the alarm vignette), so it reads in a wide shot where the
 // monitors themselves are a few pixels. edge: the vignette's opacity per unit of wash.
 const RED_WASH = { k: 0.55, pulse: 0.2, hz: 0.6, edge: 1.1 };
+// How much of an incident's red the fill loses at night, when the fill lights the street far more than
+// the lamplit office: the red light over the people carries it.
+const NIGHT_CALM = 0.85;
 function lockdownLevel(state) {
   const L = state.lockdown;
   if (!L) return { dim: 0, wilt: 0 };
@@ -527,6 +530,11 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // game clock while there is one, and always while a swoop films it (holds: true); endSpotlight()
     // cuts it short (the Skip control).
     spotlight() { return swoops.spotlight(staff?.spotlights?.current() ?? null); },
+    // True while questions wait for an incident to be shown (incident-scene.js): one that took nothing
+    // down, or an outage with the clock waiting, from the handleEvents() that brings it until the time to
+    // watch is up or the player skips it, a wait for something else being filmed included. Never for an
+    // outage with the clock running.
+    askHold() { return staff?.askHold() ?? false; },
     // True while the open question's card stays closed: the scene before it is still playing (the first
     // user test's, user-test.js). It lets go by itself, and at once when the player skips.
     cardHold() { return staff?.cardHold() ?? false; },
@@ -605,7 +613,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       feeds.update(dt);
       washT = screens.overlay === 'red' ? washT + dt : 0;
       const wash = washT ? RED_WASH.k * Math.min(1, washT * 2) * (1 - RED_WASH.pulse * (0.5 + 0.5 * Math.cos(washT * RED_WASH.hz * Math.PI * 2))) : 0;
-      lighting.setAlarm(Math.max(fx.alarmLevel, wash));
+      lighting.setAlarm(Math.max(fx.alarmLevel * (1 - NIGHT_CALM * lighting.env.night), wash));
       fx.setWash(wash * RED_WASH.edge);
       const { w: viewW, h: viewH } = size();
       loops.update(dt, { floorOf: standingAt, wpp: cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / viewH : 0, ratio: renderer.getPixelRatio(), viewW });

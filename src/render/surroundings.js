@@ -260,7 +260,7 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
     const foot = (id, x, z, w, d) => feet.push({ id, x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
     // Cars and bikes drive the street's full length: a metre in from the board's edges.
     const EAST = ext.x1 - 1, WEST = ext.x0 + 1;
-    const movers = lite ? [] : layout.cars.map(({ z, dir, speed, gap }) => ({ make: () => streetCar(rnd(), lite, stage > 0), z, y: gy - ROAD, x0: dir > 0 ? WEST : EAST, x1: dir > 0 ? EAST : WEST, speed, gap }));
+    const movers = lite ? [] : layout.cars.map(({ z, dir, speed, gap }) => ({ make: (taken) => streetCar(rnd(), lite, stage > 0, taken), z, y: gy - ROAD, x0: dir > 0 ? WEST : EAST, x1: dir > 0 ? EAST : WEST, speed, gap }));
 
     // Modern eras turn one neighbour into a data centre: the model (6 x 3.2 x 4.5 m) is stretched
     // to the plot it takes over.
@@ -514,7 +514,7 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
       if (!mv.car) {
         mv.t -= dt;
         if (mv.t > 0) continue;
-        mv.car = mv.make();
+        mv.car = mv.make(cur.movers.map((o) => o.car?.userData.paint));
         mv.car.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
         mv.car.position.set(mv.x0, mv.y, mv.z);
         mv.car.rotation.y = mv.x1 > mv.x0 ? 0 : Math.PI;

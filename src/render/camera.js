@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { panelsOver } from './clear-shot.js';
 
 // Orthographic isometric camera: yaw 45 degrees plus 90 degree steps, pitch atan(1/sqrt(2)).
 const PITCH = Math.atan(1 / Math.SQRT2);
@@ -250,6 +251,17 @@ export function createCameraRig(canvas) {
     clampGoal();
     if (zoomTo) zoomGoal = THREE.MathUtils.clamp(zoomTo, ZOOM_MIN, zoomMax());
   }
+  // The window at a zoom, in CSS px: its size, where the look point shows (home), and metres per px.
+  function windowAt(z) {
+    const ins = insets();
+    return { w: viewW, h: viewH, home: { x: (viewW + ins.left - ins.right) / 2, y: (viewH + ins.top - ins.bottom) / 2 }, wpp: fitHeight / z / viewH };
+  }
+  // The look point that shows a point that many px right of home and below it. Up and down goes by
+  // height, which the office's edges don't hold back.
+  function lookFor(p, dx, dy, z) {
+    const wpp = fitHeight / z / viewH;
+    return { x: p.x - Math.cos(yaw) * dx * wpp, y: p.y + dy * wpp / Math.cos(PITCH), z: p.z + Math.sin(yaw) * dx * wpp };
+  }
   // The same, there already.
   function jump(point, zoomTo) {
     focus(point, zoomTo);
@@ -308,7 +320,8 @@ export function createCameraRig(canvas) {
   }
 
   return {
-    camera, target, setBounds, setInset, resize, update, shake, focus, jump, dispose, rotate,
+    camera, target, setBounds, setInset, resize, update, shake, focus, jump, dispose, rotate, windowAt, lookFor,
+    panels: () => panelsOver(canvas),
     get yaw() { return yaw; },
     // Which of the four views the camera is turning to, 0 to 3 (0 is the starting view).
     get yawStep() { return ((Math.round((yawGoal - Math.PI / 4) / (Math.PI / 2)) % 4) + 4) % 4; },
