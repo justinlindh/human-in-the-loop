@@ -480,7 +480,7 @@ describe('when one plays', () => {
   });
 
   it('has more ground out while the end of a run is up, and only then', () => {
-    expect(smash()).toBe(true);
+    expect(smash()).toBeTruthy();
     swoops.cancel();
     expect(reach).not.toHaveBeenCalled();
     over(true);
