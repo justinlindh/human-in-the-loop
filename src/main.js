@@ -163,6 +163,8 @@ async function boot() {
     spotlightHeld: () => !!spot || !!renderer?.spotlight?.()?.holds,
     // The attention clock while asks are queued (null otherwise): the UI spaces its cards by it.
     get attention() { return askQueueOn() ? attention : null; },
+    // Seconds of running play before a shown prompt or letter ({ kind, id }) closes itself, or null.
+    openLeft: (kind, id) => attention.openLeft(kind, id),
     // Auto-pause when focus leaves the page (a setting; ui stores it and calls setAutoPause).
     setAutoPause: (on) => { autoPause = on !== false; },
     getAutoPause: () => autoPause,
