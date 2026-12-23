@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP } from './pacing.js';
+import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP, speedOnStart } from './pacing.js';
 import { B } from './sim/balance.js';
-import { createGame, dispatch } from './sim/index.js';
+import { createGame, dispatch, clockHeld } from './sim/index.js';
 import { needsAnswer, opensEarly, queueDecision } from './sim/asks.js';
 import { EVENTS } from './data/events.js';
 import { saveGame, loadGame } from './save/save.js';
@@ -1127,5 +1127,50 @@ describe('asks that need an answer', () => {
     const [askId] = play(clock(), loaded, 600).present;
     expect(dispatch(loaded, { type: 'presentAsk', askId }).ok).toBe(true);
     expect(loaded.pendingDecision.eventId).toBe('era_chatgbt');
+  });
+});
+
+describe('a company whose time has not started', () => {
+  const drive = (pacer, seconds, opts) => {
+    let weeks = 0;
+    for (let i = 0; i < Math.round(seconds * 60); i++) if (pacer.step(1 / 60, { speed: 2, running: true, ...opts })) weeks++;
+    return weeks;
+  };
+
+  it('adds nothing towards a week while its conversations carry on', () => {
+    const pacer = createPacer();
+    expect(drive(pacer, WEEK_SECONDS * 5, { waiting: true })).toBe(0);
+    expect(pacer.acc).toBe(0);
+    expect(pacer.liveT).toBeGreaterThan(WEEK_SECONDS * 4);
+    expect(pacer.gameT).toBeGreaterThan(WEEK_SECONDS * 9);
+  });
+
+  it('starts week 1 from zero, however long it waited', () => {
+    const pacer = createPacer();
+    drive(pacer, WEEK_SECONDS * 7.7, { waiting: true });
+    expect(drive(pacer, WEEK_SECONDS / 2 - 0.5)).toBe(0);
+    expect(drive(pacer, 1)).toBe(1);
+  });
+
+  it('counts weeks as before when it is not said to wait', () => {
+    const plain = createPacer(), said = createPacer();
+    expect(drive(plain, WEEK_SECONDS * 3)).toBe(drive(said, WEEK_SECONDS * 3, { waiting: false }));
+    expect(plain.acc).toBe(said.acc);
+  });
+
+  it('runs at 1x when new, and at the last speed when loaded', () => {
+    expect(speedOnStart(4, { waiting: true, fresh: true })).toBe(1);
+    expect(speedOnStart(0, { waiting: true, fresh: true })).toBe(1);
+    expect(speedOnStart(4, { waiting: true, fresh: false })).toBe(4);
+    expect(speedOnStart(0, { waiting: true, fresh: false })).toBe(1);
+    for (const speed of [0, 1, 2, 4]) for (const fresh of [true, false]) expect(speedOnStart(speed, { waiting: false, fresh })).toBe(speed);
+  });
+
+  it('is still waiting after a save and load, and a game founded without the clock never waits', () => {
+    const mem = new Map();
+    const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    saveGame(createGame({ seed: 5, clock: 'firstProduct' }), storage);
+    expect(clockHeld(loadGame(storage).state)).toBe(true);
+    expect(clockHeld(createGame({ seed: 5 }))).toBe(false);
   });
 });

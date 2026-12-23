@@ -200,6 +200,10 @@ export function readSeconds(text, speed = 1) {
 const isSay = (e) => e.type === 'say';
 const isReply = (e) => isSay(e) && !!e.replyTo;
 
+// A company waiting for its time to start (clockHeld) has no speed buttons, so it must not sit paused:
+// a new one runs at 1x, a loaded one at the speed last used.
+export const speedOnStart = (speed, { waiting, fresh }) => (waiting && (fresh || !(speed > 0)) ? 1 : speed);
+
 export function createPacer({ weekSeconds = WEEK_SECONDS } = {}) {
   let acc = 0;
   let gameT = 0; // game seconds since reset, only advancing while running
@@ -247,14 +251,17 @@ export function createPacer({ weekSeconds = WEEK_SECONDS } = {}) {
     reset() { acc = 0; gameT = 0; realT = 0; liveT = 0; paced = []; dropped = []; said.clear(); speakerFree.clear(); },
 
     // Advances the clocks by one frame. Returns true when a week is due (at most one per call).
-    step(dt, { speed, running }) {
+    // `waiting` is a company whose time has not started: conversations and the office's clocks
+    // run, and nothing adds up towards a week.
+    step(dt, { speed, running, waiting = false }) {
       const d = Math.min(MAX_STEP, dt);
       realT += d;
       if (!running || speed <= 0) return false;
       liveT += d;
       lastSpeed = speed;
-      acc += d * speed;
       gameT += d * speed;
+      if (waiting) return false;
+      acc += d * speed;
       if (acc < weekSeconds) return false;
       acc -= weekSeconds;
       return true;
