@@ -38,7 +38,7 @@ export function costText({ cash, weeksAway, startsIn }) {
 // What waits while they are on it. A project says when it ships; the rest read as a change.
 export function worseText(w) {
   if (!w.project) return changeText(w);
-  return w.project.stalls ? `Nobody is left on ${w.project.name}` : `${w.project.name} ships ${weeks(w.to - w.from)} later`;
+  return w.project.stops ? `Nobody is left on ${w.project.name}` : `${w.project.name} ships ${weeks(w.to - w.from)} later`;
 }
 
 function gainText(o) {

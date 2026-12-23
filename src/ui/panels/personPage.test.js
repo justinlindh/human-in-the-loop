@@ -17,8 +17,8 @@ describe('the person page', () => {
 
   it('says which project waits, and by how much', () => {
     const w = { label: 'Weeks left on Legalese', from: 5, to: 6, unit: 'count' };
-    expect(worseText({ ...w, project: { name: 'Legalese', stalls: false } })).toBe('Legalese ships 1 week later');
-    expect(worseText({ ...w, project: { name: 'Legalese', stalls: true } })).toBe('Nobody is left on Legalese');
+    expect(worseText({ ...w, project: { id: 'j1', name: 'Legalese', stops: false } })).toBe('Legalese ships 1 week later');
+    expect(worseText({ ...w, project: { id: 'j1', name: 'Legalese', stops: true } })).toBe('Nobody is left on Legalese');
   });
 
   it('puts a price and the time away on every option', () => {
