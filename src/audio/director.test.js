@@ -1085,5 +1085,12 @@ describe('training scene sounds', () => {
     expect(plays(createDirector().events(events('s1'), state(), 1))).toEqual([]);
     expect(plays(createDirector().events(events('s2'), state(), 1))).toEqual(['sfx.levelUp', 'sfx.trait']);
   });
+
+  it('keeps skipping them in later batches of the same week, and not after it', () => {
+    const d = createDirector();
+    d.events([{ type: 'trainingLanded', staffId: 's1' }], state(), 1);
+    expect(plays(d.events([{ type: 'promoted', staffId: 's1' }], state(), 5))).toEqual([]);
+    expect(plays(d.events([{ type: 'promoted', staffId: 's1' }], state({ week: 11 }), 20))).toEqual(['sfx.promotion']);
+  });
 });
 
