@@ -25,13 +25,13 @@
 </p>
 
 <p align="center">
-  <img src="docs/readme/office-loop.gif" alt="A busy office in motion" width="800">
+  <img src="docs/readme/office-loop.webp" alt="A crowded headquarters at work: people typing at rows of desks, a few walking the floor, feature counts popping up over their heads" width="800">
 </p>
 
 | | |
 |---|---|
-| ![Two founders at their first desks in a garage](docs/readme/garage.webp) | ![Lockdown: the office nearly empty while the team is on a video call](docs/readme/lockdown.webp) |
-| ![A busy headquarters with bookcases, plants and rows of desks](docs/readme/hq.webp) | ![The Waffle Party: the winner at a spotlit waffle table while the team watches](docs/readme/waffle.webp) |
+| ![Two founders at their first desks in a garage, with a car and a wading pool outside](docs/readme/garage.webp) | ![Lockdown: one person left among the empty desks, saying somebody has to water the plants](docs/readme/lockdown.webp) |
+| ![A headquarters with rows of full desks, plants and bookcases, between a solar parking lot and a garden](docs/readme/hq.webp) | ![The Waffle Party: the lights down, bunting and a glowing waffle cart, with colleagues watching](docs/readme/waffle.webp) |
 
 ## Architecture
 
@@ -134,11 +134,7 @@ Every turn an agent takes re-reads its whole context, so a session that has been
 
 The one human is the designer and producer, and a veteran professional software engineer. Letting the agents write almost everything is a deliberate choice, not a gap in skills: the experience shows up in how the work is steered, split, gated and reviewed rather than in commits. They talk only to team-lead, in plain language: "the Yak window is still tiny", "this is 2020, why is standup talking about agents?", "make the sledgehammer parody the 1984 ad". The lead turns each note into a GitHub issue, routes it to the lane that owns it, and keeps passing ideas ranked in a pinned backlog issue.
 
-Anything that needs human eyes or ears goes on a **review desk**: a private page, built as a Claude artifact, with one card per question. A card carries the clip, screenshot or audio, a summary of what changed, and either Good / Needs work / Cut or a set of options to pick from. The human works through it whenever they like, from a desk or a phone. The lead reads the answers from the page's database, dispatches them to the lanes, records each pick on its issue so the reviewer can check the PR against it, and marks the card resolved. Voice lines for the trailer get approved one clip at a time, in chat, before any video uses them.
-
-<p align="center">
-  <img src="docs/readme/review-desk.png" alt="The review desk: a card for the letter, visitor and fumes prop reactions, with a clip player, a summary, and Good, Needs work and Cut buttons" width="800">
-</p>
+Anything that needs human eyes or ears goes on a **build tracker**: one private page, built as a Claude artifact, that the lead keeps current. It lists every item with its status and media, the decisions waiting on the human with a recommendation for each, and a feed of what the team is doing, and the human can write back to the lead there, from a desk or a phone. The lead reads the answers from the page's database, dispatches them to the lanes and records each pick on its issue so the reviewer can check the PR against it. Voice lines for the trailer get approved one clip at a time, in chat, before any video uses them.
 
 The result is a loop that looks a lot like the game: the machines do the work, and a human decides whether it's any good.
 

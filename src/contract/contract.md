@@ -1192,6 +1192,15 @@ restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   
 - With no option, UI says that nothing can start now and still opens every job.
 - Neither read draws game randomness.
 
+### The job someone comes back to (#2666)
+
+```js
+jobAfterLeave(state, person) -> { type, targetId } | null   // pure export from src/sim/index.js; works while paused; null for someone who is here
+```
+
+- After a vacation, time off, a conference or a course, people go back to the job they had, mentoring included. When that job is gone, and always after a sabbatical, they go to their role's usual one.
+- UI may say where someone away will be: "Back in 2 weeks, on Legalese".
+
 ### What a new product comes filled in with
 
 ```js

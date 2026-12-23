@@ -247,6 +247,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     setFaceMorphs(q !== 'low');
     setGlowScale(q === 'low' ? 0.45 : 1);
     screens.setBrightness(q === 'low' ? 1.0 : 1.7);
+    labels.domElement.classList.toggle('hitl-flat', q === 'low');
   }
   applyQuality();
 
