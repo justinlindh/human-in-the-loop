@@ -99,7 +99,7 @@ export function opsPanel(ctx) {
       // Oversight and load
       const ovReq = h('b.num'); const ovProv = h('b.num'); const ovFill = h('i');
       const sup = meter({ label: 'Support', cls: '', color: '#34c38f', fmt: (v) => `${Math.round(v)}%` });
-      const mnt = meter({ label: 'Upkeep', cls: '', color: '#4f8cff', fmt: (v) => `${Math.round(v)}%` });
+      const mnt = meter({ label: 'Maintenance',cls: '', color: '#4f8cff', fmt: (v) => `${Math.round(v)}%` });
       bind((st) => {
         const req = oversightRequired(st);
         const prov = oversightProvided(st);
@@ -114,7 +114,7 @@ export function opsPanel(ctx) {
         mnt.set(mc, mc < 70 ? '#e5484d' : '#4f8cff');
       });
       // Before automation unlocks there is nothing to oversee, so the Oversight row and its Automation
-      // button stay out of sight; the card is just Coverage (Support and Upkeep matter from day one).
+      // button stay out of sight; the card is just Coverage (Support and Maintenance matter from day one).
       // They appear, live, when the unlock arrives.
       const ovHead = h('div.row', null, icon('oversight'), h('b', { text: 'Oversight' }), h('span', null, ovProv, ' of ', ovReq), h('span.spacer'),
         h('button.btn.small', { onclick: () => ctx.open('automation') }, 'Automation'));
