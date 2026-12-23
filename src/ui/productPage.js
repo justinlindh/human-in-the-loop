@@ -1,6 +1,8 @@
-// A product's page: what is costing it customers, biggest first, and who could help with each. Read from the
-// sim's causes; every button is an ordinary action or opens the panel that has it.
-import { h } from './dom.js';
+// A product's page: what is costing it customers, biggest first, and who could help with each. While it is out,
+// the page leads with what happened, what it has cost and who is on it. Read from the sim's causes; every button
+// is an ordinary action or opens the panel that has it.
+import { h, fmtMoney } from './dom.js';
+import { B } from '../sim/balance.js';
 import { roleName } from './content.js';
 import { portrait } from './widgets.js';
 import { assignmentText, projectLabel } from './panels/common.js';
@@ -32,20 +34,61 @@ const num = (n) => Math.round(n).toLocaleString('en-US');
 // Which way the count is going in the week ahead.
 const trend = (net) => (net < 0 ? `losing ${num(-net)} a week` : net > 0 ? `gaining ${num(net)} a week` : 'holding steady');
 
+// What an outage is holding up for someone on it: the game puts them there, whatever they were doing.
+function held(s, p) {
+  const { type, targetId } = p.assignment;
+  if (type === 'idle') return 'had nothing else on';
+  const j = type === 'project' ? s.projects.find((x) => x.id === targetId) : null;
+  return j ? `${projectLabel(s, j)} waits` : `leaves ${lowerFirst(assignmentText(s, p))}`;
+}
+
+const sentence = (t) => `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}`;
+
+// The outage itself: the red strip, then who is on it, or the one way to fix it when nobody here can.
+function outage(ctx, s, p, o) {
+  const people = (o.responderIds ?? []).map((id) => s.staff.find((x) => x.id === id)).filter((x) => x && x.mood !== 'away');
+  const what = !p.boxed ? 'It is down' : o.kind === 'supply_chain' ? 'Its disks are infected' : 'It is broken on customers\' machines';
+  const who = o.unrecoverable ? 'nobody here can fix it' : people.length ? `${people.length} ${people.length === 1 ? 'person is' : 'people are'} on it` : 'nobody is on it';
+  const since = o.weeks > 0 ? `${weeks(o.weeks)} so far.` : 'Since this week.';
+  const back = o.unrecoverable || o.etaWeeks === null ? '' : ` Back in about ${weeks(Math.max(1, o.etaWeeks))}.`;
+  const figure = (label, value) => h('div.nx-figure', null, h('span', { text: label }), h('b', { text: value }));
+  const cost = o.cost ?? {};
+  const down = brokenTime(s, p).words;
+  return [
+    h('div.nx-alarm', null,
+      h('b.nx-alarmhead', { text: `${what}, and ${who}` }),
+      h('span', { text: `${o.cause ? `${sentence(o.cause)} ` : ''}${since}${back}` }),
+      h('div.nx-figures', null,
+        figure('Cost so far', cost.cash ? `-${fmtMoney(Math.abs(cost.cash))}` : '$0'),
+        figure('Customers lost', num(cost.customers ?? 0)),
+        cost.brand ? figure('Brand', `-${Math.round(Math.abs(cost.brand) * 10) / 10}`) : null,
+        figure('Once back up', down[0].toUpperCase() + down.slice(1)))),
+    o.unrecoverable
+      ? h('section.nx-helpers', null,
+        h('div.nx-sechead', null, h('b', { text: 'Who could fix it' })),
+        h('p', { text: 'Only consultants can. They fix it right away.' }),
+        h('button.btn.go', { type: 'button', text: `Call consultants, $${num(B.consultantCost)}`, onclick: () => { if (ctx.act({ type: 'callConsultants' }).ok) ctx.sfx?.('coin'); } }))
+      : h('section.nx-helpers', null,
+        h('div.nx-sechead', null, h('b', { text: 'Who is on it' }), people.length ? h('span', { text: 'picked for who knows it best' }) : null),
+        ...(people.length ? people.map((x) => h('div.nx-helper', { dataset: { staff: x.id } },
+          portrait(x, 40), h('div.nx-who', null, h('b', { text: x.name }), h('span', { text: `${roleName(x.role)}, ${held(s, x)}` }))))
+          : [h('p', { text: 'Nobody is free to respond.' })])),
+  ];
+}
+
 // The buttons for a cause that no person fixes.
-function fixButton(ctx, ui, p, cause) {
+function fixButton(ctx, p, cause) {
   const button = (text, run) => h('button.btn', { type: 'button', text, onclick: run });
   switch (cause.fix) {
     case 'update': return button('Update it', () => ctx.act({ type: 'startProject', kind: 'update', productId: p.id }));
     case 'order': return button('Order copies', () => ctx.open('reports', { tab: 'inventory' }));
     case 'patch': return button('See the patch', () => ctx.open('reports', { tab: 'inventory' }));
     case 'migrate': return button('Plan the move', () => ctx.open('models'));
-    case 'consultants': return button('Find help', () => ui.showIncident());
     default: return null;
   }
 }
 
-export function createProductPage(ctx, ui) {
+export function createProductPage(ctx) {
   let page = null;
 
   function helpers(s, cause, redraw) {
@@ -64,19 +107,25 @@ export function createProductPage(ctx, ui) {
   function body(s, p, causes, redraw) {
     const down = brokenTime(s, p).words;
     const { net } = customerChange(s, p.id);
+    const o = s.outage?.productId === p.id ? s.outage : null;
+    // The strip above says what an outage is doing, so its own row would repeat it.
+    const rest = o ? causes.filter((c) => c.key !== 'outage') : causes;
+    const staffed = rest.filter((c) => CAUSE_JOBS[c.key] && c.fix === 'staff');
+    const list = !o || rest.length ? h('section.nx-causes', null,
+      h('div.nx-sechead', null, h('b', { text: o ? 'What else is costing it' : 'What is costing it' }), rest.length ? h('span', { text: 'biggest first' }) : null),
+      ...(rest.length ? rest.map((c) => h(`div.nx-cause${c.urgent ? '.nx-urgent' : ''}`, { dataset: { cause: c.key } },
+        h('div.nx-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
+          c.fix === 'staff' && c.helpers.length ? h('span.nx-above', { text: `The people ${o ? 'below' : 'above'} can help` }) : null),
+        fixButton(ctx, p, c)))
+        : [h('p', { text: 'Nothing is costing it customers right now.' })])) : null;
+    const send = staffed.map((c) => helpers(s, c, redraw));
     return [
-      h('div.nx-pstate', null,
-        h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
-          h(`span.nx-trend${net < 0 ? '.nx-losing' : ''}`, { text: trend(net) })),
-        h('span', { text: down[0].toUpperCase() + down.slice(1) })),
-      ...causes.filter((c) => CAUSE_JOBS[c.key] && c.fix === 'staff').map((c) => helpers(s, c, redraw)),
-      h('section.nx-causes', null,
-        h('div.nx-sechead', null, h('b', { text: 'What is costing it' }), causes.length ? h('span', { text: 'biggest first' }) : null),
-        ...(causes.length ? causes.map((c) => h(`div.nx-cause${c.urgent ? '.nx-urgent' : ''}`, { dataset: { cause: c.key } },
-          h('div.nx-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
-            c.fix === 'staff' && c.helpers.length ? h('span.nx-above', { text: 'The people above can help' }) : null),
-          fixButton(ctx, ui, p, c)))
-          : [h('p', { text: 'Nothing is costing it customers right now.' })])),
+      ...(o ? [...outage(ctx, s, p, o), list, ...send] : [
+        h('div.nx-pstate', null,
+          h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
+            h(`span.nx-trend${net < 0 ? '.nx-losing' : ''}`, { text: trend(net) })),
+          h('span', { text: down[0].toUpperCase() + down.slice(1) })),
+        ...send, list]).filter(Boolean),
       h('button.btn.nx-pmore',{ type: 'button', text: 'More about this product', onclick: () => ctx.open('reports', { productId: p.id }) }),
     ];
   }
@@ -85,7 +134,7 @@ export function createProductPage(ctx, ui) {
     const p = s.products.find((x) => x.id === page.id);
     if (!p || p.killed) return page.close();
     const causes = productCauses(s, p.id);
-    const sig = JSON.stringify([causes, customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x)))]);
+    const sig = JSON.stringify([causes, s.outage,customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x)))]);
     if (!force && sig === page.sig) return;
     page.sig = sig;
     page.el.replaceChildren(...body(s, p, causes, () => draw(ctx.getState(), true)));

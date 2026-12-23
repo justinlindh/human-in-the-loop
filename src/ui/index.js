@@ -185,7 +185,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.leftNeeds = createLeftNeeds({ act: (a) => act(a, { quiet: true }), live: getState });
   ui.currentMenu = () => menu.current;
   ui.pickPeople = createPickPeople(ctx);
-  ui.productPage = createProductPage(ctx, ui);
+  ui.productPage = createProductPage(ctx);
   ctx.productPage = ui.productPage;
   ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
