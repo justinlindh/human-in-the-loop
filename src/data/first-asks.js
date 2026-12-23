@@ -6,6 +6,7 @@ const ALWAYS = [
   'senior_grumble', 'junior_overwhelmed', 'junior_asks_mentor', 'pivot_pitch', 'enterprise_rfp', 'poached_by_bigco',
   'resignation_letter', 'big_customer_threat', 'four_day_week', 'ai_first_mandate', 'ceo_replace_support',
   'efficiency_consultants', 'onprem_bank', 'open_plan_office', 'founder_burnout', 'pay_equity_question',
+  'rebrand',
 ];
 const WHEN_QUIET = [
   'pet_request', 'cat_request', 'conference_expo', 'ai_summit', 'ai_summit_panel', 'ai_summit_hackathon',
