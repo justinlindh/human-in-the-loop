@@ -556,6 +556,24 @@ advisors: { dismissed: { [key]: tier }, pushed: { [key]: { week, tier } }, lastP
 - A key isn't pushed again within its `cooldownWeeks` unless its tier rose.
 - The sim always computes and emits. The On / Quiet / Off setting lives in ui's settings store, not in state: On shows pushes and the panel, Quiet ignores `advice` events, Off hides the panel. Bot games end identically whatever the setting.
 
+## Things the player left (#2611)
+
+"Leave it" on a row of the "things need you" list has to survive saving and loading. The sim only stores what was left. It never reads it, so it changes nothing in how a game plays.
+
+```js
+state.needsLeft: { [key]: { week, level } }   // default {}; week: when it was left; level: how bad it was then, as ui counts it
+
+{ type: 'leaveNeed', key, level? }   // -> { ok: true }; stores { week: state.week, level: level ?? 0 }, replacing an earlier entry for the key. Refusals: 'Bad key' | 'Bad level'
+{ type: 'returnNeed', key }          // -> { ok: true }; removes the entry. A key that isn't there is a no-op that still returns ok
+```
+
+- Keys belong to ui, one per problem and subject (`weak:<productId>`, never a count). The sim doesn't interpret them.
+- A key is a non-empty string of at most 80 characters, and a level is a finite number.
+- ui decides when a left row returns. It sends `returnNeed` once, when the problem is over, so the same problem starting again is a new row. A row whose level has clearly risen shows again and says what changed. Leaving it again stores the new level.
+- At most 100 entries. When one more is left, the one with the oldest `week` goes, and among equals the first one stored.
+- Neither action pushes an event or draws from `state.rng`, and bots never send them.
+- Old saves load a missing `needsLeft` as `{}`.
+
 ## Squads (#938)
 
 Named groups the player staffs and posts as a unit. A layer over per-person assignments: posting a squad dispatches the ordinary assignment for each member, so output, maintenance, oversight and knowledge work as before. People outside any squad are unaffected.
