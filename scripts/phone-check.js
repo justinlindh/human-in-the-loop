@@ -984,12 +984,14 @@ const CHECKS = {
       await shot(`nextskip-ask-${size.width}`);
     }
     // A short question is never cut: all its words are there without scrolling.
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
+      const { EVENTS } = await import('/src/data/events.js');
+      const ev = EVENTS.tabs_or_spaces;
       const H = window.__HITL;
-      H.state.chatLog.push({ id: 'msg-short', channel: 'general', from: '@officebot', text: 'A senior has concerns: Dev corners you in the kitchen: "Is my job just reviewing robot PRs now?"', week: H.state.week });
+      H.state.chatLog.push({ id: 'msg-short', channel: 'general', from: '@officebot', text: `${ev.title}: ${ev.text.replace(/\{\w+\}/g, 'Arjun Reddy')}`, week: H.state.week });
       const p = H.state.chatPrompts[0];
-      H.state.chatPrompts = [{ ...p, id: 'cp-short', chatId: 'msg-short', kind: 'senior_grumble',
-        options: ['Give them a hard problem', 'Talk it through over lunch', 'Tell them to embrace the future'].map((label) => ({ label, hint: 'Small cost, meaning up', available: true, reason: null })) }];
+      H.state.chatPrompts = [{ ...p, id: 'cp-short', chatId: 'msg-short', kind: ev.id,
+        options: ev.choices.map((c) => ({ label: c.label, hint: c.hint, available: true, reason: null })) }];
     });
     for (const size of touchy ? [...asks, { width: 360, height: 740 }, { width: 360, height: 640 }] : asks) {
       await page.setViewportSize(size);
