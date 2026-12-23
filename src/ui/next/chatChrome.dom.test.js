@@ -23,6 +23,16 @@ describe('the corner chat per era', () => {
     }
   });
 
+  it('keeps the phone\'s button named for the app, with its picture', () => {
+    const yak = document.createElement('div'), key = document.createElement('button'), keyPic = document.createElement('span');
+    const chrome = createChatChrome({ yak, key, keyPic, mascot: () => Object.assign(document.createElement('img'), { className: 'nx-mascot' }), onReply: () => {} });
+    for (const [id, name] of Object.entries(ERAS)) {
+      chrome.update(state(id));
+      expect(key.getAttribute('aria-label')).toBe(`Open ${name}`);
+      expect(keyPic.children).toHaveLength(1);
+    }
+  });
+
   it('names the same app in the waiting row', () => {
     for (const id of Object.keys(ERAS)) {
       const row = needRows(state(id)).find((r) => r.key === 'prompt:p');

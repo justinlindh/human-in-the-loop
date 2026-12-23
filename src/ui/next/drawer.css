@@ -120,6 +120,9 @@
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) .moment-cap { bottom: 144px; }
 }
 
+/* The phone's chat button goes with the chat under a drawer or sheet. */
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yakkey.nx-btn:not([hidden]) { display: none; }
+
 /* Danger stays in sight while the drawer or sheet hides what says it. */
 .hitl .nx .nx-redline { display: none; position: absolute; left: 6px; right: 6px; top: calc(var(--nx-keys, 11em) + 2px); height: 44px; align-items: center; justify-content: center; text-align: center; line-height: 1.2; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--danger); color: var(--on-dark); font-weight: 700; font-size: var(--text-note); overflow: hidden; }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .panel-wrap,
