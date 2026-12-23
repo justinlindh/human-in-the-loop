@@ -653,6 +653,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const [v] = P.seen(prop, [0]);
       return { visible: v.visible, occluder: v.occluder };
     },
+    // Where an actor's eyes are, [x, y, z], or null: for checks that ask it of everyone in every frame,
+    // which probe()'s sight lines make far too slow.
+    eyesOf(id) { return charOf(id)?.probe().eyes.toArray() ?? null; },
     // How much of an actor or staged prop each camera turn sees (0: this view, n: n presses of E),
     // and what hides it: [{ view, visible, occluder, blocked }].
     probeViews(id, views = [0, 1, 2, 3]) {
