@@ -63,6 +63,28 @@
   .hitl.nxt .nx-p-give { display: inline-flex; }
   .hitl.nxt .nx-p-idle:not(.nx-p-open) .nx-p-jobs { display: none; }
 }
+/* Hiring: one candidate open, the others as rows. */
+.hitl.nxt .nx-h-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.8em; margin-bottom: 0.5em; font-size: 0.9em; }
+.hitl.nxt .nx-h-when { margin-left: auto; }
+.hitl.nxt .nx-h-card { display: flex; flex-direction: column; gap: 0.55em; margin-bottom: 0.4em; padding: 0.6em 0.7em; border: 2px solid var(--line); border-radius: 0.8em; background: var(--paper); }
+.hitl.nxt .nx-h-who { display: flex; align-items: flex-start; gap: 0.7em; line-height: 1.3; }
+.hitl.nxt .nx-h-who > div { min-width: 0; font-size: 0.85em; }
+.hitl.nxt .nx-h-who .cname { font-size: 1.2em; }
+.hitl.nxt .nx-h-skills { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3em 0.9em; }
+.hitl.nxt .nx-h-skill { display: grid; grid-template-columns: 1fr auto; align-items: center; font-size: 0.85em; }
+.hitl.nxt .nx-h-skill .nx-wire { grid-column: 1 / -1; justify-self: start; --size-bead: 7px; }
+.hitl.nxt .nx-h-money { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 1.2em; margin: 0 -0.7em -0.6em; padding: 0.5em 0.7em; border-radius: 0 0 0.7em 0.7em; background: var(--well); }
+.hitl.nxt .nx-h-money > div { display: flex; flex-direction: column; line-height: 1.3; font-size: 0.9em; }
+.hitl.nxt .nx-h-money b { font-size: 1.25em; }
+.hitl.nxt .nx-h-money > .nx-h-act { margin-left: auto; align-items: flex-end; max-width: 100%; }
+.hitl.nxt .nx-h-act .btn { min-height: 44px; min-width: 8em; }
+.hitl.nxt .nx-h-row { display: flex; align-items: center; gap: 0.6em; width: 100%; min-height: 48px; margin: 0 0 0.3em; padding: 0.25em 0.6em; border: 2px solid var(--line); border-radius: 0.7em; background: var(--paper); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hitl.nxt .nx-h-row:is(:hover, :focus-visible) { border-color: var(--frame); }
+.hitl.nxt .nx-h-name { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.3; }
+.hitl.nxt .nx-h-name > span { font-size: 0.8em; }
+.hitl.nxt .nx-h-name > .nx-h-cant { color: var(--debt-ink); font-weight: 700; }
+.hitl.nxt .nx-h-more { width: 100%; min-height: 44px; }
+
 /* The table behind Compare is left off a phone. */
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl.nxt .nx-p-compare { display: none; }

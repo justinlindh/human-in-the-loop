@@ -25,6 +25,7 @@ import { createChatChrome } from './chatChrome.js';
 import { createNewsLines } from './newsLines.js';
 import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
+import { emptyDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
@@ -205,6 +206,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let menuUp = 0;
   // The people picked in the new product sentence, while it is on screen.
   const picked = () => pickedIn(layer);
+  // One empty desk offers a hire, while somebody could be taken on.
+  const deskOffer = (s) => (s.candidates?.some((c) => !hireBlocker(s, c)) && !needsDesk(s) ? emptyDesk(s) : null);
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -226,7 +229,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const isLeft = left.for(s);
     const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
-    office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) })));
+    const marks = idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) }));
+    const desk = deskOffer(s);
+    if (desk) marks.push({ item: desk.id, text: 'Hire for this desk', onClick: () => open('staff', { tab: 'hire', desk: true }) });
+    office.set(marks);
   }
 
   let slowAt = -Infinity;
@@ -368,7 +374,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const floor = size === 'phone' && innerHeight > 500 && yak.offsetHeight ?Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
       if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - floor + 10}px`;
     }
-    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join()].join('|');
+    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join(), deskOffer(s)?.id].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);

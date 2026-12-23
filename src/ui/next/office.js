@@ -12,7 +12,7 @@ export function createOffice({ root, getRenderer }) {
   let looped = '';
   let at = -Infinity;
 
-  // marks: [{ id, ring, text, onClick }]
+  // marks: [{ id, ring, text, onClick }] for a person, [{ item, text, onClick }] for a placed item
   function set(next) {
     // A loop breathes as it appears, so the same people are never set twice.
     const ids = next.filter((m) => m.ring).map((m) => m.id);
@@ -22,7 +22,7 @@ export function createOffice({ root, getRenderer }) {
       r.setLoops(ids);
     }
     marks = next.filter((m) => m.text).slice(0, MAX);
-    layer.replaceChildren(...marks.map((m) => h('div.nx-mark', null,
+    layer.replaceChildren(...marks.map((m) => h(m.item ? 'div.nx-mark.nx-deskmark' : 'div.nx-mark', null,
       m.onClick ? h('button.nx-label.nx-act', { type: 'button', 'data-occludes': '', onclick: m.onClick }, h('span', { text: m.text })) : h('span.nx-label', { text: m.text }))));
     at = -Infinity;
   }
@@ -33,7 +33,7 @@ export function createOffice({ root, getRenderer }) {
     const r = getRenderer();
     marks.forEach((m, i) => {
       const el = layer.children[i];
-      const box = r?.screenRectOf?.({ kind: 'staff', id: m.id });
+      const box = r?.screenRectOf?.(m.item ? { kind: 'item', id: m.item } : { kind: 'staff', id: m.id });
       setHidden(el, !box);
       if (!box) return;
       const w = box.width ?? box.right - box.left;

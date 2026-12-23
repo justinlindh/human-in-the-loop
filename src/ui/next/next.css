@@ -238,6 +238,11 @@
 .hitl .nx .nx-label.nx-act { pointer-events: auto; cursor: pointer; height: 44px; bottom: 0; display: flex; align-items: center; padding: 0; background: none; box-shadow: none; }
 .hitl .nx .nx-label.nx-act > span { display: flex; align-items: center; height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--gloss), var(--turn); color: var(--ink); box-shadow: 0 var(--edge-button) 0 var(--turn-edge), var(--cast-s); }
 
+/* An empty desk's tag stands off it on a stem. */
+.hitl .nx .nx-deskmark .nx-label.nx-act { bottom: 8px; }
+.hitl .nx .nx-deskmark::before { content: ''; position: absolute; left: -1px; bottom: 0; width: 2px; height: 16px; background: var(--paper); }
+.hitl .nx .nx-deskmark::after { content: ''; position: absolute; left: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--turn); box-shadow: 0 0 0 2px var(--turn-edge); }
+
 /* ---------- the question ---------- */
 .hitl .nx .nx-card { pointer-events: auto; position: absolute; right: 16px; bottom: 16px; width: var(--size-card-w); max-height: calc(100% - 130px); overflow-y: auto; box-sizing: border-box; background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-card); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); animation: nx-in var(--move-open) both; }
 @keyframes nx-in { from { transform: translateY(16px); opacity: 0; } }
