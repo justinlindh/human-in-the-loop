@@ -343,8 +343,10 @@
 
 /* ---------- upright tablet: the bar takes the width and the keys drop below it ---------- */
 /* Full meters and a weekly rate have to fit a 768 px tablet. */
-.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); column-gap: 4px; }
-.hitl .nx.nx-narrow .nx-company { max-width: 7em; }
+.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); column-gap: 2px; padding-right: 2px; }
+.hitl .nx.nx-narrow .nx-company { max-width: 6.5em; padding-inline: var(--space-1); }
+/* What goes beside a figure drops under it, so the meters keep their width. */
+.hitl .nx.nx-narrow .nx-figrow { flex-direction: column; align-items: flex-start; gap: 0; }
 .hitl .nx.nx-narrow .nx-mlabel { gap: 2px; }
 .hitl .nx.nx-narrow .nx-time { top: 92px; }
 .hitl .nx.nx-narrow .nx-needs { top: 170px; max-height: calc(100% - 294px); }
