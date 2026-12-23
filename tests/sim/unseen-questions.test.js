@@ -11,6 +11,7 @@ import { nocSystem } from '../../src/sim/noc.js';
 import { beatsSystem } from '../../src/sim/beats.js';
 import { weeklyCosts } from '../../src/sim/economy.js';
 import { checkUnlocks } from '../../src/sim/unlocks.js';
+import { checkMenus } from '../../src/sim/menus.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
@@ -29,6 +30,7 @@ function company(seed = 1) {
   addProduct(s, { name: 'Ledgerly', customers: 300, mrr: 6000 });
   // Every dispatch grants whatever has opened up, so do that first.
   for (let i = 0; i < 3; i++) checkUnlocks(makeCtx(s));
+  checkMenus(makeCtx(s));
   s.asks = [];
   return s;
 }
