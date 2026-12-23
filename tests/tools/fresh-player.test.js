@@ -4,9 +4,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
-import { addTokens, againPrompt, busyReason, contextOf, firstPrompt,isolationProblems, KINDS, playerArgs, playerEnv, PROMPT, SYSTEM,sessionTokens, tokenLine, withoutPictures } from '../../scripts/tools/fresh-player.mjs';
+import { addTokens, againPrompt, busyReason, contextOf, estimateLine,firstPrompt,isolationProblems, KINDS, main,playerArgs, playerEnv, playSessions, PROMPT, reviewPrompt, SYSTEM,sessionTokens, tokenLine, withoutPictures } from '../../scripts/tools/fresh-player.mjs';
 import { FROM } from '../../scripts/tools/fresh-words.mjs';
-import { actionGaps, limits,openQuestions, serveDir, toolList }from '../../scripts/tools/fresh-game.mjs';
+import { actionGaps, endingSeen, limits,openQuestions, serveDir, toolList }from '../../scripts/tools/fresh-game.mjs';
 
 const tmp = makeTemp('fresh-player-');
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -74,6 +74,87 @@ describe('the player session', () => {
     expect(names(false)).toEqual(['look', 'click', 'scroll', 'type', 'key', 'wait', 'find', 'note']);
     expect(names(true)).toContain('tap');
     expect(names(true)).not.toContain('click');
+  });
+});
+
+describe('the critic', () => {
+  it('is sent its own prompt, word for word, with the link where the prompt puts it', () => {
+    const file = readFileSync('scripts/tools/fresh-critic-prompt.md', 'utf8').trim();
+    expect(file).toContain('Here is the link.');
+    const p = firstPrompt('critic', 'http://x/');
+    expect(p.replace('\n\nhttp://x/', '')).toBe(file);
+    expect(p).toContain('Here is the link.\n\nhttp://x/');
+    expect(p).not.toContain(PROMPT);
+  });
+
+  it('keeps far more of its diary, and reviews from all of it', () => {
+    const diary = `first ${'a'.repeat(60000)} middle ${'b'.repeat(60000)} last`;
+    expect(againPrompt('critic', 'http://x/', diary.slice(0, 70000))).toContain(diary.slice(0, 70000));
+    expect(againPrompt('critic', 'http://x/', diary)).not.toContain(' middle ');
+    expect(reviewPrompt('critic', 'http://x/', diary).endsWith(diary)).toBe(true);
+  });
+
+  // A game and its sessions, played out: each entry is one session's result and what it left behind.
+  const play = async (kind, sessions, { returning = false, over: says } = {}) => {
+    const log = { prompts: [], closed: false, pickedUp: 0 };
+    let n = 0, actions = 0, up = false, over = false;
+    const game = {
+      url: 'http://x/', timeUp: () => up, over: says ?? (async () => over),
+      pickUp: async () => { log.pickedUp++; }, close: async () => { log.closed = true; },
+    };
+    const out = await playSessions({
+      kind, returning, game, diary: () => `- entry ${n}`, actions: () => actions,
+      turn: async (prompt, { review }) => {
+        log.prompts.push(review ? 'review' : prompt.includes('You have been playing') ? 'again' : 'first');
+        const s = sessions[n++] ?? {};
+        actions += s.acts ?? 0;
+        up ||= !!s.up;
+        over ||= !!s.over;
+        return { code: 0, putDown: false, report: `report ${n}`, ...s };
+      },
+    });
+    return { ...out, ...log };
+  };
+
+  it('plays one whole game across sessions, then writes the review with the game shut', async () => {
+    const r = await play('critic', [{ acts: 5, putDown: true }, { acts: 3 }, { acts: 2, over: true }]);
+    expect(r.prompts).toEqual(['first', 'again', 'again', 'review']);
+    expect(r).toMatchObject({ report: 'report 4', failed: null, closed: true, pickedUp: 2 });
+  });
+
+  it('remembers the ending once the end screen is left, and reviews at the next stop', async () => {
+    // The game says over once and then, after "New Game" or "Keep playing", not over.
+    const ending = endingSeen();
+    const looks = [true, false, false];
+    const r = await play('critic', [{ acts: 2 }, { acts: 2 }], { over: async () => ending({ over: looks.shift() }) });
+    expect(r.prompts).toEqual(['first', 'review']);
+    expect(endingSeen([{ over: false }, { over: true }, { over: false }])()).toBe(true);
+    expect(endingSeen([{ over: false }])()).toBe(false);
+  });
+
+  it('stops at its time, or when a session does nothing, and still reviews', async () => {
+    expect((await play('critic', [{ acts: 5, up: true }])).prompts).toEqual(['first', 'review']);
+    expect((await play('critic', [{ acts: 0 }])).prompts).toEqual(['first', 'review']);
+    expect((await play('critic', [{ timedOut: true }])).prompts).toEqual(['first', 'review']);
+  });
+
+  it('writes no review after a failed session, and says when the review itself fails', async () => {
+    expect(await play('critic', [{ code: 1 }])).toMatchObject({ prompts: ['first'], failed: 'claude exited 1', ended: 'failed' });
+    const r = await play('critic', [{ acts: 1, up: true }, { code: 1 }]);
+    expect(r.report).toBeNull();
+    expect(r.failed).toContain('no review');
+  });
+
+  it('leaves the other players as they were', async () => {
+    expect((await play('first', [{ acts: 5 }])).prompts).toEqual(['first']);
+    const r = await play('first', [{ putDown: true }, { acts: 1 }], { returning: true });
+    expect(r).toMatchObject({ prompts: ['again', 'again'], report: 'report 2', closed: false });
+  });
+
+  it('gets no price for a model whose price is not known', () => {
+    expect(estimateLine(240, 'opus', 100000)).toContain('list price for a opus player is not known');
+    expect(estimateLine(240, 'opus', 100000)).not.toContain('$');
+    expect(estimateLine(45)).toContain('$8.93');
   });
 });
 
@@ -200,6 +281,16 @@ describe('who may start a player', () => {
     expect(existsSync(started)).toBe(false);
   });
 
+  it('gives only the critic four hours', () => {
+    const critic = run('sit', 'c', '--kind', 'critic', '--release', 'v1', '--minutes', '240', '--model', 'opus');
+    expect(critic.status).toBe(1);
+    expect(critic.stdout).toContain('estimate for 240 minutes');
+    expect(critic.stdout).toContain('opus player is not known');
+    expect(run('sit', 'c', '--kind', 'critic', '--release', 'v1', '--minutes', '241').status).toBe(2);
+    expect(run(...sit, '--minutes', '121').status).toBe(2);
+    expect(existsSync(started)).toBe(false);
+  });
+
   it('refuses in CI, yes or not', () => {
     for (const args of [sit, ask]) {
       const r = runWith({ CI: 'true' }, ...args, '--approved', 'owner: yes');
@@ -216,6 +307,42 @@ describe('who may start a player', () => {
     expect(readFileSync(started, 'utf8')).toContain('--model sonnet');
     expect(JSON.parse(readFileSync(join(players, 'b/approvals.jsonl'), 'utf8'))).toMatchObject({ command: 'ask', approved: 'owner: yes, this round' });
   });
+});
+
+// The command's own code from end to end, with a fake game and the stand-in in place of Claude.
+describe('a critic\'s sitting', () => {
+  it('records the sessions, keeps the review as the report and asks it for nothing with the game open', async () => {
+    const dir = join(tmp, 'whole');
+    const said = join(tmp, 'said.jsonl');
+    const critic = join(tmp, 'critic.mjs');
+    writeFileSync(critic, `#!/usr/bin/env node
+import { appendFileSync, readFileSync } from 'node:fs';
+const url = JSON.parse(readFileSync(process.argv[process.argv.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.game.url;
+appendFileSync(${JSON.stringify(said)}, JSON.stringify({ url, prompt: readFileSync(0, 'utf8') }) + '\\n');
+console.log(JSON.stringify({ type: 'system', subtype: 'init', tools: [], mcp_servers: [{ name: 'game' }] }));
+console.log(JSON.stringify({ type: 'assistant', message: { id: 'm', content: [] } }));
+console.log(JSON.stringify({ type: 'result', result: url.endsWith(':9/') ? 'My review.' : 'Stopping here.' }));
+`, { mode: 0o755 });
+    const before = { ...process.env };
+    Object.assign(process.env, { HITL_PLAYERS: dir, HITL_PLAYER_CLAUDE: critic, HITL_LOCK_DIR: tmp });
+    delete process.env.CI;
+    const open = async () => ({ url: 'http://game/', mcpUrl: 'http://game/mcp', timeUp: () => false, over: async () => false, putDown() {}, async pickUp() {}, async close() {} });
+    try {
+      const code = await main(['sit', 'k', '--kind', 'critic', '--release', 'v1', '--minutes', '240', '--approved', 'test'],
+        { open, release: () => tmp, busy: () => null });
+      expect(code).toBe(0);
+    } finally {
+      for (const name of ['HITL_PLAYERS', 'HITL_PLAYER_CLAUDE', 'HITL_LOCK_DIR', 'CI']) {
+        if (name in before) process.env[name] = before[name];
+        else delete process.env[name];
+      }
+    }
+    const asked = readFileSync(said, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    expect(asked.map((a) => a.url)).toEqual(['http://game/mcp', 'http://127.0.0.1:9/']);
+    expect(asked[1].prompt).toContain('write your review');
+    expect(readFileSync(join(dir, 'k/report.md'), 'utf8')).toBe('## Sitting 1\n\nMy review.\n\n');
+    expect(JSON.parse(readFileSync(join(dir, 'k/player.json'), 'utf8')).sittings[0]).toMatchObject({ sessions: 2, ended: 'left', isolated: true });
+  }, 60000);
 });
 
 describe('usage', () => {
