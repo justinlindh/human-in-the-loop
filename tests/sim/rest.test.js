@@ -30,7 +30,7 @@ const project = (s, over = {}) => {
 const outage = (s, productId, weeks = 0) => { s.outage = { productId, kind: 'infra', severity: 2, weeks, unrecoverable: false }; };
 
 // One week of the systems that move a person's energy and meaning, as tick() runs them.
-const MOVES = ['work', 'products', 'vacation', 'strain', 'meaning', 'staff-upkeep'];
+const MOVES = ['work', 'products', 'vacation', 'sick-leave', 'strain', 'meaning', 'staff-upkeep'];
 function week(s) {
   const ctx = makeCtx(s);
   for (const sys of getSystems()) if (MOVES.includes(sys.name)) sys.fn(ctx);
@@ -233,6 +233,21 @@ describe('restOptions', () => {
     for (let i = 0; i < off.cost.startsIn + off.cost.weeksAway; i++) week(s);
     expect(p.mood).not.toBe('away');
     expect(off.change[0].to).toBe(Math.round(100 - p.strain));
+  });
+
+  it('time off booked behind a workshop comes before sick leave', () => {
+    const s = company();
+    const p = person(s, 'engineer', 'mid', { strain: 95, mood: 'burnout', meaning: 50 });
+    s.flags.wornOutWeeks = { [p.id]: B.sickLeave.after };
+    dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
+    const off = pick(restOptions(s, p.id), 'off');
+    dispatch(s, off.action);
+    for (let i = 0; i < off.cost.startsIn; i++) week(s);
+    week(s);
+    expect(s.flags[`awayFor_${p.id}`]).toBe('Time off');
+    for (let i = 1; i < off.cost.weeksAway; i++) week(s);
+    expect(p.mood).not.toBe('away');
+    expect(off.change.map((c) => c.to)).toEqual([Math.round(100 - p.strain), Math.round(p.meaning)]);
   });
 
   it('offers the job that saves the most energy, and only from 1 a week', () => {

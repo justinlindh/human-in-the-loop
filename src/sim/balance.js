@@ -256,6 +256,8 @@ export const B = {
   strainRecoverWorking: 1.5, strainRecoverRest: 5, strainRecoverAway: 20, noCrunchStrainMult: 0.5, noCrunchOutput: -0.03,
   crunchOutput: 0.15, crunchStrain: 1.5, crunchMeaningDrain: 0.3,
   strainWarn: 60, strainBurnout: 85, strainRecoveredBelow: 55, strainOutputFrom: 30, strainOutputPenalty: 0.3, timeOffWeeks: 2,
+  // Someone burnt out from low Energy for `after` weeks in a row is signed off sick for `weeks`.
+  sickLeave: { after: 4, weeks: 3 },
   vacationWeeks: 2, vacationFirstAfter: 20, vacationMaxShare: 0.15, vacationPostponeWeeks: 4, vacationMaxPostpones: 2,
   vacationPostponeStrain: 6,
   incentiveEveryWeeks: 8, musicNightDancers: [3, 5], waffleLaunches: 20, waffleLevel: 20, waffleCooldownWeeks: 156, incentiveWinnerMeaning: 6, incentiveEnvy: 1, incentiveOutput: 0.06, incentiveFatigue: 0.01,
