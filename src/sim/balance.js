@@ -109,6 +109,10 @@ export const B = {
   pointsGrowthPerYear: 0.1, expectationGrowth: 0.1, expectationYearsCap: 5, reviewNoise: 0.9, balancePenaltyBelow: 0.08, balancePenalty: 0.8,
   qualityBase: 0.5, autoQualityBase: 0.3, autoQualityPerCap: 0.6, autoAssistQuality: 0.9,
   reviewBase: 6.1, reviewScale: 4.1, fitScoreScale: 3.3, reviewsReliabilityBonus: 0.1, updateDropWarn: 0.5,
+  // The line that says why a launch scored what it did, in review points: from `good` up a new product names what
+  // helped it, below that whatever cost it `heldBack` or more; an update that moved by `same` or less is about as good
+  // as the last version; a part that did less than `noticed` is never named.
+  scoreReason: { good: 8, heldBack: 0.3, same: 0.2, noticed: 0.05 },
   migrationPoints: 250, updatePointsMult: 0.3, refactorPoints: 450, craftPoints: 320,
   appealExp: 1.5, noveltyAppealPer: 1 / 6, appealScale: 5, sizeAppeal: { small: 1, medium: 1.4, large: 2 }, incumbentStrengthGrowth: 0.03, cloneStrength: 60,
   marketScale: 0.15, adoptionStart: 0.4, adoptionPerYear: 0.06, incumbentErosion: 0.002, erosionScore: 8, candidateSkillPerYear: 2.5,
@@ -294,7 +298,7 @@ export const B = {
   // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.
   pacing: {
     askQueue: true, askExpiry: true, askRates: true, letterMail: true, quietEvents: true,
-    shownExpiry: true, droughtRule: true, smallDecisions: false, firstTest: false,
+    shownExpiry: true, droughtRule: true, smallDecisions: true, firstTest: false,
   },
   // The first user test under B.pacing.firstTest: the share of the project's work that fixing the problem adds and
   // skipping the test saves, and the points a fixed problem adds to every review.
