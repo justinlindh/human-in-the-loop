@@ -3,7 +3,7 @@
 # and judges what came back. release.sh starts it for the commit it tests; ci-local.sh collects each step.
 # Usage: scripts/release-remote.sh start <dir> <sha>
 #          runs to the end of the GitHub run (start it in the background), leaving its output in <dir>
-#        scripts/release-remote.sh collect <dir> <sha> <full|balance>
+#        scripts/release-remote.sh collect <dir> <sha> <exits|balance>
 #          waits for that result. 0 every shard of the step passed on <sha>; 1 a test failed, or a shard
 #          is missing or played another commit; 75 GitHub did not deliver (failed, or too long), so run
 #          the step here
@@ -12,18 +12,18 @@
 # HITL_RELEASE_REMOTE_WAIT seconds it may take in all (default 2400), HITL_REMOTE_BALANCE the command in
 # place of `node scripts/remote-balance.mjs` (tests).
 set -uo pipefail
-usage="usage: scripts/release-remote.sh start <dir> <sha> | collect <dir> <sha> <full|balance>"
+usage="usage: scripts/release-remote.sh start <dir> <sha> | collect <dir> <sha> <exits|balance>"
 verb="${1:-}" dir="${2:-}" sha="${3:-}" part="${4:-}"
-# `full` is every whole-game file but the tool ones, which need a browser and a GPU and run here. The
-# shards after its own play the balance suite.
-FULL=6 SHARDS=7
+# `exits` is the era exit test, most of test:full's time, split by ERA_EXITS_SHARD. The shard after its
+# own plays the balance suite. The other whole-game files run here.
+EXITS=7 SHARDS=8
 limit="${HITL_RELEASE_REMOTE_WAIT:-2400}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [ "$verb" = start ] && [ $# -eq 3 ]; then
   # Each shard says which commit it played and how it ended, so collect can tell a whole run from a part.
   shard="echo \"release-remote: shard {shard} at \$(git rev-parse HEAD)\"
-    if [ {shard} -lt $FULL ]; then npx vitest run .full.test.js --exclude 'tests/tools/**' --shard=\$(({shard}+1))/$FULL
+    if [ {shard} -lt $EXITS ]; then ERA_EXITS_SHARD=\$(({shard}+1))/$EXITS npx vitest run tests/sim/era-exits.full.test.js
     else npx vitest run tests/sim/balance.test.js; fi
     rc=\$?; echo \"release-remote: shard {shard} exit \$rc\"; exit \$rc"
   read -r -a remote <<<"${HITL_REMOTE_BALANCE:-node $here/remote-balance.mjs}"
@@ -40,8 +40,8 @@ if [ "$verb" = start ] && [ $# -eq 3 ]; then
 fi
 [ "$verb" = collect ] && [ $# -eq 4 ] || { echo "$usage" >&2; exit 2; }
 case "$part" in
-  full) first=0 end=$FULL ;;
-  balance) first=$FULL end=$SHARDS ;;
+  exits) first=0 end=$EXITS ;;
+  balance) first=$EXITS end=$SHARDS ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
 

@@ -3,7 +3,7 @@
 # PRs merge on the quick `smoke` check (scripts/smoke.sh); this is where the rest runs, on this machine
 # (it has the GPU): the full vitest suite, balance, the browser checks, render checks, golden, phone check,
 # the scene sweep and the tool self-tests. That is the main guard's run (scripts/main-guard.sh), run on
-# demand at one commit and posting nothing itself. The whole-game tests and balance are started on GitHub's
+# demand at one commit and posting nothing itself. The era exit test and balance are started on GitHub's
 # runners for that commit (scripts/release-remote.sh) and collected by the run; they run here when GitHub
 # fails or takes too long, and on --resume. HITL_RELEASE_GITHUB=0 keeps everything here.
 #   all green  the commit gets the `release-gate` status and release.yml is dispatched for it and waited
@@ -65,8 +65,8 @@ else
   echo "release: running the whole suite on $short ($subject)"
 fi
 export HITL_STEP_LEDGER="$ledger" HITL_STEP_RUN="$run_id" HITL_STEP_RESUME="$resume"
-# The two long test steps start on GitHub now, for this commit, while the rest runs here; local CI
-# collects them, and runs them itself when GitHub does not deliver. A resumed run stays here.
+# The era exit test and balance start on GitHub now, for this commit, while the rest runs here; local
+# CI collects them, and runs them itself when GitHub does not deliver. A resumed run stays here.
 remote=""
 if [ $resume = 0 ] && [ "${HITL_RELEASE_GITHUB:-1}" != 0 ] && { [ -z "${RELEASE_GUARD:-}" ] || [ -n "${HITL_REMOTE_BALANCE:-}" ]; }; then
   remote="$(mktemp -d "${TMPDIR:-/tmp}/release-remote.XXXXXX")" || exit 2
@@ -75,7 +75,7 @@ if [ $resume = 0 ] && [ "${HITL_RELEASE_GITHUB:-1}" != 0 ] && { [ -z "${RELEASE_
   # Leaving early cancels a run still going.
   trap 'kill "$remote_pid" 2>/dev/null; wait "$remote_pid" 2>/dev/null; rm -rf "$log" "$remote"' EXIT
   export HITL_RELEASE_REMOTE="$remote"
-  echo "release: test:full and test:balance started on GitHub for $short"
+  echo "release: the era exit test and test:balance started on GitHub for $short"
 fi
 t0=$SECONDS
 if [ -n "${RELEASE_GUARD:-}" ]; then bash -c "$RELEASE_GUARD" >"$log" 2>&1; else bash scripts/main-guard.sh --sha "$sha" --no-post --no-bisect >"$log" 2>&1; fi

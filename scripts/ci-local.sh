@@ -437,9 +437,9 @@ gh_step test:fast test npm run test:fast -- --maxWorkers="$VITEST_WORKERS"
 # the issue when one breaks, and the author fixes forward.
 full_check() {
   local rc=0
-  remote_part full || rc=$?
+  remote_part exits || rc=$?
   case $rc in
-    0) npm run test:full -- --maxWorkers="$VITEST_WORKERS" --exclude 'tests/sim/**' ;; # the tool cases never leave this machine
+    0) npm run test:full -- --maxWorkers="$VITEST_WORKERS" --exclude tests/sim/era-exits.full.test.js ;;
     75) npm run test:full -- --maxWorkers="$VITEST_WORKERS" ;;
     *) return $rc ;;
   esac

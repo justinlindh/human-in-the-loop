@@ -260,17 +260,17 @@ judged() { # <fake> <part> <wanted exit of collect>
   [ $rc -eq "$3" ] || fail "collect of a $1 $2 run should exit $3: $rc $(cat "$tmp/out")"
 }
 : >"$tmp/remote"
-judged pass full 0; judged pass balance 0
-grep -q -- "--shards 7 --front --start-within 600 -- bash -c" "$tmp/remote" &&grep -q "npx vitest run .full.test.js --exclude 'tests/tools/\*\*' --shard=" "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
-  || fail "one run plays the whole-game files without the tool ones, and balance: $(cat "$tmp/remote")"
-judged red full 1; judged red balance 0; judged redbalance balance 1; judged redbalance full 0; judged part full 1; judged other balance 1
-judged down full 75
+judged pass exits 0; judged pass balance 0
+grep -q -- "--shards 8 --front --start-within 600 -- bash -c" "$tmp/remote" && grep -q 'ERA_EXITS_SHARD=.*npx vitest run tests/sim/era-exits.full.test.js' "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
+  || fail "one run plays the split era exit test, and balance: $(cat "$tmp/remote")"
+judged red exits 1; judged red balance 0; judged redbalance balance 1; judged redbalance exits 0; judged part exits 1; judged other balance 1
+judged down exits 75
 : >"$tmp/remote"; judged slow balance 75
 grep -q cancelled "$tmp/remote" || fail "a run past its limit is cancelled"
 unset FAKE
 
 # release.sh starts both for its commit and hands their place to the suite; --resume starts none.
-peek='for p in full balance; do bash '"$HERE"'/release-remote.sh collect "$HITL_RELEASE_REMOTE" "$(git rev-parse HEAD)" $p || exit 1; done; echo "main-guard: abc1234 PASS in 1s"'
+peek='for p in exits balance; do bash '"$HERE"'/release-remote.sh collect "$HITL_RELEASE_REMOTE" "$(git rev-parse HEAD)" $p || exit 1; done; echo "main-guard: abc1234 PASS in 1s"'
 commit remote
 : >"$tmp/calls"; : >"$tmp/remote"
 ( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" RELEASE_GUARD="$peek" bash "$HERE/release.sh" ) >"$tmp/out" 2>&1; rc=$?
@@ -282,8 +282,8 @@ commit remote
 ( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" FAKE=slow RELEASE_GUARD="sleep 1; echo 'main-guard: abc1234 FAIL (golden) in 1s'; exit 1" bash "$HERE/release.sh" ) >"$tmp/out" 2>&1
 [ "$(grep -c cancelled "$tmp/remote")" = 1 ] || fail "a release that ends early cancels its GitHub run: $(cat "$tmp/remote")"
 
-# Local CI's two long steps: the tool cases stay here after a GitHub pass, all of them when GitHub did not
-# deliver, and a red run is red without a second go.
+# Local CI's two long steps: after a GitHub pass test:full leaves out the era exit test, without one it
+# plays everything, and a red run is red without a second go.
 ran_as() { # <collect exit> <function>
   ( SELF="$HERE"; VITEST_WORKERS=2; REMOTE=x
     for f in full_check balance_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh")"; done
@@ -291,7 +291,7 @@ ran_as() { # <collect exit> <function>
     npm() { echo "npm $*"; }
     "$2"; echo "rc=$?" ) | paste -sd' ' -
 }
-[[ "$(ran_as 0 full_check)" == *"--exclude tests/sim/** rc=0" ]] || fail "after a GitHub pass only the tool cases run here: $(ran_as 0 full_check)"
+[[ "$(ran_as 0 full_check)" == *"--exclude tests/sim/era-exits.full.test.js rc=0" ]] || fail "after a GitHub pass the era exit test is left out here:$(ran_as 0 full_check)"
 [[ "$(ran_as 75 full_check)" == "npm run test:full -- --maxWorkers=2 rc=0" ]] || fail "without GitHub the whole set runs here: $(ran_as 75 full_check)"
 [ "$(ran_as 1 full_check)" = "rc=1" ] && [ "$(ran_as 1 balance_check)" = "rc=1" ] || fail "a red GitHub run fails the step"
 [ "$(ran_as 0 balance_check)" = "rc=0" ] && [ "$(ran_as 75 balance_check)" = "npm run test:balance rc=0" ] || fail "balance runs here only without GitHub"
