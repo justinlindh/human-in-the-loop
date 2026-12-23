@@ -29,13 +29,42 @@ const BREAKDOWN = [
 // The breakdown rows that count events, and the run stat each counts.
 const COUNTED = { caught: 'caught', breaches: 'breaches', resignations: 'resignations' };
 
+// A shot that never reports its wide view still gives the player their score.
+const MAX_HOLD_MS = 12000;
+// The wide view is on its own for a moment before the score covers it.
+const WIDE_BEAT_MS = 800;
+
 // End-of-run screen: headline, score breakdown, epilogue lines revealed one at a time.
-export function createGameOver({ layer, controls, sfx, act }) {
+// While the camera films the end of a run (window event hitl:ending, phases start to wide) the screen
+// waits; `onHold` hears that the wait began.
+export function createGameOver({ layer, controls, sfx, act, onHold = () => {} }) {
   const root = h('div.gameover');
   root.style.display = 'none';
   layer.append(root);
   let shown = null;
   let timers = [];
+  let holding = false;
+  let safety = null;
+  let beat = null;
+
+  function release() {
+    holding = false;
+    pClear(safety);
+    pClear(beat);
+  }
+  addEventListener('hitl:ending', (e) => {
+    const { phase, skipped } = e.detail ?? {};
+    if (phase === 'start') {
+      release();
+      holding = true;
+      safety = pAfter(MAX_HOLD_MS, release);
+      onHold();
+    } else if (!holding) return;
+    else if (phase === 'wide' && !skipped) beat = pAfter(WIDE_BEAT_MS, release);
+    else if (phase === 'wide' || phase === 'end') release();
+  });
+  // Nobody is watching a hidden tab: the score is there when they come back.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 
   function show(s) {
     const g = s.gameOver;
@@ -118,9 +147,13 @@ export function createGameOver({ layer, controls, sfx, act }) {
   }
 
   function update(s) {
-    if (s.gameOver && s.gameOver !== shown) show(s);
-    else if (!s.gameOver && shown) { shown = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('ended'); }
+    if (s.gameOver) {
+      if (s.gameOver !== shown && !holding) show(s);
+      return;
+    }
+    release();
+    if (shown) { shown = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('ended'); }
   }
 
-  return { update, get open() { return !!shown; } };
+  return { update, get open() { return !!shown; }, get holding() { return holding; } };
 }
