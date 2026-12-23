@@ -543,7 +543,7 @@ export function createLabels(parent) {
       l.dx = l.px;
       if (l.hideK < 0.999) l.el.style.opacity = String(Number(l.el.style.opacity || 1) * l.hideK);
       // From the lifted tail tip down to where the tail would point: the speaker.
-      if (rest - l.dy > LEAD_MIN) segs.push({ x: (box.left + box.right) / 2, y1: box.bottom + l.dy - 2, y2: box.bottom + rest, o: Number(l.el.style.opacity || 1) });
+      if (rest - l.dy > LEAD_MIN) segs.push({ x: (box.left + box.right) / 2, y1: box.bottom + l.dy - 5, y2: box.bottom + rest, o: Number(l.el.style.opacity || 1) });
     }
     for (const l of stats) {
       const r = rectOf(l, camera, w, h);
