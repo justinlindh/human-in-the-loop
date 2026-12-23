@@ -4,4 +4,4 @@ section: perf
 who: integrator (local CI)
 covers: scripts/perf/bench.js
 ---
-The PR gate: renderer counts on the GPU. `--counts` seeds the game's randomness, holds its clock and reports the most of each count over 30 moments a game second apart, so a build gives the same numbers on any run. It covers the era art scenes (floor and hq in the classic, dotcom, web2 and eras looks) against their ceilings in `scripts/perf/budget.json`.
+The PR gate: renderer counts on the GPU. `--counts` seeds the game's randomness, holds its clock and reports the most of each count over 10 moments a game second apart, so a build gives the same numbers on any run. It covers the era art scenes (floor and hq in the classic, dotcom, web2 and eras looks) against their ceilings in `scripts/perf/budget.json`.

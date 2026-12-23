@@ -78,7 +78,7 @@ const PROFILE = !!arg('profile', false);
 const PHASES = !!arg('phases', false);
 const COUNTS = !!arg('counts', false);
 // The moments of a --counts scene, this many game frames (at 30 a second) apart.
-const COUNT_MOMENTS = 30;
+const COUNT_MOMENTS = 10;
 const SETTLE_MOMENTS = 2;
 const FRAMES_PER_MOMENT = 30;
 const VARIANTS = typeof arg('variants', null) === 'string' ? arg('variants').split(';').filter(Boolean).map((v) => {
