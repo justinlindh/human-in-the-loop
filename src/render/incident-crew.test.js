@@ -20,6 +20,8 @@ function play() {
     party: { before: 'party' },
     working: { rack: false, before: 'work' },
     small: { before: 'standup', land: 'small' },
+    home: { rack: false, before: 'home' },
+    allHome: { before: 'allHome' },
   })) {
     const S = createMockSim({ scenario: 'floor' }).state;
     S.outage = null;
@@ -36,6 +38,7 @@ function play() {
     if (before === 'chat') for (const id of ids) globalThis.__crew().recs.get(id).temp = { anim: 'idle', t: 5, goal: { x: 0, z: 0, yaw: 0, anim: 'idle' }, back: true, talk: true };
     play(2);
     o.gathered = ids.filter((id) => globalThis.__crew().recs.get(id).temp?.standup).length;
+    if (/home/i.test(before)) for (const p of S.staff) p.remote = before === 'allHome' || ids.includes(p.id);
     // The attack's question, open for a while and then answered.
     S.pendingDecision = { eventId: 'ransomware', choices: [] };
     R.setPaused(true); play(3); R.setPaused(false);
@@ -80,6 +83,18 @@ describe('the people an outage names', () => {
       expect(o.least).toBeGreaterThanOrEqual(3);
     });
   }
+
+  it('are covered for by whoever is in when they all work from home', () => {
+    const at = Object.keys(out.home.arrive);
+    expect(at.length).toBeGreaterThanOrEqual(2);
+    expect(at.filter((id) => ['s1', 's2', 's3'].includes(id))).toEqual([]);
+    expect(out.home.kind).toBe('full');
+    expect(out.home.least).toBeGreaterThanOrEqual(2);
+  });
+
+  it('are not filmed, nor the clock held, with nobody in the office', () => {
+    expect([out.allHome.kind, Object.keys(out.allHome.arrive)]).toEqual(['short', []]);
+  });
 
   it('are gathered first in the standup cases', () => {
     expect([out.standup.gathered, out.standupDesk.gathered, out.working.gathered]).toEqual([3, 3, 0]);

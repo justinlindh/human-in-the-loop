@@ -1778,6 +1778,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const hotSpot = () => incidentRack()?.position ?? new THREE.Vector3(0, 0, 0);
   const incidents = createIncidentScene({
     free: () => !spotlights.current() && !launches.active,
+    manned: () => [...recs.values()].some(present),
     hold: () => {
       const key = spotlights.begin('outage', () => incidents.cut(), MOMENT_KINDS.outage.seconds, () => (nobodyThere() ? null : hubAt()));
       shotAt = momentCam.held ? performance.now() : null;
@@ -1788,7 +1789,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   });
   function nearestFew(n) {
     const hot = hotSpot();
-    return [...recs.values()].filter((r) => !r.hidden && r.mode === 'placed' && !taken(r))
+    return [...recs.values()].filter((r) => present(r) && r.mode === 'placed' && !taken(r))
       .sort((a, b) => a.pos.distanceToSquared(hot) - b.pos.distanceToSquared(hot)).slice(0, n);
   }
   // Who goes to an incident that took nothing down. With no rack to stand at they need a desk to gather
@@ -1812,6 +1813,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     return !(hub.kind === 'desk' ? [hub.lead] : atIt()).some(({ pos }) => Math.hypot(pos.x - at.x, pos.z - at.z) < RESPOND.near);
   }
   const atIt = () => [...recs.values()].filter((r) => r.temp?.respond && r.temp.stage.beat !== 'writeup');
+  // In the office, or at it already: whoever is there stays, though this week they would work from home.
+  const inOffice = (r) => present(r) || !!r?.temp?.respond;
   function incidentBeat(beat, run) {
     if (beat === 'alarm') {
       const { L } = office.current;
@@ -1904,7 +1907,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // front turned away) gives way to a desk.
   function findHub(ids) {
     if (hub?.kind === 'rack' && office.current?.dyn.racks.includes(hub.target)) return hub;
-    if (hub?.kind === 'desk' && ids.has(hub.lead.id) && recs.get(hub.lead.id) === hub.lead && office.deskById(hub.lead.seat) === hub.desk) return hub;
+    if (hub?.kind === 'desk' && ids.has(hub.lead.id) && inOffice(hub.lead) && recs.get(hub.lead.id) === hub.lead && office.deskById(hub.lead.seat) === hub.desk) return hub;
     const rack = incidentRack();
     if (rack && [...spotRing(rack.position, { radii: SPOT_RADII.rack, count: 16 })].some((q) => spotFree(q, null, []) && moments.inView(q, { body: true, walls: true }))) return { kind: 'rack', target: rack };
     // The responder with the most room round their chair, and no column in front of it, leads, among
@@ -1912,7 +1915,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // the first named.
     let best = null, room = 0;
     for (const id of ids) {
-      const r = recs.get(id), desk = r && !r.hidden && r.seat != null ? office.deskById(r.seat) : null;
+      const r = recs.get(id), desk = inOffice(r) && r.seat != null ? office.deskById(r.seat) : null;
       if (!desk || !r.goal?.seated) continue;
       const away = Math.hypot(r.pos.x - desk.seat.x, r.pos.z - desk.seat.z);
       const n = roomAt(desk) - (away > 0.3 ? 2 * away / RUN : 0) - (canCome(r) ? 0 : 100);
@@ -2085,6 +2088,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (outage) lastOutage = outage;
     incidents.tick(dt, { outage, gone, arrived: atIt().some((r) => (hub?.kind === 'desk' ? r === hub.lead : r.temp.stage.role !== 'pacer') && !r.path.length) });
     if (incidents.outage && alarmed()) breakUpStandup();
+    // With everyone it names working from home, whoever is in goes to it.
+    if (outage && incidents.outage && incidents.active && !crew.length && !named.some((id) => inOffice(recs.get(id)))) crew = nearestCrew(3).map((r) => r.id);
     const all = responderIds(state);
     hub =all.size ? findHub(all) ?? (incidents.active ? { kind: 'floor', target: null } : null) : null;
     if (hushFrom && hub) { hushFrom = false; hush(); }
@@ -2125,7 +2130,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         if (!sits && shown) r.face = null;
         continue;
       }
-      if (!ids.has(r.id) || r.hidden || r.mode !== 'placed' || phase === 'clear') continue;
+      if (!ids.has(r.id) || r.hidden || !present(r) || r.mode !== 'placed' || phase === 'clear') continue;
       // A coffee can wait: whoever was on the way to something turns round, and whoever is at it gets up.
       if (tp?.perkKey && !writing(r)) { if (r.path.length) r.temp = null; else tp.t = 0; }
       else if (tp && idling(tp) && !writing(r)) r.temp = null;
