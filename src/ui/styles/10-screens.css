@@ -9,7 +9,7 @@
 .hitl .tl-name .w2 { font-size: 0.45em; color: var(--yellow); margin: 0.1em 0 0.05em 0.1em; }
 .hitl .tl-name .w3 { color: var(--yellow); -webkit-text-stroke: 0.04em var(--ink); }
 .hitl .tl-sub { margin-top: 0.5em; font-size: 1.15em; font-weight: 600; }
-.hitl .tl-menu, .hitl .tl-form { background: var(--cream); border: 0.22em solid var(--ink); border-radius: 1.2em; box-shadow: 0 0.35em 0 var(--ink), var(--soft); padding: 1em; display: flex; flex-direction: column; gap: 0.6em; }
+.hitl .tl-menu, .hitl .tl-form { background: var(--cream); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); padding: 1em; display: flex; flex-direction: column; gap: 0.6em; }
 .hitl .tl-btn { justify-content: flex-start; font-size: 1.2em; }
 .hitl .tl-why { color: var(--ink-soft); margin: -0.3em 0 0 0.3em; }
 .hitl .tl-form label { display: flex; flex-direction: column; gap: 0.3em; }
@@ -29,13 +29,13 @@
 /* ---------- game over ---------- */
 .hitl.ended .tray, .hitl.ended .panel-wrap { display: none; }
 .hitl .gameover { position: absolute; inset: 0; pointer-events: auto; z-index: 25; display: flex; align-items: center; justify-content: center; padding: 1em; background: rgba(42,38,48,0.55); animation: hitl-fade 400ms ease both; }
-.hitl .go-card { width: min(56em, 100%); max-height: 100%; overflow-y: auto; background: var(--cream); border: 0.24em solid var(--ink); border-radius: 1.3em; box-shadow: 0 0.45em 0 var(--ink), 0 1.4em 3em rgba(0,0,0,0.4); animation: hitl-modal-in 500ms cubic-bezier(.2,1.4,.4,1) both; }
-.hitl .go-head { display: flex; align-items: center; gap: 0.8em; padding: 0.9em 1.1em; border-bottom: 0.22em solid var(--ink); }
+.hitl .go-card { width: min(56em, 100%); max-height: 100%; overflow-y: auto; background: var(--cream); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); animation: hitl-modal-in 500ms cubic-bezier(.2,1.4,.4,1) both; }
+.hitl .go-head { display: flex; align-items: center; gap: 0.8em; padding: 0.9em 1.1em; border-bottom: 2px solid var(--line); }
 .hitl .go-card.won .go-head { background: var(--yellow); }
 .hitl .go-card.lost .go-head { background: #cfc6d6; }
 .hitl .go-head h1 { margin: 0; font-size: 2.2em; line-height: 1; }
 .hitl .go-sub { font-weight: 600; margin-top: 0.2em; }
-.hitl .go-score { display: flex; flex-direction: column; align-items: center; background: var(--ink); color: var(--cream); border-radius: 0.8em; padding: 0.4em 0.9em; }
+.hitl .go-score { display: flex; flex-direction: column; align-items: center; background: var(--frame); color: var(--on-dark); border-radius: var(--radius-row); box-shadow: 0 4px 0 var(--frame-edge); padding: 0.4em 0.9em; }
 .hitl .go-score b { font-size: 1.9em; line-height: 1.05; color: var(--yellow); }
 .hitl .go-body { display: grid; grid-template-columns: 17em 1fr; gap: 1.2em; padding: 1em 1.1em; }
 @media (max-width: 1100px) { .hitl .go-body { grid-template-columns: 1fr; } }
@@ -45,7 +45,7 @@
 .hitl .go-epi { display: flex; flex-direction: column; gap: 0.6em; }
 .hitl .epi { margin: 0; font-size: 1.12em; line-height: 1.45; background: #fffaf1; border-left: 0.35em solid var(--yellow); padding: 0.45em 0.8em; border-radius: 0.4em; opacity: 0; transform: translateY(0.6em); transition: opacity 500ms, transform 500ms; }
 .hitl .epi.in { opacity: 1; transform: none; }
-.hitl .go-foot { display: flex; padding: 0.7em 1.1em; border-top: 0.2em solid var(--ink); background: var(--cream-2); }
+.hitl .go-foot { display: flex; padding: 0.7em 1.1em; border-top: 2px solid var(--line); background: var(--cream-2); }
 
 /* ---------- tutorial ---------- */
 .hitl .coach-layer { position: absolute; inset: 0; z-index: 35; pointer-events: none; }

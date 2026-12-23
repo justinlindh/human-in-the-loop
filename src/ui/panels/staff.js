@@ -13,6 +13,7 @@ import { TRAINING } from '../../data/training.js';
 import { eraAtLeast } from '../../sim/eras.js';
 import { picker, personOption } from '../picker.js';
 import { call } from '../simapi.js';
+import { createWire } from '../next/beads.js';
 import { recordStats, recordLine, recordLeaders, hasRecord } from '../record.js';
 import { meaningShown, TIRED_STAMINA, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
 
@@ -184,9 +185,9 @@ export function staffPanel(ctx, arg) {
       grew.style.display = ctx.growth?.hasUnseen(p.id) ? '' : 'none';
       let recWeek = null;
       const tired = h('span.tired', { title: 'Running low on energy' }, icon('battery.low', { size: 16 }));
-      const mFill = h('i');
+      const mWire = createWire('stamina');
       const mVal = h('span.num');
-      const kFill = h('i', { style: { background: '#3fb6b0' } });
+      const kWire = createWire('know');
       const kVal = h('span.num');
       const pay = h('span', { title: 'Weekly salary. It is part of the weekly payroll on the Cash card.' });
       const tr = h('tr', { onclick: () => { detailId = p.id; render(); }, title: 'Click for details' },
@@ -198,8 +199,8 @@ export function staffPanel(ctx, arg) {
         h('td', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
         h('td.paycol.num', null, pay),
         h('td.bestcol', null, bestChip(p)),
-        h('td.mcol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', null, h('span.mico', null, icon(`mood.${p.mood}`, { size: 19 })), h('div.bar', null, mFill), mVal, tired)),
-        h('td.kcol', null, h('div.row', null, h('div.bar', null, kFill), kVal)),
+        h('td.mcol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', null, h('span.mico', null, icon(`mood.${p.mood}`, { size: 19 })), mWire.el, mVal, tired)),
+        h('td.kcol', null, h('div.row', null, kWire.el, kVal)),
         h('td', null, assignSelect(ctx, s, p)),
         h('td.tr', null, ...traitChips(p.traits, s)));
       toggleClass(tr, 'sad', p.mood === 'burnout');
@@ -209,12 +210,12 @@ export function staffPanel(ctx, arg) {
         if (!cur) return;
         setText(pay, fmtMoney(cur.salary ?? 0));
         const v = showM ? cur.meaning : cur.stamina ?? 0;
-        setWidth(mFill, v / 100);
-        const c = showM ? moodColor(cur) : '#ffb020';
-        if (mFill.style.background !== c) mFill.style.background = c;
+        mWire.set(v, { jump: true });
+        const worn = (cur.stamina ?? 100) < TIRED_STAMINA;
+        mWire.tint(showM ? moodColor(cur) : worn ? 'var(--debt)' : '');
         setText(mVal, Math.round(v));
-        tired.style.display = (cur.stamina ?? 100) < TIRED_STAMINA ? '' : 'none';
-        setWidth(kFill, cur.knowledge / 100);
+        tired.style.display = worn ? '' : 'none';
+        kWire.set(cur.knowledge, { jump: true });
         setText(kVal, Math.round(cur.knowledge));
         if (st.week !== recWeek) {
           recWeek = st.week;
@@ -283,10 +284,12 @@ export function staffPanel(ctx, arg) {
     bind((st) => { const c = st.staff.find((x) => x.id === p.id); if (!c) return; setWidth(xpFill, c.xp / need); setText(xpText, `${Math.floor(c.xp)}/${need} xp`); });
 
     const statBar = (label, get, color, max = 100, fmt = (v) => Math.round(v), sub = null) => {
-      const f = h('i', { style: { background: color } });
+      const wire = createWire('know');
+      // A colour may follow the value, for a meter whose hue carries its state.
+      const hue = typeof color === 'function' ? color : () => color;
       const v = h('b.num');
-      bind((st) => { const c = st.staff.find((x) => x.id === p.id); if (!c) return; setWidth(f, get(c) / max); setText(v, fmt(get(c))); });
-      return h('div.dstat', null, h('span', null, label, sub ? h('span.dsub', { text: sub }) : null), h('div.bar', null, f), v);
+      bind((st) => { const c = st.staff.find((x) => x.id === p.id); if (!c) return; wire.tint(hue(c)); wire.set((get(c) / max) * 100, { jump: (ctx.controls?.getSpeed?.() ?? 1) >= 4 }); setText(v, fmt(get(c))); });
+      return h('div.dstat', null, h('span', null, label, sub ? h('span.dsub', { text: sub }) : null), wire.el, v);
     };
 
     const log = ctx.meaningLog?.get(p.id) ?? [];
@@ -392,7 +395,7 @@ export function staffPanel(ctx, arg) {
             ...STATS.map((st) => statBar(h('span.skname', null, icon(st.icon, { size: 14 }), ` ${st.skill}`), (c) => c.skills[st.id], st.color, 100, (v) => Math.round(v), `drives ${st.product}`))),
           h('div.section', null, h('h3', null, 'Condition'),
             showM ? statBar('Meaning', (c) => c.meaning, moodColor(p)) : null,
-            statBar('Stamina', (c) => c.stamina, '#ffb020'),
+            statBar('Stamina', (c) => c.stamina, (c) => ((c.stamina ?? 100) < TIRED_STAMINA ? 'var(--debt)' : 'var(--stamina)')),
             statBar('Know-how', (c) => c.knowledge, '#3fb6b0'),
             statBar('Speed', (c) => c.speed, '#9b6bff', 1.2, (v) => `${v.toFixed(2)}x`)),
           showM ? h('div.section', null, h('h3', null, 'Meaning lately'), spark) : null),
