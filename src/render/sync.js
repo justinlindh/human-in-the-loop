@@ -148,7 +148,7 @@ const BODY_BOX = { r: 0.45, h: 1.3 };
 // between two places on `paceRadii`.
 // Rings searched round each kind of hub (metres): the rack's middle, the lead's chair.
 const SPOT_RADII = { rack: [0.9, 1.1, 1.4, 1.8], desk: [0.6, 0.9, 1.2, 1.6] };
-const RESPOND = { ring: 1.1, ringStep: 0.5, apart: 0.6, turn: 0.45, tries: 21, turnS: 3.4, anims: ['rackfix', 'point', 'rackfix'], huddleAnims: ['pointscreen', 'idle', 'idle'], cheers: ['celebrate', 'growthpump', 'growthclap'], clap: 2.4, back: 0.3, paceRadii: [1.4, 1.8, 2.2, 2.6, 3, 3.5, 4], seatClear: 0.5, sideWeight: 0.3, hideAcross: 0.4, hideAlong: 2.2, columnCost: 2, backCost: 0.7, retry: 2 };
+const RESPOND = { ring: 1.1, ringStep: 0.5, apart: 0.6, turn: 0.45, tries: 21, turnS: 3.4, anims: ['rackfix', 'point', 'rackfix'], huddleAnims: ['pointscreen', 'idle', 'idle'], cheers: ['celebrate', 'growthpump', 'growthclap'], clap: 2.4, back: 0.3, paceRadii: [1.4, 1.8, 2.2, 2.6, 3, 3.5, 4], seatClear: 0.5, sideWeight: 0.3, hideAcross: 0.4, hideAlong: 2.2, keepOut: 0.55, columnCost: 2, backCost: 0.7, retry: 2 };
 const NEAR_M = 1.8;            // closer than this, a conversation needs no walk
 const WALK_MAX_S = 1.0;        // a walk-over longer than this, along the way they would take, is skipped; the opener talks from where they are
 const FAST_HOLD = 0.9;         // at 4x, a line waits this long for a reply before showing
@@ -694,6 +694,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   function emote(r, kind, seconds = 2.5) {
+    if ((kind === 'heart' || kind === 'music') && alarmed()) return;
     r.char.setEmote(kind);
     r.emoteT = seconds;
   }
@@ -736,7 +737,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     later.length = 0;
     momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); training.reset({ moved }); spotlights.clear();
     // An outage that is still on goes on in the new office, with no second alarm.
-    incidents.reset({ moved }); crew = []; justLoaded = true; hub = null;
+    incidents.reset({ moved }); heldStats.clear(); crew = []; justLoaded = true; hub = null;
   }
   // Another company's state: staff, pet and desk ids start again from the same few in every game, so
   // nothing kept by id belongs to it. Everyone goes at once, and the next sync puts its people in place.
@@ -969,7 +970,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         case 'bubble': {
           const r = recs.get(e.staffId);
           if (!r || r.hidden) break;
-          if (STAT_TONES.has(e.tone) || e.tone === 'good') labels.stat(e.text, e.tone, r.char.root);
+          if (STAT_TONES.has(e.tone) || e.tone === 'good') statLabel(r, e.text, e.tone);
           else if (e.tone === 'bad') emote(r, sleepyBubble(e.text) ? 'zzz' : 'storm', 3);
           break;
         }
@@ -1096,7 +1097,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     }
     for (const id of ambientCarriers(d, lastState)) {
       const r = recs.get(id);
-      if (!present(r) || labels.lineUp(r.char.root)) continue;
+      if (!present(r) || hushed(r) || labels.lineUp(r.char.root)) continue;
       // A workshop starting: soon out of the way of the mark that stays over them.
       const shop = d.topic === 'timeoff' && training.atDesk(r.staff), hold = shop ? Math.min(seconds, WORKSHOP_NOTE_S) : seconds;
       speech.admit(r.id, hold, 0, { moment: true });
@@ -1298,6 +1299,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // Nobody talks across a training card, or chats their way through a workshop. One that starts while
     // they stand in a standup lets them say their line there: the standup waits for it.
     if (training.hushes(r) || (training.atDesk(r.staff) && !e.standup)) return true;
+    if (hushed(r) || hushed(e.toId && recs.get(e.toId))) return true;
     if (!active) return false;
     const at = spotlights.where();
     const near = (x) => x && (x.temp?.moment || x.temp?.party || (at && Math.hypot(x.pos.x - at.x, x.pos.z - at.z) < QUIET_R) || onScreen(x));
@@ -1765,9 +1767,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function incidentBeat(beat, run) {
     if (beat === 'alarm') {
       const { L } = office.current;
-      fx.alarm(new THREE.Vector3(0, 0, 0), Math.min(L.W, L.D) * 0.3, run.caught ? 1.6 : 3.2);
+      fx.alarm(new THREE.Vector3(0, 0, 0), Math.min(L.W, L.D) * 0.3, run.caught ? 1.6 : 3.2, { little: run.caught });
       if (!run.caught) rig?.shake(0.22, 0.4);
       crew = run.outage ? [] : nearestCrew(run.caught || run.severity < HARD_SEV ? 2 : 3).map((r) => r.id);
+      hushFrom = true;
     } else if (beat === 'groan') {
       for (const r of atIt()) emote(r, 'storm', 1.8);
     } else if (beat === 'clear') {
@@ -1782,6 +1785,45 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         react(r, 'resolved');
       }
     }
+  }
+
+  // Nothing cheerful floats over anybody while the light is red, and round the people at it no score label,
+  // note or chat bubble covers the scene: a score waits for it to end, each person's latest of a kind.
+  const alarmed = () => incidents.active && incidents.phase !== 'hold' && incidents.phase !== 'clear';
+  const hushed = (r) => {
+    if (!r || !hub || !incidents.active || incidents.phase === 'hold') return false;
+    const c = hubAt();
+    return !!r.temp?.respond || Math.hypot(r.pos.x - c.x, r.pos.z - c.z) < QUIET_R;
+  };
+  const heldStats = new Map();
+  let hushFrom = false;
+  function statLabel(r, text, tone) {
+    if (!hushed(r)) { labels.stat(text, tone, r.char.root); return; }
+    const key = `${r.id} ${tone}`, waiting = heldStats.has(key);
+    heldStats.set(key, text);
+    if (!waiting) laterStat(r, tone, key);
+  }
+  function laterStat(r, tone, key) {
+    later.push({ at: playTime + 0.3, fn: () => {
+      if (recs.get(r.id) === r && hushed(r)) { laterStat(r, tone, key); return; }
+      if (recs.get(r.id) === r && !r.hidden) labels.stat(heldStats.get(key), tone, r.char.root);
+      heldStats.delete(key);
+    } });
+  }
+  // What was already up there as it starts goes.
+  function hush() {
+    for (const r of recs.values()) {
+      if (r.char.emote === 'heart' || r.char.emote === 'music') { r.char.setEmote(null); r.emoteT = 0; }
+      if (hushed(r)) clearForSpotlight(r);
+    }
+  }
+  // Nobody walks in front of those whose faces say how it went; someone there already walks on out.
+  function keepsClear(r) {
+    if (!r.path.length || r.temp?.respond || !incidents.active || !SHOWN.includes(incidentPose().beat)) return false;
+    const yaw = rig?.yaw ?? Math.PI / 4, cx = Math.sin(yaw), cz = Math.cos(yaw), cast = atIt();
+    const before = (q) => cast.some(({ pos }) => { const dx = q.x - pos.x, dz = q.z - pos.z, along = dx * cx + dz * cz; return along > 0 && along < RESPOND.hideAlong && Math.abs(dx * cz - dz * cx) < RESPOND.keepOut; });
+    const next = r.path[0], d = Math.hypot(next.x - r.pos.x, next.z - r.pos.z) || 1, k = Math.min(1, 0.4 / d);
+    return before({ x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k }) && !before(r.pos);
   }
 
   // Who is at it now, then whoever is still writing up the postmortem (flags.postmortem, until its week).
@@ -1894,8 +1936,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const working = hub?.kind === 'desk' ? RESPOND.huddleAnims : RESPOND.anims;
     const work = (k, lead) => (lead ? 'typing' : working[(k + turn) % working.length]);
     if (phase === 'clear' && outage) return { beat: 'cheer', face: t < 0.9 ? 'relieved' : 'delighted', anim: (k, lead) => (lead ? ['growthpumpsit', 'growthclapsit'][t < 1.8 ? 0 : 1] : RESPOND.cheers[k % RESPOND.cheers.length]) };
-    if (phase === 'clear') return { beat: 'relief', face: incidents.kind === 'caught' ? 'proud' : 'relieved', anim: (k, lead) => (lead ? 'typing' : 'idle') };
-    if (phase === 'stuck') return { beat: 'stuck', face: 'sad', anim: (k, lead) => (lead ? 'sigh' : 'shake') };
+    if (phase === 'clear') return { beat: 'relief', face: incidents.kind === 'caught' ? 'proud' : 'relieved', anim: (k, lead) => (lead ? 'typing' : incidents.kind === 'caught' ? 'gotit' : 'idle') };
+    if (phase === 'stuck') return { beat: 'stuck', face: 'sad', anim: (k, lead) => (lead ? 'sigh' : 'headshake') };
     if (beat === 'hope') return { beat: 'hope', face: 'awed', anim: (k, lead) => (lead ? 'typing' : 'idle') };
     if (beat === 'groan') return { beat: 'groan', face: 'frustrated', anim: (k, lead) => (lead ? 'facepalmsit' : ['despair', 'facepalm', 'groan'][k % 3]) };
     const face = incidents.kind === 'caught' ? 'ok' : !outage ? 'worried' : phase === 'run' || (phase === 'work' && t < 1.5) ? 'panicked' : 'gritted';
@@ -1907,7 +1949,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (off === want) return false;
     const c = hubAt(), d = Math.hypot(tp.goal.x - c.x, tp.goal.z - c.z) || 1, next = want > off ? Math.min(want, off + dt * 0.7) : Math.max(want, off - dt * 0.7);
     const x = tp.goal.x + ((tp.goal.x - c.x) / d) * next, z = tp.goal.z + ((tp.goal.z - c.z) / d) * next;
-    if (next > off && office.nav().isBlocked(x, z, BODY_R)) { tp.off = want; return false; }
+    // Not into furniture, nor in behind a column.
+    if (next > off && (office.nav().isBlocked(x, z, BODY_R) || (columnFront({ x, z }) && !columnFront(tp.goal)))) { tp.off = want; return false; }
     tp.off = next;
     r.pos.x = x; r.pos.z = z;
     r.char.setMoveSpeed(0.7);
@@ -1930,8 +1973,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const c = hubAt(), places = r ? rackPlaces(r) : [], tests = spotTests(null, places);
       const ends = r ? [...spotRing(c, { radii: RESPOND.paceRadii, count: 20 })].filter((q) => ['clear', 'roomy', 'apart', 'seats'].every((k) => tests[k](q)) && moments.inView(q, { body: true, walls: true })) : [];
       const open = (a, b) => { for (let i = 1; i < 6; i++) { const q = { x: a.x + (b.x - a.x) * i / 6, z: a.z + (b.z - a.z) * i / 6 }; if (!tests.clear(q) || !tests.apart(q)) return false; } return true; };
-      // As long a stretch as fits, near the others and not in front of them.
-      const cost = new Map(ends.map((q) => [q, Math.hypot(q.x - c.x, q.z - c.z) * 0.3 + (tests.unhidden(q) ? 0 : 0.8)]));
+      // As long a stretch as fits, near the others and not in front of them, nor behind a column.
+      const cost = new Map(ends.map((q) => [q, Math.hypot(q.x - c.x, q.z - c.z) * 0.3 + (tests.unhidden(q) ? 0 : 0.8) + (columnFront(q) ? RESPOND.columnCost : 0)]));
       let best = null;
       for (const a of ends) for (const b of ends) {
         const d = Math.hypot(a.x - b.x, a.z - b.z), score = d - cost.get(a) - cost.get(b);
@@ -1977,6 +2020,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     incidents.tick(dt, { outage, gone, arrived: atIt().some((r) => r.temp.stage.role !== 'pacer' && !r.path.length) });
     const all = responderIds(state);
     hub = all.size ? findHub(all) ?? (incidents.active ? { kind: 'floor', target: null } : null) : null;
+    if (hushFrom && hub) { hushFrom = false; hush(); }
     const ids = hub ? all : new Set(), { phase, severity } = incidents, pose = incidentPose();
     const writing = (r) => !incidents.active || !(crew.includes(r.id) || (incidents.outage && named.includes(r.id)));
     fx.setAlert(!incidents.active || phase === 'clear' || incidents.beat === 'hope' ? 0
@@ -2477,8 +2521,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.wait = { kind: 'stepIn', timer: r.temp?.inWait ?? 0 };
       c.setMoveSpeed(0);
       c.setAnim('idle');
-    // Nobody walks between the camera and someone back from training.
-    } else if (r.path.length && training.keepsOut(r)) {
+    // Nobody walks between the camera and someone back from training, or people showing how an incident went.
+    } else if (r.path.length && (training.keepsOut(r) || keepsClear(r))) {
       r.wait = { kind: 'scene' };
       c.setMoveSpeed(0);
       c.setAnim('idle');

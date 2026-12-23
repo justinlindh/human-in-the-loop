@@ -10,7 +10,11 @@ const PIECES = 70;
 const CONFETTI_COLORS = [P.role_engineer, P.role_designer, P.role_marketer, P.role_support, P.role_sales, P.gold, P.paper, P.screen_cyan];
 const GRAVITY = -5.5;
 const LIE_S = 24, FADE_S = 1;   // how long confetti lasts once it can land, and its shrink at the end
-const BIGGER = 1.5;             // confetti that lies flat is seen at a slant, so its pieces are larger
+// The alarm light: half its cone (radians) and how far off the middle it sweeps (metres), for most
+// incidents and for one that only a desk notices; its strength at the most, the alarm's share of that as
+// it starts, and the green all-clear's.
+const BEAM = { wide: Math.PI / 6, sweep: 1.2, small: Math.PI / 14, smallSweep: 0.3, red: 26, alarm: 0.8, green: 30 };
+const BIGGER = 1.5;            // confetti that lies flat is seen at a slant, so its pieces are larger
 
 // Effects that are not tied to one character: confetti, the incident alarm, item placement cues.
 // loose: what is under a falling thing (loose.js).
@@ -124,21 +128,24 @@ export function createFx({ scene, overlayEl, loose = null }) {
   }
 
   // Alarm: a red spotlight sweeping the floor plus a red edge pulse over the scene.
-  const spot = new THREE.SpotLight(new THREE.Color(P.alarm_red), 0, 30, Math.PI / 7, 0.5, 1.2);
+  // Its edge is soft all the way in: seen from far out, a harder one lies on the floor as a disc.
+  const spot = new THREE.SpotLight(new THREE.Color(P.alarm_red), 0, 30, BEAM.wide, 1, 1.2);
   spot.position.set(0, 7, 0);
   scene.add(spot, spot.target);
   let alarmT = 0;
   let alarmDur = 0;
   let alarmCenter = new THREE.Vector3();
   let alarmR = 3;
+  let small = false;       // the light of an incident only one desk notices
   const vignette = document.createElement('div');
   vignette.style.cssText = `position:absolute;inset:0;pointer-events:none;opacity:0;
     background:radial-gradient(ellipse at center, rgba(0,0,0,0) 68%, ${P.alarm_red}70 100%);`;
   overlayEl?.appendChild(vignette);
 
-  function alarm(center, radius = 3, seconds = 3.2) {
+  function alarm(center, radius = 3, seconds = 3.2, { little = false } = {}) {
     alarmCenter.copy(center);
     alarmR = radius;
+    small = little;
     alarmT = 0;
     alarmDur = seconds;
   }
@@ -150,7 +157,8 @@ export function createFx({ scene, overlayEl, loose = null }) {
 
   // While people work on an incident a slower red light goes round them, `k` strong (0 to 1), and at the
   // all-clear a green one comes up over them and fades.
-  const RED = new THREE.Color(P.alarm_red), GREEN = new THREE.Color(P.screen_green), CLEAR_S = 1.8;
+  // The red takes a little green and blue out of what it falls on, so wood and mats go deeper, not pinker.
+  const RED = new THREE.Color(1, -0.1, -0.08), GREEN = new THREE.Color(P.screen_green), CLEAR_S = 1.8;
   const alertAt = new THREE.Vector3();
   let alertK = 0, alertWant = 0, alertT = 0, clearT = CLEAR_S;
   let placed = false;      // people have a place to run to: the alarm's light goes round it too
@@ -162,19 +170,21 @@ export function createFx({ scene, overlayEl, loose = null }) {
     alertK += Math.max(-dt * 2.5, Math.min(dt * 1.5, alertWant - alertK));
     clearT = Math.min(CLEAR_S, clearT + dt);
     spot.color.copy(clearT < CLEAR_S ? GREEN : RED);
+    spot.angle = small ? BEAM.small : BEAM.wide;
+    const sweep = small ? BEAM.smallSweep : BEAM.sweep;
     if (alarmT >= alarmDur) {
       alarmLevel = 0;
       if (clearT < CLEAR_S) {
         spot.position.set(alertAt.x, 6.5, alertAt.z);
         spot.target.position.copy(alertAt);
-        spot.intensity = 26 * Math.sin(Math.PI * Math.sqrt(clearT / CLEAR_S));
+        spot.intensity = BEAM.green * Math.sin(Math.PI * Math.sqrt(clearT / CLEAR_S));
         showVignette(washK);
       } else if (alertK > 0.01) {
         alertT += dt;
         const a = alertT * 1.9, beat = Math.sin(alertT * 3.8);
         spot.position.set(alertAt.x, 6.5, alertAt.z);
-        spot.target.position.set(alertAt.x + Math.cos(a) * 1.5, 0, alertAt.z + Math.sin(a) * 1.5);
-        spot.intensity = 34 * alertK;
+        spot.target.position.set(alertAt.x + Math.cos(a) * sweep, 0, alertAt.z + Math.sin(a) * sweep);
+        spot.intensity = BEAM.red * alertK;
         alarmLevel = alertK * (0.4 + 0.2 * beat);
         showVignette(Math.max(washK, (0.22 + 0.14 * beat) * alertK));
       } else { spot.intensity = 0; showVignette(washK); }
@@ -182,10 +192,11 @@ export function createFx({ scene, overlayEl, loose = null }) {
     }
     alarmT += dt;
     const env = Math.min(1, alarmT / 0.2) * Math.min(1, (alarmDur - alarmT) / 0.5);
-    const a = alarmT * 4.5, c = placed ? alertAt : alarmCenter, r = placed ? 1.5 : alarmR;
+    const a = alarmT * 4.5, c = placed ? alertAt : alarmCenter, r = placed ? sweep : alarmR;
     spot.position.set(c.x, 6.5, c.z);
     spot.target.position.set(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r);
-    spot.intensity = 60 * env;
+    // Before people have a place to run to it sweeps bare floor: too much of it there, at any strength.
+    spot.intensity = BEAM.red * BEAM.alarm * env * (placed ? 1 : 0.4);
     alarmLevel = env * (0.55 + 0.45 * Math.max(0, Math.sin(alarmT * 9)));
     showVignette(Math.max(washK, (0.3 + 0.25 * Math.sin(alarmT * 9)) * env));
   }

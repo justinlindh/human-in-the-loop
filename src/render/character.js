@@ -36,10 +36,12 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'headshake', 'gotit'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
+// Shaking the head: radians each way (more than shows, as the pose eases after it), and seconds for both shakes.
+const HEADSHAKE = { turn: 0.6, s: 1.2 };
 // Shoulder angle that puts seated hands on the keys, before subtracting the pose's forward lean.
 const TYPE_REACH = -1.32;
 // The game pose at a desk: lean, head bow, extra mouse-arm reach, keys-hand spread, mouse-arm pitch and spread.
@@ -1139,6 +1141,24 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.headX = 0.12;
         tgt.armLZ = 0.05; tgt.armRZ = -0.05;
         break;
+      case 'headshake': {
+        // No use: two turns of the head each way with both hands open, then the shoulders drop.
+        const k = Math.min(1, Math.max(0, (animT - HEADSHAKE.s) / 0.3));
+        tgt.headY = k < 1 ? s(animT * Math.PI * 4 / HEADSHAKE.s) * HEADSHAKE.turn * (1 - k) : 0;
+        tgt.headX = 0.05 + 0.2 * k;
+        tgt.lean = 0.05 * k;
+        tgt.armLX = tgt.armRX = -0.55 + 0.35 * k;
+        tgt.armRZ = 0.85 - 0.75 * k; tgt.armLZ = -tgt.armRZ;
+        break;
+      }
+      case 'gotit': {
+        // All is well: a fist comes up beside the head with two nods.
+        const up = Math.min(1, animT / 0.2);
+        tgt.armRX = -0.5 * up; tgt.armRZ = 2.2 * up + s(Math.min(animT, 0.9) * Math.PI * 4 / 0.9) * 0.18;
+        tgt.headX = -0.06 + Math.max(0, s(Math.min(animT, 0.9) * Math.PI * 4 / 0.9)) * 0.38;
+        tgt.armLX = -0.15; tgt.armLZ = 0.2;
+        break;
+      }
       case 'nap':
         // Lying on the back, the upper body inclined so the head rests up on an armrest.
         tgt.pitch = -Math.PI / 2 + 0.3;
