@@ -1,5 +1,6 @@
-// The nameplate a career path puts on someone's desk (#2550): a brass bar with the path's name on both
-// sides, on top of their screen, or behind a laptop. Every plate in the office is one draw call.
+// The nameplate a career path puts on someone's desk (#2550): a cream sign in a brass frame with the
+// path's name on both sides, on top of their screen, or behind a laptop. Every plate in the office is one
+// draw call.
 //
 // platePlace(obj)   where it stands on a desk, in the desk's own frame: { y, z }
 // nameplate(pathId) one plate as its own mesh, its foot at the origin
@@ -11,8 +12,9 @@ import { PATHS } from '../data/paths.js';
 import { PALETTE as P } from './palette.js';
 import { solidHits } from './solid-hits.js';
 
-const BAR = [0.46, 0.094, 0.03], FOOT = [0.5, 0.02, 0.055];
-const PX = 512, ROW = 104;           // one name in the texture
+const BAR = [0.5, 0.14, 0.03], FOOT = [0.53, 0.02, 0.055];
+const PX = 512, ROW = 144;           // one name in the texture
+const FRAME = 13, LETTERS = 104;     // the brass round it, and the largest letters, in the texture's pixels
 const IDS = Object.keys(PATHS), ROWS = IDS.length + 1;   // the last row is plain: brass on the left, wood on the right
 const BEHIND = -0.6;                 // where it stands behind a laptop
 const LEVEL = 0.012;                 // how even a screen's top has to be to stand on
@@ -28,12 +30,15 @@ function plateMaterial() {
   const draw = () => {
     g.fillStyle = P.gold; g.fillRect(0, 0, PX, c.height);
     g.fillStyle = P.wood_walnut; g.fillRect(PX / 2, ROW * IDS.length, PX / 2, ROW);
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
     IDS.forEach((id, i) => {
-      g.strokeStyle = P.wood_walnut;
-      g.beginPath(); g.roundRect(9, ROW * i + 9, PX - 18, ROW - 18, 14); g.stroke();
-      g.fillStyle = P.screen_bg; g.font = '700 62px Fredoka, sans-serif';
-      g.fillText(PATHS[id].name, PX / 2, ROW * (i + 0.5) + 3, PX - 44);
+      g.fillStyle = P.paper;
+      g.beginPath(); g.roundRect(FRAME, ROW * i + FRAME, PX - 2 * FRAME, ROW - 2 * FRAME, 12); g.fill();
+      // As large as the name allows.
+      g.fillStyle = P.screen_bg; g.font = `700 ${LETTERS}px Fredoka, sans-serif`;
+      const px = Math.min(LETTERS, (LETTERS * (PX - 5 * FRAME)) / (g.measureText(PATHS[id].name)?.width || 1));
+      g.font = `700 ${px}px Fredoka, sans-serif`;
+      g.fillText(PATHS[id].name, PX / 2, ROW * (i + 0.5) + px * 0.04);
     });
     map.needsUpdate = true;
   };
