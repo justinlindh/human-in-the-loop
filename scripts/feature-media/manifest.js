@@ -693,6 +693,52 @@ export const ITEMS = [
     publish: true,
   })),
 
+  // docs/features/company.md: an outage on the Office Floor. The game's own tick brings it, the game's
+  // camera frames the scene, and it runs to its ending.
+  {
+    id: 'moment-outage', title: 'Staged moment: an outage', query: 'seed=1&speed=1', seconds: 40, warmup: 1,
+    setup: `(async () => { await ${PRE_UNTIL({ weeks: 500, bot: 'balanced', prep: IN_OFFICE, hit: '(c) => c.office.stage === 1 && !!c.outage && c.outage.weeks === 0' })}; ${CLEAN}; })()`,
+    // A decision freezes the scene, so each card is answered once it has been up long enough to read.
+    actions: [...OPEN(), ...DISMISS_AT([30, 34], { escape: false }), ...[13, 19, 25, 31].map((at) => ({ at, js: `(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })), ...CAMLOG(40)],
+    screenshots: [12, 24],
+    out: [{ path: 'moments/outage.mp4', size: '1280x720', from: 4, seconds: 30, loop: 'none' }],
+    publish: true,
+  },
+
+  // docs/features/people.md: somebody low on Energy, with their stack of coffee cups. Staged on the floor
+  // mock: in a played game people are sent on leave long before the stack shows. Energy is 100 - strain.
+  {
+    id: 'moment-tired', title: 'Staged moment: running low on Energy', query: 'mock=floor&time=day&speed=1', seconds: 24, warmup: 1,
+    setup: `(async () => {
+      const p = window.__HITL.state.staff.find((x) => x.assignment?.type === 'project' && !x.remote);
+      if (!p) throw new Error('capture: nobody is at work on a project');
+      p.mood = 'ok'; p.strain = 80; window.__tired = p.id;
+      ${TURN(FACES.floor)} ${CLEAN}; })()`,
+    actions: [...OPEN(), ...FOLLOW(`() => { let o = null; window.__hitlRender.scene.traverse((x) => { if (!o && x.userData.staffId === window.__tired) o = x.parent; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, 4.5, 0.5, 24), ...CAMLOG(24)],
+    screenshots: [6, 12, 18],
+    out: [{ path: 'moments/tired.mp4', size: '1280x720', from: 4, seconds: 16, loop: 'none' }],
+    publish: true,
+  },
+
+  // docs/features/office.md, Desk sets: three desks bought one after another, each putting itself together.
+  {
+    id: 'moment-desk-build', title: 'Office: desks putting themselves together', query: 'seed=1&speed=0', seconds: 8, warmup: 1.5,
+    setup: `(async () => { await ${PLAY({ weeks: 600, until: 's.office.stage === 1', after: IN_OFFICE })};
+      window.__HITL.state.cash = 1e9;
+      const { suggestPlacement } = await import('/src/sim/office.js');
+      const { tileCenter } = await import('/src/render/layout.js');
+      window.__desk = () => { const H = window.__HITL, p = suggestPlacement(H.state, 'desk'); if (!p || !H.dispatch({ type: 'placeItem', itemId: 'desk', x: p.x, y: p.y, rot: p.rot }).ok) throw new Error('capture: no desk could be placed'); };
+      const first = suggestPlacement(window.__HITL.state, 'desk');
+      if (!first) throw new Error('capture: no free spot for a desk');
+      // The floor's layout exists once a frame has been drawn, so the spot is worked out when followed.
+      window.__spot = () => { const L = window.__hitlRender.office.current?.L; return L ? tileCenter(L, first.x, first.y) : null; };
+      ${CLEAN}; })()`,
+    actions: [...OPEN(), ...FOLLOW('() => window.__spot()', 3.5, 0, 8),...[3, 3.6, 4.2].map((at) => ({ at, js: 'window.__desk()' })), ...CAMLOG(8)],
+    screenshots: [3.5, 6],
+    out: [{ path: 'moments/desk-build.mp4', size: '1280x720', from: 2, seconds: 5.5, loop: 'none' }],
+    publish: true,
+  },
+
   // The two bystander reactions of docs/features/moments.md, staged by the render checks' own fixtures on
   // the floor mock: a clicked person turns to the camera and barks; colleagues watch someone being fired.
   ...[
@@ -858,9 +904,9 @@ export const ITEMS = [
       Object.assign(s.stats ??= {}, { incidents: 0, caught: 0, breaches: 0 });
     })()`,
     actions: [...CLEAR_EARLY, { at: 0.6, js: KEY('o', 'KeyO') },
-      { at: 2.2, js: "(() => { if (!document.body.textContent.includes('Humans on the glass')) console.error('capture: the NOC card is not showing'); })()" }],
+      { at: 2.2, js: "(() => { if (!document.querySelector('.nocside')?.getClientRects().length) console.error('capture: the NOC card is not showing'); })()" }],
     screenshots: [3],
-    out: [{ path: 'iface/noc.webp', size: '1230x648', from: 3, crop: { x: 0.18, y: 0.07, w: 0.64, h: 0.6 } }],
+    out: [{ path: 'iface/noc.webp', size: '1286x648', from: 3, crop: { x: 0.165, y: 0.082, w: 0.67, h: 0.6 } }],
     publish: true,
   },
 
