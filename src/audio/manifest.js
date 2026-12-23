@@ -127,7 +127,9 @@ export const CUES = {
 // Bead knocks, in seconds from the start of the slide, matching the kit's bead motion. A run is one knock per
 // bead, `gap` apart (closer when that would pass `longest`), each `semitone` higher and a little louder
 // (`ramp`: first and last gain). `rest` is the least silence between one change's sound and the next.
-export const BEADS = { slide: 0.25, drop: 0.35, gap: 0.09, longest: 0.7, rest: 0.4, semitone: 1, ramp: [0.85, 1], most: 10 };
+// `agree` is the motion when a tried choice is agreed to: the beads are halfway already, so they get home
+// sooner and closer together, and never fall as one.
+export const BEADS = { slide: 0.25, drop: 0.35, gap: 0.09, longest: 0.7, rest: 0.4, semitone: 1, ramp: [0.85, 1], most: 10, agree: { slide: 0.16, gap: 0.04 } };
 
 // The training scenes send a window event `hitl:training` with detail { sound, step?, kind?, on?, full? }:
 //   greeting      they walk back in
