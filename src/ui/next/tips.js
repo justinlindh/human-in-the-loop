@@ -7,7 +7,7 @@ import { capacityOf } from '../content.js';
 const TIPS = [
   { key: 'clock', when: (s) => s.stats.launches === 0 && s.projects.some((p) => p.kind === 'new'), text: () => 'Time is running. Pause whenever you like.' },
   { key: 'shipped', when: (s) => s.stats.launches === 1, text: () => 'Somebody paid for it.' },
-  { key: 'broke', when: (s) => !!s.outage, text: () => 'Something broke. It costs money every week until it is fixed.' },
+  { key: 'broke', when: (s) => !!s.outage, text: () => 'An outage loses you customers or sales every week until it is fixed.' },
   { key: 'office', menu: 'office', when: (s) => s.unlocks.office > 0,
     text: (s) => (capacityOf(s) > s.staff.length ? 'Desks, coffee and comfort live here.' : 'A third person needs a third desk.') },
   { key: 'company', menu: 'reports', when: (s) => s.unlocks.company > 0, text: () => 'Money, goals and history live here.' },
@@ -26,6 +26,7 @@ export function createTips({ root, seen }) {
     text, h('button.nx-btn', { type: 'button', text: 'Got it', onclick: () => done() }));
   root.append(el);
   let up = null;
+  let owner = null;
 
   function done() {
     if (!up) return;
@@ -37,12 +38,14 @@ export function createTips({ root, seen }) {
 
   return {
     el,
-    get menu() { return up?.menu ?? null; },
-    // A tip that is up stays until it is read; it steps aside while something else has the screen.
+    get menu() { return el.hidden ? null : up?.menu ?? null; },
+    // A tip is queued the moment it is due, so one about a passing moment is not lost, and stays until it is
+    // read; it steps aside while something else has the screen. Another company starts with nothing queued.
     update(s, { clear, menus }) {
-      if (up && !Object.hasOwn(s.tipsSeen ?? {}, up.key)) { setHidden(el, !clear); return; }
-      up = clear ? dueTip(s, { menus }) : null;
-      setHidden(el, !up);
+      if (s !== owner) { owner = s; up = null; }
+      if (up && Object.hasOwn(s.tipsSeen ?? {}, up.key)) up = null;
+      up ??= dueTip(s, { menus });
+      setHidden(el, !up || !clear);
       if (up) setText(text, up.text);
     },
   };

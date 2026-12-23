@@ -59,4 +59,4 @@
 
 ## Tips
 
-- Instead of the tour, a new company gets one sentence at a time over the menus, with "Got it", each once per save: when the first product starts ("Time is running. Pause whenever you like."), when it ships, at the first outage, and when the AI menu arrives. It waits for cards, films and open panels. Office and Company can be set to arrive later (`HIDE_MENUS`, off), each with its own sentence and ring; a menu that something on screen points at, or that a link has taken the player into, shows and stays.
+- Instead of the tour, a new company gets one sentence at a time over the menus, with "Got it", each once per save: when the first product starts ("Time is running. Pause whenever you like."), when it ships, at the first outage, and when the AI menu arrives. It waits for cards, films and open panels (and on a small screen for the opened needs list, a chat question and the outage card), and still appears once they are gone. Office and Company can be set to arrive later (`HIDE_MENUS`, off), each with its own sentence and ring; a menu that something on screen points at, or that a link has taken the player into, shows and stays.

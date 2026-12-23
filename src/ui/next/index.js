@@ -347,11 +347,14 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const into = menuFor(ui.currentMenu?.() ?? '');
       if (into && menuHidden(s, into, rows)) ui.act({ type: 'seeTip', key: `menu.${into}` });
       for (const id of ['office', 'reports']) setHidden(items[id], menuHidden(s, id, rows));
-      // A small screen's opened list runs down to the menus, so the tip steps aside for it.
-      tips.update(s, { menus: HIDE_MENUS, clear: running() && !question.open && !drawerClose() && !(size !== 'desktop' && unfolded) && quiet() });
+      // A small screen's opened list, chat question and outage card run down to where the tip sits, so it waits.
+      const crowded = size !== 'desktop' && (unfolded || !smallAsk.el.hidden || layer.classList.contains('incident-open'));
+      tips.update(s, { menus: HIDE_MENUS, clear: running() && !question.open && !drawerClose() && !crowded && quiet() });
       for (const m of MENUS) toggleClass(items[m.id], 'nx-pointed', tips.menu === m.id);
       // It sits just above the menu bar, wherever this size puts that.
-      if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - menu.offsetTop + 10}px`;
+      // An upright phone's chat sits on the menus and the tip goes above it, clear of "Show me".
+      const floor = size === 'phone' && yak.offsetHeight ? Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
+      if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - floor + 10}px`;
     }
     const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s)].join('|');
     if (osig !== officeSig) {
