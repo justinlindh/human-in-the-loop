@@ -193,6 +193,8 @@ export function createStuckScreen(problem, name, side = 1) {
 
   return {
     material, frame, screen,
+    // How far the frame reaches either side of the tail's tip across the picture, in metres.
+    span: [off - FRAME_W / 2 - EDGE, off + FRAME_W / 2 + EDGE],
     // Where the tip of the tail stands.
     stand(x, y, z) { foot.set(x, y, z); frame.position.copy(foot); },
     covers: (x, z, camera) => coveredBy(foot, side, x, z, camera),

@@ -40,21 +40,31 @@ describe('the moment camera behind a panel', () => {
   beforeEach(() => { vi.stubGlobal('addEventListener', () => {}); vi.stubGlobal('removeEventListener', () => {}); clock = vi.spyOn(performance, 'now').mockReturnValue(1e6); });
   afterEach(() => { rig.dispose(); vi.unstubAllGlobals(); clock.mockRestore(); });
   // Where the moment shows on screen, in CSS px, after its glide.
-  const shown = (w, h, panels) => {
+  const shown = (w, h, panels, more = {}) => {
     rig = createCameraRig(canvas);
     rig.setBounds(new THREE.Box3(new THREE.Vector3(-6, 0, -5), new THREE.Vector3(6, 3, 5)));
     rig.resize(w, h);
     rig.panels = () => panels;
     const cam = createMomentCamera(rig), was = rig.goal, play = (s) => { for (let i = 0; i < s * 60; i++) { cam.update(1 / 60); rig.update(1 / 60); } };
     play(0.1);
-    cam.hold('m', AT, { zoom: 2.6 });
+    cam.hold('m', { ...AT, ...more }, { zoom: 2.6 });
     play(5);
     rig.camera.updateMatrixWorld();
+    const across = rig.camera.right - rig.camera.left;
     const v = new THREE.Vector3(AT.x, 0.6, AT.z).project(rig.camera);
     cam.release('m');
     play(6);
-    return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, back: rig.goal.distanceTo(was) };
+    return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, across, back: rig.goal.distanceTo(was) };
   };
+
+  it('comes in as close as a moment asks for in an upright window, and leaves a wide one as it was', () => {
+    const upright = { ...AT, across: 4 };
+    expect(shown(390, 844, []).across).toBeGreaterThan(5);
+    const phone = shown(390, 844, [], { upright });
+    expect(phone.across).toBeCloseTo(4, 1);
+    expect(phone.back).toBeLessThan(0.02);
+    expect(shown(1280, 720, [], { upright })).toEqual(shown(1280, 720, []));
+  });
 
   it('shows it below a card on a phone, beside one on a desktop, and goes back all the way', () => {
     const plain = shown(390, 844, []);

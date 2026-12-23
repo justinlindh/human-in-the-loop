@@ -34,7 +34,7 @@ function injectStyle() {
     vertical-align: -1px; border-radius: 50%; background: var(--tone); }
   .hitl-stat.hitl-note .in::before, .hitl-banner .in::before, .hitl-growth .in::before { content: none; }
   .hitl-stat.hitl-growth .in { padding: 2px 11px 1px; background: ${P.say_paper}; border: 1.5px solid ${P.say_rim}; }
-  .hitl-say .in { max-width: 230px; white-space: normal; padding: 5px 12px 4px; border-radius: 14px;
+  .hitl-say .in { max-width: min(230px, 45vw); white-space: normal; padding: 5px 12px 4px; border-radius: 14px;
     font: 600 14px/1.25 ${WORDS}; position: relative; }
   .hitl-say .in::after { content: ''; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -7px; width: 11px; height: 11px;
     margin-left: -6.5px; background: inherit; border: solid ${P.say_rim}; border-width: 0 1.5px 1.5px 0;

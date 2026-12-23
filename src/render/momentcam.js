@@ -6,6 +6,8 @@
 //
 // createMomentCamera(rig) -> { hold(key, target, { zoom }), release(key), giveBack(), update(dt), enabled }
 //   target: a { x, z } point, an Object3D, or a function returning either. A point's own zoom goes before the hold's.
+//           Its upright { x, z, across } is the shot for a window taller than it is wide, across the metres to fit from side to
+//           side: such a window fits the whole office by its width, so the same zoom shows everything far smaller there.
 //   giveBack: the player's own view again at once, without the glide.
 //
 // The glide is a critically damped spring on the point the camera looks at: it starts from rest,
@@ -80,7 +82,7 @@ export function createMomentCamera(rig) {
     [glide.y, glide.vy] = damp(glide.y, glide.vy, to.y ?? 0.6, dt);
     [glide.z, glide.vz] = damp(glide.z, glide.vz, to.z, dt);
     [glide.zoom, glide.vzoom] = damp(glide.zoom, glide.vzoom, zoom, dt);
-    rig.focus({ x: glide.x, y: glide.y, z: glide.z }, glide.zoom, RIG_RATE);
+    rig.focus({ x: glide.x, y: glide.y, z: glide.z }, glide.zoom, RIG_RATE, Infinity);   // update() sets the limit
   }
 
   // The look point that puts the moment where no panel covers it, at `zoom`.
@@ -100,9 +102,10 @@ export function createMomentCamera(rig) {
       if (!enabled || rig.lastInput >= held.at) { held = null; glide = null; return; }
       const p = point(held.target);
       if (!p) return;
-      // Never wider than the player had it.
-      const set = p.zoom ?? held.zoom, zoom = Math.max(Math.min(set * (rig.officeScale ?? 1), rig.zoomMax ?? set), held.from.zoom);
-      step(aimed({ x: p.x, y: 0.6, z: p.z }, zoom, dt), zoom, dt);
+      const set = p.zoom ?? held.zoom, all = p.upright && rig.windowAt?.(1), at = all && all.w < all.h ? p.upright : p;
+      // Never wider than the player had it. An upright shot may come in closer than a player can.
+      const zoom = Math.max(Math.min(set * (rig.officeScale ?? 1), rig.zoomMax ?? set), at === p ? 0 : all.w * all.wpp / at.across, held.from.zoom);
+      step(aimed({ x: at.x, y: 0.6, z: at.z }, zoom, dt), zoom, dt);
       return;
     }
     if (back) {
