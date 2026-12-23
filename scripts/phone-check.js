@@ -34,8 +34,8 @@
 //   stillcards launch results, a new era and ten years, in both interfaces: no button on the card moves in
 //              the second after it can first be pressed (a default run adds desktop)
 //   score      the end-of-run screen with six ending lines: its buttons stay whole, "More below" shows
-//              while the card has more under it, and the last line clears the buttons (a default run adds
-//              iphone-se-land)
+//              while the card has more under it, and the last line clears the buttons; in the new interface
+//              its two parts, with nothing of the interface behind (a default run adds iphone-se-land)
 //   yak        Yak expands (by its caret) with its header controls inside it and without covering the
 //              HUD, collapses, and its maximized view opens and closes without leaving anything over
 //              the game
@@ -799,7 +799,7 @@ const CHECKS = {
 
   // The end of a run with six ending lines: the buttons stay whole and uncovered, a card that scrolls says
   // there is more below until the bottom, and the last line clears the buttons there.
-  async score({ page, shot }) {
+  async score({ page, tap, shot }) {
     const fails = [];
     await page.evaluate(() => {
       window.__HITL.setSpeed(0);
@@ -838,6 +838,32 @@ const CHECKS = {
     if (end.mark) fails.push('"More below" still shows at the bottom');
     if (first.left > 8 && !end.clear) fails.push('the last ending line stays under the buttons');
     await shot('score-end');
+
+    // The new interface has it in two parts: the story, then the score, with the buttons whole on both.
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await page.waitForFunction(() => window.__HITL?.state, null, { timeout: READY_MS });
+    await page.evaluate(() => {
+      window.__HITL.setSpeed(0);
+      window.__HITL.state.pendingDecision = null;
+      window.__HITL.state.gameOver = { won: true, reason: 'anniversary', score: 123456, epilogue: [1, 2, 3, 4, 5, 6].map((i) => `Ending line ${i}: the company went on in a way nobody had planned for, and the server stayed up.`) };
+    });
+    await page.locator('.go-card').waitFor({ timeout: READY_MS });
+    await wait(page, 1000);
+    if (await page.locator('.nx-menu:visible, .camrot:visible, .toast:visible, .hitl-lbl:visible').count()) fails.push('next: something live shows behind the end of the run');
+    const story = await look();
+    fails.push(...story.out.map((f) => `next, the story: ${f}`));
+    await shot('score-next-story');
+    try { await tap(page.locator('.go-turn')); } catch { fails.push('next: "See the score" cannot be tapped'); return { fails }; }
+    await wait(page, 500);
+    if (await page.locator('.go-share:visible').count() !== 1) fails.push('next: no score to share after "See the score"');
+    const score = await page.evaluate(() => {
+      const card = document.querySelector('.go-card');
+      return [...card.querySelectorAll('.go-foot .btn')].filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((b) => b.textContent.trim());
+    });
+    fails.push(...score.map((b) => `next, the score: ${b} is not whole`));
+    await shot('score-next-score');
     return { fails };
   },
 
