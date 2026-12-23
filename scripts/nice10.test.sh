@@ -26,12 +26,13 @@ bash "$HERE/nice10.sh" 2>/dev/null; [ $? -eq 2 ] || fail "no command should exit
 # keep_nice raises a process under the root that sits below 10 (a process manager that renices by name
 # can put a job's shells there) and leaves its own sleep alone.
 eval "$(sed -n '/^tree() {/,/^}/p; /^keep_nice() {/,/^}/p' "$HERE/nice10.sh")"
+# A run under the idle scheduling class has no nice value for ps to show and is already below every nice
+# level, so the keeper rightly leaves it.
+low() { [ "$(ps -o cls= -p "$1" | tr -d ' ')" = IDL ] || [ "$(ps -o ni= -p "$1" | tr -d ' ')" -ge 10 ] 2>/dev/null; }
 sleep 300 & victim=$!
 HITL_NICE_KEEP=1 keep_nice $$ & keeper=$!
-until_true '[ "$(ps -o ni= -p "$victim" | tr -d " ")" -ge 10 ]'
-n="$(ps -o ni= -p "$victim" | tr -d ' ')"
+until_true 'low "$victim"' || fail "keep_nice puts a process under the root at nice 10 or more: got [$(ps -o cls=,ni= -p "$victim")]"
 kill "$keeper" "$victim" 2>/dev/null
-[ "${n:-0}" -ge 10 ] 2>/dev/null || fail "keep_nice puts a process under the root at nice 10 or more: got [$n]"
 # tree lists the pids under a root that sit below nice 10, and leaves out the ones under `skip`.
 got="$(ps() { printf '%s\n' '100 1 0' '200 100 -4' '300 200 -4' '400 100 12' '500 1 -4'; }; tree 100 "" low | sort -n | tr '\n' ' ')"
 [ "$got" = "100 200 300 " ] || fail "tree names the processes under the root below nice 10: [$got]"
