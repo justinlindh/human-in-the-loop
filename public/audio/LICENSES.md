@@ -95,21 +95,31 @@ A 15.7 s original aggressive rap for the scene where staff wreck the jammed prin
   Nopu! Nopu! Tebi pomi la!
   ```
 
+## City pop set
+
+One style for the big moments, generated locally. Each take was screened, widened above 200 Hz, lifted slightly above 7 kHz where noted, and mastered to -18 LUFS.
+
+ACE Music v1 Flash is under the [ACE Music v1 Flash Community License](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE). It claims no rights in outputs and allows commercial use while annual revenue is under USD 500,000; outputs may not be used to train other AI models. Its attribution link is asked of products that use the model or a derivative of it, not of individual audio files, and the game ships only finished audio. ACE-Step 1.5 is MIT licensed.
+
+| File | Cue | Model and seed | Length |
+|---|---|---|---|
+| `stingers/launch.ogg` | the company's filmed first launch | ACE Music V1 Flash, 40002 | 4.6 s |
+| `stingers/launch_short.ogg` | every other new product launch: the last bar of the same take | ACE Music V1 Flash, 40002 | 2.1 s |
+| `stingers/era.ogg` | era arrival | ACE-Step 1.5 XL-sft plus 4B planner, 40008 | 6.2 s |
+| `stingers/era_dotcom.ogg` | dot-com era arrival, top end softened by 7 dB | ACE Music V1 Flash, 41003 | 6.3 s |
+| `stingers/office.ogg` | office upgrade | ACE Music V1 Flash, 41001 | 4.3 s |
+| `stingers/win.ogg` | win | ACE Music V1 Flash, 41002 | 10.1 s |
+| `stingers/gameover.ogg` | game over, top end raised by 8 dB | ACE Music V1 Flash, 40009 | 9.8 s |
+| `music/classic/d_full.ogg` | Classic playlist, the office groove: 16 bars at 108 bpm, C major, loops | ACE Music V1 Flash, 40001 | 35.6 s |
+
 ## Stingers (candidates)
 
 Generated with ACE-Step 1.5 using the same model and settings as the music (XL-sft 4B plus the 4B planner, 60 steps, 48 kHz) and the shared instrument core. Each was rendered at 12 s, then cut at a quiet point near its target length, faded out and mastered to -18 LUFS.
 
 | File | Cue | Length |
 |---|---|---|
-| `stingers/era.ogg` | era arrival | 5.6 s |
-| `stingers/launch.ogg` | the company's filmed first launch (ACE-Step XL-sft plus 4B planner, seed 25053) | 4.2 s |
-| `stingers/launch_short.ogg` | every other new product launch: the same take, from later in the tune | 2.5 s |
-| `stingers/office.ogg` | office upgrade | 4.1 s |
 | `stingers/waffle.ogg` | Waffle Party | 9.6 s |
-| `stingers/win.ogg` | win | 8.4 s |
-| `stingers/gameover.ogg` | game over | 7.5 s |
 | `stingers/era_preinternet.ogg` | pre-internet era arrival (ACE-Step XL-sft plus 4B planner, seed 9914) | 4.3 s |
-| `stingers/era_dotcom.ogg` | dot-com era arrival (same pipeline, seed 9922) | 4.8 s |
 | `stingers/era_web2.ogg` | Web 2.0 era arrival (same pipeline, seed 9931) | 4.3 s |
 | `stingers/dotcom_bust.ogg` | the dot-com bust begins (same pipeline, seed 9941) | 4.6 s |
 | `stingers/feat.ogg` | a feat unlocks a theme pack; not ACE-Step: Kenney (kenney.nl), CC0 1.0: rpg-audio metalLatch, then music-jingles SAX02 from 0.22 s, levelled to -20 dBFS RMS | 1.1 s |
@@ -195,6 +205,8 @@ All are CC0 1.0 (public domain), from Kenney's packs (kenney.nl) and from freeso
 | `sfx/retail_box.ogg` | own synthesis (filtered noise), CC0 1.0: a cardboard box set down |
 | `sfx/dotcom_bell.ogg` | own synthesis (inharmonic partials), CC0 1.0: a desk bell |
 | `sfx/letter_ping.ogg` | generated with Stable Audio 3 Small-SFX (Stability AI Community License, which permits use of outputs), a dry wooden tick with a small ping, trimmed to 0.5 s with a fade |
+| `sfx/red_tick.ogg` | freesound.org 'single-tick.wav' by DeltaCode, CC0 1.0 (https://freesound.org/people/DeltaCode/sounds/668355/), silence trimmed, level set |
+| `sfx/red_tock.ogg` | freesound.org 'clock_tickC_reversed-bass_trebble-boosted' by Mohagged, CC0 1.0 (https://freesound.org/people/Mohagged/sounds/810939/), silence trimmed, level set |
 | `sfx/deal_handbell.ogg` | freesound.org 'Ringing bell - happy.wav' by domrodrig, CC0 1.0 (https://freesound.org/people/domrodrig/sounds/116779/), two strikes of the one recording 180 ms apart (the second 2.5 dB softer, 1.5% higher in pitch, the first ring damped as it lands), trimmed with a short fade |
 | `sfx/deal_box.ogg` | freesound.org 'Cash Register Purchase' by Zott820, CC0 1.0 (https://freesound.org/people/Zott820/sounds/209578/), cut to 0.7 s from the first sound with a fade, levelled to -20 LUFS |
 | `sfx/deal_bell_preinternet.ogg` | freesound.org 'Typewriter Bell.wav' by ramsamba, CC0 1.0 (https://freesound.org/people/ramsamba/sounds/318687/), cut to 0.7 s with a fade, levelled to -20 LUFS |

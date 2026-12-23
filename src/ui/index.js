@@ -23,6 +23,10 @@ import { progressBar, goalsDoneText } from './goalProgress.js';
 import { createGrowth, growthToast } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
+import { createNewMarks } from './newMarks.js';
+import { createLeftNeeds } from './leftNeeds.js';
+import { createPickPeople } from './pickPeople.js';
+import { createProductPage } from './productPage.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
 import { icon } from './icons.js';
@@ -30,7 +34,8 @@ import { createSettings } from './settings.js';
 import { watchFullscreen } from './fullscreen.js';
 import { pacingOn } from './pacing.js';
 import { createAmbient, routeAmbient } from './ambient.js';
-import { createTitle } from './title.js';
+import { createTitle, BUILD_VERSION } from './title.js';
+import { createWhatsNew } from './whatsNew.js';
 import { createGameOver } from './gameover.js';
 import { createTutorial, tutorialDone } from './tutorial.js';
 import { createBuildMode } from './buildmode.js';
@@ -48,15 +53,17 @@ import { featUnlock } from './packs.js';
 import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
 import { createMomentCaptions } from './moments.js';
+import { createCardHold, isFirstTest } from './firstTest.js';
 import { createSwoopFade } from './swoop.js';
 import { createTrainingCard } from './trainingCard.js';
 import { retireOptions, ipoChecklist } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, letterArrived, mailOn } from './mail.js';
+import { pressesSwitch } from './switch.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
-import { GOALS, GOAL, goalReward, unlockInfo, CATALOG } from './v2content.js';
+import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere } from './v2content.js';
 
 // UI sound cues go out as window events so the audio lane needs no reference to the UI.
 export function sfx(name) {
@@ -92,7 +99,9 @@ export function createUI({ root, getState, dispatch, controls }) {
   const holdForMoment = () => endingHeld() || spotlightActive() || (playerMenuOpen() && !!(controls.renderer ?? controls.getRenderer?.())?.spotlight?.());
   // Nothing is toasted over an open decision; it waits (a warning stays queued first).
   let decisionOpen = () => false;
-  const toasts = createToasts(layer, { canShow: () => !holdForMoment() && !decisionOpen() });
+  // Set when the new screen is on: it takes the game's good news into its chat instead of a toast.
+  let chatNews = null;
+  const toasts = createToasts(layer, { canShow: () => !holdForMoment() && !decisionOpen(), news: (text, opts) => !!chatNews?.(text, opts) });
   const ambient = createAmbient();
   let lastSpeed = 1;
 
@@ -140,10 +149,13 @@ export function createUI({ root, getState, dispatch, controls }) {
     currentMenu: () => menu.current,
     controls,
     sfx,
+    // The new screen (?ui=next) is on: panels lay themselves out its way.
+    next: nextWanted(),
     meaningLog: new Map(),
     modal: null,
     // A simple modal card for panel-owned dialogs (career paths, training). Returns a close function.
-    openModal({ title, iconName, body, cls = '', onClose = null }) {
+    // `back` adds a button beside the close button that closes the card and then runs it.
+    openModal({ title, iconName, body, cls = '', onClose = null, back: goBack = null }) {
       ctx.modal?.close();
       const back = h('div.modal-back.generic');
       const dock = h('div.modal-dock');
@@ -156,6 +168,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
       back.append(h(`div.modal${cls ? `.${cls}` : ''}`, null,
         h('div.mhead', null, iconName ? icon(iconName, { size: 24 }) : null, h('h2', { text: title }), h('span.spacer'),
+          goBack ? h('button.btn.mback', { type: 'button', text: 'Back', onclick: () => { close(); goBack(); } }) : null,
           h('button.btn.x', { title: 'Close (Esc)', onclick: close }, icon('close'))),
         h('div.mbody', null, body), dock));
       layer.insertBefore(back, toasts.el);
@@ -176,6 +189,12 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.openAdvisors = () => advisors.open();
   const officePrompt = createOfficePrompt();
   ui.extraNeeds = (s) => officePrompt.rows(s);
+  ui.leftNeeds = createLeftNeeds({ act: (a) => act(a, { quiet: true }), live: getState });
+  ui.currentMenu = () => menu.current;
+  ui.pickPeople = createPickPeople(ctx);
+  ui.productPage = createProductPage(ctx);
+  ctx.productPage = ui.productPage;
+  ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
   const hud = createHud({ root: layer, controls, ui });
 
@@ -185,19 +204,22 @@ export function createUI({ root, getState, dispatch, controls }) {
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(() => requestAnimationFrame(() => layer.style.setProperty('--bottom-h', `${bottom.offsetHeight}px`))).observe(bottom);
   }
+  // An option's opens (a panel, or an item to place) is acted on once the answer succeeds.
+  ui.answerPrompt = (promptId, choice) => {
+    const opens = getState()?.chatPrompts?.find((p) => p.id === promptId)?.options?.[choice]?.opens;
+    if (!act({ type: 'answerPrompt', promptId, choice }).ok) return;
+    sfx('confirm');
+    if (opens) openTarget(ctx, opens);
+  };
+  // The first time a reply prompt is actually on screen its expiry may start (shownExpiry, with or without the queue).
+  ui.promptShown = (promptId) => { if (pacingOn('shownExpiry')) act({ type: 'promptShown', promptId }); };
   const chat = createChat(bottom, {
     getState,
     onName: (id) => { controls.focusStaff?.(id); menu.open('staff', { staffId: id }); },
-    // An option's opens (a panel, or an item to place) is acted on once the answer succeeds.
-    onAnswer: (promptId, choice) => {
-      const opens = getState()?.chatPrompts?.find((p) => p.id === promptId)?.options?.[choice]?.opens;
-      if (!act({ type: 'answerPrompt', promptId, choice }).ok) return;
-      sfx('confirm');
-      if (opens) openTarget(ctx, opens);
-    },
+    onAnswer: ui.answerPrompt,
     onPost: (id) => { const r = act({ type: 'postMessage', id }); if (r.ok) sfx('confirm'); return r; },
-    // The first time a reply prompt is actually on screen its expiry may start (shownExpiry, with or without the queue).
-    onShown: (promptId) => { if (pacingOn('shownExpiry')) act({ type: 'promptShown', promptId }); },
+    onShown: ui.promptShown,
+    secondsLeft: (id) => controls.openLeft?.('prompt', id) ?? null,
   });
   const menu = createMenu({
     bottom, panelRoot: layer, panels: PANELS, ctx,
@@ -205,7 +227,18 @@ export function createUI({ root, getState, dispatch, controls }) {
       const group = sectionsFor(id, getState());
       return group && { ...group, tabs: group.tabs.map((t) => ({ ...t, isNew: t.id !== id && newMenus.has(t.id) })) };
     } : undefined,
-    onChange: (id) => { if (id === 'office') officePrompt.opened(getState()); if (id && newMenus.delete(id)) menu.setNew(id, false); sfx(id ? 'open' : 'close'); if (!popups.open) toasts.setDock(id ? menu.dockEl : null); },
+    onChange: (id) => {
+      if (id === 'office') officePrompt.opened(getState());
+      if (id && newMenus.delete(id)) {
+        menu.setNew(id, false);
+        const notes = marks.opened(id);
+        // The new screen says at the top of the panel what the mark was about.
+        const body = nextWanted() && notes.length ? layer.querySelector(':scope > .panel-wrap > .panel .panel-body') : null;
+        body?.prepend(...notes.map((text) => h('div.nx-newnote', { text })));
+      }
+      sfx(id ? 'open' : 'close');
+      if (!popups.open) toasts.setDock(id ? menu.dockEl : null);
+    },
   });
   bottom.append(h('div'));
 
@@ -233,6 +266,16 @@ export function createUI({ root, getState, dispatch, controls }) {
   const UNLOCK_HOST = { meaning: 'staff', marketing: 'marketing', ops: 'ops', models: 'models', automation: 'automation', research: 'build', paths: 'staff', standups: 'policies' };
   const hostOf = (key) => UNLOCK_HOST[key] ?? (key.startsWith('policy.') ? 'policies' : null);
   const newMenus = new Set();
+  ui.newMenus = newMenus;
+  const marks = createNewMarks();
+  // The mark for something new, which stays until the player opens that menu.
+  function markNew(id, note) {
+    if (menu.current === id) return;
+    newMenus.add(id);
+    menu.setNew(id, true);
+    marks.add(id, note);
+  }
+  const unlockNote = (key) => { const u = unlockInfo(key); return `${/^New\b/.test(u.title) ? '' : 'New: '}${u.title}. ${u.why ?? ''}`.trim(); };
   let squadsToldWeek = null;
   let menuSig = null;
   function syncMenus(state, animate = false) {
@@ -256,13 +299,13 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (keys.length) syncMenus(state, true);
     const quiet = toastUnlocks(state, keys, era);
     for (const key of quiet) {
-      if (menu.current !== 'policies') { newMenus.add('policies'); menu.setNew('policies', true); }
-      toasts.push(`${unlockInfo(key).title}. It's in Policies.`, 'good', { action: () => menu.open('policies') });
+      markNew('policies', unlockNote(key));
+      toasts.push(`${unlockInfo(key).title}. It's in Policies.`, 'good', { keep: true, action: () => menu.open('policies') });
     }
     keys = keys.filter((k) => !quiet.includes(k));
     let items = keys.map((key) => {
       const host = hostOf(key);
-      if (host && menu.current !== host) { newMenus.add(host); menu.setNew(host, true); }
+      if (host) markNew(host, unlockNote(key));
       const label = host ? (MENU.find((m) => m.id === host)?.label ?? host) : null;
       return { key, menuId: host, menuLabel: label };
     });
@@ -270,7 +313,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // the rest wait behind the menu's New pip and one toast.
     const split = splitUnlocks(items, era);
     const pipped = pipToast(split.pip, (k) => unlockInfo(k).title);
-    if (pipped) toasts.push(pipped.text, 'good', { action: pipped.menuId ? () => menu.open(pipped.menuId) : undefined });
+    if (pipped) toasts.push(pipped.text, 'good', { keep: true, action: pipped.menuId ? () => menu.open(pipped.menuId) : undefined });
     items = split.card;
     keys = keys.filter((k) => items.some((it) => it.key === k));
     // Meaning always gets its own reveal card, after the era card when they arrive together.
@@ -279,10 +322,21 @@ export function createUI({ root, getState, dispatch, controls }) {
       const d = state.pendingDecision;
       const own = d && d.eventId === `era_${era.eraId}` ? d.title : null;
       announcer.era(era.eraId, state.week, own, keys.filter((k) => k !== 'meaning'), calendarDate(state));
-      if (revealMeaning) { if (menu.current !== 'staff') { newMenus.add('staff'); menu.setNew('staff', true); } announcer.unlock('meaning', 'staff', 'Staff'); }
-    } else if (items.length === 1) announcer.unlock(items[0].key, items[0].menuId, items[0].menuLabel);
-    else if (!items.length) return;
-    else if (items.length > 1) announcer.unlocks(items);
+      if (revealMeaning) markNew('staff');
+    }
+    const told = era ? [] : items;
+    if (era && revealMeaning) told.push({ key: 'meaning', menuId: 'staff', menuLabel: 'Staff' });
+    if (!told.length) return;
+    const [first] = told;
+    if (next) {
+      const u = unlockInfo(first.key);
+      const names = told.length === 1 ? u.title : told.map((it) => unlockInfo(it.key).title).join(', ');
+      // Some titles already begin with "New".
+      const lead = /^New\b/.test(names) ? '' : 'New: ';
+      const text = `${lead}${names}. ${told.length === 1 ? u.why ?? '' : ''}`.trim();
+      next.news(text, state, first.menuId ? () => menu.open(first.menuId) : null, { keep: true });
+    } else if (told.length === 1) announcer.unlock(first.key, first.menuId, first.menuLabel);
+    else announcer.unlocks(told);
   }
 
   const REWARD_TEXT = {
@@ -332,16 +386,26 @@ export function createUI({ root, getState, dispatch, controls }) {
   const next = nextWanted() ? createNextUI({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
+    // No card, film or placement has the screen, so a tip can be read.
+    quiet: () => !(holdForMoment() || spotlightActive() || ctx.modal || buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
   }) : null;
   if (next) ctx.closeDrawer = next.closeDrawer;
+  if (next) chatNews = (text, opts) => {
+    if (title.isOpen || !getState()) return false;
+    next.news(text, getState(), opts.action, { keep: !!opts.keep });
+    return true;
+  };
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d), decisionKey: (e) => !!next?.onKey(e) });
   decisionOpen = () => popups.open;
+  const testHold = createCardHold(() => controls.renderer ?? controls.getRenderer?.() ?? null);
+  let testResult = false; // the next toast is the user test's result, shown by the caption instead
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
   endingHeld = () => gameover.holding;
-  const trainingCard = createTrainingCard(layer, { getState });
-  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.holding, () => gameover.holding);
+  const trainingCard = createTrainingCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
+  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
-  const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone) });
+  const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION });
+  const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone), whatsNew });
   watchFullscreen(layer);
   ui.openSettings = () => settings.open();
   ui.isMuted = () => settings.isMuted();
@@ -349,13 +413,15 @@ export function createUI({ root, getState, dispatch, controls }) {
   const title = createTitle({
     getState,
     layer, controls, sfx,
+    whatsNew,
+    leftNeeds: ui.leftNeeds,
     toast: (text, tone) => toasts.push(text, tone),
     openSettings: () => settings.open(),
     onStart: ({ fresh }) => {
       title.hide();
       const speed = settings.values.speed ?? 1;
       // A first game waits, paused, while the coach marks are up.
-      if (fresh && !tutorialDone()) { controls.setSpeed(0); setTimeout(() => tutorial.start(false, speed), 600); }
+      if (fresh && !next && !tutorialDone()) {controls.setSpeed(0); setTimeout(() => tutorial.start(false, speed), 600); }
       // Continue goes straight back to the game: the title card already said what waits.
       else controls.setSpeed(speed);
     },
@@ -364,7 +430,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   // Overlays take keys in stacking order: settings, title, tutorial, popups, game over.
   ui.modalKey = (e) => {
     if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); e.preventDefault(); return true; }
-    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); e.preventDefault(); return true; }
+    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (e.key === 'Tab') settings.tab(e.shiftKey); if (!pressesSwitch(e)) e.preventDefault(); return true; }
     if (title.isOpen) return true;
     if (chat.onKey(e)) return true;
     if (tutorial.onKey(e)) return true;
@@ -387,8 +453,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (ui.modalKey?.(e)) return;
     if (buildMode.onKey(e)) return;
     if (menu.onKey(e)) { e.preventDefault(); return; }
-    if (e.key === 'Escape') { if (next?.closeTop() || menu.close()) e.preventDefault(); return; }
-    if (e.code === 'Space') { e.preventDefault(); ui.togglePause(); return; }
+    if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
+    if (e.code === 'Space' && !pressesSwitch(e)) { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
     if (e.key === '2') return ui.setSpeed(2);
     if (e.key === '3') return ui.setSpeed(4);
@@ -411,7 +477,9 @@ export function createUI({ root, getState, dispatch, controls }) {
       announcer.reset(); spacing.reset(); growth.reset(); trainingCard.clear(); forgetOverseers(); advisors.reset(); officePrompt.reset(); runwaySlow.reset(); buildMode.exit(); menuSig = null;
       for (const id of newMenus) menu.setNew(id, false);
       newMenus.clear();
+      for (const id of marks.load(state)) { newMenus.add(id); menu.setNew(id, true); }
     }
+    marks.sync(state);
     if (state.week === loggedWeek) return;
     loggedWeek = state.week;
     const log = ctx.meaningLog;
@@ -500,9 +568,11 @@ export function createUI({ root, getState, dispatch, controls }) {
     hud.update(state);
     gameover.update(state);
     // A question from the week the run ended comes up once the score has.
-    if (!gameover.holding) popups.update(state, { holdLaunch: holdForMoment() });
+    // The first user test's card waits while the player watches the stranger.
+    const asked = testHold.holds(state) ? { ...state, pendingDecision: null } : state;
+    if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() });
     swoopFade.update();
-    next?.update(state);
+    next?.update(asked);
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);
     incidentCard.update(state, covered || buildMode.on || gameover.open);
@@ -571,7 +641,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           const sq = state.squads?.find((x) => x.id === e.squadId);
           if (!sq) break;
           const crew = (e.crewIds ?? []).map((id) => state.staff.find((p) => p.id === id)?.name.split(' ')[0]).filter(Boolean);
-          toasts.push(`${sq.name} is free: start something.${crew.length ? ` ${crew.join(', ')} ${crew.length === 1 ? 'stays' : 'stay'} on upkeep.` : ''}`, 'good',
+          toasts.push(`${sq.name} is free: start something.${crew.length ? ` ${crew.join(', ')} ${crew.length === 1 ? 'stays' : 'stay'} on maintenance.` : ''}`, 'good',
             { action: () => menu.open('staff', { tab: 'squads', squadId: sq.id }) });
           break;
         }
@@ -580,7 +650,9 @@ export function createUI({ root, getState, dispatch, controls }) {
           if (sq) toasts.push(`${sq.name}'s break is over: back to their usual work.`, 'info', { action: () => menu.open('staff', { tab: 'squads', squadId: sq.id }) });
           break;
         }
+        case 'decisionResolved': testResult = isFirstTest(e) && e.choice === 0; break;
         case 'toast': {
+          if (testResult) { testResult = false; captions.result(e.text); break; }
           // "X is ready to choose a career path." opens the path picker when clicked.
           const who = /ready to choose a career path/.test(e.text) ? state.staff.find((p) => p.pathPending && e.text.startsWith(p.name)) : null;
           // A new market trend's toast also says what it does to products.
@@ -628,7 +700,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         case 'incident': {
           const p = state.products.find((x) => x.id === e.productId);
           if (routeAmbient(ambient, e, state)) break;
-          toasts.push(e.caught ? `An overseer caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
+          toasts.push(e.caught ? `Someone checking the ${agentsHere(state) ? 'agents' : 'work'} caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
           break;
         }
         case 'award':
@@ -659,7 +731,12 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'goal': {
           const g = GOAL[e.goalId];
-          if (e.goalId === 'ten_years') {
+          if (e.goalId === 'ten_years' && next) {
+            const open = retireOptions(state).ipo?.ok ? ' An IPO is available right now.' : '';
+            const news = `Ten years in! You can now retire: go public or sell, from Company reports.${open}`;
+            markNew('reports', news);
+            next.news(news, state, () => menu.open('reports'), { keep: true });
+          } else if (e.goalId === 'ten_years') {
             announcer.milestone({
               title: 'Ten years in!', text: `${state.companyName} is ten. There was cake, a slideshow nobody asked for, and a toast to the first desk in the garage.`,
               fresh: () => {
@@ -685,7 +762,10 @@ export function createUI({ root, getState, dispatch, controls }) {
           const who = state.staff.find((p) => p.id === e.staffId);
           const text = REWARD_TEXT[e.reward]?.(who?.name?.split(' ')[0] ?? 'Someone', state.companyName) ?? 'A little reward went out.';
           // The sim toasts each reward itself; only the top rung gets a card here.
-          if (e.reward === 'waffle_party') announcer.milestone({ title: 'The Waffle Party', text, lines: [], kicker: 'Incentives' });
+          if (e.reward === 'waffle_party') {
+            if (next) { markNew('policies', text); next.news(text, state, () => menu.open('policies'), { keep: true }); }
+            else announcer.milestone({ title: 'The Waffle Party', text, lines: [], kicker: 'Incentives' });
+          }
           sfx('coin');
           break;
         }

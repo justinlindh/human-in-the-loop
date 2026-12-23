@@ -46,7 +46,7 @@ export function gateRows(s, stage, cost) {
   if (g.liveProducts) rows.push(counted('liveProducts', 'live products', liveProducts(s).length, g.liveProducts, met('liveProducts')));
   if (g.brand) rows.push({ id: 'brand', met: met('brand'), label: `Brand ${g.brand}`, now: `${Math.min(g.brand, Math.floor(s.brand))} of ${g.brand}` });
   if (g.mrr) {
-    const revenue = { label: `${fmtMoney(g.mrr)} MRR`, now: `you have ${fmtHave(totalMrr(s))}` };
+    const revenue = { label: `${fmtMoney(g.mrr)} monthly income`, now: `you have ${fmtHave(totalMrr(s))}` };
     const ok = met('mrr', 'orCash', 'orCashWeek');
     if (!g.orCash) rows.push({ id: 'mrr', met: ok, ...revenue });
     else {

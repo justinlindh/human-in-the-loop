@@ -20,5 +20,6 @@ Areas, one file each:
 - [The millennium watch](y2k.md)
 - [Sound and music](sound.md)
 - [Interface](interface.md)
+- [New interface](new-interface.md) (`?ui=next`, one heading per screen)
 - [Touch and low-end support](touch.md)
 - [Ids left out on purpose](left-out.md)

@@ -135,14 +135,32 @@ const launchCheer = (scenario, min) => ({ moment: 'launch', scenario, beat: 'che
   share('filmFace', 'face within 35 deg of the close camera and >= 60% unblocked (seated behind a desk)', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.6, min),
 ] });
 
+// The end of a run, while the camera is beside a founder's desk.
+const endingFace = (scenario, face) => ({ moment: 'ending', scenario, beat: 'face', role: 'star', rules: [
+  filmed,
+  share('look', `a ${face} face`, (x) => x.face === face, 0.9),
+  share('filmFace', 'face within 35 deg of the close camera and >= 60% unblocked (seated behind a desk)', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.6, 0.8),
+  share('framed', 'nearly all of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.8, 0.8),
+] });
+
 const SPECS = {
+  'ending.won': endingFace('ending_won', 'beaming'),
+  'ending.lost': endingFace('ending_lost', 'worried'),
+  'ending.collapse': endingFace('ending_collapse', 'worried'),
   'training.leave': { moment: 'training', scenario: 'training_leave', beat: 'leave', role: 'goer', rules: [
-    share('waving', 'they wave', (x) => x.anim === 'wave', 0.7),
+    share('waving', 'they wave', (x) => x.anim === 'wave', 0.45),
+    share('busy', 'they wave or bend to the bag, never just stand', (x) => x.anim === 'wave' || x.anim === 'reachbag', 0.9),
     share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
     visibleRule, noFade,
   ] },
   'training.small': { moment: 'training', beat: 'small', role: 'graduate', rules: [
     share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
+    share('cheerful', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+    visibleRule, noFade,
+  ] },
+  'training.workshop': { moment: 'training', scenario: 'training_workshop', beat: 'small', role: 'student', rules: [
+    share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
+    share('cheering', 'they cheer on their feet', (x) => x.anim === 'growthpump', 0.6),
     share('cheerful', 'a delighted face', (x) => x.face === 'delighted', 0.8),
     visibleRule, noFade,
   ] },
@@ -422,6 +440,32 @@ const SPECS = {
     share('atScreen', 'face within 45 deg of the screen in front of the visitor', (x) => x.targetAngle <= 45, 0.8),
     visibleRule, noFade,
   ] },
+  // The first user test with a real problem in it: the stranger is stuck at the screen, their screen shown
+  // large over the desk, and it covers neither them nor the founders at any point. After "Watch in
+  // silence" the founders flinch, then come out with their faces to us; after "Explain everything" one
+  // points at the screen while the stranger nods.
+  'usertest.hide': { moment: 'visitor', scenario: 'usertest_watch', beat: 'hide', role: 'founder', rules: [
+    share('facingCamera', 'face within 70 deg of the camera', (x) => x.faceCam <= 70, 0.8),
+    share('watching', 'face within 60 deg of the stranger', (x) => x.targetAngle <= 60, 0.8),
+    visibleRule, noFade,
+  ] },
+  'usertest.stuck': { moment: 'visitor', scenario: 'usertest_watch', beat: 'test', role: 'visitor', rules: [
+    share('atScreen', 'face within 45 deg of the screen', (x) => x.targetAngle <= 45, 0.8),
+    share('visible', 'body >= 60% unblocked (seated behind a desk)', (x) => x.visible >= 0.6, 0.9),
+  ] },
+  'usertest.flinch': { moment: 'visitor', scenario: 'usertest_watch', beat: 'flinch', role: 'founder', rules: [visibleRule, noFade] },
+  'usertest.out': { moment: 'visitor', scenario: 'usertest_watch', beat: 'out', role: 'founder', rules: [
+    share('facingCamera', 'face within 70 deg of the camera', (x) => x.faceCam <= 70, 0.8),
+    visibleRule, noFade,
+  ] },
+  'usertest.explain': { moment: 'visitor', scenario: 'usertest_explain', beat: 'explain', role: 'founder', rules: [
+    share('atScreen', 'face within 45 deg of the screen in front of the stranger', (x) => x.targetAngle <= 45, 0.8),
+    visibleRule, noFade,
+  ] },
+  'usertest.nod': { moment: 'visitor', scenario: 'usertest_explain', beat: 'show', role: 'visitor', rules: [
+    share('nodding', 'nodding along in the chair', (x) => x.anim === 'nodsit', 0.9),
+    share('visible', 'body >= 50% unblocked (seated behind a desk)', (x) => x.visible >= 0.5, 0.9),
+  ] },
   // The efficiency consultants: the seated one and the nervous colleague face each other across the
   // view, both turned three-quarters to the camera; the one with the clipboard stands behind, in view.
   // (Their own scenario: the moment is the visitor one.)
@@ -514,16 +558,26 @@ const SPECS = {
 
 // How each moment is set up in the mock floor, and how long to watch it.
 const OUTAGE = "S.outage = { productId: S.products[0].id, kind: 'db_wipe', severity: 3, weeks: 0, unrecoverable: false, responderIds: ['s1', 's2', 's3'], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '' }; R.sync(S); R.handleEvents([{ type: 'incident', kind: 'db_wipe', productId: S.products[0].id, caught: false, severity: 3 }], S);";
+// The first user test with a problem in it, in the garage, answered 9 s in (the card opens at 8).
+const userTest = (problem, choice) => ({ moment: 'visitor', query: 'mock=garage', seconds: 9 + 12,
+  patch: { projects: [{ id: 'usertest', kind: 'new', name: 'Clippy Returns', progress: 5, pointsNeeded: 10, userTest: { problem, fixed: null } }],
+    pendingDecision: { eventId: 'first_user_test', subjectId: 's1', stage: { prop: 'visitor_chair', anchor: 'subjectDesk', x: 2, y: 2 } } },
+  steps: [{ at: 270, js: `S.projects[0].userTest.fixed = ${choice === 0}; S.pendingDecision = null; R.handleEvents([{ type: 'decisionResolved', eventId: 'first_user_test', choice: ${choice}, subjectId: 's1' }], S);` }] });
 const SCENARIOS = {
   // Off to a course: they stop on open floor and wave before they go.
   training_leave: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 8, steps: [{ at: 0,
     js: "(await import('/src/render/checks.js')).sendTraining(R, S, S.staff.find((p) => !p.founder && R.isSeated(p.id)).id)" }] },
   // Back from it: small, beside them, and in full, with the camera in close.
   training: { query: 'mock=floor', patch: {}, seconds: 24, setup: "(await import('/src/render/checks.js')).setupTraining(R, S)" },
+  // The end of a workshop: up from the desk and a cheer.
+  training_workshop: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 14, setup: "(await import('/src/render/checks.js')).setupWorkshop(R, S)" },
   training_full: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 30, setup: "(await import('/src/render/checks.js')).setupTraining(R, S, { full: true })" },
   // A new product goes out, with the camera in close: the company's first, and a later one's short scene.
   launch: { query: 'mock=floor', patch: {}, seconds: 7, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S, { first: true })" },
   launch_again: { moment: 'launch', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S)" },
+  ending_won: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S)" },
+  ending_lost: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S, { won: false })" },
+  ending_collapse: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); { const C = await import('/src/render/checks.js'); C.setupCollapse(R, S, () => { window.__advance(1); R.sync(S); }); C.endCollapse(R, S); }" },
   growth: { query: 'mock=floor', patch: {}, steps: [{ at: 0, js: "S.staff.find((p) => p.id === 's6').legend = true; R.sync(S);" }], seconds: 12 },
   // A notable deal for a seated seller with seated neighbours.
   deal: { query: 'mock=floor', patch: {}, seconds: 4,
@@ -584,6 +638,8 @@ const SCENARIOS = {
   // The first user test in the garage, both founders there; "Explain everything" 8 s in.
   visitor: { query: 'mock=garage', patch: { pendingDecision: { eventId: 'first_user_test', subjectId: 's1', stage: { prop: 'visitor_chair', anchor: 'subjectDesk', x: 2, y: 2 } } }, seconds: 16,
     steps: [{ at: 240, js: "S.pendingDecision = null; R.handleEvents([{ type: 'decisionResolved', eventId: 'first_user_test', choice: 1, subjectId: 's1' }], S);" }] },
+  usertest_watch: userTest('long_form', 0),
+  usertest_explain: userTest('ok_cancel', 1),
   pizza: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'hackathon', subjectId: 's1', stage: { prop: 'pizza_boxes', anchor: 'subjectDesk' } } }, seconds: 16 },
   screen: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'bridge_loan', subjectId: null, stage: { prop: 'screens_red', anchor: 'screens' } } }, seconds: 12 },
   carrier: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'cat_request', subjectId: 's3', stage: { prop: 'pet_carrier', anchor: 'door' } } }, seconds: 16 },

@@ -3,6 +3,7 @@ import './systems.js';
 
 export { createGame, FUNCTIONS, SAVE_VERSION } from './state.js';
 export { tick } from './tick.js';
+export { clockHeld } from './clock.js';
 export { dispatch } from './actions.js';
 export { dateOf, calendarDate } from './util.js';
 export { advice } from './advisors.js';
@@ -21,7 +22,9 @@ export { postOptions } from './posts.js';
 export { goalHelpers, goalText } from './goals.js';
 export { needsSignals } from './needs.js';
 export { choiceEffects } from './choice-effects.js';
-export { productCauses } from './causes.js';
+export { costlyChoices } from './sizes.js';
+export { customerChange, productCauses } from './causes.js';
 export { runwayAfterHire } from './hire-runway.js';
 export { jobSuggestions } from './jobs.js';
+export { restOptions, weeksToBurnout } from './rest.js';
 export { fillInProduct } from './fill-in.js';

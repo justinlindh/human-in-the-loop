@@ -1,36 +1,50 @@
 // Training as a moment (#2252): they wave and go with a bag, come back in a graduate's cap, and what
 // they learned goes up beside them, one number at a time, the biggest last.
 //
-// createTraining({ recs, office, walkTo, parent, spotlights, momentCam, getYaw, aspect, spotNear, sinceStaged }) ->
+// createTraining({ recs, office, walkTo, parent, spotlights, momentCam, getYaw, aspect, spotNear, standNear, burst, sinceStaged }) ->
 //   leaving(r, from, go)  off to a course or a conference, from their place `from`: they wave with the
 //                       bag, then go() sends them to the door.
 //   turnBack(r)         back before they were out of the door: they go out, and come in again.
 //   enters(r)           back through the door: the bag in hand and the cap on.
-//   keepsOut(r)         whether someone walking is about to step between the camera and the scene.
+//   keepsOut(r)         whether someone walking is about to step between the camera and the scene, or
+//                       somebody waving goodbye.
+//   hushes(r)           whether someone is too close to a small card to start a line now.
 //   land(events, state) takes this tick's trainingLanded events, and returns the events the rest of the
 //                       office still reacts to: a person's landing covers their separate growth events.
-//   covers(id, week)    whether a card of their own tells that person's growth that week. A workshop has
-//                       no card, and anyone else on a card has only their numbers there.
+//   covers(id, week)    whether a card of their own tells that person's growth that week. Anyone else on a
+//                       card has only their numbers there.
+//   atDesk(staff)       whether they are at their desk for a workshop, or for the card at the end of it.
+//   keeps(staff)        whether they are at a workshop or their card is still to come: nothing calls them away.
 //   filmed(skipped)     the camera move ended, by itself or because the player pressed something.
 //   update(dt), setSpeed(k)
 //   reset({ moved })    ends what is under way; moved: into a new office, where the rest still plays.
 //
-// Nothing here opens while another moment is being filmed (swoops.js): it waits its turn.
+// Nothing here opens while another moment is being filmed (swoops.js): it waits its turn, and the
+// biggest news goes first. An ordinary small card opens only a while after the last card: anyone back
+// sooner just walks in, and their growth is told the usual way.
+//
+// A workshop is a week at their own desk (#2580): a book in both hands, more on the desk and a mark over
+// their head. At the end they get up, face the camera and cheer beside the small card. It is never filmed.
 //
 // The scene owns the beats and ui owns the card: window event hitl:trainingCard { phase, size, ... }
 // (open, stat, breakthrough, idea, others, means, skip, close). As they land, phase 'due' { ids } names
 // who the card is about, whose ordinary notices it stands in for: anyone else on it has only their numbers
 // there, or is only counted, and keeps theirs. Its sounds are hitl:training events.
 
+import { Euler, Quaternion, Vector3 } from 'three';
 import { WEEK_SECONDS } from '../pacing.js';
-import { spotRing } from './spots.js';
 import { askSwoop } from './swoop.js';
 import { swoopsOn } from './swoops.js';
-import { MEDIUM, mustSee, pickLead, sceneBeats, sceneSize } from './training-beats.js';
-import { putOnCap, travelBag } from './training-props.js';
+import { CARD_GAP_S, MEDIUM, mustSee, news, pickLeads, sceneBeats, sceneSize } from './training-beats.js';
+import { bagLowest, openBook, putOnCap, travelBag, turnPages } from './training-props.js';
 
 const { sin, cos, hypot, atan2 } = Math;
-const WAVE_S = 1.9;
+const WAVE_S = 1.4;                         // the goodbye itself, between setting the bag down and lifting it
+const REACH_S = 0.28, SLIDE_S = 0.2;        // bending down to the bag, and from there to its place or their hand
+const RISE_S = 0.2;                         // upright again with it before they go
+const BAG_AT = { across: 0.33, ahead: 0.06, up: 0.3 };   // where it stands beside them
+const FLOOR_Y = 0.016;                      // where it stands: on top of a desk's mat, if there is one
+const lifted = new Vector3();
 const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
 const ASIDE = 0.54;                         // they stand this far left of the middle; the card has the right
 const LENS = 38;
@@ -40,16 +54,25 @@ const OUTSIDE_S = 0.7;                      // out of the door, before they are 
 const ASIDE_M = 0.85;                       // people keep this far from the line the camera looks along
 const WIDE = 0.62;                          // half the picture's width, per metre from the camera
 const BEHIND_M = 1.7;                       // and nobody walks in this close behind them
+const WAVE_FRONT_M = 2.2, WAVE_SIDE_M = 0.6;   // walkers wait outside this strip, toward the camera from someone waving goodbye
+const WAVE_EDGE_M = 0.4;                    // someone this far off the strip's middle hardly hides them, so they can wait there
+const WAVE_ROOM_M = 0.65;                   // and nobody walks this close to them, from any side
 const GATHER_S = 9;                        // nobody waits longer than this for someone to reach their place
 const LAST_CALL_S = 120;                    // a breakthrough that never gets the camera plays small after this
-const READ_S = 0.7;                         // a small card's last line has been up this long: it was read
+const COMING_S = 2;                         // someone who has just landed is through the door by now
+const READ_S = 0.7;                        // a small card's last line has been up this long: it was read
 const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
+const HUSH_M = 5, HUSH_S = 3;               // nobody this close starts a line beside a small card, which waits this long for one under way
+const SWIVEL = 1.1;                        // radians a chair turns to the camera for the cheer after a workshop
 
-export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, sinceStaged = () => Infinity }) {
+export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, standNear = () => null, burst = () => {}, sinceStaged = () => Infinity, speaking = () => false }) {
   let run = null;                 // the reveal under way
   let speed = 1;
   let asked = null;               // how the last scene's size was settled, for checks
-  const waiting = [];             // landings nobody has seen yet: { lead, others, more, firstSenior, t }
+  // Landings nobody has seen yet: { lead, others, more, firstSenior, t, desk: a workshop, cut: its card came down unread }
+  const waiting = [];
+  let sinceCard = Infinity;       // seconds of play since the last card closed
+  const books = new Map();        // person id -> { r, book, t }: at a workshop, reading
   const props = new Map();        // person id -> { bag, cap }
   const covered = new Map();      // person id -> their last landing: { week, program, card: the card is about them }
   const goers = new Map();        // person id -> { r, p, go, t, waited, yaw }
@@ -57,7 +80,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   const send = (name, detail) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(name, { detail })); };
   const sound = (s, name, more = {}) => send('hitl:training', { sound: name, ...more, ...(s.size === 'full' ? { full: true } : {}) });
-  const card = (s, phase, more = {}) => send('hitl:trainingCard', { phase, size: s.size, ...more });
+  const card = (s, phase, more = {}) => {
+    if (phase === 'close' || phase === 'skip') sinceCard = 0;
+    send('hitl:trainingCard', { phase, size: s.size, ...more });
+  };
 
   function takeProps(r) {
     const p = props.get(r.id);
@@ -68,52 +94,102 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     props.delete(r.id);
   }
 
-  // Somewhere close to face the camera: seen whole if there is such a place, else the nearest open floor.
-  const near = (r) => spotNear(r) ?? openFloor(r.pos) ?? office.nav().freePoint(r.pos.x, r.pos.z);
-  function openFloor(at) {
-    const nav = office.nav(), L = office.current.L;
-    for (const q of spotRing(at, { radii: [0.7, 1.1, 1.5, 2, 2.5, 3, 4], count: 16 })) {
-      if (Math.abs(q.x) < L.W / 2 - 0.6 && Math.abs(q.z) < L.D / 2 - 0.6 && !nav.isBlocked(q.x, q.z, 0.35)) return q;
+  // Somewhere close to face the camera, seen as well as the furniture allows (moments.js wavingSpot).
+  const near = (r) => spotNear(r) ?? office.nav().freePoint(r.pos.x, r.pos.z);
+  // The bag goes between the hand and the floor by their feet, on the side of the hand that
+  // carries it: the camera's right. It is let go or taken where it is, and slides the rest of the way in SLIDE_S.
+  function moveBag(p, change, to, turn) {
+    const { bag, r } = p;
+    r.char.root.updateWorldMatrix(true, true);
+    bag.updateWorldMatrix(true, false);
+    const was = bag.parent ? bag.matrixWorld.clone() : null;
+    change();
+    if (was) {
+      bag.parent.updateWorldMatrix(true, false);
+      was.premultiply(bag.parent.matrixWorld.clone().invert()).decompose(bag.position, bag.quaternion, bag.scale);
+      bag.scale.setScalar(1);
     }
-    return null;
+    p.slide = { t: was ? 0 : SLIDE_S, from: bag.position.clone(), turned: bag.quaternion.clone(), to, turn: new Quaternion().setFromEuler(new Euler(0, turn, 0)) };
+    slideBag(p, 0);
   }
-  // The bag on the floor by their feet, on the camera's left.
+  function slideBag(p, dt) {
+    const s = p.slide;
+    if (!s) return;
+    s.t += dt;
+    const k = Math.min(1, s.t / SLIDE_S), e = k * k * (3 - 2 * k);
+    p.bag.position.lerpVectors(s.from, s.to, e);
+    p.at = p.bag.position.clone();
+    p.bag.quaternion.slerpQuaternions(s.turned, s.turn, e);
+    if (k === 1) p.slide = null;
+  }
+  // A hand that bends lower than the bag is tall doesn't push it into the floor: it stands there, and
+  // hangs from the hand again once that is high enough. `at` is its place without that.
+  function keepAboveFloor({ bag, at }) {
+    if (!bag.parent) return;
+    bag.position.copy(at);
+    bag.updateWorldMatrix(true, false);
+    const lift = FLOOR_Y - bagLowest(bag);
+    if (lift <= 0) return;
+    lifted.setFromMatrixPosition(bag.matrixWorld).y += lift;
+    bag.position.copy(bag.parent.worldToLocal(lifted));
+  }
   function placeBag(p, spot, yaw) {
-    const d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
-    p.r.char.setHeld(null);
-    p.bag.position.set(spot.x - rt[0] * 0.37 - d[0] * 0.04, 0.3, spot.z - rt[1] * 0.37 - d[1] * 0.04);
-    p.bag.rotation.set(0, yaw + 0.3, 0);
-    parent.add(p.bag);
+    const d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)], { across, ahead, up } = BAG_AT;
+    moveBag(p, () => { p.r.char.setHeld(null); parent.add(p.bag); },
+      new Vector3(spot.x + rt[0] * across + d[0] * ahead, up, spot.z + rt[1] * across + d[1] * ahead), yaw - 0.3);
   }
   function pickUp(p) {
-    p.bag.removeFromParent();
-    p.bag.position.set(0, 0, 0);
-    p.bag.rotation.set(0, 0, 0);
-    p.r.char.setHeld(p.bag);
+    moveBag(p, () => { p.bag.removeFromParent(); p.r.char.setHeld(p.bag); }, new Vector3(), 0);
   }
+  // They bend for it: down to the floor or back up, then `done`. Someone called away meanwhile has it in hand.
+  function bend(p, move, done) {
+    const mine = p.r.temp;
+    mine.anim = 'reachbag';
+    p.bending = { t: 0, mine, move, done };
+  }
+  function stepBend(p, dt) {
+    const b = p.bending;
+    if (!b) return;
+    if (p.r.temp !== b.mine) { p.bending = null; if (p.bag.parent === parent) pickUp(p); return; }
+    b.t += dt;
+    if (b.move && b.t >= REACH_S) { b.move(); b.move = null; }
+    if (b.t < REACH_S + SLIDE_S) return;
+    p.bending = null;
+    b.mine.anim = 'idle';
+    b.done?.();
+  }
+  const setDown = (p, spot, yaw, done) => bend(p, () => placeBag(p, spot, yaw), done);
+  const lift = (p, done) => bend(p, () => pickUp(p), done);
 
   function leaving(r, from, go) {
     if (goers.has(r.id)) return;
     const { startWeek, landsWeek } = r.staff.training;
-    const p = { r, bag: travelBag(), cap: null };
+    const p = { r, bag: travelBag(), at: new Vector3(), cap: null };
     takeProps(r);
     props.set(r.id, p);
     if (((landsWeek - startWeek) * WEEK_SECONDS) / speed < HURRY_S) { r.char.setHeld(p.bag); go(); return; }
     const spot = near(r);
     const yaw = getYaw() - 0.15;
+    r.char.setHeld(p.bag);
     r.temp = { anim: 'idle', t: 1e6, goal: { x: spot.x, z: spot.z, yaw }, moment: 'training', stage: { beat: 'leave', role: 'goer' } };
-    goers.set(r.id, { r, p, go, t: 0, waited: 0, yaw });
+    goers.set(r.id, { r, p, go, t: 0, waited: 0, yaw, phase: 'walk' });
     walkTo(r, r.temp.goal, false, from);
   }
   function stepGoer(g, dt) {
     const { r, p } = g;
-    const gone = () => { goers.delete(r.id); if (p.bag.parent === parent) pickUp(p); else r.char.setHeld(p.bag); };
+    const gone = () => { goers.delete(r.id); if (p.bag.parent === parent) pickUp(p); };
     if (r.temp?.moment !== 'training') { gone(); g.go(); return; }
-    if (r.path.length && (g.waited += dt) < GATHER_S) return;
-    if (!g.t) { placeBag(p, r.pos, g.yaw); r.temp.anim = 'wave'; r.char.express('delighted', { hold: 3 }); }
-    g.t += dt;
-    if (g.t >= WAVE_S - 0.3 && p.bag.parent === parent) { pickUp(p); r.temp.anim = 'idle'; }
-    if (g.t >= WAVE_S) { r.temp = null; gone(); g.go(); }
+    if (g.phase === 'walk') {
+      if (r.path.length && (g.waited += dt) < GATHER_S) return;
+      // Still on the way: they wave where they have got to.
+      if (r.path.length) { r.path = []; Object.assign(r.temp.goal, { x: r.pos.x, z: r.pos.z }); }
+      g.phase = 'bend';
+      r.char.express('delighted', { hold: 4 });
+      setDown(p, r.pos, g.yaw, () => { g.phase = 'wave'; r.temp.anim = 'wave'; });
+    } else if (g.phase === 'wave' && (g.t += dt) >= WAVE_S) {
+      g.phase = 'bend';
+      lift(p, () => { g.phase = 'rise'; g.t = 0; });
+    } else if (g.phase === 'rise' && (g.t += dt) >= RISE_S) { r.temp = null; gone(); g.go(); }
   }
 
   // A short course at speed, or a long way to the door: they are due back before they got out.
@@ -142,7 +218,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function enters(r) {
     takeProps(r);
-    const p = { r, bag: travelBag(), cap: putOnCap(r.char) };
+    const p = { r, bag: travelBag(), at: new Vector3(), cap: putOnCap(r.char) };
     props.set(r.id, p);
     r.char.setHeld(p.bag);
     r.char.express('delighted', { hold: 4 });
@@ -150,16 +226,35 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function land(events, state) {
     const landed = (events ?? []).filter((e) => e.type === 'trainingLanded');
-    const next = pickLead(landed), week = state.week;
-    for (const e of landed) covered.set(e.staffId, { week, program: e.program, card: e === next?.lead });
-    if (next) {
-      send('hitl:trainingCard', { phase: 'due', ids: [next.lead.staffId] });
-      const senior = state.staff.filter((p) => p.seniority === 'senior').map((p) => p.id);
-      waiting.push({ ...next, t: 0, firstSenior: next.lead.promoted === 'senior' && senior.every((id) => id === next.lead.staffId) });
+    const week = state.week, senior = state.staff.filter((p) => p.seniority === 'senior').map((p) => p.id);
+    const back = pickLeads(landed)
+      .map((c) => ({ ...c, t: 0, firstSenior: c.lead.promoted === 'senior' && senior.every((id) => id === c.lead.staffId) }))
+      .filter((c) => news(c.lead) || !tooSoon() || sizeOf(c) === 'full');
+    // A workshop's numbers always show, however recent the last card.
+    const [desk] = pickLeads(landed, { desk: true }).map((c) => ({ ...c, t: 0, desk: true }));
+    for (const e of landed) {
+      // A legend made at a desk is still celebrated: their card is a small one.
+      if (back.length || e.program === 'workshop') covered.set(e.staffId, { week, program: e.program, card: back.some((c) => c.lead === e) || (e === desk?.lead && !e.legend) });
+      else covered.delete(e.staffId);
     }
-    // A workshop shows its gain over their head, as any skill gained does; the rest of theirs is part of it.
-    return (events ?? []).filter((e) => !COVERED.has(e.type) || covered.get(e.staffId)?.week !== week || (e.type === 'skillTrained' && covered.get(e.staffId).program === 'workshop'));
+    const cards = desk ? [...back, desk] : back;
+    if (cards.length) {
+      send('hitl:trainingCard', { phase: 'due', ids: cards.map((c) => c.lead.staffId) });
+      waiting.push(...cards);
+      // They are still on their way to somewhere they can be seen: the bigger news goes first.
+      if (run?.phase === 'gather' && !mustSee(run.lead) && back.some((c) => mustSee(c.lead))) putBack(run);
+    }
+    // Anyone beside another's workshop card shows their own gain over their head, as any skill gained does.
+    const over = (e) => { const c = covered.get(e.staffId); return e.type === 'skillTrained' && c.program === 'workshop' && e.staffId !== desk?.lead.staffId; };
+    return (events ?? []).filter((e) => !COVERED.has(e.type) || covered.get(e.staffId)?.week !== week || over(e));
   }
+  const tooSoon = () => !!run || waiting.length > 0 || sinceCard < CARD_GAP_S;
+  const sizeOf = (w) => sceneSize(w.lead, {
+    sinceStaged: sinceStaged(), speed, camera: !!askSwoop('training', { plan: true }), films: swoopsOn(), afterFilm: !!askSwoop('filmed'), firstSenior: w.firstSenior,
+  });
+  const atDesk = (p) => (p.training?.program === 'workshop' && p.mood !== 'away')
+    || (run?.desk && run.r.id === p.id) || waiting.some((w) => w.desk && w.lead.staffId === p.id);
+  const keeps = (p) => atDesk(p) || waiting.some((w) => w.lead.staffId === p.id);
   function covers(id, week) { const c = covered.get(id); return !!c?.card && c.week === week; }
 
   // Open floor near them that the camera sees them on, with room for a colleague either side.
@@ -195,25 +290,69 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     const x = p.x - lens.x, z = p.z - lens.z, deep = -(x * d[0] + z * d[1]);
     return deep > 0 && deep < PUSH.from + 0.3 + BEHIND_M && Math.abs(x * rt[0] + z * rt[1]) < 0.3 + WIDE * deep;
   }
-  // Someone about to walk into the picture waits outside it. Someone already in it walks on out, but
-  // not across the front.
+  // How far `p` is from the middle of the strip between the overhead camera and a person waving goodbye.
+  // Infinity outside the strip.
+  function offWave(g, p) {
+    const yaw = getYaw(), x = p.x - g.r.pos.x, z = p.z - g.r.pos.z, along = x * sin(yaw) + z * cos(yaw);
+    const side = Math.abs(x * cos(yaw) - z * sin(yaw));
+    return along > 0.2 && along < WAVE_FRONT_M && side < WAVE_SIDE_M ? side : Infinity;
+  }
+  const crowdsWave = (g, p) => hypot(p.x - g.r.pos.x, p.z - g.r.pos.z) < WAVE_ROOM_M;
+  // Whether a step from `from` to `to` has to wait for a goodbye. Someone who already hides them, or
+  // stands against them, walks on: stopping there would be worse.
+  function crossesWave(g, from, to) {
+    const now = offWave(g, from);
+    if (now < WAVE_EDGE_M || crowdsWave(g, from)) return false;
+    return crowdsWave(g, to) || offWave(g, to) < now;
+  }
+  // Someone about to walk into the picture, or in front of a goodbye, waits outside it. Someone already
+  // in it walks on out, but not across the front.
   function keepsOut(r) {
-    if (run?.size !== 'full' || !run.lens || r === run.r || run.mates.includes(r) || !r.path.length) return false;
+    if (!r.path.length || (!goers.size && run?.size !== 'full')) return false;
     const next = r.path[0], d = hypot(next.x - r.pos.x, next.z - r.pos.z) || 1, k = Math.min(1, 0.5 / d);
     const to = { x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k };
+    for (const g of goers.values()) if (g.r !== r && g.phase !== 'walk' && crossesWave(g, r.pos, to)) return true;
+    if (run?.size !== 'full' || !run.lens || r === run.r || run.mates.includes(r)) return false;
     if (inShot(to, run) && !inShot(r.pos, run)) return true;
     const now = offLine(r.pos, run.lens, run.spot), then = offLine(to, run.lens, run.spot);
     return now > ASIDE_M * 0.7 && then < ASIDE_M && then < now;
   }
+  // Whether someone holds their tongue: a small card is up beside them, and a bubble would cover it.
+  const hushes = (r) => run?.size === 'medium' && hypot(r.pos.x - run.r.pos.x, r.pos.z - run.r.pos.z) < HUSH_M;
   // On a phone held upright the card is below them, not beside them.
   const aside = () => (aspect() < 1 ? 0 : ASIDE);
 
+  // Up from the desk to open floor where the camera sees all of them, clear of colleagues. With no such
+  // place they cheer where they are, someone in a chair turned as far as it goes. Whoever reads standing
+  // up already has a spot of their own.
+  function beginAtDesk(w, r) {
+    if (r.path.length && w.t < GATHER_S) return false;
+    const seated = r.char.seated, spot = r.char.anim === 'studyup' ? null : standNear(r), sat = seated && !spot, limit = sat ? SWIVEL : Math.PI;
+    const s = { ...w, r, since: w.t, t: 0, waited: 0, phase: 'gather', size: 'medium', mates: [], p: null, sat, yaw: r.yaw };
+    const temp = r.temp = { anim: sat ? 'study' : r.char.anim === 'studyup' ? 'studyup' : 'idle', t: 1e6, moment: 'training', stage: { beat: 'gather', role: 'student' } };
+    if (spot) {
+      temp.goal = { x: spot.x, z: spot.z, yaw: getYaw() };
+      temp.tick = () => { temp.goal.yaw = getYaw(); return false; };
+      walkTo(r, temp.goal);
+    } else {
+      temp.keepPos = true;
+      temp.tick = (o, dt) => {
+        const off = Math.max(-limit, Math.min(limit, atan2(sin(getYaw() - s.yaw), cos(getYaw() - s.yaw)))), d = s.yaw + off - o.yaw;
+        if (s.cheered || !sat) o.yaw += atan2(sin(d), cos(d)) * (1 - Math.exp(-dt * 9));
+        return false;
+      };
+    }
+    run = s;
+    sound(s, 'greeting');
+    return true;
+  }
   function begin(w, r) {
-    const camera = !!askSwoop('training', { plan: true });
-    const size = sceneSize(w.lead, { sinceStaged: sinceStaged(), speed, camera, films: swoopsOn(), firstSenior: w.firstSenior });
+    if (w.desk) return beginAtDesk(w, r);
+    const size = sizeOf(w);
     if (size === 'wait' && w.t < LAST_CALL_S) return false;
+    if (size === 'medium' && !news(w.lead) && !w.cut && sinceCard < CARD_GAP_S) return false;
     const spot = size === 'full' ? pickSpot(r) : null;
-    asked = { camera, size, spot: !!spot };
+    asked = { camera: !!askSwoop('training', { plan: true }), size, spot: !!spot };
     const s = { ...w, r, since: w.t, t: 0, waited: 0, phase: 'gather', size: spot ? 'full' : 'medium', mates: [] };
     s.spot = spot ?? { ...near(r), yaw: getYaw() };
     if (!props.has(r.id)) enters(r);
@@ -282,9 +421,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     for (const m of recs.values()) if (m.char.emote) m.char.setEmote(null);
     once(s, 'start', 0, () => {
       beat(s, 'reveal');
-      placeBag(s.p, s.spot, s.spot.yaw);
+      setDown(s.p, s.spot, s.spot.yaw, () => { if (!s.did_card) r.temp.anim = 'wave'; });
       s.key = spotlights?.begin('training', () => finish(s, true), b.end) ?? null;
-      r.temp.anim = 'wave';
       face('delighted');
     });
     once(s, 'card', b.card, () => { opened(s); r.temp.anim = 'idle'; face('ok'); });
@@ -308,16 +446,22 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
   function small(s) {
     const { r, lead: e } = s, M = MEDIUM, up = e.stats.some((x) => x.to > x.from);
-    once(s, 'open', M.open, () => { beat(s, 'small'); placeBag(s.p, r.pos, s.spot.yaw); opened(s); r.temp.anim = 'wave'; r.char.express('delighted', { hold: 4 }); });
-    once(s, 'stats', M.stats, () => { card(s, 'stat', { all: true }); r.temp.anim = 'growthpump'; });
+    once(s, 'open', M.open, () => {
+      beat(s, 'small');
+      opened(s);
+      r.char.express('delighted', { hold: 4 });
+      if (!s.desk) setDown(s.p, r.pos, s.spot.yaw, () => { r.temp.anim = 'wave'; });
+    });
+    once(s, 'stats', M.stats, () => { card(s, 'stat', { all: true }); s.cheered = true; r.temp.anim = s.sat ? 'growthpumpsit' : 'growthpump'; if (s.desk) { burst(r); r.char.setEmote('sparkle'); r.emoteT = M.close - M.stats; } });
     once(s, 'land', M.stats + 0.25, () => sound(s, up ? 'biggest' : 'zero'));
     if (e.breakthrough || e.idea) once(s, 'extra', M.extra, () => reveal(s));
-    once(s, 'means', M.means, () => { card(s, 'means'); sound(s, 'chord'); r.temp.anim = 'idle'; });
+    if (s.others.length || s.more) once(s, 'others', M.others, () => card(s, 'others'));
+    once(s, 'means', M.means, () => { card(s, 'means'); sound(s, 'chord'); if (!s.desk) r.temp.anim = 'idle'; });
     if (s.t >= M.close) { card(s, 'close'); finish(s); }
   }
   // The cap goes up and comes down where it belongs, a little crooked.
   function tossCap(s, dt) {
-    if (s.toss == null || !s.p.cap) return;
+    if (s.toss == null || !s.p?.cap) return;
     s.toss += dt;
     const { cap } = s.p, y = TOSS_V * s.toss - (TOSS_G * s.toss * s.toss) / 2, down = s.toss > 0.1 && y <= 0;
     cap.position.y = cap.rest + Math.max(0, y);
@@ -334,11 +478,13 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       card(s, 'skip');
       if (!s.did_means) sound(s, 'chord');
     }
-    if (s.p.cap) { s.p.cap.position.y = s.p.cap.rest; }
-    if (s.p.bag.parent === parent) pickUp(s.p);
+    if (s.p?.cap) { s.p.cap.position.y = s.p.cap.rest; }
     momentCam?.release('training');
     spotlights?.end(s.key);
-    for (const m of [s.r, ...s.mates]) if (m.temp?.moment === 'training') { m.temp = null; if (m.goal) walkTo(m, m.goal); }
+    const down = s.p?.bag.parent === parent, bends = down && !cut && s.r.temp?.moment === 'training';
+    release(bends ? s.mates : [s.r, ...s.mates]);
+    if (bends) lift(s.p, () => release([s.r]));
+    else if (down) pickUp(s.p);
     if (s.size === 'full') askSwoop('training', { ended: true });
   }
   function filmed(skipped) { if (run?.size === 'full' && skipped) finish(run, true); }
@@ -348,11 +494,11 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   // was time to read it.
   const filming = () => !!askSwoop('filming');
   const unread = (s) => !s.did_means || s.t < MEDIUM.means + READ_S;
-  const again = (s) => waiting.unshift({ lead: s.lead, others: s.others, more: s.more, firstSenior: s.firstSenior, t: s.since });
+  const again = (s) => waiting.unshift({ lead: s.lead, others: s.others, more: s.more, firstSenior: s.firstSenior, desk: s.desk, t: s.since, cut: s.cut || !!(s.did_open || s.did_card) });
   function putBack(s) {
     run = null;
     if (s.did_open) card(s, 'close');
-    if (s.p.bag.parent === parent) pickUp(s.p);
+    if (s.p?.bag.parent === parent) pickUp(s.p);
     momentCam?.release('training');
     release([s.r, ...s.mates]);
     if (unread(s)) again(s);
@@ -373,6 +519,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
         // The player may have opened something while they walked over.
         if (late || !camera(s)) { s.size = 'medium'; s.mates = release(s.mates); momentCam?.release('training'); }
       }
+      // A line somebody beside them is in the middle of is heard out first.
+      if (s.size === 'medium' && s.waited < HUSH_S && [...recs.values()].some((o) => !o.hidden && hushes(o) && speaking(o))) return;
       s.phase = 'scene';
       s.t = 0;
     } else s.t += dt;
@@ -385,18 +533,20 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
 
   function update(dt) {
+    for (const p of props.values()) { slideBag(p, dt); stepBend(p, dt); }
     for (const g of [...goers.values()]) stepGoer(g, dt);
     for (const q of [...turning.values()]) stepTurn(q, dt);
     if (run) step(run, dt);
+    sinceCard += dt;
     for (const w of waiting) w.t += dt;
     if (!run && waiting.length && !filming()) {
-      const w = waiting[0], r = recs.get(w.lead.staffId);
-      // They left the company while they waited: whoever came back with them still gets the card.
-      if (!r) { const [lead, ...others] = w.others; waiting.shift(); if (lead) unseen({ ...w, lead, others }); }
-      // Their walk in from the door starts this frame or the next. Someone back at work from home is never seen.
-      else if (r.hidden) { if (w.t > 1 && !turning.has(r.id)) { waiting.shift(); unseen(w); } }
-      else if (!r.temp && begin(w, r)) waiting.shift();
+      const next = waiting.reduce((a, b) => (news(b.lead) > news(a.lead) ? b : a));
+      // A workshop's card needn't wait for the rest, except for big news about to walk in.
+      const desk = mustSee(next.lead) && next.t < COMING_S ? null : waiting.find((w) => w.desk);
+      for (const w of new Set([next, desk])) if (w && show(w)) { waiting.splice(waiting.indexOf(w), 1); break; }
     }
+    for (const r of recs.values()) study(r, dt);
+    for (const [id, b] of books) if (recs.get(id) !== b.r) books.delete(id);
     // Home again: the bag goes under the desk and the cap comes off.
     for (const p of props.values()) {
       const { r } = p, busy = run?.r === r || goers.has(r.id) || turning.has(r.id);
@@ -404,6 +554,28 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       if (r.hidden || busy || r.temp || r.path.length || r.mode !== 'placed') continue;
       if (hypot(r.pos.x - (r.goal?.x ?? r.pos.x), r.pos.z - (r.goal?.z ?? r.pos.z)) < 0.3) takeProps(r);
     }
+  }
+  // Whether this landing is on show now, or never will be.
+  function show(w) {
+    const r = recs.get(w.lead.staffId);
+    // They left the company while they waited: whoever came back with them still gets the card.
+    if (!r) { const [lead, ...others] = w.others; if (lead) unseen({ ...w, lead, others }); return true; }
+    // Their walk in from the door starts this frame or the next. Someone back at work from home is never seen.
+    if (r.hidden) { if (w.t <= 1 || turning.has(r.id)) return false; unseen(w); return true; }
+    return !r.temp && begin(w, r);
+  }
+  // Someone at a workshop: the book while they read, and the mark whenever nothing else is over their head.
+  function study(r, dt) {
+    const p = r.staff, on = p?.training?.program === 'workshop' && p.mood !== 'away' && !r.hidden && !speaking(r) && run?.size !== 'full';
+    if (on && !r.char.emote) r.char.setEmote('study');
+    else if (!on && r.char.emote === 'study') r.char.setEmote(null);
+    const up = r.char.anim === 'studyup', reads = (up || r.char.anim === 'study') && !r.hidden && !r.path.length;
+    let b = books.get(r.id);
+    if (b && (!reads || b.up !== up)) { b.book.removeFromParent(); books.delete(r.id); b = null; }
+    if (!reads) return;
+    if (!b) { books.set(r.id, b = { r, book: openBook({ standing: up }), up, t: 0 }); r.char.root.add(b.book); }
+    b.t += dt;
+    turnPages(b.book, b.t);
   }
   // Nobody to stage: the card alone, at its small size.
   function unseen(w) {
@@ -425,18 +597,25 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       if (s.size === 'full') askSwoop('training', { ended: true });
       if (moved && !(s.size === 'full' && s.phase === 'scene') && unread(s)) again(s);
     }
+    if (!moved) sinceCard = Infinity;
     goers.clear();
     turning.clear();
     for (const p of [...props.values()]) takeProps(p.r);
+    for (const b of books.values()) b.book.removeFromParent();
+    books.clear();
   }
 
   return {
-    leaving, turnBack, enters, keepsOut, land, covers, filmed, update, reset,
+    leaving, turnBack, enters, keepsOut, hushes, land, covers, atDesk, keeps, filmed, update, reset,
     setSpeed(k) { speed = k; },
+    // Once everyone is in this frame's pose.
+    posed() { for (const p of props.values()) keepAboveFloor(p); },
     // Checks: what is playing, at what size and how far in.
     get debug() { return run ? { id: run.r.id, size: run.size, phase: run.phase, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates].map((m) => m.id) } : null; },
     // Checks: someone's bag while it stands on the floor beside them, or null.
     bagDown(id) { const b = props.get(id)?.bag; return b?.parent === parent ? b : null; },
+    // Checks: someone's bag, in the hand or on the floor.
+    bagOf(id) { return props.get(id)?.bag ?? null; },
     get asked() { return asked; },
     get waiting() { return waiting.length; },
   };

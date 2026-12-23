@@ -21,6 +21,8 @@
 //   decision   a real decision card fits, and its last choice can be reached and tapped
 //   toasts     phones show at most two toasts and they don't block taps
 //   skip       a spotlight moment (the Waffle Party) shows its caption and a Skip a tap ends it with
+//   nextskip   in the new interface, a filmed scene's Skip is on screen, under nothing and pressable, at
+//              phone sizes and (on desktop) 1920x1080, 1280x800 and 1024x640, with and without a drawer
 //   placement  Office, Place, then furniture goes down: a mouse click; on touch, tap to aim, Rotate,
 //              pan, then Place (the ghost must stay put and turn)
 //   taps       a plain tap on a person opens them; two fingers resting on a person pop no long-press tip
@@ -29,6 +31,9 @@
 //              are uncovered, and nothing on the card is cut off (a default run adds iphone-se-land)
 //   saves      the title and Save files with six companies: no key loses an edge, lip or focus ring to
 //              the list around it (a default run adds iphone-se-land)
+//   score      the end-of-run screen with six ending lines: its buttons stay whole, "More below" shows
+//              while the card has more under it, and the last line clears the buttons (a default run adds
+//              iphone-se-land)
 //   yak        Yak expands (by its caret) with its header controls inside it and without covering the
 //              HUD, collapses, and its maximized view opens and closes without leaving anything over
 //              the game
@@ -108,7 +113,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit', 'next', 'founding', 'saves'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'fit', 'next', 'founding', 'saves', 'score'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -181,7 +186,22 @@ const launch = async (w) => {
 
 const results = [];
 const wait = (page, ms) => page.waitForTimeout(ms);
-const PEOPLE_MS = 60000; // how long the skip case gives the renderer to put people in the office
+const PEOPLE_MS = 60000; // how long the renderer gets to put people in the office
+
+// The renderer puts people in the office once its models have loaded, which on a busy machine is well after
+// the game is ready. Until then nobody can be tapped and an event about a person is ignored. Every case that
+// touches a person or an item in the scene waits here first; resolves to the failure to report, or null.
+const awaitPeople = (page, what) => page.waitForFunction(() => {
+  const H = window.__HITL;
+  const p = H.state.staff.find((x) => x.mood !== 'away') ?? H.state.staff[0];
+  return !!H.controls.renderer?.walkOf(p.id);
+}, null, { timeout: PEOPLE_MS }).then(() => null, () => `nobody was in the office after ${PEOPLE_MS / 1000} s, so ${what} wasn't checked (did the models load?)`);
+
+// What a finger at a point would land on: the canvas, or whatever part of the interface is over it.
+const under = (page, { x, y }) => page.evaluate(([px, py]) => {
+  const e = document.elementFromPoint(px, py);
+  return e ? `${e.tagName.toLowerCase()}${typeof e.className === 'string' && e.className ? `.${e.className.trim().split(/\s+/).join('.')}` : ''}` : 'nothing';
+}, [x, y]);
 
 // A game that doesn't come up (a loaded CI machine) gets one more try; after that the check
 // reports it instead of crashing on a missing window.__HITL.
@@ -231,9 +251,13 @@ const stepWeek = (page) => page.evaluate(() => {
   for (let c = 0; c < 4 && h.state.pendingDecision; c++) h.dispatch({ type: 'resolveDecision', choice: c });
   h.tickN(1);
 });
+// A question put to the player in Yak opens the chat over the whole screen of a phone; this puts it away.
+const closeChat = (page) => page.evaluate(() => document.querySelector('.hitl .chat.max .ymax')?.click());
+
 // Closes every card on screen (announcements, modals, decisions) by pressing its buttons; returns
 // the class names of any still showing after a few rounds.
 async function clearCards(page) {
+  await closeChat(page);
   for (let i = 0; i < 12; i++) {
     const open = await page.evaluate(() => {
       const h = window.__HITL;
@@ -596,6 +620,44 @@ const CHECKS = {
     return { fails };
   },
 
+  // The end of a run with six ending lines: the buttons stay whole and uncovered, a card that scrolls says
+  // there is more below until the bottom, and the last line clears the buttons there.
+  async score({ page, shot }) {
+    const fails = [];
+    await page.evaluate(() => {
+      window.__HITL.setSpeed(0);
+      window.__HITL.state.gameOver = { won: true, reason: 'anniversary', score: 123456, epilogue: [1, 2, 3, 4, 5, 6].map((i) => `Ending line ${i}: the company went on in a way nobody had planned for, and the server stayed up.`) };
+    });
+    await page.locator('.go-card').waitFor({ timeout: 10000 });
+    await wait(page, 1000);
+    const look = () => page.evaluate(() => {
+      const card = document.querySelector('.go-card');
+      const foot = card.querySelector('.go-foot');
+      const out = [];
+      for (const b of foot.querySelectorAll('.btn')) {
+        const r = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight) out.push(`${b.textContent.trim()} is off screen`);
+        else if (!b.contains(hit)) out.push(`${b.textContent.trim()} is covered`);
+      }
+      const mark = card.querySelector('.more-below');
+      const last = [...card.querySelectorAll('.epi')].at(-1).getBoundingClientRect();
+      return { out, left: card.scrollHeight - card.clientHeight - card.scrollTop, mark: getComputedStyle(mark).visibility === 'visible', clear: last.bottom <= foot.getBoundingClientRect().top + 1 };
+    });
+    const first = await look();
+    fails.push(...first.out);
+    if (first.mark !== first.left > 8) fails.push(first.mark ? '"More below" shows with nothing below' : 'the card scrolls and nothing says so');
+    await shot('score');
+    await page.evaluate(() => { const c = document.querySelector('.go-card'); c.scrollTop = c.scrollHeight; });
+    await wait(page, 400);
+    const end = await look();
+    fails.push(...end.out);
+    if (end.mark) fails.push('"More below" still shows at the bottom');
+    if (first.left > 8 && !end.clear) fails.push('the last ending line stays under the buttons');
+    await shot('score-end');
+    return { fails };
+  },
+
   // The title and its save files with every slot taken, long names, a finished company and one from another
   // build: no key loses an edge, its lip or its focus ring to the list around it.
   async saves({ page, tap, shot }) {
@@ -782,13 +844,154 @@ const CHECKS = {
     return { fails, note: `most at once: ${most}` };
   },
 
+  // The new interface (?ui=next) during a launch, an outage and a training scene: Skip is on the screen,
+  // nothing lies over it, it covers no warning, and pressing it ends the scene, with and without a drawer.
+  async nextskip({ page, tap, touchy, vp, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    url.searchParams.set('mock', 'incident');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const H = window.__HITL;
+      if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 });
+    });
+    const sizes = touchy ? [{ width: 390, height: 844 }, { width: 844, height: 390 }]
+      : [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1024, height: 640 }];
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      // The outage card's own buttons, without scrolling it, on a card as tall as a real outage makes it.
+      await page.evaluate(() => {
+        const H = window.__HITL, o = H.state.outage;
+        if (!o) return;
+        o.cause = 'A burst pipe over the server cupboard took the database with it, and the backup had not run since the spring';
+        o.responderIds = H.state.staff.slice(0, 4).map((p) => p.id);
+      });
+      await page.keyboard.press('Escape');
+      await wait(page, 400);
+      await wait(page, 400);
+      const card = await page.evaluate(() => {
+        const all = [...document.querySelectorAll('.inccard .incfoot button')].filter((b) => b.getBoundingClientRect().width > 0);
+        const lost = all.filter((b) => {
+          const r = b.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !hit || !b.contains(hit);
+        }).map((b) => b.textContent.trim());
+        return { found: all.length, lost };
+      });
+      if (card.found < 2 || card.lost.length) fails.push(`${size.width}x${size.height} outage card: ${card.found} buttons, out of reach without scrolling: ${card.lost.join(', ') || 'none'}`);
+      for (const drawer of [false, true]) {
+        await page.evaluate((open) => { if (open) window.__HITL_UI.openStaff(window.__HITL.state.staff[0].id); else window.__HITL_UI.closeAll?.(); }, drawer);
+        if (!drawer) await page.keyboard.press('Escape');
+        for (const kind of ['launch', 'outage', 'training']) {
+          const where = `${size.width}x${size.height} ${kind}${drawer ? ' with the drawer' : ''}`;
+          await page.evaluate((k) => {
+            const r = window.__HITL.controls.renderer;
+            const spot = { kind: k, key: `check-${k}-${Math.random()}`, caption: 'A scene is playing, with a line long enough to wrap', holds: false };
+            window.__spot = spot;
+            r.spotlight = () => window.__spot;
+            r.endSpotlight = () => { window.__spot = null; dispatchEvent(new CustomEvent('hitl:spotlight')); };
+            dispatchEvent(new CustomEvent('hitl:spotlight'));
+          }, kind);
+          await wait(page, 700);
+          const bad = await page.evaluate(() => {
+            const b = document.querySelector('.moment-cap.spot.show .mcap-skip');
+            if (!b) return 'no Skip';
+            const r = b.getBoundingClientRect();
+            if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return 'Skip is off the screen';
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            if (!hit || !b.contains(hit)) return `Skip is under .${String(hit?.className).split(' ')[0]}`;
+            const cap = b.closest('.moment-cap').getBoundingClientRect();
+            for (const sel of ['.inccard', '.nx-needs', '.nx-redline']) {
+              const w = document.querySelector(sel);
+              const q = w && getComputedStyle(w).display !== 'none' && !w.hidden ? w.getBoundingClientRect() : null;
+              if (q?.width && cap.left < q.right && cap.right > q.left && cap.top < q.bottom && cap.bottom > q.top) return `the caption covers ${sel}`;
+            }
+            return '';
+          });
+          if (bad) { fails.push(`${where}: ${bad}`); await shot(`nextskip-${size.width}-${kind}-${drawer ? 'drawer' : 'bare'}`); continue; }
+          if (kind === 'outage') await shot(`nextskip-${size.width}-${drawer ? 'drawer' : 'bare'}`);
+          try { await tap(page.locator('.moment-cap .mcap-skip')); } catch { fails.push(`${where}: Skip cannot be pressed`); continue; }
+          await wait(page, 200);
+          if (await page.evaluate(() => !!window.__spot)) fails.push(`${where}: pressing Skip did not end the scene`);
+        }
+      }
+    }
+    // With a question up, the caption stands aside and keeps its place. The question is a real one, held long
+    // enough for the screen to measure itself while it is up: a phone's menu is hidden under it.
+    const menuUp = () => page.evaluate(() => document.querySelector('.hitl.nxt').style.getPropertyValue('--nx-menu-up'));
+    const before = await menuUp();
+    await page.evaluate(() => {
+      const H = window.__HITL;
+      window.__spot = { kind: 'visitor', key: 'check-asking', caption: 'Someone is at the door', holds: false };
+      H.controls.renderer.spotlight = () => window.__spot;
+      dispatchEvent(new CustomEvent('hitl:spotlight'));
+      H.state.pendingDecision = { eventId: 'senior_grumble', title: 'A senior engineer has concerns', text: 'Is my job just reviewing robot PRs now?',
+        subjectId: null, choices: [{ label: 'Give them a hard problem', hint: 'Meaning up' }, { label: 'Ignore it', hint: 'Meaning down' }] };
+    });
+    await wait(page, 700);
+    const hidden = await page.evaluate(() => getComputedStyle(document.querySelector('.moment-cap')).visibility === 'hidden');
+    if (!hidden) fails.push('the scene caption lies over a question');
+    const during = await menuUp();
+    if (during !== before) fails.push(`the caption's place moved from ${before} to ${during} under a question, so Skip comes back off the screen`);
+    await page.evaluate(() => { window.__HITL.state.pendingDecision = null; });
+    await wait(page, 400);
+    // A small question in the chat, with a scene playing and a product down: its replies and what happens
+    // unanswered can be seen, the caption lies over none of it, and the red warning stays in sight.
+    const asks = touchy ? [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 667, height: 375 }, { width: 768, height: 1024 }]
+      : [{ width: 1920, height: 1080 }, { width: 1024, height: 640 }];
+    await page.evaluate(async () => {
+      document.querySelector('.panel-wrap .panel-head button')?.click();
+      const { EVENTS } = await import('/src/data/events.js');
+      // As long as a real one gets: three replies and the longest words that come with them.
+      const ev = Object.values(EVENTS).filter((e) => e.choices?.length === 3).sort((a, b) => b.text.length - a.text.length)[0];
+      const H = window.__HITL;
+      (H.state.chatLog ??= []).push({ id: 'msg-check', channel: 'general', from: '@officebot', text: `${ev.title}: ${ev.text}`, week: H.state.week });
+      H.state.chatPrompts = [{ id: 'cp-check', chatId: 'msg-check', kind: ev.id, size: 'small', channel: 'general',week: H.state.week, expiresWeek: H.state.week + 4, shownWeek: null, resolved: null,
+        subjectId: H.state.staff[0].id, options: ev.choices.map((c) => ({ label: c.label, hint: c.hint, available: true, reason: null })) }];
+    });
+    for (const size of asks) {
+      await page.setViewportSize(size);
+      await wait(page, 900);
+      const bad = await page.evaluate(() => {
+        const out = [];
+        const on = (el) => {
+          const r = el?.getBoundingClientRect();
+          if (!r?.width || r.top < 0 || r.bottom > innerHeight) return false;
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !!hit && el.contains(hit);
+        };
+        const box = document.querySelector('.nx-small:not([hidden])');
+        if (!box) return ['no small question'];
+        for (const b of box.querySelectorAll('.nx-reply .nx-btn')) if (!on(b)) out.push(`reply "${b.textContent}" cannot be seen`);
+        if (!on(box.querySelector('.nx-if'))) out.push('the line saying what happens unanswered cannot be seen');
+        // The red line takes no taps, so it is given them while it is looked for.
+        const line = document.querySelector('.nx-redline');
+        if (line) line.style.pointerEvents = 'auto';
+        if (![...document.querySelectorAll('.nx-redline, .nx-needs > :first-child')].some(on)) out.push('the red warning is hidden');
+        if (line) line.style.pointerEvents = '';
+        const cap = document.querySelector('.moment-cap.show');
+        if (cap && getComputedStyle(cap).visibility !== 'hidden') {
+          const a = cap.getBoundingClientRect(), q = box.getBoundingClientRect();
+          if (a.left < q.right && a.right > q.left && a.top < q.bottom && a.bottom > q.top) out.push('the scene caption lies over the question');
+        }
+        return out;
+      });
+      if (bad.length) fails.push(`${size.width}x${size.height} small question: ${bad.join(', ')}`);
+      await shot(`nextskip-ask-${size.width}`);
+    }
+    await page.setViewportSize(vp);
+    return { fails };
+  },
+
   async skip({ page, tap, shot }) {
     const fails = [];
     await clearDecisions(page);
-    // The renderer puts people in the office once its models have loaded, which on a busy machine is well
-    // after the game is ready. Until then it ignores an event about a person.
-    const inOffice = await page.waitForFunction(() => { const H = window.__HITL; const p = H.state.staff.find((x) => x.mood !== 'away') ?? H.state.staff[0]; return !!H.controls.renderer?.walkOf(p.id); }, null, { timeout: PEOPLE_MS }).then(() => true, () => false);
-    if (!inOffice) return { fails: [`nobody was in the office after ${PEOPLE_MS / 1000} s, so the spotlight wasn't checked (did the models load?)`] };
+    const empty = await awaitPeople(page, 'the spotlight');
+    if (empty) return { fails: [empty] };
     await page.evaluate(() => { const H = window.__HITL; H.setSpeed(1); const p = H.state.staff.find((x) => x.mood !== 'away') ?? H.state.staff[0]; H.emit([{ type: 'incentive', staffId: p.id, reward: 'waffle_party' }]); });
     await wait(page, 1200);
     await page.evaluate(() => [...document.querySelectorAll('.announce-back button')].find((b) => b.textContent.trim() === 'Onward')?.click());
@@ -832,6 +1035,8 @@ const CHECKS = {
 
   async placement({ page, tap, touch, touchy, vp, shot }) {
     const fails = [];
+    const empty = await awaitPeople(page, 'placement');
+    if (empty) return { fails: [empty] };
     await clearDecisions(page); await wait(page, 300);
     try { await tap(page.locator('.mbtn[data-menu="office"]')); } catch { return { fails: ['Office menu not tappable'] }; }
     await wait(page, 600);
@@ -855,6 +1060,8 @@ const CHECKS = {
 
   async taps({ page, touch, vp, shot }) {
     const fails = [];
+    const empty = await awaitPeople(page, 'the tap');
+    if (empty) return { fails: [empty] };
     await page.evaluate(() => { window.__HITL.setSpeed(0); window.__clicks = 0; addEventListener('hitl:characterClick', () => window.__clicks++); });
     await wait(page, 400);
     const find = () => page.evaluate(({ w, h }) => { const r = window.__HITL.controls.renderer; for (let y = h * 0.3; y < h * 0.85; y += 6) for (let x = w * 0.1; x < w * 0.9; x += 6) { const p = r.pick(x, y); if (p?.kind === 'staff') return { x, y }; } return null; }, { w: vp.width, h: vp.height });
@@ -873,7 +1080,7 @@ const CHECKS = {
     await page.touchscreen.tap(who.x, who.y); await wait(page, 700);
     const opened = await page.evaluate(() => window.__clicks > 0 && [...document.querySelectorAll('.stafftable, .detail')].some((e) => e.getBoundingClientRect().width));
     await shot('tap-person');
-    if (!opened) fails.push('a tap on a person did not open them');
+    if (!opened) fails.push(`a tap on a person did not open them (under the finger: ${await under(page, who)}; clicks heard: ${await page.evaluate(() => window.__clicks)})`);
     await page.keyboard.press('Escape'); await wait(page, 300);
     return { fails };
   },
@@ -980,9 +1187,9 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-if (checks.includes('fit') && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c: 'fit' });
+for (const c of ['fit', 'nextskip']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
-for (const c of ['founding', 'saves']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
+for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);
 let next = 0, printed = 0;
 const flush = () => { while (printed < work.length && done[printed]) { for (const l of lines[printed]) console.log(l); printed++; } };

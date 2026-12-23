@@ -87,6 +87,8 @@ export function createQuestion({ root, choose, onPreview }) {
       h('span'), ...heads.map(([, name]) => h('span.nx-head', { text: name })),
       h('span', { text: 'You have now' }), ...heads.map(([key]) => h('span.nx-fig', { text: fmt(key, now[key]) })),
       label, ...heads.map(([key]) => (cells.next[key] = h('b.nx-fig'))));
+    // The mark says which choices they are, so a card where every choice is one says nothing.
+    const marking = big && d.choices.some((c) => c.agree) && !d.choices.every((c) => c.agree);
     buttons = d.choices.map((c, i) => {
       const v = views[i];
       const off = c.available === false;
@@ -98,6 +100,7 @@ export function createQuestion({ root, choose, onPreview }) {
       const share = same ? `${touches}, ${shortAmount({ ...v.cells.strain, amount: shares[0] })} each` : touches;
       const sub = (big ? [share] : [share, ...v.notes]).filter(Boolean).join(' · ');
       const words = h('span.nx-what', null, h('b', { text: c.label }),
+        marking && c.agree ? h('span.nx-changes', { text: 'Changes the company' }) : null,
         // The hint says in words what the figures cannot, so it is always on the row.
         off && c.reason ? h('span.nx-sub', { text: c.reason }) : null,
         c.hint ? h('span.nx-sub.nx-hint', { text: c.hint }) : null,

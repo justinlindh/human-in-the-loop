@@ -1,11 +1,16 @@
 // The line for GitHub's runners (scripts/remote-balance.mjs takes a turn before it starts a run). Runs
 // play side by side while their shards add up to SLOTS at most, which leaves runners free for ci and
-// release.yml. Places are served first come, first served, and a front place goes ahead of the rest. A
-// run that does not fit is passed by smaller ones only until it has waited PASS, then nothing behind it
-// starts. A place in line is a file naming its process; a process that has gone has none.
+// release.yml. Places are served first come, first served. A run that does not fit is passed by smaller
+// ones only until it has waited PASS, then nothing behind it starts. A front place is a release: it
+// starts at once, its jobs taking GitHub's runners as they come free, and while it is held (until its
+// run ends) no other run starts. A place in line is a file naming its process; a process that has gone
+// has none.
+//
+//   node scripts/remote-queue.mjs    the runs playing now and when each expects to end
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const SLOTS = 14;
 const POLL = Number(process.env.HITL_REMOTE_QUEUE_POLL ?? 30000);
@@ -50,25 +55,69 @@ function line(dir) {
   });
 }
 
-const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
+// When a playing run expects to end (epoch ms), from its `play` jobs as `gh run view --json jobs` lists
+// them, played `width` at a time: the finished ones' mean length for each still to play. Null before any
+// has finished.
+export function expectedEnd(jobs, at = Date.now(), width = SLOTS) {
+  const play = jobs.filter((j) => j.name.startsWith('play'));
+  const done = play.filter((j) => j.status === 'completed');
+  if (!done.length) return null;
+  const mean = done.reduce((sum, j) => sum + (Date.parse(j.completedAt) - Date.parse(j.startedAt)), 0) / done.length;
+  const running = play.filter((j) => j.status === 'in_progress').map((j) => Math.max(at, Date.parse(j.startedAt) + mean));
+  const queued = play.length - done.length - running.length;
+  return Math.round(Math.max(at, ...running) + Math.ceil(queued / width) * mean);
+}
+
+// Notes a run this process is playing, for whoever wants to know how long the runners are taken.
+export function playing(run, shards, ends) {
+  const dir = queueDir();
+  mkdirSync(dir, { recursive: true });
+  const name = `playing-${process.pid}-${started(process.pid)}`;
+  writeFileSync(join(dir, `.${name}`), JSON.stringify({ run, shards, ends }));
+  renameSync(join(dir, `.${name}`), join(dir, name));
+  process.once('exit', () => rmSync(join(dir, name), { force: true }));
+}
+
+// The runs noted by processes still here.
+export function nowPlaying() {
+  let names = [];
+  try { names = readdirSync(queueDir()); } catch { return []; }
+  return names.filter((name) => /^playing-\d+-\d+$/.test(name)).flatMap((name) => {
+    const [, pid, start] = name.split('-');
+    if (started(pid) !== start) { rmSync(join(queueDir(), name), { force: true }); return []; }
+    try { return [JSON.parse(readFileSync(join(queueDir(), name), 'utf8'))]; } catch { return []; }
+  });
+}
+
+export const clock = (ms) => new Date(ms).toTimeString().slice(0, 5);
+
+const ordinal =(n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 
 // Waits until `need` shards are free and it is this place's turn, and returns the function that gives
 // the place up: call it once the new run shows on GitHub. `used` counts the shards of the unfinished
-// runs there. `front` takes the place ahead of everyone waiting; past `deadline` (epoch ms) the place
-// is given up and null returned.
-export async function takeTurn(used, need, { front = false, deadline = Infinity, log = console.log } = {}) {
+// runs there. With `min` under `need`, the place takes what is free once that is at least `min`; the
+// returned function's `shards` says how many it got. Past `deadline` (epoch ms) the place is given up
+// and null returned. A `front` place is given at once: call its function only when the run has ended.
+export async function takeTurn(used, need, { front = false, deadline = Infinity, min = Infinity, log = console.log } = {}) {
   const dir = queueDir();
   mkdirSync(dir, { recursive: true });
   const since = Date.now();
   const name = `${String(front ? 0 : since).padStart(15, '0')}-${process.pid}-${started(process.pid)}`;
   const want = Math.min(need, SLOTS);
+  const least = Math.min(min, want);
+  let hold = want;
   const write = (going) => {
-    writeFileSync(join(dir, `.${name}`), JSON.stringify({ need: want, since, going }));
+    writeFileSync(join(dir, `.${name}`), JSON.stringify({ need: hold, since, going }));
     renameSync(join(dir, `.${name}`), join(dir, name));
   };
   write(false);
   const leave = () => rmSync(join(dir, name), { force: true });
   process.once('exit', leave);
+  if (front) {
+    write(true);
+    leave.shards = want;
+    return leave;
+  }
   let said = '';
   let errors = 0;
   for (;;) {
@@ -84,18 +133,29 @@ export async function takeTurn(used, need, { front = false, deadline = Infinity,
     if (busy !== null) {
       // A place already starting holds its shards wherever it stands.
       let free = places.reduce((left, p) => left - (p.going ? p.need : 0), SLOTS - busy);
+      const release = places.some((p) => p.front);
       let held = false;
       for (const p of places.slice(0, mine)) {
         if (p.going) continue;
         if (p.need <= free) free -= p.need;
-        else if (p.front || Date.now() - p.since >= PASS) { held = true; break; }
+        else if (Date.now() - p.since >= PASS) { held = true; break; }
       }
-      if (!held && want <= free) { write(true); return leave; }
-      state += `, wants ${want} of ${SLOTS} shards, ${held ? 'held for a run ahead' : `${Math.max(0, free)} free`}`;
+      if (!release && !held && least <= free) {
+        hold = Math.min(want, free);
+        write(true);
+        leave.shards = hold;
+        if (hold < want) log(`remote-balance: ${free} of ${SLOTS} shards free, so this run takes ${hold} instead of ${want}`);
+        return leave;
+      }
+      state += `, wants ${want} of ${SLOTS} shards, ${release ? 'held while a release plays' : held ? 'held for a run ahead' : `${Math.max(0, free)} free`}`;
     }
-    if (state !== said) log(`remote-balance: waiting for a turn: ${state}`);
+    if (state !== said) log(`remote-balance: not started yet, waiting for a turn: ${state}`);
     said = state;
     if (now() >= deadline) { leave(); return null; }
     await new Promise((r) => setTimeout(r, POLL));
   }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  for (const r of nowPlaying()) console.log(`run ${r.run}, ${r.shards} shard(s), ${r.ends ? `expects to end about ${clock(r.ends)}` : 'no end expected until a shard finishes'}`);
 }

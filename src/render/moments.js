@@ -1,16 +1,22 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
+import { pathLength } from './layout.js';
+import { solidHits } from './solid-hits.js';
 import { PALETTE as P } from './palette.js';
 import { createCharacter } from './character.js';
 import { SET_LOOK } from './look.js';
 import { wardrobeEra } from './wardrobe.js';
 import { askSwoop } from './swoop.js';
-import { printerModel, visitorChairModel, QUIET_JAM_S } from './props.js';
+import { printerLeft, printerPieces, visitorChairModel, QUIET_JAM_S } from './props.js';
+import { createPrinterSmash } from './printer-smash.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { between, draw } from './rand.js';
 import { createY2kMoment } from './y2k.js';
 import { createLeaderScreen, SCREEN_W, SCREEN_H } from './leader-screen.js';
+import { createUserTest } from './user-test.js';
+import { coveredBy, createStuckScreen, STUCK_TOP } from './user-test-screen.js';
+import { createGuest, goRound, pathGap } from './guest.js';
 
 // Staff moments around staged props (#284): brief reactions by idle people to what a decision put
 // in the office. Render only; they borrow the perk visit mechanism (r.temp), so walking goes through
@@ -44,7 +50,7 @@ const IDLE_W = { idle: 4, maintenance: 1, support: 0.8, sales: 0.8, marketing: 0
 const BODY_R = 0.22;
 const HEAD_ROOM_M = 0.3;     // room off furniture and walls a stander needs for the head to lean in
 // The moments this module plays, for checks that need to know what exists (blender/checks/stage.mjs).
-const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview', 'training', 'launch'];
+const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview', 'training', 'launch', 'ending'];
 const READ_S = 2.2, SLUMP_S = 2.0;   // the letter moment: reading it, then the reaction
 const CHAIR_ROLL = 0.64;     // how far a chair rolls back when someone gets up from it
 const RIDE_BACK = 0.11;      // how far they ride back on it first: the longest legs out from under the desk, clear of the chair
@@ -85,10 +91,31 @@ const BAT_UP_S = 0.15;                     // seconds the arm takes to come up b
 const HAMMER_SHOULDER = [2.8, 0, 0.43];   // the sledgehammer's, carried the same way, its head out past the shoulder, where it still shows over a walker coming toward the camera
 const SHOULDER_UP_S = 0.3;  // seconds of walking before the hammer goes up on the shoulder, once the arm is there
 const WAVE_CLEAR = 1.1;     // and with room to stop and wave: clear of the desk's corner too
+const WAVE_WIDE = 0.6;      // and nobody this near the line from them to the camera
+const WAVE_APART = 0.8;     // or this near them at all
+const WAVE_WALK = 6;        // and no more than this many metres to walk there: about five seconds
+const CHEER_R = 0.32;      // room round someone who leans and hops as they cheer
+const WAVE_BAG = 0.33;  // the bag and the waving arm are this far to the camera's right
+const WAVE_BEND = 0.28;    // bending for the bag, their head comes this far forward
+const HEAD_R = 0.2;
+// What the camera should see of them there, as metres to the right and up: the body, the arm, the bag.
+const WAVE_POINTS = [
+  ...[0.12, 0.35, 0.6, 0.85, 1.1].flatMap((y) => [-0.15, 0, 0.15].map((a) => [a, y])),
+  [0.27, 0.7], [0.32, 0.85], [0.36, 1], [0.24, 0.12], [0.42, 0.12], [WAVE_BAG, 0.25],
+];
 const CHAIR_CLEAR = 0.65;  // metres from a desk seat a carrier keeps: the chair reaches about 0.36 from it, plus a body
 const TWIST_STEP = 0.1, END_ON_HOLD = 0.8, TWIST_EASE = 0.3;   // metres: turn samples, how far an end-on stretch reaches, and its easing
 const SETTLE_S = 0.5;        // the visitor's cast waits this long before setting off
-const SEAT_LOCAL_Z = 0.2;     // a desk seat's distance in front of the desk's centre, in the desk's frame
+// The stranger of the first user test: metres a second in, at the slowest and the fastest, and out; the
+// seconds the way in should take; the share of the way from them to the founders the camera looks at; and
+// how many seconds the card waits for the scene to start at all; the metres they keep from everybody on
+// their feet, at the least and where there is room; and how high the top of their head is in the chair.
+const GUEST = { walk: 1.4, fastest: 2.6, out: 1.7, inS: 2.2, lookAside: 0.35, startS: 1.5, apart: 0.6, wide: 0.85, crown: 1.22 };
+// The camera on the stranger and their large screen: its zoom, the metres that fit between the interface's
+// bars at that zoom, the widest it goes for more, the height it looks at, and how far under the middle of
+// what there is to see it looks, as the bar below is the taller one.
+const VIEW = { zoom: 2, fits: 3.6, widest: 1.5, y: 0.6, lift: 0.15 };
+const SEAT_LOCAL_Z = 0.2;    // a desk seat's distance in front of the desk's centre, in the desk's frame
 const BEHIND_RAD = 2.1;       // how far off a seated visitor's facing counts as behind their back
 const SEAT_BACK = 0.75;       // how far someone backs out of a desk seat before walking off
 const EXPLAIN_CLEAR = 0.32;  // room round the spot beside the visitor where a founder leans in to explain
@@ -186,7 +213,7 @@ function seededRand(key) {
   };
 }
 
-export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, low = () => false }) {
+export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, busyWith = () => false, low = () => false }) {
   const debug = spotDebug(office);
   const choose = (at, moment, search, options) => pickSpot(at, {
     debug, moment, search,
@@ -212,9 +239,11 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   function free() {
     return [...recs.values()].filter((r) => r.mode === 'placed' && !r.hidden && (!r.temp || posing(r.temp)) && !r.path.length && r.staff.mood !== 'away');
   }
+  // Of those, whoever has nothing of their own going on, for a moment that takes anyone.
+  const anyone = () => free().filter((r) => !busyWith(r));
   // near: a point; people closer to it are much likelier, so moments start without a long walk.
   function pickIdle(n, near = null) {
-    const pool = free();
+    const pool = anyone();
     const out = [];
     while (out.length < n && pool.length) {
       const w = pool.map((r) => (IDLE_W[r.staff.assignment?.type ?? 'idle'] ?? 0.5) / (near ? 1 + Math.hypot(r.pos.x - near.x, r.pos.z - near.z) ** 2 / 4 : 1));
@@ -348,7 +377,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
 
   function screens(kind, dt) {
     if (!due(`screen|${kind}`, dt, SCREEN.first, SCREEN.every)) return;
-    const seated = free().filter((r) => r.goal?.seated && r.char.seated);
+    const seated = anyone().filter((r) => r.goal?.seated && r.char.seated);
     for (const r of seated) {
       if (draw('screen', r.id) > SCREEN.share) continue;
       emote(r, 'exclamation', 2);
@@ -469,7 +498,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   // People in the room turn to the screen, deadpan, while it drones; the shatter shocks them.
   function stare(h) {
     const pic = h.screen.picture;
-    for (const o of free()) {
+    for (const o of anyone()) {
       if (o === h.r || h.watchers.length >= THROW.watchers) continue;
       if (Math.hypot(o.pos.x - h.plan.screen.x, o.pos.z - h.plan.screen.z) > THROW.stareR) continue;
       const seated = !!(o.goal?.seated && o.char.seated);
@@ -824,6 +853,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     decidedAt.set(e.eventId, ++decisionSeq);
     resolved.set(e.eventId, e.choice ?? null);
     resolvedT.set(e.eventId, 20);
+    // With no scene to bring it, the user test's result is due at once.
+    if (e.eventId === 'first_user_test' && !visitor?.test) dispatch('beat', e.eventId, null, { beat: 'result' });
     // Resolved with no card (quietEvent), the jammed printer is staged first and goes after a beat.
     if (e.eventId === 'printer_jam' && e.choice === TAKE_IT_OUT) printerDue = 3 + (e.quiet ? QUIET_JAM_S : 0);
   }
@@ -849,34 +880,38 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   const ray = new THREE.Raycaster(), rayFrom = new THREE.Vector3();
   // With `body`, the whole standing body: shoulders and head too, and both sides of it.
   function inView(at, { body = false, turn = 0, walls = false } = {}) {
+    const covered = coverTest({ turn, walls });
+    if (covered) for (const y of body ? [0.25, 0.5, 0.85, 1.1] : [0.25, 0.5, 0.85]) for (const a of body ? [-0.13, 0, 0.13] : [0]) if (covered(at, a, y)) return false;
+    if (covered && body && personInFront(at, getYaw() + turn)) return false;
+    return !columnInFront(at, getYaw() + turn);
+  }
+  // Whether something hides a point from the camera: `across` metres to the camera's right of `at`, at
+  // height `y`. Null while there is no camera to ask.
+  function coverTest({ turn = 0, walls = false } = {}) {
     const cam = getCamera?.();
-    if (!cam || !office.current) return !columnInFront(at, getYaw() + turn);
+    if (!cam || !office.current) return null;
     ray.camera = cam;
     const dir = new THREE.Vector3();
     cam.getWorldDirection(dir).negate();
     if (turn) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
-    const ys = body ? [0.25, 0.5, 0.85, 1.1] : [0.25, 0.5, 0.85];
-    const across = body ? [-0.13, 0, 0.13] : [0];
     const sx = dir.z, sz = -dir.x, sl = Math.hypot(sx, sz) || 1;
     const { targets, drawn } = office.sightBlockers({ shell: walls });
     ray.far = 12;
-    for (const y of ys) for (const a of across) {
-      ray.set(rayFrom.set(at.x + (sx / sl) * a, y, at.z + (sz / sl) * a), dir);
-      if (ray.intersectObjects(targets, true).some((hit) => hit.object.isMesh && drawn(hit.object)
-        && ![].concat(hit.object.material).every((m) => m?.transparent && m.opacity < 0.5))) return false;
-    }
-    if (body && personInFront(at, getYaw() + turn)) return false;
-    return !columnInFront(at, getYaw() + turn);
+    return (at, across, y) => {
+      ray.set(rayFrom.set(at.x + (sx / sl) * across, y, at.z + (sz / sl) * across), dir);
+      return solidHits(ray, targets).some((hit) => drawn(hit.object)
+        && ![].concat(hit.object.material).every((m) => m?.transparent && m.opacity < 0.5));
+    };
   }
-  // Someone standing or sitting between `at` and the camera, close enough to hide a body there.
-  function personInFront(at, yaw = getYaw()) {
+  // Someone standing or sitting between `at` and the camera, close enough to hide a body there: within
+  // `wide` of the line between them. `but` is left out; `ends` counts where people are walking to as well.
+  function personInFront(at, yaw = getYaw(), { wide = 0.4, but = null, ends = false } = {}) {
     const cx = Math.sin(yaw), cz = Math.cos(yaw);
-    for (const r of recs.values()) {
-      if (r.hidden) continue;
-      const dx = r.pos.x - at.x, dz = r.pos.z - at.z;
-      const along = dx * cx + dz * cz, across = Math.abs(dx * cz - dz * cx);
-      if (along > 0.2 && along < 2.2 && across < 0.4) return true;
-    }
+    const hides = (p) => {
+      const dx = p.x - at.x, dz = p.z - at.z, along = dx * cx + dz * cz;
+      return along > 0.2 && along < 2.2 && Math.abs(dx * cz - dz * cx) < wide;
+    };
+    for (const r of recs.values()) if (r !== but && !r.hidden && (hides(r.pos) || (ends && r.path.length && hides(r.path[r.path.length - 1])))) return true;
     return false;
   }
   // True when a column stands between the camera and a spot: someone there would be half hidden
@@ -1092,7 +1127,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   const _eye = new THREE.Vector3(), _to = new THREE.Vector3();
   // seat: a visitor sat at a desk. They are absorbed in the screen, so well behind their back is out
   // of sight too; and founders peeking over the desk should not have it in front of them on screen.
-  function hideSpots(at, seat = null) {
+  // shade(q, partner): what else would hide the pair there, as a cost.
+  function hideSpots(at, seat = null, shade = () => 0) {
     const desk = seat && { x: at.x + Math.sin(seat.rotY) * 0.5, z: at.z + Math.cos(seat.rotY) * 0.5 };
     const behind = (q) => { if (!seat) return false; const a = Math.atan2(q.x - at.x, q.z - at.z) - seat.rotY; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > BEHIND_RAD; };
     const nav = office.nav(), sight = office.sightBlockers({ shell: true }), cam = getYaw();
@@ -1103,7 +1139,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       const far = _to.length();
       ray.set(_eye, _to.normalize());
       ray.far = far - 0.3;
-      return ray.intersectObjects(sight.targets, true).some((h) => h.distance > 0.35 && h.object.isMesh && sight.drawn(h.object) && !h.object.userData.propId);
+      return solidHits(ray, sight.targets).some((h) => h.distance > 0.35 && sight.drawn(h.object) && !h.object.userData.propId);
     };
     const toward = (q) => Math.atan2(at.x - q.x, at.z - q.z);
     const costs = new Map(), views = new Map();
@@ -1133,7 +1169,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       inView: visible,
       partnerClear: (q) => !nav.isBlocked(q.partner.x, q.partner.z, BODY_R),
       partnerInView: (q) => visible(q.partner),
-    }, score: (q) => cost(q) + cost(q.partner) + (screenBlocked(q.partner, [{ ...q, r: 0.3, top: 1.1, either: true }]) ? 1.5 : 0),
+    }, score: (q) => cost(q) + cost(q.partner) + shade(q, q.partner) + (screenBlocked(q.partner, [{ ...q, r: 0.3, top: 1.1, either: true }]) ? 1.5 : 0),
     fallback: { x: at.x + 2, z: at.z, partner: { x: at.x + 2, z: at.z + 0.55 }, fallback: true } });
     return [best, best.partner].map((q) => ({ x: q.x, z: q.z, yaw: best.fallback ? -Math.PI / 2 : toward(q) }));
   }
@@ -1162,6 +1198,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const staged = state?.pendingDecision?.stage?.prop === 'visitor_chair' ? state.pendingDecision.stage : (state?.chatPrompts ?? []).find((x) => !x.resolved && x.stage?.prop === 'visitor_chair')?.stage;
     const pinned = staged?.look ?? null;
     v.chars.push(makeVisitor(event, v.seat ? 'typing' : 'sit', rand, `${key}|0`, pinned, wardrobeEra(state)));
+    const tested = event === 'first_user_test' && v.seat ? userTested(state) : null;
+    if (tested) startTest(v, tested);
     // The consultants' chair is staged at the door; their interview sets up a few metres in and to
     // one side, off the path everyone walks in and out by.
     if (event === 'efficiency_consultants') { const q = offDoor(v.at); if (q) v.at = q; }
@@ -1215,17 +1253,187 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       } else note(null, 'refuse', { by: 'consultants', why: spot ? 'nobody free to interview' : 'no room beside the chair' });
     } else {
       // The founders, or failing that whoever is free, crouch out of sight and peek.
-      const founders = free().filter((r) => r.staff.founder);
+      const founders = v.test ? founderCast() : free().filter((r) => r.staff.founder);
       const hiders = [...founders, ...pickIdle(2, v.at).filter((r) => !founders.includes(r))].slice(0, 2);
-      const spots = hideSpots(v.at, v.seat ?? null);
+      const spots = hideSpots(v.at, v.seat ?? null, v.test ? testShade(v) : undefined);
       hiders.forEach((r, i) => {
         r.temp = { anim: 'hide', t: 1e6, goal: spots[i], moment: 'visitor', stage: { beat: 'hide', role: 'founder', target: v.chars[0].root } };
         (v.walks ??= []).push([r, spots[i]]);
         v.cast.push(r);
+        if (v.test) emote(r, 'exclamation', 1.2);
       });
+      if (v.test) { walkIn(v, spots.slice(0, hiders.length)); raiseScreen(v, spots.slice(0, Math.max(1, hiders.length))); }
     }
     v.mid = dispatch('start', event);
-    v.spot = spotlights?.begin(event, () => { spotlighted.add(p.obj); endVisitor(); }, VISITOR_EXPECT_S, () => v.at);
+    if (v.test) filmTest(v);
+    else v.spot = spotlights?.begin(event, () => { spotlighted.add(p.obj); endVisitor(); }, VISITOR_EXPECT_S, () => v.at);
+  }
+
+  // The first user test with a real problem in it (user-test.js has its parts and their lengths): the
+  // stranger comes in by the door, sits down and gets stuck on it, their screen shown large over the
+  // desk. After the choice they give up and leave, or are shown round the problem, or just shrug.
+  const userTested = (state) => (state?.projects ?? []).find((j) => j.userTest && j.userTest.fixed === null) ?? null;
+  const guests = [];             // strangers on their way out, the scene over or not
+  const cardWait = new WeakMap();   // an open user test's decision -> seconds its scene has had to start
+  function startTest(v, project) {
+    v.test = createUserTest({ on: (beat) => testBeat(v, beat) });
+    const d = office.current.zones.door, nav = office.nav(), seat = v.seat;
+    // Behind the chair, where the seat is reached from.
+    v.back = nav.freePoint(v.at.x - Math.sin(seat.rotY) * SEAT_BACK, v.at.z - Math.cos(seat.rotY) * SEAT_BACK);
+    v.guest = createGuest(v.chars[0]);
+    v.way = [{ x: d.x, z: d.z }, ...nav.path({ x: d.x, z: d.z }, v.back)];
+    walkIn(v, []);
+    v.chars[0].express('ok', { hold: 4 });
+    v.project = project;
+  }
+  // The stranger's way past somebody at q: wide of them, or closer where the floor is tight.
+  function goPast(path, q) {
+    for (const R of [GUEST.wide, GUEST.apart]) { const way = goRound(path, q, R, office.nav().isBlocked); if (way !== path) return way; }
+    return path;
+  }
+  // In from the door, round the spots where the founders hide.
+  function walkIn(v, spots) {
+    const way = spots.reduce(goPast, v.way);
+    v.guest.walk(way, Math.min(GUEST.fastest, Math.max(GUEST.walk, pathLength(way[0], way) / GUEST.inS)));
+  }
+  // The large screen stands on the monitor; where the camera sees the stranger's head over that, on
+  // their head, so it never covers their face.
+  const _up = new THREE.Vector3();
+  function screenFoot(v) {
+    if (!v.monitor) {
+      const box = v.desk.screen ? new THREE.Box3().setFromObject(v.desk.screen) : null;
+      v.monitor = box ? box.getCenter(new THREE.Vector3()).setY(box.max.y + 0.05) : new THREE.Vector3(v.at.x, 1.1, v.at.z);
+      v.crown = new THREE.Vector3(v.at.x, GUEST.crown, v.at.z);
+    }
+    const cam = getCamera?.();
+    if (!cam) return v.monitor;
+    _up.set(0, 1, 0).transformDirection(cam.matrixWorld);
+    return v.crown.dot(_up) > v.monitor.dot(_up) ? v.crown : v.monitor;
+  }
+  const shadeOf = (foot, side, a, b) => (coveredBy(foot, side, a.x, a.z, getCamera?.()) ? 1 : 0) + (coveredBy(foot, side, b.x, b.z, getCamera?.()) ? 1 : 0);
+  // A hiding spot costs more behind that screen, and in the stranger's way in.
+  const testShade = (v) => (a, b) => {
+    const foot = screenFoot(v), inWay = [a, b].filter((q) => pathGap(v.way, q) < GUEST.wide).length;
+    return 2.5 * Math.min(shadeOf(foot, -1, a, b), shadeOf(foot, 1, a, b)) + 6 * inWay;
+  };
+  // It hangs to the side where it covers neither founder, or away from them.
+  function raiseScreen(v, spots) {
+    const { userTest, name } = v.project, yaw = getYaw(), foot = screenFoot(v), [a, b = a] = spots;
+    const across = spots.reduce((n, q) => n + (q.x - foot.x) * Math.cos(yaw) - (q.z - foot.z) * Math.sin(yaw), 0);
+    const over = shadeOf(foot, 1, a, b) - shadeOf(foot, -1, a, b);
+    v.stuck = createStuckScreen(userTest.problem, name, (over || across) > 0 ? -1 : 1);
+    v.stuck.stand(foot.x, foot.y, foot.z);
+    parent.add(v.stuck.frame);
+  }
+  // The founders hide whatever they were up to: an errand to the coffee or the radio is dropped.
+  function founderCast() {
+    const all = [...recs.values()].filter((r) => r.staff.founder && r.mode === 'placed' && !r.hidden && r.staff.mood !== 'away' && !r.temp?.moment).slice(0, 2);
+    for (const r of all) if (r.temp?.perkKey) r.temp = null;
+    return all;
+  }
+  // Skipped before the card, the scene goes on behind it, and is filmed again once the choice is made.
+  function filmTest(v) {
+    v.spot = spotlights?.begin(v.event, () => { v.spot = null; v.test.skip(); }, () => v.test.left, () => {
+      const c = v.cast.filter((r) => r.temp?.moment === 'visitor'), k = c.length ? GUEST.lookAside : 0;
+      const mx = c.reduce((n, r) => n + r.pos.x, 0) / (c.length || 1), mz = c.reduce((n, r) => n + r.pos.z, 0) / (c.length || 1);
+      const at = { x: v.at.x + (mx - v.at.x) * k, z: v.at.z + (mz - v.at.z) * k };
+      return v.chars.length && v.stuck ? withScreen(v, at, c.map((r) => r.pos)) : at;
+    }, null, true);
+  }
+  // While the stranger is at it the view takes in the large screen too, clear of the bars above and below:
+  // from its top to the feet of whoever is lowest in the picture.
+  function withScreen(v, at, feet) {
+    const foot = screenFoot(v), flat = Math.hypot(_up.x, _up.z);
+    if (!getCamera?.() || flat < 0.05) return at;
+    const height = (x, y, z) => x * _up.x + y * _up.y + z * _up.z;
+    const top = height(foot.x, foot.y, foot.z) + STUCK_TOP, low = Math.min(...[v.at, ...feet].map((q) => height(q.x, 0, q.z)));
+    const by = ((top + low) / 2 - VIEW.lift - height(at.x, VIEW.y, at.z)) / flat;
+    return { x: at.x + (_up.x / flat) * by, z: at.z + (_up.z / flat) * by, zoom: Math.max(VIEW.widest, VIEW.zoom * Math.min(1, VIEW.fits / (top - low))) };
+  }
+  // A founder on their way keeps clear of the stranger's chair; one getting out of it does so first.
+  function roundGuest(v, r) {
+    if (!v.test || !r.path.length) return;
+    const own = Math.hypot(r.pos.x - v.at.x, r.pos.z - v.at.z) < GUEST.apart;
+    const way = goRound(own ? r.path : [{ x: r.pos.x, z: r.pos.z }, ...r.path], v.at, GUEST.apart, office.nav().isBlocked);
+    r.path = own ? way : way.slice(1);
+  }
+  function sendHome(v, face, pause = null) {
+    const g = v.guest;
+    if (!g || v.chars[0] !== g.char) return;
+    v.chars.length = 0;
+    v.stuck.show(false);
+    const d = office.current.zones.door, nav = office.nav();
+    // Up from the chair on whichever side leads out past everybody with room to spare; still on the way
+    // in, they turn round where they are.
+    const f = [Math.sin(v.yaw), Math.cos(v.yaw)];
+    const way = (q) => v.cast.reduce((path, r) => goPast(path, r.pos), [q, ...nav.path(q, { x: d.x, z: d.z })]);
+    const nearest = (path) => Math.min(9, ...v.cast.map((r) => pathGap(path, r.pos)));
+    const ways = (g.state === 'seated' ? [0, 0.45, -0.45, 0.75, -0.75].map((s) => ({ x: v.back.x + f[1] * s, z: v.back.z - f[0] * s })).filter((q, i) => !i || !nav.isBlocked(q.x, q.z, BODY_R)) : [{ ...g.pos }]).map(way);
+    const rooms = ways.map(nearest), clear = rooms.findIndex((r) => r >= GUEST.apart);
+    g.char.express(face, { hold: 5 });
+    g.leave(ways[clear >= 0 ? clear : rooms.indexOf(Math.max(...rooms))], GUEST.out, pause);
+    guests.push(g);
+  }
+  function testBeat(v, beat) {
+    const c = v.guest?.char, stage = (r, name, anim) => { if (r.temp?.moment === 'visitor') { r.temp.anim = anim; r.temp.stage.beat = name; } };
+    if (beat === 'stuck') {
+      v.stuck.show(true);
+      c.express('questioning', { hold: 3 });
+      c.setAnim('gamesit');
+    } else if (beat === 'flinch') {
+      c.setAnim('facepalmsit');
+      v.guest.mark('storm', 2);
+      for (const r of v.cast) { stage(r, 'flinch', 'flinch'); r.char.express('gritted', { hold: 2 }); emote(r, 'sweat', 2); }
+    } else if (beat === 'leave') {
+      sendHome(v, 'frustrated', { anim: 'shake', seconds: 0.7 });
+      for (const r of v.cast) stage(r, 'hide', 'hide');
+    } else if (beat === 'result') {
+      dispatch('beat', v.event, v.mid, { beat: 'result' });
+      if (v.test.phase !== 'watch') return;
+      // Up and out: now they know what to fix.
+      v.cast.forEach((r, i) => { stage(r, 'out', i ? 'slump' : 'idle'); r.char.express(i ? 'sheepish' : 'awed', { hold: 3 }); emote(r, i ? 'sweat' : 'lightbulb', 2); });
+    } else if (beat === 'show') {
+      c.setAnim('nodsit');
+      c.express('awed', { hold: 4 });
+    } else if (beat === 'bye') {
+      const happy = v.test.phase === 'explain';
+      sendHome(v, happy ? 'delighted' : 'questioning', happy ? { anim: 'wave', seconds: 0.8 } : { anim: 'shrug', seconds: 1 });
+      if (happy) { v.cast.forEach((r, i) => stage(r, 'bye', i ? 'idle' : 'wave')); v.cast[0]?.char.express('proud', { hold: 3 }); } else releaseCast(v);
+    }
+  }
+  // Whether the open question's card stays closed: its scene is still coming up to it, or about to start.
+  function cardHold(state) {
+    const d = state?.pendingDecision;
+    if (d?.eventId !== 'first_user_test' || !userTested(state) || lite() || !parent) return false;
+    if (cardWait.get(d) === Infinity) return visitor?.test?.waiting ?? false;
+    return (cardWait.get(d) ?? 0) < GUEST.startS;
+  }
+  function trackCard(state, dt) {
+    const d = state?.pendingDecision;
+    if (d?.eventId !== 'first_user_test' || cardWait.get(d) === Infinity) return;
+    cardWait.set(d, visitor?.test ? Infinity : (cardWait.get(d) ?? 0) + dt);
+  }
+  function updateGuests(dt) {
+    for (let i = guests.length - 1; i >= 0; i--) if (!guests[i].update(dt)) guests.splice(i, 1)[0].char.dispose();
+  }
+  function testTick(v, dt, state) {
+    const g = v.guest, seated = g.state === 'seated';
+    v.test.tick(dt);
+    if (v.test.phase === 'over') { sendHome(v, 'ok'); spotlighted.add(v.obj); endVisitor(); return; }
+    if (v.obj.parent) v.obj.visible = false;
+    if (v.chars[0] === g.char) {
+      if (g.state === 'waiting' && ![...recs.values()].some((r) => !r.hidden && Math.hypot(r.pos.x - v.at.x, r.pos.z - v.at.z) < 0.45)) {
+        g.sit(v.at, v.yaw, 'typing');
+        v.test.arrive();
+      } else if (seated && v.test.beat === 'stuck' && !v.fed && v.test.stuckT > 2.6) { v.fed = true; g.mark('sweat', 2.5); g.char.express('frustrated', { hold: 60 }); }
+      // The nods go to whoever is explaining.
+      if (v.test.beat === 'show' && v.cast[0]) g.char.lookAt(v.cast[0].char.head, { hold: 0.5 });
+      g.char.setWardrobe(wardrobeEra(state));
+      g.update(dt);
+    }
+    if (v.desk && v.test.stuckT > 0 && v.desk.screenKind !== v.stuck.material) office.setDeskScreen(v.desk.id, v.stuck.material);
+    if (v.chars.length) { const foot = screenFoot(v); v.stuck.stand(foot.x, foot.y, foot.z); v.stuck.draw(v.test.stuckT); }
+    v.stuck.update(dt, getCamera?.() ?? null);
   }
   // A spot in from the door and to one side of its path, with room across the view for a person
   // either side of a chair, that the camera sees; null when `at` isn't by the door or nothing fits.
@@ -1280,6 +1488,13 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     v.t = 0;
     if (v.event !== 'first_user_test') return;
     const [a, b] = v.cast;
+    if (v.test) {
+      // Not seated yet (the card opened on the way in, or was skipped to): they are now.
+      if (choice !== 2 && v.guest.state !== 'seated') { v.guest.sit(v.at, v.yaw, 'gamesit'); v.test.arrive(); }
+      v.test.answer(choice);
+      if (!v.spot) filmTest(v);
+      if (choice !== 1) return;
+    }
     if (choice === 0) {
       // Watch in silence: each flinches as soon as they are in hiding (together, if both are), then
       // keeps hiding.
@@ -1294,7 +1509,10 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       const around = [];
       // At a desk seat, over the visitor's shoulder (behind them, the screen past them); at a spare
       // chair, beside it.
-      const degs = v.seat ? [150, -150, 130, -130, 170, -170] : [90, -90, 60, -60, 120, -120, 30, -30, 150, -150];
+      const degs = v.test ? [90, -90, 110, -110, 70, -70, 130, -130, 150, -150] : v.seat ? [150, -150, 130, -130, 170, -170] : [90, -90, 60, -60, 120, -120, 30, -30, 150, -150];
+      // With their screen shown large, not behind it, not in front of the stranger, and best from the
+      // side that shows the founder's face.
+      const turned = (q) => (v.test ? (v.stuck.covers(q.x, q.z, getCamera?.()) ? 2 : 0) + (screenBlocked(v.at, [{ x: q.x, z: q.z, r: 0.3, top: 1.2 }]) ? 1.5 : 0) + 0.5 - 0.5 * Math.cos(Math.atan2(screen.x - q.x, screen.z - q.z) - getYaw()) : 0);
       for (const d of [0.75, 0.9, 1.1, 1.3]) for (const deg of degs) {
         const a = (deg * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
         // deg off the visitor's facing: 0 ahead (the screen), 180 behind.
@@ -1303,10 +1521,11 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       const cols = (office.current.columns ?? []).map((col) => ({ x: col.x, z: col.z, r: COLUMN_SCREEN_R, top: col.h }));
       const spot = choose(v.at, 'visitor', 'explain', { candidates: around, needs: ['clear'], checks: {
         clear: (q) => !nav.isBlocked(q.x, q.z, EXPLAIN_CLEAR),
-      }, score: (q) => !inView(q) || screenBlocked(q, cols) ? 2 : screenBlocked(q, [...cols, { x: v.at.x, z: v.at.z, r: 0.3, top: 1.1 }]) ? 1 : 0, fallback: around[0] });
+      }, score: (q) => (!inView(q) || screenBlocked(q, cols) ? 2 : screenBlocked(q, [...cols, { x: v.at.x, z: v.at.z, r: 0.3, top: 1.1 }]) ? 1 : 0) + turned(q), fallback: around[0] });
       spot.yaw = Math.atan2(screen.x - spot.x, screen.z - spot.z);
       a.temp = { anim: 'pointscreen', t: 1e6, goal: spot, moment: 'visitor', run: true, stage: { beat: 'explain', role: 'founder', target: screen } };
       walkTo(a, spot, true);
+      roundGuest(v, a);
       emote(a, 'lightbulb', 2);
       if (b) emote(b, 'sweat', 2.5);
     } else {
@@ -1314,7 +1533,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     }
   }
   function releaseCast(v) {
-    for (const r of v.cast) if (r.temp?.moment === 'visitor') { r.temp = null; if (r.goal) walkTo(r, r.goal); }
+    for (const r of v.cast) if (r.temp?.moment === 'visitor') { r.temp = null; if (r.goal) { walkTo(r, r.goal); roundGuest(v, r); } }
     v.cast = [];
   }
   function visitorTick(p, dt, state) {
@@ -1330,13 +1549,14 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     v.t += dt;
     // The cast set off once the chair is on the walking grid (props join it the frame after they appear).
     if (v.walks && v.t >= SETTLE_S) {
-      for (const [r, spot] of v.walks) if (r.temp?.moment === 'visitor') { walkTo(r, spot, r.temp.anim === 'hide'); stepBackFrom(r, v.at, v.seat); }
+      for (const [r, spot] of v.walks) if (r.temp?.moment === 'visitor') { walkTo(r, spot, r.temp.anim === 'hide'); stepBackFrom(r, v.at, v.seat); roundGuest(v, r); }
       v.walks = null;
     }
     const choice = (decidedAt.get(v.event) ?? 0) > v.since ? resolved.get(v.event) : undefined;
     if (v.resolved === null && choice !== undefined) visitorReact(v, choice ?? 2);
     // The chair went without a choice (the decision closed some other way): end now.
     if (!p && v.resolved === null) { endVisitor(); return; }
+    if (v.test) { testTick(v, dt, state); return; }
     for (const r of v.cast) {
       const tp = r.temp;
       if (tp?.moment !== 'visitor' || !(tp.flinch > 0) || r.path.length) continue;
@@ -1374,6 +1594,10 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     visitor = null;
     releaseCast(v);
     for (const c of v.chars) { c.root.removeFromParent(); c.dispose(); }
+    if (v.stuck) {
+      if (v.desk?.screenKind === v.stuck.material) office.setDeskScreen(v.desk.id, 'work');
+      v.stuck.dispose();
+    }
     if (v.chair) { v.chair.removeFromParent(); getProps()?.unpin?.(v.chair); }
     if (v.mid) dispatch('end', v.event, v.mid);
     spotlights?.end(v.spot);
@@ -1393,7 +1617,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     box.getCenter(center);
     center.y = 0;
     // Whoever is nearest notices first.
-    const r = free().sort((a, b) => Math.hypot(a.pos.x - center.x, a.pos.z - center.z) - Math.hypot(b.pos.x - center.x, b.pos.z - center.z))[0];
+    const r = anyone().sort((a, b) => Math.hypot(a.pos.x - center.x, a.pos.z - center.z) - Math.hypot(b.pos.x - center.x, b.pos.z - center.z))[0];
     if (!r) return;
     if (lite()) { emote(r, 'sweat', 2); return; }
     const size = box.getSize(new THREE.Vector3());
@@ -1452,16 +1676,16 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const wreck = wreckObj();
     const L = office.current?.L;
     if (!at || !wreck || !L || printer || lite() || !parent) return false;
-    let near = free().sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z)).slice(0, 3);
+    let near = anyone().sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z)).slice(0, 3);
     if (near.length < 2) return false;
-    const obj = printerModel();
+    const pieces = printerPieces(), obj = pieces.group;
     obj.scale.setScalar(JAM_SCALE);
     parent.add(obj);
     const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
     obj.position.set(at.x, 0, at.z);
     const route = printerRoute(at, wreck.position, at.out);
     const pm = printer = {
-      phase: 'gather', obj, people: near, bat: null, route, len: routeLength(route), s: 0, t: 0, cue: 0,
+      phase: 'gather', obj, pieces, people: near, bat: null, route, len: routeLength(route), s: 0, t: 0, cue: 0,
       clear: routeClear, side: size.x / 2 + GRIP_OUT, h: size.y, clearR: Math.hypot(size.x, size.z) / 2 + BODY_R, wreck, scale1: wreck.children[0]?.scale.x ?? JAM_SCALE, hit: 0, swung: -1,
     };
     // Gathering and the lift, then the cue from the carry to the walk-off.
@@ -1745,7 +1969,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         if (k >= 1 && (r.temp.anim === 'walk' || r.temp.anim === 'shoulderwalk')) setAnim(r, i < 2 ? 'carryhold' : 'shoulder');
       });
       pm.obj.position.y = Math.min(1, Math.max(0, pm.t - (pm.liftEnd - LIFT_STEP_S)) / 0.5) * gripY(pm);
-      if (pm.t >= pm.liftEnd + 0.2) {
+      if (pm.t >= pm.liftEnd + 0.4) {
         pm.phase = 'carry'; pm.t = 0;
         pm.speed = Math.min(CARRY_SPEED[1], Math.max(CARRY_SPEED[0], pm.len / CUE.down));
         pm.people.forEach((r, i) => { r.temp.stage.beat = 'carry'; setAnim(r, i < 2 ? 'carry' : 'shoulder'); });
@@ -1757,7 +1981,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const t = pm.cue;
     if (bat && t >= SWOOP_AT && pm.swingSpot && !pm.swooped) {
       pm.swooped = true;
-      askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) });
+      pm.lens = askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) })?.lens ?? null;
     }
     if (pm.phase === 'carry') {
       pm.s = Math.min(pm.len, pm.s + pm.speed * dt);
@@ -1802,7 +2026,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       }
       // Both carriers turn to watch it get what it deserves.
       [a, b].forEach((r) => { r.yaw = angleTo(r, c); });
-      if (k >= 1 && pm.t >= WATCH_S && t >= CUE.wind) { pm.phase = 'smash'; pm.t = 0; if (bat) bat.temp.stage.beat = 'smash'; }
+      if (k >= 1 && pm.t >= WATCH_S && t >= CUE.wind) { pm.phase = 'smash'; pm.t = 0; pm.smash = createPrinterSmash({ loose, obj: pm.obj, pieces: pm.pieces, wreck: pm.wreck, leave: printerLeft }); if (bat) Object.assign(bat.temp.stage, { beat: 'smash', target: pm.pieces.meshes.shell }); }
       return;
     }
     if (pm.phase === 'smash') {
@@ -1812,16 +2036,17 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       if (next != null && t >= next) {
         if (pm.mid) dispatch('hit', 'printer_jam', pm.mid, { hit: pm.hit });
         pm.hit++;
-        const c = pm.end;
+        const c = pm.end, last = pm.hit === CUE.hits.length;
         wallDust(c.x, c.y + 0.25, c.z);
-        loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'shard', 'sheet', 'chunk', 'sheet', 'key'], n: pm.hit === CUE.hits.length ? 24 : 10, power: 1.7, up: 4 });
-        pm.squash = 1;
+        pm.smash.strike(pm.hit - 1, bat ? bat.pos : a.pos, pm.lens);
+        loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'casing', 'key', 'trim', 'sheet', 'casing', 'shard', 'trim'], n: last ? 8 : 4, power: 2.2, up: 3.5, lens: pm.lens });
         [a, b].forEach((r) => setAnim(r, 'celebrate', true));
-        if (pm.hit === CUE.hits.length) {
+        if (last) {
           // The last blow: what is left is the wreck.
           pm.smashed = true;
           pm.wreck.visible = true;
-          pm.obj.visible = false;
+          holdBat(pm);
+          pm.smash.keep();
           wallDust(c.x + 0.2, c.y + 0.15, c.z - 0.2);
         }
       }
@@ -1830,11 +2055,13 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         pm.bat.rotation.set(...BAT_SHOULDER);
         setAnim(bat, 'shoulder');
       }
-      if (pm.squash > 0) { pm.squash = Math.max(0, pm.squash - dt / 0.25); pm.obj.scale.y = pm.scale1 * (1 - 0.25 * Math.sin(pm.squash * Math.PI)); }
       if (t >= CUE.off) { pm.phase = 'off'; pm.t = 0; release(pm); }
       return;
     }
   }
+  // The bat on the floor is the one still in hand, until it is let go.
+  function holdBat(pm) { const bat = pm.wreck.children[0]?.userData.bat; if (bat && pm.bat) bat.visible = false; }
+  function dropBat(pm) { const bat = pm.wreck.children[0]?.userData.bat; if (bat) bat.visible = true; }
   // The printer is down: where carrier i is t seconds later, stepping round it to watch.
   function stepBack(pm, i, t) {
     const k = Math.min(1, t / WATCH_S), side = i ? -1 : 1, ang = carryYaw(pm) + Math.PI / 2, from = pm.from[i];
@@ -1941,6 +2168,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   function angleTo(r, c) { return Math.atan2(c.x - r.pos.x, c.z - r.pos.z); }
   // Everyone back to what they were doing, pleased with themselves.
   function release(pm) {
+    dropBat(pm);
     pm.people.forEach((r, i) => {
       if (r === pm.people[2]) r.char.setHeld(null);
       r.temp = null;
@@ -1953,7 +2181,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const pm = printer;
     printer = null;
     pm.wreck.visible = true;
-    pm.obj.removeFromParent();
+    dropBat(pm);
+    if (pm.smash) pm.smash.end(); else pm.obj.removeFromParent();
     pm.bat?.traverse((o) => o.geometry?.dispose());
     for (const r of pm.people) {
       if (r.temp?.moment !== 'printer') continue;
@@ -1993,6 +2222,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const cur = props.current();
     hammerTick(cur.find((p) => p.prop === 'sledgehammer') ?? null, state, dt);
     visitorTick(cur.find((p) => p.prop === 'visitor_chair') ?? null, dt, state);
+    trackCard(state, dt);
+    updateGuests(dt);
     // The carrier went (the pet came out, or the answer was no): nobody keeps peering at the floor,
     // even while a standup or party holds the room.
     if (!cur.some((p) => p.prop === 'pet_carrier')) {
@@ -2007,7 +2238,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     else { screenSpotlight = null; for (const k of [...timers.keys()]) if (k.startsWith('screen|')) timers.delete(k); }
   }
 
-  function reset() { y2k.reset(); printerEnd(); printerDue = 0; rolls.length = 0; stopHammer(); for (const w of wrecks.splice(0)) w.screen.dispose(); hammerDone = null; endVisitor(); timers.clear(); resolved.clear(); resolvedT.clear(); }
+  function reset() { y2k.reset(); printerEnd(); printerDue = 0; rolls.length = 0; stopHammer(); for (const w of wrecks.splice(0)) w.screen.dispose(); hammerDone = null; endVisitor(); for (const g of guests.splice(0)) { g.char.root.removeFromParent(); g.char.dispose(); } timers.clear(); resolved.clear(); resolvedT.clear(); }
 
   // What a moment says about someone now, for the staging probe (probe.js): the moment, its beat
   // ('walk' while they are on the way), the target they deal with, what they hold, the effect source.
@@ -2022,7 +2253,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const out = [];
     // The interview starts once the colleague has sat down across from them.
     const arrived = consult && v.interviewee && !v.interviewee.path.length;
-    if (sitter?.root.visible) out.push({ id: 'visitor:0', char: sitter, stage: { moment: 'visitor', beat: consult ? (arrived ? 'interview' : 'wait') : 'test', role: consult ? 'consultant' : 'visitor', target: at, held: null, source: null } });
+    const seated = !v.guest || v.guest.state === 'seated';
+    if (sitter?.root.visible) out.push({ id: 'visitor:0', char: sitter, stage: { moment: 'visitor', beat: consult ? (arrived ? 'interview' : 'wait') : !seated ? 'walk' : v.test && v.test.beat !== 'stuck' ? v.test.beat : 'test', role: consult ? 'consultant' : 'visitor', target: at, held: null, source: null } });
     if (rob?.root.visible) out.push({ id: 'visitor:1', char: rob, stage: { moment: 'visitor', beat: arrived ? 'interview' : 'wait', role: 'clipboard', target: at, held: null, source: null } });
     return out;
   }
@@ -2037,23 +2269,43 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     return { moment: stagedAs(tp), beat: r.path.length ? 'walk' : tp.delay > 0 ? 'wait' : st.beat ?? null, role: st.role ?? null, target: st.target ?? null, held: st.held ?? null, source: st.source ?? null };
   }
 
-  function growthSpot(r) {
+  // Nobody but `r` near `q`, counting where people are walking to.
+  const apartFrom = (r, q) => [...recs.values()].every((o) => o === r || o.hidden || [o.pos, ...o.path.slice(-1)].every((p) => Math.hypot(p.x - q.x, p.z - q.z) >= WAVE_APART));
+  // Open floor near someone to celebrate on, in the camera's view. `alone` keeps it clear of colleagues
+  // too, beside them and on the line to the camera.
+  function growthSpot(r, { alone = false } = {}) {
     return choose(r.pos, 'growth', 'honoree', {
       ring: { radii: [0.7, 1.1, 1.5, 2, 2.5], count: 16 },
-      needs: ['clear', 'chairClear', 'inView'],
-      checks: { inView: (q) => inView(q, { body: true, walls: true }) },
-    });
-  }
-  // Open floor to stop and wave from (training.js), well clear of every desk, their own included.
-  function wavingSpot(r) {
-    return choose(r.pos, 'training', 'goer', {
-      ring: { radii: [1.1, 1.5, 2, 2.5, 3, 4], count: 16 },
-      needs: ['clear', 'chairClear', 'inView'],
+      needs: ['clear', 'chairClear', 'inView', ...(alone ? ['alone'] : [])],
       checks: {
-        chairClear: (q) => [...office.placed.values()].every((e) => !e.desk?.seat || Math.hypot(e.desk.seat.x - q.x, e.desk.seat.z - q.z) >= WAVE_CLEAR),
         inView: (q) => inView(q, { body: true, walls: true }),
+        alone: (q) => apartFrom(r, q) && !office.nav().isBlocked(q.x, q.z, CHEER_R) && !personInFront(q, getYaw(), { wide: WAVE_WIDE, but: r, ends: true }),
       },
     });
   }
-  return { growthSpot, wavingSpot, inView, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
+  // Open floor to stop and wave from (training.js), well clear of every desk, their own included, with
+  // room for a bag beside them and to bend down to it. The nearest where the camera sees all of them, the raised arm and the
+  // bag too; in an office with no such place, the one where the least is hidden. A short walk away, not
+  // only near in a straight line, unless the way out of their corner is longer than that to anywhere.
+  function wavingSpot(r) {
+    const yaw = getYaw(), covered = coverTest({ walls: true }), nav = office.nav();
+    const bag = (q) => ({ x: q.x + Math.cos(yaw) * WAVE_BAG, z: q.z - Math.sin(yaw) * WAVE_BAG });
+    const find = (needs) => choose(r.pos, 'training', 'goer', {
+      ring: { radii: [1.1, 1.5, 2, 2.5, 3, 3.5, 4, 5], count: 16 },
+      needs,
+      checks: {
+        shortWalk: (q) => { const way = nav.path(r.pos, q, BODY_R, { soft: true }); return !!way && pathLength(r.pos, way) <= WAVE_WALK; },
+        apart: (q) => apartFrom(r, q),
+        chairClear: (q) => [...office.placed.values()].every((e) => !e.desk?.seat || Math.hypot(e.desk.seat.x - q.x, e.desk.seat.z - q.z) >= WAVE_CLEAR),
+        bagClear: (q) => { const b = bag(q); return !nav.isBlocked(b.x, b.z, 0.12); },
+        bendClear: (q) => !nav.isBlocked(q.x + Math.sin(yaw) * WAVE_BEND, q.z + Math.cos(yaw) * WAVE_BEND, HEAD_R),
+      },
+      score: (q) => (covered ? WAVE_POINTS.filter(([a, y]) => covered(q, a, y)).length / WAVE_POINTS.length : 0)
+        + (personInFront(q, yaw, { wide: WAVE_WIDE, but: r, ends: true }) || personInFront(bag(q), yaw, { but: r, ends: true }) ? 0.5 : 0) + (columnInFront(q) || columnInFront(bag(q)) ? 0.5 : 0),
+      minScore: 0,
+    });
+    const needs = ['clear', 'chairClear', 'bagClear', 'apart'];
+    return find([...needs, 'bendClear', 'shortWalk']) ?? find([...needs, 'shortWalk']) ?? find(needs);
+  }
+  return { growthSpot, wavingSpot, inView, cardHold, get testDeskId() { return visitor?.test?.stuckT > 0 ? visitor.desk?.id ?? null : null; }, get guests() { return guests; }, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
 }

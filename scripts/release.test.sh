@@ -12,12 +12,12 @@ mkdir -p "$tmp/bin"
 cat >"$tmp/bin/gh" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$CALLS"
-a1="$1"; a2="$2"
+a1="$1"; a2="$2"; all="$*"
 while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cat "$2" >>"$CALLS"; shift; done
 case "$a1 $a2" in
   "issue list") echo "${OPEN:-}" ;;
   "run list") echo "${RUN_ID-55}" ;;
-  "run view") echo "https://x/run/55" ;;
+  "run view") case "$all" in *"--json jobs"*) echo "${RELEASE_JOB:-failure}" ;; *) echo "https://x/run/55" ;; esac ;;
   "run watch") exit "${WATCH_RC:-0}" ;;
 esac
 exit 0
@@ -50,6 +50,14 @@ WATCH_RC=1 OPEN=7 run "main-guard: abc1234 PASS in 90s" 0
 rc=$?
 [ $rc -eq 1 ] && ! calls | grep -q '^issue close' && calls | grep -q '^issue comment 7 ' \
   || fail "a failed release workflow is red: no issue closed, the open one gets a comment: $rc $(calls)"
+RELEASE_JOB=success WATCH_RC=1 OPEN=7 run "main-guard: abc1234 PASS in 90s" 0
+rc=$?
+[ $rc -eq 3 ] && calls | grep -q '^issue close 7 ' && calls | grep -q '^issue comment 7 ' && calls | grep -q 'gh run rerun 55 --failed' && ! calls | grep -q 'Nothing was published' \
+  && grep -q 'release: published, but the site did not deploy' "$tmp/out" \
+  || fail "a failed deploy after a publish is told apart from a blocked release: $rc $(calls)"
+RELEASE_JOB=success WATCH_RC=1 run "main-guard: abc1234 PASS in 90s" 0
+calls | grep -q '^issue create .*--label deploy-red' && ! calls | grep -q '^issue create .*--label release-red' \
+  || fail "it opens a deploy-red issue and no release-red one: $(calls)"
 RUN_ID= RELEASE_POLL=0 run "main-guard: abc1234 PASS in 90s" 0
 [ $? -eq 2 ] || fail "a run that cannot be found is an error, not a pass"
 
@@ -247,18 +255,21 @@ SWEEP="$seed_row; echo 'sweep: page errors: seed:2: boom'; exit 1" guarded 0; rc
 # The long steps on GitHub: a stand-in for remote-balance.mjs plays each shard as $FAKE says.
 cat >"$tmp/bin/remote" <<'SH'
 #!/usr/bin/env bash
-# remote exec --ref <sha> --shards <n> -- bash -c <shard command>
+# remote exec --ref <sha> --shards <n> -- bash -c <shard command>, whose first line says which of the
+# step's shards this run's first one is
 sha="$3"; n="$5"
+off="$(sed -n 's/.*shard=$(({shard}+\([0-9]*\))).*/\1/p' <<<"$*" | head -n 1)"
 echo "$*" >>"$T/remote"
+echo "remote-balance: queued, 0/$n jobs done"
 case "${FAKE:-pass}" in
   down) echo "GitHub would not start the run" >&2; exit 1 ;;
   slow) trap 'echo cancelled >>"$T/remote"; exit 143' TERM; sleep 30 & wait; exit 0 ;;
 esac
 [ "${FAKE:-pass}" != other ] || sha=0000
-for ((i = 0; i < n; i++)); do
+for ((i = off; i < off + n; i++)); do
   code=0; [ "${FAKE:-pass}" != red ] || [ $i != 0 ] || code=1
   [ "${FAKE:-pass}" != redbalance ] || [ $i != 7 ] || code=1
-  [ "${FAKE:-pass}" != redfull ] || [ $i != $((n - 1)) ] || code=1
+  [ "${FAKE:-pass}" != redfull ] || [ $i != 11 ] || code=1
   [[ "${FAKE:-pass}" != *part ]] || [ $i != 0 ] || continue
   [ "${FAKE:-pass}" != killed ] || [ $i != 0 ] || code=137
   [ "${FAKE:-pass}" != redpart ] || [ $i != 1 ] || code=1
@@ -271,7 +282,7 @@ export HITL_REMOTE_BALANCE="$tmp/bin/remote" T="$tmp"
 judged() { # <fake> <part> <wanted exit of collect>
   local d rc
   d="$(mktemp -d "$tmp/r.XXXXXX")"
-  FAKE="$1" HITL_RELEASE_REMOTE_BACKSTOP=2 bash "$HERE/release-remote.sh" start "$d" abc123
+  FAKE="$1" HITL_RELEASE_REMOTE_BACKSTOP=2 HITL_RELEASE_POLL=1 bash "$HERE/release-remote.sh" start "$d" abc123 >"$tmp/said" 2>&1
   bash "$HERE/release-remote.sh" collect "$d" abc123 "$2" >"$tmp/out" 2>&1; rc=$?
   [ $rc -eq "$3" ] || fail "collect of a $1 $2 run should exit $3: $rc $(cat "$tmp/out")"
 }
@@ -284,8 +295,16 @@ done
 # A renamed test falls to the third part, so the two named ones must still be names in the file.
 grep -q "'balanced', 'costs" "$HERE/../tests/sim/preinternet-runway.full.test.js" && grep -q "'sensible', 'is absorbed" "$HERE/../tests/sim/preinternet-runway.full.test.js" \
   || fail "the runway handoff tests are no longer named as release-remote.sh splits them"
-grep -q -- "--shards 12 --front --start-within 600 --finish-within 2400 -- bash -c" "$tmp/remote" && grep -q 'ERA_EXITS_SHARD=.*npx vitest run tests/sim/era-exits.full.test.js' "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
-  || fail "one run plays the split era exit test, balance and the rest: $(cat "$tmp/remote")"
+for n in 7 1 4; do
+  grep -q -- "--shards $n --front --start-within 1800 --finish-within 5400 -- bash -c" "$tmp/remote" || fail "each step is its own run of $n shard(s): $(cat "$tmp/remote")"
+done
+grep -q 'ERA_EXITS_SHARD=.*npx vitest run tests/sim/era-exits.full.test.js' "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
+  || fail "the runs play the split era exit test, balance and the rest: $(cat "$tmp/remote")"
+# The starter says where each step is playing and how it ended, without leaving collect's notes.
+judged part exits 75
+grep -q '^release: exits on GitHub: queued, 0/7 jobs done$' "$tmp/said" && grep -q '^release: balance passed on GitHub in 1 shard(s)$' "$tmp/said" \
+  && grep -q '^release: exits lost shard(s) 0 on GitHub; running it here$' "$tmp/said" || fail "the release says where each step is: $(cat "$tmp/said")"
+[ "$(grep -c . "$(ls -td "$tmp"/r.* | head -n 1)/notes")" = 1 ] || fail "a step that plays here is noted once"
 judged red exits 1; judged red balance 0; judged redbalance balance 1; judged redbalance exits 0; judged redpart exits 1
 judged part exits 75; grep -q 'exits lost shard(s) 0 on GitHub; running it here' "$tmp/out" || fail "a lost shard is named: $(cat "$tmp/out")"
 judged killed exits 75; judged other balance 75; judged down exits 75
@@ -298,19 +317,21 @@ peek='for p in exits balance full; do bash '"$HERE"'/release-remote.sh collect "
 commit remote
 : >"$tmp/calls"; : >"$tmp/remote"
 ( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" RELEASE_GUARD="$peek" bash "$HERE/release.sh" ) >"$tmp/out" 2>&1; rc=$?
-[ $rc -eq 0 ] && [ "$(grep -c -- "exec --ref $(sha) " "$tmp/remote")" = 1 ] || fail "a release starts one run for its commit: $rc $(cat "$tmp/out" "$tmp/remote")"
+[ $rc -eq 0 ] && [ "$(grep -c -- "exec --ref $(sha) " "$tmp/remote")" = 3 ] && grep -q '^release: balance on GitHub: ' "$tmp/out" \
+  || fail "a release starts a run per step for its commit and says where they are: $rc $(cat "$tmp/out" "$tmp/remote")"
 : >"$tmp/remote"
 ( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" RELEASE_GUARD="echo 'main-guard: abc1234 PASS in 1s'" bash "$HERE/release.sh" --resume --sha "$(sha)" ) >"$tmp/out" 2>&1
 [ ! -s "$tmp/remote" ] || fail "a resumed release stays on this machine: $(cat "$tmp/remote")"
 : >"$tmp/remote"
 ( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" FAKE=slow RELEASE_GUARD="sleep 1; echo 'main-guard: abc1234 FAIL (golden) in 1s'; exit 1" bash "$HERE/release.sh" ) >"$tmp/out" 2>&1
-[ "$(grep -c cancelled "$tmp/remote")" = 1 ] || fail "a release that ends early cancels its GitHub run: $(cat "$tmp/remote")"
+[ "$(grep -c cancelled "$tmp/remote")" = 3 ] || fail "a release that ends early cancels its GitHub runs: $(cat "$tmp/remote")"
 
 # Local CI's two long steps: test:full plays what GitHub cannot first, then only what GitHub did not
 # deliver, and a red run is red without a second go.
 ran_as() { # <collect exit of exits> <function> [<collect exit of full>]
-  ( SELF="$HERE"; VITEST_WORKERS=2; REMOTE=x
-    for f in full_check balance_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh")"; done
+  ( SELF="$HERE"; VITEST_WORKERS=2; REMOTE=x; LOGS="$tmp"
+    source "$HERE/lib/ci-capacity.sh"; note() { :; }
+    for f in full_run full_check balance_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh")"; done
     eval "remote_part() { echo collect:\$1; [ \$1 = full ] && return ${3:-$1}; return $1; }"
     npm() { echo "npm $*"; }
     bash() { echo "run $*"; }
@@ -323,6 +344,25 @@ all="npm run test:full -- --maxWorkers=2 --exclude tests/tools/**"
 [ "$(ran_as 75 full_check 0)" = "$here run scripts/nice10.sh npx vitest run tests/sim/era-exits.full.test.js --maxWorkers=2 rc=0" ] || fail "a lost exit test runs here alone: $(ran_as 75 full_check 0)"
 [ "$(ran_as 0 full_check 75)" = "$here $all --exclude tests/sim/era-exits.full.test.js rc=0" ] || fail "a lost rest runs here without the exit test: $(ran_as 0 full_check 75)"
 [ "$(ran_as 1 full_check 0)" = "$here rc=1" ] && [ "$(ran_as 0 full_check 1)" = "$here rc=1" ] && [ "$(ran_as 1 balance_check)" = "collect:balance rc=1" ] || fail "a red GitHub run fails the step"
+# A part whose dev server did not hand a module over runs once more, and only that part.
+flaky_full() { # <which part fails once: tools|sim|broken>
+  ( SELF="$HERE"; VITEST_WORKERS=2; REMOTE=""; LOGS="$tmp/flaky-$1"; CI_INFRA_RETRY_WAIT=0; mkdir -p "$LOGS"
+    source "$HERE/lib/ci-capacity.sh"; note() { echo "$*" >>"$LOGS/notes"; }
+    for f in full_run full_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh")"; done
+    npm() { local half=tools; case "$*" in *'tests/tools/**'*) half=sim ;; esac
+      echo "$half" >>"$LOGS/calls"
+      if [ "$1-$half" = run-sim ] && [ "$which" = sim ] && [ ! -e "$LOGS/failed" ] || { [ "$half" = tools ] && { [ "$which" = broken ] || { [ "$which" = tools ] && [ ! -e "$LOGS/failed" ]; }; }; }; then
+        : >"$LOGS/failed"; echo 'TypeError: Failed to fetch dynamically imported module: http://localhost:1/src/sim/index.js'; return 1
+      fi; }
+    which="$1"; full_check >"$LOGS/step"; echo "$(paste -sd' ' "$LOGS/calls") rc=$?" )
+}
+[ "$(flaky_full tools)" = "tools tools sim rc=0" ] || fail "only the tools part is replayed: $(flaky_full tools)"
+[ "$(flaky_full sim)" = "tools sim sim rc=0" ] || fail "only the games part is replayed: $(flaky_full sim)"
+grep -q 'passed only on its retry' "$tmp/flaky-tools/notes" || fail "a pass on the retry is noted"
+grep -q 'dynamically imported' "$tmp/flaky-tools/step" && fail "the replayed first pass stays out of the step's log"
+flaky_full broken >/dev/null
+[ "$(paste -sd' ' "$tmp/flaky-broken/calls")" = "tools tools sim" ] && grep -q 'dynamically imported' "$tmp/flaky-broken/step" || fail "a part that fails twice is replayed once and says why"
+
 [ "$(ran_as 0 balance_check)" = "collect:balance rc=0" ] && [ "$(ran_as 75 balance_check)" = "collect:balance npm run test:balance rc=0" ] || fail "balance runs here only without GitHub"
 
 # A commit that does not exist, or is not on origin/main, runs nothing.

@@ -161,8 +161,9 @@ export const B = {
   // Advisors (#808): runway tiers in weeks, debt tiers, the share of team knowledge one person holds, weeks
   // before an unused policy is worth a word (and for how long), how long a new era is, and how rarely an urgent line is pushed unprompted.
   // NEEDS YOU warnings: runway at runwayWeeks or fewer, a live product under `health` health that holds at
-  // least `revenueShare` of the company's revenue.
-  needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1 },
+  // least `revenueShare` of the company's revenue, and agents nobody checks whose chance of going wrong
+  // (rogueRisk over every function) is oversightRisk a week or more.
+  needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1, oversightRisk: 0.002 },
   // Why a product is failing (#2248): a cause is named when it costs minShare or more of the product's steady
   // revenue, `shown` at most, and moves up only when moveUp times the one above it; `helpers` people at most. A
   // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product
@@ -170,21 +171,33 @@ export const B = {
   causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, shown: 3, moveUp: 1.2, helpers: 4 },
   // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
   hireWarnWeeks: 26,
-  // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more, or its certain cost
-  // is over cashShare of the cash in hand.
-  decisionSize: { modifierWeeks: 52, cashShare: 0.25 },
+  // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more: two years, so that a
+  // boost for a year doesn't count. A certain cost over cashShare of the cash in hand asks for a second press too,
+  // without being marked as changing the company: a stray press that spends half the cash can end a young one. A
+  // question is never small when any choice gains or costs over smallCashShare of that cash: nobody should win or lose
+  // that much by not answering.
+  decisionSize: { modifierWeeks: 104, cashShare: 0.5, smallCashShare: 0.1 },
   // The filled-in product (#2248): a first one has a fit of starterFit or more, a known pair is offered again from
   // knownFit up, and an untried one comes from the `categories` strongest open categories.
   fillIn: { starterFit: 1.15, knownFit: 1, categories: 3 },
   // Suggested jobs (#2248): `shown` at most. A project is short of people below `crew` for its size, and security
   // is short below `posture`.
   jobs: { shown: 3, crew: { small: 2, medium: 3, large: 5 }, posture: 60 },
+  // What would help someone worn out (#2262): `shown` options at most, a new job only when it saves `jobSaves` energy
+  // a week, and burnout foreseen up to `forecastWeeks` ahead: further out, most people never burn out.
+  rest: { shown: 3, jobSaves: 1, forecastWeeks: 8 },
   advisorsEnabled: true,
   advisor: {
     runwayWeeks: [12, 8, 4], burnoutShareUrgent: 1 / 3, debt: [30, 50, 70], busFactorMinHolders: 3, busFactorShare: [0.4, 0.55],
     unusedPolicyWeeks: 26, unusedPolicyWindowWeeks: 26, eraWeeks: 8, oneProductPct: 75, migrationWarnWeeks: 8, unmentoredJuniors: 2,
     cooldownWeeks: 26, pushGapWeeks: 12,
   },
+  // How many left rows of the "things need you" list a save keeps, and the longest key one may have.
+  needsLeft: { max: 100, keyLength: 80 },
+  // The latest week the Office and Company menus arrive, and the team size that brings Office before that (menus.js).
+  menus: { office: { staff: 3, afterWeek: 26 }, company: { afterWeek: 13 } },
+  // The longest key a one-time tip may have.
+  tipKeyLength: 80,
   launchbotVersionStep: 5,
   // Apprenticeship Program: skill added to each junior candidate; Blameless Postmortems: knowledge each engineer gains when an outage clears.
   apprenticeSkillBonus: 10, blamelessKnowledge: 5,
@@ -281,8 +294,11 @@ export const B = {
   // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.
   pacing: {
     askQueue: true, askExpiry: true, askRates: true, letterMail: true, quietEvents: true,
-    shownExpiry: true, droughtRule: true, smallDecisions: false,
+    shownExpiry: true, droughtRule: true, smallDecisions: false, firstTest: false,
   },
+  // The first user test under B.pacing.firstTest: the share of the project's work that fixing the problem adds and
+  // skipping the test saves, and the points a fixed problem adds to every review.
+  firstTest: { fixWork: 0.1, skipWork: 0.1, reviewBonus: 1 },
   // The attention clock, in real seconds: `gap` is the least running play between two asks (`gapFast` above
   // 1x speed), `launchGap` the least between two launch cards (`launchGapFast` above 1x), `quiet` the hush
   // after a modal or beat, `expiry` how long a low-priority ask waits before it resolves to its default, and at

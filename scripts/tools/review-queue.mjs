@@ -147,15 +147,20 @@ function judgeHeld(repo, number, head) {
     '[.[] | select((.body // "") | test("^\\\\*\\\\*Verdict: (pass|changes requested)\\\\*\\\\*"))] | last // empty | "\\(.body | startswith("**Verdict: changes requested")) \\(.commit_id)"']);
   const [changes, judged] = r.status === 0 ? r.stdout.trim().split(' ') : [];
   if (changes !== 'true' || !judged || judged === head) return false;
-  // The PR's own commits (those not in main) at the head and at the judged head, as sha -> parent shas: any
-  // new one other than a plain merge is the author's.
+  return newWork(repo, judged, head) === false;
+}
+
+// Whether the PR gained work of its own from `judged` to `head`: any new commit not in main, other than a plain
+// merge of main. null when the commits can't be read. review-verdict.sh asks the same question (--new-work).
+export function newWork(repo, judged, head) {
+  // The commits not in main, as sha -> parent shas.
   const own = (sha) => {
-    const c = gh(['api', `repos/${repo}/compare/main...${sha}`, '--jq', '.commits[] | "\\(.sha) \\(.parents | map(.sha) | join(","))"']);
+    const c = gh(['api', `repos/${repo}/compare/main...${sha}?per_page=100`, '--paginate', '--jq', '.commits[] | "\\(.sha) \\(.parents | map(.sha) | join(","))"']);
     return c.status === 0 ? new Map(c.stdout.split('\n').filter(Boolean).map((l) => { const [s, p] = l.split(' '); return [s, p ? p.split(',') : []]; })) : null;
   };
   const now = own(head), then = own(judged);
-  if (!now || !then) return false;
-  return [...now].every(([s, parents]) => then.has(s) || (parents.length === 2 && plainMerge(repo, s, parents)));
+  if (!now || !then) return null;
+  return ![...now].every(([s, parents]) => then.has(s) || (parents.length === 2 && plainMerge(repo, s, parents)));
 }
 
 // The files a compare shows, as name -> the lines it adds and removes (a file with no patch, a binary one, by its

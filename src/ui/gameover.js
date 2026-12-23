@@ -2,6 +2,7 @@ import { pAfter, pClear } from './pclock.js';
 import { h, fmtMoney, fmtNum, calendarDate } from './dom.js';
 import { scoreRun, fundingKept } from '../sim/endgame.js';
 import { icon } from './icons.js';
+import { moreBelow } from './moreBelow.js';
 import { B } from '../sim/balance.js';
 import { ERA_STARTS, CAREER_MODES, careerMode } from '../data/era-modes.js';
 import { runCardData, drawRunCard, saveRunCard, copyRunCard, canCopyImage, cardFileName } from './runCard.js';
@@ -33,6 +34,8 @@ const COUNTED = { caught: 'caught', breaches: 'breaches', resignations: 'resigna
 const MAX_HOLD_MS = 12000;
 // The wide view is on its own for a moment before the score covers it.
 const WIDE_BEAT_MS = 800;
+// The score's own fade in (.hitl .gameover in 10-screens.css).
+const FADE_MS = 400;
 
 // End-of-run screen: headline, score breakdown, epilogue lines revealed one at a time.
 // While the camera films the end of a run (window event hitl:ending, phases start to wide) the screen
@@ -46,6 +49,9 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
   let holding = false;
   let safety = null;
   let beat = null;
+  // True from the start of a filmed end until the score has faded all the way in: the interface behind it
+  // stays away that long, so it never shows through at full strength.
+  let veiled = false;
 
   function release() {
     holding = false;
@@ -57,6 +63,7 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
     if (phase === 'start') {
       release();
       holding = true;
+      veiled = true;
       safety = pAfter(MAX_HOLD_MS, release);
       onHold();
     } else if (!holding) return;
@@ -127,7 +134,7 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
           h('div.small.muted', { text: `${s.companyName} · ${d.year}, week ${d.week}` }),
           h('div.go-stats', null,
             h('div.kv', null, h('span', { text: 'Valuation' }), h('b.num', { text: fmtMoney(run.valuation) })),
-            h('div.kv', null, h('span', { text: 'Peak MRR' }), h('b.num', { text: fmtMoney(s.stats?.peakMrr ?? 0) })),
+            h('div.kv', null, h('span', { text: 'Best monthly income' }), h('b.num', { text: fmtMoney(s.stats?.peakMrr ?? 0) })),
             h('div.kv', null, h('span', { text: 'Launches' }), h('b.num', { text: String(s.stats?.launches ?? 0) })),
             h('div.kv', null, h('span', { text: 'People hired' }), h('b.num', { text: String(s.stats?.hires ?? 0) }))),
           rows.length ? h('div.go-break', null, h('b', { text: 'Score breakdown' }), ...rows) : null),
@@ -137,9 +144,11 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
         anniversary ? h('span.small.muted', { text: 'Keep playing to carry on with this company. Your anniversary score is kept.' }) : null,
         h('span.spacer'), keep,
         h('button.btn.go.big', { onclick: () => { sfx('confirm'); controls.newGame?.(); } }, icon('launch'), ' New Game'))));
+    root.querySelector('.go-foot').append(moreBelow(root.firstChild));
     root.style.display = '';
     layer.classList.add('ended');
     sfx(g.won ? 'fanfare' : 'gameover');
+    if (veiled) timers.push(pAfter(FADE_MS, () => { veiled = false; }));
     lines.forEach((el, i) => timers.push(pAfter(900 + i * 1100, () => { el.classList.add('in'); sfx('blip'); })));
   }
 
@@ -149,8 +158,9 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
       return;
     }
     release();
+    veiled = false;
     if (shown) { shown = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('ended'); }
   }
 
-  return { update, get open() { return !!shown; }, get holding() { return holding; } };
+  return { update, get open() { return !!shown; }, get holding() { return holding; }, get veiled() { return veiled; } };
 }

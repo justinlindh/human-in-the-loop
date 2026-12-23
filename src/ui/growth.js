@@ -36,6 +36,12 @@ export function createGrowth() {
     for (const e of events) {
       if (!e?.staffId) continue;
       if (e.type === 'trainingLanded') { returned.set(e.staffId, week); note(e.staffId, { week, kind: 'trained', text: trainedText(e) }); }
+      // Know-how comes only on the landing itself, so the notice takes it from there.
+      if (e.type === 'trainingLanded' && !carded.has(e.staffId)) {
+        const know = (e.stats ?? []).find((s) => s.key === 'knowledge');
+        const n = know ? Math.round(know.to) - Math.round(know.from) : 0;
+        if (n > 0) of(e.staffId).trained.push(`Know-how +${n}`);
+      }
       if (e.type === 'trainingLanded' || carded.has(e.staffId)) continue;
       const u = bucket(e.staffId);
       const b = of(e.staffId);

@@ -40,6 +40,18 @@
        "loopEnd": 6888448
       }
      }
+    },
+    {
+     "id": "d",
+     "bars": 16,
+     "stems": {
+      "full": {
+       "file": "music/classic/d_full.ogg",
+       "duration": 35.552,
+       "loopStart": 0,
+       "loopEnd": 1706496
+      }
+     }
     }
    ]
   },
@@ -578,21 +590,19 @@
  "stingers": {
   "era": {
    "file": "stingers/era.ogg",
-   "duration": 5.58,
-   "candidate": true
+   "duration": 6.21
   },
   "launch": {
    "file": "stingers/launch.ogg",
-   "duration": 4.22
+   "duration": 4.59
   },
   "launch_short": {
    "file": "stingers/launch_short.ogg",
-   "duration": 2.5
+   "duration": 2.11
   },
   "office": {
    "file": "stingers/office.ogg",
-   "duration": 4.06,
-   "candidate": true
+   "duration": 4.28
   },
   "waffle": {
    "file": "stingers/waffle.ogg",
@@ -601,13 +611,11 @@
   },
   "win": {
    "file": "stingers/win.ogg",
-   "duration": 8.38,
-   "candidate": true
+   "duration": 10.09
   },
   "gameover": {
    "file": "stingers/gameover.ogg",
-   "duration": 7.47,
-   "candidate": true
+   "duration": 9.79
   },
   "era_preinternet": {
    "file": "stingers/era_preinternet.ogg",
@@ -615,7 +623,7 @@
   },
   "era_dotcom": {
    "file": "stingers/era_dotcom.ogg",
-   "duration": 4.86
+   "duration": 6.28
   },
   "era_web2": {
    "file": "stingers/era_web2.ogg",
@@ -997,6 +1005,14 @@
   "letter_ping": {
    "file": "sfx/letter_ping.ogg",
    "duration": 0.5
+  },
+  "red_tick": {
+   "file": "sfx/red_tick.ogg",
+   "duration": 0.06
+  },
+  "red_tock": {
+   "file": "sfx/red_tock.ogg",
+   "duration": 0.77
   },
   "radio_click": {
    "file": "sfx/radio_click.ogg",

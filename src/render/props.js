@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { pickSpot, spotDebug } from './spots.js';
+import { solidHits } from './solid-hits.js';
 import { PALETTE as P } from './palette.js';
-import { tileCenter, footprint } from './layout.js';
+import { tileCenter, footprint, spansMeet } from './layout.js';
 import { roundedBox, roundedCylinder, mesh } from './prims.js';
 import { getModel } from './models.js';
+import { printerInParts, printerRemains, printerWhole, printerWreck } from './printer.js';
 import { mat, glow } from './materials.js';
 import { holdSeconds } from './reading.js';
 import { packOn } from './packs.js';
@@ -127,6 +129,19 @@ export function createProps(office, screens = null) {
       if (!r || ![...(office.placed?.values() ?? [])].some((o) => o.obj && boxHitsRect(new THREE.Box3().setFromObject(o.obj), r))) continue;
       if (e.prop === 'printer') { printerMoves++; printerSpot = null; } else { dispose(e.obj); live.delete(k); }
     }
+    // Tall furniture placed where a lasting wall prop hangs sends it to a new spot too; with none free,
+    // it stays until the furniture changes again.
+    const standing = () => office.wallBusy.filter((b) => !b.decor);
+    const among = (spans) => spans.map((b) => `${b.wall}${b.a.toFixed(1)},${b.b.toFixed(1)}`).sort().join('|');
+    const lasting = [...live].filter(([k, e]) => !e.gone && e.obj.userData.span && !k.startsWith('stage|'));
+    if (lasting.length) {
+      const now = standing(), key = among(now);
+      for (const [k, e] of lasting) {
+        if (e.among === key) continue;
+        e.among = key;
+        if (now.some((b) => spansMeet(e.obj.userData.span, b))) { dispose(e.obj); live.delete(k); }
+      }
+    }
     const want = wanted(state);
     const keys = new Set(want.map((w) => w.key));
     // One printer prop handing over to another (jammed, fixed, signed off) swaps in place, with no pop.
@@ -142,8 +157,10 @@ export function createProps(office, screens = null) {
     for (const w of want) {
       const e = live.get(w.key);
       if ((e && !e.gone) || dropped.has(w.key)) continue;
-      // Wall props keep clear of each other as well as of windows and wall pieces.
-      const taken = [...live.values()].filter((l) => !l.gone && l.obj.userData.span).map((l) => l.obj.userData.span);
+      // Wall props keep clear of each other and of a reward's picture, as well as of windows and wall
+      // pieces. The rival's board counts as decor: it moves over by itself.
+      const going = new Set([...live.values()].filter((l) => l.gone).map((l) => l.obj));
+      const taken = root.children.filter((o) => o.userData.span && !going.has(o)).map((o) => ({ ...o.userData.span, decor: !!o.userData.movesOver }));
       // Desk props already up, so another one on the same desk takes a different spot.
       const onDesk = [...live.values()].filter((l) => !l.gone && l.obj.userData.deskRect).map((l) => ({ deskId: l.obj.userData.follow.deskId, ...l.obj.userData.deskRect }));
       // There is one printer: a printer prop about to go up replaces any other still standing.
@@ -160,11 +177,12 @@ export function createProps(office, screens = null) {
       if (KITCHEN_SWAP.has(w.prop) && kk && kitchenOf(office)) printerSpot = { x: obj.position.x, z: obj.position.z, rot: obj.rotation.y, wall: !!obj.userData.out, kitchen: kk };
       if (!obj.userData.noPop && !inPlace) obj.scale.setScalar(0.001);
       root.add(obj);
-      live.set(w.key, { obj, t: inPlace ? POP_S + 1 : 0, gone: false, prop: w.prop, staffId: w.staffId ?? null });
+      live.set(w.key, { obj, t: inPlace ? POP_S + 1 : 0, gone: false, prop: w.prop, staffId: w.staffId ?? null, among: obj.userData.span ? among(standing()) : null });
       // On a load every prop goes up in this one pass, so each takes its floor before the next one looks.
       if (obj.userData.rect) pushObstacles();
     }
     pushObstacles();
+    office.settleWalls?.();
   }
 
   // Props standing on the floor block walking while they are up (office.setPropObstacles).
@@ -182,7 +200,7 @@ export function createProps(office, screens = null) {
     let ended = false;
     for (const [k, a] of after) if ((a.t -= a.play ? playDt : dt) <= 0) { after.delete(k); ended = true; }
     if (ended && lastState) sync(lastState);
-    let moved = false, replace = false;
+    let moved = false, replace = false, bared = false;
     for (const [k, e] of live) {
       e.t += dt;
       e.obj.userData.tick?.(dt);
@@ -207,7 +225,7 @@ export function createProps(office, screens = null) {
         if (e.obj.userData.rect) { e.obj.userData.rect = null; moved = true; }
         const q = Math.min(1, e.t / GONE_S);
         e.obj.scale.setScalar(Math.max(0.001, 1 - q));
-        if (q >= 1) { dispose(e.obj); live.delete(k); }
+        if (q >= 1) { dispose(e.obj); live.delete(k); bared ||= !!e.obj.userData.span; }
       } else if (e.t <= POP_S + dt) {
         const q = Math.min(1, e.t / POP_S);
         e.obj.scale.setScalar(q < 0.7 ? Math.max(0.001, (q / 0.7) * 1.15) : 1.15 - ((q - 0.7) / 0.3) * 0.15);
@@ -215,6 +233,7 @@ export function createProps(office, screens = null) {
     }
     if (replace && lastState) sync(lastState);
     if (moved) pushObstacles();
+    if (bared) office.settleWalls?.();
   }
 
   // The live object for a lingering prop id (office.props[].id), for checks.
@@ -232,9 +251,7 @@ export function createProps(office, screens = null) {
 
   // For checks: a counter's free grids for a prop this tall, one per level, as rows of '.' and '#'.
   const counterMap = (e, tall) => counterGrid(e, tall).map((g) => { const rows = []; for (let k = 0; k < g.nz; k++) { let r = ''; for (let i = 0; i < g.nx; i++) r += g.free[i + k * g.nx] ? '.' : '#'; rows.push(r); } return { y: g.y, rows }; });
-  // The stretches of back wall the wall props up now hang on, as { wall, a, b }.
-  const wallSpans = () => [...live.values()].filter((l) => !l.gone && l.obj.userData.span).map((l) => l.obj.userData.span);
-  return { sync, update, decided, quiet, objectOf, current, deskMap, counterMap, goneAt, pin, unpin, wallSpans, get overlay() { return overlay; }, get ids() { return [...Object.keys(BUILDERS), ...Object.keys(SCREEN_OVERLAYS)]; } };
+  return { sync, update, decided, quiet, objectOf, current, deskMap, counterMap, goneAt, pin, unpin, get overlay() { return overlay; }, get ids() { return [...Object.keys(BUILDERS), ...Object.keys(SCREEN_OVERLAYS)]; } };
 }
 
 // Frees what a prop made for itself: geometry and materials marked own. Palette materials (mat()),
@@ -271,7 +288,7 @@ const plane = (w, h) => own(new THREE.PlaneGeometry(w, h));
 // A wall prop's spot: the anchor tile's place along its back wall, slid to the nearest stretch
 // clear of windows, doors, the era's wall pieces, tall furniture and other props; if that wall is
 // full, the nearest clear stretch of the other back wall. A staged prop matters more than decor,
-// so when both walls are full it may go over an era wall piece.
+// so when both walls are full it takes an era wall piece's place, and that one moves (office.settleWalls).
 function wallSpot(L, { x, y }, busy, w) {
   const home = y === 0 || x !== 0 ? 'z' : 'x';
   const c = tileCenter(L, x ?? 0, y ?? 0);
@@ -602,7 +619,7 @@ function clearSpot(L, office, g, c, { gather = false } = {}) {
   if (!nav) return c;
   g.position.set(0, 0, 0);
   g.updateMatrixWorld(true);
-  const b = new THREE.Box3().setFromObject(g);
+  const b = new THREE.Box3().setFromObject(g, g.children.some((o) => o.userData.exactBox));
   const door = L.doorWorld;
   // Furniture reaches past its blocked tiles (a chair mat, a desk's overhang), so the nav grid alone
   // can put a floor prop against it.
@@ -751,7 +768,7 @@ function blockedFromView(e, x, cx, w, z, y) {
   for (const k of [-1 / 3, 0, 1 / 3]) {
     const p = SIGHT.set(x + cx + k * w, y, z).applyMatrix4(o.matrixWorld);
     sightRay.set(p, VIEW0);
-    let hit = sightRay.intersectObject(o, true).some((h) => h.object.isMesh && h.object.visible);
+    let hit = solidHits(sightRay, o).some((h) => h.object.visible);
     if (!hit && seat) {
       // The ray's nearest pass by the seat's upright axis, below head height.
       const hx = VIEW0.x, hz = VIEW0.z, hl = hx * hx + hz * hz;
@@ -1295,35 +1312,16 @@ const readyScreen = () => cardTex('printer-ready', 256, 48, (ctx, W, H) => {
   ctx.fillStyle = P.ink; ctx.font = '700 26px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('READY', W / 2, H / 2);
 });
-// The printer model on its own (moments.js carries one out the door).
-export function printerModel() { return printerBody(false); }
-export function y2kPrinterModel() { return printerBody(false, { jammed: false, screen: readyScreen }); }
+export function y2kPrinterModel() { return printerBody({ jammed: false, screen: readyScreen }); }
 // The visitor's chair, for a moment that keeps it after the staged prop has gone.
 export function visitorChairModel() { return visitorChair(); }
-// broken: smashed, so no output slot or sheet; jammed false: the slot is empty.
-function printerBody(broken = false, { jammed = !broken, screen = printerScreen } = {}) {
-  const g = new THREE.Group();
-  g.add(mesh(roundedBox(0.62, 0.36, 0.5, 0.05, 3), mat('pot_cream'), 0, 0.18, 0));
-  g.add(mesh(roundedBox(0.64, 0.04, 0.52, 0.02, 2), mat('metal_soft'), 0, 0.37, 0));
-  g.add(mesh(roundedBox(0.44, 0.03, 0.16, 0.01, 2), mat('metal_soft'), 0, 0.12, 0.29));
-  const panel = new THREE.Mesh(plane(0.3, 0.056), flatMat(screen()));
-  panel.position.set(0.1, 0.395, 0.17); panel.rotation.x = -Math.PI / 2 + 0.5;
-  g.add(panel);
-  if (!broken) g.add(mesh(roundedBox(0.28, 0.026, 0.02, 0.008, 1), mat('metal_dark'), -0.14, 0.31, 0.25));
-  if (jammed) {
-    // The jammed sheet, crumpled out of the output slot on the front: its back edge just in front of
-    // the body and the lid's lip, so no part of it passes through the printer, and to the left of the
-    // screen so the whole PC LOAD LETTER label shows.
-    const jam = mesh(roundedBox(0.24, 0.004, 0.2, 0.002, 1), mat('paper'), -0.14, 0.3, 0.335);
-    jam.rotation.set(0.9, 0.2, 0.15);
-    g.add(jam);
-  }
-  return g;
-}
-const statusLight = (color, x = 0.26) => {
+// The jammed printer with every part a mesh of its own, for moments.js to carry out and take apart.
+export function printerPieces() { return printerInParts({ screen: flatMat(printerScreen()), jammed: true }); }
+const printerBody = ({ jammed = true, screen = printerScreen } = {}) => printerWhole({ screen: flatMat(screen()), jammed });
+const statusLight = (color, x = 0.29) => {
   const light = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), own(new THREE.MeshStandardMaterial({ color: new THREE.Color(color), emissive: new THREE.Color(color), emissiveIntensity: 0.3 })));
   light.geometry.userData.own = true;
-  light.position.set(x, 0.37, 0.2);
+  light.position.set(x, 0.405, 0.2);
   return light;
 };
 // The kitchen printer on an ordinary day: its light blinks now and then, and every so often it hums
@@ -1331,11 +1329,10 @@ const statusLight = (color, x = 0.26) => {
 const IDLE_BLINK_S = 5.5, IDLE_HUM_S = 17, HUM_LEN_S = 1.6;
 function printerIdle() {
   const g = new THREE.Group();
-  const body = printerBody(false, { jammed: false, screen: readyScreen });
+  const body = printerBody({ jammed: false, screen: readyScreen });
   g.add(body);
   const light = statusLight(P.marker_green);
   light.scale.setScalar(1.5);
-  light.position.y = 0.4;
   body.add(light);
   // The sheet a print job pushes out of the slot, hidden between jobs. Built fully out, so the floor
   // the printer keeps clear covers it.
@@ -1366,49 +1363,38 @@ const outOfOrderSign = () => cardTex('out-of-order', 256, 160, (ctx, W, H) => {
   ctx.fillText('ORDER', W / 2, H * 0.7);
 });
 function printerOutOfOrder() {
-  const g = printerBody(false, { jammed: false });
+  const g = printerBody({ jammed: false });
   const sign = new THREE.Group();
   const card = new THREE.Mesh(plane(0.56, 0.35), flatMat(outOfOrderSign()));
   card.position.y = 0.175;
   sign.add(card);
   // Tape along its top edge.
   sign.add(mesh(roundedBox(0.2, 0.035, 0.006, 0.002, 1), mat('paper'), 0, 0.345, 0.004));
-  sign.position.set(0, 0.39, -0.05);
+  sign.position.set(0, 0.405, -0.1);
   sign.rotation.x = -0.2;
   g.add(sign);
   return g;
 }
 function printerJammed() {
-  const g = printerBody(false);
+  const g = printerBody();
   const light = statusLight(P.alarm_red);
   g.add(light);
   let t = 0;
   g.userData.tick = (dt) => { t += dt; light.material.emissiveIntensity = Math.sin(t * 7) > 0 ? 2.4 : 0.2; };
   return g;
 }
-// After "Take it out back": the printer, smashed, on the ground outside, bits scattered and the
-// bat leaning on it.
+// After "Take it out back": what is left of the printer, its parts round it, and the bat. When the smash
+// was seen, moments.js puts what it really left in place of `remains`.
+export const printerLeft = (places) => printerRemains({ screen: flatMat(printerScreen()), places });
 function printerWrecked() {
   const g = new THREE.Group();
-  const body = printerBody(true);
-  body.rotation.set(0.25, 0.6, -0.35);
-  body.scale.set(1, 0.7, 1);
-  g.add(body);
-  // Tipped over, its lowest corner rests on the floor.
-  body.updateMatrixWorld(true);
-  body.position.y = -new THREE.Box3().setFromObject(body).min.y + 0.002;
-  const bits = [[0.5, 0.2, 'pot_cream'], [-0.45, 0.35, 'metal_soft'], [0.3, -0.45, 'pot_cream'], [-0.2, -0.5, 'metal_dark'], [0.62, -0.1, 'paper'], [-0.6, -0.1, 'paper']];
-  bits.forEach(([x, z, m], i) => {
-    const b = mesh(roundedBox(0.09 + (i % 3) * 0.03, 0.03, 0.07 + (i % 2) * 0.04, 0.01, 1), mat(m), x, 0.015, z);
-    b.rotation.y = i * 1.3;
-    g.add(b);
-  });
+  g.add(g.userData.remains = printerWreck({ screen: flatMat(printerScreen()) }));
   const bat = new THREE.Group();
   bat.add(mesh(roundedCylinder(0.03, 0.05, 0.8, 0.02, 10), mat('wood_light'), 0, 0, 0));
   // Dropped flat on the floor beside it.
-  bat.rotation.set(0, 0.4, Math.PI / 2);
-  bat.position.set(0.55, 0.05, 0.25);
-  g.add(bat);
+  bat.rotation.set(0, 0.5, Math.PI / 2);
+  bat.position.set(0.6, 0.05, 0.24);
+  g.add(g.userData.bat = bat);
   return g;
 }
 // The office printer's place: on the floor beside the kitchen (the coffee corner or espresso machine),
@@ -2087,7 +2073,7 @@ const BUILDERS = {
   y2k_printer: onFloor(y2kPrinterModel, { x: 1.1, z: 0.2, rot: 0.2, scale: PRINTER_SCALE }),
   printer_jammed: byKitchen(printerJammed),
   printer_out_of_order: byKitchen(printerOutOfOrder),
-  printer_wrecked: byDoor(printerWrecked, 1.2),
+  printer_wrecked: byDoor(printerWrecked, 1.2, 0),
   printout: wallPrint(printout, { w: 0.72, h: 0.96, tilt: -0.04 }),
   whiteboard_scrawl: whiteboardScrawl,
   mug_pile: atDesk(mugPile, { x: 0.2, z: -0.25, rot: 0.3, scale: 1.1, sprawl: true }),

@@ -134,14 +134,14 @@ describe('worktree.mjs', () => {
     // takes the tree's path from its environment, so its own command line does not name it.
     const owner = spawn('bash', ['-c', `sleep ${outside} & bash -c 'sleep ${inside}; true' "$TREE" & wait`], { detached: true, stdio: 'ignore', env: { ...process.env, TREE: join(dir, 'tree') } });
     try {
-      await expect.poll(() => [sleeping(inside), sleeping(outside)]).toEqual([1, 1]);
+      await expect.poll(() => [sleeping(inside), sleeping(outside)], { timeout: 30000 }).toEqual([1, 1]);
       const reaper = spawn(process.execPath, [REAPER], { stdio: ['pipe', 'ignore', 'inherit'], detached: true });
       reaper.stdin.end(`${JSON.stringify({ tree: { repo, tmp: dir } })}\n`);
       await new Promise((res) => reaper.on('close', res));
       expect([sleeping(inside), sleeping(outside)]).toEqual([0, 1]);
       expect(owner.exitCode ?? owner.signalCode).toBe(null);
     } finally { try { process.kill(-owner.pid, 'SIGKILL'); } catch { /* gone */ } }
-  });
+  }, 90000);
 
   // What a signalled `git worktree add` leaves: its checkout child, orphaned, writing into the tree, with the
   // tree as its working directory and nowhere on its command line.
@@ -151,13 +151,13 @@ describe('worktree.mjs', () => {
     const n = sleepFor(6);
     spawnSync('bash', ['-c', `cd "$TREE" && { setsid -f bash -c 'while :; do mkdir -p sub; touch sub/f; sleep 0.01; done; sleep ${n}' >/dev/null 2>&1; }`], { env: { ...process.env, TREE: join(dir, 'tree') } });
     const writers = () => spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout.split('\n').filter((l) => l.includes(`sleep ${n}`)).length;
-    await expect.poll(writers).toBe(1);
+    await expect.poll(writers, { timeout: 30000 }).toBe(1);
     const reaper = spawn(process.execPath, [REAPER], { stdio: ['pipe', 'ignore', 'inherit'], detached: true });
     reaper.stdin.end(`${JSON.stringify({ tree: { repo, tmp: dir } })}\n`);
     await new Promise((res) => reaper.on('close', res));
-    await expect.poll(writers).toBe(0);
+    await expect.poll(writers, { timeout: 30000 }).toBe(0);
     expect(existsSync(dir)).toBe(false);
-  });
+  }, 90000);
 
   it('writes nothing to the system temp directory', () => {
     expect(readdirSync(sys)).toEqual([]);

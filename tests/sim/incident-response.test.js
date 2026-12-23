@@ -128,7 +128,7 @@ describe('incidents close with a summary (#830)', () => {
     expect(done.weeks).toBeGreaterThanOrEqual(1);
     expect(done.cost.cash).toBeGreaterThan(0);
     expect(done.cost.customers).toBeGreaterThan(0);
-    expect(done.hurt.some((t) => /^Tech debt 34 made this 1\.9x harder to fix$/.test(t))).toBe(true);
+    expect(done.hurt.some((t) => /^Messy code \(34\) made this 1\.9x harder to fix$/.test(t))).toBe(true);
     for (const t of [...done.helped, ...done.hurt]) expect(typeof t).toBe('string');
     expect(JSON.parse(JSON.stringify(done))).toEqual(done);
   });

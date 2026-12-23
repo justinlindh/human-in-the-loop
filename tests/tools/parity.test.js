@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { parseRow, diffValues, compareRows } from '../../scripts/studio/parity.mjs';
+import { until } from './until.js';
 
 const PARITY = resolve(__dirname, '../../scripts/studio/parity.mjs');
 const run = (...args) => spawnSync(process.execPath, [PARITY, ...args], { encoding: 'utf8', timeout: 60000 });
@@ -57,16 +58,17 @@ describe('parity command', () => {
   });
 
   it('stops both commands when interrupted', async () => {
-    const marker = `sleep ${31 + Math.floor(Math.random() * 1000) / 1000}`;
+    // Far longer than the waits below, so a command that is gone was stopped.
+    const marker = `sleep ${301 + Math.floor(Math.random() * 1000) / 1000}`;
     const left = () => spawnSync('sh', ['-c', `ps -eo args | grep -c '[${marker[0]}]${marker.slice(1)}'`], { encoding: 'utf8' }).stdout.trim();
     const child = spawn(process.execPath, [PARITY, '--old', `${marker} & ${marker}`, '--new', 'true', '--grep', '^R'], { stdio: 'ignore' });
     const closed = new Promise((res) => child.on('close', (code, signal) => res({ code, signal })));
-    for (let i = 0; i < 100 && left() === '0'; i++) await new Promise((r) => setTimeout(r, 50));
+    await until(() => left() !== '0');
     expect(Number(left())).toBeGreaterThan(0);
     child.kill('SIGTERM');
     const { code, signal } = await closed;
     expect(code === 143 || signal === 'SIGTERM').toBe(true);
-    for (let i = 0; i < 40 && left() !== '0'; i++) await new Promise((r) => setTimeout(r, 50));
+    await until(() => left() === '0');
     expect(left()).toBe('0');
-  }, 20000);
+  }, 90000);
 });

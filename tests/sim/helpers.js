@@ -119,6 +119,8 @@ export function addStaff(state, role, seniority, over = {}) {
 export const snapshot = (s) => JSON.stringify(s);
 
 export function expectFail(expect, dispatch, state, action, reason) {
+  // All a refusal may do is bring the Office menu (menus.test.js), so that one is here already.
+  state.unlocks.office ??= 0;
   const before = snapshot(state);
   const res = dispatch(state, action);
   expect(res.ok).toBe(false);
@@ -134,7 +136,7 @@ export function addProduct(state, over = {}) {
     version: 1, size: 'small', stats: { features: 150, polish: 100, reliability: 100, novelty: 50 }, score: 7,
     reviews: [], customers: 0, mrr: 0, hype: 0, novelty: 5, health: 90, baseHealth: 90, uptime: 1,
     launchedWeek: state.week, copyAtWeek: state.week + 40, copied: false, wrapperHit: false, ownerId: null,
-    migrationDueWeek: null, killed: false, causeOrder: [], ...over,
+    migrationDueWeek: null, killed: false, causeOrder: [], userTest: null, ...over,
   };
   p.reviewBase ??= p.score;
   p.releaseFreshness ??= p.novelty;

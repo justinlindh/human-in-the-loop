@@ -113,7 +113,6 @@
 .hitl .pstat .nx-wire { --size-bead: 7px; }
 .hitl .stafftable .num { min-width: 1.6em; text-align: right; font-size: 0.9em; }
 .hitl .stafftable .mico { width: 1.5em; }
-.hitl .stafftable .jobline { display: none; }
 .hitl .detailbar .pager { display: flex; gap: 0.4em; }
 .hitl .detailtip { margin-top: 0.7em; }
 .hitl .moodwhy { font-weight: 800; color: var(--bad, #c23c41); }
@@ -154,6 +153,8 @@
 .hitl .cand .sal { font-size: 1.15em; }
 .hitl .cand .why { color: var(--bad); font-weight: 600; min-height: 1em; }
 .hitl .cand .why.note { color: var(--ink-soft); }
+.hitl .nx-runway { font-size: 0.9em; color: var(--ink-soft); }
+.hitl .nx-runway.warn { font-weight: 700; color: var(--debt-ink); }
 .hitl .cand .traits .pill { font-size: 0.75em; }
 
 .hitl .mbtn.alarm { animation: hitl-alarm 1.1s ease-in-out infinite; }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
 import { companyChoices, decisionSize } from '../../src/sim/sizes.js';
-import { choiceEffects, dispatch, tick } from '../../src/sim/index.js';
+import { choiceEffects, costlyChoices, createGame, dispatch, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { defaultChoiceOf, mustAsk } from '../../src/sim/asks.js';
@@ -12,7 +12,11 @@ import { game, addDesks, addProduct, addStaff, pinPacing, snapshot } from './hel
 
 pinPacing({ askQueue: true, quietEvents: false, smallDecisions: true });
 
-const labels = (s, id, subjectId = null) => EVENTS[id].choices.filter((c, i) => companyChoices(s, { eventId: id, subjectId })[i]).map((c) => c.label);
+const marked = (s, id, subjectId = null) => {
+  const { size, agree } = decisionSize(s, { eventId: id, subjectId });
+  return { size, labels: EVENTS[id].choices.filter((c, i) => agree[i]).map((c) => c.label) };
+};
+const labels = (s, id, subjectId = null) => marked(s, id, subjectId).labels;
 
 function company(cash = 900000) {
   const s = game(1);
@@ -23,6 +27,8 @@ function company(cash = 900000) {
   addProduct(s, { customers: 1000, mrr: 10000 });
   return s;
 }
+// The same company once it has the Office Floor.
+const floor = (cash) => Object.assign(company(cash), { officeStage: 1 });
 // Puts an event through the queue the way the attention clock does.
 function present(s, id, subjectId = EVENTS[id].subject ? s.staff.at(-1).id : null) {
   raiseDecision(makeCtx(s), id, subjectId, { queue: true });
@@ -41,19 +47,60 @@ const SMALL = 'tabs_or_spaces';
 describe('which choices change the company', () => {
   it('marks selling it, setting its course and giving equity away, but not saying no', () => {
     const s = company();
-    expect(labels(s, 'acquisition_offer')).toEqual(expect.arrayContaining(['Accept and retire', 'Keep it on the table']));
     expect(labels(s, 'vc_offer')).toContain('Take the money');
     expect(labels(s, 'pivot_pitch', s.staff[0].id)).toEqual(['Pivot']);
     expect(labels(s, 'work_policy')).toHaveLength(EVENTS.work_policy.choices.length);
   });
 
-  it('marks a certain cost over a quarter of the cash in hand, and only then', () => {
-    const rich = company(10000000), poor = company(20000);
-    const id = Object.keys(EVENTS).find((k) => EVENTS[k].choices?.some((c) => c.effects?.cash < -5000 && Object.keys(c.effects).every((x) => ['cash', 'teamMeaning', 'brand'].includes(x))));
-    const i = EVENTS[id].choices.findIndex((c) => c.effects?.cash < -5000);
-    expect(choiceEffects(poor, { eventId: id, subjectId: null })[i].some((x) => x.key === 'cash' && x.amount < 0)).toBe(true);
-    expect(companyChoices(rich, { eventId: id, subjectId: null })[i]).toBe(false);
-    expect(companyChoices(poor, { eventId: id, subjectId: null })[i]).toBe(true);
+  it('marks a pay rise for everyone', () => {
+    const s = company();
+    expect(marked(s, 'pay_equity_question', s.staff[0].id)).toEqual({ size: 'company', labels: ['Fix it across the team'] });
+    expect(marked(s, 'rival_megaround')).toEqual({ size: 'company', labels: ['Match their offers'] });
+  });
+
+  it('marks only the choice that changes something, not the one that leaves things as they are', () => {
+    const s = company();
+    expect(marked(s, 'acquisition_offer')).toEqual({ size: 'company', labels: ['Accept and retire'] });
+    expect(marked(s, 'dotcom_ipo_frenzy')).toEqual({ size: 'company', labels: ['Take the small float'] });
+    expect(marked(s, 'moonshot_checkin')).toEqual({ size: 'company', labels: ['Pull the plug'] });
+    expect(marked(s, 'moonshot_result')).toEqual({ size: 'company', labels: ['Pull back the curtain'] });
+  });
+
+  it('marks an effect that lasts for years, but not a one-year effect, ordinary spending or an office expansion', () => {
+    const s = company();
+    expect(marked(s, 'four_day_week_review').size).toBe('company');
+    for (const id of ['era_agents', 'era_consolidation', 'era_plateau', 'hearing_report', 'dotcom_y2k_oncall', 'pre_cd_rom', 'floor_next_door']) {
+      const m = marked(s, id);
+      expect(m.labels, id).toEqual([]);
+      expect(m.size, id).not.toBe('company');
+    }
+  });
+
+  it('asks again about a price over half the cash in hand, without the mark', () => {
+    expect(marked(floor(82000), 'conference_expo')).toMatchObject({ labels: [] });
+    expect(marked(floor(82000), 'conference_expo').size).not.toBe('company');
+    expect(marked(floor(78000), 'conference_expo')).toEqual({ size: 'company', labels: [] });
+    expect(costlyChoices(floor(78000), { eventId: 'conference_expo', subjectId: null })).toEqual([false, false, true]);
+    // With no cash in hand, any price is too much.
+    expect(costlyChoices(floor(-5000), { eventId: 'conference_expo', subjectId: null })).toEqual([false, true, true]);
+  });
+
+  it('leaves out the price of a choice nobody can pick', () => {
+    // The big booth needs the Office Floor.
+    expect(costlyChoices(company(60000), { eventId: 'conference_expo', subjectId: null })).toEqual([false, false, false]);
+    expect(marked(company(60000), 'conference_expo').size).not.toBe('company');
+    expect(marked(floor(60000), 'conference_expo').size).toBe('company');
+  });
+
+  it('asks again about such a price even when the data calls the card ordinary or small', () => {
+    const ev = EVENTS.conference_expo;
+    try {
+      for (const size of ['ordinary', 'small']) {
+        ev.size = size;
+        expect(marked(floor(900000), ev.id)).toEqual({ size, labels: [] });
+        expect(marked(floor(78000), ev.id)).toEqual({ size: 'company', labels: [] });
+      }
+    } finally { delete ev.size; }
   });
 });
 
@@ -72,6 +119,44 @@ describe('how big a decision is', () => {
       expect(ev.choices.length, ev.id).toBeLessThanOrEqual(3);
       expect(defaultChoiceOf(ev), ev.id).not.toBeNull();
     }
+  });
+
+  it('is never small when a choice moves over a tenth of the cash in hand', () => {
+    const s = createGame({ seed: 3, companyName: 'Test Co', startEra: 'agents' });
+    // The agents' invoice has no amount in its data: only choiceEffects knows it.
+    const bill = (cash) => { s.cash = cash; return size(s, 'agent_invoice'); };
+    const due = -choiceEffects(s, { eventId: 'agent_invoice', subjectId: null })[0].find((x) => x.key === 'cash').amount;
+    expect(due).toBeGreaterThan(0);
+    expect(bill(100000)).not.toBe('small');
+    expect(bill(5e6)).toBe('small');
+    expect(bill(due * 10 - 10)).toBe('ordinary');
+    expect(bill(due * 10 + 10)).toBe('small');
+  });
+
+  it('counts money coming in too, and money coming later, also when the data says small', () => {
+    const ev = EVENTS[SMALL];
+    const keep = ev.choices[0].effects;
+    try {
+      for (const effects of [{ cash: 20000 }, { cash: -20000 }, { later: [{ inWeeks: 4, effects: { cash: 20000 } }] }]) {
+        ev.choices[0].effects = effects;
+        for (const data of [undefined, 'small']) {
+          if (data) ev.size = data;
+          expect(size(company(199000), SMALL)).toBe('ordinary');
+          expect(size(company(201000), SMALL)).toBe('small');
+          delete ev.size;
+        }
+      }
+      // A choice nobody can pick moves nothing.
+      ev.choices[0].effects = { cash: 20000 };
+      ev.choices[0].requires = 'stage1';
+      ev.size = 'small';
+      expect(size(company(199000), SMALL)).toBe('small');
+      expect(size(floor(199000), SMALL)).toBe('ordinary');
+    } finally { ev.choices[0].effects = keep; delete ev.choices[0].requires; delete ev.size; }
+  });
+
+  it('is never small for the bank install or the growth push, however rich the company', () => {
+    for (const id of ['onprem_bank', 'investor_growth_push']) expect(size(company(5e7), id), id).toBe('ordinary');
   });
 
   it('lets the data override it, and an ordinary card never asks for a second press', () => {
@@ -95,7 +180,12 @@ describe('how big a decision is', () => {
       const s = company();
       present(s, 'vc_offer');
       expect(s.pendingDecision.size).toBe('company');
-      expect(s.pendingDecision.choices.map((c) => c.agree)).toEqual(companyChoices(s, { eventId: 'vc_offer', subjectId: null }));
+      expect(s.pendingDecision.choices.map((c) => c.agree)).toEqual(companyChoices({ eventId: 'vc_offer' }));
+      expect(s.pendingDecision.choices.some((c) => c.agree)).toBe(true);
+      const dear = floor(30000);
+      present(dear, 'conference_expo');
+      expect(dear.pendingDecision.size).toBe('company');
+      expect(dear.pendingDecision.choices.every((c) => c.agree === false)).toBe(true);
       const o = company();
       present(o, 'poached_by_bigco', o.staff.at(-1).id);
       expect(o.pendingDecision.size).toBe('ordinary');

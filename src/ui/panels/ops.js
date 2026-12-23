@@ -5,8 +5,10 @@ import { outageClock } from '../incident.js';
 import { postureParts as simPostureParts, outageHeadline } from '../../sim/incidents.js';
 import { liveView, meter } from '../widgets.js';
 import { icon } from '../icons.js';
+import { switchEl, setSwitch } from '../switch.js';
 import { NOC_MODES, modeBlurb, nocPlaced, nocStatus, nocEffect } from '../nocMode.js';
 import { oversightRequired, oversightProvided } from '../../sim/automation.js';
+import { agentsHere } from '../v2content.js';
 
 // The incident log's header counts, singular at exactly one.
 export function incidentLogCounts(st) {
@@ -84,26 +86,23 @@ export function opsPanel(ctx) {
           h('div', null, h('span', { text: 'Tools and specialists' }), parts.bonus),
           h('div', null, h('span', { text: 'Audit' }), parts.audit),
           h('div', null, h('span', { text: 'Tooling' }), parts.tooling),
-          h('div.neg', null, h('span', { text: 'Tech debt' }), parts.debt)),
+          h('div.neg', null, h('span', { text: 'Messy code' }), parts.debt)),
         h('div.row.wrap', null,
           h('button.btn.blue', { onclick: () => { if (ctx.act({ type: 'buyAudit' }).ok) ctx.sfx('coin'); } }, icon('audit'), ` Buy audit ${fmtMoney(B.auditCost ?? 15000)}`),
           auditLeft),
         h('div.row', null,
           h('span.small', { text: `Security tooling ${fmtMoney(B.toolingWeekly ?? 900)}/wk: scanners and alerts that stop the lazy attacks.` }), h('span.spacer'),
-          (() => {
-            const sw = h('button.switch', { title: tooling ? 'Turn off' : 'Turn on', onclick: () => ctx.act({ type: 'setTooling', on: !tooling }) }, h('span.knob'));
-            toggleClass(sw, 'on', tooling);
-            return sw;
-          })()));
+          switchEl({ label: 'Security tooling', on: tooling, onclick: () => ctx.act({ type: 'setTooling', on: !tooling }) })));
 
       // Oversight and load
-      const ovReq = h('b.num'); const ovProv = h('b.num'); const ovFill = h('i');
+      const ovWhat = h('b'); const ovReq = h('b.num');const ovProv = h('b.num'); const ovFill = h('i');
       const sup = meter({ label: 'Support', cls: '', color: '#34c38f', fmt: (v) => `${Math.round(v)}%` });
-      const mnt = meter({ label: 'Upkeep', cls: '', color: '#4f8cff', fmt: (v) => `${Math.round(v)}%` });
+      const mnt = meter({ label: 'Maintenance', cls: '', color: '#4f8cff', fmt: (v) => `${Math.round(v)}%` });
       bind((st) => {
         const req = oversightRequired(st);
         const prov = oversightProvided(st);
-        setText(ovReq, `${Math.round(req)}h`); setText(ovProv, `${Math.round(prov)}h`);
+        setText(ovWhat, agentsHere(st) ? 'Checking the agents:' : 'Checking the work:');
+        setText(ovReq, `${Math.round(req)}`); setText(ovProv, `${Math.round(Math.min(prov, req))}`);
         setWidth(ovFill, req > 0 ? prov / req : 1);
         const short = req > 0 && prov < req;
         ovFill.style.background = short ? '#e5484d' : '#34c38f';
@@ -114,9 +113,9 @@ export function opsPanel(ctx) {
         mnt.set(mc, mc < 70 ? '#e5484d' : '#4f8cff');
       });
       // Before automation unlocks there is nothing to oversee, so the Oversight row and its Automation
-      // button stay out of sight; the card is just Coverage (Support and Upkeep matter from day one).
+      // button stay out of sight; the card is just Coverage (Support and Maintenance matter from day one).
       // They appear, live, when the unlock arrives.
-      const ovHead = h('div.row', null, icon('oversight'), h('b', { text: 'Oversight' }), h('span', null, ovProv, ' of ', ovReq), h('span.spacer'),
+      const ovHead = h('div.row', null, icon('oversight'), ovWhat, h('span', null, ovProv, ' of ', ovReq, ' hours covered'), h('span.spacer'),
         h('button.btn.small', { onclick: () => ctx.open('automation') }, 'Automation'));
       const ovBar = h('div.bar.thick', null, ovFill);
       const ovNote = h('div.small.muted', { text: 'Coverage: how much of the needed work is actually getting done.' });
@@ -150,19 +149,26 @@ export function opsPanel(ctx) {
       const noc = nocPlaced(s);
       if (noc) {
         const status = h('div.small.nocstatus'); const effect = h('div.small.muted');
-        const btns = NOC_MODES.map((m) => h('button.segb', { type: 'button', dataset: { mode: m.v },
-          onclick: () => { if (ctx.act({ type: 'setNocMode', mode: m.v }).ok) ctx.sfx?.('click'); } },
-          h('b', { text: m.label }), h('span.nocblurb', { text: modeBlurb(m.v) })));
+        const sw = switchEl({ label: 'Let the agents watch',
+          onclick: () => {
+            const next = ctx.getState().ops?.noc === 'agents' ? 'humans' : 'agents';
+            if (ctx.act({ type: 'setNocMode', mode: next }).ok) ctx.sfx?.('click');
+          } });
+        // Both sides are spelled out, so what a flip costs is read before it is pressed.
+        const sides = NOC_MODES.map((m) => h('div.nocside', { dataset: { mode: m.v } },
+          h('b', { text: `${m.v === 'agents' ? 'On' : 'Off'}: ${m.label.toLowerCase()}. ` }), h('span.nocblurb', { text: modeBlurb(m.v) })));
         bind((st) => {
           const mode = st.ops?.noc ?? null;
-          btns.forEach((b, i) => toggleClass(b, 'on', mode === NOC_MODES[i].v));
+          setSwitch(sw, mode === 'agents');
+          sides.forEach((el, i) => toggleClass(el, 'on', (mode ?? 'humans') === NOC_MODES[i].v));
           setText(status, nocStatus(st));
           const crew = st.staff.filter((p) => p.assignment?.type === 'security' && p.mood !== 'away').length;
           setText(effect, mode ? nocEffect(st, crew) : 'Pick who watches once the choice opens.');
         });
         nocCard = h('div.card.noc', null,
           h('div.row', null, icon('oversight', { size: 20 }), h('b', { text: `Network Operations Center` }), h('span.spacer'), h('span.small.muted', { text: `Level ${noc.level ?? 1}` })),
-          h('div.seg.nocseg', { role: 'group', 'aria-label': 'Who watches the NOC' }, ...btns),
+          h('div.row.nocswitch', null, h('b', { text: 'Let the agents watch' }), h('span.spacer'), sw),
+          ...sides,
           status, effect);
       }
 

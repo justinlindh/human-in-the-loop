@@ -16,11 +16,9 @@
 import { h, toggleClass } from './dom.js';
 import { icon } from './icons.js';
 import { advice } from '../sim/advisors.js';
+import { ADVISORS as NAMED } from '../data/advisors.js';
 import { startPlacing } from './openTarget.js';
 import { ADVISOR_LEVELS, advisorLevel } from './settings.js';
-
-// The sim's advisor names and titles (src/data/advisors.js), when the build has them.
-const DATA = Object.values(import.meta.glob('../data/advisors.js', { eager: true }))[0] ?? {};
 
 const GLOW_WEEKS = 12;
 const EARLIER_LINES = 4;
@@ -33,7 +31,7 @@ export const ADVISORS = {
 };
 function who(id) {
   const base = ADVISORS[id] ?? { name: 'An advisor', short: '?', initials: '?', role: '', color: '#8a8a8a' };
-  const d = DATA.ADVISORS?.[id];
+  const d = NAMED[id];
   if (!d) return base;
   const initials = String(d.name ?? '').split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || base.initials;
   return { ...base, name: d.name ?? base.name, role: d.title ?? base.role, initials };

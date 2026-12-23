@@ -63,7 +63,7 @@ export const GOALS = [
     reward: { cash: 10000, brand: 3 }, done: (s) => s.stats.awards >= 1,
   },
   {
-    id: 'mrr_100k', group: 'Recognition', name: '$100k MRR', trophy: true,
+    id: 'mrr_100k', group: 'Recognition', name: '$100k a month', trophy: true,
     desc: 'A hundred thousand dollars a month. Your accountant starts returning calls.',
     reward: { cash: 20000, brand: 2 }, done: (s, h) => h.mrr >= 100000,
     progress: (s, h) => ({ n: Math.min(100000, Math.floor(h.mrr)), of: 100000 }),

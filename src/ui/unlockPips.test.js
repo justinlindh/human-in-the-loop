@@ -10,6 +10,7 @@ describe('unlock pips', () => {
     expect(pip.map((i) => i.key)).toEqual(['paths']);
     expect(pipToast(pip, () => 'Career paths').text).toBe("New: Career paths. It's in Staff.");
     expect(pipToast([{ key: 'x', menuId: null, menuLabel: null }], () => 'Thing').text).toBe('New: Thing.');
+    expect(pipToast([item('a', 'policies', 'Policies')], () => 'New policy: Crunch Mode').text).toBe("New policy: Crunch Mode. It's in Policies.");
     expect(pipToast([item('a'), item('b')], () => '').text).toMatch(/^2 new things/);
     expect(pipToast([], () => '')).toBeNull();
   });

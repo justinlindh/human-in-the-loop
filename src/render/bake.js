@@ -27,14 +27,15 @@ const LEAST_GLSL = `
 `;
 
 // One material per character (it holds that character's tint); every one shares a shader program.
-export function bakedMaterial() {
+// least: false for a thing rather than a person, which keeps to the light of the room.
+export function bakedMaterial({ least: lit = true } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0 });
   m.userData.tint = { value: 0 };
   // How far loose hair and scarf ends lag, in the head's and the torso's space (trail.js).
   m.userData.trail = [{ value: new THREE.Vector4(0, 0, 0, 0) }, { value: new THREE.Vector4(0, 0, 0, 0) }];
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTint = m.userData.tint;
-    sh.uniforms.uLeast = least;
+    sh.uniforms.uLeast = lit ? least : { value: NONE };
     sh.vertexShader = trailing(sh, m).vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 aSurf;\nvarying vec3 vSurf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');

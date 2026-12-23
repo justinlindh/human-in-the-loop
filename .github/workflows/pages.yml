@@ -13,6 +13,11 @@ on:
         type: string
         required: true
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag to build with this workflow; empty builds the branch the run is on
+        type: string
+        required: false
 
 concurrency:
   group: pages
@@ -28,6 +33,7 @@ jobs:
     # (semantic-release's tags) and manual runs are not release events and always build.
     if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,11 +46,25 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # The What's New card's pictures are made small with ImageMagick. Without it the build has no card.
+      # apt can hang, so each try has a limit of its own, inside the step's.
+      - name: ImageMagick for the What's New card
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          command -v magick || command -v convert || for try in 1 2; do
+            sudo timeout -k 5 50 sh -c 'o="-o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Acquire::Retries=2"; apt-get $o update && apt-get $o install -y imagemagick' && break
+            [ "$try" = 2 ] && exit 1
+          done
       - name: Build for the Pages path
         run: npm run build -- --base "/"
         env:
           # The release tag; a manual run from a branch leaves it empty and git describe names the build.
           HITL_VERSION: ${{ inputs.ref || (github.ref_type == 'tag' && github.ref_name) || '' }}
+          # The card comes from the live site's changelog; an unreachable site leaves it out.
+          HITL_WHATS_NEW: '1'
+      - name: The What's New card has its text and pictures
+        run: node scripts/tools/whats-new-card.mjs --check dist
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -53,6 +73,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write

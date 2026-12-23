@@ -18,7 +18,7 @@ import { setGlowScale, mat } from './materials.js';
 import { loadModels, hasModel, useLightKit, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
 import { setRigEnabled } from './rig.js';
 import { createScreens } from './screens.js';
-import { createOffice } from './office.js';
+import { createOffice, kindOf } from './office.js';
 import { createProps } from './props.js';
 import { createSurroundings, groundY } from './surroundings.js';
 import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive } from './era-art.js';
@@ -27,9 +27,11 @@ import { isSoftwareRenderer } from '../quality.js';
 import { createProbe } from './probe.js';
 import { createLabels } from './labels.js';
 import { createFx } from './fx.js';
+import { createAssembly } from './assemble.js';
 import { createLoops } from './loops.js';
 import { createLoose } from './loose.js';
 import { createStaffSync } from './sync.js';
+import { createHeldEvents } from './held-events.js';
 import { setTrailing } from './trail.js';
 import { reseed, reset as resetRand } from './rand.js';
 import { createBuild } from './build.js';
@@ -148,6 +150,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const loose = createLoose({ parent: scene, getOffice: () => office, ground: groundY, low: () => q === 'low' || !!lessMotion?.matches });
   setTrailing(() => q !== 'low' && !lessMotion?.matches);
   const fx = createFx({ scene, overlayEl: labelsEl, loose });
+  const assembly = createAssembly({ parent: () => office.floorGroup, puff: fx.puff });
   const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
   const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);
   let ready = false;
@@ -168,7 +171,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
-    rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
+    rival = createRival({ office, wallProps: () => office.hungSpans() });
     Promise.all([loadModels(), loadSurfaces(), loadEmotes(), rigLoaded]).then(() => { ready = true; });
   }
   const applyDebugCamera = () => {
@@ -244,6 +247,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     setFaceMorphs(q !== 'low');
     setGlowScale(q === 'low' ? 0.45 : 1);
     screens.setBrightness(q === 'low' ? 1.0 : 1.7);
+    labels.domElement.classList.toggle('hitl-flat', q === 'low');
   }
   applyQuality();
 
@@ -266,7 +270,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let lastT = -1;
   let pendingUpgrade = false;
   let stageJustBuilt = false;
-  let company = null;   // the state object of the company on show: another object is another company
+  let desksCut = false;   // the desks sold in this office and era are ready to go up in parts
+  let company = null;  // the state object of the company on show: another object is another company
   let buildSig = '';
   let partyDim = 0;
   let washT = 0;   // seconds the red takeover has been up
@@ -274,6 +279,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let menuPaused = false;
   let menuOpen = false;
   let firstSync = true;
+
+  const held = createHeldEvents(play);
 
   let decisionOpen = false;
   // Era art and clothes load the first time a company wears them; until then the office waits
@@ -343,12 +350,18 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (office.setEra(state.era?.id ?? 'classic', artEra)) {
       screens.setEra(office.era, !stageJustBuilt && !firstSync);
       lighting.setEraTone(office.era);
+      desksCut = false;
     }
     firstSync = false;
     noc = nocLook(state);
     screens.setNoc(noc, q === 'low');
     const changed = office.setPlaced(state.office?.placed ?? []);
-    if (!stageJustBuilt) for (const c of changed) fx.pop(c.obj);
+    // A bought desk puts itself together; everything else drops in whole, as all of it does on Low or
+    // with reduced motion.
+    const whole = q === 'low' || !!lessMotion?.matches;
+    if (stageJustBuilt) desksCut = false;
+    if (!whole && !desksCut) { assembly.prepare(office.sampleDesks()); desksCut = true; }
+    if (!stageJustBuilt) for (const c of changed) if (whole || !c.isNew || kindOf(c.obj.userData.itemId) !== 'desk' || !assembly.start(c.obj, office.unmerged(c.id))) fx.pop(c.obj);
     if (swoopIn) swoops.move();
     props?.sync(state);
     // Placement validity depends on cash, the week, and what is placed; recheck when any changes.
@@ -362,16 +375,23 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     setWilt(lk.wilt);
     staff.sync(state);
     rival?.sync(state);
+    if (!state.gameOver) swoops.endingOver();
   }
 
   function handleEvents(events, state) {
+    if (events?.some((e) => e.type === 'officeUpgrade')) pendingUpgrade = true;
+    if (!office || !held.hold(events, state)) play(events, state);
+  }
+
+  function play(events, state) {
     if (state) reseed(state.seed, state.week);
     for (const e of events ?? []) {
-      if (e.type === 'officeUpgrade') pendingUpgrade = true;
       if (e.type === 'incident' && !e.caught) { screens.alarm(3); swoops.scene(); }
       if (e.type === 'incident' && e.misread) screens.nocMisread();
     }
     staff?.handleEvents(events, state);
+    // Through someone's eyes or not, the end of a run is filmed from outside.
+    if (events?.some((e) => e.type === 'gameOver') && swoops.ending(state) && fp.mode !== 'off') { fp.exit(); leaveFirstPerson(); announceFirstPerson(); }
   }
 
   const api = {
@@ -463,7 +483,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get hoverPlaced() { return build?.hoverId ?? null; },
     // Steps characters, labels, and effects without drawing (for headless verification).
     advance(seconds, step = 1 / 30) {
-      for (let t = 0; t < seconds; t += step) { office?.update(step, { yaw: rig.yaw, env: lighting.env }); staff?.update(step); floating.update(step); fx.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); }
+      for (let t = 0; t < seconds; t += step) { office?.update(step, { yaw: rig.yaw, env: lighting.env }); staff?.update(step); floating.update(step); fx.update(step); assembly.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); held.release(company); }
     },
     // Where a picked thing is on screen, for anchoring UI (tooltips): { left, top, width, height } in
     // client pixels, from its bounding box. kind: 'staff' | 'item' (as pick() returns); null if absent.
@@ -507,15 +527,19 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // game clock while there is one, and always while a swoop films it (holds: true); endSpotlight()
     // cuts it short (the Skip control).
     spotlight() { return swoops.spotlight(staff?.spotlights?.current() ?? null); },
+    // True while the open question's card stays closed: the scene before it is still playing (the first
+    // user test's, user-test.js). It lets go by itself, and at once when the player skips.
+    cardHold() { return staff?.cardHold() ?? false; },
     // Checks: the spotlight registry itself, to start a scene without staging its moment.
     get spotlights() { return staff?.spotlights ?? null; },
     // Checks: a launch being filmed (launch.js), its debug.
     get launches() { return staff?.launches ?? null; },
-    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut) swoops.cancel(); return cut; },
+    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut && swoops.kind !== 'ending') swoops.cancel(); return cut; },
     // Where the camera looks now, and its zoom.
     // officeScale: how much wider a zoom-1 view is than the Office Floor's, so a close shot asks for
     // zoom * officeScale (capped at zoomMax), as the moment camera does.
-    view() { const t = rig.target; return { x: t.x, y: t.y, z: t.z, zoom: rig.zoom, officeScale: rig.officeScale, zoomMax: rig.zoomMax }; },
+    // frame: what else moves the picture (see the rig's `drawn`).
+    view() { const t = rig.target; return { x: t.x, y: t.y, z: t.z, zoom: rig.zoom, officeScale: rig.officeScale, zoomMax: rig.zoomMax, frame: rig.drawn }; },
     focusStaff(id) {
       const p = staff?.positionOf(id);
       if (p) rig.focus({ x: p.x, y: 0.6, z: p.z }, 1.9);
@@ -552,22 +576,28 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       }
       lighting.setViewYaw(rig.yaw);
       debugRoot.userData.update?.(dt);
-      const paused = speedZero || menuPaused;
+      // A run can end with the game paused: whoever the camera goes to still turns to it.
+      const paused = (speedZero || menuPaused) && swoops.kind !== 'ending';
       const simDt = paused ? 0 : dt;
+      held.tick(dt, paused);
       office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, building: !!build?.mode });
       nocT += dt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
       surroundings?.setViewYaw(rig.yaw, inside);
       surroundings?.update(dt, lighting.env);
       screens.setWindowView(surroundings?.windowView ?? null);
-      // In first person nobody is hidden behind a column the way the overhead view hides them: all solid.
-      if (staff && office && (!flying || fly.path.fade)) office.fadeColumns(cam, inside ? [] : staff.positions(), dt);
+      // In first person and in a swoop nobody is hidden behind a column the way the overhead view hides
+      // them (a swoop's shots keep clear of columns), and a faded one reads as a ghost: all solid.
+      if (staff && office && (!flying || fly.path.fade)) office.fadeColumns(cam, inside || swooping ? [] : staff.positions(), dt);
       // A screen takeover is a staged moment: it plays on behind a decision card.
       screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);
       // A decision holds the office still, except the moment it stages (unless the game is paused).
       staff?.update(dt, { paused, moments: paused && !speedZero });
+      // After people's step: a launch is filmed only at someone already sat down.
+      held.release(company, { decisionOpen, menuOpen, frozen: menuPaused, speedZero });
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
       fx.update(simDt, dt);
+      assembly.update(dt);
       loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too
       props?.update(dt, simDt);
       build?.update(dt, scene);
@@ -638,6 +668,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const [v] = P.seen(prop, [0]);
       return { visible: v.visible, occluder: v.occluder };
     },
+    // Where an actor's eyes are, [x, y, z], or null: for checks that ask it of everyone in every frame,
+    // which probe()'s sight lines make far too slow.
+    eyesOf(id) { return charOf(id)?.probe().eyes.toArray() ?? null; },
     // How much of an actor or staged prop each camera turn sees (0: this view, n: n presses of E),
     // and what hides it: [{ view, visible, occluder, blocked }].
     probeViews(id, views = [0, 1, 2, 3]) {

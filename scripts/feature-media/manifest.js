@@ -23,10 +23,26 @@ const LOOP = (name, from, seconds, crop, crf) => ({ path: `media/loops/${name}.m
 const MIDDLE = { x: 1 / 6, y: 1 / 6, w: 2 / 3, h: 2 / 3 };
 // The opening seconds of a staged nod: queued cards closed, and the view turned to see the prop.
 const OPEN = (props) => [...[0, 0.5, 1, 1.5].map((at) => ({ at, js: CLEAR_CARDS })), ...(props ? [1.5, 2, 2.5, 3].map((at) => ({ at, js: BEST_VIEW(props) })) : [])];
+// Quarter turns of the view, as the rotate key makes them, run in setup so the warm-up settles them.
+const TURN = (n) => `for (let i = 0; i < ${n}; i++) window.__hitlRender.rotateView(1);`;
+// Which view an office shot opens on: desks face one way, so a turned view shows faces.
+const FACES = { floor: 1, hq: 1 };
+// The floating words over the office (speech, gains, banners), for a shot of the place itself.
+const NO_LABELS = `(() => { const st = document.createElement('style'); st.textContent = '.hitl-lbl, .hitl-leads { display: none !important; }'; document.head.append(st); })()`;
+// Where the people are, as { id, x, z } for everyone drawn.
+const STAFF_AT = `(() => { const out = []; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined) { const v = o.parent.getWorldPosition(new o.parent.position.constructor()); out.push({ id: o.userData.staffId, x: v.x, z: v.z }); } }); return out; })()`;
+const MEAN = `((ps) => ps.length ? { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, z: ps.reduce((a, p) => a + p.z, 0) / ps.length } : undefined)`;
+// The middle of the busiest patch of the office (the person with most others within reach), found
+// once, offset by (dx, dz).
+const DENSE_AT = (dx = 0, dz = 0) => ({ js: `(() => { const c = window.__dense ??= (() => { const ps = ${STAFF_AT}; let best; for (const p of ps) { const near = ps.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 3.5); if (!best || near.length > best.length) best = near; } return ${MEAN}(best ?? []); })(); return c && { x: c.x + ${dx}, z: c.z + ${dz} }; })()` });
+// The staged scene's own centre, while one is up (a party, a dance).
+const SCENE_AT = { js: '(window.__hitlRender.spotlights?.where?.() ?? undefined)' };
+// The middle of the people working an outage, while there is one.
+const RESPONDERS_AT = { js: `((ids) => ids ? ${MEAN}(${STAFF_AT}.filter((p) => ids.includes(p.id))) : undefined)(window.__HITL.state.outage?.responderIds)` };
 // Everything in the office and nothing over it, from a real game played until `until`.
-const OFFICE = (weeks, until, time = 'day') => ({
+const OFFICE = (weeks, until, time = 'day', turns = 0) => ({
   query: `seed=1&speed=1&time=${time}`, warmup: 6,
-  setup: `(async () => { await ${PLAY({ weeks, until, after: IN_OFFICE })}; ${STAGE_ONLY}; })()`,
+  setup: `(async () => { await ${PLAY({ weeks, until, after: IN_OFFICE })}; ${STAGE_ONLY}; ${NO_LABELS}; ${TURN(turns)} })()`,
 });
 
 // The growth timelapse (eras section): one company, seed 5, grown by the balanced bot and then, from
@@ -76,8 +92,9 @@ export const GROW = (week, { lateHires = true } = {}) => `(async () => {
 // For FOLLOW: the centre of a staged prop's bounds, for a prop drawn away from its origin (on a wall).
 const BOX = (prop) => `() => { const R = window.__hitlRender, T = R.THREE; const o = R.props.current().find((x) => x.prop === '${prop}')?.obj; return o ? new T.Box3().setFromObject(o).getCenter(new T.Vector3()) : null; }`;
 
-// A point offset from the staff's centre (found once per clip), for the hero's drift.
-const HERO_AT = (dx, dz) => ({ js: `(() => { const c = window.__heroC ??= (() => { let n = 0, x = 0, z = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined) { const v = o.parent.getWorldPosition(new o.parent.position.constructor()); x += v.x; z += v.z; n++; } }); return n ? { x: x / n, z: z / n } : null; })(); return c && { x: c.x + ${dx}, z: c.z + ${dz} }; })()` });
+// A camera target that eases toward `goal` (a js expression for a point, or undefined), so a walking
+// group or a change of subject never jerks the frame.
+const EASED = (goal) => ({ js: `((g) => { if (!g) return window.__eased; const e = window.__eased ??= { x: g.x, z: g.z }; e.x += (g.x - e.x) * 0.03; e.z += (g.z - e.z) * 0.03; return { x: e.x, z: e.z }; })(${goal})` });
 
 // The decision card moved in from the screen's right edge and up, so a crop keeps a margin round
 // it and the page's corner controls don't cover it.
@@ -279,14 +296,29 @@ const RECRUITER_NEXT = `(() => { if (window.__subj) return; const R = window.__h
 // Any other decision that turns up first is answered with its first choice, as a player would.
 const ANSWER_OTHERS = (eventId, from, to) => Array.from({ length: Math.round((to - from) * 2) }, (_, i) => ({ at: from + i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (d && d.eventId !== '${eventId}') H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` }));
 
+// A real game played to `until` and on until nobody is training, so no earlier return lands in the clip.
+const TRAINEES = (weeks, until) => `(async () => { await ${PLAY({ weeks, until, after: `for (let i = 0; i < 6 && s.staff.some((p) => p.training); i++) sim.tick(s);
+      ${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; ${CLEAN}; ${NO_SAY};
+      window.addEventListener('hitl:trainingCard', (e) => (window.__captureMarks ??= []).push({ t: 0, label: 'card ' + e.detail.phase + ' ' + (e.detail.size ?? '') + ' ' + performance.now().toFixed(0) })); })()`;
+// The engineer with the most to gain is followed and sent on a real course.
+const SEND_ON_COURSE = [
+  { at: 0.2, js: `(() => { const H = window.__HITL, s = H.state; s.cash = Math.max(s.cash, 1e6);
+        const sum = (p) => Object.values(p.skills).reduce((a, b) => a + b, 0);
+        const who = s.staff.filter((p) => p.role === 'engineer' && !p.founder && !p.remote && p.mood !== 'away').sort((a, b) => sum(a) - sum(b))[0];
+        if (!who) { console.error('capture: nobody to train'); return; }
+        window.__winner = who.id; })()` },
+  ...FOLLOW(WINNER, 2.6, 0.5, 12),
+  { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'train', staffId: window.__winner, program: 'course' }); if (r && r.ok === false) console.error('capture: train refused: ' + r.reason); })()` },
+];
+
 export const ITEMS = [
   // The office, by stage and time.
   {
     // The hero: recorded at 4K with the tilt-shift off, so it stays crisp on large and HiDPI screens.
     // The camera drifts across the staff's centre and back along an eased path, so the loop's two
     // ends frame the same and the join shows no ghost. The still is taken from it.
-    id: 'site-hero', title: 'Landing page hero: the HQ by day, and a drift over it', ...OFFICE(500, HQ), seconds: 14.5, record: '3840x2160',
-    camera: [{ at: 0, target: HERO_AT(-1.8, 0.9), zoom: 1.2 }, { at: 7, target: HERO_AT(1.8, -0.9), zoom: 1.2, ease: 'inOut' }, { at: 14, target: HERO_AT(-1.8, 0.9), zoom: 1.2, ease: 'inOut' }],
+    id: 'site-hero', title: 'Landing page hero: the HQ by day, and a drift over it', ...OFFICE(500, HQ, 'day', 3), seconds: 14.5, record: '3840x2160',
+    camera: [{ at: 0, target: DENSE_AT(-0.8, 0.4), zoom: 2.8 }, { at: 7, target: DENSE_AT(0.8, -0.4), zoom: 2.8, ease: 'inOut' }, { at: 14, target: DENSE_AT(-0.8, 0.4), zoom: 2.8, ease: 'inOut' }],
     actions: [{ at: 0, js: 'window.__hitlRender.setTiltShift(false)' }, ...CLEAR_EARLY, ...CAMLOG(14.5)],
     // The stills are cut from the loop's own opening frame (0), not a later one: the site checks the
     // poster against the loop's first frame and refuses a page jump when the loop starts.
@@ -299,12 +331,43 @@ export const ITEMS = [
     ],
   },
   {
-    id: 'site-hq-night', title: 'Landing page: the HQ at night', ...OFFICE(500, HQ, 'night'), still: true,
+    // A celebration stands people up facing the camera, so faces read in daylight.
+    id: 'site-still-closeup-day', title: 'Landing page: the people you hire', query: 'seed=1&speed=1&time=day', seconds: 6, warmup: 3, still: true, record: '3840x2160',
+    setup: `(async () => { await ${PLAY({ weeks: 400, until: 's.office.stage === 0 && s.staff.length >= 5', after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; ${CLEAN}; ${NO_SAY}; ${NO_LABELS}; })()`,
+    actions: [...CLEAR_EARLY, { at: 1, js: `window.__HITL.emit([{ type: 'celebrate', cause: 'Launched' }])` }],
+    camera: [{ at: 0, target: DENSE_AT(), zoom: 3.6 }], screenshots: [3],
+    out: [{ path: 'img/closeup.webp', size: '1600x900', from: 3, crop: { x: 100 / 3840, y: 990 / 2160, w: 2080 / 3840, h: 1170 / 2160 } }],
+  },
+  {
+    // Moving out of the garage: the game's own camera films it, so there is no camera path here.
+    id: 'site-loop-move', title: 'Landing page loop: the office move', query: 'seed=1&speed=1&time=day', seconds: 14, warmup: 3, audio: true,
+    setup: `(async () => { await ${PLAY({ weeks: 400, until: "s.office.stage === 0 && s.staff.length >= 5 && ((c) => { c.cash = 1e9; return sim.dispatch(c, { type: 'upgradeOffice' }).ok; })(structuredClone(s))", after: `${IN_OFFICE}${DROP_UNSTAFFED} s.cash = Math.max(s.cash, 1e6);` })}; ${CLEAN}; ${NO_SAY}; })()`,
+    actions: [...CLEAR_EARLY, { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'upgradeOffice' }); if (r && r.ok === false) console.error('capture: move refused: ' + r.reason); })()` }, ...CAMLOG(14)],
+    screenshots: [3, 4.5, 6, 8],
+    out: [{ path: 'moments/move.mp4', size: '1280x720', from: 0.5, seconds: 8.5, loop: 'none' }],
+  },
+  {
+    // The dancers at music night face the camera, so their faces read.
+    id: 'site-still-closeup', title: 'Landing page: four faces at music night', query: 'seed=1&speed=1', seconds: 24, warmup: 0.5, still: true,
+    setup: `(async () => { await ${PLAY({ weeks: 176, after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} sim.stageIncentive(s, 'music_night');` })}; await ${PRE_DECISION('music_night_genre', 16)}; ${CLEAN}; ${NO_LABELS}; })()`,
+    actions: [{ at: 0, js: NO_SAY }, ...CLEAR_EARLY, ...CHOOSE_WHEN('music_night_genre', 0, 1, 20, 3), ...Array.from({ length: 19 }, (_, n) => ({ at: n + 4.5, js: CLICK('Onward') }))],
+    camera: [{ at: 0, target: SCENE_AT, zoom: 5 }], screenshots: [21],
+    out: [{ path: 'img/closeup.webp', size: '1600x900', from: 21, crop: { x: 500 / 1920, y: 185 / 1080, w: 1024 / 1920, h: 576 / 1080 } }],
+  },
+  {
+    // The company's first launch, filmed by the game's own camera: no camera path here, so it stays on.
+    id: 'site-loop-launch', title: 'Landing page: the first launch', query: 'seed=1&speed=1', seconds: 22, warmup: 0.5, audio: true,
+    setup: `(async () => { await ${PRE_UNTIL({ weeks: 60, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${CLEAN}; })()`,
+    actions: [...CLEAR_EARLY, ...CAMLOG(22)], screenshots: [6, 9, 11, 13],
+    out: [{ path: 'moments/launch.mp4', size: '1280x720', from: 6, seconds: 7.2, loop: 'none' }],
+  },
+  {
+    id: 'site-hq-night', title: 'Landing page: the HQ at night', ...OFFICE(500, HQ, 'night', FACES.hq), still: true,
     actions: CLEAR_EARLY, screenshots: [4],
     out: [{ path: 'img/hq-night.webp', size: '1600x900' }],
   },
   {
-    id: 'site-floor', title: 'Landing page: the Office Floor', ...OFFICE(400, 's.office.stage === 1 && s.staff.length >= 12'), still: true,
+    id: 'site-floor', title: 'Landing page: the Office Floor', ...OFFICE(400, 's.office.stage === 1 && s.staff.length >= 12', 'day', FACES.floor), still: true,
     actions: CLEAR_EARLY, screenshots: [4],
     out: [{ path: 'img/floor.webp', size: '1600x900' }],
   },
@@ -312,6 +375,12 @@ export const ITEMS = [
     id: 'site-garage', title: 'Landing page: the garage, two founders at their first desks', ...OFFICE(2, 'false'), warmup: 4, still: true,
     actions: CLEAR_EARLY, screenshots: [4],
     out: [{ path: 'img/garage.webp', size: '1600x900' }],
+  },
+  {
+    // The office in its surroundings: the view as far out as the camera goes, on the HQ.
+    id: 'site-outdoors', title: 'Landing page: the HQ and the streets around it', ...OFFICE(500, HQ), still: true,
+    actions: CLEAR_EARLY, camera: [{ at: 0, target: VIEW0, zoom: 0.7 }], screenshots: [4],
+    out: [{ path: 'img/outdoors.webp', size: '1600x900' }],
   },
   {
     id: 'site-lockdown', title: 'Landing page: lockdown, the call over the empty office', query: 'seed=1&speed=1', warmup: 1, still: true,
@@ -353,6 +422,7 @@ export const ITEMS = [
     setup: `(async () => { await ${PRE_UNTIL({ weeks: 500, hit: INCIDENT_ON_FLOOR, prep: IN_OFFICE })}; ${CLEAN}; })()`,
     actions: [...CLEAR_EARLY, ...DISMISS_AT([3, 5, 7, 9, 11, 13], { escape: false }), ...CHOOSE_WHEN(null, 1, 1, 16, 0.5), ...CAMLOG(16)],
     screenshots: [8, 10, 12],
+    camera: [{ at: 0, target: EASED(`${RESPONDERS_AT.js} ?? ${DENSE_AT().js}`), zoom: 2.3 }],
     out: [LOOP('incident', 8.8, 7)],
   },
   {
@@ -379,6 +449,7 @@ export const ITEMS = [
   {
     id: 'site-loop-waffle', title: 'Landing page loop: the Waffle Party', query: 'seed=1&speed=1', seconds: 30,
     setup: `(async () => { await ${WAFFLE_SETUP}; ${CLEAN}; })()`, actions: [{ at: 0, js: NO_SAY }, ...WAFFLE_ACTIONS(30), ...CAMLOG(30)], screenshots: [12, 16, 20, 24],
+    camera: [{ at: 0, target: SCENE_AT, zoom: 2.6 }],
     out: [LOOP('waffle', 16, 4.2, MIDDLE, 28)], publish: true,
   },
   {
@@ -388,6 +459,7 @@ export const ITEMS = [
     setup: `(async () => { await ${PLAY({ weeks: 176, after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} sim.stageIncentive(s, 'music_night');` })}; await ${PRE_DECISION('music_night_genre', 16)}; ${CLEAN}; })()`,
     actions: [{ at: 0, js: NO_SAY }, ...CLEAR_EARLY, ...CHOOSE_WHEN('music_night_genre', 0, 1, 20, 3), ...Array.from({ length: 36 }, (_, i) => ({ at: i + 4.5, js: CLICK('Onward') })), ...CAMLOG(40)],
     screenshots: [16, 20, 24, 28],
+    camera: [{ at: 0, target: SCENE_AT, zoom: 2.6 }],
     out: [LOOP('music', 19, 4.2, MIDDLE, 30)], publish: true,
   },
   {
@@ -398,15 +470,13 @@ export const ITEMS = [
     out: [LOOP('ransomware', 5, 4.2, { x: 0, y: 1 / 6, w: 2 / 3, h: 2 / 3 }, 27)],
   },
   {
-    // The on-screen rotate control (always up once the renderer offers it), not a cut: an
-    // establishing hold, a quarter turn right, a hold on the new side, then back left to the start,
-    // so the loop's two ends frame the same. UI stays up (full) since the control is the subject.
-    id: 'site-loop-rotate', title: 'Landing page loop: turning the view with the rotate control', ...OFFICE(500, HQ), seconds: 10,
-    setup: `(async () => { await ${PLAY({ weeks: 500, until: HQ, after: IN_OFFICE })}; ${CLEAN}; })()`,
+    // Turning the view, not a cut: an establishing hold, a quarter turn right, a hold on the new
+    // side, then back left to the start, so the loop's two ends frame the same. Nothing over the office.
+    id: 'site-loop-rotate', title: 'Landing page loop: turning the view', ...OFFICE(500, HQ), seconds: 10,
     actions: [
       ...CLEAR_EARLY,
-      { at: 2.2, js: CLICK_SEL('.camrot-b[aria-label="Turn the view right"]') },
-      { at: 6.0, js: CLICK_SEL('.camrot-b[aria-label="Turn the view left"]') },
+      { at: 2.2, js: 'window.__hitlRender.rotateView(1)' },
+      { at: 6.0, js: 'window.__hitlRender.rotateView(-1)' },
       ...CAMLOG(10),
     ],
     screenshots: [1, 3, 5, 9],
@@ -420,11 +490,12 @@ export const ITEMS = [
     // The Y2K still is a close-up on the wall clock and chart; the Web 2.0 office is cropped to its staff (the
     // camera's zoom stops short of that in an office this big).
     ['y2k', 'era-y2k', 'dotcom', 13.5, 2.1, { x: 0.46, y: 0.03, w: 0.46, h: 0.46 }],
-    ['people', 'era-y2k', 'dotcom', 13.5, 4.2],
+    ['people', 'era-y2k', 'dotcom', 5, 3.1],
     ['web2', 'era-web2', 'web2', 5, 1.5, { x: 0.40, y: 0.24, w: 0.52, h: 0.52 }],
   ].map(([name, pin, era, at, zoom, crop]) => ({
     id: `site-still-era-${name}`, title: `Landing page: ${name} era office`, query: 'seed=7&speed=1&eras', still: true, warmup: 0.5, seconds: at + 1.5,
-    setup: `(async () => { await ${PIN_LOAD(pin)}; ${CLEAN}; if (window.__HITL.state.era.id !== '${era}') console.error('capture: not in the ${era} era'); })()`,
+    // The room shots keep the default view, where the era's wall dressing is; the clothes shot turns for faces.
+    setup: `(async () => { await ${PIN_LOAD(pin)}; ${CLEAN}; ${TURN(name === 'people' ? 2 : 0)} if (window.__HITL.state.era.id !== '${era}') console.error('capture: not in the ${era} era'); })()`,
     actions: [...Array.from({ length: 20 }, (_, i) => ({ at: i + 0.2, js: CLEAR_CARDS })), ...CHOOSE_WHEN(null, 0, 1, 30, 3)],
     // The camera eases to the middle of the staff, as the game's own moment camera does.
     camera: [{ at: 0, target: { js: `(() => { let n = 0, x = 0, z = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined) { const v = o.parent.getWorldPosition(new o.parent.position.constructor()); x += v.x; z += v.z; n++; } }); return window.__people ??= (n ? { x: x / n, z: z / n } : null); })()` }, zoom }],
@@ -494,11 +565,12 @@ export const ITEMS = [
     out: [{ path: 'img/yak-backfire.webp', size: '1280x800', from: 60.1, crop: { x: 376 / 1920, y: 190 / 1080, w: 1168 / 1920, h: 730 / 1080 } }], publish: true,
   },
   {
-    id: 'site-printer', title: 'Landing page loop: the printer taken out back', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor', pre: true, seconds: 25, warmup: 6.5,
+    // No follow camera: the game's own swoop lies beside the printer for the blows, and a follow turns it off.
+    id: 'site-printer', title: 'Landing page loop: the printer taken out back', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor --seed 3', pre: true, seconds: 31, warmup: 6.5,
     setup: CLEAN,
-    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), ...FOLLOW(['printer_jammed'], 2.4, 0, 25), { at: 3.5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([4, 4.5, 5.5], { escape: false }), ...CAMLOG(25)],
-    screenshots: [17, 20],
-    out: [LOOP('printer', 17.5, 6, MIDDLE)],
+    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), { at: 3.5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([4, 4.5, 5.5], { escape: false }), ...CAMLOG(31)],
+    screenshots: [25, 29],
+    out: [LOOP('printer', 23.5, 7.3)],
   },
   {
     // "Let them keep it" leaves the stapler on the desk. Recorded at 4K for a native crop.
@@ -518,11 +590,20 @@ export const ITEMS = [
   },
   {
     // "Rise above it" hangs the sign; the live week raises the jab.
-    id: 'site-rival-sign', title: 'Landing page: days since they copied us', query: 'seed=1&speed=1', warmup: 0.5, still: true, record: '3840x2160',
-    setup: `(async () => { await ${PRE_DECISION('rival_jab', 600, 'c.office.stage >= 1')}; ${CLEAN}; })()`,
-    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN('rival_jab', 0, 1, 14), ...DISMISS_AT([12, 13], { escape: false }), ...FOLLOW(['sign_rival_copied'], 3.2, 0, 20)],
+    id: 'site-rival-sign', title: 'Landing page: days since they copied us', query: 'seed=1&speed=1', moment: 'rival_jab --stage floor', pre: true, warmup: 6.5, still: true, record: '3840x2160',
+    setup: `(async () => { ${CLEAN}; ${NO_LABELS}; })()`,
+    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN('rival_jab', 0, 1, 14), ...DISMISS_AT([12, 13], { escape: false }), ...FOLLOW(BOX('sign_rival_copied'), 3.2, 0, 20),
+      { at: 13.5, js: `(() => { if (!window.__hitlRender.props.current().some((x) => x.prop === 'sign_rival_copied')) console.error('capture: the rival sign is not up'); })()` }],
     screenshots: [14],
     out: [STILL('rival-sign', 14, { x: 0.2917, y: 0.2315, w: 0.4167, h: 0.4167 })],
+  },
+  {
+    // The sign moving, for the decisions loop (scripts/reels/decisions.sh).
+    id: 'site-rival-sign-beat', title: 'Landing page loop: days since they copied us', query: 'seed=1&speed=1', moment: 'rival_jab --stage floor', pre: true, warmup: 6.5, seconds: 18, record: '3840x2160',
+    setup: `(async () => { ${CLEAN}; ${NO_LABELS}; })()`,
+    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN('rival_jab', 0, 1, 14), ...DISMISS_AT([12, 13], { escape: false }), ...FOLLOW(BOX('sign_rival_copied'), 3.2, 0, 20)],
+    screenshots: [15],
+    out: [{ path: 'moments/rival-sign-beat.mp4', size: '1280x720', from: 14, seconds: 3, loop: 'none' }],
   },
   {
     // "Sponsor a prize" hangs the cheque; the live week raises the hackathon.
@@ -545,9 +626,11 @@ export const ITEMS = [
     // "Watch in silence": the founders flinch together behind the visitor.
     id: 'site-visitor', title: 'Landing page loop: the first user test, the founders hiding', query: 'seed=1&speed=1', moment: 'first_user_test', pre: true, seconds: 16, warmup: 6.5,
     setup: BARE,
-    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), ...FOLLOW(['visitor_chair'], 3, 0, 16), { at: 5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([5.5, 6], { escape: false }), ...CAMLOG(16)],
+    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), { at: 5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([5.5, 6], { escape: false }), ...CAMLOG(16)],
     screenshots: [7],
-    out: [LOOP('visitor', 5, 6, { x: 0.1354, y: 0.0926, w: 2 / 3, h: 2 / 3 }), STILL('visitor', 7, { x: 0.1354, y: 0.0926, w: 2 / 3, h: 2 / 3 })],
+    // Framed between the founders and the person they are watching, so all three are in.
+    camera: [{ at: 0, target: EASED(`((m, o) => { if (!m || !o) return undefined; const v = o.getWorldPosition(new o.position.constructor()); return { x: 0.65 * m.x + 0.35 * v.x, z: 0.65 * m.z + 0.35 * v.z }; })(${MEAN}(${STAFF_AT}), window.__hitlRender.props.current().find((p) => p.prop === 'visitor_chair')?.obj)`), zoom: 2.2 }],
+    out: [LOOP('visitor', 5, 6, MIDDLE), STILL('visitor', 7, MIDDLE)],
   },
 
   // The growth timelapse, one clip per stage (cut, labelled and joined by scripts/reels/growth.sh). Each
@@ -818,6 +901,32 @@ export const ITEMS = [
       { at: 16, js: `(() => { const p = window.__HITL.state.staff.find((x) => x.id === window.__winner); if (p?.path !== 'architect') console.error('capture: the career path was never chosen'); })()` },
       ...CAMLOG(20)], screenshots: [3, 5, 7, 9],
     out: [{ path: 'moments/growth.mp4', size: '1280x720', from: 1, seconds: 12, loop: 'none', crop: { x: 0.25, y: 0.2, w: 0.5, h: 0.56 } }],
+    publish: true,
+  },
+
+  // docs/features/moments.md: back from training. The engineer with the most to gain takes a real course;
+  // the wave, the return, the card's numbers and the thrown cap are all the game's own.
+  {
+    id: 'moment-training', title: 'Staged moment: back from training', query: 'seed=1&speed=1', seconds: 46, warmup: 2, audio: true,
+    setup: TRAINEES(400, 's.office.stage === 1 && s.staff.length >= 8'),
+    actions: [...CLEAR_EARLY, ...SEND_ON_COURSE,
+      // Following turns the game's moment camera off; the scene's own shot needs it back before the return.
+      { at: 12.5, js: `dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }))` },
+      // A decision that comes while they are away gets its first answer, well before they are back.
+      ...CHOOSE_WHEN(null, 0, 3, 18, 1),
+      // The clip is of the full scene: report the small one, and what turned the full one down.
+      { at: 30, js: `(() => { const a = window.__hitlRender.training?.asked; if (a?.size !== 'full' || !a.spot) console.error('capture: not the full scene: ' + JSON.stringify(a)); })()` },
+      ...CAMLOG(46)], screenshots: [8, 28, 32, 36],
+    out: [{ path: 'moments/training.mp4', size: '1280x720', from: 4, seconds: 31, loop: 'none' }],
+    publish: true,
+  },
+  {
+    // At HQ: the bag down on the floor, the wave, and off to the course.
+    id: 'moment-training-goodbye', title: 'Staged moment: the goodbye before a course', query: 'seed=4&speed=1&time=day', seconds: 18, warmup: 2, audio: true,
+    setup: TRAINEES(900, 's.office.stage === 2'),
+    actions: [...CLEAR_EARLY, ...SEND_ON_COURSE, ...CHOOSE_WHEN(null, 0, 3, 18, 1), ...CAMLOG(18)],
+    screenshots: [3, 5],
+    out: [{ path: 'moments/training-goodbye.mp4', size: '1280x720', from: 1.6, seconds: 8, loop: 'none', crop: MIDDLE }],
     publish: true,
   },
 

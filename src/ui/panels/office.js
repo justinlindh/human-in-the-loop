@@ -6,7 +6,7 @@ import { CATALOG, isDesk, beforeEra } from '../v2content.js';
 import { placedOf, stageOf } from '../placement.js';
 import { EVENTS } from '../../data/events.js';
 import { weeklyCosts } from '../../sim/economy.js';
-import { deskCap, nextExpansion } from '../../sim/office.js';
+import { deskCap, nextExpansion, failingHours } from '../../sim/office.js';
 import { touchUI } from '../media.js';
 import { hasBoombox, radioCard } from '../radio.js';
 import { gateRows } from '../officeGate.js';
@@ -15,17 +15,18 @@ import { B } from '../content.js';
 
 const EFFECT_LABEL = {
   batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
-  staminaRecovery: 'energy recovery',meaningRecovery: 'meaning recovery', burnoutResign: 'burnout resignations',
-  output: 'output', staminaDrain: 'energy drain',novelty: 'freshness', knowledgeGain: 'knowledge gain',
-  oversight: 'oversight per person', maintenanceNeed: 'maintenance need', uptimeFloor: 'minimum uptime', brandDecay: 'brand decay',
+  staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', burnoutResign: 'burnout resignations',
+  output: 'output', staminaDrain: 'energy drain',novelty: 'new ideas', knowledgeGain: 'knowledge gain',
+  oversight: 'checking per person', maintenanceNeed: 'maintenance need', brandDecay: 'brand decay',
 };
 
 // Plain words for an effects map, for example "+15% stamina recovery, -2% output".
 export function effectWords(effects) {
   return Object.entries(effects ?? {}).map(([k, v]) => {
+    if (k === 'uptimeFloor') return failingHours(v);
     const label = EFFECT_LABEL[k] ?? k.replace(/([A-Z])/g, ' $1').toLowerCase();
     const n = Math.round(v * 100);
-    return `${n > 0 ? '+' : ''}${n}${k === 'uptimeFloor' ? ' pts' : '%'} ${label}`;
+    return `${n > 0 ? '+' : ''}${n}% ${label}`;
   }).join(', ');
 }
 
@@ -84,17 +85,17 @@ const WORK_POLICY = (() => {
   return out;
 })();
 
-const ADJ_WORDS = { novelty: 'freshness', staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', uptimeFloor: 'minimum uptime', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
+const ADJ_WORDS = { novelty: 'new ideas', staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
 
 function adjacencyLine(it) {
   const a = it.adjacency;
   if (!a) return null;
   // The cooler is not a flat bonus: each week a person nearby closes a share of the gap to the group's expert.
   if (a.key === 'knowledgeShare') return `Weekly: closes ${Math.round(a.value * 100)}% of the gap to the group's expert (2+ people within ${a.radius} tiles)`;
-  const val = a.key === 'uptimeFloor' ? `+${Math.round(a.value * 100)} pts` : `+${Math.round(a.value * 100)}%`;
+  const gain = a.key === 'uptimeFloor' ? failingHours(a.value).replace(/^A/, 'a') : `+${Math.round(a.value * 100)}% ${ADJ_WORDS[a.key] ?? a.key}`;
   const name = a.to ? CATALOG[a.to]?.name ?? a.to : null;
   const to = name ? (/s$/i.test(name) ? name : `${name}s`) : 'desks';
-  return `Nearby ${to} (within ${a.radius} tile${a.radius === 1 ? '' : 's'}): ${val} ${ADJ_WORDS[a.key] ?? a.key}`;
+  return `Nearby ${to} (within ${a.radius} tile${a.radius === 1 ? '' : 's'}): ${gain}`;
 }
 
 // The Office panel as a build palette: the stage card, then furniture and shop items to place.

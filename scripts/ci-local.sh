@@ -185,7 +185,7 @@ pjoin() { # <start time> [phase name]
 # The tooling self-tests (the CI, lock, hook and guard scripts' own tests) run only when the change
 # touches scripts/ or .claude/ (where those scripts, the timing log and the perf budget live) or the
 # package files and vite.config.js (the tools' dependencies and dev servers); the main guard
-# (CI_FULL=1) runs them on every main commit.
+# (CI_FULL=1) runs them when a release is cut.
 tool_changes=1
 if [ "$full_delta" = 1 ]; then
   tool_mb="$CI_FULL_BASE"; tool_files="$delta"
@@ -444,20 +444,40 @@ if [ "${CI_FULL:-}" = 1 ] && github_test_passed; then
   record test:fast "skipped: GitHub's test check passed on this commit" 0; timing_log kind=step tool=ci-local step=test:fast skipped=1 github=1 wall_s=0 exit=0
 else gh_step test:fast test npm run test:fast -- --maxWorkers="$VITEST_WORKERS"; fi
 # The whole-game cases test:fast leaves out (tests/**/*.full.test.js) play many games, which takes minutes.
-# A PR run does not play them: the main guard (CI_FULL=1) plays all of them on every main commit and files
-# the issue when one breaks, and the author fixes forward.
+# A PR run does not play them: the main guard (CI_FULL=1) plays all of them when a release is cut.
+# One part of test:full run here. A part that failed on the machine runs once more by itself, so a tools
+# failure never replays the whole games, nor the other way round. Each part's output is in
+# test:full.part.log while it runs, and joins the step's log when it is over; a first pass that is
+# replayed is kept in test:full.first.log, so that it does not classify the step's final result.
+full_run() { # <command...>
+  local log="$LOGS/test:full.part.log" rc=0 why
+  "$@" >"$log" 2>&1 || rc=$?
+  if [ $rc -ne 0 ] && why="$(infra_failure "$log" 999)"; then
+    cat "$log" >>"$LOGS/test:full.first.log"
+    echo "test:full: a part failed on the machine; running that part once more (its first output is in test:full.first.log)"
+    sleep "${CI_INFRA_RETRY_WAIT:-20}"
+    rc=0; "$@" >"$log" 2>&1 || rc=$?
+    [ $rc -ne 0 ] || note "test:full passed only on its retry after a machine failure ($why)"
+  fi
+  cat "$log"; return $rc
+}
 full_check() {
   local workers="--maxWorkers=$VITEST_WORKERS" rc=0 exits=0 rest=0
-  if [ -z "$REMOTE" ]; then npm run test:full -- "$workers"; return; fi
+  rm -f "$LOGS/test:full.first.log"
+  if [ -z "$REMOTE" ]; then
+    full_run npm run test:full -- "$workers" --exclude 'tests/sim/**' || rc=1
+    full_run npm run test:full -- "$workers" --exclude 'tests/tools/**' || rc=1
+    return $rc
+  fi
   # What always runs here goes first, while GitHub plays tests/sim; then whatever it did not deliver.
-  npm run test:full -- "$workers" --exclude 'tests/sim/**' || rc=1
+  full_run npm run test:full -- "$workers" --exclude 'tests/sim/**' || rc=1
   remote_part exits || exits=$?
   remote_part full || rest=$?
   [ $exits -eq 0 ] || [ $exits -eq 75 ] || rc=1
   [ $rest -eq 0 ] || [ $rest -eq 75 ] || rc=1
-  if [ $exits -eq 75 ] && [ $rest -eq 75 ]; then npm run test:full -- "$workers" --exclude 'tests/tools/**' || rc=1
-  elif [ $exits -eq 75 ]; then bash scripts/nice10.sh npx vitest run tests/sim/era-exits.full.test.js "$workers" || rc=1
-  elif [ $rest -eq 75 ]; then npm run test:full -- "$workers" --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js || rc=1
+  if [ $exits -eq 75 ] && [ $rest -eq 75 ]; then full_run npm run test:full -- "$workers" --exclude 'tests/tools/**' || rc=1
+  elif [ $exits -eq 75 ]; then full_run bash scripts/nice10.sh npx vitest run tests/sim/era-exits.full.test.js "$workers" || rc=1
+  elif [ $rest -eq 75 ]; then full_run npm run test:full -- "$workers" --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js || rc=1
   fi
   return $rc
 }
@@ -531,10 +551,7 @@ render_step() { # <name> <gpu|software> <command>
 }
 # The render checks run side by side (scripts/lib/run-parallel.sh), each with its own vite cache.
 # CI_SKIP_SWEEP=1 (the main guard, which runs its own strict sweep) leaves the sweep out.
-render_parts="'clip=node blender/checks/clip.mjs --plain' 'clip-rig=node blender/checks/clip.mjs --rig' 'standup=node blender/checks/standup.mjs'"
-# loop: staged decision moments play through the real game loop while the game is frozen.
-[ -f blender/checks/loop.mjs ] && render_parts+=" 'loop=node blender/checks/loop.mjs'"
-[ "${CI_SKIP_SWEEP:-}" = 1 ] || render_parts+=" 'sweep=node blender/checks/sweep.mjs --gpu --out shots/sweep'"
+source "$SELF/tools/render-parts.sh"
 # Renderer counts (draw calls, triangles, programs, textures) against scripts/perf/budget.json: exact
 # on any machine, so they can gate; timing is never checked here. A production build per run, on a GPU slot.
 perf_budget() {

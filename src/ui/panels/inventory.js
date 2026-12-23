@@ -1,10 +1,18 @@
 import { h, setText, fmtMoney, fmtNum } from '../dom.js';
 import { B } from '../../sim/balance.js';
 import { batchQuote, patchQuote } from '../../sim/boxed.js';
+import { brokenTime } from '../../sim/products.js';
 import { liveView } from '../widgets.js';
 import { clearedByRetailer } from './boxedOrder.js';
 
 export const hasInventory = (s) => s.founding?.startEra === 'preinternet' || s.products.some((p) => p.boxed);
+
+// What mailing the patch changes: how often it crashes, or only the version installed.
+export function patchEffect(s, p) {
+  const now = brokenTime(s, p), after = brokenTime(s, p, p.baseHealth);
+  if (Math.round(p.health) === Math.round(p.baseHealth) || now.amount === after.amount) return `Brings installed copies up to version ${p.version}`;
+  return `Crashes ${now.often} now, ${after.amount} after the patch · version ${p.version}`;
+}
 
 export function inventoryView(ctx) {
   return liveView(
@@ -49,7 +57,7 @@ export function inventoryView(ctx) {
           }
           const quote = patchQuote(st, current);
           setText(patch, `Mail patch · ${fmtMoney(quote.cost)}`); patch.disabled = !!quote.reason;
-          setText(patchReason, quote.reason ?? `Health ${Math.round(current.health)} to ${Math.round(current.baseHealth)} · version ${current.version}`);
+          setText(patchReason, quote.reason ?? patchEffect(st, current));
         });
         return h('div.card.inventory-card', { dataset: { inventory: p.id } }, h('b', { text: p.name }), stats, delivery, warning,
           h('div.inventory-actions', null, ...buttons.map((b) => b.el), h('div.inventory-action', null, patch, patchReason)));

@@ -2,17 +2,32 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../sim/index.js';
-import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor } from './model.js';
+import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor, menuFor, firstWeekRows, arrived, menuHidden } from './model.js';
+import { dueTip } from './tips.js';
 import { moves, beadCount } from './beads.js';
 
 describe('a menu with more than one panel', () => {
-  it('shows Marketing beside Build once the company has it, and always while it is open', () => {
-    const ids = (id, unlocks) => sectionsFor(id, { unlocks })?.tabs.map((t) => t.id) ?? null;
+  const ids = (id, unlocks) => sectionsFor(id, { unlocks })?.tabs.map((t) => t.id) ?? null;
+
+  it('shows a tab once the company has it, and always while it is open', () => {
     expect(ids('build', {})).toEqual(['build']);
-    expect(ids('build', { marketing: 3 })).toEqual(['build', 'marketing']);
+    expect(ids('build', { marketing: 3, ops: 9 })).toEqual(['build', 'marketing', 'ops']);
     expect(ids('marketing', {})).toEqual(['build', 'marketing']);
-    expect(ids('build', undefined)).toEqual(['build', 'marketing']);
+    expect(ids('ops', {})).toEqual(['build', 'ops']);
+    expect(ids('build', undefined)).toEqual(['build', 'marketing', 'ops']);
     expect(ids('office', {})).toBe(null);
+  });
+
+  it('brings Policies to Company with the first policy or standups, and Automation to AI', () => {
+    expect(ids('reports', {})).toEqual(['reports']);
+    expect(ids('reports', { standups: 4 })).toEqual(['reports', 'policies']);
+    expect(ids('reports', { 'policy.pairing': 12 })).toEqual(['reports', 'policies']);
+    expect(ids('models', {})).toEqual(['models']);
+    expect(ids('models', { models: 30, automation: 30 })).toEqual(['models', 'automation']);
+  });
+
+  it('names the menu each panel is reached through', () => {
+    expect(['ops', 'policies', 'automation', 'staff'].map(menuFor)).toEqual(['build', 'reports', 'models', 'staff']);
   });
 });
 
@@ -62,6 +77,85 @@ describe('a choice on the card', () => {
     const t = totals(s, choiceView([part('strain', -20, { who: 'people', whoIds: ['a'] })], here));
     expect(t.now.strain).toBe(100);
     expect(t.next.strain).toBe(90);
+  });
+});
+
+describe('what the screen shows yet', () => {
+  it('holds income, brand, chat and the two risk meters back from a new company', () => {
+    expect(arrived(createGame({ seed: 3 }))).toEqual({ income: false, brand: false, chat: false, know: false, debt: false });
+  });
+
+  it('brings each in with what makes it matter', () => {
+    const s = createGame({ seed: 3 });
+    s.stats.launches = 1;
+    expect(arrived(s)).toMatchObject({ income: true, brand: true, chat: true, know: false, debt: false });
+    s.stats.incidents = 1;
+    expect(arrived(s)).toMatchObject({ know: true, debt: true });
+  });
+
+  it('holds the risk meters back on a start founded with Ops open', () => {
+    expect(arrived(createGame({ seed: 3, eraMode: 'web2', startEra: 'web2' }))).toMatchObject({ know: false, debt: false });
+  });
+
+  it('shows a risk that is bad before anything has broken', () => {
+    const s = createGame({ seed: 3 });
+    s.comprehensionDebt = 45;
+    s.institutionalKnowledge = 20;
+    s.chatPrompts = [{ id: 'q', resolved: false }];
+    expect(arrived(s)).toMatchObject({ know: true, debt: true, chat: true });
+  });
+});
+
+describe('before the first product', () => {
+  it('asks for it in one row that stays, instead of saying everyone is idle', () => {
+    const s = createGame({ seed: 3 });
+    expect(firstWeekRows(s, needRows(s)).map((r) => [r.key, r.stays ?? false, r.go])).toEqual([['first', true, ['build']]]);
+  });
+
+  it('goes once something is being built', () => {
+    const s = createGame({ seed: 3 });
+    s.projects.push({ id: 'j1', kind: 'new', name: 'One' });
+    expect(firstWeekRows(s, needRows(s)).map((r) => r.key)).not.toContain('first');
+  });
+});
+
+describe('menus that wait to be earned', () => {
+  it('hides Office and Company until they arrive, and never a menu something points at', () => {
+    const s = createGame({ seed: 3 });
+    expect([menuHidden(s, 'office', [], true), menuHidden(s, 'reports', [], true), menuHidden(s, 'build', [], true)]).toEqual([true, true, false]);
+    expect(menuHidden(s, 'reports', [{ go: ['reports'] }], true)).toBe(false);
+    s.unlocks.office = 4;
+    expect(menuHidden(s, 'office', [], true)).toBe(false);
+    s.tipsSeen['menu.reports'] = 2;
+    expect(menuHidden(s, 'reports', [], true)).toBe(false);
+  });
+
+  it('shows both from the start while the switch is off', () => {
+    expect(menuHidden(createGame({ seed: 3 }), 'office')).toBe(false);
+  });
+});
+
+describe('a tip', () => {
+  it('comes with its moment, once, and not to a company from before tips', () => {
+    const s = createGame({ seed: 3 });
+    expect(dueTip(s)).toBe(null);
+    s.projects.push({ id: 'j1', kind: 'new' });
+    expect(dueTip(s).key).toBe('clock');
+    s.tipsSeen.clock = 2;
+    expect(dueTip(s)).toBe(null);
+    s.stats.launches = 1;
+    expect(dueTip(s).key).toBe('shipped');
+    s.tipsSeen = null;
+    expect(dueTip(s)).toBe(null);
+  });
+
+  it('tells of a menu only where menus arrive, and asks for a desk only when none is free', () => {
+    const s = createGame({ seed: 3 });
+    s.unlocks.office = 9;
+    expect(dueTip(s)).toBe(null);
+    expect(dueTip(s, { menus: true }).text).toBe('A third person needs a third desk.');
+    s.staff.pop();
+    expect(dueTip(s, { menus: true }).text).toBe('Desks, coffee and comfort live here.');
   });
 });
 
@@ -116,10 +210,9 @@ describe('the needs list', () => {
     expect(needRows(s(1, [])).map((r) => r.key)).toContain('prompt:p1');
     expect(needRows(s(1, [])).map((r) => r.key)).not.toContain('prompt:p2');
   });
-  it('leaves the people left for a while, not idle people for good', () => {
-    const left = new Map([['idle:a', 9]]);
-    expect(needRows(s(1, ['a']), [], left).some((r) => r.leave.includes('idle:a'))).toBe(false);
+  it('leaves out the person who was left, and keeps the others', () => {
+    const left = (key) => key === 'idle:a';
+    expect(needRows(s(1, ['a']), [], left).some((r) => r.key === 'idle')).toBe(false);
     expect(needRows(s(1, ['a', 'b']), [], left).find((r) => r.key === 'idle').leave).toEqual(['idle:b']);
-    expect(needRows(s(9, ['a']), [], left).some((r) => r.key === 'idle')).toBe(true);
   });
 });

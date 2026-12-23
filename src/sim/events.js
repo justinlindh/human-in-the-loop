@@ -27,6 +27,7 @@ import { sensibleValue, founderCall, playedQuietly, takesOffJob, LEAST_BAD } fro
 import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
+import { firstTestStuck } from './first-test.js';
 import { periodAllows, periodText } from '../data/period-content.js';
 import { packAllows } from './packs.js';
 
@@ -67,6 +68,7 @@ export function fillText(state, rng, text, subjectId, vars = null) {
     .replaceAll('{founder}', v.founder ?? 'A founder')
     .replaceAll('{product}', v.product ?? product?.name ?? liveProducts(state).at(-1)?.name ?? 'production')
     .replaceAll('{company}', state.companyName)
+    .replaceAll('{testStuck}', firstTestStuck(state))
     .replaceAll('{incumbent}', v.incumbent)
     .replaceAll('{collapseWeeks}', String(v.collapseWeeks ?? B.outageCollapseWeeks))
     .replaceAll('{rivalFounder}', v.rivalFounder ?? 'Their founder')
@@ -240,6 +242,7 @@ export function resolveSubjects(state, ev) {
     case 'founder': return people.filter((p) => p.founder);
     case 'veteranStaff': return people.filter((p) => state.week - (p.hiredWeek ?? 0) >= B.nods.staplerTenureWeeks);
     case 'randomProduct': return liveProducts(state);
+    case 'aiProduct': return liveProducts(state).filter((p) => p.model);
     case 'boxedProduct': return liveProducts(state).filter((p) => p.boxed);
     case 'compatibleProduct': return liveProducts(state).filter((p) => p.legacyCompatible);
     default: return [];
@@ -536,7 +539,7 @@ function costWords(state, before) {
   const parts = [];
   if (state.cash < before.cash - 0.5) parts.push(`-${dollars(before.cash - state.cash)}`);
   if (payroll(state) > before.payroll + 0.5) parts.push(`payroll +${dollars(payroll(state) - before.payroll)}/wk`);
-  if (state.comprehensionDebt > before.debt + 1e-9) parts.push(`tech debt +${Math.round((state.comprehensionDebt - before.debt) * 10) / 10}`);
+  if (state.comprehensionDebt > before.debt + 1e-9) parts.push(`messy code +${Math.round((state.comprehensionDebt - before.debt) * 10) / 10}`);
   // One effect can add several modifiers under one label: name each label and length once.
   const effects = new Set(state.modifiers.slice(before.mods).map((m) => {
     const weeks = m.untilWeek - state.week;

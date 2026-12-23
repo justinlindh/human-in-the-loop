@@ -165,7 +165,7 @@ export function exitMrr(state, base) {
 export function ipoBlocker(state) {
   if (state.week < B.retireFromWeek) return 'Opens in year 10';
   const bar = exitMrr(state, B.ipoMrr);
-  if (totalMrr(state) < bar) return `Needs $${withCommas(bar)} MRR`;
+  if (totalMrr(state) < bar) return `Needs $${withCommas(bar)} monthly income`;
   if (state.brand < B.ipoBrand) return `Needs brand ${B.ipoBrand}`;
   if (state.officeStage < 2) return 'Needs the HQ Building';
   return null;

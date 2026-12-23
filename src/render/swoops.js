@@ -9,18 +9,35 @@
 //   step(dt, playDt)     true while a swoop draws the frame, with `camera`.
 //   spotlight(s)         the spotlight on show, marked holds: true while a swoop films it: the game
 //                        clock stops for all of it.
+//   ending(state)        the run is over: films it, and stays on the wide view behind the score until
+//                        endingOver() (Keep playing) or cancel().
 //   cancel()             ends it, as a press would.
+//
+// The end of a run announces itself, for the score screen and the sound: window event hitl:ending
+//   { phase: 'start', won, reason, face, leave, wide }   seconds from now to the beats below; face and
+//                                                        leave are null with nobody to film
+//   { phase: 'face' }              beside them, and they have turned to the camera
+//   { phase: 'leave' }             it starts back
+//   { phase: 'wide', skipped }     the whole view, or the player pressed: always once after a start
+//   { phase: 'end' }               the player has the camera again
 // busy() is true while the player is doing something a camera move would interrupt: placing furniture,
 // reading a card, looking through someone's eyes. A swoop never starts then, and ends if it begins.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, MOVE } from './swoop.js';
+import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, endShot, MOVE, ENDING } from './swoop.js';
 import { createSwoopRules } from './swoop-rules.js';
+import { showMarks } from './emotes.js';
+import { solidHits } from './solid-hits.js';
 
 const HANDS_OFF_MS = 4000;   // the player steered the camera this recently: leave it alone
 const SEEN_S = 1;            // a swoop that ran this long counts as seen
 const TALL = 0.9;           // metres: something this high beside the desks hides them from a low camera
 const HAIR = 0.33, HEAD_CLEAR = 0.5;   // a head with its hair, metres; radians off the middle of the picture
+const GLARE = 1.5;           // metres: another desk's screen this near the lens is a block of light in the picture
+const IN_VIEW = 0.85;        // radians off the middle: the edge of the picture, and half a screen more
+const OTHERS = 3;            // how many people it tries for the end of a run when no founder is at a desk
+const MARKS = [6, 9];       // metres up: under the first the marks over people's heads are hidden, over the second they show
+const GROUND_S = 0.5;        // seconds the ground past the board takes to come in while the camera is at a desk
 const THUMP = 0.022, BLOW = 0.012;   // how hard a landing and a bat knock the camera
 
 // The player's settings (hitl:cameraSettings): swoops on or off; without that setting, off for anyone
@@ -40,12 +57,24 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   const rules = createSwoopRules();
   let moving = false;  // an office move is being filmed
   let key = null;      // its spotlight
-  const swoop = createSwoop({ rig, onEnd });
+  let beats = [];      // what the end of the run has still to announce: [{ t, phase }]
+  let ground = null;   // how much of the ground past the board shows `t` seconds in: it fades while nobody can see it, or slowly
+  const swoop = createSwoop({ rig, onEnd, onSettle: (kind, skipped) => { if (kind === 'ending') wide(skipped); } });
+  const tell = (detail) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:ending', { detail })); };
+  let waited = false;  // the score screen has yet to hear 'wide'
+  function wide(skipped) {
+    if (!waited) return;
+    waited = false; beats = [];
+    tell({ phase: 'wide', skipped });
+  }
 
   const free = () => swoopsOn() && !swoop.active && !busy() && !rig.dragging && performance.now() - rig.lastInput >= HANDS_OFF_MS;
 
   function onEnd(kind, skipped) {
     const staff = getStaff();
+    showMarks(1);
+    // The run is over: nothing after it is held back by it, and no moment's zoom is under it.
+    if (kind === 'ending') { getSurroundings().reach(null); wide(true); tell({ phase: 'end' }); return; }
     // Cut as it starts (the Skip that top speed presses by itself), it hasn't been seen. A training
     // scene plays every time, so it counts however soon it is cut.
     if (kind === 'training' || swoop.t >= SEEN_S) rules.played(kind);
@@ -79,6 +108,68 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     return swoop.play('office_move', keys, { beats: [{ t: MOVE.land, amp: THUMP }] });
   }
 
+  // The run is over: back from a founder at their desk to the whole office and the skyline. It plays at
+  // any speed and however lately the player moved the camera.
+  function ending(state) {
+    if (!swoopsOn() || !getOffice()?.current) return false;
+    swoop.cancel();
+    const staff = getStaff(), { L, desks } = getOffice().current, clear = sight();
+    const people = state.staff.map((s) => ({ s, char: staff.charOf(s.id) })).filter((q) => q.char?.root.visible)
+      .map((q) => ({ ...q, head: q.char.head.getWorldPosition(new THREE.Vector3()), ball: headBall(q.char.head) }));
+    const screens = desks.filter((d) => d.screen).map((d) => ({ d, at: new THREE.Box3().setFromObject(d.screen).getCenter(new THREE.Vector3()) }));
+    const still = people.map((q) => ({ ...q, walk: staff.walkOf(q.s.id) })).filter((q) => !q.walk.path.length);
+    const sat = still.filter((q) => q.char.seated).map((q) => ({ ...q, by: screens.find(({ d }) => Math.hypot(d.seat.x - q.head.x, d.seat.z - q.head.z) < 0.6) })).filter((q) => q.by)
+      .map((q) => ({ ...q, seat: q.by.d.seat, screen: q.by.at }));
+    // On their feet, as when the whole company is round a broken rack: filmed from behind them, where
+    // the room is, as they turn from it.
+    const up = still.filter((q) => !q.char.seated && (!q.walk.temp || q.walk.temp.moment === 'respond')).map((q) => {
+      const { x, z } = q.walk.at, yaw = q.char.root.rotation.y;
+      return { ...q, seat: { x, z }, screen: { x: x - Math.sin(yaw) * 0.6, y: 0.9, z: z - Math.cos(yaw) * 0.6 } };
+    });
+    // A founder; with none of them there, whoever has been here longest.
+    const first = (list) => {
+      const founders = list.filter((q) => q.s.founder);
+      return founders.length ? founders : list.sort((a, b) => (a.s.hiredWeek ?? 0) - (b.s.hiredWeek ?? 0)).slice(0, OTHERS);
+    };
+    let stars = first(sat);
+    const others = (i) => people.filter((o) => o.s !== stars[i].s).map((o) => o.ball);
+    // Another desk's screen, its lit side to the lens, close by and in the picture.
+    const dazzled = (p, q, i) => screens.some(({ d, at }) => {
+      const x = at.x - p[0], y = at.y - p[1], z = at.z - p[2], far = Math.hypot(x, y, z);
+      if (d === stars[i].by?.d || far > GLARE || (d.seat.x - at.x) * -x + (d.seat.z - at.z) * -z < 0) return false;
+      const lx = q[0] - p[0], ly = q[1] - p[1], lz = q[2] - p[2];
+      return (x * lx + y * ly + z * lz) / (far * Math.hypot(lx, ly, lz)) > Math.cos(IN_VIEW);
+    });
+    const film = () => {
+      const heads = stars.map((_, i) => others(i));
+      return endShot({
+        W: L.W, D: L.D, yaw: rig.yaw,
+        desks: stars.map(({ seat, screen, head }) => ({ seat, screen, head: head.y })),
+        ok: (p, q, i) => !crowded(heads[i], p, q) && clear(p, q, -0.15),
+        plain: (p, q, i) => !dazzled(p, q, i),
+      });
+    };
+    let { keys, who } = film();
+    if (who < 0 && up.length) { stars = first(up); ({ keys, who } = film()); }
+    if (!swoop.play('ending', keys, { settle: ENDING.wide })) return false;
+    // In beside a desk the camera sees none of it; with nobody to film it stays up, and it comes in slowly.
+    ground = who >= 0 ? (t) => (t - ENDING.in) / GROUND_S : (t) => t / ENDING.in;
+    getSurroundings().reach(0);
+    const { won = false, reason = null } = state.gameOver ?? {};
+    if (who >= 0) staff.faceCamera(stars[who].s.id, new THREE.Vector3(...keys.find((k) => k.t === ENDING.in).pos), won ? 'beaming' : 'worried', ENDING.rise, [ENDING.in, ENDING.leave]);
+    const [face, leave] = who >= 0 ? [ENDING.in, ENDING.leave] : [null, null];
+    beats = who >= 0 ? [{ t: face, phase: 'face' }, { t: leave, phase: 'leave' }] : [];
+    waited = true;
+    tell({ phase: 'start', won, reason, face, leave, wide: ENDING.wide });
+    return true;
+  }
+  // The score is put away and the company carries on.
+  function endingOver() {
+    if (swoop.kind !== 'ending') return;
+    ground = (t) => 1 - t / ENDING.home;
+    if (!swoop.home(ENDING.home)) swoop.cancel();
+  }
+
   // clear(p, q, extra): nothing in the office stands between two points, or within `extra` metres past q.
   function sight() {
     const { targets, drawn } = getOffice().sightBlockers({ shell: true });
@@ -88,7 +179,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       way.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
       ray.far = way.length() + extra;
       ray.set(from, way.normalize());
-      return !ray.intersectObjects(targets, true).some((h) => h.object.isMesh && drawn(h.object));
+      return !solidHits(ray, targets).some((h) => drawn(h.object));
     };
   }
   // The printer in plain sight, and whoever has the bat, and nothing within a hand's breadth of the lens.
@@ -98,23 +189,33 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       && [0, 1, 2, 3].every((i) => clear(p, [p[0] + Math.sin(i * 1.571) * 0.2, p[1] + 0.05, p[2] + Math.cos(i * 1.571) * 0.2]));
   }
   // Someone's head between the camera at p and q, near enough to the middle of the picture to fill it.
+  // A head is its middle, and `r` when its size is known (headBall).
   const crowded = (heads, p, q) => {
     const way = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), far = way.length(), to = new THREE.Vector3();
-    return heads.some((h) => {
-      const d = to.set(h.x - p[0], h.y - p[1], h.z - p[2]).length();
-      return d < HAIR + 0.2 || (d < far && to.angleTo(way) - Math.asin(HAIR / d) < HEAD_CLEAR);
+    return heads.some(({ x, y, z, r = HAIR }) => {
+      const d = to.set(x - p[0], y - p[1], z - p[2]).length();
+      return d < r + 0.2 || (d < far && to.angleTo(way) - Math.asin(r / d) < HEAD_CLEAR);
     });
+  };
+  // A head with its hair and hat, as a ball.
+  const headBox = new THREE.Box3(), headSize = new THREE.Vector3();
+  const headBall = (head) => {
+    const { x, y, z } = headBox.setFromObject(head, true).getCenter(new THREE.Vector3());
+    headBox.getSize(headSize);
+    return { x, y, z, r: Math.max(headSize.x, headSize.y, headSize.z) / 2 };
   };
   // A moment asks as its camera should leave: null for no, or something true. For a launch that is
   // { side, end }: the side of the desk the camera comes to, 1 for the left arm of whoever sits there
   // and -1 for the right (character.js's arms), and where it is for the cheer. heads: where everyone
-  // else's are. launch_again is a later launch's.
+  // else's are. launch_again is a later launch's. For the printer it is { lens }, where the camera stands.
   // A training scene brings its own shot (`keys`); with `plan` it only asks whether the camera is
   // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see,
-  // and 'filming' is whether some other moment has the camera.
+  // 'filming' is whether some other moment has the camera, and 'filmed' whether one had it too
+  // recently for a training scene.
   setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
+    if (kind === 'filmed') return !rules.want('training');
     if (kind === 'training' && ended) return swoop.kind === 'training' ? swoop.cancel() : false;
     if (!free()) return null;
     if (kind === 'training') return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
@@ -129,22 +230,31 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     }
     if (kind !== 'printer_jam' || !rules.want(kind)) return null;
     const keys = smashShot({ c, bat, yaw: rig.yaw, ok: smashSight({ c, bat }) });
-    return swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor: (c.y ?? 0) + 0.12 });
+    return swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor: (c.y ?? 0) + 0.12 }) ? { lens: keys[2].pos } : null;
   });
 
   function step(dt, playDt = dt) {
     rules.tick(playDt);
     if (getStaff()?.spotlights.current?.()) rules.scene();
-    if (swoop.active && busy()) swoop.cancel(true);
+    // A question can come up in the week the run ends: it waits behind the score, so the ending plays on.
+    if (swoop.active && swoop.kind !== 'ending' && busy()) swoop.cancel(true);
     if (!swoop.active) return false;
     // The clock holds for the office move as it does for any staged moment, from its first frame.
     if (swoop.kind === 'office_move') key ??= getStaff()?.spotlights.begin('office_move', () => swoop.cancel(true), MOVE.seconds) ?? null;
-    return swoop.step(dt);
+    const film = swoop.kind;
+    if (!swoop.step(dt)) return false;
+    if (film === 'ending') {
+      while (beats.length && swoop.t >= beats[0].t) tell({ phase: beats.shift().phase });
+      getSurroundings().reach(Math.min(1, Math.max(0, ground(swoop.t))));
+    }
+    showMarks(Math.min(1, Math.max(0, (swoop.camera.position.y - MARKS[0]) / (MARKS[1] - MARKS[0]))));
+    return true;
   }
 
   return {
-    setGame: rules.setGame, beforeMove, move, step,
+    setGame: rules.setGame, beforeMove, move, ending, endingOver, step,
     cancel: () => swoop.cancel(true),
+    get kind() { return swoop.kind; },
     // Something big happened that no spotlight shows (an incident).
     scene: rules.scene,
     spotlight: (s) => (s && swoop.active ? { ...s, holds: true } : s),
