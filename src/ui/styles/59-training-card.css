@@ -7,7 +7,9 @@
 }
 .hitl .trc-medium .trc-card { right: auto; left: calc(50% + 5em); width: min(22em, 46vw); font-size: 0.85em; border-width: 6px; }
 .hitl .trc-card.trc-out { animation: trc-out 0.2s ease-in both; }
-@keyframes trc-in { from { opacity: 0; transform: translateY(calc(-50% + 26px)); } }
+/* Every form of the card enters this way. One name, so a card that moves between forms does not enter again,
+   and `translate`, so it sits on top of whatever transform a form has. */
+@keyframes trc-in { from { opacity: 0; translate: 0 26px; } }
 @keyframes trc-out { to { opacity: 0; transform: translateY(calc(-50% + 14px)); } }
 .hitl .trc-head { flex: none; background: var(--frame); color: var(--on-dark); padding: 0.5em 1em 0.7em; }
 .hitl .trc-head b { display: block; font-size: 1.7em; line-height: 1.15; }
@@ -34,7 +36,7 @@
 
 /* A phone has no room beside the person: the card sits along the bottom. */
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
-  .hitl .trc-card, .hitl .trc-medium .trc-card { left: 6px; right: 6px; top: auto; bottom: 6px; width: auto; max-height: 68%; transform: none; font-size: 0.82em; animation-name: trc-up-in; border-width: 5px; }
+  .hitl .trc-card, .hitl .trc-medium .trc-card { left: 6px; right: 6px; top: auto; bottom: 6px; width: auto; max-height: 68%; transform: none; font-size: 0.82em; border-width: 5px; }
   .hitl .trc .nx-meter { --size-bead: 12px; }
 }
 /* A short upright screen gives the card nearly all its height, so the last lines are not cut off. */
@@ -50,6 +52,15 @@
   .hitl .trc .nx-wire { display: none; }
 }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .hitl .trc-card.trc-out { animation-name: trc-up-out; } }
-@keyframes trc-up-in { from { opacity: 0; transform: translateY(26px); } }
+/* The small card beside its person: placed by trainingCard.js, with a tail pointing at them. */
+.hitl .trc-medium.trc-placed .trc-card { right: auto; bottom: auto; transform: none; width: min(20em, 46vw); max-height: calc(100% - 16px); }
+.hitl .trc-medium.trc-placed .trc-card.trc-out { animation-name: trc-up-out; }
+@media (max-width: 700px) and (orientation: portrait) { .hitl .trc-medium.trc-placed .trc-card { width: calc(100vw - 16px); } }
+.hitl .trc-tail { position: absolute; z-index: 1; width: 0; height: 0; border: 14px solid transparent; }
+.hitl .trc-tail[hidden] { display: none; }
+.hitl .trc-tail[data-side="right"] { border-right: 20px solid var(--frame); border-left: 0; transform: translate(-100%, -50%); }
+.hitl .trc-tail[data-side="left"] { border-left: 20px solid var(--frame); border-right: 0; transform: translateY(-50%); }
+.hitl .trc-tail[data-side="below"] { border-bottom: 20px solid var(--frame); border-top: 0; transform: translate(-50%, -100%); }
+.hitl .trc-tail[data-side="above"] { border-top: 20px solid var(--frame); border-bottom: 0; transform: translateX(-50%); }
 @keyframes trc-up-out { to { opacity: 0; transform: translateY(14px); } }
 @media (prefers-reduced-motion: reduce) { .hitl .trc-card, .hitl .trc-up, .hitl .trc-extra, .hitl .trc-others, .hitl .trc-means { animation: none; transition: none; } }

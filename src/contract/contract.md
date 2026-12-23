@@ -80,6 +80,7 @@ Project = {
   id, kind /*new|update|migration|refactor|craft|research*/, name, category, angle, model, size /*small|medium|large*/, researchId /*research kind only, else null*/,
   pointsNeeded, progress, stats: { features, polish, reliability, novelty }, productId /*or null*/, startedWeek, bankedHype,
   agentEffort,   // effort points engineering automation has put in so far, counted in progress like people's effort; 0 at start
+  userTest,      // null, or { problem, fixed } on the first product (see "The first user test")
 }
 
 Product = {
@@ -91,6 +92,7 @@ Product = {
   launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null*/, migrationDueWeek /*or null*/, killed,
   causeOrder,    // [key], saved; the last order of productCauses, set by tick for products that have causes, so they don't swap places every week; [] when a save lacks it
   releaseFreshness,   // saved; the novelty at its last release (launch or update), or null in a save without it; null shows no age cause until the next release; an acquired product starts it at its novelty
+  userTest,      // null, or { problem, fixed }, copied from its project at launch (see "The first user test")
 }
 ```
 
@@ -326,6 +328,27 @@ state.office.props = [{ id, prop, x, y, since, until }]       // lingering props
 - `leaves` uses its own `anchor` when it sets one; otherwise it takes the stage prop's tile, or the back wall when there is no stage. The sim removes a prop once its `until` is met; the renderer diffs `office.props` and needs no new events.
 - Old saves load with `office.props = []`.
 
+## The first user test (#2623)
+
+Behind `B.pacing.firstTest`. With it off, `first_user_test` keeps today's choices and effects, and `userTest` stays null. With it on, the stranger always gets stuck on one real problem of the first product, and the choice decides whether it is fixed before launch.
+
+```js
+project.userTest = null | { problem, fixed }   // problem: a key of FIRST_TEST_PROBLEMS; fixed: null until the player answers, then true or false
+product.userTest = null | { problem, fixed }   // the project's, copied at launch
+
+FIRST_TEST_PROBLEMS   // sim data, { [problem]: { stuck, work, fixed, notFixed } }
+// stuck: what the stranger does, for the result line; work: what the project is doing after Watch; fixed, notFixed: the critic's quote at launch
+// keys: 'save_button' | 'long_form' | 'ok_cancel' | 'logo_click'
+```
+
+- The problem is picked from the seed when the question is raised, without drawing from `state.rng`. It is known before the card opens, so the renderer can show the stranger getting stuck on it.
+- **Watch in silence** (choice 0) sets `fixed: true` and adds `B.firstTest.fixWork` to the work the project needs. **Explain** (1) and **Skip** (2) set `fixed: false`. Explain raises team meaning, and Skip takes `B.firstTest.skipWork` off the work.
+- At launch, `fixed: true` adds `B.firstTest.reviewBonus` to every outlet's score, at most 10 each, before their mean is taken. `reviewBase` doesn't include it, so a later update keeps the bonus in `score`.
+- One quote at launch is about the problem: the highest score's after `fixed: true`, the lowest score's after `fixed: false`. Its score doesn't change.
+- The question never runs out. If the project is cancelled or finishes before the question was shown, the question goes away unseen, `fixed` stays null, and the launch doesn't mention the problem.
+- ui shows `work` as the project's current work while `fixed` is true and the project isn't finished.
+- Updates and later products never have a `userTest`. Old saves load a missing one as null, and a test that was already answered stays as it was.
+
 ## Yak reply prompts (#16)
 
 Some staff posts in Yak carry two or three founder replies. They're small, low-stakes choices. Big-stakes choices stay as decision popups.
@@ -555,6 +578,24 @@ advisors: { dismissed: { [key]: tier }, pushed: { [key]: { week, tier } }, lastP
 - Pushed by the `advisors` system (order 96, after `history`). At most one every `B.advisor.pushGapWeeks` game weeks, only at severity 3, never in a week that raises a decision or a staged prompt.
 - A key isn't pushed again within its `cooldownWeeks` unless its tier rose.
 - The sim always computes and emits. The On / Quiet / Off setting lives in ui's settings store, not in state: On shows pushes and the panel, Quiet ignores `advice` events, Off hides the panel. Bot games end identically whatever the setting.
+
+## Things the player left (#2611)
+
+"Leave it" on a row of the "things need you" list has to survive saving and loading. The sim only stores what was left. It never reads it, so it changes nothing in how a game plays.
+
+```js
+state.needsLeft: { [key]: { week, level } }   // default {}; week: when it was left; level: how bad it was then, as ui counts it
+
+{ type: 'leaveNeed', key, level? }   // -> { ok: true }; stores { week: state.week, level: level ?? 0 }, replacing an earlier entry for the key. Refusals: 'Bad key' | 'Bad level'
+{ type: 'returnNeed', key }          // -> { ok: true }; removes the entry. A key that isn't there is a no-op that still returns ok
+```
+
+- Keys belong to ui, one per problem and subject (`weak:<productId>`, never a count). The sim doesn't interpret them.
+- A key is a non-empty string of at most 80 characters, and a level is a finite number.
+- ui decides when a left row returns. It sends `returnNeed` once, when the problem is over, so the same problem starting again is a new row. A row whose level has clearly risen shows again and says what changed. Leaving it again stores the new level.
+- At most 100 entries. When one more is left, the one with the oldest `week` goes, and among equals the first one stored.
+- Neither action pushes an event or draws from `state.rng`, and bots never send them.
+- Old saves load a missing `needsLeft` as `{}`.
 
 ## Squads (#938)
 
