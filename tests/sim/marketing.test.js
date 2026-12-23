@@ -4,7 +4,7 @@ import { marketingSystem } from '../../src/sim/marketing.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
 import { CHANNELS } from '../../src/data/channels.js';
-import { game, addStaff, addProduct, expectFail } from './helpers.js';
+import { game, classicGame, addStaff, addProduct, expectFail } from './helpers.js';
 
 const runMarketing = (s, n = 1) => { const ev = []; for (let i = 0; i < n; i++) { const c = makeCtx(s); marketingSystem(c); ev.push(...c.events); s.week++; } return ev; };
 const newProject = (s) => { dispatch(s, { type: 'startProject', kind: 'new', name: 'Jotly', category: 'notes', angle: 'copilot', model: 'chatgbt', size: 'small' }); return s.projects.at(-1); };
@@ -127,5 +127,20 @@ describe('hype and brand', () => {
     const hits = ev.filter((e) => e.type === 'toast' && e.text.includes('just a wrapper'));
     expect(hits).toHaveLength(1);
     expect(s.brand).toBeLessThan(30 - B.wrapperBrandHit + 0.001);
+  });
+
+  it('only a product built on a model is called a wrapper, in any era, and the hit is the same', () => {
+    const hit = (s, model) => {
+      s.brand = 30;
+      const p = addProduct(s, { name: 'Vaultly', model, score: 3, hype: 90 });
+      const text = runMarketing(s, 1).find((e) => e.type === 'toast' && e.text.includes(' calls Vaultly '))?.text;
+      expect(p.wrapperHit).toBe(true);
+      return { jab: text?.match(/'(.+)'$/)?.[1], brand: s.brand };
+    };
+    const ai = hit(game(), 'chatgbt');
+    const plain = hit(game(), null);
+    expect([ai.jab, plain.jab]).toEqual(['just a wrapper', 'all hype, no product']);
+    expect(plain.brand).toBe(ai.brand);
+    expect(hit(classicGame(), null).jab).toBe('all hype, no product');
   });
 });
