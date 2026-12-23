@@ -532,8 +532,9 @@ export function createLabels(parent) {
     }
     const k = 1 - Math.exp(-dt * 14);
     for (const l of wide) if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+    const panels = [...occluders, ...[...kept].filter(shown).map((m) => meshRect(m, camera, w, h))];
     if (!says.length) {
-      if (wide.length) layoutWide(wide, [...occluders, ...obstacles([], camera, w, h, dt)], camera, w, h, dt, k);
+      if (wide.length) layoutWide(wide, [...panels,...obstacles([], camera, w, h, dt)], camera, w, h, dt, k);
       for (const l of stats) {
         if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
         l.dx += (onScreenDx(rectOf(l, camera, w, h), 0, w) - l.dx) * k;
@@ -545,7 +546,6 @@ export function createLabels(parent) {
     for (const l of [...says, ...stats]) if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; } // 0 until the element is in the page
     says.sort((a, b) => b.t - a.t);
     const placed = [];
-    const panels = [...occluders, ...[...kept].filter(shown).map((m) => meshRect(m, camera, w, h))];
     const faces = obstacles(says.map((l) => l.follow).filter(Boolean), camera, w, h, dt);
     for (const l of says) {
       l.el.style.zIndex = String(Number(l.el.style.zIndex || 0) + 1000);
@@ -611,7 +611,7 @@ export function createLabels(parent) {
       if (rest - l.dy > LEAD_MIN) segs.push({ x: anchor.x + l.dx + tail, y1: box.bottom + l.dy - 5, y2: box.bottom + rest, o: Number(l.el.style.opacity || 1) });
     }
     // A bubble slides sideways only for the window's edge or a panel, so its box is moved by that here.
-    layoutWide(wide, [...occluders, ...faces, ...placed.map((q, i) => ({ ...q, left: q.left + says[i].dx, right: q.right + says[i].dx }))], camera, w, h, dt, k);
+    layoutWide(wide, [...panels, ...faces, ...placed.map((q, i) => ({ ...q, left: q.left + says[i].dx, right: q.right + says[i].dx }))], camera, w, h, dt, k);
     for (const l of stats) {
       const r = rectOf(l, camera, w, h);
       let dx = 0;

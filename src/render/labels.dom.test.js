@@ -11,7 +11,7 @@ describe('the words over the office', () => {
     font = new Promise((r) => { fontIn = r; });
     Object.defineProperty(document, 'fonts', { configurable: true, value: { load: () => font } });
     layer = document.createElement('div'); document.body.append(layer);
-    labels = createLabels({ add: (o) => layer.append(o.element) });
+    labels = createLabels({ add: (o) => layer.append(o.element), traverse() {} });
   });
   afterEach(() => { layer.remove(); delete document.fonts; });
   const at = () => new THREE.Object3D();
