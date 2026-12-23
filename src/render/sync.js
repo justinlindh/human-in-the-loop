@@ -2433,6 +2433,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   function updateLeds(dt) {
+    blinkLeds(dt);
+    office.drawLeds();
+  }
+
+  function blinkLeds(dt) {
     ledClock += dt;
     ledTime += dt;
     if (ledClock < 0.125) return;

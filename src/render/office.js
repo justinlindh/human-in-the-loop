@@ -8,6 +8,7 @@ import { getModel, hasModel, itemModelName } from './models.js';
 import { stageLayout, createNav, placedTransform, footprint, tileCenter } from './layout.js';
 import { surfaceMaterial, surfaceTexture, carpetColor, metreUV, matSheet } from './surfaces.js';
 import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
+import { createLedBatch } from './led-batch.js';
 
 const T = 0.2;            // wall thickness
 const SILL_Z = 0.18;       // a window sill's centre, out from the wall's centre line (0.15 m into the room)
@@ -1291,6 +1292,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     }
     return ledCache;
   }
+  const ledBatch = createLedBatch(parent);
+  function drawLeds() { ledBatch.sync(leds().map((l) => l.mesh)); }
 
   // "On sabbatical" sign on a desk, created on first use; it rides along with the desk.
   const signTex = sabbaticalTexture();
@@ -1688,7 +1691,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
 
   return {
     sightBlockers,
-    setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     // A new office is on its way down.
