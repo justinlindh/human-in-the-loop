@@ -2,6 +2,7 @@ import { getAction, makeCtx } from './registry.js';
 import './systems.js';
 import { checkUnlocks } from './unlocks.js';
 import { checkGoals } from './goals.js';
+import { checkHold } from './clock.js';
 import { checkMenus, menuForAction, menuForRefusal } from './menus.js';
 
 // Handlers validate first and return { ok: false, reason } before mutating anything. All a refusal can change is
@@ -25,5 +26,6 @@ export function dispatch(state, action) {
     menuForAction(state, action.type);
     checkMenus(ctx);
   }
+  checkHold(state);
   return { ...extra, ok: true, events: ctx.events };
 }

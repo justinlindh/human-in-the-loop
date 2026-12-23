@@ -172,7 +172,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
-    rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
+    rival = createRival({ office, wallProps: () => office.hungSpans() });
     Promise.all([loadModels(), loadSurfaces(), loadEmotes(), rigLoaded]).then(() => { ready = true; });
   }
   const applyDebugCamera = () => {
