@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Soup, Pools, OUT, APRON, seeded, hasPiece, sceneryMaterial, apronMaterial, poolMaterial, blobMaterial, createSunMap } from './outdoors-bake.js';
-import { ALL_TURNS, TURNS, ROAD, PAINT } from './outdoors-layout.js';
+import { ALL_TURNS, TURNS, ROAD, PAINT, freshPaint } from './outdoors-layout.js';
 
 // The world outside the office as meshes, from a layout (outdoors-stages.js): the still scenery, its
 // sun shadow, light on the ground at night, and the parts that move: cars, passers-by, birds. The
@@ -25,14 +25,17 @@ function movingPiece(name, slots, lite) {
 
 const CARS = ['car_hatch', 'car_sedan', 'car_van', 'car_hatch', 'car_pickup', 'car_sedan', 'shuttle'];
 let beam = null;
-// A car for the street, picked by a roll in 0..1. Suburban streets see no shuttle bus.
-export function streetCar(roll, lite, inTown = true) {
+// A car for the street, picked by a roll in 0..1, in a paint no car in `taken` wears. Suburban streets
+// see no shuttle bus.
+export function streetCar(roll, lite, inTown = true, taken = []) {
   if (!beam) { const p = new Pools(); p.add(2.3, 0.03, 0, 1.6, 0.75, 'out_headlight', 0.55); beam = p.geometry(); }
   const n = Math.floor(roll * 997), name = CARS[n % (inTown ? 7 : 6)], bus = name === 'shuttle';
   const g = new THREE.Group(), lights = new THREE.Mesh(beam, poolMaterial());
   lights.renderOrder = 3;
   lights.userData.noAO = true;
-  g.add(movingPiece(name, { paint: bus ? 'fabric_teal' : PAINT[Math.floor(n / 7) % PAINT.length], cloth: 'laminate', cloth2: 'pot_cream' }, lite), lights);
+  const paint = bus ? 'fabric_teal' : freshPaint(Math.floor(n / 7) % PAINT.length, taken);
+  g.add(movingPiece(name, { paint, cloth: 'laminate', cloth2: 'pot_cream' }, lite), lights);
+  g.userData.paint = paint;
   g.userData.len = bus ? 3.64 : 2.28;
   g.userData.noAO = true;
   return g;

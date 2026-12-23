@@ -193,11 +193,13 @@ export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: w
   // when it can; walkers move off and are left to waits() and sidestep(). Someone waiting on the robot
   // (robotHold) counts as standing still, so it drives off round them, by less than KEEP_OFF_R when
   // they stand closer than that to its start.
-  // `round`: only a way that keeps off them will do.
-  function route(a, b, { home = false, round = false } = {}) {
+  // `round`: someone in its way who isn't moving off, whether or not they have somewhere to go. Only a
+  // way that keeps off them and everyone standing still will do.
+  function route(a, b, { home = false, round = null } = {}) {
     const nav = office.nav();
+    const inWay = (w) => w.robotHold || w === round;
     const avoid = folk()
-      .filter((w) => !w.hidden && w.mode !== 'hidden' && (!w.path.length || w.robotHold) && !w.char?.seated && Math.hypot(w.pos.x - b.x, w.pos.z - b.z) > KEEP_OFF_R + 0.08 && Math.hypot(w.pos.x - a.x, w.pos.z - a.z) > (w.robotHold ? BODY_R + 0.05 : KEEP_OFF_R))
+      .filter((w) => !w.hidden && w.mode !== 'hidden' && (!w.path.length || inWay(w)) && !w.char?.seated && Math.hypot(w.pos.x - b.x, w.pos.z - b.z) > KEEP_OFF_R + 0.08 && Math.hypot(w.pos.x - a.x, w.pos.z - a.z) > (inWay(w) ? BODY_R + 0.05 : KEEP_OFF_R))
       .map((w) => ({ x: w.pos.x, z: w.pos.z, r: Math.min(KEEP_OFF_R, Math.hypot(w.pos.x - a.x, w.pos.z - a.z) - 0.04) }));
     const way = avoid.length ? nav.path(a, b, PATH_CLEAR, { avoid }) : null;
     if (round) return way;
@@ -272,8 +274,8 @@ export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: w
     return !!blockedBy(r);
   }
 
-  // Whether it stays where it is this frame for someone in its way. Someone still there after YIELD_S
-  // is standing there: it takes another way to where it was going, or keeps waiting for one.
+  // Whether it stays where it is this frame for someone in its way. With someone still there after
+  // YIELD_S it takes another way to where it was going, or keeps waiting for one.
   function yields(r, dt) {
     if (!waits(r)) { r.yieldT = r.retryT = 0; return false; }
     r.yieldT = (r.yieldT ?? 0) + dt;
@@ -281,9 +283,7 @@ export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: w
     if (r.yieldT >= YIELD_MAX_S) return false;
     if (r.retryT < YIELD_S) return true;
     r.retryT = 0;
-    const w = blockedBy(r);
-    if (w?.path.length) return false;
-    const way = route({ x: r.pos.x, z: r.pos.z }, r.path[r.path.length - 1], { round: true });
+    const way = route({ x: r.pos.x, z: r.pos.z }, r.path[r.path.length - 1], { round: blockedBy(r) });
     if (!(way?.length > 1)) return true;
     way.shift();
     r.path = way;
@@ -649,7 +649,7 @@ export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: w
       const e = dockEntry();
       if (e) r.yaw = angleLerp(r.yaw, padOf(e).yaw, 1 - Math.exp(-dt * 4));
       if ((r.t -= dt) <= 0) startPlan('rounds');
-    } else if (r.plan === 'return' || r.plan === 'broken:unplug' || (r.plan === 'broken:decaf' && !r.stop)) {
+    } else if (r.plan === 'return' || r.plan === 'home' || r.plan === 'broken:unplug' || (r.plan === 'broken:decaf' && !r.stop)) {
       r.docked = true;
       if (r.plan === 'broken:unplug') {
         const e = dockEntry();

@@ -428,12 +428,13 @@ export function levelUp(ctx, p) {
     : p.seniority === 'mid' && p.level >= B.promoteSeniorLevel ? 'senior' : null;
   if (!next) return;
   p.seniority = next;
+  const from = p.salary;
   p.salary = Math.round((B.salary[next] * staffMods(p).salary) / 10) * 10;
   endMentorshipsOf(state, p);
   (ctx.happenings ??= {}).promoted = [...(ctx.happenings.promoted ?? []), p.id];
   emitChat(ctx, { channel: 'wins', from: '@hr-bot', text: `Please congratulate ${p.name}, now a ${next === 'mid' ? 'Mid' : 'Senior'} ${roleName(p.role)}!`, kind: 'win' });
   ctx.emit({ type: 'celebrate', staffId: p.id });
-  ctx.emit({ type: 'promoted', staffId: p.id, seniority: next });
+  ctx.emit({ type: 'promoted', staffId: p.id, seniority: next, salary: { from, to: p.salary } });
   recordGrowth(state, p, 'promoted', { seniority: next });
   if (next === 'senior') onReachedSenior(ctx, p);
 }

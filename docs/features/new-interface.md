@@ -14,6 +14,7 @@
 ## The first week
 
 - Until something is being built, the needs list holds one row, "Your first product", with "Choose one" (it can't be left, and stands in for "has nothing to do"), and a founder in the office asks "What are we making?"; both open Products.
+- A company founded in the new interface waits in week one until its first product starts: the top bar says "Time starts with your first product" and there are no speed buttons until then (mail and settings stay).
 
 ## Menus and drawer
 
@@ -30,11 +31,12 @@
 
 ## Questions
 
-- A question that comes due while a panel is open waits for it to close, even with "Pause in menus" off, and then opens a few seconds later, an emergency a little sooner than the rest. A question shows as a card with each choice's costs, a "You have now" and "With choice N" table for the figures a choice moves, and loops on the people in the office it touches. A question that changes the company, or has a choice costing more than half the cash in hand, runs along the bottom instead, its choices side by side with the same rows; pressing a choice (or its number) only tries it, and Agree (or Enter) takes it, while "Look at the office" folds the card away for a moment. Where only some of its choices change the company, those carry a "Changes the company" mark. Launch results and a new era use the same band.
+- A question that comes due while a panel is open waits for it to close, even with "Pause in menus" off, and then opens a few seconds later, an emergency a little sooner than the rest. A question shows as a card with each choice's costs, a "You have now" and "With choice N" table for the figures a choice moves, and loops on the people in the office it touches. A question that changes the company, or has a choice costing more than half the cash in hand, runs along the bottom instead, its choices side by side with the same rows; pressing a choice (or its number) only tries it, and Agree (or Enter) takes it, while "Look at the office" folds the card away for a moment. Where only some of its choices change the company, those carry a "Changes the company" mark. Where the card asks twice only because of a price, trying a choice that costs that much, now or later, says "This costs more than half your cash. Press Agree if you're sure." Launch results and a new era use the same band.
+- What a choice does to people is said as what they think of it: the team, or the person asking, likes it, loves it, doesn't like it or hates it. No choice names Meaning in its own words; the table of figures does, once Meaning is on show.
 
 ## Small questions
 
-- A small question (a chat prompt of size small, which the game only raises with `B.pacing.smallDecisions` on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
+- A small question (a chat prompt of size small, where no choice moves more than a tenth of the cash in hand; the game only raises them with `B.pacing.smallDecisions` on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
 
 ## People
 

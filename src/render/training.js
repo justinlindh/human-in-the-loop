@@ -19,7 +19,11 @@
 //   update(dt), setSpeed(k)
 //   reset({ moved })    ends what is under way; moved: into a new office, where the rest still plays.
 //
-// Nothing here opens while another moment is being filmed (swoops.js): it waits its turn.
+// Nothing here opens while another moment is being filmed (swoops.js): it waits its turn, and the
+// biggest news goes first. For a while after one the camera stays out: a breakthrough or a legend waits
+// for it, at their desk with the cap on and the bag beside them, and smaller news shows its card
+// meanwhile. An ordinary small card opens only a while after the last card, and never while something
+// waits: anyone back then just walks in, and their growth is told the usual way.
 //
 // A workshop is a week at their own desk (#2580): a book in both hands, more on the desk and a mark over
 // their head. At the end they get up, face the camera and cheer beside the small card. It is never filmed.
@@ -33,15 +37,14 @@ import { Euler, Quaternion, Vector3 } from 'three';
 import { WEEK_SECONDS } from '../pacing.js';
 import { askSwoop } from './swoop.js';
 import { swoopsOn } from './swoops.js';
-import { MEDIUM, mustSee, pickLead, sceneBeats, sceneSize } from './training-beats.js';
-import { openBook, putOnCap, travelBag, turnPages } from './training-props.js';
+import { CARD_GAP_S, MEDIUM, mustSee, news, pickLeads, sceneBeats, sceneSize } from './training-beats.js';
+import { bagLowest, openBook, putOnCap, travelBag, turnPages } from './training-props.js';
 
 const { sin, cos, hypot, atan2 } = Math;
 const WAVE_S = 1.4;                         // the goodbye itself, between setting the bag down and lifting it
 const REACH_S = 0.28, SLIDE_S = 0.2;        // bending down to the bag, and from there to its place or their hand
 const RISE_S = 0.2;                         // upright again with it before they go
 const BAG_AT = { across: 0.33, ahead: 0.06, up: 0.3 };   // where it stands beside them
-const BAG = { w: 0.17, h: 0.302, l: 0.34 }; // its size, hanging by the strap (training-props.js)
 const FLOOR_Y = 0.016;                      // where it stands: on top of a desk's mat, if there is one
 const lifted = new Vector3();
 const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
@@ -58,7 +61,8 @@ const WAVE_EDGE_M = 0.4;                    // someone this far off the strip's 
 const WAVE_ROOM_M = 0.65;                   // and nobody walks this close to them, from any side
 const GATHER_S = 9;                        // nobody waits longer than this for someone to reach their place
 const LAST_CALL_S = 120;                    // a breakthrough that never gets the camera plays small after this
-const READ_S = 0.7;                         // a small card's last line has been up this long: it was read
+const COMING_S = 2;                         // someone who has just landed is through the door by now
+const READ_S = 0.7;                        // a small card's last line has been up this long: it was read
 const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
 const HUSH_M = 5, HUSH_S = 3;               // nobody this close starts a line beside a small card, which waits this long for one under way
 const SWIVEL = 1.1;                        // radians a chair turns to the camera for the cheer after a workshop
@@ -67,7 +71,9 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   let run = null;                 // the reveal under way
   let speed = 1;
   let asked = null;               // how the last scene's size was settled, for checks
-  const waiting = [];             // landings nobody has seen yet: { lead, others, more, firstSenior, t, desk: a workshop }
+  // Landings nobody has seen yet: { lead, others, more, firstSenior, t, desk: a workshop, cut: its card came down unread }
+  const waiting = [];
+  let sinceCard = Infinity;       // seconds of play since the last card closed
   const books = new Map();        // person id -> { r, book, t }: at a workshop, reading
   const props = new Map();        // person id -> { bag, cap }
   const covered = new Map();      // person id -> their last landing: { week, program, card: the card is about them }
@@ -76,7 +82,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   const send = (name, detail) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(name, { detail })); };
   const sound = (s, name, more = {}) => send('hitl:training', { sound: name, ...more, ...(s.size === 'full' ? { full: true } : {}) });
-  const card = (s, phase, more = {}) => send('hitl:trainingCard', { phase, size: s.size, ...more });
+  const card = (s, phase, more = {}) => {
+    if (phase === 'close' || phase === 'skip') sinceCard = 0;
+    send('hitl:trainingCard', { phase, size: s.size, ...more });
+  };
 
   function takeProps(r) {
     const p = props.get(r.id);
@@ -116,13 +125,12 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (k === 1) p.slide = null;
   }
   // A hand that bends lower than the bag is tall doesn't push it into the floor: it stands there, and
-  // hangs from the hand again once that is high enough.
+  // hangs from the hand again once that is high enough. `at` is its place without that.
   function keepAboveFloor({ bag, at }) {
     if (!bag.parent) return;
-    if (at) bag.position.copy(at);
+    bag.position.copy(at);
     bag.updateWorldMatrix(true, false);
-    const m = bag.matrixWorld.elements;
-    const lift = FLOOR_Y - (m[13] - m[5] * BAG.h - Math.abs(m[1]) * BAG.w / 2 - Math.abs(m[9]) * BAG.l / 2);
+    const lift = FLOOR_Y - bagLowest(bag);
     if (lift <= 0) return;
     lifted.setFromMatrixPosition(bag.matrixWorld).y += lift;
     bag.position.copy(bag.parent.worldToLocal(lifted));
@@ -158,7 +166,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   function leaving(r, from, go) {
     if (goers.has(r.id)) return;
     const { startWeek, landsWeek } = r.staff.training;
-    const p = { r, bag: travelBag(), cap: null };
+    const p = { r, bag: travelBag(), at: new Vector3(), cap: null };
     takeProps(r);
     props.set(r.id, p);
     if (((landsWeek - startWeek) * WEEK_SECONDS) / speed < HURRY_S) { r.char.setHeld(p.bag); go(); return; }
@@ -212,7 +220,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function enters(r) {
     takeProps(r);
-    const p = { r, bag: travelBag(), cap: putOnCap(r.char) };
+    const p = { r, bag: travelBag(), at: new Vector3(), cap: putOnCap(r.char) };
     props.set(r.id, p);
     r.char.setHeld(p.bag);
     r.char.express('delighted', { hold: 4 });
@@ -220,20 +228,32 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function land(events, state) {
     const landed = (events ?? []).filter((e) => e.type === 'trainingLanded');
-    const next = pickLead(landed), desk = pickLead(landed, { desk: true }), week = state.week;
-    // A legend made at a desk is still celebrated: their card is a small one.
-    for (const e of landed) covered.set(e.staffId, { week, program: e.program, card: e === next?.lead || (e === desk?.lead && !e.legend) });
-    const cards = [next, desk].filter(Boolean);
-    if (cards.length) send('hitl:trainingCard', { phase: 'due', ids: cards.map((c) => c.lead.staffId) });
-    if (next) {
-      const senior = state.staff.filter((p) => p.seniority === 'senior').map((p) => p.id);
-      waiting.push({ ...next, t: 0, firstSenior: next.lead.promoted === 'senior' && senior.every((id) => id === next.lead.staffId) });
+    const week = state.week, senior = state.staff.filter((p) => p.seniority === 'senior').map((p) => p.id);
+    const back = pickLeads(landed)
+      .map((c) => ({ ...c, t: 0, firstSenior: c.lead.promoted === 'senior' && senior.every((id) => id === c.lead.staffId) }))
+      .filter((c) => news(c.lead) || !tooSoon() || sizeOf(c) === 'full');
+    // A workshop's numbers always show, however recent the last card.
+    const [desk] = pickLeads(landed, { desk: true }).map((c) => ({ ...c, t: 0, desk: true }));
+    for (const e of landed) {
+      // A legend made at a desk is still celebrated: their card is a small one.
+      if (back.length || e.program === 'workshop') covered.set(e.staffId, { week, program: e.program, card: back.some((c) => c.lead === e) || (e === desk?.lead && !e.legend) });
+      else covered.delete(e.staffId);
     }
-    if (desk) waiting.push({ ...desk, t: 0, desk: true });
+    const cards = desk ? [...back, desk] : back;
+    if (cards.length) {
+      send('hitl:trainingCard', { phase: 'due', ids: cards.map((c) => c.lead.staffId) });
+      waiting.push(...cards);
+      // They are still on their way to somewhere they can be seen: the bigger news goes first.
+      if (run?.phase === 'gather' && !mustSee(run.lead) && back.some((c) => mustSee(c.lead))) putBack(run);
+    }
     // Anyone beside another's workshop card shows their own gain over their head, as any skill gained does.
     const over = (e) => { const c = covered.get(e.staffId); return e.type === 'skillTrained' && c.program === 'workshop' && e.staffId !== desk?.lead.staffId; };
     return (events ?? []).filter((e) => !COVERED.has(e.type) || covered.get(e.staffId)?.week !== week || over(e));
   }
+  const tooSoon = () => !!run || waiting.length > 0 || sinceCard < CARD_GAP_S;
+  const sizeOf = (w) => sceneSize(w.lead, {
+    sinceStaged: sinceStaged(), speed, camera: !!askSwoop('training', { plan: true }), films: swoopsOn(), firstSenior: w.firstSenior,
+  });
   const atDesk = (p) => (p.training?.program === 'workshop' && p.mood !== 'away')
     || (run?.desk && run.r.id === p.id) || waiting.some((w) => w.desk && w.lead.staffId === p.id);
   const keeps = (p) => atDesk(p) || waiting.some((w) => w.lead.staffId === p.id);
@@ -330,15 +350,16 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
   function begin(w, r) {
     if (w.desk) return beginAtDesk(w, r);
-    const camera = !!askSwoop('training', { plan: true });
-    const size = sceneSize(w.lead, { sinceStaged: sinceStaged(), speed, camera, films: swoopsOn(), firstSenior: w.firstSenior });
+    const size = sizeOf(w);
     if (size === 'wait' && w.t < LAST_CALL_S) return false;
+    if (size === 'medium' && !news(w.lead) && !w.cut && sinceCard < CARD_GAP_S) return false;
     const spot = size === 'full' ? pickSpot(r) : null;
-    asked = { camera, size, spot: !!spot };
+    asked = { camera: !!askSwoop('training', { plan: true }), size, spot: !!spot };
     const s = { ...w, r, since: w.t, t: 0, waited: 0, phase: 'gather', size: spot ? 'full' : 'medium', mates: [] };
     s.spot = spot ?? { ...near(r), yaw: getYaw() };
     if (!props.has(r.id)) enters(r);
     s.p = props.get(r.id);
+    if (s.p.parked) { s.p.parked = false; pickUp(s.p); }
     const e = w.lead;
     s.beats = s.size === 'full' ? sceneBeats({ rows: e.stats.length, long: e.first || mustSee(e) || w.firstSenior, extra: !!(e.breakthrough || e.idea), others: w.others.length + w.more > 0 }) : null;
     r.temp = { anim: 'idle', t: 1e6, goal: { x: s.spot.x, z: s.spot.z, yaw: s.spot.yaw + (spot ? 0.12 : 0) }, moment: 'training', stage: { beat: 'gather', role: 'graduate' } };
@@ -476,7 +497,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   // was time to read it.
   const filming = () => !!askSwoop('filming');
   const unread = (s) => !s.did_means || s.t < MEDIUM.means + READ_S;
-  const again = (s) => waiting.unshift({ lead: s.lead, others: s.others, more: s.more, firstSenior: s.firstSenior, desk: s.desk, t: s.since });
+  const again = (s) => waiting.unshift({ lead: s.lead, others: s.others, more: s.more, firstSenior: s.firstSenior, desk: s.desk, t: s.since, cut: s.cut || !!(s.did_open || s.did_card) });
   function putBack(s) {
     run = null;
     if (s.did_open) card(s, 'close');
@@ -519,16 +540,28 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     for (const g of [...goers.values()]) stepGoer(g, dt);
     for (const q of [...turning.values()]) stepTurn(q, dt);
     if (run) step(run, dt);
+    sinceCard += dt;
     for (const w of waiting) w.t += dt;
-    if (!run && !filming()) for (const w of [waiting[0], waiting.find((q) => q.desk)]) if (w && show(w)) { waiting.splice(waiting.indexOf(w), 1); break; }
+    if (!run && waiting.length && !filming()) {
+      const queue = [...waiting].sort((a, b) => news(b.lead) - news(a.lead)), next = queue[0];
+      // Nobody else's card waits for a breakthrough that only waits for the camera. Otherwise a workshop's
+      // alone needn't wait for the biggest news, except when that is about to walk in.
+      const others = sizeOf(next) === 'wait' ? queue.filter((w) => !mustSee(w.lead) || w.desk)
+        : mustSee(next.lead) && next.t < COMING_S ? [] : queue.filter((w) => w.desk).slice(0, 1);
+      for (const w of new Set([next, ...others])) if (show(w)) { waiting.splice(waiting.indexOf(w), 1); break; }
+    }
     for (const r of recs.values()) study(r, dt);
     for (const [id, b] of books) if (recs.get(id) !== b.r) books.delete(id);
-    // Home again: the bag goes under the desk and the cap comes off.
+    // Home again: the bag goes under the desk and the cap comes off. Someone with a breakthrough still to
+    // show keeps the cap on, and the bag stands beside them.
     for (const p of props.values()) {
       const { r } = p, busy = run?.r === r || goers.has(r.id) || turning.has(r.id);
       if (recs.get(r.id) !== r) { takeProps(r); continue; }
-      if (r.hidden || busy || r.temp || r.path.length || r.mode !== 'placed') continue;
-      if (hypot(r.pos.x - (r.goal?.x ?? r.pos.x), r.pos.z - (r.goal?.z ?? r.pos.z)) < 0.3) takeProps(r);
+      const home = !(r.hidden || busy || r.temp || r.path.length || r.mode !== 'placed')
+        && hypot(r.pos.x - (r.goal?.x ?? r.pos.x), r.pos.z - (r.goal?.z ?? r.pos.z)) < 0.3;
+      if (!home) { if (p.parked) { p.parked = false; pickUp(p); } continue; }
+      if (!waiting.some((w) => w.lead.staffId === r.id && mustSee(w.lead))) takeProps(r);
+      else if (!p.parked && p.cap) { p.parked = true; placeBag(p, r.pos, r.yaw); }
     }
   }
   // Whether this landing is on show now, or never will be.
@@ -573,6 +606,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       if (s.size === 'full') askSwoop('training', { ended: true });
       if (moved && !(s.size === 'full' && s.phase === 'scene') && unread(s)) again(s);
     }
+    if (!moved) sinceCard = Infinity;
     goers.clear();
     turning.clear();
     for (const p of [...props.values()]) takeProps(p.r);

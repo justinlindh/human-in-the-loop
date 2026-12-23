@@ -1,29 +1,36 @@
 import { describe, it, expect } from 'vitest';
-import { pickLead, sceneSize, sceneBeats, FULL_GAP_S } from './training-beats.js';
+import { pickLeads, sceneSize, sceneBeats, FULL_GAP_S } from './training-beats.js';
 
 const landed = (staffId, rises, more = {}) => ({ staffId, program: 'course', first: false, stats: rises.map((n) => ({ key: 'features', from: 40, to: 40 + n })), breakthrough: null, legend: false, promoted: null, ...more });
 
 describe('who a training scene is about', () => {
-  it('leads with a breakthrough, then a legend, a new senior, and the most gained', () => {
-    const most = landed('most', [4, 4]), senior = landed('senior', [1], { promoted: 'senior' });
-    const legend = landed('legend', [0], { legend: true }), big = landed('big', [1], { breakthrough: { traitId: 'x' } });
-    expect(pickLead([most, senior, legend, big]).lead).toBe(big);
-    expect(pickLead([most, senior, legend]).lead).toBe(legend);
-    expect(pickLead([most, senior]).lead).toBe(senior);
-    expect(pickLead([landed('a', [1]), most]).lead).toBe(most);
+  const most = landed('most', [4, 4]), senior = landed('senior', [1], { promoted: 'senior' }), idea = landed('idea', [1], { idea: { category: 'crm' } });
+  const mid = landed('mid', [1], { promoted: 'mid' }), legend = landed('legend', [0], { legend: true }), big = landed('big', [1], { breakthrough: { traitId: 'x' } });
+  it('leads with a breakthrough, then a legend, a new senior, a product idea, a promotion, and the most gained', () => {
+    const order = [big, legend, senior, idea, mid, most, landed('a', [1])];
+    order.forEach((e, i) => expect(pickLeads(order.slice(i).reverse())[0].lead).toBe(e));
   });
 
   it('names two more people and counts the rest', () => {
-    const p = pickLead([1, 5, 3, 2, 4].map((n) => landed(`s${n}`, [n])));
+    const [p, ...none] = pickLeads([1, 5, 3, 2, 4].map((n) => landed(`s${n}`, [n])));
+    expect(none).toEqual([]);
     expect([p.lead, ...p.others].map((e) => e.staffId)).toEqual(['s5', 's4', 's3']);
     expect(p.more).toBe(2);
   });
 
-  it('keeps workshops apart from people who come back', () => {
+  it('gives every breakthrough and legend of the week a card of its own', () => {
+    const second = landed('second', [2], { breakthrough: { traitId: 'y' } });
+    expect(pickLeads([most, legend, big, senior, second])).toEqual([
+      { lead: second, others: [senior, most], more: 0 }, { lead: big, others: [], more: 0 }, { lead: legend, others: [], more: 0 },
+    ]);
+  });
+
+  it('keeps workshops apart from people who come back, on one card for all of them', () => {
     const shop = landed('a', [3], { program: 'workshop' }), course = landed('b', [1]);
-    expect(pickLead([shop])).toBe(null);
-    expect(pickLead([shop, course])).toEqual({ lead: course, others: [], more: 0 });
-    expect(pickLead([shop, course], { desk: true })).toEqual({ lead: shop, others: [], more: 0 });
+    const made = ['c', 'd'].map((id) => landed(id, [1], { program: 'workshop', legend: true }));
+    expect(pickLeads([shop])).toEqual([]);
+    expect(pickLeads([shop, course])).toEqual([{ lead: course, others: [], more: 0 }]);
+    expect(pickLeads([shop, course, ...made], { desk: true })).toEqual([{ lead: made[0], others: [made[1], shop], more: 0 }]);
   });
 });
 

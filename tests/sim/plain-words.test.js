@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { choiceEffects, jobSuggestions, officeGateReason } from '../../src/sim/index.js';
+import { choiceEffects, createGame, jobSuggestions, officeGateReason, postOptions } from '../../src/sim/index.js';
 import { ipoBlocker } from '../../src/sim/endgame.js';
 import { EFFECT_LABEL } from '../../src/sim/office.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
 import { PROMPTS } from '../../src/data/prompts.js';
-import { MAIL_TEMPLATES } from '../../src/data/mail.js';
+import { MAIL_TEMPLATES, REPLY_ALL } from '../../src/data/mail.js';
 import { POSTS } from '../../src/data/posts.js';
 import { RESEARCH } from '../../src/data/research.js';
 import { PERIOD_COPY } from '../../src/data/period-content.js';
@@ -33,6 +33,20 @@ describe('plain words for what the player manages (#2612)', () => {
     expect(texts.length).toBeGreaterThan(1000);
     expect(texts.filter((t) => OLD.test(t))).toEqual([]);
     expect(Object.values(EFFECT_LABEL).filter((t) => OLD.test(t))).toEqual([]);
+  });
+
+  it('no choice hint says "meaning": it says what people think of the choice', () => {
+    const hints = [];
+    const walk = (x) => {
+      if (!x || typeof x !== 'object') return;
+      if (typeof x.hint === 'string') hints.push(x.hint);
+      Object.values(x).forEach(walk);
+    };
+    for (const data of [EVENTS, PROMPTS, MAIL_TEMPLATES, REPLY_ALL, POSTS, PERIOD_COPY]) walk(data);
+    expect(hints.length).toBeGreaterThan(300);
+    // The quick posts' hints as the picker shows them: the pizza one is built from the week's cost.
+    for (const startEra of ['classic', 'preinternet', 'dotcom', 'web2']) hints.push(...postOptions(createGame({ seed: 1, startEra })).map((o) => o.hint));
+    expect(hints.filter((t) => /meaning/i.test(t))).toEqual([]);
   });
 
   it('reasons name the monthly income they need', () => {

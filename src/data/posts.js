@@ -9,7 +9,7 @@ const N = B.posts;
 export const POSTS = [
   {
     id: 'pep_talk', label: 'Pep talk', icon: 'megaphone', channel: 'general',
-    hint: 'Team meaning up a little. Backfires during an outage or when morale is low.',
+    hint: 'The team likes it. Backfires during an outage or when morale is low.',
     text: [
       'Proud of this team. Seriously. Keep going.',
       'Quick reminder that you are all doing great work and I notice.',
@@ -25,7 +25,7 @@ export const POSTS = [
   },
   {
     id: 'who_broke_prod', label: 'Who broke prod?', icon: 'siren', channel: 'incidents',
-    hint: 'During an outage, the product breaks a little less afterwards, and team meaning goes down a little. With nothing broken, it just scares people.',
+    hint: "During an outage, the product breaks a little less afterwards, and the team doesn't like it. With nothing broken, it just scares people.",
     text: [
       'Okay. Who broke prod?',
       'Not mad, just asking: who broke prod?',
@@ -41,7 +41,7 @@ export const POSTS = [
   },
   {
     id: 'meme', label: 'Share a meme', icon: 'laugh', channel: 'random',
-    hint: 'Team meaning up a little. Backfires during an outage.',
+    hint: 'The team likes it. Backfires during an outage.',
     text: [
       '[a picture of a dog at a laptop, captioned "me in standup"]',
       '[a chart going up and to the right, labelled "number of tabs I have open"]',
@@ -57,7 +57,7 @@ export const POSTS = [
   },
   {
     id: 'pizza', label: 'Pizza\'s here', icon: 'pizza', channel: 'general',
-    hint: `$${N.pizzaPerHead} per person in the office; team meaning and energy up.`,
+    hint: `$${N.pizzaPerHead} per person in the office; the team loves it and gets some energy back.`,
     text: [
       'Pizza is in the kitchen. Go. Go now.',
       'I ordered pizza. There is a vegetarian one, and it is being guarded.',
@@ -73,7 +73,7 @@ export const POSTS = [
   },
   {
     id: 'announcement', label: 'Announcement', icon: 'bullhorn', channel: 'general',
-    hint: 'With real news to share, team meaning up. With none, it just makes everyone nervous.',
+    hint: 'With real news to share, the team loves it. With none, it just makes everyone nervous.',
     text: [
       'Company update: {news}. Thank you all.',
       'A quick announcement: {news}. You made that happen.',

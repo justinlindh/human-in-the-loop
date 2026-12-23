@@ -4,6 +4,7 @@ import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
 import { solidHits } from './solid-hits.js';
+import { CARD_GAP_S } from './training-beats.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -1397,6 +1398,52 @@ export async function runPropChecks(R, S, { dt = 1 / 30 } = {}) {
       results.push({ name: `moment:visitor:${want}`, pass: samples > 0 && beats.has('hide') && beats.has(want) && worst < 0.01, samples, beats: [...beats], insidePct: +(100 * worst).toFixed(2), worstWho, worstAt });
       step(30 * 8);
     }
+    // With a real problem in it (project.userTest): the card is held for eight seconds and no longer, the
+    // stranger comes and goes by the door, nobody walks through furniture or each other, the result is
+    // told once, and the desk gets its own picture back.
+    const told = [];
+    const hear = (e) => { if (e.detail?.phase === 'beat' && e.detail.beat === 'result') told.push(e.detail.key); };
+    addEventListener('hitl:moment', hear);
+    const projects = S.projects;
+    for (const [choice, name, want] of [[0, 'watch', ['hide', 'flinch', 'out']], [1, 'explain', ['hide', 'explain']], [2, 'skip', ['hide']]]) {
+      const test = { problem: ['save_button', 'ok_cancel', 'logo_click'][choice], fixed: null };
+      S.projects = [{ id: 'usertest', kind: 'new', name: 'Clippy Returns', progress: 5, pointsNeeded: 10, userTest: test }];
+      S.pendingDecision = { eventId: 'first_user_test', subjectId: ids[0], stage: { prop: 'visitor_chair', anchor: 'subjectDesk', x: desk.x, y: desk.y } };
+      told.length = 0;
+      let worst = 0, worstWho = null, worstAt = null, met = 0, metWho = null, held = 0, seated = false, big = 0;
+      const beats = new Set();
+      for (let i = 0; i < 30 * 26; i++) {
+        if (R.cardHold()) held = i / 30;
+        if (i === 30 * 9) { test.fixed = choice === 0; S.pendingDecision = null; R.handleEvents([{ type: 'decisionResolved', eventId: 'first_user_test', choice, subjectId: ids[0] }], S); }
+        step(1);
+        const v = R.moments.visitorState, guest = v?.guest ?? R.moments.guests[0] ?? null;
+        seated ||= guest?.state === 'seated';
+        if (v?.stuck?.frame.visible) big++;
+        if (i % 3) continue;
+        const people = R.moments.active.filter(([, what]) => what === 'visitor').map(([id]) => ({ id, root: charOf(R.scene, id), own: R.perks.peek(id)?.seat, at: () => actorAt(R, id) }));
+        for (const p of people) beats.add(R.moments.staging(p.id)?.beat);
+        if (guest) people.push({ id: 'stranger', root: guest.char.root, own: guest.state === 'in' || guest.state === 'waiting' ? null : v?.desk?.id ?? desk.id, at: () => ({ x: guest.pos.x, z: guest.pos.z }) });
+        for (const p of people) {
+          for (const e of R.office.placed.values()) {
+            if (p.own === e.id) continue;
+            const inside = bodyInside(p.root, meshes(e.obj), false);
+            if (inside > worst) { worst = inside; worstWho = `${p.id} in ${e.itemId}:${e.id} t ${(i / 30).toFixed(1)}`; worstAt = p.at(); }
+          }
+          for (const q of people) {
+            if (q === p || q.id !== 'stranger') continue;
+            if (Math.hypot(p.root.position.x - q.root.position.x, p.root.position.z - q.root.position.z) > 0.8) continue;
+            const inside = bodyInside(p.root, meshes(q.root), false);
+            if (inside > met) { met = inside; const a = p.root.position, b = q.root.position; metWho = `${p.id} t ${(i / 30).toFixed(1)} at ${a.x.toFixed(2)},${a.z.toFixed(2)}; stranger at ${b.x.toFixed(2)},${b.z.toFixed(2)} (${guest.state}); ${p.id} ${JSON.stringify(R.perks.peek(p.id))}`; }
+          }
+        }
+      }
+      const gone = !R.moments.visitorState && !R.moments.guests.length, screen = R.office.deskById(desk.id)?.screenKind;
+      const pass = seated && gone && told.length === 1 && Math.abs(held - 8) < 0.2 && big > 30 && !screen?.isMaterial && want.every((b) => beats.has(b)) && worst < 0.01 && met < 0.01;
+      results.push({ name: `moment:usertest:${name}`, pass, heldS: +held.toFixed(2), seated, gone, told: told.length, bigS: +(big / 30).toFixed(1), beats: [...beats], insidePct: +(100 * worst).toFixed(2), worstWho, worstAt, metPct: +(100 * met).toFixed(2), metWho });
+      step(30 * 6);
+    }
+    removeEventListener('hitl:moment', hear);
+    S.projects = projects;
     R.moments.full = false;
   }
   // 8. Behind a decision card: the game freezes the office while a decision is open (main.js calls
@@ -2311,7 +2358,8 @@ export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
       overlapS: apart?.pairS ?? null, nearest: apart?.nearest ?? null, seen: out.seen, hiddenBy: out.hiddenBy ?? null, framed: out.framed, cutOff: out.cutOff ?? null, aspect: +R.swoop.camera.aspect.toFixed(2),
     });
     if (passer) { for (i = 0; i < 900 && !R.walkOf(passer.id)?.hidden; i++) frame(); passer.training = null; passer.mood = 'ok'; }
-    for (let k = 0; k < 90; k++) frame();
+    // An ordinary card shows only when the last one closed long enough ago.
+    for (let k = 0; k < (CARD_GAP_S + 1) / dt; k++) frame();
     R.rotateView(1);
     for (let k = 0; k < 60; k++) frame();
   }
