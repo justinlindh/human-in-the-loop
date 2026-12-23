@@ -11,7 +11,19 @@ const STARTS = ['classic', 'preinternet', 'dotcom', 'web2', 'chatgbt', 'agents',
 const BAND = 0.15;
 const rates = {};
 
-beforeAll(() => Promise.all(STARTS.flatMap((startEra) => BOTS.map((name) => new Promise((resolve, reject) => {
+// ERA_EXITS_SHARD=i/n (1 to n) plays Classic and that share of the other starts, so n machines can
+// share the work; unset plays them all.
+function shardStarts(shard) {
+  const others = STARTS.slice(1);
+  if (shard === undefined) return others;
+  const [i, n] = (/^([1-9]\d*)\/([1-9]\d*)$/.exec(shard) ?? []).slice(1).map(Number);
+  const mine = i <= n ? others.filter((_, k) => k % n === i - 1) : [];
+  if (!mine.length) throw new Error(`ERA_EXITS_SHARD=${shard} names no starts: give i/n with i from 1 to n, n at most ${others.length}`);
+  return mine;
+}
+const CHECKED = shardStarts(process.env.ERA_EXITS_SHARD);
+
+beforeAll(() => Promise.all(['classic', ...CHECKED].flatMap((startEra) => BOTS.map((name) => new Promise((resolve, reject) => {
   const w = new Worker(new URL('./balance-worker.js', import.meta.url), { workerData: { name, seeds: SEEDS, founding: { startEra }, summary: true } });
   w.once('message', (runs) => { rates[`${startEra}:${name}`] = runs.filter((r) => r.exited).length / runs.length; resolve(); });
   w.once('error', reject);
@@ -19,7 +31,7 @@ beforeAll(() => Promise.all(STARTS.flatMap((startEra) => BOTS.map((name) => new 
 })))), 6000000);
 
 describe('era start exit rates stay near Classic (400 seeds per bot)', () => {
-  it.each(STARTS.slice(1).flatMap((s) => BOTS.map((b) => [s, b])))('%s %s', (startEra, name) => {
+  it.each(CHECKED.flatMap((s) => BOTS.map((b) => [s, b])))('%s %s', (startEra, name) => {
     const classic = rates[`classic:${name}`];
     const rate = rates[`${startEra}:${name}`];
     expect(Math.abs(rate - classic), `${startEra} ${name}: ${Math.round(rate * 100)}% against Classic's ${Math.round(classic * 100)}%`).toBeLessThanOrEqual(BAND);

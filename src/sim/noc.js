@@ -4,6 +4,7 @@ import { registerAction, registerSystem } from './registry.js';
 import { itemBonus } from './bonus.js';
 import { eraAtLeast } from './eras.js';
 import { raiseDecision } from './events.js';
+import { cardWaiting } from './asks.js';
 
 const MODES = new Set(['humans', 'agents']);
 
@@ -33,12 +34,15 @@ export function nocRoll(state, salt, p) {
 // Whether the NOC's agents read this incident's alert as routine.
 export const nocMisread = (state) => state.ops.noc === 'agents' && !!nocItem(state) && nocRoll(state, 7, B.nocMisreadChance);
 
-// The Agents-era bet, raised once a NOC at level 2 or more exists and the mode is still open.
+// The Agents-era bet, raised once a NOC at level 2 or more exists and the mode is still open. As a notice it
+// keeps people on the glass and leaves nocSince empty, so the player can hand it over at once.
 export function nocSystem(ctx) {
   const { state } = ctx;
-  if (state.ops.noc || state.flags.nocBetAsked || state.pendingDecision || !eraAtLeast(state, 'agents')) return;
-  if ((nocItem(state)?.level ?? 0) < 2) return;
-  if (raiseDecision(ctx, 'noc_bet', null)) state.flags.nocBetAsked = true;
+  if (state.ops.noc || state.pendingDecision || !eraAtLeast(state, 'agents')) return;
+  if ((nocItem(state)?.level ?? 0) < 2 || cardWaiting(state, 'noc_bet')) return;
+  if (!raiseDecision(ctx, 'noc_bet', null)) return;
+  state.flags.nocBetAsked = state.week;
+  if (state.ops.noc) state.ops.nocSince = null;
 }
 
 registerSystem('noc', nocSystem, 66);
