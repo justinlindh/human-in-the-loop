@@ -842,7 +842,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 ```
 
 - The default is the event's own `defaultChoice`, else its entry in `src/data/ask-defaults.js`, else its choice with no effect. It applies only to something the player was shown and didn't answer; a prompt or letter takes its ignore outcome then, and the Yak line names what the team picked. It never costs more than answering cautiously.
-- With `B.pacing.askExpiry` on, at most `B.attention.queueCap` non-emergency asks wait. When another arrives, the least pressing, oldest one expires at once and emits `askExpired`. With it off, nothing expires: `expireAsk` refuses with 'Expiry is off', and the queue has no cap.
+- With `B.pacing.askExpiry` on, at most `B.attention.queueCap` everyday asks wait; emergencies, must-answer asks and dated questions don't count. When another arrives, the least pressing, oldest everyday one expires at once and emits `askExpired`. With it off, nothing expires: `expireAsk` refuses with 'Expiry is off', and the queue has no cap.
 - An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy and the moonshot's unveiling. They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
 
 ```js
@@ -850,6 +850,15 @@ opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the 
 ```
 
 - Above 1x, the attention clock may open an ask with `opensEarly` after the 1x gap, and the next everyday ask makes up the time. An ask with `opensEarly` also skips the watching-stretch hold. The other must-answer asks come after those: they wait for the normal gap plus any time owed, and that hold applies to them.
+- **Dated questions:** an event with `dated: true` in its data is only worth asking around the time it is raised. Its ask waits behind emergencies, follow-ups and the must-answer asks, and ahead of every other ask, whatever its own priority, in the order they were raised.
+
+```js
+isDated(ask) -> boolean   // pure export from src/sim/index.js: true for an ask whose event has `dated: true`, false for a prompt or letter with no such event; read by the attention clock, which ranks asks in the same order as the sim
+```
+
+  - It does not count toward `queueCap`, and the cap never pushes it out. It can still run out: through `expireAsk`, by going stale and by the bots' expiry, like an everyday ask. Unseen, it changes nothing.
+  - It never opens early: above 1x it waits for the normal gap plus any time owed, and the watching-stretch hold applies to it.
+  - The marked events are the ones the world brings on a date (`lockdown_start`, `rival_appears`, `rival_megaround`, `rival_merge`, `agent_bill`, `hearing_report`, `moonshot_checkin`, `dotcom_y2k_oncall`, `web2_recovery`) and the follow-ups to the player's own choices (`four_day_week_review`, `ai_first_review`, `ceo_support_fallout`).
 
 ### A question nobody saw (#2239)
 
