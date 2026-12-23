@@ -18,6 +18,7 @@ import { B } from '../sim/balance.js';
 import { tick } from '../sim/tick.js';
 import { MENUS } from '../sim/menus.js';
 import { addMillionGoal } from '../sim/goals.js';
+import { testTitle } from '../sim/purpose.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -197,6 +198,8 @@ function normalize(state) {
   state.scheduled = state.scheduled.filter((x) => !RETIRED_BOXED_EVENTS.includes(x.payload?.eventId));
   if (RETIRED_BOXED_EVENTS.includes(state.pendingDecision?.eventId)) state.pendingDecision = null;
   for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= 0; delete p.boxed.soldOutAsked; }
+  // A Purpose test can hold an event's title with its {placeholders} still in it.
+  for (const t of state.purpose?.tests ?? []) if (t.text?.includes('{')) t.text = testTitle(state, t.text);
   state.office.expansion ??= 0;
   state.office.props ??= [];
   // A company keeps the packs it was founded with; one saved before packs existed has the base packs.
