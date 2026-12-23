@@ -8,13 +8,17 @@
 #                             cores), so a loaded machine falls back to one holder at a time.
 #                             Runs that need the whole machine (timing baselines) use a quiet window
 #                             (scripts/lib/quiet.sh), which waits for every slot.
-#   --gpu                     one of HITL_GPU_SLOTS (default 3) GPU slots: GPU renders cost a small
-#                             fraction of the CPU; the bound keeps the jobs on the card at once within
-#                             what it holds up under, in memory and in stability. A slot is taken only
-#                             while the card has HITL_GPU_FREE_MB of free memory (default 3000; 0 turns
-#                             the check off, and it is skipped without nvidia-smi): a job that holds most
-#                             of the card (a model run) leaves browsers without a WebGL context, so they
-#                             wait for it.
+#   --gpu                     one of HITL_GPU_SLOTS (default 12) GPU slots, of which those past the first
+#                             HITL_GPU_BASE_SLOTS (3) are taken only while the card has HITL_GPU_SPARE_MB
+#                             (8000) free; they stay shut when the memory can't be read, and
+#                             HITL_GPU_SPARE_MB=0 opens them always. GPU renders cost a small fraction of
+#                             the CPU; the bound is about the card's memory: it holds more jobs than
+#                             this, and the spare-memory rule protects it when something else fills it.
+#                             A slot is taken only while the card
+#                             has HITL_GPU_FREE_MB of free memory (default 3000; 0 turns this wait off,
+#                             not the rule for the extra slots, and it is skipped when the memory can't be
+#                             read): a job that holds most of the card (a model run) leaves browsers
+#                             without a WebGL context, so they wait for it.
 #                             A job that needs more than its share of the card (a model run) claims
 #                             weight: `--gpu --slots <n>` takes n slots at once and `--gpu --exclusive`
 #                             all of them, so it waits for the running jobs to finish and the small ones
@@ -28,21 +32,30 @@
 # the lock until it exits.
 # It always says what it did on stderr: that it is waiting, as soon as it has to, then the lock it took
 # and how long it waited, or that a holder already covers the run.
-# Usage: scripts/with-render-lock.sh [--gpu [--slots <n>|--exclusive]|--software] <command> [args...]
+# --timeout <s> limits the command's own run, counted from when the lock is taken (exit 124 when it runs
+# out, or 137 when the command ignores TERM and is killed 30 s later). A `timeout` around this script
+# counts the wait too.
+# Usage: scripts/with-render-lock.sh [--gpu [--slots <n>|--exclusive]|--software] [--timeout <s>] <command> [args...]
 #        scripts/with-render-lock.sh [--gpu|--software] --held   exit 0 if a caller's lock covers it
 #   RENDER_LOCK_WAIT  seconds to wait for a lock (default 1800); exit 75 if it runs out
 set -uo pipefail
-usage="usage: scripts/with-render-lock.sh [--gpu [--slots <n>|--exclusive]|--software] <command> [args...] | [--gpu|--software] --held"
-mode=software; weight=1; exclusive=0
+usage="usage: scripts/with-render-lock.sh [--gpu [--slots <n>|--exclusive]|--software] [--timeout <s>] <command> [args...] | [--gpu|--software] --held"
+mode=software; weight=1; exclusive=0; limit=""
 case "${1:-}" in --gpu) mode=gpu; shift ;; --software) shift ;; esac
 while :; do
   case "${1:-}" in
     --slots) [ "$mode" = gpu ] && [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || { echo "$usage" >&2; exit 2; }; weight="$2"; shift 2 ;;
     --exclusive) [ "$mode" = gpu ] || { echo "$usage" >&2; exit 2; }; exclusive=1; shift ;;
+    --timeout) [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || { echo "$usage" >&2; exit 2; }; limit="$2"; shift 2 ;;
     *) break ;;
   esac
 done
 [ $# -gt 0 ] || { echo "$usage" >&2; exit 2; }
+# Becomes the command, under its time limit when it has one; either way this PID keeps the lock.
+start() {
+  [ -z "$limit" ] || exec timeout --verbose --kill-after=30 "$limit" "$@"
+  exec "$@"
+}
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # Lock files live in HITL_LOCK_DIR, one place for the whole machine whatever else a run relocates.
 DIR="${HITL_LOCK_DIR:-$HOME/.cache/hitl-ci}"
@@ -51,7 +64,9 @@ cores="$(nproc 2>/dev/null || echo 4)"
 SOFT_SLOTS="${HITL_SOFT_SLOTS:-$((cores / 4 > 0 ? cores / 4 : 1))}"
 SOFT_LOAD="${HITL_SOFT_LOAD:-$((cores * 3 / 4))}"
 soft_locks=("$SOFT"); for i in $(seq 2 "$SOFT_SLOTS"); do soft_locks+=("$DIR/render-checks-$i.lock"); done
-SLOTS="${HITL_GPU_SLOTS:-3}"
+# About the card's memory: it holds more jobs than this, and the spare-memory rule below protects it
+# when something else fills it.
+SLOTS="${HITL_GPU_SLOTS:-12}"
 gpu_locks=(); for i in $(seq 1 "$SLOTS"); do gpu_locks+=("$DIR/gpu-render-$i.lock"); done
 WAIT="${RENDER_LOCK_WAIT:-1800}"
 mkdir -p "$DIR"
@@ -79,7 +94,7 @@ covered() {
 if [ "$1" = --held ]; then covered; exit; fi
 if covered; then
   echo "with-render-lock: $mode run covered by the lock held by PID $HITL_RENDER_LOCK_HELD" >&2
-  exec "$@"
+  start "$@"
 fi
 
 cmd=("$@")
@@ -116,10 +131,12 @@ if [ "$mode" = software ]; then
   echo "with-render-lock: waited $((SECONDS - t0))s for the software render lock" >&2
   t0=$t0r; log_wait slot="$slot"
   export HITL_RENDER_LOCK_HELD=$$
-  exec "$@"
+  start "$@"
 fi
 
 FREE_MB="${HITL_GPU_FREE_MB:-3000}"
+BASE_SLOTS="${HITL_GPU_BASE_SLOTS:-3}"
+SPARE_MB="${HITL_GPU_SPARE_MB:-8000}"
 # The first card's free memory in MiB; prints nothing when it can't be read.
 vram_free_mb() {
   timeout 5 nvidia-smi --query-gpu=memory.total,memory.used --format=csv,noheader,nounits 2>/dev/null | head -n 1 \
@@ -130,7 +147,7 @@ GATE="$DIR/gpu-gate.lock"
 [ "$weight" -gt "$SLOTS" ] && weight="$SLOTS"
 t0=$SECONDS; t0r=$EPOCHREALTIME; said=0; queued=0; vram_wait=0; gate_held=""
 while :; do
-  free=""; [ "$FREE_MB" -gt 0 ] 2>/dev/null && free="$(vram_free_mb)"
+  free=""; { [ "$FREE_MB" -gt 0 ] || [ "$SPARE_MB" -gt 0 ]; } 2>/dev/null && free="$(vram_free_mb)"
   if [ -n "$free" ] && [ "$free" -lt "$FREE_MB" ]; then
     [ $said = 1 ] || { echo "with-render-lock: waiting for $FREE_MB MiB of free GPU memory (${free} MiB free)" >&2; said=1; vram_wait=1; }
     [ $((SECONDS - t0)) -lt "$WAIT" ] || { t0=$t0r; log_wait timed_out=1 vram_wait=1; echo "with-render-lock: GPU memory still under $FREE_MB MiB free after ${WAIT}s" >&2; exit 75; }
@@ -152,7 +169,7 @@ while :; do
         echo "with-render-lock: waited $((SECONDS - t0))s for $weight GPU render slots" >&2
         t0=$t0r; log_wait slots="$weight" vram_wait="$vram_wait"
         export HITL_RENDER_LOCK_HELD=$$
-        exec "$@"
+        start "$@"
       fi
       for fd in "${got[@]}"; do eval "exec $fd>&-"; done
     fi
@@ -160,14 +177,18 @@ while :; do
     # A small run waits at the gate while a weighted run is collecting its slots.
     exec 7>"$GATE"
     if flock -s -w 1 7; then
-      for lock in "${gpu_locks[@]}"; do
+      for n in "${!gpu_locks[@]}"; do
+        # Slots past the base ones are for a card with room: another tool's model can hold most of it.
+        # A card whose memory can't be read counts as full.
+        [ "$n" -lt "$BASE_SLOTS" ] || [ "$SPARE_MB" = 0 ] || { [ -n "$free" ] && [ "$free" -ge "$SPARE_MB" ]; } || break
+        lock="${gpu_locks[$n]}"
         exec 8>"$lock"
         if flock -n 8; then
           exec 7>&-
           slot="${lock##*-}"; echo "with-render-lock: waited $((SECONDS - t0))s for GPU render slot ${slot%.lock}" >&2
           t0=$t0r; log_wait slot="${slot%.lock}" vram_wait="$vram_wait"
           export HITL_RENDER_LOCK_HELD=$$
-          exec "$@"
+          start "$@"
         fi
         exec 8>&-
       done

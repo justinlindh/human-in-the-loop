@@ -6,10 +6,10 @@ import { startOutage, clearOutage } from '../../src/sim/incidents.js';
 import { standupSystem } from '../../src/sim/standup.js';
 import { game, addProduct } from './helpers.js';
 
-// These cases time the pacer's base gap; quietYak's longer flavour gap has its own test in src/yak-pacing.test.js.
-let keepQuietYak;
-beforeEach(() => { keepQuietYak = B.pacing.quietYak; B.pacing.quietYak = false; });
-afterEach(() => { B.pacing.quietYak = keepQuietYak; });
+// These cases time the pacer's base gap; the longer gap between flavour posts has its own test in src/yak-pacing.test.js.
+const { yakGap } = B.attention;
+beforeEach(() => { B.attention.yakGap = 0; });
+afterEach(() => { B.attention.yakGap = yakGap; });
 
 function office() {
   const state = game(1);

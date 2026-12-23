@@ -23,7 +23,7 @@ export const HOOK_SITES = {
   'src/ui/chat.js': ['__hitlHooks?.chatTag?.(m.id)', '__hitlHooks?.opened?.(el)'],
   'src/ui/incident.js': ['__hitlHooks?.opened?.(el)'],
   'src/ui/hud.js': ['dataset.needKey'],
-  'src/ui/advisor.js': ['el.dataset.adviceKey', 'peek.dataset.adviceKey'],
+  'src/ui/advisor.js': ['el.dataset.adviceKey'],
 };
 
 // The hook sites missing from the source, as messages (none when all are there).
@@ -142,7 +142,7 @@ export function readPresentations() {
       actionable: canReply || canReact, opportunity: canReply ? 'reply' : canReact ? 'reaction' : null });
   }
   for (const el of document.querySelectorAll('.yprompt:not(.done)')) add(el, 'yak-prompt', el.dataset.prompt, { chatId: el.closest('.msg')?.dataset.id });
-  for (const el of document.querySelectorAll('.advpeek.show,.advitem')) add(el, 'advisor-prompt', el.dataset.adviceKey);
+  for (const el of document.querySelectorAll('.advitem')) add(el, 'advisor-prompt', el.dataset.adviceKey);
   for (const el of document.querySelectorAll('.needrow[data-need-key^="office-move-"]')) add(el, 'office-prompt', el.dataset.needKey);
   return rows;
 }

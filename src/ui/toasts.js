@@ -8,12 +8,7 @@ const MAX_VISIBLE = 5;
 // Phones (narrow, or short in landscape) keep at most two, docked in one line above the bottom row.
 const maxVisible = () => (phoneLayout() ? 2 : MAX_VISIBLE);
 const LIFE = { info: 6500, good: 6500, warn: 9000, bad: 9000 };
-// Toasts shown per game week before the rest collapse into a "+N more" chip. Warn and bad always
-// show; clickable ones count like any other, and keep their action in the chip.
-const WEEK_BUDGET = 3;
-// Info and good toasts that arrive together appear this far apart, so a busy moment builds up a
-// stack instead of dropping it all at once. Warn and bad show at once.
-const GAP_MS = 700;
+const RETRY_MS = 700; // how soon a queue that may not show yet looks again
 const PLAYER_MS = 1500; // how long after a tap or key press a toast still counts as its answer
 
 // Toasts stack top-right when no panel is open. While a panel is open they show one at a
@@ -36,13 +31,13 @@ export function dockTop(live, now) {
   for (const t of live) if (rank(t) >= rank(top)) top = t;
   return top;
 }
-// Under quietToasts the stack is slower: game-started toasts appear at least this far apart, and news about
-// the same subject folds into the one already waiting or just shown.
-const QUIET_GAP_MS = 30000;
+// Game-started toasts appear at least this far apart, and news about the same subject folds into the one
+// already waiting or just shown.
+const GAP_MS = 30000;
 // An info or good toast still waiting after this long is no longer news and is dropped.
-const QUIET_STALE_MS = 30000;
-const QUIET_QUEUE = 5;
-export function createToasts(root, { canShow = () => true, quiet = () => false } = {}) {
+const QUEUE_STALE_MS = 30000;
+const MAX_QUEUE = 5;
+export function createToasts(root, { canShow = () => true } = {}) {
   const el = h('div.toasts', { 'aria-live': 'polite' });
   root.append(el);
   // A toast raised just after the player's own tap or key press answers them (a failed action's
@@ -58,8 +53,6 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
   let lastText = '';
   let lastAt = 0;
   let week = null;
-  let shownThisWeek = 0;
-  let held = [];
   let frozen = false; // tools hold every toast on screen while they look at it
   function arm(t, ms) {
     pClear(t.timer);
@@ -70,10 +63,6 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     frozen = !!on;
     for (const t of live) if (frozen) pClear(t.timer); else arm(t, t.ms ?? LIFE[t.tone]);
   }
-  const moreChip = h('button.toast-more', { onclick: () => release() });
-  moreChip.style.display = 'none';
-  el.append(moreChip);
-
 
   const toneOf = (t) => (LIFE[t] ? t : 'info');
 
@@ -105,9 +94,9 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     if (!live.length) { dock.replaceChildren(h('span.dockidle')); return; }
     // A toast that answers the player's own tap (a refusal's reason) outranks a severe one for a few seconds.
     const top = dockTop(live, pnow());
-    const key = `${top.id}:${live.length}:${held.length}`;
+    const key = `${top.id}:${live.length}`;
     if (dock.firstChild?.dataset?.key === key) return;
-    const n = node(top, 'dtoast', live.length - 1 + held.length);
+    const n = node(top, 'dtoast', live.length - 1);
     n.dataset.key = key;
     if (dock.firstChild?.dataset?.tid === String(top.id)) n.classList.add('still');
     n.dataset.tid = String(top.id);
@@ -137,40 +126,20 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     renderDock();
   }
 
-  function refreshMore() {
-    const n = held.length;
-    moreChip.style.display = n && !dock && !quiet() ? '' : 'none';
-    moreChip.textContent = `+${n} more this week`;
-    renderDock();
-  }
-
-  // Shows the collapsed toasts (clicking the chip).
-  function release() {
-    const list = held;
-    held = [];
-    refreshMore();
-    for (const t of list) queue.push({ ...t, released: true, n: ++qSeq });
-    if (queue.length && !qTimer) drain();
-  }
-
-  // Called with the game week; a new week resets the budget and drops last week's extras.
+  // Called with the game week; a new week has the dock pick its toast again.
   function setWeek(w) {
     if (w === week) return;
     week = w;
-    shownThisWeek = 0;
-    held = [];
-    for (const q of queue) q.released = false;
-    refreshMore();
+    renderDock();
   }
 
   let seq = 0;
-  // Warn and bad show at once. Info and good wait in a short queue and are shown GAP_MS apart,
-  // most important first (clickable before plain, good before info), so when the weekly budget
-  // runs out it is the minor ones that fold into the "+N more" chip.
+  // Bad toasts and answers to the player show at once. The rest wait in a short queue and are shown GAP_MS
+  // apart, most important first (clickable before plain, good before info).
   let queue = [], nextAt = 0, qTimer = 0, qSeq = 0;
   const isWarn = (q) => q.tone === 'warn' || q.tone === 'bad';
-  // Under quietToasts a warning ranks above everything, so it is shown first and is the last to go.
-  const weight = (q) => (quiet() && isWarn(q) ? 8 : 0) + (q.opts.always ? 4 : 0) + (q.opts.action ? 2 : 0) + (toneOf(q.tone) === 'good' ? 1 : 0);
+  // A warning ranks above everything, so it is shown first and is the last to go.
+  const weight = (q) => (isWarn(q) ? 8 : 0) + (q.opts.always ? 4 : 0) + (q.opts.action ? 2 : 0) + (toneOf(q.tone) === 'good' ? 1 : 0);
   // News about a subject that is already waiting, or was shown a moment ago, replaces that toast's words
   // instead of adding another.
   function mergeBySubject(text, tone, opts) {
@@ -178,7 +147,7 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     const t0 = toneOf(tone);
     const q = queue.find((x) => x.opts.subject === sub);
     if (q) { q.text = text; if (TONE_RANK[t0] > TONE_RANK[toneOf(q.tone)]) q.tone = t0; q.opts = { ...q.opts, ...opts }; return true; }
-    const t = live.find((x) => x.subject === sub && pnow() - x.at < QUIET_GAP_MS);
+    const t = live.find((x) => x.subject === sub && pnow() - x.at < GAP_MS);
     if (!t) return false;
     t.text = text;
     if (TONE_RANK[t0] > TONE_RANK[t.tone]) t.tone = t0;
@@ -190,26 +159,23 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     return true;
   }
   // Who caused a toast ('player' or 'game'), asked of the measurement hook when push() is first called and
-  // carried with the toast through the queue, the hold and the dock.
+  // carried with the toast through the queue and the dock.
   let carriedTag;
   let curTag;
   function push(text, tone = 'info', opts = {}) {
     const tag = carriedTag ?? opts.tag ?? globalThis.__hitlHooks?.origin?.();
     carriedTag = undefined;
     if (tag) opts = { ...opts, tag };
-    const t0 = toneOf(tone);
-    if (!opts.player && playerCaused() && (!canShow() || quiet())) opts = { ...opts, player: true, timed: true };
-    if (opts.player && !canShow()) { shownThisWeek++; showTagged(text, tone, opts); return; }
-    const q = quiet();
+    if (!opts.player && playerCaused()) opts = { ...opts, player: true, timed: true };
     // The player's own action is answered at once, whatever the spacing.
-    if (q && opts.player) { shownThisWeek++; showTagged(text, tone, opts); return; }
-    if (q && opts.subject && !opts.player && mergeBySubject(text, tone, opts)) return;
-    if (canShow() && (t0 === 'bad' || (t0 === 'warn' && !q))) { shownThisWeek++; showTagged(text, tone, opts); return; }
+    if (opts.player) { showTagged(text, tone, opts); return; }
+    if (opts.subject && mergeBySubject(text, tone, opts)) return;
+    if (canShow() && toneOf(tone) === 'bad') { showTagged(text, tone, opts); return; }
     queue.push({ text, tone, opts, n: ++qSeq, at: pnow() });
-    if (queue.length > (q ? QUIET_QUEUE : 16)) {
+    if (queue.length > MAX_QUEUE) {
       queue.sort((x, y) => weight(y) - weight(x) || x.n - y.n);
-      if (!q) hold(queue.pop());
-      else { const i = queue.findLastIndex((x) => !isWarn(x)); if (i >= 0) queue.splice(i, 1); }
+      const i = queue.findLastIndex((x) => !isWarn(x));
+      if (i >= 0) queue.splice(i, 1);
     }
     if (!qTimer) qTimer = pAfter(nextAt - pnow(), drain);
   }
@@ -222,21 +188,16 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     const t = live[live.length - 1];
     if (opts.subject && t && t.text === text && (live.length > before || t.at === pnow())) t.subject = opts.subject;
   }
-  function hold(q) {
-    if (q.text !== lastText) held.push(q);
-    if (held.length > 20) held.shift();
-    refreshMore();
-  }
   function drain() {
     qTimer = 0;
     prune();
-    if (quiet()) queue = queue.filter((x) => isWarn(x) || pnow() - x.at <= QUIET_STALE_MS);
+    queue = queue.filter((x) => isWarn(x) || pnow() - x.at <= QUEUE_STALE_MS);
     if (!queue.length) return;
-    if (!canShow()) { qTimer = pAfter(GAP_MS, drain); return; }
+    if (!canShow()) { qTimer = pAfter(RETRY_MS, drain); return; }
     queue.sort((x, y) => weight(y) - weight(x) || x.n - y.n);
     const q = queue.shift();
-    if (!quiet() && !['warn', 'bad'].includes(q.tone) && !q.opts.always && !q.released && shownThisWeek >= WEEK_BUDGET) hold(q);
-    else { shownThisWeek++; showTagged(q.text, q.tone, q.opts); nextAt = pnow() + (quiet() ? QUIET_GAP_MS : GAP_MS); }
+    showTagged(q.text, q.tone, q.opts);
+    nextAt = pnow() + GAP_MS;
     if (queue.length) qTimer = pAfter(nextAt - pnow(), drain);
   }
 
@@ -259,17 +220,16 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     // Least important first, so the most important are the last trimmed to the phone's two.
     due.sort((a, b) => (RANK[a.tone] - RANK[b.tone]) || (a.at - b.at));
     // Each of these was already cleared to show, so it comes back at once rather than joining the queue,
-    // where canShow() or quiet spacing could drop it unread.
+    // where canShow() or the spacing could drop it unread.
     for (const w of due) { curTag = w.opts.tag; show(w.text, w.tone, { ...w.opts, player: true, timed: true }, w.at); curTag = undefined; }
   }
 
   // A toast may carry stillTrue(): once it returns false the toast is dropped wherever it is, whether on
-  // screen, queued, held for the week or waiting behind a card.
+  // screen, queued or waiting behind a card.
   const gone = (o) => !!o?.stillTrue && !o.stillTrue();
   function prune() {
     queue = queue.filter((q) => !gone(q.opts));
     waiting = waiting.filter((w) => !gone(w.opts));
-    if (held.some((q) => gone(q.opts))) { held = held.filter((q) => !gone(q.opts)); refreshMore(); }
     for (const t of live.filter(gone)) remove(t);
   }
 
@@ -282,7 +242,7 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
         if (o && o !== t && !isSevere(o)) { el.insertBefore(t.node, c); return; }
       }
     }
-    el.insertBefore(t.node, moreChip);
+    el.append(t.node);
   }
 
   function show(text, tone = 'info', { action, glyph, person, player, timed, stillTrue } = {}, at = pnow()) {
@@ -314,7 +274,6 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     for (const t of live) if (t.node) { t.node.remove(); t.node = null; }
     if (dock) renderDock();
     else for (const t of live) { t.node = node(t, 'toast'); t.node.classList.add('still'); place(t); markCut(t.node); }
-    refreshMore();
   }
 
   return { push, setDock, setWeek, setHidden, prune, freeze, el };

@@ -1,16 +1,13 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createChat } from './chat.js';
-import { B } from '../sim/balance.js';
 
 // The icon manifest is a network asset; the real icon code can use its built-in glyphs.
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
 
 let listeners;
-const real = B.pacing;
 beforeEach(() => {
-  B.pacing = {}; // the ordinary three levels unless a case turns quietYak on
   vi.useFakeTimers();
   localStorage.clear();
   listeners = vi.spyOn(window, 'addEventListener');
@@ -22,19 +19,25 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
-  B.pacing = real;
   document.body.replaceChildren();
 });
 
-it('counts a priority reply in the collapsed Yak badge at Important and clears it when opened', () => {
+it('switches the level between On and Off', () => {
+  const root = document.createElement('div');
+  document.body.append(root);
+  createChat(root);
+  const level = root.querySelector('.ylevel');
+  expect(level.dataset.level).toBe('important');
+  level.click();
+  expect(level.dataset.level).toBe('off');
+  level.click();
+  expect(level.dataset.level).toBe('important');
+});
+
+it('counts a priority reply in the collapsed Yak badge and clears it when opened', () => {
   const root = document.createElement('div');
   document.body.append(root);
   const chat = createChat(root);
-  const level = root.querySelector('.ylevel');
-  expect(level.dataset.level).toBe('all');
-  level.click();
-  expect(level.dataset.level).toBe('important');
-
   const head = root.querySelector('.chat-head');
   head.click();
   expect(chat.el.classList.contains('collapsed')).toBe(true);
@@ -63,8 +66,7 @@ it('counts a priority reply in the collapsed Yak badge at Important and clears i
   expect(badge.classList.contains('show')).toBe(false);
 });
 
-it.each([[true, ''], [false, '1']])('quietYak %s: flavour at the All level leaves the collapsed badge as "%s"', (on, shown) => {
-  B.pacing = { quietYak: on };
+it('leaves the collapsed badge alone for flavour and counts an incident', () => {
   const root = document.createElement('div');
   document.body.append(root);
   const chat = createChat(root);
@@ -72,8 +74,7 @@ it.each([[true, ''], [false, '1']])('quietYak %s: flavour at the All level leave
   head.click();
   expect(chat.el.classList.contains('collapsed')).toBe(true);
   chat.add({ type: 'chat', channel: 'general', from: 'Sam', text: 'Lunch?', id: 'a' }, 1);
-  expect(head.querySelector('.count').textContent).toBe(shown);
+  expect(head.querySelector('.count').textContent).toBe('');
   chat.add({ type: 'chat', channel: 'incidents', from: '@oncall', text: 'Paged.', id: 'b' }, 1);
-  expect(head.querySelector('.count').textContent).toBe(on ? '1' : '2');
-  delete B.pacing;
+  expect(head.querySelector('.count').textContent).toBe('1');
 });

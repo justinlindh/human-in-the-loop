@@ -56,13 +56,13 @@ it('tags a toast with who caused it when it is pushed, through the queue and the
   let visible = true;
   const toasts = createToasts(root);
   toasts.push('First', 'info');
-  pTick(1);
   who = 'player';
-  toasts.push('Second', 'info');
+  toasts.push('Second', 'bad');
   who = 'game';
+  pTick(1);
   pTick(1000);
   const tags = () => [...root.querySelectorAll('.toast:not(.out)')].map((n) => `${n.querySelector('.tt').textContent}:${n.dataset.toastTag}`);
-  expect(tags()).toEqual(['First:game', 'Second:player']);
+  expect(tags()).toEqual(['Second:player', 'First:game']);
   // A toast held while the phone view is hidden keeps its tag when it comes back.
   toasts.setHidden(true);
   toasts.setHidden(false);
