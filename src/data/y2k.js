@@ -3,7 +3,7 @@ import { B } from '../sim/balance.js';
 const fee = B.y2k.consultantRate * B.y2k.consultantMultiplier;
 export const Y2K_PROJECT = { id: 'y2k_compliance', name: 'Y2K compliance', desc: 'Mostly renaming date fields.' };
 export const Y2K_EVENTS = [{
-  id: 'dotcom_y2k_oncall', kind: 'era', random: false, weight: 0, cooldownWeeks: B.dotcom.sockCooldown,
+  id: 'dotcom_y2k_oncall', kind: 'era', size: 'ordinary', random: false, weight: 0, cooldownWeeks: B.dotcom.sockCooldown,
   eras: ['dotcom'], subject: null, when: () => true,
   title: 'Who volunteers for New Year’s Eve?',
   text: 'Clive, our millennium consultant, charges triple. His checklist says to rename date to date_four_digits. Paying Y2K compliance contracts are in Build > Projects. Someone still needs to watch the servers at midnight.',

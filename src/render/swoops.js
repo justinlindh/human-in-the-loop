@@ -210,10 +210,12 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // else's are. launch_again is a later launch's. For the printer it is { lens }, where the camera stands.
   // A training scene brings its own shot (`keys`); with `plan` it only asks whether the camera is
   // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see,
-  // and 'filming' is whether some other moment has the camera.
+  // 'filming' is whether some other moment has the camera, and 'filmed' whether one had it too
+  // recently for a training scene.
   setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
+    if (kind === 'filmed') return !rules.want('training');
     if (kind === 'training' && ended) return swoop.kind === 'training' ? swoop.cancel() : false;
     if (!free()) return null;
     if (kind === 'training') return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;

@@ -56,7 +56,7 @@ export const PREINTERNET_EVENTS = [
     // The toast itself is clearanceText, with the copies and the bill.
     text: 'The retailer cleared the unsold {product} boxes it does not expect to sell.',
     auto: { preinternet: 'returns' } },
-  { ...chapter, id: 'pre_cd_rom', title: 'More room, same deadline', noExpire: true,
+  { ...chapter, id: 'pre_cd_rom', size: 'ordinary', title: 'More room, same deadline', noExpire: true,
     text: 'A CD can fit the product and the manual. Marketing has asked how much of that space could be the logo.',
     choices: [
       { label: 'Master a CD release', hint: `-$${B.preinternet.cdCost}; the next batch holds ${B.preinternet.cdCapacity * 100}% more copies, each still costs money`, effects: { preinternet: 'cd' }, outcome: 'The next order has more capacity. The cardboard box remains the same size.' },

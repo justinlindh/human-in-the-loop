@@ -5,7 +5,7 @@
 // moment, and does nothing with the player's "Moment camera" setting off (hitl:cameraSettings).
 //
 // createMomentCamera(rig) -> { hold(key, target, { zoom }), release(key), giveBack(), update(dt), enabled }
-//   target: a { x, z } point, an Object3D, or a function returning either.
+//   target: a { x, z } point, an Object3D, or a function returning either. A point's own zoom goes before the hold's.
 //   giveBack: the player's own view again at once, without the glide.
 //
 // The glide is a critically damped spring on the point the camera looks at: it starts from rest,
@@ -48,7 +48,7 @@ export function createMomentCamera(rig) {
     if (!rig || !enabled || now() - rig.lastInput < HANDS_OFF_MS) return false;
     // A new moment takes over from one already held, but the way back stays the player's view.
     const from = held?.from ?? back ?? { goal: rig.goal, zoom: rig.zoomGoal };
-    held = { key, target, zoom: Math.max(Math.min(zoom * (rig.officeScale ?? 1), rig.zoomMax ?? zoom), from.zoom), from, at: now() };
+    held = { key, target, zoom, from, at: now() };
     back = null;
     glide ??= start();
     return true;
@@ -82,7 +82,9 @@ export function createMomentCamera(rig) {
     if (held) {
       if (!enabled || rig.lastInput >= held.at) { held = null; glide = null; return; }
       const p = point(held.target);
-      if (p) step({ x: p.x, y: 0.6, z: p.z }, held.zoom, dt);
+      // Never wider than the player had it.
+      const zoom = p?.zoom ?? held.zoom;
+      if (p) step({ x: p.x, y: 0.6, z: p.z }, Math.max(Math.min(zoom * (rig.officeScale ?? 1), rig.zoomMax ?? zoom), held.from.zoom), dt);
       return;
     }
     if (back) {
