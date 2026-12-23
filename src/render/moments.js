@@ -12,6 +12,9 @@ import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { between, draw } from './rand.js';
 import { createY2kMoment } from './y2k.js';
 import { createLeaderScreen, SCREEN_W, SCREEN_H } from './leader-screen.js';
+import { createUserTest } from './user-test.js';
+import { createStuckScreen } from './user-test-screen.js';
+import { createGuest, pathLength } from './guest.js';
 
 // Staff moments around staged props (#284): brief reactions by idle people to what a decision put
 // in the office. Render only; they borrow the perk visit mechanism (r.temp), so walking goes through
@@ -89,6 +92,11 @@ const WAVE_CLEAR = 1.1;     // and with room to stop and wave: clear of the desk
 const CHAIR_CLEAR = 0.65;  // metres from a desk seat a carrier keeps: the chair reaches about 0.36 from it, plus a body
 const TWIST_STEP = 0.1, END_ON_HOLD = 0.8, TWIST_EASE = 0.3;   // metres: turn samples, how far an end-on stretch reaches, and its easing
 const SETTLE_S = 0.5;        // the visitor's cast waits this long before setting off
+// The stranger of the first user test: metres a second in, at the slowest and the fastest, and out; the
+// seconds the way in should take; the share of the way from them to the founders the camera looks at; and
+// how many seconds the card waits for the scene to start at all; and the metres they keep from the founder
+// as they get up.
+const GUEST = { walk: 1.4, fastest: 2.6, out: 1.7, inS: 2.2, lookAside: 0.35, startS: 1.5, apart: 0.85 };
 const SEAT_LOCAL_Z = 0.2;     // a desk seat's distance in front of the desk's centre, in the desk's frame
 const BEHIND_RAD = 2.1;       // how far off a seated visitor's facing counts as behind their back
 const SEAT_BACK = 0.75;       // how far someone backs out of a desk seat before walking off
@@ -825,6 +833,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     decidedAt.set(e.eventId, ++decisionSeq);
     resolved.set(e.eventId, e.choice ?? null);
     resolvedT.set(e.eventId, 20);
+    // With no scene to bring it, the user test's result is due at once.
+    if (e.eventId === 'first_user_test' && !visitor?.test) dispatch('beat', e.eventId, null, { beat: 'result' });
     // Resolved with no card (quietEvent), the jammed printer is staged first and goes after a beat.
     if (e.eventId === 'printer_jam' && e.choice === TAKE_IT_OUT) printerDue = 3 + (e.quiet ? QUIET_JAM_S : 0);
   }
@@ -1163,6 +1173,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const staged = state?.pendingDecision?.stage?.prop === 'visitor_chair' ? state.pendingDecision.stage : (state?.chatPrompts ?? []).find((x) => !x.resolved && x.stage?.prop === 'visitor_chair')?.stage;
     const pinned = staged?.look ?? null;
     v.chars.push(makeVisitor(event, v.seat ? 'typing' : 'sit', rand, `${key}|0`, pinned, wardrobeEra(state)));
+    const tested = event === 'first_user_test' && v.seat ? userTested(state) : null;
+    if (tested) startTest(v, tested);
     // The consultants' chair is staged at the door; their interview sets up a few metres in and to
     // one side, off the path everyone walks in and out by.
     if (event === 'efficiency_consultants') { const q = offDoor(v.at); if (q) v.at = q; }
@@ -1216,17 +1228,137 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       } else note(null, 'refuse', { by: 'consultants', why: spot ? 'nobody free to interview' : 'no room beside the chair' });
     } else {
       // The founders, or failing that whoever is free, crouch out of sight and peek.
-      const founders = free().filter((r) => r.staff.founder);
+      const founders = v.test ? founderCast() : free().filter((r) => r.staff.founder);
       const hiders = [...founders, ...pickIdle(2, v.at).filter((r) => !founders.includes(r))].slice(0, 2);
       const spots = hideSpots(v.at, v.seat ?? null);
       hiders.forEach((r, i) => {
         r.temp = { anim: 'hide', t: 1e6, goal: spots[i], moment: 'visitor', stage: { beat: 'hide', role: 'founder', target: v.chars[0].root } };
         (v.walks ??= []).push([r, spots[i]]);
         v.cast.push(r);
+        if (v.test) emote(r, 'exclamation', 1.2);
       });
+      if (v.test) raiseScreen(v, spots.slice(0, Math.max(1, hiders.length)));
     }
     v.mid = dispatch('start', event);
-    v.spot = spotlights?.begin(event, () => { spotlighted.add(p.obj); endVisitor(); }, VISITOR_EXPECT_S, () => v.at);
+    if (v.test) filmTest(v);
+    else v.spot = spotlights?.begin(event, () => { spotlighted.add(p.obj); endVisitor(); }, VISITOR_EXPECT_S, () => v.at);
+  }
+
+  // The first user test with a real problem in it (user-test.js has its parts and their lengths): the
+  // stranger comes in by the door, sits down and gets stuck on it, their screen shown large over the
+  // desk. After the choice they give up and leave, or are shown round the problem, or just shrug.
+  const userTested = (state) => (state?.projects ?? []).find((j) => j.userTest && j.userTest.fixed === null) ?? null;
+  const guests = [];             // strangers on their way out, the scene over or not
+  const cardWait = new WeakMap();   // an open user test's decision -> seconds its scene has had to start
+  function startTest(v, project) {
+    v.test = createUserTest({ on: (beat) => testBeat(v, beat) });
+    const d = office.current.zones.door, nav = office.nav(), seat = v.seat;
+    // Behind the chair, where the seat is reached from.
+    v.back = nav.freePoint(v.at.x - Math.sin(seat.rotY) * SEAT_BACK, v.at.z - Math.cos(seat.rotY) * SEAT_BACK);
+    v.guest = createGuest(v.chars[0]);
+    const way = [{ x: d.x, z: d.z }, ...nav.path({ x: d.x, z: d.z }, v.back)];
+    v.guest.walk(way, Math.min(GUEST.fastest, Math.max(GUEST.walk, pathLength(way) / GUEST.inS)));
+    v.chars[0].express('ok', { hold: 4 });
+    v.project = project;
+  }
+  // The large screen stands on the monitor and hangs to the side the founders are not on.
+  function raiseScreen(v, spots) {
+    const { userTest, name } = v.project, yaw = getYaw();
+    const top = v.desk.screen ? new THREE.Box3().setFromObject(v.desk.screen) : new THREE.Box3(new THREE.Vector3(v.at.x, 0, v.at.z), new THREE.Vector3(v.at.x, 1.1, v.at.z));
+    const at = top.getCenter(new THREE.Vector3()), across = spots.reduce((n, q) => n + (q.x - at.x) * Math.cos(yaw) - (q.z - at.z) * Math.sin(yaw), 0);
+    v.stuck = createStuckScreen(userTest.problem, name, across > 0 ? -1 : 1);
+    v.stuck.stand(at.x, top.max.y + 0.05, at.z);
+    parent.add(v.stuck.frame);
+  }
+  // The founders hide whatever they were up to: an errand to the coffee or the radio is dropped.
+  function founderCast() {
+    const all = [...recs.values()].filter((r) => r.staff.founder && r.mode === 'placed' && !r.hidden && r.staff.mood !== 'away' && !r.temp?.moment).slice(0, 2);
+    for (const r of all) if (r.temp?.perkKey) r.temp = null;
+    return all;
+  }
+  // Skipped before the card, the scene goes on behind it, and is filmed again once the choice is made.
+  function filmTest(v) {
+    v.spot = spotlights?.begin(v.event, () => { v.spot = null; v.test.skip(); }, () => v.test.left, () => {
+      const c = v.cast.filter((r) => r.temp?.moment === 'visitor'), k = c.length ? GUEST.lookAside : 0;
+      const mx = c.reduce((n, r) => n + r.pos.x, 0) / (c.length || 1), mz = c.reduce((n, r) => n + r.pos.z, 0) / (c.length || 1);
+      return { x: v.at.x + (mx - v.at.x) * k, z: v.at.z + (mz - v.at.z) * k };
+    }, null, true);
+  }
+  function sendHome(v, face, pause = null) {
+    const g = v.guest;
+    if (!g || v.chars[0] !== g.char) return;
+    v.chars.length = 0;
+    v.stuck.show(false);
+    const d = office.current.zones.door, nav = office.nav();
+    // Up from the chair on whichever side has room beside the founder; still on the way in, they turn
+    // round where they are.
+    const f = [Math.sin(v.yaw), Math.cos(v.yaw)], sides = [0, 0.45, -0.45, 0.75, -0.75].map((s) => ({ x: v.back.x + f[1] * s, z: v.back.z - f[0] * s }));
+    const room = (q) => Math.min(...v.cast.map((r) => Math.hypot(r.pos.x - q.x, r.pos.z - q.z)), 9);
+    const from = g.state === 'seated' ? sides.find((q) => !nav.isBlocked(q.x, q.z, BODY_R) && room(q) >= GUEST.apart) ?? v.back : { ...g.pos };
+    g.char.express(face, { hold: 5 });
+    g.leave([from, ...nav.path(from, { x: d.x, z: d.z })], GUEST.out, pause);
+    guests.push(g);
+  }
+  function testBeat(v, beat) {
+    const c = v.guest?.char, stage = (r, name, anim) => { if (r.temp?.moment === 'visitor') { r.temp.anim = anim; r.temp.stage.beat = name; } };
+    if (beat === 'stuck') {
+      v.stuck.show(true);
+      c.express('questioning', { hold: 3 });
+      c.setAnim('gamesit');
+    } else if (beat === 'flinch') {
+      c.setAnim('facepalmsit');
+      v.guest.mark('storm', 2);
+      for (const r of v.cast) { stage(r, 'flinch', 'flinch'); r.char.express('gritted', { hold: 2 }); emote(r, 'sweat', 2); }
+    } else if (beat === 'leave') {
+      sendHome(v, 'frustrated', { anim: 'shake', seconds: 0.7 });
+      for (const r of v.cast) stage(r, 'hide', 'hide');
+    } else if (beat === 'result') {
+      dispatch('beat', v.event, v.mid, { beat: 'result' });
+      if (v.test.phase !== 'watch') return;
+      // Up and out: now they know what to fix.
+      v.cast.forEach((r, i) => { stage(r, 'out', i ? 'slump' : 'idle'); r.char.express(i ? 'sheepish' : 'awed', { hold: 3 }); emote(r, i ? 'sweat' : 'lightbulb', 2); });
+    } else if (beat === 'show') {
+      c.setAnim('nodsit');
+      c.express('awed', { hold: 4 });
+    } else if (beat === 'bye') {
+      const happy = v.test.phase === 'explain';
+      sendHome(v, happy ? 'delighted' : 'questioning', happy ? { anim: 'wave', seconds: 0.8 } : { anim: 'shrug', seconds: 1 });
+      if (happy) { v.cast.forEach((r, i) => stage(r, 'bye', i ? 'idle' : 'wave')); v.cast[0]?.char.express('proud', { hold: 3 }); } else releaseCast(v);
+    }
+  }
+  // Whether the open question's card stays closed: its scene is still coming up to it, or about to start.
+  function cardHold(state) {
+    const d = state?.pendingDecision;
+    if (d?.eventId !== 'first_user_test' || !userTested(state) || lite() || !parent) return false;
+    if (cardWait.get(d) === Infinity) return visitor?.test?.waiting ?? false;
+    return (cardWait.get(d) ?? 0) < GUEST.startS;
+  }
+  function trackCard(state, dt) {
+    const d = state?.pendingDecision;
+    if (d?.eventId !== 'first_user_test' || cardWait.get(d) === Infinity) return;
+    cardWait.set(d, visitor?.test ? Infinity : (cardWait.get(d) ?? 0) + dt);
+  }
+  function updateGuests(dt) {
+    for (let i = guests.length - 1; i >= 0; i--) if (!guests[i].update(dt)) guests.splice(i, 1)[0].char.dispose();
+  }
+  function testTick(v, dt, state) {
+    const g = v.guest, seated = g.state === 'seated';
+    v.test.tick(dt);
+    if (v.test.phase === 'over') { sendHome(v, 'ok'); spotlighted.add(v.obj); endVisitor(); return; }
+    if (v.obj.parent) v.obj.visible = false;
+    if (v.chars[0] === g.char) {
+      if (g.state === 'waiting' && ![...recs.values()].some((r) => !r.hidden && Math.hypot(r.pos.x - v.at.x, r.pos.z - v.at.z) < 0.45)) {
+        g.sit(v.at, v.yaw, 'typing');
+        v.test.arrive();
+      } else if (seated && v.test.beat === 'stuck' && !v.fed && v.test.stuckT > 2.6) { v.fed = true; g.mark('sweat', 2.5); g.char.express('frustrated', { hold: 60 }); }
+      // The nods go to whoever is explaining.
+      if (v.test.beat === 'show' && v.cast[0]) g.char.lookAt(v.cast[0].char.head, { hold: 0.5 });
+      g.char.setWardrobe(wardrobeEra(state));
+      g.update(dt);
+    }
+    if (v.desk && v.test.stuckT > 0 && v.desk.screenKind !== v.stuck.material) office.setDeskScreen(v.desk.id, v.stuck.material);
+    if (v.chars.length) v.stuck.draw(v.test.stuckT);
+    v.stuck.update(dt, getCamera?.() ?? null);
   }
   // A spot in from the door and to one side of its path, with room across the view for a person
   // either side of a chair, that the camera sees; null when `at` isn't by the door or nothing fits.
@@ -1281,6 +1413,13 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     v.t = 0;
     if (v.event !== 'first_user_test') return;
     const [a, b] = v.cast;
+    if (v.test) {
+      // Not seated yet (the card opened on the way in, or was skipped to): they are now.
+      if (choice !== 2 && v.guest.state !== 'seated') { v.guest.sit(v.at, v.yaw, 'gamesit'); v.test.arrive(); }
+      v.test.answer(choice);
+      if (!v.spot) filmTest(v);
+      if (choice !== 1) return;
+    }
     if (choice === 0) {
       // Watch in silence: each flinches as soon as they are in hiding (together, if both are), then
       // keeps hiding.
@@ -1295,7 +1434,9 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       const around = [];
       // At a desk seat, over the visitor's shoulder (behind them, the screen past them); at a spare
       // chair, beside it.
-      const degs = v.seat ? [150, -150, 130, -130, 170, -170] : [90, -90, 60, -60, 120, -120, 30, -30, 150, -150];
+      const degs = v.test ? [90, -90, 110, -110, 70, -70, 130, -130, 150, -150] : v.seat ? [150, -150, 130, -130, 170, -170] : [90, -90, 60, -60, 120, -120, 30, -30, 150, -150];
+      // With their screen shown large, not behind it, and best from the side that shows the founder's face.
+      const turned = (q) => (v.test ? (v.stuck.covers(q.x, q.z, getCamera?.()) ? 2 : 0) + 0.5 - 0.5 * Math.cos(Math.atan2(screen.x - q.x, screen.z - q.z) - getYaw()) : 0);
       for (const d of [0.75, 0.9, 1.1, 1.3]) for (const deg of degs) {
         const a = (deg * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
         // deg off the visitor's facing: 0 ahead (the screen), 180 behind.
@@ -1304,7 +1445,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       const cols = (office.current.columns ?? []).map((col) => ({ x: col.x, z: col.z, r: COLUMN_SCREEN_R, top: col.h }));
       const spot = choose(v.at, 'visitor', 'explain', { candidates: around, needs: ['clear'], checks: {
         clear: (q) => !nav.isBlocked(q.x, q.z, EXPLAIN_CLEAR),
-      }, score: (q) => !inView(q) || screenBlocked(q, cols) ? 2 : screenBlocked(q, [...cols, { x: v.at.x, z: v.at.z, r: 0.3, top: 1.1 }]) ? 1 : 0, fallback: around[0] });
+      }, score: (q) => (!inView(q) || screenBlocked(q, cols) ? 2 : screenBlocked(q, [...cols, { x: v.at.x, z: v.at.z, r: 0.3, top: 1.1 }]) ? 1 : 0) + turned(q), fallback: around[0] });
       spot.yaw = Math.atan2(screen.x - spot.x, screen.z - spot.z);
       a.temp = { anim: 'pointscreen', t: 1e6, goal: spot, moment: 'visitor', run: true, stage: { beat: 'explain', role: 'founder', target: screen } };
       walkTo(a, spot, true);
@@ -1338,6 +1479,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     if (v.resolved === null && choice !== undefined) visitorReact(v, choice ?? 2);
     // The chair went without a choice (the decision closed some other way): end now.
     if (!p && v.resolved === null) { endVisitor(); return; }
+    if (v.test) { testTick(v, dt, state); return; }
     for (const r of v.cast) {
       const tp = r.temp;
       if (tp?.moment !== 'visitor' || !(tp.flinch > 0) || r.path.length) continue;
@@ -1375,6 +1517,10 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     visitor = null;
     releaseCast(v);
     for (const c of v.chars) { c.root.removeFromParent(); c.dispose(); }
+    if (v.stuck) {
+      if (v.desk?.screenKind === v.stuck.material) office.setDeskScreen(v.desk.id, 'work');
+      v.stuck.dispose();
+    }
     if (v.chair) { v.chair.removeFromParent(); getProps()?.unpin?.(v.chair); }
     if (v.mid) dispatch('end', v.event, v.mid);
     spotlights?.end(v.spot);
@@ -1994,6 +2140,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const cur = props.current();
     hammerTick(cur.find((p) => p.prop === 'sledgehammer') ?? null, state, dt);
     visitorTick(cur.find((p) => p.prop === 'visitor_chair') ?? null, dt, state);
+    trackCard(state, dt);
+    updateGuests(dt);
     // The carrier went (the pet came out, or the answer was no): nobody keeps peering at the floor,
     // even while a standup or party holds the room.
     if (!cur.some((p) => p.prop === 'pet_carrier')) {
@@ -2008,7 +2156,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     else { screenSpotlight = null; for (const k of [...timers.keys()]) if (k.startsWith('screen|')) timers.delete(k); }
   }
 
-  function reset() { y2k.reset(); printerEnd(); printerDue = 0; rolls.length = 0; stopHammer(); for (const w of wrecks.splice(0)) w.screen.dispose(); hammerDone = null; endVisitor(); timers.clear(); resolved.clear(); resolvedT.clear(); }
+  function reset() { y2k.reset(); printerEnd(); printerDue = 0; rolls.length = 0; stopHammer(); for (const w of wrecks.splice(0)) w.screen.dispose(); hammerDone = null; endVisitor(); for (const g of guests.splice(0)) { g.char.root.removeFromParent(); g.char.dispose(); } timers.clear(); resolved.clear(); resolvedT.clear(); }
 
   // What a moment says about someone now, for the staging probe (probe.js): the moment, its beat
   // ('walk' while they are on the way), the target they deal with, what they hold, the effect source.
@@ -2023,7 +2171,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const out = [];
     // The interview starts once the colleague has sat down across from them.
     const arrived = consult && v.interviewee && !v.interviewee.path.length;
-    if (sitter?.root.visible) out.push({ id: 'visitor:0', char: sitter, stage: { moment: 'visitor', beat: consult ? (arrived ? 'interview' : 'wait') : 'test', role: consult ? 'consultant' : 'visitor', target: at, held: null, source: null } });
+    const seated = !v.guest || v.guest.state === 'seated';
+    if (sitter?.root.visible) out.push({ id: 'visitor:0', char: sitter, stage: { moment: 'visitor', beat: consult ? (arrived ? 'interview' : 'wait') : !seated ? 'walk' : v.test && v.test.beat !== 'stuck' ? v.test.beat : 'test', role: consult ? 'consultant' : 'visitor', target: at, held: null, source: null } });
     if (rob?.root.visible) out.push({ id: 'visitor:1', char: rob, stage: { moment: 'visitor', beat: arrived ? 'interview' : 'wait', role: 'clipboard', target: at, held: null, source: null } });
     return out;
   }
@@ -2056,5 +2205,5 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       },
     });
   }
-  return { growthSpot, wavingSpot, inView, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
+  return { growthSpot, wavingSpot, inView, cardHold, get testDeskId() { return visitor?.test?.stuckT > 0 ? visitor.desk?.id ?? null : null; }, get guests() { return guests; }, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
 }

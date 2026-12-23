@@ -514,6 +514,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // game clock while there is one, and always while a swoop films it (holds: true); endSpotlight()
     // cuts it short (the Skip control).
     spotlight() { return swoops.spotlight(staff?.spotlights?.current() ?? null); },
+    // True while the open question's card stays closed: the scene before it is still playing (the first
+    // user test's, user-test.js). It lets go by itself, and at once when the player skips.
+    cardHold() { return staff?.cardHold() ?? false; },
     // Checks: the spotlight registry itself, to start a scene without staging its moment.
     get spotlights() { return staff?.spotlights ?? null; },
     // Checks: a launch being filmed (launch.js), its debug.
