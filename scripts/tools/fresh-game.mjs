@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { chromium } from 'playwright';
 import { glArgs, glMode, rendererMatches } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
-import { FROM } from './fresh-player.mjs';
+import { FROM } from './fresh-words.mjs';
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',

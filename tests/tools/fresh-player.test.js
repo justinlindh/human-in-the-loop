@@ -4,8 +4,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
-import { addTokens, againPrompt, busyReason, contextOf, firstPrompt, FROM, isolationProblems, KINDS, playerArgs, playerEnv, PROMPT, SYSTEM,sessionTokens, tokenLine, withoutPictures } from '../../scripts/tools/fresh-player.mjs';
-import { actionGaps, limits, openQuestions, serveDir, toolList }from '../../scripts/tools/fresh-game.mjs';
+import { addTokens, againPrompt, busyReason, contextOf, firstPrompt,isolationProblems, KINDS, playerArgs, playerEnv, PROMPT, SYSTEM,sessionTokens, tokenLine, withoutPictures } from '../../scripts/tools/fresh-player.mjs';
+import { FROM } from '../../scripts/tools/fresh-words.mjs';
+import { actionGaps, limits,openQuestions, serveDir, toolList }from '../../scripts/tools/fresh-game.mjs';
 
 const tmp = makeTemp('fresh-player-');
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -218,6 +219,14 @@ describe('who may start a player', () => {
 });
 
 describe('usage', () => {
+  // The report is made with the game's file, which the running command has to be able to load.
+  it('reports on a saved player', () => {
+    mkdirSync(join(players, 'r'), { recursive: true });
+    writeFileSync(join(players, 'r/player.json'), JSON.stringify({ name: 'r', kind: 'first', release: 'v1', sittings: [] }));
+    const r = run('report', 'r');
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('release v1');
+  });
 
   it('exits 2 on bad arguments', () => {
     for (const args of [[], ['sit', 'a'], ['sit', '../a', '--kind', 'first', '--release', 'v1'], ['sit', 'a', '--kind', 'first', '--release', 'v1', '--minutes', '900'], ['report', 'nobody']]) {

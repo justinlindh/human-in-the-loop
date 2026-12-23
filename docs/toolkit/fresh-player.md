@@ -2,7 +2,7 @@
 tool: `node scripts/tools/fresh-player.mjs sit <name> [--kind first|phone|manager|impatient --release <tag>] [--minutes 45] [--model sonnet] [--context 60000] --approved "<yes>" | ask <name> "<question>" --approved "<yes>" | report <name>`
 section: run
 who: team-lead
-covers: scripts/tools/fresh-player.mjs scripts/tools/fresh-game.mjs
+covers: scripts/tools/fresh-player.mjs scripts/tools/fresh-game.mjs scripts/tools/fresh-words.mjs
 ---
 **Only team-lead starts a sitting, after the owner's yes for that round.** The owner asks for a round, or team-lead suggests one and the owner agrees. Never from CI, a release, a timer or a lane's own checks. `sit` and `ask` take that yes, quoted or linked, as `--approved`, keep it in the player's `approvals.jsonl`, and refuse without it or when `CI` is set. A player is Sonnet unless `--model` says otherwise. `sit` prints its estimate of tokens and list price first, and prints it without `--approved` too, so there is a figure to put to the owner; that run starts nothing.
 

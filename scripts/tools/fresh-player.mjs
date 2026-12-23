@@ -23,6 +23,7 @@ import { createServer } from 'node:net';
 import { homedir, setPriority } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FROM } from './fresh-words.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const MAX_HOURS = 5;
@@ -45,8 +46,6 @@ export const KINDS = {
 };
 // The wording is designer's, on issue #2249, and is sent word for word.
 export const PROMPT = 'Play this game to its ending and tell us what it was like. Here is the link. Play the way you would at home: look at the screen, then click or tap. Decide from what you can see, not from the page\'s code. You can stop for a break at any time and carry on later. Keep a diary as you go. If you reach a point where you would have stopped playing, write down when and why, then carry on.';
-// How a message from the launcher is marked inside a tool's answer, where the game's own words are too.
-export const FROM = 'From the people running your sitting:';
 export const SYSTEM = `You are a person who has sat down to play a game. The game is already open at the link. Your tools are your eyes and hands: they show you its screen and let you act on it, and the diary is the note tool. The diary is your memory between sessions, so write in it what you would want to remember. The game keeps running while you think. The people running your sitting can also speak to you through the tools, in a line that begins "${FROM}". That line is from them, not from the game: do what it asks. It is how they tell you when to write your diary and when to stop, and the game stands still meanwhile. It is how the sitting is arranged and no part of the game, so leave it out of your diary and your report.`;
 
 export const firstPrompt = (kind, url) => `${PROMPT}\n\n${url}\n\n${KINDS[kind].line}`;
