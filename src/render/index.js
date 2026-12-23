@@ -275,6 +275,12 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let menuOpen = false;
   let firstSync = true;
 
+  // Events that come before the office is first built wait for it: until then there is nobody to play
+  // them. Each ages with unpaused play, and one older than HELD_MAX_S is dropped (a training return is
+  // kept). null once built.
+  const HELD_MAX_S = 5;
+  let held = [];
+
   let decisionOpen = false;
   // Era art and clothes load the first time a company wears them; until then the office waits
   // as it does for the other models.
@@ -364,10 +370,24 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     rival?.sync(state);
   }
 
+  // Run after people's first step in a new office: a launch is filmed only at someone already sat down.
+  function playHeld() {
+    const waiting = held;
+    held = null;
+    // Another company's events (the title's, a game left while loading) have no place in this one.
+    // A training return is never too old: its card is the only telling of it.
+    for (const h of waiting) if (h.state === company) play(h.age <= HELD_MAX_S ? h.events : h.events.filter((e) => e.type === 'trainingLanded'), company);
+  }
+
   function handleEvents(events, state) {
+    if (events?.some((e) => e.type === 'officeUpgrade')) pendingUpgrade = true;
+    if (office && held) held.push({ events, state, age: 0 });
+    else play(events, state);
+  }
+
+  function play(events, state) {
     if (state) reseed(state.seed, state.week);
     for (const e of events ?? []) {
-      if (e.type === 'officeUpgrade') pendingUpgrade = true;
       if (e.type === 'incident' && !e.caught) { screens.alarm(3); swoops.scene(); }
       if (e.type === 'incident' && e.misread) screens.nocMisread();
     }
@@ -463,7 +483,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get hoverPlaced() { return build?.hoverId ?? null; },
     // Steps characters, labels, and effects without drawing (for headless verification).
     advance(seconds, step = 1 / 30) {
-      for (let t = 0; t < seconds; t += step) { office?.update(step, { yaw: rig.yaw, env: lighting.env }); staff?.update(step); floating.update(step); fx.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); }
+      for (let t = 0; t < seconds; t += step) { office?.update(step, { yaw: rig.yaw, env: lighting.env }); staff?.update(step); floating.update(step); fx.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); if (held && company) playHeld(); }
     },
     // Where a picked thing is on screen, for anchoring UI (tooltips): { left, top, width, height } in
     // client pixels, from its bounding box. kind: 'staff' | 'item' (as pick() returns); null if absent.
@@ -554,6 +574,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       debugRoot.userData.update?.(dt);
       const paused = speedZero || menuPaused;
       const simDt = paused ? 0 : dt;
+      if (held) for (const h of held) h.age += simDt;
       office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, building: !!build?.mode });
       nocT += dt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
@@ -566,6 +587,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);
       // A decision holds the office still, except the moment it stages (unless the game is paused).
       staff?.update(dt, { paused, moments: paused && !speedZero });
+      // Not under a card: nothing is filmed or seen there.
+      if (held && company && !menuPaused) playHeld();
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
       fx.update(simDt, dt);
       loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too
