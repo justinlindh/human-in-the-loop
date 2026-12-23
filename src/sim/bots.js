@@ -36,7 +36,7 @@ import { canTake, runwayAfterHire } from './hire-runway.js';
 import { jobSuggestions } from './jobs.js';
 import { fillInProduct } from './fill-in.js';
 import { advice } from './advisors.js';
-import { companyChoices } from './sizes.js';
+import { companyChoices, costlyChoices } from './sizes.js';
 import { careerPaths } from './progression.js';
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
@@ -568,8 +568,10 @@ function trusting(s) {
   return [];
 }
 
-// Someone clicking through a card never confirms a choice that changes the company, unless every choice does.
-const randomChooser = (s, d, fx, i) => roll(s, `card:${d.eventId}:${i}`) - (d === s.pendingDecision && companyChoices(s, d)[i] ? 1 : 0);
+// Someone clicking through a card never confirms a choice that changes the company or takes most of its cash, unless
+// every choice does.
+const randomChooser = (s, d, fx, i) => roll(s, `card:${d.eventId}:${i}`)
+  - (d === s.pendingDecision && (companyChoices(d)[i] || costlyChoices(s, d)[i]) ? 1 : 0);
 
 export const BOTS = { automateAll, allHumans, balanced, sensible, recklessHumans, squads, follower, trusting };
 

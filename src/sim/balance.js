@@ -171,9 +171,9 @@ export const B = {
   causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, shown: 3, moveUp: 1.2, helpers: 4 },
   // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
   hireWarnWeeks: 26,
-  // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more, or its certain cost
-  // is over cashShare of the cash in hand.
-  decisionSize: { modifierWeeks: 52, cashShare: 0.25 },
+  // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more. A certain cost over
+  // cashShare of the cash in hand asks for a second press too, without being marked as changing the company.
+  decisionSize: { modifierWeeks: 104, cashShare: 0.5 },
   // The filled-in product (#2248): a first one has a fit of starterFit or more, a known pair is offered again from
   // knownFit up, and an untried one comes from the `categories` strongest open categories.
   fillIn: { starterFit: 1.15, knownFit: 1, categories: 3 },
