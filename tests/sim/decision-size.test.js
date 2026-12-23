@@ -302,14 +302,16 @@ describe('a small decision', () => {
   });
 
   it('plays whole games with bots answering them', () => {
-    const answered = new Set();
     for (const bot of ['sensible', 'follower', 'recklessHumans']) for (const seed of [3, 4]) {
+      let answered = 0;
       const r = runBot(bot, seed, 400, { onWeek: (s) => {
+        // Small questions are too rare to count on one opening by itself.
+        if (s.week === 50) present(s, SMALL, s.staff[0].id);
         expect(s.pendingDecision?.size).not.toBe('small');
-        for (const p of s.chatPrompts) if (p.size === 'small' && p.resolved && p.resolved.choice !== null) answered.add(`${bot} ${seed} ${p.id}`);
+        answered += s.chatPrompts.filter((p) => p.kind === SMALL && p.size === 'small' && p.resolved && p.resolved.choice !== null).length;
       } });
       assertFinite(r.state);
+      expect(answered, `${bot} ${seed}`).toBeGreaterThan(0);
     }
-    expect(answered.size).toBeGreaterThan(0);
   });
 });
