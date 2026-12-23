@@ -34,6 +34,10 @@ export const CUES = {
   // Presses of the moulded buttons: ordinary, and the main (yellow or green) one.
   'ui.press': { bus: 'ui', files: ['ui/press'], cooldown: 0.05, priority: 2, delivered: true },
   'ui.press_main': { bus: 'ui', files: ['ui/press_main'], cooldown: 0.05, priority: 3, delivered: true },
+  // A meter's beads knocking home. They sit on the sound-effects bus so that slider turns them off. The
+  // director keeps them silent at top speed and on a phone on Low. Timing is BEADS.
+  'sfx.bead': { bus: 'sfx', files: ['ui/bead_1', 'ui/bead_2', 'ui/bead_3', 'ui/bead_4', 'ui/bead_5'], priority: 1, gain: 0.6, delivered: true },
+  'sfx.beadDrop': { bus: 'sfx', files: ['ui/bead_drop'], priority: 1, gain: 0.6, delivered: true },
   // The training scenes (hitl:training, see TRAINING). Each cue's files are takes of one sound.
   ...Object.fromEntries([
     ['train.stat1', 'stat1', 3], ['train.stat2', 'stat2', 3], ['train.stat3', 'stat3', 3], ['train.biggest', 'biggest', 3],
@@ -120,6 +124,11 @@ export const CUES = {
   'moment.sledge_run': { bus: 'sfx', files: ['sfx/sledge_run'], cooldown: 1, priority: 6, gain: 0.8, delivered: true },
   'moment.sledge_shatter': { bus: 'sfx', files: ['sfx/sledge_shatter'], cooldown: 1, priority: 9, gain: 0.9, delivered: true },
 };
+// Bead knocks, in seconds from the start of the slide, matching the kit's bead motion. A run is one knock per
+// bead, `gap` apart (closer when that would pass `longest`), each `semitone` higher and a little louder
+// (`ramp`: first and last gain). `rest` is the least silence between one change's sound and the next.
+export const BEADS = { slide: 0.25, drop: 0.35, gap: 0.09, longest: 0.7, rest: 0.4, semitone: 1, ramp: [0.85, 1], most: 10 };
+
 // The training scenes send a window event `hitl:training` with detail { sound, step?, kind?, on?, full? }:
 //   greeting      they walk back in
 //   held          the hush before the first number; the music all but stops
