@@ -14,6 +14,7 @@
 ## The first week
 
 - Until something is being built, the needs list holds one row, "Your first product", with "Choose one" (it can't be left, and stands in for "has nothing to do"), and a founder in the office asks "What are we making?"; both open Products.
+- A company founded in the new interface waits in week one until its first product starts: the top bar says "Time starts with your first product" and there are no speed buttons until then (mail and settings stay).
 
 ## Menus and drawer
 

@@ -85,6 +85,9 @@
 .hitl .nx .nx-keys { display: flex; gap: var(--space-2); }
 .hitl .nx .nx-keys .nx-btn { width: var(--size-key); height: calc(var(--size-key) - var(--edge-button)); padding: 0; }
 .hitl .nx .nx-stopped { background: var(--turn); border-radius: var(--radius-chip); padding: var(--space-1) var(--space-3); font-weight: 700; box-shadow: 0 3px 0 var(--turn-edge); }
+/* Before time starts there are no speed keys, and every size keeps the line that says why. */
+.hitl .nx.nx-unstarted .nx-keys .nx-speed { display: none; }
+.hitl .nx.nx-unstarted[data-size="phone"] .nx-calendar { display: flex; white-space: normal; }
 
 /* ---------- things that need you ---------- */
 /* A full desktop bar on a narrower screen: the gaps give first, then the beads; no number goes. */

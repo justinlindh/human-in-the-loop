@@ -11,6 +11,7 @@ import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
+import { clockHeld } from '../../sim/clock.js';
 import { capacityOf } from '../content.js';
 import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden, HIDE_MENUS } from './model.js';
 import { createTips } from './tips.js';
@@ -83,7 +84,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const SPEEDS = [[0, 'II', 'Pause (Space)'], [1, '1x', 'Normal speed (1)'], [2, '2x', 'Fast (2)'], [4, '4x', 'Fastest (3)']];
   // A small screen has room for one running speed: that key shows the current one and steps through the rest.
   let lastSpeed = 1;
-  const speedBtns = SPEEDS.map(([k, text, title]) => h('button.nx-btn', { type: 'button', 'aria-label': title, text, onclick: () => {
+  const speedBtns = SPEEDS.map(([k, text, title]) => h('button.nx-btn.nx-speed', { type: 'button','aria-label': title, text, onclick: () => {
     const cycles = root.dataset.size === 'small' && k > 0 && controls.getSpeed?.() === k;
     ui.setSpeed(cycles ? (k === 4 ? 1 : k * 2) : k);
   } }));
@@ -253,6 +254,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
     });
     setHidden(stopped, !s.pendingDecision);
+    // Before time has started there is nothing to pause or hurry.
+    const waiting = clockHeld(s);
+    toggleClass(root, 'nx-unstarted', waiting);
     lastS = s;
     builds.update(s, size);
     toggleClass(root, 'nx-building', !builds.el.hidden);
@@ -328,10 +332,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       setText(debt.rate, Number.isFinite(flow) && Math.abs(flow) >= 0.05 ? `${flow > 0 ? '+' : ''}${flow.toFixed(1)}/wk` : '');
 
       const list = dates(s, needsSignals(s).committed);
-      const sig = list.map((x) => `${x.text}${x.in}`).join('|');
+      const sig = waiting ? 'unstarted' : list.map((x) => `${x.text}${x.in}`).join('|');
       if (sig !== calSig) {
         calSig = sig;
-        calendar.replaceChildren(h('span.nx-now', { text: 'Now' }), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` })));
+        calendar.replaceChildren(...(waiting ? [h('span.nx-now', { text: 'Time starts with your first product' })]
+          : [h('span.nx-now', { text: 'Now' }), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
       }
 
       // A small question is already on screen in the chat, so it has no row.
