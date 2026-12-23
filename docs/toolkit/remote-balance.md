@@ -1,0 +1,21 @@
+---
+tool: `node scripts/remote-balance.mjs <balance|pair> [their options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]`, `.github/workflows/balance.yml`
+section: sim
+who: sim, designer, integrator, reviewer
+covers: scripts/remote-balance.mjs .github/workflows/balance.yml
+---
+A `npm run balance` or `pair.js` run played on GitHub's runners, so long bot runs don't fill this machine. The seeds are split over a matrix; each shard plays with the ref's own sim, and the join job reports through `balance.js` or `pair.js`, so the table and JSON are the local tools'. Use it for anything of 200 seeds or more. A short screen is quicker locally.
+
+Run it with `run_in_background`: it waits for the run, prints the table and the run's address, and exits 0. `node scripts/remote-balance.mjs pair --seeds 200 --json pair.json` compares origin/main with this checkout's HEAD. `node scripts/remote-balance.mjs balance --seeds 200 --start-era agents --set eraStarts.plateau.exitMrrMult=0.55 --baseline main` is the balance table for HEAD with the paired table against main under it.
+
+`exec` plays anything else that is committed: `node scripts/remote-balance.mjs exec --ref <ref> --shards 6 -- node scripts/probe.mjs . 200 {shard} {shards}` runs the command in the ref's tree on each shard and prints every shard's stdout in shard order. It exits with the highest code any shard's command returned. A command that isn't `node` gets `npm ci` first, so a long test file works: `exec -- npx vitest run tests/sim/era-exits.full.test.js`.
+
+- Only commits pushed to a branch of this repository are played; a checkout with uncommitted changes in `src` or `scripts` is refused. `--ref` (balance) and `--a`/`--b` (pair) take a ref or a checkout directory.
+- Options are the local tools'. `--jobs`, `--timeout`, `--screen` and `--expect` are accepted and have no effect: the whole run is played.
+- `--baseline` takes `main` or a JSON file from an earlier run.
+- `--start` starts the run and exits; `--fetch <id>` (with the same options) waits for it and brings it back. An interrupted wait cancels the run it started, but not a fetched one.
+- `--shards` (default one per 75 games, at most 20) sets the matrix size. The free plan runs 20 jobs at once, so two large runs queue behind each other.
+- `--workflow-ref` runs the workflow and harness from another branch, to try a change to this tool.
+- Exit 2 for a bad argument or an unpushed ref, 1 when GitHub fails the run (the failed log's tail is printed).
+
+The workflow has a read-only token and no secrets. The table is also on the run's summary page, and the `result` artifact (`table.txt`, `result.json`, and `base.json` with `--baseline main`) is kept 14 days.
