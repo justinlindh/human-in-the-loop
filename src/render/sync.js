@@ -2896,6 +2896,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         r.char.faceOnly(dt);
       }
       announceFaces();
+      // Furniture can be moved and sold while paused, and its lights go with it.
+      office.drawLeds();
       return;
     }
     startGrowth();
