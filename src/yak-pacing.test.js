@@ -3,10 +3,11 @@ import { simulatePacing } from '../scripts/pace.js';
 import { createYakPacer, importantChat, MAX_TRACKED_POST_IDS } from './yak-pacing.js';
 import { B } from './sim/balance.js';
 import { createPacer } from './pacing.js';
-// The cases below measure the pacer's own reading gaps; the quietYak gap has its own case.
-let savedPacing;
-beforeEach(() => { savedPacing = B.pacing; B.pacing = { ...savedPacing, quietYak: false }; });
-afterEach(() => { B.pacing = savedPacing; });
+// Most cases measure the pacer's own reading gaps, so the longer gap between flavour posts is zero unless a
+// case puts it back.
+const { yakGap } = B.attention;
+beforeEach(() => { B.attention.yakGap = 0; });
+afterEach(() => { B.attention.yakGap = yakGap; });
 const msg = (id, extra = {}) => ({ type: 'chat', id, text: 'A short message', fromId: 'a', channel: 'general', ...extra });
 it('paces a burst by reading time and stops the clock while paused', () => {
   const p = createYakPacer(); p.enqueue([msg('a'), msg('b')]);
@@ -112,19 +113,11 @@ it.each([1, 2, 4])('uses the weekly pacer clock and freezes queue age on pause a
   expect(p.queued).toBe(0);
 });
 
-it('keeps flavour posts 20 s apart under quietYak and as today with it off', () => {
-  const saved = B.pacing;
-  const second = (on) => {
-    B.pacing = { ...saved, quietYak: on };
-    const p = createYakPacer(); p.enqueue([msg('a'), msg('b')]);
-    p.step(0, true);
-    for (let t = 1; t <= 40; t++) if (p.step(1, true).length) return t;
-    return null;
-  };
-  try {
-    expect(second(false)).toBeLessThan(10);
-    expect(second(true)).toBe(20);
-  } finally { B.pacing = saved; }
+it('keeps flavour posts 20 s apart', () => {
+  B.attention.yakGap = yakGap;
+  const p = createYakPacer(); p.enqueue([msg('a'), msg('b')]);
+  p.step(0, true);
+  expect(shownAt(p)).toEqual({ b: 20 });
 });
 
 // Which second each queued message shows on, stepping one second at a time.
@@ -135,8 +128,8 @@ const shownAt = (p, seconds = 40) => {
 };
 const readingGap = B.yakMinGapSeconds;
 
-it('shows replies to the player\'s post at reading speed under quietYak, and still holds flavour 20 s', () => {
-  B.pacing = { ...savedPacing, quietYak: true };
+it('shows replies to the player\'s post at reading speed, and still holds flavour 20 s', () => {
+  B.attention.yakGap = yakGap;
   const p = createYakPacer(); p.enqueue([msg('before')]); p.step(0, true);
   p.step(1, true);
   p.enqueue([msg('post')], { urgentIds: new Set(['post']) });
@@ -145,7 +138,7 @@ it('shows replies to the player\'s post at reading speed under quietYak, and sti
 });
 
 it('lets no priority post shorten the quiet gap between flavour posts', () => {
-  B.pacing = { ...savedPacing, quietYak: true };
+  B.attention.yakGap = yakGap;
   const p = createYakPacer(); p.enqueue([msg('a'), msg('b')]);
   expect(p.step(0, true).map(e => e.id)).toEqual(['a']);
   p.enqueue([msg('win', { channel: 'wins' })]);
@@ -153,7 +146,7 @@ it('lets no priority post shorten the quiet gap between flavour posts', () => {
 });
 
 it('takes a flavour parent along at reading speed when a priority reply pulls it forward', () => {
-  B.pacing = { ...savedPacing, quietYak: true };
+  B.attention.yakGap = yakGap;
   const p = createYakPacer(); p.enqueue([msg('first')]); p.step(0, true);
   p.enqueue([msg('root'), msg('reply', { replyTo: 'root', important: true }), msg('after')]);
   expect(shownAt(p)).toEqual({ root: readingGap, reply: 2 * readingGap, after: readingGap + B.attention.yakGap });

@@ -18,9 +18,10 @@
 // schema, sampling limits and screenshot evidence.
 import { MOMENT_KINDS } from '../src/render/spotlight-kinds.js';
 import { createGrowthMoments } from '../src/render/growth-moments.js';
-import { createGame, tick, dispatch } from '../src/sim/index.js';
+import * as simApi from '../src/sim/index.js';
 import * as bots from '../src/sim/bots.js';
 import { needsAnswer, opensEarly } from '../src/sim/asks.js';
+const { createGame, tick, dispatch } = simApi;
 import { EVENTS } from '../src/data/events.js';
 import { createPacer, createAttention, outsideClock,WEEK_SECONDS, readSeconds } from '../src/pacing.js';
 import { B } from '../src/sim/balance.js';
@@ -198,7 +199,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const pacer = createPacer({ weekSeconds });
   const yakPacer = createYakPacer();
   // With the ask queue on, decisions open only when the attention clock presents them, as in the page.
-  const clock = createAttention({ ...B.attention, needsAnswer, opensEarly });
+  const clock = createAttention({ ...B.attention, needsAnswer, opensEarly, isDated: simApi.isDated });
   const urgentChats = new WeakSet();
   // When each queued important Yak post entered the queue, and the longest wait before one showed, in
   // seconds the Yak pacer was running (menus and spotlights freeze it).
@@ -392,7 +393,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
         case 'era': if (firsts.era[e.eraId] === undefined) milestone(`era ${e.eraId}`); firsts.era[e.eraId] ??= t; log('era', e.eraId); cards.push({ kind: 'era', seconds: draw(HUMAN.eraCard), text: e.eraId }); break;
         case 'unlock': attention ??= 'unlock'; if (firsts.unlock[e.key] === undefined) milestone(`+${e.key}`); firsts.unlock[e.key] ??= t; log('unlock', e.key);
           // As in the page: a card of its own only for a whole new system; an era's card lists its unlocks.
-          if (!B.pacing?.unlockPips || (PIP_SYSTEMS.has(e.key) && !events.some((x) => x.type === 'era'))) cards.push({ kind: 'unlock', seconds: draw(HUMAN.unlockCard), text: e.key });
+          if (PIP_SYSTEMS.has(e.key) && !events.some((x) => x.type === 'era')) cards.push({ kind: 'unlock', seconds: draw(HUMAN.unlockCard), text: e.key });
           break;
         case 'goal': firsts.goal[e.goalId] ??= t; log('goal', e.goalId); break;
         case 'chat': {

@@ -4,7 +4,7 @@
       "calls": 160,
       "triangles": 70000,
       "programs": 14,
-      "textures": 19
+      "textures": 22
     },
     "garage/high": {
       "calls": 350,
@@ -49,7 +49,7 @@
       "textures": 64
     },
     "floor-dotcom/low": {
-      "calls": 290,
+      "calls": 300,
       "triangles": 215000,
       "programs": 27,
       "textures": 39
@@ -87,13 +87,13 @@
     "hq-eras/low": {
       "calls": 530,
       "triangles": 565000,
-      "programs": 19,
+      "programs": 20,
       "textures": 58
     },
     "hq-eras/high": {
       "calls": 1210,
       "triangles": 1650000,
-      "programs": 45,
+      "programs": 47,
       "textures": 83
     },
     "hq-dotcom/low": {
@@ -105,7 +105,7 @@
     "hq-dotcom/high": {
       "calls": 1210,
       "triangles": 1650000,
-      "programs": 45,
+      "programs": 47,
       "textures": 83
     },
     "hq-web2/low": {

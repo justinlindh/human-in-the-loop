@@ -55,6 +55,38 @@
   "file": "topics/cat.video.webp",
   "size": 30
  },
+ "era.agents": {
+  "file": "topics/era.agents.webp",
+  "size": 24
+ },
+ "era.chatgbt": {
+  "file": "topics/era.chatgbt.webp",
+  "size": 24
+ },
+ "era.classic": {
+  "file": "topics/era.classic.webp",
+  "size": 24
+ },
+ "era.consolidation": {
+  "file": "topics/era.consolidation.webp",
+  "size": 24
+ },
+ "era.dotcom": {
+  "file": "topics/era.dotcom.webp",
+  "size": 24
+ },
+ "era.plateau": {
+  "file": "topics/era.plateau.webp",
+  "size": 24
+ },
+ "era.preinternet": {
+  "file": "topics/era.preinternet.webp",
+  "size": 24
+ },
+ "era.web2": {
+  "file": "topics/era.web2.webp",
+  "size": 24
+ },
  "research.agent_sandbox": {
   "file": "topics/research.agent_sandbox.webp",
   "size": 34

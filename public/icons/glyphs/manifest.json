@@ -15,30 +15,6 @@
   "file": "glyphs/press.wiredish.svg",
   "size": 32
  },
- "era.preinternet": {
-  "file": "glyphs/era.preinternet.svg"
- },
- "era.dotcom": {
-  "file": "glyphs/era.dotcom.svg"
- },
- "era.web2": {
-  "file": "glyphs/era.web2.svg"
- },
- "era.classic": {
-  "file": "glyphs/era.classic.svg"
- },
- "era.chatgbt": {
-  "file": "glyphs/era.chatgbt.svg"
- },
- "era.agents": {
-  "file": "glyphs/era.agents.svg"
- },
- "era.consolidation": {
-  "file": "glyphs/era.consolidation.svg"
- },
- "era.plateau": {
-  "file": "glyphs/era.plateau.svg"
- },
  "menu.build": {
   "file": "glyphs/menu.build.svg",
   "size": 26
