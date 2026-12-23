@@ -575,7 +575,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       // A decision holds the office still, except the moment it stages (unless the game is paused).
       staff?.update(dt, { paused, moments: paused && !speedZero });
       // After people's step: a launch is filmed only at someone already sat down.
-      held.release(company, menuPaused);
+      held.release(company, { decisionOpen, menuOpen, frozen: menuPaused, speedZero });
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
       fx.update(simDt, dt);
       loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too

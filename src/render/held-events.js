@@ -17,10 +17,12 @@ export function createHeldEvents(play) {
       for (const h of held ?? []) h.age += dt;
     },
     // company is the state object on show, null before there is one. Nothing is filmed or seen under
-    // a card, so the events wait it out. Another company's events (the title's, a game left while
+    // a decision, a menu or a card, so the events wait those out; a card is what has frozen the game
+    // other than the player's pause. A plain pause does not hold them: a hire made after this has to
+    // be played before its desk is filled. Another company's events (the title's, a game left while
     // loading) have no place in this one.
-    release(company, underCard = false) {
-      if (!held || !company || underCard) return;
+    release(company, { decisionOpen = false, menuOpen = false, frozen = false, speedZero = false } = {}) {
+      if (!held || !company || decisionOpen || menuOpen || (frozen && !speedZero)) return;
       const waiting = held;
       held = null;
       for (const h of waiting) {

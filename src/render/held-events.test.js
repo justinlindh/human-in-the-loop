@@ -57,14 +57,28 @@ describe('events that wait for the office', () => {
     expect(played).toEqual(['incident']);
   });
 
-  it('holds them while a card is up', () => {
+  it.each([
+    ['a decision', { decisionOpen: true, frozen: true }],
+    ['a menu', { menuOpen: true, frozen: true }],
+    ['a card that froze the game', { frozen: true }],
+    ['a card over a paused game', { menuOpen: true, frozen: true, speedZero: true }],
+  ])('holds them under %s', (_, up) => {
     const { queue, played } = setup();
     const company = {};
     queue.hold([launch], company);
-    queue.release(company, true);
+    queue.release(company, up);
     expect(played).toEqual([]);
-    queue.release(company, false);
+    queue.release(company, {});
     expect(played).toEqual(['launch']);
+  });
+
+  it('releases them under a plain pause, so a later hire is played as it comes', () => {
+    const { queue, played } = setup();
+    const company = {};
+    queue.hold([launch], company);
+    queue.release(company, { frozen: true, speedZero: true });
+    expect(played).toEqual(['launch']);
+    expect(queue.hold([{ type: 'hire' }], company)).toBe(false);
   });
 
   it('leaves nothing for a reloaded company', () => {
