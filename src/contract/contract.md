@@ -1060,8 +1060,10 @@ Part = {
 pendingDecision.size               // 'company' | 'ordinary', worked out when the card opens
 pendingDecision.choices[i].agree   // true: this choice changes the company, and UI marks it
 chatPrompts[i].size                // 'small' for a small decision that opened as a prompt; null for an ordinary prompt
+costlyChoices(state, decision) -> [boolean]   // pure export from src/sim/index.js, one per choice: true when its certain cost, now or later, is over half the cash in hand; false for a choice that isn't available
 ```
 
+- UI never works a price out itself: on a card with no `agree`, it gives the price as the reason for the second press only on a choice that `costlyChoices` names.
 - An open `pendingDecision` always stops the clock. A small decision never becomes one: it opens as a Yak prompt, its choices are the prompt's `options`, it keeps its `stage`, and it runs on the prompt timer. Unanswered, it takes its ask default.
 - Opened from the queue, `askPresented` reports a small decision as `kind: 'prompt'` with its `promptId`, though `askQueued` said 'decision'.
 - A decision with more than three choices is never small, because a prompt holds two or three. Neither is one where a choice moves more than 10% of the cash in hand, in or out: nobody should win or lose that much by not answering.
