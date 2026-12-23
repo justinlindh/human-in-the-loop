@@ -138,7 +138,7 @@ describe('audio director', () => {
     for (let i = 0; i < 12; i++) {
       const cmds = d.events([{ type: 'launch', productId: `p${i}` }], s, 10 + i * 3, { speed: 1 });
       if (cmds.some((c) => c.op === 'duck' && c.key === 'cheer' && c.on)) cheers++;
-      if (cmds.some((c) => c.cue === 'stinger.launch')) stingers++;
+      if (cmds.some((c) => c.cue === 'stinger.launch_short')) stingers++;
     }
     expect(stingers).toBe(4);   // p0, p3, p6, p9 are version 1; updates get a small chime instead
     expect(cheers).toBe(1);     // all within 36 s: the cooldown allows one
@@ -463,7 +463,7 @@ describe('audio director', () => {
     // A later cue, while a launch stinger is still sounding, and one after it has finished.
     const d = createDirector();
     d.events([{ type: 'launch', productId: 'p1' }], state(), 10);
-    expect(sting(d.cue('packUnlocked', 11)).at).toBeCloseTo(10 + ASSETS.stingers.launch.duration);
+    expect(sting(d.cue('packUnlocked', 11)).at).toBeCloseTo(10 + ASSETS.stingers.launch_short.duration);
     expect(sting(d.cue('packUnlocked', 60)).at).toBe(60);
     expect(sting(createDirector({ quality: 'low' }).cue('packUnlocked', 10))).toBeTruthy();
   });
@@ -829,11 +829,11 @@ describe('audio director', () => {
     const plays = (cmds) => cmds.filter((c) => c.op === 'play' && !c.cue.startsWith('voice.')).map((c) => c.cue);
     const d = createDirector();
     const pre = state({ era: { id: 'preinternet' }, products: [{ id: 'p1', version: 1, angle: 'web' }, { id: 'p2', version: 1, angle: 'onprem' }] });
-    expect(plays(d.events([{ type: 'launch', productId: 'p1' }], pre, 10))).toEqual(['stinger.launch', 'sfx.disk_seek']);
-    expect(plays(d.events([{ type: 'launch', productId: 'p2' }], pre, 100))).toEqual(['stinger.launch', 'sfx.retail_box']);
+    expect(plays(d.events([{ type: 'launch', productId: 'p1' }], pre, 10))).toEqual(['stinger.launch_short', 'sfx.disk_seek']);
+    expect(plays(d.events([{ type: 'launch', productId: 'p2' }], pre, 100))).toEqual(['stinger.launch_short', 'sfx.retail_box']);
     const dot = { ...pre, era: { id: 'dotcom' } };
-    expect(plays(d.events([{ type: 'launch', productId: 'p1' }], dot, 200))).toEqual(['stinger.launch', 'sfx.cd_tray']);
-    expect(plays(d.events([{ type: 'launch', productId: 'p1' }], state({ products: pre.products }), 300))).toEqual(['stinger.launch']);
+    expect(plays(d.events([{ type: 'launch', productId: 'p1' }], dot, 200))).toEqual(['stinger.launch_short', 'sfx.cd_tray']);
+    expect(plays(d.events([{ type: 'launch', productId: 'p1' }], state({ products: pre.products }), 300))).toEqual(['stinger.launch_short']);
     expect(plays(d.events([{ type: 'decisionResolved', eventId: 'dotcom_ipo_frenzy', choice: 1 }], dot, 400))).toEqual(['sfx.dotcom_bell']);
     expect(plays(d.events([{ type: 'decisionResolved', eventId: 'dotcom_ipo_frenzy', choice: 0 }], dot, 500))).toEqual([]);
     // The bust stings when the market turns in play, not when a save loads into it.
@@ -871,6 +871,15 @@ describe('filmed launch', () => {
     expect(cues(d.update(s, 13, {}))).not.toContain('stinger.launch');
   });
 
+  it('gives a later filmed launch the short fanfare', () => {
+    const d = createDirector();
+    d.launchScene({ ...scene, first: false, press: 1.2, cheer: 1.42, seconds: 3 }, 10);
+    d.events(launched, s, 10);
+    const press = cues(d.update(s, 11.2, {}));
+    expect(press).toContain('stinger.launch_short');
+    expect(press).not.toContain('stinger.launch');
+  });
+
   it('plays them through the spotlight the scene holds', () => {
     const d = filmed();
     expect(cues(d.update(s, 12, { spotlight: 'launch' }))).toEqual(['sfx.launch_press', 'stinger.launch', 'sfx.disk_seek']);
@@ -906,7 +915,7 @@ describe('filmed launch', () => {
 
   it('leaves a launch that is not filmed as it was', () => {
     const d = createDirector();
-    expect(cues(d.events(launched, s, 10))).toContain('stinger.launch');
+    expect(cues(d.events(launched, s, 10))).toContain('stinger.launch_short');
   });
 });
 

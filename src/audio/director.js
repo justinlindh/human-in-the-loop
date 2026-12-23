@@ -106,7 +106,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       // These are the scene's own sounds, so its spotlight never holds them off.
       const after = t + LAUNCH_STING_AFTER_S;
       out.push(...playCue('sfx.launch_press', t, { inMoment: true }));
-      out.push(...playCue('stinger.launch', after));
+      out.push(...playCue(launch.sting, after));
       if (launch.extra) out.push(...playCue(launch.extra.cue, after + launch.extra.delay, { inMoment: true }));
     }
     if (!launch.cheered && t >= launch.cheerAt) {
@@ -593,10 +593,11 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     // comes early is the player skipping, which stops what is sounding and drops what is still to come.
     launchScene(detail, t) {
       if (detail?.active) {
-        const { productId, press, cheer: arms, seconds } = detail;
-        launch = { productId, pressAt: t + press, cheerAt: t + arms, endAt: t + seconds, stingerEndBefore: stingerEnd };
+        const { productId, first, press, cheer: arms, seconds } = detail;
+        const sting = first ? 'stinger.launch' : 'stinger.launch_short';
+        launch = { productId, sting, pressAt: t + press, cheerAt: t + arms, endAt: t + seconds, stingerEndBefore: stingerEnd };
         // A cue waiting on stingers waits for the one still to come.
-        stingerEnd = Math.max(stingerEnd, launch.pressAt + LAUNCH_STING_AFTER_S + (entryFor(CUES['stinger.launch'].files[0])?.duration ?? 0));
+        stingerEnd = Math.max(stingerEnd, launch.pressAt + LAUNCH_STING_AFTER_S + (entryFor(CUES[sting].files[0])?.duration ?? 0));
         return [];
       }
       if (!launch) return [];

@@ -583,8 +583,11 @@
   },
   "launch": {
    "file": "stingers/launch.ogg",
-   "duration": 3.96,
-   "candidate": true
+   "duration": 4.22
+  },
+  "launch_short": {
+   "file": "stingers/launch_short.ogg",
+   "duration": 2.5
   },
   "office": {
    "file": "stingers/office.ogg",

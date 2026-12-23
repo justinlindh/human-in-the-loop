@@ -102,7 +102,8 @@ Generated with ACE-Step 1.5 using the same model and settings as the music (XL-s
 | File | Cue | Length |
 |---|---|---|
 | `stingers/era.ogg` | era arrival | 5.6 s |
-| `stingers/launch.ogg` | product launch | 4.0 s |
+| `stingers/launch.ogg` | the company's filmed first launch (ACE-Step XL-sft plus 4B planner, seed 25053) | 4.2 s |
+| `stingers/launch_short.ogg` | every other new product launch: the same take, from later in the tune | 2.5 s |
 | `stingers/office.ogg` | office upgrade | 4.1 s |
 | `stingers/waffle.ogg` | Waffle Party | 9.6 s |
 | `stingers/win.ogg` | win | 8.4 s |

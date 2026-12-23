@@ -87,7 +87,9 @@ export const CUES = {
   'sfx.dog': { bus: 'sfx', files: ['sfx/dog'], cooldown: 60, priority: 2, gain: 0.6 },
   'sfx.cat': { bus: 'sfx', files: ['sfx/cat'], cooldown: 60, priority: 2, gain: 0.6 },
   'sfx.bubble': { bus: 'sfx', files: ['sfx/pop'], cooldown: 0.25, priority: 1, scaleWithSpeed: true, jitter: { gain: 0.1 } },
-  'stinger.launch': { bus: 'sfx', files: ['stingers/launch'], cooldown: 2, priority: 9, duck: 'stinger' },
+  // The full fanfare belongs to the company's filmed first launch; every other launch gets the short one.
+  'stinger.launch': { bus: 'sfx', files: ['stingers/launch'], cooldown: 2, priority: 9, duck: 'stinger', delivered: true },
+  'stinger.launch_short': { bus: 'sfx', files: ['stingers/launch_short'], cooldown: 2, priority: 9, duck: 'stinger', delivered: true },
   'stinger.era': { bus: 'sfx', files: ['stingers/era'], cooldown: 5, priority: 10, duck: 'stinger' },
   'stinger.waffle': { bus: 'sfx', files: ['stingers/waffle'], cooldown: 5, priority: 9, duck: 'stinger' },
   'stinger.office': { bus: 'sfx', files: ['stingers/office'], cooldown: 5, priority: 9, duck: 'stinger' },
@@ -204,8 +206,8 @@ export const ON_EVENT = {
   bubble: 'sfx.bubble',
   standup: null,
   celebrate: null,
-  // A new product gets the full launch stinger; a version update gets a small chime.
-  launch: (e, s) => (isFirstLaunch(e, s) ? 'stinger.launch' : 'ui.goal'),
+  // A new product gets a launch fanfare; a version update gets a small chime.
+  launch: (e, s) => (isFirstLaunch(e, s) ? 'stinger.launch_short' : 'ui.goal'),
   incident: (e) => (e.caught ? 'sfx.caught' : 'sfx.incident'),
   hire: 'sfx.hire',
   resign: (e) => (e.fired ? null : isWarmExit(e) ? 'sfx.farewell' : 'sfx.resign'),
