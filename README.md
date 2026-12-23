@@ -30,8 +30,8 @@
 
 | | |
 |---|---|
-| ![Two founders at their first desks in a garage, with a car and a paddling pool outside](docs/readme/garage.webp) | ![Lockdown: one person left among the empty desks, saying somebody has to water the plants](docs/readme/lockdown.webp) |
-| ![A headquarters with rows of full desks, plants and bookcases, between a solar car park and a garden](docs/readme/hq.webp) | ![The Waffle Party: the lights down, bunting and a glowing waffle cart, with colleagues watching](docs/readme/waffle.webp) |
+| ![Two founders at their first desks in a garage, with a car and a wading pool outside](docs/readme/garage.webp) | ![Lockdown: one person left among the empty desks, saying somebody has to water the plants](docs/readme/lockdown.webp) |
+| ![A headquarters with rows of full desks, plants and bookcases, between a solar parking lot and a garden](docs/readme/hq.webp) | ![The Waffle Party: the lights down, bunting and a glowing waffle cart, with colleagues watching](docs/readme/waffle.webp) |
 
 ## Architecture
 
