@@ -313,7 +313,8 @@ export function createPacer({ weekSeconds = WEEK_SECONDS } = {}) {
 // Every number is in running play seconds, so a paused game or an open modal never spends them.
 // `cfg.needsAnswer(ask)` is true for an ask the sim refuses to expire: it never goes into `expire`,
 // waits until it can be presented, and goes ahead of everyday asks. `cfg.opensEarly(ask)` is true for
-// one of those that may open after the 1x gap at higher speeds.
+// one of those that may open after the 1x gap at higher speeds. `cfg.isDated(ask)` is true for a
+// question tied to its date: it goes behind those that wait for an answer and ahead of everyday ones.
 export const ATTENTION_DEFAULTS = {
   gap: 90,            // least play seconds between one ask opening and the next
   quiet: 45,          // least play seconds after any modal or beat closes before an ask opens
@@ -329,9 +330,12 @@ export const ATTENTION_DEFAULTS = {
 };
 const RANK = { emergency: 0, normal: 1, low: 2 };
 
+// A pending decision the clock treats as never having happened: no quiet, gap or beat follows it.
+export const outsideClock = (decision) => decision?.eventId === 'founding_funding';
+
 export function createAttention(cfg = {}) {
   const c = { ...ATTENTION_DEFAULTS, ...cfg };
-  let t, lastAsk, lastClose, lastEvent, lastMoment, wasModal, windowStart, watched, waited, shownFor;
+  let t, lastAsk, lastClose, lastEvent, nextMoment, wasModal, windowStart, watched, waited, shownFor;
   // When the last emergency opened, the running seconds since an ask reached the player, and whether a
   // decision was open at the last tick.
   let lastEmergency, unasked, wasDecision;
@@ -343,7 +347,7 @@ export function createAttention(cfg = {}) {
   let owed;
   function reset() {
     shownFor = new Map();
-    t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; lastMoment = -Infinity;
+    t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; nextMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
     lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined; owed = 0;
   }
@@ -361,9 +365,10 @@ export function createAttention(cfg = {}) {
     quietOk(modal = false) { return !modal && quietOver(); },
     // A beat (launch card, era, staged moment) opened or closed just now.
     beat() { lastEvent = t; lastClose = t; },
-    // Staged moments: one per window.
-    momentReady() { return t - lastMoment >= c.momentWindow; },
-    momentBegun() { lastMoment = t; this.beat(); },
+    // Staged moments: one per window. A moment may bring a shorter window of its own, which never cuts
+    // short one already running.
+    momentReady() { return t >= nextMoment; },
+    momentBegun(window = c.momentWindow) { nextMoment = Math.max(nextMoment, t + window); this.beat(); },
     get momentCap() { return c.momentCap; },
     // An ask reached the player (an askPresented event): the drought count starts again.
     asked() { unasked = 0; },
@@ -380,7 +385,9 @@ export function createAttention(cfg = {}) {
     // (`panelBreathEmergency` for an emergency), and the wait still does not count.
     // A follow-up (an ask from the same attack as the last one presented, or a `rush` ask) opens
     // `followUpGap` after the last card closes, ahead of every other ask and past the gap and the quiet.
-    tick(dt, { running = true, held = false, speed = 1, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null } = {}) {
+    tick(dt, { running = true, held = false, speed = 1, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null, aside = false } = {}) {
+      // `aside`: only a card outside the clock is up, so this frame never happened. A beat over it still counts.
+      if (aside && !modal) return { present: null, expire: [], expireOpen: [], drought: false };
       // Speed 0 is the player's pause: no ask opens by itself and no wait runs.
       if (speed === 0) running = false;
       // After a reset (a game just loaded) the save says which attack was last presented.
@@ -439,10 +446,11 @@ export function createAttention(cfg = {}) {
       if (followUp) return sinceCard >= c.followUpGap && settled(followUp) ? present(followUp) : out;
       if (!quietOver()) return out;
       // Questions that wait for an answer go ahead of everyday ones, oldest first; above 1x those that may
-      // open early lead them.
+      // open early lead them. Dated ones come next, ahead of the rest.
+      const dated = (a) => a.priority !== 'emergency' && !!c.isDated?.(a);
       const must = (a) => a.priority !== 'emergency' && !!c.needsAnswer?.(a);
       const big = (a) => speed > 1 && must(a) && !!c.opensEarly?.(a);
-      const rank = (a) => (big(a) ? 0.4 : must(a) ? 0.6 : RANK[a.priority] ?? 1);
+      const rank = (a) => (big(a) ? 0.4 : must(a) ? 0.6 : dated(a) ? 0.8 : RANK[a.priority] ?? 1);
       const head = live.sort((a, b) => rank(a) - rank(b))[0];
       if (!head || !settled(head)) return out;
       if (head.priority === 'emergency') {

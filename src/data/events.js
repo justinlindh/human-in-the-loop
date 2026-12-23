@@ -943,7 +943,7 @@ const list = [
     when: () => true,
     title: 'Who is paying for this?',
     text: '{founder} has started on {product}. Someone should work out how long the money lasts.',
-    noProductText: '{founder} has not started on anything yet and is already reading the bank statement. Someone should work out how long the money lasts.',
+    noProductText: '{founder} has not started on a product yet and is already reading the bank statement. Someone should work out how long the money lasts.',
     choices: [
       { label: 'We are', hint: `Your savings and a credit card. Nobody to answer to. ${fundingHint('bootstrapped')}`, effects: { funding: 'bootstrapped' }, outcome: 'You both agree not to look at the balance on weekends.' },
       { label: 'Friends and family', hint: `More time, and questions at dinner. ${fundingHint('family')}`, agree: true, effects: { funding: 'family' }, outcome: 'An aunt signs first. She wants to know when it will be finished.' },

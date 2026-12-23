@@ -7,6 +7,7 @@ import { PATHS } from '../data/paths.js';
 import { EARNED_TRAITS } from '../data/traits.js';
 import { ROLES } from '../data/roles.js';
 import { lockedReason } from './unlocks.js';
+import { eraOnlyAllowsText } from './eras.js';
 import { purchaseProblem, findSpot, placeNow, upgradeProblem, upgradeNow, layoutOf } from './office.js';
 
 // Why an item cannot be bought and placed automatically right now, or null. Used by events that buy things.
@@ -26,6 +27,11 @@ export const buyItemNow = (ctx, itemId) => placeNow(ctx, itemId, findSpot(layout
 
 export const upgradeItemNow = upgradeNow;
 
+// A path whose name or description talks about something the era has not got yet is not on offer, as with traits.
+const pathFitsEra = (state, path) => eraOnlyAllowsText(state, `${path.name} ${path.desc}`);
+// The paths a senior in this role can choose now.
+export const careerPaths = (state, role) => Object.values(PATHS).filter((x) => x.role === role && pathFitsEra(state, x));
+
 registerAction('choosePath', (ctx, { staffId, pathId }) => {
   const { state } = ctx;
   const p = state.staff.find((x) => x.id === staffId);
@@ -36,6 +42,7 @@ registerAction('choosePath', (ctx, { staffId, pathId }) => {
   const path = PATHS[pathId];
   if (!path) return { ok: false, reason: 'Unknown path' };
   if (path.role !== p.role) return { ok: false, reason: `That path is for ${ROLES[path.role].name.toLowerCase()}s` };
+  if (!pathFitsEra(state, path)) return { ok: false, reason: 'Nobody does that job yet' };
   p.path = pathId;
   recordGrowth(state, p, 'path', { pathId });
   p.pathPending = false;

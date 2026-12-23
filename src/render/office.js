@@ -183,7 +183,7 @@ const HEAD_MARGIN = 0.24;
 // Furniture ids the sim may use for the same thing, mapped to how the renderer builds it.
 const KIND = {
   desk: 'desk', desk_set: 'desk', meeting_table: 'meeting', meeting: 'meeting', whiteboard: 'whiteboard',
-  coffee_corner: 'coffee', coffee: 'coffee', kitchenette: 'coffee', plant: 'plant', plants: 'plant', plant_tall: 'plant',
+  plant: 'plant', plants: 'plant', plant_tall: 'plant',
   bookshelf: 'bookshelf', couch: 'couch', sofa: 'couch', rack: 'rack', water_cooler: 'cooler',
   ping_pong_table: 'pingpong', ping_pong: 'pingpong', foosball: 'foosball',
 };
@@ -215,8 +215,8 @@ const STICKY = ['fabric_mustard', 'marker_orange', 'fabric_teal'];
 function deskEra(g, i, era, laptop) {
   if (era === 'chatgbt' && i % 2 === 0) {
     for (let k = 0; k < 2 + (i % 3 ? 0 : 1); k++) {
-      const n = mesh(roundedBox(0.07, 0.07, 0.006, 0.002, 1), mat(STICKY[(i + k) % 3]), (k - 1) * 0.1, laptop ? 0.64 : 0.95 + k * 0.03, DESK_Z - 0.1, { cast: false });
-      n.rotation.z = (k - 1) * 0.2;
+      const n = mesh(roundedBox(0.07, 0.07, 0.006, 0.002, 1), mat(STICKY[(i + k) % 3]), (k - 1) * 0.1, laptop ? 0.64 : 0.795 + (k % 2) * 0.008, DESK_Z - 0.115, { cast: false });
+      n.rotation.z = (k - 1) * 0.12;
       if (laptop) { n.rotation.x = -Math.PI / 2; n.position.z = DESK_Z + 0.05 + k * 0.02; n.position.x = 0.36 + k * 0.035; }
       g.add(n);
     }
@@ -436,7 +436,6 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   else if (kind === 'meeting') inner = meetingTable(f.w, f.h, era);
   else if (p.itemId === 'monitoring_wall' && era === 'classic') inner = statusTv(screens);
   else if (kind === 'whiteboard') inner = getModel('whiteboard');
-  else if (kind === 'coffee') inner = getModel('kitchenette');
   else if (kind === 'cooler') inner = getModel(coolerModel(eraArtActive() ? artEra : era));
   else if (kind === 'plant') inner = getModel('plant_tall');
   else if (kind === 'bookshelf') inner = getModel('bookshelf');
@@ -1239,7 +1238,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         cur.dyn.noc = { id: e.id, level: n.level, look: n, seats: n.seats.map((q) => ({ ...w(q), nap: q.nap })),stands: n.stands.map(w) };
       } else if (kind === 'rack' || e.itemId === 'server_rack') {
         cur.dyn.racks.push(e.obj);
-      } else if (kind === 'coffee' || e.itemId === 'espresso') {
+      } else if (e.itemId === 'espresso') {
         Z.coffee ??= frontOf(e, 0.5);
       } else if (kind === 'whiteboard' || e.itemId === 'whiteboard_wall') {
         Z.whiteboard ??= boardSide(e, cur.L);
@@ -1265,12 +1264,12 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     return p.clone().applyMatrix4(o.userData.fit).applyMatrix4(o.matrixWorld);
   }
 
-  // kind: 'work' (the desk's own variant) | 'gray' | 'red' | 'off'. Swaps only on change.
+  // kind: 'work' (the desk's own variant) | 'gray' | 'red' | 'off', or a scene's own material. Swaps only on change.
   function setDeskScreen(id, kind) {
     const d = deskById(id);
     if (!d?.screen || d.screenKind === kind) return;
     d.screenKind = kind;
-    d.screen.material = kind === 'work' ? screens.deskMaterial(d.seed) : screens.material(kind, d.seed ?? 0);
+    d.screen.material = kind.isMaterial ? kind : kind === 'work' ? screens.deskMaterial(d.seed) : screens.material(kind, d.seed ?? 0);
     rebatchSwaps();
   }
 
@@ -1551,9 +1550,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // Whatever hangs on a wall goes and comes back with it: the era's pieces, anything added to the
   // office's root that names its wall (userData.span.wall or userData.hangs), and boards from the
   // shop. A board stays up while the player is building, so it can be found and moved; one without a wall
-  // at its back stands on its legs instead, and stays. A floor item's hung part shows only with a wall behind it, so out in the room it
-  // is left off. A tall part goes down whenever the wall its back is turned to does, near it or not: it
-  // would stand between the camera and whoever is at the item.
+  // at its back stands on its legs instead, and stays. A floor item's hung part shows only with a wall
+  // behind it, so out in the room it is left off. A tall part goes down whenever the wall its back is
+  // turned to does, near it or not: it would stand between the camera and whoever is at the item.
   function hangWithWalls(building) {
     const up = (key) => cur.walls[key].visible;
     let changed = false;
@@ -1870,20 +1869,27 @@ function bandRuns(L, wall) {
   if (len / 2 - cur > 0.05) runs.push([cur, len / 2]);
   return runs;
 }
-// Emblems are ui's era glyphs, drawn onto framed paper. They all start loading with this module so
-// they are ready long before the office is first dressed.
-const ERAS = ['classic', 'chatgbt', 'agents', 'consolidation', 'plateau', 'preinternet', 'dotcom', 'web2'];
+// Emblems are the interface's era pictures (blender/icons/topics.py), drawn onto framed paper. They all
+// start loading with this module so they are ready long before the office is first dressed.
+// The disc behind each one keeps the white and beige objects from fading into the paper.
+const ERA_DISC = {
+  classic: '#9a6a44', chatgbt: '#2f5fd0', agents: '#0f7f79', consolidation: '#5b5361', plateau: '#c0652b',
+  preinternet: '#8a8672', dotcom: '#2f6fb0', web2: '#e8833a',
+};
 const emblemTex = new Map();
-for (const era of typeof Image === 'undefined' || typeof document === 'undefined' ? [] : ERAS) {
+for (const [era, disc] of typeof Image === 'undefined' || typeof document === 'undefined' ? [] : Object.entries(ERA_DISC)) {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   const ctx = c.getContext('2d');
   ctx.fillStyle = P.paper; ctx.fillRect(0, 0, 256, 256);
+  ctx.globalAlpha = 0.5; ctx.fillStyle = disc;
+  ctx.beginPath(); ctx.arc(128, 128, 112, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
   const img = new Image();
-  img.onload = () => { ctx.drawImage(img, 24, 24, 208, 208); t.needsUpdate = true; };
-  img.src = `${import.meta.env?.BASE_URL ?? '/'}icons/glyphs/era.${era}.svg`;
+  img.onload = () => { ctx.drawImage(img, 36, 36, 184, 184); t.needsUpdate = true; };
+  img.src = `${import.meta.env?.BASE_URL ?? '/'}icons/topics/era.${era}.webp`;
   emblemTex.set(era, t);
 }
 const emblemTexture = (era) => emblemTex.get(era) ?? emblemTex.get('classic') ?? null;

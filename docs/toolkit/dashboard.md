@@ -6,7 +6,7 @@ covers: scripts/dashboard/server.mjs scripts/dashboard/collect.mjs scripts/dashb
 ---
 The owner's read-only view of the team, with no model calls, so it costs no tokens. It follows the system's light or dark setting, and a Theme button picks one, remembered in that browser. It shows:
 - each agent's newest tool call, with the model its newest session runs (read from that session's latest reply, so a restarted teammate shows its new model before its first tool call), and the call's one-line description, scrubbed of anything that looks like a secret and cut to 80 characters;
-- local CI: auto CI's runs and their last step, slots, load, the quiet window, the render hold and the main guard;
+- the machine: local CI slots in use, load and the quiet window, and the end of auto CI's log;
 - open PRs with every check;
 - token use per teammate over 5 hours (from `scripts/usage-lib.mjs`);
 - worktrees.

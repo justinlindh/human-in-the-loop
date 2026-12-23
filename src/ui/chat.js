@@ -6,8 +6,7 @@ import { h, setText, toggleClass, calendarDate, clear } from './dom.js';
 import { icon, reactionIcon } from './icons.js';
 import { portraitImg } from './widgets.js';
 import { CHAT_CHANNELS } from '../contract/events.js';
-import { pacingOn } from './pacing.js';
-import { loadSettings, saveSetting, yakLevels, normalizeYak, yakLevel, setYakLevel } from './settings.js';
+import { loadSettings, saveSetting, YAK_LEVELS, normalizeYak, yakLevel, setYakLevel } from './settings.js';
 import { chatApp } from '../data/early-eras.js';
 import { createPromptView } from './chatPrompts.js';
 import { createPostBar } from './yakPosts.js';
@@ -20,9 +19,7 @@ const QUIET_WEEKS = 6;
 // Sizes: the feed's height and the panel's width, in em. A dragged height overrides the preset's.
 const SIZES = { small: { h: 12, w: null }, medium: { h: 20, w: 24 }, large: { h: 30, w: 30 } }; // small keeps the layout's width
 const MIN_H = 6, MAX_H = 44;
-// Messages that still count as new at the Important level: incidents, wins, and bot posts
-// (launches, pages, awards, news), or anything the sim marks important.
-const LEVEL_ICON = { all: 'sound.on', important: 'star', off: 'sound.off' };
+const LEVEL_ICON = { important: 'sound.on', off: 'sound.off' };
 export const BOT_ICON = {
   '@pagerbot': 'bot.pager', '@vendorbot': 'bot.vendor', '@launchbot': 'bot.launch', '@shipbot': 'bot.launch', '@hr-bot': 'bot.hr',
   '@saasies': 'bot.awards', '@officebot': 'bot.office', '@hackerspewsbot': 'bot.hn', '@newsbot': 'bot.news', '@buildbot': 'bot.build',
@@ -50,7 +47,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const sizeBtns = Object.keys(SIZES).map((k) => h('button.ysz', { title: `${k[0].toUpperCase()}${k.slice(1)} Yak`, 'aria-label': `${k} size`, onclick: stop(() => setSize(k, null)) }, k[0].toUpperCase()));
   const maxBtn = h('button.ysz.ymax', { title: 'Open Yak big', 'aria-label': 'Maximize Yak', onclick: stop(() => setMax(!maximized)) }, icon('expand', { size: 13 }));
   let level = yakLevel();
-  const levelBtn = h('button.ysz.ylevel', { type: 'button', onclick: stop(() => { const lv = yakLevels(); setYakLevel(lv[(lv.findIndex((l) => l.v === level) + 1) % lv.length].v); }) });
+  const levelBtn = h('button.ysz.ylevel', { type: 'button', onclick: stop(() => setYakLevel(level === 'off' ? 'important' : 'off')) });
   const head = h('div.chat-head', { title: touchUI() ? 'Yak' : 'Yak (C)', onclick: () => { if (!maximized) toggle(); } },
     h('span.slogo', null, icon('brand.yak', { size: 18 })), h('b.sbrand', { text: 'Yak' }), replyMark, totalBadge,
     h('span.ysizes', null, levelBtn, ...sizeBtns, maxBtn), caret);
@@ -367,8 +364,8 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
 
   function setLevel(v) {
     level = normalizeYak(v);
-    const l = yakLevels().find((x) => x.v === level);
-    levelBtn.replaceChildren(icon(LEVEL_ICON[level === 'important' && pacingOn('quietYak') ? 'all' : level], { size: 13 }));
+    const l = YAK_LEVELS.find((x) => x.v === level);
+    levelBtn.replaceChildren(icon(LEVEL_ICON[level], { size: 13 }));
     levelBtn.dataset.level = level;
     setTip(levelBtn, `${l.tip}. Tap to change.`);
     levelBtn.setAttribute('aria-label', l.tip);

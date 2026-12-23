@@ -8,9 +8,27 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export const SLOTS = 14;
-const POLL = Number(process.env.HITL_REMOTE_QUEUE_POLL ?? 20000);
+const POLL = Number(process.env.HITL_REMOTE_QUEUE_POLL ?? 30000);
 const PASS = Number(process.env.HITL_REMOTE_QUEUE_PASS ?? 15 * 60000);
 const queueDir = () => process.env.HITL_REMOTE_QUEUE ?? join(homedir(), '.cache', 'hitl-ci', 'remote-balance-queue');
+
+// GitHub's API limit belongs to the account, so other work can spend it. Time spent waiting for its
+// reset counts against no time limit: deadlines are read on this clock, which stands still meanwhile.
+let waited = 0;
+export const now = () => Date.now() - waited;
+
+// Runs `call`, and when it fails on the API limit, waits until `reset()` (epoch ms) and runs it again.
+export async function throughLimit(call, reset, log = console.log) {
+  for (;;) {
+    try { return call(); } catch (e) {
+      if (!/rate limit/i.test(`${e.stderr ?? ''} ${e.message}`)) throw e;
+      const ms = Math.max(0, reset() - Date.now());
+      log(`remote-balance: GitHub's API limit is spent; waiting ${Math.ceil(ms / 60000)} min for it to reset`);
+      await new Promise((r) => setTimeout(r, ms));
+      waited += ms;
+    }
+  }
+}
 
 // When a process started, which tells it from a later one given the same pid; null when it has gone.
 function started(pid) {
@@ -59,7 +77,7 @@ export async function takeTurn(used, need, { front = false, deadline = Infinity,
     const mine = places.findIndex((p) => p.name === name);
     let state = `${ordinal(mine + 1)} in line`;
     let busy = null;
-    try { busy = used(); errors = 0; } catch (e) {
+    try { busy = await used(); errors = 0; } catch (e) {
       if (++errors >= 10) throw e;
       state += ', GitHub does not answer';
     }
@@ -77,7 +95,7 @@ export async function takeTurn(used, need, { front = false, deadline = Infinity,
     }
     if (state !== said) log(`remote-balance: waiting for a turn: ${state}`);
     said = state;
-    if (Date.now() >= deadline) { leave(); return null; }
+    if (now() >= deadline) { leave(); return null; }
     await new Promise((r) => setTimeout(r, POLL));
   }
 }

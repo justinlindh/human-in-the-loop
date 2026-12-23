@@ -1,9 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
-
-vi.mock('./eraPreview.js', () => ({ erasPreview: true }));
-const { runCardData, cardFileName, pressLine } = await import('./runCard.js');
-const { createGame } = await import('../sim/state.js');
-const { calendarDate } = await import('../sim/util.js');
+import { describe, it, expect } from 'vitest';
+import { runCardData, cardFileName, pressLine } from './runCard.js';
+import { createGame } from '../sim/state.js';
+import { calendarDate } from '../sim/util.js';
 
 const finish = (s, o = {}) => { s.gameOver = { won: true, reason: 'ipo', score: 1234.6, epilogue: [], ...o }; return s; };
 

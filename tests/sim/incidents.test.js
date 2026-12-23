@@ -1,13 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch, securityPosture } from '../../src/sim/index.js';
+import { securityPosture } from '../../src/sim/index.js';
 import { incidentsSystem, rogueRisk, catchChance, cyberChance, startOutage, clearOutage, fixCapacity, postureParts } from '../../src/sim/incidents.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
 import { processScheduled } from '../../src/sim/effects.js';
 import { INCIDENT_EVENT } from '../../src/data/events.js';
-import { game, addStaff, addProduct, expectFail, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { game, addStaff, addProduct, expectFail, dispatch, makeCtx } from './helpers.js';
 
 const run = (s, n = 1) => { const ev = []; for (let i = 0; i < n; i++) { const c = makeCtx(s); incidentsSystem(c); ev.push(...c.events); s.week++; } return ev; };
 
@@ -304,7 +301,6 @@ describe('outages', () => {
 describe('ransoms scale with the company', () => {
   it('a small company can pay and survive; a big one pays more, up to a cap', async () => {
     const { ransomFor, raiseDecision: raise } = await import('../../src/sim/events.js');
-    const { makeCtx: mk } = await import('../../src/sim/registry.js');
     const small = game();
     small.cash = 32000;
     addProduct(small, { mrr: 30000 });
@@ -315,7 +311,7 @@ describe('ransoms scale with the company', () => {
     big.cash = 5e7;
     addProduct(big, { mrr: 2e6 });
     expect(ransomFor(big)).toBe(B.ransomCap);
-    raise(mk(small), 'ransomware');
+    raise(makeCtx(small), 'ransomware');
     expect(small.pendingDecision.choices[0].hint).toContain(`$${r.toLocaleString('en-US')}`);
     const before = small.cash;
     expect(dispatch(small, { type: 'resolveDecision', choice: 0 }).ok).toBe(true);

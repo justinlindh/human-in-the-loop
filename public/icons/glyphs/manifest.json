@@ -15,30 +15,6 @@
   "file": "glyphs/press.wiredish.svg",
   "size": 32
  },
- "era.preinternet": {
-  "file": "glyphs/era.preinternet.svg"
- },
- "era.dotcom": {
-  "file": "glyphs/era.dotcom.svg"
- },
- "era.web2": {
-  "file": "glyphs/era.web2.svg"
- },
- "era.classic": {
-  "file": "glyphs/era.classic.svg"
- },
- "era.chatgbt": {
-  "file": "glyphs/era.chatgbt.svg"
- },
- "era.agents": {
-  "file": "glyphs/era.agents.svg"
- },
- "era.consolidation": {
-  "file": "glyphs/era.consolidation.svg"
- },
- "era.plateau": {
-  "file": "glyphs/era.plateau.svg"
- },
  "menu.build": {
   "file": "glyphs/menu.build.svg",
   "size": 26
@@ -195,15 +171,6 @@
  "mood.away": {
   "file": "glyphs/mood.away.svg"
  },
- "size.small": {
-  "file": "glyphs/size.small.svg"
- },
- "size.medium": {
-  "file": "glyphs/size.medium.svg"
- },
- "size.large": {
-  "file": "glyphs/size.large.svg"
- },
  "new": {
   "file": "glyphs/new.svg"
  },
@@ -351,10 +318,6 @@
  "research": {
   "file": "glyphs/research.svg"
  },
- "research.squish": {
-  "file": "glyphs/research.squish.svg",
-  "size": 26
- },
  "fn.engineering": {
   "file": "glyphs/fn.engineering.svg"
  },
@@ -405,15 +368,6 @@
  },
  "channel.stadium": {
   "file": "glyphs/channel.stadium.svg"
- },
- "train.workshop": {
-  "file": "glyphs/train.workshop.svg"
- },
- "train.conference": {
-  "file": "glyphs/train.conference.svg"
- },
- "train.course": {
-  "file": "glyphs/train.course.svg"
  },
  "brand.yak": {
   "file": "glyphs/brand.yak.svg"
@@ -507,18 +461,6 @@
  "react.upside": {
   "file": "glyphs/react.upside.svg"
  },
- "item.couch": {
-  "file": "glyphs/item.couch.svg",
-  "size": 30
- },
- "item.foosball": {
-  "file": "glyphs/item.foosball.svg",
-  "size": 30
- },
- "item.ping_pong_table": {
-  "file": "glyphs/item.ping_pong_table.svg",
-  "size": 30
- },
  "battery.low": {
   "file": "glyphs/battery.low.svg",
   "size": 14
@@ -526,30 +468,6 @@
  "home": {
   "file": "glyphs/home.svg",
   "size": 14
- },
- "item.bookshelf": {
-  "file": "glyphs/item.bookshelf.svg",
-  "size": 30
- },
- "item.water_cooler": {
-  "file": "glyphs/item.water_cooler.svg",
-  "size": 30
- },
- "item.desk": {
-  "file": "glyphs/item.desk.svg",
-  "size": 30
- },
- "item.meeting_table": {
-  "file": "glyphs/item.meeting_table.svg",
-  "size": 30
- },
- "item.plant": {
-  "file": "glyphs/item.plant.svg",
-  "size": 30
- },
- "item.whiteboard": {
-  "file": "glyphs/item.whiteboard.svg",
-  "size": 30
  },
  "mic.off": {
   "file": "glyphs/mic.off.svg",

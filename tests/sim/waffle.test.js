@@ -1,13 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { incentivesSystem, GENRES, stageIncentive } from '../../src/sim/incentives.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
-import { game, addStaff, addDesks, pinPacing } from './helpers.js';
+import { game, addStaff, addDesks, pinPacing, dispatch, tick, makeCtx } from './helpers.js';
 
 // Music night's genre as a card; quietEvents' own pick is covered in pacing-rates.test.js.
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const run = (s) => { const c = makeCtx(s); incentivesSystem(c); return c.events; };
 
@@ -74,7 +72,6 @@ describe('the Waffle Party', () => {
     const p = addStaff(s, 'engineer', 'senior');
     const r = dispatch(s, { type: 'startProject', kind: 'new', category: s.market.unlockedCategories[0], angle: 'web', model: null, size: 'small', name: 'Shipit' });
     dispatch(s, { type: 'assign', staffId: p.id, assignment: { type: 'project', targetId: r.projectId } });
-    const { tick } = await import('../../src/sim/index.js');
     for (let i = 0; i < 200 && s.projects.some((j) => j.id === r.projectId); i++) { tick(s); s.pendingDecision = null; }
     expect(p.record.launches).toBe(1);
   });
@@ -82,7 +79,6 @@ describe('the Waffle Party', () => {
 
 describe('stageIncentive (dev and capture)', () => {
   it('stages music night or the Waffle Party on the next tick', async () => {
-    const { tick } = await import('../../src/sim/index.js');
     const s = program(10);
     s.policies = {};
     stageIncentive(s, 'music_night');
@@ -108,7 +104,6 @@ describe('capture findings', () => {
   });
 
   it('after a Waffle Party, staged or earned, the ladder waits a full round', async () => {
-    const { tick } = await import('../../src/sim/index.js');
     const s = program(13);
     s.policies = {};
     stageIncentive(s, 'waffle_party');
@@ -124,7 +119,6 @@ describe('capture findings', () => {
 
 describe('stageIncentive and vacations', () => {
   it('a staged Waffle Party lands on the next tick even if the winner was due a vacation', async () => {
-    const { tick } = await import('../../src/sim/index.js');
     const s = program(14);
     const top = s.staff.filter((p) => !p.founder).sort((a, b) => b.level - a.level)[0];
     top.hiredWeek = s.week - 100;
