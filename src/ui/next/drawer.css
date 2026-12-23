@@ -9,10 +9,36 @@
 .hitl.nxt > .panel-wrap > .panel > .panel-body { overflow-x: auto; }
 .hitl.nxt > .panel-wrap > .panel > .panel-tabs { flex-wrap: wrap; row-gap: 0.25em; }
 .hitl.nxt > .panel-wrap > .panel .charts { grid-template-columns: minmax(0, 1fr); }
-/* The staff table fits the drawer: smaller type and beads, and tighter cells. */
-.hitl.nxt > .panel-wrap > .panel .stafftable { font-size: 0.84em; }
-.hitl.nxt > .panel-wrap > .panel .stafftable th, .hitl.nxt > .panel-wrap > .panel .stafftable td { padding-inline: 0.25em; }
-.hitl.nxt > .panel-wrap > .panel .stafftable .nx-wire { --size-bead: 3.5px; }
+/* Each person in the drawer is a card of two or three lines, so no column is cut off. The headings stay
+   as the sort buttons. */
+.hitl.nxt > .panel-wrap > .panel .stafftable, .hitl.nxt > .panel-wrap > .panel .stafftable :is(thead, tbody) { display: block; }
+.hitl.nxt > .panel-wrap > .panel .stafftable thead tr { display: flex; flex-wrap: wrap; gap: 0.25em 0.1em; margin-block: 0.3em; }
+.hitl.nxt > .panel-wrap > .panel .stafftable th { display: block; }
+.hitl.nxt > .panel-wrap > .panel .stafftable tbody tr {
+  display: grid; grid-template-columns: repeat(3, minmax(0, auto)); justify-content: space-between; align-items: center; gap: 0.25em 0.6em;
+  grid-template-areas: "name name level" "role best pay" "mood mood know" "doing doing traits";
+  height: auto; margin-bottom: 0.35em; padding: 0.35em 0.6em; border: 0.13em solid var(--line); border-radius: 0.6em;
+}
+.hitl.nxt > .panel-wrap > .panel .stafftable td { display: block; padding: 0; border: 0; border-radius: 0; max-width: none; min-width: 0; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.nm { grid-area: name; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.rcol { grid-area: role; justify-self: start; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.lcol { grid-area: level; justify-self: end; white-space: nowrap; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.paycol { grid-area: pay; justify-self: end; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.paycol::after { content: "/wk"; font-weight: 400; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.bestcol { grid-area: best; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.mcol { grid-area: mood; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.kcol { grid-area: know; justify-self: end; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.mcol .row::before { content: attr(data-label); }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.kcol .row::before { content: "Know-how"; white-space: nowrap; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.acol { grid-area: doing; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.tr { display: block; grid-area: traits; justify-self: end; text-align: right; }
+.hitl.nxt > .panel-wrap > .panel .stafftable .gpick.assign { max-width: 100%; }
+
+/* A person's page fits the drawer: their card and figures side by side, the rest underneath. */
+@media (min-width: 481px) {
+  .hitl.nxt > .panel-wrap > .panel .detail { grid-template-columns: 13em minmax(0, 1fr); }
+  .hitl.nxt > .panel-wrap > .panel .detail .dright { grid-column: 1 / span 2; }
+}
 @keyframes nx-drawer-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 
 /* While it is open the menu moves clear of it, the chat folds, and no label in the office lies over it. */
@@ -31,6 +57,7 @@
   .hitl.nxt { --nx-drawer-w: min(570px, calc(100% - 16px)); }
   .hitl.nxt > .panel-wrap, .hitl.nxt > .modal-back.generic { bottom: 100px; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-office,
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-needs,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak { display: none; }
 }
 
@@ -56,6 +83,8 @@
   .hitl.nxt { --nx-drawer-w: min(480px, calc(100% - 372px)); --nx-edge: 6px; }
   .hitl.nxt > .panel-wrap, .hitl.nxt > .modal-back.generic { top: 6px; bottom: 6px; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-menu { left: 5px; right: auto; width: 354px; transform: none; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="phone"] .nx-top { right: auto; width: 354px; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-needs,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .inccard { display: none; }
 }

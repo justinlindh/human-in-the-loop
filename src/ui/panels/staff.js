@@ -155,6 +155,8 @@ export function staffPanel(ctx, arg) {
 
   function render() {
     const v = current();
+    // A new page starts at its top, wherever the last one was scrolled to.
+    if (v.el !== host.firstChild) { const body = host.closest('.panel-body'); if (body) body.scrollTop = 0; }
     host.replaceChildren(v.el);
     v.update(ctx.getState(), true);
   }
@@ -196,13 +198,13 @@ export function staffPanel(ctx, arg) {
           s.outage?.responderIds?.includes(p.id) ? h('span.pill.tiny.bad', { title: 'Responding to the outage; back to their work at the all-clear' }, icon('tray.outage', { size: 11 }), ' Responding') : null,
           squadOf(s, p.id) ? h('span.pill.tiny.squadpill', { title: 'Squad' }, icon('team', { size: 11 }), ` ${squadOf(s, p.id).name}`) : null,
           p.remote ? h('span.pill.tiny.remote', { title: 'Working from home this week' }, icon('home', { size: 11 }), ' Home') : null, pathBadge(p), grew, top, rec))),
-        h('td', null, roleChip(p.role)),
-        h('td', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
+        h('td.rcol', null, roleChip(p.role)),
+        h('td.lcol', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
         h('td.paycol.num', null, pay),
         h('td.bestcol', null, bestChip(p)),
-        h('td.mcol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', null, h('span.mico', null, icon(`mood.${p.mood}`, { size: 19 })), mWire.el, mVal, tired)),
+        h('td.mcol', { title: MOOD_INFO[p.mood]?.name, dataset: { label: showM ? 'Meaning' : 'Energy' } }, h('div.row', null, h('span.mico', null, icon(`mood.${p.mood}`, { size: 19 })), mWire.el, mVal, tired)),
         h('td.kcol', null, h('div.row', null, kWire.el, kVal)),
-        h('td', null, assignSelect(ctx, s, p)),
+        h('td.acol', null, assignSelect(ctx, s, p)),
         h('td.tr', null, ...traitChips(p.traits, s)));
       toggleClass(tr, 'sad', p.mood === 'burnout');
       body.append(tr);
