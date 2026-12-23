@@ -1,61 +1,37 @@
 import { expect, it } from 'vitest';
-import { gateWords, unmetGates } from './officeGate.js';
+import { gateRows } from './officeGate.js';
 import { OFFICE_STAGES } from '../data/office.js';
-import { officeGateReason } from '../sim/products.js';
 
 const floor = OFFICE_STAGES[1];
 const game = (o) => ({ week: 104, cash: 0, stats: { launches: 9 }, staff: new Array(9).fill({}), brand: 50, products: [{ id: 'a', mrr: 210000 }], ...o });
-const words = (s) => gateWords(s, floor, officeGateReason(s, floor));
+const row = (s, id, cost) => gateRows(s, floor, cost).find((r) => r.id === id);
 
-it('says what is met and what is left when savings would count later', () => {
-  expect(words(game({ cash: 709000 }))).toBe('Needs $250K MRR (you have $210K). Your $709K in the bank counts from 2021 · Q3 · Wk 32 (in 31 weeks).');
+it('lists every need, met or not, with where the company stands', () => {
+  const rows = gateRows(game({ week: 80, stats: { launches: 1 }, staff: [{}, {}], brand: 9, products: [], cash: 34500 }), floor, floor.upgradeCost);
+  expect(rows.map((r) => [r.id, r.met])).toEqual([['week', false], ['staff', false], ['launches', false], ['brand', false], ['mrr', false], ['cost', false]]);
+  expect(rows[0]).toMatchObject({ label: 'Opens 2021 · Q1', now: 'in 24 weeks' });
+  expect(rows[1]).toMatchObject({ label: '6 people', now: '2 of 6' });
+  expect(rows[2]).toMatchObject({ label: '2 launches', now: '1 of 2', meter: 0.5 });
+  expect(rows[3]).toMatchObject({ label: 'Brand 15', now: 'now 9' });
+  expect(rows[5].now).toBe('you have $34.5K');
 });
 
-it('names the week as the HUD does and counts weeks from the company clock', () => {
-  expect(words(game({ week: 123, cash: 709000 }))).toContain('counts from 2021 · Q3 · Wk 32 (in 12 weeks)');
-  expect(words(game({ week: 134, cash: 709000 }))).toContain('(in 1 week)');
+it('keeps revenue or savings as one row that either way ticks', () => {
+  expect(row(game(), 'mrr').ways.map((w) => w.label)).toEqual(['$250K MRR', '$450K in the bank']);
+  expect(row(game({ products: [{ id: 'a', mrr: 300000 }] }), 'mrr').met).toBe(true);
+  expect(row(game({ week: 135, cash: 450000 }), 'mrr').met).toBe(true);
 });
 
-it('inside the target quarter but before its week, the line names the week, not the quarter alone', () => {
-  // Company week 130 is 2021 · Q3 · Wk 27 on the HUD; the savings route opens at Wk 32.
-  expect(words(game({ week: 130, cash: 709000 }))).toContain('counts from 2021 · Q3 · Wk 32 (in 5 weeks)');
-});
-
-it('words the week gate by the HUD date and weeks left', () => {
-  expect(words(game({ week: 80 }))).toBe('Available from 2021 · Q1 · Wk 1 (in 24 weeks).');
-});
-
-it('lists both ways in when neither is met yet', () => {
-  expect(words(game({ cash: 300000 }))).toBe('Needs $250K MRR (you have $210K), or $450K in the bank from 2021 · Q3 · Wk 32 (you have $300K).');
-});
-
-it('after savings count, says how far each way is', () => {
-  expect(words(game({ week: 140, cash: 300000 }))).toBe('Needs $250K MRR (you have $210K), or $450K in the bank (you have $300K).');
+it('says how long until savings count, and not before then', () => {
+  const r = row(game({ week: 130, cash: 709000 }), 'mrr');
+  expect(r.met).toBe(false);
+  expect(r.ways[1].now).toBe('you have $709K, counts in 5 weeks');
 });
 
 it('words an era start by company week', () => {
-  expect(words(game({ cash: 709000, founding: { startEra: 'agents' } }))).toContain('counts from company week 135 (in 31 weeks)');
+  expect(row(game({ week: 80, founding: { startEra: 'agents' } }), 'week').label).toBe('Opens company week 104');
 });
 
-it('lists every unmet requirement at once, in the sim\'s words', () => {
-  const lines = unmetGates(game({ week: 80, stats: { launches: 0 }, staff: [{}, {}], brand: 5, products: [] }), floor);
-  expect(lines).toEqual([
-    'Available from 2021 · Q1 · Wk 1 (in 24 weeks).',
-    'Needs 2 launches',
-    'Needs 6 people',
-    'Needs brand 15',
-    'Needs $250K MRR (you have $0), or $450K in the bank from 2021 · Q3 · Wk 32 (you have $0).',
-  ]);
-});
-
-it('lists only what is still missing, and nothing for an open gate', () => {
-  expect(unmetGates(game({ staff: [{}, {}], products: [{ id: 'a', mrr: 300000 }] }), floor)).toEqual(['Needs 6 people']);
-  expect(unmetGates(game({ products: [{ id: 'a', mrr: 300000 }] }), floor)).toEqual([]);
-});
-
-it('leaves open gates and every other reason as the sim worded them', () => {
-  expect(words(game({ products: [{ id: 'a', mrr: 300000 }] }))).toBeNull();
-  const few = game({ staff: [] });
-  expect(words(few)).toBe(officeGateReason(few, floor));
-  expect(gateWords(few, floor, null)).toBeNull();
+it('has no cost row without a price', () => {
+  expect(row(game(), 'cost')).toBeUndefined();
 });

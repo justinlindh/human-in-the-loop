@@ -1,4 +1,3 @@
-import { setTip } from '../tooltip.js';
 import { h, setText, fmtMoney, toggleClass } from '../dom.js';
 import { OFFICE_STAGES } from '../content.js';
 import { ITEMS } from '../../data/items.js';
@@ -11,7 +10,9 @@ import { weeklyCosts } from '../../sim/economy.js';
 import { call, SIMX } from '../simapi.js';
 import { touchUI } from '../media.js';
 import { hasBoombox, radioCard } from '../radio.js';
-import { gateWords, unmetGates } from '../officeGate.js';
+import { gateRows } from '../officeGate.js';
+import { createChecklist } from '../next/checklist.js';
+import { B } from '../content.js';
 
 const EFFECT_LABEL = {
   batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
@@ -79,20 +80,17 @@ function legacyOfficePanel(ctx) {
       // Office stage card
       let upgrade;
       if (next) {
-        const btn = h('button.btn.go', { onclick: () => { if (ctx.act({ type: 'upgradeOffice' }).ok) ctx.sfx('confirm'); } },
-          icon('office'), ` Move to ${next.name} · ${fmtMoney(next.upgradeCost)}`);
-        const why = h('span.why.small');
-        bind((st) => { const r = moveBlocker(st, next); btn.disabled = !!r; setText(why, r); setTip(btn, r); });
+        const move = moveCard(ctx, bind, {
+          stage: next, cost: next.upgradeCost, title: `To move to the ${next.name}`, label: `Move · ${fmtMoney(next.upgradeCost)}`,
+          gets: `${next.capacity} seats, ${next.itemSlots ?? '?'} slots, ${fmtMoney(next.rent)}/wk rent.`,
+        });
         upgrade = h('div.card.stagecard', null,
           h('div', null, h('div.small.muted', { text: 'Your office' }), h('h2.oname', { text: stage.name })),
           h('div.row.wrap', null,
             h('span', { class: s.staff.length >= stage.capacity ? 'pill bad' : 'pill' }, icon('seat', { size: 12 }), ` ${s.staff.length}/${stage.capacity} seats`),
             h('span.pill', null, icon('rent', { size: 12 }), ` ${fmtMoney(stage.rent)}/wk rent`),
             h('span', { class: used >= slots ? 'pill warn' : 'pill' }, icon('slot', { size: 12 }), ` ${used}/${slots} item slots`)),
-          h('span.spacer'),
-          h('div.col.right', null,
-            h('div.small.muted', { text: `${next.name}: ${next.capacity} seats, ${next.itemSlots ?? '?'} slots, ${fmtMoney(next.rent)}/wk rent` }),
-            btn, why));
+          h('span.spacer'), move);
       } else {
         upgrade = h('div.card.stagecard', null,
           h('div', null, h('div.small.muted', { text: 'Your office' }), h('h2.oname', { text: stage.name })),
@@ -145,11 +143,21 @@ function legacyOfficePanel(ctx) {
   return { el: view.el, update: (s, f) => view.update(s, f) };
 }
 
-// Everything blocking the move to the next office, one requirement per line (the stage gate's, then cash), or ''.
-function moveBlocker(s, next) {
-  const lines = unmetGates(s, next);
-  if (s.cash < next.upgradeCost) lines.push('Not enough cash');
-  return lines.join('\n');
+// The move to the next office, or the next expansion: what it needs, what you get, and the button, which
+// only turns yellow once every need is met.
+function moveCard(ctx, bind, { stage, cost, title, gets, label }) {
+  const list = createChecklist(title);
+  const text = h('span');
+  const btn = h('button.btn', { onclick: () => { if (ctx.act({ type: 'upgradeOffice' }).ok) ctx.sfx('confirm'); } }, icon('office'), ' ', text);
+  bind((st) => {
+    const rows = gateRows(st, stage, cost);
+    const done = rows.filter((r) => r.met).length;
+    list.set(rows);
+    btn.disabled = done < rows.length;
+    toggleClass(btn, 'go', done === rows.length);
+    setText(text, done < rows.length ? `${done} of ${rows.length} done` : label);
+  });
+  return h('div.movecard', null, list.el, h('div.small.muted.movegets', { text: gets }), btn);
 }
 
 const MAX_EXPANSION = 3;
@@ -213,12 +221,12 @@ function buildPalette(ctx, arg) {
         s.workPolicy ? h('span.pill.policy', null, icon('home', { size: 12 }), ` ${WORK_POLICY[s.workPolicy]?.name ?? s.workPolicy}`) : null);
       let right;
       if (next) {
-        const btn = h('button.btn.go', { onclick: () => { if (ctx.act({ type: 'upgradeOffice' }).ok) ctx.sfx('confirm'); } },
-          icon('office'), ` Move to ${next.name} · ${fmtMoney(next.upgradeCost)}`);
-        const why = h('span.why.small');
-        bind((st) => { const r = moveBlocker(st, next); btn.disabled = !!r; setText(why, r); setTip(btn, r); });
-        right = h('div.col.right', null,
-          h('div.small.muted', { text: `${next.name}: more floor, ${fmtMoney(rentOf({ ...s, officeStage: stageIx + 1, office: s.office ? { ...s.office, stage: stageIx + 1 } : s.office }, next))}/wk rent. Your furniture comes along.` }), btn, why);
+        const rent = rentOf({ ...s, officeStage: stageIx + 1, office: s.office ? { ...s.office, stage: stageIx + 1 } : s.office }, next);
+        const desksAt = stageIx + 1 === 2 ? `up to ${B.hqDeskCap} desks, ` : '';
+        right = moveCard(ctx, bind, {
+          stage: next, cost: next.upgradeCost, title: `To move to the ${next.name}`, label: `Move · ${fmtMoney(next.upgradeCost)}`,
+          gets: `More floor, ${desksAt}${fmtMoney(rent)}/wk rent. Your furniture comes along.`,
+        });
       } else if (Number.isFinite(s.office?.expansion)) {
         // At the HQ: expansion steps raise the desk cap. The next step comes from the sim, else the stage data.
         const step = s.office.expansion;
@@ -228,17 +236,12 @@ function buildPalette(ctx, arg) {
         if (step >= maxSteps || (SIMX.nextExpansion && !nextStep)) right = h('span.small.muted', { text: 'The biggest office in town, fully expanded.' });
         else {
           const cost = nextStep?.upgradeCost ?? call('expansionCost', s);
-          const btn = h('button.btn.go', { onclick: () => { if (ctx.act({ type: 'upgradeOffice' }).ok) ctx.sfx('confirm'); } },
-            icon('office'), ` ${nextStep?.name ? `Build the ${nextStep.name}` : 'Expand the HQ'}${Number.isFinite(cost) ? ` · ${fmtMoney(cost)}` : ''}`);
-          const why = h('span.why.small');
-          bind((st) => {
-            const lines = nextStep ? unmetGates(st, nextStep) : [gateWords(st, stage, call('officeGateReason', st, stageIx))].filter(Boolean);
-            if (Number.isFinite(cost) && st.cash < cost) lines.push('Not enough cash');
-            const r = lines.join('\n');
-            btn.disabled = !!r; setText(why, r ?? ''); setTip(btn, r ?? '');
+          const name = nextStep?.name ? `the ${nextStep.name}` : 'the HQ expansion';
+          right = moveCard(ctx, bind, {
+            stage: nextStep, cost, title: `To build ${name} (step ${step + 1} of ${maxSteps})`,
+            label: `Build${Number.isFinite(cost) ? ` · ${fmtMoney(cost)}` : ''}`,
+            gets: `Room for ${EXPANSION_DESKS} more desks${Number.isFinite(nextStep?.rent) ? `, ${fmtMoney(nextStep.rent)}/wk more rent` : ''}.`,
           });
-          right = h('div.col.right', null,
-            h('div.small.muted', { text: `Step ${step + 1} of ${maxSteps}: room for ${EXPANSION_DESKS} more desks${Number.isFinite(nextStep?.rent) ? `, ${fmtMoney(nextStep.rent)}/wk more rent` : ''}.` }), btn, why);
         }
       } else right = h('span.small.muted', { text: 'The biggest office in town.' });
       const policyTip = s.workPolicy && WORK_POLICY[s.workPolicy]?.tip ? h('div.small.muted.policytip', { text: WORK_POLICY[s.workPolicy].tip }) : null;

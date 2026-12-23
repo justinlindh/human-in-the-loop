@@ -1,0 +1,49 @@
+// A locked thing's needs as a checklist: a box per need, where the company stands, and a bead wire for
+// what is counted. A need with more than one way in lists its ways and ticks when any is met.
+import { h, setText, toggleClass } from '../dom.js';
+import { icon } from '../icons.js';
+import { createWire } from './beads.js';
+
+function lineEl() {
+  const label = h('span.nx-need-label');
+  const now = h('span.nx-need-now');
+  return { el: h('div.nx-need-line', null, label, now), label, now };
+}
+
+function needEl(row) {
+  const box = h('span.nx-need-box', { 'aria-hidden': 'true' }, icon('check', { size: 12 }));
+  const lines = (row.ways ?? [row]).map(lineEl);
+  const wire = row.meter === undefined ? null : createWire('need');
+  if (wire) lines[0].el.insertBefore(wire.el, lines[0].now);
+  const el = h('li.nx-need', null, box, h('div.nx-need-body', null,
+    ...lines.flatMap((l, i) => (i ? [h('span.nx-need-or', { text: 'or' }), l.el] : [l.el]))));
+  return {
+    el,
+    set(next) {
+      toggleClass(el, 'nx-met', next.met);
+      el.setAttribute('aria-label', `${next.met ? 'Done' : 'Still needed'}: ${(next.ways ?? [next]).map((w) => `${w.label}, ${w.now}`).join(', or ')}`);
+      (next.ways ?? [next]).forEach((w, i) => { setText(lines[i].label, w.label); setText(lines[i].now, w.now); });
+      // Silent and without travel: the meters that knock are the ones in the top bar.
+      wire?.set(next.meter * 100, { jump: true });
+    },
+  };
+}
+
+// rows: [{ id, label, now, met, meter?: 0..1, ways?: [{ label, now }] }]
+export function createChecklist(title) {
+  const list = h('ul.nx-needs');
+  const el = h('div.nx-checklist', null, h('b.nx-needs-title', { text: title }), list);
+  let ids = '', items = [];
+  return {
+    el,
+    set(rows) {
+      const next = rows.map((r) => r.id).join();
+      if (next !== ids) {
+        ids = next;
+        items = rows.map(needEl);
+        list.replaceChildren(...items.map((i) => i.el));
+      }
+      rows.forEach((r, i) => items[i].set(r));
+    },
+  };
+}

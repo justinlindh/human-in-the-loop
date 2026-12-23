@@ -1,57 +1,45 @@
-// The Office panel's wording for a move that is not open yet. The sim's gate (officeGateReason) decides
-// whether it is blocked; this only rewrites its date and revenue-or-savings reasons so they say what is
-// already met, when the rest opens and how far off that is. Every other reason passes through as the sim
-// worded it.
+// What a move or an expansion needs, as checklist rows. Whether each need is met is the sim's own answer
+// (officeGateReason, asked about one need at a time); this only says where the company stands.
 import { fmtMoney } from './dom.js';
 import { calendarDate } from '../sim/util.js';
-import { totalMrr, officeGateReason } from '../sim/products.js';
+import { totalMrr, liveProducts, officeGateReason } from '../sim/products.js';
 
-const mrrOf = totalMrr;
-const REVENUE_OR_SAVINGS = /^Needs \$[\d,]+ MRR, or \$[\d,]+ in the bank from /;
-const FROM_DATE = /^Available from /;
-
-// The date in the HUD's own form ("2021 · Q3 · Wk 32"), or "company week 135" for an era start, and how many
-// weeks away it is. The week is named so a quarter that has already begun does not read as now.
+// The date in the HUD's own form, or "company week 135" for an era start, and how many weeks away it is.
+// The weeks are counted so a quarter that has already begun does not read as now.
 function whenOf(s, week) {
   const left = Math.max(0, week - s.week);
   const d = calendarDate(s, week);
-  return { label: s.founding?.startEra ? `company week ${week}` : `${d.year} · Q${d.quarter} · Wk ${d.week}`, weeks: `${left} week${left === 1 ? '' : 's'}` };
+  return { label: s.founding?.startEra ? `company week ${week}` : `${d.year} · Q${d.quarter}`, weeks: `${left} week${left === 1 ? '' : 's'}` };
 }
 
-// Each requirement of a stage's gate on its own; the revenue-or-savings keys are one requirement.
-const GATE_PARTS = [['week'], ['launches'], ['liveProducts'], ['staff'], ['brand'], ['mrr', 'orCash', 'orCashWeek']];
+const counted = (id, label, have, need, met) => ({
+  id, met, meter: Math.min(1, have / need), label: `${need} ${label}`, now: `${Math.floor(have)} of ${need}`,
+});
 
-// Every requirement the company does not meet yet, one line each, worded as gateWords words them. The sim's
-// gate reports only its first; asking it about one requirement at a time gets them all in its own words.
-export function unmetGates(s, stage) {
+// stage: the stage or expansion step being gated. cost: what the move itself takes, listed last.
+export function gateRows(s, stage, cost) {
   const g = stage?.gate ?? {};
-  const out = [];
-  for (const keys of GATE_PARTS) {
-    if (!g[keys[0]]) continue;
-    const part = { gate: Object.fromEntries(keys.filter((k) => g[k] != null).map((k) => [k, g[k]])) };
-    const reason = officeGateReason(s, part);
-    if (reason) out.push(gateWords(s, part, reason));
-  }
-  return out;
-}
-
-// stage: the stage or expansion step being gated; reason: the sim's reason for it.
-export function gateWords(s, stage, reason) {
-  const g = stage?.gate;
-  if (!reason || !g) return reason;
-  if (g.week && FROM_DATE.test(reason)) {
+  const met = (...keys) => !officeGateReason(s, { gate: Object.fromEntries(keys.filter((k) => g[k] != null).map((k) => [k, g[k]])) });
+  const rows = [];
+  if (g.week) {
     const w = whenOf(s, g.week);
-    return `Available from ${w.label} (in ${w.weeks}).`;
+    const ok = met('week');
+    rows.push({ id: 'week', met: ok, label: `Opens ${w.label}`, now: ok ? 'open' : `in ${w.weeks}` });
   }
-  if (!g.mrr || !g.orCash || !REVENUE_OR_SAVINGS.test(reason)) return reason;
-  const openWeek = g.orCashWeek ?? 0;
-  const mrr = `Needs ${fmtMoney(g.mrr)} MRR (you have ${fmtMoney(mrrOf(s))})`;
-  const bank = `${fmtMoney(g.orCash)} in the bank`;
-  if (s.week < openWeek) {
-    const w = whenOf(s, openWeek);
-    return s.cash >= g.orCash
-      ? `${mrr}. Your ${fmtMoney(s.cash)} in the bank counts from ${w.label} (in ${w.weeks}).`
-      : `${mrr}, or ${bank} from ${w.label} (you have ${fmtMoney(s.cash)}).`;
+  if (g.staff) rows.push(counted('staff', 'people', s.staff.length, g.staff, met('staff')));
+  if (g.launches) rows.push(counted('launches', 'launches', s.stats.launches, g.launches, met('launches')));
+  if (g.liveProducts) rows.push(counted('liveProducts', 'live products', liveProducts(s).length, g.liveProducts, met('liveProducts')));
+  if (g.brand) rows.push({ id: 'brand', met: met('brand'), meter: Math.min(1, s.brand / g.brand), label: `Brand ${g.brand}`, now: `now ${Math.floor(s.brand)}` });
+  if (g.mrr) {
+    const revenue = { label: `${fmtMoney(g.mrr)} MRR`, now: `you have ${fmtMoney(totalMrr(s))}` };
+    const ok = met('mrr', 'orCash', 'orCashWeek');
+    if (!g.orCash) rows.push({ id: 'mrr', met: ok, meter: Math.min(1, totalMrr(s) / g.mrr), ...revenue });
+    else {
+      const openWeek = g.orCashWeek ?? 0;
+      const later = s.week < openWeek ? `, counts in ${whenOf(s, openWeek).weeks}` : '';
+      rows.push({ id: 'mrr', met: ok, ways: [revenue, { label: `${fmtMoney(g.orCash)} in the bank`, now: `you have ${fmtMoney(s.cash)}${later}` }] });
+    }
   }
-  return `${mrr}, or ${bank} (you have ${fmtMoney(s.cash)}).`;
+  if (Number.isFinite(cost)) rows.push({ id: 'cost', met: s.cash >= cost, label: `${fmtMoney(cost)} to pay for it`, now: `you have ${fmtMoney(s.cash)}` });
+  return rows;
 }
