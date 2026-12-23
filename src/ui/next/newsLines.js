@@ -30,6 +30,7 @@ export function createNewsLines(list) {
       now.left -= ms;
       if (now.left > 0) return;
       kept.shift();
+      now.el.classList.add('nx-read');
       plain = [...plain, now.el].slice(-PLACES);
       draw();
     },
