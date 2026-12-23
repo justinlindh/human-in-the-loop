@@ -39,6 +39,7 @@
 ## People
 
 - The People menu opens on the team by what they do. Whoever is idle comes first, with up to three jobs they could take and what each would change (and what would suffer), "Something else" and "Leave it"; then the worn out, each project, maintenance ("nobody on it", or how many more people it needs), support and checking with the share covered when it is under all of it, and the other jobs, one energy bar each, with burnt out, coasting and a waiting career path as tags. The full table is behind "Compare", not on a phone.
+- A person's page: how rested they are (Energy) and, when the game can tell, about how many weeks until they burn out. Someone worn out or heading that way gets up to three things that would help, each with what it changes, what waits meanwhile, its price and its time away, none marked as best. Under their four skills, "Growth" holds level, pay, path, mood, traits and record, "Other work" holds every job, mentoring, training and leave, with "See as" and "Let go" beside them; the first press of "Let go" says their know-how goes too.
 
 ## Unchecked agents
 
@@ -46,11 +47,14 @@
 
 ## Product page
 
+- While a copied product feels old, its card (Company, Reports, Products) says in place of the "Copied by incumbent" tag that the biggest rival in its category copied it, what that cost and that an update wins some back. Once it feels new again, the tag is back and the advice is gone.
+
 - A failing product's row says "See why" and opens the product's own page: its customers, how many it is losing or gaining a week, and how often it is broken, who could help with maintenance or support (in name order, each with what sending them costs, such as a project shipping later), then what is costing it, biggest first, with the fix beside each and what it costs ("costs up to $13K a month", or the sales an empty shelf missed this week); under two or more amounts a line says they overlap and do not add up. The page is also behind "What is costing it" on a product in Reports, and stays current while the game runs. While the product is out, its page leads with a red strip (what is wrong and why, how long, when it is due back, the cash, brand and customers it has cost, and how often it breaks once it is back), then who is on it, with the project or maintenance that waits for them (other jobs carry on), and under them the button that calls consultants, with its price; when nobody here can fix it, that button is what leads. The other causes follow, with help for maintenance or support behind "Choose who" on the cause's row. The outage's row on the needs list and the button on the incident card lead there; the page never opens by itself.
 
 ## The new product sentence
 
 - A new product is one sentence, "Build a small Email app made Summarizer on Claudius with Priya and Ada and call it Inboxpal", filled in from what the company knows (a pair it has not tried says it is new); each word is a button that shows its other choices underneath, and by "Start building" stay the cost, the weeks it will take with that team, the cash left, who leaves which other work and how much later that ships, and any rules, compliance or oversight the choice brings. With nobody picked it says "with who?" on a yellow button, or "with agents" or "with automation" where those can build it alone.
+- While the sentence is up, a loop in the office goes round each person picked for it.
 
 ## Hiring for a cause nobody can help with
 
