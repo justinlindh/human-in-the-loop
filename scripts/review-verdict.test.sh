@@ -12,6 +12,7 @@ echo "${GH_TOKEN:-none}" >>"$T/tokens"
 case "$1 $2" in
   "pr view") echo abc1234def5678 ;;
   "pr review") echo posted >>"$T/posted" ;;
+  "api repos/{owner}/{repo}/compare/"*) sha="${2#*main...}"; cat "$T/own-${sha:0:7}" ;;
   "api repos/{owner}/{repo}/pulls/9/reviews?per_page=100") cat "$T/reviews" 2>/dev/null || echo '[]' ;;
   "api repos/{owner}/{repo}/pulls/9/reviews") echo https://example.test/review/1 ;;
   *) : ;;
@@ -61,7 +62,7 @@ HERE="$tmp/scripts"
 bot='loop-reviewer-x[bot]'
 echo "[$(rev "$bot" 'changes requested' abc1234)]" >"$tmp/reviews"
 verdict pass
-[ $rc -eq 1 ] && [ ! -s "$tmp/posted" ] && [[ "$out" == *"has changes requested by $bot"*"One line in pr-status.sh."*"--over-changes"* ]] || fail "a pass over requested changes is refused and shows them (rc $rc: $out)"
+[ $rc -eq 1 ] && [ ! -s "$tmp/posted" ] && [[ "$out" == *"has changes requested (on abc1234) by $bot"*"One line in pr-status.sh."*"--over-changes"* ]] || fail "a pass over requested changes is refused and shows them (rc $rc: $out)"
 verdict pass --over-changes
 [ $rc -eq 0 ] && [ -s "$tmp/posted" ] || fail "--over-changes posts the pass (rc $rc: $out)"
 verdict changes
@@ -70,8 +71,15 @@ echo "[$(rev "$bot" 'changes requested' abc1234),$(rev justinlindh pass abc1234)
 verdict pass
 [ $rc -eq 0 ] || fail "only the newest verdict counts (rc $rc: $out)"
 echo "[$(rev "$bot" 'changes requested' 0000000)]" >"$tmp/reviews"
+echo aaa >"$tmp/own-0000000"; printf 'bbb\naaa\n' >"$tmp/own-abc1234"
 verdict pass
-[ $rc -eq 0 ] || fail "changes asked on an earlier head do not block (rc $rc: $out)"
+[ $rc -eq 0 ] || fail "a commit since the request lets a pass post (rc $rc: $out)"
+echo aaa >"$tmp/own-abc1234"
+verdict pass
+[ $rc -eq 1 ] && [[ "$out" == *"changes requested (on 0000000)"* ]] || fail "a head that only merged main is refused (rc $rc: $out)"
+rm "$tmp/own-0000000"
+verdict pass
+[ $rc -eq 2 ] && [ ! -s "$tmp/posted" ] || fail "heads that cannot be compared refuse the pass (rc $rc: $out)"
 echo "[$(rev stranger 'changes requested' abc1234)]" >"$tmp/reviews"
 verdict pass
 [ $rc -eq 0 ] || fail "a review from outside the team does not block (rc $rc: $out)"

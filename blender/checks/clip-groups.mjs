@@ -19,6 +19,7 @@ export const GROUPS = {
   garage: ['pairs:garage'],
   celebrations: ['moment:growth', 'moment:company_party', 'moment:deal', 'moment:click', 'moment:ai_interview', 'moment:game', 'moment:farewell', 'moment:fired'],
   respond: ['moment:respond:rack', 'moment:respond:desk'],
+  training: ['moment:training:'],
   launch: ['moment:launch:'],
   ...Object.fromEntries(LAUNCH_ERAS.map(([id]) => [`launch-${id}`, [`${id}:moment:launch:`]])),
   control: ['control:head-through-slab'],

@@ -35,14 +35,21 @@ case "\$1" in
   # arrive: a teammate message reaches the lane (and is read at once, so its inbox stays empty) while the wait
   # for an idle pane goes on: it shows only in the transcript.
   capture-pane) [ -f "$tmp/arrive" ] && { printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":"<teammate-message teammate_id=\\\\"team-lead\\\\">new ask"}}\n' "\$(date -u +%FT%T.%3NZ)" >>"$tmp/t1.jsonl"; rm -f "$tmp/arrive"; }
-    if [ -f "$tmp/zoom" ]; then printf '%s\n' '────' "❯ \$(cat "$tmp/inbox-text" 2>/dev/null)" '────'
+    if [ -f "$tmp/zoom" ]; then
+      text="\$(cat "$tmp/inbox-text" 2>/dev/null)"
+      # wrap: a narrow pane shows the text on two rows.
+      if [ -f "$tmp/wrap" ] && [ -n "\$text" ]; then printf '%s\n' '────' "❯ \${text:0:4}" "  \${text:4}" '────'
+      else printf '%s\n' '────' "❯ \$text" '────'; fi
     else { [ -f "$tmp/busy" ] && echo "esc to interrupt"; echo "status @\${PANE_NAME:-lane}"; true; }; fi ;;
   display) [ -f "$tmp/zoom" ] && echo 1 || echo 0 ;;
   resize-pane) if [ -f "$tmp/zoom" ]; then rm -f "$tmp/zoom"; else : >"$tmp/zoom"; fi ;;
   # The input box is the file inbox-text (seen while zoomed); Enter sends it: exactly /compact compacts.
   send-keys) echo "\$*" >>"$tmp/keys"
     case "\$4" in
-      -l) printf '%s' "\$5" >>"$tmp/inbox-text" ;;
+      -l) printf '%s' "\$5" >>"$tmp/inbox-text"
+        # interrupt: a message reaches the lead while the text is being typed.
+        [ -f "$tmp/interrupt" ] && echo '[{"from":"x","read":false}]' >"$tmp/leadteams/session-l/inboxes/team-lead.json" ;;
+      BSpace) t="\$(cat "$tmp/inbox-text")"; printf '%s' "\${t%?}" >"$tmp/inbox-text" ;;
       C-u) : >"$tmp/inbox-text" ;;
       Enter) [ "\$(cat "$tmp/inbox-text" 2>/dev/null)" = /compact ] && { [ -f "$tmp/noconfirm" ] || echo '{"type":"system","subtype":"compact_boundary"}' >>"$tmp/t1.jsonl"; }; : >"$tmp/inbox-text" ;;
     esac; true ;;
@@ -94,8 +101,6 @@ echo "[$(pr_row integ/topic changes)]" >"$tmp/prs.json"
 ac integrator --check; [ $rc -eq 3 ] || fail "the integrator's PRs are integ/: $rc $(cat "$tmp/out")"
 echo "[$(pr_row tools/topic changes)]" >"$tmp/prs.json"
 ac tools2 --check; [ $rc -eq 3 ] || fail "tools2's PRs are on tools/ branches: $rc $(cat "$tmp/out")"
-echo "[$(pr_row lead/topic changes)]" >"$tmp/prs.json"
-ac team-lead --check; [ $rc -eq 3 ] || fail "team-lead's PRs are on lead/ branches: $rc $(cat "$tmp/out")"
 ac lane --check; [ $rc -eq 0 ] || fail "another lane's verdict does not hold this one: $rc $(cat "$tmp/out")"
 # The gate fails closed: a gh that cannot answer holds the lane.
 printf '#!/usr/bin/env bash\nexit 1\n' >"$tmp/bin/gh.fail"; chmod +x "$tmp/bin/gh.fail"; cp "$tmp/bin/gh" "$tmp/bin/gh.ok"; cp "$tmp/bin/gh.fail" "$tmp/bin/gh"
@@ -151,6 +156,46 @@ echo '[]' >"$teams/session-a/inboxes/lane.json"
 echo "[$(pr_row lane/topic changes)]" >"$tmp/prs.json"
 ac lane --recheck 2999-01-01T00:00:00.000Z; [ $rc -eq 3 ] && grep -q 'changes requested' "$tmp/out" || fail "--recheck runs the PR gate again: $rc $(cat "$tmp/out")"
 echo '[]' >"$tmp/prs.json"
+
+# The lead (lead-compact.sh): found by its process, compacted only when nobody is using the session.
+root="$(dirname "$(git -C "$HERE" rev-parse --path-format=absolute --git-common-dir)")"
+lteam="$tmp/leadteams/session-l"; mkdir -p "$lteam/inboxes" "$tmp/sessions"
+jq -n --arg root "$root" '{members: [{name: "team-lead", cwd: $root}], leadProcess: {pid: 4242}}' >"$lteam/config.json"
+echo '{"sessionId":"t1","tmux":"0:@0.%1"}' >"$tmp/sessions/4242.json"
+rec() { # <type> <context tokens> <stop reason> <seconds ago>
+  jq -nc --arg t "$1" --argjson c "$2" --arg s "$3" --arg at "$(date -u -d "@$(($(date +%s) - $4))" +%FT%T.000Z)" '{type: $t, timestamp: $at, message: {stop_reason: $s, usage: {input_tokens: 0, cache_read_input_tokens: $c}, content: []}}' >"$tmp/t1.jsonl"
+}
+ready() { rec assistant 700000 end_turn 120; echo h >"$mem/handoffs/team-lead.md"; echo '[{"from":"x","read":true}]' >"$lteam/inboxes/team-lead.json"; rm -f "$tmp/busy" "$tmp/zoom" "$tmp/inbox-text"; : >"$tmp/keys"; }
+lead() { HITL_SESSIONS_DIR="$tmp/sessions" bash "$HERE/hitl-autocompact.sh" --memory "$mem" --teams "$tmp/leadteams" team-lead "$@" >"$tmp/out" 2>&1; rc=$?; }
+ready; lead --check
+[ $rc -eq 0 ] && grep -qx 'would compact team-lead' "$tmp/out" && ! grep -q HOLD "$tmp/out" && ! grep -q -- ' -l ' "$tmp/keys" || fail "the lead check passes and types nothing: $rc $(cat "$tmp/out")"
+held_by() { # <what> <reason pattern>: a real run is held for that reason and types nothing
+  lead; [ $rc -eq 3 ] && grep -q "^held: $2" "$tmp/out" && ! grep -qE -- ' -l |Enter' "$tmp/keys" || fail "the lead is held by $1: $rc $(cat "$tmp/out") keys: $(cat "$tmp/keys")"
+}
+ready; rec assistant 500000 end_turn 120; held_by "a small context" 'the context is 500k'
+ready; rec assistant 700000 tool_use 120; held_by "a tool call still out" 'a turn is open'
+ready; rec user 700000 '' 120; held_by "a prompt not yet answered" 'a turn is open'
+ready; rec assistant 700000 end_turn 10; held_by "a turn that just ended" 'a turn is open or ended under 60'
+ready; echo '[{"from":"x","read":false}]' >"$lteam/inboxes/team-lead.json"; held_by "an unread message" 'the lead has unread messages'
+ready; touch -d '40 minutes ago' "$mem/handoffs/team-lead.md"; held_by "an old handoff" 'handoffs/team-lead.md has not changed'
+ready; rm "$mem/handoffs/team-lead.md"; held_by "no handoff" 'handoffs/team-lead.md has not changed'
+ready; touch "$tmp/busy"; held_by "a spinner" 'the pane shows the lead working'
+ready; printf 'half a thought' >"$tmp/inbox-text"; held_by "text in the input line" 'the input line has text'
+grep -q C-u "$tmp/keys" && fail "the lead's input line is never cleared"
+[ "$(cat "$tmp/inbox-text")" = 'half a thought' ] || fail "the owner's text is left as it was: $(cat "$tmp/inbox-text")"
+ready; lead
+[ $rc -eq 0 ] && grep -q '^compacted team-lead (context before: 700000 tokens)' "$tmp/out" && [ "$(grep -c -- ' -l ' "$tmp/keys")" = 1 ] && grep -q -- ' -l /compact$' "$tmp/keys" && ! grep -q C-u "$tmp/keys" \
+  && grep -qP '^\S+\tteam-lead\tcompact\tpre=700000' "$mem/reset-trial.log" || fail "the lead is compacted and nothing but /compact is typed: $rc $(cat "$tmp/out") $(cat "$tmp/keys")"
+ready; touch "$tmp/wrap" "$tmp/interrupt"; lead
+[ $rc -eq 3 ] && grep -q 'changed while /compact was typed' "$tmp/out" && ! grep -q Enter "$tmp/keys" && [ -z "$(cat "$tmp/inbox-text")" ] \
+  || fail "a wrapped /compact that may not be sent is taken back: $rc $(cat "$tmp/out") left: $(cat "$tmp/inbox-text")"
+rm -f "$tmp/wrap" "$tmp/interrupt"
+ready; echo 'not json' >"$lteam/inboxes/team-lead.json"; held_by "an inbox it cannot read" "the lead's inbox can't be read"
+ready; : >"$lteam/inboxes/team-lead.json"; held_by "an empty inbox file" "the lead's inbox can't be read"
+ready; rm "$lteam/inboxes/team-lead.json"; lead --check; [ $rc -eq 0 ] || fail "no inbox file is no message: $rc $(cat "$tmp/out")"
+ready; touch "$tmp/noconfirm"; HITL_LEAD_CONFIRM=1 lead; [ $rc -eq 1 ] && grep -q 'no compaction was recorded' "$tmp/out" || fail "an unrecorded compaction is an error: $rc $(cat "$tmp/out")"
+rm -f "$tmp/noconfirm"
+lead --bogus; [ $rc -eq 2 ] || fail "an unknown option for the lead exits 2: $rc"
 
 # Paths come from the environment, with no machine path in the scripts.
 cfg="$tmp/cfg"; mkdir -p "$cfg"

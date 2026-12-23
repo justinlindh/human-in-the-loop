@@ -1997,6 +1997,115 @@ export function setupFired(R, S, { near = 4, maxFrames = 600, reason = 'fired' }
   return pick;
 }
 
+// Someone off on a course, and back from it two weeks later (training.js).
+const TRAINED = { program: 'course', focus: null, first: true, stats: [{ key: 'reliability', from: 47, to: 49 }, { key: 'features', from: 65, to: 71 }], level: null, promoted: null, salary: null, legend: false, breakthrough: null, idea: null };
+export function sendTraining(R, S, id) {
+  const p = S.staff.find((x) => x.id === id);
+  p.training = { program: 'course', startWeek: S.week, landsWeek: S.week + 2, focus: null };
+  p.mood = 'away';
+}
+export function landTraining(R, S, id, detail = {}) {
+  const p = S.staff.find((x) => x.id === id);
+  S.week += 2;
+  p.training = null;
+  p.mood = 'ok';
+  R.handleEvents([{ type: 'trainingLanded', staffId: id, ...TRAINED, ...detail }], S);
+}
+
+// Someone settled at a desk comes back from a course, for the staging probe: with the camera moving in
+// (`full`), or small, beside them. Returns their id, or null when they never got out of the door.
+export function setupTraining(R, S, { full = false, maxFrames = 1200 } = {}) {
+  const p = S.staff.find((x) => !x.founder && R.isSeated(x.id));
+  if (!p) return null;
+  sendTraining(R, S, p.id);
+  let f = 0;
+  while (f++ < maxFrames && !R.walkOf(p.id)?.hidden) window.__advance(1);
+  if (f > maxFrames) return null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: false, swoops: full } }));
+  landTraining(R, S, p.id);
+  return p.id;
+}
+
+// Training as a moment, from four people's desks, with the view turned between them: the wave, the way
+// in, and the scene with the camera in close or the small one, in turn. Nobody in it, nor the bag set
+// down beside them, stands in furniture; the three of them stay clear of each other and of the bag;
+// and the camera sees all three of them.
+export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  R.perks.hold = true;
+  const goers = S.staff.filter((p) => !p.founder && R.isSeated(p.id)).slice(0, 4);
+  for (const [n, p] of goers.entries()) {
+    const full = n % 2 === 0, all = furnitureOf(R), out = { worst: 0, who: null, bagIn: 0, bagOn: 0, seen: 1, framed: 1, passerNear: Infinity, samples: 0, sizes: new Set() };
+    dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: full } }));
+    let cast = null, ids = [p.id], waved = false, passer = null;
+    const watch = (i) => {
+      const run = R.training.debug, mine = R.moments.staging(p.id);
+      if (mine?.beat === 'leave') waved = true;
+      if (run) { out.sizes.add(run.size); ids = run.cast; }
+      if (run?.phase === 'scene') (cast ??= crowdMeasure(R, S, { ids })).sample(dt);
+      // Somebody else sets off for the door, right by the scene, as it starts.
+      if (run?.size === 'full' && !passer) {
+        passer = S.staff.find((x) => !ids.includes(x.id) && !goers.includes(x) && R.isSeated(x.id)) ?? null;
+        if (passer) sendTraining(R, S, passer.id);
+      }
+      const by = passer && run?.phase === 'scene' ? R.walkOf(passer.id) : null;
+      if (by && !by.hidden) for (const id of ids) {
+        const { at } = R.walkOf(id), d = Math.hypot(at.x - by.at.x, at.z - by.at.z);
+        if (d < out.passerNear) out.passerNear = d;
+      }
+      if (i % 3) return;
+      for (const id of ids) {
+        const st = R.moments.staging(id);
+        // Getting up from their own desk is the seated poses' own case.
+        if (st?.moment !== 'training' || (st.beat === 'walk' && R.walkOf(id)?.path.length && nearSeat(id))) continue;
+        out.samples++;
+        const v = bodyInside(charOf(R.scene, id), all, false);
+        if (v > out.worst) {
+          const hit = [...R.office.placed.values()].filter((e) => bodyInside(charOf(R.scene, id), meshes(e.obj), false) > 0).map((e) => `${e.itemId}:${e.id}`);
+          out.worst = v;
+          out.who = `${id} (${st.role}, ${st.beat}) in ${hit.join(', ')} at ${actorAt(R, id).pos}`;
+        }
+      }
+      const bag = R.training.bagDown(p.id);
+      if (bag) {
+        const pts = vertices(bag, 2);
+        out.bagIn = Math.max(out.bagIn, insideCount(pts, all) / pts.length);
+        for (const id of ids) out.bagOn = Math.max(out.bagOn, bodyInside(charOf(R.scene, id), meshes(bag)));
+      }
+      if (run?.size === 'full' && run.phase === 'scene' && run.t > 1.2 && run.t < run.beats.close) for (const id of ids) {
+        const film = R.probe(id).film;
+        if (film && film.visible < out.seen) { out.seen = film.visible; out.hiddenBy = `${id} behind ${film.occluder}`; }
+        // Until the cap goes up, out of the top of the picture.
+        if (film && run.t < run.beats.stats.at(-1) && film.framed < out.framed) { out.framed = film.framed; out.cutOff = `${id} at ${run.t} s`; }
+      }
+    };
+    const nearSeat = (id) => { const e = R.office.placed.get(R.perks.peek(id)?.seat), at = R.walkOf(id)?.at; return !!e?.desk && Math.hypot(e.desk.seat.x - at.x, e.desk.seat.z - at.z) < 1; };
+    sendTraining(R, S, p.id);
+    let i = 0;
+    for (; i < 1200 && !R.walkOf(p.id)?.hidden; i++) { frame(); watch(i); }
+    const left = i < 1200;
+    landTraining(R, S, p.id);
+    let played = false;
+    for (i = 0; i < 1500 && !(played && !R.training.debug && !R.walkOf(p.id)?.path.length); i++) { frame(); watch(i); played ||= !!R.training.debug; }
+    const apart = cast?.result(), pc = (v) => +(100 * v).toFixed(2);
+    results.push({
+      name: `moment:training:${full ? 'full' : 'small'}-${n}`,
+      pass: left && waved && played && [...out.sizes].join() === (full ? 'full' : 'medium') && out.samples > 0 && out.worst < 0.01 && out.bagIn < 0.01 && out.bagOn < 0.01 && apart?.pairS === 0 && out.seen >= 0.8 && out.framed >= 0.8 && (!full || (ids.length === 3 && !!passer && out.passerNear > 0.7)),
+      passer: passer?.id ?? null, passerNear: Number.isFinite(out.passerNear) ? +out.passerNear.toFixed(2) : null,
+      sizes: [...out.sizes], asked: R.training.asked, people: ids.length, left, waved, insidePct: pc(out.worst), who: out.who, bagInFurniturePct: pc(out.bagIn), bagInPersonPct: pc(out.bagOn),
+      overlapS: apart?.pairS ?? null, nearest: apart?.nearest ?? null, seen: out.seen, hiddenBy: out.hiddenBy ?? null, framed: out.framed, cutOff: out.cutOff ?? null, aspect: +R.swoop.camera.aspect.toFixed(2),
+    });
+    if (passer) { for (i = 0; i < 900 && !R.walkOf(passer.id)?.hidden; i++) frame(); passer.training = null; passer.mood = 'ok'; }
+    for (let k = 0; k < 90; k++) frame();
+    R.rotateView(1);
+    for (let k = 0; k < 60; k++) frame();
+  }
+  if (goers.length < 4) results.push({ name: 'moment:training:cast', pass: false, reason: `only ${goers.length} people at desks` });
+  return results;
+}
+
 // The game moment: someone (not a founder) settled at a desk with a mouse plays the factory game
 // for `seconds`, or stares at it burnt out with `stall`. With `walker`, after `walkAfter` frames a
 // founder steps into the aisle 4.5 m to one side and walks to just behind their chair, catching them. Returns { id, walker } or null when

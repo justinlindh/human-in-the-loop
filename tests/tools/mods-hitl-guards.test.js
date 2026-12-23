@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { segments, shellWrites, ownersOf, branchSwitch, parseNotice, noticeNote, stripTrailers, createdPr, heldPr, isRenderJob, busyCores, handWrittenWait, repoRelative } from '../../scripts/tools/mods/hitl-guards/hooks/rules.ts';
+import { segments, shellWrites, ownersOf, branchSwitch, parseNotice, noticeNote, stripTrailers, createdPr, heldPr, isRenderJob, isTimingJob, busyCores, handWrittenWait, repoRelative } from '../../scripts/tools/mods/hitl-guards/hooks/rules.ts';
 
 const LANES = readFileSync(resolve(__dirname, '../../scripts/hooks/claude/lanes.txt'), 'utf8');
 const paths = (cmd) => shellWrites(cmd).map((w) => `${w.how}: ${w.path}`);
@@ -120,6 +120,11 @@ describe('hitl-guards rules', () => {
     for (const c of ['node blender/checks/golden.mjs', 'nice -n 10 node blender/checks/stage.mjs --only=a', 'scripts/with-render-lock.sh --gpu node scripts/capture.js --manifest m', 'npm run capture -- --only x', 'node scripts/perf/bench.js --refs a,b', 'cd ../w && timeout 600 node scripts/reels/era-snaps.mjs preinternet 7 "x=1"', 'npm run gates -- --only clip']) expect(isRenderJob(c), c).toBe(true);
     for (const c of ['git commit -m "fix: blender/checks/golden.mjs"', 'grep -n capture scripts/capture.js', 'cat blender/checks/stage.mjs', 'gh pr comment 5 --body "ran node blender/checks/clip.mjs"', 'npm run test:push', 'ls scripts/reels/', 'node scripts/feature-media/check.mjs']) expect(isRenderJob(c), c).toBe(false);
     expect(isRenderJob('node scripts/feature-media/render.mjs --all')).toBe(true);
+  });
+
+  it('holds a bench that measures time, not one that only counts', () => {
+    for (const c of ['node scripts/perf/bench.js --refs a,b', 'node scripts/perf/bench.js --counts && node scripts/perf/bench.js --uncapped']) expect(isTimingJob(c), c).toBe(true);
+    for (const c of ['node scripts/perf/bench.js --counts', 'nice -n 10 node scripts/perf/bench.js --refs a \\\n --counts', 'node blender/checks/golden.mjs']) expect(isTimingJob(c), c).toBe(false);
   });
 
   it('reads busy cores from two /proc/stat readings, with iowait as idle', () => {
