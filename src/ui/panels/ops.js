@@ -19,8 +19,7 @@ const signed = (v, sign, digits = 1) => { const t = Math.abs(v).toFixed(digits);
 
 // The sim's own breakdown, so the rows add up to the posture bar. Debt is a positive penalty.
 export function postureParts(s) {
-  // A placement-era state has no items list; older sim helpers still iterate it.
-  const p = simPostureParts(s.items ? s : { ...s, items: [] });
+  const p = simPostureParts(s);
   const people = p.people ?? s.staff.filter((x) => x.assignment?.type === 'security' && x.mood !== 'away').length;
   return { ...p, people };
 }

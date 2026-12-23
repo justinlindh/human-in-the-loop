@@ -214,20 +214,20 @@ export const B = {
     preseed: { cash: 300000, scoreMult: 0.96, brand: 8, seniorCandidates: 2 },
   },
   dilutionScoreMult: 0.8,
-  // scoreShare: a start's pooled median final score (six bots, seeds 1 to 200) as a share of Classic's,
-  // for the founding screen. Retuning scoreMult means re-measuring that share against the target.
+  // scoreShare: a start's mean final score (six bots, seeds 1 to 200) as a share of Classic's, for the
+  // founding screen. It is the target scoreMult is set from: a start more than 0.03 away needs a new factor.
   eraStarts: {
-    preinternet: { cash: 240000, officeStage: 0, desks: 3, scoreMult: 0.7, scoreShare: 0.95, exitMrrMult: 1.3 },
+    preinternet: { cash: 240000, officeStage: 0, desks: 3, scoreMult: 0.67, scoreShare: 0.95, exitMrrMult: 1.3 },
     web2: { cash: 90000, officeStage: 0, desks: 3, scoreMult: 0.56, scoreShare: 0.75, exitMrrMult: 1.2 },
     dotcom: { cash: 140000, officeStage: 0, desks: 4, scoreMult: 0.61, scoreShare: 0.9, exitMrrMult: 1.35 },
     classic: { cash: 0, officeStage: 0, desks: 2, scoreMult: 1, scoreShare: 1, exitMrrMult: 1 },
-    chatgbt: { cash: 90000, officeStage: 0, desks: 3, scoreMult: 1, scoreShare: 0.7, exitMrrMult: 0.84 },
-    agents: { cash: 240000, officeStage: 0, desks: 4, scoreMult: 0.6, scoreShare: 0.4, exitMrrMult: 0.82, incidentGraceWeeks: 260, incidentSeverityCap: 2 },
-    consolidation: { cash: 390000, officeStage: 0, desks: 4, scoreMult: 1, scoreShare: 0.28, exitMrrMult: 0.74 },
-    plateau: { cash: 540000, officeStage: 0, desks: 4, scoreMult: 1, scoreShare: 0.19, exitMrrMult: 0.65 },
+    chatgbt: { cash: 90000, officeStage: 0, desks: 3, scoreMult: 0.93, scoreShare: 0.7, exitMrrMult: 0.84 },
+    agents: { cash: 240000, officeStage: 0, desks: 4, scoreMult: 0.55, scoreShare: 0.4, exitMrrMult: 0.82, incidentGraceWeeks: 260, incidentSeverityCap: 2 },
+    consolidation: { cash: 390000, officeStage: 0, desks: 4, scoreMult: 0.54, scoreShare: 0.35, exitMrrMult: 0.74 },
+    plateau: { cash: 540000, officeStage: 0, desks: 4, scoreMult: 0.52, scoreShare: 0.3, exitMrrMult: 0.65 },
   },
-  // Takeover scoreShare targets use the same pooled median ratio, including the inherited career.
-  // Derive scoreMult from the target and raw median. Re-measure after factor, balance or bot changes,
+  // Takeover scoreShare targets use the same ratio of means, including the inherited career.
+  // Derive scoreMult from the target and the mean before the factor. Re-measure after factor, balance or bot changes,
   // including any change to the bot that builds the inherited company.
   takeover: { bot: 'sensible', scoreMult: { chatgbt: 0.49, agents: 0.27 }, scoreShare: { chatgbt: 0.55, agents: 0.3 } },
   founderStrengthBonus: 3, founderIkWeight: 0.4, founderGeneralistWeights: { features: 0.3, polish: 0.15, reliability: 0.2, novelty: 0.1 },
@@ -263,7 +263,7 @@ export const B = {
   hqDeskCap: 30, expansionDeskStep: 5, topPayAttrition: 0.6, upkeepAttrition: 0.85, upkeepMeaningRecovery: 0.15,
   agentSpendFloor: 3000, agentAuditWeeks: 8, agentInvoiceWeeks: 20, agentAuditRogueRelief: 0.3, agentCapLevel: 0.5,
   rivalMergeBase: 150000, rivalMergePerStrength: 60000,
-  beatAgentBillAfter: 45, beatMegaroundAfter: 95, beatFloorNextDoorAfter: 130, megaroundWeeks: 26,
+  beatAgentBillAfter: 45, beatMegaroundAfter: 95, beatFloorNextDoorAfter: 130,
   productNameMax: 20,
   // Yak reply prompts: at most chatPromptsOpen open, a new one at least chatPromptGapWeeks after the last,
   // each open for chatPromptExpiryWeeks, and answered ones kept chatPromptsKept weeks for the thread view.
@@ -278,12 +278,7 @@ export const B = {
   // most one taste remark per tasteGapWeeks (tasteChance a week once the gap has passed), and a swapChance a
   // week that someone changes the station to theirs.
   boombox: { enabled: true, cost: 350, radius: 3, meaning: 0.05, tasteGapWeeks: 6, tasteChance: 0.5, argueChance: 0.35, swapChance: 0.012 },
-  // The inbox: one ambient roll and one actionable roll a week, at most actionOpen mails with an open choice,
-  // each open for expiryWeeks; at most kept mails in all, oldest settled first. A reply-all storm grows for
-  // up to replyAllWeeks. botLateWeeks is how long the late-answering bot leaves mail. The rest are the
-  // actionable templates' effect sizes.
-  // Pacing on the wall clock (#1639): one revert switch per part. true is the new behaviour, false restores
-  // the old one for that part alone; a switch whose part has not been built yet does nothing.
+  // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.
   pacing: {
     askQueue: true, askExpiry: true, askRealTime: true, momentCap: true, askRates: true, letterMail: true, quietEvents: true,
     quietToasts: true, oneLaunchCard: true, unlockPips: true, advisorGlow: true, quietYak: true, mailArchive: true, deskBubbles: true,
@@ -324,6 +319,10 @@ export const B = {
   // fewer. It takes the best of the others (carefulChoice in events.js).
   askRates: { chatPromptChance: 0.0029, cardChance: 0.006, stakesCardMult: 3, stakesValue: 1, scriptedChance: { acquisition_offer: 0.012 },
     structuralWeeks: 13, structuralCashShare: 0.1 },
+  // The inbox: one ambient roll and one actionable roll a week, at most actionOpen mails with an open choice,
+  // each open for expiryWeeks; at most kept mails in all, oldest settled first. A reply-all storm grows for
+  // up to replyAllWeeks. botLateWeeks is how long the late-answering bot leaves mail. The rest are the
+  // actionable templates' effect sizes.
   // letterChance: the weekly roll for an outside letter under B.pacing.letterMail, in place of actionChance.
   mail: {
     enabled: true, letterChance: 0.016, botLateWeeks: 4, fromWeek: 4, ambientChance: 0.35, actionChance: 0.12, actionOpen: 2, expiryWeeks: 8, kept: 40, templateCooldown: 12,
@@ -401,5 +400,5 @@ export const B = {
   eraCompetition: { classic: 1, chatgbt: 1.12, agents: 1.25, consolidation: 1.4, plateau: 1.45 }, consolidationVendorEveryWeeks: 13, consolidationDeprecateChance: 0.8,
   // How often an acquisition offer comes up among random events: the main dial for how often good play exits.
   acquisitionOfferWeight: 4.5, acquisitionOfferOpenWeeks: 26, consolidationOfferMult: 0.95,
-  ipoMrr: 2850000, ipoBrand: 60, acquisitionOfferMrr: 2550000, acquisitionOfferBrand: 50, leaderCategoriesToWin: 3,
+  ipoMrr: 2850000, ipoBrand: 60, acquisitionOfferMrr: 2550000, acquisitionOfferBrand: 50,
 };

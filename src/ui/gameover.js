@@ -4,7 +4,6 @@ import { scoreRun, fundingKept } from '../sim/endgame.js';
 import { icon } from './icons.js';
 import { B } from '../sim/balance.js';
 import { ERA_STARTS, CAREER_MODES, careerMode } from '../data/era-modes.js';
-import { erasPreview } from './eraPreview.js';
 import { runCardData, drawRunCard, saveRunCard, copyRunCard, canCopyImage, cardFileName } from './runCard.js';
 
 const HEADLINE = {
@@ -68,8 +67,8 @@ export function createGameOver({ layer, controls, sfx, act }) {
     if (s.flags?.incubatorCut) rows.push(h('div.kv', null, h('span', { text: 'Incubator cut' }), h('b.num', { text: `x${1 - s.flags.incubatorCut}` })));
     // The era multiplier is the dial that keeps an earlier start's score at its stated share of a Classic run's.
     const eraNote = (share) => (share ? h('div.small.muted.kvnote', { text: `Scaled so a typical run lands near ${Math.round(share * 100)}% of a Classic run's score.` }) : null);
-    if (erasPreview && s.founding?.startEra) rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.startEra]?.name ?? s.founding.startEra} start` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(s.founding.startEra !== 'classic' ? B.eraStarts[s.founding.startEra]?.scoreShare : null));
-    if (erasPreview && s.founding?.startMode === 'takeover') rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.takeoverEra]?.name ?? s.founding.takeoverEra} takeover` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(B.takeover?.scoreShare?.[s.founding.takeoverEra]));
+    if (s.founding?.startEra) rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.startEra]?.name ?? s.founding.startEra} start` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(s.founding.startEra !== 'classic' ? B.eraStarts[s.founding.startEra]?.scoreShare : null));
+    if (s.founding?.startMode === 'takeover') rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.takeoverEra]?.name ?? s.founding.takeoverEra} takeover` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(B.takeover?.scoreShare?.[s.founding.takeoverEra]));
     rows.push(h('div.kv.sum', null, h('span', { text: 'Score' }), h('b.num', { text: fmtNum(g.score ?? run.score) })));
     const anniversary = g.reason === 'anniversary';
     // The share card: drawn once on a canvas that doubles as the preview, saved or copied from the same pixels.

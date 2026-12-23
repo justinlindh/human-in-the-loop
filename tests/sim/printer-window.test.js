@@ -1,14 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { EVENTS } from '../../src/data/events.js';
 import { B } from '../../src/sim/balance.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { eligibleEvents } from '../../src/sim/events.js';
 import { windowsSystem, windowWeek } from '../../src/sim/windows.js';
 import { runBot } from '../../src/sim/bots.js';
-import { game, addStaff, pinPacing } from './helpers.js';
+import { game, addStaff, pinPacing, makeCtx } from './helpers.js';
 
 // The printer jam as a card; quietEvents' card-less printer is covered in pacing-rates.test.js.
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const N = B.nods;
 
@@ -109,10 +108,13 @@ describe('printer_jam fires in a window after the Office Floor (#1022)', () => {
     for (const bot of ['balanced', 'sensible', 'allHumans']) {
       let floor = null;
       let jam = null;
-      runBot(bot, 2, 700, { onWeek: (s) => {
-        if (floor === null && s.officeStage >= 1) floor = s.flags.floorWeek;
-        if (jam === null && s.pendingDecision?.eventId === 'printer_jam') jam = s.week;
-      } });
+      // A bot opens a question and answers it between two weeks, so the jam is caught as it opens.
+      let live;
+      runBot(bot, 2, 700, {
+        setup: (s) => { live = s; },
+        onWeek: (s) => { if (floor === null && s.officeStage >= 1) floor = s.flags.floorWeek; },
+        onEvents: () => { if (jam === null && live.pendingDecision?.eventId === 'printer_jam') jam = live.week; },
+      });
       expect(floor, bot).not.toBe(null);
       expect(jam - floor, bot).toBeLessThanOrEqual(N.printerToWeeks + 8);
       expect(jam - floor, bot).toBeGreaterThanOrEqual(N.printerFromWeeks);

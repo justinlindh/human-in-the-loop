@@ -49,7 +49,7 @@ export function researchView(ctx, { onStarted }) {
         }
         const card = h(`div.card.rcard.${state}`, { style: { marginLeft: `${depth * 2.2}em` } },
           depth ? h('span.rlink') : null,
-          h('span.rico', null, icon(`research.${r.id}`, { size: 26 })),
+          h('span.rico', null, icon(`research.${r.id}`, { size: 34 })),
           h('div.rbody', null, h('b', { text: r.name }), h('div.small.muted', { text: r.desc })),
           action);
         toggleClass(card, 'child', depth > 0);

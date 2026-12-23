@@ -3,14 +3,15 @@ import { skillName, seniorityName, timelineFrom } from '../growth.js';
 import { h, setText, setWidth, fmtMoney, toggleClass } from '../dom.js';
 import { B, MOOD_INFO, capacityOf, traitInfo, roleName } from '../content.js';
 import { portrait, portraitLive, roleChip, seniorityChip, traitChips, liveView, tabs, confirmButton, sparkline, moodColor } from '../widgets.js';
-import { assignmentOptions, assignmentText, doingText, mentorOf, isAvailable } from './common.js';
+import { assignmentOptions, doingText, mentorOf, isAvailable } from './common.js';
 import { icon } from '../icons.js';
-import { STATS, STAT, strengthChip } from '../stats.js';
+import { STATS, strengthChip } from '../stats.js';
 import { hireView } from './hire.js';
 import { squadsView, squadsUnlocked, squadOf, SQUAD_MAX } from './squads.js';
 import { PATHS } from '../../data/paths.js';
 import { TRAINING } from '../../data/training.js';
 import { eraAtLeast } from '../../sim/eras.js';
+import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
 import { trainReason } from '../../sim/training.js';
 import { createWire } from '../next/beads.js';
@@ -28,7 +29,7 @@ function sinceOf(u) {
 export function openPathPicker(ctx, staffId) {
   const p = ctx.getState().staff.find((x) => x.id === staffId);
   if (!p) return;
-  const paths = Object.values(PATHS).filter((x) => x.role === p.role);
+  const paths = careerPaths(ctx.getState(), p.role);
   let close = null;
   const body = h('div.pathpick', null,
     h('div.row', null, portrait(p, 56), h('div', null, h('b', { text: p.name }),

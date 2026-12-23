@@ -1,8 +1,7 @@
-import { h, setText, setWidth, fmtMoney, fmtNum, setClass, calendarDate } from '../dom.js';
+import { h, setText, fmtMoney, fmtNum, setClass, calendarDate } from '../dom.js';
 import { calendarWeek } from '../../sim/util.js';
 import { ERA_STARTS } from '../../data/era-modes.js';
-import { erasPreview } from '../eraPreview.js';
-import { categoryName, angleName, modelName, productSubtitle, CATEGORY, ANGLE } from '../content.js';
+import { categoryName, productSubtitle, CATEGORY, ANGLE } from '../content.js';
 import { liveView, tabs, stars, confirmButton } from '../widgets.js';
 import { icon } from '../icons.js';
 import { pressOutlet } from '../press.js';
@@ -47,7 +46,7 @@ export function reportsPanel(ctx, arg) {
     { id: 'overview', icon: 'chart', label: 'Money' },
     { id: 'people', icon: 'team', label: 'People' },
     { id: 'products', icon: 'product', label: 'Products' },
-    { id: 'inventory', icon: 'research.agent_sandbox', label: 'Inventory' },
+    { id: 'inventory', icon: 'item.retail_shelf', label: 'Inventory' },
     { id: 'combos', icon: 'star', label: 'Combos' },
     { id: 'acquire', icon: 'money', label: 'Acquisitions' },
   ], tab, (id) => { tab = id; t.set(id); render(); });
@@ -76,9 +75,9 @@ export function reportsPanel(ctx, arg) {
     retireSig = sig;
     const anniv = s.flags?.anniversaryScore;
     bannerHost.replaceChildren(...[
-      erasPreview && s.founding?.startEra ? h('div.card.small', { text: `${ERA_STARTS[s.founding.startEra]?.name ?? s.founding.startEra} start · era score x${s.founding.eraScoreMult}` }) : null,
-      erasPreview && s.founding?.startMode === 'takeover' ? h('div.card.small', { text: `${ERA_STARTS[s.founding.takeoverEra]?.name ?? s.founding.takeoverEra} takeover at company week ${s.founding.takeoverWeek} · ${s.founding.takeoverBot} predecessor · score x${s.founding.eraScoreMult}` }) : null,
-      erasPreview && s.flags?.dotcom ? h('div.card.small', { text: `Dot-com chapter: ${s.flags.dotcom.phase}. ${s.flags.dotcom.recovered ? 'Normal demand has resumed.' : 'Ship during the boom and keep runway for the bust. Recovery preserves your company for the next chapter.'}` }) : null,
+      s.founding?.startEra ? h('div.card.small', { text: `${ERA_STARTS[s.founding.startEra]?.name ?? s.founding.startEra} start · era score x${s.founding.eraScoreMult}` }) : null,
+      s.founding?.startMode === 'takeover' ? h('div.card.small', { text: `${ERA_STARTS[s.founding.takeoverEra]?.name ?? s.founding.takeoverEra} takeover at company week ${s.founding.takeoverWeek} · ${s.founding.takeoverBot} predecessor · score x${s.founding.eraScoreMult}` }) : null,
+      s.flags?.dotcom ? h('div.card.small', { text: `Dot-com chapter: ${s.flags.dotcom.phase}. ${s.flags.dotcom.recovered ? 'Normal demand has resumed.' : 'Ship during the boom and keep runway for the bust. Recovery preserves your company for the next chapter.'}` }) : null,
       Number.isFinite(anniv) ? h('div.card.annivcard', null, icon('award', { size: 22 }), h('b', { text: 'Anniversary score' }), h('b.num.big', { text: fmtNum(anniv) }), h('span.small.muted', { text: s.founding?.earlyChapters?.length ? 'Locked in at the career checkpoint. You kept going.' : 'Locked in at 20 years. You kept going.' })) : null,
       purposeCard(s),
       rivalCard(s),
@@ -231,7 +230,7 @@ export function reportsPanel(ctx, arg) {
       return h('table.combos', null,
         h('thead', null, h('tr', null, ...['Category', 'AI angle', 'Fit', ''].map((x) => h('th', { text: x })))),
         h('tbody', null, ...rows.map((r) => h('tr', null,
-          h('td', null, icon(`cat.${r.cat}`), ` ${CATEGORY[r.cat]?.name ?? r.cat}`),
+          h('td', null, icon(`cat.${r.cat}`, { size: 26 }), ` ${CATEGORY[r.cat]?.name ?? r.cat}`),
           h('td', { text: ANGLE[r.ang]?.name ?? r.ang }),
           h('td', null, stars(r.fit)),
           h('td.num', { text: `${r.fit.toFixed(2)}x` })))));
@@ -320,7 +319,7 @@ function acquisitionsView(ctx, s, bind) {
       setText(why, r);
     });
     return h('div.card.acq', null,
-      h('div.row', null, h('span.iico', null, icon(`cat.${c.categoryId}`, { size: 26 })),
+      h('div.row', null, h('span.iico', null, icon(`cat.${c.categoryId}`, { size: 34 })),
         h('div', { style: { minWidth: 0, flex: 1 } }, h('b.aname', { text: c.name }), h('div.small.muted', { text: categoryName(c.categoryId) })),
         h('span', { class: left <= 4 ? 'pill expiring' : 'pill', title: 'The offer ends then' }, icon('hourglass', { size: 12 }), ` ${left} wk left`)),
       h('div.row.wrap.acqstats', null,

@@ -1,9 +1,8 @@
-# Local CI on open PRs (scripts/auto-ci.sh), run by hitl-auto-ci.timer from its own worktree of main,
-# moved to origin/main before each pass. Runs outlive the pass: KillMode=process leaves them going
-# when the pass exits. git replaces changed files rather than rewriting them, so a run already going
-# keeps reading the script it started with.
+# PR upkeep (scripts/auto-ci.sh), run by hitl-auto-ci.timer from its own worktree of main, moved to
+# origin/main before each pass. KillMode=process leaves anything a pass starts in the background going
+# when the pass exits.
 [Unit]
-Description=Human in the Loop: local CI on open PRs, one path
+Description=Human in the Loop: PR upkeep (auto-merge, review carry, temp cleanup)
 
 [Service]
 Type=oneshot

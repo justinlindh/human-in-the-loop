@@ -32,6 +32,7 @@ import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
 import { createCrowd } from './crowd.js';
+import { createLaunches } from './launch.js';
 import { between, draw, fixed } from './rand.js';
 
 // Keeps one character per staff member in step with state, and plays event effects.
@@ -881,7 +882,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const s = occupied.get(d.id);
       const away = s && (s.mood === 'away' || s.assignment?.type === 'sabbatical');
       office.setDeskSign(d.id, !!away);
-      office.setDeskScreen(d.id, !deskOutage && s && !away && game.playing(s.id) ? 'factory' : deskKind(d.id));
+      if (d.id !== launches.deskId) office.setDeskScreen(d.id, !deskOutage && s && !away && game.playing(s.id) ? 'factory' : deskKind(d.id));
       office.setDeskRole(d.id, s && !away ? s.role : null);
     }
   }
@@ -906,6 +907,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       // Old ambient bubbles would otherwise remain frozen behind the decision card.
       for (const r of recs.values()) if (onScreen(r) || r.temp?.moment) clearForSpotlight(r);
     }
+    // The first launch that can be filmed is. The company's party waits until the camera is back.
+    const party = () => { const p = heldParty; heldParty = null; if (p) companyParty(p.cause); };
+    (events ?? []).some((e) => e.type === 'launch' && launches.start(state, e, party));
     for (const e of events ?? []) {
       switch (e.type) {
         case 'hire': if (e.staffId) hired.add(e.staffId); break;
@@ -958,7 +962,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
             const r = recs.get(e.staffId);
             if (r && !r.hidden && !r.temp?.standup) celebrate(r, 2.4, true);
           } else {
-            companyParty(typeof e.cause === 'string' && e.cause ? e.cause : null);
+            const cause = typeof e.cause === 'string' && e.cause ? e.cause : null;
+            if (launches.active) heldParty = { cause }; else companyParty(cause);
           }
           break;
         }
@@ -1864,6 +1869,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   robotOut = () => robot.blocker();
   const momentCam = createMomentCamera(rig);
   const spotlights = createSpotlights({ camera: momentCam });
+  let heldParty = null;
+  const launches = createLaunches({ office, recs, spotlights, low, fx, speed: () => speed, parent: group });
   const radio = createRadio({ office, parent: group, low });
   const game = createMonitorGame({ office, recs, emote, deskKind, forced: gameSwitch, getCamera: () => rig?.camera ?? null, busy: () => moments.active.some(([, k]) => k !== 'game') || !!standup || !!incentives.party || !!incentives.dance });
   const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot });
@@ -2878,6 +2885,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     game.update(dt, lastState);
     incentives.update(dt);
     interview.update(dt);
+    launches.update(dt);
     moments.update(dt, lastState);
     updateResponders(lastState);
     updateMomentSpeech(dt);
@@ -3016,7 +3024,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     },
     // The player's own view at once, whatever moment the camera is on.
     giveViewBack() { momentCam.giveBack(); },
-    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, spotlights, setCharacterShadows,
+    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, spotlights, launches, setCharacterShadows,
     get playTime() { return playTime; },
     // Test hook: stand a person at a floor point, idle, with no errand.
     standAt(id, x, z) {

@@ -30,7 +30,6 @@ import { watchFullscreen } from './fullscreen.js';
 import { pacingOn } from './pacing.js';
 import { createAmbient, routeAmbient } from './ambient.js';
 import { createTitle } from './title.js';
-import { erasPreview } from './eraPreview.js';
 import { createGameOver } from './gameover.js';
 import { createTutorial, tutorialDone } from './tutorial.js';
 import { createBuildMode } from './buildmode.js';
@@ -290,7 +289,7 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   function goalsModal() {
     const s = getState();
-    const list = orderGoals(GOALS, s).filter((g) => s.goals?.[g.id] && (erasPreview || !s.goals[g.id].skipped));
+    const list = orderGoals(GOALS, s).filter((g) => s.goals?.[g.id]);
     let group = null;
     const body = h('div.goallist', null, ...list.flatMap((g) => {
       const st = s.goals[g.id];

@@ -114,7 +114,31 @@ const boxCheer = (scenario) => ({ moment: 'deal', scenario, beat: 'cheer', role:
   share('turned', 'neighbours face within 75 deg of the holder', (x) => x.targetAngle <= 75, 0.7),
 ] });
 
+// A launch, through the camera it brings in close (probe.js film()): the press over a shoulder, then the
+// face. The camera flies in and out inside each beat, so the face is asked for over the part of the
+// cheer it holds still for.
+const launchFilmed = share('filmed', 'the close camera is on them', (x) => !!x.film, 0.95);
+const launchPress = (scenario) => ({ moment: 'launch', scenario, beat: 'press', role: 'founder', rules: [
+  launchFilmed,
+  share('pressing', 'they type, then press the button', (x) => x.anim === 'typing' || x.anim === 'pushsit', 0.95),
+  share('atScreen', 'they watch the screen they are launching from', (x) => x.gaze?.hit !== 'nothing', 0.8),
+] });
+const launchCheer = (scenario, min) => ({ moment: 'launch', scenario, beat: 'cheer', role: 'founder', rules: [
+  launchFilmed,
+  share('armsUp', 'both arms go up', (x) => x.anim === 'growthpumpsit', 0.9),
+  share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+  share('filmFace', 'face within 35 deg of the close camera and >= 60% unblocked (seated behind a desk)', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.6, min),
+] });
+
 const SPECS = {
+  'launch.press': launchPress('launch'),
+  'launch.cheer': launchCheer('launch', 0.35),
+  'launch.coworker': { moment: 'launch', scenario: 'launch', beat: 'cheer', role: 'coworker', rules: [
+    share('cheering', 'they clap or cheer once their delay is over', (x) => x.anim === 'growthclapsit' || x.anim === 'celebrate', 0.8),
+    share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+  ] },
+  'launch.press_again': launchPress('launch_again'),
+  'launch.cheer_again': launchCheer('launch_again', 0.35),
   'y2k.countdown': { moment: 'y2k', beat: 'countdown', role: 'watcher', rules: Y2K_RULES },
   'y2k.nothing': { moment: 'y2k', beat: 'nothing', role: 'watcher', rules: Y2K_RULES },
   'y2k.invoice': { moment: 'y2k', beat: 'invoice', role: 'watcher', rules: Y2K_RULES },
@@ -460,6 +484,9 @@ const SPECS = {
 // How each moment is set up in the mock floor, and how long to watch it.
 const OUTAGE = "S.outage = { productId: S.products[0].id, kind: 'db_wipe', severity: 3, weeks: 0, unrecoverable: false, responderIds: ['s1', 's2', 's3'], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '' }; R.sync(S); R.handleEvents([{ type: 'incident', kind: 'db_wipe', productId: S.products[0].id, caught: false, severity: 3 }], S);";
 const SCENARIOS = {
+  // A new product goes out, with the camera in close: the company's first, and a later one's short scene.
+  launch: { query: 'mock=floor', patch: {}, seconds: 7, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S, { first: true })" },
+  launch_again: { moment: 'launch', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S)" },
   growth: { query: 'mock=floor', patch: {}, steps: [{ at: 0, js: "S.staff.find((p) => p.id === 's6').legend = true; R.sync(S);" }], seconds: 12 },
   // A notable deal for a seated seller with seated neighbours.
   deal: { query: 'mock=floor', patch: {}, seconds: 4,

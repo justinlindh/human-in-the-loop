@@ -1,16 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch, tick } from '../../src/sim/index.js';
 import { economySystem } from '../../src/sim/economy.js';
 import { cyberChance } from '../../src/sim/incidents.js';
 import { raiseDecision, fillText } from '../../src/sim/events.js';
 import { article } from '../../src/sim/util.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
-import { game, addStaff, addProduct, pinPacing } from './helpers.js';
+import { game, addStaff, addProduct, pinPacing, dispatch, tick, makeCtx } from './helpers.js';
 
 // Choice availability on cards; quietEvents' card-less path is covered in pacing-rates.test.js.
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const econ = (s) => { const c = makeCtx(s); economySystem(c); s.week++; return c.events; };
 
