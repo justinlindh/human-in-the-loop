@@ -91,6 +91,47 @@ describe('oneLaunchCard', () => {
     expect(heading(layer)).toBe('Beta launched!');
   });
 
+  const sceneEnded = (productId) => window.dispatchEvent(new CustomEvent('hitl:launchScene', { detail: { active: false, productId } }));
+
+  it('on: a launch whose scene ended skips the gap, and waiting launches open with it', () => {
+    B.pacing = { oneLaunchCard: true };
+    const { layer, p } = setup();
+    const s = state();
+    s.products.push(product(3, 'Gamma'));
+    p.queueLaunch(1);
+    p.update(s);
+    layer.querySelector('.btn.go').click();
+    p.queueLaunch(2);
+    p.queueLaunch(3);
+    p.update(s);
+    expect(heading(layer)).toBeUndefined();
+    sceneEnded(3);
+    p.update(s);
+    expect(heading(layer)).toBe('2 launches');
+    layer.querySelector('.btn.go').click();
+    p.queueLaunch(1);
+    p.update(s);
+    expect(heading(layer)).toBeUndefined();
+  });
+
+  it('on: the card after a scene still waits behind an open question', () => {
+    B.pacing = { oneLaunchCard: true };
+    const { layer, p } = setup();
+    const s = state();
+    p.queueLaunch(1);
+    p.update(s);
+    layer.querySelector('.btn.go').click();
+    p.queueLaunch(2);
+    s.pendingDecision = { id: 'd1', kind: 'event', title: 'A question', text: 'Now?', choices: [{ label: 'Yes' }] };
+    sceneEnded(2);
+    p.update(s);
+    expect(heading(layer)).toBe('A question');
+    s.pendingDecision = null;
+    p.update(s);
+    p.update(s);
+    expect(heading(layer)).toBe('Beta launched!');
+  });
+
   it('on: above 1x the gap is the sim\'s fast launch gap', () => {
     B.pacing = { oneLaunchCard: true };
     const realAttention = B.attention;

@@ -43,9 +43,12 @@ function sendKnocks() {
 }
 
 // The wire alone, for a row or a page that shows its own label. `colour` names the counted beads' hue.
-export function createWire(colour) {
-  const beads = Array.from({ length: BEADS }, (_, i) => h('i', { style: { '--i': String(i) } }));
-  const el = h(`span.nx-wire.nx-c-${colour}`, null, ...beads);
+// A wire for a countable need takes `each` and `size`: one bead per thing, and its value is the count itself.
+export function createWire(colour, { size = BEADS, each = false } = {}) {
+  const tens = !each;
+  const countOf = tens ? beadCount : (v) => Math.max(0, Math.min(size, Math.round(v)));
+  const beads = Array.from({ length: size }, (_, i) => h('i', { style: { '--i': String(i) } }));
+  const el = h(`span.nx-wire.nx-c-${colour}`, tens ? null : { style: { '--n': String(size) } }, ...beads);
   let count = null, tried = null, hue = '';
 
   function place(i, spot, ms, delay) {
@@ -65,7 +68,7 @@ export function createWire(colour) {
     },
     // jump: no motion (4x, long lists). preview: the value a choice under the pointer would give, or null.
     set(next, { jump = false, preview = null } = {}) {
-      const n = beadCount(next);
+      const n = countOf(next);
       const first = count === null;
       toggleClass(el, 'nx-jump', first || jump);
       let took = null;
@@ -84,14 +87,14 @@ export function createWire(colour) {
         count = n;
       }
       // Trying a choice: the beads it would move go halfway and wait; the number holds.
-      const half = preview === null ? null : beadCount(preview);
+      const half = preview === null ? null : countOf(preview);
       if (half !== tried) {
         if (half !== null && half !== count) for (const i of moves(count, half).order) place(i, 'half', 180, 0);
         else if (tried !== null) beads.forEach((b, i) => { if (b.dataset.spot === 'half') place(i, i < count ? 'on' : 'off', 140, 0); });
         tried = half;
       }
       // The rest of the value is a lean: the bead beside the gap tips towards where it is heading.
-      const rest = next / 10 - count;
+      const rest = tens ? next / 10 - count : 0;
       const leaner = rest > 0 ? count : count - 1;
       beads.forEach((b, i) => {
         const lean = i === leaner && Math.abs(rest) > 0.05 ? `${(-rest * 2 * LEAN_PX).toFixed(1)}px` : '0px';
