@@ -58,7 +58,9 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         const was = seen.get(j.id);
         if (!was) seen.set(j.id, { week: s.week, progress: j.progress, pace: 0, need: j.pointsNeeded });
         else if (s.week !== was.week) {
-          was.pace = (j.progress - was.progress) / Math.max(1, s.week - was.week);
+          // Averaged over the last weeks, so one slow week doesn't throw the estimate.
+          const pace = (j.progress - was.progress) / Math.max(1, s.week - was.week);
+          was.pace = was.pace > 0 ? was.pace * 0.7 + pace * 0.3 : pace;
           was.week = s.week;
           was.progress = j.progress;
         }
