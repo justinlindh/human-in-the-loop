@@ -37,8 +37,8 @@ export const launchToastCarded = (names, text) => pacingOn('oneLaunchCard') && n
 export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = () => null, elsewhere = () => false }) {
   const queue = []; // launch results waiting for the screen
   const scened = new Set(); // waiting products whose launch scene has ended
-  // Window event from the renderer when a launch scene ends, played out or skipped: { productId }.
-  addEventListener('hitl:launchSceneEnded', (e) => { const id = e.detail?.productId; if (queue.includes(id)) scened.add(id); });
+  // The renderer announces a launch scene's start and end: { active, productId }. It ends once, played out or not.
+  addEventListener('hitl:launchScene', (e) => { const { active, productId } = e.detail ?? {}; if (active === false && queue.includes(productId)) scened.add(productId); });
   const drops = new Map(); // product id -> { prevScore, dropReason } for an update that scored below its last version
   let playSinceCard = Infinity; // ms of running play since the last launch card closed, for the oneLaunchCard gap
   let cardClosedAt = -Infinity; // the attention clock's play seconds when the last launch card closed

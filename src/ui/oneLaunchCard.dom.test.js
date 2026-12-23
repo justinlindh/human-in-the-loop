@@ -91,7 +91,7 @@ describe('oneLaunchCard', () => {
     expect(heading(layer)).toBe('Beta launched!');
   });
 
-  const sceneEnded = (productId) => window.dispatchEvent(new CustomEvent('hitl:launchSceneEnded', { detail: { productId } }));
+  const sceneEnded = (productId) => window.dispatchEvent(new CustomEvent('hitl:launchScene', { detail: { active: false, productId } }));
 
   it('on: a launch whose scene ended skips the gap, and waiting launches open with it', () => {
     B.pacing = { oneLaunchCard: true };
