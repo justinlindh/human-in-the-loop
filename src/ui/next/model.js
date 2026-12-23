@@ -46,14 +46,15 @@ export function needRows(s, extra = [], left = () => false) {
   return needList(s, { extra, left, full: true }).map((n) => ({
     key: n.key, tone: n.urgent ? 'danger' : 'ask', icon: n.icon, title: n.text, note: n.note ?? '',
     verb: n.verb ?? 'Look', go: n.go, quick: n.quick, person: n.person ?? null, leave: n.leave ?? [n.key], level: n.level ?? 0,
-    ...toProduct(n),
+    ...toProduct(n, s),
   }));
 }
 
 // Here a failing product has a page of its own, with its causes and who could help, so its row opens that
-// (the worst one's, when the row stands for several).
-function toProduct(n) {
+// (the worst one's, when the row stands for several). So does an outage's row.
+function toProduct(n, s) {
   const [to, arg] = n.go ?? [];
+  if (n.key === 'outage' && s.outage) return { go: ['product', s.outage.productId] };
   if (!n.key.startsWith('weak:') || !((to === 'pick' && arg === 'maintenance') || (to === 'reports' && arg?.productId))) return null;
   return { verb: 'See why', go: ['product', arg?.productId ?? n.leave[0].slice('weak:'.length)] };
 }
