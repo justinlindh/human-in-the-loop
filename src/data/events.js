@@ -16,7 +16,11 @@ import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
 // gets saddled with a prompt they did not see (null: nothing). scripted: under B.pacing.askRates the event leaves
 // the random pool; once `when` holds and its cooldown has passed it rolls B.askRates.scriptedChance each week.
 // A choice's quietEffects, when present, replace its effects when the choice plays out quietly as a default.
-// quietLine: { channel, text } replaces the usual Yak line of a quiet event.
+// quietLine: { channel, text, important } replaces the usual Yak line of a quiet event; Yak never drops an important one.
+// quiet: 'notice': news, not a question. It always takes its default choice and its quietLine tells the player.
+// noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
+// alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
+// happensUnseen: its default choice happens even if the player never saw the question; any other unseen question changes nothing.
 // size: 'company' | 'ordinary' | 'small' overrides how big the decision is (src/sim/sizes.js); with 'company', `agree: true`
 // marks each choice that asks for a second press.
 // Placeholders in title/text: {name} (subject staff), {product} (subject product), {company}, {incumbent}, {rival}, {rivalFounder},
@@ -694,6 +698,7 @@ const list = [
   // The NOC bet (#342): raised once from the Agents era on, whenever a NOC at level 2 or more exists.
   {
     id: 'noc_bet', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, eras: ['agents', 'consolidation', 'plateau'], office: 'noc',
+    quiet: 'notice', quietLine: { channel: 'general', important: true, text: 'A vendor showed us agents that can watch the NOC around the clock. For now, people stay on the glass. You can hand it over in Ops whenever you like.' },
     when: (s) => (s.office.placed.find((p) => p.itemId === 'noc')?.level ?? 0) >= 2,
     title: 'Who watches the NOC?',
     text: 'A vendor demo shows agents watching the dashboards around the clock: no pager rotation, no one asleep at the desk at 3am. Your Security folks point out that this is a room full of screens watched by the thing the screens are watching.',
@@ -792,7 +797,7 @@ const list = [
     ],
   },
   {
-    id: 'work_policy', kind: 'world', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'work_policy', kind: 'world', weight: 0, cooldownWeeks: 0, random: false, subject: null, waits: true,
     when: () => true,
     title: 'How do we work now?',
     text: 'The office is open again. Some people missed it. Some people have discovered they like working next to their dog. {company} needs a policy.',
@@ -857,7 +862,7 @@ const list = [
     ],
   },
   {
-    id: 'rival_merge', kind: 'market', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'rival_merge', kind: 'market', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true,
     when: () => true,
     title: 'Merge with {rival}?',
     text: '{rival} is running out of money. {rivalFounder} proposes a merger: their customers, their team, and your name on the door. The bigger they got, the more they want for it.',
@@ -881,6 +886,7 @@ const list = [
   },
   {
     id: 'agent_invoice', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    quiet: 'notice', quietLine: { channel: 'general', important: true, text: 'The agent invoice arrived, and we paid it: {agentBill}. The line items include "reasoning", "more reasoning", and "reasoning about the reasoning".' },
     when: () => true,
     stage: { prop: 'invoice', anchor: 'wall' },
     title: 'The invoice arrived',
@@ -903,6 +909,7 @@ const list = [
   },
   {
     id: 'floor_next_door', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    quiet: 'notice', quietLine: { channel: 'general', important: true, text: 'The company next door moved out, and someone has already measured the wall between us twice. If we want the space, the expansion is in the Office menu.' },
     when: () => true,
     stage: { prop: 'tape_measure', anchor: 'wall' },
     title: 'The floor next door is empty',
@@ -914,6 +921,7 @@ const list = [
   },
   {
     id: 'deals_open', kind: 'market', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    quiet: 'notice', quietLine: { channel: 'general', important: true, text: 'Small companies are for sale, and {deal} is the best of the bunch. Their founders are very tired and very reasonable. The listings are in Reports, on the Acquisitions tab.' },
     when: () => true,
     title: 'Small companies are for sale',
     text: 'Consolidation has started. Small companies want a soft landing, and {deal} is the best of the bunch. Their founders are very tired and very reasonable.',
@@ -938,7 +946,7 @@ const list = [
   },
   // Purpose: the mission, and the decisions that test it
   {
-    id: 'mission_statement', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'mission_statement', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
     when: () => true,
     title: 'What are we for?',
     text: 'The agents can do most of the work now. The team keeps asking the same question in different words: what is {company} actually for? Pick one answer and mean it.',
@@ -1198,7 +1206,7 @@ const list = [
     ],
   },
   {
-    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true,
     when: () => true,
     title: 'Project {moonshot}: the check-in',
     text: 'The moonshot team presents. There is a demo. The demo works, mostly. They need more time and, it turns out, more money.',
@@ -1208,7 +1216,7 @@ const list = [
     ],
   },
   {
-    id: 'moonshot_result', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'moonshot_result', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, waits: true,
     when: () => true,
     title: 'Project {moonshot}: the unveiling',
     text: 'Two years, one curtain, and a lot of pizza later, the moonshot team is ready to show everyone. Nobody knows what is behind the curtain. Including, possibly, them.',

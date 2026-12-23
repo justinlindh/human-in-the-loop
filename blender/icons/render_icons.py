@@ -157,6 +157,10 @@ RIDERS = {'office_robot': ('robot', (0, -0.1, 0.03), {'robot_cable', 'robot_can'
 def import_item(item):
     path = os.path.join(ROOT, 'public', 'models', f'{item}_l{ITEM_LEVEL}.glb')
     bpy.ops.import_scene.gltf(filepath=path)
+    # A wall board's icon shows it hung, without the legs it stands on out in the room.
+    for o in list(bpy.data.objects):
+        if o.name.endswith('_legs'):
+            bpy.data.objects.remove(o, do_unlink=True)
     if item in RIDERS:
         model, at, drop = RIDERS[item]
         before = set(bpy.data.objects)
@@ -176,10 +180,11 @@ def import_item(item):
             if b:
                 b.inputs['Emission Color'].default_value = (*[srgb_to_lin(c) for c in hex_rgb(glow)], 1)
                 b.inputs['Emission Strength'].default_value = 1.5
-        if key == 'glass' and m.node_tree:
+        if key in ('glass', 'glass_clear') and m.node_tree:
             b = m.node_tree.nodes.get('Principled BSDF')
             if b:
-                b.inputs['Alpha'].default_value = 0.35
+                b.inputs['Alpha'].default_value = 0.35 if key == 'glass' else 0.12
+                m.surface_render_method = 'BLENDED'
     # Palette base colors (the exporter stored them; make sure unknown ones are not white).
     for m in bpy.data.materials:
         key = m.name.replace('pal_', '').split('.')[0]

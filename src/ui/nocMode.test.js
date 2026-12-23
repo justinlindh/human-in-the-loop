@@ -12,7 +12,7 @@ describe('NOC mode card', () => {
   });
   it('says nothing is chosen before the bet', () => {
     expect(nocLockWeeks(st({ noc: null }))).toBe(0);
-    expect(nocStatus(st({ noc: null }))).toMatch(/Not chosen yet/);
+    expect(nocStatus(st({ noc: null }))).toMatch(/Your people watch the screens/);
   });
   it('counts the lock down and opens it', () => {
     const since = 100 - (B.nocSwitchWeeks - 3);
@@ -29,7 +29,7 @@ describe('NOC mode card', () => {
     expect(modeBlurb('humans')).toContain(`${B.nocCrew} on security`);
     expect(modeBlurb('agents')).toMatch(/misread/);
   });
-  it('points the unchosen state at the decision card', () => {
-    expect(nocStatus(st({ noc: null }))).toMatch(/decision card/);
+  it('says when agents can take over', () => {
+    expect(nocStatus(st({ noc: null }))).toMatch(/once the Agents era arrives/);
   });
 });

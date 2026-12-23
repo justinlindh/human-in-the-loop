@@ -2,7 +2,8 @@
 import os, sys, math
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
-import kit
+import soft
+from sculpt import Field, ellipsoid
 
 # Shop item tiers share one footprint: back edge near y = +0.5 (against a wall), front faces -Y.
 BUDGET = {1: 3000, 2: 4000, 3: 6000}
@@ -15,22 +16,19 @@ def build(level, fn, name):
 
 
 def l1():
-    bag = sphere('bag', 0.45, (0, 0.05, 0.24), 'fabric_mustard', subdiv=3, scale=(1.15, 1.05, 0.55))
-    displace_noise(bag, strength=0.04, size=0.5, seed=3)
-    back = sphere('bagback', 0.36, (0, 0.3, 0.42), 'fabric_mustard', subdiv=2, scale=(1.2, 0.6, 0.85))
-    displace_noise(back, strength=0.03, size=0.5, seed=5)
-    blanket = box('blanket', (0.4, 0.3, 0.06), (0.62, -0.1, 0.03), 'fabric_teal', bevel=0.025, segments=2, rot=(0, 0, 0.35))
-    blanket2 = box('blanket2', (0.36, 0.26, 0.05), (0.6, -0.08, 0.085), 'fabric_teal', bevel=0.022, segments=2, rot=(0, 0, 0.25))
-    return [bag, back, blanket, blanket2] + kit.stack_books('sb', -0.62, -0.12, 0.0, n=2, seed=4)
+    F = Field((-0.62, -0.5, -0.02), (0.62, 0.6, 0.82), 0.011)
+    F.add(ellipsoid((0, 0.05, 0.24), (0.51, 0.465, 0.24), None, 2.4))
+    F.add(ellipsoid((0, 0.3, 0.42), (0.42, 0.21, 0.3), None, 2.2), 0.1)
+    parts = [F.mesh('bag', 620, mat('fabric_terracotta'), soft=1.8)]
+    for i, (w, d, turn) in enumerate(((0.4, 0.3, 0.35), (0.36, 0.26, 0.25))):
+        parts.append(soft.slab(f'blanket{i}', w, d, 0.055, 0.04, (0.62, -0.1, 0.028 + i * 0.054), 'fabric_teal', bevel=0.022, segments=2, rot=(0, 0, turn)))
+    return parts + soft.pile('sb', -0.62, -0.12, 0.0, seed=4)
 
 
 def l2():
-    parts = kit.couch('c_', 0, 0.1, W=1.55, fabric='fabric_sage', pillow='fabric_terracotta')
-    parts.append(box('blanket_arm', (0.24, 0.84, 0.05), (0.66, 0.1, 0.58), 'fabric_mustard', bevel=0.02))
-    parts.append(box('blanket_drape', (0.24, 0.05, 0.3), (0.66, -0.33, 0.44), 'fabric_mustard', bevel=0.02, rot=(math.radians(8), 0, 0)))
-    parts.append(box('blanket_seat', (0.5, 0.45, 0.04), (0.2, -0.05, 0.5), 'fabric_mustard', bevel=0.018, rot=(0, 0, math.radians(12))))
-    parts += kit.side_table('t_', -1.05, 0.1)
-    parts += kit.mug('m', -1.05, 0.1, 0.48)
+    parts = soft.couch('c_', 0, 0.1, W=1.55, fabric='fabric_sage', pillow='fabric_terracotta', throw=None, blanket='fabric_mustard')
+    parts += soft.side_table('t_', -1.05, 0.1)
+    parts += soft.mug('m', -1.05, 0.1, 0.48)
     return parts
 
 
