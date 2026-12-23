@@ -43,7 +43,7 @@ jobs:
       # The What's New card's pictures are made small with ImageMagick. Without it the build has no card.
       - name: ImageMagick for the What's New card
         continue-on-error: true
-        run: command -v magick || command -v convert || sudo apt-get install -y imagemagick
+        run: command -v magick || command -v convert || { sudo apt-get update && sudo apt-get install -y imagemagick; }
       - name: Build for the Pages path
         run: npm run build -- --base "/"
         env:

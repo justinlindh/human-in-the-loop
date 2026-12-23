@@ -11,6 +11,9 @@ let dir, site;
 const item = (title, more = {}) => ({ area: 'Office', title, body: `${title} is new. And a second sentence.`, media: [{ kind: 'video', src: 'media/a.mp4' }, { kind: 'image', src: 'media/a.png' }], ...more });
 const feed = (from, days) => { mkdirSync(join(from, 'media'), { recursive: true }); writeFileSync(join(from, 'entries.json'), JSON.stringify(days)); };
 const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8' });
+// Making a picture small needs ImageMagick, which a hosted runner may not have: those cases run where it is
+// (the release suite), and the rest everywhere.
+const MAGICK = ['magick', 'convert'].find((c) => !spawnSync(c, ['-version']).error);
 
 beforeAll(() => {
   dir = makeTemp('whats-new-test-');
@@ -19,8 +22,8 @@ beforeAll(() => {
     { date: '2030-01-02', items: [item('Older')] },
     { date: '2030-01-03', items: [item('Fix', { area: 'Fixes' }), item('One'), item('No picture', { media: [] }), item('Gone', { media: [{ kind: 'image', src: 'media/gone.png' }] }), item('Two'), item('Three'), item('Four')] },
   ]);
-  const convert = spawnSync('magick', ['-version']).error ? 'convert' : 'magick';
-  execFileSync(convert, ['-size', '960x600', 'xc:red', join(site, 'media/a.png')]);
+  if (MAGICK) execFileSync(MAGICK, ['-size', '960x600', 'xc:red', join(site, 'media/a.png')]);
+  else writeFileSync(join(site, 'media/a.png'), 'not resized here');
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -36,7 +39,7 @@ describe('the entries a card takes', () => {
   });
 });
 
-describe('the card', () => {
+describe.skipIf(!MAGICK)('the card built with ImageMagick', () => {
   it('has three items with small pictures beside it, and passes its check', async () => {
     const out = join(dir, 'out');
     const log = [];
@@ -67,10 +70,27 @@ describe('the card', () => {
       expect(check(out)).toEqual([]);
     }
   }, 60000);
+});
 
-  it('fails its check with an empty title or line, or a missing picture', () => {
-    const good = join(dir, 'out');
-    const card = JSON.parse(readFileSync(join(good, 'card.json'), 'utf8'));
+describe('the card without ImageMagick', () => {
+  it('is not written, and the run still succeeds and says why', () => {
+    const out = join(dir, 'bare');
+    const r = spawnSync(process.execPath, [TOOL, '--from', site, '--out', out], { encoding: 'utf8', env: { ...process.env, PATH: '' } });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('ImageMagick is not installed');
+    expect(r.stdout).toContain('no card');
+    expect(existsSync(join(out, 'card.json'))).toBe(false);
+  }, 60000);
+});
+
+describe('the check', () => {
+  it('passes a whole card and fails one with an empty title or line, or a missing picture', () => {
+    const good = join(dir, 'good');
+    mkdirSync(good);
+    const card = { version: 'v1', id: '2030-01-03', items: ['a', 'b', 'c'].map((n) => ({ title: n, line: `${n}.`, image: `${n}.webp` })) };
+    for (const i of card.items) writeFileSync(join(good, i.image), Buffer.from('RIFF\0\0\0\0WEBPVP8 '));
+    writeFileSync(join(good, 'card.json'), JSON.stringify(card));
+    expect(run('--check', good).status).toBe(0);
     const spoiled = (name, change) => {
       const at = join(dir, name);
       mkdirSync(at);
@@ -98,7 +118,7 @@ describe('the card', () => {
   });
 });
 
-describe('the vite plugin', () => {
+describe.skipIf(!MAGICK)('the vite plugin', () => {
   it('emits the card as build assets when asked, and nothing otherwise', async () => {
     const emitted = async (from) => {
       const files = [];
