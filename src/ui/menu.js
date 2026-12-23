@@ -162,5 +162,5 @@ export function createMenu({ bottom, panelRoot, panels, ctx, onChange }) {
     icos[id].replaceChildren(icon(iconId));
   }
 
-  return { open, close, toggle, update, setBadge, setAlarm, setVisible, setOrder, setNew, setLabel, setIcon, isVisible: (id) => !hidden.has(id), get current() { return current?.id ?? null; }, get dockEl() { return current?.dock ?? null; }, clearAll: () => { close(); clear(wrap); } };
+  return { onKey: (e) => !!current?.inst.onKey?.(e), open, close, toggle, update,setBadge, setAlarm, setVisible, setOrder, setNew, setLabel, setIcon, isVisible: (id) => !hidden.has(id), get current() { return current?.id ?? null; }, get dockEl() { return current?.dock ?? null; }, clearAll: () => { close(); clear(wrap); } };
 }

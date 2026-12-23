@@ -114,6 +114,10 @@
 .hitl .stafftable .num { min-width: 1.6em; text-align: right; font-size: 0.9em; }
 .hitl .stafftable .mico { width: 1.5em; }
 .hitl .stafftable .jobline { display: none; }
+.hitl .detailbar .pager { display: flex; gap: 0.4em; }
+.hitl .detailtip { margin-top: 0.7em; }
+.hitl .moodwhy { font-weight: 800; color: var(--bad, #c23c41); }
+@media (pointer: coarse), (max-width: 480px) { .hitl .detailbar .btn { min-height: 44px; } }
 .hitl .stafftable td.tr { max-width: 14em; }
 .hitl .stafftable td.tr .pill { margin: 0.1em 0.15em 0.1em 0; }
 .hitl .stafftable .gpick.assign { max-width: 13em; font-size: 0.9em; }

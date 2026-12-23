@@ -16,6 +16,7 @@ import { trainOffer, trainReason } from '../../sim/training.js';
 import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
 import { createWire } from '../next/beads.js';
+import { touchUI } from '../media.js';
 import { recordStats, recordLine, recordLeaders, hasRecord } from '../record.js';
 import { meaningShown, energyOf, isTired, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
 
@@ -101,6 +102,8 @@ const jobTitle = (p) => {
   const rank = { junior: 'Junior', senior: 'Senior' }[p.seniority];
   return rank ? `${rank} ${roleName(p.role).toLowerCase()}` : roleName(p.role);
 };
+// The face says burnt out; with Energy to spare the cause is the other one, low meaning, and needs saying.
+const burnoutWhy = (p) => (p.mood === 'burnout' && strainOf(p) < B.strainRecoveredBelow ? 'Burnt out: the work feels empty' : null);
 const COLS = [
   { id: 'name', label: 'Name', key: (p) => p.name },
   { id: 'role', label: 'Role', key: (p) => p.role },
@@ -175,6 +178,25 @@ export function staffPanel(ctx, arg) {
     if (body) body.scrollTop = v === table ? listAt : 0;
   }
 
+  // The team as the list shows it, which Previous and Next on a person's page follow.
+  function listOrder(s) {
+    const col = COLS.find((c) => c.id === sort.col && (meaningShown(s) || c.id !== 'meaning')) ?? COLS.find((c) => c.id === 'role');
+    return [...s.staff].sort((a, b) => {
+      const ka = col.key(a), kb = col.key(b);
+      return (ka < kb ? -1 : ka > kb ? 1 : 0) * sort.dir || a.name.localeCompare(b.name);
+    });
+  }
+
+  function step(by) {
+    const list = listOrder(ctx.getState());
+    const at = list.findIndex((x) => x.id === detailId);
+    if (at < 0) return;
+    detailId = list[(at + by + list.length) % list.length].id;
+    sinceFor = null;
+    landing = null;
+    render();
+  }
+
   function renderTable(s, bind) {
     const showM = meaningShown(s);
     const cols = COLS.filter((c) => showM || c.id !== 'meaning');
@@ -184,16 +206,16 @@ export function staffPanel(ctx, arg) {
       toggleClass(th, 'on', sort.col === c.id);
       return th;
     }));
-    const col = cols.find((c) => c.id === sort.col) ?? COLS.find((c) => c.id === 'role');
-    const rows = [...s.staff].sort((a, b) => {
-      const ka = col.key(a), kb = col.key(b);
-      return (ka < kb ? -1 : ka > kb ? 1 : 0) * sort.dir || a.name.localeCompare(b.name);
-    });
+    const rows = listOrder(s);
     const body = h('tbody');
     // Track record leaders, recomputed once a week rather than per row per frame.
     let leaders = new Map(), leadersWeek = null;
     bind((st) => { if (st.week !== leadersWeek) { leadersWeek = st.week; leaders = recordLeaders(st.staff); } });
     for (const p of rows) {
+      // The new interface's list shows this line in place of the columns for role, seniority and work.
+      const jobRole = h('span.jrole');
+      const jobWork = h('span.jwork');
+      const jobLine = h('span.jobline', null, jobRole, jobWork);
       const rec = h('div.recline');
       const top = h('span.pill.tiny.top');
       // Grew since you last opened their card (#549).
@@ -213,8 +235,7 @@ export function staffPanel(ctx, arg) {
           s.outage?.responderIds?.includes(p.id) ? h('span.pill.tiny.bad', { title: 'Responding to the outage; back to their work at the all-clear' }, icon('tray.outage', { size: 11 }), ' Responding') : null,
           squadOf(s, p.id) ? h('span.pill.tiny.squadpill', { title: 'Squad' }, icon('team', { size: 11 }), ` ${squadOf(s, p.id).name}`) : null,
           p.remote ? h('span.pill.tiny.remote', { title: 'Working from home this week' }, icon('home', { size: 11 }), ' Home') : null, pathBadge(p), grew, top, rec,
-          // The new interface's list shows this line in place of the columns for role and seniority.
-          h('span.jobline', { text: jobTitle(p) })))),
+          jobLine))),
         h('td.rcol', null, roleChip(p.role)),
         h('td.lcol', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
         h('td.paycol.num', null, pay),
@@ -230,6 +251,12 @@ export function staffPanel(ctx, arg) {
         const cur = st.staff.find((x) => x.id === p.id);
         if (!cur) return;
         setText(pay, fmtMoney(cur.salary ?? 0));
+        const why = burnoutWhy(cur);
+        const idle = !why && cur.mood !== 'away' && cur.assignment.type === 'idle' && !st.outage?.responderIds?.includes(cur.id);
+        setText(jobRole, why ? '' : `${jobTitle(cur)} · `);
+        setText(jobWork, why ?? (cur.mood === 'away' ? 'Away' : doingText(st, cur)));
+        toggleClass(jobWork, 'idle', idle);
+        toggleClass(jobWork, 'why', !!why);
         const worn = isTired(cur);
         eWire.set(energyOf(cur), { jump: true });
         eWire.tint(worn ? 'var(--debt)' : '');
@@ -398,8 +425,14 @@ export function staffPanel(ctx, arg) {
     }
     if (landing?.focus === 'timeOff') emptyCard?.querySelector('.btn.go')?.classList.add('advhi');
     if (landing?.focus && landing.note) (acts.querySelector('.advhi') ?? emptyCard?.querySelector('.advhi'))?.before(h('div.small.advnote', { text: landing.note }));
+    const why = h('div.small.moodwhy');
+    bind((st) => { const c = st.staff.find((x) => x.id === p.id); const text = c && burnoutWhy(c); setText(why, text ?? ''); why.style.display = text ? '' : 'none'; });
+    const pager = s.staff.length < 2 ? null : h('div.pager', null,
+      h('button.btn.small.pnav', { type: 'button', title: 'Previous person (left arrow)', onclick: () => step(-1) }, icon('arrow.back'), ' Previous'),
+      h('button.btn.small.pnav', { type: 'button', title: 'Next person (right arrow)', onclick: () => step(1) }, 'Next ', icon('caret.right')));
     return [
-      h('div.row', null, back, h('span.spacer'), h('span.faint.small', { text: 'Tip: click people in the office to open this.' })),
+      h('div.row.wrap.detailbar', null, back, h('span.spacer'), pager),
+      h('div.faint.small.detailtip', { text: `Tip: ${touchUI() ? 'tap' : 'click'} people in the office to open this.` }),
       landingCard,
       emptyCard,
       h('div.detail', null,
@@ -411,12 +444,14 @@ export function staffPanel(ctx, arg) {
           h('div.small.muted', { text: `Salary ${fmtMoney(p.salary)}/wk · hired week ${p.hiredWeek}` }),
           recBox,
           h('div.moodbadge', { style: { background: mood.color } }, icon(`mood.${p.mood}`), ` ${mood.name}`),
+          why,
+          // The job picker comes before the longer matter: on a phone what follows it is off the screen.
+          h('div.small', null, h('b', { text: 'Doing: ' }), doingText(s, p)),
+          assignSelect(ctx, s, p, !!landing?.assign),
           p.pathPending ? h('button.btn.primary', { onclick: () => openPathPicker(ctx, p.id) }, icon('path'), ' Choose a career path')
             : p.path ? h('div.pathinfo', null, h('b', null, p.legend ? icon('legend') : icon('path'), ` ${p.legend ? 'Legend ' : ''}${PATHS[p.path]?.name ?? p.path}`),
               h('div.small.muted', { text: PATHS[p.path]?.desc ?? '' })) : null,
-          h('div.small', null, h('b', { text: 'Doing: ' }), doingText(s, p)),
-          ctx.firstPerson?.available() ? h('button.btn.small.seeas', { type: 'button', title: 'Look through their eyes', onclick: () => ctx.firstPerson.seeAs(p.id, p.name.split(' ')[0]) }, 'See as ', p.name.split(' ')[0]) : null,
-          assignSelect(ctx, s, p, !!landing?.assign)),
+          ctx.firstPerson?.available() ? h('button.btn.small.seeas', { type: 'button', title: 'Look through their eyes', onclick: () => ctx.firstPerson.seeAs(p.id, p.name.split(' ')[0]) }, 'See as ', p.name.split(' ')[0]) : null),
         h('div.dmid', null,
           h('div.section', null, h('h3', null, 'Condition'),
             statBar('Energy', energyOf, (c) => (isTired(c) ? 'var(--debt)' : 'var(--stamina)')),
@@ -444,6 +479,12 @@ export function staffPanel(ctx, arg) {
   return {
     el: host,
     tabs: t.el,
+    // Left and right walk the team while a person's page is open.
+    onKey(e) {
+      if (tab !== 'team' || !detailId || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return false;
+      step(e.key === 'ArrowLeft' ? -1 : 1);
+      return true;
+    },
     update(s) {
       t.setLabel('team', `Team (${s.staff.length})`);
       t.setLabel('hire', `Hire (${s.candidates.length})`);

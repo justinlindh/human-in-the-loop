@@ -12,9 +12,12 @@
 /* Each person in the drawer is a face, a name, their job and their energy; everything else is on their
    page. The headings stay as the sort buttons. */
 .hitl.nxt > .panel-wrap > .panel .stafftable, .hitl.nxt > .panel-wrap > .panel .stafftable :is(thead, tbody) { display: block; }
-.hitl.nxt > .panel-wrap > .panel .stafftable thead tr { display: flex; flex-wrap: wrap; gap: 0.25em 0.1em; margin-block: 0.3em; }
+.hitl.nxt > .panel-wrap > .panel .stafftable thead tr { display: flex; flex-wrap: wrap; gap: 0.4em; height: auto; margin-block: 0.3em; }
 .hitl.nxt > .panel-wrap > .panel .stafftable th { display: none; }
-.hitl.nxt > .panel-wrap > .panel .stafftable th:is(.c-name, .c-role, .c-energy) { display: block; }
+.hitl.nxt > .panel-wrap > .panel .stafftable th:is(.c-name, .c-role, .c-energy) { display: flex; align-items: center; justify-content: center; gap: 0.3em; min-height: 32px; height: auto; padding: 0 0.9em; border: 0.13em solid var(--line); border-radius: 0.6em; pointer-events: auto; }
+@media (pointer: coarse), (max-width: 480px) {
+  .hitl.nxt > .panel-wrap > .panel .stafftable th:is(.c-name, .c-role, .c-energy) { min-height: 44px; min-width: 64px; }
+}
 .hitl.nxt > .panel-wrap > .panel .stafftable tbody tr {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.25em 0.8em;
   height: auto; margin-bottom: 0.35em; padding: 0.35em 0.6em; border: 0.13em solid var(--line); border-radius: 0.6em;
@@ -22,7 +25,13 @@
 .hitl.nxt > .panel-wrap > .panel .stafftable td { display: none; }
 .hitl.nxt > .panel-wrap > .panel .stafftable td:is(.nm, .ecol) { display: block; padding: 0; border: 0; border-radius: 0; max-width: none; min-width: 0; }
 .hitl.nxt > .panel-wrap > .panel .stafftable :is(.squadpill, .top, .recline) { display: none !important; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.nm { container-type: inline-size; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td.nm .row > div { min-width: 0; flex: 1; }
 .hitl.nxt > .panel-wrap > .panel .stafftable .jobline { display: block; font-size: var(--text-note); color: var(--ink-soft); }
+.hitl.nxt > .panel-wrap > .panel .stafftable :is(.jwork.idle, .jwork.why) { font-weight: 800; color: var(--danger); }
+.hitl.nxt > .panel-wrap > .panel .stafftable .jwork.idle { display: inline-block; padding: 0 0.5em; border-radius: var(--radius-chip); background: var(--danger); color: var(--on-dark); }
+/* A narrow card keeps the work; the role is on the person's page. */
+@container (max-width: 17em) { .hitl.nxt > .panel-wrap > .panel .stafftable .jrole { display: none; } }
 .hitl.nxt > .panel-wrap > .panel .stafftable .ecol .num { font-size: var(--text-number-m); }
 
 /* A person's page fits the drawer: their card and figures side by side, the rest underneath. */
