@@ -108,7 +108,12 @@ export const respondPage = async () => {
   return C.runRespondChecks(window.__hitlRender, window.__HITL.state);
 };
 
-export const cutawayPage = async () => {
+export const trainingPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runTrainingChecks(window.__hitlRender, window.__HITL.state);
+};
+
+export const cutawayPage =async () => {
   const C = await import('/src/render/checks.js');
   return C.runCutawayChecks(window.__hitlRender, window.__HITL.state);
 };
@@ -154,6 +159,7 @@ export const OWN_PAGES = {
   garage: { mock: 'garage', rig: true, fn: garagePage },
   celebrations: { mock: 'floor', rig: false, fn: celebrationsPage },
   respond: { mock: 'floor', rig: false, fn: respondPage },
+  training: { mock: 'floor', rig: true, fn: trainingPage },
   control: { mock: 'floor', rig: false, fn: controlPage },
   ...Object.fromEntries(CUTAWAYS.map(([id, mock, era]) => [`cutaway-${id}`, { mock, rig: false, era, fn: cutawayPage, prefix: `${id}:` }])),
   // The seated poses and head bounds in a founded era's office (its desks, chairs and clothes), as

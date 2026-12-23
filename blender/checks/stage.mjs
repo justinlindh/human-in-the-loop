@@ -114,7 +114,39 @@ const boxCheer = (scenario) => ({ moment: 'deal', scenario, beat: 'cheer', role:
   share('turned', 'neighbours face within 75 deg of the holder', (x) => x.targetAngle <= 75, 0.7),
 ] });
 
+// How someone reads through the camera a scene brings in close (probe.js film()).
+const FILMED = [
+  share('filmed', 'the close camera is on them', (x) => !!x.film, 0.95),
+  share('filmVisible', 'body >= 80% unblocked from the close camera', (x) => (x.film?.visible ?? 0) >= 0.8, 0.9),
+];
+
 const SPECS = {
+  'training.leave': { moment: 'training', scenario: 'training_leave', beat: 'leave', role: 'goer', rules: [
+    share('waving', 'they wave', (x) => x.anim === 'wave', 0.7),
+    share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
+    visibleRule, noFade,
+  ] },
+  'training.small': { moment: 'training', beat: 'small', role: 'graduate', rules: [
+    share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
+    share('cheerful', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+    visibleRule, noFade,
+  ] },
+  'training.reveal': { moment: 'training', scenario: 'training_full', beat: 'reveal', role: 'graduate', rules: [
+    ...FILMED,
+    share('filmFace', 'face within 35 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 35, 0.8),
+    share('framed', 'nearly all of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.9, 0.8),
+  ] },
+  'training.cheer': { moment: 'training', scenario: 'training_full', beat: 'cheer', role: 'graduate', rules: [
+    ...FILMED,
+    share('celebrating', 'they celebrate the last number', (x) => x.anim === 'celebrate', 0.9),
+    share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+  ] },
+  'training.colleague': { moment: 'training', scenario: 'training_full', beat: 'cheer', role: 'colleague', rules: [
+    ...FILMED,
+    share('clapping', 'the colleagues clap', (x) => x.anim === 'growthclap', 0.9),
+    share('watching', 'face within 75 deg of the person back', (x) => x.targetAngle <= 75, 0.8),
+    share('filmFace', 'face within 70 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 70, 0.8),
+  ] },
   'y2k.countdown': { moment: 'y2k', beat: 'countdown', role: 'watcher', rules: Y2K_RULES },
   'y2k.nothing': { moment: 'y2k', beat: 'nothing', role: 'watcher', rules: Y2K_RULES },
   'y2k.invoice': { moment: 'y2k', beat: 'invoice', role: 'watcher', rules: Y2K_RULES },
@@ -460,6 +492,12 @@ const SPECS = {
 // How each moment is set up in the mock floor, and how long to watch it.
 const OUTAGE = "S.outage = { productId: S.products[0].id, kind: 'db_wipe', severity: 3, weeks: 0, unrecoverable: false, responderIds: ['s1', 's2', 's3'], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '' }; R.sync(S); R.handleEvents([{ type: 'incident', kind: 'db_wipe', productId: S.products[0].id, caught: false, severity: 3 }], S);";
 const SCENARIOS = {
+  // Off to a course: they stop on open floor and wave before they go.
+  training_leave: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 8, steps: [{ at: 0,
+    js: "(await import('/src/render/checks.js')).sendTraining(R, S, S.staff.find((p) => !p.founder && R.isSeated(p.id)).id)" }] },
+  // Back from it: small, beside them, and in full, with the camera in close.
+  training: { query: 'mock=floor', patch: {}, seconds: 24, setup: "(await import('/src/render/checks.js')).setupTraining(R, S)" },
+  training_full: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 30, setup: "(await import('/src/render/checks.js')).setupTraining(R, S, { full: true })" },
   growth: { query: 'mock=floor', patch: {}, steps: [{ at: 0, js: "S.staff.find((p) => p.id === 's6').legend = true; R.sync(S);" }], seconds: 12 },
   // A notable deal for a seated seller with seated neighbours.
   deal: { query: 'mock=floor', patch: {}, seconds: 4,

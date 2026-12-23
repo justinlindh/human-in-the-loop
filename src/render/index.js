@@ -621,10 +621,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get THREE() { return import.meta.env?.DEV ? THREE : undefined; },
     // Staging probe (probe.js): how staff member `id` reads on screen this frame.
     // A staff id or a moment's own actor ('visitor:0'); for a staged prop (its id or its kind), how
-    // much of it the camera sees and what hides it.
+    // much of it the camera sees and what hides it. While a swoop films, `film` is how they read there.
     probe(id) {
       const P = probeFor();
-      if (charOf(id)) return P.measure(id);
+      if (charOf(id)) return { ...P.measure(id), film: swoops.active ? P.film(id, swoops.camera) : null };
       const prop = propOf(id);
       if (!prop) return null;
       const [v] = P.seen(prop, [0]);

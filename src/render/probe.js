@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Staging probe (#350): how a character reads on screen this frame, measured from the scene.
 // Shared by the readability checks (blender/checks/stage.mjs) and the scene sweep (#352).
 //
-// createProbe({ scene, camera, office, charOf, stagingOf }) -> { measure(id), seen(root, views) }
+// createProbe({ scene, camera, office, charOf, stagingOf }) -> { measure(id), seen(root, views), film(id, camera) }
 //   charOf(id)     -> the character (character.js) for an actor id (a staff id, or a moment's own
 //                     actor such as 'visitor:0'), or null
 //   stagingOf(id)  -> what a moment says about them now (moments.js stage record), or null:
@@ -33,6 +33,9 @@ import * as THREE from 'three';
 // (a prop, a character): view n is the camera turned n quarter turns, as the E key does. The game
 // cuts away the walls on the camera's side, so in a turned view the shell's walls never count, and
 // only what stands within NEAR_M in front of the object can hide it.
+//
+// film(id, camera) -> { visible, framed, occluder, faceCam }: the same person through a close camera (a
+// swoop's): the share of their points it sees unblocked, and the share inside its frame.
 
 const tmp = new THREE.Vector3();
 const NEAR_M = 3;
@@ -233,7 +236,27 @@ export function createProbe({ scene, camera, office, charOf, stagingOf = () => n
     };
   }
 
-  return { measure, seen };
+  function film(id, cam) {
+    const c = charOf(id);
+    if (!c) return null;
+    cam.updateMatrixWorld(true);
+    const pts = samplePoints(c.root), from = cam.getWorldPosition(new THREE.Vector3()), p = c.probe();
+    const blocked = {}, v = new THREE.Vector3();
+    let n = 0, framed = 0;
+    for (const q of pts) {
+      v.copy(q).project(cam);
+      if (Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && v.z < 1) framed++;
+      const dir = q.clone().sub(from), far = dir.length(), first = opaqueHits(from, dir.normalize(), far + 0.5, new Set())[0];
+      if (!first || first.distance >= far - 0.03 || ownerRoot(first.object, c.root)) { n++; continue; }
+      const who = occluderOf(first);
+      blocked[who] = (blocked[who] ?? 0) + 1;
+    }
+    const share = (k) => (pts.length ? +(k / pts.length).toFixed(3) : 0);
+    return { visible: share(n), framed: share(framed), occluder: Object.entries(blocked).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+      faceCam: +THREE.MathUtils.radToDeg(p.forward.angleTo(from.sub(p.eyes))).toFixed(1) };
+  }
+
+  return { measure, seen, film };
 }
 
 function ownerRoot(o, root) {

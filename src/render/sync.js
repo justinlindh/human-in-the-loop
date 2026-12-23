@@ -1806,7 +1806,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let stagedAt = -Infinity;
   const training = createTraining({
     recs, office, walkTo, parent: group, spotlights, momentCam, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
-    spotNear: (r) => moments.growthSpot(r), sinceStaged: () => playTime - stagedAt,
+    spotNear: (r) => moments.wavingSpot(r), sinceStaged: () => playTime - stagedAt,
   });
 
   const dir = new THREE.Vector3();

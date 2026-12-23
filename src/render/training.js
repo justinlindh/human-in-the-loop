@@ -17,6 +17,7 @@
 // (open, stat, breakthrough, idea, others, means, skip, close). Its sounds are hitl:training events.
 
 import { WEEK_SECONDS } from '../pacing.js';
+import { spotRing } from './spots.js';
 import { askSwoop } from './swoop.js';
 import { MEDIUM, mustSee, pickLead, sceneBeats, sceneSize } from './training-beats.js';
 import { putOnCap, travelBag } from './training-props.js';
@@ -37,6 +38,7 @@ const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
 export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, sinceStaged = () => Infinity }) {
   let run = null;                 // the reveal under way
   let speed = 1;
+  let asked = null;               // how the last scene's size was settled, for checks
   const waiting = [];             // landings nobody has seen yet: { lead, others, more, firstSenior, t }
   const props = new Map();        // person id -> { bag, cap }
   const covered = new Map();      // person id -> the week their landing covers
@@ -56,8 +58,15 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     props.delete(r.id);
   }
 
-  // Somewhere close to face the camera: seen whole if there is such a place, else any free floor.
-  const near = (r) => spotNear(r) ?? office.nav().freePoint(r.pos.x, r.pos.z);
+  // Somewhere close to face the camera: seen whole if there is such a place, else the nearest open floor.
+  const near = (r) => spotNear(r) ?? openFloor(r.pos) ?? office.nav().freePoint(r.pos.x, r.pos.z);
+  function openFloor(at) {
+    const nav = office.nav(), L = office.current.L;
+    for (const q of spotRing(at, { radii: [0.7, 1.1, 1.5, 2, 2.5, 3, 4], count: 16 })) {
+      if (Math.abs(q.x) < L.W / 2 - 0.6 && Math.abs(q.z) < L.D / 2 - 0.6 && !nav.isBlocked(q.x, q.z, 0.35)) return q;
+    }
+    return null;
+  }
   // The bag on the floor by their feet, on the camera's left.
   function placeBag(p, spot, yaw) {
     const d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
@@ -82,7 +91,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (((landsWeek - startWeek) * WEEK_SECONDS) / speed < HURRY_S) { r.char.setHeld(p.bag); go(); return; }
     const spot = near(r);
     const yaw = getYaw() - 0.15;
-    r.temp = { anim: 'idle', t: 1e6, goal: { x: spot.x, z: spot.z, yaw }, moment: 'training' };
+    r.temp = { anim: 'idle', t: 1e6, goal: { x: spot.x, z: spot.z, yaw }, moment: 'training', stage: { beat: 'leave', role: 'goer' } };
     goers.set(r.id, { r, p, go, t: 0, waited: 0, yaw });
     walkTo(r, r.temp.goal, false, from);
   }
@@ -180,16 +189,18 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   const aside = () => (aspect() < 1 ? 0 : ASIDE);
 
   function begin(w, r) {
-    const size = sceneSize(w.lead, { sinceStaged: sinceStaged(), speed, camera: !!askSwoop('training', { plan: true }), firstSenior: w.firstSenior });
+    const camera = !!askSwoop('training', { plan: true });
+    const size = sceneSize(w.lead, { sinceStaged: sinceStaged(), speed, camera, firstSenior: w.firstSenior });
     if (size === 'wait' && w.t < LAST_CALL_S) return false;
     const spot = size === 'full' ? pickSpot(r) : null;
+    asked = { camera, size, spot: !!spot };
     const s = { ...w, r, t: 0, waited: 0, phase: 'gather', size: spot ? 'full' : 'medium', mates: [] };
     s.spot = spot ?? { ...near(r), yaw: getYaw() };
     if (!props.has(r.id)) enters(r);
     s.p = props.get(r.id);
     const e = w.lead;
     s.beats = s.size === 'full' ? sceneBeats({ rows: e.stats.length, long: e.first || mustSee(e) || w.firstSenior, extra: !!(e.breakthrough || e.idea), others: w.others.length + w.more > 0 }) : null;
-    r.temp = { anim: 'idle', t: 1e6, goal: { x: s.spot.x, z: s.spot.z, yaw: s.spot.yaw + (spot ? 0.12 : 0) }, moment: 'training' };
+    r.temp = { anim: 'idle', t: 1e6, goal: { x: s.spot.x, z: s.spot.z, yaw: s.spot.yaw + (spot ? 0.12 : 0) }, moment: 'training', stage: { beat: 'gather', role: 'graduate' } };
     walkTo(r, r.temp.goal);
     if (spot) {
       const q = spot, side = aside(), k = PUSH.from + 0.3;
@@ -207,8 +218,9 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     const far = (o) => hypot(o.pos.x - spot.x, o.pos.z - spot.z) - (theirs.has(o.id) ? 100 : 0);
     s.mates = [...recs.values()].filter(ready).sort((a, b) => far(a) - far(b)).slice(0, 2);
     s.mates.forEach((m, i) => {
-      const q = spot.mates[i];
-      m.temp = { anim: 'idle', t: 1e6, goal: { x: q.x, z: q.z, yaw: atan2(spot.x - q.x, spot.z - q.z) * 0.5 + spot.yaw * 0.5 }, moment: 'training' };
+      // Half towards them, half towards the camera.
+      const q = spot.mates[i], turn = atan2(spot.x - q.x, spot.z - q.z) - spot.yaw;
+      m.temp = { anim: 'idle', t: 1e6, goal: { x: q.x, z: q.z, yaw: spot.yaw + atan2(sin(turn), cos(turn)) / 2 }, moment: 'training', stage: { beat: 'gather', role: 'colleague', target: r.char.root } };
       walkTo(m, m.temp.goal);
     });
     momentCam?.hold('training', () => r.pos, { zoom: 2.4 });
@@ -228,7 +240,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
 
   const once = (s, key, at, fn) => { if (!s[`did_${key}`] && s.t >= at) { s[`did_${key}`] = true; fn(); } };
+  // Which part this is, for the staging probe (moments.js staging()).
+  const beat = (s, name) => { for (const m of [s.r, ...s.mates]) m.temp.stage.beat = name; };
   const cheer = (s) => {
+    beat(s, 'cheer');
     s.r.char.express('delighted', { hold: 9 });
     s.r.temp.anim = 'celebrate';
     s.toss = 0;
@@ -246,6 +261,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     // Nothing over anyone's head but what the scene puts there.
     for (const m of [r, ...s.mates]) if (m.char.emote) m.char.setEmote(null);
     once(s, 'start', 0, () => {
+      beat(s, 'reveal');
       placeBag(s.p, s.spot, s.spot.yaw);
       s.key = spotlights?.begin('training', () => finish(s, true), b.end) ?? null;
       r.temp.anim = 'wave';
@@ -266,13 +282,13 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     });
     if (b.extra != null) once(s, 'extra', b.extra, () => reveal(s));
     if (b.others != null) once(s, 'others', b.others, () => card(s, 'others'));
-    once(s, 'means', b.means, () => { card(s, 'means'); sound(s, 'chord'); r.temp.anim = 'idle'; face('proud'); });
+    once(s, 'means', b.means, () => { card(s, 'means'); sound(s, 'chord'); beat(s, 'after'); r.temp.anim = 'idle'; face('proud'); });
     once(s, 'close', b.close, () => { card(s, 'close'); momentCam?.release('training'); });
     if (s.t >= b.end) finish(s);
   }
   function small(s) {
     const { r, lead: e } = s, M = MEDIUM, up = e.stats.some((x) => x.to > x.from);
-    once(s, 'open', M.open, () => { placeBag(s.p, r.pos, s.spot.yaw); opened(s); r.temp.anim = 'wave'; r.char.express('delighted', { hold: 4 }); });
+    once(s, 'open', M.open, () => { beat(s, 'small'); placeBag(s.p, r.pos, s.spot.yaw); opened(s); r.temp.anim = 'wave'; r.char.express('delighted', { hold: 4 }); });
     once(s, 'stats', M.stats, () => { card(s, 'stat', { all: true }); r.temp.anim = 'growthpump'; });
     once(s, 'land', M.stats + 0.25, () => sound(s, up ? 'biggest' : 'zero'));
     if (e.breakthrough || e.idea) once(s, 'extra', M.extra, () => reveal(s));
@@ -310,6 +326,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   function step(s, dt) {
     const { r } = s;
     if (recs.get(r.id) !== r || r.temp?.moment !== 'training') { finish(s, true); return; }
+    // A colleague called away, or who left the company, is no longer part of it.
+    s.mates = s.mates.filter((m) => recs.get(m.id) === m && m.temp?.moment === 'training');
     if (s.phase === 'gather') {
       s.waited += dt;
       const late = s.waited > GATHER_S;
@@ -370,7 +388,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     leaving, turnBack, enters, keepsOut, land, covers, filmed, update, reset,
     setSpeed(k) { speed = k; },
     // Checks: what is playing, at what size and how far in.
-    get debug() { return run ? { id: run.r.id, size: run.size, phase: run.phase, t: +run.t.toFixed(3), beats: run.beats } : null; },
+    get debug() { return run ? { id: run.r.id, size: run.size, phase: run.phase, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates].map((m) => m.id) } : null; },
+    // Checks: someone's bag while it stands on the floor beside them, or null.
+    bagDown(id) { const b = props.get(id)?.bag; return b?.parent === parent ? b : null; },
+    get asked() { return asked; },
     get waiting() { return waiting.length; },
   };
 }

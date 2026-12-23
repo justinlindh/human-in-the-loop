@@ -45,8 +45,9 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
 
   function onEnd(kind, skipped) {
     const staff = getStaff();
-    // Cut as it starts (the Skip that top speed presses by itself), it hasn't been seen.
-    if (swoop.t >= SEEN_S) rules.played(kind);
+    // Cut as it starts (the Skip that top speed presses by itself), it hasn't been seen. A training
+    // scene keeps its own count below.
+    if (kind !== 'training' && swoop.t >= SEEN_S) rules.played(kind);
     if (kind === 'office_move') { getOffice()?.dropNow(); staff?.spotlights.end(key); key = null; }
     // The printer's own zoom is under the swoop; whoever pressed wants the view they had before it.
     if (skipped) staff?.giveViewBack();
