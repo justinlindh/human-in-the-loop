@@ -144,6 +144,13 @@ function normalize(state) {
     for (const p of state.staff) p.record.launches = Math.max(p.record.launches, state.flags.shippedBy[p.id] ?? 0);
     delete state.flags.shippedBy;
   }
+  // The job someone away comes back to was once only a project's id, and leave booked behind a workshop had its
+  // own name for remembering it.
+  for (const [k, v] of Object.entries(state.flags)) if (k.startsWith('returnTo_') && typeof v === 'string') state.flags[k] = { type: 'project', targetId: v };
+  for (const leave of Object.values(state.flags.leaveBooked ?? {})) {
+    leave.backToJob ??= !!leave.backToProject;
+    delete leave.backToProject;
+  }
   for (const j of state.projects) if (!('researchId' in j)) j.researchId = null;
   for (const j of state.projects) j.agentEffort ??= 0;
   for (const x of [...state.projects, ...state.products]) x.userTest ??= null;
