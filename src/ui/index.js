@@ -12,6 +12,7 @@ import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
 import { createMenu, MENU, menuOrder } from './menu.js';
 import { createNextUI, nextWanted } from './next/index.js';
+import { sectionsFor } from './next/model.js';
 import { PANELS } from './panels/index.js';
 import { forgetOverseers } from './panels/automation.js';
 import { createPopups, launchToastCarded } from './popups.js';
@@ -200,6 +201,10 @@ export function createUI({ root, getState, dispatch, controls }) {
   });
   const menu = createMenu({
     bottom, panelRoot: layer, panels: PANELS, ctx,
+    sections: nextWanted() ? (id) => {
+      const group = sectionsFor(id, getState());
+      return group && { ...group, tabs: group.tabs.map((t) => ({ ...t, isNew: t.id !== id && newMenus.has(t.id) })) };
+    } : undefined,
     onChange: (id) => { if (id === 'office') officePrompt.opened(getState()); if (id && newMenus.delete(id)) menu.setNew(id, false); sfx(id ? 'open' : 'close'); if (!popups.open) toasts.setDock(id ? menu.dockEl : null); },
   });
   bottom.append(h('div'));

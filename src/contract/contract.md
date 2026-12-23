@@ -572,7 +572,7 @@ state.squads = [{ id, name, memberIds: [staffId], leadId: staffId | null,
 - Postings are `project`, `maintenance` or `support`, plus `idle` for a benched squad. Other assignments (sales, marketing, security, oversight, mentoring) stay per person; a member on one of those is on loan.
 - After a squad's project ships a new product with `afterLaunch: 'upkeep'`: the crew is the squad's engineers ranked by knowledge (the sim tracks general knowledge, not per product), taken in order until their maintenance capacity covers the new product's maintenance need under the ordinary maintenance rule, and at least one. The crew goes to maintenance. The rest are benched: posting `{ type: 'idle', targetId: null }`, `benchUntil = week + B.squadBenchWeeks` (2). When that week arrives, benched members go back to their default work and the squad's posting becomes `maintenance`. With `afterLaunch: 'maintenance'` everyone goes to maintenance, as for people outside squads. Under `'upkeep'`, an update, migration or other project that makes no new product gets no crew: the whole squad is benched.
 - If a squad's posted project is cancelled, the squad is benched the same way, with no crew.
-- `crewIds` are members left on a product's upkeep after a launch. `postSquad` skips them (reason 'On upkeep crew'), and they count as working the squad's posting for cohesion. A member leaves the crew when assigned elsewhere by hand, when the squad is posted to maintenance, when their product is retired, when they're removed from the squad or it's disbanded, or when they leave the company. A crew member is shown as "on upkeep", never "on loan": the on-loan rule applies only to members outside `crewIds`. Old saves load `crewIds: []`.
+- `crewIds` are members left on a product's maintenance after a launch. `postSquad` skips them (reason 'On maintenance crew'), and they count as working the squad's posting for cohesion. A member leaves the crew when assigned elsewhere by hand, when the squad is posted to maintenance, when their product is retired, when they're removed from the squad or it's disbanded, or when they leave the company. A crew member is shown as "on upkeep", never "on loan": the on-loan rule applies only to members outside `crewIds`. Old saves load `crewIds: []`.
 - Cohesion starts at 0 when a squad forms and rises by `1 / B.squadCohesionWeeks` (12) each week that at least half its members work its posting, up to 1. Anyone joining or leaving halves it.
 - Cohesion multiplies output: a member working the squad's posting gets `output * (1 + cohesion * B.squadCohesionOutput)` (0.05). On-loan and benched members get nothing.
 - Advisor topic `squadIdle:<squadId>` (people lead): a squad with members on an idle posting for `B.squadIdleWeeks` (2) or more, not counting a post-launch bench, which has its own timer. Severity 1. Options: post it to a project, or post it to maintenance, each with target `{ panel: 'squads', arg: squadId }`. The debt advisor's maintenance option names an idle squad when there is one.
@@ -999,10 +999,11 @@ Part = {
 - `whoIds` holds the people the choice would touch if it were taken now: the whole team, a project's crew or one person. UI shows the amount over each of them while a choice is previewed.
 - Amounts are what this company would pay or earn now (a ransom, a merger price), not a range from the data.
 - A meter shows only the change it has room for: brand at 98 with +5 gives +2. At 100 the part has `amount` 0, `direction` says which way it would have gone and `good` is null, so UI can write "already full" or "already empty".
+- A product's health is never shown as a number. Its part has `amount` and `unit` null, `vague` false, and a label that says it all: 'Breaks less often', 'Breaks more often' or 'Already never breaks'.
 - A choice can have several parts with the same `key`: a team effect has one part per different amount, because each person has different room left, and a loan is cash now and cash later. UI adds up only the parts that land in the same week and last as long (`inWeeks` and `weeks` equal) and have an amount; the rest stay separate, each with its own week. Company parts (`whoIds` empty) simply add. For people, multiply each amount by the people in its `whoIds`, and divide by the size of the team for the average. UI never reads only the first part.
 - A choice that gives away equity shows one `score` part: label 'Final score', unit 'pct' (selling a fifth of the company is -20).
 - A gamble shows, in this order: its certain parts with numbers; one part with `direction: 'down'` and `vague` true for each of cash, people, a product, customers and the final score it can cost, whatever its hint says; and one `surprise` part with `vague` true for the rest. Each has `inWeeks` when it lands later. The odds are never shown.
-- A delayed effect may be shown before the choice is taken. Cash, output and repairs show their number and week. Meaning, team meaning, brand, hype and customers show their direction and week, with `amount` null and `vague` true. A delayed effect that is only a chat line isn't shown. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
+- A delayed effect may be shown before the choice is taken. Cash and output show their number and week. Repairs show their week and a label without a number. Meaning, team meaning, brand, hype and customers show their direction and week, with `amount` null and `vague` true. A delayed effect that is only a chat line isn't shown. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
 - A follow-up question is one `followUp` part with its week, without saying what it will ask. A follow-up that the hint only says may happen is marked in data and shows no part.
 - Conditions the player can see are worked out for the company as it is now, so the parts show what would really happen. Anything that depends on a fact the game hasn't shown the player (whether a candidate is an AI, for example) is treated as a gamble, and never gives the fact away.
 - The read answers for the moment it is called. A decision stops the clock, so once per card is enough; prompts and letters stay open for weeks, so UI reads again while one is open. It isn't cheap enough for every frame.
@@ -1026,11 +1027,24 @@ chatPrompts[i].size                // 'small' for a small decision that opened a
 - The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those, and today's popup asks only on them.
 - Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
 
+### How often a product is broken
+
+```js
+brokenTime(state, product, health = product.health) -> { days, amount, often, words }   // pure export from src/sim/index.js
+// days: whole days a week, 0 under one day
+// amount: '3 days' | '8 hours' | 'now and then' | 'never'
+// often: '3 days a week' | '8 hours a week' | 'now and then' | 'never'
+// words: 'broken 3 days a week' | 'broken 8 hours a week' | 'never broken'; boxed: 'crashes 3 days a week' | 'crashes now and then' | 'never crashes'
+```
+
+- Players read this instead of `health` or `uptime`: no screen or text shows either as a number or by name.
+- It leaves outages out, so UI checks for one first. Pass `health` to ask about another one: `brokenTime(state, p, p.baseHealth)` is how often it would crash after a patch.
+
 ### Why a product is failing
 
 ```js
 productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
-// detail: numbers the game already shows ("Uptime 62%", "Freshness 1.9 of 10, was 5.3 at release", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
+// detail: facts the game already shows ("Broken 3 days a week", "Freshness 1.9 of 10, was 5.3 at release", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
 // fix: 'staff' | 'update' | 'migrate' | 'order' | 'patch' | 'consultants' | null
 //   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
@@ -1044,6 +1058,7 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 
 - Causes are ranked by the revenue each one costs. That estimate isn't sent, and UI doesn't show one. Nothing here draws game randomness.
 - A boxed product that is worn and short of upkeep has two causes, one per fix: its health ('patch') and its upkeep ('staff').
+- Everything a player reads calls this job maintenance. `upkeep` is only its name in ids and in this text.
 - The read works from today's assignments, so a cause changes as soon as someone is sent, while the clock is stopped too.
 - `helpers` is a short list, not a ranking. UI marks nobody as best, picks nobody in advance, and always offers a way to see everyone.
 - A patch the company can't afford is still `'patch'`; the button gives the refusal reason.
@@ -1072,7 +1087,7 @@ runwayAfterHire(state, { job, candidateId? }) -> { weeks, warn, seniority }   //
 ```js
 jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }]   // pure export from src/sim/index.js; 0 to 3, always in group order
 // group: 'run' | 'build' | 'people'. assignment: ready for the assign action
-// change, worse: [{ label, from, to, unit }], e.g. { label: 'Upkeep covered', from: 40, to: 65, unit: 'pct' }; worse is [] when nothing suffers
+// change, worse: [{ label, from, to, unit }], e.g. { label: 'Maintenance covered', from: 40, to: 65, unit: 'pct' }; worse is [] when nothing suffers
 ```
 
 - UI shows them in the order given, never says which is best, and adds "Something else", which opens every job.

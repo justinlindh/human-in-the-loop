@@ -6,8 +6,9 @@
 #       For work whose result does not depend on speed (sweeps, seeded runs, stepped captures, tests):
 #       waits at most 10 minutes (--max, HITL_WAIT_MAX), then goes ahead anyway.
 #   scripts/tools/wait-quiet.sh --timing [-- <command> [args...]]
-#       For frame-time and other timing measurements only: no cap, and it says every 10 minutes that it
-#       is still waiting.
+#       For frame-time and other timing measurements only: a time taken under load is wrong, so after the
+#       same 10 minutes (--max or HITL_WAIT_MAX to queue longer) it runs nothing and exits 75. While the
+#       command runs it holds a shared lock on timing.lock in HITL_LOCK_DIR (~/.cache/hitl-ci).
 # Quiet means fewer than HITL_WAIT_BUSY cores busy (default: three quarters of them). It says on stderr how
 # long it waited. With a command, the exit status is the command's. Bad usage exits 2.
 # Env: HITL_WAIT_POLL (seconds between looks, 15), HITL_WAIT_SAMPLE (seconds each look measures, 2),
@@ -50,7 +51,11 @@ while look; do
   limit="${HITL_WAIT_BUSY:-$(( (cores * 3 + 3) / 4 ))}"
   [ "$busy" -ge "$limit" ] || break
   waited=$((SECONDS - t0))
-  if [ "$timing" = 0 ] && [ "$waited" -ge "$max" ]; then
+  if [ "$waited" -ge "$max" ]; then
+    if [ "$timing" = 1 ]; then
+      echo "wait-quiet: still $busy of $cores cores busy after ${waited}s, so the timing run did not start. Run it when the machine is quiet, or set --max or HITL_WAIT_MAX to queue longer." >&2
+      exit 75
+    fi
     echo "wait-quiet: still $busy of $cores cores busy after ${waited}s; going ahead" >&2
     break
   fi
@@ -62,5 +67,10 @@ while look; do
   sleep "$poll"
 done
 [ $said = 1 ] && echo "wait-quiet: waited $((SECONDS - t0))s" >&2
-[ $# -gt 0 ] && exec "$@"
-exit 0
+[ $# -gt 0 ] || exit 0
+if [ "$timing" = 1 ]; then
+  # The command inherits the lock, so it is held for as long as the measurement runs.
+  dir="${HITL_LOCK_DIR:-$HOME/.cache/hitl-ci}"
+  mkdir -p "$dir" && exec 8>>"$dir/timing.lock" && flock -s 8
+fi
+exec "$@"

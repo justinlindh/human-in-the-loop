@@ -77,10 +77,11 @@ describe('choiceEffects', () => {
   });
 
   // Every number the parts report, read off a state: company meters by key, people and products by key and id.
+  // A product's health is told in words alone, so it isn't here.
   const read = (s) => {
     const out = { cash: s.cash, brand: s.brand, debt: s.comprehensionDebt, ik: s.institutionalKnowledge, fame: s.fame ?? 0, purpose: s.purpose.value };
     for (const p of s.staff) Object.assign(out, { [`meaning ${p.id}`]: p.meaning, [`strain ${p.id}`]: -(p.strain ?? 0), [`knowledge ${p.id}`]: p.knowledge });
-    for (const p of s.products) Object.assign(out, { [`hype ${p.id}`]: p.hype, [`health ${p.id}`]: p.health, [`polish ${p.id}`]: p.stats.polish });
+    for (const p of s.products) Object.assign(out, { [`hype ${p.id}`]: p.hype, [`polish ${p.id}`]: p.stats.polish });
     return out;
   };
   const KEY = { teamMeaning: 'meaning', teamStrain: 'strain' };

@@ -28,7 +28,7 @@ beforeEach(() => {
   writeFileSync(join(probes, 'panels.probe.js'), `import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { label } from './text.js';
-it('dumps', () => writeFileSync(process.env.PROBE_OUT, JSON.stringify({ week1: { 'panel.a': label, same: 1 }, _missing: [] })));
+it('dumps', () => writeFileSync(process.env.PROBE_OUT, JSON.stringify({ week1: { 'panel.a': label, same: 1 }, _missing: [], _notes: ['2 question cards drawn, 1 of them as company questions'] })));
 `);
   writeFileSync(join(probes, 'retire.probe.js'), `import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
@@ -43,6 +43,7 @@ describe('panel-compare', () => {
     const r = run('--base', base, '--head', base);
     expect(r.status, r.stderr + r.stdout).toBe(0);
     expect(r.stdout).toContain('5 cases, 0 differ');
+    expect(r.stdout).toContain('2 question cards drawn, 1 of them as company questions');
     expect(git('worktree', 'list').split('\n')).toHaveLength(1);
   }, 120000);
 

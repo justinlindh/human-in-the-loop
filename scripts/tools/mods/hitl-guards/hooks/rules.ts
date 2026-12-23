@@ -223,14 +223,20 @@ export function busyCores(before: string, after: string): { busy: number; cores:
 // Quiet means under three quarters of the cores busy, as wait-quiet.sh reads it.
 export const busyLimit = (cores: number): number => Math.ceil((cores * 3) / 4);
 
-// The wait ahead of a background timing run, so it does not hold the turn. A checkout without the
-// helper prints an error and runs the command anyway.
-export const TIMING_PREFIX = 'bash "$(git rev-parse --show-toplevel)/scripts/tools/wait-quiet.sh" --timing; ';
+// Says a timing run is going for as long as the command's shell lives (wait-quiet.sh holds the same lock).
+export const TIMING_HOLD = 'd="${HITL_LOCK_DIR:-$HOME/.cache/hitl-ci}"; mkdir -p "$d" && exec 8>>"$d/timing.lock" && flock -s 8; ';
+// The wait ahead of a background timing run, so it does not hold the turn. A wait that gives up ends
+// the command; a checkout without the helper runs it.
+export const TIMING_PREFIX = `w="$(git rev-parse --show-toplevel)/scripts/tools/wait-quiet.sh"; [ ! -f "$w" ] || bash "$w" --timing || exit; ${TIMING_HOLD}`;
 
-// Whether a render job measures time, so it waits for a quiet machine.
-// `bench.js --counts` counts draws and measures no time.
-export const isTimingJob = (command: string): boolean => command.replace(/\\\n/g, ' ').split(/[;&|\n]+/)
-  .some((part) => /scripts\/perf\/bench/.test(part) && !/\s--counts(?![\w-])/.test(part));
+// Whether a command measures time, so it waits for a quiet machine: it runs the bench, other than with
+// `--counts`, which counts draws. A command that only names the bench does not.
+export const isTimingJob = (command: string): boolean => segments(command.replace(/\\\n/g, ' ')).some((s) => {
+  const { cmd, args } = commandOf(s.words);
+  if (!RUNNERS.test(cmd) && !cmd.endsWith('.sh') && !cmd.includes('scripts/perf/bench')) return false;
+  const run = [cmd, ...args].join(' ');
+  return run.includes('scripts/perf/bench') && !/\s--counts(?![\w-])/.test(run);
+});
 
 // A hand-written wait on the load average: a `while` or `until` loop that reads /proc/loadavg. Text that
 // only mentions one (a commit message, a grep pattern) does not start a command and passes.

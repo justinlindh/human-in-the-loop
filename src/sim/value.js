@@ -25,12 +25,28 @@ const spends = (fx) => fx.cash < 0 || !!(fx.consultants || fx.ransom || fx.agent
 // A modifier that works against the player.
 const harmful = (m) => (MODIFIER_KEYS[m.key]?.goodWhen === 'down' ? m.value > 0 : m.value < 0);
 
-// Whether an `assign` effect takes someone off a product being built, new or an update. The one who moves is
-// the mentor when a junior gets paired up, otherwise the event's subject.
+// Who an `assign` effect moves: the mentor when a junior gets paired up, otherwise the event's subject.
+function movedBy(s, assign, subjectId) {
+  const subject = s.staff.find((p) => p.id === subjectId);
+  return assign.type !== 'mentor' ? subject : subject?.seniority === 'junior' ? freeMentor(s, subject) : null;
+}
+
+// Whether effects take someone off a job, which the office never does by itself. Any assignment but idle is a
+// job, mentoring and hard problems included; time off isn't one, so a sabbatical doesn't count.
+export function takesOffJob(s, fx, subjectId = null, depth = 0) {
+  if (!fx || depth > 3) return false;
+  if (fx.assign && fx.assign.type !== 'sabbatical') {
+    const now = movedBy(s, fx.assign, subjectId)?.assignment.type ?? 'idle';
+    if (now !== 'idle' && now !== fx.assign.type) return true;
+  }
+  return [fx.cond?.then, fx.cond?.else, fx.gamble?.effects, fx.gamble?.else, ...(fx.later ?? []).map((l) => l.effects)]
+    .some((n) => takesOffJob(s, n, subjectId, depth + 1));
+}
+
+// Whether an `assign` effect takes someone off a product being built, new or an update.
 const PRODUCT_BUILDS = ['new', 'update'];
 function leavesBuild(s, assign, subjectId) {
-  const subject = s.staff.find((p) => p.id === subjectId);
-  const moved = assign.type !== 'mentor' ? subject : subject?.seniority === 'junior' ? freeMentor(s, subject) : null;
+  const moved = movedBy(s, assign, subjectId);
   if (moved?.assignment.type !== 'project') return false;
   return s.projects.some((j) => j.id === moved.assignment.targetId && PRODUCT_BUILDS.includes(j.kind));
 }

@@ -36,7 +36,8 @@ export function menuOrder(unlocks) {
 }
 
 // Bottom menu plus the single open panel. Panels are { title, icon, accent, wide?, build(ctx, arg) -> { el, update?(state), foot? , destroy?() } }.
-export function createMenu({ bottom, panelRoot, panels, ctx, onChange }) {
+// sections(id): { title, tabs: [{ id, label, isNew? }] } when the panel shares a menu with others.
+export function createMenu({ bottom, panelRoot, panels, ctx, onChange, sections }) {
   const buttons = {};
   const badges = {};
   const labels = {};
@@ -91,14 +92,19 @@ export function createMenu({ bottom, panelRoot, panels, ctx, onChange }) {
     if (current) close();
     const meta = MENU.find((m) => m.id === id) ?? {};
     const inst = def.build(ctx, arg);
-    const title = h('h2', { text: def.title ?? meta.label });
+    const group = sections?.(id);
+    const title = h('h2', { text: group?.title ?? def.title ?? meta.label });
+    // The other panels of this menu, as tabs over this one's own.
+    const switcher = group && group.tabs.length > 1 ? h('div.panel-tabs.panel-sections', null, ...group.tabs.map((s) =>
+      h('button.btn.small', { type: 'button', 'aria-pressed': String(s.id === id), dataset: { section: s.id }, onclick: () => { if (s.id !== id) open(s.id); } },
+        s.label, s.isNew ? h('span.section-new', { title: 'New' }) : null))) : null;
     const head = h('div.panel-head', null,
       h('span.ico', null, icon(iconOf[id] ?? def.icon ?? `menu.${id}`, { size: 24 })), title,
       h('button.btn.x', { title: 'Close (Esc)', onclick: () => close() }, icon('close')));
     const body = h('div.panel-body', null, inst.el);
     const dock = h('div.panel-dock');
     const el = h(`div.panel${def.wide ? '.wide' : ''}`, { dataset: { occludes: '' }, style: { '--accent': def.accent ?? meta.accent ?? '#4f8cff' } },
-      head, inst.tabs ?? null, body, inst.foot ?? null, dock);
+      head, switcher, inst.tabs ?? null, body, inst.foot ?? null, dock);
     inst.setTitle = (t) => setText(title, t);
     inst.body = body;
     wrap.append(el);
