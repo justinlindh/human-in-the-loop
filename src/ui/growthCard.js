@@ -46,7 +46,8 @@ export function createGrowthCard(layer, { getState, getRenderer = () => null, wi
     const p = personOf(lead.staffId);
     const name = nameOf(lead.staffId);
     if (kind === 'promotion') {
-      return { title: name, note: 'Promoted to senior', rows: [], body: [lead, ...(d.others ?? [])].map(promotion), means: null };
+      // The lines name who, so the heading only says what.
+      return { title: d.others?.length ? 'Promotions' : 'Promotion', note: '', rows: [], body: [lead, ...(d.others ?? [])].map(promotion), means: null };
     }
     if (kind === 'legend') {
       return { title: name, note: 'Legend', rows: [], body: [line(`${name} is a legend.`, '.grc-lead')], means: line(legendLine(lead.pathId), '.trc-means') };
