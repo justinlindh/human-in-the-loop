@@ -17,7 +17,7 @@ export const squadsUnlocked = (s) => s.unlocks?.squads != null;
 export const squadOf = (s, staffId) => (s.squads ?? []).find((sq) => sq.memberIds.includes(staffId)) ?? null;
 const first = (p) => p.name.split(' ')[0];
 
-// Whether a member is doing what the squad is posted to. Upkeep crew are counted apart.
+// Whether a member is doing what the squad is posted to. A maintenance crew is counted apart.
 export function onPosting(sq, p) {
   const a = p.assignment ?? { type: 'idle' };
   if (a.type !== sq.posting.type) return false;
@@ -173,7 +173,7 @@ function openMember(ctx, sqId, staffId, openCard) {
   let close = null;
   const done = (res) => { if (res.ok) { ctx.sfx?.('confirm'); close?.(); } };
   const st = memberStatus(sq, p);
-  const status = { crew: 'On upkeep: looking after the product they launched.', away: 'Away right now.',
+  const status = { crew: 'On maintenance crew: looking after the product they launched.', away: 'Away right now.',
     posted: `Working the squad's posting.`, cant: `Can't do ${cantPost(sq, p)}, so they keep their own work while the squad is there.`, loan: 'On loan: doing other work. They rejoin when you post the squad.' }[st];
   const lead = sq.leadId === p.id
     ? h('button.btn.small', { onclick: () => done(ctx.act({ type: 'setSquadLead', squadId: sq.id, staffId: null })) }, 'Stop leading')
@@ -228,7 +228,7 @@ export function squadsView(ctx, { openCard }) {
 
   function face(s, sq, p) {
     const st = memberStatus(sq, p);
-    const tag = { crew: 'upkeep', loan: 'on loan', away: 'away', cant: 'own work' }[st];
+    const tag = { crew: 'maintenance', loan: 'on loan', away: 'away', cant: 'own work' }[st];
     const el = h('button.sqface', { type: 'button', title: `${p.name}: ${doingText(s, p)}`, onclick: () => openMember(ctx, sq.id, p.id, openCard) },
       h('span.sqpic', null, portrait(p, 40), sq.leadId === p.id ? h('span.sqstar', { title: 'Squad lead' }, icon('star', { size: 14 })) : null),
       h('span.sqfn', { text: first(p) }),
@@ -264,7 +264,7 @@ export function squadsView(ctx, { openCard }) {
     if (crew.length) {
       const prodOf = s.flags?.crewProduct ?? {};
       const names = [...new Set(crew.map((p) => s.products.find((x) => x.id === prodOf[p.id])?.name).filter(Boolean))];
-      notes.push(`Upkeep crew${names.length ? ` on ${names.join(', ')}` : ''}: ${crew.map(first).join(', ')}`);
+      notes.push(`Maintenance crew${names.length ? ` on ${names.join(', ')}` : ''}: ${crew.map(first).join(', ')}`);
     }
 
     // Cohesion changes weekly without anything else changing, so it's bound rather than rebuilt.
@@ -294,12 +294,12 @@ export function squadsView(ctx, { openCard }) {
         h('button.btn', { onclick: () => postSquad(ctx, sq, 'maintenance:') }, 'Maintenance')));
     } else {
       const seg = h('div.seg.sqafter', { role: 'group', 'aria-label': 'After launch' },
-        ...[['upkeep', 'Keep upkeep crew'], ['maintenance', 'Everyone to maintenance']].map(([mode, label]) => {
+        ...[['upkeep', 'Keep a crew on it'],['maintenance', 'Everyone to maintenance']].map(([mode, label]) => {
           const b = h('button.segb', { type: 'button', onclick: () => { if (sq.afterLaunch !== mode && ctx.act({ type: 'setSquadAfterLaunch', squadId: sq.id, mode }).ok) ctx.sfx?.('click'); } }, label);
           toggleClass(b, 'on', sq.afterLaunch === mode);
           return b;
         }));
-      parts.push(h('div.sqafterrow', { title: 'When their project ships: keep the engineers who know it most on upkeep and bench the rest for two weeks, or send everyone to maintenance.' },
+      parts.push(h('div.sqafterrow', { title: 'When their project ships: keep the engineers who know it most on maintenance and bench the rest for two weeks, or send everyone to maintenance.' },
         h('span.small', { text: 'After launch' }), seg));
       let choice = postingValue(sq);
       const pk = picker({ key: `sqpost:${sq.id}`, value: choice, className: 'sqpostpick', title: 'Where the squad works', options: postOptions(s, sq), onChange: (v) => { choice = v; } });
