@@ -9,6 +9,8 @@ import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
+import { sentenceView } from './newSentence.js';
+import { fillInProduct } from '../../sim/fill-in.js';
 import { brokenTime, marketSize } from '../../sim/products.js';
 import { categoryOutlook } from '../../sim/market.js';
 import { modelCostPerCustomer } from '../../sim/economy.js';
@@ -84,12 +86,20 @@ export function buildPanel(ctx, arg) {
       form.team = new Set((builders.length ? builders : s.staff.filter((p) => isAvailable(p) && p.assignment.type === 'idle')).map((p) => p.id));
     }
     for (const id of [...form.team]) if (!s.staff.some((p) => p.id === id && isAvailable(p))) form.team.delete(id);
+    // The new interface's sentence arrives filled in; what the player or the tutorial chose stands.
+    if (ctx.closeDrawer && !form.category && !form.angle) {
+      const fill = fillInProduct(s);
+      Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model });
+      form.name = suggestName(form.category, s.era?.id, s.seed);
+    }
     if (!s.models[form.model]?.available || s.models[form.model]?.deprecated) form.model = MODELS.find((m) => s.models[m.id]?.available && !s.models[m.id]?.deprecated)?.id ?? form.model;
 
     // Name
     const nameInput = h('input.text', { value: form.name, maxlength: NAME_MAX, placeholder: 'Product name', title: `Up to ${NAME_MAX} characters`, oninput: (e) => { form.name = e.target.value; newView.update(ctx.getState()); } });
     const nameRow = h('div.row', null, nameInput,
       h('button.btn.small', { onclick: () => { form.name = suggestName(form.category, ctx.getState().era.id, ctx.getState().seed); nameInput.value = form.name; }, title: 'Suggest a name' }, icon('dice'), ' Suggest'));
+
+    if (ctx.closeDrawer) return sentence(s, bind, nameRow);
 
     // Category grid
     const catGrid = h('div.tiles.cats');
@@ -184,6 +194,71 @@ export function buildPanel(ctx, arg) {
     }
 
     // Team picker
+    const { avail, countEl, strip, team } = teamPicker(s);
+
+    // Summary and start
+    const size = B.sizes[form.size];
+    const cashAfter = h('span.num');
+    const { startBtn, note, maintNote } = startParts(bind);
+    bind((st) => {
+      setText(cashAfter, fmtMoney(st.cash - size.cost));
+      setClass(cashAfter, `num ${st.cash - size.cost < 0 ? 'bad-t' : ''}`);
+    });
+    const fit = form.category && form.angle ? s.discoveredCombos?.[`${form.category}:${form.angle}`] : undefined;
+    const summary = h('div.card.summary', null,
+      h('div.sumrow', null, h('span', { text: 'Cost' }), h('b.num', { text: fmtMoney(size.cost) })),
+      h('div.sumrow', null, h('span', { text: 'Cash after' }), cashAfter),
+      h('div.sumrow', null, h('span', { text: 'Combo' }), fit !== undefined ? stars(fit) : h('span.faint', { text: form.category && form.angle ? 'Unknown. Ship to find out!' : '...' })),
+      ideaBy(s, `${form.category}:${form.angle}`) ? h('div.sumrow', null, h('span', { text: 'From' }), h('b', { text: ideaBy(s, `${form.category}:${form.angle}`) })) : null,
+      startBtn, note);
+
+    return h('div.buildgrid', null,
+      h('div.buildmain', null,
+        pickGuide(s),
+        preset ? starterHint() : null,
+        h('div.section', null, h('h3', null, '1. Name'), nameRow),
+        h('div.section', null, h('h3', null, '2. Category', h('span.aside', { text: form.angle === 'boxed' ? 'price per box' : 'price per customer per month' })), catGrid),
+        h('div.section', null, h('h3', null, `3. ${!hasEras ? 'AI angle' : ANGLES.some((a) => a.ai && s.market.unlockedAngles.includes(a.id)) ? 'Angle' : 'Approach'}`, h('span.aside', null, icon('star', { size: 12 }), ' = combos you have launched')), angGrid),
+        needsModel ? h('div.section', null, h('h3', null, '4. Model vendor'), modelGrid) : null,
+        h('div.section', null, h('h3', null, `${needsModel ? 5 : 4}. Size`), sizeRow,
+          compatibilityMult(s, form.angle) > 1 ? h('div.small.legacy-compat', { text: `Internet Exploder 6 compatibility: +${Math.round((compatibilityMult(s, form.angle) - 1) * 100)}% work included. A present senior Legacy Whisperer reduces the extra work. Senior engineers earn it after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null)),
+      h('div.buildside', null,
+        h('div.section', null, h('h3', null, `${needsModel ? 6 : 5}. Team`, countEl), avail.length ? strip.el : null, avail.length ? team : h('div.empty', { text: 'Everyone is away.' }),
+          maintNote,
+          h('div.small.muted.teamhint', { text: 'Stronger people make a better product. More people make it faster.' })),
+        summary));
+  }
+
+  const starterHint = () => h('div.starterhint', null, icon('idea', { size: 18 }), h('span', { text: 'A good first product is picked for you: Email × Summarizer on ChatGBT, small, with both founders. Great combos earn stars once they launch. Press Start building, or change anything.' }));
+
+  function sentence(s, bind, nameRow) {
+    const { avail, strip, team } = teamPicker(s);
+    const { startBtn, note, maintNote } = startParts(bind, { quiet: true });
+    return h('div', null, preset ? starterHint() : null, sentenceView({
+      s, bind, form, refresh: refreshNew, modelNeeded: modelNeeded(), nameRow, startBtn, note, maintNote, blocker,
+      team: h('div', null, avail.length ? strip.el : null, avail.length ? team : h('div.empty', { text: 'Everyone is away.' })),
+    }));
+  }
+
+  // Start building, why it can't, and what nobody on maintenance would mean.
+  function startParts(bind, { quiet = false } = {}) {
+    const startBtn = h('button.btn.go.big', { onclick: () => start() }, icon('launch'), ' Start building');
+    const note = h('div.faint.small');
+    // Always laid out, so Start building stays put when the warning comes and goes.
+    const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
+    bind((st) => {
+      maintNote.style.visibility = leavesNoMaintenance(st, form.team) ? '' : 'hidden';
+      const reason = blocker(st);
+      startBtn.disabled = !!reason;
+      const solo = !reason && form.team.size === 0;
+      setClass(note, reason ? 'small bad-t blockwhy' : solo ? 'small good-t blockwhy' : 'faint small');
+      // The sentence already says what is being started.
+      setText(note, reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : quiet ? '' : `${CATEGORY[form.category]?.name} × ${ANGLES.find((a) => a.id === form.angle)?.name}${modelNeeded() ? ` on ${MODEL[form.model]?.name}` : ''}`));
+    });
+    return { startBtn, note, maintNote };
+  }
+
+  function teamPicker(s) {
     const team = h('div.picker');
     const avail = s.staff.filter(isAvailable);
     const countEl = h('span.aside');
@@ -223,47 +298,7 @@ export function buildPanel(ctx, arg) {
       team.append(row);
     }
     setText(countEl, `${form.team.size} picked`);
-
-    // Summary and start
-    const size = B.sizes[form.size];
-    const cashAfter = h('span.num');
-    const startBtn = h('button.btn.go.big', { onclick: () => start() }, icon('launch'), ' Start building');
-    const note = h('div.faint.small');
-    // Always laid out, so Start building stays put when the warning comes and goes.
-    const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
-    bind((st) => {
-      maintNote.style.visibility = leavesNoMaintenance(st, form.team) ? '' : 'hidden';
-      setText(cashAfter, fmtMoney(st.cash - size.cost));
-      setClass(cashAfter, `num ${st.cash - size.cost < 0 ? 'bad-t' : ''}`);
-      const reason = blocker(st);
-      startBtn.disabled = !!reason;
-      const solo = !reason && form.team.size === 0;
-      setClass(note, reason ? 'small bad-t blockwhy' : solo ? 'small good-t blockwhy' : 'faint small');
-      setText(note, reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : `${CATEGORY[form.category]?.name} × ${ANGLES.find((a) => a.id === form.angle)?.name}${modelNeeded() ? ` on ${MODEL[form.model]?.name}` : ''}`));
-    });
-    const fit = form.category && form.angle ? s.discoveredCombos?.[`${form.category}:${form.angle}`] : undefined;
-    const summary = h('div.card.summary', null,
-      h('div.sumrow', null, h('span', { text: 'Cost' }), h('b.num', { text: fmtMoney(size.cost) })),
-      h('div.sumrow', null, h('span', { text: 'Cash after' }), cashAfter),
-      h('div.sumrow', null, h('span', { text: 'Combo' }), fit !== undefined ? stars(fit) : h('span.faint', { text: form.category && form.angle ? 'Unknown. Ship to find out!' : '...' })),
-      ideaBy(s, `${form.category}:${form.angle}`) ? h('div.sumrow', null, h('span', { text: 'From' }), h('b', { text: ideaBy(s, `${form.category}:${form.angle}`) })) : null,
-      startBtn, note);
-
-    return h('div.buildgrid', null,
-      h('div.buildmain', null,
-        pickGuide(s),
-        preset ? h('div.starterhint', null, icon('idea', { size: 18 }), h('span', { text: 'A good first product is picked for you: Email × Summarizer on ChatGBT, small, with both founders. Great combos earn stars once they launch. Press Start building, or change anything.' })) : null,
-        h('div.section', null, h('h3', null, '1. Name'), nameRow),
-        h('div.section', null, h('h3', null, '2. Category', h('span.aside', { text: form.angle === 'boxed' ? 'price per box' : 'price per customer per month' })), catGrid),
-        h('div.section', null, h('h3', null, `3. ${!hasEras ? 'AI angle' : ANGLES.some((a) => a.ai && s.market.unlockedAngles.includes(a.id)) ? 'Angle' : 'Approach'}`, h('span.aside', null, icon('star', { size: 12 }), ' = combos you have launched')), angGrid),
-        needsModel ? h('div.section', null, h('h3', null, '4. Model vendor'), modelGrid) : null,
-        h('div.section', null, h('h3', null, `${needsModel ? 5 : 4}. Size`), sizeRow,
-          compatibilityMult(s, form.angle) > 1 ? h('div.small.legacy-compat', { text: `Internet Exploder 6 compatibility: +${Math.round((compatibilityMult(s, form.angle) - 1) * 100)}% work included. A present senior Legacy Whisperer reduces the extra work. Senior engineers earn it after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null)),
-      h('div.buildside', null,
-        h('div.section', null, h('h3', null, `${needsModel ? 6 : 5}. Team`, countEl), avail.length ? strip.el : null, avail.length ? team : h('div.empty', { text: 'Everyone is away.' }),
-          maintNote,
-          h('div.small.muted.teamhint', { text: 'Stronger people make a better product. More people make it faster.' })),
-        summary));
+    return { avail, countEl, strip, team };
   }
 
   // Angles carry ai: false for the pre-AI approaches; older data has no flag and always needs one.
