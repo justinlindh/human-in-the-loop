@@ -153,6 +153,9 @@ function withDoor(L, grid, door) {
   return [...keep, d];
 }
 
+// Whether two stretches of back wall ({ wall, a, b }) overlap.
+export const spansMeet = (p, q) => p.wall === q.wall && p.a < q.b && q.a < p.b;
+
 // Footprints the renderer falls back on when ITEMS has none.
 const FOOTPRINTS = {
   desk: { w: 1, h: 2 }, meeting_table: { w: 3, h: 2 }, whiteboard: { w: 2, h: 1 }, water_cooler: { w: 2, h: 1 },

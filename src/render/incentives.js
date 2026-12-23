@@ -185,8 +185,8 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     if (!canvas || !cur) return;
     if (frame) frame.removeFromParent();
     const L = cur.L;
-    const spot = frameSpot(L, office.wallBusy ?? []);
-    if (!spot) return;
+    const spot = frameSpot(L, (office.wallBusy ?? []).concat(office.hungSpans?.() ?? []));
+    if (!spot) { office.settleWalls?.(); return; }
     const y = 1.78;           // high enough to clear boards and shelves in front of the wall
     // Built against wall z at the origin, then moved (and turned onto wall x) as a whole.
     const g = new THREE.Group(), h = new THREE.Group();
@@ -208,6 +208,8 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     // Where the picture hangs, in the office's own frame, and on which wall.
     frame.userData.at = { ...at, wall: spot.wall };
     frame.userData.hangs = spot.wall;
+    frame.userData.span = { wall: spot.wall, a: spot.at - FRAME_W / 2, b: spot.at + FRAME_W / 2 };
+    office.settleWalls?.();
     setPictureLight(onX ? { x: at.x + 1.4, y: 2.5, z: at.z } : { x: at.x, y: 2.5, z: at.z + 1.4 }, at, 2.2);
   }
 
