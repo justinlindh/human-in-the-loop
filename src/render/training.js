@@ -27,15 +27,18 @@
 // who the card is about, whose ordinary notices it stands in for: anyone else on it has only their numbers
 // there, or is only counted, and keeps theirs. Its sounds are hitl:training events.
 
+import { Euler, Quaternion, Vector3 } from 'three';
 import { WEEK_SECONDS } from '../pacing.js';
-import { spotRing } from './spots.js';
 import { askSwoop } from './swoop.js';
 import { swoopsOn } from './swoops.js';
 import { MEDIUM, mustSee, pickLead, sceneBeats, sceneSize } from './training-beats.js';
 import { openBook, putOnCap, travelBag, turnPages } from './training-props.js';
 
 const { sin, cos, hypot, atan2 } = Math;
-const WAVE_S = 1.9;
+const WAVE_S = 1.4;                         // the goodbye itself, between setting the bag down and lifting it
+const REACH_S = 0.28, SLIDE_S = 0.2;        // bending down to the bag, and from there to its place or their hand
+const RISE_S = 0.2;                         // upright again with it before they go
+const BAG_AT = { across: 0.33, ahead: 0.06, up: 0.3 };   // where it stands beside them
 const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
 const ASIDE = 0.54;                         // they stand this far left of the middle; the card has the right
 const LENS = 38;
@@ -75,29 +78,60 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     props.delete(r.id);
   }
 
-  // Somewhere close to face the camera: seen whole if there is such a place, else the nearest open floor.
-  const near = (r) => spotNear(r) ?? openFloor(r.pos) ?? office.nav().freePoint(r.pos.x, r.pos.z);
-  function openFloor(at) {
-    const nav = office.nav(), L = office.current.L;
-    for (const q of spotRing(at, { radii: [0.7, 1.1, 1.5, 2, 2.5, 3, 4], count: 16 })) {
-      if (Math.abs(q.x) < L.W / 2 - 0.6 && Math.abs(q.z) < L.D / 2 - 0.6 && !nav.isBlocked(q.x, q.z, 0.35)) return q;
+  // Somewhere close to face the camera, seen as well as the furniture allows (moments.js wavingSpot).
+  const near = (r) => spotNear(r) ?? office.nav().freePoint(r.pos.x, r.pos.z);
+  // The bag goes between the hand and the floor by their feet, on the side of the hand that
+  // carries it: the camera's right. It is let go or taken where it is, and slides the rest of the way in SLIDE_S.
+  function moveBag(p, change, to, turn) {
+    const { bag, r } = p;
+    r.char.root.updateWorldMatrix(true, true);
+    bag.updateWorldMatrix(true, false);
+    const was = bag.parent ? bag.matrixWorld.clone() : null;
+    change();
+    if (was) {
+      bag.parent.updateWorldMatrix(true, false);
+      was.premultiply(bag.parent.matrixWorld.clone().invert()).decompose(bag.position, bag.quaternion, bag.scale);
+      bag.scale.setScalar(1);
     }
-    return null;
+    p.slide = { t: was ? 0 : SLIDE_S, from: bag.position.clone(), turned: bag.quaternion.clone(), to, turn: new Quaternion().setFromEuler(new Euler(0, turn, 0)) };
+    slideBag(p, 0);
   }
-  // The bag on the floor by their feet, on the camera's left.
+  function slideBag(p, dt) {
+    const s = p.slide;
+    if (!s) return;
+    s.t += dt;
+    const k = Math.min(1, s.t / SLIDE_S), e = k * k * (3 - 2 * k);
+    p.bag.position.lerpVectors(s.from, s.to, e);
+    p.bag.quaternion.slerpQuaternions(s.turned, s.turn, e);
+    if (k === 1) p.slide = null;
+  }
   function placeBag(p, spot, yaw) {
-    const d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
-    p.r.char.setHeld(null);
-    p.bag.position.set(spot.x - rt[0] * 0.37 - d[0] * 0.04, 0.3, spot.z - rt[1] * 0.37 - d[1] * 0.04);
-    p.bag.rotation.set(0, yaw + 0.3, 0);
-    parent.add(p.bag);
+    const d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)], { across, ahead, up } = BAG_AT;
+    moveBag(p, () => { p.r.char.setHeld(null); parent.add(p.bag); },
+      new Vector3(spot.x + rt[0] * across + d[0] * ahead, up, spot.z + rt[1] * across + d[1] * ahead), yaw - 0.3);
   }
   function pickUp(p) {
-    p.bag.removeFromParent();
-    p.bag.position.set(0, 0, 0);
-    p.bag.rotation.set(0, 0, 0);
-    p.r.char.setHeld(p.bag);
+    moveBag(p, () => { p.bag.removeFromParent(); p.r.char.setHeld(p.bag); }, new Vector3(), 0);
   }
+  // They bend for it: down to the floor or back up, then `done`. Someone called away meanwhile has it in hand.
+  function bend(p, move, done) {
+    const mine = p.r.temp;
+    mine.anim = 'reachbag';
+    p.bending = { t: 0, mine, move, done };
+  }
+  function stepBend(p, dt) {
+    const b = p.bending;
+    if (!b) return;
+    if (p.r.temp !== b.mine) { p.bending = null; if (p.bag.parent === parent) pickUp(p); return; }
+    b.t += dt;
+    if (b.move && b.t >= REACH_S) { b.move(); b.move = null; }
+    if (b.t < REACH_S + SLIDE_S) return;
+    p.bending = null;
+    b.mine.anim = 'idle';
+    b.done?.();
+  }
+  const setDown = (p, spot, yaw, done) => bend(p, () => placeBag(p, spot, yaw), done);
+  const lift = (p, done) => bend(p, () => pickUp(p), done);
 
   function leaving(r, from, go) {
     if (goers.has(r.id)) return;
@@ -108,19 +142,24 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (((landsWeek - startWeek) * WEEK_SECONDS) / speed < HURRY_S) { r.char.setHeld(p.bag); go(); return; }
     const spot = near(r);
     const yaw = getYaw() - 0.15;
+    r.char.setHeld(p.bag);
     r.temp = { anim: 'idle', t: 1e6, goal: { x: spot.x, z: spot.z, yaw }, moment: 'training', stage: { beat: 'leave', role: 'goer' } };
-    goers.set(r.id, { r, p, go, t: 0, waited: 0, yaw });
+    goers.set(r.id, { r, p, go, t: 0, waited: 0, yaw, phase: 'walk' });
     walkTo(r, r.temp.goal, false, from);
   }
   function stepGoer(g, dt) {
     const { r, p } = g;
-    const gone = () => { goers.delete(r.id); if (p.bag.parent === parent) pickUp(p); else r.char.setHeld(p.bag); };
+    const gone = () => { goers.delete(r.id); if (p.bag.parent === parent) pickUp(p); };
     if (r.temp?.moment !== 'training') { gone(); g.go(); return; }
-    if (r.path.length && (g.waited += dt) < GATHER_S) return;
-    if (!g.t) { placeBag(p, r.pos, g.yaw); r.temp.anim = 'wave'; r.char.express('delighted', { hold: 3 }); }
-    g.t += dt;
-    if (g.t >= WAVE_S - 0.3 && p.bag.parent === parent) { pickUp(p); r.temp.anim = 'idle'; }
-    if (g.t >= WAVE_S) { r.temp = null; gone(); g.go(); }
+    if (g.phase === 'walk') {
+      if (r.path.length && (g.waited += dt) < GATHER_S) return;
+      g.phase = 'bend';
+      r.char.express('delighted', { hold: 4 });
+      setDown(p, r.pos, g.yaw, () => { g.phase = 'wave'; r.temp.anim = 'wave'; });
+    } else if (g.phase === 'wave' && (g.t += dt) >= WAVE_S) {
+      g.phase = 'bend';
+      lift(p, () => { g.phase = 'rise'; g.t = 0; });
+    } else if (g.phase === 'rise' && (g.t += dt) >= RISE_S) { r.temp = null; gone(); g.go(); }
   }
 
   // A short course at speed, or a long way to the door: they are due back before they got out.
@@ -313,9 +352,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     for (const m of recs.values()) if (m.char.emote) m.char.setEmote(null);
     once(s, 'start', 0, () => {
       beat(s, 'reveal');
-      placeBag(s.p, s.spot, s.spot.yaw);
+      setDown(s.p, s.spot, s.spot.yaw, () => { if (!s.did_card) r.temp.anim = 'wave'; });
       s.key = spotlights?.begin('training', () => finish(s, true), b.end) ?? null;
-      r.temp.anim = 'wave';
       face('delighted');
     });
     once(s, 'card', b.card, () => { opened(s); r.temp.anim = 'idle'; face('ok'); });
@@ -343,7 +381,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       beat(s, 'small');
       opened(s);
       r.char.express('delighted', { hold: 4 });
-      if (!s.desk) { placeBag(s.p, r.pos, s.spot.yaw); r.temp.anim = 'wave'; }
+      if (!s.desk) setDown(s.p, r.pos, s.spot.yaw, () => { r.temp.anim = 'wave'; });
     });
     once(s, 'stats', M.stats, () => { card(s, 'stat', { all: true }); s.cheered = true; r.temp.anim = s.sat ? 'growthpumpsit' : 'growthpump'; if (s.desk) { r.char.setEmote('sparkle'); r.emoteT = M.close - M.stats; } });
     once(s, 'land', M.stats + 0.25, () => sound(s, up ? 'biggest' : 'zero'));
@@ -371,10 +409,12 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       if (!s.did_means) sound(s, 'chord');
     }
     if (s.p?.cap) { s.p.cap.position.y = s.p.cap.rest; }
-    if (s.p?.bag.parent === parent) pickUp(s.p);
     momentCam?.release('training');
     spotlights?.end(s.key);
-    for (const m of [s.r, ...s.mates]) if (m.temp?.moment === 'training') { m.temp = null; if (m.goal) walkTo(m, m.goal); }
+    const down = s.p?.bag.parent === parent, bends = down && !cut && s.r.temp?.moment === 'training';
+    release(bends ? s.mates : [s.r, ...s.mates]);
+    if (bends) lift(s.p, () => release([s.r]));
+    else if (down) pickUp(s.p);
     if (s.size === 'full') askSwoop('training', { ended: true });
   }
   function filmed(skipped) { if (run?.size === 'full' && skipped) finish(run, true); }
@@ -421,6 +461,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
 
   function update(dt) {
+    for (const p of props.values()) { slideBag(p, dt); stepBend(p, dt); }
     for (const g of [...goers.values()]) stepGoer(g, dt);
     for (const q of [...turning.values()]) stepTurn(q, dt);
     if (run) step(run, dt);
@@ -491,6 +532,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     get debug() { return run ? { id: run.r.id, size: run.size, phase: run.phase, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates].map((m) => m.id) } : null; },
     // Checks: someone's bag while it stands on the floor beside them, or null.
     bagDown(id) { const b = props.get(id)?.bag; return b?.parent === parent ? b : null; },
+    // Checks: someone's bag, in the hand or on the floor.
+    bagOf(id) { return props.get(id)?.bag ?? null; },
     get asked() { return asked; },
     get waiting() { return waiting.length; },
   };

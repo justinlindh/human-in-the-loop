@@ -29,7 +29,21 @@ function play() {
   R.handleEvents(sent.events ?? [], S);
   out.anims = [];
   let hiddenAt = null;
-  run(16, (i) => { const r = rec(who), a = r.char.anim; if (out.anims.at(-1) !== a) out.anims.push(a); if (r.hidden && hiddenAt == null) hiddenAt = i / 30; });
+  // How far the bag moves in a frame, in the office or against the body carrying it, whichever is less:
+  // on the floor it stands still, and in the hand it turns and walks with them.
+  out.bag = { step: 0, missing: 0, floor: 0 };
+  let bagWas = null;
+  const bagStep = (r) => {
+    const bag = R.training.bagOf(r.id);
+    if (!bag?.parent) { out.bag.missing++; bagWas = null; return; }
+    r.char.root.updateMatrixWorld(true);
+    bag.updateWorldMatrix(true, false);
+    const p = bag.getWorldPosition(r.pos.clone()), here = [p.clone(), r.char.root.worldToLocal(p.clone())];
+    if (bagWas) out.bag.step = Math.max(out.bag.step, Math.min(...here.map((q, k) => q.distanceTo(bagWas[k]))));
+    if (R.training.bagDown(r.id)) out.bag.floor++;
+    bagWas = here;
+  };
+  run(16, (i) => { const r = rec(who), a = r.char.anim; if (out.anims.at(-1) !== a) out.anims.push(a); if (r.hidden && hiddenAt == null) hiddenAt = i / 30; if (!r.hidden) bagStep(r); });
   out.hiddenAt = hiddenAt;
   let landed = null;
   for (let w = 0; w < 5 && !landed; w++) { landed = next().find((e) => e.type === 'trainingLanded'); if (!landed) run(7); }
@@ -163,6 +177,14 @@ describe('someone sent on a course', () => {
     expect(out.anims.at(-1)).toBe('walk');
     expect(out.hiddenAt).toBeGreaterThan(3);
     expect(out.landed).toMatchObject({ staffId: out.who, program: 'course', first: true });
+  });
+
+  it('bends to set the bag down and to lift it, and it never jumps', () => {
+    expect(out.anims.filter((a) => a === 'reachbag' || a === 'wave')).toEqual(['reachbag', 'wave', 'reachbag']);
+    expect(out.bag.missing).toBe(0);
+    expect(out.bag.floor).toBeGreaterThan(30);
+    // A thirtieth of a second: a hand at 1.8 metres a second.
+    expect(out.bag.step).toBeLessThan(0.06);
   });
 
   it('shows what they gained one number at a time with the clock stopped, the first time', () => {

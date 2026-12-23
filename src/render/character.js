@@ -36,7 +36,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -45,6 +45,8 @@ const TYPE_REACH = -1.32;
 // The game pose at a desk: lean, head bow, extra mouse-arm reach, keys-hand spread, mouse-arm pitch and spread.
 const GAME_SIT = [0.3, 0.16, 0, 0.18, 0.18, -0.25];
 const GAME_STARE_LEAN = 0.14;
+// Bending to a bag beside the foot on the carrying hand's side: body height, legs, lean, twist, that arm forward and out, the other arm out, head.
+const REACH_BAG = [-0.05, -0.2, 0.4, -0.35, -0.35, 0.6, -0.3, -0.2];
 // A seated tap on a laptop screen: the arm reaches forward to screen height, turned out toward a
 // laptop off to that side, and lifts off the screen between taps.
 const TAP_SIT_X = -2.1;
@@ -1257,6 +1259,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armRZ = 2.5 + s(t * 10) * 0.35;
         tgt.headZ = -0.1;
         tgt.bodyY = s(t * 2.2 + phase) * 0.006;
+        break;
+      // Bending down to a bag on the floor beside them, to set it down or take it.
+      case 'reachbag':
+        [tgt.bodyY, tgt.legL, tgt.lean, tgt.twist, tgt.armRX, tgt.armRZ, tgt.armLZ, tgt.headX] = REACH_BAG;
+        tgt.legR = tgt.legL;
         break;
       // Seated at a table, leaning in to tap a laptop screen ahead and to the right ("hello?"); the
       // other forearm rests on the table.
