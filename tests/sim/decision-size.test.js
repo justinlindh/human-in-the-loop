@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
-import { companyChoices, costlyChoices, decisionSize } from '../../src/sim/sizes.js';
-import { choiceEffects, dispatch, tick } from '../../src/sim/index.js';
+import { companyChoices, decisionSize } from '../../src/sim/sizes.js';
+import { choiceEffects, costlyChoices, createGame, dispatch, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { defaultChoiceOf, mustAsk } from '../../src/sim/asks.js';
@@ -27,6 +27,8 @@ function company(cash = 900000) {
   addProduct(s, { customers: 1000, mrr: 10000 });
   return s;
 }
+// The same company once it has the Office Floor.
+const floor = (cash) => Object.assign(company(cash), { officeStage: 1 });
 // Puts an event through the queue the way the attention clock does.
 function present(s, id, subjectId = EVENTS[id].subject ? s.staff.at(-1).id : null) {
   raiseDecision(makeCtx(s), id, subjectId, { queue: true });
@@ -75,12 +77,19 @@ describe('which choices change the company', () => {
   });
 
   it('asks again about a price over half the cash in hand, without the mark', () => {
-    expect(marked(company(82000), 'conference_expo')).toMatchObject({ labels: [] });
-    expect(marked(company(82000), 'conference_expo').size).not.toBe('company');
-    expect(marked(company(78000), 'conference_expo')).toEqual({ size: 'company', labels: [] });
-    expect(costlyChoices(company(78000), { eventId: 'conference_expo', subjectId: null })).toEqual([false, false, true]);
+    expect(marked(floor(82000), 'conference_expo')).toMatchObject({ labels: [] });
+    expect(marked(floor(82000), 'conference_expo').size).not.toBe('company');
+    expect(marked(floor(78000), 'conference_expo')).toEqual({ size: 'company', labels: [] });
+    expect(costlyChoices(floor(78000), { eventId: 'conference_expo', subjectId: null })).toEqual([false, false, true]);
     // With no cash in hand, any price is too much.
-    expect(costlyChoices(company(-5000), { eventId: 'conference_expo', subjectId: null })).toEqual([false, true, true]);
+    expect(costlyChoices(floor(-5000), { eventId: 'conference_expo', subjectId: null })).toEqual([false, true, true]);
+  });
+
+  it('leaves out the price of a choice nobody can pick', () => {
+    // The big booth needs the Office Floor.
+    expect(costlyChoices(company(60000), { eventId: 'conference_expo', subjectId: null })).toEqual([false, false, false]);
+    expect(marked(company(60000), 'conference_expo').size).not.toBe('company');
+    expect(marked(floor(60000), 'conference_expo').size).toBe('company');
   });
 
   it('asks again about such a price even when the data calls the card ordinary or small', () => {
@@ -88,8 +97,8 @@ describe('which choices change the company', () => {
     try {
       for (const size of ['ordinary', 'small']) {
         ev.size = size;
-        expect(marked(company(900000), ev.id)).toEqual({ size, labels: [] });
-        expect(marked(company(78000), ev.id)).toEqual({ size: 'company', labels: [] });
+        expect(marked(floor(900000), ev.id)).toEqual({ size, labels: [] });
+        expect(marked(floor(78000), ev.id)).toEqual({ size: 'company', labels: [] });
       }
     } finally { delete ev.size; }
   });
@@ -110,6 +119,44 @@ describe('how big a decision is', () => {
       expect(ev.choices.length, ev.id).toBeLessThanOrEqual(3);
       expect(defaultChoiceOf(ev), ev.id).not.toBeNull();
     }
+  });
+
+  it('is never small when a choice moves over a tenth of the cash in hand', () => {
+    const s = createGame({ seed: 3, companyName: 'Test Co', startEra: 'agents' });
+    // The agents' invoice has no amount in its data: only choiceEffects knows it.
+    const bill = (cash) => { s.cash = cash; return size(s, 'agent_invoice'); };
+    const due = -choiceEffects(s, { eventId: 'agent_invoice', subjectId: null })[0].find((x) => x.key === 'cash').amount;
+    expect(due).toBeGreaterThan(0);
+    expect(bill(100000)).not.toBe('small');
+    expect(bill(5e6)).toBe('small');
+    expect(bill(due * 10 - 10)).toBe('ordinary');
+    expect(bill(due * 10 + 10)).toBe('small');
+  });
+
+  it('counts money coming in too, and money coming later, also when the data says small', () => {
+    const ev = EVENTS[SMALL];
+    const keep = ev.choices[0].effects;
+    try {
+      for (const effects of [{ cash: 20000 }, { cash: -20000 }, { later: [{ inWeeks: 4, effects: { cash: 20000 } }] }]) {
+        ev.choices[0].effects = effects;
+        for (const data of [undefined, 'small']) {
+          if (data) ev.size = data;
+          expect(size(company(199000), SMALL)).toBe('ordinary');
+          expect(size(company(201000), SMALL)).toBe('small');
+          delete ev.size;
+        }
+      }
+      // A choice nobody can pick moves nothing.
+      ev.choices[0].effects = { cash: 20000 };
+      ev.choices[0].requires = 'stage1';
+      ev.size = 'small';
+      expect(size(company(199000), SMALL)).toBe('small');
+      expect(size(floor(199000), SMALL)).toBe('ordinary');
+    } finally { ev.choices[0].effects = keep; delete ev.choices[0].requires; delete ev.size; }
+  });
+
+  it('is never small for the bank install or the growth push, however rich the company', () => {
+    for (const id of ['onprem_bank', 'investor_growth_push']) expect(size(company(5e7), id), id).toBe('ordinary');
   });
 
   it('lets the data override it, and an ordinary card never asks for a second press', () => {
@@ -135,7 +182,7 @@ describe('how big a decision is', () => {
       expect(s.pendingDecision.size).toBe('company');
       expect(s.pendingDecision.choices.map((c) => c.agree)).toEqual(companyChoices({ eventId: 'vc_offer' }));
       expect(s.pendingDecision.choices.some((c) => c.agree)).toBe(true);
-      const dear = company(30000);
+      const dear = floor(30000);
       present(dear, 'conference_expo');
       expect(dear.pendingDecision.size).toBe('company');
       expect(dear.pendingDecision.choices.every((c) => c.agree === false)).toBe(true);
@@ -241,14 +288,16 @@ describe('a small decision', () => {
   });
 
   it('plays whole games with bots answering them', () => {
-    const answered = new Set();
     for (const bot of ['sensible', 'follower', 'recklessHumans']) for (const seed of [3, 4]) {
+      let answered = 0;
       const r = runBot(bot, seed, 400, { onWeek: (s) => {
+        // Small questions are too rare to count on one opening by itself.
+        if (s.week === 50) present(s, SMALL, s.staff[0].id);
         expect(s.pendingDecision?.size).not.toBe('small');
-        for (const p of s.chatPrompts) if (p.size === 'small' && p.resolved && p.resolved.choice !== null) answered.add(`${bot} ${seed} ${p.id}`);
+        answered += s.chatPrompts.filter((p) => p.kind === SMALL && p.size === 'small' && p.resolved && p.resolved.choice !== null).length;
       } });
       assertFinite(r.state);
+      expect(answered, `${bot} ${seed}`).toBeGreaterThan(0);
     }
-    expect(answered.size).toBeGreaterThan(0);
   });
 });

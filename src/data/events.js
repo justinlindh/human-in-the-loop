@@ -1114,7 +1114,7 @@ const list = [
     ],
   },
   {
-    id: 'onprem_bank', kind: 'market', weight: 2, cooldownWeeks: 52, random: true, subject: 'randomProduct', eras: ['classic'],
+    id: 'onprem_bank', kind: 'market', size: 'ordinary', weight: 2, cooldownWeeks: 52, random: true, subject: 'randomProduct', eras: ['classic'],
     when: (s, h) => s.week >= 30 && h.live.length > 0,
     stage: { prop: 'binder', anchor: 'subjectDesk' },
     title: 'A bank wants it on their servers',
@@ -1167,7 +1167,7 @@ const list = [
     ],
   },
   {
-    id: 'investor_growth_push', kind: 'leadership', weight: 3, cooldownWeeks: 39, random: true, subject: null, funding: 'preseed',
+    id: 'investor_growth_push', kind: 'leadership', size: 'ordinary', weight: 3, cooldownWeeks: 39, random: true, subject: null, funding: 'preseed',
     when: (s, h) => h.live.length > 0,
     title: 'The board wants growth',
     text: 'Your investor forwards a chart where every line goes up and to the right. The subject line is "Q3?"',
