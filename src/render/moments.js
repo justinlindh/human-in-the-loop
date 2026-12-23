@@ -13,7 +13,7 @@ import { between, draw } from './rand.js';
 import { createY2kMoment } from './y2k.js';
 import { createLeaderScreen, SCREEN_W, SCREEN_H } from './leader-screen.js';
 import { createUserTest } from './user-test.js';
-import { coveredBy, createStuckScreen } from './user-test-screen.js';
+import { coveredBy, createStuckScreen, STUCK_TOP } from './user-test-screen.js';
 import { createGuest, goRound, pathGap, pathLength } from './guest.js';
 
 // Staff moments around staged props (#284): brief reactions by idle people to what a decision put
@@ -106,7 +106,11 @@ const SETTLE_S = 0.5;        // the visitor's cast waits this long before settin
 // how many seconds the card waits for the scene to start at all; the metres they keep from everybody on
 // their feet, at the least and where there is room; and how high the top of their head is in the chair.
 const GUEST = { walk: 1.4, fastest: 2.6, out: 1.7, inS: 2.2, lookAside: 0.35, startS: 1.5, apart: 0.6, wide: 0.85, crown: 1.22 };
-const SEAT_LOCAL_Z = 0.2;     // a desk seat's distance in front of the desk's centre, in the desk's frame
+// The camera on the stranger and their large screen: its zoom, the metres that fit between the interface's
+// bars at that zoom, the widest it goes for more, the height it looks at, and how far under the middle of
+// what there is to see it looks, as the bar below is the taller one.
+const VIEW = { zoom: 2, fits: 3.6, widest: 1.5, y: 0.6, lift: 0.15 };
+const SEAT_LOCAL_Z = 0.2;    // a desk seat's distance in front of the desk's centre, in the desk's frame
 const BEHIND_RAD = 2.1;       // how far off a seated visitor's facing counts as behind their back
 const SEAT_BACK = 0.75;       // how far someone backs out of a desk seat before walking off
 const EXPLAIN_CLEAR = 0.32;  // room round the spot beside the visitor where a founder leans in to explain
@@ -1327,8 +1331,19 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     v.spot = spotlights?.begin(v.event, () => { v.spot = null; v.test.skip(); }, () => v.test.left, () => {
       const c = v.cast.filter((r) => r.temp?.moment === 'visitor'), k = c.length ? GUEST.lookAside : 0;
       const mx = c.reduce((n, r) => n + r.pos.x, 0) / (c.length || 1), mz = c.reduce((n, r) => n + r.pos.z, 0) / (c.length || 1);
-      return { x: v.at.x + (mx - v.at.x) * k, z: v.at.z + (mz - v.at.z) * k };
+      const at = { x: v.at.x + (mx - v.at.x) * k, z: v.at.z + (mz - v.at.z) * k };
+      return v.chars.length && v.stuck ? withScreen(v, at, c.map((r) => r.pos)) : at;
     }, null, true);
+  }
+  // While the stranger is at it the view takes in the large screen too, clear of the bars above and below:
+  // from its top to the feet of whoever is lowest in the picture.
+  function withScreen(v, at, feet) {
+    const foot = screenFoot(v), flat = Math.hypot(_up.x, _up.z);
+    if (!getCamera?.() || flat < 0.05) return at;
+    const height = (x, y, z) => x * _up.x + y * _up.y + z * _up.z;
+    const top = height(foot.x, foot.y, foot.z) + STUCK_TOP, low = Math.min(...[v.at, ...feet].map((q) => height(q.x, 0, q.z)));
+    const by = ((top + low) / 2 - VIEW.lift - height(at.x, VIEW.y, at.z)) / flat;
+    return { x: at.x + (_up.x / flat) * by, z: at.z + (_up.z / flat) * by, zoom: Math.max(VIEW.widest, VIEW.zoom * Math.min(1, VIEW.fits / (top - low))) };
   }
   // A founder on their way keeps clear of the stranger's chair; one getting out of it does so first.
   function roundGuest(v, r) {
