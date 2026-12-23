@@ -503,11 +503,12 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   // Growth (#549): level-ups only mark Staff as new; a promotion, trait or trained skill gets one
   // toast per person with their portrait, which opens their card.
-  const GROWTH = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
+  const GROWTH = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained', 'trainingLanded']);
   function onGrowth(events, state) {
+    const carded = trainingCard.takeDue();
     const evs = events.filter((e) => GROWTH.has(e.type));
     if (!evs.length) return;
-    for (const b of growth.add(evs, state.week)) {
+    for (const b of growth.add(evs, state.week, carded)) {
       const p = state.staff.find((x) => x.id === b.staffId);
       if (!p) continue;
       const text = growthToast(p.name, b, roleName(p.role));

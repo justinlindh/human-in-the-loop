@@ -1,5 +1,6 @@
 // The card that shows what someone brought back from training. The renderer stages the scene and sends the
-// beats (window event hitl:trainingCard, { phase, size, landed, others, more }); this draws the card and its
+// beats (window event hitl:trainingCard, { phase, size, landed, others, more }, and first, as the training
+// lands, { phase: 'due', ids }); this draws the card and its
 // words. A full card stands to the right of the person; a medium one sits beside the screen's middle.
 import { h, fmtMoney, toggleClass } from './dom.js';
 import { icon } from './icons.js';
@@ -64,6 +65,8 @@ export function offerLines(o) {
 
 export function createTrainingCard(layer, { getState, win = window } = {}) {
   let cur = null;
+  // Who the renderer said a card will tell about, for this batch of events.
+  const due = new Set();
 
   const nameOf = (id) => getState()?.staff?.find((p) => p.id === id)?.name ?? 'Someone';
   const emit = (name, detail) => win.dispatchEvent(new CustomEvent(name, { detail }));
@@ -161,6 +164,7 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
 
   win.addEventListener('hitl:trainingCard', (ev) => {
     const d = ev.detail ?? {};
+    if (d.phase === 'due') { for (const id of d.ids ?? []) due.add(id); return; }
     if (d.phase === 'open') { open(d); return; }
     if (!cur) return;
     if (d.phase === 'stat') light(d.all ? cur.rows : cur.rows.slice(d.i, d.i + 1), false);
@@ -170,5 +174,11 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
     else if (cur[d.phase]) reveal(cur[d.phase]);
   });
 
-  return { get open() { return !!cur; }, clear: remove };
+  function takeDue() {
+    const ids = new Set(due);
+    due.clear();
+    return ids;
+  }
+
+  return { get open() { return !!cur; }, takeDue, clear: () => { due.clear(); remove(); } };
 }

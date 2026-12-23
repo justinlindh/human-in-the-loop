@@ -27,15 +27,16 @@ export function createGrowth() {
   }
 
   // Records a batch of events; returns one summary per person for the batch, for toasts.
-  function add(events, week) {
+  // `carded` holds the ids whose training return is told by its card.
+  function add(events, week, carded = new Set()) {
     const people = new Map();
     const of = (id) => { if (!people.has(id)) people.set(id, { staffId: id, level: null, gains: {}, promoted: null, traits: [], trained: [] }); return people.get(id); };
-    // A training return has its own card: its level, promotion, trait and skill events raise nothing else.
+    // Where a card tells a training return, its level, promotion, trait and skill events raise nothing else.
     const landed = new Set(events.filter((e) => e?.type === 'trainingLanded').map((e) => e.staffId));
     for (const e of events) {
       if (!e?.staffId) continue;
       if (e.type === 'trainingLanded') note(e.staffId, { week, kind: 'trained', text: trainedText(e) });
-      if (landed.has(e.staffId)) continue;
+      if (e.type === 'trainingLanded' || (landed.has(e.staffId) && carded.has(e.staffId))) continue;
       const u = bucket(e.staffId);
       const b = of(e.staffId);
       if (e.type === 'levelUp') {
@@ -52,7 +53,8 @@ export function createGrowth() {
       } else if (e.type === 'skillTrained') {
         u.gains[e.skill] = (u.gains[e.skill] ?? 0) + (e.gain ?? 0);
         b.trained.push(`${skillName(e.skill)} +${e.gain}`);
-        note(e.staffId, { week, kind: 'trained', text: `Trained ${skillName(e.skill)} +${e.gain}` });
+        // The return's own line already says what was trained.
+        if (!landed.has(e.staffId)) note(e.staffId, { week, kind: 'trained', text: `Trained ${skillName(e.skill)} +${e.gain}` });
       }
     }
     return [...people.values()];

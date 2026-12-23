@@ -51,7 +51,7 @@ it('shows the range a program can give before paying', () => {
 
 it('raises nothing else for someone whose training landed', () => {
   const growth = createGrowth();
-  const out = growth.add([landed, { type: 'levelUp', staffId: 's1', level: 5 }, { type: 'skillTrained', staffId: 's1', skill: 'polish', gain: 8 }], 9);
+  const out = growth.add([landed, { type: 'levelUp', staffId: 's1', level: 5 }, { type: 'skillTrained', staffId: 's1', skill: 'polish', gain: 8 }], 9, new Set(['s1']));
   expect(out).toEqual([]);
   expect(growth.hasUnseen('s1')).toBe(false);
   expect(growth.timeline('s1')[0].text).toBe('Back from a course: Know-how +11, Craft +8');
