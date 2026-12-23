@@ -148,9 +148,37 @@ export function createFx({ scene, overlayEl, loose = null }) {
   const showVignette = (k) => { const v = k.toFixed(2); if (v !== shown) vignette.style.opacity = shown = v; };
   function setWash(k) { washK = k; }
 
+  // While people work on an incident a slower red light goes round them, `k` strong (0 to 1), and at the
+  // all-clear a green one comes up over them and fades.
+  const RED = new THREE.Color(P.alarm_red), GREEN = new THREE.Color(P.screen_green), CLEAR_S = 1.8;
+  const alertAt = new THREE.Vector3();
+  let alertK = 0, alertWant = 0, alertT = 0, clearT = CLEAR_S;
+  function setAlert(k, at = null) { alertWant = k; if (at) alertAt.set(at.x, 0, at.z); }
+  function allClear(at) { alertWant = alertK = 0; alarmDur = 0; clearT = 0; alertAt.set(at.x, 0, at.z); }
+
   let alarmLevel = 0;
   function updateAlarm(dt) {
-    if (alarmT >= alarmDur) { spot.intensity = 0; showVignette(washK); alarmLevel = 0; return; }
+    alertK += Math.max(-dt * 2.5, Math.min(dt * 1.5, alertWant - alertK));
+    clearT = Math.min(CLEAR_S, clearT + dt);
+    spot.color.copy(clearT < CLEAR_S ? GREEN : RED);
+    if (alarmT >= alarmDur) {
+      alarmLevel = 0;
+      if (clearT < CLEAR_S) {
+        spot.position.set(alertAt.x, 6.5, alertAt.z);
+        spot.target.position.copy(alertAt);
+        spot.intensity = 90 * Math.sin(Math.PI * Math.sqrt(clearT / CLEAR_S));
+        showVignette(washK);
+      } else if (alertK > 0.01) {
+        alertT += dt;
+        const a = alertT * 1.9, beat = Math.sin(alertT * 3.8);
+        spot.position.set(alertAt.x, 6.5, alertAt.z);
+        spot.target.position.set(alertAt.x + Math.cos(a) * 1.5, 0, alertAt.z + Math.sin(a) * 1.5);
+        spot.intensity = 90 * alertK;
+        alarmLevel = alertK * (0.4 + 0.2 * beat);
+        showVignette(Math.max(washK, (0.22 + 0.14 * beat) * alertK));
+      } else { spot.intensity = 0; showVignette(washK); }
+      return;
+    }
     alarmT += dt;
     const env = Math.min(1, alarmT / 0.2) * Math.min(1, (alarmDur - alarmT) / 0.5);
     const a = alarmT * 4.5;
@@ -239,7 +267,7 @@ export function createFx({ scene, overlayEl, loose = null }) {
   }
 
   return {
-    group, confetti, alarm, pop, puff, update, setWash,
+    group, confetti, alarm, setAlert, allClear, pop, puff, update, setWash,
     get alarmLevel() { return alarmLevel; },
     get liveConfetti() { return systems.filter((s) => s.active).length; },
   };

@@ -8,8 +8,9 @@
 //          function for a moment whose length changes as it goes), at where it plays (a function
 //          returning { x, z }). Returns the spotlight's own key.
 //   end    it ended (its own end, or cut): safe to call twice.
-//   current() -> null | { kind, key, since, expectedSeconds, window }: the oldest spotlight still
-//          playing; window, when its kind has one, is how many seconds of play it keeps others away.
+//   current() -> null | { kind, key, since, expectedSeconds, window, holds }: the oldest spotlight still
+//          playing; window, when its kind has one, is how many seconds of play it keeps others away;
+//          holds, when its kind stops the clock for all of it, however lately another moment did.
 //   where() -> null | { x, z }: where the current one plays, for quieting chatter round it.
 //   cut()  ends the current one early; false when none plays.
 // Every start and end is announced: window event hitl:spotlight { active, kind, key }.
@@ -49,8 +50,8 @@ export function createSpotlights({ camera = null } = {}) {
     const s = live.values().next().value;
     if (!s) return null;
     const e = typeof s.expect === 'function' ? s.expect() : s.expect;
-    const { caption, window } = MOMENT_KINDS[s.kind] ?? {};
-    return { kind: s.kind, key: s.key, since: s.since, caption, ...(Number.isFinite(e) ? { expectedSeconds: e } : {}), ...(window === undefined ? {} : { window }) };
+    const { caption, window, holds } = MOMENT_KINDS[s.kind] ?? {};
+    return { kind: s.kind, key: s.key, since: s.since, caption, ...(holds ? { holds } : {}),...(Number.isFinite(e) ? { expectedSeconds: e } : {}), ...(window === undefined ? {} : { window }) };
   }
   function where() {
     const s = live.values().next().value;
