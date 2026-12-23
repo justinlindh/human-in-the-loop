@@ -192,7 +192,7 @@ function seededRand(key) {
   };
 }
 
-export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, low = () => false }) {
+export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, busyWith = () => false, low = () => false }) {
   const debug = spotDebug(office);
   const choose = (at, moment, search, options) => pickSpot(at, {
     debug, moment, search,
@@ -218,9 +218,11 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   function free() {
     return [...recs.values()].filter((r) => r.mode === 'placed' && !r.hidden && (!r.temp || posing(r.temp)) && !r.path.length && r.staff.mood !== 'away');
   }
+  // Of those, whoever has nothing of their own going on, for a moment that takes anyone.
+  const anyone = () => free().filter((r) => !busyWith(r));
   // near: a point; people closer to it are much likelier, so moments start without a long walk.
   function pickIdle(n, near = null) {
-    const pool = free();
+    const pool = anyone();
     const out = [];
     while (out.length < n && pool.length) {
       const w = pool.map((r) => (IDLE_W[r.staff.assignment?.type ?? 'idle'] ?? 0.5) / (near ? 1 + Math.hypot(r.pos.x - near.x, r.pos.z - near.z) ** 2 / 4 : 1));
@@ -354,7 +356,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
 
   function screens(kind, dt) {
     if (!due(`screen|${kind}`, dt, SCREEN.first, SCREEN.every)) return;
-    const seated = free().filter((r) => r.goal?.seated && r.char.seated);
+    const seated = anyone().filter((r) => r.goal?.seated && r.char.seated);
     for (const r of seated) {
       if (draw('screen', r.id) > SCREEN.share) continue;
       emote(r, 'exclamation', 2);
@@ -475,7 +477,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   // People in the room turn to the screen, deadpan, while it drones; the shatter shocks them.
   function stare(h) {
     const pic = h.screen.picture;
-    for (const o of free()) {
+    for (const o of anyone()) {
       if (o === h.r || h.watchers.length >= THROW.watchers) continue;
       if (Math.hypot(o.pos.x - h.plan.screen.x, o.pos.z - h.plan.screen.z) > THROW.stareR) continue;
       const seated = !!(o.goal?.seated && o.char.seated);
@@ -1403,7 +1405,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     box.getCenter(center);
     center.y = 0;
     // Whoever is nearest notices first.
-    const r = free().sort((a, b) => Math.hypot(a.pos.x - center.x, a.pos.z - center.z) - Math.hypot(b.pos.x - center.x, b.pos.z - center.z))[0];
+    const r = anyone().sort((a, b) => Math.hypot(a.pos.x - center.x, a.pos.z - center.z) - Math.hypot(b.pos.x - center.x, b.pos.z - center.z))[0];
     if (!r) return;
     if (lite()) { emote(r, 'sweat', 2); return; }
     const size = box.getSize(new THREE.Vector3());
@@ -1462,7 +1464,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const wreck = wreckObj();
     const L = office.current?.L;
     if (!at || !wreck || !L || printer || lite() || !parent) return false;
-    let near = free().sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z)).slice(0, 3);
+    let near = anyone().sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z)).slice(0, 3);
     if (near.length < 2) return false;
     const obj = printerModel();
     obj.scale.setScalar(JAM_SCALE);

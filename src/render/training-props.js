@@ -31,10 +31,10 @@ function buildBook() {
   g.add(leaf);
   return g;
 }
-// Three fat books on the corner of the desk: from behind, they are what shows.
+// Fat books on the corner of the desk: from behind, they are what shows.
 function buildStack() {
   const g = new THREE.Group();
-  [['screen_blue', 0.055, 0.12], ['screen_amber', 0.045, -0.2], ['led_red', 0.05, 0.32]].reduce((y, [c, h, turn]) => {
+  [['screen_blue', 0.055, 0.12], ['screen_amber', 0.045, -0.2], ['led_red', 0.05, 0.32], ['fabric_teal', 0.045, 0.05]].reduce((y, [c, h, turn]) => {
     const cover = new THREE.Mesh(roundedBox(0.2, h, 0.27, 0.012, 2), mat(c)), pages = new THREE.Mesh(roundedBox(0.19, h - 0.018, 0.262, 0.004, 1), mat('paper'));
     pages.position.x = 0.012;
     const b = new THREE.Group();
@@ -47,14 +47,18 @@ function buildStack() {
   }, 0);
   return g;
 }
-export function openBook() {
-  const g = new THREE.Group(), book = (bookModel ??= buildBook()).clone(), stack = (stackModel ??= buildStack()).clone();
-  // Held up in front of someone sitting, tipped towards their face.
-  book.position.set(0, 0.8, 0.33);
+export function openBook({ standing = false } = {}) {
+  const g = new THREE.Group(), book = (bookModel ??= buildBook()).clone();
+  // Held up in front of them, tipped towards their face. Someone sitting has their hips higher.
+  book.position.set(0, standing ? 0.64 : 0.8, 0.33);
   book.rotation.x = -0.85;
   book.scale.setScalar(1.3);
-  stack.position.set(-0.43, 0.63, 0.36);
-  g.add(book, stack);
+  g.add(book);
+  if (standing) return g;
+  const stack = (stackModel ??= buildStack()).clone();
+  stack.position.set(-0.47, 0.63, 0.36);
+  stack.scale.setScalar(1.35);
+  g.add(stack);
   return g;
 }
 const TURN_EVERY = 2.6, TURN_S = 0.5, LIE = 0.22;

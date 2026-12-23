@@ -110,7 +110,17 @@ function play() {
   w.training = null;
   land({ staffId: who, program: 'workshop', first: true });
   const seen2 = [];
-  run(6, () => { const d = R.training.debug, l = look(); if (d) { const k = [d.size, l.anim, l.atDesk].join(); if (seen2.at(-1) !== k) seen2.push(k); } });
+  out.hushed = { before: R.training.hushes(rec(other)), during: true };
+  run(10, () => {
+    const d = R.training.debug, l = look();
+    if (!d) return;
+    const k = [d.size, l.anim, l.atDesk].join();
+    if (seen2.at(-1) !== k) seen2.push(k);
+    if (!R.training.hushes(rec(other))) out.hushed.during = false;
+    // The view a game starts with looks in from the corner, at 45 degrees.
+    if (l.anim === 'growthpump' && d.t > 1.5) out.facing = Math.cos(rec(who).yaw - Math.PI / 4);
+  });
+  out.hushed.after = R.training.hushes(rec(other));
   out.workshop = heard.splice(0);
   out.workshopLook = seen2;
   out.studied = look();
@@ -152,6 +162,20 @@ function play() {
   out.gathered = [who, other].filter((id) => rec(id).temp?.standup);
   run(8);
   out.standupWeek = heard.splice(0);
+  // The same week for someone who has no desk.
+  run(12);
+  w.deskId = null;
+  w.training = { program: 'workshop', focus: null, startWeek: S.week, landsWeek: S.week + 1 };
+  run(12);
+  const stood = rec(who), readAt = { x: stood.pos.x, z: stood.pos.z };
+  out.deskless = { ...look(), walks: stood.path.length };
+  S.week++;
+  w.training = null;
+  heard.length = 0;
+  let moved = 0, pumped = false;
+  land({ staffId: who, program: 'workshop' });
+  run(8, () => { if (!R.training.debug) return; moved = Math.max(moved, Math.hypot(stood.pos.x - readAt.x, stood.pos.z - readAt.z)); if (stood.char.anim === 'growthpump') pumped = true; });
+  out.desklessEnd = { moved, pumped, phases: heard.filter((e) => e.n === 'trainingCard' && e.phase !== 'due').map((e) => e.phase) };
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -200,9 +224,23 @@ describe('someone sent on a course', () => {
     expect(out.studying).toEqual({ anim: 'study', mark: 'study', book: true, atDesk: true });
     expect(due(out.workshop)).toEqual([[out.who]]);
     expect(phases(out.workshop)).toEqual(['open', 'stats', 'means', 'close']);
-    expect(out.workshopLook).toEqual(['medium,study,true', 'medium,growthpumpsit,true']);
+    // Up from the desk, over to open floor, and a cheer to the camera there.
+    expect(out.workshopLook.at(-1)).toBe('medium,growthpump,false');
+    expect(out.workshopLook.some((k) => k.startsWith('medium,walk'))).toBe(true);
+    expect(out.facing).toBeGreaterThan(0.95);
     expect(said(out.workshop, 'swoop')).toEqual([]);
     expect(out.studied).toMatchObject({ mark: null, book: false });
+  });
+
+  it('keeps people nearby from talking over a small card', () => {
+    expect(out.hushed).toEqual({ before: false, during: true, after: false });
+  });
+
+  it('gives someone with no desk a place to stand and read, and the cheer right there', () => {
+    expect(out.deskless).toEqual({ anim: 'studyup', mark: 'study', book: true, atDesk: false, walks: 0 });
+    expect(out.desklessEnd.pumped).toBe(true);
+    expect(out.desklessEnd.moved).toBeLessThan(0.05);
+    expect(out.desklessEnd.phases).toEqual(['open', 'stat', 'means', 'close']);
   });
 
   it('shows a workshop card as well when someone comes back from a course the same week', () => {

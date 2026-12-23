@@ -36,7 +36,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -1213,6 +1213,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       // At a desk, a book held up in both hands (training-props.js), read from page to page.
       case 'study':
+      case 'studyup':
         tgt.lean = 0.02;
         tgt.headX = 0.24 + s(t * 0.9 + phase) * 0.03;
         tgt.headY = s(t * 1.8 + phase) * 0.09;
@@ -1500,9 +1501,10 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     updateFace(dt, closed);
     if (emote.visible) {
       emoteT += dt;
-      const s = 0.42 * emotePop(emoteT);
+      // The mark of a workshop stays up all week, so it is large enough to read at normal zoom.
+      const size = emoteKind === 'study' ? 0.64 : 0.42, s = size * emotePop(emoteT);
       emote.scale.set(s, s, 1);
-      emote.position.y = HEAD_TOP + 0.22 + emoteBob(t) + cur.bodyY;
+      emote.position.y = HEAD_TOP + 0.01 + size / 2 + emoteBob(t) + cur.bodyY;
     }
     if (halo?.visible) {
       halo.rotation.y += dt * 1.2;

@@ -1,12 +1,13 @@
 // Training as a moment (#2252): they wave and go with a bag, come back in a graduate's cap, and what
 // they learned goes up beside them, one number at a time, the biggest last.
 //
-// createTraining({ recs, office, walkTo, parent, spotlights, momentCam, getYaw, aspect, spotNear, sinceStaged }) ->
+// createTraining({ recs, office, walkTo, parent, spotlights, momentCam, getYaw, aspect, spotNear, standNear, burst, sinceStaged }) ->
 //   leaving(r, from, go)  off to a course or a conference, from their place `from`: they wave with the
 //                       bag, then go() sends them to the door.
 //   turnBack(r)         back before they were out of the door: they go out, and come in again.
 //   enters(r)           back through the door: the bag in hand and the cap on.
 //   keepsOut(r)         whether someone walking is about to step between the camera and the scene.
+//   hushes(r)           whether someone is too close to a small card to start a line now.
 //   land(events, state) takes this tick's trainingLanded events, and returns the events the rest of the
 //                       office still reacts to: a person's landing covers their separate growth events.
 //   covers(id, week)    whether a card of their own tells that person's growth that week. Anyone else on a
@@ -19,8 +20,8 @@
 //
 // Nothing here opens while another moment is being filmed (swoops.js): it waits its turn.
 //
-// A workshop is a week at their own desk (#2580): a book in both hands and a mark over their head, then
-// always the small card, with a cheer in the chair. It is never filmed.
+// A workshop is a week at their own desk (#2580): a book in both hands, more on the desk and a mark over
+// their head. At the end they get up, face the camera and cheer beside the small card. It is never filmed.
 //
 // The scene owns the beats and ui owns the card: window event hitl:trainingCard { phase, size, ... }
 // (open, stat, breakthrough, idea, others, means, skip, close). As they land, phase 'due' { ids } names
@@ -52,9 +53,10 @@ const GATHER_S = 9;                        // nobody waits longer than this for 
 const LAST_CALL_S = 120;                    // a breakthrough that never gets the camera plays small after this
 const READ_S = 0.7;                         // a small card's last line has been up this long: it was read
 const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
-const SWIVEL = 1.1;                         // radians a chair turns to the camera for the cheer after a workshop
+const HUSH_M = 5, HUSH_S = 3;               // nobody this close starts a line beside a small card, which waits this long for one under way
+const SWIVEL = 1.1;                        // radians a chair turns to the camera for the cheer after a workshop
 
-export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, sinceStaged = () => Infinity, speaking = () => false }) {
+export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, standNear = () => null, burst = () => {}, sinceStaged = () => Infinity, speaking = () => false }) {
   let run = null;                 // the reveal under way
   let speed = 1;
   let asked = null;               // how the last scene's size was settled, for checks
@@ -258,21 +260,30 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     const now = offLine(r.pos, run.lens, run.spot), then = offLine(to, run.lens, run.spot);
     return now > ASIDE_M * 0.7 && then < ASIDE_M && then < now;
   }
+  // Whether someone holds their tongue: a small card is up beside them, and a bubble would cover it.
+  const hushes = (r) => run?.size === 'medium' && hypot(r.pos.x - run.r.pos.x, r.pos.z - run.r.pos.z) < HUSH_M;
   // On a phone held upright the card is below them, not beside them.
   const aside = () => (aspect() < 1 ? 0 : ASIDE);
 
-  // Where they sit, or wherever they are if they are not at their desk.
+  // Up from the desk to open floor where the camera sees all of them. With no such place they cheer in
+  // the chair, turned as far as it goes; someone already on their feet stays where they are.
   function beginAtDesk(w, r) {
     if (r.path.length && w.t < GATHER_S) return false;
-    const s = { ...w, r, since: w.t, t: 0, waited: 0, phase: 'scene', size: 'medium', mates: [], p: null, sat: r.char.seated, yaw: r.yaw };
-    r.temp = {
-      anim: s.sat ? 'study' : 'idle', t: 1e6, keepPos: true, moment: 'training', stage: { beat: 'small', role: 'student' },
-      tick(o, dt) {
-        const off = Math.max(-SWIVEL, Math.min(SWIVEL, atan2(sin(getYaw() - s.yaw), cos(getYaw() - s.yaw)))), d = s.yaw + off - o.yaw;
-        if (s.cheered) o.yaw += atan2(sin(d), cos(d)) * (1 - Math.exp(-dt * 9));
+    const seated = r.char.seated, spot = seated ? standNear(r) : null, sat = seated && !spot, limit = sat ? SWIVEL : Math.PI;
+    const s = { ...w, r, since: w.t, t: 0, waited: 0, phase: 'gather', size: 'medium', mates: [], p: null, sat, yaw: r.yaw };
+    const temp = r.temp = { anim: sat ? 'study' : r.char.anim === 'studyup' ? 'studyup' : 'idle', t: 1e6, moment: 'training', stage: { beat: 'gather', role: 'student' } };
+    if (spot) {
+      temp.goal = { x: spot.x, z: spot.z, yaw: getYaw() };
+      temp.tick = () => { temp.goal.yaw = getYaw(); return false; };
+      walkTo(r, temp.goal);
+    } else {
+      temp.keepPos = true;
+      temp.tick = (o, dt) => {
+        const off = Math.max(-limit, Math.min(limit, atan2(sin(getYaw() - s.yaw), cos(getYaw() - s.yaw)))), d = s.yaw + off - o.yaw;
+        if (s.cheered || !sat) o.yaw += atan2(sin(d), cos(d)) * (1 - Math.exp(-dt * 9));
         return false;
-      },
-    };
+      };
+    }
     run = s;
     sound(s, 'greeting');
     return true;
@@ -383,7 +394,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       r.char.express('delighted', { hold: 4 });
       if (!s.desk) setDown(s.p, r.pos, s.spot.yaw, () => { r.temp.anim = 'wave'; });
     });
-    once(s, 'stats', M.stats, () => { card(s, 'stat', { all: true }); s.cheered = true; r.temp.anim = s.sat ? 'growthpumpsit' : 'growthpump'; if (s.desk) { r.char.setEmote('sparkle'); r.emoteT = M.close - M.stats; } });
+    once(s, 'stats', M.stats, () => { card(s, 'stat', { all: true }); s.cheered = true; r.temp.anim = s.sat ? 'growthpumpsit' : 'growthpump'; if (s.desk) { burst(r); r.char.setEmote('sparkle'); r.emoteT = M.close - M.stats; } });
     once(s, 'land', M.stats + 0.25, () => sound(s, up ? 'biggest' : 'zero'));
     if (e.breakthrough || e.idea) once(s, 'extra', M.extra, () => reveal(s));
     once(s, 'means', M.means, () => { card(s, 'means'); sound(s, 'chord'); if (!s.desk) r.temp.anim = 'idle'; });
@@ -449,6 +460,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
         // The player may have opened something while they walked over.
         if (late || !camera(s)) { s.size = 'medium'; s.mates = release(s.mates); momentCam?.release('training'); }
       }
+      // A line somebody beside them is in the middle of is heard out first.
+      if (s.size === 'medium' && s.waited < HUSH_S &&[...recs.values()].some((o) => !o.hidden && hushes(o) && speaking(o))) return;
       s.phase = 'scene';
       s.t = 0;
     } else s.t += dt;
@@ -491,10 +504,11 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     const p = r.staff, on = p?.training?.program === 'workshop' && p.mood !== 'away' && !r.hidden && !speaking(r) && run?.size !== 'full';
     if (on && !r.char.emote) r.char.setEmote('study');
     else if (!on && r.char.emote === 'study') r.char.setEmote(null);
-    const reads = r.char.anim === 'study' && !r.hidden && !r.path.length;
+    const up = r.char.anim === 'studyup', reads = (up || r.char.anim === 'study') && !r.hidden && !r.path.length;
     let b = books.get(r.id);
-    if (!reads) { if (b) { b.book.removeFromParent(); books.delete(r.id); } return; }
-    if (!b) { books.set(r.id, b = { r, book: openBook(), t: 0 }); r.char.root.add(b.book); }
+    if (b && (!reads || b.up !== up)) { b.book.removeFromParent(); books.delete(r.id); b = null; }
+    if (!reads) return;
+    if (!b) { books.set(r.id, b = { r, book: openBook({ standing: up }), up, t: 0 }); r.char.root.add(b.book); }
     b.t += dt;
     turnPages(b.book, b.t);
   }
@@ -526,7 +540,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
 
   return {
-    leaving, turnBack, enters, keepsOut, land, covers, atDesk, keeps, filmed, update, reset,
+    leaving, turnBack, enters, keepsOut, hushes, land, covers, atDesk, keeps, filmed, update, reset,
     setSpeed(k) { speed = k; },
     // Checks: what is playing, at what size and how far in.
     get debug() { return run ? { id: run.r.id, size: run.size, phase: run.phase, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates].map((m) => m.id) } : null; },
