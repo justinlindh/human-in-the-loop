@@ -50,3 +50,23 @@ it('holds notices while the interface is away, and they keep their time', () => 
   expect(shown()).toBe(1);
   layer.remove();
 });
+
+it('brings every held notice back even while the game is not ready to show new ones', () => {
+  pReset();
+  const layer = document.createElement('div');
+  document.body.append(layer);
+  let ready = true;
+  const toasts = createToasts(layer, { canShow: () => ready, quiet: () => true });
+  const fade = createSwoopFade(layer);
+  dispatchEvent(new Event('pointerdown'));
+  for (const text of ['Moved into a bigger office!', 'Welcome to the Office Floor!', '4 new things to place']) toasts.push(text, 'good');
+
+  swoop(true);
+  toasts.setHidden(fade.hiding);
+  pTick(5000);
+  ready = false;
+  swoop(false);
+  toasts.setHidden(fade.hiding);
+  expect(layer.querySelectorAll('.toast:not(.out)')).toHaveLength(3);
+  layer.remove();
+});
