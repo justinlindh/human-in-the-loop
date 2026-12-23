@@ -655,6 +655,31 @@ const CHECKS = {
     await shot('next-question');
     await bar('question');
     await reach('choices', '.nx-card .nx-choice', 2);
+    // A losing week puts the weeks left beside one figure while box sales stand beside another.
+    await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.cash = -88888888; s.lowCashWeeks = 2; });
+    await wait(page, 800);
+    await bar('a losing week');
+    await page.setViewportSize({ width: 1024, height: 640 });
+    await wait(page, 800);
+    await shot('next-losing-small');
+    await bar('a losing week at 1024x640');
+    // The narrowest full bars, with a company name as long as the founding field takes.
+    await page.evaluate(() => { window.__HITL.state.companyName = 'Single Pane Of Glass Co.'.padEnd(24, 'M').slice(0, 24); });
+    for (const [width, height] of [[1400, 900], [1440, 900], [1536, 864], [1700, 956], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      await wait(page, 800);
+      await shot(`next-losing-${width}`);
+      await bar(`a losing week at ${width}x${height}`);
+    }
+    // A phone keeps every key and the frame round them on the screen.
+    for (const [width, height] of [[390, 844], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      await wait(page, 800);
+      const off = await page.evaluate(() => [...document.querySelectorAll('.nx-keys, .nx-keys .nx-btn')]
+        .filter((b) => b.offsetWidth && b.getBoundingClientRect().right > innerWidth)
+        .map((b) => b.getAttribute('aria-label') ?? 'their frame'));
+      if (off.length) fails.push(`${width}x${height}: keys off the screen: ${off.join(', ')}`);
+    }
     return { fails };
   },
 
@@ -1318,6 +1343,12 @@ const CHECKS = {
     if (!(await spot())) { await page.evaluate(() => window.__HITL.setSpeed(0)); return { fails: ['the Waffle Party did not start a spotlight'] }; }
     const cap = await page.evaluate(() => document.querySelector('.moment-cap.spot.show .mcap-text')?.textContent ?? '');
     if (!cap) fails.push('a spotlight plays with no caption');
+    await wait(page, 600);
+    const underYak = await page.evaluate(() => {
+      const c = document.querySelector('.moment-cap.show')?.getBoundingClientRect(), y = document.querySelector('.hitl .bottom > .chat')?.getBoundingClientRect();
+      return !!c && !!y && y.width > 0 && Math.min(c.right, y.right) - Math.max(c.left, y.left) > 1 && Math.min(c.bottom, y.bottom) - Math.max(c.top, y.top) > 1;
+    });
+    if (underYak) fails.push('Yak covers the caption');
     await page.evaluate(() => {
       dispatchEvent(new CustomEvent('hitl:moment', { detail: { phase: 'start', id: 'overlap-check', key: 'printer_jam', caption: 'Wrong overlapping caption' } }));
       window.__HITL.emit([{ type: 'toast', tone: 'warn', text: 'Spotlight queue check' }]);
@@ -1476,6 +1507,25 @@ const CHECKS = {
       await wait(page, 500);
       if (!(await page.evaluate((id) => !!window.__HITL.state.chatPrompts.find((p) => p.id === id)?.resolved, asked))) fails.push(`${tag}: the reply did not answer the question`);
       await closeChat(page);
+      if (ui) continue;
+      // With the answered question closed again, Yak is as the player had it, and a second question still shows
+      // its line when Yak has been left open on another channel.
+      await wait(page, 500);
+      if (!(await page.locator('.chat.collapsed').count())) fails.push('today: Yak stayed unfolded after the question was answered');
+      await page.evaluate(async () => {
+        const { openEventPrompt } = await import('/src/sim/prompts.js');
+        const { EVENTS } = await import('/src/data/events.js');
+        const H = window.__HITL, s = H.state, out = [];
+        document.querySelector('.chat .chat-head').click();
+        document.querySelectorAll('.chat .ctab')[1].click();
+        H.controls.setSpeed(1);
+        const ctx = { state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: (e) => out.push(e) };
+        openEventPrompt(ctx, EVENTS.four_day_week, null, { size: 'small' });
+        H.emit([...out, { type: 'askPresented', kind: 'prompt', promptId: s.chatPrompts.at(-1).id }]);
+      });
+      await wait(page, 1500);
+      await shot('smallask-today-unfolded');
+      if (!(await page.locator('.sprev:visible').count())) fails.push('today: no line for a question while Yak is open on another channel');
     }
     return { fails };
   },

@@ -222,6 +222,27 @@ export function createFrameGuard({ report = (e) => reportError(e), note = (text)
   };
 }
 
+// A week that throws has only half happened: pay may have gone out and the rest not. `play` runs one
+// week and returns its events, or null if it threw, and runs no further week until `reset`. The error
+// is reported as uncaught, as the frame guard's are.
+export function createWeekGuard({ report = (e) => reportError(e) } = {}) {
+  let failed = false;
+  return {
+    get failed() { return failed; },
+    play(tick) {
+      if (failed) return null;
+      try {
+        return tick();
+      } catch (e) {
+        failed = true;
+        report(e);
+        return null;
+      }
+    },
+    reset() { failed = false; },
+  };
+}
+
 // Longest single pacer step honoured, so a stalled tab cannot jump weeks but slow machines keep real time.
 export const MAX_STEP = 0.25;
 // How long a speech bubble stays up, in real seconds: long enough to read at a relaxed pace. Faster

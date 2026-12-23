@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
 import { customerChange, dispatch, productCauses, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
+import { causesSystem } from '../../src/sim/causes.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { assertFinite, botTurn, runBot } from '../../src/sim/bots.js';
 import { competition, maintenanceNeed, marketSize, onlineWeek, productAppeal, productsSystem, salesForce, supportLoad, targetCustomers } from '../../src/sim/products.js';
@@ -356,6 +357,46 @@ describe('productCauses', () => {
     expect(worthOrder(tie, ['age', 'support'])).toEqual(['age', 'support']);
     expect(worthOrder(tie, ['support', 'age'])).toEqual(['support', 'age']);
     expect(worthOrder(Math.min(1, tie * 2), ['age', 'support'])).toEqual(['support', 'age']);
+  });
+
+  // Stale, copied and up against bigger rivals, which an update all helps, with support a little thin.
+  function crowded(support = 0.7) {
+    const { s, p } = company({ novelty: 1 });
+    Object.assign(s.market.categories[p.category], { clones: 3, incumbentStrength: 3 * s.market.categories[p.category].incumbentStrength });
+    cover(s, { support });
+    return { s, p };
+  }
+
+  it('gives the last place to something else to fix when an update is the answer to all three', () => {
+    const { s, p } = crowded();
+    expect(keys(s, p)).toEqual(['rivals', 'age', 'support']);
+    const [, age, support] = productCauses(s, p.id);
+    expect(support).toMatchObject({ fix: 'staff', detail: 'Support covers 70% of tickets' });
+    expect(support.cost.amount).toBeLessThan(age.cost.amount);
+    s.projects.push({ id: 'j1', kind: 'update', productId: p.id });
+    expect(productCauses(s, p.id).map((c) => [c.key, c.fix])).toEqual([['rivals', null], ['age', null], ['support', 'staff']]);
+  });
+
+  it('keeps all three when nothing else is wrong, or nothing can be done about it', () => {
+    const { s, p } = crowded(1.01);
+    expect(keys(s, p)).toEqual(['rivals', 'age', 'copies']);
+    p.model = 'deepsleep';
+    const { shown } = B.causes;
+    B.causes.shown = 9;
+    try { expect(cause(s, p, 'trust')).toMatchObject({ fix: null }); } finally { B.causes.shown = shown; }
+    expect(keys(s, p)).toEqual(['rivals', 'age', 'copies']);
+  });
+
+  it('leaves an outage\'s list alone, and shows the same list the week after', () => {
+    const { s, p } = crowded();
+    causesSystem({ state: s });
+    expect(p.causeOrder).toEqual(['rivals', 'age', 'support']);
+    expect(keys(s, p)).toEqual(p.causeOrder);
+    causesSystem({ state: s });
+    expect(p.causeOrder).toEqual(['rivals', 'age', 'support']);
+    s.outage = { productId: p.id, kind: 'ransomware', severity: 4, weeks: 1, responderIds: [], unrecoverable: false };
+    p.causeOrder = [];
+    expect(keys(s, p)).toEqual(['outage', 'rivals', 'age']);
   });
 
   it('never says a product holds more than its whole market', () => {

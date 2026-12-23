@@ -693,6 +693,78 @@ export const ITEMS = [
     publish: true,
   })),
 
+  // docs/features/company.md: an outage on the Office Floor. The game's own tick brings it, the game's
+  // camera frames the scene, and it runs to its ending.
+  {
+    id: 'moment-outage', title: 'Staged moment: an outage', query: 'seed=1&speed=1', seconds: 40, warmup: 1,
+    // One the team can fix within a week, so the scene reaches its green light; no question card over it,
+    // and no standup to call the responders away.
+    setup: `(async () => { await ${PRE_UNTIL({ weeks: 500, bot: 'balanced', prep: `${IN_OFFICE}; s.policies.daily_standups = false;`, hit: '(c) => c.office.stage === 1 && !!c.outage && c.outage.weeks === 0 && !c.outage.unrecoverable && c.outage.etaWeeks === 1 && !c.pendingDecision' })}; ${CLEAN}; })()`,
+    // A decision freezes the scene, so any later card is answered once it has been up long enough to read.
+    actions: [...OPEN(), ...Array.from({ length: 34 }, (_, i) => ({ at: i + 3, js: `(() => { for (const b of document.querySelectorAll('button')) if (b.getClientRects().length && ['Nice!', 'Onward', 'Got it'].includes(b.textContent.trim())) b.click(); })()` })), ...[13, 19, 25, 31].map((at) => ({ at, js: `(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })),
+      // Two of the named responders are at it together, and not in a standup.
+      ...[10, 14].map((at) => ({ at, js: `(() => { const R = window.__hitlRender, o = window.__HITL.state.outage; if (!o) return; const spots = []; R.scene.traverse((x) => { if (o.responderIds.includes(x.userData.staffId)) spots.push(x.parent.getWorldPosition(new x.position.constructor())); }); const paired = spots.some((a, i) => spots.some((b, j) => i < j && a.distanceTo(b) < 2.5)); if (R.stats.standup || !paired) console.error('capture: the responders are not at the desk', JSON.stringify(spots.map((p) => [p.x.toFixed(1), p.z.toFixed(1)]))); })()` })), ...CAMLOG(40)],
+    screenshots: [12, 24],
+    out: [{ path: 'moments/outage.mp4', size: '1280x720', from: 2, seconds: 30, loop: 'none' }],
+    publish: true,
+  },
+
+  // docs/features/people.md: somebody low on Energy, with their stack of coffee cups. Staged on the floor
+  // mock: in a played game people are sent on leave long before the stack shows. Energy is 100 - strain.
+  {
+    id: 'moment-tired', title: 'Staged moment: running low on Energy', query: 'mock=floor&time=day&speed=1', seconds: 24, warmup: 1,
+    setup: `(async () => {
+      const p = window.__HITL.state.staff.find((x) => x.assignment?.type === 'project' && !x.remote);
+      if (!p) throw new Error('capture: nobody is at work on a project');
+      p.mood = 'ok'; p.strain = 80; window.__tired = p.id;
+      ${TURN(FACES.floor)} ${CLEAN}; })()`,
+    actions: [...OPEN(), ...FOLLOW(`() => { let o = null; window.__hitlRender.scene.traverse((x) => { if (!o && x.userData.staffId === window.__tired) o = x.parent; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, 4.5, 0.5, 24), ...CAMLOG(24)],
+    screenshots: [6, 12, 18],
+    out: [{ path: 'moments/tired.mp4', size: '1280x720', from: 4, seconds: 16, loop: 'none' }],
+    publish: true,
+  },
+
+  // docs/features/office.md, Desk sets: three desks bought one after another, each putting itself together.
+  {
+    id: 'moment-desk-build', title: 'Office: desks putting themselves together', query: 'seed=1&speed=0', seconds: 8, warmup: 1.5,
+    setup: `(async () => { await ${PLAY({ weeks: 600, until: 's.office.stage === 1', after: IN_OFFICE })};
+      window.__HITL.state.cash = 1e9;
+      const { suggestPlacement } = await import('/src/sim/office.js');
+      const { tileCenter } = await import('/src/render/layout.js');
+      window.__desk = () => { const H = window.__HITL, p = suggestPlacement(H.state, 'desk'); if (!p || !H.dispatch({ type: 'placeItem', itemId: 'desk', x: p.x, y: p.y, rot: p.rot }).ok) throw new Error('capture: no desk could be placed'); };
+      const first = suggestPlacement(window.__HITL.state, 'desk');
+      if (!first) throw new Error('capture: no free spot for a desk');
+      // The floor's layout exists once a frame has been drawn, so the spot is worked out when followed.
+      window.__spot = () => { const L = window.__hitlRender.office.current?.L; return L ? tileCenter(L, first.x, first.y) : null; };
+      ${CLEAN}; })()`,
+    actions: [...OPEN(), ...FOLLOW('() => window.__spot()', 3.5, 0, 8),...[3, 3.6, 4.2].map((at) => ({ at, js: 'window.__desk()' })), ...CAMLOG(8)],
+    screenshots: [3.5, 6],
+    out: [{ path: 'moments/desk-build.mp4', size: '1280x720', from: 2, seconds: 5.5, loop: 'none' }],
+    publish: true,
+  },
+
+  // docs/features/people.md, Standups: a played game with daily standups on; the camera follows the ring.
+  {
+    id: 'moment-standup', title: 'Staged moment: a standup', query: 'seed=26&speed=1', seconds: 36, warmup: 1,
+    setup: `(async () => { await ${PLAY({ weeks: 600, until: 's.office.stage === 1', after: `${IN_OFFICE} window.__HITL.dispatch({ type: 'setPolicy', id: 'async_standups', on: false }); window.__HITL.dispatch({ type: 'setPolicy', id: 'daily_standups', on: true });` })}; ${STAGE_ONLY}; })()`,
+    // A card of any kind freezes the meeting, so each is put away within a second, unseen.
+    actions: [...OPEN(), ...FOLLOW('() => window.__hitlRender.stats.standup?.at ?? null', 3.2, 0, 36), ...Array.from({ length: 35 }, (_, i) => ({ at: i + 1, js: `(() => { for (const b of document.querySelectorAll('button')) if (b.getClientRects().length && ['Nice!', 'Onward', 'Got it'].includes(b.textContent.trim())) b.click(); const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })), ...CAMLOG(36)],
+    screenshots: [12, 24],
+    out: [{ path: 'moments/standup.mp4', size: '1280x720', from: 10, seconds: 24, loop: 'none' }],
+    publish: true,
+  },
+
+  // docs/features/people.md, Incident rush: on the floor mock, a major incident that takes nothing down
+  // sends the nearest few running to the servers, then a caught one sends one or two.
+  {
+    id: 'moment-incident-rush', title: 'Staged moment: the incident rush', query: 'mock=floor&time=day&speed=1', seconds: 28, warmup: 1,
+    setup: `(async () => { ${CLEAN}; })()`,
+    actions: [...OPEN(), ...FOLLOW('() => window.__hitlRender.office.current?.dyn.racks[0]?.position ?? null', 3, 0, 28), ...[[2, false], [16, true]].map(([at, caught]) => ({ at, js: `(() => { const s = window.__HITL.state; window.__HITL.emit([{ type: 'incident', kind: 'credential_stuffing', productId: s.products[0].id, caught: ${caught}, severity: 3 }]); })()` })), ...CAMLOG(28)],
+    screenshots: [6, 18],
+    out: [{ path: 'moments/incident-rush.mp4', size: '1280x720', from: 1, seconds: 26, loop: 'none' }],
+    publish: true,
+  },
+
   // The two bystander reactions of docs/features/moments.md, staged by the render checks' own fixtures on
   // the floor mock: a clicked person turns to the camera and barks; colleagues watch someone being fired.
   ...[
@@ -858,9 +930,9 @@ export const ITEMS = [
       Object.assign(s.stats ??= {}, { incidents: 0, caught: 0, breaches: 0 });
     })()`,
     actions: [...CLEAR_EARLY, { at: 0.6, js: KEY('o', 'KeyO') },
-      { at: 2.2, js: "(() => { if (!document.body.textContent.includes('Humans on the glass')) console.error('capture: the NOC card is not showing'); })()" }],
+      { at: 2.2, js: "(() => { if (!document.querySelector('.nocside')?.getClientRects().length) console.error('capture: the NOC card is not showing'); })()" }],
     screenshots: [3],
-    out: [{ path: 'iface/noc.webp', size: '1230x648', from: 3, crop: { x: 0.18, y: 0.07, w: 0.64, h: 0.6 } }],
+    out: [{ path: 'iface/noc.webp', size: '1286x648', from: 3, crop: { x: 0.165, y: 0.082, w: 0.67, h: 0.6 } }],
     publish: true,
   },
 
