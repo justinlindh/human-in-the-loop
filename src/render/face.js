@@ -265,6 +265,7 @@ function stripTris(base, n, flip) {
 // The wide-open mouths of the strong expressions, which show a dark inside and teeth. t runs -1 to 1
 // across the mouth, e = 1 - t * t; teeth: how much of the opening the upper and lower rows cover.
 const LIP = 0.0055;
+const TALK_OUT = 0.005;     // how far a talking mouth, lips and inside together, moves off the skin to clear a day's beard
 export const OPEN_MOUTHS = {
   // bare is clenched: a wide, tall block with square ends and corners pulled down.
   laugh: { w: 0.064, up: (t) => 0.02 * t * t + 0.01, h: (e) => 0.056 * Math.sqrt(e), teeth: [0.3, 0] },
@@ -280,7 +281,7 @@ function inside(m, top, low, out) {
     const up = o ? o.up(t, e) : 0, h = o ? o.h(e) : 0, lip = Math.min(LIP, h / 2);
     for (const k of [top, low]) {
       if (o) pts.push([t * (o.w - LIP), MZ + up - lip - (h - 2 * lip) * k, out]);
-      else pts.push([t * MW, MZ - (m === 'talk' ? 0.028 * Math.sqrt(e) * k : 0), -0.014]);
+      else pts.push([t * MW, MZ - (m === 'talk' ? 0.028 * Math.sqrt(e) * k : 0), -0.014 + (m === 'talk' ? TALK_OUT : 0)]);
     }
   }
   return pts;
@@ -300,7 +301,7 @@ function mouth(m) {
     if (m === 'wobble') { const c = 0.0045 * Math.sin(3 * Math.PI * t); up = c + taper * 0.8; lo = c - taper * 0.8; }
     if (m === 'talk') { w = MW * 0.9; up += 0.006 * Math.sqrt(e); lo -= 0.028 * Math.sqrt(e); }
     // A tall mouth stands further off the skin, or the head's own facets come through it.
-    const out = o ? 0.0055 : 0.003;
+    const out = o ? 0.0055 : 0.003 + (m === 'talk' || m === 'open' ? TALK_OUT : 0);
     pts.push([t * w, MZ + up, out], [t * w, MZ + lo, out]);
   }
   return pts;

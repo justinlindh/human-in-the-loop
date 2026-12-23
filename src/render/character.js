@@ -614,6 +614,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const cur = { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.1, armRX: 0, armRY: 0, armRZ: -0.1, squash: 1, twist: 0 };
   let passTo = 0, pass = 0;   // which side someone is squeezing past on (1 their left, -1 their right) and how tightly
   let passBowTo = 0, passBow = 0;   // the same in front (up to 1) or behind (down to -1)
+  let headSteady = false;   // a scene has given them something to face, so a reaction leaves the head be
   const tgt = { ...cur };
   const phase = rand() * Math.PI * 2;
 
@@ -704,7 +705,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       x = -ROLL_HEAD[0] * Math.min(1, rollT / 0.25);
       z = ROLL_HEAD[1] * Math.sin(Math.min(1, rollT / ROLL_SWING_S) * Math.PI);
     }
-    const f = faceExpr && HEAD_FREE.has(anim) ? FACE_HEAD[faceExpr.name] : null;
+    const f = faceExpr && !headSteady && HEAD_FREE.has(anim) ? FACE_HEAD[faceExpr.name] : null;
     if (f) {
       x -= f.up;
       z += f.tilt ?? 0;
@@ -1638,6 +1639,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     // behind (down to -1), nearer 0 the more room there is.
     setPass(side, ahead = 0) { passTo = tighten(side); passBowTo = tighten(ahead); },
     get pass() { return { side: pass, ahead: passBow }; },
+    // While on, a strong reaction shows on the face only: the head keeps facing what a scene set it to.
+    setHeadSteady(on) { headSteady = !!on; },
     // Mouth opening for speech, 0..1 (a voice take's loudness envelope).
     setTalk(v) { faceTalk = Math.max(0, Math.min(1, v)); },
     // Eyes shut (true) or open (false) from now on, with no blinks of their own; null hands blinking back.

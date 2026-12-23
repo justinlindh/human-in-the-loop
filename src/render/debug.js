@@ -208,11 +208,12 @@ export function gameSwitch() {
 // Every facial expression (face.js), one person each, all facing the camera, across skins and
 // hair styles. Query `look=1` turns the eyes toward the board's centre; `face=a,b` shows only those
 // expressions (one name frames a single close-up); `who=N` gives every expression to the same person,
-// and `beard=full` (look.js) that beard to everyone.
+// `beard=full` (look.js) that beard to everyone, and `talk=0.5` holds their mouths at that loudness.
 export function buildFaceBoard(group) {
   const only = new URLSearchParams(location.search).get('face');
   const who = new URLSearchParams(location.search).get('who');
   const beard = new URLSearchParams(location.search).get('beard');
+  const talk = Number(new URLSearchParams(location.search).get('talk') ?? 0);
   const names = only ? only.split(',').filter((n) => EXPRESSIONS[n]) : Object.keys(EXPRESSIONS);
   const cols = Math.min(6, names.length), rows = Math.ceil(names.length / cols);
   const w = cols * 0.8, d = rows * 1.1;
@@ -230,6 +231,7 @@ export function buildFaceBoard(group) {
       c.root.rotation.y = Math.PI / 4;
       c.root.name = `face-${name}`;
       c.express(name, { hold: Infinity, blend: 0.01 });
+      if (talk) c.setTalk(talk);
       if (look) c.lookAt(new THREE.Vector3(0, 0.8, 0), { hold: Infinity });
       group.add(c.root);
       chars.push(c);

@@ -91,6 +91,28 @@ describe('face', () => {
     }
   });
 
+  // A day's beard is a patch on the skin all round the mouth: an open mouth has to lie over it.
+  it('keeps an open or talking mouth in front of a day\'s beard', () => {
+    const colors = { ink: { color: new THREE.Color(0.1, 0.1, 0.1) }, shine: { color: new THREE.Color(1, 1, 1) } };
+    const g = createFaceGeometry(colors, null, { beard: 'stubble' }), { ranges } = g.userData;
+    const partAt = (i) => Object.keys(ranges).find((k) => i >= ranges[k][0] && i < ranges[k][1]);
+    const ray = new THREE.Raycaster(), from = new THREE.Vector3(), ahead = new THREE.Vector3(0, 0, -1);
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    for (const n of Object.keys(EXPRESSIONS)) for (const talk of [0.3, 0.6, 1]) {
+      const w = faceWeights(n);
+      w[MORPHS.indexOf('talk')] = talk;
+      const head = new THREE.Mesh(bakeFace(g, w), material), p = head.geometry.attributes.position, covered = [];
+      // Down each column of the mouth, clear of its corners.
+      for (let i = ranges.mouth[0] + 4; i < ranges.mouth[1] - 4; i += 2) for (const k of [0.25, 0.5, 0.75]) {
+        from.set(p.getX(i), p.getY(i) + (p.getY(i + 1) - p.getY(i)) * k, 1);
+        ray.set(from, ahead);
+        const part = partAt(ray.intersectObject(head)[0]?.face.a);
+        if (!/^(mouth|throat|teeth)/.test(part)) covered.push(part);
+      }
+      expect([n, talk, covered]).toEqual([n, talk, []]);
+    }
+  });
+
   it('names only known morphs in every expression', () => {
     for (const e of Object.values(EXPRESSIONS)) for (const k of Object.keys(e)) expect(MORPHS).toContain(k);
   });
