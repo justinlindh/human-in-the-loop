@@ -16,17 +16,21 @@ const MAX_MS = 25000;   // a scene whose close never arrives still takes its car
 export const statName = (k) => (k === 'knowledge' ? 'Know-how' : k === 'meaning' ? 'Meaning' : skillName(k));
 const gain = (s) => Math.round(s.to) - Math.round(s.from);
 
+// Nobody leaves the office for a program with no time away, so its words never say they are back.
+const stayed = (program) => TRAINING[program]?.awayWeeks === 0;
+
 export function headNote(e) {
   const what = (TRAINING[e.program]?.name ?? 'training').toLowerCase();
-  return e.first ? `Back from the company's first ${what}` : `Back from the ${what}`;
+  const did = stayed(e.program) ? 'Finished' : 'Back from';
+  return e.first ? `${did} the company's first ${what}` : `${did} the ${what}`;
 }
 
 // The one line for a return's biggest rise. Only a skill is something a person is "better at".
-export function betterLine(first, key) {
+export function betterLine(first, key, program) {
   if (STAT[key]) return `${first} is better at ${skillName(key)}.`;
   if (key === 'knowledge') return `${first} knows their way around this place better.`;
   if (key === 'meaning') return `${first} remembers why they do this.`;
-  return `${first} is back, and it shows.`;
+  return stayed(program) ? `${first} put the practice in, and it shows.` : `${first} is back, and it shows.`;
 }
 
 // What it means, in one line or two: the level, the promotion and the pay when they changed.
@@ -39,7 +43,7 @@ export function meansLines(e, name) {
   if (e.salary && e.salary.to !== e.salary.from) lines.push(`Pay ${fmtMoney(e.salary.from)} \u203a ${fmtMoney(e.salary.to)} a week`);
   if (lines.length) return lines;
   const best = [...(e.stats ?? [])].sort((a, b) => gain(b) - gain(a))[0];
-  return [best && gain(best) > 0 ? betterLine(first, best.key) : `${first} is back. Not much stuck this time.`];
+  return [best && gain(best) > 0 ? betterLine(first, best.key, e.program) : `${first} ${stayed(e.program) ? 'finished' : 'is back'}. Not much stuck this time.`];
 }
 
 export function breakthroughLine(b) {

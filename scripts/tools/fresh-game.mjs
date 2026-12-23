@@ -71,6 +71,13 @@ export function limits({ elapsedMin, minutes, putDown, since }) {
   return since >= PUT_DOWN_ACTIONS ? { refuse: PUT_DOWN } : { say: PUT_DOWN };
 }
 
+// Whether a game has ended, from each look at it in turn or from an earlier sitting's record. Once
+// seen, it stays: the end screen's buttons lead to a title or a game that is not over.
+export function endingSeen(recording = []) {
+  let ended = recording.some((r) => r.over);
+  return (sample) => (ended ||= !!sample?.over);
+}
+
 // What the game is asking, by the names its events and prompts go by. Read in the page, so it
 // stands alone.
 export function openQuestions(state) {
@@ -140,11 +147,17 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
   const write = (file, entry) => appendFileSync(join(folder, file), `${JSON.stringify(entry)}\n`);
   // One sample at a time, so no second of running game is counted twice.
   let sampling = Promise.resolve();
-  const record = () => (sampling = sampling.then(async () => {
+  const recorded = join(folder, 'recording.jsonl');
+  const ending = endingSeen(existsSync(recorded)
+    ? readFileSync(recorded, 'utf8').split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }) : []);
+  const record =() => (sampling = sampling.then(async () => {
     const s = await sample();
     const now = Date.now();
     if (last?.running) running += (now - last.at) / 1000;
     last = s && { ...s, at: now };
+    // The first look that sees the ending is written at once, so a later sitting knows it too.
+    const before = ending();
+    if (ending(s) && !before) wrote = 0;
     if (s && now - wrote >= RECORD_EVERY_S * 1000) {
       wrote = now;
       const { running: going, ...rest } = s;
@@ -327,6 +340,7 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
       write('actions.jsonl', { at: new Date().toISOString(), sitting, action: 'session' });
     },
     timeUp: () => (Date.now() - started) / 60000 >= minutes,
+    over: async () => { await record(); return ending(); },
     close: async () => { mcp.closeAllConnections(); mcp.close(); await close(); },
   };
 }

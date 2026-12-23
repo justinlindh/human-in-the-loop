@@ -117,7 +117,7 @@ export function choiceView(parts = [], here = null) {
   const each = new Map();
   let pooled = 0;
   let vague = false;
-  // Stamina that lands now is counted person by person, so each can be shown their own share.
+  // Energy that lands now is counted person by person, so each can be shown their own share.
   const stamina = (p) => (p.key === 'strain' || p.key === 'teamStrain') && p.amount != null && !p.inWeeks && !p.weeks;
   for (const p of [...parts.filter(stamina), ...together(parts.filter((q) => !stamina(q)), here?.size)]) {
     const ids = p.who === 'product' ? [] : (p.whoIds ?? []).filter((id) => !here || here.has(id));

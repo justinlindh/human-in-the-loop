@@ -189,6 +189,25 @@ describe('pr-watch-service', () => {
     } finally { t.done(); }
   }, 120000);
 
+  it('gives a new review to the reviewer with fewer open ones, in turn only on a tie', () => {
+    const t = setup();
+    try {
+      // One reviewer holds three, one of them a re-review still running its checks, and the other none;
+      // the turn is the busy one's.
+      writeFileSync(join(t.dir, 'state.json'), JSON.stringify({ sent: {}, open: {}, assigned: { 1: 'reviewer', 2: 'reviewer', 3: 'reviewer' }, next: 0, pending: [] }));
+      const held = [pr(1, 'tools/a'), pr(2, 'ui/b'), pr(3, 'art/c', {}, 'PENDING')];
+      t.world({ prs: [...held, pr(10, 'sim/d'), pr(11, 'sim/e')] });
+      expect(t.once().status).toBe(0);
+      expect(t.told().reviewer2).toEqual([expect.stringMatching(/^PR #10 /), expect.stringMatching(/^PR #11 /)]);
+      t.drain();
+      // #1 passes and #2 is sent back: reviewer holds one (#3), reviewer2 two, so the next is reviewer's.
+      t.world({ prs: [pr(1, 'tools/a', {}, 'SUCCESS', 'SUCCESS'), pr(2, 'ui/b', {}, 'SUCCESS', 'FAILURE'), held[2], pr(10, 'sim/d'), pr(11, 'sim/e'), pr(12, 'sim/f')] });
+      expect(t.once().status).toBe(0);
+      expect(t.told().reviewer).toEqual([expect.stringMatching(/^PR #12 /)]);
+      expect(t.told().reviewer2).toBeUndefined();
+    } finally { t.done(); }
+  }, 120000);
+
   it('hands ready PRs to the reviewers the team has now', () => {
     const t = setup();
     // team-lead works in this checkout, so the team is this repository's even with no reviewer.

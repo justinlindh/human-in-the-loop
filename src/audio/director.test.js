@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createDirector, voiceBank, bedSeconds } from './director.js';
 import { ASSETS } from './loader.js';
-import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, TRAINING, BEADS } from './manifest.js';
+import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, TRAINING, BEADS, crunch } from './manifest.js';
 
 const contract = readFileSync(new URL('../contract/contract.md', import.meta.url), 'utf8');
 const eventTypes = () => {
@@ -13,10 +13,15 @@ const eventTypes = () => {
   return [...out];
 };
 
-const staff = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, mood: 'ok', meaning: 70, stamina: 80, strain: 0, voice: { set: i % 2 ? 'masc' : 'fem', variant: i } }));
+const staff = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, mood: 'ok', meaning: 70, strain: 0, voice: { set: i % 2 ? 'masc' : 'fem', variant: i } }));
 const state = (extra = {}) => ({ week: 10, era: { id: 'classic' }, staff: staff(8), ...extra });
 
 describe('audio manifest', () => {
+  it('counts someone under 40 Energy on a project as crunching', () => {
+    const on = (strain) => ({ mood: 'ok', strain, assignment: { type: 'project' } });
+    expect(crunch({ staff: [on(61), on(60), on(0), { mood: 'ok', strain: 90 }] })).toBe(0.25);
+  });
+
   it('lists every contract event type in ON_EVENT', () => {
     const types = eventTypes();
     expect(types.length).toBeGreaterThan(10);

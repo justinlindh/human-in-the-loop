@@ -311,11 +311,11 @@ export const ITEMS = [
     id: '1-2-founding', title: '1.2 Founding: name, founders, colour, money', query: '', seconds: 22,
     actions: [
       { at: 1.0, js: CLICK('Pick a year') },
-      { at: 1.8, js: CLICK('Next: company') },
+      { at: 1.8, js: CLICK_SEL('.yt-choose') },
       { at: 2.5, js: TYPE('Lantern Works') },
       { at: 6.0, js: CLICK_SEL('.fc-swap', 1) },
       { at: 9.0, js: CLICK_SEL('[data-archetype="hustler"]') },
-      { at: 11.0, js: CLICK('Year, color and more') },
+      { at: 11.0, js: CLICK('Color and more') },
       { at: 12.5, js: CLICK_SEL('.swatch', 3) },
       { at: 14.5, js: CLICK_SEL('[data-fund="family"]') },
       { at: 17.0, js: CLICK_SEL('.fc-open') },
@@ -326,7 +326,7 @@ export const ITEMS = [
     id: '1-2-no-builder', title: '1.2 Founders with no builder (warning)', query: '', still: true,
     actions: [
       { at: 0.3, js: CLICK('Pick a year') },
-      { at: 0.5, js: CLICK('Next: company') },
+      { at: 0.5, js: CLICK_SEL('.yt-choose') },
       { at: 0.8, js: CLICK_SEL('.fc-swap', 0) },
       { at: 1.0, js: CLICK_SEL('[data-archetype="hustler"]') },
       { at: 1.3, js: CLICK_SEL('.fc-swap', 1) },

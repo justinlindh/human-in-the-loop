@@ -69,14 +69,14 @@ export function openTraining(ctx, staffId) {
         const res = ctx.act({ type: 'train', staffId: p.id, program: t.id, focus: t.skill ? focus : undefined });
         if (res.ok) { ctx.sfx('coin'); close?.(); }
       },
-    }, `Send · ${fmtMoney(t.cost)}`);
+    }, `${t.awayWeeks ? 'Send' : 'Start'} · ${fmtMoney(t.cost)}`);
     const why = h('span.why.small');
     const reason = wait ? null : trainReason(ctx.getState(), p.id, t.id);
     if (wait || reason) go.disabled = true;
     if (reason) setText(why, reason);
     return h('div.card.trcard', null,
       h('div.row', null, icon(`train.${t.id}`), h('b', { text: t.name }), h('span.spacer'),
-        h('span', { class: t.awayWeeks ? 'pill warn' : 'pill good', text: t.awayWeeks ? `Away ${t.awayWeeks}w` : 'No time away' })),
+        h('span', { class: t.awayWeeks ? 'pill warn' : 'pill good', text: t.awayWeeks ? `Away ${t.awayWeeks}w` : 'Stays at their desk' })),
       h('div.small.muted', { text: t.desc }),
       gives,
       focusSel,

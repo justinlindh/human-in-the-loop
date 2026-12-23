@@ -12,6 +12,8 @@ The gate a PR passes, in minutes: PRs merge on `smoke`, `commits` and the review
 - **toolkit**: every script has a `docs/toolkit` entry (`npm run toolkit -- --check`);
 - **build**: a production build.
 
+A **selftests** step joins them when the change could break a self-test ([ci-selftests](ci-selftests.md)).
+
 Three quick release checks run too, only when the change touches what they read, so a docs slip does not cost a release run:
 
 - **feature-media** (`docs/features/`, `scripts/feature-media/`, `scripts/reels/era-manifest.js`, `scripts/capture-manifest.js`, `public/memes/`): every entry with an id has media, a spec or `media: none` with its reason (`npm run feature-media -- --check`);
@@ -22,4 +24,4 @@ When a step fails, the table is followed by `--- red steps ---`, then `<step> fa
 
 `--base` is what "touched" is measured against (default `origin/main`; the GitHub job passes the PR's base). Run `npm run smoke` in any worktree before pushing: it is the check CI will make.
 
-Everything else, which used to run on every PR (the whole-game cases, balance, the browser and render checks, golden, the phone check, the tool self-tests), runs when a release is cut: see [release](release.md). `npm run ci` still runs the old full local run by hand (`scripts/ci-local.sh`), selecting only the self-tests a change reaches ([ci-covers](ci-covers.md)).
+Everything else, which used to run on every PR (the whole-game cases, balance, the browser and render checks, golden, the phone check, the other self-tests), runs when a release is cut: see [release](release.md). `npm run ci` still runs the old full local run by hand (`scripts/ci-local.sh`), selecting only the self-tests a change reaches ([ci-covers](ci-covers.md)).
