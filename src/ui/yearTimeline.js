@@ -35,9 +35,11 @@ function lasts(id, takeover) {
   return earlyWeeks(id) ? `${years} years, early ones faster` : `${years} years`;
 }
 
-function finalScore(id, takeover) {
+// The year's share of the score, and under it what the chosen money takes off.
+function finalScore(id, takeover, funding) {
   const share = takeover ? B.takeover.scoreShare[id] : B.eraStarts[id].scoreShare;
-  return share >= 1 ? 'The full score' : `About ${Math.round(share * 100)}% of a 2019 game`;
+  const year = share >= 1 ? 'The full score' : `About ${Math.round(share * 100)}% of a 2019 game`;
+  return funding.scoreMult < 1 ? [year, h('small', { text: `times ${funding.scoreMult} for outside money` })] : year;
 }
 
 // The card for the picked year. onChoose goes on to the company, where the start button is.
@@ -46,8 +48,9 @@ export function yearCard(draft, { onChoose, onMode }) {
   const takeover = draft.startMode === 'takeover';
   const kit = B.eraStarts[id];
   const [sells, job] = WORK[id];
-  const cash = (B.funding[draft.funding] ?? B.funding.bootstrapped).cash + kit.cash;
-  const fact = (label, value, cls = '') => h(`div.yt-row${cls}`, null, h('span', { text: label }), h('b', { text: value }));
+  const funding = B.funding[draft.funding] ?? B.funding.bootstrapped;
+  const cash = funding.cash + kit.cash;
+  const fact = (label, value, cls = '') => h(`div.yt-row${cls}`, null, h('span', { text: label }), h('b', null, ...[value].flat()));
   return {
     body: [
       h('div.yt-head', null, h('b.yt-year', { text: String(START_YEARS[id]) }), h('span', { text: ERA_STARTS[id].name })),
@@ -56,7 +59,7 @@ export function yearCard(draft, { onChoose, onMode }) {
         fact('First job', job),
         fact('You start with', takeover ? 'A company already running' : `${fmtMoney(cash)} and ${kit.desks} desks`),
         fact('It lasts', lasts(id, takeover)),
-        fact('Final score', finalScore(id, takeover), '.yt-score')),
+        fact('Final score', finalScore(id, takeover, funding), '.yt-score')),
       canTakeOver(id) ? h('button.btn.fc-takeover', { type: 'button', 'aria-pressed': String(takeover), onclick: onMode },
         takeover ? 'Found a new company instead' : 'Take over a company instead') : null,
     ].filter(Boolean),

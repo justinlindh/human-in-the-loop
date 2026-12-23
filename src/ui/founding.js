@@ -33,7 +33,7 @@ const LINES = {
 };
 
 const EVERY_MS = 100;
-const count =(n, one, many) => `${['No', 'One', 'Two', 'Three', 'Four', 'Five'][n] ?? n} ${n === 1 ? one : many}`.toLowerCase();
+const count = (n,one, many) => `${['No', 'One', 'Two', 'Three', 'Four', 'Five'][n] ?? n} ${n === 1 ? one : many}`.toLowerCase();
 
 // draft holds the choices; preview() returns the state they would start, with the office behind showing it.
 // draft.years shows the timeline; draft.yearsFirst marks a timeline reached from the title, where Back
@@ -92,8 +92,8 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
     swapping = -1;
     draw();
     onLayout?.();
-    // Back to the card, the key that opened the timeline takes focus again.
-    if (!open) card.querySelector('.fc-year')?.focus({ preventScroll: true });
+    // Focus moves with the screen: to the timeline's own key, and back to the year that opened it.
+    card.querySelector(open ? '.yt-choose' : '.fc-year')?.focus({ preventScroll: true });
   }
 
   function pickYear(id) {
@@ -240,12 +240,12 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
         h('div.fc-line', null, nameIn, another('Another name', () => { draft.companyName = suggestCompany(draft.startEra); nameIn.value = draft.companyName; setText(error, ''); }))),
       ...(draft.more ? moreRows() : []),
       listed ? null : year,
-      draft.more ? null :h('p.fc-intro', { text: intro() }),
+      draft.more ? null : h('p.fc-intro', { text: intro() }),
       ...yearFacts(),
     ];
     // The warnings, the cost to the score and the two keys stay in sight however long the rest grows.
     const foot = picked ? picked.foot : [
-      warning ?h('div.fc-warn', { text: warning }) : null,
+      warning ? h('div.fc-warn', { text: warning }) : null,
       score ? h('div.fc-score', { text: score }) : null,
       error,
       openBtn,

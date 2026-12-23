@@ -32,6 +32,7 @@
 .hitl .yt-row span { flex: none; color: var(--ink-soft); }
 .hitl .yt-row b { text-align: right; }
 .hitl .yt-score b { font-size: var(--text-body); }
+.hitl .yt-score small { display: block; font-size: var(--text-note); }
 .hitl .fc .yt-card .btn.fc-takeover { margin: 0 var(--space-4) var(--edge-button); }
 .hitl .yt-next { text-align: center; }
 
@@ -59,6 +60,17 @@
 .hitl .title[data-size="phone"] .yt-head { flex-direction: row; align-items: baseline; gap: var(--space-3); padding-block: var(--space-2); }
 .hitl .title[data-size="phone"] .yt-year { font-size: var(--text-title); }
 .hitl .title[data-size="phone"] .yt-next { display: none; }
+
+/* A short upright phone: tighter rows, keys and strip, so the takeover key and the score stay in sight. */
+@media (max-height: 700px) {
+  .hitl .title[data-size="phone"]:not([data-side]) .fc .fc-card.yt-card { max-height: 84%; }
+  .hitl .title[data-size="phone"]:not([data-side]) .yt-row { padding-block: 2px; }
+  .hitl .title[data-size="phone"]:not([data-side]) .yt-card .yt-era .ic { --is: 2 !important; }
+  .hitl .title[data-size="phone"]:not([data-side]) .yt-card .fc-foot .btn.yt-choose { min-height: 48px; }
+}
+@media (max-height: 600px) {
+  .hitl .title[data-size="phone"]:not([data-side]) .yt-card .yt-era .ic { display: none; }
+}
 
 /* Held sideways: the card down the right corner as ever, the strip along the bottom of what is left, with
    no pictures. */

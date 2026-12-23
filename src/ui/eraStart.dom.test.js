@@ -53,6 +53,8 @@ it('picks the year first, shows what it gives and costs, keeps the choice, and p
   expect(card().textContent).toContain(`times ${B.funding.family.scoreMult} for outside money`);
   document.querySelector('.fc-year').click();
   expect(year('agents').getAttribute('aria-pressed')).toBe('true');
+  expect(document.activeElement).toBe(document.querySelector('.yt-choose'));
+  expect(document.querySelector('.yt-score small').textContent).toBe(`times ${B.funding.family.scoreMult} for outside money`);
   choose();
   expect(document.querySelector('[data-fund="family"]').getAttribute('aria-pressed')).toBe('true');
   click('Start in 2025');
