@@ -63,7 +63,7 @@ function stockCause(state, p) {
 
 // The company with its support and upkeep shortfalls worked out from today's assignments. The saved ones are last
 // week's, and someone the player has just sent counts at once. A shortfall that rounds to 0% is none.
-function today(state) {
+export function today(state) {
   const short = (have, need) => { const x = shortOf(have, need); return x < 0.005 ? 0 : x; };
   const support = supportLoad(state);
   return { ...state, ops: { ...state.ops, supportShortfall: short(support.have, support.need), maintenanceShortfall: short(planWork(state).maintenance, maintenanceNeed(state)) } };
