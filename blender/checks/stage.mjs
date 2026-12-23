@@ -135,7 +135,17 @@ const launchCheer = (scenario, min) => ({ moment: 'launch', scenario, beat: 'che
   share('filmFace', 'face within 35 deg of the close camera and >= 60% unblocked (seated behind a desk)', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.6, min),
 ] });
 
+// The end of a run, while the camera is beside a founder's desk.
+const endingFace = (scenario, face) => ({ moment: 'ending', scenario, beat: 'face', role: 'star', rules: [
+  filmed,
+  share('look', `a ${face} face`, (x) => x.face === face, 0.9),
+  share('filmFace', 'face within 35 deg of the close camera and >= 60% unblocked (seated behind a desk)', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.6, 0.8),
+  share('framed', 'nearly all of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.8, 0.8),
+] });
+
 const SPECS = {
+  'ending.won': endingFace('ending_won', 'beaming'),
+  'ending.lost': endingFace('ending_lost', 'worried'),
   'training.leave': { moment: 'training', scenario: 'training_leave', beat: 'leave', role: 'goer', rules: [
     share('waving', 'they wave', (x) => x.anim === 'wave', 0.7),
     share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
@@ -524,6 +534,8 @@ const SCENARIOS = {
   // A new product goes out, with the camera in close: the company's first, and a later one's short scene.
   launch: { query: 'mock=floor', patch: {}, seconds: 7, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S, { first: true })" },
   launch_again: { moment: 'launch', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S)" },
+  ending_won: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S)" },
+  ending_lost: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S, { won: false })" },
   growth: { query: 'mock=floor', patch: {}, steps: [{ at: 0, js: "S.staff.find((p) => p.id === 's6').legend = true; R.sync(S);" }], seconds: 12 },
   // A notable deal for a seated seller with seated neighbours.
   deal: { query: 'mock=floor', patch: {}, seconds: 4,

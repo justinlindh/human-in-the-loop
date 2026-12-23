@@ -422,7 +422,7 @@ describe('when one plays', () => {
   it('has the founder look up at it, glad or worried by how the run went', () => {
     for (const [won, name] of [[true, 'beaming'], [false, 'worried']]) {
       over(won);
-      expect(faceCamera).toHaveBeenLastCalledWith('a', expect.any(THREE.Vector3), name, ENDING.rise);
+      expect(faceCamera).toHaveBeenLastCalledWith('a', expect.any(THREE.Vector3), name, ENDING.rise, [ENDING.in, ENDING.leave]);
     }
     founder.seated = false;
     faceCamera.mockClear();

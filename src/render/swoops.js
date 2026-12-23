@@ -139,7 +139,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     ground = who >= 0 ? (t) => (t - ENDING.in) / GROUND_S : (t) => t / ENDING.in;
     getSurroundings().reach(0);
     const { won = false, reason = null } = state.gameOver ?? {};
-    if (who >= 0) staff.faceCamera(stars[who].s.id, new THREE.Vector3(...keys.find((k) => k.t === ENDING.in).pos), won ? 'beaming' : 'worried', ENDING.rise);
+    if (who >= 0) staff.faceCamera(stars[who].s.id, new THREE.Vector3(...keys.find((k) => k.t === ENDING.in).pos), won ? 'beaming' : 'worried', ENDING.rise, [ENDING.in, ENDING.leave]);
     const [face, leave] = who >= 0 ? [ENDING.in, ENDING.leave] : [null, null];
     beats = who >= 0 ? [{ t: face, phase: 'face' }, { t: leave, phase: 'leave' }] : [];
     waited = true;

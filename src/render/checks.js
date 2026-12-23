@@ -1798,6 +1798,70 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
   return results;
 }
 
+// The run ends, won or lost, with the camera at a founder's desk (swoops.js ending). -> who it films.
+export function setupEnding(R, S, { won = true } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  S.gameOver = { won, reason: won ? 'anniversary' : 'bankrupt', score: 1000, epilogue: [] };
+  R.handleEvents([{ type: 'gameOver', won }], S);
+  return R.moments.active.find(([, m]) => m === 'ending')?.[0] ?? null;
+}
+
+// The end of a run from all four views, won and lost in each. The camera never goes through anything
+// and nobody's head fills the picture; while it is in close the founder looks into it with the right
+// face and every column is solid; it says each beat once, in order; and Keep playing brings the
+// player's own view back.
+export async function runEndingChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  const told = [], hear = (e) => told.push(e.detail);
+  addEventListener('hitl:ending', hear);
+  for (let view = 0; view < 4; view++) {
+    for (const won of [true, false]) {
+      told.length = 0;
+      const id = setupEnding(R, S, { won }), start = told[0];
+      const out = { through: null, headNear: Infinity, face: 180, seen: 0, framed: 0, look: null, ghost: 1 };
+      const { targets, drawn } = R.office.sightBlockers({ shell: true });
+      for (let i = 0; id && start && i / 30 < start.wide + 1; i++) {
+        frame();
+        const t = R.swoop.debug?.t ?? 0;
+        R.swoop.camera.getWorldPosition(pos);
+        if (pos.y < 4) {
+          if (i) {
+            way.subVectors(pos, was);
+            cast.set(was, way.clone().normalize());
+            cast.far = way.length() + 0.05;
+            const hit = way.length() > 1e-4 && cast.intersectObjects(targets, true).find((h) => h.object.isMesh && drawn(h.object));
+            if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${t.toFixed(2)} s`;
+          }
+          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
+          for (const c of R.office.current.columns ?? []) out.ghost = Math.min(out.ghost, c.fade);
+        }
+        was.copy(pos);
+        // The middle of the time it holds still beside them.
+        if (Math.abs(t - (start.face + start.leave) / 2) < dt) {
+          const { film, face } = R.probe(id);
+          out.face = film.faceCam; out.seen = film.visible; out.framed = film.framed; out.look = face;
+        }
+      }
+      const wide = R.swoop.kind === 'ending';
+      S.gameOver = null;
+      for (let i = 0; i < 90; i++) frame();
+      const beats = told.map((d) => d.phase).join(' '), left = R.swoop.active || R.moments.active.some(([, m]) => m === 'ending');
+      const pass = !!id && beats === 'start face leave wide end' && wide && !left && !out.through && out.headNear > 0.45 && out.ghost > 0.99
+        && out.face <= 35 && out.seen >= 0.6 && out.framed >= 0.8 && out.look === (won ? 'beaming' : 'worried');
+      results.push({ name: `moment:ending:${won ? 'won' : 'lost'}-${view}`, pass, who: id, beats, cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), columnSolid: +out.ghost.toFixed(2), look: out.look, faceDeg: out.face, seen: out.seen, framed: out.framed, stays: wide, left });
+    }
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  removeEventListener('hitl:ending', hear);
+  return results;
+}
+
 // An outage's named responders, at the floor's rack and then, with the rack taken away, round a
 // desk: at least two gather, nobody stands in furniture (the lead sits in their own chair), and at
 // the all-clear every one of them lets go within ten seconds.

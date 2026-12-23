@@ -122,6 +122,14 @@ export const launchPage = async () => {
   return C.runLaunchChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const endingPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runEndingChecks(window.__hitlRender, window.__HITL.state);
+};
+
+// The offices a run is seen to end in, one of each size.
+export const ENDINGS = ['garage', 'floor', 'hq'];
+
 export const cutawayPage = async () => {
   const C = await import('/src/render/checks.js');
   return C.runCutawayChecks(window.__hitlRender, window.__HITL.state);
@@ -175,6 +183,7 @@ export const OWN_PAGES = {
   training: { mock: 'floor', rig: true, fn: trainingPage },
   launch: { mock: 'floor', rig: true, fn: launchPage },
   ...Object.fromEntries(LAUNCH_ERAS.map(([id, mock, era]) => [`launch-${id}`, { mock, rig: false, era, fn: launchPage, prefix: `${id}:` }])),
+  ...Object.fromEntries(ENDINGS.map((mock) => [`ending-${mock}`, { mock, rig: true, fn: endingPage, prefix: `${mock}:` }])),
   control: { mock: 'floor', rig: false, fn: controlPage },
   ...Object.fromEntries(CUTAWAYS.map(([id, mock, era]) => [`cutaway-${id}`, { mock, rig: false, era, fn: cutawayPage, prefix: `${id}:` }])),
   // The seated poses and head bounds in a founded era's office (its desks, chairs and clothes), as

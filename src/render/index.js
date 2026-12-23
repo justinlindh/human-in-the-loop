@@ -564,8 +564,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       surroundings?.setViewYaw(rig.yaw, inside);
       surroundings?.update(dt, lighting.env);
       screens.setWindowView(surroundings?.windowView ?? null);
-      // In first person nobody is hidden behind a column the way the overhead view hides them: all solid.
-      if (staff && office && (!flying || fly.path.fade)) office.fadeColumns(cam, inside ? [] : staff.positions(), dt);
+      // In first person and in a swoop nobody is hidden behind a column the way the overhead view hides
+      // them (a swoop's shots keep clear of columns), and a faded one reads as a ghost: all solid.
+      if (staff && office && (!flying || fly.path.fade)) office.fadeColumns(cam, inside || swooping ? [] : staff.positions(), dt);
       // A screen takeover is a staged moment: it plays on behind a decision card.
       screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);
       // A decision holds the office still, except the moment it stages (unless the game is paused).

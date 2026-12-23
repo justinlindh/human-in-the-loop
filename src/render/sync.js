@@ -1024,24 +1024,26 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     r.char.lookAt(rig.camera, { hold: FACE_HOLD.click });
     turnRound(r, Math.PI / 4 + (rig.yawStep ?? 0) * Math.PI / 2, FACE_HOLD.click);
   }
-  // The end of the run, with the camera at a founder's desk: they look round at it.
-  function faceCamera(id, at, name, hold) {
+  // The end of the run: they look round at the camera beside their desk, which is there for `close`,
+  // [from, to] in seconds from now (their `face` beat).
+  function faceCamera(id, at, name, hold, close = [0, hold]) {
     const r = recs.get(id);
     if (!r) return;
     r.char.express(name, { hold });
     r.char.lookAt(at, { hold });
-    turnRound(r, Math.atan2(at.x - r.pos.x, at.z - r.pos.z), hold);
+    turnRound(r, Math.atan2(at.x - r.pos.x, at.z - r.pos.z), hold, 'ending', { role: 'star', beatAt: (s) => (s < close[0] ? 'turn' : s <= close[1] ? 'face' : 'back') });
   }
   // Someone free turns toward yaw for t seconds, in their chair if they have one.
-  function turnRound(r, yaw, t) {
+  function turnRound(r, yaw, t, moment = 'click', { role, beatAt } = { role: 'clicked', beatAt: () => 'look' }) {
     if (r.temp || r.path.length || r.mode !== 'placed' || !r.goal || Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) > 0.05) return;
     const seated = r.char.seated;
     const d = Math.atan2(Math.sin(yaw - r.goal.yaw), Math.cos(yaw - r.goal.yaw));
     const turnTo = seated ? r.goal.yaw + Math.max(-CLICK_SWIVEL, Math.min(CLICK_SWIVEL, d)) : yaw;
+    const stage = { beat: beatAt(0), role };
+    let s = 0;
     r.temp = {
-      anim: seated ? 'sit' : 'idle', t, keepPos: true, moment: 'click',
-      stage: { beat: 'look', role: 'clicked' },
-      tick: (rr, dt) => { rr.yaw = angleLerp(rr.yaw, turnTo, 1 - Math.exp(-dt * 8)); return false; },
+      anim: seated ? 'sit' : 'idle', t, keepPos: true, moment, stage,
+      tick: (rr, dt) => { stage.beat = beatAt(s += dt); rr.yaw = angleLerp(rr.yaw, turnTo, 1 - Math.exp(-dt * 8)); return false; },
     };
   }
   const onCharacterClick = (ev) => clickFace(ev.detail?.staffId);
