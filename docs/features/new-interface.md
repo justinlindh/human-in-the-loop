@@ -5,7 +5,7 @@
 ## Top bar
 
 - Company, cash, team, three bead meters and the calendar line, with speed keys, the advisors' lightbulb (its dot and glow as in today's interface) and mail. A small window, a phone on its side and a phone under 390 px wide have one running speed key, which steps through the speeds.
-- Figures arrive: a new company's top bar has cash, each week and the team; income, the brand meter and the chat come with the first thing shipped, and the know-how and messy code meters once something has broken or either is in a bad way. A choice that would move a hidden meter shows it, and the chat comes early if it has a question or news worth keeping.
+- Figures arrive: a new company's top bar has cash, each week and the team; income, the brand meter and the chat come with the first thing shipped, and the know-how and messy code meters once something has broken or either is in a bad way. A choice that would move a hidden meter shows it, and the chat comes early if it has a question or news.
 
 ## Needs list
 
@@ -27,7 +27,7 @@
 
 ## Chat
 
-- A small chat that takes the game's news lines (finished goals, unlocked features, the ten-year mark and the Waffle Party, with no card; a line that leads somewhere has a "Show me" button; an unlock, the ten-year mark and the Waffle Party hold the bottom place until they have been readable a few seconds; the menu an unlock or the ten-year line points at keeps its mark until you open it, reloads included, and a small window unfolds it for a few seconds), with the name, emblem and colours of the era's chat app (DeskNet, AwayIM, HipCheck, then Yak).
+- A small chat that takes the game's news lines (finished goals, unlocked features, the ten-year mark and the Waffle Party, with no card; a line that leads somewhere has a "Show me" button; no news is lost: each line waits its turn for the bottom place and holds it until it has been readable a few seconds, a line under an open panel or a question waits until that closes, warnings go ahead of the rest, "+N" skips to the next, and a line shows all of its words; toasts waiting behind the one in a panel do not time out either; the menu an unlock or the ten-year line points at keeps its mark until you open it, reloads included, and a small window unfolds it for a few seconds), with the name, emblem and colours of the era's chat app (DeskNet, AwayIM, HipCheck, then Yak).
 - Once there is a chat, a phone always keeps a button for it in the corner over the menu, so it opens without waiting for a question; it goes under a question, a drawer or the open chat. An unread count, on that button on a phone and on the chat box on wider screens, counts what has arrived since the chat was last open: incidents, wins, important posts and replies, as Yak counts them, and nothing with Yak set to Off.
 
 ## Questions

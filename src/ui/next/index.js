@@ -411,7 +411,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     office.place(now);
   }
 
-  function say(e, s, keep = false) {
+  function say(e, s, { keep = false, urgent = false, stillTrue } = {}) {
     // An open small question's own post is the question above the lines.
     if (openSmall(s).some((p) => p.chatId === e.id)) return;
     const who = s.staff.find((p) => p.id === e.fromId || p.name === e.from);
@@ -419,7 +419,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     // News that leads somewhere carries a button to go there.
     newsLines.push(h(`div.nx-line${keep ? '.nx-kept' : ''}`, null, face,
       h('div', null, h('b', { text: who ? firstName(who) : String(e.from ?? 'News') }), h('span', { text: e.text })),
-      e.action ? h('button.nx-btn.nx-show', { type: 'button', text: 'Show me', onclick: e.action }) : null), { keep, text: e.text });
+      e.action ? h('button.nx-btn.nx-show', { type: 'button', text: 'Show me', onclick: e.action }) : null), { keep, text: e.text, urgent, stillTrue });
     yak.classList.remove('nx-quiet');
   }
 
@@ -504,8 +504,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       }
     },
     // The game's news, which today's interface toasts, is a line in the chat here.
-    // keep: news with no other home, which holds its place until it has been readable.
-    news(text, s, action, { keep = false } = {}) { seedChat(s); say({ from: 'News', text, action }, s, keep); freshen(); },
+    // News has no other home here, so each line waits until it has been readable, under a panel or not.
+    news(text, s, action, { urgent = false, stillTrue } = {}) { seedChat(s); say({ from: 'News', text, action }, s, { keep: true, urgent, stillTrue }); freshen(); },
     // Whether the player can read this award in the chat: only a full screen shows the chat's lines.
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
     // Today's decision card stays for the ones with their own furniture (an interview feed).
