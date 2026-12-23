@@ -130,8 +130,8 @@ const ROLL_SWING_S = 1.2;          // seconds the eye-roll's side swing takes
 // The head toward a lookAt target: radians it turns either way and tips up at most, the angle past
 // which a target counts as right behind, and how fast it follows and eases in and out, per second.
 const HEAD_LOOK = { yaw: 0.7, up: 0.25, behind: 2.6, follow: 7, ease: 9 };
-// Poses that need the head where they put it: asleep, or something held to the face.
-const HEAD_BUSY = new Set(['lie', 'nap', 'desknap', 'sprawl', 'hide', 'flinch', 'facepalm', 'facepalmsit', 'despair', 'sip', 'cupsip', 'eat', 'browse', 'whisper', 'dilemma']);
+// Poses that need the head where they put it: asleep, or something held to the face or a hand under it.
+const HEAD_BUSY = new Set(['lie', 'nap', 'desknap', 'tired', 'sprawl', 'hide', 'flinch', 'facepalm', 'facepalmsit', 'despair', 'sip', 'cupsip', 'eat', 'browse', 'whisper', 'dilemma']);
 // Squeezing past someone (setPass), at its tightest: radians the shoulders turn, the body leans
 // sideways and forward or back, and the head turns on top of the shoulders; the share of the sideways
 // lean the head keeps out of; where the near arm goes; and how fast it all follows, per second, and
