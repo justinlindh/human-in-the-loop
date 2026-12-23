@@ -1,4 +1,3 @@
-import { B } from '../sim/balance.js';
 import { holdSeconds } from './reading.js';
 
 // Status news drawn in the world (ui's cancelable 'hitl:ambient' event): a bubble over the person
@@ -12,11 +11,9 @@ export const AMBIENT_ICON = {
 };
 const TONE_ICON = { info: 'toast.info', good: 'toast.good', warn: 'toast.warn', bad: 'toast.bad' };
 
-export const deskBubblesOn = (balance = B) => balance.pacing?.deskBubbles ?? true;
-
-// The 'hitl:ambient' handler: with the switch off it never claims; on, it claims what `draw` drew.
-export const ambientListener = (draw, enabled = deskBubblesOn) => (ev) => {
-  if (enabled() && draw(ev.detail)) ev.preventDefault();
+// The 'hitl:ambient' handler: it claims what `draw` drew.
+export const ambientListener = (draw) => (ev) => {
+  if (draw(ev.detail)) ev.preventDefault();
 };
 
 // An unknown icon id draws its tone's glyph.

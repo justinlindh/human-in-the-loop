@@ -367,7 +367,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (state) reseed(state.seed, state.week);
     for (const e of events ?? []) {
       if (e.type === 'officeUpgrade') pendingUpgrade = true;
-      if (e.type === 'incident' && !e.caught) screens.alarm(3);
+      if (e.type === 'incident' && !e.caught) { screens.alarm(3); swoops.scene(); }
       if (e.type === 'incident' && e.misread) screens.nocMisread();
     }
     staff?.handleEvents(events, state);
@@ -506,6 +506,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     spotlight() { return swoops.spotlight(staff?.spotlights?.current() ?? null); },
     // Checks: the spotlight registry itself, to start a scene without staging its moment.
     get spotlights() { return staff?.spotlights ?? null; },
+    // Checks: a launch being filmed (launch.js), its debug.
+    get launches() { return staff?.launches ?? null; },
     endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut) swoops.cancel(); return cut; },
     // Where the camera looks now, and its zoom.
     // officeScale: how much wider a zoom-1 view is than the Office Floor's, so a close shot asks for
@@ -624,10 +626,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get THREE() { return import.meta.env?.DEV ? THREE : undefined; },
     // Staging probe (probe.js): how staff member `id` reads on screen this frame.
     // A staff id or a moment's own actor ('visitor:0'); for a staged prop (its id or its kind), how
-    // much of it the camera sees and what hides it.
+    // much of it the camera sees and what hides it. While a swoop films, `film` is how they read there.
     probe(id) {
       const P = probeFor();
-      if (charOf(id)) return P.measure(id);
+      if (charOf(id)) return { ...P.measure(id), film: swoops.active ? P.film(id, swoops.camera) : null };
       const prop = propOf(id);
       if (!prop) return null;
       const [v] = P.seen(prop, [0]);

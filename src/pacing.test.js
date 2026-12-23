@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP } from './pacing.js';
+import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP } from './pacing.js';
 import { B } from './sim/balance.js';
 import { createGame, dispatch } from './sim/index.js';
 import { needsAnswer, opensEarly, queueDecision } from './sim/asks.js';
@@ -987,6 +987,27 @@ describe('a question and an open panel', () => {
     const att = createAttention({ expiry: 2 });
     secs(att, 10, { asks: normal, panel: true });
     expect(secs(att, 4, { asks: normal })).toEqual({ opened: [], expired: [] });
+  });
+
+  it('treats the funding card as never having happened', () => {
+    const s = createGame({ seed: 1, funding: 'ask' });
+    dispatch(s, { type: 'startProject', kind: 'new', name: 'Ledgerly', category: s.market.unlockedCategories[0], angle: s.market.unlockedAngles[0], model: null, size: 'small' });
+    expect(outsideClock(s.pendingDecision)).toBe(true);
+    expect(outsideClock({ eventId: 'era_chatgbt' })).toBe(false);
+    expect(outsideClock(null)).toBe(false);
+    // An ask that was due before the card is due just the same after it: no quiet, gap or beat.
+    const open = (card) => {
+      const att = createAttention();
+      secs(att, 30, { asks: normal, askOpen: true });
+      expect(secs(att, card, { asks: [], running: false, aside: true })).toEqual({ opened: [], expired: [] });
+      return secs(att, 200, { asks: normal }).opened[0];
+    };
+    expect(open(600)).toEqual(open(0));
+    // A beat over the card is still a beat.
+    const att = createAttention();
+    secs(att, 30, { asks: normal, askOpen: true });
+    secs(att, 10, { asks: normal, running: false, aside: true, modal: true });
+    expect(secs(att, 200, { asks: normal }).opened[0]).not.toEqual(open(0));
   });
 
   // "Pause in menus" on: the panel stops the clock, and the question is due as it closes.

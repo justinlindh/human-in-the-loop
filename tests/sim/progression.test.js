@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch, tick, securityPosture } from '../../src/sim/index.js';
+import { dispatch, tick, securityPosture, careerPaths } from '../../src/sim/index.js';
 import { itemBonus, researchBonus } from '../../src/sim/bonus.js';
 import { staffMods, staffUpkeep, outputMult, generateStaff } from '../../src/sim/staff.js';
 import { productsSystem } from '../../src/sim/products.js';
@@ -15,6 +15,7 @@ import { B } from '../../src/sim/balance.js';
 import { ITEMS } from '../../src/data/items.js';
 import { RESEARCH } from '../../src/data/research.js';
 import { PATHS } from '../../src/data/paths.js';
+import { ROLES } from '../../src/data/roles.js';
 import { TRAINING } from '../../src/data/training.js';
 import { OFFICE_STAGES } from '../../src/data/office.js';
 import { game, addStaff, addProduct, expectFail, withoutGrind, withItem, placeAction, passOfficeGates } from './helpers.js';
@@ -224,6 +225,23 @@ describe('career paths and legends', () => {
     expect(dispatch(s, { type: 'choosePath', staffId: p.id, pathId: 'architect' }).ok).toBe(true);
     expect(p).toMatchObject({ path: 'architect', pathPending: false });
     expectFail(expect, dispatch, s, { type: 'choosePath', staffId: p.id, pathId: 'tech_lead' }, 'No path to choose yet');
+  });
+
+  it('no path that talks about AI is offered or taken before the ChatGBT moment', () => {
+    for (const id of ['preinternet', 'dotcom', 'web2', 'classic']) {
+      const s = game();
+      s.era = { id, since: 0 };
+      const p = addStaff(s, 'engineer', 'senior', { pathPending: true });
+      expect(careerPaths(s, 'engineer').map((x) => x.id), id).toEqual(['architect', 'tech_lead', 'staff_engineer']);
+      expectFail(expect, dispatch, s, { type: 'choosePath', staffId: p.id, pathId: 'ai_wrangler' }, 'Nobody does that job yet');
+      expect(p, id).toMatchObject({ path: null, pathPending: true });
+      for (const role of Object.keys(ROLES)) if (Object.values(PATHS).some((x) => x.role === role)) expect(careerPaths(s, role).length, `${id} ${role}`).toBeGreaterThan(1);
+    }
+    const s = game();
+    s.era = { id: 'chatgbt', since: 0 };
+    const p = addStaff(s, 'engineer', 'senior', { pathPending: true });
+    expect(careerPaths(s, 'engineer').map((x) => x.id)).toContain('ai_wrangler');
+    expect(dispatch(s, { type: 'choosePath', staffId: p.id, pathId: 'ai_wrangler' }).ok).toBe(true);
   });
 
   it('seniors start with a path to choose', () => {

@@ -29,7 +29,9 @@ import * as indexPlay from '../../scripts/events/play.js';
 // An older checkout's index has no pin to match.
 const pinIndexPacing = (page) => indexPlay.pinIndexPacing?.(page);
 import { simHash, indexDir, readIndex } from '../../scripts/events/lib.js';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fmtTrace, fmtActor, ACTOR_JS } from './diag.mjs';
 import { runCases } from './loop-run.mjs';
 import { graphBase, graphPassedAt, recordGraphPass, requestedFiles } from './cache.mjs';
@@ -39,6 +41,14 @@ const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i
 const queries = opt('moments', 'first_user_test; open_plan_office --seed 3; hearing_summons --seed 1; party:coffee_machine_broke').split(';').map((q) => q.trim()).filter(Boolean);
 const seconds = Number(opt('seconds', 30));
 const MOVE_M = 0.3;
+// The state before the tick of the first moment in seed 1's balanced run that matches a find.js
+// --where predicate: the index keeps no snapshot of a moment with no decision, such as a launch.
+function scannedTarget(where) {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../../scripts/events/find.js', import.meta.url)), '--where', where, '--bot', 'balanced', '--seed', '1', '--limit', '1', '--json'], { encoding: 'utf8' });
+  if (r.status !== 0 && r.status !== 1) throw new Error(`find.js: ${(r.stderr || r.stdout || r.error?.message || '').trim().slice(0, 200)}`);
+  const [row] = JSON.parse(r.stdout || '[]');
+  return row ? { file: row.snapshotFile, row } : null;
+}
 const jobs = Number(opt('jobs', 4));
 if (!Number.isInteger(jobs) || jobs < 1) { console.error(`loop: --jobs wants a whole number of at least 1, not ${opt('jobs')}`); process.exit(2); }
 
@@ -268,11 +278,14 @@ try {
   //   only at B.attention.momentCap seconds. While a camera swoop films it (spotlight().holds) the
   //   clock stays held past that cap, and must be let go as the swoop ends;
   // - a moment too short to reach that cap runs under a cap lowered in the page (`capAt`) and must
-  //   be let go at it.
+  //   be let go at it;
+  // - the company's first launch (`noCard`: nothing to answer) holds to its end with no card open over
+  //   it, and the cards it leads to come after.
   // No week passes while a moment holds the clock, and the weeks resume after. The Skip and 4x cases
   // leave the card open: they check that skipping lets go of the hold and stages the visitor once.
   if (!argv.includes('--no-spotlight')) for (const scene of [
     { query: 'printer_jam --stage floor --choice 0', event: 'printer_jam', kind: 'printer_jam', resolve: true },
+    { where: "e.type === 'launch' && s.officeStage === 0", event: 'launch', kind: 'launch', noCard: true },
     { query: 'hearing_summons --seed 1', event: 'hearing_summons', kind: 'letter', capAt: 3 },
     { query: 'coffee_machine_broke', event: 'coffee_machine_broke', kind: 'fumes', capAt: 3 },
     { query: 'first_user_test', event: 'first_user_test', kind: 'first_user_test', capAt: 3 },
@@ -285,8 +298,9 @@ try {
     const skipping = !!(scene.skip || scene.fast);
     const name = `real spotlight${scene.skip ? ' skipped' : scene.fast ? ' at 4x' : ''}`;
     try {
-      target = resolveTarget({ event: `${scene.query} --pre` });
-      if (!target.row?.preTick) { why = 'no pre-tick snapshot'; target = null; }
+      target = scene.where ? scannedTarget(scene.where) : resolveTarget({ event: `${scene.query} --pre` });
+      if (scene.where) { if (!target) why = `no run matches ${scene.where}`; }
+      else if (!target.row?.preTick) { why = 'no pre-tick snapshot'; target = null; }
       else target.file = join(indexDir(simHash()), 'snapshots', target.row.preTick);
     } catch (e) { why = e.message; }
     if (!target) { failed++; log(`LOOP FAIL ${name} (${scene.kind}): ${why}`); }
@@ -322,15 +336,16 @@ try {
           attention.config.momentCap = scene.capAt;
         }
         let f = 0;
-        for (; f < 120 * 30 && S().pendingDecision?.eventId !== scene.event; f++) window.__frame(1);
-        if (S().pendingDecision?.eventId !== scene.event) return { error: `${scene.event} never came up` };
+        const up = () => (scene.noCard ? R.spotlight?.()?.kind === scene.kind : S().pendingDecision?.eventId === scene.event);
+        for (; f < 120 * 30 && !up(); f++) window.__frame(1);
+        if (!up()) return { error: `${scene.event} never came up` };
         if (scene.resolve) H.dispatch({ type: 'resolveDecision', choice: 0 });
         // Frame by frame: is a spotlight up, and what week is it.
         // `held` is how long the clock has been held for it alone, null while nothing holds it.
         // `filmed` is whether a camera swoop holds the clock whatever the cap says.
         const on = [], weeks = [], held = [], filmed = [];
         const skipping = !!(scene.skip || scene.fast);
-        let skippedAt = -1, upFor = 0;
+        let skippedAt = -1, upFor = 0, covered = 0;
         const keys = new Set();
         // Once the spotlight is over and a week has passed, a few more frames settle it and the watch ends.
         let ended = -1, resumedAt = -1;
@@ -346,6 +361,7 @@ try {
           if (sp?.kind === scene.kind) {
             keys.add(sp.key);
             upFor++;
+            if (H.clock.busy) covered++;
             if (skippedAt < 0 && (scene.skip || scene.fast)) {
               skippedAt = i;
               if (scene.fast) H.setSpeed(4);
@@ -356,6 +372,11 @@ try {
           // spotlight under a lowered cap, and for a skipped one 3 s after the skip.
           const answer = scene.resolve || (scene.capAt ? upFor >= 30 : skippedAt >= 0 && !sp && i > skippedAt + 90);
           if (S().pendingDecision && answer) H.dispatch({ type: 'resolveDecision', choice: 0 });
+          // The cards that follow it, closed one by one. Escape closes both the results card and an unlock.
+          if (scene.noCard && ended >= 0 && (i - ended) % 30 === 29) {
+            if (S().pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 });
+            else if (H.clock.busy) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          }
         }
         const start = on.findIndex((k) => k === scene.kind);
         const end = start < 0 ? -1 : on.indexOf(null, start);
@@ -373,11 +394,11 @@ try {
         const heldFor = Math.max(0, ...held.filter((x) => x !== null));
         // Frames filmed by a swoop, the longest one may last, and frames held past the cap with none.
         const { SMASH } = await import('/src/render/swoop.js');
-        const filmedFor = filmed.filter(Boolean).length / 30, longest = SMASH.full.seconds;
+        const filmedFor = filmed.filter(Boolean).length / 30, longest = SMASH.seconds;
         const unfilmed = held.filter((x, i) => x > cap + 0.1 && !filmed[i]).length;
         const released = skippedAt < 0 ? -1 : held.indexOf(null, skippedAt);
         const releasedAfter = released < 0 ? -1 : released - skippedAt;
-        return { cap, start, end, heldFrames, aloneFrames, heldFor, filmedFor, longest, unfilmed, weeksHeld, droppedAt, keys: keys.size, skippedAt, releasedAfter, weekAtEnd: end > 0 ? weeks[end - 1] : null, weekLast: weeks[weeks.length - 1], kinds: [...new Set(on.filter(Boolean))] };
+        return { cap, start, end, heldFrames, aloneFrames, heldFor, filmedFor, longest, unfilmed, covered, weeksHeld, droppedAt, keys: keys.size, skippedAt, releasedAfter, weekAtEnd: end > 0 ? weeks[end - 1] : null, weekLast: weeks[weeks.length - 1], kinds: [...new Set(on.filter(Boolean))] };
       }, scene);
       const cut = warnings.filter((w) => /spotlight .* held the clock/.test(w));
       const s = (x) => x?.toFixed(1);
@@ -405,9 +426,10 @@ try {
       ] : [
         [holdOk, holdText],
         [r.aloneFrames > 0 && r.weeksHeld === 0, `no week passed while it held the clock (${r.weeksHeld})`],
+        ...(scene.noCard ? [[r.covered === 0 && r.filmedFor > 1, `the camera filmed ${s(r.filmedFor)} s of it with no card open over it (${r.covered} frames with one)`]] : []),
       ];
       const checks = r.error ? [[false, r.error]] : [
-        [r.start >= 0, r.start >= 0 ? `the ${scene.kind} spotlight started ${s(r.start / 30)} s after ${scene.resolve ? 'the choice' : 'its card came up'}` : `no ${scene.kind} spotlight came up (seen: ${r.kinds.join(', ') || 'none'})`],
+        [r.start >= 0, r.start >= 0 ? `the ${scene.kind} spotlight started ${scene.noCard ? 'by itself' : `${s(r.start / 30)} s after ${scene.resolve ? 'the choice' : 'its card came up'}`}` : `no ${scene.kind} spotlight came up (seen: ${r.kinds.join(', ') || 'none'})`],
         [r.start >= 0 && r.end > r.start, r.end > r.start ? `it ended by itself after ${s((r.end - r.start) / 30)} s` : 'it never ended in 90 s'],
         ...held,
         [r.end > r.start && r.weekLast > r.weekAtEnd, `the weeks resumed after it (week ${r.weekLast} once they did)`],

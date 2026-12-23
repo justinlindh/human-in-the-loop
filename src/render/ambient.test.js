@@ -1,23 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { existsSync } from 'node:fs';
-import { AMBIENT_ICON, CHECK_S, REPLY_ALL, WAIT_S, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue, deskBubblesOn } from './ambient.js';
+import { AMBIENT_ICON, CHECK_S, REPLY_ALL, WAIT_S, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
 
 const event = (detail) => ({ detail, preventDefault: vi.fn() });
 
 describe('ambient status news', () => {
-  it('leaves every event unclaimed with deskBubbles off, so it stays a toast', () => {
-    const draw = vi.fn(() => true);
-    const ev = event({ topic: 'back', subjectId: 's1', subjectKind: 'staff', text: 'Back!' });
-    ambientListener(draw, () => deskBubblesOn({ pacing: { deskBubbles: false } }))(ev);
-    expect(draw).not.toHaveBeenCalled();
-    expect(ev.preventDefault).not.toHaveBeenCalled();
-  });
-
-  it('claims only what it draws with the switch on', () => {
-    const on = () => deskBubblesOn({ pacing: {} });
+  it('claims only what it draws, so the rest stays a toast', () => {
     const drawn = event({}), skipped = event({});
-    ambientListener(() => true, on)(drawn);
-    ambientListener(() => false, on)(skipped);
+    ambientListener(() => true)(drawn);
+    ambientListener(() => false)(skipped);
     expect(drawn.preventDefault).toHaveBeenCalledOnce();
     expect(skipped.preventDefault).not.toHaveBeenCalled();
   });

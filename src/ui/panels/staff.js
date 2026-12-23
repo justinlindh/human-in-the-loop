@@ -11,6 +11,7 @@ import { squadsView, squadsUnlocked, squadOf, SQUAD_MAX } from './squads.js';
 import { PATHS } from '../../data/paths.js';
 import { TRAINING } from '../../data/training.js';
 import { eraAtLeast } from '../../sim/eras.js';
+import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
 import { call } from '../simapi.js';
 import { createWire } from '../next/beads.js';
@@ -28,7 +29,7 @@ function sinceOf(u) {
 export function openPathPicker(ctx, staffId) {
   const p = ctx.getState().staff.find((x) => x.id === staffId);
   if (!p) return;
-  const paths = Object.values(PATHS).filter((x) => x.role === p.role);
+  const paths = careerPaths(ctx.getState(), p.role);
   let close = null;
   const body = h('div.pathpick', null,
     h('div.row', null, portrait(p, 56), h('div', null, h('b', { text: p.name }),
