@@ -98,6 +98,9 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   // The launch being filmed (hitl:launchScene): what its own launch event would have sounded is held
   // here until the hand lands on the button and the arms go up.
   let launch = null;
+  // The end of a run being filmed (hitl:ending): the score screen waits for the shot and sounds its own
+  // fanfare or game over as it opens, so the gameOver event stays quiet.
+  let ending = false;
   const tagged = (cmds) => cmds.map((c) => (c.op === 'play' ? { ...c, tag: 'launch' } : c));
   function launchDue(state, t) {
     if (!launch) return [];
@@ -354,6 +357,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
           launch.extra = ERA_EXTRAS.launch?.(e, state);
           continue;
         }
+        if (e.type === 'gameOver' && ending) continue;
         const rule = ON_EVENT[e.type];
         const id = typeof rule === 'function' ? rule(e, state) : rule;
         if (id && !seen.has(id)) { seen.add(id); if (AFTER_STINGERS.has(id)) after.push(id); else out.push(...playCue(id, t, { speed })); }
@@ -620,6 +624,13 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
 
     // hitl:officeLanded from the renderer: the new office has just touched down.
     officeLanded(t) { return playCue('stinger.office', t); },
+
+    // hitl:ending from the renderer: `start` comes before the gameOver event reaches events().
+    ending(detail) {
+      if (detail?.phase === 'start') ending = true;
+      else if (detail?.phase === 'end') ending = false;
+      return [];
+    },
 
     // hitl:dealBell from the renderer: the seller's deal beat is playing on screen. A boxed sale has its
     // own sound; otherwise the era's bell, or the handbell for an era without one.
