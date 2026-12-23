@@ -6,7 +6,7 @@
 .hitl.nxt:not(.nx-chat) > .bottom .chat { display: none !important; }
 /* In a small window the menu has the bottom corner, so the open chat stands above it. */
 .hitl.nxt:has(.nx[data-size="small"]) > .bottom { bottom: 100px; }
-.hitl.title-mode .nx, .hitl.over .nx { display: none; }
+.hitl.title-mode .nx, .hitl.ended .nx { display: none; }
 
 .hitl .nx { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-words); color: var(--ink); font-size: var(--text-body); line-height: 1.25; z-index: 5; }
 .hitl .nx [hidden] { display: none !important; }
@@ -19,12 +19,16 @@
 .hitl .nx .nx-btn { font: inherit; font-weight: 700; font-size: var(--text-button); min-width: var(--size-hit); height: calc(var(--size-hit) - var(--edge-button)); margin-bottom: var(--edge-button); padding: 0 var(--space-3); }
 
 /* ---------- top bar ---------- */
-.hitl .nx .nx-top { position: absolute; left: 16px; top: 14px; max-width: calc(100% - 420px); display: grid; grid-template-columns: repeat(8, auto); column-gap: var(--space-5); align-items: center; padding: 0; background: var(--paper); border: 6px solid var(--frame); overflow: hidden; }
+.hitl .nx .nx-top { position: absolute; left: 16px; top: 14px; max-width: calc(100% - var(--nx-keys-w, 440px) - 40px); display: grid; grid-template-columns: repeat(8, auto); column-gap: var(--space-5); align-items: center; padding: 0; background: var(--paper); border: 6px solid var(--frame); overflow: hidden; }
 .hitl .nx .nx-company { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: var(--space-2) var(--space-5); background: var(--frame); color: var(--on-dark); min-width: 0; }
 /* A long company name takes two lines before it is cut. */
 .hitl .nx .nx-name { font-size: var(--text-heading); line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 14em; }
 .hitl .nx .nx-date { font-size: var(--text-note); color: var(--frame-soft); }
-.hitl .nx .nx-money { position: relative; }
+.hitl .nx .nx-money { position: relative; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.hitl .nx .nx-figrow { display: flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; }
+.hitl .nx .nx-runway { font-size: var(--text-note); font-weight: 700; }
+.hitl .nx .nx-runway.nx-warn { color: var(--debt-ink); }
+.hitl .nx .nx-runway.nx-bad { color: var(--danger); }
 .hitl .nx .nx-counter { display: inline-block; background: var(--counter); color: var(--counter-ink); border-radius: var(--radius-chip); padding: 2px var(--space-3); font-size: var(--text-number-xl); letter-spacing: 0.06em; box-shadow: var(--sunken); white-space: nowrap; }
 .hitl .nx .nx-counter.nx-neg { background: var(--danger); }
 /* The pill stands exactly as tall as the label it replaces, so trying a choice moves nothing. */
@@ -96,7 +100,7 @@
 /* ---------- things that need you ---------- */
 /* A full desktop bar on a narrower screen: the gaps give first, then the beads; no number goes. */
 @media (max-width: 1699px) {
-  .hitl .nx[data-size="desktop"] .nx-top { column-gap: var(--space-2); max-width: calc(100% - 356px); }
+  .hitl .nx[data-size="desktop"] .nx-top { column-gap: var(--space-2); }
   .hitl .nx[data-size="desktop"] .nx-company { padding-inline: var(--space-2); max-width: 11em; }
   .hitl .nx[data-size="desktop"] .nx-name { font-size: var(--text-label); }
   .hitl .nx[data-size="desktop"] .nx-meter { --size-bead: 8px; min-width: 0; }
@@ -104,6 +108,12 @@
   .hitl .nx[data-size="desktop"] .nx-time { right: 8px; }
   .hitl .nx[data-size="desktop"] .nx-keys { gap: 2px; }
 }
+/* A long company name in a losing week needs the room that stacked figures give. */
+.hitl .nx[data-size="desktop"] .nx-figrow { flex-direction: column; align-items: flex-start; gap: 0; }
+.hitl .nx[data-size="desktop"] .nx-meter.nx-m-debt { display: grid; grid-template-columns: 1fr auto; column-gap: var(--space-1); }
+.hitl .nx[data-size="desktop"] .nx-m-debt .nx-mlabel { display: contents; }
+.hitl .nx[data-size="desktop"] .nx-m-debt .nx-wire { grid-row: 2; grid-column: 1 / -1; }
+.hitl .nx[data-size="desktop"] .nx-m-debt .nx-rate { grid-row: 3; grid-column: 1 / -1; font-size: var(--text-label); }
 .hitl .nx .nx-needs { position: absolute; left: 16px; top: 168px; width: 372px; max-height: calc(100% - 168px - 320px); overflow-y: auto; padding: 0; background: var(--paper); border: 6px solid var(--frame); }
 .hitl .nx .nx-needhead { pointer-events: auto; display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--size-hit); border: 0; background: none; font: inherit; color: var(--ink); padding: var(--space-2) var(--space-3); text-align: left; cursor: pointer; }
 .hitl .nx .nx-count { flex: none; width: 2em; height: 2em; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ink); background: var(--turn-tint); font-weight: 700; }
@@ -329,7 +339,7 @@
 
 /* Just above the small layout the bar is at its fullest, so its parts tighten to stay clear of the keys. */
 @media (max-width: 1499px) {
-  .hitl .nx[data-size="desktop"] .nx-top { max-width: calc(100% - 370px); column-gap: 6px; }
+  .hitl .nx[data-size="desktop"] .nx-top { column-gap: 6px; }
   .hitl .nx[data-size="desktop"] .nx-company { max-width: 9.5em; }
   .hitl .nx[data-size="desktop"] .nx-counter { font-size: var(--text-number-m); letter-spacing: 0; }
   .hitl .nx[data-size="desktop"] .nx-meter { --size-bead: 6px; padding-right: 0; }
@@ -339,13 +349,26 @@
   .hitl.nx-asking .nx[data-size="desktop"] .nx-menu { left: calc((100% - var(--size-card-w) - 16px) / 2); }
 }
 
+/* Below the desktop width, what goes beside a figure drops under it, so the meters keep their room. */
+.hitl .nx:is([data-size="small"], [data-size="phone"]) .nx-figrow { flex-direction: column; align-items: flex-start; gap: 0; }
+
 /* ---------- 1024x640 ---------- */
-.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; padding-right: 6px; border-width: 4px; }
-.hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 9.5em; }
+.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - var(--nx-keys-w, 270px) - 24px); column-gap: 4px; padding-right: 4px; border-width: 4px; }
+.hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 8em; }
+.hitl .nx[data-size="small"] .nx-keys { gap: 2px; }
 .hitl .nx[data-size="small"] .nx-counter { font-size: var(--text-number-m); padding-inline: var(--space-2); letter-spacing: 0; }
 .hitl .nx[data-size="small"] .nx-stat .nx-fig { font-size: var(--text-number-s); }
-.hitl .nx[data-size="small"] .nx-meter { --size-bead: 5px; min-width: 0; padding-right: 0; }
+/* Seven keys and their frame fit an upright phone only close together. */
+.hitl .nx[data-size="phone"] .nx-keys { gap: var(--space-1); }
+/* The weeks left takes two lines before it widens the bar. */
+.hitl .nx[data-size="small"]:not(.nx-narrow) .nx-figrow .nx-runway { white-space: normal; max-width: 6.5em; line-height: 1.15; }
+.hitl .nx[data-size="small"] .nx-meter { --size-bead: 4px; min-width: 0; padding-right: 0; }
 .hitl .nx[data-size="small"] .nx-mlabel { gap: var(--space-1); }
+/* The weekly rate goes under its beads, where it widens nothing. */
+.hitl .nx[data-size="small"] .nx-meter.nx-m-debt { display: grid; grid-template-columns: 1fr auto; column-gap: var(--space-1); }
+.hitl .nx[data-size="small"] .nx-m-debt .nx-mlabel { display: contents; }
+.hitl .nx[data-size="small"] .nx-m-debt .nx-wire { grid-row: 2; grid-column: 1 / -1; }
+.hitl .nx[data-size="small"] .nx-m-debt .nx-rate { grid-row: 3; grid-column: 1 / -1; font-size: var(--text-label); }
 /* One running speed at a time: the key shows it and steps to the next. */
 .hitl .nx[data-size="small"] .nx-keys .nx-other { display: none; }
 /* A very narrow phone and one on its side have no width for every speed key either. */
@@ -365,8 +388,8 @@
 
 /* ---------- upright tablet: the bar takes the width and the keys drop below it ---------- */
 /* Full meters and a weekly rate have to fit a 768 px tablet. */
-.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); column-gap: 4px; }
-.hitl .nx.nx-narrow .nx-company { max-width: 7em; }
+.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); column-gap: 2px; padding-right: 2px; }
+.hitl .nx.nx-narrow .nx-company { max-width: 6.5em; padding-inline: var(--space-1); }
 .hitl .nx.nx-narrow .nx-mlabel { gap: 2px; }
 .hitl .nx.nx-narrow .nx-time { top: 92px; }
 .hitl .nx.nx-narrow .nx-needs { top: 170px; max-height: calc(100% - 294px); }
@@ -375,7 +398,7 @@
 /* The keys sit below the bar here, so the stopped sign goes beside them and stays off the card. */
 .hitl .nx.nx-narrow .nx-stopped { position: absolute; right: calc(100% + 8px); top: 12px; white-space: nowrap; }
 @media (max-width: 699px) {
-  .hitl .nx.nx-narrow .nx-stat:nth-of-type(n+4) { display: none; }
+  .hitl .nx.nx-narrow .nx-stat.nx-s-extra { display: none; }
 }
 
 /* ---------- phone ---------- */
@@ -383,7 +406,7 @@
 .hitl .nx[data-size="phone"] .nx-company { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: 2px var(--space-3); }
 /* Only as wide as the figure, so its number sits on the money. */
 .hitl .nx[data-size="phone"] .nx-money { justify-self: start; padding: var(--space-1) var(--space-2); }
-.hitl .nx[data-size="phone"] .nx-stat:nth-of-type(n+4), .hitl .nx[data-size="phone"] .nx-meter.nx-m-know, .hitl .nx[data-size="phone"] .nx-meter.nx-m-brand, .hitl .nx[data-size="phone"] .nx-calendar, .hitl .nx[data-size="phone"] .nx-wire { display: none; }
+.hitl .nx[data-size="phone"] .nx-stat.nx-s-extra, .hitl .nx[data-size="phone"] .nx-meter.nx-m-know, .hitl .nx[data-size="phone"] .nx-meter.nx-m-brand, .hitl .nx[data-size="phone"] .nx-calendar, .hitl .nx[data-size="phone"] .nx-wire { display: none; }
 .hitl .nx[data-size="phone"] .nx-meter.nx-m-debt { grid-column: 1; grid-row: 3; padding: 0 var(--space-3) var(--space-1); min-width: 0; }
 .hitl .nx[data-size="phone"] .nx-stat { grid-column: 2; grid-row: 2 / span 2; padding-right: var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-time { left: 6px; right: 6px; top: 118px; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }

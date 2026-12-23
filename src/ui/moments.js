@@ -41,7 +41,13 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
     toggleClass(el, 'bare', !!spot && !cur && !text.textContent);
     el.classList.toggle('show', !!cur || !!spot || !!result);
     // Placed last: the line and Skip decide how wide it is.
-    if (el.classList.contains('show')) place();
+    if (el.classList.contains('show')) { place(); measure(); }
+  }
+  // How far up from the bottom the caption reaches, so a phone's toasts stack above the whole of it.
+  let reach = '';
+  function measure() {
+    const up = `${layer.clientHeight - el.offsetTop}px`;
+    if (up !== reach) layer.style.setProperty('--mcap-up', (reach = up));
   }
   function startResult() {
     pClear(resultTimer);
@@ -131,6 +137,7 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   // At top speed, end every overlapping spotlight and keep each caption as a toast.
   function update() {
     syncSpotlight();
+    if (el.classList.contains('show')) measure();
     for (let n = 0; spot && getSpeed() >= TOP_SPEED && n < 32; n++) {
       // The office move and a training return run their course while a camera swoop films them (it holds
       // the clock): they play at any speed.
