@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import { createGame } from '../../sim/state.js';
-import { hireView, emptyDesk, HIRE_SETTLE_MS } from './hire.js';
+import { hireView, emptyDesk, nextDesk, HIRE_SETTLE_MS } from './hire.js';
+import { assignSeats } from '../../sim/office.js';
+import { canTake } from '../../sim/hire-runway.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
@@ -47,6 +49,27 @@ it('a row opens that person, and their button hires them once it has settled', (
   now += HIRE_SETTLE_MS;
   hire().click();
   expect(t.ctx.act).toHaveBeenCalledWith({ type: 'hire', candidateId: second.id });
+});
+
+it('opened for a job, shows somebody who can take it and lists the others who can next', () => {
+  const t = view();
+  t.state.candidates.forEach((c, i) => { c.role = i >= 2 ? 'engineer' : 'support'; });
+  const able = t.state.candidates.filter((c) => canTake(c, 'maintenance'));
+  expect(able.length).toBeGreaterThan(1);
+  t.v.focus('maintenance');
+  t.v.update(t.state, false);
+  expect(document.querySelector('.nx-h-card .cname').textContent).toBe(able[0].name);
+  expect(document.querySelector('.nx-h-row b').textContent).toBe(able[1].name);
+});
+
+it('names the desk the next hire will really take', () => {
+  const t = view();
+  const desk = nextDesk(t.state);
+  const before = new Set(t.state.staff.map((p) => p.deskId));
+  expect(before.has(desk)).toBe(false);
+  t.state.staff.push({ ...t.state.staff[0], id: 'new', deskId: null });
+  assignSeats(t.state);
+  expect(t.state.staff.at(-1).deskId).toBe(desk);
 });
 
 it('says it is for the empty desk when opened from one', () => {

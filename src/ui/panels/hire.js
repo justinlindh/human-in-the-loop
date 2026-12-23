@@ -8,7 +8,7 @@ import { CATALOG } from '../v2content.js';
 import { firstFit } from '../placement.js';
 import { hireFeeMult } from '../../sim/ai-interviews.js';
 import { canTake } from '../../sim/hire-runway.js';
-import { occupiedDesks } from '../../sim/office.js';
+import { occupiedDesks, assignSeats } from '../../sim/office.js';
 import { runwayLine } from '../hireRunway.js';
 import { createWire } from '../next/beads.js';
 
@@ -24,6 +24,14 @@ export function emptyDesks(s) {
   return s.office?.placed?.filter((p) => p.itemId === DESK_ITEM && !taken.has(p.id)) ?? [];
 }
 export const emptyDesk = (s) => emptyDesks(s)[0] ?? null;
+
+// The id of the desk the next hire will sit at: the sim's own seating, run on copies.
+export function nextDesk(s) {
+  if (!s.office?.placed) return null;
+  const hire = { deskId: null };
+  assignSeats({ office: s.office, staff: [...s.staff.map((p) => ({ deskId: p.deskId })), hire] });
+  return hire.deskId;
+}
 
 // What hiring c costs now: the sim's fee, so with the state it includes fame relief and the AI interview
 // policy's multiplier. Without a state it is the plain fee.
@@ -123,8 +131,10 @@ export function hireView(ctx) {
           seatButton,
           h('span.nx-h-when', { text: nextIn > 0 ? `new people in ${nextIn} wk` : 'new people soon' }));
         if (!s.candidates.length) return [header, none()];
-        const open = s.candidates.find((c) => c.id === openId) ?? s.candidates[0];
-        const others = s.candidates.filter((c) => c !== open);
+        // Opened for a job, the people who can take it come first.
+        const listed = job ? [...s.candidates].sort((a, b) => canTake(b, job) - canTake(a, job)) : s.candidates;
+        const open = listed.find((c) => c.id === openId) ?? listed[0];
+        const others = listed.filter((c) => c !== open);
         const shown = all || others.length <= 2 ? others : others.slice(0, 1);
         const rest = others.length - shown.length;
         return [header, openCard(open, s, bind, room), ...shown.map((c) => row(c, s)),

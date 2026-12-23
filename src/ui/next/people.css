@@ -63,7 +63,7 @@
   .hitl.nxt .nx-p-give { display: inline-flex; }
   .hitl.nxt .nx-p-idle:not(.nx-p-open) .nx-p-jobs { display: none; }
 }
-/* Hiring:one candidate open, the others as rows. */
+/* Hiring: one candidate open, the others as rows. */
 .hitl.nxt .nx-h-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.8em; margin-bottom: 0.5em; font-size: 0.9em; }
 .hitl.nxt .nx-h-when { margin-left: auto; }
 .hitl.nxt .nx-h-card { display: flex; flex-direction: column; gap: 0.55em; margin-bottom: 0.4em; padding: 0.6em 0.7em; border: 2px solid var(--line); border-radius: 0.8em; background: var(--paper); }

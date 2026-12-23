@@ -11,10 +11,9 @@ export function createOffice({ root, getRenderer }) {
   let marks = [];
   let looped = '';
   let at = -Infinity;
-  let seated = null;
 
   function make(m) {
-    if (!m.seats) {
+    if (!m.seat) {
       return h('div.nx-mark', null, m.onClick
         ? h('button.nx-label.nx-act', { type: 'button', 'data-occludes': '', onclick: m.onClick }, h('span', { text: m.text }))
         : h('span.nx-label', { text: m.text }));
@@ -25,8 +24,7 @@ export function createOffice({ root, getRenderer }) {
         h('span', null, m.plus ? h('b', { text: '+', 'aria-hidden': 'true' }) : null, h('i', { text: m.text }))));
   }
 
-  // marks: [{ id, ring, text, onClick }] for a person, [{ seats, plus, text, onClick }] for the first of
-  // these desks whose chair is in view
+  // marks: [{ id, ring, text, onClick }] for a person, [{ seat, plus, text, onClick }] for a desk
   function set(next) {
     // A loop breathes as it appears, so the same people are never set twice.
     const ids = next.filter((m) => m.ring).map((m) => m.id);
@@ -50,22 +48,16 @@ export function createOffice({ root, getRenderer }) {
     return !top || el.contains(top) || !(root.closest('.hitl') ?? root).contains(top);
   }
 
-  // The chair and the whole button must be in view, or the next free desk is tried. The desk shown last
-  // goes first, so the mark stays put.
+  // The chair and the whole button must be in view, or there is no mark.
   function placeSeat(el, m, r) {
-    if (r?.spotlight?.()) return setHidden(el, true);
-    for (const id of new Set(m.seats.includes(seated) ? [seated, ...m.seats] : m.seats)) {
-      const box = r?.screenRectOf?.({ kind: 'seat', id });
-      if (!box) continue;
-      const x = box.left + box.width / 2, y = box.top + box.height / 2;
-      move(el, x, y);
-      setHidden(el, false);
-      const b = el.firstElementChild.getBoundingClientRect();
-      const corners = b.width ? [[b.left + 2, b.top + 2], [b.right - 2, b.top + 2], [b.left + 2, b.bottom - 2], [b.right - 2, b.bottom - 2]] : [];
-      const points = [[x, y], ...corners];
-      if (points.every(([px, py]) => inView(el, px, py))) { seated = id; return; }
-    }
-    setHidden(el, true);
+    const box = r?.spotlight?.() ? null : r?.screenRectOf?.({ kind: 'seat', id: m.seat });
+    if (!box) return setHidden(el, true);
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    move(el, x, y);
+    setHidden(el, false);
+    const b = el.firstElementChild.getBoundingClientRect();
+    const corners = b.width ? [[b.left + 2, b.top + 2], [b.right - 2, b.top + 2], [b.left + 2, b.bottom - 2], [b.right - 2, b.bottom - 2]] : [];
+    setHidden(el, ![[x, y], ...corners].every(([px, py]) => inView(el, px, py)));
   }
 
   function place(now) {
@@ -74,7 +66,7 @@ export function createOffice({ root, getRenderer }) {
     const r = getRenderer();
     marks.forEach((m, i) => {
       const el = layer.children[i];
-      if (m.seats) return placeSeat(el, m, r);
+      if (m.seat) return placeSeat(el, m, r);
       const box = r?.screenRectOf?.({ kind: 'staff', id: m.id });
       setHidden(el, !box);
       if (!box) return;

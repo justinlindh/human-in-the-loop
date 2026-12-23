@@ -17,7 +17,7 @@ function office(chairs, { spotlight = null } = {}) {
   };
   const o = createOffice({ root, getRenderer: () => renderer });
   const onClick = vi.fn();
-  const show = (plus, now = 1000) => { o.set([{ seats: Object.keys(chairs), plus, text: 'Hire for this desk', onClick }]); o.place(now); return root.querySelector('.nx-deskmark'); };
+  const show = (plus, now = 1000) => { o.set([{ seat: Object.keys(chairs)[0], plus, text: 'Hire for this desk', onClick }]); o.place(now); return root.querySelector('.nx-deskmark'); };
   return { root, show, onClick };
 }
 
@@ -33,12 +33,12 @@ it('marks the chair with a named "+" that opens hiring', () => {
   expect(t.onClick).toHaveBeenCalled();
 });
 
-it('takes another free desk when a chair is off screen or behind a panel', () => {
-  const t = office({ off: [-50, 200], covered: [500, 200], free: [100, 200] });
+it('shows nothing for a chair behind a panel, rather than moving to another desk', () => {
+  const t = office({ covered: [500, 200], free: [100, 200] });
   const panel = document.createElement('div');
   t.root.parentElement.append(panel);
   document.elementFromPoint = (x) => (x > 400 ? panel : null);
-  expect(t.show(false).style.transform).toBe('translate(100px, 200px)');
+  expect(t.show(false).hidden).toBe(true);
 });
 
 it('shows nothing when no chair is in view, or during a filmed moment', () => {
