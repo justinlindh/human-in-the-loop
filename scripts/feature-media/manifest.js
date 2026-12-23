@@ -743,6 +743,28 @@ export const ITEMS = [
     publish: true,
   },
 
+  // docs/features/people.md, Standups: a played game with daily standups on; the camera follows the ring.
+  {
+    id: 'moment-standup', title: 'Staged moment: a standup', query: 'seed=26&speed=1', seconds: 36, warmup: 1,
+    setup: `(async () => { await ${PLAY({ weeks: 600, until: 's.office.stage === 1', after: `${IN_OFFICE} window.__HITL.dispatch({ type: 'setPolicy', id: 'async_standups', on: false }); window.__HITL.dispatch({ type: 'setPolicy', id: 'daily_standups', on: true });` })}; ${STAGE_ONLY}; })()`,
+    // A card of any kind freezes the meeting, so each is put away within a second, unseen.
+    actions: [...OPEN(), ...FOLLOW('() => window.__hitlRender.stats.standup?.at ?? null', 3.2, 0, 36), ...Array.from({ length: 35 }, (_, i) => ({ at: i + 1, js: `(() => { for (const b of document.querySelectorAll('button')) if (b.getClientRects().length && ['Nice!', 'Onward', 'Got it'].includes(b.textContent.trim())) b.click(); const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })), ...CAMLOG(36)],
+    screenshots: [12, 24],
+    out: [{ path: 'moments/standup.mp4', size: '1280x720', from: 10, seconds: 24, loop: 'none' }],
+    publish: true,
+  },
+
+  // docs/features/people.md, Incident rush: on the floor mock, a major incident that takes nothing down
+  // sends the nearest few running to the servers, then a caught one sends one or two.
+  {
+    id: 'moment-incident-rush', title: 'Staged moment: the incident rush', query: 'mock=floor&time=day&speed=1', seconds: 28, warmup: 1,
+    setup: `(async () => { ${CLEAN}; })()`,
+    actions: [...OPEN(), ...FOLLOW('() => window.__hitlRender.office.current?.dyn.racks[0]?.position ?? null', 3, 0, 28), ...[[2, false], [16, true]].map(([at, caught]) => ({ at, js: `(() => { const s = window.__HITL.state; window.__HITL.emit([{ type: 'incident', kind: 'credential_stuffing', productId: s.products[0].id, caught: ${caught}, severity: 3 }]); })()` })), ...CAMLOG(28)],
+    screenshots: [6, 18],
+    out: [{ path: 'moments/incident-rush.mp4', size: '1280x720', from: 1, seconds: 26, loop: 'none' }],
+    publish: true,
+  },
+
   // The two bystander reactions of docs/features/moments.md, staged by the render checks' own fixtures on
   // the floor mock: a clicked person turns to the camera and barks; colleagues watch someone being fired.
   ...[

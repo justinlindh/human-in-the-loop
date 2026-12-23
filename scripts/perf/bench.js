@@ -496,6 +496,26 @@ function holdClock() {
   };
 }
 
+// Installed under --counts: __programNames lists the shader programs alive now, each by its three.js
+// name or material type and its feature defines, so a program over budget can be told from the rest.
+function namePrograms() {
+  const P = WebGL2RenderingContext.prototype, sources = new WeakMap(), attached = new WeakMap(), live = new Map();
+  const watch = (method, see) => {
+    const real = P[method];
+    P[method] = function (...args) { see(...args); return real.apply(this, args); };
+  };
+  watch('shaderSource', (shader, source) => sources.set(shader, source));
+  watch('attachShader', (program, shader) => attached.set(program, `${attached.get(program) ?? ''}\n${sources.get(shader) ?? ''}`));
+  watch('linkProgram', (program) => {
+    const all = attached.get(program) ?? '';
+    const name = /#define SHADER_NAME (\S+)/.exec(all)?.[1] ?? /#define SHADER_TYPE (\S+)/.exec(all)?.[1] ?? 'unnamed';
+    const defines = new Set([...all.matchAll(/^#define (USE_\w+|DOUBLE_SIDED|FLIP_SIDED|FLAT_SHADED|OPAQUE|TOON)\b/gm)].map((m) => m[1]));
+    live.set(program, `${name} [${[...defines].sort().join(' ')}]`);
+  });
+  watch('deleteProgram', (program) => live.delete(program));
+  window.__programNames = () => [...live.values()].sort();
+}
+
 // The most of each renderer count over COUNT_MOMENTS moments of the real game loop.
 async function measureCounts(browser, b, scene, quality) {
   const def = SCENE_DEFS[scene];
@@ -512,6 +532,7 @@ async function measureCounts(browser, b, scene, quality) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(holdClock);
     await page.addInitScript(instrument);
+    await page.addInitScript(namePrograms);
     await page.goto(`${b.base}?${q}`, { waitUntil: 'load' });
     const t0 = Date.now();
     while (!(await page.evaluate(() => { window.__pump?.(0); return window.__HITL_READY === true; }))) {
@@ -532,6 +553,8 @@ async function measureCounts(browser, b, scene, quality) {
     // picture at once, so each moment draws one frame to catch up and counts the two after it. The
     // first moments after a scene is set up still compile shaders, so they are not counted.
     const most = {};
+    // The programs alive at the moment with the most of them.
+    let programNames;
     for (let m = -SETTLE_MOMENTS; m < COUNT_MOMENTS; m++) {
       await page.evaluate(KEEP_PLAYING);
       // The pause between moments lets anything still loading arrive.
@@ -547,10 +570,12 @@ async function measureCounts(browser, b, scene, quality) {
         }
         return out;
       }, FRAMES_PER_MOMENT);
-      if (m >= 0) for (const [k, v] of Object.entries(seen)) most[k] = Math.max(most[k] ?? 0, v);
+      if (m < 0) continue;
+      if (seen.programs > (most.programs ?? 0)) programNames = await page.evaluate(() => window.__programNames());
+      for (const [k, v] of Object.entries(seen)) most[k] = Math.max(most[k] ?? 0, v);
     }
     if (errors.length) throw new Error(`${b.label} ${scene}/${quality}: page errors: ${errors.slice(0, 3).join(' | ')}`);
-    return { p50: NaN, render: NaN, ...most };
+    return { p50: NaN, render: NaN, ...most, programNames };
   } finally {
     await ctx.close();
   }
@@ -752,6 +777,7 @@ try {
           med.best = Math.min(...rs.map((r) => r.render));
           // A real freeze happens in every run, and load only lengthens one, so the least is the moment's own.
           if (rs[0].stall !== undefined) med.stall = Math.min(...rs.map((r) => r.stall));
+          if (COUNTS) med.programNames = rs.reduce((a, r) => (r.programs > a.programs ? r : a)).programNames;
           med.load = +load();
           if (quiet?.ended) med.quietEnded = 1;
           b.scenes[key] = { ...med, spread: { p50: rs.map((r) => +r.p50.toFixed(2)), render: rs.map((r) => +r.render.toFixed(2)), ...(GL === 'igpu' && { gpu: rs.map((r) => +r.gpu.toFixed(2)) }) } };
