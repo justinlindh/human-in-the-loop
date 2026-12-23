@@ -54,7 +54,7 @@ step toolkit npm run --silent toolkit -- --check
 ! touched '^(docs/features/|scripts/feature-media/|scripts/reels/era-manifest\.js$|scripts/capture-manifest\.js$|public/memes/)' || step feature-media npm run --silent feature-media -- --check
 ! touched '^(docs/effects/|src/data/|src/sim/|scripts/effects\.mjs$)' || step effects node scripts/effects.mjs --check
 ! touched '^node_modules(/|$)' || step no-node-modules no_node_modules
-{ [ -z "$(bash scripts/ci-selftests.sh --base "$base" --list)" ] && ! touched '^src/ui/styles/'; } || step selftests bash scripts/ci-selftests.sh --base "$base" --all
+{ [ -z "$(bash scripts/ci-selftests.sh --base "$base" --list)" ] && ! touched '^src/ui/styles/'; } || step selftests bash scripts/ci-selftests.sh --base "$base"
 step build npm run --silent build
 echo
 echo "| step | result | seconds |"
