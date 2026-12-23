@@ -5,6 +5,7 @@ import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S } from './tired.js';
+import { CARD_GAP_S } from './training-beats.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -2365,7 +2366,8 @@ export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
       overlapS: apart?.pairS ?? null, nearest: apart?.nearest ?? null, seen: out.seen, hiddenBy: out.hiddenBy ?? null, framed: out.framed, cutOff: out.cutOff ?? null, aspect: +R.swoop.camera.aspect.toFixed(2),
     });
     if (passer) { for (i = 0; i < 900 && !R.walkOf(passer.id)?.hidden; i++) frame(); passer.training = null; passer.mood = 'ok'; }
-    for (let k = 0; k < 90; k++) frame();
+    // An ordinary card shows only when the last one closed long enough ago.
+    for (let k = 0; k < (CARD_GAP_S + 1) / dt; k++) frame();
     R.rotateView(1);
     for (let k = 0; k < 60; k++) frame();
   }

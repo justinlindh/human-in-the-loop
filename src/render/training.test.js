@@ -65,6 +65,8 @@ function play() {
   const land = (e) => { R.handleEvents([{ ...landed, ...e }], S); };
   S.week++;
   const other = S.staff[1].id;
+  run(20);
+  heard.length = 0;
   holds = 0;
   land({ staffId: other, first: false });
   run(14);
@@ -320,9 +322,9 @@ describe('someone sent on a course', () => {
     expect(out.desklessEnd.phases).toEqual(['open', 'stat', 'means', 'close']);
   });
 
-  it('shows a workshop card as well when someone comes back from a course the same week', () => {
+  it('shows a workshop card as well when someone comes back from a course the same week, after a breakthrough', () => {
     const opened = said(out.beside, 'trainingCard').filter((e) => e.phase === 'open').map((e) => [e.landed, e.size]);
-    expect(opened).toEqual([[out.who, 'medium'], [out.other, 'full'], [out.who, 'medium']]);
+    expect(opened).toEqual([[out.other, 'full'], [out.who, 'medium'], [out.who, 'medium']]);
   });
 
   it('names who the card is about as they land, before anything else, and nobody beside them', () => {
@@ -339,7 +341,7 @@ describe('someone sent on a course', () => {
 
   it('opens the card without waiting for a camera the player turned off, whatever the news', () => {
     expect(out.off.opened[out.who]).toBeLessThan(8);
-    expect(out.off.opened[out.other]).toBeLessThan(16);
+    expect(Object.keys(out.off.opened)).toEqual([out.who]);
     expect(out.off.phases.every(([phase, size]) => phase === 'due' || size === 'medium')).toBe(true);
     expect(out.off.swoops).toBe(0);
   });

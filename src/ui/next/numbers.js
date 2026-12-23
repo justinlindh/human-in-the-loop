@@ -47,7 +47,10 @@ export function createNumbers({ targets, panel, current, go }) {
     const at = current();
     const shown = at ? panel() : null;
     // The People list has its own box for someone with nothing to do, with the jobs in it.
-    const mine = shown ? rows.filter((r) => numberOn(r) === menuFor(at) && !(r.key === 'idle' && shown.querySelector('.nx-p-idle'))) : [];
+    // Nor does a person's own page say to go and see them.
+    const viewing = shown?.querySelector('.nx-pp-head')?.dataset.staff;
+    const mine = shown ? rows.filter((r) => numberOn(r) === menuFor(at) && !(r.key === 'idle' && shown.querySelector('.nx-p-idle'))
+      && !(viewing && r.go?.[0] === 'staff' && r.go[1]?.staffId === viewing)) : [];
     const open = mine.length ? shown : null;
     if (!open) { line.remove(); lineSig = ''; return; }
     const [r] = mine;

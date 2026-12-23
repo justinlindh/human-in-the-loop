@@ -1,13 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createMockSim, MOCK_SCENARIOS } from '../src/dev/mockSim.js';
+import { dispatch, tick } from '../src/sim/index.js';
+import { createGame } from '../src/sim/state.js';
 import { EVENT_TYPES, ASSIGNMENT_TYPES, CHAT_CHANNELS } from '../src/contract/events.js';
-
-const STATE_KEYS = [
-  'version', 'seed', 'rng', 'companyName', 'week', 'nextId', 'cash', 'brand', 'institutionalKnowledge',
-  'comprehensionDebt', 'officeStage', 'staff', 'candidates', 'candidatesWeek', 'projects', 'products',
-  'automation', 'policies', 'office', 'era', 'eraSchedule', 'unlocks', 'goals', 'founding', 'research', 'modifiers', 'scheduled', 'campaigns', 'security', 'ops', 'market', 'models', 'discoveredCombos', 'outage',
-  'incidentLog', 'lowCashWeeks', 'pendingDecision', 'flags', 'stats', 'history', 'gameOver', 'advisors', 'squads',
-];
 
 const walkFinite = (v, path = 'state') => {
   if (typeof v === 'number') expect(Number.isFinite(v), path).toBe(true);
@@ -18,9 +13,14 @@ describe('mock sim honors the contract', () => {
   for (const scenario of MOCK_SCENARIOS) {
     it(`${scenario}: has every state key, JSON-safe and finite`, () => {
       const m = createMockSim({ scenario });
-      expect(Object.keys(m.state).sort()).toEqual([...STATE_KEYS].sort());
+      expect(Object.keys(m.state).sort()).toEqual(Object.keys(createGame({ seed: 1, companyName: 'X' })).sort());
       walkFinite(JSON.parse(JSON.stringify(m.state)));
       for (const p of m.state.staff) expect(ASSIGNMENT_TYPES).toContain(p.assignment.type);
+    });
+
+    it(`${scenario}: the real sim can act on and tick its state`, () => {
+      const state = structuredClone(createMockSim({ scenario }).state);
+      expect(() => { dispatch(state, { type: 'dismissAdvice', key: 'nothing' }); tick(state); }).not.toThrow();
     });
   }
 
