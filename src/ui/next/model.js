@@ -1,5 +1,6 @@
 // What the new screen shows, worked out from game state. No DOM here.
 import { needList } from '../needs.js';
+import { B } from '../content.js';
 import { fmtMoney } from '../dom.js';
 import { strainOf } from '../v2content.js';
 
@@ -41,6 +42,23 @@ export const openPrompts = (s) => (s.chatPrompts ?? []).filter((p) => !p.resolve
 // Whether the awards bot also announces this award in the chat. Chat arrives apart from other events and
 // later, so this goes by the award itself: the worst-outage trophy is the one with no line.
 export const chatCarriesAward = (e) => !e.text.startsWith('Worst Outage:');
+
+// Messy code this high is worth a meter before anything has broken.
+const DEBT_SHOWN = 20;
+
+// Which parts of the screen are worth showing yet: income, brand and the chat once something has shipped,
+// know-how and messy code once something has broken or either is in a bad way.
+export function arrived(s) {
+  const shipped = s.stats?.launches !== 0 || (s.products?.length ?? 0) > 0;
+  const broke = !s.unlocks || s.unlocks.ops != null;
+  return {
+    income: shipped,
+    brand: shipped,
+    chat: shipped || openPrompts(s).length > 0,
+    know: broke || s.institutionalKnowledge < B.debtLowIkThreshold,
+    debt: broke || s.comprehensionDebt >= DEBT_SHOWN,
+  };
+}
 
 // Nothing has been built yet and nothing is being built.
 export const beforeFirstProduct = (s) => s.stats?.launches === 0 && !s.projects.length && !s.products.length;
