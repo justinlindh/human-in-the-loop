@@ -56,7 +56,7 @@
   - **Year in review**: a summary of the year. `id: year_summary` media: none (a summary card)
 - **Alumni**: long-tenured people sometimes leave on good terms, then send referrals, start competitors or come back for a reunion. `id: alumni_referral` `id: alumni_competitor` media: none (chat posts and decision text)
 - **Endings**: each ends with a score and an epilogue that retells the run. `?mock=ending`
-  - **Retire**: take an IPO ("rang the opening bell") or an open acquisition offer. `id: acquisition_offer` media: none (a decision card; the ending screens are under Interface)
+  - **Retire**: take an IPO ("rang the opening bell") or an open acquisition offer. From year 10 until the IPO is open, the ten-year card and Reports list its four needs as a checklist (years, MRR, brand, the HQ Building) with where the company stands. `id: acquisition_offer` media: none (a decision card; the ending screens are under Interface)
   - **Out of runway**: the epilogue opens "The money ran out on a Tuesday."
   - **Collapse**: an outage nobody can fix hits the main product.
   - **The 20th anniversary**: the natural end of a career, with the option to play on. `capture 5-6-anniversary`

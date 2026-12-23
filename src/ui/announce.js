@@ -16,6 +16,8 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     if (cur || !queue.length) return;
     if (queue[0].kind !== 'era' && !canShow()) return;
     const item = queue.shift();
+    // A card can wait in the queue, so figures and buttons that move with the game are read as it opens.
+    if (item.fresh) Object.assign(item, item.fresh());
     const back = h(`div.announce-back${item.kind === 'era' ? '.docked' : ''}`);
     const done = () => { if (cur?.back !== back) return; back.remove(); cur = null; layer.classList.remove('announcing'); sfx('close'); show(); };
     back.addEventListener('pointerdown', (e) => { if (e.target === back) done(); });
@@ -49,7 +51,7 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
   }
 
   // A big birthday: headline, a line of copy, and what it opens (e.g. retiring at ten years).
-  function milestoneCard({ title, text, lines = [], action, kicker = 'Milestone' }, done) {
+  function milestoneCard({ title, text, lines = [], body = null, action, kicker = 'Milestone' }, done) {
     const ok = h('button.btn', { onclick: done }, 'Onward');
     const act = action ? h('button.btn.go', { onclick: () => { done(); action.run(); } }, action.label) : null;
     setTimeout(() => (act ?? ok).focus(), 0);
@@ -58,6 +60,7 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
       h('h2', { text: title }),
       text ? h('div.ablurb', { text }) : null,
       lines.length ? h('ul.changes', null, ...lines.map((l) => h('li', { text: l }))) : null,
+      body,
       h('div.row.acts', null, ok, act));
   }
 
