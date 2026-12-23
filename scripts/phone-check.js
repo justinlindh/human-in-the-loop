@@ -25,6 +25,10 @@
 //              pan, then Place (the ghost must stay put and turn)
 //   taps       a plain tap on a person opens them; two fingers resting on a person pop no long-press tip
 //   audio      audio unlocks on the first tap under an iOS-like gesture rule (pointerup, touchend, click)
+//   founding   "Your company": both founders can be changed by tap, Back, the keys and the name field
+//              are uncovered, and nothing on the card is cut off (a default run adds iphone-se-land)
+//   saves      the title and Save files with six companies: no key loses an edge, lip or focus ring to
+//              the list around it (a default run adds iphone-se-land)
 //   yak        Yak expands (by its caret) with its header controls inside it and without covering the
 //              HUD, collapses, and its maximized view opens and closes without leaving anything over
 //              the game
@@ -104,8 +108,8 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit', 'next'];
-const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio']);
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit', 'next', 'founding', 'saves'];
+const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
 if (args.list) {
@@ -371,6 +375,28 @@ const spills = (page, sel) => page.evaluate((selector) => {
 
 const FIT_SIZES = [[1000, 700], [1100, 700], [1280, 720], [1440, 900], [1600, 900], [1920, 1080]];
 
+// Which of the elements matching `sel` the scrolling box around them cuts once scrolled into view, as a
+// keyboard or a swipe leaves them: each needs room for its focus ring on every side and its lip below.
+const clipped = (page, sel) => page.evaluate((selector) => {
+  const shown = [...document.querySelectorAll(selector)].filter((e) => e.getBoundingClientRect().width > 0);
+  const out = [];
+  for (const e of shown) {
+    let box = e.parentElement;
+    while (box && !/auto|scroll|hidden/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    if (!box) continue;
+    const lip = Math.max(4, parseFloat(getComputedStyle(e).marginBottom) || 0);
+    for (const from of [0, box.scrollHeight]) {
+      box.scrollTop = from;
+      e.scrollIntoView({ block: 'nearest' });
+      const r = e.getBoundingClientRect(), c = box.getBoundingClientRect();
+      const sides = Object.entries({ left: r.left - 4 - c.left, right: c.right - r.right - 4, top: r.top - 4 - c.top, bottom: c.bottom - r.bottom - lip }).filter(([, room]) => room < -0.5).map(([side]) => side);
+      if (sides.length) { out.push(`${(e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 24)} (${sides.join(', ')})`); break; }
+    }
+    box.scrollTop = 0;
+  }
+  return out;
+}, sel);
+
 // Which of the elements matching `sel` a finger can't reach: something else is on top of the middle of
 // it, or it is off the screen. An element inside a scrolling box is scrolled into view first.
 const outOfReach = (page, sel) => page.evaluate((selector) => {
@@ -502,7 +528,94 @@ const CHECKS = {
     await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
     await waitForBoot(page, { timeout: 90000 });
     await page.locator('.tl-slot').first().waitFor({ timeout: 10000 });
-    await measure('title', '.tl-slotrow > .btn, .tl-btn');
+    await measure('title', '.tc-card .btn, .tc-menu');
+    // The company screen with everything opened: its keys stay on screen at every size.
+    await page.locator('.tc-pair .btn', { hasText: 'New company' }).tap().catch(() => page.locator('.tc-pair .btn', { hasText: 'New company' }).click());
+    await page.locator('.fc-more').click();
+    await measure('founding', '.fc-back, .fc-foot .btn, .fc-name');
+    return { fails };
+  },
+
+  // The company screen on a touch device: both founders can be changed by a finger, and the card's keys and
+  // the company name can be brought fully into view, before and after "Year, color and more".
+  async founding({ page, tap, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('title', '1');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await tap(page.locator('.tc-card .btn', { hasText: /New (game|company)/ }).first());
+    await page.locator('.fc-card').waitFor({ timeout: 10000 });
+    await wait(page, 1500);
+    // Every corner of an element, a little inside it, hits the element itself.
+    const covered = (sel) => page.evaluate((selector) => [...document.querySelectorAll(selector)].filter((e) => e.getBoundingClientRect().width > 0).map((e) => {
+      e.scrollIntoView({ block: 'nearest' });
+      const r = e.getBoundingClientRect();
+      const hit = [[0.5, 0.5], [0.08, 0.15], [0.92, 0.15], [0.08, 0.85], [0.92, 0.85]]
+        .every(([x, y]) => e.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)));
+      return hit ? null : (e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 30);
+    }).filter(Boolean), sel);
+    const swaps = async (when) => {
+      const n = await page.locator('.fc-swap:visible').count();
+      if (n !== 2) { fails.push(`${when}: ${n} Swap keys showing, wanted 2`); return; }
+      for (let i = 0; i < 2; i++) {
+        const key = page.locator('.fc-swap:visible').nth(i);
+        await key.scrollIntoViewIfNeeded();
+        try { await tap(key); } catch { fails.push(`${when}: Swap ${i + 1} can't be tapped`); continue; }
+        await wait(page, 300);
+        if (!await page.locator('.fc-drawer:visible').count()) { fails.push(`${when}: tapping Swap ${i + 1} opened nothing`); continue; }
+        await tap(page.locator('.fc-drawhead .x'));
+        await wait(page, 300);
+      }
+    };
+    await swaps('founding');
+    for (const what of await clipped(page, '.fc-card .btn, .fc-card input')) fails.push(`founding: cut off: ${what}`);
+    for (const what of await covered('.fc-back, .fc-foot .btn, .fc-name')) fails.push(`founding: ${what} covered`);
+    await shot('founding');
+    await tap(page.locator('.fc-more'));
+    await wait(page, 1000);
+    await swaps('more options');
+    for (const what of await clipped(page, '.fc-card .btn, .fc-card input')) fails.push(`more options: cut off: ${what}`);
+    for (const what of await covered('.fc-back, .fc-foot .btn, .fc-name')) fails.push(`more options: ${what} covered`);
+    await shot('founding-more');
+    return { fails };
+  },
+
+  // The title and its save files with every slot taken, long names, a finished company and one from another
+  // build: no key loses an edge, its lip or its focus ring to the list around it.
+  async saves({ page, tap, shot }) {
+    const fails = [];
+    await page.evaluate(async () => {
+      const { saveGame, MAX_SLOTS } = await import('/src/save/save.js');
+      const names = ['Pivot Table Labs', 'The Extremely Long Compa', 'Seat Warmers Software', 'Quarterly Goals Consolid', 'Pair Software', 'Low Code, High Hopes Gro'];
+      const h = window.__HITL;
+      localStorage.clear();
+      for (let i = 0; i < MAX_SLOTS; i++) {
+        h.controls.newGame({ companyName: names[i % names.length], seed: i + 1 });
+        const s = h.state;
+        s.pendingDecision = null;
+        delete s.flags.saveSlot;
+        if (i === 2) s.gameOver = { won: false, reason: 'cash', week: s.week };
+        saveGame(s, localStorage);
+      }
+      const key = Object.keys(localStorage).find((k) => /s1$/.test(k));
+      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), version: 1 }));
+    });
+    const url = new URL(page.url());
+    url.searchParams.set('title', '1');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await page.locator('.tc-others').waitFor({ timeout: 10000 });
+    await wait(page, 800);
+    for (const what of await clipped(page, '.tc-body .btn')) fails.push(`title: cut off: ${what}`);
+    await shot('saves-title');
+    await tap(page.locator('.tc-pair .btn', { hasText: 'Save files' }));
+    await page.locator('.tl-slotrow').first().waitFor({ timeout: 10000 });
+    await wait(page, 800);
+    const rows = await page.locator('.tl-slotrow').count();
+    if (rows < 6) fails.push(`save files: ${rows} rows, wanted 6`);
+    for (const what of await clipped(page, '.tc-body .btn')) fails.push(`save files: cut off: ${what}`);
+    await shot('saves-files');
     return { fails };
   },
 
@@ -853,6 +966,8 @@ for (const d of deviceNames) for (const c of checks) {
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
 if (checks.includes('fit') && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c: 'fit' });
+// The title's screens are tightest on the smallest sideways phone, so a default run adds it.
+for (const c of ['founding', 'saves']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);
 let next = 0, printed = 0;
 const flush = () => { while (printed < work.length && done[printed]) { for (const l of lines[printed]) console.log(l); printed++; } };

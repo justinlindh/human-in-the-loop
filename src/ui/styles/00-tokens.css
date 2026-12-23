@@ -111,7 +111,7 @@
   --edge-frame: 9px;
 }
 
-.hitl .nx[data-size="small"] {
+.hitl .nx[data-size="small"], .hitl .title[data-size="small"] {
   --text-display: 64px;
   --text-title: 19px;
   --text-heading: 17px;
@@ -149,7 +149,7 @@
   --edge-frame: 5px;
 }
 
-.hitl .nx[data-size="phone"] {
+.hitl .nx[data-size="phone"], .hitl .title[data-size="phone"] {
   --text-display: 44px;
   --text-title: 19px;
   --text-heading: 17px;

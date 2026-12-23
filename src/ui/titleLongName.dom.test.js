@@ -21,8 +21,9 @@ it('the Continue row for a long company name has no hover tooltip and keeps the 
   expect(slot.dataset.tip).toBeUndefined();
   expect(slot.getAttribute('title')).toBeNull();
   expect(slot.getAttribute('aria-label')).toContain(NAME);
+  [...layer.querySelectorAll('button')].find((b) => b.textContent === 'Save files').click();
   const exp = layer.querySelector('.tl-exp');
-  if (exp) expect(exp.dataset.tip).toBeUndefined();
+  expect(exp.dataset.tip).toBeUndefined();
   const del = layer.querySelector('.tl-del');
-  if (del) expect(del.dataset.tip).toBeUndefined();
+  expect(del.dataset.tip).toBeUndefined();
 });

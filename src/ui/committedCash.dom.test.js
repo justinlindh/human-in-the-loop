@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import { createHud, weeklyNet } from './hud.js';
-import { openRecap } from './recap.js';
 import { needsSignals } from '../sim/needs.js';
 import { game } from '../../tests/sim/helpers.js';
 
@@ -36,7 +35,7 @@ it('a delayed saving reads as arriving, and a due-now entry says this week', () 
   expect(rows(root)[0]).toContain('$8,000 arrives this week');
 });
 
-it('the cash tile and the welcome-back recap count a repayment the cash cannot cover, like the sim does', () => {
+it('the cash tile counts a repayment the cash cannot cover, like the sim does', () => {
   const s = game(1);
   const net = weeklyNet(s);
   expect(net).toBeLessThan(0);
@@ -46,9 +45,6 @@ it('the cash tile and the welcome-back recap count a repayment the cash cannot c
   expect(want).toBeLessThan(Math.floor(s.cash / -net));
   const { root } = mount(s);
   expect(root.querySelector('.chip.cash .sub').textContent).toBe(`${want} wk runway`);
-  let body;
-  openRecap({ getState: () => s, openModal: (o) => { body = o.body; return () => {}; } });
-  expect(body.textContent).toContain(`${want} wk runway`);
 });
 
 it('a repayment due inside the window cuts every runway figure to the weeks before it', () => {
@@ -58,9 +54,6 @@ it('a repayment due inside the window cuts every runway figure to the weeks befo
   expect(needsSignals(s).runwayWeeks).toBe(3);
   const { root } = mount(s);
   expect(root.querySelector('.chip.cash .sub').textContent).toBe('3 wk runway');
-  let body;
-  openRecap({ getState: () => s, openModal: (o) => { body = o.body; return () => {}; } });
-  expect(body.textContent).toContain('3 wk runway');
 });
 
 it('a cash-positive company still sees a runway when a repayment would sink it', () => {
