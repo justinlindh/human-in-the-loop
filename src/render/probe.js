@@ -124,6 +124,8 @@ export function createProbe({ scene, camera, office, charOf, stagingOf = () => n
       const m = h.object;
       if (!m.visible || m.isSprite || m.isPoints || m.isLine) return false;
       if ([].concat(m.material).some((x) => x?.transparent && x.opacity < 0.5)) return false;
+      // A column faded in front of someone carries its own opacity (office.js makeColumns).
+      if (h.instanceId !== undefined && m.geometry.attributes.aOpacity?.getX(h.instanceId) < 0.5) return false;
       for (let x = m; x; x = x.parent) { if (x === allow) break; if (skip.has(x) || !x.visible) return false; }
       return true;
     });

@@ -49,6 +49,7 @@ const FLOOR_Y = 0.016;                      // where it stands: on top of a desk
 const lifted = new Vector3();
 const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
 const ASIDE = 0.54;                         // they stand this far left of the middle; the card has the right
+const WAY_IN = [1.5, 5, 14];                // metres back along the camera's way in that are checked
 const LENS = 38;
 const TOSS_V = 2.75, TOSS_G = 6.4;          // the cap goes up and comes down
 const HURRY_S = 9;                          // away for less than this many seconds of real time: no wave, straight out
@@ -279,7 +280,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     }
     const clear = (q) => [PUSH.from, PUSH.to].map((k) => at(q.x, q.z, k, side))
       .every((c) => sees([q.x, 0.75, q.z], [c.x, 0.85, c.z], 0.3) && sees([q.mates[0].x, 0.8, q.mates[0].z], [c.x, 0.85, c.z]));
-    const spot = free.sort((a, b) => a.cost - b.cost).slice(0, 80).find(clear);
+    // And best nothing crosses the picture while the camera is on its way down from the overhead view.
+    const wayIn = (q) => { const c = at(q.x, q.z, PUSH.from, side); return WAY_IN.every((m) => sees([q.x, 0.75, q.z], [c.x + d[0] * m, 0.85 + m * 0.7, c.z + d[1] * m])); };
+    const near = free.sort((a, b) => a.cost - b.cost).slice(0, 80).filter(clear);
+    const spot = near.find(wayIn) ?? near[0];
     return spot ? { ...spot, yaw, d, rt } : null;
   }
   // How far a point is from the stretch of floor between two others.

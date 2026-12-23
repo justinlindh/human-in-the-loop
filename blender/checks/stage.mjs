@@ -651,7 +651,7 @@ const SCENARIOS = {
   ending_won: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S)" },
   ending_lost: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S, { won: false })" },
   ending_collapse: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); { const C = await import('/src/render/checks.js'); C.setupCollapse(R, S, () => { window.__advance(1); R.sync(S); }); C.endCollapse(R, S); }" },
-  growth: { query: 'mock=floor', patch: {}, steps: [{ at: 0, js: "S.staff.find((p) => p.id === 's6').legend = true; R.sync(S);" }], seconds: 12 },
+  growth: { query: 'mock=floor', patch: {}, steps: [{ at: 0, js: "{ const p = S.staff.find((q) => q.id === 's6'); p.path = null; R.sync(S); p.path = 'tech_lead'; R.sync(S); }" }], seconds: 12 },
   // A notable deal for a seated seller with seated neighbours.
   deal: { query: 'mock=floor', patch: {}, seconds: 4,
     setup: "(await import('/src/render/checks.js')).setupDeal(R, S)" },

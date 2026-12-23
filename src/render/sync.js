@@ -771,7 +771,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const p of state?.staff ?? []) {
       if (training.covers(p.id, state.week)) growth.drop(p.id);
       // A new legend has a scene of their own to come.
-      else if (growth.kindOf(p.id) === 'legend' && growthScenes.legend(p.id)) growth.drop(p.id);
+      else if (growth.kindOf(p.id) === 'legend') { growthScenes.legend(p.id); growth.drop(p.id); }
     }
     officeGrowth.sync(state);
     const cur = office.current;
@@ -3208,7 +3208,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     moments.update(dt, lastState);
     training.update(dt);
     growthScenes.update(dt);
-    if (growthScenes.on) nameplates.sync(growthScenes.hidesPlate);
+    nameplates.sync(growthScenes.hidesPlate);
     tiredDesks.update();
     if (spotlights.current()) stagedAt = playTime;
     updateResponders(lastState, dt);

@@ -15,7 +15,7 @@
 //   keepsOut(r)         whether someone walking waits where they are while a scene is filmed.
 //   filmed(skipped)     the camera move ended, by itself or because the player pressed something.
 //   posed()             once everyone is in this frame's pose.
-//   update(dt), setSpeed(k), reset(), dispose(), on, active, debug
+//   update(dt), setSpeed(k), reset(), dispose(), active, debug
 //
 // The card is ui's: window event hitl:growthCard { phase, ... }, phases due, open, stat, means, skip, close.
 
@@ -54,11 +54,8 @@ const PASS_M = 0.8;                           // someone walking this close to t
 const COME_M = 4,NEAR_M = 1.9;               // colleagues walk over from this near; anyone sitting this near joins in
 const SEAT_M = 0.62, HIDES_M = 0.5;           // they stand this far from every chair, and off the line from the camera to one another
 
-// Off until ui's card and the owner's yes are in; ?growthScenes turns it on.
-const switched = new URLSearchParams(globalThis.location?.search ?? '').has('growthScenes');
-
 export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, training, getYaw, aspect = () => 16 / 9, burst = () => {}, sinceStaged = () => Infinity, stateOf, dropCheer = () => {} }) {
-  let on = switched, run = null, speed = 1, clock = 0, asked = null;
+  let run = null, speed = 1, clock = 0, asked = null;
   const waiting = [];              // small cards still to come: { kind, id, others, at }
   const legends = [];              // { id, t }: until the next stop
   const pays = new Map();          // person id -> the pay of their promotion, for the day the path is picked
@@ -74,7 +71,6 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   const onlySenior = (state, id) => state.staff.every((p) => p.id === id || p.seniority !== 'senior');
 
   function land(raw, events, state) {
-    if (!on) return events;
     const left = new Set(events ?? []), up = [], due = new Set();
     for (const e of raw ?? []) {
       if (e.type !== 'promoted' || e.seniority !== 'senior') continue;
@@ -101,13 +97,12 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     if (s === run && s.did_open) { s.did_open = s.did_stats = s.did_means = false; s.t = 0; }
   }
   function legend(id) {
-    if (on && !legends.some((w) => w.id === id)) legends.push({ id, t: 0 });
-    return on;
+    if (!legends.some((w) => w.id === id)) legends.push({ id, t: 0 });
   }
 
   // The clock is about to run again.
   function stopOver() {
-    if (!on || run?.size === 'full') return false;
+    if (run?.size === 'full') return false;
     for (const w of legends) {
       const r = recs.get(w.id);
       if (here(r) && full('legend', r, LEGEND)) { legends.splice(legends.indexOf(w), 1); return true; }
@@ -116,7 +111,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   }
   function picked({ staffId, pathId } = {}) {
     const state = stateOf();
-    if (!on || !state || stopOver()) return;
+    if (!state || stopOver()) return;
     const r = recs.get(staffId);
     if (!here(r) || run?.size === 'full') return;
     const first = firsts.has(staffId) || onlySenior(state, staffId) || state.staff.every((q) => q.id === staffId || q.path !== pathId);
@@ -481,8 +476,6 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     hidesHalo: (id) => legends.some((w) => w.id === id) || waiting.some((w) => w.kind === 'legend' && w.id === id) || (run?.kind === 'legend' && run.id === id && run.lit === undefined),
     hidesPlate: (id) => run?.size === 'full' && (run.id === id ? run.kind === 'path' && !run.placed : inFront(recs.get(id))),
     setSpeed(k) { speed = k; },
-    get on() { return on; },
-    set on(v) { on = v; },
     get active() { return !!run; },
     // Checks: what is playing and how far in, and how the last path's scene was settled.
     get debug() { return run ? { id: run.id, kind: run.kind, size: run.size, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates, ...run.room].map((m) => m.id), placed: !!run.placed } : null; },

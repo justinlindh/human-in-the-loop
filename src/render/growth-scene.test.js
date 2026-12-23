@@ -23,7 +23,6 @@ function play() {
   out.seated = seated.length;
   for (const p of S.staff) { p.path = null; p.legend = false; p.seniority = 'mid'; }
   run(1);
-  G.on = true;
 
   // Promoted: a small card beside them, and what else the office would have shown for it stays away.
   const promoted = (id) => ({ type: 'promoted', staffId: id, seniority: 'senior', salary: { from: 2000, to: 2600 } });

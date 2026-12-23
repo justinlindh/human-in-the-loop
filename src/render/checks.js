@@ -1783,10 +1783,13 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   R.perks.hold = true;
   const step = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  const promoted = S.staff.find((p) => p.id === 's6');
+  promoted.path = null;
   for (let i = 0; i < 180; i++) step();
   // 'farewell' and 'fired' go last: each takes the person leaving out of the state.
   for (const kind of ['growth', 'company_party', 'deal', 'click', 'ai_interview', 'game', 'farewell', 'fired']) {
-    if (kind === 'growth') S.staff.find((p) => p.id === 's6').legend = true;
+    // A career path that isn't due a scene of its own (growth-scene.js).
+    if (kind === 'growth') promoted.path = 'tech_lead';
     else if (kind === 'game') setupGame(R, S, { seconds: 8, walker: false });
     else if (kind === 'deal') setupDeal(R, S);
     else if (kind === 'click') setupClick(R, S);
@@ -1909,7 +1912,6 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
 export function setupGrowthScene(R, S, { kind = 'path', nth = 0, small = false, rest = 301 } = {}) {
   R.perks.hold = true;
   S.pendingDecision = null;
-  R.growthScenes.on = true;
   dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
   R.swoop.step(0, rest);
   const at = S.staff.filter((p) => R.walkOf(p.id)?.anim === 'typing' && !R.walkOf(p.id).path.length), p = at[nth % at.length];
