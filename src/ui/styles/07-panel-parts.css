@@ -149,6 +149,8 @@
 .hitl .cand .sal { font-size: 1.15em; }
 .hitl .cand .why { color: var(--bad); font-weight: 600; min-height: 1em; }
 .hitl .cand .why.note { color: var(--ink-soft); }
+.hitl .nx-runway { font-size: 0.9em; color: var(--ink-soft); }
+.hitl .nx-runway.warn { font-weight: 700; color: var(--debt-ink); }
 .hitl .cand .traits .pill { font-size: 0.75em; }
 
 .hitl .mbtn.alarm { animation: hitl-alarm 1.1s ease-in-out infinite; }

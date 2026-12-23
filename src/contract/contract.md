@@ -1169,7 +1169,8 @@ restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   
 // change, worse: [{ label, from, to, unit }], as in jobSuggestions; worse is [] when nothing suffers
 //   change[0] is always Energy: for a 'job', what they gain or lose a week in the old job and the new one; for the others, Energy now and on their return
 //   Meaning is listed too where the option changes it
-//   worse holds what waits meanwhile, e.g. { label: 'Weeks left on Quarterly Synergy', from: 3, to: 4, unit: 'count' }
+//   worse holds what waits meanwhile, e.g. { label: 'Weeks left on Quarterly Synergy', from: 3, to: 4, unit: 'count', project: { id, name, stops: false } }
+//   worse[].project: { id, name, stops } | null; null for an entry that isn't about a project. stops: true when nobody would be left to finish it
 // cost: { cash, weeksAway, startsIn }   // startsIn: weeks until it begins, above 0 only when a workshop has to finish first
 ```
 
@@ -1178,6 +1179,7 @@ restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   
 - When `why` is 'meaning', UI says so. Time away gives them some Meaning back, but the same job can drain it again, so UI says that rest alone doesn't fix it, never that it doesn't help.
 - A 'job' is offered only when it saves at least 1 Energy a week, and UI words it as tiring them less, never as rest, unless they would gain Energy in it. It is often missing. A 'sabbatical' needs only its policy: any number of people can be on one.
 - Every option shows its cash, its weeks away and everything in `worse`. UI shows them in the order given and never says which is best. For the skills a course gives, UI reads `trainOffer`.
+- A project that waits reads as a sentence: "Legalese ships 1 week later", or "Nobody is left on Legalese" when it `stops`. It can be one they aren't on, because someone on a hard problem helps every new product and update.
 - With no option, UI says that nothing can start now and still opens every job.
 - Neither read draws game randomness.
 
@@ -1232,7 +1234,7 @@ clockHeld(state) -> boolean                  // pure export from src/sim/index.j
 - A menu arrives with no event, no card and no pause, never goes away again, and delays no other unlock.
 - **Nothing the player needs is ever hidden.** A menu arrives at the latest when something sends the player to it: a warning, a question, an advisor's suggestion, or a refusal it could solve. A hire refused with 'No free desk' brings Office.
 - The sim refuses nothing because a menu is hidden, so bots, tests and tools play as before.
-- Saves without the keys load them as 0: both menus are there.
+- Saves without `tipsSeen` are from before this and load both menus as 0, so both are there. A newer save keeps a hidden menu hidden.
 
 **Tips**
 - UI owns the keys and the texts, one sentence each, shown once, at the moment it is about. `seeTip` emits no event and changes nothing in play.

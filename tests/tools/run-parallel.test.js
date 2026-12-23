@@ -16,6 +16,11 @@ describe('run-parallel', () => {
     expect(r.stdout).toMatch(/^==== slow \(exit 0, \d+s\)\nfrom-slow\n==== bad \(exit 3, \d+s\)\nfrom-bad\n$/);
   });
 
+  it('ends a part\'s unfinished line before the next header', () => {
+    const r = run(['bare=printf progress-so-far', 'next=echo done']);
+    expect(r.stdout).toMatch(/\nprogress-so-far\n==== next \(exit 0, \d+s\)\ndone\n$/);
+  });
+
   it('cut off by a time limit, prints what finished, what was still running and its output so far', () => {
     const r = run(['stuck=echo stuck-started; sleep 60; echo never', 'quick=echo quick-done'], ['timeout', '3']);
     expect(r.status).toBe(124);

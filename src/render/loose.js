@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createPhysics } from './physics.js';
+import { createParts, LENS_CLEAR } from './parts.js';
 import { mat } from './materials.js';
 import { roundedBox } from './prims.js';
 import { draw, shuffled } from './rand.js';
@@ -17,7 +18,8 @@ const TOP = 2.2;                 // nothing above this is collided with
 const LIE_S = 30, FADE_S = 0.8;  // how long a piece lies about, and its shrink at the end
 const MAP_CELL = 0.1;
 const WALL_H = 3, WALL_T = 0.4;
-const LIP = 0.35;                // how far the floor slab goes on past the room (office.js)
+const UNDER_LIT = 3;             // how much brighter than its top the underside of a sheet is painted
+const LIP = 0.35;              // how far the floor slab goes on past the room (office.js)
 // What jumps when a new office lands: from how many desks, how many sheets each, and how fast (m/s).
 const THUMP = { desks: 12, sheets: 5, paper: 13, folder: 7.5, heavy: 4.6, out: 1.6, paperOut: 9 };
 const DESK_Y = [0.4, 0.95], DESK_M2 = 0.15;   // the heights a desktop can be, and its least area
@@ -35,6 +37,21 @@ function glassShard() {
   return new THREE.ExtrudeGeometry(s, { depth: 0.016, bevelEnabled: false }).translate(0, 0, -0.008).rotateX(-Math.PI / 2);
 }
 
+// A sheet of paper. Light comes through it, so its underside is never dark: that face has a brighter
+// material of its own (`under`), and a `thin` piece is drawn the way up that keeps this face lowest.
+function paperSheet() {
+  const g = new THREE.BoxGeometry(0.24, 0.004, 0.34), ix = [...g.index.array], down = ix.splice(18, 6);
+  g.setIndex([...ix, ...down]);
+  g.clearGroups();
+  g.addGroup(0, 30, 0); g.addGroup(30, 6, 1);
+  return g;
+}
+let paperUnder = null;
+function paperMaterials() {
+  if (!paperUnder) { paperUnder = mat('paper_loose').clone(); paperUnder.color.multiplyScalar(UNDER_LIT); }
+  return [mat('paper_loose'), paperUnder];
+}
+
 // Pieces are drawn larger than life, so they read from the usual height of the camera.
 // Each kind is one instanced draw. max: how many lie about at once, the oldest going first.
 const KINDS = {
@@ -42,8 +59,10 @@ const KINDS = {
   pen: { max: 24, half: [0.014, 0.014, 0.11], mass: 0.05, bounce: 0.45, friction: 0.35, make: () => new THREE.CylinderGeometry(0.014, 0.014, 0.22, 6).rotateX(Math.PI / 2), mat: 'marker_orange' },
   folder: { max: 24, half: [0.14, 0.008, 0.19], mass: 0.1, bounce: 0.1, friction: 0.6, drag: 1.4, make: () => roundedBox(0.28, 0.016, 0.38, 0.006), mat: 'fabric_mustard' },
   binder: { max: 24, half: [0.14, 0.02, 0.18], mass: 0.3, bounce: 0.15, friction: 0.6, drag: 0.4, make: () => roundedBox(0.28, 0.04, 0.36, 0.012), mat: 'fabric_teal' },
-  sheet: { max: 64, half: [0.12, 0.002, 0.17], mass: 0.02, bounce: 0.05, friction: 0.6, drag: 4.5, make: () => new THREE.BoxGeometry(0.24, 0.004, 0.34), mat: 'paper_loose' },
+  sheet: { max: 64, half: [0.12, 0.002, 0.17], mass: 0.02, bounce: 0.05, friction: 0.6, drag: 4.5, make: paperSheet, thin: true, materials: paperMaterials },
   shard: { max: 32, half: [0.1, 0.014, 0.07], mass: 0.12, bounce: 0.35, make: () => roundedBox(0.2, 0.028, 0.14, 0.01), mat: 'plastic_charcoal' },
+  casing: { max: 24, half: [0.09, 0.016, 0.06], mass: 0.12, bounce: 0.35, make: () => roundedBox(0.18, 0.032, 0.12, 0.01), mat: 'pot_cream' },
+  trim: { max: 24, half: [0.075, 0.018, 0.045], mass: 0.12, bounce: 0.35, make: () => roundedBox(0.15, 0.036, 0.09, 0.012), mat: 'metal_soft' },
   chunk: { max: 24, half: [0.095, 0.055, 0.075], mass: 0.3, bounce: 0.25, make: () => roundedBox(0.19, 0.11, 0.15, 0.018), mat: 'glass_frame' },
   glint: { max: 24, half: [0.08, 0.008, 0.055], mass: 0.05, bounce: 0.3, make: glassShard, mat: '#c4ecff' },
   key: { max: 32, half: [0.03, 0.02, 0.03], mass: 0.03, bounce: 0.5, make: () => roundedBox(0.06, 0.04, 0.06, 0.01), mat: 'marker_orange' },
@@ -103,7 +122,7 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
   const group = new THREE.Group();
   group.name = 'loose';
   parent.add(group);
-  const world = createPhysics(), live = [], meshes = new Map(), m4 = new THREE.Matrix4(), size = new THREE.Vector3();
+  const world = createPhysics(), live = [], wholes = [], meshes = new Map(), m4 = new THREE.Matrix4(), size = new THREE.Vector3();
   const shapes = new Map();        // item, level and turn -> its boxes about its own origin
   let map = null, solid = [], seen = null, rev = -1, moved = false, hit = null;
 
@@ -173,8 +192,8 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
   function meshOf(kind) {
     let m = meshes.get(kind);
     if (!m) {
-      m = new THREE.InstancedMesh(KINDS[kind].make(), mat(KINDS[kind].mat), KINDS[kind].max);
-      m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.userData.noAO = true; m.count = 0;
+      m = new THREE.InstancedMesh(KINDS[kind].make(), KINDS[kind].materials?.() ?? mat(KINDS[kind].mat), KINDS[kind].max);
+      m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.count = 0;
       group.add(m);
       meshes.set(kind, m);
     }
@@ -202,10 +221,52 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
     return true;
   }
 
-  // Bits thrown out of a point in every direction, and along `dir` as well.
-  function burst(at, { kinds = ['shard'], n = 6, dir = [0, 0, 0], power = 1.6, up = 1.8 } = {}) {
+  // Takes a standing model apart (parts.js): meshes and boxes by part name, the meshes right under root.
+  // Parts that end up where near(x, z) is false go the way of any other piece after a while, though not
+  // while busy(). Then rested(places) hears where the others lie, and nothing is moved any more. A switch
+  // to Low can bring that on at any time: places is null when it catches parts still moving. Null where
+  // things are not thrown about.
+  function takeApart({ root, spec, boxes, meshes: shown, near = () => true, busy = () => false, rested = null }) {
+    if (!ready()) return null;
+    const parts = createParts({ root, spec, boxes, world, rnd });
+    wholes.push({ parts, root, shown, near, busy, rested, age: 0 });
+    return parts;
+  }
+  const _c = new THREE.Vector3();
+  const topOf = (o) => { while (o.parent) o = o.parent; return o; };
+  const stays = (w, p) => { w.parts.where(p, _c); return p.state === 'on' || w.near(_c.x, _c.z); };
+  function finish(w) {
+    const places = w.parts.update() ? null : {};
+    if (places) for (const p of w.parts.parts.values()) if (stays(w, p)) places[p.name] = p.matrix.clone();
+    w.parts.dispose();
+    wholes.splice(wholes.indexOf(w), 1);
+    // The model, or what it became part of, may have gone from the office meanwhile.
+    if (topOf(w.root) === topOf(parent)) w.rested?.(places);
+  }
+  function movePieces(w, dt) {
+    if (topOf(w.root) !== topOf(parent)) { finish(w); return; }
+    w.age = w.busy() ? Math.min(w.age + dt, LIE_S) : w.age + dt;
+    const size = Math.min(1, Math.max(0.001, 1 - (w.age - LIE_S) / FADE_S)), moving = w.parts.update(dt);
+    if (!moving && w.still && size === 1) return;
+    w.still = !moving;
+    for (const p of w.parts.parts.values()) {
+      const m = w.shown[p.name];
+      p.matrix.decompose(m.position, m.quaternion, m.scale);
+      // A far one shrinks where it lies.
+      if (size < 1 && !stays(w, p)) {
+        m.scale.multiplyScalar(size);
+        m.position.add(p.box.getCenter(_c).multiplyScalar(1 - size).applyQuaternion(m.quaternion));
+      }
+    }
+    if (w.age > LIE_S + FADE_S && !moving) finish(w);
+  }
+
+  // Bits thrown out of a point in every direction, and along `dir` as well. lens: where a camera close
+  // by stands, [x, y, z]; none is thrown its way.
+  function burst(at, { kinds = ['shard'], n = 6, dir = [0, 0, 0], power = 1.6, up = 1.8, lens = null } = {}) {
+    const to = lens ? Math.atan2(lens[2] - at[2], lens[0] - at[0]) : 0, off = lens ? LENS_CLEAR : 0;
     for (let i = 0; i < n; i++) {
-      const a = rnd() * Math.PI * 2, s = power * (0.4 + rnd() * 0.8);
+      const a = to + off + rnd() * (Math.PI - off) * 2, s = power * (0.4 + rnd() * 0.8);
       toss(kinds[i % kinds.length], [at[0] + Math.cos(a) * 0.1, at[1] + rnd() * 0.1, at[2] + Math.sin(a) * 0.1], { vel: [dir[0] + Math.cos(a) * s, up * (0.6 + rnd() * 0.7), dir[2] + Math.sin(a) * s] });
     }
   }
@@ -223,11 +284,13 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
     });
   }
 
+  const turned = new THREE.Quaternion(), HALF_TURN = new THREE.Quaternion(1, 0, 0, 0);
   function paint() {
     const n = new Map();
     for (const p of live) {
       const m = meshOf(p.kind), i = n.get(p.kind) ?? 0, k = Math.min(1, Math.max(0.001, 1 - (p.body.age - LIE_S) / FADE_S));
-      m.setMatrixAt(i, m4.compose(p.object.position, p.object.quaternion, size.setScalar(k)));
+      const q = p.object.quaternion, over = KINDS[p.kind].thin && q.x * q.x + q.z * q.z > 0.5;
+      m.setMatrixAt(i, m4.compose(p.object.position, over ? turned.copy(q).multiply(HALF_TURN) : q, size.setScalar(k)));
       n.set(p.kind, i + 1);
     }
     for (const [kind, m] of meshes) { m.count = n.get(kind) ?? 0; m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
@@ -237,12 +300,13 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
     const cur = getOffice()?.current;
     if (cur && !low()) warm(getOffice());
     if (cur?.dropFrom && cur.landed && cur !== hit) { hit = cur; thump(); }
-    if (!live.length && !moved) { if (cur && !low()) prime(); return; }
+    if (!live.length && !wholes.length && !moved) { if (cur && !low()) prime(); return; }
     // Another office, or a switch to Low: nothing that was lying about comes along.
-    if (!cur || low() || cur !== seen) while (live.length) drop(live[0]);
-    else if (live.length && dt > 0) {
+    if (!cur || low() || cur !== seen) clear();
+    else if ((live.length || wholes.length) && dt > 0) {
       ready();
       world.update(dt);
+      for (const w of [...wholes]) movePieces(w, dt);
       for (const p of [...live]) if (p.body.age > LIE_S + FADE_S) drop(p);
       moved ||= world.stats.awake > 0 || live.some((p) => p.body.age > LIE_S);
     }
@@ -251,10 +315,13 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
   }
 
   // Sweeps up everything lying about.
-  function clear() { while (live.length) drop(live[0]); }
+  function clear() {
+    while (live.length) drop(live[0]);
+    while (wholes.length) finish(wholes[0]);
+  }
 
   return {
-    ready, toss, shove, burst, update, clear, heightAt, world, live, group,
+    ready, toss, shove, burst, takeApart, update, clear, heightAt, world, live, group,
     get solid() { return solid; },
     get rev() { return rev; },       // goes up when the furniture that was measured changes
     // The office things can lie in now: it changes with a move, and there is none on Low.

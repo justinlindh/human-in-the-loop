@@ -9,6 +9,8 @@ import { assignmentText, projectLabel } from './panels/common.js';
 import { STRAIN_WARN, strainOf } from './v2content.js';
 import { customerChange, productCauses, CAUSE_JOBS } from '../sim/causes.js';
 import { brokenTime } from '../sim/products.js';
+import { runwayAfterHire } from '../sim/hire-runway.js';
+import { runwayLine } from './hireRunway.js';
 
 const lowerFirst = (t) => t[0].toLowerCase() + t.slice(1);
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
@@ -103,6 +105,16 @@ function fixButton(ctx, p, cause) {
 
 export function createProductPage(ctx) {
   let page = null;
+  // The page is a box over the drawer, so it goes before a panel it leads to opens.
+  const leave = (id, arg) => { page?.close(); ctx.open(id, arg); };
+
+  // With nobody to send, the way on is to hire, and the page says what that would leave in the bank.
+  function nobody(s, job) {
+    const line = runwayLine({ job });
+    line.update(s);
+    return [h('p', { text: 'Nobody here can take this on.' }), line.el,
+      h('button.btn', { type: 'button', text: 'See who you can hire', onclick: () => leave('staff', { tab: 'hire', job }) })];
+  }
 
   function helpers(s, cause, redraw) {
     const job = CAUSE_JOBS[cause.key];
@@ -114,7 +126,7 @@ export function createProductPage(ctx) {
         portrait(p, 40),
         h('div.nx-who', null, h('b', { text: p.name }), h('span', { text: `${roleName(p.role)}, ${helperCost(s, x)}` })),
         h('button.btn.go', { type: 'button', text: 'Send',onclick: () => { if (ctx.act({ type: 'assign', staffId: p.id, assignment: { type: job, targetId: null } }).ok) redraw(); } })))
-        : [h('p', { text: 'Nobody here can take this on.' }), h('button.btn', { type: 'button', text: 'See who you can hire', onclick: () => ctx.open('staff', { tab: 'hire' }) })]));
+        : nobody(s, job)));
   }
 
   // `chosen` holds the causes whose helpers the player has asked for while the product is out.
@@ -134,7 +146,7 @@ export function createProductPage(ctx) {
         h('div.nx-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
           c.cost ? h('span.nx-cost', { text: costWords(c.cost) }) : null,
           !o && c.fix === 'staff' && c.helpers.length ? h('span.nx-above', { text: 'The people above can help' }) : null),
-        o && staffed.includes(c) ? choose(c) : fixButton(ctx, p, c)),
+        o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave }, p, c)),
       o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null])
         : [h('p', { text: 'Nothing is costing it customers right now.' })]),
       rest.filter((c) => c.cost).length > 1 ? h('p.nx-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;
@@ -145,7 +157,7 @@ export function createProductPage(ctx) {
             h(`span.nx-trend${net < 0 ? '.nx-losing' : ''}`, { text: trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
         ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
-      h('button.btn.nx-pmore',{ type: 'button', text: 'More about this product', onclick: () => ctx.open('reports', { productId: p.id }) }),
+      h('button.btn.nx-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),
     ];
   }
 
@@ -154,6 +166,7 @@ export function createProductPage(ctx) {
     if (!p || p.killed) return page.close();
     const causes = productCauses(s, p.id);
     const sig = JSON.stringify([causes, s.outage, customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x))),
+      causes.map((c) => (c.fix === 'staff' && !c.helpers.length ? runwayAfterHire(s, { job: CAUSE_JOBS[c.key] }) : null)),
       // What each responder's row says moves with their job, which the outage itself does not record.
       (s.outage?.responderIds ?? []).map((id) => { const q = s.staff.find((x) => x.id === id); return q ? `${q.mood}${held(s, q)}` : ''; })]);
     if (!force && sig === page.sig) return;
