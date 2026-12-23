@@ -35,6 +35,20 @@ it.each([['preinternet', 'The Long Career, complete'], ['dotcom', 'A career wort
   expect(layer.querySelector('h1').textContent).toBe(title);
 });
 
+it('starts Reports at the card of the product it was opened for', () => {
+  vi.useFakeTimers();
+  const state = createGame({ seed: 1 });
+  state.products = [1, 2].map((id) => ({ id, name: `P${id}`, version: 2, score: 7, reviews: [], customers: 0, mrr: 0, novelty: 5, hype: 0, health: 100, killed: false, category: 'email', angle: 'boxed' }));
+  const seen = [];
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function scrolled() { seen.push(this.dataset.product); });
+  const reports = reportsPanel({ getState: () => state }, { productId: 2 });
+  document.body.append(reports.el);
+  vi.advanceTimersByTime(100);
+  expect(seen).toEqual(['2']);
+  reports.destroy();
+  scroll.mockRestore();
+});
+
 it('names a takeover and its score factor in Reports and on the ending', () => {
   vi.useFakeTimers();
   const state = createGame({ seed: 1, startEra: 'agents', startMode: 'takeover' });
