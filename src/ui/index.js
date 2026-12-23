@@ -178,7 +178,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.openAdvisors = () => advisors.open();
   const officePrompt = createOfficePrompt();
   ui.extraNeeds = (s) => officePrompt.rows(s);
-  ui.leftNeeds = createLeftNeeds();
+  ui.leftNeeds = createLeftNeeds({ act: (a) => act(a, { quiet: true }), live: getState });
   ui.currentMenu = () => menu.current;
   ui.pickPeople = createPickPeople(ctx);
   ctx.leftNeeds = ui.leftNeeds;

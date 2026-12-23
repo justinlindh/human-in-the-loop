@@ -1,50 +1,27 @@
-// What the player left on "things need you", kept per saved company: each key with the week it was left.
-import { companyKey } from './saveKey.js';
+// What the player left on "things need you". The save keeps it (state.needsLeft); this decides when a left row
+// is owed to them again. A key that comes back is returned once its problem is over.
 import { comesBack, standing, IDLE_LEFT_WEEKS } from './needs.js';
 
-const storeKey = (company) => `hitl.needs.left.${company}`;
-
-export function createLeftNeeds() {
-  let company = null;
-  let state = null;
-  let map = new Map();
-
-  const load = (key) => { try { return new Map(Object.entries(JSON.parse(localStorage.getItem(storeKey(key)) ?? '{}'))); } catch { return new Map(); } };
-  const save = () => {
-    if (!company) return;
-    try { localStorage.setItem(storeKey(company), JSON.stringify(Object.fromEntries(map))); } catch { /* private mode or blocked storage */ }
-  };
-  // A company not saved yet has no key, so what it left is held here until the first save gives it one.
-  function sync(s) {
-    const key = companyKey(s);
-    if (s === state && key === company) return;
-    const carried = s === state ? map : new Map();
-    state = s;
-    company = key;
-    map = new Map([...(key ? load(key) : []), ...carried]);
-    if (carried.size) save();
-  }
-
+// act dispatches to the game in progress; live() is that game, the only one anything is written to.
+export function createLeftNeeds({ act, live }) {
   return {
-    // The test needList takes. Forgets what has been solved since it was left.
+    // The test needList takes: whether this problem, at this level, is still left.
     for(s) {
-      sync(s);
-      if (map.size) {
+      const kept = s.needsLeft ?? {};
+      const over = new Set();
+      if (Object.keys(kept).length) {
         const there = standing(s);
-        let forgot = false;
-        for (const [key, week] of map) {
-          if ((comesBack(key) && !there.has(key)) || (key.startsWith('idle:') && s.week - week >= IDLE_LEFT_WEEKS) || week > s.week) { map.delete(key); forgot = true; }
+        for (const [key, { week }] of Object.entries(kept)) {
+          if ((comesBack(key) && !there.has(key)) || (key.startsWith('idle:') && s.week - week >= IDLE_LEFT_WEEKS)) over.add(key);
         }
-        if (forgot) save();
+        if (s === live()) for (const key of over) act({ type: 'returnNeed', key });
       }
-      return (key) => map.has(key);
+      return (key, level = 0) => !over.has(key) && !!kept[key] && kept[key].level >= level;
     },
-    leave(s, keys) {
-      sync(s);
-      for (const k of keys) map.set(k, s.week);
-      save();
+    leave(keys, level = 0) {
+      for (const key of keys) act({ type: 'leaveNeed', key, level });
     },
     // Changes whenever what is left changes.
-    signature: () => [...map.keys()].join(),
+    signature: (s) => Object.keys(s.needsLeft ?? {}).join(),
   };
 }

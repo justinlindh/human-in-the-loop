@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
+import { dispatch } from '../sim/index.js';
 import { game, addProduct } from '../../tests/sim/helpers.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { needRows, numberOn } from './next/model.js';
@@ -41,23 +42,23 @@ const KINDS = {
 };
 // The yellow rows, with what was left taken out.
 const asks = (s, left) => needRows(s, [], left.for(s)).filter((r) => r.tone !== 'danger');
-const leaveAll = (s, left) => { for (const r of asks(s, left)) left.leave(s, r.leave); };
-
-beforeEach(() => localStorage.clear());
+const leaveAll = (s, left) => { for (const r of asks(s, left)) left.leave(r.leave, r.level); };
+// The store over one game in progress, writing through the sim's own actions.
+const storeFor = (s) => createLeftNeeds({ act: (a) => dispatch(s, a), live: () => s });
 
 describe('leaving a row', () => {
   for (const [name, kind] of Object.entries(KINDS)) {
     it(`${name}: stays away after loading and much later, and returns once it was solved and starts again`, () => {
       const s = company();
       kind.break(s);
-      const left = createLeftNeeds();
+      const left = storeFor(s);
       expect(asks(s, left).length).toBeGreaterThan(0);
       leaveAll(s, left);
       expect(asks(s, left)).toEqual([]);
 
-      // Loaded again, with fresh objects, and played on.
-      const loaded = createLeftNeeds();
-      const later = structuredClone(s);
+      // Saved, loaded again and played on.
+      const later = JSON.parse(JSON.stringify(s));
+      const loaded = storeFor(later);
       later.week += name === 'an idle person' ? IDLE_LEFT_WEEKS - 1 : 100;
       expect(asks(later, loaded)).toEqual([]);
 
@@ -72,7 +73,7 @@ describe('leaving a row', () => {
   it('brings an idle person back after a year', () => {
     const s = company();
     KINDS['an idle person'].break(s);
-    const left = createLeftNeeds();
+    const left = storeFor(s);
     leaveAll(s, left);
     s.week += IDLE_LEFT_WEEKS;
     expect(asks(s, left).map((r) => r.key)).toEqual(['idle']);
@@ -81,7 +82,7 @@ describe('leaving a row', () => {
   it('brings a move back once, when its date has passed', () => {
     const s = company();
     addProduct(s, { health: 90, mrr: 4000, migrationDueWeek: s.week + 4 });
-    const left = createLeftNeeds();
+    const left = storeFor(s);
     leaveAll(s, left);
     s.week += 5;
     expect(asks(s, left).map((r) => r.title)).toEqual([expect.stringMatching(/missed its move/)]);
@@ -90,15 +91,15 @@ describe('leaving a row', () => {
     expect(asks(s, left)).toEqual([]);
   });
 
-  it('keeps one company\'s rows apart from another in the same slot', () => {
-    const a = company();
-    KINDS['an idle person'].break(a);
-    const left = createLeftNeeds();
-    leaveAll(a, left);
-    const b = company();
-    b.seed = a.seed + 1;
-    KINDS['an idle person'].break(b);
-    expect(asks(b, left).map((r) => r.key)).toContain('idle');
+  it('writes nothing to a save that is only being looked at', () => {
+    const s = company();
+    KINDS['an idle person'].break(s);
+    leaveAll(s, storeFor(s));
+    const card = JSON.parse(JSON.stringify(s));
+    KINDS['an idle person'].solve(card);
+    const sent = [];
+    createLeftNeeds({ act: (a) => sent.push(a), live: () => s }).for(card);
+    expect(sent).toEqual([]);
   });
 });
 

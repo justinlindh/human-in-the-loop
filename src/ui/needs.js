@@ -143,10 +143,11 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
     // A failing product's row already sends the player to plan its move.
     if (weak.length === 1 && weak[0].p === p && weak[0].cause === 'move') continue;
     const n = p.migrationDueWeek - s.week;
-    const key = n < 0 ? `mig:${p.id}:late` : `mig:${p.id}`;
-    if (left(key)) continue;
+    // Leaving it before the date doesn't cover missing it.
+    const level = n < 0 ? 1 : 0;
+    if (left(`mig:${p.id}`, level)) continue;
     out.push({
-      key: `mig:${p.id}`, icon: 'migrate', verb: 'Plan the move', go: ['models'], leave: [key],
+      key: `mig:${p.id}`, icon: 'migrate', verb: 'Plan the move', go: ['models'], leave: [`mig:${p.id}`], level,
       text: n < 0 ? `${p.name} missed its move to a new AI model` : `${p.name} has to move to a new AI model`,
       note: n < 0 ? 'It breaks more every week until it moves.' : `${n ? `You have ${weeks(n)}` : 'This is the last week'}. After that it breaks more every week.`,
     });
@@ -201,7 +202,7 @@ export function standing(s) {
   if (sig.noMaintenance || upkeepShort(s)) keys.add('upkeep');
   for (const p of live(s)) {
     if (p.health < B.needsYou.health + SOLVED_MARGIN) keys.add(`weak:${p.id}`);
-    if (p.migrationDueWeek != null) keys.add(`mig:${p.id}`).add(`mig:${p.id}:late`);
+    if (p.migrationDueWeek != null) keys.add(`mig:${p.id}`);
   }
   for (const j of s.projects) if (stalledProject(s, j)) keys.add(`proj:${j.id}`);
   for (const p of s.staff) if (p.mood !== 'away' && strainOf(p) >= B.strainRecoveredBelow) keys.add(`strain:${p.id}`);

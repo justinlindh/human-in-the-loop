@@ -174,7 +174,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         h('div.nx-acts', null,
           h('button.nx-btn.nx-turn', { type: 'button', text: r.verb, onclick: () => go(r.go) }),
           r.quick ? h('button.nx-btn', { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null,
-          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(s, r.leave); needsSig = ''; slowAt = -Infinity; } }) : null)));
+          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); needsSig = ''; slowAt = -Infinity; } }) : null)));
   }
 
   function renderNeeds(s, rows, folded) {
@@ -308,7 +308,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const absent = !!s.unlocks && s.unlocks.models == null;
       if (items.models.hidden !== absent) items.models.hidden = absent;
     }
-    const osig = [running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(), s.week].join('|');
+    const osig = [running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);

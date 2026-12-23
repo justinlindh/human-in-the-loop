@@ -37,7 +37,7 @@ export const chatCarriesAward = (e) => !e.text.startsWith('Worst Outage:');
 export function needRows(s, extra = [], left = () => false) {
   return needList(s, { extra, left, full: true }).map((n) => ({
     key: n.key, tone: n.urgent ? 'danger' : 'ask', icon: n.icon, title: n.text, note: n.note ?? '',
-    verb: n.verb ?? 'Look', go: n.go, quick: n.quick, person: n.person ?? null, leave: n.leave ?? [n.key],
+    verb: n.verb ?? 'Look', go: n.go, quick: n.quick, person: n.person ?? null, leave: n.leave ?? [n.key], level: n.level ?? 0,
   }));
 }
 
