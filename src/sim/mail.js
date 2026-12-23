@@ -10,6 +10,7 @@ import { firstAskMissed, noteFirstAskSeen } from './first-asks.js';
 import { grantBlocker } from './props.js';
 import { askQueueOn, queueTemplateLetter } from './asks.js';
 import { expiresByWeek, unseen } from './prompts.js';
+import { noteDecision, NO_ANSWER } from './office-log.js';
 import { AMBIENT, MAIL_TEMPLATES, EVENT_MAIL, REPLY_ALL, typoName } from '../data/mail.js';
 import { EVENTS } from '../data/events.js';
 import { MODELS } from '../data/models.js';
@@ -218,7 +219,8 @@ export function openEventMail(outer, ev, subjectId) {
   if (ev.marks) state.flags[ev.marks] = state.week;
 }
 
-function resolveEvent(ctx, mail, choice) {
+// left: the player saw the letter and never answered it, so what happens goes in the office's log.
+function resolveEvent(ctx, mail, choice, left) {
   const { state } = ctx;
   const ev = EVENTS[mail.kind];
   const mc = state.flags.mailCtx?.[mail.id] ?? { subjectId: null, vars: null };
@@ -229,7 +231,10 @@ function resolveEvent(ctx, mail, choice) {
     const c = ev.choices[index];
     if (choice !== null) replyText = fill2(c.label);
     if (choice !== null || !eventChoiceBlocker(state, c, mc.subjectId)) {
+      const noted = left ? noteDecision(state, { how: 'unanswered', eventId: ev.id, subjectId: mc.subjectId, title: mail.subject,
+        choice: mail.options[index].label, on: [[c.effects, mc.subjectId]], source: ev.id, vars: mc.vars }) : null;
       applyEffects(ctx, c.effects, mc.subjectId, ev.id, mc.vars);
+      noted?.();
       // The outcome arrives as the sender's follow-up in the thread, the way a popup toasts it.
       if (c.outcome) {
         addMail(ctx, { kind: `${ev.id}_outcome`, category: mail.category, from: mail.from, subject: `Re: ${mail.subject}`,
@@ -257,11 +262,18 @@ export function mailChoices(state, mail) {
   return EVENTS[mail.kind].choices.map((c) => one(c.effects, mc.subjectId, mail.kind, mc.vars ?? null));
 }
 
-function resolveTemplate(ctx, mail, choice) {
+function resolveTemplate(ctx, mail, choice, left) {
   const { state } = ctx;
   const t = TEMPLATES[mail.kind];
   const mc = state.flags.mailCtx?.[mail.id] ?? { kind: mail.kind };
-  if (choice === null) { applyEffects(ctx, t.ignored.effects, aboutId(t, mc), `mail:${t.id}`); return null; }
+  if (choice === null) {
+    const about = aboutId(t, mc);
+    const source = `mail:${t.id}`;
+    const noted = left ? noteDecision(state, { how: 'unanswered', subjectId: about, title: mail.subject, choice: NO_ANSWER, on: [[t.ignored.effects, about]], source }) : null;
+    applyEffects(ctx, t.ignored.effects, about, source);
+    noted?.();
+    return null;
+  }
   const o = t.options[choice];
   applyEffects(ctx, o.effects, aboutId(t, mc), `mail:${t.id}`);
   const person = state.staff.find((p) => p.id === mc.staffId);
@@ -269,13 +281,15 @@ function resolveTemplate(ctx, mail, choice) {
   return fill(state, o.reply, mc) ?? o.reply;
 }
 
-// A letter the player never saw closes with no effect and no follow-up.
-function resolve(ctx, mail, choice) {
+// A letter the player never saw closes with no effect and no follow-up. archiving: the player put it away, so
+// what follows was their choice.
+function resolve(ctx, mail, choice, { archiving = false } = {}) {
   const { state } = ctx;
   if (choice === null && unseen(mail)) firstAskMissed(state, mail.kind, state.flags.mailCtx?.[mail.id]?.subjectId);
   else noteFirstAskSeen(state, mail.kind);
+  const left = choice === null && !archiving;
   const replyText = choice === null && unseen(mail) ? null : mail.kind === REPLY_ALL_KIND ? resolveReplyAll(ctx, mail, choice)
-    : TEMPLATES[mail.kind] ? resolveTemplate(ctx, mail, choice) : resolveEvent(ctx, mail, choice);
+    : TEMPLATES[mail.kind] ? resolveTemplate(ctx, mail, choice, left) : resolveEvent(ctx, mail, choice, left);
   mail.resolved = { choice, week: state.week, replyText };
   delete state.flags.mailCtx?.[mail.id];
   ctx.emit({ type: 'mailResolved', mailId: mail.id, choice });
@@ -422,7 +436,7 @@ registerAction('archiveMail', (outer, { mailId }) => {
   if (!mail) return { ok: false, reason: 'No such mail' };
   // Archiving is the player's own choice, read or not, so the letter counts as seen.
   mail.shownWeek ??= outer.state.week;
-  if (openChoice(mail)) resolve(side(outer, 3000 + Number(mail.id.slice(1)) * 7), mail, null);
+  if (openChoice(mail)) resolve(side(outer, 3000 + Number(mail.id.slice(1)) * 7), mail, null, { archiving: true });
   mail.archived = true;
   return { ok: true };
 });

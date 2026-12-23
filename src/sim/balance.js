@@ -198,6 +198,8 @@ export const B = {
   },
   // How many left rows of the "things need you" list a save keeps, and the longest key one may have.
   needsLeft: { max: 100, keyLength: 80 },
+  // How many of the office's own decisions a save keeps, newest ones (office-log.js).
+  officeLog: { kept: 40 },
   // The latest week the Office and Company menus arrive, and the team size that brings Office before that (menus.js).
   menus: { office: { staff: 3, afterWeek: 26 }, company: { afterWeek: 13 } },
   // The longest key a one-time tip may have.
@@ -257,6 +259,10 @@ export const B = {
   remoteKnowledgeMult: 0.8, remoteNoveltyMult: 0.7, remoteFixPenalty: 0.3,
   rivalFromWeek: 104, rivalStartStrength: 20, rivalGrowth: 0.3, rivalStallChance: 0.004, rivalFateAfterWeeks: 30,
   rivalStrengthScale: 3, rivalMergeCustomers: 0.25, petMeaningRecovery: 0.04, petMaxCount: 2,
+  // When the rival makes news by taking customers: the least share of them and the fewest people, how many weeks
+  // apart, how much more it must take than last time, and how often in a game. closing: the fewest customers its
+  // closing sets free that are worth a mention.
+  rivalNews: { share: 0.1, people: 100, weeks: 52, more: 0.05, max: 3, closing: 20 },
   strainTiredBelow: 35, strainFromTired: 3, strainUnderstaffed: 2, strainPerCrunch: 25, strainOnCall: 3, strainOnCallWeeks: 8, strainSlack: 1, strainSlackMax: 3,
   strainRecoverWorking: 1.5, strainRestedAbove: 60, strainRecoverRest: 5, strainRecoverAway: 20, noCrunchStrainMult: 0.5, noCrunchOutput: -0.03,
   crunchOutput: 0.15, crunchStrain: 1.5, crunchMeaningDrain: 0.3,
