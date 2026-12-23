@@ -1746,7 +1746,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         if (k >= 1 && (r.temp.anim === 'walk' || r.temp.anim === 'shoulderwalk')) setAnim(r, i < 2 ? 'carryhold' : 'shoulder');
       });
       pm.obj.position.y = Math.min(1, Math.max(0, pm.t - (pm.liftEnd - LIFT_STEP_S)) / 0.5) * gripY(pm);
-      if (pm.t >= pm.liftEnd + 0.2) {
+      if (pm.t >= pm.liftEnd + 0.4) {
         pm.phase = 'carry'; pm.t = 0;
         pm.speed = Math.min(CARRY_SPEED[1], Math.max(CARRY_SPEED[0], pm.len / CUE.down));
         pm.people.forEach((r, i) => { r.temp.stage.beat = 'carry'; setAnim(r, i < 2 ? 'carry' : 'shoulder'); });
@@ -1803,7 +1803,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       }
       // Both carriers turn to watch it get what it deserves.
       [a, b].forEach((r) => { r.yaw = angleTo(r, c); });
-      if (k >= 1 && pm.t >= WATCH_S && t >= CUE.wind) { pm.phase = 'smash'; pm.t = 0; readyToSmash(pm); if (bat) bat.temp.stage.beat = 'smash'; }
+      if (k >= 1 && pm.t >= WATCH_S && t >= CUE.wind) { pm.phase = 'smash'; pm.t = 0; readyToSmash(pm); if (bat) Object.assign(bat.temp.stage, { beat: 'smash', target: pm.pieces.meshes.shell }); }
       return;
     }
     if (pm.phase === 'smash') {

@@ -1376,8 +1376,8 @@ function printerWrecked() {
   const bat = new THREE.Group();
   bat.add(mesh(roundedCylinder(0.03, 0.05, 0.8, 0.02, 10), mat('wood_light'), 0, 0, 0));
   // Dropped flat on the floor beside it.
-  bat.rotation.set(0, 0.12, Math.PI / 2);
-  bat.position.set(0.12, 0.05, 0.66);
+  bat.rotation.set(0, 0.5, Math.PI / 2);
+  bat.position.set(0.6, 0.05, 0.24);
   g.add(g.userData.bat = bat);
   return g;
 }

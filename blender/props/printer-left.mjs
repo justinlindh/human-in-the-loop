@@ -26,7 +26,7 @@ const { createPhysics } = await at('src/render/physics.js');
 const { createParts } = await at('src/render/parts.js');
 const { printerInParts, strikePrinter } = await at('src/render/printer.js');
 
-let seed = 1261;      // a smash that keeps every part near, so the wreck takes little floor
+let seed = 1838;     // a smash that keeps every part near, so the wreck takes little floor
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const world = createPhysics(), root = new THREE.Group(), { boxes, spec } = printerInParts({ screen: null });
 root.scale.setScalar(SCALE);
