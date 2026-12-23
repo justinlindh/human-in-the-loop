@@ -31,6 +31,8 @@
 //              are uncovered, and nothing on the card is cut off (a default run adds iphone-se-land)
 //   saves      the title and Save files with six companies: no key loses an edge, lip or focus ring to
 //              the list around it (a default run adds iphone-se-land)
+//   stillcards launch results, a new era and ten years, in both interfaces: no button on the card moves in
+//              the second after it can first be pressed (a default run adds desktop)
 //   score      the end-of-run screen with six ending lines: its buttons stay whole, "More below" shows
 //              while the card has more under it, and the last line clears the buttons (a default run adds
 //              iphone-se-land)
@@ -113,7 +115,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -435,6 +437,66 @@ const outOfReach = (page, sel) => page.evaluate((selector) => {
 }, sel);
 
 const CHECKS = {
+  // The cards that come up on their own (launch results, a new era, ten years), in both interfaces: from
+  // the frame a button can first be pressed to a second later, it stays where it is.
+  async stillcards({ page, shot }) {
+    const fails = [];
+    for (const ui of ['', 'next']) {
+      // The new interface tells the two milestones in its news list, so only the launch is a card there.
+      for (const kind of ui ? ['launch', 'era'] : ['launch', 'era', 'ten']) {
+        const url = new URL(page.url());
+        url.searchParams.set('mock', 'floor');
+        if (ui) url.searchParams.set('ui', ui); else url.searchParams.delete('ui');
+        await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+        await waitForBoot(page, { timeout: 90000 });
+        await wait(page, 800);
+        await page.evaluate(() => document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); }));
+        const seen = await page.evaluate(async (k) => {
+          const H = window.__HITL, s = H.state;
+          const card = '.modal.launch, .announce';
+          H.setSpeed(1);
+          if (k === 'launch') {
+            const list = s.products.filter((p) => !p.killed).slice(0, 3);
+            for (const p of list) {
+              p.version = 1;
+              p.reviews = [1, 2, 3, 4].map(() => ({ outlet: 'techpress', score: 7, quote: 'A quote long enough to take two lines on a narrow screen, maybe three.' }));
+            }
+            H.emit(list.map((p) => ({ type: 'launch', productId: p.id })));
+          } else H.emit([k === 'era' ? { type: 'era', eraId: 'agents' } : { type: 'goal', goalId: 'ten_years' }]);
+          const first = new Map(), moved = new Map();
+          const began = performance.now();
+          let up = 0;
+          await new Promise((done) => {
+            const step = () => {
+              const now = performance.now();
+              for (const b of document.querySelectorAll(card)) for (const btn of b.querySelectorAll('button')) {
+                if (!btn.getClientRects().length) continue;
+                up ||= now;
+                const r = btn.getBoundingClientRect(), box = [r.x, r.y, r.width, r.height];
+                const was = first.get(btn);
+                if (!was) first.set(btn, box);
+                else {
+                  const by = Math.max(...box.map((v, i) => Math.abs(v - was[i])));
+                  if (by > 2) moved.set(btn.textContent.trim(), Math.round(Math.max(by, moved.get(btn.textContent.trim()) ?? 0)));
+                }
+              }
+              if (up ? now - up > 1000 : now - began > 8000) done(); else requestAnimationFrame(step);
+            };
+            // Sampled once per frame, so only what reaches the screen counts.
+            requestAnimationFrame(step);
+          });
+          return { buttons: first.size, moved: [...moved] };
+        }, kind);
+        const where = `${ui || "today's"} ${kind} card`;
+        // A new interface that tells an era without a card has nothing to hold still.
+        if (!seen.buttons && !(ui && kind === 'era')) fails.push(`${where}: no card came up`);
+        for (const [name, by] of seen.moved) fails.push(`${where}: "${name}" moved ${by} px`);
+        if (seen.moved.length) await shot(`stillcards-${ui || 'today'}-${kind}`);
+      }
+    }
+    return { fails };
+  },
+
   // The new interface (?ui=next) with the longest HUD: what a player taps during an outage and on a
   // question can be reached, and nothing in the top bar spills or is covered.
   async next({ page, shot }) {
@@ -1264,7 +1326,7 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-for (const c of ['fit', 'nextskip', 'nextmenu']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
+for (const c of ['fit', 'nextskip', 'nextmenu', 'stillcards']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);

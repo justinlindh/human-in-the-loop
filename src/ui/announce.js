@@ -35,7 +35,7 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     const d = date ?? dateOf(week ?? 0);
     const go = h('button.btn.go.big', { onclick: done }, decision ? 'See the decision' : 'Onward');
     // With the mark there, focus leaves a small screen's card at its top. The card without it scrolls to the button.
-    setTimeout(() => go.focus({ preventScroll: !!card.closest('.hitl.nxt') }), 0);
+    queueMicrotask(() => go.focus({ preventScroll: !!card.closest('.hitl.nxt') }));
     const card = h(`div.announce.era.${eraId}`, null,
       h('div.erahead', null,
         h('div.eraemblem', null, icon(`era.${eraId}`, { size: 72 })),
@@ -58,7 +58,8 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
   function milestoneCard({ title, text, lines = [], body = null, action, kicker = 'Milestone' }, done) {
     const ok = h('button.btn', { onclick: done }, 'Onward');
     const act = action ? h('button.btn.go', { onclick: () => { done(); action.run(); } }, action.label) : null;
-    setTimeout(() => (act ?? ok).focus(), 0);
+    // Focus before the first paint: it scrolls a small screen's card to the button, which must not move later.
+    queueMicrotask(() => (act ?? ok).focus());
     return h('div.announce.milestone', null,
       h('div.kicker', null, icon('award', { size: 14 }), ` ${kicker}`),
       h('h2', { text: title }),
@@ -70,7 +71,7 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
 
   function unlocksCard({ items }, done) {
     const ok = h('button.btn.go', { onclick: done }, 'Got it');
-    setTimeout(() => ok.focus(), 0);
+    queueMicrotask(() => ok.focus());
     return h('div.announce.unlock.multi', null,
       h('div', null, h('div.kicker', null, icon('new', { size: 14 }), ' New!'), h('h2', { text: `${items.length} new things to try` })),
       h('div.ulist', null, ...items.map((it) => {
@@ -85,7 +86,7 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     const u = unlockInfo(key);
     const open = menuId ? h('button.btn.go', { onclick: () => { done(); openMenu(menuId); } }, `Open ${menuLabel}`) : null;
     const ok = h('button.btn', { onclick: done }, 'Got it');
-    setTimeout(() => (open ?? ok).focus(), 0);
+    queueMicrotask(() => (open ?? ok).focus());
     return h('div.announce.unlock', null,
       h('div.row', { style: { gap: '0.8em', alignItems: 'center' } },
         h('div.uico', null, icon(menuId ? `menu.${menuId}` : 'new', { size: 30 })),
