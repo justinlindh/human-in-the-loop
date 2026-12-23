@@ -1011,13 +1011,24 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // A bark already under way sets the face from its own emotion.
     if (!voices.has(r)) r.char.express(name, { hold: FACE_HOLD.click });
     r.char.lookAt(rig.camera, { hold: FACE_HOLD.click });
+    turnRound(r, Math.PI / 4 + (rig.yawStep ?? 0) * Math.PI / 2, FACE_HOLD.click);
+  }
+  // The end of the run, with the camera at a founder's desk: they look round at it.
+  function faceCamera(id, at, name, hold) {
+    const r = recs.get(id);
+    if (!r) return;
+    r.char.express(name, { hold });
+    r.char.lookAt(at, { hold });
+    turnRound(r, Math.atan2(at.x - r.pos.x, at.z - r.pos.z), hold);
+  }
+  // Someone free turns toward yaw for t seconds, in their chair if they have one.
+  function turnRound(r, yaw, t) {
     if (r.temp || r.path.length || r.mode !== 'placed' || !r.goal || Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) > 0.05) return;
-    const camYaw = Math.PI / 4 + (rig.yawStep ?? 0) * Math.PI / 2;
     const seated = r.char.seated;
-    const d = Math.atan2(Math.sin(camYaw - r.goal.yaw), Math.cos(camYaw - r.goal.yaw));
-    const turnTo = seated ? r.goal.yaw + Math.max(-CLICK_SWIVEL, Math.min(CLICK_SWIVEL, d)) : camYaw;
+    const d = Math.atan2(Math.sin(yaw - r.goal.yaw), Math.cos(yaw - r.goal.yaw));
+    const turnTo = seated ? r.goal.yaw + Math.max(-CLICK_SWIVEL, Math.min(CLICK_SWIVEL, d)) : yaw;
     r.temp = {
-      anim: seated ? 'sit' : 'idle', t: FACE_HOLD.click, keepPos: true, moment: 'click',
+      anim: seated ? 'sit' : 'idle', t, keepPos: true, moment: 'click',
       stage: { beat: 'look', role: 'clicked' },
       tick: (rr, dt) => { rr.yaw = angleLerp(rr.yaw, turnTo, 1 - Math.exp(-dt * 8)); return false; },
     };
@@ -2939,6 +2950,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   return {
     // A staff member's character (character.js), for the staging probe.
     charOf(id) { return recs.get(id)?.char ?? null; },
+    faceCamera,
     // The desk staff member `id` sits at, or null.
     seatOf(id) { return recs.get(id)?.seat ?? null; },
     // Staff member `id` plays the monitor game at their desk for `seconds` (monitor-game.js).

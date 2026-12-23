@@ -325,6 +325,44 @@ export function againShot(o) {
   }
   return null;
 }
+// The end of a run: in at a founder's desk, then up over it and back until the office and the whole row
+// of buildings behind it are in the picture, where the score opens. in: beside the desk; leave: it
+// starts back; wide: it has the whole view, and drifts from there until seconds.
+export const ENDING = { in: 0.9, leave: 1.75, rise: 2.7, wide: 4.6, seconds: 14 };
+// W and D are the office's floor, yaw the overhead view's, desk what deskFrame takes, or null when no
+// founder is at one; ok(pos, target) as in againShot.
+export function endShot({ W, D, yaw, desk, ok = () => true }) {
+  const mx = sin(yaw) < 0 ? -1 : 1, mz = cos(yaw) < 0 ? -1 : 1, R = 9 + 1.5 * hypot(W, D);
+  const wide = (a, r, up) => ({ pos: [mx * sin(a) * r * cos(up), 4 + r * sin(up), mz * cos(a) * r * cos(up)], look: [0, 4, 0], fov: 40 });
+  const out = [
+    { t: ENDING.wide, ...wide(0.67, R, 0.39) },
+    { t: ENDING.seconds, ...wide(0.6, R * 1.06, 0.38) },
+  ];
+  if (desk) {
+    const { at, eye, scr, sides } = deskFrame({ ...desk, yaw });
+    // The whole of them in the open, so a neighbour's screen never cuts across the picture; failing
+    // that, their face.
+    const open = (p) => {
+      const l = hypot(eye[0] - p[0], eye[2] - p[2]), x = ((eye[2] - p[2]) / l) * 0.35, z = ((p[0] - eye[0]) / l) * 0.35;
+      return [[0, 0, 0], [0, -0.25, 0], [x, 0, z], [-x, 0, -z]].every((d) => ok(p, eye.map((v, i) => v + d[i])));
+    };
+    for (const fits of [open, (p) => ok(p, eye)]) for (const side of sides) for (const [f, s, y] of [[0.6, 1.25, 1.2], [0.8, 1.1, 1.2], [0.4, 1.3, 1.25], [0.95, 1.15, 1.2], [0.25, 1.4, 1.4], [0, 1.35, 1.55], [-0.3, 1.2, 1.75]]) {
+      const near = at(f, s * side, y), held = at(f - 0.05, (s + 0.12) * side, y + 0.03);
+      if (![near, held].every(fits)) continue;
+      // Above the eyes, so a legend's ring is in the picture too.
+      const look = [0, 1, 2].map((i) => eye[i] * 0.94 + scr[i] * 0.06 + (i === 1 ? 0.08 : 0));
+      return [
+        { t: 0, overhead: true },
+        { t: ENDING.in, pos: near, look, fov: 44 },
+        { t: ENDING.leave, pos: held, look, fov: 44 },
+        // Up first, over whoever sits between here and the open side.
+        { t: ENDING.rise, pos: [look[0] + mx * 3.4, 5.4, look[2] + mz * 4.4], look: [look[0], 1.1, look[2]], fov: 42 },
+        ...out,
+      ];
+    }
+  }
+  return [{ t: 0, overhead: true }, ...out];
+}
 export function launchShot(o) {
   const { at, eye, scr, press, sides } = deskFrame(o), { ok = () => true } = o;
   for (const side of sides) for (const [s, f] of [[1.15, 0.95], [1, 0.75], [1.3, 1.1], [0.85, 0.55]]) {

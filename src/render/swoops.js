@@ -14,13 +14,15 @@
 // reading a card, looking through someone's eyes. A swoop never starts then, and ends if it begins.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, MOVE } from './swoop.js';
+import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, endShot, MOVE, ENDING } from './swoop.js';
 import { createSwoopRules } from './swoop-rules.js';
+import { showMarks } from './emotes.js';
 
 const HANDS_OFF_MS = 4000;   // the player steered the camera this recently: leave it alone
 const SEEN_S = 1;            // a swoop that ran this long counts as seen
 const TALL = 0.9;           // metres: something this high beside the desks hides them from a low camera
 const HAIR = 0.33, HEAD_CLEAR = 0.5;   // a head with its hair, metres; radians off the middle of the picture
+const MARKS = [6, 9];        // metres up: under the first the marks over people's heads are hidden, over the second they show
 const THUMP = 0.022, BLOW = 0.012;   // how hard a landing and a bat knock the camera
 
 // The player's settings (hitl:cameraSettings): swoops on or off; without that setting, off for anyone
@@ -46,6 +48,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
 
   function onEnd(kind, skipped) {
     const staff = getStaff();
+    showMarks(1);
     // Cut as it starts (the Skip that top speed presses by itself), it hasn't been seen.
     if (swoop.t >= SEEN_S) rules.played(kind);
     if (kind === 'office_move') { getOffice()?.dropNow(); staff?.spotlights.end(key); key = null; }
@@ -75,6 +78,31 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (!keys) { moving = false; office.dropNow(); return false; }
     getSurroundings().holdTraffic(MOVE.fall);
     return swoop.play('office_move', keys, { beats: [{ t: MOVE.land, amp: THUMP }] });
+  }
+
+  // The run is over: back from a founder at their desk to the whole office and the skyline. It plays at
+  // any speed and however lately the player moved the camera.
+  function ending(state) {
+    if (!swoopsOn()) return false;
+    swoop.cancel();
+    const staff = getStaff(), { L, desks } = getOffice().current, clear = sight();
+    const people = state.staff.map((s) => ({ s, char: staff.charOf(s.id) })).filter((q) => q.char?.root.visible);
+    const headOf = (q) => q.char.head.getWorldPosition(new THREE.Vector3());
+    let desk = null, heads = [], star = null;
+    for (const q of people) {
+      if (!q.s.founder || !q.char.seated) continue;
+      const h = headOf(q), d = desks.find((o) => o.screen && Math.hypot(o.seat.x - h.x, o.seat.z - h.z) < 0.6);
+      if (!d) continue;
+      desk = { seat: d.seat, screen: new THREE.Box3().setFromObject(d.screen).getCenter(new THREE.Vector3()), head: h.y };
+      heads = people.filter((o) => o !== q).map(headOf);
+      star = q.s.id;
+      break;
+    }
+    const keys = endShot({ W: L.W, D: L.D, yaw: rig.yaw, desk, ok: (p, q) => clear(p, q, -0.15) && !crowded(heads, p, q) });
+    if (!swoop.play('ending', keys)) return false;
+    const near = keys.find((k) => k.t === ENDING.in);
+    if (star && near) staff.faceCamera(star, new THREE.Vector3(...near.pos), state.gameOver?.won ? 'beaming' : 'worried', ENDING.rise);
+    return true;
   }
 
   // The printer in plain sight, and whoever has the bat, and nothing within a hand's breadth of the lens.
@@ -125,15 +153,18 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   function step(dt, playDt = dt) {
     rules.tick(playDt);
     if (getStaff()?.spotlights.current?.()) rules.scene();
-    if (swoop.active && busy()) swoop.cancel(true);
+    // A question can come up in the week the run ends: it waits behind the score, so the ending plays on.
+    if (swoop.active && swoop.kind !== 'ending' && busy()) swoop.cancel(true);
     if (!swoop.active) return false;
     // The clock holds for the office move as it does for any staged moment, from its first frame.
     if (swoop.kind === 'office_move') key ??= getStaff()?.spotlights.begin('office_move', () => swoop.cancel(true), MOVE.seconds) ?? null;
-    return swoop.step(dt);
+    if (!swoop.step(dt)) return false;
+    showMarks(Math.min(1, Math.max(0, (swoop.camera.position.y - MARKS[0]) / (MARKS[1] - MARKS[0]))));
+    return true;
   }
 
   return {
-    setGame: rules.setGame, beforeMove, move, step,
+    setGame: rules.setGame, beforeMove, move, ending, step,
     cancel: () => swoop.cancel(true),
     // Something big happened that no spotlight shows (an incident).
     scene: rules.scene,

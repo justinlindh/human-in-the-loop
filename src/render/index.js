@@ -371,6 +371,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       if (e.type === 'incident' && e.misread) screens.nocMisread();
     }
     staff?.handleEvents(events, state);
+    if (events?.some((e) => e.type === 'gameOver')) swoops.ending(state);
   }
 
   const api = {
