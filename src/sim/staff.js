@@ -242,19 +242,29 @@ export function endMentorshipsOf(state, person) {
 
 // Sends someone away for some weeks. In the middle of a workshop the leave is booked instead, in flags.leaveBooked,
 // and startBookedLeave begins it the week after the workshop lands. Returns whether they left now.
-// label: what the interface calls it (none for a sabbatical); backToProject: they return to the project they're on.
-export function goAway(state, p, { weeks, label = null, backToProject = false }) {
+// label: what the interface calls it (none for a sabbatical); backToJob: they return to the job they have now, which
+// waits in flags.returnTo_<id>, rather than to their role's usual one.
+export function goAway(state, p, { weeks, label = null, backToJob = true }) {
   if (p.training) {
-    (state.flags.leaveBooked ??= {})[p.id] = { weeks, label, backToProject };
+    (state.flags.leaveBooked ??= {})[p.id] = { weeks, label, backToJob };
     return false;
   }
-  if (backToProject && p.assignment.type === 'project') state.flags[`returnTo_${p.id}`] = p.assignment.targetId;
+  if (backToJob) state.flags[`returnTo_${p.id}`] = { ...p.assignment };
+  else delete state.flags[`returnTo_${p.id}`];
   p.mood = 'away';
   p.assignment = { type: 'sabbatical', targetId: null };
   p.sabbaticalWeeksLeft = weeks;
   if (label) state.flags[`awayFor_${p.id}`] = label;
   endMentorshipsOf(state, p);
   return true;
+}
+
+// The job someone who is away comes back to: the one they had, or their usual one when that is gone or they are on
+// a sabbatical. Null for someone who is here.
+export function jobAfterLeave(state, p) {
+  if (p.mood !== 'away') return null;
+  const had = state.flags[`returnTo_${p.id}`];
+  return had && !jobProblem(state, p, had) ? { ...had } : defaultAssignment(p);
 }
 
 // Begins the leave of everyone whose workshop has landed. onLeave(person, leave) runs for each.
@@ -340,6 +350,11 @@ registerAction('fire', (ctx, { staffId }) => {
 export function validateAssignment(state, p, a) {
   if (!a || !ASSIGNMENT_TYPES.includes(a.type)) return 'Unknown assignment';
   if (p.mood === 'away') return 'They are on sabbatical';
+  return jobProblem(state, p, a);
+}
+
+// Why this person can't do this job, whether or not they are here now, or null.
+function jobProblem(state, p, a) {
   switch (a.type) {
     case 'project':
       if (!state.projects.some((j) => j.id === a.targetId)) return 'No such project';
@@ -364,7 +379,7 @@ export function validateAssignment(state, p, a) {
 
 // Applies an assignment after validation; shared by the action and by events.
 export function applyAssignment(state, p, a) {
-  if (a.type === 'sabbatical') { goAway(state, p, { weeks: B.sabbaticalWeeks }); return; }
+  if (a.type === 'sabbatical') { goAway(state, p, { weeks: B.sabbaticalWeeks, backToJob: false }); return; }
   const needsTarget = a.type === 'project' || a.type === 'mentor';
   p.assignment = { type: a.type, targetId: needsTarget ? a.targetId : null };
 }
@@ -410,12 +425,13 @@ export function levelUp(ctx, p) {
     : p.seniority === 'mid' && p.level >= B.promoteSeniorLevel ? 'senior' : null;
   if (!next) return;
   p.seniority = next;
+  const from = p.salary;
   p.salary = Math.round((B.salary[next] * staffMods(p).salary) / 10) * 10;
   endMentorshipsOf(state, p);
   (ctx.happenings ??= {}).promoted = [...(ctx.happenings.promoted ?? []), p.id];
   emitChat(ctx, { channel: 'wins', from: '@hr-bot', text: `Please congratulate ${p.name}, now a ${next === 'mid' ? 'Mid' : 'Senior'} ${roleName(p.role)}!`, kind: 'win' });
   ctx.emit({ type: 'celebrate', staffId: p.id });
-  ctx.emit({ type: 'promoted', staffId: p.id, seniority: next });
+  ctx.emit({ type: 'promoted', staffId: p.id, seniority: next, salary: { from, to: p.salary } });
   recordGrowth(state, p, 'promoted', { seniority: next });
   if (next === 'senior') onReachedSenior(ctx, p);
 }
@@ -438,10 +454,9 @@ export function staminaAfter(state, p) {
 // Counts down a week of someone's time away and returns whether they are back, in the job they go to.
 export function weekAway(state, p) {
   if (p.mood !== 'away' || !(p.sabbaticalWeeksLeft > 0) || --p.sabbaticalWeeksLeft > 0) return false;
+  p.assignment = jobAfterLeave(state, p);
   p.mood = 'ok';
-  const back = state.flags[`returnTo_${p.id}`];
   delete state.flags[`returnTo_${p.id}`];
-  p.assignment = back && state.projects.some((j) => j.id === back) ? { type: 'project', targetId: back } : defaultAssignment(p);
   return true;
 }
 

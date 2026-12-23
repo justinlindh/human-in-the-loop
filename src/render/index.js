@@ -9,6 +9,7 @@ import { loadSurfaces } from './surfaces.js';
 import { loadEmotes } from './emotes.js';
 import { createPost } from './post.js';
 import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
+import { checkLightSkip } from './light-skip.js';
 import { createFly } from './fly.js';
 import { createSwoops } from './swoops.js';
 import { createFirstPerson } from './firstperson.js';
@@ -18,7 +19,7 @@ import { setGlowScale, mat } from './materials.js';
 import { loadModels, hasModel, useLightKit, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
 import { setRigEnabled } from './rig.js';
 import { createScreens } from './screens.js';
-import { createOffice } from './office.js';
+import { createOffice, kindOf } from './office.js';
 import { createProps } from './props.js';
 import { createSurroundings, groundY } from './surroundings.js';
 import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive } from './era-art.js';
@@ -27,6 +28,7 @@ import { isSoftwareRenderer } from '../quality.js';
 import { createProbe } from './probe.js';
 import { createLabels } from './labels.js';
 import { createFx } from './fx.js';
+import { createAssembly } from './assemble.js';
 import { createLoops } from './loops.js';
 import { createLoose } from './loose.js';
 import { createStaffSync } from './sync.js';
@@ -48,6 +50,9 @@ const RECOVER_WEEKS = 6;
 // slowly, and reddens the screen's edges (the alarm vignette), so it reads in a wide shot where the
 // monitors themselves are a few pixels. edge: the vignette's opacity per unit of wash.
 const RED_WASH = { k: 0.55, pulse: 0.2, hz: 0.6, edge: 1.1 };
+// How much of an incident's red the fill loses at night, when the fill lights the street far more than
+// the lamplit office: the red light over the people carries it.
+const NIGHT_CALM = 0.85;
 function lockdownLevel(state) {
   const L = state.lockdown;
   if (!L) return { dim: 0, wilt: 0 };
@@ -100,6 +105,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Counters cover every pass of a frame (shadows, AO, main, post), reset once per frame.
   renderer.info.autoReset = false;
+  checkLightSkip(renderer);
   const perf = { calls: 0, triangles: 0, ms: 0, frames: 0 };
 
   const labels = new CSS2DRenderer();
@@ -149,6 +155,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const loose = createLoose({ parent: scene, getOffice: () => office, ground: groundY, low: () => q === 'low' || !!lessMotion?.matches });
   setTrailing(() => q !== 'low' && !lessMotion?.matches);
   const fx = createFx({ scene, overlayEl: labelsEl, loose });
+  const assembly = createAssembly({ parent: () => office.floorGroup, puff: fx.puff });
   const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
   const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);
   let ready = false;
@@ -169,7 +176,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
-    rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
+    rival = createRival({ office, wallProps: () => office.hungSpans() });
     Promise.all([loadModels(), loadSurfaces(), loadEmotes(), rigLoaded]).then(() => { ready = true; });
   }
   const applyDebugCamera = () => {
@@ -245,6 +252,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     setFaceMorphs(q !== 'low');
     setGlowScale(q === 'low' ? 0.45 : 1);
     screens.setBrightness(q === 'low' ? 1.0 : 1.7);
+    labels.domElement.classList.toggle('hitl-flat', q === 'low');
   }
   applyQuality();
 
@@ -267,7 +275,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let lastT = -1;
   let pendingUpgrade = false;
   let stageJustBuilt = false;
-  let company = null;   // the state object of the company on show: another object is another company
+  let desksCut = false;   // the desks sold in this office and era are ready to go up in parts
+  let company = null;  // the state object of the company on show: another object is another company
   let buildSig = '';
   let partyDim = 0;
   let washT = 0;   // seconds the red takeover has been up
@@ -346,12 +355,18 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (office.setEra(state.era?.id ?? 'classic', artEra)) {
       screens.setEra(office.era, !stageJustBuilt && !firstSync);
       lighting.setEraTone(office.era);
+      desksCut = false;
     }
     firstSync = false;
     noc = nocLook(state);
     screens.setNoc(noc, q === 'low');
     const changed = office.setPlaced(state.office?.placed ?? []);
-    if (!stageJustBuilt) for (const c of changed) fx.pop(c.obj);
+    // A bought desk puts itself together; everything else drops in whole, as all of it does on Low or
+    // with reduced motion.
+    const whole = q === 'low' || !!lessMotion?.matches;
+    if (stageJustBuilt) desksCut = false;
+    if (!whole && !desksCut) { assembly.prepare(office.sampleDesks()); desksCut = true; }
+    if (!stageJustBuilt) for (const c of changed) if (whole || !c.isNew || kindOf(c.obj.userData.itemId) !== 'desk' || !assembly.start(c.obj, office.unmerged(c.id))) fx.pop(c.obj);
     if (swoopIn) swoops.move();
     props?.sync(state);
     // Placement validity depends on cash, the week, and what is placed; recheck when any changes.
@@ -473,7 +488,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get hoverPlaced() { return build?.hoverId ?? null; },
     // Steps characters, labels, and effects without drawing (for headless verification).
     advance(seconds, step = 1 / 30) {
-      for (let t = 0; t < seconds; t += step) { office?.update(step, { yaw: rig.yaw, env: lighting.env }); staff?.update(step); floating.update(step); fx.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); held.release(company); }
+      for (let t = 0; t < seconds; t += step) { office?.update(step, { yaw: rig.yaw, env: lighting.env }); staff?.update(step); floating.update(step); fx.update(step); assembly.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); held.release(company); }
     },
     // Where a picked thing is on screen, for anchoring UI (tooltips): { left, top, width, height } in
     // client pixels, from its bounding box. kind: 'staff' | 'item' (as pick() returns); null if absent.
@@ -517,6 +532,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // game clock while there is one, and always while a swoop films it (holds: true); endSpotlight()
     // cuts it short (the Skip control).
     spotlight() { return swoops.spotlight(staff?.spotlights?.current() ?? null); },
+    // True while questions wait for an incident to be shown (incident-scene.js): one that took nothing
+    // down, or an outage with the clock waiting, from the handleEvents() that brings it until the time to
+    // watch is up or the player skips it, a wait for something else being filmed included. Never for an
+    // outage with the clock running.
+    askHold() { return staff?.askHold() ?? false; },
+    // True while the open question's card stays closed: the scene before it is still playing (the first
+    // user test's, user-test.js). It lets go by itself, and at once when the player skips.
+    cardHold() { return staff?.cardHold() ?? false; },
     // Checks: the spotlight registry itself, to start a scene without staging its moment.
     get spotlights() { return staff?.spotlights ?? null; },
     // Checks: a launch being filmed (launch.js), its debug.
@@ -584,6 +607,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       held.release(company, { decisionOpen, menuOpen, frozen: menuPaused, speedZero });
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
       fx.update(simDt, dt);
+      assembly.update(dt);
       loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too
       props?.update(dt, simDt);
       build?.update(dt, scene);
@@ -591,7 +615,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       feeds.update(dt);
       washT = screens.overlay === 'red' ? washT + dt : 0;
       const wash = washT ? RED_WASH.k * Math.min(1, washT * 2) * (1 - RED_WASH.pulse * (0.5 + 0.5 * Math.cos(washT * RED_WASH.hz * Math.PI * 2))) : 0;
-      lighting.setAlarm(Math.max(fx.alarmLevel, wash));
+      lighting.setAlarm(Math.max(fx.alarmLevel * (1 - NIGHT_CALM * lighting.env.night), wash));
       fx.setWash(wash * RED_WASH.edge);
       const { w: viewW, h: viewH } = size();
       loops.update(dt, { floorOf: standingAt, wpp: cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / viewH : 0, ratio: renderer.getPixelRatio(), viewW });

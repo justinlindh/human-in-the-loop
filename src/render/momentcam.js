@@ -5,16 +5,21 @@
 // moment, and does nothing with the player's "Moment camera" setting off (hitl:cameraSettings).
 //
 // createMomentCamera(rig) -> { hold(key, target, { zoom }), release(key), giveBack(), update(dt), enabled }
-//   target: a { x, z } point, an Object3D, or a function returning either.
+//   target: a { x, z } point, an Object3D, or a function returning either. A point's own zoom goes before the hold's.
 //   giveBack: the player's own view again at once, without the glide.
 //
 // The glide is a critically damped spring on the point the camera looks at: it starts from rest,
 // speeds up and settles without overshoot, so neither the start nor the end of a moment jolts. The
-// rig then follows that point closely.
+// rig then follows that point closely. Where a panel of the interface would cover the moment, the shot
+// puts it in the nearest part of the window that is free (clear-shot.js).
+
+import { clearShot } from './clear-shot.js';
 
 const HANDS_OFF_MS = 4000;   // the player steered this recently: leave the camera alone
 const GLIDE_S = 0.7;         // the spring's smoothing time: about how long a glide takes to settle
 const RIG_RATE = 12;         // how closely the rig tracks the gliding point (rig.focus rate)
+const PANELS_S = 0.4;        // how often the panels over the scene are looked at
+const ROOM = { w: 4.5, h: 3.2 };   // metres of the scene to keep clear of them, across and up the picture
 // A moment's zoom is set for the Office Floor; a bigger office is fitted wider, so the zoom scales by
 // its officeScale (camera.js) to frame the same metres, whatever the window's shape.
 
@@ -48,7 +53,7 @@ export function createMomentCamera(rig) {
     if (!rig || !enabled || now() - rig.lastInput < HANDS_OFF_MS) return false;
     // A new moment takes over from one already held, but the way back stays the player's view.
     const from = held?.from ?? back ?? { goal: rig.goal, zoom: rig.zoomGoal };
-    held = { key, target, zoom: Math.max(Math.min(zoom * (rig.officeScale ?? 1), rig.zoomMax ?? zoom), from.zoom), from, at: now() };
+    held = { key, target, zoom, from, at: now() };
     back = null;
     glide ??= start();
     return true;
@@ -78,18 +83,33 @@ export function createMomentCamera(rig) {
     rig.focus({ x: glide.x, y: glide.y, z: glide.z }, glide.zoom, RIG_RATE);
   }
 
+  // The look point that puts the moment where no panel covers it, at `zoom`.
+  function aimed(p, zoom, dt) {
+    if (!rig.windowAt) return p;
+    const { w, h, home, wpp } = rig.windowAt(zoom);
+    held.look = (held.look ?? 0) - dt;
+    if (held.look <= 0) {
+      held.look = PANELS_S;
+      held.shot = clearShot({ w, h, home, size: { w: ROOM.w / wpp, h: ROOM.h / wpp }, panels: rig.panels(), now: held.shot });
+    }
+    return rig.lookFor(p, held.shot.x - home.x, held.shot.y - home.y, zoom);
+  }
+
   function update(dt = 1 / 60) {
     if (held) {
       if (!enabled || rig.lastInput >= held.at) { held = null; glide = null; return; }
       const p = point(held.target);
-      if (p) step({ x: p.x, y: 0.6, z: p.z }, held.zoom, dt);
+      if (!p) return;
+      // Never wider than the player had it.
+      const set = p.zoom ?? held.zoom, zoom = Math.max(Math.min(set * (rig.officeScale ?? 1), rig.zoomMax ?? set), held.from.zoom);
+      step(aimed({ x: p.x, y: 0.6, z: p.z }, zoom, dt), zoom, dt);
       return;
     }
     if (back) {
       if (!enabled || rig.lastInput >= back.at) { back = null; glide = null; return; }
       step(back.goal, back.zoom, dt);
       // Settled: the player's own view again, exactly.
-      if (Math.hypot(glide.x - back.goal.x, glide.z - back.goal.z) < 0.01 && Math.abs(glide.vx) + Math.abs(glide.vz) < 0.01) {
+      if (Math.hypot(glide.x - back.goal.x, glide.y - back.goal.y, glide.z - back.goal.z) < 0.01 && Math.hypot(glide.vx, glide.vy, glide.vz) < 0.01) {
         rig.focus(back.goal, back.zoom, RIG_RATE);
         back = null; glide = null;
       }

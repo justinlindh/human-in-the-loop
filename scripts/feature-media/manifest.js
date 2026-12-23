@@ -296,6 +296,21 @@ const RECRUITER_NEXT = `(() => { if (window.__subj) return; const R = window.__h
 // Any other decision that turns up first is answered with its first choice, as a player would.
 const ANSWER_OTHERS = (eventId, from, to) => Array.from({ length: Math.round((to - from) * 2) }, (_, i) => ({ at: from + i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (d && d.eventId !== '${eventId}') H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` }));
 
+// A real game played to `until` and on until nobody is training, so no earlier return lands in the clip.
+const TRAINEES = (weeks, until) => `(async () => { await ${PLAY({ weeks, until, after: `for (let i = 0; i < 6 && s.staff.some((p) => p.training); i++) sim.tick(s);
+      ${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; ${CLEAN}; ${NO_SAY};
+      window.addEventListener('hitl:trainingCard', (e) => (window.__captureMarks ??= []).push({ t: 0, label: 'card ' + e.detail.phase + ' ' + (e.detail.size ?? '') + ' ' + performance.now().toFixed(0) })); })()`;
+// The engineer with the most to gain is followed and sent on a real course.
+const SEND_ON_COURSE = [
+  { at: 0.2, js: `(() => { const H = window.__HITL, s = H.state; s.cash = Math.max(s.cash, 1e6);
+        const sum = (p) => Object.values(p.skills).reduce((a, b) => a + b, 0);
+        const who = s.staff.filter((p) => p.role === 'engineer' && !p.founder && !p.remote && p.mood !== 'away').sort((a, b) => sum(a) - sum(b))[0];
+        if (!who) { console.error('capture: nobody to train'); return; }
+        window.__winner = who.id; })()` },
+  ...FOLLOW(WINNER, 2.6, 0.5, 12),
+  { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'train', staffId: window.__winner, program: 'course' }); if (r && r.ok === false) console.error('capture: train refused: ' + r.reason); })()` },
+];
+
 export const ITEMS = [
   // The office, by stage and time.
   {
@@ -550,12 +565,12 @@ export const ITEMS = [
     out: [{ path: 'img/yak-backfire.webp', size: '1280x800', from: 60.1, crop: { x: 376 / 1920, y: 190 / 1080, w: 1168 / 1920, h: 730 / 1080 } }], publish: true,
   },
   {
-    // The loop starts close to the first blow: the carry out back comes first and is left out.
-    id: 'site-printer', title: 'Landing page loop: the printer taken out back', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor', pre: true, seconds: 40, warmup: 6.5,
+    // No follow camera: the game's own swoop lies beside the printer for the blows, and a follow turns it off.
+    id: 'site-printer', title: 'Landing page loop: the printer taken out back', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor --seed 3', pre: true, seconds: 31, warmup: 6.5,
     setup: CLEAN,
-    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), ...FOLLOW(['printer_jammed'], 2.4, 0, 40), { at: 3.5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([4, 4.5, 5.5], { escape: false }), ...CAMLOG(40)],
-    screenshots: [29, 33],
-    out: [LOOP('printer', 28.5, 7, MIDDLE)],
+    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), { at: 3.5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([4, 4.5, 5.5], { escape: false }), ...CAMLOG(31)],
+    screenshots: [25, 29],
+    out: [LOOP('printer', 23.5, 7.3)],
   },
   {
     // "Let them keep it" leaves the stapler on the desk. Recorded at 4K for a native crop.
@@ -763,6 +778,40 @@ export const ITEMS = [
     publish: true,
   },
 
+  // docs/features/moments.md: the AI interview. An Agents-era company with the policy on and a meeting
+  // table hires its first candidate, which the sim always stages; the camera eases in on the hire.
+  {
+    id: 'moment-ai-interview', title: 'Staged moment: AI interview', query: 'seed=1&speed=0', warmup: 4,
+    setup: `(async () => {
+      const { createGame } = await import('/src/sim/state.js');
+      const { tick, dispatch } = await import('/src/sim/index.js');
+      const { suggestPlacement } = await import('/src/sim/office.js');
+      const b = await import('/src/sim/bots.js');
+      const { saveGame } = await import('/src/save/save.js');
+      const s = createGame({ seed: 1, startEra: 'agents' });
+      for (let i = 0; i < 6 && !s.gameOver; i++) { b.botDecide('balanced', s); b.botTurn('balanced', s); tick(s); }
+      if (!dispatch(s, { type: 'setPolicy', id: 'ai_interviews', on: true }).ok) throw new Error('the AI Video Interviews policy would not switch on');
+      s.cash = 1e6;
+      const spot = suggestPlacement(s, 'meeting_table');
+      if (!spot || !dispatch(s, { type: 'placeItem', itemId: 'meeting_table', x: spot.x, y: spot.y, rot: spot.rot }).ok) throw new Error('no free spot for a meeting table');
+      if (!saveGame(s, localStorage)) throw new Error('could not save the agents game');
+      const r = window.__HITL.controls.continueGame();
+      if (!r.ok) throw new Error('the game refused the agents save: ' + (r.reason ?? ''));
+      ${CLEAN};
+      window.__HITL.setSpeed(1);
+    })()`,
+    actions: [
+      ...[0, 0.3, 0.6].map((at) => ({ at, js: CLEAR_CARDS })),
+      { at: 1, js: `(() => { const H = window.__HITL, c = H.state.candidates[0]; if (!H.dispatch({ type: 'hire', candidateId: c.id }).ok) throw new Error('capture: the hire was refused'); window.__hire = c.id; })()` },
+      ...FOLLOW(`() => { let o = null; window.__hitlRender.scene.traverse((x) => { if (!o && x.userData.staffId === window.__hire) o = x.parent; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, 3, 1.2, 9),
+      { at: 4, js: `(() => { if (window.__hitlRender.walkOf(window.__hire)?.temp?.moment !== 'ai_interview') console.error('capture: the interview is not playing'); })()` },
+      ...CAMLOG(12),
+    ],
+    screenshots: [3, 5, 7],
+    out: [{ path: 'moments/ai-interview.mp4', size: '1280x720', from: 0.8, seconds: 11, loop: 'none' }], seconds: 12,
+    publish: true,
+  },
+
   // docs/features/interface.md: Reports > Inventory of a pre-internet company with a boxed release and a batch on order.
   {
     id: 'iface-inventory', title: 'Interface: Reports > Inventory', query: 'seed=1&eras&speed=0', still: true, warmup: 1,
@@ -893,26 +942,25 @@ export const ITEMS = [
   // the wave, the return, the card's numbers and the thrown cap are all the game's own.
   {
     id: 'moment-training', title: 'Staged moment: back from training', query: 'seed=1&speed=1', seconds: 46, warmup: 2, audio: true,
-    // Weeks run on until nobody is training, so no earlier return lands in the clip.
-    setup: `(async () => { await ${PLAY({ weeks: 400, until: 's.office.stage === 1 && s.staff.length >= 8', after: `for (let i = 0; i < 6 && s.staff.some((p) => p.training); i++) sim.tick(s);
-      ${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; ${CLEAN}; ${NO_SAY};
-      window.addEventListener('hitl:trainingCard', (e) => (window.__captureMarks ??= []).push({ t: 0, label: 'card ' + e.detail.phase + ' ' + (e.detail.size ?? '') + ' ' + performance.now().toFixed(0) })); })()`,
-    actions: [...CLEAR_EARLY,
-      { at: 0.2, js: `(() => { const H = window.__HITL, s = H.state; s.cash = Math.max(s.cash, 1e6);
-        const sum = (p) => Object.values(p.skills).reduce((a, b) => a + b, 0);
-        const who = s.staff.filter((p) => p.role === 'engineer' && !p.founder && !p.remote && p.mood !== 'away').sort((a, b) => sum(a) - sum(b))[0];
-        if (!who) { console.error('capture: nobody to train'); return; }
-        window.__winner = who.id; })()` },
-      ...FOLLOW(WINNER, 2.6, 0.5, 12),
+    setup: TRAINEES(400, 's.office.stage === 1 && s.staff.length >= 8'),
+    actions: [...CLEAR_EARLY, ...SEND_ON_COURSE,
       // Following turns the game's moment camera off; the scene's own shot needs it back before the return.
       { at: 12.5, js: `dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }))` },
-      { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'train', staffId: window.__winner, program: 'course' }); if (r && r.ok === false) console.error('capture: train refused: ' + r.reason); })()` },
       // A decision that comes while they are away gets its first answer, well before they are back.
       ...CHOOSE_WHEN(null, 0, 3, 18, 1),
       // The clip is of the full scene: report the small one, and what turned the full one down.
       { at: 30, js: `(() => { const a = window.__hitlRender.training?.asked; if (a?.size !== 'full' || !a.spot) console.error('capture: not the full scene: ' + JSON.stringify(a)); })()` },
       ...CAMLOG(46)], screenshots: [8, 28, 32, 36],
     out: [{ path: 'moments/training.mp4', size: '1280x720', from: 4, seconds: 31, loop: 'none' }],
+    publish: true,
+  },
+  {
+    // At HQ: the bag down on the floor, the wave, and off to the course.
+    id: 'moment-training-goodbye', title: 'Staged moment: the goodbye before a course', query: 'seed=4&speed=1&time=day', seconds: 18, warmup: 2, audio: true,
+    setup: TRAINEES(900, 's.office.stage === 2'),
+    actions: [...CLEAR_EARLY, ...SEND_ON_COURSE, ...CHOOSE_WHEN(null, 0, 3, 18, 1), ...CAMLOG(18)],
+    screenshots: [3, 5],
+    out: [{ path: 'moments/training-goodbye.mp4', size: '1280x720', from: 1.6, seconds: 8, loop: 'none', crop: MIDDLE }],
     publish: true,
   },
 

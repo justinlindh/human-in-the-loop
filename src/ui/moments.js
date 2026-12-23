@@ -7,7 +7,7 @@
 // Spotlights (the moments the clock holds for; renderer.spotlight(), hitl:spotlight) add a Skip
 // button to the caption, which ends the moment and lets the clock run. At the top speed a
 // spotlight is skipped as it starts, and its caption becomes a toast instead.
-import { pAfter, pClear } from './pclock.js';
+import { pAfter, pClear, pnow } from './pclock.js';
 import { phoneLayout } from './media.js';
 import { h, setText, toggleClass } from './dom.js';
 import { icon } from './icons.js';
@@ -18,7 +18,10 @@ const TOP_SPEED = 4;   // the fastest game speed: spotlights skip themselves
 
 export const momentCaption = (key) => MOMENT_CAPTIONS[key] ?? '';
 
-const FILMED = ['office_move', 'training'];
+const FILMED = ['office_move', 'training', 'first_user_test', 'outage'];
+const RESULT_MS = 6000;       // the user test's result line, on screen
+const RESULT_WAIT_MS = 10000; // and the longest it waits for the scene to reach its result
+const BEAT_FRESH_MS = 2000;
 
 export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed = () => 1, toast = () => {}, sfx = () => {} } = {}) {
   const text = h('span.mcap-text');
@@ -30,10 +33,35 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   let autoSkipped = '';  // the key of the spotlight top speed already skipped
 
   const lineFor = (key, caption) => caption ?? momentCaption(key);
+  // The result line takes the caption over while it is up; what a scene says meanwhile waits under it.
+  let under = '', result = null, pending = null, resultTimer = 0, beatAt = -Infinity;
+  const say = (line) => { under = line; if (!result) setText(text, line); };
   function show() {
     toggleClass(el, 'spot', !!spot);
     toggleClass(el, 'bare', !!spot && !cur && !text.textContent);
-    el.classList.toggle('show', !!cur || !!spot);
+    el.classList.toggle('show', !!cur || !!spot || !!result);
+  }
+  function startResult() {
+    pClear(resultTimer);
+    result = pending;
+    pending = null;
+    setText(text, result);
+    place();
+    show();
+    resultTimer = pAfter(RESULT_MS, clearResult);
+  }
+  function clearResult() {
+    pClear(resultTimer);
+    result = pending = null;
+    setText(text, under);
+    show();
+  }
+  // The scene and the answer can reach us in either order.
+  function showResult(line) {
+    clearResult();
+    pending = line;
+    if (pnow() - beatAt < BEAT_FRESH_MS) startResult();
+    else resultTimer = pAfter(RESULT_WAIT_MS, startResult);
   }
   function skip() {
     if (!spot) return;
@@ -60,9 +88,13 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
 
   addEventListener('hitl:moment', (e) => {
     const d = e.detail ?? {};
+    if (d.phase === 'beat' && d.key === 'first_user_test' && d.beat === 'result') {
+      beatAt = pnow();
+      if (pending) startResult();
+    }
     if (d.phase === 'beat' && spot?.kind === d.key && d.caption) {
       cur = d.id;
-      setText(text, d.caption); place(); show();
+      say(d.caption); place(); show();
       return;
     }
     if (d.phase === 'end') { hide(d.id); return; }
@@ -70,7 +102,7 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
     const line = lineFor(d.key, d.caption);
     if (!line) return;
     cur = d.id ?? d.key;
-    setText(text, line);
+    say(line);
     place();
     pClear(timer);
     timer = pAfter(MAX_MS, () => hide(cur));
@@ -81,8 +113,8 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
     const next = getRenderer()?.spotlight?.() ?? null;
     if (next?.key === spot?.key) return;
     spot = next;
-    if (spot) { setText(text, spot.caption || momentCaption(spot.kind)); place(); }
-    else { cur = null; pClear(timer); setText(text, ''); }
+    if (spot) { say(spot.caption || momentCaption(spot.kind)); place(); }
+    else { cur = null; pClear(timer); say(''); }
     show();
   }
   addEventListener('hitl:spotlight', syncSpotlight);
@@ -103,5 +135,5 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   }
 
 
-  return { hide: () => hide(), update, skip, get spotlight() { return spot; }, get shown() { return el.classList.contains('show') ? text.textContent : null; } };
+  return { hide: () => { clearResult(); hide(); }, update, skip, result: showResult, get spotlight() { return spot; }, get shown() { return el.classList.contains('show') ? text.textContent : null; } };
 }

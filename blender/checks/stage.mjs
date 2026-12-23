@@ -440,6 +440,32 @@ const SPECS = {
     share('atScreen', 'face within 45 deg of the screen in front of the visitor', (x) => x.targetAngle <= 45, 0.8),
     visibleRule, noFade,
   ] },
+  // The first user test with a real problem in it: the stranger is stuck at the screen, their screen shown
+  // large over the desk, and it covers neither them nor the founders at any point. After "Watch in
+  // silence" the founders flinch, then come out with their faces to us; after "Explain everything" one
+  // points at the screen while the stranger nods.
+  'usertest.hide': { moment: 'visitor', scenario: 'usertest_watch', beat: 'hide', role: 'founder', rules: [
+    share('facingCamera', 'face within 70 deg of the camera', (x) => x.faceCam <= 70, 0.8),
+    share('watching', 'face within 60 deg of the stranger', (x) => x.targetAngle <= 60, 0.8),
+    visibleRule, noFade,
+  ] },
+  'usertest.stuck': { moment: 'visitor', scenario: 'usertest_watch', beat: 'test', role: 'visitor', rules: [
+    share('atScreen', 'face within 45 deg of the screen', (x) => x.targetAngle <= 45, 0.8),
+    share('visible', 'body >= 60% unblocked (seated behind a desk)', (x) => x.visible >= 0.6, 0.9),
+  ] },
+  'usertest.flinch': { moment: 'visitor', scenario: 'usertest_watch', beat: 'flinch', role: 'founder', rules: [visibleRule, noFade] },
+  'usertest.out': { moment: 'visitor', scenario: 'usertest_watch', beat: 'out', role: 'founder', rules: [
+    share('facingCamera', 'face within 70 deg of the camera', (x) => x.faceCam <= 70, 0.8),
+    visibleRule, noFade,
+  ] },
+  'usertest.explain': { moment: 'visitor', scenario: 'usertest_explain', beat: 'explain', role: 'founder', rules: [
+    share('atScreen', 'face within 45 deg of the screen in front of the stranger', (x) => x.targetAngle <= 45, 0.8),
+    visibleRule, noFade,
+  ] },
+  'usertest.nod': { moment: 'visitor', scenario: 'usertest_explain', beat: 'show', role: 'visitor', rules: [
+    share('nodding', 'nodding along in the chair', (x) => x.anim === 'nodsit', 0.9),
+    share('visible', 'body >= 50% unblocked (seated behind a desk)', (x) => x.visible >= 0.5, 0.9),
+  ] },
   // The efficiency consultants: the seated one and the nervous colleague face each other across the
   // view, both turned three-quarters to the camera; the one with the clipboard stands behind, in view.
   // (Their own scenario: the moment is the visitor one.)
@@ -489,6 +515,26 @@ const SPECS = {
     tenseRule,
     share('visible', 'body >= 50% unblocked (seated behind a desk)', (x) => x.visible >= 0.5, 0.9),
   ] },
+  // How it ends shows on the faces of those standing: turned to the camera for the failed fix, the shaking
+  // of heads when nobody can fix it, the cheer, and the relief after anything smaller.
+  ...Object.fromEntries([
+    // A hand over the face wears 'burnout' under it.
+    ['respond_fixed', 'groan', 'frustrated', 'burnout'], ['respond_fixed', 'cheer', 'delighted', 'relieved'],
+    ['respond_stuck', 'stuck', 'sad'], ['respond_through', 'relief', 'relieved'], ['respond_caught', 'relief', 'proud'],
+  ].map(([scenario, beat, ...faces]) => [`${scenario}.${beat}`, { moment: 'respond', scenario, beat, role: 'responder', rules: [
+    share('facingCamera', 'face within 70 deg of the camera', (x) => x.faceCam <= 70, 0.8),
+    share('expression', faces.join(' or '), (x) => faces.includes(x.face), 0.8),
+    // The first part of it is the turn, out from behind what they were bent over.
+    share('visible', 'body >= 70% unblocked', (x) => x.visible >= 0.7, 0.85),
+    noFade,
+  ] }])),
+  // The worst outages have somebody pacing beside the others, worried and in view.
+  'respond_stuck.pacer': { moment: 'respond', scenario: 'respond_stuck', beat: 'fix', role: 'pacer', rules: [
+    share('worried', 'a worried face', (x) => x.face === 'worried', 0.9),
+    visibleRule,
+    // Neither end is behind a column; the way between them may pass one.
+    share('noFade', 'no faded column over them', (x) => x.fadeOver === 0, 0.85),
+  ] },
   // The office stares at the droning screen, deadpan, and is shocked when it shatters.
   'hammer.stare': { moment: 'hammer', beat: 'stare', role: 'watcher', rules: [
     share('deadpan', 'flat face', (x) => x.face === 'flat', 0.9),
@@ -532,6 +578,14 @@ const SPECS = {
 
 // How each moment is set up in the mock floor, and how long to watch it.
 const OUTAGE = "S.outage = { productId: S.products[0].id, kind: 'db_wipe', severity: 3, weeks: 0, unrecoverable: false, responderIds: ['s1', 's2', 's3'], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '' }; R.sync(S); R.handleEvents([{ type: 'incident', kind: 'db_wipe', productId: S.products[0].id, caught: false, severity: 3 }], S);";
+// The worst kind, that nobody can fix.
+const HOPELESS = OUTAGE.replaceAll('severity: 3', 'severity: 5').replace('unrecoverable: false', 'unrecoverable: true');
+const smaller = (caught) => `R.handleEvents([{ type: 'incident', kind: 'db_wipe', productId: S.products[0]?.id, caught: ${caught}, severity: 2 }], S);`;
+// The first user test with a problem in it, in the garage, answered 9 s in (the card opens at 8).
+const userTest = (problem, choice) => ({ moment: 'visitor', query: 'mock=garage', seconds: 9 + 12,
+  patch: { projects: [{ id: 'usertest', kind: 'new', name: 'Clippy Returns', progress: 5, pointsNeeded: 10, userTest: { problem, fixed: null } }],
+    pendingDecision: { eventId: 'first_user_test', subjectId: 's1', stage: { prop: 'visitor_chair', anchor: 'subjectDesk', x: 2, y: 2 } } },
+  steps: [{ at: 270, js: `S.projects[0].userTest.fixed = ${choice === 0}; S.pendingDecision = null; R.handleEvents([{ type: 'decisionResolved', eventId: 'first_user_test', choice: ${choice}, subjectId: 's1' }], S);` }] });
 const SCENARIOS = {
   // Off to a course: they stop on open floor and wave before they go.
   training_leave: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 8, steps: [{ at: 0,
@@ -607,6 +661,8 @@ const SCENARIOS = {
   // The first user test in the garage, both founders there; "Explain everything" 8 s in.
   visitor: { query: 'mock=garage', patch: { pendingDecision: { eventId: 'first_user_test', subjectId: 's1', stage: { prop: 'visitor_chair', anchor: 'subjectDesk', x: 2, y: 2 } } }, seconds: 16,
     steps: [{ at: 240, js: "S.pendingDecision = null; R.handleEvents([{ type: 'decisionResolved', eventId: 'first_user_test', choice: 1, subjectId: 's1' }], S);" }] },
+  usertest_watch: userTest('long_form', 0),
+  usertest_explain: userTest('ok_cancel', 1),
   pizza: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'hackathon', subjectId: 's1', stage: { prop: 'pizza_boxes', anchor: 'subjectDesk' } } }, seconds: 16 },
   screen: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'bridge_loan', subjectId: null, stage: { prop: 'screens_red', anchor: 'screens' } } }, seconds: 12 },
   carrier: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'cat_request', subjectId: 's3', stage: { prop: 'pet_carrier', anchor: 'door' } } }, seconds: 16 },
@@ -619,6 +675,12 @@ const SCENARIOS = {
   respond: { query: 'mock=floor', patch: {}, seconds: 12, steps: [{ at: 0, js: OUTAGE }] },
   respond_desk: { moment: 'respond', query: 'mock=floor', patch: {}, seconds: 12,
     steps: [{ at: 0, js: `S.office.placed = S.office.placed.filter((p) => p.itemId !== 'server_rack'); R.sync(S); ${OUTAGE}` }] },
+  // The whole scene to each of its ends: fixed, hopeless, and the two kinds that took nothing down.
+  respond_fixed: { moment: 'respond', query: 'mock=floor', patch: {}, seconds: 26,
+    steps: [{ at: 0, js: OUTAGE }, { at: 600, js: 'S.outage = null;' }] },
+  respond_stuck: { moment: 'respond', query: 'mock=floor', patch: {}, seconds: 26, steps: [{ at: 0, js: HOPELESS }] },
+  respond_through: { moment: 'respond', query: 'mock=hq', patch: {}, seconds: 18, steps: [{ at: 0, js: smaller(false) }] },
+  respond_caught: { moment: 'respond', query: 'mock=floor', patch: {}, seconds: 16, steps: [{ at: 0, js: smaller(true) }] },
   // The consultants at the HQ door, where the sim stages their chair. Who walks in to be
   // interviewed (the nearest idle staffer, seeded) decides how long the walk takes, so the interview
   // beat is scored for a fixed window starting once they arrive, not over the whole run.

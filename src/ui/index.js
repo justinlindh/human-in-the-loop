@@ -53,6 +53,7 @@ import { featUnlock } from './packs.js';
 import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
 import { createMomentCaptions } from './moments.js';
+import { createCardHold, isFirstTest } from './firstTest.js';
 import { createSwoopFade } from './swoop.js';
 import { createTrainingCard } from './trainingCard.js';
 import { retireOptions, ipoChecklist } from './retire.js';
@@ -396,6 +397,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   };
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d), decisionKey: (e) => !!next?.onKey(e) });
   decisionOpen = () => popups.open;
+  const testHold = createCardHold(() => controls.renderer ?? controls.getRenderer?.() ?? null);
+  let testResult = false; // the next toast is the user test's result, shown by the caption instead
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
   endingHeld = () => gameover.holding;
   const trainingCard = createTrainingCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
@@ -564,9 +567,13 @@ export function createUI({ root, getState, dispatch, controls }) {
     hud.update(state);
     gameover.update(state);
     // A question from the week the run ended comes up once the score has.
-    if (!gameover.holding) popups.update(state, { holdLaunch: holdForMoment() });
+    // The first user test's card waits while the player watches the stranger.
+    const asked = testHold.holds(state) ? { ...state, pendingDecision: null } : state;
+    if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() });
+    // A phone's card gets the room between the top bar and the bottom row, so Yak folds while one is up.
+    chat.hold(PHONE.matches && !!(popups.open || announcer.open));
     swoopFade.update();
-    next?.update(state);
+    next?.update(asked);
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);
     incidentCard.update(state, covered || buildMode.on || gameover.open);
@@ -644,7 +651,9 @@ export function createUI({ root, getState, dispatch, controls }) {
           if (sq) toasts.push(`${sq.name}'s break is over: back to their usual work.`, 'info', { action: () => menu.open('staff', { tab: 'squads', squadId: sq.id }) });
           break;
         }
+        case 'decisionResolved': testResult = isFirstTest(e) && e.choice === 0; break;
         case 'toast': {
+          if (testResult) { testResult = false; captions.result(e.text); break; }
           // "X is ready to choose a career path." opens the path picker when clicked.
           const who = /ready to choose a career path/.test(e.text) ? state.staff.find((p) => p.pathPending && e.text.startsWith(p.name)) : null;
           // A new market trend's toast also says what it does to products.

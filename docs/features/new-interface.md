@@ -14,6 +14,7 @@
 ## The first week
 
 - Until something is being built, the needs list holds one row, "Your first product", with "Choose one" (it can't be left, and stands in for "has nothing to do"), and a founder in the office asks "What are we making?"; both open Products.
+- A company founded in the new interface waits in week one until its first product starts: the top bar says "Time starts with your first product" and there are no speed buttons until then (mail and settings stay).
 
 ## Menus and drawer
 
@@ -30,20 +31,21 @@
 
 ## Questions
 
-- A question that comes due while a panel is open waits for it to close, even with "Pause in menus" off, and then opens a few seconds later, an emergency a little sooner than the rest. A question shows as a card with each choice's costs, a "You have now" and "With choice N" table for the figures a choice moves, and loops on the people in the office it touches. A question that changes the company, or has a choice costing more than half the cash in hand, runs along the bottom instead, its choices side by side with the same rows; pressing a choice (or its number) only tries it, and Agree (or Enter) takes it, while "Look at the office" folds the card away for a moment. Where only some of its choices change the company, those carry a "Changes the company" mark. Launch results and a new era use the same band.
+- A question that comes due while a panel is open waits for it to close, even with "Pause in menus" off, and then opens a few seconds later, an emergency a little sooner than the rest. A question shows as a card with each choice's costs, a "You have now" and "With choice N" table for the figures a choice moves, and loops on the people in the office it touches. A question that changes the company, or has a choice costing more than half the cash in hand, runs along the bottom instead, its choices side by side with the same rows; pressing a choice (or its number) only tries it, and Agree (or Enter) takes it, while "Look at the office" folds the card away for a moment. Where only some of its choices change the company, those carry a "Changes the company" mark. Where the card asks twice only because of a price, trying a choice that costs that much, now or later, says "This costs more than half your cash. Press Agree if you're sure." Launch results and a new era use the same band.
+- What a choice does to people is said as what they think of it: the team, or the person asking, likes it, loves it, doesn't like it or hates it. No choice names Meaning in its own words; the table of figures does, once Meaning is on show.
 
 ## Small questions
 
-- A small question (a chat prompt of size small, which the game only raises with `B.pacing.smallDecisions` on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
+- A small question (a chat prompt of size small, where no choice moves more than a tenth of the cash in hand; the game only raises them with `B.pacing.smallDecisions` on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
 
 ## People
 
-- The People menu opens on the team by what they do. Whoever is idle comes first, with up to three jobs they could take and what each would change (and what would suffer), "Something else" and "Leave it"; then the worn out, each project, maintenance ("nobody on it", or how many more people it needs), support and checking with the share covered when it is under all of it, and the other jobs, one energy bar each, with burnt out, coasting and a waiting career path as tags. The full table is behind "Compare", not on a phone.
+- The People menu opens on the team by what they do. Whoever is idle comes first, with up to three jobs they could take and what each would change (and what would suffer), "Something else" and "Leave it"; then the worn out, each project, maintenance ("nobody on it", or how many more people it needs), support and checking with the share covered when it is under all of it, and the other jobs, one energy bar each, with burnt out, coasting and a waiting career path as tags. "Compare" (not on a phone) sets everyone side by side across the window: job, what they are doing, level, pay, energy, Meaning once it is revealed, know-how and the four skills, sorted by whichever heading is pressed. A row opens the person, and whoever has nothing to do picks a job in place.
 - A person's page: how rested they are (Energy) and, when the game can tell, about how many weeks until they burn out. Someone worn out or heading that way gets up to three things that would help, each with what it changes, what waits meanwhile, its price and its time away, none marked as best. Under their four skills, "Growth" holds level, pay, path, mood, traits and record, "Other work" holds every job, mentoring, training and leave, with "See as" and "Let go" beside them; the first press of "Let go" says their know-how goes too. Once Meaning is revealed, a line under its bar in "Growth" says what it is and what would bring it back for this person, naming only what the company can give them now.
 
 ## Unchecked agents
 
-- When agents run with nobody on the job and the chance of one going wrong is high enough, the list says "Nobody is checking the agents" in both interfaces, after any failing product; "Pick someone" lists everyone in, with the hours of checking each would add, and "Leave it" holds until someone has been on the job and it starts again.
+- When agents run with nobody on the job and the chance of one going wrong is high enough, the list says "Nobody is checking the agents" in both interfaces, after any failing product; "Pick someone" lists everyone in, with the hours of checking each would add, and "Leave it" holds until someone has been on the job and it starts again. Someone away on leave who comes back to the job counts as on it.
 
 ## Product page
 

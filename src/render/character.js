@@ -36,10 +36,12 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'headshake', 'gotit', 'shrug', 'nodsit'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
+// Shaking the head: radians each way (more than shows, as the pose eases after it), and seconds for both shakes.
+const HEADSHAKE = { turn: 0.6, s: 1.2 };
 // Shoulder angle that puts seated hands on the keys, before subtracting the pose's forward lean.
 const TYPE_REACH = -1.32;
 // The game pose at a desk: lean, head bow, extra mouse-arm reach, keys-hand spread, mouse-arm pitch and spread.
@@ -152,7 +154,7 @@ const DEAL_POSE = [2.5, -0.3, 0.25, 0.2, 0.03, 0.16];
 // Pressing the launch button (gesture 'push'), seconds from its start: the hand drops, and is on the
 // button. up and on: the arm's pitch and its spread away from the body.
 export const PUSH = { drop: 0.8, hit: 0.92, up: [-2.95, 0.7], on: [-1.35, 0.5], lean: 0.15 };
-const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'pushsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'study', 'tired', 'desknap', 'recoil', 'sigh', 'readpapersit', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
+const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'pushsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'study', 'tired', 'desknap', 'recoil', 'sigh', 'readpapersit', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'nodsit']);
 
 const roleMats = new Map();
 // A role's own colour shares the palette material; any other colour (an advisor's accent) gets its own.
@@ -1207,6 +1209,24 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.headX = 0.12;
         tgt.armLZ = 0.05; tgt.armRZ = -0.05;
         break;
+      case 'headshake': {
+        // No use: two turns of the head each way with both hands open, then the shoulders drop.
+        const k = Math.min(1, Math.max(0, (animT - HEADSHAKE.s) / 0.3));
+        tgt.headY = k < 1 ? s(animT * Math.PI * 4 / HEADSHAKE.s) * HEADSHAKE.turn * (1 - k) : 0;
+        tgt.headX = 0.05 + 0.2 * k;
+        tgt.lean = 0.05 * k;
+        tgt.armLX = tgt.armRX = -0.55 + 0.35 * k;
+        tgt.armRZ = 0.85 - 0.75 * k; tgt.armLZ = -tgt.armRZ;
+        break;
+      }
+      case 'gotit': {
+        // All is well: a fist comes up beside the head with two nods.
+        const up = Math.min(1, animT / 0.2);
+        tgt.armRX = -0.5 * up; tgt.armRZ = 2.2 * up + s(Math.min(animT, 0.9) * Math.PI * 4 / 0.9) * 0.18;
+        tgt.headX = -0.06 + Math.max(0, s(Math.min(animT, 0.9) * Math.PI * 4 / 0.9)) * 0.38;
+        tgt.armLX = -0.15; tgt.armLZ = 0.2;
+        break;
+      }
       case 'nap':
         // Lying on the back, the upper body inclined so the head rests up on an armrest.
         tgt.pitch = -Math.PI / 2 + 0.3;
@@ -1328,6 +1348,23 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armRZ = 2.5 + s(t * 10) * 0.35;
         tgt.headZ = -0.1;
         tgt.bodyY = s(t * 2.2 + phase) * 0.006;
+        break;
+      case 'shrug': {
+        // Standing, shoulders up and both hands out to the sides: no idea.
+        const up = Math.min(1, animT * 4);
+        tgt.armLX = tgt.armRX = -0.55 * up;
+        tgt.armLZ = -0.95 * up; tgt.armRZ = 0.95 * up;
+        tgt.bodyY = 0.012 * up;
+        tgt.headZ = 0.26 * up;
+        tgt.headX = -0.04;
+        break;
+      }
+      case 'nodsit':
+        // Seated, hands in the lap, nodding along to whoever explains.
+        tgt.lean = -0.02;
+        tgt.headX = -0.04 + Math.max(0, s(t * 7.5)) * 0.3;
+        tgt.armLX = tgt.armRX = -0.75;
+        tgt.armLZ = 0.16; tgt.armRZ = -0.16;
         break;
       // Bending down to a bag on the floor beside them, to set it down or take it.
       case 'reachbag':
