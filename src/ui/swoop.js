@@ -17,12 +17,16 @@ export function createSwoopFade(layer, cardUp = () => false) {
     if (fade) back = setTimeout(() => layer.classList.remove('swoop-back'), 350);
   };
   addEventListener('hitl:swoop', (e) => {
-    if (!e.detail?.active) { end(true); return; }
+    if (!e.detail?.active) { end(!cardUp()); return; }
     if (cardUp()) return;
     layer.classList.remove('swoop-back');
     layer.classList.add('swooping');
     clearTimeout(timer);
     timer = setTimeout(() => end(true), MAX_MS);
   });
-  return { update: () => { if (layer.classList.contains('swooping') && cardUp()) end(false); } };
+  return {
+    update: () => { if (layer.classList.contains('swooping') && cardUp()) end(false); },
+    // True while the interface is out of sight: notices wait rather than run out unread.
+    get hiding() { return layer.classList.contains('swooping'); },
+  };
 }

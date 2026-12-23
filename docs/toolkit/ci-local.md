@@ -14,6 +14,8 @@ It keeps only what needs this machine: the GPU render checks, golden, phone-chec
 
 The main guard (`CI_FULL=1`) still runs all of them here, so a red main gets its issue and bisect.
 
+A full run (the main guard, and so a release) judges every gated step on the files changed since `CI_FULL_BASE`, the last commit that passed, not on the last merge; without a base it skips none of them.
+
 Under `ci-pr.sh`, a PR that has passed before runs only the checks whose inputs differ from its last passed tree (`CI_DELTA_FILE`, see [ci-delta](ci-delta.md)); that is what makes a head that only merged main cheap.
 
 `test:full` (`npm run test:full`) runs the `*.full.test.js` whole-game cases that test:fast leaves out, except `harness-uuid.full.test.js`, which needs a browser and has its own GPU step. They run on main only (the main guard plays all of them on every main commit and files the issue when one breaks), not in a PR run and not on GitHub, whose two-core runner takes half an hour on one of the files. A PR run records the step as skipped. A PR run also runs only the tooling self-tests whose tool the change touches, and the render and browser checks only for a render, UI or page change; see [ci-covers](ci-covers.md).

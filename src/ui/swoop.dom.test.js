@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { it, expect } from 'vitest';
 import { createSwoopFade } from './swoop.js';
+import { createToasts } from './toasts.js';
+import { pTick, pReset } from './pclock.js';
 
 const swoop = (active) => window.dispatchEvent(new CustomEvent('hitl:swoop', { detail: { active, kind: 'office_move' } }));
 
@@ -24,4 +26,27 @@ it('fades the interface for a swoop and never hides a card', () => {
 
   swoop(true);
   expect(layer.classList.contains('swooping')).toBe(false);
+});
+
+it('holds notices while the interface is away, and they keep their time', () => {
+  pReset();
+  const layer = document.createElement('div');
+  document.body.append(layer);
+  const toasts = createToasts(layer);
+  const fade = createSwoopFade(layer);
+  const shown = () => layer.querySelectorAll('.toast:not(.out)').length;
+  toasts.push('Goal complete: Move to the Office Floor', 'good');
+  pTick(1000);
+
+  swoop(true);
+  expect(fade.hiding).toBe(true);
+  toasts.setHidden(fade.hiding);
+  pTick(5000);
+
+  swoop(false);
+  toasts.setHidden(fade.hiding);
+  expect(shown()).toBe(1);
+  pTick(6000);
+  expect(shown()).toBe(1);
+  layer.remove();
 });

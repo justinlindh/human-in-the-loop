@@ -467,7 +467,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Phones hide toasts while a card is up (the stylesheet reads this class).
     if (layer.classList.contains('popup-open') !== !!popups.open) layer.classList.toggle('popup-open', !!popups.open);
     toasts.prune();
-    toasts.setHidden(PHONE.matches && (buildMode.on || !!popups.open));
+    toasts.setHidden(swoopFade.hiding || (PHONE.matches && (buildMode.on || !!popups.open)));
     toasts.setWeek(state.week);
     advisors.update(state);
     mailBtn.update(state);
