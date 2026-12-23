@@ -134,7 +134,8 @@ export function drawStuck(ctx, problem, t, name) {
 // Metres: the large screen, the frame round it, the tail down to the monitor, and how far to one side of
 // the tail the screen hangs.
 const FRAME_W = 2, EDGE = 0.07, TAIL = 0.26, ASIDE = 0.78, NEARER = 5, BODY = 0.2, POP_S = 0.25;
-export const STUCK_TOP = TAIL + FRAME_W * H / W + EDGE * 2;   // the frame's top over the tail's tip
+export const STUCK_HIGH = FRAME_W * H / W + EDGE * 2;          // the frame, top to bottom
+export const STUCK_TOP = TAIL + STUCK_HIGH;                    // the frame's top over the tail's tip
 const FRAMES = 12;             // drawings a second
 const ORDER = 40;              // over the room, under the marks
 

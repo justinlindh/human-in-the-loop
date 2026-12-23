@@ -52,18 +52,50 @@ describe('the moment camera behind a panel', () => {
     rig.camera.updateMatrixWorld();
     const across = rig.camera.right - rig.camera.left;
     const v = new THREE.Vector3(AT.x, 0.6, AT.z).project(rig.camera);
+    const out = { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, across };
+    // The boxes an upright shot keeps clear, as they show.
+    const px = w / across;
+    out.boxes = (more.upright?.see ?? []).map((b) => ({ left: out.x + (b.dx - b.w / 2) * px, right: out.x + (b.dx + b.w / 2) * px, top: out.y - (b.dy + b.h / 2) * px, bottom: out.y - (b.dy - b.h / 2) * px }));
     cam.release('m');
     play(6);
-    return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, across, back: rig.goal.distanceTo(was) };
+    return { ...out, back: rig.goal.distanceTo(was) };
   };
+  const over = (b, w, h, panels) => b.left < 0 || b.right > w || b.top < 0 || b.bottom > h || panels.some((p) => b.left < p.right && b.right > p.left && b.top < p.bottom && b.bottom > p.top);
+  // The first user test's: a large screen above and to the left of the people it hangs over.
+  const SCREEN = { dx: -1, dy: 1.1, w: 2.14, h: 1.39 };
+  const TEST = { ...AT, y: 0.6, across: 5, see: [{ dx: 0, dy: 0, w: 5, h: 3.6 }, SCREEN] };
+
+  it.each([
+    ['a tall phone', 390, 844, [{ left: 0, right: 390, top: 0, bottom: 230 }, { left: 0, right: 390, top: 720, bottom: 844 }]],
+    ['a short phone', 375, 667, [{ left: 0, right: 375, top: 0, bottom: 230 }, { left: 0, right: 375, top: 560, bottom: 667 }]],
+    ['the smallest phone', 320, 568, [{ left: 0, right: 320, top: 0, bottom: 240 }, { left: 0, right: 320, top: 470, bottom: 568 }]],
+    ['an upright tablet', 768, 1024, [{ left: 0, right: 768, top: 0, bottom: 90 }, { left: 0, right: 260, top: 90, bottom: 620 }, { left: 0, right: 768, top: 900, bottom: 1024 }]],
+  ])('keeps all of the subject\'s screen clear of the bars on %s, and readable', (_, w, h, panels) => {
+    const { boxes, back } = shown(w, h, panels, { upright: TEST });
+    expect(over(boxes[1], w, h, panels)).toBe(false);
+    expect(boxes[1].right - boxes[1].left).toBeGreaterThan(85);
+    expect(back).toBeLessThan(0.02);
+  });
+
+  it('shows the people as well where there is room, and gives up on them before the screen', () => {
+    const bars = [{ left: 0, right: 390, top: 0, bottom: 230 }, { left: 0, right: 390, top: 720, bottom: 844 }];
+    const roomy = shown(390, 844, bars, { upright: TEST });
+    expect(over(roomy.boxes[0], 391, 844, bars)).toBe(false);
+    expect(roomy.across).toBeCloseTo(5, 1);
+    const tight = [{ left: 0, right: 390, top: 0, bottom: 330 }, { left: 0, right: 390, top: 500, bottom: 844 }];
+    const little = shown(390, 844, tight, { upright: TEST });
+    expect(over(little.boxes[0], 390, 844, tight)).toBe(true);
+    expect(over(little.boxes[1], 390, 844, tight)).toBe(false);
+  });
 
   it('comes in as close as a moment asks for in an upright window, and leaves a wide one as it was', () => {
-    const upright = { ...AT, across: 4 };
+    const upright = { ...AT, y: 0.6, across: 4, see: [{ dx: 0, dy: 0, w: 4, h: 3 }] };
     expect(shown(390, 844, []).across).toBeGreaterThan(5);
     const phone = shown(390, 844, [], { upright });
     expect(phone.across).toBeCloseTo(4, 1);
     expect(phone.back).toBeLessThan(0.02);
-    expect(shown(1280, 720, [], { upright })).toEqual(shown(1280, 720, []));
+    const { boxes: _, ...wide } = shown(1280, 720, [], { upright }), { boxes: __, ...plain } = shown(1280, 720, []);
+    expect(wide).toEqual(plain);
   });
 
   it('shows it below a card on a phone, beside one on a desktop, and goes back all the way', () => {

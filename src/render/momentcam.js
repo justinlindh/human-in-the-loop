@@ -6,8 +6,10 @@
 //
 // createMomentCamera(rig) -> { hold(key, target, { zoom }), release(key), giveBack(), update(dt), enabled }
 //   target: a { x, z } point, an Object3D, or a function returning either. A point's own zoom goes before the hold's.
-//           Its upright { x, z, across } is the shot for a window taller than it is wide, across the metres to fit from side to
-//           side: such a window fits the whole office by its width, so the same zoom shows everything far smaller there.
+//           Its upright { x, y, z, across, see } is the shot for a window taller than it is wide: such a window fits the whole
+//           office by its width, so the same zoom shows everything far smaller there. across is the metres from side to side
+//           at its closest; see the boxes to keep clear of every panel, { dx, dy, w, h } in metres right of the point and
+//           above it in the picture, the fullest first. It comes in as close as the first box fits, or else the next.
 //   giveBack: the player's own view again at once, without the glide.
 //
 // The glide is a critically damped spring on the point the camera looks at: it starts from rest,
@@ -22,6 +24,9 @@ const GLIDE_S = 0.7;         // the spring's smoothing time: about how long a gl
 const RIG_RATE = 12;         // how closely the rig tracks the gliding point (rig.focus rate)
 const PANELS_S = 0.4;        // how often the panels over the scene are looked at
 const ROOM = { w: 4.5, h: 3.2 };   // metres of the scene to keep clear of them, across and up the picture
+// An upright shot: how much smaller each try is, how small a fuller box may get before the next one is
+// tried, and how much closer a new shot has to come before it replaces one that is still clear.
+const UPRIGHT = { step: 0.94, least: 0.65, closer: 1.15 };
 // A moment's zoom is set for the Office Floor; a bigger office is fitted wider, so the zoom scales by
 // its officeScale (camera.js) to frame the same metres, whatever the window's shape.
 
@@ -97,15 +102,50 @@ export function createMomentCamera(rig) {
     return rig.lookFor(p, held.shot.x - home.x, held.shot.y - home.y, zoom);
   }
 
+  // Where box `i` of an upright shot goes at `zoom`, as px off home for the shot's own point.
+  function tryBox(p, i, zoom, panels, now = null) {
+    const { w, h, home, wpp } = rig.windowAt(zoom), b = p.see[i], ox = b.dx / wpp, oy = -b.dy / wpp;
+    const at = now ? { x: home.x + now.x + ox, y: home.y + now.y + oy } : { x: home.x + ox, y: home.y + oy };
+    const c = clearShot({ w, h, home: at, size: { w: b.w / wpp, h: b.h / wpp }, panels, whole: true });
+    return { i, zoom, x: c.x - home.x - ox, y: c.y - home.y - oy, fit: c.fit ?? 1, still: c === at };
+  }
+  // The closest shot with a box clear. Where not even the last one fits, the one that shows most of it.
+  function uprightShot(p, closest, widest, panels) {
+    let best = null;
+    for (let i = 0; i < p.see.length; i++) {
+      const least = i < p.see.length - 1 ? Math.max(widest, closest * UPRIGHT.least) : widest;
+      for (let zoom = Math.max(closest, least); ; zoom = Math.max(least, zoom * UPRIGHT.step)) {
+        const got = tryBox(p, i, zoom, panels);
+        if (got.fit === 1) return got;
+        if (!best || got.i > best.i || got.fit > best.fit + 0.02) best = got;
+        if (zoom <= least) break;
+      }
+    }
+    return best;
+  }
+  function upright(p, dt) {
+    const { w, wpp } = rig.windowAt(1), widest = held.from.zoom;
+    held.look = (held.look ?? 0) - dt;
+    if (held.look <= 0 || !held.close) {
+      held.look = PANELS_S;
+      const panels = rig.panels(), was = held.close, next = uprightShot(p, w * wpp / p.across, widest, panels);
+      const keep = was && was.i <= next.i && next.zoom < was.zoom * UPRIGHT.closer && tryBox(p, was.i, was.zoom, panels, was).still;
+      if (!keep) held.close = next;
+    }
+    const { x, y, zoom } = held.close;
+    step(rig.lookFor(p, x, y, zoom), zoom, dt);
+  }
+
   function update(dt = 1 / 60) {
     if (held) {
       if (!enabled || rig.lastInput >= held.at) { held = null; glide = null; return; }
       const p = point(held.target);
       if (!p) return;
-      const set = p.zoom ?? held.zoom, all = p.upright && rig.windowAt?.(1), at = all && all.w < all.h ? p.upright : p;
-      // Never wider than the player had it. An upright shot may come in closer than a player can.
-      const zoom = Math.max(Math.min(set * (rig.officeScale ?? 1), rig.zoomMax ?? set), at === p ? 0 : all.w * all.wpp / at.across, held.from.zoom);
-      step(aimed({ x: at.x, y: 0.6, z: at.z }, zoom, dt), zoom, dt);
+      // Neither shot is wider than the player had it. An upright one may come in closer than a player can.
+      const all = p.upright && rig.windowAt?.(1);
+      if (all && all.w < all.h) { upright(p.upright, dt); return; }
+      const set = p.zoom ?? held.zoom, zoom = Math.max(Math.min(set * (rig.officeScale ?? 1), rig.zoomMax ?? set), held.from.zoom);
+      step(aimed({ x: p.x, y: 0.6, z: p.z }, zoom, dt), zoom, dt);
       return;
     }
     if (back) {
