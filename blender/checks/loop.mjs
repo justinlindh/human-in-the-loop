@@ -29,7 +29,9 @@ import * as indexPlay from '../../scripts/events/play.js';
 // An older checkout's index has no pin to match.
 const pinIndexPacing = (page) => indexPlay.pinIndexPacing?.(page);
 import { simHash, indexDir, readIndex } from '../../scripts/events/lib.js';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fmtTrace, fmtActor, ACTOR_JS } from './diag.mjs';
 import { runCases } from './loop-run.mjs';
 import { graphBase, graphPassedAt, recordGraphPass, requestedFiles } from './cache.mjs';
@@ -39,6 +41,14 @@ const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i
 const queries = opt('moments', 'first_user_test; open_plan_office --seed 3; hearing_summons --seed 1; party:coffee_machine_broke').split(';').map((q) => q.trim()).filter(Boolean);
 const seconds = Number(opt('seconds', 30));
 const MOVE_M = 0.3;
+// The state before the tick of the first moment in seed 1's balanced run that matches a find.js
+// --where predicate: the index keeps no snapshot of a moment with no decision, such as a launch.
+function scannedTarget(where) {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../../scripts/events/find.js', import.meta.url)), '--where', where, '--bot', 'balanced', '--seed', '1', '--limit', '1', '--json'], { encoding: 'utf8' });
+  if (r.status !== 0 && r.status !== 1) throw new Error(`find.js: ${(r.stderr || r.stdout || r.error?.message || '').trim().slice(0, 200)}`);
+  const [row] = JSON.parse(r.stdout || '[]');
+  return row ? { file: row.snapshotFile, row } : null;
+}
 const jobs = Number(opt('jobs', 4));
 if (!Number.isInteger(jobs) || jobs < 1) { console.error(`loop: --jobs wants a whole number of at least 1, not ${opt('jobs')}`); process.exit(2); }
 
@@ -275,7 +285,7 @@ try {
   // leave the card open: they check that skipping lets go of the hold and stages the visitor once.
   if (!argv.includes('--no-spotlight')) for (const scene of [
     { query: 'printer_jam --stage floor --choice 0', event: 'printer_jam', kind: 'printer_jam', resolve: true },
-    { query: 'launch --bot balanced --seed 1 --stage garage', event: 'launch', kind: 'launch', noCard: true },
+    { where: "e.type === 'launch' && s.officeStage === 0", event: 'launch', kind: 'launch', noCard: true },
     { query: 'hearing_summons --seed 1', event: 'hearing_summons', kind: 'letter', capAt: 3 },
     { query: 'coffee_machine_broke', event: 'coffee_machine_broke', kind: 'fumes', capAt: 3 },
     { query: 'first_user_test', event: 'first_user_test', kind: 'first_user_test', capAt: 3 },
@@ -288,8 +298,9 @@ try {
     const skipping = !!(scene.skip || scene.fast);
     const name = `real spotlight${scene.skip ? ' skipped' : scene.fast ? ' at 4x' : ''}`;
     try {
-      target = resolveTarget({ event: `${scene.query} --pre` });
-      if (!target.row?.preTick) { why = 'no pre-tick snapshot'; target = null; }
+      target = scene.where ? scannedTarget(scene.where) : resolveTarget({ event: `${scene.query} --pre` });
+      if (scene.where) { if (!target) why = `no run matches ${scene.where}`; }
+      else if (!target.row?.preTick) { why = 'no pre-tick snapshot'; target = null; }
       else target.file = join(indexDir(simHash()), 'snapshots', target.row.preTick);
     } catch (e) { why = e.message; }
     if (!target) { failed++; log(`LOOP FAIL ${name} (${scene.kind}): ${why}`); }
@@ -362,8 +373,11 @@ try {
           // spotlight under a lowered cap, and for a skipped one 3 s after the skip.
           const answer = scene.resolve || (scene.capAt ? upFor >= 30 : skippedAt >= 0 && !sp && i > skippedAt + 90);
           if (S().pendingDecision && answer) H.dispatch({ type: 'resolveDecision', choice: 0 });
-          // The cards that follow it, read and closed one by one.
-          if (scene.noCard && ended >= 0 && H.clock.busy && (i - ended) % 30 === 29) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          // The cards that follow it, closed one by one. Escape closes both the results card and an unlock.
+          if (scene.noCard && ended >= 0 && (i - ended) % 30 === 29) {
+            if (S().pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 });
+            else if (H.clock.busy) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          }
         }
         const start = on.findIndex((k) => k === scene.kind);
         const end = start < 0 ? -1 : on.indexOf(null, start);
