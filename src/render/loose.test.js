@@ -67,6 +67,13 @@ describe('loose things', () => {
     expect(Math.max(...loose.solid.map((b) => b.max.y))).toBeCloseTo(0.6, 2);
   });
 
+  it('are not thrown at a camera close by', () => {
+    const { loose } = room();
+    loose.burst([0, 1, 0], { kinds: ['shard'], n: 30, power: 3, lens: [0, 0.2, 1.4] });
+    expect(loose.live.length).toBe(30);
+    for (const { body } of loose.live) expect(Math.abs(Math.atan2(body.v.x, body.v.z))).toBeGreaterThan(1);
+  });
+
   it('lie about for a while, then go, and leave nothing drawn', () => {
     const { loose } = room();
     loose.burst([0, 1, 0], { kinds: ['shard', 'chunk', 'sheet'], n: 12 });
