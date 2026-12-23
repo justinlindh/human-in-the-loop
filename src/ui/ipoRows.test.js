@@ -13,9 +13,9 @@ it('has every need met exactly when the sim allows an IPO', () => {
 
 it('lists all four needs with where the company stands', () => {
   const rows = ipoRows(game({ week: B.retireFromWeek - 10, brand: 20, officeStage: 1, products: [] }));
-  expect(rows.map((r) => r.id)).toEqual(['year', 'mrr', 'brand', 'hq']);
+  expect(rows.map((r) => r.id)).toEqual(['mrr', 'brand', 'hq', 'year']);
   expect(rows.map((r) => r.met)).toEqual([false, false, false, false]);
-  expect(rows[0].now).toBe('in 10 weeks');
-  expect(rows[2].now).toBe('now 20');
-  expect(rows[3].now).toBe('you are in the Office Floor');
+  expect(rows[1].now).toBe(`20 of ${B.ipoBrand}`);
+  expect(rows[2].now).toBe('now: Office Floor');
+  expect(rows[3].now).toBe('in 10 weeks');
 });

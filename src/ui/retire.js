@@ -34,15 +34,16 @@ export function retireOptions(s) {
 }
 
 // The IPO's four needs as checklist rows, the same rules the sim's ipoBlocker applies one at a time.
+// What the player can work on comes first, the date last.
 export function ipoRows(s) {
   const bar = exitMrr(s, B.ipoMrr);
   const mrr = totalMrr(s);
   const left = Math.max(0, B.retireFromWeek - s.week);
   return [
+    { id: 'mrr', met: mrr >= bar, label: `${fmtMoney(bar)} MRR`, now: `you have ${fmtMoney(mrr)}` },
+    { id: 'brand', met: s.brand >= B.ipoBrand, label: `Brand ${B.ipoBrand}`, now: `${Math.min(B.ipoBrand, Math.floor(s.brand))} of ${B.ipoBrand}` },
+    { id: 'hq', met: s.officeStage >= 2, label: 'The HQ Building', now: s.officeStage >= 2 ? 'yes' : `now: ${OFFICE_STAGES[s.officeStage]?.name ?? 'Garage'}` },
     { id: 'year', met: !left, label: 'Ten years in business', now: left ? `in ${left} week${left === 1 ? '' : 's'}` : 'yes' },
-    { id: 'mrr', met: mrr >= bar, meter: Math.min(1, mrr / bar), label: `${fmtMoney(bar)} MRR`, now: `you have ${fmtMoney(mrr)}` },
-    { id: 'brand', met: s.brand >= B.ipoBrand, meter: Math.min(1, s.brand / B.ipoBrand), label: `Brand ${B.ipoBrand}`, now: `now ${Math.floor(s.brand)}` },
-    { id: 'hq', met: s.officeStage >= 2, label: 'The HQ Building', now: s.officeStage >= 2 ? 'yes' : `you are in the ${OFFICE_STAGES[s.officeStage]?.name ?? 'garage'}` },
   ];
 }
 

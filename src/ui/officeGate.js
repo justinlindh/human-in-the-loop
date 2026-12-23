@@ -33,7 +33,7 @@ export function gateRows(s, stage, cost) {
   if (g.staff) rows.push(counted('staff', 'people', s.staff.length, g.staff, met('staff')));
   if (g.launches) rows.push(counted('launches', 'launches', s.stats.launches, g.launches, met('launches')));
   if (g.liveProducts) rows.push(counted('liveProducts', 'live products', liveProducts(s).length, g.liveProducts, met('liveProducts')));
-  if (g.brand) rows.push({ id: 'brand', met: met('brand'), label: `Brand ${g.brand}`, now: `${Math.floor(s.brand)} of ${g.brand}` });
+  if (g.brand) rows.push({ id: 'brand', met: met('brand'), label: `Brand ${g.brand}`, now: `${Math.min(g.brand, Math.floor(s.brand))} of ${g.brand}` });
   if (g.mrr) {
     const revenue = { label: `${fmtMoney(g.mrr)} MRR`, now: `you have ${fmtMoney(totalMrr(s))}` };
     const ok = met('mrr', 'orCash', 'orCashWeek');
