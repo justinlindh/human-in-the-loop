@@ -25,7 +25,11 @@ function click(text) {
   b.click();
 }
 
-// Opens Pick a year, at the era step.
+const pick = (era) => document.querySelector(`.yt-era[data-era="${era}"]`).click();
+const takeoverKey = () => document.querySelector('.fc-takeover');
+const shownScore = () => document.querySelector('.yt-score b').textContent;
+
+// Opens Pick a year, on the timeline.
 function begin() {
   vi.useFakeTimers();
   const layer = document.createElement('div');
@@ -39,10 +43,10 @@ function begin() {
   return { layer, newGame, onStart, toast };
 }
 
-// From the era step on to the company card, with everything opened.
+// From the timeline on to the company card, with everything opened.
 function toCompany(seedText = '1') {
-  click('Next: company');
-  click('Year, color and more');
+  document.querySelector('.yt-choose').click();
+  click('Color and more');
   const seed = document.querySelector('.seed');
   seed.value = seedText;
   seed.dispatchEvent(new Event('input'));
@@ -52,37 +56,27 @@ const fund = (id) => document.querySelector(`[data-fund="${id}"]`);
 
 function founding(seedText = '1', era = null, mode = null) {
   const r = begin();
-  if (era) document.querySelector(`[data-era="${era}"]`).click();
-  if (mode) document.querySelector(`[data-start-mode="${mode}"]`).click();
+  if (era) pick(era);
+  if (mode === 'takeover') takeoverKey().click();
   toCompany(seedText);
   return r;
 }
 
-it('keeps both modes discoverable and requires garage mode before picking an earlier era', () => {
+it('offers a takeover only for the years that have one, and a year without it goes back to founding', () => {
   begin();
-  const choices = document.querySelector('.takeover-choices');
-  expect(choices.hidden).toBe(false);
-  expect(choices.querySelector('[data-start-mode="takeover"]').disabled).toBe(true);
-  expect(choices.textContent).toContain('Takeover is for The ChatGBT Moment or Agents');
+  for (const era of ['preinternet', 'dotcom', 'web2', 'classic', 'consolidation', 'plateau']) {
+    pick(era);
+    expect(takeoverKey()).toBeNull();
+  }
   for (const era of ['chatgbt', 'agents']) {
-    document.querySelector(`[data-era="${era}"]`).click();
-    expect(choices.hidden).toBe(false);
-    expect(choices.querySelector('[data-start-mode="garage"]').getAttribute('aria-pressed')).toBe('true');
+    pick(era);
+    expect(takeoverKey().getAttribute('aria-pressed')).toBe('false');
   }
-  choices.querySelector('[data-start-mode="takeover"]').click();
-  for (const era of ['preinternet', 'dotcom', 'web2', 'classic']) {
-    const card = document.querySelector(`[data-era="${era}"]`);
-    expect(card.disabled).toBe(true);
-    expect(card.querySelector('.eblurb').textContent).toBe('Choose Found a company to start in this era.');
-    card.click();
-    expect(choices.querySelector('[data-start-mode="takeover"]').getAttribute('aria-pressed')).toBe('true');
-  }
-  choices.querySelector('[data-start-mode="garage"]').click();
-  document.querySelector('[data-era="web2"]').click();
-  expect(choices.hidden).toBe(false);
-  expect(choices.querySelector('[data-start-mode="takeover"]').disabled).toBe(true);
-  document.querySelector('[data-era="agents"]').click();
-  expect(choices.querySelector('[data-start-mode="garage"]').getAttribute('aria-pressed')).toBe('true');
+  takeoverKey().click();
+  expect(takeoverKey().textContent).toBe('Found a new company instead');
+  pick('web2');
+  pick('agents');
+  expect(takeoverKey().getAttribute('aria-pressed')).toBe('false');
 });
 
 it('keeps a randomly chosen seed from review through play', async () => {
@@ -109,28 +103,25 @@ it('shows a failed predecessor reason without starting play and allows another c
     expect(newGame).not.toHaveBeenCalled();
     expect(onStart).not.toHaveBeenCalled();
     document.querySelector('.fc-year').click();
-    expect(layer.querySelector('[data-start-mode="garage"]').disabled).toBe(false);
+    expect(layer.querySelector('.fc-takeover').textContent).toBe('Found a new company instead');
   } finally { build.mockRestore(); }
 });
 
 it.each(['chatgbt', 'agents'])('previews the exact %s company before starting and preserves Back choices', async (era) => {
   const { layer, newGame, onStart } = begin();
-  document.querySelector(`[data-era="${era}"]`).click();
+  pick(era);
   const build = vi.spyOn(sim, 'createGame');
-  document.querySelector('[data-start-mode="takeover"]').click();
-  const share = `${Math.round(B.takeover.scoreShare[era] * 100)}% of Classic`;
-  const eraCard = document.querySelector(`[data-era="${era}"]`);
-  expect(eraCard.lastElementChild.textContent).toBe(`Existing company · ${share} score`);
-  expect(eraCard.children[1].textContent).toContain('built from Classic');
-  expect(eraCard.textContent).not.toContain('milder incidents');
-  document.querySelector('[data-start-mode="garage"]').click();
-  expect(eraCard.lastElementChild.textContent).toContain('Garage');
-  expect(eraCard.children[1].textContent).not.toContain('built from Classic');
-  expect(eraCard.lastElementChild.textContent).toContain(`${Math.round(B.eraStarts[era].scoreShare * 100)}% of Classic score`);
-  document.querySelector('[data-start-mode="takeover"]').click();
-  expect(eraCard.lastElementChild.textContent).toBe(`Existing company · ${share} score`);
+  takeoverKey().click();
+  const share = `bout ${Math.round(B.takeover.scoreShare[era] * 100)}% of a 2019 game`;
+  expect(shownScore()).toBe(`A${share}`);
+  expect(document.querySelector('.yt-rows').textContent).toContain('A company already running');
+  takeoverKey().click();
+  expect(shownScore()).toBe(`About ${Math.round(B.eraStarts[era].scoreShare * 100)}% of a 2019 game`);
+  expect(document.querySelector('.yt-rows').textContent).toContain(`${B.eraStarts[era].desks} desks`);
+  takeoverKey().click();
   toCompany();
-  expect(layer.textContent).toContain(`${Math.round(B.takeover.scoreShare[era] * 100)}% of a Classic game`);
+  expect(layer.textContent).toContain(`a${share}`);
+  expect(document.querySelector('.fc-year').textContent).toContain('Taking over');
   fund('preseed').click();
   expect(fund('preseed').querySelector('.fc-fig').textContent).toBe('$300K');
   click('Review the company');
@@ -141,7 +132,7 @@ it.each(['chatgbt', 'agents'])('previews the exact %s company before starting an
   expect(newGame).not.toHaveBeenCalled();
   expect(onStart).not.toHaveBeenCalled();
   const summary = document.querySelector('.takeover').textContent;
-  expect(summary).toContain(`Expected score ${share}`);
+  expect(summary).toContain(`Expected score a${share}`);
   expect(summary).toContain(`funding x${B.funding.preseed.scoreMult}`);
   expect(summary).not.toContain('takeover x');
   expect(summary).not.toContain('Combined x');
@@ -149,7 +140,7 @@ it.each(['chatgbt', 'agents'])('previews the exact %s company before starting an
   expect(document.querySelectorAll('details summary')).toHaveLength(2);
   for (const list of document.querySelectorAll('details ul')) expect(list.tabIndex).toBe(0);
   click('Back');
-  expect(document.querySelector('.fc-year').textContent).toContain('Takeover');
+  expect(document.querySelector('.fc-year').textContent).toContain('Taking over');
   expect(fund('preseed').getAttribute('aria-pressed')).toBe('true');
   click('Review the company');
   await vi.runAllTimersAsync();

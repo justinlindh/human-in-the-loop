@@ -1,0 +1,71 @@
+/* ---------- picking the starting year ---------- */
+/* The chosen year on the company card. */
+.hitl .fc .btn.fc-year { justify-content: flex-start; gap: var(--space-3); width: 100%; white-space: normal; text-align: left; padding: var(--space-1) var(--space-2); }
+.hitl .fc-eratext { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+
+/* The timeline: the picked year's card at the top right, the strip of years along the bottom, the office
+   between them. */
+.hitl .fc.years { --yt-strip: 184px; }
+.hitl .title[data-size="small"] .fc.years { --yt-strip: 148px; }
+.hitl .fc.years .fc-tags { display: none; }
+
+/* A full desktop has the room to be read from across a desk. */
+.hitl .title[data-size="desktop"] .fc.years { --fc-card: 480px; --yt-strip: 232px; }
+.hitl .title[data-size="desktop"] .yt-head { padding: var(--space-4) 24px; font-size: 24px; }
+.hitl .title[data-size="desktop"] .yt-year { font-size: 80px; }
+.hitl .title[data-size="desktop"] .yt-rows { padding-inline: 24px; }
+.hitl .title[data-size="desktop"] .yt-row { padding-block: 9px; font-size: 16px; }
+.hitl .title[data-size="desktop"] .yt-score b { font-size: 16px; }
+.hitl .title[data-size="desktop"] .yt-next { font-size: 15px; }
+.hitl .title[data-size="desktop"] .yt-when { font-size: 36px; }
+.hitl .title[data-size="desktop"] .yt-name, .hitl .title[data-size="desktop"] .yt-first { font-size: 17px; }
+.hitl .title[data-size="desktop"] .fc .btn.yt-era { min-height: 136px; padding-block: var(--space-2); }
+
+.hitl .fc .fc-card.yt-card { top: var(--size-gutter); bottom: auto; max-height: calc(100% - var(--yt-strip) - 2 * var(--size-gutter) - 2 * var(--edge-frame) - var(--space-3)); gap: 0; padding: 0; }
+.hitl .fc .yt-card .fc-body { margin: 0; padding: 0 0 var(--space-2); gap: var(--space-2); }
+.hitl .yt-card .fc-foot { padding: var(--space-2) var(--space-4) var(--space-3); gap: var(--space-2); }
+.hitl .yt-head { display: flex; flex-direction: column; padding: var(--space-3) var(--space-4); background: var(--frame); color: var(--on-dark); font-size: var(--text-heading); font-weight: 800; }
+.hitl .yt-year { font-family: var(--font-figures); font-size: calc(var(--text-title) * 2); line-height: 1; font-variant-numeric: tabular-nums; }
+.hitl .yt-rows { display: flex; flex-direction: column; padding: 0 var(--space-4); }
+.hitl .yt-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); padding: var(--space-1) 0; border-bottom: 1px solid var(--line); font-size: var(--text-note); }
+.hitl .yt-row:last-child { border-bottom: 0; }
+.hitl .yt-row span { flex: none; color: var(--ink-soft); }
+.hitl .yt-row b { text-align: right; }
+.hitl .yt-score b { font-size: var(--text-body); }
+.hitl .fc .yt-card .btn.fc-takeover { margin: 0 var(--space-4) var(--edge-button); }
+.hitl .yt-next { text-align: center; }
+
+.hitl .yt-host { pointer-events: auto; position: absolute; left: var(--size-gutter); right: var(--size-gutter); bottom: calc(var(--size-gutter) + var(--edge-frame)); background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); }
+.hitl .yt-host[hidden] { display: none; }
+.hitl .yt-strip { display: flex; gap: var(--space-2); overflow-x: auto; padding: var(--space-1) var(--space-2) var(--space-2); scroll-padding-inline: var(--space-3); }
+.hitl .yt-stop { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding-top: 22px; }
+.hitl .yt-stop::before { content: ''; position: absolute; top: 8px; left: calc(-1 * var(--space-1)); right: calc(-1 * var(--space-1)); height: 3px; background: var(--line); }
+.hitl .yt-stop:first-child::before { left: 50%; }
+.hitl .yt-stop:last-child::before { right: 50%; }
+.hitl .yt-stop::after { content: ''; position: absolute; top: 3px; left: calc(50% - 7px); width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--paper); border: 3px solid var(--line); }
+.hitl .yt-stop.on::after { top: 1px; left: calc(50% - 9px); width: 18px; height: 18px; background: var(--frame); border-color: var(--frame); }
+.hitl .fc .btn.yt-era { flex: 1; flex-direction: column; justify-content: flex-start; gap: 0; width: 100%; min-width: 0; white-space: normal; text-align: center; line-height: 1.15; padding: var(--space-1); background: var(--gloss), var(--row); }
+.hitl .fc .btn.yt-era.on { background: var(--held); box-shadow: var(--held-in); }
+.hitl .yt-when { font-family: var(--font-figures); font-size: var(--text-title); font-variant-numeric: tabular-nums; }
+.hitl .yt-name { font-size: var(--text-note); }
+.hitl .yt-first { margin-top: auto; font-size: var(--text-note); font-weight: 700; color: var(--good); }
+.hitl .title[data-size="small"] .yt-era .ic { --is: 2.25 !important; }
+
+/* An upright phone: one sheet, the strip at its foot, scrolled sideways with the picked year in the
+   middle. */
+.hitl .title[data-size="phone"] .fc .fc-card.yt-card { top: auto; bottom: 22px; max-height: 72%; }
+.hitl .title[data-size="phone"] .yt-card .yt-host { position: static; margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-3)); border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; background: none; }
+.hitl .title[data-size="phone"] .yt-card .yt-stop { flex: 0 0 108px; }
+.hitl .title[data-size="phone"] .yt-head { flex-direction: row; align-items: baseline; gap: var(--space-3); padding-block: var(--space-2); }
+.hitl .title[data-size="phone"] .yt-year { font-size: var(--text-title); }
+.hitl .title[data-size="phone"] .yt-next { display: none; }
+
+/* Held sideways: the card down the right corner as ever, the strip along the bottom of what is left, with
+   no pictures. */
+.hitl .title[data-size="phone"][data-side] .fc .fc-card.yt-card { top: var(--space-2); bottom: calc(var(--space-2) + var(--edge-frame)); max-height: none; }
+.hitl .title[data-size="phone"][data-side] .yt-host { left: var(--space-2); right: calc(340px + var(--space-2) + var(--size-gutter)); bottom: calc(var(--space-2) + var(--edge-frame)); }
+.hitl .title[data-size="phone"][data-side] .yt-stop { flex: 0 0 86px; }
+.hitl .title[data-size="phone"][data-side] .yt-era .ic { display: none; }
+.hitl .title[data-size="phone"][data-side] .yt-head { padding-block: var(--space-1); }
+.hitl .title[data-size="phone"][data-side] .yt-row { padding: 2px 0; }
+.hitl .title[data-size="phone"][data-side] .yt-card .fc-foot > p { display: none; }

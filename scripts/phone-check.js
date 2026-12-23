@@ -537,7 +537,8 @@ const CHECKS = {
   },
 
   // The company screen on a touch device: both founders can be changed by a finger, and the card's keys and
-  // the company name can be brought fully into view, before and after "Year, color and more".
+  // the company name can be brought fully into view, before and after "Color and more". The year timeline
+  // picks by tap and returns to the card.
   async founding({ page, tap, shot }) {
     const fails = [];
     const url = new URL(page.url());
@@ -578,6 +579,20 @@ const CHECKS = {
     for (const what of await clipped(page, '.fc-card .btn, .fc-card input')) fails.push(`more options: cut off: ${what}`);
     for (const what of await covered('.fc-back, .fc-foot .btn, .fc-name')) fails.push(`more options: ${what} covered`);
     await shot('founding-more');
+    await tap(page.locator('.fc-year'));
+    await page.locator('.yt-card').waitFor({ timeout: 10000 });
+    await wait(page, 800);
+    for (const id of ['preinternet', 'agents']) {
+      await tap(page.locator(`.yt-era[data-era="${id}"]`));
+      await wait(page, 800);
+      if (await page.locator(`.yt-era[data-era="${id}"][aria-pressed="true"]`).count() !== 1) fails.push(`timeline: tapping ${id} did not pick it`);
+    }
+    for (const what of await covered('.fc-back, .yt-choose, .fc-takeover, .yt-era.on')) fails.push(`timeline: ${what} covered`);
+    for (const what of await clipped(page, '.yt-card .btn')) fails.push(`timeline: cut off: ${what}`);
+    await shot('founding-timeline');
+    await tap(page.locator('.yt-choose'));
+    await wait(page, 500);
+    if (!/2025/.test(await page.locator('.fc-year').textContent())) fails.push('timeline: choosing 2025 did not reach the card');
     return { fails };
   },
 

@@ -1,7 +1,11 @@
 // "Your company": one screen over the garage. Two founders already sit at their desks with a Swap over
-// each; the name is filled in, and everything else waits behind "Year, color and more". The office
-// behind is the game these choices start, so the person shown is the person played.
+// each; the name is filled in, the starting year opens a timeline, and everything else waits behind
+// "Color and more". The office behind is the game these choices start, so the person shown is the person
+// played.
 import { h, setText, fmtMoney } from './dom.js';
+import { icon } from './icons.js';
+import { canTakeOver } from '../sim/takeover.js';
+import { START_YEARS, yearCard, yearStrip, centerPicked } from './yearTimeline.js';
 import { portrait } from './widgets.js';
 import { traitInfo } from './content.js';
 import { LOGO_COLORS } from './v2content.js';
@@ -29,21 +33,30 @@ const LINES = {
 };
 
 const EVERY_MS = 100;
-const START_YEARS = { preinternet: 1990, dotcom: 1997, web2: 2003, classic: 2019, chatgbt: 2022, agents: 2025, consolidation: 2029, plateau: 2034 };
-const count = (n, one, many) => `${['No', 'One', 'Two', 'Three', 'Four', 'Five'][n] ?? n} ${n === 1 ? one : many}`.toLowerCase();
+const count =(n, one, many) => `${['No', 'One', 'Two', 'Three', 'Four', 'Five'][n] ?? n} ${n === 1 ? one : many}`.toLowerCase();
 
 // draft holds the choices; preview() returns the state they would start, with the office behind showing it.
-export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, onYear }) {
+// draft.years shows the timeline; draft.yearsFirst marks a timeline reached from the title, where Back
+// leaves the screen. onLayout() follows a change in the card's size.
+export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, onLayout }) {
   let state = null;
   let swapping = -1;
   let placedAt = -Infinity;
   let frame = null;
 
-  const back = h('button.btn.fc-back', { type: 'button', onclick: () => { sfx('click'); onBack(); } }, 'Back');
+  const back = h('button.btn.fc-back', { type: 'button', onclick: () => {
+    sfx('click');
+    if (draft.years && !draft.yearsFirst) showYears(false);
+    else onBack();
+  } }, 'Back');
   const tags = h('div.fc-tags');
   const card = h('div.fc-card.founding');
   const drawer = h('div.fc-drawer', { hidden: true, role: 'dialog', 'aria-label': 'Who sits at this desk?' });
-  const el = h('div.fc', null, back, tags, card, drawer);
+  // The timeline's strip: along the bottom of the screen, or at the foot of the sheet on an upright phone.
+  const strip = h('div.yt-host', { hidden: true });
+  const el = h('div.fc', null, back, tags, card, drawer, strip);
+  const upright = () => !!el.closest('.title[data-size="phone"]:not([data-side])');
+  let inSheet = false;
 
   const kit = () => B.eraStarts[draft.startEra] ?? B.eraStarts.classic;
   const takeover = () => draft.startMode === 'takeover';
@@ -73,9 +86,39 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   const another = (label, fn) => h('button.btn', { type: 'button', 'aria-label': label, onclick: () => { fn(); sfx('click'); } }, 'Another');
   const row = (label, ...body) => h('div.fc-row', null, h('span.fc-label', { text: label }), ...body);
 
-  function yearText() {
-    const where = OFFICE_STAGES[kit().officeStage].name.toLowerCase();
-    return takeover() ? `Takeover, ${START_YEARS[draft.startEra]}` : `${START_YEARS[draft.startEra]}, a ${where}`;
+  function showYears(open) {
+    draft.years = open;
+    draft.yearsFirst = false;
+    swapping = -1;
+    draw();
+    onLayout?.();
+    // Back to the card, the key that opened the timeline takes focus again.
+    if (!open) card.querySelector('.fc-year')?.focus({ preventScroll: true });
+  }
+
+  function pickYear(id) {
+    const focused = el.contains(document.activeElement);
+    draft.startEra = id;
+    if (!canTakeOver(id)) draft.startMode = 'garage';
+    sfx('click');
+    update();
+    if (focused) el.querySelector(`.yt-era[data-era="${id}"]`)?.focus({ preventScroll: true });
+  }
+
+  function switchMode() {
+    draft.startMode = takeover() ? 'garage' : 'takeover';
+    sfx('click');
+    update();
+    card.querySelector('.fc-takeover')?.focus({ preventScroll: true });
+  }
+
+  // The strip stands beside the card, except in an upright phone's sheet, where it closes the sheet.
+  function placeStrip() {
+    strip.hidden = !draft.years;
+    inSheet = !!draft.years && upright();
+    strip.replaceChildren(...(draft.years ? [yearStrip(draft, pickYear)] : []));
+    (inSheet ? card.querySelector('.fc-foot') : el).append(strip);
+    if (draft.years && strip.isConnected) centerPicked(strip.firstChild);
   }
 
   function moneyRow() {
@@ -114,7 +157,6 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
 
   function moreRows() {
     return [
-      row('Year', h('button.btn.fc-year', { type: 'button', onclick: () => { sfx('click'); onYear(); } }, yearText())),
       h('div.fc-block', null, h('span.fc-label', { text: 'Color' }),
         h('div.swatches', null, ...LOGO_COLORS.map((c, i) => h(`button.swatch${c === draft.logoColor ? '.on' : ''}`, {
           type: 'button', style: { background: c }, 'aria-label': `Color ${i + 1}`, 'aria-pressed': String(c === draft.logoColor),
@@ -133,7 +175,7 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
     const era = takeover() ? B.takeover.scoreShare[draft.startEra] : kit().scoreShare;
     const fund = (B.funding[draft.funding] ?? B.funding.bootstrapped).scoreMult;
     const parts = [];
-    if (era < 1) parts.push(`${Math.round(era * 100)}% of a Classic game for this year`);
+    if (era < 1) parts.push(`about ${Math.round(era * 100)}% of a 2019 game`);
     if (fund < 1) parts.push(`times ${fund} for outside money`);
     return parts.length ? `Final score: ${parts.join(', ')}.` : '';
   }
@@ -183,26 +225,37 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
       takeover() ? 'Review the company' : draft.startEra !== 'classic' ? `Start in ${START_YEARS[draft.startEra]}` : 'Open the garage');
     card.classList.toggle('more', !!draft.more);
     listed = !canPlace();
-    const body = [
-      h('h2', { text: 'Your company' }),
-      ...(listed ? founderRows() : []),
+    el.classList.toggle('years', !!draft.years);
+    // The frame takes the chosen year's colours; the ordinary year keeps the usual ones.
+    if (draft.startEra !== 'classic') el.dataset.era = draft.startEra;
+    else delete el.dataset.era;
+    const year = h('button.btn.fc-year', { type: 'button', 'aria-label': `Starting year: ${START_YEARS[draft.startEra]}, ${ERA_STARTS[draft.startEra].name}. Change`, onclick: () => { sfx('click'); showYears(true); } },
+      icon(`era.${draft.startEra}`, { size: listed ? 32 : 48 }),
+      h('span.fc-eratext', null, h('b', { text: `${START_YEARS[draft.startEra]} · ${ERA_STARTS[draft.startEra].name}` }), h('span.fc-note', { text: takeover() ? 'Taking over a company. Change' : 'Change the year' })));
+    const picked = draft.years ? yearCard(draft, { onChoose: () => { sfx('click'); showYears(false); }, onMode: switchMode }) : null;
+    const body = picked ? picked.body : [
+      // A short card (the founders listed on it) leads with the year and needs no title.
+      ...(listed ? [year, ...founderRows()] : [h('h2', { text: 'Your company' })]),
       h('div.fc-block', null, h('span.fc-label', { text: 'Company name' }),
         h('div.fc-line', null, nameIn, another('Another name', () => { draft.companyName = suggestCompany(draft.startEra); nameIn.value = draft.companyName; setText(error, ''); }))),
       ...(draft.more ? moreRows() : []),
-      draft.more ? null : h('p.fc-intro', { text: intro() }),
+      listed ? null : year,
+      draft.more ? null :h('p.fc-intro', { text: intro() }),
       ...yearFacts(),
     ];
     // The warnings, the cost to the score and the two keys stay in sight however long the rest grows.
-    const foot = [
-      warning ? h('div.fc-warn', { text: warning }) : null,
+    const foot = picked ? picked.foot : [
+      warning ?h('div.fc-warn', { text: warning }) : null,
       score ? h('div.fc-score', { text: score }) : null,
       error,
       openBtn,
-      h('button.btn.fc-more', { type: 'button', 'aria-expanded': String(!!draft.more), onclick: () => { draft.more = !draft.more; sfx('click'); draw(); } }, draft.more ? 'Less' : 'Year, color and more'),
+      h('button.btn.fc-more', { type: 'button', 'aria-expanded': String(!!draft.more), onclick: () => { draft.more = !draft.more; sfx('click'); draw(); } }, draft.more ? 'Less' : 'Color and more'),
     ];
     const scrolled = card.querySelector('.fc-body')?.scrollTop ?? 0;
     card.replaceChildren(h('div.fc-body', null, ...body.filter(Boolean)), h('div.fc-foot', null, ...foot.filter(Boolean)));
     card.querySelector('.fc-body').scrollTop = scrolled;
+    card.classList.toggle('yt-card', !!draft.years);
+    placeStrip();
   }
 
   function drawTags() {
@@ -307,7 +360,7 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
     frame = null;
     if (!el.isConnected) return;
     // The window turned: the founders move between the office and the card.
-    if (listed === canPlace()) draw();
+    if (listed === canPlace() || (draft.years && inSheet !== upright())) draw();
     place();
     frame = requestAnimationFrame(follow);
   }
