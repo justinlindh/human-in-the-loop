@@ -863,6 +863,26 @@ const CHECKS = {
       : [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1024, height: 640 }];
     for (const size of sizes) {
       await page.setViewportSize(size);
+      // The outage card's own buttons, without scrolling it, on a card as tall as a real outage makes it.
+      await page.evaluate(() => {
+        const H = window.__HITL, o = H.state.outage;
+        if (!o) return;
+        o.cause = 'A burst pipe over the server cupboard took the database with it, and the backup had not run since the spring';
+        o.responderIds = H.state.staff.slice(0, 4).map((p) => p.id);
+      });
+      await page.keyboard.press('Escape');
+      await wait(page, 400);
+      await wait(page, 400);
+      const card = await page.evaluate(() => {
+        const all = [...document.querySelectorAll('.inccard .incfoot button')].filter((b) => b.getBoundingClientRect().width > 0);
+        const lost = all.filter((b) => {
+          const r = b.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !hit || !b.contains(hit);
+        }).map((b) => b.textContent.trim());
+        return { found: all.length, lost };
+      });
+      if (card.found < 2 || card.lost.length) fails.push(`${size.width}x${size.height} outage card: ${card.found} buttons, out of reach without scrolling: ${card.lost.join(', ') || 'none'}`);
       for (const drawer of [false, true]) {
         await page.evaluate((open) => { if (open) window.__HITL_UI.openStaff(window.__HITL.state.staff[0].id); else window.__HITL_UI.closeAll?.(); }, drawer);
         if (!drawer) await page.keyboard.press('Escape');
