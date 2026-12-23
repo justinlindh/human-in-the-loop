@@ -1065,7 +1065,7 @@ chatPrompts[i].size                // 'small' for a small decision that opened a
 - An open `pendingDecision` always stops the clock. A small decision never becomes one: it opens as a Yak prompt, its choices are the prompt's `options`, it keeps its `stage`, and it runs on the prompt timer. Unanswered, it takes its ask default.
 - Opened from the queue, `askPresented` reports a small decision as `kind: 'prompt'` with its `promptId`, though `askQueued` said 'decision'.
 - A decision with more than three choices is never small, because a prompt holds two or three.
-- `size` in the event's data overrides the rule. `agree` is false on every choice unless the card's `size` is 'company', so a card set to 'ordinary' never asks for a second press. An event whose data sets 'company' also marks in data which of its choices ask.
+- `size` in the event's data overrides the rule, except for a price over half the cash in hand (below), which always wins. `agree` is false on every choice unless the event is 'company' by its data or by the rule. An event whose data sets 'company' also marks in data which of its choices ask.
 - The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those. Today's popup never asks twice.
 - A choice changes the company when the company is still different a few years later and the player can't simply undo it. A choice that leaves things as they are never has `agree`.
 - A choice whose certain cost is over half the cash in hand makes `size` 'company' too, without setting `agree`: a stray press must not spend half the cash, and nothing is marked.
