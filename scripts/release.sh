@@ -9,6 +9,8 @@
 #   all green  the commit gets the `release-gate` status and release.yml is dispatched for it and waited
 #              for: it makes the commit the `release` branch, semantic-release tags the next version from
 #              there and Pages deploys it; a failed workflow is a release-red issue like a red suite
+#   published, not deployed  the version is out and the site is still the old one: a deploy-red issue
+#              names the command that deploys again, and the exit is 3
 #   anything red, or the run cannot judge  nothing is published; one issue labelled release-red opens (or
 #              takes a comment) naming the commit and the failing steps
 # Usage: scripts/release.sh [--sha <rev>] [--dry-run]
@@ -145,7 +147,29 @@ dispatch() { # <dry_run: true|false>
   [ -n "$id" ] || { echo "release: could not find the release.yml run" >&2; return 2; }
   run_url="$(gh run view "$id" "${repo[@]}" --json url --jq .url 2>/dev/null || true)"
   echo "release: waiting for ${run_url:-run $id}"
-  gh run watch "$id" "${repo[@]}" --exit-status >/dev/null 2>&1 || return 1
+  run_id_gh="$id"
+  gh run watch "$id" "${repo[@]}" --exit-status >/dev/null 2>&1 && return 0
+  # The `release` job ends well only once a version is out, so whatever failed after it is the deploy.
+  [ "$1" = false ] && [ "$(gh run view "$id" "${repo[@]}" --json jobs --jq '[.jobs[] | select(.name == "release") | .conclusion][0] // ""' 2>/dev/null)" = success ] && return 3
+  return 1
+}
+
+# One deploy-red issue: the version is published and the site did not get it.
+report_undeployed() {
+  local body open tag
+  git fetch -q origin --tags 2>/dev/null
+  tag="$(git tag --points-at "$sha" --list 'v*' | tail -n 1)"
+  body="$(mktemp "${TMPDIR:-/tmp}/release-issue.XXXXXX")"
+  {
+    echo "${tag:-A new version} is published from \`$short\` ($subject), but the site did not deploy${run_url:+ ($run_url)}."
+    echo
+    echo "Deploy it again, without releasing anything: \`gh run rerun $run_id_gh --failed\`. Do not run \`scripts/release.sh\` for this commit again."
+  } >"$body"
+  gh label create deploy-red "${repo[@]}" --color D93F0B --description "a release is out and the site did not deploy" 2>/dev/null || true
+  open="$(gh issue list "${repo[@]}" --label deploy-red --state open --json number --jq '.[0].number // empty')"
+  if [ -n "$open" ]; then gh issue comment "$open" "${repo[@]}" --body-file "$body" >/dev/null && echo "release: commented on #$open"
+  else gh issue create "${repo[@]}" --label deploy-red --title "${tag:-release at $short} is published but the site did not deploy" --body-file "$body" && echo "release: opened a deploy-red issue"; fi
+  rm -f "$body"
 }
 
 # One release-red issue: opened, or commented on when one is open.
@@ -197,18 +221,25 @@ if [ "$verdict" = pass ]; then
   gh api "repos/$slug/statuses/$sha" -f state=success -f context=release-gate -f description="The whole suite passed in ${secs}s" >/dev/null \
     || { echo "release: could not set the release-gate status" >&2; exit 2; }
   dispatch false; rc=$?
-  if [ $rc -ne 0 ]; then
+  if [ $rc -ne 0 ] && [ $rc -ne 3 ]; then
     [ $rc -eq 1 ] || exit $rc
     echo "release: $short passed the suite but the release workflow failed" >&2
     report_red "the release workflow" "The whole suite passed on \`$short\` ($subject), but the release workflow failed, so nothing was published."
     exit 1
   fi
   echo "release: published from $short"
-  # An earlier blocked release is cleared by this one.
-  open="$(gh issue list "${repo[@]}" --label release-red --state open --json number --jq '.[0].number // empty')"
-  [ -z "$open" ] || gh issue close "$open" "${repo[@]}" --comment "Released from $short: the whole suite passes.${second:+ Passed only on a second try: $second.}" >/dev/null
+  # An earlier blocked release is cleared by this one, and an earlier failed deploy by a site that has it.
+  cleared="release-red"; [ $rc -ne 0 ] || cleared="release-red deploy-red"
+  for label in $cleared; do
+    open="$(gh issue list "${repo[@]}" --label "$label" --state open --json number --jq '.[0].number // empty')"
+    [ -z "$open" ] || gh issue close "$open" "${repo[@]}" --comment "Released from $short: the whole suite passes.${second:+ Passed only on a second try: $second.}" >/dev/null
+  done
+  if [ $rc -eq 3 ]; then
+    echo "release: published, but the site did not deploy (${run_url:-run $run_id_gh}); deploy it with: gh run rerun $run_id_gh --failed" >&2
+    report_undeployed
+  fi
   warm
-  exit 0
+  exit $rc
 fi
 
 echo "release: $short is NOT released ($verdict: $what)"

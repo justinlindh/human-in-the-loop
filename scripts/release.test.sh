@@ -12,12 +12,12 @@ mkdir -p "$tmp/bin"
 cat >"$tmp/bin/gh" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >>"$CALLS"
-a1="$1"; a2="$2"
+a1="$1"; a2="$2"; all="$*"
 while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cat "$2" >>"$CALLS"; shift; done
 case "$a1 $a2" in
   "issue list") echo "${OPEN:-}" ;;
   "run list") echo "${RUN_ID-55}" ;;
-  "run view") echo "https://x/run/55" ;;
+  "run view") case "$all" in *"--json jobs"*) echo "${RELEASE_JOB:-failure}" ;; *) echo "https://x/run/55" ;; esac ;;
   "run watch") exit "${WATCH_RC:-0}" ;;
 esac
 exit 0
@@ -50,6 +50,14 @@ WATCH_RC=1 OPEN=7 run "main-guard: abc1234 PASS in 90s" 0
 rc=$?
 [ $rc -eq 1 ] && ! calls | grep -q '^issue close' && calls | grep -q '^issue comment 7 ' \
   || fail "a failed release workflow is red: no issue closed, the open one gets a comment: $rc $(calls)"
+RELEASE_JOB=success WATCH_RC=1 OPEN=7 run "main-guard: abc1234 PASS in 90s" 0
+rc=$?
+[ $rc -eq 3 ] && calls | grep -q '^issue close 7 ' && calls | grep -q '^issue comment 7 ' && calls | grep -q 'gh run rerun 55 --failed' && ! calls | grep -q 'Nothing was published' \
+  && grep -q 'release: published, but the site did not deploy' "$tmp/out" \
+  || fail "a failed deploy after a publish is told apart from a blocked release: $rc $(calls)"
+RELEASE_JOB=success WATCH_RC=1 run "main-guard: abc1234 PASS in 90s" 0
+calls | grep -q '^issue create .*--label deploy-red' && ! calls | grep -q '^issue create .*--label release-red' \
+  || fail "it opens a deploy-red issue and no release-red one: $(calls)"
 RUN_ID= RELEASE_POLL=0 run "main-guard: abc1234 PASS in 90s" 0
 [ $? -eq 2 ] || fail "a run that cannot be found is an error, not a pass"
 
