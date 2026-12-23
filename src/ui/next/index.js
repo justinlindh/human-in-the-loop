@@ -34,7 +34,7 @@ const MENUS = [
 const menuOf = (row) => ({ ops: 'build', build: 'build', staff: 'staff', office: 'office', models: 'models' }[row.go?.[0]] ?? 'reports');
 
 // The menus reached through the last button at the top right.
-const MORE = ['marketing', 'policies', 'ops', 'automation'];
+const MORE = ['policies', 'ops', 'automation'];
 // Rows of the needs list before "and N more".
 const SHOWN = 4;
 // At most this many marks in the office carry words.

@@ -1,0 +1,7 @@
+/* The tabs of a menu that holds more than one panel, and what only the new screen shows. */
+.hitl .panel-sections .btn { position: relative; min-height: 36px; }
+.hitl .panel-sections .btn[aria-pressed="true"] { background: var(--held); color: var(--ink); }
+.hitl .section-new { position: absolute; top: -0.2em; right: -0.2em; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--bad, #c23c41); }
+.hitl .liverow { padding: 0.25em 0; }
+.hitl:not(.nxt) .newonly { display: none; }
+@media (pointer: coarse), (max-width: 480px) { .hitl .panel-sections .btn, .hitl .promote { min-height: 44px; } }
