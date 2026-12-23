@@ -15,8 +15,8 @@ import { B } from '../content.js';
 
 const EFFECT_LABEL = {
   batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
-  staminaRecovery: 'stamina recovery', meaningRecovery: 'meaning recovery', burnoutResign: 'burnout resignations',
-  output: 'output', staminaDrain: 'stamina drain', novelty: 'freshness', knowledgeGain: 'knowledge gain',
+  staminaRecovery: 'energy recovery',meaningRecovery: 'meaning recovery', burnoutResign: 'burnout resignations',
+  output: 'output', staminaDrain: 'energy drain',novelty: 'freshness', knowledgeGain: 'knowledge gain',
   oversight: 'oversight per person', maintenanceNeed: 'maintenance need', uptimeFloor: 'minimum uptime', brandDecay: 'brand decay',
 };
 
@@ -84,7 +84,7 @@ const WORK_POLICY = (() => {
   return out;
 })();
 
-const ADJ_WORDS = { novelty: 'freshness', staminaRecovery: 'stamina recovery', meaningRecovery: 'meaning recovery', uptimeFloor: 'minimum uptime', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
+const ADJ_WORDS = { novelty: 'freshness', staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', uptimeFloor: 'minimum uptime', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
 
 function adjacencyLine(it) {
   const a = it.adjacency;

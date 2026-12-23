@@ -5,7 +5,7 @@ import { h, setText, fmtMoney } from '../dom.js';
 import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount } from './model.js';
 
-const HEADS = [['cash', 'Cash'], ['strain', 'Stamina'], ['brand', 'Brand'], ['score', 'Final score']];
+const HEADS = [['cash', 'Cash'], ['strain', 'Energy'], ['brand', 'Brand'], ['score', 'Final score']];
 // The score has no figure of its own now: only what a choice takes from it.
 const fmt = (key, v) => (v == null ? '' : key === 'cash' ? fmtMoney(v) : key === 'score' ? `${v > 0 ? '+' : ''}${v}%` : String(v));
 
@@ -69,7 +69,7 @@ export function createQuestion({ root, choose, onPreview }) {
           ...HEADS.map(([key]) => {
             const cell = v.cells[key];
             if (!cell) return null;
-            // Stamina in the column is what the team loses on average; each person's share is named under the choice.
+            // Energy in the column is what the team loses on average; each person's share is named under the choice.
             const amount = key === 'strain' && v.each.size && here.size ? Math.round(v.pooled / here.size) : cell.amount;
             return h(`span.nx-cost.nx-c-${key}${cell.good === false ? '.nx-bad' : ''}`, { text: shortAmount({ ...cell, amount }) });
           }),

@@ -112,7 +112,8 @@
 .hitl .dstat .nx-wire { --size-bead: 8px; }
 .hitl .pstat .nx-wire { --size-bead: 7px; }
 .hitl .stafftable .num { min-width: 1.6em; text-align: right; font-size: 0.9em; }
-.hitl .stafftable .mico { width: 1.2em; }
+.hitl .stafftable .mico { width: 1.5em; }
+.hitl .stafftable .jobline { display: none; }
 .hitl .stafftable td.tr { max-width: 14em; }
 .hitl .stafftable td.tr .pill { margin: 0.1em 0.15em 0.1em 0; }
 .hitl .stafftable .gpick.assign { max-width: 13em; font-size: 0.9em; }

@@ -9,30 +9,21 @@
 .hitl.nxt > .panel-wrap > .panel > .panel-body { overflow-x: auto; }
 .hitl.nxt > .panel-wrap > .panel > .panel-tabs { flex-wrap: wrap; row-gap: 0.25em; }
 .hitl.nxt > .panel-wrap > .panel .charts { grid-template-columns: minmax(0, 1fr); }
-/* Each person in the drawer is a card of four lines, so no column is cut off. The headings stay
-   as the sort buttons. */
+/* Each person in the drawer is a face, a name, their job and their energy; everything else is on their
+   page. The headings stay as the sort buttons. */
 .hitl.nxt > .panel-wrap > .panel .stafftable, .hitl.nxt > .panel-wrap > .panel .stafftable :is(thead, tbody) { display: block; }
 .hitl.nxt > .panel-wrap > .panel .stafftable thead tr { display: flex; flex-wrap: wrap; gap: 0.25em 0.1em; margin-block: 0.3em; }
-.hitl.nxt > .panel-wrap > .panel .stafftable th { display: block; }
+.hitl.nxt > .panel-wrap > .panel .stafftable th { display: none; }
+.hitl.nxt > .panel-wrap > .panel .stafftable th:is(.c-name, .c-role, .c-energy) { display: block; }
 .hitl.nxt > .panel-wrap > .panel .stafftable tbody tr {
-  display: grid; grid-template-columns: repeat(3, minmax(0, auto)); justify-content: space-between; align-items: center; gap: 0.25em 0.6em;
-  grid-template-areas: "name name level" "role best pay" "mood mood know" "doing doing traits";
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.25em 0.8em;
   height: auto; margin-bottom: 0.35em; padding: 0.35em 0.6em; border: 0.13em solid var(--line); border-radius: 0.6em;
 }
-.hitl.nxt > .panel-wrap > .panel .stafftable td { display: block; padding: 0; border: 0; border-radius: 0; max-width: none; min-width: 0; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.nm { grid-area: name; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.rcol { grid-area: role; justify-self: start; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.lcol { grid-area: level; justify-self: end; white-space: nowrap; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.paycol { grid-area: pay; justify-self: end; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.paycol::after { content: "/wk"; font-weight: 400; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.bestcol { grid-area: best; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.mcol { grid-area: mood; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.kcol { grid-area: know; justify-self: end; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.mcol .row::before { content: attr(data-label); }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.kcol .row::before { content: "Know-how"; white-space: nowrap; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.acol { grid-area: doing; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.tr { display: block; grid-area: traits; justify-self: end; text-align: right; }
-.hitl.nxt > .panel-wrap > .panel .stafftable .gpick.assign { max-width: 100%; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td { display: none; }
+.hitl.nxt > .panel-wrap > .panel .stafftable td:is(.nm, .ecol) { display: block; padding: 0; border: 0; border-radius: 0; max-width: none; min-width: 0; }
+.hitl.nxt > .panel-wrap > .panel .stafftable :is(.squadpill, .top, .recline) { display: none !important; }
+.hitl.nxt > .panel-wrap > .panel .stafftable .jobline { display: block; font-size: var(--text-note); color: var(--ink-soft); }
+.hitl.nxt > .panel-wrap > .panel .stafftable .ecol .num { font-size: var(--text-number-m); }
 
 /* A person's page fits the drawer: their card and figures side by side, the rest underneath. */
 @media (min-width: 481px) {
@@ -70,9 +61,6 @@
   .hitl.nxt > .modal-back.generic { left: 4px; right: 4px; width: auto; bottom: 88px; align-items: flex-end; }
   .hitl.nxt > .panel-wrap > .panel,
   .hitl.nxt > .modal-back.generic > .modal { animation-name: nx-sheet-in; }
-  /* A phone's sheet is too narrow for both bars side by side. */
-  .hitl.nxt > .panel-wrap > .panel .stafftable tbody tr { grid-template-areas: "name name level" "role best pay" "mood mood mood" "know know know" "doing doing traits"; }
-  .hitl.nxt > .panel-wrap > .panel .stafftable td.kcol { justify-self: start; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-menu { left: 5px; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-needs,

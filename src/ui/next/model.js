@@ -5,8 +5,8 @@ import { strainOf } from '../v2content.js';
 
 export const firstName = (p) => String(p?.name ?? '').split(' ')[0];
 
-// Team stamina, 0 to 100: what is left of each person's strain, over everyone who is in.
-export function teamStamina(s) {
+// Team energy, 0 to 100: what is left of each person's strain, over everyone who is in.
+export function teamEnergy(s) {
   const here = (s.staff ?? []).filter((p) => p.mood !== 'away');
   if (!here.length) return 0;
   return Math.round(here.reduce((a, p) => a + (100 - strainOf(p)), 0) / here.length);
@@ -146,7 +146,7 @@ export function choiceView(parts = [], here = null) {
 
 // "You have now" and, with a choice previewed, what it would leave. A figure the choice does not move stays.
 export function totals(s, view) {
-  const now = { cash: s.cash, strain: teamStamina(s), brand: Math.round(s.brand ?? 0) };
+  const now = { cash: s.cash, strain: teamEnergy(s), brand: Math.round(s.brand ?? 0) };
   if (!view) return { now, next: null };
   const next = { ...now };
   const { cells } = view;
