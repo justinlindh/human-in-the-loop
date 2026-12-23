@@ -3,22 +3,22 @@ tool: `npm run ci` (`scripts/ci-local.sh`)
 section: pr
 covers: scripts/ci-local.sh
 ---
-The same checks in the current worktree, with a summary table. After the packages it makes sure the browser builds their Playwright asks for are installed and WebKit starts (the `browsers` step, [playwright-browsers](playwright-browsers.md)). It runs golden (on the GPU, one scene at a time) in the background while the other GPU steps run one after another, and runs the tooling self-tests only when a change touches `scripts/` or `.claude/` (the main guard runs them all). The `harness-uuid` step runs `tests/tools/harness-uuid.full.test.js` on a GPU slot for renderer, harness or probe changes (always in the main guard).
+The same checks in the current worktree, with a summary table. After the packages it makes sure the browser builds their Playwright asks for are installed and WebKit starts (the `browsers` step, [playwright-browsers](playwright-browsers.md)). It runs golden (on the GPU, one scene at a time) in the background while the other GPU steps run one after another, and runs the tooling self-tests only when a change touches `scripts/` or `.claude/` (a full run runs them all). The `harness-uuid` step runs `tests/tools/harness-uuid.full.test.js` on a GPU slot for renderer, harness or probe changes (always in a full run).
 
-It keeps only what needs this machine: the GPU render checks, golden, phone-check, stage and the tooling self-tests. GitHub's own checks run the rest on the same merged code, so a PR run records those steps as covered there:
-- test:fast, build and syntax (`test`);
-- test:balance (`balance`; the main guard runs it itself);
+A full run (`CI_FULL=1`) is the release's suite ([release](release.md), through [main-guard](main-guard.md)) and runs every step here. A PR does not run local CI: it passes [smoke](smoke.md). A run by hand without `CI_FULL` skips the steps GitHub's workflow jobs cover and records them so:
+- test:fast, build and syntax (`test`, which GitHub runs on pushes to `main`);
+- test:balance (`balance`);
 - soak and lifecycle (`browser`);
-- commits (`commits`);
+- commits (`commits`, which GitHub runs on PRs);
 - the main guard's cases and the renderer counts against `scripts/perf/budget.json` (`tools`).
 
-The main guard (`CI_FULL=1`) still runs all of them here, so a red main gets its issue and bisect.
+GitHub runs `balance`, `browser` and `tools` only on a manual dispatch of the workflow.
 
-A full run (the main guard, and so a release) judges every gated step on the files changed since `CI_FULL_BASE`, the last commit that passed, not on the last merge; without a base it skips none of them.
+A full run judges every gated step on the files changed since `CI_FULL_BASE`, the last commit that passed, not on the last merge; without a base it skips none of them.
 
-Under `ci-pr.sh`, a PR that has passed before runs only the checks whose inputs differ from its last passed tree (`CI_DELTA_FILE`, see [ci-delta](ci-delta.md)); that is what makes a head that only merged main cheap.
+Under `ci-pr.sh` (now only the reviewer's Dependabot path), a PR that has passed before runs only the checks whose inputs differ from its last passed tree (`CI_DELTA_FILE`, see [ci-delta](ci-delta.md)); that is what makes a head that only merged main cheap.
 
-`test:full` (`npm run test:full`) runs the `*.full.test.js` whole-game cases that test:fast leaves out, except `harness-uuid.full.test.js`, which needs a browser and has its own GPU step. They run on main only (the main guard plays all of them on every main commit and files the issue when one breaks), not in a PR run and not on GitHub, whose two-core runner takes half an hour on one of the files. A PR run records the step as skipped. A PR run also runs only the tooling self-tests whose tool the change touches, and the render and browser checks only for a render, UI or page change; see [ci-covers](ci-covers.md).
+`test:full` (`npm run test:full`) runs the `*.full.test.js` whole-game cases that test:fast leaves out, except `harness-uuid.full.test.js`, which needs a browser and has its own GPU step. A full run plays all of them; a PR run records the step as skipped, and GitHub does not run them, whose two-core runner takes half an hour on one of the files. A PR run also runs only the tooling self-tests whose tool the change touches, and the render and browser checks only for a render, UI or page change; see [ci-covers](ci-covers.md).
 
 Every step that renders takes its render lock before its time limit starts (`perf-budget` and `phone-check` included), so a queue never counts against it. A render step that fails is retried once, except when it hit its 600 s limit (exit 124) or timed out waiting for the render lock (75): the summary names the step and it fails without a second try.
 

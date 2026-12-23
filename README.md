@@ -79,6 +79,7 @@ Everything else:
 
 | Command | What it does |
 |---|---|
+| `npm run test:push` | The tests related to what your branch changed: the commit gate |
 | `npm test` | All tests (Vitest): simulation, contract, icons, audio and UI logic, balance |
 | `npm run test:fast` | The tests without the slow balance suite |
 | `npm run balance -- --seeds 100` | Plays 100 seeded games with the bots and prints a win and loss table |
@@ -86,7 +87,7 @@ Everything else:
 | `npm run capture -- --group readme` | Deterministic gameplay stills and clips from `scripts/capture-manifest.js` (the gameplay images in this README come from it; the trailer poster comes from the website) |
 | `npm run trailer` | Builds the trailer from captures, cards and the game's own music; see [`docs/trailer/README.md`](docs/trailer/README.md) |
 | `npm run models` | Rebuilds `public/models/*.glb` from the `blender/` scripts (needs Blender on the path, runs headless) |
-| `npm run ci` | The full local CI run described below |
+| `npm run ci` | The local checks a release runs, on your working tree |
 | `npm run hooks` | Installs the repository's git hooks |
 
 Snap and capture drive a headless Chromium through Playwright; run `npx playwright install chromium` once.
@@ -146,11 +147,11 @@ The result is a loop that looks a lot like the game: the machines do the work, a
 Changes land on `main` only through pull requests:
 
 1. Each change is a branch and a PR with Conventional Commit titles (`type(scope): summary`), following [the PR template](.github/pull_request_template.md). The PR turns on auto-merge.
-2. Auto CI (`scripts/auto-ci.sh`, on a timer) runs `scripts/ci-pr.sh` on each new PR head: local CI (tests, build, lifecycle and soak runs, headless render checks, commit lint, balance) on the PR merged into `main`, and posts the result as the `local-ci` status and a comment. A PR that only touches docs gets a light gate (the list is `scripts/ci-skip-paths`).
+2. GitHub runs two checks on each PR: `smoke` ([`scripts/smoke.sh`](scripts/smoke.sh): a syntax check, the tests the change reaches, a build and the docs checks) and `commits`, a commit lint. A timer on the team's workstation ([`auto-ci.sh`](scripts/auto-ci.sh)) runs no tests; it turns on auto-merge and keeps a review pass on a head that only merged `main`.
 3. The reviewer agent posts a verdict with `scripts/review-verdict.sh`, which sets the `review` status. Visual changes are judged from screenshots and motion from clips, and the reviewer measures what it can (positions, frame counts, overlaps) rather than eyeballing it.
-4. GitHub merges once `local-ci`, `review` and the workflow checks pass. A merge with a `feat`, `fix` or `perf` commit tags a release, which deploys the site.
+4. GitHub merges once `smoke`, `commits` and `review` pass.
 
-CI runs locally, on the same workstation as the agents, and gates merges through required statuses. It only ever runs same-repo PRs from trusted authors (`scripts/ci-trusted`), since this repo is public.
+Merging does not release. [`scripts/release.sh`](scripts/release.sh) runs the whole suite on one commit of `main` (balance, whole games, browser, render and golden checks, phone and the tool self-tests) on the team's workstation, which has the GPU the render checks need, and publishes and deploys that commit only if everything passes. The team's machine only ever runs same-repo PRs from trusted authors (`scripts/ci-trusted`), since this repo is public.
 
 ### Toolkit and hardware
 
