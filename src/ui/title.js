@@ -103,6 +103,13 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
   };
 
+  // The save whose office is behind the title, or null for the title's own new garage.
+  let shownSave = null;
+  function showScene(id) {
+    if (id === shownSave) return;
+    if (controls.previewScene?.(id ? { saveId: id } : null) != null) shownSave = id;
+  }
+
   // The saved company itself, where the host can read a slot without loading it.
   const peek = (slot) => (slot.ok && slot.id && controls.peekSave ? controls.peekSave(slot.id) ?? null : null);
 
@@ -162,7 +169,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     const [last, ...others] = slots;
     const state = peek(last);
     // The office behind the card is the last company's own.
-    controls.previewScene?.(last.ok && last.id ? { saveId: last.id } : null);
+    showScene(last.ok && last.id ? last.id : null);
     shell('back', nameHead(false),
       ...lastCompany(last, state),
       others.length ? h('div.tc-label', { text: 'Your other companies' }) : null,
@@ -173,7 +180,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   }
 
   function firstVisitView() {
-    controls.previewScene?.(null);
+    showScene(null);
     shell('first', nameHead(true),
       h('h2.tc-lead', { text: 'Run a software company, from a garage in 1990 to the AI years.' }),
       h('p.tc-note', { text: 'Hire people. Ship products. Decide what the machines do.' }),
@@ -272,7 +279,9 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   }
 
   function importReplaceView(text) {
-    // The loaded game autosaves to its own slot, which would overwrite an import placed there.
+    // A game loaded from this screen autosaves to its own slot, which would overwrite an import placed
+    // there. A company only shown behind the title is not loaded.
+    showScene(null);
     const live = getState?.()?.flags?.saveSlot ?? null;
     const list = (controls.listSaves?.() ?? []).filter((m) => m.id !== live);
     shell('files', plainHead('Every save slot is taken'),
@@ -293,8 +302,10 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   // skipEra: Play starts in Classic without asking for a year.
   function newGameView({ skipEra = false } = {}) {
     preparedTakeover = null;
-    // The founding cards cover the middle of the screen, so the office keeps its ordinary framing.
+    // The founding cards cover the middle of the screen, so the office keeps its ordinary framing, and a
+    // new company is founded over a new garage.
     controls.renderer?.setViewInset?.({});
+    showScene(null);
     draft = { skipEra, companyName: suggestCompany(), logoColor: LOGO_COLORS[0], tagline: TAGLINES[0], seed: '', founders: [], funding: 'bootstrapped', startEra: 'classic', startMode: 'garage', replaceId: null, packs: defaultPacks() };
     const list = controls.listSaves?.();
     if (Array.isArray(list) && list.length >= (controls.maxSaves ?? MAX_SAVES)) replaceView(list);
@@ -692,7 +703,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   addEventListener('resize', () => { fit(); if (root.style.display !== 'none') frameOffice(); });
 
   return {
-    show() { fit(); root.style.display = ''; layer.classList.add('title-mode'); menuView(); frameOffice({ instant: true }); },
+    // Showing the title starts from its own new garage, whatever was behind it before.
+    show() { fit(); shownSave = null; root.style.display = ''; layer.classList.add('title-mode'); menuView(); frameOffice({ instant: true }); },
     hide() { preparedTakeover = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); frameOffice(); },
     get isOpen() { return root.style.display !== 'none'; },
   };

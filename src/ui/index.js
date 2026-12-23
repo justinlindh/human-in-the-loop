@@ -446,7 +446,16 @@ export function createUI({ root, getState, dispatch, controls }) {
   let lastPanelAt = -Infinity;
   let lastFrame = null;
   let lastMovePip = false;
-  function update(state) {
+  // The title can show a saved company behind it. Its open question, ending and outage wait until it is
+  // continued, so the rest of the interface is handed a copy without them.
+  let calmFor = null;
+  let calm = null;
+  function behindTitle(state) {
+    if (state !== calmFor) { calmFor = state; calm = { ...state, pendingDecision: null, gameOver: null, outage: null }; }
+    return calm;
+  }
+  function update(raw) {
+    const state = layer.classList.contains('title-mode') ? behindTitle(raw) : raw;
     const frameAt = performance.now();
     const dt = lastFrame === null ? 0 : Math.min(250, frameAt - lastFrame);
     lastFrame = frameAt;
