@@ -7,7 +7,8 @@ import { strainOf, STRAIN_WARN } from './v2content.js';
 import { clearedByRetailer } from './panels/boxedOrder.js';
 import { needsSignals } from '../sim/needs.js';
 import { brokenTime } from '../sim/products.js';
-import { outageHeadline } from '../sim/incidents.js';
+import { outageHeadline, rogueRisk } from '../sim/incidents.js';
+import { overseers } from '../sim/automation.js';
 import { chatAppName } from '../data/early-eras.js';
 
 // How long maintenance, and a person with nothing to do, stay off the list after "Leave it", whatever happens in
@@ -23,7 +24,10 @@ const live = (s) => s.products.filter((p) => !p.killed);
 const overdue = (s, p) => p.migrationDueWeek != null && s.week > p.migrationDueWeek;
 const moving = (s, p) => s.projects.some((j) => j.kind === 'migration' && j.productId === p.id);
 
-export const idleStaff = (s) => s.staff.filter((p) => p.assignment?.type === 'idle' && p.mood !== 'away');
+// The weekly chance that some agent goes wrong: nothing before there are agents, or with none running.
+const agentRisk = (s) => Object.keys(s.automation ?? {}).reduce((sum, fn) => sum + rogueRisk(s, fn), 0);
+
+export const idleStaff =(s) => s.staff.filter((p) => p.assignment?.type === 'idle' && p.mood !== 'away');
 export const exhaustedStaff = (s) => s.staff
   .filter((p) => p.mood !== 'away' && p.mood !== 'burnout' && !s.flags?.leaveBooked?.[p.id] && strainOf(p) >= STRAIN_WARN)
   .sort((a, b) => strainOf(b) - strainOf(a));
@@ -139,6 +143,12 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
     }
   }
   if (weak.length) out.push(failingRow(s, weak));
+  if (!overseers(s).length && agentRisk(s) >= B.needsYou.oversightRisk && !left('oversight')) {
+    out.push({
+      key: 'oversight', icon: 'oversight', verb: 'Pick someone', go: ['pick', 'oversight'], leave: ['oversight'],
+      text: 'Nobody is checking the agents', note: 'They make more mistakes, and nobody catches them.',
+    });
+  }
 
   for (const p of live(s)) {
     if (p.migrationDueWeek == null || moving(s, p)) continue;
@@ -209,12 +219,13 @@ export function standing(s) {
   }
   for (const j of s.projects) if (stalledProject(s, j)) keys.add(`proj:${j.id}`);
   for (const p of s.staff) if (p.mood !== 'away' && strainOf(p) >= B.strainRecoveredBelow) keys.add(`strain:${p.id}`);
+  if (!overseers(s).length && agentRisk(s) > 0) keys.add('oversight');
   return keys;
 }
 
 // Which left problems are forgotten once solved, so the same trouble starting again is a new row. A quiet one
 // waits out its weeks instead, and anything else stays left for good.
-export const comesBack = (key) => /^(weak:|mig:|proj:|strain:|prompt:|path:)/.test(key);
+export const comesBack = (key) => /^(weak:|mig:|proj:|strain:|prompt:|path:|oversight$)/.test(key);
 
 // Opens what a row's button points at.
 export function goNeed(ui, go) {
