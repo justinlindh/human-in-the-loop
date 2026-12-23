@@ -28,7 +28,7 @@ const isOldSave = (r) => !!r && r.ok === false && (r.stale === true || r.incompa
 const MAX_SAVES = 6;
 
 // Title screen over the live diorama. A first visit offers Play; coming back, the last company comes first.
-export function createTitle({ layer, controls, sfx, toast, onStart, openSettings, getState = null }) {
+export function createTitle({ layer, controls, sfx, toast, onStart, openSettings, getState = null, leftNeeds = null }) {
   const root = h('div.title');
   root.style.display = 'none';
   layer.append(root);
@@ -144,7 +144,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   function lastCompany(slot, state) {
     const m = slot.meta;
     const old = isOldSave(slot);
-    const rows = state ? needRows(state) : [];
+    const rows = state ? needRows(state, [], leftNeeds?.for(state)) : [];
     const urgent = rows.find((r) => r.tone === 'danger');
     const last = state ? lastMoment(state) : null;
     const played = ago(m?.savedAt);

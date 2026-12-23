@@ -21,36 +21,48 @@ describe('NEEDS YOU business warnings', () => {
     const s = burning();
     expect(keys(s)).not.toContain('runway');
     s.cash = burn(s) * 6 + 1;
-    expect(row(s, 'runway')).toMatchObject({ text: '6 weeks of cash left', urgent: true, go: ['money'] });
+    expect(row(s, 'runway')).toMatchObject({ text: 'Your money runs out in 6 weeks', urgent: true, go: ['money'] });
     s.cash = burn(s) + 1;
-    expect(row(s, 'runway').text).toBe('1 week of cash left');
+    expect(row(s, 'runway').text).toBe('Your money runs out in 1 week');
     s.cash = 1;
-    expect(row(s, 'runway').text).toBe('Under a week of cash left');
+    expect(row(s, 'runway').text).toBe('Your money runs out this week');
   });
 
   it('counts down the weeks left once cash is below zero, in place of the runway line', () => {
     const s = burning();
     s.cash = -500;
     s.lowCashWeeks = 3;
-    expect(row(s, 'cash')).toMatchObject({ text: `${B.runwayLoseWeeks - 3} weeks in the red left`, urgent: true });
+    expect(row(s, 'cash')).toMatchObject({ text: "You're out of money", note: `${B.runwayLoseWeeks - 3} more losing weeks and the company closes.`, urgent: true });
     expect(keys(s)).not.toContain('runway');
     s.lowCashWeeks = B.runwayLoseWeeks - 1;
-    expect(row(s, 'cash').text).toBe('1 week in the red left');
+    expect(row(s, 'cash').note).toBe('One more losing week and the company closes.');
   });
 
-  it('names a failing product with its health and uptime, and opens it in Reports', () => {
+  it('says how much of the week a failing product is broken, and what mends it', () => {
     const s = burning();
-    const p = addProduct(s, { name: 'Planio', health: 22, uptime: 0.61, mrr: 4000 });
-    expect(row(s, `weak:${p.id}`)).toMatchObject({ text: 'Planio is failing: health 22, uptime 61%', go: ['reports', { productId: p.id }] });
+    const p = addProduct(s, { name: 'Planio', health: 22, mrr: 4000 });
+    s.ops.maintenanceShortfall = 0.5;
+    expect(row(s, `weak:${p.id}`)).toMatchObject({ text: expect.stringMatching(/^Planio is broken /), verb: 'Pick someone', go: ['pick', 'maintenance'] });
+    p.migrationDueWeek = s.week - 1;
+    expect(row(s, `weak:${p.id}`)).toMatchObject({ verb: 'Plan the move', go: ['models'] });
+    expect(keys(s)).not.toContain(`mig:${p.id}`);
   });
 
-  it('folds several failing products into one line naming the worst', () => {
+  it('has no row for a failing product that is mending by itself', () => {
     const s = burning();
-    addProduct(s, { name: 'Planio', health: 22, uptime: 0.61, mrr: 4000 });
-    const worst = addProduct(s, { name: 'Inboxio', health: 9, uptime: 0.55, mrr: 4000 });
+    const p = addProduct(s, { name: 'Planio', health: 22, mrr: 4000 });
+    s.ops.maintenanceShortfall = 0;
+    expect(keys(s)).not.toContain(`weak:${p.id}`);
+  });
+
+  it('folds several failing products into one row', () => {
+    const s = burning();
+    addProduct(s, { name: 'Planio', health: 22, mrr: 4000 });
+    addProduct(s, { name: 'Inboxio', health: 9, mrr: 4000 });
+    s.ops.maintenanceShortfall = 0.5;
     const weak = needsYou(s).filter((n) => n.key.startsWith('weak:'));
     expect(weak).toHaveLength(1);
-    expect(weak[0]).toMatchObject({ key: 'weak:2', text: '2 products failing, worst Inboxio: health 9, uptime 55%', go: ['reports', { productId: worst.id }] });
+    expect(weak[0]).toMatchObject({ key: 'weak:2', text: '2 products keep breaking', verb: 'Pick someone' });
   });
 
   it('ranks money, upkeep and failing products above the project nags', () => {
@@ -62,6 +74,7 @@ describe('NEEDS YOU business warnings', () => {
     s.projects = [{ id: 'j1', kind: 'new', name: 'Ledger', progress: 0, pointsNeeded: 10 }];
     s.cash = burn(s) * 2 + 1;
     const got = keys(s).map((k) => k.split(':')[0]);
-    expect(got.slice(0, 4)).toEqual(['runway', 'upkeep', 'weak', 'proj']);
+    // The product failing for lack of maintenance speaks for the maintenance too.
+    expect(got.slice(0, 3)).toEqual(['runway', 'weak', 'proj']);
   });
 });

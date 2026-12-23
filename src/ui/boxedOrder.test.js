@@ -59,10 +59,10 @@ describe('stock line', () => {
     const [s, p] = boxedGame();
     Object.assign(p.boxed, { delivered: 100, withdrawn: 100, unmet: true });
     expect(stockLine(p)).toEqual({ text: 'Cleared by the retailer', warn: true });
-    expect(needsYou(s).find((n) => n.key === `sold:${p.id}`).text).toBe(`${p.name} cleared by the retailer`);
+    expect(needsYou(s).find((n) => n.key === `sold:${p.id}`).text).toBe(`Shops sent ${p.name} back`);
     p.boxed.unitsSold = 40;
     expect(stockLine(p)).toEqual({ text: 'Sold out', warn: true });
-    expect(needsYou(s).find((n) => n.key === `sold:${p.id}`).text).toBe(`${p.name} sold out`);
+    expect(needsYou(s).find((n) => n.key === `sold:${p.id}`).text).toBe(`${p.name} is sold out`);
   });
 });
 
@@ -72,7 +72,7 @@ describe('NEEDS YOU sold-out row', () => {
     p.boxed.delivered = 100; p.boxed.unmet = true; p.boxed.soldOutWeek = s.week;
     const rows = needsYou(s);
     const row = rows.find((n) => n.key === `sold:${p.id}`);
-    expect(row).toMatchObject({ text: `${p.name} sold out`, orders: p.id, urgent: true });
+    expect(row).toMatchObject({ text: `${p.name} is sold out`, orders: p.id, urgent: true });
     p.boxed.deliveries.push({ units: 100, cost: 800, dueWeek: s.week + 2 });
     expect(needsYou(s).some((n) => n.key === `sold:${p.id}`)).toBe(false);
   });

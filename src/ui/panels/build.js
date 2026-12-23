@@ -9,7 +9,7 @@ import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
-import { marketSize } from '../../sim/products.js';
+import { brokenTime, marketSize } from '../../sim/products.js';
 import { categoryOutlook } from '../../sim/market.js';
 import { modelCostPerCustomer } from '../../sim/economy.js';
 import { compatibilityMult } from '../../sim/web2.js';
@@ -398,9 +398,14 @@ export function buildPanel(ctx, arg) {
         h('span.small.muted', { text: 'A lovingly hand-made side project. Big meaning boost for whoever builds it.' }),
         h('button.btn.small.blue', { onclick: () => startKind({ kind: 'craft' }) }, 'Start craft project')));
     // On the new screen Marketing is a tab of this menu, and each live product opens it picked.
-    if (live.length && (!s.unlocks || s.unlocks.marketing != null)) out.push(h('div.section.newonly', { style: { marginTop: '1em' } }, h('h3', null, 'Live products'),
-      ...live.map((p) => h('div.row.liverow', { dataset: { live: p.id } }, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `score ${p.score.toFixed(1)}` }), h('span.spacer'),
-        h('button.btn.small.blue.promote', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote')))));
+    // A failing product the player left is off "things need you", so it keeps a mark here.
+    const isLeft = ctx.leftNeeds?.for(s);
+    const failing = (p) => p.health < B.needsYou.health && !!isLeft?.(`weak:${p.id}`);
+    const promote = !s.unlocks || s.unlocks.marketing != null;
+    if (live.length && (promote || live.some(failing))) out.push(h('div.section.newonly', { style: { marginTop: '1em' } }, h('h3', null, 'Live products'),
+      ...live.map((p) => h('div.row.liverow', { dataset: { live: p.id } }, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `score ${p.score.toFixed(1)}` }),
+        failing(p) ? h('span.small.bad-t.leftmark', { text: brokenTime(s, p).words }) : null, h('span.spacer'),
+        promote ? h('button.btn.small.blue.promote', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote') : null))));
     out.push(h('div.section', { style: { marginTop: '1em' } }, h('h3', null, 'Start other work'), other));
     return out;
   }

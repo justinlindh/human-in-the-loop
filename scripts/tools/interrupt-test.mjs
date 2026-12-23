@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Interrupts a command the way a lane's Ctrl-C or a timeout does, and reports what it left behind.
 //
-//   node scripts/tools/interrupt-test.mjs [--after <s>] [--signal TERM|INT|HUP] [--grace <s>] [--expect <codes>] -- <command> [args...]
+//   node scripts/tools/interrupt-test.mjs [--after <s>] [--signal TERM|INT|HUP] [--grace <s>] [--settle <s>] [--expect <codes>] -- <command> [args...]
 //
 // The command starts in a process group of its own with a scratch TMPDIR (and HITL_TMP). After --after
 // seconds (default 5) the whole group gets the signal (default TERM). The report is the command's exit
@@ -14,7 +14,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { readdirSync, rmSync } from 'node:fs';
 import { makeTemp } from './tmp.mjs';
 
-const USAGE = 'usage: node scripts/tools/interrupt-test.mjs [--after <s>] [--signal TERM|INT|HUP] [--grace <s>] [--expect <codes>] -- <command> [args...]';
+const USAGE = 'usage: node scripts/tools/interrupt-test.mjs [--after <s>] [--signal TERM|INT|HUP] [--grace <s>] [--settle <s>] [--expect <codes>] -- <command> [args...]';
 const fail = (msg) => { console.error(`interrupt-test: ${msg}\n${USAGE}`); process.exit(2); };
 
 const argv = process.argv.slice(2);
@@ -22,14 +22,14 @@ const dash = argv.indexOf('--');
 if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(0); }
 if (dash < 0 || dash === argv.length - 1) fail('a command is needed after --');
 const own = argv.slice(0, dash), command = argv.slice(dash + 1);
-const opts = { after: 5, signal: 'TERM', grace: 15, expect: '130,143' };
+const opts = { after: 5, signal: 'TERM', grace: 15, settle: 3, expect: '130,143' };
 for (let i = 0; i < own.length; i += 2) {
   const flag = own[i].replace(/^--/, '');
   if (!(flag in opts) || own[i + 1] === undefined || own[i + 1].startsWith('--')) fail(`${own[i]} ${own[i + 1] === undefined ? 'needs a value' : 'is not an option'}`);
   opts[flag] = own[i + 1];
 }
-const after = Number(opts.after), grace = Number(opts.grace);
-if (!(after >= 0) || !(grace > 0)) fail('--after and --grace take seconds');
+const after = Number(opts.after), grace = Number(opts.grace), settle = Number(opts.settle);
+if (!(after >= 0) || !(grace > 0) || !(settle >= 0)) fail('--after, --grace and --settle take seconds');
 if (!['TERM', 'INT', 'HUP'].includes(opts.signal)) fail(`--signal wants TERM, INT or HUP (got ${opts.signal})`);
 const expected = opts.expect.split(',').map((s) => s.trim()).filter(Boolean);
 const SIG = `SIG${opts.signal}`;
@@ -73,11 +73,10 @@ if (!done) { stuck = true; try { process.kill(-child.pid, 'SIGKILL'); } catch { 
 const how = (x) => (x.signal ? `signal ${x.signal}` : String(x.code));
 const result = done ?? (await ended);
 // A tool may still be cleaning up after it exits (a helper removing a checkout): wait for what remains to go, up to
-// SETTLE seconds, and report what is still there then.
-const SETTLE = 3;
+// --settle seconds, and report what is still there then.
 const remaining = () => before.filter((p) => alive(p.pid)).concat(tree(child.pid).filter((p) => !before.some((b) => b.pid === p.pid)));
 let survivors = remaining(), leftovers = readdirSync(scratch);
-for (let t = 0; t < SETTLE * 10 && (survivors.length || leftovers.length); t++) { await sleep(100); survivors = remaining(); leftovers = readdirSync(scratch); }
+for (let t = 0; t < settle * 10 && (survivors.length || leftovers.length); t++) { await sleep(100); survivors = remaining(); leftovers = readdirSync(scratch); }
 const okExit = !stuck && (expected.includes(String(result.code)) || (result.signal !== null && result.signal === SIG));
 
 console.log(stuck ? `exit: still running ${grace} s after ${SIG}; killed with SIGKILL` : `exit: ${how(result)}${okExit ? '' : ` (expected ${expected.join(' or ')} or ${SIG})`}`);
