@@ -128,6 +128,31 @@ describe('cleanup', () => {
     for (const path of [newer, recent, clone, record]) expect(existsSync(path), `${path}\n${r.stdout}`).toBe(true);
   });
 
+  it('leaves a large cache entry holding a read-only folder', () => {
+    const entry = join(cache, 'gates', 'theirs'), locked = join(entry, 'locked');
+    file(join(entry, 'log'), 2e6, 9);
+    mkdirSync(locked);
+    chmodSync(locked, 0o500);
+    age(locked, 9);
+    age(entry, 9);
+    try {
+      const r = run('--apply', '--cache-gb', '0');
+      expect(r.status, r.stdout).toBe(0);
+      expect(r.stdout).toContain(`kept ${entry}: not from this repo`);
+      expect(existsSync(join(entry, 'log'))).toBe(true);
+    } finally {
+      chmodSync(locked, 0o700);
+    }
+  });
+
+  it('exits 1 when a merged branch cannot be deleted', () => {
+    git(repo, 'branch', 'topic/stuck');
+    file(join(repo, '.git', 'refs', 'heads', 'topic', 'stuck.lock'), 1, 0);
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(1);
+    expect(r.stdout).toContain('FAILED to remove topic/stuck');
+  });
+
   it('removes nothing when the open PRs cannot be listed', () => {
     const s = scene();
     writeFileSync(gh, '#!/bin/sh\nexit 1\n');
@@ -153,10 +178,28 @@ describe('cleanup', () => {
       git(dir, 'submodule', '--quiet', 'deinit', '-f', 'sub');
     }
     const r = run('--apply');
-    expect(r.status, r.stdout).toBe(1);
+    // Reported, but a folder that will not go is not the cleanup breaking.
+    expect(r.status, r.stdout).toBe(0);
     expect(r.stdout).toContain('FAILED to remove');
     for (const dir of [outside, inScratch]) expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(true);
     for (const b of ['topic/refused', 'topic/job']) expect(branches()).toContain(b);
+  });
+
+  it('leaves a scratch folder holding read-only folders alone, contents and permissions', () => {
+    const theirs = join(cache, 'tmp', 'theirs'), locked = join(theirs, 'fixture');
+    mkdirSync(locked, { recursive: true });
+    writeFileSync(join(theirs, 'beside'), 'x');
+    writeFileSync(join(locked, 'data'), 'x');
+    chmodSync(locked, 0o500);
+    try {
+      const r = run('--apply');
+      expect(r.status, r.stdout).toBe(0);
+      expect(r.stdout).toContain(`kept ${theirs}: not from this repo`);
+      for (const f of [join(theirs, 'beside'), join(locked, 'data')]) expect(existsSync(f), r.stdout).toBe(true);
+      expect(statSync(locked).mode & 0o777).toBe(0o500);
+    } finally {
+      chmodSync(locked, 0o700);
+    }
   });
 
   it('keeps a worktree holding another checkout with work in an ignored folder', () => {
