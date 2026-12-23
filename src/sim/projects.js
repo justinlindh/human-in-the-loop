@@ -36,6 +36,9 @@ export function trendMods(state, category, angle) {
 
 export const isLive = (p) => !p.killed;
 export const liveProducts = (state) => state.products.filter(isLive);
+// The week each product last launched or shipped a new version, which is what the Saasies judge. Migrations, mailed
+// patches and products bought from another company leave no mark here.
+export const noteRelease = (state, p, week = state.week) => { (state.flags.releasedWeek ??= {})[p.id] = week; };
 export const findProduct = (state, id) => state.products.find((p) => p.id === id);
 
 // Scores a finished project. Quality is stat points per point of effort (the team's skill mix),
@@ -246,6 +249,7 @@ function launchNew(ctx, j) {
   };
   endFirstTest(state, j);
   state.products.push(product);
+  noteRelease(state, product);
   if (j.angle === 'boxed') {
     product.boxed = newInventory();
     if (state.era.id === 'preinternet') applyMaster(ctx, product);
@@ -292,6 +296,7 @@ function complete(ctx, j) {
     const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
     Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + B.updateFreshness), wrapperHit: false });
     pr.releaseFreshness = pr.novelty;
+    noteRelease(state, pr);
     const why = pr.score < prevScore ? dropReason(state, j, pr, team, review) : null;
     ctx.emit(launchEvent(pr, { prevScore, dropReason: why }));
     ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}${why ? `, down from ${prevScore}: ${why}` : ''}.`, tone: !why ? 'good' : round(prevScore - pr.score, 1) >= B.updateDropWarn ? 'warn' : 'info' });

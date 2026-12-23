@@ -162,6 +162,9 @@ function normalize(state) {
     state.tipsSeen = null;
     for (const menu of MENUS) state.unlocks[menu] = 0;
   }
+  // Without a record of what shipped when, a product counts from its launch, and one that has had a new version
+  // counts from now, since nothing says how long ago that was.
+  state.flags.releasedWeek ??= Object.fromEntries(state.products.map((p) => [p.id, p.version > 1 ? state.week : p.launchedWeek]));
   // Installed copies include the launch release even when no patch has been mailed.
   for (const p of state.products) if (p.boxed) p.boxed.patchedVersion = Math.max(1, p.boxed.patchedVersion ?? 1);
   // Per-id maps gain an entry for every id the data knows, so lookups by id never miss.
