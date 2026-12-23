@@ -18,7 +18,7 @@ const TOP_SPEED = 4;   // the fastest game speed: spotlights skip themselves
 
 export const momentCaption = (key) => MOMENT_CAPTIONS[key] ?? '';
 
-const FILMED = ['office_move', 'training', 'first_user_test'];
+const FILMED = ['office_move', 'training', 'first_user_test', 'outage'];
 const RESULT_MS = 6000;       // the user test's result line, on screen
 const RESULT_WAIT_MS = 10000; // and the longest it waits for the scene to reach its result
 const BEAT_FRESH_MS = 2000;
