@@ -1075,7 +1075,7 @@ state.officeLog: [{       // saved; oldest first, at most the newest B.officeLog
 ```
 
 - **In it:** every `quietEvent` that cost or gave something, copies that ops ordered by itself, and a Yak question or a letter the player saw and left, small questions included.
-- **Not in it:** a question that went away unseen or a letter archived unopened, because neither changes anything; a choice that changed nothing; what the world does by itself; and what the player's own settings do.
+- **Not in it:** a question that went away unseen, because it changes nothing; a letter the player archived, opened or not, because archiving is their own choice, even when ignoring it costs something; a choice that changed nothing; what the world does by itself; and what the player's own settings do.
 - `parts` are worked out just before the choice is applied. A gamble's vague parts are replaced by what really changed at once in cash, pay and brand, because "hard to say" makes no sense afterwards.
 - UI reads the list and never parses Yak for it. It shows the newest first, in one place in Company, and may link to the person or product. It doesn't announce entries: whatever is announced today stays as it is.
 - There is no undo. What an ordinary action can change, the player changes where that action is.
