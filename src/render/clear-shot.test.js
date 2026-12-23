@@ -98,6 +98,35 @@ describe('the moment camera behind a panel', () => {
     expect(wide).toEqual(plain);
   });
 
+  // Films an upright shot, changes something at every point of the look at the panels (so whichever
+  // frame it falls on is covered), and carries on until the player has the view back.
+  const changed = (change) => {
+    for (let after = 60; after < 90; after++) {
+      rig?.dispose();
+      rig = createCameraRig(canvas);
+      rig.setBounds(new THREE.Box3(new THREE.Vector3(-6, 0, -5), new THREE.Vector3(6, 3, 5)));
+      rig.resize(390, 844);
+      rig.panels = () => [bar];
+      const cam = createMomentCamera(rig), was = rig.goal, wasZoom = rig.zoomGoal, play = (n) => { for (let i = 0; i < n; i++) { cam.update(1 / 60); rig.update(1 / 60); } };
+      const at = { ...AT, upright: TEST };
+      play(6);
+      cam.hold('m', () => at, { zoom: 2.6 });
+      play(after);
+      expect(rig.zoomGoal).toBeGreaterThan(wasZoom);
+      change(at);
+      play(120);
+      cam.release('m');
+      play(360);
+      expect(rig.goal.distanceTo(was)).toBeLessThan(0.02);
+      expect(rig.zoomGoal).toBeCloseTo(wasZoom, 3);
+    }
+  };
+  it('carries on when a moment stops asking for an upright shot before it lets go', () => changed((at) => { delete at.upright; }));
+  it('carries on when the phone is turned on its side in the middle of an upright shot, and back', () => {
+    changed(() => rig.resize(844, 390));
+    changed(() => { rig.resize(844, 390); rig.resize(390, 844); });
+  });
+
   it('shows it below a card on a phone, beside one on a desktop, and goes back all the way', () => {
     const plain = shown(390, 844, []);
     const phone = shown(390, 844, [card, bar]);

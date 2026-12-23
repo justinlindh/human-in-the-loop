@@ -95,7 +95,7 @@ export function createMomentCamera(rig) {
     if (!rig.windowAt) return p;
     const { w, h, home, wpp } = rig.windowAt(zoom);
     held.look = (held.look ?? 0) - dt;
-    if (held.look <= 0) {
+    if (held.look <= 0 || !held.shot) {
       held.look = PANELS_S;
       held.shot = clearShot({ w, h, home, size: { w: ROOM.w / wpp, h: ROOM.h / wpp }, panels: rig.panels(), now: held.shot });
     }
