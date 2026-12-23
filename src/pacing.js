@@ -329,9 +329,12 @@ export const ATTENTION_DEFAULTS = {
 };
 const RANK = { emergency: 0, normal: 1, low: 2 };
 
+// A pending decision the clock treats as never having happened: no quiet, gap or beat follows it.
+export const outsideClock = (decision) => decision?.eventId === 'founding_funding';
+
 export function createAttention(cfg = {}) {
   const c = { ...ATTENTION_DEFAULTS, ...cfg };
-  let t, lastAsk, lastClose, lastEvent, lastMoment, wasModal, windowStart, watched, waited, shownFor;
+  let t, lastAsk, lastClose, lastEvent, nextMoment, wasModal, windowStart, watched, waited, shownFor;
   // When the last emergency opened, the running seconds since an ask reached the player, and whether a
   // decision was open at the last tick.
   let lastEmergency, unasked, wasDecision;
@@ -343,7 +346,7 @@ export function createAttention(cfg = {}) {
   let owed;
   function reset() {
     shownFor = new Map();
-    t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; lastMoment = -Infinity;
+    t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; nextMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
     lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined; owed = 0;
   }
@@ -361,14 +364,15 @@ export function createAttention(cfg = {}) {
     quietOk(modal = false) { return !modal && quietOver(); },
     // A beat (launch card, era, staged moment) opened or closed just now.
     beat() { lastEvent = t; lastClose = t; },
-    // Staged moments: one per window.
-    momentReady() { return t - lastMoment >= c.momentWindow; },
-    momentBegun() { lastMoment = t; this.beat(); },
+    // Staged moments: one per window. A moment may bring a shorter window of its own, which never cuts
+    // short one already running.
+    momentReady() { return t >= nextMoment; },
+    momentBegun(window = c.momentWindow) { nextMoment = Math.max(nextMoment, t + window); this.beat(); },
     get momentCap() { return c.momentCap; },
     // An ask reached the player (an askPresented event): the drought count starts again.
     asked() { unasked = 0; },
-    // One frame. `dt` real seconds; `running` the clock is running; `speed` the game speed; `realTime`
-    // keeps every gap in real seconds at any speed (off, they shrink with speed). `modal` a pausing
+    // One frame. `dt` real seconds (every gap is in real seconds at any speed); `running` the clock is
+    // running; `speed` the game speed. `modal` a pausing
     // beat (a decision or one of the game's own cards) is up; the player's own menus are not beats.
     // `held` a staged moment holds the clock: time passes for the gaps, not for expiry. `askOpen` any ask
     // is open and `decisionOpen` a decision is; only a decision blocks an emergency. `asks` the
@@ -380,18 +384,19 @@ export function createAttention(cfg = {}) {
     // (`panelBreathEmergency` for an emergency), and the wait still does not count.
     // A follow-up (an ask from the same attack as the last one presented, or a `rush` ask) opens
     // `followUpGap` after the last card closes, ahead of every other ask and past the gap and the quiet.
-    tick(dt, { running = true, held = false, speed = 1, realTime = true, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null } = {}) {
+    tick(dt, { running = true, held = false, speed = 1, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null, aside = false } = {}) {
+      // `aside`: only a card outside the clock is up, so this frame never happened. A beat over it still counts.
+      if (aside && !modal) return { present: null, expire: [], expireOpen: [], drought: false };
       // Speed 0 is the player's pause: no ask opens by itself and no wait runs.
       if (speed === 0) running = false;
       // After a reset (a game just loaded) the save says which attack was last presented.
       if (lastAttack === undefined) lastAttack = savedAttack;
-      const step = realTime ? dt : dt * Math.max(speed, 0);
-      if (running || held) t += step;
-      if (running) unasked += step;
+      if (running || held) t += dt;
+      if (running) unasked += dt;
       if (drought && !drought.queued && decisionOpen && !wasDecision) unasked = 0;
       wasDecision = decisionOpen;
       if (modal && !wasModal) lastEvent = t;
-      if (!modal && wasModal) { lastClose = t; sinceCard = 0; } else if (running) sinceCard += step;
+      if (!modal && wasModal) { lastClose = t; sinceCard = 0; } else if (running) sinceCard += dt;
       wasModal = modal;
       // A held moment is a beat in progress: its quiet runs from the end of the hold, and it is not a watching stretch.
       if (modal || held) lastEvent = t;
@@ -413,7 +418,7 @@ export function createAttention(cfg = {}) {
       for (const x of shown) {
         const k = `${x.kind}:${x.id}`;
         if (!shownFor.has(k)) shownFor.set(k, 0);
-        if (running) shownFor.set(k, shownFor.get(k) + step);
+        if (running) shownFor.set(k, shownFor.get(k) + dt);
         // c.openExpiry comes from B.attention; the clock holds no number of its own for it.
         if (openExpiry && shownFor.get(k) >= c.openExpiry) out.expireOpen.push({ kind: x.kind, id: x.id });
       }
@@ -423,7 +428,7 @@ export function createAttention(cfg = {}) {
       for (const a of asks) {
         if (!waited.has(a.id)) waited.set(a.id, 0);
         if (a.priority === 'emergency') continue;
-        if (running && !settling) waited.set(a.id, waited.get(a.id) + step);
+        if (running && !settling) waited.set(a.id, waited.get(a.id) + dt);
         if (expiry && waited.get(a.id) >= c.expiry && !c.needsAnswer?.(a)) out.expire.push(a.id);
       }
       if (!running || modal || decisionOpen || panel || !asks.length) return out;

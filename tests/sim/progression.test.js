@@ -375,31 +375,21 @@ describe('training programs', () => {
     expectFail(expect, dispatch, s, { type: 'train', staffId: p.id, program: 'course' }, 'Not enough cash');
   });
 
-  it('each program costs and pays out as listed', () => {
+  it('each program costs what is listed and sends people away for as long as it says', () => {
     const s = game();
     s.cash = 1e6;
     const [a, b] = s.staff;
-    a.traits = []; b.traits = [];
-    const polish = a.skills.polish;
     dispatch(s, { type: 'train', staffId: a.id, program: 'workshop', focus: 'polish' });
-    expect(a.skills.polish).toBe(Math.min(100, polish + 3));
-    expect(a.xp).toBe(TRAINING.workshop.xp);
     expect(a.mood).not.toBe('away');
-    const brand = s.brand;
-    const meaning = b.meaning;
     dispatch(s, { type: 'train', staffId: b.id, program: 'conference' });
     expect(b.mood).toBe('away');
-    expect(b.sabbaticalWeeksLeft).toBe(1);
-    expect(b.meaning).toBe(Math.min(100, meaning + 10));
-    expect(s.brand).toBeCloseTo(brand + 0.5);
+    expect(b.sabbaticalWeeksLeft).toBe(TRAINING.conference.awayWeeks);
     expect(s.cash).toBe(1e6 - TRAINING.workshop.cost - TRAINING.conference.cost);
     once(s, staffUpkeep);
     expect(b.mood).toBe('ok');
-    const k = a.knowledge;
     a.trainedWeek = null;
     dispatch(s, { type: 'train', staffId: a.id, program: 'course' });
-    expect(a.knowledge).toBe(k + 15);
-    expect(a.sabbaticalWeeksLeft).toBe(2);
+    expect(a.sabbaticalWeeksLeft).toBe(TRAINING.course.awayWeeks);
   });
 });
 

@@ -2,7 +2,7 @@
    Sizes and places follow the kit's BUILD-FIRST table. */
 
 /* ---------- today's parts the new screen replaces ---------- */
-.hitl.nxt > .topbar, .hitl.nxt > .tray, .hitl.nxt > .bottom > .menu, .hitl.nxt > .bottom > .menubar { display: none !important; }
+.hitl.nxt > .topbar, .hitl.nxt > .tray, .hitl.nxt > .bottom > .menu { display: none !important; }
 .hitl.nxt:not(.nx-chat) > .bottom .chat { display: none !important; }
 .hitl.title-mode .nx, .hitl.over .nx { display: none; }
 
@@ -47,7 +47,7 @@
 /* A checklist of needs: met rows step back, the rest stand out. */
 .hitl .nx-checklist { display: flex; flex-direction: column; gap: 0.3em; text-align: left; }
 .hitl .nx-checklist .nx-wire { --size-bead: 6px; }
-.hitl .nx-needs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16em, 100%), 1fr)); gap: 0.25em 1.6em; align-items: start; }
+.hitl .nx-needs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(max(16em, 50% - 0.8em), 100%), 1fr)); gap: 0.25em 1.6em; align-items: start; }
 .hitl .nx-need { display: flex; gap: 0.5em; align-items: flex-start; }
 .hitl .nx-need-box { flex: none; width: 1.3em; height: 1.3em; margin-top: 0.05em; display: grid; place-items: center; border-radius: 0.35em; background: var(--well); box-shadow: var(--sunken); }
 .hitl .nx-need-box > * { visibility: hidden; }

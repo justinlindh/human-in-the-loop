@@ -9,9 +9,7 @@ import { catchChance, fixCapacity, landIncident, incidentsSystem } from '../../s
 import { nocCatch, nocSystem } from '../../src/sim/noc.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { game, addStaff, addProduct, withItem, expectFail, placeAction, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { game, addStaff, addProduct, withItem, expectFail, placeAction } from './helpers.js';
 
 const fakeStorage = () => {
   const m = new Map();

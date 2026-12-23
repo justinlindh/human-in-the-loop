@@ -138,7 +138,7 @@ Product = {
 { type: 'fire', staffId }
 { type: 'assign', staffId, assignment: { type, targetId } }
 { type: 'train', staffId, program /*workshop|conference|course*/, focus /*skill name, workshop only*/ }
-{ type: 'choosePath', staffId, pathId }
+{ type: 'choosePath', staffId, pathId }   // a path from careerPaths(state, role); refuses one the era doesn't know with 'Nobody does that job yet'
 { type: 'buyItem', itemId }
 { type: 'upgradeItem', id }
 { type: 'sellItem', id }
@@ -444,6 +444,7 @@ p.growth = [{ week, kind, detail }]   // newest last
 ### How often someone can train (#2301)
 
 ```js
+careerPaths(state, role) -> [path]   // pure export from src/sim/index.js: the career paths a new senior in this role can choose now, as in src/data/paths.js, without those whose text names something the era hasn't got yet. A senior may wait with the choice (`pathPending`); someone who already has a path keeps it
 trainReason(state, staffId, program?) -> string | null   // pure export from src/sim/index.js: why this person can't train now, in the words `train` refuses with, or null
 ```
 
@@ -845,7 +846,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 - An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy and the moonshot's unveiling. They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
 
 ```js
-opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch, the last bet), false for the work policy, the moonshot's unveiling and every other ask
+opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet), false for the work policy and every other ask
 ```
 
 - Above 1x, the attention clock may open an ask with `opensEarly` after the 1x gap, and the next everyday ask makes up the time. An ask with `opensEarly` also skips the watching-stretch hold. The other must-answer asks come after those: they wait for the normal gap plus any time owed, and that hold applies to them.
@@ -867,6 +868,19 @@ opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the 
 | Companies for sale | Nothing is bought | They are for sale, and where to find them |
 | The NOC (`noc_bet`) | `state.ops.noc` becomes 'humans', with `nocSince` null | Agents can watch it now, and the switch is in Ops |
 
+- **A question the first time:** an event with `firstAsk` in its data goes to the player until they have seen it once in this company. After that the office settles it like any other event.
+
+```js
+firstAsk: 'always' | 'whenQuiet'   // on an event in src/data
+state.firstAsksSeen: [eventId]     // the marked events this company's player has seen, each once; "seen" as defined above
+```
+
+  - `'always'`: every roll is a question while the event is not in `firstAsksSeen`. `B.askRates.cardChance` doesn't settle it. If the same event is already waiting in `state.asks`, the roll does nothing.
+  - `'whenQuiet'`: a question only when `state.asks` is empty and no decision is open. Otherwise that roll is settled as if the event had no mark, and the event stays unseen.
+  - It waits in the queue like any everyday ask and can run out. Unseen, it changes nothing, and it may be rolled again after `B.askRates.firstAskRetryWeeks`, or after its own cooldown if that is shorter. That holds for events that otherwise happen once a game, too.
+  - Saves without `firstAsksSeen` load with `[]`, so each marked event is asked once more.
+- **The office never takes anyone off a job.** When the office picks, in a `quietEvent` or as the default of a question left unanswered, it never picks a choice that changes the assignment of someone who isn't `idle`; mentoring and hard problems count as jobs. An idle person may be moved, so the office can still pair a junior with an idle senior. When no such choice is left, it picks one that moves nobody. The player's own answer has no such limit. Time off isn't an assignment: a no-show or a sabbatical still happens, and the person goes back to what they were doing.
+- **Always told:** three outcomes post an important Yak line: the result of an enterprise bid (`enterprise_rfp`), whoever chose to bid, with the reason when it is lost; a moonshot lab that carries on after its first check-in without the player's answer, with its weekly cost; and, in a 1990 start, ops reordering a product that sold out, with what it cost.
 - Old saves: a waiting must-answer ask stops running out, a waiting notice plays as one, and a mission or work policy that was raised but never answered is raised again. A save with `flags.nocBetAsked` set and `ops.noc` null loads with `ops.noc` 'humans', so the switch works.
 - Until they are answered, the company has no mission, and everyone works from the office.
 
@@ -890,7 +904,7 @@ Behind `B.pacing.shownExpiry`. With it off, prompts and letters keep today's wee
 { type: 'askQueued', askId, kind, priority }
 { type: 'askExpired', askId, kind }
 { type: 'askPresented', askId, kind, priority, mailId, promptId, attackId, rush }   // presentAsk opened it; mailId set for a letter, promptId for a prompt, both null for a decision (it is pendingDecision). ui brings a presented letter or prompt in front of the player
-{ type: 'quietEvent', eventId, subjectId, choice, stage }          // behind B.pacing.quietEvents: an event resolved with no card; choice is the index applied, or null for an event with no choices; stage is the resolved { prop, anchor, x, y, staffId } or null. Render stages the prop and plays any moment ambiently (subject to momentCap); ui may show a bubble. One Yak line names what happened
+{ type: 'quietEvent', eventId, subjectId, choice, stage }          // behind B.pacing.quietEvents: an event resolved with no card; choice is the index applied, or null for an event with no choices; stage is the resolved { prop, anchor, x, y, staffId } or null. Render stages the prop and plays any moment ambiently (subject to the moment cap); ui may show a bubble. One Yak line names what happened
 ```
 
 ### Drought rule (#2035)

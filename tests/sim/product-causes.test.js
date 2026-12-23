@@ -7,9 +7,7 @@ import { assertFinite, botTurn, runBot } from '../../src/sim/bots.js';
 import { competition, maintenanceNeed, productAppeal, supportLoad } from '../../src/sim/products.js';
 import { newInventory } from '../../src/sim/boxed.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
-import { game, addStaff, addProduct, pinPacing, snapshot } from './helpers.js';
-
-pinPacing({ askQueue: false, quietEvents: false });
+import { game, addStaff, addProduct, snapshot } from './helpers.js';
 
 // A company with one product and no staff, up against rivals exactly as strong as that product is when it
 // is healthy and as fresh as at its last release.

@@ -11,7 +11,9 @@ Releases happen when we choose, not on every merge. `scripts/release.sh` runs th
 3. **Anything red, or the run could not judge** (a machine failure twice): nothing is published, and one issue labelled `release-red` opens (or takes a comment) naming the commit and the failing steps. Fix forward or revert, then run it again.
 4. **`--dry-run`**: runs the suite and prints what would happen. No status, no issue; `release.yml` is asked only for its own dry run, which prints the next version, publishes nothing and leaves the `release` branch where it is. For a commit older than that branch it says the local branch is behind and prints no version.
 
-**The two long steps play on GitHub.** At the start the script runs `scripts/release-remote.sh start` for the commit: one run on GitHub's runners ([remote-balance](remote-balance.md)) with the era exit test (`tests/sim/era-exits.full.test.js`, most of `test:full`'s time) split over 7 shards by `ERA_EXITS_SHARD` and `test:balance` in an eighth. The suite's own steps collect the results, and the rest of `test:full` still runs here.
+**The long tests play on GitHub.** At the start the script runs `scripts/release-remote.sh start` for the commit: one run of 12 shards on GitHub's runners ([remote-balance](remote-balance.md)). Seven play the era exit test (`tests/sim/era-exits.full.test.js`) split by `ERA_EXITS_SHARD`, one `test:balance`, three the pre-internet runway file split by test name, and one every other whole-game file outside `tests/tools/`. The `tests/tools/` ones need a browser or the GPU: `test:full` plays them here while GitHub plays, then collects.
+
+- The run holds 12 of the 14 shards GitHub plays at once, so other balance runs that need more than 2 wait until it ends.
 
 - A step passes only when every shard reports that commit and exit 0, and a failed test is red, like a local failure. A step is never skipped: a shard that is missing, played another commit or was killed makes it run here, and the release prints why.
 - The run goes to the front of the line for GitHub's runners, so it never waits behind other balance runs, only for the one playing.

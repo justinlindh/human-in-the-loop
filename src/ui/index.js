@@ -30,7 +30,6 @@ import { watchFullscreen } from './fullscreen.js';
 import { pacingOn } from './pacing.js';
 import { createAmbient, routeAmbient } from './ambient.js';
 import { createTitle } from './title.js';
-import { erasPreview } from './eraPreview.js';
 import { createGameOver } from './gameover.js';
 import { createTutorial, tutorialDone } from './tutorial.js';
 import { createBuildMode } from './buildmode.js';
@@ -50,7 +49,7 @@ import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
 import { createMomentCaptions } from './moments.js';
 import { createSwoopFade } from './swoop.js';
-import { retireOptions } from './retire.js';
+import { retireOptions, ipoChecklist } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, mailBeats, mailOn } from './mail.js';
@@ -290,7 +289,7 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   function goalsModal() {
     const s = getState();
-    const list = orderGoals(GOALS, s).filter((g) => s.goals?.[g.id] && (erasPreview || !s.goals[g.id].skipped));
+    const list = orderGoals(GOALS, s).filter((g) => s.goals?.[g.id]);
     let group = null;
     const body = h('div.goallist', null, ...list.flatMap((g) => {
       const st = s.goals[g.id];
@@ -647,13 +646,19 @@ export function createUI({ root, getState, dispatch, controls }) {
         case 'goal': {
           const g = GOAL[e.goalId];
           if (e.goalId === 'ten_years') {
-            const o = retireOptions(state);
             announcer.milestone({
               title: 'Ten years in!', text: `${state.companyName} is ten. There was cake, a slideshow nobody asked for, and a toast to the first desk in the garage.`,
-              lines: ['From now on you can retire: take the company public or accept an acquisition, whenever one is on the table.',
-                o.ipo?.ok ? 'An IPO is available right now.' : `An IPO still ${(o.ipo?.reason ?? 'needs more growth').replace(/^Needs/, 'needs')}.`,
-                'Or keep building: the twentieth anniversary is the finish line.'],
-              action: o.any ? { label: 'Open Reports', run: () => menu.open('reports') } : null,
+              fresh: () => {
+                const s = getState();
+                const o = retireOptions(s);
+                return {
+                  lines: ['From now on you can retire: take the company public or accept an acquisition, whenever one is on the table.',
+                    o.ipo?.ok ? 'An IPO is available right now.' : null,
+                    'Or keep building: the twentieth anniversary is the finish line.'].filter(Boolean),
+                  body: o.ipo?.ok ? null : ipoChecklist(s).el,
+                  action: o.any ? { label: 'Open Reports', run: () => menu.open('reports') } : null,
+                };
+              },
             });
           }
           const reward = goalReward(g);

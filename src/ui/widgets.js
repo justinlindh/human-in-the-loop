@@ -140,13 +140,6 @@ function drawnPortrait(person, size = 48) {
 
 const urlCache = new Map();
 
-// Portrait as a cached data URL, for places that show many small copies (the chat feed).
-export function portraitURL(person, size = 44) {
-  const r = rendered(person, size);
-  if (r) return r;
-  return drawnURL(person, size);
-}
-
 // An <img> avatar that swaps to the rendered portrait when it arrives.
 export function portraitImg(person, size = 44, cls = 'av') {
   const img = document.createElement('img');

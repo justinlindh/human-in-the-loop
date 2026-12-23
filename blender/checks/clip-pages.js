@@ -49,6 +49,10 @@ export const mainPage = async (runs) => {
   const b = !runs.perks ? { results: [] } : await C.runPerkChecks(R, S, [
     { id: 'k_couch', label: 'couch:sit' }, { id: 'k_couch', nap: true, label: 'couch:nap' }, { id: 'k_bean', soft: true, label: 'beanbag:sprawl' }, { id: 'k_pod', label: 'napPod:lie' },
     { id: 'k_arc', label: 'arcade:stool' }, { id: 'k_lib', slot: 1, label: 'library:armchair' }]);
+  if (runs.perks) {
+    S.office.placed = S.office.placed.filter((p) => !['k_couch', 'k_bean', 'k_pod'].includes(p.id));
+    b.results.push(...await C.runBedChecks(R, S));
+  }
   const seatCheck = { name: 'desks:all-seated', pass: unseated.length === 0, unseated };
   await (await import('/src/render/rig.js')).loadRig();
   const dance = [];
@@ -108,10 +112,19 @@ export const respondPage = async () => {
   return C.runRespondChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const launchPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runLaunchChecks(window.__hitlRender, window.__HITL.state);
+};
+
 export const cutawayPage = async () => {
   const C = await import('/src/render/checks.js');
   return C.runCutawayChecks(window.__hitlRender, window.__HITL.state);
 };
+
+// The offices launches are also filmed in: the garages people start in, with a box monitor and with a
+// laptop, and a floor of box monitors.
+export const LAUNCH_ERAS = [['garage-preinternet', 'garage', 'preinternet'], ['garage-dotcom', 'garage', 'dotcom'], ['garage-web2', 'garage', 'web2'], ['floor-dotcom', 'floor', 'dotcom']];
 
 // The offices the cut-away walls are checked in: each stage, and one with an early era's wall pieces.
 export const CUTAWAYS = [['garage', 'garage'], ['floor', 'floor'], ['hq', 'hq'], ['dotcom', 'floor', 'dotcom']];
@@ -154,6 +167,8 @@ export const OWN_PAGES = {
   garage: { mock: 'garage', rig: true, fn: garagePage },
   celebrations: { mock: 'floor', rig: false, fn: celebrationsPage },
   respond: { mock: 'floor', rig: false, fn: respondPage },
+  launch: { mock: 'floor', rig: true, fn: launchPage },
+  ...Object.fromEntries(LAUNCH_ERAS.map(([id, mock, era]) => [`launch-${id}`, { mock, rig: false, era, fn: launchPage, prefix: `${id}:` }])),
   control: { mock: 'floor', rig: false, fn: controlPage },
   ...Object.fromEntries(CUTAWAYS.map(([id, mock, era]) => [`cutaway-${id}`, { mock, rig: false, era, fn: cutawayPage, prefix: `${id}:` }])),
   // The seated poses and head bounds in a founded era's office (its desks, chairs and clothes), as

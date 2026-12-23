@@ -70,7 +70,6 @@ export const WATCH_QUESTIONS = [
 
 // The follow-up the player can ask, once, about the last answer: a person gives the details (each human
 // answer carries its own), an AI answers a nearby, easier question.
-export const FOLLOW_UP_QUESTION = 'Can you be more specific?';
 export const FOLLOW_UPS = {
   ai: [
     'That\'s a great follow-up! To build on my previous answer: communication is key.',

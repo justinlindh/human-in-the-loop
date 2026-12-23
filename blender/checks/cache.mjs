@@ -89,9 +89,6 @@ export function recordPass(check, hash) {
   }
 }
 
-// For logs: which inputs a hash covers, relative to the repo.
-export const INPUT_PATHS = INPUTS.map((p) => relative(ROOT, join(ROOT, p)));
-
 // Per-scene records, for checks whose scenes load different things (golden). A scene that passes
 // records every file its page requested, with a hash of each, under a base key covering everything
 // else that can change its pixels. A later run re-hashes those files and skips the scene when

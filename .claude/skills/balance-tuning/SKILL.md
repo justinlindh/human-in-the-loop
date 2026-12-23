@@ -20,7 +20,7 @@ Beyond the assertions, a good run also has: first launch within 10 to 25 weeks; 
 2. Diagnose which property is off before touching numbers. Ask: is the bot playing wrong, or is the game wrong? Fix obviously broken bot logic first.
 3. Change one lever (or one tightly related pair) in `src/sim/balance.js`. Re-run. Keep notes in your scratchpad, not in source.
 4. Screen the change on this machine with 30 seeds (`node scripts/events/pair.js --seeds 30`). Anything of 200 seeds or more plays on GitHub's runners, never here: push the branch, then run `node scripts/remote-balance.mjs pair --seeds 200` as a background job (`balance` and `exec` work the same way, see `docs/toolkit/remote-balance.md`).
-5. When all targets hold at 100 seeds, run `npm test`, then commit with the final table in the commit message.
+5. When all targets hold at 100 seeds, run `npm run test:push` (the release runs the balance test), then commit with the final table in the commit message.
 
 ## Levers, in the order to try them
 

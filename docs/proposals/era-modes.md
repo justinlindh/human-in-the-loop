@@ -25,7 +25,7 @@ An Agents founding caps incident severity at 2 for the first 260 company weeks. 
 
 The founding screen shows era, starting cash after funding, office, unlocked systems, skipped goals and the combined funding/era score factor. Buttons work by tap and keyboard; essential information is visible without hovering. The ending and Reports retain the chosen start and score factor. Total score is the existing nonnegative score calculation multiplied by the era factor, with one final rounding. Funding, dilution and the incubator cut still multiply independently. There is no score for skipped history.
 
-Era selection is a preview, off by default. The UI reads the `eras` URL parameter at startup: `?eras` or `?eras=1` reveals the choices. Ordinary founding remains Classic with no era controls or score-factor rows. Non-Classic saves still load and play without the parameter. Sim callers and balance runs use the start option directly. Public release requires the owner's playtest approval.
+Era starts are on for everyone. The UI reads the `eras` URL parameter at startup, and `?eras=0` hides the era choices when founding. Non-Classic saves load and play either way. Sim callers and balance runs use the start option directly.
 
 The preview exposes available starts without profile locks. Adding locks to these choices later must not take them away from existing profiles. Earlier chapters and the two late starts arrive through the delivery phases below.
 
@@ -207,7 +207,7 @@ E8 and E9 are bounded initial batches. If their complete asset lists do not fit,
 
 ### Verification and release boundaries
 
-- Every commit is gated by `npm run test:fast` exit 0 with `&&`. Sim/data/save PRs also run full `npm test` before opening. No local-CI script is started by hand.
+- Every commit is gated by `npm run test:push` exit 0 with `&&`, and `npm run smoke` passes before a push. The release runs the full suite. No local-CI script is started by hand.
 - Capture baseline head and branch head, all bots on seeds 1 to 200, default and each new start. Paste exit %, lost/gained seeds, score, elapsed weeks and incidents. Explicit Classic must match omitted Classic; default branch results must match baseline per seed, including final RNG and state, not merely win rate.
 - Extend the existing balance harness only enough to choose a start and save paired results; document every new option in `docs/toolkit/balance.md`. Prefer existing `pair.js` for branch/default parity; a tiny one-task comparison can consume exported rows for starts.
 - Tests cover invalid start ids, every funding combination, immediate model/angle/system availability, usable placement, no skipped rewards, AI permission boundaries, shifted arrivals and beats, correct age/calendar, old saves and round-trip continuation, and one-time chapter effects while decisions wait.

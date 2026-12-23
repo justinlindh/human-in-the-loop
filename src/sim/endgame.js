@@ -14,6 +14,9 @@ import { boxAnnualSales } from './boxed.js';
 // The share of the final score the founders kept after giving equity away: outside money and the incubator's cut.
 export const equityKept = (state) => (state.flags.diluted ? B.dilutionScoreMult : 1) * (1 - (state.flags.incubatorCut ?? 0));
 
+// What the company's funding leaves of the final score.
+export const fundingKept = (state) => B.funding[state.founding?.funding]?.scoreMult ?? 1;
+
 export function scoreRun(state) {
   const mrr = totalMrr(state);
   const valuation = (mrr * 12 + boxAnnualSales(state)) * (4 + (8 * state.brand) / 100) + Math.max(0, state.cash);
@@ -26,11 +29,10 @@ export function scoreRun(state) {
   };
   const raw = sum(Object.values(breakdown));
   const won = !!state.gameOver?.won;
-  const funding = B.funding[state.founding?.funding]?.scoreMult ?? 1;
   // The incubator house's cut, if the founders took the free rent.
   const incubator = 1 - (state.flags.incubatorCut ?? 0);
   const era = state.founding?.eraScoreMult ?? 1;
-  const score = Math.round(Math.max(0, raw) * (won ? 1 : 0.5) * (state.flags.diluted ? B.dilutionScoreMult : 1) * funding * incubator * era);
+  const score = Math.round(Math.max(0, raw) * (won ? 1 : 0.5) * (state.flags.diluted ? B.dilutionScoreMult : 1) * fundingKept(state) * incubator * era);
   return { score, valuation, breakdown };
 }
 

@@ -367,7 +367,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (state) reseed(state.seed, state.week);
     for (const e of events ?? []) {
       if (e.type === 'officeUpgrade') pendingUpgrade = true;
-      if (e.type === 'incident' && !e.caught) screens.alarm(3);
+      if (e.type === 'incident' && !e.caught) { screens.alarm(3); swoops.scene(); }
       if (e.type === 'incident' && e.misread) screens.nocMisread();
     }
     staff?.handleEvents(events, state);
@@ -492,6 +492,11 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     focusAt(x, z, zoom = 2.5) { rig.focus({ x, y: 0.4, z }, zoom); rig.update(10); },
     // The same, eased: the camera glides there at `rate` (as the moment camera does) instead of jumping.
     easeTo(x, z, zoom = 2.5, rate = 2, y = 0.4) { rig.focus({ x, y, z }, zoom, rate); },
+    // Frame the office clear of a card: the strips it covers, in CSS px in from each edge of the canvas
+    // ({ left, right, top, bottom }, any left out are 0; all 0 is the framing with no card). `hud: false`
+    // on a screen without the HUD gives the office its room too. The view glides there, or cuts with
+    // `instant` or under reduced motion. Both stay until the next call.
+    setViewInset(strips, { instant = false, hud = true } = {}) { rig.setInset(strips, { hud, instant: instant || !!lessMotion?.matches }); },
     // A quarter turn of the view, as Q (-1) and E (+1) do; yawStep says which view it turns to (0 to 3).
     rotateView(dir) { rig.rotate(dir); },
     get yawStep() { return rig.yawStep; },
@@ -501,6 +506,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     spotlight() { return swoops.spotlight(staff?.spotlights?.current() ?? null); },
     // Checks: the spotlight registry itself, to start a scene without staging its moment.
     get spotlights() { return staff?.spotlights ?? null; },
+    // Checks: a launch being filmed (launch.js), its debug.
+    get launches() { return staff?.launches ?? null; },
     endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut) swoops.cancel(); return cut; },
     // Where the camera looks now, and its zoom.
     // officeScale: how much wider a zoom-1 view is than the Office Floor's, so a close shot asks for
@@ -574,7 +581,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       // Hidden for the draw only: walkers read root.visible in the next update.
       const near = inside ? fp.tooClose() : [];
       for (const c of near) c.root.visible = false;
-      if (draw) { surroundings?.draw(renderer); post.render(dt); }
+      if (draw) { surroundings?.draw(renderer); post.render(dt, flying ? 0.5 : rig.focusLine); }
       for (const c of near) c.root.visible = true;
       labels.render(scene, cam);
       const ls = labels.getSize();
@@ -619,10 +626,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get THREE() { return import.meta.env?.DEV ? THREE : undefined; },
     // Staging probe (probe.js): how staff member `id` reads on screen this frame.
     // A staff id or a moment's own actor ('visitor:0'); for a staged prop (its id or its kind), how
-    // much of it the camera sees and what hides it.
+    // much of it the camera sees and what hides it. While a swoop films, `film` is how they read there.
     probe(id) {
       const P = probeFor();
-      if (charOf(id)) return P.measure(id);
+      if (charOf(id)) return { ...P.measure(id), film: swoops.active ? P.film(id, swoops.camera) : null };
       const prop = propOf(id);
       if (!prop) return null;
       const [v] = P.seen(prop, [0]);

@@ -84,13 +84,6 @@ export function setGlowScale(k) {
   glowScale = k;
   for (const m of glows) m.emissiveIntensity = m.userData.baseEmissive * k;
 }
-export function registerGlow(m) {
-  m.userData.baseEmissive ??= m.emissiveIntensity;
-  m.emissiveIntensity = m.userData.baseEmissive * glowScale;
-  glows.add(m);
-  return m;
-}
-
 export function glass(name = 'glass', opacity = 0.28) {
   let m = cache.get(name);
   if (m) return m;
@@ -112,11 +105,6 @@ function goldLit() {
   m.name = 'pal_gold_lit';
   cache.set('gold_lit', m);
   return m;
-}
-
-// Solid-color material that is not shared, for per-character tints.
-export function tinted(hex, roughness = 0.8) {
-  return new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness, metalness: 0 });
 }
 
 // Special glTF slot names that the renderer fills at runtime rather than from the palette.
@@ -145,8 +133,6 @@ export function paletteMaterial(gltfName) {
   if (PALETTE[name]) return mat(name);
   return null;
 }
-
-export const SLOT_NAMES = Object.keys(SLOTS);
 
 // Change a glow material's unscaled intensity (for lamps that brighten at night).
 export function setGlowBase(m, v) {

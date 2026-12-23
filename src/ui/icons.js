@@ -63,9 +63,9 @@ export const ICONS = {
   research: I('🧰', 'Build: Internal tools tab', 16),
   path: I('🧭', 'Staff: career path badge and picker', 16),
   legend: I('🌟', 'Staff: Legend badge (level 20)', 14),
-  'train.workshop': I('🛠️', 'Training program picker', 22),
-  'train.conference': I('🎤', 'Training program picker', 22),
-  'train.course': I('🎓', 'Training program picker', 22),
+  'train.workshop': I('🛠️', 'Training program picker', 36),
+  'train.conference': I('🎤', 'Training program picker', 36),
+  'train.course': I('🎓', 'Training program picker', 36),
   'stat.features': I('🧱', 'Features and Building', 16),
   'stat.polish': I('🖌️', 'Polish and Craft', 16),
   'stat.reliability': I('🛡️', 'Reliability and Rigor', 16),
@@ -138,9 +138,9 @@ export const ICONS = {
   'mood.burnout': I('😵', 'Staff table, team picker', 16),
   'mood.away': I('🏖️', 'Staff table (on sabbatical)', 16),
   // sizes
-  'size.small': I('🧁', 'Build size picker', 20),
-  'size.medium': I('🎂', 'Build size picker', 20),
-  'size.large': I('🏰', 'Build size picker', 20),
+  'size.small': I('🧁', 'Build size picker', 30),
+  'size.medium': I('🎂', 'Build size picker', 30),
+  'size.large': I('🏰', 'Build size picker', 30),
   // actions and concepts
   new: I('✨', 'Build tab: New Product', 16),
   project: I('🔨', 'Build tab: Projects, assignment text', 16),
@@ -211,7 +211,7 @@ for (const [emo, name] of Object.entries(REACTION_GLYPH)) ICONS[name] = I(/^[a-z
 export const reactionIcon = (emo) => REACTION_GLYPH[emo] ?? null;
 
 // Category icons come from the content data's stand-in emoji.
-for (const c of CATEGORIES) ICONS[`cat.${c.id}`] = I(c.icon ?? '📦', 'Build category tile', 22);
+for (const c of CATEGORIES) ICONS[`cat.${c.id}`] = I(c.icon ?? '📦', 'Build category tile', 30);
 
 const warned = new Set();
 
@@ -220,7 +220,6 @@ const warned = new Set();
 // icon() shows the emoji stand-in; loading upgrades icons already on screen.
 const ART = new Map();
 const BASE = `${import.meta.env?.BASE_URL ?? '/'}icons/`;
-let artReady = false;
 
 async function loadManifests() {
   try {
@@ -235,7 +234,6 @@ async function loadManifests() {
   } catch {
     return;
   }
-  artReady = true;
   for (const el of document.querySelectorAll('.ic[data-icon]:not([data-art])')) fill(el, el.dataset.icon);
   window.dispatchEvent(new CustomEvent('hitl:icons'));
 }
@@ -319,4 +317,3 @@ export function icon(name, { size, title } = {}) {
 export function iconFallbacks() {
   return Object.keys(ICONS).filter((n) => !ART.has(n) && !ICONS[n].svg);
 }
-export const iconsLoaded = () => artReady;

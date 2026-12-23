@@ -1,15 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { annualSystem } from '../../src/sim/calendar.js';
 import { onDeparture } from '../../src/sim/knowledge.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
-import { game, classicGame, addStaff, addProduct, pinPacing } from './helpers.js';
+import { game, classicGame, addStaff, addProduct, pinPacing, dispatch, makeCtx } from './helpers.js';
 
 // The summit as a card; quietEvents' card-less summit is covered in pacing-rates.test.js.
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const run = (s) => { const c = makeCtx(s); annualSystem(c); return c.events; };
 const atWeekOfYear = (s, year, w) => { s.week = year * 52 + w - 1; };
@@ -56,6 +54,8 @@ describe('the AI Summit', () => {
       seen.push(s.pendingDecision.eventId);
       attend();
     }
+    // A hearing due the same week opens once the summit is answered; it isn't part of this test.
+    s.pendingDecision = null;
     expect(new Set(seen).size).toBe(3);
     s.era = { id: 'plateau', since: 0 };
     atWeekOfYear(s, 9, B.aiSummitWeek);
