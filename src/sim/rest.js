@@ -146,14 +146,14 @@ export function restOptions(state, staffId) {
   const sabbatical = { type: 'sabbatical', targetId: null };
   const { course } = TRAINING;
   const out = [];
-  if (!booked) out.push(timeAway(state, p, 'off', 'Time off', { type: 'timeOff', staffId }, { weeks: B.timeOffWeeks, backToProject: true }));
+  if (!booked) out.push(timeAway(state, p, 'off', 'Time off', { type: 'timeOff', staffId }, { weeks: B.timeOffWeeks }));
   const job = lighterJob(state, p);
   if (job) out.push(job);
   if (!trainReason(state, staffId, 'course')) {
-    out.push(timeAway(state, p, 'course', course.name, { type: 'train', staffId, program: 'course' }, { weeks: course.awayWeeks, backToProject: true }, course.cost));
+    out.push(timeAway(state, p, 'course', course.name, { type: 'train', staffId, program: 'course' }, { weeks: course.awayWeeks }, course.cost));
   }
   if (!booked && out.length < B.rest.shown && !validateAssignment(state, p, sabbatical)) {
-    out.push(timeAway(state, p, 'sabbatical', 'Sabbatical', { type: 'assign', staffId, assignment: sabbatical }, { weeks: B.sabbaticalWeeks }));
+    out.push(timeAway(state, p, 'sabbatical', 'Sabbatical', { type: 'assign', staffId, assignment: sabbatical }, { weeks: B.sabbaticalWeeks, backToJob: false }));
   }
   return out;
 }
