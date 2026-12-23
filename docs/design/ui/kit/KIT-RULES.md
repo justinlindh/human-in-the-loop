@@ -5,7 +5,7 @@ The look: cream, softly moulded pieces in a deep green frame, lit like the offic
 ## The rules that never bend
 1. **Raised means press. Sunken or flat means read.** What is on sits down in its slot, mint.
 2. **Yellow means your turn:** the main button, the loop, a question's title and keys. Only coins, the bell and small prop details are excused.
-3. **The loop goes round whoever is waiting on you, and everyone a choice would cost.** Nothing else.
+3. **The loop goes round whoever is waiting on you, everyone a choice would cost, and the people picked for the work you're setting up.** Nothing else.
 4. **Red is danger only:** losing money now, or something you cannot take back. Never for "no". A small minus is amber.
 5. **One message, one place.** An outage is one row, and its label on the rack. **On a phone danger never leaves sight:** when a question or a tall sheet hides the red strip, one slim red line takes its place, straight under the top bar. The strip or the line, never both.
 6. **Costs are numbers, always money, people, company.** If nobody knows, write "hard to say". Never invent a number. A team's stamina is always the average, and says so; what each person pays goes on the choice ("6 people, -15 each") and over their heads.
