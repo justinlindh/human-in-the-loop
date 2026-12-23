@@ -1,5 +1,6 @@
 import { setTip } from '../tooltip.js';
 import { skillName, seniorityName, timelineFrom } from '../growth.js';
+import { meaningHelp } from '../meaningHelp.js';
 import { h, setText, setWidth, fmtMoney, toggleClass } from '../dom.js';
 import { B, MOOD_INFO, capacityOf, traitInfo, roleName } from '../content.js';
 import { portrait, portraitLive, roleChip, seniorityChip, traitChips, liveView, tabs, confirmButton, sparkline, moodColor } from '../widgets.js';
@@ -423,6 +424,7 @@ export function staffPanel(ctx, arg) {
           h('div.section', null, h('h3', null, 'Condition'),
             h('div.moodbadge', { style: { background: mood.color } }, icon(`mood.${p.mood}`), ` ${mood.name}`),
             showM ? statBar('Meaning', (c) => c.meaning, moodColor(p)) : null,
+            showM ? h('div.small.muted.meaningwhy', { text: meaningHelp(s, p) }) : null,
             statBar('Know-how', (c) => c.knowledge, '#3fb6b0'),
             statBar('Speed', (c) => c.speed, '#9b6bff', 1.2, (v) => `${v.toFixed(2)}x`)),
           showM ? h('div.section', null, h('h3', null, 'Meaning lately'), spark) : null,

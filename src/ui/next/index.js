@@ -6,6 +6,7 @@ import './drawer.css';
 import './builds.css';
 import './people.css';
 import { createBuilds, crewOf } from './builds.js';
+import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
@@ -203,7 +204,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let keysUnder = 0;
   let menuUp = 0;
   // The people picked in the new product sentence, while it is on screen.
-  const picked = () => layer.querySelector('[data-picked]')?.dataset.picked.split(',') ?? null;
+  const picked = () => pickedIn(layer);
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -364,7 +365,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       for (const m of MENUS) toggleClass(items[m.id], 'nx-pointed', tips.menu === m.id);
       // It sits just above the menu bar, wherever this size puts that.
       // An upright phone's chat sits on the menus and the tip goes above it, clear of "Show me".
-      const floor = size === 'phone' && yak.offsetHeight ? Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
+      const floor = size === 'phone' && innerHeight > 500 && yak.offsetHeight ?Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
       if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - floor + 10}px`;
     }
     const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join()].join('|');

@@ -191,6 +191,29 @@
   .hitl .nx .nx-small { gap: var(--space-1); padding: var(--space-1); line-height: 1.25; }
   .hitl .nx .nx-small .nx-who img, .hitl .nx .nx-small .nx-who .nx-face { display: none; }
 }
+/* A question wins over a scene's caption, which would lie over it anywhere narrower than a desktop. */
+.hitl.nxt:not(:has(> .panel-wrap > .panel, > .modal-back.generic)):has(.nx:not([data-size="desktop"]) .nx-small:not([hidden])) > .moment-cap { visibility: hidden; }
+/* On a phone the question takes the room of the needs list and the outage card, so a red warning is said on
+   its own line, which the question leaves clear. */
+.hitl.nxt:has(.nx[data-size="phone"] .nx-small-open) > .inccard { display: none; }
+.hitl.nxt .nx[data-size="phone"]:has(.nx-small-open):has(.nx-redline:not([hidden])) .nx-redline { display: flex; }
+.hitl.nxt .nx[data-size="phone"]:has(.nx-small-open):has(.nx-redline:not([hidden])) .nx-needs { display: none; }
+@media (max-width: 480px) {
+  .hitl.nxt .nx[data-size="phone"]:has(.nx-redline:not([hidden])) .nx-yak.nx-small-open { max-height: min(60%, calc(100% - var(--nx-keys, 11em) - 140px)); }
+}
+/* What happens unanswered holds to the foot of the box. */
+.hitl .nx[data-size="phone"] .nx-small .nx-if { position: sticky; bottom: -3px; background: var(--paper); }
+/* Where the box is narrow and low, each reply is a row, its button beside what it does. */
+@media (max-width: 360px), (min-width: 481px) and (max-width: 720px) and (max-height: 500px) and (pointer: coarse) {
+  .hitl .nx .nx-small .nx-replies { grid-auto-flow: row; gap: var(--space-1); }
+  .hitl .nx .nx-small .nx-reply { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); align-items: center; text-align: left; column-gap: var(--space-2); }
+  .hitl .nx .nx-small .nx-reply .nx-btn { grid-row: span 2; }
+  /* The words scroll if they must, so the replies and what happens unanswered stay in sight. */
+  .hitl .nx .nx-small .nx-who div:not(.nx-face) { max-height: 4.6em; overflow-y: auto; }
+}
+@media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt .nx[data-size="phone"]:has(.nx-small-open):has(.nx-redline:not([hidden])) .nx-redline { top: auto; bottom: 92px; right: auto; width: 354px; }
+}
 
 /* ---------- a filmed scene's caption and Skip ---------- */
 /* Above the menu and over this screen's own parts. */

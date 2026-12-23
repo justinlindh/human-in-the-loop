@@ -981,6 +981,11 @@ state.droughtPending: boolean   // saves without it load false
   - it is a `rush` ask, whatever was presented before it.
 - A follow-up still waits while a card or panel is open, like any ask.
 - A follow-up opens ahead of every other waiting ask, whatever their priority or age: one from the same attack first, then a `rush` ask. So a rescue card can open before its own attack's card, which then follows it.
+- **The scene first (#2613):** while the office shows an incident, no ask opens and none's waiting time runs. This holds from the step the incident happens in, so its cards never open ahead of its scene.
+  - The scene counts as on while the spotlight is an `outage` one or render's `askHold()` is true: `askHold() -> boolean`, true while an incident is being shown or is about to be. Without render, or without a scene, asks open as above.
+  - When the scene ends or is skipped, the attack's ask that arrived during it opens at once, with no gap and no quiet run, and ahead of a `rush` one. The `rush` ask follows as a follow-up, or opens at once when it is the only one. The scene and its asks count as one interruption.
+  - A scene that lets the clock run holds asks for at most `sceneWait` seconds of running play, a setting of the attention clock; after that they open as above. An outage in its short version holds nothing.
+  - No ask is lost: one that waits for the scene opens after it, whatever else delays the scene.
 - The cyber attack roll skips any `cyber` event still inside its `cooldownWeeks`, so the same attack can't recur in a burst.
 
 ## Boxed economy (#2066)
