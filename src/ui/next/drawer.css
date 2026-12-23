@@ -55,6 +55,9 @@
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-office { clip-path: inset(0 calc(var(--nx-drawer-w) + var(--nx-edge)) 0 0); }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .bottom > .chat { display: none; }
 
+/* A filmed scene's caption keeps to the office beside the drawer. */
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .moment-cap { left: calc((100% - var(--nx-drawer-w) - var(--nx-edge)) / 2); max-width: calc(100% - var(--nx-drawer-w) - var(--nx-edge) - 16px); }
+
 @media (max-width: 1399px), (max-height: 699px) {
   .hitl.nxt { --nx-drawer-w: min(570px, calc(100% - 440px)); --nx-edge: 8px; }
 }
@@ -87,6 +90,10 @@
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .camrot,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .fp-walk { display: none; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-redline:not([hidden]) { display: flex; }
+  /* The sheet covers the office, so it ends above the Skip while a scene plays. */
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .moment-cap { left: 50%; max-width: calc(100% - 1em); }
+  .hitl.nxt:has(> .moment-cap.spot.show) > .panel-wrap,
+  .hitl.nxt:has(> .moment-cap.spot.show) > .modal-back.generic { bottom: calc(var(--nx-menu-up, 88px) + 72px); }
 }
 @keyframes nx-sheet-in { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
 
@@ -108,6 +115,10 @@
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .inccard { display: none; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="phone"] .nx-redline:not([hidden]) { display: flex; top: auto; bottom: 92px; right: auto; width: 354px; }
+  /* A scene's caption keeps to the left, clear of the drawer and the outage card on the right, and
+     clear of the red line under an open drawer. */
+  .hitl.nxt .moment-cap { left: 182px; max-width: 354px; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) .moment-cap { bottom: 144px; }
 }
 
 /* Danger stays in sight while the drawer or sheet hides what says it. */

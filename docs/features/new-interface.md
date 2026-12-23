@@ -30,7 +30,7 @@
 
 ## Questions
 
-- A question that comes due while a panel is open waits for it to close, even with "Pause in menus" off, and then opens a few seconds later, an emergency a little sooner than the rest. A question shows as a card with each choice's costs, a "You have now" and "With choice N" table for the figures a choice moves, and loops on the people in the office it touches. A question that changes the company runs along the bottom instead, its choices side by side with the same rows; pressing a choice (or its number) only tries it, and Agree (or Enter) takes it, while "Look at the office" folds the card away for a moment. Where only some of its choices change the company, those carry a "Changes the company" mark. Launch results and a new era use the same band.
+- A question that comes due while a panel is open waits for it to close, even with "Pause in menus" off, and then opens a few seconds later, an emergency a little sooner than the rest. A question shows as a card with each choice's costs, a "You have now" and "With choice N" table for the figures a choice moves, and loops on the people in the office it touches. A question that changes the company, or has a choice costing more than half the cash in hand, runs along the bottom instead, its choices side by side with the same rows; pressing a choice (or its number) only tries it, and Agree (or Enter) takes it, while "Look at the office" folds the card away for a moment. Where only some of its choices change the company, those carry a "Changes the company" mark. Launch results and a new era use the same band.
 
 ## Small questions
 
@@ -39,12 +39,13 @@
 ## People
 
 - The People menu opens on the team by what they do. Whoever is idle comes first, with up to three jobs they could take and what each would change (and what would suffer), "Something else" and "Leave it"; then the worn out, each project, maintenance ("nobody on it", or how many more people it needs), support and checking with the share covered when it is under all of it, and the other jobs, one energy bar each, with burnt out, coasting and a waiting career path as tags. The full table is behind "Compare", not on a phone.
-
 ## Unchecked agents
 
 - When agents run with nobody on the job and the chance of one going wrong is high enough, the list says "Nobody is checking the agents" in both interfaces, after any failing product; "Pick someone" lists everyone in, with the hours of checking each would add, and "Leave it" holds until someone has been on the job and it starts again.
 
 ## Product page
+
+- While a copied product feels old, its card (Company, Reports, Products) says in place of the "Copied by incumbent" tag that the biggest rival in its category copied it, what that cost and that an update wins some back. Once it feels new again, the tag is back and the advice is gone.
 
 - A failing product's row says "See why" and opens the product's own page: its customers, how many it is losing or gaining a week, and how often it is broken, who could help with maintenance or support (in name order, each with what sending them costs, such as a project shipping later), then what is costing it, biggest first, with the fix beside each and what it costs ("costs up to $13K a month", or the sales an empty shelf missed this week); under two or more amounts a line says they overlap and do not add up. The page is also behind "What is costing it" on a product in Reports, and stays current while the game runs. While the product is out, its page leads with a red strip (what is wrong and why, how long, when it is due back, the cash, brand and customers it has cost, and how often it breaks once it is back), then who is on it, with the project or maintenance that waits for them (other jobs carry on), and under them the button that calls consultants, with its price; when nobody here can fix it, that button is what leads. The other causes follow, with help for maintenance or support behind "Choose who" on the cause's row. The outage's row on the needs list and the button on the incident card lead there; the page never opens by itself.
 
