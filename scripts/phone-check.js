@@ -21,6 +21,8 @@
 //   decision   a real decision card fits, and its last choice can be reached and tapped
 //   toasts     phones show at most two toasts and they don't block taps
 //   skip       a spotlight moment (the Waffle Party) shows its caption and a Skip a tap ends it with
+//   nextskip   in the new interface, a filmed scene's Skip is on screen, under nothing and pressable, at
+//              phone sizes and (on desktop) 1920x1080, 1280x800 and 1024x640, with and without a drawer
 //   placement  Office, Place, then furniture goes down: a mouse click; on touch, tap to aim, Rotate,
 //              pan, then Place (the ghost must stay put and turn)
 //   taps       a plain tap on a person opens them; two fingers resting on a person pop no long-press tip
@@ -111,7 +113,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit', 'next', 'founding', 'saves', 'score'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'fit', 'next', 'founding', 'saves', 'score'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -842,6 +844,101 @@ const CHECKS = {
     return { fails, note: `most at once: ${most}` };
   },
 
+  // The new interface (?ui=next) during a launch, an outage and a training scene: Skip is on the screen,
+  // nothing lies over it, it covers no warning, and pressing it ends the scene, with and without a drawer.
+  async nextskip({ page, tap, touchy, vp, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    url.searchParams.set('mock', 'incident');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const H = window.__HITL;
+      if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 });
+    });
+    const sizes = touchy ? [{ width: 390, height: 844 }, { width: 844, height: 390 }]
+      : [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1024, height: 640 }];
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      // The outage card's own buttons, without scrolling it, on a card as tall as a real outage makes it.
+      await page.evaluate(() => {
+        const H = window.__HITL, o = H.state.outage;
+        if (!o) return;
+        o.cause = 'A burst pipe over the server cupboard took the database with it, and the backup had not run since the spring';
+        o.responderIds = H.state.staff.slice(0, 4).map((p) => p.id);
+      });
+      await page.keyboard.press('Escape');
+      await wait(page, 400);
+      await wait(page, 400);
+      const card = await page.evaluate(() => {
+        const all = [...document.querySelectorAll('.inccard .incfoot button')].filter((b) => b.getBoundingClientRect().width > 0);
+        const lost = all.filter((b) => {
+          const r = b.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !hit || !b.contains(hit);
+        }).map((b) => b.textContent.trim());
+        return { found: all.length, lost };
+      });
+      if (card.found < 2 || card.lost.length) fails.push(`${size.width}x${size.height} outage card: ${card.found} buttons, out of reach without scrolling: ${card.lost.join(', ') || 'none'}`);
+      for (const drawer of [false, true]) {
+        await page.evaluate((open) => { if (open) window.__HITL_UI.openStaff(window.__HITL.state.staff[0].id); else window.__HITL_UI.closeAll?.(); }, drawer);
+        if (!drawer) await page.keyboard.press('Escape');
+        for (const kind of ['launch', 'outage', 'training']) {
+          const where = `${size.width}x${size.height} ${kind}${drawer ? ' with the drawer' : ''}`;
+          await page.evaluate((k) => {
+            const r = window.__HITL.controls.renderer;
+            const spot = { kind: k, key: `check-${k}-${Math.random()}`, caption: 'A scene is playing, with a line long enough to wrap', holds: false };
+            window.__spot = spot;
+            r.spotlight = () => window.__spot;
+            r.endSpotlight = () => { window.__spot = null; dispatchEvent(new CustomEvent('hitl:spotlight')); };
+            dispatchEvent(new CustomEvent('hitl:spotlight'));
+          }, kind);
+          await wait(page, 700);
+          const bad = await page.evaluate(() => {
+            const b = document.querySelector('.moment-cap.spot.show .mcap-skip');
+            if (!b) return 'no Skip';
+            const r = b.getBoundingClientRect();
+            if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return 'Skip is off the screen';
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            if (!hit || !b.contains(hit)) return `Skip is under .${String(hit?.className).split(' ')[0]}`;
+            const cap = b.closest('.moment-cap').getBoundingClientRect();
+            for (const sel of ['.inccard', '.nx-needs', '.nx-redline']) {
+              const w = document.querySelector(sel);
+              const q = w && getComputedStyle(w).display !== 'none' && !w.hidden ? w.getBoundingClientRect() : null;
+              if (q?.width && cap.left < q.right && cap.right > q.left && cap.top < q.bottom && cap.bottom > q.top) return `the caption covers ${sel}`;
+            }
+            return '';
+          });
+          if (bad) { fails.push(`${where}: ${bad}`); await shot(`nextskip-${size.width}-${kind}-${drawer ? 'drawer' : 'bare'}`); continue; }
+          if (kind === 'outage') await shot(`nextskip-${size.width}-${drawer ? 'drawer' : 'bare'}`);
+          try { await tap(page.locator('.moment-cap .mcap-skip')); } catch { fails.push(`${where}: Skip cannot be pressed`); continue; }
+          await wait(page, 200);
+          if (await page.evaluate(() => !!window.__spot)) fails.push(`${where}: pressing Skip did not end the scene`);
+        }
+      }
+    }
+    // With a question up, the caption stands aside; once it is answered Skip is back on the screen.
+    const at = await page.evaluate(async () => {
+      const H = window.__HITL;
+      window.__spot = { kind: 'visitor', key: 'check-asking', caption: 'Someone is at the door', holds: false };
+      H.controls.renderer.spotlight = () => window.__spot;
+      dispatchEvent(new CustomEvent('hitl:spotlight'));
+      const layer = document.querySelector('.hitl.nxt');
+      const cap = () => document.querySelector('.moment-cap');
+      layer.classList.add('nx-asking');
+      const hidden = getComputedStyle(cap()).visibility === 'hidden';
+      layer.classList.remove('nx-asking');
+      return { hidden, top: document.querySelector('.moment-cap .mcap-skip').getBoundingClientRect().top };
+    });
+    if (!at.hidden) fails.push('the scene caption lies over a question');
+    if (at.top < 0) fails.push('Skip is off the screen after a question');
+    await page.setViewportSize(vp);
+    return { fails };
+  },
+
   async skip({ page, tap, shot }) {
     const fails = [];
     await clearDecisions(page);
@@ -1042,7 +1139,7 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-if (checks.includes('fit') && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c: 'fit' });
+for (const c of ['fit', 'nextskip']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);

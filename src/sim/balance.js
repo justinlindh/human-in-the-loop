@@ -171,9 +171,9 @@ export const B = {
   causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, shown: 3, moveUp: 1.2, helpers: 4 },
   // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
   hireWarnWeeks: 26,
-  // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more, or its certain cost
-  // is over cashShare of the cash in hand.
-  decisionSize: { modifierWeeks: 52, cashShare: 0.25 },
+  // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more. A certain cost over
+  // cashShare of the cash in hand asks for a second press too, without being marked as changing the company.
+  decisionSize: { modifierWeeks: 104, cashShare: 0.5 },
   // The filled-in product (#2248): a first one has a fit of starterFit or more, a known pair is offered again from
   // knownFit up, and an untried one comes from the `categories` strongest open categories.
   fillIn: { starterFit: 1.15, knownFit: 1, categories: 3 },
@@ -191,6 +191,10 @@ export const B = {
   },
   // How many left rows of the "things need you" list a save keeps, and the longest key one may have.
   needsLeft: { max: 100, keyLength: 80 },
+  // The latest week the Office and Company menus arrive, and the team size that brings Office before that (menus.js).
+  menus: { office: { staff: 3, afterWeek: 26 }, company: { afterWeek: 13 } },
+  // The longest key a one-time tip may have.
+  tipKeyLength: 80,
   launchbotVersionStep: 5,
   // Apprenticeship Program: skill added to each junior candidate; Blameless Postmortems: knowledge each engineer gains when an outage clears.
   apprenticeSkillBonus: 10, blamelessKnowledge: 5,

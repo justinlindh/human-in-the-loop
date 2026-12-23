@@ -442,7 +442,7 @@ People's growth is announced as events, so render, ui and audio can make it visi
 
 ```js
 { type: 'levelUp', staffId, level, gains }          // one per level gained; gains: { [skill]: n } added by that level
-{ type: 'promoted', staffId, seniority }            // seniority: 'mid' | 'senior'; follows the levelUp that caused it, same tick
+{ type: 'promoted', staffId, seniority, salary: { from, to } }   // seniority: 'mid' | 'senior'; salary: a week, before and after, as in trainingLanded; follows the levelUp that caused it, same tick
 { type: 'traitEarned', staffId, traitId, source }   // source: 'record' | 'training'
 { type: 'skillTrained', staffId, skill, gain }      // when a training program raises a skill
 ```
@@ -981,6 +981,11 @@ state.droughtPending: boolean   // saves without it load false
   - it is a `rush` ask, whatever was presented before it.
 - A follow-up still waits while a card or panel is open, like any ask.
 - A follow-up opens ahead of every other waiting ask, whatever their priority or age: one from the same attack first, then a `rush` ask. So a rescue card can open before its own attack's card, which then follows it.
+- **The scene first (#2613):** while the office shows an incident, no ask opens and none's waiting time runs. This holds from the step the incident happens in, so its cards never open ahead of its scene.
+  - The scene counts as on while the spotlight is an `outage` one or render's `askHold()` is true: `askHold() -> boolean`, true while an incident is being shown or is about to be. Without render, or without a scene, asks open as above.
+  - When the scene ends or is skipped, the attack's ask that arrived during it opens at once, with no gap and no quiet run, and ahead of a `rush` one. The `rush` ask follows as a follow-up, or opens at once when it is the only one. The scene and its asks count as one interruption.
+  - A scene that lets the clock run holds asks for at most `sceneWait` seconds of running play, a setting of the attention clock; after that they open as above. An outage in its short version holds nothing.
+  - No ask is lost: one that waits for the scene opens after it, whatever else delays the scene.
 - The cyber attack roll skips any `cyber` event still inside its `cooldownWeeks`, so the same attack can't recur in a burst.
 
 ## Boxed economy (#2066)
@@ -1058,15 +1063,19 @@ Part = {
 
 ```js
 pendingDecision.size               // 'company' | 'ordinary', worked out when the card opens
-pendingDecision.choices[i].agree   // true: this choice changes the company, and UI asks for a second press
+pendingDecision.choices[i].agree   // true: this choice changes the company, and UI marks it
 chatPrompts[i].size                // 'small' for a small decision that opened as a prompt; null for an ordinary prompt
+costlyChoices(state, decision) -> [boolean]   // pure export from src/sim/index.js, one per choice: true when its certain cost, now or later, is over half the cash in hand; false for a choice that isn't available
 ```
 
+- UI never works a price out itself: on a card with no `agree`, it gives the price as the reason for the second press only on a choice that `costlyChoices` names.
 - An open `pendingDecision` always stops the clock. A small decision never becomes one: it opens as a Yak prompt, its choices are the prompt's `options`, it keeps its `stage`, and it runs on the prompt timer. Unanswered, it takes its ask default.
 - Opened from the queue, `askPresented` reports a small decision as `kind: 'prompt'` with its `promptId`, though `askQueued` said 'decision'.
-- A decision with more than three choices is never small, because a prompt holds two or three.
-- `size` in the event's data overrides the rule. `agree` is false on every choice unless the card's `size` is 'company', so a card set to 'ordinary' never asks for a second press. An event whose data sets 'company' also marks in data which of its choices ask.
-- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those, and today's popup asks only on them.
+- A decision with more than three choices is never small, because a prompt holds two or three. Neither is one where a choice moves more than 10% of the cash in hand, in or out: nobody should win or lose that much by not answering.
+- `size` in the event's data overrides the rule, except for a price over half the cash in hand (below), which always wins. `agree` is false on every choice unless the event is 'company' by its data or by the rule. An event whose data sets 'company' also marks in data which of its choices ask.
+- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those. Today's popup never asks twice.
+- A choice changes the company when the company is still different a few years later and the player can't simply undo it. A choice that leaves things as they are never has `agree`.
+- A choice whose certain cost is over half the cash in hand makes `size` 'company' too, without setting `agree`: a stray press must not spend half the cash, and nothing is marked.
 - Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
 
 ### How often a product is broken
@@ -1143,7 +1152,7 @@ runwayAfterHire(state, { job, candidateId? }) -> { weeks, warn, seniority }   //
 - UI shows it where a cause has fix 'staff' and no `helpers`: the weeks a hire would leave ("Hiring would leave about 9 weeks of cash"), as a warning when `warn` is true. On the hiring list, reached from there, each candidate shows their own.
 - It never blocks or refuses a hire, and the `hire` action doesn't change.
 - With `weeks` null, UI says nothing about cash.
-- `follower` skips a hire for a failing product when `warn` is true. That stays behind a bot option until the interface shows the warning, and is then its default. The other bots don't read it.
+- `follower` skips a hire for a failing product when `warn` is true. The other bots don't read it.
 
 ### Jobs for someone idle
 
