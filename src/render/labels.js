@@ -51,6 +51,7 @@ function injectStyle() {
     max-width: min(86vw, 520px); padding: 8px 20px 7px; border: 3px solid var(--edge); border-radius: 14px; background: var(--face);
     box-shadow: 0 5px 0 var(--edge), 0 9px 12px rgba(43,42,51,.3); }
   .hitl-flat .hitl-sign .in { box-shadow: 0 5px 0 var(--edge); }
+  .hitl-lbl.hitl-sign.flat .in { pointer-events: none; box-shadow: none; }
   .hitl-sign .in:hover { filter: brightness(1.04); }
   .hitl-sign .in:active { box-shadow: 0 1px 0 var(--edge); }
   .hitl-lbl.hitl-sign.mood-good .in { --face: ${P.cheer_gold}; --edge: ${P.cheer_edge}; }
@@ -176,19 +177,21 @@ export function createLabels(parent) {
     return l;
   }
 
-  // A launch's sign: what it scored, why, and a press for the whole card. Raised, since it can be pressed.
+  // A launch's sign: what it scored and why. Raised when it can be pressed (onPress), flat otherwise.
   // It keeps to the window and off the panels, and speech goes round it.
   function sign({ title, reason, mood, kind, follow, seconds, offsetY, onPress }) {
     const l = acquire();
     l.tone = null; l.num = null;
     l.kind = 'stat'; l.sign = true;
-    l.el.className = `hitl-lbl hitl-sign mood-${mood}${kind === 'update' ? ' update' : ''}`;
+    l.el.className = `hitl-lbl hitl-sign mood-${mood}${kind === 'update' ? ' update' : ''}${onPress ? '' : ' flat'}`;
     const [top, why] = ['b', 'span'].map((tag) => document.createElement(tag));
     top.textContent = title; why.textContent = reason; why.className = 'why';
     l.inner.textContent = '';
     l.inner.append(top, why);
-    l.inner.setAttribute?.('role', 'button');
-    l.inner.onclick = (e) => { e.stopPropagation?.(); onPress?.(); };
+    if (onPress) {
+      l.inner.setAttribute?.('role', 'button');
+      l.inner.onclick = (e) => { e.stopPropagation?.(); onPress(); };
+    }
     l.w = null;
     l.t = 0; l.life = seconds; l.rise = 0.12; l.follow = follow; l.offsetY = offsetY;
     l.jit.set(0, 0, 0);

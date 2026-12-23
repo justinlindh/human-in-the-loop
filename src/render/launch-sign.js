@@ -1,8 +1,8 @@
 // The sign every launch puts up in the office, on the day (#2814): the score and the one reason for it
 // (the launch event's scoreReason). A new product's stands over the cheering crowd, in place of the
 // party's banner; an update's over the people who built it. Its color follows the score, never the
-// reason's effect. While it is up, pressing it asks for the full card: window event
-// hitl:launchSign { productId }.
+// reason's effect. While a new product's is up, pressing it asks for the full card: window event
+// hitl:launchSign { productId }. An update has no card, so its sign is only for reading.
 //
 // createLaunchSigns({ labels, recs, office, filming, speed }) -> { sync, launch, party, update, reset }
 //   sync(state)          remembers who is on each product, for the day it ships
@@ -66,7 +66,8 @@ export function createLaunchSigns({ labels, recs, office, filming = () => false,
       if (up.some((s) => Math.hypot(s.at.x - at.x, s.at.z - at.z) < APART_M)) continue;
       waiting.splice(waiting.indexOf(w), 1);
       const seconds = holdSeconds(`${w.title} ${w.reason}`, speed()) + HOLD_S;
-      labels.sign?.({ ...w, follow: at, seconds, offsetY: HEIGHT[w.kind], onPress: () => window.dispatchEvent(new CustomEvent('hitl:launchSign', { detail: { productId: w.productId } })) });
+      const onPress = w.kind === 'new' ? () => window.dispatchEvent(new CustomEvent('hitl:launchSign', { detail: { productId: w.productId } })) : null;
+      labels.sign?.({ ...w, follow: at, seconds, offsetY: HEIGHT[w.kind], onPress });
       up.push({ at, left: seconds, cause: w.cause });
     }
   }

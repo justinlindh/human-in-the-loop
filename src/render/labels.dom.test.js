@@ -37,6 +37,9 @@ describe('the words over the office', () => {
     expect(good.inner.getAttribute('role')).toBe('button');
     good.inner.click();
     expect(pressed).toBe(1);
+    const flat = labels.sign({ title: 'v3: 6.6', reason: 'Not enough polish', mood: 'fair', kind: 'update', follow: at(), seconds: 3, offsetY: 2, onPress: null });
+    expect(getComputedStyle(flat.inner).pointerEvents).toBe('none');
+    expect(flat.inner.getAttribute('role')).toBe(null);
     labels.update(5);
     const next = [1, 2, 3].map(() => labels.say('Hello', at()));
     for (const l of next) { l.inner.click(); expect(l.inner.getAttribute('role')).toBe(null); expect(getComputedStyle(l.inner).pointerEvents).not.toBe('auto'); }

@@ -52,7 +52,7 @@ describe('when and where a launch sign goes up', () => {
     signs.sync(state);
     signs.launch(isUpdate, state);
     run(0.1);
-    expect(shown[0]).toMatchObject({ mood: 'fair', follow: { x: -3, z: 1 } });
+    expect(shown[0]).toMatchObject({ mood: 'fair', follow: { x: -3, z: 1 }, onPress: null });
   });
   it('waits while a launch is filmed', () => {
     film = true;
