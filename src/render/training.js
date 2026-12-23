@@ -31,7 +31,9 @@ const TOSS_V = 2.75, TOSS_G = 6.4;          // the cap goes up and comes down
 const HURRY_S = 9;                          // away for less than this many seconds of real time: no wave, straight out
 const OUTSIDE_S = 0.7;                      // out of the door, before they are back
 const ASIDE_M = 0.85;                       // people keep this far from the line the camera looks along
-const GATHER_S = 9;                         // nobody waits longer than this for someone to reach their place
+const WIDE = 0.62;                          // half the picture's width, per metre from the camera
+const BEHIND_M = 1.7;                       // and nobody walks in this close behind them
+const GATHER_S = 9;                        // nobody waits longer than this for someone to reach their place
 const LAST_CALL_S = 120;                    // a breakthrough that never gets the camera plays small after this
 const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
 
@@ -179,10 +181,19 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     const dx = b.x - a.x, dz = b.z - a.z, k = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
     return hypot(o.x - a.x - dx * k, o.z - a.z - dz * k);
   }
+  // Whether a point of floor is in the picture: from the camera to a little behind the three of them.
+  function inShot(p, { lens, spot: { d, rt } }) {
+    const x = p.x - lens.x, z = p.z - lens.z, deep = -(x * d[0] + z * d[1]);
+    return deep > 0 && deep < PUSH.from + 0.3 + BEHIND_M && Math.abs(x * rt[0] + z * rt[1]) < 0.3 + WIDE * deep;
+  }
+  // Someone about to walk into the picture waits outside it. Someone already in it walks on out, but
+  // not across the front.
   function keepsOut(r) {
     if (run?.size !== 'full' || !run.lens || r === run.r || run.mates.includes(r) || !r.path.length) return false;
     const next = r.path[0], d = hypot(next.x - r.pos.x, next.z - r.pos.z) || 1, k = Math.min(1, 0.5 / d);
-    const now = offLine(r.pos, run.lens, run.spot), then = offLine({ x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k }, run.lens, run.spot);
+    const to = { x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k };
+    if (inShot(to, run) && !inShot(r.pos, run)) return true;
+    const now = offLine(r.pos, run.lens, run.spot), then = offLine(to, run.lens, run.spot);
     return now > ASIDE_M * 0.7 && then < ASIDE_M && then < now;
   }
   // On a phone held upright the card is below them, not beside them.

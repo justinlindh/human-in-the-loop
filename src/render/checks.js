@@ -1775,14 +1775,24 @@ export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
   R.perks.hold = true;
   const goers = S.staff.filter((p) => !p.founder && R.isSeated(p.id)).slice(0, 4);
   for (const [n, p] of goers.entries()) {
-    const full = n % 2 === 0, all = furnitureOf(R), out = { worst: 0, who: null, bagIn: 0, bagOn: 0, seen: 1, framed: 1, samples: 0, sizes: new Set() };
+    const full = n % 2 === 0, all = furnitureOf(R), out = { worst: 0, who: null, bagIn: 0, bagOn: 0, seen: 1, framed: 1, passerNear: Infinity, samples: 0, sizes: new Set() };
     dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: full } }));
-    let cast = null, ids = [p.id], waved = false;
+    let cast = null, ids = [p.id], waved = false, passer = null;
     const watch = (i) => {
       const run = R.training.debug, mine = R.moments.staging(p.id);
       if (mine?.beat === 'leave') waved = true;
       if (run) { out.sizes.add(run.size); ids = run.cast; }
       if (run?.phase === 'scene') (cast ??= crowdMeasure(R, S, { ids })).sample(dt);
+      // Somebody else sets off for the door, right by the scene, as it starts.
+      if (run?.size === 'full' && !passer) {
+        passer = S.staff.find((x) => !ids.includes(x.id) && !goers.includes(x) && R.isSeated(x.id)) ?? null;
+        if (passer) sendTraining(R, S, passer.id);
+      }
+      const by = passer && run?.phase === 'scene' ? R.walkOf(passer.id) : null;
+      if (by && !by.hidden) for (const id of ids) {
+        const { at } = R.walkOf(id), d = Math.hypot(at.x - by.at.x, at.z - by.at.z);
+        if (d < out.passerNear) out.passerNear = d;
+      }
       if (i % 3) return;
       for (const id of ids) {
         const st = R.moments.staging(id);
@@ -1820,10 +1830,12 @@ export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
     const apart = cast?.result(), pc = (v) => +(100 * v).toFixed(2);
     results.push({
       name: `moment:training:${full ? 'full' : 'small'}-${n}`,
-      pass: left && waved && played && [...out.sizes].join() === (full ? 'full' : 'medium') && out.samples > 0 && out.worst < 0.01 && out.bagIn < 0.01 && out.bagOn < 0.01 && apart?.pairS === 0 && out.seen >= 0.8 && out.framed >= 0.8 && (!full || ids.length === 3),
+      pass: left && waved && played && [...out.sizes].join() === (full ? 'full' : 'medium') && out.samples > 0 && out.worst < 0.01 && out.bagIn < 0.01 && out.bagOn < 0.01 && apart?.pairS === 0 && out.seen >= 0.8 && out.framed >= 0.8 && (!full || (ids.length === 3 && !!passer && out.passerNear > 0.7)),
+      passer: passer?.id ?? null, passerNear: Number.isFinite(out.passerNear) ? +out.passerNear.toFixed(2) : null,
       sizes: [...out.sizes], asked: R.training.asked, people: ids.length, left, waved, insidePct: pc(out.worst), who: out.who, bagInFurniturePct: pc(out.bagIn), bagInPersonPct: pc(out.bagOn),
       overlapS: apart?.pairS ?? null, nearest: apart?.nearest ?? null, seen: out.seen, hiddenBy: out.hiddenBy ?? null, framed: out.framed, cutOff: out.cutOff ?? null, aspect: +R.swoop.camera.aspect.toFixed(2),
     });
+    if (passer) { for (i = 0; i < 900 && !R.walkOf(passer.id)?.hidden; i++) frame(); passer.training = null; passer.mood = 'ok'; }
     for (let k = 0; k < 90; k++) frame();
     R.rotateView(1);
     for (let k = 0; k < 60; k++) frame();
