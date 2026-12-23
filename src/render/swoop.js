@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wideView } from './wide-view.js';
 
 // The swoop: for a few big moments the camera leaves the overhead view, flies in close and low, and
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
@@ -127,9 +128,11 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
       yaw = atan2(dir.x, dir.z); pitch = Math.asin(dir.y);
       dist = (c.top - c.bottom) / 2 / c.zoom / lens;
     } else {
-      look = new THREE.Vector3(...k.look);
-      const dx = k.pos[0] - look.x, dy = k.pos[1] - look.y, dz = k.pos[2] - look.z;
-      lens = Math.max(half(k.fov), Math.min(half(WIDEST), (half(k.fov) * SHOT_ASPECT) / camera.aspect));
+      // A key with its own view for each shape of window is taken as it is.
+      const own = k.view?.(camera.aspect), { pos, look: to, fov } = own ?? k;
+      look = new THREE.Vector3(...to);
+      const dx = pos[0] - look.x, dy = pos[1] - look.y, dz = pos[2] - look.z;
+      lens = own ? half(fov) : Math.max(half(fov), Math.min(half(WIDEST), (half(fov) * SHOT_ASPECT) / camera.aspect));
       yaw = atan2(dx, dz); pitch = atan2(dy, hypot(dx, dz)); dist = hypot(dx, dy, dz);
     }
     if (near != null) yaw += Math.round((near - yaw) / (2 * PI)) * 2 * PI;
@@ -365,12 +368,16 @@ export const ENDING = { in: 0.9, leave: 1.75, rise: 2.7, wide: 4.6, seconds: 14,
 // target, i) says no bright screen but theirs fills the picture. -> { keys, who }: who is the index of
 // the desk it goes to, -1 for none.
 export function endShot({ W, D, yaw, desks, ok = () => true, plain = () => true }) {
-  const mx = sin(yaw) < 0 ? -1 : 1, mz = cos(yaw) < 0 ? -1 : 1, R = 9 + 1.5 * hypot(W, D);
-  const wide = (a, r, up) => ({ pos: [mx * sin(a) * r * cos(up), 4 + r * sin(up), mz * cos(a) * r * cos(up)], look: [0, 4, 0], fov: 40 });
-  const out = [
-    { t: ENDING.wide, ...wide(0.67, R, 0.39) },
-    { t: ENDING.seconds, ...wide(0.6, R * 1.06, 0.38) },
-  ];
+  const mx = sin(yaw) < 0 ? -1 : 1, mz = cos(yaw) < 0 ? -1 : 1;
+  let shape = 0, whole = null;
+  // The whole office, `turn` round from its best view and that much of the way out to it.
+  const wide = (turn, out) => (aspect) => {
+    if (aspect !== shape) { whole = wideView(W, D, aspect); shape = aspect; }
+    const { angle, pitch, dist, back, fov } = whole, a = angle + turn, r = dist * out;
+    const look = [-mx * sin(angle) * back, 0, -mz * cos(angle) * back];
+    return { look, pos: [look[0] + mx * sin(a) * r * cos(pitch), r * sin(pitch), look[2] + mz * cos(a) * r * cos(pitch)], fov };
+  };
+  const out = [[ENDING.wide, wide(0.07, 0.94)], [ENDING.seconds, wide(0, 1)]].map(([t, view]) => ({ t, ...view(16 / 9), view }));
   const frames = desks.map((d) => deskFrame({ ...d, yaw }));
   // The whole of them in the open, so nothing cuts across the picture; failing that, their face.
   const face = (p, eye, i) => ok(p, eye, i);
