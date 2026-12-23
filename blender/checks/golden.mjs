@@ -123,6 +123,8 @@ const POSE = async ({ setup, steps, zoom, at, settle }) => {
     const S = window.__HITL?.state;
     window.__focus = null; window.__nap = null;
     if (setup) (0, eval)(setup);
+    // The line-ups stand behind the title screen, whose card has the game frame its office beside it.
+    R.setViewInset({}, { instant: true });
     const step = settle ? window.__settle : window.__step;
     step(10);
     if (window.__nap) {
