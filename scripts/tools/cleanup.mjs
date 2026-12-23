@@ -83,6 +83,18 @@ const mb = (n) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
 
 // Every directory with a .git of its own under `path`, the path itself included, however deep: a
 // checkout can hold others in folders its own status ignores.
+// Whether a tree holds a folder this user cannot write or does not own. Nothing here makes one, so
+// its contents are not known to be this repo's, and removing it would stop part way.
+function foreign(path) {
+  let st;
+  try { st = lstatSync(path); } catch { return false; }
+  if (!st.isDirectory()) return false;
+  if (st.uid !== process.getuid() || !(st.mode & 0o200)) return true;
+  let names = [];
+  try { names = readdirSync(path); } catch { return true; }
+  return names.some((n) => foreign(join(path, n)));
+}
+
 function checkouts(path) {
   let st;
   try { st = lstatSync(path); } catch { return []; }
@@ -255,7 +267,8 @@ export function cleanup(o) {
   const repo = real(o.repo), cache = real(o.cache), now = Date.now();
   const lines = [];
   const say = (s = '') => lines.push(s);
-  let removed = 0, failed = 0;
+  // `stuck` folders would not go and are only reported; `failed` is the cleanup itself breaking.
+  let removed = 0, failed = 0, stuck = 0;
   const fetched = tryGit(repo, 'fetch', '-q', '--prune', 'origin') !== null;
   const prs = openPrs(repo);
   const blind = !fetched ? 'origin cannot be fetched' : prs === null ? 'the open PRs cannot be listed (gh)' : null;
@@ -267,9 +280,9 @@ export function cleanup(o) {
   const scratch = join(cache, 'tmp');
   const origin = tryGit(repo, 'remote', 'get-url', 'origin');
   const verb = apply ? 'removed' : 'would remove';
-  const drop = (label, what, act) => {
+  const drop = (label, what, act, folder = false) => {
     if (apply) {
-      try { act(); } catch (e) { failed++; say(`  FAILED to remove ${what}: ${e.message.split('\n')[0]}`); return false; }
+      try { act(); } catch (e) { if (folder) stuck++; else failed++; say(`  FAILED to remove ${what}: ${e.message.split('\n')[0]}`); return false; }
     }
     removed++;
     say(`  ${verb} ${what}${label ? ` (${label})` : ''}`);
@@ -298,7 +311,7 @@ export function cleanup(o) {
     if (reason) { say(`  kept ${w.path}: ${reason}`); continue; }
     const extra = ignored(path);
     const label = [w.branch, extra ? `${extra} ignored path(s) go with it` : null].filter(Boolean).join(', ');
-    if (drop(label, w.path, () => git(repo, 'worktree', 'remove', path))) gone.add(path);
+    if (drop(label, w.path, () => git(repo, 'worktree', 'remove', path), true)) gone.add(path);
   }
   if (apply) tryGit(repo, 'worktree', 'prune');
 
@@ -357,7 +370,8 @@ export function cleanup(o) {
     if (registered.includes(path)) continue;
     const work = checkouts(path).filter((d) => !gone.has(d)).map((d) => unsafe(d, origin)).find(Boolean);
     if (work) { say(`  kept ${path}: ${work}`); continue; }
-    drop(mb(size(path)), path, () => rmSync(path, { recursive: true, force: true }));
+    if (foreign(path)) { say(`  kept ${path}: not from this repo (it holds read-only folders)`); continue; }
+    drop(mb(size(path)), path, () => rmSync(path, { recursive: true, force: true }), true);
   }
 
   say(`\nCaches over ${o.cacheGb} GB, oldest first`);
@@ -368,11 +382,12 @@ export function cleanup(o) {
     if (total <= o.cacheGb * 1e9) break;
     // A running job's entries are recent or open; a record under SMALL frees nothing worth its use.
     if (e.bytes < SMALL || e.at > now - DAY || inUse(e.path) || checkouts(e.path).length) continue;
+    if (foreign(e.path)) { say(`  kept ${e.path}: not from this repo (it holds read-only folders)`); continue; }
     total -= e.bytes;
-    drop(mb(e.bytes), e.path, () => rmSync(e.path, { recursive: true, force: true }));
+    drop(mb(e.bytes), e.path, () => rmSync(e.path, { recursive: true, force: true }), true);
   }
 
-  say(`\n${removed} ${verb}${failed ? `, ${failed} failed` : ''}`);
+  say(`\n${removed} ${verb}${failed + stuck ? `, ${failed + stuck} failed` : ''}`);
   const report = `${lines.join('\n')}\n`;
   const out = join(cache, 'cleanup');
   mkdirSync(out, { recursive: true });

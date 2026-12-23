@@ -12,5 +12,5 @@ Lists this project's abandoned worktrees, merged local branches, scratch left by
 - **Scratch**: an entry of `~/.cache/hitl-ci/tmp` untouched for `--scratch-hours` and not in use, unless a checkout inside it holds loose edits, a stash, commits not on origin, or belongs to another project. Agent session directories are left to `tmp-clean.sh`.
 - **Caches**: while logs, reports and rebuildable entries total more than `--cache-gb`, the oldest of at least 1 MB go. Clones, state files, anything changed in the last day or open in a process, and the newest event index stay.
 
-If origin cannot be fetched or `gh` cannot list the open PRs, nothing is removed and `--apply` exits 1. A bad argument exits 2.
+A scratch or cache folder holding a read-only folder, or one another user owns, is not from this repo: it is kept as it is, permissions too. A folder that will not go is reported and the run still exits 0. Exit 1 means the cleanup itself broke: origin cannot be fetched or `gh` cannot list the open PRs (then nothing is removed), or a branch or a `node_modules` swap failed. A bad argument exits 2.
 The weekly timer runs it with `--apply` (`scripts/systemd/install.sh` installs it; `journalctl --user -u hitl-cleanup` shows each run). The owner approved the kinds of thing listed above for that: a rule that removes more than they do needs the owner's yes first.
