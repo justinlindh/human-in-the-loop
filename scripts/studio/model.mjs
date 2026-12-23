@@ -113,7 +113,9 @@ export function sampleScene(R, S, { frame, who = null, facts = [], width = 1600,
       placedId: record.placedId ?? null, role: record.role ?? null, visible: shown(root), world: root.matrixWorld.toArray(), position: root.matrixWorld.elements.slice(12, 15), bounds: boxJSON(box), parts };
     if (record.kind === 'person') {
       const character = globalThis.__sceneCharacters?.get(root);
-      const walk = R.walkOf(record.staffId);
+      let walk = R.walkOf(record.staffId);
+      // An errand that lasts until the game ends it has no time left to count: null, as the scene dump writes it.
+      if (walk?.temp?.t === Infinity) walk = { ...walk, temp: { ...walk.temp, t: null } };
       const stage = R.moments?.staging?.(record.actorId);
       object.person = { joints: character ? Object.fromEntries(Object.entries(character.joints()).map(([name, p]) => [name, p.toArray()])) : null,
         hands: character ? character.probe().hands.map(h => h.toArray()) : null,
