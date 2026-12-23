@@ -48,7 +48,7 @@ export function weeklyCosts(state) {
     policies: sum(Object.keys(state.policies).filter((id) => state.policies[id] && POLICIES[id]), (id) => policyCost(state, id)),
     tooling: state.security.tooling ? B.toolingWeekly : 0,
     overhead: Math.max(0, state.staff.length - B.overheadFreeHeadcount) * B.overheadPerHead,
-    moonshot: state.flags.moonshot?.active ? state.flags.moonshot.weekly : 0,
+    moonshot: state.flags.moonshot?.active && !state.flags.moonshot.unveiling ? state.flags.moonshot.weekly : 0,
   };
 }
 

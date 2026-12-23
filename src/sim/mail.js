@@ -8,7 +8,7 @@ import { liveProducts } from './projects.js';
 import { decisionVars, fillText } from './events.js';
 import { grantBlocker } from './props.js';
 import { askQueueOn, queueTemplateLetter } from './asks.js';
-import { expiresByWeek } from './prompts.js';
+import { expiresByWeek, unseen } from './prompts.js';
 import { AMBIENT, MAIL_TEMPLATES, EVENT_MAIL, REPLY_ALL, typoName } from '../data/mail.js';
 import { EVENTS } from '../data/events.js';
 import { MODELS } from '../data/models.js';
@@ -183,14 +183,8 @@ export function sendTemplate(ctx, templateId, mc) {
   return true;
 }
 
-// A template letter nobody opened: its ignore outcome.
-export function expireTemplate(ctx, templateId, mc) {
-  const t = TEMPLATES[templateId];
-  applyEffects(ctx, t.ignored.effects, aboutId(t, mc), `mail:${t.id}`);
-}
-
 // Events delivered as mail. A choice event becomes answerable mail (its mildest choice, EVENT_MAIL.ignore,
-// applies when nobody answers); a notice keeps its effects and the stream it drew them from, and becomes
+// applies when the player saw it and didn't answer); a notice keeps its effects and the stream it drew them from, and becomes
 // read-only mail instead of a toast.
 export const eventChoiceBlocker = (state, c, subjectId) =>
   (c.requires && !checkCondition(state, c.requires, subjectId) ? requireReason(state, c.requires) : grantBlocker(state, c));
@@ -274,9 +268,10 @@ function resolveTemplate(ctx, mail, choice) {
   return fill(state, o.reply, mc) ?? o.reply;
 }
 
+// A letter the player never saw closes with no effect and no follow-up.
 function resolve(ctx, mail, choice) {
   const { state } = ctx;
-  const replyText = mail.kind === REPLY_ALL_KIND ? resolveReplyAll(ctx, mail, choice)
+  const replyText = choice === null && unseen(mail) ? null : mail.kind === REPLY_ALL_KIND ? resolveReplyAll(ctx, mail, choice)
     : TEMPLATES[mail.kind] ? resolveTemplate(ctx, mail, choice) : resolveEvent(ctx, mail, choice);
   mail.resolved = { choice, week: state.week, replyText };
   delete state.flags.mailCtx?.[mail.id];
@@ -421,6 +416,8 @@ registerAction('answerMail', (outer, { mailId, choice }) => {
 registerAction('archiveMail', (outer, { mailId }) => {
   const mail = findMail(outer.state, mailId);
   if (!mail) return { ok: false, reason: 'No such mail' };
+  // Archiving is the player's own choice, read or not, so the letter counts as seen.
+  mail.shownWeek ??= outer.state.week;
   if (openChoice(mail)) resolve(side(outer, 3000 + Number(mail.id.slice(1)) * 7), mail, null);
   mail.archived = true;
   return { ok: true };
