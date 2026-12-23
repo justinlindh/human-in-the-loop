@@ -284,9 +284,9 @@ describe('issue #1646: the ask queue', () => {
     expect(tired.meaning).toBe(meaning);
   });
 
-  it('the era beats (the 1990 CD-ROM choice too), the funding card, the mission and its tests, the moonshot pitch and its unveiling and the last bet are marked noExpire, and the postmortem is no emergency', () => {
+  it('the era beats (the 1990 CD-ROM choice too), the funding card, the mission and its tests, the moonshot pitch and its unveiling, the last bet and the four-day-week review are marked noExpire, and the postmortem is no emergency', () => {
     const marked = Object.keys(EVENTS).filter((id) => EVENTS[id].noExpire).sort();
-    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'founding_funding', 'last_bet', 'mission_statement', 'mission_test_demo', 'mission_test_support', 'moonshot_pitch', 'moonshot_result', 'pre_cd_rom', 'vc_offer']);
+    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'founding_funding', 'four_day_week_review', 'last_bet', 'mission_statement', 'mission_test_demo', 'mission_test_support', 'moonshot_pitch', 'moonshot_result', 'pre_cd_rom', 'vc_offer']);
     B.pacing.askQueue = true;
     B.pacing.quietEvents = false;
     const s = company();

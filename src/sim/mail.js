@@ -6,6 +6,7 @@ import { emitChat } from './chat.js';
 import { eraAllowsText, eraLines, currentEra } from './eras.js';
 import { liveProducts } from './projects.js';
 import { decisionVars, fillText } from './events.js';
+import { firstAskMissed, noteFirstAskSeen } from './first-asks.js';
 import { grantBlocker } from './props.js';
 import { askQueueOn, queueTemplateLetter } from './asks.js';
 import { expiresByWeek, unseen } from './prompts.js';
@@ -271,6 +272,8 @@ function resolveTemplate(ctx, mail, choice) {
 // A letter the player never saw closes with no effect and no follow-up.
 function resolve(ctx, mail, choice) {
   const { state } = ctx;
+  if (choice === null && unseen(mail)) firstAskMissed(state, mail.kind, state.flags.mailCtx?.[mail.id]?.subjectId);
+  else noteFirstAskSeen(state, mail.kind);
   const replyText = choice === null && unseen(mail) ? null : mail.kind === REPLY_ALL_KIND ? resolveReplyAll(ctx, mail, choice)
     : TEMPLATES[mail.kind] ? resolveTemplate(ctx, mail, choice) : resolveEvent(ctx, mail, choice);
   mail.resolved = { choice, week: state.week, replyText };
@@ -389,6 +392,7 @@ registerAction('readMail', (ctx, { mailId }) => {
   if (!mail) return { ok: false, reason: 'No such mail' };
   mail.read ??= ctx.state.week;
   mail.shownWeek ??= ctx.state.week;
+  noteFirstAskSeen(ctx.state, mail.kind);
   return { ok: true };
 });
 

@@ -15,7 +15,7 @@ export { scoreRun, retireVia, retireOptions, ipoBlocker } from './endgame.js';
 export { placementCheck, suggestPlacement, adjacencyPreview, footprintCells, seatTile, seatOf, deskCapacity, deskCap, nextExpansion } from './office.js';
 export { trainReason, trainOffer } from './training.js';
 export { careerPaths } from './progression.js';
-export { opensEarly } from './asks.js';
+export { opensEarly, isDated } from './asks.js';
 export { stageIncentive } from './incentives.js';
 export { postOptions } from './posts.js';
 export { goalHelpers, goalText } from './goals.js';
