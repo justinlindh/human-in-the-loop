@@ -27,7 +27,7 @@ import * as THREE from 'three';
 import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, endShot, MOVE, ENDING } from './swoop.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
-import { solidHits } from './solid-hits.js';
+import { solidTester } from './solid-hits.js';
 
 const HANDS_OFF_MS = 4000;   // the player steered the camera this recently: leave it alone
 const SEEN_S = 1;            // a swoop that ran this long counts as seen
@@ -171,16 +171,17 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (!swoop.home(ENDING.home)) swoop.cancel();
   }
 
-  // clear(p, q, extra): nothing in the office stands between two points, or within `extra` metres past q.
+  // clear(p, q, extra, rough): nothing in the office stands between two points, or within `extra` metres
+  // past q. rough: a quick guess, for rating many places (solidTester).
   function sight() {
     const { targets, drawn } = getOffice().sightBlockers({ shell: true });
-    const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3();
-    return (p, q, extra = 0) => {
+    const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3(), meets = solidTester(targets, drawn);
+    return (p, q, extra = 0, rough = false) => {
       from.set(...p);
       way.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
       ray.far = way.length() + extra;
       ray.set(from, way.normalize());
-      return !solidHits(ray, targets).some((h) => drawn(h.object));
+      return !meets(ray, rough);
     };
   }
   // The printer in plain sight, and whoever has the bat, and nothing within a hand's breadth of the lens.

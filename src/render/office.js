@@ -820,6 +820,8 @@ export function makeColumns(L, columns) {
     if (k !== key) {
       for (const m of solid) { m.count = si; m.visible = si > 0; m.instanceMatrix.needsUpdate = true; }
       for (const m of see) { m.count = fi; m.visible = fi > 0; m.instanceMatrix.needsUpdate = true; }
+      // Three.js measures these once, and a ray misses whatever has moved into the set since.
+      for (const m of [...solid, ...see]) m.boundingBox = m.boundingSphere = null;
       key = k;
     }
     if (fi) opacity.needsUpdate = true;

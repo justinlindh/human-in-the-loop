@@ -34,9 +34,9 @@ const LENS = 38, FAR = 3.1, NEAR = 2.45;      // metres from the camera to them,
 const ASIDE = 0.56;                           // they stand this far left of the middle; the card has the right
 const ROOM_FAR = 4.6, ROOM_LENS = 50, ROOM_RISE = 0.66;   // the camera takes in a legend's room from here, over the screens
 const OPEN_M = 6;                             // metres of its way in that are clear
-const LIKELY = 14;                           // how many places for that it looks at closely
-const GRID = [8, 5], COVER_COST = 9;          // sight lines across and down a picture; what one full of something near costs
+const GRID = [16, 4], COVER_COST = 14;         // sight lines across and down a picture; what one full of something near costs
 const ROOM_WIDE = 0.8, FACE_WORTH = 0.15;    // half that picture's width, per metre from the camera; what a face in it is worth
+const FULL_ROOM = 8;                          // more faces than this add nothing
 const TURNS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];   // radians round from the overhead view's side
 const ROUND = [1.25, -1.25, 1.6, -1.6];       // and for a legend, whose room is worth going further for
 const PITCHES = [0.3, 0.42, 0.55];
@@ -146,9 +146,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       // where the picture soon ends.
       const square = Math.abs(cos(at.turn - yaw)), left = -((at.x - x) * rt[0] + (at.z - z) * rt[1]);
       let cost = Math.abs(turn) * 0.5 + pitch + (kind === 'path' ? (1 - square) * 0.8 + max(0, left - 0.2) * 2 : 0);
-      // Straight over the back of their own chair, it hides them.
+      // 1 straight behind their desk, where their own chair rolls to, -1 straight in front of it.
       const behind = d[0] * sin(at.turn) + d[1] * cos(at.turn);
-      cost += max(0, behind - 0.5) * 4;
       // Whoever sits nearer the camera is seen from behind, the bigger the nearer.
       for (const o of others) {
         const { deep, across } = from(NEAR, o.pos);
@@ -158,28 +157,34 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
         const { deep, across } = from(ROOM_FAR, o.pos);
         return deep > ROOM_FAR + 0.2 && Math.abs(across) < deep * ROOM_WIDE && cos(toward(o, r.pos) - yaw) > 0.3;
       });
-      views.push({ yaw, d, rt, pos, faces, behind, cost: cost - faces.length * FACE_WORTH });
+      views.push({ yaw, d, rt, pos, faces, behind, base: cost, cost });
     }
     views.sort((a, b) => a.cost - b.cost);
-    // Of the likeliest, only the faces no furniture hides count.
+    // A pillar, a plant or a cooler standing large before the room, or before them in the close-up, counts
+    // against a place, and only the faces no furniture hides count for it.
     if (kind !== 'path') {
-      for (const v of views.slice(0, LIKELY)) {
-        const seen = v.faces.filter((o) => sees([o.pos.x, HEAD_Y, o.pos.z], v.pos(ROOM_FAR, ROOM_RISE)));
-        v.cost += (v.faces.length - seen.length) * FACE_WORTH;
-        v.faces = seen;
-        // A pillar, a plant or a cooler standing large before the room, or before them in the close-up.
-        v.cost += (covered(sees, v.pos(ROOM_FAR, ROOM_RISE), lookFrom(v.rt), ROOM_LENS, ROOM_FAR - 0.9) + covered(sees, v.pos(NEAR), lookFrom(v.rt), LENS, NEAR - 0.7)) * COVER_COST;
+      const rooms = new Map();   // the wide picture is the same at every pitch
+      for (const v of views) {
+        const lens = v.pos(ROOM_FAR, ROOM_RISE);
+        if (!rooms.has(v.yaw)) {
+          let faces = 0;
+          for (const o of v.faces) if (faces < FULL_ROOM && sees([o.pos.x, HEAD_Y, o.pos.z], lens)) faces++;
+          rooms.set(v.yaw, { faces, cost: covered(sees, lens, lookFrom(v.rt), ROOM_LENS, ROOM_FAR - 0.6) * COVER_COST - faces * FACE_WORTH });
+        }
+        const room = rooms.get(v.yaw);
+        v.faces.length = min(v.faces.length, room.faces);
+        v.cost = v.base + room.cost + covered(sees, v.pos(NEAR), lookFrom(v.rt), LENS, NEAR - 0.7) * COVER_COST;
       }
       views.sort((a, b) => a.cost - b.cost);
     }
-    // At best nothing stands close beside them at the edge of the picture (3), their chair is out of the way
-    // (2) and what they hold is in full sight (1). Their face, and the plate's place, always are.
-    for (const strict of [3, 2, 1, 0]) for (const { yaw, d, rt, pos, faces, behind } of views) {
+    // At best nothing stands close beside them at the edge of the picture (2), and what they hold is in full
+    // sight (1). Their face, and the plate's place, always are.
+    for (const strict of [2, 1, 0]) for (const { yaw, d, rt, pos, faces, behind } of views) {
       const lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
-      if ((strict > 1 && behind > 0.85) || others.some((o) => offLine(o.pos, lens, stand) < CLEAR_M)) continue;
+      if (others.some((o) => offLine(o.pos, lens, stand) < CLEAR_M)) continue;
       if (![lens, pos(NEAR), wide].every((c) => sees([x, HEAD_Y, z], c, 0.3) && (!strict || sees(held, c)) && (kind !== 'path' || sees([at.x, at.y + 0.13, at.z], c)))) continue;
-      if (strict > 2 && ![lens, pos(NEAR)].every((c) => sees([x, WAIST_Y, z], c))) continue;
-      if (strict > 2 && ![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], wide))) continue;
+      if (strict > 1 && ![lens, pos(NEAR)].every((c) => sees([x, WAIST_Y, z], c))) continue;
+      if (strict > 1 && kind === 'path' && ![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], lens))) continue;
       // Nor do they fly through a wall on the way in from the overhead view, or on the way back.
       if (strict && !sees([wide[0] + sin(getYaw()) * OPEN_M, wide[1] + OPEN_M * 0.7, wide[2] + cos(getYaw()) * OPEN_M], wide)) continue;
       return { yaw, d, rt, pos, lens, at, behind, stand, faces: faces.length, look: lookFrom(rt) };
@@ -194,7 +199,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     let hit = 0;
     for (let i = 0; i < across; i++) for (let k = 0; k < down; k++) {
       const a = ((2 * i + 1) / across - 1) * wide, b = ((2 * k + 1) / down - 1) * high;
-      if (!sees(lens, lens.map((c, j) => c + (f[j] + right[j] * a + up[j] * b) * deep))) hit++;
+      if (!sees(lens, lens.map((c, j) => c + (f[j] + right[j] * a + up[j] * b) * deep), 0, true)) hit++;
     }
     return hit / (across * down);
   }
