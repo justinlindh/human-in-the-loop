@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
 
@@ -181,11 +181,77 @@ describe('cleanup', () => {
     expect(run().stdout).toContain(`would remove ${done} (topic/done, 1 ignored path(s) go with it)`);
   });
 
-  it("treats every checkout named for a lane as the lane's", () => {
-    const more = worktree('game-art-outdoors', 'art/outdoors');
+  it("keeps a lane's checkout, and a sibling of it only until its work is merged", () => {
+    const own = worktree('game-art', 'art/topic');
+    const merged = worktree('game-art-done', 'art/done');
+    const unmerged = worktree('game-art-more', 'art/more');
+    git(unmerged, 'commit', '-q', '--allow-empty', '-m', 'more');
+    git(unmerged, 'push', '-q', 'origin', 'art/more');
     const r = run('--apply');
     expect(r.status, r.stdout).toBe(0);
-    expect(existsSync(more)).toBe(true);
+    expect(existsSync(own)).toBe(true);
+    expect(existsSync(merged), r.stdout).toBe(false);
+    expect(r.stdout).toContain(`kept ${unmerged}: a lane's sibling, not merged into main`);
+  });
+
+  it('removes a checkout whose only local commit is a merge git makes again, not one edited by hand', () => {
+    const branch = (name, file_) => {
+      const dir = worktree(name, `topic/${name}`);
+      writeFileSync(join(dir, file_), 'x');
+      git(dir, 'add', file_);
+      git(dir, 'commit', '-qm', name);
+      git(dir, 'push', '-q', 'origin', `topic/${name}`);
+    };
+    branch('one', 'a');
+    branch('two', 'b');
+    const review = (name, edit) => {
+      const dir = at(name);
+      git(repo, 'worktree', 'add', '-q', '--detach', dir, 'topic/one');
+      git(dir, 'merge', '-q', '--no-ff', '-m', 'try', 'topic/two');
+      if (edit) {
+        writeFileSync(join(dir, 'a'), 'by hand');
+        git(dir, 'commit', '-q', '-a', '--amend', '--no-edit');
+      }
+      return dir;
+    };
+    const clean = review('review', false);
+    const edited = review('edited', true);
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    expect(existsSync(clean), r.stdout).toBe(false);
+    expect(r.stdout).toContain(`kept ${edited}: 1 commit(s) not on GitHub`);
+  });
+
+  it('replaces a copied node_modules with hard links, and leaves a different or dirty one', () => {
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n');
+    git(repo, 'add', '.gitignore');
+    git(repo, 'commit', '-qm', 'ignore');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    const install = (dir, version) => {
+      mkdirSync(join(dir, 'node_modules/dep'), { recursive: true });
+      writeFileSync(join(dir, 'node_modules/.package-lock.json'), JSON.stringify({ packages: { 'node_modules/dep': { version } } }));
+      writeFileSync(join(dir, 'node_modules/dep/package.json'), version);
+    };
+    install(repo, '1');
+    // Lanes' own checkouts stay, so what happens to their installs shows.
+    const same = worktree('game-art', 'art/same');
+    install(same, '1');
+    const other = worktree('game-mods', 'topic/other');
+    install(other, '2');
+    const dirty = worktree('game-tools2', 'topic/dirty');
+    install(dirty, '1');
+    writeFileSync(join(dirty, 'new-file'), 'x');
+    const ino = (dir) => statSync(join(dir, 'node_modules/dep/package.json')).ino;
+    expect(run().stdout).toContain(`the copy at ${join(same, 'node_modules')}`);
+    expect(ino(same)).not.toBe(ino(repo));
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    expect(ino(same), r.stdout).toBe(ino(repo));
+    expect(statSync(join(same, 'node_modules/.package-lock.json')).ino).not.toBe(statSync(join(repo, 'node_modules/.package-lock.json')).ino);
+    expect(ino(other)).not.toBe(ino(repo));
+    expect(ino(dirty)).not.toBe(ino(repo));
+    expect(r.stdout).toContain(`kept ${join(dirty, 'node_modules')}: loose edits`);
+    expect(existsSync(join(same, '.node-modules.old'))).toBe(false);
   });
 
   it('refuses a blank number', () => {

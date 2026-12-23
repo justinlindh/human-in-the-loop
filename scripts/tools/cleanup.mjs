@@ -6,11 +6,12 @@
 //        [--repo <checkout>] [--cache <dir>]
 //
 // Nothing goes unless it is provably safe: no process inside it or holding a file of it open, no
-// loose edits, no commit that origin lacks, no open PR. Lane, service and lab checkouts are never
-// candidates. If origin or the open PR list cannot be read, --apply removes nothing and exits 1.
+// loose edits, no commit that origin lacks, no open PR. A lane's own, service and lab checkouts are
+// never candidates, and a lane's sibling checkout only once it is merged. A worktree's copied
+// node_modules is replaced by hard links to the main checkout's identical install. If origin or the open PR list cannot be read, --apply removes nothing and exits 1.
 // The report is printed and, under <cache>/cleanup/, kept.
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,8 +110,20 @@ function unsafe(dir, origin) {
   if (clone && tryGit(dir, 'stash', 'list')) return 'stashed work';
   const ahead = tryGit(dir, 'rev-list', '--count', 'HEAD', ...(clone ? ['--branches'] : []), '--not', '--remotes=origin');
   if (ahead === null) return 'git cannot read its history';
-  if (ahead !== '0') return `${ahead} commit(s) not on GitHub`;
+  if (ahead !== '0' && !onlyRegenerated(dir, clone)) return `${ahead} commit(s) not on GitHub`;
   return null;
+}
+
+// Whether every commit origin lacks is a merge that git makes again from its two parents, as a review
+// or gate checkout makes to try a branch on main: nothing in it was written by hand.
+function onlyRegenerated(dir, clone) {
+  const rows = tryGit(dir, 'rev-list', '--parents', 'HEAD', ...(clone ? ['--branches'] : []), '--not', '--remotes=origin');
+  return !!rows && rows.split('\n').every((row) => {
+    const [sha, a, b, more] = row.split(' ');
+    if (!b || more) return false;
+    const merged = tryGit(dir, 'merge-tree', '--write-tree', a, b);
+    return merged !== null && merged === tryGit(dir, 'rev-parse', `${sha}^{tree}`);
+  });
 }
 
 // When a checkout last changed: its HEAD's commit, its index and HEAD files, or its own files.
@@ -139,22 +152,47 @@ function keeper(main, repo, cache) {
   const parent = dirname(main), name = basename(main);
   let lanes = [];
   try { lanes = readFileSync(join(repo, 'scripts/hooks/claude/lanes.txt'), 'utf8').split('\n').map((l) => l.split(/\s+/)[0]).filter((l) => /^\w/.test(l)); } catch { /* none listed */ }
-  // A lane's checkouts are `<name>-<lane>` and any `<name>-<lane>-<more>` beside the main one.
+  // A lane's checkout is `<name>-<lane>` beside the main one; `<name>-<lane>-<more>` is a sibling of it.
   const own = [...lanes, 'tools2', 'reviewer', 'reviewer2', 'design', 'mods'].map((l) => `${name}-${l}`);
-  const lanesOwn = (path) => {
-    if (!path.startsWith(parent + sep)) return false;
-    const top = path.slice(parent.length + 1).split(sep)[0];
-    return own.some((o) => top === o || top.startsWith(`${o}-`));
-  };
+  const top = (path) => (path.startsWith(parent + sep) ? path.slice(parent.length + 1).split(sep)[0] : '');
   const service = [join(cache, 'auto'), join(cache, 'lead-tools'), join(cache, 'release-wt'), join(dirname(cache), 'hitl-pr-media'), join(dirname(cache), 'hitl-feature-media')];
   const never = [join(homedir(), 'craftwork'), join(homedir(), 'src', 'trellis2-lab')];
-  return (path) => {
+  const kept = (path) => {
     if (path === main) return 'the main checkout';
-    if (lanesOwn(path)) return "a lane's checkout";
+    if (own.includes(top(path))) return "a lane's checkout";
     if (basename(path).startsWith(`${name}-artlab`) || never.some((d) => inside(path, d))) return 'a lab checkout';
     if (service.some((d) => inside(path, d))) return "a service's checkout";
     return null;
   };
+  kept.sibling = (path) => own.some((o) => top(path).startsWith(`${o}-`));
+  return kept;
+}
+
+// The main install's hidden lockfile and one of its package files, to compare a worktree's against.
+function installOf(main) {
+  try {
+    const lock = readFileSync(join(main, 'node_modules/.package-lock.json'), 'utf8');
+    const probe = Object.keys(JSON.parse(lock).packages).filter((k) => k.startsWith('node_modules/'))
+      .map((k) => join(k, 'package.json')).find((f) => existsSync(join(main, f)));
+    return probe ? { lock, probe, ino: lstatSync(join(main, probe)).ino } : null;
+  } catch { return null; }
+}
+
+// Swaps <worktree>/node_modules for hard links to the main checkout's, as scripts/node-modules.sh
+// builds them: no tool caches, and npm's hidden lockfile, which it rewrites in place, stays a copy.
+function relink(main, path) {
+  const tmp = join(path, '.node-modules.new'), old = join(path, '.node-modules.old'), nm = join(path, 'node_modules');
+  rmSync(tmp, { recursive: true, force: true });
+  try {
+    execFileSync('cp', ['-al', join(main, 'node_modules'), tmp], { stdio: 'pipe' });
+    for (const cached of ['.vite', '.vite-temp', '.cache']) rmSync(join(tmp, cached), { recursive: true, force: true });
+    execFileSync('cp', ['-p', '--remove-destination', join(main, 'node_modules/.package-lock.json'), join(tmp, '.package-lock.json')], { stdio: 'pipe' });
+    renameSync(nm, old);
+    renameSync(tmp, nm);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+    if (existsSync(nm)) rmSync(old, { recursive: true, force: true });
+  }
 }
 
 function openPrs(repo) {
@@ -212,12 +250,12 @@ export function cleanup(o) {
   // Deepest first, so a worktree inside another is judged, and gone if it may, before its holder.
   for (const w of [...all].sort((a, b) => b.path.length - a.path.length)) {
     const path = real(w.path);
-    const why = kept(path);
-    if (why) continue;
+    if (kept(path)) continue;
     if (w.gone || !existsSync(path)) { say(`  ${w.path}: directory already gone, its record is pruned`); continue; }
     const age = inside(path, scratch) ? o.scratchHours / 24 : o.days;
     const since = now - age * DAY;
     let reason = w.locked ? 'locked' : inUse(path) ? 'in use' : unsafe(path, origin)
+      ?? (kept.sibling(path) && tryGit(path, 'merge-base', '--is-ancestor', 'HEAD', 'origin/main') === null ? "a lane's sibling, not merged into main" : null)
       ?? (w.branch && prs?.has(w.branch) ? `open PR for ${w.branch}` : touched(path, since) > since ? `changed in the last ${age} day(s)` : null);
     if (!reason) {
       const held = checkouts(path).find((d) => d !== path && !gone.has(d));
@@ -229,6 +267,24 @@ export function cleanup(o) {
     if (drop(label, w.path, () => git(repo, 'worktree', 'remove', path))) gone.add(path);
   }
   if (apply) tryGit(repo, 'worktree', 'prune');
+
+  say('\nCopied node_modules, replaced by hard links to the main install');
+  const install = installOf(main);
+  let saved = 0;
+  for (const w of install ? all : []) {
+    const path = real(w.path), nm = join(path, 'node_modules');
+    if (path === main || gone.has(path)) continue;
+    // Only a real directory of the same install that does not already share the main checkout's files.
+    try {
+      if (!lstatSync(nm).isDirectory() || readFileSync(join(nm, '.package-lock.json'), 'utf8') !== install.lock) continue;
+      if (lstatSync(join(path, install.probe)).ino === install.ino) continue;
+    } catch { continue; }
+    const why = w.locked ? 'locked' : inUse(nm) ? 'in use' : tryGit(path, 'status', '--porcelain') === '' ? null : 'loose edits';
+    if (why) { say(`  kept ${nm}: ${why}`); continue; }
+    const bytes = size(nm);
+    if (drop(mb(bytes), `the copy at ${nm}`, () => relink(main, path))) saved += bytes;
+  }
+  if (saved) say(`  ${mb(saved)} of copies`);
 
   say('\nMerged local branches');
   const checkedOut = new Set(all.filter((w) => !(apply && gone.has(real(w.path)))).map((w) => w.branch));
