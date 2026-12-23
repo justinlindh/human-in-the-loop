@@ -56,7 +56,7 @@ it('brings every held notice back even while the game is not ready to show new o
   const layer = document.createElement('div');
   document.body.append(layer);
   let ready = true;
-  const toasts = createToasts(layer, { canShow: () => ready, quiet: () => true });
+  const toasts = createToasts(layer, { canShow: () => ready });
   const fade = createSwoopFade(layer);
   dispatchEvent(new Event('pointerdown'));
   for (const text of ['Moved into a bigger office!', 'Welcome to the Office Floor!', '4 new things to place']) toasts.push(text, 'good');

@@ -61,31 +61,35 @@ it('shows the queued toast after presentation time, not after the wall clock sta
   const toasts = createToasts(root);
   toasts.setWeek(1);
   toasts.push('First note', 'info');
-  toasts.push('Second note', 'info');
   const shown = () => [...root.querySelectorAll('.toast .tt')].map((n) => n.textContent);
   vi.advanceTimersByTime(0);
   pTick(16);
+  toasts.push('Second note', 'info');
   expect(shown()).toEqual(['First note']);
 
   // A CPU stall moves the wall clock and no frames.
-  vi.advanceTimersByTime(900);
+  vi.advanceTimersByTime(40000);
   expect(shown()).toEqual(['First note']);
 
-  pTick(250); pTick(250); pTick(250);
+  pTick(29900);
+  expect(shown()).toEqual(['First note']);
+  pTick(100);
   expect(shown()).toEqual(['First note', 'Second note']);
 });
 
-const stackTexts = (toasts) => [...toasts.el.querySelectorAll('.toast:not(.out) .tt')].map((n) => n.textContent);
+// How push() marks news raised just after the player's own tap: it skips the queue, so several can stack.
+const followsTap = { player: true, timed: true };
+const stackTexts =(toasts) => [...toasts.el.querySelectorAll('.toast:not(.out) .tt')].map((n) => n.textContent);
 
 it('a warning that arrives last in a burst sits at the top of the stack', () => {
   const root = document.createElement('div');
   document.body.append(root);
   const toasts = createToasts(root);
-  toasts.push('Moved to the Office Floor', 'good', { always: true });
-  toasts.push('Desks unlocked', 'info', { always: true });
-  for (let i = 0; i < 3; i++) pTick(700);
+  toasts.push('Moved to the Office Floor', 'good', followsTap);
+  toasts.push('Desks unlocked', 'info', followsTap);
   expect(stackTexts(toasts)).toEqual(['Moved to the Office Floor', 'Desks unlocked']);
   toasts.push('The office chose a favourite chair', 'warn');
+  pTick(1);
   toasts.push('Production is down', 'bad');
   expect(stackTexts(toasts)).toEqual(['The office chose a favourite chair', 'Production is down', 'Moved to the Office Floor', 'Desks unlocked']);
 });
@@ -95,7 +99,8 @@ it('a full stack drops its oldest minor toast, not a warning', () => {
   document.body.append(root);
   const toasts = createToasts(root);
   toasts.push('Cash is low', 'warn');
-  for (let i = 1; i <= 5; i++) { toasts.push(`News ${i}`, 'info', { always: true }); pTick(800); }
+  pTick(1);
+  for (let i = 1; i <= 5; i++) { toasts.push(`News ${i}`, 'info', followsTap); pTick(800); }
   const texts = stackTexts(toasts);
   expect(texts[0]).toBe('Cash is low');
   expect(texts).not.toContain('News 1');

@@ -4,7 +4,7 @@ import { portrait, liveView, stars, tabs, confirmButton } from '../widgets.js';
 import { icon } from '../icons.js';
 import { researchView } from './research.js';
 import { ERA, agentsHere } from '../v2content.js';
-import { STATS, STAT } from '../stats.js';
+import { STATS } from '../stats.js';
 import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';

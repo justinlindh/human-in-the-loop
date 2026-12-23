@@ -98,10 +98,6 @@ export function fmtNum(v, dp = 0) {
   return n.toLocaleString('en-US', { maximumFractionDigits: dp, minimumFractionDigits: 0 });
 }
 
-export function fmtPct(v, dp = 0) {
-  return `${(safe(v) * 100).toFixed(dp)}%`;
-}
-
 function trim(v, dp) {
   return v.toFixed(dp).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
 }
@@ -109,5 +105,3 @@ function trim(v, dp) {
 export { dateOf, calendarDate } from '../sim/util.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, safe(v)));
-
-export const titleCase = (s) => String(s ?? '').replace(/(^|[_\s-])(\w)/g, (_, sep, c) => (sep ? ' ' : '') + c.toUpperCase());
