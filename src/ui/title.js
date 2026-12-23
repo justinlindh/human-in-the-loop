@@ -63,6 +63,18 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       h('button.btn.tc-menu', { type: 'button', 'aria-label': 'Menu and settings', onclick: () => openSettings(), text: '☰' }),
       h(`div.tc-card.tc-${view}`, null, head, h('div.tc-body', null, ...body)),
       h('div.tc-version', { text: `Early version ${BUILD_VERSION}. Saves may break.` }));
+    frameOffice();
+  }
+
+  // Asks the renderer to centre the office in what the card leaves free: beside it, or above it on a phone.
+  // Zeros give the ordinary framing back.
+  function frameOffice(opts) {
+    const card = root.style.display === 'none' ? null : root.querySelector('.tc-card');
+    const phone = root.dataset.size === 'phone';
+    controls.renderer?.setViewInset?.({
+      left: card && !phone ? card.offsetLeft + card.offsetWidth : 0,
+      bottom: card && phone ? Math.max(0, innerHeight - card.offsetTop) : 0,
+    }, opts);
   }
 
   function nameHead(person, stacked) {
@@ -277,6 +289,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   // skipEra: Play starts in Classic without asking for a year.
   function newGameView({ skipEra = false } = {}) {
     preparedTakeover = null;
+    // The founding cards cover the middle of the screen, so the office keeps its ordinary framing.
+    controls.renderer?.setViewInset?.({});
     draft = { skipEra, companyName: suggestCompany(), logoColor: LOGO_COLORS[0], tagline: TAGLINES[0], seed: '', founders: [], funding: 'bootstrapped', startEra: 'classic', startMode: 'garage', replaceId: null, packs: defaultPacks() };
     const list = controls.listSaves?.();
     if (Array.isArray(list) && list.length >= (controls.maxSaves ?? MAX_SAVES)) replaceView(list);
@@ -671,11 +685,11 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
 
   // The kit's sizes: phone by the stylesheet's own query, small under its width.
   const fit = () => { root.dataset.size = phoneLayout() ? 'phone' : innerWidth < 1400 || innerHeight < 700 ? 'small' : 'desktop'; };
-  addEventListener('resize', fit);
+  addEventListener('resize', () => { fit(); if (root.style.display !== 'none') frameOffice(); });
 
   return {
-    show() { fit(); menuView(); root.style.display = ''; layer.classList.add('title-mode'); },
-    hide() { preparedTakeover = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); },
+    show() { fit(); root.style.display = ''; layer.classList.add('title-mode'); menuView(); frameOffice({ instant: true }); },
+    hide() { preparedTakeover = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); frameOffice(); },
     get isOpen() { return root.style.display !== 'none'; },
   };
 }
