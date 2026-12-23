@@ -422,6 +422,32 @@ const SPECS = {
     share('atScreen', 'face within 45 deg of the screen in front of the visitor', (x) => x.targetAngle <= 45, 0.8),
     visibleRule, noFade,
   ] },
+  // The first user test with a real problem in it: the stranger is stuck at the screen, their screen shown
+  // large over the desk, and it covers neither them nor the founders at any point. After "Watch in
+  // silence" the founders flinch, then come out with their faces to us; after "Explain everything" one
+  // points at the screen while the stranger nods.
+  'usertest.hide': { moment: 'visitor', scenario: 'usertest_watch', beat: 'hide', role: 'founder', rules: [
+    share('facingCamera', 'face within 70 deg of the camera', (x) => x.faceCam <= 70, 0.8),
+    share('watching', 'face within 60 deg of the stranger', (x) => x.targetAngle <= 60, 0.8),
+    visibleRule, noFade,
+  ] },
+  'usertest.stuck': { moment: 'visitor', scenario: 'usertest_watch', beat: 'test', role: 'visitor', rules: [
+    share('atScreen', 'face within 45 deg of the screen', (x) => x.targetAngle <= 45, 0.8),
+    share('visible', 'body >= 60% unblocked (seated behind a desk)', (x) => x.visible >= 0.6, 0.9),
+  ] },
+  'usertest.flinch': { moment: 'visitor', scenario: 'usertest_watch', beat: 'flinch', role: 'founder', rules: [visibleRule, noFade] },
+  'usertest.out': { moment: 'visitor', scenario: 'usertest_watch', beat: 'out', role: 'founder', rules: [
+    share('facingCamera', 'face within 70 deg of the camera', (x) => x.faceCam <= 70, 0.8),
+    visibleRule, noFade,
+  ] },
+  'usertest.explain': { moment: 'visitor', scenario: 'usertest_explain', beat: 'explain', role: 'founder', rules: [
+    share('atScreen', 'face within 45 deg of the screen in front of the stranger', (x) => x.targetAngle <= 45, 0.8),
+    visibleRule, noFade,
+  ] },
+  'usertest.nod': { moment: 'visitor', scenario: 'usertest_explain', beat: 'show', role: 'visitor', rules: [
+    share('nodding', 'nodding along in the chair', (x) => x.anim === 'nodsit', 0.9),
+    share('visible', 'body >= 60% unblocked (seated behind a desk)', (x) => x.visible >= 0.6, 0.9),
+  ] },
   // The efficiency consultants: the seated one and the nervous colleague face each other across the
   // view, both turned three-quarters to the camera; the one with the clipboard stands behind, in view.
   // (Their own scenario: the moment is the visitor one.)
@@ -514,6 +540,11 @@ const SPECS = {
 
 // How each moment is set up in the mock floor, and how long to watch it.
 const OUTAGE = "S.outage = { productId: S.products[0].id, kind: 'db_wipe', severity: 3, weeks: 0, unrecoverable: false, responderIds: ['s1', 's2', 's3'], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '' }; R.sync(S); R.handleEvents([{ type: 'incident', kind: 'db_wipe', productId: S.products[0].id, caught: false, severity: 3 }], S);";
+// The first user test with a problem in it, in the garage, answered 9 s in (the card opens at 8).
+const userTest = (problem, choice) => ({ moment: 'visitor', query: 'mock=garage', seconds: 9 + 12,
+  patch: { projects: [{ id: 'usertest', kind: 'new', name: 'Clippy Returns', progress: 5, pointsNeeded: 10, userTest: { problem, fixed: null } }],
+    pendingDecision: { eventId: 'first_user_test', subjectId: 's1', stage: { prop: 'visitor_chair', anchor: 'subjectDesk', x: 2, y: 2 } } },
+  steps: [{ at: 270, js: `S.projects[0].userTest.fixed = ${choice === 0}; S.pendingDecision = null; R.handleEvents([{ type: 'decisionResolved', eventId: 'first_user_test', choice: ${choice}, subjectId: 's1' }], S);` }] });
 const SCENARIOS = {
   // Off to a course: they stop on open floor and wave before they go.
   training_leave: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 8, steps: [{ at: 0,
@@ -584,6 +615,8 @@ const SCENARIOS = {
   // The first user test in the garage, both founders there; "Explain everything" 8 s in.
   visitor: { query: 'mock=garage', patch: { pendingDecision: { eventId: 'first_user_test', subjectId: 's1', stage: { prop: 'visitor_chair', anchor: 'subjectDesk', x: 2, y: 2 } } }, seconds: 16,
     steps: [{ at: 240, js: "S.pendingDecision = null; R.handleEvents([{ type: 'decisionResolved', eventId: 'first_user_test', choice: 1, subjectId: 's1' }], S);" }] },
+  usertest_watch: userTest('long_form', 0),
+  usertest_explain: userTest('ok_cancel', 1),
   pizza: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'hackathon', subjectId: 's1', stage: { prop: 'pizza_boxes', anchor: 'subjectDesk' } } }, seconds: 16 },
   screen: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'bridge_loan', subjectId: null, stage: { prop: 'screens_red', anchor: 'screens' } } }, seconds: 12 },
   carrier: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'cat_request', subjectId: 's3', stage: { prop: 'pet_carrier', anchor: 'door' } } }, seconds: 16 },

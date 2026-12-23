@@ -147,6 +147,18 @@ function frameShape(w, h, r, tail, off) {
   return s;
 }
 
+const _q = new THREE.Quaternion(), _p = new THREE.Vector3();
+// Whether a large screen standing at `foot` and hanging to `side` would cover the head or shoulders of
+// someone at x, z, crouched or on their feet, as the camera sees them.
+export function coveredBy(foot, side, x, z, camera) {
+  if (!camera) return false;
+  camera.getWorldQuaternion(_q).invert();
+  return [0.3, 0.65, 1.05].some((y) => {
+    _p.set(x, y, z).sub(foot).applyQuaternion(_q);
+    return Math.abs(_p.x - side * ASIDE) < FRAME_W / 2 + EDGE + BODY && _p.y > TAIL - BODY && _p.y < TAIL + FRAME_W * H / W + EDGE * 2 + BODY;
+  });
+}
+
 // side: which way the large screen hangs from its tail as the camera sees it, -1 left or 1 right.
 export function createStuckScreen(problem, name, side = 1) {
   const canvas = document.createElement('canvas');
@@ -176,21 +188,13 @@ export function createStuckScreen(problem, name, side = 1) {
   [edge, back, screen].forEach((m, i) => { m.renderOrder = ORDER + i; m.position.z = i * 0.01; m.castShadow = m.receiveShadow = false; frame.add(m); });
   frame.visible = false;
   let want = false, k = 0, drawn = -1;
-  const foot = new THREE.Vector3(), toward = new THREE.Vector3(), look = new THREE.Quaternion();
+  const foot = new THREE.Vector3(), toward = new THREE.Vector3();
 
   return {
     material, frame,
     // Where the tip of the tail stands.
     stand(x, y, z) { foot.set(x, y, z); frame.position.copy(foot); },
-    // Whether the head and shoulders of someone standing at x, z would be behind it, seen by camera.
-    covers(x, z, camera) {
-      if (!camera) return false;
-      camera.getWorldQuaternion(look).invert();
-      return [0.6, 1.05].some((y) => {
-        const p = toward.set(x, y, z).sub(foot).applyQuaternion(look);
-        return Math.abs(p.x - off) < FRAME_W / 2 + EDGE + BODY && p.y > TAIL - BODY && p.y < TAIL + h + EDGE * 2;
-      });
-    },
+    covers: (x, z, camera) => coveredBy(foot, side, x, z, camera),
     draw(t) {
       const f = Math.floor(t * FRAMES);
       if (f === drawn) return;

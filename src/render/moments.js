@@ -13,7 +13,7 @@ import { between, draw } from './rand.js';
 import { createY2kMoment } from './y2k.js';
 import { createLeaderScreen, SCREEN_W, SCREEN_H } from './leader-screen.js';
 import { createUserTest } from './user-test.js';
-import { createStuckScreen } from './user-test-screen.js';
+import { coveredBy, createStuckScreen } from './user-test-screen.js';
 import { createGuest, pathLength } from './guest.js';
 
 // Staff moments around staged props (#284): brief reactions by idle people to what a decision put
@@ -94,9 +94,9 @@ const TWIST_STEP = 0.1, END_ON_HOLD = 0.8, TWIST_EASE = 0.3;   // metres: turn s
 const SETTLE_S = 0.5;        // the visitor's cast waits this long before setting off
 // The stranger of the first user test: metres a second in, at the slowest and the fastest, and out; the
 // seconds the way in should take; the share of the way from them to the founders the camera looks at; and
-// how many seconds the card waits for the scene to start at all; and the metres they keep from the founder
-// as they get up.
-const GUEST = { walk: 1.4, fastest: 2.6, out: 1.7, inS: 2.2, lookAside: 0.35, startS: 1.5, apart: 0.85 };
+// how many seconds the card waits for the scene to start at all; the metres they keep from everybody on
+// the way out; and how high the top of their head is in the chair.
+const GUEST = { walk: 1.4, fastest: 2.6, out: 1.7, inS: 2.2, lookAside: 0.35, startS: 1.5, apart: 0.6, crown: 1.22 };
 const SEAT_LOCAL_Z = 0.2;     // a desk seat's distance in front of the desk's centre, in the desk's frame
 const BEHIND_RAD = 2.1;       // how far off a seated visitor's facing counts as behind their back
 const SEAT_BACK = 0.75;       // how far someone backs out of a desk seat before walking off
@@ -1103,7 +1103,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   const _eye = new THREE.Vector3(), _to = new THREE.Vector3();
   // seat: a visitor sat at a desk. They are absorbed in the screen, so well behind their back is out
   // of sight too; and founders peeking over the desk should not have it in front of them on screen.
-  function hideSpots(at, seat = null) {
+  // shade(q, partner): what else would hide the pair there, as a cost.
+  function hideSpots(at, seat = null, shade = () => 0) {
     const desk = seat && { x: at.x + Math.sin(seat.rotY) * 0.5, z: at.z + Math.cos(seat.rotY) * 0.5 };
     const behind = (q) => { if (!seat) return false; const a = Math.atan2(q.x - at.x, q.z - at.z) - seat.rotY; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > BEHIND_RAD; };
     const nav = office.nav(), sight = office.sightBlockers({ shell: true }), cam = getYaw();
@@ -1144,7 +1145,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       inView: visible,
       partnerClear: (q) => !nav.isBlocked(q.partner.x, q.partner.z, BODY_R),
       partnerInView: (q) => visible(q.partner),
-    }, score: (q) => cost(q) + cost(q.partner) + (screenBlocked(q.partner, [{ ...q, r: 0.3, top: 1.1, either: true }]) ? 1.5 : 0),
+    }, score: (q) => cost(q) + cost(q.partner) + shade(q, q.partner) + (screenBlocked(q.partner, [{ ...q, r: 0.3, top: 1.1, either: true }]) ? 1.5 : 0),
     fallback: { x: at.x + 2, z: at.z, partner: { x: at.x + 2, z: at.z + 0.55 }, fallback: true } });
     return [best, best.partner].map((q) => ({ x: q.x, z: q.z, yaw: best.fallback ? -Math.PI / 2 : toward(q) }));
   }
@@ -1230,7 +1231,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       // The founders, or failing that whoever is free, crouch out of sight and peek.
       const founders = v.test ? founderCast() : free().filter((r) => r.staff.founder);
       const hiders = [...founders, ...pickIdle(2, v.at).filter((r) => !founders.includes(r))].slice(0, 2);
-      const spots = hideSpots(v.at, v.seat ?? null);
+      const spots = hideSpots(v.at, v.seat ?? null, v.test ? testShade(v) : undefined);
       hiders.forEach((r, i) => {
         r.temp = { anim: 'hide', t: 1e6, goal: spots[i], moment: 'visitor', stage: { beat: 'hide', role: 'founder', target: v.chars[0].root } };
         (v.walks ??= []).push([r, spots[i]]);
@@ -1261,13 +1262,29 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     v.chars[0].express('ok', { hold: 4 });
     v.project = project;
   }
-  // The large screen stands on the monitor and hangs to the side the founders are not on.
+  // The large screen stands on the monitor; where the camera sees the stranger's head over that, on
+  // their head, so it never covers their face.
+  const _up = new THREE.Vector3();
+  function screenFoot(v) {
+    if (!v.monitor) {
+      const box = v.desk.screen ? new THREE.Box3().setFromObject(v.desk.screen) : null;
+      v.monitor = box ? box.getCenter(new THREE.Vector3()).setY(box.max.y + 0.05) : new THREE.Vector3(v.at.x, 1.1, v.at.z);
+      v.crown = new THREE.Vector3(v.at.x, GUEST.crown, v.at.z);
+    }
+    const cam = getCamera?.();
+    if (!cam) return v.monitor;
+    _up.set(0, 1, 0).transformDirection(cam.matrixWorld);
+    return v.crown.dot(_up) > v.monitor.dot(_up) ? v.crown : v.monitor;
+  }
+  const shadeOf = (foot, side, a, b) => (coveredBy(foot, side, a.x, a.z, getCamera?.()) ? 1 : 0) + (coveredBy(foot, side, b.x, b.z, getCamera?.()) ? 1 : 0);
+  const testShade = (v) => (a, b) => { const foot = screenFoot(v); return 2.5 * Math.min(shadeOf(foot, -1, a, b), shadeOf(foot, 1, a, b)); };
+  // It hangs to the side where it covers neither founder, or away from them.
   function raiseScreen(v, spots) {
-    const { userTest, name } = v.project, yaw = getYaw();
-    const top = v.desk.screen ? new THREE.Box3().setFromObject(v.desk.screen) : new THREE.Box3(new THREE.Vector3(v.at.x, 0, v.at.z), new THREE.Vector3(v.at.x, 1.1, v.at.z));
-    const at = top.getCenter(new THREE.Vector3()), across = spots.reduce((n, q) => n + (q.x - at.x) * Math.cos(yaw) - (q.z - at.z) * Math.sin(yaw), 0);
-    v.stuck = createStuckScreen(userTest.problem, name, across > 0 ? -1 : 1);
-    v.stuck.stand(at.x, top.max.y + 0.05, at.z);
+    const { userTest, name } = v.project, yaw = getYaw(), foot = screenFoot(v), [a, b = a] = spots;
+    const across = spots.reduce((n, q) => n + (q.x - foot.x) * Math.cos(yaw) - (q.z - foot.z) * Math.sin(yaw), 0);
+    const over = shadeOf(foot, 1, a, b) - shadeOf(foot, -1, a, b);
+    v.stuck = createStuckScreen(userTest.problem, name, (over || across) > 0 ? -1 : 1);
+    v.stuck.stand(foot.x, foot.y, foot.z);
     parent.add(v.stuck.frame);
   }
   // The founders hide whatever they were up to: an errand to the coffee or the radio is dropped.
@@ -1290,13 +1307,15 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     v.chars.length = 0;
     v.stuck.show(false);
     const d = office.current.zones.door, nav = office.nav();
-    // Up from the chair on whichever side has room beside the founder; still on the way in, they turn
-    // round where they are.
-    const f = [Math.sin(v.yaw), Math.cos(v.yaw)], sides = [0, 0.45, -0.45, 0.75, -0.75].map((s) => ({ x: v.back.x + f[1] * s, z: v.back.z - f[0] * s }));
-    const room = (q) => Math.min(...v.cast.map((r) => Math.hypot(r.pos.x - q.x, r.pos.z - q.z)), 9);
-    const from = g.state === 'seated' ? sides.find((q) => !nav.isBlocked(q.x, q.z, BODY_R) && room(q) >= GUEST.apart) ?? v.back : { ...g.pos };
+    // Up from the chair on whichever side leads out past everybody with room to spare; still on the way
+    // in, they turn round where they are.
+    const f = [Math.sin(v.yaw), Math.cos(v.yaw)], way = (q) => [q, ...nav.path(q, { x: d.x, z: d.z })];
+    const nearest = (path) => Math.min(9, ...path.flatMap((q, i) => (i ? [0.25, 0.5, 0.75, 1].map((k) => ({ x: path[i - 1].x + (q.x - path[i - 1].x) * k, z: path[i - 1].z + (q.z - path[i - 1].z) * k })) : [q]))
+      .flatMap((q) => v.cast.map((r) => Math.hypot(r.pos.x - q.x, r.pos.z - q.z))));
+    const ways = (g.state === 'seated' ? [0, 0.45, -0.45, 0.75, -0.75].map((s) => ({ x: v.back.x + f[1] * s, z: v.back.z - f[0] * s })).filter((q, i) => !i || !nav.isBlocked(q.x, q.z, BODY_R)) : [{ ...g.pos }]).map(way);
+    const rooms = ways.map(nearest), clear = rooms.findIndex((r) => r >= GUEST.apart);
     g.char.express(face, { hold: 5 });
-    g.leave([from, ...nav.path(from, { x: d.x, z: d.z })], GUEST.out, pause);
+    g.leave(ways[clear >= 0 ? clear : rooms.indexOf(Math.max(...rooms))], GUEST.out, pause);
     guests.push(g);
   }
   function testBeat(v, beat) {
@@ -1357,7 +1376,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       g.update(dt);
     }
     if (v.desk && v.test.stuckT > 0 && v.desk.screenKind !== v.stuck.material) office.setDeskScreen(v.desk.id, v.stuck.material);
-    if (v.chars.length) v.stuck.draw(v.test.stuckT);
+    if (v.chars.length) { const foot = screenFoot(v); v.stuck.stand(foot.x, foot.y, foot.z); v.stuck.draw(v.test.stuckT); }
     v.stuck.update(dt, getCamera?.() ?? null);
   }
   // A spot in from the door and to one side of its path, with room across the view for a person
