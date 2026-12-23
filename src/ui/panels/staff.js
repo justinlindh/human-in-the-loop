@@ -418,6 +418,7 @@ export function staffPanel(ctx, arg) {
             ...STATS.map((st) => statBar(h('span.skname', null, icon(st.icon, { size: 14 }), ` ${st.skill}`), (c) => c.skills[st.id], st.color, 100, (v) => Math.round(v), `drives ${st.product}`))),
           h('div.section', null, h('h3', null, 'Condition'),
             showM ? statBar('Meaning', (c) => c.meaning, moodColor(p)) : null,
+            showM && ctx.closeDrawer ? h('div.small.muted.meaningwhy', { text: 'Meaning is how much they still see why they do this. When it runs low they coast, and may burn out or quit. Mentoring a junior or a hard problem brings it back.' }) : null,
             statBar('Stamina', (c) => c.stamina, (c) => ((c.stamina ?? 100) < TIRED_STAMINA ? 'var(--debt)' : 'var(--stamina)')),
             statBar('Know-how', (c) => c.knowledge, '#3fb6b0'),
             statBar('Speed', (c) => c.speed, '#9b6bff', 1.2, (v) => `${v.toFixed(2)}x`)),

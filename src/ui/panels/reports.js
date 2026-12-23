@@ -18,6 +18,7 @@ import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
 import { createWire } from '../next/beads.js';
+import { incumbentFor } from '../../data/incumbents.js';
 
 const money = (v) => fmtMoney(v);
 const num = (v) => fmtNum(v);
@@ -203,7 +204,7 @@ export function reportsPanel(ctx, arg) {
         const risk = wrapperRisk(p);
         const tags = h('div.row.wrap.ptags', null,
           p.wrapperHit || risk === 'hit' ? h('span.pill.bad', null, icon('wrapper', { size: 12 }), ` "${hypeJab(p).replace(/^./, (ch) => ch.toUpperCase())}"`) : null,
-          p.copied ? h('span.pill.warn', { title: 'An incumbent copied your features; it feels half as new' }, 'Copied by incumbent') : null,
+          p.copied && !ctx.closeDrawer ? h('span.pill.warn', { title: 'An incumbent copied your features; it feels half as new' }, 'Copied by incumbent') : null,
           p.migrationDueWeek != null ? h('span.pill.warn', null, icon('migrate', { size: 12 }), ` Migrate by ${p.migrationDueWeek <= s.week ? 'NOW' : `${p.migrationDueWeek - s.week}w`}`) : null,
           s.outage?.productId === p.id ? h('span.pill.bad', null, icon('tray.outage', { size: 12 }), ' DOWN') : null,
         );
@@ -224,6 +225,8 @@ export function reportsPanel(ctx, arg) {
             h('div', null, h('span.small.muted', { text: p.boxed ? 'Monthly service income' : 'Monthly income' }), mrr),
             h('div', null, h('span.small.muted', { text: p.boxed ? 'Crashes' : 'Broken' }), broken)),
           brokenNote,
+          // The new interface says on the card what a copy cost, where the tag alone would not.
+          p.copied && ctx.closeDrawer ? h('div.small.warn-t.copiednote', { text: `${incumbentFor(p.category, s).name} copied it: it lost half its new ideas, and they got stronger. An update wins some ideas back.` }) : null,
           stock,
           h('div.pbars', null,
             h('div.pstat', null, h('span.skname', null, icon('stat.novelty', { size: 13 }), ' New ideas'), novW.el, novV),
