@@ -68,7 +68,7 @@ describe('productCauses', () => {
   it('names each cause alone, with the number the game shows and the fix that works on it', () => {
     let { s, p } = company({ health: 30 });
     cover(s, { upkeep: 0.5 });
-    expect(cause(s, p, 'upkeep')).toMatchObject({ detail: 'Uptime 65%', fix: 'staff', urgent: false });
+    expect(cause(s, p, 'upkeep')).toMatchObject({ label: 'Maintenance', detail: 'Uptime 65%', fix: 'staff', urgent: false });
 
     ({ s, p } = company());
     cover(s, { support: 0.6 });
@@ -211,11 +211,11 @@ describe('productCauses', () => {
     expect(cause(s, p, 'bugs')).toMatchObject({ detail: 'Health 40', fix: 'patch', helpers: [], urgent: false });
     expect(keys(s, p)).not.toContain('upkeep');
     cover(s, { upkeep: 0.6 });
-    expect(cause(s, p, 'upkeep')).toMatchObject({ detail: 'Upkeep covered 60%', fix: 'staff' });
+    expect(cause(s, p, 'upkeep')).toMatchObject({ label: 'Maintenance is thin', detail: 'Maintenance covered 60%', fix: 'staff' });
     // The patch works, and thin upkeep stays on the list, since it is what wears the patch off.
     expect(dispatch(s, { type: 'mailPatch', productId: p.id }).ok).toBe(true);
     expect(keys(s, p)).not.toContain('bugs');
-    expect(cause(s, p, 'upkeep')).toMatchObject({ detail: 'Upkeep covered 60%', fix: 'staff' });
+    expect(cause(s, p, 'upkeep')).toMatchObject({ label: 'Maintenance is thin', detail: 'Maintenance covered 60%', fix: 'staff' });
     // No cash still points at the patch; nobody to mail it to means there is nothing to do.
     Object.assign(p, { health: 40 });
     s.cash = 0;

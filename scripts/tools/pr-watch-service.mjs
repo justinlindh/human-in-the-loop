@@ -221,12 +221,14 @@ export function prEvents(pr, { repo = null, required, trusted, lane, assign, ver
   return out;
 }
 
-// The reviewer's last verdict review, as { kind, sha, login, url }, or null.
+// The reviewer's last verdict review, as { sha, login, url, reviewer }; null when there is none, undefined
+// when GitHub cannot say. `reviewer` is the teammate its `Reviewer:` line names, when it has one.
 function lastVerdict(repo, n) {
   const r = spawnSync('gh', ['api', `repos/${repo ?? '{owner}/{repo}'}/pulls/${n}/reviews?per_page=100`, '--jq',
-    '[.[] | select((.body // "") | test("^\\\\*\\\\*Verdict: (pass|changes requested)\\\\*\\\\*"))] | last // empty | "\\(.commit_id) \\(.user.login) \\(.html_url)"'], { encoding: 'utf8', cwd: REPO });
-  const [sha, login, url] = r.status === 0 ? r.stdout.trim().split(' ') : [];
-  return login ? { sha, login, url } : null;
+    '[.[] | select((.body // "") | test("^\\\\*\\\\*Verdict: (pass|changes requested)\\\\*\\\\*"))] | last // empty | "\\(.commit_id) \\(.user.login) \\(.html_url) \\(.body | split("\\n") | map(select(startswith("Reviewer: "))) | first // "" | ltrimstr("Reviewer: ") | rtrimstr("\\r"))"'], { encoding: 'utf8', cwd: REPO });
+  if (r.status !== 0) return undefined;
+  const [sha, login, url, reviewer] = r.stdout.trim().split(' ');
+  return login ? { sha, login, url, reviewer } : null;
 }
 
 // The open PRs' bodies, drafts and branches, or null when gh cannot say.
@@ -308,13 +310,26 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
   for (const repo of [null, SITE]) {
     const snap = await ensureFresh(repo ? { file: siteSnapshotFile(), maxAgeMs, force, fetchPrs: () => ghList(repo) } : { maxAgeMs, force });
     if (!snap) { log(`${repo ?? 'this repository'} skipped: no PR snapshot and GitHub could not be read`); continue; }
-    repos.push({ repo, snap, prs: snap.prs.filter((p) => (p.baseRefName ?? 'main') === 'main') });
+    repos.push({ repo, snap, required: requiredChecks(repo), prs: snap.prs.filter((p) => (p.baseRefName ?? 'main') === 'main') });
   }
-  // A review is open from the push that asks for it until its verdict; a PR sent back to its author,
-  // a draft and one waiting on the owner are not.
-  const unjudged = repos.flatMap(({ repo, prs }) => prs
+  // A review is open from the push that asks for it until its verdict; a draft and a PR waiting on the
+  // owner are not, nor one sent back to its author by a verdict, a failed check or a conflict (a
+  // Dependabot PR has no author, so its stays with the reviewer).
+  const waiting = repos.flatMap(({ repo, prs, required }) => prs
     .filter((p) => !p.isDraft && !(p.labels ?? []).some((l) => l.name === 'awaiting-user') && ['none', 'pending'].includes(checkState(p, 'review')))
-    .map((p) => ({ repo, id: prId(repo, p.number), n: p.number, head: p.headRefOid })));
+    .map((p) => ({ repo, id: prId(repo, p.number), n: p.number, head: p.headRefOid,
+      sentBack: !p.headRefName.startsWith('dependabot/') && (p.mergeable === 'CONFLICTING' || failingChecks(p, required).length > 0) })));
+  // Whoever gave the last verdict has the next head, however the review reached them. Looked up once
+  // for each new head.
+  state.looked ??= {};
+  for (const p of rs.length ? waiting : []) {
+    if (state.looked[p.id] === p.head) continue;
+    const v = lastVerdict(p.repo, p.n);
+    if (v === undefined) continue;
+    state.looked[p.id] = p.head;
+    if (rs.includes(v?.reviewer)) state.assigned[p.id] = v.reviewer;
+  }
+  const unjudged = waiting.filter((p) => !p.sentBack);
   const load = (r) => unjudged.filter((p) => state.assigned[p.id] === r && !heldByVerdict(p.repo, p.n, p.head)).length;
   // The reviewer with the fewest open reviews; a tie goes round in turn.
   const assign = (id) => {
@@ -335,8 +350,7 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
     return !was || (!was.seeded && was.to === 'team-lead' && to !== 'team-lead');
   };
   const events = [];
-  for (const { repo, snap, prs } of repos) {
-    const required = requiredChecks(repo);
+  for (const { repo, snap, prs, required } of repos) {
     // A PR's lane is fixed once found, so a later branch switch in a worktree can't move it. team-lead
     // may only be standing in for a lane not yet on the team, and the branch prefix's own lane for one
     // that shares it, so those two are worked out again each pass.
@@ -364,6 +378,7 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
       if (!c || c.state === 'OPEN') continue;
       delete state.open[id];
       delete state.assigned[id];
+      delete state.looked[id];
       if (!info.lane) continue;
       const to = laneFor(info.branch, info.lane);
       const it = repo ? `Site PR ${repo}#${n} (${info.branch})` : `PR #${n} (${info.branch})`;

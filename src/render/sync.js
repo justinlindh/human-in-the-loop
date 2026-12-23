@@ -25,7 +25,7 @@ import { createAiInterview, AI_INTERVIEW } from './ai-interview.js';
 import { createOfficeGrowth, promotionWeek } from './growth-office.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { holdSeconds } from './reading.js';
-import { quietCaption } from './quiet-captions.js';
+import { nextQuietCaption, quietCaption } from './quiet-captions.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
 import { lookYaw } from './turn.js';
 import { pathLength } from './layout.js';
@@ -116,8 +116,8 @@ const EXIT_NEAR_M = 0.5;       // how much further than its exit side from an it
 const LIE_ANIMS = new Set(['nap', 'lie', 'sprawl']);
 const RUN = 2.8;
 const SEATED_ANIM = { ok: 'typing', coasting: 'slumped', burnout: 'burnout' };
-const TIRED_STAMINA = 25;           // below this a person shows the exhaustion warning signs
-const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && Number.isFinite(s.stamina) && s.stamina < TIRED_STAMINA;
+const TIRED_ENERGY = 40;            // below this (Energy is 100 - strain) a person shows the exhaustion warning signs
+const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && 100 - (s.strain ?? 0) < TIRED_ENERGY;
 const STAT_TONES = new Set(['features', 'polish', 'reliability', 'novelty']);
 const QUIET_R = 4;          // metres round a spotlight moment where only its own lines are spoken
 const LEAVE_GAP_S = 0.2, LEAVE_MAX_S = 2.5;   // between one person leaving a standup and the next, and for all of them
@@ -412,6 +412,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Whose place is whose: kept for as long as they are on a hard problem, so someone coming or going
   // never sends the others across each other to new ones. Null when every place is taken.
   const boardHolders = new Map();
+  const quietTurns = new Map();     // which wording a quiet event says next (quiet-captions.js)
   function boardPlace(id, w) {
     const places = boardPlaces(w);
     if (!boardHolders.has(id)) {
@@ -726,7 +727,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const r of [...recs.values(), ...leavers]) disposeRec(r);
     recs.clear();
     leavers.length = 0;
-    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders]) kept.clear();
+    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders, quietTurns]) kept.clear();
     growthCast = []; partyCast = []; partyBanner = false; lastParty = -1e9; companyUntil = 0;
     outageSeen = false; hub = null; misreadUntil = -Infinity;
     if (growthGlow) growthGlow.visible = false;
@@ -929,8 +930,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         // Resolved with no card: its stage goes up for a beat and its moment plays as if answered.
         case 'quietEvent': {
           getProps()?.quiet?.(e); moments.decided({ ...e, quiet: true });
-          const line = quietCaption(e), at = line && getProps()?.current().findLast((p) => p.prop === e.stage?.prop)?.obj;
-          if (at) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_OVER_M, { over: true });
+          const at = quietCaption(e) && getProps()?.current().findLast((p) => p.prop === e.stage?.prop)?.obj, line = at && nextQuietCaption(e, quietTurns);
+          if (line) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_OVER_M, { over: true });
           break;
         }
         case 'chatPromptResolved': {
@@ -1017,7 +1018,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const r = recs.get(id);
     if (!r || r.hidden || !rig?.camera) return;
     const s = r.staff;
-    const name = s.mood === 'burnout' || (s.strain ?? 0) >= 60 || (s.stamina ?? 100) < 25 ? 'sad'
+    const name = s.mood === 'burnout' || isTired(s) ? 'sad'
       : (s.meaning ?? 100) < 35 || s.mood === 'coasting' ? 'sideeye' : 'delighted';
     // A bark already under way sets the face from its own emotion.
     if (!voices.has(r)) r.char.express(name, { hold: FACE_HOLD.click });
@@ -2433,6 +2434,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   function updateLeds(dt) {
+    blinkLeds(dt);
+    office.drawLeds();
+  }
+
+  function blinkLeds(dt) {
     ledClock += dt;
     ledTime += dt;
     if (ledClock < 0.125) return;
@@ -2891,6 +2897,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         r.char.faceOnly(dt);
       }
       announceFaces();
+      // Furniture can be moved and sold while paused, and its lights go with it.
+      office.drawLeds();
       return;
     }
     startGrowth();

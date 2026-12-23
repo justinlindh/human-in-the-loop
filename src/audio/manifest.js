@@ -419,11 +419,11 @@ export const GROUP_CUES = {
   era: { duck: 'cheer', groupGain: 0.6, maxVoices: 3, lowMaxVoices: 1, stagger: [0.2, 0.5], gainSpreadDb: [-3, 0], crowdBed: 0, emotions: ['questioning', 'excited'] },
 };
 
-// Crunch: the share of present staff running low on stamina while on a project.
+// Crunch: the share of present staff under 40 Energy (100 - strain) while on a project.
 export function crunch(s) {
   const here = (s?.staff ?? []).filter((p) => p.mood !== 'away' && !p.remote);
   if (!here.length) return 0;
-  return here.filter((p) => (p.stamina ?? 100) < 30 && p.assignment?.type === 'project').length / here.length;
+  return here.filter((p) => (p.strain ?? 0) > 60 &&p.assignment?.type === 'project').length / here.length;
 }
 
 // Cash below zero: the same music with its top and bottom cut away. In the last losing weeks a

@@ -44,7 +44,7 @@ export function voiceBank(person) {
 
 // A person's emotion for a poke or an ambient bark, from their state.
 export function moodEmotion(p, rng) {
-  if (p.mood === 'burnout' || (p.strain ?? 0) >= 60 || (p.stamina ?? 100) < 25) return rng() < 0.5 ? 'tired' : 'sighing';
+  if (p.mood === 'burnout' || (p.strain ?? 0) >= 60) return rng() < 0.5 ? 'tired' : 'sighing';
   if ((p.meaning ?? 100) < 35 || p.mood === 'coasting') return 'annoyed';
   return rng() < 0.6 ? 'happy' : 'questioning';
 }

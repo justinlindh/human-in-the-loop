@@ -38,14 +38,22 @@ describe('wait-quiet.sh', () => {
     expect(r.stderr).toMatch(/4 of 4 cores busy, waiting for under 3\nwait-quiet: still 4 of 4 cores busy after \ds; going ahead\nwait-quiet: waited \ds/);
   });
 
-  it('has no cap with --timing, and keeps saying that it waits', () => {
+  it('runs nothing under --timing when the machine stays busy to the cap', () => {
     const m = machine('timing', 400, 0);
-    const r = spawnSync('timeout', ['6', 'bash', SCRIPT, '--timing', '--max', '1', '--', 'echo', 'ran'], {
-      encoding: 'utf8', env: { ...process.env, HITL_WAIT_STAT: m.file, HITL_WAIT_SAMPLE: '0.5', HITL_WAIT_POLL: '0.2', HITL_WAIT_SAY: '1', HITL_WAIT_BUSY: '' },
-    });
+    const r = run(m.file, ['--timing', '--max', '5', '--', 'echo', 'ran'], { HITL_WAIT_SAY: '1' });
     m.stop();
-    expect([r.status, r.stdout]).toEqual([124, '']);
-    expect(r.stderr).toMatch(/still waiting after \ds \(4 of 4 cores busy\)/);
+    expect([r.status, r.stdout]).toEqual([75, '']);
+    expect(r.stderr).toMatch(/still waiting after \ds \(4 of 4 cores busy\)[\s\S]*so the timing run did not start/);
+  });
+
+  it('holds the timing lock only while a --timing command runs', () => {
+    const m = machine('locked', 100, 300);
+    const locks = join(tmp, 'locks');
+    const probe = ['--', 'bash', '-c', 'flock -n "$1" true && echo free || echo held', '-', join(locks, 'timing.lock')];
+    const timed = run(m.file, ['--timing', ...probe], { HITL_LOCK_DIR: locks });
+    const after = spawnSync('flock', ['-n', join(locks, 'timing.lock'), 'true']);
+    m.stop();
+    expect([timed.stdout, after.status]).toEqual(['held\n', 0]);
   });
 
   it('runs when the machine cannot be measured, and refuses bad usage', () => {

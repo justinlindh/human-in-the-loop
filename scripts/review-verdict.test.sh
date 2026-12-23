@@ -86,5 +86,17 @@ verdict pass
 echo 'not json' >"$tmp/reviews"
 verdict pass
 [ $rc -eq 2 ] && [ ! -s "$tmp/posted" ] || fail "unreadable reviews refuse the pass (rc $rc: $out)"
+
+# The verdict names the reviewer who gave it, and nobody else.
+echo '[]' >"$tmp/reviews"
+cat >"$tmp/bin/gh.keep" <<'SH'
+[ "$1 $2" != "pr review" ] || cat "${@: -1}" >"$T/body-posted"
+SH
+sed -i "2r $tmp/bin/gh.keep" "$tmp/bin/gh"
+HITL_REVIEWER=reviewer2 verdict changes
+grep -q '^Reviewer: reviewer2$' "$tmp/body-posted" || fail "a reviewer's verdict names them (rc $rc: $out)"
+HITL_REVIEWER=integrator verdict changes
+! grep -q '^Reviewer:' "$tmp/body-posted" || fail "another lane's verdict names nobody"
+
 [ $fails -eq 0 ] && echo "review-verdict: all cases pass" || echo "review-verdict: $fails failing"
 [ $fails -eq 0 ]
