@@ -221,21 +221,23 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
     return true;
   }
 
-  // Takes a standing model apart (parts.js): meshes and boxes by part name, the meshes right under root. Parts that end up where near(x, z) is false go the way of any other piece after a
-  // while. Then rested(places) hears where the others lie, and nothing is moved any more. Null where
+  // Takes a standing model apart (parts.js): meshes and boxes by part name, the meshes right under root.
+  // Parts that end up where near(x, z) is false go the way of any other piece after a while, though not
+  // while busy(). Then rested(places) hears where the others lie, and nothing is moved any more. A switch
+  // to Low can bring that on at any time: places is null when it catches parts still moving. Null where
   // things are not thrown about.
-  function takeApart({ root, spec, boxes, meshes: shown, near = () => true, rested = null }) {
+  function takeApart({ root, spec, boxes, meshes: shown, near = () => true, busy = () => false, rested = null }) {
     if (!ready()) return null;
     const parts = createParts({ root, spec, boxes, world, rnd });
-    wholes.push({ parts, root, shown, near, rested, age: 0 });
+    wholes.push({ parts, root, shown, near, busy, rested, age: 0 });
     return parts;
   }
   const _c = new THREE.Vector3();
   const topOf = (o) => { while (o.parent) o = o.parent; return o; };
   const stays = (w, p) => { w.parts.where(p, _c); return p.state === 'on' || w.near(_c.x, _c.z); };
   function finish(w) {
-    const places = {};
-    for (const p of w.parts.parts.values()) if (stays(w, p)) places[p.name] = p.matrix.clone();
+    const places = w.parts.update() ? null : {};
+    if (places) for (const p of w.parts.parts.values()) if (stays(w, p)) places[p.name] = p.matrix.clone();
     w.parts.dispose();
     wholes.splice(wholes.indexOf(w), 1);
     // The model, or what it became part of, may have gone from the office meanwhile.
@@ -243,7 +245,7 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
   }
   function movePieces(w, dt) {
     if (topOf(w.root) !== topOf(parent)) { finish(w); return; }
-    w.age += dt;
+    w.age = w.busy() ? Math.min(w.age + dt, LIE_S) : w.age + dt;
     const size = Math.min(1, Math.max(0.001, 1 - (w.age - LIE_S) / FADE_S)), moving = w.parts.update(dt);
     if (!moving && w.still && size === 1) return;
     w.still = !moving;

@@ -97,12 +97,14 @@ export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
     });
   }
 
+  let gone = false;
   // A blow: where it lands, which way it goes (a unit vector) and how hard. `off` and `hang` name parts
   // that come off, or are left hanging, whatever the damage. `hooks` says where one that is left hanging
   // catches, if not where it sat: part name -> two points of the model, for the two ends of its top edge.
   // Returns what it loosened, as { name, state } with state 'hung' or 'loose'.
   // `lens` is where a camera close by stands, [x, y, z] in the world: what heads for it goes past instead.
   function hit(at, dir, power = 1, { off = [], hang: hung = [], hooks = {}, lens = null } = {}) {
+    if (gone) return [];
     const local = at.clone().applyMatrix4(toModel), out = [];
     const open = new Set([...parts.values()].filter((p) => p.state !== 'on').map((p) => p.name));
     const sure = new Set([...off, ...hung]);
@@ -171,8 +173,9 @@ export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
   // The middle of a part where it is now, in the world.
   const where = (p, out = new THREE.Vector3()) => p.box.getCenter(out).applyMatrix4(p.matrix).applyMatrix4(toWorld);
 
-  // Leaves every part where it lies, and the physics without them.
+  // Leaves every part where it lies, and the physics without them: no blow does anything after this.
   function dispose() {
+    gone = true;
     for (const p of parts.values()) if (p.body) { world.remove(p.body); p.body = null; }
     world.removeSolid(shell);
   }

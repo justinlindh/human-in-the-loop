@@ -8,7 +8,7 @@ import { SET_LOOK } from './look.js';
 import { wardrobeEra } from './wardrobe.js';
 import { askSwoop } from './swoop.js';
 import { printerLeft, printerPieces, visitorChairModel, QUIET_JAM_S } from './props.js';
-import { strikePrinter } from './printer.js';
+import { createPrinterSmash } from './printer-smash.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { between, draw } from './rand.js';
 import { createY2kMoment } from './y2k.js';
@@ -1804,7 +1804,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       }
       // Both carriers turn to watch it get what it deserves.
       [a, b].forEach((r) => { r.yaw = angleTo(r, c); });
-      if (k >= 1 && pm.t >= WATCH_S && t >= CUE.wind) { pm.phase = 'smash'; pm.t = 0; readyToSmash(pm); if (bat) Object.assign(bat.temp.stage, { beat: 'smash', target: pm.pieces.meshes.shell }); }
+      if (k >= 1 && pm.t >= WATCH_S && t >= CUE.wind) { pm.phase = 'smash'; pm.t = 0; pm.smash = createPrinterSmash({ loose, obj: pm.obj, pieces: pm.pieces, wreck: pm.wreck, leave: printerLeft }); if (bat) Object.assign(bat.temp.stage, { beat: 'smash', target: pm.pieces.meshes.shell }); }
       return;
     }
     if (pm.phase === 'smash') {
@@ -1816,14 +1816,15 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         pm.hit++;
         const c = pm.end, last = pm.hit === CUE.hits.length;
         wallDust(c.x, c.y + 0.25, c.z);
-        if (pm.apart) strikePrinter(pm.apart, pm.obj, pm.hit - 1, bat ? bat.pos : a.pos, pm.lens);
+        pm.smash.strike(pm.hit - 1, bat ? bat.pos : a.pos, pm.lens);
         loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'casing', 'key', 'trim', 'sheet', 'casing', 'shard', 'trim'], n: last ? 8 : 4, power: 2.2, up: 3.5, lens: pm.lens });
         [a, b].forEach((r) => setAnim(r, 'celebrate', true));
         if (last) {
           // The last blow: what is left is the wreck.
           pm.smashed = true;
           pm.wreck.visible = true;
-          keepPieces(pm);
+          holdBat(pm);
+          pm.smash.keep();
           wallDust(c.x + 0.2, c.y + 0.15, c.z - 0.2);
         }
       }
@@ -1836,32 +1837,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       return;
     }
   }
-  // The printer stands where it will be smashed: from here its parts can come loose (loose.js). Where
-  // nothing is thrown about it stays whole until the last blow leaves the wreck.
-  function readyToSmash(pm) {
-    const { meshes, boxes, spec } = pm.pieces, box = new THREE.Box3().setFromObject(pm.wreck);
-    pm.apart = loose?.takeApart({
-      root: pm.obj, meshes, boxes, spec,
-      // What lies further off than the wreck reaches would be walked through, so it does not stay.
-      near: (x, z) => x > box.min.x && x < box.max.x && z > box.min.z && z < box.max.z,
-      rested: (places) => {
-        const left = printerLeft(places);
-        pm.obj.parent.add(left);
-        left.position.copy(pm.obj.position); left.quaternion.copy(pm.obj.quaternion); left.scale.copy(pm.obj.scale);
-        pm.obj.removeFromParent();
-      },
-    }) ?? null;
-  }
-  // The pieces become part of the wreck, in place of the ones it was built with, and go when it goes.
-  function keepPieces(pm) {
-    const item = pm.wreck.children[0];
-    // The bat on the floor is the one still in hand, until it is let go.
-    if (item?.userData.bat && pm.bat) item.userData.bat.visible = false;
-    if (!pm.apart || !item?.userData.remains) { pm.obj.visible = false; return; }
-    item.userData.remains.visible = false;
-    item.attach(pm.obj);
-    pm.kept = true;
-  }
+  // The bat on the floor is the one still in hand, until it is let go.
+  function holdBat(pm) { const bat = pm.wreck.children[0]?.userData.bat; if (bat && pm.bat) bat.visible = false; }
   function dropBat(pm) { const bat = pm.wreck.children[0]?.userData.bat; if (bat) bat.visible = true; }
   // The printer is down: where carrier i is t seconds later, stepping round it to watch.
   function stepBack(pm, i, t) {
@@ -1983,7 +1960,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     printer = null;
     pm.wreck.visible = true;
     dropBat(pm);
-    if (!pm.kept) pm.obj.removeFromParent();
+    if (pm.smash) pm.smash.end(); else pm.obj.removeFromParent();
     pm.bat?.traverse((o) => o.geometry?.dispose());
     for (const r of pm.people) {
       if (r.temp?.moment !== 'printer') continue;
