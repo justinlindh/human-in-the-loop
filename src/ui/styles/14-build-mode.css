@@ -6,7 +6,7 @@
   background: var(--cream); border: 0.22em solid var(--ink); border-radius: 1em; box-shadow: 0 0.3em 0 var(--ink), var(--soft);
   animation: hitl-modal-in 260ms cubic-bezier(.2,1.4,.4,1) both; z-index: 12;
 }
-.hitl .buildbar .iico { flex: none; width: 2.6em; height: 2.6em; display: grid; place-items: center; background: var(--cream-2); border: 0.13em solid var(--ink); border-radius: 0.7em; }
+.hitl .buildbar .iico { flex: none; display: grid; place-items: center; }
 .hitl .buildbar .binfo { min-width: 0; display: flex; flex-direction: column; gap: 0.2em; }
 .hitl .buildbar .binfo .row { gap: 0.4em; align-items: center; }
 .hitl .buildbar .bname { font-size: 1.1em; white-space: nowrap; }
