@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
-import { createGrowthCard, seniorGain } from './growthCard.js';
+import { createGrowthCard, promotedLine, seniorGain } from './growthCard.js';
 import { createStopWatch } from './stopWatch.js';
 import { createGrowth, growthToastCarded } from './growth.js';
 
@@ -29,6 +29,11 @@ it('tells a promotion with its pay, and the next one as a line more', () => {
   expect(layer.querySelectorAll('.grc')).toHaveLength(1);
   expect(layer.querySelectorAll('.grc-person')).toHaveLength(2);
   expect(layer.textContent).toContain('Sam Ito is a senior designer now.');
+});
+
+it('names the job, so a support person is not "a senior support"', () => {
+  expect(promotedLine('Aisha', 'support')).toBe('Aisha is a senior support specialist now.');
+  expect(promotedLine('Lee', 'sales')).toBe('Lee is a senior account executive now.');
 });
 
 it('lights the numbers and then the path, one beat at a time', () => {

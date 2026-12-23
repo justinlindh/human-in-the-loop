@@ -4,7 +4,7 @@
 // and wears its styles: a full card stands to the right of the person, a small one beside them.
 import { placeBeside } from './cardSpot.js';
 import { h, fmtMoney, toggleClass } from './dom.js';
-import { roleName } from './content.js';
+import { ROLES } from './content.js';
 import { PATHS } from '../data/paths.js';
 import { B } from '../sim/balance.js';
 
@@ -13,7 +13,9 @@ const MAX_MS = 25000;   // a scene whose close never arrives still takes its car
 
 export const payLine = (salary) => (salary && salary.from !== salary.to ? `Pay ${fmtMoney(salary.from)} \u203a ${fmtMoney(salary.to)} a week` : null);
 export const seniorGain = () => Math.round((B.seniorityOutput.senior / B.seniorityOutput.mid - 1) * 100);
-export const promotedLine = (name, role) => `${name} is a senior ${roleName(role).toLowerCase()} now.`;
+// The job title reads as a noun in a sentence, where a role's name ("Support", "Sales") does not.
+const jobTitle = (role) => (ROLES[role]?.title ?? role).toLowerCase();
+export const promotedLine = (name, role) => `${name} is a senior ${jobTitle(role)} now.`;
 
 // What their path does, for a legend: a quarter stronger, whether they have picked it yet or not.
 export function legendLine(pathId) {
@@ -56,7 +58,7 @@ export function createGrowthCard(layer, { getState, getRenderer = () => null, wi
     const pay = lead.salary && lead.salary.from !== lead.salary.to ? row('Pay a week', `${fmtMoney(lead.salary.from)} \u203a ${fmtMoney(lead.salary.to)}`) : null;
     const rows = [row('Work done as a senior', `+${seniorGain()}%`), pay].filter(Boolean);
     const path = PATHS[lead.pathId];
-    return { title: name, note: path && p ? `${path.name}, ${roleName(p.role).toLowerCase()}` : 'Career path', rows, body: rows, means: line(pathLine(lead.pathId), '.trc-means') };
+    return { title: name, note: path && p ? `${path.name}, ${jobTitle(p.role)}` : 'Career path', rows, body: rows, means: line(pathLine(lead.pathId), '.trc-means') };
   }
 
   function open(d) {
