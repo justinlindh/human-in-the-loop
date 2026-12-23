@@ -56,6 +56,18 @@ describe('training gives nothing until it lands', () => {
     for (const { key, to } of e.stats) expect(to).toBe(p.skills[key] ?? p[key]);
   });
 
+  it('a workshop says they stay at their desk, and the other two say where they are off to', () => {
+    const said = (program) => {
+      const s = rich();
+      const p = person(s, 'engineer', { name: 'Ines Kovac' });
+      const { text, short } = go(s, p, program).events.find((e) => e.type === 'toast');
+      return [text, short];
+    };
+    expect(said('workshop')).toEqual(['Ines Kovac is doing a workshop at their desk this week.', 'Workshop at their desk']);
+    expect(said('conference')).toEqual(['Ines Kovac is off to a conference.', 'Off to a conference']);
+    expect(said('course')).toEqual(['Ines Kovac is off to a course.', 'Off to a course']);
+  });
+
   it('someone who leaves first brings nothing back, and the cost is gone', () => {
     const s = rich();
     const p = person(s);
