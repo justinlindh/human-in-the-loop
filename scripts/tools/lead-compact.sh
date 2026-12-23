@@ -92,7 +92,11 @@ stop_if_held
 if spinner; then cond 1 "pane $pane shows a spinner" "the pane shows the lead working"; else cond 0 "pane $pane shows no spinner" ""; fi
 stop_if_held
 if typed="$(box)"; then
-  [ -z "${typed//[[:space:]]/}" ]; cond $? "input line $([ -z "${typed//[[:space:]]/}" ] && echo empty || echo 'has text')" "the input line has text"
+  case "${typed//[[:space:]]/}" in
+    '') cond 0 "input line empty" "" ;;
+    /compact) cond 0 "input line holds an unsent /compact" "" ;;
+    *) cond 1 "input line has text" "the input line has text" ;;
+  esac
 else
   cond 1 "no input line on screen" "no input line on the lead's screen"
 fi
@@ -102,21 +106,29 @@ if [ -n "$check" ]; then
   printf 'held: %s\n' "${held[@]}"; exit 3
 fi
 
-# Types /compact into the empty input line and presses Enter only if the line then holds exactly that
-# and nothing has happened meanwhile. Someone else's text is never removed: ours is taken back only when
-# the line ends with it, compared without whitespace since a narrow pane wraps it.
+# Types /compact into the empty input line, or finds it there unsent by an earlier run, and presses
+# Enter only if the line holds exactly that and nothing has happened meanwhile. It is taken back only
+# from a line that holds nothing else, so nothing anyone else typed is removed; lines are compared
+# without whitespace, since a narrow pane wraps them.
 send() {
-  local text=/compact got='' size i
-  got="$(box)" && [ -z "${got//[[:space:]]/}" ] || return 1
+  local text=/compact got size
+  got="$(box)" || return 1
+  got="${got//[[:space:]]/}"
   size="$(stat -c %s "$transcript")"
-  tmux send-keys -t "$pane" -l "$text"; sleep "${PANE_GAP:-1}"
+  if [ -z "$got" ]; then tmux send-keys -t "$pane" -l "$text"; sleep "${PANE_GAP:-1}"
+  elif [ "$got" != "$text" ]; then return 1
+  fi
+  local i
   got=''
   for i in 1 2 3; do got="$(box)" && break; sleep "${PANE_GAP:-1}"; done
   got="${got//[[:space:]]/}"
   if [ "$got" = "$text" ] && [ "$(stat -c %s "$transcript")" = "$size" ] && [ "$(unread)" = 0 ] && ! spinner; then
     tmux send-keys -t "$pane" Enter; return 0
   fi
-  if [[ "$got" == *"$text" ]]; then for ((i = 0; i < ${#text}; i++)); do tmux send-keys -t "$pane" BSpace; done; fi
+  # Read once more, with no settling time after it, so the keys follow the look as closely as they can.
+  if [ "$got" = "$text" ] && got="$(PANE_GAP=0 box)" && [ "${got//[[:space:]]/}" = "$text" ]; then
+    tmux send-keys -t "$pane" -N "${#text}" BSpace
+  fi
   return 1
 }
 boundaries() { grep -c '"subtype":"compact_boundary"' "$transcript"; }
