@@ -617,6 +617,7 @@ const CHECKS = {
     await bar('outage');
     await reach('menu', '.nx-item', 4);
     await reach('keys', '.nx-keys .nx-btn', 3);
+    await reach('advisors', '.nx-keys .advbtn');
     await reach('needs list', '.nx-needhead');
     await reach('outage card', '.inccard .incfoot button');
     await reach('menu after the card', '.nx-item', 4);
