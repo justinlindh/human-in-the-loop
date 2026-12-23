@@ -9,14 +9,13 @@ import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, LEAVE_WEEKS } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, LEAVE_WEEKS } from './model.js';
 import { createQuestion } from './question.js';
 import { createChatChrome } from './chatChrome.js';
 import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
 import { createMeter } from './beads.js';
 import { icon } from '../icons.js';
-import { MENU } from '../menu.js';
 import { BOT_ICON } from '../chat.js';
 import { mailOn, unreadCount } from '../mail.js';
 
@@ -33,23 +32,14 @@ const MENUS = [
   { id: 'models', name: 'AI', pic: 'menu-ai' },
 ];
 // Which menu a row of "things need you" is counted on.
-const menuOf = (row) => ({ ops: 'build', build: 'build', staff: 'staff', office: 'office', models: 'models' }[row.go?.[0]] ?? 'reports');
+const menuOf = (row) => { const m = menuFor(row.go?.[0]); return MENUS.some((x) => x.id === m) ? m : 'reports'; };
 
-// The menus reached through the last button at the top right.
-const MORE = ['policies', 'ops', 'automation'];
 // Rows of the needs list before "and N more".
 const SHOWN = 4;
 // At most this many marks in the office carry words.
 const WORDS = 3;
 // How long an office party is left to itself.
 const PARTY_MS = 12000;
-
-// Which of the extra menus this company has unlocked.
-function unlockedMenus(s) {
-  const u = s.unlocks;
-  if (!u) return new Set(MORE);
-  return new Set(MORE.filter((id) => (id === 'policies' ? Object.keys(u).some((k) => k.startsWith('policy.') || k === 'standups') : u[id] != null)));
-}
 
 export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose }) {
   const root = h('div.nx');
@@ -93,7 +83,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => open('mail') }, icon('mail', { size: 22 }), mailCount);
   const time = h('div.nx-time', null,
     h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, mail,
-      h('button.nx-btn', { type: 'button', 'aria-label': 'Menu and settings', text: '☰', onclick: () => { more.hidden = !more.hidden; } })),
+      h('button.nx-btn', { type: 'button', 'aria-label': 'Settings', text: '☰', onclick: () => ui.openSettings() })),
     stopped);
 
   // ---- things that need you
@@ -101,12 +91,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const later = new Map();
   let allRows = false;
   let unfolded = false;
-  // Menus with no button of their own on the bar, and the settings.
-  const more = h('div.nx-frame.nx-moremenu', { hidden: true });
-  const pick = (run) => () => { more.hidden = true; run(); };
-  const extras = MENU.filter((m) => MORE.includes(m.id)).map((m) => [m.id, h('button.nx-btn', { type: 'button', text: m.label, onclick: pick(() => open(m.id)) })]);
-  more.append(...extras.map(([, b]) => b), h('button.nx-btn', { type: 'button', text: 'Settings', onclick: pick(() => ui.openSettings()) }));
-  time.append(more);
   const needs = h('div.nx-frame.nx-needs', { 'data-occludes': '' });
   let needsSig = '';
 
@@ -247,11 +231,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const clear = head ? needs.offsetTop + head.offsetHeight + 8 : bare;
       if (size === 'phone' && clear !== phoneClear) { phoneClear = clear; layer.style.setProperty('--nx-clear', `${clear}px`); }
     }
-    if (!more.hidden) {
-      // Locked menus are left out, as on today's bar.
-      const open = unlockedMenus(s);
-      for (const [id, b] of extras) b.hidden = !open.has(id);
-    }
+    // A menu holding a panel the player hasn't opened yet carries a dot.
+    const fresh = [...(ui.newMenus ?? [])].map(menuFor);
+    for (const m of MENUS) toggleClass(items[m.id], 'nx-new', fresh.includes(m.id));
     if (layer.classList.contains('nx-chat') && (chatClosed() || (chatFor && !openPrompts(s).length))) {
       chatFor = false;
       layer.classList.remove('nx-chat');
@@ -367,8 +349,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   return {
     update,
     closeDrawer,
-    // Escape closes what is open on top.
-    closeTop() { if (more.hidden) return false; more.hidden = true; return true; },
     // A question the game has just put forward. Today's chat opens itself for it while it is still open, so
     // this only lets the chat be seen.
     presented() {
