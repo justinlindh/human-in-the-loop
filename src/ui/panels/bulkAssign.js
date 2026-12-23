@@ -20,9 +20,9 @@ export function staffUpMatches(pool, { from, roles, seniority }) {
   return pool.filter((p) => (!from.size || from.has(p.assignment.type)) && (!roles.size || roles.has(p.role)) && (!seniority.size || seniority.has(p.seniority)));
 }
 
-export const NO_MAINTENANCE_NOTE = 'This leaves no engineer on maintenance, and maintenance pays down tech debt.';
+export const NO_MAINTENANCE_NOTE = 'This leaves no engineer on maintenance, and maintenance cleans up messy code.';
 
-// Engineers on maintenance pay down tech debt. True when moving the picked ids would leave none.
+// Engineers on maintenance clean up messy code. True when moving the picked ids would leave none.
 export function leavesNoMaintenance(s, picked) {
   const maint = s.staff.filter((p) => p.role === 'engineer' && isAvailable(p) && p.assignment?.type === 'maintenance');
   return maint.length > 0 && maint.every((p) => picked.has(p.id));

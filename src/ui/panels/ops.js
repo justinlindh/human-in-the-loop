@@ -7,6 +7,7 @@ import { liveView, meter } from '../widgets.js';
 import { icon } from '../icons.js';
 import { NOC_MODES, modeBlurb, nocPlaced, nocStatus, nocEffect } from '../nocMode.js';
 import { oversightRequired, oversightProvided } from '../../sim/automation.js';
+import { agentsHere } from '../v2content.js';
 
 // The incident log's header counts, singular at exactly one.
 export function incidentLogCounts(st) {
@@ -84,7 +85,7 @@ export function opsPanel(ctx) {
           h('div', null, h('span', { text: 'Tools and specialists' }), parts.bonus),
           h('div', null, h('span', { text: 'Audit' }), parts.audit),
           h('div', null, h('span', { text: 'Tooling' }), parts.tooling),
-          h('div.neg', null, h('span', { text: 'Tech debt' }), parts.debt)),
+          h('div.neg', null, h('span', { text: 'Messy code' }), parts.debt)),
         h('div.row.wrap', null,
           h('button.btn.blue', { onclick: () => { if (ctx.act({ type: 'buyAudit' }).ok) ctx.sfx('coin'); } }, icon('audit'), ` Buy audit ${fmtMoney(B.auditCost ?? 15000)}`),
           auditLeft),
@@ -97,13 +98,14 @@ export function opsPanel(ctx) {
           })()));
 
       // Oversight and load
-      const ovReq = h('b.num'); const ovProv = h('b.num'); const ovFill = h('i');
+      const ovWhat = h('b'); const ovReq = h('b.num');const ovProv = h('b.num'); const ovFill = h('i');
       const sup = meter({ label: 'Support', cls: '', color: '#34c38f', fmt: (v) => `${Math.round(v)}%` });
       const mnt = meter({ label: 'Maintenance', cls: '', color: '#4f8cff', fmt: (v) => `${Math.round(v)}%` });
       bind((st) => {
         const req = oversightRequired(st);
         const prov = oversightProvided(st);
-        setText(ovReq, `${Math.round(req)}h`); setText(ovProv, `${Math.round(prov)}h`);
+        setText(ovWhat, agentsHere(st) ? 'Checking the agents:' : 'Checking the work:');
+        setText(ovReq, `${Math.round(req)}`); setText(ovProv, `${Math.round(Math.min(prov, req))}`);
         setWidth(ovFill, req > 0 ? prov / req : 1);
         const short = req > 0 && prov < req;
         ovFill.style.background = short ? '#e5484d' : '#34c38f';
@@ -116,7 +118,7 @@ export function opsPanel(ctx) {
       // Before automation unlocks there is nothing to oversee, so the Oversight row and its Automation
       // button stay out of sight; the card is just Coverage (Support and Maintenance matter from day one).
       // They appear, live, when the unlock arrives.
-      const ovHead = h('div.row', null, icon('oversight'), h('b', { text: 'Oversight' }), h('span', null, ovProv, ' of ', ovReq), h('span.spacer'),
+      const ovHead = h('div.row', null, icon('oversight'), ovWhat, h('span', null, ovProv, ' of ', ovReq, ' hours covered'), h('span.spacer'),
         h('button.btn.small', { onclick: () => ctx.open('automation') }, 'Automation'));
       const ovBar = h('div.bar.thick', null, ovFill);
       const ovNote = h('div.small.muted', { text: 'Coverage: how much of the needed work is actually getting done.' });
