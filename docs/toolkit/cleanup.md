@@ -13,4 +13,4 @@ Lists this project's abandoned worktrees, merged local branches, scratch left by
 - **Caches**: while logs, reports and rebuildable entries total more than `--cache-gb`, the oldest of at least 1 MB go. Clones, state files, anything changed in the last day or open in a process, and the newest event index stay.
 
 If origin cannot be fetched or `gh` cannot list the open PRs, nothing is removed and `--apply` exits 1. A bad argument exits 2.
-The timer (`scripts/systemd/install.sh` installs it; `journalctl --user -u hitl-cleanup` shows each run) only lists.
+The weekly timer runs it with `--apply` (`scripts/systemd/install.sh` installs it; `journalctl --user -u hitl-cleanup` shows each run). The owner approved the kinds of thing listed above for that: a rule that removes more than they do needs the owner's yes first.
