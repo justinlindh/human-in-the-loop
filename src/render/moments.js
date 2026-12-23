@@ -92,6 +92,8 @@ const WAVE_APART = 0.8;     // or this near them at all
 const WAVE_WALK = 6;        // and no more than this many metres to walk there: about five seconds
 const CHEER_R = 0.32;      // room round someone who leans and hops as they cheer
 const WAVE_BAG = 0.33;  // the bag and the waving arm are this far to the camera's right
+const WAVE_BEND = 0.28;    // bending for the bag, their head comes this far forward
+const HEAD_R = 0.2;
 // What the camera should see of them there, as metres to the right and up: the body, the arm, the bag.
 const WAVE_POINTS = [
   ...[0.12, 0.35, 0.6, 0.85, 1.1].flatMap((y) => [-0.15, 0, 0.15].map((a) => [a, y])),
@@ -2070,7 +2072,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     });
   }
   // Open floor to stop and wave from (training.js), well clear of every desk, their own included, with
-  // room for a bag beside them. The nearest where the camera sees all of them, the raised arm and the
+  // room for a bag beside them and to bend down to it. The nearest where the camera sees all of them, the raised arm and the
   // bag too; in an office with no such place, the one where the least is hidden. A short walk away, not
   // only near in a straight line, unless the way out of their corner is longer than that to anywhere.
   function wavingSpot(r) {
@@ -2083,14 +2085,15 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         shortWalk: (q) => { const way = nav.path(r.pos, q, BODY_R, { soft: true }); return !!way && pathLength(r.pos, way) <= WAVE_WALK; },
         apart: (q) => apartFrom(r, q),
         chairClear: (q) => [...office.placed.values()].every((e) => !e.desk?.seat || Math.hypot(e.desk.seat.x - q.x, e.desk.seat.z - q.z) >= WAVE_CLEAR),
-        bagClear: (q) => { const b = bag(q); return !office.nav().isBlocked(b.x, b.z, 0.12); },
+        bagClear: (q) => { const b = bag(q); return !nav.isBlocked(b.x, b.z, 0.12); },
+        bendClear: (q) => !nav.isBlocked(q.x + Math.sin(yaw) * WAVE_BEND, q.z + Math.cos(yaw) * WAVE_BEND, HEAD_R),
       },
       score: (q) => (covered ? WAVE_POINTS.filter(([a, y]) => covered(q, a, y)).length / WAVE_POINTS.length : 0)
         + (personInFront(q, yaw, { wide: WAVE_WIDE, but: r, ends: true }) || personInFront(bag(q), yaw, { but: r, ends: true }) ? 0.5 : 0) + (columnInFront(q) || columnInFront(bag(q)) ? 0.5 : 0),
       minScore: 0,
     });
     const needs = ['clear', 'chairClear', 'bagClear', 'apart'];
-    return find([...needs, 'shortWalk']) ?? find(needs);
+    return find([...needs, 'bendClear', 'shortWalk']) ?? find([...needs, 'shortWalk']) ?? find(needs);
   }
   return { growthSpot, wavingSpot, inView, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
 }
