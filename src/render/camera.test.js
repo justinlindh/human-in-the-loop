@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { panDir } from './camera.js';
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createCameraRig, panDir } from './camera.js';
 
 describe('panDir', () => {
   it('pans with WASD the same way as the arrows', () => {
@@ -16,5 +17,69 @@ describe('panDir', () => {
 
   it('ignores Q, E and other keys', () => {
     expect(panDir(['q', 'e', 'x'])).toEqual([0, 0]);
+  });
+});
+
+describe('setInset', () => {
+  const canvas = { style: {}, addEventListener() {}, removeEventListener() {} };
+  const box = new THREE.Box3(new THREE.Vector3(-5, 0, -4), new THREE.Vector3(5, 3, 4));
+  const SIDES = ['left', 'right', 'top', 'bottom'];
+  let rig;
+  beforeEach(() => { vi.stubGlobal('addEventListener', () => {}); vi.stubGlobal('removeEventListener', () => {}); });
+  afterEach(() => { rig.dispose(); vi.unstubAllGlobals(); });
+  const open = (w, h) => { rig = createCameraRig(canvas); rig.setBounds(box); rig.resize(w, h); rig.update(0); };
+  // The office's edges on screen, in CSS px.
+  const onScreen = (w, h) => {
+    rig.camera.updateMatrixWorld();
+    const r = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }, v = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      v.set(i & 1 ? 5 : -5, i & 2 ? 3 : 0, i & 4 ? 4 : -4).project(rig.camera);
+      const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
+      r.left = Math.min(r.left, x); r.right = Math.max(r.right, x); r.top = Math.min(r.top, y); r.bottom = Math.max(r.bottom, y);
+    }
+    return r;
+  };
+
+  it('frames the office beside a card on a desktop, and above one on a phone', () => {
+    open(1440, 900);
+    rig.setInset({ right: 620 }, { instant: true }); rig.update(0);
+    let r = onScreen(1440, 900);
+    expect(r.right).toBeLessThanOrEqual(1440 - 620);
+    expect(r.left).toBeGreaterThanOrEqual(0);
+    open(390, 844);
+    rig.setInset({ bottom: 480 }, { instant: true }); rig.update(0);
+    // The sharp band of the picture goes with it.
+    expect(rig.focusLine).toBeGreaterThan(0.7);
+    const hud = onScreen(390, 844);
+    expect(hud.bottom).toBeLessThanOrEqual(844 - 480);
+    expect(hud.top).toBeGreaterThanOrEqual(0);
+    // Without the HUD's bands it fills the width a phone has.
+    rig.setInset({ bottom: 480 }, { instant: true, hud: false }); rig.update(0);
+    r = onScreen(390, 844);
+    expect(r.right - r.left).toBeGreaterThan((hud.right - hud.left) * 1.3);
+    expect(r.bottom).toBeLessThanOrEqual(844 - 480);
+    expect(r.left).toBeGreaterThanOrEqual(0);
+    expect(r.right).toBeLessThanOrEqual(390);
+  });
+
+  it('glides unless told to cut, and all 0 gives back the framing with no card', () => {
+    open(1440, 900);
+    const plain = onScreen(1440, 900);
+    expect(rig.focusLine).toBe(0.5);
+    rig.setInset({ right: 620 });
+    rig.update(1 / 30);
+    expect(onScreen(1440, 900).right).toBeLessThan(plain.right);
+    expect(onScreen(1440, 900).right).toBeGreaterThan(1440 - 620);
+    for (let i = 0; i < 150; i++) rig.update(1 / 30);
+    expect(onScreen(1440, 900).right).toBeLessThanOrEqual(1440 - 620 + 0.5);
+    rig.setInset({}, { instant: true }); rig.update(0);
+    for (const k of SIDES) expect(onScreen(1440, 900)[k]).toBeCloseTo(plain[k], 3);
+  });
+
+  it('keeps the strips through a resize', () => {
+    open(1440, 900);
+    rig.setInset({ right: 620 }, { instant: true });
+    rig.resize(1280, 720); rig.update(0);
+    expect(onScreen(1280, 720).right).toBeLessThanOrEqual(1280 - 620);
   });
 });

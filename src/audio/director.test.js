@@ -846,6 +846,70 @@ describe('audio director', () => {
   });
 });
 
+describe('filmed launch', () => {
+  const s = state({ era: { id: 'preinternet' }, products: [{ id: 'p1', version: 1 }] });
+  const scene = { active: true, productId: 'p1', first: true, press: 2, cheer: 2.4, seconds: 5.5 };
+  const launched = [{ type: 'launch', productId: 'p1' }];
+  const cues = (cmds) => cmds.filter((c) => c.op === 'play').map((c) => c.cue);
+  const filmed = () => {
+    const d = createDirector();
+    d.launchScene(scene, 10);
+    expect(cues(d.events(launched, s, 10))).toEqual([]);
+    return d;
+  };
+
+  it('holds the launch sounds for the press and the arms', () => {
+    const d = filmed();
+    expect(cues(d.update(s, 11.9, {}))).toEqual([]);
+    const press = d.update(s, 12, {});
+    expect(cues(press)).toEqual(['sfx.launch_press', 'stinger.launch', 'sfx.disk_seek']);
+    // The floppy waits out the sting, as it does after an unfilmed launch.
+    expect(press.filter((c) => c.op === 'play').map((c) => +(c.at - 12).toFixed(2))).toEqual([0, 0.12, 3.62]);
+    const arms = d.update(s, 12.4, {});
+    expect(cues(arms)).toContain('voice.bark');
+    expect([...press, ...arms].filter((c) => c.op === 'play').every((c) => c.tag === 'launch')).toBe(true);
+    expect(cues(d.update(s, 13, {}))).not.toContain('stinger.launch');
+  });
+
+  it('plays them through the spotlight the scene holds', () => {
+    const d = filmed();
+    expect(cues(d.update(s, 12, { spotlight: 'launch' }))).toEqual(['sfx.launch_press', 'stinger.launch', 'sfx.disk_seek']);
+    expect(cues(d.update(s, 12.4, { spotlight: 'launch' }))).toContain('voice.bark');
+  });
+
+  it('lets the tails ring when the scene runs through', () => {
+    const d = filmed();
+    d.update(s, 12.4, {});
+    expect(d.launchScene({ active: false, productId: 'p1' }, 15.5)).toEqual([]);
+  });
+
+  it('stops everything when the player skips', () => {
+    const d = filmed();
+    expect(d.launchScene({ active: false, productId: 'p1' }, 11)).toEqual([{ op: 'stop', tag: 'launch' }]);
+    expect(cues(d.update(s, 12.4, {}))).toEqual([]);
+  });
+
+  it('cheers when the arms go up, even straight after another cheer', () => {
+    const d = createDirector();
+    d.events([{ type: 'incentive', reward: 'waffle_party' }], s, 8);
+    d.launchScene(scene, 10);
+    d.events(launched, s, 10);
+    expect(cues(d.update(s, 12.4, {}))).toContain('voice.bark');
+  });
+
+  it('holds nothing back for a sting that was skipped', () => {
+    const d = filmed();
+    d.launchScene({ active: false, productId: 'p1' }, 11);
+    const [feat] = d.cue('packUnlocked', 11.5);
+    expect(feat.at).toBe(11.5);
+  });
+
+  it('leaves a launch that is not filmed as it was', () => {
+    const d = createDirector();
+    expect(cues(d.events(launched, s, 10))).toContain('stinger.launch');
+  });
+});
+
 describe('bead knocks', () => {
   const beads = (d, count, t, together = false) => d.beads({ count, together }, t);
 
