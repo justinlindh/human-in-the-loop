@@ -3155,6 +3155,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       }
       return spotlights.cut();
     },
+    askHold: () => incidents.kind === 'short' && ['run', 'work', 'stuck'].includes(incidents.phase),
     // The player's own view at once, whatever moment the camera is on.
     giveViewBack() { momentCam.giveBack(); },
     officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, spotlights, launches, setCharacterShadows,

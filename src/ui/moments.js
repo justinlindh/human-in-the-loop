@@ -23,7 +23,7 @@ const TOP_SPEED = 4;   // the fastest game speed: spotlights skip themselves
 
 export const momentCaption = (key) => DATA.MOMENT_CAPTIONS?.[key] ?? FALLBACK[key] ?? '';
 
-const FILMED = ['office_move', 'training'];
+const FILMED = ['office_move', 'training', 'outage'];
 
 export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed = () => 1, toast = () => {}, sfx = () => {} } = {}) {
   const text = h('span.mcap-text');
