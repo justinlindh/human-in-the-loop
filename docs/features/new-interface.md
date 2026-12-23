@@ -18,7 +18,7 @@
 
 ## Menus and drawer
 
-- Five picture menus, with the other panels as tabs inside them once they unlock: Marketing and Ops beside Build in Products, Policies beside Reports in Company, Automation beside Models in AI. A menu holding a tab not yet opened carries a red dot, and so does the tab. Every live product has a Promote button that opens Marketing with that product picked. The button at the top right opens Settings.
+- Five picture menus, with the other panels as tabs inside them once they unlock: Marketing and Ops beside Build in Products, Goals and Policies beside Reports in Company (Goals lists every goal with its reward and progress; a "Goal complete" notice opens it), Automation beside Models in AI. A menu holding a tab not yet opened carries a red dot, and so does the tab. Every live product has a Promote button that opens Marketing with that product picked. The button at the top right opens Settings.
 - Labels over idle people; the menus open the usual panels in one drawer on the right (a sheet from below on an upright phone), with the office still in view beside it, a press on the office closing it, and a red line on a phone or tablet while something is in danger and the drawer covers what says so.
 
 ## Work in progress

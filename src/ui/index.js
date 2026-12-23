@@ -20,7 +20,7 @@ import { createPopups, launchToastCarded } from './popups.js';
 import { splitUnlocks, pipToast, officePipText } from './unlockPips.js';
 import { bringAsk } from './askPresent.js';
 import { createSpacing } from './spacing.js';
-import { progressBar, goalsDoneText } from './goalProgress.js';
+import { goalList, goalsCount } from './panels/goals.js';
 import { createGrowth, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
@@ -60,7 +60,6 @@ import { createTrainingCard } from './trainingCard.js';
 import { createGrowthCard } from './growthCard.js';
 import { createStopWatch } from './stopWatch.js';
 import { retireOptions, ipoChecklist } from './retire.js';
-import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, letterArrived, mailOn } from './mail.js';
 import { pressesControl, letGoIn } from './switch.js';
@@ -355,20 +354,10 @@ export function createUI({ root, getState, dispatch, controls }) {
   };
 
   function goalsModal() {
+    // The new interface has them as a tab in Company.
+    if (next) { menu.open('goals'); return; }
     const s = getState();
-    const list = orderGoals(GOALS, s).filter((g) => s.goals?.[g.id]);
-    let group = null;
-    const body = h('div.goallist', null, ...list.flatMap((g) => {
-      const st = s.goals[g.id];
-      const head = g.group && g.group !== group ? h('div.ggroup', { text: (group = g.group) }) : null;
-      const reward = goalReward(g);
-      const wk = st.done && st.week != null ? calendarDate(s, st.week) : null;
-      const t = goalText(s, g);
-      return [head, h(`div.goal${st.done ? '.done' : ''}`, null, h('span.gbox'),
-        h('div', null, h('b', { text: t.name }), h('div.small.muted', { text: st.skipped ? 'Skipped by starting era' : t.desc ?? '' }), st.done || st.skipped ? null : progressBar(s, g), reward && !st.skipped ? h('div.small', { text: `Reward: ${reward}` }) : null),
-        wk ? h('span.gwk', { text: `${wk.year} Q${wk.quarter}` }) : null)].filter(Boolean);
-    }));
-    ctx.openModal({ title: `Goals: ${goalsDoneText(list.filter((g) => s.goals[g.id].done && !s.goals[g.id].skipped).length, list.filter((g) => !s.goals[g.id].skipped).length)}`, iconName: 'star', body, cls: 'small' });
+    ctx.openModal({ title: `Goals: ${goalsCount(s)}`, iconName: 'star', body: goalList(s), cls: 'small' });
   }
   ui.openGoals = goalsModal;
   // The cash chip opens the full money chart: all the history there is, sampled to fit.
