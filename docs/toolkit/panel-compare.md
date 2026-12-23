@@ -4,7 +4,7 @@ section: pr
 who: ui ui2
 covers: scripts/tools/panel-compare.mjs scripts/tools/panel-compare/ tests/tools/panel-compare.test.js
 ---
-Shows that an interface change moved only what it meant to. It runs the same probes on two commits and reports every difference in what the interface says and sends: the text, tooltips and disabled buttons of every panel over 32 game states (mock and bot-played), plus the helpers behind them, and 1,156 cases for retiring and automation, including what each button sends. About 80 s.
+Shows that an interface change moved only what it meant to. It runs the same probes on two commits and reports every difference in what the interface says and sends: the text, tooltips and disabled buttons of every panel over 32 game states (mock and bot-played), plus the helpers behind them, and 1,156 cases for retiring and automation, including what each button sends. It covers the new interface (`?ui=next`) too: `next` is what its screen says over the same states and what each button on it sends, and `card.<event>` is every event's question card, with each choice previewed. About 80 s.
 
 `--head` is the commit under test (default `HEAD`; commit first, the working tree is not read). `--base` defaults to where the head left `origin/main`, so only the branch's own changes show.
 
