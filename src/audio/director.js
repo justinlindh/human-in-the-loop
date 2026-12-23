@@ -19,7 +19,8 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED } from './manifest.js';
+import { B } from '../sim/balance.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -101,6 +102,30 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   // The end of a run being filmed (hitl:ending): the score screen waits for the shot and sounds its own
   // fanfare or game over as it opens, so the gameOver event stays quiet.
   let ending = false;
+  let danceEnd = 0; // when the last music night track is over
+  // Losing weeks left in the red -> ticks on the playing bed's beat grid, scheduled a little ahead.
+  function redPulse(state, ta, quiet) {
+    const left = quiet ? null : Math.max(1, B.runwayLoseWeeks - (state.lowCashWeeks ?? 0));
+    const step = RED.pulse[left];
+    if (!step || !music.bed) {
+      if (music.pulsed === undefined) return [];
+      music.pulsed = undefined;
+      return [{ op: 'stop', tag: 'redPulse' }];
+    }
+    const [beats, gain] = step;
+    const bars = ASSETS.music?.[music.era]?.beds?.find((b) => music.bed.endsWith(`/${b.id}`))?.bars;
+    const len = bedSeconds(music.era, music.bed);
+    const gap = beats * (bars && len > 0 ? len / (bars * 4) : 60 / (MUSIC[music.era]?.bpm ?? 100));
+    const out = [];
+    // The next grid point that is still ahead and not yet scheduled.
+    const from = Math.max(ta, (music.pulsed ?? -1e9) + gap / 2);
+    for (let k = Math.ceil((from - music.bedAt) / gap); music.bedAt + k * gap < ta + RED.lookahead; k++) {
+      const at = music.bedAt + k * gap;
+      out.push({ op: 'play', cue: 'sfx.red_tick', file: RED.files[Math.abs(k) % 2], bus: 'music', gain, at, priority: 3, tag: 'redPulse' });
+      music.pulsed = at;
+    }
+    return out;
+  }
   const tagged = (cmds) => cmds.map((c) => (c.op === 'play' ? { ...c, tag: 'launch' } : c));
   function launchDue(state, t) {
     if (!launch) return [];
@@ -263,6 +288,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     const track = ASSETS.musicNight?.[genre]?.tracks?.[i] ?? ASSETS.musicNight?.[genre];
     const len = track?.duration ?? MUSIC_NIGHT_SECONDS;
     const end = t + 0.4 + len;
+    danceEnd = end;
     const dancers = new Set([e.staffId, ...(e.dancers ?? [])].filter(Boolean));
     const crowd = dancers.size ? { ...s, staff: (s?.staff ?? []).filter((p) => dancers.has(p.id)) } : s;
     const after = cheer('musicNight', crowd, end + 0.2, e.staffId, { force: true }).map((c) => ({ ...c, at: c.at - end }));
@@ -492,15 +518,24 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
         }
         music.eraSeen = eraNow;
       }
+      // In the red: at once when cash goes under, but not again straight after it came back.
+      const under = !ctx.title && !ctx.over && state?.cash < 0;
+      if (ctx.title) music.redGone = null;
+      if (music.red && !under) music.redGone = ta;
+      const red = under && (music.red || !(ta - music.redGone < RED.rejoin));
+      if (red && !music.red) out.push({ op: 'preload', ids: RED.files });
+      music.red = red;
       // Level and filter: paused holds get a lowpass and -6 dB; otherwise the state's mood rule.
-      const rule = MOOD.find((r) => r.when(state ?? {}))?.music ?? { level: 1, lowpass: null };
+      const rule = (red && !state.lockdown ? RED.mix : MOOD.find((r) => r.when(state ?? {}))?.music) ?? { level: 1, lowpass: null };
       // Stopped: the host says so, or the speed is 0 (the Pause button, or an auto-pause on blur).
       const stopped = (ctx.running === false || ctx.speed === 0) && !ctx.title;
       const level = ctx.over ? 0.8 : hold || stopped ? rule.level * PAUSE_GAIN : rule.level;
       const lowpass = hold || stopped ? PAUSE_LOWPASS : rule.lowpass;
-      if (level !== music.level || lowpass !== music.lowpass) {
-        music.level = level; music.lowpass = lowpass;
-        out.push({ op: 'musicMix', level, lowpass, fade: 0.4 });
+      const highpass = rule.highpass ?? null;
+      if (level !== music.level || lowpass !== music.lowpass || highpass !== (music.highpass ?? null)) {
+        const fade = highpass && !music.highpass ? RED.fadeIn : !highpass && music.highpass ? RED.fadeOut : 0.4;
+        music.level = level; music.lowpass = lowpass; music.highpass = highpass;
+        out.push({ op: 'musicMix', level, lowpass, ...(highpass && { highpass }), fade });
       }
       // Playlist: with several beds, each plays for at least PLAYLIST_MIN_S of unpaused listening, then
       // the next (never the same one twice running) starts on the current bed's loop boundary, which
@@ -528,6 +563,9 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
           }
         }
       }
+      // Time running out: ticks only over the music itself, never over a filmed moment, a stinger or a dance.
+      const quiet = !red || hold || stopped || ending || sceneLoop || launch || momentsOn.size > 0 || t < stingerEnd || t < danceEnd;
+      out.push(...redPulse(state, ta, quiet));
       // A paused game pauses the dance track (and the dancers' cheer waits with it).
       const dp = !!(hold || stopped);
       if (dp !== music.dancePaused) { music.dancePaused = dp; out.push({ op: 'dancePause', paused: dp }); }
