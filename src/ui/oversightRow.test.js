@@ -28,6 +28,20 @@ describe('nobody is checking the agents', () => {
     expect(standing(s).has('oversight')).toBe(false);
   });
 
+  it('has no row while the one on the job is away and coming back to it', () => {
+    const s = agents();
+    const p = addStaff(s, 'engineer', 'mid', { assignment: { type: 'idle', targetId: null }, mood: 'away' });
+    s.flags[`returnTo_${p.id}`] = { type: 'oversight', targetId: null };
+    expect(row(s)).toBeUndefined();
+    expect(standing(s).has('oversight')).toBe(false);
+  });
+
+  it('has the row while someone away comes back to other work', () => {
+    const s = agents();
+    addStaff(s, 'engineer', 'mid', { assignment: { type: 'idle', targetId: null }, mood: 'away' });
+    expect(row(s)).toBeDefined();
+  });
+
   it('has no row before there are agents, or with none running', () => {
     const s = agents();
     s.era = { ...s.era, id: 'chatgbt' };

@@ -113,7 +113,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'fit', 'next', 'founding', 'saves', 'score'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -791,6 +791,39 @@ const CHECKS = {
     return { fails };
   },
 
+  // An open Yak must not take room from a question card, and comes back as it was once it is answered.
+  async yakcard({ page, tap, shot, vp }) {
+    const fails = [];
+    await clearCards(page);
+    await setYakOpen(page, tap, true);
+    let found = false;
+    for (let i = 0; i < 200 && !found; i++) {
+      found = await stepToDecision(page);
+      // A question put in Yak on the way opens it big over a phone.
+      if (!found) await closeChat(page);
+    }
+    if (!found) return { fails: ['no decision came up in 200 weeks'] };
+    await closeChat(page);
+    await wait(page, 900);
+    const height = () => page.evaluate(() => [...document.querySelectorAll('.modal.decision')].map((e) => e.getBoundingClientRect().height).find((h) => h > 0) ?? 0);
+    const open = await height();
+    await shot('yakcard');
+    // The same card with only Yak's header under it, which is what a folded Yak takes.
+    const folded = await page.addStyleTag({ content: '.hitl .bottom > .chat > :not(.chat-head) { display: none !important; }' });
+    await wait(page, 400);
+    const alone = await height();
+    await folded.evaluate((n) => n.remove());
+    await wait(page, 400);
+    if (isPhone(vp) && open < alone - 2) fails.push(`with Yak open the card is ${Math.round(open)} px high, ${Math.round(alone)} with Yak folded`);
+    const last = page.locator('.modal.decision button.choice:not(.unavail)').last();
+    try { await last.scrollIntoViewIfNeeded({ timeout: 2000 }); await tap(last); } catch { fails.push('last choice not tappable'); }
+    await wait(page, 900);
+    await clearCards(page);
+    await wait(page, 500);
+    if (await yakCollapsed(page)) fails.push('Yak did not open again after the card');
+    return { fails };
+  },
+
   async toasts({ page, vp, shot, tap }) {
     const fails = [];
     let most = 0, blocking = 0;
@@ -984,7 +1017,84 @@ const CHECKS = {
       if (bad.length) fails.push(`${size.width}x${size.height} small question: ${bad.join(', ')}`);
       await shot(`nextskip-ask-${size.width}`);
     }
+    // A short question is never cut: all its words are there without scrolling.
+    await page.evaluate(async () => {
+      const { EVENTS } = await import('/src/data/events.js');
+      const ev = EVENTS.tabs_or_spaces;
+      const H = window.__HITL;
+      H.state.chatLog.push({ id: 'msg-short', channel: 'general', from: '@officebot', text: `${ev.title}: ${ev.text.replace(/\{\w+\}/g, 'Arjun Reddy')}`, week: H.state.week });
+      const p = H.state.chatPrompts[0];
+      H.state.chatPrompts = [{ ...p, id: 'cp-short', chatId: 'msg-short', kind: ev.id,
+        options: ev.choices.map((c) => ({ label: c.label, hint: c.hint, available: true, reason: null })) }];
+    });
+    for (const size of touchy ? [...asks, { width: 360, height: 740 }, { width: 360, height: 640 }] : asks) {
+      await page.setViewportSize(size);
+      await wait(page, 900);
+      const cut = await page.evaluate(() => {
+        const who = document.querySelector('.nx-small:not([hidden]) .nx-who');
+        const words = who?.querySelector('div:not(.nx-face) > span');
+        if (!words) return 'no small question';
+        for (const b of document.querySelectorAll('.nx-small .nx-reply .nx-btn')) {
+          const q = b.getBoundingClientRect();
+          if (!b.contains(document.elementFromPoint(q.left + q.width / 2, q.bottom - 6))) return `the foot of reply "${b.textContent}" is covered`;
+        }
+        const r = words.getBoundingClientRect();
+        for (let el = words.parentElement; el; el = el.parentElement) {
+          if (getComputedStyle(el).overflowY === 'visible') continue;
+          const box = el.getBoundingClientRect();
+          if (r.bottom > box.bottom + 1 || r.top < box.top - 1) return `the question's words are cut by ${Math.round(Math.max(r.bottom - box.bottom, box.top - r.top))}px`;
+        }
+        return null;
+      });
+      if (cut) fails.push(`${size.width}x${size.height} short question: ${cut}`);
+      await shot(`nextskip-short-${size.width}x${size.height}`);
+    }
     await page.setViewportSize(vp);
+    return { fails };
+  },
+
+  // The new screen's menu on a desktop: no button lies under anything, with a panel open or not.
+  async nextmenu({ page, touchy, shot }) {
+    const fails = [];
+    if (touchy) return { fails };
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    url.searchParams.set('mock', 'floor');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const H = window.__HITL;
+      H.state.pendingDecision = null;
+      H.state.asks = [];
+    });
+    // The folded chat's tab is wider under a longer app name, so the early eras' apps are tried too.
+    const eras = [null, 'preinternet', 'web2'];
+    for (const [open, era] of [false, true].flatMap((o) => eras.map((e) => [o, e]))) {
+      if (open && !(await page.locator('.hitl > .panel-wrap > .panel').count())) await page.evaluate(() => [...document.querySelectorAll('.nx-item')].find((b) => b.textContent.includes('People')).click());
+      if (era) await page.evaluate((id) => { const s = window.__HITL.state; s.era = { ...s.era, id }; }, era);
+      else await page.evaluate(() => { const s = window.__HITL.state; window.__era ??= s.era; s.era = window.__era; });
+      // A new era brings its cards and tips, which hold the screen until answered.
+      await wait(page, 700);
+      await page.evaluate(() => document.querySelectorAll('.btn').forEach((b) => { if (/^(Got it|Onward|Skip tour)$/.test(b.textContent.trim())) b.click(); }));
+      for (const width of [1100, 1200, 1300, 1399, 1400, 1500, 1600]) {
+        await page.setViewportSize({ width, height: 800 });
+        await wait(page, 300);
+        const bad = await page.evaluate(() => {
+          const items = [...document.querySelectorAll('.nx-menu .nx-item')].filter((b) => b.getBoundingClientRect().width);
+          if (items.length !== 5) return `${items.length} menu buttons, expected 5`;
+          return items.flatMap((b) => {
+            const r = b.getBoundingClientRect();
+            // Edge middles, not corners: an era may round a button's corners away.
+            const over = [[4, r.height / 2], [r.width / 2, r.height / 2], [r.width - 4, r.height / 2], [r.width / 2, r.height - 4]]
+              .map(([x, y]) => document.elementFromPoint(r.left + x, r.top + y)).find((e) => !b.contains(e));
+            return over === undefined ? [] : [`"${b.textContent.replace(/\d+$/, '')}" is under .${String(over?.className).split(' ').join('.')}`];
+          }).join(', ');
+        });
+        if (bad) { fails.push(`${width}px${open ? ' with a panel' : ''}${era ? ` in ${era}` : ''}: ${bad}`); await shot(`nextmenu-${width}-${open ? 'open' : 'bare'}-${era ?? 'now'}`); }
+      }
+    }
     return { fails };
   },
 
@@ -1188,7 +1298,7 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-for (const c of ['fit', 'nextskip']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
+for (const c of ['fit', 'nextskip', 'nextmenu']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);

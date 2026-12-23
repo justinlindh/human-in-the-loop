@@ -116,18 +116,21 @@ async function assertConversation() {
   (window.__captureMarks ??= []).push({ label: 'standup-live-pass', path: c.path, speed: c.speed, expected, shown });
 }
 
+// A meeting takes under 41 s. An outage is filmed first, with the clock held for up to 22 s of it.
+const seconds = ({ path }) => (path === 'outage' || path === 'replacement' ? 75 : 45);
+
 export const ITEMS = [
   ...[1, 2, 4].map(speed => ({ path: 'outage', speed })),
   { path: 'replacement', speed: 2 },
   ...['remote', 'sabbatical', 'burnout', 'coasting'].map(path => ({ path, speed: 1 })),
 ].map(options => ({
   id: `standup-live-${options.path}-${options.speed}`, title: 'Standup live premise and complete exchange',
-  query: 'seed=26&speed=0&time=day', warmup: 0, still: true, fps: 30, size: '1280x800', screenshots: [45],
+  query: 'seed=26&speed=0&time=day', warmup: 0, still: true, fps: 30, size: '1280x800', screenshots: [seconds(options)],
   setup: `(async()=>{await ${LOAD_GAME};setInterval(()=>{${CLEAR_CARDS};${IDLE};if(window.__HITL.state.pendingDecision)window.__HITL.dispatch({type:'resolveDecision',choice:0});},100);window.__HITL.setSpeed(1);})()`,
   actions: [
     { at: 4, js: `(${startConversation.toString()})(${JSON.stringify(options)})` },
     ...(options.path === 'replacement' ? [{ at: 6, js: "window.__HITL.state.outage={...window.__HITL.state.outage,weeks:0,kind:'replacement'};window.__standupCheck.replaced=true;" }] : []),
-    { at: 44.9, js: `(${assertConversation.toString()})()` },
+    { at: seconds(options) - 0.1, js: `(${assertConversation.toString()})()` },
   ],
 }));
 
