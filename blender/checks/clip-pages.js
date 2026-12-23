@@ -26,7 +26,7 @@ export const mainPage = async (runs) => {
   if (R.trace) R.trace.on = true;
   const C = await import('/src/render/checks.js');
   const moods = ['ok', 'coasting', 'burnout', 'tired'];
-  S.staff.forEach((p, i) => { const m = moods[i % 4]; if (m === 'tired') { p.mood = 'ok'; p.stamina = 10; } else { p.mood = m; p.stamina = 80; } p.assignment = { type: 'project', targetId: null }; });
+  S.staff.forEach((p, i) => { const m = moods[i % 4]; if (m === 'tired') { p.mood = 'ok'; p.strain = 90; } else { p.mood = m; p.strain = 0; } p.assignment = { type: 'project', targetId: null }; });
   S.office.placed.push(
     { id: 'k_couch', itemId: 'couch', level: 1, x: 1, y: 9, rot: 0 }, { id: 'k_bean', itemId: 'nap_pod', level: 1, x: 3, y: 9, rot: 0 },
     { id: 'k_pod', itemId: 'nap_pod', level: 2, x: 4, y: 9, rot: 0 }, { id: 'k_arc', itemId: 'arcade', level: 2, x: 11, y: 10, rot: 0 },
