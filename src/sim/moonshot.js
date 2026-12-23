@@ -6,6 +6,7 @@ import { raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
 import { liveProducts, noteRelease } from './projects.js';
 import { launchEvent } from './boxed.js';
+import { SKILLED } from './score-reason.js';
 import { totalMrr } from './products.js';
 import { moonshotWeekly } from './economy.js';
 import { testPurpose } from './purpose.js';
@@ -51,7 +52,7 @@ export function moonshotEffect(ctx, step) {
 }
 
 // A moonshot that works becomes a product in a market the company is not in yet, if there is one.
-function launchMoonshot(ctx, m) {
+export function launchMoonshot(ctx, m) {
   const { state, rng } = ctx;
   const mine = new Set(liveProducts(state).map((p) => p.category));
   const fresh = state.market.unlockedCategories.filter((c) => !mine.has(c));
@@ -64,6 +65,7 @@ function launchMoonshot(ctx, m) {
     customers, mrr: customers * CATEGORIES[category].price, hype: B.moonshotProduct.hype, novelty: B.moonshotProduct.novelty, releaseFreshness: B.moonshotProduct.novelty,
     health: B.moonshotProduct.health, baseHealth: B.moonshotProduct.health, uptime: 1,
     launchedWeek: state.week, copyAtWeek: state.week + B.copyDelayWeeks[1], copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [], userTest: null,
+    scoreReason: { ...SKILLED }, scoreParts: null,
   });
   noteRelease(state, state.products.at(-1));
   state.stats.launches++;

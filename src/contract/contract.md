@@ -1059,6 +1059,28 @@ Part = {
 - A choice that only makes a joke returns `[]`: no numbers and no "hard to say".
 - `hint` stays, and says in words what the numbers don't.
 
+## What the office decided (#2239)
+
+A list of what was decided for the player, so nothing that cost or gave something happens unsaid.
+
+```js
+state.officeLog: [{       // saved; oldest first, at most the newest B.officeLog.kept; [] for a new company and in a save without it
+  id, week,
+  by,                     // 'office' | 'ops'
+  how,                    // 'settled': the player was never asked | 'unanswered': they saw the question and left it
+  eventId, subjectId,     // subjectId: the staff or product id it was about; each null when there is none
+  title, choice,          // what it was about and what was chosen, in the words the player would have read
+  parts,                  // [Part], as in choiceEffects: what it cost or gave
+}]
+```
+
+- **In it:** every `quietEvent` that cost or gave something, copies that ops ordered by itself, and a Yak question or a letter the player saw and left, small questions included.
+- **Not in it:** a question that went away unseen, because it changes nothing; a letter the player archived, opened or not, because archiving is their own choice, even when ignoring it costs something; a choice that changed nothing; what the world does by itself; and what the player's own settings do.
+- `parts` are worked out just before the choice is applied. A gamble's vague parts are replaced by what really changed at once in cash, pay and brand, because "hard to say" makes no sense afterwards.
+- UI reads the list and never parses Yak for it. It shows the newest first, in one place in Company, and may link to the person or product. It doesn't announce entries: whatever is announced today stays as it is.
+- There is no undo. What an ordinary action can change, the player changes where that action is.
+- Recording an entry draws no game randomness, emits no event and changes no outcome.
+
 ## Sizes, causes and suggested jobs (#2248)
 
 ### How big a decision is
