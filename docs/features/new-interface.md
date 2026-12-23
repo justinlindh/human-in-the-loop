@@ -59,3 +59,7 @@
 ## Hiring for a cause nobody can help with
 
 - Where a failing product's cause takes a person and nobody in the company can do it, its page says what a hire would leave ("Hiring would leave about 9 weeks of cash", or "no cash"), as a warning when that is short, and nothing when cash is not running down. "See who you can hire" closes the page and opens the hiring list, where each candidate shows their own figure, or that they can't take the work on. It never blocks a hire.
+
+## Tips
+
+- Instead of the tour, a new company gets one sentence at a time over the menus, with "Got it", each once per save: when the first product starts ("Time is running. Pause whenever you like."), when it ships, at the first outage, and when the AI menu arrives. It waits for cards, films and open panels (and on a small screen for the opened needs list, a chat question and the outage card), and still appears once they are gone. Office and Company can be set to arrive later (`HIDE_MENUS`, off), each with its own sentence and ring; a menu that something on screen points at, or that a link has taken the player into, shows and stays.
