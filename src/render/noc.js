@@ -143,7 +143,7 @@ export function paintNoc(n, alert, t, low) {
   if (!n) return;
   const on = alert && Math.sin(t * 7) > 0;
   n.strips.emissive.copy(alert ? RED : CYAN);
-  if (n.beacon) n.beacon.visible = alert;
+  if (n.beacon) n.beacon.visible = alert && !n.wallDown;   // it stands on the wall of screens
   if (n.beacon) n.beacon.scale.setScalar(on ? 1.15 : 0.9);
   if (n.glow) {
     n.glow.visible = !low;
