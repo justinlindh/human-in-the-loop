@@ -18,9 +18,10 @@
 // schema, sampling limits and screenshot evidence.
 import { MOMENT_KINDS } from '../src/render/spotlight-kinds.js';
 import { createGrowthMoments } from '../src/render/growth-moments.js';
-import { createGame, tick, dispatch } from '../src/sim/index.js';
+import * as simApi from '../src/sim/index.js';
 import * as bots from '../src/sim/bots.js';
 import { needsAnswer, opensEarly } from '../src/sim/asks.js';
+const { createGame, tick, dispatch } = simApi;
 import { EVENTS } from '../src/data/events.js';
 import { createPacer, createAttention, outsideClock,WEEK_SECONDS, readSeconds } from '../src/pacing.js';
 import { B } from '../src/sim/balance.js';
@@ -198,7 +199,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const pacer = createPacer({ weekSeconds });
   const yakPacer = createYakPacer();
   // With the ask queue on, decisions open only when the attention clock presents them, as in the page.
-  const clock = createAttention({ ...B.attention, needsAnswer, opensEarly });
+  const clock = createAttention({ ...B.attention, needsAnswer, opensEarly, isDated: simApi.isDated });
   const urgentChats = new WeakSet();
   // When each queued important Yak post entered the queue, and the longest wait before one showed, in
   // seconds the Yak pacer was running (menus and spotlights freeze it).
