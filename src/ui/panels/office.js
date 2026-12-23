@@ -16,7 +16,7 @@ import { B } from '../content.js';
 const EFFECT_LABEL = {
   batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
   staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', burnoutResign: 'burnout resignations',
-  output: 'output', staminaDrain: 'energy drain',novelty: 'new ideas', knowledgeGain: 'knowledge gain',
+  output: 'output', staminaDrain: 'energy drain', novelty: 'new ideas', knowledgeGain: 'knowledge gain',
   oversight: 'checking per person', maintenanceNeed: 'maintenance need', brandDecay: 'brand decay',
 };
 
