@@ -36,6 +36,13 @@ const num = (n) => Math.round(n).toLocaleString('en-US');
 // Which way the count is going in the week ahead.
 const trend = (net) => (net < 0 ? `losing ${num(-net)} a week` : net > 0 ? `gaining ${num(net)} a week` : 'holding steady');
 
+// What a cause costs the product now, from the sim's estimate; never worded as something a fix would bring in.
+export function costWords({ amount, per, kind }) {
+  const sum = amount < 100 ? 'under $100' : null;
+  if (kind === 'missed') return `missed ${sum ?? `about ${fmtMoney(amount)}`} of sales this week`;
+  return `costs ${sum ?? `up to ${fmtMoney(amount)}`} a ${per}`;
+}
+
 // What an outage is holding up for someone on it: the game puts them there, whatever they were doing.
 function held(s, p) {
   const { type, targetId } = p.assignment;
@@ -137,10 +144,12 @@ export function createProductPage(ctx) {
       h('div.nx-sechead', null, h('b', { text: o ? 'What else is costing it' : 'What is costing it' }), rest.length ? h('span', { text: 'biggest first' }) : null),
       ...(rest.length ? rest.flatMap((c) => [h(`div.nx-cause${c.urgent ? '.nx-urgent' : ''}`, { dataset: { cause: c.key } },
         h('div.nx-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
+          c.cost ? h('span.nx-cost', { text: costWords(c.cost) }) : null,
           !o && c.fix === 'staff' && c.helpers.length ? h('span.nx-above', { text: 'The people above can help' }) : null),
         o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave }, p, c)),
       o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null])
-        : [h('p', { text: 'Nothing is costing it customers right now.' })])) : null;
+        : [h('p', { text: 'Nothing is costing it customers right now.' })]),
+      rest.filter((c) => c.cost).length > 1 ? h('p.nx-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;
     return [
       ...(o ? [...outage(ctx, s, p, o), list] : [
         h('div.nx-pstate', null,
