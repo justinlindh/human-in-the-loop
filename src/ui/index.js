@@ -376,7 +376,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   // Overlays take keys in stacking order: settings, title, tutorial, popups, game over.
   ui.modalKey = (e) => {
     if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); e.preventDefault(); return true; }
-    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (!pressesSwitch(e)) e.preventDefault(); return true; }
+    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (e.key === 'Tab') settings.tab(e.shiftKey); if (!pressesSwitch(e)) e.preventDefault(); return true; }
     if (title.isOpen) return true;
     if (chat.onKey(e)) return true;
     if (tutorial.onKey(e)) return true;

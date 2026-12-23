@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
 import { switchEl, setSwitch, wire } from './switch.js';
+import { liveView } from './widgets.js';
 
 it('is a named switch that says whether it is on', () => {
   const el = switchEl({ label: 'Sound' });
@@ -18,4 +19,16 @@ it('leaves a button that only carries a wire without the held-key class', () => 
   setSwitch(btn, true);
   expect(btn.getAttribute('aria-checked')).toBe('true');
   expect(btn.classList.contains('on')).toBe(false);
+});
+
+it('keeps the keyboard on a pressed switch when its panel is rebuilt', () => {
+  let level = 0;
+  const view = liveView(() => level, () => switchEl({ label: 'Autoscale', on: level > 0 }));
+  document.body.append(view.el);
+  view.update({});
+  view.el.firstChild.focus();
+  level = 1;
+  view.update({});
+  expect(document.activeElement).toBe(view.el.firstChild);
+  expect(document.activeElement.getAttribute('aria-checked')).toBe('true');
 });

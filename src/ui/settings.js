@@ -156,7 +156,6 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
         if (err) { toast?.(err, 'warn'); sfx('error'); } else sfx('click');
       },
     });
-    sw.classList.add('fsbtn');
     fsUnsub?.();
     fsUnsub = onFullscreenChange(() => setSwitch(sw, fullscreenActive()));
     return row('Full screen', 'Hides the browser bars so the office has the whole screen.', sw);
@@ -293,6 +292,14 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
   function open() { render(); back.style.display = ''; sfx('open'); }
   function close() { if (back.style.display === 'none') return false; back.style.display = 'none'; offlineUnsub?.(); offlineUnsub = null; fsUnsub?.(); fsUnsub = null; sfx('close'); return true; }
 
+  // Tab goes round the dialog's own controls, never out to the game behind it.
+  function tab(backwards) {
+    const all = [...back.querySelectorAll('button, input, select')].filter((x) => !x.disabled && x.getClientRects().length);
+    if (!all.length) return;
+    const at = all.indexOf(document.activeElement);
+    all[at < 0 ? (backwards ? all.length - 1 : 0) : (at + (backwards ? -1 : 1) + all.length) % all.length].focus();
+  }
+
   // The HUD's quick mute: muted, or master volume at zero, counts as muted; unmuting from zero
   // brings the volume back to its default so the button always makes sound audible again.
   const isMuted = () => !!settings.muted || !(settings.volume > 0);
@@ -300,5 +307,5 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
     set('muted', !!on);
     if (!on && !(settings.volume > 0)) set('volume', DEFAULTS.volume);
   }
-  return { open, close, get isOpen() { return back.style.display !== 'none'; }, get values() { return settings; }, isMuted, setMuted };
+  return { open, close, tab, get isOpen() { return back.style.display !== 'none'; }, get values() { return settings; }, isMuted, setMuted };
 }
