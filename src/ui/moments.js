@@ -40,13 +40,14 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
     toggleClass(el, 'spot', !!spot);
     toggleClass(el, 'bare', !!spot && !cur && !text.textContent);
     el.classList.toggle('show', !!cur || !!spot || !!result);
+    // Placed last: the line and Skip decide how wide it is.
+    if (el.classList.contains('show')) place();
   }
   function startResult() {
     pClear(resultTimer);
     result = pending;
     pending = null;
     setText(text, result);
-    place();
     show();
     resultTimer = pAfter(RESULT_MS, clearResult);
   }
@@ -72,11 +73,20 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   // Just above the bottom menu bar, not the taller Yak column, so it stays off the office floor.
   // On phones the bottom row stacks and the stylesheet's position is kept.
   function place() {
+    el.style.bottom = el.style.left = el.style.width = el.style.maxWidth = '';
     const menu = layer.querySelector('.bottom .menu');
     // The new screen has its own menu and places the caption from its stylesheet.
-    if (!menu || phoneLayout() || layer.classList.contains('nxt')) { el.style.bottom = ''; return; }
+    if (!menu || phoneLayout() || layer.classList.contains('nxt')) return;
     const box = layer.getBoundingClientRect(), r = menu.getBoundingClientRect();
     el.style.bottom = `${Math.round(box.bottom - r.top + 14)}px`;
+    // Where the centred line would run under Yak, as on an upright tablet, it centres in the room beside it.
+    const yak = layer.querySelector('.bottom > .chat')?.getBoundingClientRect();
+    if (!yak || yak.top >= r.top - 14) return;
+    const edge = yak.right - box.left + 8, room = box.width - edge - 8;
+    if (edge <= (box.width - el.offsetWidth) / 2 || room < 260) return;
+    el.style.left = `${Math.round(edge + room / 2)}px`;
+    el.style.width = 'max-content';
+    el.style.maxWidth = `${Math.round(room)}px`;
   }
 
   function hide(id) {
@@ -94,7 +104,7 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
     }
     if (d.phase === 'beat' && spot?.kind === d.key && d.caption) {
       cur = d.id;
-      say(d.caption); place(); show();
+      say(d.caption); show();
       return;
     }
     if (d.phase === 'end') { hide(d.id); return; }
@@ -103,7 +113,6 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
     if (!line) return;
     cur = d.id ?? d.key;
     say(line);
-    place();
     pClear(timer);
     timer = pAfter(MAX_MS, () => hide(cur));
     show();
@@ -113,7 +122,7 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
     const next = getRenderer()?.spotlight?.() ?? null;
     if (next?.key === spot?.key) return;
     spot = next;
-    if (spot) { say(spot.caption || momentCaption(spot.kind)); place(); }
+    if (spot) { say(spot.caption || momentCaption(spot.kind)); }
     else { cur = null; pClear(timer); say(''); }
     show();
   }

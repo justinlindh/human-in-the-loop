@@ -128,7 +128,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const unreadKey = h('span.nx-badge', { hidden: true });
   const unreadBox = h('span.nx-badge.nx-yakunread', { hidden: true });
   const yakPic = h('span.nx-yakpic');
-  const yakKey = h('button.nx-btn.nx-yakkey', { type: 'button', hidden: true, 'data-occludes': '', onclick: () => showChat() }, yakPic, unreadKey);
+  // With a small question up, a phone's key opens Yak at it.
+  const openChat = () => {
+    const small = root.dataset.size === 'phone' ? openSmall(getState())[0] : null;
+    if (small) showPrompt(small.id); else showChat();
+  };
+  const yakKey = h('button.nx-btn.nx-yakkey', { type: 'button', hidden: true, 'data-occludes': '', onclick: openChat }, yakPic, unreadKey);
   const chrome = createChatChrome({ yak, key: yakKey, keyPic: yakPic, mascot: (size) => img('yak', size, 'nx-mascot'), onReply: () => showChat() });
   const smallAsk = createSmallQuestion({
     answer: (id, i) => ui.answerPrompt(id, i),

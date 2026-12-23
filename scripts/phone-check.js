@@ -41,6 +41,8 @@
 //              the game
 //   yakdecision  a decision raised with the big Yak open shows on top of it, answering it works, the
 //              clock is released, and the minimize button is at least 44 px
+//   smallask   phones, both interfaces: a small question leaves Yak shut and the clock running and can be
+//              answered (today's: its line by the chat button opens Yak; new: in its own box)
 //   fit        desktop only, at 1000 to 1920 px wide: with the longest HUD (boxed era, long company name,
 //              three-digit meters, a weekly change, paused) nothing spills out of a top-bar tile, and with
 //              that company saved nothing spills out of a title button
@@ -115,7 +117,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'compare', 'costing', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'skip', 'nextskip', 'compare', 'costing', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -1348,6 +1350,12 @@ const CHECKS = {
     if (!(await spot())) { await page.evaluate(() => window.__HITL.setSpeed(0)); return { fails: ['the Waffle Party did not start a spotlight'] }; }
     const cap = await page.evaluate(() => document.querySelector('.moment-cap.spot.show .mcap-text')?.textContent ?? '');
     if (!cap) fails.push('a spotlight plays with no caption');
+    await wait(page, 600);
+    const underYak = await page.evaluate(() => {
+      const c = document.querySelector('.moment-cap.show')?.getBoundingClientRect(), y = document.querySelector('.hitl .bottom > .chat')?.getBoundingClientRect();
+      return !!c && !!y && y.width > 0 && Math.min(c.right, y.right) - Math.max(c.left, y.left) > 1 && Math.min(c.bottom, y.bottom) - Math.max(c.top, y.top) > 1;
+    });
+    if (underYak) fails.push('Yak covers the caption');
     await page.evaluate(() => {
       dispatchEvent(new CustomEvent('hitl:moment', { detail: { phase: 'start', id: 'overlap-check', key: 'printer_jam', caption: 'Wrong overlapping caption' } }));
       window.__HITL.emit([{ type: 'toast', tone: 'warn', text: 'Spotlight queue check' }]);
@@ -1460,6 +1468,53 @@ const CHECKS = {
     try { await tap(page.locator('.chat.max .ysz.ymax').first()); } catch { fails.push('the big Yak view has no tappable close'); await page.keyboard.press('Escape'); }
     await wait(page, 500);
     if (await yakMaxShown(page)) fails.push('closing the big Yak view left its backdrop over the game');
+    return { fails };
+  },
+
+  // A small question on a phone leaves Yak shut and the clock running. Today's interface shows one line that
+  // opens Yak at the replies; the new one has the replies in its own box, beside the chat button.
+  async smallask({ page, tap, shot }) {
+    const fails = [];
+    const base = new URL(page.url());
+    for (const ui of ['', 'next']) {
+      const tag = ui || 'today';
+      const url = new URL(base);
+      if (ui) url.searchParams.set('ui', ui);
+      await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+      await waitForBoot(page, { timeout: 90000 });
+      await wait(page, 800);
+      await page.evaluate(() => document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); }));
+      if (!(await page.evaluate(async () => (await import('/src/ui/media.js')).phoneLayout()))) return { fails };
+      await longHud(page);
+      await wait(page, 800);
+      await clearCards(page);
+      const asked = await page.evaluate(async () => {
+        const { openEventPrompt } = await import('/src/sim/prompts.js');
+        const { EVENTS } = await import('/src/data/events.js');
+        const H = window.__HITL, s = H.state, out = [];
+        s.pendingDecision = null;
+        H.controls.setSpeed(1);
+        const ctx = { state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: (e) => out.push(e) };
+        openEventPrompt(ctx, EVENTS.four_day_week, null, { size: 'small' });
+        const id = s.chatPrompts.at(-1).id;
+        H.emit([...out, { type: 'askPresented', kind: 'prompt', promptId: id }]);
+        return id;
+      });
+      await wait(page, 1500);
+      await shot(`smallask-${tag}`);
+      const now = await page.evaluate(() => ({ max: !!document.querySelector('.chat.max'), speed: window.__HITL.controls.getSpeed() }));
+      if (now.max) fails.push(`${tag}: a small question opened Yak over the game`);
+      if (!now.speed) fails.push(`${tag}: a small question stopped the clock`);
+      if (!ui) {
+        try { await tap(page.locator('.sprev:visible').first()); } catch { fails.push(`${tag}: the question's line can't be tapped`); continue; }
+        await wait(page, 800);
+        await shot(`smallask-${tag}-open`);
+      } else if (!(await page.locator('.nx-yakkey .nx-badge:visible').count())) fails.push('next: no chat button with a count beside the question');
+      try { await tap(page.locator(ui ? '.nx-small .nx-reply button:not([disabled])' : '.chat.max .yp-opt:not([disabled])').first()); } catch { fails.push(`${tag}: no reply to tap`); continue; }
+      await wait(page, 500);
+      if (!(await page.evaluate((id) => !!window.__HITL.state.chatPrompts.find((p) => p.id === id)?.resolved, asked))) fails.push(`${tag}: the reply did not answer the question`);
+      await closeChat(page);
+    }
     return { fails };
   },
 
