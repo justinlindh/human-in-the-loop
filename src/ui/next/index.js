@@ -339,6 +339,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       numbers.update(rows);
       const absent = !!s.unlocks && s.unlocks.models == null;
       setHidden(items.models, absent);
+      // Following a link into a menu that hasn't arrived brings it, for good.
+      const into = menuFor(ui.currentMenu?.() ?? '');
+      if (into && menuHidden(s, into, rows)) ui.act({ type: 'seeTip', key: `menu.${into}` });
       for (const id of ['office', 'reports']) setHidden(items[id], menuHidden(s, id, rows));
       // A small screen's opened list runs down to the menus, so the tip steps aside for it.
       tips.update(s, { menus: HIDE_MENUS, clear: running() && !question.open && !drawerClose() && !(size !== 'desktop' && unfolded) && quiet() });

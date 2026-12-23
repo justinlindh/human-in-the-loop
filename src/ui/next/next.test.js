@@ -89,8 +89,12 @@ describe('what the screen shows yet', () => {
     const s = createGame({ seed: 3 });
     s.stats.launches = 1;
     expect(arrived(s)).toMatchObject({ income: true, brand: true, chat: true, know: false, debt: false });
-    s.unlocks.ops = 5;
+    s.stats.incidents = 1;
     expect(arrived(s)).toMatchObject({ know: true, debt: true });
+  });
+
+  it('holds the risk meters back on a start founded with Ops open', () => {
+    expect(arrived(createGame({ seed: 3, eraMode: 'web2', startEra: 'web2' }))).toMatchObject({ know: false, debt: false });
   });
 
   it('shows a risk that is bad before anything has broken', () => {
@@ -122,6 +126,8 @@ describe('menus that wait to be earned', () => {
     expect(menuHidden(s, 'reports', [{ go: ['reports'] }], true)).toBe(false);
     s.unlocks.office = 4;
     expect(menuHidden(s, 'office', [], true)).toBe(false);
+    s.tipsSeen['menu.reports'] = 2;
+    expect(menuHidden(s, 'reports', [], true)).toBe(false);
   });
 
   it('shows both from the start while the switch is off', () => {

@@ -49,7 +49,8 @@ const EARNED = { office: 'office', reports: 'company' };
 // A menu that something on screen points at is never hidden.
 export function menuHidden(s, id, rows = [], hide = HIDE_MENUS) {
   const key = EARNED[id];
-  return hide && !!key && !!s.unlocks && s.unlocks[key] === undefined && !rows.some((r) => numberOn(r) === id);
+  // A menu a link has already taken the player into stays: the save keeps that under its own tip key.
+  return hide && !!key && !!s.unlocks && s.unlocks[key] === undefined && !s.tipsSeen?.[`menu.${id}`] && !rows.some((r) => numberOn(r) === id);
 }
 
 // Messy code this high is worth a meter before anything has broken.
@@ -59,7 +60,8 @@ const DEBT_SHOWN = 20;
 // know-how and messy code once something has broken or either is in a bad way.
 export function arrived(s) {
   const shipped = s.stats?.launches !== 0 || (s.products?.length ?? 0) > 0;
-  const broke = !s.unlocks || s.unlocks.ops != null;
+  // By what has happened, not by whether Ops is open: most starts are founded with it.
+  const broke = !s.stats || s.stats.incidents > 0 || !!s.outage;
   return {
     income: shipped,
     brand: shipped,
