@@ -2,7 +2,8 @@
 // (officeGateReason, asked about one need at a time); this only says where the company stands.
 import { fmtMoney } from './dom.js';
 import { calendarDate } from '../sim/util.js';
-import { totalMrr, liveProducts, officeGateReason } from '../sim/products.js';
+import { totalMrr, officeGateReason } from '../sim/products.js';
+import { liveProducts } from '../sim/projects.js';
 
 // The date in the HUD's own form, or "company week 135" for an era start, and how many weeks away it is.
 // The weeks are counted so a quarter that has already begun does not read as now.

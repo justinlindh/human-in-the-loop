@@ -35,3 +35,8 @@ it('words an era start by company week', () => {
 it('has no cost row without a price', () => {
   expect(row(game(), 'cost')).toBeUndefined();
 });
+
+it('counts live products for the HQ move', () => {
+  const rows = gateRows(game({ week: 300, products: [{ id: 'a', mrr: 1, status: 'live' }] }), OFFICE_STAGES[2]);
+  expect(rows.find((r) => r.id === 'liveProducts')).toMatchObject({ label: '3 live products', met: false });
+});
