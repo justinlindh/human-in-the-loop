@@ -181,7 +181,7 @@ function normalize(state) {
   for (const a of notices) state.scheduled.push({ id: `sch_${a.id}`, week: state.week, kind: 'event', payload: { eventId: a.ref.eventId, subjectId: a.ref.subjectId } });
   state.scheduled = state.scheduled.filter((x) => !RETIRED_BOXED_EVENTS.includes(x.payload?.eventId));
   if (RETIRED_BOXED_EVENTS.includes(state.pendingDecision?.eventId)) state.pendingDecision = null;
-  for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= false; delete p.boxed.soldOutAsked; }
+  for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= 0; delete p.boxed.soldOutAsked; }
   state.office.expansion ??= 0;
   state.office.props ??= [];
   // A company keeps the packs it was founded with; one saved before packs existed has the base packs.

@@ -46,7 +46,16 @@ export function needRows(s, extra = [], left = () => false) {
   return needList(s, { extra, left, full: true }).map((n) => ({
     key: n.key, tone: n.urgent ? 'danger' : 'ask', icon: n.icon, title: n.text, note: n.note ?? '',
     verb: n.verb ?? 'Look', go: n.go, quick: n.quick, person: n.person ?? null, leave: n.leave ?? [n.key], level: n.level ?? 0,
+    ...toProduct(n),
   }));
+}
+
+// Here a failing product has a page of its own, with its causes and who could help, so its row opens that
+// (the worst one's, when the row stands for several).
+function toProduct(n) {
+  const [to, arg] = n.go ?? [];
+  if (!n.key.startsWith('weak:') || !((to === 'pick' && arg === 'maintenance') || (to === 'reports' && arg?.productId))) return null;
+  return { verb: 'See why', go: ['product', arg?.productId ?? n.leave[0].slice('weak:'.length)] };
 }
 
 // What a row's number is counted on: a menu on the bar, the money, the chat, or nothing. A number only sits
@@ -55,7 +64,7 @@ export function numberOn(row) {
   const to = row.go?.[0];
   if (to === 'money') return 'cash';
   if (to === 'yak') return 'chat';
-  const menu = menuFor(to === 'pick' ? 'staff' : to);
+  const menu = menuFor(to === 'pick' ? 'staff' : to === 'product' ? 'build' : to);
   return ['build', 'staff', 'office', 'reports', 'models'].includes(menu) ? menu : null;
 }
 

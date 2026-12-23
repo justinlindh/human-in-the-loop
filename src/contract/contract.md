@@ -1085,8 +1085,12 @@ brokenTime(state, product, health = product.health) -> { days, amount, often, wo
 ### Why a product is failing
 
 ```js
-productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
+productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
 // detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
+// cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage, and for an empty shelf that turned no buyer away this week
+//   amount: whole dollars above 0, rounded to two digits that count (850, 1200, 13000)
+//   per: 'month' | 'week'
+//   kind: 'upTo', an estimate | 'missed', the sales an empty shelf missed this week, counting only the buyers it turned away, always per week
 // fix: 'staff' | 'update' | 'migrate' | 'order' | 'patch' | 'consultants' | null
 //   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
@@ -1098,7 +1102,11 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 //   stops: true when nobody else is on that project, so it would stop
 ```
 
-- Causes are ranked by the revenue each one costs. That estimate isn't sent, and UI doesn't show one. Nothing here draws game randomness.
+- Causes are ranked by the revenue each one costs. Nothing here draws game randomness.
+- `cost` says what a cause costs, never what fixing it brings in: "costs up to $13K a month" for 'upTo', "missed about $900 of sales this week" for 'missed', and "under $100" below 100. UI never writes it as a gain.
+- `per` matches the unit the product's income is shown in, so an amount can be read against it.
+- An 'upTo' amount is never more than that of an 'upTo' cause above it. The order holds until a lower cause is clearly bigger, so sim sends the amount of the one above until then.
+- The amounts overlap and add up to more than the product could earn. UI shows no total and marks no cause as the best to fix, and when two or more causes have an amount, a line under the list says "These overlap, so don't add them up."
 - A boxed product that is worn and short of upkeep has two causes, one per fix: its health ('patch') and its upkeep ('staff').
 - Everything a player reads calls this job maintenance. `upkeep` is only its name in ids and in this text.
 - The read works from today's assignments, so a cause changes as soon as someone is sent, while the clock is stopped too.
@@ -1106,6 +1114,19 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 - A patch the company can't afford is still `'patch'`; the button gives the refusal reason.
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
 - A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because someone who burnt out on low Meaning can still have full Energy.
+
+### How a product's customers change
+
+```js
+customerChange(state, productId) -> { joins, leaves, net }   // pure export from src/sim/index.js; works while paused
+// whole customers in the week ahead, going by today's assignments; copies in use for a boxed product
+// joins, leaves: 0 or more. net = joins - leaves, below 0 while the product loses customers
+// all 0 for a product that is gone or was never there
+```
+
+- It is a forecast: an event, an outage that starts or a launch during the week changes the real number, so UI words it as what is happening now ("losing 340 a week") and not as a promise.
+- It changes as soon as someone is assigned, like `productCauses`, so a player sees what sending a person does before the clock runs.
+- Nothing here draws game randomness.
 
 ### Hiring for a cause nobody can help with
 
@@ -1133,6 +1154,32 @@ jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }] 
 ```
 
 - UI shows them in the order given, never says which is best, and adds "Something else", which opens every job.
+
+### Someone who is worn out
+
+```js
+weeksToBurnout(state, staffId) -> { weeks, why } | null   // pure export from src/sim/index.js; works while paused
+// weeks: whole weeks until they burn out if nothing changes; 0 when they are burnt out now
+// why: 'tired' | 'meaning', the one that gets there first
+// null: they are away, or it is more than 26 weeks off
+
+restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   // pure export from src/sim/index.js; 0 to 3, always in this order
+// kind: 'off' | 'job' | 'course' | 'sabbatical'
+// action: ready to dispatch; only what the game would accept now
+// change, worse: [{ label, from, to, unit }], as in jobSuggestions; worse is [] when nothing suffers
+//   change[0] is always Energy: for a 'job', what they gain or lose a week in the old job and the new one; for the others, Energy now and on their return
+//   Meaning is listed too where the option changes it
+//   worse holds what waits meanwhile, e.g. { label: 'Weeks left on Quarterly Synergy', from: 3, to: 4, unit: 'count' }
+// cost: { cash, weeksAway, startsIn }   // startsIn: weeks until it begins, above 0 only when a workshop has to finish first
+```
+
+- `weeks` counts a vacation that falls due, a push that ends, and that an outage stops tiring people after `B.strainOnCallWeeks`, not when it will be fixed. It can't foresee events, so UI writes "about": "Burns out in about 3 weeks".
+- Someone burnt out keeps working at a fraction of their output and may quit, so UI never says they stop working.
+- When `why` is 'meaning', UI says so. Time away gives them some Meaning back, but the same job can drain it again, so UI says that rest alone doesn't fix it, never that it doesn't help.
+- A 'job' is offered only when it saves at least 1 Energy a week, and UI words it as tiring them less, never as rest, unless they would gain Energy in it. It is often missing. A 'sabbatical' needs only its policy: any number of people can be on one.
+- Every option shows its cash, its weeks away and everything in `worse`. UI shows them in the order given and never says which is best. For the skills a course gives, UI reads `trainOffer`.
+- With no option, UI says that nothing can start now and still opens every job.
+- Neither read draws game randomness.
 
 ### What a new product comes filled in with
 

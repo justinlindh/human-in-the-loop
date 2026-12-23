@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
-import { dispatch, productCauses, tick } from '../../src/sim/index.js';
+import { customerChange, dispatch, productCauses, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { assertFinite, botTurn, runBot } from '../../src/sim/bots.js';
-import { competition, maintenanceNeed, productAppeal, supportLoad } from '../../src/sim/products.js';
-import { newInventory } from '../../src/sim/boxed.js';
+import { competition, maintenanceNeed, marketSize, onlineWeek, productAppeal, productsSystem, salesForce, supportLoad, targetCustomers } from '../../src/sim/products.js';
+import { CATEGORIES } from '../../src/data/categories.js';
+import { installedCustomers, newInventory, outOfStock } from '../../src/sim/boxed.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
 import { game, addStaff, addProduct, snapshot } from './helpers.js';
 
@@ -57,7 +58,9 @@ describe('productCauses', () => {
     expect(out).toHaveLength(3);
     assertFinite(out);
     for (const c of out) {
-      expect(Object.keys(c).sort()).toEqual(['detail', 'fix', 'helpers', 'key', 'label', 'urgent']);
+      expect(Object.keys(c).sort()).toEqual(['cost', 'detail', 'fix', 'helpers', 'key', 'label', 'urgent']);
+      expect(c.cost).toEqual({ amount: expect.any(Number), per: 'month', kind: 'upTo' });
+      expect(c.cost.amount).toBeGreaterThan(0);
       expect(c.label).toBeTruthy();
       if (c.key === 'age') expect(c.detail).toBe('An update makes it feel newer');
       else expect(c.detail).toMatch(/\d/);
@@ -245,6 +248,101 @@ describe('productCauses', () => {
     expect(cause(sick.s, sick.p, 'upkeep')).toMatchObject({ fix: null, helpers: [] });
   });
 
+  it('says what each cause costs a month, in two digits: more the worse it is', () => {
+    const { s, p } = company();
+    let last = 0;
+    for (const support of [0.8, 0.5, 0.2]) {
+      cover(s, { support });
+      const { amount, per } = cause(s, p, 'support').cost;
+      expect(per).toBe('month');
+      expect(amount).toBeGreaterThan(last);
+      expect(amount).toBe(Math.round(Number(amount.toPrecision(2))));
+      last = amount;
+    }
+    // Left running with support covered or at 20%, the product's monthly income settles about that far apart.
+    const settles = (supportShortfall) => {
+      const st = { ...s, ops: { ...s.ops, supportShortfall } };
+      let customers = p.customers;
+      for (let i = 0; i < 1000; i++) customers = onlineWeek(st, { ...p, customers }, targetCustomers(st, p), salesForce(st)).kept;
+      return customers * CATEGORIES[p.category].price;
+    };
+    const apart = settles(0) - settles(0.8);
+    expect(Math.abs(last - apart) / apart).toBeLessThan(0.1);
+  });
+
+  it('never shows a cause costing more than the one above it', () => {
+    const { s, p } = company({ novelty: 2 });
+    let capped = 0;
+    for (let x = 0.01; x <= 1; x += 0.01) {
+      cover(s, { support: 1 - x });
+      p.causeOrder = [];
+      const alone = Object.fromEntries(productCauses(s, p.id).map((c) => [c.key, c.cost.amount]));
+      p.causeOrder = ['age', 'support'];
+      const [first, second] = productCauses(s, p.id);
+      if (!second) continue;
+      expect(second.cost.amount).toBeLessThanOrEqual(first.cost.amount);
+      if (first.key === 'age' && alone.support > alone.age) { expect(second.cost).toEqual(first.cost); capped++; }
+    }
+    expect(capped).toBeGreaterThan(0);
+  });
+
+  it('gives an outage no cost, and does not let it cap the causes below it', () => {
+    const { s, p } = company();
+    cover(s, { support: 0.3 });
+    const before = cause(s, p, 'support').cost;
+    s.outage = { productId: p.id, kind: 'ransomware', severity: 4, weeks: 1, responderIds: [], unrecoverable: false };
+    expect(cause(s, p, 'outage').cost).toBeNull();
+    expect(cause(s, p, 'support').cost).toEqual(before);
+  });
+
+  // The same company after a week with this many copies on the shelf.
+  function afterWeek(stock, change = () => {}) {
+    const { s, p } = company({ boxed: { ...newInventory(), stock }, customers: 0, mrr: 0, novelty: 1 });
+    change(s, p);
+    productsSystem(makeCtx(s));
+    return { s, p };
+  }
+
+  it('costs a boxed product by the week, after the retailer\'s share, and an empty shelf by the sales it missed', () => {
+    const { s, p } = afterWeek(0);
+    expect(cause(s, p, 'age').cost).toMatchObject({ per: 'week', kind: 'upTo' });
+    const { amount, ...missed } = cause(s, p, 'stock').cost;
+    expect(missed).toEqual({ per: 'week', kind: 'missed' });
+    // With copies to sell, the same week brings in that much.
+    const { weeklyNet } = afterWeek(100000).p.boxed;
+    expect(weeklyNet).toBeGreaterThan(0);
+    expect(amount).toBe(Math.round(Number(weeklyNet.toPrecision(2))));
+  });
+
+  it('counts only the buyers who found the shelf empty in the week it sold out', () => {
+    const buyers = afterWeek(100000).p.boxed.unitsSold;
+    expect(buyers).toBeGreaterThan(2);
+    const one = B.preinternet.price * (1 - B.preinternet.retailerShare);
+    const missed = (stock) => { const { s, p } = afterWeek(stock); return cause(s, p, 'stock').cost; };
+    expect(missed(buyers - 1).amount).toBe(Math.round(Number(one.toPrecision(2))));
+    expect(missed(buyers - 2).amount).toBe(Math.round(Number((2 * one).toPrecision(2))));
+    // The last copy went to the last buyer, so nobody was turned away.
+    expect(missed(buyers)).toBeNull();
+  });
+
+  it('gives an empty shelf no cost before its first week, or after one when nobody could buy', () => {
+    const { s, p } = company({ boxed: newInventory(), customers: 0, mrr: 0 });
+    expect(cause(s, p, 'stock').cost).toBeNull();
+    const down = afterWeek(0, (st, x) => { st.outage = { productId: x.id, kind: 'ransomware', severity: 4, weeks: 1, responderIds: [], unrecoverable: false }; });
+    expect(cause(down.s, down.p, 'stock').cost).toBeNull();
+  });
+
+  it('has no missed sales to show for an older save until its next week, and still knows it sold out', () => {
+    const { s, p } = afterWeek(0);
+    Object.assign(p.boxed, { delivered: 500, unmet: true });
+    const back = reload(s);
+    const q = back.products.find((x) => x.id === p.id);
+    expect(cause(back, q, 'stock').cost).toBeNull();
+    expect(outOfStock(back)).toEqual([p.id]);
+    productsSystem(makeCtx(back));
+    expect(cause(back, q, 'stock').cost.amount).toBeGreaterThan(0);
+  });
+
   it('keeps last week\'s order until a cause is 20% bigger than the one above it', () => {
     const { s, p } = company({ novelty: 2 });
     cover(s, { support: 0.5 });
@@ -260,6 +358,14 @@ describe('productCauses', () => {
     expect(worthOrder(Math.min(1, tie * 2), ['age', 'support'])).toEqual(['support', 'age']);
   });
 
+  it('never says a product holds more than its whole market', () => {
+    const { s, p } = company();
+    s.market.categories.email.incumbentStrength = 5000;
+    p.customers = Math.round(2.67 * marketSize(s, p.category));
+    cover(s, {});
+    expect(cause(s, p, 'rivals').detail).toBe('Holds 100% of its market');
+  });
+
   it('saves the order each week, and a save without it loads with an empty one', () => {
     const s = game(1);
     const p = addProduct(s, { novelty: 0, releaseFreshness: 5, customers: 1000 });
@@ -268,6 +374,68 @@ describe('productCauses', () => {
     expect(p.causeOrder).toEqual(keys(s, p));
     delete p.causeOrder;
     expect(reload(s).products[0].causeOrder).toEqual([]);
+  });
+});
+
+describe('customerChange', () => {
+  // What the next week says will happen, and what the week then does.
+  function week({ s, p }) {
+    const before = snapshot(s);
+    const said = customerChange(s, p.id);
+    expect(snapshot(s)).toBe(before);
+    assertFinite(said);
+    expect(said.net).toBe(said.joins - said.leaves);
+    expect(Math.min(said.joins, said.leaves)).toBeGreaterThanOrEqual(0);
+    const had = installedCustomers(p);
+    productsSystem(makeCtx(s));
+    expect(installedCustomers(p) - had).toBe(said.net);
+    return said;
+  }
+
+  it('says how many customers an online product gains and loses in the week ahead', () => {
+    const { s, p } = company();
+    expect(week({ s, p }).net).toBeGreaterThan(0);
+    // Far more customers than it can keep: nobody joins, and some leave.
+    p.customers = 1e6;
+    cover(s, {});
+    expect(week({ s, p })).toMatchObject({ joins: 0 });
+    expect(week({ s, p }).net).toBeLessThan(0);
+  });
+
+  it('counts the customers an outage drives away', () => {
+    const up = company({ customers: 1e6 });
+    cover(up.s, {});
+    const { leaves } = customerChange(up.s, up.p.id);
+    up.s.outage = { productId: up.p.id, kind: 'ransomware', severity: 4, weeks: 1, responderIds: [], unrecoverable: false };
+    expect(week(up).leaves).toBeGreaterThan(leaves);
+  });
+
+  it('counts copies in use for a boxed product: sold less returned, and the ones that age out', () => {
+    const boxed = (over = {}, inv = {}) => {
+      const c = company({ boxed: { ...newInventory(), stock: 5000, installed: 1000, ...inv }, customers: 0, mrr: 0, ...over });
+      cover(c.s, {});
+      return c;
+    };
+    expect(week(boxed()).joins).toBeGreaterThan(0);
+    expect(week(boxed({ score: 2 }, { returnUnits: B.preinternet.returnEvery - 1 })).leaves).toBeGreaterThan(0);
+    // An empty shelf sells nothing, unless a batch lands this week.
+    expect(week(boxed({}, { stock: 0 }))).toMatchObject({ joins: 0 });
+    const landing = boxed({}, { stock: 0 });
+    landing.p.boxed.deliveries.push({ units: 500, cost: 100, dueWeek: landing.s.week + 1 });
+    expect(week(landing).joins).toBeGreaterThan(0);
+  });
+
+  it('reads today\'s assignments, and says nothing changes for a product that is gone', () => {
+    const { s, p } = company({ customers: 1e6 });
+    cover(s, { support: 0.99 });
+    s.ops.supportShortfall = 1;
+    const covered = customerChange(s, p.id).leaves;
+    cover(s, { support: 0.2 });
+    expect(customerChange(s, p.id).leaves).toBeGreaterThan(covered);
+    const none = { joins: 0, leaves: 0, net: 0 };
+    expect(customerChange(s, 'nope')).toEqual(none);
+    p.killed = true;
+    expect(customerChange(s, p.id)).toEqual(none);
   });
 });
 

@@ -8,6 +8,7 @@ import { h, setText, setWidth, toggleClass, setClass, fmtMoney, fmtNum, calendar
 import { MODIFIER_KEYS } from '../data/modifiers.js';
 import { B, trendName, trendText, trendEffects, trendPct, capacityOf } from './content.js';
 import { icon } from './icons.js';
+import { wire, setSwitch, letGo } from './switch.js';
 import { debtReadout, fmtRate } from './debtFlow.js';
 import { projectLabel } from './panels/common.js';
 import { orderGoals } from './goalOrder.js';
@@ -164,19 +165,18 @@ export function createHud({ root, controls, ui }) {
     onclick: () => ui.setSpeed(sp.k),
   }, icon(sp.ico)));
   const gear = h('button.btn.small.gear', { title: 'Settings', onclick: () => ui.openSettings?.() }, icon('settings'));
-  // Quick mute, the same setting as the Settings panel's; its icon follows mute and master volume.
-  const muteBtn = h('button.btn.small.mute', { title: 'Mute', 'aria-label': 'Mute', 'aria-pressed': 'false', onclick: () => { ui.toggleMute?.(); syncMute(); } }, icon('sound.on'));
+  // Sound on or off, the same setting as the Settings panel's; it reads off at master volume zero too.
+  const muteIcon = h('span.muteicon', null, icon('sound.on'));
+  const muteBtn = h('button.btn.small.mute', { type: 'button', role: 'switch', 'aria-label': 'Sound', onclick: () => { ui.toggleMute?.(); syncMute(); } }, muteIcon, wire());
+  letGo(muteBtn);
   let mutedShown = null;
   function syncMute() {
     const m = !!ui.isMuted?.();
     if (m === mutedShown) return;
     mutedShown = m;
-    muteBtn.replaceChildren(icon(m ? 'sound.off' : 'sound.on'));
-    muteBtn.setAttribute('aria-pressed', String(m));
-    muteBtn.setAttribute('aria-label', m ? 'Unmute' : 'Mute');
-    muteBtn.dataset.tip = m ? 'Sound is off. Tap to turn it on.' : 'Mute';
-    // Muted has its own look (a red-tinted outline), not the selected fill the speed buttons use.
-    toggleClass(muteBtn, 'muted', m);
+    muteIcon.replaceChildren(icon(m ? 'sound.off' : 'sound.on'));
+    setSwitch(muteBtn, !m);
+    muteBtn.dataset.tip = m ? 'Sound is off' : 'Sound is on';
   }
   const speed = h('div.chip.speed', null, pausedTag, menuTag, ...speedBtns, ui.advisorButton ?? null, ui.mailButton ?? null, muteBtn, gear);
 

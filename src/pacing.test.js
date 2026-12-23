@@ -616,6 +616,25 @@ describe('attention clock', () => {
     expect(got[0]).toBe(120);
   });
 
+  it('says how much running play a shown prompt has left', () => {
+    const att = createAttention(B.attention);
+    const shown = [{ kind: 'prompt', id: 'a' }];
+    const left = () => att.openLeft('prompt', 'a');
+    expect(left()).toBe(null);
+    for (let i = 0; i < 20; i++) att.tick(1, { shown, openExpiry: true, speed: 4 });
+    expect(left()).toBe(B.attention.openExpiry - 20);
+    att.tick(1, { shown, openExpiry: true, speed: 0 });
+    expect(left()).toBe(B.attention.openExpiry - 20);
+    expect(att.openLeft('letter', 'a')).toBe(null);
+    att.tick(1, { shown });
+    expect(left()).toBe(null);
+    att.tick(1, { shown: [], openExpiry: true });
+    expect(left()).toBe(null);
+    att.tick(1, { shown, openExpiry: true });
+    att.reset();
+    expect(left()).toBe(null);
+  });
+
   it('does not expire open asks while the switch is off', () => {
     const att = createAttention();
     for (let i = 0; i < 300; i++) expect(att.tick(1, { shown: [{ kind: 'letter', id: 'm' }] }).expireOpen).toEqual([]);

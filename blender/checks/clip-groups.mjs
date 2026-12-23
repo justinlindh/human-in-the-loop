@@ -1,6 +1,6 @@
 // Which clip groups run where, so a group can never be skipped without a word (used by clip.mjs and
 // scripts/studio/clip.mjs).
-import { OWN_PAGES, ERA_SEATS, CUTAWAYS, LAUNCH_ERAS } from './clip-pages.js';
+import { OWN_PAGES, ERA_SEATS, CUTAWAYS, LAUNCH_ERAS, ENDINGS } from './clip-pages.js';
 
 // Each group of checks and the names of its cases (the fixed part; desk, head and use cases add ids).
 export const GROUPS = {
@@ -18,10 +18,11 @@ export const GROUPS = {
   sky: ['sky:trailing'],
   garage: ['pairs:garage'],
   celebrations: ['moment:growth', 'moment:company_party', 'moment:deal', 'moment:click', 'moment:ai_interview', 'moment:game', 'moment:farewell', 'moment:fired'],
-  respond: ['moment:respond:rack', 'moment:respond:desk'],
+  respond: ['moment:respond:rack', 'moment:respond:desk', 'moment:respond:stuck', 'moment:respond:through', 'moment:respond:caught'],
   training: ['moment:training:'],
   launch: ['moment:launch:'],
   ...Object.fromEntries(LAUNCH_ERAS.map(([id]) => [`launch-${id}`, [`${id}:moment:launch:`]])),
+  ...Object.fromEntries(ENDINGS.map((id) => [`ending-${id}`, [`${id}:moment:ending:`]])),
   control: ['control:head-through-slab'],
   ...Object.fromEntries(CUTAWAYS.map(([id]) => [`cutaway-${id}`, [`${id}:cutaway:`]])),
   // The seated checks in each founded era's office.

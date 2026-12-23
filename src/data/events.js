@@ -47,7 +47,7 @@ const QUIET_TEST_CHOICES = [
 export const SUBJECTS = [
   'compatibleProduct',
   null, 'randomStaff', 'seniorStaff', 'juniorStaff', 'unmentoredJunior', 'burnoutStaff', 'coastingStaff', 'workingStaff',
-  'automatedSenior', 'mentorStaff', 'founder', 'randomProduct', 'boxedProduct', 'veteranStaff',
+  'automatedSenior', 'mentorStaff', 'founder', 'randomProduct', 'aiProduct', 'boxedProduct', 'veteranStaff',
 ];
 
 export const EVENT_KINDS = ['staff', 'leadership', 'market', 'vendor', 'incident', 'cyber', 'annual', 'misc', 'era', 'world'];
@@ -445,8 +445,8 @@ const list = [
     ],
   },
   {
-    id: 'press_wrapper_mockery', kind: 'market', weight: 2, cooldownWeeks: 30, random: true, subject: 'randomProduct',
-    when: (s, h) => h.live.some((p) => p.score < 6),
+    id: 'press_wrapper_mockery', kind: 'market', weight: 2, cooldownWeeks: 30, random: true, subject: 'aiProduct',
+    when: (s, h) => h.live.some((p) => p.model && p.score < 6),
     title: 'The press is laughing',
     text: 'Hacker Olds has a thread titled "{product} is just an API call with a logo". It has 900 points.',
     choices: [
@@ -795,7 +795,7 @@ const list = [
     when: () => true,
     stage: { prop: 'visitor_chair', anchor: 'subjectDesk' },
     title: 'The first user test',
-    text: 'A real person, found through a friend of a friend, is about to try {company}\'s first product. The founders are hiding behind a door.',
+    text: 'A real person, found through a friend of a friend, is trying {company}\'s first product right now. They are already stuck. The founders are hiding behind a desk.',
     // Under B.pacing.firstTest it waits for an answer and changes the product (src/sim/first-test.js).
     get noExpire() { return B.pacing.firstTest; },
     get choices() { return B.pacing.firstTest ? FIRST_TEST_CHOICES : QUIET_TEST_CHOICES; },
