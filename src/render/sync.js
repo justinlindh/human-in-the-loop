@@ -2676,6 +2676,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const sy = office.shellY;
     if (sy === null) c.root.visible = false;
     else if (!r.hidden) { c.root.visible = true; c.root.position.y += sy; }
+    c.setHeadSteady(r.temp?.moment);
     c.update(dt);
   }
 
