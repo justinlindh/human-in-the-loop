@@ -13,8 +13,9 @@ const feed = (from, days) => { mkdirSync(join(from, 'media'), { recursive: true 
 const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8' });
 const EMPTY = (version) => ({ version, id: '', items: [] });
 // Making a picture small needs ImageMagick, which a hosted runner may not have: those cases run where it is
-// (the release suite), and the rest everywhere.
-const MAGICK = ['magick', 'convert'].find((c) => !spawnSync(c, ['-version']).error);
+// (the release suite, and whats-new.yml on a hosted runner, which installs it and sets HITL_NEED_MAGICK so
+// a missing one fails), and the rest everywhere.
+const MAGICK = ['magick', 'convert'].find((c) => !spawnSync(c, ['-version']).error) ?? (process.env.HITL_NEED_MAGICK ? 'magick' : undefined);
 
 beforeAll(() => {
   dir = makeTemp('whats-new-test-');

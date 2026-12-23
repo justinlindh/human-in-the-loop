@@ -2,7 +2,7 @@
 tool: `node scripts/tools/whats-new-card.mjs [--from <url|dir>] [--out <dir>] [--version <v>] | --check <dir>`
 section: run
 who: ui2, integrator, team-lead (cutting a release)
-covers: scripts/tools/whats-new-card.mjs tests/tools/whats-new-card.test.js
+covers: scripts/tools/whats-new-card.mjs tests/tools/whats-new-card.test.js .github/workflows/whats-new.yml
 ---
 Builds the game's What's New card from the site changelog's `entries.json`, so nobody writes one. The Pages build does it by itself: with `HITL_WHATS_NEW` set (`1` for the live changelog, or a URL or directory holding `entries.json`), `vite build` puts it in `dist/whats-new/`, where the offline set includes it. A dev server and a build without the variable have the empty card in `public/whats-new/card.json` (`items: []`), so the game never asks for a file that is not there.
 
