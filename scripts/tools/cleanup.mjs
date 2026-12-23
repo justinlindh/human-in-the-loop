@@ -81,6 +81,18 @@ function size(path) {
 }
 const mb = (n) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
 
+// Whether a tree holds a folder this user cannot write or does not own. Nothing here makes one, so
+// its contents are not known to be this repo's, and removing it would stop part way.
+function foreign(path) {
+  let st;
+  try { st = lstatSync(path); } catch { return false; }
+  if (!st.isDirectory()) return false;
+  if (st.uid !== process.getuid() || !(st.mode & 0o200)) return true;
+  let names = [];
+  try { names = readdirSync(path); } catch { return true; }
+  return names.some((n) => foreign(join(path, n)));
+}
+
 // Every directory with a .git of its own under `path`, the path itself included, however deep: a
 // checkout can hold others in folders its own status ignores.
 function checkouts(path) {
@@ -147,6 +159,21 @@ function worktrees(repo) {
   });
 }
 
+// The members of every team whose lead works in the main checkout ($HITL_TEAMS_DIR, else
+// ~/.claude/teams), or null when there is none.
+function teamMembers(main) {
+  const dir = process.env.HITL_TEAMS_DIR || join(homedir(), '.claude', 'teams');
+  let teams = [];
+  try { teams = readdirSync(dir); } catch { return null; }
+  const found = teams.flatMap((t) => {
+    try {
+      const all = JSON.parse(readFileSync(join(dir, t, 'config.json'), 'utf8')).members;
+      return all.some((m) => m.name === 'team-lead' && m.cwd && real(m.cwd) === main) ? [all.map((m) => m.name)] : [];
+    } catch { return []; }
+  });
+  return found.length ? found.flat() : null;
+}
+
 // Checkouts that are never candidates: the main one, each lane's, the labs and mods, and those the
 // timers and the pr-media and feature-media scripts run out of.
 function keeper(main, repo, cache) {
@@ -154,15 +181,22 @@ function keeper(main, repo, cache) {
   let lanes = [];
   try { lanes = readFileSync(join(repo, 'scripts/hooks/claude/lanes.txt'), 'utf8').split('\n').map((l) => l.split(/\s+/)[0]).filter((l) => /^\w/.test(l)); } catch { /* none listed */ }
   // A lane's checkout is `<name>-<lane>` beside the main one; `<name>-<lane>-<more>` is a sibling of it.
-  const own = [...lanes, 'tools2', 'reviewer', 'reviewer2', 'design', 'mods'].map((l) => `${name}-${l}`);
+  // The lanes are lanes.txt's and every member of a team led from the main checkout; lab-<x> works in
+  // `<name>-art-<x>`. A numbered second of a lane (tools2) is a lane whether or not it is running.
+  const members = teamMembers(main);
+  const own = [...lanes, ...(members ?? []), 'reviewer', 'design', 'mods']
+    .flatMap((l) => [l, l.replace(/^lab-/, 'art-')]).map((l) => `${name}-${l}`);
+  const isOwn = (dir) => own.some((o) => dir === o || (dir.startsWith(o) && /^\d+$/.test(dir.slice(o.length))));
   const top = (path) => (path.startsWith(parent + sep) ? path.slice(parent.length + 1).split(sep)[0] : '');
   const service = [join(cache, 'auto'), join(cache, 'lead-tools'), join(cache, 'release-wt'), join(dirname(cache), 'hitl-pr-media'), join(dirname(cache), 'hitl-feature-media')];
   const never = [join(homedir(), 'craftwork'), join(homedir(), 'src', 'trellis2-lab')];
   const kept = (path) => {
     if (path === main) return 'the main checkout';
-    if (own.includes(top(path))) return "a lane's checkout";
+    if (isOwn(top(path))) return "a lane's checkout";
     if (basename(path).startsWith(`${name}-artlab`) || never.some((d) => inside(path, d))) return 'a lab checkout';
     if (service.some((d) => inside(path, d))) return "a service's checkout";
+    // With no team to ask, any checkout beside the main one may be a lane's.
+    if (!members && top(path).startsWith(`${name}-`)) return 'no team list says whose checkout it is';
     return null;
   };
   kept.sibling = (path) => own.some((o) => top(path).startsWith(`${o}-`));
@@ -233,7 +267,8 @@ export function cleanup(o) {
   const repo = real(o.repo), cache = real(o.cache), now = Date.now();
   const lines = [];
   const say = (s = '') => lines.push(s);
-  let removed = 0, failed = 0;
+  // `stuck` folders would not go and are only reported; `failed` is the cleanup itself breaking.
+  let removed = 0, failed = 0, stuck = 0;
   const fetched = tryGit(repo, 'fetch', '-q', '--prune', 'origin') !== null;
   const prs = openPrs(repo);
   const blind = !fetched ? 'origin cannot be fetched' : prs === null ? 'the open PRs cannot be listed (gh)' : null;
@@ -245,9 +280,9 @@ export function cleanup(o) {
   const scratch = join(cache, 'tmp');
   const origin = tryGit(repo, 'remote', 'get-url', 'origin');
   const verb = apply ? 'removed' : 'would remove';
-  const drop = (label, what, act) => {
+  const drop = (label, what, act, folder = false) => {
     if (apply) {
-      try { act(); } catch (e) { failed++; say(`  FAILED to remove ${what}: ${e.message.split('\n')[0]}`); return false; }
+      try { act(); } catch (e) { if (folder) stuck++; else failed++; say(`  FAILED to remove ${what}: ${e.message.split('\n')[0]}`); return false; }
     }
     removed++;
     say(`  ${verb} ${what}${label ? ` (${label})` : ''}`);
@@ -276,7 +311,7 @@ export function cleanup(o) {
     if (reason) { say(`  kept ${w.path}: ${reason}`); continue; }
     const extra = ignored(path);
     const label = [w.branch, extra ? `${extra} ignored path(s) go with it` : null].filter(Boolean).join(', ');
-    if (drop(label, w.path, () => git(repo, 'worktree', 'remove', path))) gone.add(path);
+    if (drop(label, w.path, () => git(repo, 'worktree', 'remove', path), true)) gone.add(path);
   }
   if (apply) tryGit(repo, 'worktree', 'prune');
 
@@ -335,7 +370,8 @@ export function cleanup(o) {
     if (registered.includes(path)) continue;
     const work = checkouts(path).filter((d) => !gone.has(d)).map((d) => unsafe(d, origin)).find(Boolean);
     if (work) { say(`  kept ${path}: ${work}`); continue; }
-    drop(mb(size(path)), path, () => rmSync(path, { recursive: true, force: true }));
+    if (foreign(path)) { say(`  kept ${path}: not from this repo (it holds read-only folders)`); continue; }
+    drop(mb(size(path)), path, () => rmSync(path, { recursive: true, force: true }), true);
   }
 
   say(`\nCaches over ${o.cacheGb} GB, oldest first`);
@@ -346,11 +382,12 @@ export function cleanup(o) {
     if (total <= o.cacheGb * 1e9) break;
     // A running job's entries are recent or open; a record under SMALL frees nothing worth its use.
     if (e.bytes < SMALL || e.at > now - DAY || inUse(e.path) || checkouts(e.path).length) continue;
+    if (foreign(e.path)) { say(`  kept ${e.path}: not from this repo (it holds read-only folders)`); continue; }
     total -= e.bytes;
-    drop(mb(e.bytes), e.path, () => rmSync(e.path, { recursive: true, force: true }));
+    drop(mb(e.bytes), e.path, () => rmSync(e.path, { recursive: true, force: true }), true);
   }
 
-  say(`\n${removed} ${verb}${failed ? `, ${failed} failed` : ''}`);
+  say(`\n${removed} ${verb}${failed + stuck ? `, ${failed + stuck} failed` : ''}`);
   const report = `${lines.join('\n')}\n`;
   const out = join(cache, 'cleanup');
   mkdirSync(out, { recursive: true });

@@ -970,7 +970,7 @@ needsSignals(state).runwayWeeks                          // whole weeks until ca
 ```
 
 - The label is set in data as `note` on a `later` entry (`later: [{ inWeeks, note, effects }]`), and sim stores it as `payload.note` on the scheduled entry. An entry without a note is labelled "Scheduled payment" for an outflow or "Scheduled income" for an inflow. A note is a noun phrase with no tense ("Bridge loan repayment", "Hosting savings"), because the same label titles the pending row before the cash lands and the toast when it does.
-- Every runway figure the UI shows (the Cash tile, NEEDS YOU, the welcome-back recap) reads `runwayWeeks`; none recomputes it from cash and the weekly net.
+- Every runway figure the UI shows (the Cash tile, NEEDS YOU) reads `runwayWeeks`; none recomputes it from cash and the weekly net.
 - Delayed cash always sits at the top level of a `later` entry's effects. A `gamble` or other conditional inside a `later` entry carries no cash; an uncertain delayed amount is not allowed in data, so every delayed cash change is known in advance and announced.
 - `committed` is the only view of `scheduled` the UI gets; other scheduled payloads stay hidden.
 - The CFO advisor's runway uses the same calculation as `runwayWeeks`, so the two always agree. When committed cash shortened it, the advisor's line says "counting cash already committed".
@@ -1023,6 +1023,7 @@ chatPrompts[i].size                // 'small' for a small decision that opened a
 - Opened from the queue, `askPresented` reports a small decision as `kind: 'prompt'` with its `promptId`, though `askQueued` said 'decision'.
 - A decision with more than three choices is never small, because a prompt holds two or three.
 - `size` in the event's data overrides the rule. `agree` is false on every choice unless the card's `size` is 'company', so a card set to 'ordinary' never asks for a second press. An event whose data sets 'company' also marks in data which of its choices ask.
+- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those, and today's popup asks only on them.
 - Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
 
 ### Why a product is failing

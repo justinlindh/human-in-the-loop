@@ -131,6 +131,16 @@ export function createToasts(root, { canShow = () => true } = {}) {
     renderDock();
   }
 
+  // Drops every toast, shown or waiting: news about one company never carries over to the title.
+  function clear() {
+    queue = [];
+    waiting = [];
+    if (qTimer) { pClear(qTimer); qTimer = 0; }
+    setDock(null);
+    for (const t of [...live]) { pClear(t.timer); t.node?.remove(); }
+    live = [];
+  }
+
   // Called with the game week; a new week has the dock pick its toast again.
   function setWeek(w) {
     if (w === week) return;
@@ -281,5 +291,5 @@ export function createToasts(root, { canShow = () => true } = {}) {
     else for (const t of live) { t.node = node(t, 'toast'); t.node.classList.add('still'); place(t); markCut(t.node); }
   }
 
-  return { push, setDock, setWeek, setHidden, prune, freeze, el };
+  return { push, setDock, setWeek, setHidden, prune, freeze, clear, el };
 }

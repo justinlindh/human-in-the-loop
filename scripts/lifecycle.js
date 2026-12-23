@@ -52,7 +52,7 @@ const clickText = (re) => click(page.locator('button:visible', { hasText: re }).
 try {
   await page.goto(QUALITY ? `${base}?quality=${QUALITY}` : base, { waitUntil: 'domcontentloaded', timeout: 90000 }); await ready(); await page.waitForTimeout(1000);
   const t0 = await page.evaluate(() => ({ playing: window.__HITL.playing, text: document.body.innerText }));
-  check('title shows, not playing', !t0.playing && /New Game/.test(t0.text));
+  check('title shows, not playing', !t0.playing && /Play/.test(t0.text));
   // The saved setting is applied at startup, but an explicit ?quality= wins for the session.
   const q0 = await page.evaluate(() => window.__HITL.controls.getQuality?.());
   check('graphics quality follows ?quality, else the saved setting', q0 === (QUALITY ?? 'high'), `active ${q0}`);
@@ -71,21 +71,19 @@ try {
     const orig = c.newGame;
     c.newGame = (o) => { window.__newGameOpts = o; return orig(o); };
   });
-  // From the title: New Game, then the founding steps (era first, Classic chosen).
+  // From the title: the company screen, by Play on a first visit and New company once a save exists.
   const found = async (name, seed, shots = false) => {
-    await clickText(/New Game/);
-    await clickText(/Next: company/);
-    await page.locator('input.text').first().fill(name);
-    await page.locator('input.seed').fill(String(seed));
+    await clickText(/^Play$|New company/);
     if (shots) await shot('2-company.png');
-    await clickText(/Next: founders/);
-    const cards = page.locator('button.fcard');
-    await click(cards.nth(0)); await click(cards.nth(1));
+    await click(page.locator('.fc-swap').first());
     if (shots) await shot('3-founders.png');
-    await clickText(/Next: funding/);
-    await click(page.locator('button.fund').last());
+    await click(page.locator('[data-archetype="researcher"]'));
+    await clickText(/Year, color and more/);
+    await page.locator('input.fc-name').fill(name);
+    await page.locator('input.seed').fill(String(seed));
+    await click(page.locator('[data-fund="preseed"]'));
     if (shots) await shot('4-funding.png');
-    await clickText(/Start the company/);
+    await click(page.locator('.fc-open'));
     await page.waitForTimeout(800);
   };
   await found('Testco', 42, true);
@@ -222,7 +220,7 @@ try {
   await shot('6-continued.png');
   await defineAdvance();
 
-  // A second company, then back to the title: New Game must not delete either earlier save.
+  // A second company, then back to the title: a new company must not delete either earlier save.
   await page.evaluate(() => window.__HITL.controls.newGame());
   await page.waitForTimeout(500);
   await found('Secondco', 7);
@@ -232,7 +230,7 @@ try {
     slots: (window.__HITL.controls.listSaves?.() ?? []).map((x) => `${x.companyName}@${x.week}${x.ok ? '' : ` (${x.reason})`}`),
     rows: document.querySelectorAll('.tl-slot').length,
   }));
-  check('both companies stay listed after another New Game', ['Testco', 'Secondco'].every((n) => t4.slots.some((x) => x.startsWith(`${n}@`))) && t4.rows >= 2, JSON.stringify(t4));
+  check('both companies stay listed after another new company', ['Testco', 'Secondco'].every((n) => t4.slots.some((x) => x.startsWith(`${n}@`))) && t4.rows >= 2, JSON.stringify(t4));
   const t5 = await page.evaluate(() => {
     const first = window.__HITL.controls.listSaves().find((x) => x.companyName === 'Testco');
     const res = window.__HITL.controls.continueGame(first.id);
