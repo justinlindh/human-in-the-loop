@@ -123,10 +123,12 @@ export function peopleList(ctx, { openCard, compare }) {
       ctx.growth?.hasUnseen(p.id) ? ['Grew', 'do'] : null,
     ].filter(Boolean);
     return h('button.nx-p-row', { type: 'button', dataset: { staff: p.id }, onclick: () => openCard(p.id) },
-      portrait(p, 36),
+      portrait(p, 32),
       h('span.nx-p-who', null,
-        h('span.nx-p-line', null, h('b', { text: p.name }), h('span.nx-p-energy', { title: 'Energy' }, value, wire.el)),
-        h('span', { text: worn ? `${jobTitle(p)}, ${doingText(s, p)}` : jobTitle(p) }),
+        h('span.nx-p-line', null, h('b', { text: p.name }), value),
+        h('span.nx-p-line', null, h('span.nx-p-title', { text: jobTitle(p) }), h('span.nx-p-energy', { title: 'Energy' }, wire.el)),
+        // Out of their job's group, a worn-out person still says what they are on.
+        worn ? h('span.nx-p-doing', { text: doingText(s, p) }) : null,
         flags.length ? h('span.nx-p-flags', null, ...flags.map(([text, tone]) => h(`span.nx-p-flag${tone ? `.nx-p-${tone}` : ''}`, { text }))) : null));
   }
 
