@@ -236,6 +236,8 @@ export function buildPanel(ctx, arg) {
     const { startBtn, note, maintNote } = startParts(bind, { quiet: true });
     return h('div', null, preset ? starterHint() : null, sentenceView({
       s, bind, form, refresh: refreshNew, modelNeeded: modelNeeded(), nameRow, startBtn, note, maintNote, blocker,
+      // Who builds it with nobody picked, or nothing where picking somebody is the only way to start.
+      standIn: (st) => (blocker(st) ? null : agentsHere(st) ? 'agents' : 'automation'),
       team: h('div', null, avail.length ? strip.el : null, avail.length ? team : h('div.empty', { text: 'Everyone is away.' })),
     }));
   }

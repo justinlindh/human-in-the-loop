@@ -49,6 +49,17 @@ describe('the new product sentence', () => {
     expect(chips(root)[1].textContent).toBe(`${name} app`);
   });
 
+  it('asks who, and marks that button, when nobody is on it', () => {
+    const s = createGame({ seed: 11 });
+    const { root } = mount(s);
+    const team = chips(root).find((c) => c.getAttribute('aria-label').startsWith('Team'));
+    expect(team.classList.contains('go')).toBe(false);
+    team.click();
+    for (const b of root.querySelectorAll('[data-options="team"] button[aria-pressed="true"], [data-options="team"] button.on')) b.click();
+    expect(team.textContent).toBe('who?');
+    expect(team.classList.contains('go')).toBe(true);
+  });
+
   it('says who leaves what, and how much later it ships', () => {
     const s = createGame({ seed: 11 });
     const team = s.staff.map((p) => p.id);

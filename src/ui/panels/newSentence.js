@@ -14,7 +14,7 @@ const trendNote = (mult) => (mult === 1 ? null : `${mult > 1 ? 'going up' : 'goi
 
 // form is the Build panel's own, so Start reads the same choices; the team list, the name row, the start
 // button and its reason are the panel's too.
-export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRow, startBtn, note, blocker, maintNote }) {
+export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRow, startBtn, note, blocker, maintNote, standIn }) {
   form.open ??= 'category';
   const boxed = form.angle === 'boxed';
   const chips = new Map();
@@ -127,9 +127,11 @@ export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRo
   let seen = '';
   bind((st) => {
     const names = st.staff.filter((p) => form.team.has(p.id)).map((p) => p.name.split(' ')[0]);
-    const who = names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.length ? nameList(names) : 'nobody';
+    const who = names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.length ? nameList(names) : standIn(st) ?? 'who?';
     setText(teamChip, who);
-    teamChip.setAttribute('aria-label', `Team: ${names.join(', ') || 'nobody'}`);
+    // Picking someone is the thing to do when Start is off for want of them.
+    toggleClass(teamChip, 'go', who === 'who?');
+    teamChip.setAttribute('aria-label', `Team: ${names.join(', ') || who}`);
     setText(nameChip, form.name.trim() || 'something');
     nameChip.setAttribute('aria-label', `Name: ${form.name}`);
     setText(after, fmtMoney(st.cash - B.sizes[form.size].cost));
