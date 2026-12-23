@@ -16,21 +16,20 @@ export function stationList(src = mod?.STATIONS) {
   return rows.map(([id, v]) => ({ id, name: (typeof v === 'string' ? v : v?.name) ?? id[0].toUpperCase() + id.slice(1) }));
 }
 
-export const OFF = '__off';
-
 export const hasBoombox = (s) => placedOf(s).some((p) => p.itemId === 'boombox');
 export const radioOf = (s) => ({ on: !!s.radio?.on, station: s.radio?.station ?? null });
 
-// What the picker's button shows: the playing station, or "Radio off".
-export const radioValue = (s) => { const r = radioOf(s); return r.on && r.station ? r.station : OFF; };
+// What the picker shows, on or off: the station that plays when the radio is on. With none ever picked,
+// the first one, which is what the sim plays.
+export const radioValue = (s, stations = stationList()) => radioOf(s).station ?? stations[0]?.id ?? '';
 
-// The action a pick sends: a station turns the radio on with it; "Radio off" turns it off and keeps the station.
-export const pickAction = (value) => (value === OFF ? { type: 'setRadio', on: false } : { type: 'setRadio', on: true, station: value });
+// The switch alone turns the radio on and off; a pick only chooses the station.
+export const pickAction = (station) => ({ type: 'setRadio', station });
 
 export function radioCard(ctx, s, bind, stations = stationList()) {
-  const options = [{ value: OFF, label: 'Radio off', icon: 'sound.off' }, ...stations.map((st) => ({ value: st.id, label: st.name, icon: 'sound.on' }))];
+  const options = stations.map((st) => ({ value: st.id, label: st.name, icon: 'sound.on' }));
   const pick = picker({
-    options, value: radioValue(s), title: 'Pick a station', className: 'radiopick',
+    options, value: radioValue(s, stations), title: 'Pick a station', className: 'radiopick',
     onChange: (value) => {
       const res = ctx.act(pickAction(value));
       if (res.ok) ctx.sfx('confirm');
@@ -45,9 +44,9 @@ export function radioCard(ctx, s, bind, stations = stationList()) {
   const now = h('div.small.muted.radionow');
   bind((st) => {
     const r = radioOf(st);
-    pick.set(radioValue(st));
+    pick.set(radioValue(st, stations));
     setSwitch(toggle, r.on);
-    const name = stations.find((x) => x.id === r.station)?.name;
+    const name = stations.find((x) => x.id === radioValue(st, stations))?.name;
     setText(now, r.on ? (name ? `Playing ${name}.` : 'Playing.') : name ? `Off. ${name} is next time.` : 'Off.');
   });
   return h('div.card.radiocard', null,

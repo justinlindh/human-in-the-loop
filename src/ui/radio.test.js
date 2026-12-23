@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stationList, hasBoombox, radioValue, pickAction, radioCard, OFF } from './radio.js';
+import { stationList, hasBoombox, radioValue, pickAction, radioCard } from './radio.js';
 
 const STATIONS = [{ id: 'lofi', name: 'Lo-fi' }, { id: 'funk', name: 'Funk' }];
 
@@ -17,15 +17,14 @@ describe('radio helpers', () => {
     expect(hasBoombox({ office: { placed: [] } })).toBe(false);
   });
 
-  it('shows the playing station, or Radio off', () => {
-    expect(radioValue({ radio: { on: true, station: 'funk' } })).toBe('funk');
-    expect(radioValue({ radio: { on: false, station: 'funk' } })).toBe(OFF);
-    expect(radioValue({})).toBe(OFF);
+  it('shows the last station whether the radio is on or off, else the first', () => {
+    expect(radioValue({ radio: { on: true, station: 'funk' } }, STATIONS)).toBe('funk');
+    expect(radioValue({ radio: { on: false, station: 'funk' } }, STATIONS)).toBe('funk');
+    expect(radioValue({}, STATIONS)).toBe('lofi');
   });
 
-  it('a station turns the radio on with it; Radio off only turns it off', () => {
-    expect(pickAction('funk')).toEqual({ type: 'setRadio', on: true, station: 'funk' });
-    expect(pickAction(OFF)).toEqual({ type: 'setRadio', on: false });
+  it('a pick chooses the station and leaves on and off to the switch', () => {
+    expect(pickAction('funk')).toEqual({ type: 'setRadio', station: 'funk' });
   });
 });
 
@@ -51,15 +50,15 @@ describe('radio card', () => {
     s.radio = { on: false, station: 'lofi' };
     refresh();
     expect(card.querySelector('.radionow').textContent).toBe('Off. Lo-fi is next time.');
-    expect(card.querySelector('.gpick').textContent).toContain('Radio off');
+    expect(card.querySelector('.gpick').textContent).toContain('Lo-fi');
   });
 
-  it('turns the radio on from a station pick', () => {
+  it('picks a station while off without turning the radio on', () => {
     const { card, ctx } = make({ on: false, station: null });
     card.querySelector('.gpick').click();
     const row = [...document.querySelectorAll('.pk-row')].find((r) => r.textContent.includes('Funk'));
     expect(row).toBeTruthy();
     row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(ctx.acts).toContainEqual({ type: 'setRadio', on: true, station: 'funk' });
+    expect(ctx.acts).toContainEqual({ type: 'setRadio', station: 'funk' });
   });
 });
