@@ -36,7 +36,8 @@ const GLARE = 1.5;           // metres: another desk's screen this near the lens
 const IN_VIEW = 0.85;        // radians off the middle: the edge of the picture, and half a screen more
 const OTHERS = 3;            // how many people it tries for the end of a run when no founder is at a desk
 const MARKS = [6, 9];       // metres up: under the first the marks over people's heads are hidden, over the second they show
-const THUMP = 0.022, BLOW = 0.012;   // how hard a landing and a bat knock the camera
+const GROUND_S = 0.5;        // seconds the ground past the board takes to come in while the camera is at a desk
+const THUMP =0.022, BLOW = 0.012;   // how hard a landing and a bat knock the camera
 
 // The player's settings (hitl:cameraSettings): swoops on or off; without that setting, off for anyone
 // who turned the moment camera off or asked for less motion.
@@ -56,6 +57,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   let moving = false;  // an office move is being filmed
   let key = null;      // its spotlight
   let beats = [];      // what the end of the run has still to announce: [{ t, phase }]
+  let ground = null;   // how much of the ground past the board shows `t` seconds in: it fades while nobody can see it, or slowly
   const swoop = createSwoop({ rig, onEnd, onSettle: (kind, skipped) => { if (kind === 'ending') wide(skipped); } });
   const tell = (detail) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:ending', { detail })); };
   let waited = false;  // the score screen has yet to hear 'wide'
@@ -71,7 +73,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     const staff = getStaff();
     showMarks(1);
     // The run is over: nothing after it is held back by it, and no moment's zoom is under it.
-    if (kind === 'ending') { getSurroundings().reach(false); wide(true); tell({ phase: 'end' }); return; }
+    if (kind === 'ending') { getSurroundings().reach(null); wide(true); tell({ phase: 'end' }); return; }
     // Cut as it starts (the Skip that top speed presses by itself), it hasn't been seen. A training
     // scene plays every time, so it counts however soon it is cut.
     if (kind === 'training' || swoop.t >= SEEN_S) rules.played(kind);
@@ -133,7 +135,9 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       plain: (p, q, i) => !dazzled(p, q, i),
     });
     if (!swoop.play('ending', keys, { settle: ENDING.wide })) return false;
-    getSurroundings().reach(true);
+    // In beside a desk the camera sees none of it; with nobody to film it stays up, and it comes in slowly.
+    ground = who >= 0 ? (t) => (t - ENDING.in) / GROUND_S : (t) => t / ENDING.in;
+    getSurroundings().reach(0);
     const { won = false, reason = null } = state.gameOver ?? {};
     if (who >= 0) staff.faceCamera(stars[who].s.id, new THREE.Vector3(...keys.find((k) => k.t === ENDING.in).pos), won ? 'beaming' : 'worried', ENDING.rise);
     const [face, leave] = who >= 0 ? [ENDING.in, ENDING.leave] : [null, null];
@@ -144,7 +148,9 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   }
   // The score is put away and the company carries on.
   function endingOver() {
-    if (swoop.kind === 'ending' && !swoop.home(ENDING.home)) swoop.cancel();
+    if (swoop.kind !== 'ending') return;
+    ground = (t) => 1 - t / ENDING.home;
+    if (!swoop.home(ENDING.home)) swoop.cancel();
   }
 
   // clear(p, q, extra): nothing in the office stands between two points, or within `extra` metres past q.
@@ -208,7 +214,10 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (swoop.kind === 'office_move') key ??= getStaff()?.spotlights.begin('office_move', () => swoop.cancel(true), MOVE.seconds) ?? null;
     const film = swoop.kind;
     if (!swoop.step(dt)) return false;
-    while (film === 'ending' && beats.length && swoop.t >= beats[0].t) tell({ phase: beats.shift().phase });
+    if (film === 'ending') {
+      while (beats.length && swoop.t >= beats[0].t) tell({ phase: beats.shift().phase });
+      getSurroundings().reach(Math.min(1, Math.max(0, ground(swoop.t))));
+    }
     showMarks(Math.min(1, Math.max(0, (swoop.camera.position.y - MARKS[0]) / (MARKS[1] - MARKS[0]))));
     return true;
   }

@@ -435,11 +435,33 @@ describe('when one plays', () => {
     swoops.cancel();
     expect(reach).not.toHaveBeenCalled();
     over(true);
-    expect(reach.mock.calls).toEqual([[true]]);
     swoops.step(ENDING.wide + 1);
-    expect(reach.mock.calls).toEqual([[true]]);
+    expect(reach).toHaveBeenLastCalledWith(1);
     swoops.cancel();
-    expect(reach.mock.calls).toEqual([[true], [false]]);
+    expect(reach).toHaveBeenLastCalledWith(null);
+  });
+
+  // The player's own view can show the board's edges, so the ground never comes or goes at once in it.
+  it('brings that ground in while the camera is at a desk, and lets it fade on the way back to the player', () => {
+    const shown = (seconds) => Array.from({ length: Math.round(seconds * 60) }, () => { swoops.step(1 / 60); return reach.mock.lastCall[0]; });
+    over(true);
+    expect(reach.mock.calls).toEqual([[0]]);
+    expect(Math.max(...shown(ENDING.in - 0.05))).toBe(0);
+    shown(ENDING.leave - ENDING.in + 0.05);
+    expect(reach).toHaveBeenLastCalledWith(1);
+    shown(ENDING.wide);
+    swoops.endingOver();
+    const back = shown(ENDING.home - 0.05);
+    expect(back[0]).toBeGreaterThan(0.95);
+    expect(back.at(-1)).toBeLessThan(0.1);
+    for (let i = 1; i < back.length; i++) expect(back[i - 1] - back[i]).toBeLessThan(0.05);
+  });
+
+  it('brings that ground in slowly when nobody is at a desk to film', () => {
+    founder.seated = false;
+    over(true);
+    swoops.step(ENDING.in / 2);
+    expect(reach.mock.lastCall[0]).toBeCloseTo(0.5);
   });
 
   it('hides the marks over heads while the camera is low, and shows them again after', () => {

@@ -412,13 +412,13 @@ export function sceneryMaterial(lite) {
 }
 
 // The same ground past the board's edges, thinning into the sky. uBoard: the edges, x0, x1, z0, z1;
-// uThin: how far out of them it starts to thin and where it is gone.
+// uThin: how far out of them it starts to thin and where it is gone; uShown: all of it, 0 clear to 1.
 const apronMats = {};
-export const APRON = { uBoard: { value: new THREE.Vector4() }, uThin: { value: new THREE.Vector2() } };
+export const APRON = { uBoard: { value: new THREE.Vector4() }, uThin: { value: new THREE.Vector2() }, uShown: { value: 1 } };
 export function apronMaterial(lite) {
   const thin = (src, at) => src
-    .replace('void main() {', 'uniform vec4 uBoard; uniform vec2 uThin;\nvoid main() {')
-    .replace('gl_FragColor = vec4(o, 1.0);', `gl_FragColor = vec4(o, 1.0 - smoothstep(uThin.x, uThin.y, length(max(vec2(max(uBoard.x - ${at}.x, ${at}.x - uBoard.y), max(uBoard.z - ${at}.y, ${at}.y - uBoard.w)), 0.0))));`);
+    .replace('void main() {', 'uniform vec4 uBoard; uniform vec2 uThin; uniform float uShown;\nvoid main() {')
+    .replace('gl_FragColor = vec4(o, 1.0);', `gl_FragColor = vec4(o, uShown - uShown * smoothstep(uThin.x, uThin.y, length(max(vec2(max(uBoard.x - ${at}.x, ${at}.x - uBoard.y), max(uBoard.z - ${at}.y, ${at}.y - uBoard.w)), 0.0))));`);
   return (apronMats[lite ? 'lite' : 'full'] ??= new THREE.ShaderMaterial({
     name: 'outdoors_apron', uniforms: { ...OUT, ...APRON }, transparent: true,
     vertexShader: lite ? VERT_LITE : VERT, fragmentShader: lite ? thin(FRAG_LITE, 'vG') : `#include <common>\n${thin(FRAG, 'vW.xz')}`,

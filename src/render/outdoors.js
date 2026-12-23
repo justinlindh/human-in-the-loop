@@ -202,17 +202,19 @@ export function buildOutdoors(lay, { parent, scene, root }) {
     });
   }
 
-  // More ground past the board's edges, for a view so wide that they show. Built when first asked for.
-  // The garage is too small to need it, and its trees stand better against the sky.
+  // More ground past the board's edges, for a view so wide that they show: from 0, there but clear, to 1,
+  // and null takes it away. Built when first asked for. The garage is too small to need it, and its trees
+  // stand better against the sky.
   let apron = null;
-  function reach(on) {
-    if (on && !apron && lay.stage > 0) {
+  function reach(k) {
+    if (k !== null && !apron && lay.stage > 0) {
       apron = add(lay.ground.apron(ext, APRON_OUT[1], gy - ROAD - 0.01).geometry(true), apronMaterial(lite));
       apron.renderOrder = 4;
       APRON.uBoard.value.set(ext.x0, ext.x1, ext.z0, ext.z1);
       APRON.uThin.value.set(...APRON_OUT);
     }
-    if (apron) apron.visible = on;
+    APRON.uShown.value = k ?? 0;
+    if (apron) apron.visible = k !== null;
   }
 
   return {
