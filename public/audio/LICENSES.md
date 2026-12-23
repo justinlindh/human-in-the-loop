@@ -99,6 +99,8 @@ A 15.7 s original aggressive rap for the scene where staff wreck the jammed prin
 
 One style for the big moments, generated locally. Each take was screened, widened above 200 Hz, lifted slightly above 7 kHz where noted, and mastered to -18 LUFS.
 
+ACE Music v1 Flash is under the [ACE Music v1 Flash Community License](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE). It claims no rights in outputs and allows commercial use while annual revenue is under USD 500,000; outputs may not be used to train other AI models. Its attribution link is asked of products that use the model or a derivative of it, not of individual audio files, and the game ships only finished audio. ACE-Step 1.5 is MIT licensed.
+
 | File | Cue | Model and seed | Length |
 |---|---|---|---|
 | `stingers/launch.ogg` | the company's filmed first launch | ACE Music V1 Flash, 40002 | 4.6 s |
