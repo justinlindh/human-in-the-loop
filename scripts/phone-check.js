@@ -1318,6 +1318,12 @@ const CHECKS = {
     if (!(await spot())) { await page.evaluate(() => window.__HITL.setSpeed(0)); return { fails: ['the Waffle Party did not start a spotlight'] }; }
     const cap = await page.evaluate(() => document.querySelector('.moment-cap.spot.show .mcap-text')?.textContent ?? '');
     if (!cap) fails.push('a spotlight plays with no caption');
+    await wait(page, 600);
+    const underYak = await page.evaluate(() => {
+      const c = document.querySelector('.moment-cap.show')?.getBoundingClientRect(), y = document.querySelector('.hitl .bottom > .chat')?.getBoundingClientRect();
+      return !!c && !!y && y.width > 0 && Math.min(c.right, y.right) - Math.max(c.left, y.left) > 1 && Math.min(c.bottom, y.bottom) - Math.max(c.top, y.top) > 1;
+    });
+    if (underYak) fails.push('Yak covers the caption');
     await page.evaluate(() => {
       dispatchEvent(new CustomEvent('hitl:moment', { detail: { phase: 'start', id: 'overlap-check', key: 'printer_jam', caption: 'Wrong overlapping caption' } }));
       window.__HITL.emit([{ type: 'toast', tone: 'warn', text: 'Spotlight queue check' }]);
