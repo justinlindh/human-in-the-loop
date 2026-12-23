@@ -29,6 +29,7 @@ const { overseerCandidates } = await load('./panels/automation.js');
 const { createNextUI } = await load('./next/index.js');
 const { createQuestion } = await load('./next/question.js');
 const { EVENTS = {} } = await load('../data/events.js');
+const { decisionSize } = await load('../sim/sizes.js');
 
 const visible = (el) => !el.closest('[hidden]');
 const said = (root) => {
@@ -69,23 +70,30 @@ function nextScreen(s) {
   }
 }
 
-// One event's question card: as it opens, then each choice previewed and pressed, with what it sends. A
-// company-changing event has its own layout, and a choice there may wait to be agreed.
-function card(s, ev) {
+// One event's question card: as it opens, then each choice previewed and pressed, with what pressing, Agree and
+// Enter each send. The size, which picks the layout, is the one the game would give it.
+function card(s, ev, sized) {
   const root = document.createElement('div');
   const chosen = [];
-  const choices = ev.choices.map((c) => ({ label: c.label, hint: c.hint, available: true, agree: !!c.agree }));
   const q = createQuestion({ root, choose: (i) => chosen.push(i), onPreview: () => {} });
   const subjectId = s.staff[0]?.id;
-  const d = { eventId: ev.id, subjectId, vars: decisionVars(s, createRng(1), subjectId), size: ev.size === 'company' ? 'company' : 'ordinary', title: ev.title, text: ev.text, choices };
+  const asked = { eventId: ev.id, subjectId, vars: decisionVars(s, createRng(1), subjectId) };
+  const { size, agree } = decisionSize ? decisionSize(s, asked) : { size: ev.size, agree: ev.choices.map((c) => !!c.agree) };
+  if (size === 'company') sized.company++;
+  sized.cards++;
+  const choices = ev.choices.map((c, i) => ({ label: c.label, hint: c.hint, available: true, agree: agree[i] }));
+  const d = { ...asked, size, title: ev.title, text: ev.text, choices };
   q.update({ ...s, pendingDecision: d }, d);
   const opened = said(root);
+  const sent = (press) => { chosen.length = 0; press(); return chosen.slice(); };
   const pressed = [...root.querySelectorAll('button.nx-choice')].map((b) => {
     b.dispatchEvent(new Event('focus'));
     const tried = said(root.querySelector('.nx-have') ?? b);
-    chosen.length = 0;
-    b.click();
-    return [tried, said(root), chosen.slice()];
+    const click = sent(() => b.click());
+    const after = said(root);
+    const agreed = sent(() => root.querySelector('.nx-agree')?.click());
+    const enter = sent(() => q.onKey?.({ key: 'Enter', target: root }));
+    return [tried, after, click, agreed, enter];
   });
   return [opened, ...pressed];
 }
@@ -108,6 +116,7 @@ it('dumps what the interface shows', () => {
     const r = runBot(bot, seed, last, { founding, onWeek: (s) => { if (weeks.includes(s.week)) states[`${bot}-${seed}-w${s.week}`] = structuredClone(s); } });
     states[`${bot}-${seed}-end`] = structuredClone(r.state);
   }
+  const sized = { cards: 0, company: 0 };
   for (const [name, s] of Object.entries(states)) {
     const o = out[name] = { week: s.week, stage: s.officeStage, expansion: s.office?.expansion };
     const ctx = { getState: () => s, act: () => ({ ok: true }), sfx: () => {}, toast: () => {}, open: () => {}, openModal: (m) => { o.modal = m.body.textContent; return () => {}; }, growth: { hasUnseen: () => false, unseen: () => null, take: () => null }, build: null };
@@ -138,7 +147,7 @@ it('dumps what the interface shows', () => {
     o.over = attempt(() => { const layer = document.createElement('div'); const g = { ...s, gameOver: s.gameOver ?? { won: true, reason: 'ipo', score: 5, epilogue: [] } }; createGameOver({ layer, controls: {}, sfx: () => {} }).update(g); return layer.textContent; });
     if (createNextUI) o.next = attempt(() => nextScreen(structuredClone(s)));
     if (createQuestion && (name === 'balanced-11-w30' || name === 'balanced-11-w200')) {
-      for (const ev of Object.values(EVENTS).filter((e) => e.choices)) o[`card.${ev.id}`] = attempt(() => card(s, ev));
+      for (const ev of Object.values(EVENTS).filter((e) => e.choices)) o[`card.${ev.id}`] = attempt(() => card(s, ev, sized));
     }
   }
   out.content = attempt(() => {
@@ -151,5 +160,6 @@ it('dumps what the interface shows', () => {
     };
   });
   out._missing = missing;
+  if (sized.cards) out._notes = [`${sized.cards} question cards drawn, ${sized.company} of them as company questions`];
   writeFileSync(process.env.PROBE_OUT, JSON.stringify(out, (k, v) => (typeof v === 'function' ? 'fn' : v === undefined ? 'undef' : v), 1));
 }, 600000);
