@@ -307,6 +307,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     }
     const desk = r.seat !== null ? office.deskById(r.seat) : null;
     const seated = (d) => ({ x: d.seat.x, z: d.seat.z, yaw: d.seat.rotY, anim: isTired(s) ? 'tired' : SEATED_ANIM[s.mood] ?? 'typing', seated: true });
+    // A workshop is taken at their own desk, whatever they usually do.
+    if (desk && training.atDesk(s)) return { ...seated(desk), anim: 'study', key: `study-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}` };
     if (type === 'oversight') {
       const wall = [...office.placed.values()].find((it) => it.itemId === 'monitoring_wall');
       if (wall) {
@@ -1054,7 +1056,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // so chatter waits for it. News whose carrier is busy, or that meets a company banner already up,
   // is claimed and waits in `waiting` for a free slot. Only news with nobody in the office to carry
   // it stays a toast. A reply-all storm is a quick run of envelopes over different desks.
-  const COMPANY_GAP_S = 2;
+  const COMPANY_GAP_S = 2, WORKSHOP_NOTE_S = 2.2;
   let companyUntil = 0, ambientT = 0;
   const waiting = createAmbientQueue();
   const glyphSrc = (name) => `${import.meta.env?.BASE_URL ?? '/'}icons/glyphs/${name}.svg`;
@@ -1075,8 +1077,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const id of ambientCarriers(d, lastState)) {
       const r = recs.get(id);
       if (!present(r) || labels.lineUp(r.char.root)) continue;
-      speech.admit(r.id, seconds, 0, { moment: true });
-      labels.note(text, src, d.tone, r.char.root, seconds, opts);
+      // A workshop starting: soon out of the way of the mark that stays over them.
+      const shop = d.topic === 'timeoff' && training.atDesk(r.staff), hold = shop ? Math.min(seconds, WORKSHOP_NOTE_S) : seconds;
+      speech.admit(r.id, hold, 0, { moment: true });
+      labels.note(text, shop ? glyphSrc('training') : src, d.tone, r.char.root, hold, opts);
       return true;
     }
     return false;
@@ -1893,7 +1897,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let stagedAt = -Infinity;
   const training = createTraining({
     recs, office, walkTo, parent: group, spotlights, momentCam, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
-    spotNear: (r) => moments.wavingSpot(r), sinceStaged: () => playTime - stagedAt,
+    spotNear: (r) => moments.wavingSpot(r), sinceStaged: () => playTime - stagedAt, speaking: (r) => !!labels.speaking?.(r.char.root),
   });
 
   const dir = new THREE.Vector3();

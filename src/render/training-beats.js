@@ -13,9 +13,9 @@ const rise = (e) => e.stats.reduce((n, s) => n + s.to - s.from, 0);
 const rank = (e) => (e.breakthrough ? 4 : e.legend ? 3 : e.promoted === 'senior' ? 2 : 1) * 1000 + rise(e);
 
 // Who the scene is about when several come back in one week, who is named beside them, and how many
-// are left over. A workshop is a day in the office: nobody comes back from it.
-export function pickLead(landed) {
-  const back = landed.filter((e) => e.program !== 'workshop').sort((a, b) => rank(b) - rank(a));
+// are left over. desk: the same for whoever finished a workshop, which nobody leaves the office for.
+export function pickLead(landed, { desk = false } = {}) {
+  const back = landed.filter((e) => (e.program === 'workshop') === desk).sort((a, b) => rank(b) - rank(a));
   return back.length ? { lead: back[0], others: back.slice(1, 3), more: Math.max(0, back.length - 3) } : null;
 }
 

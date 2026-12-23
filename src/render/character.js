@@ -35,7 +35,7 @@ const HEAD_TOP = HIP_Y + TORSO_H + 0.43;
 export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
-  'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
+  'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
   'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
@@ -133,7 +133,7 @@ const DEAL_POSE = [2.5, -0.3, 0.25, 0.2, 0.03, 0.16];
 // Pressing the launch button (gesture 'push'), seconds from its start: the hand drops, and is on the
 // button. up and on: the arm's pitch and its spread away from the body.
 export const PUSH = { drop: 0.8, hit: 0.92, up: [-2.95, 0.7], on: [-1.35, 0.5], lean: 0.15 };
-const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'pushsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'tired', 'desknap', 'recoil', 'sigh', 'readpapersit', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
+const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'pushsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'study', 'tired', 'desknap', 'recoil', 'sigh', 'readpapersit', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
 
 const roleMats = new Map();
 // A role's own colour shares the palette material; any other colour (an advisor's accent) gets its own.
@@ -1208,6 +1208,14 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.headX = 0.35 + s(t * 0.3 + phase) * 0.04;
         tgt.armLX = tgt.armRX = -0.95;
         tgt.armLZ = 0.35; tgt.armRZ = -0.35;
+        break;
+      // At a desk, a book held up in both hands (training-props.js), read from page to page.
+      case 'study':
+        tgt.lean = 0.02;
+        tgt.headX = 0.24 + s(t * 0.9 + phase) * 0.03;
+        tgt.headY = s(t * 1.8 + phase) * 0.09;
+        tgt.armLX = tgt.armRX = -1.05;
+        tgt.armLZ = 0.2; tgt.armRZ = -0.2;
         break;
       case 'paddle': {
         const sw = s(t * 6.5 + phase);

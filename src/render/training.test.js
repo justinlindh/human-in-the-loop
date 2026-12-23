@@ -74,12 +74,40 @@ function play() {
   out.quick = heard.splice(0);
   out.capOff = !capOn();
   // Several back at once, the one with the best news gone before anyone could show it.
-  R.handleEvents([{ ...landed, staffId: other, program: 'workshop' }], S);
-  out.workshop = heard.splice(0);
-  R.handleEvents([{ ...landed, staffId: other }, { ...landed, staffId: 'gone', legend: true }, { ...landed, staffId: who, program: 'workshop' }], S);
+  R.handleEvents([{ ...landed, staffId: other }, { ...landed, staffId: 'gone', legend: true }], S);
   out.atOnce = heard.splice(0);
   run(1);
   out.gone = heard.splice(0);
+  // A workshop, by someone who otherwise stands at the whiteboard, and one that lands beside a
+  // breakthrough from a course.
+  run(20);
+  heard.length = 0;
+  const w = S.staff.find((x) => x.id === who), look = () => {
+    let book = false;
+    rec(who).char.root.traverse((o) => { if (o.name === 'leaf') book = true; });
+    const r = rec(who), desk = R.office.deskById(r.seat)?.seat;
+    return { anim: r.char.anim, mark: r.char.emote, book, atDesk: !!desk && Math.hypot(desk.x - r.pos.x, desk.z - r.pos.z) < 0.1 };
+  };
+  w.assignment = { type: 'hardProblem', targetId: null };
+  w.training = { program: 'workshop', focus: null, startWeek: S.week, landsWeek: S.week + 1 };
+  run(12);
+  out.studying = look();
+  S.week++;
+  w.training = null;
+  land({ staffId: who, program: 'workshop', first: true });
+  const seen2 = [];
+  run(6, () => { const d = R.training.debug, l = look(); if (d) { const k = [d.size, l.anim, l.atDesk].join(); if (seen2.at(-1) !== k) seen2.push(k); } });
+  out.workshop = heard.splice(0);
+  out.workshopLook = seen2;
+  out.studied = look();
+  S.week++;
+  land({ staffId: who, program: 'workshop' });
+  run(0.2);
+  S.week++;
+  R.handleEvents([{ ...landed, staffId: who, program: 'workshop' }, { ...landed, staffId: other, breakthrough: { skill: 'features', gain: 8 } }], S);
+  run(40);
+  out.beside = heard.splice(0);
+  w.assignment = { type: 'idle' };
   // Camera swoops off: a breakthrough, and an ordinary return right behind it.
   run(20);
   heard.length = 0;
@@ -92,7 +120,7 @@ function play() {
   land({ staffId: other, first: false });
   run(24, (i) => { for (const e of heard) if (e.n === 'trainingCard' && e.phase === 'open') opened[e.landed] ??= i / 30 + 1; });
   out.off = { opened, phases: heard.filter((e) => e.n === 'trainingCard').map((e) => [e.phase, e.size]), swoops: heard.filter((e) => e.n === 'swoop').length };
-  // Two legends made in one week: one by a workshop, which has no card, and one the card is about.
+  // Two legends made in one week: one by a workshop, whose card is small, and one with a scene.
   const cheered = () => { const on = []; for (const id of [who, other]) if (rec(id).temp?.moment === 'growth' && rec(id).temp.stage.role === 'honoree') on.push(id); return on; };
   const honoured = new Set();
   // This garage has no open floor to celebrate on near their desks: they stay where they are.
@@ -139,10 +167,23 @@ describe('someone sent on a course', () => {
     expect(out.after).toEqual({ anim: expect.any(String), hidden: false, temp: null });
   });
 
-  it('names who the card is about as they land, before anything else, and nobody beside them or from a workshop', () => {
+  it('shows a workshop at their own desk: a book, a mark, and the small card when it lands', () => {
+    expect(out.studying).toEqual({ anim: 'study', mark: 'study', book: true, atDesk: true });
+    expect(due(out.workshop)).toEqual([[out.who]]);
+    expect(phases(out.workshop)).toEqual(['open', 'stats', 'means', 'close']);
+    expect(out.workshopLook).toEqual(['medium,study,true', 'medium,growthpumpsit,true']);
+    expect(said(out.workshop, 'swoop')).toEqual([]);
+    expect(out.studied).toMatchObject({ mark: null, book: false });
+  });
+
+  it('shows a workshop card as well when someone comes back from a course the same week', () => {
+    const opened = said(out.beside, 'trainingCard').filter((e) => e.phase === 'open').map((e) => [e.landed, e.size]);
+    expect(opened).toEqual([[out.who, 'medium'], [out.other, 'full'], [out.who, 'medium']]);
+  });
+
+  it('names who the card is about as they land, before anything else, and nobody beside them', () => {
     expect(out.heard.find((e) => e.n === 'trainingCard')).toMatchObject({ phase: 'due', ids: [out.who] });
     expect(due(out.heard)).toHaveLength(1);
-    expect(due(out.workshop)).toEqual([]);
     expect(out.atOnce.map((e) => e.phase)).toEqual(['due']);
     expect(due(out.atOnce)).toEqual([['gone']]);
   });
@@ -159,7 +200,7 @@ describe('someone sent on a course', () => {
     expect(out.off.swoops).toBe(0);
   });
 
-  it('still celebrates a legend made by a workshop, which has no card, and not one the card is about', () => {
+  it('still celebrates a legend made by a workshop, whose card is small, and not one with a scene of their own', () => {
     expect(out.honoured).toEqual([out.who]);
   });
 
