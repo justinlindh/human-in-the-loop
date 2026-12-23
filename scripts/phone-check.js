@@ -1050,11 +1050,13 @@ const CHECKS = {
         const bad = await page.evaluate(() => {
           const items = [...document.querySelectorAll('.nx-menu .nx-item')].filter((b) => b.getBoundingClientRect().width);
           if (items.length !== 5) return `${items.length} menu buttons, expected 5`;
-          return items.filter((b) => {
+          return items.flatMap((b) => {
             const r = b.getBoundingClientRect();
-            return [[4, 4], [r.width / 2, r.height / 2], [4, r.height - 4], [r.width - 4, r.height - 4]]
-              .some(([x, y]) => !b.contains(document.elementFromPoint(r.left + x, r.top + y)));
-          }).map((b) => `"${b.textContent.replace(/\d+$/, '')}" is covered`).join(', ');
+            // Edge middles, not corners: an era may round a button's corners away.
+            const over = [[4, r.height / 2], [r.width / 2, r.height / 2], [r.width - 4, r.height / 2], [r.width / 2, r.height - 4]]
+              .map(([x, y]) => document.elementFromPoint(r.left + x, r.top + y)).find((e) => !b.contains(e));
+            return over === undefined ? [] : [`"${b.textContent.replace(/\d+$/, '')}" is under .${String(over?.className).split(' ').join('.')}`];
+          }).join(', ');
         });
         if (bad) { fails.push(`${width}px${open ? ' with a panel' : ''}${era ? ` in ${era}` : ''}: ${bad}`); await shot(`nextmenu-${width}-${open ? 'open' : 'bare'}-${era ?? 'now'}`); }
       }
