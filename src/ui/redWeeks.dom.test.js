@@ -13,7 +13,7 @@ const { __set } = await import('./pclock.js');
 
 afterEach(() => { document.body.replaceChildren(); });
 
-const weeksIn = (text) => Number(/(\d+)\s*(?:losing )?(?:wk|weeks?)\b/.exec(text)?.[1]);
+const weeksIn = (text) => Number(/(\d+)\s*(?:more )?(?:losing )?(?:wk|weeks?)\b/.exec(text)?.[1]);
 
 it('the Cash tile and the NEEDS YOU row count the same weeks left in the red, even right after the week turns', () => {
   const root = document.createElement('div');
@@ -27,7 +27,7 @@ it('the Cash tile and the NEEDS YOU row count the same weeks left in the red, ev
   hud.update(s);
   const left = () => ({
     tile: weeksIn(hud.el.querySelector('.chip.cash .sub').textContent),
-    row: weeksIn([...root.querySelectorAll('.need')].find((n) => /in the red left/.test(n.textContent))?.textContent ?? ''),
+    row: weeksIn([...root.querySelectorAll('.need')].find((n) => /out of money/.test(n.textContent))?.dataset.tip ?? ''),
   });
   expect(left()).toEqual({ tile: B.runwayLoseWeeks - 2, row: B.runwayLoseWeeks - 2 });
   // The sim counts another losing week 100 ms later, between tray beats.

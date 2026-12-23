@@ -114,8 +114,27 @@
 .hitl .nx .nx-item img { flex: none; width: var(--size-menu-picture); height: var(--size-menu-picture); }
 .hitl .nx .nx-badge { position: absolute; right: -6px; top: -8px; min-width: 1.6em; height: 1.6em; border-radius: 1em; background: var(--turn); color: var(--ink); border: 2px solid var(--on-dark); display: grid; place-items: center; font-size: var(--text-label); }
 .hitl .nx .nx-badge.nx-danger { background: var(--danger); color: var(--on-dark); }
+.hitl .nx button.nx-badge { padding: 0 0.3em; font: inherit; font-size: var(--text-label); cursor: pointer; pointer-events: auto; z-index: 1; }
+.hitl .nx button.nx-badge[hidden] { display: none; }
+.hitl .nx .nx-pressable { cursor: pointer; pointer-events: auto; }
+/* The line at the top of a menu opened with a number on it: the thing, and the button that deals with it. */
+.hitl .nx-inmenu { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) var(--space-2) 0; padding: var(--space-1) var(--space-2); background: var(--paper); border: 2px solid var(--turn); border-radius: var(--radius-row); color: var(--ink); }
+.hitl .nx-inmenu.nx-t-danger { border-color: var(--danger); }
+.hitl .nx-inmenu .nx-inwhat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hitl .nx-inmenu .nx-inwhat span { font-size: var(--text-note); }
+.hitl .nx-inmenu .nx-inbtn { flex: none; min-height: 40px; background: var(--turn); }
 /* Something behind this menu has not been opened yet. The corner opposite the count. */
-.hitl .nx .nx-item.nx-new::after { content: ''; position: absolute; left: -4px; top: -6px; width: 1em; height: 1em; border-radius: 50%; background: var(--danger); border: 2px solid var(--on-dark); }
+.hitl .nx .nx-item.nx-new::after { content: ''; position: absolute; left: 2px; top: -6px; width: 1em; height: 1em; border-radius: 50%; background: var(--danger); border: 2px solid var(--on-dark); }
+/* A one-sentence tip over the menu bar, and the menu it is about ringed. */
+.hitl .nx .nx-item.nx-pointed { outline: 3px solid var(--turn); outline-offset: 2px; }
+.hitl .nx .nx-tip { pointer-events: auto; position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-3); width: max-content; max-width: min(34em, calc(100% - 16px)); padding: var(--space-2) var(--space-3); font-weight: 700; background: var(--paper); color: var(--ink); border: 4px solid var(--frame); z-index: 4; }
+.hitl .nx[data-size="small"] .nx-tip { left: 8px; transform: none; }
+.hitl .nx[data-size="phone"] .nx-tip { left: 6px; right: 6px; transform: none; width: auto; max-width: none; justify-content: space-between; }
+.hitl .nx .nx-tip .nx-btn { flex: none; white-space: nowrap; }
+/* A short screen keeps the left side for what is being built. */
+@media (max-height: 500px) {
+  .hitl .nx[data-size="small"] .nx-tip, .hitl .nx[data-size="phone"] .nx-tip { left: auto; right: 6px; transform: none; width: 44%; justify-content: space-between; }
+}
 
 /* ---------- chat ---------- */
 .hitl .nx .nx-yak { pointer-events: auto; position: absolute; left: 16px; bottom: 16px; width: 372px; background: var(--gloss), var(--chat); border-radius: var(--radius-frame); box-shadow: var(--rim), 0 var(--edge-frame) 0 var(--chat-edge), var(--cast-m); padding: var(--space-2); }
@@ -130,9 +149,51 @@
 .hitl .nx .nx-line { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-note); min-width: 0; }
 .hitl .nx .nx-line img { flex: none; width: 34px; height: 34px; border-radius: 50%; }
 .hitl .nx .nx-line div:not(.nx-face) { display: flex; flex-direction: column; min-width: 0; }
-.hitl .nx .nx-line span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hitl .nx .nx-line .nx-show { flex: none; margin-left: auto; font-size: var(--text-note); white-space: nowrap; }
+.hitl .nx .nx-line span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+/* What a menu's mark was about, at the top of the panel it opens. */
+.hitl.nxt .nx-newnote { margin-bottom: 0.45em; padding: 0.45em 0.65em; border-radius: 0.7em; background: #ffe9ad; font-size: 0.9em; line-height: 1.35; }
+/* A kept line shows all of its words. */
+.hitl .nx .nx-lines .nx-line.nx-kept span { display: block; overflow: visible; -webkit-line-clamp: unset; }
+.hitl .nx .nx-lines .nx-line.nx-kept div:not(.nx-face) { display: flex; overflow: visible; }
 .hitl.nx-asking .nx .nx-lines, .hitl.nx-asking .nx .nx-mascot { display: none; }
 .hitl.nx-asking .nx .nx-yak { width: auto; }
+
+/* A small question, answered in the chat. */
+.hitl .nx .nx-small { background: var(--paper); border-radius: var(--radius-row); padding: var(--space-2); margin-bottom: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-note); }
+.hitl .nx .nx-who { display: flex; gap: var(--space-2); align-items: center; }
+.hitl .nx .nx-who img { flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.hitl .nx .nx-who div:not(.nx-face) { display: flex; flex-direction: column; min-width: 0; }
+.hitl .nx .nx-replies { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-2); }
+.hitl .nx .nx-reply { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: center; }
+.hitl .nx .nx-reply .nx-btn { font-size: var(--text-note); height: auto; min-height: calc(var(--size-hit) - var(--edge-button)); padding-block: 2px; line-height: 1.15; }
+.hitl .nx .nx-reply .nx-fig { display: block; font-size: var(--text-note); color: var(--ink); }
+.hitl .nx .nx-if { display: flex; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--row-edge); padding-top: var(--space-1); color: var(--ink-soft); }
+.hitl .nx .nx-left { flex: none; font-weight: 700; color: var(--ink); }
+.hitl .nx .nx-yak.nx-small-open { width: 372px; max-height: calc(100% - 140px); overflow-y: auto; }
+.hitl .nx[data-size="small"] .nx-yak.nx-small-open { width: 340px; }
+.hitl .nx[data-size="small"] .nx-yak.nx-small-open .nx-lines, .hitl .nx[data-size="phone"] .nx-yak.nx-small-open .nx-lines { display: none; }
+.hitl .nx[data-size="phone"] .nx-yak.nx-quiet.nx-small-open { display: block; }
+.hitl .nx[data-size="phone"] .nx-yak.nx-small-open { width: auto; max-height: 50%; }
+.hitl.nx-asking .nx .nx-small { display: none; }
+/* A phone has no room for what is being built beside an open small question. */
+.hitl .nx[data-size="phone"]:has(.nx-small-open) .nx-builds { display: none; }
+@media (max-height: 420px), (max-width: 480px) and (max-height: 700px) {
+  .hitl .nx[data-size="phone"] .nx-yak.nx-small-open { padding: 3px; }
+  .hitl .nx .nx-yak.nx-small-open .nx-small { margin-bottom: 0; }
+}
+@media (max-width: 480px) and (max-height: 700px) {
+  /* A short upright phone: everything under the keys, packed close, so the last line stays in sight. */
+  .hitl .nx[data-size="phone"] .nx-yak.nx-small-open { max-height: calc(100% - var(--nx-keys, 11em) - 92px); z-index: 5; }
+  .hitl .nx .nx-small { gap: var(--space-1); padding: var(--space-1); line-height: 1.25; }
+  .hitl .nx .nx-small .nx-who img, .hitl .nx .nx-small .nx-who .nx-face { display: none; }
+}
+
+/* ---------- a filmed scene's caption and Skip ---------- */
+/* Above the menu and over this screen's own parts. */
+.hitl.nxt .moment-cap { z-index: 6; bottom: calc(var(--nx-menu-up, 100px) + 8px); }
+/* A question holds the clock and takes the screen: the caption waits, so it lies over no choice. */
+.hitl.nxt.nx-asking .moment-cap { visibility: hidden; }
 
 /* ---------- office marks ---------- */
 .hitl .nx .nx-office { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
@@ -194,6 +255,7 @@
 .hitl .nx .nx-choice { touch-action: manipulation; display: flex; align-items: center; gap: var(--space-3); min-height: var(--size-choice); width: 100%; text-align: left; font: inherit; color: var(--ink); background: var(--gloss), var(--row); border: 3px solid transparent; border-radius: var(--radius-row); box-shadow: 0 var(--edge-row) 0 var(--row-edge), var(--cast-s); padding: var(--space-2) var(--space-3); margin-bottom: var(--edge-row); cursor: pointer; }
 .hitl .nx .nx-choice.nx-on { border-color: var(--turn); box-shadow: 0 0 0 2px var(--turn-line); }
 .hitl .nx .nx-choice.nx-off { opacity: 0.65; }
+.hitl .nx .nx-changes { align-self: flex-start; padding: 0 0.6em; border-radius: 1em; background: var(--turn); color: var(--ink); font-size: var(--text-note); font-weight: 700; }
 .hitl .nx .nx-key { flex: none; width: var(--size-choice-key); height: var(--size-choice-key); display: grid; place-items: center; border-radius: var(--radius-chip); background: var(--turn); box-shadow: 0 3px 0 var(--turn-edge); font-weight: 700; }
 .hitl .nx .nx-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hitl .nx .nx-what b { font-size: var(--text-name); }
@@ -219,7 +281,7 @@
 }
 
 /* ---------- 1024x640 ---------- */
-.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; border-width: 4px; }
+.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; padding-right: 6px; border-width: 4px; }
 .hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 9.5em; }
 .hitl .nx[data-size="small"] .nx-counter { font-size: var(--text-number-m); padding-inline: var(--space-2); letter-spacing: 0; }
 .hitl .nx[data-size="small"] .nx-stat .nx-fig { font-size: var(--text-number-s); }
@@ -233,14 +295,18 @@
 .hitl .nx[data-size="small"] .nx-menu { bottom: 8px; left: 8px; transform: none; }
 .hitl .nx[data-size="small"] .nx-yak { left: 8px; bottom: 100px; width: auto; }
 .hitl .nx[data-size="small"] .nx-lines, .hitl .nx[data-size="small"] .nx-mascot { display: none; }
+.hitl .nx[data-size="small"] .nx-yak.nx-fresh .nx-lines { display: flex; width: 300px; min-height: 0; }
+.hitl .nx[data-size="small"] .nx-yak.nx-fresh .nx-line:not(:last-child) { display: none; }
 .hitl .nx[data-size="small"] .nx-card { right: 8px; bottom: 8px; max-height: calc(100% - 128px); gap: var(--space-2); }
 .hitl .nx[data-size="small"] .nx-asker > :first-child { width: 36px; height: 36px; }
 .hitl .nx[data-size="small"] .nx-have { padding-block: var(--space-1); }
 .hitl .nx[data-size="small"] .nx-choice { padding-block: var(--space-1); min-height: 52px; }
 
 /* ---------- upright tablet: the bar takes the width and the keys drop below it ---------- */
-.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); }
-.hitl .nx.nx-narrow .nx-company { max-width: 8em; }
+/* Full meters and a weekly rate have to fit a 768 px tablet. */
+.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); column-gap: 4px; }
+.hitl .nx.nx-narrow .nx-company { max-width: 7em; }
+.hitl .nx.nx-narrow .nx-mlabel { gap: 2px; }
 .hitl .nx.nx-narrow .nx-time { top: 92px; }
 .hitl .nx.nx-narrow .nx-needs { top: 170px; max-height: calc(100% - 294px); }
 .hitl .nx.nx-narrow .nx-card { bottom: 100px; max-height: calc(100% - 270px); }
@@ -254,7 +320,8 @@
 /* ---------- phone ---------- */
 .hitl .nx[data-size="phone"] .nx-top { left: 6px; right: 6px; top: 8px; max-width: none; grid-template-columns: 1fr auto; column-gap: var(--space-2); border-width: 4px; }
 .hitl .nx[data-size="phone"] .nx-company { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: 2px var(--space-3); }
-.hitl .nx[data-size="phone"] .nx-money { padding: var(--space-1) var(--space-2); }
+/* Only as wide as the figure, so its number sits on the money. */
+.hitl .nx[data-size="phone"] .nx-money { justify-self: start; padding: var(--space-1) var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-stat:nth-of-type(n+4), .hitl .nx[data-size="phone"] .nx-meter.nx-m-know, .hitl .nx[data-size="phone"] .nx-meter.nx-m-brand, .hitl .nx[data-size="phone"] .nx-calendar, .hitl .nx[data-size="phone"] .nx-wire { display: none; }
 .hitl .nx[data-size="phone"] .nx-meter.nx-m-debt { grid-column: 1; grid-row: 3; padding: 0 var(--space-3) var(--space-1); min-width: 0; }
 .hitl .nx[data-size="phone"] .nx-stat { grid-column: 2; grid-row: 2 / span 2; padding-right: var(--space-2); }
@@ -299,7 +366,11 @@
   /* Sideways there is no height under the keys: the needs list takes the room beside them, and the chat stays under the keys. */
   .hitl .nx[data-size="phone"] .nx-needs { left: auto; right: 6px; top: calc(var(--topbar-h, 7em) + 6px); width: min(21em, calc(100% - 392px)); max-height: calc(100% - var(--topbar-h, 7em) - 92px); }
   .hitl .nx[data-size="phone"] .nx-yak { right: auto; width: 372px; }
+  /* An open small question needs height, which the keys on the left don't leave, so it takes the right. */
+  .hitl .nx[data-size="phone"] .nx-yak.nx-small-open { left: auto; right: 6px; width: min(420px, calc(100% - 350px)); max-height: calc(100% - 92px); z-index: 1; }
   .hitl.nxt .inccard { left: auto; width: min(21em, calc(100% - 392px)); top: var(--nx-clear, 8em); max-height: calc(100% - var(--nx-clear, 8em) - 84px); overflow-y: auto; touch-action: pan-y; z-index: 6; }
+  /* The card scrolls when it is taller than the room, so its buttons hold to the bottom edge. */
+  .hitl.nxt .inccard .incfoot { position: sticky; bottom: -0.6em; margin-bottom: -0.1em; background: var(--paper); flex: none; }
 }
 .hitl .nx[data-size="phone"] .nx-lines .nx-line:not(:last-child), .hitl .nx[data-size="phone"] .nx-mascot { display: none; }
 .hitl .nx[data-size="phone"] .nx-lines { min-height: 0; }
@@ -316,6 +387,8 @@
 .hitl.nx-asking .nx[data-size="phone"] .nx-time { left: auto; justify-content: flex-end; }
 .hitl .nx .nx-yak.nx-quiet .nx-lines, .hitl .nx[data-size="phone"] .nx-yak.nx-quiet { display: none; }
 .hitl .nx .nx-yakhead { gap: var(--space-3); }
+/* Ahead of its time: the chat waits for something to say. */
+.hitl .nx .nx-yak.nx-notyet, .hitl .nx[data-size="phone"] .nx-yak.nx-notyet, .hitl .nx[data-size="small"] .nx-yak.nx-notyet { display: none; }
 /* A card with more below the edge says so, until it is scrolled to the end. */
 .hitl .nx .nx-below { position: sticky; bottom: calc(-1 * var(--space-3)); align-self: stretch; text-align: center; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); font-weight: 700; font-size: var(--text-note); pointer-events: none; }
 .hitl .nx .nx-below[hidden] { display: none; }

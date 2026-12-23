@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { CATALOG, isDesk } from './v2content.js';
 import { checkPlace, adjacencyPreview, firstFit, footprint, itemAt, placedOf, rectOf } from './placement.js';
 import { effectWords } from './panels/office.js';
+import { failingHours } from '../sim/office.js';
 import { confirmButton } from './widgets.js';
 
 const CLICK_PX = 6;
@@ -344,16 +345,17 @@ export function createBuildMode({ layer, ctx, controls }) {
   };
 }
 
-const ADJ_LABEL = { novelty: 'freshness', staminaRecovery: 'stamina recovery', meaningRecovery: 'meaning recovery', uptimeFloor: 'minimum uptime', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
+const ADJ_LABEL = { novelty: 'new ideas', staminaRecovery: 'stamina recovery', meaningRecovery: 'meaning recovery', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
 
-// "Boosts 2 desks: +3% freshness" or, for a desk, "This desk gets +3% meaning recovery from a Plant".
+// "Boosts 2 desks: +3% new ideas" or, for a desk, "This desk gets +3% meaning recovery from a Plant".
 export function adjacencyWords(prev) {
   if (prev.texts?.length) return prev.texts.join('. ');
   const parts = [];
   if (prev.gives) {
     const g = prev.gives;
-    const val = g.key === 'uptimeFloor' ? `+${Math.round(g.value * 100)} pts` : `+${Math.round(g.value * 100)}%`;
+    const val = `+${Math.round(g.value * 100)}%`;
     const label = ADJ_LABEL[g.key] ?? g.key;
+    const gain = g.key === 'uptimeFloor' ? failingHours(g.value).replace(/^A/, 'a') : `${val} ${label}`;
     const empty = g.empty ? ` (${g.empty} empty until someone sits there)` : '';
     if (g.key === 'knowledgeShare') {
       parts.push(g.count
@@ -361,8 +363,8 @@ export function adjacencyWords(prev) {
         : `No ${g.to}s within ${g.radius} tiles yet (each would close ${val.slice(1)} of the gap to the group's expert weekly)`);
     } else {
       parts.push(g.count
-        ? `Boosts ${g.count} ${g.to}${g.count === 1 ? '' : 's'} nearby: ${val} ${label}${empty}`
-        : `No ${g.to}s within ${g.radius} tiles yet (${val} ${label} each)`);
+        ? `Boosts ${g.count} ${g.to}${g.count === 1 ? '' : 's'} nearby: ${gain}${empty}`
+        : `No ${g.to}s within ${g.radius} tiles yet (${gain} each)`);
     }
   }
   if (prev.receives?.length) {
@@ -371,7 +373,10 @@ export function adjacencyWords(prev) {
     for (const r of prev.receives) byKey.set(r.key, r.key === 'knowledgeShare' ? Math.max(byKey.get(r.key) ?? 0, r.value) : (byKey.get(r.key) ?? 0) + r.value);
     const share = byKey.get('knowledgeShare');
     byKey.delete('knowledgeShare');
+    const floor = byKey.get('uptimeFloor');
+    byKey.delete('uptimeFloor');
     if (byKey.size) parts.push(`This desk gets ${[...byKey].map(([k, v]) => `+${Math.round(v * 100)}% ${ADJ_LABEL[k] ?? k}`).join(', ')}`);
+    if (floor !== undefined) parts.push(failingHours(floor));
     if (share !== undefined) parts.push(`This desk closes ${Math.round(share * 100)}% of the gap to the group's expert each week, with 2 or more people nearby`);
   }
   return parts.join('. ');

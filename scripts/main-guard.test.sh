@@ -95,16 +95,22 @@ MACHINE='printf "| step | result | seconds |\n|---|---|---|\n| lifecycle | error
 one 'local CI failing on the machine gives no verdict' 2 'could not judge|error: machine (ENOSPC)|!FAIL (' MAIN_GUARD_SUITE="$MACHINE"
 [ -e "$case_root/main-guard/last" ] && fail "an unjudged commit should not be recorded"
 
+# Waits for a condition rather than a time; the minute only ends a broken run.
+until_true() { for _ in $(seq 600); do "$@" && return; sleep 0.1; done; fail "waited a minute for: $*"; }
+locked() { [ -e "$1" ] && ! flock -n "$1" true; }
+# A process blocked in flock on the file, as /proc/locks lists it.
+queued_for() { grep -qs -- "-> FLOCK .*:$(stat -c %i "$1" 2>/dev/null) " /proc/locks; }
+
 # One guard at a time.
-new_case; mkdir -p "$case_root/main-guard"; flock "$case_root/main-guard/guard.lock" sleep 20 & bg=$!
-sleep 0.3; guard -- --sha HEAD
+new_case; mkdir -p "$case_root/main-guard"; flock "$case_root/main-guard/guard.lock" sleep 60 & bg=$!
+until_true locked "$case_root/main-guard/guard.lock"; guard -- --sha HEAD
 expect 'a second guard says so and stops' 0 'another guard is running|!checking'
 pkill -P "$bg" 2>/dev/null; kill "$bg" 2>/dev/null; wait "$bg" 2>/dev/null; bg=""
 
 # Yield: while another process waits for the software lock, the guard does not start its gate.
-flock "$tmp/locks/render-checks.lock" sleep 30 & bg=$!
-sleep 0.3; flock "$tmp/locks/render-checks.lock" true & waiter=$!
-sleep 0.3
+flock "$tmp/locks/render-checks.lock" sleep 120 & bg=$!
+until_true locked "$tmp/locks/render-checks.lock"; flock "$tmp/locks/render-checks.lock" true & waiter=$!
+until_true queued_for "$tmp/locks/render-checks.lock"
 new_case
 ( guard MAIN_GUARD_SUITE='echo ran >"$SUMMARY"' -- --sha HEAD ) & g=$!
 sleep 3

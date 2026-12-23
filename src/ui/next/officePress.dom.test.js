@@ -32,9 +32,9 @@ it('a press on a person opens their page, and one on the floor closes it, by mou
   const { press, panel, person } = office();
   for (const pointerType of ['mouse', 'touch']) {
     press({ kind: 'staff', id: person.id }, pointerType);
-    expect(panel()?.textContent).toContain('Back to team');
+    expect(panel()?.querySelector('.nx-pp-card')).not.toBeNull();
     press({ kind: 'staff', id: person.id }, pointerType);
-    expect(panel()?.textContent).toContain('Back to team');
+    expect(panel()?.querySelector('.nx-pp-card')).not.toBeNull();
     press(null, pointerType);
     expect(panel()).toBeNull();
   }

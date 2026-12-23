@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
+import { pathLength } from './layout.js';
 import { solidHits } from './solid-hits.js';
 import { PALETTE as P } from './palette.js';
 import { createCharacter } from './character.js';
 import { SET_LOOK } from './look.js';
 import { wardrobeEra } from './wardrobe.js';
 import { askSwoop } from './swoop.js';
-import { printerModel, visitorChairModel, QUIET_JAM_S } from './props.js';
+import { printerLeft, printerPieces, visitorChairModel, QUIET_JAM_S } from './props.js';
+import { createPrinterSmash } from './printer-smash.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { between, draw } from './rand.js';
 import { createY2kMoment } from './y2k.js';
@@ -45,7 +47,7 @@ const IDLE_W = { idle: 4, maintenance: 1, support: 0.8, sales: 0.8, marketing: 0
 const BODY_R = 0.22;
 const HEAD_ROOM_M = 0.3;     // room off furniture and walls a stander needs for the head to lean in
 // The moments this module plays, for checks that need to know what exists (blender/checks/stage.mjs).
-const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview', 'training', 'launch'];
+const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview', 'training', 'launch', 'ending'];
 const READ_S = 2.2, SLUMP_S = 2.0;   // the letter moment: reading it, then the reaction
 const CHAIR_ROLL = 0.64;     // how far a chair rolls back when someone gets up from it
 const RIDE_BACK = 0.11;      // how far they ride back on it first: the longest legs out from under the desk, clear of the chair
@@ -86,6 +88,18 @@ const BAT_UP_S = 0.15;                     // seconds the arm takes to come up b
 const HAMMER_SHOULDER = [2.8, 0, 0.43];   // the sledgehammer's, carried the same way, its head out past the shoulder, where it still shows over a walker coming toward the camera
 const SHOULDER_UP_S = 0.3;  // seconds of walking before the hammer goes up on the shoulder, once the arm is there
 const WAVE_CLEAR = 1.1;     // and with room to stop and wave: clear of the desk's corner too
+const WAVE_WIDE = 0.6;      // and nobody this near the line from them to the camera
+const WAVE_APART = 0.8;     // or this near them at all
+const WAVE_WALK = 6;        // and no more than this many metres to walk there: about five seconds
+const CHEER_R = 0.32;      // room round someone who leans and hops as they cheer
+const WAVE_BAG = 0.33;  // the bag and the waving arm are this far to the camera's right
+const WAVE_BEND = 0.28;    // bending for the bag, their head comes this far forward
+const HEAD_R = 0.2;
+// What the camera should see of them there, as metres to the right and up: the body, the arm, the bag.
+const WAVE_POINTS = [
+  ...[0.12, 0.35, 0.6, 0.85, 1.1].flatMap((y) => [-0.15, 0, 0.15].map((a) => [a, y])),
+  [0.27, 0.7], [0.32, 0.85], [0.36, 1], [0.24, 0.12], [0.42, 0.12], [WAVE_BAG, 0.25],
+];
 const CHAIR_CLEAR = 0.65;  // metres from a desk seat a carrier keeps: the chair reaches about 0.36 from it, plus a body
 const TWIST_STEP = 0.1, END_ON_HOLD = 0.8, TWIST_EASE = 0.3;   // metres: turn samples, how far an end-on stretch reaches, and its easing
 const SETTLE_S = 0.5;        // the visitor's cast waits this long before setting off
@@ -187,7 +201,7 @@ function seededRand(key) {
   };
 }
 
-export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, low = () => false }) {
+export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, busyWith = () => false, low = () => false }) {
   const debug = spotDebug(office);
   const choose = (at, moment, search, options) => pickSpot(at, {
     debug, moment, search,
@@ -213,9 +227,11 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   function free() {
     return [...recs.values()].filter((r) => r.mode === 'placed' && !r.hidden && (!r.temp || posing(r.temp)) && !r.path.length && r.staff.mood !== 'away');
   }
+  // Of those, whoever has nothing of their own going on, for a moment that takes anyone.
+  const anyone = () => free().filter((r) => !busyWith(r));
   // near: a point; people closer to it are much likelier, so moments start without a long walk.
   function pickIdle(n, near = null) {
-    const pool = free();
+    const pool = anyone();
     const out = [];
     while (out.length < n && pool.length) {
       const w = pool.map((r) => (IDLE_W[r.staff.assignment?.type ?? 'idle'] ?? 0.5) / (near ? 1 + Math.hypot(r.pos.x - near.x, r.pos.z - near.z) ** 2 / 4 : 1));
@@ -349,7 +365,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
 
   function screens(kind, dt) {
     if (!due(`screen|${kind}`, dt, SCREEN.first, SCREEN.every)) return;
-    const seated = free().filter((r) => r.goal?.seated && r.char.seated);
+    const seated = anyone().filter((r) => r.goal?.seated && r.char.seated);
     for (const r of seated) {
       if (draw('screen', r.id) > SCREEN.share) continue;
       emote(r, 'exclamation', 2);
@@ -470,7 +486,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   // People in the room turn to the screen, deadpan, while it drones; the shatter shocks them.
   function stare(h) {
     const pic = h.screen.picture;
-    for (const o of free()) {
+    for (const o of anyone()) {
       if (o === h.r || h.watchers.length >= THROW.watchers) continue;
       if (Math.hypot(o.pos.x - h.plan.screen.x, o.pos.z - h.plan.screen.z) > THROW.stareR) continue;
       const seated = !!(o.goal?.seated && o.char.seated);
@@ -850,34 +866,38 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   const ray = new THREE.Raycaster(), rayFrom = new THREE.Vector3();
   // With `body`, the whole standing body: shoulders and head too, and both sides of it.
   function inView(at, { body = false, turn = 0, walls = false } = {}) {
+    const covered = coverTest({ turn, walls });
+    if (covered) for (const y of body ? [0.25, 0.5, 0.85, 1.1] : [0.25, 0.5, 0.85]) for (const a of body ? [-0.13, 0, 0.13] : [0]) if (covered(at, a, y)) return false;
+    if (covered && body && personInFront(at, getYaw() + turn)) return false;
+    return !columnInFront(at, getYaw() + turn);
+  }
+  // Whether something hides a point from the camera: `across` metres to the camera's right of `at`, at
+  // height `y`. Null while there is no camera to ask.
+  function coverTest({ turn = 0, walls = false } = {}) {
     const cam = getCamera?.();
-    if (!cam || !office.current) return !columnInFront(at, getYaw() + turn);
+    if (!cam || !office.current) return null;
     ray.camera = cam;
     const dir = new THREE.Vector3();
     cam.getWorldDirection(dir).negate();
     if (turn) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
-    const ys = body ? [0.25, 0.5, 0.85, 1.1] : [0.25, 0.5, 0.85];
-    const across = body ? [-0.13, 0, 0.13] : [0];
     const sx = dir.z, sz = -dir.x, sl = Math.hypot(sx, sz) || 1;
     const { targets, drawn } = office.sightBlockers({ shell: walls });
     ray.far = 12;
-    for (const y of ys) for (const a of across) {
-      ray.set(rayFrom.set(at.x + (sx / sl) * a, y, at.z + (sz / sl) * a), dir);
-      if (solidHits(ray, targets).some((hit) => drawn(hit.object)
-        && ![].concat(hit.object.material).every((m) => m?.transparent && m.opacity < 0.5))) return false;
-    }
-    if (body && personInFront(at, getYaw() + turn)) return false;
-    return !columnInFront(at, getYaw() + turn);
+    return (at, across, y) => {
+      ray.set(rayFrom.set(at.x + (sx / sl) * across, y, at.z + (sz / sl) * across), dir);
+      return solidHits(ray, targets).some((hit) => drawn(hit.object)
+        && ![].concat(hit.object.material).every((m) => m?.transparent && m.opacity < 0.5));
+    };
   }
-  // Someone standing or sitting between `at` and the camera, close enough to hide a body there.
-  function personInFront(at, yaw = getYaw()) {
+  // Someone standing or sitting between `at` and the camera, close enough to hide a body there: within
+  // `wide` of the line between them. `but` is left out; `ends` counts where people are walking to as well.
+  function personInFront(at, yaw = getYaw(), { wide = 0.4, but = null, ends = false } = {}) {
     const cx = Math.sin(yaw), cz = Math.cos(yaw);
-    for (const r of recs.values()) {
-      if (r.hidden) continue;
-      const dx = r.pos.x - at.x, dz = r.pos.z - at.z;
-      const along = dx * cx + dz * cz, across = Math.abs(dx * cz - dz * cx);
-      if (along > 0.2 && along < 2.2 && across < 0.4) return true;
-    }
+    const hides = (p) => {
+      const dx = p.x - at.x, dz = p.z - at.z, along = dx * cx + dz * cz;
+      return along > 0.2 && along < 2.2 && Math.abs(dx * cz - dz * cx) < wide;
+    };
+    for (const r of recs.values()) if (r !== but && !r.hidden && (hides(r.pos) || (ends && r.path.length && hides(r.path[r.path.length - 1])))) return true;
     return false;
   }
   // True when a column stands between the camera and a spot: someone there would be half hidden
@@ -1394,7 +1414,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     box.getCenter(center);
     center.y = 0;
     // Whoever is nearest notices first.
-    const r = free().sort((a, b) => Math.hypot(a.pos.x - center.x, a.pos.z - center.z) - Math.hypot(b.pos.x - center.x, b.pos.z - center.z))[0];
+    const r = anyone().sort((a, b) => Math.hypot(a.pos.x - center.x, a.pos.z - center.z) - Math.hypot(b.pos.x - center.x, b.pos.z - center.z))[0];
     if (!r) return;
     if (lite()) { emote(r, 'sweat', 2); return; }
     const size = box.getSize(new THREE.Vector3());
@@ -1453,16 +1473,16 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const wreck = wreckObj();
     const L = office.current?.L;
     if (!at || !wreck || !L || printer || lite() || !parent) return false;
-    let near = free().sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z)).slice(0, 3);
+    let near = anyone().sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z)).slice(0, 3);
     if (near.length < 2) return false;
-    const obj = printerModel();
+    const pieces = printerPieces(), obj = pieces.group;
     obj.scale.setScalar(JAM_SCALE);
     parent.add(obj);
     const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
     obj.position.set(at.x, 0, at.z);
     const route = printerRoute(at, wreck.position, at.out);
     const pm = printer = {
-      phase: 'gather', obj, people: near, bat: null, route, len: routeLength(route), s: 0, t: 0, cue: 0,
+      phase: 'gather', obj, pieces, people: near, bat: null, route, len: routeLength(route), s: 0, t: 0, cue: 0,
       clear: routeClear, side: size.x / 2 + GRIP_OUT, h: size.y, clearR: Math.hypot(size.x, size.z) / 2 + BODY_R, wreck, scale1: wreck.children[0]?.scale.x ?? JAM_SCALE, hit: 0, swung: -1,
     };
     // Gathering and the lift, then the cue from the carry to the walk-off.
@@ -1746,7 +1766,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         if (k >= 1 && (r.temp.anim === 'walk' || r.temp.anim === 'shoulderwalk')) setAnim(r, i < 2 ? 'carryhold' : 'shoulder');
       });
       pm.obj.position.y = Math.min(1, Math.max(0, pm.t - (pm.liftEnd - LIFT_STEP_S)) / 0.5) * gripY(pm);
-      if (pm.t >= pm.liftEnd + 0.2) {
+      if (pm.t >= pm.liftEnd + 0.4) {
         pm.phase = 'carry'; pm.t = 0;
         pm.speed = Math.min(CARRY_SPEED[1], Math.max(CARRY_SPEED[0], pm.len / CUE.down));
         pm.people.forEach((r, i) => { r.temp.stage.beat = 'carry'; setAnim(r, i < 2 ? 'carry' : 'shoulder'); });
@@ -1758,7 +1778,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const t = pm.cue;
     if (bat && t >= SWOOP_AT && pm.swingSpot && !pm.swooped) {
       pm.swooped = true;
-      askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) });
+      pm.lens = askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) })?.lens ?? null;
     }
     if (pm.phase === 'carry') {
       pm.s = Math.min(pm.len, pm.s + pm.speed * dt);
@@ -1803,7 +1823,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       }
       // Both carriers turn to watch it get what it deserves.
       [a, b].forEach((r) => { r.yaw = angleTo(r, c); });
-      if (k >= 1 && pm.t >= WATCH_S && t >= CUE.wind) { pm.phase = 'smash'; pm.t = 0; if (bat) bat.temp.stage.beat = 'smash'; }
+      if (k >= 1 && pm.t >= WATCH_S && t >= CUE.wind) { pm.phase = 'smash'; pm.t = 0; pm.smash = createPrinterSmash({ loose, obj: pm.obj, pieces: pm.pieces, wreck: pm.wreck, leave: printerLeft }); if (bat) Object.assign(bat.temp.stage, { beat: 'smash', target: pm.pieces.meshes.shell }); }
       return;
     }
     if (pm.phase === 'smash') {
@@ -1813,16 +1833,17 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       if (next != null && t >= next) {
         if (pm.mid) dispatch('hit', 'printer_jam', pm.mid, { hit: pm.hit });
         pm.hit++;
-        const c = pm.end;
+        const c = pm.end, last = pm.hit === CUE.hits.length;
         wallDust(c.x, c.y + 0.25, c.z);
-        loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'shard', 'sheet', 'chunk', 'sheet', 'key'], n: pm.hit === CUE.hits.length ? 24 : 10, power: 1.7, up: 4 });
-        pm.squash = 1;
+        pm.smash.strike(pm.hit - 1, bat ? bat.pos : a.pos, pm.lens);
+        loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'casing', 'key', 'trim', 'sheet', 'casing', 'shard', 'trim'], n: last ? 8 : 4, power: 2.2, up: 3.5, lens: pm.lens });
         [a, b].forEach((r) => setAnim(r, 'celebrate', true));
-        if (pm.hit === CUE.hits.length) {
+        if (last) {
           // The last blow: what is left is the wreck.
           pm.smashed = true;
           pm.wreck.visible = true;
-          pm.obj.visible = false;
+          holdBat(pm);
+          pm.smash.keep();
           wallDust(c.x + 0.2, c.y + 0.15, c.z - 0.2);
         }
       }
@@ -1831,11 +1852,13 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         pm.bat.rotation.set(...BAT_SHOULDER);
         setAnim(bat, 'shoulder');
       }
-      if (pm.squash > 0) { pm.squash = Math.max(0, pm.squash - dt / 0.25); pm.obj.scale.y = pm.scale1 * (1 - 0.25 * Math.sin(pm.squash * Math.PI)); }
       if (t >= CUE.off) { pm.phase = 'off'; pm.t = 0; release(pm); }
       return;
     }
   }
+  // The bat on the floor is the one still in hand, until it is let go.
+  function holdBat(pm) { const bat = pm.wreck.children[0]?.userData.bat; if (bat && pm.bat) bat.visible = false; }
+  function dropBat(pm) { const bat = pm.wreck.children[0]?.userData.bat; if (bat) bat.visible = true; }
   // The printer is down: where carrier i is t seconds later, stepping round it to watch.
   function stepBack(pm, i, t) {
     const k = Math.min(1, t / WATCH_S), side = i ? -1 : 1, ang = carryYaw(pm) + Math.PI / 2, from = pm.from[i];
@@ -1942,6 +1965,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   function angleTo(r, c) { return Math.atan2(c.x - r.pos.x, c.z - r.pos.z); }
   // Everyone back to what they were doing, pleased with themselves.
   function release(pm) {
+    dropBat(pm);
     pm.people.forEach((r, i) => {
       if (r === pm.people[2]) r.char.setHeld(null);
       r.temp = null;
@@ -1954,7 +1978,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const pm = printer;
     printer = null;
     pm.wreck.visible = true;
-    pm.obj.removeFromParent();
+    dropBat(pm);
+    if (pm.smash) pm.smash.end(); else pm.obj.removeFromParent();
     pm.bat?.traverse((o) => o.geometry?.dispose());
     for (const r of pm.people) {
       if (r.temp?.moment !== 'printer') continue;
@@ -2038,23 +2063,43 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     return { moment: stagedAs(tp), beat: r.path.length ? 'walk' : tp.delay > 0 ? 'wait' : st.beat ?? null, role: st.role ?? null, target: st.target ?? null, held: st.held ?? null, source: st.source ?? null };
   }
 
-  function growthSpot(r) {
+  // Nobody but `r` near `q`, counting where people are walking to.
+  const apartFrom = (r, q) => [...recs.values()].every((o) => o === r || o.hidden || [o.pos, ...o.path.slice(-1)].every((p) => Math.hypot(p.x - q.x, p.z - q.z) >= WAVE_APART));
+  // Open floor near someone to celebrate on, in the camera's view. `alone` keeps it clear of colleagues
+  // too, beside them and on the line to the camera.
+  function growthSpot(r, { alone = false } = {}) {
     return choose(r.pos, 'growth', 'honoree', {
       ring: { radii: [0.7, 1.1, 1.5, 2, 2.5], count: 16 },
-      needs: ['clear', 'chairClear', 'inView'],
-      checks: { inView: (q) => inView(q, { body: true, walls: true }) },
-    });
-  }
-  // Open floor to stop and wave from (training.js), well clear of every desk, their own included.
-  function wavingSpot(r) {
-    return choose(r.pos, 'training', 'goer', {
-      ring: { radii: [1.1, 1.5, 2, 2.5, 3, 4], count: 16 },
-      needs: ['clear', 'chairClear', 'inView'],
+      needs: ['clear', 'chairClear', 'inView', ...(alone ? ['alone'] : [])],
       checks: {
-        chairClear: (q) => [...office.placed.values()].every((e) => !e.desk?.seat || Math.hypot(e.desk.seat.x - q.x, e.desk.seat.z - q.z) >= WAVE_CLEAR),
         inView: (q) => inView(q, { body: true, walls: true }),
+        alone: (q) => apartFrom(r, q) && !office.nav().isBlocked(q.x, q.z, CHEER_R) && !personInFront(q, getYaw(), { wide: WAVE_WIDE, but: r, ends: true }),
       },
     });
+  }
+  // Open floor to stop and wave from (training.js), well clear of every desk, their own included, with
+  // room for a bag beside them and to bend down to it. The nearest where the camera sees all of them, the raised arm and the
+  // bag too; in an office with no such place, the one where the least is hidden. A short walk away, not
+  // only near in a straight line, unless the way out of their corner is longer than that to anywhere.
+  function wavingSpot(r) {
+    const yaw = getYaw(), covered = coverTest({ walls: true }), nav = office.nav();
+    const bag = (q) => ({ x: q.x + Math.cos(yaw) * WAVE_BAG, z: q.z - Math.sin(yaw) * WAVE_BAG });
+    const find = (needs) => choose(r.pos, 'training', 'goer', {
+      ring: { radii: [1.1, 1.5, 2, 2.5, 3, 3.5, 4, 5], count: 16 },
+      needs,
+      checks: {
+        shortWalk: (q) => { const way = nav.path(r.pos, q, BODY_R, { soft: true }); return !!way && pathLength(r.pos, way) <= WAVE_WALK; },
+        apart: (q) => apartFrom(r, q),
+        chairClear: (q) => [...office.placed.values()].every((e) => !e.desk?.seat || Math.hypot(e.desk.seat.x - q.x, e.desk.seat.z - q.z) >= WAVE_CLEAR),
+        bagClear: (q) => { const b = bag(q); return !nav.isBlocked(b.x, b.z, 0.12); },
+        bendClear: (q) => !nav.isBlocked(q.x + Math.sin(yaw) * WAVE_BEND, q.z + Math.cos(yaw) * WAVE_BEND, HEAD_R),
+      },
+      score: (q) => (covered ? WAVE_POINTS.filter(([a, y]) => covered(q, a, y)).length / WAVE_POINTS.length : 0)
+        + (personInFront(q, yaw, { wide: WAVE_WIDE, but: r, ends: true }) || personInFront(bag(q), yaw, { but: r, ends: true }) ? 0.5 : 0) + (columnInFront(q) || columnInFront(bag(q)) ? 0.5 : 0),
+      minScore: 0,
+    });
+    const needs = ['clear', 'chairClear', 'bagClear', 'apart'];
+    return find([...needs, 'bendClear', 'shortWalk']) ?? find([...needs, 'shortWalk']) ?? find(needs);
   }
   return { growthSpot, wavingSpot, inView, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
 }

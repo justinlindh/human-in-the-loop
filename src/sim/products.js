@@ -118,6 +118,14 @@ export const churnRate = (state, p, force, down = false) => Math.max(B.minChurn,
   + (down ? B.outageChurn : 0)) * Math.max(0, 1 + modifierBonus(state, 'churn')) * force.pathChurn
   * (1 - B.fameChurnRelief * (state.fame ?? 0) / 100);
 
+// What a week does to an online product's customers: how many it holds once the new ones have joined, and how many
+// of those stay.
+export function onlineWeek(state, p, target, force) {
+  const reached = p.customers < target
+    ? Math.min(marketSize(state, p.category), p.customers + (target - p.customers) * Math.min(1, joinRate(state, p, force))) : p.customers;
+  return { reached, kept: Math.max(0, Math.floor(reached * (1 - churnRate(state, p, force, state.outage?.productId === p.id)))) };
+}
+
 // The uptime a product runs at with this health, outages aside.
 export function uptimeAt(state, health) {
   const floor = Math.min(0.9, B.uptimeFloor + perk(state, 'uptimeFloor'));
@@ -165,15 +173,15 @@ export function productsSystem(ctx) {
   const targets = live.map((p) => targetCustomers(state, p));
 
   live.forEach((p, i) => {
-    const tam = marketSize(state, p.category);
     const target = targets[i];
+    const { reached, kept } = onlineWeek(state, p, target, force);
     if (p.boxed) {
       sellBoxes(ctx, p, state.outage?.productId === p.id ? 0 : boxDemand(state, p, target, joinRate(state, p, force)));
       ageInstalls(p);
     } else if (p.customers < target) {
       const rate = joinRate(state, p, force);
       const before = p.customers;
-      p.customers = Math.min(tam, p.customers + (target - p.customers) * Math.min(1, rate));
+      p.customers = reached;
       // The salespeople's share of this week's new customers.
       const share = rate > 0 ? (peopleBoost * (1 + state.brand / 200)) / ((B.acquisitionRate + B.hypeAcquisition * p.hype + salesBoost) * (1 + state.brand / 200)) : 0;
       const won = (p.customers - before) * share;
@@ -182,9 +190,8 @@ export function productsSystem(ctx) {
       addDeal(ctx, p, won, won * CATEGORIES[p.category].price, sellers);
     }
     const inOutage = state.outage?.productId === p.id;
-    const kept = Math.max(0, Math.floor(p.customers * (1 - churnRate(state, p, force, inOutage))));
     if (inOutage && state.outage.cost) state.outage.cost.customers += Math.max(0, Math.floor(p.customers * (1 - churnRate(state, p, force))) - kept);
-    p.customers = kept;
+    p.customers = p.boxed ? 0 : kept;
 
     if (shortfall > 0) p.health -= decay * shortfall;
     else if (!p.boxed) p.health = Math.min(p.baseHealth, p.health + B.healthRecovery);
@@ -264,7 +271,7 @@ export function officeGateReason(state, stage) {
   // Revenue, or from orCashWeek on, enough savings to carry the move instead.
   const savings = g.orCash && state.week >= (g.orCashWeek ?? 0) && state.cash >= g.orCash;
   if (g.mrr && totalMrr(state) < g.mrr && !savings) {
-    const need = `Needs $${g.mrr.toLocaleString('en-US')} MRR`;
+    const need = `Needs $${g.mrr.toLocaleString('en-US')} monthly income`;
     const when = state.founding?.startEra ? `company week ${g.orCashWeek ?? 0}` : dateLabel(g.orCashWeek ?? 0);
     return g.orCash ? `${need}, or $${g.orCash.toLocaleString('en-US')} in the bank from ${when}` : need;
   }

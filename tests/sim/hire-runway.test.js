@@ -136,20 +136,20 @@ describe('follower and the hiring warning', () => {
   }
   const hires = (s, c) => s.staff.some((x) => x.id === c.id);
 
-  it('skips a hire for a failing product when it carries the warning, only with the option on', () => {
+  it('skips a hire for a failing product when it carries the warning, unless the option is off', () => {
     const cash = 20000;
     const on = alone(cash);
     expect(runwayAfterHire(on.s, { job: 'maintenance' }).warn).toBe(true);
-    botTurn('follower', on.s, { heedHireWarning: true });
+    botTurn('follower', on.s);
     expect(hires(on.s, on.c)).toBe(false);
     const off = alone(cash);
-    botTurn('follower', off.s);
+    botTurn('follower', off.s, { heedHireWarning: false });
     expect(hires(off.s, off.c)).toBe(true);
   });
 
-  it('still hires with the option on when there is cash enough', () => {
+  it('still hires when there is cash enough', () => {
     const { s, c } = alone(5e6);
-    botTurn('follower', s, { heedHireWarning: true });
+    botTurn('follower', s);
     expect(hires(s, c)).toBe(true);
   });
 });

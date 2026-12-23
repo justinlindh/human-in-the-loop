@@ -76,6 +76,9 @@ export function weeklyHype(state) {
   return out;
 }
 
+// What the press calls a product whose hype is far above its score: only one built on an AI model can be a wrapper.
+export const hypeJab = (product) => (product.model ? 'just a wrapper' : 'all hype, no product');
+
 export function marketingSystem(ctx) {
   const { state } = ctx;
   const team = marketers(state);
@@ -115,9 +118,8 @@ export function marketingSystem(ctx) {
     if (!p.wrapperHit && p.hype / 10 > p.score + B.wrapperGap) {
       p.wrapperHit = true;
       state.brand = Math.max(0, state.brand - B.wrapperBrandHit);
-      const jab = eraAtLeast(state, 'chatgbt') ? 'just a wrapper' : 'all hype, no product';
       const outlet = periodCopy(state, 'press', PRESS.find((o) => o.id === 'vergence')).name;
-      ctx.emit({ type: 'toast', text: `${outlet} calls ${p.name} '${jab}'`, tone: 'bad' });
+      ctx.emit({ type: 'toast', text: `${outlet} calls ${p.name} '${hypeJab(p)}'`, tone: 'bad' });
     }
   }
 }

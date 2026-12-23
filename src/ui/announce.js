@@ -2,6 +2,7 @@
 // Era cards jump the queue. Esc, the backdrop, or the button dismisses; the game waits while one is up.
 import { h, dateOf } from './dom.js';
 import { icon } from './icons.js';
+import { moreBelow } from './moreBelow.js';
 import { ERA, unlockInfo, unlockShort } from './v2content.js';
 
 const MAX_QUEUE = 8;
@@ -33,8 +34,9 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     const e = ERA[eraId] ?? { name: eraId, blurb: '', changes: [] };
     const d = date ?? dateOf(week ?? 0);
     const go = h('button.btn.go.big', { onclick: done }, decision ? 'See the decision' : 'Onward');
-    setTimeout(() => go.focus(), 0);
-    return h(`div.announce.era.${eraId}`, null,
+    // With the mark there, focus leaves a small screen's card at its top. The card without it scrolls to the button.
+    setTimeout(() => go.focus({ preventScroll: !!card.closest('.hitl.nxt') }), 0);
+    const card = h(`div.announce.era.${eraId}`, null,
       h('div.erahead', null,
         h('div.eraemblem', null, icon(`era.${eraId}`, { size: 72 })),
         h('div.eratitle', null,
@@ -48,6 +50,8 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
         keys.length ? h('div.eranew', null, icon('new', { size: 16 }), h('b', { text: ' New: ' }), keys.map(unlockShort).join(', ')) : null,
         decision ? h('div.eranote', null, icon('decision', { size: 16 }), ` A decision is waiting: ${decision}`) : null,
         h('div.row.acts', null, go)));
+    card.append(moreBelow(card));
+    return card;
   }
 
   // A big birthday: headline, a line of copy, and what it opens (e.g. retiring at ten years).
@@ -118,6 +122,11 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     onKey(e) {
       if (!cur) return false;
       if (e.key === 'Escape') { cur.done(); e.preventDefault(); }
+      // A card with one button answers to Enter wherever the focus is.
+      else if (e.key === 'Enter' && !cur.back.contains(e.target)) {
+        const all = cur.back.querySelectorAll('button');
+        if (all.length === 1) { all[0].click(); e.preventDefault(); }
+      }
       return true;
     },
     reset() { queue.length = 0; cur?.back.remove(); cur = null; layer.classList.remove('announcing'); },
