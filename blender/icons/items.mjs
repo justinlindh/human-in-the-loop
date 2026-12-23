@@ -37,7 +37,7 @@ const notes = existsSync(NOTES) ? JSON.parse(readFileSync(NOTES, 'utf8')) : {};
 if (check) {
   const old = [];
   for (const id of ids) if (notes[id] !== fingerprint(await itemMeshes(id)) || !existsSync(join(OUT, `${id}.webp`))) old.push(id);
-  if (old.length) console.error(`items: older than the model: ${old.join(', ')}. Run node blender/icons/items.mjs --only ${old.join(',')}`);
+  if (old.length) console.error(`items: missing, or older than the model: ${old.join(', ')}. Run node blender/icons/items.mjs --only ${old.join(',')}`);
   else console.log(`items: ${ids.length} pictures match their models`);
   process.exit(old.length ? 1 : 0);
 }
