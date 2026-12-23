@@ -149,12 +149,12 @@ describe('issue #17: the inbox', () => {
     expectFail(expect, dispatch, s, { type: 'answerMail', mailId: m.id, choice: 1 }, 'Already answered');
   });
 
-  it('ignoring template mail takes its stated consequence when it expires or is archived, never a departure', () => {
+  it('ignoring template mail takes its stated consequence when a letter you read runs out or you archive one, never a departure', () => {
     const s = company();
     const m = openTemplate(s, 'customer_complaint');
     const brand = s.brand;
-    s.week = m.expiresWeek;
-    const ev = weekOf(s);
+    dispatch(s, { type: 'readMail', mailId: m.id });
+    const ev = dispatch(s, { type: 'expireOpen', kind: 'letter', id: m.id }).events;
     expect(ev).toContainEqual({ type: 'mailResolved', mailId: m.id, choice: null });
     expect(s.brand).toBe(brand + B.mail.complaintIgnoredBrand);
     expectFail(expect, dispatch, s, { type: 'answerMail', mailId: m.id, choice: 0 }, 'That has gone quiet');
@@ -185,7 +185,7 @@ describe('issue #17: the inbox', () => {
     expect(who.salary).toBe(Math.round((salary * (1 + B.mail.poachRaisePct / 100)) / 10) * 10);
   });
 
-  it('choice events arrive as answerable mail and take their mildest choice when ignored; notices keep their effects', () => {
+  it('choice events arrive as answerable mail and take their mildest choice when read and ignored; notices keep their effects', () => {
     const s = company();
     s.flags.alumni = [{ name: 'Rosa Diaz' }];
     const ctx = makeCtx(s);
@@ -195,8 +195,8 @@ describe('issue #17: the inbox', () => {
     expect(m.from.name).toBe('Rosa');
     expect(m.options).toHaveLength(EVENTS.alumni_referral.choices.length);
     const before = s.candidates.length;
-    s.week = m.expiresWeek;
-    weekOf(s);
+    dispatch(s, { type: 'readMail', mailId: m.id });
+    dispatch(s, { type: 'expireOpen', kind: 'letter', id: m.id });
     expect(m.resolved.choice).toBe(null);
     expect(s.candidates.length).toBeGreaterThan(before);
     const follow = s.mail.find((x) => x.inReplyTo === m.id);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { officeShape } from '../data/office.js';
 import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
+import { emoteMaterial } from './emotes.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -481,11 +482,27 @@ function runBoardChecks(R, S, step) {
   const first = spots();
   for (const a of up) for (const p of S.staff) if (p.id !== a) { const d = first[a].distanceTo(first[p.id]); if (d < nearest) { nearest = d; pair = [a, p.id]; } }
   results.push({ name: 'walk:board-room', pass: up.length >= 3 && nearest >= NEAR_M, standing: up.length, nearest: +nearest.toFixed(2), pair });
+  // The rest think at their desks, and now and then show it.
+  const waiting = thinkers.filter((id) => !up.includes(id)), bulb = emoteMaterial('lightbulb');
+  const shows = (id) => { let on = false; charOf(R.scene, id).traverse((o) => { on ||= o.isSprite && o.visible && o.material === bulb; }); return on; };
+  const shown = new Set();
+  for (let i = 0; i < 400 && shown.size < waiting.length; i++) { step(6); for (const id of waiting) if (shows(id)) shown.add(id); }
+  results.push({ name: 'walk:board-bulb', pass: waiting.length > 0 && shown.size === waiting.length, waiting: waiting.length, shown: shown.size });
   // One of them goes back to their desk.
   S.staff[1].assignment = { type: 'project', targetId: null };
   step(600);
   const then = spots(), moved = up.filter((id) => id !== 'board_1' && first[id].distanceTo(then[id]) > 0.15);
   results.push({ name: 'walk:board-keep', pass: up.includes('board_1') && R.isSeated('board_1') && !moved.length, moved });
+  // Back on a hard problem, they wait at their desk for the place a colleague took. A plant put down
+  // across the room changes the walking map, and still nobody at the board loses their place to them.
+  S.staff[1].assignment = { type: 'hardProblem', targetId: null };
+  step(600);
+  const before = spots(), waits = R.isSeated('board_1');
+  S.office.placed.push({ id: 'board_plant', itemId: 'plant', level: 1, x: 11, y: 5, rot: 0 });
+  step(600);
+  const after = spots(), shuffled = thinkers.filter((id) => before[id].distanceTo(after[id]) > 0.15);
+  results.push({ name: 'walk:board-plant', pass: waits && !shuffled.length && !!R.office.placed.get('board_plant'), waits, shuffled });
+  S.office.placed = S.office.placed.filter((p) => p.id !== 'board_plant');
   // Parties at different points of people's walks.
   let worst = 0, who = null;
   for (let n = 0; n < 12; n++) {
@@ -506,6 +523,42 @@ function runBoardChecks(R, S, step) {
   }
   results.push({ name: 'walk:party-room', pass: worst <= LONG, longestSeconds: +(worst / 30).toFixed(2), who });
   S.staff = keep.staff; S.office.placed = keep.placed;
+  step(900);
+  return results;
+}
+
+// Dozing at the monitoring desks, which seat people closer than any other. With each size's crew sat
+// side by side, everyone nods off in turn (a tired person now and then, the first of a quiet crew for
+// good), and no part of a sleeper's head may be inside a neighbour's or the desk.
+function runDozeChecks(R, S, step) {
+  const results = [], keep = { staff: S.staff, placed: S.office.placed, log: S.incidentLog };
+  const donor = S.staff[0], isHead = (o) => o.userData.part === 'head';
+  const headOf = (id) => { const root = charOf(R.scene, id); root.updateMatrixWorld(true); return { root, meshes: meshes(root).filter(isHead) }; };
+  const into = (a, targets) => {
+    const pts = vertices(a.root, 6, isHead);
+    return Math.max(insideCount(pts, targets) / Math.max(1, pts.length), exact ? exact(a.root, targets, isHead) : 0);
+  };
+  for (const level of [2, 3]) for (const quiet of [false, true]) {
+    S.staff = Array.from({ length: level }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `doze_${level}${quiet ? 'q' : 't'}_${i}`, mood: 'ok', stamina: quiet ? 80 : 10, remote: false, deskId: null, assignment: { type: 'security', targetId: null } }));
+    S.office.placed = [{ id: `doze_noc_${level}`, itemId: 'noc', level, x: 5, y: 4, rot: 0 }];
+    S.incidentLog = quiet ? [] : [{ week: S.week - 1 }];
+    step(900);
+    const ids = S.staff.map((p) => p.id), napped = new Set(), desk = meshes(R.office.placed.get(`doze_noc_${level}`).obj);
+    let head = 0, inDesk = 0, pair = null;
+    for (let i = 0; i < 1800 && napped.size < (quiet ? 1 : ids.length); i++) {
+      step(5);
+      for (const id of ids) {
+        const nap = R.perks.peek(id)?.temp;
+        if (quiet ? id !== ids[0] || i < 6 : nap?.anim !== 'desknap' || nap.t > 1.5) continue;
+        napped.add(id);
+        const me = headOf(id);
+        inDesk = Math.max(inDesk, into(me, desk));
+        for (const other of ids) if (other !== id) { const v = into(me, headOf(other).meshes); if (v > head) { head = v; pair = [id, other]; } }
+      }
+    }
+    results.push({ name: `walk:doze-${level}-${quiet ? 'quiet' : 'tired'}`, pass: napped.size === (quiet ? 1 : ids.length) && head === 0 && inDesk === 0, napped: napped.size, headPct: +(100 * head).toFixed(2), deskPct: +(100 * inDesk).toFixed(2), pair });
+  }
+  S.staff = keep.staff; S.office.placed = keep.placed; S.incidentLog = keep.log;
   step(900);
   return results;
 }
@@ -603,7 +656,7 @@ export async function runWalkChecks(R, S, { dt = 1 / 30 } = {}) {
     results.push({ name: 'walk:walkers', pass: worst < 0.01 && samples > 20, worstInsidePct: +(100 * worst).toFixed(2), worstWho, worstAt, samples });
   }
 
-  results.push(...runBoardChecks(R, S, step));
+  results.push(...runBoardChecks(R, S, step), ...runDozeChecks(R, S, step));
 
   // 4. Opening a chat: from a chair the line is said sitting down, however close the next one is. On
   //    their feet, with open floor between, someone still strolls over.

@@ -7,6 +7,7 @@ import { makeCtx } from '../../src/sim/registry.js';
 import { purchaseProblem, upgradeProblem, autoArrange, frontCells, footprintCells } from '../../src/sim/office.js';
 import { catchChance, fixCapacity, landIncident, incidentsSystem } from '../../src/sim/incidents.js';
 import { nocCatch, nocSystem } from '../../src/sim/noc.js';
+import { raiseDecision } from '../../src/sim/events.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { game, addStaff, addProduct, withItem, expectFail, placeAction, pinPacing } from './helpers.js';
 
@@ -190,26 +191,23 @@ describe('NOC catches and misreads', () => {
 });
 
 describe('the NOC bet', () => {
-  it('is raised once, in the Agents era, when a NOC at level 2 or more is placed', () => {
+  it('is told once, in the Agents era, when a NOC at level 2 or more is placed', () => {
     const s = company(1);
-    nocSystem(makeCtx(s));
-    expect(s.pendingDecision).toBe(null);
+    const told = () => { const ctx = makeCtx(s); nocSystem(ctx); return ctx.events.some((e) => e.type === 'quietEvent' && e.eventId === 'noc_bet'); };
+    expect(told()).toBe(false);
     nocOf(s).level = 2;
     s.era = { id: 'chatgbt', since: 0 };
-    nocSystem(makeCtx(s));
-    expect(s.pendingDecision).toBe(null);
+    expect(told()).toBe(false);
     s.era = { id: 'agents', since: 0 };
-    nocSystem(makeCtx(s));
-    expect(s.pendingDecision?.eventId).toBe('noc_bet');
-    s.pendingDecision = null;
-    nocSystem(makeCtx(s));
+    expect(told()).toBe(true);
+    expect(told()).toBe(false);
     expect(s.pendingDecision).toBe(null);
   });
 
-  it('each choice sets the mode and the week it was set', () => {
+  it('on a card already open in a save, each choice sets the mode and the week it was set', () => {
     for (const [i, mode] of [[0, 'agents'], [1, 'humans']]) {
       const s = company(2);
-      nocSystem(makeCtx(s));
+      raiseDecision(makeCtx(s), 'noc_bet', null, { asked: true });
       expect(EVENTS.noc_bet.choices).toHaveLength(2);
       expect(dispatch(s, { type: 'resolveDecision', choice: i }).ok).toBe(true);
       expect(s.ops).toMatchObject({ noc: mode, nocSince: s.week });

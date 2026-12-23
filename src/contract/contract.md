@@ -828,7 +828,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 
 - With the switch on, `raiseDecision`, `openEventPrompt`, staff Yak prompts (as low-priority asks) and actionable mail append a candidate to `asks` instead of opening it. Era, period and gate checks still apply, but the sim's week-based spacing and slot limits do not: the attention clock in `src/pacing.js` owns cadence, in real seconds.
 - Order: by priority (emergency, then normal, then low; emergencies are `incident` and `cyber` events unless marked `emergency: false` in their data (the postmortem is not one), plus any event or mail template marked `emergency: true`, which covers the cash-crisis `bridge_loan` and the legal `hearing_summons`; `app_store_rejection` is not one), and oldest first within a priority. Only the presentation layer opens an ask, one at a time.
-- `expiresWeek` is the created week plus `B.attention.staleWeeks` for normal and low asks, and null for emergencies and for asks the player must answer. A candidate past it is dropped silently, with no default applied, when an ask is next presented: it no longer fits the game. Readers of `state.asks` ignore any ask past its `expiresWeek`.
+- `expiresWeek` is the created week plus `B.attention.staleWeeks` for normal and low asks, and null for emergencies and for asks the player must answer. A candidate past it is dropped silently at the next week's tick, with no default and no `askExpired`: it no longer fits the game. Readers of `state.asks` ignore any ask past its `expiresWeek`.
 - Bots present the head after `B.attention.botGapWeeks`, and emergencies at once. With `B.pacing.askExpiry` on, a waiting non-emergency ask expires after `B.attention.botExpiryWeeks`. Balance runs never depend on the wall clock.
 - An emergency never expires, but one that no longer applies is dropped silently, with no default and no `askPresented`: `outage_unfixable` goes as soon as its outage ends or another product's takes its place, and at the next week's tick once someone on the team can fix it. If it was dropped unseen and the team can no longer fix that same outage, it is raised again.
 - Saves without `asks` load with `asks: []`. An ask saved without `attackId` or `rush` loads them as null and false.
@@ -842,7 +842,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 
 - The default is the event's own `defaultChoice`, else its entry in `src/data/ask-defaults.js`, else its choice with no effect. It applies only to something the player was shown and didn't answer; a prompt or letter takes its ignore outcome then, and the Yak line names what the team picked. It never costs more than answering cautiously.
 - With `B.pacing.askExpiry` on, at most `B.attention.queueCap` non-emergency asks wait. When another arrives, the least pressing, oldest one expires at once and emits `askExpired`. With it off, nothing expires: `expireAsk` refuses with 'Expiry is off', and the queue has no cap.
-- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the work policy and the moonshot's unveiling. They wait behind emergencies and ahead of every other ask, at every speed, oldest first at 1x.
+- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the work policy and the moonshot's unveiling. They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
 
 ```js
 opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission), false for the work policy, the moonshot's unveiling and every other ask
@@ -853,10 +853,11 @@ opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the 
 ### A question nobody saw (#2239)
 
 - **Seen** means it was on screen: a decision once it is presented, a Yak prompt or letter once its `shownWeek` is set. An ask still in `state.asks` was never seen.
-- A question that goes away unseen changes nothing, whether it ran out, was pushed out by the cap, went stale, or was a prompt or letter that reached `expiresWeek` unshown. No default, no ignore outcome and no Yak line. A letter the player archives without opening was their choice to ignore, so it keeps its ignore outcome. `askExpired` still fires for an ask that ran out or was pushed out, so a log can count it.
+- A question that goes away unseen changes nothing, whether it ran out, was pushed out by the cap, went stale, or was a prompt or letter that reached `expiresWeek` unshown. No default, no ignore outcome and no Yak line. A letter the player archives without opening was their choice to ignore, so it keeps its ignore outcome. `askExpired` still fires for an ask that ran out or was pushed out, so a log can count it. An unseen prompt or letter that reaches `expiresWeek` sends `chatPromptResolved` or `mailResolved` with `choice: null`.
 - Something shown and left unanswered still takes its default or its ignore outcome, with its Yak line.
 - What the world does by itself still happens: a rival whose merger offer went unseen shuts down, the dot-com bust and the Y2K night shift arrive, and a moonshot lab the player already funded carries on at its weekly cost.
 - **The moonshot's unveiling** waits for the player. Its weekly cost stops while it waits, and an extension runs from the answer.
+- **Always a question:** an event with `alwaysCard: true` in its data reaches the player as a question whenever it is rolled. `B.askRates.cardChance` never settles it as a `quietEvent`. It waits in the queue like any everyday ask, so it can still run out unseen, and then it changes nothing. Only `incubator_house` has the mark. It is not a must-answer ask: those never run out.
 - **Notices, never questions:** these four play as a `quietEvent` with an important Yak line. What each does is fixed, never picked from the event's choices, and its line says so:
 
 | Notice | What happens | What the line tells the player |
@@ -933,7 +934,6 @@ policies: 'verify_masters'                           // "Verify every gold maste
 - `verify_masters` unlocks at a pre-internet company's first launch, alongside Marketing and with no unlock card of its own, through `unlocks['policy.verify_masters']`; `setPolicy` turns it on and off.
 - The customers goal counts installed boxed copies plus subscribers in every era; its text reads "copies in use" while the company is in the pre-internet era.
 - Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
-- An ask the player never saw expires with a neutral Yak line in every era: it names what the team chose and never blames the player.
 - Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
 
 ## Committed cash (#2154)

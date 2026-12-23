@@ -3,6 +3,7 @@ import { registerSystem } from './registry.js';
 import { chance, pick } from './rng.js';
 import { newId, clamp } from './util.js';
 import { raiseDecision } from './events.js';
+import { cardWaiting } from './asks.js';
 import { liveProducts } from './projects.js';
 import { launchEvent } from './boxed.js';
 import { totalMrr } from './products.js';
@@ -25,6 +26,9 @@ export function moonshotEffect(ctx, step) {
     return;
   } else if (step === 'continue') {
     m.checkins++;
+    // More time asked for at the unveiling counts from the answer.
+    if (m.unveiling) m.nextWeek = state.week + B.moonshotCheckinWeeks;
+    m.unveiling = false;
   } else if (step === 'stop') {
     Object.assign(m, { active: false, outcome: 'stopped' });
     state.flags.moonshotDone = true;
@@ -92,16 +96,23 @@ export function lastBetEffect(ctx, bet) {
   }
 }
 
-// Check-ins every moonshotCheckinWeeks while the lab is funded; the unveiling after the last one.
+// Check-ins every moonshotCheckinWeeks while the lab is funded; the unveiling after the last one. While the
+// unveiling waits for the player (`unveiling`), the lab costs nothing.
 export function moonshotSystem(ctx) {
   const { state } = ctx;
   const m = state.flags.moonshot;
   if (!m?.active) return;
-  const due = m.since + (m.checkins + 1) * B.moonshotCheckinWeeks;
-  if (state.week < due || m.raisedFor === due) return;
+  const due = m.nextWeek ?? m.since + (m.checkins + 1) * B.moonshotCheckinWeeks;
+  if (state.week < due) return;
+  if (m.checkins + 1 >= B.moonshotCheckins) {
+    m.unveiling = true;
+    if (!cardWaiting(state, 'moonshot_result')) raiseDecision(ctx, 'moonshot_result', null, { queue: true });
+    return;
+  }
+  if (m.raisedFor === due) return;
   m.raisedFor = due;
   // Under quietEvents only the first check-in asks; later ones keep going on their own.
-  raiseDecision(ctx, m.checkins + 1 >= B.moonshotCheckins ? 'moonshot_result' : 'moonshot_checkin', null, { queue: true, quiet: m.checkins >= 1 });
+  raiseDecision(ctx, 'moonshot_checkin', null, { queue: true, quiet: m.checkins >= 1 });
 }
 
 registerSystem('moonshot', moonshotSystem, 15);
