@@ -14,6 +14,7 @@ import { EVENT_MAIL } from '../../src/data/mail.js';
 import { FIRST_ASKS } from '../../src/data/first-asks.js';
 import { DATED_ASKS } from '../../src/data/dated-asks.js';
 import { isDated, headAsk, opensEarly } from '../../src/sim/asks.js';
+import { botDecide } from '../../src/sim/bots.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { game, addStaff, addDesks, addProduct } from './helpers.js';
 
@@ -159,6 +160,25 @@ describe('a question the first time (#2239)', () => {
     delete s.firstAsksSeen;
     saveGame(s, storage);
     expect(loadGame(storage).state.firstAsksSeen).toEqual([]);
+  });
+});
+
+describe('the careful bots end the four-day week once the team is well (#2239)', () => {
+  const answer = (bot, moods) => {
+    const s = company();
+    moods.forEach((mood, i) => { s.staff[i].mood = mood; });
+    raiseDecision(makeCtx(s), 'four_day_week_review', s.staff[0].id, { asked: true });
+    expect(s.pendingDecision.eventId).toBe('four_day_week_review');
+    let picked = null;
+    botDecide(bot, s, { onEvents: (events) => { picked ??= events.find((e) => e.type === 'decisionResolved')?.choice ?? null; } });
+    return EVENTS.four_day_week_review.choices[picked].label;
+  };
+
+  it.each(['balanced', 'sensible'])('%s keeps it only while someone is coasting or burnt out', (bot) => {
+    expect(answer(bot, ['ok', 'ok', 'ok'])).toBe('Back to five days');
+    expect(answer(bot, ['ok', 'away'])).toBe('Back to five days');
+    expect(answer(bot, ['ok', 'coasting'])).toBe('Keep it');
+    expect(answer(bot, ['ok', 'ok', 'burnout'])).toBe('Keep it');
   });
 });
 
