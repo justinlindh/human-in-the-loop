@@ -41,6 +41,7 @@
 //              the game
 //   yakdecision  a decision raised with the big Yak open shows on top of it, answering it works, the
 //              clock is released, and the minimize button is at least 44 px
+//   testline   phones, both interfaces: no notice lies over the first user test's result line
 //   smallask   phones, both interfaces: a small question leaves Yak shut and the clock running and can be
 //              answered (today's: its line by the chat button opens Yak; new: in its own box)
 //   fit        desktop only, at 1000 to 1920 px wide: with the longest HUD (boxed era, long company name,
@@ -117,7 +118,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'skip', 'nextskip', 'compare', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'skip', 'nextskip', 'compare', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -1526,6 +1527,43 @@ const CHECKS = {
       await wait(page, 1500);
       await shot('smallask-today-unfolded');
       if (!(await page.locator('.sprev:visible').count())) fails.push('today: no line for a question while Yak is open on another channel');
+    }
+    return { fails };
+  },
+
+  // The user test's result line, up while notices arrive: none of them lies over any part of it.
+  async testline({ page, shot }) {
+    const fails = [];
+    const base = new URL(page.url());
+    for (const ui of ['', 'next']) {
+      const tag = ui || 'today';
+      const url = new URL(base);
+      if (ui) url.searchParams.set('ui', ui);
+      await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+      await waitForBoot(page, { timeout: 90000 });
+      await wait(page, 800);
+      await page.evaluate(() => document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); }));
+      if (!(await page.evaluate(async () => (await import('/src/ui/media.js')).phoneLayout()))) return { fails };
+      await clearCards(page);
+      await page.evaluate(async () => {
+        const { B } = await import('/src/sim/balance.js');
+        B.pacing.firstTest = true;
+        const H = window.__HITL;
+        H.state.pendingDecision = null;
+        H.emit([{ type: 'decisionResolved', eventId: 'first_user_test', choice: 0 }, { type: 'toast', text: 'The stranger clicks the logo eleven times, thinking it\'s the start button. Fixing it takes about a week.' }]);
+        dispatchEvent(new CustomEvent('hitl:moment', { detail: { phase: 'beat', key: 'first_user_test', beat: 'result' } }));
+        H.emit([{ type: 'toast', text: 'Incident on Ledgerster (SEV3)', tone: 'bad' }]);
+      });
+      await wait(page, 1200);
+      await shot(`testline-${tag}`);
+      const over = await page.evaluate(() => {
+        const line = document.querySelector('.moment-cap.show')?.getBoundingClientRect();
+        if (!line) return null;
+        return [...document.querySelectorAll('.toasts .toast')].map((t) => [t.textContent, t.getBoundingClientRect()])
+          .filter(([, r]) => r.width && r.bottom > line.top && r.top < line.bottom && r.right > line.left && r.left < line.right).map(([t]) => t);
+      });
+      if (!over) fails.push(`${tag}: the result line is not on screen`);
+      else fails.push(...over.map((t) => `${tag}: "${t}" lies over the result line`));
     }
     return { fails };
   },
