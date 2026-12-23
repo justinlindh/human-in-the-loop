@@ -502,6 +502,10 @@ const CHECKS = {
     await waitForBoot(page, { timeout: 90000 });
     await page.locator('.tl-slot').first().waitFor({ timeout: 10000 });
     await measure('title', '.tc-card .btn, .tc-menu');
+    // The company screen with everything opened: its keys stay on screen at every size.
+    await page.locator('.tc-pair .btn', { hasText: 'New company' }).tap().catch(() => page.locator('.tc-pair .btn', { hasText: 'New company' }).click());
+    await page.locator('.fc-more').click();
+    await measure('founding', '.fc-back, .fc-foot .btn, .fc-name');
     return { fails };
   },
 

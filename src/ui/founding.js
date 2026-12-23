@@ -55,7 +55,7 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   const nameIn = h('input.text.fc-name', { value: draft.companyName, maxlength: 24, 'aria-label': 'Company name', placeholder: 'Company name', oninput: (e) => { draft.companyName = e.target.value; setText(error, ''); } });
   const error = h('div.fc-bad', { role: 'alert' });
   const tagIn = h('input.text', { value: draft.tagline, maxlength: 48, 'aria-label': 'Motto', placeholder: 'Motto', oninput: (e) => { draft.tagline = e.target.value; } });
-  const seedIn = h('input.text.seed', { value: draft.seed, placeholder: 'Random', inputmode: 'numeric', maxlength: 9, 'aria-label': 'Seed', oninput: (e) => { draft.seed = e.target.value; setText(error, ''); }, onchange: () => update() });
+  const seedIn = h('input.text.seed', { value: draft.seed, placeholder: 'Random', inputmode: 'numeric', maxlength: 9, 'aria-label': 'Seed', oninput: (e) => { draft.seed = e.target.value; setText(error, ''); }, onchange: () => reseed() });
   nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
 
   const open = () => {
@@ -257,6 +257,14 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   function update() {
     state = preview();
     draw();
+  }
+
+  // A new seed changes who sits at the desks. The card is left alone: redrawing it as a field loses focus
+  // would move that field under the browser and swallow the click that took focus away.
+  function reseed() {
+    state = preview();
+    drawTags();
+    drawDrawer();
   }
 
   function follow() {

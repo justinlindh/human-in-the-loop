@@ -71,22 +71,19 @@ try {
     const orig = c.newGame;
     c.newGame = (o) => { window.__newGameOpts = o; return orig(o); };
   });
-  // From the title: the founding steps (era first, Classic chosen), by Pick a year on a first visit and
-  // New company once a save exists.
+  // From the title: the company screen, by Play on a first visit and New company once a save exists.
   const found = async (name, seed, shots = false) => {
-    await clickText(/Pick a year|New company/);
-    await clickText(/Next: company/);
-    await page.locator('input.text').first().fill(name);
-    await page.locator('input.seed').fill(String(seed));
+    await clickText(/^Play$|New company/);
     if (shots) await shot('2-company.png');
-    await clickText(/Next: founders/);
-    const cards = page.locator('button.fcard');
-    await click(cards.nth(0)); await click(cards.nth(1));
+    await click(page.locator('.fc-swap').first());
     if (shots) await shot('3-founders.png');
-    await clickText(/Next: funding/);
-    await click(page.locator('button.fund').last());
+    await click(page.locator('[data-archetype="researcher"]'));
+    await clickText(/Year, colour and more/);
+    await page.locator('input.fc-name').fill(name);
+    await page.locator('input.seed').fill(String(seed));
+    await click(page.locator('[data-fund="preseed"]'));
     if (shots) await shot('4-funding.png');
-    await clickText(/Start the company/);
+    await click(page.locator('.fc-open'));
     await page.waitForTimeout(800);
   };
   await found('Testco', 42, true);
