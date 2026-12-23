@@ -1173,10 +1173,10 @@ restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   
 // cost: { cash, weeksAway, startsIn }   // startsIn: weeks until it begins, above 0 only when a workshop has to finish first
 ```
 
-- `weeks` counts a vacation that falls due and a push or an outage that ends. It can't foresee events, so UI writes "about": "Burns out in about 3 weeks".
+- `weeks` counts a vacation that falls due, a push that ends, and that an outage stops tiring people after `B.strainOnCallWeeks`, not when it will be fixed. It can't foresee events, so UI writes "about": "Burns out in about 3 weeks".
 - Someone burnt out keeps working at a fraction of their output and may quit, so UI never says they stop working.
-- When `why` is 'meaning', UI says so, because rest alone doesn't help them.
-- A 'job' is offered only when it saves at least 1 Energy a week, and UI words it as tiring them less, never as rest, unless they would gain Energy in it. It is often missing. A 'sabbatical' needs its policy and a free place.
+- When `why` is 'meaning', UI says so. Time away gives them some Meaning back, but the same job can drain it again, so UI says that rest alone doesn't fix it, never that it doesn't help.
+- A 'job' is offered only when it saves at least 1 Energy a week, and UI words it as tiring them less, never as rest, unless they would gain Energy in it. It is often missing. A 'sabbatical' needs only its policy: any number of people can be on one.
 - Every option shows its cash, its weeks away and everything in `worse`. UI shows them in the order given and never says which is best. For the skills a course gives, UI reads `trainOffer`.
 - With no option, UI says that nothing can start now and still opens every job.
 - Neither read draws game randomness.
