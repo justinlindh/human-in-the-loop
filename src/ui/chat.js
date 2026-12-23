@@ -52,7 +52,8 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const maxBtn = h('button.ysz.ymax', { title: 'Open Yak big', 'aria-label': 'Maximize Yak', onclick: stop(() => setMax(!maximized)) }, icon('expand', { size: 13 }));
   let level = yakLevel();
   const levelBtn = h('button.ysz.ylevel', { type: 'button', role: 'switch', onclick: stop(() => setYakLevel(level === 'off' ? 'important' : 'off')) });
-  // A folded phone Yak with a small question waiting opens at it, and shows it in a line until then.
+  // A folded phone Yak with a small question waiting opens at it. Until the question is in view, folded or
+  // not, a line says what is asked.
   const waiting = () => (phoneLayout() && folded() ? prompts.open().find((p) => p.size === 'small') : null);
   const preview = createSmallPreview({
     onOpen: (id) => showPrompt(id),
@@ -134,10 +135,12 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const back = h('div.yak-back', { onpointerdown: (e) => { if (e.target === back) setMax(false); } });
   // An empty cell holds Yak's place in the bottom row, so the menu does not shift under the overlay.
   const slot = h('div.yak-slot');
+  let wasFolded = false;
   function setMax(on) {
     if (on === maximized) return;
     maximized = on;
     if (on) {
+      wasFolded = collapsed;
       if (collapsed) toggle(false);
       el.replaceWith(slot);
       back.append(el);
@@ -145,6 +148,8 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     } else {
       back.remove();
       slot.replaceWith(el);
+      // On a phone, closing the big view leaves the corner as the player had it.
+      if (phoneLayout() && wasFolded) collapsed = true;
     }
     globalThis.__hitlHooks?.opened?.(el);
     el.classList.toggle('max', on);
@@ -261,6 +266,13 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     requestAnimationFrame(() => { fitAsk(); follow(); });
   }
 
+  function smallInView() {
+    const p = folded() ? null : prompts.open().find((x) => x.size === 'small');
+    if (!p || (p.channel ?? 'general') !== current) return false;
+    const node = list.querySelector(`.yprompt[data-prompt="${CSS.escape(p.id)}"]`);
+    return !!node && inView(node);
+  }
+
   // The big view is never folded.
   function folded() { return !maximized && (collapsed || held); }
   function paint() {
@@ -346,7 +358,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
       setText(presence, `${app.status} · ${online} online`);
     }
     prompts.sync(s);
-    preview.update(phoneLayout() && folded() ? s : null);
+    preview.update(phoneLayout() && !maximized && !smallInView() ? s : null);
     posts.update(s);
     // A prompt the attention queue just presented waits here until the view has it.
     if (reveal !== null && prompts.open().length) { const id = reveal; reveal = null; showPrompt(id); }
