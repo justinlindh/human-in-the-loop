@@ -1,6 +1,8 @@
 node_modules
 dist/
 shots/
+# golden reference images: local copies, filled from the hashes beside them (blender/checks/golden-refs.mjs)
+blender/checks/golden/*.png
 *.log
 .DS_Store
 

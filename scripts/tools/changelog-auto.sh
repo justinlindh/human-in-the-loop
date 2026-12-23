@@ -105,7 +105,7 @@ say "$day: $n player-visible change(s)"
 # Art's object stills live on the feature-media branch (<kind>-<id>.webp or .png); the digest
 # links each feature to the one with its id.
 : >"$STATE/$day.stills.txt"
-if git -C "$game" fetch -q origin feature-media >>"$log" 2>&1; then git -C "$game" ls-tree --name-only origin/feature-media >"$STATE/$day.stills.txt" 2>>"$log"; fi
+bash "$HERE/media-repo.sh" list feature-media >"$STATE/$day.stills.txt" 2>>"$log" || say "could not list the feature-media branch; features get no stills"
 node "$HERE/changelog-digest.mjs" "$data" "$day" "$STATE/$day.stills.txt" >"$STATE/$day.digest.md" 2>>"$log" || fail "making the digest failed"
 
 # 2. The site branch: the open PR's, if there is one, else a fresh one from main.

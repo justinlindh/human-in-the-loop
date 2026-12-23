@@ -31,8 +31,14 @@ function steadyRevenue(state, p, force, rivals) {
 
 // The available model customers trust most in this product's category.
 function trustedModel(state, p) {
-  const open = Object.keys(state.models).filter((m) => state.models[m].available && !state.models[m].deprecated);
-  return open.reduce((best, m) => (productAppeal(state, { ...p, model: m }) > productAppeal(state, { ...p, model: best }) ? m : best), p.model);
+  let best = p.model;
+  let bestAppeal = productAppeal(state, p);
+  for (const m of Object.keys(state.models)) {
+    if (!state.models[m].available || state.models[m].deprecated) continue;
+    const appeal = productAppeal(state, { ...p, model: m });
+    if (appeal > bestAppeal) { best = m; bestAppeal = appeal; }
+  }
+  return best;
 }
 
 const underWay = (state, p, kind) => state.projects.some((j) => j.kind === kind && j.productId === p.id);
@@ -108,8 +114,9 @@ function measured(state, product) {
   }
   const { clones } = state.market.categories[p.category];
   add('copies', 'Copycats', `${clones} ${clones === 1 ? 'copycat' : 'copycats'} in its market`, update, against({ clones: 0 }));
+  const trusted = p.model && trustedModel(state, p);
   // Rivals count as bigger only beside this product at its best, so its own faults are never blamed on them.
-  const best = productAppeal(state, { ...p, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: p.model && trustedModel(state, p) });
+  const best = productAppeal(state, { ...p, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: trusted });
   const holds = 100 *installedCustomers(p) / marketSize(state, p.category);
   add('rivals', 'Bigger rivals', `Holds ${holds < 10 ? holds.toFixed(1) : Math.round(holds)}% of its market`, update, against({ incumbent: Math.min(rivals.incumbent, best) }));
   if (p.model) {
@@ -120,7 +127,7 @@ function measured(state, product) {
     const moving = next && next !== p.model;
     const why = moving ? `it is due to move to ${MODELS[next].name}` : 'a live product keeps its vendor';
     const fix = moving && !underWay(state, p, 'migration') ? 'migrate' : null;
-    const worth = better({ model: moving ? next : trustedModel(state, p) });
+    const worth = better({ model: moving ? next : trusted });
     if (category.compliance && !model.complianceOk) add('compliance', 'Its model fails compliance', `${model.name} is not approved for ${category.name}, and ${why}`, fix, worth);
     else add('trust', 'A model few people trust', `${model.name}: brand trust ${Math.round(100 * model.trust)}%, and ${why}`, fix, worth);
   }

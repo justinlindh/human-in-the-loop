@@ -3,7 +3,8 @@ import { B } from '../../src/sim/balance.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { dispatch, tick } from '../../src/sim/index.js';
 import { eventsSystem } from '../../src/sim/events.js';
-import { incidentsSystem, openCyberKinds } from '../../src/sim/incidents.js';
+import { incidentsSystem, landIncident, openCyberKinds } from '../../src/sim/incidents.js';
+import { nocMisread } from '../../src/sim/noc.js';
 import { botAsks } from '../../src/sim/bots.js';
 import { EVENTS, INCIDENT_EVENT } from '../../src/data/events.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
@@ -265,6 +266,54 @@ describe('issue #2035: cyber cooldown', () => {
     expect(landed.length).toBe(6);
     expect(new Set(landed.slice(0, 5)).size).toBe(5);
     for (const kind of landed) expect(s.flags[`cd_${INCIDENT_EVENT[kind]}`]).toBe(s.week + B.cyberCooldownWeeks);
+  });
+
+  describe('the shared wait after an attack\'s card (#2201)', () => {
+    const attack = (s, kind, severity, over = {}) => {
+      const ctx = makeCtx(s);
+      const asks = s.asks.length;
+      const cash = s.cash;
+      landIncident(ctx, { kind, severity, caught: false, model: null, ...over });
+      return { severity: ctx.events.find((e) => e.type === 'incident').severity, card: s.asks.length > asks, cost: cash - s.cash };
+    };
+
+    it('after an attack raises a card, attacks of any kind land at severity 3 at most and raise none, for a year', () => {
+      const s = company();
+      s.cash = 1e6;
+      expect(attack(s, 'data_exfiltration', 5)).toMatchObject({ severity: 5, card: true });
+      s.week += B.cyberCalmWeeks - 1;
+      const calm = attack(s, 'ransomware', 5);
+      expect(calm).toMatchObject({ severity: B.cyberCalmSeverity, card: false });
+      // It still costs money and can still take a product down.
+      expect(calm.cost).toBeGreaterThan(0);
+      expect(s.outage).toMatchObject({ kind: 'ransomware', severity: 3 });
+      s.outage = null;
+      s.week += 1;
+      expect(attack(s, 'phishing', 4)).toMatchObject({ severity: 4, card: true });
+    });
+
+    it('starts only with a card: a mild or caught attack leaves the next one free to be a big one', () => {
+      const s = company();
+      expect(attack(s, 'phishing', 3).card).toBe(false);
+      expect(attack(s, 'data_exfiltration', 5, { caught: true }).card).toBe(false);
+      expect(attack(s, 'credential_stuffing', 5)).toMatchObject({ severity: 5, card: true });
+    });
+
+    it('holds after the NOC\'s agents misread an alert, and never touches the company\'s own agents', () => {
+      const s = company();
+      s.office.placed.push({ id: 'noc1', itemId: 'noc', level: 2, x: 0, y: 200, rot: 0 });
+      s.ops.noc = 'agents';
+      attack(s, 'data_exfiltration', 5);
+      const chance = B.nocMisreadChance;
+      B.nocMisreadChance = 1;
+      try {
+        expect(nocMisread(s)).toBe(true);
+        expect(attack(s, 'supply_chain', 3)).toMatchObject({ severity: 3, card: false });
+      } finally { B.nocMisreadChance = chance; }
+      s.ops.noc = null;
+      s.outage = null;
+      expect(attack(s, 'db_wipe', 5, { model: 'grokk', fn: 'engineering' }).severity).toBe(5);
+    });
   });
 
   it('a blocked attempt starts no cooldown', () => {
