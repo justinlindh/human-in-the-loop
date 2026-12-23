@@ -20,7 +20,6 @@ import { faceLandmarks } from './pose-landmarks.js';
 import { handTriangleStart } from './pose-projection.js';
 
 import { COVER_MEASURE } from './pose-rules.js';
-const EPSILON = 1e-4;
 const eyeExtents = new WeakMap();
 
 // Half of an eye's width and height in the head pivot's frame.

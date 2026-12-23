@@ -3,7 +3,9 @@
 # PRs merge on the quick `smoke` check (scripts/smoke.sh); this is where the rest runs, on this machine
 # (it has the GPU): the full vitest suite, balance, the browser checks, render checks, golden, phone check,
 # the scene sweep and the tool self-tests. That is the main guard's run (scripts/main-guard.sh), run on
-# demand at one commit and posting nothing itself.
+# demand at one commit and posting nothing itself. The era exit test and balance are started on GitHub's
+# runners for that commit (scripts/release-remote.sh) and collected by the run; they run here when GitHub
+# fails or takes too long, and on --resume. HITL_RELEASE_GITHUB=0 keeps everything here.
 #   all green  the commit gets the `release-gate` status and release.yml is dispatched for it and waited
 #              for: it makes the commit the `release` branch, semantic-release tags the next version from
 #              there and Pages deploys it; a failed workflow is a release-red issue like a red suite
@@ -34,7 +36,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ $resume = 0 ] || [ -n "$sha_arg" ] || { echo "release: --resume needs --sha, the commit to finish" >&2; echo "$usage" >&2; exit 2; }
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/tools/step-ledger.sh"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$here/tools/step-ledger.sh"
 cd "$(git rev-parse --show-toplevel)" || exit 2
 git fetch -q origin main || { echo "release: cannot fetch origin/main" >&2; exit 2; }
 sha="$(git rev-parse "${sha_arg:-origin/main}")" || exit 2
@@ -62,12 +65,26 @@ else
   echo "release: running the whole suite on $short ($subject)"
 fi
 export HITL_STEP_LEDGER="$ledger" HITL_STEP_RUN="$run_id" HITL_STEP_RESUME="$resume"
+# The era exit test and balance start on GitHub now, for this commit, while the rest runs here; local
+# CI collects them, and runs them itself when GitHub does not deliver. A resumed run stays here.
+remote=""
+if [ $resume = 0 ] && [ "${HITL_RELEASE_GITHUB:-1}" != 0 ] && { [ -z "${RELEASE_GUARD:-}" ] || [ -n "${HITL_REMOTE_BALANCE:-}" ]; }; then
+  remote="$(mktemp -d "${TMPDIR:-/tmp}/release-remote.XXXXXX")" || exit 2
+  bash "$here/release-remote.sh" start "$remote" "$sha" &
+  remote_pid=$!
+  # Leaving early cancels a run still going.
+  trap 'kill "$remote_pid" 2>/dev/null; wait "$remote_pid" 2>/dev/null; rm -rf "$log" "$remote"' EXIT
+  export HITL_RELEASE_REMOTE="$remote"
+  echo "release: the era exit test and test:balance started on GitHub for $short"
+fi
 t0=$SECONDS
 if [ -n "${RELEASE_GUARD:-}" ]; then bash -c "$RELEASE_GUARD" >"$log" 2>&1; else bash scripts/main-guard.sh --sha "$sha" --no-post --no-bisect >"$log" 2>&1; fi
 rc=$?
 secs=$(( SECONDS - t0 ))
 cat "$log"
-unset HITL_STEP_LEDGER HITL_STEP_RUN HITL_STEP_RESUME
+unset HITL_STEP_LEDGER HITL_STEP_RUN HITL_STEP_RESUME HITL_RELEASE_REMOTE
+# Steps meant for GitHub that played here, each with its reason.
+[ -z "$remote" ] || [ ! -f "$remote/notes" ] || cat "$remote/notes"
 # Which steps this run took from earlier ones, and which passed only after failing on this commit.
 reused=""; second=""; machine=""
 if [ -f "$ledger" ]; then

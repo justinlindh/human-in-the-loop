@@ -14,7 +14,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFields, compare, markdown } from './events/pair-report.js';
-import { SLOTS, takeTurn } from './remote-queue.mjs';
+import { SLOTS, now, takeTurn, throughLimit } from './remote-queue.mjs';
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec> [options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
@@ -123,7 +123,7 @@ function parse(argv) {
     const cut = argv.indexOf('--');
     const command = cut < 0 ? [] : argv.slice(cut + 1);
     if (!command.length) fail(`exec wants -- and then the command\n${USAGE}`);
-    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'fetch', 'workflow-ref', 'ref']), command };
+    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'fetch', 'workflow-ref', 'ref', 'front', 'start-within', 'finish-within']), command };
   }
   if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance, pair or exec\n${USAGE}`);
   const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'fetch', 'workflow-ref'];
@@ -137,6 +137,7 @@ function parseOptions(kind, argv, names) {
     const name = /^--([a-z-]+)$/.exec(argv[i])?.[1];
     if (name === 'start') { got.start = true; continue; }
     if (!name || !known.has(name)) fail(`unrecognised argument ${argv[i]}\n${USAGE}`);
+    if (name === 'front') { got.front = true; continue; }
     const value = argv[++i];
     if (value === undefined || value.startsWith('--')) fail(`--${name} needs a value`);
     if (name === 'set') got.sets.push(value); else got[name] = value;
@@ -191,17 +192,27 @@ async function build(got) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const gh = (args) => run('gh', args, { cwd: HARNESS, stdio: ['ignore', 'pipe', 'pipe'] });
+const ghNow = (args) => run('gh', args, { cwd: HARNESS, stdio: ['ignore', 'pipe', 'pipe'] });
+// When a spent API limit resets. Asking costs nothing; with no limit spent out it is the short-burst one.
+function resetAt() {
+  try {
+    const { core, graphql } = JSON.parse(ghNow(['api', 'rate_limit'])).resources;
+    const spent = [core, graphql].filter((r) => r?.remaining === 0);
+    if (spent.length) return Math.max(...spent.map((r) => r.reset)) * 1000 + 5000;
+  } catch { /* the short wait below, then ask again */ }
+  return Date.now() + 60000;
+}
+const gh = (args) => throughLimit(() => ghNow(args), resetAt);
 
 async function dispatch(spec, workflowRef) {
   // The run's name says how many shards it holds, for the runs that wait behind it.
   const tag = `n${Math.min(spec.shards, SLOTS)}-${process.pid}-${Date.now().toString(36)}`;
   try {
-    gh(['workflow', 'run', 'balance.yml', '--ref', workflowRef ?? 'main', '-f', `spec=${JSON.stringify(spec)}`, '-f', `tag=${tag}`, '-f', `node=${process.versions.node}`]);
+    await gh(['workflow', 'run', 'balance.yml', '--ref', workflowRef ?? 'main', '-f', `spec=${JSON.stringify(spec)}`, '-f', `tag=${tag}`, '-f', `node=${process.versions.node}`]);
   } catch (e) { fail(`GitHub would not start the run: ${String(e.stderr ?? e.message).trim()}`, 1); }
   for (let i = 0; i < 40; i++) {
     await sleep(3000);
-    const found = JSON.parse(gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '30', '--json', 'databaseId,displayTitle'])).find((r) => r.displayTitle === `balance ${tag}`);
+    const found = JSON.parse(await gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '30', '--json', 'databaseId,displayTitle'])).find((r) => r.displayTitle === `balance ${tag}`);
     if (found) return String(found.databaseId);
   }
   fail('the run was started but never appeared in `gh run list`', 1);
@@ -209,16 +220,18 @@ async function dispatch(spec, workflowRef) {
 
 // The shards held by balance runs GitHub has not finished, whoever started them. A run whose name does
 // not say counts as holding them all.
-const busy = () => JSON.parse(gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '100', '--json', 'status,displayTitle']))
+const busy = async () => JSON.parse(await gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '100', '--json', 'status,displayTitle']))
   .filter((r) => r.status !== 'completed')
   .reduce((sum, r) => sum + Number(/^balance n(\d+)-/.exec(r.displayTitle)?.[1] ?? SLOTS), 0);
 
-async function wait(id) {
+// Waits for the run to end. With `startBy` (on `now`'s clock), a run with no shard playing by then is
+// cancelled, and with `finishBy` so is one still going. A run that has ended is collected however late.
+async function wait(id, startBy = Infinity, finishBy = Infinity) {
   let last = '';
   let errors = 0;
   for (;;) {
     let view;
-    try { view = JSON.parse(gh(['run', 'view', id, '--json', 'status,conclusion,jobs,url'])); errors = 0; } catch (e) {
+    try { view = JSON.parse(await gh(['run', 'view', id, '--json', 'status,conclusion,jobs,url'])); errors = 0; } catch (e) {
       if (++errors >= 10) fail(`cannot read run ${id}: ${String(e.stderr ?? e.message).trim()}`, 1);
       await sleep(30000);
       continue;
@@ -228,17 +241,31 @@ async function wait(id) {
     if (line !== last) console.log(`remote-balance: ${line}`);
     last = line;
     if (view.status === 'completed') return view;
-    await sleep(20000);
+    const playing = view.jobs.some((j) => j.name.startsWith('play') && ['in_progress', 'completed'].includes(j.status));
+    const late = now() >= finishBy ? 'finish' : now() >= startBy && !playing ? 'start playing' : null;
+    if (late) {
+      try { await gh(['run', 'cancel', id]); } catch { /* the message below still says why nothing came back */ }
+      fail(`run ${id} did not ${late} in time and was cancelled`, 1);
+    }
+    await sleep(30000);
   }
 }
 
 async function local(argv) {
   const got = parse(argv);
   let id = got.fetch;
+  const within = (name) => {
+    if (got[name] === undefined) return Infinity;
+    const seconds = Number(got[name]);
+    if (!(seconds > 0)) fail(`--${name} must be a number of seconds`);
+    return now() + seconds * 1000;
+  };
+  const startBy = within('start-within'), finishBy = within('finish-within');
   if (!id) {
     const spec = await build(got);
     // The next in line sees this run on GitHub as soon as dispatch returns, so the place is given up there.
-    const leave = await takeTurn(busy, spec.shards);
+    const leave = await takeTurn(busy, spec.shards, { front: got.front, deadline: startBy });
+    if (!leave) fail('not started in time: the shards it wants are still taken', 1);
     id = await dispatch(spec, got['workflow-ref']);
     leave();
     console.log(`remote-balance: run ${id}, ${spec.shards} shard(s); ${['a', 'b'].filter((s) => spec[s]).map((s) => `${s} ${spec[s].slice(0, 8)}`).join(', ')}`);
@@ -247,21 +274,21 @@ async function local(argv) {
   // An interrupted wait cancels a run this process started; a fetched one is left alone.
   if (!got.fetch) for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
     process.on(sig, () => {
-      try { gh(['run', 'cancel', id]); console.error(`remote-balance: cancelled run ${id}`); } catch { console.error(`remote-balance: could not cancel run ${id}`); }
+      try { ghNow(['run', 'cancel', id]); console.error(`remote-balance: cancelled run ${id}`); } catch { console.error(`remote-balance: could not cancel run ${id}`); }
       process.exit(code);
     });
   }
-  const view = await wait(id);
+  const view = await wait(id, startBy, finishBy);
   if (view.conclusion !== 'success') {
     let log = '';
-    try { log = gh(['run', 'view', id, '--log-failed']).split('\n').slice(-30).join('\n'); } catch { /* the URL has it */ }
+    try { log = (await gh(['run', 'view', id, '--log-failed'])).split('\n').slice(-30).join('\n'); } catch { /* the URL has it */ }
     fail(`run ${id} ended ${view.conclusion}: ${view.url}\n${log}`, 1);
   }
   const tmpRoot = join(homedir(), '.cache', 'hitl-ci', 'tmp');
   mkdirSync(tmpRoot, { recursive: true });
   const dir = mkdtempSync(join(tmpRoot, 'remote-balance-'));
   try {
-    gh(['run', 'download', id, '--name', 'result', '--dir', dir]);
+    await gh(['run', 'download', id, '--name', 'result', '--dir', dir]);
     process.stdout.write(readFileSync(join(dir, 'table.txt'), 'utf8'));
     if (got.kind === 'exec') {
       process.exitCode = Number(readFileSync(join(dir, 'exit.txt'), 'utf8'));

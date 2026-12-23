@@ -61,7 +61,7 @@ const MODEL_SPOTS = {
 
 function perkOf(e) {
   const k = kindOf(e.itemId);
-  if (k === 'coffee' || e.itemId === 'espresso') return 'coffee';
+  if (e.itemId === 'espresso') return 'coffee';
   if (PERKS[k]) return k;
   return PERKS[e.itemId] ? e.itemId : null;
 }
