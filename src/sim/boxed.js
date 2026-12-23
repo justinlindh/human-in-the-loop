@@ -130,9 +130,10 @@ registerAction('mailPatch', (ctx, { productId }) => {
   if (quote.reason) return { ok: false, reason: quote.reason };
   state.cash -= quote.cost;
   p.boxed.patchCost += quote.cost; p.boxed.patches++; p.boxed.patchedVersion = p.version;
+  const result = p.health < p.baseHealth ? 'It crashes less now.' : `Installed copies are now on version ${p.version}.`;
   p.health = p.baseHealth;
   emitChat(ctx, { channel: 'wins', from: '@office', text: PREINTERNET_CHAT.text });
-  ctx.emit({ type: 'toast', tone: 'good', text: `${p.name}: patches mailed to ${p.boxed.installed} installations for $${quote.cost}. Product health restored.` });
+  ctx.emit({ type: 'toast', tone: 'good', text: `${p.name}: patches mailed to ${p.boxed.installed} installations for $${quote.cost}. ${result}` });
   return { ok: true };
 });
 

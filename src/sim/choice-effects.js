@@ -29,7 +29,7 @@ const POINTS = {
   strain: { label: 'Stamina', who: 'person', sign: -1 },
   teamStrain: { label: 'Stamina', who: 'team', field: 'strain', sign: -1 },
   hype: { label: 'Hype', who: 'product' },
-  health: { label: 'Product health', who: 'product' },
+  health: { label: '', who: 'product' }, // part() words it
 };
 const MODIFIER_LABELS = { output: 'Work speed' };
 const TEAM_MODIFIERS = ['output', 'meaningRecovery', 'meaningDrain', 'staminaDrain', 'xp', 'oversight', 'attrition'];
@@ -70,8 +70,11 @@ const round = (n) => Math.round(n * 100) / 100;
 function part(key, label, { amount = null, unit = null, who = 'company', whoIds = [], weeks = null, inWeeks = 0, goodWhen = 'up', good, direction, vague = false }) {
   const dir = direction ?? (amount ? (amount > 0 ? 'up' : 'down') : null);
   const money = unit === 'cash' || unit === 'cashPerWeek';
-  return { key, label, amount: vague || amount === null ? null : money ? Math.round(amount) : round(amount), unit: vague ? null : unit, direction: dir, vague, who, whoIds, weeks, inWeeks,
+  const out = { key, label, amount: vague || amount === null ? null : money ? Math.round(amount) : round(amount), unit: vague ? null : unit, direction: dir, vague, who, whoIds, weeks, inWeeks,
     good: good !== undefined ? good : dir === null || amount === 0 ? null : dir === goodWhen };
+  // Health is a number the player never sees, so its change is words alone.
+  if (key === 'health') Object.assign(out, { label: dir === 'down' ? 'Breaks more often' : amount === 0 ? 'Already never breaks' : 'Breaks less often', amount: null, unit: null });
+  return out;
 }
 
 function targets(state, subjectId) {
@@ -186,7 +189,7 @@ function measure(cur, fx, subjectId, source, vars, inWeeks) {
   for (const st of STATS) {
     out.push(...changes(st, st[0].toUpperCase() + st.slice(1), kept, (p) => products.get(p.id).stats[st] - p.stats[st], { who: 'product', inWeeks }));
   }
-  out.push(...changes('health', 'Product health', kept, (p) => products.get(p.id).health - p.health, { who: 'product', inWeeks }));
+  out.push(...changes('health', '', kept, (p) => Math.sign(products.get(p.id).health - p.health), { who: 'product', inWeeks }));
   const share = (p) => (p.customers > 0 ? Math.round((products.get(p.id).customers / p.customers - 1) * 100) : 0);
   out.push(...changes('customers', 'Customers', kept, share, { unit: 'pct', who: 'product', inWeeks }));
   if (after.flags.preinternet?.cdCredit && !state.flags.preinternet?.cdCredit) add('batch', 'Copies in the next batch', B.preinternet.cdCapacity * 100, 'pct');

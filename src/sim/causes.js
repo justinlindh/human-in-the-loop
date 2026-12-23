@@ -2,7 +2,7 @@
 import { B } from './balance.js';
 import { registerSystem } from './registry.js';
 import { liveProducts, findProduct } from './projects.js';
-import { boxDemand, churnRate, competition, joinRate, maintenanceNeed, marketSize, productAppeal, salesForce, shortOf, supportHours, supportLoad, targetCustomers, uptimeAt } from './products.js';
+import { boxDemand, brokenTime, churnRate, competition, joinRate, maintenanceNeed, marketSize, productAppeal, salesForce, shortOf, supportHours, supportLoad, targetCustomers, uptimeAt } from './products.js';
 import { installedCustomers } from './boxed.js';
 import { perk } from './bonus.js';
 import { planWork, projectRates, weeksToShip } from './work.js';
@@ -88,10 +88,12 @@ function measured(state, product) {
   const upkeepDrain = B.healthDecay * Math.max(0, 1 + perk(state, 'healthDecay')) * maintenanceShortfall;
   const upkeepFix = maintenanceShortfall > 0 ? 'staff' : null;
   const sick = p.health < p.baseHealth ? better({ uptime: uptimeAt(state, p.baseHealth) }) : 0;
+  const { words } = brokenTime(state, p);
+  const broken = words[0].toUpperCase() + words.slice(1);
   if (p.boxed) {
     // Copies already sold never mend by themselves: a patch does that, and upkeep only slows the wear. Thin upkeep
     // is measured by the wear it brings on a freshly patched product, so it stays listed after a patch.
-    add('bugs', 'Bugs in the copies sold', `Health ${Math.round(p.health)}`, p.boxed.installed > 0 ? 'patch' : null, sick);
+    add('bugs', 'Bugs in the copies sold', broken,p.boxed.installed > 0 ? 'patch' : null, sick);
     const worn = better({ uptime: uptimeAt(state, Math.max(0, p.baseHealth - upkeepDrain * B.causes.wearWeeks)) });
     add('upkeep', 'Maintenance is thin', `Maintenance covered ${Math.round(100 * (1 - maintenanceShortfall))}%`, upkeepFix, better({ uptime: uptimeAt(state, p.baseHealth) }) - worn);
   } else {
@@ -99,7 +101,7 @@ function measured(state, product) {
     const overdue = p.migrationDueWeek !== null && p.migrationDueWeek !== undefined && state.week > p.migrationDueWeek ? state.week - p.migrationDueWeek : 0;
     const drain = upkeepDrain + (overdue ? B.missedMigrationHealth : 0);
     const upkeepPart = drain > 0 ? upkeepDrain / drain : 1;
-    add('upkeep', 'Maintenance', `Uptime ${Math.round(100 * p.uptime)}%`, upkeepFix, sick * upkeepPart);
+    add('upkeep', 'Maintenance', broken,upkeepFix, sick * upkeepPart);
     add('migration', 'Missed migration', `${weeks(overdue)} overdue`, underWay(state, p, 'migration') ? null : 'migrate', sick * (1 - upkeepPart));
   }
 
