@@ -81,8 +81,6 @@ function size(path) {
 }
 const mb = (n) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
 
-// Every directory with a .git of its own under `path`, the path itself included, however deep: a
-// checkout can hold others in folders its own status ignores.
 // Whether a tree holds a folder this user cannot write or does not own. Nothing here makes one, so
 // its contents are not known to be this repo's, and removing it would stop part way.
 function foreign(path) {
@@ -95,6 +93,8 @@ function foreign(path) {
   return names.some((n) => foreign(join(path, n)));
 }
 
+// Every directory with a .git of its own under `path`, the path itself included, however deep: a
+// checkout can hold others in folders its own status ignores.
 function checkouts(path) {
   let st;
   try { st = lstatSync(path); } catch { return []; }

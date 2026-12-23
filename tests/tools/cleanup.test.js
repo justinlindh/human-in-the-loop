@@ -128,6 +128,31 @@ describe('cleanup', () => {
     for (const path of [newer, recent, clone, record]) expect(existsSync(path), `${path}\n${r.stdout}`).toBe(true);
   });
 
+  it('leaves a large cache entry holding a read-only folder', () => {
+    const entry = join(cache, 'gates', 'theirs'), locked = join(entry, 'locked');
+    file(join(entry, 'log'), 2e6, 9);
+    mkdirSync(locked);
+    chmodSync(locked, 0o500);
+    age(locked, 9);
+    age(entry, 9);
+    try {
+      const r = run('--apply', '--cache-gb', '0');
+      expect(r.status, r.stdout).toBe(0);
+      expect(r.stdout).toContain(`kept ${entry}: not from this repo`);
+      expect(existsSync(join(entry, 'log'))).toBe(true);
+    } finally {
+      chmodSync(locked, 0o700);
+    }
+  });
+
+  it('exits 1 when a merged branch cannot be deleted', () => {
+    git(repo, 'branch', 'topic/stuck');
+    file(join(repo, '.git', 'refs', 'heads', 'topic', 'stuck.lock'), 1, 0);
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(1);
+    expect(r.stdout).toContain('FAILED to remove topic/stuck');
+  });
+
   it('removes nothing when the open PRs cannot be listed', () => {
     const s = scene();
     writeFileSync(gh, '#!/bin/sh\nexit 1\n');
