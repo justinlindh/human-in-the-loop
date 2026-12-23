@@ -1,6 +1,6 @@
-// The What's new card: what changed in this version, with a picture each. The build writes whats-new/card.json
-// (version, and items of title, line and picture); with no file, or nothing a player would notice, there is
-// no card.
+// The What's new card: the newest changes, with a picture each. The build writes whats-new/card.json
+// (version, id of the changelog day, and items of title, line and picture); with no file, or nothing a player
+// would notice, there is no card. A player is shown each id once, however many versions carry it.
 import { h } from './dom.js';
 import { icon } from './icons.js';
 
@@ -9,17 +9,18 @@ export const MAX_ITEMS = 3;
 
 // The card for this version, or null when the file is missing, for another version or has nothing to show.
 export function readCard(data, version) {
-  if (!data || data.version !== version || !Array.isArray(data.items)) return null;
+  if (!data || data.version !== version || !data.id || !Array.isArray(data.items)) return null;
   const items = data.items.filter((i) => i?.title && i.line && i.image).slice(0, MAX_ITEMS);
-  return items.length ? { version, items } : null;
+  return items.length ? { version, id: String(data.id), items } : null;
 }
 
 export function createWhatsNew({ layer, sfx = () => {}, version, base = import.meta.env.BASE_URL, fetcher = (url) => fetch(url) }) {
   let card = null;
   let back = null;
 
-  const seen = () => { try { return localStorage.getItem(SEEN_KEY); } catch { return version; } };
-  const markSeen = () => { try { localStorage.setItem(SEEN_KEY, version); } catch { /* private mode or blocked storage */ } };
+  // With storage blocked nothing can be remembered, so the card counts as seen rather than opening every time.
+  const seen = () => { try { return localStorage.getItem(SEEN_KEY); } catch { return card.id; } };
+  const markSeen = () => { try { localStorage.setItem(SEEN_KEY, card.id); } catch { /* private mode or blocked storage */ } };
 
   const loaded = (async () => {
     try {
@@ -66,9 +67,9 @@ export function createWhatsNew({ layer, sfx = () => {}, version, base = import.m
     has: () => !!card,
     open,
     close,
-    // Opens once for a version, for someone who has played before. `still()` says they are still where it was asked.
-    offer: (still = () => true) => loaded.then(() => { if (card && still() && seen() !== version) open(); }),
-    // A first visit has nothing to be told: this version counts as seen.
-    firstVisit: markSeen,
+    // Opens once for an id, for someone who has played before. `still()` says they are still where it was asked.
+    offer: (still = () => true) => loaded.then(() => { if (card && still() && seen() !== card.id) open(); }),
+    // A first visit has nothing to be told: what the card holds now counts as seen.
+    firstVisit: () => loaded.then(() => { if (card) markSeen(); }),
   };
 }
