@@ -4,6 +4,11 @@ import { SV_NODS } from './sv-nods.js';
 import { DOTCOM_EVENTS } from './dotcom.js';
 import { WEB2_EVENTS } from './web2.js';
 import { PREINTERNET_EVENTS } from './preinternet.js';
+import { AI_INTERVIEW_EVENTS } from './ai-interviews.js';
+import { Y2K_EVENTS } from './y2k.js';
+import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
+import { FIRST_ASKS } from './first-asks.js';
+import { DATED_ASKS } from './dated-asks.js';
 
 // The first user test's choices, with B.pacing.firstTest on and off. {testStuck} is what the stranger got stuck on.
 const FIRST_TEST_CHOICES = [
@@ -16,11 +21,7 @@ const QUIET_TEST_CHOICES = [
   { label: 'Explain everything as they go', hint: 'Feels great; the team is happier, and learns nothing', effects: { teamMeaning: 3 }, outcome: 'They love it! They loved the explanation, anyway.' },
   { label: 'Skip it and keep building', hint: 'A little more output for 4 weeks', effects: { modifier: { key: 'output', value: 0.05, weeks: 4, label: 'Heads down' } }, outcome: 'You will find out what users think at launch. Like everyone does.' },
 ];
-import { AI_INTERVIEW_EVENTS } from './ai-interviews.js';
-import { Y2K_EVENTS } from './y2k.js';
-import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
-import { FIRST_ASKS } from './first-asks.js';
-import { DATED_ASKS } from './dated-asks.js';
+
 // Random and triggered events. `when(state, h)` receives helpers from the sim:
 // h = { B, mrr, live, bestScore, usesModel(id), offerReady }. Optional eras: [eraIds] limits an event to those eras;
 // without it an event is kept out of the Classic era when its text mentions AI. marks: a flag set to the week it is raised.
