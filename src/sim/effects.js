@@ -264,8 +264,9 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
   for (const c of [fx.chat].flat().filter(Boolean)) {
     if (c.text.includes('{first}') && !person) continue;
     const text = c.text.replaceAll('{first}', person?.name.split(' ')[0] ?? '').replaceAll('{name}', person?.name ?? '')
-      .replaceAll('{company}', state.companyName).replaceAll('{rival}', state.rival?.name ?? 'A rival');
-    emitChat(ctx, { channel: c.channel ?? 'general', from: c.from, text });
+      .replaceAll('{company}', state.companyName).replaceAll('{rival}', state.rival?.name ?? 'A rival')
+      .replaceAll('{product}', (subjectProduct ?? product)?.name ?? 'our product').replaceAll('{model}', MODELS[(subjectProduct ?? product)?.model]?.name ?? 'the model we use');
+    emitChat(ctx, { channel: c.channel ?? 'general', from: c.from, text, important: !!c.important });
   }
   if (fx.ransom) state.cash -= vars?.ransom ?? ransomFor(state);
   if (fx.backupRestore) backupRestored(ctx);

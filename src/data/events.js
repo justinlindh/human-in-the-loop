@@ -7,6 +7,8 @@ import { PREINTERNET_EVENTS } from './preinternet.js';
 import { AI_INTERVIEW_EVENTS } from './ai-interviews.js';
 import { Y2K_EVENTS } from './y2k.js';
 import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
+import { FIRST_ASKS } from './first-asks.js';
+import { DATED_ASKS } from './dated-asks.js';
 // Random and triggered events. `when(state, h)` receives helpers from the sim:
 // h = { B, mrr, live, bestScore, usesModel(id), offerReady }. Optional eras: [eraIds] limits an event to those eras;
 // without it an event is kept out of the Classic era when its text mentions AI. marks: a flag set to the week it is raised.
@@ -20,6 +22,8 @@ import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
 // quiet: 'notice': news, not a question. It always takes its default choice and its quietLine tells the player.
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
 // alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
+// firstAsk: 'always' | 'whenQuiet': a question until the player has seen it once in this company (listed in first-asks.js).
+// dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
 // happensUnseen: its default choice happens even if the player never saw the question; any other unseen question changes nothing.
 // size: 'company' | 'ordinary' | 'small' overrides how big the decision is (src/sim/sizes.js); with 'company', `agree: true`
 // marks each choice that asks for a second press.
@@ -305,7 +309,7 @@ const list = [
     title: 'Four-day week: keep going?',
     text: 'Time to review the four-day week. Output dipped a bit. People look like they sleep now. What does {company} do?',
     choices: [
-      { label: 'Keep it', hint: 'Less output, better recovery for 52 weeks, then review again', effects: { modifier: [{ key: 'output', value: -0.1, weeks: 52, label: 'Four-day week' }, { key: 'meaningRecovery', value: 0.4, weeks: 52, label: 'Four-day week' }], followUp: { eventId: 'four_day_week_review', inWeeks: 52 } }, outcome: 'It is official. Someone makes a banner. It is slightly crooked and perfect.' },
+      { label: 'Keep it', hint: 'Less output, better recovery for 156 weeks, then review again', effects: { modifier: [{ key: 'output', value: -0.1, weeks: 156, label: 'Four-day week' }, { key: 'meaningRecovery', value: 0.4, weeks: 156, label: 'Four-day week' }], followUp: { eventId: 'four_day_week_review', inWeeks: 156 } }, outcome: 'It is official. Someone makes a banner. It is slightly crooked and perfect.' },
       { label: 'Back to five days', hint: 'Team meaning down', effects: { teamMeaning: -4 }, outcome: 'Friday returns. It is greeted like a tax audit.' },
     ],
   },
@@ -411,7 +415,9 @@ const list = [
     title: 'An enterprise RFP',
     text: 'A bank wants {product}. Their security questionnaire has 340 questions, four about the model you use.',
     choices: [
-      { label: 'Bid for it', hint: 'Wins if the model is compliance-friendly', effects: { cond: { test: 'subjectCompliant', then: { customersPct: 15, brand: 2 }, else: { brand: -1 } } }, outcome: 'The questionnaire is submitted. Legal needs a nap.' },
+      { label: 'Bid for it', hint: 'Wins if the model is compliance-friendly', effects: { cond: { test: 'subjectCompliant',
+        then: { customersPct: 15, brand: 2, chat: { from: '@officebot', important: true, text: 'We won the bank bid for {product}: customers +15%, brand +2. All 340 answers were read. Nobody knows by whom.' } },
+        else: { brand: -1, chat: { from: '@officebot', important: true, text: 'We lost the bank bid for {product}: their compliance team will not sign off on {model}. Brand -1. They did compliment the binder.' } } } }, outcome: 'The questionnaire is submitted. Legal needs a nap.' },
       { label: 'Pass', hint: 'Nothing happens', effects: {}, outcome: 'The bank buys from {incumbent}. Of course.' },
     ],
   },
@@ -1207,6 +1213,7 @@ const list = [
   },
   {
     id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true,
+    quietLine: { channel: 'general', important: true, text: 'Project {moonshot} had its check-in and carries on, at {moonshotWeekly} a week. The curtain is now load-tested.' },
     when: () => true,
     title: 'Project {moonshot}: the check-in',
     text: 'The moonshot team presents. There is a demo. The demo works, mostly. They need more time and, it turns out, more money.',
@@ -1304,7 +1311,8 @@ const list = [
   },
 ];
 
-export const EVENTS = Object.fromEntries([...list, ...OFFICE_NODS, ...SV_NODS, ...DOTCOM_EVENTS, ...WEB2_EVENTS, ...Y2K_EVENTS, ...PREINTERNET_EVENTS, ...AI_INTERVIEW_EVENTS].map((e) => [e.id, e]));
+export const EVENTS = Object.fromEntries([...list, ...OFFICE_NODS, ...SV_NODS, ...DOTCOM_EVENTS, ...WEB2_EVENTS, ...Y2K_EVENTS, ...PREINTERNET_EVENTS, ...AI_INTERVIEW_EVENTS]
+  .map((e) => [e.id, Object.assign(e, FIRST_ASKS[e.id] && { firstAsk: FIRST_ASKS[e.id] }, DATED_ASKS.includes(e.id) && { dated: true })]));
 
 export const INCIDENT_EVENT = {
   db_wipe: 'agent_db_wipe', runaway_spend: 'agent_runaway_spend', mass_email: 'agent_mass_email',

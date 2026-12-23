@@ -311,6 +311,7 @@ describe('quietEvents: small events play out without a card', () => {
     B.pacing.askQueue = true;
     const s = company();
     s.cash = 100000;
+    s.firstAsksSeen = ['conference_expo'];
     const chat = s.chatLog.length;
     const ctx = makeCtx(s);
     expect(raiseDecision(ctx, 'conference_expo', null)).toBe(true);

@@ -166,12 +166,14 @@ describe('decisions', () => {
     expect(EVENTS.pay_equity_question.choices[0].hint).toMatch(/permanent raise for everyone/i);
   });
 
-  it('keeping the four-day week schedules a yearly review', () => {
+  it('keeping the four-day week lasts three years, then it is reviewed again', () => {
     const s = busy();
     raise(s, 'four_day_week_review');
     resolve(s, 0);
-    expect(s.modifiers.every((m) => m.untilWeek === s.week + 52)).toBe(true);
-    expect(s.scheduled.some((x) => x.kind === 'event' && x.payload.eventId === 'four_day_week_review' && x.week === s.week + 52)).toBe(true);
+    expect(s.modifiers).toHaveLength(2);
+    expect(s.modifiers.every((m) => m.untilWeek === s.week + 156)).toBe(true);
+    expect(s.scheduled.some((x) => x.kind === 'event' && x.payload.eventId === 'four_day_week_review' && x.week === s.week + 156)).toBe(true);
+    expect(EVENTS.four_day_week_review.choices[0].hint).toContain('156 weeks');
   });
 
   it('pairing a junior with a mentor assigns a free senior', () => {
