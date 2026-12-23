@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
 import { addTokens, againPrompt, busyReason, contextOf, estimateLine,firstPrompt,isolationProblems, KINDS, main,playerArgs, playerEnv, playSessions, PROMPT, reviewPrompt, SYSTEM,sessionTokens, tokenLine, withoutPictures } from '../../scripts/tools/fresh-player.mjs';
 import { FROM } from '../../scripts/tools/fresh-words.mjs';
-import { actionGaps, limits,openQuestions, serveDir, toolList }from '../../scripts/tools/fresh-game.mjs';
+import { actionGaps, endingSeen, limits,openQuestions, serveDir, toolList }from '../../scripts/tools/fresh-game.mjs';
 
 const tmp = makeTemp('fresh-player-');
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -95,11 +95,11 @@ describe('the critic', () => {
   });
 
   // A game and its sessions, played out: each entry is one session's result and what it left behind.
-  const play = async (kind, sessions, { returning = false } = {}) => {
+  const play = async (kind, sessions, { returning = false, over: says } = {}) => {
     const log = { prompts: [], closed: false, pickedUp: 0 };
     let n = 0, actions = 0, up = false, over = false;
     const game = {
-      url: 'http://x/', timeUp: () => up, over: async () => over,
+      url: 'http://x/', timeUp: () => up, over: says ?? (async () => over),
       pickUp: async () => { log.pickedUp++; }, close: async () => { log.closed = true; },
     };
     const out = await playSessions({
@@ -120,6 +120,16 @@ describe('the critic', () => {
     const r = await play('critic', [{ acts: 5, putDown: true }, { acts: 3 }, { acts: 2, over: true }]);
     expect(r.prompts).toEqual(['first', 'again', 'again', 'review']);
     expect(r).toMatchObject({ report: 'report 4', failed: null, closed: true, pickedUp: 2 });
+  });
+
+  it('remembers the ending once the end screen is left, and reviews at the next stop', async () => {
+    // The game says over once and then, after "New Game" or "Keep playing", not over.
+    const ending = endingSeen();
+    const looks = [true, false, false];
+    const r = await play('critic', [{ acts: 2 }, { acts: 2 }], { over: async () => ending({ over: looks.shift() }) });
+    expect(r.prompts).toEqual(['first', 'review']);
+    expect(endingSeen([{ over: false }, { over: true }, { over: false }])()).toBe(true);
+    expect(endingSeen([{ over: false }])()).toBe(false);
   });
 
   it('stops at its time, or when a session does nothing, and still reviews', async () => {
