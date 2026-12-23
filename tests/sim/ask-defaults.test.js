@@ -5,8 +5,8 @@ import { defaultChoiceOf } from '../../src/sim/asks.js';
 import { sensibleValue } from '../../src/sim/bots.js';
 import { game, addProduct, addDesks, addStaff } from './helpers.js';
 
-// What an ask falls back to when nobody answers it. Emergencies and noExpire asks never expire, so their
-// defaults never apply.
+// What an event does when it plays out without the player, or when they saw a message and left it. Emergencies
+// and questions that need an answer never do, so their defaults never apply.
 const isEmergency = (ev) => (['incident', 'cyber'].includes(ev.kind) && ev.emergency !== false) || !!ev.emergency || !!EVENT_MAIL[ev.id]?.emergency;
 function defaultsOf(ev) {
   const out = [];
@@ -72,8 +72,8 @@ describe('ask defaults are cautious', () => {
     expect(bad).toEqual([]);
   });
 
-  it('an unanswered NOC still watches: the agents take the glass', () => {
-    expect(EVENTS.noc_bet.choices[defaultChoiceOf(EVENTS.noc_bet)].effects.nocMode).toBe('agents');
+  it('the NOC notice keeps people on the glass', () => {
+    expect(EVENTS.noc_bet.choices[defaultChoiceOf(EVENTS.noc_bet)].effects.nocMode).toBe('humans');
   });
 
   it('a poached senior gets a small counter-offer by default', () => {
