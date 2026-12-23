@@ -406,7 +406,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   decisionOpen = () => popups.open;
   const testHold = createCardHold(() => controls.renderer ?? controls.getRenderer?.() ?? null);
   let testResult = false; // the next toast is the user test's result, shown by the caption instead
-  const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
+  const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide(), parts: () => !!next });
   endingHeld = () => gameover.holding;
   const trainingCard = createTrainingCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   const growthCard = createGrowthCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });

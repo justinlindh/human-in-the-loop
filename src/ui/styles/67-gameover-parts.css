@@ -1,0 +1,9 @@
+/* Game over in two parts, on the new interface: the story, then the score. */
+.hitl .go-card[data-part="story"] .go-left, .hitl .go-card[data-part="story"] .go-share,
+.hitl .go-card[data-part="score"] .go-epi { display: none; }
+.hitl .go-card[data-part] .go-body { grid-template-columns: minmax(0, 1fr); }
+.hitl .go-card[data-part] .go-foot { gap: 0.6em; }
+@media (min-width: 801px) and (min-height: 501px) and (max-height: 930px) {
+  .hitl .go-card[data-part="story"] .go-epi { grid-column: 1 / -1; padding: 0.9em 1.1em 1.2em; }
+  .hitl .go-card[data-part="score"] .go-share { grid-row: 2; }
+}
