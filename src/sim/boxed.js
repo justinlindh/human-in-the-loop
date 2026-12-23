@@ -7,6 +7,7 @@ import { emitChat } from './chat.js';
 import { bumpDebt } from './debt.js';
 import { chapterStart } from './util.js';
 import { addBoxDeal } from './deals.js';
+import { noteOpsOrder } from './office-log.js';
 
 // Physical installations are never subscription customers. Inventory survives every era transition.
 export const newInventory = () => ({
@@ -64,6 +65,7 @@ export function boxedStep(ctx) {
     if (!orderBatch(ctx, { productId: p.id, units: B.preinternet.batches[0] }, { quiet: true }).ok) continue;
     const { units, cost } = p.boxed.deliveries.at(-1);
     const copies = units.toLocaleString('en-US');
+    noteOpsOrder(state, p, { units, cost }, reorderDue);
     emitChat(ctx, { channel: 'general', from: '@officebot', important: reorderDue,
       text: reorderDue ? `${p.name} sold out, so ops ordered ${copies} more copies for $${cost.toLocaleString('en-US')}.` : `Ops ordered ${copies} copies of ${p.name}.` });
   }
