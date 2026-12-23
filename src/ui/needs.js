@@ -232,6 +232,7 @@ export function goNeed(ui, go) {
   if (!go) return;
   const [to, arg] = go;
   if (to === 'pick') ui.pickPeople?.(arg);
+  else if (to === 'product') ui.productPage?.open(arg);
   else if (to === 'incident') { if (ui.showIncident) ui.showIncident(); else ui.open('ops'); }
   else ui.open(to, arg);
 }
