@@ -7,6 +7,7 @@ import { getModel } from './models.js';
 import { mat, glow } from './materials.js';
 import { holdSeconds } from './reading.js';
 import { packOn } from './packs.js';
+import { groundY } from './surroundings.js';
 
 // Staged props (contract: Staged props): the open decision's stage prop and the lingering
 // office.props, diffed each sync. New props pop in, gone ones shrink away, on the frame clock.
@@ -1503,6 +1504,55 @@ function kitchenSpot(L, office, g, k, moment, standing = []) {
   const c = clearSpot(L, office, g, kc);
   return { x: c.x, z: c.z, rot: k.obj.rotation.y };
 }
+// Left or delivered by the door: inside, its back to the wall the door is in, as near the doorway as the
+// furniture allows and never across it. With that wall full, the nearest open floor to the door.
+const BESIDE = { door: 0.75, gap: 0.06, step: 0.15, reach: 0.3, max: 6 };
+function besideDoor(build, scale = 1) {
+  return (L, anchor, env) => {
+    const g = new THREE.Group();
+    g.userData.spotMoment = anchor.prop;
+    const item = build();
+    item.scale.setScalar(scale);
+    g.add(item);
+    g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g), d = L.doorWorld, nav = env.office.nav?.();
+    const z = L.D / 2 - BESIDE.gap - b.max.z, furniture = [...(env.office.placed?.values() ?? [])].filter((o) => o.obj).map((o) => new THREE.Box3().setFromObject(o.obj));
+    const others = [...furniture.map((f) => ({ x0: f.min.x, x1: f.max.x, z0: f.min.z, z1: f.max.z })), ...(env.standing ?? [])];
+    function* candidates() {
+      for (let off = 0; off <= BESIDE.max; off += BESIDE.step) {
+        yield { x: d.x - BESIDE.door - off - b.max.x, z };
+        yield { x: d.x + BESIDE.door + off - b.min.x, z };
+      }
+    }
+    const checks = {
+      inside: (q) => q.x + b.min.x > -L.W / 2 + BESIDE.gap && q.x + b.max.x < L.W / 2 - BESIDE.gap,
+      clear: (q) => !others.some((o) => q.x + b.min.x < o.x1 + 0.05 && q.x + b.max.x > o.x0 - 0.05 && q.z + b.min.z < o.z1 + 0.05 && q.z + b.max.z > o.z0 - 0.05),
+      // Open floor in front of it, so it never closes off a gap or a seat.
+      reach: (q) => { if (nav) for (let x = b.min.x; x <= b.max.x + 1e-6; x += 0.2) if (nav.isBlocked(q.x + x, q.z + b.min.z - BESIDE.reach)) return false; return true; },
+    };
+    const p = pickSpot(d, { candidates: candidates(), needs: ['inside', 'clear', 'reach'], checks, debug: spotDebug(env.office), moment: anchor.prop, search: 'besideDoor' })
+      ?? clearSpot(L, env.office, g, d);
+    g.position.set(p.x, 0, p.z);
+    g.userData.blocks = true;
+    return g;
+  };
+}
+// A sign for passers-by: on the grass at the Garage's front corner by the drive, its arm out over the lawn,
+// so the board shows past the building from every view. The other offices have no ground at their door, so
+// there it stands beside the door inside.
+const GARAGE_CORNER = { x: 0.5, z: 1.3,rot: Math.PI * 1.25 };   // out from the inner faces of the walls
+function outsideSign(build, scale) {
+  const indoors = besideDoor(build, scale);
+  return (L, anchor, env) => {
+    if (env.office.current?.stage !== 0) return indoors(L, anchor, env);
+    const g = new THREE.Group(), item = build();
+    item.scale.setScalar(scale);
+    g.add(item);
+    g.position.set(-L.W / 2 - GARAGE_CORNER.x, groundY(0), L.D / 2 + GARAGE_CORNER.z);
+    g.rotation.y = GARAGE_CORNER.rot;
+    return g;
+  };
+}
 // Inside, a little way in from the door: where the printer was taken to be smashed.
 const WRECK_IN = [1.8, 2.2, 2.6, 3];   // metres in from the door the Office Floor wreck may lie
 const WRECK_COLUMN_GAP = 2.3;         // and how far it keeps from a column when it can
@@ -2023,7 +2073,7 @@ const BUILDERS = {
   curtain: onFloor(curtain, { x: 1.4, z: -0.3, rot: Math.PI / 2 }),
   sledgehammer: onFloor(sledgehammer, { scale: 1.3 }),
   tape_measure: onFloor(tapeMeasure, { x: 0.9, z: 0.35, rot: 0.4, scale: 1.4 }),
-  pet_carrier: byDoor(petCarrier, 1.2, -0.5),
+  pet_carrier: besideDoor(petCarrier, 1.2),
   cable_chewed: onFloor(cableChewed, { x: 0.95, z: 0.25, rot: 0.6, scale: 1.4 }),
   visitor_chair: onFloor(visitorChair, { x: 0.95, z: 0.15, rot: Math.PI + 0.7 }),
   smoke_puff: smokePuff,
@@ -2043,10 +2093,10 @@ const BUILDERS = {
   mug_bucket: onFloor(mugBucket, { x: 0.95, z: 0.05, rot: -0.4 }),
   mug_typo: wallThing(mugShelf, { w: 1.0, y: 1.15, scale: 1.8 }),
   moving_boxes: onFloor(movingBoxes, { x: 0.9, z: 0.2, rot: 0.3, scale: 1.1 }),
-  house_sign: byDoor(houseSign, 1.3, Math.PI / 4),
+  house_sign: outsideSign(houseSign, 1.3),
   box_poster: wallPrint(boxPoster, { w: 0.84, h: 1.12, tilt: 0, y: 1.55 }),
   box_cube: atDesk(boxCube, { x: FLAT.x, z: FLAT.z, rot: 0.5, scale: 1.8 }),
-  oat_milk: byDoor(oatMilk),
+  oat_milk: besideDoor(oatMilk),
   giant_cheque: wallPrint(cheque, { w: 1.6, h: 0.69, tilt: 0.02, y: 1.5 }),
   swag_box: onFloor(swagBox, { x: 0.9, z: 0.25, rot: -0.3, scale: 1.25 }),
   french_press: onFloor(frenchPress, { x: 0.9, z: 0.2, rot: 0.2, scale: 1.3 }),
