@@ -1,5 +1,6 @@
 // Contract-shaped fake simulation so render and UI can be built before the real sim exists.
 // Deterministic per scenario; emits every event type on a fixed cadence.
+import { createGame } from '../sim/state.js';
 
 const FUNCTIONS = ['engineering', 'support', 'sales', 'marketing', 'qa', 'ops'];
 const ROLES = ['engineer', 'designer', 'marketer', 'support', 'security', 'sales'];
@@ -252,8 +253,11 @@ export function createMockSim({ scenario = 'floor', seed = 7 } = {}) {
     });
   }
 
+  // A real new game underneath, so the mock has every field the game and its screens read.
+  const base = createGame({ seed, companyName: 'Loopworks' });
   const state = {
-    version: 1, seed, rng: { s: seed }, companyName: 'Loopworks', week, nextId,
+    ...base,
+    seed, rng: { s: seed }, companyName: 'Loopworks', week, nextId,
     cash: [60000, 240000, 3100000, 180000, 240000, 900000][Object.keys(SCENARIOS).indexOf(scenario)] ?? 240000,
     brand: [5, 34, 71, 28, 34, 55][Object.keys(SCENARIOS).indexOf(scenario)] ?? 34,
     institutionalKnowledge: cfg.incident ? 18 : 62, comprehensionDebt: cfg.incident ? 78 : 24,
@@ -265,15 +269,16 @@ export function createMockSim({ scenario = 'floor', seed = 7 } = {}) {
     policies: cfg.stage >= 1 ? { pair: true } : {},
     campaigns: products.length ? [{ id: id('c'), channel: 'content', productId: products[0].id, projectId: null, weeksLeft: 4 }] : [],
     security: { auditBoost: 8, tooling: cfg.stage >= 1 },
-    ops: { supportShortfall: cfg.incident ? 0.4 : 0.05, maintenanceShortfall: cfg.incident ? 0.6 : 0.1, maintenanceCapacity: 30, oversightRequired: 40 * cfg.auto * 2, oversightProvided: 20 },
+    ops: { ...base.ops, supportShortfall: cfg.incident ? 0.4 : 0.05, maintenanceShortfall: cfg.incident ? 0.6 : 0.1, maintenanceCapacity: 30, oversightRequired: 40 * cfg.auto * 2, oversightProvided: 20 },
     market: {
+      ...base.market,
       categories: Object.fromEntries(Object.keys(PRICES).map((c) => [c, { incumbentStrength: 500, clones: int(0, 3) }])),
       trend: 'agents_hot', trendWeeksLeft: 12,
       unlockedCategories: ['notes', 'email', 'pm', 'support', 'crm', 'analytics'], unlockedAngles: ['copilot', 'summarizer', 'workflow', 'agent', 'native'],
     },
     models: Object.fromEntries(['claudius', 'chatgbt', 'gemenai', 'grokk', 'llamarama', 'deepsleep', 'mistrale'].map((m, i) => [m, { version: 1 + (i % 3), capability: 70 + i, costMult: 1, available: true, deprecated: false }])),
     discoveredCombos: { 'email:summarizer': 1.45, 'support:agent': 1.5 },
-    office: { stage: cfg.stage, placed: mockPlaced(cfg.stage, staff.length) },
+    office: { ...base.office, stage: cfg.stage, placed: mockPlaced(cfg.stage, staff.length) },
     era: { id: ['classic', 'chatgbt', 'agents', 'agents', 'chatgbt', 'consolidation'][Object.keys(SCENARIOS).indexOf(scenario)] ?? 'chatgbt', since: Math.max(0, week - 20) },
     eraSchedule: { chatgbt: 170, agents: 320, consolidation: 530 },
     unlocks: cfg.stage === 0 ? {} : { marketing: 20, ops: 40, research: 60, models: 170, automation: 170, paths: 80, standups: 90, squads: 60 },
@@ -341,7 +346,7 @@ export function createMockSim({ scenario = 'floor', seed = 7 } = {}) {
     const workers = state.staff.filter((p) => p.assignment.type === 'project');
     const tones = ['features', 'polish', 'reliability', 'novelty'];
     // Player-facing stat names, as the real sim labels them.
-    const LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'Freshness' };
+    const LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'New ideas' };
     workers.slice(0, 3).forEach((p, i) => events.push({ type: 'bubble', staffId: p.id, text: `+${int(2, 9)} ${LABEL[tones[(ticks + i) % 4]]}`, tone: tones[(ticks + i) % 4] }));
     const talker = pick(state.staff);
     const post = chat('general', talker, pick(CHATTER[talker.mood] ?? CHATTER.ok));
