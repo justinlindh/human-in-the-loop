@@ -11,6 +11,7 @@ let dir, site;
 const item = (title, more = {}) => ({ area: 'Office', title, body: `${title} is new. And a second sentence.`, media: [{ kind: 'video', src: 'media/a.mp4' }, { kind: 'image', src: 'media/a.png' }], ...more });
 const feed = (from, days) => { mkdirSync(join(from, 'media'), { recursive: true }); writeFileSync(join(from, 'entries.json'), JSON.stringify(days)); };
 const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8' });
+const EMPTY = (version) => ({ version, id: '', items: [] });
 // Making a picture small needs ImageMagick, which a hosted runner may not have: those cases run where it is
 // (the release suite), and the rest everywhere.
 const MAGICK = ['magick', 'convert'].find((c) => !spawnSync(c, ['-version']).error);
@@ -62,24 +63,24 @@ describe.skipIf(!MAGICK)('the card built with ImageMagick', () => {
     writeFileSync(join(broken, 'entries.json'), 'not json');
     for (const [from, why] of [[join(dir, 'nowhere'), 'could not be read'], ['http://127.0.0.1:1/changelog/', 'could not be read'], [broken, 'could not be read'], [one, 'a card needs 2']]) {
       const log = [];
-      expect(await buildCard({ from, log: (l) => log.push(l) })).toBeNull();
+      expect((await buildCard({ from, version: 'v1', log: (l) => log.push(l) })).card).toEqual(EMPTY('v1'));
       expect(log.join('\n')).toContain(why);
       const out = join(dir, 'none');
-      expect(run('--from', from, '--out', out).status).toBe(0);
-      expect(existsSync(join(out, 'card.json'))).toBe(false);
+      expect(run('--from', from, '--out', out, '--version', 'v1').status).toBe(0);
+      expect(JSON.parse(readFileSync(join(out, 'card.json'), 'utf8'))).toEqual(EMPTY('v1'));
       expect(check(out)).toEqual([]);
     }
   }, 60000);
 });
 
 describe('the card without ImageMagick', () => {
-  it('is not written, and the run still succeeds and says why', () => {
+  it('has no items, and the run still succeeds and says why', () => {
     const out = join(dir, 'bare');
     const r = spawnSync(process.execPath, [TOOL, '--from', site, '--out', out], { encoding: 'utf8', env: { ...process.env, PATH: '' } });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain('ImageMagick is not installed');
     expect(r.stdout).toContain('no card');
-    expect(existsSync(join(out, 'card.json'))).toBe(false);
+    expect(JSON.parse(readFileSync(join(out, 'card.json'), 'utf8'))).toEqual(EMPTY('dev'));
   }, 60000);
 });
 
@@ -111,6 +112,15 @@ describe('the check', () => {
       expect(r.stderr).toContain(why);
     }
   }, 60000);
+
+  it('passes the empty card every build ships, and fails a build with no card.json', () => {
+    const shipped = resolve(__dirname, '../../public/whats-new');
+    expect(JSON.parse(readFileSync(join(shipped, 'card.json'), 'utf8')).items).toEqual([]);
+    expect(run('--check', shipped).status).toBe(0);
+    const bare = join(dir, 'no-file');
+    mkdirSync(bare);
+    expect(run('--check', bare).stderr).toContain('no card.json');
+  });
 
   it('exits 2 on a bad argument', () => {
     expect(run('--sideways').status).toBe(2);
