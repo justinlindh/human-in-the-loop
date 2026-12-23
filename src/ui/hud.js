@@ -191,7 +191,7 @@ export function createHud({ root, controls, ui }) {
   const mrrTrend = h('span.trend');
   const mrrSub = h('div.sub.opt');
   const mrr = h('div.chip.mrr', { title: 'What customers pay you each month for your live products' },
-    h('div.lbl', { text: 'Monthly income' }), h('div.val', null, mrrVal, mrrTrend), mrrSub);
+    h('div.lbl', null, h('span.long', { text: 'Monthly income' }), h('span.short', { text: 'A month' })), h('div.val', null, mrrVal, mrrTrend), mrrSub);
 
   // Box sales, a pre-internet product's income: beside Cash, and it stands in for MRR while nothing recurring is live.
   const boxVal = h('span.num');

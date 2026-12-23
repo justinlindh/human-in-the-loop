@@ -239,8 +239,10 @@
 .hitl .nx[data-size="small"] .nx-choice { padding-block: var(--space-1); min-height: 52px; }
 
 /* ---------- upright tablet: the bar takes the width and the keys drop below it ---------- */
-.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); }
-.hitl .nx.nx-narrow .nx-company { max-width: 8em; }
+/* Full meters and a weekly rate have to fit a 768 px tablet. */
+.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); column-gap: 4px; }
+.hitl .nx.nx-narrow .nx-company { max-width: 7em; }
+.hitl .nx.nx-narrow .nx-mlabel { gap: 2px; }
 .hitl .nx.nx-narrow .nx-time { top: 92px; }
 .hitl .nx.nx-narrow .nx-needs { top: 170px; max-height: calc(100% - 294px); }
 .hitl .nx.nx-narrow .nx-card { bottom: 100px; max-height: calc(100% - 270px); }

@@ -41,10 +41,18 @@
 /* Phones in landscape (500 px tall or less): one compact top-bar row (company, cash, MRR, team,
    speed; the meters hide), a one-row menu of smaller buttons, and panels and modals that fit
    between the top bar and the menu and scroll inside. The tray folds and Yak starts collapsed. */
+/* The money tile's label has a short form for the sideways phone, where the long one would push the
+   speed keys off the edge. */
+.hitl .chip.mrr .lbl .short { display: none; }
 @media (max-height: 500px) and (pointer: coarse) {
+  .hitl .chip.mrr .lbl .long { display: none; }
+  .hitl .chip.mrr .lbl .short { display: inline; }
   .hitl .topbar { flex-wrap: nowrap; }
   .hitl .topbar > .spacer { order: 2; flex: 1 1 0; height: auto; }
   .hitl .chip.company, .hitl .chip.cash, .hitl .chip.mrr, .hitl .chip.team { order: 0; flex: none; }
+  /* Only the company tile gives way when the row is full: its name shortens. */
+  .hitl .chip.company { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  .hitl .chip.company .logo { display: none; }
   .hitl .chip.speed { order: 3; flex: none; }
   .hitl .chip.meters { display: none; }
   .hitl .chip { padding: 0.2em 0.55em; }
