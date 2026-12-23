@@ -1728,6 +1728,15 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     return [...recs.values()].filter((r) => !r.hidden && r.mode === 'placed' && !taken(r))
       .sort((a, b) => a.pos.distanceToSquared(hot) - b.pos.distanceToSquared(hot)).slice(0, n);
   }
+  // Who goes to an incident that took nothing down. With no rack to stand at they need a desk to gather
+  // round: somebody sitting at theirs, with room beside it, and whoever is nearest to them.
+  function nearestCrew(n) {
+    const near = nearestFew(Infinity);
+    if (incidentRack()) return near.slice(0, n);
+    const lead = near.find((r) => !r.temp && !r.path.length && r.goal?.seated && r.seat != null && roomAt(office.deskById(r.seat)) > 1);
+    if (!lead) return near.slice(0, n);
+    return [lead, ...near.filter((r) => r !== lead).sort((a, b) => a.pos.distanceToSquared(lead.pos) - b.pos.distanceToSquared(lead.pos))].slice(0, n);
+  }
   function hubAt() {
     const at = hub?.kind === 'desk' ? hub.desk.seat : hub?.target?.position ?? hotSpot();
     return { x: at.x, z: at.z };
@@ -1738,7 +1747,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const { L } = office.current;
       fx.alarm(new THREE.Vector3(0, 0, 0), Math.min(L.W, L.D) * 0.3, run.caught ? 1.6 : 3.2);
       if (!run.caught) rig?.shake(0.22, 0.4);
-      crew = run.outage ? [] : nearestFew((run.caught ? 1 : 2) + (run.severity >= HARD_SEV ? 1 : 0)).map((r) => r.id);
+      crew = run.outage ? [] : nearestCrew(run.caught || run.severity < HARD_SEV ? 2 : 3).map((r) => r.id);
     } else if (beat === 'groan') {
       for (const r of atIt()) emote(r, 'storm', 1.8);
     } else if (beat === 'clear') {
@@ -1766,6 +1775,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // rack they work it; without one they crowd round a responder seated at a desk, who types while
   // the rest watch the screen. Someone busy (a moment, a standup, a walk in or out) joins once free.
   let hub = null;
+  // How many places there are round a desk's chair, none when a column stands in front of it.
+  const roomAt = (desk) => (!desk || columnFront(desk.seat) ? 0 : [...spotRing(desk.seat, { radii: SPOT_RADII.desk, count: 16 })].filter((q) => spotFree(q, desk.seat, [])).length);
   // The hub holds for the whole outage while it stays usable: a rack still standing, a lead still
   // named and at the same desk. A rack whose every nearby spot is out of the camera's sight (its
   // front turned away) gives way to a desk.
@@ -1780,7 +1791,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const id of ids) {
       const r = recs.get(id), desk = r && !r.hidden && r.seat != null ? office.deskById(r.seat) : null;
       if (!desk || !r.goal?.seated) continue;
-      const n = columnFront(desk.seat) ? 0 : [...spotRing(desk.seat, { radii: SPOT_RADII.desk, count: 16 })].filter((q) => spotFree(q, desk.seat, [])).length;
+      const n = roomAt(desk);
       if (!best || n > room) { best = { kind: 'desk', lead: r, desk, target: desk.screen ?? desk.obj }; room = n; }
     }
     return best;
