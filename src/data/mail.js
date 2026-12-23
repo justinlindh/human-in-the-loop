@@ -105,8 +105,8 @@ export const MAIL_TEMPLATES = [
     subject: ['Confidential opportunity for {staff}', 'Is {staff} open to new roles?'],
     body: ['Hi there! I came across {staff}\'s profile and was blown away. I know this is a little awkward since you are their employer. I have a role that pays more, has a slide, and a CEO who "gets it".\n\nCould you pass this along? No pressure. Some pressure.'],
     options: [
-      { label: 'Tell {staff} about it', hint: 'Their meaning up', effects: { meaning: N.poachTellMeaning }, reply: 'Forwarding this to {staff}. They can decide.', line: ['I would never. But thank you for telling me. That means a lot.', 'A slide? Tempting. I am staying. Mostly for the people.'] },
-      { label: 'Counter with a raise', hint: `Their salary up ${N.poachRaisePct}%; their meaning up a little`, effects: { salaryPct: N.poachRaisePct, meaning: N.poachRaiseMeaning }, reply: 'No thanks. We are giving {staff} a raise instead.', line: ['Wait, I got a raise because someone else wanted me? I love recruiters now.'] },
+      { label: 'Tell {staff} about it', hint: 'They like it', effects: { meaning: N.poachTellMeaning }, reply: 'Forwarding this to {staff}. They can decide.', line: ['I would never. But thank you for telling me. That means a lot.', 'A slide? Tempting. I am staying. Mostly for the people.'] },
+      { label: 'Counter with a raise', hint: `Their salary up ${N.poachRaisePct}%; they like it`, effects: { salaryPct: N.poachRaisePct, meaning: N.poachRaiseMeaning }, reply: 'No thanks. We are giving {staff} a raise instead.', line: ['Wait, I got a raise because someone else wanted me? I love recruiters now.'] },
     ],
     ignored: { effects: { strain: N.poachIgnoredStrain } } },
   { id: 'partnership_offer', category: 'partner', needs: 'product', about: 'product', minWeek: 26, letter: true,

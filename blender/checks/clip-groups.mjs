@@ -19,7 +19,7 @@ export const GROUPS = {
   sky: ['sky:trailing'],
   garage: ['pairs:garage'],
   celebrations: ['moment:growth', 'moment:company_party', 'moment:deal', 'moment:click', 'moment:ai_interview', 'moment:game', 'moment:farewell', 'moment:fired'],
-  respond: ['moment:respond:rack', 'moment:respond:desk'],
+  respond: ['moment:respond:rack', 'moment:respond:desk', 'moment:respond:stuck', 'moment:respond:through', 'moment:respond:caught'],
   training: ['moment:training:'],
   launch: ['moment:launch:'],
   ...Object.fromEntries(LAUNCH_ERAS.map(([id]) => [`launch-${id}`, [`${id}:moment:launch:`]])),

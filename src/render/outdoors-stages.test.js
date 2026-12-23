@@ -33,6 +33,18 @@ describe('the world outside', () => {
     });
   }
 
+  it('parks no two cars of the same paint near each other', () => {
+    const mid = (f) => [(f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2];
+    let seen = 0;
+    for (const stage of [0, 1, 2]) for (const lite of [false, true]) {
+      const parked = lay(stage, lite, {}).feet.filter((f) => f.id === 'parkedCar');
+      seen += parked.length;
+      const alike = parked.flatMap((a, i) => parked.slice(i + 1).filter((b) => a.paint === b.paint && Math.hypot(mid(a)[0] - mid(b)[0], mid(a)[1] - mid(b)[1]) < 6).map(() => a.paint));
+      expect(alike).toEqual([]);
+    }
+    expect(seen).toBeGreaterThan(6);
+  });
+
   it('is the same on every load', () => {
     const [a, b] = [lay(1, false, {}), lay(1, false, {})];
     expect(a.ground.n).toBe(b.ground.n);
