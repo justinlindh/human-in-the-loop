@@ -178,6 +178,7 @@ const DECISION_PROPS = [
   ['phishing_ceo', 'phishing_ceo --choice 1', 'gift_cards'],
   ['pet_mishap', 'pet_mishap --choice 0', 'cable_chewed'],
   ['cloud_bill', 'cloud_bill --choice 0', 'invoice', 5.5, true],
+  ['coffee_wanted_corner', 'coffee_wanted_corner --choice 0', 'printout', 5.5, true],
   ['floor_next_door', 'floor_next_door --choice 0', 'tape_measure'],
   ['mission_test_support', 'mission_test_support --choice 0', 'printout', 5.5, true],
   ['moonshot_pitch', 'moonshot_pitch --choice 1', 'printout', 5.5, true],
@@ -1096,7 +1097,8 @@ export const ITEMS = [
     return {
       id: `decision-${id}`, title: `Decision prop: ${id}`, query: 'seed=1&speed=1', moment: ANY_CHOICE(query), pre: true, still: true, warmup: 8,
       // A quiet gag opens the index's pre-tick save with the quiet-events switch back on, as a player's game has it.
-      setup: quiet ? `(async () => { ${QUIET_ON}; ${CLEAN}; ${NO_SAY}; })()` : `(() => { ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
+      // The water cooler review's indexed game is in lockdown, whose call panel would sit over the still.
+      setup: quiet ? `(async () => { ${QUIET_ON}; ${CLEAN}; ${NO_SAY}; })()` : `(() => { ${id === 'coffee_wanted_corner' ? STAGE_ONLY : CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
       // A prop a choice leaves behind exists only after the card is answered (by key, as a player would).
       // The held props are turned to their clearest view and framed at the office-scaled zoom.
       actions: [...OPEN(SMALL_PROP_DECISIONS.has(id) ? [prop] : undefined),
@@ -1125,7 +1127,8 @@ export const ITEMS = [
   {
     id: 'decision-agent_runaway_spend', title: 'Decision prop: agent_runaway_spend', query: 'seed=6&speed=1', still: true, warmup: 8,
     setup: `(async () => { await ${PIN_LOAD('cloud', { eventId: 'agent_runaway_spend', subjectId: null })}; ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
-    actions: [...OPEN(), ...FOLLOW(['rack_hot'], 4, 0, 14, 0, true)],
+    actions: [...OPEN(), ...FOLLOW(['rack_hot'], 4, 0, 14, 0, true),
+      { at: 8, js: `(() => { if (!window.__hitlRender.props.current().some((p) => p.prop === 'rack_hot')) console.error('capture: the rack_hot is not up'); })()` }],
     screenshots: [8],
     out: [{ path: 'decisions/agent_runaway_spend.webp', size: '1280x720', from: 8 }],
     publish: true,
