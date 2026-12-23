@@ -112,6 +112,11 @@ export const respondPage = async () => {
   return C.runRespondChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const trainingPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runTrainingChecks(window.__hitlRender, window.__HITL.state);
+};
+
 export const launchPage = async () => {
   const C = await import('/src/render/checks.js');
   return C.runLaunchChecks(window.__hitlRender, window.__HITL.state);
@@ -167,6 +172,7 @@ export const OWN_PAGES = {
   garage: { mock: 'garage', rig: true, fn: garagePage },
   celebrations: { mock: 'floor', rig: false, fn: celebrationsPage },
   respond: { mock: 'floor', rig: false, fn: respondPage },
+  training: { mock: 'floor', rig: true, fn: trainingPage },
   launch: { mock: 'floor', rig: true, fn: launchPage },
   ...Object.fromEntries(LAUNCH_ERAS.map(([id, mock, era]) => [`launch-${id}`, { mock, rig: false, era, fn: launchPage, prefix: `${id}:` }])),
   control: { mock: 'floor', rig: false, fn: controlPage },

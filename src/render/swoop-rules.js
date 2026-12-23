@@ -9,13 +9,19 @@
 // quiet: seconds of play since the last big scene. after: seconds of play since each of these kinds.
 
 export const SWOOP_GAP_S = 600;   // at least this much play between two swoops
+export const SCENE_GAP_S = 60;    // and between a swoop and a training scene, either way round
 export const SWOOP_KINDS = {
   // Each new office is a new place, so every move swoops, whatever played just before.
   office_move: { everyTime: true, unlimited: true },
-  printer_jam: {},
+  printer_jam: { after: { training: SCENE_GAP_S } },
   launch: { unlimited: true },
   // A later launch's short shot: outside the limit both ways, but never on the heels of a big moment.
   launch_again: { everyTime: true, unlimited: true, uncounted: true, quiet: 60, after: { launch: 300, launch_again: 300 } },
+  // Someone back from a course (training.js), which plays without the close camera when it can't have it.
+  training: {
+    everyTime: true, unlimited: true, uncounted: true,
+    after: { office_move: SCENE_GAP_S, printer_jam: SCENE_GAP_S, launch: SCENE_GAP_S, launch_again: SCENE_GAP_S },
+  },
 };
 
 export function createSwoopRules() {

@@ -1,7 +1,7 @@
 import { pAfter, pClear, pnow } from './pclock.js';
 import { h, fmtMoney } from './dom.js';
 import { CHANNEL } from './content.js';
-import { SIMX } from './simapi.js';
+import { campaignCost } from '../sim/marketing.js';
 import { EVENTS } from '../data/events.js';
 import { icon } from './icons.js';
 import { pressOutlet } from './press.js';
@@ -108,7 +108,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const ch = lastChannel.get(key) ?? (crew ? lastChannel.get(`j:${crew[0]}`) : null);
     const running = (s.campaigns ?? []).some((c) => c.productId === p.id && c.channel === ch);
     if (ch && CHANNEL[ch] && !p.killed && !running) {
-      const cost = SIMX.campaignCost?.(s, ch) ?? CHANNEL[ch].cost;
+      const cost = campaignCost(s, ch);
       const btn = h('button.btn', { onclick: () => {
         if (!ctx.act({ type: 'runCampaign', channel: ch, productId: p.id, projectId: null }).ok) return;
         ctx.sfx('coin');

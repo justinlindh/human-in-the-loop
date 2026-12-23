@@ -2,7 +2,6 @@ import { pnow } from './pclock.js';
 import { phoneLayout } from './media.js';
 import { fitTopbar } from './topbarFit.js';
 import { sparkValues, sparkTone, sparkSig, drawCashSpark } from './cashSpark.js';
-import { SIMX } from './simapi.js';
 import { progressBar, goalsDoneText } from './goalProgress.js';
 import { setTip } from './tooltip.js';
 import { h, setText, setWidth, toggleClass, setClass, fmtMoney, fmtNum, calendarDate, clear } from './dom.js';
@@ -152,7 +151,7 @@ export function needsYou(s) {
     }
   }
   // Several weeks at empty stamina is the warning sign before burnout.
-  const drained = s.staff.filter((p) => p.mood !== 'away' && p.mood !== 'burnout' && strainOf(p) >= STRAIN_WARN).sort((a, b) => strainOf(b) - strainOf(a));
+  const drained = s.staff.filter((p) => p.mood !== 'away' && p.mood !== 'burnout' && !s.flags?.leaveBooked?.[p.id] && strainOf(p) >= STRAIN_WARN).sort((a, b) => strainOf(b) - strainOf(a));
   if (drained.length === 1) out.push({ key: `strain:${drained[0].id}`, icon: 'battery.low', text: `${drained[0].name.split(' ')[0]} looks exhausted`, go: ['staff', { staffId: drained[0].id }], quick: { label: 'Time off', action: { type: 'timeOff', staffId: drained[0].id } } });
   else if (drained.length > 1) out.push({ key: `strain:${drained.length}`, icon: 'battery.low', text: `${drained.length} people look exhausted`, go: ['staff', { staffId: drained[0].id }] });
   const idle = s.staff.filter((p) => p.assignment?.type === 'idle' && p.mood !== 'away').length;
@@ -576,7 +575,7 @@ export function createHud({ root, controls, ui }) {
     last.trayAt = now;
     if (!neg) last.redLeft = null;
     // Goal progress bars move weekly, so the week is part of the signature while any goal shows one.
-    const sig = `${SIMX.goalHelpers ? s.week : ''}|${Object.entries(s.goals ?? {}).map(([k, v]) => `${k}${v.done}`).join()}|${allNeeds(s).map((n) => `${n.key}${n.text}`).join(',')}|${s.outage ? `${s.outage.productId}:${s.outage.unrecoverable}` : ''}|${s.projects.map((j) => j.id).join(',')}|${s.market?.trend}|${(s.modifiers ?? []).map((m) => m.id).join(',')}|${(s.scheduled ?? []).map((x) => `${x.week}${x.payload?.effects?.cash ?? ''}`).join(',')}`;
+    const sig = `${s.week}|${Object.entries(s.goals ?? {}).map(([k, v]) => `${k}${v.done}`).join()}|${allNeeds(s).map((n) => `${n.key}${n.text}`).join(',')}|${s.outage ? `${s.outage.productId}:${s.outage.unrecoverable}` : ''}|${s.projects.map((j) => j.id).join(',')}|${s.market?.trend}|${(s.modifiers ?? []).map((m) => m.id).join(',')}|${(s.scheduled ?? []).map((x) => `${x.week}${x.payload?.effects?.cash ?? ''}`).join(',')}`;
     if (sig !== traySig) { traySig = sig; buildTray(s); }
     for (const b of trayBinds) b(s);
   }

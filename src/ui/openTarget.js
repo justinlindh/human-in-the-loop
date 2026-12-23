@@ -10,11 +10,10 @@ import { enterDeskPlacement } from './panels/hire.js';
 export function placeBlocker(s, itemId) {
   const it = CATALOG[itemId];
   if (!it) return 'Unknown item';
-  if (!s.office?.placed) return 'This office has a fixed layout';
   const lock = itemLock(s, it);
   if (lock) return lock;
   if ((s.cash ?? 0) < (it.costs?.[0] ?? 0)) return 'Not enough cash';
-  if (![0, 1].some((rot) => firstFit(s, itemId, rot))) return 'No room for that here';
+  if (!firstFit(s, itemId)) return 'No room for that here';
   return null;
 }
 

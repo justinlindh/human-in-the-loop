@@ -211,6 +211,7 @@ export function createAudio({ quality = 'high' } = {}) {
     addEventListener('hitl:beads', (e) => runD(director.beads(e.detail, now())));
     addEventListener('hitl:training', (e) => runD(director.training(e.detail, now())));
     addEventListener('hitl:officeLanded', () => runD(director.officeLanded(now())));
+    addEventListener('hitl:ending', (e) => runD(director.ending(e.detail)));
     addEventListener('hitl:launchScene', (e) => runD(director.launchScene(e.detail, now())));
     addEventListener('hitl:characterClick', (e) => runD(director.poke(e.detail?.staffId, stateNow(), now())));
     addEventListener('hitl:audioSettings', (e) => {

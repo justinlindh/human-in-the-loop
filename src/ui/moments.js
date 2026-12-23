@@ -23,6 +23,8 @@ const TOP_SPEED = 4;   // the fastest game speed: spotlights skip themselves
 
 export const momentCaption = (key) => DATA.MOMENT_CAPTIONS?.[key] ?? FALLBACK[key] ?? '';
 
+const FILMED = ['office_move', 'training'];
+
 export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed = () => 1, toast = () => {}, sfx = () => {} } = {}) {
   const text = h('span.mcap-text');
   const skipBtn = h('button.btn.small.mcap-skip', { type: 'button', 'aria-label': 'Skip this moment', onclick: () => skip() }, 'Skip', icon('speed.fastest', { size: 14 }));
@@ -93,8 +95,9 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   function update() {
     syncSpotlight();
     for (let n = 0; spot && getSpeed() >= TOP_SPEED && n < 32; n++) {
-      // The office move runs its course while a camera swoop films it (it holds the clock): it plays at any speed.
-      if (spot.key === autoSkipped || (spot.kind === 'office_move' && spot.holds)) break;
+      // The office move and a training return run their course while a camera swoop films them (it holds
+      // the clock): they play at any speed.
+      if (spot.key === autoSkipped || (FILMED.includes(spot.kind) && spot.holds)) break;
       autoSkipped = spot.key;
       const line = spot.caption || momentCaption(spot.kind);
       getRenderer()?.endSpotlight?.();

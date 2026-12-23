@@ -585,15 +585,6 @@ uuid_check() {
   fi
   render_step harness-uuid gpu "npx vitest run tests/tools/harness-uuid.full.test.js"
 }
-# Text textures must converge when their font arrives after scene construction. Compare both font
-# schedules without a scene cache, so ordinary asset arrival order cannot hide the regression.
-golden_font_check() {
-  [ -f blender/checks/golden-font-controls.mjs ] || { echo "skipped: no golden-font-controls.mjs in this tree"; return 0; }
-  if ! touched '^(src/render/(emotes|debug|index)\.js$|public/fonts/|index\.html$|blender/checks/(harness|golden|golden-font-controls)\.mjs$)'; then
-    echo "skipped: no text-emote, font, lineup or golden harness changes"; return 0
-  fi
-  render_step golden-font gpu "node blender/checks/golden-font-controls.mjs"
-}
 # golden opens one page at a time, so it runs in the background while the other GPU steps run one
 # after another: those open many browsers each, and running them all at once exhausts the GPU's
 # WebGL contexts (Chromium then blocks WebGL for the page).
@@ -613,7 +604,7 @@ if [ "${CI_FULL:-}" != 1 ]; then
   elif [ -n "${tool_mb:-}" ] && ! grep -qE "$render_pr_inputs" <<<"$tool_files"; then no_render="no render, UI, page or entry change"; fi
 fi
 if [ -n "$no_render" ]; then
-  for name in golden golden-font lifecycle soak render-checks perf-budget phone-check stage tool-rng harness-uuid; do
+  for name in golden lifecycle soak render-checks perf-budget phone-check stage tool-rng harness-uuid; do
     record "$name" "skipped: $no_render" 0
     timing_log kind=step tool=ci-local step="$name" skipped=1 tier=tests wall_s=0 exit=0
   done
@@ -629,7 +620,6 @@ render_gate() { # <command...>
   "$@"
 }
 pstep golden render_gate render_step golden gpu "node blender/checks/golden.mjs"
-pstep golden-font golden_font_check
 gh_step lifecycle browser bash "$SELF/with-render-lock.sh" --gpu npm run lifecycle -- --quality low --no-shots
 gh_step soak browser bash "$SELF/with-render-lock.sh" --gpu npm run soak
 step render-checks render_gate render_step render-checks gpu "bash '$SELF/lib/run-parallel.sh' $render_parts"

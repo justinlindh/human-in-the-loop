@@ -318,6 +318,7 @@ export function createCameraRig(canvas) {
     get zoomMax() { return zoomMax(); },
     setZoom(z, ease = false) { zoomGoal = THREE.MathUtils.clamp(z, ZOOM_MIN, zoomMax()); if (!ease) zoom = zoomGoal; },
     get dragging() { return dragging; },
+    get aspect() { return aspect; },
     get lastInput() { return lastInput; },
     get goal() { return goal.clone(); },
     get zoomGoal() { return zoomGoal; },

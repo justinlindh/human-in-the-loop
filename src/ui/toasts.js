@@ -15,8 +15,13 @@ const PLAYER_MS = 1500; // how long after a tap or key press a toast still count
 // time in a strip reserved at the bottom of the panel, so they never cover its controls.
 const ANSWER_MS = 4000;
 const TONE_RANK = { bad: 3, warn: 2, good: 1, info: 0 };
-// A sim warning that can go out of date while it waits: the condition under which it still holds.
-export const toastCondition = (text, getState) => (text.startsWith('Cash is negative.') ? () => getState().cash < 0 : undefined);
+// A sim notice that can go out of date while it waits: the condition under which it still holds.
+export function toastCondition(text, getState, subjectId) {
+  if (text.startsWith('Cash is negative.')) return () => getState().cash < 0;
+  // Sending someone on training: not news once they are back.
+  if (subjectId != null && / is off to a /.test(text)) return () => !!getState().staff.find((p) => p.id === subjectId)?.training;
+  return undefined;
+}
 const isSevere = (t) => TONE_RANK[t.tone] >= TONE_RANK.warn;
 // The toast to drop when the stack is full: the oldest of the least severe, never a fresh answer to a tap.
 export function leastWorth(live, now) {

@@ -12,7 +12,7 @@ export const DESK_ITEM = 'desk';
 export const deskCost = () => CATALOG[DESK_ITEM]?.costs?.[0] ?? 0;
 
 // Whether a new desk fits anywhere on the floor, in any rotation.
-export const deskFits = (s) => [0, 1].some((rot) => !!firstFit(s, DESK_ITEM, rot));
+export const deskFits = (s) => !!firstFit(s, DESK_ITEM);
 
 // What hiring c costs now: the sim's fee, so with the state it includes fame relief and the AI interview
 // policy's multiplier. Without a state it is the plain fee.
@@ -25,7 +25,7 @@ export function hireFee(c, s = null) {
 
 // Desks to place before one more person can start, in an office the player lays out. Usually 1;
 // more when people already lack desks (the founders in an empty garage).
-export const desksNeeded = (s) => (s.office?.placed ? Math.max(0, s.staff.length + 1 - capacityOf(s)) : 0);
+export const desksNeeded = (s) => Math.max(0, s.staff.length + 1 - capacityOf(s));
 export const needsDesk = (s) => desksNeeded(s) > 0;
 const deskWords = (n) => (n === 1 ? 'a desk' : `${n} desks`);
 
@@ -39,7 +39,6 @@ export function hireBlocker(s, c, room = true) {
     if (s.cash < total) return `Need ${fmtMoney(total)} for ${n === 1 ? 'desk' : `${n} desks`} and fee`;
     return null;
   }
-  if (s.staff.length >= capacityOf(s)) return 'Office is full';
   if (s.cash < hireFee(c, s)) return 'Not enough cash';
   return null;
 }

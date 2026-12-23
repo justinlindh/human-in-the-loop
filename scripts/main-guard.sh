@@ -30,6 +30,9 @@ source "$REPO/scripts/lib/ci-capacity.sh"
 # release.sh's record of which steps have passed on the commit (none for any other run).
 source "$REPO/scripts/tools/step-ledger.sh"
 ledger_init
+source "$REPO/scripts/tools/prewarm-step.sh"
+# Taken out of the environment, so the guard self-tests this run starts still warm their stand-ins.
+no_prewarm="${MAIN_GUARD_NO_PREWARM:-}"; unset MAIN_GUARD_NO_PREWARM
 ROOT="${CI_WORKTREE_ROOT:-$HOME/.cache/hitl-ci}"
 LOCKS="${HITL_LOCK_DIR:-$HOME/.cache/hitl-ci}"
 STATE="$ROOT/main-guard"
@@ -229,13 +232,8 @@ echo "$sha" >"$STATE/last"
 if [ -z "$what" ]; then
   echo "main-guard: $short PASS in ${secs}s"
   echo "$sha" >"$STATE/last-green"
-  # Warm the event index and reused queries for the sim code. Exit 0 warm, 1 a query unanswered, 2 the
-  # index could not be built (logged); none of these change the verdict.
-  pw_dir="${HITL_SHARED_CHECKOUT:-$REPO}"
-  if [ -n "${MAIN_GUARD_PREWARM:-}" ]; then (cd "$pw_dir" && bash -c "$MAIN_GUARD_PREWARM") >"$STATE/$short.prewarm.log" 2>&1; pw_rc=$?
-  elif [ -f "$pw_dir/scripts/events/prewarm.js" ]; then (cd "$pw_dir" && timeout 900 bash "$NICE10" node scripts/events/prewarm.js --quiet) >"$STATE/$short.prewarm.log" 2>&1; pw_rc=$?
-  else pw_rc=0; fi
-  case $pw_rc in 0) ;; 124) echo "main-guard: prewarm was killed after its time limit (see $STATE/$short.prewarm.log)" ;; 2) echo "main-guard: prewarm could not build the event index (see $STATE/$short.prewarm.log)" ;; *) echo "main-guard: prewarm left a query unanswered (see $STATE/$short.prewarm.log)" ;; esac
+  # release.sh warms the cache itself, after it publishes.
+  [ -n "$no_prewarm" ] || prewarm_step main-guard "${HITL_SHARED_CHECKOUT:-$REPO}" "$STATE/$short.prewarm.log"
   exit 0
 fi
 
