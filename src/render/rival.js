@@ -316,6 +316,7 @@ export function createRival({ office, wallProps = () => [] }) {
       else board.rotation.x = Math.PI / 2;
       if (onX) board.position.set(-L.W / 2 + 0.03, y, spot.at);
       else board.position.set(spot.at, y, -L.D / 2 + 0.03);
+      board.userData.movesOver = true;
       board.userData.span = { wall: spot.wall, a: spot.at - w / 2, b: spot.at + w / 2 };
       cur.root.add(board);
     }

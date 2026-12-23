@@ -5,7 +5,7 @@ import { dressNoc, nocObstacles } from './noc.js';
 import { ROLE_COLORS } from './palette.js';
 import { roundedBox, roundedCylinder, mesh, mergeStatic, batchMeshes } from './prims.js';
 import { getModel, hasModel, itemModelName } from './models.js';
-import { stageLayout, createNav, placedTransform, footprint, tileCenter } from './layout.js';
+import { stageLayout, createNav, placedTransform, footprint, tileCenter, spansMeet } from './layout.js';
 import { surfaceMaterial, surfaceTexture, carpetColor, metreUV, matSheet } from './surfaces.js';
 import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 import { createLedBatch } from './led-batch.js';
@@ -1402,9 +1402,22 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     dropBatch();
     if (dressing) { dressing.removeFromParent(); disposeDressing(dressing); dressing = null; }
     if (!cur) return;
-    dressing = eraDressing(cur.L, era, wallBlockers(), artEra);
+    const around = hungSpans();
+    dressing = eraDressing(cur.L, era, wallBlockers().concat(around), artEra);
+    dressing.userData.around = around;
     cur.root.add(dressing);
     setQuality();
+  }
+  // What stories and rewards have hung on the back walls ({ wall, a, b }), which the era's pieces keep
+  // clear of. The rival's board isn't in it: it finds itself a new place (rival.js).
+  const hungSpans = () => (cur?.root.children ?? []).filter((o) => o.userData.span && !o.userData.movesOver).map((o) => o.userData.span);
+  // Call after hanging something on a wall or taking it down: the era's pieces move over when it covers
+  // one, and spread out again once it has gone.
+  function settleWalls() {
+    if (!dressing) return;
+    const now = hungSpans();
+    const covered = now.some((s) => dressing.userData.spans.some((d) => spansMeet(s, d)));
+    if (covered || dressing.userData.around.some((s) => !now.includes(s))) updatePoster();
   }
   function setQuality() { tintFloors(era); }
   let dressing = null;
@@ -1721,7 +1734,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
 
   return {
     sightBlockers,
-    setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    hungSpans, settleWalls, setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     // A new office is on its way down.
