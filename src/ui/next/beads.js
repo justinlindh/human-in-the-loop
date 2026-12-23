@@ -29,6 +29,19 @@ export function agreed(n) {
 const stillMotion = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const onScreen = (el) => el.isConnected && (el.checkVisibility?.() ?? true);
 
+// Wires set in one pass knock together. An agreed choice's knock goes alone: the audio side rests
+// between sounds, so an ordinary one sent ahead of it would swallow it.
+let knocks = [];
+function knock(detail) {
+  if (!knocks.length) queueMicrotask(sendKnocks);
+  knocks.push(detail);
+}
+function sendKnocks() {
+  const agree = knocks.find((d) => d.kind === 'agree');
+  for (const detail of agree ? [agree] : knocks) dispatchEvent(new CustomEvent('hitl:beads', { detail }));
+  knocks = [];
+}
+
 // The wire alone, for a row or a page that shows its own label. `colour` names the counted beads' hue.
 export function createWire(colour) {
   const beads = Array.from({ length: BEADS }, (_, i) => h('i', { style: { '--i': String(i) } }));
@@ -65,8 +78,7 @@ export function createWire(colour) {
           took = plan.total;
           order.forEach((i, k) => place(i, i < n ? 'on' : 'off', jump ? 0 : plan.duration, jump ? 0 : plan.delay * k));
           if (!jump && !stillMotion() && onScreen(el)) {
-            const detail = { count: order.length, together: plan.duration === DROP_MS, ...(agree && { kind: 'agree' }) };
-            dispatchEvent(new CustomEvent('hitl:beads', { detail }));
+            knock({ count: order.length, together: plan.duration === DROP_MS, ...(agree && { kind: 'agree' }) });
           }
         }
         count = n;
