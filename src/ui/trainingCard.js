@@ -134,13 +134,22 @@ export function createTrainingCard(layer, { getState, getRenderer = () => null, 
     c.follow = win.requestAnimationFrame(follow);
     const box = getRenderer()?.screenRectOf?.({ kind: 'staff', id: c.staffId });
     const seen = box && box.left < win.innerWidth && box.left + box.width > 0 && box.top < win.innerHeight && box.top + box.height > 0;
-    if (seen) c.el.classList.add('trc-placed');
-    const size = { width: c.card.offsetWidth, height: c.card.offsetHeight };
+    // The placed card has its own width, so it is measured in that form, and only when the window or what it
+    // holds changes: switching the class every frame would redo the card's styles for nothing.
+    const sized = `${win.innerWidth}x${win.innerHeight} ${c.card.scrollHeight}`;
+    if (seen && sized !== c.sized) {
+      const was = c.el.classList.contains('trc-placed');
+      c.el.classList.add('trc-placed');
+      c.size = { width: c.card.offsetWidth, height: c.card.offsetHeight };
+      c.el.classList.toggle('trc-placed', was);
+      c.sized = sized;
+    }
+    const size = c.size ?? { width: 0, height: 0 };
     const upright = win.innerWidth <= 700 && win.innerHeight > win.innerWidth;
     const spot = seen ? spotBeside(box, size, (x, w) => freeArea(layer, win, x, w), { width: win.innerWidth, upright, keep: c.side }) : null;
     c.side = spot?.side ?? null;
     c.tail.hidden = !spot;
-    c.el.classList.toggle('trc-placed', !!spot);
+    toggleClass(c.el, 'trc-placed', !!spot);
     const key = spot ? `${spot.side} ${spot.x} ${spot.y} ${spot.along} ${size.width} ${size.height}` : '';
     if (key === c.spot) return;
     c.spot = key;
