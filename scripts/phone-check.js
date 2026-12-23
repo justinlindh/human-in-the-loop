@@ -825,7 +825,7 @@ const CHECKS = {
     });
     await page.locator('.go-card').waitFor({ timeout: READY_MS });
     await wait(page, 1000);
-    if (await page.locator('.nx-menu:visible').count()) fails.push('next: the menus show behind the end of the run');
+    if (await page.locator('.nx-menu:visible, .camrot:visible, .toast:visible, .hitl-lbl:visible').count()) fails.push('next: something live shows behind the end of the run');
     const story = await look();
     fails.push(...story.out.map((f) => `next, the story: ${f}`));
     await shot('score-next-story');

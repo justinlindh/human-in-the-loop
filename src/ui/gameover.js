@@ -40,7 +40,7 @@ const FADE_MS = 400;
 // End-of-run screen: headline, score breakdown, epilogue lines revealed one at a time.
 // While the camera films the end of a run (window event hitl:ending, phases start to wide) the screen
 // waits; `onHold` hears that the wait began.
-export function createGameOver({ layer, controls, sfx, act, onHold = () => {}, parts = () => false }) {
+export function createGameOver({ layer, controls, sfx, act, onHold = () => {}, parts = () => false, putAway = () => {} }) {
   const root = h('div.gameover');
   root.style.display = 'none';
   layer.append(root);
@@ -145,7 +145,7 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {}, p
         h('span.spacer'), keep,
         h('button.btn.go.big', { onclick: () => { sfx('confirm'); controls.newGame?.(); } }, icon('launch'), ' New Game'))));
     root.querySelector('.go-foot').append(moreBelow(root.firstChild));
-    if (parts()) inTwoParts(root.firstChild);
+    if (parts()) { inTwoParts(root.firstChild); putAway(); }
     root.style.display = '';
     layer.classList.add('ended');
     sfx(g.won ? 'fanfare' : 'gameover');

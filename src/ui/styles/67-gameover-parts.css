@@ -1,4 +1,7 @@
-/* Game over in two parts, on the new interface: the story, then the score. */
+/* Game over in two parts, on the new interface: the story, then the score. The run is over, so nothing
+   live shows behind it: not the camera keys, nor what the office is still saying. */
+.hitl.nxt.ended .camrot, .hitl.nxt.ended .fp-walk { display: none !important; }
+body:has(.hitl.nxt.ended) :is(.hitl-lbl, .hitl-leads) { visibility: hidden !important; }
 .hitl .go-card[data-part="story"] .go-left, .hitl .go-card[data-part="story"] .go-share,
 .hitl .go-card[data-part="score"] .go-epi { display: none; }
 .hitl .go-card[data-part] .go-body { grid-template-columns: minmax(0, 1fr); }
