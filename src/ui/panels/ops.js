@@ -99,7 +99,7 @@ export function opsPanel(ctx) {
       // Oversight and load
       const ovReq = h('b.num'); const ovProv = h('b.num'); const ovFill = h('i');
       const sup = meter({ label: 'Support', cls: '', color: '#34c38f', fmt: (v) => `${Math.round(v)}%` });
-      const mnt = meter({ label: 'Maintenance',cls: '', color: '#4f8cff', fmt: (v) => `${Math.round(v)}%` });
+      const mnt = meter({ label: 'Maintenance', cls: '', color: '#4f8cff', fmt: (v) => `${Math.round(v)}%` });
       bind((st) => {
         const req = oversightRequired(st);
         const prov = oversightProvided(st);
