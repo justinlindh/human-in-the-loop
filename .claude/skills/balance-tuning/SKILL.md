@@ -7,7 +7,7 @@ description: How to measure and tune Human in the Loop's game balance with the h
 
 ## The targets
 
-Asserted in `tests/sim/balance.test.js` (40 seeds per bot):
+Asserted in `tests/sim/balance.test.js` (200 seeds per bot):
 - `automateAll` loses in at least 70% of seeds. Automating everything must be a trap.
 - `allHumans` fails to win in at least 70% of seeds. Refusing AI must be a slow death too.
 - `balanced` wins in 30% to 90% of seeds. Doing it right should be winnable but not guaranteed.
@@ -19,7 +19,8 @@ Beyond the assertions, a good run also has: first launch within 10 to 25 weeks; 
 1. `npm run balance -- --seeds 100` and read the table: win %, loss reasons, median weeks, median peak MRR, median score.
 2. Diagnose which property is off before touching numbers. Ask: is the bot playing wrong, or is the game wrong? Fix obviously broken bot logic first.
 3. Change one lever (or one tightly related pair) in `src/sim/balance.js`. Re-run. Keep notes in your scratchpad, not in source.
-4. When all targets hold at 100 seeds, run `npm test`, then commit with the final table in the commit message.
+4. Screen the change on this machine with 30 seeds (`node scripts/events/pair.js --seeds 30`). Anything of 200 seeds or more plays on GitHub's runners, never here: push the branch, then run `node scripts/remote-balance.mjs pair --seeds 200` as a background job (`balance` and `exec` work the same way, see `docs/toolkit/remote-balance.md`).
+5. When all targets hold at 100 seeds, run `npm test`, then commit with the final table in the commit message.
 
 ## Levers, in the order to try them
 

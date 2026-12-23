@@ -5,7 +5,7 @@ import { B } from '../../src/sim/balance.js';
 import { ARCHETYPES, foundingWarning } from '../../src/data/founders.js';
 
 // Every run is 20 years (B.runWeeks) from January 2019 unless it ends sooner.
-const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
+const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 const runs = {};
 const get = (name) => (runs[name] ??= SEEDS.map((seed) => runBot(name, seed)));
 // The five bots' runs are independent and take most of the time, so they run at once, one worker
@@ -16,7 +16,7 @@ beforeAll(() => Promise.all(BOTS.map((name) => new Promise((resolve, reject) => 
   w.once('message', (r) => { runs[name] = r; resolve(); });
   w.once('error', reject);
   w.once('exit', (code) => { if (!runs[name]) reject(new Error(`balance worker for ${name} exited with ${code}`)); });
-}))), 600000);
+}))), 3000000);
 const share = (list, pred) => list.filter(pred).length / list.length;
 const median = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 
@@ -31,7 +31,7 @@ describe('Agents founding five-year runway (200 seeds per strategy)', () => {
   }, 600000);
 });
 
-describe('balance thresholds (40 seeds per bot, 20 years each; an exit is retiring by IPO or acquisition)', () => {
+describe('balance thresholds (200 seeds per bot, 20 years each; an exit is retiring by IPO or acquisition)', () => {
   it('runs last 20 years', () => {
     expect(B.runWeeks).toBe(1040);
   });
@@ -87,7 +87,7 @@ describe('balance thresholds (40 seeds per bot, 20 years each; an exit is retiri
   it('turnover: crunch burns reckless teams out; careful teams lose someone every year or two', () => {
     const resign = (name) => median(get(name).map((x) => x.resignations));
     // Reckless runs spread widely: some lose a handful of people, others churn through well over a hundred.
-    // A 40-seed median of that spread jumps with any change to the random stream, so the check is the
+    // The median of that spread jumps with any change to the random stream, so the check is the
     // share of runs that burn people out, plus a loose ceiling on the median.
     const reckless = get('recklessHumans');
     expect(share(reckless, (x) => x.resignations >= 10)).toBeGreaterThanOrEqual(0.5);
