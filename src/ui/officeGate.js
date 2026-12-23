@@ -24,12 +24,16 @@ const counted = (id, label, have, need, met) => {
   return { id, met, ...(need <= MOST_BEADS && { beads: { have: got, of: need } }), label: `${need} ${label}`, now: `${got} of ${need}` };
 };
 
-// What the company has, rounded down to the digits shown, so it never reads as enough when it is not.
-export function fmtHave(v) {
+// The smallest amount the digits shown for v can tell apart.
+const shownStep = (v) => {
   const a = Math.abs(v);
-  const step = a >= 1e10 ? 1e8 : a >= 1e9 ? 1e7 : a >= 1e7 ? 1e5 : a >= 1e6 ? 1e4 : a >= 1e5 ? 1e3 : a >= 1e4 ? 100 : 1;
-  return fmtMoney(Math.floor(v / step) * step);
-}
+  return a >= 1e10 ? 1e8 : a >= 1e9 ? 1e7 : a >= 1e7 ? 1e5 : a >= 1e6 ? 1e4 : a >= 1e5 ? 1e3 : a >= 1e4 ? 100 : 1;
+};
+
+// What the company has, rounded down to the digits shown, and what it needs, rounded up, so the one
+// never reads as enough for the other when it is not.
+export const fmtHave = (v) => fmtMoney(Math.floor(v / shownStep(v)) * shownStep(v));
+export const fmtNeed = (v) => fmtMoney(Math.ceil(v / shownStep(v)) * shownStep(v));
 
 // What can be worked on comes first, the date last. stage: the stage or expansion step being gated.
 // cost: what the move itself takes.

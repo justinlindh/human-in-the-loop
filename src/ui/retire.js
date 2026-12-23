@@ -5,7 +5,7 @@ import { h, fmtMoney, fmtNum } from './dom.js';
 import { icon } from './icons.js';
 import { B, OFFICE_STAGES } from './content.js';
 import { createChecklist } from './next/checklist.js';
-import { fmtHave } from './officeGate.js';
+import { fmtHave, fmtNeed } from './officeGate.js';
 import { scoreRun, exitMrr } from '../sim/endgame.js';
 import { totalMrr } from '../sim/products.js';
 import { FUNDING, fundingMult } from './v2content.js';
@@ -41,7 +41,7 @@ export function ipoRows(s) {
   const mrr = totalMrr(s);
   const left = Math.max(0, B.retireFromWeek - s.week);
   return [
-    { id: 'mrr', met: mrr >= bar, label: `${fmtMoney(bar)} MRR`, now: `you have ${fmtHave(mrr)}` },
+    { id: 'mrr', met: mrr >= bar, label: `${fmtNeed(bar)} MRR`, now: mrr >= bar ? 'yes' : `you have ${fmtHave(mrr)}` },
     { id: 'brand', met: s.brand >= B.ipoBrand, label: `Brand ${B.ipoBrand}`, now: `${Math.min(B.ipoBrand, Math.floor(s.brand))} of ${B.ipoBrand}` },
     { id: 'hq', met: s.officeStage >= 2, label: 'The HQ Building', now: s.officeStage >= 2 ? 'yes' : `now: ${OFFICE_STAGES[s.officeStage]?.name ?? 'Garage'}` },
     { id: 'year', met: !left, label: 'Ten years in business', now: left ? `in ${left} week${left === 1 ? '' : 's'}` : 'yes' },

@@ -5,12 +5,13 @@
 import { traitInfo } from './content.js';
 import { PATHS } from '../data/paths.js';
 import { TRAINING } from '../data/training.js';
+import { STAT } from './stats.js';
 
 const KEEP = 12; // timeline entries per person
-const SKILL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'Freshness' };
 const RANK = { mid: 'Mid-level', senior: 'Senior' };
 
-export const skillName = (k) => SKILL[k] ?? k;
+// A person's skill (Craft), not the product stat it drives (Polish).
+export const skillName = (k) => STAT[k]?.skill ?? k;
 export const seniorityName = (k) => RANK[k] ?? k;
 
 export function createGrowth() {
@@ -18,6 +19,7 @@ export function createGrowth() {
   const unseen = new Map(); // staffId -> { levels, gains: {skill: n}, promoted, traits: [] }
 
   const bucket = (id) => { if (!unseen.has(id)) unseen.set(id, { levels: 0, gains: {}, promoted: null, traits: [] }); return unseen.get(id); };
+  const returned = new Map(); // staffId -> the week their training landed
   function note(id, entry) {
     const l = log.get(id) ?? [];
     l.push(entry);
@@ -26,11 +28,15 @@ export function createGrowth() {
   }
 
   // Records a batch of events; returns one summary per person for the batch, for toasts.
-  function add(events, week) {
+  // `carded` holds the ids whose training return is told by its card.
+  function add(events, week, carded = new Set()) {
     const people = new Map();
     const of = (id) => { if (!people.has(id)) people.set(id, { staffId: id, level: null, gains: {}, promoted: null, traits: [], trained: [] }); return people.get(id); };
+    // Where a card tells a training return, its level, promotion, trait and skill events raise nothing else.
     for (const e of events) {
       if (!e?.staffId) continue;
+      if (e.type === 'trainingLanded') { returned.set(e.staffId, week); note(e.staffId, { week, kind: 'trained', text: trainedText(e) }); }
+      if (e.type === 'trainingLanded' || carded.has(e.staffId)) continue;
       const u = bucket(e.staffId);
       const b = of(e.staffId);
       if (e.type === 'levelUp') {
@@ -47,7 +53,8 @@ export function createGrowth() {
       } else if (e.type === 'skillTrained') {
         u.gains[e.skill] = (u.gains[e.skill] ?? 0) + (e.gain ?? 0);
         b.trained.push(`${skillName(e.skill)} +${e.gain}`);
-        note(e.staffId, { week, kind: 'trained', text: `Trained ${skillName(e.skill)} +${e.gain}` });
+        // The return's own line already says what was trained.
+        if (returned.get(e.staffId) !== week) note(e.staffId, { week, kind: 'trained', text: `Trained ${skillName(e.skill)} +${e.gain}` });
       }
     }
     return [...people.values()];
@@ -59,8 +66,19 @@ export function createGrowth() {
     unseen: (id) => unseen.get(id) ?? null,
     hasUnseen: (id) => { const u = unseen.get(id); return !!u && (u.levels > 0 || u.promoted || u.traits.length > 0 || Object.keys(u.gains).length > 0); },
     markSeen: (id) => unseen.delete(id),
-    reset: () => { log.clear(); unseen.clear(); },
+    reset: () => { log.clear(); unseen.clear(); returned.clear(); },
   };
+}
+
+// What a training return gave ({ program, stats }), as one line.
+function trainedText(d) {
+  const prog = TRAINING[d.program]?.name;
+  const label = (k) => (k === 'knowledge' ? 'Know-how' : k === 'meaning' ? 'Meaning' : skillName(k));
+  const gains = (d.stats ?? []).map((s) => [label(s.key), Math.round(s.to) - Math.round(s.from)]).filter(([, n]) => n > 0);
+  const text = gains.map(([k, n]) => `${k} +${n}`).join(', ');
+  // Nobody leaves the office for a workshop.
+  const what = prog ? `${d.program === 'workshop' ? 'Finished' : 'Back from'} a ${prog.toLowerCase()}` : 'Finished training';
+  return `${what}${text ? `: ${text}` : ''}`;
 }
 
 // One saved history entry (p.growth) as a timeline line.
@@ -72,6 +90,7 @@ function historyText(e) {
     case 'trait': return `Earned ${traitInfo(d.traitId).name}`;
     case 'trained': {
       const prog = TRAINING[d.program]?.name;
+      if (d.stats) return trainedText(d);
       if (d.skill) return `Trained ${skillName(d.skill)} +${Math.round(d.gain ?? 0)}${prog ? ` (${prog})` : ''}`;
       return prog ? `Finished a ${prog.toLowerCase()}` : 'Finished training';
     }

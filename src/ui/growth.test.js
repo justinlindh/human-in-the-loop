@@ -7,9 +7,9 @@ describe('growth', () => {
     const [lv] = g.add([{ type: 'levelUp', staffId: 's1', level: 4, gains: { features: 2 } }], 10);
     expect(growthToast('Ada', lv, 'Engineer')).toBeNull();
     const [b] = g.add([{ type: 'levelUp', staffId: 's1', level: 12, gains: { polish: 3 } }, { type: 'promoted', staffId: 's1', seniority: 'senior' }, { type: 'traitEarned', staffId: 's1', traitId: 'night_owl' }], 11);
-    expect(growthToast('Ada', b, 'Engineer')).toBe('Ada is now a Senior Engineer. Polish +3, earned Night Owl.');
+    expect(growthToast('Ada', b, 'Engineer')).toBe('Ada is now a Senior Engineer. Craft +3, earned Night Owl.');
     const [t] = g.add([{ type: 'skillTrained', staffId: 's2', skill: 'reliability', gain: 5 }], 12);
-    expect(growthToast('Bo', t)).toBe('Bo finished training: Reliability +5.');
+    expect(growthToast('Bo', t)).toBe('Bo finished training: Rigor +5.');
     const [lt] = g.add([{ type: 'levelUp', staffId: 's3', level: 7, gains: { polish: 2 } }, { type: 'traitEarned', staffId: 's3', traitId: 'night_owl' }], 13);
     expect(growthToast('Priya', lt)).toBe('Priya levelled up. Earned Night Owl.');
     const [tr] = g.add([{ type: 'traitEarned', staffId: 's4', traitId: 'night_owl' }], 14);
@@ -40,7 +40,7 @@ describe('timeline from saved history', () => {
       { week: 41, kind: 'mystery', detail: {} },
     ] };
     const tl = timelineFrom(p);
-    expect(tl.map((x) => x.text)).toEqual(['Became a legend', 'Earned Night Owl', 'Promoted to Senior', 'Finished a conference', 'Trained Reliability +3 (Workshop)', 'Level 5']);
+    expect(tl.map((x) => x.text)).toEqual(['Became a legend', 'Earned Night Owl', 'Promoted to Senior', 'Finished a conference', 'Trained Rigor +3 (Workshop)', 'Level 5']);
     expect(tl[0]).toMatchObject({ week: 40, kind: 'legend' });
     expect(timelineFrom({ growth: [] })).toEqual([]);
     const log = [{ week: 3, kind: 'level', text: 'Level 2' }];
