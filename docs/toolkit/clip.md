@@ -21,6 +21,8 @@ The groups `cutaway-garage`, `cutaway-floor`, `cutaway-hq` and `cutaway-dotcom` 
 
 A model with a part as tall as a wall at its back keeps that part as an object of its own, `<model>_tall` (`soft.split_tall` in `blender/lib/soft.py`), and one with a part that hangs on the wall behind it names it `<model>_hung`. What a wall item stands on when there is no wall behind it is `<model>_legs`. The office does the rest.
 
+`walk:board-room` stands eight people on hard problems at a whiteboard with a row of desks close behind them, and fails when any two are nearer than 0.45 m or fewer than three find a place. `walk:board-keep` sends one of them back to their desk and fails when anyone else moves. `walk:party-room` throws twelve company parties while people walk to and from the board, and fails when two stay inside each other for over half a second.
+
 `walk:chat-from-chair:` seats two people at desks side by side (facing away, facing the camera, and along the back wall as a new company's desks stand) and has each open a line to the other: both stay seated and the line shows. `walk:chat-stroll` has someone on their feet do the same across open floor, and they walk over.
 
 `moment:letter-claim` checks that a letter's named reader reaches the reading pose when the decision freeze catches them walking, in a standup, or celebrating.

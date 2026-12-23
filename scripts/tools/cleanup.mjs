@@ -170,6 +170,8 @@ function cacheEntries(cache) {
   const events = list('events').sort((a, b) => newest(b) - newest(a)).slice(1);
   return [
     ...events,
+    // The media repository's local store (media-repo.sh) is rebuilt on the next publish.
+    ...[join(cache, 'media.git')].filter((p) => existsSync(p)),
     ...list('main-guard', (n) => n !== 'clone' && !n.endsWith('.lock')),
     ...list('feature-media-auto', (n) => /\.(log|issue\.md|reported)$/.test(n)),
     ...list('auto', (n) => /^pr-\d+\.log$/.test(n)),

@@ -32,7 +32,7 @@
   padding: 0.6em 0.5em 0.7em; font: inherit; color: inherit; cursor: pointer; transition: transform 120ms, background 120ms;
 }
 .hitl .fcard:hover, .hitl .fund:hover { transform: translateY(-0.12em); }
-.hitl .fcard.on, .hitl .fund.on { background: #fff4dc; box-shadow: 0 0.2em 0 var(--ink), 0 0 0 0.2em var(--yellow); }
+.hitl .fcard.on, .hitl .fund.on { background: var(--held); box-shadow: var(--held-in); }
 .hitl .fcard.on::after, .hitl .fund.on::after { content: '\2713'; position: absolute; top: -0.5em; right: -0.5em; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--green); color: #fff; border: 0.14em solid var(--ink); display: grid; place-items: center; font-weight: 700; font-size: 0.9em; }
 .hitl .fcard .portrait { border-radius: 50%; background: var(--cream); border: 0.14em solid var(--ink); }
 .hitl .fname { font-size: 1.1em; }
@@ -42,7 +42,7 @@
 .hitl .fcash { font-size: 1.6em; font-weight: 700; }
 .hitl .era-starts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6em; }
 .hitl .era-start, .hitl .start-mode { display: flex; flex-direction: column; gap: 0.4em; padding: 0.7em; text-align: left; font: inherit; color: var(--ink); background: var(--cream-2); border: var(--bw) solid var(--ink); border-radius: 0.7em; cursor: pointer; }
-.hitl .era-start.on, .hitl .start-mode.on { background: #fff4dc; box-shadow: 0 0 0 0.15em var(--yellow); }
+.hitl .era-start.on, .hitl .start-mode.on { background: var(--held); box-shadow: var(--held-in); }
 .hitl .era-start:focus-visible, .hitl .start-mode:focus-visible { outline: 0.2em solid var(--green); outline-offset: 0.15em; }
 .hitl .era-start:disabled, .hitl .start-mode:disabled { opacity: 0.6; cursor: default; }
 .hitl .era-start .pill { align-self: flex-start; }

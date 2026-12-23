@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compacts a teammate that just reported "handoff ready", but only at a safe boundary: its inbox is
-# empty (nobody is mid-conversation with it) and none of its PRs has changes requested (its latest
-# verdict review says so). The gates run again right before /compact is typed, with a look at the lane's
+# empty (nobody is mid-conversation with it) and none of its PRs waits on its fix (the latest verdict
+# asks for changes and only merges of main have been pushed since). The gates run again right before /compact is typed, with a look at the lane's
 # transcript for a message that arrived since and was already read. After the compact it types a prompt
 # asking the lane to restate its paths, open work and open threads, so the lead can check nothing dropped.
 # Usage: hitl-autocompact.sh [--memory <dir>] [--teams <dir>] <name> [--check]
@@ -43,20 +43,38 @@ inbox="$team/inboxes/$name.json"
 # A lane's branches carry its prefix; three lanes are named differently.
 case "$name" in integrator) prefix=integ ;; tools2) prefix=tools ;; team-lead) prefix=lead ;; *) prefix="$name" ;; esac
 
-# The gates: an empty inbox (nobody is mid-conversation with the lane) and no PR whose latest verdict is
-# changes requested. Verdicts are reviews whose body starts `**Verdict: pass**` or `**Verdict: changes
-# requested**` (the reviews are COMMENTED, so reviewDecision stays empty); the latest one decides, so a head
-# that only merged main still counts. Exits 3 with the reason when one holds, and when gh can't answer.
+# True when nothing but merges of main was pushed to PR <n> since the verdict on commit <oid>, so the lane
+# still has the fix to make: every commit of the PR is in that commit's history or is a merge. A commit the
+# PR no longer lists was rewritten since, which is a push. No commit on the verdict counts as unanswered.
+# Exit 2 when gh can't answer.
+unanswered() {
+  local commits
+  [ -n "$2" ] || return 0
+  commits="$(cd "$repo" && gh api "repos/{owner}/{repo}/pulls/$1/commits?per_page=100" --paginate --jq '.[] | {sha, parents: [.parents[].sha]}' 2>/dev/null)" && [ -n "$commits" ] || return 2
+  jq -s -e --arg at "$2" '. as $all
+    | (map({key: .sha, value: .parents}) | from_entries) as $p
+    | ({seen: {}, todo: [$at]} | until(.todo == []; .todo[0] as $c | .todo |= .[1:]
+        | if $p[$c] != null and .seen[$c] != true then .seen[$c] = true | .todo += $p[$c] else . end) | .seen) as $old
+    | $p[$at] != null and all($all[]; $old[.sha] == true or (.parents | length) > 1)' <<<"$commits" >/dev/null
+  case $? in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
+}
+
+# The gates: an empty inbox (nobody is mid-conversation with the lane) and no PR waiting on the lane's fix:
+# its latest verdict is changes requested and nothing has answered it. Verdicts are reviews whose body starts
+# `**Verdict: pass**` or `**Verdict: changes requested**` (the reviews are COMMENTED, so reviewDecision stays
+# empty); the latest one decides. Exits 3 with the reason when one holds, and when gh can't answer.
 gates() {
   if [ -s "$inbox" ] && [ "$(jq 'length' "$inbox" 2>/dev/null || echo 0)" -gt 0 ]; then
     echo "held: $name has unread messages"; exit 3
   fi
-  local asked
-  asked="$(cd "$repo" && gh pr list --json headRefName,reviews --jq "[.[] | select(.headRefName | startswith(\"$prefix/\")) | [.reviews[] | select(.body | test(\"^\\\\s*\\\\*\\\\*Verdict: (pass|changes requested)\\\\*\\\\*\"))] | last | select(. != null) | select(.body | test(\"^\\\\s*\\\\*\\\\*Verdict: changes requested\"))] | length" 2>/dev/null)" || asked=""
-  [ -n "$asked" ] || { echo "held: couldn't read $name's PRs from GitHub"; exit 3; }
-  if [ "$asked" -gt 0 ]; then
-    echo "held: $name has a PR with changes requested"; exit 3
-  fi
+  local asked n oid rc
+  asked="$(cd "$repo" && gh pr list --json number,headRefName,reviews --jq ".[] | select(.headRefName | startswith(\"$prefix/\")) | .number as \$n | [.reviews[] | select(.body | test(\"^\\\\s*\\\\*\\\\*Verdict: (pass|changes requested)\\\\*\\\\*\"))] | last | select(. != null) | select(.body | test(\"^\\\\s*\\\\*\\\\*Verdict: changes requested\")) | \"\\(\$n) \\(.commit.oid // \"\")\"" 2>/dev/null)" || { echo "held: couldn't read $name's PRs from GitHub"; exit 3; }
+  while read -r n oid; do
+    [ -n "$n" ] || continue
+    unanswered "$n" "$oid"; rc=$?
+    [ "$rc" -ne 2 ] || { echo "held: couldn't read $name's PRs from GitHub"; exit 3; }
+    [ "$rc" -ne 0 ] || { echo "held: $name has a PR with changes requested"; exit 3; }
+  done <<<"$asked"
 }
 
 # A message that reached the lane after <since> and was read already (reading drains the inbox) is only in

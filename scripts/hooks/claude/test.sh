@@ -439,7 +439,7 @@ PATH="$tmp/bin:$PATH" run pr-create-check.sh "$(prjson "gh pr create --body-file
 [[ "$out" == *"Gates run"* ]] || fail "pr-create-check should flag an empty Gates run entry (got: $out)"
 PATH="$tmp/bin:$PATH" run pr-create-check.sh "$(prjson "npm test" "ok")"; [ -z "$out" ] || fail "pr-create-check should ignore other commands"
 
-# context-nudge: the last assistant usage record decides; a teammate past 180k (the lead past 400k), then every 150k more.
+# context-nudge: the last assistant usage record decides; a teammate past 180k, then every 50k (the lead past 400k, then every 150k).
 tr_="$tmp/transcript.jsonl"; export XDG_RUNTIME_DIR="$tmp/run"
 turn() { # <context tokens> [agent name]: appends an assistant record, then a tool result after it
   jq -nc --argjson c "$1" --arg a "${2:-}" '{type: "assistant", message: {id: ("m" + ($c | tostring)), usage: {input_tokens: 5, cache_creation_input_tokens: 1000, cache_read_input_tokens: ($c - 1005)}}} + (if $a == "" then {} else {agentName: $a} end)' >>"$tr_"
@@ -447,13 +447,22 @@ turn() { # <context tokens> [agent name]: appends an assistant record, then a to
 }
 nudge() { run context-nudge.sh "$(jq -n --arg t "$tr_" --arg s "${1:-s1}" '{hook_event_name: "UserPromptSubmit", session_id: $s, transcript_path: $t, prompt: "x"}')"; }
 turn 170000 art; nudge; [ -z "$out" ] || fail "context-nudge below 180k: $out"
-turn 190000 art; nudge; grep -q 'at 190k.*task is done.*handoffs/art.md.*Open threads.*handoff ready.*finish it first' <<<"$out" || fail "context-nudge at 190k: $out"
-turn 300000 art; nudge; [ -z "$out" ] || fail "context-nudge repeats within 150k: $out"
-turn 345000 art; nudge; grep -q 'at 345k' <<<"$out" || fail "context-nudge after 150k more: $out"
-turn 100000 art; nudge; [ -z "$out" ] || fail "context-nudge after a compaction: $out"
+turn 190000 art; nudge; grep -q "at 190k.*Finish the step.*handoffs/art.md.*task id.*Open threads.*handoff ready.*report back" <<<"$out" && ! grep -q 'end of this turn' <<<"$out" || fail "context-nudge at 190k: $out"
+turn 230000 art; nudge; [ -z "$out" ] || fail "context-nudge repeats within 50k: $out"
+turn 240000 art; nudge; grep -q 'at 240k' <<<"$out" || fail "context-nudge after 50k more: $out"
+turn 340000 art; nudge; grep -q 'at 340k' <<<"$out" && ! grep -q 'end of this turn' <<<"$out" || fail "context-nudge at 340k: $out"
+turn 355000 art; nudge; grep -q 'at 355k.*Hand off at the end of this turn' <<<"$out" || fail "context-nudge passing 350k within 50k: $out"
+turn 360000 art; nudge; [ -z "$out" ] || fail "context-nudge repeats past 350k within 50k: $out"
+# A compaction between two reminders: the next size past the threshold is asked at once.
+turn 200000 art; nudge; grep -q 'at 200k' <<<"$out" || fail "context-nudge smaller than remembered: $out"
+turn 420000 art; nudge; jq -nc '{type: "system", subtype: "compact_boundary"}' >>"$tr_"
+nudge; [ -z "$out" ] || fail "context-nudge before the first turn after a compaction: $out"
+turn 425000 art; nudge; grep -q 'at 425k' <<<"$out" || fail "context-nudge forgets the size at a compaction: $out"
+turn 100000 art; nudge; [ -z "$out" ] || fail "context-nudge below the threshold: $out"
 turn 200000 art; nudge; grep -q 'at 200k' <<<"$out" || fail "context-nudge resets below the threshold: $out"
 : >"$tr_"; turn 300000; nudge s4; [ -z "$out" ] || fail "context-nudge for the lead below 400k: $out"
 : >"$tr_"; turn 450000; nudge s3; grep -q 'handoffs/team-lead.md' <<<"$out" && ! grep -q 'tell team-lead' <<<"$out" || fail "context-nudge for the lead: $out"
+turn 540000; nudge s3; [ -z "$out" ] || fail "context-nudge repeats to the lead within 150k: $out"
 run context-nudge.sh '{"session_id":"s2","transcript_path":"/nonexistent"}'; [ $rc -eq 0 ] && [ -z "$out" ] || fail "context-nudge without a transcript: $rc $out"
 unset XDG_RUNTIME_DIR
 

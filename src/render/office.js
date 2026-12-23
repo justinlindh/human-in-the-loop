@@ -12,6 +12,7 @@ import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 const T = 0.2;            // wall thickness
 const SILL_Z = 0.18;       // a window sill's centre, out from the wall's centre line (0.15 m into the room)
 const SLAB = 0.35;        // floor slab thickness
+const LIP_ORDER = 0.5;    // the slab's lip: after the office (0), before the outdoors (1 and up)
 const WALL_KEYS = ['x', 'z', 'px', 'pz'];
 const OUTWARD = { x: [-1, 0], z: [0, -1], px: [1, 0], pz: [0, 1] };
 
@@ -840,7 +841,11 @@ function buildStage(stageIdx, screens, expansion = 0) {
   const statics = new THREE.Group();
 
   statics.add(mesh(roundedBox(L.W + 2 * T + 0.3, SLAB, L.D + 2 * T + 0.3, 0.08, 3), mat('slab_side'), 0, -SLAB / 2, 0));
-  statics.add(mesh(roundedBox(L.W + 2 * T + 0.34, 0.06, L.D + 2 * T + 0.34, 0.03, 2), mat('slab_edge'), 0, -SLAB + 0.03, 0));
+  // The lip at the foot of the slab lies under the whole office and only its rim shows. It draws after
+  // the rest of the office, so the floor hides it; first, it would be shaded behind every pixel.
+  const lip = mesh(roundedBox(L.W + 2 * T + 0.34, 0.06, L.D + 2 * T + 0.34, 0.03, 2), mat('slab_edge'), 0, -SLAB + 0.03, 0);
+  lip.renderOrder = LIP_ORDER;
+  statics.add(lip);
   if (L.floor === 'twotone') {
     const split = L.split;
     statics.add(floorPlane(split + L.W / 2, L.D, surfaceMaterial('wood')).translateX((split - L.W / 2) / 2));
@@ -972,7 +977,8 @@ function boardSide(e, L = e.L) {
 }
 
 // The office: current stage shell, placed furniture, cutaway, night lamps, and stage transitions.
-export function createOffice({ parent, screens, lighting, low = () => false }) {
+// onLanded(): the new office has come down onto the old one's spot, on an office move.
+export function createOffice({ parent, screens, lighting, low = () => false, onLanded = () => {} }) {
   const holder = new THREE.Group();
   holder.name = 'officeHolder';
   parent.add(holder);
@@ -1045,7 +1051,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     return out;
   }
 
-  function setStage(stage, { animate = false, expansion = 0 } = {}) {
+  function setStage(stage, { animate = false, expansion = 0, wait = 0 } = {}) {
     const ex = stage === 2 ? expansion : 0;
     if (cur && cur.key === `${stage}:${ex}`) return false;
     const next = buildStage(stage, screens, ex);
@@ -1074,12 +1080,16 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
       // flat; dust on landing.
       cur.dropFrom = leaving.s.L.wallH + DROP_OVER;
       cur.root.position.y = cur.dropFrom;
-      cur.enterT = 0;
+      // wait: seconds before it starts to come down (a camera on its way); it stays out of sight.
+      cur.enterT = -wait;
+      cur.root.visible = !wait;
     } else if (grow) {
       spawnDust(cur.L);
     }
     return true;
   }
+  // The camera it waited for isn't coming (or has gone): it comes down now.
+  function dropNow() { if (cur?.enterT < 0) cur.enterT = 0; }
 
   function disposeStage(s) {
     holder.remove(s.root);
@@ -1634,7 +1644,8 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
     // as it lands, then squashes a little and dust puffs out.
     if (cur.enterT !== undefined) {
       cur.enterT += dt;
-      const q = Math.min(1, cur.enterT / ENTER_S);
+      if (cur.enterT >= 0) cur.root.visible = true;
+      const q = Math.min(1, Math.max(0, cur.enterT) / ENTER_S);
       // Falls for the first LAND_AT of the time, speeding up, then squashes on the landing.
       const f = Math.min(1, q / LAND_AT);
       cur.root.position.y = cur.dropFrom * (1 - f * f);
@@ -1647,7 +1658,7 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
       }
       const land = f >= 1 ? Math.sin(((q - LAND_AT) / (1 - LAND_AT)) * Math.PI) * 0.05 : 0;
       cur.root.scale.set(1 + land * 0.5, 1 - land, 1 + land * 0.5);
-      if (f >= 1 && !cur.landed) { cur.landed = true; spawnDust(cur.L); }
+      if (f >= 1 && !cur.landed) { cur.landed = true; spawnDust(cur.L); onLanded(); }
       if (q >= 1) { cur.root.position.y = 0; cur.root.scale.setScalar(1); delete cur.enterT; }
     }
     if (dust) {
@@ -1678,9 +1689,11 @@ export function createOffice({ parent, screens, lighting, low = () => false }) {
 
   return {
     sightBlockers,
-    setStage, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
+    // A new office is on its way down.
+    get dropping() { return cur?.enterT !== undefined; },
     get placed() { return placed; },
     get bounds() { return cur?.bounds; },
     // The wall an item placed at `target` (from placedTransform) has right behind it, or null.
