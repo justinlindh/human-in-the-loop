@@ -12,7 +12,7 @@ import { createPromptView } from './chatPrompts.js';
 import { createPostBar } from './yakPosts.js';
 import { memeView, createMemeBox } from './memes.js';
 import { companyKey } from './saveKey.js';
-import { wire, setSwitch, letGo } from './switch.js';
+import { wire, setSwitch } from './switch.js';
 
 const CHANNELS = CHAT_CHANNELS;
 const MAX_PER_CHANNEL = 60;
@@ -51,7 +51,6 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const maxBtn = h('button.ysz.ymax', { title: 'Open Yak big', 'aria-label': 'Maximize Yak', onclick: stop(() => setMax(!maximized)) }, icon('expand', { size: 13 }));
   let level = yakLevel();
   const levelBtn = h('button.ysz.ylevel', { type: 'button', role: 'switch', onclick: stop(() => setYakLevel(level === 'off' ? 'important' : 'off')) });
-  letGo(levelBtn);
   const head = h('div.chat-head', { title: touchUI() ? 'Yak' : 'Yak (C)', onclick: () => { if (!maximized && !held) toggle(); } },
     h('span.slogo', null, icon('brand.yak', { size: 18 })), h('b.sbrand', { text: 'Yak' }), replyMark, totalBadge,
     h('span.ysizes', null, levelBtn, ...sizeBtns, maxBtn), caret);
@@ -234,10 +233,14 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     collapsed = force ?? !collapsed;
     paint();
   }
+  // Where a player who had scrolled up was reading, to come back to; null follows the newest.
+  let readingAt = null;
   function hold(on) {
     if (on === held) return;
+    if (on && !folded()) readingAt = list.scrollHeight - list.scrollTop - list.clientHeight < 60 ? null : list.scrollTop;
     held = on;
     paint();
+    if (!on && !folded() && readingAt != null) list.scrollTop = readingAt;
   }
 
   // The status bar already shows the period app's away line, so a chat post that says the same thing is dropped.
