@@ -1,15 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { createGame, dispatch } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
+import { createGame } from '../../src/sim/index.js';
 import { eligibleEvents, hasStakes, raiseDecision, resolveSubjects } from '../../src/sim/events.js';
 import { productsSystem } from '../../src/sim/products.js';
 import { eraOnlyAllowsText } from '../../src/sim/eras.js';
 import { newInventory } from '../../src/sim/boxed.js';
 import { modifierBonus } from '../../src/sim/modifiers.js';
 import { EVENTS } from '../../src/data/events.js';
-import { addProduct, pinPacing } from './helpers.js';
+import { addProduct, pinPacing, dispatch, makeCtx } from './helpers.js';
 
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const IDS = ['pre_trade_show', 'pre_magazine_review', 'pre_distributor_exclusive', 'pre_shareware_bbs'];
 

@@ -5,7 +5,7 @@ covers: scripts/ci-local.sh
 ---
 The same checks in the current worktree, with a summary table. After the packages it makes sure the browser builds their Playwright asks for are installed and WebKit starts (the `browsers` step, [playwright-browsers](playwright-browsers.md)). It runs golden (on the GPU, one scene at a time) in the background while the other GPU steps run one after another, and runs the tooling self-tests only when a change touches `scripts/` or `.claude/` (a full run runs them all). The `harness-uuid` step runs `tests/tools/harness-uuid.full.test.js` on a GPU slot for renderer, harness or probe changes (always in a full run).
 
-A full run (`CI_FULL=1`) is the release's suite ([release](release.md), through [main-guard](main-guard.md)) and runs every step here. A PR does not run local CI: it passes [smoke](smoke.md). A run by hand without `CI_FULL` skips the steps GitHub's workflow jobs cover and records them so:
+A full run (`CI_FULL=1`) is the release's suite ([release](release.md), through [main-guard](main-guard.md)) and runs every step here (bar the one exception below). A PR does not run local CI: it passes [smoke](smoke.md). A run by hand without `CI_FULL` skips the steps GitHub's workflow jobs cover and records them so:
 - test:fast, build and syntax (`test`, which GitHub runs on pushes to `main`);
 - test:balance (`balance`);
 - soak and lifecycle (`browser`);

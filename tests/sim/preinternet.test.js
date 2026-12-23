@@ -1,21 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { createGame, dispatch, tick, calendarDate } from '../../src/sim/index.js';
+import { createGame, calendarDate } from '../../src/sim/index.js';
 import { B } from '../../src/sim/balance.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { productsSystem, totalMrr } from '../../src/sim/products.js';
 import { calendarStart } from '../../src/sim/vendors.js';
 import { newInventory, sellBoxes, batchQuote, patchQuote, preinternetEffect, preinternetStep, ageInstalls, applyMaster } from '../../src/sim/boxed.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { FUNDING_IDS } from '../../src/data/funding.js';
-import { addProduct, pinPacing } from './helpers.js';
+import { addProduct, dispatch, tick, makeCtx } from './helpers.js';
 import { economySystem, weeklyCosts, weeklyRevenue, recurringRevenue } from '../../src/sim/economy.js';
 import { dotcomStep, dotcomDecisionOpen } from '../../src/sim/dotcom.js';
 import { assertFinite } from '../../src/sim/bots.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { scoreRun } from '../../src/sim/endgame.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
 
 const game = () => createGame({ seed: 17, startEra: 'preinternet' });
 const product = (s) => {

@@ -87,7 +87,7 @@ Everything else:
 | `npm run capture -- --group readme` | Deterministic gameplay stills and clips from `scripts/capture-manifest.js` (the gameplay images in this README come from it; the trailer poster comes from the website) |
 | `npm run trailer` | Builds the trailer from captures, cards and the game's own music; see [`docs/trailer/README.md`](docs/trailer/README.md) |
 | `npm run models` | Rebuilds `public/models/*.glb` from the `blender/` scripts (needs Blender on the path, runs headless) |
-| `npm run ci` | The local checks a release runs, on your working tree |
+| `npm run ci` | The render, phone and tool checks a release runs, on your working tree; skips what GitHub's checks cover |
 | `npm run hooks` | Installs the repository's git hooks |
 
 Snap and capture drive a headless Chromium through Playwright; run `npx playwright install chromium` once.

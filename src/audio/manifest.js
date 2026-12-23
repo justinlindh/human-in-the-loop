@@ -373,7 +373,6 @@ export const VOICE_VARIANTS = {
   fem: ['alto40', 'mezzo30', 'bright25', 'warm35', 'soft30', 'crisp25', 'husky40', 'light20'],
   masc: ['bari45', 'tenor35', 'warm40', 'gruff50', 'soft35', 'bright30', 'deep55', 'easy40'],
 };
-export const EMOTIONS = ['happy', 'excited', 'laughing', 'questioning', 'annoyed', 'tired', 'sighing'];
 
 // Why someone left: 'fired'|'burnout'|'moved_on'|'poached'|'retired'. A missing reason with fired
 // false is a burnout (older saves). Moving on, retiring and being poached get a warm send-off.

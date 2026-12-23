@@ -2,7 +2,7 @@
 tool: `scripts/release.sh [--resume] [--sha <rev>] [--dry-run]`, `.github/workflows/release.yml`
 section: ci
 who: team-lead (cuts releases on the owner's go), integrator
-covers: scripts/release.sh scripts/release.test.sh scripts/tools/step-ledger.sh
+covers: scripts/release.sh scripts/release-remote.sh scripts/release.test.sh scripts/tools/step-ledger.sh
 ---
 Releases happen when we choose, not on every merge. `scripts/release.sh` runs the whole suite on a commit of main and publishes it only if everything passes. It runs on this machine because the checks need its GPU.
 
@@ -10,6 +10,13 @@ Releases happen when we choose, not on every merge. `scripts/release.sh` runs th
 2. **All green**: the commit gets the `release-gate` status and `release.yml` is dispatched for it. The workflow publishes only a commit that carries that status. It makes that commit the `release` branch and runs semantic-release from there (tag, GitHub release), so a main that has moved on since the suite started changes nothing, then deploys Pages from the new tag. A real release that makes no tag (nothing releasable since the last one) fails the run. The script waits for the workflow's result: a failed workflow opens or comments on a `release-red` issue, and only a published release closes an open one.
 3. **Anything red, or the run could not judge** (a machine failure twice): nothing is published, and one issue labelled `release-red` opens (or takes a comment) naming the commit and the failing steps. Fix forward or revert, then run it again.
 4. **`--dry-run`**: runs the suite and prints what would happen. No status, no issue; `release.yml` is asked only for its own dry run, which prints the next version, publishes nothing and leaves the `release` branch where it is. For a commit older than that branch it says the local branch is behind and prints no version.
+
+**The two long steps play on GitHub.** At the start the script runs `scripts/release-remote.sh start` for the commit: one run on GitHub's runners ([remote-balance](remote-balance.md)) with the era exit test (`tests/sim/era-exits.full.test.js`, most of `test:full`'s time) split over 7 shards by `ERA_EXITS_SHARD` and `test:balance` in an eighth. The suite's own steps collect the results, and the rest of `test:full` still runs here.
+
+- A step passes only when every shard reports that commit and exit 0, and a failed test is red, like a local failure. A step is never skipped: a shard that is missing, played another commit or was killed makes it run here, and the release prints why.
+- The run goes to the front of the line for GitHub's runners, so it never waits behind other balance runs, only for the one playing.
+- When GitHub does not deliver (the run has not started playing after `HITL_RELEASE_START_WAIT` seconds, 600 by default, the run fails, or it takes more than `HITL_RELEASE_REMOTE_WAIT` seconds, 2400 by default), the step runs here. A spent GitHub API limit is not a failure: the release waits for the reset, which counts against neither time, and then collects the results. A release that ends early cancels its GitHub runs.
+- `--resume` runs everything it has left on this machine, and `HITL_RELEASE_GITHUB=0` keeps a whole release here.
 
 **A red that was not the commit's fault** (a flaky check, a test's time limit on a busy machine): `scripts/release.sh --resume --sha <sha>` runs only the steps that have not passed on that exact commit, and publishes if every step then has.
 
