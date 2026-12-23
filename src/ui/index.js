@@ -329,7 +329,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
   }) : null;
   if (next) ctx.closeDrawer = next.closeDrawer;
-  const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d) });
+  const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d), decisionKey: (e) => !!next?.onKey(e) });
   decisionOpen = () => popups.open;
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
   endingHeld = () => gameover.holding;

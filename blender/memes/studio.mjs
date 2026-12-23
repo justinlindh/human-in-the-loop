@@ -29,8 +29,8 @@ async function render(id) {
   function studio({ wall = P.wall_cream } = {}) {
     const scene = new T.Scene();
     scene.background = new T.Color(P.paper);
-    scene.add(new T.HemisphereLight(new T.Color(P.hemi_sky_day), new T.Color(P.hemi_ground_day), 1.4));
-    const key = new T.DirectionalLight(new T.Color(P.sun_day), 2.4);
+    scene.add(new T.HemisphereLight(new T.Color(P.hemi_sky_day), new T.Color(P.paper), 1.9));   // the portraits' pair
+    const key = new T.DirectionalLight(new T.Color(P.room_sun), 2.1);
     key.position.set(2, 4, 3); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
     Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 });
     scene.add(key);
@@ -73,7 +73,7 @@ async function render(id) {
   function shoot(scene, camPos, look, h = 740) {
     const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = h;
     const gl = new T.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-    gl.outputColorSpace = T.SRGBColorSpace; gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
+    gl.outputColorSpace = T.SRGBColorSpace; gl.toneMapping = T.NeutralToneMapping; gl.toneMappingExposure = 1.05;   // as the office (src/render/index.js)
     gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
     const cam = new T.PerspectiveCamera(28, W / h, 0.1, 50);
     cam.position.set(...camPos); cam.lookAt(...look);

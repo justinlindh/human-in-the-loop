@@ -29,6 +29,16 @@ it('a gag sends its caption', () => {
   expect(a.sent).toEqual([gagDetail(e, state)]);
 });
 
+it('a quiet event whose prop has a line sends no short bubble; a choice without one still does', () => {
+  const jam = (choice) => ({ type: 'quietEvent', eventId: 'printer_jam', subjectId: null, choice });
+  const lined = fake();
+  expect(routeAmbient(lined, jam(1), state)).toBe(false);
+  expect(lined.sent).toEqual([]);
+  const bare = fake();
+  expect(routeAmbient(bare, jam(0), state)).toBe(true);
+  expect(bare.sent).toEqual([gagDetail(jam(0), state)]);
+});
+
 it('only minor incidents and their all-clear leave the toast stack', () => {
   const minor = { type: 'incident', severity: 2, productId: 'p1', caught: false };
   const clear = { type: 'incidentResolved', severity: 2, productId: 'p1' };

@@ -34,8 +34,18 @@ holds_work() { # <entry>
   done < <(find "$1" -maxdepth 7 -name node_modules -prune -o -name .git -print0 2>/dev/null)
   return 1
 }
+# Whether an entry holds a folder this user cannot write, read or does not own. Nothing here makes one,
+# so its contents are not known to be this repo's, and rm would take only part of them.
+foreign() { # <entry>
+  local found
+  [ -d "$1" ] && [ ! -L "$1" ] || return 1
+  found="$(find "$1" -type d \( ! -perm -u+w -o ! -user "$(id -u)" \) -print -quit 2>/dev/null)" || return 0
+  [ -n "$found" ]
+}
 drop() { # <dir>
-  if [ $dry = 1 ]; then echo "would remove $1"; else rm -rf -- "$1"; echo "removed $1"; fi
+  if [ $dry = 1 ]; then echo "would remove $1"
+  elif rm -rf -- "$1"; then echo "removed $1"
+  else echo "could not remove $1"; return 0; fi
   gone=$((gone + 1))
 }
 for d in "$TMP"/claude-*/*/*/ ; do
@@ -56,6 +66,7 @@ if [ -d "$DISK" ]; then
     [ -e "$d" ] || continue
     [ -O "$d" ] || continue
     stale "$d" || continue
+    if foreign "$d"; then echo "kept $d: not from this repo (it holds read-only folders)"; continue; fi
     if work="$(holds_work "$d")"; then echo "kept $work"; continue; fi
     drop "$d"
   done

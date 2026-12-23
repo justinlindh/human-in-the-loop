@@ -15,7 +15,7 @@ describe('the founders listed on the card', () => {
     const title = createTitle({ layer, controls: { newGame: vi.fn() }, sfx: () => {}, toast: () => {}, onStart: () => {}, openSettings: () => {} });
     title.show();
     click('Play');
-    click('Year, color and more');
+    click('Color and more');
     const listed = () => [...layer.querySelectorAll('.fc-who')].map((e) => e.textContent);
     const seed = (value) => {
       const field = layer.querySelector('input.seed');
