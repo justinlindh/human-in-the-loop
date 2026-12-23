@@ -3,6 +3,7 @@ import { dispatch, tick } from '../../src/sim/index.js';
 import { eventsSystem, eligibleEvents, raiseDecision, resolveSubjects, fillText } from '../../src/sim/events.js';
 import { applyEffects, modifierBonus, processScheduled, expireModifiers } from '../../src/sim/effects.js';
 import { annualSystem } from '../../src/sim/calendar.js';
+import { noteRelease } from '../../src/sim/projects.js';
 import { outputMult } from '../../src/sim/staff.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
@@ -445,6 +446,7 @@ describe('annual calendar', () => {
     expect(s.pendingDecision?.eventId).toBe('conference_expo');
     s.pendingDecision = null;
     s.week = 52 + 49;
+    for (const p of s.products) noteRelease(s, p);
     const brand = s.brand;
     const c2 = ctxOf(s);
     annualSystem(c2);
