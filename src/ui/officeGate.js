@@ -5,42 +5,49 @@ import { calendarDate } from '../sim/util.js';
 import { totalMrr, officeGateReason } from '../sim/products.js';
 import { liveProducts } from '../sim/projects.js';
 
-// The date in the HUD's own form, or "company week 135" for an era start, and how many weeks away it is.
-// The weeks are counted so a quarter that has already begun does not read as now.
+// The year and quarter, or "company week 135" for an era start. A week later in the quarter already running
+// is named too, so it does not read as now.
 function whenOf(s, week) {
-  const left = Math.max(0, week - s.week);
+  if (s.founding?.startEra) return `company week ${week}`;
   const d = calendarDate(s, week);
-  return { label: s.founding?.startEra ? `company week ${week}` : `${d.year} · Q${d.quarter}`, weeks: `${left} week${left === 1 ? '' : 's'}` };
+  const now = calendarDate(s, s.week);
+  const running = week > s.week && d.year === now.year && d.quarter === now.quarter;
+  return `${d.year} Q${d.quarter}${running ? ` Wk ${d.week}` : ''}`;
 }
 
-const counted = (id, label, have, need, met) => ({
-  id, met, meter: Math.min(1, have / need), label: `${need} ${label}`, now: `${Math.floor(Math.min(have, need))} of ${need}`,
-});
+const weeksIn = (s, week) => { const n = Math.max(0, week - s.week); return `${n} week${n === 1 ? '' : 's'}`; };
 
-// stage: the stage or expansion step being gated. cost: what the move itself takes, listed last.
+// Few enough things get a bead each.
+const MOST_BEADS = 12;
+const counted = (id, label, have, need, met) => {
+  const got = Math.floor(Math.min(have, need));
+  return { id, met, ...(need <= MOST_BEADS && { beads: { have: got, of: need } }), label: `${need} ${label}`, now: `${got} of ${need}` };
+};
+
+// What can be worked on comes first, the date last. stage: the stage or expansion step being gated.
+// cost: what the move itself takes.
 export function gateRows(s, stage, cost) {
   const g = stage?.gate ?? {};
   const met = (...keys) => !officeGateReason(s, { gate: Object.fromEntries(keys.filter((k) => g[k] != null).map((k) => [k, g[k]])) });
   const rows = [];
-  if (g.week) {
-    const w = whenOf(s, g.week);
-    const ok = met('week');
-    rows.push({ id: 'week', met: ok, label: `Opens ${w.label}`, now: ok ? 'open' : `in ${w.weeks}` });
-  }
   if (g.staff) rows.push(counted('staff', 'people', s.staff.length, g.staff, met('staff')));
   if (g.launches) rows.push(counted('launches', 'launches', s.stats.launches, g.launches, met('launches')));
   if (g.liveProducts) rows.push(counted('liveProducts', 'live products', liveProducts(s).length, g.liveProducts, met('liveProducts')));
-  if (g.brand) rows.push({ id: 'brand', met: met('brand'), meter: Math.min(1, s.brand / g.brand), label: `Brand ${g.brand}`, now: `now ${Math.floor(s.brand)}` });
+  if (g.brand) rows.push({ id: 'brand', met: met('brand'), label: `Brand ${g.brand}`, now: `${Math.floor(s.brand)} of ${g.brand}` });
   if (g.mrr) {
     const revenue = { label: `${fmtMoney(g.mrr)} MRR`, now: `you have ${fmtMoney(totalMrr(s))}` };
     const ok = met('mrr', 'orCash', 'orCashWeek');
-    if (!g.orCash) rows.push({ id: 'mrr', met: ok, meter: Math.min(1, totalMrr(s) / g.mrr), ...revenue });
+    if (!g.orCash) rows.push({ id: 'mrr', met: ok, ...revenue });
     else {
       const openWeek = g.orCashWeek ?? 0;
-      const later = s.week < openWeek ? `, counts in ${whenOf(s, openWeek).weeks}` : '';
-      rows.push({ id: 'mrr', met: ok, ways: [revenue, { label: `${fmtMoney(g.orCash)} in the bank`, now: `you have ${fmtMoney(s.cash)}${later}` }] });
+      const from = s.week < openWeek ? `, from ${whenOf(s, openWeek)}` : '';
+      rows.push({ id: 'mrr', met: ok, ways: [revenue, { label: `${fmtMoney(g.orCash)} in the bank${from}`, now: `you have ${fmtMoney(s.cash)}` }] });
     }
   }
   if (Number.isFinite(cost)) rows.push({ id: 'cost', met: s.cash >= cost, label: `${fmtMoney(cost)} to pay for it`, now: `you have ${fmtMoney(s.cash)}` });
+  if (g.week) {
+    const ok = met('week');
+    rows.push({ id: 'week', met: ok, label: `Opens ${whenOf(s, g.week)}`, now: ok ? 'open' : `in ${weeksIn(s, g.week)}` });
+  }
   return rows;
 }

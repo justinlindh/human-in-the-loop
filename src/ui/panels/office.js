@@ -82,7 +82,7 @@ function legacyOfficePanel(ctx) {
       if (next) {
         const move = moveCard(ctx, bind, {
           stage: next, cost: next.upgradeCost, title: `To move to the ${next.name}`, label: `Move · ${fmtMoney(next.upgradeCost)}`,
-          gets: `${next.capacity} seats, ${next.itemSlots ?? '?'} slots, ${fmtMoney(next.rent)}/wk rent.`,
+          ready: 'Ready to move: everything\'s in place.', gets: `${next.capacity} seats, ${next.itemSlots ?? '?'} slots, ${fmtMoney(next.rent)}/wk rent.`,
         });
         upgrade = h('div.card.stagecard', null,
           h('div', null, h('div.small.muted', { text: 'Your office' }), h('h2.oname', { text: stage.name })),
@@ -144,20 +144,21 @@ function legacyOfficePanel(ctx) {
 }
 
 // The move to the next office, or the next expansion: what it needs, what you get, and the button, which
-// only turns yellow once every need is met.
-function moveCard(ctx, bind, { stage, cost, title, gets, label }) {
+// only turns yellow once every need is met. With all of them met the list folds into one line.
+function moveCard(ctx, bind, { stage, cost, title, ready, gets, label }) {
   const list = createChecklist(title);
-  const text = h('span');
-  const btn = h('button.btn', { onclick: () => { if (ctx.act({ type: 'upgradeOffice' }).ok) ctx.sfx('confirm'); } }, icon('office'), ' ', text);
+  const done = h('b.moveready', { text: ready });
+  const btn = h('button.btn', { onclick: () => { if (ctx.act({ type: 'upgradeOffice' }).ok) ctx.sfx('confirm'); } }, icon('office'), ` ${label}`);
   bind((st) => {
     const rows = gateRows(st, stage, cost);
-    const done = rows.filter((r) => r.met).length;
+    const open = rows.every((r) => r.met);
     list.set(rows);
-    btn.disabled = done < rows.length;
-    toggleClass(btn, 'go', done === rows.length);
-    setText(text, done < rows.length ? `${done} of ${rows.length} done` : label);
+    list.el.hidden = open;
+    done.hidden = !open;
+    btn.disabled = !open;
+    toggleClass(btn, 'go', open);
   });
-  return h('div.movecard', null, list.el, h('div.small.muted.movegets', { text: gets }), btn);
+  return h('div.movecard', null, list.el, h('div.movefoot', null, h('div.movegets', null, done, h('div.small.muted', { text: gets })), btn));
 }
 
 const MAX_EXPANSION = 3;
@@ -225,7 +226,7 @@ function buildPalette(ctx, arg) {
         const desksAt = stageIx + 1 === 2 ? `up to ${B.hqDeskCap} desks, ` : '';
         right = moveCard(ctx, bind, {
           stage: next, cost: next.upgradeCost, title: `To move to the ${next.name}`, label: `Move · ${fmtMoney(next.upgradeCost)}`,
-          gets: `More floor, ${desksAt}${fmtMoney(rent)}/wk rent. Your furniture comes along.`,
+          ready: 'Ready to move: everything\'s in place.', gets: `More floor, ${desksAt}${fmtMoney(rent)}/wk rent. Your furniture comes along.`,
         });
       } else if (Number.isFinite(s.office?.expansion)) {
         // At the HQ: expansion steps raise the desk cap. The next step comes from the sim, else the stage data.
@@ -239,7 +240,7 @@ function buildPalette(ctx, arg) {
           const name = nextStep?.name ? `the ${nextStep.name}` : 'the HQ expansion';
           right = moveCard(ctx, bind, {
             stage: nextStep, cost, title: `To build ${name} (step ${step + 1} of ${maxSteps})`,
-            label: `Build${Number.isFinite(cost) ? ` · ${fmtMoney(cost)}` : ''}`,
+            label: `Build${Number.isFinite(cost) ? ` · ${fmtMoney(cost)}` : ''}`, ready: 'Ready to build: everything\'s in place.',
             gets: `Room for ${EXPANSION_DESKS} more desks${Number.isFinite(nextStep?.rent) ? `, ${fmtMoney(nextStep.rent)}/wk more rent` : ''}.`,
           });
         }

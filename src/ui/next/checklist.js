@@ -13,7 +13,7 @@ function lineEl() {
 function needEl(row) {
   const box = h('span.nx-need-box', { 'aria-hidden': 'true' }, icon('check', { size: 12 }));
   const lines = (row.ways ?? [row]).map(lineEl);
-  const wire = row.meter === undefined ? null : createWire('need');
+  const wire = row.beads ? createWire('need', { size: row.beads.of }) : null;
   if (wire) lines[0].el.insertBefore(wire.el, lines[0].now);
   const el = h('li.nx-need', null, box, h('div.nx-need-body', null,
     ...lines.flatMap((l, i) => (i ? [h('span.nx-need-or', { text: 'or' }), l.el] : [l.el]))));
@@ -24,15 +24,17 @@ function needEl(row) {
       el.setAttribute('aria-label', `${next.met ? 'Done' : 'Still needed'}: ${(next.ways ?? [next]).map((w) => `${w.label}, ${w.now}`).join(', or ')}`);
       (next.ways ?? [next]).forEach((w, i) => { setText(lines[i].label, w.label); setText(lines[i].now, w.now); });
       // Silent and without travel: the meters that knock are the ones in the top bar.
-      wire?.set(next.meter * 100, { jump: true });
+      wire?.set(next.beads.have, { jump: true });
     },
   };
 }
 
-// rows: [{ id, label, now, met, meter?: 0..1, ways?: [{ label, now }] }]
+// rows: [{ id, label, now, met, beads?: { have, of }, ways?: [{ label, now }] }]
+// The heading carries the count: "To move to the Office Floor: 1 of 6".
 export function createChecklist(title) {
   const list = h('ul.nx-needs');
-  const el = h('div.nx-checklist', null, h('b.nx-needs-title', { text: title }), list);
+  const heading = h('b.nx-needs-title', { text: title });
+  const el = h('div.nx-checklist', null, heading, list);
   let ids = '', items = [];
   return {
     el,
@@ -44,6 +46,7 @@ export function createChecklist(title) {
         list.replaceChildren(...items.map((i) => i.el));
       }
       rows.forEach((r, i) => items[i].set(r));
+      setText(heading, `${title}: ${rows.filter((r) => r.met).length} of ${rows.length}`);
     },
   };
 }
