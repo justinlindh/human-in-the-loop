@@ -50,6 +50,44 @@ describe('a failing product\'s page', () => {
     expect(act).toHaveBeenCalledWith({ type: 'assign', staffId: row.dataset.staff, assignment: { type: 'maintenance', targetId: null } });
   });
 
+  it('leads with the outage: what it has cost and who is on it', () => {
+    const { s, p } = sick();
+    const e = addStaff(s, 'engineer', 'mid', { name: 'Zed Abbot', assignment: { type: 'maintenance', targetId: null } });
+    s.outage = { productId: p.id, kind: 'ddos', severity: 3, weeks: 2, unrecoverable: false, responderIds: [e.id],
+      etaWeeks: 1, cost: { cash: 42000, brand: 0, customers: 237 }, cause: 'reused passwords got somebody in', misread: false };
+    const { page } = make(s);
+    page.open(p.id);
+    const strip = document.querySelector('.nx-alarm').textContent;
+    expect(strip).toContain('It is down, and 1 person is on it');
+    expect(strip).toContain('Reused passwords got somebody in. 2 weeks so far. Back in about 1 week.');
+    expect(strip).toContain('-$42');
+    expect(strip).toContain('237');
+    expect(document.querySelector(`.nx-helper[data-staff="${e.id}"]`).textContent).toContain('leaves maintenance');
+    expect(document.querySelector('[data-cause="outage"]')).toBeNull();
+    expect(document.querySelector('.nx-consult button').textContent).toBe('Call consultants, $45,000');
+    e.assignment = { type: 'support', targetId: null };
+    page.update(s);
+    expect(document.querySelector(`.nx-helper[data-staff="${e.id}"]`).textContent).toContain('also on support');
+    expect(page.openId()).toBe(p.id);
+    // Help for another cause waits behind its row's button.
+    const names = () => [...document.querySelectorAll('.nx-sechead b')].map((x) => x.textContent);
+    expect(names()).not.toContain('Who could help with maintenance');
+    document.querySelector('[data-cause="upkeep"] button').click();
+    expect(names()).toContain('Who could help with maintenance');
+    expect(needRows(s).find((r) => r.key === 'outage')?.go).toEqual(['product', p.id]);
+  });
+
+  it('offers consultants, with their price, when nobody here can fix it', () => {
+    const { s, p } = sick();
+    s.outage = { productId: p.id, kind: 'ddos', severity: 5, weeks: 0, unrecoverable: true, responderIds: [], etaWeeks: null, cost: { cash: 0, brand: 0, customers: 0 }, cause: '', misread: false };
+    const { page, act } = make(s);
+    page.open(p.id);
+    const call = [...document.querySelectorAll('.nx-product button')].find((b) => b.textContent.includes('consultants'));
+    expect(call.textContent).toBe('Call consultants, $45,000');
+    call.click();
+    expect(act).toHaveBeenCalledWith({ type: 'callConsultants' });
+  });
+
   it('closes when the product is gone', () => {
     const { s, p } = sick();
     const { page } = make(s);
