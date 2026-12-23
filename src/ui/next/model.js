@@ -64,7 +64,7 @@ export function arrived(s) {
     income: shipped,
     brand: shipped,
     chat: shipped || openPrompts(s).length > 0,
-    know: broke || s.institutionalKnowledge < B.debtLowIkThreshold,
+    ik: broke || s.institutionalKnowledge < B.debtLowIkThreshold,
     debt: broke || s.comprehensionDebt >= DEBT_SHOWN,
   };
 }

@@ -34,13 +34,14 @@
 //   stillcards launch results, a new era and ten years, in both interfaces: no button on the card moves in
 //              the second after it can first be pressed (a default run adds desktop)
 //   score      the end-of-run screen with six ending lines: its buttons stay whole, "More below" shows
-//              while the card has more under it, and the last line clears the buttons (a default run adds
-//              iphone-se-land)
+//              while the card has more under it, and the last line clears the buttons; in the new interface
+//              its two parts, with nothing of the interface behind (a default run adds iphone-se-land)
 //   yak        Yak expands (by its caret) with its header controls inside it and without covering the
 //              HUD, collapses, and its maximized view opens and closes without leaving anything over
 //              the game
 //   yakdecision  a decision raised with the big Yak open shows on top of it, answering it works, the
 //              clock is released, and the minimize button is at least 44 px
+//   testline   phones, both interfaces: no notice lies over the first user test's result line
 //   smallask   phones, both interfaces: a small question leaves Yak shut and the clock running and can be
 //              answered (today's: its line by the chat button opens Yak; new: in its own box)
 //   fit        desktop only, at 1000 to 1920 px wide: with the longest HUD (boxed era, long company name,
@@ -117,7 +118,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'skip', 'nextskip', 'compare', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'skip', 'nextskip', 'compare', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -655,6 +656,31 @@ const CHECKS = {
     await shot('next-question');
     await bar('question');
     await reach('choices', '.nx-card .nx-choice', 2);
+    // A losing week puts the weeks left beside one figure while box sales stand beside another.
+    await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.cash = -88888888; s.lowCashWeeks = 2; });
+    await wait(page, 800);
+    await bar('a losing week');
+    await page.setViewportSize({ width: 1024, height: 640 });
+    await wait(page, 800);
+    await shot('next-losing-small');
+    await bar('a losing week at 1024x640');
+    // The narrowest full bars, with a company name as long as the founding field takes.
+    await page.evaluate(() => { window.__HITL.state.companyName = 'Single Pane Of Glass Co.'.padEnd(24, 'M').slice(0, 24); });
+    for (const [width, height] of [[1400, 900], [1440, 900], [1536, 864], [1700, 956], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      await wait(page, 800);
+      await shot(`next-losing-${width}`);
+      await bar(`a losing week at ${width}x${height}`);
+    }
+    // A phone keeps every key and the frame round them on the screen.
+    for (const [width, height] of [[390, 844], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      await wait(page, 800);
+      const off = await page.evaluate(() => [...document.querySelectorAll('.nx-keys, .nx-keys .nx-btn')]
+        .filter((b) => b.offsetWidth && b.getBoundingClientRect().right > innerWidth)
+        .map((b) => b.getAttribute('aria-label') ?? 'their frame'));
+      if (off.length) fails.push(`${width}x${height}: keys off the screen: ${off.join(', ')}`);
+    }
     return { fails };
   },
 
@@ -773,7 +799,7 @@ const CHECKS = {
 
   // The end of a run with six ending lines: the buttons stay whole and uncovered, a card that scrolls says
   // there is more below until the bottom, and the last line clears the buttons there.
-  async score({ page, shot }) {
+  async score({ page, tap, shot }) {
     const fails = [];
     await page.evaluate(() => {
       window.__HITL.setSpeed(0);
@@ -812,6 +838,32 @@ const CHECKS = {
     if (end.mark) fails.push('"More below" still shows at the bottom');
     if (first.left > 8 && !end.clear) fails.push('the last ending line stays under the buttons');
     await shot('score-end');
+
+    // The new interface has it in two parts: the story, then the score, with the buttons whole on both.
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await page.waitForFunction(() => window.__HITL?.state, null, { timeout: READY_MS });
+    await page.evaluate(() => {
+      window.__HITL.setSpeed(0);
+      window.__HITL.state.pendingDecision = null;
+      window.__HITL.state.gameOver = { won: true, reason: 'anniversary', score: 123456, epilogue: [1, 2, 3, 4, 5, 6].map((i) => `Ending line ${i}: the company went on in a way nobody had planned for, and the server stayed up.`) };
+    });
+    await page.locator('.go-card').waitFor({ timeout: READY_MS });
+    await wait(page, 1000);
+    if (await page.locator('.nx-menu:visible, .camrot:visible, .toast:visible, .hitl-lbl:visible').count()) fails.push('next: something live shows behind the end of the run');
+    const story = await look();
+    fails.push(...story.out.map((f) => `next, the story: ${f}`));
+    await shot('score-next-story');
+    try { await tap(page.locator('.go-turn')); } catch { fails.push('next: "See the score" cannot be tapped'); return { fails }; }
+    await wait(page, 500);
+    if (await page.locator('.go-share:visible').count() !== 1) fails.push('next: no score to share after "See the score"');
+    const score = await page.evaluate(() => {
+      const card = document.querySelector('.go-card');
+      return [...card.querySelectorAll('.go-foot .btn')].filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((b) => b.textContent.trim());
+    });
+    fails.push(...score.map((b) => `next, the score: ${b} is not whole`));
+    await shot('score-next-score');
     return { fails };
   },
 
@@ -1501,6 +1553,43 @@ const CHECKS = {
       await wait(page, 1500);
       await shot('smallask-today-unfolded');
       if (!(await page.locator('.sprev:visible').count())) fails.push('today: no line for a question while Yak is open on another channel');
+    }
+    return { fails };
+  },
+
+  // The user test's result line, up while notices arrive: none of them lies over any part of it.
+  async testline({ page, shot }) {
+    const fails = [];
+    const base = new URL(page.url());
+    for (const ui of ['', 'next']) {
+      const tag = ui || 'today';
+      const url = new URL(base);
+      if (ui) url.searchParams.set('ui', ui);
+      await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+      await waitForBoot(page, { timeout: 90000 });
+      await wait(page, 800);
+      await page.evaluate(() => document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); }));
+      if (!(await page.evaluate(async () => (await import('/src/ui/media.js')).phoneLayout()))) return { fails };
+      await clearCards(page);
+      await page.evaluate(async () => {
+        const { B } = await import('/src/sim/balance.js');
+        B.pacing.firstTest = true;
+        const H = window.__HITL;
+        H.state.pendingDecision = null;
+        H.emit([{ type: 'decisionResolved', eventId: 'first_user_test', choice: 0 }, { type: 'toast', text: 'The stranger clicks the logo eleven times, thinking it\'s the start button. Fixing it takes about a week.' }]);
+        dispatchEvent(new CustomEvent('hitl:moment', { detail: { phase: 'beat', key: 'first_user_test', beat: 'result' } }));
+        H.emit([{ type: 'toast', text: 'Incident on Ledgerster (SEV3)', tone: 'bad' }]);
+      });
+      await wait(page, 1200);
+      await shot(`testline-${tag}`);
+      const over = await page.evaluate(() => {
+        const line = document.querySelector('.moment-cap.show')?.getBoundingClientRect();
+        if (!line) return null;
+        return [...document.querySelectorAll('.toasts .toast')].map((t) => [t.textContent, t.getBoundingClientRect()])
+          .filter(([, r]) => r.width && r.bottom > line.top && r.top < line.bottom && r.right > line.left && r.left < line.right).map(([t]) => t);
+      });
+      if (!over) fails.push(`${tag}: the result line is not on screen`);
+      else fails.push(...over.map((t) => `${tag}: "${t}" lies over the result line`));
     }
     return { fails };
   },
