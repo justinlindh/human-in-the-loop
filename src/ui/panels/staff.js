@@ -156,11 +156,17 @@ export function staffPanel(ctx, arg) {
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
   let sqShown = null;
   const current = () => (tab === 'hire' ? hire : tab === 'squads' ? squads : detailId ? detail : table);
+  // Where the team list was left, for coming back to it.
+  let listAt = 0;
 
   function render() {
     const v = current();
+    const body = v.el !== host.firstChild ? host.closest('.panel-body') : null;
+    if (body && host.firstChild === table.el) listAt = body.scrollTop;
     host.replaceChildren(v.el);
     v.update(ctx.getState(), true);
+    // A new page starts at its top; the team list, where it was left.
+    if (body) body.scrollTop = v === table ? listAt : 0;
   }
 
   function renderTable(s, bind) {
@@ -200,13 +206,13 @@ export function staffPanel(ctx, arg) {
           s.outage?.responderIds?.includes(p.id) ? h('span.pill.tiny.bad', { title: 'Responding to the outage; back to their work at the all-clear' }, icon('tray.outage', { size: 11 }), ' Responding') : null,
           squadOf(s, p.id) ? h('span.pill.tiny.squadpill', { title: 'Squad' }, icon('team', { size: 11 }), ` ${squadOf(s, p.id).name}`) : null,
           p.remote ? h('span.pill.tiny.remote', { title: 'Working from home this week' }, icon('home', { size: 11 }), ' Home') : null, pathBadge(p), grew, top, rec))),
-        h('td', null, roleChip(p.role)),
-        h('td', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
+        h('td.rcol', null, roleChip(p.role)),
+        h('td.lcol', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
         h('td.paycol.num', null, pay),
         h('td.bestcol', null, bestChip(p)),
-        h('td.mcol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', null, h('span.mico', null, icon(`mood.${p.mood}`, { size: 19 })), mWire.el, mVal, tired)),
+        h('td.mcol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', { dataset: { label: showM ? 'Meaning' : 'Energy' } }, h('span.mico', null, icon(`mood.${p.mood}`, { size: 19 })), mWire.el, mVal, tired)),
         h('td.kcol', null, h('div.row', null, kWire.el, kVal)),
-        h('td', null, assignSelect(ctx, s, p)),
+        h('td.acol', null, assignSelect(ctx, s, p)),
         h('td.tr', null, ...traitChips(p.traits, s)));
       toggleClass(tr, 'sad', p.mood === 'burnout');
       body.append(tr);

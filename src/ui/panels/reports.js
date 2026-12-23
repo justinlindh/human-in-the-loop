@@ -87,7 +87,8 @@ export function reportsPanel(ctx, arg) {
   const chartW = () => {
     const body = host.closest('.panel-body');
     const w = (body?.clientWidth ?? 900) - 32;
-    return Math.max(260, Math.floor((w - 16) / 2) - 24);
+    // The new screen's drawer stacks the charts, so each takes the whole width.
+    return Math.max(260, (host.closest('.nxt') ? w : Math.floor((w - 16) / 2)) - 24);
   };
   const chartH = () => Math.round(chartW() * 0.36);
 
