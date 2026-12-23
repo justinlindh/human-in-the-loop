@@ -353,7 +353,7 @@
 /* The keys sit below the bar here, so the stopped sign goes beside them and stays off the card. */
 .hitl .nx.nx-narrow .nx-stopped { position: absolute; right: calc(100% + 8px); top: 12px; white-space: nowrap; }
 @media (max-width: 699px) {
-  .hitl .nx.nx-narrow .nx-stat:nth-of-type(n+4) { display: none; }
+  .hitl .nx.nx-narrow .nx-stat.nx-s-extra { display: none; }
 }
 
 /* ---------- phone ---------- */
@@ -361,7 +361,7 @@
 .hitl .nx[data-size="phone"] .nx-company { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: 2px var(--space-3); }
 /* Only as wide as the figure, so its number sits on the money. */
 .hitl .nx[data-size="phone"] .nx-money { justify-self: start; padding: var(--space-1) var(--space-2); }
-.hitl .nx[data-size="phone"] .nx-stat:nth-of-type(n+4), .hitl .nx[data-size="phone"] .nx-meter.nx-m-know, .hitl .nx[data-size="phone"] .nx-meter.nx-m-brand, .hitl .nx[data-size="phone"] .nx-calendar, .hitl .nx[data-size="phone"] .nx-wire { display: none; }
+.hitl .nx[data-size="phone"] .nx-stat.nx-s-extra,.hitl .nx[data-size="phone"] .nx-meter.nx-m-know, .hitl .nx[data-size="phone"] .nx-meter.nx-m-brand, .hitl .nx[data-size="phone"] .nx-calendar, .hitl .nx[data-size="phone"] .nx-wire { display: none; }
 .hitl .nx[data-size="phone"] .nx-meter.nx-m-debt { grid-column: 1; grid-row: 3; padding: 0 var(--space-3) var(--space-1); min-width: 0; }
 .hitl .nx[data-size="phone"] .nx-stat { grid-column: 2; grid-row: 2 / span 2; padding-right: var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-time { left: 6px; right: 6px; top: 118px; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }

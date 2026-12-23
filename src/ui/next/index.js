@@ -75,6 +75,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const calendar = h('div.nx-calendar');
   const incomeStat = fig('Income', h('div.nx-figrow', null, income, boxes));
   const incomeName = incomeStat.firstChild;
+  // Income and team give up their place where the bar is short of room.
+  const teamStat = fig('Team', team);
+  for (const el of [incomeStat, teamStat]) el.classList.add('nx-s-extra');
   // What has been shown stays for as long as this company is on screen.
   const seenYet = new WeakMap();
   // A tried choice's cash takes the place of the week's label, where it covers nothing.
@@ -83,7 +86,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
     h('button.nx-money', { type: 'button', onclick: () => go(['money']) }, cash),
-    weekStat, incomeStat, fig('Team', team),
+    weekStat, incomeStat, teamStat,
     brand.el, know.el, debt.el,
     calendar);
 
@@ -351,7 +354,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const weeksLeft = broke ? signals.redWeeksLeft : signals.runwayWeeks;
       const counted = weeksLeft != null && (broke || weeksLeft <= RUNWAY_SHOWN);
       setHidden(runway, !counted);
-      setText(runway, counted ? `${weeksLeft} ${broke ? 'losing ' : ''}wk left` : '');
+      setText(runway, !counted ? '' : broke ? `${weeksLeft} losing wk left` : weeksLeft ? `${weeksLeft} wk left` : 'under 1 wk left');
       toggleClass(runway, 'nx-bad', counted && (broke || weeksLeft <= 12));
       toggleClass(runway, 'nx-warn', counted && !broke && weeksLeft > 12 && weeksLeft <= 30);
 
