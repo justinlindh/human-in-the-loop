@@ -21,15 +21,17 @@ export const ambientGlyph = (icon, tone) => AMBIENT_ICON[icon] ?? TONE_ICON[tone
 
 // News that can't show yet (its carrier is mid-line, a company banner is up) waits up to WAIT_S
 // for a free slot, oldest first, and is dropped after that. `show(item)` returns true once drawn.
+// News that `held(item)` keeps back (a scene is playing) doesn't age: its wait starts once it is let go.
 export const WAIT_S = 8;
 export function createAmbientQueue(wait = WAIT_S) {
   const items = [];
   return {
     get size() { return items.length; },
     push(item, now) { items.push({ item, until: now + wait }); },
-    drain(now, show) {
+    drain(now, show, held = () => false) {
       for (let i = 0; i < items.length; i++) {
-        if (items[i].until < now || show(items[i].item)) items.splice(i--, 1);
+        if (held(items[i].item)) items[i].until = now + wait;
+        else if (items[i].until < now || show(items[i].item)) items.splice(i--, 1);
       }
     },
   };

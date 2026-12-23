@@ -1079,7 +1079,18 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // it stays a toast. A reply-all storm is a quick run of envelopes over different desks.
   const COMPANY_GAP_S = 2, WORKSHOP_NOTE_S = 2.2;
   let companyUntil = 0, ambientT = 0;
+  // The company news up now, and the point it hangs over.
+  let companyNews = null;
+  const companyAt = { x: 0, z: 0 };
   const waiting = createAmbientQueue();
+  // What waits for an incident's scene to end: company news, and news whose every carrier is part of the
+  // scene. News of the incident itself doesn't, since it would be old by then.
+  const heldNews = (d) => {
+    if (!incidentQuiet() || d.envelope || d.topic === 'incident') return false;
+    if (d.subjectKind === 'company' || !d.subjectId) return true;
+    const carriers = ambientCarriers(d, lastState).map((id) => recs.get(id)).filter(present);
+    return carriers.length > 0 && carriers.every(hushed);
+  };
   const glyphSrc = (name) => `${import.meta.env?.BASE_URL ?? '/'}icons/glyphs/${name}.svg`;
   const present = (r) => r && !r.hidden && !r.staff.remote && r.staff.mood !== 'away';
   function showAmbient(d) {
@@ -1088,11 +1099,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const src = glyphSrc(ambientGlyph(d.icon, d.tone));
     const opts = { iconOnly: low(), icon: /^[a-z]+$/.test(d.icon ?? '') ? d.icon : '' };
     if (d.subjectKind === 'company' || !d.subjectId) {
-      if (ambientT < companyUntil) return false;
+      if (ambientT < companyUntil || incidentQuiet()) return false;
       const L = office.current?.L;
+      companyAt.z = L ? -L.D / 6 : 0;
       // Company news has no person to say whose it is, so its banner keeps its words on Low too.
-      labels.note(text, src, d.tone, { x: 0, z: L ? -L.D / 6 : 0 }, seconds, { ...opts, iconOnly: false, float: true });
+      labels.note(text, src, d.tone, companyAt, seconds, { ...opts, iconOnly: false, float: true });
       companyUntil = ambientT + seconds + COMPANY_GAP_S;
+      companyNews = d;
       return true;
     }
     for (const id of ambientCarriers(d, lastState)) {
@@ -1122,7 +1135,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!item.envelope) return showAmbient(item);
     const r = item.envelope;
     if (ambientT < item.at) return false;
-    if (present(r) && !labels.lineUp(r.char.root)) labels.note('', glyphSrc('mail'), 'info', r.char.root, REPLY_ALL.holdS, { iconOnly: true, icon: 'mail' });
+    if (present(r) && !hushed(r) && !labels.lineUp(r.char.root)) labels.note('', glyphSrc('mail'), 'info', r.char.root, REPLY_ALL.holdS, { iconOnly: true, icon: 'mail' });
     return true;
   }
   function ambient(d) {
@@ -1152,7 +1165,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function updateVoices(dt) {
     voiceT += dt;
     ambientT += dt;
-    if (waiting.size && lastState) waiting.drain(ambientT, showWaiting);
+    if (waiting.size && lastState) waiting.drain(ambientT, showWaiting, heldNews);
     for (const r of voices) {
       const v = r.voice;
       if (!v || !recs.has(r.id) || r.hidden) { r.char.setTalk(0); r.voice = null; voices.delete(r); continue; }
@@ -1790,8 +1803,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Nothing cheerful floats over anybody while the light is red, and round the people at it no score label,
   // note or chat bubble covers the scene: a score waits for it to end, each person's latest of a kind.
   const alarmed = () => incidents.active && incidents.phase !== 'hold' && incidents.phase !== 'clear';
+  const incidentQuiet = () => !!hub && incidents.active && incidents.phase !== 'hold';
   const hushed = (r) => {
-    if (!r || !hub || !incidents.active || incidents.phase === 'hold') return false;
+    if (!r || !incidentQuiet()) return false;
     const c = hubAt();
     return !!r.temp?.respond || Math.hypot(r.pos.x - c.x, r.pos.z - c.z) < QUIET_R;
   };
@@ -1810,8 +1824,14 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       heldStats.delete(key);
     } });
   }
-  // What was already up there as it starts goes.
+  // What was already up there as it starts goes; company news not yet read through comes back after.
   function hush() {
+    if (companyNews && ambientT < companyUntil - COMPANY_GAP_S) {
+      labels.clearFor(companyAt);
+      waiting.push(companyNews, ambientT);
+      companyUntil = 0;
+    }
+    companyNews = null;
     for (const r of recs.values()) {
       if (r.char.emote === 'heart' || r.char.emote === 'music') { r.char.setEmote(null); r.emoteT = 0; }
       if (hushed(r)) clearForSpotlight(r);
