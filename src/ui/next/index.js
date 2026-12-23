@@ -14,7 +14,7 @@ import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden, HIDE_MENUS } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden } from './model.js';
 import { createTips } from './tips.js';
 import { goNeed } from '../needs.js';
 import { createNumbers } from './numbers.js';
@@ -368,7 +368,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       for (const id of ['office', 'reports']) setHidden(items[id], menuHidden(s, id, rows));
       // A small screen's opened list, chat question and outage card run down to where the tip sits, so it waits.
       const crowded = size !== 'desktop' && (unfolded || !smallAsk.el.hidden || layer.classList.contains('incident-open'));
-      tips.update(s, { menus: HIDE_MENUS, clear: running() && !question.open && !drawerClose() && !crowded && quiet() });
+      tips.update(s, { clear: running() && !question.open && !drawerClose() && !crowded && quiet() });
       for (const m of MENUS) toggleClass(items[m.id], 'nx-pointed', tips.menu === m.id);
       // It sits just above the menu bar, wherever this size puts that.
       // An upright phone's chat sits on the menus and the tip goes above it, clear of "Show me".

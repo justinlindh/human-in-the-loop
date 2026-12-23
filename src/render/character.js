@@ -13,6 +13,7 @@ import { createTrail, hairTrail, SCARF_TRAIL } from './trail.js';
 import { rigClips, rigEnabled } from './rig.js';
 import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
+import { tiredPose } from './tired.js';
 
 // Chibi assembly from the named parts in chibi.glb, animated with plain transforms.
 // Pivots: neck (head parts), waist (torso parts), shoulder (arm), wrist (hand), hip (leg), ankle (shoe).
@@ -608,7 +609,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let tint = 0;
   let mood = 'ok';
   let tired = false, napSide = 1, napHigh = false;
-  const cur = { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.1, armRX: 0, armRY: 0, armRZ: -0.1, squash: 1, twist: 0 };
+  const cur = { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.1, armRX: 0, armRY: 0, armRZ: -0.1, squash: 1, twist: 0, tip: 0 };
   let passTo = 0, pass = 0;   // which side someone is squeezing past on (1 their left, -1 their right) and how tightly
   let passBowTo = 0, passBow = 0;   // the same in front (up to 1) or behind (down to -1)
   let headSteady = false;   // a scene has given them something to face, so a reaction leaves the head be
@@ -628,8 +629,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let blendT = BLEND_S;
   const snap = pivotList.map(() => ({ q: new THREE.Quaternion(), p: new THREE.Vector3() }));
   const tmpQ = new THREE.Quaternion();
-  // Variants the clips do not cover stay procedural: the drooping idle and the tired walk.
-  const RIG_PROCEDURAL = { idle: () => tired || mood === 'coasting', walk: () => tired };
+  // Variants the clips do not cover stay procedural: the drooping idle, the tired walk and the turns
+  // somebody tired takes at their desk.
+  const RIG_PROCEDURAL = { idle: () => tired || mood === 'coasting', walk: () => tired, tired: () => true };
   function rigPose(dt) {
     const clip = (rigEnabled() || ALWAYS_CLIP.test(anim)) && !RIG_PROCEDURAL[anim]?.() ? rigClips()?.get(anim) ?? null : null;
     if (clip !== rigClip) {
@@ -714,7 +716,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   function pose(dt) {
     const s = Math.sin;
-    Object.assign(tgt, { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.12, armRX: 0, armRY: 0, armRZ: -0.12, squash: 1, twist: 0 });
+    Object.assign(tgt, { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.12, armRX: 0, armRY: 0, armRZ: -0.12, squash: 1, twist: 0, tip: 0 });
     const seated = SEATED.has(anim);
     if (seated) {
       tgt.bodyY = SEAT_HIP_Y - HIP_Y;
@@ -1123,23 +1125,16 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.headZ = 0.25;
         break;
       }
-      case 'tired': {
-        // Exhausted but working: chin propped on one hand, the other hand typing slowly.
-        const nod = Math.max(0, s(t * 0.9 + phase)) ** 8;
-        tgt.bodyZ = -0.05;
-        tgt.lean = 0.3;
-        tgt.headX = 0.22 + nod * 0.25;
-        tgt.headZ = 0.22;
-        tgt.armRX = -2.0; tgt.armRZ = -0.55;
-        tgt.armLX = TYPE_REACH - 0.3 - 0.12 - Math.abs(s(t * 6)) * 0.05; tgt.armLZ = 0.3;
-        tgt.bodyY -= 0.02;
+      case 'tired':
+        tiredPose(tgt, t, phase, TYPE_REACH);
         break;
-      }
       case 'desknap': {
         // A short nap on folded arms, gently breathing: sat back like burnout so the head rests on
         // the arms on the desk rather than in it.
         tgt.bodyZ = -0.12;
-        tgt.lean = napHigh ? NAP_HIGH.lean : 0.55;
+        // The arms fold on the desk first and the body follows them down.
+        const folded = Math.max(cur.armLX, cur.armRX) < -2;
+        tgt.lean = !folded ? 0.2 : napHigh ? NAP_HIGH.lean : 0.55;
         tgt.headX = napHigh ? NAP_HIGH.headX : 0.42;
         tgt.headZ = 0.45 * napSide;
         tgt.armLX = tgt.armRX = napHigh ? NAP_HIGH.arm : -2.6;
@@ -1396,7 +1391,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     if (!rigPose(dt)) {
       body.position.set(0, cur.bodyY, cur.bodyZ);
       body.rotation.set(cur.pitch, 0, 0);
-      torso.rotation.set(cur.lean, cur.twist, 0);
+      torso.rotation.set(cur.lean, cur.twist, cur.tip);
       headGroup.rotation.set(cur.headX, cur.headY, cur.headZ);
       legs[0].rotation.set(cur.legL, 0, 0);
       legs[1].rotation.set(cur.legR, 0, 0);

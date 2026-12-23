@@ -113,7 +113,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'compare', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -469,8 +469,9 @@ const CHECKS = {
         { productId: s.products[s.products.length - 1].id, kind: 'outage', severity: 3, cause: 'A bad deploy took the database down.' });
     });
     await wait(page, 1500);
-    // The outage can bring a question with it, which would cover what is measured first.
-    await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.asks = []; });
+    // The outage can bring a question with it, which would cover what is measured first. A company this far
+    // along has every menu.
+    await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.asks = []; s.unlocks.office ??= 1; s.unlocks.company ??= 1; });
     await wait(page, 800);
     await shot('next-outage');
     await bar('outage');
@@ -1052,6 +1053,48 @@ const CHECKS = {
     return { fails };
   },
 
+  // Compare on the new screen: a heading takes a tap and sorts. A phone does not offer it.
+  async compare({ page, tap, touchy, vp, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    url.searchParams.set('mock', 'floor');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const H = window.__HITL;
+      H.state.pendingDecision = null;
+      H.state.asks = [];
+    });
+    await wait(page, 500);
+    await tap(page.locator('.nx-item', { hasText: 'People' }));
+    await wait(page, 900);
+    const open = page.locator('.nx-p-compare');
+    const phone = vp.width <= 480 || (touchy && vp.height <= 500);
+    if (phone) {
+      if (await open.isVisible()) fails.push('Compare is offered on a phone');
+      return { fails };
+    }
+    await tap(open);
+    await wait(page, 600);
+    const head = page.locator('.nx-cmp th .btn', { hasText: 'Level' });
+    try { await tap(head); } catch { fails.push('a column heading cannot be pressed'); }
+    await wait(page, 600);
+    const bad = await page.evaluate(() => {
+      const out = [];
+      const levels = [...document.querySelectorAll('.nx-cmp tbody .nx-c-level')].map((c) => Number(c.textContent));
+      if (!levels.length || levels.some((v, i) => i && v > levels[i - 1])) out.push(`Level does not sort from the top (${levels.join()})`);
+      const box = document.querySelector('.nx-c-scroll').getBoundingClientRect();
+      if (box.right > innerWidth + 1 || box.left < -1) out.push('the table runs off the screen');
+      return out;
+    });
+    fails.push(...bad);
+    await shot('compare');
+    return { fails };
+  },
+
   // The new screen's menu on a desktop: no button lies under anything, with a panel open or not.
   async nextmenu({ page, touchy, shot }) {
     const fails = [];
@@ -1067,6 +1110,9 @@ const CHECKS = {
       const H = window.__HITL;
       H.state.pendingDecision = null;
       H.state.asks = [];
+      // All five menus are measured.
+      H.state.unlocks.office ??= 1;
+      H.state.unlocks.company ??= 1;
     });
     // The folded chat's tab is wider under a longer app name, so the early eras' apps are tried too.
     const eras = [null, 'preinternet', 'web2'];
@@ -1297,7 +1343,7 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-for (const c of ['fit', 'nextskip', 'nextmenu']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
+for (const c of ['fit', 'nextskip', 'compare', 'nextmenu']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);

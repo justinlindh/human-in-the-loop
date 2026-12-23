@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Exercise generated conversations while the real game loop continues ticking during their turns.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { IN_OFFICE, CLEAR_CARDS, IDLE } from '../../scripts/capture-manifest.js';
 
@@ -13,6 +14,7 @@ const after = IN_OFFICE + `s.policies.daily_standups=false;s.policies.async_stan
 // game's own save and continue, so a change to how the sim plays can't move the office the meeting
 // runs in. `--write-game` rebuilds it from the current sim; do that only on purpose.
 const GAME = 'blender/checks/standup-live-game.json';
+const GROUPS = 4;
 const LOAD_GAME = `(async()=>{
   const st=await (await fetch('/${GAME}')).json();
   const {saveGame}=await import('/src/save/save.js');
@@ -80,8 +82,7 @@ async function startConversation({ speed, path }) {
 }
 
 async function assertConversation() {
-  const c = window.__standupCheck;
-  const { holdSeconds } = await import('/src/render/reading.js');
+  const c = window.__standupCheck;  const { holdSeconds } = await import('/src/render/reading.js');
   // At 4x and above standups are skipped: no sampled frame may show a staged meeting.
   if (c && c.speed >= 4) {
     if (!c.frames.length || c.frames.at(-1).week <= c.startedWeek) throw Error('standup-live: real clock did not advance at 4x');
@@ -141,6 +142,24 @@ else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.me
   // --foreground keeps the capture in this process group, so a caller's own time limit or interrupt reaches it.
   const { holdRenderLock } = await import('../../scripts/lib/gl.js');
   holdRenderLock(process.argv.includes('--software') ? 'software' : 'gpu');
-  const result = spawnSync('timeout', ['--foreground', '-k', '15', '480','nice', '-n', '10', 'node', 'scripts/capture.js', '--manifest', fileURLToPath(import.meta.url), '--out', 'shots/standup-live', '--no-webm', ...process.argv.filter(a => a === '--gpu' || a === '--software')], { stdio: 'inherit' });
-  process.exitCode = result.status ?? 1;
+  const codes = await Promise.all(Array.from({ length: GROUPS }, (_, group) => playGroup(group)));
+  process.exitCode = codes.find(code => code !== 0) ?? 0;
+}
+
+// Plays every GROUPS-th case in its own capture run, with its own output folder and time limit. The
+// parent-death signal ends the run and its browser when this process dies.
+function playGroup(group) {
+  const ids = ITEMS.filter((_, i) => i % GROUPS === group).map(item => item.id);
+  let cmd = ['timeout', '--foreground', '-k', '15', '480', 'nice', '-n', '10', 'node', 'scripts/capture.js', '--manifest', fileURLToPath(import.meta.url),
+    '--out', `shots/standup-live/${group + 1}`, '--only', ids.join(','), '--no-webm', ...process.argv.filter(a => a === '--gpu' || a === '--software')];
+  if (spawnSync('setpriv', ['--pdeathsig', 'TERM', 'true'], { stdio: 'ignore' }).status === 0) cmd = ['setpriv', '--pdeathsig', 'TERM', ...cmd];
+  return new Promise((done) => {
+    const child = spawn(cmd[0], cmd.slice(1), { stdio: ['ignore', 'pipe', 'pipe'] });
+    // Whole lines only, so the runs' output doesn't interleave; capture's progress rewrites are dropped.
+    for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
+      createInterface({ input: from }).on('line', (line) => { if (line && !/^standup-live-\S+: \d+\/[\d.]+s$/.test(line)) to.write(`${line}\n`); });
+    }
+    child.on('error', () => done(1));
+    child.on('close', code => done(code ?? 1));
+  });
 }
