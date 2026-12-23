@@ -192,7 +192,7 @@ export function createStuckScreen(problem, name, side = 1) {
   const foot = new THREE.Vector3(), toward = new THREE.Vector3();
 
   return {
-    material, frame,
+    material, frame, screen,
     // Where the tip of the tail stands.
     stand(x, y, z) { foot.set(x, y, z); frame.position.copy(foot); },
     covers: (x, z, camera) => coveredBy(foot, side, x, z, camera),

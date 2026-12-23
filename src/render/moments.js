@@ -213,7 +213,7 @@ function seededRand(key) {
   };
 }
 
-export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, busyWith = () => false, low = () => false }) {
+export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, busyWith = () => false, low = () => false, keepOff = () => () => {} }) {
   const debug = spotDebug(office);
   const choose = (at, moment, search, options) => pickSpot(at, {
     debug, moment, search,
@@ -1324,6 +1324,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     v.stuck = createStuckScreen(userTest.problem, name, (over || across) > 0 ? -1 : 1);
     v.stuck.stand(foot.x, foot.y, foot.z);
     parent.add(v.stuck.frame);
+    v.uncover = keepOff(v.stuck.screen);
   }
   // The founders hide whatever they were up to: an errand to the coffee or the radio is dropped.
   function founderCast() {
@@ -1596,6 +1597,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     for (const c of v.chars) { c.root.removeFromParent(); c.dispose(); }
     if (v.stuck) {
       if (v.desk?.screenKind === v.stuck.material) office.setDeskScreen(v.desk.id, 'work');
+      v.uncover();
       v.stuck.dispose();
     }
     if (v.chair) { v.chair.removeFromParent(); getProps()?.unpin?.(v.chair); }
