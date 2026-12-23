@@ -1087,10 +1087,10 @@ brokenTime(state, product, health = product.health) -> { days, amount, often, wo
 ```js
 productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
 // detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
-// cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage
+// cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage, and for an empty shelf that turned no buyer away this week
 //   amount: whole dollars above 0, rounded to two digits that count (850, 1200, 13000)
 //   per: 'month' | 'week'
-//   kind: 'upTo', an estimate | 'missed', the sales an empty shelf missed this week, always per week
+//   kind: 'upTo', an estimate | 'missed', the sales an empty shelf missed this week, counting only the buyers it turned away, always per week
 // fix: 'staff' | 'update' | 'migrate' | 'order' | 'patch' | 'consultants' | null
 //   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
@@ -1154,6 +1154,32 @@ jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }] 
 ```
 
 - UI shows them in the order given, never says which is best, and adds "Something else", which opens every job.
+
+### Someone who is worn out
+
+```js
+weeksToBurnout(state, staffId) -> { weeks, why } | null   // pure export from src/sim/index.js; works while paused
+// weeks: whole weeks until they burn out if nothing changes; 0 when they are burnt out now
+// why: 'tired' | 'meaning', the one that gets there first
+// null: they are away, or it is more than 26 weeks off
+
+restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   // pure export from src/sim/index.js; 0 to 3, always in this order
+// kind: 'off' | 'job' | 'course' | 'sabbatical'
+// action: ready to dispatch; only what the game would accept now
+// change, worse: [{ label, from, to, unit }], as in jobSuggestions; worse is [] when nothing suffers
+//   change[0] is always Energy: for a 'job', what they gain or lose a week in the old job and the new one; for the others, Energy now and on their return
+//   Meaning is listed too where the option changes it
+//   worse holds what waits meanwhile, e.g. { label: 'Weeks left on Quarterly Synergy', from: 3, to: 4, unit: 'count' }
+// cost: { cash, weeksAway, startsIn }   // startsIn: weeks until it begins, above 0 only when a workshop has to finish first
+```
+
+- `weeks` counts a vacation that falls due and a push or an outage that ends. It can't foresee events, so UI writes "about": "Burns out in about 3 weeks".
+- Someone burnt out keeps working at a fraction of their output and may quit, so UI never says they stop working.
+- When `why` is 'meaning', UI says so, because rest alone doesn't help them.
+- A 'job' is offered only when it saves at least 1 Energy a week, and UI words it as tiring them less, never as rest, unless they would gain Energy in it. It is often missing. A 'sabbatical' needs its policy and a free place.
+- Every option shows its cash, its weeks away and everything in `worse`. UI shows them in the order given and never says which is best. For the skills a course gives, UI reads `trainOffer`.
+- With no option, UI says that nothing can start now and still opens every job.
+- Neither read draws game randomness.
 
 ### What a new product comes filled in with
 
