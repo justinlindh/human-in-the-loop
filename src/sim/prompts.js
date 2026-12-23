@@ -12,7 +12,7 @@ import { mentorOf } from './staff.js';
 import { EVENTS } from '../data/events.js';
 import { ITEMS } from '../data/items.js';
 import { decisionVars, fillText } from './events.js';
-import { askQueueOn, queueStaffPrompt } from './asks.js';
+import { askQueueOn, defaultChoiceOf, queueStaffPrompt } from './asks.js';
 import { expireLetter } from './mail.js';
 import { grantBlocker, leaveProp, stageTile } from './props.js';
 import { placeNow, findSpot, layoutOf } from './office.js';
@@ -180,19 +180,20 @@ export const promptChance = () => (B.pacing.askRates ? B.askRates.chatPromptChan
 // Whether a new prompt can open now: fewer than chatPromptsOpen are open.
 export const promptSlotFree = (state) => (state.chatPrompts ?? []).filter((p) => !p.resolved).length < B.chatPromptsOpen;
 
-// Opens a prompt for an event the weekly event roll picked, drawing its words from the prompts' stream.
-export function openEventPrompt(outer, ev, subjectId) {
+// Opens a prompt for an event the weekly event roll picked, drawing its words from the prompts' stream. A small
+// decision opens here too, with size 'small' and the vars its card would have had.
+export function openEventPrompt(outer, ev, subjectId, { size = null, vars: own = null } = {}) {
   const ctx = side(outer, 2);
   const { state } = ctx;
   state.chatPrompts ??= [];
-  const vars = decisionVars(state, ctx.rng, subjectId);
+  const vars = own ?? decisionVars(state, ctx.rng, subjectId);
   const fill2 = (t) => fillText(state, ctx.rng, t, subjectId, vars);
   const msg = emitChat(ctx, { channel: 'general', from: '@officebot', text: `${fill2(ev.title)}: ${fill2(ev.text)}`, important: true });
   state.flags.promptSeq = (state.flags.promptSeq ?? 0) + 1;
   const id = `cp${state.flags.promptSeq}`;
   (state.flags.promptCtx ??= {})[id] = { kind: ev.id, event: true, subjectId, vars };
   state.chatPrompts.push({
-    id, kind: ev.id, chatId: msg.id, channel: 'general', fromId: null, week: state.week,
+    id, kind: ev.id, size, chatId: msg.id, channel: 'general', fromId: null, week: state.week,
     expiresWeek: state.week + B.chatPromptExpiryWeeks, shownWeek: null,
     options: ev.choices.map((c) => { const why = eventChoiceBlocker(state, c, subjectId); return { label: fill2(c.label), hint: fill2(c.hint), available: !why, reason: why }; }),
     resolved: null,
@@ -214,7 +215,7 @@ function resolveEvent(ctx, prompt, choice) {
   const ev = EVENTS[prompt.kind];
   const pc = state.flags.promptCtx?.[prompt.id] ?? { subjectId: null, vars: null };
   const fill2 = (t) => fillText(state, ctx.rng, t, pc.subjectId, pc.vars);
-  const index = choice ?? ev.yak.ignore;
+  const index = choice ?? (ev.yak ? ev.yak.ignore : defaultChoiceOf(ev));
   let replyId = null;
   if (index !== null && index !== undefined) {
     const c = ev.choices[index];
@@ -303,7 +304,7 @@ function openStaffPrompt(ctx, t, hit, fromQueue = false) {
   const id = `cp${state.flags.promptSeq}`;
   (state.flags.promptCtx ??= {})[id] = pc;
   state.chatPrompts.push({
-    id, kind: t.id, chatId: msg.id, channel: t.channel, fromId: hit.poster.id, week: state.week,
+    id, kind: t.id, size: null, chatId: msg.id, channel: t.channel, fromId: hit.poster.id, week: state.week,
     expiresWeek: state.week + B.chatPromptExpiryWeeks, shownWeek: null,
     options: t.options.map((o) => { const why = optionBlocker(state, o, pc.posterId); return { label: o.label, hint: fill(state, o.hint, pc) ?? o.hint, available: !why, reason: why, ...(o.opens ? { opens: o.opens } : {}) }; }),
     resolved: null,
@@ -328,7 +329,7 @@ function threadLine(ctx, prompt, person, lines, pc) {
 }
 
 function resolve(ctx, prompt, choice) {
-  if (!TEMPLATES[prompt.kind] && EVENTS[prompt.kind]?.yak) { resolveEvent(ctx, prompt, choice); return; }
+  if (!TEMPLATES[prompt.kind] && EVENTS[prompt.kind]) { resolveEvent(ctx, prompt, choice); return; }
   const { state } = ctx;
   const t = TEMPLATES[prompt.kind];
   const pc = state.flags.promptCtx?.[prompt.id] ?? { kind: prompt.kind, posterId: prompt.fromId };

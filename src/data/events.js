@@ -17,6 +17,8 @@ import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
 // the random pool; once `when` holds and its cooldown has passed it rolls B.askRates.scriptedChance each week.
 // A choice's quietEffects, when present, replace its effects when the choice plays out quietly as a default.
 // quietLine: { channel, text } replaces the usual Yak line of a quiet event.
+// size: 'company' | 'ordinary' | 'small' overrides how big the decision is (src/sim/sizes.js); with 'company', `agree: true`
+// marks each choice that asks for a second press.
 // Placeholders in title/text: {name} (subject staff), {product} (subject product), {company}, {incumbent}, {rival}, {rivalFounder},
 // {ransom} (what a ransom would cost this company), {alum} (a recent former employee).
 // Effects apply to the subject (staff or product) where the key is per-subject; see EFFECT_KEYS below.
@@ -827,7 +829,7 @@ const list = [
     ],
   },
   {
-    id: 'rival_appears', kind: 'market', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'rival_appears', kind: 'market', size: 'ordinary', weight: 0, cooldownWeeks: 0, random: false, subject: null,
     when: () => true,
     title: 'A rival appears',
     text: '{rival} just launched in your market. Their founder, {rivalFounder}, says your product "feels a bit last year". Their launch video has a drone shot.',

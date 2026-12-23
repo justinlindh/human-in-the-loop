@@ -653,8 +653,8 @@ export function botDecide(name, s, { onEvents = null } = {}) {
 // is offered, and otherwise everyone takes the first reply that is available.
 function answerPrompts(name, s) {
   for (const p of (s.chatPrompts ?? []).filter((x) => !x.resolved)) {
-    // A low-stakes event delivered in Yak is answered the way the bot answers that decision as a popup.
-    if (EVENTS[p.kind]?.yak) {
+    // An event delivered in Yak is answered the way the bot answers that decision as a popup.
+    if (EVENTS[p.kind]?.choices) {
       const d = { eventId: p.kind, subjectId: s.flags.promptCtx?.[p.id]?.subjectId ?? null, choices: p.options };
       if (p.options.some((o) => o.available)) dispatch(s, { type: 'answerPrompt', promptId: p.id, choice: pickDecision(s, CHOOSERS[name], d) });
       continue;
