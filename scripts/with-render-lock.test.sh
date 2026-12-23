@@ -10,7 +10,7 @@ trap 'stop_holder; rm -rf "$tmp"' EXIT
 export HITL_LOCK_DIR="$tmp"; L="$tmp/render-checks.lock"
 export HITL_TIMINGS=off
 export HITL_SOFT_SLOTS=1   # the pool cases below set their own
-export HITL_GPU_FREE_MB=0  # the free-memory cases below turn it on
+export HITL_GPU_FREE_MB=0 HITL_GPU_SPARE_MB=0  # the memory cases below turn them on
 fails=0
 expect() { [ "$2" = "$3" ] || { echo "FAIL $1: want $3, got $2"; fails=$((fails + 1)); }; }
 
@@ -32,7 +32,19 @@ bash "$W" >/dev/null 2>&1; expect 'no command is a usage error' "$?" 2
 bash "$W" --gpu >/dev/null 2>&1; expect 'a mode with no command is a usage error' "$?" 2
 
 out="$(env -u HITL_GPU_SLOTS -u HITL_RENDER_LOCK_HELD bash "$W" --gpu --exclusive true 2>&1)"
-expect 'there are three GPU slots by default' "$(grep -c 'for 3 GPU render slots' <<<"$out")" 1
+expect 'there are twelve GPU slots by default' "$(grep -c 'for 12 GPU render slots' <<<"$out")" 1
+
+# --timeout counts from when the lock is taken, not the wait for it.
+flock "$L" sleep 3 & bg=$!
+sleep 0.3
+out="$(RENDER_LOCK_WAIT=15 SOFT_POLL=1 bash "$W" --timeout 2 echo ran 2>/dev/null)"; expect 'a wait longer than the time limit does not spend it' "$out" ran
+stop_holder
+bash "$W" --timeout 1 sleep 10 >/dev/null 2>&1; expect 'a command over its time limit exits 124' "$?" 124
+bash "$W" --gpu --timeout 5 sh -c 'exit 7' >/dev/null 2>&1; expect 'under a time limit the exit code passes through' "$?" 7
+out="$(RENDER_LOCK_WAIT=2 bash "$W" --timeout 10 bash "$W" echo inner 2>/dev/null)"; expect 'a nested call under a time limit is covered by the lock' "$out" inner
+out="$(bash "$W" --gpu --timeout 10 bash -c 'flock -n "$0" true && echo free || echo held' "$tmp/gpu-render-1.lock" 2>/dev/null)"
+expect 'the lock is held while a limited command runs' "$out" held
+bash "$W" --timeout x true >/dev/null 2>&1; expect '--timeout needs a number' "$?" 2
 
 # GPU slots (set here so a caller's own count does not change the cases).
 export HITL_GPU_SLOTS=3
@@ -140,6 +152,25 @@ out="$(PATH="$tmp/bin:$PATH" HITL_GPU_FREE_MB=50 RENDER_LOCK_WAIT=2 bash "$W" --
 expect 'a software run does not wait for GPU memory' "$out" ran
 out="$(HITL_GPU_FREE_MB=50 PATH="/usr/bin:/bin" RENDER_LOCK_WAIT=2 bash "$W" --gpu echo ran 2>/dev/null)"
 expect 'without nvidia-smi the check is skipped' "$out" ran
+
+# Slots past the base ones open only while the card has spare memory (two slots, one of them base here).
+flock "$G1" sleep 30 & bg=$!
+sleep 0.3
+echo 500 >"$tmp/used"
+two() { PATH="$tmp/bin:$PATH" HITL_GPU_SLOTS=2 HITL_GPU_BASE_SLOTS=1 HITL_GPU_FREE_MB=50 RENDER_LOCK_WAIT=2 bash "$W" --gpu echo ran 2>/dev/null; }
+out="$(HITL_GPU_SPARE_MB=400 two)"; expect 'a slot past the base ones is taken on a card with room' "$out" ran
+HITL_GPU_SPARE_MB=600 two >/dev/null; expect 'and left alone on a card without it' "$?" 75
+HITL_GPU_FREE_MB=0 HITL_GPU_SPARE_MB=600 two >/dev/null; expect 'also with the free-memory wait off' "$?" 75
+mkdir -p "$tmp/broken"; printf '#!/usr/bin/env bash\nexit 9\n' >"$tmp/broken/nvidia-smi"; chmod +x "$tmp/broken/nvidia-smi"
+PATH="$tmp/broken:$PATH" HITL_GPU_SLOTS=2 HITL_GPU_BASE_SLOTS=1 HITL_GPU_SPARE_MB=400 RENDER_LOCK_WAIT=2 bash "$W" --gpu echo ran >/dev/null 2>&1
+expect 'and left alone when the memory cannot be read' "$?" 75
+out="$(PATH="$tmp/broken:$PATH" HITL_GPU_SLOTS=2 HITL_GPU_BASE_SLOTS=1 RENDER_LOCK_WAIT=2 bash "$W" --gpu echo ran 2>/dev/null)"
+expect 'a spare-memory floor of 0 opens every slot' "$out" ran
+stop_holder
+# A command that ignores TERM is killed after the grace period and reports 137.
+bash "$W" --gpu --timeout 1 bash -c 'trap "" TERM; while :; do sleep 1; done' >/dev/null 2>&1
+expect 'a command that ignores TERM past --timeout exits 137' "$?" 137
+
 mkdir -p "$tmp/hang"; printf '#!/usr/bin/env bash\nsleep 60\n' >"$tmp/hang/nvidia-smi"; chmod +x "$tmp/hang/nvidia-smi"
 s=$(date +%s); out="$(PATH="$tmp/hang:$PATH" HITL_GPU_FREE_MB=50 RENDER_LOCK_WAIT=30 bash "$W" --gpu echo ran 2>/dev/null)"
 expect 'a hung nvidia-smi skips the check' "$out" ran
