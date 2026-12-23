@@ -355,19 +355,23 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     },
 
     // hitl:beads from the interface: a visible meter's beads are starting to slide. `count` beads move;
-    // `together` means they fall at once and knock once. A whole change is one sound: one voice, and the
-    // next is refused until BEADS.rest after its last knock.
+    // `together` means they fall at once and knock once; `kind: 'agree'` is a tried choice being agreed to
+    // (BEADS.agree). A whole change is one sound: one voice, and the next is refused until BEADS.rest after
+    // its last knock.
     beads(detail, t) {
       const n = Math.min(BEADS.most, Math.floor(detail?.count) || 0);
       if (n < 1) return [];
-      const id = detail.together ? 'sfx.beadDrop' : 'sfx.bead';
+      const agree = detail.kind === 'agree';
+      const together = !agree && !!detail.together;
+      const id = together ? 'sfx.beadDrop' : 'sfx.bead';
       const c = CUES[id];
       // A weak phone (a phone on Low) slides its beads without the knock.
       if ((phone && q === 'low') || speedNow >= 4 ||!allowed(id) || !c.files.every((f) => entryFor(f)?.file)) return [];
-      const start = t + (detail.together ? BEADS.drop : BEADS.slide);
+      const slide = agree ? BEADS.agree.slide : together ? BEADS.drop : BEADS.slide;
+      const start = t + slide;
       if (start - beadEnd < BEADS.rest) return [];
-      const knocks = detail.together ? 1 : n;
-      const gap = knocks > 1 ? Math.min(BEADS.gap, (BEADS.longest - BEADS.slide) / (knocks - 1)) : 0;
+      const knocks = together ? 1 : n;
+      const gap = knocks < 2 ? 0 : agree ? BEADS.agree.gap : Math.min(BEADS.gap, (BEADS.longest - slide) / (knocks - 1));
       const end = start + gap * (knocks - 1);
       if (!admit(c.bus, c.priority, t, end - t + 0.2)) return [];
       beadEnd = end;

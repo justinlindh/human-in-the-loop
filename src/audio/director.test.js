@@ -875,6 +875,12 @@ describe('bead knocks', () => {
     expect(out[0].at).toBeCloseTo(BEADS.drop);
   });
 
+  it('knocks an agreed choice home sooner and closer, one knock a bead even for a big fall', () => {
+    const out = createDirector().beads({ count: 5, together: false, kind: 'agree' }, 10);
+    expect(out.map((c) => c.cue)).toEqual(Array(5).fill('sfx.bead'));
+    out.forEach((c, i) => expect(c.at).toBeCloseTo(10 + BEADS.agree.slide + i * BEADS.agree.gap));
+  });
+
   it('counts a whole run as one sound and rests after its last knock', () => {
     const d = createDirector();
     const last = beads(d, 6, 0).at(-1).at;
