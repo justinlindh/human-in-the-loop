@@ -2,7 +2,8 @@
 // h = { mrr, customers, leaders, ipoReady, desks, treeDone }. reward: { cash, brand } applied once; rewardText: the
 // same in short words ("+$5K, +2 brand"); trophy: shown on the shelf. progress(state, h), on count goals, returns { n, of }
 // for a progress bar, with n capped at of; h comes from goalHelpers in src/sim/goals.js. eraText: { [eraId]: { name, desc } }
-// replaces the name and desc while that era is current; read them through goalText in src/sim/goals.js.
+// replaces the name and desc while that era is current; read them through goalText in src/sim/goals.js. yak: what a founder
+// posts in #general when it's done.
 import { DOTCOM_GOALS } from './dotcom.js';
 import { WEB2_GOALS } from './web2.js';
 import { PREINTERNET_GOALS } from './preinternet.js';
@@ -87,6 +88,13 @@ export const GOALS = [
     id: 'hq', group: 'The big leagues', name: 'Move into HQ', trophy: true,
     desc: 'A whole building. With your name on it. In a font you will regret.',
     reward: { cash: 0, brand: 5 }, done: (s) => s.officeStage >= 2,
+  },
+  {
+    id: 'mrr_1m', group: 'The big leagues', name: '$1M a month', trophy: true,
+    desc: 'A million dollars a month. Your accountant used to return your calls. Now they call you.',
+    yak: 'We made a million dollars this month. I checked it twice. Then I checked it a third time, for fun.',
+    reward: { cash: 0, brand: 3 }, done: (s, h) => h.mrr >= 1000000,
+    progress: (s, h) => ({ n: Math.min(1000000, Math.floor(h.mrr)), of: 1000000 }),
   },
   {
     id: 'acquisition_offer', group: 'The big leagues', name: 'Get an acquisition offer', trophy: true,
