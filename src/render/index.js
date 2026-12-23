@@ -217,7 +217,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   // holds it off; a paused game doesn't, since the office still moves in while paused.
   const swoops = createSwoops({
     rig, getOffice: () => office, getStaff: () => staff, getSurroundings: () => surroundings,
-    busy: () => fp.mode !== 'off' || fly.active || !!build?.mode || decisionOpen || menuOpen || (menuPaused && !speedZero),
+    // closing: asked from the call that ends a stop, when whatever stopped the game still counts as open.
+    busy: (closing = false) => fp.mode !== 'off' || fly.active || !!build?.mode || (!closing && (decisionOpen || menuOpen || (menuPaused && !speedZero))),
   });
   let swoopDrawn = false;
   // First-person views (firstperson.js). The overhead view is saved on entry and put back on exit.

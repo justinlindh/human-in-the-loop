@@ -68,7 +68,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     tell({ phase: 'wide', skipped });
   }
 
-  const free = () => swoopsOn() && !swoop.active && !busy() && !rig.dragging && performance.now() - rig.lastInput >= HANDS_OFF_MS;
+  const free = (closing = false) => swoopsOn() && !swoop.active && !busy(closing) &&!rig.dragging && performance.now() - rig.lastInput >= HANDS_OFF_MS;
 
   function onEnd(kind, skipped) {
     const staff = getStaff();
@@ -209,7 +209,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // { side, end }: the side of the desk the camera comes to, 1 for the left arm of whoever sits there
   // and -1 for the right (character.js's arms), and where it is for the cheer. heads: where everyone
   // else's are. launch_again is a later launch's. For the printer it is { lens }, where the camera stands.
-  // A training scene, a career path and a legend bring their own shot (`keys`); with `plan` it only asks whether the camera is
+  // A training scene, a career path and a legend bring their own shot (`keys`); the last two ask as a
+  // menu closes, which doesn't hold them off; with `plan` it only asks whether the camera is
   // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see,
   // and 'filming' is whether some other moment has the camera.
   setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], plan = false, keys: given, ended = false } = {}) => {
@@ -217,7 +218,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     const own = kind === 'training' || kind === 'growth_scene';
     if (own && ended) return swoop.kind === kind ? swoop.cancel() : false;
-    if (!free()) return null;
+    if (!free(kind === 'growth_scene')) return null;
     if (own) return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
