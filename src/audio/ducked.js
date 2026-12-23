@@ -43,7 +43,8 @@ export function createDucked(ctx, loader, { mix, out, run, later = setTimeout })
     }
     try {
       const pb = { c, holdId: id, buffer: loader.get(c.file), offset: 0, paused: false, pausable, onStart, started: false };
-      if (pausable) active.add(pb);
+      // A tagged playback is tracked so stop() can reach it; only a pausable one pauses.
+      if (pausable || c.tag) active.add(pb);
       const at = Math.max(ctx.currentTime, c.at + waited / 1000);
       if (pausable && paused) { pb.paused = true; pb.startAt = at; mix.endHold(id, Infinity); return null; }
       return startSource(pb, at);
@@ -72,7 +73,7 @@ export function createDucked(ctx, loader, { mix, out, run, later = setTimeout })
       paused = true;
       const now = ctx.currentTime;
       for (const pb of active) {
-        if (pb.paused || !pb.src) continue;
+        if (!pb.pausable || pb.paused || !pb.src) continue;
         pb.offset = Math.min(pb.buffer.duration, pb.offset + Math.max(0, now - pb.startAt));
         try { pb.src.stop(now); } catch { /* not started yet */ }
         pb.src = null;

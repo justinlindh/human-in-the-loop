@@ -1011,6 +1011,10 @@
    "file": "sfx/deal_box.ogg",
    "duration": 0.7
   },
+  "launch_press": {
+   "file": "sfx/launch_press.ogg",
+   "duration": 0.235
+  },
   "deal_bell_preinternet": {
    "file": "sfx/deal_bell_preinternet.ogg",
    "duration": 0.7
