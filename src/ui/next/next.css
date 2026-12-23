@@ -461,4 +461,9 @@
 .hitl .nx .nx-yakpic .nx-mascot { display: block; width: 40px; height: 40px; position: static; }
 .hitl .nx[data-size="phone"] .nx-yakunread { display: none; }
 .hitl .nx[data-size="phone"] .nx-yak { left: calc(12px + var(--size-key)); }
+/* The narrowest phones have no width for both: an open small question takes the button's place. */
+@media (max-width: 359px) {
+  .hitl .nx[data-size="phone"] .nx-yak.nx-small-open { left: 6px; }
+  .hitl .nx[data-size="phone"]:has(.nx-yak.nx-small-open) .nx-yakkey.nx-btn:not([hidden]) { display: none; }
+}
 .hitl .nx[data-size="small"] .nx-name { font-size: var(--text-note); }
