@@ -25,6 +25,7 @@ import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
+import { createProductPage } from './productPage.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
 import { icon } from './icons.js';
@@ -182,6 +183,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.leftNeeds = createLeftNeeds({ act: (a) => act(a, { quiet: true }), live: getState });
   ui.currentMenu = () => menu.current;
   ui.pickPeople = createPickPeople(ctx);
+  ui.productPage = createProductPage(ctx, ui);
+  ctx.productPage = ui.productPage;
   ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
   const hud = createHud({ root: layer, controls, ui });

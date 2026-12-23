@@ -210,6 +210,7 @@ export function reportsPanel(ctx, arg) {
           p.boxed ? h('button.btn.inventory-link', { onclick: () => { tab = 'inventory'; t.set(tab); render(); } }, 'Inventory: order batches and mail patches') : null,
           h('div.row.pacts', null,
             h('span.small.muted', { text: 'Owner' }), ownerSel, h('span.spacer'),
+            h('button.btn.small.newonly.whatshurts', { type: 'button', onclick: () => ctx.productPage?.open(p.id) }, 'What is costing it'),
             !s.unlocks || s.unlocks.marketing != null ? h('button.btn.small.promote.newonly', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote') : null,
             updating.has(p.id) ? h('span.pill.good', { text: 'Updating...' })
               : h('button.btn.small.blue', { onclick: () => { if (ctx.act({ type: 'startProject', kind: 'update', productId: p.id }).ok) ctx.sfx('confirm'); } }, icon('update', { size: 12 }), ' Update'),

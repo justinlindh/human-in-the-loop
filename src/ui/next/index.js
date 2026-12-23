@@ -152,7 +152,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function showPrompt(id) { showChat(); chatFor = true; chatPanel.revealPrompt(id); }
 
   // Anything that opens over the screen closes a box standing there first.
-  const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; } };
+  const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; }, get productPage() { return ui.productPage; } };
   function go(target) {
     if (target?.[0] === 'yak') showPrompt(target[1]);
     else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); }
@@ -279,6 +279,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
     if (now - slowAt >= 250) {
       slowAt = now;
+      ui.productPage?.update(s);
       const net = weeklyNet(s);
       setText(week, net == null ? '' : fmtMoney(net, { sign: true }));
       toggleClass(week, 'nx-bad', net < 0);
