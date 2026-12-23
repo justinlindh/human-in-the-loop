@@ -14,7 +14,7 @@ The gate a PR passes, in minutes: PRs merge on `smoke`, `commits` and the review
 
 Three quick release checks run too, only when the change touches what they read, so a docs slip does not cost a release run:
 
-- **feature-media** (`docs/features/`, `scripts/feature-media/`): every entry with an id has media, a spec or `media: none` with its reason (`npm run feature-media -- --check`);
+- **feature-media** (`docs/features/`, `scripts/feature-media/`, `scripts/reels/era-manifest.js`, `scripts/capture-manifest.js`, `public/memes/`): every entry with an id has media, a spec or `media: none` with its reason (`npm run feature-media -- --check`);
 - **effects** (`docs/effects/`, `src/data/`, `src/sim/`, `scripts/effects.mjs`): the generated `docs/effects/` matches (`node scripts/effects.mjs --check`; run `npm run effects` to fix it);
 - **no-node-modules** (`node_modules`): nothing under it is tracked.
 
