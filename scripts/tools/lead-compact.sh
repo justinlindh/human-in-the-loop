@@ -122,7 +122,10 @@ send() {
   got=''
   for i in 1 2 3; do got="$(box)" && break; sleep "${PANE_GAP:-1}"; done
   got="${got//[[:space:]]/}"
-  if [ "$got" = "$text" ] && [ "$(stat -c %s "$transcript")" = "$size" ] && [ "$(unread)" = 0 ] && ! spinner; then
+  # The line is read last, with no settling time after it, so nothing typed meanwhile goes out with it.
+  local last
+  if [ "$got" = "$text" ] && [ "$(stat -c %s "$transcript")" = "$size" ] && [ "$(unread)" = 0 ] && ! spinner \
+    && last="$(PANE_GAP=0 box)" && [ "${last//[[:space:]]/}" = "$text" ]; then
     tmux send-keys -t "$pane" Enter; return 0
   fi
   # Read once more, with no settling time after it, so the keys follow the look as closely as they can.

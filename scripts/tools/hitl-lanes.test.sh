@@ -40,8 +40,10 @@ case "\$1" in
       # wrap: a narrow pane shows the text on two rows.
       # blind: the input line can't be read once something is in it.
       if [ -f "$tmp/blind" ] && [ -n "\$text" ]; then echo redrawing
-      elif [ -f "$tmp/wrap" ] &&[ -n "\$text" ]; then printf '%s\n' '────' "❯ \${text:0:4}" "  \${text:4}" '────'
+      elif [ -f "$tmp/wrap" ] && [ -n "\$text" ]; then printf '%s\n' '────' "❯ \${text:0:4}" "  \${text:4}" '────'
       else printf '%s\n' '────' "❯ \$text" '────'; fi
+      # late: the owner types just after the line has been looked at.
+      [ -f "$tmp/late" ] && [ -n "\$text" ] && { rm -f "$tmp/late"; printf ' hi' >>"$tmp/inbox-text"; }
     else { [ -f "$tmp/busy" ] && echo "esc to interrupt"; echo "status @\${PANE_NAME:-lane}"; true; }; fi ;;
   display) [ -f "$tmp/zoom" ] && echo 1 || echo 0 ;;
   resize-pane) if [ -f "$tmp/zoom" ]; then rm -f "$tmp/zoom"; else : >"$tmp/zoom"; fi ;;
@@ -198,6 +200,9 @@ ready; touch "$tmp/owner" "$tmp/interrupt"; lead
 [ $rc -eq 3 ] && ! grep -qE -- 'Enter| -N ' "$tmp/keys" && [ "$(cat "$tmp/inbox-text")" = /compacthi ] \
   || fail "a line with the owner's letters in it is left alone: $rc $(cat "$tmp/out") left: $(cat "$tmp/inbox-text")"
 rm -f "$tmp/owner" "$tmp/interrupt"
+ready; touch "$tmp/late"; lead
+[ $rc -eq 3 ] && ! grep -qE -- 'Enter| -N ' "$tmp/keys" && [ "$(cat "$tmp/inbox-text")" = '/compact hi' ] \
+  || fail "words typed after the first look are not sent with /compact: $rc $(cat "$tmp/out") left: $(cat "$tmp/inbox-text")"
 ready; touch "$tmp/blind"; lead
 [ $rc -eq 3 ] && ! grep -qE -- 'Enter| -N ' "$tmp/keys" && [ "$(cat "$tmp/inbox-text")" = /compact ] || fail "a line it can't read is not touched again: $rc $(cat "$tmp/out")"
 # The next run finds that /compact and sends it without typing another.
