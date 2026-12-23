@@ -125,7 +125,11 @@ const HEAD_FREE = new Set(['idle', 'typing', 'walk', 'sit', 'tablesit']);
 // at the top and at the blow (negative brings the hands in).
 const BAT_SWING = [-2.7, -1.75, -0.12, 0.2, -0.1];
 const ROLL_SWING_S = 1.2;          // seconds the eye-roll's side swing takes
-const HEAD_LOOK = 0.7;      // radians the head turns, either way, toward a lookAt target
+// The head toward a lookAt target: radians it turns either way and tips up at most, the angle past
+// which a target counts as right behind, and how fast it follows and eases in and out, per second.
+const HEAD_LOOK = { yaw: 0.7, up: 0.25, behind: 2.6, follow: 7, ease: 9 };
+// Poses that need the head where they put it: asleep, or something held to the face.
+const HEAD_BUSY = new Set(['lie', 'nap', 'desknap', 'sprawl', 'hide', 'flinch', 'facepalm', 'facepalmsit', 'despair', 'sip', 'cupsip', 'eat', 'browse', 'whisper', 'dilemma']);
 // Squeezing past someone (setPass), at its tightest: radians the shoulders turn, the body leans
 // sideways and forward or back, and the head turns on top of the shoulders; the share of the sideways
 // lean the head keeps out of; where the near arm goes; and how fast it all follows, per second, and
@@ -601,6 +605,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let eyesShut = false;   // the eyes were closed last face update
   let rollT = 0;          // seconds into the current eye-roll
   let faceX = 0, faceY = 0, faceZ = 0;   // how far a reaction has moved the head
+  let lookX = 0, lookY = 0, lookW = 0, lookV = 0;   // where a lookAt target has the head, how much of it shows, and how fast that grows
   let emoteKind = null;
   let emoteT = 0;
   let tint = 0;
@@ -663,6 +668,30 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       o.quaternion.slerpQuaternions(snap[i].q, tmpQ, e);
       o.position.lerpVectors(snap[i].p, o.position.clone(), e);
     });
+  }
+
+  // Following a target turns the head part of the way, on top of a clip or a procedural pose alike;
+  // the eyes do the rest (updateFace).
+  function lookPose(dt) {
+    const on = faceLook && !HEAD_BUSY.has(anim) && !ALWAYS_CLIP.test(anim) && !OWN_GAZE.has(faceName());
+    if (on) {
+      const tg = faceLook.target;
+      _lookHead.copy(tg.isVector3 ? tg : tg.getWorldPosition(_lookHead));
+      headGroup.parent.worldToLocal(_lookHead).sub(headGroup.position);
+      const yaw = Math.atan2(_lookHead.x, _lookHead.z), up = Math.atan2(_lookHead.y, Math.hypot(_lookHead.x, _lookHead.z));
+      // Something right behind them keeps the side they already turned to.
+      const side = Math.abs(yaw) > HEAD_LOOK.behind && lookW > 0.05 ? Math.sign(lookY) || 1 : Math.sign(yaw);
+      const y = side * Math.min(HEAD_LOOK.yaw, Math.abs(yaw)), x = -Math.max(0, Math.min(HEAD_LOOK.up, up));
+      const k = lookW < 0.02 ? 1 : 1 - Math.exp(-dt * HEAD_LOOK.follow);
+      lookY += (y - lookY) * k; lookX += (x - lookX) * k;
+    }
+    // A critically damped spring, so a turn starts as softly as it ends.
+    const to = on ? 1 : 0, off = lookW - to, push = (lookV + HEAD_LOOK.ease * off) * dt, fade = Math.exp(-HEAD_LOOK.ease * dt);
+    lookW = to + (off + push) * fade;
+    lookV = (lookV - HEAD_LOOK.ease * push) * fade;
+    if (!on && lookW < 0.005) { lookW = 0; lookV = 0; return; }
+    headGroup.rotation.y += (lookY - headGroup.rotation.y) * lookW;
+    headGroup.rotation.x += lookX * lookW;
   }
 
   // A reaction moves the head too, on top of a clip or a procedural pose alike.
@@ -1336,13 +1365,6 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     }
     if (mood === 'coasting' && !seated && anim === 'idle') { tgt.headX += 0.25; tgt.lean += 0.12; }
     if (tired && !seated && anim === 'idle') { tgt.headX += 0.3; tgt.lean += 0.15; tgt.bodyY -= 0.015; }
-    // Following a target turns the head part of the way; the eyes do the rest (updateFace).
-    if (faceLook) {
-      const tg = faceLook.target;
-      _lookHead.copy(tg.isVector3 ? tg : tg.getWorldPosition(_lookHead));
-      root.worldToLocal(_lookHead);
-      tgt.headY += Math.max(-HEAD_LOOK, Math.min(HEAD_LOOK, Math.atan2(_lookHead.x, _lookHead.z)));
-    }
     const k = 1 - Math.exp(-dt * 16);
     for (const key in cur) cur[key] += (tgt[key] - cur[key]) * k;
 
@@ -1365,6 +1387,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       arms[0].shoulder.rotation.set(cur.armLX, 0, cur.armLZ);
       arms[1].shoulder.rotation.set(cur.armRX, 0, cur.armRZ);
     }
+    lookPose(dt);
     facePose(k, dt);
     passPose(dt);
     blendIn(dt);
