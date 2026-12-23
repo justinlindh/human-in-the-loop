@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // What the interface says and sends, compared between two commits: docs/toolkit/panel-compare.md.
-import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { createWorktree } from './worktree.mjs';
 
 const USAGE = 'usage: node scripts/tools/panel-compare.mjs [--head <ref>] [--base <ref>] [--only panels|retire]';
 const PARTS = { panels: ['all'], retire: ['mock', 'balanced-11', 'balanced-5', 'balanced-3'] };
@@ -56,10 +57,15 @@ function compare(a, b, tally) {
     if (key === '_missing') continue;
     const x = a.get(key), y = b.get(key);
     tally.cases++;
-    for (const [side, v] of [['base', x], ['head', y]]) if (JSON.stringify(v ?? null).includes('"THREW ')) tally.threw[side]++;
+    const kind = key.startsWith('retire ') || key.startsWith('score ') || key.startsWith('auto ') ? `${key.split(' ')[0]}.` : '';
+    // A call that throws on both sides reads as the same, so it is counted and named by itself.
+    for (const [side, v] of [['base', x], ['head', y]]) {
+      const threw = Object.entries(v ?? {}).filter(([, value]) => JSON.stringify(value ?? null).includes('"THREW '));
+      if (threw.length) tally.threw[side]++;
+      for (const [part] of threw) tally.threwAt.add(`${side}: ${kind}${part}`);
+    }
     if (JSON.stringify(x) === JSON.stringify(y)) continue;
     tally.differ++;
-    const kind = key.startsWith('retire ') || key.startsWith('score ') || key.startsWith('auto ') ? `${key.split(' ')[0]}.` : '';
     for (const part of new Set([...Object.keys(x ?? {}), ...Object.keys(y ?? {})])) {
       if (JSON.stringify(x?.[part]) === JSON.stringify(y?.[part])) continue;
       const id = `${kind}${part}`;
@@ -79,47 +85,43 @@ async function main() {
   const tmp = join(homedir(), '.cache', 'hitl-ci', 'tmp');
   mkdirSync(tmp, { recursive: true });
   const work = mkdtempSync(join(tmp, 'panel-compare-'));
-  const sides = { base: join(work, 'base'), head: join(work, 'head') };
-  const running = new Set();
-  const clear = () => {
-    for (const child of running) try { process.kill(-child.pid, 'SIGTERM'); } catch { /* gone */ }
-    for (const dir of Object.values(sides)) if (existsSync(dir)) try { git(repo, 'worktree', 'remove', '--force', dir); } catch { /* left for the cleanup */ }
-  };
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { clear(); process.exit(130); });
 
-  const tally = { cases: 0, differ: 0, kinds: new Map(), missing: new Set(), threw: { base: 0, head: 0 } };
+  const tally = { cases: 0, differ: 0, kinds: new Map(), missing: new Set(), threw: { base: 0, head: 0 }, threwAt: new Set() };
+  const trees = {};
+  const probeFile = (name) => `src/ui/zz-panel-compare-${name}.dom.test.js`;
+  const overlay = Object.fromEntries(Object.keys(PARTS).map((name) => [probeFile(name), join(o.probes, `${name}.probe.js`)]));
+  // The trees, and whatever runs in them, go on every way out (scripts/tools/worktree.mjs).
+  const checkout = dirname(resolve(repo, git(repo, 'rev-parse', '--git-common-dir')));
+  const modules = existsSync(join(checkout, 'node_modules')) ? checkout : repo;
   try {
-    const modules = join(dirname(resolve(repo, git(repo, 'rev-parse', '--git-common-dir'))), 'node_modules');
-    for (const [side, dir] of Object.entries(sides)) {
-      git(repo, 'worktree', 'add', '-q', '--detach', dir, side === 'base' ? base : head);
-      if (!existsSync(join(dir, 'node_modules'))) symlinkSync(existsSync(modules) ? modules : join(repo, 'node_modules'), join(dir, 'node_modules'));
+    for (const [side, rev] of [['base', base], ['head', head]]) {
+      trees[side] = await createWorktree({ repo, rev, label: 'panel-compare', modules, overlay });
     }
-    const probe = (side, name, part, out) => new Promise((done) => {
-      const file = `src/ui/zz-panel-compare-${name}.dom.test.js`;
-      copyFileSync(join(o.probes, `${name}.probe.js`), join(sides[side], file));
-      const child = spawn('nice', ['-n', '10', 'npx', '--no-install', 'vitest', 'run', file], {
-        cwd: sides[side], detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+    const probe = async (side, name, part, out) => {
+      const { child, done } = trees[side].spawn('nice', ['-n', '10', 'npx', '--no-install', 'vitest', 'run', probeFile(name)], {
+        stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, PROBE_OUT: out, PART: part, NODE_OPTIONS: '--max-old-space-size=8192' },
       });
-      running.add(child);
       let log = '';
       for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { log = (log + d).slice(-4000); });
       const limit = setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } }, 1800e3);
-      child.on('close', (code) => { clearTimeout(limit); running.delete(child); done({ code, log }); });
-    });
+      const code = await done;
+      clearTimeout(limit);
+      return { code, log };
+    };
     for (const [name, parts] of Object.entries(PARTS)) {
       if (o.only && o.only !== name) continue;
       for (const part of parts) {
         const ext = name === 'panels' ? 'json' : 'jsonl';
-        const out = Object.fromEntries(Object.keys(sides).map((s) => [s, join(work, `${name}-${part}-${s}.${ext}`)]));
-        const results = await Promise.all(Object.keys(sides).map(async (s) => [s, await probe(s, name, part, out[s])]));
+        const out = Object.fromEntries(Object.keys(trees).map((s) => [s, join(work, `${name}-${part}-${s}.${ext}`)]));
+        const results = await Promise.all(Object.keys(trees).map(async (s) => [s, await probe(s, name, part, out[s])]));
         for (const [side, r] of results) if (r.code !== 0 || !existsSync(out[side])) throw new Error(`the ${name} ${part} run failed on the ${side} commit:\n${r.log}`);
         compare(await read(out.base), await read(out.head), tally);
         console.error(`panel-compare: ${name} ${part} done`);
       }
     }
   } finally {
-    clear();
+    for (const tree of Object.values(trees)) tree.disposeSync();
   }
 
   console.log(`base ${base.slice(0, 9)}  head ${head.slice(0, 9)}`);
@@ -129,12 +131,16 @@ async function main() {
   const groups = [...tally.kinds];
   for (const [id, g] of groups.slice(0, SHOWN)) console.log(`${id} x${g.n}, first in "${g.key}"\n   - ${g.cut[0]}\n   + ${g.cut[1]}`);
   if (groups.length > SHOWN) console.log(`and ${groups.length - SHOWN} more kinds of difference`);
+  const threw = [...tally.threwAt].sort();
+  for (const at of threw.slice(0, SHOWN)) console.log(`a call threw, so this was not compared: ${at}`);
+  if (threw.length > SHOWN) console.log(`and ${threw.length - SHOWN} more parts that threw`);
   console.log(`${tally.cases} cases, ${tally.differ} differ; cases with a call that threw: base ${tally.threw.base}, head ${tally.threw.head}`);
   console.log(`dumps in ${work}`);
   if (!tally.cases) die('nothing was compared');
-  return tally.differ || tally.missing.size ? 1 : 0;
+  return tally.differ || tally.missing.size || threw.length ? 1 : 0;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  main().then((code) => { process.exitCode = code; }, (e) => die(e.message));
+  // A git command stopped by the same signal as this process is an interruption, not a failed run.
+  main().then((code) => { process.exitCode = code; }, (e) => (e.signal ? process.exit(130) : die(e.message)));
 }

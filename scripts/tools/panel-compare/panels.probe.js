@@ -53,7 +53,7 @@ it('dumps what the interface shows', () => {
     o.retire = attempt(() => retireOptions(s));
     o.ipoRows = attempt(() => ipoRows(s));
     o.projected = attempt(() => projectedScore(s));
-    attempt(() => openRetire(ctx));
+    o.retireModal = attempt(() => { openRetire(ctx); return null; });
     o.advice = attempt(() => adviceFor(s));
     o.goals = attempt(() => V.GOALS.map((g) => [g.id, goalProgress(s, g), V.goalReward(g)]));
     o.move = attempt(() => moveAvailable(s)?.id);

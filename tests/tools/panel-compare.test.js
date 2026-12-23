@@ -57,6 +57,19 @@ describe('panel-compare', () => {
     expect(r.stdout).toContain('+ "Recruit"');
   }, 120000);
 
+  it('names a call that throws on both commits, and exits 1', () => {
+    const base = commit('Hire');
+    writeFileSync(join(probes, 'panels.probe.js'), `import { writeFileSync } from 'node:fs';
+import { it } from 'vitest';
+it('dumps', () => writeFileSync(process.env.PROBE_OUT, JSON.stringify({ week1: { retireModal: 'THREW openRetire is not a function', same: 1 } })));
+`);
+    const r = run('--base', base, '--head', base, '--only', 'panels');
+    expect(r.status, r.stderr + r.stdout).toBe(1);
+    expect(r.stdout).toContain('a call threw, so this was not compared: base: retireModal');
+    expect(r.stdout).toContain('head: retireModal');
+    expect(r.stdout).toContain('0 differ');
+  }, 120000);
+
   it('exits 2 on a commit that does not exist, a bad argument, and a run that fails', () => {
     const base = commit('Hire');
     expect(run('--base', 'nowhere').status).toBe(2);
