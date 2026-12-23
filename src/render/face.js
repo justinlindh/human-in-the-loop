@@ -75,6 +75,8 @@ export const EXPRESSIONS = {
   burnout: { dull: 1, lidHalf: 0.45, lookDown: 0.4, frown: 0.55, browSad: 0.35 },
   flat: { lidHalf: 0.6, browSkew: 0.15 },
   delighted: { grin: 1, happyEyes: 0.85, browUp: 0.6 },
+  // The same grin with the eyes open, for a camera close enough to look into them.
+  beaming: { grin: 1, browUp: 0.7 },
   shocked: { open: 1, wide: 1, browUp: 1 },
   panicked: { open: 0.45, wobble: 0.9, wide: 0.8, browSad: 1 },
   gritted: { grit: 1, browAngry: 1.3, lidHalf: 0.45 },

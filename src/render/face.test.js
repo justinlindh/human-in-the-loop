@@ -10,6 +10,7 @@ const ok = m('ok');
 // What each expression has to show, measured on the face geometry (metres, head space).
 const RULES = {
   delighted: (x) => x.mouthCorner >= 0.02 && x.mouthOpen >= 0.025 && x.lidGap <= 0.035 && x.browLift >= 0.006,
+  beaming: (x) => x.mouthCorner >= 0.02 && x.mouthOpen >= 0.025 && x.lidGap >= ok.lidGap * 0.95 && x.browLift >= 0.006,
   shocked: (x) => x.mouthOpen >= 0.03 && x.lidGap >= ok.lidGap * 1.1 && x.browLift >= 0.012,
   flat: (x) => Math.abs(x.mouthCorner) <= 0.003 && x.lidGap <= ok.lidGap * 0.85,
   coasting: (x) => Math.abs(x.mouthCorner) <= 0.003 && x.lidGap <= ok.lidGap * 0.85,

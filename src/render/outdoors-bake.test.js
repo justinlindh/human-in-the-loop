@@ -78,6 +78,29 @@ describe('the scenery soup', () => {
     }
   });
 
+  it('carries the ground on past the edges of its board, corners included, in the same colours', () => {
+    const s = new Soup(3), by = 5;
+    s.rect(-5, 5, -5, 1, 0, 'leaf', KIND.grass);
+    s.rect(-5, 5, 1, 5, 0, 'leaf_dark');
+    s.rect(-5, 5, -5, 5, -3, 'leaf_dark');  // under the board: not ground anybody sees
+    s.box(0, 0, 0, 2, 1, 1, 'leaf');        // well inside: reaches no edge
+    const more = s.apron({ x0: -5, x1: 5, z0: -5, z1: 5 }, by, -1), all = triangles(more);
+    let area = 0;
+    for (const t of all) {
+      expect(windsOutward(t)).toBe(true);
+      const [a, b, c] = t.p, mid = [0, 2].map((i) => (a[i] + b[i] + c[i]) / 3);
+      expect(t.p.every((p) => p[1] === 0)).toBe(true);
+      expect(Math.max(Math.abs(mid[0]), Math.abs(mid[1]))).toBeGreaterThan(5);
+      area += Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) / 2;
+    }
+    expect(area).toBeCloseTo((10 + 2 * by) ** 2 - 10 ** 2, 3);
+    // Out along x, each strip keeps its own colour.
+    for (const [z, color] of [[-2, 'leaf'], [3, 'leaf_dark']]) {
+      const i = all.findIndex((t) => t.p.every((p) => p[0] >= 5 && Math.abs(p[2]) <= 5) && t.p.some((p) => (p[2] - 1) * (z - 1) > 0));
+      expect(Array.from(more.col.subarray(i * 12, i * 12 + 3))).toEqual([...rgb(color)]);
+    }
+  });
+
   it('keeps what it holds when it grows', () => {
     const s = new Soup(3);
     for (let i = 0; i < 5; i++) s.rect(i, i + 1, 0, 1, i, 'leaf', KIND.grass);
