@@ -48,7 +48,7 @@ registerAction('timeOff', (ctx, { staffId }) => {
   const p = state.staff.find((x) => x.id === staffId);
   if (!p) return { ok: false, reason: 'No such staff member' };
   if (p.mood === 'away') return { ok: false, reason: 'They are away' };
-  if (goAway(state, p, { weeks: B.timeOffWeeks, label: TIME_OFF, backToProject: true })) sayTimeOff(ctx, p);
+  if (goAway(state, p, { weeks: B.timeOffWeeks, label: TIME_OFF })) sayTimeOff(ctx, p);
   else ctx.emit({ type: 'toast', text: `${p.name} is taking two weeks off, right after the workshop.`, tone: 'good', topic: 'timeoff', subjectId: p.id, short: 'Workshop first, then away' });
   return { ok: true };
 });
@@ -103,7 +103,7 @@ export function vacationSystem(ctx) {
     leaving++;
     delete postponedCount[p.id];
     due[p.id] = state.week + 52 + ((spread(p) * 13) % 9) - 4;
-    goAway(state, p, { weeks: B.vacationWeeks, label: 'Vacation', backToProject: true });
+    goAway(state, p, { weeks: B.vacationWeeks, label: 'Vacation' });
     p.stamina = Math.min(100, p.stamina + B.vacationStamina);
     emitChat(ctx, { person: p, text: pick(rng, isPeriod(state) ? PERIOD_VACATIONS : VACATION_POSTS) });
   }
