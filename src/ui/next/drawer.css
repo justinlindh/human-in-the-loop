@@ -103,9 +103,9 @@
 }
 
 /* Danger stays in sight while the drawer or sheet hides what says it. */
-.hitl .nx .nx-redline { display: none; position: absolute; left: 6px; right: 6px; top: calc(var(--nx-keys, 11em) + 2px); height: 30px; align-items: center; justify-content: center; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--danger); color: var(--on-dark); font-weight: 700; font-size: var(--text-note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hitl .nx .nx-redline { display: none; position: absolute; left: 6px; right: 6px; top: calc(var(--nx-keys, 11em) + 2px); height: 44px; align-items: center; justify-content: center; text-align: center; line-height: 1.2; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--danger); color: var(--on-dark); font-weight: 700; font-size: var(--text-note); overflow: hidden; }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .panel-wrap,
-.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .modal-back.generic { --nx-red: 34px; }
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .modal-back.generic { --nx-red: 48px; }
 @media (max-width: 480px) {
   /* Under the speed keys, so the game can still be paused. */
   .hitl.nxt > .panel-wrap, .hitl.nxt > .modal-back.generic { top: calc(var(--nx-keys, 11em) + 6px + var(--nx-red, 0px)); }
