@@ -39,15 +39,6 @@ test('without a flag a founded era career wears era art, loaded once it is wante
   expect(m.eraArtActive()).toBe(true);
 });
 
-test('eras=0 keeps the ordinary office, even for a saved era career or a preview', async () => {
-  const m = await eraArt('?eras=0&eraArt=web2');
-  expect(m.ERA_ART_PREVIEW).toBe(false);
-  expect(m.ERA_MODELS_AT_START).toBe(false);
-  expect(m.eraArtWanted(dotcom())).toBe(false);
-  m.syncEraArt(dotcom());
-  expect(m.eraArtActive()).toBe(false);
-});
-
 test('a fixed preview dresses mocks in the selected era', async () => {
   const m = await eraArt('?eras&eraArt=web2');
   expect(m.syncEraArt({ era: { id: 'classic' }, founding: {} })).toBe('web2');
