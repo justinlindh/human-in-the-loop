@@ -1,0 +1,6 @@
+/* The short list of who can do a job: face, name and what they are doing, and the button. */
+.hitl .pk-list { display: flex; flex-direction: column; gap: 0.5em; }
+.hitl .pk-row { display: flex; align-items: center; gap: 0.6em; }
+.hitl .pk-row .pk-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hitl .pk-row .btn { flex: none; min-height: 40px; }
+.hitl .pk-row .pk-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4em; }

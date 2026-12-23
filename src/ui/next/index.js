@@ -9,7 +9,9 @@ import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, LEAVE_WEEKS } from './model.js';
+import { needRows, numberOn, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward } from './model.js';
+import { goNeed } from '../needs.js';
+import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
 import { createChatChrome } from './chatChrome.js';
 import { chatApp } from '../../data/early-eras.js';
@@ -32,9 +34,6 @@ const MENUS = [
   { id: 'reports', name: 'Company', pic: 'menu-company' },
   { id: 'models', name: 'AI', pic: 'menu-ai' },
 ];
-// Which menu a row of "things need you" is counted on.
-const menuOf = (row) => ({ ops: 'build', build: 'build', staff: 'staff', office: 'office', models: 'models' }[row.go?.[0]] ?? 'reports');
-
 // The menus reached through the last button at the top right.
 const MORE = ['policies', 'ops', 'automation'];
 // Rows of the needs list before "and N more".
@@ -97,8 +96,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     stopped);
 
   // ---- things that need you
-  // What the player left, and the week each comes back.
-  const later = new Map();
+  // What the player left, kept with the company.
+  const left = ui.leftNeeds;
   let allRows = false;
   let unfolded = false;
   // Menus with no button of their own on the bar, and the settings.
@@ -111,12 +110,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let needsSig = '';
 
   // ---- menus
-  const badges = {};
   const items = {};
-  const menu = h('nav.nx-frame.nx-menu', { 'data-occludes': '' }, ...MENUS.map((m) => {
-    badges[m.id] = h('span.nx-badge', { hidden: true });
-    return (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => open(m.id) }, img(m.pic, 64), h('span', { text: m.name }), badges[m.id]));
-  }));
+  const menu = h('nav.nx-frame.nx-menu', { 'data-occludes': '' }, ...MENUS.map((m) =>
+    (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => open(m.id) }, img(m.pic, 64), h('span', { text: m.name })))));
 
   // ---- chat
   const lines = [];
@@ -128,6 +124,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.nx-redline', { hidden: true });
   root.append(top, time, needs, menu, yak, redline);
+  const numbers = createNumbers({
+    targets: { ...items, cash: top.querySelector('.nx-money'), chat: yak },
+    panel: () => layer.querySelector(':scope > .panel-wrap > .panel'),
+    current: () => ui.currentMenu?.() ?? null,
+    go: (target) => go(target),
+  });
 
   // ---- the drawer
   // A box stands over a panel in the same place, so it closes first.
@@ -157,7 +159,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const chatClosed = () => (phoneLayout() ? !chatPanel.maximized : chatPanel.el.classList.contains('collapsed'));
   function showPrompt(id) { showChat(); chatFor = true; chatPanel.revealPrompt(id); }
 
-  function go(target) { if (target?.[0] === 'yak') showPrompt(target[1]); else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); } else if (target) open(target[0], target[1]); }
+  // Anything that opens over the screen closes a box standing there first.
+  const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; } };
+  function go(target) {
+    if (target?.[0] === 'yak') showPrompt(target[1]);
+    else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); }
+    else goNeed(opener, target);
+  }
 
   function needRow(s, r) {
     const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
@@ -166,7 +174,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         h('div.nx-acts', null,
           h('button.nx-btn.nx-turn', { type: 'button', text: r.verb, onclick: () => go(r.go) }),
           r.quick ? h('button.nx-btn', { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null,
-          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { for (const k of r.leave) later.set(k, s.week + LEAVE_WEEKS); needsSig = ''; } }) : null)));
+          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(s, r.leave); needsSig = ''; slowAt = -Infinity; } }) : null)));
   }
 
   function renderNeeds(s, rows, folded) {
@@ -196,7 +204,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       return office.set(previewView ? previewView.who.filter(inside).map((id, i) => ({ id, ring: true, text: i < WORDS ? own(id) : '' })) : []);
     }
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
-    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !(later.get(`idle:${p.id}`) > s.week)).slice(0, 1);
+    const isLeft = left.for(s);
+    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
     office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) })));
   }
 
@@ -287,26 +296,19 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         calendar.replaceChildren(h('span.nx-now', { text: 'Now' }), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` })));
       }
 
-      const rows = needRows(s, ui.extraNeeds?.(s) ?? [], later);
+      const rows = needRows(s, ui.extraNeeds?.(s) ?? [], left.for(s));
       const danger = rows.find((r) => r.tone === 'danger');
       redline.hidden = !danger;
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
-      const nsig = `${folded}|${rows.map((r) => r.key + r.title).join(',')}`;
+      const nsig = `${folded}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
       if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded); officeSig = ''; }
 
-      // The counts on the menu add up to the list, and a count with danger in it is red.
-      for (const m of MENUS) {
-        const mine = rows.filter((r) => menuOf(r) === m.id);
-        const b = badges[m.id];
-        b.hidden = !mine.length;
-        setText(b, mine.length);
-        toggleClass(b, 'nx-danger', mine.some((r) => r.tone === 'danger'));
-        const absent = m.id === 'models' && !!s.unlocks && s.unlocks.models == null;
-        if (items[m.id].hidden !== absent) items[m.id].hidden = absent;
-      }
+      numbers.update(rows);
+      const absent = !!s.unlocks && s.unlocks.models == null;
+      if (items.models.hidden !== absent) items.models.hidden = absent;
     }
-    const osig = [running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), [...later].join(), s.week].join('|');
+    const osig = [running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(), s.week].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
@@ -330,7 +332,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     if (s === chatState) return;
     chatState = s;
     lines.length = 0;
-    later.clear();
     chatList.replaceChildren();
     yak.classList.add('nx-quiet');
     for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);

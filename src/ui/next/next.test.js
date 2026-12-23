@@ -116,10 +116,9 @@ describe('the needs list', () => {
     expect(needRows(s(1, [])).map((r) => r.key)).toContain('prompt:p1');
     expect(needRows(s(1, [])).map((r) => r.key)).not.toContain('prompt:p2');
   });
-  it('leaves the people left for a while, not idle people for good', () => {
-    const left = new Map([['idle:a', 9]]);
-    expect(needRows(s(1, ['a']), [], left).some((r) => r.leave.includes('idle:a'))).toBe(false);
+  it('leaves out the person who was left, and keeps the others', () => {
+    const left = (key) => key === 'idle:a';
+    expect(needRows(s(1, ['a']), [], left).some((r) => r.key === 'idle')).toBe(false);
     expect(needRows(s(1, ['a', 'b']), [], left).find((r) => r.key === 'idle').leave).toEqual(['idle:b']);
-    expect(needRows(s(9, ['a']), [], left).some((r) => r.key === 'idle')).toBe(true);
   });
 });
