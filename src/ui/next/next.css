@@ -153,9 +153,10 @@
 /* A company-changing question: along the bottom, its choices side by side with the same rows. */
 .hitl .nx .nx-card.nx-band { left: 0; right: 0; margin-inline: auto; width: min(1480px, calc(100% - 32px)); }
 .hitl .nx .nx-band .nx-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: stretch; }
-.hitl .nx .nx-band .nx-choice { flex-wrap: wrap; align-content: flex-start; row-gap: var(--space-2); }
-.hitl .nx .nx-rows { flex: 1 0 100%; display: flex; flex-direction: column; margin-top: auto; }
-.hitl .nx .nx-line2 { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); min-height: calc(var(--text-number-m) * 1.4); padding-block: 1px; border-top: 1px solid var(--row-edge); font-size: var(--text-label); }
+/* Each choice borrows the list's rows for its words and its figures, so both start level across the band. */
+.hitl .nx .nx-band .nx-choice { display: grid; grid-row: span 2; grid-template-rows: subgrid; grid-template-columns: auto 1fr; align-items: start; row-gap: var(--space-2); }
+.hitl .nx .nx-rows { grid-column: 1 / -1; display: flex; flex-direction: column; }
+.hitl .nx .nx-line2 { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: calc(var(--text-number-m) * 1.75); padding-block: 1px; border-top: 1px solid var(--row-edge); font-size: var(--text-label); }
 .hitl .nx .nx-line2 .nx-fig { font-size: var(--text-number-m); }
 .hitl .nx .nx-line2 .nx-bad { color: var(--danger-ink); }
 .hitl .nx .nx-none { color: var(--ink-soft); }

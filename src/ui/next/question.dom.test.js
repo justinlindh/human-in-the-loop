@@ -41,4 +41,22 @@ describe('the question card', () => {
     card.onKey({ key: 'Enter' });
     expect(taken).toEqual([0, 1]);
   });
+
+  it('tries the focused choice on Enter, and never takes the one picked before it', () => {
+    const s = createGame({ seed: 11 });
+    const taken = [];
+    const card = createQuestion({ root: document.body, choose: (i) => taken.push(i), onPreview: () => {} });
+    const d = { eventId: 'none', size: 'company', title: 'Sell up?', text: 'Somebody is buying.', choices: [{ label: 'Sell', agree: true }, { label: 'Stay', agree: false }] };
+    s.pendingDecision = d;
+    card.update(s, d);
+    const rows = [...document.querySelectorAll('.nx-choice')];
+    card.onKey({ key: '1' });
+    rows[1].focus();
+    expect(card.onKey({ key: 'Enter', target: rows[1] })).toBe(true);
+    expect(taken).toEqual([]);
+    expect(document.querySelector('.nx-agree').textContent).toBe('Agree to 2');
+    expect(rows[1].getAttribute('aria-pressed')).toBe('true');
+    card.onKey({ key: 'Enter', target: document.body });
+    expect(taken).toEqual([1]);
+  });
 });

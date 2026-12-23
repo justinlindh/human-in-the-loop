@@ -169,7 +169,11 @@ export function createQuestion({ root, choose, onPreview }) {
       if (!shown || !big) return false;
       const n = Number(e.key);
       if (n >= 1 && n <= shown.choices.length) { if (el.classList.contains('nx-looking')) setLooking(false); pick(n - 1); return true; }
-      if (e.key !== 'Enter' || picked < 0 || el.classList.contains('nx-looking') || e.target?.closest?.('.nx-look, .nx-agree')) return false;
+      if (e.key !== 'Enter' || el.classList.contains('nx-looking') || e.target?.closest?.('.nx-look, .nx-agree')) return false;
+      // Enter on a focused choice tries that one, whatever was picked before.
+      const at = buttons.indexOf(e.target?.closest?.('.nx-choice'));
+      if (at >= 0) { pick(at); return true; }
+      if (picked < 0) return false;
       choose(picked);
       return true;
     },
