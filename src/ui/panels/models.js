@@ -21,7 +21,7 @@ export function modelsPanel(ctx) {
 
       const warns = due.length ? h('div.card.migwarn', null,
         h('b', null, icon('migrate'), ' Migrations due'),
-        h('span.small', { text: 'The vendor is retiring the model version these run on. Miss the deadline and product health drops every week.' }),
+        h('span.small', { text: 'The vendor is retiring the model version these run on. Miss the deadline and they break more every week.' }),
         ...due.map((p) => {
           const late = p.migrationDueWeek <= s.week;
           return h('div.row', null,

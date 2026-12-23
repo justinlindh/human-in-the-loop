@@ -1,6 +1,10 @@
 /* Yak's level button stays in the header at every size, collapsed or big, so Off is never a trap. */
 .hitl .chat.collapsed .ysizes .ysz.ylevel, .hitl .chat.max .chat-head .ysz.ylevel { display: inline-grid; }
-.hitl .chat-head .ysz.ylevel { margin-right: 0.3em; }
+.hitl .chat-head .ysz.ylevel { margin-right: 0.3em; position: relative; }
+/* It is a switch, so it carries a small wire under the speaker, as the top bar's sound button does. */
+.hitl .ylevel .ic { transform: translateY(-3px); }
+.hitl .ylevel .wire { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); width: 1.7em; height: 0.55em; }
+.hitl .ylevel .wire .knob { border-width: 1px; box-shadow: none; }
 .hitl .chat-head .ysz.ylevel[data-level="important"] { background: rgba(255,255,255,0.18); }
 .hitl .chat-head .ysz.ylevel[data-level="off"] { background: var(--ink); border-color: rgba(255,255,255,0.6); opacity: 0.85; }
 /* Touch-sized header buttons do not all fit the small open Yak; the level button stays on the

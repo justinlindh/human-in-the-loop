@@ -316,6 +316,22 @@ export const ITEMS = [
     ],
   },
   {
+    // A celebration stands people up facing the camera, so faces read in daylight.
+    id: 'site-still-closeup-day', title: 'Landing page: the people you hire', query: 'seed=1&speed=1&time=day', seconds: 6, warmup: 3, still: true, record: '3840x2160',
+    setup: `(async () => { await ${PLAY({ weeks: 400, until: 's.office.stage === 0 && s.staff.length >= 5', after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; ${CLEAN}; ${NO_SAY}; ${NO_LABELS}; })()`,
+    actions: [...CLEAR_EARLY, { at: 1, js: `window.__HITL.emit([{ type: 'celebrate', cause: 'Launched' }])` }],
+    camera: [{ at: 0, target: DENSE_AT(), zoom: 3.6 }], screenshots: [3],
+    out: [{ path: 'img/closeup.webp', size: '1600x900', from: 3, crop: { x: 100 / 3840, y: 990 / 2160, w: 2080 / 3840, h: 1170 / 2160 } }],
+  },
+  {
+    // Moving out of the garage: the game's own camera films it, so there is no camera path here.
+    id: 'site-loop-move', title: 'Landing page loop: the office move', query: 'seed=1&speed=1&time=day', seconds: 14, warmup: 3, audio: true,
+    setup: `(async () => { await ${PLAY({ weeks: 400, until: "s.office.stage === 0 && s.staff.length >= 5 && ((c) => { c.cash = 1e9; return sim.dispatch(c, { type: 'upgradeOffice' }).ok; })(structuredClone(s))", after: `${IN_OFFICE}${DROP_UNSTAFFED} s.cash = Math.max(s.cash, 1e6);` })}; ${CLEAN}; ${NO_SAY}; })()`,
+    actions: [...CLEAR_EARLY, { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'upgradeOffice' }); if (r && r.ok === false) console.error('capture: move refused: ' + r.reason); })()` }, ...CAMLOG(14)],
+    screenshots: [3, 4.5, 6, 8],
+    out: [{ path: 'moments/move.mp4', size: '1280x720', from: 0.5, seconds: 8.5, loop: 'none' }],
+  },
+  {
     // The dancers at music night face the camera, so their faces read.
     id: 'site-still-closeup', title: 'Landing page: four faces at music night', query: 'seed=1&speed=1', seconds: 24, warmup: 0.5, still: true,
     setup: `(async () => { await ${PLAY({ weeks: 176, after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} sim.stageIncentive(s, 'music_night');` })}; await ${PRE_DECISION('music_night_genre', 16)}; ${CLEAN}; ${NO_LABELS}; })()`,
@@ -562,7 +578,7 @@ export const ITEMS = [
     id: 'site-rival-sign', title: 'Landing page: days since they copied us', query: 'seed=1&speed=1', moment: 'rival_jab --stage floor', pre: true, warmup: 6.5, still: true, record: '3840x2160',
     setup: `(async () => { ${CLEAN}; ${NO_LABELS}; })()`,
     actions: [...CLEAR_EARLY, ...CHOOSE_WHEN('rival_jab', 0, 1, 14), ...DISMISS_AT([12, 13], { escape: false }), ...FOLLOW(BOX('sign_rival_copied'), 3.2, 0, 20),
-      { at: 13.5, js: `(() => { const H = window.__HITL, p = window.__hitlRender.props.current().find((x) => x.prop === 'sign_rival_copied'); if (!p) console.error('capture: no sign; props ' + window.__hitlRender.props.current().map((x) => x.prop).join(',') + ' pending ' + H.state.pendingDecision?.eventId + ' stage ' + H.state.office.stage + ' week ' + H.state.week); })()` }],
+      { at: 13.5, js: `(() => { if (!window.__hitlRender.props.current().some((x) => x.prop === 'sign_rival_copied')) console.error('capture: the rival sign is not up'); })()` }],
     screenshots: [14],
     out: [STILL('rival-sign', 14, { x: 0.2917, y: 0.2315, w: 0.4167, h: 0.4167 })],
   },
@@ -870,6 +886,33 @@ export const ITEMS = [
       { at: 16, js: `(() => { const p = window.__HITL.state.staff.find((x) => x.id === window.__winner); if (p?.path !== 'architect') console.error('capture: the career path was never chosen'); })()` },
       ...CAMLOG(20)], screenshots: [3, 5, 7, 9],
     out: [{ path: 'moments/growth.mp4', size: '1280x720', from: 1, seconds: 12, loop: 'none', crop: { x: 0.25, y: 0.2, w: 0.5, h: 0.56 } }],
+    publish: true,
+  },
+
+  // docs/features/moments.md: back from training. The engineer with the most to gain takes a real course;
+  // the wave, the return, the card's numbers and the thrown cap are all the game's own.
+  {
+    id: 'moment-training', title: 'Staged moment: back from training', query: 'seed=1&speed=1', seconds: 46, warmup: 2, audio: true,
+    // Weeks run on until nobody is training, so no earlier return lands in the clip.
+    setup: `(async () => { await ${PLAY({ weeks: 400, until: 's.office.stage === 1 && s.staff.length >= 8', after: `for (let i = 0; i < 6 && s.staff.some((p) => p.training); i++) sim.tick(s);
+      ${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; ${CLEAN}; ${NO_SAY};
+      window.addEventListener('hitl:trainingCard', (e) => (window.__captureMarks ??= []).push({ t: 0, label: 'card ' + e.detail.phase + ' ' + (e.detail.size ?? '') + ' ' + performance.now().toFixed(0) })); })()`,
+    actions: [...CLEAR_EARLY,
+      { at: 0.2, js: `(() => { const H = window.__HITL, s = H.state; s.cash = Math.max(s.cash, 1e6);
+        const sum = (p) => Object.values(p.skills).reduce((a, b) => a + b, 0);
+        const who = s.staff.filter((p) => p.role === 'engineer' && !p.founder && !p.remote && p.mood !== 'away').sort((a, b) => sum(a) - sum(b))[0];
+        if (!who) { console.error('capture: nobody to train'); return; }
+        window.__winner = who.id; })()` },
+      ...FOLLOW(WINNER, 2.6, 0.5, 12),
+      // Following turns the game's moment camera off; the scene's own shot needs it back before the return.
+      { at: 12.5, js: `dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }))` },
+      { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'train', staffId: window.__winner, program: 'course' }); if (r && r.ok === false) console.error('capture: train refused: ' + r.reason); })()` },
+      // A decision that comes while they are away gets its first answer, well before they are back.
+      ...CHOOSE_WHEN(null, 0, 3, 18, 1),
+      // The clip is of the full scene: report the small one, and what turned the full one down.
+      { at: 30, js: `(() => { const a = window.__hitlRender.training?.asked; if (a?.size !== 'full' || !a.spot) console.error('capture: not the full scene: ' + JSON.stringify(a)); })()` },
+      ...CAMLOG(46)], screenshots: [8, 28, 32, 36],
+    out: [{ path: 'moments/training.mp4', size: '1280x720', from: 4, seconds: 31, loop: 'none' }],
     publish: true,
   },
 

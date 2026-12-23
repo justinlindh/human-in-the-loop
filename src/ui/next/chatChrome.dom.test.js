@@ -26,7 +26,7 @@ describe('the corner chat per era', () => {
   it('names the same app in the waiting row', () => {
     for (const id of Object.keys(ERAS)) {
       const row = needRows(state(id)).find((r) => r.key === 'prompt:p');
-      expect(row.title).toBe(`${chatAppName(state(id))} is waiting for your reply`);
+      expect(row.title).toBe(`There's a question for you in ${chatAppName(state(id))}`);
     }
   });
 

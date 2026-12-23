@@ -1,6 +1,6 @@
 // The things being built, always on the new screen: a name, a bead meter that fills, the weeks left, and
 // why one isn't moving.
-import { h, setText, toggleClass } from '../dom.js';
+import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
 import { projectLabel, automatedProject } from '../panels/common.js';
 
@@ -125,7 +125,7 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         setText(more, open_ ? 'Show fewer' : phone ? `+${rest}` : `and ${rest} more`);
         el.replaceChildren(...visible.map((r) => r.el), more);
       }
-      el.hidden = !listed.length;
+      setHidden(el, !listed.length);
     },
   };
 }

@@ -1,14 +1,14 @@
 // Player-facing names for the four stat pairs. Products are rated on Features, Polish, Reliability,
-// and Freshness; people's skills Building, Craft, Rigor, and Ideas drive them. A pair shares an
-// icon and a colour everywhere. The keys are the sim's (freshness is stored as novelty).
+// and New ideas; people's skills Building, Craft, Rigor, and Ideas drive them. A pair shares an
+// icon and a colour everywhere. The keys are the sim's (new ideas are stored as novelty).
 import { h } from './dom.js';
 import { icon } from './icons.js';
 
 export const STATS = [
   { id: 'features', product: 'Features', skill: 'Building', color: '#4f8cff', icon: 'stat.features' },
   { id: 'polish', product: 'Polish', skill: 'Craft', color: '#ff7eb6', icon: 'stat.polish' },
-  { id: 'reliability', product: 'Reliability', skill: 'Rigor', color: '#34c38f', icon: 'stat.reliability' },
-  { id: 'novelty', product: 'Freshness', skill: 'Ideas', color: '#ffb020', icon: 'stat.novelty' },
+  { id: 'reliability', product: 'Reliability', hint: 'how rarely it breaks', skill: 'Rigor', color: '#34c38f', icon: 'stat.reliability' },
+  { id: 'novelty', product: 'New ideas', skill: 'Ideas', color: '#ffb020', icon: 'stat.novelty' },
 ];
 export const STAT = Object.fromEntries(STATS.map((s) => [s.id, s]));
 
@@ -37,7 +37,7 @@ export function strengthChip(p) {
 // A compact labelled skill row: icon, name, bar, number.
 export function skillRow(id, value, { product = false } = {}) {
   const s = STAT[id];
-  return h('div.skrow', { title: product ? s.product : `${s.skill}: drives ${s.product}` },
+  return h('div.skrow', { title: product ? [s.product, s.hint].filter(Boolean).join(', ') : `${s.skill}: drives ${s.product}${s.hint ? `, ${s.hint}` : ''}` },
     h('span.skname', null, icon(s.icon, { size: 13 }), ` ${product ? s.product : s.skill}`),
     h('div.bar', null, h('i', { style: { width: `${Math.max(0, Math.min(100, value))}%`, background: s.color } })),
     h('b.num', { text: String(Math.round(value)) }));

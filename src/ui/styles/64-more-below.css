@@ -1,0 +1,12 @@
+/* The "More below" mark. It takes no height, so showing it never moves what is under it. */
+.hitl .more-below { position: sticky; bottom: 0; z-index: 2; flex: none; align-self: stretch; width: 100%; height: 0; pointer-events: none; }
+.hitl .more-below[hidden] { display: block; visibility: hidden; }
+.hitl .more-below span { position: absolute; bottom: 0.3em; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 0.1em 0.8em; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); font-size: 0.85em; font-weight: 700; }
+.hitl .go-foot > .more-below { position: absolute; bottom: 100%; left: 0; right: 0; }
+/* The pinned buttons reach the card's edge: a fraction of a pixel of what scrolls under them never shows. */
+.hitl .go-foot { box-shadow: 0 2px 0 var(--cream-2); }
+/* The launch card only scrolls as one on the bottom band. */
+.hitl:not(.nxt) .modal.launch .more-below, .hitl:not(.nxt) .announce.era .more-below { display: none; }
+.hitl.nxt .announce.era > .erahead { grid-area: 1 / 1; }
+.hitl.nxt .announce.era > .erabody { grid-area: 1 / 2; }
+.hitl.nxt .announce.era > .more-below { grid-area: 1 / 1 / 2 / -1; align-self: end; }

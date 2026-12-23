@@ -745,7 +745,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     leavers.length = 0;
     for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders, quietTurns]) kept.clear();
     growthCast = []; partyCast = []; partyBanner = false; lastParty = -1e9; companyUntil = 0;
-    outageSeen = false; hub = null; misreadUntil = -Infinity;
+    outageSeen = false; hub = null; misreadUntil = -Infinity; holdWalkers = 0;
     if (growthGlow) growthGlow.visible = false;
     firstSync = true;
   }
@@ -990,6 +990,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
             const r = recs.get(e.staffId);
             if (r && !r.hidden && !r.temp?.standup) celebrate(r, 2.4, true);
           } else {
+            // The end of the run is filmed at somebody's desk: no party calls them away from it.
+            if (state?.gameOver) break;
             const cause = typeof e.cause === 'string' && e.cause ? e.cause : null;
             if (launches.active) heldParty = { cause }; else companyParty(cause);
           }
@@ -1039,15 +1041,37 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // A bark already under way sets the face from its own emotion.
     if (!voices.has(r)) r.char.express(name, { hold: FACE_HOLD.click });
     r.char.lookAt(rig.camera, { hold: FACE_HOLD.click });
-    if (r.temp || r.path.length || r.mode !== 'placed' || !r.goal || Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) > 0.05) return;
-    const camYaw = Math.PI / 4 + (rig.yawStep ?? 0) * Math.PI / 2;
+    turnRound(r, Math.PI / 4 + (rig.yawStep ?? 0) * Math.PI / 2, FACE_HOLD.click);
+  }
+  // The end of the run: they look round at the camera beside their desk, which is there for `close`,
+  // [from, to] in seconds from now (their `face` beat).
+  function faceCamera(id, at, name, hold, close = [0, hold]) {
+    const r = recs.get(id);
+    if (!r) return;
+    // The face they are filmed with, whatever else happens in the week the run ends.
+    const wear = (left) => { if (r.char.expression !== name) r.char.express(name, { hold: left }); };
+    wear(hold);
+    r.char.lookAt(at, { hold });
+    holdWalkers = hold;
+    turnRound(r, Math.atan2(at.x - r.pos.x, at.z - r.pos.z), hold, 'ending', { role: 'star', beatAt: (s) => { wear(hold - s); return s < close[0] ? 'turn' : s <= close[1] ? 'face' : 'back'; } });
+  }
+  // Seconds left in which nobody walks: the camera is among them, on a line picked clear of where
+  // everyone stood.
+  let holdWalkers = 0;
+  // Someone free turns toward yaw for t seconds, in their chair if they have one. The end of the run
+  // takes them from whatever they are doing there (a company collapses with its responders at work),
+  // and from pulling their chair in.
+  function turnRound(r, yaw, t, moment = 'click', { role, beatAt } = { role: 'clicked', beatAt: () => 'look' }) {
+    const last = moment === 'ending';
+    if (r.path.length || r.mode !== 'placed' || !r.goal || (!last && (r.temp || Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) > 0.05))) return;
     const seated = r.char.seated;
-    const d = Math.atan2(Math.sin(camYaw - r.goal.yaw), Math.cos(camYaw - r.goal.yaw));
-    const turnTo = seated ? r.goal.yaw + Math.max(-CLICK_SWIVEL, Math.min(CLICK_SWIVEL, d)) : camYaw;
+    const d = Math.atan2(Math.sin(yaw - r.goal.yaw), Math.cos(yaw - r.goal.yaw));
+    const turnTo = seated ? r.goal.yaw + Math.max(-CLICK_SWIVEL, Math.min(CLICK_SWIVEL, d)) : yaw;
+    const stage = { beat: beatAt(0), role };
+    let s = 0;
     r.temp = {
-      anim: seated ? 'sit' : 'idle', t: FACE_HOLD.click, keepPos: true, moment: 'click',
-      stage: { beat: 'look', role: 'clicked' },
-      tick: (rr, dt) => { rr.yaw = angleLerp(rr.yaw, turnTo, 1 - Math.exp(-dt * 8)); return false; },
+      anim: seated ? 'sit' : 'idle', t, keepPos: true, moment, stage,
+      tick: (rr, dt) => { stage.beat = beatAt(s += dt); rr.yaw = angleLerp(rr.yaw, turnTo, 1 - Math.exp(-dt * 8)); return false; },
     };
   }
   const onCharacterClick = (ev) => clickFace(ev.detail?.staffId);
@@ -2335,8 +2359,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.wait = { kind: 'stepIn', timer: r.temp?.inWait ?? 0 };
       c.setMoveSpeed(0);
       c.setAnim('idle');
-    // Nobody walks between the camera and someone back from training.
-    } else if (r.path.length && training.keepsOut(r)) {
+    // Nobody walks between the camera and someone back from training, or anywhere at the end of the run.
+    } else if (r.path.length && (holdWalkers > 0 || training.keepsOut(r))) {
       r.wait = { kind: 'scene' };
       c.setMoveSpeed(0);
       c.setAnim('idle');
@@ -2932,6 +2956,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     }
     startGrowth();
     playTime += dt;
+    holdWalkers = Math.max(0, holdWalkers - dt);
     runLater();
     speech.step(dt, lastState?.staff?.length ?? 0);
     if (office.navVersion !== navSeen) { navSeen = office.navVersion; repath(); }
@@ -3002,6 +3027,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   return {
     // A staff member's character (character.js), for the staging probe.
     charOf(id) { return recs.get(id)?.char ?? null; },
+    faceCamera,
     // The desk staff member `id` sits at, or null.
     seatOf(id) { return recs.get(id)?.seat ?? null; },
     // Staff member `id` plays the monitor game at their desk for `seconds` (monitor-game.js).

@@ -365,6 +365,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     setWilt(lk.wilt);
     staff.sync(state);
     rival?.sync(state);
+    if (!state.gameOver) swoops.endingOver();
   }
 
   function handleEvents(events, state) {
@@ -379,6 +380,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       if (e.type === 'incident' && e.misread) screens.nocMisread();
     }
     staff?.handleEvents(events, state);
+    // Through someone's eyes or not, the end of a run is filmed from outside.
+    if (events?.some((e) => e.type === 'gameOver') && swoops.ending(state) && fp.mode !== 'off') { fp.exit(); leaveFirstPerson(); announceFirstPerson(); }
   }
 
   const api = {
@@ -518,7 +521,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get spotlights() { return staff?.spotlights ?? null; },
     // Checks: a launch being filmed (launch.js), its debug.
     get launches() { return staff?.launches ?? null; },
-    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut) swoops.cancel(); return cut; },
+    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut && swoops.kind !== 'ending') swoops.cancel(); return cut; },
     // Where the camera looks now, and its zoom.
     // officeScale: how much wider a zoom-1 view is than the Office Floor's, so a close shot asks for
     // zoom * officeScale (capped at zoomMax), as the moment camera does.
@@ -559,7 +562,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       }
       lighting.setViewYaw(rig.yaw);
       debugRoot.userData.update?.(dt);
-      const paused = speedZero || menuPaused;
+      // A run can end with the game paused: whoever the camera goes to still turns to it.
+      const paused = (speedZero || menuPaused) && swoops.kind !== 'ending';
       const simDt = paused ? 0 : dt;
       held.tick(dt, paused);
       office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, building: !!build?.mode });
@@ -568,8 +572,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       surroundings?.setViewYaw(rig.yaw, inside);
       surroundings?.update(dt, lighting.env);
       screens.setWindowView(surroundings?.windowView ?? null);
-      // In first person nobody is hidden behind a column the way the overhead view hides them: all solid.
-      if (staff && office && (!flying || fly.path.fade)) office.fadeColumns(cam, inside ? [] : staff.positions(), dt);
+      // In first person and in a swoop nobody is hidden behind a column the way the overhead view hides
+      // them (a swoop's shots keep clear of columns), and a faded one reads as a ghost: all solid.
+      if (staff && office && (!flying || fly.path.fade)) office.fadeColumns(cam, inside || swooping ? [] : staff.positions(), dt);
       // A screen takeover is a staged moment: it plays on behind a decision card.
       screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);
       // A decision holds the office still, except the moment it stages (unless the game is paused).

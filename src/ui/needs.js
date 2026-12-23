@@ -1,0 +1,238 @@
+// "Things need you": every row, with what's wrong, what happens if it is left, and the button that deals
+// with it. One problem makes one row. Read from state; nothing here changes it.
+import { B } from './content.js';
+import { fmtMoney } from './dom.js';
+import { projectLabel, stalledProject } from './panels/common.js';
+import { strainOf, STRAIN_WARN } from './v2content.js';
+import { clearedByRetailer } from './panels/boxedOrder.js';
+import { needsSignals } from '../sim/needs.js';
+import { brokenTime } from '../sim/products.js';
+import { outageHeadline, rogueRisk } from '../sim/incidents.js';
+import { overseers } from '../sim/automation.js';
+import { chatAppName } from '../data/early-eras.js';
+
+// How long maintenance, and a person with nothing to do, stay off the list after "Leave it", whatever happens in
+// between: both clear and start again every time a project ends.
+export const LEFT_WEEKS = 52;
+export const quiet = (key) => key === 'upkeep' || key.startsWith('idle:');
+// A failing product has to climb this far over the warning line before it counts as solved.
+const SOLVED_MARGIN = 10;
+
+const first = (p) => p.name.split(' ')[0];
+const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
+const live = (s) => s.products.filter((p) => !p.killed);
+const overdue = (s, p) => p.migrationDueWeek != null && s.week > p.migrationDueWeek;
+const moving = (s, p) => s.projects.some((j) => j.kind === 'migration' && j.productId === p.id);
+
+// The weekly chance that some agent goes wrong: nothing before there are agents, or with none running.
+const agentRisk = (s) => Object.keys(s.automation ?? {}).reduce((sum, fn) => sum + rogueRisk(s, fn), 0);
+
+export const idleStaff =(s) => s.staff.filter((p) => p.assignment?.type === 'idle' && p.mood !== 'away');
+export const exhaustedStaff = (s) => s.staff
+  .filter((p) => p.mood !== 'away' && p.mood !== 'burnout' && !s.flags?.leaveBooked?.[p.id] && strainOf(p) >= STRAIN_WARN)
+  .sort((a, b) => strainOf(b) - strainOf(a));
+
+// How many more people maintenance needs: the shortfall in units of what one person on it covers now. With
+// nobody on it, its own row says so.
+export function upkeepShort(s) {
+  const short = s.ops?.maintenanceShortfall ?? 0;
+  const on = s.staff.filter((p) => p.assignment?.type === 'maintenance' && p.mood !== 'away').length;
+  if (!(short > 0.05) || !on) return 0;
+  return Math.max(1, Math.ceil((on * short) / Math.max(0.05, 1 - short)));
+}
+
+// Why a failing product keeps failing: 'box' (copies already sold only mend with a patch), 'move' (its move to
+// a new model is overdue), 'maint' (maintenance is short), or null while it is mending by itself.
+function failingCause(s, p) {
+  if (p.boxed) return 'box';
+  if (overdue(s, p) && !moving(s, p)) return 'move';
+  return (s.ops?.maintenanceShortfall ?? 0) > 0 ? 'maint' : null;
+}
+
+function failingRow(s, weak) {
+  const name = (w) => w.p.name;
+  const [worst] = weak;
+  const leave = weak.map((w) => `weak:${w.p.id}`);
+  const base = { icon: 'warn', leave };
+  if (weak.length === 1) {
+    const { p, cause } = worst;
+    const { words } = brokenTime(s, p);
+    const row = { ...base, key: `weak:${p.id}`, text: p.boxed ? `${p.name} ${words}` : `${p.name} is ${words}` };
+    if (cause === 'box') return { ...row, note: 'Buyers are staying away. A patch fixes the copies already sold.', verb: 'See the patch', go: ['reports', { tab: 'inventory' }] };
+    if (cause === 'move') return { ...row, note: 'Customers are leaving. It has to move to a new AI model.', verb: 'Plan the move', go: ['models'] };
+    return { ...row, note: 'Customers are leaving. It needs more people on maintenance.', verb: 'Pick someone', go: ['pick', 'maintenance'] };
+  }
+  const row = { ...base, key: `weak:${weak.length}`, text: `${weak.length} products keep ${weak.every((w) => w.cause === 'box') ? 'crashing' : 'breaking'}` };
+  if (weak.every((w) => w.cause === 'box')) return { ...row, note: 'Buyers are staying away. Patches fix the copies already sold.', verb: 'See the patches', go: ['reports', { tab: 'inventory' }] };
+  if (weak.every((w) => w.cause === 'maint')) return { ...row, note: 'Customers are leaving. They need more people on maintenance.', verb: 'Pick someone', go: ['pick', 'maintenance'] };
+  return { ...row, note: `Customers are leaving. ${name(worst)} is the worst.`, verb: `See ${name(worst)}`, go: ['reports', { productId: worst.p.id }] };
+}
+
+// The rows, most urgent first. `extra` are rows other parts of the interface add (ready made), and `left(key)`
+// says whether the player left that problem. A row with `urgent` set can't be left. `full` is the whole list:
+// the older tray leaves out what it shows elsewhere (an outage the team can fix, chat questions) and the row
+// for maintenance running short.
+export function needList(s, { extra = [], left = () => false, full = false } = {}) {
+  const sig = needsSignals(s);
+  const out = [];
+  const open = (keys) => keys.filter((k) => !left(k));
+
+  const o = s.outage;
+  if (o && (o.unrecoverable || full)) {
+    const p = s.products.find((x) => x.id === o.productId);
+    const boxed = !!p?.boxed;
+    const note = o.unrecoverable
+      ? `Nobody here can fix it. ${boxed ? 'Nobody buys it until you bring in help.' : 'It stays down until you bring in help.'}`
+      : `${boxed ? "Nobody buys it until it's fixed." : "Customers leave every week it's down."} Your team is on it.`;
+    out.push({
+      key: 'outage', icon: 'tray.outage', urgent: true, text: outageHeadline(p, o.kind), note,
+      verb: o.unrecoverable ? 'Find help' : 'See the repair', go: o.unrecoverable ? ['ops'] : ['incident'],
+    });
+  }
+  if (s.cash < 0) {
+    const n = sig.redWeeksLeft;
+    out.push({
+      key: 'cash', icon: 'money', urgent: true, text: "You're out of money", verb: 'See the money', go: ['money'],
+      note: n > 1 ? `${n} more losing weeks and the company closes.` : 'One more losing week and the company closes.',
+    });
+  } else if (sig.lowRunway) {
+    out.push({
+      key: 'runway', icon: 'money', urgent: true, verb: 'See the money', go: ['money'],
+      text: `Your money runs out ${sig.runwayWeeks ? `in ${weeks(sig.runwayWeeks)}` : 'this week'}`,
+      note: `Below zero, you get ${B.runwayLoseWeeks} losing weeks before the company closes.`,
+    });
+  }
+  for (const id of sig.outOfStock ?? []) {
+    const p = s.products.find((x) => x.id === id);
+    const name = p?.name ?? 'A product';
+    const cleared = clearedByRetailer(p);
+    const lead = weeks(B.preinternet.leadWeeks);
+    out.push({
+      key: `sold:${id}`, icon: 'warn', urgent: true, orders: id, verb: 'Order copies', go: ['reports', { tab: 'inventory' }],
+      text: cleared ? `Shops sent ${name} back` : `${name} is sold out`,
+      note: cleared ? `None sold, so there are no copies on the shelf. New ones take ${lead} to arrive.` : `Buyers go home empty-handed. New copies take ${lead} to arrive.`,
+    });
+  }
+  for (const p of full ? s.chatPrompts ?? [] : []) {
+    if (p.resolved || left(`prompt:${p.id}`)) continue;
+    const who = s.staff.find((x) => x.id === p.fromId);
+    out.push({
+      key: `prompt:${p.id}`, icon: 'chat', verb: 'Answer', go: ['yak', p.id], leave: [`prompt:${p.id}`],
+      text: who ? `${first(who)} asked you something in ${chatAppName(s)}` : `There's a question for you in ${chatAppName(s)}`,
+      note: who ? "They won't wait forever, and silence has a price." : "If you don't answer, the team settles it.",
+    });
+  }
+  // Failing products, one row for all of them. A product in an outage has the outage's row.
+  const sick = sig.weakProducts.filter((w) => w.productId !== o?.productId)
+    .map((w) => { const p = s.products.find((x) => x.id === w.productId); return { p, cause: failingCause(s, p) }; })
+    .filter((w) => w.cause);
+  const weak = sick.filter((w) => !left(`weak:${w.p.id}`));
+
+  const count = live(s).length;
+  const one = count === 1 ? live(s)[0].name : null;
+  const short = full ? upkeepShort(s) : 0;
+  // A product already failing for lack of maintenance says so on its own row.
+  if ((sig.noMaintenance || short) && !sick.some((w) => w.cause === 'maint') && !left('upkeep')) {
+    const row = { icon: 'refresh', verb: 'Pick someone', go: ['pick', 'maintenance'], leave: ['upkeep'] };
+    if (sig.noMaintenance) {
+      out.push({ ...row, key: 'upkeep', text: `Nobody is looking after ${one ?? 'your products'}`,
+        note: `${one ? 'It breaks' : 'They break'} more every week until someone is on maintenance.` });
+    } else {
+      out.push({ ...row, key: `upkeep:${short}`, text: one ? `${one} is slowly wearing out` : 'Your products are slowly wearing out',
+        note: `${short === 1 ? 'One more person' : `${short} more people`} on maintenance should stop it.` });
+    }
+  }
+  if (weak.length) out.push(failingRow(s, weak));
+  if (!overseers(s).length && agentRisk(s) >= B.needsYou.oversightRisk && !left('oversight')) {
+    out.push({
+      key: 'oversight', icon: 'oversight', verb: 'Pick someone', go: ['pick', 'oversight'], leave: ['oversight'],
+      text: 'Nobody is checking the agents', note: 'They make more mistakes, and nobody catches them.',
+    });
+  }
+
+  for (const p of live(s)) {
+    if (p.migrationDueWeek == null || moving(s, p)) continue;
+    // A failing product's row already sends the player to plan its move.
+    if (weak.length === 1 && weak[0].p === p && weak[0].cause === 'move') continue;
+    const n = p.migrationDueWeek - s.week;
+    // Leaving it before the date doesn't cover missing it.
+    const level = n < 0 ? 1 : 0;
+    if (left(`mig:${p.id}`, level)) continue;
+    out.push({
+      key: `mig:${p.id}`, icon: 'migrate', verb: 'Plan the move', go: ['models'], leave: [`mig:${p.id}`], level,
+      text: n < 0 ? `${p.name} missed its move to a new AI model` : `${p.name} has to move to a new AI model`,
+      note: n < 0 ? 'It breaks more every week until it moves.' : `${n ? `You have ${weeks(n)}` : 'This is the last week'}. After that it breaks more every week.`,
+    });
+  }
+
+  const empty = s.projects.filter((j) => stalledProject(s, j) && !left(`proj:${j.id}`));
+  if (empty.length) {
+    const [j] = empty;
+    const many = empty.length > 1;
+    out.push({
+      key: `proj:${many ? empty.length : j.id}`, icon: 'tray.project', verb: 'Pick people', go: ['build', { projectId: j.id }], leave: empty.map((x) => `proj:${x.id}`),
+      text: many ? `Nobody is working on ${empty.length} ${empty.every((x) => x.kind === 'update') ? 'updates' : 'projects'}` : `Nobody is working on ${projectLabel(s, j)}`,
+      note: many ? "They won't ship until someone is." : "It won't ship until someone is.",
+    });
+  }
+  for (const p of s.staff) {
+    if (!p.pathPending || left(`path:${p.id}`)) continue;
+    out.push({
+      key: `path:${p.id}`, icon: 'path', verb: 'Choose a path', go: ['staff', { staffId: p.id, pickPath: true }], leave: [`path:${p.id}`],
+      text: `${first(p)} can choose a career path`, note: "It makes them better at one thing. There's no hurry.",
+    });
+  }
+  const drained = exhaustedStaff(s).filter((p) => !left(`strain:${p.id}`));
+  if (drained.length) {
+    const [p] = drained;
+    const many = drained.length > 1;
+    out.push({
+      key: `strain:${many ? drained.length : p.id}`, icon: 'battery.low', leave: drained.map((x) => `strain:${x.id}`),
+      text: many ? `${drained.length} people are exhausted` : `${first(p)} is exhausted`, note: 'They work slower, and could burn out.',
+      verb: many ? 'See who' : `See ${first(p)}`, go: many ? ['pick', 'exhausted'] : ['staff', { staffId: p.id }],
+      quick: many ? undefined : { label: `Give ${weeks(B.timeOffWeeks)} off`, action: { type: 'timeOff', staffId: p.id } },
+    });
+  }
+  const idle = idleStaff(s).filter((p) => !left(`idle:${p.id}`));
+  if (idle.length) {
+    const many = idle.length > 1;
+    out.push({
+      key: 'idle', icon: 'team', verb: 'Give them work', leave: idle.map((p) => `idle:${p.id}`), person: many ? null : idle[0],
+      text: many ? `${idle.length} people have nothing to do` : `${first(idle[0])} has nothing to do`, note: "They're resting, but you still pay them.",
+      go: many ? ['pick', 'idle'] : ['staff', { staffId: idle[0].id }],
+    });
+  }
+  for (const r of extra) if (!left(r.key)) out.push({ ...r, leave: [r.key] });
+  return out;
+}
+
+// The problems that are still there, by the key each was left under: a key that drops out of this is solved,
+// so the same trouble starting again is a new row.
+export function standing(s) {
+  const keys = new Set();
+  const sig = needsSignals(s);
+  for (const p of s.chatPrompts ?? []) if (!p.resolved) keys.add(`prompt:${p.id}`);
+  for (const p of s.staff) if (p.pathPending) keys.add(`path:${p.id}`);
+  for (const p of live(s)) {
+    if (p.health < B.needsYou.health + SOLVED_MARGIN) keys.add(`weak:${p.id}`);
+    if (p.migrationDueWeek != null) keys.add(`mig:${p.id}`);
+  }
+  for (const j of s.projects) if (stalledProject(s, j)) keys.add(`proj:${j.id}`);
+  for (const p of s.staff) if (p.mood !== 'away' && strainOf(p) >= B.strainRecoveredBelow) keys.add(`strain:${p.id}`);
+  if (!overseers(s).length && agentRisk(s) > 0) keys.add('oversight');
+  return keys;
+}
+
+// Which left problems are forgotten once solved, so the same trouble starting again is a new row. A quiet one
+// waits out its weeks instead, and anything else stays left for good.
+export const comesBack = (key) => /^(weak:|mig:|proj:|strain:|prompt:|path:|oversight$)/.test(key);
+
+// Opens what a row's button points at.
+export function goNeed(ui, go) {
+  if (!go) return;
+  const [to, arg] = go;
+  if (to === 'pick') ui.pickPeople?.(arg);
+  else if (to === 'product') ui.productPage?.open(arg);
+  else if (to === 'incident') { if (ui.showIncident) ui.showIncident(); else ui.open('ops'); }
+  else ui.open(to, arg);
+}

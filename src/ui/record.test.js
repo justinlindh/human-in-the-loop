@@ -11,7 +11,7 @@ describe('track record', () => {
   });
   it('leads with the role, hides zeros, formats money', () => {
     const sales = { role: 'sales', record: rec({ salesMrr: 1_200_000, deals: 14, launches: 2 }) };
-    expect(recordLine(sales)).toBe('$1.2M in new MRR · 14 deals');
+    expect(recordLine(sales)).toBe('$1.2M in new monthly income · 14 deals');
     const eng = { role: 'engineer', record: rec({ features: 38, prsMerged: 412, launches: 6, mentored: 1 }) };
     expect(recordLine(eng, 3)).toBe('38 features · 412 PRs merged · 6 launches');
     expect(recordStats(eng).at(-1).text).toBe('1 person mentored');

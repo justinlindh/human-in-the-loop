@@ -46,7 +46,7 @@ export function runCardData(s, { title, score }) {
     score: Math.round(score ?? 0),
     share: share != null && share < 1 ? Math.round(share * 100) : null,
     stats: [
-      ['Peak MRR', fmtMoney(s.stats?.peakMrr ?? 0)],
+      ['Best monthly income',fmtMoney(s.stats?.peakMrr ?? 0)],
       ['Launches', fmtNum(s.stats?.launches ?? 0)],
       ['People hired', fmtNum(s.stats?.hires ?? 0)],
     ],

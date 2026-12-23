@@ -71,6 +71,12 @@ infra_failure() {
   if [ -z "$hit" ] && ! grep -qE 'ERROR: [0-9]+:[0-9]+' <<<"$tail"; then
     hit="$(grep -m1 -oE 'Shader Error [0-9]+ - VALIDATE_STATUS' <<<"$tail")"
   fi
+  # A dev server of ours that did not hand a module to the page. It is looked for in the whole log, since
+  # the page says so when it loads and the test reports long afterwards. A file that is really broken
+  # fails the retry too.
+  if [ -z "$hit" ] && grep -qE 'Failed to fetch dynamically imported module: https?://(localhost|127\.0\.0\.1)[:/]' "$log" 2>/dev/null; then
+    hit="a module did not load from the local dev server"
+  fi
   if [ -n "$hit" ]; then echo "$hit"; return 0; fi
   if [ "$secs" -le 1 ] && ! grep -q '[^[:space:]]' "$log" 2>/dev/null; then echo "failed in ${secs}s with no output"; return 0; fi
   return 1
