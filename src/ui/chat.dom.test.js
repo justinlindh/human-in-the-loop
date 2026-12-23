@@ -78,3 +78,19 @@ it('leaves the collapsed badge alone for flavour and counts an incident', () => 
   chat.add({ type: 'chat', channel: 'incidents', from: '@oncall', text: 'Paged.', id: 'b' }, 1);
   expect(head.querySelector('.count').textContent).toBe('1');
 });
+
+it('comes back from a card where the player was reading, or at the newest if they were there', () => {
+  const root = document.createElement('div');
+  document.body.append(root);
+  const chat = createChat(root);
+  if (chat.el.classList.contains('collapsed')) root.querySelector('.chat-head').click();
+  const body = root.querySelector('.chat-body');
+  Object.defineProperty(body, 'scrollHeight', { value: 600 });
+  Object.defineProperty(body, 'clientHeight', { value: 100 });
+  body.scrollTop = 120;
+  chat.hold(true); chat.hold(false);
+  expect(body.scrollTop).toBe(120);
+  body.scrollTop = 500;
+  chat.hold(true); body.scrollTop = 0; chat.hold(false);
+  expect(body.scrollTop).toBe(600);
+});

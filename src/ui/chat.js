@@ -234,10 +234,14 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     collapsed = force ?? !collapsed;
     paint();
   }
+  // Where a player who had scrolled up was reading, to come back to; null follows the newest.
+  let readingAt = null;
   function hold(on) {
     if (on === held) return;
+    if (on && !folded()) readingAt = list.scrollHeight - list.scrollTop - list.clientHeight < 60 ? null : list.scrollTop;
     held = on;
     paint();
+    if (!on && !folded() && readingAt != null) list.scrollTop = readingAt;
   }
 
   // The status bar already shows the period app's away line, so a chat post that says the same thing is dropped.
