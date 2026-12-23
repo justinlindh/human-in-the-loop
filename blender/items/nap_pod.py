@@ -41,26 +41,24 @@ def l3():
         box('pillow', (0.3, 0.46, 0.09), (-0.62, 0.05, 0.68), 'paper_sheet', bevel=0.04, segments=3),
         box('duvet', (0.9, 0.7, 0.07), (0.28, 0.05, 0.66), 'fabric_teal', bevel=0.03, segments=2),
         box('console', (0.26, 0.2, 0.34), (1.08, -0.2, 0.33), 'plastic_white', bevel=0.06, segments=3),
-        box('step', (0.6, 0.25, 0.1), (0.1, -0.55, 0.05), 'metal_soft', bevel=0.02),
+        box('step', (0.6, 0.2, 0.1), (0.1, -0.5, 0.05), 'metal_soft', bevel=0.02),
     ]
     return parts
 
 
 def l3_canopy():
+    """A shallow glass lid in a white rim, hinged along the back edge and standing open behind the bed.
+    Nothing of it may hang over the mattress: the game rests a sleeper on the first surface under them."""
     import bpy
-    dome = lathe('nap_pod_canopy', [(0.5, 0.0), (0.48, 0.14), (0.4, 0.28), (0.26, 0.38), (0.001, 0.42)], (0, 0, 0), 'glass', steps=20)
-    dome.scale = (1.85, 0.86, 1.0)
-    for o in bpy.context.selected_objects:
-        o.select_set(False)
-    bpy.context.view_layer.objects.active = dome
-    dome.select_set(True)
-    bpy.ops.object.transform_apply(scale=True)
-    # Hinged open toward the back so the bed shows from the isometric view.
-    dome.location = (0, 0.28, 0.6)
-    dome.rotation_euler = (math.radians(28), 0, 0)
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
-    rim = box('rim', (1.8, 0.05, 0.05), (0, 0.5, 0.6), 'plastic_white', bevel=0.02)
-    return [rim]
+    from mathutils import Matrix
+    lid = lathe('nap_pod_canopy', [(0.5, 0.0), (0.46, 0.09), (0.36, 0.16), (0.2, 0.2), (0.001, 0.21)], (0, 0, 0), 'glass', steps=20)
+    rim = torus('lid_rim', 0.5, 0.022, (0, 0, 0), 'plastic_white', major_seg=28, minor_seg=6)
+    stand = Matrix.Translation((0, 0.47, 0.57)) @ Matrix.Rotation(math.radians(-89), 4, 'X') @ Matrix.Translation((0, -0.37, 0)) @ Matrix.Diagonal((1.7, 0.74, 1, 1))
+    for o in (lid, rim):
+        o.data.transform(stand @ o.matrix_world)
+        o.matrix_world = Matrix.Identity(4)
+    hinge = box('hinge', (0.7, 0.07, 0.07), (0, 0.48, 0.57), 'plastic_white', bevel=0.025)
+    return [rim, hinge]
 
 
 reset()

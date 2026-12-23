@@ -195,13 +195,36 @@ function floatGap(points, targets) {
 
 const FLOAT_MAX = 0.03;           // resting on furniture: the body comes within 3 cm of it
 const SOFT_SINK = 0.35;           // soft furniture (a beanbag): the body sinks this far below its top
+const BED_MAX = 0.11;             // asleep on a bed: the sloping back and each leg come this near it
+const ASLEEP = new Set(['lie', 'nap']);
+
+// The largest gap under a sleeper's back or either leg, each measured on its own, so a body propped up
+// at one end or across a backrest shows. Glass does not count as something to lie on.
+function bedGap(root, furniture) {
+  const bed = furniture.filter((m) => ![m.material].flat().every((x) => x.transparent));
+  return Math.max(...['torso', 'legL', 'legR'].map((part) => floatGap(vertices(root, 2, (o) => o.userData.part === part), bed)));
+}
+
+// A sleeper on each bed at every turn. Beds go up one at a time on the same tiles.
+export async function runBedChecks(R, S, { x = 4, y = 9 } = {}) {
+  const results = [], placed = S.office.placed;
+  for (const level of [2, 3]) for (const rot of [0, 1, 2, 3]) {
+    const id = `bed_${level}_${rot}`;
+    S.office.placed = [...placed, { id, itemId: 'nap_pod', level, x, y, rot }];
+    for (let i = 0; i < 10; i++) { R.sync(S); R.advance(1 / 30); }
+    results.push(...(await runPerkChecks(R, S, [{ id, label: `bed:nap_pod-${level}-turn${rot}` }], { first: results.length })).results);
+  }
+  S.office.placed = placed;
+  R.sync(S);
+  return results;
+}
 
 // Furniture poses: send one person to each item and measure how much of them sinks into it.
 // Items with soft: true may swallow the body; only the head must stay clear, and the body must sink.
-export async function runPerkChecks(R, S, items, { settle = 12, frames = 12, dt = 0.1 } = {}) {
+export async function runPerkChecks(R, S, items, { settle = 12, frames = 12, dt = 0.1, first = 0 } = {}) {
   const results = [];
   const staff = S.staff.filter((p) => p.mood !== 'away').map((p) => p.id);
-  let k = 0;
+  let k = first;
   for (const { id, slot = 0, nap = false, soft = false, label } of items) {
     const who = staff[k++ % staff.length];
     if (!R.perks.send([who], id, { dur: 60, slot, nap })) { results.push({ name: label, pass: false, reason: 'not sent' }); continue; }
@@ -245,9 +268,10 @@ export async function runPerkChecks(R, S, items, { settle = 12, frames = 12, dt 
     const pct = total ? (100 * inside) / total : 0;
     const headPct = headTotal ? (100 * headIn) / headTotal : 0;
     const sunk = top - low;
-    const pass = headPct < 1 && gap < FLOAT_MAX && (soft ? sunk > SOFT_SINK : pct < 2) && walkIn === 0 && (soft || enterIn < 0.05);
+    const bed = ASLEEP.has(R.perks.peek(who)?.temp?.anim) ? bedGap(root, furniture) : null;
+    const pass = headPct < 1 && gap < FLOAT_MAX && (bed === null || bed < BED_MAX) && (soft ? sunk > SOFT_SINK : pct < 2) && walkIn === 0 && (soft || enterIn < 0.05);
     results.push({ name: label, anim: R.perks.peek(who)?.temp?.anim, pass, insidePct: +pct.toFixed(2), headInsidePct: +headPct.toFixed(2),
-      floatGap: +gap.toFixed(3), walkInsidePct: +(100 * walkIn).toFixed(2), enterUpperInsidePct: +(100 * enterIn).toFixed(2),
+      floatGap: +gap.toFixed(3), ...(bed === null ? {} : { bedGap: +bed.toFixed(3) }), walkInsidePct: +(100 * walkIn).toFixed(2), enterUpperInsidePct: +(100 * enterIn).toFixed(2),
       ...(!pass && Object.keys(headHits).length ? { who, look: S.staff.find((p) => p.id === who)?.look, headHits } : {}), ...(soft ? { sunkBelowTop: +sunk.toFixed(2) } : {}) });
   }
   return { pass: results.every((r) => r.pass), results };
