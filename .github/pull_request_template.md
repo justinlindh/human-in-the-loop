@@ -10,7 +10,7 @@
 ## Evidence
 
 <!-- Required. Nothing here may be a local path (/home, /tmp, scratchpad). -->
-- **Tests:** <!-- exact command and result line, e.g. `npm test`: "Tests 493 passed (493)" -->
+- **Tests:** <!-- exact command and result line, e.g. `npm run test:push`: "Tests 493 passed (493)" -->
 - **Screenshots or clips:** <!-- post them with `scripts/pr-media.sh <pr> <files>`, which comments them on the PR; paste the markdown here too or reference the comment -->
 - **Gates run:** <!-- the gates that fit this change and their output: sweep and stage specs (render), paired balance runs (sim), a clip of the whole path (motion) -->
 - **Tool runs:** <!-- for a PR that adds or changes a tool: one run each of the documented usage, bad input, an interrupted run and an older checkout, and for a replacement tool its parity with the old one on the same cases. Write "not a tool change" otherwise. -->
@@ -40,5 +40,5 @@ None <!-- or each change a player would notice in how the game plays (pacing, pa
 <!-- e.g. Fixes #14. Leave empty if none. -->
 
 <!-- Opening a non-draft PR turns on auto-merge automatically, so GitHub merges it once every required check passes
-     (local-ci, review, test, balance, browser, commits). When you take a draft out of draft:  gh pr merge <number> --auto --merge
+     (smoke, commits, review). When you take a draft out of draft:  gh pr merge <number> --auto --merge
      Check where your PRs stand with scripts/pr-status.sh. -->

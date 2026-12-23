@@ -1,6 +1,6 @@
 import { createYakPacer } from './yak-pacing.js';
 import { createMockSim } from './dev/mockSim.js';
-import { createPacer, createFrameClock, createAttention, createFramePacer, frameCapOn, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
+import { createPacer, createFrameClock, createAttention, outsideClock, createFramePacer, frameCapOn, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
 import { B } from './sim/balance.js';
 import { autoQuality, deviceTraits, glRendererName } from './quality.js';
 import { registerPwa } from './dev/pwa.js';
@@ -412,12 +412,14 @@ async function boot() {
     // The clock always runs (staged moments are paced by it); asks reach it only while the queue is on.
     const queued = askQueueOn() && !s.gameOver;
     const asks = queued ? (s.asks ?? []).filter((a) => a.expiresWeek == null || week < a.expiresWeek) : [];
-    const askOpen = !!s.pendingDecision || (s.chatPrompts ?? []).some((p) => !p.resolved)
+    const aside = outsideClock(s.pendingDecision);
+    const decision = !!s.pendingDecision && !aside;
+    const askOpen = decision || (s.chatPrompts ?? []).some((p) => !p.resolved)
       || (s.mail ?? []).some((m) => m.options?.length && !m.resolved && !m.archived);
     // Only decisions and the game's own cards are beats; the player's own menus pause the clock but do not start a quiet.
     const out = attention.tick(dt, {
-      running, held, speed, asks, askOpen, decisionOpen: !!s.pendingDecision, savedAttack: s.flags?.lastAskAttackId ?? null,
-      modal: !!s.pendingDecision || !!ui?.beatOpen?.(),
+      running, held, speed, asks, askOpen, aside, decisionOpen: decision, savedAttack: s.flags?.lastAskAttackId ?? null,
+      modal: decision || !!ui?.beatOpen?.(),
       // With "Pause in menus" off the clock runs under a panel, and the question still waits for it to close.
       panel: nextUi && ui?.playerMenu?.() === true,
       expiry: queued && !!B.pacing?.askExpiry,

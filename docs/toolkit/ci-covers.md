@@ -8,7 +8,7 @@ Chooses which tooling self-tests a PR needs. It reads the changed file paths and
 
 So an entry's `covers:` line is what decides which tests a change to a tool runs: list the tool's script and its `*.test.*` file on it (the toolkit check already requires every script to be covered).
 
-What else a PR run leaves out, with the main guard doing it on main:
+What else a PR run leaves out, with the release's suite doing it:
 - the whole-game cases (`test:full`);
 - the golden, render, stage, phone and browser checks unless the PR changes the renderer (`src/render`), the UI (`src/ui`), audio code, the page, `src/main.js` or `src/quality.js`, rendered assets (models, fonts, icons, memes), `blender/`, `scripts/lib/`, `vite.config.js` or the package files;
 - the heavy checks again in the run through the PR's own `ci-local.sh` (`CI_OWN=1`): that run proves the changed runner works, and main's run already made the other checks on the same tree.
