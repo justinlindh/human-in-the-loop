@@ -13,8 +13,8 @@ const TONE = {
 };
 
 // The look is the interface kit's (docs/design/ui/kit/KIT-RULES.md): flat paper, since a ledge would
-// say press; no yellow, which means your turn, but for a party's banner; red only for a note that
-// something is wrong. The rim does the work where Low drops the shadow (hitl-flat, on the labels layer).
+// say press; no yellow, which means your turn (a party's banner is the trophy's gold); red only for a
+// note that something is wrong. The rim does the work where Low drops the shadow (hitl-flat, on the labels layer).
 const WORDS = "'Baloo 2', Fredoka, sans-serif";
 let styled = false;
 function injectStyle() {

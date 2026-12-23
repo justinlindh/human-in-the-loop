@@ -17,7 +17,7 @@ export const PALETTE = {
   sign_green: '#285a55',
   sign_edge: '#133431',
   sign_ink: '#fff6e4',
-  cheer_gold: '#ffc145',
+  cheer_gold: '#e3b04b',  // the trophy's gold, apart from the yellow of `turn`
   cheer_edge: '#a3660a',
 
   // Structure
