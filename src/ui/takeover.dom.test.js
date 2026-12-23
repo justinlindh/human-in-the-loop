@@ -26,7 +26,7 @@ function click(text) {
   b.click();
 }
 
-// Opens New Game at the era step.
+// Opens Pick a year, at the era step.
 function begin() {
   vi.useFakeTimers();
   const layer = document.createElement('div');
@@ -35,7 +35,7 @@ function begin() {
   const onStart = vi.fn();
   const title = createTitle({ layer, controls: { newGame }, onStart, sfx: () => {}, toast: () => {}, openSettings: () => {} });
   title.show();
-  click('New Game');
+  click('Pick a year');
   return { layer, newGame, onStart };
 }
 

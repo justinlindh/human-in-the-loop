@@ -501,7 +501,7 @@ const CHECKS = {
     await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
     await waitForBoot(page, { timeout: 90000 });
     await page.locator('.tl-slot').first().waitFor({ timeout: 10000 });
-    await measure('title', '.tl-slotrow > .btn, .tl-btn');
+    await measure('title', '.tc-card .btn, .tc-menu');
     return { fails };
   },
 

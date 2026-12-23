@@ -1,11 +1,15 @@
-import { h, setText, fmtMoney, dateOf } from './dom.js';
+import { h, setText, fmtMoney, dateOf, calendarDate } from './dom.js';
 import { portrait, roleChip, confirmButton } from './widgets.js';
+import titlePerson from './next/assets/title-person.webp';
+import { needRows } from './next/model.js';
+import { lastMoment } from './lastMoment.js';
+import { phoneLayout } from './media.js';
 import { traitInfo } from './content.js';
 import { ERA, ARCHETYPES, FUNDING, LOGO_COLORS, archetypePerson, fundingCash, fundingMult, archetypeBlurb, foundingWarning } from './v2content.js';
 import { icon } from './icons.js';
 import { fullscreenActive } from './fullscreen.js';
 import { confirmGate } from './confirm-gate.js';
-import { SAVE_NOTE, SAVE_NOTE_SHORT } from './saveNote.js';
+import { SAVE_NOTE_SHORT } from './saveNote.js';
 import { downloadSave, pickSaveFile } from './saveFiles.js';
 import { STAT } from './stats.js';
 import { ERA_STARTS, CAREER_MODES } from '../data/era-modes.js';
@@ -30,13 +34,12 @@ const KIT_FUNDING = {
 // The release version, injected at build time; 'dev' in a local build.
 /* global __HITL_VERSION__ */
 export const BUILD_VERSION = (typeof __HITL_VERSION__ !== 'undefined' && __HITL_VERSION__) || 'dev';
-const versionLabel = () => (/^\d/.test(BUILD_VERSION) ? `v${BUILD_VERSION}` : BUILD_VERSION);
 
 // A save the current build cannot read (older or newer): the loader says so with a flag or its reason text.
 const isOldSave = (r) => !!r && r.ok === false && (r.stale === true || r.incompatible === true || r.code === 'incompatible' || /incompatible|(older|newer) build|older version/i.test(r.reason ?? ''));
 
 
-// Title screen over the live diorama: New Game (company name, optional seed), Continue, Settings.
+// Title screen over the live diorama. A first visit offers Play; coming back, the last company comes first.
 export function createTitle({ layer, controls, sfx, toast, onStart, openSettings, getState = null }) {
   const root = h('div.title');
   root.style.display = 'none';
@@ -54,21 +57,46 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     return h('div.tl-prealpha', null, h('b', { text: `Pre-alpha build ${versionLabel()}.` }), ' Things will break, including your saves.');
   }
 
-  // How saving works. main.js autosaves every few weeks and whenever the tab is hidden or closed,
-  // into this browser's storage. Full on a first visit; one quiet line once a save exists.
-  function saveNote(hasSave) {
-    return hasSave
-      ? h('div.tl-savenote.quiet', { text: SAVE_NOTE_SHORT })
-      : h('div.tl-savenote', null, icon('continue', { size: 18 }), h('span', { text: SAVE_NOTE }));
+  // The title's card: a framed head with the game's name and a face in the yellow loop, then the body.
+  // The menu key and the version line sit in the screen's corners.
+  function shell(view, head, ...body) {
+    root.classList.add('home');
+    root.replaceChildren(
+      h('button.btn.tc-menu', { type: 'button', 'aria-label': 'Menu and settings', onclick: () => openSettings(), text: '☰' }),
+      h(`div.tc-card.tc-${view}`, null, head, h('div.tc-body', null, ...body)),
+      h('div.tc-version', { text: `Early version ${BUILD_VERSION}. Saves may break.` }));
+    frameOffice();
   }
 
+  // Asks the renderer to centre the office in what the card leaves free: beside it, or above it on a phone.
+  // Zeros give the ordinary framing back.
+  function frameOffice(opts) {
+    const card = root.style.display === 'none' ? null : root.querySelector('.tc-card');
+    const phone = root.dataset.size === 'phone';
+    // No HUD is drawn on the title, so the office may use the room normally kept clear for it.
+    controls.renderer?.setViewInset?.(card ? {
+      left: phone ? 0 : card.offsetLeft + card.offsetWidth,
+      bottom: phone ? Math.max(0, innerHeight - card.offsetTop) : 0,
+    } : {}, card ? { ...opts, hud: false } : opts);
+  }
+
+  // The game's name beside the logo's own person in the loop.
+  function nameHead(stacked) {
+    return h(`div.tc-head${stacked ? '.tc-stacked' : ''}`, null,
+      h('h1.tc-name', { 'aria-label': 'Human in the Loop' }, h('span', { text: 'Human in the' }), ' ', h('span', { text: 'Loop' })),
+      h('img.tc-person', { src: titlePerson, alt: '' }));
+  }
+
+  const plainHead = (text) => h('div.tc-head.tc-plain', null, h('h1.tc-title', { text }));
+  const backButton = () => h('button.btn.tc-back', { type: 'button', onclick: () => { sfx('click'); menuView(); } }, 'Back');
+
   // Saves: controls.listSaves() -> [{ id, companyName, logoColor, week, year, eraId, over, savedAt }], most
-  // recent first. Without it, the single save from loadStatus(). Each becomes one row in the slot list.
+  // recent first. Without it, the single save from loadStatus().
   function saveSlots() {
     const list = controls.listSaves?.();
-    if (Array.isArray(list)) return list.length ? list.map((m) => ({ id: m.id, ok: m.ok !== false, reason: m.reason, meta: m })) : [{ id: null, ok: false, reason: 'No saved companies yet' }];
+    if (Array.isArray(list)) return list.map((m) => ({ id: m.id, ok: m.ok !== false, reason: m.reason, stale: m.stale, incompatible: m.incompatible, code: m.code, meta: m }));
     const st = controls.loadStatus?.() ?? { ok: false, reason: 'No save found' };
-    return [{ id: null, ...st }];
+    return st.ok || isOldSave(st) ? [{ id: null, ...st }] : [];
   }
 
   const ago = (t) => {
@@ -77,43 +105,122 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
   };
 
-  function slotRow(slot) {
+  // The save whose office is behind the title, or null for the title's own new garage.
+  let shownSave = null;
+  function showScene(id) {
+    if (id === shownSave) return;
+    if (controls.previewScene?.(id ? { saveId: id } : null) != null) shownSave = id;
+  }
+
+  // The saved company itself, where the host can read a slot without loading it.
+  const peek = (slot) => (slot.ok && slot.id && controls.peekSave ? controls.peekSave(slot.id) ?? null : null);
+
+  function when(slot, state) {
     const m = slot.meta;
-    const week = m && Number.isFinite(m.week) ? dateOf(m.week) : null;
-    const load = () => {
-      const res = controls.continueGame?.(slot.id ?? undefined);
-      if (isOldSave(res)) { oldSaveView(slot); return; }
-      if (res && res.ok === false) { toast(res.reason ?? 'Could not load the save', 'warn'); return; }
-      if (res?.notice) toast(res.notice, 'info');
-      sfx('confirm');
-      onStart({ fresh: false });
-    };
-    const when = [m?.year ?? week?.year, ERA[m?.eraId]?.name, m?.over ? 'finished' : null, ago(m?.savedAt)].filter(Boolean).join(' · ');
+    const d = state ? calendarDate(state) : m && Number.isFinite(m.week) ? dateOf(m.week) : null;
+    return d ? `${m?.year ?? d.year} Q${d.quarter} Wk ${d.week}` : '';
+  }
+
+  const logo = (m) => h('span.slogo', { style: { background: m?.logoColor ?? '' }, text: (m?.companyName || '?').slice(0, 1).toUpperCase() });
+
+  function load(slot) {
+    const res = controls.continueGame?.(slot.id ?? undefined);
+    if (isOldSave(res)) { oldSaveView(slot); return; }
+    if (res && res.ok === false) { toast(res.reason ?? 'Could not load the save', 'warn'); return; }
+    if (res?.notice) toast(res.notice, 'info');
+    sfx('confirm');
+    onStart({ fresh: false });
+  }
+
+  // One company as a row that loads it. A save this build cannot read says why on the row.
+  function companyRow(slot, state = null) {
+    const m = slot.meta;
     const old = isOldSave(slot);
-    const btn = h('button.btn.big.tl-btn.tl-slot', {
-      // The full name is the accessible label (the visible one clips with an ellipsis); no hover tooltip, which
-      // would sit over the New game button above and does not exist on touch.
-      disabled: !slot.ok && !old, 'aria-label': slot.ok ? `Continue ${m?.companyName ?? 'your company'}${when ? `, ${when}` : ''}` : `Continue: ${slot.reason}`, onclick: load },
-      m ? h('span.slogo', { style: { background: m.logoColor ?? '' }, text: (m.companyName || '?').slice(0, 1).toUpperCase() }) : icon('continue'),
-      h('span.sinfo', null, h('b', { text: m?.companyName ? `Continue ${m.companyName}` : 'Continue' }),
-        when ? h('span.small.muted', { text: when }) : null));
-    // Delete asks inside the row: the first tap arms it, a second tap within a few seconds deletes.
-    const del = slot.id && controls.deleteSave ? deleteButton(() => {
-      const res = controls.deleteSave(slot.id);
-      if (res && res.ok === false) { toast(res.reason ?? 'Could not delete the save', 'warn'); return; }
-      sfx('close');
-      menuView();
-    }, m?.companyName) : null;
-    // Export keeps a copy of the save as a file, for another browser or device (Import there).
-    const exp = slot.id && !old && controls.exportSave ? h('button.btn.tl-exp', {
-      'aria-label': `Export ${m?.companyName ?? 'this save'} as a file`,
-      onclick: () => {
-        const text = controls.exportSave(slot.id);
-        if (!text) { toast('Could not read that save', 'warn'); return; }
-        downloadSave(text, m?.companyName, slot.id); sfx('confirm'); toast('Save exported as a file.', 'good');
-      },
-    }, icon('save.export'), h('span.tl-explbl', { text: ' Export' })) : null;
-    return [h('div.tl-slotrow', null, btn, exp, del), old ? h('div.small.tl-why', { text: 'From a different build. Tap to see your options.' }) : !slot.ok ? h('div.small.tl-why', { text: slot.reason ?? '' }) : null];
+    const date = when(slot, state);
+    const why = old ? 'From a different build. Tap to see your options.' : !slot.ok ? slot.reason ?? 'Cannot be loaded' : m?.over ? 'Finished' : '';
+    return h('button.btn.tl-slot', {
+      type: 'button', disabled: !slot.ok && !old, onclick: () => load(slot),
+      'aria-label': `Continue ${m?.companyName ?? 'your company'}${date ? `, ${date}` : ''}${why ? `. ${why}` : ''}`,
+    }, logo(m), h('span.sinfo', null, h('b', { text: m?.companyName ?? 'Your company' }), why ? h('span.tc-why', { text: why }) : null),
+    h('span.tc-when', { text: date }));
+  }
+
+  // The last company, biggest on the screen: what it has, what needs the player, and Continue.
+  function lastCompany(slot, state) {
+    const m = slot.meta;
+    const old = isOldSave(slot);
+    const rows = state ? needRows(state) : [];
+    const urgent = rows.find((r) => r.tone === 'danger');
+    const last = state ? lastMoment(state) : null;
+    const played = ago(m?.savedAt);
+    const sub = [when(slot, state), m?.over ? 'finished' : null, played ? `played ${played}` : null].filter(Boolean).join(', ');
+    return [
+      h('div.tc-company', null, logo(m), h('span.sinfo', null, h('b', { text: m?.companyName ?? 'Your company' }), sub ? h('span.tc-note', { text: sub }) : null)),
+      state ? h('div.tc-facts', null,
+        h(`b.tc-fig${state.cash < 0 ? '.tc-neg' : ''}`, { text: `${state.cash < 0 ? '-' : ''}$${Math.abs(Math.round(state.cash)).toLocaleString('en-US')}` }),
+        h('b.tc-fig', { text: `${state.staff.length} ${state.staff.length === 1 ? 'person' : 'people'}` }),
+        rows.length ? h(`span.tc-needs${urgent ? '.tc-urgent' : ''}`, null, h('span.tc-count', { text: String(rows.length) }), h('b', { text: rows.length === 1 ? 'needs you' : 'need you' })) : null) : null,
+      urgent ? h('div.tc-danger', { text: urgent.title }) : null,
+      last ? h('div.tc-note.tc-last', { text: `Last: ${last}` }) : null,
+      old ? h('div.tc-why', { text: 'From a different build. Tap to see your options.' }) : !slot.ok ? h('div.tc-why', { text: slot.reason ?? 'Cannot be loaded' }) : null,
+      h('button.btn.main.tc-main.tl-slot', { type: 'button', disabled: !slot.ok && !old, 'aria-label': `Continue ${m?.companyName ?? 'your company'}`, onclick: () => load(slot) }, 'Continue'),
+    ];
+  }
+
+  function menuView() {
+    const slots = saveSlots();
+    if (!slots.length) return firstVisitView();
+    const [last, ...others] = slots;
+    const state = peek(last);
+    // The office behind the card is the last company's own.
+    showScene(last.ok && last.id ? last.id : null);
+    shell('back', nameHead(false),
+      ...lastCompany(last, state),
+      others.length ? h('div.tc-label', { text: 'Your other companies' }) : null,
+      others.length ? h('div.tc-others', null, ...others.map((s) => companyRow(s))) : null,
+      h('div.tc-pair', null,
+        h('button.btn', { type: 'button', onclick: () => { sfx('click'); newGameView(); } }, 'New company'),
+        h('button.btn', { type: 'button', onclick: () => { sfx('click'); filesView(); } }, 'Save files')));
+  }
+
+  function firstVisitView() {
+    showScene(null);
+    shell('first', nameHead(true),
+      h('h2.tc-lead', { text: 'Run a software company, from a garage in 1990 to the AI years.' }),
+      h('p.tc-note', { text: 'Hire people. Ship products. Decide what the machines do.' }),
+      h('button.btn.main.tc-main', { type: 'button', onclick: () => { sfx('click'); newGameView({ skipEra: true }); } }, 'Play'),
+      h('div.tc-pair', null,
+        erasPreview ? h('button.btn', { type: 'button', onclick: () => { sfx('click'); newGameView(); } }, 'Pick a year') : null,
+        h('button.btn', { type: 'button', onclick: () => { sfx('click'); filesView(); } }, 'Load a save')),
+      h('p.tc-note.tc-center', { text: 'Your game saves itself in this browser.' }));
+  }
+
+  // Every save with its Export and Delete, and Import: a save moves to another browser as a file.
+  function filesView() {
+    const slots = saveSlots();
+    shell('files', plainHead('Save files'),
+      slots.length ? h('div.tc-others', null, ...slots.map((slot) => {
+        const m = slot.meta;
+        const old = isOldSave(slot);
+        const del = slot.id && controls.deleteSave ? deleteButton(() => {
+          const res = controls.deleteSave(slot.id);
+          if (res && res.ok === false) { toast(res.reason ?? 'Could not delete the save', 'warn'); return; }
+          sfx('close');
+          filesView();
+        }, m?.companyName) : null;
+        const exp = slot.id && !old && controls.exportSave ? h('button.btn.tl-exp', {
+          type: 'button', 'aria-label': `Export ${m?.companyName ?? 'this save'} as a file`,
+          onclick: () => {
+            const text = controls.exportSave(slot.id);
+            if (!text) { toast('Could not read that save', 'warn'); return; }
+            downloadSave(text, m?.companyName, slot.id); sfx('confirm'); toast('Save exported as a file.', 'good');
+          },
+        }, 'Export') : null;
+        return h('div.tl-slotrow', null, companyRow(slot), exp, del);
+      })) : h('p.tc-note', { text: 'No saved companies in this browser yet. Import a save file to bring one here.' }),
+      controls.importSave ? h('button.btn.tc-wide', { type: 'button', onclick: () => importFlow() }, 'Import a save') : null,
+      backButton(),
+      h('p.tc-note.tc-center', { text: SAVE_NOTE_SHORT }));
   }
 
   // An old save the current build cannot load: say so plainly and offer a fresh start.
@@ -122,19 +229,13 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     const name = slot.meta?.companyName;
     // Export keeps a copy of the save as a file; hidden when the host cannot read the slot's text.
     const text = slot.id ? controls.exportSave?.(slot.id) ?? null : null;
-    const exportBtn = text ? h('button.btn.big', { onclick: () => { downloadSave(text, name, slot.id); sfx('confirm'); toast('Save exported as a file.', 'good'); } }, icon('save.export'), ' Export') : null;
-    root.replaceChildren(h('div.tl-card', null, lockup(),
-      h('div.tl-form', null,
-        h('b', { text: 'This save is from a different build' }),
-        h('div', { text: `${name ? `${name} was` : 'It was'} saved by another version of the game, and this build cannot read it. That comes with pre-alpha, sorry.${text ? ' You can export it to keep a copy.' : ''}` }),
-        // The main action gets its own full-width row, so it never wraps alone.
-        h('button.btn.go.big.tl-wide', { onclick: () => { sfx('click'); newGameView(); } }, icon('launch'), ' Start fresh'),
-        h('div.row', null,
-          h('button.btn.big', { onclick: () => { sfx('click'); menuView(); } }, icon('arrow.back'), ' Back'),
-          h('span.spacer'),
-          exportBtn,
-          slot.id && controls.deleteSave ? confirmButton('Delete it', 'Delete? Tap again', 'big', () => { controls.deleteSave(slot.id); sfx('close'); menuView(); }) : null),
-        prealpha())));
+    shell('files', plainHead('This save is from a different build'),
+      h('p', { text: `${name ? `${name} was` : 'It was'} saved by another version of the game, and this build cannot read it. That comes with an early version, sorry.${text ? ' You can export it to keep a copy.' : ''}` }),
+      h('button.btn.main.tc-main', { type: 'button', onclick: () => { sfx('click'); newGameView(); } }, 'Start fresh'),
+      h('div.tc-pair', null,
+        text ? h('button.btn', { type: 'button', onclick: () => { downloadSave(text, name, slot.id); sfx('confirm'); toast('Save exported as a file.', 'good'); } }, 'Export') : null,
+        slot.id && controls.deleteSave ? confirmButton('Delete it', 'Delete? Tap again', '', () => { controls.deleteSave(slot.id); sfx('close'); menuView(); }) : null),
+      backButton());
   }
 
   function deleteButton(onConfirm, name) {
@@ -163,7 +264,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     if (res?.ok) {
       sfx('confirm');
       toast(`Imported ${res.meta?.companyName ?? 'the save'}.`, 'good');
-      menuView();
+      filesView();
       return;
     }
     if (res?.full) { importReplaceView(text); return; }
@@ -182,31 +283,18 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   }
 
   function importReplaceView(text) {
-    // The loaded game autosaves to its own slot, which would overwrite an import placed there.
+    // A game loaded from this screen autosaves to its own slot, which would overwrite an import placed
+    // there. A company only shown behind the title is not loaded.
+    showScene(null);
     const live = getState?.()?.flags?.saveSlot ?? null;
     const list = (controls.listSaves?.() ?? []).filter((m) => m.id !== live);
-    root.replaceChildren(h('div.tl-card', null, lockup(),
-      h('div.tl-form', null,
-        h('b', { text: 'Every save slot is taken' }),
-        h('div', { text: `Pick a company to replace with the imported save. Its current save is lost, so export it first if you want to keep it.${live ? ' The company you have open is not listed: it keeps saving to its own slot.' : ''}` }),
-        replaceList(list.map((m) => h('div.tl-slotrow', null,
-          h('div.tl-slot.tl-replaceinfo', null, h('span.slogo', { style: { background: m.logoColor ?? '' }, text: (m.companyName || '?').slice(0, 1).toUpperCase() }),
-            h('span.sinfo', null, h('b', { text: m.companyName ?? 'A company' }), h('span.small.muted', { text: [m.year, ERA[m.eraId]?.name, ago(m.savedAt)].filter(Boolean).join(' · ') }))),
-          confirmButton('Replace', 'Replace? Tap again', 'big.danger', () => finishImport(text, m.id))))),
-        h('button.btn.big', { onclick: () => { sfx('click'); menuView(); } }, icon('arrow.back'), ' Cancel'))));
-  }
-
-  function menuView() {
-    const slots = saveSlots();
-    const hasSave = slots.some((x) => x.id != null || x.ok);
-    root.replaceChildren(h('div.tl-card', null, lockup(),
-      h('div.tl-menu', null,
-        h('button.btn.go.big.tl-btn', { onclick: () => { sfx('click'); newGameView(); } }, icon('launch'), ' New Game'),
-        h('div.tl-slots', null, ...slots.flatMap(slotRow)),
-        controls.importSave ? h('button.btn.big.tl-btn', { onclick: () => importFlow() }, icon('save.import'), ' Import a save') : null,
-        h('button.btn.big.tl-btn', { onclick: () => openSettings() }, icon('settings'), ' Settings')),
-      saveNote(hasSave),
-      prealpha()));
+    shell('files', plainHead('Every save slot is taken'),
+      h('p', { text: `Pick a company to replace with the imported save. Its current save is lost, so export it first if you want to keep it.${live ? ' The company you have open is not listed: it keeps saving to its own slot.' : ''}` }),
+      replaceList(list.map((m) => h('div.tl-slotrow', null,
+        h('div.tl-slot.tl-replaceinfo', null, logo(m),
+          h('span.sinfo', null, h('b', { text: m.companyName ?? 'A company' }), h('span.tc-note', { text: [m.year, ERA[m.eraId]?.name, ago(m.savedAt)].filter(Boolean).join(' · ') }))),
+        confirmButton('Replace', 'Replace? Tap again', 'danger', () => finishImport(text, m.id))))),
+      h('button.btn.tc-back', { type: 'button', onclick: () => { sfx('click'); filesView(); } }, 'Cancel'));
   }
 
   // Founding: identity, then two founders, then funding. Choices persist across steps.
@@ -215,9 +303,14 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
 
   const MAX_SAVES = 6;
 
-  function newGameView() {
+  // skipEra: Play starts in Classic without asking for a year.
+  function newGameView({ skipEra = false } = {}) {
     preparedTakeover = null;
-    draft = { companyName: suggestCompany(), logoColor: LOGO_COLORS[0], tagline: TAGLINES[0], seed: '', founders: [], funding: 'bootstrapped', startEra: 'classic', startMode: 'garage', replaceId: null, packs: defaultPacks() };
+    // The founding cards cover the middle of the screen, so the office keeps its ordinary framing, and a
+    // new company is founded over a new garage.
+    controls.renderer?.setViewInset?.({});
+    showScene(null);
+    draft = { skipEra, companyName: suggestCompany(), logoColor: LOGO_COLORS[0], tagline: TAGLINES[0], seed: '', founders: [], funding: 'bootstrapped', startEra: 'classic', startMode: 'garage', replaceId: null, packs: defaultPacks() };
     const list = controls.listSaves?.();
     if (Array.isArray(list) && list.length >= (controls.maxSaves ?? MAX_SAVES)) replaceView(list);
     else STEP[flow()[0]]();
@@ -244,6 +337,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       setText(note, `Starting a new company replaces ${label(m)}.`);
       sfx('click');
     };
+    root.classList.remove('home');
     root.replaceChildren(h('div.tl-card', null, lockup(),
       h('div.tl-form', null,
         h('b', { text: `All ${list.length} save slots are full` }),
@@ -257,7 +351,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   }
 
   // The founding steps in order. The era choice comes first, and only where the era picker is on.
-  const flow = () => (erasPreview ? ['era', 'identity', 'founders', 'funding'] : ['identity', 'founders', 'funding']);
+  const flow = () => (erasPreview && !draft.skipEra ? ['era', 'identity', 'founders', 'funding'] : ['identity', 'founders', 'funding']);
   const STEP_LABEL = { era: 'Era', identity: 'Company', founders: 'Founders', funding: 'Funding' };
   const STEP = { era: () => eraStep(), identity: () => identityStep(), founders: () => foundersStep(), funding: () => fundingStep() };
 
@@ -267,6 +361,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   }
 
   function frame(name, body, onNext, nextLabel, nextOk = true) {
+    root.classList.remove('home');
     const n = flow().indexOf(name);
     const last = name === 'funding';
     const next = h('button.btn.go.big', { disabled: !nextOk, onclick: onNext }, last ? icon('launch') : null, last ? ' ' : null, nextLabel);
@@ -452,7 +547,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     // The era is picked on the first step; this line shows the pick and goes back to change it.
     const eraNow = h('span.small.era-pick-now');
     const eraLine = erasPreview ? h('div.era-line', null, h('b', { text: 'Your start' }), eraNow,
-      h('button.btn.small', { onclick: () => { sfx('click'); STEP.era(); } }, 'Change')) : null;
+      h('button.btn.small', { onclick: () => { sfx('click'); draft.skipEra = false; STEP.era(); } }, 'Change')) : null;
     const unlockNote = h('div.small.muted');
     const skippedNote = h('div.small.muted');
     const summary = h('div.era-start-summary', { 'aria-live': 'polite' });
@@ -576,6 +671,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     if (s.flags.diluted) factors.push(`VC dilution x${B.dilutionScoreMult}`);
     if (s.flags.incubatorCut) factors.push(`incubator cut x${1 - s.flags.incubatorCut}`);
     const fact = (label, value) => h('div.takeover-fact', null, h('span.small', { text: label }), h('b', { text: value }));
+    root.classList.remove('home');
     root.replaceChildren(h('div.tl-card.founding.takeover', null, lockup(),
       h('div.tl-form', null,
         h('h2', { text: `Take over ${s.companyName}` }),
@@ -606,9 +702,14 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     onStart({ fresh: true });
   }
 
+  // The kit's sizes: phone by the stylesheet's own query, small under its width.
+  const fit = () => { root.dataset.size = phoneLayout() ? 'phone' : innerWidth < 1400 || innerHeight < 700 ? 'small' : 'desktop'; };
+  addEventListener('resize', () => { fit(); if (root.style.display !== 'none') frameOffice(); });
+
   return {
-    show() { menuView(); root.style.display = ''; layer.classList.add('title-mode'); },
-    hide() { preparedTakeover = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); },
+    // Showing the title starts from its own new garage, whatever was behind it before.
+    show() { fit(); shownSave = null; root.style.display = ''; layer.classList.add('title-mode'); menuView(); frameOffice({ instant: true }); },
+    hide() { preparedTakeover = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); frameOffice(); },
     get isOpen() { return root.style.display !== 'none'; },
   };
 }

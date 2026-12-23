@@ -1,0 +1,77 @@
+/* ---------- the title ---------- */
+/* The office stays in view: no shade behind the card. The title's own sizes, as drawn, per screen size. */
+.hitl .title.home {
+  --tc-card: 610px; --tc-pad: 34px; --tc-name: 48px; --tc-name-loop: var(--text-display); --tc-name-back: var(--text-button-start);
+  --tc-person: 210px; --tc-person-back: 112px; --tc-row: var(--size-hit-open); --tc-button: var(--size-key); --tc-gap: var(--space-4);
+  --tc-lead: var(--text-title); --tc-company: var(--text-title); --tc-fig: var(--text-number-xl);
+  background: none; padding: var(--space-4) 5.3vw; font-family: var(--font-words); font-size: var(--text-body); line-height: 1.25; color: var(--ink);
+}
+.hitl .title[data-size="small"].home {
+  --tc-card: 420px; --tc-pad: 18px; --tc-name: 34px; --tc-name-loop: 52px; --tc-name-back: 28px;
+  --tc-person: 130px; --tc-person-back: 68px; --tc-row: var(--size-hit); --tc-button: var(--size-hit); --tc-gap: var(--space-2);
+  --tc-lead: var(--text-heading); --tc-company: var(--text-heading); --tc-fig: var(--text-number-l);
+  padding: var(--space-2) var(--space-4);
+}
+.hitl .title[data-size="phone"].home {
+  --tc-card: 100%; --tc-pad: 16px; --tc-name: 30px; --tc-name-loop: var(--text-display); --tc-name-back: 26px;
+  --tc-person: 112px; --tc-person-back: 64px; --tc-row: var(--size-person-row); --tc-button: var(--size-hit); --tc-gap: var(--space-2);
+  --tc-lead: var(--text-heading); --tc-company: var(--text-heading); --tc-fig: var(--text-number-l);
+  align-items: flex-end; justify-content: center; padding: 68px var(--space-2) 34px;
+}
+
+.hitl .tc-card { display: flex; flex-direction: column; width: min(var(--tc-card), 100%); max-height: 100%; min-height: 0; background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); animation: hitl-modal-in 400ms cubic-bezier(.2,1.4,.4,1) both; }
+.hitl .tc-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--tc-pad); background: var(--frame); color: var(--on-dark); border-radius: calc(var(--radius-frame) - 6px) calc(var(--radius-frame) - 6px) 0 0; }
+.hitl .tc-name { margin: 0; font-weight: 800; font-size: var(--tc-name-back); line-height: 1.05; }
+.hitl .tc-stacked .tc-name { display: flex; flex-direction: column; font-size: var(--tc-name); }
+.hitl .tc-stacked .tc-name span:last-child { font-size: var(--tc-name-loop); line-height: 1; }
+.hitl .tc-title { margin: 0; font-weight: 800; font-size: var(--text-title); }
+/* The logo's own person, who carries the loop with them. */
+.hitl .tc-person { flex: none; width: var(--tc-person-back); height: var(--tc-person-back); }
+.hitl .tc-stacked .tc-person { width: var(--tc-person); height: var(--tc-person); }
+
+.hitl .tc-body { display: flex; flex-direction: column; gap: var(--tc-gap); padding: var(--tc-gap) var(--tc-pad) var(--tc-pad); min-height: 0; overflow-y: auto; }
+.hitl .tc-body > * { flex: none; }
+.hitl .tc-body p, .hitl .tc-body h2 { margin: 0; }
+.hitl .tc-lead { font-weight: 800; font-size: var(--tc-lead); line-height: 1.25; }
+.hitl .tc-note { font-size: var(--text-note); color: var(--ink-soft); }
+.hitl .tc-stacked + .tc-body .tc-lead + .tc-note { font-size: var(--text-body); margin-top: calc(-1 * var(--space-2)); }
+.hitl .tc-label { font-size: var(--text-note); color: var(--ink-soft); font-weight: 700; margin-bottom: calc(-1 * var(--space-2)); }
+.hitl .tc-center { text-align: center; }
+.hitl .tc-why { display: block; font-size: var(--text-note); color: var(--danger-ink); white-space: normal; }
+
+.hitl .tc-body .btn { min-height: var(--tc-button); margin-bottom: var(--edge-button); font-size: var(--text-button); }
+.hitl .tc-body .btn.tc-main { min-height: var(--size-hit-start); font-size: var(--text-button-start); font-weight: 800; }
+.hitl .tc-pair { display: flex; gap: var(--space-3); }
+.hitl .tc-pair > * { flex: 1; min-width: 0; }
+
+.hitl .tc-company { display: flex; align-items: center; gap: var(--space-3); }
+.hitl .tc-company .slogo { font-size: var(--tc-company); }
+.hitl .tc-company .sinfo b { font-size: var(--tc-company); font-weight: 800; }
+.hitl .tc-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+.hitl .tc-fig { font-family: var(--font-figures); font-size: var(--tc-fig); font-variant-numeric: tabular-nums; }
+.hitl .tc-neg { color: var(--danger-ink); }
+.hitl .tc-needs { display: flex; align-items: center; gap: var(--space-2); }
+.hitl .tc-count { display: grid; place-items: center; min-width: 30px; height: 30px; border-radius: 50%; border: var(--size-loop) solid var(--turn); box-shadow: 0 0 0 1.5px var(--turn-line); font-family: var(--font-figures); font-weight: 700; }
+.hitl .tc-urgent .tc-count { background: var(--danger); color: var(--on-dark); }
+.hitl .tc-danger { font-weight: 700; color: var(--danger-ink); }
+
+.hitl .tc-others { display: flex; flex-direction: column; gap: var(--space-2); }
+.hitl .tc-card .slogo { flex: none; display: grid; place-items: center; width: 2.1em; height: 2.1em; border-radius: var(--radius-chip); font-weight: 800; color: #fff; text-shadow: 0 1px 2px #0006; }
+.hitl .tc-card .sinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
+/* A long name takes two smaller lines rather than being cut. */
+.hitl .tc-card .sinfo b { white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
+.hitl .tc-body .btn.tl-slot:not(.tc-main) { min-height: var(--tc-row); justify-content: flex-start; gap: var(--space-3); padding: var(--space-1) var(--space-3); background: var(--gloss), var(--row); }
+.hitl .tc-card .tc-when { flex: none; font-family: var(--font-figures); font-weight: 700; font-size: var(--text-note); color: var(--ink-soft); }
+
+/* Save files: each row has its Export and Delete, so the date sits under the name. */
+.hitl .tl-slotrow { display: flex; gap: var(--space-2); align-items: stretch; }
+.hitl .tc-card .tl-slotrow > .tl-slot { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); row-gap: 0; }
+.hitl .tc-card .tl-slotrow > .tl-slot > .slogo { grid-row: span 2; }
+.hitl .tc-card .tl-slotrow > .tl-slot > .tc-when { grid-column: 2; text-align: left; }
+.hitl .tc-card .tl-exp, .hitl .tc-card .tl-del { flex: none; min-width: var(--size-hit); }
+.hitl .tc-card .tl-replaceinfo { display: flex; flex: 1; align-items: center; gap: var(--space-3); min-width: 0; }
+
+.hitl .title .btn.tc-menu { position: absolute; right: 16px; top: 14px; width: var(--size-key); height: var(--size-key); padding: 0; font-size: 22px; line-height: 1; }
+.hitl .title[data-size="small"] .tc-menu { right: 8px; top: 6px; }
+.hitl .title[data-size="phone"] .tc-menu { right: 6px; top: 8px; }
+.hitl .tc-version { position: absolute; right: 12px; bottom: 8px; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--paper); border-radius: var(--radius-chip); padding: 2px var(--space-2); }

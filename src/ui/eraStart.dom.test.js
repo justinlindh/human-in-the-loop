@@ -17,14 +17,14 @@ const click = (text) => {
   button.click();
 };
 
-// Opens a title screen and starts New Game, which lands on the era step.
+// Opens a title screen and picks a year, which lands on the era step.
 function open(controls = {}) {
   vi.useFakeTimers();
   const layer = document.createElement('div');
   document.body.append(layer);
   const title = createTitle({ layer, controls, sfx: () => {}, toast: () => {}, onStart: () => {}, openSettings: () => {} });
   title.show();
-  click('New Game');
+  click('Pick a year');
   return layer;
 }
 

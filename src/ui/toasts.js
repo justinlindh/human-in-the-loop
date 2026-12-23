@@ -144,6 +144,17 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     renderDock();
   }
 
+  // Drops every toast, shown or waiting: news about one company never carries over to the title.
+  function clear() {
+    queue = [];
+    held = [];
+    if (qTimer) { pClear(qTimer); qTimer = 0; }
+    setDock(null);
+    for (const t of [...live]) { pClear(t.timer); t.node?.remove(); }
+    live = [];
+    refreshMore();
+  }
+
   // Shows the collapsed toasts (clicking the chip).
   function release() {
     const list = held;
@@ -317,5 +328,5 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     refreshMore();
   }
 
-  return { push, setDock, setWeek, setHidden, prune, freeze, el };
+  return { push, setDock, setWeek, setHidden, prune, freeze, clear, el };
 }

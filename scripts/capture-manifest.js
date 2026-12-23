@@ -304,13 +304,13 @@ export const ITEMS = [
   { id: '1-1-title-empty', title: '1.1 Title screen, no saves', query: '', still: true, screenshots: [2] },
   { id: '1-1-title-saves', title: '1.1 Title screen with 3 saves', query: '', setup: THREE_SAVES, still: true, screenshots: [2] },
   {
-    id: '1-1-continue-recap', title: '1.1 Continue and the Welcome back recap', query: '', setup: THREE_SAVES, seconds: 12,
+    id: '1-1-continue', title: '1.1 Continue, straight back into the game', query: '', setup: THREE_SAVES, seconds: 12,
     actions: [{ at: 1.5, js: CLICK_SEL('.tl-slot') }], screenshots: [4],
   },
   {
     id: '1-2-founding', title: '1.2 Founding: name, logo, founders, funding', query: '', seconds: 22,
     actions: [
-      { at: 1.0, js: CLICK('New Game') },
+      { at: 1.0, js: CLICK('Pick a year') },
       { at: 1.8, js: CLICK('Next: company') },
       { at: 2.5, js: TYPE('Lantern Works') },
       { at: 4.0, js: CLICK_SEL('.swatch', 3) },
@@ -326,7 +326,7 @@ export const ITEMS = [
   {
     id: '1-2-no-builder', title: '1.2 Founders with no builder (warning)', query: '', still: true,
     actions: [
-      { at: 0.3, js: CLICK('New Game') },
+      { at: 0.3, js: CLICK('Pick a year') },
       { at: 0.5, js: CLICK('Next: company') },
       { at: 0.8, js: CLICK('Next: founders') },
       { at: 1.3, js: `(() => { const cards = [...document.querySelectorAll('.fcard')]; for (const c of cards.filter((c) => !/Engineer|Designer|Researcher/.test(c.textContent)).slice(0, 2)) c.click(); })()` },

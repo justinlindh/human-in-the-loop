@@ -16,7 +16,7 @@ function founding() {
   const newGame = vi.fn();
   const title = createTitle({ layer, controls: { newGame }, sfx: () => {}, toast: () => {}, onStart: () => {}, openSettings: () => {} });
   title.show();
-  click('New Game');
+  click('Play');
   return { layer, newGame };
 }
 

@@ -192,6 +192,18 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     restoreDock();
   }
 
+  // Takes every card off the screen and forgets the ones waiting, without answering anything.
+  function reset() {
+    launch?.timers.forEach(pClear);
+    queue.length = 0;
+    launch = null;
+    letter = null;
+    pendingLetter = null;
+    resumeSpeed = null;
+    backdrop.classList.remove('docked');
+    hide();
+  }
+
   const VERDICT = [[9, 'Instant classic'], [8, 'A hit'], [6.5, 'Solid launch'], [5, 'Mixed reviews'], [0, 'Oof']];
   const tier = (v) => (v >= 8 ? 'great' : v >= 6 ? 'ok' : v >= 4 ? 'meh' : 'bad');
 
@@ -418,5 +430,5 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     return false;
   }
 
-  return { update, onKey, queueLaunch, openLetter, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
+  return { update, onKey, queueLaunch, openLetter, reset, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
 }
