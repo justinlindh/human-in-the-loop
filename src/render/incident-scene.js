@@ -1,7 +1,7 @@
 // How long an incident plays and what comes after what, in real seconds at every speed. Who does what,
 // and where, is sync.js's part (updateResponders).
 //
-// createIncidentScene({ free, hold, release, on }) -> { land, resume, tick, cut, reset, active, kind, phase, t, outage, lights, watch }
+// createIncidentScene({ free, hold, release, on }) -> { land, resume, tick, cut, reset, active, kind, phase, t, outage, lights, watch, skipped }
 //   free()        nothing else is being filmed.
 //   hold(run)     the game clock stops for the scene: returns a key that release(key) takes.
 //   on(beat, run) 'alarm' as it starts, 'groan' when the first fix fails, 'stuck' when nobody can fix it,
@@ -39,7 +39,7 @@ export function createIncidentScene({ free = () => true, hold = () => null, rele
   function enter(phase) { run.phase = phase; run.t = 0; }
   const outageKind = () => (played - lastFull >= SCENE.again && (run?.waited ?? 0) < SCENE.queue ? 'full' : 'short');
   const kindOf = ({ outage, caught }) => (outage ? outageKind() : caught ? 'caught' : 'through');
-  function film() { lastFull = played; held = 0; key = hold(run); }
+  function film() { lastFull = played; held = 0; run.cut = false; key = hold(run); }
   function start() {
     run.kind = kindOf(run);
     enter('run');
@@ -136,6 +136,7 @@ export function createIncidentScene({ free = () => true, hold = () => null, rele
     },
     get active() { return !!run && run.phase !== 'queued'; },
     get waiting() { return run?.phase === 'queued'; },
+    get skipped() { return !!run?.cut; },
     get kind() { return run?.kind ?? null; },
     get phase() { return run?.phase ?? null; },
     get t() { return run?.t ?? 0; },

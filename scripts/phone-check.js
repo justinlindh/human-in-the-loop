@@ -115,7 +115,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'compare', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -852,6 +852,39 @@ const CHECKS = {
     return { fails };
   },
 
+  // An open Yak must not take room from a question card, and comes back as it was once it is answered.
+  async yakcard({ page, tap, shot, vp }) {
+    const fails = [];
+    await clearCards(page);
+    await setYakOpen(page, tap, true);
+    let found = false;
+    for (let i = 0; i < 200 && !found; i++) {
+      found = await stepToDecision(page);
+      // A question put in Yak on the way opens it big over a phone.
+      if (!found) await closeChat(page);
+    }
+    if (!found) return { fails: ['no decision came up in 200 weeks'] };
+    await closeChat(page);
+    await wait(page, 900);
+    const height = () => page.evaluate(() => [...document.querySelectorAll('.modal.decision')].map((e) => e.getBoundingClientRect().height).find((h) => h > 0) ?? 0);
+    const open = await height();
+    await shot('yakcard');
+    // The same card with only Yak's header under it, which is what a folded Yak takes.
+    const folded = await page.addStyleTag({ content: '.hitl .bottom > .chat > :not(.chat-head) { display: none !important; }' });
+    await wait(page, 400);
+    const alone = await height();
+    await folded.evaluate((n) => n.remove());
+    await wait(page, 400);
+    if (isPhone(vp) && open < alone - 2) fails.push(`with Yak open the card is ${Math.round(open)} px high, ${Math.round(alone)} with Yak folded`);
+    const last = page.locator('.modal.decision button.choice:not(.unavail)').last();
+    try { await last.scrollIntoViewIfNeeded({ timeout: 2000 }); await tap(last); } catch { fails.push('last choice not tappable'); }
+    await wait(page, 900);
+    await clearCards(page);
+    await wait(page, 500);
+    if (await yakCollapsed(page)) fails.push('Yak did not open again after the card');
+    return { fails };
+  },
+
   async toasts({ page, vp, shot, tap }) {
     const fails = [];
     let most = 0, blocking = 0;
@@ -1078,6 +1111,48 @@ const CHECKS = {
       await shot(`nextskip-short-${size.width}x${size.height}`);
     }
     await page.setViewportSize(vp);
+    return { fails };
+  },
+
+  // Compare on the new screen: a heading takes a tap and sorts. A phone does not offer it.
+  async compare({ page, tap, touchy, vp, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    url.searchParams.set('mock', 'floor');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const H = window.__HITL;
+      H.state.pendingDecision = null;
+      H.state.asks = [];
+    });
+    await wait(page, 500);
+    await tap(page.locator('.nx-item', { hasText: 'People' }));
+    await wait(page, 900);
+    const open = page.locator('.nx-p-compare');
+    const phone = vp.width <= 480 || (touchy && vp.height <= 500);
+    if (phone) {
+      if (await open.isVisible()) fails.push('Compare is offered on a phone');
+      return { fails };
+    }
+    await tap(open);
+    await wait(page, 600);
+    const head = page.locator('.nx-cmp th .btn', { hasText: 'Level' });
+    try { await tap(head); } catch { fails.push('a column heading cannot be pressed'); }
+    await wait(page, 600);
+    const bad = await page.evaluate(() => {
+      const out = [];
+      const levels = [...document.querySelectorAll('.nx-cmp tbody .nx-c-level')].map((c) => Number(c.textContent));
+      if (!levels.length || levels.some((v, i) => i && v > levels[i - 1])) out.push(`Level does not sort from the top (${levels.join()})`);
+      const box = document.querySelector('.nx-c-scroll').getBoundingClientRect();
+      if (box.right > innerWidth + 1 || box.left < -1) out.push('the table runs off the screen');
+      return out;
+    });
+    fails.push(...bad);
+    await shot('compare');
     return { fails };
   },
 
@@ -1326,7 +1401,7 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-for (const c of ['fit', 'nextskip', 'nextmenu', 'stillcards']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
+for (const c of ['fit', 'nextskip', 'compare', 'nextmenu', 'stillcards']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);
