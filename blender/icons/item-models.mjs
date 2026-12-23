@@ -37,6 +37,8 @@ export async function itemMeshes(id) {
   const { buildPlacedModel, getModel } = await load(), { level, era } = PICTURES[id];
   const g = buildPlacedModel({ id: 'picture', itemId: id, level, x: 0, y: 0, rot: 0 }, STAGE, null, SEED, era, 'classic');
   g.position.set(0, 0, 0);
+  // A wall board is pictured hung, without the legs it stands on away from a wall.
+  g.getObjectByName(`${g.userData.model}_legs`)?.removeFromParent();
   if (id === 'office_robot') {
     const robot = getModel('robot');
     for (const name of ROBOT.drop) robot.getObjectByName(name)?.removeFromParent();
