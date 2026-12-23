@@ -20,9 +20,10 @@ mkdirSync(OUT, { recursive: true });
 // deal from a hash is set, so the logo keeps one person as the looks grow (SET_LOOK in look.js).
 const CHARACTER = {
   person: { id: 'logo-a', role: 'engineer', appearance: { skin: 2, hair: 3, style: 3,hairColor: '#4a3222', shirt: '#e8e2d6', pants: '#2e3440', build: 1, accessory: 'none',
-    face: { age: 'adult', eyes: 'round', brow: 'plain', marks: 'none', iris: 'iris', beard: 'none', tall: 0 },
+    face: { age: 'adult', eyes: 'soft', brow: 'plain', marks: 'none', iris: 'iris', beard: 'none', tall: 0 },
     ears: { kind: 'none' }, top: { cut: 'plain' }, shoes: 'plastic_charcoal' } },
-  pose: { anim: 'wave', animT: 1.6, yaw: -0.3 },
+  // Eyes a little smaller than the game deals, lids eased, a broad smile: calm at the logo's size.
+  pose: { anim: 'wave', animT: 1.6, yaw: -0.3, eyeScale: 0.9, face: { smile: 1, grin: 0.3, lidHalf: 0.35, happyEyes: 0.15 } },
 };
 
 const INK = '#2a2630', GREY = '#6b5f52', GREY_DARK_THEME = '#d8c9b4', BLUE = '#4f8cff', GREEN = '#34c38f', CREAM = '#fbf5ea';
