@@ -55,6 +55,9 @@
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-office { clip-path: inset(0 calc(var(--nx-drawer-w) + var(--nx-edge)) 0 0); }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .bottom > .chat { display: none; }
 
+/* A filmed scene's caption keeps to the office beside the drawer. */
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .moment-cap { left: calc((100% - var(--nx-drawer-w) - var(--nx-edge)) / 2); max-width: calc(100% - var(--nx-drawer-w) - var(--nx-edge) - 16px); }
+
 @media (max-width: 1399px), (max-height: 699px) {
   .hitl.nxt { --nx-drawer-w: min(570px, calc(100% - 440px)); --nx-edge: 8px; }
 }
@@ -87,6 +90,10 @@
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .camrot,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .fp-walk { display: none; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-redline:not([hidden]) { display: flex; }
+  /* The sheet covers the office, so it ends above the Skip while a scene plays. */
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .moment-cap { left: 50%; max-width: calc(100% - 1em); }
+  .hitl.nxt:has(> .moment-cap.spot.show) > .panel-wrap,
+  .hitl.nxt:has(> .moment-cap.spot.show) > .modal-back.generic { bottom: calc(var(--nx-menu-up, 88px) + 72px); }
 }
 @keyframes nx-sheet-in { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
 
@@ -94,12 +101,24 @@
 @media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
   .hitl.nxt { --nx-drawer-w: min(480px, calc(100% - 372px)); --nx-edge: 6px; }
   .hitl.nxt > .panel-wrap, .hitl.nxt > .modal-back.generic { top: 6px; bottom: 6px; }
+  /* A low drawer has little height for the page: each strip of tabs keeps to one line, without
+     pictures, and the line that needs the player is tighter. */
+  .hitl.nxt > .panel-wrap > .panel > .panel-head { padding-block: 0.2em; }
+  .hitl.nxt > .panel-wrap > .panel > .panel-tabs { flex-wrap: nowrap; overflow-x: auto; gap: 0.25em; padding: 0.2em 0.5em 0.4em; flex: none; }
+  .hitl.nxt > .panel-wrap > .panel > .panel-tabs .tab { flex: none; white-space: nowrap; padding-inline: 0.6em; }
+  .hitl.nxt > .panel-wrap > .panel > .panel-tabs .tab .ic { display: none; }
+  .hitl.nxt > .panel-wrap .nx-inmenu { margin-top: 4px; padding-block: 2px; line-height: 1.15; }
+  .hitl.nxt > .panel-wrap > .panel .buildgrid { grid-template-columns: minmax(0, 1fr); }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-menu { left: 5px; right: auto; width: 354px; transform: none; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="phone"] .nx-top { right: auto; width: 354px; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-needs,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .inccard { display: none; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="phone"] .nx-redline:not([hidden]) { display: flex; top: auto; bottom: 92px; right: auto; width: 354px; }
+  /* A scene's caption keeps to the left, clear of the drawer and the outage card on the right, and
+     clear of the red line under an open drawer. */
+  .hitl.nxt .moment-cap { left: 182px; max-width: 354px; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) .moment-cap { bottom: 144px; }
 }
 
 /* Danger stays in sight while the drawer or sheet hides what says it. */

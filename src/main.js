@@ -418,8 +418,12 @@ async function boot() {
     const decision = !!s.pendingDecision && !aside;
     const askOpen = decision || (s.chatPrompts ?? []).some((p) => !p.resolved)
       || (s.mail ?? []).some((m) => m.options?.length && !m.resolved && !m.archived);
+    // An incident being shown: an outage that has stopped the clock, or one the renderer asks to have
+    // questions wait for.
+    const filming = renderer?.spotlight?.()?.kind === 'outage';
     // Only decisions and the game's own cards are beats; the player's own menus pause the clock but do not start a quiet.
     const out = attention.tick(dt, {
+      scene: { on: filming || renderer?.askHold?.() === true, filming },
       running, held, speed, asks, askOpen, aside, decisionOpen: decision, savedAttack: s.flags?.lastAskAttackId ?? null,
       modal: decision || !!ui?.beatOpen?.(),
       // With "Pause in menus" off the clock runs under a panel, and the question still waits for it to close.

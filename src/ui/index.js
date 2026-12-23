@@ -385,6 +385,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   const next = nextWanted() ? createNextUI({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
+    // No card, film or placement has the screen, so a tip can be read.
+    quiet: () => !(holdForMoment() || spotlightActive() || ctx.modal || buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
   }) : null;
   if (next) ctx.closeDrawer = next.closeDrawer;
   if (next) chatNews = (text, opts) => {
@@ -416,7 +418,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       title.hide();
       const speed = settings.values.speed ?? 1;
       // A first game waits, paused, while the coach marks are up.
-      if (fresh && !tutorialDone()) { controls.setSpeed(0); setTimeout(() => tutorial.start(false, speed), 600); }
+      if (fresh && !next && !tutorialDone()) {controls.setSpeed(0); setTimeout(() => tutorial.start(false, speed), 600); }
       // Continue goes straight back to the game: the title card already said what waits.
       else controls.setSpeed(speed);
     },
