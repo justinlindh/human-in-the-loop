@@ -329,6 +329,9 @@ export const ATTENTION_DEFAULTS = {
 };
 const RANK = { emergency: 0, normal: 1, low: 2 };
 
+// A pending decision the clock treats as never having happened: no quiet, gap or beat follows it.
+export const outsideClock = (decision) => decision?.eventId === 'founding_funding';
+
 export function createAttention(cfg = {}) {
   const c = { ...ATTENTION_DEFAULTS, ...cfg };
   let t, lastAsk, lastClose, lastEvent, nextMoment, wasModal, windowStart, watched, waited, shownFor;
@@ -381,7 +384,9 @@ export function createAttention(cfg = {}) {
     // (`panelBreathEmergency` for an emergency), and the wait still does not count.
     // A follow-up (an ask from the same attack as the last one presented, or a `rush` ask) opens
     // `followUpGap` after the last card closes, ahead of every other ask and past the gap and the quiet.
-    tick(dt, { running = true, held = false, speed = 1, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null } = {}) {
+    tick(dt, { running = true, held = false, speed = 1, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null, aside = false } = {}) {
+      // `aside`: only a card outside the clock is up, so this frame never happened. A beat over it still counts.
+      if (aside && !modal) return { present: null, expire: [], expireOpen: [], drought: false };
       // Speed 0 is the player's pause: no ask opens by itself and no wait runs.
       if (speed === 0) running = false;
       // After a reset (a game just loaded) the save says which attack was last presented.
