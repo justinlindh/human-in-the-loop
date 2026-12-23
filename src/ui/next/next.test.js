@@ -19,15 +19,15 @@ describe('a menu with more than one panel', () => {
   });
 
   it('brings Policies to Company with the first policy or standups, and Automation to AI', () => {
-    expect(ids('reports', {})).toEqual(['reports']);
-    expect(ids('reports', { standups: 4 })).toEqual(['reports', 'policies']);
-    expect(ids('reports', { 'policy.pairing': 12 })).toEqual(['reports', 'policies']);
+    expect(ids('reports', {})).toEqual(['reports', 'goals']);
+    expect(ids('reports', { standups: 4 })).toEqual(['reports', 'goals', 'policies']);
+    expect(ids('reports', { 'policy.pairing': 12 })).toEqual(['reports', 'goals', 'policies']);
     expect(ids('models', {})).toEqual(['models']);
     expect(ids('models', { models: 30, automation: 30 })).toEqual(['models', 'automation']);
   });
 
   it('names the menu each panel is reached through', () => {
-    expect(['ops', 'policies', 'automation', 'staff'].map(menuFor)).toEqual(['build', 'reports', 'models', 'staff']);
+    expect(['ops', 'goals', 'policies', 'automation', 'staff'].map(menuFor)).toEqual(['build', 'reports', 'reports', 'models', 'staff']);
   });
 });
 
