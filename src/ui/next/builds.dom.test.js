@@ -1,0 +1,54 @@
+// @vitest-environment happy-dom
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { createGame } from '../../sim/index.js';
+import { createBuilds, stuckWhy, weeksLeft } from './builds.js';
+
+vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
+afterAll(() => vi.unstubAllGlobals());
+afterEach(() => document.body.replaceChildren());
+
+const job = (over = {}) => ({ id: 'j1', kind: 'new', name: 'Inboxer', progress: 20, pointsNeeded: 100, ...over });
+function game(projects) {
+  const s = createGame({ seed: 11 });
+  s.projects = projects;
+  for (const p of s.staff) p.assignment = { type: 'project', targetId: 'j1' };
+  return s;
+}
+
+describe('what is being built', () => {
+  it('says why one is not moving', () => {
+    const s = game([job()]);
+    expect(stuckWhy(s, s.projects[0])).toBe(null);
+    for (const p of s.staff) p.mood = 'away';
+    expect(stuckWhy(s, s.projects[0])).toBe('Its people are away');
+    for (const p of s.staff) p.assignment = { type: 'idle' };
+    expect(stuckWhy(s, s.projects[0])).toBe('Nobody is on it');
+  });
+
+  it('counts the weeks left from the last week worked', () => {
+    expect(weeksLeft(job(), 0)).toBe(null);
+    expect(weeksLeft(job({ progress: 40 }), 20)).toBe(3);
+  });
+
+  it('shows the furthest along first, folds the rest, and says when one ships', () => {
+    let t = 0;
+    const builds = createBuilds({ open: () => {}, watch: () => {}, now: () => t });
+    document.body.append(builds.el);
+    const s = game([job(), job({ id: 'j2', name: 'Later', progress: 5 }), job({ id: 'j3', kind: 'refactor' })]);
+    builds.update(s, 'phone');
+    const notes = () => [...builds.el.querySelectorAll('.nx-bnote')].map((n) => n.textContent);
+    expect(notes()).toEqual(['20%']);
+    expect(builds.el.querySelector('.nx-morebuilds').textContent).toBe('+1');
+    s.week += 1;
+    s.projects[0].progress = 80;
+    builds.update(s, 'phone');
+    expect(notes()).toEqual(['about 1 wk']);
+    s.week += 1;
+    s.projects = [];
+    builds.update(s, 'desktop');
+    expect(notes()).toEqual(['Shipped!']);
+    t = 5000;
+    builds.update(s, 'desktop');
+    expect(builds.el.hidden).toBe(true);
+  });
+});

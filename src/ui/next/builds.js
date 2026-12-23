@@ -1,0 +1,115 @@
+// The things being built, always on the new screen: a name, a bead meter that fills, the weeks left, and
+// why one isn't moving.
+import { h, setText, toggleClass } from '../dom.js';
+import { createWire } from './beads.js';
+import { projectLabel, automatedProject } from '../panels/common.js';
+
+const KINDS = new Set(['new', 'update']);
+const SHOWN = { desktop: 3, small: 2, phone: 1 };
+const ALMOST = 0.8;
+// How long a finished one stays, full.
+const SHIPPED_MS = 4000;
+
+export const built = (s) => (s.projects ?? []).filter((j) => KINDS.has(j.kind));
+export const share = (j) => (j.pointsNeeded > 0 ? Math.min(1, j.progress / j.pointsNeeded) : 0);
+export const crewOf = (s, j) => s.staff.filter((p) => p.assignment?.type === 'project' && p.assignment.targetId === j.id);
+
+// Why nothing is being added to it, or null.
+export function stuckWhy(s, j) {
+  if (automatedProject(s, j)) return null;
+  const crew = crewOf(s, j);
+  if (!crew.length) return 'Nobody is on it';
+  const fighting = new Set(s.outage?.responderIds ?? []);
+  if (crew.every((p) => p.mood === 'away' || p.training || fighting.has(p.id))) {
+    return crew.every((p) => fighting.has(p.id)) ? 'Its team is on the outage' : 'Its people are away';
+  }
+  return null;
+}
+
+// Weeks to go at the pace of the last week that was worked, or null before there is one.
+export function weeksLeft(j, pace) {
+  return pace > 0 ? Math.max(1, Math.ceil((j.pointsNeeded - j.progress) / pace)) : null;
+}
+
+export function createBuilds({ open, watch, now = () => performance.now() }) {
+  const el = h('div.nx-builds', { 'data-occludes': '', hidden: true });
+  const more = h('button.nx-btn.nx-morebuilds', { type: 'button', hidden: true, onclick: () => { all = !all; sig = ''; } });
+  const rows = new Map();   // project id -> row
+  const seen = new Map();   // project id -> { week, progress, pace }
+  let sig = '';
+  let all = false;
+
+  function row(id) {
+    const name = h('b.nx-bname');
+    const note = h('span.nx-bnote');
+    const wire = createWire('stamina');
+    const b = h('button.nx-build', {
+      type: 'button', onclick: () => open(id),
+      onpointerenter: () => watch(id), onpointerleave: () => watch(null), onfocus: () => watch(id), onblur: () => watch(null),
+    }, h('span.nx-bhead', null, name, note), wire.el);
+    return { el: b, name, note, wire, shippedAt: null };
+  }
+
+  return {
+    el,
+    update(s, size) {
+      const list = built(s);
+      for (const j of list) {
+        const was = seen.get(j.id);
+        if (!was) seen.set(j.id, { week: s.week, progress: j.progress, pace: 0, need: j.pointsNeeded });
+        else if (s.week !== was.week) {
+          was.pace = (j.progress - was.progress) / Math.max(1, s.week - was.week);
+          was.week = s.week;
+          was.progress = j.progress;
+        }
+      }
+      // One that left when a week's work would have finished it has shipped; a cancelled one just goes.
+      for (const [id, was] of seen) {
+        if (list.some((j) => j.id === id)) continue;
+        const r = rows.get(id);
+        const near = was.progress + Math.max(was.pace * 1.25, was.need * 0.2) >= was.need;
+        if (r && r.shippedAt === null && s.week !== was.week && near) {
+          r.shippedAt = now();
+          r.wire.set(100);
+          setText(r.note, 'Shipped!');
+          toggleClass(r.el, 'nx-shipped', true);
+        }
+        seen.delete(id);
+      }
+      for (const [id, r] of rows) {
+        if (seen.has(id) || (r.shippedAt !== null && now() - r.shippedAt < SHIPPED_MS)) continue;
+        r.el.remove();
+        rows.delete(id);
+        watch(null);
+        sig = '';
+      }
+      // The furthest along first: it is the next thing to happen.
+      const order = [...list].sort((a, b) => share(b) - share(a));
+      for (const j of order) {
+        let r = rows.get(j.id);
+        if (!r) { r = row(j.id); rows.set(j.id, r); }
+        const why = stuckWhy(s, j);
+        const left = weeksLeft(j, seen.get(j.id).pace);
+        const done = share(j);
+        setText(r.name, projectLabel(s, j));
+        setText(r.note, why ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
+        toggleClass(r.el, 'nx-stuck', !!why);
+        toggleClass(r.el, 'nx-almost', !why && done >= ALMOST);
+        r.wire.set(done * 100);
+      }
+      const done = [...rows.values()].filter((r) => r.shippedAt !== null);
+      const show = SHOWN[size] ?? SHOWN.desktop;
+      const listed = [...done, ...order.map((j) => rows.get(j.id))];
+      const visible = all ? listed : listed.slice(0, show);
+      const rest = listed.length - show;
+      const next = `${size}|${all}|${listed.map((r) => r.name.textContent).join('|')}|${done.length}`;
+      if (next !== sig) {
+        sig = next;
+        more.hidden = rest <= 0;
+        setText(more, all ? 'Show fewer' : size === 'phone' ? `+${rest}` : `and ${rest} more`);
+        el.replaceChildren(...visible.map((r) => r.el), more);
+      }
+      el.hidden = !listed.length;
+    },
+  };
+}
