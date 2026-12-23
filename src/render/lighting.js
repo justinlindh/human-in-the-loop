@@ -286,15 +286,3 @@ export function createBackdrop() {
   }
   return { texture, update };
 }
-
-// Windows glow pale sky by day and deep blue by night.
-export function windowUpdater(materials) {
-  const day = C('window_day'), night = C('window_night');
-  return (env) => {
-    for (const m of materials) {
-      m.color.copy(night).lerp(day, env.daylight);
-      m.emissive.copy(m.color);
-      m.emissiveIntensity = THREE.MathUtils.lerp(0.35, 0.45, env.daylight);
-    }
-  };
-}

@@ -1,6 +1,6 @@
 import { hashLook } from './look.js';
 import { PALETTE } from './palette.js';
-import { ERA_ART_PREVIEW, ERAS_OFF, eraArtEra } from './era-art.js';
+import { ERA_ART_PREVIEW, eraArtEra } from './era-art.js';
 import { packOn } from './packs.js';
 
 export const WARDROBE_MODELS = ['era_attire'];
@@ -20,7 +20,6 @@ const TEES = {
 // The wardrobe everyone wears: an early era's, or 'throwback' (the Throwback pack, #547) where
 // the era has none of its own, which dresses one person in four in a period look.
 export function wardrobeEra(state) {
-  if (ERAS_OFF) return null;
   const era = ERA_ART_PREVIEW ? eraArtEra(state) : state?.founding?.startEra ? state.era?.id : null;
   if (['preinternet', 'dotcom', 'dotcom-bust', 'web2'].includes(era)) return era;
   return packOn(state, 'throwback') ? 'throwback' : null;

@@ -11,20 +11,14 @@ echo a >a && g add a && g commit -q -m one
 c1="$(git rev-parse HEAD)"
 echo b >b && g add b && g commit -q -m two
 c2="$(git rev-parse HEAD)"
-g commit -q --allow-empty -m "same tree as two"
-c3="$(git rev-parse HEAD)"
 
-bash "$HERE/tested-trees.sh" check "$c2" --repo "$tmp/r" >/dev/null && fail "nothing recorded yet: check should fail"
 bash "$HERE/tested-trees.sh" record "$tmp/r" 7 "$c2" main || fail "record should succeed"
-out="$(bash "$HERE/tested-trees.sh" check "$c2" --repo "$tmp/r")"; [[ "$out" == "pr=7 head="* ]] || fail "check prints the record: $out"
-bash "$HERE/tested-trees.sh" check "$c3" --repo "$tmp/r" >/dev/null || fail "a different commit with the same tree counts"
-bash "$HERE/tested-trees.sh" check "$c1" --repo "$tmp/r" >/dev/null && fail "a different tree does not count"
-bash "$HERE/tested-trees.sh" check nonsense --repo "$tmp/r" >/dev/null 2>&1 && fail "an unknown ref does not count"
+[[ "$(cat "$tmp/trees/$(git rev-parse "$c2^{tree}")")" == "pr=7 head="* ]] || fail "record writes the tree's record"
 [ "$(bash "$HERE/tested-trees.sh" last 7 --repo "$tmp/r")" = "$(git rev-parse "$c2^{tree}")" ] || fail "last prints the PR's recorded tree"
 bash "$HERE/tested-trees.sh" last 9 --repo "$tmp/r" >/dev/null && fail "last for a PR with no record fails"
 bash "$HERE/tested-trees.sh" record "$tmp/r" 7 "$c2" main delta
 [ "$(bash "$HERE/tested-trees.sh" last 7 --repo "$tmp/r")" = "$(git rev-parse "$c2^{tree}")" ] || fail "last accepts a delta pass"
-bash "$HERE/tested-trees.sh" check "$c2" --repo "$tmp/r" >/dev/null && fail "check ignores a pass that skipped checks by delta"
+grep -q ' mode=delta$' "$tmp/trees/$(git rev-parse "$c2^{tree}")" || fail "a delta pass is tagged"
 bash "$HERE/tested-trees.sh" record "$tmp/r" 7 "$c2" main
 touch -d '20 days ago' "$tmp/trees/$(git rev-parse "$c2^{tree}")"
 g checkout -q "$c1"

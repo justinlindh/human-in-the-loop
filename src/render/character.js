@@ -36,7 +36,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -130,7 +130,10 @@ const PALM_SIT = [-3.0, 0.14, 0.2, -0.6, 0.08];
 // screen, not over it) and pitch (back, clear of the face), the ringing swing, the chin lift, the
 // bounce in the chair and the shoulder's lift (metres), so the bell clears the hat.
 const DEAL_POSE = [2.5, -0.3, 0.25, 0.2, 0.03, 0.16];
-const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'tired', 'desknap', 'recoil', 'sigh', 'readpapersit', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
+// Pressing the launch button (gesture 'push'), seconds from its start: the hand drops, and is on the
+// button. up and on: the arm's pitch and its spread away from the body.
+export const PUSH = { drop: 0.8, hit: 0.92, up: [-2.95, 0.7], on: [-1.35, 0.5], lean: 0.15 };
+const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'pushsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'tired', 'desknap', 'recoil', 'sigh', 'readpapersit', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
 
 const roleMats = new Map();
 // A role's own colour shares the palette material; any other colour (an advisor's accent) gets its own.
@@ -180,72 +183,6 @@ const CRUST_GEO = new THREE.CapsuleGeometry(0.012, 0.07, 4, 8).rotateZ(Math.PI /
 const pickGeo = new THREE.CylinderGeometry(0.3, 0.3, 1.15, 8).translate(0, 0.58, 0);
 let haloMat = null;
 
-// Cheeks: soft radial-gradient discs on the blush part's two cheek positions, tinted a warmer,
-// deeper shade of the person's own skin. Lighter skin shows a light flush; darker skin a faint one.
-// Cheeks never flush for now; set true to bring back the flush as an expression.
-const CHEEK_FLUSH = false;
-const WARM_EMOTES = new Set(['heart', 'sparkle']);
-let cheekTex = null;
-function cheekTexture() {
-  if (cheekTex) return cheekTex;
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.45, 'rgba(255,255,255,0.55)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
-  cheekTex = new THREE.CanvasTexture(c);
-  return cheekTex;
-}
-function flushColor(skin) {
-  const hsl = {};
-  skin.getHSL(hsl);
-  const c = new THREE.Color().setHSL((hsl.h + 0.98) % 1, Math.min(0.7, hsl.s * 1.15 + 0.08), hsl.l * 0.72);
-  return c;
-}
-function makeCheeks(tpl, skin) {
-  const group = new THREE.Group();
-  const src = tpl?.getObjectByName('blush');
-  const l = skin.r * 0.2126 + skin.g * 0.7152 + skin.b * 0.0722;
-  const peak = THREE.MathUtils.clamp(0.1 + l * 0.9, 0.12, 0.5);   // linear luminance: dark skin ~0.12
-  const m = new THREE.MeshBasicMaterial({ map: cheekTexture(), color: flushColor(skin), transparent: true, opacity: 0, depthWrite: false, toneMapped: true });
-  if (src) {
-    // Two cheek centres from the blush part's vertices, split by side; each disc faces outward.
-    let geo = null;
-    src.traverse((o) => { if (!geo && o.isMesh) geo = o; });
-    const pos = geo.geometry.attributes.position;
-    const sides = [[0, 0, 0, 0], [0, 0, 0, 0]];
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(geo.matrix);
-      const k = v.x < 0 ? 0 : 1;
-      sides[k][0] += v.x; sides[k][1] += v.y; sides[k][2] += v.z; sides[k][3]++;
-    }
-    const centre = new THREE.Box3().setFromBufferAttribute(pos).getCenter(new THREE.Vector3()).applyMatrix4(geo.matrix);
-    for (const [x, y, z, n] of sides) {
-      if (!n) continue;
-      const p = new THREE.Vector3(x / n, y / n, z / n);
-      const d = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.075), m);
-      d.position.copy(p);
-      const out = p.clone().sub(new THREE.Vector3(0, centre.y, centre.z - 0.1)).normalize();
-      d.lookAt(p.clone().add(out));
-      d.position.addScaledVector(out, 0.004);
-      d.renderOrder = 2;
-      d.userData.noAO = true;
-      d.castShadow = false;
-      group.add(d);
-    }
-  }
-  group.visible = false;
-  return {
-    group,
-    set(k) { m.opacity = peak * k; group.visible = k > 0.01; },
-    dispose() { m.dispose(); },
-  };
-}
 const _hands = [new THREE.Vector3(), new THREE.Vector3()];
 const haloGeo = new THREE.TorusGeometry(0.14, 0.022, 8, 28).rotateX(Math.PI / 2);
 // The deal bell, rung in the pumping fist: a chibi arm can't lift a fist above the head, so the bell
@@ -463,8 +400,6 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   eyes.geometry.computeBoundingBox();
   const eyeLocal = eyes.geometry.boundingBox.getCenter(new THREE.Vector3()).add(eyes.position);
   const shine = P('eye_shine');
-  const cheeks = makeCheeks(tpl, own.skin.color);
-  if (CHEEK_FLUSH) headGroup.add(cheeks.group);
   // Under a hat only the hair below its edge is drawn; whole styles would push through it.
   const showing = hat ? UNDER_HAT[hairIdx] : hairIdx === BALD ? null : hairPart;
   if (showing) { const h = P(showing); h.userData.trail = hairTrail(showing); headGroup.add(h); headParts.push(h); }
@@ -655,8 +590,6 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let tint = 0;
   let mood = 'ok';
   let tired = false, napSide = 1, napHigh = false;
-  let flush = 0;
-  let flushFor = 0;
   const cur = { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.1, armRX: 0, armRY: 0, armRZ: -0.1, squash: 1, twist: 0 };
   let passTo = 0, pass = 0;   // which side someone is squeezing past on (1 their left, -1 their right) and how tightly
   let passBowTo = 0, passBow = 0;   // the same in front (up to 1) or behind (down to -1)
@@ -825,6 +758,21 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.lean = run ? 0.22 : tired ? 0.2 : 0.04;
         if (tired && !run) { tgt.headX = 0.25; tgt.armLZ = 0.05; tgt.armRZ = -0.05; }
         tgt.twist = s(t * f) * 0.08;
+        break;
+      }
+      case 'pushsit': {
+        // The big button: the hand goes up beside the head, hangs there, and comes down on it and stays.
+        const down = animT >= PUSH.drop, [x, z] = down ? PUSH.on : PUSH.up;
+        tgt.lean = down ? PUSH.lean : 0.02;
+        tgt.headX = down ? 0.2 : -0.02;
+        tgt.bodyY += down ? -0.01 : 0.012;
+        if (gestureSide > 0) {
+          tgt.armLX = x; tgt.armLZ = -z;
+          tgt.armRX = TYPE_REACH - tgt.lean; tgt.armRZ = -0.18;
+        } else {
+          tgt.armRX = x; tgt.armRZ = z;
+          tgt.armLX = TYPE_REACH - tgt.lean; tgt.armLZ = 0.18;
+        }
         break;
       }
       case 'growthpump':
@@ -1440,7 +1388,6 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   function setEmote(kind) {
     if (kind === emoteKind) return;
-    flushFor = WARM_EMOTES.has(kind) ? 2.2 : flushFor;
     emoteKind = kind;
     emoteT = 0;
     if (kind) emote.material = emoteMaterial(kind);
@@ -1523,11 +1470,6 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   function update(dt) {
     t += dt;
     if (gesture && (gesture.t -= dt) <= 0) { gesture = null; applyAnim(wanted); }
-    // Cheeks flush only as an expression (celebrating, a warm emote), fading in and out.
-    flushFor = Math.max(0, flushFor - dt);
-    const want = CHEEK_FLUSH && (anim === 'celebrate' || flushFor > 0) ? 1 : 0;
-    flush += (want - flush) * (1 - Math.exp(-dt * 6));
-    cheeks.set(flush);
     animT += dt;
     handProps();
     pose(dt);
@@ -1594,7 +1536,6 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     for (const m of Object.values(own)) m.dispose();
     for (const b of baked) if (b && !b.geometry.userData.shared) b.geometry.dispose();
     bm.dispose();
-    cheeks.dispose();
     pickProxy.material.dispose();
     root.removeFromParent();
   }
