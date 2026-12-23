@@ -45,16 +45,18 @@ export function productAppeal(state, product) {
   return appeal;
 }
 
-// Competitive pressure in a product's category, excluding the product itself.
+// Competitive pressure in a product's category, excluding the product itself. rival is the founder rival's part of
+// incumbent.
 export function competition(state, product, appeal = productAppeal(state, product)) {
   const yearIndex = marketYear(state);
   const c = state.market.categories[product.category];
   // Incumbents and clones bolt AI onto their products as the eras turn, which raises the bar for everyone.
   const era = B.eraCompetition[currentEra(state).id] ?? 1;
-  const incumbent = (c.incumbentStrength * (1 + B.incumbentStrengthGrowth * yearIndex) + rivalPressure(state, product.category)) * era;
+  const pull = rivalPressure(state, product.category);
+  const incumbent = (c.incumbentStrength * (1 + B.incumbentStrengthGrowth * yearIndex) + pull) * era;
   const clones = c.clones * B.cloneStrength * (1 + 0.2 * yearIndex) * era;
   const ownOthers = sum(liveProducts(state).filter((p) => p.id !== product.id && p.category === product.category), (p) => productAppeal(state, p));
-  return { appeal, incumbent, clones, ownOthers, total: appeal + incumbent + clones + ownOthers };
+  return { appeal, incumbent, rival: pull * era, clones, ownOthers, total: appeal + incumbent + clones + ownOthers };
 }
 
 export function categoryShare(state, product) {
@@ -100,6 +102,10 @@ export function salesForce(state) {
 export function targetCustomers(state, p, c = competition(state, p)) {
   return c.total > 0 ? marketSize(state, p.category) * c.appeal / c.total : 0;
 }
+
+// How many more customers the product would hold without the founder rival.
+export const takenByRival = (state, p, c = competition(state, p)) =>
+  (c.rival > 0 ? targetCustomers(state, p, { ...c, total: c.total - c.rival }) - targetCustomers(state, p, c) : 0);
 
 // The share of the people it could still win that join in a week.
 export const joinRate = (state, p, force) => (B.acquisitionRate + B.hypeAcquisition * p.hype + force.salesBoost) * (1 + state.brand / 200)
