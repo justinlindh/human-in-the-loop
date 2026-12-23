@@ -18,6 +18,7 @@ import { createMonitorGame } from './monitor-game.js';
 import { gameSwitch } from './debug.js';
 import { createMoments } from './moments.js';
 import { createTraining } from './training.js';
+import { createTiredDesks } from './tired.js';
 import { createMomentCamera } from './momentcam.js';
 import { createSpotlights } from './spotlight.js';
 import { createGrowthMoments } from './growth-moments.js';
@@ -117,8 +118,8 @@ const EXIT_NEAR_M = 0.5;       // how much further than its exit side from an it
 const LIE_ANIMS = new Set(['nap', 'lie', 'sprawl']);
 const RUN = 2.8;
 const SEATED_ANIM = { ok: 'typing', coasting: 'slumped', burnout: 'burnout' };
-const TIRED_ENERGY = 40;            // below this (Energy is 100 - strain) a person shows the exhaustion warning signs
-const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && 100 - (s.strain ?? 0) < TIRED_ENERGY;
+const TIRED_ENERGY = 40;            // from here down (Energy is 100 - strain) a person shows the exhaustion warning signs, as in the sim
+const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && 100 - (s.strain ?? 0) <= TIRED_ENERGY;
 const STAT_TONES = new Set(['features', 'polish', 'reliability', 'novelty']);
 const QUIET_R = 4;          // metres round a spotlight moment where only its own lines are spoken
 const LEAVE_GAP_S = 0.2, LEAVE_MAX_S = 2.5;   // between one person leaving a standup and the next, and for all of them
@@ -2154,6 +2155,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // The last time anything staged held the floor, for training returns (they leave it five minutes).
   let stagedAt = -Infinity;
+  const tiredDesks = createTiredDesks({ recs, office, parent: group, isTired, limit: TIRED_ENERGY, least: 100 - B.strainBurnout });
   const training = createTraining({
     recs, office, walkTo, parent: group, spotlights, momentCam, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
     spotNear: (r) => moments.wavingSpot(r), standNear: (r) => moments.growthSpot(r, { alone: true }) ?? moments.wavingSpot(r),
@@ -3192,6 +3194,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     launches.update(dt);
     moments.update(dt, lastState);
     training.update(dt);
+    tiredDesks.update();
     if (spotlights.current()) stagedAt = playTime;
     updateResponders(lastState, dt);
     updateMomentSpeech(dt);

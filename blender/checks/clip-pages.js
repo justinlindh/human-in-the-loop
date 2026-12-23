@@ -56,6 +56,7 @@ export const mainPage = async (runs) => {
   const seatCheck = { name: 'desks:all-seated', pass: unseated.length === 0, unseated };
   await (await import('/src/render/rig.js')).loadRig();
   const dance = [];
+  if (runs.tired) dance.push(...await C.runTiredChecks(R, S));
   if (runs.dance) for (const g of ['motivational_polka', 'corporate_synthwave', 'aggressive_bossa_nova', 'sad_lofi']) dance.push(await C.runDanceCheck(R, S, g));
   const pet = runs.pets ? await C.runPetChecks(R, S) : [];
   const robot = runs.robot ? await C.runRobotChecks(R, S) : [];
@@ -187,6 +188,7 @@ export const OWN_PAGES = {
   control: { mock: 'floor', rig: false, fn: controlPage },
   ...Object.fromEntries(CUTAWAYS.map(([id, mock, era]) => [`cutaway-${id}`, { mock, rig: false, era, fn: cutawayPage, prefix: `${id}:` }])),
   // The seated poses and head bounds in a founded era's office (its desks, chairs and clothes), as
-  // `era:<id>:desk:...`. The scene is a mock played with that era's art on.
-  ...Object.fromEntries(ERA_SEATS.map(([era, mock]) => [`era-${era}`, { mock, rig: false, era, fn: mainPage, arg: { seats: true }, prefix: `era:${era}:` }])),
+  // `era:<id>:desk:...`, then the tired round at the same desks. The scene is a mock played with that
+  // era's art on.
+  ...Object.fromEntries(ERA_SEATS.map(([era, mock]) => [`era-${era}`, { mock, rig: false, era, fn: mainPage, arg: { seats: true, tired: true }, prefix: `era:${era}:` }])),
 };
