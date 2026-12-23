@@ -1,11 +1,13 @@
 // Beads on a wire: ten beads of ten points each, counted ones at the left, the rest at the right.
 // Each bead is its own element moved by a transform, one after another, while a meter's number counts
 // with them. Timings follow the kit's "Moving" rules. A wire that slides where it can be seen
-// dispatches `hitl:beads`, which the audio side knocks to.
+// dispatches `hitl:beads`, which the audio side knocks to. Its `kind` is 'agree' when the beads
+// were waiting halfway on a tried choice, which get home sooner than in an ordinary change.
 import { h, setText, toggleClass } from '../dom.js';
 
 export const BEADS = 10;
 const ONE_MS = 250, STAGGER_MS = 90, LONGEST_MS = 700, TOGETHER_FROM = 4, DROP_MS = 350, LEAN_PX = 4;
+const AGREE_MS = 160, AGREE_STAGGER_MS = 40;
 
 export const beadCount = (v) => Math.max(0, Math.min(BEADS, Math.round(v / 10)));
 
@@ -17,6 +19,11 @@ export function moves(from, to) {
   if (to < from && n >= TOGETHER_FROM) return { order, delay: 0, duration: DROP_MS, total: DROP_MS };
   const delay = n > 1 ? Math.min(STAGGER_MS, (LONGEST_MS - ONE_MS) / (n - 1)) : 0;
   return { order, delay, duration: ONE_MS, total: ONE_MS + delay * (n - 1) };
+}
+
+// Beads already halfway on a tried choice only have the rest of the way to go.
+export function agreed(n) {
+  return { delay: n > 1 ? AGREE_STAGGER_MS : 0, duration: AGREE_MS, total: AGREE_MS + AGREE_STAGGER_MS * (n - 1) };
 }
 
 const stillMotion = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -48,13 +55,18 @@ export function createWire(colour) {
       const n = beadCount(next);
       const first = count === null;
       toggleClass(el, 'nx-jump', first || jump);
+      let took = null;
       if (n !== count) {
         if (first) beads.forEach((b, i) => place(i, i < n ? 'on' : 'off', 0, 0));
         else {
-          const plan = moves(count, n);
-          plan.order.forEach((i, k) => place(i, i < n ? 'on' : 'off', jump ? 0 : plan.duration, jump ? 0 : plan.delay * k));
+          const { order, ...plain } = moves(count, n);
+          const agree = order.every((i) => beads[i].dataset.spot === 'half');
+          const plan = agree ? agreed(order.length) : plain;
+          took = plan.total;
+          order.forEach((i, k) => place(i, i < n ? 'on' : 'off', jump ? 0 : plan.duration, jump ? 0 : plan.delay * k));
           if (!jump && !stillMotion() && onScreen(el)) {
-            dispatchEvent(new CustomEvent('hitl:beads', { detail: { count: plan.order.length, together: plan.duration === DROP_MS } }));
+            const detail = { count: order.length, together: plan.duration === DROP_MS, ...(agree && { kind: 'agree' }) };
+            dispatchEvent(new CustomEvent('hitl:beads', { detail }));
           }
         }
         count = n;
@@ -73,6 +85,8 @@ export function createWire(colour) {
         const lean = i === leaner && Math.abs(rest) > 0.05 ? `${(-rest * 2 * LEAN_PX).toFixed(1)}px` : '0px';
         if (b.style.getPropertyValue('--lean') !== lean) b.style.setProperty('--lean', lean);
       });
+      // How long the slide takes, or null when no bead changed places.
+      return took;
     },
   };
 }
@@ -97,16 +111,15 @@ export function createMeter(cls, label) {
     el, rate, value, wire,
     set(next, { now = performance.now(), jump = false, preview = null } = {}) {
       const target = Math.round(next);
-      const n = beadCount(next);
       const first = count === null;
+      const took = wire.set(next, { jump, preview });
       if (first || target !== to) {
         from = first ? target : shown ?? to;
         to = target;
         began = now;
-        lasts = first || jump ? 0 : moves(count, n).total;
+        lasts = first || jump ? 0 : took ?? ONE_MS;
       }
-      count = n;
-      wire.set(next, { jump, preview });
+      count = beadCount(next);
       number(now);
     },
     tick: (now) => number(now),

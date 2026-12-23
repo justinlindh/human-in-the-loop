@@ -50,7 +50,7 @@
 .hitl .go-foot { gap: 0.6em; align-items: center; }
 .hitl .annivcard { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; margin-bottom: 0.8em; background: #fff4dc; }
 .hitl .annivcard .big { font-size: 1.4em; }
-.hitl .announce.milestone { border-color: var(--ink); background: linear-gradient(180deg, #fff4dc, var(--cream) 40%); } .hitl .announce.milestone .kicker { color: var(--warn); }
+.hitl .announce.milestone { background: linear-gradient(180deg, #fff4dc, var(--cream) 40%); } .hitl .announce.milestone .kicker { color: var(--warn); }
 .hitl .tl-slots { max-height: 18em; overflow-y: auto; }
 .hitl .tl-slotrow { display: flex; gap: 0.4em; align-items: stretch; }
 .hitl .tl-slotrow .tl-slot { flex: 1; min-width: 0; }
