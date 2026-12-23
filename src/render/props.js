@@ -1188,6 +1188,7 @@ function puffs(box, { n = 8, color = P.metal_soft, rise = 1.2, life = 2.4, size 
   };
   g.userData.tick(0);
   g.userData.noPop = true;
+  g.userData.noteAt = top.clone();   // a line about it points at what is smoking
   return g;
 }
 // Something is burning (the toaster, the demo): grey smoke from the item on the anchor tile.

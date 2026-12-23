@@ -47,7 +47,7 @@ const MAX_SHARE = 0.004;
 const W = 960, H_PX = 640;
 
 // The page setup for a scene: query string, then a script run after the game is ready.
-const MOODS = `(m) => { const S = __HITL.state; S.staff.forEach((p, i) => { const k = m[i % m.length]; if (k === 'tired') { p.mood = 'ok'; p.stamina = 10; } else { p.mood = k; p.stamina = 80; } p.assignment = { type: 'project', targetId: null }; }); }`;
+const MOODS = `(m) => { const S = __HITL.state; S.staff.forEach((p, i) => { const k = m[i % m.length]; if (k === 'tired') { p.mood = 'ok'; p.strain = 90; } else { p.mood = k; p.strain = 0; } p.assignment = { type: 'project', targetId: null }; }); }`;
 const SCENES = [
   { name: 'char-lineup', query: 'chars=1', steps: 20 },
   { name: 'prop-lineup', query: 'props=1', steps: 4 },
@@ -123,6 +123,8 @@ const POSE = async ({ setup, steps, zoom, at, settle }) => {
     const S = window.__HITL?.state;
     window.__focus = null; window.__nap = null;
     if (setup) (0, eval)(setup);
+    // The line-ups stand behind the title screen, whose card has the game frame its office beside it.
+    R.setViewInset({}, { instant: true });
     const step = settle ? window.__settle : window.__step;
     step(10);
     if (window.__nap) {

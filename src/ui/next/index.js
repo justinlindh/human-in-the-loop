@@ -57,7 +57,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const name = h('b.nx-name');
   const date = h('span.nx-date');
   const cash = h('span.nx-counter');
-  const delta = h('span.nx-delta', { hidden: true });
+  const delta = h('b.nx-delta', { hidden: true });
   const week = h('b.nx-fig');
   const income = h('b.nx-fig');
   const team = h('b.nx-fig');
@@ -67,10 +67,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
   const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
   const calendar = h('div.nx-calendar');
+  // A tried choice's cash takes the place of the week's label, where it covers nothing.
+  const weekStat = fig('Each week', week);
+  weekStat.prepend(delta);
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
-    h('div.nx-money', null, cash, delta),
-    fig('Each week', week), fig('Income', income), fig('Team', team),
+    h('div.nx-money', null, cash),
+    weekStat, fig('Income', income), fig('Team', team),
     brand.el, know.el, debt.el,
     calendar);
 
@@ -253,8 +256,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     if (!mail.hidden) { const unread = unreadCount(s); mailCount.hidden = !unread; setText(mailCount, unread); }
     question.update(s, s.pendingDecision ?? null);
     toggleClass(layer, 'nx-asking', question.open);
+    toggleClass(layer, 'nx-banded', question.big);
     const preview = previewView?.cells.cash;
     delta.hidden = !preview;
+    toggleClass(weekStat, 'nx-trying', !!preview);
     if (preview) setText(delta, shortAmount(preview));
     for (const [m, part, key] of meters) {
       const moved = previewView?.moved[part];
@@ -379,5 +384,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
     // Today's decision card stays for the ones with their own furniture (an interview feed).
     handles: (d) => d.eventId !== 'ai_interview_watch',
+    onKey: (e) => question.onKey(e),
   };
 }

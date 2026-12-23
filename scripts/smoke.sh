@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # The gate a PR passes (GitHub's `smoke` check, and `npm run smoke` anywhere): quick checks that catch
 # what a change most often breaks, in a few minutes. The whole suite (balance, browser, render, golden,
-# phone and the tool self-tests) runs only when a release is cut (scripts/release.sh).
+# phone and every tool self-test) runs only when a release is cut (scripts/release.sh).
 #   syntax      every .js and .mjs the change touches parses
 #   related     the tests that import the changed JS (scripts/test-push.sh), at most HITL_SMOKE_TEST_CAP
 #               (default 40), the most relevant first; the output says CAPPED when it cuts
 #   features    docs/features ids match the data (scripts/features-ids.mjs)
 #   toolkit     every script has a docs/toolkit entry (npm run toolkit -- --check)
 #   build       a production build (npm run build)
+#   selftests   the self-tests the change could break (scripts/ci-selftests.sh), when it has any
 # Three quick release checks join them when the change touches what they read:
 #   feature-media    every docs/features entry has its media or a reason (npm run feature-media -- --check)
 #   effects          docs/effects matches the data and balance values (scripts/effects.mjs --check)
@@ -53,6 +54,7 @@ step toolkit npm run --silent toolkit -- --check
 ! touched '^(docs/features/|scripts/feature-media/|scripts/reels/era-manifest\.js$|scripts/capture-manifest\.js$|public/memes/)' || step feature-media npm run --silent feature-media -- --check
 ! touched '^(docs/effects/|src/data/|src/sim/|scripts/effects\.mjs$)' || step effects node scripts/effects.mjs --check
 ! touched '^node_modules(/|$)' || step no-node-modules no_node_modules
+{ [ -z "$(bash scripts/ci-selftests.sh --base "$base" --list)" ] && ! touched '^src/ui/styles/'; } || step selftests bash scripts/ci-selftests.sh --base "$base"
 step build npm run --silent build
 echo
 echo "| step | result | seconds |"

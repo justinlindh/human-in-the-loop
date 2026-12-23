@@ -38,6 +38,9 @@ describe('interface pictures', () => {
     const listed = JSON.parse(readFileSync(resolve(ROOT, 'public/icons/topics/manifest.json'), 'utf8'));
     for (const kind of EMOTES) { sharp('topics', `mark.${kind}`, 256); expect(listed[`mark.${kind}`], kind).toBeUndefined(); }
   });
+  it('has a face for every mood the staff table can show', () => {
+    for (const mood of ['ok', 'coasting', 'burnout', 'away']) sharp('topics', `mood.${mood}`);
+  });
   it('shows each thing as it is built now', () => {
     const r = run('--check');
     expect(r.status, r.stderr).toBe(0);

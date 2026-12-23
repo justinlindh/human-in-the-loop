@@ -2,6 +2,7 @@
 // renderer can draw over the subject (a desk bubble or floating text). The renderer claims an event with
 // preventDefault(); an unclaimed one comes back to the caller, which toasts it as before.
 import { pnow } from './pclock.js';
+import { quietCaption } from '../render/quiet-captions.js';
 
 // What a status toast's `topic` means for the world: the icon id and the short text a bubble carries.
 const TOPICS = {
@@ -109,7 +110,8 @@ export function incidentDetail(e) {
 export function routeAmbient(ambient, e, state, { prevScore } = {}) {
   switch (e?.type) {
     case 'toast': return !!e.topic && ambient.send(e);
-    case 'quietEvent': return ambient.sendDetail(gagDetail(e, state));
+    // A line over the event's prop (render/quiet-captions.js) says it in full, so it gets no short bubble as well.
+    case 'quietEvent': return quietCaption(e) ? false : ambient.sendDetail(gagDetail(e, state));
     case 'incident': case 'incidentResolved': return ambient.sendDetail(incidentDetail(e));
     case 'launch': {
       const p = (state?.products ?? []).find((x) => x.id === e.productId);

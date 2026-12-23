@@ -1145,12 +1145,22 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     return e;
   }
 
+  // Takes a piece of furniture out for good. Its merged geometry and its desk sign are its own; what else
+  // it draws is shared with the models.
+  function discardFurniture(obj) {
+    obj.removeFromParent();
+    obj.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.userData.sign) { o.geometry.dispose(); o.material.dispose(); } else if (o.geometry.userData.merged) o.geometry.dispose();
+    });
+  }
+
   // Takes out all the furniture at once, ahead of a setPlaced for another company: its items reuse the
   // same ids, and would otherwise slide over from where the last company had them.
   let cleared = false;
   function clearPlaced() {
     dropBatch();
-    for (const { obj } of [...placed.values(), ...dying]) obj.removeFromParent();
+    for (const { obj } of [...placed.values(), ...dying]) discardFurniture(obj);
     placed.clear();
     dying.length = 0;
     eraQueue = [];
@@ -1176,7 +1186,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         }
         continue;
       }
-      if (prev) cur.furniture.remove(prev.obj);
+      if (prev) discardFurniture(prev.obj);
       const e = makeEntry(p);
       placed.set(p.id, e);
       changed.push({ id: p.id, obj: e.obj, isNew: !prev });
@@ -1303,6 +1313,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       m.rotation.x = -0.25;
       m.castShadow = true;
       m.userData.dynamic = true;
+      m.userData.sign = true;
       d.obj.add(m);
       d.sign = m;
     }
@@ -1343,7 +1354,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     const old = placed.get(deskId);
     if (!old?.desk) return null;
     if (!!old.freeChair === on) return on ? old.chair : null;
-    cur.furniture.remove(old.obj);
+    discardFurniture(old.obj);
     const e = makeEntry({ ...old, freeChair: on }, old.seed);
     e.desk = { ...old.desk, screen: e.obj.userData.screen, obj: e.obj, sign: null, screenKind: null, role: undefined };
     e.freeChair = on;
@@ -1360,7 +1371,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       const old = placed.get(eraQueue.shift());
       if (!old) continue;
       n++;
-      cur.furniture.remove(old.obj);
+      discardFurniture(old.obj);
       const e = makeEntry(old, old.seed);
       if (old.desk) e.desk = { ...old.desk, screen: e.obj.userData.screen, obj: e.obj, sign: null, screenKind: null, role: undefined };
       placed.set(old.id, e);
@@ -1633,7 +1644,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       d.t += dt;
       const s = Math.max(0.001, 1 - d.t / 0.18);
       d.obj.scale.setScalar(s);
-      if (d.t >= 0.18) { d.obj.removeFromParent(); dying.splice(i, 1); }
+      if (d.t >= 0.18) { discardFurniture(d.obj); dying.splice(i, 1); }
     }
     for (const ch of cur.dyn.meetingChairs) {
       ch.position.lerp(tuck && !keepOut.has(ch) ? ch.userData.tucked : ch.userData.home, 1 - Math.exp(-dt * 6));

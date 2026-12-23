@@ -1,8 +1,8 @@
 ---
-tool: `node scripts/tools/fresh-player.mjs sit <name> [--kind first|phone|manager|impatient --release <tag>] [--minutes 45] [--model sonnet] [--context 60000] --approved "<yes>" | ask <name> "<question>" --approved "<yes>" | report <name>`
+tool: `node scripts/tools/fresh-player.mjs sit <name> [--kind first|phone|manager|impatient|critic --release <tag>] [--minutes 45] [--model sonnet] [--context 60000] --approved "<yes>" | ask <name> "<question>" --approved "<yes>" | report <name>`
 section: run
 who: team-lead
-covers: scripts/tools/fresh-player.mjs scripts/tools/fresh-game.mjs scripts/tools/fresh-words.mjs
+covers: scripts/tools/fresh-player.mjs scripts/tools/fresh-game.mjs scripts/tools/fresh-words.mjs scripts/tools/fresh-critic-prompt.md
 ---
 **Only team-lead starts a sitting, after the owner's yes for that round.** The owner asks for a round, or team-lead suggests one and the owner agrees. Never from CI, a release, a timer or a lane's own checks. `sit` and `ask` take that yes, quoted or linked, as `--approved`, keep it in the player's `approvals.jsonl`, and refuse without it or when `CI` is set. A player is Sonnet unless `--model` says otherwise. `sit` prints its estimate of tokens and list price first, and prints it without `--approved` too, so there is a figure to put to the owner; that run starts nothing.
 
@@ -19,5 +19,14 @@ Each player has a folder under `~/.cache/players/<name>/` (`HITL_PLAYERS`): `dia
 `sit` and `report` print the tokens used and the running game time between two of the player's actions, with what they chose to wait left out (designer changes how they pause if it goes past 10 seconds). `sit` also prints the isolation check: it reads the transcript and fails on any tool, server, skill, plugin or memory besides the game, or a mention of any checkout of the project.
 
 `ask` puts one question to the player, with the game shut, after their report is saved: designer's four questions go in one call each. It reaches their last session, which knows the earlier ones by the diary.
+
+**The critic** (`--kind critic`, issue #2576) is the one player who is not fresh: they know the genre, play one whole game and review it. Their prompt is `scripts/tools/fresh-critic-prompt.md`, sent whole with the link put after "Here is the link."; change the wording there and nowhere else. It differs in these ways, and needs the same yes:
+
+- `--minutes` goes up to 240, and the default `--context` is 100000.
+- A session that stops early is followed by another, until the minutes are up, the game is over or a session does nothing. A later session is told more of the diary (80000 characters, not 24000).
+- Then one more session, with the game shut, is given the whole diary and writes the review. That is what `report.md` holds, and whom `ask` reaches.
+- When the review is missing (a failed session, a machine that restarted), `sit <name> --minutes 1` plays a little more and writes it.
+
+The estimate names a price only for Sonnet, from a rate measured at the default context and scaled to the one asked for, so it is rough.
 
 Exit 0, 1 when a sitting failed, was refused or did not pass the isolation check, 2 on bad arguments.
