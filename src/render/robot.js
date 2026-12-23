@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getTemplate } from './models.js';
-import { emoteMaterial } from './emotes.js';
+import { emoteMaterial, emotePop } from './emotes.js';
 import { pickSpot, spotDebug } from './spots.js';
 import { robotResentment } from '../sim/robot.js';
 import { SLAP_AT } from './character.js';
@@ -621,8 +621,7 @@ export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: w
     if (r.emoteT > 0) {
       r.emoteT -= dt;
       r.emoteAge += dt;
-      const q = Math.min(1, r.emoteAge / 0.2);
-      g.emote.scale.setScalar(EMOTE_SIZE * (q < 0.7 ? (q / 0.7) * 1.15 : 1.15 - ((q - 0.7) / 0.3) * 0.15));
+      g.emote.scale.setScalar(EMOTE_SIZE * emotePop(r.emoteAge));
       if (r.emoteT <= 0) g.emote.visible = false;
     }
     let moving = false;

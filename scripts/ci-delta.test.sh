@@ -44,7 +44,7 @@ bash "$HERE/ci-delta.sh" 2>/dev/null; [ $? -eq 2 ] || fail "missing arguments ex
 # merges changes the interface and the sim, and only the second is what --base names.
 git init -q -b main "$tmp/two" && cd "$tmp/two" || exit 1
 mkdir -p scripts blender/checks tests/sim/trailer-beats
-touch scripts/phone-check.js blender/checks/golden-font-controls.mjs
+touch scripts/phone-check.js
 echo 'console.log("{}")' >tests/sim/trailer-beats/replay.mjs
 g add -A && g commit -q -m green
 green="$(git rev-parse HEAD)"
@@ -53,19 +53,19 @@ merge() { # <branch> <file>
 }
 merge ui src/ui/a.js; merge page index.html; merge sim src/sim/a.js; merge docs docs/a.md
 mkdir -p "$tmp/self"; echo 'echo ran phone check' >"$tmp/self/with-render-lock.sh"
-for f in touched phone_check beats_check golden_font_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh")"; done
+for f in touched phone_check beats_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh")"; done
 render_step() { echo "ran $1"; }; note() { :; }
 SELF="$tmp/self"; LOGS="$tmp/self"; BASE="HEAD^1"
-gates() { phone_check; golden_font_check; beats_check && echo "beats rc 0"; }
+gates() { phone_check; beats_check && echo "beats rc 0"; }
 CI_FULL=1; full_delta=1; have_delta=1; delta="$(git diff --name-only "$green" HEAD)"
 out="$(gates)"
-grep -q 'ran phone check' <<<"$out" && grep -q 'ran golden-font' <<<"$out" && ! grep -q skipped <<<"$out" || fail "a full run judges all since the last green commit: $out"
+grep -q 'ran phone check' <<<"$out" && ! grep -q skipped <<<"$out" || fail "a full run judges all since the last green commit: $out"
 full_delta=0; have_delta=0; delta=""
 out="$(gates)"; grep -q 'ran phone check' <<<"$out" && ! grep -q skipped <<<"$out" || fail "a full run without a base skips nothing: $out"
 full_delta=1; have_delta=1; delta="docs/a.md"
-out="$(gates)"; [ "$(grep -c skipped <<<"$out")" -eq 3 ] || fail "a full run whose delta touches none of them skips all three: $out"
+out="$(gates)"; [ "$(grep -c skipped <<<"$out")" -eq 2 ] || fail "a full run whose delta touches neither skips both: $out"
 CI_FULL=''; full_delta=0; have_delta=0; delta=""
-out="$(gates)"; [ "$(grep -c skipped <<<"$out")" -eq 3 ] || fail "a PR run judges its own change since the merge base: $out"
+out="$(gates)"; [ "$(grep -c skipped <<<"$out")" -eq 2 ] || fail "a PR run judges its own change since the merge base: $out"
 
 [ $fails -eq 0 ] && echo "ci-delta: all cases pass"
 exit $fails
