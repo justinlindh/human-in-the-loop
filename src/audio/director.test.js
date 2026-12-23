@@ -63,16 +63,13 @@ describe('audio director', () => {
     expect(sfx).toBeLessThanOrEqual(BUSES.sfx.limit);
   });
 
-  it('cheers a launch with up to four present people, staggered, under a cheer duck', () => {
-    const d = createDirector();
-    const cmds = d.events([{ type: 'launch', productId: 'p1' }], state(), 5);
-    const barks = cmds.filter((c) => c.cue === 'voice.bark');
-    expect(barks.length).toBe(GROUP_CUES.launch.maxVoices);
-    expect(new Set(barks.map((b) => b.voiceKey)).size).toBe(GROUP_CUES.launch.maxVoices);
-    for (let i = 1; i < barks.length; i++) expect(barks[i].at).toBeGreaterThan(barks[i - 1].at);
-    expect(cmds.some((c) => c.op === 'duck' && c.key === 'cheer' && c.on)).toBe(true);
-    const low = createDirector({ quality: 'low' }).events([{ type: 'launch' }], state(), 5).filter((c) => c.cue === 'voice.bark');
-    expect(low.length).toBe(2);
+  it('cheers a launch with one recorded crowd cheer, under a cheer duck', () => {
+    for (const quality of ['high', 'low']) {
+      const cmds = createDirector({ quality }).events([{ type: 'launch', productId: 'p1' }], state(), 5);
+      expect(cmds.filter((c) => c.cue === 'voice.cheer')).toEqual([expect.objectContaining({ file: GROUP_CUES.launch.file, bus: 'voice' })]);
+      expect(cmds.filter((c) => c.cue === 'voice.bark' || c.cue === 'voice.crowd')).toEqual([]);
+      expect(cmds.filter((c) => c.op === 'duck' && c.key === 'cheer').map((c) => c.on)).toEqual([true, false]);
+    }
   });
 
   it('barks on a click with the person\'s own bank, once per cooldown', () => {
@@ -144,8 +141,8 @@ describe('audio director', () => {
     expect(cheers).toBe(1);     // all within 36 s: the cooldown allows one
     // An update never cheers, even after the cooldown.
     const later = d.events([{ type: 'launch', productId: 'p1' }], s, 500, { speed: 1 });
-    expect(later.some((c) => c.cue === 'voice.bark')).toBe(false);
-    expect(d.events([{ type: 'launch', productId: 'p0' }], s, 500).some((c) => c.cue === 'voice.bark')).toBe(true);
+    expect(later.some((c) => c.cue === 'voice.cheer')).toBe(false);
+    expect(d.events([{ type: 'launch', productId: 'p0' }], s, 500).some((c) => c.cue === 'voice.cheer')).toBe(true);
   });
 
   it('does not cheer when a game starts or loads from the title', () => {
@@ -273,10 +270,9 @@ describe('audio director', () => {
     expect(dance.expect).toBe(ASSETS.musicNight.motivational_polka.tracks[Number(dance.file.split('/')[2])].duration);
     expect(again.startsIn).toBeCloseTo(0.4);
     // The cheer is timed from the end of whatever buffer plays, so its offsets are small and positive.
-    const barks = dance.after.filter((c) => c.cue === 'voice.bark');
-    expect(barks.length).toBeGreaterThan(0);
-    expect(barks.length).toBeLessThanOrEqual(3);
-    for (const b of barks) { expect(['s1', 's2', 's3']).toContain(b.voiceKey); expect(b.at).toBeGreaterThan(0); expect(b.at).toBeLessThan(3); }
+    const [cheer] = dance.after.filter((c) => c.cue === 'voice.cheer');
+    expect(cheer.at).toBeGreaterThan(0);
+    expect(cheer.at).toBeLessThan(3);
     expect(dance.after.some((c) => c.op === 'duck' && c.key === 'cheer' && !c.on)).toBe(true);
     // Nothing else plays alongside: no fixed-time duck release and no reward sting.
     expect(cmds.filter((c) => c.op !== 'dance')).toHaveLength(0);
@@ -340,12 +336,13 @@ describe('audio director', () => {
 
   it('spaces cheer voices apart, deals emotions without repeats, and alternates takes', () => {
     const d = createDirector({ seed: 3 });
-    const s = state({ products: [{ id: 'p1', version: 1 }] });
-    const barks = d.events([{ type: 'launch', productId: 'p1' }], s, 100).filter((c) => c.cue === 'voice.bark');
-    expect(barks.length).toBe(GROUP_CUES.launch.maxVoices);
-    expect(barks.length).toBeLessThanOrEqual(4);
-    for (let i = 1; i < barks.length; i++) expect(barks[i].at - barks[i - 1].at).toBeGreaterThanOrEqual(GROUP_CUES.launch.stagger[0] - 1e-9);
-    const n = GROUP_CUES.launch.emotions.length;
+    d.update(state(), 0, { speed: 1, running: true });
+    const era = state({ era: { id: 'chatgbt' } });
+    d.events([{ type: 'era', eraId: 'chatgbt' }], era, 100);
+    const barks = d.update(era, 101, { speed: 1, running: true }).filter((c) => c.cue === 'voice.bark');
+    expect(barks.length).toBe(GROUP_CUES.era.maxVoices);
+    for (let i = 1; i < barks.length; i++) expect(barks[i].at - barks[i - 1].at).toBeGreaterThanOrEqual(GROUP_CUES.era.stagger[0] - 1e-9);
+    const n = GROUP_CUES.era.emotions.length;
     // The first n voices use n different emotions.
     expect(new Set(barks.slice(0, n).map((b) => b.emotion)).size).toBe(n);
     // Voices sharing an emotion get consecutive take indexes, so a two-take bank alternates.
@@ -774,7 +771,7 @@ describe('audio director', () => {
     d.update(st, 0, { speed: 1, running: true, spotlight: { kind: 'waffle_party' } });
     const cmds = d.events([{ type: 'incentive', reward: 'waffle_party', staffId: 's1' }], st, 1);
     expect(cmds.some((c) => c.cue === 'stinger.waffle')).toBe(true);
-    expect(cmds.filter((c) => c.cue === 'voice.bark').length).toBeGreaterThan(0);
+    expect(cmds.filter((c) => c.cue === 'voice.cheer')).toHaveLength(1);
     // An unrelated chime in the same spotlight is held, and a single bark too.
     expect(d.events([{ type: 'hire', staffId: 's2' }], st, 2).some((c) => c.op === 'play')).toBe(false);
     // A kind nobody listed keeps its cheers and stingers.
@@ -866,7 +863,7 @@ describe('filmed launch', () => {
     // The floppy waits out the sting, as it does after an unfilmed launch.
     expect(press.filter((c) => c.op === 'play').map((c) => +(c.at - 12).toFixed(2))).toEqual([0, 0.12, 3.62]);
     const arms = d.update(s, 12.4, {});
-    expect(cues(arms)).toContain('voice.bark');
+    expect(cues(arms)).toContain('voice.cheer');
     expect([...press, ...arms].filter((c) => c.op === 'play').every((c) => c.tag === 'launch')).toBe(true);
     expect(cues(d.update(s, 13, {}))).not.toContain('stinger.launch');
   });
@@ -883,7 +880,7 @@ describe('filmed launch', () => {
   it('plays them through the spotlight the scene holds', () => {
     const d = filmed();
     expect(cues(d.update(s, 12, { spotlight: 'launch' }))).toEqual(['sfx.launch_press', 'stinger.launch', 'sfx.disk_seek']);
-    expect(cues(d.update(s, 12.4, { spotlight: 'launch' }))).toContain('voice.bark');
+    expect(cues(d.update(s, 12.4, { spotlight: 'launch' }))).toContain('voice.cheer');
   });
 
   it('lets the tails ring when the scene runs through', () => {
@@ -903,7 +900,7 @@ describe('filmed launch', () => {
     d.events([{ type: 'incentive', reward: 'waffle_party' }], s, 8);
     d.launchScene(scene, 10);
     d.events(launched, s, 10);
-    expect(cues(d.update(s, 12.4, {}))).toContain('voice.bark');
+    expect(cues(d.update(s, 12.4, {}))).toContain('voice.cheer');
   });
 
   it('holds nothing back for a sting that was skipped', () => {

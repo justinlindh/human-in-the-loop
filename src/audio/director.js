@@ -210,6 +210,14 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     if (!force && t - lastCheer < VOICE.cheerCooldown * Math.max(1, speedNow)) return [];
     const here = present(s);
     if (!here.length) return [];
+    if (g.file) {
+      // Only a spotlight's own crowd may cheer in a focus, and never over a moment.
+      if (focused() && (momentsOn.size || !keepOf()?.cheers)) return [];
+      lastVoiceMoment.t = lastCheer = t;
+      return [{ op: 'duck', key: g.duck, on: true, at: t },
+        { op: 'play', cue: 'voice.cheer', file: g.file, bus: 'voice', gain: g.gain, at: t, priority: 8 },
+        { op: 'duck', key: g.duck, on: false, at: t + g.seconds }];
+    }
     const n = Math.min(q === 'low' ? g.lowMaxVoices : g.maxVoices, here.length);
     const lead = here.find((p) => p.id === leadId);
     const rest = here.filter((p) => p !== lead);

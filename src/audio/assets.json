@@ -1014,6 +1014,10 @@
    "file": "sfx/deal_box.ogg",
    "duration": 0.7
   },
+  "cheer_whoo": {
+   "file": "sfx/cheer_whoo.ogg",
+   "duration": 2.2
+  },
   "launch_press": {
    "file": "sfx/launch_press.ogg",
    "duration": 0.235

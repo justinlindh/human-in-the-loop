@@ -410,10 +410,12 @@ export const VOICE = {
 // people, emotions dealt without repeats until the list runs out, alternating takes, staggered onsets, per-voice gain spread, a crowd bed,
 // and the cheer duck. gainDb is the group level relative to a single bark.
 // groupGain 0.7 is about 3 dB under a single bark; crowdBed is the crowd loop's gain (0 = none).
+// A kind with a `file` is one recorded crowd cheer of `seconds` instead, at `gain`.
+const WHOO = { duck: 'cheer', file: 'sfx/cheer_whoo', seconds: 2.2 };
 export const GROUP_CUES = {
-  launch: { duck: 'cheer', groupGain: 0.7, maxVoices: 4, lowMaxVoices: 2, stagger: [0.15, 0.45], gainSpreadDb: [-4, 0], crowdBed: 0.25, emotions: ['excited', 'laughing', 'happy'] },
-  waffleParty: { duck: 'cheer', groupGain: 0.7, maxVoices: 4, lowMaxVoices: 2, stagger: [0.15, 0.45], gainSpreadDb: [-4, 0], crowdBed: 0.3, emotions: ['laughing', 'happy', 'excited'] },
-  musicNight: { duck: 'cheer', groupGain: 0.6, maxVoices: 3, lowMaxVoices: 1, stagger: [0.2, 0.5], gainSpreadDb: [-4, 0], crowdBed: 0.2, emotions: ['laughing', 'excited', 'happy'] },
+  launch: { ...WHOO, gain: 0.7 },
+  waffleParty: { ...WHOO, gain: 0.7 },
+  musicNight: { ...WHOO, gain: 0.6 },
   era: { duck: 'cheer', groupGain: 0.6, maxVoices: 3, lowMaxVoices: 1, stagger: [0.2, 0.5], gainSpreadDb: [-3, 0], crowdBed: 0, emotions: ['questioning', 'excited'] },
 };
 
