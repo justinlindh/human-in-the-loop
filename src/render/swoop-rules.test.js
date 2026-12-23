@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createSwoopRules, SWOOP_GAP_S } from './swoop-rules.js';
+import { createSwoopRules, SCENE_GAP_S, SWOOP_GAP_S } from './swoop-rules.js';
 
 const game = (id = 1) => { const r = createSwoopRules(); r.setGame(id); return r; };
 
@@ -30,6 +30,31 @@ describe('which moments get a swoop', () => {
     expect(r.want('office_move')).toBe(true);
     expect(r.want('launch')).toBe(true);
     r.tick(1);
+    expect(r.want('printer_jam')).toBe(true);
+  });
+
+  it('keeps a minute of play between a swoop and a training scene, either way round', () => {
+    const r = game();
+    expect(r.want('training')).toBe(true);
+    r.played('training');
+    expect(r.want('printer_jam')).toBe(false);
+    expect(r.want('office_move')).toBe(true);
+    expect(r.want('launch')).toBe(true);
+    r.tick(SCENE_GAP_S);
+    expect(r.want('printer_jam')).toBe(true);
+    for (const kind of ['printer_jam', 'office_move', 'launch', 'launch_again']) {
+      r.played(kind);
+      r.tick(SCENE_GAP_S - 1);
+      expect(r.want('training')).toBe(false);
+      r.tick(1);
+      expect(r.want('training')).toBe(true);
+    }
+  });
+
+  it('starts no ten minute wait with a training scene', () => {
+    const r = game();
+    r.played('training');
+    r.tick(SCENE_GAP_S);
     expect(r.want('printer_jam')).toBe(true);
   });
 
