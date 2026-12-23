@@ -39,6 +39,7 @@
 .hitl .nx-wire::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; margin-top: -1px; background: var(--paper-edge); }
 /* Every bead is a lit ball: a highlight up and to the left, a darker lower edge, both scaled to its size. */
 .hitl .nx-wire i { --x: calc(var(--run) - var(--step) * (10 - var(--i))); position: absolute; left: 5px; top: 3px; width: var(--size-bead); height: var(--size-bead); border-radius: 50%; background-color: var(--bead-off); background-image: radial-gradient(circle at 36% 28%, #ffffffd9 0 11%, #ffffff00 48%); box-shadow: inset 0 calc(var(--size-bead) * -0.24) calc(var(--size-bead) * 0.12) #00000047, 0 1px 1px #00000059; transform: translateX(calc(var(--x) + var(--lean, 0px))); transition-property: transform, background-color; transition-duration: 250ms; transition-timing-function: cubic-bezier(.3,1.5,.5,1), step-end; }
+.hitl[data-quality="low"] .nx-wire i, .hitl .nx[data-quality="low"] .nx-wire i { background-image: none; box-shadow: inset 0 -1px 0 #00000047; }
 .hitl .nx-wire i[data-spot="on"] { --x: calc(var(--step) * var(--i)); background-color: var(--bead-on); }
 .hitl .nx-wire i[data-spot="half"] { --x: calc((var(--run) - var(--step) * 10) / 2 + var(--step) * var(--i)); }
 .hitl .nx-c-brand { --bead-on: var(--brand); }

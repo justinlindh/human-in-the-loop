@@ -221,7 +221,7 @@ export function createHud({ root, controls, ui }) {
   // Fame joins the meters once it is above zero (late game).
   const mFame = meter('Fame', 'fame', 'Fame: softens churn and hiring costs. Raised by fame campaigns; fades slowly.');
   mFame.el.style.display = 'none';
-  const meters = h('div.chip.meters',null, mBrand.el, mIk.el, mDebt.el, mFame.el);
+  const meters = h('div.chip.meters', null, mBrand.el, mIk.el, mDebt.el, mFame.el);
 
   const pausedTag = h('span.paused-tag', { text: 'Paused' });
   const menuTag = h('span.paused-tag.menu', { text: 'Paused: menu open', title: 'Time waits while a menu is open. Change this in Settings.' });

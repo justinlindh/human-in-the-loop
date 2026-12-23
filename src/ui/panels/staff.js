@@ -285,9 +285,10 @@ export function staffPanel(ctx, arg) {
 
     const statBar = (label, get, color, max = 100, fmt = (v) => Math.round(v), sub = null) => {
       const wire = createWire('know');
-      wire.tint(color);
+      // A colour may follow the value, for a meter whose hue carries its state.
+      const hue = typeof color === 'function' ? color : () => color;
       const v = h('b.num');
-      bind((st) => { const c = st.staff.find((x) => x.id === p.id); if (!c) return; wire.set((get(c) / max) * 100, { jump: (ctx.controls?.getSpeed?.() ?? 1) >= 4 }); setText(v, fmt(get(c))); });
+      bind((st) => { const c = st.staff.find((x) => x.id === p.id); if (!c) return; wire.tint(hue(c)); wire.set((get(c) / max) * 100, { jump: (ctx.controls?.getSpeed?.() ?? 1) >= 4 }); setText(v, fmt(get(c))); });
       return h('div.dstat', null, h('span', null, label, sub ? h('span.dsub', { text: sub }) : null), wire.el, v);
     };
 
@@ -394,7 +395,7 @@ export function staffPanel(ctx, arg) {
             ...STATS.map((st) => statBar(h('span.skname', null, icon(st.icon, { size: 14 }), ` ${st.skill}`), (c) => c.skills[st.id], st.color, 100, (v) => Math.round(v), `drives ${st.product}`))),
           h('div.section', null, h('h3', null, 'Condition'),
             showM ? statBar('Meaning', (c) => c.meaning, moodColor(p)) : null,
-            statBar('Stamina', (c) => c.stamina, '#ffb020'),
+            statBar('Stamina', (c) => c.stamina, (c) => ((c.stamina ?? 100) < TIRED_STAMINA ? 'var(--debt)' : 'var(--stamina)')),
             statBar('Know-how', (c) => c.knowledge, '#3fb6b0'),
             statBar('Speed', (c) => c.speed, '#9b6bff', 1.2, (v) => `${v.toFixed(2)}x`)),
           showM ? h('div.section', null, h('h3', null, 'Meaning lately'), spark) : null),
