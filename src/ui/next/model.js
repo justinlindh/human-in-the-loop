@@ -134,7 +134,7 @@ export function shortAmount(part) {
   if (part.unit === 'pct') return `${a > 0 ? '+' : ''}${a}%`;
   // Points are whole; a sliver of one still says which way it goes.
   const n = Math.round(a);
-  return n ? `${n > 0 ? '+' : ''}${n}` : a > 0 ? 'up a little' : 'down a little';
+  return n ? `${n > 0 ? '+' : ''}${n.toLocaleString('en-US')}` : a > 0 ? 'up a little' : 'down a little';
 }
 
 // One choice's parts as the card draws them: a cell for each column it moves, the other changes as words,

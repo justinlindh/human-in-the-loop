@@ -3,8 +3,13 @@
 import { h, calendarDate } from '../dom.js';
 import { together, shortAmount } from '../next/model.js';
 import { meaningShown } from '../v2content.js';
+import { B } from '../../sim/balance.js';
 
 export const officeLogOf = (s) => (Array.isArray(s.officeLog) ? s.officeLog : []);
+
+// The row that opens the log. A full log has dropped older entries, so its count is only the latest.
+export const officeLogTitle = (n) => (n >= B.officeLog.kept ? `The last ${n} things the office decided`
+  : `The office decided ${n} ${n === 1 ? 'thing' : 'things'}`);
 
 // One entry's costs and gifts as words: parts that land together add up, and one that came to nothing is
 // left out.

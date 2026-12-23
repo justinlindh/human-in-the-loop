@@ -1,5 +1,5 @@
 import { h, setText, setHidden, fmtMoney, fmtNum, setClass, calendarDate } from '../dom.js';
-import { officeLogOf, officeLogList } from './officeLog.js';
+import { officeLogOf, officeLogList, officeLogTitle } from './officeLog.js';
 import { calendarWeek } from '../../sim/util.js';
 import { ERA_STARTS } from '../../data/era-modes.js';
 import { categoryName, productSubtitle, CATEGORY, ANGLE } from '../content.js';
@@ -78,7 +78,8 @@ export function reportsPanel(ctx, arg) {
   const root = h('div', null, bannerHost, ipoHost, logHost, host);
   // The office's log opens over the Money report, from a row at its top once there is something in it.
   let logOpen = false, logSig = null;
-  const showLog = (open) => { logOpen = open; syncLog(ctx.getState()); root.closest('.panel-body')?.scrollTo?.({ top: 0 }); };
+  // Cards above the log can fill a small screen, so opening or closing it brings the log into view.
+  const showLog = (open) => { logOpen = open; syncLog(ctx.getState()); logHost.scrollIntoView?.({ block: 'start' }); };
   const syncLog = (s) => {
     const log = officeLogOf(s);
     const open = logOpen && tab === 'overview' && log.length > 0;
@@ -91,7 +92,7 @@ export function reportsPanel(ctx, arg) {
       h('button.btn.small.olog-back', { type: 'button', onclick: () => showLog(false) }, '‹ Back to Money'),
       h('b', { text: 'What the office decided' })), officeLogList(ctx, s));
     else logHost.replaceChildren(h('button.btn.olog-open', { type: 'button', onclick: () => showLog(true) },
-      h('span', { text: `The office decided ${log.length} ${log.length === 1 ? 'thing' : 'things'}` }), h('span', { text: '›' })));
+      h('span', { text: officeLogTitle(log.length) }), h('span', { text: '›' })));
   };
   let retireSig = null;
   let ipoList = null;
