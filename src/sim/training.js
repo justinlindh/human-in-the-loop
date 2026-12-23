@@ -3,7 +3,7 @@ import { B } from './balance.js';
 import { chance, int, pick, sideRng, weighted } from './rng.js';
 import { round, shortText } from './util.js';
 import { registerAction } from './registry.js';
-import { STATS, endMentorshipsOf, findStaff, levelUp, roleStats, staffMods } from './staff.js';
+import { STATS, findStaff, goAway, levelUp, roleStats, staffMods } from './staff.js';
 import { recordGrowth } from './progression.js';
 import { TRAINING, TRAINING_TRAITS } from '../data/training.js';
 import { ANGLES } from '../data/angles.js';
@@ -57,16 +57,9 @@ registerAction('train', (ctx, { staffId, program, focus }) => {
   if (reason) return { ok: false, reason };
   p.trainedWeek = state.week;
   state.cash -= t.cost;
+  // Leaves first: with a training set, goAway would book the leave for after it.
+  if (goesAway(program)) goAway(state, p, { weeks: t.awayWeeks, label: t.name });
   p.training = { program, focus: workshop ? focus : null, startWeek: state.week, landsWeek: state.week + Math.max(1, t.awayWeeks) };
-  if (goesAway(program)) {
-    const before = p.assignment;
-    p.mood = 'away';
-    p.assignment = { type: 'sabbatical', targetId: null };
-    p.sabbaticalWeeksLeft = t.awayWeeks;
-    if (before.type === 'project') state.flags[`returnTo_${p.id}`] = before.targetId;
-    endMentorshipsOf(state, p);
-    state.flags[`awayFor_${p.id}`] = t.name;
-  }
   const offTo = `off to a ${t.name.toLowerCase()}`;
   const [text, short] = goesAway(program) ? [`${p.name} is ${offTo}.`, `Off${offTo.slice(3)}`]
     : [`${p.name} is doing a ${t.name.toLowerCase()} at their desk this week.`, `${t.name} at their desk`];

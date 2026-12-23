@@ -12,6 +12,10 @@ const TONE = {
   good: P.tone_good, bad: P.tone_bad, info: P.role_engineer, warn: P.role_marketer,
 };
 
+// The look is the interface kit's (docs/design/ui/kit/KIT-RULES.md): flat paper, since a ledge would
+// say press; no yellow, which means your turn (a party's banner is the trophy's gold); red only for a
+// note that something is wrong. The rim does the work where Low drops the shadow (hitl-flat, on the labels layer).
+const WORDS = "'Baloo 2', Fredoka, sans-serif";
 let styled = false;
 function injectStyle() {
   if (styled) return;
@@ -19,39 +23,45 @@ function injectStyle() {
   const css = document.createElement('style');
   css.textContent = `
   .hitl-lbl { position: absolute; pointer-events: none; white-space: nowrap; will-change: transform, opacity;
-    font: 700 15px Fredoka, sans-serif; color: ${P.paper}; }
-  .hitl-lbl .in { display: inline-block; transform-origin: 50% 100%; }
-  .hitl-stat .in { padding: 3px 10px; border-radius: 999px; border: 2.5px solid ${P.ink};
-    box-shadow: 0 3px 0 ${P.ink}; text-shadow: 0 1px 0 rgba(42,38,48,.35); }
-  .hitl-say .in { max-width: 220px; white-space: normal; padding: 6px 11px; border-radius: 14px;
-    background: ${P.paper}; color: ${P.ink}; border: 2.5px solid ${P.ink}; box-shadow: 0 3px 0 ${P.ink};
-    font: 600 13px/1.25 Fredoka, sans-serif; position: relative; }
-  .hitl-say .in::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 12px; height: 12px;
-    margin-left: -6px; background: ${P.paper}; border-right: 2.5px solid ${P.ink}; border-bottom: 2.5px solid ${P.ink};
-    transform: rotate(45deg); }
+    font: 700 15px/1.3 ${WORDS}; color: ${P.say_ink}; }
+  .hitl-lbl .in { display: inline-block; transform-origin: 50% 100%; box-sizing: border-box; background: ${P.say_paper};
+    border: 1.5px solid ${P.say_rim}; box-shadow: 0 2px 7px rgba(43,42,51,.34); }
+  .hitl-flat .hitl-lbl .in { box-shadow: none; border-width: 2px; }
+  ${Object.entries(TONE).map(([tone, color]) => `.hitl-tone-${tone} { --tone: ${color}; }`).join('\n  ')}
+  .hitl-stat .in, .hitl-flat .hitl-stat .in { padding: 1px 11px 0 7px; border: 2.5px solid var(--tone, ${P.say_rim}); border-radius: 999px;
+    background: color-mix(in srgb, var(--tone) 24%, ${P.say_paper}); }
+  .hitl-stat .in::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px;
+    vertical-align: -1px; border-radius: 50%; background: var(--tone); }
+  .hitl-stat.hitl-note .in::before, .hitl-banner .in::before, .hitl-growth .in::before { content: none; }
+  .hitl-stat.hitl-growth .in { padding: 2px 11px 1px; background: ${P.say_paper}; border: 1.5px solid ${P.say_rim}; }
+  .hitl-say .in { max-width: 230px; white-space: normal; padding: 5px 12px 4px; border-radius: 14px;
+    font: 600 14px/1.25 ${WORDS}; position: relative; }
+  .hitl-say .in::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 11px; height: 11px;
+    margin-left: -6.5px; background: inherit; border: solid ${P.say_rim}; border-width: 0 1.5px 1.5px 0;
+    border-bottom-right-radius: 3px; transform: rotate(45deg); }
   .hitl-leads { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-  .hitl-leads i { position: absolute; width: 2.5px; margin-left: -1.25px; background: ${P.ink}; border-radius: 2px; }
-  .hitl-leads i::after { content: ''; position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px;
-    margin-left: -4px; border-radius: 50%; background: ${P.ink}; box-shadow: 0 0 0 2px ${P.paper}; }
-  .hitl-banner .in { background: ${P.gold}; color: ${P.ink}; font: 700 clamp(16px, 5vw, 24px) Fredoka, sans-serif;
-    padding: 7px 20px; border: 3px solid ${P.ink}; border-radius: 12px; box-shadow: 0 4px 0 ${P.ink};
-    display: block; max-width: min(86vw, 560px); white-space: normal; text-align: center; box-sizing: border-box; }
-  .hitl-sign .in { padding: 2px 8px; border-radius: 8px; background: ${P.paper}; color: ${P.ink};
-    border: 2px solid ${P.ink}; font: 600 12px Fredoka, sans-serif; }
-  .hitl-note .in { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .hitl-leads i { position: absolute; width: 3px; margin-left: -1.5px; background: ${P.say_paper}; border-radius: 2px;
+    box-shadow: 0 0 0 1px ${P.say_rim}; }
+  .hitl-leads i::after { content: ''; position: absolute; left: 50%; bottom: -4px; width: 7px; height: 7px;
+    margin-left: -3.5px; border-radius: 50%; background: ${P.say_paper}; box-shadow: 0 0 0 1px ${P.say_rim}; }
+  .hitl-stat.hitl-note .in { background: ${P.sign_green}; color: ${P.sign_ink}; border-color: ${P.sign_edge}; }
+  .hitl-stat.hitl-banner .in { background: ${P.cheer_gold}; border-color: ${P.cheer_edge}; font: 700 clamp(17px, 5vw, 25px)/1.2 ${WORDS}; padding: 8px 22px 5px; border-width: 3px; border-radius: 14px;
+    display: block; max-width: min(86vw, 560px); white-space: normal; text-align: center; }
+  .hitl-note .in { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .hitl-note .in img { width: 18px; height: 18px; flex: none; }
   .hitl-say.hitl-think .in { font-style: italic; border-radius: 20px; }
-  .hitl-say.hitl-think .in::after { transform: none; width: 9px; height: 9px; bottom: -13px; margin-left: -10px;
-    border-radius: 50%; border: 2.5px solid ${P.ink}; }
-  .hitl-say.hitl-think .in::before { content: ''; position: absolute; left: 50%; bottom: -22px; width: 5px; height: 5px;
-    margin-left: -16px; border-radius: 50%; background: ${P.paper}; border: 2px solid ${P.ink}; }
-  .hitl-say.hitl-note .in { padding: 4px 10px 4px 6px; }
-  .hitl-say.hitl-bot .in, .hitl-say.hitl-bot .in::after { background: ${P.bot_paper}; }
-  .hitl-say.hitl-bot .in { border-radius: 6px; }
+  .hitl-say.hitl-think .in::after { transform: none; width: 9px; height: 9px; bottom: -12px; margin-left: -10px;
+    box-sizing: border-box; border-width: 1.5px; border-radius: 50%; }
+  .hitl-say.hitl-think .in::before { content: ''; position: absolute; left: 50%; bottom: -20px; width: 6px; height: 6px;
+    margin-left: -16px; box-sizing: border-box; border-radius: 50%; background: inherit; border: 1.5px solid ${P.say_rim}; }
+  .hitl-say.hitl-note .in { padding: 4px 11px 3px 7px; }
+  .hitl-say.hitl-bot .in { background: ${P.bot_paper}; border-radius: 6px; }
   .hitl-say.hitl-note.icon-only .in { padding: 4px; }
-  .hitl-say.hitl-note.tone-bad .in, .hitl-say.hitl-note.tone-bad .in::after { background: ${P.tone_bad}; color: ${P.paper}; }
-  .hitl-say.hitl-note.tone-good.icon-check .in, .hitl-say.hitl-note.tone-good.icon-check .in::after { background: ${P.tone_good}; color: ${P.paper}; }
-  .hitl-stat.hitl-note .in { background: ${P.gold}; color: ${P.ink}; padding: 4px 14px 4px 8px; border-radius: 10px; }
+  .hitl-say.hitl-note.tone-bad .in, .hitl-say.hitl-note.tone-bad .in::after { background: ${P.say_wrong}; color: ${P.sign_ink}; border-color: ${P.say_wrong_edge}; }
+  .hitl-say.hitl-note.tone-bad .in { font-weight: 700; }
+  .hitl-say.hitl-note.tone-bad .in img { box-sizing: border-box; width: 20px; height: 20px; padding: 2px; border-radius: 50%; background: ${P.say_paper}; }
+  .hitl-say.hitl-note.tone-good .in { color: ${P.say_good}; }
+  .hitl-stat.hitl-note .in { padding: 4px 14px 3px 8px; border-width: 2px; border-radius: 10px; }
   .hitl-stat.hitl-note.icon-only .in { padding: 3px; }
   `;
   document.head.appendChild(css);
@@ -65,6 +75,8 @@ export function createLabels(parent) {
   injectStyle();
   const pool = [];
   const live = [];
+  // Sizes are measured once per label, so any measured in the stand-in font are measured again.
+  Promise.all(['600 14px', '700 15px'].map((f) => document.fonts?.load(`${f} 'Baloo 2'`))).then(() => { for (const l of live) l.w = null; }, () => {});
 
   function acquire() {
     let l = pool.pop();
@@ -115,10 +127,9 @@ export function createLabels(parent) {
     l.tone = tone;
     l.num = m ? { sign: m[1], n: Number(m[2]), label: m[3] } : null;
     l.kind = 'stat';
-    l.el.className = 'hitl-lbl hitl-stat';
+    l.el.className = `hitl-lbl hitl-stat hitl-tone-${tone in TONE ? tone : 'info'}`;
     l.inner.textContent = text;
     l.w = null;
-    l.inner.style.background = TONE[tone] ?? P.role_engineer;
     l.t = 0; l.life = 1.7; l.rise = 0.5; l.follow = follow; l.offsetY = offsetY;
     // Spread bubbles that land near each other at the same moment: stack them and nudge sideways.
     anchor(follow, l.jit.set(0, 0, 0));
@@ -139,7 +150,6 @@ export function createLabels(parent) {
     l.kind = 'stat';
     l.el.className = 'hitl-lbl hitl-stat hitl-banner';
     l.inner.textContent = text;
-    l.inner.style.background = '';
     l.w = null;
     l.t = 0; l.life = seconds; l.rise = 0.12; l.follow = follow; l.offsetY = offsetY;
     l.jit.set(0, 0, 0);
@@ -163,7 +173,6 @@ export function createLabels(parent) {
     l.over = over;
     l.inner.textContent = !over && text.length > 70 ? `${text.slice(0, 67)}...` : text;
     l.w = null;
-    l.inner.style.background = '';
     l.t = 0; l.life = seconds; l.rise = 0; l.follow = follow; l.offsetY = offsetY;
     l.hold = null; l.holdT = 0; l.fresh = true; l.fadeT = null; l.fadeTo = null;
     l.jit.set(0, 0, 0);
@@ -191,7 +200,6 @@ export function createLabels(parent) {
     l.speechText = text;
     l.el.className = `hitl-lbl ${float ? 'hitl-stat' : 'hitl-say'} hitl-note tone-${tone ?? 'info'}${icon ? ` icon-${icon}` : ''}${iconOnly ? ' icon-only' : ''}`;
     l.inner.textContent = '';
-    l.inner.style.background = '';
     if (iconSrc) {
       const img = document.createElement('img');
       img.src = iconSrc; img.alt = '';
@@ -223,7 +231,6 @@ export function createLabels(parent) {
       img.style.verticalAlign = 'middle'; img.style.marginLeft = `${GROWTH.iconGap}px`;
       l.inner.appendChild(img);
     }
-    l.inner.style.background = P.gold;
     l.w = null; l.t = 0; l.life = seconds; l.rise = GROWTH.rise;
     l.follow = follow; l.offsetY = GROWTH.labelY; l.jit.set(0, 0, 0);
     parent.add(l.obj); live.push(l); place(l);
@@ -536,7 +543,7 @@ export function createLabels(parent) {
       l.dx = l.px;
       if (l.hideK < 0.999) l.el.style.opacity = String(Number(l.el.style.opacity || 1) * l.hideK);
       // From the lifted tail tip down to where the tail would point: the speaker.
-      if (rest - l.dy > LEAD_MIN) segs.push({ x: (box.left + box.right) / 2, y1: box.bottom + l.dy - 2, y2: box.bottom + rest, o: Number(l.el.style.opacity || 1) });
+      if (rest - l.dy > LEAD_MIN) segs.push({ x: (box.left + box.right) / 2, y1: box.bottom + l.dy - 5, y2: box.bottom + rest, o: Number(l.el.style.opacity || 1) });
     }
     for (const l of stats) {
       const r = rectOf(l, camera, w, h);

@@ -600,8 +600,10 @@ for i in range(3):
         F.mesh(f'top_stripes_{i}', 420, mat('paper'))
     if want(f'top_block_{i}'):
         F = Field(*BODY, 0.0045)
-        F.add(cloth_bands(i, 0.0045, [(0, 0.15)]))
-        F.mesh(f'top_block_{i}', 360, mat('paper'))
+        F.add(cloth_bands(i, 0.006, [(0, 0.15)]))
+        hem = hem_band(i, 0.0085, -0.03, 0.03)
+        F.add(lambda p: hem(p + V(0, 0, 0.003)), 0.003)       # wraps the torso's own hem, so none of it shows
+        F.mesh(f'top_block_{i}', 480, mat('paper'))
 if want('sleeve_stripes'):
     F = Field((-0.09, -0.09, -ARM_L - 0.05), (0.09, 0.09, 0.08), 0.0035)
     F.add(lambda p: smax(arm_shape(0.004)(p), np.minimum(np.abs(p[..., 2] + 0.062), np.abs(p[..., 2] + 0.122)) - 0.0165, 0.002))
