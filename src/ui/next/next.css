@@ -267,6 +267,15 @@
   .hitl.nx-asking .nx[data-size="phone"] div.nx-time { left: 50%; right: auto; top: 56px; transform: translateX(-50%); }
 }
 
+/* A short window has no room for the keys under a question, which holds the clock anyway: they go, as on a
+   phone, and the stopped sign stands where they were. */
+@media (max-height: 500px) {
+  .hitl.nx-asking .nx[data-size="small"] .nx-keys { display: none; }
+  .hitl.nx-asking .nx[data-size="small"] div.nx-time { top: 6px; right: 6px; }
+  .hitl.nx-asking .nx[data-size="small"] div.nx-stopped { position: static; width: 6.6em; white-space: normal; text-align: center; line-height: 1.15; }
+  .hitl .nx[data-size="small"] .nx-card.nx-band { bottom: 8px; max-height: calc(100% - 90px); }
+}
+
 /* Walk and the turn buttons, still today's elements, in the new dress. */
 .hitl.nxt .camrot .btn, .hitl.nxt .btn.fp-walk { background: #f8f1e3; border: 0; border-radius: 12px; box-shadow: 0 5px 0 #cdbd9f, 1px 7px 6px -1px #1c241f2e; font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 700; color: #2b2a33; min-width: 46px; min-height: 44px; }
 .hitl.nxt .camrot-b svg, .hitl.nxt .camrot-b img, .hitl.nxt .camrot-b .ico { display: none; }

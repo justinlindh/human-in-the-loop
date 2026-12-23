@@ -411,6 +411,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       return true;
     }
     if (launch) {
+      // Enter or Space on a focused button presses that button, not the card's way out.
+      if ((e.key === 'Enter' || e.code === 'Space') && backdrop.contains(e.target?.closest?.('button'))) return true;
       if (e.key === 'Enter' || e.code === 'Space' || e.key === 'Escape' || e.key === '1') { e.preventDefault(); closeLaunch(); }
       else e.preventDefault();
       return true;
