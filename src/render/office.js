@@ -1067,6 +1067,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       disposeStage(cur);
     }
     cur = next;
+    unseen = true;
     placed.clear();
     eraQueue = [];
     batch = null;
@@ -1167,6 +1168,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     eraQueue = [];
     deskSeed = 0;   // each desk's clutter, as a fresh page would lay it out
     cleared = true;
+    unseen = true;
   }
 
   // Mirrors office.placed. New items pop in, moved items slide, removed items shrink away.
@@ -1482,6 +1484,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   let batch = null;
   let idleT = 0;
   const BATCH_AFTER = 0.5;
+  // Furniture none of which has been drawn (a new shell, another company) is merged before its first
+  // frame rather than after BATCH_AFTER: a piece drawn on its own stays on the graphics card.
+  let unseen = true;
   function disposeGroup(g) {
     g.removeFromParent();
     g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
@@ -1610,6 +1615,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       cur.walls[key].visible = inside || ox * camDir.x + oz * camDir.y < 0.2;
     }
     hangWithWalls(building);
+    if (unseen) { unseen = false; if (!batch && placed.size) buildBatch(); }
     // The era's ceiling exists once someone first looks from inside, and is rebuilt when the era, the
     // quality setting or the furniture under it changes while it shows (once an era's refit is done).
     const roofEra = eraArtActive() && CEILINGS[artEra] ? artEra : era;
