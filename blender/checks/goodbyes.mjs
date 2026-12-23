@@ -2,10 +2,11 @@
 // Whether the player sees someone wave goodbye before a course, and sees them again when they are back,
 // in every office a bot moves through, from all four sides. See docs/toolkit/goodbyes.md.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeTemp } from '../../scripts/tools/tmp.mjs';
 
 const CLEAR = 0.9;      // the camera sees this share of them at the worst moment: clearly seen
 const HIDDEN = 0.5;     // below this they are hidden, which always fails
@@ -44,7 +45,7 @@ async function main() {
   if (missing.length) { console.error(`FAIL no game of seeds 1 to ${SEEDS} reaches office ${missing.join(', ')}`); process.exit(1); }
   const keys = [...offices.keys()].sort().filter((k) => !args.office || k === args.office);
   if (!keys.length) { console.error(`goodbyes: no office ${args.office}; there are ${sizes.join(', ')}`); process.exit(2); }
-  const dir = mkdtempSync(join(tmpdir(), 'goodbyes-'));
+  const dir = makeTemp('goodbyes-');
   const children = new Set();
   const stop = () => { for (const c of children) c.kill(); rmSync(dir, { recursive: true, force: true }); process.exit(130); };
   process.on('SIGINT', stop);
