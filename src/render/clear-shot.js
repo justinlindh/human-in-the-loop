@@ -2,9 +2,11 @@
 // themselves with data-occludes, and what is left between them is searched for the best place.
 //
 // panelsOver(canvas) -> [{ left, right, top, bottom }] in CSS px from the canvas's corner
-// clearShot({ w, h, home, size, panels, now }) -> { x, y }: where the subject's middle goes, in the same px
+// clearShot({ w, h, home, size, panels, now, whole }) -> { x, y, fit }: where the subject's middle goes, in the same px
 //   home  where it goes with nothing in the way; size the room it wants, { w, h }
 //   now   where it is already: kept while that stays clear, so a panel closing never moves the shot
+//   whole that room must also lie inside the window
+//   fit   the share of that room that is clear there; left out where all of it is
 //
 // The nearest place to home with the whole room free wins; with none, the one that shows the most of it.
 
@@ -22,10 +24,11 @@ export function panelsOver(canvas) {
 
 const mid = (v, a, b, room) => (b - a <= room ? (a + b) / 2 : Math.min(b - room / 2, Math.max(a + room / 2, v)));
 
-export function clearShot({ w, h, home, size, panels, now = null }) {
+export function clearShot({ w, h, home, size, panels, now = null, whole = false }) {
   const taken = panels.map((p) => ({ left: Math.max(0, p.left - GAP), right: Math.min(w, p.right + GAP), top: Math.max(0, p.top - GAP), bottom: Math.min(h, p.bottom + GAP) }))
     .filter((p) => p.right > p.left && p.bottom > p.top).sort((a, b) => a.top - b.top);
-  const free = (c) => !taken.some((p) => c.x - size.w / 2 < p.right && c.x + size.w / 2 > p.left && c.y - size.h / 2 < p.bottom && c.y + size.h / 2 > p.top);
+  const inside = (c) => c.x - size.w / 2 > -1 && c.x + size.w / 2 < w + 1 && c.y - size.h / 2 > -1 && c.y + size.h / 2 < h + 1;
+  const free = (c) => (!whole || inside(c)) && !taken.some((p) => c.x - size.w / 2 < p.right && c.x + size.w / 2 > p.left && c.y - size.h / 2 < p.bottom && c.y + size.h / 2 > p.top);
   if (now && free(now)) return now;
   if (free(home)) return home;
   const xs = [...new Set([0, w, ...taken.flatMap((p) => [p.left, p.right])])].sort((a, b) => a - b);
@@ -45,5 +48,6 @@ export function clearShot({ w, h, home, size, panels, now = null }) {
     }
     offer(xs[i], xs[j], y, h);
   }
-  return best ? { x: best.x, y: best.y } : home;
+  if (!best) return home;
+  return best.fit > 0.995 ? { x: best.x, y: best.y } : { x: best.x, y: best.y, fit: best.fit };
 }
