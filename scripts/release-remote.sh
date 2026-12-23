@@ -7,6 +7,8 @@
 #        scripts/release-remote.sh collect <dir> <sha> <exits|balance|full>
 #          waits for that result. 0 every shard of the step passed on <sha>; 1 a test failed; 75 GitHub
 #          did not deliver (failed, too long, or a shard lost), so run the step here
+#        scripts/release-remote.sh command <exits|balance|full>
+#          prints the part's shard count, then the command each shard of it runs
 # The runs are a release's in the line for GitHub's runners (scripts/remote-queue.mjs): they start at
 # once, take runners as they come free, and no other run starts until they end.
 # Env: HITL_RELEASE_START_WAIT seconds a step may wait for its first shard to play (default 1800),
@@ -38,22 +40,30 @@ span() {
   esac
 }
 
+# Each shard says which commit it played and how it ended, so collect can tell a whole run from a part.
+# `shard` is the step's number among all of them, whichever run it plays in.
+shard_of() {
+  echo "shard=\$(({shard}+$1))
+  echo \"release-remote: shard \$shard at \$(git rev-parse HEAD)\"
+  case \$shard in
+    $EXITS) npx vitest run tests/sim/balance.test.js ;;
+    $((EXITS + 1))) npx vitest run $runway -t '$first_handoff' ;;
+    $((EXITS + 2))) npx vitest run $runway -t '$second_handoff' ;;
+    $((EXITS + 3))) npx vitest run $runway -t '^(?!.*($first_handoff|$second_handoff))' ;;
+    $((EXITS + 4))) npx vitest run .full.test.js --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js --exclude $runway ;;
+    *) ERA_EXITS_SHARD=\$((shard+1))/$EXITS npx vitest run tests/sim/era-exits.full.test.js ;;
+  esac
+  rc=\$?; echo \"release-remote: shard \$shard exit \$rc\"; exit \$rc"
+}
+
+# A part's shard count and command, for a caller that runs them itself (scripts/tools/idle-tests.mjs).
+if [ "$verb" = command ] && [ $# -eq 2 ] && span "$2"; then
+  echo $((end - first))
+  shard_of "$first"
+  exit 0
+fi
+
 if [ "$verb" = start ] && [ $# -eq 3 ]; then
-  # Each shard says which commit it played and how it ended, so collect can tell a whole run from a part.
-  # `shard` is the step's number among all of them, whichever run it plays in.
-  shard_of() {
-    echo "shard=\$(({shard}+$1))
-    echo \"release-remote: shard \$shard at \$(git rev-parse HEAD)\"
-    case \$shard in
-      $EXITS) npx vitest run tests/sim/balance.test.js ;;
-      $((EXITS + 1))) npx vitest run $runway -t '$first_handoff' ;;
-      $((EXITS + 2))) npx vitest run $runway -t '$second_handoff' ;;
-      $((EXITS + 3))) npx vitest run $runway -t '^(?!.*($first_handoff|$second_handoff))' ;;
-      $((EXITS + 4))) npx vitest run .full.test.js --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js --exclude $runway ;;
-      *) ERA_EXITS_SHARD=\$((shard+1))/$EXITS npx vitest run tests/sim/era-exits.full.test.js ;;
-    esac
-    rc=\$?; echo \"release-remote: shard \$shard exit \$rc\"; exit \$rc"
-  }
   read -r -a remote <<<"${HITL_REMOTE_BALANCE:-node $here/remote-balance.mjs}"
   declare -A run seen
   # What other runs hold the runners now, and until when.
