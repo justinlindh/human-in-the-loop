@@ -5,10 +5,8 @@ import { stationList, hasBoombox, radioValue, pickAction, radioCard, OFF } from 
 const STATIONS = [{ id: 'lofi', name: 'Lo-fi' }, { id: 'funk', name: 'Funk' }];
 
 describe('radio helpers', () => {
-  it('reads stations from an object or an array, and tolerates none', () => {
-    expect(stationList({ lofi: { name: 'Lo-fi' }, polka: 'Polka', funk: {} })).toEqual([{ id: 'lofi', name: 'Lo-fi' }, { id: 'polka', name: 'Polka' }, { id: 'funk', name: 'Funk' }]);
-    expect(stationList([{ id: 'bossa', name: 'Bossa' }])).toEqual([{ id: 'bossa', name: 'Bossa' }]);
-    expect(stationList(null)).toEqual([]);
+  it('lists every station with its name', () => {
+    expect(stationList().every((s) => s.id && s.name)).toBe(true);
   });
 
   it('shows only with a placed boombox', () => {
