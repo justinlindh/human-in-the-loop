@@ -6,6 +6,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"; git -C "$HERE/.." worktree prune' EXIT
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 export HITL_RELEASE_STATE="$tmp/state"  # never the real record of release steps
+export HITL_IDLE_DIR="$tmp/idle"  # never the real passes of the idle runs
 git init -q -b main "$tmp/repo" && git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "feat: a thing"
 git init -q --bare "$tmp/origin.git" && git -C "$tmp/repo" remote add origin "$tmp/origin.git" && git -C "$tmp/repo" push -q origin main
 mkdir -p "$tmp/bin"
@@ -310,6 +311,19 @@ judged part exits 75; grep -q 'exits lost shard(s) 0 on GitHub; running it here'
 judged killed exits 75; judged other balance 75; judged down exits 75
 : >"$tmp/remote"; judged slow balance 75
 grep -q cancelled "$tmp/remote" || fail "a run past its limit is cancelled"
+# Passes the idle runs kept for this commit are used as they are, all three with nothing started.
+mkdir -p "$tmp/idle/passed"
+for p in exits balance full; do
+  read -r n <<<"$(bash "$HERE/release-remote.sh" command "$p")"
+  case $p in exits) i=0 ;; balance) i=7 ;; full) i=8 ;; esac
+  for ((s = i; s < i + n; s++)); do printf 'release-remote: shard %s at abc123\nrelease-remote: shard %s exit 0\n' "$s" "$s"; done >"$tmp/idle/passed/abc123.$p.out"
+done
+: >"$tmp/remote"; judged down exits 0; judged down balance 0; judged down full 0
+[ ! -s "$tmp/remote" ] && grep -q '^release: full passed on GitHub for this commit while it was idle' "$tmp/said" || fail "kept passes are not played again: $(cat "$tmp/remote" "$tmp/said")"
+# A pass of another commit is not used.
+for p in exits balance full; do mv "$tmp/idle/passed/abc123.$p.out" "$tmp/idle/passed/def456.$p.out"; done
+judged down full 75
+rm -rf "$tmp/idle"
 unset FAKE
 
 # release.sh starts both for its commit and hands their place to the suite; --resume starts none.
