@@ -7,6 +7,7 @@ import { icon } from '../icons.js';
 import { pressOutlet } from '../press.js';
 import { lineChart, stackedChart, sample } from '../charts.js';
 import { wrapperRisk } from './marketing.js';
+import { hypeJab } from '../../sim/marketing.js';
 import { retireOptions, retireBanner, ipoRows, ipoChecklist } from '../retire.js';
 import { B } from '../../sim/balance.js';
 import { PURPOSE_INFO } from '../../data/purpose.js';
@@ -180,7 +181,7 @@ export function reportsPanel(ctx, arg) {
         });
         const risk = wrapperRisk(p);
         const tags = h('div.row.wrap.ptags', null,
-          p.wrapperHit || risk === 'hit' ? h('span.pill.bad', null, icon('wrapper', { size: 12 }), ' "Just a wrapper"') : null,
+          p.wrapperHit || risk === 'hit' ? h('span.pill.bad', null, icon('wrapper', { size: 12 }), ` "${hypeJab(p).replace(/^./, (ch) => ch.toUpperCase())}"`) : null,
           p.copied ? h('span.pill.warn', { title: 'An incumbent copied your features; freshness halved' }, 'Copied by incumbent') : null,
           p.migrationDueWeek != null ? h('span.pill.warn', null, icon('migrate', { size: 12 }), ` Migrate by ${p.migrationDueWeek <= s.week ? 'NOW' : `${p.migrationDueWeek - s.week}w`}`) : null,
           s.outage?.productId === p.id ? h('span.pill.bad', null, icon('tray.outage', { size: 12 }), ' DOWN') : null,
@@ -240,7 +241,7 @@ export function reportsPanel(ctx, arg) {
     });
 
   const acquire = liveView(
-    (s) => `${(s.market?.forSale ?? []).map((c) => c.id).join()}|${Math.floor(s.cash / 50000)}|${s.staff.length}|${s.week}`,
+    (s) => `${offersOpen(s).map((c) => c.id).join()}|${Math.floor(s.cash / 50000)}|${s.staff.length}|${s.week}`,
     (s, bind) => acquisitionsView(ctx, s, bind));
 
   const inventory = inventoryView(ctx);
@@ -264,7 +265,7 @@ export function reportsPanel(ctx, arg) {
       t.setLabel('products', `Products (${s.products.filter((p) => !p.killed).length})`);
       const sale = s.market?.forSale;
       t.setHidden('acquire', !Array.isArray(sale));
-      if (Array.isArray(sale)) t.setLabel('acquire', `Acquisitions (${sale.length})`);
+      if (Array.isArray(sale)) t.setLabel('acquire', `Acquisitions (${offersOpen(s).length})`);
       syncBanner(s);
       if (host.firstChild) views[tab].update(s);
     },
@@ -303,10 +304,13 @@ function purposeCard(s) {
       h('span', { text: t.text ?? '' }), h('span.small.muted', { text: Number.isFinite(t.week) ? `${calendarDate(s, t.week).year} Q${calendarDate(s, t.week).quarter}` : '' })))) : null);
 }
 
+// Offers the sim will still honor; one in its last week is already closed.
+export const offersOpen = (s) => (s.market?.forSale ?? []).filter((c) => (c.expiresWeek ?? Infinity) > s.week);
+
 // Companies for sale: buy one to take on its product, its customers and its people. Big money, so
 // Acquire takes two taps; the sim's refusal reason shows as a toast.
 function acquisitionsView(ctx, s, bind) {
-  const sale = s.market?.forSale ?? [];
+  const sale = offersOpen(s);
   if (!sale.length) return h('div.empty', { text: 'No companies are for sale right now. Offers come and go.' });
   return h('div.acqlist', null, ...sale.map((c) => {
     const left = Math.max(0, (c.expiresWeek ?? s.week) - s.week);
