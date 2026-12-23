@@ -24,9 +24,9 @@ export const POLICIES = {
     desc: 'Incidents teach instead of scar. Engineers gain knowledge when outages clear. Costs meeting time.',
   },
   comprehension_reviews: {
-    id: 'comprehension_reviews', lockText: 'Unlocks at 20 tech debt or on the Office Floor', name: 'Code Comprehension Reviews', weeklyCost: 0,
+    id: 'comprehension_reviews', lockText: 'Unlocks when messy code reaches 20, or on the Office Floor', name: 'Code Comprehension Reviews', weeklyCost: 0,
     unlock: (s) => s.comprehensionDebt >= 20 || s.officeStage >= 1,
-    desc: 'Someone must understand every change before it ships. Slower projects, steady tech debt paydown.',
+    desc: 'Someone must understand every change before it ships. Slower projects, and the code gets cleaner every week.',
   },
   apprenticeship: {
     id: 'apprenticeship', lockText: 'Needs the Office Floor', name: 'Apprenticeship Program', weeklyCost: 1500, unlock: (s) => s.officeStage >= 1,
@@ -70,6 +70,6 @@ export const POLICIES = {
   verify_masters: {
     id: 'verify_masters', with: 'marketing', lockText: 'Opens with your first boxed launch', name: 'Verify every gold master', weeklyCost: 0,
     unlock: (s) => s.era.id === 'preinternet',
-    desc: `Every boxed release is checked before duplication: $${B.preinternet.verifyCost.toLocaleString('en-US')} a launch for +${B.preinternet.verifyReliability} reliability. Off, it ships on the deadline: +$${B.preinternet.rushCash.toLocaleString('en-US')} from the distributor and +${B.preinternet.rushDebt} tech debt.`,
+    desc: `Every boxed release is checked before duplication: $${B.preinternet.verifyCost.toLocaleString('en-US')} a launch for +${B.preinternet.verifyReliability} reliability. Off, it ships on the deadline: +$${B.preinternet.rushCash.toLocaleString('en-US')} from the distributor and +${B.preinternet.rushDebt} messy code.`,
   },
 };

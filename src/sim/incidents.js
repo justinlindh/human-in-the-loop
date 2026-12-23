@@ -241,7 +241,7 @@ function fixHelped(state, ids) {
 function fixHurt(state) {
   const out = [];
   const mult = Math.round(debtFixMult(state) * 10) / 10;
-  if (mult >= B.incidentDebtLineMult) out.push(`Tech debt ${Math.round(state.comprehensionDebt)} made this ${mult.toFixed(1)}x harder to fix`);
+  if (mult >= B.incidentDebtLineMult) out.push(`Messy code (${Math.round(state.comprehensionDebt)}) made this ${mult.toFixed(1)}x harder to fix`);
   const n = liveProducts(state).length;
   if (n >= B.incidentSprawlLine) out.push(`${n} live products made the systems harder to untangle`);
   const remote = B.remoteFixPenalty * remoteShare(state);
@@ -313,10 +313,10 @@ function explain(state, kind, model, fn) {
   const agent = fn ?? rogueFunction(state, kind);
   const level = state.automation[agent]?.level ?? 0;
   const cov = pct(coverage(state));
-  if (cov < 100) hurt.push(`Oversight covered ${cov}% of what the agents needed`);
+  if (cov < 100) hurt.push(`People checked only ${cov}% of what the agents needed`);
   const sandbox = researchBonus(state, 'rogueDamage');
   if (sandbox < 0) helped.push(`The sandbox kept the damage ${pct(-sandbox)}% smaller`);
-  return { cause: `the ${agent} agent at level ${level} ran with oversight covering ${cov}% of what it needed`, helped, hurt };
+  return { cause: `the ${agent} agent at level ${level} got only ${cov}% of the checking it needed`, helped, hurt };
 }
 
 // A chat line from a pool with its placeholders filled; falls back to a line that needs none.

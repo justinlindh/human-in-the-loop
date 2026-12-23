@@ -21,7 +21,7 @@ import { MODIFIER_KEYS } from '../data/modifiers.js';
 const POINTS = {
   brand: { label: 'Brand', who: 'company' },
   ik: { label: 'Know-how', who: 'company', field: 'institutionalKnowledge' },
-  debt: { label: 'Tech debt', who: 'company', field: 'comprehensionDebt', goodWhen: 'down' },
+  debt: { label: 'Messy code', who: 'company', field: 'comprehensionDebt', goodWhen: 'down' },
   fame: { label: 'Fame', who: 'company' },
   teamMeaning: { label: 'Meaning', who: 'team', field: 'meaning' },
   meaning: { label: 'Meaning', who: 'person' },
@@ -120,7 +120,7 @@ const way = (n) => (n > 0 ? 'up' : 'down');
 const METERS = [
   ['brand', 'Brand', (s) => s.brand, (s, v) => { s.brand = v; }],
   ['fame', 'Fame', (s) => s.fame ?? 0, (s, v) => { s.fame = v; }],
-  ['debt', 'Tech debt', (s) => s.comprehensionDebt, (s, v) => { s.comprehensionDebt = v; }, 'down'],
+  ['debt', 'Messy code', (s) => s.comprehensionDebt, (s, v) => { s.comprehensionDebt = v; }, 'down'],
   ['purpose', 'Purpose', (s) => s.purpose?.value ?? null, (s, v) => { if (s.purpose) s.purpose.value = v; }],
 ];
 const atEnd = (v) => v !== null && (v <= 0 || v >= 100);
