@@ -4,7 +4,8 @@
 # both heads (the diff from their merge-base with main, as a patch-id). When they match, the new head
 # gets "review" success too. When they differ, the pass still carries across a merge of main whose
 # conflicts only kept both sides (scripts/merge-union-check.mjs names the rule that failed), once
-# local-ci has passed on the new head. Otherwise nothing is posted and a reviewer has to look again.
+# GitHub's smoke check has passed on the new head. Otherwise nothing is posted and a reviewer has to
+# look again.
 # A verdict always beats a carry: nothing is posted on a head that has any review status of its own,
 # and a newer changes-requested verdict is never skipped to reach an older pass.
 # Usage: scripts/review-carry.sh <pr>
@@ -63,9 +64,10 @@ why=""
 if [ -n "$a" ] && [ "$a" = "$b" ]; then why="only merges $base"
 else
   if union="$($UNION "$prev" "$head" "origin/$base" --repo "$REPO" 2>&1)"; then
-    ci="$(gh api "repos/{owner}/{repo}/commits/$head/statuses" --jq '[.[] | select(.context=="local-ci")] | first | .state // ""')"
-    if [ "$ci" = success ]; then why="merges $base, both sides kept"
-    else echo "review-carry: #$pr head ${head:0:7} only kept both sides, but local-ci is '${ci:-none}', not a pass; not carrying"; exit 1; fi
+    # smoke is a check run, not a commit status: its conclusion, or its status while it runs.
+    smoke="$(gh api "repos/{owner}/{repo}/commits/$head/check-runs?check_name=smoke" --jq '.check_runs | sort_by(.started_at) | last | .conclusion // .status // ""')"
+    if [ "$smoke" = success ]; then why="merges $base, both sides kept"
+    else echo "review-carry: #$pr head ${head:0:7} only kept both sides, but smoke is '${smoke:-none}', not a pass; not carrying"; exit 1; fi
   else
     echo "review-carry: #$pr changes differ from ${prev:0:7}, and the merge can't carry the pass: ${union#merge-union-check: }"
     echo "review-carry: a reviewer needs to look again"

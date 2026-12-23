@@ -30,10 +30,10 @@ const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8',
 
 let root, work, bin, ghDir;
 const green = { state: 'OPEN', headRefOid: 'HEAD_SHA', headRefName: 'feature', mergeStateStatus: 'CLEAN', mergeable: 'MERGEABLE', statusCheckRollup: [
-  { __typename: 'StatusContext', context: 'local-ci', state: 'SUCCESS' },
+  { __typename: 'StatusContext', context: 'smoke', state: 'SUCCESS' },
   { __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' },
 ] };
-// A PR with review and local-ci passed on its head.
+// A PR with review and smoke passed on its head.
 const ready = { ...green, statusCheckRollup: [...green.statusCheckRollup, { __typename: 'StatusContext', context: 'review', state: 'SUCCESS' }] };
 const replies = (...list) => list.forEach((r, i) => writeFileSync(join(ghDir, `pr-${i}.json`), JSON.stringify(r)));
 const run = (...args) => spawnSync('bash', [SCRIPT, ...args], { cwd: work, encoding: 'utf8', timeout: 60000,
@@ -73,7 +73,7 @@ function advanceMain(file, text) {
 
 // Each case shells out to git and bash several times, so a loaded machine gets a minute, not the default 10 to 20 s.
 describe('scripts/wait-for.sh', { timeout: 60000 }, () => {
-  it('exits 0 once local-ci and every GitHub check pass on the head', () => {
+  it('exits 0 once smoke and every GitHub check pass on the head', () => {
     replies({ ...green, statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'IN_PROGRESS', conclusion: '' }] }, green);
     const r = run('7', '--poll', '0');
     expect(r.status).toBe(0);
@@ -81,10 +81,10 @@ describe('scripts/wait-for.sh', { timeout: 60000 }, () => {
   });
 
   it('exits 2 on a failing check and links the Local CI comment', () => {
-    replies({ ...green, statusCheckRollup: [{ __typename: 'StatusContext', context: 'local-ci', state: 'FAILURE' }] });
+    replies({ ...green, statusCheckRollup: [{ __typename: 'StatusContext', context: 'smoke', state: 'FAILURE' }] });
     const r = run('7', '--poll', '0');
     expect(r.status).toBe(2);
-    expect(r.stdout).toMatch(/local-ci=failure/);
+    expect(r.stdout).toMatch(/smoke=failure/);
     expect(r.stdout).toContain('https://example.test/c/1');
   });
 

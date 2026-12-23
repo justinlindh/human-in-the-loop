@@ -69,7 +69,7 @@ function td(children, cls) { const t = el('td', null, cls); for (const c of [].c
 function render(s) {
   if (s.loading) { $('age').textContent = 'collecting…'; return; }
   const m = s.main;
-  $('main').replaceChildren(el('span', '', `dot ${tone(m?.state)}`), `main ${m?.sha ?? '?'}: ${m?.state ?? 'unknown'}`);
+  $('main').replaceChildren(el('span', '', `dot ${tone(m?.state)}`), `main ${m?.sha ?? '?'}: CI ${m?.state ?? 'unknown'}`);
   const c = s.ci;
   $('ci').textContent = `CI slots ${c.slots}/${c.slotMax} · load ${c.load1} on ${c.cores} cores${c.quiet ? ' · quiet window held' : ''}`;
   $('age').textContent = `updated ${ago(s.at)} ago`;
