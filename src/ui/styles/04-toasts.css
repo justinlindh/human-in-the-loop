@@ -3,7 +3,7 @@
 .hitl .toast {
   pointer-events: auto;
   display: flex; gap: 0.55em; align-items: flex-start;
-  background: var(--cream); border: var(--bw) solid var(--ink); border-radius: 0.75em; box-shadow: 0 0.22em 0 var(--ink), var(--soft);
+  background: var(--paper); border: 2px solid var(--paper-edge); border-radius: var(--radius-row); box-shadow: var(--cast-m);
   padding: 0.5em 0.7em; font-size: 0.95em; line-height: 1.2;
   animation: hitl-pop-in 240ms cubic-bezier(.2,1.6,.4,1) both;
   border-left-width: 0.7em;
