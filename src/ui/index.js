@@ -95,7 +95,9 @@ export function createUI({ root, getState, dispatch, controls }) {
   const holdForMoment = () => endingHeld() || spotlightActive() || (playerMenuOpen() && !!(controls.renderer ?? controls.getRenderer?.())?.spotlight?.());
   // Nothing is toasted over an open decision; it waits (a warning stays queued first).
   let decisionOpen = () => false;
-  const toasts = createToasts(layer, { canShow: () => !holdForMoment() && !decisionOpen() });
+  // Set when the new screen is on: it takes the game's good news into its chat instead of a toast.
+  let chatNews = null;
+  const toasts = createToasts(layer, { canShow: () => !holdForMoment() && !decisionOpen(), news: (text, opts) => !!chatNews?.(text, opts) });
   const ambient = createAmbient();
   let lastSpeed = 1;
 
@@ -287,10 +289,18 @@ export function createUI({ root, getState, dispatch, controls }) {
       const d = state.pendingDecision;
       const own = d && d.eventId === `era_${era.eraId}` ? d.title : null;
       announcer.era(era.eraId, state.week, own, keys.filter((k) => k !== 'meaning'), calendarDate(state));
-      if (revealMeaning) { if (menu.current !== 'staff') { newMenus.add('staff'); menu.setNew('staff', true); } announcer.unlock('meaning', 'staff', 'Staff'); }
-    } else if (items.length === 1) announcer.unlock(items[0].key, items[0].menuId, items[0].menuLabel);
-    else if (!items.length) return;
-    else if (items.length > 1) announcer.unlocks(items);
+      if (revealMeaning && menu.current !== 'staff') { newMenus.add('staff'); menu.setNew('staff', true); }
+    }
+    const told = era ? [] : items;
+    if (era && revealMeaning) told.push({ key: 'meaning', menuId: 'staff', menuLabel: 'Staff' });
+    if (!told.length) return;
+    const [first] = told;
+    if (next) {
+      const u = unlockInfo(first.key);
+      const text = told.length === 1 ? `New: ${u.title}. ${u.why ?? ''}`.trim() : `New: ${told.map((it) => unlockInfo(it.key).title).join(', ')}.`;
+      next.news(text, state, first.menuId ? () => menu.open(first.menuId) : null);
+    } else if (told.length === 1) announcer.unlock(first.key, first.menuId, first.menuLabel);
+    else announcer.unlocks(told);
   }
 
   const REWARD_TEXT = {
@@ -342,6 +352,11 @@ export function createUI({ root, getState, dispatch, controls }) {
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
   }) : null;
   if (next) ctx.closeDrawer = next.closeDrawer;
+  if (next) chatNews = (text, opts) => {
+    if (title.isOpen || !getState()) return false;
+    next.news(text, getState(), opts.action);
+    return true;
+  };
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d), decisionKey: (e) => !!next?.onKey(e) });
   decisionOpen = () => popups.open;
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
@@ -669,7 +684,10 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'goal': {
           const g = GOAL[e.goalId];
-          if (e.goalId === 'ten_years') {
+          if (e.goalId === 'ten_years' && next) {
+            const open = retireOptions(state).ipo?.ok ? ' An IPO is available right now.' : '';
+            next.news(`Ten years in! You can now retire: go public or sell, from Company reports.${open}`, state, () => menu.open('reports'));
+          } else if (e.goalId === 'ten_years') {
             announcer.milestone({
               title: 'Ten years in!', text: `${state.companyName} is ten. There was cake, a slideshow nobody asked for, and a toast to the first desk in the garage.`,
               fresh: () => {
@@ -695,7 +713,10 @@ export function createUI({ root, getState, dispatch, controls }) {
           const who = state.staff.find((p) => p.id === e.staffId);
           const text = REWARD_TEXT[e.reward]?.(who?.name?.split(' ')[0] ?? 'Someone', state.companyName) ?? 'A little reward went out.';
           // The sim toasts each reward itself; only the top rung gets a card here.
-          if (e.reward === 'waffle_party') announcer.milestone({ title: 'The Waffle Party', text, lines: [], kicker: 'Incentives' });
+          if (e.reward === 'waffle_party') {
+            if (next) next.news(text, state);
+            else announcer.milestone({ title: 'The Waffle Party', text, lines: [], kicker: 'Incentives' });
+          }
           sfx('coin');
           break;
         }

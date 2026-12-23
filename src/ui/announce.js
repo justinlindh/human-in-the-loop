@@ -118,6 +118,11 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     onKey(e) {
       if (!cur) return false;
       if (e.key === 'Escape') { cur.done(); e.preventDefault(); }
+      // A card with one button answers to Enter wherever the focus is.
+      else if (e.key === 'Enter' && !cur.back.contains(e.target)) {
+        const all = cur.back.querySelectorAll('button');
+        if (all.length === 1) { all[0].click(); e.preventDefault(); }
+      }
       return true;
     },
     reset() { queue.length = 0; cur?.back.remove(); cur = null; layer.classList.remove('announcing'); },

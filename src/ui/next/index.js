@@ -317,11 +317,21 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function say(e, s) {
     const who = s.staff.find((p) => p.id === e.fromId || p.name === e.from);
     const face = who ? portraitImg(who, 34) : h('div.nx-face', null, icon(e.from?.startsWith('@') ? (chatApp(s).id === 'yak' ? BOT_ICON[e.from] ?? 'bot.generic' : 'brand.desknet') : 'bot.news', { size: 24 }));
-    lines.push(h('div.nx-line', null, face,
+    // News that leads somewhere is pressed to go there.
+    lines.push(h(e.action ? 'button.nx-line.nx-pressable' : 'div.nx-line', e.action ? { type: 'button', onclick: e.action } : null, face,
       h('div', null, h('b', { text: who ? firstName(who) : String(e.from ?? 'News') }), h('span', { text: e.text }))));
     if (lines.length > 3) lines.shift();
     chatList.replaceChildren(...lines);
     yak.classList.remove('nx-quiet');
+  }
+
+  // A small window keeps the chat folded, so fresh news unfolds its line for a while.
+  const FRESH_MS = 9000;
+  let freshTimer = 0;
+  function freshen() {
+    yak.classList.add('nx-fresh');
+    clearTimeout(freshTimer);
+    freshTimer = setTimeout(() => yak.classList.remove('nx-fresh'), FRESH_MS);
   }
 
   // A company's chat starts with the last lines of its saved log.
@@ -380,7 +390,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       }
     },
     // The game's news, which today's interface toasts, is a line in the chat here.
-    news(text, s) { seedChat(s); say({ from: 'News', text }, s); },
+    news(text, s, action) { seedChat(s); say({ from: 'News', text, action }, s); freshen(); },
     // Whether the player can read this award in the chat: only a full screen shows the chat's lines.
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
     // Today's decision card stays for the ones with their own furniture (an interview feed).
