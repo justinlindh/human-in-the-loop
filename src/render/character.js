@@ -7,7 +7,7 @@ import { ROLE_COLORS, PALETTE } from './palette.js';
 import { characterLook, HEADSCARF } from './look.js';
 import { printParts, wardrobePrintParts } from './prints.js';
 import { wardrobeLook } from './wardrobe.js';
-import { emoteMaterial } from './emotes.js';
+import { emoteBob, emoteMaterial, emotePop } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
 import { createTrail, hairTrail, SCARF_TRAIL } from './trail.js';
 import { rigClips, rigEnabled } from './rig.js';
@@ -1485,11 +1485,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     updateFace(dt, closed);
     if (emote.visible) {
       emoteT += dt;
-      const p = Math.min(1, emoteT / 0.2);
-      const pop = p < 0.7 ? (p / 0.7) * 1.15 : 1.15 - ((p - 0.7) / 0.3) * 0.15;
-      const s = 0.42 * pop;
+      const s = 0.42 * emotePop(emoteT);
       emote.scale.set(s, s, 1);
-      emote.position.y = HEAD_TOP + 0.22 + Math.sin(t * 3) * 0.02 + cur.bodyY;
+      emote.position.y = HEAD_TOP + 0.22 + emoteBob(t) + cur.bodyY;
     }
     if (halo?.visible) {
       halo.rotation.y += dt * 1.2;
