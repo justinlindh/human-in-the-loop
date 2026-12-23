@@ -9,6 +9,7 @@ import { loadSurfaces } from './surfaces.js';
 import { loadEmotes } from './emotes.js';
 import { createPost } from './post.js';
 import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
+import { checkLightSkip } from './light-skip.js';
 import { createFly } from './fly.js';
 import { createSwoops } from './swoops.js';
 import { createFirstPerson } from './firstperson.js';
@@ -104,6 +105,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Counters cover every pass of a frame (shadows, AO, main, post), reset once per frame.
   renderer.info.autoReset = false;
+  checkLightSkip(renderer);
   const perf = { calls: 0, triangles: 0, ms: 0, frames: 0 };
 
   const labels = new CSS2DRenderer();

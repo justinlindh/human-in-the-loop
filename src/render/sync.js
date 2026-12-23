@@ -1775,11 +1775,16 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // The incident people are at now (incident-scene.js says what comes when): an outage's named
   // responders, or for anything smaller the nearest few, `crew`.
-  let crew = [], named = [], lastOutage = null, justLoaded = true;
+  // shotAt: when the camera went in on the scene, or null if it left the player's view alone.
+  let crew = [], named = [], lastOutage = null, justLoaded = true, shotAt = null;
   const hotSpot = () => incidentRack()?.position ?? new THREE.Vector3(0, 0, 0);
   const incidents = createIncidentScene({
     free: () => !spotlights.current() && !launches.active,
-    hold: () => spotlights.begin('outage', () => incidents.cut(), MOMENT_KINDS.outage.seconds, () => hubAt()),
+    hold: () => {
+      const key = spotlights.begin('outage', () => incidents.cut(), MOMENT_KINDS.outage.seconds, () => hubAt());
+      shotAt = momentCam.held ? performance.now() : null;
+      return key;
+    },
     release: (key) => spotlights.end(key),
     on: incidentBeat,
   });
@@ -2074,8 +2079,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       : !incidents.outage ? 0.6
         : phase === 'hold' ? 0.3 : 0.5 + 0.12 * Math.max(0, severity - 2) * (incidents.beat === 'groan' ? 1.3 : 1), hub ? hubAt() : null);
     // The camera stays with a full scene while the clock runs again: to its end when that is near, and back
-    // for the all-clear.
-    const film = incidents.kind === 'full' && !incidents.holding && (phase === 'clear' || (phase === 'hold' && incidents.t < STAY_S && !outage?.unrecoverable));
+    // for the all-clear, unless the player skipped the scene or has steered since it began.
+    const theirs = incidents.skipped || shotAt == null || rig?.lastInput >= shotAt;
+    const film = incidents.kind === 'full' && !incidents.holding && !theirs && (phase === 'clear' || (phase === 'hold' && incidents.t < STAY_S && !outage?.unrecoverable));
     if (film && filmed !== phase) { filmed = phase; if (momentCam.held !== 'incident') momentCam.hold('incident', hubAt, { zoom: MOMENT_KINDS.outage.zoom }); }
     if (!film && filmed) { filmed = null; momentCam.release('incident'); }
     pace(incidents.outage && severity >= FACE_OUTAGE_SEV && incidents.active, dt);
@@ -2670,6 +2676,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const sy = office.shellY;
     if (sy === null) c.root.visible = false;
     else if (!r.hidden) { c.root.visible = true; c.root.position.y += sy; }
+    c.setHeadSteady(r.temp?.moment);
     c.update(dt);
   }
 

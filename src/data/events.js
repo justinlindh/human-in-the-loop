@@ -87,9 +87,9 @@ const list = [
     title: 'A senior has concerns',
     text: '{name} corners you in the kitchen: "Is my job just reviewing robot PRs now?"',
     choices: [
-      { label: 'Give them a hard problem', hint: 'Meaning up, off regular work', effects: { assign: { type: 'hardProblem' }, meaning: 6 }, outcome: '{name} is already sketching on the whiteboard.' },
-      { label: 'Talk it through over lunch', hint: 'Small cost, meaning up', effects: { cash: -500, meaning: 8 }, outcome: 'Good tacos. Better conversation.' },
-      { label: 'Tell them to embrace the future', hint: 'Meaning down', effects: { meaning: -6 }, outcome: '{name} nods slowly and says nothing.' },
+      { label: 'Give them a hard problem', hint: 'They love it; off regular work', effects: { assign: { type: 'hardProblem' }, meaning: 6 }, outcome: '{name} is already sketching on the whiteboard.' },
+      { label: 'Talk it through over lunch', hint: 'Small cost; they love it', effects: { cash: -500, meaning: 8 }, outcome: 'Good tacos. Better conversation.' },
+      { label: 'Tell them to embrace the future', hint: 'They hate it', effects: { meaning: -6 }, outcome: '{name} nods slowly and says nothing.' },
     ],
   },
   {
@@ -99,7 +99,7 @@ const list = [
     text: '{name} has been stuck on the same error for two days and finally asks for a mentor.',
     choices: [
       { label: 'Pair them with a senior', hint: 'A mid or senior becomes their mentor', requires: 'mentorAvailable', effects: { assign: { type: 'mentor' }, meaning: 5 }, outcome: 'The whiteboard fills with boxes and arrows.' },
-      { label: 'Point them at the docs', hint: 'Meaning down', effects: { meaning: -4 }, outcome: 'The docs were last updated by someone who left.' },
+      { label: 'Point them at the docs', hint: "They don't like it", effects: { meaning: -4 }, outcome: 'The docs were last updated by someone who left.' },
     ],
   },
   {
@@ -109,7 +109,7 @@ const list = [
     title: 'A letter on your desk',
     text: '{name} hands you an envelope. It is not a birthday card.',
     choices: [
-      { label: 'Counter-offer', hint: '+15% salary, meaning up', effects: { salaryPct: 15, meaning: 20 }, outcome: '{name} stays. For now.' },
+      { label: 'Counter-offer', hint: '+15% salary; they love it', effects: { salaryPct: 15, meaning: 20 }, outcome: '{name} stays. For now.' },
       { label: 'Suggest a sabbatical', hint: 'Needs the Sabbatical Program', requires: 'sabbaticalPolicy', effects: { assign: { type: 'sabbatical' } }, outcome: '{name} is going somewhere with no Wi-Fi.' },
       { label: 'Accept it gracefully', hint: 'They leave', effects: { resign: true }, outcome: 'Cake in the kitchen at 4. Nobody eats it.' },
     ],
@@ -145,8 +145,8 @@ const list = [
     title: 'A little side project',
     text: '{name} has been rebuilding the admin panel on weekends "just to see". It is beautiful.',
     choices: [
-      { label: 'Greenlight a craft project', hint: 'Starts a craft project for you to staff; meaning up', requires: 'noCraftRunning', effects: { startCraft: true, meaning: 5 }, outcome: 'The craft project begins. Fonts will be discussed.' },
-      { label: 'Not now', hint: 'Meaning down a little', effects: { meaning: -3 }, outcome: 'Back to the backlog.' },
+      { label: 'Greenlight a craft project', hint: 'Starts a craft project for you to staff; they like it', requires: 'noCraftRunning', effects: { startCraft: true, meaning: 5 }, outcome: 'The craft project begins. Fonts will be discussed.' },
+      { label: 'Not now', hint: "They don't like it", effects: { meaning: -3 }, outcome: 'Back to the backlog.' },
     ],
   },
   {
@@ -156,7 +156,7 @@ const list = [
     title: 'Hackathon weekend?',
     text: 'Someone proposes a weekend hackathon. There will be pizza and questionable architecture.',
     choices: [
-      { label: 'Host it', hint: 'Costs cash, team meaning up, and the code gets a bit messier', effects: { cash: -3000, teamMeaning: 6, debt: 2 }, leaves: { prop: 'pizza_boxes', until: { weeks: 2 } }, outcome: 'Twelve prototypes, one good idea, zero sleep.' },
+      { label: 'Host it', hint: 'Costs cash; the team loves it, and the code gets a bit messier', effects: { cash: -3000, teamMeaning: 6, debt: 2 }, leaves: { prop: 'pizza_boxes', until: { weeks: 2 } }, outcome: 'Twelve prototypes, one good idea, zero sleep.' },
       { label: 'Skip it', hint: 'Nothing happens', effects: {}, outcome: 'Everyone goes home and does their laundry.' },
     ],
   },
@@ -167,7 +167,7 @@ const list = [
     title: 'Team offsite',
     text: 'The team wants an offsite. A cabin, a lake, zero Yak.',
     choices: [
-      { label: 'Book the cabin', hint: 'Expensive, big team meaning boost', effects: { cash: -12000, teamMeaning: 10 }, leaves: { prop: 'photo_lake', until: { weeks: 52 } }, outcome: 'Someone fell in the lake. Morale has never been higher.' },
+      { label: 'Book the cabin', hint: 'Expensive; the team loves it', effects: { cash: -12000, teamMeaning: 10 }, leaves: { prop: 'photo_lake', until: { weeks: 52 } }, outcome: 'Someone fell in the lake. Morale has never been higher.' },
       { label: 'Maybe next quarter', hint: 'Nothing happens', effects: {}, outcome: 'Next quarter, everyone says.' },
     ],
   },
@@ -191,8 +191,8 @@ const list = [
     title: 'The office debate',
     text: 'A thread in #general about office days has 214 replies and one gif.',
     choices: [
-      { label: 'Go hybrid', hint: 'Team meaning up a little', effects: { teamMeaning: 2 }, outcome: 'Tuesdays and Thursdays. Everyone complains equally.' },
-      { label: 'Five days in the office', hint: 'Meaning down, knowledge sharing up', effects: { teamMeaning: -5, ik: 2 }, outcome: 'The whiteboards get used. The commute gets hated.' },
+      { label: 'Go hybrid', hint: 'The team likes it', effects: { teamMeaning: 2 }, outcome: 'Tuesdays and Thursdays. Everyone complains equally.' },
+      { label: 'Five days in the office', hint: 'The team hates it; knowledge sharing up', effects: { teamMeaning: -5, ik: 2 }, outcome: 'The whiteboards get used. The commute gets hated.' },
     ],
   },
   {
@@ -201,8 +201,8 @@ const list = [
     title: 'A speech at all-hands',
     text: '{name} stands up at all-hands: "Does anyone here still understand what we ship?"',
     choices: [
-      { label: 'Listen and take notes', hint: 'Meaning up', effects: { meaning: 6, flag: { name: 'heardSkeptic', value: true } }, outcome: 'Some people clap. Some people look at their shoes.' },
-      { label: 'Wave it off', hint: 'Meaning down', effects: { meaning: -4 }, outcome: '{name} sits down. The room gets quiet.' },
+      { label: 'Listen and take notes', hint: 'They love it', effects: { meaning: 6, flag: { name: 'heardSkeptic', value: true } }, outcome: 'Some people clap. Some people look at their shoes.' },
+      { label: 'Wave it off', hint: "They don't like it", effects: { meaning: -4 }, outcome: '{name} sits down. The room gets quiet.' },
     ],
   },
   {
@@ -232,7 +232,7 @@ const list = [
     title: '{name} vanished again',
     text: 'Same empty desk, same "focusing" status. The plant has given up.',
     choices: [
-      { label: 'Have a real conversation', hint: 'Costs a little, meaning up', effects: { cash: -1000, meaning: 12 }, outcome: 'It turns out a lot was going on. It usually is.' },
+      { label: 'Have a real conversation', hint: 'Costs a little; they love it', effects: { cash: -1000, meaning: 12 }, outcome: 'It turns out a lot was going on. It usually is.' },
       { label: 'Let them go', hint: 'They leave', effects: { resign: true }, outcome: 'The desk is cleared. The plant is adopted by support.' },
     ],
   },
@@ -242,7 +242,7 @@ const list = [
     title: 'Exactly what the ticket says',
     text: '{name} does exactly what each ticket says. Nothing more. They are extremely polite about it.',
     choices: [
-      { label: 'Give them something to own', hint: 'Meaning up now and more later', effects: { meaning: 8, later: [{ inWeeks: 4, effects: { meaning: 6 } }] }, outcome: '{name} gets a whole feature. They start a design doc. Unprompted.' },
+      { label: 'Give them something to own', hint: 'They love it, now and later', effects: { meaning: 8, later: [{ inWeeks: 4, effects: { meaning: 6 } }] }, outcome: '{name} gets a whole feature. They start a design doc. Unprompted.' },
       { label: 'Performance plan', hint: 'A burst of output now; resentment later', effects: { meaning: -10, modifier: { key: 'output', value: 0.05, weeks: 6, label: 'Performance plan pressure' }, later: [{ inWeeks: 6, effects: { meaning: -8, teamMeaning: -2 } }] }, outcome: 'Tickets close faster. Nobody makes eye contact.' },
       { label: 'Leave it', hint: 'Nothing happens', effects: {}, outcome: 'The tickets keep closing. Precisely.' },
     ],
@@ -253,8 +253,8 @@ const list = [
     title: 'A post on LinkedOut',
     text: '{name} wrote a LinkedOut post about being "a human rubber stamp for AI". It has 40,000 likes and a lot of people tagging {company}.',
     choices: [
-      { label: 'Respond publicly with real changes', hint: 'Costs cash; brand and team meaning up', effects: { cash: -3000, brand: 2, teamMeaning: 2, meaning: 6 }, outcome: 'Your reply is the second most liked comment. {name} reposts it.' },
-      { label: 'Ask them to take it down', hint: 'Brand and their meaning down', effects: { brand: -3, meaning: -10 }, outcome: 'They take it down. Screenshots do not.' },
+      { label: 'Respond publicly with real changes', hint: 'Costs cash; brand up; the team likes it', effects: { cash: -3000, brand: 2, teamMeaning: 2, meaning: 6 }, outcome: 'Your reply is the second most liked comment. {name} reposts it.' },
+      { label: 'Ask them to take it down', hint: 'Brand down; they hate it', effects: { brand: -3, meaning: -10 }, outcome: 'They take it down. Screenshots do not.' },
       { label: 'Ignore it', hint: 'Might blow over, might not', effects: { gamble: { p: 0.5, effects: { brand: -5 } } }, outcome: 'You close the tab. You open the tab again.' },
       { label: 'Reply politely in private', hint: 'Brand dips a little; they feel brushed off', effects: { brand: -1, meaning: -1 }, outcome: 'A courteous DM. The post stays up, now with "UPDATE: they DMed me" at the bottom.' },
     ],
@@ -265,9 +265,9 @@ const list = [
     title: 'A question about pay',
     text: '{name} found out a new hire makes more than they do. They would like to understand why.',
     choices: [
-      { label: 'Fix it across the team', hint: 'A permanent raise for everyone (+8% salaries); team meaning up', effects: { teamSalaryPct: 8, meaning: 10, teamMeaning: 4 }, outcome: 'Everyone gets a letter with a bigger number. Morale improves in real time.' },
+      { label: 'Fix it across the team', hint: 'A permanent raise for everyone (+8% salaries); the team loves it', effects: { teamSalaryPct: 8, meaning: 10, teamMeaning: 4 }, outcome: 'Everyone gets a letter with a bigger number. Morale improves in real time.' },
       { label: 'Explain the market', hint: 'Free now; it festers, effects later', effects: { meaning: -8, later: [{ inWeeks: 8, effects: { meaning: -6, teamMeaning: -2 } }] }, outcome: '"The market" is a very unsatisfying answer. Everyone knows it.' },
-      { label: 'Promise a review next quarter', hint: 'Their meaning dips; the question waits', effects: { meaning: -4 }, outcome: 'A calendar invite titled "Comp review (real)" appears for next quarter. {name} accepts it, warily.' },
+      { label: 'Promise a review next quarter', hint: "They don't like it; the question waits", effects: { meaning: -4 }, outcome: 'A calendar invite titled "Comp review (real)" appears for next quarter. {name} accepts it, warily.' },
     ],
   },
   {
@@ -278,7 +278,7 @@ const list = [
     text: '{name} has fourteen tabs of documentation open and is quietly panicking in a very organized way.',
     choices: [
       { label: 'Pair them with a mentor', hint: 'A mid or senior becomes their mentor', requires: 'mentorAvailable', effects: { assign: { type: 'mentor' }, meaning: 5 }, outcome: 'Thirteen tabs close. The one that matters stays open.' },
-      { label: 'Give them a smaller task', hint: 'Meaning up a little', effects: { meaning: 3 }, outcome: 'A good first win. They ship it before lunch.' },
+      { label: 'Give them a smaller task', hint: 'They like it', effects: { meaning: 3 }, outcome: 'A good first win. They ship it before lunch.' },
       { label: 'Sink or swim', hint: 'They learn fast or hate it', effects: { knowledge: 5, meaning: -8 }, outcome: 'They swim. Barely. They remember who did not help.' },
     ],
   },
@@ -323,7 +323,7 @@ const list = [
     text: 'Time to review the four-day week. Output dipped a bit. People look like they sleep now. What does {company} do?',
     choices: [
       { label: 'Keep it', hint: 'Less output, better recovery for 260 weeks, then review again', effects: { modifier: [{ key: 'output', value: -0.1, weeks: 260, label: 'Four-day week' }, { key: 'meaningRecovery', value: 0.4, weeks: 260, label: 'Four-day week' }], followUp: { eventId: 'four_day_week_review', inWeeks: 260 } }, outcome: 'It is official. Someone makes a banner. It is slightly crooked and perfect.' },
-      { label: 'Back to five days', hint: 'Team meaning down', effects: { teamMeaning: -4 }, outcome: 'Friday returns. It is greeted like a tax audit.' },
+      { label: 'Back to five days', hint: 'The team hates it', effects: { teamMeaning: -4 }, outcome: 'Friday returns. It is greeted like a tax audit.' },
     ],
   },
   {
@@ -332,8 +332,8 @@ const list = [
     title: '"We are an AI-first company now"',
     text: '{name} wants to announce that {company} is AI-first. Every team must use agents for everything. There is a slide with a rocket on it.',
     choices: [
-      { label: 'Announce it', hint: 'Every automation dial +25% and a hype bump now; meaning drains faster for 26 weeks', effects: { automationBump: 0.25, hype: 10, purpose: { craft: -8, people: -8, trust: -3, growth: 6 }, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'AI-first mandate' }, followUp: { eventId: 'ai_first_review', inWeeks: 12 } }, outcome: 'The press release goes out. Engineers read it on their phones, silently.' },
-      { label: 'Make agents optional', hint: 'Team meaning up a little', effects: { teamMeaning: 1 }, outcome: 'People use the agents where they help. It is almost boring.' },
+      { label: 'Announce it', hint: 'Every automation dial +25% and a hype bump now; people burn out faster for 26 weeks', effects: { automationBump: 0.25, hype: 10, purpose: { craft: -8, people: -8, trust: -3, growth: 6 }, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'AI-first mandate' }, followUp: { eventId: 'ai_first_review', inWeeks: 12 } }, outcome: 'The press release goes out. Engineers read it on their phones, silently.' },
+      { label: 'Make agents optional', hint: 'The team likes it', effects: { teamMeaning: 1 }, outcome: 'People use the agents where they help. It is almost boring.' },
       { label: 'Kill the slide', hint: '{name} is a bit deflated', effects: { meaning: -3 }, outcome: 'The rocket slide lives on in a folder called "someday".' },
     ],
   },
@@ -343,7 +343,7 @@ const list = [
     title: 'Twelve weeks of AI-first',
     text: 'Twelve weeks into AI-first. The dashboards look great. The standups are very quiet.',
     choices: [
-      { label: 'Double down', hint: 'Another +25% on every dial; team meaning down', effects: { automationBump: 0.25, teamMeaning: -4 }, outcome: 'The rocket slide gets a second rocket.' },
+      { label: 'Double down', hint: 'Another +25% on every dial; the team hates it', effects: { automationBump: 0.25, teamMeaning: -4 }, outcome: 'The rocket slide gets a second rocket.' },
       { label: 'Roll it back quietly', hint: 'Every dial -25%; brand dips, team exhales', effects: { automationBump: -0.25, brand: -1, teamMeaning: 3 }, outcome: 'Nobody announces anything. Everyone notices.' },
     ],
   },
@@ -366,7 +366,7 @@ const list = [
     text: '{name} gathers everyone: "The market has spoken. It said something else." They want to drop the weakest product and chase what is hot.',
     choices: [
       { label: 'Pivot', hint: 'Sunset your weakest product; start a free medium project on a hot combo', effects: { pivot: true }, leaves: { prop: 'sticky_notes', until: { weeks: 8 } }, outcome: 'Whiteboards are wiped. New sticky notes appear. Some are the same sticky notes.' },
-      { label: 'Stay the course', hint: 'Team meaning up a little', effects: { teamMeaning: 1 }, outcome: '"Focus is a feature," you say. It goes on a mug.' },
+      { label: 'Stay the course', hint: 'The team likes it', effects: { teamMeaning: 1 }, outcome: '"Focus is a feature," you say. It goes on a mug.' },
     ],
   },
   {
@@ -387,8 +387,8 @@ const list = [
     title: 'A whole hackathon week',
     text: '{name} wants to stop everything for a week of pure hacking. "Remember when we used to have fun?"',
     choices: [
-      { label: 'Stop everything for a week', hint: 'Costs $2k and half output next week; hype and team meaning up', effects: { cash: -2000, hype: 8, teamMeaning: 5, modifier: { key: 'output', value: -0.5, weeks: 1, label: 'Hackathon week' } }, leaves: { prop: 'pizza_boxes', until: { weeks: 2 } }, outcome: 'Someone builds a karaoke bot for Yak. It is the best thing you own.' },
-      { label: 'Not this quarter', hint: 'Team meaning down a little', effects: { teamMeaning: -1 }, outcome: 'The hackathon becomes a "hack afternoon". It gets moved twice.' },
+      { label: 'Stop everything for a week', hint: 'Costs $2k and half output next week; hype up; the team loves it', effects: { cash: -2000, hype: 8, teamMeaning: 5, modifier: { key: 'output', value: -0.5, weeks: 1, label: 'Hackathon week' } }, leaves: { prop: 'pizza_boxes', until: { weeks: 2 } }, outcome: 'Someone builds a karaoke bot for Yak. It is the best thing you own.' },
+      { label: 'Not this quarter', hint: "The team doesn't like it", effects: { teamMeaning: -1 }, outcome: 'The hackathon becomes a "hack afternoon". It gets moved twice.' },
     ],
   },
   {
@@ -492,7 +492,7 @@ const list = [
     text: 'A VC in a vest wants to give {company} half a million dollars. They say "AI-native" four times.',
     choices: [
       { label: 'Take the money', hint: '+$500k now, final score x0.8', effects: { cash: 500000, flag: { name: 'diluted', value: true } }, outcome: 'The wire clears. The board meetings begin.' },
-      { label: 'Stay bootstrapped', hint: 'Team meaning up a little', effects: { teamMeaning: 2 }, outcome: 'You own all of it. It is small and it is yours.' },
+      { label: 'Stay bootstrapped', hint: 'The team likes it', effects: { teamMeaning: 2 }, outcome: 'You own all of it. It is small and it is yours.' },
     ],
   },
   {
@@ -517,7 +517,7 @@ const list = [
     title: 'A new frontier model',
     text: 'A new model dropped overnight. #general is now 90% benchmark screenshots.',
     choices: [
-      { label: 'Let the team play with it', hint: 'Costs a little, team meaning up', effects: { cash: -1500, teamMeaning: 3 }, outcome: 'Someone made it write a sonnet about the billing service.' },
+      { label: 'Let the team play with it', hint: 'Costs a little; the team loves it', effects: { cash: -1500, teamMeaning: 3 }, outcome: 'Someone made it write a sonnet about the billing service.' },
       { label: 'Stay focused', hint: 'Nothing happens', effects: {}, outcome: 'The benchmarks will still be wrong next week.' },
     ],
   },
@@ -762,7 +762,7 @@ const list = [
     title: 'The agents are here',
     text: 'The models stopped suggesting and started doing. {incumbent} announced an agent that replaces a whole team. The team found out from the press release.',
     choices: [
-      { label: 'Go all in', hint: 'Every automation dial +25% and a hype bump; meaning drains faster for 26 weeks', effects: { automationBump: 0.25, hype: 15, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'Agent gold rush' } }, outcome: 'The agents start work on Monday. By Wednesday one of them has opened a ticket about the other.' },
+      { label: 'Go all in', hint: 'Every automation dial +25% and a hype bump; people burn out faster for 26 weeks', effects: { automationBump: 0.25, hype: 15, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'Agent gold rush' } }, outcome: 'The agents start work on Monday. By Wednesday one of them has opened a ticket about the other.' },
       { label: 'Humans stay in the loop', hint: 'Brand up; people recover faster for 26 weeks', effects: { brand: 2, modifier: { key: 'meaningRecovery', value: 0.3, weeks: 26, label: 'Humans in the loop' } }, outcome: 'You put a sign on the door: HUMANS IN THE LOOP. Someone adds "mostly" in pencil.' },
       { label: 'Pilot with people checking', hint: '-$10k; more hours checking the agents, and fewer go rogue, for 52 weeks', effects: { cash: -10000, modifier: [{ key: 'oversight', value: 0.3, weeks: 52, label: 'Agent pilot program' }, { key: 'rogueRisk', value: -0.3, weeks: 52, label: 'Agent pilot program' }] }, outcome: 'Every agent gets a babysitter and a tiny badge. The badges were a mistake. Everyone loves them.' },
     ],
@@ -785,7 +785,7 @@ const list = [
     text: 'Every company has the same agents now. {incumbent} runs its whole support desk with three people and a very tired dashboard. Customers have started asking a new question: "Who actually made this?"',
     choices: [
       { label: 'Lean into craft', hint: 'Brand up; people recover faster for 52 weeks', effects: { brand: 3, purpose: { craft: 8, people: 4 }, modifier: { key: 'meaningRecovery', value: 0.3, weeks: 52, label: 'The craft turn' } }, outcome: 'You rewrite the About page. It now has photos of actual people. Some of them are even smiling.' },
-      { label: 'Automate to the floor', hint: 'Every automation dial +25%; meaning drains faster for 26 weeks', effects: { automationBump: 0.25, purpose: { craft: -8, people: -8, growth: 6 }, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'Automate to the floor' } }, outcome: 'Margins go up. The office gets quieter. Someone starts a support group in the kitchen.' },
+      { label: 'Automate to the floor', hint: 'Every automation dial +25%; people burn out faster for 26 weeks', effects: { automationBump: 0.25, purpose: { craft: -8, people: -8, growth: 6 }, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'Automate to the floor' } }, outcome: 'Margins go up. The office gets quieter. Someone starts a support group in the kitchen.' },
       { label: 'Become the trusted one', hint: '-$20k; fewer customers leave for 52 weeks', effects: { cash: -20000, purpose: { trust: 10, craft: 2 }, modifier: { key: 'churn', value: -0.15, weeks: 52, label: 'Trust program' } }, outcome: 'You publish your incident history, your model choices, and a phone number that a human answers.' },
     ],
   },
@@ -854,7 +854,7 @@ const list = [
     text: 'A pet chewed through the network cable in the middle of a customer demo. The demo is now about the pet.',
     choices: [
       { label: 'Laugh it off', hint: 'Brand up a little; a little less output for 2 weeks', effects: { brand: 1, modifier: { key: 'output', value: -0.03, weeks: 2, label: 'Chewed cable' } }, outcome: 'The customer asks if the pet comes with the enterprise plan.' },
-      { label: 'Pets stay home on demo days', hint: 'Team meaning dips a little', effects: { teamMeaning: -1 }, outcome: 'There is now a demo-day calendar. The pets are not invited to it.' },
+      { label: 'Pets stay home on demo days', hint: "The team doesn't like it", effects: { teamMeaning: -1 }, outcome: 'There is now a demo-day calendar. The pets are not invited to it.' },
     ],
   },
   {
@@ -874,7 +874,7 @@ const list = [
     title: 'Another jab from {rival}',
     text: '{rivalFounder} went on a podcast and called {company} "a nice little lifestyle business". The podcast has eleven listeners. All of them work for you.',
     choices: [
-      { label: 'Rise above it', hint: 'Team meaning up a little; the team puts up a sign', effects: { teamMeaning: 1 }, leaves: { prop: 'sign_rival_copied', until: { flag: 'rivalGone' } }, outcome: 'You say nothing. Someone else puts up a sign in the kitchen. It is counting.' },
+      { label: 'Rise above it', hint: 'The team likes it, and puts up a sign', effects: { teamMeaning: 1 }, leaves: { prop: 'sign_rival_copied', until: { flag: 'rivalGone' } }, outcome: 'You say nothing. Someone else puts up a sign in the kitchen. It is counting.' },
       { label: 'Poach one of their people', hint: '-$10k; three senior candidates appear, and {rival} slows down', effects: { cash: -10000, candidates: 'seniorBatch', rivalHit: 15 }, outcome: 'Their best engineer takes your call. So do two of their friends.' },
     ],
   },
@@ -920,7 +920,7 @@ const list = [
     text: '{rival} just raised more money than you have made. {rivalFounder} says they will "hire the best people in the industry". Several of the best people in the industry work for you.',
     choices: [
       { label: 'Match their offers', hint: 'Everyone gets a raise; almost nobody takes their calls for 26 weeks', effects: { teamSalaryPct: 8, modifier: { key: 'attrition', value: -0.5, weeks: 26, label: 'Matched offers' } }, outcome: 'Payroll goes up. The recruiter emails go unanswered. One is framed.' },
-      { label: 'Remind them why they are here', hint: 'Team meaning up; a few more people take the calls for 26 weeks', effects: { teamMeaning: 4, purpose: { people: 3 }, modifier: { key: 'attrition', value: 0.25, weeks: 26, label: 'Recruiters circling' } }, outcome: 'You give a speech. It is a good speech. A few people take the calls anyway.' },
+      { label: 'Remind them why they are here', hint: 'The team loves it; a few more people take the calls for 26 weeks', effects: { teamMeaning: 4, purpose: { people: 3 }, modifier: { key: 'attrition', value: 0.25, weeks: 26, label: 'Recruiters circling' } }, outcome: 'You give a speech. It is a good speech. A few people take the calls anyway.' },
       { label: 'Let them try', hint: 'Nothing now; half again as many people take the calls for 26 weeks', effects: { modifier: { key: 'attrition', value: 0.5, weeks: 26, label: 'Recruiters circling' } }, outcome: '"They cannot buy culture," you say. They can buy a lot of it, it turns out.' },
     ],
   },
@@ -1077,7 +1077,7 @@ const list = [
     title: 'The alumni reunion',
     text: 'The #alumni group chat wants a reunion. It has more members than the company. {alum} volunteered to bring the old office sign.',
     choices: [
-      { label: 'Host it', hint: '-$8k; team meaning up, brand and knowledge up a little', effects: { cash: -8000, brand: 1, teamMeaning: 3, ik: 2 }, leaves: { prop: 'old_sign', until: { weeks: 26 } }, outcome: 'Old and new people swap war stories. Several bugs are finally explained.' },
+      { label: 'Host it', hint: '-$8k; the team loves it; brand and knowledge up a little', effects: { cash: -8000, brand: 1, teamMeaning: 3, ik: 2 }, leaves: { prop: 'old_sign', until: { weeks: 26 } }, outcome: 'Old and new people swap war stories. Several bugs are finally explained.' },
       { label: 'Let them organise it', hint: 'Nothing happens', effects: {}, outcome: 'You hear it was great. There are photos. You are in none of them.' },
     ],
   },
@@ -1193,8 +1193,8 @@ const list = [
     title: 'Why so many humans?',
     text: 'Your investor read a thread about a company with three employees and fifty million in revenue. They would like to discuss your headcount.',
     choices: [
-      { label: 'Automate harder', hint: 'Every automation dial +25%; meaning drains faster for 26 weeks', effects: { automationBump: 0.25, purpose: { craft: -5, people: -8, growth: 5 }, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'Headcount pressure' } }, outcome: 'The agents get more work. The humans get more dashboards about the agents.' },
-      { label: 'Defend the team', hint: 'Team meaning up; fewer signups for 13 weeks while the investor sulks', effects: { teamMeaning: 4, purpose: { people: 8, craft: 3 }, modifier: { key: 'acquisition', value: -0.1, weeks: 13, label: 'Investor sulking' } }, outcome: '"Those three employees have not slept since 2027," you say. The call ends early.' },
+      { label: 'Automate harder', hint: 'Every automation dial +25%; people burn out faster for 26 weeks', effects: { automationBump: 0.25, purpose: { craft: -5, people: -8, growth: 5 }, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'Headcount pressure' } }, outcome: 'The agents get more work. The humans get more dashboards about the agents.' },
+      { label: 'Defend the team', hint: 'The team loves it; fewer signups for 13 weeks while the investor sulks', effects: { teamMeaning: 4, purpose: { people: 8, craft: 3 }, modifier: { key: 'acquisition', value: -0.1, weeks: 13, label: 'Investor sulking' } }, outcome: '"Those three employees have not slept since 2027," you say. The call ends early.' },
     ],
   },
   // Music night: the Incentives Program winner picks the genre, then the dance break happens.
@@ -1291,9 +1291,9 @@ const list = [
     title: 'The coffee machine is dead',
     text: 'The espresso machine made a noise like a sad robot and stopped. Productivity is in freefall.',
     choices: [
-      { label: 'Buy the fancy one', hint: 'Upgrades your espresso machine one level at shop price; team meaning up', requires: 'canUpgradeEspresso', effects: { upgradeItem: 'espresso', teamMeaning: 3 }, outcome: 'It has a touchscreen. Nobody knows how to make a normal coffee.' },
+      { label: 'Buy the fancy one', hint: 'Upgrades your espresso machine one level at shop price; the team loves it', requires: 'canUpgradeEspresso', effects: { upgradeItem: 'espresso', teamMeaning: 3 }, outcome: 'It has a touchscreen. Nobody knows how to make a normal coffee.' },
       { label: 'Get it repaired', hint: '$800 and it works again', effects: { cash: -800 }, outcome: 'A technician named Gary fixes it with a single, confident tap.' },
-      { label: 'Live with it', hint: 'Team meaning down', effects: { teamMeaning: -2 }, outcome: 'The instant coffee comes out. Morale goes in.' },
+      { label: 'Live with it', hint: "The team doesn't like it", effects: { teamMeaning: -2 }, outcome: 'The instant coffee comes out. Morale goes in.' },
     ],
   },
   {
@@ -1304,8 +1304,8 @@ const list = [
     title: 'The team wants a coffee machine',
     text: 'Someone has started bringing a thermos to meetings. Someone else brought a French press and guards it like a dragon.',
     choices: [
-      { label: 'Buy an espresso machine', hint: 'Adds an Espresso Machine to the office at shop price; team meaning up', requires: 'canBuyEspresso', effects: { buyItem: 'espresso', teamMeaning: 2 }, outcome: 'The machine arrives. So does a queue.' },
-      { label: 'Not yet', hint: 'Team meaning down a little', effects: { teamMeaning: -1 }, leaves: { prop: 'french_press', until: { item: 'espresso' } }, outcome: 'The French press stays on its throne.' },
+      { label: 'Buy an espresso machine', hint: 'Adds an Espresso Machine to the office at shop price; the team likes it', requires: 'canBuyEspresso', effects: { buyItem: 'espresso', teamMeaning: 2 }, outcome: 'The machine arrives. So does a queue.' },
+      { label: 'Not yet', hint: "The team doesn't like it", effects: { teamMeaning: -1 }, leaves: { prop: 'french_press', until: { item: 'espresso' } }, outcome: 'The French press stays on its throne.' },
     ],
   },
   {
@@ -1316,8 +1316,8 @@ const list = [
     title: 'The office coffee has been reviewed',
     text: 'The water cooler crowd ran out of things to say about the code and turned on the instant coffee. One star: "Tastes like a stand-up that should have been an email." It is taped to the cooler, where everyone will see it. People want real espresso.',
     choices: [
-      { label: 'Buy an espresso machine', hint: 'Adds an Espresso Machine to the office at shop price; team meaning up', requires: 'canBuyEspresso', effects: { buyItem: 'espresso', teamMeaning: 2 }, outcome: 'The machine arrives. So does a queue.' },
-      { label: 'Not yet', hint: 'Team meaning down a little', effects: { teamMeaning: -1 }, leaves: { prop: 'printout', until: { item: 'espresso' } }, outcome: 'The review stays taped to the cooler. Someone adds a second star in pen, out of pity.' },
+      { label: 'Buy an espresso machine', hint: 'Adds an Espresso Machine to the office at shop price; the team likes it', requires: 'canBuyEspresso', effects: { buyItem: 'espresso', teamMeaning: 2 }, outcome: 'The machine arrives. So does a queue.' },
+      { label: 'Not yet', hint: "The team doesn't like it", effects: { teamMeaning: -1 }, leaves: { prop: 'printout', until: { item: 'espresso' } }, outcome: 'The review stays taped to the cooler. Someone adds a second star in pen, out of pity.' },
     ],
   },
 ];

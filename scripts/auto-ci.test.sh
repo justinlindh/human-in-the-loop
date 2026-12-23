@@ -29,6 +29,13 @@ cat >"$tmp/npm" <<'SH'
 case "$1" in ls) [ ! -e "$T/npm-stale" ] ;; ci) echo ci >>"$T/npm-ci" ;; esac
 SH
 chmod +x "$tmp/gh" "$tmp/npm"
+# A stand-in idle-tests step, so that no case starts a real run.
+cat >"$tmp/idle" <<'SH'
+echo idle >>"$T/idle-ran"
+{ : >&9; } 2>/dev/null && echo open >>"$T/idle-lock"
+[ ! -e "$T/idle-fails" ]
+SH
+export AUTO_CI_IDLE="$tmp/idle"
 export T="$tmp" FIXTURE="$tmp/prs.json" AUTO_CI_STATE="$tmp/state" AUTO_CI_GH="$tmp/gh" AUTO_CI_CARRY="$tmp/carry" AUTO_CI_TREE="$tmp" AUTO_CI_TMP="$tmp/tmpfs" AUTO_CI_NPM="$tmp/npm" AUTO_CI_MODS="$tmp/mods"
 
 pr() { # number head [review-state] [draft] [author] [label] [auto-merge: on]
@@ -105,6 +112,16 @@ g -C "$tmp/mods" fetch -q origin
 echo scratch >"$tmp/mods/untracked"
 run
 [ "$(git -C "$tmp/mods" rev-parse HEAD)" = "$(git -C "$tmp/mods" rev-parse origin/main)" ] || fail "untracked files should not hold the mods worktree back"
+
+# The idle-tests step runs on every pass, without the pass's lock, and its failure does not fail one.
+rm -f "$tmp/idle-ran"
+run
+[ "$(count idle-ran)" -eq 1 ] || fail "a pass should run the idle-tests step once ($(count idle-ran) runs)"
+[ ! -e "$tmp/idle-lock" ] || fail "the idle-tests step should not get the pass's lock"
+: >"$tmp/idle-fails"
+run || fail "a failing idle-tests step should not fail the pass"
+grep -q 'idle-tests step failed' "$tmp/state/log" || fail "the log should say the idle-tests step failed"
+rm -f "$tmp/idle-fails"
 
 [ $fails -eq 0 ] && echo "auto-ci: all cases pass" || echo "auto-ci: $fails failing"
 [ $fails -eq 0 ]
