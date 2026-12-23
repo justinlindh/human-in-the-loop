@@ -30,7 +30,7 @@
 .hitl .sqcoh .num { min-width: 3.4em; text-align: right; }
 .hitl .sqafterrow { display: flex; align-items: center; gap: 0.5em; flex-wrap: wrap; }
 .hitl .sqafter .segb { font-family: inherit; font-weight: 700; font-size: 0.78em; min-width: 0; cursor: pointer; }
-.hitl .sqafter .segb.on { background: var(--ink); color: #fff; }
+.hitl .sqafter .segb.on { background: var(--held); color: var(--ink); }
 .hitl .sqrow { display: flex; align-items: center; gap: 0.45em; flex-wrap: wrap; }
 .hitl .sqrow.end { justify-content: flex-end; }
 .hitl .sqrow .sqpostpick { flex: 1 1 10em; min-width: 0; max-width: 16em; }

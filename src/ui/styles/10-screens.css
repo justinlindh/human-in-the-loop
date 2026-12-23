@@ -19,7 +19,6 @@
 /* ---------- settings ---------- */
 .hitl .settings-back { z-index: 40; }
 .hitl .modal.settings { width: min(34em, 100%); }
-.hitl .modal.settings .mhead { background: var(--cream-3); }
 .hitl .setrow { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: 0.35em 0; border-bottom: 0.12em dashed var(--line); }
 .hitl .backconfirm { display: flex; flex-direction: column; gap: 0.5em; padding: 0.6em 0.7em; margin: 0.3em 0; background: var(--cream-2); border: 0.15em solid var(--ink); border-radius: 0.7em; }
 .hitl .backconfirm .row { display: flex; gap: 0.6em; }
@@ -61,7 +60,7 @@
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) { .hitl .coach.coach-corner { top: calc(var(--topbar-h, 4.6em) + 0.5em + 108px); } }
 .hitl .toast.still, .hitl .dtoast.still { animation: none; }
 .hitl .dtoast .more { margin-left: auto; flex: none; font-size: 0.85em; background: var(--ink); color: var(--cream); border-radius: 1em; padding: 0 0.5em; }
-.hitl .choice.unavail { opacity: 0.6; background: var(--cream-2); box-shadow: 0 0.08em 0 var(--ink); }
-.hitl .choice.unavail .ckey { background: var(--ink-faint); }
+.hitl .choice.unavail { background: var(--off); color: var(--off-ink); box-shadow: none; }
+.hitl .choice.unavail .ckey { background: var(--well); box-shadow: none; }
 .hitl .choice .creason { font-size: 0.82em; color: var(--bad); font-weight: 600; }
 

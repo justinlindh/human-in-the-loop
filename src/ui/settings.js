@@ -90,8 +90,16 @@ export function applySettings(controls, s) {
   controls.setQuality?.(s.quality === 'auto' && controls.autoQuality === undefined ? 'high' : s.quality);
   controls.setTiltShift?.(s.tiltShift);
   (controls.setAutoPause ?? controls.setPauseOnBlur)?.(s.autoPause !== false);
-  // The renderer listens: with momentCamera off, staged moments do not move the camera.
-  window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: s.momentCamera !== false } }));
+  sendCamera(s);
+}
+
+// Camera swoops follow the player's own choice. Until they make one, they are off with the moment camera
+// off or when the device asks for less motion.
+const swoopsOn = (s) => s.swoops ?? (s.momentCamera !== false && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+
+// The renderer listens: with momentCamera off, staged moments do not move the camera; swoops is the close flight.
+function sendCamera(s) {
+  window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: s.momentCamera !== false, swoops: swoopsOn(s) } }));
 }
 
 export function createSettings({ layer, controls, sfx, getState = null, toast = null }) {
@@ -198,9 +206,14 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
           return row('Pause when the window loses focus', 'Switching tabs or apps stops the clock.', sw);
         })(),
         (() => {
-          const sw = h('button.switch', { onclick: () => { set('momentCamera', settings.momentCamera === false); toggleClass(sw, 'on', settings.momentCamera !== false); } }, h('span.knob'));
+          const sw = h('button.switch', { onclick: () => { set('momentCamera', settings.momentCamera === false); toggleClass(sw, 'on', settings.momentCamera !== false); toggleClass(sw.closest('.setrow').nextElementSibling?.querySelector('.switch'), 'on', swoopsOn(settings)); } }, h('span.knob'));
           toggleClass(sw, 'on', settings.momentCamera !== false);
           return row('Camera follows big moments', 'Eases to things like a first user test. Any input takes the camera back.', sw);
+        })(),
+        (() => {
+          const sw = h('button.switch', { onclick: () => { set('swoops', !swoopsOn(settings)); toggleClass(sw, 'on', swoopsOn(settings)); } }, h('span.knob'));
+          toggleClass(sw, 'on', swoopsOn(settings));
+          return row('Camera swoops', 'Fly in close for a few big moments.', sw);
         })(),
         row('Yak', pacingOn('quietYak')
           ? 'On shows every message but only lights up for incidents, wins and replies; Off keeps Yak shut. Prompts that need your reply always show.'
@@ -254,7 +267,7 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
   const canLeave = () => !!(controls.save && controls.newGame && getState?.()?.companyName && !layer.classList.contains('title-mode'));
   function backToTitle(row) {
     const ask = h('button.btn.small.backtitle', { type: 'button', onclick: () => arm(true) }, 'Back to title');
-    const go = h('button.btn.small.go', { type: 'button', onclick: () => leave() }, 'Save and go');
+    const go = h('button.btn.small.go.main', { type: 'button', onclick: () => leave() }, 'Save and go');
     const stay = h('button.btn.small', { type: 'button', onclick: () => arm(false) }, 'Stay');
     const confirm = h('div.backconfirm', { role: 'group', 'aria-label': 'Back to title' },
       h('div.small', { text: 'Your game is saved first. Continue on the title picks it up where you left off.' }),

@@ -254,7 +254,8 @@ describe('askRates: fewer events and staff prompts come up', () => {
 });
 
 describe('quietEvents: small events play out without a card', () => {
-  const QUIET = ['ai_summit', 'ai_summit_hackathon', 'ai_summit_panel', 'conference_expo', 'incident_postmortem', 'music_night_genre', 'pet_mishap', 'ping_pong', 'printer_jam'];
+  const NOTICES = ['agent_invoice', 'deals_open', 'floor_next_door', 'noc_bet'];
+  const QUIET = [...NOTICES, 'ai_summit', 'ai_summit_hackathon', 'ai_summit_panel', 'conference_expo', 'incident_postmortem', 'music_night_genre', 'pet_mishap', 'ping_pong', 'printer_jam'].sort();
 
   it('on, the first moonshot check-in asks and later ones keep going quietly', () => {
     B.pacing.quietEvents = true;
@@ -273,8 +274,9 @@ describe('quietEvents: small events play out without a card', () => {
     expect(ctx.events).toContainEqual(expect.objectContaining({ type: 'quietEvent', eventId: 'moonshot_checkin', choice: 0 }));
   });
 
-  it('the quiet set is the gags, the annual expo, the summit trio and music night', () => {
+  it('the quiet set is the gags, the annual expo, the summit trio, music night and the notices', () => {
     expect(Object.keys(EVENTS).filter((id) => EVENTS[id].quiet).sort()).toEqual(QUIET);
+    expect(Object.keys(EVENTS).filter((id) => EVENTS[id].quiet === 'notice').sort()).toEqual(NOTICES);
   });
 
   it('on, a quiet event applies its default, says so in Yak, and opens no card or ask', () => {

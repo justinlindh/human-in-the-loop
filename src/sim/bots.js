@@ -28,11 +28,12 @@ import { ITEMS } from '../data/items.js';
 import { ROLES } from '../data/roles.js';
 import { SQUAD_NAMES } from '../data/squads.js';
 import { batchQuote, patchQuote } from './boxed.js';
-import { askQueueOn, headAsk, dropStale, expirable } from './asks.js';
+import { askQueueOn, headAsk, expirable } from './asks.js';
 import { next, sideRng } from './rng.js';
 import { needsSignals } from './needs.js';
 import { CAUSE_JOBS, productCauses } from './causes.js';
 import { jobSuggestions } from './jobs.js';
+import { fillInProduct } from './fill-in.js';
 import { advice, offered } from './advisors.js';
 import { companyChoices } from './sizes.js';
 import { PATHS } from '../data/paths.js';
@@ -496,12 +497,9 @@ function takeOffers(s, noHelper = () => {}) {
   if (s.stats.launches > 0) act(s, upgradeIfRich(s, 1.5, true));
 
   if (!s.projects.some((j) => j.kind === 'new')) {
-    const { unlockedCategories: categories, unlockedAngles: angles } = s.market;
-    const known = Object.keys(s.discoveredCombos).map((k) => k.split(':')).filter(([c, a]) => categories.includes(c) && angles.includes(a));
-    const [category, angle] = known.length ? anyOf(s, 'product', known) : [anyOf(s, 'category', categories), anyOf(s, 'angle', angles)];
-    const model = Object.keys(s.models).find((m) => s.models[m].available && !s.models[m].deprecated);
+    const { category, angle, model, size } = fillInProduct(s);
     const team = builders(s).filter((p) => p.assignment.type === 'idle' || (p.founder && p.assignment.type !== 'project'));
-    const res = team.length ? dispatch(s, { type: 'startProject', kind: 'new', name: botProductName(s, category), category, angle, model, size: 'small' }) : { ok: false };
+    const res = team.length ? dispatch(s, { type: 'startProject', kind: 'new', name: botProductName(s, category), category, angle, model, size }) : { ok: false };
     if (res.ok) act(s, assignAll(s, team, res.projectId));
   }
   for (const p of liveProducts(s)) {
@@ -621,7 +619,6 @@ export function botAsks(s, { onEvents = null } = {}) {
   const prev = sink;
   sink = onEvents;
   try {
-    dropStale(s);
     if (B.pacing.askExpiry) {
       for (const a of s.asks.filter((x) => expirable(x) && s.week - x.week >= B.attention.botExpiryWeeks)) dispatch(s, { type: 'expireAsk', askId: a.id });
     }
@@ -696,6 +693,12 @@ export function botTurn(name, s, { onEvents = null } = {}) {
     furnish(s);
     if (name !== 'recklessHumans') decorate(s);
     if (NOC_BOTS.has(name)) runNoc(s);
+    // The week the NOC choice opens, a bot sets who watches as it would have answered the card.
+    if (s.ops.noc === 'humans' && s.flags.nocBetAsked === s.week - 1) {
+      const { choices } = EVENTS.noc_bet;
+      const mode = choices[pickDecision(s, CHOOSERS[name], { eventId: 'noc_bet', choices })].effects.nocMode;
+      if (mode !== 'humans') dispatch(s, { type: 'setNocMode', mode });
+    }
     if (ROBOT_BOTS.has(name)) runRobot(s);
     answerPrompts(name, s);
     answerMail(name, s);
