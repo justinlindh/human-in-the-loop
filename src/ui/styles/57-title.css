@@ -1,0 +1,71 @@
+/* ---------- the title ---------- */
+/* The office stays in view: no shade behind the card. */
+.hitl .title.home { background: none; padding: var(--space-4) 4vw; font-family: var(--font-words); font-size: var(--text-body); line-height: 1.25; color: var(--ink); }
+
+.hitl .tc-card { display: flex; flex-direction: column; width: min(460px, 100%); max-height: 100%; min-height: 0; background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); animation: hitl-modal-in 400ms cubic-bezier(.2,1.4,.4,1) both; }
+.hitl .tc-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--frame); color: var(--on-dark); border-radius: calc(var(--radius-frame) - 6px) calc(var(--radius-frame) - 6px) 0 0; }
+.hitl .tc-name { margin: 0; font-weight: 800; font-size: var(--text-title); line-height: 1.05; }
+.hitl .tc-stacked .tc-name { display: flex; flex-direction: column; font-size: calc(var(--text-display) * 0.42); }
+.hitl .tc-stacked .tc-name span:last-child { font-size: calc(var(--text-display) * 0.7); line-height: 1; }
+.hitl .tc-title { margin: 0; font-weight: 800; font-size: var(--text-title); }
+/* Whoever is waiting on you stands in the yellow loop. */
+.hitl .tc-figure { flex: none; display: block; border-radius: 50%; border: var(--size-loop) solid var(--turn); box-shadow: 0 0 0 1.5px var(--turn-line); line-height: 0; overflow: hidden; }
+.hitl .tc-face { width: var(--size-asker); height: var(--size-asker); border-radius: 50%; }
+.hitl .tc-head:not(.tc-stacked) .tc-face { width: var(--size-face); height: var(--size-face); }
+
+.hitl .tc-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); min-height: 0; overflow-y: auto; }
+.hitl .tc-body > * { flex: none; }
+.hitl .tc-body p, .hitl .tc-body h2 { margin: 0; }
+.hitl .tc-lead { font-weight: 800; font-size: var(--text-heading); line-height: 1.2; }
+.hitl .tc-note { font-size: var(--text-note); color: var(--ink-soft); }
+.hitl .tc-label { font-size: var(--text-label); color: var(--ink-soft); font-weight: 700; margin-bottom: calc(-1 * var(--space-2)); }
+.hitl .tc-center { text-align: center; }
+.hitl .tc-why { display: block; font-size: var(--text-note); color: var(--danger-ink); white-space: normal; }
+
+.hitl .tc-body .btn { min-height: var(--size-hit); margin-bottom: var(--edge-button); font-size: var(--text-button); }
+.hitl .tc-body .btn.tc-main { min-height: var(--size-hit-start); font-size: var(--text-button-start); font-weight: 800; }
+.hitl .tc-pair { display: flex; gap: var(--space-3); }
+.hitl .tc-pair > * { flex: 1; min-width: 0; }
+
+.hitl .tc-company { display: flex; align-items: center; gap: var(--space-3); }
+.hitl .tc-company .sinfo b { font-size: var(--text-heading); font-weight: 800; }
+.hitl .tc-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+.hitl .tc-fig { font-family: var(--font-figures); font-size: var(--text-number-l); font-variant-numeric: tabular-nums; }
+.hitl .tc-neg { color: var(--danger-ink); }
+.hitl .tc-needs { display: flex; align-items: center; gap: var(--space-2); }
+.hitl .tc-count { display: grid; place-items: center; min-width: 30px; height: 30px; border-radius: 50%; border: var(--size-loop) solid var(--turn); box-shadow: 0 0 0 1.5px var(--turn-line); font-family: var(--font-figures); font-weight: 700; }
+.hitl .tc-urgent .tc-count { background: var(--danger); color: var(--on-dark); }
+.hitl .tc-danger { font-weight: 700; color: var(--danger-ink); }
+
+.hitl .tc-others { display: flex; flex-direction: column; gap: var(--space-2); }
+.hitl .tc-card .slogo { flex: none; display: grid; place-items: center; width: 2.1em; height: 2.1em; border-radius: var(--radius-chip); font-weight: 800; color: #fff; text-shadow: 0 1px 2px #0006; }
+.hitl .tc-card .sinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
+/* A long name takes two smaller lines rather than being cut. */
+.hitl .tc-card .sinfo b { white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
+.hitl .tc-body .btn.tl-slot:not(.tc-main) { justify-content: flex-start; gap: var(--space-3); padding: var(--space-1) var(--space-3); background: var(--gloss), var(--row); }
+.hitl .tc-card .tc-when { flex: none; font-family: var(--font-figures); font-weight: 700; font-size: var(--text-note); color: var(--ink-soft); }
+.hitl .tl-slotrow { display: flex; gap: var(--space-2); align-items: stretch; }
+.hitl .tc-card .tl-slotrow > .tl-slot { flex: 1; min-width: 0; }
+.hitl .tc-card .tl-exp, .hitl .tc-card .tl-del { flex: none; min-width: var(--size-hit); }
+/* Export and Delete share the row, so the date sits under the name. */
+.hitl .tc-card .tl-slotrow > .tl-slot { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); row-gap: 0; }
+.hitl .tc-card .tl-slotrow > .tl-slot > .slogo { grid-row: span 2; }
+.hitl .tc-card .tl-slotrow > .tl-slot > .tc-when { grid-column: 2; text-align: left; }
+.hitl .title .btn.tc-menu { font-size: 22px; line-height: 1; }
+.hitl .tc-replaceinfo, .hitl .tc-card .tl-replaceinfo { display: flex; flex: 1; align-items: center; gap: var(--space-3); min-width: 0; }
+
+.hitl .title .btn.tc-menu { position: absolute; right: 16px; top: 14px; width: var(--size-key); height: var(--size-key); padding: 0; }
+.hitl .tc-version { position: absolute; right: 12px; bottom: 8px; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--paper); border-radius: var(--radius-chip); padding: 2px var(--space-2); }
+
+.hitl .title[data-size="small"] .tc-card { width: min(380px, 100%); }
+.hitl .title[data-size="small"].home { padding: var(--space-2) var(--space-3); }
+.hitl .title[data-size="small"] .tc-menu { right: 8px; top: 6px; }
+.hitl .title[data-size="small"] .tc-body { gap: var(--space-2); padding: var(--space-3); }
+.hitl .title[data-size="small"] .tc-face { width: var(--size-asker); height: var(--size-asker); }
+.hitl .title[data-size="small"] .tc-head:not(.tc-stacked) .tc-face { width: var(--size-face); height: var(--size-face); }
+
+/* A phone takes the card as a sheet along the bottom, under the office. */
+.hitl .title[data-size="phone"].home { align-items: flex-end; justify-content: center; padding: 68px var(--space-2) 34px; }
+.hitl .title[data-size="phone"] .tc-card { width: 100%; }
+.hitl .title[data-size="phone"] .tc-body { gap: var(--space-2); padding: var(--space-3); }
+.hitl .title[data-size="phone"] .tc-menu { right: 6px; top: 8px; }

@@ -30,7 +30,7 @@ it.each(['bootstrapped', 'family', 'preseed'])('keeps the default founding flow 
     inputs: [...layer.querySelectorAll('input')].map((el) => ({ value: el.value, placeholder: el.placeholder })),
     buttons: [...layer.querySelectorAll('button')].map((el) => ({ text: el.textContent, disabled: el.disabled, selected: el.classList.contains('on') })),
   });
-  click('New Game');
+  click('Play');
   record();
   click('Next: founders');
   document.querySelectorAll('.fcard')[0].click();
