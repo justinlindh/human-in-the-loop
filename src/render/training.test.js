@@ -116,13 +116,12 @@ describe('someone sent on a course', () => {
     expect(out.after).toEqual({ anim: expect.any(String), hidden: false, temp: null });
   });
 
-  it('names everyone a card is coming for as they land, before anything else, and nobody from a workshop', () => {
+  it('names who the card is about as they land, before anything else, and nobody beside them or from a workshop', () => {
     expect(out.heard.find((e) => e.n === 'trainingCard')).toMatchObject({ phase: 'due', ids: [out.who] });
     expect(due(out.heard)).toHaveLength(1);
     expect(due(out.workshop)).toEqual([]);
     expect(out.atOnce.map((e) => e.phase)).toEqual(['due']);
-    expect(due(out.atOnce)[0]).toHaveLength(2);
-    expect(due(out.atOnce)[0]).toContain('gone');
+    expect(due(out.atOnce)).toEqual([['gone']]);
   });
 
   it('still shows the card for the others when the one it was for has left', () => {

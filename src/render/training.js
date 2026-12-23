@@ -15,8 +15,8 @@
 //
 // The scene owns the beats and ui owns the card: window event hitl:trainingCard { phase, size, ... }
 // (open, stat, breakthrough, idea, others, means, skip, close). As they land, phase 'due' { ids } names
-// everyone a card is coming for, so their ordinary notices can wait for it. Its sounds are hitl:training
-// events.
+// who the card is about, whose ordinary notices it stands in for: anyone else on it has only their numbers
+// there, or is only counted, and keeps theirs. Its sounds are hitl:training events.
 
 import { WEEK_SECONDS } from '../pacing.js';
 import { spotRing } from './spots.js';
@@ -147,7 +147,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     for (const e of landed) covered.set(e.staffId, { week: state.week, program: e.program });
     const next = pickLead(landed);
     if (next) {
-      send('hitl:trainingCard', { phase: 'due', ids: landed.filter((e) => e.program !== 'workshop').map((e) => e.staffId) });
+      send('hitl:trainingCard', { phase: 'due', ids: [next.lead.staffId] });
       const senior = state.staff.filter((p) => p.seniority === 'senior').map((p) => p.id);
       waiting.push({ ...next, t: 0, firstSenior: next.lead.promoted === 'senior' && senior.every((id) => id === next.lead.staffId) });
     }
