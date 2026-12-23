@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { choiceEffects, jobSuggestions, officeGateReason } from '../../src/sim/index.js';
+import { choiceEffects, createGame, jobSuggestions, officeGateReason, postOptions } from '../../src/sim/index.js';
 import { ipoBlocker } from '../../src/sim/endgame.js';
 import { EFFECT_LABEL } from '../../src/sim/office.js';
 import { B } from '../../src/sim/balance.js';
@@ -44,6 +44,8 @@ describe('plain words for what the player manages (#2612)', () => {
     };
     for (const data of [EVENTS, PROMPTS, MAIL_TEMPLATES, REPLY_ALL, POSTS, PERIOD_COPY]) walk(data);
     expect(hints.length).toBeGreaterThan(300);
+    // The quick posts' hints as the picker shows them: the pizza one is built from the week's cost.
+    for (const startEra of ['classic', 'preinternet', 'dotcom', 'web2']) hints.push(...postOptions(createGame({ seed: 1, startEra })).map((o) => o.hint));
     expect(hints.filter((t) => /meaning/i.test(t))).toEqual([]);
   });
 
