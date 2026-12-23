@@ -1,34 +1,23 @@
 import { h, setText, fmtMoney, dateOf, calendarDate } from './dom.js';
-import { portrait, roleChip, confirmButton } from './widgets.js';
+import { confirmButton } from './widgets.js';
 import titlePerson from './next/assets/title-person.webp';
 import { needRows } from './next/model.js';
 import { phoneLayout } from './media.js';
-import { traitInfo } from './content.js';
-import { ERA, ARCHETYPES, FUNDING, LOGO_COLORS, archetypePerson, fundingCash, fundingMult, archetypeBlurb, foundingWarning } from './v2content.js';
+import { ERA, LOGO_COLORS } from './v2content.js';
 import { icon } from './icons.js';
-import { fullscreenActive } from './fullscreen.js';
 import { confirmGate } from './confirm-gate.js';
 import { SAVE_NOTE_SHORT } from './saveNote.js';
 import { downloadSave, pickSaveFile } from './saveFiles.js';
-import { STAT } from './stats.js';
 import { ERA_STARTS, CAREER_MODES } from '../data/era-modes.js';
 import { B } from '../sim/balance.js';
 import { OFFICE_STAGES } from '../data/office.js';
-import { GOALS } from '../data/goals.js';
-import { goalText } from '../sim/goals.js';
 import { erasPreview } from './eraPreview.js';
 import { suggestCompany } from './companyNames.js';
-import { periodCopy } from '../data/period-content.js';
 import { createGame } from '../sim/state.js';
 import { canTakeOver } from '../sim/takeover.js';
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
-import { packChoices, defaultPacks, packsSummary } from './packs.js';
-
-const KIT_FUNDING = {
-  bootstrapped: 'Savings and a credit card, plus the era kit. Nobody to answer to.',
-  family: 'Money from people who love you, plus the era kit. More runway, with dinner-table questions.',
-  preseed: 'Outside money, a little press and two senior introductions, plus the era kit.',
-};
+import { defaultPacks } from './packs.js';
+import { createFounding, TAGLINES } from './founding.js';
 
 // The release version, injected at build time; 'dev' in a local build.
 /* global __HITL_VERSION__ */
@@ -37,6 +26,7 @@ export const BUILD_VERSION = (typeof __HITL_VERSION__ !== 'undefined' && __HITL_
 // A save the current build cannot read (older or newer): the loader says so with a flag or its reason text.
 const isOldSave = (r) => !!r && r.ok === false && (r.stale === true || r.incompatible === true || r.code === 'incompatible' || /incompatible|(older|newer) build|older version/i.test(r.reason ?? ''));
 
+const MAX_SAVES = 6;
 
 // Title screen over the live diorama. A first visit offers Play; coming back, the last company comes first.
 export function createTitle({ layer, controls, sfx, toast, onStart, openSettings, getState = null }) {
@@ -45,24 +35,25 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   layer.append(root);
   let preparedTakeover = null;
 
+  // The head of the older cards: the era step, a full save list and the takeover review.
   function lockup() {
     return h('div.lockup', null,
-      h('div.tl-kicker', { text: 'A tiny company sim' }),
-      h('h1.tl-name', null, h('span.w1', { text: 'Human' }), h('span.w2', { text: 'in the' }), h('span.w3', { text: 'Loop' })),
-      h('div.tl-sub', { text: 'Build software. Keep the humans.' }));
+      h('h1.tl-name', null, h('span.w1', { text: 'Human' }), h('span.w2', { text: 'in the' }), h('span.w3', { text: 'Loop' })));
   }
 
-  function prealpha() {
-    return h('div.tl-prealpha', null, h('b', { text: `Pre-alpha build ${versionLabel()}.` }), ' Things will break, including your saves.');
+  // Swaps the screen's content. `home` is the title itself; other views shade the office behind them.
+  function view(name, ...nodes) {
+    root.classList.toggle('home', name === 'home');
+    root.classList.toggle('founding-on', name === 'founding');
+    root.replaceChildren(...nodes);
   }
 
-  // The title's card: a framed head with the game's name and a face in the yellow loop, then the body.
+  // The title's card: a framed head with the game's name and the logo's person, then the body.
   // The menu key and the version line sit in the screen's corners.
-  function shell(view, head, ...body) {
-    root.classList.add('home');
-    root.replaceChildren(
+  function shell(kind, head, ...body) {
+    view('home',
       h('button.btn.tc-menu', { type: 'button', 'aria-label': 'Menu and settings', onclick: () => openSettings(), text: '☰' }),
-      h(`div.tc-card.tc-${view}`, null, head, h('div.tc-body', null, ...body)),
+      h(`div.tc-card.tc-${kind}`, null, head, h('div.tc-body', null, ...body)),
       h('div.tc-version', { text: `Early version ${BUILD_VERSION}. Saves may break.` }));
     frameOffice();
   }
@@ -70,10 +61,12 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   // Asks the renderer to centre the office in what the card leaves free: beside it, or above it on a phone.
   // Zeros give the ordinary framing back.
   function frameOffice(opts) {
-    const card = root.style.display === 'none' ? null : root.querySelector('.tc-card');
+    const card = root.style.display === 'none' ? null : root.querySelector('.tc-card, .fc-card');
     const phone = root.dataset.size === 'phone';
+    const right = !!card?.classList.contains('fc-card');
     controls.renderer?.setViewInset?.({
-      left: card && !phone ? card.offsetLeft + card.offsetWidth : 0,
+      left: card && !phone && !right ? card.offsetLeft + card.offsetWidth : 0,
+      right: card && !phone && right ? Math.max(0, innerWidth - card.offsetLeft) : 0,
       bottom: card && phone ? Math.max(0, innerHeight - card.offsetTop) : 0,
     }, opts);
   }
@@ -103,7 +96,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
   };
 
-  // The save whose office is behind the title, or null for the title's own new garage.
+  // What is behind the title: a save's id, 'founding' for the company being founded, or null for the
+  // title's own new garage.
   let shownSave = null;
   function showScene(id) {
     if (id === shownSave) return;
@@ -184,9 +178,9 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     shell('first', nameHead(true),
       h('h2.tc-lead', { text: 'Run a software company, from a garage in 1990 to the AI years.' }),
       h('p.tc-note', { text: 'Hire people. Ship products. Decide what the machines do.' }),
-      h('button.btn.main.tc-main', { type: 'button', onclick: () => { sfx('click'); newGameView({ skipEra: true }); } }, 'Play'),
+      h('button.btn.main.tc-main', { type: 'button', onclick: () => { sfx('click'); newGameView(); } }, 'Play'),
       h('div.tc-pair', null,
-        erasPreview ? h('button.btn', { type: 'button', onclick: () => { sfx('click'); newGameView(); } }, 'Pick a year') : null,
+        erasPreview ? h('button.btn', { type: 'button', onclick: () => { sfx('click'); newGameView({ pickYear: true }); } }, 'Pick a year') : null,
         h('button.btn', { type: 'button', onclick: () => { sfx('click'); filesView(); } }, 'Load a save')),
       h('p.tc-note.tc-center', { text: 'Your game saves itself in this browser.' }));
   }
@@ -293,35 +287,87 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       h('button.btn.tc-back', { type: 'button', onclick: () => { sfx('click'); filesView(); } }, 'Cancel'));
   }
 
-  // Founding: identity, then two founders, then funding. Choices persist across steps.
-  const TAGLINES = ['Build software. Keep the humans.', 'Small team, big opinions.', 'We read the docs so you do not have to.', 'Software with a pulse.', 'Made by people, mostly.', 'Ship it, then ship it better.'];
+  // ---- founding: one screen over the garage, with the year as its own step.
   let draft = null;
+  let founding = null;
+  let previewKey = null;
+  let previewState = null;
 
-  const MAX_SAVES = 6;
+  const randomSeed = () => Math.floor(Math.random() * 1e9);
 
-  // skipEra: Play starts in Classic without asking for a year.
-  function newGameView({ skipEra = false } = {}) {
+  function gameOptions() {
+    const raw = draft.seed.trim();
+    const seed = /^\d+$/.test(raw) ? Number(raw) : draft.autoSeed;
+    return {
+      companyName: draft.companyName.trim(), seed, logoColor: draft.logoColor, tagline: draft.tagline.trim(),
+      founders: [...draft.founders], funding: draft.funding, packs: [...draft.packs],
+      ...(erasPreview ? { startEra: draft.startEra } : {}),
+      ...(erasPreview && draft.startMode === 'takeover' ? { startMode: 'takeover' } : {}),
+    };
+  }
+
+  // The game these choices would start, shown in the office behind the card. A takeover shows its
+  // founders' garage: running the whole predecessor waits until it is reviewed.
+  function previewGame() {
+    const { startMode: _mode, ...options } = gameOptions();
+    const { companyName: _name, tagline: _tagline, ...looks } = options;
+    const key = JSON.stringify(looks);
+    if (key !== previewKey || shownSave !== 'founding') {
+      const shown = controls.previewScene?.(options) ?? null;
+      if (shown) shownSave = 'founding';
+      previewState = shown ?? createGame(options);
+      previewKey = key;
+    }
+    return previewState;
+  }
+
+  // Play and New company go straight to the company; Pick a year asks for the year first.
+  function newGameView({ pickYear = false } = {}) {
     preparedTakeover = null;
-    // The founding cards cover the middle of the screen, so the office keeps its ordinary framing, and a
-    // new company is founded over a new garage.
-    controls.renderer?.setViewInset?.({});
-    showScene(null);
-    draft = { skipEra, companyName: suggestCompany(), logoColor: LOGO_COLORS[0], tagline: TAGLINES[0], seed: '', founders: [], funding: 'bootstrapped', startEra: 'classic', startMode: 'garage', replaceId: null, packs: defaultPacks() };
+    previewKey = null;
+    draft = {
+      companyName: suggestCompany(), logoColor: LOGO_COLORS[0], tagline: TAGLINES[0], seed: '', autoSeed: randomSeed(),
+      founders: ['engineer', 'designer'], funding: 'bootstrapped', startEra: 'classic', startMode: 'garage',
+      replaceId: null, packs: defaultPacks(), more: false,
+    };
+    founding = createFounding({
+      draft, controls, sfx, preview: previewGame,
+      onBack: menuView,
+      onYear: () => eraStep(companyView),
+      onOpen: (button) => {
+        if (draft.startMode !== 'takeover') { start(); return; }
+        prepare(button, () => {
+          try {
+            const options = gameOptions();
+            const key = JSON.stringify(options);
+            if (preparedTakeover?.key !== key) preparedTakeover = { key, state: createGame(options) };
+            takeoverStep(preparedTakeover.state);
+          } catch (e) { toast(e.message, 'warn'); sfx('error'); }
+        });
+      },
+    });
+    const next = () => (pickYear ? eraStep(menuView) : companyView());
     const list = controls.listSaves?.();
-    if (Array.isArray(list) && list.length >= (controls.maxSaves ?? MAX_SAVES)) replaceView(list);
-    else STEP[flow()[0]]();
+    if (Array.isArray(list) && list.length >= (controls.maxSaves ?? MAX_SAVES)) replaceView(list, next);
+    else next();
+  }
+
+  function companyView() {
+    view('founding', founding.el);
+    founding.show();
+    frameOffice();
   }
 
   // Every slot is taken: the player picks which company the new one replaces (the oldest by default).
   // Nothing is deleted until the founding steps finish.
-  function replaceView(list) {
+  function replaceView(list, next) {
     const oldest = [...list].sort((a, b) => (a.savedAt ?? 0) - (b.savedAt ?? 0))[0];
     let pick = oldest.id;
     const label = (m) => `${m.companyName ?? 'A company'}, ${m.year ?? ''}`.replace(/, $/, '');
     const note = h('div.small');
     const rows = h('div.tl-slots', null, ...list.map((m) => {
       const b = h('button.btn.big.tl-btn.tl-slot.pickable', { onclick: () => { pick = m.id; sync(); } },
-        h('span.slogo', { style: { background: m.logoColor ?? '' }, text: (m.companyName || '?').slice(0, 1).toUpperCase() }),
+        logo(m),
         h('span.sinfo', null, h('b', { text: m.companyName ?? 'Company' }),
           h('span.small.muted', { text: [m.year, ERA[m.eraId]?.name, m.over ? 'finished' : null, ago(m.savedAt)].filter(Boolean).join(' · ') })));
       b.dataset.id = m.id;
@@ -333,8 +379,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       setText(note, `Starting a new company replaces ${label(m)}.`);
       sfx('click');
     };
-    root.classList.remove('home');
-    root.replaceChildren(h('div.tl-card', null, lockup(),
+    view('card', h('div.tl-card', null, lockup(),
       h('div.tl-form', null,
         h('b', { text: `All ${list.length} save slots are full` }),
         h('div.small.muted', { text: 'Pick the company to make room for. It is only replaced once you start the new one.' }),
@@ -342,35 +387,17 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
         h('div.row', null,
           h('button.btn.big', { onclick: () => { sfx('click'); menuView(); } }, icon('arrow.back'), ' Back'),
           h('span.spacer'),
-          h('button.btn.go.big', { onclick: () => { draft.replaceId = pick; sfx('click'); STEP[flow()[0]](); } }, 'Replace and continue')))));
+          h('button.btn.go.big', { onclick: () => { draft.replaceId = pick; sfx('click'); next(); } }, 'Replace and continue')))));
     sync();
   }
 
-  // The founding steps in order. The era choice comes first, and only where the era picker is on.
-  const flow = () => (erasPreview && !draft.skipEra ? ['era', 'identity', 'founders', 'funding'] : ['identity', 'founders', 'funding']);
-  const STEP_LABEL = { era: 'Era', identity: 'Company', founders: 'Founders', funding: 'Funding' };
-  const STEP = { era: () => eraStep(), identity: () => identityStep(), founders: () => foundersStep(), funding: () => fundingStep() };
+  // A start's expected score against Classic's, from balance data, so x0.61 never reads as harder than x0.81.
+  const routeOf = (startEra) => Object.values(CAREER_MODES).find((m) => m.startEra === startEra) ?? null;
+  const takeoverNames = () => Object.keys(B.takeover.scoreShare).map((id) => ERA_STARTS[id]?.name ?? id).join(' or ');
+  const shareText = (kit, long = false) => kit.scoreShare >= 1 ? (long ? 'the same as Classic' : 'full score') : `${Math.round(kit.scoreShare * 100)}% of Classic${long ? '' : ' score'}`;
 
-  function steps(n) {
-    return h('div.fsteps', null, ...flow().map((id, i) =>
-      h(`span.fstep${i === n ? '.on' : i < n ? '.done' : ''}`, null, h('b.num', { text: String(i + 1) }), ` ${STEP_LABEL[id]}`)));
-  }
-
-  function frame(name, body, onNext, nextLabel, nextOk = true) {
-    root.classList.remove('home');
-    const n = flow().indexOf(name);
-    const last = name === 'funding';
-    const next = h('button.btn.go.big', { disabled: !nextOk, onclick: onNext }, last ? icon('launch') : null, last ? ' ' : null, nextLabel);
-    root.replaceChildren(h(`div.tl-card.founding.fs-${name}`, null, lockup(),
-      h('div.tl-form', null, steps(n), body,
-        h('div.row', null,
-          h('button.btn.big', { onclick: () => { sfx('click'); if (n === 0) menuView(); else STEP[flow()[n - 1]](); } }, icon('arrow.back'), ' Back'),
-          h('span.spacer'), next))));
-    return next;
-  }
-
-  // Which era the company begins in, and whether to found it or take one over. Classic is chosen to start with.
-  function eraStep() {
+  // Which era the company begins in, and whether to found it or take one over.
+  function eraStep(back) {
     const garage = ['garage', 'Found a company', 'Start with your two founders in a garage.'];
     const takeover = ['takeover', 'Take over a company', 'Inherit the people, products and history of a company already running.'];
     const modeCards = h('div.takeover-choices', { role: 'group', 'aria-labelledby': 'start-mode-q' },
@@ -411,222 +438,18 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
           : `${OFFICE_STAGES[cardKit.officeStage].name} · ${cardKit.desks} desks · ${shareText(cardKit)}`);
       });
     };
-    frame('era', h('div.fbody', null,
-      h('b', { text: 'When does your company begin?' }),
-      h('div.small.muted', { text: 'Classic is the full modern run. Earlier starts trade score for their own kit; you can change this until you start.' }),
-      eraCards, modePick), () => { sfx('click'); STEP.identity(); }, 'Next: company');
+    view('card', h('div.tl-card.founding.fs-era', null, lockup(),
+      h('div.tl-form', null,
+        h('div.fbody', null,
+          h('b', { text: 'When does your company begin?' }),
+          h('div.small.muted', { text: 'Classic is the full modern run. Earlier starts trade score for their own kit; you can change this until you start.' }),
+          eraCards, modePick),
+        h('div.row', null,
+          h('button.btn.big', { onclick: () => { sfx('click'); back(); } }, icon('arrow.back'), ' Back'),
+          h('span.spacer'),
+          h('button.btn.go.big', { onclick: () => { sfx('click'); companyView(); } }, 'Next: company')))));
+    frameOffice();
     refresh();
-  }
-
-  function identityStep() {
-    const err = h('div.small.bad-t');
-    const nameIn = h('input.text', { value: draft.companyName, maxlength: 24, placeholder: 'Company name', oninput: (e) => { draft.companyName = e.target.value; } });
-    const tagIn = h('input.text', { value: draft.tagline, maxlength: 48, placeholder: 'Tagline', oninput: (e) => { draft.tagline = e.target.value; } });
-    const seedIn = h('input.text.seed', { value: draft.seed, placeholder: 'Random', inputmode: 'numeric', maxlength: 9, oninput: (e) => { draft.seed = e.target.value; } });
-    const logo = h('div.flogo', { style: { background: draft.logoColor } });
-    const setLogo = () => { logo.style.background = draft.logoColor; setText(logo, (draft.companyName.trim() || '?').slice(0, 1).toUpperCase()); };
-    nameIn.addEventListener('input', setLogo);
-    const swatches = h('div.swatches', null, ...LOGO_COLORS.map((c) => {
-      const b = h('button.swatch', { style: { background: c }, title: 'Logo color', onclick: () => { draft.logoColor = c; swatches.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === b)); setLogo(); } });
-      if (c === draft.logoColor) b.classList.add('on');
-      return b;
-    }));
-    const next = () => {
-      if (!draft.companyName.trim()) { setText(err, 'Give your company a name.'); nameIn.focus(); return; }
-      if (draft.seed.trim() && !/^\d+$/.test(draft.seed.trim())) { setText(err, 'The seed is a whole number, or leave it blank.'); return; }
-      sfx('click');
-      foundersStep();
-    };
-    nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') next(); });
-    frame('identity', h('div.fbody', null,
-      h('div.row', null, logo, h('div.col', { style: { flex: 1 } },
-        h('label', null, h('b', { text: 'Company name' }),
-          h('div.row', null, nameIn, h('button.btn.small', { onclick: () => { draft.companyName = suggestCompany(draft.startEra); nameIn.value = draft.companyName; setLogo(); } }, icon('dice'), ' Suggest'))))),
-      h('label', null, h('b', { text: 'Logo color' }), swatches),
-      h('label', null, h('b', { text: 'Tagline' }),
-        h('div.row', null, tagIn, h('button.btn.small', { onclick: () => { draft.tagline = TAGLINES[(TAGLINES.indexOf(draft.tagline) + 1) % TAGLINES.length]; tagIn.value = draft.tagline; } }, icon('dice'), ' Suggest'))),
-      packsRow(),
-      h('label', null, h('b', { text: 'Seed' }), h('span.small.muted', { text: ' optional: the same seed plays the same game' }), seedIn),
-      err), next, 'Next: founders');
-    setLogo();
-    // On a touch device in full screen, opening the keyboard drops full screen, so the player taps the field.
-    if (!(fullscreenActive() && window.matchMedia?.('(pointer: coarse)').matches)) setTimeout(() => { nameIn.focus(); nameIn.select(); }, 0);
-  }
-
-  // Theme packs: looks and words only. Base and earned packs are switches (earned ones start on); the rest show
-  // what earns them. Closed, the row is one line.
-  function packsRow() {
-    const choices = packChoices();
-    const summary = h('span.small.muted');
-    const sync = () => setText(summary, packsSummary(choices, draft.packs));
-    const rows = choices.map(({ pack, locked, hint }) => {
-      const on = !locked && draft.packs.includes(pack.id);
-      const sw = h('button.switch', {
-        type: 'button', disabled: locked, 'aria-pressed': String(on), 'aria-label': pack.name,
-        onclick: () => {
-          const next = !draft.packs.includes(pack.id);
-          draft.packs = next ? [...draft.packs, pack.id] : draft.packs.filter((id) => id !== pack.id);
-          sw.classList.toggle('on', next); sw.setAttribute('aria-pressed', String(next)); sync(); sfx('click');
-        },
-      }, h('span.knob'));
-      sw.classList.toggle('on', on);
-      return h(`div.packrow${locked ? '.locked' : ''}`, { dataset: { pack: pack.id } },
-        h('div', null, h('b', null, locked ? icon('lock', { size: 13 }) : null, locked ? ' ' : '', pack.name),
-          h('div.small.muted', { text: locked ? `Locked: ${hint}` : pack.blurb })), sw);
-    });
-    sync();
-    return h('details.fpacks', null, h('summary', null, h('b', { text: 'Theme packs' }), ' ', summary),
-      h('div.small.muted', { text: 'Looks and words only; a pack never changes how strong the company is.' }), ...rows);
-  }
-
-  function foundersStep() {
-    const count = h('span.small.muted');
-    const warn = h('div.fwarn');
-    let nextBtn = null;
-    const refresh = () => {
-      setText(count, `${draft.founders.length} of 2 picked`);
-      const w = foundingWarning(draft.founders);
-      warn.replaceChildren(...(w ? [icon('warn', { size: 14 }), h('span', { text: ` ${w}` })] : []));
-      warn.style.display = w ? '' : 'none';
-      if (nextBtn) nextBtn.disabled = draft.founders.length !== 2;
-    };
-    const cards = ARCHETYPES.map((a, i) => {
-      const card = h('button.fcard', {
-        onclick: () => {
-          const k = draft.founders.indexOf(a.id);
-          if (k >= 0) draft.founders.splice(k, 1);
-          else { if (draft.founders.length >= 2) draft.founders.shift(); draft.founders.push(a.id); }
-          cardsEl.querySelectorAll('.fcard').forEach((c, j) => c.classList.toggle('on', draft.founders.includes(ARCHETYPES[j].id)));
-          sfx('click');
-          refresh();
-        },
-      },
-      portrait(archetypePerson(a, i), 64),
-      h('b.fname', { text: a.name }),
-      roleChip(a.role),
-      h('span.small', { text: archetypeBlurb(periodCopy(erasPreview ? { era: { id: draft.startEra } } : null, 'founders', a)) }),
-      // A non-builder never shows Building as a strength: it would contradict their warning line.
-      Array.isArray(a.strengths) && a.strengths.length ? h('span.fstr', null, ...a.strengths.filter((k) => STAT[k] && !(k === 'features' && a.builder === false)).map((k) => h('span.pill.strength', { style: { '--sc': STAT[k].color }, title: `${STAT[k].skill}: drives ${STAT[k].product}` }, icon(STAT[k].icon, { size: 12 }), ` ${STAT[k].skill}`))) : null,
-      a.warning ? h('span.small.fcardwarn', null, icon('warn', { size: 11 }), ` ${a.warning}`) : null,
-      a.trait ? h('span.pill.trait', { title: traitInfo(a.trait).desc, text: traitInfo(a.trait).name }) : null);
-      if (draft.founders.includes(a.id)) card.classList.add('on');
-      return card;
-    });
-    const cardsEl = h('div.fcards', null, ...cards);
-    nextBtn = frame('founders', h('div.fbody', null,
-      h('div.row', null, h('b', { text: 'Pick two founders' }), h('span.spacer'), count),
-      h('div.small.muted', { text: 'The pair shapes your opening: who builds, who sells, who keeps things running.' }),
-      cardsEl, warn), () => { sfx('click'); fundingStep(); }, 'Next: funding', draft.founders.length === 2);
-    refresh();
-  }
-
-  // A start's expected score against Classic's, from balance data, so x0.61 never reads as harder than x0.81.
-  const routeOf = (startEra) => Object.values(CAREER_MODES).find((m) => m.startEra === startEra) ?? null;
-  const takeoverNames = () => Object.keys(B.takeover.scoreShare).map((id) => ERA_STARTS[id]?.name ?? id).join(' or ');
-  const shareText = (kit, long = false) => kit.scoreShare >= 1 ? (long ? 'the same as Classic' : 'full score') : `${Math.round(kit.scoreShare * 100)}% of Classic${long ? '' : ' score'}`;
-  function fundingStep() {
-    let nextBtn;
-    const fundingLabel = h('b', { text: 'How are you paying for this?' });
-    // Score terms wait behind "What's score?": the step opens on money and strings attached.
-    const scoreNote = h('div.small');
-    const scoreBody = h('div.score-body', { id: 'score-help' }, h('div.small', { text: erasPreview
-      ? 'When the game ends, your company is scored on what it built. Outside money and earlier starts give up some of that score for what you get now.'
-      : 'When the game ends, your company gets a final score. More money now means a slightly smaller score later.' }), scoreNote);
-    const scoreBtn = h('button.btn.small', { type: 'button', 'aria-controls': 'score-help', onclick: () => { draft.showScore = !draft.showScore; sfx('click'); showScore(); } }, "What's score?");
-    const scoreHelp = h('div.score-help', null, scoreBtn, scoreBody);
-    const showScore = () => {
-      scoreBody.hidden = !draft.showScore;
-      scoreBtn.setAttribute('aria-expanded', String(!!draft.showScore));
-      for (const card of cards) card.querySelector('.pill').hidden = !draft.showScore;
-    };
-    const error = h('div.small.bad-t', { role: 'alert', hidden: true });
-    // The era is picked on the first step; this line shows the pick and goes back to change it.
-    const eraNow = h('span.small.era-pick-now');
-    const eraLine = erasPreview ? h('div.era-line', null, h('b', { text: 'Your start' }), eraNow,
-      h('button.btn.small', { onclick: () => { sfx('click'); draft.skipEra = false; STEP.era(); } }, 'Change')) : null;
-    const unlockNote = h('div.small.muted');
-    const skippedNote = h('div.small.muted');
-    const summary = h('div.era-start-summary', { 'aria-live': 'polite' });
-    const refreshSummary = () => {
-      if (draft.startMode === 'takeover') {
-        setText(summary, 'Your chosen founders and funding build the predecessor company under the sensible manager. Review what survived before you take over. No era kit or fresh funding is added.');
-        return;
-      }
-      const kit = B.eraStarts[draft.startEra];
-      const total = B.funding[draft.funding].cash + kit.cash;
-      const fundMult = B.funding[draft.funding].scoreMult;
-      if (erasPreview) setText(scoreNote, `Expected score for this start: ${shareText(kit, true)}${fundMult < 1 ? `, times the funding factor x${fundMult}` : ''}.`);
-      const career = draft.startEra === 'preinternet' ? `${B.preinternet.weeks} weeks of boxed software, ${B.dotcom.weeks} of dot-com, ${B.web2.weeks} of Web 2.0, then twenty modern years. Earlier years pass faster.`
-        : draft.startEra === 'dotcom' ? `${B.dotcom.weeks} weeks of dot-com, ${B.web2.weeks} weeks of Web 2.0, then twenty modern years.`
-        : draft.startEra === 'web2' ? `${B.web2.weeks} weeks of Web 2.0, then twenty modern years. New web products include old-browser QA work.` : 'A twenty-year company career.';
-      setText(summary, `${ERA_STARTS[draft.startEra].name}${routeOf(draft.startEra) ? ` (${routeOf(draft.startEra).name})` : ''}: ${fmtMoney(total)} starting cash, ${OFFICE_STAGES[kit.officeStage].name}, ${kit.desks} desks. Two founders, no products yet. ${career}`);
-    };
-    const cards = FUNDING.map((f) => {
-      const mult = fundingMult(f);
-      const card = h('button.fund', {
-        onclick: () => { draft.funding = f.id; cardsEl.querySelectorAll('.fund').forEach((c, j) => { c.classList.toggle('on', FUNDING[j].id === f.id); c.setAttribute('aria-pressed', String(FUNDING[j].id === f.id)); }); refreshSummary(); sfx('click'); },
-        'aria-pressed': String(f.id === draft.funding),
-      },
-      h('b.fname', { text: f.name }),
-      h('span.fcash.num'),
-      h('span', { class: mult < 1 ? 'pill warn' : 'pill good', text: erasPreview ? (mult < 1 ? `Funding score x${mult}` : 'Funding score x1') : (mult < 1 ? `Final score x${mult}` : 'Full final score'),
-        title: mult < 1 ? `Final score\nWhen the game ends, your company is scored on what it built. Outside money means that score is multiplied by ${mult}.` : 'Final score\nWhen the game ends, your company is scored on what it built. Bootstrapping keeps all of it.' }),
-      h('span.small.fdesc'),
-      h('span.small.fkit'),
-      f.pressure ? h('span.small.fpress', null, icon('warn', { size: 12 }), ` ${f.pressure}`) : null);
-      if (f.id === draft.funding) card.classList.add('on');
-      return card;
-    });
-    const cardsEl = h('div.funds', null, ...cards);
-    const refreshEra = () => {
-      if (!canTakeOver(draft.startEra)) draft.startMode = 'garage';
-      const takeover = draft.startMode === 'takeover';
-      setText(error, '');
-      error.hidden = true;
-      setText(fundingLabel, takeover ? 'How was the company originally funded?' : 'How are you paying for this?');
-      if (takeover) setText(scoreNote, `Expected score ${shareText({ scoreShare: B.takeover.scoreShare[draft.startEra] }, true)}. Funding and earned cuts affect your final score. The company keeps its age and twentieth-anniversary checkpoint.`);
-      if (nextBtn && erasPreview) nextBtn.replaceChildren(icon('launch'), ' ', takeover ? 'Review the company' : 'Start the company');
-      const era = ERA_STARTS[draft.startEra];
-      const kit = B.eraStarts[draft.startEra];
-      setText(eraNow, takeover ? `Take over a ${era.name} company` : era.name);
-      const skipped = era.skippedGoals.map((id) => { const g = GOALS.find((x) => x.id === id); return g ? goalText({ era: { id: draft.startEra } }, g).name : null; }).filter(Boolean).join(', ');
-      const unlocks = era.unlocks.map((key) => key === 'policy.pair' ? 'AI as Pair' : key[0].toUpperCase() + key.slice(1)).join(', ');
-      setText(unlockNote, unlocks ? `Already open: ${unlocks}. Policies start off.` : 'Classic is the full modern run, with the ordinary unlocks and goals.');
-      setText(skippedNote, skipped ? `Skipped without rewards: ${skipped}.` : '');
-      skippedNote.style.display = !takeover && skipped ? '' : 'none';
-      unlockNote.style.display = takeover ? 'none' : '';
-      cards.forEach((card, i) => {
-        const f = FUNDING[i];
-        setText(card.querySelector('.fcash'), fmtMoney(fundingCash(f) + (takeover ? 0 : kit.cash)));
-        setText(card.querySelector('.fdesc'), takeover ? 'Original funding, spent and earned by the previous management.' : draft.startEra === 'classic' ? f.desc ?? '' : KIT_FUNDING[f.id]);
-        const kitNote = card.querySelector('.fkit');
-        setText(kitNote, kit.cash ? `Includes ${fmtMoney(kit.cash)} era kit` : '');
-        kitNote.style.display = !takeover && kit.cash ? '' : 'none';
-      });
-      refreshSummary();
-    };
-    nextBtn = frame('funding', h('div.fbody', null,
-      eraLine,
-      erasPreview ? unlockNote : null,
-      erasPreview ? skippedNote : null,
-      fundingLabel,
-      cardsEl,
-      erasPreview ? summary : null,
-      scoreHelp, erasPreview ? error : null), () => {
-      if (draft.startMode !== 'takeover') { start(); return; }
-      if (!draft.seed.trim()) draft.seed = String(Math.floor(Math.random() * 1e9));
-      prepare(nextBtn, () => {
-        try {
-          const options = gameOptions();
-          const key = JSON.stringify(options);
-          if (preparedTakeover?.key !== key) preparedTakeover = { key, state: createGame(options) };
-          takeoverStep(preparedTakeover.state);
-        }
-        catch (e) { setText(error, e.message); error.hidden = false; sfx('error'); }
-      });
-    }, 'Start the company');
-    refreshEra();
-    showScore();
   }
 
   async function prepare(button, build) {
@@ -646,17 +469,6 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     }
   }
 
-  function gameOptions() {
-    const raw = draft.seed.trim();
-    const seed = raw ? Number(raw) : Math.floor(Math.random() * 1e9);
-    return {
-      companyName: draft.companyName.trim(), seed, logoColor: draft.logoColor, tagline: draft.tagline.trim(),
-      founders: [...draft.founders], funding: draft.funding, packs: [...draft.packs],
-      ...(erasPreview ? { startEra: draft.startEra } : {}),
-      ...(erasPreview && draft.startMode === 'takeover' ? { startMode: 'takeover' } : {}),
-    };
-  }
-
   function takeoverStep(s) {
     const costs = Object.values(weeklyCosts(s)).reduce((a, b) => a + b, 0);
     const burn = costs - weeklyRevenue(s);
@@ -667,8 +479,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     if (s.flags.diluted) factors.push(`VC dilution x${B.dilutionScoreMult}`);
     if (s.flags.incubatorCut) factors.push(`incubator cut x${1 - s.flags.incubatorCut}`);
     const fact = (label, value) => h('div.takeover-fact', null, h('span.small', { text: label }), h('b', { text: value }));
-    root.classList.remove('home');
-    root.replaceChildren(h('div.tl-card.founding.takeover', null, lockup(),
+    view('card', h('div.tl-card.founding.takeover', null, lockup(),
       h('div.tl-form', null,
         h('h2', { text: `Take over ${s.companyName}` }),
         h('p.small', { text: `Built by the sensible manager from seed ${s.seed}. Your founders and original funding shaped this company. These are its actual books and people.` }),
@@ -685,8 +496,9 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
         h('p.small', { text: `Expected score ${shareText({ scoreShare: B.takeover.scoreShare[s.founding.takeoverEra] }, true)}${factors.length ? ` · ${factors.join(', ')}` : ''}.` }),
         s.pendingDecision ? h('p.small', { text: `Waiting for you: ${s.pendingDecision.title}` }) : null,
         h('div.row.takeover-actions', null,
-          h('button.btn.big', { onclick: () => { sfx('click'); fundingStep(); } }, 'Back'),
+          h('button.btn.big', { onclick: () => { sfx('click'); companyView(); } }, 'Back'),
           h('button.btn.go.big', { onclick: () => start(s) }, 'Take over and play')))));
+    frameOffice();
   }
 
   function start(preparedState) {

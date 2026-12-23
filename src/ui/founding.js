@@ -1,0 +1,274 @@
+// "Your company": one screen over the garage. Two founders already sit at their desks with a Swap over
+// each; the name is filled in, and everything else waits behind "Year, colour and more". The office
+// behind is the game these choices start, so the person shown is the person played.
+import { h, setText, fmtMoney } from './dom.js';
+import { portrait } from './widgets.js';
+import { traitInfo } from './content.js';
+import { ARCHETYPES, FUNDING, LOGO_COLORS, fundingCash, fundingMult, foundingWarning } from './v2content.js';
+import { STAT } from './stats.js';
+import { suggestCompany } from './companyNames.js';
+import { packChoices } from './packs.js';
+import { erasPreview } from './eraPreview.js';
+import { ERA_STARTS, CAREER_MODES } from '../data/era-modes.js';
+import { OFFICE_STAGES } from '../data/office.js';
+import { GOALS } from '../data/goals.js';
+import { goalText } from '../sim/goals.js';
+import { B } from '../sim/balance.js';
+
+export const TAGLINES = ['Build software. Keep the humans.', 'Small team, big opinions.', 'We read the docs so you do not have to.', 'Software with a pulse.', 'Made by people, mostly.', 'Ship it, then ship it better.'];
+
+// The one line on each card of the swap drawer.
+const LINES = {
+  engineer: 'Builds things that work',
+  designer: 'Sees the one wrong pixel',
+  researcher: 'Strange ideas, some good',
+  operator: 'Calm when it all burns',
+  hustler: 'Finds buyers early',
+  seller: 'Closes deals at weddings',
+};
+
+const EVERY_MS = 100;
+const START_YEARS = { preinternet: 1990, dotcom: 1997, web2: 2003, classic: 2019, chatgbt: 2022, agents: 2025, consolidation: 2029, plateau: 2034 };
+const count = (n, one, many) => `${['No', 'One', 'Two', 'Three', 'Four', 'Five'][n] ?? n} ${n === 1 ? one : many}`.toLowerCase();
+
+// draft holds the choices; preview() returns the state they would start, with the office behind showing it.
+export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, onYear }) {
+  let state = null;
+  let swapping = -1;
+  let placedAt = -Infinity;
+  let frame = null;
+
+  const back = h('button.btn.fc-back', { type: 'button', onclick: () => { sfx('click'); onBack(); } }, 'Back');
+  const tags = h('div.fc-tags');
+  const card = h('div.fc-card.founding');
+  const drawer = h('div.fc-drawer', { hidden: true, role: 'dialog', 'aria-label': 'Who sits at this desk?' });
+  const el = h('div.fc', null, back, tags, card, drawer);
+
+  const kit = () => B.eraStarts[draft.startEra] ?? B.eraStarts.classic;
+  const takeover = () => draft.startMode === 'takeover';
+  const firstName = (p) => String(p?.name ?? '').split(' ')[0];
+  const roleWord = (id) => (ARCHETYPES.find((a) => a.id === id)?.name ?? id).replace(/^The /, '').toLowerCase();
+  const founders = () => state?.staff.filter((p) => p.founder) ?? [];
+  const canPlace = () => !!controls.renderer?.screenRectOf;
+
+  // ---- the name, typed into one input that outlives every redraw
+  const nameIn = h('input.text.fc-name', { value: draft.companyName, maxlength: 24, 'aria-label': 'Company name', placeholder: 'Company name', oninput: (e) => { draft.companyName = e.target.value; setText(error, ''); } });
+  const error = h('div.fc-bad', { role: 'alert' });
+  const tagIn = h('input.text', { value: draft.tagline, maxlength: 48, 'aria-label': 'Motto', placeholder: 'Motto', oninput: (e) => { draft.tagline = e.target.value; } });
+  const seedIn = h('input.text.seed', { value: draft.seed, placeholder: 'Random', inputmode: 'numeric', maxlength: 9, 'aria-label': 'Seed', oninput: (e) => { draft.seed = e.target.value; setText(error, ''); }, onchange: () => update() });
+  nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+
+  const open = () => {
+    if (!draft.companyName.trim()) { setText(error, 'Give your company a name.'); nameIn.focus(); return; }
+    if (draft.seed.trim() && !/^\d+$/.test(draft.seed.trim())) { setText(error, 'The seed is a whole number, or leave it blank.'); draft.more = true; draw(); return; }
+    sfx('click');
+    onOpen(openBtn);
+  };
+  let openBtn = null;
+
+  const another = (label, fn) => h('button.btn', { type: 'button', 'aria-label': label, onclick: () => { fn(); sfx('click'); } }, 'Another');
+  const row = (label, ...body) => h('div.fc-row', null, h('span.fc-label', { text: label }), ...body);
+
+  function yearText() {
+    const where = OFFICE_STAGES[kit().officeStage].name.toLowerCase();
+    return takeover() ? `Takeover, ${START_YEARS[draft.startEra]}` : `${START_YEARS[draft.startEra]}, a ${where}`;
+  }
+
+  function moneyRow() {
+    const chosen = FUNDING.find((f) => f.id === draft.funding) ?? FUNDING[0];
+    const extra = takeover() ? 0 : kit().cash;
+    return h('div.fc-block', null,
+      h('span.fc-label', { text: takeover() ? 'How was it funded?' : 'Money' }),
+      h('div.fc-money', { role: 'group', 'aria-label': 'Money' }, ...FUNDING.map((f) => h(`button.btn${f.id === chosen.id ? '.on' : ''}`, {
+        type: 'button', dataset: { fund: f.id }, 'aria-pressed': String(f.id === chosen.id),
+        onclick: () => { draft.funding = f.id; sfx('click'); update(); },
+      }, h('b', { text: f.name }), h('span.fc-fig', { text: fmtMoney(fundingCash(f) + extra) })))),
+      h('div.fc-note', { text: chosen.desc ?? '' }),
+      chosen.pressure ? h('div.fc-warn', { text: chosen.pressure }) : null,
+      extra ? h('div.fc-note', { text: `Includes ${fmtMoney(extra)} era kit` }) : null);
+  }
+
+  function packsBlock() {
+    const choices = packChoices();
+    const on = choices.filter((c) => !c.locked && draft.packs.includes(c.pack.id)).length;
+    const locked = choices.filter((c) => c.locked).length;
+    const summary = `${on} on${locked ? `, ${locked} to earn` : ''}`;
+    const head = row('Theme packs', h('button.btn.fc-packsbtn', { type: 'button', 'aria-expanded': String(!!draft.showPacks), onclick: () => { draft.showPacks = !draft.showPacks; sfx('click'); draw(); } }, summary));
+    if (!draft.showPacks) return [head];
+    return [head,
+      h('div.fc-note', { text: 'Looks and words only; a pack never changes how strong the company is.' }),
+      ...choices.map(({ pack, locked: shut, hint }) => {
+        const isOn = !shut && draft.packs.includes(pack.id);
+        const sw = h(`button.switch${isOn ? '.on' : ''}`, {
+          type: 'button', disabled: shut, 'aria-pressed': String(isOn), 'aria-label': pack.name,
+          onclick: () => { draft.packs = isOn ? draft.packs.filter((id) => id !== pack.id) : [...draft.packs, pack.id]; sfx('click'); update(); },
+        }, h('span.knob'));
+        return h(`div.packrow${shut ? '.locked' : ''}`, { dataset: { pack: pack.id } },
+          h('div', null, h('b', { text: pack.name }), h('div.fc-note', { text: shut ? `Locked: ${hint}` : pack.blurb })), sw);
+      })];
+  }
+
+  function moreRows() {
+    return [
+      erasPreview ? row('Year', h('button.btn.fc-year', { type: 'button', onclick: () => { sfx('click'); onYear(); } }, yearText())) : null,
+      h('div.fc-block', null, h('span.fc-label', { text: 'Colour' }),
+        h('div.swatches', null, ...LOGO_COLORS.map((c, i) => h(`button.swatch${c === draft.logoColor ? '.on' : ''}`, {
+          type: 'button', style: { background: c }, 'aria-label': `Colour ${i + 1}`, 'aria-pressed': String(c === draft.logoColor),
+          onclick: () => { draft.logoColor = c; sfx('click'); update(); },
+        })))),
+      h('div.fc-block', null, h('span.fc-label', { text: 'Motto' }),
+        h('div.fc-line', null, tagIn, another('Another motto', () => { draft.tagline = TAGLINES[(TAGLINES.indexOf(draft.tagline) + 1) % TAGLINES.length]; tagIn.value = draft.tagline; }))),
+      ...packsBlock(),
+      moneyRow(),
+      h('div.fc-block', null, h('span.fc-label', { text: 'Seed, to play the same game twice' }), seedIn),
+    ];
+  }
+
+  // What this start costs in the final score, against an ordinary Classic game. Silent at full score.
+  function scoreLine() {
+    const era = erasPreview ? (takeover() ? B.takeover.scoreShare[draft.startEra] : kit().scoreShare) : 1;
+    const fund = fundingMult(FUNDING.find((f) => f.id === draft.funding) ?? FUNDING[0]);
+    const parts = [];
+    if (era < 1) parts.push(`${Math.round(era * 100)}% of a Classic game for this year`);
+    if (fund < 1) parts.push(`times ${fund} for outside money`);
+    return parts.length ? `Final score: ${parts.join(', ')}.` : '';
+  }
+
+  function intro() {
+    if (takeover()) return `You take over a ${ERA_STARTS[draft.startEra].name} company already running. Your founders and funding built it.`;
+    const where = OFFICE_STAGES[kit().officeStage].name.toLowerCase();
+    return `It is ${START_YEARS[draft.startEra]}. You have a ${where}, ${count(kit().desks, 'desk', 'desks')} and two people who said yes.`;
+  }
+
+  // What a year other than 2019 changes: what is open already, what pays no reward, and how long it runs.
+  function yearFacts() {
+    if (!erasPreview || takeover() || draft.startEra === 'classic') return [];
+    const era = ERA_STARTS[draft.startEra];
+    const route = Object.values(CAREER_MODES).find((m) => m.startEra === draft.startEra);
+    const unlocks = era.unlocks.map((key) => (key === 'policy.pair' ? 'AI as Pair' : key[0].toUpperCase() + key.slice(1))).join(', ');
+    const skipped = era.skippedGoals.map((id) => { const g = GOALS.find((x) => x.id === id); return g ? goalText({ era: { id: draft.startEra } }, g).name : null; }).filter(Boolean).join(', ');
+    const career = draft.startEra === 'preinternet' ? `${B.preinternet.weeks} weeks of boxed software, ${B.dotcom.weeks} of dot-com, ${B.web2.weeks} of Web 2.0, then twenty modern years. Earlier years pass faster.`
+      : draft.startEra === 'dotcom' ? `${B.dotcom.weeks} weeks of dot-com, ${B.web2.weeks} weeks of Web 2.0, then twenty modern years.`
+      : draft.startEra === 'web2' ? `${B.web2.weeks} weeks of Web 2.0, then twenty modern years. New web products include old-browser QA work.` : 'A twenty-year company career.';
+    // The cost comes first, so a short screen shows it without scrolling.
+    return [
+      skipped ? h('div.fc-note.fc-skipped', { text: `Skipped without rewards: ${skipped}.` }) : null,
+      h('div.fc-note', { text: `${era.name}${route ? ` (${route.name})` : ''}. ${career}` }),
+      unlocks ? h('div.fc-note', { text: `Already open: ${unlocks}. Policies start off.` }) : null,
+    ].filter(Boolean);
+  }
+
+  // Without a renderer to stand the tags in the office, the founders are listed on the card.
+  function founderRows() {
+    return founders().map((p, i) => h('div.fc-founder', null, portrait(p, 40),
+      h('span.fc-who', { text: `${firstName(p)}, ${roleWord(draft.founders[i])}` }),
+      h('button.btn.fc-swap', { type: 'button', 'aria-label': `Swap ${firstName(p)}`, onclick: () => openDrawer(i) }, 'Swap')));
+  }
+
+  function drawCard() {
+    const warning = foundingWarning(draft.founders);
+    const score = scoreLine();
+    openBtn = h('button.btn.main.fc-open', { type: 'button', onclick: open },
+      takeover() ? 'Review the company' : erasPreview && draft.startEra !== 'classic' ? `Start in ${START_YEARS[draft.startEra]}` : 'Open the garage');
+    card.classList.toggle('more', !!draft.more);
+    const body = [
+      h('h2', { text: 'Your company' }),
+      h('div.fc-block', null, h('span.fc-label', { text: 'Company name' }),
+        h('div.fc-line', null, nameIn, another('Another name', () => { draft.companyName = suggestCompany(draft.startEra); nameIn.value = draft.companyName; setText(error, ''); }))),
+      ...(draft.more ? moreRows() : []),
+      ...(canPlace() ? [] : founderRows()),
+      draft.more ? null : h('p.fc-intro', { text: intro() }),
+      ...yearFacts(),
+    ];
+    // The warnings, the cost to the score and the two keys stay in sight however long the rest grows.
+    const foot = [
+      warning ? h('div.fc-warn', { text: warning }) : null,
+      score ? h('div.fc-score', { text: score }) : null,
+      error,
+      openBtn,
+      h('button.btn.fc-more', { type: 'button', 'aria-expanded': String(!!draft.more), onclick: () => { draft.more = !draft.more; sfx('click'); draw(); } }, draft.more ? 'Less' : 'Year, colour and more'),
+    ];
+    const scrolled = card.querySelector('.fc-body')?.scrollTop ?? 0;
+    card.replaceChildren(h('div.fc-body', null, ...body.filter(Boolean)), h('div.fc-foot', null, ...foot.filter(Boolean)));
+    card.querySelector('.fc-body').scrollTop = scrolled;
+  }
+
+  function drawTags() {
+    if (!canPlace()) { tags.replaceChildren(); return; }
+    tags.replaceChildren(...founders().map((p, i) => h('div.fc-tag', { hidden: true },
+      h(`button.btn.fc-swap${swapping === i ? '.on' : ''}`, { type: 'button', 'aria-label': `Swap ${firstName(p)}, ${roleWord(draft.founders[i])}`, onclick: () => openDrawer(i) },
+        h('span', { text: `${firstName(p)}, ${roleWord(draft.founders[i])}` }), h('b', { text: 'Swap' })),
+      h('span.fc-stem'))));
+    placedAt = -Infinity;
+  }
+
+  function place(now = performance.now()) {
+    if (now - placedAt < EVERY_MS) return;
+    placedAt = now;
+    founders().forEach((p, i) => {
+      const tag = tags.children[i];
+      const box = controls.renderer?.screenRectOf?.({ kind: 'staff', id: p.id });
+      if (!tag) return;
+      tag.hidden = !box;
+      if (box) tag.style.transform = `translate(${Math.round(box.left + (box.width ?? box.right - box.left) / 2)}px, ${Math.round(box.top)}px)`;
+    });
+  }
+
+  function openDrawer(i) {
+    swapping = swapping === i ? -1 : i;
+    sfx('click');
+    drawDrawer();
+    drawTags();
+  }
+
+  function drawDrawer() {
+    drawer.hidden = swapping < 0;
+    el.classList.toggle('swapping', swapping >= 0);
+    if (swapping < 0) { drawer.replaceChildren(); return; }
+    const who = founders()[swapping];
+    const other = draft.founders[1 - swapping];
+    drawer.replaceChildren(
+      h('div.fc-drawhead', null, h('b', { text: 'Who sits at this desk?' }),
+        h('button.btn.x', { type: 'button', 'aria-label': 'Close', onclick: () => openDrawer(swapping) }, '✕')),
+      h('div.fc-picks', null, ...ARCHETYPES.map((a) => {
+        const sits = draft.founders[swapping] === a.id;
+        const taken = other === a.id;
+        const strengths = (a.strengths ?? []).filter((k) => STAT[k] && !(k === 'features' && a.builder === false)).map((k) => STAT[k].skill);
+        return h(`button.btn.fc-pick${sits ? '.on' : ''}`, {
+          type: 'button', disabled: taken, dataset: { archetype: a.id }, 'aria-pressed': String(sits),
+          onclick: () => { draft.founders[swapping] = a.id; swapping = -1; sfx('confirm'); update(); },
+        },
+        h('span.fc-pickhead', null, portrait({ ...(who ?? {}), id: `pick-${a.id}-${who?.id}`, role: a.role }, 40), h('b', { text: a.name.replace(/^The /, '') })),
+        h('span', { text: LINES[a.id] ?? '' }),
+        strengths.length ? h('span.fc-note', { text: `Strong: ${strengths.join(', ')}` }) : null,
+        a.trait ? h('span.fc-note', { text: traitInfo(a.trait).name }) : null,
+        a.builder === false ? h('span.fc-slow', { text: 'Slow at building' }) : null,
+        taken ? h('span.fc-note', { text: 'Already at the other desk' }) : null);
+      })));
+  }
+
+  function draw() {
+    drawCard();
+    drawTags();
+    drawDrawer();
+  }
+
+  // Something the office behind depends on changed.
+  function update() {
+    state = preview();
+    draw();
+  }
+
+  function follow() {
+    frame = null;
+    if (!el.isConnected) return;
+    place();
+    frame = requestAnimationFrame(follow);
+  }
+
+  return {
+    el,
+    card,
+    show() { update(); if (canPlace() && frame === null) frame = requestAnimationFrame(follow); },
+  };
+}

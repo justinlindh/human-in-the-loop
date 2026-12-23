@@ -17,6 +17,8 @@ function founding() {
   const title = createTitle({ layer, controls: { newGame }, sfx: () => {}, toast: () => {}, onStart: () => {}, openSettings: () => {} });
   title.show();
   click('Play');
+  click('Year, colour and more');
+  layer.querySelector('.fc-packsbtn').click();
   return { layer, newGame };
 }
 
@@ -31,7 +33,7 @@ describe('the founding Packs row', () => {
       expect(r.querySelector('.switch').disabled).toBe(true);
       expect(r.textContent).toContain('Locked:');
     }
-    expect(layer.querySelector('.fpacks summary').textContent).toContain('2 on, 3 to earn');
+    expect(layer.querySelector('.fc-packsbtn').textContent).toBe('2 on, 3 to earn');
   });
 
   it('shows an earned pack as a switch that starts on', () => {
@@ -45,12 +47,8 @@ describe('the founding Packs row', () => {
   it('passes the chosen packs to the new game', () => {
     const { layer, newGame } = founding();
     layer.querySelector('[data-pack="incubator_season"] .switch').click();
-    expect(layer.querySelector('.fpacks summary').textContent).toContain('1 on');
-    click('Next: founders');
-    document.querySelectorAll('.fcard')[0].click();
-    document.querySelectorAll('.fcard')[1].click();
-    click('Next: funding');
-    click('Start the company');
+    expect(layer.querySelector('.fc-packsbtn').textContent).toContain('1 on');
+    click('Open the garage');
     expect(newGame).toHaveBeenCalledTimes(1);
     expect(newGame.mock.calls[0][0].packs).toEqual(['cubicle_classics']);
   });

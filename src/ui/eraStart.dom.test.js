@@ -16,6 +16,7 @@ const click = (text) => {
   expect(button, text).toBeTruthy();
   button.click();
 };
+const card = () => document.querySelector('.fc-card');
 
 // Opens a title screen and picks a year, which lands on the era step.
 function open(controls = {}) {
@@ -28,53 +29,42 @@ function open(controls = {}) {
   return layer;
 }
 
-// From the era step to Funding, picking the first two founders on the way.
-function toFunding() {
-  click('Next: company');
-  click('Next: founders');
-  if (document.querySelectorAll('.fcard.on').length < 2) {
-    document.querySelectorAll('.fcard')[0].click();
-    document.querySelectorAll('.fcard')[1].click();
-  }
-  click('Next: funding');
-}
-
-it('picks the era first, shows the kit and combined score, preserves the choice on Back, and passes it to the sim', () => {
+it('picks the year first, shows what it gives and costs, keeps the choice, and passes it to the sim', () => {
   let started;
   open({ newGame: (opts) => { started = createGame(opts); } });
-  expect(document.querySelector('.fstep.on').textContent).toContain('Era');
   expect(document.querySelectorAll('.era-start')).toHaveLength(Object.keys(ERA_STARTS).length);
   expect(document.querySelector('[data-era="classic"]').getAttribute('aria-pressed')).toBe('true');
   expect(document.querySelector('[data-era="agents"]').textContent).toContain(`${Math.round(B.eraStarts.agents.scoreShare * 100)}% of Classic score`);
   document.querySelector('[data-era="agents"]').click();
-  toFunding();
-  document.querySelectorAll('.fund')[1].click();
-  expect(document.querySelector('.era-line').textContent).toContain(ERA_STARTS.agents.name);
-  expect(document.querySelector('.era-start-summary').textContent).toContain('$390K');
-  expect(document.querySelector('.score-body').textContent).toContain(`${Math.round(B.eraStarts.agents.scoreShare * 100)}% of Classic`);
-  expect(document.body.textContent).toContain('Skipped without rewards');
-  click('Back'); click('Back'); click('Back');
-  expect(document.querySelector('.fstep.on').textContent).toContain('Era');
+  click('Next: company');
+  expect(card().textContent).toContain(ERA_STARTS.agents.name);
+  expect(card().textContent).toContain('Skipped without rewards');
+  expect(card().textContent).toContain(`${Math.round(B.eraStarts.agents.scoreShare * 100)}% of a Classic game`);
+  click('Year, colour and more');
+  document.querySelector('[data-fund="family"]').click();
+  expect(document.querySelector('[data-fund="family"]').textContent).toContain(fmtMoney(B.funding.family.cash + B.eraStarts.agents.cash));
+  expect(card().textContent).toContain(`times ${B.funding.family.scoreMult} for outside money`);
+  document.querySelector('.fc-year').click();
   expect(document.querySelector('[data-era="agents"]').getAttribute('aria-pressed')).toBe('true');
-  toFunding();
-  expect(document.querySelector('.era-line').textContent).toContain(ERA_STARTS.agents.name);
-  expect(document.querySelectorAll('.fund')[1].getAttribute('aria-pressed')).toBe('true');
-  click('Start the company');
+  click('Next: company');
+  expect(document.querySelector('[data-fund="family"]').getAttribute('aria-pressed')).toBe('true');
+  click('Start in 2025');
   expect(started.era.id).toBe('agents');
-  expect(started.cash).toBe(390000);
+  expect(started.cash).toBe(B.funding.family.cash + B.eraStarts.agents.cash);
   expect(started.founding.funding).toBe('family');
   expect(started.week).toBe(0);
 });
 
-it('starts Classic by default with the picker on, the same game as a start with no era', () => {
+it('starts Classic from Play with no questions, the same game as a start with no era', () => {
   let options;
-  open({ newGame: (opts) => { options = opts; } });
-  expect(document.querySelector('[data-era="classic"]').getAttribute('aria-pressed')).toBe('true');
-  toFunding();
-  // Funding shows the pick in one line, with a way back to change it.
-  expect(document.querySelector('.era-line').textContent).toContain('Classic SaaS');
+  const layer = document.createElement('div');
+  document.body.append(layer);
+  createTitle({ layer, controls: { newGame: (o) => { options = o; } }, sfx: () => {}, toast: () => {}, onStart: () => {}, openSettings: () => {} }).show();
+  click('Play');
   expect(document.querySelector('.era-start')).toBeNull();
-  click('Start the company');
+  expect(card().textContent).toContain('It is 2019. You have a garage, two desks and two people who said yes.');
+  expect(card().textContent).not.toContain('Final score');
+  click('Open the garage');
   expect(options.startEra).toBe('classic');
   const withEra = createGame(options);
   const { startEra, ...plain } = options;
@@ -103,42 +93,23 @@ it('keeps the era dialog, cards and focus while picking each era in place', () =
   }
 });
 
-it('keeps every score term off the funding step until "What\'s score?" is tapped', () => {
-  open();
-  document.querySelector('[data-era="agents"]').click();
-  toFunding();
-  const shown = () => [...document.querySelectorAll('.fbody *')].filter((el) => !el.children.length && !el.closest('[hidden]')).map((el) => el.textContent).join(' ');
-  expect(shown()).not.toMatch(/Funding score|% of Classic|funding factor|x0\./);
-  click("What's score?");
-  expect(shown()).toContain(`Funding score x${B.funding.preseed.scoreMult}`);
-  expect(shown()).toContain(`${Math.round(B.eraStarts.agents.scoreShare * 100)}% of Classic`);
-  expect([...document.querySelectorAll('button')].find((b) => b.textContent === "What's score?").getAttribute('aria-expanded')).toBe('true');
-});
-
-it('shows the kit, score and notes for each era on the funding step', () => {
+it('shows the kit, score and skipped goals for each year on the company card', () => {
   for (const id of Object.keys(ERA_STARTS)) {
     const kit = B.eraStarts[id];
     open();
     document.querySelector(`[data-era="${id}"]`).click();
-    toFunding();
-    const dialog = document.querySelector('.founding');
-    const funds = [...dialog.querySelectorAll('.fund')];
-    funds[1].click();
-    for (const [i, funding] of ['bootstrapped', 'family', 'preseed'].entries()) {
-      expect(funds[i].querySelector('.fcash').textContent).toBe(fmtMoney(B.funding[funding].cash + kit.cash));
-      expect(funds[i].textContent.includes('plus the era kit')).toBe(id !== 'classic');
-      expect(funds[i].textContent.includes('Includes')).toBe(kit.cash > 0);
-    }
-    const summary = dialog.querySelector('.era-start-summary').textContent;
-    expect(summary).toContain(ERA_STARTS[id].name);
+    click('Next: company');
+    const share = `${Math.round(kit.scoreShare * 100)}% of a Classic game`;
+    expect(card().textContent.includes(share)).toBe(kit.scoreShare < 1);
+    expect(card().textContent.includes('Skipped without rewards')).toBe(id !== 'classic' && ERA_STARTS[id].skippedGoals.length > 0);
+    expect(card().textContent.includes('Already open')).toBe(id !== 'classic' && ERA_STARTS[id].unlocks.length > 0);
     const route = Object.values(CAREER_MODES).find((m) => m.startEra === id);
-    expect(summary.includes(`(${route?.name})`)).toBe(!!route);
-    expect(summary).toContain(fmtMoney(B.funding.family.cash + kit.cash));
-    const score = dialog.querySelector('.score-body').textContent;
-    expect(score).toContain(kit.scoreShare >= 1 ? 'the same as Classic' : `${Math.round(kit.scoreShare * 100)}% of Classic`);
-    expect(score).toContain(`funding factor x${B.funding.family.scoreMult}`);
-    expect(dialog.textContent.includes('Skipped without rewards')).toBe(ERA_STARTS[id].skippedGoals.length > 0);
-    expect(dialog.textContent.includes('Already open')).toBe(ERA_STARTS[id].unlocks.length > 0);
+    if (id !== 'classic') expect(card().textContent.includes(`(${route?.name})`)).toBe(!!route);
+    click('Year, colour and more');
+    for (const funding of ['bootstrapped', 'family', 'preseed']) {
+      expect(document.querySelector(`[data-fund="${funding}"] .fc-fig`).textContent).toBe(fmtMoney(B.funding[funding].cash + kit.cash));
+    }
+    expect(card().textContent.includes('era kit')).toBe(kit.cash > 0);
     document.body.replaceChildren();
   }
 });
