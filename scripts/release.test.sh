@@ -207,7 +207,7 @@ guarded() { # <golden exit> [release.sh args...]
   local golden="$1"; shift
   : >"$tmp/calls"; : >"$tmp/ran"
   ( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" T="$tmp" \
-      CI_WORKTREE_ROOT="$tmp/guard" HITL_LOCK_DIR="$tmp/guard" MAIN_GUARD_NPM=true MAIN_GUARD_FETCH=true MAIN_GUARD_PERF=true MAIN_GUARD_PHONE=true MAIN_GUARD_PREWARM=true \
+      CI_WORKTREE_ROOT="$tmp/guard" HITL_LOCK_DIR="$tmp/guard" MAIN_GUARD_FETCH=true MAIN_GUARD_PREWARM=true \
       MAIN_GUARD_SUITE="$guard_suite" MAIN_GUARD_STRICT="${SWEEP:-$clean_sweep}" \
       MAIN_GUARD_GOLDEN="echo golden >>'$tmp/ran'; exit $golden" RELEASE_GUARD="bash '$HERE/main-guard.sh' --sha HEAD --no-post --no-bisect" bash "$HERE/release.sh" "$@" ) >"$tmp/out" 2>&1
 }

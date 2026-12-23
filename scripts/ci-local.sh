@@ -259,8 +259,7 @@ step no-node-modules tracked_modules
 if [ "$full_delta" = 1 ]; then ledger_env "$PWD" "$CI_FULL_BASE"
 elif [ -z "${CI_FULL_BASE:-}" ]; then ledger_env "$PWD" ""; fi
 # Steps GitHub's own checks (.github/workflows/ci.yml) already run on the same merged code: a PR run
-# records them as covered there, and the main guard (CI_FULL=1) still runs them here, so a red main
-# gets its issue and bisect.
+# records them as covered there, and the main guard (CI_FULL=1) still runs them here.
 gh_step() { # <name> <github job> <command...>
   local name="$1" job="$2"; shift 2
   if [ "${CI_FULL:-}" = 1 ]; then step "$name" "$@"
