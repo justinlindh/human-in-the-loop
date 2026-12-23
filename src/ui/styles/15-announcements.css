@@ -61,4 +61,6 @@
 .hitl .announce.multi .ulist { display: flex; flex-direction: column; gap: 0.45em; max-height: 50vh; overflow-y: auto; }
 .hitl .announce.multi .uitem { display: flex; gap: 0.55em; align-items: flex-start; background: var(--cream-2); border-radius: 0.7em; padding: 0.4em 0.55em; }
 .hitl .announce.multi .uico { flex: none; width: 2em; height: 2em; display: grid; place-items: center; background: #fff4dc; border: 0.13em solid var(--ink); border-radius: 0.55em; }
+/* Furniture pictures stand on the card without a tile. */
+.hitl .announce.unlock.items .uico { width: auto; height: auto; background: none; border: 0; box-shadow: none; }
 

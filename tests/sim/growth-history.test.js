@@ -30,7 +30,9 @@ describe('issue #604: each person keeps a growth history', () => {
     const p = addStaff(s, 'engineer', 'senior');
     p.skills.polish = 50;
     dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'polish' });
-    expect(p.growth.at(-1)).toEqual({ week: s.week, kind: 'trained', detail: { skill: 'polish', gain: 3, program: 'workshop' } });
+    staffUpkeep(makeCtx(s));
+    expect(p.growth.at(-1)).toEqual({ week: s.week, kind: 'trained', detail: { program: 'workshop', stats: [{ key: 'polish', from: 50, to: p.skills.polish }], breakthrough: null, idea: null } });
+    expect(p.skills.polish).toBeGreaterThan(50);
     p.traits = [];
     p.record.mentorWeeks = 100;
     progressRecords(makeCtx(s), p);

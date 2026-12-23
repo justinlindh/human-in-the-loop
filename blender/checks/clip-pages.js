@@ -49,6 +49,10 @@ export const mainPage = async (runs) => {
   const b = !runs.perks ? { results: [] } : await C.runPerkChecks(R, S, [
     { id: 'k_couch', label: 'couch:sit' }, { id: 'k_couch', nap: true, label: 'couch:nap' }, { id: 'k_bean', soft: true, label: 'beanbag:sprawl' }, { id: 'k_pod', label: 'napPod:lie' },
     { id: 'k_arc', label: 'arcade:stool' }, { id: 'k_lib', slot: 1, label: 'library:armchair' }]);
+  if (runs.perks) {
+    S.office.placed = S.office.placed.filter((p) => !['k_couch', 'k_bean', 'k_pod'].includes(p.id));
+    b.results.push(...await C.runBedChecks(R, S));
+  }
   const seatCheck = { name: 'desks:all-seated', pass: unseated.length === 0, unseated };
   await (await import('/src/render/rig.js')).loadRig();
   const dance = [];
