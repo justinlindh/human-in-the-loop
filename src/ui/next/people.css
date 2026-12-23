@@ -43,7 +43,8 @@
 .hitl.nxt .nx-pp-card { display: flex; align-items: center; gap: 0.8em; padding: 0.55em 0.7em; border: 2px solid var(--line); border-radius: 0.8em; background: var(--paper); }
 .hitl.nxt .nx-pp-now { display: flex; flex-direction: column; gap: 0.2em; flex: 1; min-width: 0; align-items: flex-start; }
 .hitl.nxt .nx-pp-forecast { margin: 0; font-size: 0.85em; }
-.hitl.nxt .nx-pp-meter { display: flex; align-items: center; gap: 0.6em; }
+/* On a narrow page the beads go under the number. */
+.hitl.nxt .nx-pp-meter { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.6em; max-width: 100%; }
 .hitl.nxt .nx-pp-energy { font-size: 1.6em; line-height: 1.2; }
 .hitl.nxt .nx-pp-meter .nx-wire { --size-bead: 10px; }
 .hitl.nxt .nx-pp-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1em; width: 100%; min-height: 48px; padding: 0.4em 0.7em; text-align: left; white-space: normal; line-height: 1.3; }
