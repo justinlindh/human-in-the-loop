@@ -181,6 +181,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.leftNeeds = createLeftNeeds();
   ui.currentMenu = () => menu.current;
   ui.pickPeople = createPickPeople(ctx);
+  ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
   const hud = createHud({ root: layer, controls, ui });
 

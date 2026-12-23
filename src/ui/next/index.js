@@ -37,7 +37,7 @@ const MENUS = [
 // The menus reached through the last button at the top right.
 const MORE = ['policies', 'ops', 'automation'];
 // Rows of the needs list before "and N more".
-const SHOWN = 4;
+const SHOWN = 3;
 // At most this many marks in the office carry words.
 const WORDS = 3;
 // How long an office party is left to itself.
