@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createPhysics } from './physics.js';
-import { createParts } from './parts.js';
+import { createParts, LENS_CLEAR } from './parts.js';
 import { mat } from './materials.js';
 import { roundedBox } from './prims.js';
 import { draw, shuffled } from './rand.js';
@@ -18,7 +18,8 @@ const TOP = 2.2;                 // nothing above this is collided with
 const LIE_S = 30, FADE_S = 0.8;  // how long a piece lies about, and its shrink at the end
 const MAP_CELL = 0.1;
 const WALL_H = 3, WALL_T = 0.4;
-const LIP = 0.35;                // how far the floor slab goes on past the room (office.js)
+const UNDER_LIT = 3;             // how much brighter than its top the underside of a sheet is painted
+const LIP = 0.35;              // how far the floor slab goes on past the room (office.js)
 // What jumps when a new office lands: from how many desks, how many sheets each, and how fast (m/s).
 const THUMP = { desks: 12, sheets: 5, paper: 13, folder: 7.5, heavy: 4.6, out: 1.6, paperOut: 9 };
 const DESK_Y = [0.4, 0.95], DESK_M2 = 0.15;   // the heights a desktop can be, and its least area
@@ -36,6 +37,21 @@ function glassShard() {
   return new THREE.ExtrudeGeometry(s, { depth: 0.016, bevelEnabled: false }).translate(0, 0, -0.008).rotateX(-Math.PI / 2);
 }
 
+// A sheet of paper. Light comes through it, so its underside is never dark: that face has a brighter
+// material of its own (`under`), and a `thin` piece is drawn the way up that keeps this face lowest.
+function paperSheet() {
+  const g = new THREE.BoxGeometry(0.24, 0.004, 0.34), ix = [...g.index.array], down = ix.splice(18, 6);
+  g.setIndex([...ix, ...down]);
+  g.clearGroups();
+  g.addGroup(0, 30, 0); g.addGroup(30, 6, 1);
+  return g;
+}
+let paperUnder = null;
+function paperMaterials() {
+  if (!paperUnder) { paperUnder = mat('paper_loose').clone(); paperUnder.color.multiplyScalar(UNDER_LIT); }
+  return [mat('paper_loose'), paperUnder];
+}
+
 // Pieces are drawn larger than life, so they read from the usual height of the camera.
 // Each kind is one instanced draw. max: how many lie about at once, the oldest going first.
 const KINDS = {
@@ -43,7 +59,7 @@ const KINDS = {
   pen: { max: 24, half: [0.014, 0.014, 0.11], mass: 0.05, bounce: 0.45, friction: 0.35, make: () => new THREE.CylinderGeometry(0.014, 0.014, 0.22, 6).rotateX(Math.PI / 2), mat: 'marker_orange' },
   folder: { max: 24, half: [0.14, 0.008, 0.19], mass: 0.1, bounce: 0.1, friction: 0.6, drag: 1.4, make: () => roundedBox(0.28, 0.016, 0.38, 0.006), mat: 'fabric_mustard' },
   binder: { max: 24, half: [0.14, 0.02, 0.18], mass: 0.3, bounce: 0.15, friction: 0.6, drag: 0.4, make: () => roundedBox(0.28, 0.04, 0.36, 0.012), mat: 'fabric_teal' },
-  sheet: { max: 64, half: [0.12, 0.002, 0.17], mass: 0.02, bounce: 0.05, friction: 0.6, drag: 4.5, make: () => new THREE.BoxGeometry(0.24, 0.004, 0.34), mat: 'paper_loose' },
+  sheet: { max: 64, half: [0.12, 0.002, 0.17], mass: 0.02, bounce: 0.05, friction: 0.6, drag: 4.5, make: paperSheet, thin: true, materials: paperMaterials },
   shard: { max: 32, half: [0.1, 0.014, 0.07], mass: 0.12, bounce: 0.35, make: () => roundedBox(0.2, 0.028, 0.14, 0.01), mat: 'plastic_charcoal' },
   casing: { max: 24, half: [0.09, 0.016, 0.06], mass: 0.12, bounce: 0.35, make: () => roundedBox(0.18, 0.032, 0.12, 0.01), mat: 'pot_cream' },
   trim: { max: 24, half: [0.075, 0.018, 0.045], mass: 0.12, bounce: 0.35, make: () => roundedBox(0.15, 0.036, 0.09, 0.012), mat: 'metal_soft' },
@@ -176,7 +192,7 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
   function meshOf(kind) {
     let m = meshes.get(kind);
     if (!m) {
-      m = new THREE.InstancedMesh(KINDS[kind].make(), mat(KINDS[kind].mat), KINDS[kind].max);
+      m = new THREE.InstancedMesh(KINDS[kind].make(), KINDS[kind].materials?.() ?? mat(KINDS[kind].mat), KINDS[kind].max);
       m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.count = 0;
       group.add(m);
       meshes.set(kind, m);
@@ -243,10 +259,12 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
     if (w.age > LIE_S + FADE_S && !moving) finish(w);
   }
 
-  // Bits thrown out of a point in every direction, and along `dir` as well.
-  function burst(at, { kinds = ['shard'], n = 6, dir = [0, 0, 0], power = 1.6, up = 1.8 } = {}) {
+  // Bits thrown out of a point in every direction, and along `dir` as well. lens: where a camera close
+  // by stands, [x, y, z]; none is thrown its way.
+  function burst(at, { kinds = ['shard'], n = 6, dir = [0, 0, 0], power = 1.6, up = 1.8, lens = null } = {}) {
+    const to = lens ? Math.atan2(lens[2] - at[2], lens[0] - at[0]) : 0, off = lens ? LENS_CLEAR : 0;
     for (let i = 0; i < n; i++) {
-      const a = rnd() * Math.PI * 2, s = power * (0.4 + rnd() * 0.8);
+      const a = to + off + rnd() * (Math.PI - off) * 2, s = power * (0.4 + rnd() * 0.8);
       toss(kinds[i % kinds.length], [at[0] + Math.cos(a) * 0.1, at[1] + rnd() * 0.1, at[2] + Math.sin(a) * 0.1], { vel: [dir[0] + Math.cos(a) * s, up * (0.6 + rnd() * 0.7), dir[2] + Math.sin(a) * s] });
     }
   }
@@ -264,11 +282,13 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
     });
   }
 
+  const turned = new THREE.Quaternion(), HALF_TURN = new THREE.Quaternion(1, 0, 0, 0);
   function paint() {
     const n = new Map();
     for (const p of live) {
       const m = meshOf(p.kind), i = n.get(p.kind) ?? 0, k = Math.min(1, Math.max(0.001, 1 - (p.body.age - LIE_S) / FADE_S));
-      m.setMatrixAt(i, m4.compose(p.object.position, p.object.quaternion, size.setScalar(k)));
+      const q = p.object.quaternion, over = KINDS[p.kind].thin && q.x * q.x + q.z * q.z > 0.5;
+      m.setMatrixAt(i, m4.compose(p.object.position, over ? turned.copy(q).multiply(HALF_TURN) : q, size.setScalar(k)));
       n.set(p.kind, i + 1);
     }
     for (const [kind, m] of meshes) { m.count = n.get(kind) ?? 0; m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }

@@ -1758,7 +1758,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const t = pm.cue;
     if (bat && t >= SWOOP_AT && pm.swingSpot && !pm.swooped) {
       pm.swooped = true;
-      askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) });
+      pm.lens = askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) })?.lens ?? null;
     }
     if (pm.phase === 'carry') {
       pm.s = Math.min(pm.len, pm.s + pm.speed * dt);
@@ -1815,8 +1815,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         pm.hit++;
         const c = pm.end, last = pm.hit === CUE.hits.length;
         wallDust(c.x, c.y + 0.25, c.z);
-        if (pm.apart) strikePrinter(pm.apart, pm.obj, pm.hit - 1, bat ? bat.pos : a.pos);
-        loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'casing', 'key', 'trim', 'sheet', 'casing', 'shard', 'trim'], n: last ? 8 : 4, power: 2.2, up: 3.5 });
+        if (pm.apart) strikePrinter(pm.apart, pm.obj, pm.hit - 1, bat ? bat.pos : a.pos, pm.lens);
+        loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'casing', 'key', 'trim', 'sheet', 'casing', 'shard', 'trim'], n: last ? 8 : 4, power: 2.2, up: 3.5, lens: pm.lens });
         [a, b].forEach((r) => setAnim(r, 'celebrate', true));
         if (last) {
           // The last blow: what is left is the wreck.

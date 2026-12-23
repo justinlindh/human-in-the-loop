@@ -19,7 +19,9 @@ const TEAR = 2;                          // a part hanging by its hinge or cable
 const DENSITY = 180, MASS = [0.05, 2.5]; // kilos a cubic metre, and the least and most a part weighs
 const INSET = 0.02;                      // the fixed part's box is this much smaller, so what sits against it is outside it
 const HALF = 0.004;                      // the least half size of a part's box
-const LEAN_S = 0.22;                     // seconds a model takes to sag
+export const LENS_CLEAR = 1.1;           // radians either side of a close camera that nothing is thrown into
+const LENS_PAST = 0.9;                   // metres a second
+const LEAN_S = 0.22;                   // seconds a model takes to sag
 const SIDE = { left: [0, -1], right: [0, 1], bottom: [1, -1], top: [1, 1], back: [2, -1], front: [2, 1] };
 
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4();
@@ -33,6 +35,16 @@ export function hingeEnds(box, side, middle) {
   const lo = box.min.getComponent(w), hi = box.max.getComponent(w);
   at.setComponent(w, Math.abs(lo - middle.getComponent(w)) < Math.abs(hi - middle.getComponent(w)) ? lo : hi);
   return [box.min, box.max].map((e) => at.clone().setComponent(u, e.getComponent(u)));
+}
+
+// Turns a velocity that points within LENS_CLEAR of a camera at `lens`, seen from `from`, to the nearer
+// side of it, as fast as it was and at least LENS_PAST.
+export function pastLens(vel, from, lens) {
+  const to = Math.atan2(lens[2] - from.z, lens[0] - from.x), off = Math.atan2(vel.z, vel.x) - to, d = Math.atan2(Math.sin(off), Math.cos(off));
+  if (Math.abs(d) >= LENS_CLEAR) return vel;
+  const a = to + (d < 0 ? -LENS_CLEAR : LENS_CLEAR), s = Math.max(LENS_PAST, Math.hypot(vel.x, vel.z));
+  vel.x = Math.cos(a) * s; vel.z = Math.sin(a) * s;
+  return vel;
 }
 
 // root: the model, placed where it stands, at one scale all round. boxes: part name -> its box in the
@@ -89,7 +101,8 @@ export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
   // that come off, or are left hanging, whatever the damage. `hooks` says where one that is left hanging
   // catches, if not where it sat: part name -> two points of the model, for the two ends of its top edge.
   // Returns what it loosened, as { name, state } with state 'hung' or 'loose'.
-  function hit(at, dir, power = 1, { off = [], hang: hung = [], hooks = {} } = {}) {
+  // `lens` is where a camera close by stands, [x, y, z] in the world: what heads for it goes past instead.
+  function hit(at, dir, power = 1, { off = [], hang: hung = [], hooks = {}, lens = null } = {}) {
     const local = at.clone().applyMatrix4(toModel), out = [];
     const open = new Set([...parts.values()].filter((p) => p.state !== 'on').map((p) => p.name));
     const sure = new Set([...off, ...hung]);
@@ -108,6 +121,7 @@ export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
       vel.y += 1 + push;
       const { toss } = p.rule;
       if (toss && !hangs) vel.set(...toss).applyQuaternion(turn);
+      if (lens && !hangs) pastLens(vel, where(p, _w), lens);
       const spin = [0, 1, 2].map(() => (rnd() - 0.5) * (toss ? 1 : 10 * push));
       if (was === 'on') free(p, vel.toArray(), hangs ? [0, 0, 0] : spin);
       else { world.wake(p.body); p.body.v.add(vel); if (!hangs) p.body.w.add(_v.set(...spin)); }

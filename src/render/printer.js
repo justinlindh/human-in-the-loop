@@ -41,8 +41,9 @@ const SAG = THREE.MathUtils.degToRad(12), SAG_LIFT = 0.03;
 // hangs over the edge with its chips outward.
 const overRail = (sx) => [-1, 1].map((e) => [sx * 0.3, 0.345, -0.02 - sx * e * 0.115]);
 
-// Lands blow i on a printer coming apart, from a batter standing at `from` in the world.
-export function strikePrinter(parts, root, i, from) {
+// Lands blow i on a printer coming apart, from a batter standing at `from` in the world. lens: where a
+// camera close by stands, if one films it.
+export function strikePrinter(parts, root, i, from, lens = null) {
   const blow = BLOWS[Math.min(i, BLOWS.length - 1)];
   root.updateWorldMatrix(true, false);
   const to = root.worldToLocal(from.clone()).setY(0).normalize();
@@ -53,7 +54,7 @@ export function strikePrinter(parts, root, i, from) {
   const [here, there] = to.x > 0 ? ['side_r', 'side_l'] : ['side_l', 'side_r'];
   const last = i >= BLOWS.length - 1;
   const sure = [{ hang: ['lid'] }, { off: ['lid'], hang: [here] }, { off: [here] }, { off: ['lid', 'panel', 'tray', here], hang: [there, 'board'], hooks: { board: overRail(Math.sign(to.x) || 1) } }][Math.min(i, 3)];
-  const out = parts.hit(at, dir, blow.power, sure);
+  const out = parts.hit(at, dir, blow.power, { ...sure, lens });
   if (last) parts.lean(to.x > 0 ? 0.31 : -0.31, to.z > 0 ? 0.25 : -0.25, SAG, SAG_LIFT);
   return out;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createPhysics } from './physics.js';
-import { createParts, hingeEnds } from './parts.js';
+import { createParts, hingeEnds, LENS_CLEAR, pastLens } from './parts.js';
 
 const DT = 1 / 60;
 const V = (...a) => new THREE.Vector3(...a);
@@ -141,6 +141,34 @@ describe('a model that comes apart', () => {
   it('comes off or is left hanging where a blow says so, whatever it takes', () => {
     const m = model();
     expect(m.parts.hit(m.point(5, 0, 5), DOWN, 0.1, { off: ['side'], hang: ['lid', 'board'] }).map((h) => `${h.name} ${h.state}`).sort()).toEqual(['board hung', 'lid hung', 'side loose']);
+  });
+
+  it('throws a part as fast as its rule says, however hard the blow', () => {
+    for (const power of [0.7, 3]) {
+      const m = model({ spec: { ...SPEC, lid: { on: 'shell', hold: 0.6, toss: [0, 1.4, -1.5] } } });
+      m.parts.hit(m.point(0, 0.42, 0.1), DOWN, power);
+      const { v } = m.parts.parts.get('lid').body;
+      expect([v.x, v.y, v.z].map((x) => +x.toFixed(3))).toEqual([0, 1.4, -1.5]);
+    }
+  });
+
+  it('hangs a part from where it catches, by the far edge of its top, clear of the box it came out of', () => {
+    const m = model(), hooks = [[0.32, 0.35, 0.1], [0.32, 0.35, -0.1]];
+    m.parts.hit(m.point(5, 0, 5), DOWN, 0.1, { off: ['side'], hang: ['board'], hooks: { board: hooks } });
+    m.run(6);
+    const p = m.parts.parts.get('board'), top = [-0.1, 0.1].map((z) => V(-0.32, 0.3, z).applyMatrix4(p.matrix));
+    expect(p.state).toBe('hung');
+    expect(p.body.asleep).toBe(true);
+    for (const [i, c] of top.entries()) expect(c.distanceTo(V(...hooks[i])) < 0.17 || c.distanceTo(V(...hooks[1 - i])) < 0.17).toBe(true);
+    expect(m.parts.where(p).y).toBeLessThan(0.32);
+    expect(m.parts.where(p).x - m.root.position.x).toBeGreaterThan(0.25);
+  });
+
+  it('sends what would hit a camera close by past it, and leaves the rest alone', () => {
+    const lens = [2, 0.2, 0], from = V(0, 0, 0), angle = (v) => Math.abs(Math.atan2(v.z, v.x));
+    expect(angle(pastLens(V(2, 1, 0.1), from, lens))).toBeCloseTo(LENS_CLEAR, 5);
+    expect(pastLens(V(2, 1, -0.1), from, lens).z).toBeLessThan(0);
+    expect(pastLens(V(-1, 2, 0.5), from, lens).toArray()).toEqual([-1, 2, 0.5]);
   });
 
   it('plays the same way from the same blows, and leaves the physics as it found it', () => {
