@@ -836,13 +836,15 @@ export const ITEMS = [
         if (!who) { console.error('capture: nobody to train'); return; }
         window.__winner = who.id; })()` },
       ...FOLLOW(WINNER, 2.6, 0.5, 12),
+      // Following turns the game's moment camera off; the scene's own shot needs it back before the return.
+      { at: 12.5, js: `dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }))` },
       { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'train', staffId: window.__winner, program: 'course' }); if (r && r.ok === false) console.error('capture: train refused: ' + r.reason); })()` },
       // A decision that comes while they are away gets its first answer, well before they are back.
       ...CHOOSE_WHEN(null, 0, 3, 18, 1),
       // The clip is of the full scene: report the small one, and what turned the full one down.
       { at: 30, js: `(() => { const a = window.__hitlRender.training?.asked; if (a?.size !== 'full' || !a.spot) console.error('capture: not the full scene: ' + JSON.stringify(a)); })()` },
       ...CAMLOG(46)], screenshots: [8, 28, 32, 36],
-    out: [{ path: 'moments/training.mp4', size: '1280x720', from: 1, seconds: 43, loop: 'none' }],
+    out: [{ path: 'moments/training.mp4', size: '1280x720', from: 4, seconds: 31, loop: 'none' }],
     publish: true,
   },
 
