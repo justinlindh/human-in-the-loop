@@ -1,5 +1,6 @@
 import { h, setText, fmtMoney, dateOf, calendarDate } from './dom.js';
-import { portrait, portraitImg, roleChip, confirmButton } from './widgets.js';
+import { portrait, roleChip, confirmButton } from './widgets.js';
+import titlePerson from './next/assets/title-person.webp';
 import { needRows } from './next/model.js';
 import { phoneLayout } from './media.js';
 import { traitInfo } from './content.js';
@@ -77,10 +78,11 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     }, opts);
   }
 
-  function nameHead(person, stacked) {
+  // The game's name beside the logo's own person in the loop.
+  function nameHead(stacked) {
     return h(`div.tc-head${stacked ? '.tc-stacked' : ''}`, null,
       h('h1.tc-name', { 'aria-label': 'Human in the Loop' }, h('span', { text: 'Human in the' }), ' ', h('span', { text: 'Loop' })),
-      person ? h('span.tc-figure', { 'aria-hidden': 'true' }, portraitImg(person, stacked ? 150 : 96, 'tc-face')) : null);
+      h('img.tc-person', { src: titlePerson, alt: '' }));
   }
 
   const plainHead = (text) => h('div.tc-head.tc-plain', null, h('h1.tc-title', { text }));
@@ -159,8 +161,9 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     if (!slots.length) return firstVisitView();
     const [last, ...others] = slots;
     const state = peek(last);
-    const face = state?.staff.find((p) => p.founder) ?? archetypePerson(ARCHETYPES[0], 0);
-    shell('back', nameHead(face, false),
+    // The office behind the card is the last company's own.
+    controls.previewScene?.(last.ok && last.id ? { saveId: last.id } : null);
+    shell('back', nameHead(false),
       ...lastCompany(last, state),
       others.length ? h('div.tc-label', { text: 'Your other companies' }) : null,
       others.length ? h('div.tc-others', null, ...others.map((s) => companyRow(s))) : null,
@@ -170,7 +173,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   }
 
   function firstVisitView() {
-    shell('first', nameHead(archetypePerson(ARCHETYPES[0], 0), true),
+    controls.previewScene?.(null);
+    shell('first', nameHead(true),
       h('h2.tc-lead', { text: 'Run a software company, from a garage in 1990 to the AI years.' }),
       h('p.tc-note', { text: 'Hire people. Ship products. Decide what the machines do.' }),
       h('button.btn.main.tc-main', { type: 'button', onclick: () => { sfx('click'); newGameView({ skipEra: true }); } }, 'Play'),
