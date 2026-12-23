@@ -26,6 +26,7 @@ import { y2kProjectOpen } from './y2k.js';
 import { Y2K_PROJECT } from '../data/y2k.js';
 import { isPeriod, periodCopy } from '../data/period-content.js';
 import { newInventory, applyMaster, launchEvent } from './boxed.js';
+import { scoreParts, newReason, updateReason } from './score-reason.js';
 
 const STAT_LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'New ideas' };
 
@@ -49,32 +50,17 @@ export function reviewScore(state, project, { remember = false } = {}) {
   const effort = project.pointsNeeded ?? B.sizes[project.size].points;
   const quality = effort > 0 ? total / effort : 0;
   const bar = 1 + B.expectationGrowth * Math.min(yearIndex, B.expectationYearsCap);
-  const fit = comboFit(project.category, project.angle) * trendMods(state, project.category, project.angle);
+  const combo = comboFit(project.category, project.angle);
+  const trend = trendMods(state, project.category, project.angle);
+  const fit = combo * trend;
   const starved = BALANCED.filter((st) => total <= 0 || stats[st] / total < B.balancePenaltyBelow);
   const pulls = { quality: B.reviewScale * (quality / bar - 1), fit: B.fitScoreScale * (fit - 1), balance: -B.balancePenalty * starved.length };
   const base = clamp(B.reviewBase + pulls.quality + pulls.fit + pulls.balance, 1, 10);
   const reviews = pressReviews(state, base, { update: project.kind === 'update', remember });
-  return { score: meanScore(reviews), reviews, base, fit, quality, pulls, starved };
+  return { score: meanScore(reviews), reviews, base, fit, quality, pulls, starved, bar, combo, trend };
 }
 
 const BALANCED = ['features', 'polish', 'reliability'];
-const listed = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
-
-// The main reason an update reviewed below the version before it, as a short phrase for the ship toast: whichever
-// of the review's pulls (skill against this year's bar, the category fit, a starved stat) dragged it down most.
-export function dropReason(state, j, pr, team, review) {
-  const [main] = Object.entries(review.pulls).filter(([, v]) => v < 0).sort((a, b) => a[1] - b[1]);
-  if (main?.[0] === 'balance') return `not enough ${listed(review.starved)}`;
-  if (main?.[0] === 'fit') return trendMods(state, j.category, j.angle) < 1 ? 'the trend turned against it' : 'a poor fit for its category';
-  if (main?.[0] !== 'quality') return 'a tough act to follow';
-  const builders = team.filter((p) => p.mood !== 'away');
-  if (!builders.length) return state.automation.engineering.level > 0 ? 'agents built it alone' : 'nobody left on it';
-  if (builders.every((p) => p.seniority === 'junior')) return builders.length === 1 ? 'one junior on it' : 'an all-junior team';
-  const year = (week) => Math.min(marketYear(state, week), B.expectationYearsCap);
-  if (year(j.startedWeek) > year(pr.launchedWeek ?? j.startedWeek)) return 'reviewers expect more every year';
-  if ((j.agentEffort ?? 0) > 0.5 * j.progress) return 'mostly built by agents';
-  return 'a team light on skill';
-}
 
 // The product score is the outlets' mean at the precision the game shows.
 const meanScore = (reviews) => round(sum(reviews, (r) => r.score) / reviews.length, 1);
@@ -227,7 +213,7 @@ const shares = (stats) => {
   return (st) => (total > 0 ? stats[st] / total : 0);
 };
 
-function launchNew(ctx, j) {
+function launchNew(ctx, j, team) {
   const { state } = ctx;
   const review = reviewScore(state, j, { remember: true });
   const reviews = firstTestReviews(j, review.reviews);
@@ -244,6 +230,8 @@ function launchNew(ctx, j) {
     copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [],
     userTest: j.userTest ? { ...j.userTest } : null,
   };
+  product.scoreParts = scoreParts(state, j, team, review);
+  product.scoreReason = newReason(product.score, product.scoreParts);
   endFirstTest(state, j);
   state.products.push(product);
   if (j.angle === 'boxed') {
@@ -272,7 +260,7 @@ function complete(ctx, j) {
   const credit = () => { for (const p of team) addToRecord(state, p, 'launches', 1); };
   let launched = null;
   if (j.kind === 'new') {
-    launched = launchNew(ctx, j);
+    launched = launchNew(ctx, j, team);
     credit();
     for (const p of team) p.meaning = Math.min(100, p.meaning + B.meaningLaunchBonus);
   } else if (j.kind === 'update' && pr && !pr.killed) {
@@ -292,9 +280,11 @@ function complete(ctx, j) {
     const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
     Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + B.updateFreshness), wrapperHit: false });
     pr.releaseFreshness = pr.novelty;
-    const why = pr.score < prevScore ? dropReason(state, j, pr, team, review) : null;
-    ctx.emit(launchEvent(pr, { prevScore, dropReason: why }));
-    ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}${why ? `, down from ${prevScore}: ${why}` : ''}.`, tone: !why ? 'good' : round(prevScore - pr.score, 1) >= B.updateDropWarn ? 'warn' : 'info' });
+    const made = scoreParts(state, j, team, review);
+    Object.assign(pr, { scoreReason: updateReason(pr.score, prevScore, made, pr.scoreParts ?? null, pr.version), scoreParts: made });
+    ctx.emit(launchEvent(pr, { prevScore }));
+    const down = pr.score < prevScore;
+    ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}${down ? `, down from ${prevScore}` : ''}. ${pr.scoreReason.text}.`, tone: !down ? 'good' : round(prevScore - pr.score, 1) >= B.updateDropWarn ? 'warn' : 'info' });
     for (const p of team) p.meaning = Math.min(100, p.meaning + B.meaningLaunchBonus);
   } else if (j.kind === 'migration' && pr && !pr.killed) {
     pr.model = j.model;

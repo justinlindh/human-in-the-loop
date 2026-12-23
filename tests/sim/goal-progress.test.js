@@ -6,7 +6,7 @@ import { game, addStaff, addDesks } from './helpers.js';
 describe('issue #607: count goals report their progress', () => {
   it('the count goals have progress, capped at the target, and agree with done', () => {
     const ids = GOALS.filter((g) => g.progress).map((g) => g.id).sort();
-    expect(ids).toEqual(['customers_1k', 'five_years', 'mrr_100k', 'place_desks', 'team_10', 'ten_years']);
+    expect(ids).toEqual(['customers_1k', 'five_years', 'mrr_100k', 'mrr_1m', 'place_desks', 'team_10', 'ten_years']);
     const s = game(1);
     s.week = 300;
     addDesks(s, 1);

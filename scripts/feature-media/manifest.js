@@ -697,11 +697,15 @@ export const ITEMS = [
   // camera frames the scene, and it runs to its ending.
   {
     id: 'moment-outage', title: 'Staged moment: an outage', query: 'seed=1&speed=1', seconds: 40, warmup: 1,
-    setup: `(async () => { await ${PRE_UNTIL({ weeks: 500, bot: 'balanced', prep: IN_OFFICE, hit: '(c) => c.office.stage === 1 && !!c.outage && c.outage.weeks === 0' })}; ${CLEAN}; })()`,
-    // A decision freezes the scene, so each card is answered once it has been up long enough to read.
-    actions: [...OPEN(), ...DISMISS_AT([30, 34], { escape: false }), ...[13, 19, 25, 31].map((at) => ({ at, js: `(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })), ...CAMLOG(40)],
+    // One the team can fix within a week, so the scene reaches its green light; no question card over it,
+    // and no standup to call the responders away.
+    setup: `(async () => { await ${PRE_UNTIL({ weeks: 500, bot: 'balanced', prep: `${IN_OFFICE}; s.policies.daily_standups = false;`, hit: '(c) => c.office.stage === 1 && !!c.outage && c.outage.weeks === 0 && !c.outage.unrecoverable && c.outage.etaWeeks === 1 && !c.pendingDecision' })}; ${CLEAN}; })()`,
+    // A decision freezes the scene, so any later card is answered once it has been up long enough to read.
+    actions: [...OPEN(), ...Array.from({ length: 34 }, (_, i) => ({ at: i + 3, js: `(() => { for (const b of document.querySelectorAll('button')) if (b.getClientRects().length && ['Nice!', 'Onward', 'Got it'].includes(b.textContent.trim())) b.click(); })()` })), ...[13, 19, 25, 31].map((at) => ({ at, js: `(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })),
+      // Two of the named responders are at it together, and not in a standup.
+      ...[10, 14].map((at) => ({ at, js: `(() => { const R = window.__hitlRender, o = window.__HITL.state.outage; if (!o) return; const spots = []; R.scene.traverse((x) => { if (o.responderIds.includes(x.userData.staffId)) spots.push(x.parent.getWorldPosition(new x.position.constructor())); }); const paired = spots.some((a, i) => spots.some((b, j) => i < j && a.distanceTo(b) < 2.5)); if (R.stats.standup || !paired) console.error('capture: the responders are not at the desk', JSON.stringify(spots.map((p) => [p.x.toFixed(1), p.z.toFixed(1)]))); })()` })), ...CAMLOG(40)],
     screenshots: [12, 24],
-    out: [{ path: 'moments/outage.mp4', size: '1280x720', from: 4, seconds: 30, loop: 'none' }],
+    out: [{ path: 'moments/outage.mp4', size: '1280x720', from: 2, seconds: 30, loop: 'none' }],
     publish: true,
   },
 
