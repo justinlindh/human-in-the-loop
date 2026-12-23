@@ -24,8 +24,8 @@ export function createQuestion({ root, choose, onPreview }) {
   let heads = [];
   let buttons = [];
   let previewing = -1;
-  // A company-changing question takes the bottom of the screen; its choices stand side by side and one that
-  // asks to be agreed to waits for Agree.
+  // A company-changing question takes the bottom of the screen; its choices stand side by side and each one
+  // waits for Agree.
   let big = false;
   let picked = -1;
   let agreeBtn = null;
@@ -36,7 +36,7 @@ export function createQuestion({ root, choose, onPreview }) {
     const c = d.choices[i];
     if (!c) return;
     // One that cannot be had goes to the game, which says why.
-    if (!big || !c.agree || c.available === false) { choose(i); return; }
+    if (!big || c.available === false) { choose(i); return; }
     picked = i;
     preview(latest, i);
     agreeBtn.disabled = false;
@@ -131,11 +131,9 @@ export function createQuestion({ root, choose, onPreview }) {
     look = agreeBtn = null;
     let foot = null;
     if (big) {
-      const asks = d.choices.some((c) => c.agree);
       look = h('button.nx-btn.nx-look', { type: 'button', text: 'Look at the office', onclick: () => setLooking(!el.classList.contains('nx-looking')) });
-      agreeBtn = asks ? h('button.nx-btn.nx-turn.nx-agree', { type: 'button', text: 'Agree', disabled: true, onclick: () => { if (picked >= 0) choose(picked); } }) : null;
-      const note = !asks ? '' : d.choices.every((c) => c.agree) ? 'Nothing happens until you agree.' : 'A choice that changes the company waits for Agree.';
-      foot = h('div.nx-foot', null, below, look, h('span.nx-sub', { text: note }), agreeBtn);
+      agreeBtn = h('button.nx-btn.nx-turn.nx-agree', { type: 'button', text: 'Agree', disabled: true, onclick: () => { if (picked >= 0) choose(picked); } });
+      foot = h('div.nx-foot', null, below, look, h('span.nx-sub', { text: 'Nothing happens until you agree.' }), agreeBtn);
     }
     // replaceChildren writes a missing part out as the word "null", so those are left out first.
     const above = [
@@ -171,7 +169,11 @@ export function createQuestion({ root, choose, onPreview }) {
       if (!shown || !big) return false;
       const n = Number(e.key);
       if (n >= 1 && n <= shown.choices.length) { if (el.classList.contains('nx-looking')) setLooking(false); pick(n - 1); return true; }
-      if (e.key !== 'Enter' || picked < 0 || el.classList.contains('nx-looking') || e.target?.closest?.('.nx-look, .nx-agree')) return false;
+      if (e.key !== 'Enter' || el.classList.contains('nx-looking') || e.target?.closest?.('.nx-look, .nx-agree')) return false;
+      // Enter on a focused choice tries that one, whatever was picked before.
+      const at = buttons.indexOf(e.target?.closest?.('.nx-choice'));
+      if (at >= 0) { pick(at); return true; }
+      if (picked < 0) return false;
       choose(picked);
       return true;
     },

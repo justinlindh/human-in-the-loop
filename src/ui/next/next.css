@@ -25,7 +25,10 @@
 .hitl .nx .nx-money { position: relative; }
 .hitl .nx .nx-counter { display: inline-block; background: var(--counter); color: var(--counter-ink); border-radius: var(--radius-chip); padding: 2px var(--space-3); font-size: var(--text-number-xl); letter-spacing: 0.06em; box-shadow: var(--sunken); white-space: nowrap; }
 .hitl .nx .nx-counter.nx-neg { background: var(--danger); }
-.hitl .nx .nx-delta { position: absolute; right: -8px; top: calc(100% - 4px); z-index: 1; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); padding: 0 var(--space-2); font-size: var(--text-number-s); white-space: nowrap; }
+/* The pill stands exactly as tall as the label it replaces, so trying a choice moves nothing. */
+.hitl .nx .nx-delta { align-self: flex-start; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); padding: 0 var(--space-2); font-size: var(--text-label); line-height: 1.25; white-space: nowrap; }
+.hitl .nx .nx-stat.nx-trying > span { display: none; }
+/* The pill is not a span, so the label's look and its hiding pass it by. */
 .hitl .nx .nx-stat { display: flex; flex-direction: column; white-space: nowrap; }
 .hitl .nx .nx-stat > span, .hitl .nx .nx-mlabel { font-size: var(--text-label); color: var(--ink-soft); }
 .hitl .nx .nx-stat .nx-fig { font-size: var(--text-number-l); }
@@ -150,9 +153,10 @@
 /* A company-changing question: along the bottom, its choices side by side with the same rows. */
 .hitl .nx .nx-card.nx-band { left: 0; right: 0; margin-inline: auto; width: min(1480px, calc(100% - 32px)); }
 .hitl .nx .nx-band .nx-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: stretch; }
-.hitl .nx .nx-band .nx-choice { flex-wrap: wrap; align-content: flex-start; row-gap: var(--space-2); }
-.hitl .nx .nx-rows { flex: 1 0 100%; display: flex; flex-direction: column; margin-top: auto; }
-.hitl .nx .nx-line2 { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); min-height: calc(var(--text-number-m) * 1.4); padding-block: 1px; border-top: 1px solid var(--row-edge); font-size: var(--text-label); }
+/* Each choice borrows the list's rows for its words and its figures, so both start level across the band. */
+.hitl .nx .nx-band .nx-choice { display: grid; grid-row: span 2; grid-template-rows: subgrid; grid-template-columns: auto 1fr; align-items: start; row-gap: var(--space-2); }
+.hitl .nx .nx-rows { grid-column: 1 / -1; display: flex; flex-direction: column; }
+.hitl .nx .nx-line2 { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: calc(var(--text-number-m) * 1.75); padding-block: 1px; border-top: 1px solid var(--row-edge); font-size: var(--text-label); }
 .hitl .nx .nx-line2 .nx-fig { font-size: var(--text-number-m); }
 .hitl .nx .nx-line2 .nx-bad { color: var(--danger-ink); }
 .hitl .nx .nx-none { color: var(--ink-soft); }
@@ -257,6 +261,11 @@
 .hitl .nx[data-size="phone"] .nx-item img { width: 34px; height: 34px; margin-bottom: 0; }
 /* Ahead of the sideways rules below, which narrow it. */
 .hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
+
+/* Sideways a question reaches up to the bar, so the stopped sign sits in the empty middle of the bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .hitl.nx-asking .nx[data-size="phone"] div.nx-time { left: 50%; right: auto; top: 56px; transform: translateX(-50%); }
+}
 
 /* Walk and the turn buttons, still today's elements, in the new dress. */
 .hitl.nxt .camrot .btn, .hitl.nxt .btn.fp-walk { background: #f8f1e3; border: 0; border-radius: 12px; box-shadow: 0 5px 0 #cdbd9f, 1px 7px 6px -1px #1c241f2e; font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 700; color: #2b2a33; min-width: 46px; min-height: 44px; }
