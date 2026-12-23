@@ -122,6 +122,12 @@
 .hitl .stafftable .gpick.assign { max-width: 13em; font-size: 0.9em; }
 .hitl .stafftable .lv { font-size: 0.85em; }
 @media (max-width: 1250px) { .hitl .stafftable td.tr, .hitl .stafftable th:last-child { display: none; } }
+/* With Meaning there is a tenth column: tighter cells, and Traits only where they still fit. */
+.hitl .stafftable.hasm td { padding-inline: 0.35em; }
+.hitl .stafftable.hasm th { padding-inline: 0.35em; }
+.hitl .stafftable.hasm .nx-wire { --size-bead: 4px; }
+.hitl .stafftable.hasm td.tr { max-width: 9em; }
+@media (max-width: 1599px) { .hitl .stafftable.hasm td.tr, .hitl .stafftable.hasm th:last-child { display: none; } }
 
 /* staff detail */
 .hitl .detail { display: grid; grid-template-columns: 15em minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.1em; margin-top: 0.7em; align-items: start; }

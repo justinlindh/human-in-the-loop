@@ -84,7 +84,7 @@ function skill(bind, p, st) {
 // acts, leave, growth, open: 'growth' | 'work' | null, toggle(which), done() }.
 export function personPage(ctx, s, p, bind, parts) {
   const tube = createTube('lg');
-  const energy =h('b.num.nx-pp-energy');
+  const energy = h('b.num.nx-pp-energy');
   const forecast = h('p.nx-pp-forecast');
   const title = h('b.nx-pp-state');
   bind((now) => {

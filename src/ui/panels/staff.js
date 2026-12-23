@@ -107,11 +107,11 @@ const burnoutWhy = (p) => (p.mood !== 'burnout' ? null
   : strainOf(p) < B.strainRecoveredBelow ? 'Burnt out: the work feels empty' : 'Burnt out: needs time off to recover');
 const COLS = [
   { id: 'name', label: 'Name', key: (p) => p.name },
+  { id: 'energy', label: 'Energy', key: (p) => energyOf(p) },
   { id: 'role', label: 'Role', key: (p) => p.role },
   { id: 'level', label: 'Level', key: (p) => SEN_ORDER[p.seniority] * 100 + p.level },
   { id: 'salary', label: 'Pay/wk', key: (p) => p.salary ?? 0 },
   { id: 'best', label: 'Best at', key: (p) => STATS.findIndex((x) => x.id === STATS.reduce((m, y) => ((p.skills?.[y.id] ?? 0) > (p.skills?.[m.id] ?? 0) ? y : m), STATS[0]).id) },
-  { id: 'energy', label: 'Energy', key: (p) => energyOf(p) },
   { id: 'meaning', label: 'Meaning', key: (p) => p.meaning },
   { id: 'knowledge', label: 'Know-how', key: (p) => p.knowledge },
   { id: 'assignment', label: 'Doing', key: (p) => p.assignment.type },
@@ -252,11 +252,11 @@ export function staffPanel(ctx, arg) {
           s.outage?.responderIds?.includes(p.id) ? h('span.pill.tiny.bad', { title: 'Responding to the outage; back to their work at the all-clear' }, icon('tray.outage', { size: 11 }), ' Responding') : null,
           squadOf(s, p.id) ? h('span.pill.tiny.squadpill', { title: 'Squad' }, icon('team', { size: 11 }), ` ${squadOf(s, p.id).name}`) : null,
           p.remote ? h('span.pill.tiny.remote', { title: 'Working from home this week' }, icon('home', { size: 11 }), ' Home') : null, pathBadge(p), grew, top, rec))),
+        h('td.ecol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', { dataset: { label: 'Energy' } }, h('span.mico', null, icon(`mood.${p.mood}`, { size: 24 })), eWire.el, eVal, tired)),
         h('td.rcol', null, roleChip(p.role)),
         h('td.lcol', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
         h('td.paycol.num', null, pay),
         h('td.bestcol', null, bestChip(p)),
-        h('td.ecol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', { dataset: { label: 'Energy' } }, h('span.mico', null, icon(`mood.${p.mood}`, { size: 24 })), eWire.el, eVal, tired)),
         showM ? h('td.mcol', null, h('div.row', { dataset: { label: 'Meaning' } }, mWire.el, mVal)) : null,
         h('td.kcol', null, h('div.row', null, kWire.el, kVal)),
         h('td.acol', null, assignSelect(ctx, s, p)),
@@ -303,7 +303,7 @@ export function staffPanel(ctx, arg) {
         h('span', { class: juniors && mentored < juniors ? 'pill warn' : 'pill' }, icon('mentor'), ` ${mentored}/${juniors} juniors mentored`),
         h('span.spacer'),
         h('button.btn.small.primary.main', { onclick: () => { tab = 'hire'; t.set('hire'); render(); } }, icon('hire'), ' Hire people')),
-      h('table.stafftable', null, h('thead', null, head), body),
+      h(showM ? 'table.stafftable.hasm' : 'table.stafftable', null, h('thead', null, head), body),
     ];
   }
 
@@ -428,10 +428,12 @@ export function staffPanel(ctx, arg) {
     // Running on empty for a while: say so, with the two levers that help right now.
     const strain = strainOf(p);
     const onProject = p.assignment.type === 'project';
-    const emptyCard = !ctx.next && strain >= STRAIN_WARN ?h('div.card.emptywarn', null,
+    const emptyCard = !ctx.next && !away && strain >= STRAIN_WARN ? h('div.card.emptywarn', null,
       icon('battery.low', { size: 22 }),
       h('div', { style: { flex: 1, minWidth: 0 } }, h('b', { text: `Running on empty (Energy ${energyOf(p)})` }),
-        h('div.small', { text: 'Too much load for too long. Keep this up and burnout comes next, then a resignation letter.' })),
+        h('div.small', { text: p.mood === 'burnout'
+          ? 'Still at work with nothing left. Time off is what brings them back.'
+          : 'Too much load for too long. Keep this up and burnout comes next, then a resignation letter.' })),
       h('div.row.wrap', null,
         h('button.btn.small', { disabled: p.assignment.type === 'idle', title: onProject ? 'Take them off their project for now' : '', onclick: () => { if (assign('idle').ok) ctx.sfx('click'); } }, 'Lighter load'),
         h('button.btn.small.go', { disabled: away || booked, title: 'Two weeks away. Energy comes back fast.', onclick: () => { if (ctx.act({ type: 'timeOff', staffId: p.id }).ok) ctx.sfx('confirm'); } }, booked ? 'Leave booked' : 'Time off'))) : null;
