@@ -12,7 +12,10 @@
 //   covers(id, week)    whether a card of their own tells that person's growth that week. A workshop has
 //                       no card, and anyone else on a card has only their numbers there.
 //   filmed(skipped)     the camera move ended, by itself or because the player pressed something.
-//   update(dt), setSpeed(k), reset()
+//   update(dt), setSpeed(k)
+//   reset({ moved })    ends what is under way; moved: into a new office, where the rest still plays.
+//
+// Nothing here opens while another moment is being filmed (swoops.js): it waits its turn.
 //
 // The scene owns the beats and ui owns the card: window event hitl:trainingCard { phase, size, ... }
 // (open, stat, breakthrough, idea, others, means, skip, close). As they land, phase 'due' { ids } names
@@ -39,6 +42,7 @@ const WIDE = 0.62;                          // half the picture's width, per met
 const BEHIND_M = 1.7;                       // and nobody walks in this close behind them
 const GATHER_S = 9;                        // nobody waits longer than this for someone to reach their place
 const LAST_CALL_S = 120;                    // a breakthrough that never gets the camera plays small after this
+const READ_S = 0.7;                         // a small card's last line has been up this long: it was read
 const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
 
 export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, sinceStaged = () => Infinity }) {
@@ -210,7 +214,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (size === 'wait' && w.t < LAST_CALL_S) return false;
     const spot = size === 'full' ? pickSpot(r) : null;
     asked = { camera, size, spot: !!spot };
-    const s = { ...w, r, t: 0, waited: 0, phase: 'gather', size: spot ? 'full' : 'medium', mates: [] };
+    const s = { ...w, r, since: w.t, t: 0, waited: 0, phase: 'gather', size: spot ? 'full' : 'medium', mates: [] };
     s.spot = spot ?? { ...near(r), yaw: getYaw() };
     if (!props.has(r.id)) enters(r);
     s.p = props.get(r.id);
@@ -339,8 +343,24 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
   function filmed(skipped) { if (run?.size === 'full' && skipped) finish(run, true); }
 
+  // Another moment has the camera: a launch, the printer, an office move, the end of the run. No card
+  // opens over it. One that is up comes down, and plays again from the start afterwards unless there
+  // was time to read it.
+  const filming = () => !!askSwoop('filming');
+  const unread = (s) => !s.did_means || s.t < MEDIUM.means + READ_S;
+  const again = (s) => waiting.unshift({ lead: s.lead, others: s.others, more: s.more, firstSenior: s.firstSenior, t: s.since });
+  function putBack(s) {
+    run = null;
+    if (s.did_open) card(s, 'close');
+    if (s.p.bag.parent === parent) pickUp(s.p);
+    momentCam?.release('training');
+    release([s.r, ...s.mates]);
+    if (unread(s)) again(s);
+  }
+
   function step(s, dt) {
     const { r } = s;
+    if (filming()) { putBack(s); return; }
     if (recs.get(r.id) !== r || r.temp?.moment !== 'training') { finish(s, true); return; }
     // A colleague called away, or who left the company, is no longer part of it.
     s.mates = s.mates.filter((m) => recs.get(m.id) === m && m.temp?.moment === 'training');
@@ -369,7 +389,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     for (const q of [...turning.values()]) stepTurn(q, dt);
     if (run) step(run, dt);
     for (const w of waiting) w.t += dt;
-    if (!run && waiting.length) {
+    if (!run && waiting.length && !filming()) {
       const w = waiting[0], r = recs.get(w.lead.staffId);
       // They left the company while they waited: whoever came back with them still gets the card.
       if (!r) { const [lead, ...others] = w.others; waiting.shift(); if (lead) unseen({ ...w, lead, others }); }
@@ -393,9 +413,18 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     sound(s, 'chord');
   }
 
-  function reset() {
-    if (run) { const s = run; run = null; card(s, 'close'); momentCam?.release('training'); spotlights?.end(s.key); if (s.size === 'full') askSwoop('training', { ended: true }); }
-    waiting.length = 0;
+  // moved: the same people in a new office, where what nobody has seen yet still plays.
+  function reset({ moved = false } = {}) {
+    if (!moved) waiting.length = 0;
+    if (run) {
+      const s = run;
+      run = null;
+      card(s, 'close');
+      momentCam?.release('training');
+      spotlights?.end(s.key);
+      if (s.size === 'full') askSwoop('training', { ended: true });
+      if (moved && !(s.size === 'full' && s.phase === 'scene') && unread(s)) again(s);
+    }
     goers.clear();
     turning.clear();
     for (const p of [...props.values()]) takeProps(p.r);
