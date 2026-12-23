@@ -14,7 +14,8 @@ Releases happen when we choose, not on every merge. `scripts/release.sh` runs th
 **The two long steps play on GitHub.** At the start the script runs `scripts/release-remote.sh start` for the commit: one run on GitHub's runners ([remote-balance](remote-balance.md)) with the whole-game files (`test:full` without `tests/tools/`) in 6 shards and `test:balance` in a seventh. The suite's own steps collect the results, and the tool cases of `test:full` still run here.
 
 - A step passes only when every shard reports that commit and exit 0. A failed test, a missing shard or another commit is red, like a local failure.
-- When GitHub does not deliver (the run does not start or fails, or takes more than `HITL_RELEASE_REMOTE_WAIT` seconds, 2400 by default), the step runs here. A release that ends early cancels its GitHub runs.
+- The run goes to the front of the line for GitHub's runners, so it never waits behind other balance runs, only for the one playing.
+- When GitHub does not deliver (the run has not started playing after `HITL_RELEASE_START_WAIT` seconds, 600 by default, fails, or takes more than `HITL_RELEASE_REMOTE_WAIT` seconds, 2400 by default), the step runs here. A release that ends early cancels its GitHub runs.
 - `--resume` runs everything it has left on this machine, and `HITL_RELEASE_GITHUB=0` keeps a whole release here.
 
 **A red that was not the commit's fault** (a flaky check, a test's time limit on a busy machine): `scripts/release.sh --resume --sha <sha>` runs only the steps that have not passed on that exact commit, and publishes if every step then has.

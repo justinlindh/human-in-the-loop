@@ -261,7 +261,7 @@ judged() { # <fake> <part> <wanted exit of collect>
 }
 : >"$tmp/remote"
 judged pass full 0; judged pass balance 0
-grep -q -- "--shards 7 -- bash -c" "$tmp/remote" && grep -q "npx vitest run .full.test.js --exclude 'tests/tools/\*\*' --shard=" "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
+grep -q -- "--shards 7 --front --start-within 600 -- bash -c" "$tmp/remote" &&grep -q "npx vitest run .full.test.js --exclude 'tests/tools/\*\*' --shard=" "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
   || fail "one run plays the whole-game files without the tool ones, and balance: $(cat "$tmp/remote")"
 judged red full 1; judged red balance 0; judged redbalance balance 1; judged redbalance full 0; judged part full 1; judged other balance 1
 judged down full 75

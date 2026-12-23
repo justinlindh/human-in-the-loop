@@ -16,6 +16,7 @@ Run it with `run_in_background`: it waits for the run, prints the table and the 
 - `--start` starts the run and exits; `--fetch <id>` (with the same options) waits for it and brings it back. An interrupted wait cancels the run it started, but not a fetched one.
 - `--shards` (default one per 75 games, at most 20) sets the matrix size. At most 14 play at once, so the other 6 of the free plan's 20 runners stay free for `ci` and `release.yml`.
 - One run at a time: before starting, the command waits in a first-come line on this machine (`scripts/remote-queue.mjs`) until no `balance` run is unfinished on GitHub, and prints its place (`waiting for a turn: 2nd in line`). `--start` waits its turn too; `--fetch` does not. Killing a waiting command gives up its place.
+- `--front` (`exec`, for releases) goes ahead of everyone waiting, after the run that is playing. `--start-within <seconds>` gives up, cancelling the run if it was started, when no shard is playing by then.
 - `--workflow-ref` runs the workflow and harness from another branch, to try a change to this tool.
 - Exit 2 for a bad argument or an unpushed ref, 1 when GitHub fails the run (the failed log's tail is printed).
 

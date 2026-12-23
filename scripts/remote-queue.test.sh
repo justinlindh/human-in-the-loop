@@ -40,6 +40,26 @@ echo 0 >"$tmp/running"; : >"$tmp/order"; : >"$HITL_REMOTE_QUEUE/000000000000001-
 take d; wait $!
 [ "$(order)" = d ] && [ "$(places)" = 0 ] || fail "dead places are cleared: $(order), $(places) left"
 
+# A release's run goes ahead of everyone waiting, after the run that is playing, and gives up its place
+# when its time to start has passed.
+cat >"$tmp/front.mjs" <<JS
+import { readFileSync, appendFileSync } from 'node:fs';
+import { takeTurn } from '$HERE/remote-queue.mjs';
+const running = () => Number(readFileSync('$tmp/running', 'utf8'));
+const done = await takeTurn(running, { front: true, deadline: Date.now() + Number(process.argv[2]) });
+appendFileSync('$tmp/order', (done ? 'release' : 'gave-up') + '\n');
+done?.();
+JS
+echo 1 >"$tmp/running"; : >"$tmp/order"
+take e; e=$!; until_grep 'next, after 1 run' "$tmp/e.log"
+node "$tmp/front.mjs" 30000 >"$tmp/f.log" 2>&1 & f=$!
+until_grep 'next, after 1 run' "$tmp/f.log" && until_grep '2nd in line' "$tmp/e.log" || fail "a front place goes ahead of the waiting: $(cat "$tmp/f.log" "$tmp/e.log")"
+[ ! -s "$tmp/order" ] || fail "a front place still waits for the run that is playing: $(order)"
+echo 0 >"$tmp/running"; wait "$f"; echo 0 >"$tmp/running"; wait "$e"
+[ "$(order)" = "release e" ] || fail "the release starts first: $(order)"
+echo 1 >"$tmp/running"; : >"$tmp/order"; node "$tmp/front.mjs" 200 >"$tmp/g.log" 2>&1
+[ "$(order)" = gave-up ] && [ "$(places)" = 0 ] || fail "past its deadline the place is given up: $(order), $(places) left"
+
 grep -q 'max-parallel: 14' "$HERE/../.github/workflows/balance.yml" || fail "the workflow plays at most 14 shards at once"
 [ $fails -eq 0 ] && echo "remote-queue: all cases pass"
 exit $fails

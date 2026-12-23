@@ -123,7 +123,7 @@ function parse(argv) {
     const cut = argv.indexOf('--');
     const command = cut < 0 ? [] : argv.slice(cut + 1);
     if (!command.length) fail(`exec wants -- and then the command\n${USAGE}`);
-    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'fetch', 'workflow-ref', 'ref']), command };
+    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'fetch', 'workflow-ref', 'ref', 'front', 'start-within']), command };
   }
   if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance, pair or exec\n${USAGE}`);
   const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'fetch', 'workflow-ref'];
@@ -137,6 +137,7 @@ function parseOptions(kind, argv, names) {
     const name = /^--([a-z-]+)$/.exec(argv[i])?.[1];
     if (name === 'start') { got.start = true; continue; }
     if (!name || !known.has(name)) fail(`unrecognised argument ${argv[i]}\n${USAGE}`);
+    if (name === 'front') { got.front = true; continue; }
     const value = argv[++i];
     if (value === undefined || value.startsWith('--')) fail(`--${name} needs a value`);
     if (name === 'set') got.sets.push(value); else got[name] = value;
@@ -209,7 +210,8 @@ async function dispatch(spec, workflowRef) {
 // Balance runs GitHub has not finished, whoever started them.
 const unfinished = () => JSON.parse(gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '30', '--json', 'status'])).filter((r) => r.status !== 'completed').length;
 
-async function wait(id) {
+// Waits for the run to end. With `startBy` (epoch ms), a run with no shard playing by then is cancelled.
+async function wait(id, startBy = Infinity) {
   let last = '';
   let errors = 0;
   for (;;) {
@@ -224,6 +226,10 @@ async function wait(id) {
     if (line !== last) console.log(`remote-balance: ${line}`);
     last = line;
     if (view.status === 'completed') return view;
+    if (Date.now() >= startBy && !view.jobs.some((j) => j.name.startsWith('play') && ['in_progress', 'completed'].includes(j.status))) {
+      try { gh(['run', 'cancel', id]); } catch { /* the message below still says why nothing came back */ }
+      fail(`run ${id} did not start playing in time and was cancelled`, 1);
+    }
     await sleep(20000);
   }
 }
@@ -231,10 +237,17 @@ async function wait(id) {
 async function local(argv) {
   const got = parse(argv);
   let id = got.fetch;
+  let startBy = Infinity;
   if (!id) {
     const spec = await build(got);
+    if (got['start-within'] !== undefined) {
+      const seconds = Number(got['start-within']);
+      if (!(seconds > 0)) fail('--start-within must be a number of seconds');
+      startBy = Date.now() + seconds * 1000;
+    }
     // The next in line sees this run on GitHub as soon as dispatch returns, so the place is given up there.
-    const leave = await takeTurn(unfinished);
+    const leave = await takeTurn(unfinished, { front: got.front, deadline: startBy });
+    if (!leave) fail('not started in time: another run is still playing', 1);
     id = await dispatch(spec, got['workflow-ref']);
     leave();
     console.log(`remote-balance: run ${id}, ${spec.shards} shard(s); ${['a', 'b'].filter((s) => spec[s]).map((s) => `${s} ${spec[s].slice(0, 8)}`).join(', ')}`);
@@ -247,7 +260,7 @@ async function local(argv) {
       process.exit(code);
     });
   }
-  const view = await wait(id);
+  const view = await wait(id, startBy);
   if (view.conclusion !== 'success') {
     let log = '';
     try { log = gh(['run', 'view', id, '--log-failed']).split('\n').slice(-30).join('\n'); } catch { /* the URL has it */ }

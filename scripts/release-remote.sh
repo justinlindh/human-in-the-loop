@@ -7,8 +7,10 @@
 #          waits for that result. 0 every shard of the step passed on <sha>; 1 a test failed, or a shard
 #          is missing or played another commit; 75 GitHub did not deliver (failed, or too long), so run
 #          the step here
-# Env: HITL_RELEASE_REMOTE_WAIT seconds the run may take, its wait in line included (default 2400),
-# HITL_REMOTE_BALANCE the command in place of `node scripts/remote-balance.mjs` (tests).
+# The run goes to the front of the line for GitHub's runners (scripts/remote-queue.mjs).
+# Env: HITL_RELEASE_START_WAIT seconds it may wait to start playing (default 600),
+# HITL_RELEASE_REMOTE_WAIT seconds it may take in all (default 2400), HITL_REMOTE_BALANCE the command in
+# place of `node scripts/remote-balance.mjs` (tests).
 set -uo pipefail
 usage="usage: scripts/release-remote.sh start <dir> <sha> | collect <dir> <sha> <full|balance>"
 verb="${1:-}" dir="${2:-}" sha="${3:-}" part="${4:-}"
@@ -27,7 +29,7 @@ if [ "$verb" = start ] && [ $# -eq 3 ]; then
   read -r -a remote <<<"${HITL_REMOTE_BALANCE:-node $here/remote-balance.mjs}"
   rm -f "$dir/rc"
   # A run past the limit is interrupted, which cancels it on GitHub.
-  timeout "$limit" "${remote[@]}" exec --ref "$sha" --shards "$SHARDS" -- bash -c "$shard" >"$dir/out" 2>"$dir/err" &
+  timeout "$limit" "${remote[@]}" exec --ref "$sha" --shards "$SHARDS" --front --start-within "${HITL_RELEASE_START_WAIT:-600}" -- bash -c "$shard" >"$dir/out" 2>"$dir/err" &
   run=$!
   trap 'kill "$run" 2>/dev/null' TERM INT HUP
   wait "$run"; rc=$?

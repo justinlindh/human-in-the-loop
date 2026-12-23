@@ -29,11 +29,12 @@ function line(dir) {
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 
 // Waits to be first in line with no run on GitHub (`running` counts the unfinished ones), and returns
-// the function that gives the place up: call it once the new run shows on GitHub.
-export async function takeTurn(running, log = console.log) {
+// the function that gives the place up: call it once the new run shows on GitHub. `front` takes the
+// place ahead of everyone waiting; past `deadline` (epoch ms) the place is given up and null returned.
+export async function takeTurn(running, { front = false, deadline = Infinity, log = console.log } = {}) {
   const dir = queueDir();
   mkdirSync(dir, { recursive: true });
-  const mine = `${String(Date.now()).padStart(15, '0')}-${process.pid}-${started(process.pid)}`;
+  const mine = `${String(front ? 0 : Date.now()).padStart(15, '0')}-${process.pid}-${started(process.pid)}`;
   writeFileSync(join(dir, mine), '');
   const leave = () => rmSync(join(dir, mine), { force: true });
   process.once('exit', leave);
@@ -53,6 +54,7 @@ export async function takeTurn(running, log = console.log) {
     }
     if (state !== said) log(`remote-balance: waiting for a turn: ${state}`);
     said = state;
+    if (Date.now() >= deadline) { leave(); return null; }
     await new Promise((r) => setTimeout(r, POLL));
   }
 }
