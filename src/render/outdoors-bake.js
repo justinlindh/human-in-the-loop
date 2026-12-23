@@ -216,6 +216,32 @@ export class Soup {
     return true;
   }
 
+  // Whatever reaches the board's edges carried on `by` metres past them: its roads, pavements and grass.
+  // Nothing under `low` counts.
+  apron({ x0, x1, z0, z1 }, by, low) {
+    const out = new Soup(512), E = 1e-3;
+    const carry = (from, axis, edge, dir) => {
+      const other = 2 - axis;
+      for (let t = 0, last = from.n; t < last; t += 3) {
+        const n = [0, 1, 2].map((k) => from.nor[t * 4 + k] / 127);
+        if (Math.abs(n[axis]) > 0.5 || n[1] < -0.5) continue;
+        for (const [i, j] of [[0, 1], [1, 2], [2, 0]]) {
+          const ends = [t + i, t + j].map((v) => [0, 1, 2].map((k) => from.pos[v * 3 + k]));
+          if (!ends.every((p) => (p[axis] - edge) * dir > -E && p[1] > low)) continue;
+          if (Math.abs(ends[0][other] - ends[1][other]) + Math.abs(ends[0][1] - ends[1][1]) < E) continue;
+          const at = (p, far) => p.map((v, k) => (k === axis ? edge + far * dir : v));
+          const c = [0, 1, 2].map((k) => from.col[t * 4 + k]), kind = from.col[t * 4 + 3], [p, q] = ends;
+          out.tri(at(p, 0), at(q, 0), at(q, by), n, c, kind);
+          out.tri(at(p, 0), at(q, by), at(p, by), n, c, kind);
+        }
+      }
+    };
+    carry(this, 0, x0, -1); carry(this, 0, x1, 1);
+    // Along z from the wider ground, so the corners are filled as well.
+    for (const from of [out, this]) { carry(from, 2, z0, -1); carry(from, 2, z1, 1); }
+    return out;
+  }
+
   // lastFirst: triangles in the reverse of the order they were added, for layers built bottom up.
   geometry(lastFirst = false) {
     const g = new THREE.BufferGeometry(), n = this.n;
@@ -383,6 +409,20 @@ export function sceneryMaterial(lite) {
   return (sceneryMats[lite ? 'lite' : 'full'] ??= new THREE.ShaderMaterial(lite
     ? { name: 'outdoors_lite', uniforms: OUT, vertexShader: VERT_LITE, fragmentShader: FRAG_LITE }
     : { name: 'outdoors', uniforms: OUT, vertexShader: VERT, fragmentShader: `#include <common>\n${FRAG}` }));
+}
+
+// The same ground past the board's edges, thinning into the sky. uBoard: the edges, x0, x1, z0, z1;
+// uThin: how far out of them it starts to thin and where it is gone; uShown: all of it, 0 clear to 1.
+const apronMats = {};
+export const APRON = { uBoard: { value: new THREE.Vector4() }, uThin: { value: new THREE.Vector2() }, uShown: { value: 1 } };
+export function apronMaterial(lite) {
+  const thin = (src, at) => src
+    .replace('void main() {', 'uniform vec4 uBoard; uniform vec2 uThin; uniform float uShown;\nvoid main() {')
+    .replace('gl_FragColor = vec4(o, 1.0);', `gl_FragColor = vec4(o, uShown - uShown * smoothstep(uThin.x, uThin.y, length(max(vec2(max(uBoard.x - ${at}.x, ${at}.x - uBoard.y), max(uBoard.z - ${at}.y, ${at}.y - uBoard.w)), 0.0))));`);
+  return (apronMats[lite ? 'lite' : 'full'] ??= new THREE.ShaderMaterial({
+    name: 'outdoors_apron', uniforms: { ...OUT, ...APRON }, transparent: true,
+    vertexShader: lite ? VERT_LITE : VERT, fragmentShader: lite ? thin(FRAG_LITE, 'vG') : `#include <common>\n${thin(FRAG, 'vW.xz')}`,
+  }));
 }
 
 // Pools of light on the ground at night, and soft shadows under moving things: flat quads with a

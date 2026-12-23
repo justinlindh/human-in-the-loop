@@ -5,6 +5,7 @@ import { EVENTS } from '../../data/events.js';
 import { h, setText, setHidden } from '../dom.js';
 import { icon } from '../icons.js';
 import { portraitImg } from '../widgets.js';
+import { promptSig } from '../chatPrompts.js';
 import { openSmall, ifLeft, timeLeft } from '../smallPrompt.js';
 import { choiceView, shortAmount } from './model.js';
 
@@ -58,7 +59,7 @@ export function createSmallQuestion({ answer, shown, secondsLeft }) {
       const p = open[0];
       setHidden(el, !p);
       if (!p) { sig = ''; return; }
-      const now = `${p.id}:${open.length}:${p.options.map((o) => (o.available === false ? 0 : 1)).join('')}`;
+      const now = `${open.length}:${promptSig(p)}`;
       if (now !== sig) { sig = now; build(s, p, open.length - 1); }
       setText(left, timeLeft(s, p, secondsLeft(p.id)));
       // Its time starts once it is really on screen.

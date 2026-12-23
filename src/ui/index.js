@@ -25,6 +25,7 @@ import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
+import { createProductPage } from './productPage.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
 import { icon } from './icons.js';
@@ -147,7 +148,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     meaningLog: new Map(),
     modal: null,
     // A simple modal card for panel-owned dialogs (career paths, training). Returns a close function.
-    openModal({ title, iconName, body, cls = '', onClose = null }) {
+    // `back` adds a button beside the close button that closes the card and then runs it.
+    openModal({ title, iconName, body, cls = '', onClose = null, back: goBack = null }) {
       ctx.modal?.close();
       const back = h('div.modal-back.generic');
       const dock = h('div.modal-dock');
@@ -160,6 +162,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
       back.append(h(`div.modal${cls ? `.${cls}` : ''}`, null,
         h('div.mhead', null, iconName ? icon(iconName, { size: 24 }) : null, h('h2', { text: title }), h('span.spacer'),
+          goBack ? h('button.btn.mback', { type: 'button', text: 'Back', onclick: () => { close(); goBack(); } }) : null,
           h('button.btn.x', { title: 'Close (Esc)', onclick: close }, icon('close'))),
         h('div.mbody', null, body), dock));
       layer.insertBefore(back, toasts.el);
@@ -183,6 +186,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.leftNeeds = createLeftNeeds({ act: (a) => act(a, { quiet: true }), live: getState });
   ui.currentMenu = () => menu.current;
   ui.pickPeople = createPickPeople(ctx);
+  ui.productPage = createProductPage(ctx, ui);
+  ctx.productPage = ui.productPage;
   ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
   const hud = createHud({ root: layer, controls, ui });

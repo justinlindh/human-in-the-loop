@@ -2,6 +2,7 @@ import { pAfter, pClear } from './pclock.js';
 import { h, fmtMoney, fmtNum, calendarDate } from './dom.js';
 import { scoreRun, fundingKept } from '../sim/endgame.js';
 import { icon } from './icons.js';
+import { moreBelow } from './moreBelow.js';
 import { B } from '../sim/balance.js';
 import { ERA_STARTS, CAREER_MODES, careerMode } from '../data/era-modes.js';
 import { runCardData, drawRunCard, saveRunCard, copyRunCard, canCopyImage, cardFileName } from './runCard.js';
@@ -143,6 +144,7 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
         anniversary ? h('span.small.muted', { text: 'Keep playing to carry on with this company. Your anniversary score is kept.' }) : null,
         h('span.spacer'), keep,
         h('button.btn.go.big', { onclick: () => { sfx('confirm'); controls.newGame?.(); } }, icon('launch'), ' New Game'))));
+    root.querySelector('.go-foot').append(moreBelow(root.firstChild));
     root.style.display = '';
     layer.classList.add('ended');
     sfx(g.won ? 'fanfare' : 'gameover');
