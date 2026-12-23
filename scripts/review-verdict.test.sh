@@ -11,7 +11,8 @@ cat >"$tmp/bin/gh" <<'SH'
 echo "${GH_TOKEN:-none}" >>"$T/tokens"
 case "$1 $2" in
   "pr view") echo abc1234def5678 ;;
-  "pr review") : ;;
+  "pr review") echo posted >>"$T/posted" ;;
+  "api repos/{owner}/{repo}/pulls/9/reviews?per_page=100") cat "$T/reviews" 2>/dev/null || echo '[]' ;;
   "api repos/{owner}/{repo}/pulls/9/reviews") echo https://example.test/review/1 ;;
   *) : ;;
 esac
@@ -43,5 +44,39 @@ run "$tmp/gh-as-nokey" --as lead
 [ $rc -eq 2 ] && [ ! -s "$tmp/tokens" ] && [[ "$out" == *"no GitHub App key for lead"* ]] || fail "--as a lane with no key refuses (rc $rc: $out)"
 run "$tmp/absent"
 [ $rc -eq 2 ] && [ ! -s "$tmp/tokens" ] && [[ "$out" == *"no reviewer app token; nothing posted"* ]] || fail "with no gh-as.sh it refuses before any gh call (rc $rc: $out)"
+# A pass over a standing request for changes on the same head.
+rev() { # <login> <pass|changes requested> <head7>
+  jq -nc --arg u "$1" --arg b "**Verdict: $2** (head $3)
+
+One line in pr-status.sh." '{user: {login: $u}, body: $b, html_url: "https://example.test/review/2"}'
+}
+verdict() { # <pass|changes> [extra args]: with the reviews in $tmp/reviews
+  local v="$1"; shift; : >"$tmp/posted"; : >"$tmp/tokens"
+  out="$(T="$tmp" GH_TOKEN= PATH="$tmp/bin:$PATH" HITL_GH_AS="$tmp/gh-as-key" bash "$HERE/review-verdict.sh" 9 "$v" "$tmp/body" --code-only test "$@" 2>&1)"; rc=$?
+}
+# The media check has its own self-test: a stand-in here.
+mkdir -p "$tmp/scripts/lib"; cp "$HERE/review-verdict.sh" "$HERE/ci-trusted" "$tmp/scripts/"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/scripts/lib/watched-media.sh"; chmod +x "$tmp/scripts/lib/watched-media.sh"
+HERE="$tmp/scripts"
+bot='loop-reviewer-x[bot]'
+echo "[$(rev "$bot" 'changes requested' abc1234)]" >"$tmp/reviews"
+verdict pass
+[ $rc -eq 1 ] && [ ! -s "$tmp/posted" ] && [[ "$out" == *"has changes requested by $bot"*"One line in pr-status.sh."*"--over-changes"* ]] || fail "a pass over requested changes is refused and shows them (rc $rc: $out)"
+verdict pass --over-changes
+[ $rc -eq 0 ] && [ -s "$tmp/posted" ] || fail "--over-changes posts the pass (rc $rc: $out)"
+verdict changes
+[ $rc -eq 0 ] || fail "a second request for changes posts (rc $rc: $out)"
+echo "[$(rev "$bot" 'changes requested' abc1234),$(rev justinlindh pass abc1234)]" >"$tmp/reviews"
+verdict pass
+[ $rc -eq 0 ] || fail "only the newest verdict counts (rc $rc: $out)"
+echo "[$(rev "$bot" 'changes requested' 0000000)]" >"$tmp/reviews"
+verdict pass
+[ $rc -eq 0 ] || fail "changes asked on an earlier head do not block (rc $rc: $out)"
+echo "[$(rev stranger 'changes requested' abc1234)]" >"$tmp/reviews"
+verdict pass
+[ $rc -eq 0 ] || fail "a review from outside the team does not block (rc $rc: $out)"
+echo 'not json' >"$tmp/reviews"
+verdict pass
+[ $rc -eq 2 ] && [ ! -s "$tmp/posted" ] || fail "unreadable reviews refuse the pass (rc $rc: $out)"
 [ $fails -eq 0 ] && echo "review-verdict: all cases pass" || echo "review-verdict: $fails failing"
 [ $fails -eq 0 ]

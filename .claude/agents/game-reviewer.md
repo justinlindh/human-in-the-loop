@@ -28,7 +28,7 @@ For a Dependabot PR (author `dependabot[bot]`, title `fix(deps): ...`, `build(de
 - Local CI never runs a bot PR on its own: it would execute the new packages' install scripts. You clear it first.
 - Read the diff without installing anything: `gh pr diff <n>`. Check that only `package.json`, `package-lock.json` or `.github/workflows/` change, that each bumped package's `resolved` URL is on registry.npmjs.org, and that the lockfile gains no unexpected packages and no new `"hasInstallScript": true` entries.
 - Read the changelog or release notes linked in the PR body for every bump, a major one especially, and note anything that affects the game or the tooling.
-- Post the verdict with `scripts/review-verdict.sh <n> pass|changes <body> --head <sha>`, saying what you read.
+- Post the verdict with `scripts/review-verdict.sh <n> pass|changes <body> --head <sha>`, saying what you read. A pass over a standing request for changes on the same head is refused; add `--over-changes` only when you asked for those changes or have read them and they are answered.
 - On a pass, run `scripts/ci-pr.sh <n> --allow-bot --head <sha>` from a checkout of `main`. It refuses anything but a same-repo Dependabot PR whose commits are all Dependabot's, that touches only those files, and whose head has your review pass. Then turn on auto-merge: `gh pr merge <n> --auto --merge`.
 
 For scene pose iteration, `pose.mjs --scene` runs on the studio engine in about a second with no browser, and draws nothing. Requests that need label layout (`faceCovered`, bubble covers) or a snapshot or moment open a harness page by themselves; `--browser` forces one, and `--render-reference` compares against a real rendered run.

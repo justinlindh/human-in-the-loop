@@ -3,7 +3,10 @@
 # "**Verdict: pass** (head <sha7>)" or "**Verdict: changes requested** (head <sha7>)", then the commit
 # status "review" on that head (success for pass, failure for changes), linked to the review.
 # Usage: scripts/review-verdict.sh <pr> pass|changes <body-file> [--head <sha>] [--watched <url or file>]...
-#          [--superseded <url or file>]... [--code-only <why>] [--repo <owner/name>] [--as <lane>]
+#          [--superseded <url or file>]... [--code-only <why>] [--over-changes] [--repo <owner/name>] [--as <lane>]
+#   A pass is refused (exit 1) while the newest verdict on the same head asks for changes; it prints
+#   that verdict's first lines.
+#   --over-changes  post the pass anyway: for the reviewer who asked, or someone who has read it
 #   <body-file>  the review text; its first line is also the status description
 #   --head       the head that was reviewed; refuses if the PR's head has moved since
 #   --watched    a media file on the PR that the verdict was judged from, by URL or file name; repeat
@@ -22,23 +25,24 @@
 #                token, never the checkout under review. With no key for the lane, or no gh-as.sh in this
 #                tree, it refuses (exit 2) before posting anything: a status from another identity would
 #                leave the PR blocked with every check green. HITL_GH_AS names another gh-as.sh (tests).
-# Exit 0 when posted, 1 when the head moved (before posting, or during it) or a pass doesn't name
-# the PR's media, 2 on usage or lookup errors or with no app token.
+# Exit 0 when posted, 1 when the head moved (before posting, or during it), a pass doesn't name the
+# PR's media or would override a request for changes, 2 on usage or lookup errors or with no app token.
 set -uo pipefail
 
-usage="usage: scripts/review-verdict.sh <pr> pass|changes <body-file> [--head <sha>] [--watched <url or file>]... [--superseded <url or file>]... [--code-only <why>] [--repo <owner/name>] [--as <lane>]"
+usage="usage: scripts/review-verdict.sh <pr> pass|changes <body-file> [--head <sha>] [--watched <url or file>]... [--superseded <url or file>]... [--code-only <why>] [--over-changes] [--repo <owner/name>] [--as <lane>]"
 pr="${1:-}"; verdict="${2:-}"; body="${3:-}"
 case "$pr" in ''|*[!0-9]*) echo "$usage" >&2; exit 2 ;; esac
 case "$verdict" in pass|changes) ;; *) echo "$usage" >&2; exit 2 ;; esac
 [ -f "$body" ] || { echo "review-verdict: no such body file: $body" >&2; exit 2; }
 shift 3
-want=""; repo=""; watched=(); superseded=(); why=""; as="reviewer"
+want=""; repo=""; watched=(); superseded=(); why=""; as="reviewer"; over=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --head) want="${2:?$usage}"; shift 2 ;;
     --watched) watched+=("${2:?$usage}"); shift 2 ;;
     --superseded) superseded+=("${2:?$usage}"); shift 2 ;;
     --code-only) why="${2:?$usage}"; shift 2 ;;
+    --over-changes) over=1; shift ;;
     --repo) repo="${2:?$usage}"; shift 2 ;;
     --as) as="${2:?$usage}"; shift 2 ;;
     *) echo "$usage" >&2; exit 2 ;;
@@ -86,6 +90,23 @@ text="$(mktemp)"; trap 'rm -f "$text"' EXIT
 # The head can move while the review posts: check it right before posting, and again after.
 now="$(gh pr view "${R[@]}" "$pr" --json headRefOid --jq .headRefOid)"
 [ "$now" = "$head" ] || { echo "review-verdict: #$pr moved to ${now:0:7} while posting; not posted" >&2; exit 1; }
+# Read last, so a verdict that landed while this one was written counts. Only the team's apps and
+# logins post verdicts; anyone can review a public repo, so other reviews don't.
+if [ "$verdict" = pass ] && [ "$over" = 0 ]; then
+  logins="$(grep -Ev '^[[:space:]]*(#|$)' "$(dirname "$0")/ci-trusted" | jq -Rnc '[inputs]')"
+  reviews="$(gh api "$api/pulls/$pr/reviews?per_page=100" --paginate)" || { echo "review-verdict: cannot read #$pr's reviews; pass not posted" >&2; exit 2; }
+  standing="$(jq -rs --argjson ok "$logins" --arg head "(head $short" '
+    [add[] | .user.login as $u | select(($u | test("^loop-.*\\[bot\\]$")) or ($ok | index($u) != null))
+      | select((.body // "") | split("\n")[0] | startswith("**Verdict:") and contains($head))] | last
+    | select(. != null and (.body | startswith("**Verdict: changes requested**")))
+    | "by \(.user.login): \(.html_url)\n\(.body | split("\n") | map(select(test("\\S"))) | .[0:6] | map(.[0:200]) | join("\n"))"' <<<"$reviews")" \
+    || { echo "review-verdict: cannot read #$pr's reviews; pass not posted" >&2; exit 2; }
+  if [ -n "$standing" ]; then
+    printf 'review-verdict: #%s at %s has changes requested %s\n' "$pr" "$short" "$standing" >&2
+    echo "review-verdict: pass not posted. Read it; --over-changes posts the pass anyway." >&2
+    exit 1
+  fi
+fi
 gh pr review "${R[@]}" "$pr" --comment --body-file "$text" >/dev/null || exit 2
 url="$(gh api "$api/pulls/$pr/reviews" --jq '[.[] | select(.body | startswith("**Verdict:"))] | last | .html_url')"
 
