@@ -11,13 +11,13 @@ export const bandOf = (v) => { const { slow, warn } = marks(); return v <= warn 
 
 const stillMotion = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// size: 'lg' | 'md' | 'sm'. lie: on its side, filling left to right.
-export function createTube(size = 'md', { lie = false } = {}) {
+// size: 'lg' | 'md' | 'sm'.
+export function createTube(size = 'md') {
   const surface = h('i.nx-tube-surface');
   const liquid = h('i.nx-tube-liquid', null, surface);
   const mark = (at) => h('i.nx-tube-mark', { style: { '--at': `${at}%` } });
   const { slow, warn } = marks();
-  const el = h(`span.nx-tube.nx-tube-${size}${lie ? '.nx-tube-lie' : ''}`, { 'aria-hidden': 'true' },
+  const el = h(`span.nx-tube.nx-tube-${size}`, { 'aria-hidden': 'true' },
     liquid, slow === warn ? null : mark(slow), mark(warn));
   let value = null;
 
