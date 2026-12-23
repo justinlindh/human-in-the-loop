@@ -19,7 +19,9 @@ export const SHIM = `(() => {
   window.clearTimeout = window.clearInterval = (id) => { timers.delete(id); };
   window.requestAnimationFrame = (cb) => { const id = seq++; rafs.push({ id, cb }); return id; };
   window.cancelAnimationFrame = (id) => { rafs = rafs.filter((r) => r.id !== id); };
-  const run = (fn, a) => { try { if (typeof fn === 'function') fn(...a); } catch (e) { console.error(e); } };
+  // A throw is reported as uncaught, as in a browser, so the page's error listeners (pageerror) get it
+  // while the other due callbacks still run.
+  const run = (fn, a) => { try { if (typeof fn === 'function') fn(...a); } catch (e) { reportError(e); } };
   window.__frame = (n = 1) => {
     for (let i = 0; i < n; i++) {
       now += 1000 / 30;
