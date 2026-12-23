@@ -45,7 +45,8 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   // On phones the bottom row stacks and the stylesheet's position is kept.
   function place() {
     const menu = layer.querySelector('.bottom .menu');
-    if (!menu || phoneLayout()) { el.style.bottom = ''; return; }
+    // The new screen has its own menu and places the caption from its stylesheet.
+    if (!menu || phoneLayout() || layer.classList.contains('nxt')) { el.style.bottom = ''; return; }
     const box = layer.getBoundingClientRect(), r = menu.getBoundingClientRect();
     el.style.bottom = `${Math.round(box.bottom - r.top + 14)}px`;
   }
