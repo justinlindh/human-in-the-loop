@@ -2,7 +2,7 @@
 tool: `node scripts/remote-balance.mjs <balance|pair> [their options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]`, `.github/workflows/balance.yml`
 section: sim
 who: sim, designer, integrator, reviewer
-covers: scripts/remote-balance.mjs .github/workflows/balance.yml
+covers: scripts/remote-balance.mjs scripts/remote-queue.mjs scripts/remote-queue.test.sh .github/workflows/balance.yml
 ---
 A `npm run balance` or `pair.js` run played on GitHub's runners, so long bot runs don't fill this machine. The seeds are split over a matrix; each shard plays with the ref's own sim, and the join job reports through `balance.js` or `pair.js`, so the table and JSON are the local tools'. Use it for anything of 200 seeds or more. A short screen is quicker locally.
 
@@ -14,7 +14,8 @@ Run it with `run_in_background`: it waits for the run, prints the table and the 
 - Options are the local tools'. `--jobs`, `--timeout`, `--screen` and `--expect` are accepted and have no effect: the whole run is played.
 - `--baseline` takes `main` or a JSON file from an earlier run.
 - `--start` starts the run and exits; `--fetch <id>` (with the same options) waits for it and brings it back. An interrupted wait cancels the run it started, but not a fetched one.
-- `--shards` (default one per 75 games, at most 20) sets the matrix size. The free plan runs 20 jobs at once, so two large runs queue behind each other.
+- `--shards` (default one per 75 games, at most 20) sets the matrix size. At most 14 play at once, so the other 6 of the free plan's 20 runners stay free for `ci` and `release.yml`.
+- One run at a time: before starting, the command waits in a first-come line on this machine (`scripts/remote-queue.mjs`) until no `balance` run is unfinished on GitHub, and prints its place (`waiting for a turn: 2nd in line`). `--start` waits its turn too; `--fetch` does not. Killing a waiting command gives up its place.
 - `--workflow-ref` runs the workflow and harness from another branch, to try a change to this tool.
 - Exit 2 for a bad argument or an unpushed ref, 1 when GitHub fails the run (the failed log's tail is printed).
 
