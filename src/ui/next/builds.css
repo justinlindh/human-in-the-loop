@@ -20,7 +20,7 @@
 .hitl .nx[data-size="phone"] .nx-builds { left: 6px; right: 6px; width: auto; flex-direction: row; align-items: stretch; }
 .hitl .nx[data-size="phone"] .nx-build { flex: 1; min-width: 0; min-height: 44px; flex-direction: row; align-items: center; justify-content: space-between; }
 .hitl .nx[data-size="phone"] .nx-bhead { flex: 1; min-width: 0; }
-.hitl .nx[data-size="phone"] .nx-build .nx-wire { --size-bead: 7px; flex: none; }
+.hitl .nx[data-size="phone"] .nx-build .nx-wire { display: block; --size-bead: 7px; }
 .hitl .nx[data-size="phone"] .nx-morebuilds { min-height: 44px; flex: none; }
 .hitl .nx[data-size="phone"].nx-building .nx-needs { top: 236px; max-height: calc(100% - 428px); }
 /* An open panel takes the right side: with room, the column steps left of it, and without, it waits. */
