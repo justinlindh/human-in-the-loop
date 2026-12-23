@@ -20,5 +20,5 @@ else git -C "$here" worktree add -q -f --detach "$tree" origin/main || exit 1; f
 # The last runs' output only.
 [ ! -f "$state/log" ] || { tail -n 500 "$state/log" >"$state/log.tmp" && mv "$state/log.tmp" "$state/log"; }
 cd "$tree" || exit 1
-HITL_IDLE_DIR="$state" setsid nice -n 10 node scripts/tools/idle-tests.mjs >>"$state/log" 2>&1 </dev/null 9>&- &
+HITL_IDLE_DIR="$state" setsid nice -n 10 node scripts/tools/idle-tests.mjs >>"$state/log" 2>&1 </dev/null &
 exit 0
