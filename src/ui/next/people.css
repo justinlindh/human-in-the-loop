@@ -26,7 +26,8 @@
 .hitl.nxt .nx-p-flag.nx-p-bad { background: var(--debt-ink); color: var(--on-dark); }
 .hitl.nxt .nx-p-flag.nx-p-do { background: #ffd75e; }
 .hitl.nxt .nx-p-line { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; }
-.hitl.nxt .nx-p-row .nx-p-line > span:first-child { font-size: 0.85em; }
+.hitl.nxt .nx-p-who > .nx-p-line { font-size: 1em; }
+.hitl.nxt .nx-p-line > span:first-child { font-size: 0.85em; }
 .hitl.nxt .nx-p-energy { flex: none; }
 .hitl.nxt .nx-p-energy .nx-wire { --size-bead: 5px; }
 
