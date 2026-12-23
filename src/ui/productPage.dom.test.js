@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createProductPage } from './productPage.js';
+import { createProductPage, costWords } from './productPage.js';
 import { needRows, numberOn } from './next/model.js';
 import { game, addProduct, addStaff } from '../../tests/sim/helpers.js';
 import { customerChange, productCauses } from '../sim/causes.js';
@@ -48,6 +48,25 @@ describe('a failing product\'s page', () => {
     expect(row.textContent).toContain('has nothing else on');
     row.querySelector('button').click();
     expect(act).toHaveBeenCalledWith({ type: 'assign', staffId: row.dataset.staff, assignment: { type: 'maintenance', targetId: null } });
+  });
+
+  it('says what a cause costs, and that two amounts do not add up', () => {
+    const { s, p } = sick();
+    p.customers = 500000;
+    const { page } = make(s);
+    page.open(p.id);
+    const priced = productCauses(s, p.id).filter((c) => c.cost);
+    expect(priced.length).toBeGreaterThan(1);
+    expect([...document.querySelectorAll('.nx-cost')].map((e) => e.textContent)).toEqual(priced.map((c) => costWords(c.cost)));
+    expect(document.querySelector('.nx-overlap').textContent).toBe("These overlap, so don't add them up.");
+  });
+
+  it('words an amount as a cost, by the unit it comes in', () => {
+    expect(costWords({ amount: 13000, per: 'month', kind: 'upTo' })).toBe('costs up to $13K a month');
+    expect(costWords({ amount: 850, per: 'week', kind: 'upTo' })).toBe('costs up to $850 a week');
+    expect(costWords({ amount: 900, per: 'week', kind: 'missed' })).toBe('missed about $900 of sales this week');
+    expect(costWords({ amount: 60, per: 'month', kind: 'upTo' })).toBe('costs under $100 a month');
+    expect(costWords({ amount: 60, per: 'week', kind: 'missed' })).toBe('missed under $100 of sales this week');
   });
 
   it('leads with the outage: what it has cost and who is on it', () => {

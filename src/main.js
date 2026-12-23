@@ -357,7 +357,7 @@ async function boot() {
     if (sim.state.pendingDecision && speed > 0
       && (renderer.moments?.active.length || renderer.moments?.extras().length || renderer.incentives?.party || renderer.incentives?.dance)) return true;
     const v = renderer.view?.();
-    const view = v ? [v.x, v.y, v.z, v.zoom].map((n) => n.toFixed(3)).join() : '';
+    const view = v ? [v.x, v.y, v.z, v.zoom, ...(v.frame ?? [])].map((n) => n.toFixed(3)).join() : '';
     const moved = view !== lastView;
     lastView = view;
     return moved;
