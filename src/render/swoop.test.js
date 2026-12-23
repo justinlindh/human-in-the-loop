@@ -480,7 +480,7 @@ describe('when one plays', () => {
   });
 
   it('has more ground out while the end of a run is up, and only then', () => {
-    expect(smash()).toBe(true);
+    expect(smash()).toBeTruthy();
     swoops.cancel();
     expect(reach).not.toHaveBeenCalled();
     over(true);
@@ -539,7 +539,7 @@ describe('when one plays', () => {
   it('marks a moment as holding only while the swoop films it', () => {
     const s = { kind: 'printer_jam', key: 'p-1' };
     expect(swoops.spotlight(s)).toBe(s);
-    expect(smash()).toBe(true);
+    expect(smash()).toEqual({ lens: [expect.any(Number), expect.any(Number), expect.any(Number)] });
     expect(swoops.spotlight(s).holds).toBe(true);
     swoops.cancel();
     expect(swoops.spotlight(s)).toBe(s);
@@ -576,7 +576,7 @@ describe('when one plays', () => {
 
   it('counts as seen only once it has run a second', () => {
     for (const seconds of [0.5, 1.2]) {
-      expect(smash()).toBe(true);
+      expect(smash()).toEqual({ lens: [expect.any(Number), expect.any(Number), expect.any(Number)] });
       swoops.step(seconds);
       swoops.cancel();
     }
@@ -588,7 +588,7 @@ describe('when one plays', () => {
     cam.hold('p-1', { x: 5, z: -3 }, { zoom: 2.4 });
     for (let i = 0; i < 240; i++) cam.update(1 / 60);
     expect(rig.zoom).toBeGreaterThan(2);
-    expect(smash()).toBe(true);
+    expect(smash()).toEqual({ lens: [expect.any(Number), expect.any(Number), expect.any(Number)] });
     swoops.step(1);
     press('pointerdown');
     expect(rig.target.distanceTo(before.at)).toBeLessThan(1e-6);
