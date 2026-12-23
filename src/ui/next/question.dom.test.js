@@ -19,7 +19,7 @@ describe('the question card', () => {
     expect(document.body.textContent).not.toContain('null');
   });
 
-  it('asks for Agree on a choice that changes the company, and takes any other at once', () => {
+  it('asks for Agree on every choice of a company-changing question', () => {
     const s = createGame({ seed: 11 });
     const taken = [];
     const card = createQuestion({ root: document.body, choose: (i) => taken.push(i), onPreview: () => {} });
@@ -36,8 +36,9 @@ describe('the question card', () => {
     agree.click();
     expect(taken).toEqual([0]);
     expect(card.onKey({ key: '2' })).toBe(true);
-    expect(taken).toEqual([0, 1]);
+    expect(taken).toEqual([0]);
+    expect(agree.textContent).toBe('Agree to 2');
     card.onKey({ key: 'Enter' });
-    expect(taken).toEqual([0, 1, 0]);
+    expect(taken).toEqual([0, 1]);
   });
 });
