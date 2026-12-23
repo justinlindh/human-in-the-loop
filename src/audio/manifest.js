@@ -19,6 +19,8 @@ export const DUCK = {
   cheer: { music: 0.6, attack: 0.05, release: 1.5 },
   decision: { music: 0.45, attack: 0.3, release: 1.2 },
   stinger: { music: 0.25, attack: 0.3, release: 1 },
+  // The hush before a training result.
+  trainPause: { music: 0.1, attack: 0.5, release: 0.8 },
 };
 
 // priority 1..10 (higher steals lower on a full bus); cooldown in s per cue; files: variants picked by rng.
@@ -36,6 +38,16 @@ export const CUES = {
   // director keeps them silent at top speed and on a phone on Low. Timing is BEADS.
   'sfx.bead': { bus: 'sfx', files: ['ui/bead_1', 'ui/bead_2', 'ui/bead_3', 'ui/bead_4', 'ui/bead_5'], priority: 1, gain: 0.6, delivered: true },
   'sfx.beadDrop': { bus: 'sfx', files: ['ui/bead_drop'], priority: 1, gain: 0.6, delivered: true },
+  // The training scenes (hitl:training, see TRAINING). Each cue's files are takes of one sound.
+  ...Object.fromEntries([
+    ['train.stat1', 'stat1', 3], ['train.stat2', 'stat2', 3], ['train.stat3', 'stat3', 3], ['train.biggest', 'biggest', 3],
+    ['train.zero', 'zero', 3], ['train.greeting', 'greeting', 3], ['train.held', 'held', 2, 'trainPause'], ['train.chord', 'chord', 3, null, 7],
+    ['train.breakthrough', 'breakthrough', 1, 'stinger', 8], ['train.idea', 'idea', 1, null, 7],
+  ].map(([id, name, takes, duck, priority = 6]) => [id, {
+    // The sounds that close or crown a scene outrank its knocks, so a full bus never drops them.
+    bus: 'sfx', cooldown: 0.05, priority, delivered: true, ...(duck && { duck }),
+    files: takes > 1 ? Array.from({ length: takes }, (_, i) => `sfx/train_${name}_${i + 1}`) : [`sfx/train_${name}`],
+  }])),
   'ui.blip': { bus: 'ui', files: ['ui/blip'], cooldown: 0.25, priority: 1 },
   // A Yak reply prompt opened: a soft ping, spaced out so it never nags.
   'ui.prompt': { bus: 'ui', files: ['ui/blip'], cooldown: 4, priority: 3, gain: 0.7 },
@@ -117,10 +129,31 @@ export const CUES = {
 // (`ramp`: first and last gain). `rest` is the least silence between one change's sound and the next.
 export const BEADS = { slide: 0.25, drop: 0.35, gap: 0.09, longest: 0.7, rest: 0.4, semitone: 1, ramp: [0.85, 1], most: 10 };
 
+// The training scenes send a window event `hitl:training` with detail { sound, step?, kind?, on?, full? }:
+//   greeting      they walk back in
+//   held          the hush before the first number; the music all but stops
+//   stat          a stat moves; `step` 1, 2 or 3 for the first, second, third, each higher
+//   biggest       the last and biggest stat: lowest and fullest
+//   zero          a stat that did not move
+//   chord         the line saying what it means; a skipped scene goes straight here
+//   breakthrough  the breakthrough, with two colleagues' surprise
+//   idea          they bring back a product idea
+//   loop          `kind` 'course' | 'workshop' | 'conference', `on` true to start and false to stop
+// At top speed only a sound marked `full` (a scene that holds the clock) is heard.
+export const TRAINING = {
+  sounds: ['greeting', 'held', 'stat', 'biggest', 'zero', 'chord', 'breakthrough', 'idea'],
+  steps: 3,
+  loops: { course: 'sfx/train_loop_course', workshop: 'sfx/train_loop_workshop', conference: 'sfx/train_loop_conference' },
+  fade: 0.4,
+};
+
 // A notable deal's beat: a boxed sale (the seller raises a retail box) has its own sound; otherwise the era
 // picks the bell, and an era not listed in DEAL_CUES (Classic, the ChatGBT moment) rings the handbell. All of
 // them share one clock: at most one deal sound per DEAL_GAP_S seconds, whichever cue it is.
 export const DEAL_BOX = 'sfx.deal_box';
+// The longest a new office takes from its sim event to landing (a camera swoop on its way there holds it
+// back). A sting that waits for the others (AFTER_STINGERS) allows for it.
+export const OFFICE_LANDING_MAX_S = 3;
 export const DEAL_GAP_S = 30;
 export const DEAL_CUES = {
   preinternet: 'sfx.deal_bell_preinternet',
@@ -197,12 +230,16 @@ export const ON_EVENT = {
   // The founder's quick post: a small cheer when it lands, a wince when it backfires, nothing when flat.
   posted: (e) => ({ landed: 'sfx.reward', backfired: 'sfx.bad' })[e.outcome] ?? null,
   // Growth (#549). A promotion's level-up in the same batch plays only the promotion (see director).
+  // Silent here: the training scene sends its own sounds (hitl:training), and that person's level-up,
+  // promotion and trait sounds in the same batch are skipped (see director).
+  trainingLanded: null,
   levelUp: 'sfx.levelUp',
   promoted: 'sfx.promotion',
   traitEarned: 'sfx.trait',
   skillTrained: 'sfx.trait',
   award: 'sfx.award',
-  officeUpgrade: 'stinger.office',
+  // Silent here: the office stinger sounds as the new office lands (hitl:officeLanded from the renderer).
+  officeUpgrade: null,
   gameOver: (e, s) => (s?.gameOver?.won ? 'stinger.win' : 'stinger.gameover'),
   era: (e) => ERA_SOUNDS[e.eraId ?? e.era]?.stinger ?? 'stinger.era',
   unlock: 'ui.unlock',

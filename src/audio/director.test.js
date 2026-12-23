@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createDirector, voiceBank, bedSeconds } from './director.js';
 import { ASSETS } from './loader.js';
-import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, BEADS } from './manifest.js';
+import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, TRAINING, BEADS } from './manifest.js';
 
 const contract = readFileSync(new URL('../contract/contract.md', import.meta.url), 'utf8');
 const eventTypes = () => {
@@ -284,10 +284,17 @@ describe('audio director', () => {
     expect(createDirector().events([{ type: 'incentive', reward: 'music_night', genre: 'yodel' }], s, 1).some((c) => c.op === 'dance')).toBe(true);
   });
 
+  it('sounds the office stinger as the new office lands, not when the move is bought', () => {
+    const d = createDirector();
+    expect(d.events([{ type: 'officeUpgrade' }], state(), 1).filter((c) => c.op === 'play')).toEqual([]);
+    const [sting] = d.officeLanded(3.7);
+    expect(sting).toMatchObject({ cue: 'stinger.office', at: 3.7, duck: 'stinger' });
+  });
+
   it('ducks the music under every stinger for the buffer, not a fixed time', () => {
     const d = createDirector();
     const s = state({ products: [{ id: 'p1', version: 1 }] });
-    const evs = [{ type: 'launch', productId: 'p1' }, { type: 'era', era: 'agents' }, { type: 'officeUpgrade' }, { type: 'award' }];
+    const evs = [{ type: 'launch', productId: 'p1' }, { type: 'era', era: 'agents' }, { type: 'award' }];
     for (const [i, e] of evs.entries()) {
       const cmds = d.events([e], s, 100 + i * 10);
       const sting = cmds.find((c) => c.op === 'play' && (c.cue.startsWith('stinger.') || c.cue === 'sfx.award'));
@@ -914,6 +921,93 @@ describe('moulded button presses', () => {
     d.moment({ key: 'printer_jam', phase: 'start', id: 'm1' }, 1);
     expect(d.cue('press', 2)).toHaveLength(1);
     expect(d.cue('pressMain', 3)).toHaveLength(1);
+  });
+});
+
+describe('training scene sounds', () => {
+  const plays = (out) => out.filter((c) => c.op === 'play').map((c) => c.cue);
+
+  it('has a delivered file for every take and loop', () => {
+    const files = [...Object.values(TRAINING.loops), ...Object.entries(CUES).filter(([id]) => id.startsWith('train.')).flatMap(([, c]) => c.files)];
+    for (const f of files) expect(ASSETS.sfx[f.slice(4)]?.file, f).toBeTruthy();
+  });
+
+  it('plays each named sound, with the three stat steps kept apart', () => {
+    const d = createDirector();
+    let t = 1;
+    for (const sound of TRAINING.sounds) expect(plays(d.training({ sound }, t += 3)), sound).toHaveLength(1);
+    for (const step of [1, 2, 3]) expect(plays(d.training({ sound: 'stat', step }, t += 3))).toEqual([`train.stat${step}`]);
+    expect(plays(d.training({ sound: 'stat', step: 9 }, t += 3))).toEqual(['train.stat3']);
+    expect(d.training({ sound: 'nothing' }, t += 3)).toEqual([]);
+    expect(d.training(undefined, t += 3)).toEqual([]);
+  });
+
+  it('never plays the same take twice running', () => {
+    const d = createDirector();
+    for (const sound of ['greeting', 'held', 'zero']) {
+      const files = Array.from({ length: 20 }, (_, i) => d.training({ sound }, i * 3)[0].file);
+      files.slice(1).forEach((f, i) => expect(f).not.toBe(files[i]));
+    }
+  });
+
+  it('hushes the music for the pause', () => {
+    expect(createDirector().training({ sound: 'held' }, 1)[0].duck).toBe('trainPause');
+  });
+
+  it('keeps the closing sounds on Low, however fast the knocks before them came', () => {
+    const d = createDirector({ quality: 'low' });
+    d.training({ sound: 'held' }, 1);
+    for (const [i, sound] of ['stat', 'stat', 'biggest'].entries()) d.training({ sound, step: i + 1 }, 1.1 + i * 0.1);
+    expect(plays(d.training({ sound: 'chord' }, 1.35))).toEqual(['train.chord']);
+    expect(plays(d.training({ sound: 'breakthrough' }, 1.4))).toEqual(['train.breakthrough']);
+    expect(plays(d.training({ sound: 'idea' }, 1.45))).toEqual(['train.idea']);
+  });
+
+  it('is heard through the scene\'s own focus', () => {
+    const d = createDirector();
+    d.moment({ key: 'printer_jam', phase: 'start', id: 'm1' }, 1);
+    expect(plays(d.training({ sound: 'chord' }, 2))).toEqual(['train.chord']);
+  });
+
+  it('is quiet at top speed unless the scene holds the clock', () => {
+    const d = createDirector();
+    d.update(state(), 0, { speed: 4 });
+    expect(d.training({ sound: 'chord' }, 1)).toEqual([]);
+    expect(d.training({ sound: 'loop', kind: 'course', on: true }, 2)).toEqual([]);
+    expect(plays(d.training({ sound: 'chord', full: true }, 3))).toEqual(['train.chord']);
+  });
+
+  it('runs one room loop at a time and lets it go', () => {
+    const d = createDirector();
+    const loop = (kind, on, t) => d.training({ sound: 'loop', kind, on }, t).map((c) => [c.id, c.gain]);
+    expect(loop('course', true, 1)).toEqual([[TRAINING.loops.course, 1]]);
+    expect(loop('course', true, 2)).toEqual([]);
+    expect(loop('workshop', true, 3)).toEqual([[TRAINING.loops.course, 0], [TRAINING.loops.workshop, 1]]);
+    expect(loop('course', false, 4)).toEqual([]);
+    expect(loop('workshop', false, 5)).toEqual([[TRAINING.loops.workshop, 0]]);
+  });
+
+  it('releases the loop when another game is loaded', () => {
+    const d = createDirector();
+    d.update(state(), 0, {});
+    d.training({ sound: 'loop', kind: 'conference', on: true }, 1);
+    const out = d.update(state(), 2, {}).filter((c) => c.op === 'loop' && c.id === TRAINING.loops.conference);
+    expect(out.map((c) => c.gain)).toEqual([0]);
+  });
+
+  it('decodes the files once someone is away on training', () => {
+    const d = createDirector();
+    const s = state();
+    s.staff[0].training = { program: 'course' };
+    const preload = d.update(s, 0, {}).find((c) => c.op === 'preload' && c.ids.includes(TRAINING.loops.course));
+    expect(preload).toBeTruthy();
+    expect(d.update(s, 1, {}).some((c) => c.op === 'preload' && c.ids.includes(TRAINING.loops.course))).toBe(false);
+  });
+
+  it('skips the separate growth sounds of someone whose training just landed', () => {
+    const events = (landed) => [{ type: 'trainingLanded', staffId: landed }, { type: 'levelUp', staffId: 's1' }, { type: 'skillTrained', staffId: 's1' }, { type: 'traitEarned', staffId: 's1' }];
+    expect(plays(createDirector().events(events('s1'), state(), 1))).toEqual([]);
+    expect(plays(createDirector().events(events('s2'), state(), 1))).toEqual(['sfx.levelUp', 'sfx.trait']);
   });
 });
 

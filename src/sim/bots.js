@@ -33,6 +33,7 @@ import { next, sideRng } from './rng.js';
 import { needsSignals } from './needs.js';
 import { CAUSE_JOBS, productCauses } from './causes.js';
 import { jobSuggestions } from './jobs.js';
+import { fillInProduct } from './fill-in.js';
 import { advice, offered } from './advisors.js';
 import { companyChoices } from './sizes.js';
 import { PATHS } from '../data/paths.js';
@@ -496,12 +497,9 @@ function takeOffers(s, noHelper = () => {}) {
   if (s.stats.launches > 0) act(s, upgradeIfRich(s, 1.5, true));
 
   if (!s.projects.some((j) => j.kind === 'new')) {
-    const { unlockedCategories: categories, unlockedAngles: angles } = s.market;
-    const known = Object.keys(s.discoveredCombos).map((k) => k.split(':')).filter(([c, a]) => categories.includes(c) && angles.includes(a));
-    const [category, angle] = known.length ? anyOf(s, 'product', known) : [anyOf(s, 'category', categories), anyOf(s, 'angle', angles)];
-    const model = Object.keys(s.models).find((m) => s.models[m].available && !s.models[m].deprecated);
+    const { category, angle, model, size } = fillInProduct(s);
     const team = builders(s).filter((p) => p.assignment.type === 'idle' || (p.founder && p.assignment.type !== 'project'));
-    const res = team.length ? dispatch(s, { type: 'startProject', kind: 'new', name: botProductName(s, category), category, angle, model, size: 'small' }) : { ok: false };
+    const res = team.length ? dispatch(s, { type: 'startProject', kind: 'new', name: botProductName(s, category), category, angle, model, size }) : { ok: false };
     if (res.ok) act(s, assignAll(s, team, res.projectId));
   }
   for (const p of liveProducts(s)) {
