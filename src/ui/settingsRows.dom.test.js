@@ -37,7 +37,19 @@ describe('Settings rows', () => {
     window.removeEventListener('hitl:cameraSettings', hear);
   });
 
-  it('treats a two-choice control as a toggle', () => {
+  it('treats Yak, a two-choice setting, as a toggle', () => {
     expect(named(open(), 'Yak').classList.contains('togglerow')).toBe(true);
+  });
+
+  it('reads Sound off at zero volume, and keeps the switch and the slider together', () => {
+    const rows = open();
+    const sw = named(rows, 'Sound').querySelector('.switch');
+    const slider = named(rows, 'Master volume').querySelector('input');
+    slider.value = '0';
+    slider.dispatchEvent(new Event('input'));
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    sw.click();
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    expect(Number(slider.value)).toBeGreaterThan(0);
   });
 });

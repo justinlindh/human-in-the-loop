@@ -170,6 +170,15 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
 
   function render() {
     const setBus = (id, v) => { settings.bus = { ...settings.bus, [id]: v }; saveSettings(settings); applySettings(controls, settings); };
+    // Sound is off when muted or at zero volume, as the top bar's switch reads it, so this switch and the
+    // master slider follow each other.
+    const master = level(settings.volume, (v) => { set('volume', v); setSwitch(sound, !isMuted()); });
+    const sound = toggle('Sound', () => !isMuted(), () => {
+      setMuted(!isMuted());
+      const pct = Math.round(settings.volume * 100);
+      master.querySelector('input').value = String(pct);
+      setText(master.querySelector('b'), `${pct}%`);
+    });
     // A row whose control is an on/off toggle keeps it beside the label on a phone; wider controls may wrap under it.
     const isToggle = (ctl) => !!ctl?.matches && (ctl.matches('.switch') || (ctl.matches('.seg') && ctl.children.length === 2));
     const row = (label, hint, ctl) => h(isToggle(ctl) ? 'div.setrow.togglerow' : 'div.setrow', null, h('div', null, h('b', { text: label }), hint ? h('div.small.muted', { text: hint }) : null), ctl);
@@ -178,9 +187,9 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
         h('button.btn.x', { title: 'Close (Esc)', onclick: () => close() }, icon('close'))),
       h('div.mbody', null,
         h('h3.sethead', { text: 'Audio' }),
-        row('Master volume', null, level(settings.volume, (v) => set('volume', v))),
+        row('Master volume', null, master),
         ...BUSES.map((b) => row(b.label, null, level(settings.bus?.[b.id] ?? 1, (v) => setBus(b.id, v)))),
-        row('Sound', null, toggle('Sound', () => !settings.muted, () => set('muted', !settings.muted))),
+        row('Sound', null, sound),
         h('h3.sethead', { text: 'Game' }),
         row('Graphics quality', 'Low turns off ambient occlusion, bloom, and tilt-shift. Auto picks Low on a slow or software GPU.',
           seg([{ v: 'auto', label: controls.autoQuality ? `Auto (${controls.autoQuality === 'low' ? 'Low' : 'High'})` : 'Auto' }, { v: 'low', label: 'Low' }, { v: 'high', label: 'High' }],
