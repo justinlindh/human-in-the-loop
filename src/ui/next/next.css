@@ -446,12 +446,10 @@
 .hitl .nx[data-size="phone"] .nx-have { padding-block: var(--space-1); }
 .hitl .nx[data-size="phone"] .nx-choice { padding-block: var(--space-1); min-height: 52px; }
 .hitl.nx-asking .nx[data-size="phone"] .nx-time { left: auto; justify-content: flex-end; }
-.hitl .nx .nx-yak.nx-quiet .nx-lines, .hitl .nx[data-size="phone"] .nx-yak.nx-quiet:not(.nx-previewing) { display: none; }
-/* A waiting small question takes the news line's place. */
-.hitl .nx[data-size="phone"] .nx-yak.nx-previewing .nx-lines { display: none; }
+.hitl .nx .nx-yak.nx-quiet .nx-lines, .hitl .nx[data-size="phone"] .nx-yak.nx-quiet { display: none; }
 .hitl .nx .nx-yakhead { gap: var(--space-3); }
 /* Ahead of its time: the chat waits for something to say. */
-.hitl .nx .nx-yak.nx-notyet, .hitl .nx[data-size="phone"] .nx-yak.nx-notyet:not(.nx-previewing), .hitl .nx[data-size="small"] .nx-yak.nx-notyet { display: none; }
+.hitl .nx .nx-yak.nx-notyet, .hitl .nx[data-size="phone"] .nx-yak.nx-notyet, .hitl .nx[data-size="small"] .nx-yak.nx-notyet { display: none; }
 /* A card with more below the edge says so, until it is scrolled to the end. */
 .hitl .nx .nx-below { position: sticky; bottom: calc(-1 * var(--space-3)); align-self: stretch; text-align: center; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); font-weight: 700; font-size: var(--text-note); pointer-events: none; }
 .hitl .nx .nx-below[hidden] { display: none; }
@@ -462,6 +460,5 @@
 .hitl:not(.nx-chat, .nx-asking, .nx-banded) .nx[data-size="phone"] .nx-yakkey:not([hidden]) { display: grid; place-items: center; position: absolute; left: 6px; bottom: 92px; width: var(--size-key); height: calc(var(--size-key) - var(--edge-button)); padding: 0; pointer-events: auto; }
 .hitl .nx .nx-yakpic .nx-mascot { display: block; width: 40px; height: 40px; position: static; }
 .hitl .nx[data-size="phone"] .nx-yakunread { display: none; }
-.hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) { left: calc(12px + var(--size-key)); }
-.hitl .nx[data-size="phone"]:has(.nx-yak.nx-small-open) .nx-yakkey.nx-btn:not([hidden]) { display: none; }
+.hitl .nx[data-size="phone"] .nx-yak { left: calc(12px + var(--size-key)); }
 .hitl .nx[data-size="small"] .nx-name { font-size: var(--text-note); }

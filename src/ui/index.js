@@ -686,7 +686,8 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'chat': chat.add(e, e.week ?? state.week); break;
         case 'askPresented': {
-          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.presented(); chat.revealPrompt(id); }, phone: phoneLayout() });
+          // The new screen has a box for a small question; on a phone today's folded Yak shows one line.
+          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.presented(); chat.revealPrompt(id); }, smallBox: !!next || phoneLayout() });
           break;
         }
         case 'say': callGrid.say(e, state); break;

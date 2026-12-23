@@ -41,8 +41,8 @@
 //              the game
 //   yakdecision  a decision raised with the big Yak open shows on top of it, answering it works, the
 //              clock is released, and the minimize button is at least 44 px
-//   smallask   phones, both interfaces: a small question leaves Yak shut and the clock running, its line
-//              by the chat button opens Yak, and a reply there answers it
+//   smallask   phones, both interfaces: a small question leaves Yak shut and the clock running and can be
+//              answered (today's: its line by the chat button opens Yak; new: in its own box)
 //   fit        desktop only, at 1000 to 1920 px wide: with the longest HUD (boxed era, long company name,
 //              three-digit meters, a weekly change, paused) nothing spills out of a top-bar tile, and with
 //              that company saved nothing spills out of a title button
@@ -1433,8 +1433,8 @@ const CHECKS = {
     return { fails };
   },
 
-  // A small question on a phone, in today's interface and the new one: Yak stays shut, one line by its button
-  // says what is asked, and a tap opens it at the replies.
+  // A small question on a phone leaves Yak shut and the clock running. Today's interface shows one line that
+  // opens Yak at the replies; the new one has the replies in its own box, beside the chat button.
   async smallask({ page, tap, shot }) {
     const fails = [];
     const base = new URL(page.url());
@@ -1467,10 +1467,12 @@ const CHECKS = {
       const now = await page.evaluate(() => ({ max: !!document.querySelector('.chat.max'), speed: window.__HITL.controls.getSpeed() }));
       if (now.max) fails.push(`${tag}: a small question opened Yak over the game`);
       if (!now.speed) fails.push(`${tag}: a small question stopped the clock`);
-      try { await tap(page.locator('.sprev:visible').first()); } catch { fails.push(`${tag}: the question's line can't be tapped`); continue; }
-      await wait(page, 800);
-      await shot(`smallask-${tag}-open`);
-      try { await tap(page.locator('.chat.max .yp-opt:not([disabled])').first()); } catch { fails.push(`${tag}: no reply to tap in Yak`); continue; }
+      if (!ui) {
+        try { await tap(page.locator('.sprev:visible').first()); } catch { fails.push(`${tag}: the question's line can't be tapped`); continue; }
+        await wait(page, 800);
+        await shot(`smallask-${tag}-open`);
+      } else if (!(await page.locator('.nx-yakkey .nx-badge:visible').count())) fails.push('next: no chat button with a count beside the question');
+      try { await tap(page.locator(ui ? '.nx-small .nx-reply button:not([disabled])' : '.chat.max .yp-opt:not([disabled])').first()); } catch { fails.push(`${tag}: no reply to tap`); continue; }
       await wait(page, 500);
       if (!(await page.evaluate((id) => !!window.__HITL.state.chatPrompts.find((p) => p.id === id)?.resolved, asked))) fails.push(`${tag}: the reply did not answer the question`);
       await closeChat(page);

@@ -37,7 +37,7 @@
 
 ## Small questions
 
-- A small question (a chat prompt of size small, where no choice moves more than a tenth of the cash in hand: tabs or spaces, the skeptic's speech, the cloud bill, the agents' invoice and seven more; `B.pacing.smallDecisions` turns them on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. On a phone it is one line by the chat button, with the time left, and a tap opens Yak at the replies. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
+- A small question (a chat prompt of size small, where no choice moves more than a tenth of the cash in hand: tabs or spaces, the skeptic's speech, the cloud bill, the agents' invoice and seven more; `B.pacing.smallDecisions` turns them on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. On a phone its box stands beside the chat button, which keeps the unread count; the button opens Yak at the question. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
 
 ## People
 

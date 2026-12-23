@@ -199,7 +199,34 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     if (!msgs.length) list.append(h('div.chat-quiet.empty', { text: current === 'general' ? 'Quiet in here. Chatter shows up once the week gets going.' : `Nothing in #${current} yet.` }));
     for (const m of msgs) place(m, node(m));
     prompts.attach();
+    follow();
+  }
+
+  // An open question is read whole: its post, the replies, what happens if it is left alone and the time left.
+  // The feed grows to hold it, and stays on it while newer messages arrive.
+  let asked = null; // id of the prompt last brought into view
+  let askH = 0;
+  function askedMsg() {
+    const p = prompts.open().find((x) => (x.channel ?? 'general') === current && (x.size === 'small' || x.id === asked));
+    return p ? list.querySelector(`.yprompt[data-prompt="${CSS.escape(p.id)}"]`)?.closest('.msg') ?? null : null;
+  }
+  // To the newest message, but never so far that the question's post leaves the top of the feed.
+  function follow() {
     list.scrollTop = list.scrollHeight;
+    const m = askedMsg();
+    if (!m) return;
+    const above = m.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (above < 0) list.scrollTop += above;
+  }
+  // Sets the room the question needs; true when that changed.
+  function fitAsk() {
+    const m = folded() || maximized ? null : askedMsg();
+    const need = m ? m.offsetHeight : 0;
+    if (need === askH) return false;
+    askH = need;
+    el.classList.toggle('yasking', need > 0);
+    el.style.setProperty('--ask-h', `${need}px`);
+    return true;
   }
 
   function refreshBadges() {
@@ -230,7 +257,8 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     if (!p) return;
     select(CHANNELS.includes(p.channel) ? p.channel : 'general');
     if (phoneLayout() || touchUI()) setMax(true); else toggle(false);
-    requestAnimationFrame(() => list.querySelector(`.yprompt[data-prompt="${CSS.escape(p.id)}"]`)?.scrollIntoView({ block: 'center' }));
+    asked = p.id;
+    requestAnimationFrame(() => { fitAsk(); follow(); });
   }
 
   // The big view is never folded.
@@ -238,7 +266,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   function paint() {
     el.classList.toggle('collapsed', folded());
     caret.replaceChildren(icon(folded() ? 'caret.right' : 'caret.down'));
-    if (!folded()) { unread[current] = 0; list.scrollTop = list.scrollHeight; }
+    if (!folded()) { unread[current] = 0; follow(); }
     refreshBadges();
   }
   function toggle(force) {
@@ -276,8 +304,8 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
       const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
       place(m, node(m));
       prompts.attach();
-      if (nearBottom) list.scrollTop = list.scrollHeight;
-        if (folded() && !silent && counts(m, channel)) unread[channel]++;
+      if (nearBottom) follow();
+      if (folded() && !silent && counts(m, channel)) unread[channel]++;
     } else if (!silent && counts(m, channel)) {
       unread[channel]++;
     }
@@ -322,6 +350,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     posts.update(s);
     // A prompt the attention queue just presented waits here until the view has it.
     if (reveal !== null && prompts.open().length) { const id = reveal; reveal = null; showPrompt(id); }
+    if (fitAsk()) follow();
     const open = prompts.open();
     // Tell the sim each prompt the first time it is really in front of the player: Yak expanded, the prompt's
     // channel selected and its block inside the visible part of the feed.
