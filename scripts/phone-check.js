@@ -1041,6 +1041,9 @@ const CHECKS = {
       if (open && !(await page.locator('.hitl > .panel-wrap > .panel').count())) await page.evaluate(() => [...document.querySelectorAll('.nx-item')].find((b) => b.textContent.includes('People')).click());
       if (era) await page.evaluate((id) => { const s = window.__HITL.state; s.era = { ...s.era, id }; }, era);
       else await page.evaluate(() => { const s = window.__HITL.state; window.__era ??= s.era; s.era = window.__era; });
+      // A new era brings its cards and tips, which hold the screen until answered.
+      await wait(page, 700);
+      await page.evaluate(() => document.querySelectorAll('.btn').forEach((b) => { if (/^(Got it|Onward|Skip tour)$/.test(b.textContent.trim())) b.click(); }));
       for (const width of [1100, 1200, 1300, 1399, 1400, 1500, 1600]) {
         await page.setViewportSize({ width, height: 800 });
         await wait(page, 300);
