@@ -258,7 +258,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     if (p.version > 1) { ctx.open?.('reports', { productId }); return; }
     const i = queue.indexOf(productId);
     if (i >= 0) queue.splice(i, 1);
-    showLaunch(s, productId);
+    // The card that was asked for stays that launch's own: the others waiting keep their turn.
+    if (showLaunch(s, productId)) launch.asked = true;
   }
 
   // Several launches waiting at once share one card: each product's review average, verdict, best
@@ -354,7 +355,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     if (d && d === shown) interview?.sync();
     if (!d && shown) hide();
     // A launch that lands while a launch card is open joins that card.
-    if (launch && queue.length && !shown && !holdLaunch) {
+    if (launch && !launch.asked && queue.length && !shown && !holdLaunch) {
       const ids = [...new Set([...[].concat(launch.productId), ...queue.splice(0)])];
       launch.timers.forEach(pClear);
       resumeSpeed = launch.prevSpeed;
