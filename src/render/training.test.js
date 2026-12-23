@@ -44,6 +44,8 @@ function play() {
   const land = (e) => { R.handleEvents([{ ...landed, ...e }], S); };
   S.week++;
   const other = S.staff[1].id;
+  run(20);
+  heard.length = 0;
   holds = 0;
   land({ staffId: other, first: false });
   run(14);
@@ -154,7 +156,7 @@ describe('someone sent on a course', () => {
 
   it('opens the card without waiting for a camera the player turned off, whatever the news', () => {
     expect(out.off.opened[out.who]).toBeLessThan(8);
-    expect(out.off.opened[out.other]).toBeLessThan(16);
+    expect(Object.keys(out.off.opened)).toEqual([out.who]);
     expect(out.off.phases.every(([phase, size]) => phase === 'due' || size === 'medium')).toBe(true);
     expect(out.off.swoops).toBe(0);
   });
