@@ -350,9 +350,9 @@ export const hasStakes = (state, ev) => (ev.choices ?? []).some((c) => Math.abs(
   || founderCall(state, c));
 
 // The chance a rolled event becomes a card under askRates rather than playing out quietly. Emergencies and
-// events that need an answer always do.
+// events that need an answer or are marked alwaysCard always do.
 export function cardChance(state, ev) {
-  if (!B.pacing.askRates || !ev.choices || isEmergency(ev) || mustAsk(ev)) return 1;
+  if (!B.pacing.askRates || !ev.choices || ev.alwaysCard || isEmergency(ev) || mustAsk(ev)) return 1;
   return Math.min(1, B.askRates.cardChance * (hasStakes(state, ev) ? B.askRates.stakesCardMult : 1));
 }
 

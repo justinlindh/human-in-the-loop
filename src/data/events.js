@@ -19,6 +19,7 @@ import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
 // quietLine: { channel, text, important } replaces the usual Yak line of a quiet event; Yak never drops an important one.
 // quiet: 'notice': news, not a question. It always takes its default choice and its quietLine tells the player.
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
+// alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
 // happensUnseen: its default choice happens even if the player never saw the question; any other unseen question changes nothing.
 // Placeholders in title/text: {name} (subject staff), {product} (subject product), {company}, {incumbent}, {rival}, {rivalFounder},
 // {ransom} (what a ransom would cost this company), {alum} (a recent former employee).

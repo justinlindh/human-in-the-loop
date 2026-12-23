@@ -9,7 +9,7 @@ const k = (n) => `$${Math.round(n / 1000)}k`;
 
 export const SV_NODS = [
   {
-    id: 'incubator_house', kind: 'leadership', weight: 3, cooldownWeeks: ONCE, random: true, subject: null, eras: ['classic'],
+    id: 'incubator_house', kind: 'leadership', weight: 3, cooldownWeeks: ONCE, random: true, subject: null, eras: ['classic'], alwaysCard: true,
     when: (s) => s.officeStage === 0 && s.week >= N.incubatorFrom && s.week <= N.incubatorUntil,
     title: 'The incubator house',
     text: 'A would-be mentor has a big house, a hot tub nobody uses, and an offer: live and work there rent-free, for ten percent of whatever {company} becomes.',
