@@ -863,7 +863,8 @@ describe('filmed launch', () => {
     expect(cues(d.update(s, 11.9, {}))).toEqual([]);
     const press = d.update(s, 12, {});
     expect(cues(press)).toEqual(['sfx.launch_press', 'stinger.launch', 'sfx.disk_seek']);
-    expect(press.filter((c) => c.op === 'play').map((c) => +(c.at - 12).toFixed(2))).toEqual([0, 0.12, 0.12]);
+    // The floppy waits out the sting, as it does after an unfilmed launch.
+    expect(press.filter((c) => c.op === 'play').map((c) => +(c.at - 12).toFixed(2))).toEqual([0, 0.12, 3.62]);
     const arms = d.update(s, 12.4, {});
     expect(cues(arms)).toContain('voice.bark');
     expect([...press, ...arms].filter((c) => c.op === 'play').every((c) => c.tag === 'launch')).toBe(true);
@@ -886,6 +887,21 @@ describe('filmed launch', () => {
     const d = filmed();
     expect(d.launchScene({ active: false, productId: 'p1' }, 11)).toEqual([{ op: 'stop', tag: 'launch' }]);
     expect(cues(d.update(s, 12.4, {}))).toEqual([]);
+  });
+
+  it('cheers when the arms go up, even straight after another cheer', () => {
+    const d = createDirector();
+    d.events([{ type: 'incentive', reward: 'waffle_party' }], s, 8);
+    d.launchScene(scene, 10);
+    d.events(launched, s, 10);
+    expect(cues(d.update(s, 12.4, {}))).toContain('voice.bark');
+  });
+
+  it('holds nothing back for a sting that was skipped', () => {
+    const d = filmed();
+    d.launchScene({ active: false, productId: 'p1' }, 11);
+    const [feat] = d.cue('packUnlocked', 11.5);
+    expect(feat.at).toBe(11.5);
   });
 
   it('leaves a launch that is not filmed as it was', () => {

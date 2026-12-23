@@ -107,11 +107,12 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       const after = t + LAUNCH_STING_AFTER_S;
       out.push(...playCue('sfx.launch_press', t, { inMoment: true }));
       out.push(...playCue('stinger.launch', after));
-      if (launch.extra) out.push(...playCue(launch.extra, after, { inMoment: true }));
+      if (launch.extra) out.push(...playCue(launch.extra.cue, after + launch.extra.delay, { inMoment: true }));
     }
     if (!launch.cheered && t >= launch.cheerAt) {
       launch.cheered = true;
-      out.push(...cheer('launch', state, t));
+      // Arms go up on screen, so this cheer sounds whatever cheered just before.
+      out.push(...cheer('launch', state, t, null, { force: true }));
     }
     return tagged(out);
   }
@@ -340,7 +341,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
         if (e.type === 'levelUp' && promotedIds.has(e.staffId)) continue;
         if (e.type === 'launch' && launch && !launch.claimed && launch.productId === e.productId) {
           launch.claimed = true;
-          launch.extra = ERA_EXTRAS.launch?.(e, state)?.cue;
+          launch.extra = ERA_EXTRAS.launch?.(e, state);
           continue;
         }
         const rule = ON_EVENT[e.type];
@@ -593,13 +594,15 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     launchScene(detail, t) {
       if (detail?.active) {
         const { productId, press, cheer: arms, seconds } = detail;
-        launch = { productId, pressAt: t + press, cheerAt: t + arms, endAt: t + seconds };
+        launch = { productId, pressAt: t + press, cheerAt: t + arms, endAt: t + seconds, stingerEndBefore: stingerEnd };
         // A cue waiting on stingers waits for the one still to come.
         stingerEnd = Math.max(stingerEnd, launch.pressAt + LAUNCH_STING_AFTER_S + (entryFor(CUES['stinger.launch'].files[0])?.duration ?? 0));
         return [];
       }
       if (!launch) return [];
       const skipped = t < launch.endAt - LAUNCH_END_SLACK_S;
+      // A skipped sting is no longer anything to wait for.
+      if (skipped) stingerEnd = Math.max(t, launch.stingerEndBefore);
       launch = null;
       return skipped ? [{ op: 'stop', tag: 'launch' }] : [];
     },
