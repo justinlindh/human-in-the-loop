@@ -7,7 +7,7 @@
 .hitl .chat-head .ysizes { display: inline-flex; gap: 0.2em; margin-left: auto; }
 .hitl .chat-head .count.show + .ysizes { margin-left: 0.4em; }
 .hitl .chat-head .ysz { font: inherit; font-size: 0.72em; font-weight: 700; min-width: 1.9em; height: 1.9em; padding: 0 0.3em; border-radius: 0.45em; border: 0.12em solid rgba(255,255,255,0.35); background: transparent; color: #fff; cursor: pointer; display: inline-grid; place-items: center; }
-.hitl .chat-head .ysz.on { background: var(--yellow); color: var(--ink); border-color: var(--ink); }
+.hitl .chat-head .ysz.on { background: var(--held); color: var(--ink); border-color: var(--held); }
 .hitl .chat-head .ysz:hover { border-color: #fff; }
 .hitl .chat.collapsed .ysizes .ysz:not(.ymax) { display: none; }
 .hitl .yak-back { position: absolute; inset: 0; z-index: 45; background: rgba(42,38,48,0.45); display: grid; place-items: center; padding: 1.5em; pointer-events: auto; }

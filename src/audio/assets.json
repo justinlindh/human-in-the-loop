@@ -689,9 +689,159 @@
   "hipcheck_ping": {
    "file": "ui/hipcheck_ping.ogg",
    "duration": 0.6
+  },
+  "bead_1": {
+   "file": "ui/bead_1.ogg",
+   "duration": 0.11
+  },
+  "bead_2": {
+   "file": "ui/bead_2.ogg",
+   "duration": 0.11
+  },
+  "bead_3": {
+   "file": "ui/bead_3.ogg",
+   "duration": 0.11
+  },
+  "bead_4": {
+   "file": "ui/bead_4.ogg",
+   "duration": 0.11
+  },
+  "bead_5": {
+   "file": "ui/bead_5.ogg",
+   "duration": 0.11
+  },
+  "bead_drop": {
+   "file": "ui/bead_drop.ogg",
+   "duration": 0.16
+  },
+  "press": {
+   "file": "ui/press.ogg",
+   "duration": 0.09
+  },
+  "press_main": {
+   "file": "ui/press_main.ogg",
+   "duration": 0.15
   }
  },
  "sfx": {
+  "train_biggest_1": {
+   "file": "sfx/training/train_biggest_1.ogg",
+   "duration": 0.268
+  },
+  "train_biggest_2": {
+   "file": "sfx/training/train_biggest_2.ogg",
+   "duration": 0.276
+  },
+  "train_biggest_3": {
+   "file": "sfx/training/train_biggest_3.ogg",
+   "duration": 0.26
+  },
+  "train_breakthrough": {
+   "file": "sfx/training/train_breakthrough.ogg",
+   "duration": 2.069
+  },
+  "train_chord_1": {
+   "file": "sfx/training/train_chord_1.ogg",
+   "duration": 1.15
+  },
+  "train_chord_2": {
+   "file": "sfx/training/train_chord_2.ogg",
+   "duration": 1.15
+  },
+  "train_chord_3": {
+   "file": "sfx/training/train_chord_3.ogg",
+   "duration": 1.15
+  },
+  "train_greeting_1": {
+   "file": "sfx/training/train_greeting_1.ogg",
+   "duration": 1.02
+  },
+  "train_greeting_2": {
+   "file": "sfx/training/train_greeting_2.ogg",
+   "duration": 1.0
+  },
+  "train_greeting_3": {
+   "file": "sfx/training/train_greeting_3.ogg",
+   "duration": 1.04
+  },
+  "train_held_1": {
+   "file": "sfx/training/train_held_1.ogg",
+   "duration": 1.6
+  },
+  "train_held_2": {
+   "file": "sfx/training/train_held_2.ogg",
+   "duration": 1.6
+  },
+  "train_idea": {
+   "file": "sfx/training/train_idea.ogg",
+   "duration": 0.84
+  },
+  "train_loop_conference": {
+   "file": "sfx/training/train_loop_conference.ogg",
+   "duration": 6.0,
+   "loopStart": 0,
+   "loopEnd": 288000
+  },
+  "train_loop_course": {
+   "file": "sfx/training/train_loop_course.ogg",
+   "duration": 6.0,
+   "loopStart": 0,
+   "loopEnd": 288000
+  },
+  "train_loop_workshop": {
+   "file": "sfx/training/train_loop_workshop.ogg",
+   "duration": 6.0,
+   "loopStart": 0,
+   "loopEnd": 288000
+  },
+  "train_stat1_1": {
+   "file": "sfx/training/train_stat1_1.ogg",
+   "duration": 0.11
+  },
+  "train_stat1_2": {
+   "file": "sfx/training/train_stat1_2.ogg",
+   "duration": 0.11
+  },
+  "train_stat1_3": {
+   "file": "sfx/training/train_stat1_3.ogg",
+   "duration": 0.11
+  },
+  "train_stat2_1": {
+   "file": "sfx/training/train_stat2_1.ogg",
+   "duration": 0.098
+  },
+  "train_stat2_2": {
+   "file": "sfx/training/train_stat2_2.ogg",
+   "duration": 0.098
+  },
+  "train_stat2_3": {
+   "file": "sfx/training/train_stat2_3.ogg",
+   "duration": 0.098
+  },
+  "train_stat3_1": {
+   "file": "sfx/training/train_stat3_1.ogg",
+   "duration": 0.087
+  },
+  "train_stat3_2": {
+   "file": "sfx/training/train_stat3_2.ogg",
+   "duration": 0.087
+  },
+  "train_stat3_3": {
+   "file": "sfx/training/train_stat3_3.ogg",
+   "duration": 0.087
+  },
+  "train_zero_1": {
+   "file": "sfx/training/train_zero_1.ogg",
+   "duration": 0.09
+  },
+  "train_zero_2": {
+   "file": "sfx/training/train_zero_2.ogg",
+   "duration": 0.09
+  },
+  "train_zero_3": {
+   "file": "sfx/training/train_zero_3.ogg",
+   "duration": 0.09
+  },
   "hire": {
    "file": "sfx/hire.ogg",
    "duration": 0.956,

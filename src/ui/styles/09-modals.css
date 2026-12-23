@@ -6,10 +6,11 @@
 .hitl .cashbreak .kv:last-child { border-bottom: 0; }
 .hitl .modal-back { position: absolute; inset: 0; pointer-events: auto; background: rgba(42, 38, 48, 0.45); display: flex; align-items: center; justify-content: center; padding: 1em; z-index: 20; animation: hitl-fade 160ms ease both; }
 @keyframes hitl-fade { from { opacity: 0; } to { opacity: 1; } }
-.hitl .modal { width: min(44em, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--cream); border: 0.22em solid var(--ink); border-radius: 1.2em; box-shadow: 0 0.4em 0 var(--ink), 0 1.2em 3em rgba(0,0,0,0.35); overflow: hidden; animation: hitl-modal-in 280ms cubic-bezier(.2,1.5,.4,1) both; }
+.hitl .modal { width: min(44em, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); overflow: hidden; animation: hitl-modal-in 280ms cubic-bezier(.2,1.5,.4,1) both; }
 @keyframes hitl-modal-in { 0% { opacity: 0; transform: translateY(1.5em) scale(0.9); } 100% { opacity: 1; transform: none; } }
-.hitl .modal .mhead { display: flex; align-items: center; gap: 0.5em; padding: 0.6em 0.9em; background: var(--yellow); border-bottom: 0.2em solid var(--ink); }
-.hitl .modal.lead .mhead { background: var(--pink); }
+.hitl .modal .mhead { display: flex; align-items: center; gap: 0.5em; padding: 0.6em 0.9em; background: var(--paper); border-bottom: 2px solid var(--line); }
+/* A question waits for you, so its title is a yellow plaque; anything only told has a plain head. */
+.hitl .modal.decision:not(.incdone) .mhead { margin: 0.45em 0.5em 0; border: 0; border-radius: var(--radius-row); background: var(--gloss), var(--turn); box-shadow: 0 4px 0 var(--turn-edge); }
 .hitl .modal .mhead h2 { margin: 0; font-size: 1.3em; font-weight: 700; line-height: 1.15; }
 .hitl .modal .mtag { font-size: 0.72em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; background: var(--ink); color: var(--cream); border-radius: 1em; padding: 0.15em 0.6em; white-space: nowrap; }
 /* Parts that pop in from a larger scale (a launch's reviews and average) never give the card a sideways scrollbar. */
@@ -24,10 +25,11 @@
 .hitl .bubble::after { content: ''; position: absolute; left: -0.65em; top: 50%; margin-top: -0.45em; border: 0.45em solid transparent; border-right: 0.6em solid #fff; }
 .hitl .bubble p { margin: 0; font-size: 1.05em; line-height: 1.4; }
 .hitl .choices { display: flex; flex-direction: column; gap: 0.45em; }
-.hitl .choice { pointer-events: auto; display: flex; align-items: center; gap: 0.7em; text-align: left; padding: 0.55em 0.7em; background: #fffaf1; border: 0.16em solid var(--ink); border-radius: 0.8em; box-shadow: 0 0.2em 0 var(--ink); transition: transform 80ms, background 120ms; }
-.hitl .choice:hover { background: #fff3d6; transform: translateY(-0.08em); }
-.hitl .choice:active { transform: translateY(0.14em); box-shadow: 0 0.05em 0 var(--ink); }
-.hitl .choice .ckey { flex: none; width: 1.9em; height: 1.9em; border-radius: 0.5em; display: grid; place-items: center; background: var(--ink); color: var(--cream); font-weight: 700; }
+.hitl .choice { pointer-events: auto; display: flex; align-items: center; gap: 0.7em; text-align: left; padding: 0.55em 0.7em; background: var(--row); border: 0; border-radius: var(--radius-row); box-shadow: 0 0 0 1px var(--paper-edge), 0 var(--edge-row) 0 1px var(--paper-edge); margin-bottom: var(--edge-row); transition: transform var(--move-release), box-shadow var(--move-release); }
+/* The choice being tried wears the yellow loop. */
+@media (hover: hover) { .hitl .choice:hover:not(.unavail) { box-shadow: 0 0 0 3px var(--turn), 0 0 0 5px var(--turn-line), 0 var(--edge-row) 0 5px var(--paper-edge); } }
+.hitl .choice:active { transform: translateY(3px); box-shadow: 0 0 0 1px var(--paper-edge), 0 1px 0 1px var(--paper-edge); }
+.hitl .choice .ckey { flex: none; width: 1.9em; height: 1.9em; border-radius: var(--radius-chip); display: grid; place-items: center; background: var(--gloss), var(--turn); box-shadow: 0 3px 0 var(--turn-edge); color: var(--ink); font-weight: 700; }
 .hitl .choice .cbody { display: flex; flex-direction: column; gap: 0.1em; }
 .hitl .choice .clabel { font-size: 1.02em; }
 .hitl .choice .chint { font-size: 0.84em; color: var(--ink-soft); }
@@ -38,7 +40,6 @@
 .hitl .modal-dock:has(> .dockidle), .hitl .panel-dock:has(> .dockidle) { min-height: 0; padding: 0; border-top: none; }
 
 /* ---------- launch results ---------- */
-.hitl .modal.launch .mhead { background: var(--green); color: #fff; text-shadow: 0 0.08em 0 rgba(0,0,0,0.25); }
 .hitl .revs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.55em; }
 .hitl .rev { background: #fffaf1; border: 0.15em solid var(--ink); border-radius: 0.8em; padding: 0.5em 0.7em; box-shadow: 0 0.16em 0 var(--ink); opacity: 0; transform: scale(0.8) rotate(-2deg); transition: opacity 200ms, transform 320ms cubic-bezier(.2,1.7,.4,1); }
 .hitl .rev.in { opacity: 1; transform: none; }

@@ -54,6 +54,18 @@ reaches() {
   [ "$have_delta" = 1 ] || return 0
   grep -qE "$1" <<<"$delta"
 }
+# touched <regex>: the gate of a check that reads the change's own file list. A full run judges everything
+# since CI_FULL_BASE, not the last merge alone, and without a base skips nothing; a PR run judges its
+# files since the merge base with BASE, and its delta.
+touched() {
+  if [ "${CI_FULL:-}" = 1 ]; then
+    [ "$full_delta" = 1 ] || return 0
+    reaches "$1" "$delta"; return
+  fi
+  local mb
+  mb="$(git merge-base "$BASE" HEAD 2>/dev/null)" || mb=""
+  reaches "$1" "$({ [ -n "$mb" ] && git diff --name-only --no-renames "$mb"; git ls-files --others --exclude-standard; })"
+}
 if [ "$full_delta" = 1 ]; then note "Checks whose inputs match ${CI_FULL_BASE:0:7}, the commit the last green full run checked, were skipped: $(grep -c . <<<"$delta" || true) file(s) differ."
 elif [ "$have_delta" = 1 ]; then note "Checks whose inputs match the tree this PR last passed were skipped: $(grep -c . <<<"$delta" || true) file(s) differ (scripts/ci-delta.sh)."; fi
 load1() { cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo 0; }
@@ -290,6 +302,7 @@ tool_step ci-merge-only bash "$SELF/ci-merge-only.test.sh"
 tool_step nice10 bash "$SELF/nice10.test.sh"
 tool_step ci-covers bash "$SELF/ci-covers.test.sh"
 tool_step release bash "$SELF/release.test.sh"
+tool_step remote-queue bash "$SELF/remote-queue.test.sh"
 tool_step main-red bash "$SELF/main-red.test.sh"
 tool_step pwa-plugin bash "$SELF/pwa-plugin.test.sh"
 tool_step playwright-browsers bash "$SELF/playwright-browsers.test.sh"
@@ -423,10 +436,7 @@ gh_step build test npm run build
 # moment no longer fires) fails the PR. A beat whose moment only moves against main is a note.
 beats_check() {
   [ -f tests/sim/trailer-beats/replay.mjs ] || { echo "skipped: no tests/sim/trailer-beats/replay.mjs in this tree"; return 0; }
-  local mb files
-  mb="$(git merge-base "$BASE" HEAD 2>/dev/null)" || mb=""
-  files="$({ [ -n "$mb" ] && git diff --name-only --no-renames "$mb"; git ls-files --others --exclude-standard; })"
-  if ! reaches '^(src/sim/|src/data/|src/save/|scripts/trailer/|scripts/capture-manifest\.js$|scripts/feature-media/manifest\.js$|tests/sim/trailer-beats/)' "$files"; then
+  if ! touched '^(src/sim/|src/data/|src/save/|scripts/trailer/|scripts/capture-manifest\.js$|scripts/feature-media/manifest\.js$|tests/sim/trailer-beats/)'; then
     echo "skipped: no sim, data, save or beat-setup changes"; return 0
   fi
   local json="$LOGS/beats.json" broken
@@ -497,10 +507,7 @@ perf_budget() {
 # pointer input or picks (build.js places by tap, camera.js drags and pinches, index.js picks).
 phone_check() {
   [ -f scripts/phone-check.js ] || { echo "skipped: no scripts/phone-check.js in this tree"; return 0; }
-  local mb files
-  mb="$(git merge-base "$BASE" HEAD 2>/dev/null)" || mb=""
-  files="$({ [ -n "$mb" ] && git diff --name-only --no-renames "$mb"; git ls-files --others --exclude-standard; })"
-  if ! reaches '^(src/ui/|src/audio/|index\.html$|src/main\.js$|src/quality\.js$|src/render/(build|camera|index)\.js$)' "$files"; then
+  if ! touched '^(src/ui/|src/audio/|index\.html$|src/main\.js$|src/quality\.js$|src/render/(build|camera|index)\.js$)'; then
     echo "skipped: no UI, audio, page, camera or input changes"; return 0
   fi
   # The lock comes before the time limit, here and in perf_budget, so the limit covers the run and not the
@@ -513,10 +520,7 @@ phone_check() {
 # (known: <issue>) is reported and passes.
 stage_check() {
   [ -f blender/checks/stage.mjs ] || { echo "skipped: no blender/checks/stage.mjs in this tree"; return 0; }
-  local mb files
-  mb="$(git merge-base "$BASE" HEAD 2>/dev/null)" || mb=""
-  files="$({ [ -n "$mb" ] && git diff --name-only --no-renames "$mb"; git ls-files --others --exclude-standard; })"
-  if ! reaches '^(src/render/|public/models/|blender/checks/(stage|harness|report|cache)\.mjs$)' "$files"; then
+  if ! touched '^(src/render/|public/models/|blender/checks/(stage|harness|report|cache)\.mjs$)'; then
     echo "skipped: no render, model or staging-check changes"; return 0
   fi
   render_step stage gpu "node blender/checks/stage.mjs --out '$LOGS/stage.json'"
@@ -526,10 +530,7 @@ stage_check() {
 # changes to the page-side tool modules, the harness or the renderer.
 rng_check() {
   [ -f blender/checks/tool-rng.mjs ] || { echo "skipped: no blender/checks/tool-rng.mjs in this tree"; return 0; }
-  local mb files
-  mb="$(git merge-base "$BASE" HEAD 2>/dev/null)" || mb=""
-  files="$({ [ -n "$mb" ] && git diff --name-only --no-renames "$mb"; git ls-files --others --exclude-standard; })"
-  if ! reaches '^(src/render/|blender/checks/([^/]*\.js|harness\.mjs|tool-rng\.mjs)$|package-lock\.json$)' "$files"; then
+  if ! touched '^(src/render/|blender/checks/([^/]*\.js|harness\.mjs|tool-rng\.mjs)$|package-lock\.json$)'; then
     echo "skipped: no render, harness or page-side tool changes"; return 0
   fi
   render_step tool-rng gpu "node blender/checks/tool-rng.mjs"
@@ -539,10 +540,7 @@ rng_check() {
 # renderer, the harness or the probe; the main guard always runs it.
 uuid_check() {
   [ -f tests/tools/harness-uuid.full.test.js ] || { echo "skipped: no harness-uuid test in this tree"; return 0; }
-  local mb files
-  mb="$(git merge-base "$BASE" HEAD 2>/dev/null)" || mb=""
-  files="$({ [ -n "$mb" ] && git diff --name-only --no-renames "$mb"; git ls-files --others --exclude-standard; })"
-  if [ "${CI_FULL:-}" != 1 ] && ! reaches '^(src/render/|blender/checks/harness\.mjs$|tests/tools/harness-uuid|package-lock\.json$)' "$files"; then
+  if [ "${CI_FULL:-}" != 1 ] && ! touched '^(src/render/|blender/checks/harness\.mjs$|tests/tools/harness-uuid|package-lock\.json$)'; then
     echo "skipped: no render, harness or probe changes"; return 0
   fi
   render_step harness-uuid gpu "npx vitest run tests/tools/harness-uuid.full.test.js"
@@ -551,10 +549,7 @@ uuid_check() {
 # schedules without a scene cache, so ordinary asset arrival order cannot hide the regression.
 golden_font_check() {
   [ -f blender/checks/golden-font-controls.mjs ] || { echo "skipped: no golden-font-controls.mjs in this tree"; return 0; }
-  local mb files
-  mb="$(git merge-base "$BASE" HEAD 2>/dev/null)" || mb=""
-  files="$({ [ -n "$mb" ] && git diff --name-only --no-renames "$mb"; git ls-files --others --exclude-standard; })"
-  if ! reaches '^(src/render/(emotes|debug|index)\.js$|public/fonts/|index\.html$|blender/checks/(harness|golden|golden-font-controls)\.mjs$)' "$files"; then
+  if ! touched '^(src/render/(emotes|debug|index)\.js$|public/fonts/|index\.html$|blender/checks/(harness|golden|golden-font-controls)\.mjs$)'; then
     echo "skipped: no text-emote, font, lineup or golden harness changes"; return 0
   fi
   render_step golden-font gpu "node blender/checks/golden-font-controls.mjs"

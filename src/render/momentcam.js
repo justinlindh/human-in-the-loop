@@ -4,8 +4,9 @@
 // whenever the player has steered the camera recently, lets go for good once they steer during the
 // moment, and does nothing with the player's "Moment camera" setting off (hitl:cameraSettings).
 //
-// createMomentCamera(rig) -> { hold(key, target, { zoom }), release(key), update(dt), enabled }
+// createMomentCamera(rig) -> { hold(key, target, { zoom }), release(key), giveBack(), update(dt), enabled }
 //   target: a { x, z } point, an Object3D, or a function returning either.
+//   giveBack: the player's own view again at once, without the glide.
 //
 // The glide is a critically damped spring on the point the camera looks at: it starts from rest,
 // speeds up and settles without overshoot, so neither the start nor the end of a moment jolts. The
@@ -61,6 +62,14 @@ export function createMomentCamera(rig) {
     held = null;
   }
 
+  // The player wants their own view now: straight back to it, and this moment's hold is over.
+  function giveBack() {
+    const from = held?.from ?? back;
+    const theirs = from && rig.lastInput < (held ?? back).at;
+    held = null; back = null; glide = null;
+    if (theirs) rig.jump(from.goal, from.zoom);
+  }
+
   function step(to, zoom, dt) {
     [glide.x, glide.vx] = damp(glide.x, glide.vx, to.x, dt);
     [glide.y, glide.vy] = damp(glide.y, glide.vy, to.y ?? 0.6, dt);
@@ -87,5 +96,5 @@ export function createMomentCamera(rig) {
     }
   }
 
-  return { hold, release, update, get held() { return held?.key ?? null; }, get enabled() { return enabled; } };
+  return { hold, release, giveBack, update, get held() { return held?.key ?? null; }, get enabled() { return enabled; } };
 }

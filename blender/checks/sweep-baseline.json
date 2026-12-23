@@ -7,30 +7,6 @@
    "issue": 1138
   },
   {
-   "key": "person|coffee_corner|person(still)/head",
-   "worst": 0.081,
-   "state": "seed:1:w208",
-   "issue": 1138
-  },
-  {
-   "key": "person|coffee_corner|person(walking)/head",
-   "worst": 0.041,
-   "state": "event:hearing_summons:s2allHumansw476",
-   "issue": 1138
-  },
-  {
-   "key": "person|coffee_corner|person(walking)/torso",
-   "worst": 0.045,
-   "state": "seed:1:w791",
-   "issue": 1138
-  },
-  {
-   "key": "person|desk|person(moment pizza)/head",
-   "worst": 0.039,
-   "state": "seed:1:w575",
-   "issue": 1138
-  },
-  {
    "key": "person|desk|person(still)/head",
    "worst": 0.057,
    "state": "seed:1:w48",
@@ -43,27 +19,9 @@
    "issue": 1138
   },
   {
-   "key": "person|desk|person(walking)/legL",
-   "worst": 0.025,
-   "state": "seed:1:w208",
-   "issue": 1138
-  },
-  {
-   "key": "person|desk|person(walking)/legR",
-   "worst": 0.027,
-   "state": "seed:1:w535",
-   "issue": 1138
-  },
-  {
    "key": "person|desk|person(walking)/torso",
    "worst": 0.076,
    "state": "event:hearing_summons:s4allHumansw420",
-   "issue": 1138
-  },
-  {
-   "key": "person|noc|person(walking)/head",
-   "worst": 0.033,
-   "state": "seed:3:w830",
    "issue": 1138
   },
   {
@@ -79,121 +37,19 @@
    "issue": 1138
   },
   {
-   "issue": 2188,
-   "key": "person|person(celebrate)|person(moment company_party)",
-   "worst": 0.208,
-   "state": "seed:1:w1039"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(celebrate)|person(walking, moment company_party)",
-   "worst": 0.202,
-   "state": "seed:1:w1039"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(celebrate)|person(walking)",
-   "worst": 0.198,
-   "state": "seed:1:w1039"
-  },
-  {
-   "issue": 2188,
+   "issue": 2230,
    "key": "person|person(idle)|person(walking)",
    "worst": 0.05,
    "state": "seed:1:w328"
   },
   {
-   "issue": 2188,
-   "key": "person|person(moment company_party)|person(moment company_party)",
-   "worst": 0.226,
-   "state": "seed:1:w535"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(moment company_party)|person(moment growth)",
-   "worst": 0.239,
-   "state": "seed:1:w1039"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(moment company_party)|person(still)",
-   "worst": 0.145,
-   "state": "seed:1:w1039"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(moment company_party)|person(walking, moment company_party)",
-   "worst": 0.232,
-   "state": "seed:1:w1039"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(moment company_party)|person(walking, moment growth)",
-   "worst": 0.181,
-   "state": "seed:1:w519"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(moment company_party)|person(walking)",
-   "worst": 0.182,
-   "state": "seed:1:w1039"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(moment farewell)|person(still)",
-   "worst": 0.186,
-   "state": "seed:1:w935"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(moment growth)|person(moment growth)",
-   "worst": 0.234,
-   "state": "seed:1:w535"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(moment growth)|person(walking, moment company_party)",
-   "worst": 0.159,
-   "state": "seed:1:w727"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(moment growth)|person(walking)",
-   "worst": 0.253,
-   "state": "seed:1:w535"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(still)|person(walking, moment company_party)",
-   "worst": 0.262,
-   "state": "seed:1:w831"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(still)|person(walking, moment growth)",
-   "worst": 0.21,
-   "state": "seed:1:w1039"
-  },
-  {
-   "issue": 2188,
+   "issue": 2230,
    "key": "person|person(still)|person(walking)",
    "worst": 0.189,
    "state": "seed:1:w791"
   },
   {
-   "issue": 2188,
-   "key": "person|person(walking, moment company_party)|person(walking, moment company_party)",
-   "worst": 0.152,
-   "state": "seed:1:w519"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(walking, moment company_party)|person(walking, moment growth)",
-   "worst": 0.147,
-   "state": "seed:1:w535"
-  },
-  {
-   "issue": 2188,
+   "issue": 2230,
    "key": "person|person(walking, moment visitor)|person(walking, moment visitor)",
    "worst": 0.204,
    "state": "moment:first_user_test"
@@ -205,19 +61,7 @@
    "issue": 1138
   },
   {
-   "issue": 2188,
-   "key": "person|person(walking)|person(walking, moment company_party)",
-   "worst": 0.215,
-   "state": "seed:1:w935"
-  },
-  {
-   "issue": 2188,
-   "key": "person|person(walking)|person(walking, moment growth)",
-   "worst": 0.242,
-   "state": "seed:1:w831"
-  },
-  {
-   "issue": 2188,
+   "issue": 2230,
    "key": "person|person(walking)|person(walking)",
    "worst": 0.267,
    "state": "seed:1:w623"

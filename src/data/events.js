@@ -912,7 +912,7 @@ const list = [
   },
   {
     id: 'deals_open', kind: 'market', weight: 0, cooldownWeeks: 0, random: false, subject: null,
-    quiet: 'notice', quietLine: { channel: 'general', important: true, text: 'Small companies are for sale, and {deal} is the best of the bunch. Their founders are very tired and very reasonable. The listings are in the Market panel.' },
+    quiet: 'notice', quietLine: { channel: 'general', important: true, text: 'Small companies are for sale, and {deal} is the best of the bunch. Their founders are very tired and very reasonable. The listings are in Reports, on the Acquisitions tab.' },
     when: () => true,
     title: 'Small companies are for sale',
     text: 'Consolidation has started. Small companies want a soft landing, and {deal} is the best of the bunch. Their founders are very tired and very reasonable.',
