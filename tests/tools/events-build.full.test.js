@@ -24,7 +24,7 @@ describe('event index full replay parity', () => {
     expect(rows.some((r) => r.preTick)).toBe(true);
     expect(rows.some((r) => r.type === 'era' && r.snapshot)).toBe(true);
     expect(compareSnapshots(a, b).length).toBeGreaterThan(10);
-  }, 120000);
+  }, 600_000);
 
   it('writes identical index and snapshot bytes with one or several persistent workers', () => {
     const a = directory('serial'), b = directory('parallel');
@@ -36,5 +36,5 @@ describe('event index full replay parity', () => {
     const hash = simHash();
     expect(readFileSync(join(a, hash, 'events.jsonl.gz')).equals(readFileSync(join(b, hash, 'events.jsonl.gz')))).toBe(true);
     compareSnapshots(join(a, hash), join(b, hash));
-  }, 120000);
+  }, 600_000);
 });

@@ -1483,6 +1483,25 @@ const CHECKS = {
       await wait(page, 500);
       if (!(await page.evaluate((id) => !!window.__HITL.state.chatPrompts.find((p) => p.id === id)?.resolved, asked))) fails.push(`${tag}: the reply did not answer the question`);
       await closeChat(page);
+      if (ui) continue;
+      // With the answered question closed again, Yak is as the player had it, and a second question still shows
+      // its line when Yak has been left open on another channel.
+      await wait(page, 500);
+      if (!(await page.locator('.chat.collapsed').count())) fails.push('today: Yak stayed unfolded after the question was answered');
+      await page.evaluate(async () => {
+        const { openEventPrompt } = await import('/src/sim/prompts.js');
+        const { EVENTS } = await import('/src/data/events.js');
+        const H = window.__HITL, s = H.state, out = [];
+        document.querySelector('.chat .chat-head').click();
+        document.querySelectorAll('.chat .ctab')[1].click();
+        H.controls.setSpeed(1);
+        const ctx = { state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: (e) => out.push(e) };
+        openEventPrompt(ctx, EVENTS.four_day_week, null, { size: 'small' });
+        H.emit([...out, { type: 'askPresented', kind: 'prompt', promptId: s.chatPrompts.at(-1).id }]);
+      });
+      await wait(page, 1500);
+      await shot('smallask-today-unfolded');
+      if (!(await page.locator('.sprev:visible').count())) fails.push('today: no line for a question while Yak is open on another channel');
     }
     return { fails };
   },
