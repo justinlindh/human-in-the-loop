@@ -86,14 +86,19 @@ function card(s, ev, sized) {
   q.update({ ...s, pendingDecision: d }, d);
   const opened = said(root);
   const sent = (press) => { chosen.length = 0; press(); return chosen.slice(); };
-  const pressed = [...root.querySelectorAll('button.nx-choice')].map((b) => {
+  const buttons = [...root.querySelectorAll('button.nx-choice')];
+  const pressed = buttons.map((b, i) => {
     b.dispatchEvent(new Event('focus'));
     const tried = said(root.querySelector('.nx-have') ?? b);
     const click = sent(() => b.click());
     const after = said(root);
     const agreed = sent(() => root.querySelector('.nx-agree')?.click());
     const enter = sent(() => q.onKey?.({ key: 'Enter', target: root }));
-    return [tried, after, click, agreed, enter];
+    // The keyboard's way round: with this one picked, Tab to the next choice and press Enter there.
+    const next = buttons[(i + 1) % buttons.length];
+    next.dispatchEvent(new Event('focus'));
+    const tabbed = sent(() => q.onKey?.({ key: 'Enter', target: next }));
+    return [tried, after, click, agreed, enter, tabbed, said(root)];
   });
   return [opened, ...pressed];
 }
