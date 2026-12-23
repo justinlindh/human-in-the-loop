@@ -9,27 +9,35 @@ const COUNT_S = 0.7;               // a number's slowest climb
 const KNOCK_S = 0.52;              // each number has its own sound: any closer and one drops out on Low
 const MAX_S = 10;
 
-const rise = (e) => e.stats.reduce((n, s) => n + s.to - s.from, 0);
-const rank = (e) => (e.breakthrough ? 4 : e.legend ? 3 : e.promoted === 'senior' ? 2 : 1) * 1000 + rise(e);
+export const CARD_GAP_S = 30;      // and gets a small card only this long after the last card closed
 
-// Who the scene is about when several come back in one week, who is named beside them, and how many
-// are left over. desk: the same for whoever finished a workshop, which nobody leaves the office for.
-export function pickLead(landed, { desk = false } = {}) {
-  const back = landed.filter((e) => (e.program === 'workshop') === desk).sort((a, b) => rank(b) - rank(a));
-  return back.length ? { lead: back[0], others: back.slice(1, 3), more: Math.max(0, back.length - 3) } : null;
-}
+// How much there is to tell besides the numbers, 0 for nothing.
+export const news = (e) => (e.breakthrough ? 5 : e.legend ? 4 : e.promoted === 'senior' ? 3 : e.idea ? 2 : e.promoted ? 1 : 0);
+const rise = (e) => e.stats.reduce((n, s) => n + s.to - s.from, 0);
+const rank = (e) => news(e) * 1000 + rise(e);
 
 // A breakthrough or a legend is worth waiting for, at any speed.
 export const mustSee = (e) => !!e.breakthrough || !!e.legend;
+
+// Who the cards are about when several come back in one week, the biggest news first. Every
+// breakthrough and legend has its own; the rest share the first, two of them named there and the
+// others counted. desk: whoever finished a workshop instead, which nobody leaves the office for: they
+// all share one.
+export function pickLeads(landed, { desk = false } = {}) {
+  const back = landed.filter((e) => (e.program === 'workshop') === desk).sort((a, b) => rank(b) - rank(a));
+  const n = desk ? 1 : Math.max(1, back.filter(mustSee).length), rest = back.slice(n);
+  return back.slice(0, n).map((lead, i) => (i ? { lead, others: [], more: 0 } : { lead, others: rest.slice(0, 2), more: Math.max(0, rest.length - 2) }));
+}
 
 // 'full' (the camera moves in and the clock stops), 'medium' (a small reveal beside them while play
 // goes on) or 'wait' (it will play in full, once whatever is in the way is gone).
 //   sinceStaged  seconds of play since the last staged scene
 //   camera       whether the camera is free to move in now
 //   films        whether it ever moves in: the player can turn that off, and then there is nothing to wait for
+//   afterFilm    a swoop has just played, so the camera stays out for a while: the news comes now, and small
 //   firstSenior  this landing made the company's first senior
-export function sceneSize(e, { sinceStaged = Infinity, speed = 1, camera = true, films = true, firstSenior = false }) {
-  if (mustSee(e)) return camera ? 'full' : films ? 'wait' : 'medium';
+export function sceneSize(e, { sinceStaged = Infinity, speed = 1, camera = true, films = true, afterFilm = false, firstSenior = false }) {
+  if (mustSee(e)) return camera ? 'full' : films && !afterFilm ? 'wait' : 'medium';
   if (!camera || speed >= 4) return 'medium';
   return e.first || firstSenior || sinceStaged >= FULL_GAP_S ? 'full' : 'medium';
 }
