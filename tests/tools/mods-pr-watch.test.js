@@ -187,7 +187,7 @@ describe('polling a watch', () => {
     await tick(t);
     expect(t.prompts).toHaveLength(1);
     expect(t.prompts[0]).toContain('#9 at aaaa1111: failing local-ci=failure');
-    expect(t.prompts[0]).toContain('render-checks: FAIL after 1200s (the step limit: a ci-rerun candidate)');
+    expect(t.prompts[0]).toContain('render-checks: FAIL after 1200s (the step limit)');
     expect(t.prompts[0]).toContain('step output 2');
     expect(t.calls.some(([a, path]) => a === 'read' && path.endsWith('/.cache/hitl-ci/failed/pr9-aaaa111/render-checks.log'))).toBe(true);
     await tick(t);

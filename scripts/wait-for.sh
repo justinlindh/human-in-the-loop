@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Waits on a pull request after a push, from GitHub state only: it never starts local CI. Main does not require a branch to be up to date, so a PR that is only behind main waits
-# for its checks and merges as it is. It merges origin/main into the PR's branch in this worktree (merge,
-# never rebase), runs the tests, pushes, and waits on the new head in two cases only: the PR conflicts
-# with main, or a check failed while the branch is behind main (once, in case main fixes it). --update
-# merges main in whenever the PR is behind.
+# Waits on a pull request after a push, from GitHub state only: it never starts local CI. Main does
+# not require a branch to be up to date, so a PR that is only behind main waits for its checks and
+# merges as it is. It merges origin/main into the PR's branch in this worktree (merge, never rebase),
+# runs the tests, pushes, and waits on the new head in two cases only: the PR conflicts with main, or a
+# check failed while the branch is behind main (once, in case main fixes it). --update merges main in
+# whenever the PR is behind.
 #
 # Usage: scripts/wait-for.sh <pr> [--merged] [--update | --no-update] [--test "<cmd>"] [--poll <s>]
 #                                  [--timeout <min>]
@@ -146,7 +147,7 @@ read_pr() {
   fi
   [ -n "$json" ] && return 0
   src=live
-  json="$(gh pr view "${R[@]}" "$pr" --json state,headRefOid,headRefName,baseRefName,mergeStateStatus,mergeable,statusCheckRollup,labels,isDraft,autoMergeRequest)"
+  json="$(gh pr view "${R[@]}" "$pr" --json state,headRefOid,headRefName,baseRefName,mergeStateStatus,mergeable,statusCheckRollup,isDraft,autoMergeRequest)"
 }
 # Cancelled check runs that are not a failure. GitHub can start two runs of a workflow for one head,
 # and the workflow's concurrency cancels one of them: a cancelled job in a run that a newer run of the
