@@ -14,7 +14,9 @@ const percentile = (values, fraction) => [...values].sort((a, b) => a - b)[Math.
 const summary = numbers => ({ p50: percentile(numbers, 0.5), p95: percentile(numbers, 0.95), min: Math.min(...numbers), max: Math.max(...numbers) });
 const run = (file, args) => {
   const start = performance.now();
-  const child = spawnSync(process.execPath, [new URL(file, import.meta.url).pathname, ...args], { encoding: 'utf8', timeout: 180000, maxBuffer: 16 * 1024 * 1024 });
+  // A child may queue for a render slot (RENDER_LOCK_WAIT, the lock's own limit): the queue is not run time.
+  const wait = Number(process.env.RENDER_LOCK_WAIT ?? 1800) * 1000;
+  const child = spawnSync(process.execPath, [new URL(file, import.meta.url).pathname, ...args], { encoding: 'utf8', timeout: 180000 + wait, maxBuffer: 16 * 1024 * 1024 });
   if (child.status !== 0) throw new Error(`${file} exited ${child.status}: ${child.stderr}\n${child.stdout}`);
   return performance.now() - start;
 };
