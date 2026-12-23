@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../sim/index.js';
-import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor, menuFor, arrived } from './model.js';
+import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor, menuFor, firstWeekRows, arrived } from './model.js';
 import { moves, beadCount } from './beads.js';
 
 describe('a menu with more than one panel', () => {
@@ -98,6 +98,19 @@ describe('what the screen shows yet', () => {
     s.institutionalKnowledge = 20;
     s.chatPrompts = [{ id: 'q', resolved: false }];
     expect(arrived(s)).toMatchObject({ know: true, debt: true, chat: true });
+  });
+});
+
+describe('before the first product', () => {
+  it('asks for it in one row that stays, instead of saying everyone is idle', () => {
+    const s = createGame({ seed: 3 });
+    expect(firstWeekRows(s, needRows(s)).map((r) => [r.key, r.stays ?? false, r.go])).toEqual([['first', true, ['build']]]);
+  });
+
+  it('goes once something is being built', () => {
+    const s = createGame({ seed: 3 });
+    s.projects.push({ id: 'j1', kind: 'new', name: 'One' });
+    expect(firstWeekRows(s, needRows(s)).map((r) => r.key)).not.toContain('first');
   });
 });
 

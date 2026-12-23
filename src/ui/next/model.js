@@ -60,6 +60,9 @@ export function arrived(s) {
   };
 }
 
+// Nothing has been built yet and nothing is being built.
+export const beforeFirstProduct = (s) => s.stats?.launches === 0 && !s.projects.length && !s.products.length;
+
 // The rows of "things need you", most urgent first. `left(key)` says whether the player left that problem.
 export function needRows(s, extra = [], left = () => false) {
   return needList(s, { extra, left, full: true }).map((n) => ({
@@ -67,6 +70,15 @@ export function needRows(s, extra = [], left = () => false) {
     verb: n.verb ?? 'Look', go: n.go, quick: n.quick, person: n.person ?? null, leave: n.leave ?? [n.key], level: n.level ?? 0,
     ...toProduct(n, s),
   }));
+}
+
+// The list in the first week, where the first product is what needs the player.
+export function firstWeekRows(s, rows) {
+  if (!beforeFirstProduct(s)) return rows;
+  // Everyone is idle until there is something to build, so this one row says it. It can't be left.
+  const who = s.staff.length === 2 ? 'you two' : 'the team';
+  const first = { key: 'first', tone: 'ask', title: 'Your first product', note: `Pick what ${who} will build.`, verb: 'Choose one', go: ['build'], leave: [], level: 0, stays: true };
+  return [...rows.filter((r) => r.tone === 'danger'), first, ...rows.filter((r) => r.tone !== 'danger' && r.key !== 'idle')];
 }
 
 // Here a failing product has a page of its own, with its causes and who could help, so its row opens that
