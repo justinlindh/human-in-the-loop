@@ -41,12 +41,12 @@ it('shows old values, then each stat as its beat comes, and closes on the beat',
 it('says what the training meant, and what others brought back', () => {
   expect(meansLines(landed, 'Priya Rao')).toEqual(['Level 4 \u203a 5', expect.stringContaining('Pay ')]);
   expect(meansLines({ ...landed, level: { from: 4, to: 4 }, salary: { from: 1, to: 1 } }, 'Priya Rao')).toEqual(['Priya is better at Know-how.']);
-  expect(otherLine(landed, 'Sam')).toBe('Sam: Know-how +11, Polish +8');
+  expect(otherLine(landed, 'Sam')).toBe('Sam: Know-how +11, Craft +8');
 });
 
 it('shows the range a program can give before paying', () => {
   const offer = { xp: 66, skills: [{ skill: 'polish', min: 0, max: 6 }, { skill: null, min: 0, max: 6 }], knowledge: { min: 0, max: 0 }, meaning: { min: 8, max: 8 }, brand: 0.5 };
-  expect(offerLines(offer)).toEqual(['+66 XP', 'Polish +0 to +6', 'one other skill +0 to +6', 'meaning +8', 'a little brand']);
+  expect(offerLines(offer)).toEqual(['+66 XP', 'Craft +0 to +6', 'one other skill +0 to +6', 'meaning +8', 'a little brand']);
 });
 
 it('raises nothing else for someone whose training landed', () => {
@@ -54,5 +54,5 @@ it('raises nothing else for someone whose training landed', () => {
   const out = growth.add([landed, { type: 'levelUp', staffId: 's1', level: 5 }, { type: 'skillTrained', staffId: 's1', skill: 'polish', gain: 8 }], 9);
   expect(out).toEqual([]);
   expect(growth.hasUnseen('s1')).toBe(false);
-  expect(growth.timeline('s1')[0].text).toBe('Back from a course: Know-how +11, Polish +8');
+  expect(growth.timeline('s1')[0].text).toBe('Back from a course: Know-how +11, Craft +8');
 });

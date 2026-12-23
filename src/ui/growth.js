@@ -5,12 +5,13 @@
 import { traitInfo } from './content.js';
 import { PATHS } from '../data/paths.js';
 import { TRAINING } from '../data/training.js';
+import { STAT } from './stats.js';
 
 const KEEP = 12; // timeline entries per person
-const SKILL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'Freshness' };
 const RANK = { mid: 'Mid-level', senior: 'Senior' };
 
-export const skillName = (k) => SKILL[k] ?? k;
+// A person's skill (Craft), not the product stat it drives (Polish).
+export const skillName = (k) => STAT[k]?.skill ?? k;
 export const seniorityName = (k) => RANK[k] ?? k;
 
 export function createGrowth() {
