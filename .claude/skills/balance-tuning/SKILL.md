@@ -7,7 +7,7 @@ description: How to measure and tune Human in the Loop's game balance with the h
 
 ## The targets
 
-Asserted in `tests/sim/balance.test.js` (200 seeds per bot):
+Asserted in `tests/sim/balance.test.js` (40 seeds per bot; the gap between `balanced` and `allHumans` plays 200):
 - `automateAll` loses in at least 70% of seeds. Automating everything must be a trap.
 - `allHumans` fails to win in at least 70% of seeds. Refusing AI must be a slow death too.
 - `balanced` wins in 30% to 90% of seeds. Doing it right should be winnable but not guaranteed.

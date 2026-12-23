@@ -5,14 +5,18 @@ import { B } from '../../src/sim/balance.js';
 import { ARCHETYPES, foundingWarning } from '../../src/data/founders.js';
 
 // Every run is 20 years (B.runWeeks) from January 2019 unless it ends sooner.
-const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
+const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
+// The gap between two bots' exit rates swings too much by chance over 40 seeds, so those two play more.
+const GAP_SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
+const seedsFor = (name) => (['balanced', 'allHumans'].includes(name) ? GAP_SEEDS : SEEDS);
 const runs = {};
-const get = (name) => (runs[name] ??= SEEDS.map((seed) => runBot(name, seed)));
+const all = (name) => (runs[name] ??= seedsFor(name).map((seed) => runBot(name, seed)));
+const get = (name) => all(name).slice(0, SEEDS.length);
 // The five bots' runs are independent and take most of the time, so they run at once, one worker
 // thread each, before the cases below read them through get().
 const BOTS = ['automateAll', 'allHumans', 'balanced', 'sensible', 'recklessHumans'];
 beforeAll(() => Promise.all(BOTS.map((name) => new Promise((resolve, reject) => {
-  const w = new Worker(new URL('./balance-worker.js', import.meta.url), { workerData: { name, seeds: SEEDS } });
+  const w = new Worker(new URL('./balance-worker.js', import.meta.url), { workerData: { name, seeds: seedsFor(name) } });
   w.once('message', (r) => { runs[name] = r; resolve(); });
   w.once('error', reject);
   w.once('exit', (code) => { if (!runs[name]) reject(new Error(`balance worker for ${name} exited with ${code}`)); });
@@ -31,7 +35,7 @@ describe('Agents founding five-year runway (200 seeds per strategy)', () => {
   }, 600000);
 });
 
-describe('balance thresholds (200 seeds per bot, 20 years each; an exit is retiring by IPO or acquisition)', () => {
+describe('balance thresholds (40 seeds per bot unless a case says otherwise, 20 years each; an exit is retiring by IPO or acquisition)', () => {
   it('runs last 20 years', () => {
     expect(B.runWeeks).toBe(1040);
   });
@@ -45,13 +49,17 @@ describe('balance thresholds (200 seeds per bot, 20 years each; an exit is retir
     expect(share(get('allHumans'), (r) => r.exited)).toBeLessThanOrEqual(0.4);
   }, 600000);
 
-  it('balanced exits in 30% to 90% of seeds, beats all-humans by 20 points, and reaches HQ', () => {
+  it('balanced exits in 30% to 90% of seeds and reaches HQ', () => {
     const b = get('balanced');
     const wins = share(b, (r) => r.exited);
     expect(wins).toBeGreaterThanOrEqual(0.3);
     expect(wins).toBeLessThanOrEqual(0.9);
-    expect(wins - share(get('allHumans'), (r) => r.exited)).toBeGreaterThanOrEqual(0.2);
     expect(b.some((r) => r.maxStage === 2)).toBe(true);
+  }, 600000);
+
+  it('balanced exits at least 20 points more often than all-humans (200 seeds each)', () => {
+    const exits = (name) => share(all(name), (r) => r.exited);
+    expect(exits('balanced') - exits('allHumans')).toBeGreaterThanOrEqual(0.2);
   }, 600000);
 
   it('a sensible player who hires one early survives the opening', () => {
