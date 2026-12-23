@@ -12,7 +12,8 @@
 //   closed     the PR closed without merging (once)         -> the author lane
 //   ready      required checks green, no verdict on the head -> the reviewer with the fewest open
 //              reviews (in turn on a tie); a PR keeps its reviewer for later heads, and the other
-//              reviewer is never told
+//              reviewer is never told. A tools/ PR goes to integrator instead when every reviewer
+//              already has two open reviews
 //
 // It watches this repository and the site repository (SITE) alike; a site PR's messages name the site
 // repository, and its record keys start `site#`.
@@ -49,6 +50,8 @@ import { queue, requiredChecks, heldByVerdict, checkState, trustedLogins } from 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '../..');
 export const SITE = 'justinlindh/humanintheloopgame-site';
+// Open reviews each reviewer holds before a tools/ PR goes to integrator.
+const REVIEWER_LIMIT = 2;
 // A PR's id in the record and in summaries: its number in this repository, `site#<n>` in the site's.
 const prId = (repo, n) => (repo ? `site#${n}` : `${n}`);
 const R = (repo) => (repo ? ['-R', repo] : []);
@@ -216,7 +219,7 @@ export function prEvents(pr, { repo = null, required, trusted, lane, assign, ver
       DEPENDABOT: `Dependabot: read the diff (gh pr diff ${n}) and the changelogs first, with no install; on a pass, take the --allow-bot path: scripts/ci-pr.sh ${n} --allow-bot --head ${head}, then gh pr merge ${n} --auto --merge.`,
       OUTSIDE: 'A fork or an outside author: never fetch or run it; report it to team-lead.',
     }[q.group];
-    tell('ready', assign(n), `${at} is ready for review: ${pr.title}. It is assigned to you; the other reviewer is not told. ${how}`);
+    tell('ready', assign(n), `${at} is ready for review: ${pr.title}. It is assigned to you; no one else is told. ${how}`);
   }
   return out;
 }
@@ -331,15 +334,21 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
   }
   const unjudged = waiting.filter((p) => !p.sentBack);
   const load = (r) => unjudged.filter((p) => state.assigned[p.id] === r && !heldByVerdict(p.repo, p.n, p.head)).length;
-  // The reviewer with the fewest open reviews; a tie goes round in turn.
-  const assign = (id) => {
+  // The reviewer with the fewest open reviews; a tie goes round in turn. A tools/ PR goes to
+  // integrator instead when every reviewer is at the limit, and stays there.
+  const assign = (id, branch) => {
     if (!rs.length) return 'team-lead';
-    if (!rs.includes(state.assigned[id])) {
+    const spare = branch.startsWith('tools/') && team.members.includes('integrator') ? 'integrator' : null;
+    const held = state.assigned[id];
+    if (!rs.includes(held) && !(spare && held === spare)) {
       const loads = rs.map(load), least = Math.min(...loads);
-      let i = state.next % rs.length;
-      while (loads[i] !== least) i = (i + 1) % rs.length;
-      state.assigned[id] = rs[i];
-      state.next = i + 1;
+      if (spare && least >= REVIEWER_LIMIT) state.assigned[id] = spare;
+      else {
+        let i = state.next % rs.length;
+        while (loads[i] !== least) i = (i + 1) % rs.length;
+        state.assigned[id] = rs[i];
+        state.next = i + 1;
+      }
     }
     return state.assigned[id];
   };
@@ -366,7 +375,7 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
     // The verdict review is looked up only for a changes message still owed.
     const verdictFor = (pr) => (n) => (owed(`${prId(repo, n)}@${pr.headRefOid}:changes`, lane(pr.headRefName)) ? lastVerdict(repo, n) : null);
     for (const pr of prs) {
-      events.push(...prEvents(pr, { repo, required, trusted, lane, assign: (n) => assign(prId(repo, n)), verdict: verdictFor(pr) }));
+      events.push(...prEvents(pr, { repo, required, trusted, lane, assign: (n) => assign(prId(repo, n), pr.headRefName), verdict: verdictFor(pr) }));
       state.open[prId(repo, pr.number)] = { branch: pr.headRefName, lane: lane(pr.headRefName), head: pr.headRefOid, ...(repo ? { repo } : {}) };
     }
     // Gone from the open list: merged or closed, told once.
