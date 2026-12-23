@@ -1,44 +1,72 @@
 #!/usr/bin/env bash
 # Cases for scripts/remote-queue.mjs with a stand-in for GitHub: the file $tmp/running holds how many
-# balance runs are unfinished. Exit 0 when all pass.
+# shards unfinished balance runs hold. Exit 0 when all pass.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+tmp="$(mktemp -d)"; trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 export HITL_REMOTE_QUEUE="$tmp/queue" HITL_REMOTE_QUEUE_POLL=50
 
 cat >"$tmp/take.mjs" <<JS
-// take <name>: waits for a turn, notes it, starts a "run" and gives the place up.
+// take <name> <shards> [front] [ms to give up]: waits for a turn, notes it, starts a "run" and gives the place up.
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { takeTurn } from '$HERE/remote-queue.mjs';
-const running = () => Number(readFileSync('$tmp/running', 'utf8'));
-const done = await takeTurn(running);
-appendFileSync('$tmp/order', process.argv[2] + '\n');
-writeFileSync('$tmp/running', '1');
-done();
+const [name, shards, front, wait] = process.argv.slice(2);
+const used = () => Number(readFileSync('$tmp/running', 'utf8'));
+const done = await takeTurn(used, Number(shards), { front: front === 'front', deadline: wait ? Date.now() + Number(wait) : Infinity });
+appendFileSync('$tmp/order', (done ? name : 'gave-up') + '\n');
+if (done) { writeFileSync('$tmp/running', String(used() + Math.min(Number(shards), 14))); done(); }
 JS
-take() { node "$tmp/take.mjs" "$1" >"$tmp/$1.log" 2>&1 & }
+take() { timeout 30 node "$tmp/take.mjs" "$@" >"$tmp/$1.log" 2>&1 & }
 until_grep() { for _ in $(seq 100); do grep -q -- "$1" "$2" 2>/dev/null && return 0; sleep 0.05; done; return 1; }
 order() { paste -sd' ' "$tmp/order"; }
 places() { ls "$HITL_REMOTE_QUEUE" | wc -l; }
+running() { echo "$1" >"$tmp/running"; }
+reset() { running "$1"; : >"$tmp/order"; }
 
-echo 1 >"$tmp/running"; : >"$tmp/order"
-take a; a=$!; until_grep 'next, after 1 run' "$tmp/a.log" || fail "the first in line waits for the run on GitHub: $(cat "$tmp/a.log")"
-take b; b=$!; until_grep '2nd in line' "$tmp/b.log" || fail "the second is told its place: $(cat "$tmp/b.log")"
-take c; c=$!; until_grep '3rd in line' "$tmp/c.log" || fail "the third is told its place: $(cat "$tmp/c.log")"
-[ ! -s "$tmp/order" ] || fail "nobody starts while a run is going: $(order)"
-echo 0 >"$tmp/running"; wait "$a"; until_grep 'next, after 1 run' "$tmp/b.log" || fail "the second moves up and waits for the first's run"
-[ "$(order)" = a ] || fail "one at a time: $(order)"
-# An interrupted wait gives up its place, and the one behind moves up.
-kill -INT "$b" 2>/dev/null; kill -TERM "$b" 2>/dev/null; wait "$b" 2>/dev/null
-until_grep 'next, after 1 run' "$tmp/c.log" || fail "the one behind an interrupted wait moves up: $(cat "$tmp/c.log")"
-echo 0 >"$tmp/running"; wait "$c"
-[ "$(order)" = "a c" ] && [ "$(places)" = 0 ] || fail "first come first served, and no place left behind: $(order), $(places) left"
+# Runs that fit side by side all start; one that does not waits.
+reset 0; take a 7; wait $!; take b 7; wait $!
+take c 1; c=$!; until_grep 'wants 1 of 14 shards, 0 free' "$tmp/c.log" || fail "a full house makes the next wait: $(cat "$tmp/c.log")"
+[ "$(order)" = "a b" ] || fail "side by side up to 14: $(order)"
+running 13; wait "$c"; [ "$(order)" = "a b c" ] || fail "it starts when shards free up: $(order)"
 
-# A place whose process has gone, or whose pid now belongs to another, does not hold the line.
-echo 0 >"$tmp/running"; : >"$tmp/order"; : >"$HITL_REMOTE_QUEUE/000000000000001-999999999-1"; : >"$HITL_REMOTE_QUEUE/000000000000002-$$-1"
-take d; wait $!
-[ "$(order)" = d ] && [ "$(places)" = 0 ] || fail "dead places are cleared: $(order), $(places) left"
+# First come, first served; a small run passes a big one that does not fit, and never one that does.
+reset 8; take d 10; d=$!; until_grep 'wants 10' "$tmp/d.log"
+take e 2; wait $!; [ "$(order)" = e ] || fail "a small run passes a big one that does not fit: $(order)"
+take f 8; f=$!; until_grep '2nd in line' "$tmp/f.log" || fail "the second is told its place: $(cat "$tmp/f.log")"
+running 0; wait "$d"; until_grep '4 free' "$tmp/f.log" || fail "the big one goes first: $(cat "$tmp/f.log")"
+[ "$(order)" = "e d" ] || fail "order: $(order)"
+running 0; wait "$f"
+
+# A run that has waited long enough is no longer passed.
+export HITL_REMOTE_QUEUE_PASS=1000
+reset 8; take g 10; g=$!; until_grep 'wants 10' "$tmp/g.log"; sleep 1.2
+take h 2; h=$!; until_grep 'held for a run ahead' "$tmp/h.log" || fail "nothing passes a run that has waited long: $(cat "$tmp/h.log")"
+[ ! -s "$tmp/order" ] || fail "it was passed anyway: $(order)"
+running 4; wait "$g"; running 0; wait "$h"; [ "$(order)" = "g h" ] || fail "the held one follows: $(order)"
+unset HITL_REMOTE_QUEUE_PASS
+
+# A front place goes ahead of everyone waiting, and nothing passes it while it does not fit.
+reset 14; take i 1; i=$!; until_grep '1st in line' "$tmp/i.log"
+take j 7 front; j=$!; until_grep '1st in line' "$tmp/j.log" && until_grep '2nd in line' "$tmp/i.log" || fail "a front place goes ahead: $(cat "$tmp/j.log" "$tmp/i.log")"
+running 8; until_grep 'held for a run ahead' "$tmp/i.log" || fail "nothing passes a release: $(cat "$tmp/i.log")"
+running 7; wait "$j"; running 6; wait "$i"; [ "$(order)" = "j i" ] || fail "the release starts first: $(order)"
+
+# Past its deadline a place is given up; an interrupted wait gives up its place too.
+reset 14; take k 7 front 200; wait $!
+[ "$(order)" = gave-up ] && [ "$(places)" = 0 ] || fail "past its deadline the place is given up: $(order), $(places) left"
+take l 7; l=$!; until_grep 'wants 7' "$tmp/l.log"; kill -TERM "$l"; wait "$l" 2>/dev/null
+reset 0; take m 14; wait $!; [ "$(order)" = m ] && [ "$(places)" = 0 ] || fail "an interrupted wait holds nothing: $(order), $(places) left"
+
+# A dead process's place, or one whose pid now belongs to another, does not hold the line; more than 14
+# shards takes 14.
+reset 0; : >"$HITL_REMOTE_QUEUE/000000000000001-999999999-1"; : >"$HITL_REMOTE_QUEUE/000000000000002-$$-1"
+take n 20; wait $!; [ "$(order)" = n ] && [ "$(places)" = 0 ] && [ "$(cat "$tmp/running")" = 14 ] || fail "dead places are cleared: $(order), $(places) left"
+# A place that does not say what it wants counts as wanting every shard.
+sleep 30 & s=$!
+: >"$HITL_REMOTE_QUEUE/000000000000003-$s-$(awk '{print $22}' "/proc/$s/stat")"
+reset 1; export HITL_REMOTE_QUEUE_PASS=0; take o 1; o=$!; until_grep 'held for a run ahead' "$tmp/o.log" || fail "a silent place wants them all: $(cat "$tmp/o.log")"
+kill "$s"; wait "$s" 2>/dev/null; wait "$o"
 
 grep -q 'max-parallel: 14' "$HERE/../.github/workflows/balance.yml" || fail "the workflow plays at most 14 shards at once"
 [ $fails -eq 0 ] && echo "remote-queue: all cases pass"
