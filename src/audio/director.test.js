@@ -862,11 +862,18 @@ describe('filmed launch', () => {
     const d = filmed();
     expect(cues(d.update(s, 11.9, {}))).toEqual([]);
     const press = d.update(s, 12, {});
-    expect(cues(press)).toEqual(['stinger.launch', 'sfx.disk_seek']);
+    expect(cues(press)).toEqual(['sfx.launch_press', 'stinger.launch', 'sfx.disk_seek']);
+    expect(press.filter((c) => c.op === 'play').map((c) => +(c.at - 12).toFixed(2))).toEqual([0, 0.12, 0.12]);
     const arms = d.update(s, 12.4, {});
     expect(cues(arms)).toContain('voice.bark');
     expect([...press, ...arms].filter((c) => c.op === 'play').every((c) => c.tag === 'launch')).toBe(true);
     expect(cues(d.update(s, 13, {}))).not.toContain('stinger.launch');
+  });
+
+  it('plays them through the spotlight the scene holds', () => {
+    const d = filmed();
+    expect(cues(d.update(s, 12, { spotlight: 'launch' }))).toEqual(['sfx.launch_press', 'stinger.launch', 'sfx.disk_seek']);
+    expect(cues(d.update(s, 12.4, { spotlight: 'launch' }))).toContain('voice.bark');
   });
 
   it('lets the tails ring when the scene runs through', () => {

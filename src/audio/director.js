@@ -19,7 +19,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, BEADS } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS } from './manifest.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -103,8 +103,11 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     const out = [];
     if (!launch.live && t >= launch.pressAt) {
       launch.live = true;
-      out.push(...playCue('stinger.launch', t));
-      if (launch.extra) out.push(...playCue(launch.extra, t));
+      // These are the scene's own sounds, so its spotlight never holds them off.
+      const after = t + LAUNCH_STING_AFTER_S;
+      out.push(...playCue('sfx.launch_press', t, { inMoment: true }));
+      out.push(...playCue('stinger.launch', after));
+      if (launch.extra) out.push(...playCue(launch.extra, after, { inMoment: true }));
     }
     if (!launch.cheered && t >= launch.cheerAt) {
       launch.cheered = true;
@@ -592,7 +595,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
         const { productId, press, cheer: arms, seconds } = detail;
         launch = { productId, pressAt: t + press, cheerAt: t + arms, endAt: t + seconds };
         // A cue waiting on stingers waits for the one still to come.
-        stingerEnd = Math.max(stingerEnd, launch.pressAt + (entryFor(CUES['stinger.launch'].files[0])?.duration ?? 0));
+        stingerEnd = Math.max(stingerEnd, launch.pressAt + LAUNCH_STING_AFTER_S + (entryFor(CUES['stinger.launch'].files[0])?.duration ?? 0));
         return [];
       }
       if (!launch) return [];

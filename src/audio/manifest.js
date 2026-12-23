@@ -117,6 +117,8 @@ export const CUES = {
   'sfx.deal_bell_web2': { bus: 'sfx', files: ['sfx/deal_bell_web2'], cooldown: 30, priority: 3, gain: 0.8, delivered: true },
   'sfx.deal_bell_agents': { bus: 'sfx', files: ['sfx/deal_bell_agents'], cooldown: 30, priority: 3, gain: 0.8, delivered: true },
   'sfx.deal_box': { bus: 'sfx', files: ['sfx/deal_box'], cooldown: 30, priority: 3, gain: 0.8, delivered: true },
+  // The red button of a filmed launch.
+  'sfx.launch_press': { bus: 'sfx', files: ['sfx/launch_press'], cooldown: 1, priority: 8, delivered: true },
   // The boombox: a button click when the radio goes on or off, a knob turn when the station changes.
   'sfx.radio_click': { bus: 'sfx', files: ['sfx/radio_click'], cooldown: 0.5, priority: 2, gain: 0.8, delivered: true },
   'sfx.radio_tune': { bus: 'sfx', files: ['sfx/radio_tune'], cooldown: 0.5, priority: 2, gain: 0.8, delivered: true },
@@ -158,6 +160,8 @@ export const DEAL_BOX = 'sfx.deal_box';
 export const OFFICE_LANDING_MAX_S = 3;
 // How much before its announced length a filmed launch can end and still count as having run through.
 export const LAUNCH_END_SLACK_S = 0.25;
+// The launch sting answers the button press this long after it, so the press is heard on its own.
+export const LAUNCH_STING_AFTER_S = 0.12;
 export const DEAL_GAP_S = 30;
 export const DEAL_CUES = {
   preinternet: 'sfx.deal_bell_preinternet',
