@@ -28,6 +28,7 @@ export function createPhysics({ floorY = 0 } = {}) {
   let used = 0;
   let fixed = [];                // { min, max } boxes, world space, y up
   let floor = null;              // { x, z, ground }: the floor's half sizes, and the height of what is round it
+  const solids = [], tethers = [];
   let left = 0;
   const stats = { steps: 0, contacts: 0, awake: 0 };
 
@@ -36,12 +37,36 @@ export function createPhysics({ floorY = 0 } = {}) {
     fixed = list.map(({ min, max }) => ({ min, max, pos: min.clone().add(max).multiplyScalar(0.5), axes: WORLD, h: [(max.x - min.x) / 2, (max.y - min.y) / 2, (max.z - min.z) / 2] }));
     for (const b of bodies) wake(b);
   }
+  // One more fixed box, at any turn, that setFixed leaves alone: the shell parts break off. Returns what
+  // removeSolid takes and what a body's `inside` can name.
+  function addSolid({ pos, q, half }) {
+    const r = Math.hypot(...half), reach = new THREE.Vector3(r, r, r);
+    const s = { pos: pos.clone(), axes: WORLD.map((a) => a.clone().applyQuaternion(q)), h: [...half], min: pos.clone().sub(reach), max: pos.clone().add(reach) };
+    solids.push(s);
+    return s;
+  }
+  function removeSolid(s) {
+    const i = solids.indexOf(s);
+    if (i < 0) return;
+    solids.splice(i, 1);
+    for (const b of bodies) wake(b);
+  }
+  // Holds a point of body b (in its object's own frame) within `length` of a fixed point in the world.
+  // Two of these at length 0 are a hinge along the line between them; one with a length is a cable.
+  function tether(b, point, anchor, length = 0) {
+    const t = { b, point: point.clone().sub(b.centre), anchor: anchor.clone(), length, r: new THREE.Vector3(), n: WORLD.map((a) => a.clone()), want: [0, 0, 0], k: [0, 0, 0], j: [0, 0, 0], rows: 0 };
+    tethers.push(t);
+    wake(b);
+    return t;
+  }
+  function untie(b) { for (let i = tethers.length; i--;) if (tethers[i].b === b) tethers.splice(i, 1); }
   // Without this the floor goes on for ever. With it, a body past the edge falls to the ground.
   function setFloor(f) { floor = f; }
   const UNDER = 0.05;            // a body this far below the floor has gone over its edge
 
   // half: the box's half sizes in the object's own frame; centre: that box's centre in the same frame.
-  function add(object, { half, centre = [0, 0, 0], mass = 1, bounce = 0.3, friction = 0.5, vel = [0, 0, 0], spin = [0, 0, 0], drag = 0.05, onHit = null } = {}) {
+  // inside: bodies and solids this one starts in, and passes through until it is out of them.
+  function add(object, { half, centre = [0, 0, 0], mass = 1, bounce = 0.3, friction = 0.5, vel = [0, 0, 0], spin = [0, 0, 0], drag = 0.05, onHit = null, inside = [] } = {}) {
     const [hx, hy, hz] = half;
     // A thin body turns too easily to solve stably, so its inertia is that of a slightly fatter box.
     const [ix, iy, iz] = [hx, hy, hz].map((h) => Math.max(h, 0.3 * Math.max(hx, hy, hz)));
@@ -50,7 +75,7 @@ export function createPhysics({ floorY = 0 } = {}) {
       object, half: new THREE.Vector3(hx, hy, hz), centre: new THREE.Vector3(...centre),
       pos: new THREE.Vector3(), q: object.quaternion.clone(), v: new THREE.Vector3(...vel), w: new THREE.Vector3(...spin),
       im: 1 / mass, ii: new THREE.Vector3(1 / (k * (iy * iy + iz * iz)), 1 / (k * (ix * ix + iz * iz)), 1 / (k * (ix * ix + iy * iy))),
-      bounce, friction, drag, onHit, still: 0, slow: 0, asleep: false, h: half, axes: [0, 1, 2].map(() => new THREE.Vector3()), r: Math.hypot(hx, hy, hz), age: 0, corners: [], touching: 0,
+      bounce, friction, drag, onHit, still: 0, slow: 0, asleep: false, h: half, axes: [0, 1, 2].map(() => new THREE.Vector3()), r: Math.hypot(hx, hy, hz), age: 0, corners: [], touching: 0, inside: new Set(inside),
     };
     for (let i = 0; i < 8; i++) b.corners.push(new THREE.Vector3(i & 1 ? hx : -hx, i & 2 ? hy : -hy, i & 4 ? hz : -hz));
     b.pos.copy(b.centre).applyQuaternion(b.q).add(object.position);
@@ -59,7 +84,10 @@ export function createPhysics({ floorY = 0 } = {}) {
     return b;
   }
   function setAxes(b) { for (let i = 0; i < 3; i++) b.axes[i].copy(WORLD[i]).applyQuaternion(b.q); }
-  function remove(b) { const i = bodies.indexOf(b); if (i >= 0) bodies.splice(i, 1); }
+  function remove(b) { const i = bodies.indexOf(b); if (i >= 0) bodies.splice(i, 1); untie(b); }
+  // Whether a still passes through o, having started inside it.
+  const through = (a, o) => a.inside.has(o) || !!o.inside?.has(a);
+  function parted(a, o) { a.inside.delete(o); o.inside?.delete(a); }
   function wake(b) { b.asleep = false; b.still = b.slow = 0; }
 
   // World-space inverse inertia applied to a vector, in place.
@@ -102,8 +130,37 @@ export function createPhysics({ floorY = 0 } = {}) {
     if (vn < -0.6) b.onHit?.(-vn, b);
   }
 
+  // Sets a tether up for this step: three rows while it holds a point in place, one along itself while a
+  // cable is taut, none while it is slack.
+  const PULL = 0.2, REST = 0.004;    // the share of the gap closed a step, and the gap a hanging thing may rest with
+  function haul(t) {
+    const { b } = t;
+    t.r.copy(t.point).applyQuaternion(b.q);
+    const gap = _v.copy(t.anchor).sub(b.pos).sub(t.r), d = gap.length();
+    t.rows = 0;
+    t.j.fill(0);
+    if (t.length) {
+      if (d > t.length) { t.rows = 1; t.n[0].copy(gap).multiplyScalar(1 / d); t.want[0] = (d - t.length) * PULL / STEP; }
+    } else {
+      t.rows = 3;
+      for (let i = 0; i < 3; i++) { t.n[i].copy(WORLD[i]); t.want[i] = gap.getComponent(i) * PULL / STEP; }
+    }
+    for (let i = 0; i < t.rows; i++) t.k[i] = massAlong(b, t.r, t.n[i]);
+    // What hangs still is at rest, as what lies still is.
+    if (t.rows && d - t.length < REST) b.touching++;
+  }
+  function pull(t) {
+    for (let i = 0; i < t.rows; i++) {
+      const vn = _v.crossVectors(t.b.w, t.r).add(t.b.v).dot(t.n[i]), dj = (t.want[i] - vn) / t.k[i];
+      const j = t.length ? Math.max(0, t.j[i] + dj) : t.j[i] + dj, add = j - t.j[i];
+      t.j[i] = j;
+      if (add) impulse(t.b, t.r, _j.copy(t.n[i]).multiplyScalar(add), 1);
+    }
+  }
+
   function solve() {
     for (let i = 0; i < ITERATIONS; i++) {
+      for (const t of tethers) if (!t.b.asleep) pull(t);
       for (let k = 0; k < used; k++) {
         const c = pool[k];
         const go = (dir, dj) => { _j.copy(dir).multiplyScalar(dj); impulse(c.b, c.r, _j, 1); if (c.o) impulse(c.o, c.ro, _j, -1); };
@@ -127,7 +184,7 @@ export function createPhysics({ floorY = 0 } = {}) {
   function boxes(a, o) {
     const A = a.axes, B = o.axes, ha = a.h, hb = o.h;
     const dx = a.pos.x - o.pos.x, dy = a.pos.y - o.pos.y, dz = a.pos.z - o.pos.z;
-    let best = Infinity, bx = 0, by = 0, bz = 0, edge = false;
+    let best = Infinity, bx = 0, by = 0, bz = 0, edge = false, shallow = Infinity;
     const test = (x, y, z, isEdge) => {
       const l = Math.hypot(x, y, z);
       if (l < 1e-4) return true;
@@ -135,7 +192,8 @@ export function createPhysics({ floorY = 0 } = {}) {
       let ra = 0, rb = 0;
       for (let i = 0; i < 3; i++) { ra += ha[i] * Math.abs(A[i].x * x + A[i].y * y + A[i].z * z); rb += hb[i] * Math.abs(B[i].x * x + B[i].y * y + B[i].z * z); }
       const d = dx * x + dy * y + dz * z, deep = ra + rb - Math.abs(d);
-      if (deep < -NEAR) return false;
+      if (deep < -NEAR) { parted(a, o); return false; }
+      shallow = Math.min(shallow, deep);
       // Faces beat edges near a tie, and up beats sideways, so things settle flat and on top.
       const cost = Math.max(deep, 0) * (isEdge ? 1.15 : 1) * (y * Math.sign(d) > 0.9 ? 0.6 : 1) + (isEdge ? 0.0005 : 0);
       if (cost < best) { const k = d < 0 ? -1 : 1; best = cost; bx = x * k; by = y * k; bz = z * k; edge = isEdge; }
@@ -143,6 +201,7 @@ export function createPhysics({ floorY = 0 } = {}) {
     };
     for (let i = 0; i < 3; i++) if (!test(A[i].x, A[i].y, A[i].z, false) || !test(B[i].x, B[i].y, B[i].z, false)) return;
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { _v.crossVectors(A[i], B[j]); if (!test(_v.x, _v.y, _v.z, true)) return; }
+    if (through(a, o)) { if (shallow > NEAR) return; parted(a, o); }
     _n.set(bx, by, bz);
     const n = _n.clone(), other = o.v ? o : null;
     const top = (h, X, pos, k) => { let r = 0; for (let i = 0; i < 3; i++) r += h[i] * Math.abs(X[i].dot(n)); return pos.dot(n) + k * r; };
@@ -192,14 +251,14 @@ export function createPhysics({ floorY = 0 } = {}) {
       if (y < top + NEAR) touch(b, _r, _n.set(0, 1, 0), top - y);
     }
     const R = b.r + NEAR;
-    for (const f of fixed) {
-      if (b.pos.x + R < f.min.x || b.pos.x - R > f.max.x || b.pos.y + R < f.min.y || b.pos.y - R > f.max.y || b.pos.z + R < f.min.z || b.pos.z - R > f.max.z) continue;
+    for (const list of [fixed, solids]) for (const f of list) {
+      if (b.pos.x + R < f.min.x || b.pos.x - R > f.max.x || b.pos.y + R < f.min.y || b.pos.y - R > f.max.y || b.pos.z + R < f.min.z || b.pos.z - R > f.max.z) { parted(b, f); continue; }
       boxes(b, f);
     }
   }
 
   function findPair(a, b) {
-    if (a.pos.distanceToSquared(b.pos) > (a.r + b.r) ** 2) return;
+    if (a.pos.distanceToSquared(b.pos) > (a.r + b.r) ** 2) { parted(a, b); return; }
     const before = used;
     boxes(a, b);
     if (used > before) for (const [s, u] of [[a, b], [b, a]]) if (s.asleep && !u.asleep && u.v.lengthSq() > 0.02) wake(s);
@@ -217,6 +276,7 @@ export function createPhysics({ floorY = 0 } = {}) {
     }
     for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) if (!bodies[i].asleep || !bodies[j].asleep) findPair(bodies[i], bodies[j]);
     for (const b of bodies) if (!b.asleep) findFixed(b);
+    for (const t of tethers) if (!t.b.asleep) haul(t);
     solve();
     stats.contacts = Math.max(stats.contacts, used);
     for (const b of bodies) {
@@ -246,5 +306,5 @@ export function createPhysics({ floorY = 0 } = {}) {
     }
   }
 
-  return { add, remove, wake, setFixed, setFloor, update, bodies, stats };
+  return { add, remove, wake, setFixed, addSolid, removeSolid, setFloor, tether, untie, update, bodies, tethers, stats };
 }
