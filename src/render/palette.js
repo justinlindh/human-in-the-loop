@@ -7,6 +7,19 @@ export const PALETTE = {
   paper: '#fbf5ea',
   bot_paper: '#d9f6f1',  // speech from a screen (the AI interviewer)
 
+  // Words over the office, in the interface kit's values (docs/design/ui/kit/tokens.json)
+  say_paper: '#fffbf2',
+  say_rim: '#948059',
+  say_ink: '#2b2a33',
+  say_good: '#1b6b47',
+  say_wrong: '#c5302b',
+  say_wrong_edge: '#7f1717',
+  sign_green: '#285a55',
+  sign_edge: '#133431',
+  sign_ink: '#fff6e4',
+  cheer_gold: '#e3b04b',  // the trophy's gold, apart from the yellow of `turn`
+  cheer_edge: '#a3660a',
+
   // Structure
   wall_cream: '#f0e4cf',
   wall_warm: '#e9d6b8',
