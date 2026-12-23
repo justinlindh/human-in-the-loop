@@ -3,6 +3,7 @@ import { dotcomEffect } from './dotcom.js';
 import { preinternetEffect } from './boxed.js';
 import { addFinishedCandidate, watchOutcome } from './ai-interviews.js';
 import { applyCompatibility } from './web2.js';
+import { answerFirstTest } from './first-test.js';
 import { chance, pick } from './rng.js';
 import { clamp, newId, marketYear, shortText } from './util.js';
 import { sunsetProduct } from './products.js';
@@ -138,6 +139,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
   if (!fx) return;
   if (fx.dotcom) dotcomEffect(ctx, fx.dotcom);
   if (fx.preinternet) preinternetEffect(ctx, fx.preinternet, subjectId);
+  if (fx.userTest) answerFirstTest(state, fx.userTest);
   if (fx.aiInterview === 'finish') addFinishedCandidate(state);
   if (fx.aiInterview === 'hire' || fx.aiInterview === 'reject') watchOutcome(ctx, fx.aiInterview, subjectId);
   const person = findStaff(state, subjectId);

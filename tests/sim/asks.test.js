@@ -29,9 +29,9 @@ beforeEach(() => { keep = { ...B.pacing }; });
 afterEach(() => { Object.assign(B.pacing, keep); });
 
 describe('issue #1646: the ask queue', () => {
-  it('every pacing switch but small decisions is on, with the attention clock in real seconds', () => {
-    const { smallDecisions, ...on } = B.pacing;
-    expect(smallDecisions).toBe(false);
+  it('every pacing switch but small decisions and the first test is on, with the attention clock in real seconds', () => {
+    const { smallDecisions, firstTest, ...on } = B.pacing;
+    expect([smallDecisions, firstTest]).toEqual([false, false]);
     expect(on).toEqual({ askQueue: true, askExpiry: true, shownExpiry: true, askRates: true, letterMail: true, quietEvents: true, droughtRule: true });
     expect(B.attention).toEqual({ gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25,
       watchWindow: 600, watchStretch: 180, yakGap: 20, botGapWeeks: 11, botExpiryWeeks: 22, staleWeeks: 52, queueCap: 3, openExpiry: 120,

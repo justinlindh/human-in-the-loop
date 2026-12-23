@@ -3,6 +3,7 @@ import { officeShape } from '../data/office.js';
 import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
+import { solidHits } from './solid-hits.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -1771,7 +1772,7 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
             way.subVectors(pos, was);
             cast.set(was, way.clone().normalize());
             cast.far = way.length() + 0.05;
-            const hit = way.length() > 1e-4 && cast.intersectObjects(targets, true).find((h) => h.object.isMesh && drawn(h.object));
+            const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
             if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
           }
           for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
@@ -2065,6 +2066,87 @@ export function setupTraining(R, S, { full = false, maxFrames = 1200 } = {}) {
   return p.id;
 }
 
+// Someone settled at a desk starts a workshop there, and finishes it.
+export function startWorkshop(R, S, id) {
+  S.staff.find((x) => x.id === id).training = { program: 'workshop', startWeek: S.week, landsWeek: S.week + 1, focus: null };
+}
+export function landWorkshop(R, S, id) {
+  S.week += 1;
+  S.staff.find((x) => x.id === id).training = null;
+  R.handleEvents([{ type: 'trainingLanded', staffId: id, ...TRAINED, program: 'workshop' }], S);
+}
+// The same for the staging probe, as far as the end of the week. Returns their id.
+export function setupWorkshop(R, S) {
+  const p = S.staff.find((x) => !x.founder && R.isSeated(x.id));
+  if (!p) return null;
+  startWorkshop(R, S, p.id);
+  window.__advance(150);
+  landWorkshop(R, S, p.id);
+  return p.id;
+}
+
+// A workshop at four people's desks, with the view turned between them. The book stays out of the
+// reader's head and out of the desk, and the pile stands on the desk rather than in what is on it. Then
+// the cheer: on open floor, clear of furniture and colleagues, in the camera's view.
+async function runWorkshopChecks(R, S, frame) {
+  const results = [], pc = (v) => +(100 * v).toFixed(2), isHead = (o) => o.userData.part === 'head';
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: false, swoops: false } }));
+  for (const [n, p] of S.staff.filter((x) => !x.founder && R.isSeated(x.id)).slice(0, 4).entries()) {
+    const all = furnitureOf(R), out = { read: 0, bookHead: 0, bookIn: 0, pileIn: 0, cheered: 0, worst: 0, seen: 1, hiddenBy: null };
+    startWorkshop(R, S, p.id);
+    let cast = null;
+    for (let i = 0; i < 240; i++) {
+      frame();
+      const root = charOf(R.scene, p.id), book = root.getObjectByName('book'), pile = root.getObjectByName('bookstack');
+      if (i % 10 || !book || !pile) continue;
+      out.read++;
+      root.updateMatrixWorld(true);
+      const pts = vertices(book, 2), stack = vertices(pile, 2), foot = Math.min(...stack.map((v) => v.y));
+      out.bookHead = Math.max(out.bookHead, insideCount(pts, meshes(root).filter(isHead)) / pts.length);
+      out.bookIn = Math.max(out.bookIn, insideCount(pts, all) / pts.length);
+      // The lowest book rests on the desk's surface, so only what is above it counts.
+      const above = stack.filter((v) => v.y > foot + 0.03);
+      out.pileIn = Math.max(out.pileIn, insideCount(above, all) / above.length);
+    }
+    landWorkshop(R, S, p.id);
+    let played = false;
+    for (let i = 0; i < 1200 && !(played && !R.training.debug); i++) {
+      frame();
+      const run = R.training.debug, st = R.moments.staging(p.id);
+      played ||= !!run;
+      if (run?.phase !== 'scene') continue;
+      (cast ??= crowdMeasure(R, S, { ids: [p.id] })).sample(1 / 30);
+      // From when they have come to a stop: the last step of the way there may still brush a desk's leg.
+      if (i % 3 || st?.beat !== 'small' || run.t < 0.2) continue;
+      out.cheered++;
+      // With no open floor near they cheer in the chair, where their legs belong under the desk.
+      const me = charOf(R.scene, p.id), sat = R.isSeated(p.id), trunk = sat ? vertices(me, 8, (o) => isUpper(o) && !isArm(o)) : null;
+      const v = sat ? insideCount(trunk, all) / trunk.length : bodyInside(me, all, false), sight = R.probeViews(p.id, [0])?.[0];
+      if (sat) out.sat = true;
+      if (v > out.worst) {
+        out.worst = v;
+        out.who = `in ${[...R.office.placed.values()].filter((e) => bodyInside(charOf(R.scene, p.id), meshes(e.obj), false) > 0).map((e) => `${e.itemId}:${e.id}`).join(', ')} at ${actorAt(R, p.id).pos}, ${R.training.debug.t} s`;
+        const hit = [];
+        me.traverse((o) => { if (o.isMesh && !isArm(o) && exact?.(me, all, (x) => x === o && shown(x, me)) > 0) hit.push(o.userData.part ?? o.name ?? o.parent?.name); });
+        out.who += ` (${hit.join(', ')})`;
+      }
+      if (sight && sight.visible < out.seen) { out.seen = sight.visible; out.hiddenBy = sight.occluder; }
+    }
+    const apart = cast?.result();
+    results.push({
+      name: `moment:training:workshop-${n}`,
+      pass: out.read > 10 && out.bookHead === 0 && out.bookIn < 0.01 && out.pileIn < 0.01 && out.cheered > 10 && out.worst < 0.01 && apart?.pairS === 0 && out.seen >= 0.8,
+      read: out.read, bookInHeadPct: pc(out.bookHead), bookInFurniturePct: pc(out.bookIn), pileInFurniturePct: pc(out.pileIn),
+      cheered: out.cheered, sat: !!out.sat, insidePct: pc(out.worst), who: out.who ?? null, overlapS: apart?.pairS ?? null, nearest: apart?.nearest ?? null, seen: out.seen, hiddenBy: out.hiddenBy,
+    });
+    for (let k = 0; k < 120; k++) frame();
+    R.rotateView(1);
+    for (let k = 0; k < 60; k++) frame();
+  }
+  if (results.length < 4) results.push({ name: 'moment:training:workshop-cast', pass: false, reason: `only ${results.length} people at desks` });
+  return results;
+}
+
 // Training as a moment, from four people's desks, with the view turned between them: the wave, the way
 // in, and the scene with the camera in close or the small one, in turn. Nobody in it, nor the bag set
 // down beside them, stands in furniture; the three of them stay clear of each other and of the bag;
@@ -2111,7 +2193,8 @@ export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
       if (bag) {
         const pts = vertices(bag, 2);
         out.bagIn = Math.max(out.bagIn, insideCount(pts, all) / pts.length);
-        for (const id of ids) out.bagOn = Math.max(out.bagOn, bodyInside(charOf(R.scene, id), meshes(bag)));
+        // Their own hand reaches for its strap.
+        for (const id of ids) out.bagOn = Math.max(out.bagOn, bodyInside(charOf(R.scene, id), meshes(bag), id !== p.id));
       }
       if (run?.size === 'full' && run.phase === 'scene' && run.t > 1.2 && run.t < run.beats.close) for (const id of ids) {
         const film = R.probe(id).film;
@@ -2142,7 +2225,7 @@ export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
     for (let k = 0; k < 60; k++) frame();
   }
   if (goers.length < 4) results.push({ name: 'moment:training:cast', pass: false, reason: `only ${goers.length} people at desks` });
-  return results;
+  return [...results, ...await runWorkshopChecks(R, S, frame)];
 }
 
 // The game moment: someone (not a founder) settled at a desk with a mouse plays the factory game

@@ -432,6 +432,7 @@ export const RED = {
   mix: { level: 0.85, lowpass: 1600, highpass: 220 },
   fadeIn: 2.5,      // s to darken
   fadeOut: 0.25,    // s to open up again
+  endFade: 4,       // s to fade out under the score screen's cue when a run ends in the red
   rejoin: 8,        // s back in the black before the music darkens again, so cash hovering at zero does not flicker
   files: ['sfx/red_tick', 'sfx/red_tock'],
   // weeks left -> [beats between hits, gain]

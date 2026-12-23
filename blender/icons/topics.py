@@ -23,7 +23,7 @@ VIEWS = {'cat.notes': FACE, 'cat.email': FACE, 'cat.pm': FACE, 'cat.crm': FACE, 
          'era.agents': (26, 14), 'era.consolidation': (22, 14), 'era.plateau': (24, 22),
          'mark.sweat': MARK, 'mark.sparkle': MARK, 'mark.storm': MARK, 'mark.lightbulb': MARK, 'mark.heart': MARK, 'mark.zzz': MARK,
          'mark.exclamation': MARK, 'mark.music': MARK, 'mark.typing': MARK, 'mark.tired': MARK, 'mark.music_like': MARK,
-         'mark.music_dislike': MARK, 'mood.ok': MOOD, 'mood.coasting': MOOD, 'mood.burnout': MOOD, 'mood.away': MARK}
+         'mark.music_dislike': MARK, 'mark.study': MARK, 'mood.ok': MOOD, 'mood.coasting': MOOD, 'mood.burnout': MOOD, 'mood.away': MARK}
 FRONT = (math.pi / 2, 0, 0)
 
 
@@ -754,6 +754,14 @@ def mark_music_dislike():
     _bubble()
     _note(-0.1, -0.32, 'metal_dark', s=1.1)
     _tube('strike', [(-0.42, -0.4, 0.42), (0.42, -0.4, -0.42)], 0.055, 'alarm_red')
+
+
+def mark_study():
+    _bubble()
+    _slab('cap', [(-0.31, 0.02), (0.31, 0.02), (0.29, -0.3), (0.16, -0.38), (-0.16, -0.38), (-0.29, -0.3)], 0.2, -0.16, 'fabric_navy', bevel=0.05)
+    _slab('board', [(-0.6, 0.14), (0, 0.42), (0.6, 0.14), (0, -0.14)], 0.2, -0.24, 'role_engineer', bevel=0.045)
+    _tube('cord', [(0, -0.38, 0.14), (0.42, -0.38, 0.07), (0.44, -0.38, -0.2)], 0.04, 'screen_amber')
+    _ball('tassel', 0.44, -0.29, 0.11, 'screen_amber', y=-0.36, flat=0.8)
 
 
 # Moods in the staff table, team picker and top bar. They are drawn 12 to 19 px tall, so each has its own

@@ -19,8 +19,11 @@ describe('who a training scene is about', () => {
     expect(p.more).toBe(2);
   });
 
-  it('stages nobody for a workshop', () => {
-    expect(pickLead([landed('a', [3], { program: 'workshop' })])).toBe(null);
+  it('keeps workshops apart from people who come back', () => {
+    const shop = landed('a', [3], { program: 'workshop' }), course = landed('b', [1]);
+    expect(pickLead([shop])).toBe(null);
+    expect(pickLead([shop, course])).toEqual({ lead: course, others: [], more: 0 });
+    expect(pickLead([shop, course], { desk: true })).toEqual({ lead: shop, others: [], more: 0 });
   });
 });
 
