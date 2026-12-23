@@ -14,7 +14,7 @@ it('has every need met exactly when the sim allows an IPO', () => {
 it('rounds the MRR need up, so a company just short never reads as there', () => {
   const s = game({ founding: { startEra: 'plateau' }, products: [] });
   expect(exitMrr(s, B.ipoMrr)).toBe(1852500);
-  expect(ipoRows(s)[0].label).toBe('$1.86M MRR');
+  expect(ipoRows(s)[0].label).toBe('$1.86M monthly income');
 });
 
 it('lists all four needs with where the company stands', () => {

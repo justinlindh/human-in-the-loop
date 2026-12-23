@@ -161,8 +161,9 @@ export const B = {
   // Advisors (#808): runway tiers in weeks, debt tiers, the share of team knowledge one person holds, weeks
   // before an unused policy is worth a word (and for how long), how long a new era is, and how rarely an urgent line is pushed unprompted.
   // NEEDS YOU warnings: runway at runwayWeeks or fewer, a live product under `health` health that holds at
-  // least `revenueShare` of the company's revenue.
-  needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1 },
+  // least `revenueShare` of the company's revenue, and agents nobody checks whose chance of going wrong
+  // (rogueRisk over every function) is oversightRisk a week or more.
+  needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1, oversightRisk: 0.002 },
   // Why a product is failing (#2248): a cause is named when it costs minShare or more of the product's steady
   // revenue, `shown` at most, and moves up only when moveUp times the one above it; `helpers` people at most. A
   // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product

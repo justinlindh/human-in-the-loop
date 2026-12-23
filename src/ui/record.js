@@ -4,7 +4,7 @@
 import { fmtMoney, fmtNum } from './dom.js';
 
 export const RECORD = {
-  salesMrr: { label: 'in new MRR', fmt: (v) => fmtMoney(v), top: 'Top seller' },
+  salesMrr: { label: 'in new monthly income', fmt: (v) => fmtMoney(v), top: 'Top seller' },
   deals: { label: 'deals', one: 'deal', top: 'Top closer' },
   features: { label: 'features', one: 'feature', top: 'Top builder' },
   prsMerged: { label: 'PRs merged', one: 'PR merged' },

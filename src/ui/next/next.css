@@ -124,7 +124,7 @@
 .hitl .nx-inmenu .nx-inwhat span { font-size: var(--text-note); }
 .hitl .nx-inmenu .nx-inbtn { flex: none; min-height: 40px; background: var(--turn); }
 /* Something behind this menu has not been opened yet. The corner opposite the count. */
-.hitl .nx .nx-item.nx-new::after { content: ''; position: absolute; left: -4px; top: -6px; width: 1em; height: 1em; border-radius: 50%; background: var(--danger); border: 2px solid var(--on-dark); }
+.hitl .nx .nx-item.nx-new::after { content: ''; position: absolute; left: 2px; top: -6px; width: 1em; height: 1em; border-radius: 50%; background: var(--danger); border: 2px solid var(--on-dark); }
 
 /* ---------- chat ---------- */
 .hitl .nx .nx-yak { pointer-events: auto; position: absolute; left: 16px; bottom: 16px; width: 372px; background: var(--gloss), var(--chat); border-radius: var(--radius-frame); box-shadow: var(--rim), 0 var(--edge-frame) 0 var(--chat-edge), var(--cast-m); padding: var(--space-2); }
@@ -228,7 +228,7 @@
 }
 
 /* ---------- 1024x640 ---------- */
-.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; border-width: 4px; }
+.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; padding-right: 6px; border-width: 4px; }
 .hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 9.5em; }
 .hitl .nx[data-size="small"] .nx-counter { font-size: var(--text-number-m); padding-inline: var(--space-2); letter-spacing: 0; }
 .hitl .nx[data-size="small"] .nx-stat .nx-fig { font-size: var(--text-number-s); }
@@ -248,8 +248,10 @@
 .hitl .nx[data-size="small"] .nx-choice { padding-block: var(--space-1); min-height: 52px; }
 
 /* ---------- upright tablet: the bar takes the width and the keys drop below it ---------- */
-.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); }
-.hitl .nx.nx-narrow .nx-company { max-width: 8em; }
+/* Full meters and a weekly rate have to fit a 768 px tablet. */
+.hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); column-gap: 4px; }
+.hitl .nx.nx-narrow .nx-company { max-width: 7em; }
+.hitl .nx.nx-narrow .nx-mlabel { gap: 2px; }
 .hitl .nx.nx-narrow .nx-time { top: 92px; }
 .hitl .nx.nx-narrow .nx-needs { top: 170px; max-height: calc(100% - 294px); }
 .hitl .nx.nx-narrow .nx-card { bottom: 100px; max-height: calc(100% - 270px); }
