@@ -12,7 +12,7 @@ A full run (`CI_FULL=1`) is the release's suite ([release](release.md), through 
 - commits (`commits`, which GitHub runs on PRs);
 - the main guard's cases and the renderer counts against `scripts/perf/budget.json` (`tools`).
 
-GitHub runs `balance`, `browser` and `tools` only on a manual dispatch of the workflow.
+GitHub runs `balance`, `browser` and `tools` only on a manual dispatch of the workflow. A full run runs all of them here. The one exception is test:fast: when GitHub's `test` check passed on the commit being judged, the full run records it as skipped, and it runs here when that check is missing, unfinished or red.
 
 A full run judges every gated step on the files changed since `CI_FULL_BASE`, the last commit that passed, not on the last merge; without a base it skips none of them.
 

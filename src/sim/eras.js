@@ -27,7 +27,6 @@ export const isAiText = (text) => AI_WORDS.test(text);
 // Agents arrive with their own era: before it, even ChatGBT-era text must not talk about them.
 const AGENT_WORDS = /\b(agents?|agentic)\b/i;
 export const isAgentText = (text) => AGENT_WORDS.test(text);
-const agentsAllowed = (state, text) => !AGENT_WORDS.test(text) || eraAtLeast(state, 'agents');
 
 // Lines that name a piece of office furniture only fit when the office has one.
 const NEEDS_ITEM = [
