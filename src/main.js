@@ -150,8 +150,9 @@ async function boot() {
   const controls = {
     setSpeed: (k) => { speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
     getSpeed: () => speed,
-    // True while a spotlight holds the clock (the UI holds its toasts and cards with it).
-    spotlightHeld: () => !!spot,
+    // True while a spotlight holds the clock (the UI holds its toasts and cards with it). A filming swoop
+    // counts from its first frame, before the clock's hold has caught up, so no card opens over it.
+    spotlightHeld: () => !!spot || !!renderer?.spotlight?.()?.holds,
     // The attention clock while asks are queued (null otherwise): the UI spaces its cards by it.
     get attention() { return askQueueOn() ? attention : null; },
     // Auto-pause when focus leaves the page (a setting; ui stores it and calls setAutoPause).
@@ -336,18 +337,25 @@ async function boot() {
   // alone for longer than its cap (spotlightCap) is let go. Only frames where nothing else stops the clock
   // (a card, pause, a hidden tab) count toward that, so reading a card never costs the moment. Opening a
   // menu lets the moment go at once: it plays on, and the clock is the menu's to stop or not.
+  // While a swoop films a moment (s.holds), the clock stops whatever the window or the cap say; if they
+  // had let the moment go, it runs again on the first frame after the swoop.
   let spot = null;          // { key, kind, heldFor } while a hold is on
   let spotStuck = null;     // the key of a moment let go (it ran too long, or a menu opened)
+  let spotBegun = null;     // the key last counted as a staged moment
   function spotlightHold(dt, alone, menuOpen = false) {
     const s = renderer?.spotlight?.() ?? null;
-    if (!s || s.key === spotStuck) { spot = null; if (!s) spotStuck = null; return false; }
+    if (!s || (s.key === spotStuck && !s.holds)) { spot = null; if (!s) spotStuck = null; return false; }
     // The player opened a menu: the moment plays on, but it no longer holds the clock.
     if (menuOpen) { spotStuck = s.key; spot = null; return false; }
     const capped = !!B.pacing?.momentCap;
     // Under the moment cap a moment holds the clock only when the 5 min window allows one, and music
     // night never holds it; the rest of the moment plays without stopping play.
-    if (capped && spot?.key !== s.key) {
-      if (s.kind === 'music_night' || !attention.momentReady()) { spotStuck = s.key; spot = null; return false; }
+    if (capped && spot?.key !== s.key && s.key !== spotBegun) {
+      if (s.kind === 'music_night' || !attention.momentReady()) {
+        spotStuck = s.key;
+        if (!s.holds) { spot = null; return false; }
+      }
+      spotBegun = s.key;
       attention.momentBegun();
     }
     const add = alone ? dt : 0;
@@ -356,7 +364,7 @@ async function boot() {
     }
     spot = spot?.key === s.key ? { ...spot, heldFor: spot.heldFor + add } : { key: s.key, kind: s.kind, heldFor: add };
     const cap = capped ? Math.min(spotlightCap(s), attention.momentCap) : spotlightCap(s);
-    if (spot.heldFor > cap) {
+    if (spot.heldFor > cap && !s.holds) {
       console.warn(`[hitl] spotlight ${s.kind ?? ''} ${s.key} held the clock over ${cap}s; letting go`);
       spotStuck = s.key; spot = null; return false;
     }
@@ -403,7 +411,10 @@ async function boot() {
     // The UI reports busy while a panel or modal is open (auto-pause for menus).
     const menuPause = ui?.isBusy?.() === true;
     const free = playing && !menuPause && !sim.state.pendingDecision && !sim.state.gameOver && !document.hidden;
-    const held = spotlightHold(dt, free && speed > 0, playing && (ui?.playerMenu ? ui.playerMenu() : menuPause));
+    // Whether the player has a menu open, which may not stop the clock ("Pause in menus" off).
+    const menuOpen = playing && (ui?.playerMenu ? ui.playerMenu() : menuPause);
+    renderer?.setMenuOpen?.(menuOpen);
+    const held = spotlightHold(dt, free && speed > 0, menuOpen);
     const running = free && !held;
     if (playing) runAttention(dt, running, held);
     if (pacer.step(dt, { speed, running })) {

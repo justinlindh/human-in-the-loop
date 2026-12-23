@@ -46,12 +46,11 @@
 .hitl .autorow.lit { border-color: var(--ink); box-shadow: 0 0.14em 0 var(--ink); }
 .hitl .autorow .fname { display: flex; align-items: center; gap: 0.4em; }
 .hitl .autorow .fico { font-size: 1.3em; }
-.hitl .seg { display: inline-flex; border: 0.15em solid var(--ink); border-radius: 0.6em; overflow: hidden; }
-.hitl .segb { pointer-events: auto; border: none; border-right: 0.12em solid var(--ink); background: #fff; padding: 0.3em 0.5em; font-family: var(--font-figures); font-size: 0.8em; min-width: 3.3em; }
-.hitl .segb:last-child { border-right: none; }
-.hitl .segb:hover { background: #fff3d6; }
-.hitl .segb.on { background: var(--teal); color: #fff; font-weight: 700; }
-.hitl .segb.on.hot { background: var(--debt-ink); }
+/* A row of choices in one slot: the chosen one is sunk. */
+.hitl .seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--well); border-radius: var(--radius-chip); }
+.hitl .segb { pointer-events: auto; border: 0; border-radius: calc(var(--radius-chip) - 2px); background: var(--paper); box-shadow: 0 0 0 1px var(--paper-edge), 0 2px 0 1px var(--paper-edge); margin-bottom: 2px; padding: 0.3em 0.5em; font-family: var(--font-figures); font-size: max(12px, 0.8em); min-width: 3.3em; cursor: pointer; }
+.hitl .segb.on { background: var(--held); color: var(--ink); font-weight: 700; transform: translateY(1px); box-shadow: var(--held-in); }
+.hitl .segb.on.hot { background: var(--turn-tint); color: var(--debt-ink); }
 .hitl .readouts { display: flex; flex-wrap: wrap; gap: 0.2em 0.8em; font-size: 0.82em; font-weight: 600; }
 .hitl .whoaff { text-align: right; font-size: 0.9em; }
 .hitl .autonote { margin-top: 0.8em; }

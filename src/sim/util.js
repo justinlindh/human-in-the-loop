@@ -5,7 +5,16 @@ export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // A toast's bubble text: 32 characters at most, cut with '...' when longer.
 export const shortText = (s) => (s.length <= 32 ? s : `${s.slice(0, 29).trimEnd()}...`);
 
-export const sum = (arr, fn = (x) => x) => arr.reduce((acc, x) => acc + fn(x), 0);
+// A plain loop: this runs hundreds of times a tick.
+export function sum(arr, fn = (x) => x) {
+  let total = 0;
+  for (const x of arr) total += fn(x);
+  return total;
+}
+
+// 1234567 as "1,234,567". One shared formatter, since toLocaleString sets one up on every call.
+const GROUPED = new Intl.NumberFormat('en-US');
+export const withCommas = (n) => GROUPED.format(n);
 
 export const avg = (arr, fn = (x) => x) => (arr.length ? sum(arr, fn) / arr.length : 0);
 

@@ -8,10 +8,13 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, renameSync, rmSync, statSync } from 'node:fs';
 import { extractMedia } from './day-changes.mjs';
 import { stillsFor } from './changelog-digest.mjs';
+import { MEDIA_SLUG } from './media-repo.mjs';
 
 const GAME = 'justinlindh/human-in-the-loop';
-const RAW = `https://raw.githubusercontent.com/${GAME}/feature-media`;
-const PR_MEDIA = new RegExp(`^https://(?:github\\.com/${GAME}/blob|raw\\.githubusercontent\\.com/${GAME})/pr-media/`);
+// Older PR text links the game's repository; the branches are in the media repository.
+const REPOS = `(?:${GAME}|${MEDIA_SLUG})`;
+const RAW = `https://raw.githubusercontent.com/${MEDIA_SLUG}/feature-media`;
+const PR_MEDIA = new RegExp(`^https://(?:github\\.com/${REPOS}/blob|raw\\.githubusercontent\\.com/${REPOS})/pr-media/`);
 const STILL = /\.(webp|png|jpe?g)(\?raw=true)?$/i;
 const CLIP = /\.(mp4|webm|mov)(\?raw=true)?$/i;
 
@@ -99,7 +102,7 @@ export function sourcesFor(dayChanges, day, featureFiles = [], { prMedia = ghPrM
       if (f.status === 'removed') continue;
       const to = f.status === 'added' ? added : changed;
       // One form for a feature-media link (a blob link and the raw one are the same file).
-      for (const m of f.media ?? []) if (m.kind === 'still') to.push({ url: m.url.replace(new RegExp(`^https://github\\.com/${GAME}/blob/feature-media/([^?]+)(\\?raw=true)?$`), `${RAW}/$1`), caption: tidy(f.title ?? '') });
+      for (const m of f.media ?? []) if (m.kind === 'still') to.push({ url: m.url.replace(new RegExp(`^https://(?:github\\.com/${REPOS}/blob|raw\\.githubusercontent\\.com/${REPOS})/feature-media/([^?]+)(\\?raw=true)?$`), `${RAW}/$1`), caption: tidy(f.title ?? '') });
       for (const name of stillsFor(f.ids, featureFiles)) to.push({ url: `${RAW}/${name}`, caption: tidy(f.title ?? '') });
     }
     const posted = prMedia(pr.number).filter((m) => PR_MEDIA.test(m.url)).map((m) => ({ url: m.url, caption: tidy(words(m.label) || summary(pr.title)) }));

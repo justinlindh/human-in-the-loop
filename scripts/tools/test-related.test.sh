@@ -15,8 +15,9 @@ lst package.json; grep -q 'running the full test:fast' <<<"$out" || fail "packag
 lst public/models/chibi.glb; grep -q 'running the full test:fast' <<<"$out" || fail "a model forces the full run: $out"
 lst src/ui/advisor.js scripts/golden-resolve.sh; grep -q 'scripts/golden-resolve.sh is a script no test names' <<<"$out" || fail "a shell script no test runs forces the full run: $out"
 # A shell script a test runs by its path selects that test, which vitest related can't see.
-lst scripts/wait-for.sh; grep -q '^tests/tools/wait-for.test.js$' <<<"$out" && grep -q 'run a changed script by its path' <<<"$out" && ! grep -q 'full test:fast' <<<"$out" \
+lst scripts/wait-for.sh; grep -q '^tests/tools/wait-for.test.js$' <<<"$out" && grep -q 'run or scan a changed file' <<<"$out" && ! grep -q 'full test:fast' <<<"$out" \
   || fail "a spawned shell script selects the test that runs it: $out"
+lst tests/tools/x.test.js; grep -q '^tests/tools/tool-tmp.test.js$' <<<"$out" || fail "a tool change selects the test that scans the tools: $out"
 lst scripts/tools/ab.sh; grep -q '^tests/tools/ab.test.js$' <<<"$out" || fail "a spawned script under scripts/tools selects its test: $out"
 lst scripts/perf/loop-report.js; grep -q '^tests/loop-report.test.js$' <<<"$out" || fail "a test directly under tests/ that runs a script is found: $out"
 lst scripts/wait-for.test.sh; grep -q 'nothing to run' <<<"$out" || fail "a shell test is left to GitHub's tools job: $out"

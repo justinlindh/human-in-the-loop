@@ -33,8 +33,13 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { aspect, CAP, clipFrame, margined, namesFile, pickMedia, POOL, sourcesFor, toWebp, UNSEEN, WIDE } from './changelog-media.mjs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { MEDIA_SLUG } from './media-repo.mjs';
 
 const GAME = 'justinlindh/human-in-the-loop';
+// A media link may name the game's repository (older text) or the media repository; both are fetched
+// from the media repository.
+const REPOS = `(?:${GAME}|${MEDIA_SLUG})`;
+const RAW = `https://raw.githubusercontent.com/${MEDIA_SLUG}`;
 const STILL = /\.(webp|png|jpe?g)$/i;
 const EM_DASH = String.fromCharCode(8212);
 
@@ -62,12 +67,12 @@ export function problems(entry, day) {
 export function mediaPlan(src, { exists = () => false } = {}) {
   const s = String(src || '');
   if (s.includes('..')) return { drop: `${s} has a .. in its path` };
-  const feature = new RegExp(`^https://(?:github\\.com/${GAME}/blob|raw\\.githubusercontent\\.com/${GAME})/feature-media/([\\w.-]+)(?:\\?raw=true)?$`).exec(s);
-  if (feature) return /\.(webp|png)$/i.test(feature[1]) ? { download: `https://raw.githubusercontent.com/${GAME}/feature-media/${feature[1]}`, name: feature[1] } : { drop: `${feature[1]} is not a webp or png still` };
-  const pr = new RegExp(`^https://(?:github\\.com/${GAME}/blob|raw\\.githubusercontent\\.com/${GAME})/pr-media/(.+?)(?:\\?raw=true)?$`).exec(s);
+  const feature = new RegExp(`^https://(?:github\\.com/${REPOS}/blob|raw\\.githubusercontent\\.com/${REPOS})/feature-media/([\\w.-]+)(?:\\?raw=true)?$`).exec(s);
+  if (feature) return /\.(webp|png)$/i.test(feature[1]) ? { download: `${RAW}/feature-media/${feature[1]}`, name: feature[1] } : { drop: `${feature[1]} is not a webp or png still` };
+  const pr = new RegExp(`^https://(?:github\\.com/${REPOS}/blob|raw\\.githubusercontent\\.com/${REPOS})/pr-media/(.+?)(?:\\?raw=true)?$`).exec(s);
   if (pr) {
     const name = basename(pr[1]).replace(/[^\w.-]/g, '-');
-    return STILL.test(name) ? { download: `https://raw.githubusercontent.com/${GAME}/pr-media/${pr[1]}`, name } : { drop: `${name} is not a still` };
+    return STILL.test(name) ? { download: `${RAW}/pr-media/${pr[1]}`, name } : { drop: `${name} is not a still` };
   }
   if (/^media\//.test(s) && STILL.test(s) && exists(s)) return { src: s };
   return { drop: `${s || '(empty)'} is not a feature-media or PR media still` };
@@ -79,7 +84,7 @@ const defaultFetch = (url, dest) => {
 };
 
 // A pr-media or feature-media link as the raw URL to download.
-const rawUrl = (u) => u.replace(/\?raw=true$/, '').replace(new RegExp(`^https://github\\.com/${GAME}/blob/`), `https://raw.githubusercontent.com/${GAME}/`);
+const rawUrl = (u) => u.replace(/\?raw=true$/, '').replace(new RegExp(`^https://(?:github\\.com/${REPOS}/blob|raw\\.githubusercontent\\.com/${REPOS})/(?=(?:pr|feature)-media/)`), `${RAW}/`);
 
 // A still's caption; one that names a file gives way to the item's title, or to none.
 const captioned = (caption, title) => {

@@ -5,6 +5,7 @@ import { PALETTE as P } from './palette.js';
 import { createCharacter } from './character.js';
 import { SET_LOOK } from './look.js';
 import { wardrobeEra } from './wardrobe.js';
+import { askSwoop, SMASH } from './swoop.js';
 import { printerModel, visitorChairModel, QUIET_JAM_S } from './props.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { between, draw } from './rand.js';
@@ -94,6 +95,7 @@ const REACT_S = 6;           // how long the visitors stay once the choice is in
 const VISITOR_EXPECT_S = REACT_S + 10;   // the visitors' play once they sit, then the reaction
 const PRINTER_GATHER_S = 8;  // the carriers walking to the printer and lifting it, before its cue
 const FLINCH_S = 0.9;        // the founders' flinch on 'Watch in silence'
+const SWOOP_AT = 9.65;       // seconds into the printer's cue when the camera leaves for it (swoop.js)
 const SWING_HIT = 0.605;     // seconds from the start of the 'batswing' pose to its blow (character.js)
 const KNOCK_DOWN = 0;        // open_plan_office's 'Knock them down' choice index
 // The all-hands screen on its floor stand: its centre's height and its distance out from the wall (metres).
@@ -1752,6 +1754,13 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     }
     pm.cue += dt;
     const t = pm.cue;
+    if (bat && t >= SWOOP_AT && pm.swingSpot && !pm.swooped) {
+      pm.swoop ??= askSwoop('printer_jam', { plan: true }) ?? 'none';
+      if (pm.swoop === 'full' || (pm.swoop === 'short' && t >= CUE.hits.at(-1) - SMASH.short.before)) {
+        pm.swooped = true;
+        askSwoop('printer_jam', { length: pm.swoop, c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) });
+      }
+    }
     if (pm.phase === 'carry') {
       pm.s = Math.min(pm.len, pm.s + pm.speed * dt);
       const c = along(pm.route, pm.s);

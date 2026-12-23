@@ -2,7 +2,7 @@
 .hitl .inccard {
   position: absolute; right: 0.6em; top: calc(var(--topbar-h, 4.6em) + 0.6em); width: min(21em, calc(100% - 1.2em)); z-index: 3;
   display: flex; flex-direction: column; gap: 0.4em; padding: 0.6em 0.7em;
-  background: #fff; border: 0.18em solid var(--ink); border-radius: 0.9em; box-shadow: 0 0.25em 0 var(--ink), var(--soft);
+  background: var(--paper); border: 4px solid var(--danger); border-radius: var(--radius-card); box-shadow: 0 5px 0 var(--danger-edge), var(--cast-m);
   pointer-events: auto; animation: hitl-modal-in 260ms cubic-bezier(.2,1.4,.4,1) both;
 }
 .hitl .inchead { display: flex; align-items: center; gap: 0.45em; }
@@ -24,8 +24,6 @@
 .hitl .incfoot > span.small { flex: 1 1 100%; line-height: 1.25; }
 
 /* Resolution summary: in the postmortem decision and the minor-incident card. */
-.hitl .modal.incdone .mhead { background: var(--green); color: #fff; text-shadow: 0 0.08em 0 rgba(0,0,0,0.25); }
-.hitl .modal.incdone .mhead .btn.x { color: var(--ink); text-shadow: none; }
 .hitl .incres { display: flex; flex-direction: column; gap: 0.45em; margin-bottom: 0.5em; }
 .hitl .incpills { display: flex; flex-wrap: wrap; gap: 0.3em; }
 .hitl .incpills .pill { font-weight: 700; background: #fff; }

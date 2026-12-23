@@ -29,8 +29,20 @@ n=$(runs); push "refs/heads/x $SHA refs/heads/tools/x $ZERO"
 WANT=1 push "refs/heads/x $SHA refs/heads/tools/x $ZERO"
 [ $rc -eq 1 ] && grep -q 'refusing the push: npm run test:push failed' <<<"$out" || fail "a failing test:push refuses the push: rc $rc: $out"
 printf '{ "scripts": { "test:fast": "bash fake.sh" } }\n' >"$r/package.json"
-n=$(runs); push "refs/heads/pr-media $SHA refs/heads/pr-media $ZERO"
-[ $rc -eq 0 ] && [ "$(runs)" -eq "$n" ] || fail "a pr-media push skips the tests: rc $rc: $out"
+n=$(runs)
+# The media branches belong to the media repository: pushing either to the game's is refused, in one line.
+pushto() { local url="$1"; shift; out="$(cd "$r" && printf '%s\n' "$@" | PATH="$tmp/bin:$PATH" bash "$HERE/pre-push" origin "$url" 2>&1)"; rc=$?; }
+for url in git@github.com:justinlindh/human-in-the-loop.git https://github.com/justinlindh/human-in-the-loop; do
+  for b in pr-media feature-media; do
+    pushto "$url" "refs/heads/$b $SHA refs/heads/$b $ZERO"
+    [ $rc -eq 1 ] && [ "$(wc -l <<<"$out")" -eq 1 ] && grep -q "refusing to push $b" <<<"$out" || fail "$b on $url is refused: rc $rc: $out"
+  done
+  pushto "$url" "(delete) $ZERO refs/heads/pr-media $SHA"
+  [ $rc -eq 0 ] || fail "deleting pr-media on $url is allowed: rc $rc: $out"
+done
+pushto git@github.com:justinlindh/human-in-the-loop-media.git "refs/heads/pr-media $SHA refs/heads/pr-media $ZERO"
+! grep -q 'refusing to push pr-media' <<<"$out" || fail "the media repository takes pr-media: $out"
+n=$(runs)
 push "(delete) $ZERO refs/heads/tools/x $SHA"
 [ $rc -eq 0 ] && [ "$(runs)" -eq "$n" ] || fail "a branch deletion skips the tests: rc $rc: $out"
 CI=true WANT=1 push "refs/heads/x $SHA refs/heads/tools/x $ZERO"

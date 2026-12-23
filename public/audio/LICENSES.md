@@ -2,11 +2,11 @@
 
 Every file under `public/audio/` is listed here. Files marked *candidate* are for review and may be replaced.
 
-Lossless FLAC masters of every shipped file, with a manifest of checksums and sources, are attached to the newest `audio-masters-<n>` pre-release on GitHub. Re-encode from those rather than from the lossy files here.
+Lossless FLAC masters of every shipped file, with manifests of checksums and sources, are the `audio-masters-9` pre-release on GitHub plus the add-on folders on the `audio-masters` branch of `justinlindh/human-in-the-loop-media`, later entries winning. Re-encode from those rather than from the lossy files here.
 
 ## Music
 
-Seeds are listed to identify each take. ACE-Step renders that use its planner are not reproducible run to run (the same seed and settings give a different take), so the lossless masters in the `audio-masters-<n>` releases are the only source copies; the files here are the shipped encodes made from them. Re-encode from the masters rather than re-rendering.
+Seeds are listed to identify each take. ACE-Step renders that use its planner are not reproducible run to run (the same seed and settings give a different take), so the lossless masters (release `audio-masters-9` and its add-ons) are the only source copies; the files here are the shipped encodes made from them. Re-encode from the masters rather than re-rendering.
 
 Generated with ACE-Step 1.5 (MIT code and weights; the model card permits commercial use of outputs). XL-sft 4B checkpoint with the 4B planner, 60 steps, 48 kHz. Each file is cut to a seamless loop and mastered to -18 LUFS.
 
@@ -130,10 +130,12 @@ From Kenney's "Interface Sounds" pack, CC0 1.0 (public domain; credit to Kenney,
 | `ui/goal.ogg` | confirmation_004 |
 | `ui/unlock.ogg` | maximize_008 |
 
-The moulded buttons' presses, mono, trimmed short and dry:
+Meter beads and moulded buttons, mono, trimmed short and dry:
 
 | File | Source |
 |---|---|
+| `ui/bead_1.ogg` to `ui/bead_5.ogg` | freesound.org 'Woodblock-soft.wav' by hollandm, CC0 1.0 (https://freesound.org/people/hollandm/sounds/692828/), five takes varied by playback rate and damping |
+| `ui/bead_drop.ogg` | the same woodblock, three strikes layered a few milliseconds apart and lowered |
 | `ui/press.ogg` | freesound.org 'UI Click Soft Tap' by Qvantor, CC0 1.0 (https://freesound.org/people/Qvantor/sounds/878237/), trimmed and filtered |
 | `ui/press_main.ogg` | the same tap lowered, layered with Kenney (kenney.nl) impact-sounds impactWood_light_002, CC0 1.0 |
 
@@ -202,6 +204,22 @@ All are CC0 1.0 (public domain), from Kenney's packs (kenney.nl) and from freeso
 | `sfx/sledge_run.ogg` | the run-in sting: ACE-Step 1.5 XL-sft 4B plus 4B planner, recipe stinger_sledge_run, seed 9961, cut to 2.8 s; released CC0 by the project |
 | `sfx/sledge_shatter.ogg` | the screen smash: freesound.org 'Big Mirror Crashing in Other Room' by egeexyz, CC0 1.0 (https://freesound.org/people/egeexyz/sounds/701710/), layered with 'TV Static Sound' by Kleber_KGF, CC0 1.0 (https://freesound.org/people/Kleber_KGF/sounds/354019/) as the white-flash tail |
 | `ambience/typing.ogg` | freesound.org 'Keyboard typing.WAV' by beansqueso31, CC0 1.0 (https://freesound.org/people/beansqueso31/sounds/223101/) |
+
+## Training scenes
+
+Mono, short and dry, in `sfx/training/`. Freesound recordings are all CC0 1.0 and are cut, filtered, levelled and re-pitched by playback rate. "Cast voices" are lines and the crowd bed from this game's own voice files (see Voices).
+
+| File | Source |
+|---|---|
+| `sfx/training/train_stat1_*`, `train_stat2_*`, `train_stat3_*`, `train_biggest_*` | the meter woodblock: 'Woodblock-soft.wav' by hollandm (https://freesound.org/people/hollandm/sounds/692828/) |
+| `sfx/training/train_zero_*` | 'UI Click Soft Tap' by Qvantor (https://freesound.org/people/Qvantor/sounds/878237/) |
+| `sfx/training/train_greeting_*`, `train_chord_*` | 'Kalimba C1' by dvdfu (https://freesound.org/people/dvdfu/sounds/536551/) |
+| `sfx/training/train_held_*` | 'overall quality of single note - flute - C4' by yano1 (https://freesound.org/people/yano1/sounds/257363/) |
+| `sfx/training/train_breakthrough` | the kalimba and woodblock above, with two cast voices |
+| `sfx/training/train_idea` | 'Standing lamp switch onoff.wav' by greatsoundstube (https://freesound.org/people/greatsoundstube/sounds/631539/) and the kalimba above |
+| `sfx/training/train_loop_course` | cast voices (the crowd bed, muffled), 'turning page 2' by supersnd (https://freesound.org/people/supersnd/sounds/215743/), 'Page Turn Free' by AardsReal (https://freesound.org/people/AardsReal/sounds/842183/), 'Writing Short with Pencil' by WaltzOfTheWifi (https://freesound.org/people/WaltzOfTheWifi/sounds/742623/) |
+| `sfx/training/train_loop_workshop` | 'marker-whiteboard-squeak01' by newagesoup (https://freesound.org/people/newagesoup/sounds/335956/), 'Squeaking.aif' by esperri (https://freesound.org/people/esperri/sounds/119153/), the woodblock above and two cast voices |
+| `sfx/training/train_loop_conference` | cast voices (the crowd bed, muffled), 'Barcode Scanner Beep' by Qvantor (https://freesound.org/people/Qvantor/sounds/883510/), 'cup_01.wav' and 'cup_02.wav' by Nightflame (https://freesound.org/people/Nightflame/sounds/368614/, https://freesound.org/people/Nightflame/sounds/368613/), 'Clink.ogg' by egomassive (https://freesound.org/people/egomassive/sounds/536780/) |
 
 ## Voices (candidates)
 

@@ -828,7 +828,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 
 - With the switch on, `raiseDecision`, `openEventPrompt`, staff Yak prompts (as low-priority asks) and actionable mail append a candidate to `asks` instead of opening it. Era, period and gate checks still apply, but the sim's week-based spacing and slot limits do not: the attention clock in `src/pacing.js` owns cadence, in real seconds.
 - Order: by priority (emergency, then normal, then low; emergencies are `incident` and `cyber` events unless marked `emergency: false` in their data (the postmortem is not one), plus any event or mail template marked `emergency: true`, which covers the cash-crisis `bridge_loan` and the legal `hearing_summons`; `app_store_rejection` is not one), and oldest first within a priority. Only the presentation layer opens an ask, one at a time.
-- `expiresWeek` is the created week plus `B.attention.staleWeeks` for normal and low asks, and null for emergencies and for asks the player must answer. A candidate past it is dropped silently, with no default applied, when an ask is next presented: it no longer fits the game. Readers of `state.asks` ignore any ask past its `expiresWeek`.
+- `expiresWeek` is the created week plus `B.attention.staleWeeks` for normal and low asks, and null for emergencies and for asks the player must answer. A candidate past it is dropped silently at the next week's tick, with no default and no `askExpired`: it no longer fits the game. Readers of `state.asks` ignore any ask past its `expiresWeek`.
 - Bots present the head after `B.attention.botGapWeeks`, and emergencies at once. With `B.pacing.askExpiry` on, a waiting non-emergency ask expires after `B.attention.botExpiryWeeks`. Balance runs never depend on the wall clock.
 - An emergency never expires, but one that no longer applies is dropped silently, with no default and no `askPresented`: `outage_unfixable` goes as soon as its outage ends or another product's takes its place, and at the next week's tick once someone on the team can fix it. If it was dropped unseen and the team can no longer fix that same outage, it is raised again.
 - Saves without `asks` load with `asks: []`. An ask saved without `attackId` or `rush` loads them as null and false.
@@ -842,7 +842,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 
 - The default is the event's own `defaultChoice`, else its entry in `src/data/ask-defaults.js`, else its choice with no effect. It applies only to something the player was shown and didn't answer; a prompt or letter takes its ignore outcome then, and the Yak line names what the team picked. It never costs more than answering cautiously.
 - With `B.pacing.askExpiry` on, at most `B.attention.queueCap` non-emergency asks wait. When another arrives, the least pressing, oldest one expires at once and emits `askExpired`. With it off, nothing expires: `expireAsk` refuses with 'Expiry is off', and the queue has no cap.
-- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the work policy and the moonshot's unveiling. They wait behind emergencies and ahead of every other ask, at every speed, oldest first at 1x.
+- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the work policy and the moonshot's unveiling. They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
 
 ```js
 opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission), false for the work policy, the moonshot's unveiling and every other ask
@@ -853,10 +853,11 @@ opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the 
 ### A question nobody saw (#2239)
 
 - **Seen** means it was on screen: a decision once it is presented, a Yak prompt or letter once its `shownWeek` is set. An ask still in `state.asks` was never seen.
-- A question that goes away unseen changes nothing, whether it ran out, was pushed out by the cap, went stale, or was a prompt or letter that reached `expiresWeek` unshown. No default, no ignore outcome and no Yak line. A letter the player archives without opening was their choice to ignore, so it keeps its ignore outcome. `askExpired` still fires for an ask that ran out or was pushed out, so a log can count it.
+- A question that goes away unseen changes nothing, whether it ran out, was pushed out by the cap, went stale, or was a prompt or letter that reached `expiresWeek` unshown. No default, no ignore outcome and no Yak line. A letter the player archives without opening was their choice to ignore, so it keeps its ignore outcome. `askExpired` still fires for an ask that ran out or was pushed out, so a log can count it. An unseen prompt or letter that reaches `expiresWeek` sends `chatPromptResolved` or `mailResolved` with `choice: null`.
 - Something shown and left unanswered still takes its default or its ignore outcome, with its Yak line.
 - What the world does by itself still happens: a rival whose merger offer went unseen shuts down, the dot-com bust and the Y2K night shift arrive, and a moonshot lab the player already funded carries on at its weekly cost.
 - **The moonshot's unveiling** waits for the player. Its weekly cost stops while it waits, and an extension runs from the answer.
+- **Always a question:** an event with `alwaysCard: true` in its data reaches the player as a question whenever it is rolled. `B.askRates.cardChance` never settles it as a `quietEvent`. It waits in the queue like any everyday ask, so it can still run out unseen, and then it changes nothing. Only `incubator_house` has the mark. It is not a must-answer ask: those never run out.
 - **Notices, never questions:** these four play as a `quietEvent` with an important Yak line. What each does is fixed, never picked from the event's choices, and its line says so:
 
 | Notice | What happens | What the line tells the player |
@@ -933,7 +934,6 @@ policies: 'verify_masters'                           // "Verify every gold maste
 - `verify_masters` unlocks at a pre-internet company's first launch, alongside Marketing and with no unlock card of its own, through `unlocks['policy.verify_masters']`; `setPolicy` turns it on and off.
 - The customers goal counts installed boxed copies plus subscribers in every era; its text reads "copies in use" while the company is in the pre-internet era.
 - Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
-- An ask the player never saw expires with a neutral Yak line in every era: it names what the team chose and never blames the player.
 - Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
 
 ## Committed cash (#2154)
@@ -1026,6 +1026,23 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
 - A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because their stamina can still be full.
 
+### Hiring for a cause nobody can help with
+
+```js
+runwayAfterHire(state, { job, candidateId? }) -> { weeks, warn, seniority }   // pure export from src/sim/index.js; works while paused
+// job: the work the cause needs, 'maintenance' | 'support'
+// weeks: the weeks of cash left with this person hired, counted as the Cash tile counts its runway (known payments ahead included). It takes in the hiring fee and everything that rises with one more person: salary, overhead per head and policies charged per person. null when cash would not run down; 0 when cash is below zero now or would be after the fee
+// warn: true when weeks is not null and is under B.hireWarnWeeks (26), so also at 0
+// seniority: the level it was worked out for. With a candidateId, theirs. Without one, the listed candidate with the lowest salary whose jobs include this one (only engineers for upkeep). With nobody listed, 'mid', at the typical mid-level salary of an engineer for upkeep or a support person for support
+```
+
+- It draws no game randomness.
+
+- UI shows it where a cause has fix 'staff' and no `helpers`: the weeks a hire would leave ("Hiring would leave about 9 weeks of cash"), as a warning when `warn` is true. On the hiring list, reached from there, each candidate shows their own.
+- It never blocks or refuses a hire, and the `hire` action doesn't change.
+- With `weeks` null, UI says nothing about cash.
+- `follower` skips a hire for a failing product when `warn` is true. That stays behind a bot option until the interface shows the warning, and is then its default. The other bots don't read it.
+
 ### Jobs for someone idle
 
 ```js
@@ -1049,6 +1066,26 @@ fillInProduct(state) -> { category, angle, model, size, why }   // pure export f
 - It prefers a category where the company has no product, live or being built. A second product in the same category is still a common answer, when the open ones have nothing it would offer.
 - 'starter' and 'new' pairs leave out agentic angles and compliance-heavy categories. The player can still choose both.
 - It draws no game randomness, so reopening the form never rerolls it. The answer can still change within a week when the company does, for example when a product ships.
+
+### Who is paying for this?
+
+The first decision of a new company: how it is funded. It lands unused, and UI switches it on by founding with 'ask'.
+
+```js
+createGame({ ..., funding: 'ask' })   // starts on the founders' savings (the 'bootstrapped' cash plus the start's own money, brand and candidates) and leaves founding.funding null until the card is answered
+state.founding.funding                // null | 'bootstrapped' | 'family' | 'preseed'; null only between founding with 'ask' and the answer. Every reader treats null as 'bootstrapped'
+event 'founding_funding'              // the card, a pendingDecision with size 'company'. Choices in this order: 'bootstrapped', 'family', 'preseed'; agree is true for the last two only
+effect { funding: 'bootstrapped' | 'family' | 'preseed' }   // sets founding.funding and adds what that funding has over 'bootstrapped' in B.funding: cash, brand and senior candidates
+```
+
+- Leaving `funding` out still means 'bootstrapped', so bots, tests and tools don't change. A takeover never asks: its review page keeps the original-funding choice, and one founded with 'ask' counts as 'bootstrapped'.
+- **When:** the card opens in the `startProject` action that starts the company's first new product, after the project exists, with `product` and `founder` in `vars`. Nobody may be assigned yet, so `founder` is a founder who is in, preferring one already on the project. If a week would pass with no product started, the card opens at that tick instead and the week doesn't pass; `product` is then null and the card has its own text, which names no product.
+- **The card and its effect draw no game randomness,** apart from the two senior candidates, who are drawn as founding draws them today.
+- **It doesn't go through the queue.** It has no timer, no default and no way to close it, and no week passes while it is open. `askQueued` and `askPresented` don't fire for it, it doesn't count toward the gap between decisions, and the attention clock treats it as never having happened: no quiet, no gap and no beat follow it.
+- **The numbers on the card come from `B.funding`,** as the difference from 'bootstrapped', in each choice's `hint` and effects: cash, brand, senior candidates and the share of the final score it costs. 'family' costs 1% of the final score (`scoreMult` 0.99).
+- **Same company:** answering before doing anything else gives the state that founding with that funding gives today, apart from the card's own record.
+- What depends on funding (family dinners, the investor's pushes, letters, the later VC offer) reads `founding.funding`, as today.
+- A save made with the card open loads with it open. Saves from before it have their funding set and never see the card. The family price is read from `B.funding` when the score is worked out, so a game already under way gets the 1% as well.
 
 ## Theme packs (#547)
 
