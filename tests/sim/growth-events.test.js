@@ -30,14 +30,18 @@ describe('issue #549: growth events', () => {
     expect(Object.values(summed).every((v) => v > 0)).toBe(true);
   });
 
-  it('crossing a promotion level emits promoted after the levelUp', () => {
-    const s = game(2);
-    addDesks(s, 4);
-    const p = addStaff(s, 'engineer', 'junior', { level: B.promoteMidLevel - 1, xp: B.xpPerLevel * (B.promoteMidLevel - 1) });
-    const ctx = upkeep(s);
-    const types = ctx.events.filter((e) => e.staffId === p.id).map((e) => e.type);
-    expect(ctx.events.find((e) => e.type === 'promoted')).toEqual({ type: 'promoted', staffId: p.id, seniority: 'mid' });
-    expect(types.indexOf('levelUp')).toBeLessThan(types.indexOf('promoted'));
+  it('crossing a promotion level emits promoted after the levelUp, with the weekly pay before and after', () => {
+    for (const [was, now, level] of [['junior', 'mid', B.promoteMidLevel], ['mid', 'senior', B.promoteSeniorLevel]]) {
+      const s = game(2);
+      addDesks(s, 4);
+      const p = addStaff(s, 'engineer', was, { level: level - 1, xp: B.xpPerLevel * (level - 1) });
+      const from = p.salary;
+      const ctx = upkeep(s);
+      const types = ctx.events.filter((e) => e.staffId === p.id).map((e) => e.type);
+      expect(ctx.events.find((e) => e.type === 'promoted')).toEqual({ type: 'promoted', staffId: p.id, seniority: now, salary: { from, to: p.salary } });
+      expect(p.salary).toBeGreaterThan(from);
+      expect(types.indexOf('levelUp')).toBeLessThan(types.indexOf('promoted'));
+    }
   });
 
   it('earning a trait from the record emits traitEarned', () => {

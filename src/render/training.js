@@ -38,14 +38,13 @@ import { WEEK_SECONDS } from '../pacing.js';
 import { askSwoop } from './swoop.js';
 import { swoopsOn } from './swoops.js';
 import { CARD_GAP_S, MEDIUM, mustSee, news, pickLeads, sceneBeats, sceneSize } from './training-beats.js';
-import { openBook, putOnCap, travelBag, turnPages } from './training-props.js';
+import { bagLowest, openBook, putOnCap, travelBag, turnPages } from './training-props.js';
 
 const { sin, cos, hypot, atan2 } = Math;
 const WAVE_S = 1.4;                         // the goodbye itself, between setting the bag down and lifting it
 const REACH_S = 0.28, SLIDE_S = 0.2;        // bending down to the bag, and from there to its place or their hand
 const RISE_S = 0.2;                         // upright again with it before they go
 const BAG_AT = { across: 0.33, ahead: 0.06, up: 0.3 };   // where it stands beside them
-const BAG = { w: 0.17, h: 0.302, l: 0.34 }; // its size, hanging by the strap (training-props.js)
 const FLOOR_Y = 0.016;                      // where it stands: on top of a desk's mat, if there is one
 const lifted = new Vector3();
 const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
@@ -126,13 +125,12 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (k === 1) p.slide = null;
   }
   // A hand that bends lower than the bag is tall doesn't push it into the floor: it stands there, and
-  // hangs from the hand again once that is high enough.
+  // hangs from the hand again once that is high enough. `at` is its place without that.
   function keepAboveFloor({ bag, at }) {
     if (!bag.parent) return;
-    if (at) bag.position.copy(at);
+    bag.position.copy(at);
     bag.updateWorldMatrix(true, false);
-    const m = bag.matrixWorld.elements;
-    const lift = FLOOR_Y - (m[13] - m[5] * BAG.h - Math.abs(m[1]) * BAG.w / 2 - Math.abs(m[9]) * BAG.l / 2);
+    const lift = FLOOR_Y - bagLowest(bag);
     if (lift <= 0) return;
     lifted.setFromMatrixPosition(bag.matrixWorld).y += lift;
     bag.position.copy(bag.parent.worldToLocal(lifted));
@@ -168,7 +166,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   function leaving(r, from, go) {
     if (goers.has(r.id)) return;
     const { startWeek, landsWeek } = r.staff.training;
-    const p = { r, bag: travelBag(), cap: null };
+    const p = { r, bag: travelBag(), at: new Vector3(), cap: null };
     takeProps(r);
     props.set(r.id, p);
     if (((landsWeek - startWeek) * WEEK_SECONDS) / speed < HURRY_S) { r.char.setHeld(p.bag); go(); return; }
@@ -222,7 +220,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function enters(r) {
     takeProps(r);
-    const p = { r, bag: travelBag(), cap: putOnCap(r.char) };
+    const p = { r, bag: travelBag(), at: new Vector3(), cap: putOnCap(r.char) };
     props.set(r.id, p);
     r.char.setHeld(p.bag);
     r.char.express('delighted', { hold: 4 });
