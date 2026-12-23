@@ -12,9 +12,11 @@
 .hitl .stars { color: var(--yellow); letter-spacing: 0.02em; font-size: 0.95em; text-shadow: 0 0.06em 0 #b87400; white-space: nowrap; }
 .hitl .stars .off { color: var(--cream-3); text-shadow: none; }
 .hitl select, .hitl input.text {
-  pointer-events: auto; border: 0.15em solid var(--ink); border-radius: 0.55em; background: #fff; padding: 0.3em 0.5em; min-width: 0;
-  box-shadow: inset 0 0.12em 0 rgba(0,0,0,0.06);
+  pointer-events: auto; border: 2px solid var(--paper-edge); border-radius: var(--radius-chip); background: var(--row); padding: 0.3em 0.5em; min-width: 0;
 }
+/* A field to write in is sunk; a list to choose from stands on a ledge. */
+.hitl input.text { background: var(--well); box-shadow: var(--sunken); }
+.hitl select { box-shadow: 0 3px 0 var(--paper-edge); }
 .hitl input.text { font-size: 1.05em; font-weight: 600; flex: 1; max-width: 22em; }
 .hitl select:focus, .hitl input.text:focus { outline: 0.18em solid var(--yellow); outline-offset: 0.05em; }
 .hitl .summaryline { margin-bottom: 0.7em; gap: 0.4em; }

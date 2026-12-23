@@ -1,0 +1,90 @@
+name: balance
+
+# Bot games for a balance or pair run, split by seed over a matrix. Started by
+# scripts/remote-balance.mjs, which also brings the result back (docs/toolkit/remote-balance.md).
+on:
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: What to play, as scripts/remote-balance.mjs writes it
+        required: true
+        type: string
+      tag:
+        description: Names the run, so its starter can find it
+        required: true
+        type: string
+      node:
+        description: Node version to play on
+        required: true
+        type: string
+
+run-name: balance ${{ inputs.tag }}
+
+permissions:
+  contents: read
+
+env:
+  SPEC: ${{ inputs.spec }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node }}
+      - id: plan
+        run: node scripts/remote-balance.mjs ci plan
+
+  play:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node }}
+      - env:
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/remote-balance.mjs ci shard "$SHARD"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: part-${{ matrix.shard }}
+          path: ${{ runner.temp }}/parts
+          retention-days: 3
+
+  join:
+    needs: [plan, play]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: part-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/parts
+      - run: node scripts/remote-balance.mjs ci join
+      - uses: actions/upload-artifact@v7
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+          retention-days: 14

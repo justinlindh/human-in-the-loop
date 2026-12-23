@@ -4,7 +4,7 @@
   pointer-events: auto;
   width: min(64em, 100%); max-height: 100%;
   display: flex; flex-direction: column;
-  background: var(--cream); border: var(--bw) solid var(--ink); border-radius: 1.1em; box-shadow: 0 0.35em 0 var(--ink), var(--soft);
+  background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l);
   overflow: hidden;
   animation: hitl-panel-in 220ms cubic-bezier(.2,1.4,.4,1) both;
 }
@@ -12,10 +12,9 @@
 @keyframes hitl-panel-in { 0% { opacity: 0; transform: translateY(1em) scale(0.96); } 100% { opacity: 1; transform: none; } }
 .hitl .panel-head {
   display: flex; align-items: center; gap: 0.6em; padding: 0.5em 0.6em 0.5em 0.9em;
-  background: var(--accent, var(--blue)); color: #fff; border-bottom: var(--bw) solid var(--ink);
-  text-shadow: 0 0.1em 0 rgba(0,0,0,0.25);
+  background: var(--paper); color: var(--ink); border-bottom: 2px solid var(--line);
 }
-.hitl .panel-head .ico { font-size: 1.4em; text-shadow: none; }
+.hitl .panel-head .ico { font-size: 1.4em; }
 .hitl .panel-head h2 { margin: 0; font-size: 1.35em; font-weight: 700; }
 .hitl .panel-head .hint { font-size: 0.8em; opacity: 0.9; margin-left: 0.4em; }
 .hitl .panel-head .x { margin-left: auto; width: 2.1em; height: 2.1em; padding: 0; border-radius: 0.6em; color: var(--ink); text-shadow: none; }
@@ -37,7 +36,8 @@
 .hitl .bad-t { color: var(--bad); }
 .hitl .empty { padding: 1.2em; text-align: center; color: var(--ink-soft); border: 0.15em dashed var(--line); border-radius: 0.8em; }
 
-.hitl .card { background: #fffaf1; border: 0.15em solid var(--ink); border-radius: 0.8em; padding: 0.6em 0.7em; box-shadow: 0 0.16em 0 var(--ink); }
+/* A card is for reading: flat, with no ledge. */
+.hitl .card { background: var(--row); border: 2px solid var(--line); border-radius: var(--radius-row); padding: 0.6em 0.7em; }
 .hitl .grid { display: grid; gap: 0.55em; }
 .hitl .row { display: flex; gap: 0.5em; align-items: center; }
 .hitl .wrap { flex-wrap: wrap; }

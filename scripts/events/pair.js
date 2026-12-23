@@ -26,7 +26,7 @@
 import { createHash } from 'node:crypto';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { spawn, execFileSync } from 'node:child_process';
-import { rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { rmSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { makeTemp } from '../tools/tmp.mjs';
 import { join, resolve, dirname } from 'node:path';
@@ -110,7 +110,9 @@ if (!isMainThread) {
   const [root, outFile] = [process.argv[process.argv.indexOf('--side') + 1], process.argv[process.argv.indexOf('--out') + 1]];
   const spec = JSON.parse(process.env.PAIR_SPEC);
   try { process.setPriority(10); } catch { /* keep the default */ }
-  const runs = spec.bots.flatMap((bot) => Array.from({ length: spec.seeds }, (_, i) => ({ bot, seed: i + 1 })));
+  // A shard [i, n] is every n-th run of the whole set, so each shard gets a share of every bot.
+  const [shard, of] = spec.shard ?? [0, 1];
+  const runs = spec.bots.flatMap((bot) => Array.from({ length: spec.seeds }, (_, i) => ({ bot, seed: i + 1 }))).filter((_, k) => k % of === shard);
   // One timings record per side: the games it played and its CPU (worker threads included).
   trackRun('pair-side', { side: process.env.PAIR_SIDE_NAME, games: runs.length, seeds: spec.seeds, bots: spec.bots.join(','), startEra: spec.startEra ?? 'classic' });
   const n = Math.max(1, Math.min(spec.jobs, runs.length));
@@ -127,7 +129,7 @@ if (!isMainThread) {
   const argv = process.argv.slice(2);
   const USAGE = 'usage: node scripts/events/pair.js [--a <root>] [--b <root>] [--bots x,y] [--seeds 300] [--screen N [--expect same|change]] [--start-era <era>] [--fields \'<js>\'] [--jobs N] [--json out.json] [--timeout 3600]';
   if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(0); }
-  const KNOWN = new Set(['a', 'b', 'bots', 'seeds', 'start-era', 'fields', 'jobs', 'json', 'timeout', 'screen', 'expect']);
+  const KNOWN = new Set(['a', 'b', 'bots', 'seeds', 'start-era', 'fields', 'jobs', 'json', 'timeout', 'screen', 'expect', 'parts']);
   for (let i = 0; i < argv.length; i++) {
     const m = /^--([^=]+)$/.exec(argv[i]);
     if (!m || !KNOWN.has(m[1])) { console.error(`pair: unrecognised argument ${argv[i]}\n${USAGE}`); process.exit(2); }
@@ -156,6 +158,32 @@ if (!isMainThread) {
   if (startEra) {
     const { ERA_STARTS } = await import(pathToFileURL(join(b, 'src/data/era-modes.js')).href);
     if (!Object.hasOwn(ERA_STARTS, startEra)) fail(`unknown starting era: ${startEra}`);
+  }
+  // --parts <dir> reports from records already played (a-*.json and b-*.json, one per shard) and plays nothing.
+  if (opt('parts')) {
+    const read = (side) => {
+      const got = Object.assign({}, ...readdirSync(opt('parts')).filter((f) => f.startsWith(`${side}-`)).map((f) => JSON.parse(readFileSync(join(opt('parts'), f), 'utf8'))));
+      const keys = bots.flatMap((bot) => Array.from({ length: seeds }, (_, i) => `${bot}:${i + 1}`));
+      const missing = keys.filter((k) => !got[k]);
+      if (missing.length) fail(`side ${side} is missing ${missing.length} run(s), first ${missing[0]}`);
+      return Object.fromEntries(keys.map((k) => [k, got[k]]));
+    };
+    report(read('a'), read('b'), { a: a ?? 'a', b });
+    process.exit(0);
+  }
+  function report(A, B, roots, took = '') {
+    if (startEra) {
+      for (const [name, recs] of [['a', A], ['b', B]]) {
+        const off = Object.values(recs).filter((r) => (r.era ?? 'classic') !== startEra).length;
+        if (off) fail(`side ${name} did not start ${off} run(s) in ${startEra} (its sim predates --start-era?)`);
+      }
+    }
+    const result = compare(A, B);
+    console.log(markdown(result, { a: 'a', b: 'b' }));
+    if (result.onlyA.length || result.onlyB.length) console.log(`\nrun sets differ: ${result.onlyA.length} run(s) only on a (${result.onlyA.slice(0, 5).join(', ')}), ${result.onlyB.length} only on b (${result.onlyB.slice(0, 5).join(', ')}); only the ${result.runs} runs on both are compared.`);
+    console.log(`\n${result.runs} paired runs (${bots.join(', ')}; seeds 1-${seeds}${startEra ? `; start era ${startEra}` : ''})${took}.`);
+    const jf = opt('json');
+    if (jf) writeFileSync(jf, JSON.stringify({ ...roots, bots, seeds, startEra: startEra ?? 'classic', summary: result.rows.map((r) => ({ ...r, lost: r.lost, gained: r.gained })), runs: { a: A, b: B } }, null, 1));
   }
   const spec = JSON.stringify({ bots, seeds, jobs, fields: parsed, startEra });
   const tmp = makeTemp('pair-');
@@ -197,19 +225,8 @@ if (!isMainThread) {
     if (sa.code !== 0 || sb.code !== 0) { console.error(`pair: side ${sa.code !== 0 ? 'a' : 'b'} failed (exit ${sa.code !== 0 ? sa.code : sb.code}) or timed out`); code = 2; }
     else {
       const A = cachedA ?? JSON.parse(readFileSync(sa.out, 'utf8')), B = JSON.parse(readFileSync(sb.out, 'utf8'));
-      if (startEra) {
-        for (const [name, recs] of [['a', A], ['b', B]]) {
-          const off = Object.values(recs).filter((r) => (r.era ?? 'classic') !== startEra).length;
-          if (off) fail(`side ${name} did not start ${off} run(s) in ${startEra} (its sim predates --start-era?)`);
-        }
-      }
+      report(A, B, { a: a ?? 'origin/main', b }, ` in ${Math.round((Date.now() - t0) / 1000)} s`);
       if (keyA && !cachedA) writeSide(keyA, A);
-      const result = compare(A, B);
-      console.log(markdown(result, { a: 'a', b: 'b' }));
-      if (result.onlyA.length || result.onlyB.length) console.log(`\nrun sets differ: ${result.onlyA.length} run(s) only on a (${result.onlyA.slice(0, 5).join(', ')}), ${result.onlyB.length} only on b (${result.onlyB.slice(0, 5).join(', ')}); only the ${result.runs} runs on both are compared.`);
-      console.log(`\n${result.runs} paired runs (${bots.join(', ')}; seeds 1-${seeds}${startEra ? `; start era ${startEra}` : ''}) in ${Math.round((Date.now() - t0) / 1000)} s.`);
-      const jf = opt('json');
-      if (jf) writeFileSync(jf, JSON.stringify({ a: a ?? 'origin/main', b, bots, seeds, startEra: startEra ?? 'classic', summary: result.rows.map((r) => ({ ...r, lost: r.lost, gained: r.gained })), runs: { a: A, b: B } }, null, 1));
     }
   } finally {
     baseWorktree?.disposeSync();
