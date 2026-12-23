@@ -46,7 +46,8 @@ export function createOffice({ root, getRenderer }) {
   function inView(el, x, y) {
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
     const top = document.elementFromPoint?.(x, y);
-    return !top || el.contains(top) || !root.contains(top);
+    // Panels and cards sit beside this screen's root, inside the game's UI layer.
+    return !top || el.contains(top) || !(root.closest('.hitl') ?? root).contains(top);
   }
 
   // The chair and the whole button must be in view, or the next free desk is tried. The desk shown last

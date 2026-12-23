@@ -6,8 +6,11 @@ afterEach(() => { document.body.replaceChildren(); delete document.elementFromPo
 
 // Chairs by desk id, as screen points.
 function office(chairs, { spotlight = null } = {}) {
+  const layer = document.createElement('div');
+  layer.className = 'hitl';
   const root = document.createElement('div');
-  document.body.append(root);
+  layer.append(root);
+  document.body.append(layer);
   const renderer = {
     spotlight: () => spotlight,
     screenRectOf: ({ kind, id }) => (kind === 'seat' && chairs[id] ? { left: chairs[id][0], top: chairs[id][1], width: 0, height: 0 } : null),
@@ -33,7 +36,7 @@ it('marks the chair with a named "+" that opens hiring', () => {
 it('takes another free desk when a chair is off screen or behind a panel', () => {
   const t = office({ off: [-50, 200], covered: [500, 200], free: [100, 200] });
   const panel = document.createElement('div');
-  t.root.append(panel);
+  t.root.parentElement.append(panel);
   document.elementFromPoint = (x) => (x > 400 ? panel : null);
   expect(t.show(false).style.transform).toBe('translate(100px, 200px)');
 });
