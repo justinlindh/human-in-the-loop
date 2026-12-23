@@ -232,6 +232,8 @@ export function createBuildMode({ layer, ctx, controls }) {
       }
       place(at.x, at.y);
     } else if (!ctx.sceneTips?.eatTap?.()) {
+      // The new screen puts its drawer away first, so what the press opens stays open.
+      ctx.closeDrawer?.();
       // A tap opens its card on release; the click the browser sends after it would land on that card.
       if (e.pointerType !== 'mouse') ghostUntil = performance.now() + GHOST_MS;
       inspect(e.clientX, e.clientY);

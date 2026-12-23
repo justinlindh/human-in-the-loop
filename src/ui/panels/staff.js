@@ -152,13 +152,17 @@ export function staffPanel(ctx, arg) {
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
   let sqShown = null;
   const current = () => (tab === 'hire' ? hire : tab === 'squads' ? squads : detailId ? detail : table);
+  // Where the team list was left, for coming back to it.
+  let listAt = 0;
 
   function render() {
     const v = current();
-    // A new page starts at its top, wherever the last one was scrolled to.
-    if (v.el !== host.firstChild) { const body = host.closest('.panel-body'); if (body) body.scrollTop = 0; }
+    const body = v.el !== host.firstChild ? host.closest('.panel-body') : null;
+    if (body && host.firstChild === table.el) listAt = body.scrollTop;
     host.replaceChildren(v.el);
     v.update(ctx.getState(), true);
+    // A new page starts at its top; the team list, where it was left.
+    if (body) body.scrollTop = v === table ? listAt : 0;
   }
 
   function renderTable(s, bind) {
@@ -202,7 +206,7 @@ export function staffPanel(ctx, arg) {
         h('td.lcol', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
         h('td.paycol.num', null, pay),
         h('td.bestcol', null, bestChip(p)),
-        h('td.mcol', { title: MOOD_INFO[p.mood]?.name, dataset: { label: showM ? 'Meaning' : 'Energy' } }, h('div.row', null, h('span.mico', null, icon(`mood.${p.mood}`, { size: 19 })), mWire.el, mVal, tired)),
+        h('td.mcol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', { dataset: { label: showM ? 'Meaning' : 'Energy' } }, h('span.mico', null, icon(`mood.${p.mood}`, { size: 19 })), mWire.el, mVal, tired)),
         h('td.kcol', null, h('div.row', null, kWire.el, kVal)),
         h('td.acol', null, assignSelect(ctx, s, p)),
         h('td.tr', null, ...traitChips(p.traits, s)));

@@ -9,7 +9,7 @@
 .hitl.nxt > .panel-wrap > .panel > .panel-body { overflow-x: auto; }
 .hitl.nxt > .panel-wrap > .panel > .panel-tabs { flex-wrap: wrap; row-gap: 0.25em; }
 .hitl.nxt > .panel-wrap > .panel .charts { grid-template-columns: minmax(0, 1fr); }
-/* Each person in the drawer is a card of two or three lines, so no column is cut off. The headings stay
+/* Each person in the drawer is a card of four lines, so no column is cut off. The headings stay
    as the sort buttons. */
 .hitl.nxt > .panel-wrap > .panel .stafftable, .hitl.nxt > .panel-wrap > .panel .stafftable :is(thead, tbody) { display: block; }
 .hitl.nxt > .panel-wrap > .panel .stafftable thead tr { display: flex; flex-wrap: wrap; gap: 0.25em 0.1em; margin-block: 0.3em; }
@@ -59,6 +59,9 @@
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-office,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-needs,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak { display: none; }
+  /* The drawer covers the needs list, so the red line stands under the bar and the drawer under it. */
+  .hitl.nxt > .panel-wrap, .hitl.nxt > .modal-back.generic { top: calc(var(--topbar-h, 5em) + 8px + var(--nx-red, 0px)); }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-redline:not([hidden]) { display: flex; top: calc(var(--topbar-h, 5em) + 4px); }
 }
 
 /* An upright phone: a sheet from below, as tall as its page, over the menu. */
@@ -87,9 +90,10 @@
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-needs,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .inccard { display: none; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="phone"] .nx-redline:not([hidden]) { display: flex; top: auto; bottom: 92px; right: auto; width: 354px; }
 }
 
-/* Danger stays in sight on a phone while the sheet hides what says it. */
+/* Danger stays in sight while the drawer or sheet hides what says it. */
 .hitl .nx .nx-redline { display: none; position: absolute; left: 6px; right: 6px; top: calc(var(--nx-keys, 11em) + 2px); height: 30px; align-items: center; justify-content: center; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--danger); color: var(--on-dark); font-weight: 700; font-size: var(--text-note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .panel-wrap,
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .modal-back.generic { --nx-red: 34px; }

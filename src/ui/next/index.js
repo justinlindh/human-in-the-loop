@@ -84,7 +84,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   } }));
   const stopped = h('div.nx-stopped', { hidden: true, text: 'Stopped for your answer' });
   const mailCount = h('span.nx-badge', { hidden: true });
-  const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => ui.open('mail') }, icon('mail', { size: 22 }), mailCount);
+  const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => open('mail') }, icon('mail', { size: 22 }), mailCount);
   const time = h('div.nx-time', null,
     h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, mail,
       h('button.nx-btn', { type: 'button', 'aria-label': 'Menu and settings', text: '☰', onclick: () => { more.hidden = !more.hidden; } })),
@@ -98,7 +98,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // Menus with no button of their own on the bar, and the settings.
   const more = h('div.nx-frame.nx-moremenu', { hidden: true });
   const pick = (run) => () => { more.hidden = true; run(); };
-  const extras = MENU.filter((m) => MORE.includes(m.id)).map((m) => [m.id, h('button.nx-btn', { type: 'button', text: m.label, onclick: pick(() => ui.open(m.id)) })]);
+  const extras = MENU.filter((m) => MORE.includes(m.id)).map((m) => [m.id, h('button.nx-btn', { type: 'button', text: m.label, onclick: pick(() => open(m.id)) })]);
   more.append(...extras.map(([, b]) => b), h('button.nx-btn', { type: 'button', text: 'Settings', onclick: pick(() => ui.openSettings()) }));
   time.append(more);
   const needs = h('div.nx-frame.nx-needs', { 'data-occludes': '' });
@@ -109,7 +109,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const items = {};
   const menu = h('nav.nx-frame.nx-menu', { 'data-occludes': '' }, ...MENUS.map((m) => {
     badges[m.id] = h('span.nx-badge', { hidden: true });
-    return (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => ui.open(m.id) }, img(m.pic, 64), h('span', { text: m.name }), badges[m.id]));
+    return (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => open(m.id) }, img(m.pic, 64), h('span', { text: m.name }), badges[m.id]));
   }));
 
   // ---- chat
@@ -124,19 +124,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   root.append(top, time, needs, menu, yak, redline);
 
   // ---- the drawer
-  // A box stands over a panel in the same place, so its close button comes first.
-  const drawerClose = () => layer.querySelector(':scope > .modal-back.generic .btn.x') ?? layer.querySelector(':scope > .panel-wrap .panel-head .x');
-  // A press on the office closes what is open; a drag only moves the camera. Taken on capture, so a press
-  // that opens a person runs after the close.
-  let down = null;
-  const onDown = (e) => { down = e.target?.tagName === 'CANVAS' ? [e.clientX, e.clientY] : null; };
-  const onUp = (e) => {
-    const from = down;
-    down = null;
-    if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 6) drawerClose()?.click();
-  };
-  addEventListener('pointerdown', onDown, true);
-  addEventListener('pointerup', onUp, true);
+  // A box stands over a panel in the same place, so it closes first.
+  const boxClose = () => layer.querySelector(':scope > .modal-back.generic .btn.x');
+  const panelClose = () => layer.querySelector(':scope > .panel-wrap .panel-head .x');
+  const drawerClose = () => boxClose() ?? panelClose();
+  const closeDrawer = () => { boxClose()?.click(); panelClose()?.click(); };
+  // A menu opens with no box left standing over it.
+  const open = (...args) => { boxClose()?.click(); ui.open(...args); };
 
   const office = createOffice({ root, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   let previewView = null;
@@ -148,6 +142,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let chatFor = false;
   // On a phone today's chat is the full-screen one, which closes with its own button.
   function showChat() {
+    // The chat is folded under an open drawer.
+    closeDrawer();
     layer.classList.add('nx-chat');
     if (phoneLayout()) chatPanel.setMax(true);
     else chatPanel.toggle(false);
@@ -155,7 +151,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const chatClosed = () => (phoneLayout() ? !chatPanel.maximized : chatPanel.el.classList.contains('collapsed'));
   function showPrompt(id) { showChat(); chatFor = true; chatPanel.revealPrompt(id); }
 
-  function go(target) { if (target?.[0] === 'yak') showPrompt(target[1]); else if (target?.[0] === 'money') ui.openMoney(); else if (target) ui.open(target[0], target[1]); }
+  function go(target) { if (target?.[0] === 'yak') showPrompt(target[1]); else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); } else if (target) open(target[0], target[1]); }
 
   function needRow(s, r) {
     const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
@@ -195,7 +191,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     }
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !(later.get(`idle:${p.id}`) > s.week)).slice(0, 1);
-    office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => ui.open('staff', { staffId: p.id }) })));
+    office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) })));
   }
 
   let slowAt = -Infinity;
@@ -361,6 +357,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
   return {
     update,
+    closeDrawer,
     // Escape closes what is open on top.
     closeTop() { if (more.hidden) return false; more.hidden = true; return true; },
     // A question the game has just put forward. Today's chat opens itself for it while it is still open, so
