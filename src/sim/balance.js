@@ -214,20 +214,20 @@ export const B = {
     preseed: { cash: 300000, scoreMult: 0.96, brand: 8, seniorCandidates: 2 },
   },
   dilutionScoreMult: 0.8,
-  // scoreShare: a start's pooled median final score (six bots, seeds 1 to 200) as a share of Classic's,
-  // for the founding screen. Retuning scoreMult means re-measuring that share against the target.
+  // scoreShare: a start's mean final score (six bots, seeds 1 to 200) as a share of Classic's, for the
+  // founding screen. It is the target scoreMult is set from: a start more than 0.03 away needs a new factor.
   eraStarts: {
-    preinternet: { cash: 240000, officeStage: 0, desks: 3, scoreMult: 0.7, scoreShare: 0.95, exitMrrMult: 1.3 },
+    preinternet: { cash: 240000, officeStage: 0, desks: 3, scoreMult: 0.67, scoreShare: 0.95, exitMrrMult: 1.3 },
     web2: { cash: 90000, officeStage: 0, desks: 3, scoreMult: 0.56, scoreShare: 0.75, exitMrrMult: 1.2 },
     dotcom: { cash: 140000, officeStage: 0, desks: 4, scoreMult: 0.61, scoreShare: 0.9, exitMrrMult: 1.35 },
     classic: { cash: 0, officeStage: 0, desks: 2, scoreMult: 1, scoreShare: 1, exitMrrMult: 1 },
-    chatgbt: { cash: 90000, officeStage: 0, desks: 3, scoreMult: 1, scoreShare: 0.7, exitMrrMult: 0.84 },
-    agents: { cash: 240000, officeStage: 0, desks: 4, scoreMult: 0.6, scoreShare: 0.4, exitMrrMult: 0.82, incidentGraceWeeks: 260, incidentSeverityCap: 2 },
-    consolidation: { cash: 390000, officeStage: 0, desks: 4, scoreMult: 1, scoreShare: 0.28, exitMrrMult: 0.74 },
-    plateau: { cash: 540000, officeStage: 0, desks: 4, scoreMult: 1, scoreShare: 0.19, exitMrrMult: 0.65 },
+    chatgbt: { cash: 90000, officeStage: 0, desks: 3, scoreMult: 0.93, scoreShare: 0.7, exitMrrMult: 0.84 },
+    agents: { cash: 240000, officeStage: 0, desks: 4, scoreMult: 0.55, scoreShare: 0.4, exitMrrMult: 0.82, incidentGraceWeeks: 260, incidentSeverityCap: 2 },
+    consolidation: { cash: 390000, officeStage: 0, desks: 4, scoreMult: 0.54, scoreShare: 0.35, exitMrrMult: 0.74 },
+    plateau: { cash: 540000, officeStage: 0, desks: 4, scoreMult: 0.52, scoreShare: 0.3, exitMrrMult: 0.65 },
   },
-  // Takeover scoreShare targets use the same pooled median ratio, including the inherited career.
-  // Derive scoreMult from the target and raw median. Re-measure after factor, balance or bot changes,
+  // Takeover scoreShare targets use the same ratio of means, including the inherited career.
+  // Derive scoreMult from the target and the mean before the factor. Re-measure after factor, balance or bot changes,
   // including any change to the bot that builds the inherited company.
   takeover: { bot: 'sensible', scoreMult: { chatgbt: 0.49, agents: 0.27 }, scoreShare: { chatgbt: 0.55, agents: 0.3 } },
   founderStrengthBonus: 3, founderIkWeight: 0.4, founderGeneralistWeights: { features: 0.3, polish: 0.15, reliability: 0.2, novelty: 0.1 },
