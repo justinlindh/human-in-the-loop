@@ -290,10 +290,15 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
     draw();
   }
 
-  // A new seed changes who sits at the desks. The card is left alone: redrawing it as a field loses focus
-  // would move that field under the browser and swallow the click that took focus away.
+  // A new seed changes who sits at the desks. The card is not redrawn, only its founder rows: redrawing it
+  // as a field loses focus would move that field under the browser and swallow the click that took focus
+  // away.
   function reseed() {
     state = preview();
+    if (listed) {
+      const rows = founderRows();
+      card.querySelectorAll('.fc-founder').forEach((row, i) => row.replaceWith(rows[i]));
+    }
     drawTags();
     drawDrawer();
   }

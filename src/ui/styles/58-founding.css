@@ -8,7 +8,10 @@
 .hitl .fc .btn.fc-back { position: absolute; left: var(--size-gutter); top: var(--size-gutter); }
 
 .hitl .fc-card { pointer-events: auto; position: absolute; right: var(--size-gutter); bottom: calc(var(--size-gutter) + var(--edge-frame)); width: var(--fc-card); max-height: calc(100% - 2 * var(--size-gutter) - var(--edge-frame) - var(--size-key)); display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); }
-.hitl .fc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* A scrolling list keeps room round its keys for their lip and focus ring, also where the browser scrolls
+   one into view. */
+.hitl .fc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: calc(-1 * var(--space-1)); padding: var(--space-1); scroll-padding-block: var(--space-2); }
+.hitl .fc-drawer { scroll-padding-block: var(--space-2); }
 .hitl .fc-foot { flex: none; }
 .hitl .fc-body, .hitl .fc-foot { display: flex; flex-direction: column; gap: var(--space-3); }
 .hitl .fc-body > *, .hitl .fc-foot > * { flex: none; }

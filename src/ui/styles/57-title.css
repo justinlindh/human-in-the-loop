@@ -31,6 +31,10 @@
 
 .hitl .tc-body { display: flex; flex-direction: column; gap: var(--tc-gap); padding: var(--tc-gap) var(--tc-pad) var(--tc-pad); min-height: 0; overflow-y: auto; }
 .hitl .tc-body > * { flex: none; }
+/* A key scrolled into view keeps its lip and focus ring inside the list. */
+.hitl .tc-body { scroll-padding-block: var(--space-3); }
+.hitl .tc-card .tl-replacelist { padding: var(--space-1); }
+.hitl .tc-card .tl-exp { padding-inline: var(--space-2); }
 .hitl .tc-body p, .hitl .tc-body h2 { margin: 0; }
 .hitl .tc-lead { font-weight: 800; font-size: var(--tc-lead); line-height: 1.25; }
 .hitl .tc-note { font-size: var(--text-note); color: var(--ink-soft); }
@@ -65,7 +69,7 @@
 
 /* Save files: each row has its Export and Delete, so the date sits under the name. */
 .hitl .tl-slotrow { display: flex; gap: var(--space-2); align-items: stretch; }
-.hitl .tc-card .tl-slotrow > .tl-slot { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); row-gap: 0; }
+.hitl .tc-card .tl-slotrow > .btn.tl-slot { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); row-gap: 0; align-content: center; }
 .hitl .tc-card .tl-slotrow > .tl-slot > .slogo { grid-row: span 2; }
 .hitl .tc-card .tl-slotrow > .tl-slot > .tc-when { grid-column: 2; text-align: left; }
 .hitl .tc-card .tl-exp, .hitl .tc-card .tl-del { flex: none; min-width: var(--size-hit); }

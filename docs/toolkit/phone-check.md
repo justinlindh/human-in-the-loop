@@ -9,7 +9,9 @@ The `next` case opens the new interface (`?ui=next`) with the longest HUD, an op
 
 Plays the real game on phone and tablet device descriptors (iPhone 14 portrait and landscape, a 360x800 Android, iPad Mini; also iPhone SE and Android landscape, and desktop for layout) with real multi-touch, and fails on anything that blocks play by finger: pinch zoom and pan, HUD overlaps, panels and decision cards that don't fit or can't be tapped, toasts, tap placement, pinch-safe taps, Yak expanding and maximizing without covering the HUD, and audio unlock under an iOS-like gesture rule. Screenshots go to `--out` (default `shots/phone/`). Run it on any change to the HUD, panels, camera input or audio unlock. `--query mock=hq` exercises all nine panels. Local CI runs it (step `phone-check`, on a GPU slot) when a PR touches `src/ui/`, `src/audio/`, `index.html`, `src/main.js`, `src/quality.js`, or the render code that takes pointer input or picks (`src/render/build.js`, `camera.js`, `index.js`); the main guard runs it hourly on main.
 
-The `founding` case opens the company screen from the title and changes each founder by tap, before and after "Year, color and more"; it fails when a Swap, Back, a card key or the name field is covered. It runs on the touch devices, and a default run adds `iphone-se-land`.
+The `founding` case opens the company screen from the title and changes each founder by tap, before and after "Year, color and more"; it fails when a Swap, Back, a card key or the name field is covered, or a key on the card is cut off. It runs on the touch devices, and a default run adds `iphone-se-land`.
+
+The `saves` case fills every save slot (long names, a finished company, one from another build) and fails when a key on the title or in Save files loses an edge, its lip or its focus ring to the scrolling list around it. A default run adds `iphone-se-land`.
 
 The `yakdecision` case opens the big Yak, raises a decision, checks the card is on top, answers it and checks the clock runs again; it also checks the minimize button is 44 px.
 
