@@ -27,6 +27,22 @@ describe('the words over the office', () => {
     expect(plate(labels.note('Trend: Cloud', '', 'info', at(), 5, { float: true }))).toBe(P.sign_green);
   });
 
+  it('raises a launch sign that can be pressed, and leaves nothing to press on the label used after it', () => {
+    let pressed = 0;
+    const sign = (mood) => labels.sign({ title: 'Tidymind: 8.6', reason: 'Great fit for its category', mood, kind: 'new', follow: at(), seconds: 3, offsetY: 2, onPress: () => pressed++ });
+    const [good, fair, poor] = ['good', 'fair', 'poor'].map(sign);
+    expect([...good.inner.children].map((e) => e.textContent)).toEqual(['Tidymind: 8.6', 'Great fit for its category']);
+    expect(new Set([good, fair, poor].map(({ el }) => el.className)).size).toBe(3);
+    expect(getComputedStyle(good.inner).pointerEvents).toBe('auto');
+    expect(good.inner.getAttribute('role')).toBe('button');
+    good.inner.click();
+    expect(pressed).toBe(1);
+    labels.update(5);
+    const next = [1, 2, 3].map(() => labels.say('Hello', at()));
+    for (const l of next) { l.inner.click(); expect(l.inner.getAttribute('role')).toBe(null); expect(getComputedStyle(l.inner).pointerEvents).not.toBe('auto'); }
+    expect(pressed).toBe(1);
+  });
+
   it('gives each stat its own colour, and a reused label the new one', () => {
     const tones = ['features', 'polish', 'reliability', 'novelty'], tone = (l) => getComputedStyle(l.el).getPropertyValue('--tone').trim();
     expect(tones.map((t) => tone(labels.stat(`+3 ${t}`, t, at())))).toEqual(tones.map((t) => P[`tone_${t}`]));

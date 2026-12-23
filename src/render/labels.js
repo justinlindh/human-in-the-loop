@@ -47,6 +47,18 @@ function injectStyle() {
   .hitl-stat.hitl-note .in { background: ${P.sign_green}; color: ${P.sign_ink}; border-color: ${P.sign_edge}; }
   .hitl-stat.hitl-banner .in { background: ${P.cheer_gold}; border-color: ${P.cheer_edge}; font: 700 clamp(17px, 5vw, 25px)/1.2 ${WORDS}; padding: 8px 22px 5px; border-width: 3px; border-radius: 14px;
     display: block; max-width: min(86vw, 560px); white-space: normal; text-align: center; }
+  .hitl-sign .in, .hitl-flat .hitl-sign .in { --face: ${P.say_paper}; --edge: ${P.say_rim}; display: block; pointer-events: auto; cursor: pointer; white-space: normal; text-align: center;
+    max-width: min(86vw, 520px); padding: 8px 20px 7px; border: 3px solid var(--edge); border-radius: 14px; background: var(--face);
+    box-shadow: 0 5px 0 var(--edge), 0 9px 12px rgba(43,42,51,.3); }
+  .hitl-flat .hitl-sign .in { box-shadow: 0 5px 0 var(--edge); }
+  .hitl-sign .in:hover { filter: brightness(1.04); }
+  .hitl-sign .in:active { box-shadow: 0 1px 0 var(--edge); }
+  .hitl-lbl.hitl-sign.mood-good .in { --face: ${P.cheer_gold}; --edge: ${P.cheer_edge}; }
+  .hitl-lbl.hitl-sign.mood-poor .in { --face: color-mix(in srgb, ${P.fabric_slate} 38%, ${P.say_paper}); --edge: ${P.fabric_slate}; }
+  .hitl-sign b { display: block; font: 700 clamp(18px, 5vw, 25px)/1.2 ${WORDS}; }
+  .hitl-sign span.why { display: block; font: 600 clamp(14px, 4vw, 17px)/1.25 ${WORDS}; }
+  .hitl-sign.update b { font-size: clamp(17px, 4.6vw, 20px); }
+  .hitl-sign.update span.why { font-size: clamp(14px, 3.8vw, 15px); }
   .hitl-note .in { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .hitl-note .in img { width: 18px; height: 18px; flex: none; }
   .hitl-say.hitl-think .in { font-style: italic; border-radius: 20px; }
@@ -94,6 +106,10 @@ export function createLabels(parent) {
       l = { el, inner, obj, t: 0, life: 1, kind: '', follow: null, jit: new THREE.Vector3(), rise: 0, dx: 0, dy: 0 };
     }
     l.growthOwner = null;
+    l.sign = false;
+    l.inner.onclick = null;
+    l.inner.removeAttribute?.('role');
+    l.inner.style.pointerEvents = '';
     l.retiring = l.over = false;
     l.dx = l.dy = 0;
     l.px = 0; l.hideK = 1;
@@ -151,6 +167,28 @@ export function createLabels(parent) {
     l.kind = 'stat';
     l.el.className = 'hitl-lbl hitl-stat hitl-banner';
     l.inner.textContent = text;
+    l.w = null;
+    l.t = 0; l.life = seconds; l.rise = 0.12; l.follow = follow; l.offsetY = offsetY;
+    l.jit.set(0, 0, 0);
+    parent.add(l.obj);
+    live.push(l);
+    place(l);
+    return l;
+  }
+
+  // A launch's sign: what it scored, why, and a press for the whole card. Raised, since it can be pressed.
+  // It keeps to the window and off the panels, and speech goes round it.
+  function sign({ title, reason, mood, kind, follow, seconds, offsetY, onPress }) {
+    const l = acquire();
+    l.tone = null; l.num = null;
+    l.kind = 'stat'; l.sign = true;
+    l.el.className = `hitl-lbl hitl-sign mood-${mood}${kind === 'update' ? ' update' : ''}`;
+    const [top, why] = ['b', 'span'].map((tag) => document.createElement(tag));
+    top.textContent = title; why.textContent = reason; why.className = 'why';
+    l.inner.textContent = '';
+    l.inner.append(top, why);
+    l.inner.setAttribute?.('role', 'button');
+    l.inner.onclick = (e) => { e.stopPropagation?.(); onPress?.(); };
     l.w = null;
     l.t = 0; l.life = seconds; l.rise = 0.12; l.follow = follow; l.offsetY = offsetY;
     l.jit.set(0, 0, 0);
@@ -480,14 +518,27 @@ export function createLabels(parent) {
     if (occT > 0.5) { occT = 0; readOccluders(overlay); }
     const segs = [];
     const says = [];
+    const signs = [];
     const stats = [];
     for (const l of live) {
       if (l.el.style.display === 'none') continue;
       // A bubble retired to make room fades where it is and no longer takes a place in the stack.
       if (l.kind === 'say') { if (!l.retiring) says.push(l); }
+      else if (l.sign) signs.push(l);
       else if (l.kind === 'stat') stats.push(l);
     }
     const k = 1 - Math.exp(-dt * 14);
+    const panels = says.length || signs.length ? [...occluders, ...[...kept].filter(shown).map((m) => meshRect(m, camera, w, h))] : [];
+    const taken = signs.map((l) => {
+      if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+      l.el.style.zIndex = String(Number(l.el.style.zIndex || 0) + 2000);
+      const r = rectOf(l, camera, w, h), dy = Math.max(0, GAP - r.top), box = { ...r, top: r.top + dy, bottom: r.bottom + dy };
+      clearOfPanels(l, box, { x: (r.left + r.right) / 2, y: r.bottom }, panels, w, h, l.t < 0.1 ? 1 : k);
+      l.dx = l.px; l.dy = dy;
+      if (l.hideK < 0.999) l.el.style.opacity = String(Number(l.el.style.opacity || 1) * l.hideK);
+      l.inner.style.pointerEvents = l.hideK > 0.5 ? '' : 'none';
+      return { ...box, left: box.left + l.dx, right: box.right + l.dx };
+    });
     if (!says.length) {
       for (const l of stats) {
         if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
@@ -499,8 +550,7 @@ export function createLabels(parent) {
     }
     for (const l of [...says, ...stats]) if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; } // 0 until the element is in the page
     says.sort((a, b) => b.t - a.t);
-    const placed = [];
-    const panels = [...occluders, ...[...kept].filter(shown).map((m) => meshRect(m, camera, w, h))];
+    const placed = [...taken];
     const faces = obstacles(says.map((l) => l.follow).filter(Boolean), camera, w, h, dt);
     for (const l of says) {
       l.el.style.zIndex = String(Number(l.el.style.zIndex || 0) + 1000);
@@ -594,5 +644,5 @@ export function createLabels(parent) {
   // for, since a note replaces the bubble over the same person (speaking() lets chatter follow on in
   // the last 0.3 s).
   const lineUp = (follow) => live.some((l) => l.kind === 'say' && l.follow === follow && !l.retiring && l.t < l.life);
-  return { stat, banner, say, note, growth, update, layout, keepOff, clearFor, clearSpeech, speechCount, speaking, lineUp, get count() { return live.length; } };
+  return { stat, banner, sign, say, note, growth, update, layout, keepOff, clearFor, clearSpeech, speechCount, speaking, lineUp, get count() { return live.length; } };
 }
