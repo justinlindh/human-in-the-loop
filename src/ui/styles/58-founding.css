@@ -1,0 +1,66 @@
+/* ---------- your company ---------- */
+/* The office stays in view: the card sits in the corner and the founders' tags stand over their desks. */
+.hitl .title.founding-on { display: block; padding: 0; background: none; font-family: var(--font-words); font-size: var(--text-body); line-height: 1.25; color: var(--ink); }
+.hitl .fc { --fc-card: 420px; position: absolute; inset: 0; pointer-events: none; }
+.hitl .title[data-size="small"] .fc { --fc-card: 350px; }
+.hitl .fc .btn { pointer-events: auto; min-height: var(--size-hit); margin-bottom: var(--edge-button); font-size: var(--text-button); }
+.hitl .fc h2, .hitl .fc p { margin: 0; }
+.hitl .fc .btn.fc-back { position: absolute; left: var(--size-gutter); top: var(--size-gutter); }
+
+.hitl .fc-card { pointer-events: auto; position: absolute; right: var(--size-gutter); bottom: calc(var(--size-gutter) + var(--edge-frame)); width: var(--fc-card); max-height: calc(100% - 2 * var(--size-gutter) - var(--edge-frame) - var(--size-key)); display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); }
+.hitl .fc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.hitl .fc-foot { flex: none; }
+.hitl .fc-body, .hitl .fc-foot { display: flex; flex-direction: column; gap: var(--space-3); }
+.hitl .fc-body > *, .hitl .fc-foot > * { flex: none; }
+.hitl .fc-card h2 { font-size: var(--text-title); font-weight: 800; }
+.hitl .fc-block { display: flex; flex-direction: column; gap: var(--space-1); }
+.hitl .fc-label { font-size: var(--text-note); font-weight: 700; color: var(--ink-soft); }
+.hitl .fc-line { display: flex; gap: var(--space-2); align-items: flex-start; }
+.hitl .fc-line input { flex: 1; min-width: 0; min-height: var(--size-hit); }
+.hitl .fc-card input.text { pointer-events: auto; max-width: none; }
+.hitl .fc-card input.seed { min-height: var(--size-hit); font-family: var(--font-figures); }
+.hitl .fc-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.hitl .fc-note { font-size: var(--text-note); color: var(--ink-soft); }
+.hitl .fc-score { font-size: var(--text-note); font-weight: 700; }
+.hitl .fc-warn, .hitl .fc-slow { font-size: var(--text-note); font-weight: 700; color: var(--debt-ink); }
+.hitl .fc-bad { font-size: var(--text-note); font-weight: 700; color: var(--danger-ink); }
+.hitl .fc-bad:empty { display: none; }
+.hitl .fc .btn.fc-open { min-height: var(--size-hit-open); font-size: var(--text-button-open); font-weight: 800; }
+.hitl .fc-card .swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.hitl .fc-card .swatch { pointer-events: auto; width: var(--size-hit); height: var(--size-hit); }
+.hitl .fc-money { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.hitl .fc .fc-money .btn { flex-direction: column; gap: 0; white-space: normal; line-height: 1.15; font-size: var(--text-note); padding: var(--space-1); }
+.hitl .fc-fig { font-family: var(--font-figures); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hitl .fc-card .packrow .switch { pointer-events: auto; }
+
+.hitl .fc-founder { display: flex; align-items: center; gap: var(--space-3); }
+.hitl .fc-who { flex: 1; font-weight: 700; }
+
+/* A tag stands on a stem over its founder's head. The first leans left and the second right, so the two
+   never cover each other. */
+.hitl .fc-tag { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.hitl .fc .fc-tag .btn { position: absolute; bottom: 44px; right: -8px; margin: 0; gap: var(--space-3); white-space: nowrap; font-size: var(--text-note); }
+.hitl .fc .fc-tag + .fc-tag .btn { bottom: 60px; right: auto; left: -8px; }
+.hitl .fc .fc-tag .btn:active:not(:disabled), .hitl .fc .fc-tag .btn.on { transform: translateY(2px); }
+.hitl .fc-stem { position: absolute; left: -1px; bottom: 0; width: 2px; height: 44px; background: var(--on-dark); box-shadow: 0 0 0 1px #0004; }
+.hitl .fc-tag + .fc-tag .fc-stem { height: 60px; }
+/* No room above the heads (a tall card pushes the office up): the tags hang under the desks. */
+.hitl .fc .fc-tags.below .fc-tag .btn { top: 44px; bottom: auto; }
+.hitl .fc .fc-tags.below .fc-tag + .fc-tag .btn { top: 60px; }
+.hitl .fc-tags.below .fc-stem { bottom: auto; top: 0; }
+
+/* Who sits at this desk: along the bottom, beside the card. */
+.hitl .fc-drawer { pointer-events: auto; position: absolute; left: var(--size-gutter); right: calc(var(--fc-card) + 2 * var(--size-gutter)); bottom: calc(var(--size-gutter) + var(--edge-frame)); max-height: 60%; overflow-y: auto; padding: var(--space-3); background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); display: flex; flex-direction: column; gap: var(--space-2); }
+.hitl .fc-drawhead { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-heading); }
+.hitl .fc-drawhead .x { margin-left: auto; }
+.hitl .fc-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); }
+.hitl .fc .btn.fc-pick { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--space-1); white-space: normal; text-align: left; font-size: var(--text-note); padding: var(--space-2); background: var(--gloss), var(--row); }
+.hitl .fc .btn.fc-pick.on { background: var(--held); }
+.hitl .fc .btn.fc-pick:disabled { background: var(--off); }
+.hitl .fc-pickhead { font-size: var(--text-label); }
+
+/* A phone takes the card as a sheet along the bottom; the drawer covers it while a desk is being filled. */
+.hitl .title[data-size="phone"] .fc-card { left: var(--space-2); right: var(--space-2); width: auto; bottom: 22px; max-height: 62%; gap: var(--space-2); padding: var(--space-3); }
+.hitl .title[data-size="phone"] .fc-drawer { left: var(--space-2); right: var(--space-2); bottom: 22px; max-height: 70%; }
+.hitl .title[data-size="phone"] .fc.swapping .fc-card, .hitl .title[data-size="phone"] .fc.swapping .fc-tags { visibility: hidden; }
+.hitl .title[data-size="phone"] .fc-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
