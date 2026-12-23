@@ -116,8 +116,8 @@ const EXIT_NEAR_M = 0.5;       // how much further than its exit side from an it
 const LIE_ANIMS = new Set(['nap', 'lie', 'sprawl']);
 const RUN = 2.8;
 const SEATED_ANIM = { ok: 'typing', coasting: 'slumped', burnout: 'burnout' };
-const TIRED_STAMINA = 25;           // below this a person shows the exhaustion warning signs
-const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && Number.isFinite(s.stamina) && s.stamina < TIRED_STAMINA;
+const TIRED_ENERGY = 40;            // below this (Energy is 100 - strain) a person shows the exhaustion warning signs
+const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && 100 - (s.strain ?? 0) < TIRED_ENERGY;
 const STAT_TONES = new Set(['features', 'polish', 'reliability', 'novelty']);
 const QUIET_R = 4;          // metres round a spotlight moment where only its own lines are spoken
 const LEAVE_GAP_S = 0.2, LEAVE_MAX_S = 2.5;   // between one person leaving a standup and the next, and for all of them
@@ -1017,7 +1017,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const r = recs.get(id);
     if (!r || r.hidden || !rig?.camera) return;
     const s = r.staff;
-    const name = s.mood === 'burnout' || (s.strain ?? 0) >= 60 || (s.stamina ?? 100) < 25 ? 'sad'
+    const name = s.mood === 'burnout' || isTired(s) ? 'sad'
       : (s.meaning ?? 100) < 35 || s.mood === 'coasting' ? 'sideeye' : 'delighted';
     // A bark already under way sets the face from its own emotion.
     if (!voices.has(r)) r.char.express(name, { hold: FACE_HOLD.click });
