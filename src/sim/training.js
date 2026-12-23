@@ -110,15 +110,16 @@ function rollBreakthrough(state, r, p, rises) {
   return { skill, gain: Math.min(T.breakthroughSkill, 100 - p.skills[skill]) };
 }
 
-// A conference or course can bring back a strong pair the player hasn't tried and could build now. Agentic angles
+// A conference or course can bring back a strong pair the player hasn't tried, isn't building and could build now. Agentic angles
 // and compliance-heavy categories are left out, because the filled-in product may offer the pair by itself.
 function rollIdea(state, r, p, program) {
   const T = B.training;
   const hit = chance(r, T.idea[program] ?? 0);
   const last = state.training.lastIdeaWeek;
   if (!hit || (last !== null && state.week - last < T.ideaGapWeeks)) return null;
+  const taken = new Set([...Object.keys(state.discoveredCombos), ...state.projects.map((j) => `${j.category}:${j.angle}`)]);
   const pairs = state.market.unlockedCategories.filter((c) => !CATEGORIES[c].compliance)
-    .flatMap((c) => state.market.unlockedAngles.filter((a) => !ANGLES[a].agentic && comboFit(c, a) >= T.ideaFit && !(`${c}:${a}` in state.discoveredCombos)).map((a) => [c, a]));
+    .flatMap((c) => state.market.unlockedAngles.filter((a) => !ANGLES[a].agentic && comboFit(c, a) >= T.ideaFit && !taken.has(`${c}:${a}`)).map((a) => [c, a]));
   if (!pairs.length) return null;
   const [category, angle] = pick(r, pairs);
   state.training.lastIdeaWeek = state.week;
