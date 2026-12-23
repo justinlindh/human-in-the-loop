@@ -33,6 +33,18 @@ describe('launch cards', () => {
     expect(launchToastCarded([], text)).toBe(false);
   });
 
+  it('leaves Enter and Space to a focused button on the card, and closes on them otherwise', () => {
+    const { layer, p } = setup();
+    p.queueLaunch(1);
+    p.update(state());
+    const button = layer.querySelector('.modal button');
+    const press = (target) => { const e = { key: 'Enter', code: 'Enter', target, preventDefault: vi.fn() }; p.onKey(e); return e; };
+    expect(press(button).preventDefault).not.toHaveBeenCalled();
+    expect(heading(layer)).toContain('Alpha');
+    expect(press(document.body).preventDefault).toHaveBeenCalled();
+    expect(heading(layer)).toBeUndefined();
+  });
+
   it('a launch that lands while a card is open joins it, and the game resumes at the old speed', () => {
     const { layer, p } = setup();
     const s = state();

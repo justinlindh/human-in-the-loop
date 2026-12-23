@@ -1458,7 +1458,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   }
   setMood('ok');
 
-  // Low stamina: slower, slouched walk and a drooping idle (the seated pose is chosen by sync).
+  // Low Energy: slower, slouched walk and a drooping idle (the seated pose is chosen by sync).
   function setTired(on) { tired = !!on; }
   // How they nap at a desk: which way the head tips (1 or -1, or 0 for straight down onto the arms), and
   // whether the desk is a high one, which they doze at sitting up straighter.

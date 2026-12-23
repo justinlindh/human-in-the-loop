@@ -33,7 +33,8 @@ export const launchToastCarded = (names, text) => names.some((n) => String(text)
 // Modal layer for decisions and launch results. While a modal is open,
 // toasts dock in its strip so a refused choice's reason shows right under the choices.
 // elsewhere(decision): true when another screen draws that decision, so this one only holds its place and keys.
-export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = () => null, elsewhere = () => false }) {
+// decisionKey(e): that screen's own use of a key, true when it took it.
+export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = () => null, elsewhere = () => false, decisionKey = () => false }) {
   const queue = []; // launch results waiting for the screen
   const scened = new Set(); // waiting products whose launch scene has ended
   // The renderer announces a launch scene's start and end: { active, productId }. It ends once, played out or not.
@@ -410,11 +411,14 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       return true;
     }
     if (launch) {
+      // Enter or Space on a focused button presses that button, not the card's way out.
+      if ((e.key === 'Enter' || e.code === 'Space') && backdrop.contains(e.target?.closest?.('button'))) return true;
       if (e.key === 'Enter' || e.code === 'Space' || e.key === 'Escape' || e.key === '1') { e.preventDefault(); closeLaunch(); }
       else e.preventDefault();
       return true;
     }
     if (!shown) return false;
+    if (decisionKey(e)) { e.preventDefault(); return true; }
     const n = Number(e.key);
     if (n >= 1 && n <= shown.choices.length) { e.preventDefault(); choose(n - 1); return true; }
     if (e.code === 'Space' || e.key === 'Escape' || /^[a-z]$/i.test(e.key)) { e.preventDefault(); return true; }

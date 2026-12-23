@@ -93,13 +93,13 @@ function measured(state, product) {
     // is measured by the wear it brings on a freshly patched product, so it stays listed after a patch.
     add('bugs', 'Bugs in the copies sold', `Health ${Math.round(p.health)}`, p.boxed.installed > 0 ? 'patch' : null, sick);
     const worn = better({ uptime: uptimeAt(state, Math.max(0, p.baseHealth - upkeepDrain * B.causes.wearWeeks)) });
-    add('upkeep', 'Upkeep is thin', `Upkeep covered ${Math.round(100 * (1 - maintenanceShortfall))}%`, upkeepFix, better({ uptime: uptimeAt(state, p.baseHealth) }) - worn);
+    add('upkeep', 'Maintenance is thin', `Maintenance covered ${Math.round(100 * (1 - maintenanceShortfall))}%`, upkeepFix, better({ uptime: uptimeAt(state, p.baseHealth) }) - worn);
   } else {
     // Lost health is shared between what is draining it now: missing upkeep and a migration past its date.
     const overdue = p.migrationDueWeek !== null && p.migrationDueWeek !== undefined && state.week > p.migrationDueWeek ? state.week - p.migrationDueWeek : 0;
     const drain = upkeepDrain + (overdue ? B.missedMigrationHealth : 0);
     const upkeepPart = drain > 0 ? upkeepDrain / drain : 1;
-    add('upkeep', 'Upkeep', `Uptime ${Math.round(100 * p.uptime)}%`, upkeepFix, sick * upkeepPart);
+    add('upkeep', 'Maintenance', `Uptime ${Math.round(100 * p.uptime)}%`, upkeepFix, sick * upkeepPart);
     add('migration', 'Missed migration', `${weeks(overdue)} overdue`, underWay(state, p, 'migration') ? null : 'migrate', sick * (1 - upkeepPart));
   }
 
