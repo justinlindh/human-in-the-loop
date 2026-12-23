@@ -1625,6 +1625,26 @@ const CHECKS = {
       try { await tap(page.locator(ui ? '.nx-small .nx-reply button:not([disabled])' : '.chat.max .yp-opt:not([disabled])').first()); } catch { fails.push(`${tag}: no reply to tap`); continue; }
       await wait(page, 500);
       if (!(await page.evaluate((id) => !!window.__HITL.state.chatPrompts.find((p) => p.id === id)?.resolved, asked))) fails.push(`${tag}: the reply did not answer the question`);
+      // Yak opened only for that answer closes by itself. The new interface's own box never opens it, so there
+      // the chat button is the way in.
+      if (ui) {
+        await page.evaluate(async () => {
+          const { openEventPrompt } = await import('/src/sim/prompts.js');
+          const { EVENTS } = await import('/src/data/events.js');
+          const H = window.__HITL, s = H.state, out = [];
+          const ctx = { state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: (e) => out.push(e) };
+          openEventPrompt(ctx, EVENTS.four_day_week, null, { size: 'small' });
+          H.emit([...out, { type: 'askPresented', kind: 'prompt', promptId: s.chatPrompts.at(-1).id }]);
+        });
+        await wait(page, 1500);
+        try {
+          await tap(page.locator('.nx-yakkey:visible').first());
+          await wait(page, 800);
+          await tap(page.locator('.chat.max .yp-opt:not([disabled])').first());
+        } catch { fails.push('next: the chat button does not lead to an answer'); continue; }
+      }
+      await wait(page, 3500);
+      if (await page.locator('.chat.max').count()) fails.push(`${tag}: Yak stayed open after the one answer it was opened for`);
       await closeChat(page);
       if (ui) continue;
       // With the answered question closed again, Yak is as the player had it, and a second question still shows
