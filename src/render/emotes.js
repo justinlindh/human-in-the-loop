@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // The marks over the heads of people, pets and the robot: pictures of small moulded shapes on a cream
 // bubble (the mark_* functions of blender/icons/topics.py), one texture and one material each, shared.
-export const EMOTES = ['sweat', 'sparkle', 'storm', 'lightbulb', 'heart', 'zzz', 'exclamation', 'music', 'typing', 'tired', 'music_like', 'music_dislike'];
+export const EMOTES = ['sweat', 'sparkle', 'storm', 'lightbulb', 'heart', 'zzz', 'exclamation', 'music', 'typing', 'tired', 'music_like', 'music_dislike', 'study'];
 
 const textures = new Map();
 const materials = new Map();

@@ -410,7 +410,7 @@ registerAction('cancelProject', (ctx, { projectId }) => {
   for (const p of crew) p.assignment = { type: 'idle', targetId: null };
   squadsAfterProject(ctx, j, crew, null, { cancelled: true });
   endFirstTest(state, j);
-  for (const k of Object.keys(state.flags)) if (k.startsWith('returnTo_') && state.flags[k] === j.id) delete state.flags[k];
+  for (const k of Object.keys(state.flags)) if (k.startsWith('returnTo_') && state.flags[k].targetId === j.id) delete state.flags[k];
   state.campaigns = state.campaigns.filter((c) => c.projectId !== j.id);
   state.projects = state.projects.filter((x) => x.id !== j.id);
   if (voice) emitChat(ctx, { person: voice, text: pick(ctx.rng, CANCEL_LINES).replaceAll('{project}', j.name) });

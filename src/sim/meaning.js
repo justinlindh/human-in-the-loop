@@ -2,7 +2,7 @@ import { B } from './balance.js';
 import { clamp } from './util.js';
 import { chance, pick } from './rng.js';
 import { registerSystem } from './registry.js';
-import { staffMods, mentorOf, removeStaff } from './staff.js';
+import { staffMods, mentorOf, onSickLeave, removeStaff } from './staff.js';
 import { automationExposure, oversightRequired, oversightProvided } from './automation.js';
 import { liveProducts } from './projects.js';
 import { CHATTER } from '../data/chatter.js';
@@ -53,7 +53,10 @@ export function meaningSystem(ctx) {
   state.ops.oversightProvided = oversightProvided(state);
 
   // Deltas use this week's staff before anyone moods or leaves.
-  const deltas = state.staff.map((p) => (p.mood === 'away' ? B.meaningRecovery.sabbatical : weeklyMeaning(state, p)));
+  const deltas = state.staff.map((p) => (onSickLeave(state, p) ? 0 : p.mood === 'away' ? B.meaningRecovery.sabbatical : weeklyMeaning(state, p)));
+  // Weeks in a row each person has been burnt out from low Energy; a week away or recovered starts it again.
+  const worn = state.flags.wornOutWeeks ?? {};
+  state.flags.wornOutWeeks = {};
   state.staff.forEach((p, i) => {
     p.meaning = clamp(p.meaning + deltas[i], 0, 100);
     if (p.mood === 'away') return;
@@ -62,6 +65,7 @@ export function meaningSystem(ctx) {
     const exhausted = (p.strain ?? 0) >= B.strainBurnout || (prev === 'burnout' && (p.strain ?? 0) >= B.strainRecoveredBelow);
     p.mood = p.meaning < B.burnoutBelow || exhausted ? 'burnout' : p.meaning < B.coastingBelow ? 'coasting' : 'ok';
     p.burnoutWeeks = p.mood === 'burnout' ? p.burnoutWeeks + 1 : 0;
+    if (exhausted) state.flags.wornOutWeeks[p.id] = (worn[p.id] ?? 0) + 1;
     if (p.mood === 'burnout' && prev !== 'burnout') {
       // Someone exhausted never recovers at work, so the news says what helps.
       ctx.emit({ type: 'toast', text: exhausted ? `${p.name} is burnt out and needs time off to recover.` : `${p.name} is running on empty.`,

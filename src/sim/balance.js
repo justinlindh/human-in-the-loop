@@ -160,8 +160,9 @@ export const B = {
   // Advisors (#808): runway tiers in weeks, debt tiers, the share of team knowledge one person holds, weeks
   // before an unused policy is worth a word (and for how long), how long a new era is, and how rarely an urgent line is pushed unprompted.
   // NEEDS YOU warnings: runway at runwayWeeks or fewer, a live product under `health` health that holds at
-  // least `revenueShare` of the company's revenue.
-  needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1 },
+  // least `revenueShare` of the company's revenue, and agents nobody checks whose chance of going wrong
+  // (rogueRisk over every function) is oversightRisk a week or more.
+  needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1, oversightRisk: 0.002 },
   // Why a product is failing (#2248): a cause is named when it costs minShare or more of the product's steady
   // revenue, `shown` at most, and moves up only when moveUp times the one above it; `helpers` people at most. A
   // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product
@@ -248,6 +249,8 @@ export const B = {
   strainRecoverWorking: 1.5, strainRecoverRest: 5, strainRecoverAway: 20, noCrunchStrainMult: 0.5, noCrunchOutput: -0.03,
   crunchOutput: 0.15, crunchStrain: 1.5, crunchMeaningDrain: 0.3,
   strainWarn: 60, strainBurnout: 85, strainRecoveredBelow: 55, strainOutputFrom: 30, strainOutputPenalty: 0.3, timeOffWeeks: 2,
+  // Someone burnt out from low Energy for `after` weeks in a row is signed off sick for `weeks`.
+  sickLeave: { after: 4, weeks: 3 },
   vacationWeeks: 2, vacationFirstAfter: 20, vacationMaxShare: 0.15, vacationPostponeWeeks: 4, vacationMaxPostpones: 2,
   vacationPostponeStrain: 6,
   incentiveEveryWeeks: 8, musicNightDancers: [3, 5], waffleLaunches: 20, waffleLevel: 20, waffleCooldownWeeks: 156, incentiveWinnerMeaning: 6, incentiveEnvy: 1, incentiveOutput: 0.06, incentiveFatigue: 0.01,

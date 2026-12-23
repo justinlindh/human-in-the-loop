@@ -239,21 +239,35 @@ export function endMentorshipsOf(state, person) {
   }
 }
 
+// What the interface calls time away after burning out from low Energy. It gives Energy back and no Meaning.
+export const SICK_LEAVE = 'Signed off sick';
+export const onSickLeave = (state, p) => p.mood === 'away' && state.flags[`awayFor_${p.id}`] === SICK_LEAVE;
+
 // Sends someone away for some weeks. In the middle of a workshop the leave is booked instead, in flags.leaveBooked,
 // and startBookedLeave begins it the week after the workshop lands. Returns whether they left now.
-// label: what the interface calls it (none for a sabbatical); backToProject: they return to the project they're on.
-export function goAway(state, p, { weeks, label = null, backToProject = false }) {
+// label: what the interface calls it (none for a sabbatical); backToJob: they return to the job they have now, which
+// waits in flags.returnTo_<id>, rather than to their role's usual one.
+export function goAway(state, p, { weeks, label = null, backToJob = true }) {
   if (p.training) {
-    (state.flags.leaveBooked ??= {})[p.id] = { weeks, label, backToProject };
+    (state.flags.leaveBooked ??= {})[p.id] = { weeks, label, backToJob };
     return false;
   }
-  if (backToProject && p.assignment.type === 'project') state.flags[`returnTo_${p.id}`] = p.assignment.targetId;
+  if (backToJob) state.flags[`returnTo_${p.id}`] = { ...p.assignment };
+  else delete state.flags[`returnTo_${p.id}`];
   p.mood = 'away';
   p.assignment = { type: 'sabbatical', targetId: null };
   p.sabbaticalWeeksLeft = weeks;
   if (label) state.flags[`awayFor_${p.id}`] = label;
   endMentorshipsOf(state, p);
   return true;
+}
+
+// The job someone who is away comes back to: the one they had, or their usual one when that is gone or they are on
+// a sabbatical. Null for someone who is here.
+export function jobAfterLeave(state, p) {
+  if (p.mood !== 'away') return null;
+  const had = state.flags[`returnTo_${p.id}`];
+  return had && !jobProblem(state, p, had) ? { ...had } : defaultAssignment(p);
 }
 
 // Begins the leave of everyone whose workshop has landed. onLeave(person, leave) runs for each.
@@ -339,6 +353,11 @@ registerAction('fire', (ctx, { staffId }) => {
 export function validateAssignment(state, p, a) {
   if (!a || !ASSIGNMENT_TYPES.includes(a.type)) return 'Unknown assignment';
   if (p.mood === 'away') return 'They are on sabbatical';
+  return jobProblem(state, p, a);
+}
+
+// Why this person can't do this job, whether or not they are here now, or null.
+function jobProblem(state, p, a) {
   switch (a.type) {
     case 'project':
       if (!state.projects.some((j) => j.id === a.targetId)) return 'No such project';
@@ -363,7 +382,7 @@ export function validateAssignment(state, p, a) {
 
 // Applies an assignment after validation; shared by the action and by events.
 export function applyAssignment(state, p, a) {
-  if (a.type === 'sabbatical') { goAway(state, p, { weeks: B.sabbaticalWeeks }); return; }
+  if (a.type === 'sabbatical') { goAway(state, p, { weeks: B.sabbaticalWeeks, backToJob: false }); return; }
   const needsTarget = a.type === 'project' || a.type === 'mentor';
   p.assignment = { type: a.type, targetId: needsTarget ? a.targetId : null };
 }
@@ -442,14 +461,14 @@ export function staffUpkeep(ctx) {
     if (p.mood === 'away' && p.sabbaticalWeeksLeft > 0) {
       p.sabbaticalWeeksLeft--;
       if (p.sabbaticalWeeksLeft === 0) {
+        p.assignment = jobAfterLeave(state, p);
         p.mood = 'ok';
-        const back = state.flags[`returnTo_${p.id}`];
         delete state.flags[`returnTo_${p.id}`];
-        p.assignment = back && state.projects.some((j) => j.id === back) ? { type: 'project', targetId: back } : defaultAssignment(p);
         const from = state.flags[`awayFor_${p.id}`];
         delete state.flags[`awayFor_${p.id}`];
-        ctx.emit({ type: 'toast', text: from ? `${p.name} is back from the ${from.toLowerCase()}, full of ideas.` : `${p.name} is back, rested and dangerous.`, tone: 'good', topic: 'back', subjectId: p.id,
-          short: from ? 'Back! Full of ideas' : 'Back, rested and dangerous' });
+        const [text, short] = from === SICK_LEAVE ? ['is back from sick leave, and feels like a person again.', 'Back, and a person again']
+          : from ? [`is back from the ${from.toLowerCase()}, full of ideas.`, 'Back! Full of ideas'] : ['is back, rested and dangerous.', 'Back, rested and dangerous'];
+        ctx.emit({ type: 'toast', text: `${p.name} ${text}`, tone: 'good', topic: 'back', subjectId: p.id, short });
         if (p.training) landTraining(ctx, p);
       }
     }

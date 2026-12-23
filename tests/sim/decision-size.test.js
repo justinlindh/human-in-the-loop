@@ -198,14 +198,17 @@ describe('a small decision', () => {
   });
 
   it('plays whole games with bots answering them', () => {
-    const answered = new Set();
+    // A game rolls few small decisions by itself, so each one is handed one at week 100.
+    const answered = new Set(), games = [];
     for (const bot of ['sensible', 'follower', 'recklessHumans']) for (const seed of [3, 4]) {
+      games.push(`${bot} ${seed}`);
       const r = runBot(bot, seed, 400, { onWeek: (s) => {
+        if (s.week === 100) present(s, SMALL);
         expect(s.pendingDecision?.size).not.toBe('small');
-        for (const p of s.chatPrompts) if (p.size === 'small' && p.resolved && p.resolved.choice !== null) answered.add(`${bot} ${seed} ${p.id}`);
+        for (const p of s.chatPrompts) if (p.size === 'small' && p.resolved && p.resolved.choice !== null) answered.add(`${bot} ${seed}`);
       } });
       assertFinite(r.state);
     }
-    expect(answered.size).toBeGreaterThan(0);
+    expect([...answered]).toEqual(games);
   });
 });
