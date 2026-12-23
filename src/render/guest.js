@@ -15,7 +15,6 @@ const SIT_S = 0.4;             // from behind the chair onto it
 const FADE_S = 0.4;            // at the door
 
 const lerpAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-export const pathLength = (path) => path.reduce((n, q, i) => (i ? n + Math.hypot(q.x - path[i - 1].x, q.z - path[i - 1].z) : 0), 0);
 // How close a way comes to c.
 export const pathGap = (path, c) => Math.min(...path.map((q, i) => {
   const p = path[i - 1] ?? q, dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz || 1;

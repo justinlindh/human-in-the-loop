@@ -16,7 +16,7 @@ import { createY2kMoment } from './y2k.js';
 import { createLeaderScreen, SCREEN_W, SCREEN_H } from './leader-screen.js';
 import { createUserTest } from './user-test.js';
 import { coveredBy, createStuckScreen, STUCK_TOP } from './user-test-screen.js';
-import { createGuest, goRound, pathGap, pathLength } from './guest.js';
+import { createGuest, goRound, pathGap } from './guest.js';
 
 // Staff moments around staged props (#284): brief reactions by idle people to what a decision put
 // in the office. Render only; they borrow the perk visit mechanism (r.temp), so walking goes through
@@ -1294,7 +1294,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   // In from the door, round the spots where the founders hide.
   function walkIn(v, spots) {
     const way = spots.reduce(goPast, v.way);
-    v.guest.walk(way, Math.min(GUEST.fastest, Math.max(GUEST.walk, pathLength(way) / GUEST.inS)));
+    v.guest.walk(way, Math.min(GUEST.fastest, Math.max(GUEST.walk, pathLength(way[0], way) / GUEST.inS)));
   }
   // The large screen stands on the monitor; where the camera sees the stranger's head over that, on
   // their head, so it never covers their face.
