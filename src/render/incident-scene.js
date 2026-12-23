@@ -1,7 +1,7 @@
 // How long an incident plays and what comes after what, in real seconds at every speed. Who does what,
 // and where, is sync.js's part (updateResponders).
 //
-// createIncidentScene({ free, hold, release, on }) -> { land, resume, tick, cut, reset, active, kind, phase, t, outage, lights }
+// createIncidentScene({ free, hold, release, on }) -> { land, resume, tick, cut, reset, active, kind, phase, t, outage, lights, watch }
 //   free()        nothing else is being filmed.
 //   hold(run)     the game clock stops for the scene: returns a key that release(key) takes.
 //   on(beat, run) 'alarm' as it starts, 'groan' when the first fix fails, 'stuck' when nobody can fix it,
@@ -37,10 +37,11 @@ export function createIncidentScene({ free = () => true, hold = () => null, rele
   const workS = () => (run.kind === 'full' && run.severity >= SCENE.worstSeverity ? SCENE.worst : SCENE.work[run.kind]);
   function letGo() { if (key != null) { const k = key; key = null; release(k); } }
   function enter(phase) { run.phase = phase; run.t = 0; }
-  const outageKind = () => (played - lastFull >= SCENE.again && run.waited < SCENE.queue ? 'full' : 'short');
+  const outageKind = () => (played - lastFull >= SCENE.again && (run?.waited ?? 0) < SCENE.queue ? 'full' : 'short');
+  const kindOf = ({ outage, caught }) => (outage ? outageKind() : caught ? 'caught' : 'through');
   function film() { lastFull = played; held = 0; key = hold(run); }
   function start() {
-    run.kind = run.outage ? outageKind() : run.caught ? 'caught' : 'through';
+    run.kind = kindOf(run);
     enter('run');
     if (run.kind === 'full') film();
     on('alarm', run);
@@ -116,7 +117,15 @@ export function createIncidentScene({ free = () => true, hold = () => null, rele
   return {
     land, resume, tick, lights,
     // The hold is gone with the spotlight the player skipped.
-    cut() { key = null; if (run && (run.phase === 'run' || run.phase === 'work')) worked(); },
+    cut() { key = null; if (run) run.cut = true; if (run && (run.phase === 'run' || run.phase === 'work')) worked(); },
+    kindOf,
+    // The kind there is still to watch, from landing (the kind it will be, while it waits its turn) until
+    // the time to watch is up or the player skips it; else null.
+    get watch() {
+      if (!run || run.cut) return null;
+      if (run.phase === 'queued') return kindOf(run);
+      return ['run', 'work', 'stuck'].includes(run.phase) ? run.kind : null;
+    },
     // moved: the same game in another office, so what played lately still counts.
     reset({ moved = false } = {}) { letGo(); run = null; now = null; if (!moved) { played = 0; lastFull = -Infinity; } },
     // Whether the first fix is being tried, or has just failed.

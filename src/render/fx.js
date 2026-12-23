@@ -153,7 +153,8 @@ export function createFx({ scene, overlayEl, loose = null }) {
   const RED = new THREE.Color(P.alarm_red), GREEN = new THREE.Color(P.screen_green), CLEAR_S = 1.8;
   const alertAt = new THREE.Vector3();
   let alertK = 0, alertWant = 0, alertT = 0, clearT = CLEAR_S;
-  function setAlert(k, at = null) { alertWant = k; if (at) alertAt.set(at.x, 0, at.z); }
+  let placed = false;      // people have a place to run to: the alarm's light goes round it too
+  function setAlert(k, at = null) { alertWant = k; placed = !!at; if (at) alertAt.set(at.x, 0, at.z); }
   function allClear(at) { alertWant = alertK = 0; alarmDur = 0; clearT = 0; alertAt.set(at.x, 0, at.z); }
 
   let alarmLevel = 0;
@@ -181,9 +182,9 @@ export function createFx({ scene, overlayEl, loose = null }) {
     }
     alarmT += dt;
     const env = Math.min(1, alarmT / 0.2) * Math.min(1, (alarmDur - alarmT) / 0.5);
-    const a = alarmT * 4.5;
-    spot.position.set(alarmCenter.x, 6.5, alarmCenter.z);
-    spot.target.position.set(alarmCenter.x + Math.cos(a) * alarmR, 0, alarmCenter.z + Math.sin(a) * alarmR);
+    const a = alarmT * 4.5, c = placed ? alertAt : alarmCenter, r = placed ? 1.5 : alarmR;
+    spot.position.set(c.x, 6.5, c.z);
+    spot.target.position.set(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r);
     spot.intensity = 60 * env;
     alarmLevel = env * (0.55 + 0.45 * Math.max(0, Math.sin(alarmT * 9)));
     showVignette(Math.max(washK, (0.3 + 0.25 * Math.sin(alarmT * 9)) * env));

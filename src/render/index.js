@@ -514,8 +514,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // game clock while there is one, and always while a swoop films it (holds: true); endSpotlight()
     // cuts it short (the Skip control).
     spotlight() { return swoops.spotlight(staff?.spotlights?.current() ?? null); },
-    // True while people work on an outage with the clock running (incident-scene.js): no question opens
-    // over it, and none that waits runs out.
+    // True while questions wait for an incident to be shown (incident-scene.js): one that took nothing
+    // down, or an outage with the clock waiting, from the handleEvents() that brings it until the time to
+    // watch is up or the player skips it, a wait for something else being filmed included. Never for an
+    // outage with the clock running.
     askHold() { return staff?.askHold() ?? false; },
     // Checks: the spotlight registry itself, to start a scene without staging its moment.
     get spotlights() { return staff?.spotlights ?? null; },

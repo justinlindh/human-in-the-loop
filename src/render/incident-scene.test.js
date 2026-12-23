@@ -189,6 +189,50 @@ describe('what cuts it short', () => {
   });
 });
 
+describe('what a question about the incident waits for', () => {
+  it('is there from the moment it lands until the time to watch is up, shaking heads included', () => {
+    const g = stage();
+    g.arrived = true;
+    expect(g.scene.watch).toBeNull();
+    g.land({ outage: true, hopeless: true });
+    expect(g.scene.watch).toBe('full');
+    g.run(13);
+    expect(g.scene.phase).toBe('stuck');
+    expect(g.scene.watch).toBe('full');
+    g.run(2);
+    expect(g.scene.phase).toBe('hold');
+    expect(g.scene.watch).toBeNull();
+  });
+
+  it('waits with a scene that waits for its turn, and says which kind it will be', () => {
+    const g = stage();
+    g.busy = true;
+    g.land({ outage: true });
+    expect(g.scene.watch).toBe('full');
+    g.outage = null;
+    g.run(1);
+    g.land({});
+    expect(g.scene.watch).toBe('through');
+  });
+
+  it('is gone with the relief after one that got through, and at once when the player skips', () => {
+    const g = stage();
+    g.arrived = true;
+    g.land({});
+    g.run(7.5);
+    expect(g.scene.watch).toBe('through');
+    g.run(1);
+    expect(g.scene.watch).toBeNull();
+    const h = stage();
+    h.arrived = true;
+    h.land({ outage: true, hopeless: true });
+    h.run(3);
+    h.scene.cut();
+    expect(h.scene.phase).toBe('stuck');
+    expect(h.scene.watch).toBeNull();
+  });
+});
+
 it('shows a false hope half way: dark, a flicker of green, then red again', () => {
   const g = stage();
   g.arrived = true;

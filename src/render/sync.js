@@ -1704,6 +1704,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       // The NOC's agents read it as routine: while its screen shows the false all-clear, the
       // people on call stay calm. Then the red lands and the response starts.
       misreadUntil = playTime + MISREAD_GREEN;
+      misreadOutage = !!state?.outage;
       const onCall = state?.outage?.responderIds?.map((id) => recs.get(id)).filter(Boolean) ?? [];
       for (const r of onCall.length ? onCall : nearestFew(4)) react(r, 'misread');
       later.push({ at: misreadUntil, fn: land });
@@ -1850,7 +1851,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   // misreadUntil: the end of a misread alarm's false all-clear, when the panic starts.
-  let misreadUntil = -Infinity;
+  let misreadUntil = -Infinity, misreadOutage = false;
   function wear(r, want) {
     if (r.faceSet === want && playTime - r.faceAt < FACE_REFRESH_S) return;
     r.char.express(want, { hold: FACE_REFRESH_S * 2 });
@@ -3187,7 +3188,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       }
       return spotlights.cut();
     },
-    askHold: () => incidents.kind === 'short' && ['run', 'work', 'stuck'].includes(incidents.phase),
+    // While the monitoring desk still reads an incident as routine, its scene has yet to start.
+    askHold: () => ['full', 'through'].includes(incidents.watch ?? (!incidents.phase && playTime < misreadUntil ? incidents.kindOf({ outage: misreadOutage }) : null)),
     // The player's own view at once, whatever moment the camera is on.
     giveViewBack() { momentCam.giveBack(); },
     officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, spotlights, launches, setCharacterShadows,
