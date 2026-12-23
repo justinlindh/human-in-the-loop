@@ -1107,6 +1107,19 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
 - A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because someone who burnt out on low Meaning can still have full Energy.
 
+### How a product's customers change
+
+```js
+customerChange(state, productId) -> { joins, leaves, net }   // pure export from src/sim/index.js; works while paused
+// whole customers in the week ahead, going by today's assignments; copies in use for a boxed product
+// joins, leaves: 0 or more. net = joins - leaves, below 0 while the product loses customers
+// all 0 for a product that is gone or was never there
+```
+
+- It is a forecast: an event, an outage that starts or a launch during the week changes the real number, so UI words it as what is happening now ("losing 340 a week") and not as a promise.
+- It changes as soon as someone is assigned, like `productCauses`, so a player sees what sending a person does before the clock runs.
+- Nothing here draws game randomness.
+
 ### Hiring for a cause nobody can help with
 
 ```js
