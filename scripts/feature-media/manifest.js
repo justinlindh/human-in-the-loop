@@ -27,10 +27,12 @@ const OPEN = (props) => [...[0, 0.5, 1, 1.5].map((at) => ({ at, js: CLEAR_CARDS 
 const TURN = (n) => `for (let i = 0; i < ${n}; i++) window.__hitlRender.rotateView(1);`;
 // Which view an office shot opens on: desks face one way, so a turned view shows faces.
 const FACES = { floor: 1, hq: 1 };
+// The floating words over the office (speech, gains, banners), for a shot of the place itself.
+const NO_LABELS = `(() => { const st = document.createElement('style'); st.textContent = '.hitl-lbl, .hitl-leads { display: none !important; }'; document.head.append(st); })()`;
 // Everything in the office and nothing over it, from a real game played until `until`.
 const OFFICE = (weeks, until, time = 'day', turns = 0) => ({
   query: `seed=1&speed=1&time=${time}`, warmup: 6,
-  setup: `(async () => { await ${PLAY({ weeks, until, after: IN_OFFICE })}; ${STAGE_ONLY}; ${TURN(turns)} })()`,
+  setup: `(async () => { await ${PLAY({ weeks, until, after: IN_OFFICE })}; ${STAGE_ONLY}; ${NO_LABELS}; ${TURN(turns)} })()`,
 });
 
 // The growth timelapse (eras section): one company, seed 5, grown by the balanced bot and then, from
@@ -428,7 +430,7 @@ export const ITEMS = [
     // The Y2K still is a close-up on the wall clock and chart; the Web 2.0 office is cropped to its staff (the
     // camera's zoom stops short of that in an office this big).
     ['y2k', 'era-y2k', 'dotcom', 13.5, 2.1, { x: 0.46, y: 0.03, w: 0.46, h: 0.46 }],
-    ['people', 'era-y2k', 'dotcom', 13.5, 4.2],
+    ['people', 'era-y2k', 'dotcom', 5, 3.1],
     ['web2', 'era-web2', 'web2', 5, 1.5, { x: 0.40, y: 0.24, w: 0.52, h: 0.52 }],
   ].map(([name, pin, era, at, zoom, crop]) => ({
     id: `site-still-era-${name}`, title: `Landing page: ${name} era office`, query: 'seed=7&speed=1&eras', still: true, warmup: 0.5, seconds: at + 1.5,
@@ -528,9 +530,10 @@ export const ITEMS = [
   },
   {
     // "Rise above it" hangs the sign; the live week raises the jab.
-    id: 'site-rival-sign', title: 'Landing page: days since they copied us', query: 'seed=1&speed=1', warmup: 0.5, still: true, record: '3840x2160',
-    setup: `(async () => { await ${PRE_DECISION('rival_jab', 600, 'c.office.stage >= 1')}; ${CLEAN}; })()`,
-    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN('rival_jab', 0, 1, 14), ...DISMISS_AT([12, 13], { escape: false }), ...FOLLOW(['sign_rival_copied'], 3.2, 0, 20)],
+    id: 'site-rival-sign', title: 'Landing page: days since they copied us', query: 'seed=1&speed=1', moment: 'rival_jab --stage floor', pre: true, warmup: 6.5, still: true, record: '3840x2160',
+    setup: `(async () => { ${CLEAN}; ${NO_LABELS}; })()`,
+    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN('rival_jab', 0, 1, 14), ...DISMISS_AT([12, 13], { escape: false }), ...FOLLOW(BOX('sign_rival_copied'), 3.2, 0, 20),
+      { at: 13.5, js: `(() => { const H = window.__HITL, p = window.__hitlRender.props.current().find((x) => x.prop === 'sign_rival_copied'); if (!p) console.error('capture: no sign; props ' + window.__hitlRender.props.current().map((x) => x.prop).join(',') + ' pending ' + H.state.pendingDecision?.eventId + ' stage ' + H.state.office.stage + ' week ' + H.state.week); })()` }],
     screenshots: [14],
     out: [STILL('rival-sign', 14, { x: 0.2917, y: 0.2315, w: 0.4167, h: 0.4167 })],
   },
@@ -555,9 +558,9 @@ export const ITEMS = [
     // "Watch in silence": the founders flinch together behind the visitor.
     id: 'site-visitor', title: 'Landing page loop: the first user test, the founders hiding', query: 'seed=1&speed=1', moment: 'first_user_test', pre: true, seconds: 16, warmup: 6.5,
     setup: BARE,
-    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), ...FOLLOW(['visitor_chair'], 3, 0, 16), { at: 5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([5.5, 6], { escape: false }), ...CAMLOG(16)],
+    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), ...FOLLOW(['visitor_chair'], 2.3, 0, 16), { at: 5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([5.5, 6], { escape: false }), ...CAMLOG(16)],
     screenshots: [7],
-    out: [LOOP('visitor', 5, 6, { x: 0.1354, y: 0.0926, w: 2 / 3, h: 2 / 3 }), STILL('visitor', 7, { x: 0.1354, y: 0.0926, w: 2 / 3, h: 2 / 3 })],
+    out: [LOOP('visitor', 5, 6, { x: 0.2292, y: 0.2037, w: 2 / 3, h: 2 / 3 }), STILL('visitor', 7, { x: 0.2292, y: 0.2037, w: 2 / 3, h: 2 / 3 })],
   },
 
   // The growth timelapse, one clip per stage (cut, labelled and joined by scripts/reels/growth.sh). Each
