@@ -295,8 +295,12 @@ function choicesOf(state, source) {
   return (state.chatPrompts ?? []).some((p) => p.id === source?.id) ? promptChoices(state, source) : mailChoices(state, source);
 }
 
+// Hiring a watched candidate who has left the list since can't happen, so there is nothing to work out.
+const gone = (state, [fx, subjectId]) => fx?.aiInterview === 'hire' && !state.candidates.some((c) => c.id === subjectId);
+
 export function choiceEffects(state, source) {
   return choicesOf(state, source).map(({ choice, on, source: from, vars }) => {
+    if (on.some((pair) => gone(state, pair))) return [];
     const cur = { s: fork(state) };
     const parts = on.flatMap(([fx, subjectId]) => partsOf(cur, fx, subjectId, from, vars));
     if (choice?.grant) {

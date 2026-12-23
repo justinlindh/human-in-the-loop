@@ -29,8 +29,8 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
   expect(s.founding.packs).toEqual(['cubicle_classics', 'incubator_season']);
   original.founding.packs ??= ['cubicle_classics', 'incubator_season'];
   expect(s.chatLog).toEqual(original.chatLog);
-  // An old save's prompts load unshown (shownWeek null), as the contract asks.
-  for (const p of original.chatPrompts) p.shownWeek ??= null;
+  // An old save's prompts load unshown (shownWeek null) and with no size, as the contract asks.
+  for (const p of original.chatPrompts) { p.shownWeek ??= null; p.size ??= null; }
   expect(s.chatPrompts).toEqual(original.chatPrompts);
   // Nobody in an old save has a recorded training, so everyone can go now.
   for (const p of [...original.staff, ...original.candidates]) p.trainedWeek ??= null;
