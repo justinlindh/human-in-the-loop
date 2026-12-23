@@ -336,7 +336,9 @@ tool_step golden-resolve bash "$SELF/golden-resolve.test.sh"
 tool_step baseline-media-test bash "$SELF/baseline-media.test.sh"
 tool_step merge-union-check bash "$SELF/merge-union-check.test.sh"
 tool_step claude-hooks bash "$SELF/hooks/claude/test.sh"
-gh_step main-guard tools bash "$SELF/main-guard.test.sh"
+# Minutes long, so the full run takes it only when the guard or its test changed.
+if [ "${CI_FULL:-}" = 1 ]; then tool_step main-guard bash "$SELF/main-guard.test.sh"
+else gh_step main-guard tools bash "$SELF/main-guard.test.sh"; fi
 tool_step gl node "$SELF/lib/gl.test.mjs"
 tool_step boot node "$SELF/lib/boot.test.mjs"
 tool_step ci-capacity bash "$SELF/ci-capacity.test.sh"
