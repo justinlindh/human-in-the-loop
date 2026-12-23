@@ -72,6 +72,11 @@ export function setClass(el, cls) {
   if (el.className !== cls) el.className = cls;
 }
 
+// Writing `hidden` restyles the element even when the value is the same.
+export function setHidden(el, on) {
+  if (el.hidden !== !!on) el.hidden = !!on;
+}
+
 export function toggleClass(el, cls, on) {
   if (el.classList.contains(cls) !== !!on) el.classList.toggle(cls, !!on);
 }

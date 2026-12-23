@@ -227,6 +227,8 @@ export function createToasts(root, { canShow = () => true } = {}) {
     if (on) {
       for (const t of [...live]) { waiting.push({ text: t.text, tone: t.tone, opts: { action: t.action, glyph: t.glyph, person: t.person, stillTrue: t.stillTrue }, at: t.at }); waiting[waiting.length - 1].opts.tag = t.tag; remove(t); }
       waiting = waiting.slice(-MAX_WAITING);
+      // A toast taken off the screen is not a repeat when it comes back.
+      lastText = '';
       return;
     }
     const now = pnow();
