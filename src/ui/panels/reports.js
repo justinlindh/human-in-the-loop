@@ -194,7 +194,7 @@ export function reportsPanel(ctx, arg) {
           const feel = freshness(cur);
           novW.set(cur.novelty * 10, step); setText(novV, feel.words);
           newer.style.display = feel.old ? '' : 'none';
-          if (copiedNote) { copiedNote.style.display = feel.old ? '' : 'none'; copiedTag.style.display = feel.old ? 'none' : ''; }
+          if (copiedNote) { copiedNote.style.display = feel.old ? '' : 'none'; copiedTag.style.display = feel.old ? 'none' : ''; if (feel.old) newer.style.display = 'none'; }
           hypeW.set(cur.hype, step); setText(hypeV, Math.round(cur.hype));
           const down = st.outage?.productId === cur.id;
           const bt = brokenTime(st, cur);
