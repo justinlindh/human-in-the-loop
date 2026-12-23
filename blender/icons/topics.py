@@ -1,0 +1,505 @@
+"""The things pictured for product categories, research, training and product sizes. They exist only as
+pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
+current scene, Z up, facing -Y. Helpers start with an underscore.
+
+Shapes are few and fat, with wide round edges, so they read at 24 px. items.mjs notes a fingerprint of
+each function with the helpers and the palette colours it names, to tell when its picture is out of date."""
+import math
+
+import bmesh
+import bpy
+from common import box, cyl, lathe, mat, soften, torus, uvsphere
+
+# Camera yaw and pitch for things with a face to the front; the rest use render_items.VIEW.
+FACE = (28, 18)
+VIEWS = {'cat.notes': FACE, 'cat.email': FACE, 'cat.pm': FACE, 'cat.crm': FACE, 'cat.devtools': FACE, 'cat.accounting': FACE,
+         'cat.video': FACE, 'cat.security': FACE, 'cat.recruiting': (22, 14), 'cat.support': (30, 14), 'cat.design': (20, 16),
+         'cat.analytics': (26, 20), 'cat.legal': (34, 28), 'cat.hr': (24, 14), 'research.ci_cd': (24, 16),
+         'research.red_team_suite': (30, 14), 'research.design_system': (24, 18), 'research.observability': (20, 14),
+         'research.squish': (30, 18), 'research.onboarding_kit': (30, 34), 'train.conference': (30, 14), 'train.course': (32, 26)}
+FRONT = (math.pi / 2, 0, 0)
+
+
+def _slab(name, pts, depth, y, material, bevel=0.04, segments=4):
+    """An outline [(x, z), ...] given thickness along Y, centred on y."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    a, b = [[bm.verts.new((x, y + s * depth / 2, z)) for x, z in pts] for s in (-1, 1)]
+    bm.faces.new(a)
+    bm.faces.new(b[::-1])
+    for i in range(len(pts)):
+        j = (i + 1) % len(pts)
+        bm.faces.new((a[j], a[i], b[i], b[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    me.materials.append(mat(material))
+    return soften(o, bevel, segments)
+
+
+def _tube(name, pts, r, material):
+    """A round bar along a line of points, with round ends."""
+    curve = bpy.data.curves.new(name, 'CURVE')
+    curve.dimensions = '3D'
+    curve.bevel_depth = r
+    curve.bevel_resolution = 5
+    line = curve.splines.new('POLY')
+    line.points.add(len(pts) - 1)
+    for p, at in zip(line.points, pts):
+        p.co = (*at, 1)
+    o = bpy.data.objects.new(name, curve)
+    bpy.context.collection.objects.link(o)
+    curve.materials.append(mat(material))
+    for i, at in enumerate((pts[0], pts[-1])):
+        uvsphere(f'{name}end{i}', r, at, material, seg=16, rings=10)
+    return o
+
+
+def _arc(cx, cz, r, a0, a1, y=0.0, n=28):
+    """Points of an arc facing the front, angles in degrees, anticlockwise from +X."""
+    return [(cx + r * math.cos(t), y, cz + r * math.sin(t)) for t in (math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1))]
+
+
+def _round(w, h, r, cx=0.0, cz=0.0, n=6):
+    """The outline of a rectangle with round corners."""
+    out = []
+    for sx, sz, a in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+        out += [(cx + sx * (w / 2 - r) + r * math.cos(math.radians(a + 90 * i / n)),
+                 cz + sz * (h / 2 - r) + r * math.sin(math.radians(a + 90 * i / n))) for i in range(n + 1)]
+    return out
+
+
+def _bar(name, w, x, z, y, material, h=0.075):
+    """A raised line of writing."""
+    box(name, (w, 0.05, h), (x, y, z), material, bevel=0.02, segments=3)
+
+
+def _tick(name, x, z, y, s, material, r=0.035):
+    _tube(name, [(x - 0.5 * s, y, z), (x - 0.12 * s, y, z - 0.38 * s), (x + 0.55 * s, y, z + 0.42 * s)], r, material)
+
+
+def _person(p, x, y, shirt, skin, hair, bun=False):
+    """A peg figure like the people of the kit's menu picture."""
+    lathe(f'{p}body', [(0.001, 0), (0.27, 0), (0.31, 0.04), (0.31, 0.12), (0.27, 0.38), (0.19, 0.54), (0.1, 0.6), (0.001, 0.61)], (x, y, 0), shirt, steps=40)
+    uvsphere(f'{p}head', 0.25, (x, y, 0.8), skin, seg=32, rings=20)
+    uvsphere(f'{p}hair', 0.27, (x, y + 0.045, 0.855), hair, seg=32, rings=20, scale=(1, 0.98, 0.9))
+    if bun:
+        uvsphere(f'{p}bun', 0.12, (x, y + 0.06, 1.13), hair, seg=24, rings=14)
+    for sx in (-1, 1):
+        uvsphere(f'{p}eye{sx}', 0.034, (x + sx * 0.085, y - 0.236, 0.79), 'eye', seg=14, rings=10, scale=(1, 0.6, 1.25))
+
+
+def _heart(name, x, z, s, y, material):
+    pts = []
+    for i in range(48):
+        t = 2 * math.pi * i / 48
+        pts.append((x + s * 16 * math.sin(t) ** 3 / 17, z + s * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 17))
+    _slab(name, pts, 0.16, y, material, bevel=0.05)
+
+
+# Product categories
+
+def cat_notes():
+    _slab('back', _round(0.96, 1.16, 0.1, 0, 0.6), 0.2, 0.0, 'role_marketer', bevel=0.05)
+    _slab('page', _round(0.82, 0.92, 0.06, 0, 0.53), 0.06, -0.1, 'paper_sheet', bevel=0.02)
+    for i in range(4):
+        torus(f'ring{i}', 0.085, 0.03, (-0.3 + i * 0.2, -0.06, 1.16), 'metal_dark', rot=(0, math.pi / 2, 0), major_seg=24, minor_seg=10)
+    for i, w in enumerate((0.58, 0.58, 0.34)):
+        _bar(f'line{i}', w, -0.29 + w / 2, 0.8 - i * 0.2, -0.13, 'role_engineer')
+    lean = (0, math.radians(-32), 0)
+    cyl('pencil', 0.085, 0.72, (0.4, -0.3, 0.52), 'role_designer', verts=6, bevel=0.012, rot=lean)
+    s, c = math.sin(math.radians(-32)), math.cos(math.radians(-32))
+    cyl('wood', 0.085, 0.16, (0.4 - s * 0.44, -0.3, 0.52 - c * 0.44), 'wood_light', verts=6, r2=0.03, bevel=0, rot=(0, math.radians(148), 0))
+    uvsphere('lead', 0.036, (0.4 - s * 0.52, -0.3, 0.52 - c * 0.52), 'ink')
+    cyl('rubber', 0.088, 0.12, (0.4 + s * 0.4, -0.3, 0.52 + c * 0.4), 'paper', verts=16, bevel=0.03, rot=lean)
+
+
+def cat_email():
+    _slab('letter', _round(1.3, 0.92, 0.1, 0, 0.46), 0.24, 0.0, 'role_engineer', bevel=0.06)
+    _slab('flap', [(-0.6, 0.9), (-0.06, 0.38), (0.06, 0.38), (0.6, 0.9)], 0.1, -0.13, 'paper', bevel=0.035)
+    _heart('seal', 0, 0.45, 0.17, -0.2, 'led_red')
+
+
+def cat_pm():
+    _slab('board', _round(0.98, 1.2, 0.1, 0, 0.6), 0.16, 0.0, 'wood_honey', bevel=0.05)
+    _slab('sheet', _round(0.8, 0.96, 0.05, 0, 0.54), 0.05, -0.09, 'paper', bevel=0.02)
+    _slab('clip', _round(0.46, 0.2, 0.07, 0, 1.14), 0.16, -0.07, 'metal_dark', bevel=0.04)
+    for i, c in enumerate(('role_support', 'role_support', 'role_marketer')):
+        z = 0.84 - i * 0.27
+        if i < 2:
+            _tick(f'tick{i}', -0.22, z, -0.15, 0.2, c, r=0.04)
+        else:
+            _slab(f'todo{i}', _round(0.18, 0.18, 0.04, -0.22, z), 0.06, -0.13, c, bevel=0.02)
+        _bar(f'row{i}', 0.36, 0.13, z, -0.13, 'plastic_grey')
+
+
+def cat_support():
+    _tube('band', _arc(0, 0.62, 0.46, -8, 188), 0.075, 'plastic_charcoal')
+    for sx in (-1, 1):
+        cyl(f'cup{sx}', 0.25, 0.2, (sx * 0.47, 0, 0.45), 'role_support', verts=40, bevel=0.07, segments=5, rot=(0, math.pi / 2, 0))
+        cyl(f'pad{sx}', 0.2, 0.12, (sx * 0.34, 0, 0.45), 'plastic_charcoal', verts=40, bevel=0.04, segments=4, rot=(0, math.pi / 2, 0))
+    _tube('boom', [(-0.5, -0.05 - 0.36 * t, 0.36 - 0.34 * math.sin(t * math.pi / 2)) if t < 0.5 else
+                   (-0.5 + 0.5 * (t - 0.5) * 2, -0.23 - 0.24 * (t - 0.5) * 2, 0.36 - 0.34 * math.sin(t * math.pi / 2)) for t in (i / 20 for i in range(21))],
+          0.04, 'plastic_charcoal')
+    uvsphere('mic', 0.12, (0.03, -0.47, 0.03), 'role_marketer', seg=28, rings=18, scale=(1.25, 1, 1))
+
+
+def cat_crm():
+    _slab('behind', _round(1.16, 0.8, 0.1, 0.12, 0.56), 0.12, 0.16, 'role_support', bevel=0.045)
+    _slab('card', _round(1.22, 0.86, 0.1, 0, 0.43), 0.14, 0.0, 'paper', bevel=0.05)
+    _slab('stripe', _round(1.22, 0.2, 0.08, 0, 0.77), 0.17, 0.0, 'role_sales', bevel=0.05)
+    uvsphere('head', 0.13, (-0.32, -0.08, 0.47), 'skin_2', seg=28, rings=18, scale=(1, 0.6, 1))
+    uvsphere('hair', 0.137, (-0.32, -0.068, 0.5), 'wood_walnut', seg=28, rings=18, scale=(1, 0.6, 0.9))
+    uvsphere('chest', 0.19, (-0.32, -0.07, 0.2), 'role_engineer', seg=28, rings=18, scale=(1, 0.45, 0.72))
+    for i, w in enumerate((0.44, 0.44, 0.28)):
+        _bar(f'line{i}', w, 0.02 + w / 2, 0.53 - i * 0.15, -0.08, 'plastic_grey')
+
+
+def _wedge(name, cx, cz, r, a0, a1, material, depth=0.3):
+    _slab(name, [(cx, cz)] + [(x, z) for x, _, z in _arc(cx, cz, r, a0, a1)], depth, 0, material, bevel=0.045)
+
+
+def cat_analytics():
+    _wedge('big', 0, 0.6, 0.6, 92, 268, 'role_engineer')
+    _wedge('mid', 0.02, 0.58, 0.6, 270, 358, 'role_support')
+    _wedge('out', 0.1, 0.7, 0.6, 2, 88, 'role_marketer', depth=0.36)
+
+
+def cat_design():
+    blob = [(0.68 * math.cos(t) * (1 + 0.07 * math.cos(2 * t + 0.6)), 0.55 + 0.52 * math.sin(t) * (1 + 0.06 * math.sin(3 * t)))
+            for t in (2 * math.pi * i / 56 for i in range(56))]
+    _slab('palette', blob, 0.13, 0.0, 'wood_light', bevel=0.05)
+    cyl('hole', 0.105, 0.05, (0.34, -0.055, 0.36), 'wood_walnut', verts=32, bevel=0.015, rot=FRONT)
+    for i, c in enumerate(('role_support', 'role_engineer', 'role_sales', 'role_designer', 'role_marketer')):
+        a = math.radians(232 - i * 46)
+        uvsphere(f'dab{i}', 0.125, (math.cos(a) * 0.45, -0.07, 0.56 + math.sin(a) * 0.32), c, seg=28, rings=16, scale=(1, 0.5, 1))
+    lean = math.radians(38)
+    s, c = math.sin(lean), math.cos(lean)
+    at = lambda d: (0.2 + s * d, -0.24, 0.5 + c * d)
+    cyl('handle', 0.05, 0.66, at(0.36), 'plastic_charcoal', verts=20, bevel=0.02, rot=(0, lean, 0))
+    cyl('ferrule', 0.062, 0.14, at(0.0), 'metal_soft', verts=20, bevel=0.015, rot=(0, lean, 0))
+    uvsphere('bristle', 0.085, at(-0.15), 'led_red', seg=24, rings=16, scale=(0.9, 0.9, 1.55)).rotation_euler = (0, lean, 0)
+
+
+def cat_devtools():
+    _slab('window', _round(1.3, 1.0, 0.1, 0, 0.5), 0.2, 0.0, 'plastic_charcoal', bevel=0.05)
+    _slab('bar', _round(1.3, 0.22, 0.09, 0, 0.89), 0.23, 0.0, 'metal_soft', bevel=0.05)
+    for i, c in enumerate(('led_red', 'led_amber', 'role_support')):
+        uvsphere(f'dot{i}', 0.05, (-0.5 + i * 0.15, -0.12, 0.89), c, seg=20, rings=12, scale=(1, 0.5, 1))
+    _tube('prompt', [(-0.4, -0.12, 0.6), (-0.16, -0.12, 0.4), (-0.4, -0.12, 0.2)], 0.055, 'screen_green')
+    _tube('cursor', [(0.04, -0.12, 0.2), (0.36, -0.12, 0.2)], 0.055, 'screen_green')
+
+
+def cat_hr():
+    _person('a', -0.36, 0.0, 'role_engineer', 'skin_1', 'wood_walnut', bun=True)
+    _person('b', 0.36, 0.0, 'role_support', 'skin_4', 'ink')
+    _heart('heart', 0.0, 0.3, 0.24, -0.36, 'role_designer')
+
+
+def cat_recruiting():
+    _person('a', 0, 0.1, 'role_marketer', 'skin_2', 'wood_walnut')
+    cyl('lens', 0.36, 0.03, (0.02, -0.36, 0.76), 'glass_clear',verts=48, bevel=0, rot=FRONT)
+    torus('rim', 0.38, 0.065, (0.02, -0.36, 0.76), 'plastic_charcoal', rot=FRONT, major_seg=56, minor_seg=16)
+    _tube('neck', [(0.3, -0.36, 0.48), (0.38, -0.36, 0.4)], 0.05, 'metal_soft')
+    _tube('handle', [(0.4, -0.36, 0.38), (0.66, -0.36, 0.12)], 0.085, 'led_red')
+
+
+def cat_accounting():
+    _slab('shell', _round(1.0, 1.3, 0.16, 0, 0.58), 0.22, 0.05, 'fabric_navy', bevel=0.06)
+    _slab('body', _round(0.84, 1.14, 0.1, 0, 0.58), 0.12, -0.05, 'paper', bevel=0.03)
+    _slab('screen', _round(0.66, 0.26, 0.05, 0, 0.92), 0.06, -0.115, 'role_support', bevel=0.02)
+    for r in range(3):
+        for c in range(3):
+            color = 'role_marketer' if c == 2 and r < 2 else 'role_engineer' if c == 2 else 'plastic_grey'
+            _slab(f'key{r}{c}', _round(0.18, 0.16, 0.05, -0.24 + c * 0.24, 0.64 - r * 0.21), 0.1, -0.13, color, bevel=0.03)
+
+
+def cat_video():
+    _slab('slate', _round(1.24, 0.78, 0.08, 0, 0.39), 0.2, 0.0, 'plastic_charcoal', bevel=0.045)
+    _slab('play', [(-0.14, 0.18), (0.2, 0.39), (-0.14, 0.6)], 0.09, -0.11, 'role_marketer', bevel=0.03)
+
+    def stick(p, x, z, lean):
+        s, c = math.sin(math.radians(lean)), math.cos(math.radians(lean))
+        put = lambda u, v: (x + u * c - v * s, z + u * s + v * c)
+        _slab(f'{p}bar', [put(u, v) for u, v in ((0, 0), (1.24, 0), (1.24, 0.2), (0, 0.2))], 0.2, 0, 'plastic_charcoal', bevel=0.03)
+        for i in range(4):
+            u = 0.08 + i * 0.3
+            _slab(f'{p}stripe{i}', [put(*q) for q in ((u, 0.005), (u + 0.15, 0.005), (u + 0.22, 0.195), (u + 0.07, 0.195))], 0.225, 0, 'paper', bevel=0.012, segments=2)
+    stick('low', -0.62, 0.8, 0)
+    stick('top', -0.62, 1.03, 16)
+
+
+def cat_legal():
+    cyl('block', 0.42, 0.16, (-0.12, -0.1, 0.08), 'wood_walnut', verts=48, bevel=0.05, segments=4)
+    cyl('ring', 0.33, 0.05, (-0.12, -0.1, 0.17), 'wood_dark', verts=48, bevel=0.02)
+    lean = math.radians(62)
+    s, c = math.sin(lean), math.cos(lean)
+    # The head lies across the handle, both in the plane that faces the viewer.
+    at = lambda along, up: (-0.12 + along * s - up * c, -0.1, 0.62 + along * c + up * s)
+    head = (0, lean - math.pi / 2, 0)
+    cyl('head', 0.235, 0.52, at(0, 0), 'wood_dark', verts=40, bevel=0.04, segments=4, rot=head)
+    for sx in (-1, 1):
+        cyl(f'face{sx}', 0.275, 0.13, at(0, sx * 0.28), 'wood_dark', verts=40, bevel=0.045, segments=4, rot=head)
+        cyl(f'band{sx}', 0.25, 0.06, at(0, sx * 0.17), 'gold', verts=40, bevel=0.015, rot=head)
+    _tube('handle', [at(0.2, 0), at(0.98, 0)], 0.075, 'wood_honey')
+    uvsphere('knob', 0.11, at(1.0, 0), 'gold', seg=28, rings=18)
+
+
+def cat_security():
+    def shield(k):
+        half = [(0, 1.16), (0.24, 1.07), (0.5, 1.03), (0.5, 0.62), (0.44, 0.38), (0.28, 0.15), (0, -0.04)]
+        both = half + [(-x, z) for x, z in half[-2:0:-1]]
+        return [(x * k, 0.58 + (z - 0.58) * k) for x, z in both]
+    _slab('rim', shield(1.12), 0.2, 0.0, 'gold', bevel=0.06)
+    _slab('face', shield(0.9), 0.16, -0.07, 'role_engineer', bevel=0.05)
+    _tube('shackle', _arc(0, 0.68, 0.14, 0, 180, y=-0.18), 0.045, 'metal_soft')
+    _slab('lock', _round(0.44, 0.36, 0.08, 0, 0.51), 0.14, -0.2, 'paper', bevel=0.045)
+    cyl('hole', 0.055, 0.03, (0, -0.275, 0.55), 'ink', verts=24, bevel=0.008, rot=FRONT)
+    box('slot', (0.05, 0.03, 0.13), (0, -0.275, 0.48), 'ink', bevel=0.01)
+
+
+# Research
+
+def research_eval_harness():
+    # Solid all through: see-through glass loses its edge on a pale card.
+    lathe('liquid', [(0.001, 0.0), (0.45, 0.0), (0.53, 0.06), (0.53, 0.15), (0.335, 0.55), (0.001, 0.55)], (0, 0, 0), 'role_support', steps=56)
+    lathe('glass', [(0.001, 0.55), (0.335, 0.55), (0.19, 0.84), (0.17, 0.92), (0.17, 1.1), (0.001, 1.1)], (0, 0, 0), 'water', steps=56)
+    torus('lip', 0.18, 0.055, (0, 0, 1.1), 'screen_blue', major_seg=40, minor_seg=12)
+    cyl('cork', 0.15, 0.2, (0, 0, 1.17), 'wood_dark', verts=32, bevel=0.04, r2=0.17)
+    for i, (x, y, z, r) in enumerate(((0.12, -0.36, 0.33, 0.085), (0.36, -0.29, 0.2, 0.06), (0.25, -0.2, 0.48, 0.055))):
+        uvsphere(f'bubble{i}', r, (x, y, z), 'paper', seg=20, rings=12)
+
+
+def research_agent_sandbox():
+    for x, y, w, d in ((0, -0.4, 1.0, 0.13), (0, 0.4, 1.0, 0.13), (-0.435, 0, 0.13, 0.8), (0.435, 0, 0.13, 0.8)):
+        box(f'side{x}{y}', (w, d, 0.24), (x, y, 0.12), 'wood_dark', bevel=0.045, segments=4)
+    box('sand', (0.82, 0.76, 0.16), (0, 0, 0.1), 'rug_mustard', bevel=0.02)
+    lathe('mound', [(0.001, 0.16), (0.4, 0.16), (0.3, 0.24), (0.001, 0.3)], (0.04, 0.02, 0.02), 'screen_amber', steps=40)
+    lathe('body', [(0.001, 0.2), (0.24, 0.2), (0.29, 0.34), (0.22, 0.5), (0.001, 0.52)], (0.04, 0.05, 0), 'paper', steps=40)
+    box('head', (0.62, 0.46, 0.46), (0.04, 0.05, 0.76), 'paper', bevel=0.13, segments=6)
+    box('face', (0.48, 0.06, 0.29), (0.04, -0.175, 0.76), 'plastic_charcoal', bevel=0.028, segments=4)
+    for sx in (-1, 1):
+        box(f'eye{sx}', (0.08, 0.03, 0.14), (0.04 + sx * 0.11, -0.21, 0.77), 'screen_cyan', bevel=0.012, segments=3)
+        cyl(f'ear{sx}', 0.1, 0.07, (0.04 + sx * 0.335, 0.05, 0.76), 'role_support', verts=28, bevel=0.025, rot=(0, math.pi / 2, 0))
+    _tube('mast', [(0.04, 0.05, 1.0), (0.04, 0.05, 1.13)], 0.025, 'plastic_charcoal')
+    uvsphere('tip', 0.065, (0.04, 0.05, 1.18), 'role_support', seg=20, rings=12)
+
+
+def research_observability():
+    for a in (270, 30, 150):
+        t = math.radians(a)
+        _tube(f'leg{a}', [(0.04 * math.cos(t), 0.04 * math.sin(t), 0.62), (0.36 * math.cos(t), 0.36 * math.sin(t), 0.05)], 0.055, 'wood_dark')
+    uvsphere('mount', 0.14, (0, 0, 0.64), 'plastic_charcoal', seg=28, rings=18)
+    up = math.radians(28)
+    turn = (0, math.pi / 2 - up, 0)
+    at = lambda d: (d * math.cos(up), 0, 0.84 + d * math.sin(up))
+    cyl('eyepiece', 0.12, 0.2, at(-0.62), 'plastic_charcoal', verts=36, bevel=0.035, segments=4, rot=turn)
+    cyl('rear', 0.165, 0.46, at(-0.34), 'role_sales', verts=40, bevel=0.035, segments=4, rot=turn)
+    cyl('front', 0.225, 0.6, at(0.16), 'role_sales', verts=40, bevel=0.035, segments=4, rot=turn)
+    for d, r in ((-0.13, 0.25), (0.48, 0.285)):
+        cyl(f'band{d}', r, 0.13, at(d), 'gold', verts=40, bevel=0.035, segments=4, rot=turn)
+    cyl('lens', 0.215, 0.03, at(0.548), 'screen_blue', verts=40, bevel=0.01, rot=turn)
+
+
+def _turning(name, a0, a1, material):
+    """Part of a ring with an arrowhead at its end, clockwise."""
+    r, w, z = 0.56, 0.1, 0.62
+    out = [(x, q) for x, _, q in _arc(0, z, r + w, a0, a1)] + [(x, q) for x, _, q in _arc(0, z, r - w, a1, a0)]
+    _slab(name, out, 0.2, 0, material, bevel=0.05)
+    t = math.radians(a1)
+    along, away = (math.sin(t), -math.cos(t)), (math.cos(t), math.sin(t))
+    put = lambda u, v: (away[0] * (r + u) + along[0] * v, z + away[1] * (r + u) + along[1] * v)
+    _slab(f'{name}head', [put(-0.25, -0.02), put(0.25, -0.02), put(0, 0.34)], 0.22, 0, material, bevel=0.045)
+
+
+def research_ci_cd():
+    _turning('over', 168, 34, 'role_engineer')
+    _turning('under', -12, -146, 'role_support')
+    teeth, pts = 8, []
+    for i in range(teeth):
+        for off, r in ((-0.3, 0.2), (-0.2, 0.29), (0.2, 0.29), (0.3, 0.2)):
+            t = 2 * math.pi * (i + off) / teeth
+            pts.append((r * math.cos(t), 0.62 + r * math.sin(t)))
+    _slab('gear', pts, 0.22, 0, 'role_marketer', bevel=0.03)
+    cyl('hub', 0.085, 0.06, (0, -0.1, 0.62), 'plastic_charcoal', verts=28, bevel=0.015, rot=FRONT)
+
+
+def _knob(cx, cz, r, a, out):
+    """The round head of a puzzle piece's tab, as outline points. a is the way it points from the edge, in
+    degrees; out is 1 for a tab and -1 for the socket that takes one."""
+    span = 140 if out == 1 else -140
+    return [(cx + r * math.cos(math.radians(a - span + 2 * span * i / 16)), cz + r * math.sin(math.radians(a - span + 2 * span * i / 16))) for i in range(17)]
+
+
+def research_design_system():
+    r, s = 0.125, 0.33
+    # Left piece: a tab on its right side and one on top.
+    left = [(-s, -s), (s, -s)] + _knob(s + 0.09, 0, r, 0, 1) + [(s, s)] + _knob(0, s + 0.09, r, 90, 1) + [(-s, s)]
+    _slab('left', [(x - 0.36, z + 0.42) for x, z in left], 0.24, 0, 'role_sales', bevel=0.035)
+    # Right piece: a socket where that tab goes, slid a little apart, and a tab on top.
+    k = r + 0.012
+    right = [(-s, -s), (s, -s), (s, s)] + _knob(0, s + 0.09, r, 90, 1) + [(-s, s)] + _knob(-s + 0.09, 0, k, 0, -1)
+    _slab('right', [(x + 0.42, z + 0.42) for x, z in right], 0.24, 0, 'role_marketer', bevel=0.03)
+
+
+def research_docs_culture():
+    z = 0.0
+    for i, (c, w, turn) in enumerate((('fabric_teal', 1.12, -5), ('role_marketer', 0.98, 7), ('role_engineer', 1.06, -3))):
+        a = (0, 0, math.radians(turn))
+        for dz in (0.035, 0.225):
+            box(f'cover{i}{dz}', (w, 0.78, 0.07), (0, 0, z + dz), c, bevel=0.025, segments=4, rot=a)
+        s, k = math.sin(a[2]), math.cos(a[2])
+        spine = -w / 2 + 0.035
+        box(f'spine{i}', (0.07, 0.78, 0.26), (spine * k, spine * s, z + 0.13), c, bevel=0.03, segments=4, rot=a)
+        box(f'pages{i}', (w - 0.1, 0.7, 0.13), (0, 0, z + 0.13), 'paper', bevel=0.01, rot=a)
+        z += 0.265
+    box('mark', (0.13, 0.05, 0.3), (0.2, -0.38, 0.55), 'role_designer', bevel=0.015, segments=3)
+
+
+def research_onboarding_kit():
+    fold, w, d = 0.14, 0.4, 0.96
+    for i, c in enumerate(('role_support', 'paper', 'role_support')):
+        lean = math.atan2(fold, w) * (1 if i % 2 else -1)
+        box(f'fold{i}', (math.hypot(w, fold) + 0.012, d, 0.08), (-0.4 + i * w, 0, 0.12), c, bevel=0.025, segments=3, rot=(0, lean, 0))
+    height = lambda x: 0.165 + fold * (0.5 - abs(((x + 0.6) / w) % 2 - 1))
+    for i, (x, y) in enumerate(((-0.5, -0.34), (-0.3, -0.3), (-0.1, -0.24), (0.07, -0.12))):
+        uvsphere(f'step{i}', 0.065, (x, y, height(x)), 'role_marketer', seg=20, rings=12, scale=(1, 1, 0.6))
+    pin = [(0.001, 0.0), (0.03, 0.05), (0.15, 0.32), (0.25, 0.52), (0.28, 0.68), (0.25, 0.83), (0.14, 0.93), (0.001, 0.96)]
+    lathe('pin', pin, (0.12, 0.1, 0.12), 'led_red', steps=48)
+    uvsphere('dot', 0.12, (0.12 + 0.095, 0.1 - 0.165, 0.84), 'paper', seg=24, rings=16)
+
+
+def research_red_team_suite():
+    for sx in (-1, 1):
+        _tube(f'leg{sx}', [(sx * 0.2, 0.08, 0.5), (sx * 0.42, 0.12, 0.05)], 0.055, 'wood_dark')
+    for i, (r, c) in enumerate(((0.6, 'led_red'), (0.45, 'paper'), (0.3, 'led_red'), (0.14, 'paper'))):
+        cyl(f'ring{i}', r, 0.16 + i * 0.04, (0, 0, 0.72), c, verts=64, bevel=0.03, segments=4, rot=FRONT)
+    # The dart leans up and to the right, out of the middle.
+    d = (0.86, -0.42, 0.62)
+    n = math.sqrt(sum(v * v for v in d))
+    at = lambda t: (d[0] / n * t, -0.14 + d[1] / n * t, 0.72 + d[2] / n * t)
+    _tube('shaft', [at(0), at(0.5)], 0.04, 'plastic_charcoal')
+    _tube('grip', [at(0.18), at(0.4)], 0.07, 'role_engineer')
+    # Two pairs of feathers, across the dart: one level, one upright.
+    level = (0.44, 0.9, 0.0)
+    upright = (-0.49, 0.24, 0.84)
+    for i, side in enumerate((level, upright)):
+        for s in (-1, 1):
+            q = at(0.68)
+            _tube(f'feather{i}{s}', [at(0.5), tuple(q[k] + s * side[k] * 0.13 for k in range(3))], 0.055, 'role_marketer')
+
+
+def research_squish():
+    box('base', (1.0, 0.66, 0.16), (0, 0, 0.08), 'plastic_charcoal', bevel=0.05, segments=4)
+    for sx in (-1, 1):
+        cyl(f'post{sx}', 0.06, 0.94, (sx * 0.4, 0, 0.58), 'metal_soft', verts=28, bevel=0.02)
+    box('beam', (1.0, 0.36, 0.17), (0, 0, 1.06), 'plastic_charcoal', bevel=0.05, segments=4)
+    uvsphere('soft', 0.34, (0, 0, 0.34), 'role_designer', seg=48, rings=28, scale=(1.08, 1.08, 0.58))
+    box('plate', (0.7, 0.54, 0.12), (0, 0, 0.56), 'role_marketer', bevel=0.045, segments=4)
+    cyl('screw', 0.08, 0.76, (0, 0, 0.96), 'metal_soft', verts=28, bevel=0.02)
+    _tube('bar', [(-0.28, 0, 1.36), (0.28, 0, 1.36)], 0.055, 'led_red')
+    uvsphere('boss', 0.11, (0, 0, 1.36), 'metal_soft', seg=24, rings=16)
+
+
+# Training
+
+def train_workshop():
+    _tube('driver', [(-0.24, 0.06, 0.5), (-0.36, 0.06, 0.98)], 0.035, 'metal_soft')
+    _tube('grip', [(-0.38, 0.06, 1.0), (-0.44, 0.06, 1.24)], 0.085, 'role_marketer')
+    _tube('shaft', [(0.2, 0.06, 0.4), (0.33, 0.06, 1.0)], 0.055, 'wood_honey')
+    box('hammer', (0.46, 0.2, 0.2), (0.345, 0.06, 1.1), 'metal_dark', bevel=0.05, segments=4, rot=(0, math.radians(12), 0))
+    box('box', (1.16, 0.6, 0.42), (0, 0, 0.21), 'led_red', bevel=0.06, segments=4)
+    box('rim', (1.22, 0.66, 0.12), (0, 0, 0.44), 'led_red', bevel=0.045, segments=4)
+    box('latch', (0.24, 0.08, 0.2), (0, -0.33, 0.37), 'metal_soft', bevel=0.03, segments=3)
+    _tube('handle', [(x, -0.12, z) for x, _, z in _arc(0, 0.48, 0.2, 0, 180)], 0.05, 'plastic_charcoal')
+
+
+def train_conference():
+    # A hand microphone leaning to the right, so it fills the frame both ways.
+    lean = math.radians(42)
+    at = lambda d: (d * math.sin(lean), 0, d * math.cos(lean))
+    turn = (0, lean, 0)
+    cyl('grip', 0.15, 0.86, at(0.43), 'role_sales', verts=48, bevel=0.05, segments=4, r2=0.24, rot=turn)
+    cyl('collar', 0.31, 0.15, at(0.9), 'role_marketer', verts=48, bevel=0.05, segments=4, rot=turn)
+    uvsphere('head', 0.38, at(1.2), 'metal_soft', seg=48, rings=28)
+    for i, d in enumerate((-0.05, 0.1, 0.23)):
+        torus(f'mesh{i}', math.sqrt(0.38 ** 2 - d * d), 0.022, at(1.2 + d), 'plastic_grey', rot=turn, major_seg=56, minor_seg=8)
+    uvsphere('switch', 0.065, (at(0.5)[0], -0.19, at(0.5)[2]), 'paper', seg=20, rings=12, scale=(1, 0.6, 1))
+
+
+def train_course():
+    lathe('cap', [(0.001, 0.0), (0.4, 0.0), (0.43, 0.05), (0.42, 0.42), (0.001, 0.42)], (0, 0, 0), 'fabric_navy', steps=48)
+    box('board', (1.08, 1.08, 0.11), (0, 0, 0.46), 'role_engineer', bevel=0.04, segments=4)
+    cyl('button', 0.08, 0.06, (0, 0, 0.53), 'gold', verts=28, bevel=0.025)
+    _tube('cord', [(0, 0, 0.55), (0.3, -0.3, 0.55), (0.5, -0.5, 0.545), (0.565, -0.565, 0.48), (0.57, -0.57, 0.24)], 0.035, 'gold')
+    lathe('tassel', [(0.001, -0.02), (0.11, -0.02), (0.1, 0.06), (0.06, 0.24), (0.001, 0.27)], (0.57, -0.57, 0.0), 'gold', steps=28)
+
+
+# Product sizes
+
+def _icing(p, r, z, material='paper', drips=9):
+    """Icing over a round layer: a puffy top with drips down the side."""
+    lathe(f'{p}top', [(0.001, z - 0.02), (r + 0.03, z - 0.02), (r + 0.05, z + 0.02), (r + 0.02, z + 0.07), (r - 0.05, z + 0.09), (0.001, z + 0.09)], (0, 0, 0), material, steps=56)
+    for i in range(drips):
+        a = 2 * math.pi * (i + 0.35) / drips
+        x, y, low = math.cos(a) * r, math.sin(a) * r, 0.08 + 0.05 * (i % 3)
+        _tube(f'{p}drip{i}', [(x, y, z), (x, y, z - low)], 0.055, material)
+
+
+def size_small():
+    n, cup = 14, []
+    for i in range(n * 2):
+        cup.append((2 * math.pi * i / (n * 2), 0.025 if i % 2 else 0))
+    me = bpy.data.meshes.new('cup')
+    bm = bmesh.new()
+    low = [bm.verts.new(((0.29 + e) * math.cos(a), (0.29 + e) * math.sin(a), 0)) for a, e in cup]
+    top = [bm.verts.new(((0.42 + e) * math.cos(a), (0.42 + e) * math.sin(a), 0.46)) for a, e in cup]
+    for i in range(len(cup)):
+        j = (i + 1) % len(cup)
+        bm.faces.new((low[i], low[j], top[j], top[i]))
+    bm.faces.new(low[::-1])
+    bm.faces.new(top)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new('cup', me)
+    bpy.context.collection.objects.link(o)
+    me.materials.append(mat('role_designer'))
+    soften(o, 0.012, 2, angle=12)
+    for i, (r, z) in enumerate(((0.36, 0.53), (0.27, 0.71), (0.16, 0.87))):
+        torus(f'swirl{i}', r * 0.72, r * 0.46, (0, 0, z), 'paper', major_seg=48, minor_seg=18)
+        uvsphere(f'fill{i}', r * 0.8, (0, 0, z), 'paper', seg=28, rings=16, scale=(1, 1, 0.5))
+    uvsphere('cherry', 0.12, (0, 0, 1.03), 'led_red', seg=28, rings=18)
+    for i, c in enumerate(('role_engineer', 'role_marketer', 'role_support', 'role_sales', 'role_engineer')):
+        a = math.radians(-115 + i * 38)
+        z = 0.56 if i % 2 else 0.74
+        r = 0.42 if i % 2 else 0.31
+        uvsphere(f'bead{i}', 0.042, (math.cos(a) * r, math.sin(a) * r, z), c, seg=16, rings=10)
+
+
+def size_medium():
+    cyl('plate', 0.72, 0.07, (0, 0, 0.035), 'plastic_grey', verts=64, bevel=0.03, segments=4)
+    cyl('low', 0.56, 0.4, (0, 0, 0.27), 'role_designer', verts=64, bevel=0.04, segments=4)
+    _icing('low', 0.56, 0.45, drips=11)
+    cyl('high', 0.36, 0.34, (0, 0, 0.7), 'role_designer', verts=64, bevel=0.04, segments=4)
+    _icing('high', 0.36, 0.84, drips=8)
+    for i, (x, y, c) in enumerate(((-0.17, 0.02, 'role_engineer'), (0.02, -0.1, 'role_marketer'), (0.16, 0.08, 'role_support'))):
+        _tube(f'candle{i}', [(x, y, 0.92), (x, y, 1.14)], 0.045, c)
+        lathe(f'flame{i}', [(0.001, 0), (0.045, 0.04), (0.04, 0.09), (0.001, 0.17)], (x, y, 1.18), 'flame_mid', steps=20)
+
+
+def size_large():
+    cyl('ground', 0.78, 0.1, (0, 0, 0.05), 'leaf_light', verts=64, bevel=0.04, segments=4)
+    box('keep', (0.66, 0.6, 0.86), (0, 0.06, 0.52), 'paper', bevel=0.03, segments=3)
+    for i in range(3):
+        for sy in (-1, 1):
+            box(f'tooth{i}{sy}', (0.14, 0.12, 0.14), (-0.24 + i * 0.24, 0.06 + sy * 0.24, 1.0), 'paper', bevel=0.025, segments=3)
+    for sx in (-1, 1):
+        for sy, h in ((-1, 0.78), (1, 1.12)):
+            x, y = sx * 0.42, 0.06 + sy * 0.34
+            cyl(f'tower{sx}{sy}', 0.19, h, (x, y, 0.08 + h / 2), 'laminate', verts=40, bevel=0.025, segments=3)
+            lathe(f'roof{sx}{sy}', [(0.001, 0), (0.24, 0), (0.25, 0.03), (0.03, 0.4), (0.001, 0.42)], (x, y, 0.08 + h), 'role_sales', steps=40)
+    _slab('door', _round(0.28, 0.5, 0.13, 0, 0.3), 0.08, -0.27, 'wood_walnut', bevel=0.02)
+    _tube('mast', [(0.42, 0.4, 1.6), (0.42, 0.4, 1.86)], 0.025, 'plastic_charcoal')
+    _slab('flag', [(0.43, 1.68), (0.43, 1.88), (0.7, 1.78)], 0.05, 0.4, 'role_marketer', bevel=0.015)

@@ -23,13 +23,10 @@ import { productName, WEB2_NAMES } from '../../src/data/product-names.js';
 import { pressReviews } from '../../src/sim/projects.js';
 import { generateStaff } from '../../src/sim/staff.js';
 import { eventFitsEra, raiseDecision } from '../../src/sim/events.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { TALK, SAY_SOLO, RUNNING_JOKES } from '../../src/data/talk.js';
 import { PROMPTS } from '../../src/data/prompts.js';
 import { periodAllows } from '../../src/data/period-content.js';
-import { pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { makeCtx } from './helpers.js';
 
 // Seeded play through each early era is checked in period-content.full.test.js.
 const stringPools = (obj) => Object.values(obj).filter((a) => Array.isArray(a) && a.every((v) => typeof v === 'string'));

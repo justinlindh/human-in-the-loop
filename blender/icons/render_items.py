@@ -1,14 +1,17 @@
-"""Renders every .glb in a folder to a .png beside it, in the interface kit's style: matt moulded plastic,
-no outline, lit from the upper left, seen a little from above, on a clear background. Run by items.mjs.
+"""Renders every .glb in a folder to a .png beside it, and any pictures of topics.py named after it, in the
+interface kit's style: matt moulded plastic, no outline, lit from the upper left, seen a little from above,
+on a clear background. Run by items.mjs.
 
-blender -b --factory-startup -P blender/icons/render_items.py -- <folder>
+blender -b --factory-startup -P blender/icons/render_items.py -- <folder> [cat.notes,size.small]
 """
 import math
 import os
 import sys
 
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lib')]
 import bpy
 from mathutils import Vector
+import topics
 
 SIZE = 512
 SAMPLES = 96
@@ -87,10 +90,10 @@ def sun(energy, toward, soft, color):
     o.rotation_euler = toward.to_track_quat('Z', 'Y').to_euler()
 
 
-def camera(name):
+def camera(view):
     bpy.context.view_layer.update()
     pts = [o.matrix_world @ v.co for o in bpy.context.scene.objects if o.type == 'MESH' for v in o.data.vertices]
-    yaw, pitch = [math.radians(a) for a in VIEWS.get(name, VIEW)]
+    yaw, pitch = [math.radians(a) for a in view]
     d = Vector((math.cos(pitch) * math.sin(yaw), -math.cos(pitch) * math.cos(yaw), math.sin(pitch)))
     lens = bpy.data.cameras.new('camera')
     lens.type = 'ORTHO'
@@ -108,22 +111,34 @@ def camera(name):
     return turn
 
 
+def picture(path, view):
+    for m in bpy.data.materials:
+        finish(m)
+    # The lights hang from the camera, so every picture is lit from its own upper left.
+    turn = camera(view)
+    sun(2.6, turn @ Vector((-0.75, 1.0, 0.8)), 35, '#fff6e8')
+    sun(0.55, turn @ Vector((1, 0.1, 0.7)), 60, '#dfe6ff')
+    bpy.context.scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
 def main():
-    folder = sys.argv[sys.argv.index('--') + 1]
+    folder, *named = sys.argv[sys.argv.index('--') + 1:]
     for f in sorted(os.listdir(folder)):
         if not f.endswith('.glb'):
             continue
         name = f[:-4]
         setup()
         bpy.ops.import_scene.gltf(filepath=os.path.join(folder, f))
-        for m in bpy.data.materials:
-            finish(m)
-        # The lights hang from the camera, so every picture is lit from its own upper left.
-        turn = camera(name)
-        sun(2.6, turn @ Vector((-0.75, 1.0, 0.8)), 35, '#fff6e8')
-        sun(0.55, turn @ Vector((1, 0.1, 0.7)), 60, '#dfe6ff')
-        bpy.context.scene.render.filepath = os.path.join(folder, f'{name}.png')
-        bpy.ops.render.render(write_still=True)
+        picture(os.path.join(folder, f'{name}.png'), VIEWS.get(name, VIEW))
+    for name in named[0].split(',') if named else []:
+        setup()
+        getattr(topics, name.replace('.', '_', 1))()
+        # The camera frames mesh corners, so bars and round edges become plain meshes first.
+        bpy.ops.object.select_all(action='SELECT')
+        bpy.context.view_layer.objects.active = bpy.context.scene.objects[0]
+        bpy.ops.object.convert(target='MESH')
+        picture(os.path.join(folder, f'{name}.png'), topics.VIEWS.get(name, VIEW))
 
 
 main()

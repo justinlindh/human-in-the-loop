@@ -7,7 +7,7 @@ import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
 import { EVENT_MAIL, MAIL_TEMPLATES } from '../../src/data/mail.js';
 import { raiseDecision, fireEvent } from '../../src/sim/events.js';
-import { defaultChoiceOf, queueTemplateLetter } from '../../src/sim/asks.js';
+import { defaultChoiceOf, opensEarly, queueTemplateLetter } from '../../src/sim/asks.js';
 import { botAsks, runBot } from '../../src/sim/bots.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { game, addStaff, addDesks, addProduct, expectFail } from './helpers.js';
@@ -201,7 +201,8 @@ describe('issue #1646: the ask queue', () => {
       const d = defaultChoiceOf(ev);
       if (d === null || !ev.choices[d]) missing.push(ev.id);
     }
-    expect(missing).toEqual([]);
+    // The funding card opens outside the queue and stays until it is answered.
+    expect(missing).toEqual(['founding_funding']);
   });
 
   it('presents by priority, then age, and with expiry on a fourth waiting ask lets the least pressing, oldest one go', () => {
@@ -281,9 +282,9 @@ describe('issue #1646: the ask queue', () => {
     expect(tired.meaning).toBe(meaning);
   });
 
-  it('the era beats (the 1990 CD-ROM choice too), the mission and its tests are marked noExpire, and the postmortem is no emergency', () => {
+  it('the era beats (the 1990 CD-ROM choice too), the funding card, the mission and its tests, the moonshot pitch and its unveiling and the last bet are marked noExpire, and the postmortem is no emergency', () => {
     const marked = Object.keys(EVENTS).filter((id) => EVENTS[id].noExpire).sort();
-    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'mission_statement', 'mission_test_demo', 'mission_test_support', 'pre_cd_rom', 'vc_offer']);
+    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'founding_funding', 'last_bet', 'mission_statement', 'mission_test_demo', 'mission_test_support', 'moonshot_pitch', 'moonshot_result', 'pre_cd_rom', 'vc_offer']);
     B.pacing.askQueue = true;
     B.pacing.quietEvents = false;
     const s = company();
@@ -305,6 +306,31 @@ describe('issue #1646: the ask queue', () => {
     expect(ask.expiresWeek).toBeNull();
     expect(dispatch(s, { type: 'expireAsk', askId: ask.id })).toMatchObject({ ok: false, reason: 'This one needs an answer' });
     expect(s.asks).toContain(ask);
+  });
+
+  it.each(['moonshot_pitch', 'last_bet'])('%s waits for an answer however long it takes, and may open early', (id) => {
+    B.pacing.askQueue = true;
+    B.pacing.askExpiry = true;
+    const s = company();
+    raiseDecision(makeCtx(s), id, null, { queue: true });
+    const ask = s.asks.find((a) => a.ref?.eventId === id);
+    expect([ask.priority, ask.expiresWeek, opensEarly(ask)]).toEqual(['normal', null, true]);
+    s.week += 10 * B.attention.staleWeeks;
+    expectFail(expect, dispatch, s, { type: 'expireAsk', askId: ask.id }, 'This one needs an answer');
+    dispatch(s, { type: 'presentAsk' });
+    expect(s.pendingDecision.eventId).toBe(id);
+  });
+
+  it.each(['moonshot_pitch', 'last_bet'])('%s waiting in an old save stops running out', (id) => {
+    B.pacing.askQueue = true;
+    B.pacing.askExpiry = true;
+    const s = company();
+    raiseDecision(makeCtx(s), id, null, { queue: true });
+    s.asks[0].expiresWeek = s.week + 5;
+    const mem = new Map();
+    const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    saveGame(s, storage);
+    expect(loadGame(storage).state.asks.map((a) => [a.ref.eventId, a.expiresWeek])).toEqual([[id, null]]);
   });
 
   it('expireAsk refuses a noExpire ask, which still waits its turn by priority', () => {

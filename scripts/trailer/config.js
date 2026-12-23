@@ -35,11 +35,8 @@ export const CARDS = {
 // Page JS for a beat's `actions`: closes a "new things to place" card the way a player would.
 const LATER = (at) => ({ at, js: "[...document.querySelectorAll('button')].find((b) => b.getClientRects().length && b.textContent.trim() === 'Later')?.click()" });
 
-// Page JS for a beat's `actions`: shows Yak's recent history, which a fast-forwarded game never presented.
-const YAK_HISTORY = (at) => ({ at, js: 'window.__HITL.emit((window.__HITL.state.chatLog ?? []).slice(-15))' });
-
 // The camera target and zoom a beat's capture keeps: `target` is where the view already looks
-// (VIEW0), or a party's centre (PARTY). In-engine moves only; `punch` (a 2D zoom) is not used.
+// (VIEW0). In-engine moves only; `punch` (a 2D zoom) is not used.
 const VIEW0 = { js: '(window.__v0 ??= window.__hitlRender.view())' };
 const PEOPLE = { js: "(() => { let n = 0, x = 0, z = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined) { const v = o.parent.getWorldPosition(new o.parent.position.constructor()); x += v.x; z += v.z; n++; } }); return window.__people ??= (n ? { x: x / n, z: z / n } : null); })()" };
 // Speech bubbles and work labels hidden, for a shot about something else.
@@ -57,7 +54,6 @@ const FACEPALMER = { js: `(() => {
 })()` };
 // The first dancer of a music night.
 const DANCER = { js: "(() => { const R = window.__hitlRender, id = R.incentives?.dance?.dancers?.[0]; if (id == null) return null; let o = null; R.scene.traverse((x) => { if (!o && x.userData.staffId === id) o = x.parent; }); if (!o) return null; const v = o.getWorldPosition(new o.position.constructor()); return { x: v.x, z: v.z }; })()" };
-const PARTY = { js: '(() => { const R = window.__hitlRender; const c = R.incentives?.party?.center ?? R.incentivesFrame; return c ? { x: c.x, z: c.z } : null; })()' };
 // Hides the docked era card, so an era beat shows the office redressing itself.
 const NO_ERA_CARD = (at) => ({ at, js: "(() => { const st = document.createElement('style'); st.textContent = '#ui .announce-back.docked, #ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, .hitl-say, .hitl-leads { display: none !important; }'; document.head.append(st); })()" });
 

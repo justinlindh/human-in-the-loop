@@ -546,12 +546,6 @@ describe('attention clock', () => {
     }
   });
 
-  it('shrinks gaps with speed when real time is off, and holds them when it is on', () => {
-    const run = (realTime) => drive(createAttention({ watchWindow: 1e9 }), 600,
-      Array.from({ length: 20 }, (_, i) => ask(`a${i}`)), { speed: 4, realTime, expiry: false }).opened.length;
-    expect(run(true)).toBeLessThan(run(false));
-  });
-
   it('does not treat the player\'s own menus as beats', () => {
     // A menu pauses the clock (running false) without a beat: no quiet follows it.
     const att = createAttention();
@@ -1011,7 +1005,7 @@ describe('a question and an open panel', () => {
     const att = createAttention();
     secs(att, 10, { asks: normal, panel: true });
     expect(secs(att, 60, { asks: normal, running: false }).opened).toEqual([]);
-    expect(secs(att, 10, { asks: normal, speed: 4, realTime: false }).opened[0]).toEqual([5, 'a']);
+    expect(secs(att, 10, { asks: normal, speed: 4 }).opened[0]).toEqual([5, 'a']);
   });
 
   it('holds the timer through the breath, so a question cannot expire unseen', () => {

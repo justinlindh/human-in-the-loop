@@ -517,7 +517,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       const queued = !!B.pacing?.askQueue;
       const asks = queued ? (state.asks ?? []).filter((a) => a.expiresWeek == null || state.week < a.expiresWeek) : [];
       const out = clock.tick(frame, {
-        running, held, speed, asks, realTime: B.pacing?.askRealTime !== false, expiry: queued && !!B.pacing?.askExpiry,
+        running, held, speed, asks, expiry: queued && !!B.pacing?.askExpiry,
         openExpiry: !!B.pacing?.shownExpiry,
         drought: B.pacing?.droughtRule ? { pending: !!state.droughtPending, queued } : null,
         shown: [

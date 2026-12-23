@@ -1,19 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { createGame, dispatch, tick } from '../../src/sim/index.js';
+import { createGame } from '../../src/sim/index.js';
 import { weeklyCosts, weeklyRevenue, modelCostPerCustomer, automationWeeklyCost } from '../../src/sim/economy.js';
 import { eventsSystem } from '../../src/sim/events.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { emitChat } from '../../src/sim/chat.js';
 import { staffUpkeep } from '../../src/sim/staff.js';
 import { meaningSystem } from '../../src/sim/meaning.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { EVENTS } from '../../src/data/events.js';
 import { B } from '../../src/sim/balance.js';
 import { MODELS } from '../../src/data/models.js';
-import { game, addStaff, addProduct, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { game, addStaff, addProduct, dispatch, tick, makeCtx } from './helpers.js';
 
 describe('a new player gets a fair opening', () => {
   it('two founders on a small project launch by about week 14 with 8+ weeks of runway', () => {

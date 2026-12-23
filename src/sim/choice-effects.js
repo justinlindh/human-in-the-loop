@@ -7,7 +7,7 @@ import { FUNCTIONS } from './state.js';
 import { makeCtx } from './registry.js';
 import { weeklyCosts } from './economy.js';
 import { STATS } from './staff.js';
-import { equityKept } from './endgame.js';
+import { equityKept, fundingKept } from './endgame.js';
 import { applyEffects, checkCondition, freeMentor } from './effects.js';
 import { promptChoices } from './prompts.js';
 import { mailChoices } from './mail.js';
@@ -51,8 +51,10 @@ export const MEASURED = {
   modelBoost: null, workPolicy: ['The work policy changes', null], nocMode: ['Who watches the systems changes', null],
   mission: ['Your mission is set', null], adoptPet: ['A pet joins the office', true], win: ['The game ends', null],
   openOffer: ['An offer to buy the company opens', null], efficiencyCuts: null, dotcom: null, preinternet: null,
-  moonshot: null, lastBet: null, aiInterview: null, legacyPolish: null, resign: null,
+  moonshot: null, lastBet: null, aiInterview: null, legacyPolish: null, resign: null, funding: null,
 };
+// The share of the final score left after equity given away and the company's funding.
+const scoreKept = (state) => equityKept(state) * fundingKept(state);
 // Measured effects whose result is drawn at random or kept from the player (whether a candidate is an AI): only
 // the cash they cost and who joins is certain, and the rest shows as a gamble.
 const RANDOM = { moonshot: ['resolve'], lastBet: ['moonshot'], aiInterview: ['hire', 'reject'], priceHike: null, vendorOutage: null };
@@ -149,7 +151,7 @@ function measure(cur, fx, subjectId, source, vars, inWeeks) {
 
   for (const [key, label, read, , goodWhen] of METERS) if (read(state) !== null) add(key, label, read(after) - read(state), 'points', { goodWhen });
   if (!inWeeks) out.push(...blockedMeters(state, after, run));
-  add('score', 'Final score', (equityKept(after) / equityKept(state) - 1) * 100, 'pct');
+  add('score', 'Final score', (scoreKept(after) / scoreKept(state) - 1) * 100, 'pct');
   for (const fn of FUNCTIONS) {
     add('automation', `${fn === 'qa' ? 'QA' : fn[0].toUpperCase() + fn.slice(1)} automation`, (after.automation[fn].level - state.automation[fn].level) * 100, 'pct', { good: null });
   }

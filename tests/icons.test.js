@@ -19,8 +19,7 @@ describe('icon art', () => {
   it('every manifest entry points at a real file', () => {
     for (const [name, e] of covered()) expect(existsSync(resolve(dir, e.file)), name).toBe(true);
   });
-  it('no icon name falls back to emoji once the objects manifest exists', () => {
-    if (!existsSync(resolve(dir, 'objects/manifest.json'))) return;
+  it('no icon name falls back to emoji', () => {
     const have = covered();
     expect(Object.keys(ICONS).filter((n) => !have.has(n) && !have.has(ICONS[n].alias) && !ICONS[n].svg)).toEqual([]);
   });

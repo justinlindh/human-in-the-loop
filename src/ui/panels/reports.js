@@ -8,7 +8,8 @@ import { icon } from '../icons.js';
 import { pressOutlet } from '../press.js';
 import { lineChart, stackedChart, sample } from '../charts.js';
 import { wrapperRisk } from './marketing.js';
-import { retireOptions, retireBanner } from '../retire.js';
+import { retireOptions, retireBanner, ipoRows, ipoChecklist } from '../retire.js';
+import { B } from '../../sim/balance.js';
 import { PURPOSE_INFO } from '../v2content.js';
 import { picker, personOption } from '../picker.js';
 import { call } from '../simapi.js';
@@ -46,7 +47,7 @@ export function reportsPanel(ctx, arg) {
     { id: 'overview', icon: 'chart', label: 'Money' },
     { id: 'people', icon: 'team', label: 'People' },
     { id: 'products', icon: 'product', label: 'Products' },
-    { id: 'inventory', icon: 'research.agent_sandbox', label: 'Inventory' },
+    { id: 'inventory', icon: 'item.retail_shelf', label: 'Inventory' },
     { id: 'combos', icon: 'star', label: 'Combos' },
     { id: 'acquire', icon: 'money', label: 'Acquisitions' },
   ], tab, (id) => { tab = id; t.set(id); render(); });
@@ -55,10 +56,20 @@ export function reportsPanel(ctx, arg) {
   t.setHidden('inventory', !hasInventory(ctx.getState()));
   const host = h('div');
   const bannerHost = h('div');
-  const root = h('div', null, bannerHost, host);
+  const ipoHost = h('div');
+  const root = h('div', null, bannerHost, ipoHost, host);
   let retireSig = null;
+  let ipoList = null;
+  // From the year retiring opens until the IPO is open, what it still needs.
+  const syncIpo = (s, o) => {
+    const want = s.week >= B.retireFromWeek && !o.ipo?.ok;
+    if (!want) { ipoList = null; ipoHost.replaceChildren(); return; }
+    if (!ipoList) { ipoList = ipoChecklist(s); ipoHost.replaceChildren(h('div.card.ipocard', null, ipoList.el)); }
+    else ipoList.set(ipoRows(s));
+  };
   const syncBanner = (s) => {
     const o = retireOptions(s);
+    syncIpo(s, o);
     const r = s.rival;
     const sig = `${s.flags?.dotcom?.phase}|${o.ipo?.ok}|${o.acquired?.ok}|${o.acquired?.by}|${s.flags?.anniversaryScore}|${r ? `${r.status}${Math.round((r.strength ?? 0) / 5)}` : ''}|${s.purpose ? `${s.purpose.mission}${Math.round(s.purpose.value ?? 0)}${s.purpose.tests?.length}` : ''}`;
     if (sig === retireSig) return;
@@ -220,7 +231,7 @@ export function reportsPanel(ctx, arg) {
       return h('table.combos', null,
         h('thead', null, h('tr', null, ...['Category', 'AI angle', 'Fit', ''].map((x) => h('th', { text: x })))),
         h('tbody', null, ...rows.map((r) => h('tr', null,
-          h('td', null, icon(`cat.${r.cat}`), ` ${CATEGORY[r.cat]?.name ?? r.cat}`),
+          h('td', null, icon(`cat.${r.cat}`, { size: 26 }), ` ${CATEGORY[r.cat]?.name ?? r.cat}`),
           h('td', { text: ANGLE[r.ang]?.name ?? r.ang }),
           h('td', null, stars(r.fit)),
           h('td.num', { text: `${r.fit.toFixed(2)}x` })))));
@@ -311,7 +322,7 @@ function acquisitionsView(ctx, s, bind) {
       setText(why, r);
     });
     return h('div.card.acq', null,
-      h('div.row', null, h('span.iico', null, icon(`cat.${c.categoryId}`, { size: 26 })),
+      h('div.row', null, h('span.iico', null, icon(`cat.${c.categoryId}`, { size: 34 })),
         h('div', { style: { minWidth: 0, flex: 1 } }, h('b.aname', { text: c.name }), h('div.small.muted', { text: categoryName(c.categoryId) })),
         h('span', { class: left <= 4 ? 'pill expiring' : 'pill', title: 'The offer ends then' }, icon('hourglass', { size: 12 }), ` ${left} wk left`)),
       h('div.row.wrap.acqstats', null,

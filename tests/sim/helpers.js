@@ -1,6 +1,7 @@
 import { beforeEach, afterEach } from 'vitest';
 import { B } from '../../src/sim/balance.js';
-import { createGame } from '../../src/sim/index.js';
+import * as sim from '../../src/sim/index.js';
+import { getAction, makeCtx as simCtx } from '../../src/sim/registry.js';
 import { generateStaff } from '../../src/sim/staff.js';
 import { findSpot, assignSeats } from '../../src/sim/office.js';
 import { offerPaths } from '../../src/sim/progression.js';
@@ -15,8 +16,39 @@ export function pinPacing(values) {
   afterEach(() => { Object.assign(B.pacing, keep); });
 }
 
+// dispatch, tick and makeCtx for tests about a question once it is on screen: they stand in for the sim's own and
+// open whatever waits in the ask queue right away, where the game's attention clock leaves a gap first. A card
+// behind an open decision still waits until that one is answered.
+const present = (ctx, asks) => { for (const a of asks) getAction('presentAsk')(ctx, { askId: a.id }); };
+
+function presentWaiting(state) {
+  if (state.gameOver || !state.asks?.length) return [];
+  const ctx = simCtx(state);
+  present(ctx, [...state.asks]);
+  return ctx.events;
+}
+
+export function dispatch(state, action) {
+  const res = sim.dispatch(state, action);
+  if (res.ok) res.events.push(...presentWaiting(state));
+  return res;
+}
+
+export function tick(state) {
+  const events = sim.tick(state);
+  return [...events, ...presentWaiting(state)];
+}
+
+// For tests that call a system or raise a card themselves: the question opens in the same call.
+export function makeCtx(state) {
+  const ctx = simCtx(state);
+  const { emit } = ctx;
+  ctx.emit = (e) => { emit(e); if (e.type === 'askQueued') present(ctx, [{ id: e.askId }]); };
+  return ctx;
+}
+
 // A fresh run exactly as a player starts it: Classic era, nothing unlocked.
-export const classicGame = (seed = 1) => createGame({ seed, companyName: 'Loopworks' });
+export const classicGame = (seed = 1) => sim.createGame({ seed, companyName: 'Loopworks' });
 
 // The whole toolbox at week 0: Agents era, every system and angle open, every model released,
 // four desks in the garage, the policies that have no growth trigger of their own, and every goal already met (so rewards
