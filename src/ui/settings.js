@@ -90,7 +90,7 @@ function sendCamera(s) {
   window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: s.momentCamera !== false, swoops: swoopsOn(s) } }));
 }
 
-export function createSettings({ layer, controls, sfx, getState = null, toast = null }) {
+export function createSettings({ layer, controls, sfx, getState = null, toast = null, whatsNew = null }) {
   const settings = loadSettings();
   applySettings(controls, settings);
 
@@ -209,6 +209,7 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
           seg(ADVISOR_LEVELS, advisorLevel(), (v) => setAdvisorLevel(v))),
         row('Default speed', 'Speed the game starts at.', seg([{ v: 1, label: '1x' }, { v: 2, label: '2x' }, { v: 4, label: '4x' }], settings.speed, (v) => set('speed', v))),
         fullscreenAvailable() ? fullscreenRow(row) : null,
+        whatsNew?.has() ? row("What's new", 'What changed in this version.', h('button.btn.small.wn-open', { onclick: () => { close(); whatsNew.open(); } }, 'Show')) : null,
         window.__HITL_OFFLINE && window.__HITL_OFFLINE.state.state !== 'unsupported' ? h('h3.sethead', { text: 'Offline' }) : null,
         window.__HITL_OFFLINE && window.__HITL_OFFLINE.state.state !== 'unsupported' ? offlineRow(window.__HITL_OFFLINE, row) : null,
         h('h3.sethead', { text: 'Saving' }),

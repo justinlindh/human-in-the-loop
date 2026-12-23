@@ -28,7 +28,7 @@ const isOldSave = (r) => !!r && r.ok === false && (r.stale === true || r.incompa
 const MAX_SAVES = 6;
 
 // Title screen over the live diorama. A first visit offers Play; coming back, the last company comes first.
-export function createTitle({ layer, controls, sfx, toast, onStart, openSettings, getState = null }) {
+export function createTitle({ layer, controls, sfx, toast, onStart, openSettings, getState = null, whatsNew = null }) {
   const root = h('div.title');
   root.style.display = 'none';
   layer.append(root);
@@ -53,8 +53,23 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     view('home',
       h('button.btn.tc-menu', { type: 'button', 'aria-label': 'Menu and settings', onclick: () => openSettings(), text: '☰' }),
       h(`div.tc-card.tc-${kind}`, null, head, h('div.tc-body', null, ...body)),
-      h('div.tc-version', { text: `Early version ${BUILD_VERSION}. Saves may break.` }));
+      h('div.tc-version', { text: `Early version ${BUILD_VERSION}. Saves may break.` }),
+      whatsNewKey());
     frameOffice();
+  }
+
+  // Opens this version's What's new card again; there only when the build carries one.
+  function whatsNewKey() {
+    if (!whatsNew) return null;
+    const key = h('button.btn.tc-new', { type: 'button', hidden: true, onclick: () => { sfx('click'); whatsNew.open(); } }, "What's new");
+    whatsNew.loaded.then(() => { key.hidden = !whatsNew.has(); });
+    return key;
+  }
+
+  // Someone who has played before is shown the card once; a first visit goes straight to its start.
+  function offerWhatsNew() {
+    if (!saveSlots().length) whatsNew?.firstVisit();
+    else whatsNew?.offer(() => root.style.display !== 'none' && root.classList.contains('home'));
   }
 
   // Asks the renderer to centre the office in what the card leaves free: beside it, or above it on a phone
@@ -467,8 +482,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
 
   return {
     // Showing the title starts from its own new garage, whatever was behind it before.
-    show() { fit(); shownSave = null; root.style.display = ''; layer.classList.add('title-mode'); menuView(); frameOffice({ instant: true }); },
-    hide() { preparedTakeover = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); frameOffice(); },
+    show() { fit(); shownSave = null; root.style.display = ''; layer.classList.add('title-mode'); menuView(); offerWhatsNew(); frameOffice({ instant: true }); },
+    hide() { whatsNew?.close(); preparedTakeover = null;root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); frameOffice(); },
     get isOpen() { return root.style.display !== 'none'; },
   };
 }
