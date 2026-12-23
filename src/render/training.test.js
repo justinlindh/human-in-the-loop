@@ -56,6 +56,23 @@ function play() {
   out.pressed = !!seen.pressed;
   out.cut = heard.splice(0);
   out.cutAfter = { debug: R.training.debug, spot: R.spotlight()?.kind ?? null };
+  // Due back before they reached the door: out they go, and in again, with the cap on.
+  heard.length = 0;
+  const p = S.staff.find((x) => x.id === other);
+  p.trainedWeek = null;
+  const again = dispatch(S, { type: 'train', staffId: other, program: 'conference' });
+  R.handleEvents(again.events ?? [], S);
+  run(2.5);
+  out.stillIn = !rec(other).hidden;
+  const capOn = () => { let on = false; rec(other).char.head.traverse((o) => { if (o.children?.length === 5) on = true; }); return on; };
+  let quick = null;
+  for (let w = 0; w < 3 && !quick; w++) quick = next().find((e) => e.type === 'trainingLanded') ?? null;
+  out.quickSent = again.ok ?? again;
+  out.wentOut = false;
+  out.cameCapped = false;
+  run(26, () => { if (rec(other).hidden) out.wentOut = true; else if (out.wentOut && capOn()) out.cameCapped = true; });
+  out.quick = heard.splice(0);
+  out.capOff = !capOn();
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -110,5 +127,15 @@ describe('someone sent on a course', () => {
     expect(phases(out.cut)).toEqual(['open', 'skip']);
     expect(sounds(out.cut)).toEqual(['greeting', 'held', 'chord']);
     expect(out.cutAfter).toEqual({ debug: null, spot: null });
+  });
+
+  it('sends someone due back at once out of the door and in again, and takes the cap off at their desk', () => {
+    expect(out.quickSent).toBe(true);
+    expect(out.stillIn).toBe(true);
+    expect(out.wentOut).toBe(true);
+    expect(out.cameCapped).toBe(true);
+    expect(phases(out.quick).at(0)).toBe('open');
+    expect(phases(out.quick).at(-1)).toBe('close');
+    expect(out.capOff).toBe(true);
   });
 });

@@ -777,8 +777,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         r.char.root.visible = !r.hidden;
         continue;
       }
-      if (s.training && g.hidden) r.onCourse = true;
-      else if (!g.hidden && !r.hidden) r.onCourse = false;
+      const backFrom = !g.hidden && r.onCourse;
+      r.onCourse = !!g.hidden && !!s.training;
       if (g.key !== r.goalKey) {
         const was = r.goal;
         r.goalKey = g.key;
@@ -797,8 +797,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
           r.pos.set(d.x, 0, d.z);
           r.hidden = false;
           r.char.root.visible = true;
-          if (r.onCourse) training.enters(r);
+          if (backFrom) training.enters(r);
           walkTo(r, g);
+        } else if (backFrom) {
+          training.turnBack(r);
         } else if (!r.temp) {
           // Mood-only changes at the same desk need no walk, and a walk still heading for the old
           // goal (the door, for a goal that went hidden and came back) stops where they are.
@@ -2218,6 +2220,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.yaw = angleLerp(r.yaw, r.face.yaw, 1 - Math.exp(-dt * 8));
     } else if (r.path.length && waitsToStepIn(r, dt)) {
       r.wait = { kind: 'stepIn', timer: r.temp?.inWait ?? 0 };
+      c.setMoveSpeed(0);
+      c.setAnim('idle');
+    // Nobody walks between the camera and someone back from training.
+    } else if (r.path.length && training.keepsOut(r)) {
+      r.wait = { kind: 'scene' };
       c.setMoveSpeed(0);
       c.setAnim('idle');
     // Someone on a moment keeps its timing and walks on through the holds below.

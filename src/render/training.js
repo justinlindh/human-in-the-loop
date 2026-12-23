@@ -4,7 +4,9 @@
 // createTraining({ recs, office, walkTo, parent, spotlights, momentCam, getYaw, aspect, spotNear, sinceStaged }) ->
 //   leaving(r, from, go)  off to a course or a conference, from their place `from`: they wave with the
 //                       bag, then go() sends them to the door.
+//   turnBack(r)         back before they were out of the door: they go out, and come in again.
 //   enters(r)           back through the door: the bag in hand and the cap on.
+//   keepsOut(r)         whether someone walking is about to step between the camera and the scene.
 //   land(events, state) takes this tick's trainingLanded events, and returns the events the rest of the
 //                       office still reacts to: a person's landing covers their separate growth events.
 //   covers(id, week)    whether that person's growth that week was shown (or will be) by a landing.
@@ -14,6 +16,7 @@
 // The scene owns the beats and ui owns the card: window event hitl:trainingCard { phase, size, ... }
 // (open, stat, breakthrough, idea, others, means, skip, close). Its sounds are hitl:training events.
 
+import { WEEK_SECONDS } from '../pacing.js';
 import { askSwoop } from './swoop.js';
 import { MEDIUM, mustSee, pickLead, sceneBeats, sceneSize } from './training-beats.js';
 import { putOnCap, travelBag } from './training-props.js';
@@ -24,6 +27,9 @@ const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, 
 const ASIDE = 0.54;                         // they stand this far left of the middle; the card has the right
 const LENS = 38;
 const TOSS_V = 2.75, TOSS_G = 6.4;          // the cap goes up and comes down
+const HURRY_S = 9;                          // away for less than this many seconds of real time: no wave, straight out
+const OUTSIDE_S = 0.7;                      // out of the door, before they are back
+const ASIDE_M = 0.85;                       // people keep this far from the line the camera looks along
 const GATHER_S = 9;                         // nobody waits longer than this for someone to reach their place
 const LAST_CALL_S = 120;                    // a breakthrough that never gets the camera plays small after this
 const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
@@ -34,7 +40,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   const waiting = [];             // landings nobody has seen yet: { lead, others, more, firstSenior, t }
   const props = new Map();        // person id -> { bag, cap }
   const covered = new Map();      // person id -> the week their landing covers
-  const goers = new Map();        // person id -> { r, go, t, spot }
+  const goers = new Map();        // person id -> { r, p, go, t, waited, yaw }
+  const turning = new Map();      // person id -> { r, t }, seconds outside so far
 
   const send = (name, detail) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(name, { detail })); };
   const sound = (s, name, more = {}) => send('hitl:training', { sound: name, ...more, ...(s.size === 'full' ? { full: true } : {}) });
@@ -68,13 +75,15 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function leaving(r, from, go) {
     if (goers.has(r.id)) return;
-    const spot = near(r);
+    const { startWeek, landsWeek } = r.staff.training;
     const p = { r, bag: travelBag(), cap: null };
     takeProps(r);
     props.set(r.id, p);
+    if (((landsWeek - startWeek) * WEEK_SECONDS) / speed < HURRY_S) { r.char.setHeld(p.bag); go(); return; }
+    const spot = near(r);
     const yaw = getYaw() - 0.15;
     r.temp = { anim: 'idle', t: 1e6, goal: { x: spot.x, z: spot.z, yaw }, moment: 'training' };
-    goers.set(r.id, { r, p, go, t: 0, waited: 0, spot, yaw });
+    goers.set(r.id, { r, p, go, t: 0, waited: 0, yaw });
     walkTo(r, r.temp.goal, false, from);
   }
   function stepGoer(g, dt) {
@@ -86,6 +95,30 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     g.t += dt;
     if (g.t >= WAVE_S - 0.3 && p.bag.parent === parent) { pickUp(p); r.temp.anim = 'idle'; }
     if (g.t >= WAVE_S) { r.temp = null; gone(); g.go(); }
+  }
+
+  // A short course at speed, or a long way to the door: they are due back before they got out.
+  function turnBack(r) {
+    const p = props.get(r.id), g = goers.get(r.id), d = office.current.zones.door;
+    goers.delete(r.id);
+    if (g && p?.bag.parent === parent) pickUp(p);
+    const at = office.nav().freePoint(d.x, d.z);
+    r.temp = { anim: 'idle', t: 1e6, goal: { x: at.x, z: at.z, yaw: r.yaw }, moment: 'training' };
+    turning.set(r.id, { r, t: 0, waited: 0 });
+    walkTo(r, r.temp.goal, true);
+  }
+  function stepTurn(q, dt) {
+    const { r } = q;
+    if (!q.t && r.path.length && (q.waited += dt) < GATHER_S && r.temp?.moment === 'training') return;
+    if (!q.t) { r.path = []; r.pos.set(office.current.zones.door.x, 0, office.current.zones.door.z); }
+    q.t += dt;
+    r.hidden = q.t < OUTSIDE_S;
+    r.char.root.visible = !r.hidden;
+    if (r.hidden) return;
+    turning.delete(r.id);
+    enters(r);
+    if (r.temp?.moment === 'training') r.temp = null;
+    if (r.goal) walkTo(r, r.goal);
   }
 
   function enters(r) {
@@ -116,17 +149,32 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (!sees) return null;
     const home = r.goal ?? r.pos, side = aside();
     const at = (x, z, fwd, right) => ({ x: x + d[0] * fwd + rt[0] * right, z: z + d[1] * fwd + rt[1] * right });
+    // Where everyone else stands, or is heading: nobody ends up between the camera and them.
+    const others = [...recs.values()].filter((o) => o !== r && !o.hidden).map((o) => (o.path.length ? o.temp?.goal ?? o.goal : null) ?? o.pos);
     const free = [];
     for (let x = -L.W / 2 + 0.8; x < L.W / 2 - 0.8; x += 0.4) for (let z = -L.D / 2 + 0.8; z < L.D / 2 - 0.8; z += 0.4) {
       if (nav.isBlocked(x, z, 0.4)) continue;
       const mates = [at(x, z, -0.8, -0.92), at(x, z, -0.74, 0.7)];
       if (mates.some((m) => nav.isBlocked(m.x, m.z, 0.28))) continue;
+      const lens = at(x, z, PUSH.from + 0.3, side);
+      if (others.some((o) => offLine(o, lens, { x, z }) < ASIDE_M || mates.some((m) => hypot(o.x - m.x, o.z - m.z) < 0.45))) continue;
       free.push({ x, z, mates, cost: 0.7 * hypot(x - home.x, z - home.z) + hypot(x - r.pos.x, z - r.pos.z) });
     }
     const clear = (q) => [PUSH.from, PUSH.to].map((k) => at(q.x, q.z, k, side))
       .every((c) => sees([q.x, 0.75, q.z], [c.x, 0.85, c.z], 0.3) && sees([q.mates[0].x, 0.8, q.mates[0].z], [c.x, 0.85, c.z]));
     const spot = free.sort((a, b) => a.cost - b.cost).slice(0, 80).find(clear);
     return spot ? { ...spot, yaw, d, rt } : null;
+  }
+  // How far a point is from the stretch of floor between two others.
+  function offLine(o, a, b) {
+    const dx = b.x - a.x, dz = b.z - a.z, k = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    return hypot(o.x - a.x - dx * k, o.z - a.z - dz * k);
+  }
+  function keepsOut(r) {
+    if (run?.size !== 'full' || !run.lens || r === run.r || run.mates.includes(r) || !r.path.length) return false;
+    const next = r.path[0], d = hypot(next.x - r.pos.x, next.z - r.pos.z) || 1, k = Math.min(1, 0.5 / d);
+    const now = offLine(r.pos, run.lens, run.spot), then = offLine({ x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k }, run.lens, run.spot);
+    return now > ASIDE_M * 0.7 && then < ASIDE_M && then < now;
   }
   // On a phone held upright the card is below them, not beside them.
   const aside = () => (aspect() < 1 ? 0 : ASIDE);
@@ -143,7 +191,11 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     s.beats = s.size === 'full' ? sceneBeats({ rows: e.stats.length, long: e.first || mustSee(e) || w.firstSenior, extra: !!(e.breakthrough || e.idea), others: w.others.length + w.more > 0 }) : null;
     r.temp = { anim: 'idle', t: 1e6, goal: { x: s.spot.x, z: s.spot.z, yaw: s.spot.yaw + (spot ? 0.12 : 0) }, moment: 'training' };
     walkTo(r, r.temp.goal);
-    if (spot) gather(s);
+    if (spot) {
+      const q = spot, side = aside(), k = PUSH.from + 0.3;
+      s.lens = { x: q.x + q.d[0] * k + q.rt[0] * side, z: q.z + q.d[1] * k + q.rt[1] * side };
+      gather(s);
+    }
     run = s;
     sound(s, 'greeting');
     return true;
@@ -280,18 +332,19 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function update(dt) {
     for (const g of [...goers.values()]) stepGoer(g, dt);
+    for (const q of [...turning.values()]) stepTurn(q, dt);
     if (run) step(run, dt);
     for (const w of waiting) w.t += dt;
     if (!run && waiting.length) {
       const w = waiting[0], r = recs.get(w.lead.staffId);
       if (!r) waiting.shift();
       // Their walk in from the door starts this frame or the next. Someone back at work from home is never seen.
-      else if (r.hidden) { if (w.t > 1) { waiting.shift(); unseen(w); } }
+      else if (r.hidden) { if (w.t > 1 && !turning.has(r.id)) { waiting.shift(); unseen(w); } }
       else if (!r.temp && begin(w, r)) waiting.shift();
     }
     // Home again: the bag goes under the desk and the cap comes off.
     for (const p of props.values()) {
-      const { r } = p, busy = run?.r === r || goers.has(r.id);
+      const { r } = p, busy = run?.r === r || goers.has(r.id) || turning.has(r.id);
       if (recs.get(r.id) !== r) { takeProps(r); continue; }
       if (r.hidden || busy || r.temp || r.path.length || r.mode !== 'placed') continue;
       if (hypot(r.pos.x - (r.goal?.x ?? r.pos.x), r.pos.z - (r.goal?.z ?? r.pos.z)) < 0.3) takeProps(r);
@@ -309,11 +362,12 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (run) { const s = run; run = null; card(s, 'close'); momentCam?.release('training'); spotlights?.end(s.key); if (s.size === 'full') askSwoop('training', { ended: true }); }
     waiting.length = 0;
     goers.clear();
+    turning.clear();
     for (const p of [...props.values()]) takeProps(p.r);
   }
 
   return {
-    leaving, enters, land, covers, filmed, update, reset,
+    leaving, turnBack, enters, keepsOut, land, covers, filmed, update, reset,
     setSpeed(k) { speed = k; },
     // Checks: what is playing, at what size and how far in.
     get debug() { return run ? { id: run.r.id, size: run.size, phase: run.phase, t: +run.t.toFixed(3), beats: run.beats } : null; },
