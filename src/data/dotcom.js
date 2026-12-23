@@ -5,11 +5,11 @@ export const DOTCOM_EVENTS = [
   { ...triggered, id: 'dotcom_eyeballs', title: 'The eyeball economy',
     text: `We have counted both eyes. Finance asked us to. Customer acquisition is now ${Math.round((B.dotcom.boomAcquisition - 1) * 100)}% faster until the bust. Revenue still requires a product.`,
     auto: {} },
-  { ...triggered, id: 'dotcom_ipo_frenzy', title: 'The roadshow has a roadshow',
+  { ...triggered, id: 'dotcom_ipo_frenzy', size: 'company', title: 'The roadshow has a roadshow',
     text: 'A banker says your domain name has excellent fundamentals. A small public float buys runway, but gives away a share of the final score. This is financing, not a retirement.',
     choices: [
       { label: 'Stay private', hint: `Brand +${B.dotcom.privateBrand}; keep the score`, effects: { dotcom: 'private' }, outcome: 'The banker respects your decision in a very short email.' },
-      { label: 'Take the small float', hint: `+$${B.dotcom.floatCash / 1000}K; existing dilution score x0.8; public-company costs during the bust`, effects: { dotcom: 'float' }, outcome: 'The bell rings. Someone still has to answer support mail.' },
+      { label: 'Take the small float', hint: `+$${B.dotcom.floatCash / 1000}K; existing dilution score x0.8; public-company costs during the bust`, agree: true, effects: { dotcom: 'float' }, outcome: 'The bell rings. Someone still has to answer support mail.' },
     ] },
   { ...triggered, id: 'dotcom_warning', title: 'An interesting market',
     text: `The analyst has replaced "inevitable" with "interesting". The bust arrives in ${B.dotcom.bustWeek - B.dotcom.warningWeek} weeks. Keep runway and maintain your products.`,

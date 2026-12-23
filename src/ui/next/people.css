@@ -1,0 +1,70 @@
+/* The People drawer's team list: the idle banner, then everyone by what they do. */
+.hitl.nxt .nx-p { display: flex; flex-direction: column; gap: 0.55em; }
+.hitl.nxt .nx-p-idle { padding: 0.55em 0.65em; border-radius: 0.8em; background: #ffe9ad; }
+.hitl.nxt .nx-p-idlehead { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; }
+.hitl.nxt .nx-p-idlehead .nx-p-who { flex: 1 1 9em; }
+.hitl.nxt .nx-p-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; text-align: left; }
+.hitl.nxt .nx-p-who > b { overflow-wrap: break-word; }
+.hitl.nxt .nx-p-who > span { font-size: 0.85em; }
+.hitl.nxt .nx-p-give { display: none; }
+.hitl.nxt .nx-p-jobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); gap: 0.4em; margin-top: 0.5em; }
+.hitl.nxt .nx-p-job { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1em; min-height: 44px; padding: 0.4em 0.6em; text-align: left; white-space: normal; line-height: 1.3; }
+.hitl.nxt .nx-p-job > span { font-size: 0.8em; font-weight: 400; }
+.hitl.nxt .nx-p-job > .nx-p-worse { color: var(--debt-ink); font-weight: 700; }
+.hitl.nxt .nx-p-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2em 0.8em; font-size: 0.85em; }
+.hitl.nxt .nx-p-compare { margin-left: auto; }
+.hitl.nxt .nx-p-bad { color: var(--debt-ink); font-weight: 700; }
+.hitl.nxt .nx-p-list { columns: 12.5em 2; column-gap: 0.6em; }
+.hitl.nxt .nx-p-group { margin-bottom: 0.35em; }
+.hitl.nxt .nx-p-group h3 { display: flex; justify-content: space-between; gap: 0.6em; margin: 0 0 0.25em; font-size: 0.85em; break-after: avoid; }
+.hitl.nxt .nx-p-note { color: var(--debt-ink); }
+.hitl.nxt .nx-p-row { display: flex; align-items: center; gap: 0.5em; width: 100%; min-height: 48px; margin: 0 0 0.3em; padding: 0.25em 0.5em; border: 2px solid var(--line); border-radius: 0.7em; background: var(--paper); color: inherit; font: inherit; cursor: pointer; break-inside: avoid; }
+.hitl.nxt .nx-p-row:is(:hover, :focus-visible) { border-color: var(--frame); }
+.hitl.nxt .nx-p-row > .nx-p-who { flex: 1; }
+.hitl.nxt .nx-p-flags { display: flex; flex-wrap: wrap; gap: 0.25em; }
+.hitl.nxt .nx-p-flag { padding: 0 0.45em; border-radius: 1em; background: var(--well); font-size: 0.9em; font-weight: 700; }
+.hitl.nxt .nx-p-flag.nx-p-bad { background: var(--debt-ink); color: var(--on-dark); }
+.hitl.nxt .nx-p-flag.nx-p-do { background: #ffd75e; }
+.hitl.nxt .nx-p-line { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; }
+.hitl.nxt .nx-p-who > .nx-p-line { font-size: 1em; }
+.hitl.nxt .nx-p-line > b { min-width: 0; overflow-wrap: break-word; }
+.hitl.nxt .nx-p-row b { font-size: 0.95em; }
+.hitl.nxt .nx-p-title, .hitl.nxt .nx-p-who > .nx-p-doing { min-width: 0; font-size: 0.8em; }
+.hitl.nxt .nx-p-energy { flex: none; }
+.hitl.nxt .nx-p-energy .nx-wire { --size-bead: 4px; }
+
+/* A person's page: how they are, what would help, their skills, and the rest behind two buttons. */
+.hitl.nxt .nx-pp { display: flex; flex-direction: column; gap: 0.6em; }
+.hitl.nxt .nx-pp > section { display: flex; flex-direction: column; gap: 0.35em; }
+.hitl.nxt .nx-pp h3 { display: flex; justify-content: space-between; gap: 0.6em; margin: 0; font-size: 0.85em; }
+.hitl.nxt .nx-pp-aside { font-weight: 400; }
+.hitl.nxt .nx-pp-head { display: flex; align-items: center; gap: 0.6em; }
+.hitl.nxt .nx-pp-head h2 { margin: 0; min-width: 0; font-size: 1.25em; }
+.hitl.nxt .nx-pp-card { display: flex; align-items: center; gap: 0.8em; padding: 0.55em 0.7em; border: 2px solid var(--line); border-radius: 0.8em; background: var(--paper); }
+.hitl.nxt .nx-pp-now { display: flex; flex-direction: column; gap: 0.2em; flex: 1; min-width: 0; align-items: flex-start; }
+.hitl.nxt .nx-pp-forecast { margin: 0; font-size: 0.85em; }
+/* On a narrow page the beads go under the number. */
+.hitl.nxt .nx-pp-meter { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.6em; max-width: 100%; }
+.hitl.nxt .nx-pp-energy { font-size: 1.6em; line-height: 1.2; }
+.hitl.nxt .nx-pp-meter .nx-wire { --size-bead: 10px; }
+.hitl.nxt .nx-pp-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1em; width: 100%; min-height: 48px; padding: 0.4em 0.7em; text-align: left; white-space: normal; line-height: 1.3; }
+.hitl.nxt .nx-pp-opt > span { font-size: 0.8em; font-weight: 400; }
+.hitl.nxt .nx-pp-opt > .nx-pp-worse { color: var(--debt-ink); font-weight: 700; }
+.hitl.nxt .nx-pp-opt > .nx-pp-cost { font-weight: 700; }
+.hitl.nxt .nx-pp-skills { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3em 0.9em; }
+.hitl.nxt .nx-pp-skill { display: grid; grid-template-columns: 1fr auto; align-items: center; font-size: 0.85em; }
+.hitl.nxt .nx-pp-skill .nx-wire { grid-column: 1 / -1; justify-self: start; --size-bead: 7px; }
+.hitl.nxt .nx-pp-foot { display: flex; flex-wrap: wrap; gap: 0.4em; }
+.hitl.nxt .nx-pp-foot > .btn { flex: 1; min-height: 44px; }
+.hitl.nxt .nx-pp-more { display: flex; flex-direction: column; gap: 0.6em; }
+
+/* A short or narrow screen keeps the list in sight: the jobs open from the banner. */
+@media (max-width: 1399px), (max-height: 699px) {
+  .hitl.nxt .nx-p-give { display: inline-flex; }
+  .hitl.nxt .nx-p-idle:not(.nx-p-open) .nx-p-jobs { display: none; }
+}
+/* The table behind Compare is left off a phone. */
+@media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt .nx-p-compare { display: none; }
+  .hitl.nxt .nx-p-list { columns: 1; }
+}

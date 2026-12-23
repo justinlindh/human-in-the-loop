@@ -13,6 +13,8 @@ function play() {
   const { createGame, dispatch, tick } = await at('src/sim/index.js');
   const S = createGame({ seed: 7 });
   S.cash = 1e6;
+  // Somebody short: their hand swings lower than the bag is tall.
+  Object.assign(S.staff[0].appearance, { build: 0, face: { tall: -2 } });
   const { R, clock } = await createRuntime({ state: S, quality: process.env.QUALITY ?? 'medium', transform });
   const heard = [];
   for (const n of ['hitl:training', 'hitl:trainingCard', 'hitl:swoop']) window.addEventListener(n, (e) => heard.push({ n: n.slice(5), ...e.detail, landed: e.detail.landed?.staffId, others: e.detail.others?.length }));
@@ -31,7 +33,7 @@ function play() {
   let hiddenAt = null;
   // How far the bag moves in a frame, in the office or against the body carrying it, whichever is less:
   // on the floor it stands still, and in the hand it turns and walks with them.
-  out.bag = { step: 0, missing: 0, floor: 0 };
+  out.bag = { step: 0, missing: 0, floor: 0, low: 9, touching: 0, clear: 0 };
   let bagWas = null;
   const bagStep = (r) => {
     const bag = R.training.bagOf(r.id);
@@ -41,9 +43,20 @@ function play() {
     const p = bag.getWorldPosition(r.pos.clone()), here = [p.clone(), r.char.root.worldToLocal(p.clone())];
     if (bagWas) out.bag.step = Math.max(out.bag.step, Math.min(...here.map((q, k) => q.distanceTo(bagWas[k]))));
     if (R.training.bagDown(r.id)) out.bag.floor++;
+    const v = p.clone();
+    let low = 9;
+    bag.updateMatrixWorld(true);
+    bag.traverse((o) => { const at = o.geometry?.attributes.position; for (let k = 0; k < (at?.count ?? 0); k++) low = Math.min(low, v.fromBufferAttribute(at, k).applyMatrix4(o.matrixWorld).y); });
+    out.bag.low = Math.min(out.bag.low, low);
+    // Walking with it: how far it is from the hand, on frames where it touches the floor and where it doesn't.
+    if (r.char.anim === 'walk') { const off = p.distanceTo(bag.parent.getWorldPosition(v)), k = low < 0.03 ? 'touching' : 'clear'; out.bag[k] = Math.max(out.bag[k], off); }
     bagWas = here;
   };
-  run(16, (i) => { const r = rec(who), a = r.char.anim; if (out.anims.at(-1) !== a) out.anims.push(a); if (r.hidden && hiddenAt == null) hiddenAt = i / 30; if (!r.hidden) bagStep(r); });
+  // Two people about to walk past the one waving, seen from the first view: one a metre in front, one behind.
+  const passing = (r, k) => { const s = Math.SQRT1_2, at = (side) => ({ x: r.pos.x + s * k + s * side, z: r.pos.z + s * k - s * side }); return R.training.keepsOut({ id: 'passer', pos: at(0.8), path: [at(-2)] }); };
+  // And people whose way leads right over the spot, from k metres toward the camera and side metres across.
+  const through = (r, k, side) => { const s = Math.SQRT1_2, pos = { x: r.pos.x + s * k + s * side, z: r.pos.z + s * k - s * side }; return R.training.keepsOut({ id: 'passer', pos, path: [{ x: r.pos.x, z: r.pos.z }] }); };
+  run(16, (i) => { const r = rec(who), a = r.char.anim; if (a === 'wave') out.passing ??= { front: passing(r, 1), behind: passing(r, -1), overFromBehind: through(r, -1, 0), overFromTheEdge: through(r, 0.6, 0.55), alreadyInFront: through(r, 0.9, 0.1) }; if (!r.temp && !r.hidden && out.passing) out.passed ??= passing(r, 1); if (out.anims.at(-1) !== a) out.anims.push(a); if (r.hidden && hiddenAt == null) hiddenAt = i / 30; if (!r.hidden) bagStep(r); });
   out.hiddenAt = hiddenAt;
   let landed = null;
   for (let w = 0; w < 5 && !landed; w++) { landed = next().find((e) => e.type === 'trainingLanded'); if (!landed) run(7); }
@@ -58,6 +71,8 @@ function play() {
   const land = (e) => { R.handleEvents([{ ...landed, ...e }], S); };
   S.week++;
   const other = S.staff[1].id;
+  run(20);
+  heard.length = 0;
   holds = 0;
   land({ staffId: other, first: false });
   run(14);
@@ -216,6 +231,19 @@ function play() {
   land({ staffId: who, program: 'workshop' });
   run(8, () => { if (!R.training.debug) return; moved = Math.max(moved, Math.hypot(stood.pos.x - readAt.x, stood.pos.z - readAt.z)); if (stood.char.anim === 'growthpump') pumped = true; });
   out.desklessEnd = { moved, pumped, phases: heard.filter((e) => e.n === 'trainingCard' && e.phase !== 'due').map((e) => e.phase) };
+  // Off on a course, but too slow to reach the spot in time.
+  run(12);
+  const slow = S.staff.find((x) => x.id === who);
+  slow.trainedWeek = null;
+  slow.training = { program: 'course', focus: null, startWeek: S.week, landsWeek: S.week + 3 };
+  slow.mood = 'away';
+  out.slow = { waved: 0, walking: 0, gone: false };
+  run(30, () => {
+    const r = rec(who);
+    if (r.temp?.moment === 'training') r.speed = 0.05; else if (r.path.length) r.speed = 1.25;
+    if (r.char.anim === 'wave') { out.slow.waved++; if (r.path.length) out.slow.walking++; }
+    out.slow.gone ||= r.hidden;
+  });
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -243,12 +271,29 @@ describe('someone sent on a course', () => {
     expect(out.landed).toMatchObject({ staffId: out.who, program: 'course', first: true });
   });
 
-  it('bends to set the bag down and to lift it, and it never jumps', () => {
+  it('holds anyone about to walk between the camera and the wave until it is over', () => {
+    expect(out.passing).toEqual({ front: true, behind: false, overFromBehind: true, overFromTheEdge: true, alreadyInFront: false });
+    expect(out.passed).toBe(false);
+  });
+
+  it('waves standing still where they have got to when the way there takes too long', () => {
+    expect(out.slow.waved).toBeGreaterThan(20);
+    expect(out.slow.walking).toBe(0);
+    expect(out.slow.gone).toBe(true);
+  });
+
+  it('bends to set the bag down and to lift it, and it never jumps or sinks into the floor', () => {
+    expect(out.bag.low).toBeGreaterThan(0.01);
     expect(out.anims.filter((a) => a === 'reachbag' || a === 'wave')).toEqual(['reachbag', 'wave', 'reachbag']);
     expect(out.bag.missing).toBe(0);
     expect(out.bag.floor).toBeGreaterThan(30);
     // A thirtieth of a second: a hand at 1.8 metres a second.
     expect(out.bag.step).toBeLessThan(0.06);
+  });
+
+  it('hangs the bag from the hand again after a swing so low that it stood on the floor', () => {
+    expect(out.bag.touching).toBeGreaterThan(0.01);
+    expect(out.bag.clear).toBeLessThan(0.001);
   });
 
   it('shows what they gained one number at a time with the clock stopped, the first time', () => {
@@ -288,9 +333,9 @@ describe('someone sent on a course', () => {
     expect(out.desklessEnd.phases).toEqual(['open', 'stat', 'means', 'close']);
   });
 
-  it('shows a workshop card as well when someone comes back from a course the same week', () => {
+  it('shows a workshop card as well when someone comes back from a course the same week, after a breakthrough', () => {
     const opened = said(out.beside, 'trainingCard').filter((e) => e.phase === 'open').map((e) => [e.landed, e.size]);
-    expect(opened).toEqual([[out.who, 'medium'], [out.other, 'full'], [out.who, 'medium']]);
+    expect(opened).toEqual([[out.other, 'full'], [out.who, 'medium'], [out.who, 'medium']]);
   });
 
   it('names who the card is about as they land, before anything else, and nobody beside them', () => {
@@ -307,7 +352,7 @@ describe('someone sent on a course', () => {
 
   it('opens the card without waiting for a camera the player turned off, whatever the news', () => {
     expect(out.off.opened[out.who]).toBeLessThan(8);
-    expect(out.off.opened[out.other]).toBeLessThan(16);
+    expect(Object.keys(out.off.opened)).toEqual([out.who]);
     expect(out.off.phases.every(([phase, size]) => phase === 'due' || size === 'medium')).toBe(true);
     expect(out.off.swoops).toBe(0);
   });

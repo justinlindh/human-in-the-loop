@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createProductPage } from './productPage.js';
+import { createProductPage, costWords } from './productPage.js';
 import { needRows, numberOn } from './next/model.js';
 import { game, addProduct, addStaff } from '../../tests/sim/helpers.js';
 import { customerChange, productCauses } from '../sim/causes.js';
@@ -48,6 +48,63 @@ describe('a failing product\'s page', () => {
     expect(row.textContent).toContain('has nothing else on');
     row.querySelector('button').click();
     expect(act).toHaveBeenCalledWith({ type: 'assign', staffId: row.dataset.staff, assignment: { type: 'maintenance', targetId: null } });
+  });
+
+  it('says what a cause costs, and that two amounts do not add up', () => {
+    const { s, p } = sick();
+    p.customers = 500000;
+    const { page } = make(s);
+    page.open(p.id);
+    const priced = productCauses(s, p.id).filter((c) => c.cost);
+    expect(priced.length).toBeGreaterThan(1);
+    expect([...document.querySelectorAll('.nx-cost')].map((e) => e.textContent)).toEqual(priced.map((c) => costWords(c.cost)));
+    expect(document.querySelector('.nx-overlap').textContent).toBe("These overlap, so don't add them up.");
+  });
+
+  it('words an amount as a cost, by the unit it comes in', () => {
+    expect(costWords({ amount: 13000, per: 'month', kind: 'upTo' })).toBe('costs up to $13K a month');
+    expect(costWords({ amount: 850, per: 'week', kind: 'upTo' })).toBe('costs up to $850 a week');
+    expect(costWords({ amount: 900, per: 'week', kind: 'missed' })).toBe('missed about $900 of sales this week');
+    expect(costWords({ amount: 60, per: 'month', kind: 'upTo' })).toBe('costs under $100 a month');
+    expect(costWords({ amount: 60, per: 'week', kind: 'missed' })).toBe('missed under $100 of sales this week');
+  });
+
+  it('leads with the outage: what it has cost and who is on it', () => {
+    const { s, p } = sick();
+    const e = addStaff(s, 'engineer', 'mid', { name: 'Zed Abbot', assignment: { type: 'maintenance', targetId: null } });
+    s.outage = { productId: p.id, kind: 'ddos', severity: 3, weeks: 2, unrecoverable: false, responderIds: [e.id],
+      etaWeeks: 1, cost: { cash: 42000, brand: 0, customers: 237 }, cause: 'reused passwords got somebody in', misread: false };
+    const { page } = make(s);
+    page.open(p.id);
+    const strip = document.querySelector('.nx-alarm').textContent;
+    expect(strip).toContain('It is down, and 1 person is on it');
+    expect(strip).toContain('Reused passwords got somebody in. 2 weeks so far. Back in about 1 week.');
+    expect(strip).toContain('-$42');
+    expect(strip).toContain('237');
+    expect(document.querySelector(`.nx-helper[data-staff="${e.id}"]`).textContent).toContain('leaves maintenance');
+    expect(document.querySelector('[data-cause="outage"]')).toBeNull();
+    expect(document.querySelector('.nx-consult button').textContent).toBe('Call consultants, $45,000');
+    e.assignment = { type: 'support', targetId: null };
+    page.update(s);
+    expect(document.querySelector(`.nx-helper[data-staff="${e.id}"]`).textContent).toContain('also on support');
+    expect(page.openId()).toBe(p.id);
+    // Help for another cause waits behind its row's button.
+    const names = () => [...document.querySelectorAll('.nx-sechead b')].map((x) => x.textContent);
+    expect(names()).not.toContain('Who could help with maintenance');
+    document.querySelector('[data-cause="upkeep"] button').click();
+    expect(names()).toContain('Who could help with maintenance');
+    expect(needRows(s).find((r) => r.key === 'outage')?.go).toEqual(['product', p.id]);
+  });
+
+  it('offers consultants, with their price, when nobody here can fix it', () => {
+    const { s, p } = sick();
+    s.outage = { productId: p.id, kind: 'ddos', severity: 5, weeks: 0, unrecoverable: true, responderIds: [], etaWeeks: null, cost: { cash: 0, brand: 0, customers: 0 }, cause: '', misread: false };
+    const { page, act } = make(s);
+    page.open(p.id);
+    const call = [...document.querySelectorAll('.nx-product button')].find((b) => b.textContent.includes('consultants'));
+    expect(call.textContent).toBe('Call consultants, $45,000');
+    call.click();
+    expect(act).toHaveBeenCalledWith({ type: 'callConsultants' });
   });
 
   it('closes when the product is gone', () => {

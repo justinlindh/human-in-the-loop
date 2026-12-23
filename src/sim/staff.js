@@ -410,12 +410,13 @@ export function levelUp(ctx, p) {
     : p.seniority === 'mid' && p.level >= B.promoteSeniorLevel ? 'senior' : null;
   if (!next) return;
   p.seniority = next;
+  const from = p.salary;
   p.salary = Math.round((B.salary[next] * staffMods(p).salary) / 10) * 10;
   endMentorshipsOf(state, p);
   (ctx.happenings ??= {}).promoted = [...(ctx.happenings.promoted ?? []), p.id];
   emitChat(ctx, { channel: 'wins', from: '@hr-bot', text: `Please congratulate ${p.name}, now a ${next === 'mid' ? 'Mid' : 'Senior'} ${roleName(p.role)}!`, kind: 'win' });
   ctx.emit({ type: 'celebrate', staffId: p.id });
-  ctx.emit({ type: 'promoted', staffId: p.id, seniority: next });
+  ctx.emit({ type: 'promoted', staffId: p.id, seniority: next, salary: { from, to: p.salary } });
   recordGrowth(state, p, 'promoted', { seniority: next });
   if (next === 'senior') onReachedSenior(ctx, p);
 }
@@ -424,6 +425,25 @@ export function levelUp(ctx, p) {
 export function juniorLearning(state, p, mentor = mentorOf(state, p)) {
   return mentor ? B.mentorXpMult * staffMods(mentor).mentorBonus * remoteLearning(state, p) * remoteLearning(state, mentor)
     : 1 - B.juniorXpAutomationPenalty * state.automation.engineering.level;
+}
+
+// Someone's stamina after a week of what they're doing.
+export function staminaAfter(state, p) {
+  const recover = B.staminaRecovery * (1 + itemBonus(state, 'staminaRecovery'));
+  let change = recover * 2;
+  if (p.mood === 'away') change = recover * 0.5;
+  else if (isWorking(p)) change = -B.staminaDrainWorking * staffMods(p).stamina * Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));
+  return clamp(p.stamina + change, 0, 100);
+}
+
+// Counts down a week of someone's time away and returns whether they are back, in the job they go to.
+export function weekAway(state, p) {
+  if (p.mood !== 'away' || !(p.sabbaticalWeeksLeft > 0) || --p.sabbaticalWeeksLeft > 0) return false;
+  p.mood = 'ok';
+  const back = state.flags[`returnTo_${p.id}`];
+  delete state.flags[`returnTo_${p.id}`];
+  p.assignment = back && state.projects.some((j) => j.id === back) ? { type: 'project', targetId: back } : defaultAssignment(p);
+  return true;
 }
 
 export function staffUpkeep(ctx) {
@@ -440,24 +460,13 @@ export function staffUpkeep(ctx) {
       if (!workshopDue(state, p)) levelUp(ctx, p);
     }
     if (workshopDue(state, p)) landTraining(ctx, p);
-    const recover = B.staminaRecovery * (1 + itemBonus(state, 'staminaRecovery'));
-    if (p.mood === 'away') p.stamina += recover * 0.5;
-    else if (working) p.stamina -= B.staminaDrainWorking * mods.stamina * Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));
-    else p.stamina += recover * 2;
-    p.stamina = clamp(p.stamina, 0, 100);
-    if (p.mood === 'away' && p.sabbaticalWeeksLeft > 0) {
-      p.sabbaticalWeeksLeft--;
-      if (p.sabbaticalWeeksLeft === 0) {
-        p.mood = 'ok';
-        const back = state.flags[`returnTo_${p.id}`];
-        delete state.flags[`returnTo_${p.id}`];
-        p.assignment = back && state.projects.some((j) => j.id === back) ? { type: 'project', targetId: back } : defaultAssignment(p);
-        const from = state.flags[`awayFor_${p.id}`];
-        delete state.flags[`awayFor_${p.id}`];
-        ctx.emit({ type: 'toast', text: from ? `${p.name} is back from the ${from.toLowerCase()}, full of ideas.` : `${p.name} is back, rested and dangerous.`, tone: 'good', topic: 'back', subjectId: p.id,
-          short: from ? 'Back! Full of ideas' : 'Back, rested and dangerous' });
-        if (p.training) landTraining(ctx, p);
-      }
+    p.stamina = staminaAfter(state, p);
+    if (weekAway(state, p)) {
+      const from = state.flags[`awayFor_${p.id}`];
+      delete state.flags[`awayFor_${p.id}`];
+      ctx.emit({ type: 'toast', text: from ? `${p.name} is back from the ${from.toLowerCase()}, full of ideas.` : `${p.name} is back, rested and dangerous.`, tone: 'good', topic: 'back', subjectId: p.id,
+        short: from ? 'Back! Full of ideas' : 'Back, rested and dangerous' });
+      if (p.training) landTraining(ctx, p);
     }
   }
   for (const p of state.staff) progressRecords(ctx, p);

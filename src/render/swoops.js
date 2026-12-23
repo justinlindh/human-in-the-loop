@@ -207,13 +207,15 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // A moment asks as its camera should leave: null for no, or something true. For a launch that is
   // { side, end }: the side of the desk the camera comes to, 1 for the left arm of whoever sits there
   // and -1 for the right (character.js's arms), and where it is for the cheer. heads: where everyone
-  // else's are. launch_again is a later launch's.
+  // else's are. launch_again is a later launch's. For the printer it is { lens }, where the camera stands.
   // A training scene brings its own shot (`keys`); with `plan` it only asks whether the camera is
   // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see,
-  // and 'filming' is whether some other moment has the camera.
+  // 'filming' is whether some other moment has the camera, and 'filmed' whether one had it too
+  // recently for a training scene.
   setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
+    if (kind === 'filmed') return !rules.want('training');
     if (kind === 'training' && ended) return swoop.kind === 'training' ? swoop.cancel() : false;
     if (!free()) return null;
     if (kind === 'training') return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
@@ -228,7 +230,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     }
     if (kind !== 'printer_jam' || !rules.want(kind)) return null;
     const keys = smashShot({ c, bat, yaw: rig.yaw, ok: smashSight({ c, bat }) });
-    return swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor: (c.y ?? 0) + 0.12 });
+    return swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor: (c.y ?? 0) + 0.12 }) ? { lens: keys[2].pos } : null;
   });
 
   function step(dt, playDt = dt) {
