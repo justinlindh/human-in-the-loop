@@ -76,7 +76,7 @@ it('the runway row on NEEDS YOU opens the money breakdown, not Reports', () => {
   const hud = createHud({ root, controls: { getSpeed: () => 1 }, ui: { open: (...a) => opened.menu.push(a), openMoney: () => { opened.money++; }, setSpeed() {} } });
   root.append(hud.el);
   hud.update(s);
-  const row = [...root.querySelectorAll('.need')].find((n) => n.textContent.includes('of cash left'));
+  const row = [...root.querySelectorAll('.need')].find((n) => n.textContent.includes('money runs out'));
   row.click();
   expect(opened).toEqual({ money: 1, menu: [] });
 });

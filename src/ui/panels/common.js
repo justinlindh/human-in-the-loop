@@ -1,4 +1,5 @@
 import { ASSIGNMENT_LABEL, B } from '../content.js';
+import { agentsHere } from '../v2content.js';
 import { createRng, next } from '../../sim/rng.js';
 import { outageHeadline } from '../../sim/incidents.js';
 import { productName } from '../../data/product-names.js';
@@ -64,8 +65,11 @@ export function assignmentText(state, p) {
   // The sim reuses the sabbatical assignment for vacations, time off and training trips, and names
   // the reason in flags.awayFor_<id>.
   if (a.type === 'sabbatical') return `${state.flags?.[`awayFor_${p.id}`] ?? 'Sabbatical'}${p.sabbaticalWeeksLeft ? ` (${p.sabbaticalWeeksLeft}w)` : ''}`;
-  return ASSIGNMENT_LABEL[a.type] ?? a.type;
+  return jobLabel(state, a.type);
 }
+
+// A job's name. Before there are agents, the people checking are checking the work.
+export const jobLabel = (state, type) => (type === 'oversight' && !agentsHere(state) ? 'Checking the work' : ASSIGNMENT_LABEL[type] ?? type);
 
 // Options for a person's assignment dropdown. Value encodes "type:targetId".
 export function assignmentOptions(state, p) {
@@ -73,7 +77,7 @@ export function assignmentOptions(state, p) {
   const add = (type, targetId, label, group) => out.push({ value: `${type}:${targetId ?? ''}`, type, targetId: targetId ?? null, label, group });
   for (const j of state.projects) add('project', j.id, `Build: ${projectLabel(state, j)}`, 'Projects');
   const byRole = ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK;
-  for (const t of byRole) add(t, null, ASSIGNMENT_LABEL[t], 'Jobs');
+  for (const t of byRole) add(t, null, jobLabel(state, t), 'Jobs');
   if (p.seniority === 'senior') add('hardProblem', null, 'Hard Problem', 'Growth');
   if (p.seniority !== 'junior') {
     for (const j of state.staff) if (j.seniority === 'junior' && j.id !== p.id) add('mentor', j.id, `Mentor ${j.name}`, 'Growth');

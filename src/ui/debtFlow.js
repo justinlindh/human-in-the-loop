@@ -1,4 +1,4 @@
-// Tech debt readout from state.debtFlow: last week's change by source (inflow +, paydown -) and net,
+// Messy code (comprehension debt) readout from state.debtFlow: last week's change by source (inflow +, paydown -) and net,
 // the actual change after the 0..100 clamp.
 
 export const DEBT_SOURCES = {
@@ -32,12 +32,12 @@ export function debtTop(flow, n = 3) {
 }
 
 
-// { net, sources: 'Shipping code +1.2/wk, Reviews -0.9/wk', held: sentence or null, empty }
+// Last week's changes: { net, sources: 'Shipping code +1.2, Reviews -0.9', held: sentence or null, empty }
 export function debtReadout(state) {
   const flow = state?.debtFlow;
   const net = Number(flow?.net) || 0;
   const top = debtTop(flow);
-  const sources = top.map((x) => `${x.label} ${fmtRate(x.v)}/wk`).join(', ');
+  const sources = top.map((x) => `${x.label} ${fmtRate(x.v)}`).join(', ');
   // Paydowns scale with the debt, so it can't be held at zero; at the cap, inflows can't raise it.
   const held = Math.abs(net) < EPS && top.some((x) => x.v > 0) && (state.comprehensionDebt ?? 0) >= 99.5 ? 'Maxed out at 100' : null;
   return { net, sources, held, empty: !top.length };

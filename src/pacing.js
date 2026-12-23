@@ -350,8 +350,11 @@ export function createAttention(cfg = {}) {
   let sinceCard, lastAttack;
   // Extra play seconds the next everyday ask waits, for big ones that opened inside the fast gap.
   let owed;
+  // Whether what is on screen was running out at the last tick.
+  let expiring;
   function reset() {
     shownFor = new Map();
+    expiring = false;
     t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; nextMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
     lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined; owed = 0;
@@ -377,6 +380,12 @@ export function createAttention(cfg = {}) {
     get momentCap() { return c.momentCap; },
     // An ask reached the player (an askPresented event): the drought count starts again.
     asked() { unasked = 0; },
+    // Seconds of running play a shown prompt or letter has left before it closes itself, or null when the
+    // clock is not counting it down.
+    openLeft(kind, id) {
+      const k = `${kind}:${id}`;
+      return expiring && shownFor.has(k) && c.openExpiry != null ? Math.max(0, c.openExpiry - shownFor.get(k)) : null;
+    },
     // One frame. `dt` real seconds (every gap is in real seconds at any speed); `running` the clock is
     // running; `speed` the game speed. `modal` a pausing
     // beat (a decision or one of the game's own cards) is up; the player's own menus are not beats.
@@ -421,6 +430,7 @@ export function createAttention(cfg = {}) {
       // from when they were first seen here; the clock counts only while the game runs.
       const keys = new Set(shown.map((x) => `${x.kind}:${x.id}`));
       for (const k of [...shownFor.keys()]) if (!keys.has(k)) shownFor.delete(k);
+      expiring = openExpiry;
       for (const x of shown) {
         const k = `${x.kind}:${x.id}`;
         if (!shownFor.has(k)) shownFor.set(k, 0);

@@ -21,11 +21,11 @@ describe('the water cooler effect words', () => {
     expect(adjacencyWords({ receives: [{ key: 'knowledgeShare', value: 0.02 }, { key: 'knowledgeShare', value: 0.02 }] }))
       .toBe("This desk closes 2% of the gap to the group's expert each week, with 2 or more people nearby");
     expect(adjacencyWords({ receives: [{ key: 'knowledgeShare', value: 0.02 }, { key: 'knowledgeShare', value: 0.03 }] })).toContain('closes 3%');
-    expect(adjacencyWords({ receives: [{ key: 'novelty', value: 0.03 }, { key: 'novelty', value: 0.03 }] })).toBe('This desk gets +6% freshness');
+    expect(adjacencyWords({ receives: [{ key: 'novelty', value: 0.03 }, { key: 'novelty', value: 0.03 }] })).toBe('This desk gets +6% new ideas');
   });
 
   it('keeps the cooler apart from the flat bonuses a desk also gets', () => {
     expect(adjacencyWords({ receives: [{ key: 'knowledgeShare', value: B.cooler.share }, { key: 'novelty', value: 0.04 }] }))
-      .toBe(`This desk gets +4% freshness. This desk closes ${Math.round(B.cooler.share * 100)}% of the gap to the group's expert each week, with 2 or more people nearby`);
+      .toBe(`This desk gets +4% new ideas. This desk closes ${Math.round(B.cooler.share * 100)}% of the gap to the group's expert each week, with 2 or more people nearby`);
   });
 });

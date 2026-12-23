@@ -1799,6 +1799,97 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
   return results;
 }
 
+// The run ends, won or lost, with the camera at a founder's desk (swoops.js ending). -> who it films.
+export function setupEnding(R, S, { won = true, reason = won ? 'anniversary' : 'bankrupt', week = [] } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  S.gameOver = { won, reason, score: 1000, epilogue: [] };
+  R.handleEvents([...week, { type: 'gameOver', won }], S);
+  return R.moments.active.find(([, m]) => m === 'ending')?.[0] ?? null;
+}
+
+// The company collapses, always with an outage running: a founder leads the repair at their desk, two
+// more have just been called to it, and something launched the same week. step() draws one frame.
+// -> who leads it.
+export function setupCollapse(R, S, step) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  S.office.placed = S.office.placed.filter((p) => p.itemId !== 'server_rack');
+  const lead = S.staff.find((p) => p.founder && !R.walkOf(p.id)?.hidden).id;
+  S.outage = { productId: S.products[0]?.id ?? null, kind: 'db_wipe', severity: 3, weeks: 9, unrecoverable: true, responderIds: [lead], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '' };
+  const leads = () => R.moments.active.some(([id, m]) => id === lead && m === 'respond');
+  for (let i = 0; i < 600 && !leads(); i++) step();
+  if (!leads()) return null;
+  S.outage.responderIds = [lead, ...S.staff.filter((p) => p.id !== lead && !p.remote && p.mood !== 'away').slice(0, 2).map((p) => p.id)];
+  for (let i = 0; i < 12; i++) step();
+  return lead;
+}
+export const endCollapse = (R, S) => setupEnding(R, S, { won: false, reason: 'collapse', week: [{ type: 'celebrate', staffId: null, cause: 'Product launched' }] });
+
+// The end of a run from all four views in each: won, lost, and lost with an outage running. The camera
+// never goes through anything and nobody's head fills the picture; while it is in close the founder
+// looks into it with the right face, nobody walks and every column is solid; it says each beat once,
+// in order; and Keep playing brings the player's own view back.
+export async function runEndingChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  const told = [], hear = (e) => told.push(e.detail);
+  addEventListener('hitl:ending', hear);
+  for (let view = 0; view < 4; view++) {
+    for (const how of ['won', 'lost', 'collapse']) {
+      const won = how === 'won', kept = S.office.placed, lead = how === 'collapse' ? setupCollapse(R, S, frame) : null;
+      told.length = 0;
+      const id = how === 'collapse' ? endCollapse(R, S) : setupEnding(R, S, { won }), start = told[0];
+      const out = { through: null, headNear: Infinity, face: 180, seen: 0, framed: 0, look: null, ghost: 1, walked: 0 };
+      const spots = new Map();
+      const { targets, drawn } = R.office.sightBlockers({ shell: true });
+      for (let i = 0; id && start && i / 30 < start.wide + 1; i++) {
+        frame();
+        const t = R.swoop.debug?.t ?? 0;
+        R.swoop.camera.getWorldPosition(pos);
+        if (pos.y < 4) {
+          if (i) {
+            way.subVectors(pos, was);
+            cast.set(was, way.clone().normalize());
+            cast.far = way.length() + 0.05;
+            const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+            if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${t.toFixed(2)} s`;
+          }
+          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
+          for (const c of R.office.current.columns ?? []) out.ghost = Math.min(out.ghost, c.fade);
+        }
+        was.copy(pos);
+        for (const p of S.staff) {
+          const w = R.walkOf(p.id), at = spots.get(p.id);
+          if (!w || w.hidden) continue;
+          if (at && t > start.face && t < start.leave) out.walked = Math.max(out.walked, Math.hypot(w.at.x - at.x, w.at.z - at.z));
+          if (t <= start.face) spots.set(p.id, { ...w.at });
+        }
+        // The middle of the time it holds still beside them.
+        if (Math.abs(t - (start.face + start.leave) / 2) < dt) {
+          const { film, face } = R.probe(id);
+          out.face = film.faceCam; out.seen = film.visible; out.framed = film.framed; out.look = face;
+        }
+      }
+      const wide = R.swoop.kind === 'ending';
+      S.gameOver = null;
+      if (how === 'collapse') { S.outage = null; S.office.placed = kept; }
+      for (let i = 0; i < 90; i++) frame();
+      const beats = told.map((d) => d.phase).join(' '), left = R.swoop.active || R.moments.active.some(([, m]) => m === 'ending');
+      const pass = !!id && beats === 'start face leave wide end' && wide && !left && !out.through && out.headNear > 0.45 && out.ghost > 0.99
+        && out.face <= 35 && out.seen >= 0.6 && out.framed >= 0.8 && out.look === (won ? 'beaming' : 'worried') && out.walked < 0.05 && (how !== 'collapse' || !!lead);
+      results.push({ name: `moment:ending:${how}-${view}`, pass, who: id, lead, walkedM: +out.walked.toFixed(2), beats, cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), columnSolid: +out.ghost.toFixed(2), look: out.look, faceDeg: out.face, seen: out.seen, framed: out.framed, stays: wide, left });
+    }
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  removeEventListener('hitl:ending', hear);
+  return results;
+}
+
 // An outage's named responders, at the floor's rack and then, with the rack taken away, round a
 // desk: at least two gather, nobody stands in furniture (the lead sits in their own chair), and at
 // the all-clear every one of them lets go within ten seconds.
@@ -2066,6 +2157,87 @@ export function setupTraining(R, S, { full = false, maxFrames = 1200 } = {}) {
   return p.id;
 }
 
+// Someone settled at a desk starts a workshop there, and finishes it.
+export function startWorkshop(R, S, id) {
+  S.staff.find((x) => x.id === id).training = { program: 'workshop', startWeek: S.week, landsWeek: S.week + 1, focus: null };
+}
+export function landWorkshop(R, S, id) {
+  S.week += 1;
+  S.staff.find((x) => x.id === id).training = null;
+  R.handleEvents([{ type: 'trainingLanded', staffId: id, ...TRAINED, program: 'workshop' }], S);
+}
+// The same for the staging probe, as far as the end of the week. Returns their id.
+export function setupWorkshop(R, S) {
+  const p = S.staff.find((x) => !x.founder && R.isSeated(x.id));
+  if (!p) return null;
+  startWorkshop(R, S, p.id);
+  window.__advance(150);
+  landWorkshop(R, S, p.id);
+  return p.id;
+}
+
+// A workshop at four people's desks, with the view turned between them. The book stays out of the
+// reader's head and out of the desk, and the pile stands on the desk rather than in what is on it. Then
+// the cheer: on open floor, clear of furniture and colleagues, in the camera's view.
+async function runWorkshopChecks(R, S, frame) {
+  const results = [], pc = (v) => +(100 * v).toFixed(2), isHead = (o) => o.userData.part === 'head';
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: false, swoops: false } }));
+  for (const [n, p] of S.staff.filter((x) => !x.founder && R.isSeated(x.id)).slice(0, 4).entries()) {
+    const all = furnitureOf(R), out = { read: 0, bookHead: 0, bookIn: 0, pileIn: 0, cheered: 0, worst: 0, seen: 1, hiddenBy: null };
+    startWorkshop(R, S, p.id);
+    let cast = null;
+    for (let i = 0; i < 240; i++) {
+      frame();
+      const root = charOf(R.scene, p.id), book = root.getObjectByName('book'), pile = root.getObjectByName('bookstack');
+      if (i % 10 || !book || !pile) continue;
+      out.read++;
+      root.updateMatrixWorld(true);
+      const pts = vertices(book, 2), stack = vertices(pile, 2), foot = Math.min(...stack.map((v) => v.y));
+      out.bookHead = Math.max(out.bookHead, insideCount(pts, meshes(root).filter(isHead)) / pts.length);
+      out.bookIn = Math.max(out.bookIn, insideCount(pts, all) / pts.length);
+      // The lowest book rests on the desk's surface, so only what is above it counts.
+      const above = stack.filter((v) => v.y > foot + 0.03);
+      out.pileIn = Math.max(out.pileIn, insideCount(above, all) / above.length);
+    }
+    landWorkshop(R, S, p.id);
+    let played = false;
+    for (let i = 0; i < 1200 && !(played && !R.training.debug); i++) {
+      frame();
+      const run = R.training.debug, st = R.moments.staging(p.id);
+      played ||= !!run;
+      if (run?.phase !== 'scene') continue;
+      (cast ??= crowdMeasure(R, S, { ids: [p.id] })).sample(1 / 30);
+      // From when they have come to a stop: the last step of the way there may still brush a desk's leg.
+      if (i % 3 || st?.beat !== 'small' || run.t < 0.2) continue;
+      out.cheered++;
+      // With no open floor near they cheer in the chair, where their legs belong under the desk.
+      const me = charOf(R.scene, p.id), sat = R.isSeated(p.id), trunk = sat ? vertices(me, 8, (o) => isUpper(o) && !isArm(o)) : null;
+      const v = sat ? insideCount(trunk, all) / trunk.length : bodyInside(me, all, false), sight = R.probeViews(p.id, [0])?.[0];
+      if (sat) out.sat = true;
+      if (v > out.worst) {
+        out.worst = v;
+        out.who = `in ${[...R.office.placed.values()].filter((e) => bodyInside(charOf(R.scene, p.id), meshes(e.obj), false) > 0).map((e) => `${e.itemId}:${e.id}`).join(', ')} at ${actorAt(R, p.id).pos}, ${R.training.debug.t} s`;
+        const hit = [];
+        me.traverse((o) => { if (o.isMesh && !isArm(o) && exact?.(me, all, (x) => x === o && shown(x, me)) > 0) hit.push(o.userData.part ?? o.name ?? o.parent?.name); });
+        out.who += ` (${hit.join(', ')})`;
+      }
+      if (sight && sight.visible < out.seen) { out.seen = sight.visible; out.hiddenBy = sight.occluder; }
+    }
+    const apart = cast?.result();
+    results.push({
+      name: `moment:training:workshop-${n}`,
+      pass: out.read > 10 && out.bookHead === 0 && out.bookIn < 0.01 && out.pileIn < 0.01 && out.cheered > 10 && out.worst < 0.01 && apart?.pairS === 0 && out.seen >= 0.8,
+      read: out.read, bookInHeadPct: pc(out.bookHead), bookInFurniturePct: pc(out.bookIn), pileInFurniturePct: pc(out.pileIn),
+      cheered: out.cheered, sat: !!out.sat, insidePct: pc(out.worst), who: out.who ?? null, overlapS: apart?.pairS ?? null, nearest: apart?.nearest ?? null, seen: out.seen, hiddenBy: out.hiddenBy,
+    });
+    for (let k = 0; k < 120; k++) frame();
+    R.rotateView(1);
+    for (let k = 0; k < 60; k++) frame();
+  }
+  if (results.length < 4) results.push({ name: 'moment:training:workshop-cast', pass: false, reason: `only ${results.length} people at desks` });
+  return results;
+}
+
 // Training as a moment, from four people's desks, with the view turned between them: the wave, the way
 // in, and the scene with the camera in close or the small one, in turn. Nobody in it, nor the bag set
 // down beside them, stands in furniture; the three of them stay clear of each other and of the bag;
@@ -2112,7 +2284,8 @@ export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
       if (bag) {
         const pts = vertices(bag, 2);
         out.bagIn = Math.max(out.bagIn, insideCount(pts, all) / pts.length);
-        for (const id of ids) out.bagOn = Math.max(out.bagOn, bodyInside(charOf(R.scene, id), meshes(bag)));
+        // Their own hand reaches for its strap.
+        for (const id of ids) out.bagOn = Math.max(out.bagOn, bodyInside(charOf(R.scene, id), meshes(bag), id !== p.id));
       }
       if (run?.size === 'full' && run.phase === 'scene' && run.t > 1.2 && run.t < run.beats.close) for (const id of ids) {
         const film = R.probe(id).film;
@@ -2143,7 +2316,7 @@ export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
     for (let k = 0; k < 60; k++) frame();
   }
   if (goers.length < 4) results.push({ name: 'moment:training:cast', pass: false, reason: `only ${goers.length} people at desks` });
-  return results;
+  return [...results, ...await runWorkshopChecks(R, S, frame)];
 }
 
 // The game moment: someone (not a founder) settled at a desk with a mouse plays the factory game

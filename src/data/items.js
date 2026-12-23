@@ -54,7 +54,7 @@ const rows = [
     [{ novelty: 0.05 }, { novelty: 0.1 }, { novelty: 0.15 }], null],
   ['library', 'Library Nook', 'Books, a lamp, a comfy chair. People learn the systems faster.', 1, [6000, 18000, 54000],
     [{ knowledgeGain: 0.15 }, { knowledgeGain: 0.3 }, { knowledgeGain: 0.45 }], null],
-  ['monitoring_wall', 'Monitoring Wall', 'Big screens full of agent logs. Overseers cover more ground.', 1, [7000, 21000, 60000],
+  ['monitoring_wall', 'Monitoring Wall', 'Big screens full of agent logs. People checking the agents cover more ground.', 1, [7000, 21000, 60000],
     [{ oversight: 0.15 }, { oversight: 0.3 }, { oversight: 0.45 }], null],
   ['server_rack', 'Server Racks', 'Your own hardware. Less to maintain, fewer bad days.', 0, [5000, 15000, 45000],
     [{ maintenanceNeed: -0.05, uptimeFloor: 0.03 }, { maintenanceNeed: -0.1, uptimeFloor: 0.06 }, { maintenanceNeed: -0.15, uptimeFloor: 0.1 }], null],
