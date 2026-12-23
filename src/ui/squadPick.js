@@ -15,7 +15,7 @@ export function memberStand(s, sq, p, targetProjectId) {
   if (p.mood === 'away' || p.assignment?.type === 'sabbatical') return { kind: 'away', text: 'away', comes: false };
   if ((sq.crewIds ?? []).includes(p.id)) {
     const prod = (s.products ?? []).find((x) => x.id === p.assignment?.targetId);
-    return { kind: 'crew', text: `upkeep: stays on ${prod?.name ?? 'its product'}`, comes: false };
+    return { kind: 'crew', text: `maintenance: stays on ${prod?.name ?? 'its product'}`, comes: false };
   }
   const a = p.assignment ?? { type: 'idle' };
   if (a.type === 'project' && a.targetId === targetProjectId) return { kind: 'here', text: 'already on this project', comes: false };
@@ -62,8 +62,8 @@ export function createSquadStrip({ ctx, picked, pool, targetProjectId = null, on
     const mode = sq.afterLaunch ?? 'upkeep';
     // One row: the label, then the two options as a single segmented control of equal halves.
     const seg = h('div.sqseg', { role: 'group', 'aria-label': 'After launch' },
-      ...[['upkeep', 'Upkeep'], ['maintenance', 'Maintenance']].map(([m, label]) => {
-        const b = h('button.sqsegb', { type: 'button', title: m === 'upkeep' ? 'Keep the engineers who know the product on upkeep and bench the rest for two weeks' : 'Send everyone to maintenance', onclick: () => { if (ctx.act({ type: 'setSquadAfterLaunch', squadId: sq.id, mode: m }).ok) render(); } }, label);
+      ...[['upkeep', 'Keep a crew'], ['maintenance', 'Everyone']].map(([m, label]) => {
+        const b = h('button.sqsegb', { type: 'button', title: m === 'upkeep' ? 'Keep the engineers who know the product on maintenance and bench the rest for two weeks' : 'Send everyone to maintenance', onclick: () => { if (ctx.act({ type: 'setSquadAfterLaunch', squadId: sq.id, mode: m }).ok) render(); } }, label);
         toggleClass(b, 'on', mode === m);
         b.setAttribute('aria-pressed', mode === m ? 'true' : 'false');
         return b;

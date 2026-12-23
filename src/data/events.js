@@ -4,9 +4,23 @@ import { SV_NODS } from './sv-nods.js';
 import { DOTCOM_EVENTS } from './dotcom.js';
 import { WEB2_EVENTS } from './web2.js';
 import { PREINTERNET_EVENTS } from './preinternet.js';
+
+// The first user test's choices, with B.pacing.firstTest on and off. {testStuck} is what the stranger got stuck on.
+const FIRST_TEST_CHOICES = [
+  { label: 'Watch in silence', hint: 'See what goes wrong. About a week to fix it, and better reviews at launch', effects: { userTest: 'watch' }, outcome: '{testStuck} Fixing it takes about a week.' },
+  { label: 'Explain everything as they go', hint: 'The team feels great. Any problem is still there at launch', effects: { teamMeaning: 3, userTest: 'explain' }, outcome: 'They love it! They loved the explanation, anyway.' },
+  { label: 'Skip it and keep building', hint: 'Launch about a week sooner. Any problem is still there at launch', effects: { userTest: 'skip' }, outcome: 'You will find out what users think at launch. Like everyone does.' },
+];
+const QUIET_TEST_CHOICES = [
+  { label: 'Watch in silence', hint: 'It hurts. Everyone learns faster for 8 weeks', effects: { teamMeaning: -1, modifier: { key: 'xp', value: 0.15, weeks: 8, label: 'Lessons from the user test' } }, outcome: 'They look for the save button for four minutes. Nobody breathes. Nobody forgets it.' },
+  { label: 'Explain everything as they go', hint: 'Feels great; the team is happier, and learns nothing', effects: { teamMeaning: 3 }, outcome: 'They love it! They loved the explanation, anyway.' },
+  { label: 'Skip it and keep building', hint: 'A little more output for 4 weeks', effects: { modifier: { key: 'output', value: 0.05, weeks: 4, label: 'Heads down' } }, outcome: 'You will find out what users think at launch. Like everyone does.' },
+];
 import { AI_INTERVIEW_EVENTS } from './ai-interviews.js';
 import { Y2K_EVENTS } from './y2k.js';
 import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
+import { FIRST_ASKS } from './first-asks.js';
+import { DATED_ASKS } from './dated-asks.js';
 // Random and triggered events. `when(state, h)` receives helpers from the sim:
 // h = { B, mrr, live, bestScore, usesModel(id), offerReady }. Optional eras: [eraIds] limits an event to those eras;
 // without it an event is kept out of the Classic era when its text mentions AI. marks: a flag set to the week it is raised.
@@ -20,6 +34,8 @@ import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
 // quiet: 'notice': news, not a question. It always takes its default choice and its quietLine tells the player.
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
 // alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
+// firstAsk: 'always' | 'whenQuiet': a question until the player has seen it once in this company (listed in first-asks.js).
+// dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
 // happensUnseen: its default choice happens even if the player never saw the question; any other unseen question changes nothing.
 // size: 'company' | 'ordinary' | 'small' overrides how big the decision is (src/sim/sizes.js); with 'company', `agree: true`
 // marks each choice that asks for a second press.
@@ -300,12 +316,12 @@ const list = [
     ],
   },
   {
-    id: 'four_day_week_review', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'four_day_week_review', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
     when: () => true,
     title: 'Four-day week: keep going?',
     text: 'Time to review the four-day week. Output dipped a bit. People look like they sleep now. What does {company} do?',
     choices: [
-      { label: 'Keep it', hint: 'Less output, better recovery for 52 weeks, then review again', effects: { modifier: [{ key: 'output', value: -0.1, weeks: 52, label: 'Four-day week' }, { key: 'meaningRecovery', value: 0.4, weeks: 52, label: 'Four-day week' }], followUp: { eventId: 'four_day_week_review', inWeeks: 52 } }, outcome: 'It is official. Someone makes a banner. It is slightly crooked and perfect.' },
+      { label: 'Keep it', hint: 'Less output, better recovery for 260 weeks, then review again', effects: { modifier: [{ key: 'output', value: -0.1, weeks: 260, label: 'Four-day week' }, { key: 'meaningRecovery', value: 0.4, weeks: 260, label: 'Four-day week' }], followUp: { eventId: 'four_day_week_review', inWeeks: 260 } }, outcome: 'It is official. Someone makes a banner. It is slightly crooked and perfect.' },
       { label: 'Back to five days', hint: 'Team meaning down', effects: { teamMeaning: -4 }, outcome: 'Friday returns. It is greeted like a tax audit.' },
     ],
   },
@@ -411,7 +427,9 @@ const list = [
     title: 'An enterprise RFP',
     text: 'A bank wants {product}. Their security questionnaire has 340 questions, four about the model you use.',
     choices: [
-      { label: 'Bid for it', hint: 'Wins if the model is compliance-friendly', effects: { cond: { test: 'subjectCompliant', then: { customersPct: 15, brand: 2 }, else: { brand: -1 } } }, outcome: 'The questionnaire is submitted. Legal needs a nap.' },
+      { label: 'Bid for it', hint: 'Wins if the model is compliance-friendly', effects: { cond: { test: 'subjectCompliant',
+        then: { customersPct: 15, brand: 2, chat: { from: '@officebot', important: true, text: 'We won the bank bid for {product}: customers +15%, brand +2. All 340 answers were read. Nobody knows by whom.' } },
+        else: { brand: -1, chat: { from: '@officebot', important: true, text: 'We lost the bank bid for {product}: their compliance team will not sign off on {model}. Brand -1. They did compliment the binder.' } } } }, outcome: 'The questionnaire is submitted. Legal needs a nap.' },
       { label: 'Pass', hint: 'Nothing happens', effects: {}, outcome: 'The bank buys from {incumbent}. Of course.' },
     ],
   },
@@ -777,11 +795,9 @@ const list = [
     stage: { prop: 'visitor_chair', anchor: 'subjectDesk' },
     title: 'The first user test',
     text: 'A real person, found through a friend of a friend, is about to try {company}\'s first product. The founders are hiding behind a door.',
-    choices: [
-      { label: 'Watch in silence', hint: 'It hurts. Everyone learns faster for 8 weeks', effects: { teamMeaning: -1, modifier: { key: 'xp', value: 0.15, weeks: 8, label: 'Lessons from the user test' } }, outcome: 'They look for the save button for four minutes. Nobody breathes. Nobody forgets it.' },
-      { label: 'Explain everything as they go', hint: 'Feels great; the team is happier, and learns nothing', effects: { teamMeaning: 3 }, outcome: 'They love it! They loved the explanation, anyway.' },
-      { label: 'Skip it and keep building', hint: 'A little more output for 4 weeks', effects: { modifier: { key: 'output', value: 0.05, weeks: 4, label: 'Heads down' } }, outcome: 'You will find out what users think at launch. Like everyone does.' },
-    ],
+    // Under B.pacing.firstTest it waits for an answer and changes the product (src/sim/first-test.js).
+    get noExpire() { return B.pacing.firstTest; },
+    get choices() { return B.pacing.firstTest ? FIRST_TEST_CHOICES : QUIET_TEST_CHOICES; },
   },
   // Ladder chunk: the lockdown, the work policy, office pets, and the rival
   {
@@ -1207,6 +1223,7 @@ const list = [
   },
   {
     id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true,
+    quietLine: { channel: 'general', important: true, text: 'Project {moonshot} had its check-in and carries on, at {moonshotWeekly} a week. The curtain is now load-tested.' },
     when: () => true,
     title: 'Project {moonshot}: the check-in',
     text: 'The moonshot team presents. There is a demo. The demo works, mostly. They need more time and, it turns out, more money.',
@@ -1304,7 +1321,8 @@ const list = [
   },
 ];
 
-export const EVENTS = Object.fromEntries([...list, ...OFFICE_NODS, ...SV_NODS, ...DOTCOM_EVENTS, ...WEB2_EVENTS, ...Y2K_EVENTS, ...PREINTERNET_EVENTS, ...AI_INTERVIEW_EVENTS].map((e) => [e.id, e]));
+export const EVENTS = Object.fromEntries([...list, ...OFFICE_NODS, ...SV_NODS, ...DOTCOM_EVENTS, ...WEB2_EVENTS, ...Y2K_EVENTS, ...PREINTERNET_EVENTS, ...AI_INTERVIEW_EVENTS]
+  .map((e) => [e.id, Object.assign(e, FIRST_ASKS[e.id] && { firstAsk: FIRST_ASKS[e.id] }, DATED_ASKS.includes(e.id) && { dated: true })]));
 
 export const INCIDENT_EVENT = {
   db_wipe: 'agent_db_wipe', runaway_spend: 'agent_runaway_spend', mass_email: 'agent_mass_email',

@@ -10,8 +10,12 @@
 #                             (scripts/lib/quiet.sh), which waits for every slot.
 #   --gpu                     one of HITL_GPU_SLOTS (default 12) GPU slots, of which those past the first
 #                             HITL_GPU_BASE_SLOTS (3) are taken only while the card has HITL_GPU_SPARE_MB
-#                             (8000) free; they stay shut when the memory can't be read, and
-#                             HITL_GPU_SPARE_MB=0 opens them always. GPU renders cost a small fraction of
+#                             (4500) free; they stay shut when the memory can't be read, and
+#                             HITL_GPU_SPARE_MB=0 opens them always. Without that variable the value is
+#                             read from the file gpu-spare-mb in HITL_LOCK_DIR on every look, so writing
+#                             it reaches jobs already waiting. A job takes its memory some seconds after
+#                             it starts, so each slot taken in the last HITL_GPU_SETTLE_S (30) seconds
+#                             counts HITL_GPU_JOB_MB (1200) against what reads as free. GPU renders cost a small fraction of
 #                             the CPU; the bound is about the card's memory: it holds more jobs than
 #                             this, and the spare-memory rule protects it when something else fills it.
 #                             A slot is taken only while the card
@@ -136,17 +140,34 @@ fi
 
 FREE_MB="${HITL_GPU_FREE_MB:-3000}"
 BASE_SLOTS="${HITL_GPU_BASE_SLOTS:-3}"
-SPARE_MB="${HITL_GPU_SPARE_MB:-8000}"
+SPARE_DEFAULT=4500
+JOB_MB="${HITL_GPU_JOB_MB:-1200}"
+SETTLE_S="${HITL_GPU_SETTLE_S:-30}"
 # The first card's free memory in MiB; prints nothing when it can't be read.
 vram_free_mb() {
   timeout 5 nvidia-smi --query-gpu=memory.total,memory.used --format=csv,noheader,nounits 2>/dev/null | head -n 1 \
     | awk -F', *' 'NF >= 2 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ { print $1 - $2 }'
 }
 GATE="$DIR/gpu-gate.lock"
+stamp() { : >"$DIR/gpu-render-$(($1 + 1)).stamp"; }
+# How many slots were taken in the last SETTLE_S seconds and are still held.
+starting() {
+  local n k=0 at now
+  printf -v now '%(%s)T' -1
+  for n in "${!gpu_locks[@]}"; do
+    at="$(stat -c %Y "$DIR/gpu-render-$((n + 1)).stamp" 2>/dev/null)" || continue
+    [ $((now - at)) -lt "$SETTLE_S" ] || continue
+    flock -n "${gpu_locks[$n]}" true || k=$((k + 1))
+  done
+  echo "$k"
+}
 [ "$exclusive" = 1 ] && weight="$SLOTS"
 [ "$weight" -gt "$SLOTS" ] && weight="$SLOTS"
 t0=$SECONDS; t0r=$EPOCHREALTIME; said=0; queued=0; vram_wait=0; gate_held=""
 while :; do
+  # Read on every look, so a change to the machine's file reaches jobs already waiting.
+  SPARE_MB="${HITL_GPU_SPARE_MB:-$(cat "$DIR/gpu-spare-mb" 2>/dev/null)}"
+  [[ "$SPARE_MB" =~ ^[0-9]+$ ]] || SPARE_MB="$SPARE_DEFAULT"
   free=""; { [ "$FREE_MB" -gt 0 ] || [ "$SPARE_MB" -gt 0 ]; } 2>/dev/null && free="$(vram_free_mb)"
   if [ -n "$free" ] && [ "$free" -lt "$FREE_MB" ]; then
     [ $said = 1 ] || { echo "with-render-lock: waiting for $FREE_MB MiB of free GPU memory (${free} MiB free)" >&2; said=1; vram_wait=1; }
@@ -165,6 +186,7 @@ while :; do
         if flock -n "$fd"; then got+=("$fd"); fd=$((fd + 1)); else eval "exec $fd>&-"; fi
       done
       if [ ${#got[@]} -ge "$weight" ]; then
+        for n in "${!gpu_locks[@]}"; do flock -n "${gpu_locks[$n]}" true || stamp "$n"; done
         exec 7>&-
         echo "with-render-lock: waited $((SECONDS - t0))s for $weight GPU render slots" >&2
         t0=$t0r; log_wait slots="$weight" vram_wait="$vram_wait"
@@ -176,15 +198,22 @@ while :; do
   else
     # A small run waits at the gate while a weighted run is collecting its slots.
     exec 7>"$GATE"
-    if flock -s -w 1 7; then
+    # One small run at a time looks at the card and takes its slot, so two never count the same memory.
+    exec 6>"$DIR/gpu-admit.lock"
+    if flock -s -w 1 7 && flock -w 1 6; then
+      # A job just started has not taken its memory yet: each one is held back from what reads as free.
+      room="$free"
+      if [ -n "$free" ]; then free="$(vram_free_mb)"; room=""; [ -z "$free" ] || room=$((free - $(starting) * JOB_MB)); fi
       for n in "${!gpu_locks[@]}"; do
         # Slots past the base ones are for a card with room: another tool's model can hold most of it.
         # A card whose memory can't be read counts as full.
-        [ "$n" -lt "$BASE_SLOTS" ] || [ "$SPARE_MB" = 0 ] || { [ -n "$free" ] && [ "$free" -ge "$SPARE_MB" ]; } || break
+        [ "$n" -lt "$BASE_SLOTS" ] || [ "$SPARE_MB" = 0 ] || { [ -n "$room" ] && [ "$room" -ge "$SPARE_MB" ]; } || break
+        [ "$FREE_MB" = 0 ] || [ -z "$room" ] || [ "$room" -ge "$FREE_MB" ] || break
         lock="${gpu_locks[$n]}"
         exec 8>"$lock"
         if flock -n 8; then
-          exec 7>&-
+          stamp "$n"
+          exec 6>&- 7>&-
           slot="${lock##*-}"; echo "with-render-lock: waited $((SECONDS - t0))s for GPU render slot ${slot%.lock}" >&2
           t0=$t0r; log_wait slot="${slot%.lock}" vram_wait="$vram_wait"
           export HITL_RENDER_LOCK_HELD=$$
@@ -193,7 +222,7 @@ while :; do
         exec 8>&-
       done
     fi
-    exec 7>&-
+    exec 6>&- 7>&-
   fi
   [ $queued = 1 ] || { echo "with-render-lock: waiting for $weight GPU render slot(s)" >&2; queued=1; }
   [ $((SECONDS - t0)) -lt "$WAIT" ] || { t0=$t0r; log_wait timed_out=1; echo "with-render-lock: no GPU render slot after ${WAIT}s" >&2; exit 75; }

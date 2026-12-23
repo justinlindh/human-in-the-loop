@@ -3,6 +3,7 @@ import { officeShape } from '../data/office.js';
 import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
+import { solidHits } from './solid-hits.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -1771,7 +1772,7 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
             way.subVectors(pos, was);
             cast.set(was, way.clone().normalize());
             cast.far = way.length() + 0.05;
-            const hit = way.length() > 1e-4 && cast.intersectObjects(targets, true).find((h) => h.object.isMesh && drawn(h.object));
+            const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
             if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
           }
           for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
@@ -1854,7 +1855,7 @@ export async function runEndingChecks(R, S, { dt = 1 / 30 } = {}) {
             way.subVectors(pos, was);
             cast.set(was, way.clone().normalize());
             cast.far = way.length() + 0.05;
-            const hit = way.length() > 1e-4 && cast.intersectObjects(targets, true).find((h) => h.object.isMesh && drawn(h.object));
+            const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
             if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${t.toFixed(2)} s`;
           }
           for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
@@ -1983,8 +1984,47 @@ export async function runPairCheck(R, S, label, { dt = 1 / 30 } = {}) {
   S.office.placed = S.office.placed.filter((p) => p.id !== 'new_table');
   step(60);
   R.perks.hold = true;
+  // Whole games at each table, standing each way, with somebody talking to the players all through: both
+  // keep facing the table, and the ball is there.
+  const talker = S.staff.find((p) => p.mood !== 'away' && !p.remote && !ids.includes(p.id));
+  const facing = [];
+  for (const itemId of ['foosball', 'pingpong']) for (const rot of [0, 1, 2, 3]) {
+    const g = footprint(itemId, rot), pose = itemId === 'foosball' ? 'play' : 'paddle', free = [];
+    for (let y = 1; y < L.grid.h - g.h; y++) for (let x = 1; x < L.grid.w - g.w; x++) {
+      let ok = true;
+      for (let i = -1; i <= g.w && ok; i++) for (let j = -1; j <= g.h && ok; j++) if (used.has(`${x + i},${y + j}`)) ok = false;
+      if (ok) free.push({ x, y });
+    }
+    const row = { itemId, rot, frames: 0, worst: 0, noBall: 0 };
+    facing.push(row);
+    // Not every free tile has a way in for two, so a table nobody reaches is tried a few tiles on.
+    for (let k = 0; k < free.length && k < 20 && !row.frames; k += 5) {
+      S.office.placed.push({ id: 'turned_table', itemId, level: 1, ...free[k], rot });
+      step(30);
+      const sent = R.perks.send(ids, 'turned_table', { dur: 8 }), e = R.office.placed.get('turned_table');
+      for (let i = 0; i < 40 * 30 && sent; i++) {
+        if (talker && i % 60 === 0) R.handleEvents([{ type: 'say', id: `pair-say-${itemId}-${rot}-${k}-${i}`, week: S.week, staffId: talker.id, toId: ids[(i / 60) % 2], text: 'Is anyone looking at the build?' }], S);
+        step(1);
+        if (!ids.every((id) => R.perks.peek(id).temp?.anim === pose)) { if (row.frames || !R.perks.sessions) break; continue; }
+        // The first half second is the turn from the walk to the table.
+        if (++row.frames <= 15) continue;
+        for (const id of ids) {
+          const root = charOf(R.scene, id), want = Math.atan2(e.target.x - root.position.x, e.target.z - root.position.z);
+          row.worst = Math.max(row.worst, Math.abs(Math.atan2(Math.sin(root.rotation.y - want), Math.cos(root.rotation.y - want))));
+        }
+        let ball = false;
+        R.scene.traverse((o) => { ball ||= o.isMesh && o.geometry.type === 'SphereGeometry' && o.material.name === (itemId === 'foosball' ? 'pal_marker_orange' : 'pal_paper'); });
+        if (!ball) row.noBall++;
+      }
+      S.office.placed = S.office.placed.filter((p) => p.id !== 'turned_table');
+      step(60);
+    }
+    row.worst = +row.worst.toFixed(2);
+    if (!row.frames) row.why = free.length ? 'no game' : 'no room';
+  }
+  const faced = facing.every((g) => !g.why && g.frames > 60 && g.worst < 0.35 && !g.noBall);
   const game = travel > 1 && off === 0 && turn > 0.3 && newToy !== null;
-  return { name: `pairs:${label}`, pass: readyAt !== null && playedAt !== null && game && blockedSide, staff: S.staff.length, readyAt, playedAt, table: spot, ballTravel: +travel.toFixed(2), offPitch: off, rodTurn: +turn.toFixed(2), newToyAt: newToy, blockedSide };
+  return { name: `pairs:${label}`, pass: readyAt !== null && playedAt !== null && game && blockedSide && faced, staff: S.staff.length, talkedTo: !!talker, facing: facing.map((g) => `${g.itemId} ${g.rot}: ${g.why ?? `off by at most ${g.worst} in ${g.frames} frames${g.noBall ? `, no ball in ${g.noBall}` : ''}`}`), readyAt, playedAt, table: spot, ballTravel: +travel.toFixed(2), offPitch: off, rodTurn: +turn.toFixed(2), newToyAt: newToy, blockedSide };
 }
 
 // The sky backdrop redraws at most a few times a second; a change inside that window must still be

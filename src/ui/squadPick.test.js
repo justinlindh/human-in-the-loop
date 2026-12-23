@@ -26,7 +26,7 @@ it('says who can come from a squad and why the others cannot', () => {
   const q = s.squads[0];
   const by = (id) => memberStand(s, q, s.staff.find((p) => p.id === id), 'jA');
   expect(by('a')).toMatchObject({ kind: 'ok', comes: true });
-  expect(by('b')).toMatchObject({ kind: 'crew', comes: false, text: 'upkeep: stays on Ledgerster' });
+  expect(by('b')).toMatchObject({ kind: 'crew', comes: false, text: 'maintenance: stays on Ledgerster' });
   expect(by('d')).toMatchObject({ kind: 'moves', comes: true, text: 'moves from Beta' });
   expect(by('e')).toMatchObject({ kind: 'away', comes: false });
   expect(memberStand(s, q, s.staff.find((p) => p.id === 'd'), 'jB')).toMatchObject({ kind: 'here', comes: false });
@@ -69,7 +69,7 @@ it('the breakdown opens inline with the amber and grey lines and the After launc
   document.body.append(strip.el);
   document.querySelector('.sqchev').click();
   expect(document.querySelector('.sqwhy.moves').textContent).toBe('moves from Beta');
-  expect(document.querySelector('.sqwhy.crew').textContent).toBe('upkeep: stays on Ledgerster');
+  expect(document.querySelector('.sqwhy.crew').textContent).toBe('maintenance: stays on Ledgerster');
   const row = document.querySelector('.sqafter');
   expect(row.querySelectorAll('.sqsegb')).toHaveLength(2);
   row.querySelectorAll('.sqsegb')[1].click();

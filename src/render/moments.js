@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
+import { solidHits } from './solid-hits.js';
 import { PALETTE as P } from './palette.js';
 import { createCharacter } from './character.js';
 import { SET_LOOK } from './look.js';
@@ -862,7 +863,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     ray.far = 12;
     for (const y of ys) for (const a of across) {
       ray.set(rayFrom.set(at.x + (sx / sl) * a, y, at.z + (sz / sl) * a), dir);
-      if (ray.intersectObjects(targets, true).some((hit) => hit.object.isMesh && drawn(hit.object)
+      if (solidHits(ray, targets).some((hit) => drawn(hit.object)
         && ![].concat(hit.object.material).every((m) => m?.transparent && m.opacity < 0.5))) return false;
     }
     if (body && personInFront(at, getYaw() + turn)) return false;
@@ -1103,7 +1104,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       const far = _to.length();
       ray.set(_eye, _to.normalize());
       ray.far = far - 0.3;
-      return ray.intersectObjects(sight.targets, true).some((h) => h.distance > 0.35 && h.object.isMesh && sight.drawn(h.object) && !h.object.userData.propId);
+      return solidHits(ray, sight.targets).some((h) => h.distance > 0.35 && sight.drawn(h.object) && !h.object.userData.propId);
     };
     const toward = (q) => Math.atan2(at.x - q.x, at.z - q.z);
     const costs = new Map(), views = new Map();
