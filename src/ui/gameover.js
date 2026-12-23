@@ -33,6 +33,8 @@ const COUNTED = { caught: 'caught', breaches: 'breaches', resignations: 'resigna
 const MAX_HOLD_MS = 12000;
 // The wide view is on its own for a moment before the score covers it.
 const WIDE_BEAT_MS = 800;
+// The score's own fade in (.hitl .gameover in 10-screens.css).
+const FADE_MS = 400;
 
 // End-of-run screen: headline, score breakdown, epilogue lines revealed one at a time.
 // While the camera films the end of a run (window event hitl:ending, phases start to wide) the screen
@@ -46,6 +48,9 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
   let holding = false;
   let safety = null;
   let beat = null;
+  // True from the start of a filmed end until the score has faded all the way in: the interface behind it
+  // stays away that long, so it never shows through at full strength.
+  let veiled = false;
 
   function release() {
     holding = false;
@@ -57,6 +62,7 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
     if (phase === 'start') {
       release();
       holding = true;
+      veiled = true;
       safety = pAfter(MAX_HOLD_MS, release);
       onHold();
     } else if (!holding) return;
@@ -140,6 +146,7 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
     root.style.display = '';
     layer.classList.add('ended');
     sfx(g.won ? 'fanfare' : 'gameover');
+    if (veiled) timers.push(pAfter(FADE_MS, () => { veiled = false; }));
     lines.forEach((el, i) => timers.push(pAfter(900 + i * 1100, () => { el.classList.add('in'); sfx('blip'); })));
   }
 
@@ -149,8 +156,9 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
       return;
     }
     release();
+    veiled = false;
     if (shown) { shown = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('ended'); }
   }
 
-  return { update, get open() { return !!shown; }, get holding() { return holding; } };
+  return { update, get open() { return !!shown; }, get holding() { return holding; }, get veiled() { return veiled; } };
 }
