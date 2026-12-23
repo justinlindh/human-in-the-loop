@@ -185,7 +185,53 @@ const launch = async (w) => {
 };
 
 const results = [];
-const wait = (page, ms) => page.waitForTimeout(ms);
+// A pause long enough to mean "let it react" also waits for drawn frames, which a busy machine is slow to give.
+const wait = async (page, ms) => {
+  await page.waitForTimeout(ms);
+  if (ms >= 200) await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+};
+
+// A tap waits for what it needs, not for a set time: the element in the page, still from one drawn frame to
+// the next and on top at its middle. A busy machine only makes that take longer (up to READY_MS). An element
+// that stays covered or unshown for COVERED_MS and COVERED_FRAMES frames is broken, and fails then.
+const READY_MS = 60000, ATTACH_MS = 30000, COVERED_MS = 5000, COVERED_FRAMES = 30;
+async function tappable(loc) {
+  const end = Date.now() + READY_MS;
+  for (;;) {
+    await loc.waitFor({ state: 'attached', timeout: ATTACH_MS }).catch((e) => { throw new Error(e.name === 'TimeoutError' ? `not in the page after ${ATTACH_MS / 1000} s` : e.message.split('\n')[0]); });
+    const why = await loc.evaluate((el, o) => new Promise((done) => {
+      const name = (e) => `${e.tagName.toLowerCase()}${typeof e.className === 'string' && e.className ? `.${e.className.trim().split(/\s+/).join('.')}` : ''}`;
+      const start = performance.now();
+      let last = '', since = 0, frames = 0;
+      const look = () => {
+        if (!el.isConnected) return done('replaced');
+        el.scrollIntoViewIfNeeded?.(false);
+        const r = el.getBoundingClientRect();
+        const box = `${r.x} ${r.y} ${r.width} ${r.height}`;
+        const still = box === last;
+        last = box;
+        let wrong = null;
+        if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') wrong = 'not shown';
+        else if (el.disabled) wrong = 'disabled';
+        else if (still) {
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          if (hit && el.contains(hit)) return done('');
+          wrong = hit ? `covered by ${name(hit)}` : 'off the screen';
+        }
+        if (!wrong) frames = 0;
+        else {
+          if (!frames++) since = performance.now();
+          if (frames >= o.frames && performance.now() - since >= o.ms) return done(wrong);
+        }
+        if (performance.now() - start >= o.left) return done(wrong ?? 'never still');
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }), { frames: COVERED_FRAMES, ms: COVERED_MS, left: Math.max(0, end - Date.now()) });
+    if (!why) return;
+    if (why !== 'replaced' || Date.now() >= end) throw new Error(why);
+  }
+}
 const PEOPLE_MS = 60000; // how long the renderer gets to put people in the office
 
 // The renderer puts people in the office once its models have loaded, which on a busy machine is well after
@@ -240,8 +286,18 @@ async function openGameOnce(browser, deviceName, extraQuery = '') {
   const cdp = await ctx.newCDPSession(page);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id], i) => ({ x, y, id: id ?? i })) });
   const touchy = deviceName !== 'desktop';
-  const tap = (loc) => (touchy ? loc.tap({ timeout: 4000 }) : loc.click({ timeout: 4000 }));
-  return { ctx, page, errors, touch, tap, touchy, vp: page.viewportSize() };
+  // Why each tap that failed did, for the check's line.
+  const missed = [];
+  const tap = async (loc) => {
+    try {
+      await tappable(loc);
+      await (touchy ? loc.tap({ timeout: ATTACH_MS }) : loc.click({ timeout: ATTACH_MS }));
+    } catch (e) {
+      missed.push(`${String(loc).replace(/^locator\('(.*)'\).*/, '$1')}: ${String(e.message).split('\n')[0]}`);
+      throw e;
+    }
+  };
+  return { ctx, page, errors, touch, tap, missed, touchy, vp: page.viewportSize() };
 }
 
 // Keeps the company solvent and answers any decision with its first available choice.
@@ -551,7 +607,7 @@ const CHECKS = {
     url.searchParams.set('title', '1');
     await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
     await waitForBoot(page, { timeout: 90000 });
-    await page.locator('.tl-slot').first().waitFor({ timeout: 10000 });
+    await page.locator('.tl-slot').first().waitFor({ timeout: READY_MS });
     await measure('title', '.tc-card .btn, .tc-menu');
     // The company screen with everything opened: its keys stay on screen at every size.
     await page.locator('.tc-pair .btn', { hasText: 'New company' }).tap().catch(() => page.locator('.tc-pair .btn', { hasText: 'New company' }).click());
@@ -570,7 +626,7 @@ const CHECKS = {
     await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
     await waitForBoot(page, { timeout: 90000 });
     await tap(page.locator('.tc-card .btn', { hasText: /New (game|company)/ }).first());
-    await page.locator('.fc-card').waitFor({ timeout: 10000 });
+    await page.locator('.fc-card').waitFor({ timeout: READY_MS });
     await wait(page, 1500);
     // Every corner of an element, a little inside it, hits the element itself.
     const covered = (sel) => page.evaluate((selector) => [...document.querySelectorAll(selector)].filter((e) => e.getBoundingClientRect().width > 0).map((e) => {
@@ -604,7 +660,7 @@ const CHECKS = {
     for (const what of await covered('.fc-back, .fc-foot .btn, .fc-name')) fails.push(`more options: ${what} covered`);
     await shot('founding-more');
     await tap(page.locator('.fc-year'));
-    await page.locator('.yt-card').waitFor({ timeout: 10000 });
+    await page.locator('.yt-card').waitFor({ timeout: READY_MS });
     await wait(page, 800);
     for (const id of ['preinternet', 'agents']) {
       await tap(page.locator(`.yt-era[data-era="${id}"]`));
@@ -628,7 +684,7 @@ const CHECKS = {
       window.__HITL.setSpeed(0);
       window.__HITL.state.gameOver = { won: true, reason: 'anniversary', score: 123456, epilogue: [1, 2, 3, 4, 5, 6].map((i) => `Ending line ${i}: the company went on in a way nobody had planned for, and the server stayed up.`) };
     });
-    await page.locator('.go-card').waitFor({ timeout: 10000 });
+    await page.locator('.go-card').waitFor({ timeout: READY_MS });
     await wait(page, 1000);
     const look = () => page.evaluate(() => {
       const card = document.querySelector('.go-card');
@@ -682,12 +738,12 @@ const CHECKS = {
     url.searchParams.set('title', '1');
     await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
     await waitForBoot(page, { timeout: 90000 });
-    await page.locator('.tc-others').waitFor({ timeout: 10000 });
+    await page.locator('.tc-others').waitFor({ timeout: READY_MS });
     await wait(page, 800);
     for (const what of await clipped(page, '.tc-body .btn')) fails.push(`title: cut off: ${what}`);
     await shot('saves-title');
     await tap(page.locator('.tc-pair .btn', { hasText: 'Save files' }));
-    await page.locator('.tl-slotrow').first().waitFor({ timeout: 10000 });
+    await page.locator('.tl-slotrow').first().waitFor({ timeout: READY_MS });
     await wait(page, 800);
     const rows = await page.locator('.tl-slotrow').count();
     if (rows < 6) fails.push(`save files: ${rows} rows, wanted 6`);
@@ -784,7 +840,7 @@ const CHECKS = {
     if (!card) return { fails: ['no decision card on screen'] };
     if (card.l < -1 || card.r > vp.width + 1 || card.t < -1 || card.b > vp.height + 1) fails.push('decision card runs off screen');
     const last = page.locator('.modal.decision button.choice:not(.unavail)').last();
-    try { await last.scrollIntoViewIfNeeded({ timeout: 2000 }); await tap(last); } catch { fails.push('last choice not tappable'); }
+    try { await tap(last); } catch { fails.push('last choice not tappable'); }
     await wait(page, 500);
     if (await page.evaluate(() => !!window.__HITL.state.pendingDecision)) fails.push('tapping a choice did not resolve the decision');
     return { fails };
@@ -826,7 +882,7 @@ const CHECKS = {
       if (!st.cut) { outcome = 'fits'; break; }
       try { await tap(long); } catch { outcome = 'gone before the tap'; continue; }
       // A loaded machine can take a while to lay the opened toast out: poll rather than guess.
-      await page.waitForFunction(() => { const e = [...document.querySelectorAll('.toasts .toast')].find((x) => x.textContent.includes('A very long message')); const tt = e?.querySelector('.tt'); return !!tt && e.classList.contains('open') && tt.scrollWidth <= tt.clientWidth + 1 && tt.scrollHeight <= tt.clientHeight + 1; }, null, { timeout: 4000 }).catch(() => {});
+      await page.waitForFunction(() => { const e = [...document.querySelectorAll('.toasts .toast')].find((x) => x.textContent.includes('A very long message')); const tt = e?.querySelector('.tt'); return !!tt && e.classList.contains('open') && tt.scrollWidth <= tt.clientWidth + 1 && tt.scrollHeight <= tt.clientHeight + 1; }, null, { timeout: ATTACH_MS }).catch(() => {});
       const seen = await toastState(long).catch(() => ({ gone: true }));
       if (seen.open && seen.fits) { outcome = 'opened'; await shot('toast-long'); break; }
       const why = await page.evaluate(() => ({ popupOpen: document.querySelector('.hitl')?.classList.contains('popup-open'), cards: [...document.querySelectorAll('.announce-back, .modal-back, .decision')].filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width).map((e) => e.className), toasts: [...document.querySelectorAll('.toasts .toast')].map((t) => t.className + ':' + t.textContent.slice(0, 30)) }));
@@ -1140,7 +1196,7 @@ const CHECKS = {
     if (top === null) return { fails: ['no decision card on screen'] };
     if (!top) fails.push('the decision card is under the big Yak view');
     const last = page.locator('.modal.decision button.choice:not(.unavail)').last();
-    try { await last.scrollIntoViewIfNeeded({ timeout: 2000 }); await tap(last); } catch { fails.push('last choice not tappable'); }
+    try { await tap(last); } catch { fails.push('last choice not tappable'); }
     await wait(page, 500);
     if (await page.evaluate(() => !!window.__HITL.state.pendingDecision)) fails.push('tapping a choice did not resolve the decision');
     // Whatever is left open is closed by the player, then the clock must run.
@@ -1173,6 +1229,7 @@ async function runPair(browser, { d, c }, log) {
   const shot = (name) => g.page.screenshot({ path: `${outDir}/${d}-${name}.png` }).catch(() => {});
   let r;
   try { r = await CHECKS[c]({ ...g, shot }); } catch (e) { r = { fails: [`crashed: ${String(e.message ?? e).split('\n')[0]}`] }; }
+  if (r.fails.length && g.missed.length) r.fails.push(`taps that failed: ${g.missed.join(', ')}`);
   for (const e of g.errors) r.fails.push(`console: ${e.slice(0, 160)}`);
   log(`${r.fails.length ? 'FAIL' : 'pass'}  ${d.padEnd(15)} ${c.padEnd(10)} ${r.fails.join('; ') || r.note || ''}`);
   await g.ctx.close();

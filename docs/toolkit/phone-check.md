@@ -19,6 +19,8 @@ The `yakdecision` case opens the big Yak, raises a decision, checks the card is 
 
 The `nextskip` case stages a launch, an outage and a training scene in the new interface and fails when Skip is off the screen, under something, or its caption covers a warning. The `skip` case also checks caption ownership during overlapping moments, queued warning suppression and release, and ending spotlights when the player opens Staff. The cases that touch a person or an item in the scene (`skip`, `taps`, `placement`) first wait up to 60 s for the renderer to have people in the office, which happens once the models have loaded; if nobody appears they fail with "nobody was in the office after 60 s". A tap on a person that opens nothing reports what was under the finger.
 
+A tap waits until its target is in the page, still between two drawn frames and on top at its middle, for up to 60 s, so a busy machine only slows a case down. A target that stays covered, hidden or disabled for 5 s and 30 frames fails then, and the case's line ends with `taps that failed:` naming each target and why. Pauses of 200 ms or more also wait for three drawn frames.
+
 A game that doesn't load within 90 s gets one retry; if it still doesn't, that check fails with "game didn't load, twice" and the run moves on to the next one. The long-toast case clears any open cards (and keeps the clock stopped) before it taps, and polls for the opened toast instead of waiting a fixed time.
 
 `--jobs <n>` (default 4) runs that many device and check pairs at once, each job in a Chromium of its own against one dev server; every pair still gets a fresh browser context, and the output, `last-run.json` and `--failed` read exactly as a one-job run (`--jobs 1`).
