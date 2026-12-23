@@ -2211,8 +2211,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // The last step of a frame: everyone on the floor, pets included, is drawn clear of everyone else
   // (crowd.js).
-  const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z) });
+  const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z), room: (x, z) => office.nav().room(x, z) });
   const STAND_TURN = 0.8;  // how far someone standing turns for a passer, against a walker's 1
+  const LEAN_M = 0.16;     // how far the lean away from a passer takes a head sideways (PASS in character.js)
   const NO_WAY = [], crowdList = [], robotBody = { id: 'robot', give: 0, r: 0.28, petsOnly: true };
 
   // How freely someone gives way. Whoever is seated, lying, at an item or in place in a scene stays
@@ -2261,9 +2262,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // of turns to the side they come from, and leans out of their way.
   function turnFor(b) {
     const ry = b.id.char.root.rotation.y, c = Math.cos(ry), s = Math.sin(ry), left = b.tx * c - b.tz * s;
-    if (!b.still) return b.id.char.setPass(left);
+    const pass = (side, ahead) => {
+      const away = -Math.sign(side) * LEAN_M;
+      b.id.char.setPass(side, ahead, side ? crowd.leanRoom(b, away * c, -away * s) : 1);
+    };
+    if (!b.still) return pass(left);
     const from = b.fx * c - b.fz * s, ahead = b.tx * s + b.tz * c;
-    return b.id.char.setPass((Math.abs(from) > Math.abs(left) ? from : left) * STAND_TURN, ahead * STAND_TURN);
+    return pass((Math.abs(from) > Math.abs(left) ? from : left) * STAND_TURN, ahead * STAND_TURN);
   }
 
   // The walk grid doesn't know where people are: someone right behind another going the same way holds
