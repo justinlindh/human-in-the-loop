@@ -191,9 +191,28 @@ const wait = async (page, ms) => {
   if (ms >= 200) await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
 };
 
+// Every check brings an element into view the way a finger can: only boxes that scroll by hand move. An
+// `overflow: hidden` box scrolls from script (and from Playwright's own tap), which a player can't do.
+const FINGER = () => {
+  window.__fingerScroll = (el) => {
+    // The browser scrolls as it would for a key press, then every box a finger can't move is put back.
+    const held = [];
+    for (let q = el.parentElement; q; q = q.parentElement) {
+      const styles = (q === document.scrollingElement ? [document.documentElement, document.body] : [q]).map((e) => getComputedStyle(e));
+      const fixed = (axis) => styles.some((s) => (q === document.scrollingElement ? /hidden|clip/ : /hidden|clip|visible/).test(s[axis]));
+      if (fixed('overflowX')) held.push([q, 'scrollLeft', q.scrollLeft]);
+      if (fixed('overflowY')) held.push([q, 'scrollTop', q.scrollTop]);
+    }
+    const restore = () => { for (const [q, key, value] of held) if (q[key] !== value) q[key] = value; };
+    // Twice: a box that scrolls by hand settles around the held ones.
+    for (let i = 0; i < 2; i++) { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); restore(); }
+  };
+};
+
 // A tap waits for what it needs, not for a set time: the element in the page, still from one drawn frame to
 // the next and on top at its middle. A busy machine only makes that take longer (up to READY_MS). An element
-// that stays covered or unshown for COVERED_MS and COVERED_FRAMES frames is broken, and fails then.
+// that stays covered or unshown for COVERED_MS and COVERED_FRAMES frames is broken, and fails then. It
+// resolves to the point to tap, so nothing between here and the tap scrolls.
 const READY_MS = 60000, ATTACH_MS = 30000, COVERED_MS = 5000, COVERED_FRAMES = 30;
 async function tappable(loc) {
   const end = Date.now() + READY_MS;
@@ -205,7 +224,7 @@ async function tappable(loc) {
       let last = '', since = 0, frames = 0;
       const look = () => {
         if (!el.isConnected) return done('replaced');
-        el.scrollIntoViewIfNeeded?.(false);
+        window.__fingerScroll(el);
         const r = el.getBoundingClientRect();
         const box = `${r.x} ${r.y} ${r.width} ${r.height}`;
         const still = box === last;
@@ -214,8 +233,9 @@ async function tappable(loc) {
         if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') wrong = 'not shown';
         else if (el.disabled) wrong = 'disabled';
         else if (still) {
-          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-          if (hit && el.contains(hit)) return done('');
+          const point = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+          const hit = document.elementFromPoint(point.x, point.y);
+          if (hit && el.contains(hit)) return done({ point });
           wrong = hit ? `covered by ${name(hit)}` : 'off the screen';
         }
         if (!wrong) frames = 0;
@@ -228,7 +248,7 @@ async function tappable(loc) {
       };
       requestAnimationFrame(look);
     }), { frames: COVERED_FRAMES, ms: COVERED_MS, left: Math.max(0, end - Date.now()) });
-    if (!why) return;
+    if (why.point) return why.point;
     if (why !== 'replaced' || Date.now() >= end) throw new Error(why);
   }
 }
@@ -265,6 +285,7 @@ async function openGame(browser, deviceName, log, extraQuery = '') {
 async function openGameOnce(browser, deviceName, extraQuery = '') {
   const ctx = await browser.newContext({ ...DEVICES[deviceName] });
   await ctx.addInitScript(INIT);
+  await ctx.addInitScript(FINGER);
   const page = await ctx.newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -290,8 +311,8 @@ async function openGameOnce(browser, deviceName, extraQuery = '') {
   const missed = [];
   const tap = async (loc) => {
     try {
-      await tappable(loc);
-      await (touchy ? loc.tap({ timeout: ATTACH_MS }) : loc.click({ timeout: ATTACH_MS }));
+      const { x, y } = await tappable(loc);
+      await (touchy ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
     } catch (e) {
       missed.push(`${String(loc).replace(/^locator\('(.*)'\).*/, '$1')}: ${String(e.message).split('\n')[0]}`);
       throw e;
@@ -465,24 +486,25 @@ const clipped = (page, sel) => page.evaluate((selector) => {
     while (box && !/auto|scroll|hidden/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
     if (!box) continue;
     const lip = Math.max(4, parseFloat(getComputedStyle(e).marginBottom) || 0);
+    const byHand = /auto|scroll/.test(getComputedStyle(box).overflowY);
     for (const from of [0, box.scrollHeight]) {
-      box.scrollTop = from;
-      e.scrollIntoView({ block: 'nearest' });
+      if (byHand) box.scrollTop = from;
+      window.__fingerScroll(e);
       const r = e.getBoundingClientRect(), c = box.getBoundingClientRect();
       const sides = Object.entries({ left: r.left - 4 - c.left, right: c.right - r.right - 4, top: r.top - 4 - c.top, bottom: c.bottom - r.bottom - lip }).filter(([, room]) => room < -0.5).map(([side]) => side);
       if (sides.length) { out.push(`${(e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 24)} (${sides.join(', ')})`); break; }
     }
-    box.scrollTop = 0;
+    if (byHand) box.scrollTop = 0;
   }
   return out;
 }, sel);
 
 // Which of the elements matching `sel` a finger can't reach: something else is on top of the middle of
-// it, or it is off the screen. An element inside a scrolling box is scrolled into view first.
+// it, or it is off the screen. An element inside a box that scrolls by hand is scrolled into view first.
 const outOfReach = (page, sel) => page.evaluate((selector) => {
   const shown = [...document.querySelectorAll(selector)].filter((e) => e.getBoundingClientRect().width > 0);
   const lost = shown.filter((e) => {
-    e.scrollIntoView({ block: 'nearest' });
+    window.__fingerScroll(e);
     const r = e.getBoundingClientRect();
     const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return !top || !e.contains(top);
@@ -493,7 +515,7 @@ const outOfReach = (page, sel) => page.evaluate((selector) => {
 const CHECKS = {
   // The new interface (?ui=next) with the longest HUD: what a player taps during an outage and on a
   // question can be reached, and nothing in the top bar spills or is covered.
-  async next({ page, shot }) {
+  async next({ page, tap, shot }) {
     const fails = [];
     const url = new URL(page.url());
     url.searchParams.set('ui', 'next');
@@ -540,9 +562,14 @@ const CHECKS = {
       window.__HITL.emit([{ type: 'chat', id: 'phone-check-line', channel: 'incidents', from: '@pagerbot', text: 'Still down. Customers have started a group chat about it, and they sound organised.' }]);
       // The clock may be stopped, so let the chat deliver by hand.
       for (let i = 0; i < 20; i++) window.__HITL.yakStep(1);
-      for (const b of document.querySelectorAll('.inccard .incfoot button')) if (b.textContent === 'Hide') b.click();
-      if (!document.querySelector('.nx-needs .nx-acts')) document.querySelector('.nx-needhead')?.click();
     });
+    await wait(page, 800);
+    const press = async (what, loc) => {
+      if (!await loc.count()) return;
+      try { await tap(loc.first()); await wait(page, 400); } catch { fails.push(`${what} cannot be tapped`); }
+    };
+    await press('the outage card\'s Hide', page.locator('.inccard .incfoot button:visible', { hasText: /^Hide$/ }));
+    if (!await page.locator('.nx-needs .nx-acts').count()) await press('the needs heading', page.locator('.nx-needhead:visible'));
     await wait(page, 800);
     await shot('next-needs');
     await reach('needs list buttons', '.nx-needs .nx-acts .nx-btn');
@@ -564,7 +591,7 @@ const CHECKS = {
     return { fails };
   },
 
-  async fit({ page, shot }) {
+  async fit({ page, tap, shot }) {
     const fails = [];
     const measure = async (what, sel) => {
       for (const [width, height] of FIT_SIZES) {
@@ -610,8 +637,10 @@ const CHECKS = {
     await page.locator('.tl-slot').first().waitFor({ timeout: READY_MS });
     await measure('title', '.tc-card .btn, .tc-menu');
     // The company screen with everything opened: its keys stay on screen at every size.
-    await page.locator('.tc-pair .btn', { hasText: 'New company' }).tap().catch(() => page.locator('.tc-pair .btn', { hasText: 'New company' }).click());
-    await page.locator('.fc-more').click();
+    try {
+      await tap(page.locator('.tc-pair .btn', { hasText: 'New company' }));
+      await tap(page.locator('.fc-more'));
+    } catch { fails.push('New company or its options cannot be tapped'); return { fails }; }
     await measure('founding', '.fc-back, .fc-foot .btn, .fc-name');
     return { fails };
   },
@@ -630,7 +659,7 @@ const CHECKS = {
     await wait(page, 1500);
     // Every corner of an element, a little inside it, hits the element itself.
     const covered = (sel) => page.evaluate((selector) => [...document.querySelectorAll(selector)].filter((e) => e.getBoundingClientRect().width > 0).map((e) => {
-      e.scrollIntoView({ block: 'nearest' });
+      window.__fingerScroll(e);
       const r = e.getBoundingClientRect();
       const hit = [[0.5, 0.5], [0.08, 0.15], [0.92, 0.15], [0.08, 0.85], [0.92, 0.85]]
         .every(([x, y]) => e.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)));
@@ -641,7 +670,6 @@ const CHECKS = {
       if (n !== 2) { fails.push(`${when}: ${n} Swap keys showing, wanted 2`); return; }
       for (let i = 0; i < 2; i++) {
         const key = page.locator('.fc-swap:visible').nth(i);
-        await key.scrollIntoViewIfNeeded();
         try { await tap(key); } catch { fails.push(`${when}: Swap ${i + 1} can't be tapped`); continue; }
         await wait(page, 300);
         if (!await page.locator('.fc-drawer:visible').count()) { fails.push(`${when}: tapping Swap ${i + 1} opened nothing`); continue; }
@@ -704,7 +732,13 @@ const CHECKS = {
     fails.push(...first.out);
     if (first.mark !== first.left > 8) fails.push(first.mark ? '"More below" shows with nothing below' : 'the card scrolls and nothing says so');
     await shot('score');
-    await page.evaluate(() => { const c = document.querySelector('.go-card'); c.scrollTop = c.scrollHeight; });
+    const stuck = await page.evaluate(() => {
+      const c = document.querySelector('.go-card');
+      if (c.scrollHeight - c.clientHeight > 1 && !/auto|scroll/.test(getComputedStyle(c).overflowY)) return true;
+      c.scrollTop = c.scrollHeight;
+      return false;
+    });
+    if (stuck) fails.push('the card is cut off and does not scroll by hand');
     await wait(page, 400);
     const end = await look();
     fails.push(...end.out);
@@ -810,7 +844,6 @@ const CHECKS = {
     const menus = await page.evaluate(() => [...document.querySelectorAll('.mbtn')].filter((b) => b.getBoundingClientRect().width).map((b) => b.dataset.menu));
     for (const m of menus) {
       const btn = page.locator(`.mbtn[data-menu="${m}"]`);
-      await btn.scrollIntoViewIfNeeded().catch(() => {});
       try { await tap(btn); } catch { fails.push(`${m}: menu button not tappable`); continue; }
       await wait(page, 700);
       const p = await page.evaluate(() => { const e = [...document.querySelectorAll('.panel')].find((x) => x.getBoundingClientRect().width); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; });
@@ -999,8 +1032,11 @@ const CHECKS = {
     // unanswered can be seen, the caption lies over none of it, and the red warning stays in sight.
     const asks = touchy ? [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 667, height: 375 }, { width: 768, height: 1024 }]
       : [{ width: 1920, height: 1080 }, { width: 1024, height: 640 }];
+    const closer = page.locator('.panel-wrap .panel-head button:visible').first();
+    if (await closer.count()) {
+      try { await tap(closer); } catch { fails.push('the open panel cannot be closed'); }
+    }
     await page.evaluate(async () => {
-      document.querySelector('.panel-wrap .panel-head button')?.click();
       const { EVENTS } = await import('/src/data/events.js');
       // As long as a real one gets: three replies and the longest words that come with them.
       const ev = Object.values(EVENTS).filter((e) => e.choices?.length === 3).sort((a, b) => b.text.length - a.text.length)[0];
@@ -1050,7 +1086,11 @@ const CHECKS = {
     if (empty) return { fails: [empty] };
     await page.evaluate(() => { const H = window.__HITL; H.setSpeed(1); const p = H.state.staff.find((x) => x.mood !== 'away') ?? H.state.staff[0]; H.emit([{ type: 'incentive', staffId: p.id, reward: 'waffle_party' }]); });
     await wait(page, 1200);
-    await page.evaluate(() => [...document.querySelectorAll('.announce-back button')].find((b) => b.textContent.trim() === 'Onward')?.click());
+    const onward = page.locator('.announce-back button:visible', { hasText: /^\s*Onward\s*$/ }).first();
+    if (await onward.count()) {
+      // A toast raised just after a tap counts as its answer and shows at once, so the warning below waits.
+      try { await tap(onward); await wait(page, 1600); } catch { fails.push('Onward cannot be tapped'); }
+    }
     await wait(page, 400);
     const spot = () => page.evaluate(() => window.__HITL.controls.renderer?.spotlight?.()?.kind ?? null);
     if (!(await spot())) { await page.evaluate(() => window.__HITL.setSpeed(0)); return { fails: ['the Waffle Party did not start a spotlight'] }; }
