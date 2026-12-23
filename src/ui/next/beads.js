@@ -43,9 +43,9 @@ function sendKnocks() {
 }
 
 // The wire alone, for a row or a page that shows its own label. `colour` names the counted beads' hue.
-// A wire for a countable need takes `size`, one bead per thing, and its value is the count itself.
-export function createWire(colour, { size = BEADS } = {}) {
-  const tens = size === BEADS;
+// A wire for a countable need takes `each` and `size`: one bead per thing, and its value is the count itself.
+export function createWire(colour, { size = BEADS, each = false } = {}) {
+  const tens = !each;
   const countOf = tens ? beadCount : (v) => Math.max(0, Math.min(size, Math.round(v)));
   const beads = Array.from({ length: size }, (_, i) => h('i', { style: { '--i': String(i) } }));
   const el = h(`span.nx-wire.nx-c-${colour}`, tens ? null : { style: { '--n': String(size) } }, ...beads);
