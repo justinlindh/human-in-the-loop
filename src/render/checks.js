@@ -4,6 +4,7 @@ import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
 import { solidHits } from './solid-hits.js';
+import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
@@ -148,7 +149,7 @@ export async function runClipChecks(R, S, { frames = 24, dt = 0.07 } = {}) {
         }
       }
     }
-    const anim = R.perks.peek(s.id)?.temp?.anim ?? (s.strain > 60 ? 'tired' : { ok: 'typing', coasting: 'slumped', burnout: 'burnout' }[s.mood]);
+    const anim = R.perks.peek(s.id)?.temp?.anim ?? (s.strain >= 60 && s.mood !== 'burnout' && s.mood !== 'away' ? 'tired' : { ok: 'typing', coasting: 'slumped', burnout: 'burnout' }[s.mood]);
     const insidePct = total ? (100 * inside) / total : 0;
     // Resting hands sit on the surface: never more than 1 cm into it, and burnout arms lie on the desk.
     const pass = lowGap > -0.012 && insidePct < 1;
@@ -205,6 +206,63 @@ const ASLEEP = new Set(['lie', 'nap']);
 function bedGap(root, furniture) {
   const bed = furniture.filter((m) => ![m.material].flat().every((x) => x.transparent));
   return Math.max(...['torso', 'legL', 'legR'].map((part) => floatGap(vertices(root, 2, (o) => o.userData.part === part), bed)));
+}
+
+// Everybody in the office worn out at their desk through one whole round of what they do by turns
+// (tired.js): head, body and arms stay out of the desk, the screen and the cups, the arms stay out of
+// the head but for a shoulder under long hair or a cheek in a hand (ARM_IN_HAIR), and the cups stand
+// on the desk, clear of what is on it, each with its foot on the one below. Somebody asleep on their arms has their head on them, so a nap and
+// getting up from one count for the cups only here; the desk cases above measure it against the desk.
+// BRUSH is how much of a part may touch the chair's back or the desk's edge: hair, or a coat.
+const ARM_IN_HAIR = 0.15, WAKING_S = 0.5, BRUSH = 0.06;
+export async function runTiredChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  R.perks.hold = true;
+  for (const p of S.staff) { p.mood = 'ok'; p.strain = 100; p.assignment = { type: 'project', targetId: null }; }
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.advance(dt); };
+  for (let i = 0; i < 420; i++) frame();   // until everybody has sat down
+  const people = R.office.current.desks.flatMap((d) => {
+    const s = S.staff.find((p) => R.perks.peek(p.id)?.seat === d.id);
+    const root = s && charOf(R.scene, s.id);
+    return root ? [{ id: s.id, root, desk: d, furniture: meshes(d.obj), worst: { desk: 0, cups: 0, head: 0 }, cupsIn: 0, cupGap: 0, cups: 0, footing: [], seated: 0, awake: 0 }] : [];
+  });
+  const part = (names) => (o) => names.includes(o.userData.part);
+  const STEP = 4;
+  const share = (pts, targets) => (pts.length && targets.length ? insideCount(pts, targets) / pts.length : 0);
+  const measure = () => {
+    for (const p of people) {
+      p.awake = R.perks.peek(p.id)?.temp ? 0 : p.awake + STEP * dt;
+      if (Math.hypot(p.root.position.x - p.desk.seat.x, p.root.position.z - p.desk.seat.z) > 0.2) continue;
+      p.seated++;
+      let stack = null;
+      R.scene.traverse((o) => { if (o.userData.cupsOf === p.id) stack = o; });
+      const cups = stack ? meshes(stack) : [];
+      const heads = []; p.root.traverse((o) => { if (o.isMesh && o.userData.part === 'head' && !o.material?.transparent) heads.push(o); });
+      if (stack && stack.userData.stack.length > p.cups) { p.cups = stack.userData.stack.length; p.footing = cupFooting(stack.userData.stack); }
+      for (const name of ['head', 'torso', 'armL', 'armR']) {
+        const pts = vertices(p.root, 3, part([name]));
+        const inDesk = Math.max(share(pts, p.furniture), exact ? exact(p.root, p.furniture, part([name])) : 0);
+        if (inDesk > p.worst.desk && p.awake > WAKING_S) { p.worst.desk = inDesk; p.deskBy = name; }
+        const inCups = share(pts, cups);
+        if (inCups > p.worst.cups) { p.worst.cups = inCups; p.cupsBy = `${name}${p.awake ? '' : ' (nap)'}`; }
+        if (name.startsWith('arm') && p.awake > WAKING_S) p.worst.head = Math.max(p.worst.head, share(pts, heads));
+      }
+      if (!cups.length) continue;
+      const pts = cups.flatMap((m) => vertices(m, 2)), foot = Math.min(...pts.map((v) => v.y));
+      p.cupsIn = Math.max(p.cupsIn, share(pts, p.furniture));
+      // Whatever stands lowest has the desk right under it, not the floor beside it.
+      for (const v of pts) if (v.y < foot + 0.01) p.cupGap = Math.max(p.cupGap, v.y - (surfaceBelow(v, p.furniture) ?? 0));
+    }
+  };
+  for (let i = 0; i < ROUND_S / dt; i++) { frame(); if (i % STEP === 0) measure(); }
+  const num = (v) => +(100 * v).toFixed(1);
+  for (const p of people) {
+    const over = Math.min(1, ...p.footing.map((f) => f.over)), gap = Math.max(0, ...p.footing.map((f) => f.gap));
+    const stands = over > 0.9 && gap < 0.004;
+    const pass = p.seated > 0 && p.cups > 0 && stands && p.worst.desk < BRUSH && p.worst.cups < 0.01 && p.worst.head < ARM_IN_HAIR && p.cupsIn < 0.01 && p.cupGap < 0.03;
+    results.push({ name: `tired:${p.desk.id}`, pass, cups: p.cups, footOnCupPct: num(over), who: p.id, inDeskPct: num(p.worst.desk), deskBy: p.deskBy, inCupsPct: num(p.worst.cups), cupsBy: p.cupsBy, armInHeadPct: num(p.worst.head), cupsInDeskPct: num(p.cupsIn), cupGapM: +p.cupGap.toFixed(3), samples: p.seated });
+  }
+  return results;
 }
 
 // A sleeper on each bed at every turn. Beds go up one at a time on the same tiles.

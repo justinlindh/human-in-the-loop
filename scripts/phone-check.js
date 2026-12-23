@@ -469,8 +469,9 @@ const CHECKS = {
         { productId: s.products[s.products.length - 1].id, kind: 'outage', severity: 3, cause: 'A bad deploy took the database down.' });
     });
     await wait(page, 1500);
-    // The outage can bring a question with it, which would cover what is measured first.
-    await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.asks = []; });
+    // The outage can bring a question with it, which would cover what is measured first. A company this far
+    // along has every menu.
+    await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.asks = []; s.unlocks.office ??= 1; s.unlocks.company ??= 1; });
     await wait(page, 800);
     await shot('next-outage');
     await bar('outage');
@@ -1109,6 +1110,9 @@ const CHECKS = {
       const H = window.__HITL;
       H.state.pendingDecision = null;
       H.state.asks = [];
+      // All five menus are measured.
+      H.state.unlocks.office ??= 1;
+      H.state.unlocks.company ??= 1;
     });
     // The folded chat's tab is wider under a longer app name, so the early eras' apps are tried too.
     const eras = [null, 'preinternet', 'web2'];

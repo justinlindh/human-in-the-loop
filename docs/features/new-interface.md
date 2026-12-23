@@ -14,7 +14,7 @@
 ## The first week
 
 - Until something is being built, the needs list holds one row, "Your first product", with "Choose one" (it can't be left, and stands in for "has nothing to do"), and a founder in the office asks "What are we making?"; both open Products.
-- A company founded in the new interface waits in week one until its first product starts: the top bar says "Time starts with your first product" and there are no speed buttons until then (mail and settings stay).
+- A company founded in the new interface waits in week one until its first product starts: the top bar says "Time starts with your first product" and there are no speed buttons until then (mail and settings stay), and the speed keys do nothing. Opened in today's interface, such a company shows the same line where its speed buttons are.
 
 ## Menus and drawer
 
@@ -64,4 +64,4 @@
 
 ## Tips
 
-- Instead of the tour, a new company gets one sentence at a time over the menus, with "Got it", each once per save: when the first product starts ("Time is running. Pause whenever you like."), when it ships, at the first outage, and when the AI menu arrives. It waits for cards, films and open panels (and on a small screen for the opened needs list, a chat question and the outage card), and still appears once they are gone. Office and Company can be set to arrive later (`HIDE_MENUS`, off), each with its own sentence and ring; a menu that something on screen points at, or that a link has taken the player into, shows and stays.
+- Instead of the tour, a new company gets one sentence at a time over the menus, with "Got it", each once per save: when the first product starts ("Time is running. Pause whenever you like."), when it ships, at the first outage, and when the AI menu arrives. It waits for cards, films and open panels (and on a small screen for the opened needs list, a chat question and the outage card), and still appears once they are gone. Office and Company arrive later (when a third person needs a desk or there is something to report), each with its own sentence and ring; a menu that something on screen points at, or that a link has taken the player into, shows and stays.
