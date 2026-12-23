@@ -1,8 +1,8 @@
 // The sign every launch puts up in the office, on the day (#2814): the score and the one reason for it
 // (the launch event's scoreReason). A new product's stands over the cheering crowd, in place of the
 // party's banner; an update's over the people who built it. Its color follows the score, never the
-// reason's effect. While a new product's is up, pressing it asks for the full card: window event
-// hitl:launchSign { productId }. An update has no card, so its sign is only for reading.
+// reason's effect. While it is up, pressing it asks for more: window event hitl:launchSign { productId }
+// (ui opens a new product's launch card, or the reports for an update).
 //
 // createLaunchSigns({ labels, recs, office, filming, speed }) -> { sync, launch, party, update, reset }
 //   sync(state)          remembers who is on each product, for the day it ships
@@ -15,7 +15,9 @@ import { holdSeconds } from './reading.js';
 const MOODS = [[8, 'good'], [5, 'fair'], [-Infinity, 'poor']];   // the lowest score of each
 const HOLD_S = 3.5;            // up this long on top of its reading time, to be found and pressed
 const PARTY_S = 0.6;           // a new product's waits this long for its party, whose crowd it stands over
-const APART_M = 3.5;           // two signs nearer than this take turns
+const APART_M = 8;             // two signs nearer than this take turns: about a sign's width at the usual zoom
+const NARROW_W = 700;          // and in a window this narrow, all of them do
+const apart = () => (typeof innerWidth === 'number' && innerWidth < NARROW_W ? Infinity : APART_M);
 const HEIGHT = { new: 2.2, update: 1.95 };
 
 export const launchMood = (score) => MOODS.find(([from]) => score >= from)[1];
@@ -63,11 +65,10 @@ export function createLaunchSigns({ labels, recs, office, filming = () => false,
       if (filming()) return;
       if ((w.t += dt) < PARTY_S && w.kind === 'new' && !w.at) continue;
       const at = place(w);
-      if (up.some((s) => Math.hypot(s.at.x - at.x, s.at.z - at.z) < APART_M)) continue;
+      if (up.some((s) => Math.hypot(s.at.x - at.x, s.at.z - at.z) < apart())) continue;
       waiting.splice(waiting.indexOf(w), 1);
       const seconds = holdSeconds(`${w.title} ${w.reason}`, speed()) + HOLD_S;
-      const onPress = w.kind === 'new' ? () => window.dispatchEvent(new CustomEvent('hitl:launchSign', { detail: { productId: w.productId } })) : null;
-      labels.sign?.({ ...w, follow: at, seconds, offsetY: HEIGHT[w.kind], onPress });
+      labels.sign?.({ ...w, follow: at, seconds, offsetY: HEIGHT[w.kind], onPress: () => window.dispatchEvent(new CustomEvent('hitl:launchSign', { detail: { productId: w.productId } })) });
       up.push({ at, left: seconds, cause: w.cause });
     }
   }

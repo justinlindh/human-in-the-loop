@@ -52,7 +52,7 @@ describe('when and where a launch sign goes up', () => {
     signs.sync(state);
     signs.launch(isUpdate, state);
     run(0.1);
-    expect(shown[0]).toMatchObject({ mood: 'fair', follow: { x: -3, z: 1 }, onPress: null });
+    expect(shown[0]).toMatchObject({ mood: 'fair', follow: { x: -3, z: 1 } });
   });
   it('waits while a launch is filmed', () => {
     film = true;
@@ -77,6 +77,19 @@ describe('when and where a launch sign goes up', () => {
     signs.party('Tidymind launched', { x: 9, z: 9 });
     run(0.1);
     expect(shown).toHaveLength(3);
+  });
+  it('shows one sign at a time in a narrow window, however far apart they are', () => {
+    vi.stubGlobal('innerWidth', 390);
+    signs.sync(state);
+    signs.launch(isUpdate, state);
+    run(0.1);
+    signs.launch(isNew, state);
+    signs.party('Tidymind launched', { x: 30, z: 30 });
+    run(1);
+    expect(shown).toHaveLength(1);
+    run(shown[0].seconds);
+    expect(shown).toHaveLength(2);
+    vi.unstubAllGlobals();
   });
   it('asks for the full card when pressed', () => {
     const heard = [];
