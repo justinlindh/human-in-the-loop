@@ -42,7 +42,9 @@ const GAP_MS = 30000;
 // An info or good toast still waiting after this long is no longer news and is dropped.
 const QUEUE_STALE_MS = 30000;
 const MAX_QUEUE = 5;
-export function createToasts(root, { canShow = () => true } = {}) {
+// `news(text, opts)` may take good and plain news elsewhere (returns true if it did). Warnings, awards and
+// answers to the player always stay toasts.
+export function createToasts(root, { canShow = () => true, news = () => false } = {}) {
   const el = h('div.toasts', { 'aria-live': 'polite' });
   root.append(el);
   // A toast raised just after the player's own tap or key press answers them (a failed action's
@@ -184,6 +186,7 @@ export function createToasts(root, { canShow = () => true } = {}) {
     if (!opts.player && playerCaused()) opts = { ...opts, player: true, timed: true };
     // The player's own action is answered at once, whatever the spacing.
     if (opts.player) { showTagged(text, tone, opts); return; }
+    if ((toneOf(tone) === 'good' || toneOf(tone) === 'info') && !opts.always && news(text, opts)) return;
     if (opts.subject && mergeBySubject(text, tone, opts)) return;
     if (canShow() && toneOf(tone) === 'bad') { showTagged(text, tone, opts); return; }
     queue.push({ text, tone, opts, n: ++qSeq, at: pnow() });

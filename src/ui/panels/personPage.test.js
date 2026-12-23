@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { forecastText, costText } from './personPage.js';
+import { forecastText, costText, worseText } from './personPage.js';
 
 describe('the person page', () => {
   it('gives no forecast when the game has none, and never says they are safe', () => {
@@ -13,6 +13,12 @@ describe('the person page', () => {
 
   it('says a burnt-out person is still working', () => {
     expect(forecastText({ mood: 'burnout' }, { weeks: 0, why: 'tired' })).toBe('Still working, at a fraction of their usual pace, and they may quit.');
+  });
+
+  it('says which project waits, and by how much', () => {
+    const w = { label: 'Weeks left on Legalese', from: 5, to: 6, unit: 'count' };
+    expect(worseText({ ...w, project: { name: 'Legalese', stalls: false } })).toBe('Legalese ships 1 week later');
+    expect(worseText({ ...w, project: { name: 'Legalese', stalls: true } })).toBe('Nobody is left on Legalese');
   });
 
   it('puts a price and the time away on every option', () => {

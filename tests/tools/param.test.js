@@ -4,6 +4,7 @@ import { makeTemp, toolTmp } from '../../scripts/tools/tmp.mjs';
 import { join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { spawnAsync } from './spawn-async.js';
+import { termWhileStopped, until } from './until.js';
 import { parseAst } from 'vite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { applyParams, currentText, resolveParams, paramSpecs, paramPlugin } from '../../blender/checks/param.js';
@@ -146,7 +147,7 @@ describe('param-sweep runs', () => {
   const POSE = resolve(__dirname, '../../blender/checks/pose.mjs');
   const sweep = (values) => ['--gesture', 'facepalm', '--measure', 'hand0Face', '--sweep', `PALM_STAND[2]=${values}`];
   // The cells' command lines name their --json file, which sits in the sweep's dir under `tmp`.
-  const cellsLeft = (tmp) => spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout.split('\n').filter((l) => l.includes(tmp));
+  const cellsLeft = (tmp) => spawnSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout.split('\n').filter((l) => l.includes(tmp)).map((l) => parseInt(l, 10));
 
   it('prints one value per column and removes its temp dir', async () => {
     const tmp = makeTemp('psweep-test-');
@@ -166,14 +167,15 @@ describe('param-sweep runs', () => {
       const values = Array.from({ length: 24 }, (_, i) => (0.2 + i * 0.01).toFixed(2)).join(',');
       const child = spawn(process.execPath, [POSE, ...sweep(values)], { stdio: 'ignore', env: { ...process.env, HITL_TMP: tmp } });
       const closed = new Promise((res) => child.on('close', (code, signal) => res({ code, signal })));
-      for (let i = 0; i < 300 && !cellsLeft(tmp).length; i++) await new Promise((r) => setTimeout(r, 50));
-      expect(cellsLeft(tmp).length).toBeGreaterThan(0);
-      child.kill('SIGTERM');
+      await until(() => cellsLeft(tmp).length, 60000);
+      const { stopped, missed } = await termWhileStopped(child, cellsLeft(tmp));
+      expect(stopped.length).toBeGreaterThan(0);
+      expect(missed).toEqual([]);
       const { code } = await closed;
       expect(code).toBe(143);
       expect(readdirSync(tmp)).toEqual([]);
-      for (let i = 0; i < 40 && cellsLeft(tmp).length; i++) await new Promise((r) => setTimeout(r, 50));
+      await until(() => !cellsLeft(tmp).length);
       expect(cellsLeft(tmp)).toEqual([]);
     } finally { rmSync(tmp, { recursive: true, force: true }); }
-  }, 60000);
+  }, 120000);
 });

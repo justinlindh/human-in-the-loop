@@ -167,7 +167,7 @@ describe('pr-watch-service', () => {
       const S = 'justinlindh/humanintheloopgame-site';
       expect(t.told()).toEqual({
         reviewer: [expect.stringMatching(/^PR #1 \(tools\/a\) at 1aaaaaaa is ready/),
-          `Site PR ${S}#1 (web/y) at 1aaaaaaa is ready for review: t1. It is assigned to you; the other reviewer is not told. Review it and post the verdict with scripts/review-verdict.sh 1 pass|changes <body-file> --repo ${S}.`],
+          `Site PR ${S}#1 (web/y) at 1aaaaaaa is ready for review: t1. It is assigned to you; no one else is told. Review it and post the verdict with scripts/review-verdict.sh 1 pass|changes <body-file> --repo ${S}.`],
         reviewer2: [expect.stringMatching(/^Site PR justinlindh\/humanintheloopgame-site#33 \(changelog\/2026-10-03\) at 33aaaaaa is ready for review: .*--repo justinlindh\/humanintheloopgame-site\.$/)],
         video: [expect.stringMatching(/^Site PR justinlindh\/humanintheloopgame-site#34 \(changelog\/2026-10-05\) at 34aaaaaa: required check failed: check=failure\./),
           `Site PR ${S}#35 (video/x) at 35aaaaaa conflicts with main. Merge origin/main into video/x in your checkout of ${S} (merge, never rebase) and push.`],
@@ -228,6 +228,51 @@ describe('pr-watch-service', () => {
       expect(t.once().status).toBe(0);
       expect(t.told().reviewer2).toEqual([expect.stringMatching(/^PR #1 \(tools\/a\) at 1bbbbbbb is ready/)]);
       expect(t.told().reviewer).toBeUndefined();
+    } finally { t.done(); }
+  }, 120000);
+
+  // `held` is the record of who has which of the open PRs 1 to 4; each reviewer holds two of them unless said.
+  const FULL = { 1: 'reviewer', 2: 'reviewer', 3: 'reviewer2', 4: 'reviewer2' };
+  const OPEN = [pr(1, 'sim/a'), pr(2, 'sim/b'), pr(3, 'sim/c'), pr(4, 'sim/d')];
+  const overflow = (t, held, prs) => {
+    writeFileSync(join(t.dir, 'state.json'), JSON.stringify({ sent: {}, open: {}, assigned: held, next: 0, pending: [] }));
+    t.world({ prs });
+    expect(t.once().status).toBe(0);
+  };
+
+  it('keeps a tools/ PR with the reviewers while one of them holds fewer than two', () => {
+    const t = setup();
+    try {
+      overflow(t, { 1: 'reviewer', 2: 'reviewer', 3: 'reviewer2' }, [...OPEN.slice(0, 3), pr(10, 'tools/x')]);
+      expect(t.told().reviewer2).toContainEqual(expect.stringMatching(/^PR #10 /));
+      expect(t.told().integrator).toBeUndefined();
+    } finally { t.done(); }
+  }, 120000);
+
+  it('sends a tools/ PR to integrator when every reviewer holds two, and leaves it there', () => {
+    const t = setup();
+    try {
+      overflow(t, FULL, [...OPEN, pr(10, 'tools/x'), pr(11, 'sim/e'), pr(12, 'integ/f')]);
+      expect(t.told().integrator).toEqual([expect.stringMatching(/^PR #10 \(tools\/x\) .*It is assigned to you; no one else is told\./)]);
+      // Every other branch, integrator's own included, stays with the reviewers.
+      expect([...t.told().reviewer, ...t.told().reviewer2]).toEqual(expect.arrayContaining([expect.stringMatching(/^PR #11 /), expect.stringMatching(/^PR #12 /)]));
+      t.drain();
+      // The reviewers are free again: the new head still goes to integrator.
+      t.world({ prs: [pr(10, 'tools/x', { headRefOid: '10'.padEnd(40, 'b') })] });
+      expect(t.once().status).toBe(0);
+      expect(t.told().integrator).toEqual([expect.stringMatching(/^PR #10 \(tools\/x\) at 10bbbbbb is ready/)]);
+      expect(t.told().reviewer).toBeUndefined();
+      expect(t.told().reviewer2).toBeUndefined();
+    } finally { t.done(); }
+  }, 120000);
+
+  it('keeps a tools/ PR with the reviewers when integrator is not on the team', () => {
+    const t = setup();
+    try {
+      writeFileSync(join(t.team, 'config.json'), JSON.stringify({ createdAt: 1, members: MEMBERS.filter((n) => n !== 'integrator').map((name) => ({ name })) }));
+      overflow(t, FULL, [...OPEN, pr(10, 'tools/x')]);
+      expect([...t.told().reviewer ?? [], ...t.told().reviewer2 ?? []]).toContainEqual(expect.stringMatching(/^PR #10 /));
+      expect(t.told().integrator).toBeUndefined();
     } finally { t.done(); }
   }, 120000);
 

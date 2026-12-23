@@ -35,6 +35,12 @@ export function costText({ cash, weeksAway, startsIn }) {
   return [cash ? fmtMoney(cash) : 'No cost', weeksAway ? `${weeks(weeksAway)} away` : 'no time away', startsIn ? `starts in ${weeks(startsIn)}` : null].filter(Boolean).join(', ');
 }
 
+// What waits while they are on it. A project says when it ships; the rest read as a change.
+export function worseText(w) {
+  if (!w.project) return changeText(w);
+  return w.project.stalls ? `Nobody is left on ${w.project.name}` : `${w.project.name} ships ${weeks(w.to - w.from)} later`;
+}
+
 function gainText(o) {
   const [energy, ...rest] = o.change;
   const first = o.kind !== 'job' ? changeText(energy)
@@ -52,7 +58,7 @@ function option(ctx, s, p, o, done) {
   h('b', { text: o.kind === 'job' ? `Lighter job: ${o.label}` : o.label }),
   h('span', { text: gainText(o) }),
   offer ? h('span', { text: offerLines(offer).join(' · ') }) : null,
-  o.worse.length ? h('span.nx-pp-worse', { text: `Meanwhile: ${o.worse.map(changeText).join(' · ')}` }) : null,
+  o.worse.length ? h('span.nx-pp-worse', { text: `Meanwhile: ${o.worse.map(worseText).join(' · ')}` }) : null,
   h('span.nx-pp-cost', { text: costText(o.cost) }));
 }
 

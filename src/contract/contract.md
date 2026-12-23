@@ -179,7 +179,7 @@ The run starts at week 0 = January 2019 (dateOf(0).year === 2019).
 ```js
 era: { id /* 'classic'|'chatgbt'|'agents'|'consolidation'|'plateau' */, since /* week */ },
 eraSchedule: { chatgbt, agents, consolidation, plateau },          // arrival weeks for this run (jittered)
-unlocks: { [key]: week },                                  // keys: 'marketing','ops','research','models','automation','paths','standups','squads', 'policy.<id>'
+unlocks: { [key]: week },                                  // keys: 'marketing','ops','research','models','automation','paths','standups','squads','office','company', 'policy.<id>'
 goals: { [goalId]: { done /*bool*/, week /* or null */ } },
 // Count goals in src/data/goals.js also define progress(state, h) -> { n, of }, with n capped at of and never rounded up
 // to of before done. h = goalHelpers(state), exported from src/sim/index.js. ui reads these for progress bars and never recomputes them.
@@ -1214,6 +1214,37 @@ effect { funding: 'bootstrapped' | 'family' | 'preseed' }   // sets founding.fun
 - **Same company:** answering before doing anything else gives the state that founding with that funding gives today, apart from the card's own record.
 - What depends on funding (family dinners, the investor's pushes, letters, the later VC offer) reads `founding.funding`, as today.
 - A save made with the card open loads with it open. Saves from before it have their funding set and never see the card. The family price is read from `B.funding` when the score is worked out, so a game already under way gets the 1% as well.
+
+### The first weeks
+
+A new company starts with little on the screen, and the rest arrives when it matters.
+
+```js
+state.unlocks.office, state.unlocks.company   // the week that menu arrived; undefined while it is hidden. Conditions and numbers in B.menus
+state.tipsSeen          // { [key]: week } | null; {} for a new company
+{ type: 'seeTip', key } // records state.week for the key, once; reason: 'Bad key' unless it is a non-empty string of at most 80 characters
+createGame({ ..., clock: 'firstProduct' })   // time starts with the first new product; without it, time runs from week 1
+clockHeld(state) -> boolean                  // pure export from src/sim/index.js: true until that product starts
+```
+
+**Menus**
+- Products and People are there from the start and have no key. AI follows the keys it has.
+- A menu arrives with no event, no card and no pause, never goes away again, and delays no other unlock.
+- **Nothing the player needs is ever hidden.** A menu arrives at the latest when something sends the player to it: a warning, a question, an advisor's suggestion, or a refusal it could solve. A hire refused with 'No free desk' brings Office.
+- The sim refuses nothing because a menu is hidden, so bots, tests and tools play as before.
+- Saves without the keys load them as 0: both menus are there.
+
+**Tips**
+- UI owns the keys and the texts, one sentence each, shown once, at the moment it is about. `seeTip` emits no event and changes nothing in play.
+- Saves without `tipsSeen` load it as null, and UI then shows no tips.
+
+**The clock**
+- While it is held, `tick` returns `[]` and changes nothing: no week passes, nothing is paid or earned, no event, question or timer runs, and no game randomness is drawn. Actions work as always and cost what they cost.
+- The first project of kind 'new' that starts ends the hold for good, also when it is canceled later. With `funding: 'ask'`, that is when "Who is paying for this?" opens, so its card never has to open at a tick.
+- A company can't get stuck in it: when it could no longer start any product, for want of cash or of people, the hold ends as well.
+- The day doesn't turn either, but the office keeps moving. UI says "Time starts with your first product" and shows no speed buttons.
+- A takeover is never held. Saves from before it are never held.
+- Off until its balance check has passed; UI switches it on by founding with it.
 
 ## Theme packs (#547)
 
