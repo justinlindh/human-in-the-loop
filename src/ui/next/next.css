@@ -55,6 +55,8 @@
 .hitl .nx-need-label { font-weight: 800; }
 .hitl .nx-need-now { margin-left: auto; font-variant-numeric: tabular-nums; }
 .hitl .nx-need-or { font-size: 0.75em; color: var(--ink-soft); }
+/* Two ways in need the card's whole width to stay one line each. */
+.hitl .nx-either { grid-column: 1 / -1; }
 .hitl .nx-met .nx-need-line, .hitl .nx-met .nx-need-or { color: var(--ink-soft); }
 .hitl .nx-met .nx-need-label { font-weight: 600; }
 .hitl .nx-met .nx-wire { opacity: 0.55; }
