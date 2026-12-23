@@ -2,9 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
 import { jobSuggestions, dispatch } from '../../src/sim/index.js';
 import { assertFinite, runBot } from '../../src/sim/bots.js';
-import { game, addStaff, addProduct, pinPacing, snapshot } from './helpers.js';
-
-pinPacing({ askQueue: false, quietEvents: false });
+import { game, addStaff, addProduct, snapshot } from './helpers.js';
 
 const IDLE = { type: 'idle', targetId: null };
 const ORDER = ['run', 'build', 'people'];

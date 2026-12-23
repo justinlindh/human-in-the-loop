@@ -1,10 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createGame, dispatch, tick } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
+import { createGame } from '../../src/sim/index.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { startOutage, clearOutage } from '../../src/sim/incidents.js';
 import { EVENTS } from '../../src/data/events.js';
-import { addProduct, pinPacing } from './helpers.js';
+import { addProduct, pinPacing, dispatch, tick, makeCtx } from './helpers.js';
 
 // The predecessor's run ends having restored from backups (feat recorded, and a restore still waiting on an
 // outage) and having outlasted its rival, with that feat recorded unless predecessor.recordRival is false.
@@ -26,7 +25,7 @@ vi.mock('../../src/sim/bots.js', async (importOriginal) => {
   };
 });
 
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const feats = (events) => events.filter((e) => e.type === 'featEarned').map((e) => e.featId);
 

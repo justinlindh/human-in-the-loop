@@ -25,7 +25,7 @@ An Agents founding caps incident severity at 2 for the first 260 company weeks. 
 
 The founding screen shows era, starting cash after funding, office, unlocked systems, skipped goals and the combined funding/era score factor. Buttons work by tap and keyboard; essential information is visible without hovering. The ending and Reports retain the chosen start and score factor. Total score is the existing nonnegative score calculation multiplied by the era factor, with one final rounding. Funding, dilution and the incubator cut still multiply independently. There is no score for skipped history.
 
-Era starts are on for everyone. The UI reads the `eras` URL parameter at startup, and `?eras=0` hides the era choices and score-factor rows. Non-Classic saves load and play either way. Sim callers and balance runs use the start option directly.
+Era starts are on for everyone. The UI reads the `eras` URL parameter at startup, and `?eras=0` hides the era choices when founding. Non-Classic saves load and play either way. Sim callers and balance runs use the start option directly.
 
 The preview exposes available starts without profile locks. Adding locks to these choices later must not take them away from existing profiles. Earlier chapters and the two late starts arrive through the delivery phases below.
 

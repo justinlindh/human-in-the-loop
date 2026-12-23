@@ -752,6 +752,8 @@ export function runBot(name, seed, maxWeeks = null, { onWeek, onEvents = null, s
     crises += botDecide(name, s, { onEvents });
     if (s.gameOver) break;
     botTurn(name, s, { ...options, onEvents });
+    // The first product brings the funding card, which holds the week until it is answered.
+    if (s.pendingDecision?.eventId === 'founding_funding') botDecide(name, s, { onEvents });
     const era = s.era.id;
     const events = tick(s);
     if (s.era.id !== era) eras[s.era.id] = { week: s.week, cash: s.cash, staff: s.staff.length, mrr: totalMrr(s) };

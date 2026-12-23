@@ -1,7 +1,7 @@
 ---
 tool: `scripts/main-guard.sh [--sha <c>] [--no-post] [--loop <s>]`
 section: pr
-covers: scripts/main-guard.sh scripts/systemd/install.sh
+covers: scripts/main-guard.sh scripts/main-guard.test.sh scripts/systemd/install.sh
 ---
 The release's suite: `scripts/release.sh` calls it with `--sha <commit> --no-post --no-bisect` ([release](release.md)). No timer or service runs it, so nothing judges `main` between releases; run it by hand the same way to judge any commit.
 

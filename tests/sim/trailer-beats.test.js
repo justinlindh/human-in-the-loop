@@ -4,7 +4,8 @@ import { PRE_UNTIL, IN_OFFICE, CHAT_HISTORY, YAK_ONLY, CLEAN } from '../../scrip
 import { LOAD_PIN } from '../../scripts/trailer/pins.js';
 import { pinPacing } from './helpers.js';
 
-pinPacing({ askQueue: false, askExpiry: false });
+// A setup switches the question queue off itself, as a capture's page does. This only puts it back after each test.
+pinPacing({});
 
 // Loading the capture manifests is slow while the rest of the suite runs alongside.
 describe('trailer and landing beat replay (#1175)', { timeout: 60000 }, () => {

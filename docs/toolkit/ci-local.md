@@ -5,14 +5,14 @@ covers: scripts/ci-local.sh
 ---
 The same checks in the current worktree, with a summary table. After the packages it makes sure the browser builds their Playwright asks for are installed and WebKit starts (the `browsers` step, [playwright-browsers](playwright-browsers.md)). It runs golden (on the GPU, one scene at a time) in the background while the other GPU steps run one after another, and runs the tooling self-tests only when a change touches `scripts/` or `.claude/` (a full run runs them all). The `harness-uuid` step runs `tests/tools/harness-uuid.full.test.js` on a GPU slot for renderer, harness or probe changes (always in a full run).
 
-A full run (`CI_FULL=1`) is the release's suite ([release](release.md), through [main-guard](main-guard.md)) and runs every step here. A PR does not run local CI: it passes [smoke](smoke.md). A run by hand without `CI_FULL` skips the steps GitHub's workflow jobs cover and records them so:
+A full run (`CI_FULL=1`) is the release's suite ([release](release.md), through [main-guard](main-guard.md)) and runs every step here (bar the one exception below). A PR does not run local CI: it passes [smoke](smoke.md). A run by hand without `CI_FULL` skips the steps GitHub's workflow jobs cover and records them so:
 - test:fast, build and syntax (`test`, which GitHub runs on pushes to `main`);
 - test:balance (`balance`);
 - soak and lifecycle (`browser`);
 - commits (`commits`, which GitHub runs on PRs);
 - the main guard's cases and the renderer counts against `scripts/perf/budget.json` (`tools`).
 
-GitHub runs `balance`, `browser` and `tools` only on a manual dispatch of the workflow.
+GitHub runs `balance`, `browser` and `tools` only on a manual dispatch of the workflow. A full run runs all of them here. The one exception is test:fast: when GitHub's `test` check passed on the commit being judged, the full run records it as skipped, and it runs here when that check is missing, unfinished or red.
 
 A full run judges every gated step on the files changed since `CI_FULL_BASE`, the last commit that passed, not on the last merge; without a base it skips none of them.
 
