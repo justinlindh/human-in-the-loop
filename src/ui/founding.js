@@ -214,23 +214,27 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
     if (now - placedAt < EVERY_MS) return;
     placedAt = now;
     const boxes = founders().map((p) => controls.renderer?.screenRectOf?.({ kind: 'staff', id: p.id }));
-    // Both tags go the same way, so a raised one never meets a hung one.
-    const ceiling = back.getBoundingClientRect().bottom;
-    const below = boxes.some((box, i) => {
+    const corner = back.getBoundingClientRect();
+    // The first tag leans left of its stem and the second right, each by all but 8px of its width.
+    const spots = boxes.map((box, i) => {
       const tag = tags.children[i];
-      return box && tag && box.top - (i ? 60 : 44) - (tag.firstChild.offsetHeight || 0) < ceiling;
-    });
-    tags.classList.toggle('below', below);
-    boxes.forEach((box, i) => {
-      const tag = tags.children[i];
-      if (!tag) return;
-      tag.hidden = !box;
-      if (!box) return;
-      // The first tag leans left of its stem and the second right, each by all but 8px of its width.
-      const reach = (tag.firstChild.offsetWidth || 8) - 8 + 4;
+      if (!box || !tag) return null;
+      const width = tag.firstChild.offsetWidth || 8;
+      const reach = width - 8 + 4;
       const mid = box.left + box.width / 2;
       const x = i ? Math.min(mid, window.innerWidth - reach) : Math.max(mid, reach);
-      tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(below ? box.top + box.height : box.top)}px)`;
+      const top = box.top - (i ? 60 : 44) - (tag.firstChild.offsetHeight || 0);
+      const underBack = (i ? x - 8 : x + 8 - width) < corner.right;
+      return { x, box, cramped: top < (underBack ? corner.bottom : 0) };
+    });
+    // Both tags go the same way, so a raised one never meets a hung one.
+    const below = spots.some((s) => s?.cramped);
+    tags.classList.toggle('below', below);
+    spots.forEach((spot, i) => {
+      const tag = tags.children[i];
+      if (!tag) return;
+      tag.hidden = !spot;
+      if (spot) tag.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(below ? spot.box.top + spot.box.height : spot.box.top)}px)`;
     });
   }
 
