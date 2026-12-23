@@ -1487,6 +1487,16 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // Furniture none of which has been drawn (a new shell, another company) is merged before its first
   // frame rather than after BATCH_AFTER: a piece drawn on its own stays on the graphics card.
   let unseen = true;
+  // After a change the separate pieces are drawn, and so uploaded, until they are merged again. Their
+  // buffers are freed once the batch has stood this long, so placing several things in a row does not
+  // upload them again each time.
+  const FREE_AFTER = 3;
+  let standingT = 0;
+  let piecesFreed = false;
+  function freePieces() {
+    for (const m of [...batch.members, ...batch.swaps]) if (m.geometry.userData.merged) m.geometry.dispose();
+    piecesFreed = true;
+  }
   function disposeGroup(g) {
     g.removeFromParent();
     g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
@@ -1542,12 +1552,15 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     for (const m of members) { m.visible = false; m.userData.drawnByBatch = true; }
     cur.furniture.add(group);
     batch = { group, members, swaps, swapGroup: null, owners };
+    standingT = 0;
+    piecesFreed = false;
     buildSwaps();
   }
   function updateBatch(dt) {
     if (batch) {
       // Something hid or moved an item (build mode moving it, a pop): fall back to the originals.
       if (batch.owners.some((o) => !o.visible || o.scale.x !== 1 || !o.parent)) dropBatch();
+      else if (!piecesFreed && (standingT += dt) >= FREE_AFTER) freePieces();
       return;
     }
     const busy = eraQueue.length || dying.length || [...placed.values()].some((e) => e.sliding || e.obj.scale.x !== 1);
