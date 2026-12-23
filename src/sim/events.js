@@ -22,7 +22,7 @@ import { eraOnlyAllowsText, eraAtLeast, currentEra, eraIndex } from './eras.js';
 import { openEventPrompt, promptSlotFree } from './prompts.js';
 import { deliversAsMail, mailSlotFree, openEventMail, mailEventNotice } from './mail.js';
 import { preinternetChoiceReason } from './boxed.js';
-import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency } from './asks.js';
+import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk } from './asks.js';
 import { sensibleValue, founderCall, LEAST_BAD } from './value.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
@@ -360,7 +360,7 @@ export const hasStakes = (state, ev) => (ev.choices ?? []).some((c) => Math.abs(
 // The chance a rolled event becomes a card under askRates rather than playing out quietly. Emergencies and
 // events that need an answer always do.
 export function cardChance(state, ev) {
-  if (!B.pacing.askRates || !ev.choices || isEmergency(ev) || ev.noExpire) return 1;
+  if (!B.pacing.askRates || !ev.choices || isEmergency(ev) || mustAsk(ev)) return 1;
   return Math.min(1, B.askRates.cardChance * (hasStakes(state, ev) ? B.askRates.stakesCardMult : 1));
 }
 
@@ -462,15 +462,17 @@ export function carefulChoice(state, ev, open, subjectId = null) {
 
 // A quiet event resolves itself, applied as a resolved card would apply it, with one Yak line saying what
 // happened. A gag or a postmortem (`quiet` in its data) and a repeat on the same person take the ask default,
-// unless that default is a founder's call; `quiet: 'pick'` takes a choice of its own; anything else takes
-// carefulChoice. A choice that leaves a cost or an Active effect also says so in a toast.
+// unless that default is a founder's call; a notice always takes it; `quiet: 'pick'` takes a choice of its own;
+// anything else takes carefulChoice. A choice that leaves a cost or an Active effect also says so in a toast,
+// except a notice, whose own line is important.
 function resolveQuietly(ctx, ev, subjectId, own = null) {
   const { state } = ctx;
   const open = ev.choices.map((c, i) => i).filter((i) => !choiceBlocker(state, ev.choices[i], subjectId));
   if (!open.length) return false;
   const repeat = seenOn(state, ev.id, subjectId);
   noteSubject(state, ev.id, subjectId);
-  const safeDefault = !founderCall(state, ev.choices[defaultChoiceOf(ev)] ?? {}, subjectId);
+  const notice = ev.quiet === 'notice';
+  const safeDefault = notice || !founderCall(state, ev.choices[defaultChoiceOf(ev)] ?? {}, subjectId);
   const preferred = ev.quiet === 'pick' && !repeat ? pick(ctx.rng, open)
     : (ev.quiet || repeat) && safeDefault ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
   const choice = open.includes(preferred) ? preferred : open[0];
@@ -492,9 +494,9 @@ function resolveQuietly(ctx, ev, subjectId, own = null) {
   if (c.leaves) leaveProp(state, c.leaves, stage, subjectId);
   ctx.emit({ type: 'quietEvent', eventId: ev.id, subjectId: subjectId ?? null, choice, stage: stage ? { staffId: null, ...stage } : null });
   const cost = costWords(state, before);
-  if (cost) ctx.emit({ type: 'toast', text: `The office chose "${fill(c.label)}" for "${fill(ev.title)}": ${cost}.`, tone: 'warn' });
+  if (cost && !notice) ctx.emit({ type: 'toast', text: `The office chose "${fill(c.label)}" for "${fill(ev.title)}": ${cost}.`, tone: 'warn' });
   const line = ev.quietLine
-    ? { channel: ev.quietLine.channel, text: fill(ev.quietLine.text) }
+    ? { channel: ev.quietLine.channel, text: fill(ev.quietLine.text), ...(ev.quietLine.important ? { important: true } : {}) }
     : { channel: 'general', text: `${fill(ev.title)}: "${fill(c.label)}". ${c.outcome ? fill(c.outcome) : ''}`.trim() };
   const raise = raiseLine(state, c.quietEffects ?? c.effects, subjectId);
   emitChat(ctx, raise ? { channel: 'general', text: `${line.text} ${raise}`, important: true, from: '@officebot' } : { ...line, from: '@officebot' });

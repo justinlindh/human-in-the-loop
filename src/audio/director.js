@@ -18,7 +18,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING, OFFICE_LANDING_MAX_S, BEADS } from './manifest.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -66,7 +66,7 @@ export function bedSeconds(era, bed) {
   return MUSIC_BARS * (60 / (MUSIC[era]?.bpm ?? 100)) * 4;
 }
 
-export function createDirector({ seed = 1, quality = 'high', beds: bedOverride = null } = {}) {
+export function createDirector({ seed = 1, quality = 'high', phone = false, beds: bedOverride = null } = {}) {
   const rng = mulberry32(seed);
   let q = quality;
   const lastCue = new Map();      // cue id -> t
@@ -91,6 +91,8 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
   let lastDeal = null; // when a deal sound last played
   let dealEra = null; // the era id of the latest state, for sounds that follow a renderer event
   let stingerEnd = 0; // when every stinger played so far has finished
+  let beadEnd = -1e9; // when the last bead knock scheduled so far lands
+  let beadTake = 0;
   function officeProps(state, t, quiet) {
     const out = [];
     const now = new Set((state?.office?.props ?? []).map((x) => x.prop));
@@ -317,6 +319,8 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
         const rule = ON_EVENT[e.type];
         const id = typeof rule === 'function' ? rule(e, state) : rule;
         if (id && !seen.has(id)) { seen.add(id); if (AFTER_STINGERS.has(id)) after.push(id); else out.push(...playCue(id, t, { speed })); }
+        // The office stinger is still to come (officeLanded): a cue waiting on stingers waits for it too.
+        if (e.type === 'officeUpgrade') stingerEnd = Math.max(stingerEnd, t + OFFICE_LANDING_MAX_S + (entryFor(CUES['stinger.office'].files[0])?.duration ?? 0));
         const extra = ERA_EXTRAS[e.type]?.(e, state);
         if (extra && !seen.has(extra.cue)) { seen.add(extra.cue); out.push(...playCue(extra.cue, t + extra.delay, { speed })); }
         // A door under arrivals and departures.
@@ -348,6 +352,37 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
     cue(name, t) {
       const id = UI_CUES[name] ?? name;
       return playCue(id, AFTER_STINGERS.has(id) ? Math.max(t, stingerEnd) : t);
+    },
+
+    // hitl:beads from the interface: a visible meter's beads are starting to slide. `count` beads move;
+    // `together` means they fall at once and knock once; `kind: 'agree'` is a tried choice being agreed to
+    // (BEADS.agree). A whole change is one sound: one voice, and the next is refused until BEADS.rest after
+    // its last knock.
+    beads(detail, t) {
+      const n = Math.min(BEADS.most, Math.floor(detail?.count) || 0);
+      if (n < 1) return [];
+      const agree = detail.kind === 'agree';
+      const together = !agree && !!detail.together;
+      const id = together ? 'sfx.beadDrop' : 'sfx.bead';
+      const c = CUES[id];
+      // A weak phone (a phone on Low) slides its beads without the knock.
+      if ((phone && q === 'low') || speedNow >= 4 ||!allowed(id) || !c.files.every((f) => entryFor(f)?.file)) return [];
+      const slide = agree ? BEADS.agree.slide : together ? BEADS.drop : BEADS.slide;
+      const start = t + slide;
+      if (start - beadEnd < BEADS.rest) return [];
+      const knocks = together ? 1 : n;
+      const gap = knocks < 2 ? 0 : agree ? BEADS.agree.gap : Math.min(BEADS.gap, (BEADS.longest - slide) / (knocks - 1));
+      const end = start + gap * (knocks - 1);
+      if (!admit(c.bus, c.priority, t, end - t + 0.2)) return [];
+      beadEnd = end;
+      // A take never follows itself.
+      beadTake += 1 + Math.floor(rng() * Math.max(1, c.files.length - 1));
+      const [first, last] = BEADS.ramp;
+      return Array.from({ length: knocks }, (_, i) => ({
+        op: 'play', cue: id, file: c.files[(beadTake + i) % c.files.length], bus: c.bus, at: start + i * gap, priority: c.priority,
+        gain: c.gain * (knocks > 1 ? first + (last - first) * (i / (knocks - 1)) : 1),
+        rate: 2 ** ((i * BEADS.semitone) / 12),
+      }));
     },
 
     // The renderer staged someone using a perk prop.
@@ -524,6 +559,9 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
       if (detail.phase === 'end') return [{ op: 'momentStop', id: detail.id }];
       return [];
     },
+
+    // hitl:officeLanded from the renderer: the new office has just touched down.
+    officeLanded(t) { return playCue('stinger.office', t); },
 
     // hitl:dealBell from the renderer: the seller's deal beat is playing on screen. A boxed sale has its
     // own sound; otherwise the era's bell, or the handbell for an era without one.

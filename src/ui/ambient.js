@@ -74,6 +74,10 @@ const GAGS = {
   music_night_genre: { text: 'Music night!', icon: 'award' },
   incident_postmortem: { text: 'Postmortem filed', icon: 'check' },
   four_day_week_review: { text: 'Four-day week check-in', icon: 'check' },
+  noc_bet: { text: 'People keep the NOC', icon: 'check' },
+  agent_invoice: { text: 'Agent invoice paid', icon: 'warn' },
+  floor_next_door: { text: 'Next door is empty', icon: 'check' },
+  deals_open: { text: 'Companies for sale', icon: 'launch' },
 };
 export const GAG_IDS = Object.keys(GAGS);
 export const GAG_ICONS = [...new Set([...Object.values(GAGS).map((g) => g.icon), 'check'])];

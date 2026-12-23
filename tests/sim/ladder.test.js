@@ -46,6 +46,7 @@ describe('lockdown and the work policy', () => {
     expect(s.pendingDecision?.eventId ?? s.scheduled.at(-1)?.payload.eventId).toBe('work_policy');
     s.pendingDecision = null;
     s.scheduled = [];
+    s.workPolicy = 'office';
     s.week++;
     step(s);
     expect(s.pendingDecision).toBe(null);

@@ -3,7 +3,7 @@ import { B } from './balance.js';
 import { sum } from './util.js';
 import { choiceEffects } from './choice-effects.js';
 import { EQUITY_FLAGS } from './value.js';
-import { isEmergency } from './asks.js';
+import { isEmergency, mustAsk } from './asks.js';
 import { hasStakes } from './events.js';
 import { EVENTS } from '../data/events.js';
 
@@ -43,5 +43,5 @@ export function decisionSize(state, d) {
   if (ev.size === 'small') return { size: fits ? 'small' : 'ordinary', agree: none };
   const agree = companyChoices(state, d);
   if (agree.some(Boolean)) return { size: 'company', agree };
-  return { size: fits && !isEmergency(ev) && !ev.noExpire && !hasStakes(state, ev) ? 'small' : 'ordinary', agree: none };
+  return { size: fits && !isEmergency(ev) && !mustAsk(ev) && !ev.happensUnseen &&!hasStakes(state, ev) ? 'small' : 'ordinary', agree: none };
 }

@@ -4,7 +4,7 @@ import { companyChoices, decisionSize } from '../../src/sim/sizes.js';
 import { choiceEffects, dispatch, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { raiseDecision } from '../../src/sim/events.js';
-import { defaultChoiceOf } from '../../src/sim/asks.js';
+import { defaultChoiceOf, mustAsk } from '../../src/sim/asks.js';
 import { assertFinite, runBot } from '../../src/sim/bots.js';
 import { EVENTS } from '../../src/data/events.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
@@ -68,7 +68,7 @@ describe('how big a decision is', () => {
     for (const ev of Object.values(EVENTS)) {
       // Interview cards are about a candidate, not someone on staff.
       if (!ev.choices || ev.id.startsWith('ai_interview') || size(s, ev.id, s.staff[0].id) !== 'small') continue;
-      expect([ev.noExpire ?? false, ['incident', 'cyber'].includes(ev.kind) && ev.emergency !== false], ev.id).toEqual([false, false]);
+      expect([mustAsk(ev), !!ev.happensUnseen, ['incident', 'cyber'].includes(ev.kind) && ev.emergency !== false], ev.id).toEqual([false, false, false]);
       expect(ev.choices.length, ev.id).toBeLessThanOrEqual(3);
       expect(defaultChoiceOf(ev), ev.id).not.toBeNull();
     }
@@ -142,6 +142,19 @@ describe('a small decision', () => {
     expect(p.resolved.choice).toBeNull();
     const picked = EVENTS[SMALL].choices[defaultChoiceOf(EVENTS[SMALL])];
     if (picked.outcome) expect(s.chatLog.at(-1).text).toMatch(/^Nobody answered, so: /);
+  });
+
+  it('closes with nothing done and nothing said when the player never saw it', () => {
+    const s = company();
+    B.pacing.shownExpiry = true;
+    present(s, SMALL);
+    const p = s.chatPrompts.at(-1);
+    expect(p.shownWeek).toBeNull();
+    const lines = s.chatLog.length;
+    p.expiresWeek = s.week;
+    tick(s);
+    expect(p.resolved).toMatchObject({ choice: null, replyId: null });
+    expect(s.chatLog.slice(lines).some((m) => /Nobody answered/.test(m.text))).toBe(false);
   });
 
   it('keeps its stage', () => {

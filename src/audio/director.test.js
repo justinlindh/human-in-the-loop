@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createDirector, voiceBank, bedSeconds } from './director.js';
 import { ASSETS } from './loader.js';
-import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, TRAINING } from './manifest.js';
+import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, TRAINING, BEADS } from './manifest.js';
 
 const contract = readFileSync(new URL('../contract/contract.md', import.meta.url), 'utf8');
 const eventTypes = () => {
@@ -284,10 +284,17 @@ describe('audio director', () => {
     expect(createDirector().events([{ type: 'incentive', reward: 'music_night', genre: 'yodel' }], s, 1).some((c) => c.op === 'dance')).toBe(true);
   });
 
+  it('sounds the office stinger as the new office lands, not when the move is bought', () => {
+    const d = createDirector();
+    expect(d.events([{ type: 'officeUpgrade' }], state(), 1).filter((c) => c.op === 'play')).toEqual([]);
+    const [sting] = d.officeLanded(3.7);
+    expect(sting).toMatchObject({ cue: 'stinger.office', at: 3.7, duck: 'stinger' });
+  });
+
   it('ducks the music under every stinger for the buffer, not a fixed time', () => {
     const d = createDirector();
     const s = state({ products: [{ id: 'p1', version: 1 }] });
-    const evs = [{ type: 'launch', productId: 'p1' }, { type: 'era', era: 'agents' }, { type: 'officeUpgrade' }, { type: 'award' }];
+    const evs = [{ type: 'launch', productId: 'p1' }, { type: 'era', era: 'agents' }, { type: 'award' }];
     for (const [i, e] of evs.entries()) {
       const cmds = d.events([e], s, 100 + i * 10);
       const sting = cmds.find((c) => c.op === 'play' && (c.cue.startsWith('stinger.') || c.cue === 'sfx.award'));
@@ -836,6 +843,75 @@ describe('audio director', () => {
     const live = createDirector();
     live.update(phase('boom'), 1);
     expect(plays(live.update(phase('bust'), 50))).toEqual(['stinger.dotcom_bust']);
+  });
+});
+
+describe('bead knocks', () => {
+  const beads = (d, count, t, together = false) => d.beads({ count, together }, t);
+
+  it('knocks once as one bead lands', () => {
+    const [c, ...rest] = beads(createDirector(), 1, 10);
+    expect(rest).toEqual([]);
+    expect(c).toMatchObject({ cue: 'sfx.bead', bus: 'sfx', rate: 1 });
+    expect(c.at).toBeCloseTo(10 + BEADS.slide);
+  });
+
+  it('knocks a run in step with the beads, each higher, inside the longest slide', () => {
+    for (const n of [2, 3, 6, 10]) {
+      const out = beads(createDirector(), n, 0);
+      expect(out).toHaveLength(n);
+      for (let i = 1; i < n; i++) {
+        expect(out[i].rate).toBeGreaterThan(out[i - 1].rate);
+        expect(out[i].at - out[i - 1].at).toBeLessThanOrEqual(BEADS.gap + 1e-9);
+        expect(out[i].file).not.toBe(out[i - 1].file);
+      }
+      expect(out[n - 1].at).toBeLessThanOrEqual(BEADS.longest + 1e-9);
+    }
+  });
+
+  it('knocks once, fuller, when beads fall together', () => {
+    const out = beads(createDirector(), 5, 0, true);
+    expect(out.map((c) => c.cue)).toEqual(['sfx.beadDrop']);
+    expect(out[0].at).toBeCloseTo(BEADS.drop);
+  });
+
+  it('knocks an agreed choice home sooner and closer, one knock a bead even for a big fall', () => {
+    const out = createDirector().beads({ count: 5, together: false, kind: 'agree' }, 10);
+    expect(out.map((c) => c.cue)).toEqual(Array(5).fill('sfx.bead'));
+    out.forEach((c, i) => expect(c.at).toBeCloseTo(10 + BEADS.agree.slide + i * BEADS.agree.gap));
+  });
+
+  it('counts a whole run as one sound and rests after its last knock', () => {
+    const d = createDirector();
+    const last = beads(d, 6, 0).at(-1).at;
+    expect(beads(d, 1, last + BEADS.rest - BEADS.slide - 0.05)).toEqual([]);
+    expect(beads(d, 1, last + BEADS.rest - BEADS.slide + 0.01)).toHaveLength(1);
+  });
+
+  it('never plays the same take twice running', () => {
+    const d = createDirector();
+    const files = Array.from({ length: 40 }, (_, i) => beads(d, 1, i * 2)[0].file);
+    files.slice(1).forEach((f, i) => expect(f).not.toBe(files[i]));
+  });
+
+  it('is silent on a phone on Low', () => {
+    expect(beads(createDirector({ quality: 'low', phone: true }), 2, 1)).toEqual([]);
+    const d = createDirector({ phone: true });
+    d.setQuality('low');
+    expect(beads(d, 2, 1)).toEqual([]);
+  });
+
+  it('knocks on a computer on Low and on a phone on High', () => {
+    expect(beads(createDirector({ quality: 'low' }), 2, 1)).toHaveLength(2);
+    expect(beads(createDirector({ quality: 'high', phone: true }), 2, 1)).toHaveLength(2);
+  });
+
+  it('is silent at 4x and for no beads', () => {
+    const d = createDirector();
+    d.update(state(), 0, { speed: 4 });
+    expect(beads(d, 2, 1)).toEqual([]);
+    expect(beads(createDirector(), 0, 1)).toEqual([]);
+    expect(createDirector().beads(undefined, 1)).toEqual([]);
   });
 });
 

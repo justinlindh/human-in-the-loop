@@ -33,7 +33,7 @@ function applySets(sets) {
 // One bot over the seeds; only what the tables and the JSON need, so it can cross a thread.
 function runSeeds(name, seeds, startEra, startMode) {
   const out = [];
-  for (let seed = 1; seed <= seeds; seed++) {
+  for (const seed of seeds) {
     const r = runBot(name, seed, undefined, { founding: { startEra, startMode } });
     const mult = r.state.founding?.eraScoreMult ?? 1;
     out.push({
@@ -136,22 +136,34 @@ async function main() {
     try { base = JSON.parse(readFileSync(baseline, 'utf8')); } catch { fail('cannot read baseline JSON'); }
     if (!base?.runs || typeof base.runs !== 'object') fail('baseline must contain runs');
   }
+  // --shard i/n plays every n-th run of the whole set and writes it to --part-out; --parts <dir>
+  // reports from those files and plays nothing.
+  const shardArg = arg('shard', null), partsDir = arg('parts', null);
+  const [shard, of] = shardArg ? shardArg.split('/').map(Number) : [0, 1];
+  if (shardArg && !(Number.isSafeInteger(shard) && Number.isSafeInteger(of) && shard >= 0 && shard < of && arg('part-out', null))) fail('--shard wants i/n with 0 <= i < n, and --part-out');
+  const seedsOf = (name) => Array.from({ length: seeds }, (_, i) => i + 1).filter((seed) => (bots.indexOf(name) * seeds + seed - 1) % of === shard);
   // games: the bot games this process played (a --baseline main run logs its own record).
-  trackRun('balance', { seeds, bots: bots.join(','), startEra, startMode, games: seeds * bots.length });
+  trackRun('balance', { seeds, bots: bots.join(','), startEra, startMode, games: partsDir ? 0 : bots.reduce((n, name) => n + seedsOf(name).length, 0) });
 
   const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
   const all = {};
-  if (jobs === 1) {
-    for (const name of bots) all[name] = runSeeds(name, seeds, startEra, startMode);
+  if (partsDir) {
+    const parts = readdirSync(partsDir).map((f) => JSON.parse(readFileSync(join(partsDir, f), 'utf8')));
+    for (const name of bots) {
+      const got = Object.assign({}, ...parts.map((p) => p[name]));
+      all[name] = seedsOf(name).map((seed) => got[seed] ?? fail(`--parts has no run for ${name} seed ${seed}`));
+    }
+  } else if (jobs === 1) {
+    for (const name of bots) all[name] = runSeeds(name, seedsOf(name), startEra, startMode);
   } else {
     const queue = [...bots];
     const worker = async () => {
       while (queue.length) {
         const name = queue.shift();
         all[name] = await new Promise((resolve, reject) => {
-          const w = new Worker(new URL(import.meta.url), { workerData: { name, seeds, startEra, startMode, sets } });
+          const w = new Worker(new URL(import.meta.url), { workerData: { name, seeds: seedsOf(name), startEra, startMode, sets } });
           w.once('message', resolve);
           w.once('error', reject);
           w.once('exit', (code) => { if (code) reject(new Error(`worker ${name} exited with ${code}`)); });
@@ -159,6 +171,10 @@ async function main() {
       }
     };
     await Promise.all(Array.from({ length: Math.min(jobs, bots.length) }, worker));
+  }
+  if (shardArg) {
+    writeFileSync(arg('part-out', null), JSON.stringify(Object.fromEntries(bots.map((name) => [name, Object.fromEntries(seedsOf(name).map((seed, i) => [seed, all[name][i]]))]))));
+    return;
   }
 
   const rows = [];

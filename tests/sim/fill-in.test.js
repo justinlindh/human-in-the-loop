@@ -92,6 +92,17 @@ describe('the product a new one comes filled in with', () => {
     expect(fillInProduct(s)).toMatchObject({ category: 'pm', angle: 'web', why: 'known' });
   });
 
+  it('then spreads new products over the known pairs instead of piling into the best one', () => {
+    const s = shipped({ 'notes:web': 1.1, 'pm:web': 1.3 });
+    s.cash = 1e9;
+    for (const category of s.market.unlockedCategories) addProduct(s, { category, angle: 'web' });
+    addProduct(s, { category: 'pm', angle: 'web' });
+    expect(fillInProduct(s)).toMatchObject({ category: 'notes', angle: 'web', why: 'known' });
+    // One being built counts as well.
+    expect(dispatch(s, { type: 'startProject', kind: 'new', name: 'Ledgerly', category: 'notes', angle: 'web', model: null, size: 'small' }).ok).toBe(true);
+    expect(fillInProduct(s)).toMatchObject({ category: 'pm', angle: 'web', why: 'known' });
+  });
+
   it('marks its last resort as new, since the player has never shipped it', () => {
     // Nothing known, and every open category is one the game doesn't pick for the player.
     const s = shipped({});
