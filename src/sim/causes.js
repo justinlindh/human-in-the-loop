@@ -2,7 +2,7 @@
 import { B } from './balance.js';
 import { registerSystem } from './registry.js';
 import { liveProducts, findProduct } from './projects.js';
-import { boxDemand, churnRate, competition, joinRate, maintenanceNeed, marketSize, productAppeal, salesForce, shortOf, supportHours, supportLoad, targetCustomers, uptimeAt } from './products.js';
+import { boxDemand, brokenTime, churnRate, competition, joinRate, maintenanceNeed, marketSize, productAppeal, salesForce, shortOf, supportHours, supportLoad, targetCustomers, uptimeAt } from './products.js';
 import { installedCustomers } from './boxed.js';
 import { perk } from './bonus.js';
 import { planWork, projectRates, weeksToShip } from './work.js';
@@ -88,18 +88,20 @@ function measured(state, product) {
   const upkeepDrain = B.healthDecay * Math.max(0, 1 + perk(state, 'healthDecay')) * maintenanceShortfall;
   const upkeepFix = maintenanceShortfall > 0 ? 'staff' : null;
   const sick = p.health < p.baseHealth ? better({ uptime: uptimeAt(state, p.baseHealth) }) : 0;
+  const { words } = brokenTime(state, p);
+  const broken = words[0].toUpperCase() + words.slice(1);
   if (p.boxed) {
     // Copies already sold never mend by themselves: a patch does that, and upkeep only slows the wear. Thin upkeep
     // is measured by the wear it brings on a freshly patched product, so it stays listed after a patch.
-    add('bugs', 'Bugs in the copies sold', `Health ${Math.round(p.health)}`, p.boxed.installed > 0 ? 'patch' : null, sick);
+    add('bugs', 'Bugs in the copies sold', broken,p.boxed.installed > 0 ? 'patch' : null, sick);
     const worn = better({ uptime: uptimeAt(state, Math.max(0, p.baseHealth - upkeepDrain * B.causes.wearWeeks)) });
-    add('upkeep', 'Upkeep is thin', `Upkeep covered ${Math.round(100 * (1 - maintenanceShortfall))}%`, upkeepFix, better({ uptime: uptimeAt(state, p.baseHealth) }) - worn);
+    add('upkeep', 'Maintenance is thin', `Maintenance covered ${Math.round(100 * (1 - maintenanceShortfall))}%`, upkeepFix, better({ uptime: uptimeAt(state, p.baseHealth) }) - worn);
   } else {
     // Lost health is shared between what is draining it now: missing upkeep and a migration past its date.
     const overdue = p.migrationDueWeek !== null && p.migrationDueWeek !== undefined && state.week > p.migrationDueWeek ? state.week - p.migrationDueWeek : 0;
     const drain = upkeepDrain + (overdue ? B.missedMigrationHealth : 0);
     const upkeepPart = drain > 0 ? upkeepDrain / drain : 1;
-    add('upkeep', 'Upkeep', `Uptime ${Math.round(100 * p.uptime)}%`, upkeepFix, sick * upkeepPart);
+    add('upkeep', 'Maintenance', broken,upkeepFix, sick * upkeepPart);
     add('migration', 'Missed migration', `${weeks(overdue)} overdue`, underWay(state, p, 'migration') ? null : 'migrate', sick * (1 - upkeepPart));
   }
 
@@ -110,7 +112,7 @@ function measured(state, product) {
   const update = underWay(state, p, 'update') ? null : 'update';
   const released = Math.max(p.novelty, p.releaseFreshness ?? 0);
   if (released - p.novelty >= B.causes.staleLoss) {
-    add('age', 'It feels old', `Freshness ${p.novelty.toFixed(1)} of 10, was ${released.toFixed(1)} at release`, update, better({ novelty: Math.min(released, p.novelty + B.updateFreshness) }));
+    add('age', 'It feels old', 'An update makes it feel newer', update, better({ novelty: Math.min(released, p.novelty + B.updateFreshness) }));
   }
   const { clones } = state.market.categories[p.category];
   add('copies', 'Copycats', `${clones} ${clones === 1 ? 'copycat' : 'copycats'} in its market`, update, against({ clones: 0 }));

@@ -18,4 +18,59 @@ describe('the question card', () => {
     expect(document.querySelectorAll('.nx-choice')).toHaveLength(2);
     expect(document.body.textContent).not.toContain('null');
   });
+
+  it('asks for Agree on every choice of a company-changing question', () => {
+    const s = createGame({ seed: 11 });
+    const taken = [];
+    const card = createQuestion({ root: document.body, choose: (i) => taken.push(i), onPreview: () => {} });
+    const d = { eventId: 'none', size: 'company', title: 'Sell up?', text: 'Somebody is buying.', choices: [{ label: 'Sell', agree: true }, { label: 'Stay', agree: false }] };
+    s.pendingDecision = d;
+    card.update(s, d);
+    const rows = [...document.querySelectorAll('.nx-choice')];
+    const agree = document.querySelector('.nx-agree');
+    expect(card.big).toBe(true);
+    expect(agree.disabled).toBe(true);
+    rows[0].click();
+    expect(taken).toEqual([]);
+    expect(agree.textContent).toBe('Agree to 1');
+    agree.click();
+    expect(taken).toEqual([0]);
+    expect(card.onKey({ key: '2' })).toBe(true);
+    expect(taken).toEqual([0]);
+    expect(agree.textContent).toBe('Agree to 2');
+    card.onKey({ key: 'Enter' });
+    expect(taken).toEqual([0, 1]);
+  });
+
+  it('tries the focused choice on Enter, and never takes the one picked before it', () => {
+    const s = createGame({ seed: 11 });
+    const taken = [];
+    const card = createQuestion({ root: document.body, choose: (i) => taken.push(i), onPreview: () => {} });
+    const d = { eventId: 'none', size: 'company', title: 'Sell up?', text: 'Somebody is buying.', choices: [{ label: 'Sell', agree: true }, { label: 'Stay', agree: false }] };
+    s.pendingDecision = d;
+    card.update(s, d);
+    const rows = [...document.querySelectorAll('.nx-choice')];
+    card.onKey({ key: '1' });
+    rows[1].focus();
+    expect(card.onKey({ key: 'Enter', target: rows[1] })).toBe(true);
+    expect(taken).toEqual([]);
+    expect(document.querySelector('.nx-agree').textContent).toBe('Agree to 2');
+    expect(rows[1].getAttribute('aria-pressed')).toBe('true');
+    card.onKey({ key: 'Enter', target: document.body });
+    expect(taken).toEqual([1]);
+  });
+
+  it('lights the picked choice again once the focus moves on to Agree', () => {
+    const s = createGame({ seed: 11 });
+    const card = createQuestion({ root: document.body, choose: () => {}, onPreview: () => {} });
+    const d = { eventId: 'none', size: 'company', title: 'Sell up?', text: 'Somebody is buying.', choices: [{ label: 'Sell' }, { label: 'Stay' }] };
+    s.pendingDecision = d;
+    card.update(s, d);
+    const rows = [...document.querySelectorAll('.nx-choice')];
+    card.onKey({ key: '1' });
+    rows[1].focus();
+    expect(rows[1].classList.contains('nx-on')).toBe(true);
+    document.querySelector('.nx-agree').focus();
+    expect(rows.map((r) => r.classList.contains('nx-on'))).toEqual([true, false]);
+  });
 });

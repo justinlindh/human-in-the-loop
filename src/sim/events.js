@@ -23,9 +23,11 @@ import { openEventPrompt, promptSlotFree } from './prompts.js';
 import { deliversAsMail, mailSlotFree, openEventMail, mailEventNotice } from './mail.js';
 import { preinternetChoiceReason } from './boxed.js';
 import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk } from './asks.js';
-import { sensibleValue, founderCall, LEAST_BAD } from './value.js';
+import { sensibleValue, founderCall, playedQuietly, takesOffJob, LEAST_BAD } from './value.js';
+import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
+import { firstTestStuck } from './first-test.js';
 import { periodAllows, periodText } from '../data/period-content.js';
 import { packAllows } from './packs.js';
 
@@ -66,6 +68,7 @@ export function fillText(state, rng, text, subjectId, vars = null) {
     .replaceAll('{founder}', v.founder ?? 'A founder')
     .replaceAll('{product}', v.product ?? product?.name ?? liveProducts(state).at(-1)?.name ?? 'production')
     .replaceAll('{company}', state.companyName)
+    .replaceAll('{testStuck}', firstTestStuck(state))
     .replaceAll('{incumbent}', v.incumbent)
     .replaceAll('{collapseWeeks}', String(v.collapseWeeks ?? B.outageCollapseWeeks))
     .replaceAll('{rivalFounder}', v.rivalFounder ?? 'Their founder')
@@ -135,8 +138,9 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   if (!decisionGateOpen(state, eventId)) return false;
   // A decision with `fits` is dropped, not queued, once it no longer applies (a queued card can come due late).
   if (ev.fits && !ev.fits(state, subjectId)) return false;
-  // Under quietEvents a small event plays out with no card and no ask: its default choice, said in Yak.
-  if (B.pacing.quietEvents && (ev.quiet || quiet) && !asked) return resolveQuietly(ctx, ev, subjectId, own);
+  // Under quietEvents a small event plays out with no card and no ask: its default choice, said in Yak. One the
+  // player should get once (`firstAsk`) is a question until then.
+  if (B.pacing.quietEvents && (quiet || (ev.quiet && !asksFirst(state, ev))) && !asked) return resolveQuietly(ctx, ev, subjectId, own);
   // With the ask queue on, a card the game raises waits there; one the player asked for opens at once.
   if (askQueueOn() && !fromQueue && !asked) {
     queueDecision(ctx, eventId, subjectId, own, attackId);
@@ -194,6 +198,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
     }),
     stage: ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null,
   };
+  noteFirstAskSeen(state, eventId);
   ctx.emit({ type: 'decision' });
   return true;
 }
@@ -295,6 +300,7 @@ function scriptedEvents(ctx) {
 }
 
 export function fireEvent(ctx, ev, subjectId) {
+  if (firstAskWaiting(ctx.state, ev)) return false;
   const fired = fireNow(ctx, ev, subjectId);
   if (fired) noteSubject(ctx.state, ev.id, subjectId);
   return fired;
@@ -360,9 +366,9 @@ export const hasStakes = (state, ev) => (ev.choices ?? []).some((c) => Math.abs(
   || founderCall(state, c));
 
 // The chance a rolled event becomes a card under askRates rather than playing out quietly. Emergencies and
-// events that need an answer or are marked alwaysCard always do.
+// events that need an answer or are marked alwaysCard always do, and so does one the player should get once.
 export function cardChance(state, ev) {
-  if (!B.pacing.askRates || !ev.choices || ev.alwaysCard || isEmergency(ev) || mustAsk(ev)) return 1;
+  if (!B.pacing.askRates || !ev.choices || ev.alwaysCard || isEmergency(ev) || mustAsk(ev) || asksFirst(state, ev)) return 1;
   return Math.min(1, B.askRates.cardChance * (hasStakes(state, ev) ? B.askRates.stakesCardMult : 1));
 }
 
@@ -462,14 +468,32 @@ export function carefulChoice(state, ev, open, subjectId = null) {
   return safe.reduce((a, i) => (sensibleValue(state, ev.choices[i].effects) > sensibleValue(state, ev.choices[a].effects) ? i : a), safe[0]);
 }
 
+// The choices the office may take by itself: open, and moving nobody who has a job.
+const officeChoices = (state, ev, subjectId) => ev.choices.map((c, i) => i)
+  .filter((i) => !choiceBlocker(state, ev.choices[i], subjectId) && !takesOffJob(state, playedQuietly(ev.choices[i]), subjectId));
+
+// What happens to a question the player saw and left: `index`, unless that takes someone off a job; then the
+// office picks.
+export function unansweredChoice(state, ev, index, subjectId) {
+  if (!Number.isInteger(index) || !takesOffJob(state, ev.choices[index].effects, subjectId)) return index;
+  const open = officeChoices(state, ev, subjectId);
+  const choice = carefulChoice(state, ev, open, subjectId);
+  return open.includes(choice) ? choice : open[0] ?? null;
+}
+
+// The Yak line an event has for playing out by itself, sent when its question went unseen and it happened anyway.
+export function tellUnseen(ctx, ev, subjectId, vars) {
+  if (ev.quietLine) emitChat(ctx, { ...ev.quietLine, from: '@officebot', text: fillText(ctx.state, ctx.rng, ev.quietLine.text, subjectId, vars) });
+}
+
 // A quiet event resolves itself, applied as a resolved card would apply it, with one Yak line saying what
 // happened. A gag or a postmortem (`quiet` in its data) and a repeat on the same person take the ask default,
 // unless that default is a founder's call; a notice always takes it; `quiet: 'pick'` takes a choice of its own;
-// anything else takes carefulChoice. A choice that leaves a cost or an Active effect also says so in a toast,
+// anything else takes carefulChoice. None of them ever takes someone off a job. A choice that leaves a cost or an Active effect also says so in a toast,
 // except a notice, whose own line is important.
 function resolveQuietly(ctx, ev, subjectId, own = null) {
   const { state } = ctx;
-  const open = ev.choices.map((c, i) => i).filter((i) => !choiceBlocker(state, ev.choices[i], subjectId));
+  const open = officeChoices(state, ev, subjectId);
   if (!open.length) return false;
   const repeat = seenOn(state, ev.id, subjectId);
   noteSubject(state, ev.id, subjectId);
@@ -514,7 +538,7 @@ function costWords(state, before) {
   const parts = [];
   if (state.cash < before.cash - 0.5) parts.push(`-${dollars(before.cash - state.cash)}`);
   if (payroll(state) > before.payroll + 0.5) parts.push(`payroll +${dollars(payroll(state) - before.payroll)}/wk`);
-  if (state.comprehensionDebt > before.debt + 1e-9) parts.push(`tech debt +${Math.round((state.comprehensionDebt - before.debt) * 10) / 10}`);
+  if (state.comprehensionDebt > before.debt + 1e-9) parts.push(`messy code +${Math.round((state.comprehensionDebt - before.debt) * 10) / 10}`);
   // One effect can add several modifiers under one label: name each label and length once.
   const effects = new Set(state.modifiers.slice(before.mods).map((m) => {
     const weeks = m.untilWeek - state.week;

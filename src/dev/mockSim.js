@@ -466,7 +466,7 @@ export function createMockSim({ scenario = 'floor', seed = 7 } = {}) {
       for (const sid of sq.memberIds) {
         const p = state.staff.find((s) => s.id === sid);
         if (!p) continue;
-        if (sq.crewIds.includes(sid) && posting.type !== 'maintenance') { skipped.push({ staffId: sid, reason: 'On upkeep crew' }); continue; }
+        if (sq.crewIds.includes(sid) && posting.type !== 'maintenance') { skipped.push({ staffId: sid, reason: 'On maintenance crew' }); continue; }
         p.assignment = { type: posting.type, targetId };
         placed.push(sid);
       }

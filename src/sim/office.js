@@ -323,12 +323,18 @@ export function autoArrange(stageIdx, placed) {
 
 // Player-facing words for every item effect and adjacency key the placement preview can show.
 export const EFFECT_LABEL = {
-  meaningRecovery: 'meaning recovery', novelty: 'freshness', staminaRecovery: 'stamina recovery',
-  knowledgeGain: 'learning speed', uptimeFloor: 'uptime floor', staminaDrain: 'stamina drain', output: 'output',
-  burnoutResign: 'burnout resignations', oversight: 'oversight', maintenanceNeed: 'maintenance load', brandDecay: 'brand decay',
+  meaningRecovery: 'meaning recovery', novelty: 'new ideas', staminaRecovery: 'stamina recovery',
+  knowledgeGain: 'learning speed', uptimeFloor: 'hours a failing product works', staminaDrain: 'stamina drain', output: 'output',
+  burnoutResign: 'burnout resignations', oversight: 'checking', maintenanceNeed: 'maintenance load', brandDecay: 'brand decay',
   knowledgeShare: 'shared know-how', batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
   bannerAcquisition: 'dot-com customer acquisition', nocCatch: 'early catches', outageFix: 'outage fixing',
 };
+
+// The uptimeFloor effect in words: the hours in a week that a product at its worst gains by it.
+export function failingHours(value) {
+  const hours = Math.max(1, Math.round(Math.abs(value) * 7 * 24));
+  return `A failing product works up to ${hours} ${value < 0 ? 'fewer' : 'more'} ${hours === 1 ? 'hour' : 'hours'} a week`;
+}
 
 // The water cooler is not an item bonus: coolerShare closes a share of the gap to the crowd's expert each week,
 // for a crowd of two or more. Its preview says that, in the item card's words.
@@ -364,7 +370,7 @@ export function adjacencyPreview(state, { itemId, x, y, rot = 0, id = null }) {
   const lost = moving ? adjacencyLinks(state.office.placed, occupiedDesks(state)).filter(involves(moving.id)) : [];
   for (const l of links) {
     if (l.key === 'knowledgeShare') { l.text = `${coolerGap()} each week`; continue; }
-    const each = `+${Math.round(l.value * 1000) / 10}% ${EFFECT_LABEL[l.key] ?? l.key}`;
+    const each = l.key === 'uptimeFloor' ? failingHours(l.value) : `+${Math.round(l.value * 1000) / 10}% ${EFFECT_LABEL[l.key] ?? l.key}`;
     l.text = l.target === 'item' ? `${each} per neighbour` : l.paid ? `${each} at this desk, averaged over the team` : `${each} once someone sits at this desk`;
   }
   const waiting = !moving && item === 'desk' ? state.staff.find((p) => !p.deskId) : null;
@@ -385,8 +391,8 @@ export function adjacencyPreview(state, { itemId, x, y, rot = 0, id = null }) {
     if (paid) bits.push(`${paid} ${paid === 1 ? 'desk' : 'desks'} nearby`);
     if (empty) bits.push(`${empty} empty ${empty === 1 ? 'desk' : 'desks'}`);
     if (racks) bits.push(`${racks} neighbouring ${racks === 1 ? 'link' : 'links'}`);
-    const label = EFFECT_LABEL[key] ?? key;
-    const text = `${pct >= 0 ? '+' : ''}${pct}% ${label}${paid ? ' for the team' : ''}${bits.length ? ` (${bits.join(', ')})` : ''}`;
+    const change = key === 'uptimeFloor' ? failingHours(delta) : `${pct >= 0 ? '+' : ''}${pct}% ${EFFECT_LABEL[key] ?? key}`;
+    const text = `${change}${paid ? ' for the team' : ''}${bits.length ? ` (${bits.join(', ')})` : ''}`;
     effects.push({ key, delta, text });
   }
   return { links, effects, text: effects.map((e) => e.text).join('; ') };

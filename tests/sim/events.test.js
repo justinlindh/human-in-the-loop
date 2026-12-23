@@ -167,12 +167,14 @@ describe('decisions', () => {
     expect(EVENTS.pay_equity_question.choices[0].hint).toMatch(/permanent raise for everyone/i);
   });
 
-  it('keeping the four-day week schedules a yearly review', () => {
+  it('keeping the four-day week lasts five years, then it is reviewed again', () => {
     const s = busy();
     raise(s, 'four_day_week_review');
     resolve(s, 0);
-    expect(s.modifiers.every((m) => m.untilWeek === s.week + 52)).toBe(true);
-    expect(s.scheduled.some((x) => x.kind === 'event' && x.payload.eventId === 'four_day_week_review' && x.week === s.week + 52)).toBe(true);
+    expect(s.modifiers).toHaveLength(2);
+    expect(s.modifiers.every((m) => m.untilWeek === s.week + 260)).toBe(true);
+    expect(s.scheduled.some((x) => x.kind === 'event' && x.payload.eventId === 'four_day_week_review' && x.week === s.week + 260)).toBe(true);
+    expect(EVENTS.four_day_week_review.choices[0].hint).toContain('260 weeks');
   });
 
   it('pairing a junior with a mentor assigns a free senior', () => {
@@ -439,7 +441,7 @@ describe('annual calendar', () => {
     s.week = 52 + 51;
     const c3 = ctxOf(s);
     annualSystem(c3);
-    expect(c3.events.some((e) => e.type === 'toast' && /MRR/.test(e.text))).toBe(true);
+    expect(c3.events.some((e) => e.type === 'toast' && / in review: \$[\d,]+ a month, /.test(e.text))).toBe(true);
   });
 
   it('gives a joke award for an unrecoverable outage that year', () => {

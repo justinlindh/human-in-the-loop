@@ -1,7 +1,9 @@
 // The card that shows what someone brought back from training. The renderer stages the scene and sends the
 // beats (window event hitl:trainingCard, { phase, size, landed, others, more }, and first, as the training
 // lands, { phase: 'due', ids }); this draws the card and its
-// words. A full card stands to the right of the person; a medium one sits beside the screen's middle.
+// words. A full card stands to the right of the person; a medium one stands beside them with a tail and
+// follows them, or beside the screen's middle when they aren't in view.
+import { spotBeside, freeArea } from './cardSpot.js';
 import { h, fmtMoney, toggleClass } from './dom.js';
 import { icon } from './icons.js';
 import { createMeter } from './next/beads.js';
@@ -16,17 +18,21 @@ const MAX_MS = 25000;   // a scene whose close never arrives still takes its car
 export const statName = (k) => (k === 'knowledge' ? 'Know-how' : k === 'meaning' ? 'Meaning' : skillName(k));
 const gain = (s) => Math.round(s.to) - Math.round(s.from);
 
+// Nobody leaves the office for a program with no time away, so its words never say they are back.
+const stayed = (program) => TRAINING[program]?.awayWeeks === 0;
+
 export function headNote(e) {
   const what = (TRAINING[e.program]?.name ?? 'training').toLowerCase();
-  return e.first ? `Back from the company's first ${what}` : `Back from the ${what}`;
+  const did = stayed(e.program) ? 'Finished' : 'Back from';
+  return e.first ? `${did} the company's first ${what}` : `${did} the ${what}`;
 }
 
 // The one line for a return's biggest rise. Only a skill is something a person is "better at".
-export function betterLine(first, key) {
+export function betterLine(first, key, program) {
   if (STAT[key]) return `${first} is better at ${skillName(key)}.`;
   if (key === 'knowledge') return `${first} knows their way around this place better.`;
   if (key === 'meaning') return `${first} remembers why they do this.`;
-  return `${first} is back, and it shows.`;
+  return stayed(program) ? `${first} put the practice in, and it shows.` : `${first} is back, and it shows.`;
 }
 
 // What it means, in one line or two: the level, the promotion and the pay when they changed.
@@ -39,7 +45,7 @@ export function meansLines(e, name) {
   if (e.salary && e.salary.to !== e.salary.from) lines.push(`Pay ${fmtMoney(e.salary.from)} \u203a ${fmtMoney(e.salary.to)} a week`);
   if (lines.length) return lines;
   const best = [...(e.stats ?? [])].sort((a, b) => gain(b) - gain(a))[0];
-  return [best && gain(best) > 0 ? betterLine(first, best.key) : `${first} is back. Not much stuck this time.`];
+  return [best && gain(best) > 0 ? betterLine(first, best.key, e.program) : `${first} ${stayed(e.program) ? 'finished' : 'is back'}. Not much stuck this time.`];
 }
 
 export function breakthroughLine(b) {
@@ -72,7 +78,7 @@ export function offerLines(o) {
   return lines;
 }
 
-export function createTrainingCard(layer, { getState, win = window } = {}) {
+export function createTrainingCard(layer, { getState, getRenderer = () => null, win = window } = {}) {
   let cur = null;
   // Who the renderer said a card will tell about, with the week their growth events arrive in.
   const due = new Map();
@@ -112,7 +118,48 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
     // nx-bare carries the kit's tokens and bead styles to a card outside the new screen.
     const el = h(`div.nx-bare.trc.trc-${d.size === 'full' ? 'full' : 'medium'}`, null, card);
     layer.append(el);
-    cur = { el, card, rows, breakthrough, idea, others, means, raf: 0, timer: win.setTimeout(close, MAX_MS), closing: 0 };
+    cur = { el, card, rows, breakthrough, idea, others, means, raf: 0, timer: win.setTimeout(close, MAX_MS), closing: 0, follow: 0, side: null, spot: '' };
+    if (d.size !== 'full') {
+      cur.staffId = e.staffId;
+      cur.tail = h('div.trc-tail', { hidden: true });
+      el.append(cur.tail);
+      follow();
+    }
+  }
+
+  // Puts the small card beside its person, every frame while it is up: the view can move under it.
+  function follow() {
+    if (!cur) return;
+    const c = cur;
+    c.follow = win.requestAnimationFrame(follow);
+    const box = getRenderer()?.screenRectOf?.({ kind: 'staff', id: c.staffId });
+    const seen = box && box.left < win.innerWidth && box.left + box.width > 0 && box.top < win.innerHeight && box.top + box.height > 0;
+    // The placed card has its own width, so it is measured in that form, and only when the window or what it
+    // holds changes: switching the class every frame would redo the card's styles for nothing.
+    const sized = `${win.innerWidth}x${win.innerHeight} ${c.card.scrollHeight}`;
+    if (seen && sized !== c.sized) {
+      const was = c.el.classList.contains('trc-placed');
+      c.el.classList.add('trc-placed');
+      c.size = { width: c.card.offsetWidth, height: c.card.offsetHeight };
+      c.el.classList.toggle('trc-placed', was);
+      c.sized = sized;
+    }
+    const size = c.size ?? { width: 0, height: 0 };
+    const upright = win.innerWidth <= 700 && win.innerHeight > win.innerWidth;
+    const spot = seen ? spotBeside(box, size, (x, w) => freeArea(layer, win, x, w), { width: win.innerWidth, upright, keep: c.side }) : null;
+    c.side = spot?.side ?? null;
+    c.tail.hidden = !spot;
+    toggleClass(c.el, 'trc-placed', !!spot);
+    const key = spot ? `${spot.side} ${spot.x} ${spot.y} ${spot.along} ${size.width} ${size.height}` : '';
+    if (key === c.spot) return;
+    c.spot = key;
+    c.card.style.left = spot ? `${spot.x}px` : '';
+    c.card.style.top = spot ? `${spot.y}px` : '';
+    if (!spot) return;
+    const across = spot.side === 'left' || spot.side === 'right';
+    c.tail.dataset.side = spot.side;
+    c.tail.style.left = `${across ? spot.x + (spot.side === 'left' ? size.width : 0) : spot.x + spot.along}px`;
+    c.tail.style.top = `${across ? spot.y + spot.along : spot.y + (spot.side === 'above' ? size.height : 0)}px`;
   }
 
   function lit(r, jump) {
@@ -159,6 +206,8 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
     const c = cur;
     win.clearTimeout(c.timer);
     c.card.classList.add('trc-out');
+    win.cancelAnimationFrame(c.follow);
+    if (c.tail) c.tail.hidden = true;
     c.closing = win.setTimeout(() => { if (cur === c) cur = null; c.el.remove(); }, CLOSE_MS);
   }
 
@@ -167,6 +216,7 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
     win.clearTimeout(cur.timer);
     win.clearTimeout(cur.closing);
     win.cancelAnimationFrame(cur.raf);
+    win.cancelAnimationFrame(cur.follow);
     cur.el.remove();
     cur = null;
   }

@@ -2,8 +2,33 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../sim/index.js';
-import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward } from './model.js';
+import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor, menuFor } from './model.js';
 import { moves, beadCount } from './beads.js';
+
+describe('a menu with more than one panel', () => {
+  const ids = (id, unlocks) => sectionsFor(id, { unlocks })?.tabs.map((t) => t.id) ?? null;
+
+  it('shows a tab once the company has it, and always while it is open', () => {
+    expect(ids('build', {})).toEqual(['build']);
+    expect(ids('build', { marketing: 3, ops: 9 })).toEqual(['build', 'marketing', 'ops']);
+    expect(ids('marketing', {})).toEqual(['build', 'marketing']);
+    expect(ids('ops', {})).toEqual(['build', 'ops']);
+    expect(ids('build', undefined)).toEqual(['build', 'marketing', 'ops']);
+    expect(ids('office', {})).toBe(null);
+  });
+
+  it('brings Policies to Company with the first policy or standups, and Automation to AI', () => {
+    expect(ids('reports', {})).toEqual(['reports']);
+    expect(ids('reports', { standups: 4 })).toEqual(['reports', 'policies']);
+    expect(ids('reports', { 'policy.pairing': 12 })).toEqual(['reports', 'policies']);
+    expect(ids('models', {})).toEqual(['models']);
+    expect(ids('models', { models: 30, automation: 30 })).toEqual(['models', 'automation']);
+  });
+
+  it('names the menu each panel is reached through', () => {
+    expect(['ops', 'policies', 'automation', 'staff'].map(menuFor)).toEqual(['build', 'reports', 'models', 'staff']);
+  });
+});
 
 describe('an award', () => {
   it('is left to the chat unless it is the one the chat never says', () => {
@@ -105,10 +130,9 @@ describe('the needs list', () => {
     expect(needRows(s(1, [])).map((r) => r.key)).toContain('prompt:p1');
     expect(needRows(s(1, [])).map((r) => r.key)).not.toContain('prompt:p2');
   });
-  it('leaves the people left for a while, not idle people for good', () => {
-    const left = new Map([['idle:a', 9]]);
-    expect(needRows(s(1, ['a']), [], left).some((r) => r.leave.includes('idle:a'))).toBe(false);
+  it('leaves out the person who was left, and keeps the others', () => {
+    const left = (key) => key === 'idle:a';
+    expect(needRows(s(1, ['a']), [], left).some((r) => r.key === 'idle')).toBe(false);
     expect(needRows(s(1, ['a', 'b']), [], left).find((r) => r.key === 'idle').leave).toEqual(['idle:b']);
-    expect(needRows(s(9, ['a']), [], left).some((r) => r.key === 'idle')).toBe(true);
   });
 });

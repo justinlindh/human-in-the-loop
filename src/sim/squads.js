@@ -123,7 +123,7 @@ export function postSquad(state, squad, posting, exclude = []) {
   for (const id of squad.memberIds) {
     const p = findStaff(state, id);
     const left = exclude.includes(id) ? 'Left off' : null;
-    const crew = posting.type !== 'maintenance' && squad.crewIds.includes(id) ? 'On upkeep crew' : null;
+    const crew = posting.type !== 'maintenance' && squad.crewIds.includes(id) ? 'On maintenance crew' : null;
     const reason = left ?? crew ?? postingBlocker(p, posting) ?? tryAssign(state, p, assignment);
     if (reason) skipped.push({ staffId: id, reason });
     else placed.push(id);

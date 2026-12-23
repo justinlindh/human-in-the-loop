@@ -8,7 +8,13 @@
 .hitl.nxt > .modal-back.generic > .modal { pointer-events: auto; width: 100%; max-height: 100%; animation: nx-drawer-in var(--move-open, 200ms) both; }
 .hitl.nxt > .panel-wrap > .panel > .panel-body { overflow-x: auto; }
 .hitl.nxt > .panel-wrap > .panel > .panel-tabs { flex-wrap: wrap; row-gap: 0.25em; }
-.hitl.nxt > .panel-wrap > .panel .charts { grid-template-columns: minmax(0, 1fr); }
+.hitl.nxt > .panel-wrap > .panel :is(.charts, .opsgrid) { grid-template-columns: minmax(0, 1fr); }
+/* A department is too wide for a drawer on one line: name and who is affected, then a row each. */
+.hitl.nxt > .panel-wrap > .panel .autorow { grid-template-columns: minmax(0, 1fr) minmax(0, auto); row-gap: 0.45em; }
+.hitl.nxt > .panel-wrap > .panel .autorow .fname { grid-area: 1 / 1; }
+.hitl.nxt > .panel-wrap > .panel .autorow .whoaff { grid-area: 1 / 2; }
+.hitl.nxt > .panel-wrap > .panel .autorow :is(.seg, .gpick, .readouts) { grid-column: 1 / -1; }
+.hitl.nxt > .panel-wrap > .panel .autorow .segb { flex: 1; }
 /* Each person in the drawer is a card of four lines, so no column is cut off. The headings stay
    as the sort buttons. */
 .hitl.nxt > .panel-wrap > .panel .stafftable, .hitl.nxt > .panel-wrap > .panel .stafftable :is(thead, tbody) { display: block; }
@@ -97,9 +103,9 @@
 }
 
 /* Danger stays in sight while the drawer or sheet hides what says it. */
-.hitl .nx .nx-redline { display: none; position: absolute; left: 6px; right: 6px; top: calc(var(--nx-keys, 11em) + 2px); height: 30px; align-items: center; justify-content: center; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--danger); color: var(--on-dark); font-weight: 700; font-size: var(--text-note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hitl .nx .nx-redline { display: none; position: absolute; left: 6px; right: 6px; top: calc(var(--nx-keys, 11em) + 2px); height: 44px; align-items: center; justify-content: center; text-align: center; line-height: 1.2; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--danger); color: var(--on-dark); font-weight: 700; font-size: var(--text-note); overflow: hidden; }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .panel-wrap,
-.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .modal-back.generic { --nx-red: 34px; }
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .modal-back.generic { --nx-red: 48px; }
 @media (max-width: 480px) {
   /* Under the speed keys, so the game can still be paused. */
   .hitl.nxt > .panel-wrap, .hitl.nxt > .modal-back.generic { top: calc(var(--nx-keys, 11em) + 6px + var(--nx-red, 0px)); }

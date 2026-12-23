@@ -69,14 +69,14 @@ export function openTraining(ctx, staffId) {
         const res = ctx.act({ type: 'train', staffId: p.id, program: t.id, focus: t.skill ? focus : undefined });
         if (res.ok) { ctx.sfx('coin'); close?.(); }
       },
-    }, `Send · ${fmtMoney(t.cost)}`);
+    }, `${t.awayWeeks ? 'Send' : 'Start'} · ${fmtMoney(t.cost)}`);
     const why = h('span.why.small');
     const reason = wait ? null : trainReason(ctx.getState(), p.id, t.id);
     if (wait || reason) go.disabled = true;
     if (reason) setText(why, reason);
     return h('div.card.trcard', null,
       h('div.row', null, icon(`train.${t.id}`), h('b', { text: t.name }), h('span.spacer'),
-        h('span', { class: t.awayWeeks ? 'pill warn' : 'pill good', text: t.awayWeeks ? `Away ${t.awayWeeks}w` : 'No time away' })),
+        h('span', { class: t.awayWeeks ? 'pill warn' : 'pill good', text: t.awayWeeks ? `Away ${t.awayWeeks}w` : 'Stays at their desk' })),
       h('div.small.muted', { text: t.desc }),
       gives,
       focusSel,
@@ -338,7 +338,7 @@ export function staffPanel(ctx, arg) {
       acts.append(h('div.act', null, h('b', null, icon('hardProblem'), ' Hard problem'), h('span.small.muted', { text: 'Something gnarly only a human can crack. Ideas and meaning.' }),
         h('button.btn.small', { disabled: away || p.assignment.type === 'hardProblem', onclick: () => assign('hardProblem') }, p.assignment.type === 'hardProblem' ? 'On it' : 'Assign')));
     }
-    acts.append(h('div.act', null, h('b', null, icon('oversight'), ' Oversight'), h('span.small.muted', { text: agentsHere(s) ? 'Watches the agents. Catching incidents feels great.' : "Reviews the team's work. Catching problems early feels great." }),
+    acts.append(h('div.act', null, h('b', null, icon('oversight'), agentsHere(s) ? ' Checking the agents' : ' Checking the work'), h('span.small.muted', { text: agentsHere(s) ? 'Watches the agents. Catching incidents feels great.' : "Reviews the team's work. Catching problems early feels great." }),
       h('button.btn.small', { disabled: away || p.assignment.type === 'oversight', onclick: () => assign('oversight') }, p.assignment.type === 'oversight' ? 'On duty' : 'Assign')));
     acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Sabbatical'), h('span.small.muted', { text: s.policies?.sabbatical ? `${B.sabbaticalWeeks ?? 4} weeks off. Comes back refreshed.` : 'Needs the Sabbatical Program policy.' }),
       h('button.btn.small', { disabled: away || booked, onclick: () => assign('sabbatical') }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));

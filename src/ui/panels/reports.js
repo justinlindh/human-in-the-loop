@@ -7,10 +7,12 @@ import { icon } from '../icons.js';
 import { pressOutlet } from '../press.js';
 import { lineChart, stackedChart, sample } from '../charts.js';
 import { wrapperRisk } from './marketing.js';
+import { hypeJab } from '../../sim/marketing.js';
 import { retireOptions, retireBanner, ipoRows, ipoChecklist } from '../retire.js';
 import { B } from '../../sim/balance.js';
 import { PURPOSE_INFO } from '../../data/purpose.js';
 import { deskCapacity } from '../../sim/office.js';
+import { brokenTime } from '../../sim/products.js';
 import { picker, personOption } from '../picker.js';
 import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
@@ -27,12 +29,27 @@ function chartCard(title, legend, canvas, extra) {
     canvas, extra ?? null);
 }
 
-// Where last week's tech debt came from, under the health chart.
+// Where last week's messy code came from, under the company chart.
 function debtLine(s) {
   const r = debtReadout(s);
   if (r.empty) return null;
-  const text = r.held ? `${r.held}. ${r.sources}.` : `${r.sources}. Net ${fmtRate(r.net)}/wk.`;
-  return h('div.small.debtline', null, icon('debt', { size: 14 }), h('b', { text: ' Tech debt last week: ' }), text);
+  const text = r.held ? `${r.held}. ${r.sources}.` : `${r.sources}. In all ${fmtRate(r.net)}.`;
+  return h('div.small.debtline', null, icon('debt', { size: 14 }), h('b', { text: ' Messy code last week: ' }), text);
+}
+
+// How new a product still feels, by the novelty it has lost since its release.
+export function freshness(p) {
+  const lost = Math.max(p.novelty, p.releaseFreshness ?? 0) - p.novelty;
+  const step = p.novelty <= 0 || lost >= 2 ? 2 : lost >= 1 ? 1 : 0;
+  return { words: ['Feels new', 'Getting old', 'Feels old'][step], old: step > 0 };
+}
+
+// What would stop a product that is often broken from breaking.
+export function brokenFix(s, p) {
+  if (p.boxed) return 'Mail a patch.';
+  if (s.ops?.maintenanceShortfall > 0) return 'It needs maintenance.';
+  if (p.migrationDueWeek != null && p.migrationDueWeek <= s.week) return 'It needs its migration.';
+  return 'It\'s getting better.';
 }
 
 function scoreClass(v) {
@@ -100,13 +117,13 @@ export function reportsPanel(ctx, arg) {
       const W = chartW(), H = chartH();
       const last = s.history[s.history.length - 1] ?? {};
       return h('div.charts', null,
-        chartCard('MRR', [{ label: money(last.mrr ?? 0), color: '#34c38f' }],
+        chartCard('Monthly income',[{ label: money(last.mrr ?? 0), color: '#34c38f' }],
           lineChart({ weeks, w: W, h: H, fmt: money, series: [{ color: '#34c38f', values: hist.map((x) => x.mrr) }] })),
         chartCard('Customers', [{ label: num(last.customers ?? 0), color: '#4f8cff' }],
           lineChart({ weeks, w: W, h: H, fmt: num, series: [{ color: '#4f8cff', values: hist.map((x) => x.customers) }] })),
         chartCard('Cash', [{ label: money(last.cash ?? 0), color: '#ffb020' }],
           lineChart({ weeks, w: W, h: H, fmt: money, series: [{ color: '#e8930c', values: hist.map((x) => x.cash) }] })),
-        chartCard('Company health', [{ label: 'Brand', color: '#9b6bff' }, { label: 'Know-how', color: '#3fb6b0' }, { label: 'Tech debt', color: '#e5484d' }],
+        chartCard('How the company is doing', [{ label: 'Brand', color: '#9b6bff' }, { label: 'Know-how', color: '#3fb6b0' }, { label: 'Messy code', color: '#e5484d' }],
           lineChart({ weeks, w: W, h: H, max: 100, fill: false, series: [
             { color: '#9b6bff', values: hist.map((x) => x.brand) },
             { color: '#3fb6b0', values: hist.map((x) => x.ik) },
@@ -145,7 +162,7 @@ export function reportsPanel(ctx, arg) {
             ...[
               ['Hires', st.hires], ['Juniors hired', st.juniorsHired], ['Resignations', st.resignations],
               ['Launches', st.launches], ['Awards', st.awards], ['Incidents caught', `${st.caught ?? 0}/${st.incidents ?? 0}`],
-              ['Attacks that got through', st.breaches], ['Peak MRR', money(st.peakMrr ?? 0)], ['Seniors now', seniors],
+              ['Attacks that got through', st.breaches], ['Best monthly income', money(st.peakMrr ?? 0)], ['Seniors now', seniors],
             ].map(([k, v]) => h('div.kv', null, h('span', { text: k }), h('b.num', { text: String(v ?? 0) }))))),
       ];
     });
@@ -160,10 +177,10 @@ export function reportsPanel(ctx, arg) {
       const updating = new Set(s.projects.filter((j) => j.kind === 'update').map((j) => j.productId));
       const cards = live.map((p) => {
         const cust = h('b.num'); const mrr = h('b.num');
-        const healthW = createWire('stamina'); const novW = createWire('debt'); const hypeW = createWire('fame');
+        const novW = createWire('debt'); const hypeW = createWire('fame');
         novW.tint('#ffb020'); hypeW.tint('#ff7eb6');
-        const healthV = h('span.num.small'); const novV = h('span.num.small'); const hypeV = h('span.num.small');
-        const up = h('span.num.small');
+        const novV = h('span.num.small'); const hypeV = h('span.num.small');
+        const broken = h('span.num.small'); const brokenNote = h('div.small.brokennote'); const newer = h('div.small.muted', { text: 'An update makes it feel newer.' });
         const stock = p.boxed ? h('div.stockline.num') : null;
         bind((st) => {
           const cur = st.products.find((x) => x.id === p.id);
@@ -171,17 +188,22 @@ export function reportsPanel(ctx, arg) {
           if (stock) { const sl = stockLine(cur); setText(stock, sl.text); setClass(stock, `stockline num${sl.warn ? ' soldout' : ''}`); }
           setText(cust, num(cur.boxed?.installed ?? cur.customers)); setText(mrr, money(cur.mrr));
           const step = { jump: (ctx.controls?.getSpeed?.() ?? 1) >= 4 };
-          healthW.set(cur.health, step); setText(healthV, Math.round(cur.health));
-          healthW.tint(cur.health < 40 ? 'var(--bad)' : cur.health < 70 ? 'var(--debt)' : '');
-          novW.set(cur.novelty * 10, step); setText(novV, cur.novelty.toFixed(1));
+          const feel = freshness(cur);
+          novW.set(cur.novelty * 10, step); setText(novV, feel.words);
+          newer.style.display = feel.old ? '' : 'none';
           hypeW.set(cur.hype, step); setText(hypeV, Math.round(cur.hype));
-          setText(up, `${(cur.uptime * 100).toFixed(1)}% up`);
-          setClass(up, `num small ${cur.uptime < 0.95 ? 'bad-t' : 'muted'}`);
+          const down = st.outage?.productId === cur.id;
+          const bt = brokenTime(st, cur);
+          setText(broken, down ? 'Down right now' : bt.often);
+          setClass(broken, `num small ${down || bt.days >= 2 ? 'bad-t' : bt.days ? 'warn-t' : 'muted'}`);
+          const note = !down && bt.days ? `Customers are leaving. ${brokenFix(st, cur)}` : '';
+          setText(brokenNote, note);
+          brokenNote.style.display = note ? '' : 'none';
         });
         const risk = wrapperRisk(p);
         const tags = h('div.row.wrap.ptags', null,
-          p.wrapperHit || risk === 'hit' ? h('span.pill.bad', null, icon('wrapper', { size: 12 }), ' "Just a wrapper"') : null,
-          p.copied ? h('span.pill.warn', { title: 'An incumbent copied your features; freshness halved' }, 'Copied by incumbent') : null,
+          p.wrapperHit || risk === 'hit' ? h('span.pill.bad', null, icon('wrapper', { size: 12 }), ` "${hypeJab(p).replace(/^./, (ch) => ch.toUpperCase())}"`) : null,
+          p.copied ? h('span.pill.warn', { title: 'An incumbent copied your features; it feels half as new' }, 'Copied by incumbent') : null,
           p.migrationDueWeek != null ? h('span.pill.warn', null, icon('migrate', { size: 12 }), ` Migrate by ${p.migrationDueWeek <= s.week ? 'NOW' : `${p.migrationDueWeek - s.week}w`}`) : null,
           s.outage?.productId === p.id ? h('span.pill.bad', null, icon('tray.outage', { size: 12 }), ' DOWN') : null,
         );
@@ -199,17 +221,19 @@ export function reportsPanel(ctx, arg) {
             pressOutlet(r.outlet, { compact: true }), h(`b.num.${scoreClass(r.score)}`, { text: String(r.score) }), h('span.quote', { text: `"${r.quote}"` })))),
           h('div.pnums', null,
             h('div', null, h('span.small.muted', { text: p.boxed ? 'Installed copies' : 'Customers' }), cust),
-            h('div', null, h('span.small.muted', { text: p.boxed ? 'Service MRR' : 'MRR' }), mrr),
-            h('div', null, h('span.small.muted', { text: 'Uptime' }), up)),
+            h('div', null, h('span.small.muted', { text: p.boxed ? 'Monthly service income' : 'Monthly income' }), mrr),
+            h('div', null, h('span.small.muted', { text: p.boxed ? 'Crashes' : 'Broken' }), broken)),
+          brokenNote,
           stock,
           h('div.pbars', null,
-            h('div.pstat', null, h('span', { text: 'Health' }), healthW.el, healthV),
-            h('div.pstat', null, h('span.skname', null, icon('stat.novelty', { size: 13 }), ' Freshness'), novW.el, novV),
+            h('div.pstat', null, h('span.skname', null, icon('stat.novelty', { size: 13 }), ' New ideas'), novW.el, novV),
             h('div.pstat', null, h('span', { text: 'Hype' }), hypeW.el, hypeV)),
+          newer,
           tags,
           p.boxed ? h('button.btn.inventory-link', { onclick: () => { tab = 'inventory'; t.set(tab); render(); } }, 'Inventory: order batches and mail patches') : null,
           h('div.row.pacts', null,
             h('span.small.muted', { text: 'Owner' }), ownerSel, h('span.spacer'),
+            !s.unlocks || s.unlocks.marketing != null ? h('button.btn.small.promote.newonly', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote') : null,
             updating.has(p.id) ? h('span.pill.good', { text: 'Updating...' })
               : h('button.btn.small.blue', { onclick: () => { if (ctx.act({ type: 'startProject', kind: 'update', productId: p.id }).ok) ctx.sfx('confirm'); } }, icon('update', { size: 12 }), ' Update'),
             confirmButton('Kill', 'Really kill?', 'small.danger', () => ctx.act({ type: 'killProduct', productId: p.id }))));
@@ -239,7 +263,7 @@ export function reportsPanel(ctx, arg) {
     });
 
   const acquire = liveView(
-    (s) => `${(s.market?.forSale ?? []).map((c) => c.id).join()}|${Math.floor(s.cash / 50000)}|${s.staff.length}|${s.week}`,
+    (s) => `${offersOpen(s).map((c) => c.id).join()}|${Math.floor(s.cash / 50000)}|${s.staff.length}|${s.week}`,
     (s, bind) => acquisitionsView(ctx, s, bind));
 
   const inventory = inventoryView(ctx);
@@ -263,7 +287,7 @@ export function reportsPanel(ctx, arg) {
       t.setLabel('products', `Products (${s.products.filter((p) => !p.killed).length})`);
       const sale = s.market?.forSale;
       t.setHidden('acquire', !Array.isArray(sale));
-      if (Array.isArray(sale)) t.setLabel('acquire', `Acquisitions (${sale.length})`);
+      if (Array.isArray(sale)) t.setLabel('acquire', `Acquisitions (${offersOpen(s).length})`);
       syncBanner(s);
       if (host.firstChild) views[tab].update(s);
     },
@@ -302,10 +326,13 @@ function purposeCard(s) {
       h('span', { text: t.text ?? '' }), h('span.small.muted', { text: Number.isFinite(t.week) ? `${calendarDate(s, t.week).year} Q${calendarDate(s, t.week).quarter}` : '' })))) : null);
 }
 
+// Offers the sim will still honor; one in its last week is already closed.
+export const offersOpen = (s) => (s.market?.forSale ?? []).filter((c) => (c.expiresWeek ?? Infinity) > s.week);
+
 // Companies for sale: buy one to take on its product, its customers and its people. Big money, so
 // Acquire takes two taps; the sim's refusal reason shows as a toast.
 function acquisitionsView(ctx, s, bind) {
-  const sale = s.market?.forSale ?? [];
+  const sale = offersOpen(s);
   if (!sale.length) return h('div.empty', { text: 'No companies are for sale right now. Offers come and go.' });
   return h('div.acqlist', null, ...sale.map((c) => {
     const left = Math.max(0, (c.expiresWeek ?? s.week) - s.week);

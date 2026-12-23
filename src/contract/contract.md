@@ -63,7 +63,7 @@ Staff = {
   id, name, role /*engineer|designer|marketer|support|security|sales*/,
   seniority /*junior|mid|senior*/, level /*1..20*/, xp,
   skills: { features, polish, reliability, novelty } /*1..100*/, speed /*0.8..1.2*/,
-  meaning /*0..100*/, stamina /*0..100*/, knowledge /*0..100*/, traits: [traitIds],
+  meaning /*0..100*/, knowledge /*0..100*/, traits: [traitIds],
   assignment: { type, targetId /*or null*/ },
   // type: project|maintenance|oversight|mentor|hardProblem|support|sales|security|marketing|idle|sabbatical
   mood /*ok|coasting|burnout|away*/, burnoutWeeks, sabbaticalWeeksLeft,
@@ -80,6 +80,7 @@ Project = {
   id, kind /*new|update|migration|refactor|craft|research*/, name, category, angle, model, size /*small|medium|large*/, researchId /*research kind only, else null*/,
   pointsNeeded, progress, stats: { features, polish, reliability, novelty }, productId /*or null*/, startedWeek, bankedHype,
   agentEffort,   // effort points engineering automation has put in so far, counted in progress like people's effort; 0 at start
+  userTest,      // null, or { problem, fixed } on the first product (see "The first user test")
 }
 
 Product = {
@@ -91,6 +92,7 @@ Product = {
   launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null*/, migrationDueWeek /*or null*/, killed,
   causeOrder,    // [key], saved; the last order of productCauses, set by tick for products that have causes, so they don't swap places every week; [] when a save lacks it
   releaseFreshness,   // saved; the novelty at its last release (launch or update), or null in a save without it; null shows no age cause until the next release; an acquired product starts it at its novelty
+  userTest,      // null, or { problem, fixed }, copied from its project at launch (see "The first user test")
 }
 ```
 
@@ -233,7 +235,7 @@ pets: [{ id, species /* 'dog'|'cat' */, name, ownerId /* staff id, or null once 
 rival: null | { name, founderName, logoColor, categoryId, strength /* 0..100 */, status /* 'rising'|'stalled'|'acquired'|'dead'|'merged' */ },
 // Staff gains:
 remote /* bool: working from home this week; the renderer hides them like 'away', ui marks them remote */,
-strain /*0..100: sustained exhaustion from load; high strain leads to burnout even when meaning is fine*/,
+strain /*0..100: exhaustion from load; high strain slows work and leads to burnout even when meaning is fine. Players see it as Energy, 100 - strain, rounded: the one number for how rested someone is*/,
 call /* null, or during a video-call week { muted, frozen, badCamera } (booleans, rerolled weekly) for ui's call grid */,
 ```
 - During a lockdown every staff member except `stayerId` has `remote: true`. The office stays placed but empty; ui may show a video-call grid of the remote staff using portraits.
@@ -325,6 +327,27 @@ state.office.props = [{ id, prop, x, y, since, until }]       // lingering props
 - An anchor of `'whiteboard'` resolves to a placed whiteboard or whiteboard_wall, else the back wall as `'wall'` does.
 - `leaves` uses its own `anchor` when it sets one; otherwise it takes the stage prop's tile, or the back wall when there is no stage. The sim removes a prop once its `until` is met; the renderer diffs `office.props` and needs no new events.
 - Old saves load with `office.props = []`.
+
+## The first user test (#2623)
+
+Behind `B.pacing.firstTest`. With it off, `first_user_test` keeps today's choices and effects, and `userTest` stays null. With it on, the stranger always gets stuck on one real problem of the first product, and the choice decides whether it is fixed before launch.
+
+```js
+project.userTest = null | { problem, fixed }   // problem: a key of FIRST_TEST_PROBLEMS; fixed: null until the player answers, then true or false
+product.userTest = null | { problem, fixed }   // the project's, copied at launch
+
+FIRST_TEST_PROBLEMS   // sim data, { [problem]: { stuck, work, fixed, notFixed } }
+// stuck: what the stranger does, for the result line; work: what the project is doing after Watch; fixed, notFixed: the critic's quote at launch
+// keys: 'save_button' | 'long_form' | 'ok_cancel' | 'logo_click'
+```
+
+- The problem is picked from the seed when the question is raised, without drawing from `state.rng`. It is known before the card opens, so the renderer can show the stranger getting stuck on it.
+- **Watch in silence** (choice 0) sets `fixed: true` and adds `B.firstTest.fixWork` to the work the project needs. **Explain** (1) and **Skip** (2) set `fixed: false`. Explain raises team meaning, and Skip takes `B.firstTest.skipWork` off the work.
+- At launch, `fixed: true` adds `B.firstTest.reviewBonus` to every outlet's score, at most 10 each, before their mean is taken. `reviewBase` doesn't include it, so a later update keeps the bonus in `score`.
+- One quote at launch is about the problem: the highest score's after `fixed: true`, the lowest score's after `fixed: false`. Its score doesn't change.
+- The question never runs out. If the project is cancelled or finishes before the question was shown, the question goes away unseen, `fixed` stays null, and the launch doesn't mention the problem.
+- ui shows `work` as the project's current work while `fixed` is true and the project isn't finished.
+- Updates and later products never have a `userTest`. Old saves load a missing one as null, and a test that was already answered stays as it was.
 
 ## Yak reply prompts (#16)
 
@@ -556,6 +579,25 @@ advisors: { dismissed: { [key]: tier }, pushed: { [key]: { week, tier } }, lastP
 - A key isn't pushed again within its `cooldownWeeks` unless its tier rose.
 - The sim always computes and emits. The On / Quiet / Off setting lives in ui's settings store, not in state: On shows pushes and the panel, Quiet ignores `advice` events, Off hides the panel. Bot games end identically whatever the setting.
 
+## Things the player left (#2611)
+
+"Leave it" on a row of the "things need you" list has to survive saving and loading. The sim only stores what was left. It never reads it, so it changes nothing in how a game plays.
+
+```js
+state.needsLeft: { [key]: { week, level } }   // default {}; week: when it was left; level: how bad it was then, as ui counts it
+
+{ type: 'leaveNeed', key, level? }   // -> { ok: true }; stores { week: state.week, level: level ?? 0 }, replacing an earlier entry for the key. Refusals: 'Bad key' | 'Bad level'
+{ type: 'returnNeed', key }          // -> { ok: true }; removes the entry. A key that isn't there is a no-op that still returns ok
+```
+
+- Keys belong to ui, one per problem and subject (`weak:<productId>`, never a count). The sim doesn't interpret them.
+- A key is a non-empty string of at most 80 characters, and a level is a finite number.
+- ui decides when a left row returns. It sends `returnNeed` once, when the problem is over, so the same problem starting again is a new row.
+- The rows for maintenance and for a person with nothing to do stay away for at least 52 weeks from `week`, even if the problem goes away and starts again in between.
+- At most 100 entries. When one more is left, the one with the oldest `week` goes, and among equals the first one stored.
+- Neither action pushes an event or draws from `state.rng`, and bots never send them.
+- Old saves load a missing `needsLeft` as `{}`.
+
 ## Squads (#938)
 
 Named groups the player staffs and posts as a unit. A layer over per-person assignments: posting a squad dispatches the ordinary assignment for each member, so output, maintenance, oversight and knowledge work as before. People outside any squad are unaffected.
@@ -572,7 +614,7 @@ state.squads = [{ id, name, memberIds: [staffId], leadId: staffId | null,
 - Postings are `project`, `maintenance` or `support`, plus `idle` for a benched squad. Other assignments (sales, marketing, security, oversight, mentoring) stay per person; a member on one of those is on loan.
 - After a squad's project ships a new product with `afterLaunch: 'upkeep'`: the crew is the squad's engineers ranked by knowledge (the sim tracks general knowledge, not per product), taken in order until their maintenance capacity covers the new product's maintenance need under the ordinary maintenance rule, and at least one. The crew goes to maintenance. The rest are benched: posting `{ type: 'idle', targetId: null }`, `benchUntil = week + B.squadBenchWeeks` (2). When that week arrives, benched members go back to their default work and the squad's posting becomes `maintenance`. With `afterLaunch: 'maintenance'` everyone goes to maintenance, as for people outside squads. Under `'upkeep'`, an update, migration or other project that makes no new product gets no crew: the whole squad is benched.
 - If a squad's posted project is cancelled, the squad is benched the same way, with no crew.
-- `crewIds` are members left on a product's upkeep after a launch. `postSquad` skips them (reason 'On upkeep crew'), and they count as working the squad's posting for cohesion. A member leaves the crew when assigned elsewhere by hand, when the squad is posted to maintenance, when their product is retired, when they're removed from the squad or it's disbanded, or when they leave the company. A crew member is shown as "on upkeep", never "on loan": the on-loan rule applies only to members outside `crewIds`. Old saves load `crewIds: []`.
+- `crewIds` are members left on a product's maintenance after a launch. `postSquad` skips them (reason 'On maintenance crew'), and they count as working the squad's posting for cohesion. A member leaves the crew when assigned elsewhere by hand, when the squad is posted to maintenance, when their product is retired, when they're removed from the squad or it's disbanded, or when they leave the company. A crew member is shown as "on upkeep", never "on loan": the on-loan rule applies only to members outside `crewIds`. Old saves load `crewIds: []`.
 - Cohesion starts at 0 when a squad forms and rises by `1 / B.squadCohesionWeeks` (12) each week that at least half its members work its posting, up to 1. Anyone joining or leaving halves it.
 - Cohesion multiplies output: a member working the squad's posting gets `output * (1 + cohesion * B.squadCohesionOutput)` (0.05). On-loan and benched members get nothing.
 - Advisor topic `squadIdle:<squadId>` (people lead): a squad with members on an idle posting for `B.squadIdleWeeks` (2) or more, not counting a post-launch bench, which has its own timer. Severity 1. Options: post it to a project, or post it to maintenance, each with target `{ panel: 'squads', arg: squadId }`. The debt advisor's maintenance option names an idle squad when there is one.
@@ -622,7 +664,7 @@ state.outage = null | { productId, kind, severity, weeks, unrecoverable,
 ```
 
 - Fires when an outage clears, or in the same week for a severity 4 or 5 incident that takes nothing down (a breach, a phishing hit). Caught incidents never fire it.
-- `helped` and `hurt` are short plain lines, e.g. 'Priya caught it early', 'Tech debt 34 made this 1.9x harder to fix'.
+- `helped` and `hurt` are short plain lines, e.g. 'Priya caught it early', 'Messy code (34) made this 1.9x harder to fix'.
 - The postmortem, by kind:
   - Agent kinds: the SEV decision (same eventIds, `INCIDENT_EVENT[kind]`) is raised from `incidentResolved` instead of at the alarm, with `vars` carrying `incidentWeeks`, `incidentCost`, `incidentResponders`, `incidentHelped` and `incidentHurt` (the event's weeks, cost, responderIds, helped and hurt), so the summary and the write-up's responders survive a save and reload while the decision is pending. It keeps its first two choices, drops "Publish a public postmortem", and adds the two below.
   - Security kinds: the decision stays at the alarm, since its choices respond to the attack (pay the ransom, restore from backups). The resolution card offers only the two below, as a small follow-up decision (`incident_postmortem`), whose `vars` carry the same five keys.
@@ -669,7 +711,7 @@ state.robot = null | {
 ```
 
 - `state.robot` is null until the item is placed, and loads as null in old saves.
-- Effects go through itemBonus (staminaRecovery, meaningRecovery; L2 also scales Potted Plant adjacency by `B.robot.plantBoost`), count toward `B.itemBonusCap`, and pay nothing while `status === 'broken'`. Every number lives in `B.robot`.
+- Effects go through itemBonus (staminaRecovery, which players read as "energy recovery", as they read staminaDrain as "energy drain", and meaningRecovery; L2 also scales Potted Plant adjacency by `B.robot.plantBoost`), count toward `B.itemBonusCap`, and pay nothing while `status === 'broken'`. Every number lives in `B.robot`.
 - Breakdowns: `B.robot.breakChance` a week (x`l3BreakMult` at level 3), one at a time. The next week a fixer slaps it back to `'ok'`. Someone who has fixed it twice earns the `percussive` trait (Percussive Maintenance; the count lives in `flags`), and a fixer with it fixes it the same week. It is never rolled on hire, so hiring plays exactly as before. A breakdown never pauses the clock.
 - Resentment follows the automation share (the mean automation level the Automation panel shows). From `B.robot.grumbleFrom`, people with `automationExposure >= 0.5` get no meaningRecovery from the robot. From `B.robot.sabotageFrom`, sabotage causes a breakdown with a chance scaled by the share, never while `week < calmUntil`, and halved for good by googly eyes.
 - The first sabotage raises the one-time decision `robot_kicked` through `raiseDecision`: a blameless meeting sets `calmUntil = week + B.robot.calmWeeks`, googly eyes sets `googly`, or let it go. The Waffle Party and music night also set `calmUntil`.
@@ -771,7 +813,7 @@ person.taste                    // a STATIONS id
 
 ## Water cooler (#1640)
 
-Where people trade what they know. The Espresso Machine is the stamina item; the cooler spreads knowledge.
+Where people trade what they know. The Espresso Machine is the Energy item; the cooler spreads knowledge.
 
 - Item `water_cooler` replaces `coffee_corner`: furniture, 2x1, price `B.cooler.price`. It inherits the corner's placement data (outdoor permission and the clear row in front), so migrated offices stay legal. Effect: adjacency `{ radius: B.cooler.radius, key: 'knowledgeShare', value: B.cooler.share }`.
 - Saves: `normalize()` turns a placed `coffee_corner` into a `water_cooler` on load, keeping position, rotation and level, with no SAVE_VERSION change. The id `coffee_corner` no longer exists after load.
@@ -843,10 +885,10 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 
 - The default is the event's own `defaultChoice`, else its entry in `src/data/ask-defaults.js`, else its choice with no effect. It applies only to something the player was shown and didn't answer; a prompt or letter takes its ignore outcome then, and the Yak line names what the team picked. It never costs more than answering cautiously.
 - With `B.pacing.askExpiry` on, at most `B.attention.queueCap` everyday asks wait; emergencies, must-answer asks and dated questions don't count. When another arrives, the least pressing, oldest everyday one expires at once and emits `askExpired`. With it off, nothing expires: `expireAsk` refuses with 'Expiry is off', and the queue has no cap.
-- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy, the moonshot's unveiling and the review of a four-day week (`four_day_week_review`). They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
+- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy, the moonshot's unveiling, the review of a four-day week (`four_day_week_review`) and, with `B.pacing.firstTest` on, the first user test (`first_user_test`). They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
 
 ```js
-opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet, the four-day-week review), false for the work policy and every other ask
+opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet, the four-day-week review, and the first user test with `B.pacing.firstTest` on), false for the work policy and every other ask
 ```
 
 - Above 1x, the attention clock may open an ask with `opensEarly` after the 1x gap, and the next everyday ask makes up the time. An ask with `opensEarly` also skips the watching-stretch hold. The other must-answer asks come after those: they wait for the normal gap plus any time owed, and that hold applies to them.
@@ -983,8 +1025,8 @@ Every choice can show its effects as numbers before the player takes it.
 choiceEffects(state, source) -> [Part[]]   // pure export from src/sim/index.js; changes nothing and draws no game randomness. source: state.pendingDecision, a Yak prompt or a letter. One list per choice or option, in the same order; [] when there is nothing to show (UI keeps the hint)
 Part = {
   key,        // 'cash' | 'brand' | 'strain' | 'teamMeaning' | 'output' | 'resign' | 'score' | 'followUp' | 'surprise' ...; UI may pick an icon by it
-  label,      // plain name to show: 'Cash', 'Brand', 'Stamina', 'Work speed'
-  amount,     // signed number in the label's direction (a tiring choice is Stamina -15), 0 when a full or empty meter leaves nothing to change, or null when there is none to show
+  label,      // plain name to show: 'Cash', 'Brand', 'Energy', 'Work speed'
+  amount,     // signed number in the label's direction (a tiring choice is Energy -15), 0 when a full or empty meter leaves nothing to change, or null when there is none to show
   unit,       // 'cash' | 'cashPerWeek' | 'points' | 'pct' | 'count' | null; pct 10 means 10%
   direction,  // 'up' | 'down' | null, in the label's direction like amount
   vague,      // true: UI writes "hard to say" for the size, and amount is null
@@ -999,10 +1041,11 @@ Part = {
 - `whoIds` holds the people the choice would touch if it were taken now: the whole team, a project's crew or one person. UI shows the amount over each of them while a choice is previewed.
 - Amounts are what this company would pay or earn now (a ransom, a merger price), not a range from the data.
 - A meter shows only the change it has room for: brand at 98 with +5 gives +2. At 100 the part has `amount` 0, `direction` says which way it would have gone and `good` is null, so UI can write "already full" or "already empty".
+- A product's health is never shown as a number. Its part has `amount` and `unit` null, `vague` false, and a label that says it all: 'Breaks less often', 'Breaks more often' or 'Already never breaks'.
 - A choice can have several parts with the same `key`: a team effect has one part per different amount, because each person has different room left, and a loan is cash now and cash later. UI adds up only the parts that land in the same week and last as long (`inWeeks` and `weeks` equal) and have an amount; the rest stay separate, each with its own week. Company parts (`whoIds` empty) simply add. For people, multiply each amount by the people in its `whoIds`, and divide by the size of the team for the average. UI never reads only the first part.
 - A choice that gives away equity shows one `score` part: label 'Final score', unit 'pct' (selling a fifth of the company is -20).
 - A gamble shows, in this order: its certain parts with numbers; one part with `direction: 'down'` and `vague` true for each of cash, people, a product, customers and the final score it can cost, whatever its hint says; and one `surprise` part with `vague` true for the rest. Each has `inWeeks` when it lands later. The odds are never shown.
-- A delayed effect may be shown before the choice is taken. Cash, output and repairs show their number and week. Meaning, team meaning, brand, hype and customers show their direction and week, with `amount` null and `vague` true. A delayed effect that is only a chat line isn't shown. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
+- A delayed effect may be shown before the choice is taken. Cash and output show their number and week. Repairs show their week and a label without a number. Meaning, team meaning, brand, hype and customers show their direction and week, with `amount` null and `vague` true. A delayed effect that is only a chat line isn't shown. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
 - A follow-up question is one `followUp` part with its week, without saying what it will ask. A follow-up that the hint only says may happen is marked in data and shows no part.
 - Conditions the player can see are worked out for the company as it is now, so the parts show what would really happen. Anything that depends on a fact the game hasn't shown the player (whether a candidate is an AI, for example) is treated as a gamble, and never gives the fact away.
 - The read answers for the moment it is called. A decision stops the clock, so once per card is enough; prompts and letters stay open for weeks, so UI reads again while one is open. It isn't cheap enough for every frame.
@@ -1026,16 +1069,29 @@ chatPrompts[i].size                // 'small' for a small decision that opened a
 - The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those, and today's popup asks only on them.
 - Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
 
+### How often a product is broken
+
+```js
+brokenTime(state, product, health = product.health) -> { days, amount, often, words }   // pure export from src/sim/index.js
+// days: whole days a week, 0 under one day
+// amount: '3 days' | '8 hours' | 'now and then' | 'never'
+// often: '3 days a week' | '8 hours a week' | 'now and then' | 'never'
+// words: 'broken 3 days a week' | 'broken 8 hours a week' | 'never broken'; boxed: 'crashes 3 days a week' | 'crashes now and then' | 'never crashes'
+```
+
+- Players read this instead of `health` or `uptime`: no screen or text shows either as a number or by name.
+- It leaves outages out, so UI checks for one first. Pass `health` to ask about another one: `brokenTime(state, p, p.baseHealth)` is how often it would crash after a patch.
+
 ### Why a product is failing
 
 ```js
 productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
-// detail: numbers the game already shows ("Uptime 62%", "Freshness 1.9 of 10, was 5.3 at release", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
+// detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
 // fix: 'staff' | 'update' | 'migrate' | 'order' | 'patch' | 'consultants' | null
 //   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
 //   null: nothing to start now, because it is already being dealt with (people on the outage, an update or migration under way, copies on order), because a boxed product has no installed customers to mail, or because no action changes it on a live product. For its vendor (trust or compliance), detail says so
-// helpers: up to 4 [{ staffId, skill, value, seniority, stamina, leaves, delay, stops }], freest first, never by skill; [] unless fix is 'staff'
+// helpers: up to 4 [{ staffId, skill, value, seniority, energy, leaves, delay, stops }], freest first, never by skill; [] unless fix is 'staff'
 //   skill, value: the skill the job uses and theirs in it, or both null for support, which no skill affects; UI shows seniority there
 //   leaves: the assignment they'd drop, or null when idle
 //   delay: whole weeks later the project they'd leave would ship, or null when there is no project or it can't be estimated
@@ -1044,11 +1100,12 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 
 - Causes are ranked by the revenue each one costs. That estimate isn't sent, and UI doesn't show one. Nothing here draws game randomness.
 - A boxed product that is worn and short of upkeep has two causes, one per fix: its health ('patch') and its upkeep ('staff').
+- Everything a player reads calls this job maintenance. `upkeep` is only its name in ids and in this text.
 - The read works from today's assignments, so a cause changes as soon as someone is sent, while the clock is stopped too.
 - `helpers` is a short list, not a ranking. UI marks nobody as best, picks nobody in advance, and always offers a way to see everyone.
 - A patch the company can't afford is still `'patch'`; the button gives the refusal reason.
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
-- A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because their stamina can still be full.
+- A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because someone who burnt out on low Meaning can still have full Energy.
 
 ### Hiring for a cause nobody can help with
 
@@ -1072,7 +1129,7 @@ runwayAfterHire(state, { job, candidateId? }) -> { weeks, warn, seniority }   //
 ```js
 jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }]   // pure export from src/sim/index.js; 0 to 3, always in group order
 // group: 'run' | 'build' | 'people'. assignment: ready for the assign action
-// change, worse: [{ label, from, to, unit }], e.g. { label: 'Upkeep covered', from: 40, to: 65, unit: 'pct' }; worse is [] when nothing suffers
+// change, worse: [{ label, from, to, unit }], e.g. { label: 'Maintenance covered', from: 40, to: 65, unit: 'pct' }; worse is [] when nothing suffers
 ```
 
 - UI shows them in the order given, never says which is best, and adds "Something else", which opens every job.

@@ -25,8 +25,12 @@ describe('who a training scene is about', () => {
     ]);
   });
 
-  it('stages nobody for a workshop', () => {
-    expect(pickLeads([landed('a', [3], { program: 'workshop' })])).toEqual([]);
+  it('keeps workshops apart from people who come back, on one card for all of them', () => {
+    const shop = landed('a', [3], { program: 'workshop' }), course = landed('b', [1]);
+    const made = ['c', 'd'].map((id) => landed(id, [1], { program: 'workshop', legend: true }));
+    expect(pickLeads([shop])).toEqual([]);
+    expect(pickLeads([shop, course])).toEqual([{ lead: course, others: [], more: 0 }]);
+    expect(pickLeads([shop, course, ...made], { desk: true })).toEqual([{ lead: made[0], others: [made[1], shop], more: 0 }]);
   });
 });
 

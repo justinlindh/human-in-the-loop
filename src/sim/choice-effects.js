@@ -21,7 +21,7 @@ import { MODIFIER_KEYS } from '../data/modifiers.js';
 const POINTS = {
   brand: { label: 'Brand', who: 'company' },
   ik: { label: 'Know-how', who: 'company', field: 'institutionalKnowledge' },
-  debt: { label: 'Tech debt', who: 'company', field: 'comprehensionDebt', goodWhen: 'down' },
+  debt: { label: 'Messy code', who: 'company', field: 'comprehensionDebt', goodWhen: 'down' },
   fame: { label: 'Fame', who: 'company' },
   teamMeaning: { label: 'Meaning', who: 'team', field: 'meaning' },
   meaning: { label: 'Meaning', who: 'person' },
@@ -29,7 +29,7 @@ const POINTS = {
   strain: { label: 'Stamina', who: 'person', sign: -1 },
   teamStrain: { label: 'Stamina', who: 'team', field: 'strain', sign: -1 },
   hype: { label: 'Hype', who: 'product' },
-  health: { label: 'Product health', who: 'product' },
+  health: { label: '', who: 'product' }, // part() words it
 };
 const MODIFIER_LABELS = { output: 'Work speed' };
 const TEAM_MODIFIERS = ['output', 'meaningRecovery', 'meaningDrain', 'staminaDrain', 'xp', 'oversight', 'attrition'];
@@ -52,6 +52,7 @@ export const MEASURED = {
   mission: ['Your mission is set', null], adoptPet: ['A pet joins the office', true], win: ['The game ends', null],
   openOffer: ['An offer to buy the company opens', null], efficiencyCuts: null, dotcom: null, preinternet: null,
   moonshot: null, lastBet: null, aiInterview: null, legacyPolish: null, resign: null, funding: null,
+  userTest: (v) => ({ watch: ['A week later, with better reviews', null], skip: ['Launches about a week sooner', true] }[v] ?? null),
 };
 // The share of the final score left after equity given away and the company's funding.
 const scoreKept = (state) => equityKept(state) * fundingKept(state);
@@ -70,8 +71,11 @@ const round = (n) => Math.round(n * 100) / 100;
 function part(key, label, { amount = null, unit = null, who = 'company', whoIds = [], weeks = null, inWeeks = 0, goodWhen = 'up', good, direction, vague = false }) {
   const dir = direction ?? (amount ? (amount > 0 ? 'up' : 'down') : null);
   const money = unit === 'cash' || unit === 'cashPerWeek';
-  return { key, label, amount: vague || amount === null ? null : money ? Math.round(amount) : round(amount), unit: vague ? null : unit, direction: dir, vague, who, whoIds, weeks, inWeeks,
+  const out = { key, label, amount: vague || amount === null ? null : money ? Math.round(amount) : round(amount), unit: vague ? null : unit, direction: dir, vague, who, whoIds, weeks, inWeeks,
     good: good !== undefined ? good : dir === null || amount === 0 ? null : dir === goodWhen };
+  // Health is a number the player never sees, so its change is words alone.
+  if (key === 'health') Object.assign(out, { label: dir === 'down' ? 'Breaks more often' : amount === 0 ? 'Already never breaks' : 'Breaks less often', amount: null, unit: null });
+  return out;
 }
 
 function targets(state, subjectId) {
@@ -117,7 +121,7 @@ const way = (n) => (n > 0 ? 'up' : 'down');
 const METERS = [
   ['brand', 'Brand', (s) => s.brand, (s, v) => { s.brand = v; }],
   ['fame', 'Fame', (s) => s.fame ?? 0, (s, v) => { s.fame = v; }],
-  ['debt', 'Tech debt', (s) => s.comprehensionDebt, (s, v) => { s.comprehensionDebt = v; }, 'down'],
+  ['debt', 'Messy code', (s) => s.comprehensionDebt, (s, v) => { s.comprehensionDebt = v; }, 'down'],
   ['purpose', 'Purpose', (s) => s.purpose?.value ?? null, (s, v) => { if (s.purpose) s.purpose.value = v; }],
 ];
 const atEnd = (v) => v !== null && (v <= 0 || v >= 100);
@@ -186,7 +190,7 @@ function measure(cur, fx, subjectId, source, vars, inWeeks) {
   for (const st of STATS) {
     out.push(...changes(st, st[0].toUpperCase() + st.slice(1), kept, (p) => products.get(p.id).stats[st] - p.stats[st], { who: 'product', inWeeks }));
   }
-  out.push(...changes('health', 'Product health', kept, (p) => products.get(p.id).health - p.health, { who: 'product', inWeeks }));
+  out.push(...changes('health', '', kept, (p) => Math.sign(products.get(p.id).health - p.health), { who: 'product', inWeeks }));
   const share = (p) => (p.customers > 0 ? Math.round((products.get(p.id).customers / p.customers - 1) * 100) : 0);
   out.push(...changes('customers', 'Customers', kept, share, { unit: 'pct', who: 'product', inWeeks }));
   if (after.flags.preinternet?.cdCredit && !state.flags.preinternet?.cdCredit) add('batch', 'Copies in the next batch', B.preinternet.cdCapacity * 100, 'pct');

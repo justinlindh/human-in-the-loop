@@ -19,6 +19,7 @@ import { emitChat } from './chat.js';
 import { squadsAfterProject } from './squads.js';
 import { bumpDebt } from './debt.js';
 import { raiseDecision } from './events.js';
+import { startFirstTest, endFirstTest, firstTestReviews } from './first-test.js';
 import { askFunding, fundingOpen } from './funding.js';
 import { applyCompatibility, compatibleLaunch } from './web2.js';
 import { y2kProjectOpen } from './y2k.js';
@@ -26,7 +27,7 @@ import { Y2K_PROJECT } from '../data/y2k.js';
 import { isPeriod, periodCopy } from '../data/period-content.js';
 import { newInventory, applyMaster, launchEvent } from './boxed.js';
 
-const STAT_LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'Freshness' };
+const STAT_LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'New ideas' };
 
 export function trendMods(state, category, angle) {
   const t = TRENDS[state.market.trend] ?? TRENDS.steady;
@@ -140,7 +141,7 @@ function baseProject(state, fields) {
   return {
     id: newId(state, 'j'), kind: fields.kind, name: fields.name, category: fields.category ?? null, angle: fields.angle ?? null,
     model: fields.model ?? null, size: fields.size ?? 'small', researchId: fields.researchId ?? null, pointsNeeded: fields.pointsNeeded, progress: 0,
-    stats: zeroPoints(), productId: fields.productId ?? null, startedWeek: state.week, bankedHype: 0, agentEffort: 0,
+    stats: zeroPoints(), productId: fields.productId ?? null, startedWeek: state.week, bankedHype: 0, agentEffort: 0, userTest: null,
   };
 }
 
@@ -229,18 +230,21 @@ const shares = (stats) => {
 function launchNew(ctx, j) {
   const { state } = ctx;
   const review = reviewScore(state, j, { remember: true });
+  const reviews = firstTestReviews(j, review.reviews);
   const share = shares(j.stats);
   const baseHealth = clamp(50 + 150 * share('reliability'), 30, 100);
   const product = {
     id: newId(state, 'p'), name: j.name, category: j.category, angle: j.angle, model: j.model,
     modelVersion: j.model ? state.models[j.model].version : 0, version: 1, size: j.size,
-    stats: { ...j.stats }, score: review.score, reviewBase: review.base, reviews: review.reviews,
+    stats: { ...j.stats }, score: meanScore(reviews), reviewBase: review.base, reviews,
     customers: 0, mrr: 0, hype: clamp(j.bankedHype, 0, 100),
     novelty: clamp(30 * share('novelty') * review.fit, 0, 10),
     health: baseHealth, baseHealth, uptime: 1, launchedWeek: state.week,
     copyAtWeek: state.week + int(state.rng, B.copyDelayWeeks[0], B.copyDelayWeeks[1]),
     copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [],
+    userTest: j.userTest ? { ...j.userTest } : null,
   };
+  endFirstTest(state, j);
   state.products.push(product);
   if (j.angle === 'boxed') {
     product.boxed = newInventory();
@@ -376,7 +380,7 @@ function openingBeats(ctx, j) {
   const beat = OPENING_BEATS[done];
   if (!beat || j.progress / j.pointsNeeded < beat.at) return;
   state.flags.openingBeats = done + 1;
-  if (beat.decision) { raiseDecision(ctx, beat.decision, null, { queue: true }); return; }
+  if (beat.decision) { startFirstTest(state, j); raiseDecision(ctx, beat.decision, null, { queue: true }); return; }
   ctx.emit({ type: 'toast', text: beat.toast.replace('{project}', j.name), tone: 'good', topic: 'progress', subjectId: j.id,
     short: shortText(`${j.name}: ${Math.round(beat.at * 100)}% done`) });
   const team = state.staff.filter((p) => p.assignment.type === 'project' && p.assignment.targetId === j.id);
@@ -405,6 +409,7 @@ registerAction('cancelProject', (ctx, { projectId }) => {
     ?? state.staff.find((p) => p.founder && p.mood !== 'away') ?? state.staff.find((p) => p.founder);
   for (const p of crew) p.assignment = { type: 'idle', targetId: null };
   squadsAfterProject(ctx, j, crew, null, { cancelled: true });
+  endFirstTest(state, j);
   for (const k of Object.keys(state.flags)) if (k.startsWith('returnTo_') && state.flags[k] === j.id) delete state.flags[k];
   state.campaigns = state.campaigns.filter((c) => c.projectId !== j.id);
   state.projects = state.projects.filter((x) => x.id !== j.id);

@@ -63,6 +63,13 @@ function play() {
   land(back(a, big));
   run(60);
   out.compete = take();
+  land(back(b, { program: 'workshop' }));
+  run(14);
+  out.shop = take();
+  later(300);
+  land(back(a, big), back(b, { program: 'workshop' }));
+  run(36);
+  out.beside = take();
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -108,5 +115,13 @@ describe('a busy stretch of training', () => {
     expect(opened(r.compete)).toEqual([[r.a, 'full'], [r.b, 'medium']]);
     const closed = r.compete.find((e) => e.what === 'close'), next = r.compete.filter((e) => e.what === 'open')[1];
     expect(next.t - closed.t).toBeGreaterThan(CARD_GAP_S - 0.2);
+  });
+
+  it('always shows what a workshop brought, however recent the last card', () => {
+    expect(opened(r.shop)).toEqual([[r.b, 'medium']]);
+  });
+
+  it('puts a breakthrough before the card of a workshop that ends the same week', () => {
+    expect(opened(r.beside)).toEqual([[r.a, 'full'], [r.b, 'medium']]);
   });
 });

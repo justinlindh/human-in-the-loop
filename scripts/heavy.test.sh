@@ -6,6 +6,15 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 export HITL_HEAVY_DIR="$tmp/heavy" HITL_HEAVY_POLL=1 HITL_HEAVY_SLOTS=1 HITL_HEAVY_LOAD=100000
 h() { bash "$HERE/heavy.sh" "$@"; }
+# Nothing here is judged by how long it took: a case waits for what it needs (the limit of a minute only ends
+# a broken run) and reads the order things happened in from marks the jobs leave.
+until_true() { for _ in $(seq 600); do "$@" && return; sleep 0.1; done; fail "waited a minute for: $*"; }
+# hold: a job that keeps a slot until "$tmp/go" appears, started and holding when this returns.
+hold() {
+  rm -f "$tmp/go" "$tmp/on"
+  h -- bash -c ": holder; touch '$tmp/on'; for _ in \$(seq 600); do [ -e '$tmp/go' ] && exit; sleep 0.2; done" >/dev/null 2>&1 & holder=$!
+  until_true test -e "$tmp/on"
+}
 
 out="$(h -- bash -c 'exit 3')"; rc=$?
 [ $rc -eq 3 ] && grep -q 'heavy: exit 3 after' <<<"$out" || fail "the command's exit code passes through: $rc $out"
@@ -18,21 +27,23 @@ out="$(h -- nice 2>&1)"; n="$(grep -E '^-?[0-9]+$' <<<"$out" | head -n 1)"
 [ "${n:-0}" -ge 10 ] 2>/dev/null || fail "the command runs at nice 10 or more: got [${n:-}] from: $out"
 
 # One slot: a second job waits for the first, and a third gives up at --wait-max.
-h -- sleep 4 >"$tmp/first" 2>&1 & first=$!
-sleep 1
-s=$(date +%s); out="$(h -- true)"; rc=$?; waited=$(( $(date +%s) - s ))
-[ $rc -eq 0 ] && [ "$waited" -ge 2 ] && grep -q 'heavy: got slot 1 after' <<<"$out" || fail "a second job waits for the slot: rc $rc after ${waited}s: $out"
-wait "$first"
-h -- sleep 4 >/dev/null 2>&1 & first=$!
-sleep 1
+hold
+h -- bash -c "[ -e '$tmp/go' ] && echo after || echo before" >"$tmp/second" 2>&1 & second=$!
+until_true grep -qs 'waiting for a heavy-job slot' "$tmp/second"
+sleep 1.2; touch "$tmp/go"
+wait "$second"; rc=$?; wait "$holder"
+[ $rc -eq 0 ] && grep -qx after "$tmp/second" && grep -q 'heavy: got slot 1 after' "$tmp/second" || fail "a second job waits for the slot: rc $rc $(cat "$tmp/second")"
+hold
 out="$(h --wait-max 1 -- true)"; rc=$?
 [ $rc -eq 75 ] && grep -q 'no slot after 1s' <<<"$out" || fail "waiting past --wait-max exits 75: $rc $out"
-wait "$first"
+touch "$tmp/go"; wait "$holder"
 
-# Two slots run side by side.
+# Two slots run side by side: each job ends only once it has seen the other running.
 export HITL_HEAVY_SLOTS=2
-s=$(date +%s); h -- sleep 2 >/dev/null 2>&1 & a=$!; h -- sleep 2 >/dev/null 2>&1 & b=$!; wait "$a" "$b"
-[ $(( $(date +%s) - s )) -le 3 ] || fail "two slots run two jobs at once"
+meet() { h -- bash -c "touch '$tmp/in-$1'; for _ in \$(seq 600); do [ -e '$tmp/in-$2' ] && exit 0; sleep 0.1; done; exit 1" >/dev/null 2>&1; }
+meet a b & a=$!; meet b a & b=$!
+wait "$a"; rca=$?; wait "$b"; rcb=$?
+[ $rca -eq 0 ] && [ $rcb -eq 0 ] || fail "two slots run two jobs at once: $rca $rcb"
 
 # A load above the ceiling holds the slot for at most HITL_HEAVY_QUIET, then the command runs anyway.
 s=$(date +%s); out="$(HITL_HEAVY_LOAD=0 HITL_HEAVY_QUIET=2 h -- true)"; rc=$?; held=$(( $(date +%s) - s ))
@@ -54,35 +65,32 @@ pids=()
 queue() {
   local name="$1"; shift
   bash "$HERE/heavy.sh" "$@" -- bash -c "echo $name >>'$log'; sleep 0.3" >"$tmp/$name.out" 2>&1 & pids+=($!)
-  for _ in $(seq 50); do [ -n "$(find "$HITL_HEAVY_DIR/queue" -name "*.${pids[-1]}")" ] && return; sleep 0.1; done
+  for _ in $(seq 600); do [ -n "$(find "$HITL_HEAVY_DIR/queue" -name "*.${pids[-1]}")" ] && return; sleep 0.1; done
   fail "$name never joined the line"
 }
-h -- sleep 6 >/dev/null 2>&1 & holder=$!
-sleep 1
+hold
 queue a; queue b; queue rev --priority review; queue rel --priority release
 out="$(h --status)"
-grep -Eq '^slot 1: held [0-9]+s \[ordinary\], pid [0-9]+ in [^:]+: sleep 6' <<<"$out" || fail "status names the holder: $out"
+grep -Eq '^slot 1: held [0-9]+s \[ordinary\], pid [0-9]+ in [^:]+: .*: holder' <<<"$out" || fail "status names the holder: $out"
 [ "$(grep -o '^waiting [0-9]*s \[[a-z]*\]' <<<"$out" | grep -o '\[.*' | tr '\n' ' ')" = "[priority] [priority] [ordinary] [ordinary] " ] || fail "status lists waiters in turn order: $out"
-wait "$holder" "${pids[@]}"
+touch "$tmp/go"; wait "$holder" "${pids[@]}"
 [ "$(tr '\n' ' ' <"$log")" = "rev rel a b " ] || fail "review and release go first, then the order asked: $(cat "$log")"
 out="$(h --status)"; grep -q '^slot 1: free' <<<"$out" && grep -q 'nothing waiting' <<<"$out" || fail "status of an idle queue: $out"
 
 # An ordinary job gets a turn after two priority ones in a row.
 : >"$log"; pids=()
-h -- sleep 5 >/dev/null 2>&1 & holder=$!
-sleep 1
+hold
 export HITL_HEAVY_STREAK=2
 queue a; queue r1 --priority review; queue r2 --priority review; queue r3 --priority review
-wait "$holder" "${pids[@]}"
+touch "$tmp/go"; wait "$holder" "${pids[@]}"
 [ "$(tr '\n' ' ' <"$log")" = "r1 r2 a r3 " ] || fail "an ordinary job still gets a turn: $(cat "$log")"
 unset HITL_HEAVY_STREAK
 
 # A waiter that was killed loses its place; one that gave up leaves none behind.
 : >"$log"; pids=()
-h -- sleep 4 >/dev/null 2>&1 & holder=$!
-sleep 1
+hold
 queue dead; kill -9 "${pids[0]}"; wait "${pids[0]}" 2>/dev/null; queue next
-wait "$holder" "${pids[1]}"
+touch "$tmp/go"; wait "$holder" "${pids[1]}"
 [ "$(cat "$log")" = next ] || fail "a killed waiter doesn't block the line: $(cat "$log")"
 [ -z "$(find "$HITL_HEAVY_DIR/queue" -type f)" ] || fail "no tickets are left behind"
 
@@ -92,19 +100,15 @@ h --priority urgent -- true 2>/dev/null; [ $? -eq 2 ] || fail "an unknown priori
 h --prio review -- true 2>/dev/null; [ $? -eq 2 ] || fail "an unknown option exits 2"
 
 # A job holding a slot through an older script (the lock and nothing else) is respected.
-( exec 8>"$HITL_HEAVY_DIR/slot-1.lock"; flock 8; exec sleep 3 ) & old=$!
-sleep 0.5
-s=$(date +%s); out="$(h --priority review -- true)"; [ $(( $(date +%s) - s )) -ge 2 ] || fail "an older script's lock is honored: $out"
-wait "$old"
+rm -f "$tmp/go" "$tmp/on"
+( exec 8>"$HITL_HEAVY_DIR/slot-1.lock"; flock 8; touch "$tmp/on"; for _ in $(seq 600); do [ -e "$tmp/go" ] && exit; sleep 0.1; done ) & old=$!
+until_true test -e "$tmp/on"
+h --priority review -- bash -c "[ -e '$tmp/go' ] && echo after || echo before" >"$tmp/newer" 2>&1 & newer=$!
+until_true grep -qs 'waiting for a heavy-job slot' "$tmp/newer"
+touch "$tmp/go"; wait "$newer" "$old"
+grep -qx after "$tmp/newer" || fail "an older script's lock is honored: $(cat "$tmp/newer")"
 
-# A waiter whose place is removed takes it again, in the same turn, and runs. The holder keeps the
-# slot until told to go, so a slow machine can't end it early.
-# hold: starts that holder.
-hold() {
-  rm -f "$tmp/go"
-  h -- bash -c "for _ in \$(seq 300); do [ -e '$tmp/go' ] && exit; sleep 0.2; done" >/dev/null 2>&1 & holder=$!
-  sleep 1
-}
+# A waiter whose place is removed takes it again, in the same turn, and runs.
 retaken() { for _ in $(seq 150); do grep -q 'took it again' "$tmp/$1.out" && return; sleep 0.2; done; }
 : >"$log"; pids=()
 hold

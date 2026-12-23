@@ -37,7 +37,7 @@ describe('era takeover', () => {
         s.products.forEach((p) => { p.mrr = 0; });
         const product = s.products.find((p) => !p.killed);
         product.mrr = ipo - 1;
-        expect(ipoBlocker(s)).toMatch(/MRR/);
+        expect(ipoBlocker(s)).toMatch(/monthly income/);
         product.mrr = ipo;
         expect(ipoBlocker(s)).toBeNull();
         product.mrr = offer - 1;

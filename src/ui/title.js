@@ -9,12 +9,11 @@ import { icon } from './icons.js';
 import { confirmGate } from './confirm-gate.js';
 import { SAVE_NOTE_SHORT } from './saveNote.js';
 import { downloadSave, pickSaveFile } from './saveFiles.js';
-import { ERA_STARTS, CAREER_MODES } from '../data/era-modes.js';
+import { ERA_STARTS } from '../data/era-modes.js';
 import { B } from '../sim/balance.js';
 import { OFFICE_STAGES } from '../data/office.js';
 import { suggestCompany } from './companyNames.js';
 import { createGame } from '../sim/state.js';
-import { canTakeOver } from '../sim/takeover.js';
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
 import { defaultPacks } from './packs.js';
 import { createFounding, TAGLINES } from './founding.js';
@@ -29,7 +28,7 @@ const isOldSave = (r) => !!r && r.ok === false && (r.stale === true || r.incompa
 const MAX_SAVES = 6;
 
 // Title screen over the live diorama. A first visit offers Play; coming back, the last company comes first.
-export function createTitle({ layer, controls, sfx, toast, onStart, openSettings, getState = null }) {
+export function createTitle({ layer, controls, sfx, toast, onStart, openSettings, getState = null, whatsNew = null, leftNeeds = null }) {
   const root = h('div.title');
   root.style.display = 'none';
   layer.append(root);
@@ -54,8 +53,23 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     view('home',
       h('button.btn.tc-menu', { type: 'button', 'aria-label': 'Menu and settings', onclick: () => openSettings(), text: '☰' }),
       h(`div.tc-card.tc-${kind}`, null, head, h('div.tc-body', null, ...body)),
-      h('div.tc-version', { text: `Early version ${BUILD_VERSION}. Saves may break.` }));
+      h('div.tc-version', { text: `Early version ${BUILD_VERSION}. Saves may break.` }),
+      whatsNewKey());
     frameOffice();
+  }
+
+  // Opens this version's What's new card again; there only when the build carries one.
+  function whatsNewKey() {
+    if (!whatsNew) return null;
+    const key = h('button.btn.tc-new', { type: 'button', hidden: true, onclick: () => { sfx('click'); whatsNew.open(); } }, "What's new");
+    whatsNew.loaded.then(() => { key.hidden = !whatsNew.has(); });
+    return key;
+  }
+
+  // Someone who has played before is shown the card once; a first visit goes straight to its start.
+  function offerWhatsNew() {
+    if (!saveSlots().length) whatsNew?.firstVisit();
+    else whatsNew?.offer(() => root.style.display !== 'none' && root.classList.contains('home'));
   }
 
   // Asks the renderer to centre the office in what the card leaves free: beside it, or above it on a phone
@@ -65,11 +79,13 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     const card = root.style.display === 'none' ? null : root.querySelector('.tc-card, .fc-card');
     const right = !!card?.classList.contains('fc-card');
     const phone = root.dataset.size === 'phone' && !(right && 'side' in root.dataset);
+    // The year strip takes the bottom too, unless it sits inside the card.
+    const strip = card && root.querySelector('.fc > .yt-host:not([hidden])');
     // No HUD is drawn on these screens, so the office may use the room normally kept clear for it.
     controls.renderer?.setViewInset?.(card ? {
       left: !phone && !right ? card.offsetLeft + card.offsetWidth : 0,
       right: !phone && right ? Math.max(0, innerWidth - card.offsetLeft) : 0,
-      bottom: phone ? Math.max(0, innerHeight - card.offsetTop) : 0,
+      bottom: Math.max(phone ? innerHeight - card.offsetTop : 0, strip ? innerHeight - strip.offsetTop : 0, 0),
     } : {}, card ? { ...opts, hud: false } : opts);
   }
 
@@ -143,7 +159,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   function lastCompany(slot, state) {
     const m = slot.meta;
     const old = isOldSave(slot);
-    const rows = state ? needRows(state) : [];
+    const rows = state ? needRows(state, [], leftNeeds?.for(state)) : [];
     const urgent = rows.find((r) => r.tone === 'danger');
     const last = state ? lastMoment(state) : null;
     const played = ago(m?.savedAt);
@@ -304,7 +320,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     const seed = /^\d+$/.test(raw) ? Number(raw) : draft.autoSeed;
     return {
       companyName: draft.companyName.trim(), seed, logoColor: draft.logoColor, tagline: draft.tagline.trim(),
-      founders: [...draft.founders], funding: draft.funding, packs: [...draft.packs],
+      founders: [...draft.founders], packs: [...draft.packs],
+      funding: draft.startMode === 'takeover' ? draft.funding : 'ask',
       startEra: draft.startEra,
       ...(draft.startMode === 'takeover' ? { startMode: 'takeover' } : {}),
     };
@@ -325,19 +342,19 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     return previewState;
   }
 
-  // Play and New company go straight to the company; Pick a year asks for the year first.
+  // Play and New company go straight to the company; Pick a year opens it on its timeline.
   function newGameView({ pickYear = false } = {}) {
     preparedTakeover = null;
     previewKey = null;
     draft = {
       companyName: suggestCompany(), logoColor: LOGO_COLORS[0], tagline: TAGLINES[0], seed: '', autoSeed: randomSeed(),
       founders: ['engineer', 'designer'], funding: 'bootstrapped', startEra: 'classic', startMode: 'garage',
-      replaceId: null, packs: defaultPacks(), more: false,
+      replaceId: null, packs: defaultPacks(), more: false, years: pickYear, yearsFirst: pickYear,
     };
     founding = createFounding({
       draft, controls, sfx, preview: previewGame,
       onBack: menuView,
-      onYear: () => eraStep(companyView),
+      onLayout: () => frameOffice(),
       onOpen: (button) => {
         if (draft.startMode !== 'takeover') { start(); return; }
         prepare(button, () => {
@@ -350,10 +367,9 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
         });
       },
     });
-    const next = () => (pickYear ? eraStep(menuView) : companyView());
     const list = controls.listSaves?.();
-    if (Array.isArray(list) && list.length >= (controls.maxSaves ?? MAX_SAVES)) replaceView(list, next);
-    else next();
+    if (Array.isArray(list) && list.length >= (controls.maxSaves ?? MAX_SAVES)) replaceView(list, companyView);
+    else companyView();
   }
 
   function companyView() {
@@ -396,65 +412,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   }
 
   // A start's expected score against Classic's, from balance data, so x0.61 never reads as harder than x0.81.
-  const routeOf = (startEra) => Object.values(CAREER_MODES).find((m) => m.startEra === startEra) ?? null;
-  const takeoverNames = () => Object.keys(B.takeover.scoreShare).map((id) => ERA_STARTS[id]?.name ?? id).join(' or ');
-  const shareText = (kit, long = false) => kit.scoreShare >= 1 ? (long ? 'the same as Classic' : 'full score') : `${Math.round(kit.scoreShare * 100)}% of Classic${long ? '' : ' score'}`;
-
-  // Which era the company begins in, and whether to found it or take one over.
-  function eraStep(back) {
-    const garage = ['garage', 'Found a company', 'Start with your two founders in a garage.'];
-    const takeover = ['takeover', 'Take over a company', 'Inherit the people, products and history of a company already running.'];
-    const modeCards = h('div.takeover-choices', { role: 'group', 'aria-labelledby': 'start-mode-q' },
-      ...[garage, takeover].map(([id, name, text]) =>
-        h('button.start-mode', { dataset: { startMode: id }, onclick: () => { draft.startMode = id; sfx('click'); refresh(); } },
-          h('b', { text: name }), h('span.small', { text }))));
-    // A second question under its own rule, so the two choices don't read as two more eras.
-    const modePick = h('div.start-pick', null, h('b', { id: 'start-mode-q', text: 'How do you start?' }), modeCards);
-    const eraCards = h('div.era-starts', { role: 'group', 'aria-label': 'Starting era' }, ...Object.values(ERA_STARTS).map((e) =>
-      h('button.era-start', { dataset: { era: e.id }, onclick: () => { draft.startEra = e.id; sfx('click'); refresh(); } },
-        h('b', { text: e.name }), routeOf(e.id) ? h('span.pill.trait', { text: `Route: ${routeOf(e.id).name}` }) : null, h('span.small.eblurb', { text: e.blurb }),
-        h('span.small'))));
-    const refresh = () => {
-      if (!canTakeOver(draft.startEra)) draft.startMode = 'garage';
-      const takingOver = draft.startMode === 'takeover';
-      modeCards.querySelectorAll('button').forEach((b) => {
-        const selected = b.dataset.startMode === draft.startMode;
-        b.disabled = b.dataset.startMode === 'takeover' && !canTakeOver(draft.startEra);
-        if (b.dataset.startMode === 'takeover') setText(b.lastElementChild, b.disabled
-          ? `Takeover is for ${takeoverNames()}. Pick one of those.`
-          : 'Inherit the people, products and history of a company already running.');
-        b.classList.toggle('on', selected);
-        b.setAttribute('aria-pressed', String(selected));
-      });
-      eraCards.querySelectorAll('.era-start').forEach((card) => {
-        const id = card.dataset.era;
-        const selected = id === draft.startEra;
-        card.classList.toggle('on', selected);
-        card.setAttribute('aria-pressed', String(selected));
-        const cardKit = B.eraStarts[id];
-        const inherited = takingOver && canTakeOver(id);
-        card.disabled = takingOver && !canTakeOver(id);
-        setText(card.querySelector('.eblurb'), inherited
-          ? 'Inherit a company built from Classic, with its existing people, products and history.'
-          : card.disabled ? 'Choose Found a company to start in this era.' : ERA_STARTS[id].blurb);
-        setText(card.lastElementChild, inherited
-          ? `Existing company · ${shareText({ scoreShare: B.takeover.scoreShare[id] })}`
-          : `${OFFICE_STAGES[cardKit.officeStage].name} · ${cardKit.desks} desks · ${shareText(cardKit)}`);
-      });
-    };
-    view('card', h('div.tl-card.founding.fs-era', null, lockup(),
-      h('div.tl-form', null,
-        h('div.fbody', null,
-          h('b', { text: 'When does your company begin?' }),
-          h('div.small.muted', { text: 'Classic is the full modern run. Earlier starts trade score for their own kit; you can change this until you start.' }),
-          eraCards, modePick),
-        h('div.row', null,
-          h('button.btn.big', { onclick: () => { sfx('click'); back(); } }, icon('arrow.back'), ' Back'),
-          h('span.spacer'),
-          h('button.btn.go.big', { onclick: () => { sfx('click'); companyView(); } }, 'Next: company')))));
-    frameOffice();
-    refresh();
-  }
+  const shareText = (kit) => kit.scoreShare >= 1 ? 'the same as a 2019 game' : `about ${Math.round(kit.scoreShare * 100)}% of a 2019 game`;
 
   async function prepare(button, build) {
     const card = button.closest('.founding');
@@ -478,7 +436,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     const burn = costs - weeklyRevenue(s);
     const products = s.products.filter((p) => !p.killed);
     const factors = [];
-    const funding = B.funding[s.founding.funding].scoreMult;
+    const funding = B.funding[s.founding.funding ?? 'bootstrapped'].scoreMult;
     if (funding < 1) factors.push(`funding x${funding}`);
     if (s.flags.diluted) factors.push(`VC dilution x${B.dilutionScoreMult}`);
     if (s.flags.incubatorCut) factors.push(`incubator cut x${1 - s.flags.incubatorCut}`);
@@ -495,9 +453,9 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
         h('details.takeover-detail', null, h('summary', { text: `Meet the team (${s.staff.length})` }),
           h('ul', { tabindex: 0, 'aria-label': 'Team' }, ...s.staff.map((p) => h('li', { text: `${p.name}, ${p.seniority} ${p.role}` })))),
         h('details.takeover-detail', null, h('summary', { text: `See the products (${products.length})` }),
-          h('ul', { tabindex: 0, 'aria-label': 'Products' }, ...products.map((p) => h('li', { text: `${p.name}: ${p.customers} customers, ${fmtMoney(p.mrr)} MRR` })))),
-        h('p.small', { text: `The company keeps its projects, policies, debts, incidents and history. Its twentieth-anniversary checkpoint is in ${Math.max(0, B.anniversaryWeek - s.week)} weeks.` }),
-        h('p.small', { text: `Expected score ${shareText({ scoreShare: B.takeover.scoreShare[s.founding.takeoverEra] }, true)}${factors.length ? ` · ${factors.join(', ')}` : ''}.` }),
+          h('ul', { tabindex: 0, 'aria-label': 'Products' }, ...products.map((p) => h('li', { text: `${p.name}: ${p.customers} customers, ${fmtMoney(p.mrr)} a month` })))),
+        h('p.small', { text: `The company keeps its projects, policies, messy code, incidents and history. Its twentieth-anniversary checkpoint is in ${Math.max(0, B.anniversaryWeek - s.week)} weeks.` }),
+        h('p.small', { text: `Expected score ${shareText({ scoreShare: B.takeover.scoreShare[s.founding.takeoverEra] })}${factors.length ? ` · ${factors.join(', ')}` : ''}.` }),
         s.pendingDecision ? h('p.small', { text: `Waiting for you: ${s.pendingDecision.title}` }) : null,
         h('div.row.takeover-actions', null,
           h('button.btn.big', { onclick: () => { sfx('click'); companyView(); } }, 'Back'),
@@ -525,8 +483,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
 
   return {
     // Showing the title starts from its own new garage, whatever was behind it before.
-    show() { fit(); shownSave = null; root.style.display = ''; layer.classList.add('title-mode'); menuView(); frameOffice({ instant: true }); },
-    hide() { preparedTakeover = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); frameOffice(); },
+    show() { fit(); shownSave = null; root.style.display = ''; layer.classList.add('title-mode'); menuView(); offerWhatsNew(); frameOffice({ instant: true }); },
+    hide() { whatsNew?.close(); preparedTakeover = null;root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); frameOffice(); },
     get isOpen() { return root.style.display !== 'none'; },
   };
 }

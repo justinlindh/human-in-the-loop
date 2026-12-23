@@ -3,7 +3,12 @@
 //   node scripts/remote-balance.mjs balance [balance.js options] [--ref <ref>]
 //   node scripts/remote-balance.mjs pair [pair.js options]          (--a and --b take a ref or a checkout)
 //   node scripts/remote-balance.mjs exec [--ref <ref>] -- <command> ({shard} and {shards} are filled in)
-//   either: [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]
+//   node scripts/remote-balance.mjs tests --pr <n>    (the balance and era exit tests, on the PR merged into main)
+//   either: [--shards N] [--min-shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]
+//
+// With fewer shards free than asked for, balance and pair take the free ones once they are at least half
+// (--min-shards moves that): their seeds are only split differently. exec takes fewer only with
+// --min-shards, since a command may depend on the count.
 //
 // .github/workflows/balance.yml calls the same file as `ci plan`, `ci shard <i>` and `ci join`: the
 // seeds are split over a matrix, each shard plays them with the ref's own sim, and the join job reports
@@ -14,10 +19,10 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFields, compare, markdown } from './events/pair-report.js';
-import { SLOTS, now, takeTurn, throughLimit } from './remote-queue.mjs';
+import { SLOTS, clock, expectedEnd, now, playing, takeTurn, throughLimit } from './remote-queue.mjs';
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec> [options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
+const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec|tests --pr N> [options] [--shards N] [--min-shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
 const MAX_SHARDS = 20;
 const GAMES_PER_SHARD = 75;
 // What a shard runs from this checkout inside the ref's tree, so an older ref can still be sharded.
@@ -30,6 +35,41 @@ const git = (args, cwd = HARNESS) => run('git', args, { cwd, stdio: ['ignore', '
 // Only commits on one of this repository's own branches are played.
 function onABranch(sha) {
   try { return git(['branch', '-r', '--contains', sha]).split('\n').some((l) => l.trim().startsWith('origin/')); } catch { return false; }
+}
+
+// A pull request's merge commit is on no branch, so it is played when both its sides are: main's, and a
+// head that is a branch of this repository, which a fork's never is.
+function mergeOfBranches(sha) {
+  try {
+    try { git(['cat-file', '-e', `${sha}^{commit}`]); } catch { git(['fetch', '-q', 'origin', sha]); }
+    const [, ...parents] = git(['rev-list', '--parents', '-n', '1', sha]).split(' ');
+    return parents.length === 2 && parents.every(onABranch);
+  } catch { return false; }
+}
+
+// The balance and era exit tests, the long ones a review may want run: one shard for balance, the rest
+// one start each.
+const EXIT_STARTS = 7;
+const TESTS = ['sh', '-c', `if [ {shard} = 0 ]; then npm run test:balance; else ERA_EXITS_SHARD={shard}/${EXIT_STARTS} npx vitest run tests/sim/era-exits.full.test.js; fi`];
+
+// The spec that plays them on a pull request as merged into main. A runner installs and runs that code, so
+// a fork or an author outside main's scripts/ci-trusted is refused before anything is started.
+async function testsOfPr(got) {
+  const pr = Number(got.pr);
+  if (!Number.isSafeInteger(pr) || pr < 1) fail('--pr must be a pull request number');
+  let view;
+  try { view = JSON.parse(await gh(['pr', 'view', String(pr), '--json', 'isCrossRepository,author,state,headRefOid'])); } catch { fail(`cannot read pull request ${pr}`); }
+  if (view.isCrossRepository) fail(`#${pr} is from a fork; its code is not run`);
+  try { git(['fetch', '-q', 'origin', 'main']); } catch { fail('cannot fetch origin/main'); }
+  const trusted = git(['show', 'origin/main:scripts/ci-trusted']).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  if (!trusted.includes(view.author?.login)) fail(`#${pr} is by ${view.author?.login}, who is not in scripts/ci-trusted; its code is not run`);
+  if (view.state !== 'OPEN') fail(`#${pr} is ${String(view.state).toLowerCase()}`);
+  let merge;
+  try { git(['fetch', '-q', 'origin', `refs/pull/${pr}/merge`]); merge = git(['rev-parse', 'FETCH_HEAD']); } catch { fail(`#${pr} has no merged head (a conflict with main?)`); }
+  // GitHub remakes the merge some time after a push.
+  if (git(['rev-parse', `${merge}^2`]) !== view.headRefOid) fail(`GitHub has not merged #${pr}'s head ${view.headRefOid.slice(0, 8)} yet; try again shortly`);
+  console.log(`remote-balance: #${pr} at ${view.headRefOid.slice(0, 8)}, merged with main ${git(['rev-parse', `${merge}^1`]).slice(0, 8)} as ${merge.slice(0, 8)}`);
+  return { kind: 'exec', command: TESTS, b: merge, pr, shards: EXIT_STARTS + 1, options: {} };
 }
 
 function node(args, cwd, env = {}) {
@@ -57,7 +97,8 @@ const pairArgs = (o) => ['--seeds', String(o.seeds), '--bots', o.bots.join(','),
 function ci(step, index) {
   const spec = JSON.parse(process.env.SPEC);
   const sides = ['a', 'b'].filter((s) => spec[s]);
-  for (const s of sides) if (!/^[0-9a-f]{40}$/.test(spec[s]) || !onABranch(spec[s])) fail(`side ${s} (${spec[s]}) is not a commit on a branch of this repository`);
+  const playable = (sha) => onABranch(sha) || (spec.pr !== undefined && mergeOfBranches(sha));
+  for (const s of sides) if (!/^[0-9a-f]{40}$/.test(spec[s]) || !playable(spec[s])) fail(`side ${s} (${spec[s]}) is not a commit on a branch of this repository`);
   if (step === 'plan') {
     appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(Array.from({ length: spec.shards }, (_, i) => i))}\n`);
     return;
@@ -123,10 +164,15 @@ function parse(argv) {
     const cut = argv.indexOf('--');
     const command = cut < 0 ? [] : argv.slice(cut + 1);
     if (!command.length) fail(`exec wants -- and then the command\n${USAGE}`);
-    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'fetch', 'workflow-ref', 'ref', 'front', 'start-within', 'finish-within']), command };
+    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'min-shards', 'fetch', 'workflow-ref', 'ref', 'front','start-within', 'finish-within']), command };
   }
-  if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance, pair or exec\n${USAGE}`);
-  const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'fetch', 'workflow-ref'];
+  if (kind === 'tests') {
+    const got = parseOptions(kind, argv, ['pr', 'fetch', 'workflow-ref', 'start-within', 'finish-within']);
+    if (got.pr === undefined && got.fetch === undefined) fail(`tests wants --pr <number>\n${USAGE}`);
+    return got;
+  }
+  if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance, pair, exec or tests\n${USAGE}`);
+  const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'min-shards', 'fetch', 'workflow-ref'];
   return parseOptions(kind, argv, [...common, ...(kind === 'balance' ? ['start-mode', 'set', 'baseline', 'ref'] : ['a', 'b', 'fields', 'screen', 'expect', 'timeout'])]);
 }
 
@@ -158,16 +204,18 @@ function commit(value, flag) {
   return sha;
 }
 
-const shardCount = (value) => {
+const shardCount = (value, flag = '--shards') => {
   const n = Number(value);
-  if (!Number.isSafeInteger(n) || n < 1 || n > 256) fail('--shards must be 1 to 256');
+  if (!Number.isSafeInteger(n) || n < 1 || n > 256) fail(`${flag} must be 1 to 256`);
   return n;
 };
 
 async function build(got) {
+  if (got.kind === 'tests') return testsOfPr(got);
   if (got.kind === 'exec') {
-    try { git(['fetch', '-q', 'origin']); } catch { fail('cannot fetch origin'); }
-    return { kind: 'exec', command: got.command, b: commit(got.ref ?? 'HEAD', '--ref'), shards: shardCount(got.shards ?? 1), options: {} };
+    // Runs started together can collide on the fetch; the commit is still checked against origin's branches.
+    try { git(['fetch', '-q', 'origin']); } catch { console.log('remote-balance: could not fetch origin; going by what is already here'); }
+    return { kind: 'exec',command: got.command, b: commit(got.ref ?? 'HEAD', '--ref'), shards: shardCount(got.shards ?? 1), options: {} };
   }
   const { BOTS } = await import('../src/sim/bots.js');
   const seeds = Number(got.seeds ?? (got.kind === 'pair' ? 300 : 100));
@@ -228,6 +276,7 @@ const busy = async () => JSON.parse(await gh(['run', 'list', '--workflow', 'bala
 // cancelled, and with `finishBy` so is one still going. A run that has ended is collected however late.
 async function wait(id, startBy = Infinity, finishBy = Infinity) {
   let last = '';
+  let told = 0;
   let errors = 0;
   for (;;) {
     let view;
@@ -238,11 +287,16 @@ async function wait(id, startBy = Infinity, finishBy = Infinity) {
     }
     const done = view.jobs.filter((j) => j.status === 'completed').length;
     const line = `${view.status}, ${done}/${view.jobs.length} jobs done`;
-    if (line !== last) console.log(`remote-balance: ${line}`);
+    if (line !== last) console.log(`remote-balance: ${line}${last ? '' : ` (${view.url})`}`);
     last = line;
     if (view.status === 'completed') return view;
-    const playing = view.jobs.some((j) => j.name.startsWith('play') && ['in_progress', 'completed'].includes(j.status));
-    const late = now() >= finishBy ? 'finish' : now() >= startBy && !playing ? 'start playing' : null;
+    const count = view.jobs.filter((j) => j.name.startsWith('play')).length;
+    const ends = expectedEnd(view.jobs);
+    playing(id, count, ends);
+    // Said once, and again when it has moved by more than a few minutes.
+    if (ends && Math.abs(ends - told) > 5 * 60000) { console.log(`remote-balance: expects to end about ${clock(ends)}`); told = ends; }
+    const started = view.jobs.some((j) => j.name.startsWith('play') && ['in_progress', 'completed'].includes(j.status));
+    const late = now() >= finishBy ? 'finish' : now() >= startBy && !started ? 'start playing' : null;
     if (late) {
       try { await gh(['run', 'cancel', id]); } catch { /* the message below still says why nothing came back */ }
       fail(`run ${id} did not ${late} in time and was cancelled`, 1);
@@ -264,10 +318,14 @@ async function local(argv) {
   if (!id) {
     const spec = await build(got);
     // The next in line sees this run on GitHub as soon as dispatch returns, so the place is given up there.
-    const leave = await takeTurn(busy, spec.shards, { front: got.front, deadline: startBy });
+    // A release's is held until this process ends, so no other run starts while it plays.
+    const min = got['min-shards'] !== undefined ? shardCount(got['min-shards'], '--min-shards') : got.kind === 'exec' || got.kind === 'tests' ? spec.shards : Math.ceil(spec.shards / 2);
+    const leave = await takeTurn(busy, spec.shards, { front: got.front, deadline: startBy, min });
     if (!leave) fail('not started in time: the shards it wants are still taken', 1);
+    // A run over the line's size keeps its own count; only one given fewer is cut to them.
+    if (leave.shards < Math.min(spec.shards, SLOTS)) spec.shards = leave.shards;
     id = await dispatch(spec, got['workflow-ref']);
-    leave();
+    if (!got.front) leave();
     console.log(`remote-balance: run ${id}, ${spec.shards} shard(s); ${['a', 'b'].filter((s) => spec[s]).map((s) => `${s} ${spec[s].slice(0, 8)}`).join(', ')}`);
     if (got.start) { console.log(`remote-balance: bring it back with --fetch ${id}`); return; }
   }
@@ -290,7 +348,7 @@ async function local(argv) {
   try {
     await gh(['run', 'download', id, '--name', 'result', '--dir', dir]);
     process.stdout.write(readFileSync(join(dir, 'table.txt'), 'utf8'));
-    if (got.kind === 'exec') {
+    if (got.kind === 'exec' || got.kind === 'tests') {
       process.exitCode = Number(readFileSync(join(dir, 'exit.txt'), 'utf8'));
       console.error(`remote-balance: ${view.url}`);
       return;

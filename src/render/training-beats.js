@@ -21,10 +21,11 @@ export const mustSee = (e) => !!e.breakthrough || !!e.legend;
 
 // Who the cards are about when several come back in one week, the biggest news first. Every
 // breakthrough and legend has its own; the rest share the first, two of them named there and the
-// others counted. A workshop is a day in the office: nobody comes back from it.
-export function pickLeads(landed) {
-  const back = landed.filter((e) => e.program !== 'workshop').sort((a, b) => rank(b) - rank(a));
-  const n = Math.max(1, back.filter(mustSee).length), rest = back.slice(n);
+// others counted. desk: whoever finished a workshop instead, which nobody leaves the office for: they
+// all share one.
+export function pickLeads(landed, { desk = false } = {}) {
+  const back = landed.filter((e) => (e.program === 'workshop') === desk).sort((a, b) => rank(b) - rank(a));
+  const n = desk ? 1 : Math.max(1, back.filter(mustSee).length), rest = back.slice(n);
   return back.slice(0, n).map((lead, i) => (i ? { lead, others: [], more: 0 } : { lead, others: rest.slice(0, 2), more: Math.max(0, rest.length - 2) }));
 }
 
@@ -62,4 +63,4 @@ export function sceneBeats({ rows, long = true, extra = false, others = false })
 }
 
 // A medium one: everything moves at once.
-export const MEDIUM = { open: 0, stats: 0.7, extra: 1.3, means: 1.6, close: 3 };
+export const MEDIUM = { open: 0, stats: 0.7, extra: 1.3, others: 1.45, means: 1.6, close: 3 };

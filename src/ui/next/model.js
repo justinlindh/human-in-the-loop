@@ -1,9 +1,31 @@
 // What the new screen shows, worked out from game state. No DOM here.
-import { needsYou } from '../hud.js';
+import { needList } from '../needs.js';
 import { fmtMoney } from '../dom.js';
 import { strainOf } from '../v2content.js';
 
+export { idleStaff as idlePeople, upkeepShort } from '../needs.js';
+
 export const firstName = (p) => String(p?.name ?? '').split(' ')[0];
+
+// Panels that share one menu on the new screen, each menu's own panel first. A tab with an unlock shows
+// once the company has it.
+const SECTIONS = [
+  { menu: 'build', title: 'Products', tabs: [{ id: 'build', label: 'Build' }, { id: 'marketing', label: 'Marketing', unlock: 'marketing' }, { id: 'ops', label: 'Ops', unlock: 'ops' }] },
+  { menu: 'reports', title: 'Company', tabs: [{ id: 'reports', label: 'Reports' }, { id: 'policies', label: 'Policies', unlock: 'policies' }] },
+  { menu: 'models', title: 'AI', tabs: [{ id: 'models', label: 'Models' }, { id: 'automation', label: 'Automation', unlock: 'automation' }] },
+];
+// Policies has no unlock of its own: the first policy, or standups, brings it.
+const has = (unlocks, key) => (key === 'policies'
+  ? Object.keys(unlocks).some((k) => k.startsWith('policy.') || k === 'standups')
+  : unlocks[key] != null);
+export function sectionsFor(id, s) {
+  const group = SECTIONS.find((g) => g.tabs.some((t) => t.id === id));
+  if (!group) return null;
+  const tabs = group.tabs.filter((t) => !t.unlock || t.id === id || !s.unlocks || has(s.unlocks, t.unlock));
+  return { title: group.title, tabs };
+}
+// The menu a panel is reached through: its own name when it is a menu itself.
+export const menuFor = (id) => SECTIONS.find((g) => g.tabs.some((t) => t.id === id))?.menu ?? id;
 
 // Team stamina, 0 to 100: what is left of each person's strain, over everyone who is in.
 export function teamStamina(s) {
@@ -12,53 +34,29 @@ export function teamStamina(s) {
   return Math.round(here.reduce((a, p) => a + (100 - strainOf(p)), 0) / here.length);
 }
 
-export const idlePeople = (s) => s.staff.filter((p) => p.assignment?.type === 'idle' && p.mood !== 'away');
-
-const VERB = { money: 'See money', refresh: 'Assign', team: 'Give work', warn: 'Look', path: 'Choose', migrate: 'Plan', 'tray.project': 'Choose', 'tray.outage': 'Send help', 'battery.low': 'Look', chat: 'Answer' };
-
-// How long "Leave it" keeps a row, or a person, off the list.
-export const LEAVE_WEEKS = 8;
-
-// Questions in Yak that still wait for a reply.
+// Questions in the company chat that still wait for a reply.
 export const openPrompts = (s) => (s.chatPrompts ?? []).filter((p) => !p.resolved);
 
 // Whether the awards bot also announces this award in the chat. Chat arrives apart from other events and
 // later, so this goes by the award itself: the worst-outage trophy is the one with no line.
 export const chatCarriesAward = (e) => !e.text.startsWith('Worst Outage:');
 
-// How many more people upkeep needs: the shortfall in units of what one person on it covers now. With nobody
-// on it, needsYou's own row says so.
-export function upkeepShort(s) {
-  const short = s.ops?.maintenanceShortfall ?? 0;
-  const on = s.staff.filter((p) => p.assignment?.type === 'maintenance' && p.mood !== 'away').length;
-  if (!(short > 0.05) || !on) return 0;
-  return Math.max(1, Math.ceil((on * short) / Math.max(0.05, 1 - short)));
+// The rows of "things need you", most urgent first. `left(key)` says whether the player left that problem.
+export function needRows(s, extra = [], left = () => false) {
+  return needList(s, { extra, left, full: true }).map((n) => ({
+    key: n.key, tone: n.urgent ? 'danger' : 'ask', icon: n.icon, title: n.text, note: n.note ?? '',
+    verb: n.verb ?? 'Look', go: n.go, quick: n.quick, person: n.person ?? null, leave: n.leave ?? [n.key], level: n.level ?? 0,
+  }));
 }
 
-// The rows of "things need you", most urgent first. `left` maps what the player left to the week it comes
-// back: a row's key, or `idle:<staffId>` for a person.
-export function needRows(s, extra = [], left = new Map()) {
-  const gone = (key) => left.get(key) > s.week;
-  const out = [];
-  if (s.outage) {
-    const p = s.products.find((x) => x.id === s.outage.productId);
-    out.push({ key: 'outage', tone: 'danger', title: `${p?.name ?? 'A product'} is down`, note: s.outage.unrecoverable ? 'Nobody can fix it' : 'Customers are waiting', verb: 'Send help', go: ['ops'] });
-  }
-  const more = upkeepShort(s);
-  const upkeep = more ? [{ key: `upkeep:${more}`, icon: 'refresh', text: `Upkeep needs ${more} more`, go: ['staff'] }] : [];
-  const prompts = openPrompts(s).map((p) => ({ key: `prompt:${p.id}`, icon: 'chat', text: 'Yak is waiting for your reply', go: ['yak', p.id] }));
-  for (const n of [...prompts, ...extra, ...needsYou(s), ...upkeep]) {
-    if (s.outage && n.key === 'outage') continue;
-    const idle = n.key === 'idle' ? idlePeople(s).filter((p) => !gone(`idle:${p.id}`)) : null;
-    if (idle && !idle.length) continue;
-    const one = idle?.length === 1 ? idle[0] : null;
-    out.push({
-      key: n.key, tone: n.urgent ? 'danger' : 'ask', verb: VERB[n.icon] ?? 'Look', go: n.go, quick: n.quick,
-      title: one ? `${one.name} is idle` : idle ? `${idle.length} people are idle` : n.text, note: '', person: one,
-      leave: idle ? idle.map((p) => `idle:${p.id}`) : [n.key],
-    });
-  }
-  return out.filter((r) => r.tone === 'danger' || !gone(r.key));
+// What a row's number is counted on: a menu on the bar, the money, the chat, or nothing. A number only sits
+// where pressing it leads to the thing.
+export function numberOn(row) {
+  const to = row.go?.[0];
+  if (to === 'money') return 'cash';
+  if (to === 'yak') return 'chat';
+  const menu = menuFor(to === 'pick' ? 'staff' : to);
+  return ['build', 'staff', 'office', 'reports', 'models'].includes(menu) ? menu : null;
 }
 
 // Dates ahead on the calendar line, soonest first.

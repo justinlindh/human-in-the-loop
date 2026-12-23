@@ -1,19 +1,25 @@
 // The new interface (?ui=next): the ordinary week and a question. It mounts in its own element beside
 // today's interface, hides the parts it replaces, and opens today's panels for everything else.
 import './next.css';
+import './band.css';
 import './drawer.css';
-import { h, setText, fmtMoney, calendarDate, toggleClass } from '../dom.js';
+import './builds.css';
+import { createBuilds, crewOf } from './builds.js';
+import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, LEAVE_WEEKS } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor } from './model.js';
+import { goNeed } from '../needs.js';
+import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
+import { createChatChrome } from './chatChrome.js';
+import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
 import { createMeter } from './beads.js';
 import { icon } from '../icons.js';
-import { MENU } from '../menu.js';
 import { BOT_ICON } from '../chat.js';
 import { mailOn, unreadCount } from '../mail.js';
 
@@ -29,24 +35,12 @@ const MENUS = [
   { id: 'reports', name: 'Company', pic: 'menu-company' },
   { id: 'models', name: 'AI', pic: 'menu-ai' },
 ];
-// Which menu a row of "things need you" is counted on.
-const menuOf = (row) => ({ ops: 'build', build: 'build', staff: 'staff', office: 'office', models: 'models' }[row.go?.[0]] ?? 'reports');
-
-// The menus reached through the last button at the top right.
-const MORE = ['marketing', 'policies', 'ops', 'automation'];
 // Rows of the needs list before "and N more".
-const SHOWN = 4;
+const SHOWN = 3;
 // At most this many marks in the office carry words.
 const WORDS = 3;
 // How long an office party is left to itself.
 const PARTY_MS = 12000;
-
-// Which of the extra menus this company has unlocked.
-function unlockedMenus(s) {
-  const u = s.unlocks;
-  if (!u) return new Set(MORE);
-  return new Set(MORE.filter((id) => (id === 'policies' ? Object.keys(u).some((k) => k.startsWith('policy.') || k === 'standups') : u[id] != null)));
-}
 
 export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose }) {
   const root = h('div.nx');
@@ -57,20 +51,23 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const name = h('b.nx-name');
   const date = h('span.nx-date');
   const cash = h('span.nx-counter');
-  const delta = h('span.nx-delta', { hidden: true });
+  const delta = h('b.nx-delta', { hidden: true });
   const week = h('b.nx-fig');
   const income = h('b.nx-fig');
   const team = h('b.nx-fig');
   const brand = createMeter('brand', 'Brand');
   const know = createMeter('know', 'Know-how');
-  const debt = createMeter('debt', 'Tech debt');
+  const debt = createMeter('debt', 'Messy code');
   const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
   const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
   const calendar = h('div.nx-calendar');
+  // A tried choice's cash takes the place of the week's label, where it covers nothing.
+  const weekStat = fig('Each week', week);
+  weekStat.prepend(delta);
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
-    h('div.nx-money', null, cash, delta),
-    fig('Each week', week), fig('Income', income), fig('Team', team),
+    h('div.nx-money', null, cash),
+    weekStat, fig('Income', income), fig('Team', team),
     brand.el, know.el, debt.el,
     calendar);
 
@@ -87,41 +84,38 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => open('mail') }, icon('mail', { size: 22 }), mailCount);
   const time = h('div.nx-time', null,
     h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, mail,
-      h('button.nx-btn', { type: 'button', 'aria-label': 'Menu and settings', text: '☰', onclick: () => { more.hidden = !more.hidden; } })),
+      h('button.nx-btn', { type: 'button', 'aria-label': 'Settings', text: '☰', onclick: () => ui.openSettings() })),
     stopped);
 
   // ---- things that need you
-  // What the player left, and the week each comes back.
-  const later = new Map();
+  // What the player left, kept with the company.
+  const left = ui.leftNeeds;
   let allRows = false;
   let unfolded = false;
-  // Menus with no button of their own on the bar, and the settings.
-  const more = h('div.nx-frame.nx-moremenu', { hidden: true });
-  const pick = (run) => () => { more.hidden = true; run(); };
-  const extras = MENU.filter((m) => MORE.includes(m.id)).map((m) => [m.id, h('button.nx-btn', { type: 'button', text: m.label, onclick: pick(() => open(m.id)) })]);
-  more.append(...extras.map(([, b]) => b), h('button.nx-btn', { type: 'button', text: 'Settings', onclick: pick(() => ui.openSettings()) }));
-  time.append(more);
   const needs = h('div.nx-frame.nx-needs', { 'data-occludes': '' });
   let needsSig = '';
 
   // ---- menus
-  const badges = {};
   const items = {};
-  const menu = h('nav.nx-frame.nx-menu', { 'data-occludes': '' }, ...MENUS.map((m) => {
-    badges[m.id] = h('span.nx-badge', { hidden: true });
-    return (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => open(m.id) }, img(m.pic, 64), h('span', { text: m.name }), badges[m.id]));
-  }));
+  const menu = h('nav.nx-frame.nx-menu', { 'data-occludes': '' }, ...MENUS.map((m) =>
+    (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => open(m.id) }, img(m.pic, 64), h('span', { text: m.name })))));
 
   // ---- chat
   const lines = [];
   const chatList = h('div.nx-lines');
-  const yak = h('div.nx-yak.nx-quiet', { 'data-occludes': '' }, img('yak', 92, 'nx-mascot'),
-    h('div.nx-yakhead', null, h('b', { text: 'Yak' }), h('button.nx-btn', { type: 'button', text: 'Reply', onclick: () => showChat() })),
-    chatList);
+  const yak = h('div.nx-yak.nx-quiet', { 'data-occludes': '' });
+  const chrome = createChatChrome({ yak, mascot: () => img('yak', 92, 'nx-mascot'), onReply: () => showChat() });
+  yak.append(chrome.head, chatList);
 
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.nx-redline', { hidden: true });
   root.append(top, time, needs, menu, yak, redline);
+  const numbers = createNumbers({
+    targets: { ...items, cash: top.querySelector('.nx-money'), chat: yak },
+    panel: () => layer.querySelector(':scope > .panel-wrap > .panel'),
+    current: () => ui.currentMenu?.() ?? null,
+    go: (target) => go(target),
+  });
 
   // ---- the drawer
   // A box stands over a panel in the same place, so it closes first.
@@ -137,6 +131,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let officeSig = '';
   const question = createQuestion({ root, choose, onPreview: (v) => { previewView = v; officeSig = ''; } });
 
+  // What is being built. Pointing at one, or focusing it, rings the people on it in the office.
+  let watched = null;
+  const builds = createBuilds({ open: (projectId) => open('build', { projectId }), watch: (id) => { if (id !== watched) { watched = id; officeSig = ''; } } });
+  root.append(builds.el);
+  let lastS = null;
+
   // A Yak question is answered in today's chat, which opens for it and closes once nothing waits.
   // Today's chat takes the small chat's corner while it is open; folding it away brings the small one back.
   let chatFor = false;
@@ -151,7 +151,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const chatClosed = () => (phoneLayout() ? !chatPanel.maximized : chatPanel.el.classList.contains('collapsed'));
   function showPrompt(id) { showChat(); chatFor = true; chatPanel.revealPrompt(id); }
 
-  function go(target) { if (target?.[0] === 'yak') showPrompt(target[1]); else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); } else if (target) open(target[0], target[1]); }
+  // Anything that opens over the screen closes a box standing there first.
+  const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; } };
+  function go(target) {
+    if (target?.[0] === 'yak') showPrompt(target[1]);
+    else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); }
+    else goNeed(opener, target);
+  }
 
   function needRow(s, r) {
     const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
@@ -160,11 +166,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         h('div.nx-acts', null,
           h('button.nx-btn.nx-turn', { type: 'button', text: r.verb, onclick: () => go(r.go) }),
           r.quick ? h('button.nx-btn', { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null,
-          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { for (const k of r.leave) later.set(k, s.week + LEAVE_WEEKS); needsSig = ''; } }) : null)));
+          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); needsSig = ''; slowAt = -Infinity; } }) : null)));
   }
 
   function renderNeeds(s, rows, folded) {
-    needs.hidden = !rows.length;
+    setHidden(needs, !rows.length);
     toggleClass(needs, 'nx-folded', folded);
     if (!rows.length) return needs.replaceChildren();
     const head = h('button.nx-needhead', { type: 'button', onclick: () => { unfolded = !unfolded; needsSig = ''; } },
@@ -189,8 +195,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const own = (id) => (cost ? shortAmount({ ...cost, amount: previewView.each.get(id) ?? cost.amount }) : '');
       return office.set(previewView ? previewView.who.filter(inside).map((id, i) => ({ id, ring: true, text: i < WORDS ? own(id) : '' })) : []);
     }
+    const job = watched && lastS?.projects.find((j) => j.id === watched);
+    if (job) return office.set(crewOf(s, job).filter((p) => !p.remote).map((p) => ({ id: p.id, ring: true, text: '' })));
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
-    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !(later.get(`idle:${p.id}`) > s.week)).slice(0, 1);
+    const isLeft = left.for(s);
+    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
     office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) })));
   }
 
@@ -219,8 +228,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision ? 0 : speed));
       toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
     });
-    stopped.hidden = !s.pendingDecision;
+    setHidden(stopped, !s.pendingDecision);
+    lastS = s;
+    builds.update(s, size);
+    toggleClass(root, 'nx-building', !builds.el.hidden);
 
+    chrome.update(s);
     seedChat(s);
     frameOffice(s, now);
     if (now - measured > 250) {
@@ -236,25 +249,28 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // A phone's outage card hangs below the head of the needs list, or else below the keys. Sideways it
       // stands beside the keys, so with no list it starts under the bar.
       const head = needs.hidden ? null : needs.firstElementChild;
-      const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight;
+      // What is being built stands under the speed keys.
+      const under2 = `${Math.round(time.offsetTop + time.offsetHeight + 6)}px`;
+      if (builds.el.style.top !== under2) builds.el.style.top = under2;
+      const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight + (builds.el.hidden ? 0 : builds.el.offsetHeight + 6);
       const clear = head ? needs.offsetTop + head.offsetHeight + 8 : bare;
       if (size === 'phone' && clear !== phoneClear) { phoneClear = clear; layer.style.setProperty('--nx-clear', `${clear}px`); }
     }
-    if (!more.hidden) {
-      // Locked menus are left out, as on today's bar.
-      const open = unlockedMenus(s);
-      for (const [id, b] of extras) b.hidden = !open.has(id);
-    }
+    // A menu holding a panel the player hasn't opened yet carries a dot.
+    const fresh = [...(ui.newMenus ?? [])].map(menuFor);
+    for (const m of MENUS) toggleClass(items[m.id], 'nx-new', fresh.includes(m.id));
     if (layer.classList.contains('nx-chat') && (chatClosed() || (chatFor && !openPrompts(s).length))) {
       chatFor = false;
       layer.classList.remove('nx-chat');
     }
-    mail.hidden = !mailOn(s);
-    if (!mail.hidden) { const unread = unreadCount(s); mailCount.hidden = !unread; setText(mailCount, unread); }
+    setHidden(mail, !mailOn(s));
+    if (!mail.hidden) { const unread = unreadCount(s); setHidden(mailCount, !unread); setText(mailCount, unread); }
     question.update(s, s.pendingDecision ?? null);
     toggleClass(layer, 'nx-asking', question.open);
+    toggleClass(layer, 'nx-banded', question.big);
     const preview = previewView?.cells.cash;
-    delta.hidden = !preview;
+    setHidden(delta, !preview);
+    toggleClass(weekStat, 'nx-trying', !!preview);
     if (preview) setText(delta, shortAmount(preview));
     for (const [m, part, key] of meters) {
       const moved = previewView?.moved[part];
@@ -278,26 +294,19 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         calendar.replaceChildren(h('span.nx-now', { text: 'Now' }), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` })));
       }
 
-      const rows = needRows(s, ui.extraNeeds?.(s) ?? [], later);
+      const rows = needRows(s, ui.extraNeeds?.(s) ?? [], left.for(s));
       const danger = rows.find((r) => r.tone === 'danger');
-      redline.hidden = !danger;
+      setHidden(redline, !danger);
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
-      const nsig = `${folded}|${rows.map((r) => r.key + r.title).join(',')}`;
+      const nsig = `${folded}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
       if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded); officeSig = ''; }
 
-      // The counts on the menu add up to the list, and a count with danger in it is red.
-      for (const m of MENUS) {
-        const mine = rows.filter((r) => menuOf(r) === m.id);
-        const b = badges[m.id];
-        b.hidden = !mine.length;
-        setText(b, mine.length);
-        toggleClass(b, 'nx-danger', mine.some((r) => r.tone === 'danger'));
-        const absent = m.id === 'models' && !!s.unlocks && s.unlocks.models == null;
-        if (items[m.id].hidden !== absent) items[m.id].hidden = absent;
-      }
+      numbers.update(rows);
+      const absent = !!s.unlocks && s.unlocks.models == null;
+      setHidden(items.models, absent);
     }
-    const osig = [running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), [...later].join(), s.week].join('|');
+    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
@@ -307,7 +316,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
   function say(e, s) {
     const who = s.staff.find((p) => p.id === e.fromId || p.name === e.from);
-    const face = who ? portraitImg(who, 34) : h('div.nx-face', null, icon(e.from?.startsWith('@') ? BOT_ICON[e.from] ?? 'bot.generic' : 'bot.news', { size: 24 }));
+    const face = who ? portraitImg(who, 34) : h('div.nx-face', null, icon(e.from?.startsWith('@') ? (chatApp(s).id === 'yak' ? BOT_ICON[e.from] ?? 'bot.generic' : 'brand.desknet') : 'bot.news', { size: 24 }));
     lines.push(h('div.nx-line', null, face,
       h('div', null, h('b', { text: who ? firstName(who) : String(e.from ?? 'News') }), h('span', { text: e.text }))));
     if (lines.length > 3) lines.shift();
@@ -321,7 +330,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     if (s === chatState) return;
     chatState = s;
     lines.length = 0;
-    later.clear();
     chatList.replaceChildren();
     yak.classList.add('nx-quiet');
     for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);
@@ -358,8 +366,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   return {
     update,
     closeDrawer,
-    // Escape closes what is open on top.
-    closeTop() { if (more.hidden) return false; more.hidden = true; return true; },
     // A question the game has just put forward. Today's chat opens itself for it while it is still open, so
     // this only lets the chat be seen.
     presented() {
@@ -379,5 +385,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
     // Today's decision card stays for the ones with their own furniture (an interview feed).
     handles: (d) => d.eventId !== 'ai_interview_watch',
+    onKey: (e) => question.onKey(e),
   };
 }

@@ -3,6 +3,7 @@ import { officeShape } from '../data/office.js';
 import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
+import { solidHits } from './solid-hits.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -146,7 +147,7 @@ export async function runClipChecks(R, S, { frames = 24, dt = 0.07 } = {}) {
         }
       }
     }
-    const anim = R.perks.peek(s.id)?.temp?.anim ?? (s.stamina < 25 ? 'tired' : { ok: 'typing', coasting: 'slumped', burnout: 'burnout' }[s.mood]);
+    const anim = R.perks.peek(s.id)?.temp?.anim ?? (s.strain > 60 ? 'tired' : { ok: 'typing', coasting: 'slumped', burnout: 'burnout' }[s.mood]);
     const insidePct = total ? (100 * inside) / total : 0;
     // Resting hands sit on the surface: never more than 1 cm into it, and burnout arms lie on the desk.
     const pass = lowGap > -0.012 && insidePct < 1;
@@ -496,7 +497,7 @@ function runBoardChecks(R, S, step) {
   const NEAR_M = 0.45, INSIDE_M = 0.36, LONG = 15;   // centres nearer than this; two bodies into each other; half a second of frames
   const at = (id) => charOf(R.scene, id)?.position;
   const donor = S.staff[0];
-  S.staff = Array.from({ length: 12 }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `board_${i}`, mood: 'ok', stamina: 80, remote: false, deskId: `board_d${i}`, assignment: { type: i < 8 ? 'hardProblem' : 'project', targetId: null } }));
+  S.staff = Array.from({ length: 12 }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `board_${i}`, mood: 'ok', strain: 0, remote: false, deskId: `board_d${i}`, assignment: { type: i < 8 ? 'hardProblem' : 'project', targetId: null } }));
   const desks = S.staff.map((p, i) => ({ id: p.deskId, itemId: 'desk', level: 1, ...(i > 7 ? { x: 4 + (i - 8), y: 3 } : { x: 1 + i, y: 8 }), rot: 0 }));
   S.office.placed = [{ id: 'board_w', itemId: 'whiteboard', level: 1, x: 5, y: 1, rot: 0 }, ...desks];
   step(900);
@@ -563,7 +564,7 @@ function runDozeChecks(R, S, step) {
     return Math.max(insideCount(pts, targets) / Math.max(1, pts.length), exact ? exact(a.root, targets, isHead) : 0);
   };
   for (const level of [2, 3]) for (const quiet of [false, true]) {
-    S.staff = Array.from({ length: level }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `doze_${level}${quiet ? 'q' : 't'}_${i}`, mood: 'ok', stamina: quiet ? 80 : 10, remote: false, deskId: null, assignment: { type: 'security', targetId: null } }));
+    S.staff = Array.from({ length: level }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `doze_${level}${quiet ? 'q' : 't'}_${i}`, mood: 'ok', strain: quiet ? 0 : 90, remote: false, deskId: null, assignment: { type: 'security', targetId: null } }));
     S.office.placed = [{ id: `doze_noc_${level}`, itemId: 'noc', level, x: 5, y: 4, rot: 0 }];
     S.incidentLog = quiet ? [] : [{ week: S.week - 1 }];
     step(900);
@@ -1771,7 +1772,7 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
             way.subVectors(pos, was);
             cast.set(was, way.clone().normalize());
             cast.far = way.length() + 0.05;
-            const hit = way.length() > 1e-4 && cast.intersectObjects(targets, true).find((h) => h.object.isMesh && drawn(h.object));
+            const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
             if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
           }
           for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
@@ -1892,8 +1893,47 @@ export async function runPairCheck(R, S, label, { dt = 1 / 30 } = {}) {
   S.office.placed = S.office.placed.filter((p) => p.id !== 'new_table');
   step(60);
   R.perks.hold = true;
+  // Whole games at each table, standing each way, with somebody talking to the players all through: both
+  // keep facing the table, and the ball is there.
+  const talker = S.staff.find((p) => p.mood !== 'away' && !p.remote && !ids.includes(p.id));
+  const facing = [];
+  for (const itemId of ['foosball', 'pingpong']) for (const rot of [0, 1, 2, 3]) {
+    const g = footprint(itemId, rot), pose = itemId === 'foosball' ? 'play' : 'paddle', free = [];
+    for (let y = 1; y < L.grid.h - g.h; y++) for (let x = 1; x < L.grid.w - g.w; x++) {
+      let ok = true;
+      for (let i = -1; i <= g.w && ok; i++) for (let j = -1; j <= g.h && ok; j++) if (used.has(`${x + i},${y + j}`)) ok = false;
+      if (ok) free.push({ x, y });
+    }
+    const row = { itemId, rot, frames: 0, worst: 0, noBall: 0 };
+    facing.push(row);
+    // Not every free tile has a way in for two, so a table nobody reaches is tried a few tiles on.
+    for (let k = 0; k < free.length && k < 20 && !row.frames; k += 5) {
+      S.office.placed.push({ id: 'turned_table', itemId, level: 1, ...free[k], rot });
+      step(30);
+      const sent = R.perks.send(ids, 'turned_table', { dur: 8 }), e = R.office.placed.get('turned_table');
+      for (let i = 0; i < 40 * 30 && sent; i++) {
+        if (talker && i % 60 === 0) R.handleEvents([{ type: 'say', id: `pair-say-${itemId}-${rot}-${k}-${i}`, week: S.week, staffId: talker.id, toId: ids[(i / 60) % 2], text: 'Is anyone looking at the build?' }], S);
+        step(1);
+        if (!ids.every((id) => R.perks.peek(id).temp?.anim === pose)) { if (row.frames || !R.perks.sessions) break; continue; }
+        // The first half second is the turn from the walk to the table.
+        if (++row.frames <= 15) continue;
+        for (const id of ids) {
+          const root = charOf(R.scene, id), want = Math.atan2(e.target.x - root.position.x, e.target.z - root.position.z);
+          row.worst = Math.max(row.worst, Math.abs(Math.atan2(Math.sin(root.rotation.y - want), Math.cos(root.rotation.y - want))));
+        }
+        let ball = false;
+        R.scene.traverse((o) => { ball ||= o.isMesh && o.geometry.type === 'SphereGeometry' && o.material.name === (itemId === 'foosball' ? 'pal_marker_orange' : 'pal_paper'); });
+        if (!ball) row.noBall++;
+      }
+      S.office.placed = S.office.placed.filter((p) => p.id !== 'turned_table');
+      step(60);
+    }
+    row.worst = +row.worst.toFixed(2);
+    if (!row.frames) row.why = free.length ? 'no game' : 'no room';
+  }
+  const faced = facing.every((g) => !g.why && g.frames > 60 && g.worst < 0.35 && !g.noBall);
   const game = travel > 1 && off === 0 && turn > 0.3 && newToy !== null;
-  return { name: `pairs:${label}`, pass: readyAt !== null && playedAt !== null && game && blockedSide, staff: S.staff.length, readyAt, playedAt, table: spot, ballTravel: +travel.toFixed(2), offPitch: off, rodTurn: +turn.toFixed(2), newToyAt: newToy, blockedSide };
+  return { name: `pairs:${label}`, pass: readyAt !== null && playedAt !== null && game && blockedSide && faced, staff: S.staff.length, talkedTo: !!talker, facing: facing.map((g) => `${g.itemId} ${g.rot}: ${g.why ?? `off by at most ${g.worst} in ${g.frames} frames${g.noBall ? `, no ball in ${g.noBall}` : ''}`}`), readyAt, playedAt, table: spot, ballTravel: +travel.toFixed(2), offPitch: off, rodTurn: +turn.toFixed(2), newToyAt: newToy, blockedSide };
 }
 
 // The sky backdrop redraws at most a few times a second; a change inside that window must still be
@@ -2026,6 +2066,87 @@ export function setupTraining(R, S, { full = false, maxFrames = 1200 } = {}) {
   return p.id;
 }
 
+// Someone settled at a desk starts a workshop there, and finishes it.
+export function startWorkshop(R, S, id) {
+  S.staff.find((x) => x.id === id).training = { program: 'workshop', startWeek: S.week, landsWeek: S.week + 1, focus: null };
+}
+export function landWorkshop(R, S, id) {
+  S.week += 1;
+  S.staff.find((x) => x.id === id).training = null;
+  R.handleEvents([{ type: 'trainingLanded', staffId: id, ...TRAINED, program: 'workshop' }], S);
+}
+// The same for the staging probe, as far as the end of the week. Returns their id.
+export function setupWorkshop(R, S) {
+  const p = S.staff.find((x) => !x.founder && R.isSeated(x.id));
+  if (!p) return null;
+  startWorkshop(R, S, p.id);
+  window.__advance(150);
+  landWorkshop(R, S, p.id);
+  return p.id;
+}
+
+// A workshop at four people's desks, with the view turned between them. The book stays out of the
+// reader's head and out of the desk, and the pile stands on the desk rather than in what is on it. Then
+// the cheer: on open floor, clear of furniture and colleagues, in the camera's view.
+async function runWorkshopChecks(R, S, frame) {
+  const results = [], pc = (v) => +(100 * v).toFixed(2), isHead = (o) => o.userData.part === 'head';
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: false, swoops: false } }));
+  for (const [n, p] of S.staff.filter((x) => !x.founder && R.isSeated(x.id)).slice(0, 4).entries()) {
+    const all = furnitureOf(R), out = { read: 0, bookHead: 0, bookIn: 0, pileIn: 0, cheered: 0, worst: 0, seen: 1, hiddenBy: null };
+    startWorkshop(R, S, p.id);
+    let cast = null;
+    for (let i = 0; i < 240; i++) {
+      frame();
+      const root = charOf(R.scene, p.id), book = root.getObjectByName('book'), pile = root.getObjectByName('bookstack');
+      if (i % 10 || !book || !pile) continue;
+      out.read++;
+      root.updateMatrixWorld(true);
+      const pts = vertices(book, 2), stack = vertices(pile, 2), foot = Math.min(...stack.map((v) => v.y));
+      out.bookHead = Math.max(out.bookHead, insideCount(pts, meshes(root).filter(isHead)) / pts.length);
+      out.bookIn = Math.max(out.bookIn, insideCount(pts, all) / pts.length);
+      // The lowest book rests on the desk's surface, so only what is above it counts.
+      const above = stack.filter((v) => v.y > foot + 0.03);
+      out.pileIn = Math.max(out.pileIn, insideCount(above, all) / above.length);
+    }
+    landWorkshop(R, S, p.id);
+    let played = false;
+    for (let i = 0; i < 1200 && !(played && !R.training.debug); i++) {
+      frame();
+      const run = R.training.debug, st = R.moments.staging(p.id);
+      played ||= !!run;
+      if (run?.phase !== 'scene') continue;
+      (cast ??= crowdMeasure(R, S, { ids: [p.id] })).sample(1 / 30);
+      // From when they have come to a stop: the last step of the way there may still brush a desk's leg.
+      if (i % 3 || st?.beat !== 'small' || run.t < 0.2) continue;
+      out.cheered++;
+      // With no open floor near they cheer in the chair, where their legs belong under the desk.
+      const me = charOf(R.scene, p.id), sat = R.isSeated(p.id), trunk = sat ? vertices(me, 8, (o) => isUpper(o) && !isArm(o)) : null;
+      const v = sat ? insideCount(trunk, all) / trunk.length : bodyInside(me, all, false), sight = R.probeViews(p.id, [0])?.[0];
+      if (sat) out.sat = true;
+      if (v > out.worst) {
+        out.worst = v;
+        out.who = `in ${[...R.office.placed.values()].filter((e) => bodyInside(charOf(R.scene, p.id), meshes(e.obj), false) > 0).map((e) => `${e.itemId}:${e.id}`).join(', ')} at ${actorAt(R, p.id).pos}, ${R.training.debug.t} s`;
+        const hit = [];
+        me.traverse((o) => { if (o.isMesh && !isArm(o) && exact?.(me, all, (x) => x === o && shown(x, me)) > 0) hit.push(o.userData.part ?? o.name ?? o.parent?.name); });
+        out.who += ` (${hit.join(', ')})`;
+      }
+      if (sight && sight.visible < out.seen) { out.seen = sight.visible; out.hiddenBy = sight.occluder; }
+    }
+    const apart = cast?.result();
+    results.push({
+      name: `moment:training:workshop-${n}`,
+      pass: out.read > 10 && out.bookHead === 0 && out.bookIn < 0.01 && out.pileIn < 0.01 && out.cheered > 10 && out.worst < 0.01 && apart?.pairS === 0 && out.seen >= 0.8,
+      read: out.read, bookInHeadPct: pc(out.bookHead), bookInFurniturePct: pc(out.bookIn), pileInFurniturePct: pc(out.pileIn),
+      cheered: out.cheered, sat: !!out.sat, insidePct: pc(out.worst), who: out.who ?? null, overlapS: apart?.pairS ?? null, nearest: apart?.nearest ?? null, seen: out.seen, hiddenBy: out.hiddenBy,
+    });
+    for (let k = 0; k < 120; k++) frame();
+    R.rotateView(1);
+    for (let k = 0; k < 60; k++) frame();
+  }
+  if (results.length < 4) results.push({ name: 'moment:training:workshop-cast', pass: false, reason: `only ${results.length} people at desks` });
+  return results;
+}
+
 // Training as a moment, from four people's desks, with the view turned between them: the wave, the way
 // in, and the scene with the camera in close or the small one, in turn. Nobody in it, nor the bag set
 // down beside them, stands in furniture; the three of them stay clear of each other and of the bag;
@@ -2072,7 +2193,8 @@ export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
       if (bag) {
         const pts = vertices(bag, 2);
         out.bagIn = Math.max(out.bagIn, insideCount(pts, all) / pts.length);
-        for (const id of ids) out.bagOn = Math.max(out.bagOn, bodyInside(charOf(R.scene, id), meshes(bag)));
+        // Their own hand reaches for its strap.
+        for (const id of ids) out.bagOn = Math.max(out.bagOn, bodyInside(charOf(R.scene, id), meshes(bag), id !== p.id));
       }
       if (run?.size === 'full' && run.phase === 'scene' && run.t > 1.2 && run.t < run.beats.close) for (const id of ids) {
         const film = R.probe(id).film;
@@ -2103,7 +2225,7 @@ export async function runTrainingChecks(R, S, { dt = 1 / 30 } = {}) {
     for (let k = 0; k < 60; k++) frame();
   }
   if (goers.length < 4) results.push({ name: 'moment:training:cast', pass: false, reason: `only ${goers.length} people at desks` });
-  return results;
+  return [...results, ...await runWorkshopChecks(R, S, frame)];
 }
 
 // The game moment: someone (not a founder) settled at a desk with a mouse plays the factory game
