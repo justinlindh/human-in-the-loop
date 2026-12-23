@@ -38,8 +38,12 @@ case "\$1" in
     if [ -f "$tmp/zoom" ]; then
       text="\$(cat "$tmp/inbox-text" 2>/dev/null)"
       # wrap: a narrow pane shows the text on two rows.
-      if [ -f "$tmp/wrap" ] && [ -n "\$text" ]; then printf '%s\n' '────' "❯ \${text:0:4}" "  \${text:4}" '────'
+      # blind: the input line can't be read once something is in it.
+      if [ -f "$tmp/blind" ] && [ -n "\$text" ]; then echo redrawing
+      elif [ -f "$tmp/wrap" ] && [ -n "\$text" ]; then printf '%s\n' '────' "❯ \${text:0:4}" "  \${text:4}" '────'
       else printf '%s\n' '────' "❯ \$text" '────'; fi
+      # late: the owner types just after the line has been looked at.
+      [ -f "$tmp/late" ] && [ -n "\$text" ] && { rm -f "$tmp/late"; printf ' hi' >>"$tmp/inbox-text"; }
     else { [ -f "$tmp/busy" ] && echo "esc to interrupt"; echo "status @\${PANE_NAME:-lane}"; true; }; fi ;;
   display) [ -f "$tmp/zoom" ] && echo 1 || echo 0 ;;
   resize-pane) if [ -f "$tmp/zoom" ]; then rm -f "$tmp/zoom"; else : >"$tmp/zoom"; fi ;;
@@ -48,8 +52,10 @@ case "\$1" in
     case "\$4" in
       -l) printf '%s' "\$5" >>"$tmp/inbox-text"
         # interrupt: a message reaches the lead while the text is being typed.
-        [ -f "$tmp/interrupt" ] && echo '[{"from":"x","read":false}]' >"$tmp/leadteams/session-l/inboxes/team-lead.json" ;;
-      BSpace) t="\$(cat "$tmp/inbox-text")"; printf '%s' "\${t%?}" >"$tmp/inbox-text" ;;
+        [ -f "$tmp/interrupt" ] && echo '[{"from":"x","read":false}]' >"$tmp/leadteams/session-l/inboxes/team-lead.json"
+        # owner: the owner starts typing right after it.
+        [ -f "$tmp/owner" ] && printf hi >>"$tmp/inbox-text"; true ;;
+      -N) t="\$(cat "$tmp/inbox-text")"; printf '%s' "\${t:0:\${#t}-\$5}" >"$tmp/inbox-text" ;;
       C-u) : >"$tmp/inbox-text" ;;
       Enter) [ "\$(cat "$tmp/inbox-text" 2>/dev/null)" = /compact ] && { [ -f "$tmp/noconfirm" ] || echo '{"type":"system","subtype":"compact_boundary"}' >>"$tmp/t1.jsonl"; }; : >"$tmp/inbox-text" ;;
     esac; true ;;
@@ -190,6 +196,18 @@ ready; touch "$tmp/wrap" "$tmp/interrupt"; lead
 [ $rc -eq 3 ] && grep -q 'changed while /compact was typed' "$tmp/out" && ! grep -q Enter "$tmp/keys" && [ -z "$(cat "$tmp/inbox-text")" ] \
   || fail "a wrapped /compact that may not be sent is taken back: $rc $(cat "$tmp/out") left: $(cat "$tmp/inbox-text")"
 rm -f "$tmp/wrap" "$tmp/interrupt"
+ready; touch "$tmp/owner" "$tmp/interrupt"; lead
+[ $rc -eq 3 ] && ! grep -qE -- 'Enter| -N ' "$tmp/keys" && [ "$(cat "$tmp/inbox-text")" = /compacthi ] \
+  || fail "a line with the owner's letters in it is left alone: $rc $(cat "$tmp/out") left: $(cat "$tmp/inbox-text")"
+rm -f "$tmp/owner" "$tmp/interrupt"
+ready; touch "$tmp/late"; lead
+[ $rc -eq 3 ] && ! grep -qE -- 'Enter| -N ' "$tmp/keys" && [ "$(cat "$tmp/inbox-text")" = '/compact hi' ] \
+  || fail "words typed after the first look are not sent with /compact: $rc $(cat "$tmp/out") left: $(cat "$tmp/inbox-text")"
+ready; touch "$tmp/blind"; lead
+[ $rc -eq 3 ] && ! grep -qE -- 'Enter| -N ' "$tmp/keys" && [ "$(cat "$tmp/inbox-text")" = /compact ] || fail "a line it can't read is not touched again: $rc $(cat "$tmp/out")"
+# The next run finds that /compact and sends it without typing another.
+rm -f "$tmp/blind"; : >"$tmp/keys"; lead
+[ $rc -eq 0 ] && ! grep -q -- ' -l ' "$tmp/keys" && grep -q Enter "$tmp/keys" && grep -q '^compacted team-lead' "$tmp/out" || fail "an unsent /compact is sent by a later run: $rc $(cat "$tmp/out") $(cat "$tmp/keys")"
 ready; echo 'not json' >"$lteam/inboxes/team-lead.json"; held_by "an inbox it cannot read" "the lead's inbox can't be read"
 ready; : >"$lteam/inboxes/team-lead.json"; held_by "an empty inbox file" "the lead's inbox can't be read"
 ready; rm "$lteam/inboxes/team-lead.json"; lead --check; [ $rc -eq 0 ] || fail "no inbox file is no message: $rc $(cat "$tmp/out")"

@@ -38,6 +38,8 @@ done
 [ $resume = 0 ] || [ -n "$sha_arg" ] || { echo "release: --resume needs --sha, the commit to finish" >&2; echo "$usage" >&2; exit 2; }
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/tools/step-ledger.sh"
+source "$here/tools/prewarm-step.sh"
+NICE10="$here/nice10.sh"
 cd "$(git rev-parse --show-toplevel)" || exit 2
 git fetch -q origin main || { echo "release: cannot fetch origin/main" >&2; exit 2; }
 sha="$(git rev-parse "${sha_arg:-origin/main}")" || exit 2
@@ -78,7 +80,9 @@ if [ $resume = 0 ] && [ "${HITL_RELEASE_GITHUB:-1}" != 0 ] && { [ -z "${RELEASE_
   echo "release: the whole-game tests in tests/sim and test:balance started on GitHub for $short"
 fi
 t0=$SECONDS
-if [ -n "${RELEASE_GUARD:-}" ]; then bash -c "$RELEASE_GUARD" >"$log" 2>&1; else bash scripts/main-guard.sh --sha "$sha" --no-post --no-bisect >"$log" 2>&1; fi
+if [ -n "${RELEASE_GUARD:-}" ]; then guard=(bash -c "$RELEASE_GUARD"); else guard=(bash scripts/main-guard.sh --sha "$sha" --no-post --no-bisect); fi
+# The cache is warmed here, after the publish, so the guard must not warm it first.
+MAIN_GUARD_NO_PREWARM=1 "${guard[@]}" >"$log" 2>&1
 rc=$?
 secs=$(( SECONDS - t0 ))
 cat "$log"
@@ -167,12 +171,25 @@ report_red() { # <short what> <headline>
   rm -f "$body"
 }
 
+# Warms the tool cache once nothing is waiting on this run, with its start and end printed and, on
+# success, recorded with the steps. Its failure changes nothing.
+warm() {
+  local t=$SECONDS rc=0
+  LEDGER="$ledger" LEDGER_RUN="$run_id"
+  echo "release: prewarm started $(date +%T)"
+  ledger_start prewarm
+  prewarm_step release "${HITL_SHARED_CHECKOUT:-$PWD}" "$state/$sha.prewarm.log" || rc=$?
+  [ $rc -ne 0 ] || ledger_add prewarm pass
+  echo "release: prewarm finished $(date +%T) after $((SECONDS - t))s (exit $rc, log $state/$sha.prewarm.log)"
+}
+
 if [ "$verdict" = pass ]; then
   echo "release: $short passed the whole suite in ${secs}s"
   if [ $dry = 1 ]; then
     echo "release: dry run: would set release-gate and dispatch release.yml for $short"
     dispatch true; rc=$?
     [ $rc -eq 0 ] && echo "release: the workflow's dry run finished (${run_url:-no url}); it names the next version" || echo "release: the workflow's dry run did not finish cleanly (exit $rc)" >&2
+    warm
     exit $rc
   fi
   gh api "repos/$slug/statuses/$sha" -f state=success -f context=release-gate -f description="The whole suite passed in ${secs}s" >/dev/null \
@@ -188,6 +205,7 @@ if [ "$verdict" = pass ]; then
   # An earlier blocked release is cleared by this one.
   open="$(gh issue list "${repo[@]}" --label release-red --state open --json number --jq '.[0].number // empty')"
   [ -z "$open" ] || gh issue close "$open" "${repo[@]}" --comment "Released from $short: the whole suite passes.${second:+ Passed only on a second try: $second.}" >/dev/null
+  warm
   exit 0
 fi
 

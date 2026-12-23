@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { it, expect, vi } from 'vitest';
-import { createTrainingCard, meansLines, otherLine, offerLines } from './trainingCard.js';
+import { createTrainingCard, headNote, meansLines, otherLine, offerLines } from './trainingCard.js';
 import { createGrowth } from './growth.js';
 
 const landed = {
@@ -42,6 +42,13 @@ it('says what the training meant, and what others brought back', () => {
   expect(meansLines(landed, 'Priya Rao')).toEqual(['Level 4 \u203a 5', expect.stringContaining('Pay ')]);
   expect(meansLines({ ...landed, level: { from: 4, to: 4 }, salary: { from: 1, to: 1 } }, 'Priya Rao')).toEqual(['Priya knows their way around this place better.']);
   expect(otherLine(landed, 'Sam')).toBe('Sam: Know-how +11, Craft +8');
+});
+
+it('never says someone is back from a workshop they did at their desk', () => {
+  const quiet = { program: 'workshop', first: false, stats: [], level: null, salary: null, promoted: null, legend: false };
+  expect(headNote(quiet)).toBe('Finished the workshop');
+  expect(meansLines(quiet, 'Priya Rao')).toEqual(['Priya finished. Not much stuck this time.']);
+  expect(headNote({ ...quiet, program: 'course' })).toBe('Back from the course');
 });
 
 it('shows the range a program can give before paying', () => {

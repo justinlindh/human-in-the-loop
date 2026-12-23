@@ -1,6 +1,5 @@
 /* ---------- founding (New Game steps) ---------- */
 .hitl .tl-card.founding { width: min(34em, 94vw); max-width: 100%; min-width: 0; gap: 0.7em; }
-.hitl .tl-card.founding.fs-era, .hitl .tl-card.founding.fs-founders, .hitl .tl-card.founding.fs-funding { width: min(46em, 94vw); }
 .hitl .founding .lockup .tl-kicker, .hitl .founding .lockup .tl-sub { display: none; }
 .hitl .founding .tl-name { flex-direction: row; align-items: baseline; gap: 0.25em; font-size: 2.4em; }
 .hitl .founding .tl-name .w2 { font-size: 0.55em; margin: 0; }
@@ -40,26 +39,10 @@
 .hitl .funds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6em; }
 .hitl .fund { min-width: 0; overflow-wrap: anywhere; justify-content: flex-start; padding: 0.8em 0.7em; gap: 0.45em; }
 .hitl .fcash { font-size: 1.6em; font-weight: 700; }
-.hitl .era-starts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6em; }
-.hitl .era-start, .hitl .start-mode { display: flex; flex-direction: column; gap: 0.4em; padding: 0.7em; text-align: left; font: inherit; color: var(--ink); background: var(--row); border: 2px solid var(--line); border-radius: var(--radius-row); cursor: pointer; }
-.hitl .era-start.on, .hitl .start-mode.on { background: var(--held); box-shadow: var(--held-in); }
-.hitl .era-start:focus-visible, .hitl .start-mode:focus-visible { outline: 0.2em solid var(--green); outline-offset: 0.15em; }
-.hitl .era-start:disabled, .hitl .start-mode:disabled { opacity: 0.6; cursor: default; }
-.hitl .era-start .pill { align-self: flex-start; }
-.hitl .era-line { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; min-height: 44px; padding: 0.4em 0.8em; background: var(--row); border: 2px solid var(--line); border-radius: var(--radius-row); }
-.hitl .era-pick-now { flex: 1 1 auto; color: var(--ink-soft, var(--ink)); font-weight: 600; }
-.hitl .fs-era .era-start, .hitl .fs-era .start-mode { min-height: 44px; }
-/* The eight cards scroll on a phone; Back and Next stay in reach. */
 /* A sticky row stops at its scroller's padding, so these forms have none below and the row carries it. */
 .hitl .founding .tl-form, .hitl .takeover .tl-form { padding-bottom: 0; }
 .hitl .founding .tl-form > .row:last-child { position: sticky; bottom: 0; z-index: 1; margin: 0 -0.3em; padding: 0.5em 0.3em 1em; background: var(--cream); }
-.hitl .era-start-summary { padding: 0.7em; background: var(--cream-3); border-radius: 0.5em; font-weight: 600; }
-.hitl .takeover-choices, .hitl .takeover-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6em; }
-/* Found or take over: a ruled-off question answered with round radio pills, unlike the era cards. */
-.hitl .start-pick { display: flex; flex-direction: column; gap: 0.5em; margin-top: 0.4em; padding-top: 0.8em; border-top: 2px solid var(--line); }
-.hitl .start-mode { position: relative; padding-left: 2.6em; border-radius: 1.8em; }
-.hitl .start-mode::before { content: ''; position: absolute; left: 0.85em; top: 50%; width: 1.1em; height: 1.1em; transform: translateY(-50%); border-radius: 50%; border: 0.16em solid var(--ink); background: var(--cream); box-sizing: border-box; }
-.hitl .start-mode.on::before { background: radial-gradient(circle, var(--ink) 0 38%, var(--yellow) 45%); }
+.hitl .takeover-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6em; }
 .hitl .score-help { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4em; }
 .hitl .score-help .btn { min-height: 44px; }
 .hitl .score-body { display: flex; flex-direction: column; gap: 0.4em; align-self: stretch; padding: 0.6em 0.7em; background: var(--cream-3); border-radius: 0.5em; }
@@ -70,7 +53,7 @@
 .hitl .takeover-actions { flex-wrap: wrap; position: sticky; bottom: 0; padding: 0.6em 0 1em; background: var(--cream); z-index: 1; }
 .hitl .takeover h2, .hitl .takeover p { margin: 0; }
 .hitl .founding[aria-busy="true"] .go { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 600px) { .hitl .era-starts, .hitl .takeover-choices, .hitl .funds { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .hitl .funds { grid-template-columns: 1fr; } }
 .hitl .tray-card.goals { cursor: default; }
 .hitl .tray-card.goals .t span:first-child { display: inline-flex; align-items: center; gap: 0.3em; }
 .hitl .goal { display: flex; gap: 0.45em; align-items: flex-start; margin-top: 0.3em; font-size: 0.9em; line-height: 1.2; }

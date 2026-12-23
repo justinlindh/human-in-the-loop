@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGameOver } from './gameover.js';
+import { createSwoopFade } from './swoop.js';
 import { pReset, pTick } from './pclock.js';
 import { createGame } from '../sim/state.js';
 
@@ -40,6 +41,24 @@ describe('the score screen and the filmed end of a run', () => {
     gameover.update(state);
     expect(gameover.open).toBe(true);
     expect(sfx).toHaveBeenCalledWith('gameover');
+  });
+
+  it('keeps the interface away from the end of the shot until the score is up', () => {
+    const { layer, gameover, state } = setup();
+    const fade = createSwoopFade(layer, () => gameover.open, () => gameover.holding);
+    const swoop = (active) => window.dispatchEvent(new CustomEvent('hitl:swoop', { detail: { active, kind: 'ending' } }));
+    ending('start');
+    fade.hide();
+    swoop(false);
+    ending('wide', { skipped: false });
+    gameover.update(state);
+    fade.update();
+    expect(layer.classList.contains('swooping')).toBe(true);
+    pTick(800);
+    gameover.update(state);
+    fade.update();
+    expect(gameover.open).toBe(true);
+    expect(layer.classList.contains('swooping')).toBe(false);
   });
 
   it('opens at once when the shot is skipped', () => {

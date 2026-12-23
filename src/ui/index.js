@@ -39,7 +39,6 @@ import { createIncidentCard, createResolutions, resolutionBlock, backUpTitle, re
 import { openTarget } from './openTarget.js';
 import { setPortraitSource } from './widgets.js';
 import { createAnnouncer } from './announce.js';
-import { openRecap } from './recap.js';
 import { toastUnlocks } from '../sim/unlocks.js';
 import { goalText } from '../sim/goals.js';
 import { cashBreakdown } from './cashBreakdown.js';
@@ -330,12 +329,12 @@ export function createUI({ root, getState, dispatch, controls }) {
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
   }) : null;
   if (next) ctx.closeDrawer = next.closeDrawer;
-  const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d) });
+  const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d), decisionKey: (e) => !!next?.onKey(e) });
   decisionOpen = () => popups.open;
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
   endingHeld = () => gameover.holding;
   const trainingCard = createTrainingCard(layer, { getState });
-  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.holding);
+  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.holding, () => gameover.holding);
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
   const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone) });
   watchFullscreen(layer);
@@ -352,7 +351,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       const speed = settings.values.speed ?? 1;
       // A first game waits, paused, while the coach marks are up.
       if (fresh && !tutorialDone()) { controls.setSpeed(0); setTimeout(() => tutorial.start(false, speed), 600); }
-      else if (!fresh) setTimeout(() => { if (!layer.classList.contains('title-mode')) openRecap(ctx); }, 400);
+      // Continue goes straight back to the game: the title card already said what waits.
       else controls.setSpeed(speed);
     },
   });
@@ -447,12 +446,28 @@ export function createUI({ root, getState, dispatch, controls }) {
   let lastPanelAt = -Infinity;
   let lastFrame = null;
   let lastMovePip = false;
+  // The title can show a company behind it: a save, or the one being founded. Nothing here reads it, so
+  // it raises no notice or sound and leaves no record. Only what the last game left up is closed.
+  let quietedFor = null;
+  function onTitle(state) {
+    if (state !== quietedFor) {
+      quietedFor = state;
+      const calm = { ...state, pendingDecision: null, gameOver: null, outage: null };
+      gameover.update(calm);
+      incidentCard.update(calm, true);
+    }
+    toasts.prune();
+    const quality = controls.getQuality?.() === 'low' ? 'low' : 'high';
+    if (layer.dataset.quality !== quality) layer.dataset.quality = quality;
+  }
   function update(state) {
     const frameAt = performance.now();
     const dt = lastFrame === null ? 0 : Math.min(250, frameAt - lastFrame);
     lastFrame = frameAt;
     pTick(dt);
-    const running = !holdForMoment() && (ctx.controls?.getSpeed?.() ?? 1) > 0 && !isBusy() && !state.pendingDecision && !state.gameOver && !layer.classList.contains('title-mode');
+    if (layer.classList.contains('title-mode')) { onTitle(state); return; }
+    quietedFor = null;
+    const running = !holdForMoment() && (ctx.controls?.getSpeed?.() ?? 1) > 0 && !isBusy() && !state.pendingDecision && !state.gameOver;
     spacing.tick(dt, running, !!(popups.open || announcer.open || state.pendingDecision), state.week);
     const slow = running ? runwaySlow.check(state, ctx.controls?.getSpeed?.() ?? 1) : null;
     if (slow) {
@@ -697,7 +712,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     isBusy,
     update,
     handleEvents,
-    showTitle() { menu.close(); ctx.modal?.close(); title.show(); },
+    showTitle() { menu.close(); ctx.modal?.close(); popups.reset(); announcer.reset(); toasts.clear(); title.show(); },
     hideTitle() { title.hide(); },
     openStaff: (id) => menu.open('staff', { staffId: id }),
     openSettings: () => settings.open(),
@@ -718,7 +733,6 @@ export function createUI({ root, getState, dispatch, controls }) {
     startTutorial: () => tutorial.start(true),
     build: buildMode,
     openGoals: () => goalsModal(),
-    openRecap: () => openRecap(ctx),
   };
   // Test hooks: ?title=1 shows the title screen and ?tutorial=1 runs the coach marks.
   const q = new URLSearchParams(location.search);

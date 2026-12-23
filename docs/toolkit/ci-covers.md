@@ -4,7 +4,7 @@ section: ci
 who: integrator, anyone adding a tool or its self-test
 covers: scripts/ci-covers.sh scripts/ci-covers.test.sh
 ---
-Chooses which tooling self-tests a PR needs. It reads the changed file paths and prints the self-tests (`*.test.sh`, `*.test.mjs`, `*.test.js`) of every toolkit entry whose `covers:` line names a changed file (or a folder holding one), every changed test, and, for a change to `ci-local.sh`, `ci-pr.sh` or `lib/ci-capacity.sh`, the runner's own tests (`ci-pr-selftest`, `ci-capacity`, `ci-keep-logs`, `ci-delta`, `ci-merge-only`). Local CI runs only those on a PR; the main guard runs every self-test on every main commit, which is where a test that a change broke without touching its tool shows up.
+Chooses which tooling self-tests a PR needs. It reads the changed file paths and prints the self-tests (`*.test.sh`, `*.test.mjs`, `*.test.js`) of every toolkit entry whose `covers:` line names a changed file (or a folder holding one), every changed test, and, for a change to `ci-local.sh`, `ci-pr.sh` or `lib/ci-capacity.sh`, the runner's own tests (`ci-pr-selftest`, `ci-capacity`, `ci-keep-logs`, `ci-delta`, `ci-merge-only`). It also prints a changed tool's test of the same name, and the tests that read a changed file instead of importing it (the table in the script). Smoke ([ci-selftests](ci-selftests.md)) and local CI run only those on a PR; the main guard runs every self-test at release, which is where a test this picking misses shows up.
 
 So an entry's `covers:` line is what decides which tests a change to a tool runs: list the tool's script and its `*.test.*` file on it (the toolkit check already requires every script to be covered).
 

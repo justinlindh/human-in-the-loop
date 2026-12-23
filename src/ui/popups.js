@@ -33,7 +33,8 @@ export const launchToastCarded = (names, text) => names.some((n) => String(text)
 // Modal layer for decisions and launch results. While a modal is open,
 // toasts dock in its strip so a refused choice's reason shows right under the choices.
 // elsewhere(decision): true when another screen draws that decision, so this one only holds its place and keys.
-export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = () => null, elsewhere = () => false }) {
+// decisionKey(e): that screen's own use of a key, true when it took it.
+export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = () => null, elsewhere = () => false, decisionKey = () => false }) {
   const queue = []; // launch results waiting for the screen
   const scened = new Set(); // waiting products whose launch scene has ended
   // The renderer announces a launch scene's start and end: { active, productId }. It ends once, played out or not.
@@ -188,6 +189,18 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     interview = null;
     shown = null;
     restoreDock();
+  }
+
+  // Takes every card off the screen and forgets the ones waiting, without answering anything.
+  function reset() {
+    launch?.timers.forEach(pClear);
+    queue.length = 0;
+    launch = null;
+    letter = null;
+    pendingLetter = null;
+    resumeSpeed = null;
+    backdrop.classList.remove('docked');
+    hide();
   }
 
   const VERDICT = [[9, 'Instant classic'], [8, 'A hit'], [6.5, 'Solid launch'], [5, 'Mixed reviews'], [0, 'Oof']];
@@ -403,11 +416,12 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       return true;
     }
     if (!shown) return false;
+    if (decisionKey(e)) { e.preventDefault(); return true; }
     const n = Number(e.key);
     if (n >= 1 && n <= shown.choices.length) { e.preventDefault(); choose(n - 1); return true; }
     if (e.code === 'Space' || e.key === 'Escape' || /^[a-z]$/i.test(e.key)) { e.preventDefault(); return true; }
     return false;
   }
 
-  return { update, onKey, queueLaunch, openLetter, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
+  return { update, onKey, queueLaunch, openLetter, reset, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
 }

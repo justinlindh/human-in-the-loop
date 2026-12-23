@@ -18,7 +18,8 @@ expect 1 'unset' env -u HITL_RENDER_LOCK_HELD bash "$HELD" "$L"
 expect 1 'plain 1' env HITL_RENDER_LOCK_HELD=1 bash "$HELD" "$L"
 expect 1 'not a number' env HITL_RENDER_LOCK_HELD=yes bash "$HELD" "$L"
 
-sleep 60 & dead=$!; kill "$dead"; wait "$dead" 2>/dev/null
+# A PID that has exited by itself: a child signalled before it execs can run this shell's EXIT trap.
+true & dead=$!; wait "$dead"
 expect 1 'stale exported PID' env HITL_RENDER_LOCK_HELD="$dead" bash "$HELD" "$L"
 
 expect 1 'live ancestor without the lock' env HITL_RENDER_LOCK_HELD=$$ bash "$HELD" "$L"
