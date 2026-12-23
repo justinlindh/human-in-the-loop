@@ -172,14 +172,15 @@ describe('assign', () => {
 });
 
 describe('train', () => {
-  it('costs cash and adds xp', () => {
+  it('costs cash at once, and the xp comes when it lands', () => {
     const s = game();
     const p = s.staff[0];
     const res = dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
     expect(res.ok).toBe(true);
     expect(s.cash).toBe(B.funding.bootstrapped.cash - TRAINING.workshop.cost);
+    expect(p.xp).toBe(0);
+    staffUpkeep(makeCtx(s));
     expect(p.xp).toBe(TRAINING.workshop.xp * staffMods(p).xp);
-    expect(res.events[0]).toMatchObject({ type: 'bubble', staffId: p.id, tone: 'good' });
     s.cash = 5;
     p.trainedWeek = null;
     expectFail(expect, dispatch, s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' }, 'Not enough cash');

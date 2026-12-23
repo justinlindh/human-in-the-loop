@@ -56,6 +56,15 @@ export const B = {
   growthHistoryMax: 20,
   // Weeks between one training and the next for the same person, whichever program they take.
   trainingGapWeeks: 26,
+  // What training brings back. rolls: how likely each skill rise is, from 0 up (a workshop adds 1). A breakthrough is
+  // rare, at most one per breakthroughGapWeeks in the company, and certain at breakthroughSure returns without one;
+  // breakthroughTrait is how often it is a trait instead of a rise of breakthroughSkill. idea: how often a return
+  // brings a product idea, at most one per ideaGapWeeks, from the pairs with a fit of ideaFit or more.
+  training: {
+    rolls: [1, 2, 4, 2, 1], knowledge: { course: [10, 20] }, meaning: { conference: [7, 13] },
+    breakthrough: 0.08, breakthroughGapWeeks: 52, breakthroughSure: 15, breakthroughTrait: 0.5, breakthroughSkill: 8,
+    idea: { conference: 0.15, course: 0.1 }, ideaGapWeeks: 26, ideaFit: 1.2,
+  },
   xpPerLevel: 60, xpPerWeekWorking: 8, promoteMidLevel: 5, promoteSeniorLevel: 10, maxLevel: 20,
   juniorXpAutomationPenalty: 0.7, mentorXpMult: 2.2, mentorOutputMult: 0.6,
   basePoints: 4, pointsPerLevel: 1.1,
