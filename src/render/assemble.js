@@ -28,6 +28,7 @@ export const DESK_S = 1.3;
 
 // A mesh's connected shells, each a geometry of its own with its box. Cut once per geometry: models share theirs.
 const cut = new WeakMap();
+export const isCut = (geometry) => cut.has(geometry);
 export function shells(geometry) {
   if (cut.has(geometry)) return cut.get(geometry);
   const flat = geometry.index ? geometry.toNonIndexed() : geometry, pos = flat.attributes.position, n = pos.count;
@@ -109,6 +110,7 @@ export function stepAt(step, t) {
 // parent: what the furniture stands in. puff(x, z, size): dust on the floor.
 export function createAssembly({ parent, puff }) {
   const live = [];
+  let ahead = [];   // geometries still to cut before anyone buys a desk
 
   function pose(a) {
     for (const [name, part] of Object.entries(a.parts)) {
@@ -134,6 +136,13 @@ export function createAssembly({ parent, puff }) {
   }
 
   return {
+    // models: desks as they would be bought now, unmerged. Their pieces are cut one a frame, so the
+    // first desk bought doesn't stop for it.
+    prepare(models) {
+      const all = new Set();
+      for (const m of models) m.traverse((o) => { if (o.isMesh && o.visible && !cut.has(o.geometry)) all.add(o.geometry); });
+      ahead = [...all];
+    },
     // obj: the placed desk, already standing; model: the same desk with its pieces apart. False when
     // too many are going up already.
     start(obj, model) {
@@ -151,6 +160,7 @@ export function createAssembly({ parent, puff }) {
     },
     // dt: wall-clock seconds, so a desk bought while the game is paused still goes up.
     update(dt) {
+      if (ahead.length) shells(ahead.pop());
       for (const a of [...live]) {
         const before = a.t;
         a.t += dt;

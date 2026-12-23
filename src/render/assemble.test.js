@@ -13,7 +13,7 @@ function play() {
   const { createMockSim } = await at('src/dev/mockSim.js');
   const S0 = createMockSim({ scenario: 'floor', seed: 7 }).state;
   const { R, clock } = await createRuntime({ state: S0, quality: 'medium' });
-  const { deskKit } = await at('src/render/assemble.js');
+  const { deskKit, isCut } = await at('src/render/assemble.js');
   const { buildPlacedModel } = await at('src/render/office.js');
   const run = (S, seconds, each) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); each?.((i + 1) / 30); } };
   const kits = () => { const out = []; R.scene.traverse((o) => { if (o.name === 'assembly') out.push(o); }); return out; };
@@ -26,6 +26,8 @@ function play() {
     if (era) { S.era = { ...S.era, id: era }; S.founding = { ...S.founding, startEra: era }; }
     run(S, 2);
     const before = kits().length;
+    let uncut = 0;
+    for (let seed = 0; seed < 12; seed++) buildPlacedModel({ itemId: 'desk', level: 1 }, S.officeStage, null, seed, S.era.id).traverse((o) => { if (o.isMesh && o.visible && !isCut(o.geometry)) uncut++; });
     buy(S, 'new1', 1);
     let up = 0, last = null, shrunk = true, same = true;
     const shows = (k, m) => { let hit = false; k.traverse((o) => { hit ||= o.material === m; }); return hit; };
@@ -37,7 +39,7 @@ function play() {
     const played = last.children.map((p) => p.name.replace('kit_', '')).sort();
     const whole = new THREE.Box3(), kit = new THREE.Box3();
     whole.setFromObject(model); for (const p of Object.values(parts)) kit.expandByObject(p);
-    out.offices[name] = { before, up, shrunk, parts: played, same, whole: round(whole), kit: round(kit), after: kits().length, scale: real('new1').scale.x };
+    out.offices[name] = { before, uncut, up, shrunk, parts: played, same, whole: round(whole), kit: round(kit), after: kits().length, scale: real('new1').scale.x };
   }
   const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   run(S, 2);
@@ -71,6 +73,10 @@ describe('a bought desk', () => {
       expect(o.after, name).toBe(0);
       expect(o.scale, name).toBe(1);
     }
+  });
+
+  it('has its pieces cut before anyone buys one', () => {
+    for (const [name, o] of Object.entries(out.offices)) expect(o.uncut, name).toBe(0);
   });
 
   it('shows the screen and the mat the desk itself has, so neither changes as it takes over', () => {
