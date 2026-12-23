@@ -56,6 +56,24 @@ describe('ambient status news', () => {
     expect(shown).toEqual(['a', 'b']);
   });
 
+  it('keeps news a scene holds back from ageing, and lets the rest through', () => {
+    const q = createAmbientQueue(), shown = [];
+    let scene = true;
+    const show = (x) => { shown.push(x); return true; }, held = (x) => scene && x === 'company';
+    q.push('company', 0); q.push('person', 0);
+    for (let t = 1; t <= WAIT_S * 3; t++) q.drain(t, show, held);
+    expect(shown).toEqual(['person']);
+    scene = false;
+    q.drain(WAIT_S * 3 + 1, show, held);
+    expect(shown).toEqual(['person', 'company']);
+    q.push('company', 100); scene = true;
+    q.drain(120, show, held);
+    scene = false;
+    q.drain(120 + WAIT_S + 0.1, show, held);
+    expect(q.size).toBe(0);
+    expect(shown).toHaveLength(2);
+  });
+
   it('runs a reply-all storm as a few quick envelopes, about four seconds in all', () => {
     const total = (REPLY_ALL.count - 1) * REPLY_ALL.gapS + REPLY_ALL.holdS;
     expect(REPLY_ALL.count).toBeGreaterThanOrEqual(3);

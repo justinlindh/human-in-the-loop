@@ -12,7 +12,7 @@ import { createPromptView } from './chatPrompts.js';
 import { createPostBar } from './yakPosts.js';
 import { memeView, createMemeBox } from './memes.js';
 import { companyKey } from './saveKey.js';
-import { wire, setSwitch, letGo } from './switch.js';
+import { wire, setSwitch } from './switch.js';
 
 const CHANNELS = CHAT_CHANNELS;
 const MAX_PER_CHANNEL = 60;
@@ -36,6 +36,8 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const unread = Object.fromEntries(CHANNELS.map((c) => [c, 0]));
   let current = 'general';
   let collapsed = false;
+  // Folded for as long as a card needs the room; what the player chose is left as it was.
+  let held = false;
   let lastGeneralWeek = null;
 
   const totalBadge = h('span.count');
@@ -49,8 +51,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const maxBtn = h('button.ysz.ymax', { title: 'Open Yak big', 'aria-label': 'Maximize Yak', onclick: stop(() => setMax(!maximized)) }, icon('expand', { size: 13 }));
   let level = yakLevel();
   const levelBtn = h('button.ysz.ylevel', { type: 'button', role: 'switch', onclick: stop(() => setYakLevel(level === 'off' ? 'important' : 'off')) });
-  letGo(levelBtn);
-  const head = h('div.chat-head', { title: touchUI() ? 'Yak' : 'Yak (C)', onclick: () => { if (!maximized) toggle(); } },
+  const head = h('div.chat-head', { title: touchUI() ? 'Yak' : 'Yak (C)', onclick: () => { if (!maximized && !held) toggle(); } },
     h('span.slogo', null, icon('brand.yak', { size: 18 })), h('b.sbrand', { text: 'Yak' }), replyMark, totalBadge,
     h('span.ysizes', null, levelBtn, ...sizeBtns, maxBtn), caret);
   // Drag the top edge to set any height between MIN_H and MAX_H.
@@ -105,7 +106,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     if (collapsed) toggle(false);
   }
   grip.addEventListener('pointerdown', (e) => {
-    if (maximized || collapsed) return;
+    if (maximized || folded()) return;
     e.preventDefault();
     grip.setPointerCapture?.(e.pointerId);
     const em = parseFloat(getComputedStyle(list).fontSize) || 16;
@@ -135,6 +136,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     }
     globalThis.__hitlHooks?.opened?.(el);
     el.classList.toggle('max', on);
+    paint();
     maxBtn.replaceChildren(icon(on ? 'close' : 'expand', { size: 13 }));
     setTip(maxBtn, on ? 'Back to the corner' : `Open ${appName} big`);
     list.scrollTop = list.scrollHeight;
@@ -199,7 +201,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     }
     if (level === 'off') { for (const c of CHANNELS) unread[c] = 0; total = 0; }
     setText(totalBadge, total > 99 ? '99+' : total || '');
-    toggleClass(totalBadge, 'show', collapsed && total > 0);
+    toggleClass(totalBadge, 'show', folded() && total > 0);
   }
 
   function select(c) {
@@ -219,12 +221,26 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     requestAnimationFrame(() => list.querySelector(`.yprompt[data-prompt="${CSS.escape(p.id)}"]`)?.scrollIntoView({ block: 'center' }));
   }
 
+  // The big view is never folded.
+  function folded() { return !maximized && (collapsed || held); }
+  function paint() {
+    el.classList.toggle('collapsed', folded());
+    caret.replaceChildren(icon(folded() ? 'caret.right' : 'caret.down'));
+    if (!folded()) { unread[current] = 0; list.scrollTop = list.scrollHeight; }
+    refreshBadges();
+  }
   function toggle(force) {
     collapsed = force ?? !collapsed;
-    el.classList.toggle('collapsed', collapsed);
-    caret.replaceChildren(icon(collapsed ? 'caret.right' : 'caret.down'));
-    if (!collapsed) { unread[current] = 0; list.scrollTop = list.scrollHeight; }
-    refreshBadges();
+    paint();
+  }
+  // Where a player who had scrolled up was reading, to come back to; null follows the newest.
+  let readingAt = null;
+  function hold(on) {
+    if (on === held) return;
+    if (on && !folded()) readingAt = list.scrollHeight - list.scrollTop - list.clientHeight < 60 ? null : list.scrollTop;
+    held = on;
+    paint();
+    if (!on && !folded() && readingAt != null) list.scrollTop = readingAt;
   }
 
   // The status bar already shows the period app's away line, so a chat post that says the same thing is dropped.
@@ -249,7 +265,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
       place(m, node(m));
       prompts.attach();
       if (nearBottom) list.scrollTop = list.scrollHeight;
-        if (collapsed && !silent && counts(m, channel)) unread[channel]++;
+        if (folded() && !silent && counts(m, channel)) unread[channel]++;
     } else if (!silent && counts(m, channel)) {
       unread[channel]++;
     }
@@ -296,7 +312,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     const open = prompts.open();
     // Tell the sim each prompt the first time it is really in front of the player: Yak expanded, the prompt's
     // channel selected and its block inside the visible part of the feed.
-    if (onShown && !collapsed && !document.hidden) {
+    if (onShown && !folded() && !document.hidden) {
       for (const p of open) {
         if (shownSent.has(p.id) || (p.channel ?? 'general') !== current) continue;
         const node = list.querySelector(`.yprompt[data-prompt="${CSS.escape(p.id)}"]`);
@@ -306,10 +322,10 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
         onShown(p.id);
       }
     }
-    const sig = `${collapsed ? 1 : 0}|${open.map((p) => p.channel).join(',')}`;
+    const sig = `${folded() ? 1 : 0}|${open.map((p) => p.channel).join(',')}`;
     if (sig !== markSig) {
       markSig = sig;
-      toggleClass(replyMark, 'show', collapsed && open.length > 0);
+      toggleClass(replyMark, 'show', folded() && open.length > 0);
       for (const c of CHANNELS) toggleClass(tabBtns[c], 'prompt', open.some((p) => (p.channel ?? 'general') === c));
     }
     const weeks = lastGeneralWeek === null ? 0 : s.week - lastGeneralWeek;
@@ -385,7 +401,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   // unread badge still counts new messages.
   if (phoneLayout()) toggle(true);
   applySize();
-  return { add, toggle, update, reset, el, setMax, revealPrompt(id) { reveal = id ?? ''; }, get maximized() { return maximized; },
+  return { add, toggle, hold, update,reset, el, setMax, revealPrompt(id) { reveal = id ?? ''; }, get maximized() { return maximized; },
     onKey(e) {
       if (e.key === 'Escape' && memeBox.close()) { e.preventDefault(); return true; }
       if (maximized && e.key === 'Escape') { e.preventDefault(); setMax(false); return true; }

@@ -8,13 +8,14 @@ import { h, setText, setWidth, toggleClass, setClass, fmtMoney, fmtNum, calendar
 import { MODIFIER_KEYS } from '../data/modifiers.js';
 import { B, trendName, trendText, trendEffects, trendPct, capacityOf } from './content.js';
 import { icon } from './icons.js';
-import { wire, setSwitch, letGo } from './switch.js';
+import { wire, setSwitch } from './switch.js';
 import { debtReadout, fmtRate } from './debtFlow.js';
 import { projectLabel } from './panels/common.js';
 import { orderGoals } from './goalOrder.js';
 import { GOALS, ERA, incidentLabel } from './v2content.js';
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
 import { needsSignals } from '../sim/needs.js';
+import { clockHeld } from '../sim/clock.js';
 import { outageHeadline } from '../sim/incidents.js';
 import { orderRow } from './panels/boxedOrder.js';
 import { needList, goNeed } from './needs.js';
@@ -168,7 +169,6 @@ export function createHud({ root, controls, ui }) {
   // Sound on or off, the same setting as the Settings panel's; it reads off at master volume zero too.
   const muteIcon = h('span.muteicon', null, icon('sound.on'));
   const muteBtn = h('button.btn.small.mute', { type: 'button', role: 'switch', 'aria-label': 'Sound', onclick: () => { ui.toggleMute?.(); syncMute(); } }, muteIcon, wire());
-  letGo(muteBtn);
   let mutedShown = null;
   function syncMute() {
     const m = !!ui.isMuted?.();
@@ -178,7 +178,9 @@ export function createHud({ root, controls, ui }) {
     setSwitch(muteBtn, !m);
     muteBtn.dataset.tip = m ? 'Sound is off' : 'Sound is on';
   }
-  const speed = h('div.chip.speed', null, pausedTag, menuTag, ...speedBtns, ui.advisorButton ?? null, ui.mailButton ?? null, muteBtn, gear);
+  // A company founded in the new interface has no speed to choose until its first product starts.
+  const heldTag = h('span.held-tag',{ hidden: true, text: 'Time starts with your first product' });
+  const speed = h('div.chip.speed', null, pausedTag, menuTag, heldTag,...speedBtns, ui.advisorButton ?? null, ui.mailButton ?? null, muteBtn, gear);
 
   const bar = h('div.topbar', null, company, cash, boxes, mrr, team, meters, h('div.spacer'), speed);
   fitTopbar(bar, company, [cash, boxes, mrr, team, meters, speed]);
@@ -502,6 +504,13 @@ export function createHud({ root, controls, ui }) {
       last.away = away;
       setText(pausedTag, away ? 'Paused while you were away' : 'Paused');
       pausedTag.dataset.tip = away ? 'The game paused when the window lost focus. Press play or Space to resume. Change this in Settings.' : '';
+    }
+    const held = clockHeld(s);
+    if (held !== last.held) {
+      last.held = held;
+      heldTag.hidden = !held;
+      pausedTag.hidden = held;
+      for (const b of speedBtns) b.hidden = held;
     }
     const busy = sp > 0 && !!ui.isBusy?.();
     if (busy !== last.busy) { last.busy = busy; menuTag.style.display = busy ? 'inline' : 'none'; }

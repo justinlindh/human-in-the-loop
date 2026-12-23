@@ -18,6 +18,7 @@ import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
 import { createWire } from '../next/beads.js';
 import { peopleList, groupsOf } from './peopleList.js';
+import { compareView } from './compare.js';
 import { personPage } from './personPage.js';
 import { touchUI } from '../media.js';
 import { recordStats, recordLine, recordLeaders, hasRecord } from '../record.js';
@@ -166,7 +167,7 @@ export function staffPanel(ctx, arg) {
   if (arg?.tab === 'hire') hire.focus(arg.job);
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
   let sqShown = null;
-  // On the new screen the team is a list by what people do, with the table behind Compare.
+  // On the new screen the team is a list by what people do, with everyone's figures side by side behind Compare.
   let comparing = false;
   // Which of the person page's two extra sections is open.
   let more = null;
@@ -174,7 +175,12 @@ export function staffPanel(ctx, arg) {
     openCard: (id) => { detailId = id; render(); },
     compare: () => { comparing = true; render(); },
   }) : null;
-  const team = () => (list && !comparing ? list : table);
+  const compare = ctx.next ? compareView(ctx, {
+    openCard: (id) => { detailId = id; render(); },
+    back: () => { comparing = false; render(); },
+    assign: (s, p) => assignSelect(ctx, s, p),
+  }) : null;
+  const team = () => (!list ? table : comparing ? compare : list);
   const current = () => (tab === 'hire' ? hire : tab === 'squads' ? squads : detailId ? detail : team());
   // Where the team list was left, for coming back to it.
   let listAt = 0;
@@ -185,7 +191,7 @@ export function staffPanel(ctx, arg) {
     if (body && host.firstChild === team().el) listAt = body.scrollTop;
     host.replaceChildren(v.el);
     // The new screen's person page takes the panel, with its own way back.
-    if (ctx.next) t.el.hidden = v === detail;
+    if (ctx.next) t.el.hidden = v === detail || v === compare;
     v.update(ctx.getState(), true);
     // A new page starts at its top; the team list, where it was left.
     if (body) body.scrollTop = v === team() ? listAt : 0;
@@ -203,7 +209,7 @@ export function staffPanel(ctx, arg) {
   // Previous and Next on a person's page follow the list the player came from.
   function step(by) {
     const s = ctx.getState();
-    const order = ctx.next && !comparing ? groupsOf(s).flatMap((g) => g.people) : tableOrder(s);
+    const order = !ctx.next ? tableOrder(s) : comparing ? compare.order(s) : groupsOf(s).flatMap((g) => g.people);
     const at = order.findIndex((x) => x.id === detailId);
     if (at < 0) return;
     detailId = order[(at + by + order.length) % order.length].id;
@@ -297,7 +303,6 @@ export function staffPanel(ctx, arg) {
         h('span', { class: juniors && mentored < juniors ? 'pill warn' : 'pill' }, icon('mentor'), ` ${mentored}/${juniors} juniors mentored`),
         h('span.spacer'),
         h('button.btn.small.primary.main', { onclick: () => { tab = 'hire'; t.set('hire'); render(); } }, icon('hire'), ' Hire people')),
-      list ? h('div.row', null, h('button.btn.small', { type: 'button', onclick: () => { comparing = false; render(); } }, icon('arrow.back'), ' Back to the list')) : null,
       h('table.stafftable', null, h('thead', null, head), body),
     ];
   }

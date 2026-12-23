@@ -62,8 +62,48 @@
   .hitl.nxt .nx-p-give { display: inline-flex; }
   .hitl.nxt .nx-p-idle:not(.nx-p-open) .nx-p-jobs { display: none; }
 }
-/* The table behind Compare is left off a phone. */
+/* Compare is left off a phone. */
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl.nxt .nx-p-compare { display: none; }
   .hitl.nxt .nx-p-list { columns: 1; }
 }
+
+/* Everyone side by side: a line each, the headings sort. */
+.hitl.nxt .nx-c { display: flex; flex-direction: column; gap: var(--space-2); }
+.hitl.nxt .nx-c-top { display: flex; align-items: center; gap: var(--space-3); }
+.hitl.nxt .nx-c-top h3 { margin: 0; }
+/* The headings stay put against the panel's own scrolling, which a scrolling box of the table's own
+   would stop. */
+.hitl.nxt .nx-cmp thead th { position: sticky; top: -0.65em; z-index: 1; background: var(--paper); padding-block: 2px; }
+.hitl.nxt .nx-cmp { width: 100%; border-collapse: separate; border-spacing: 0 3px; font-size: var(--text-note); }
+.hitl.nxt .nx-cmp th { padding: 0 1px; text-align: left; }
+/* The button is the touch target, so the heading takes none of its own. */
+.hitl.nxt .nx-cmp th::after { content: none; }
+.hitl.nxt .nx-cmp th .btn { width: 100%; min-height: 40px; display: inline-flex; align-items: center; justify-content: flex-start; gap: 3px; padding-inline: 0.5em; font-size: inherit; white-space: nowrap; }
+.hitl.nxt .nx-cmp th.num .btn, .hitl.nxt .nx-cmp :is(th, td):is(.nx-c-level, .nx-c-pay, .nx-c-energy, .nx-c-meaning, .nx-c-knowledge, .nx-c-features, .nx-c-polish, .nx-c-reliability, .nx-c-novelty) .btn { justify-content: flex-end; }
+.hitl.nxt .nx-cmp th.on .btn { background: var(--turn); }
+.hitl.nxt .nx-cmp td { background: var(--row); padding: 0.25em 0.5em; height: 40px; white-space: nowrap; }
+.hitl.nxt .nx-cmp td.num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.hitl.nxt .nx-cmp td:first-child { border-radius: var(--radius-row) 0 0 var(--radius-row); position: sticky; left: 0; }
+.hitl.nxt .nx-cmp td:last-child { border-radius: 0 var(--radius-row) var(--radius-row) 0; }
+.hitl.nxt .nx-cmp tbody tr { cursor: pointer; }
+.hitl.nxt .nx-cmp .nx-c-open { display: flex; align-items: center; gap: 0.5em; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; min-height: 32px; }
+.hitl.nxt .nx-cmp td.nx-c-doing { max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
+.hitl.nxt .nx-cmp td.nx-c-idle { max-width: none; overflow: visible; color: var(--debt-ink); font-weight: 700; }
+.hitl.nxt .nx-cmp td.nx-c-idle .gpick { color: var(--debt-ink); }
+.hitl.nxt .nx-cmp td.nx-c-low { color: var(--debt-ink); }
+.hitl.nxt .nx-cmp td.nx-c-low::before { content: "\25BC "; font-size: 0.75em; }
+/* A small window packs the columns closer, so they all fit. */
+@media (max-width: 1399px) {
+  .hitl.nxt .nx-cmp th .btn { padding-inline: 0.25em; }
+  .hitl.nxt .nx-cmp td { padding-inline: 0.3em; }
+  .hitl.nxt .nx-cmp td.nx-c-doing { max-width: 9em; }
+  .hitl.nxt .nx-cmp .nx-c-job { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 900px) {
+  .hitl.nxt .nx-cmp :is(.nx-c-job, td.nx-c-doing) { max-width: 7.5em; }
+  .hitl.nxt .nx-cmp td { padding-inline: 0.2em; }
+  .hitl.nxt .nx-cmp th .btn { padding-inline: 0.15em; gap: 1px; }
+}
+/* Below a small desktop the type comes down too, never under the kit's 12 px. */
+@media (max-width: 1100px) { .hitl.nxt .nx-cmp { font-size: 12px; } .hitl.nxt .nx-cmp .nx-p-flag { font-size: 1em; } }

@@ -7,6 +7,7 @@ import.meta.glob('./styles/*.css', { eager: true });
 import { h, calendarDate, fmtMoney } from './dom.js';
 import { lineChart, sample } from './charts.js';
 import { calendarWeek } from '../sim/util.js';
+import { clockHeld } from '../sim/clock.js';
 import { createHud } from './hud.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
@@ -60,7 +61,7 @@ import { retireOptions, ipoChecklist } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, letterArrived, mailOn } from './mail.js';
-import { pressesSwitch } from './switch.js';
+import { pressesControl, letGoIn } from './switch.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
 import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere } from './v2content.js';
@@ -76,6 +77,7 @@ const PANEL_REFRESH_MS = 150;
 export function createUI({ root, getState, dispatch, controls }) {
   const layer = h('div.hitl');
   root.append(layer);
+  letGoIn(layer);
   const cardOpts = cardOptions(globalThis.location?.search);
   if (cardOpts) showCard(layer, cardOpts);
   setPortraitSource(() => controls.renderer ?? controls.getRenderer?.() ?? null);
@@ -107,6 +109,8 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   const ui = {
     setSpeed(k) {
+      // While time has not started there is no speed to choose, and nothing to remember for later.
+      if (getState() && clockHeld(getState())) return;
       if (k > 0) lastSpeed = k;
       controls.setSpeed(k);
       sfx('click');
@@ -429,8 +433,8 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   // Overlays take keys in stacking order: settings, title, tutorial, popups, game over.
   ui.modalKey = (e) => {
-    if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); e.preventDefault(); return true; }
-    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (e.key === 'Tab') settings.tab(e.shiftKey); if (!pressesSwitch(e)) e.preventDefault(); return true; }
+    if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); if (!pressesControl(e)) e.preventDefault(); return true; }
+    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (e.key === 'Tab') settings.tab(e.shiftKey); if (!pressesControl(e)) e.preventDefault(); return true; }
     if (title.isOpen) return true;
     if (chat.onKey(e)) return true;
     if (tutorial.onKey(e)) return true;
@@ -454,7 +458,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (buildMode.onKey(e)) return;
     if (menu.onKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
-    if (e.code === 'Space' && !pressesSwitch(e)) { e.preventDefault(); ui.togglePause(); return; }
+    if (e.code === 'Space' && !pressesControl(e)) { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
     if (e.key === '2') return ui.setSpeed(2);
     if (e.key === '3') return ui.setSpeed(4);
@@ -571,6 +575,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     // The first user test's card waits while the player watches the stranger.
     const asked = testHold.holds(state) ? { ...state, pendingDecision: null } : state;
     if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() });
+    // A phone's card gets the room between the top bar and the bottom row, so Yak folds while one is up.
+    chat.hold(PHONE.matches && !!(popups.open || announcer.open));
     swoopFade.update();
     next?.update(asked);
     buildMode.update(state);

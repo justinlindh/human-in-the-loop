@@ -4,6 +4,7 @@ import * as sim from '../../sim/index.js';
 import { h, setText, fmtMoney } from '../dom.js';
 import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount } from './model.js';
+import { meaningShown } from '../v2content.js';
 
 const HEADS = [['cash', 'Cash'], ['strain', 'Energy'], ['brand', 'Brand'], ['score', 'Final score']];
 // The score has no figure of its own now: only what a choice takes from it.
@@ -66,7 +67,7 @@ export function createQuestion({ root, choose, onPreview }) {
   function build(s, d) {
     const parts = sim.choiceEffects?.(s, d) ?? [];
     const here = new Set(s.staff.map((p) => p.id));
-    views = d.choices.map((c, i) => choiceView(parts[i] ?? [], here));
+    views = d.choices.map((c, i) => choiceView(parts[i] ?? [], here, meaningShown(s)));
     previewing = -1;
     const asker = s.staff.find((p) => p.id === d.subjectId) ?? s.staff.find((p) => p.founder) ?? null;
     const now = totals(s, null).now;
@@ -79,7 +80,7 @@ export function createQuestion({ root, choose, onPreview }) {
     // A column only for a figure some choice moves; with none, no table.
     const moving = HEADS.filter(([key]) => views.some((v) => v.cells[key]));
     heads = big ? [] : moving;
-    const later = views.some((v) => v.notes.length || v.vague);
+    const later = views.some((v) => v.notes.length || v.vague || v.unsaid);
     const figure = (v, key) => {
       const cell = v.cells[key];
       if (!cell) return null;
@@ -117,7 +118,7 @@ export function createQuestion({ root, choose, onPreview }) {
             f ? h(`span.nx-fig${f.bad ? '.nx-bad' : ''}`, { text: f.text }) : h('span.nx-none', { text: 'no change' }));
         }),
         later ? h('span.nx-line2', null, h('span', { text: 'Also' }),
-          h('span.nx-also', { text: [...v.notes, v.vague ? 'hard to say' : null].filter(Boolean).join(' · ') || 'nothing else' })) : null);
+          h('span.nx-also', { text: [...v.notes, v.unsaid, v.vague ? 'hard to say' : null].filter(Boolean).join(' · ') || 'nothing else' })) : null);
       const b = h(`button.nx-choice${off ? '.nx-off' : ''}`, { type: 'button' },
         h('span.nx-key', { text: String(i + 1) }), words,
         big ? rows : h('span.nx-costs', null,

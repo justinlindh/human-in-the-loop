@@ -945,7 +945,8 @@ export function localBox(e) {
   return b;
 }
 
-// A NOC's bounds without the floor glow and chairs the renderer adds round its model.
+// A NOC's bounds without the floor glow and chairs the renderer adds round its model. Its wall of
+// screens is drawn apart from the rest (`hung`) and counts whether it is up or lowered.
 function nocBox(e) {
   if (e.nocBox) return e.nocBox;
   const inner = e.obj.children[0];
@@ -953,6 +954,7 @@ function nocBox(e) {
   e.obj.position.set(0, e.obj.position.y, 0); e.obj.rotation.y = 0; e.obj.scale.set(1, 1, 1);
   e.obj.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(inner);
+  for (const m of e.hung ?? []) b.expandByObject(m);
   e.obj.position.set(saved.x, e.obj.position.y, saved.z); e.obj.rotation.y = saved.r; e.obj.scale.copy(saved.s);
   e.obj.updateMatrixWorld(true);
   e.nocBox = b;

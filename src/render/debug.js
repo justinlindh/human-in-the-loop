@@ -207,9 +207,13 @@ export function gameSwitch() {
 
 // Every facial expression (face.js), one person each, all facing the camera, across skins and
 // hair styles. Query `look=1` turns the eyes toward the board's centre; `face=a,b` shows only those
-// expressions (one name frames a single close-up).
+// expressions (one name frames a single close-up); `who=N` gives every expression to the same person,
+// `beard=full` (look.js) that beard to everyone, and `talk=0.5` holds their mouths at that loudness.
 export function buildFaceBoard(group) {
   const only = new URLSearchParams(location.search).get('face');
+  const who = new URLSearchParams(location.search).get('who');
+  const beard = new URLSearchParams(location.search).get('beard');
+  const talk = Number(new URLSearchParams(location.search).get('talk') ?? 0);
   const names = only ? only.split(',').filter((n) => EXPRESSIONS[n]) : Object.keys(EXPRESSIONS);
   const cols = Math.min(6, names.length), rows = Math.ceil(names.length / cols);
   const w = cols * 0.8, d = rows * 1.1;
@@ -221,12 +225,13 @@ export function buildFaceBoard(group) {
   const look = new URLSearchParams(location.search).get('look') === '1';
   loadModels(['chibi']).then(() => {
     names.forEach((name, n) => {
-      const col = n % cols, row = Math.floor(n / cols), i = Object.keys(EXPRESSIONS).indexOf(name);
-      const c = createCharacter({ skin: i % 6, hair: i % 8, style: i % 8, hairColor: HAIRC[i % 8], shirt: SHIRTS[i % 10], pants: PANTS[0], accessory: 'none', build: 1 }, ROLE_COLORS[ROLES[i % 6]], { role: ROLES[i % 6], seed: `face-${i}` });
+      const col = n % cols, row = Math.floor(n / cols), i = who == null ? Object.keys(EXPRESSIONS).indexOf(name) : Number(who);
+      const c = createCharacter({ skin: i % 6, hair: i % 8, style: i % 8, hairColor: HAIRC[i % 8], shirt: SHIRTS[i % 10], pants: PANTS[0], accessory: 'none', build: 1, ...(beard && { face: { beard } }) }, ROLE_COLORS[ROLES[i % 6]], { role: ROLES[i % 6], seed: `face-${i}` });
       c.root.position.set((col - (cols - 1) / 2) * 0.8, 0.04, (row - (rows - 1) / 2) * 1.1);
       c.root.rotation.y = Math.PI / 4;
       c.root.name = `face-${name}`;
       c.express(name, { hold: Infinity, blend: 0.01 });
+      if (talk) c.setTalk(talk);
       if (look) c.lookAt(new THREE.Vector3(0, 0.8, 0), { hold: Infinity });
       group.add(c.root);
       chars.push(c);
