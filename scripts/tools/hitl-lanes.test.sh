@@ -35,14 +35,21 @@ case "\$1" in
   # arrive: a teammate message reaches the lane (and is read at once, so its inbox stays empty) while the wait
   # for an idle pane goes on: it shows only in the transcript.
   capture-pane) [ -f "$tmp/arrive" ] && { printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":"<teammate-message teammate_id=\\\\"team-lead\\\\">new ask"}}\n' "\$(date -u +%FT%T.%3NZ)" >>"$tmp/t1.jsonl"; rm -f "$tmp/arrive"; }
-    if [ -f "$tmp/zoom" ]; then printf '%s\n' '────' "❯ \$(cat "$tmp/inbox-text" 2>/dev/null)" '────'
+    if [ -f "$tmp/zoom" ]; then
+      text="\$(cat "$tmp/inbox-text" 2>/dev/null)"
+      # wrap: a narrow pane shows the text on two rows.
+      if [ -f "$tmp/wrap" ] && [ -n "\$text" ]; then printf '%s\n' '────' "❯ \${text:0:4}" "  \${text:4}" '────'
+      else printf '%s\n' '────' "❯ \$text" '────'; fi
     else { [ -f "$tmp/busy" ] && echo "esc to interrupt"; echo "status @\${PANE_NAME:-lane}"; true; }; fi ;;
   display) [ -f "$tmp/zoom" ] && echo 1 || echo 0 ;;
   resize-pane) if [ -f "$tmp/zoom" ]; then rm -f "$tmp/zoom"; else : >"$tmp/zoom"; fi ;;
   # The input box is the file inbox-text (seen while zoomed); Enter sends it: exactly /compact compacts.
   send-keys) echo "\$*" >>"$tmp/keys"
     case "\$4" in
-      -l) printf '%s' "\$5" >>"$tmp/inbox-text" ;;
+      -l) printf '%s' "\$5" >>"$tmp/inbox-text"
+        # interrupt: a message reaches the lead while the text is being typed.
+        [ -f "$tmp/interrupt" ] && echo '[{"from":"x","read":false}]' >"$tmp/leadteams/session-l/inboxes/team-lead.json" ;;
+      BSpace) t="\$(cat "$tmp/inbox-text")"; printf '%s' "\${t%?}" >"$tmp/inbox-text" ;;
       C-u) : >"$tmp/inbox-text" ;;
       Enter) [ "\$(cat "$tmp/inbox-text" 2>/dev/null)" = /compact ] && { [ -f "$tmp/noconfirm" ] || echo '{"type":"system","subtype":"compact_boundary"}' >>"$tmp/t1.jsonl"; }; : >"$tmp/inbox-text" ;;
     esac; true ;;
@@ -177,8 +184,15 @@ ready; printf 'half a thought' >"$tmp/inbox-text"; held_by "text in the input li
 grep -q C-u "$tmp/keys" && fail "the lead's input line is never cleared"
 [ "$(cat "$tmp/inbox-text")" = 'half a thought' ] || fail "the owner's text is left as it was: $(cat "$tmp/inbox-text")"
 ready; lead
-[ $rc -eq 0 ] && grep -q '^compacted team-lead (context before: 700000 tokens)' "$tmp/out" && grep -q 'Re-read memory/handoffs/team-lead.md' "$tmp/keys" && ! grep -q C-u "$tmp/keys" \
-  && grep -qP '^\S+\tteam-lead\tcompact\tpre=700000' "$mem/reset-trial.log" || fail "the lead is compacted and told to re-read its handoff: $rc $(cat "$tmp/out") $(cat "$tmp/keys")"
+[ $rc -eq 0 ] && grep -q '^compacted team-lead (context before: 700000 tokens)' "$tmp/out" && [ "$(grep -c -- ' -l ' "$tmp/keys")" = 1 ] && grep -q -- ' -l /compact$' "$tmp/keys" && ! grep -q C-u "$tmp/keys" \
+  && grep -qP '^\S+\tteam-lead\tcompact\tpre=700000' "$mem/reset-trial.log" || fail "the lead is compacted and nothing but /compact is typed: $rc $(cat "$tmp/out") $(cat "$tmp/keys")"
+ready; touch "$tmp/wrap" "$tmp/interrupt"; lead
+[ $rc -eq 3 ] && grep -q 'changed while /compact was typed' "$tmp/out" && ! grep -q Enter "$tmp/keys" && [ -z "$(cat "$tmp/inbox-text")" ] \
+  || fail "a wrapped /compact that may not be sent is taken back: $rc $(cat "$tmp/out") left: $(cat "$tmp/inbox-text")"
+rm -f "$tmp/wrap" "$tmp/interrupt"
+ready; echo 'not json' >"$lteam/inboxes/team-lead.json"; held_by "an inbox it cannot read" "the lead's inbox can't be read"
+ready; : >"$lteam/inboxes/team-lead.json"; held_by "an empty inbox file" "the lead's inbox can't be read"
+ready; rm "$lteam/inboxes/team-lead.json"; lead --check; [ $rc -eq 0 ] || fail "no inbox file is no message: $rc $(cat "$tmp/out")"
 ready; touch "$tmp/noconfirm"; HITL_LEAD_CONFIRM=1 lead; [ $rc -eq 1 ] && grep -q 'no compaction was recorded' "$tmp/out" || fail "an unrecorded compaction is an error: $rc $(cat "$tmp/out")"
 rm -f "$tmp/noconfirm"
 lead --bogus; [ $rc -eq 2 ] || fail "an unknown option for the lead exits 2: $rc"

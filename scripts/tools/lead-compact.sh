@@ -2,7 +2,7 @@
 # Compacts the team lead's session before the engine cuts it mid-work, only when nobody is using it:
 # the context is over the size, the last turn ended over a minute ago and no spinner shows, the input
 # line is empty (the owner types there), no message is unread, and the lead's handoff is fresh. It never
-# clears the input line. After the compact it types one line asking the lead to re-read its handoff.
+# clears the input line, and /compact is the only thing it ever types there.
 # Usage: hitl-autocompact.sh team-lead [--check]   (which runs this)
 #   --check   print every condition and whether the lead would be compacted; types nothing
 # Exit 0 compacted (or, with --check, it would be); 3 held (reasons on stdout); 1 error; 2 usage.
@@ -47,7 +47,14 @@ idle_for() {
   at="$(records | tail -n 1 | jq -r 'select(.type == "assistant" and (.message.stop_reason? // "tool_use") != "tool_use") | .timestamp // empty')"
   [ -n "$at" ] && echo $(($(date +%s) - $(date -d "$at" +%s)))
 }
-unread() { jq '[.[] | select(.read != true)] | length' "$team/inboxes/team-lead.json" 2>/dev/null || echo 0; }
+# The number of unread messages, "?" when the inbox is there but can't be read. No inbox file means
+# no message was ever sent.
+unread() {
+  local f="$team/inboxes/team-lead.json" n
+  [ -e "$f" ] || { echo 0; return; }
+  n="$(jq 'if type == "array" then [.[] | select(.read != true)] | length else error("not a list") end' "$f" 2>/dev/null)" && [ -n "$n" ] || n='?'
+  echo "$n"
+}
 # The spinner sits just above the input box, and the lead's list of agents can put many rows under it:
 # look from a few rows above the last prompt mark to the bottom.
 spinner() {
@@ -72,7 +79,11 @@ idle="$(idle_for)"
 if [ -n "$idle" ]; then turn="ended $idle s ago"; else turn="still open"; fi
 cond $((${idle:--1} >= IDLE ? 0 : 1)) "turn $turn (over $IDLE s)" "a turn is open or ended under $IDLE s ago"
 n="$(unread)"
-cond $((n == 0 ? 0 : 1)) "$n unread message(s)" "the lead has unread messages"
+case "$n" in
+  0) cond 0 "0 unread messages" "" ;;
+  '?') cond 1 "inbox can't be read" "the lead's inbox can't be read" ;;
+  *) cond 1 "$n unread message(s)" "the lead has unread messages" ;;
+esac
 hand="$mem/handoffs/team-lead.md"
 if [ -f "$hand" ]; then age=$(($(date +%s) - $(stat -c %Y "$hand"))); else age=""; fi
 if [ -n "$age" ]; then changed="changed $((age / 60)) min ago"; else changed=missing; fi
@@ -91,16 +102,18 @@ if [ -n "$check" ]; then
   printf 'held: %s\n' "${held[@]}"; exit 3
 fi
 
-# Types <text> into the empty input line and presses Enter only if the line then holds exactly that and
-# nothing has happened meanwhile. Someone else's text is never removed: ours is taken back only when it
-# was typed after theirs.
+# Types /compact into the empty input line and presses Enter only if the line then holds exactly that
+# and nothing has happened meanwhile. Someone else's text is never removed: ours is taken back only when
+# the line ends with it, compared without whitespace since a narrow pane wraps it.
 send() {
-  local text="$1" got size i
+  local text=/compact got='' size i
   got="$(box)" && [ -z "${got//[[:space:]]/}" ] || return 1
   size="$(stat -c %s "$transcript")"
   tmux send-keys -t "$pane" -l "$text"; sleep "${PANE_GAP:-1}"
-  got="$(box)"
-  if [ "$(tr -d '[:space:]' <<<"$got")" = "$(tr -d '[:space:]' <<<"$text")" ] && [ "$(stat -c %s "$transcript")" = "$size" ] && [ "$(unread)" = 0 ] && ! spinner; then
+  got=''
+  for i in 1 2 3; do got="$(box)" && break; sleep "${PANE_GAP:-1}"; done
+  got="${got//[[:space:]]/}"
+  if [ "$got" = "$text" ] && [ "$(stat -c %s "$transcript")" = "$size" ] && [ "$(unread)" = 0 ] && ! spinner; then
     tmux send-keys -t "$pane" Enter; return 0
   fi
   if [[ "$got" == *"$text" ]]; then for ((i = 0; i < ${#text}; i++)); do tmux send-keys -t "$pane" BSpace; done; fi
@@ -108,13 +121,11 @@ send() {
 }
 boundaries() { grep -c '"subtype":"compact_boundary"' "$transcript"; }
 before="$(boundaries)"
-send /compact || { echo "held: the lead's session changed while /compact was typed; not sent"; exit 3; }
+send || { echo "held: the lead's session changed while /compact was typed; not sent"; exit 3; }
 end=$((SECONDS + ${HITL_LEAD_CONFIRM:-600}))
 until [ "$(boundaries)" -gt "$before" ]; do
   [ $SECONDS -lt $end ] || { echo "/compact sent to the lead, but no compaction was recorded" >&2; exit 1; }
   sleep "${RESET_POLL:-5}"
 done
 printf '%s\tteam-lead\tcompact\tpre=%s\ttranscript=%s\n' "$(date -u +%FT%TZ)" "$ctx" "$(basename "$transcript")" >>"$mem/reset-trial.log"
-sleep "${HITL_RESET_RESTATE_WAIT:-3}"
-send "You've been compacted. Re-read memory/handoffs/team-lead.md and carry on." || echo "compacted team-lead, but left its input line alone: the prompt was not sent" >&2
 echo "compacted team-lead (context before: $ctx tokens)"
