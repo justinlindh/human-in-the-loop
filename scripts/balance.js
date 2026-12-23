@@ -210,7 +210,8 @@ async function main() {
   console.log(`seeds per bot: ${seeds}, start: ${startEra}/${startMode}, through the career checkpoint${sets.length ? `, set ${sets.map(([p, v]) => `${p}=${v}`).join(' ')}` : ''}`);
   console.table(rows);
   const pooled = bots.flatMap((name) => all[name]);
-  console.log(`pooled median score ${fmt(median(pooled.map((r) => r.score)))}, before the era factor ${fmt(median(pooled.map((r) => r.raw)))}`);
+  const mean = (xs) => xs.reduce((a, x) => a + x, 0) / xs.length;
+  console.log(`mean score ${fmt(mean(pooled.map((r) => r.score)))} over every bot and seed, before the era factor ${fmt(mean(pooled.map((r) => r.raw)))}`);
 
   // Era by era after the starting one: how many runs reached each era, and median cash, staff, and MRR on arrival.
   // From an early start, reaching the next chapter means surviving the one before it (the dot-com bust, say).
