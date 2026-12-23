@@ -2,6 +2,7 @@
 import { needsYou } from '../hud.js';
 import { fmtMoney } from '../dom.js';
 import { strainOf } from '../v2content.js';
+import { chatAppName } from '../../data/early-eras.js';
 
 export const firstName = (p) => String(p?.name ?? '').split(' ')[0];
 
@@ -31,14 +32,14 @@ const VERB = { money: 'See money', refresh: 'Assign', team: 'Give work', warn: '
 // How long "Leave it" keeps a row, or a person, off the list.
 export const LEAVE_WEEKS = 8;
 
-// Questions in Yak that still wait for a reply.
+// Questions in the company chat that still wait for a reply.
 export const openPrompts = (s) => (s.chatPrompts ?? []).filter((p) => !p.resolved);
 
 // Whether the awards bot also announces this award in the chat. Chat arrives apart from other events and
 // later, so this goes by the award itself: the worst-outage trophy is the one with no line.
 export const chatCarriesAward = (e) => !e.text.startsWith('Worst Outage:');
 
-// How many more people upkeep needs: the shortfall in units of what one person on it covers now. With nobody
+// How many more people maintenance needs:the shortfall in units of what one person on it covers now. With nobody
 // on it, needsYou's own row says so.
 export function upkeepShort(s) {
   const short = s.ops?.maintenanceShortfall ?? 0;
@@ -57,8 +58,8 @@ export function needRows(s, extra = [], left = new Map()) {
     out.push({ key: 'outage', tone: 'danger', title: `${p?.name ?? 'A product'} is down`, note: s.outage.unrecoverable ? 'Nobody can fix it' : 'Customers are waiting', verb: 'Send help', go: ['ops'] });
   }
   const more = upkeepShort(s);
-  const upkeep = more ? [{ key: `upkeep:${more}`, icon: 'refresh', text: `Upkeep needs ${more} more`, go: ['staff'] }] : [];
-  const prompts = openPrompts(s).map((p) => ({ key: `prompt:${p.id}`, icon: 'chat', text: 'Yak is waiting for your reply', go: ['yak', p.id] }));
+  const upkeep = more ? [{ key: `upkeep:${more}`, icon: 'refresh', text: `Maintenance needs ${more} more`, go: ['staff'] }] : [];
+  const prompts = openPrompts(s).map((p) => ({ key: `prompt:${p.id}`, icon: 'chat', text: `${chatAppName(s)} is waiting for your reply`, go: ['yak', p.id] }));
   for (const n of [...prompts, ...extra, ...needsYou(s), ...upkeep]) {
     if (s.outage && n.key === 'outage') continue;
     const idle = n.key === 'idle' ? idlePeople(s).filter((p) => !gone(`idle:${p.id}`)) : null;
