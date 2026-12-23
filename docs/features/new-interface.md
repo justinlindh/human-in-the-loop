@@ -4,7 +4,7 @@
 
 ## Top bar
 
-- Company, cash, team, three bead meters and the calendar line, with speed keys and mail.
+- Company, cash, team, three bead meters and the calendar line, with speed keys, the advisors' lightbulb (its dot and glow as in today's interface) and mail. A small window, a phone on its side and a phone under 390 px wide have one running speed key, which steps through the speeds.
 - Figures arrive: a new company's top bar has cash, each week and the team; income, the brand meter and the chat come with the first thing shipped, and the know-how and messy code meters once something has broken or either is in a bad way. A choice that would move a hidden meter shows it, and the chat comes early if it has a question or news worth keeping.
 
 ## Needs list
@@ -43,6 +43,7 @@
 
 - The People menu opens on the team by what they do. Whoever is idle comes first, with up to three jobs they could take and what each would change (and what would suffer), "Something else" and "Leave it"; then the worn out, each project, maintenance ("nobody on it", or how many more people it needs), support and checking with the share covered when it is under all of it, and the other jobs, one energy bar each, with burnt out, coasting and a waiting career path as tags. "Compare" (not on a phone) sets everyone side by side across the window: job, what they are doing, level, pay, energy, Meaning once it is revealed, know-how and the four skills, sorted by whichever heading is pressed. A row opens the person, and whoever has nothing to do picks a job in place.
 - A person's page: how rested they are (Energy) and, when the game can tell, about how many weeks until they burn out. Someone worn out or heading that way gets up to three things that would help, each with what it changes, what waits meanwhile, its price and its time away, none marked as best. Under their four skills, "Growth" holds level, pay, path, mood, traits and record, "Other work" holds every job, mentoring, training and leave, with "See as" and "Let go" beside them; the first press of "Let go" says their know-how goes too. Once Meaning is revealed, a line under its bar in "Growth" says what it is and what would bring it back for this person, naming only what the company can give them now.
+- Hiring: while somebody can be taken on, the chair of the desk the next hire would take carries a small "+" named "Hire for this desk" (it grows into those words on hover or focus), shown as the full tag while People is open. A click or tap opens the list for that desk. There is none while that desk is hidden by a panel or off screen, during a filmed moment or while a question is up. Opened for a job, the list starts with the people who can take it. One candidate is open (role, level, traits in words, the four skills, pay each week and the fee), the next is a row, and "n more people" shows the rest; a row opens that person.
 
 ## Unchecked agents
 
