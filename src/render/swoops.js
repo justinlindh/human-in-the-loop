@@ -75,7 +75,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     const staff = getStaff();
     showMarks(1);
     // The run is over: nothing after it is held back by it, and no moment's zoom is under it.
-    if (kind === 'ending') { wide(true); tell({ phase: 'end' }); return; }
+    if (kind === 'ending') { getSurroundings().reach(false); wide(true); tell({ phase: 'end' }); return; }
     // Cut as it starts (the Skip that top speed presses by itself), it hasn't been seen.
     if (swoop.t >= SEEN_S) rules.played(kind);
     if (kind === 'office_move') { getOffice()?.dropNow(); staff?.spotlights.end(key); key = null; }
@@ -135,6 +135,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       plain: (p, q, i) => !dazzled(p, q, i),
     });
     if (!swoop.play('ending', keys, { settle: ENDING.wide })) return false;
+    getSurroundings().reach(true);
     const { won = false, reason = null } = state.gameOver ?? {};
     if (who >= 0) staff.faceCamera(stars[who].s.id, new THREE.Vector3(...keys.find((k) => k.t === ENDING.in).pos), won ? 'beaming' : 'worried', ENDING.rise);
     const [face, leave] = who >= 0 ? [ENDING.in, ENDING.leave] : [null, null];

@@ -330,7 +330,7 @@ describe('ending it by a press', () => {
 
 describe('when one plays', () => {
   const PRINTER = { c: { x: 0, z: 0 }, bat: { x: 0.9, z: 0 }, hits: [1, 2] };
-  let rig, busy, live, swoops, cam, dropNow, announced, faceCamera, founder;
+  let rig, busy, live, swoops, cam, dropNow, announced, faceCamera, founder, reach;
   const heard = (e) => announced.push(e.detail);
   const settings = (detail) => window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail }));
   beforeEach(() => {
@@ -340,7 +340,7 @@ describe('when one plays', () => {
       begin: (kind, cut) => { const key = `${kind}-${live.length + 1}`; live.push({ kind, key, cut }); return key; },
       end: (key) => { live = live.filter((s) => s.key !== key); },
     };
-    faceCamera = vi.fn();
+    faceCamera = vi.fn(); reach = vi.fn();
     showMarks.mockClear();
     founder = { seated: true, root: new THREE.Group(), head: new THREE.Group() };
     founder.head.position.set(0, 1.02, 0);
@@ -350,7 +350,7 @@ describe('when one plays', () => {
     swoops = createSwoops({
       rig, busy: () => busy, getOffice: () => office,
       getStaff: () => ({ spotlights, giveViewBack: cam.giveBack, faceCamera, charOf: () => founder }),
-      getSurroundings: () => ({ exterior: () => FLOOR, holdTraffic() {} }),
+      getSurroundings: () => ({ exterior: () => FLOOR, holdTraffic() {}, reach }),
     });
     swoops.setGame(1);
     settings({ momentCamera: true });
@@ -429,6 +429,18 @@ describe('when one plays', () => {
     faceCamera.mockClear();
     expect(over(true)).toBe(true);
     expect(faceCamera).not.toHaveBeenCalled();
+  });
+
+  it('has more ground out while the end of a run is up, and only then', () => {
+    expect(smash()).toBe(true);
+    swoops.cancel();
+    expect(reach).not.toHaveBeenCalled();
+    over(true);
+    expect(reach.mock.calls).toEqual([[true]]);
+    swoops.step(ENDING.wide + 1);
+    expect(reach.mock.calls).toEqual([[true]]);
+    swoops.cancel();
+    expect(reach.mock.calls).toEqual([[true], [false]]);
   });
 
   it('hides the marks over heads while the camera is low, and shows them again after', () => {

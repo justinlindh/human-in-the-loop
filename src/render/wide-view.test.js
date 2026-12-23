@@ -11,6 +11,7 @@ const { layOutdoors } = await import('./outdoors-stages.js');
 const { groundY } = await import('./surroundings.js');
 const { endShot, ENDING } = await import('./swoop.js');
 const { BOARD } = await import('./wide-view.js');
+const { APRON_OUT } = await import('./outdoors.js');
 
 const WALL = 0.25;
 const OFFICES = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [2, 3]].map(([stage, n]) => {
@@ -47,26 +48,35 @@ describe('the whole office in a window of any shape', () => {
     }
   });
 
+  // A tall window and the garage make do with the board. The others have the ground past it too, which must
+  // still be mostly there at the bottom of the picture and may only run out further up.
   it('never shows where the ground ends this side of the office', () => {
-    const boards = new Map(OFFICES.map((o) => [o, board(o)])), bare = [], ray = new THREE.Vector3();
+    const boards = new Map(OFFICES.map((o) => [o, board(o)])), bare = [], ray = new THREE.Vector3(), [full, gone] = APRON_OUT;
     each((cam, o, name) => {
       const b = boards.get(o), p = cam.position;
       for (const u of [-1, 1]) for (let v = -1; v <= 1; v += 0.1) {
         ray.set(u, v, 0.5).unproject(cam).sub(p);
         if (ray.y >= 0) break;
         const t = (b.gy - p.y) / ray.y, x = p.x + ray.x * t, z = p.z + ray.z * t;
-        if (x * p.x + z * p.z > 0 && (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1)) bare.push(`${name}: ${u}, ${v.toFixed(1)}`);
+        const past = Math.hypot(Math.max(0, b.x0 - x, x - b.x1), Math.max(0, b.z0 - z, z - b.z1));
+        const most = cam.aspect < 1.3 || !o.stage ? 0 : v < -0.75 ? (full + gone) / 2 : gone;
+        if (x * p.x + z * p.z > 0 && past > most) bare.push(`${name}: ${u}, ${v.toFixed(1)}, ${past.toFixed(1)} m past`);
       }
     });
     expect(bare).toEqual([]);
   });
 
-  it('holds the whole floor, and fills the window with it', () => {
+  it('holds the whole floor: large in a tall window, with room for the park round it in a wide one', () => {
     each((cam, { W, D }, name) => {
       const at = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3((x * W) / 2, 0, (z * D) / 2).project(cam));
-      const wide = Math.max(...at.map((q) => Math.abs(q.x))), low = -Math.min(...at.map((q) => q.y));
+      const xs = at.map((q) => q.x), wide = Math.max(...xs.map(Math.abs)), low = -Math.min(...at.map((q) => q.y));
       expect(Math.max(wide, low), name).toBeLessThan(1.04);
-      expect(Math.max(wide, low), name).toBeGreaterThan(0.7);
+      if (cam.aspect < 1.3) expect(Math.max(wide, low), name).toBeGreaterThan(0.7);
+      else {
+        const share = (Math.max(...xs) - Math.min(...xs)) / 2;
+        expect(share, name).toBeGreaterThan(0.28);
+        expect(share, name).toBeLessThan(0.65);
+      }
     });
   });
 });

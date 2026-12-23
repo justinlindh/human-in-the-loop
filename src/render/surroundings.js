@@ -205,6 +205,7 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
   let built = null;        // { stage, L, lite } of the current build, or null when it is out of date
   let era = null;
   let throwback = false;
+  let far = false;         // the ground carries on past the board's edges
 
   function clear() {
     if (!cur) return;
@@ -446,6 +447,7 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
     group.add(merged.flat, merged.px, merged.nx, merged.pz, merged.nz, dyn);
     root.add(group);
     const scenery = buildOutdoors(layout, { parent: group, scene: parent, root });
+    if (far) scenery.reach(true);
     cur = { group, scenery, sides: { px: merged.px, nx: merged.nx, pz: merged.pz, nz: merged.nz }, movers: movers.map((mv) => ({ ...mv, t: rnd() * mv.gap[1], car: null })), clouds, drones, glows, feet, dyn, owned, signMats, paintMats, rentalFront, gy, street: streets[0] };
     applyYaw();
   }
@@ -548,8 +550,14 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
     return { era, billboard: signEra ? eraBillboard(signEra)[0] : null, fascia: era === 'preinternet' ? cur.rentalFront : null, feet: cur.feet, cars, lanes, gy: cur.gy, street: cur.street };
   }
 
+  // More ground past the board's edges, while a view takes them in.
+  function reach(on) {
+    far = on;
+    if (on ? ready() : cur) cur.scenery.reach(on);
+  }
+
   // Nothing new drives in for this many seconds (a camera is on the road).
   function holdTraffic(s) { for (const mv of cur?.movers ?? []) if (!mv.car) mv.t = Math.max(mv.t, s); }
 
-  return { setStage, setEra, setThrowback, setQuality, setViewYaw, update, draw, exterior, holdTraffic, get group() { return root; }, get windowView() { return cur?.scenery.view ?? null; } };
+  return { setStage, setEra, setThrowback, setQuality, setViewYaw, update, draw, exterior, holdTraffic, reach, get group() { return root; }, get windowView() { return cur?.scenery.view ?? null; } };
 }

@@ -373,9 +373,9 @@ export function endShot({ W, D, yaw, desks, ok = () => true, plain = () => true 
   // The whole office, `turn` round from its best view and that much of the way out to it.
   const wide = (turn, out) => (aspect) => {
     if (aspect !== shape) { whole = wideView(W, D, aspect); shape = aspect; }
-    const { angle, pitch, dist, back, fov } = whole, a = angle + turn, r = dist * out;
-    const look = [-mx * sin(angle) * back, 0, -mz * cos(angle) * back];
-    return { look, pos: [look[0] + mx * sin(a) * r * cos(pitch), r * sin(pitch), look[2] + mz * cos(a) * r * cos(pitch)], fov };
+    const { angle, pitch, dist, back, lift, fov } = whole, a = angle + turn, r = dist * out;
+    const look = [-mx * sin(angle) * back, lift, -mz * cos(angle) * back];
+    return { look, pos: [look[0] + mx * sin(a) * r * cos(pitch), lift + r * sin(pitch), look[2] + mz * cos(a) * r * cos(pitch)], fov };
   };
   const out = [[ENDING.wide, wide(0.07, 0.94)], [ENDING.seconds, wide(0, 1)]].map(([t, view]) => ({ t, ...view(16 / 9), view }));
   const frames = desks.map((d) => deskFrame({ ...d, yaw }));
