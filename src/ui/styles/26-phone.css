@@ -7,6 +7,8 @@
   .hitl .toasts .toast.clickable { pointer-events: auto; }
   .hitl .toasts .toast { align-items: center; }
   .hitl .toasts .toast .tt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  /* A scene's caption, or a result line, takes the same place: the notices stand above it. */
+  .hitl:has(> .moment-cap.show) .toasts { bottom: calc(var(--bottom-h, 6em) + 6.4em); }
   .hitl.building .toasts, .hitl.popup-open .toasts { display: none; }
 }
 

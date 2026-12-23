@@ -27,7 +27,7 @@ const REQUIRED_KEYS = [
   'flags', 'stats', 'history', 'gameOver', 'era', 'eraSchedule', 'unlocks', 'goals', 'office', 'founding',
 ];
 
-const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], firstAsksSeen: [], needsLeft: {}, radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
+const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], firstAsksSeen: [], officeLog: [], needsLeft: {}, radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
   debtFlow: { work: 0, automation: 0, products: 0, lowKnowledge: 0, seniors: 0, maintenance: 0, reviews: 0, oneOff: 0, net: 0 } });
 const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null, training: null });
 
@@ -125,7 +125,7 @@ function wellFormed(state) {
   const lists = ['staff', 'candidates', 'projects', 'products', 'campaigns', 'incidentLog', 'history'];
   if (!lists.every((k) => arrayOfObjects(state[k]))) return false;
   if (!isObj(state.office) || !arrayOfObjects(state.office.placed)) return false;
-  if (['modifiers', 'scheduled', 'chatLog', 'chatPrompts', 'mail'].some((k) => k in state && !arrayOfObjects(state[k]))) return false;
+  if (['modifiers', 'scheduled', 'chatLog', 'chatPrompts', 'mail', 'officeLog'].some((k) => k in state && !arrayOfObjects(state[k]))) return false;
   if (![...state.staff, ...state.candidates].every((p) => isObj(p.assignment) && isObj(p.skills) && Array.isArray(p.traits))) return false;
   return ['rng', 'automation', 'market', 'models', 'stats', 'flags', 'ops', 'security', 'policies', 'era', 'eraSchedule', 'unlocks', 'goals'].every((k) => isObj(state[k]));
 }
@@ -156,7 +156,7 @@ function normalize(state) {
   for (const x of [...state.projects, ...state.products]) x.userTest ??= null;
   // A product saved before review bases were kept is measured from its score.
   for (const p of state.products) p.reviewBase ??= p.score;
-  for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; }
+  for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; p.scoreReason ??= null; p.scoreParts ??= null; }
   // A company saved before menus arrived one by one has them all, and shows no tips.
   if (!('tipsSeen' in state)) {
     state.tipsSeen = null;

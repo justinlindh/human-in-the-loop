@@ -110,7 +110,7 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         setText(r.name, projectLabel(s, j));
         const work = testWork(j);
         setText(r.work, work ?? '');
-        r.work.hidden = !work;
+        setHidden(r.work, !work);
         setText(r.note, why ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
         toggleClass(r.el, 'nx-stuck', !!why);
         toggleClass(r.el, 'nx-almost', !why && done >= ALMOST);

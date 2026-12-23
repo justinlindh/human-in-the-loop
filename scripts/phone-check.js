@@ -31,6 +31,8 @@
 //              are uncovered, and nothing on the card is cut off (a default run adds iphone-se-land)
 //   saves      the title and Save files with six companies: no key loses an edge, lip or focus ring to
 //              the list around it (a default run adds iphone-se-land)
+//   stillcards launch results, a new era and ten years, in both interfaces: no button on the card moves in
+//              the second after it can first be pressed (a default run adds desktop)
 //   score      the end-of-run screen with six ending lines: its buttons stay whole, "More below" shows
 //              while the card has more under it, and the last line clears the buttons (a default run adds
 //              iphone-se-land)
@@ -113,7 +115,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'compare', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'compare', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -185,7 +187,73 @@ const launch = async (w) => {
 };
 
 const results = [];
-const wait = (page, ms) => page.waitForTimeout(ms);
+// A pause long enough to mean "let it react" also waits for drawn frames, which a busy machine is slow to give.
+const wait = async (page, ms) => {
+  await page.waitForTimeout(ms);
+  if (ms >= 200) await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+};
+
+// Every check brings an element into view the way a finger can: only boxes that scroll by hand move. An
+// `overflow: hidden` box scrolls from script (and from Playwright's own tap), which a player can't do.
+const FINGER = () => {
+  window.__fingerScroll = (el) => {
+    // The browser scrolls as it would for a key press, then every box a finger can't move is put back.
+    const held = [];
+    for (let q = el.parentElement; q; q = q.parentElement) {
+      const styles = (q === document.scrollingElement ? [document.documentElement, document.body] : [q]).map((e) => getComputedStyle(e));
+      const fixed = (axis) => styles.some((s) => (q === document.scrollingElement ? /hidden|clip/ : /hidden|clip|visible/).test(s[axis]));
+      if (fixed('overflowX')) held.push([q, 'scrollLeft', q.scrollLeft]);
+      if (fixed('overflowY')) held.push([q, 'scrollTop', q.scrollTop]);
+    }
+    const restore = () => { for (const [q, key, value] of held) if (q[key] !== value) q[key] = value; };
+    // Twice: a box that scrolls by hand settles around the held ones.
+    for (let i = 0; i < 2; i++) { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); restore(); }
+  };
+};
+
+// A tap waits for what it needs, not for a set time: the element in the page, still from one drawn frame to
+// the next and on top at its middle. A busy machine only makes that take longer (up to READY_MS). An element
+// that stays covered or unshown for COVERED_MS and COVERED_FRAMES frames is broken, and fails then. It
+// resolves to the point to tap, so nothing between here and the tap scrolls.
+const READY_MS = 60000, ATTACH_MS = 30000, COVERED_MS = 5000, COVERED_FRAMES = 30;
+async function tappable(loc) {
+  const end = Date.now() + READY_MS;
+  for (;;) {
+    await loc.waitFor({ state: 'attached', timeout: ATTACH_MS }).catch((e) => { throw new Error(e.name === 'TimeoutError' ? `not in the page after ${ATTACH_MS / 1000} s` : e.message.split('\n')[0]); });
+    const why = await loc.evaluate((el, o) => new Promise((done) => {
+      const name = (e) => `${e.tagName.toLowerCase()}${typeof e.className === 'string' && e.className ? `.${e.className.trim().split(/\s+/).join('.')}` : ''}`;
+      const start = performance.now();
+      let last = '', since = 0, frames = 0;
+      const look = () => {
+        if (!el.isConnected) return done('replaced');
+        window.__fingerScroll(el);
+        const r = el.getBoundingClientRect();
+        const box = `${r.x} ${r.y} ${r.width} ${r.height}`;
+        const still = box === last;
+        last = box;
+        let wrong = null;
+        if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') wrong = 'not shown';
+        else if (el.disabled) wrong = 'disabled';
+        else if (still) {
+          const point = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+          const hit = document.elementFromPoint(point.x, point.y);
+          if (hit && el.contains(hit)) return done({ point });
+          wrong = hit ? `covered by ${name(hit)}` : 'off the screen';
+        }
+        if (!wrong) frames = 0;
+        else {
+          if (!frames++) since = performance.now();
+          if (frames >= o.frames && performance.now() - since >= o.ms) return done(wrong);
+        }
+        if (performance.now() - start >= o.left) return done(wrong ?? 'never still');
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }), { frames: COVERED_FRAMES, ms: COVERED_MS, left: Math.max(0, end - Date.now()) });
+    if (why.point) return why.point;
+    if (why !== 'replaced' || Date.now() >= end) throw new Error(why);
+  }
+}
 const PEOPLE_MS = 60000; // how long the renderer gets to put people in the office
 
 // The renderer puts people in the office once its models have loaded, which on a busy machine is well after
@@ -219,6 +287,7 @@ async function openGame(browser, deviceName, log, extraQuery = '') {
 async function openGameOnce(browser, deviceName, extraQuery = '') {
   const ctx = await browser.newContext({ ...DEVICES[deviceName] });
   await ctx.addInitScript(INIT);
+  await ctx.addInitScript(FINGER);
   const page = await ctx.newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -240,8 +309,18 @@ async function openGameOnce(browser, deviceName, extraQuery = '') {
   const cdp = await ctx.newCDPSession(page);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id], i) => ({ x, y, id: id ?? i })) });
   const touchy = deviceName !== 'desktop';
-  const tap = (loc) => (touchy ? loc.tap({ timeout: 4000 }) : loc.click({ timeout: 4000 }));
-  return { ctx, page, errors, touch, tap, touchy, vp: page.viewportSize() };
+  // Why each tap that failed did, for the check's line.
+  const missed = [];
+  const tap = async (loc) => {
+    try {
+      const { x, y } = await tappable(loc);
+      await (touchy ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+    } catch (e) {
+      missed.push(`${String(loc).replace(/^locator\('(.*)'\).*/, '$1')}: ${String(e.message).split('\n')[0]}`);
+      throw e;
+    }
+  };
+  return { ctx, page, errors, touch, tap, missed, touchy, vp: page.viewportSize() };
 }
 
 // Keeps the company solvent and answers any decision with its first available choice.
@@ -409,24 +488,25 @@ const clipped = (page, sel) => page.evaluate((selector) => {
     while (box && !/auto|scroll|hidden/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
     if (!box) continue;
     const lip = Math.max(4, parseFloat(getComputedStyle(e).marginBottom) || 0);
+    const byHand = /auto|scroll/.test(getComputedStyle(box).overflowY);
     for (const from of [0, box.scrollHeight]) {
-      box.scrollTop = from;
-      e.scrollIntoView({ block: 'nearest' });
+      if (byHand) box.scrollTop = from;
+      window.__fingerScroll(e);
       const r = e.getBoundingClientRect(), c = box.getBoundingClientRect();
       const sides = Object.entries({ left: r.left - 4 - c.left, right: c.right - r.right - 4, top: r.top - 4 - c.top, bottom: c.bottom - r.bottom - lip }).filter(([, room]) => room < -0.5).map(([side]) => side);
       if (sides.length) { out.push(`${(e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 24)} (${sides.join(', ')})`); break; }
     }
-    box.scrollTop = 0;
+    if (byHand) box.scrollTop = 0;
   }
   return out;
 }, sel);
 
 // Which of the elements matching `sel` a finger can't reach: something else is on top of the middle of
-// it, or it is off the screen. An element inside a scrolling box is scrolled into view first.
+// it, or it is off the screen. An element inside a box that scrolls by hand is scrolled into view first.
 const outOfReach = (page, sel) => page.evaluate((selector) => {
   const shown = [...document.querySelectorAll(selector)].filter((e) => e.getBoundingClientRect().width > 0);
   const lost = shown.filter((e) => {
-    e.scrollIntoView({ block: 'nearest' });
+    window.__fingerScroll(e);
     const r = e.getBoundingClientRect();
     const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return !top || !e.contains(top);
@@ -435,9 +515,69 @@ const outOfReach = (page, sel) => page.evaluate((selector) => {
 }, sel);
 
 const CHECKS = {
+  // The cards that come up on their own (launch results, a new era, ten years), in both interfaces: from
+  // the frame a button can first be pressed to a second later, it stays where it is.
+  async stillcards({ page, shot }) {
+    const fails = [];
+    for (const ui of ['', 'next']) {
+      // The new interface tells the two milestones in its news list, so only the launch is a card there.
+      for (const kind of ui ? ['launch', 'era'] : ['launch', 'era', 'ten']) {
+        const url = new URL(page.url());
+        url.searchParams.set('mock', 'floor');
+        if (ui) url.searchParams.set('ui', ui); else url.searchParams.delete('ui');
+        await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+        await waitForBoot(page, { timeout: 90000 });
+        await wait(page, 800);
+        await page.evaluate(() => document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); }));
+        const seen = await page.evaluate(async (k) => {
+          const H = window.__HITL, s = H.state;
+          const card = '.modal.launch, .announce';
+          H.setSpeed(1);
+          if (k === 'launch') {
+            const list = s.products.filter((p) => !p.killed).slice(0, 3);
+            for (const p of list) {
+              p.version = 1;
+              p.reviews = [1, 2, 3, 4].map(() => ({ outlet: 'techpress', score: 7, quote: 'A quote long enough to take two lines on a narrow screen, maybe three.' }));
+            }
+            H.emit(list.map((p) => ({ type: 'launch', productId: p.id })));
+          } else H.emit([k === 'era' ? { type: 'era', eraId: 'agents' } : { type: 'goal', goalId: 'ten_years' }]);
+          const first = new Map(), moved = new Map();
+          const began = performance.now();
+          let up = 0;
+          await new Promise((done) => {
+            const step = () => {
+              const now = performance.now();
+              for (const b of document.querySelectorAll(card)) for (const btn of b.querySelectorAll('button')) {
+                if (!btn.getClientRects().length) continue;
+                up ||= now;
+                const r = btn.getBoundingClientRect(), box = [r.x, r.y, r.width, r.height];
+                const was = first.get(btn);
+                if (!was) first.set(btn, box);
+                else {
+                  const by = Math.max(...box.map((v, i) => Math.abs(v - was[i])));
+                  if (by > 2) moved.set(btn.textContent.trim(), Math.round(Math.max(by, moved.get(btn.textContent.trim()) ?? 0)));
+                }
+              }
+              if (up ? now - up > 1000 : now - began > 8000) done(); else requestAnimationFrame(step);
+            };
+            // Sampled once per frame, so only what reaches the screen counts.
+            requestAnimationFrame(step);
+          });
+          return { buttons: first.size, moved: [...moved] };
+        }, kind);
+        const where = `${ui || "today's"} ${kind} card`;
+        // A new interface that tells an era without a card has nothing to hold still.
+        if (!seen.buttons && !(ui && kind === 'era')) fails.push(`${where}: no card came up`);
+        for (const [name, by] of seen.moved) fails.push(`${where}: "${name}" moved ${by} px`);
+        if (seen.moved.length) await shot(`stillcards-${ui || 'today'}-${kind}`);
+      }
+    }
+    return { fails };
+  },
+
   // The new interface (?ui=next) with the longest HUD: what a player taps during an outage and on a
   // question can be reached, and nothing in the top bar spills or is covered.
-  async next({ page, shot }) {
+  async next({ page, tap, shot }) {
     const fails = [];
     const url = new URL(page.url());
     url.searchParams.set('ui', 'next');
@@ -477,17 +617,24 @@ const CHECKS = {
     await bar('outage');
     await reach('menu', '.nx-item', 4);
     await reach('keys', '.nx-keys .nx-btn', 3);
+    await reach('advisors', '.nx-keys .advbtn');
     await reach('needs list', '.nx-needhead');
     await reach('outage card', '.inccard .incfoot button');
     await reach('menu after the card', '.nx-item', 4);
+    if (await page.$('.nx[data-size="phone"]')) await reach('chat button', '.nx-yakkey');
     // With the card tucked away, the list's own buttons are the way to the outage, with a line in the chat.
     await page.evaluate(() => {
       window.__HITL.emit([{ type: 'chat', id: 'phone-check-line', channel: 'incidents', from: '@pagerbot', text: 'Still down. Customers have started a group chat about it, and they sound organised.' }]);
       // The clock may be stopped, so let the chat deliver by hand.
       for (let i = 0; i < 20; i++) window.__HITL.yakStep(1);
-      for (const b of document.querySelectorAll('.inccard .incfoot button')) if (b.textContent === 'Hide') b.click();
-      if (!document.querySelector('.nx-needs .nx-acts')) document.querySelector('.nx-needhead')?.click();
     });
+    await wait(page, 800);
+    const press = async (what, loc) => {
+      if (!await loc.count()) return;
+      try { await tap(loc.first()); await wait(page, 400); } catch { fails.push(`${what} cannot be tapped`); }
+    };
+    await press('the outage card\'s Hide', page.locator('.inccard .incfoot button:visible', { hasText: /^Hide$/ }));
+    if (!await page.locator('.nx-needs .nx-acts').count()) await press('the needs heading', page.locator('.nx-needhead:visible'));
     await wait(page, 800);
     await shot('next-needs');
     await reach('needs list buttons', '.nx-needs .nx-acts .nx-btn');
@@ -525,7 +672,7 @@ const CHECKS = {
     return { fails };
   },
 
-  async fit({ page, shot }) {
+  async fit({ page, tap, shot }) {
     const fails = [];
     const measure = async (what, sel) => {
       for (const [width, height] of FIT_SIZES) {
@@ -568,11 +715,13 @@ const CHECKS = {
     url.searchParams.set('title', '1');
     await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
     await waitForBoot(page, { timeout: 90000 });
-    await page.locator('.tl-slot').first().waitFor({ timeout: 10000 });
+    await page.locator('.tl-slot').first().waitFor({ timeout: READY_MS });
     await measure('title', '.tc-card .btn, .tc-menu');
     // The company screen with everything opened: its keys stay on screen at every size.
-    await page.locator('.tc-pair .btn', { hasText: 'New company' }).tap().catch(() => page.locator('.tc-pair .btn', { hasText: 'New company' }).click());
-    await page.locator('.fc-more').click();
+    try {
+      await tap(page.locator('.tc-pair .btn', { hasText: 'New company' }));
+      await tap(page.locator('.fc-more'));
+    } catch { fails.push('New company or its options cannot be tapped'); return { fails }; }
     await measure('founding', '.fc-back, .fc-foot .btn, .fc-name');
     return { fails };
   },
@@ -587,11 +736,11 @@ const CHECKS = {
     await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
     await waitForBoot(page, { timeout: 90000 });
     await tap(page.locator('.tc-card .btn', { hasText: /New (game|company)/ }).first());
-    await page.locator('.fc-card').waitFor({ timeout: 10000 });
+    await page.locator('.fc-card').waitFor({ timeout: READY_MS });
     await wait(page, 1500);
     // Every corner of an element, a little inside it, hits the element itself.
     const covered = (sel) => page.evaluate((selector) => [...document.querySelectorAll(selector)].filter((e) => e.getBoundingClientRect().width > 0).map((e) => {
-      e.scrollIntoView({ block: 'nearest' });
+      window.__fingerScroll(e);
       const r = e.getBoundingClientRect();
       const hit = [[0.5, 0.5], [0.08, 0.15], [0.92, 0.15], [0.08, 0.85], [0.92, 0.85]]
         .every(([x, y]) => e.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)));
@@ -602,7 +751,6 @@ const CHECKS = {
       if (n !== 2) { fails.push(`${when}: ${n} Swap keys showing, wanted 2`); return; }
       for (let i = 0; i < 2; i++) {
         const key = page.locator('.fc-swap:visible').nth(i);
-        await key.scrollIntoViewIfNeeded();
         try { await tap(key); } catch { fails.push(`${when}: Swap ${i + 1} can't be tapped`); continue; }
         await wait(page, 300);
         if (!await page.locator('.fc-drawer:visible').count()) { fails.push(`${when}: tapping Swap ${i + 1} opened nothing`); continue; }
@@ -621,7 +769,7 @@ const CHECKS = {
     for (const what of await covered('.fc-back, .fc-foot .btn, .fc-name')) fails.push(`more options: ${what} covered`);
     await shot('founding-more');
     await tap(page.locator('.fc-year'));
-    await page.locator('.yt-card').waitFor({ timeout: 10000 });
+    await page.locator('.yt-card').waitFor({ timeout: READY_MS });
     await wait(page, 800);
     for (const id of ['preinternet', 'agents']) {
       await tap(page.locator(`.yt-era[data-era="${id}"]`));
@@ -645,7 +793,7 @@ const CHECKS = {
       window.__HITL.setSpeed(0);
       window.__HITL.state.gameOver = { won: true, reason: 'anniversary', score: 123456, epilogue: [1, 2, 3, 4, 5, 6].map((i) => `Ending line ${i}: the company went on in a way nobody had planned for, and the server stayed up.`) };
     });
-    await page.locator('.go-card').waitFor({ timeout: 10000 });
+    await page.locator('.go-card').waitFor({ timeout: READY_MS });
     await wait(page, 1000);
     const look = () => page.evaluate(() => {
       const card = document.querySelector('.go-card');
@@ -665,7 +813,13 @@ const CHECKS = {
     fails.push(...first.out);
     if (first.mark !== first.left > 8) fails.push(first.mark ? '"More below" shows with nothing below' : 'the card scrolls and nothing says so');
     await shot('score');
-    await page.evaluate(() => { const c = document.querySelector('.go-card'); c.scrollTop = c.scrollHeight; });
+    const stuck = await page.evaluate(() => {
+      const c = document.querySelector('.go-card');
+      if (c.scrollHeight - c.clientHeight > 1 && !/auto|scroll/.test(getComputedStyle(c).overflowY)) return true;
+      c.scrollTop = c.scrollHeight;
+      return false;
+    });
+    if (stuck) fails.push('the card is cut off and does not scroll by hand');
     await wait(page, 400);
     const end = await look();
     fails.push(...end.out);
@@ -699,12 +853,12 @@ const CHECKS = {
     url.searchParams.set('title', '1');
     await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
     await waitForBoot(page, { timeout: 90000 });
-    await page.locator('.tc-others').waitFor({ timeout: 10000 });
+    await page.locator('.tc-others').waitFor({ timeout: READY_MS });
     await wait(page, 800);
     for (const what of await clipped(page, '.tc-body .btn')) fails.push(`title: cut off: ${what}`);
     await shot('saves-title');
     await tap(page.locator('.tc-pair .btn', { hasText: 'Save files' }));
-    await page.locator('.tl-slotrow').first().waitFor({ timeout: 10000 });
+    await page.locator('.tl-slotrow').first().waitFor({ timeout: READY_MS });
     await wait(page, 800);
     const rows = await page.locator('.tl-slotrow').count();
     if (rows < 6) fails.push(`save files: ${rows} rows, wanted 6`);
@@ -771,7 +925,6 @@ const CHECKS = {
     const menus = await page.evaluate(() => [...document.querySelectorAll('.mbtn')].filter((b) => b.getBoundingClientRect().width).map((b) => b.dataset.menu));
     for (const m of menus) {
       const btn = page.locator(`.mbtn[data-menu="${m}"]`);
-      await btn.scrollIntoViewIfNeeded().catch(() => {});
       try { await tap(btn); } catch { fails.push(`${m}: menu button not tappable`); continue; }
       await wait(page, 700);
       const p = await page.evaluate(() => { const e = [...document.querySelectorAll('.panel')].find((x) => x.getBoundingClientRect().width); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; });
@@ -801,7 +954,7 @@ const CHECKS = {
     if (!card) return { fails: ['no decision card on screen'] };
     if (card.l < -1 || card.r > vp.width + 1 || card.t < -1 || card.b > vp.height + 1) fails.push('decision card runs off screen');
     const last = page.locator('.modal.decision button.choice:not(.unavail)').last();
-    try { await last.scrollIntoViewIfNeeded({ timeout: 2000 }); await tap(last); } catch { fails.push('last choice not tappable'); }
+    try { await tap(last); } catch { fails.push('last choice not tappable'); }
     await wait(page, 500);
     if (await page.evaluate(() => !!window.__HITL.state.pendingDecision)) fails.push('tapping a choice did not resolve the decision');
     return { fails };
@@ -876,7 +1029,7 @@ const CHECKS = {
       if (!st.cut) { outcome = 'fits'; break; }
       try { await tap(long); } catch { outcome = 'gone before the tap'; continue; }
       // A loaded machine can take a while to lay the opened toast out: poll rather than guess.
-      await page.waitForFunction(() => { const e = [...document.querySelectorAll('.toasts .toast')].find((x) => x.textContent.includes('A very long message')); const tt = e?.querySelector('.tt'); return !!tt && e.classList.contains('open') && tt.scrollWidth <= tt.clientWidth + 1 && tt.scrollHeight <= tt.clientHeight + 1; }, null, { timeout: 4000 }).catch(() => {});
+      await page.waitForFunction(() => { const e = [...document.querySelectorAll('.toasts .toast')].find((x) => x.textContent.includes('A very long message')); const tt = e?.querySelector('.tt'); return !!tt && e.classList.contains('open') && tt.scrollWidth <= tt.clientWidth + 1 && tt.scrollHeight <= tt.clientHeight + 1; }, null, { timeout: ATTACH_MS }).catch(() => {});
       const seen = await toastState(long).catch(() => ({ gone: true }));
       if (seen.open && seen.fits) { outcome = 'opened'; await shot('toast-long'); break; }
       const why = await page.evaluate(() => ({ popupOpen: document.querySelector('.hitl')?.classList.contains('popup-open'), cards: [...document.querySelectorAll('.announce-back, .modal-back, .decision')].filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width).map((e) => e.className), toasts: [...document.querySelectorAll('.toasts .toast')].map((t) => t.className + ':' + t.textContent.slice(0, 30)) }));
@@ -993,8 +1146,11 @@ const CHECKS = {
     // unanswered can be seen, the caption lies over none of it, and the red warning stays in sight.
     const asks = touchy ? [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 667, height: 375 }, { width: 768, height: 1024 }]
       : [{ width: 1920, height: 1080 }, { width: 1024, height: 640 }];
+    const closer = page.locator('.panel-wrap .panel-head button:visible').first();
+    if (await closer.count()) {
+      try { await tap(closer); } catch { fails.push('the open panel cannot be closed'); }
+    }
     await page.evaluate(async () => {
-      document.querySelector('.panel-wrap .panel-head button')?.click();
       const { EVENTS } = await import('/src/data/events.js');
       // As long as a real one gets: three replies and the longest words that come with them.
       const ev = Object.values(EVENTS).filter((e) => e.choices?.length === 3).sort((a, b) => b.text.length - a.text.length)[0];
@@ -1166,7 +1322,11 @@ const CHECKS = {
     if (empty) return { fails: [empty] };
     await page.evaluate(() => { const H = window.__HITL; H.setSpeed(1); const p = H.state.staff.find((x) => x.mood !== 'away') ?? H.state.staff[0]; H.emit([{ type: 'incentive', staffId: p.id, reward: 'waffle_party' }]); });
     await wait(page, 1200);
-    await page.evaluate(() => [...document.querySelectorAll('.announce-back button')].find((b) => b.textContent.trim() === 'Onward')?.click());
+    const onward = page.locator('.announce-back button:visible', { hasText: /^\s*Onward\s*$/ }).first();
+    if (await onward.count()) {
+      // A toast raised just after a tap counts as its answer and shows at once, so the warning below waits.
+      try { await tap(onward); await wait(page, 1600); } catch { fails.push('Onward cannot be tapped'); }
+    }
     await wait(page, 400);
     const spot = () => page.evaluate(() => window.__HITL.controls.renderer?.spotlight?.()?.kind ?? null);
     if (!(await spot())) { await page.evaluate(() => window.__HITL.setSpeed(0)); return { fails: ['the Waffle Party did not start a spotlight'] }; }
@@ -1312,7 +1472,7 @@ const CHECKS = {
     if (top === null) return { fails: ['no decision card on screen'] };
     if (!top) fails.push('the decision card is under the big Yak view');
     const last = page.locator('.modal.decision button.choice:not(.unavail)').last();
-    try { await last.scrollIntoViewIfNeeded({ timeout: 2000 }); await tap(last); } catch { fails.push('last choice not tappable'); }
+    try { await tap(last); } catch { fails.push('last choice not tappable'); }
     await wait(page, 500);
     if (await page.evaluate(() => !!window.__HITL.state.pendingDecision)) fails.push('tapping a choice did not resolve the decision');
     // Whatever is left open is closed by the player, then the clock must run.
@@ -1345,6 +1505,7 @@ async function runPair(browser, { d, c }, log) {
   const shot = (name) => g.page.screenshot({ path: `${outDir}/${d}-${name}.png` }).catch(() => {});
   let r;
   try { r = await CHECKS[c]({ ...g, shot }); } catch (e) { r = { fails: [`crashed: ${String(e.message ?? e).split('\n')[0]}`] }; }
+  if (r.fails.length && g.missed.length) r.fails.push(`taps that failed: ${g.missed.join(', ')}`);
   for (const e of g.errors) r.fails.push(`console: ${e.slice(0, 160)}`);
   log(`${r.fails.length ? 'FAIL' : 'pass'}  ${d.padEnd(15)} ${c.padEnd(10)} ${r.fails.join('; ') || r.note || ''}`);
   await g.ctx.close();
@@ -1359,7 +1520,7 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-for (const c of ['fit', 'nextskip', 'compare', 'nextmenu']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
+for (const c of ['fit', 'nextskip', 'compare', 'nextmenu', 'stillcards']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);
