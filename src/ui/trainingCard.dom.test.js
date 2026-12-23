@@ -40,7 +40,7 @@ it('shows old values, then each stat as its beat comes, and closes on the beat',
 
 it('says what the training meant, and what others brought back', () => {
   expect(meansLines(landed, 'Priya Rao')).toEqual(['Level 4 \u203a 5', expect.stringContaining('Pay ')]);
-  expect(meansLines({ ...landed, level: { from: 4, to: 4 }, salary: { from: 1, to: 1 } }, 'Priya Rao')).toEqual(['Priya is better at Know-how.']);
+  expect(meansLines({ ...landed, level: { from: 4, to: 4 }, salary: { from: 1, to: 1 } }, 'Priya Rao')).toEqual(['Priya knows their way around this place better.']);
   expect(otherLine(landed, 'Sam')).toBe('Sam: Know-how +11, Craft +8');
 });
 

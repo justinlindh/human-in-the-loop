@@ -567,7 +567,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           if (next) { next.news(text, state); break; }
           const opts = who ? { action: () => menu.open('staff', { staffId: who.id, pickPath: true }) } : {};
           if (e.subjectId) opts.subject = String(e.subjectId);
-          opts.stillTrue = toastCondition(e.text, getState);
+          opts.stillTrue = toastCondition(e.text, getState, e.subjectId);
           toasts.push(text, e.tone, opts);
           break;
         }
