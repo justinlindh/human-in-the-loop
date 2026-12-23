@@ -168,6 +168,8 @@ export const B = {
   // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product
   // costs what wearWeeks of wear would.
   causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, shown: 3, moveUp: 1.2, helpers: 4 },
+  // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
+  hireWarnWeeks: 26,
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more, or its certain cost
   // is over cashShare of the cash in hand.
   decisionSize: { modifierWeeks: 52, cashShare: 0.25 },
@@ -285,7 +287,7 @@ export const B = {
   pacing: {
     askQueue: true, askExpiry: true, askRealTime: true, momentCap: true, askRates: true, letterMail: true, quietEvents: true,
     quietToasts: true, oneLaunchCard: true, unlockPips: true, advisorGlow: true, quietYak: true, mailArchive: true, deskBubbles: true,
-    shownExpiry: true, droughtRule: true,
+    shownExpiry: true, droughtRule: true, smallDecisions: false,
   },
   // The attention clock, in real seconds: `gap` is the least running play between two asks (`gapFast` above
   // 1x speed), `launchGap` the least between two launch cards (`launchGapFast` above 1x), `quiet` the hush

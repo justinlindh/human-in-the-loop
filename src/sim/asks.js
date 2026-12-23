@@ -141,8 +141,9 @@ registerAction('presentAsk', (ctx, { askId } = {}) => {
   if (opened) {
     // New mail goes to the front of the inbox; new prompts go to the end of the list.
     const mailId = ask.kind === 'letter' && (state.flags.mailSeq ?? 0) > mailSeq ? state.mail[0]?.id ?? null : null;
-    const promptId = ask.kind === 'prompt' && (state.flags.promptSeq ?? 0) > promptSeq ? state.chatPrompts.at(-1)?.id ?? null : null;
-    ctx.emit({ type: 'askPresented', askId: ask.id, kind: ask.kind, priority: ask.priority, mailId, promptId, attackId: ask.attackId ?? null, rush: !!ask.rush });
+    // A small decision was queued as one and opened as a prompt, so it is reported as what is on screen.
+    const promptId = ask.kind !== 'letter' && (state.flags.promptSeq ?? 0) > promptSeq ? state.chatPrompts.at(-1)?.id ?? null : null;
+    ctx.emit({ type: 'askPresented', askId: ask.id, kind: promptId ? 'prompt' : ask.kind, priority: ask.priority, mailId, promptId, attackId: ask.attackId ?? null, rush: !!ask.rush });
     state.flags.lastAskAttackId = ask.attackId ?? null;
     // Any ask on screen ends a drought.
     state.droughtPending = false;

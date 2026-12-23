@@ -329,7 +329,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const seat = !alert && noc.seats[k];
       if (seat) {
         const anim = quiet && k === 0 ? 'desknap' : noc.level === 1 ? 'sit' : 'typing';
-        return { x: seat.x, z: seat.z, yaw: seat.yaw, anim, seated: true, dozing: anim === 'desknap', uses: noc.id, key: `noc-seat-${k}-${noc.id}-${anim}` };
+        return { x: seat.x, z: seat.z, yaw: seat.yaw, anim, seated: true, nap: seat.nap, dozing: anim === 'desknap', uses: noc.id, key: `noc-seat-${k}-${noc.id}-${anim}` };
       }
       const st = noc.stands[(alert ? k : k - noc.seats.length) % noc.stands.length];
       return { x: st.x, z: st.z, yaw: st.yaw, anim: 'idle', key: `noc-stand-${k}-${noc.id}-${alert ? 'a' : ''}` };
@@ -347,8 +347,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `mentor-${mentee.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true };
       }
     }
-    if (desk) return { ...seated(desk), key: `desk-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}-${s.mood}-${isTired(s) ? 't' : ''}` };
-    const W = Z.wander?.length ? Z.wander : [Z.door];
+    if (desk) return { ...seated(desk), key: `desk-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}-${s.mood}-${isTired(s) ? 't' : ''}`, thinking: type === 'hardProblem' };
+    const W =Z.wander?.length ? Z.wander : [Z.door];
     const w = W[r.id.length % W.length];
     return { x: w.x + fixed('nodesk-x', s.id) - 0.5, z: w.z + fixed('nodesk-z', s.id) - 0.5, yaw: fixed('nodesk-yaw', s.id) * 6.28, anim: 'idle', key: 'nodesk' };
   }
@@ -368,20 +368,29 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // place, when that is taken up) crosses no furniture.
     const middle = () => (nav.isBlocked(w.x, w.z) ? places[0] : w);
     const reaches = (q, to) => !to || [0.2, 0.4, 0.6, 0.8].every((t) => !nav.isBlocked(q.x + (to.x - q.x) * t, q.z + (to.z - q.z) * t));
+    const checks = {
+      clear: (q) => !nav.isBlocked(q.x, q.z, BODY_R),
+      roomy: (q) => nav.room(q.x, q.z) >= HEAD_LEAN_M,
+      facing: (q) => (q.x - w.x) * fx + (q.z - w.z) * fz <= nav.cell,
+      seats: (q) => apart(seats, q),
+      apart: (q) => apart(places, q),
+      sameSide: (q) => reaches(q, middle()),
+    };
+    const needs = Object.keys(checks);
+    // The office changed round the same board: whoever has a place keeps it while it still passes.
+    const same = board && board.x === w.x && board.z === w.z && board.yaw === w.yaw;
+    for (const [id, p] of [...boardHolders].sort((a, b) => a[1].k - b[1].k)) {
+      if (same && needs.every((n) => checks[n](p))) places.push(p);
+      else boardHolders.delete(id);
+    }
+    const kept = new Set(places.map((p) => p.k));
     for (let k = 0; k < BOARD.rows * 3; k++) {
+      if (kept.has(k)) continue;
       const off = (k % 3 - 1) * BOARD.across, back = Math.floor(k / 3) * BOARD.back;
       const want = { x: w.x + fz * off - fx * back, z: w.z - fx * off - fz * back };
       const at = pickSpot(want, {
         candidates: steps.map(([x, z]) => ({ x: want.x + x, z: want.z + z })),
-        needs: ['clear', 'roomy', 'facing', 'seats', 'apart', 'sameSide'],
-        checks: {
-          clear: (q) => !nav.isBlocked(q.x, q.z, BODY_R),
-          roomy: (q) => nav.room(q.x, q.z) >= HEAD_LEAN_M,
-          sameSide: (q) => reaches(q, middle()),
-          facing: (q) => (q.x - w.x) * fx + (q.z - w.z) * fz <= nav.cell,
-          seats: (q) => apart(seats, q),
-          apart: (q) => apart(places, q),
-        },
+        needs, checks,
         score: (q) => Math.hypot(q.x - want.x, q.z - want.z),
         debug: debugSpots, moment: 'whiteboard', search: `place ${k}`,
       });
@@ -389,10 +398,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       // Off to one side of the rows, they turn to the board.
       const aside = (at.x - w.x) * fz - (at.z - w.z) * fx;
       at.yaw = Math.abs(aside) <= BOARD.across + nav.cell ? w.yaw : Math.atan2(w.x + fx * BOARD.off - at.x, w.z + fz * BOARD.off - at.z);
+      at.k = k;
       places.push(at);
     }
+    places.sort((a, b) => a.k - b.k);
     board = { v, x: w.x, z: w.z, yaw: w.yaw, places };
-    boardHolders.clear();
     return places;
   }
   // Whose place is whose: kept for as long as they are on a hard problem, so someone coming or going
@@ -401,11 +411,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function boardPlace(id, w) {
     const places = boardPlaces(w);
     if (!boardHolders.has(id)) {
-      const held = new Set(boardHolders.values()), free = places.findIndex((_, i) => !held.has(i));
-      if (free < 0) return null;
+      const held = new Set(boardHolders.values()), free = places.find((p) => !held.has(p));
+      if (!free) return null;
       boardHolders.set(id, free);
     }
-    return places[boardHolders.get(id)];
+    return boardHolders.get(id);
   }
 
   // Where a mentor stands at the mentee's desk: just behind and beside the seat where the body is clear
@@ -786,6 +796,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       if (s.assignment?.type === 'security' && s.mood !== 'away' && !s.remote) roleIndex.security++;
       if (s.assignment?.type === 'oversight') roleIndex.oversight++;
       const g = goalFor(s, r, idx);
+      r.char.setNap(g.nap ?? 1, g.nap !== undefined);
       // Off on time away: relieved as they get up to go.
       if (s.mood === 'away' && r.simMood && r.simMood !== 'away' && !stageChanged) react(r, 'away');
       r.simMood = s.mood;

@@ -45,7 +45,7 @@ export const SV_NODS = [
     ],
   },
   {
-    id: 'oat_milk', kind: 'vendor', weight: 2, cooldownWeeks: ONCE, random: true, subject: null, eras: ['agents', 'consolidation', 'plateau'],
+    id: 'oat_milk', kind: 'vendor', size: 'ordinary', weight: 2, cooldownWeeks: ONCE, random: true, subject: null, eras: ['agents', 'consolidation', 'plateau'],
     when: (s) => s.automation.ops.level >= N.oatOpsLevel && s.staff.length >= N.oatStaff
       && s.week >= s.eraSchedule.agents && s.week < s.eraSchedule.agents + N.oatWindowWeeks,
     title: 'Four thousand pounds of oat milk',

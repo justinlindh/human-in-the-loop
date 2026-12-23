@@ -172,7 +172,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, low =
 
 
   // Napping along a couch: centred on the seat depth, lying along its length with the head on the
-  // throw pillow's end (-x in the couch's frame, see kit.couch). Works for any couch length and rotation.
+  // throw pillow's end (-x in the couch's frame, see soft.couch). Works for any couch length and rotation.
   function couchNap(e) {
     const b = new THREE.Box3().setFromObject(e.obj);
     const len = e.target.rotY % Math.PI === 0 ? b.max.x - b.min.x : b.max.z - b.min.z;
