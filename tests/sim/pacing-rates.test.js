@@ -9,11 +9,11 @@ import { promptChance } from '../../src/sim/prompts.js';
 import { processScheduled } from '../../src/sim/effects.js';
 import { STRUCTURAL_KEYS, structural, founderCall, LEAST_BAD } from '../../src/sim/value.js';
 import { carefulChoice } from '../../src/sim/events.js';
-import { defaultChoiceOf } from '../../src/sim/asks.js';
+import { defaultChoiceOf, needsAnswer } from '../../src/sim/asks.js';
 import { mailSystem, deliversAsMail } from '../../src/sim/mail.js';
 import { MAIL_TEMPLATES, EVENT_MAIL, AMBIENT } from '../../src/data/mail.js';
 import { EVENTS } from '../../src/data/events.js';
-import { game, addStaff, addDesks, addProduct } from './helpers.js';
+import { classicGame, game, addStaff, addDesks, addProduct } from './helpers.js';
 
 function company(seed = 1) {
   const s = game(seed);
@@ -158,6 +158,33 @@ describe('askRates: fewer events and staff prompts come up', () => {
     expect(structural(s, { awayWeeks: 2 }, staff.id)).toBe(false);
     expect(founderCall(s, { effects: { teamMeaning: 1 }, grant: { item: 'ping_pong' } }, null)).toBe(true);
     expect(founderCall(s, { effects: { teamMeaning: 1 } }, null)).toBe(false);
+  });
+
+  it('an event marked alwaysCard reaches the player however low the chance; only the incubator house is', () => {
+    expect(Object.keys(EVENTS).filter((id) => EVENTS[id].alwaysCard)).toEqual(['incubator_house']);
+    B.pacing.askRates = true;
+    B.pacing.quietEvents = true;
+    B.askRates.cardChance = 0;
+    const s = company();
+    expect(cardChance(s, EVENTS.incubator_house)).toBe(1);
+    expect(cardChance(s, { ...EVENTS.incubator_house, alwaysCard: false })).toBe(0);
+  });
+
+  it('a rolled incubator house opens as a question, and it can still run out', () => {
+    Object.assign(B.pacing, { askRates: true, quietEvents: true, askQueue: true, askExpiry: true });
+    B.askRates.cardChance = 0;
+    const s = classicGame(1);
+    for (const id of Object.keys(EVENTS)) if (id !== 'incubator_house') s.flags[`cd_${id}`] = 1e9;
+    s.week = B.eventGraceWeeks;
+    expect(EVENTS.incubator_house.when(s)).toBe(true);
+    const ctx = makeCtx(s);
+    for (let i = 0; i < 400 && !s.asks.length; i++) eventsSystem(ctx);
+    expect(s.asks.map((a) => a.ref.eventId)).toEqual(['incubator_house']);
+    expect(ctx.events.some((e) => e.type === 'quietEvent')).toBe(false);
+    expect(needsAnswer(s.asks[0])).toBe(false);
+    expect(dispatch(s, { type: 'expireAsk', askId: s.asks[0].id }).ok).toBe(true);
+    expect(s.asks).toEqual([]);
+    expect(s.flags.incubatorCut ?? 0).toBe(0);
   });
 
   it('the office never makes a founder call on any quiet-eligible random event, unless every choice is one and it is the default or the least bad', () => {
