@@ -228,7 +228,9 @@ export const busyLimit = (cores: number): number => Math.ceil((cores * 3) / 4);
 export const TIMING_PREFIX = 'bash "$(git rev-parse --show-toplevel)/scripts/tools/wait-quiet.sh" --timing; ';
 
 // Whether a render job measures time, so it waits for a quiet machine.
-export const isTimingJob = (command: string): boolean => /scripts\/perf\/bench/.test(command);
+// `bench.js --counts` counts draws and measures no time.
+export const isTimingJob = (command: string): boolean => command.replace(/\\\n/g, ' ').split(/[;&|\n]+/)
+  .some((part) => /scripts\/perf\/bench/.test(part) && !/\s--counts(?![\w-])/.test(part));
 
 // A hand-written wait on the load average: a `while` or `until` loop that reads /proc/loadavg. Text that
 // only mentions one (a commit message, a grep pattern) does not start a command and passes.

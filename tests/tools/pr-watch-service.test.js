@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { toolTmp } from '../../scripts/tools/tmp.mjs';
-import { affectsSomeone, authorLane, failingChecks, findTeam, siteLane } from '../../scripts/tools/pr-watch-service.mjs';
+import { makeTemp, toolTmp } from '../../scripts/tools/tmp.mjs';
+import { affectsSomeone, authorLane, failingChecks, findTeam, siteLane, worktreeBranches } from '../../scripts/tools/pr-watch-service.mjs';
 
 const SERVICE = resolve(__dirname, '../../scripts/tools/pr-watch-service.mjs');
 const MEMBERS = ['team-lead', 'reviewer', 'reviewer2', 'tools', 'tools2', 'integrator', 'sim', 'art', 'ui', 'video'];
@@ -419,6 +419,36 @@ describe('pr-watch-service parts', () => {
     expect(siteLane('changelog/2026-10-07', MEMBERS)).toBe('video');
     expect(siteLane('ui/a', MEMBERS)).toBe('ui');
     expect(siteLane('web/a', MEMBERS)).toBe('team-lead');
+  });
+
+  it('tells lanes that share a branch prefix apart by the worktree', () => {
+    const members = [...MEMBERS, 'ui2', 'ui-clean', 'lab-outdoors'];
+    const lane = (branch, dir) => authorLane(branch, members, new Map([[branch, `/src/${dir}`]]));
+    expect(lane('ui/a', 'gamedev-ui')).toBe('ui');
+    expect(lane('ui/a', 'gamedev-ui2')).toBe('ui2');
+    expect(lane('ui/a', 'gamedev-ui-clean')).toBe('ui-clean');
+    expect(lane('ui/a', 'gamedev-ui-scratch')).toBe('ui');
+    expect(lane('art/a', 'gamedev-art')).toBe('art');
+    expect(lane('art/a', 'gamedev-art-outdoors')).toBe('lab-outdoors');
+    expect(lane('art/a', 'gamedev')).toBe('art');
+    expect(lane('sim/a', 'gamedev-ui2')).toBe('sim');
+    expect(authorLane('art/a', MEMBERS, new Map([['art/a', '/src/gamedev-art-outdoors']]))).toBe('art');
+  });
+
+  it("finds a branch's worktree after the lane has switched away from it", () => {
+    const root = makeTemp('pr-watch-wt-');
+    const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'ignore' });
+    try {
+      const main = join(root, 'gamedev'), ui2 = join(root, 'gamedev-ui2');
+      execFileSync('git', ['init', '-q', '-b', 'main', main]);
+      git(main, 'commit', '-q', '--allow-empty', '-m', 'base');
+      git(main, 'worktree', 'add', '-q', '-b', 'ui2-home', ui2);
+      git(ui2, 'switch', '-q', '-c', 'ui/first');
+      git(ui2, 'switch', '-q', '-c', 'ui/second');
+      const found = worktreeBranches(main);
+      expect(found.get('ui/second')).toBe(ui2);
+      expect(found.get('ui/first')).toBe(ui2);
+    } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
   it('reports a failed required check only once nothing on the head is running', () => {
