@@ -11,5 +11,6 @@ PR upkeep every 2 minutes. It runs no tests: a PR merges on GitHub's `smoke` che
 - **The mods worktree** (`~/src/gamedev-mods`, override `AUTO_CI_MODS`) is moved to `origin/main` each pass when it has no local changes, so mods loaded from it reload on each merge.
 - **Its worktree's install** is reinstalled (`npm ci`) when `npm ls` finds it stale; the other services run from that worktree.
 - **Machine hygiene:** each pass clears vitest's leftover `/tmp/<21-character id>/ssr` directories over an hour old. Vitest leaves one behind per run, and on a tmpfs `/tmp` they cost memory.
+- **The slow tests on an idle GitHub:** each pass runs `scripts/tools/idle-tests-step.sh` (`docs/toolkit/idle-tests.md`), which starts a background run and returns. The run outlives the pass, holds none of its locks, and a failed step only writes a line to the log. Turn it off with `touch ~/.cache/hitl-ci/idle-tests/off`.
 - **The log** is in `~/.cache/hitl-ci/auto/log`.
 - **Install:** `scripts/systemd/install.sh` installs the timer with its own worktree of main (`~/.cache/hitl-ci/auto/worktree`). `journalctl --user -u hitl-auto-ci` shows it.

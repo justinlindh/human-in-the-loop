@@ -8,10 +8,11 @@
 #   - moves the mods worktree to origin/main when it has no local changes;
 #   - reinstalls its own worktree's packages when `npm ls` finds them out of step with the lockfile
 #     (the other services run from that worktree);
-#   - clears vitest's leftover temp directories.
+#   - clears vitest's leftover temp directories;
+#   - starts scripts/tools/idle-tests-step.sh, which plays main's slow tests on GitHub when it is idle.
 # Usage: scripts/auto-ci.sh [--once]  (the timer runs it with no arguments; --once is the same)
 # Env: AUTO_CI_STATE (default ~/.cache/hitl-ci/auto), AUTO_CI_TREE (the checkout of main it works
-#      from; default this script's), AUTO_CI_GH and AUTO_CI_CARRY (stand-ins for tests).
+#      from; default this script's), AUTO_CI_GH, AUTO_CI_CARRY and AUTO_CI_IDLE (stand-ins for tests).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib/tmpdir.sh"
@@ -72,4 +73,7 @@ find "${AUTO_CI_TMP:-${TMPDIR:-/tmp}}" -maxdepth 1 -mindepth 1 -type d -regextyp
   -regex '.*/[A-Za-z0-9_-]{21}' -mmin +60 2>/dev/null | while read -r d; do
   [ "$(ls -A "$d" 2>/dev/null)" = ssr ] && rm -rf -- "$d"
 done
+# The slow tests on main while GitHub is idle (docs/toolkit/idle-tests.md). The step only starts a
+# background run; it gets no hold on this pass's lock, and its failure does not fail the pass.
+timeout 120 bash "${AUTO_CI_IDLE:-$HERE/tools/idle-tests-step.sh}" 9>&- >>"$STATE/log" 2>&1 || log "idle-tests step failed"
 exit 0

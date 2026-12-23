@@ -23,6 +23,21 @@ it('says what is done if nobody answers, and how long is left', () => {
   expect(timeLeft(s, p)).toBe('Open for 2 minutes of play');
 });
 
+it('lists no Meaning under a reply until Meaning is revealed', () => {
+  const s = createGame({ seed: 3 });
+  const who = s.staff[0];
+  openEventPrompt({ state: s, rng: { s: 1 }, emit: () => {} }, EVENTS.senior_grumble, who.id, { size: 'small' });
+  const figures = () => {
+    const view = createSmallQuestion({ answer: () => {}, shown: () => {}, secondsLeft: () => null });
+    view.update(s);
+    return [...view.el.querySelectorAll('.nx-fig')].map((x) => x.textContent).join(' ');
+  };
+  s.unlocks = { ...s.unlocks, meaning: null };
+  expect(figures()).not.toContain('Meaning');
+  s.unlocks.meaning = s.week;
+  expect(figures()).toContain('Meaning');
+});
+
 it('asks in the chat and answers on a press', () => {
   const s = asked();
   const answer = vi.fn();

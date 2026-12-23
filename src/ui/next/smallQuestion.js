@@ -7,13 +7,14 @@ import { icon } from '../icons.js';
 import { portraitImg } from '../widgets.js';
 import { promptSig } from '../chatPrompts.js';
 import { openSmall, ifLeft, timeLeft } from '../smallPrompt.js';
+import { meaningShown } from '../v2content.js';
 import { choiceView, shortAmount } from './model.js';
 
 const NAMES = { cash: 'Cash', strain: 'Energy', brand: 'Brand', score: 'Final score' };
 
 // What a reply moves, as short figures: "Cash -$2,000 · Energy -4".
-function figures(parts, here) {
-  const v = choiceView(parts, here);
+function figures(parts, here, named) {
+  const v = choiceView(parts, here, named);
   return [
     ...Object.entries(v.cells).map(([key, cell]) => `${NAMES[key] ?? key} ${shortAmount(cell)}`),
     ...v.notes,
@@ -42,7 +43,7 @@ export function createSmallQuestion({ answer, shown, secondsLeft }) {
         h('div', null, titled ? h('b', { text: ev.title }) : null, h('span', { text: titled ? text.slice(ev.title.length + 2) : text }))),
       h('div.nx-replies', null, ...p.options.map((o, i) => {
         const off = o.available === false;
-        const moves = off ? '' : figures(parts[i] ?? [], here);
+        const moves = off ? '' : figures(parts[i] ?? [], here, meaningShown(s));
         return h('div.nx-reply', null,
           h('button.nx-btn', { type: 'button', disabled: off, text: o.label, onclick: () => answer(p.id, i) }),
           h('span.nx-sub', { text: off ? o.reason ?? 'Not available' : o.hint ?? '' }),
