@@ -147,6 +147,35 @@
 .hitl .nx .nx-hint { color: var(--ink); }
 .hitl .nx .nx-more { flex: none; width: 100%; min-height: var(--size-hit); }
 .hitl .nx .nx-have { display: grid; grid-template-columns: 1fr repeat(3, minmax(4em, auto)); gap: 0 var(--space-3); background: var(--well); box-shadow: var(--sunken); border-radius: var(--radius-row); padding: var(--space-2) var(--space-3); font-size: var(--text-label); align-items: baseline; }
+/* A company-changing question: along the bottom, its choices side by side with the same rows. */
+.hitl .nx .nx-card.nx-band { left: 0; right: 0; margin-inline: auto; width: min(1480px, calc(100% - 32px)); }
+.hitl .nx .nx-band .nx-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: stretch; }
+.hitl .nx .nx-band .nx-choice { flex-wrap: wrap; align-content: flex-start; row-gap: var(--space-2); }
+.hitl .nx .nx-rows { flex: 1 0 100%; display: flex; flex-direction: column; margin-top: auto; }
+.hitl .nx .nx-line2 { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); min-height: calc(var(--text-number-m) * 1.4); padding-block: 1px; border-top: 1px solid var(--row-edge); font-size: var(--text-label); }
+.hitl .nx .nx-line2 .nx-fig { font-size: var(--text-number-m); }
+.hitl .nx .nx-line2 .nx-bad { color: var(--danger-ink); }
+.hitl .nx .nx-none { color: var(--ink-soft); }
+.hitl .nx .nx-also { text-align: right; }
+.hitl .nx .nx-foot { position: sticky; bottom: calc(-1 * var(--space-3)); background: var(--paper); margin-bottom: calc(-1 * var(--space-3)); padding-block: var(--space-2) var(--space-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.hitl .nx .nx-foot .nx-below { position: static; flex: 1 0 100%; }
+.hitl .nx .nx-foot .nx-sub { flex: 1; min-width: 12em; }
+.hitl .nx .nx-foot .nx-agree { min-width: 12em; margin-left: auto; }
+@media (max-width: 599px) {
+  .hitl .nx .nx-foot .nx-below { order: -2; }
+  .hitl .nx .nx-foot .nx-sub { order: -1; flex-basis: 100%; }
+  .hitl .nx .nx-foot .nx-agree { flex: 1; min-width: 0; }
+}
+/* Sideways there is little height, so the band takes all that the bar leaves and drops who is asking. */
+@media (max-height: 500px) {
+  .hitl .nx[data-size] .nx-card.nx-band { max-height: calc(100% - var(--topbar-h, 7em) - 12px); }
+  .hitl .nx .nx-band .nx-asker { display: none; }
+  .hitl .nx .nx-band .nx-title { padding-block: var(--space-1); }
+}
+.hitl .nx .nx-card.nx-looking > :not(.nx-title, .nx-foot) { display: none; }
+.hitl .nx .nx-card.nx-looking { width: min(560px, calc(100% - 32px)); }
+.hitl .nx .nx-looking .nx-foot > :not(.nx-look) { display: none; }
+.hitl.nx-banded .nx .nx-menu, .hitl.nx-banded .nx .nx-yak { display: none; }
 .hitl .nx .nx-have .nx-head, .hitl .nx .nx-have .nx-fig { text-align: right; }
 .hitl .nx .nx-have .nx-fig { font-size: var(--text-number-s); min-height: 1.2em; }
 .hitl .nx .nx-choices { display: flex; flex-direction: column; gap: var(--space-2); }

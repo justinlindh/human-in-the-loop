@@ -253,6 +253,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     if (!mail.hidden) { const unread = unreadCount(s); mailCount.hidden = !unread; setText(mailCount, unread); }
     question.update(s, s.pendingDecision ?? null);
     toggleClass(layer, 'nx-asking', question.open);
+    toggleClass(layer, 'nx-banded', question.big);
     const preview = previewView?.cells.cash;
     delta.hidden = !preview;
     if (preview) setText(delta, shortAmount(preview));
@@ -379,5 +380,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
     // Today's decision card stays for the ones with their own furniture (an interview feed).
     handles: (d) => d.eventId !== 'ai_interview_watch',
+    onKey: (e) => question.onKey(e),
   };
 }

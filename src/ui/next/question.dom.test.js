@@ -18,4 +18,26 @@ describe('the question card', () => {
     expect(document.querySelectorAll('.nx-choice')).toHaveLength(2);
     expect(document.body.textContent).not.toContain('null');
   });
+
+  it('asks for Agree on a choice that changes the company, and takes any other at once', () => {
+    const s = createGame({ seed: 11 });
+    const taken = [];
+    const card = createQuestion({ root: document.body, choose: (i) => taken.push(i), onPreview: () => {} });
+    const d = { eventId: 'none', size: 'company', title: 'Sell up?', text: 'Somebody is buying.', choices: [{ label: 'Sell', agree: true }, { label: 'Stay', agree: false }] };
+    s.pendingDecision = d;
+    card.update(s, d);
+    const rows = [...document.querySelectorAll('.nx-choice')];
+    const agree = document.querySelector('.nx-agree');
+    expect(card.big).toBe(true);
+    expect(agree.disabled).toBe(true);
+    rows[0].click();
+    expect(taken).toEqual([]);
+    expect(agree.textContent).toBe('Agree to 1');
+    agree.click();
+    expect(taken).toEqual([0]);
+    expect(card.onKey({ key: '2' })).toBe(true);
+    expect(taken).toEqual([0, 1]);
+    card.onKey({ key: 'Enter' });
+    expect(taken).toEqual([0, 1, 0]);
+  });
 });
