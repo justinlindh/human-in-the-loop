@@ -5,7 +5,7 @@ import { roleName } from './content.js';
 import { portrait } from './widgets.js';
 import { assignmentText, projectLabel } from './panels/common.js';
 import { STRAIN_WARN, strainOf } from './v2content.js';
-import { productCauses, CAUSE_JOBS } from '../sim/causes.js';
+import { customerChange, productCauses, CAUSE_JOBS } from '../sim/causes.js';
 import { brokenTime } from '../sim/products.js';
 
 const lowerFirst = (t) => t[0].toLowerCase() + t.slice(1);
@@ -26,6 +26,11 @@ export function helperCost(s, helper) {
   else if (strainOf(p) >= STRAIN_WARN) out.push('tired');
   return out.join(', ');
 }
+
+const num = (n) => Math.round(n).toLocaleString('en-US');
+
+// Which way the count is going in the week ahead.
+const trend = (net) => (net < 0 ? `losing ${num(-net)} a week` : net > 0 ? `gaining ${num(net)} a week` : 'holding steady');
 
 // The buttons for a cause that no person fixes.
 function fixButton(ctx, ui, p, cause) {
@@ -58,8 +63,11 @@ export function createProductPage(ctx, ui) {
 
   function body(s, p, causes, redraw) {
     const down = brokenTime(s, p).words;
+    const { net } = customerChange(s, p.id);
     return [
-      h('div.nx-pstate', null, h('span', { text: `${p.boxed ? 'Copies out' : 'Customers'}: ${Math.round(p.boxed?.installed ?? p.customers).toLocaleString('en-US')}` }),
+      h('div.nx-pstate', null,
+        h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
+          h(`span.nx-trend${net < 0 ? '.nx-losing' : ''}`, { text: trend(net) })),
         h('span', { text: down[0].toUpperCase() + down.slice(1) })),
       ...causes.filter((c) => CAUSE_JOBS[c.key] && c.fix === 'staff').map((c) => helpers(s, c, redraw)),
       h('section.nx-causes', null,
@@ -77,7 +85,7 @@ export function createProductPage(ctx, ui) {
     const p = s.products.find((x) => x.id === page.id);
     if (!p || p.killed) return page.close();
     const causes = productCauses(s, p.id);
-    const sig = JSON.stringify([causes, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x)))]);
+    const sig = JSON.stringify([causes, customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x)))]);
     if (!force && sig === page.sig) return;
     page.sig = sig;
     page.el.replaceChildren(...body(s, p, causes, () => draw(ctx.getState(), true)));

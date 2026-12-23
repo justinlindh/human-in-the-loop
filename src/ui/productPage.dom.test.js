@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createProductPage } from './productPage.js';
 import { needRows, numberOn } from './next/model.js';
 import { game, addProduct, addStaff } from '../../tests/sim/helpers.js';
-import { productCauses } from '../sim/causes.js';
+import { customerChange, productCauses } from '../sim/causes.js';
 
 beforeEach(() => document.body.replaceChildren());
 
@@ -32,10 +32,15 @@ describe('a failing product\'s page', () => {
   it('lists the causes biggest first and who could help, each with what sending them costs', () => {
     const { s, p } = sick();
     addStaff(s, 'engineer', 'mid', { name: 'Zed Abbot', assignment: { type: 'idle', targetId: null } });
+    // More customers than its market can keep, so the count is falling.
+    p.customers = 500000;
     const { page, act } = make(s);
     page.open(p.id);
     const causes = productCauses(s, p.id);
     expect([...document.querySelectorAll('.nx-cause')].map((e) => e.dataset.cause)).toEqual(causes.map((c) => c.key));
+    const { net } = customerChange(s, p.id);
+    expect(net).toBeLessThan(0);
+    expect(document.querySelector('.nx-pstate').textContent).toContain(`losing ${(-net).toLocaleString('en-US')} a week`);
     // Only sending someone is the marked action; a cause people fix points at them.
     expect(document.querySelector('.nx-cause .btn.go')).toBeNull();
     expect(document.querySelector('[data-cause="upkeep"] .nx-above')).not.toBeNull();
