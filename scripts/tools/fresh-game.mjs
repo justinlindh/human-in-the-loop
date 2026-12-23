@@ -99,6 +99,8 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     context = await chromium.launchPersistentContext(profile, {
       viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1, serviceWorkers: 'block',
       args: glArgs(mode), env: { ...process.env, TMPDIR: tmp },
+      // The launcher closes the browser itself on a signal, so the game saves first.
+      handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
     });
   } catch (e) {
     server.close();
