@@ -1114,24 +1114,10 @@ describe('asks that need an answer', () => {
 describe('questions and an incident scene', () => {
   const attack = { id: 'attack', priority: 'emergency', attackId: 7, rush: false };
   const unfixable = { id: 'unfixable', priority: 'emergency', attackId: 7, rush: true };
-  const through = { kind: 'through', filming: false };
-  const full = { kind: 'full', filming: true };
-  const short = { kind: 'short', filming: false };
+  const through = { on: true, filming: false };
+  const full = { on: true, filming: true };
   const cardsOf = () => [{ ...unfixable }, { ...attack }];
-  const off = null;
-
-  it('holds nothing for a short or a caught scene', () => {
-    for (const kind of ['short', 'caught']) {
-      expect(createAttention().tick(10, { asks: cardsOf(), scene: { kind, filming: false } }).present).toBe('unfixable');
-    }
-  });
-
-  it('lets the cards go as a short scene does when a full one turns short while it waits', () => {
-    const att = createAttention();
-    const asks = cardsOf();
-    drive(att, 12, asks, { scene: { kind: 'full', filming: false } });
-    expect(att.tick(1, { asks, scene: short }).present).toBe('unfixable');
-  });
+  const off = { on: false, filming: false };
 
   it('opens nothing while the scene is on, and the wait is not counted', () => {
     const att = createAttention();

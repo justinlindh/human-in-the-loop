@@ -395,10 +395,9 @@ export function createAttention(cfg = {}) {
     // (`panelBreathEmergency` for an emergency), and the wait still does not count.
     // A follow-up (an ask from the same attack as the last one presented, or a `rush` ask) opens
     // `followUpGap` after the last card closes, ahead of every other ask and past the gap and the quiet.
-    // `scene` is { kind, filming } while an incident is being shown, waiting its turn or playing. In a
-    // `full` or `through` one no ask opens and none's wait counts, and when it ends the attack's ask that
-    // arrived during it opens at once, ahead of a rush one. A `short` or `caught` one holds nothing. A
-    // scene that is not `filming` (the clock runs) holds them for `sceneWait` play seconds at most.
+    // `scene` is { on, filming } while an incident is being shown: no ask opens and none's wait counts.
+    // When it ends, the attack's ask that arrived during it opens at once, ahead of a rush one. A scene
+    // that is not `filming` (the clock runs) holds them for `sceneWait` play seconds at most.
     tick(dt, { running = true, held = false, speed = 1, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null, aside = false, scene = null } = {}) {
       // `aside`: only a card outside the clock is up, so this frame never happened. A beat over it still counts.
       if (aside && !modal) return { present: null, expire: [], expireOpen: [], drought: false };
@@ -440,13 +439,11 @@ export function createAttention(cfg = {}) {
       if (panel) sincePanel = 0;
       else if (running) sincePanel += dt;
       const settling = panel || sincePanel < c.panelBreath;
-      const toWatch = scene?.kind === 'full' || scene?.kind === 'through';
-      if (!toWatch) sceneWaited = 0;
+      if (!scene?.on) sceneWaited = 0;
       else if (running && !scene.filming) sceneWaited += dt;
       const gaveUp = sceneWaited >= c.sceneWait;
-      const sceneHolds = toWatch && !gaveUp;
-      // A full scene can turn short while it waits its turn: its cards then open as a short one's do.
-      if (gaveUp || scene?.kind === 'short') sceneCards.clear();
+      const sceneHolds = !!scene?.on && !gaveUp;
+      if (gaveUp) sceneCards.clear();
       for (const id of [...sceneCards]) if (!ids.has(id)) sceneCards.delete(id);
       for (const a of asks) {
         if (!waited.has(a.id)) {
