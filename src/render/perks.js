@@ -72,7 +72,8 @@ const NEW_TOY_WAIT = 20;     // seconds a new toy keeps looking for takers (ever
 const ASSIGN_W = { idle: 3, maintenance: 1, support: 1, sales: 1, marketing: 1, security: 1, project: 0.5, mentor: 0.5, oversight: 0.3, hardProblem: 0.3 };
 const MOOD_W = { ok: 1, coasting: 1.6, burnout: 1.2 };
 
-export function createPerks({ office, recs, walkTo, emote, parent, isBusy, low = () => false }) {
+// shut: whether something going on round a place on the floor closes the items there to new visits.
+export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut = () => false, low = () => false }) {
   const slots = new Map();      // `${placedId}:${i}` -> rec
   const sessions = [];
   let clock = rnd(2, 4);
@@ -341,7 +342,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, low =
     const out = [];
     for (const e of office.placed.values()) {
       const kind = perkOf(e);
-      if (!kind) continue;
+      if (!kind || shut(e.target)) continue;
       const def = PERKS[kind];
       if (def.pair) {
         if (!slots.has(`${e.id}:0`) && !slots.has(`${e.id}:1`) && !(def.chat && chatFrontTaken(e, def)) && !(def.sides && !spotsOpen(e, def))) out.push({ e, kind, def, i: 0 });
@@ -717,8 +718,20 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, low =
     for (const [id, m] of markers) if (!want.has(id)) { m.removeFromParent(); markers.delete(id); }
   }
 
+  // Whoever is still on their way to an item that has shut goes back; whoever is there already stays.
+  function turnBack() {
+    for (const [key, r] of slots) {
+      const e = office.placed.get(key.split(':')[0]);
+      if (!r.path.length || !e || !shut(e.target)) continue;
+      r.temp = null;
+      r.path = [];
+      if (r.goal) walkTo(r, r.goal);
+    }
+  }
+
   function update(dt, state) {
     cleanSlots();
+    turnBack();
     updateMarkers();
     updatePairs(dt);
     spotNewToys();

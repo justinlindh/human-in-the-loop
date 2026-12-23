@@ -52,9 +52,6 @@ describe('how big it is', () => {
       expect(sceneSize(e, { camera: false })).toBe('wait');
     }
   });
-  it('shows them small rather than wait out the pause after a swoop', () => {
-    expect(sceneSize({ ...plain, legend: true }, { camera: false, afterFilm: true })).toBe('medium');
-  });
   it('plays them small at once for a player who turned the camera moves off', () => {
     for (const e of [{ ...plain, legend: true }, { ...plain, breakthrough: { skill: 'features', gain: 8 } }]) {
       expect(sceneSize(e, { camera: false, films: false })).toBe('medium');

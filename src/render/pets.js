@@ -112,7 +112,7 @@ function buildPet(species, look) {
 // pet looks for passers.
 const PET_GREET = { petCooldownS: 18, minM: 0.56, maxM: 1.05, roomM: 0.7, staffCooldownS: 25, scanS: 0.15 };
 
-export function createPets({ office, recs, emote: staffEmote, parent, getProps = () => null, loose = null, resumeWalk, low = () => false, gone = () => {}, robotAt = () => null }) {
+export function createPets({ office, recs, emote: staffEmote, parent, getProps = () => null, loose = null, resumeWalk, low = () => false, gone = () => {}, robotAt = () => null, alarmed = () => false }) {
   const pets = new Map();       // pet id -> rec
   const pens = [];
   const staffCooldown = new Map();
@@ -262,6 +262,7 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
   }
 
   function petEmote(r, kind, s = 2) {
+    if (kind === 'heart' && alarmed()) return;
     r.rig.emote.material = emoteMaterial(kind);
     r.rig.emote.visible = true;
     r.emoteT = s;

@@ -85,6 +85,9 @@
 .hitl .nx .nx-keys { display: flex; gap: var(--space-2); }
 .hitl .nx .nx-keys .nx-btn { width: var(--size-key); height: calc(var(--size-key) - var(--edge-button)); padding: 0; }
 .hitl .nx .nx-stopped { background: var(--turn); border-radius: var(--radius-chip); padding: var(--space-1) var(--space-3); font-weight: 700; box-shadow: 0 3px 0 var(--turn-edge); }
+/* Before time starts there are no speed keys, and every size keeps the line that says why. */
+.hitl .nx.nx-unstarted .nx-keys .nx-speed { display: none; }
+.hitl .nx.nx-unstarted[data-size="phone"] .nx-calendar { display: flex; white-space: normal; }
 
 /* ---------- things that need you ---------- */
 /* A full desktop bar on a narrower screen: the gaps give first, then the beads; no number goes. */
@@ -203,10 +206,19 @@
 /* Where the box is narrow and low, each reply is a row, its button beside what it does. */
 @media (max-width: 360px), (min-width: 481px) and (max-width: 720px) and (max-height: 500px) and (pointer: coarse) {
   .hitl .nx .nx-small .nx-replies { grid-auto-flow: row; gap: var(--space-1); }
-  .hitl .nx .nx-small .nx-reply { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); align-items: center; text-align: left; column-gap: var(--space-2); }
+  .hitl .nx .nx-small .nx-reply { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); align-items: center; text-align: left; column-gap: var(--space-2); }
   .hitl .nx .nx-small .nx-reply .nx-btn { grid-row: span 2; }
-  /* The words scroll if they must, so the replies and what happens unanswered stay in sight. */
-  .hitl .nx .nx-small .nx-who div:not(.nx-face) { max-height: 4.6em; overflow-y: auto; }
+  /* Beside its button, what a reply does is set tight, so three of them leave the question its lines. */
+  .hitl .nx .nx-small .nx-reply :is(.nx-sub, .nx-fig), .hitl .nx .nx-small .nx-if { font-size: 12px; line-height: 1.15; }
+}
+/* On a phone only the question's words give way when there is no room: they scroll, so the replies and what
+   happens unanswered stay in sight. */
+@media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
+  .hitl .nx[data-size="phone"] .nx-yak.nx-small-open, .hitl .nx[data-size="phone"] .nx-yak.nx-quiet.nx-small-open { display: flex; flex-direction: column; }
+  .hitl .nx .nx-yak.nx-small-open > *, .hitl .nx .nx-yak.nx-small-open .nx-small > * { flex-shrink: 0; }
+  .hitl .nx .nx-yak.nx-small-open > .nx-small { flex-shrink: 1; min-height: 0; }
+  .hitl .nx .nx-yak.nx-small-open .nx-small > .nx-who { flex-shrink: 1; min-height: 3.75em; align-items: stretch; }
+  .hitl .nx .nx-small .nx-who div:not(.nx-face) { min-height: 0; overflow-y: auto; }
 }
 @media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
   .hitl.nxt .nx[data-size="phone"]:has(.nx-small-open):has(.nx-redline:not([hidden])) .nx-redline { top: auto; bottom: 92px; right: auto; width: 354px; }
