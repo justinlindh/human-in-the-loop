@@ -113,7 +113,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'fit', 'next','founding', 'saves', 'score'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'fit', 'next', 'founding', 'saves', 'score'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -920,6 +920,21 @@ const CHECKS = {
         }
       }
     }
+    // With a question up, the caption stands aside; once it is answered Skip is back on the screen.
+    const at = await page.evaluate(async () => {
+      const H = window.__HITL;
+      window.__spot = { kind: 'visitor', key: 'check-asking', caption: 'Someone is at the door', holds: false };
+      H.controls.renderer.spotlight = () => window.__spot;
+      dispatchEvent(new CustomEvent('hitl:spotlight'));
+      const layer = document.querySelector('.hitl.nxt');
+      const cap = () => document.querySelector('.moment-cap');
+      layer.classList.add('nx-asking');
+      const hidden = getComputedStyle(cap()).visibility === 'hidden';
+      layer.classList.remove('nx-asking');
+      return { hidden, top: document.querySelector('.moment-cap .mcap-skip').getBoundingClientRect().top };
+    });
+    if (!at.hidden) fails.push('the scene caption lies over a question');
+    if (at.top < 0) fails.push('Skip is off the screen after a question');
     await page.setViewportSize(vp);
     return { fails };
   },

@@ -182,6 +182,8 @@
 /* ---------- a filmed scene's caption and Skip ---------- */
 /* Above the menu and over this screen's own parts. */
 .hitl.nxt .moment-cap { z-index: 6; bottom: calc(var(--nx-menu-up, 100px) + 8px); }
+/* A question holds the clock and takes the screen: the caption waits, so it lies over no choice. */
+.hitl.nxt.nx-asking .moment-cap { visibility: hidden; }
 
 /* ---------- office marks ---------- */
 .hitl .nx .nx-office { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
