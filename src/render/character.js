@@ -1069,7 +1069,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       case 'showplate':
         // Standing tall with a nameplate held out in both hands, for whoever is looking.
-        tgt.armLX = tgt.armRX = -1.05;
+        tgt.armLX = tgt.armRX = -1.2;
         tgt.armLZ = 0.05; tgt.armRZ = -0.05;
         tgt.headX = -0.06;
         tgt.headZ = s(t * 2 + phase) * 0.07;

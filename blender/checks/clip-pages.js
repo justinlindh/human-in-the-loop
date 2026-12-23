@@ -123,6 +123,11 @@ export const launchPage = async () => {
   return C.runLaunchChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const growthScenePage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runGrowthSceneChecks(window.__hitlRender, window.__HITL.state);
+};
+
 export const endingPage = async () => {
   const C = await import('/src/render/checks.js');
   return C.runEndingChecks(window.__hitlRender, window.__HITL.state);
@@ -183,6 +188,9 @@ export const OWN_PAGES = {
   respond: { mock: 'floor', rig: false, fn: respondPage },
   training: { mock: 'floor', rig: true, fn: trainingPage },
   launch: { mock: 'floor', rig: true, fn: launchPage },
+  growth_scene: { mock: 'floor', rig: true, fn: growthScenePage },
+  'growth_scene-hq': { mock: 'hq', rig: false, fn: growthScenePage, prefix: 'hq:' },
+  'growth_scene-dotcom': { mock: 'floor', rig: false, era: 'dotcom', fn: growthScenePage, prefix: 'dotcom:' },
   ...Object.fromEntries(LAUNCH_ERAS.map(([id, mock, era]) => [`launch-${id}`, { mock, rig: false, era, fn: launchPage, prefix: `${id}:` }])),
   ...Object.fromEntries(ENDINGS.map((mock) => [`ending-${mock}`, { mock, rig: true, fn: endingPage, prefix: `${mock}:` }])),
   control: { mock: 'floor', rig: false, fn: controlPage },

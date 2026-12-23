@@ -21,7 +21,7 @@ export function pathScene({ first = false, told = false, sinceStaged = Infinity,
 // the desk with it (`put`), a pause, and the two numbers.
 export function pathBeats({ long = true } = {}) {
   const b = sceneBeats({ rows: 2, long });
-  return { ...b, up: 0.15, put: long ? 1.75 : 1.0, down: long ? 2.15 : 1.35 };
+  return { ...b, up: 0.15, put: long ? 1.6 : 0.85, down: long ? 2.3 : 1.45 };
 }
 // A legend's: everyone turns, nobody moves from `hush` to `halo`, and then the whole room cheers.
 export const LEGEND = { up: 0.15, turn: 0.45, hush: 1.6, halo: 3.5, card: 4.1, means: 5.3, close: 7.8, end: 8.6 };

@@ -14,6 +14,7 @@
 //   hidesPlate(id)      someone whose nameplate is not on their desk yet, or is in the way of the camera.
 //   keepsOut(r)         whether someone walking waits where they are while a scene is filmed.
 //   filmed(skipped)     the camera move ended, by itself or because the player pressed something.
+//   posed()             once everyone is in this frame's pose.
 //   update(dt), setSpeed(k), reset(), dispose(), on, active, debug
 //
 // The card is ui's: window event hitl:growthCard { phase, ... }, phases due, open, stat, means, skip, close.
@@ -32,17 +33,23 @@ const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'celebrate']);
 const LENS = 38, FAR = 3.1, NEAR = 2.45;      // metres from the camera to them, before and after the pause
 const ASIDE = 0.56;                           // they stand this far left of the middle; the card has the right
 const ROOM_FAR = 4.6, ROOM_LENS = 50, ROOM_RISE = 0.66;   // the camera takes in a legend's room from here, over the screens
-const LIKELY = 8;                             // how many places for that it looks at closely
+const OPEN_M = 6;                             // metres of its way in that are clear
+const LIKELY = 8;                            // how many places for that it looks at closely
 const ROOM_WIDE = 0.8, FACE_WORTH = 0.25;     // half that picture's width, per metre from the camera; what a face in it is worth
 const TURNS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];   // radians round from the overhead view's side
 const PITCHES = [0.3, 0.42, 0.55];
-const HEAD_Y = 1, PLATE_Y = 0.47, PLATE_Z = 0.36;     // a standing person's face, and the plate in their hands
-const ROLL = 0.42, ROLL_ASIDE = 0.16;         // metres a chair rolls back as they get up, and away from the camera
+const HEAD_Y = 1, PLATE_Y = 0.45, PLATE_Z = 0.3;  // a standing person's face, and the plate in their hands
+// Metres a chair rolls back as they get up (further when they turn round to it with the plate), and away
+// from the camera; and what it keeps from the wall behind it.
+const ROLL = 0.6, ROLL_FAR = 0.88, ROLL_ASIDE = 0.16, WALL_M = 0.34;
+const STEP_BACK = 0.2, CHAIR_M = 0.5;         // metres they step back, so the plate turns clear of the desk; nobody walks this close to that chair
 const SWIVEL = 1.1;                           // radians one turns
-const HOP = 0.28;                             // seconds the plate takes from their hands to its place
+const GRIP = [-0.01, 0.045];                  // the plate's foot from the middle of their hands: up, ahead
+const LIFT_S = 0.22, HOP = 0.28;              // seconds it goes up before they turn, and takes from their hands to its place
 const CLEAR_M = 0.5;                          // nobody stands this close to the line from the camera to them
 const PASS_M = 0.8;                           // someone walking this close to that line walks on out of it
 const COME_M = 4,NEAR_M = 1.9;               // colleagues walk over from this near; anyone sitting this near joins in
+const SEAT_M = 0.62;                          // and they stand this far from every chair
 
 // Off until ui's card and the owner's yes are in; ?growthScenes turns it on.
 const switched = new URLSearchParams(globalThis.location?.search ?? '').has('growthScenes');
@@ -165,7 +172,9 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       if ((strict > 1 && behind > 0.85) || others.some((o) => offLine(o.pos, lens, r.pos) < CLEAR_M)) continue;
       if (![lens, pos(NEAR), wide].every((c) => sees([x, HEAD_Y, z], c, 0.3) && (!strict || sees(held, c)) && (kind !== 'path' || sees([at.x, at.y + 0.13, at.z], c)))) continue;
       if (strict > 2 && ![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], wide))) continue;
-      return { yaw, d, rt, pos, lens, at, faces: faces.length, look: [x + rt[0] * side, side ? 0.86 : 0.45, z + rt[1] * side] };
+      // Nor do they fly through a wall on the way in from the overhead view, or on the way back.
+      if (strict && !sees([wide[0] + sin(getYaw()) * OPEN_M, wide[1] + OPEN_M * 0.7, wide[2] + cos(getYaw()) * OPEN_M], wide)) continue;
+      return { yaw, d, rt, pos, lens, at, behind, faces: faces.length, look: [x + rt[0] * side, side ? 0.86 : 0.45, z + rt[1] * side] };
     }
     return null;
   }
@@ -201,8 +210,12 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       anim: 'idle', t: 1e6, keepPos: true, moment: KIND, stage: { beat: 'stand', role: kind === 'path' ? 'senior' : 'legend' },
       tick: (o, dt) => { o.yaw += wrap(s.turned - o.yaw) * (1 - Math.exp(-dt * 11)); return false; },
     };
-    const turn = desk.obj.rotation.y, aside = view.d[0] * cos(turn) - view.d[1] * sin(turn) > 0 ? -ROLL_ASIDE : ROLL_ASIDE;
-    chairs.push({ r, deskId: desk.id, chair: office.freeChair(desk.id, true), k: 0, z: null, aside, sat: 0 });
+    // The chair goes back and away from the camera, further when they turn round to where it rolls to.
+    const turn = desk.obj.rotation.y, back = [sin(turn), cos(turn)], across = [cos(turn), -sin(turn)];
+    const { L } = office.current, wall = min(...[[back[0], r.pos.x, L.W], [back[1], r.pos.z, L.D]].map(([b, p, w]) => (Math.abs(b) < 0.1 ? Infinity : w / 2 - p * Math.sign(b)))) - WALL_M;
+    const aside = view.d[0] * across[0] + view.d[1] * across[1] > 0 ? -ROLL_ASIDE : ROLL_ASIDE, roll = min(wall, view.behind > 0 ? ROLL_FAR : ROLL);
+    s.chairAt = { x: r.pos.x + back[0] * roll + across[0] * aside, z: r.pos.z + back[1] * roll + across[1] * aside };
+    chairs.push({ r, deskId: desk.id, chair: office.freeChair(desk.id, true), k: 0, z: null, aside, roll, seat: { x: r.pos.x, z: r.pos.z }, back, sat: 0 });
     s.key = spotlights.begin(KIND, () => finish(s, true), beats.end, null, null, true);
     if (kind === 'path') {
       s.plate = nameplate(r.staff.path);
@@ -226,10 +239,11 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   // Two people come over to stand beside and behind them; anyone sitting close by joins in from the chair.
   function gather(s) {
     const { r, view: { d, rt, lens, yaw } } = s, nav = office.nav(), sees = askSwoop('sight');
-    // Nobody whose way there leads between the camera and them.
+    // Nobody whose way there leads between the camera and them, or through the chair that has just rolled out.
     const clear = (o, q) => {
       const way = [o.pos, ...nav.path({ x: o.pos.x, z: o.pos.z }, q)];
-      return way.slice(1).every((b, i) => [0.25, 0.5, 0.75, 1].every((k) => offLine({ x: way[i].x + (b.x - way[i].x) * k, z: way[i].z + (b.z - way[i].z) * k }, lens, r.pos) > CLEAR_M));
+      return way.slice(1).every((b, i) => offLine(s.chairAt, [way[i].x, 0, way[i].z], b) > CHAIR_M
+        && [0.25, 0.5, 0.75, 1].every((k) => offLine({ x: way[i].x + (b.x - way[i].x) * k, z: way[i].z + (b.z - way[i].z) * k }, lens, r.pos) > CLEAR_M));
     };
     const free = [...recs.values()].filter((o) => o !== r && here(o) && o.mode === 'placed' && !o.path.length && !o.temp && o.staff.mood === 'ok');
     const seats = [...recs.values()].filter((o) => !o.hidden && o.char.seated);
@@ -237,6 +251,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       if (s.mates.length === 2) break;
       const q = { x: r.pos.x + d[0] * deep + rt[0] * side, z: r.pos.z + d[1] * deep + rt[1] * side };
       const far = (o) => hypot(o.pos.x - q.x, o.pos.z - q.z);
+      // Off every chair: their backs and arms reach past what the walk grid blocks.
+      if (hypot(s.chairAt.x - q.x, s.chairAt.z - q.z) < SEAT_M || office.current.desks.some((k) => k.id !== r.seat && hypot(k.seat.x - q.x, k.seat.z - q.z) < SEAT_M)) continue;
       if (nav.isBlocked(q.x, q.z, 0.28) || offLine(r.pos, lens, q) < 0.42 || !sees([q.x, HEAD_Y, q.z], lens)) continue;
       if (s.mates.some((m) => hypot(m.temp.goal.x - q.x, m.temp.goal.z - q.z) < 0.7)) continue;
       const m = free.filter((o) => !o.temp && far(o) < COME_M).sort((a, b) => far(a) - far(b)).find((o) => clear(o, q));
@@ -282,7 +298,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     if (!s.from) s.plate.scale.setScalar(max(0.001, ease((s.t - b.up) / 0.25)));
     once(s, 'card', b.card, () => open(s));
     // Round to the desk, and up it goes.
-    once(s, 'put', b.put, () => { s.turned = s.home; r.temp.anim = 'putplate'; face('ok'); beat(s, 'plate'); });
+    once(s, 'put', b.put, () => { r.temp.anim = 'putplate'; face('ok'); beat(s, 'plate'); });
+    once(s, 'round', b.put + LIFT_S, () => { s.turned = s.home; });
     once(s, 'hop', b.down - HOP, () => {
       r.char.root.updateMatrixWorld(true);
       parent.attach(s.plate);
@@ -304,12 +321,23 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     once(s, 'rest', b.stats[0] + 0.5, () => { r.temp.anim = 'idle'; });
     once(s, 'means', b.means, () => { card('means'); beat(s, 'after'); r.temp.anim = 'idle'; face('proud'); });
   }
+  // The plate stands on their hands, wherever their arms have it this frame.
+  function posed() {
+    const s = run;
+    if (!s?.plate?.visible || s.from) return;
+    const { root } = s.r.char, [a, b] = s.r.char.probe().hands;
+    root.worldToLocal(a.add(b).multiplyScalar(0.5));
+    s.plate.position.set(0, a.y + GRIP[0], a.z + GRIP[1]);
+  }
   function legendStep(s) {
     const { r, beats: b } = s, face = (n) => r.char.express(n, { hold: 9 });
     once(s, 'turn', b.turn, () => {
       face('ok');
-      s.room = [...recs.values()].filter((o) => o !== r && here(o) && (!o.temp || o.temp.perkKey) && o.staff.mood !== 'burnout');
+      const all = [...recs.values()].filter((o) => o !== r && here(o) && (!o.temp || o.temp.perkKey) && o.staff.mood !== 'burnout');
+      s.room = all.filter((o) => !o.temp);
       s.room.forEach((o, i) => watch(s, o, (i % 5) * 0.07));
+      // Someone on the couch or at the arcade only looks up from it.
+      for (const o of all) if (o.temp?.perkKey) o.char.lookAt(new Vector3(r.pos.x, HEAD_Y, r.pos.z), { hold: b.close - s.t });
     });
     once(s, 'hush', b.hush, () => { beat(s, 'hush'); face('worried'); for (const o of s.room) o.char.express('awed', { hold: b.halo - b.hush + 0.4 }); });
     once(s, 'halo', b.halo, () => { beat(s, 'halo'); face('awed'); s.lit = b.halo; });
@@ -364,7 +392,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     for (const m of [s.r, ...s.mates, ...s.room]) {
       if (m.temp?.moment !== KIND) continue;
       m.temp = null;
-      if (m.goal && hypot(m.goal.x - m.pos.x, m.goal.z - m.pos.z) > 0.05) walkTo(m, m.goal);
+      // Whoever it was about sits straight down again (rollChairs).
+      if (m.goal && !(m === s.r && s.chairAt) && hypot(m.goal.x - m.pos.x, m.goal.z - m.pos.z) > 0.05) walkTo(m, m.goal);
     }
     if (s.size === 'full') askSwoop(KIND, { ended: true });
   }
@@ -376,8 +405,10 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       if (q.chair) {
         q.z ??= q.chair.position.z;
         q.k += ((up ? 1 : 0) - q.k) * (1 - Math.exp(-dt * 10));
-        q.chair.position.z = q.z + q.k * ROLL;
+        q.chair.position.z = q.z + q.k * q.roll;
         q.chair.position.x = q.k * q.aside;
+        // They stand a step back from the desk's edge.
+        if (up || (r.char.seated && !r.temp && !r.path.length && q.k > 0.001)) { r.pos.x = q.seat.x + q.back[0] * q.k * STEP_BACK; r.pos.z = q.seat.z + q.back[1] * q.k * STEP_BACK; }
       }
       if (recs.get(r.id) === r && q.chair && (up || q.k > 0.02 || (q.sat += dt) < 0.4)) continue;
       office.freeChair(q.deskId, false);
@@ -421,7 +452,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     window.addEventListener('hitl:stopOver', onStop);
   }
   return {
-    land, legend, keepsOut, filmed, update, reset,
+    land, legend, keepsOut, filmed, update, posed, reset,
     hidesHalo: (id) => legends.some((w) => w.id === id) || waiting.some((w) => w.kind === 'legend' && w.id === id) || (run?.kind === 'legend' && run.id === id && run.lit === undefined),
     hidesPlate: (id) => run?.size === 'full' && (run.id === id ? run.kind === 'path' && !run.placed : inFront(recs.get(id))),
     setSpeed(k) { speed = k; },
