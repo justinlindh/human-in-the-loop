@@ -7,6 +7,10 @@
 #               (default 40), the most relevant first; the output says CAPPED when it cuts
 #   features    docs/features ids match the data (scripts/features-ids.mjs)
 #   toolkit     every script has a docs/toolkit entry (npm run toolkit -- --check)
+# Three quick release checks join them when the change touches what they read:
+#   feature-media    every docs/features entry has its media or a reason (npm run feature-media -- --check)
+#   effects          docs/effects matches the data and balance values (scripts/effects.mjs --check)
+#   no-node-modules  nothing under node_modules is tracked
 #   build       a production build (npm run build)
 # Every step runs; the table at the end lists them slowest first, then each failed step's own error
 # lines between "--- red steps ---" markers, and the exit code is 1 when one failed.
@@ -33,16 +37,22 @@ step() { # <name> <command...>
   rows+=("$(( SECONDS - t0 )) $name $([ "$rc" = 0 ] && echo pass || echo FAIL)")
   [ "$rc" = 0 ] || { failed=1; red+=("$name"); }
 }
+changed="$({ git diff --name-only --no-renames "$mb"; git ls-files --others --exclude-standard; } | sort -u)"
+touched() { grep -qE "$1" <<<"$changed"; }
 syntax() {
   local f rc=0
   while IFS= read -r f; do [ -f "$f" ] && { node --check "$f" || { echo "FAIL: $f does not parse"; rc=1; }; }; done \
-    < <({ git diff --name-only --no-renames "$mb"; git ls-files --others --exclude-standard; } | sort -u | grep -E '\.(js|mjs)$' || true)
+    < <(grep -E '\.(js|mjs)$' <<<"$changed" || true)
   return $rc
 }
+no_node_modules() { test -z "$(git ls-files node_modules)" || { echo "FAIL: node_modules is tracked by git"; return 1; }; }
 step syntax syntax
 step related bash scripts/test-push.sh --cap "${HITL_SMOKE_TEST_CAP:-40}"
 step features node scripts/features-ids.mjs --root "$PWD"
 step toolkit npm run --silent toolkit -- --check
+! touched '^(docs/features/|scripts/feature-media/)' || step feature-media npm run --silent feature-media -- --check
+! touched '^(docs/effects/|src/data/|src/sim/|scripts/effects\.mjs$)' || step effects node scripts/effects.mjs --check
+! touched '^node_modules(/|$)' || step no-node-modules no_node_modules
 step build npm run --silent build
 echo
 echo "| step | result | seconds |"
