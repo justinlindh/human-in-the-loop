@@ -25,7 +25,7 @@ export const MOMENT_KINDS = {
   launch_again: { spotlight: true, seconds: 3, window: 0 },
   // A product goes down and people work on it (incident-scene.js, which says how often). The clock waits
   // for all of it (holds), whatever else was staged lately.
-  outage: { spotlight: true, holds: true, seconds: SCENE.run + SCENE.work.full + SCENE.stuck, zoom: 1.7 },
+  outage: { spotlight: true, holds: true, seconds: SCENE.run + SCENE.work.full + SCENE.stuck, zoom: 2.6 },
   // Routine life and ambient celebrations play on without holding the clock: only scenes that
   // follow from a decision (and the staged moments above) spotlight.
   pizza: { spotlight: false },

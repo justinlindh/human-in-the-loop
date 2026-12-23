@@ -136,7 +136,8 @@ const BODY_BOX = { r: 0.45, h: 1.3 };
 // Incident responders stand at least `apart` metres from each other, off every chair by `seatClear`,
 // never within `hideAcross` of the line to the camera from a seated lead or another responder closer
 // than `hideAlong`, nearest the hub and then (weighted by `sideWeight`) nearest where they come from, a
-// place behind a column costing `columnCost` metres more. One with nowhere in sight to stand keeps
+// place behind a column costing `columnCost` metres more and one with their back to the camera up to
+// `backCost`. One with nowhere in sight to stand keeps
 // working at their own place and tries again `retry` seconds later. With neither a rack nor a desk to
 // gather at they stand on an arc `ring` metres from the middle of the floor (then `ringStep` wider),
 // tried `turn` radians either side of the way each comes from.
@@ -146,7 +147,7 @@ const BODY_BOX = { r: 0.45, h: 1.3 };
 // between two places on `paceRadii`.
 // Rings searched round each kind of hub (metres): the rack's middle, the lead's chair.
 const SPOT_RADII = { rack: [0.9, 1.1, 1.4, 1.8], desk: [0.6, 0.9, 1.2, 1.6] };
-const RESPOND = { ring: 1.1, ringStep: 0.5, apart: 0.6, turn: 0.45, tries: 21, turnS: 3.4, anims: ['rackfix', 'point', 'rackfix'], huddleAnims: ['pointscreen', 'idle', 'idle'], cheers: ['celebrate', 'growthpump', 'growthclap'], clap: 2.4, back: 0.3, paceRadii: [1.7, 2.1, 2.5], seatClear: 0.5, sideWeight: 0.3, hideAcross: 0.4, hideAlong: 2.2, columnCost: 2, retry: 2 };
+const RESPOND = { ring: 1.1, ringStep: 0.5, apart: 0.6, turn: 0.45, tries: 21, turnS: 3.4, anims: ['rackfix', 'point', 'rackfix'], huddleAnims: ['pointscreen', 'idle', 'idle'], cheers: ['celebrate', 'growthpump', 'growthclap'], clap: 2.4, back: 0.3, paceRadii: [1.4, 1.8, 2.2, 2.6, 3, 3.5, 4], seatClear: 0.5, sideWeight: 0.3, hideAcross: 0.4, hideAlong: 2.2, columnCost: 2, backCost: 0.7, retry: 2 };
 const NEAR_M = 1.8;            // closer than this, a conversation needs no walk
 const WALK_MAX_S = 1.0;        // a walk-over longer than this, along the way they would take, is skipped; the opener talks from where they are
 const FAST_HOLD = 0.9;         // at 4x, a line waits this long for a reply before showing
@@ -1836,7 +1837,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       ring: { radii: SPOT_RADII[h.kind], count: 16 },
       needs: [...SPOT_NEEDS, 'inView'],
       checks: { ...spotTests(h.kind === 'desk' ? c : null, places), inView: (q) => moments.inView(q, { body: true, walls: true }) },
-      score: (q) => Math.hypot(q.x - c.x, q.z - c.z) + RESPOND.sideWeight * Math.hypot(q.x - r.pos.x, q.z - r.pos.z) + (columnFront(q) ? RESPOND.columnCost : 0),
+      score: (q) => Math.hypot(q.x - c.x, q.z - c.z) + RESPOND.sideWeight * Math.hypot(q.x - r.pos.x, q.z - r.pos.z) + (columnFront(q) ? RESPOND.columnCost : 0)
+        // Side on to the camera rather than with their back to it.
+        + RESPOND.backCost * Math.max(0, -Math.cos(Math.atan2(aim.x - q.x, aim.z - q.z) - (rig?.yaw ?? Math.PI / 4))),
       debug: debugSpots, moment: 'respond', search: h.kind,
     });
     return spot && { x: spot.x, z: spot.z, yaw: Math.atan2(aim.x - spot.x, aim.z - spot.z), anim: 'idle' };
@@ -1877,22 +1880,26 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
   // Someone who can only worry: up and down beside the others while the worst outages are worked on. They
   // are a founder if one is free, else whoever is nearest.
-  let paceRetry = 0;
+  let paceRetry = 0, filmed = null;
+  const STAY_S = 10, SHOWN = ['groan', 'stuck', 'cheer', 'relief'];
   function pace(want, dt) {
     let r = [...recs.values()].find((x) => x.temp?.respond && x.temp.stage.role === 'pacer');
     if (!want || !hub) { if (r) { r.temp = null; if (r.goal) walkTo(r, r.goal); } return; }
     if (!r) {
-      if (paceRetry > playTime) return;
+      // Once the others have picked their places.
+      if (paceRetry > playTime || !['run', 'work'].includes(incidents.phase) || !atIt().length) return;
       paceRetry = playTime + RESPOND.retry;
       const free = nearestFew(Infinity).filter((x) => !x.temp && !named.includes(x.id) && !crew.includes(x.id));
       r = free.find((x) => x.staff.founder) ?? free[0];
       const c = hubAt(), places = r ? rackPlaces(r) : [], tests = spotTests(null, places);
       const ends = r ? [...spotRing(c, { radii: RESPOND.paceRadii, count: 20 })].filter((q) => ['clear', 'roomy', 'apart', 'seats'].every((k) => tests[k](q)) && moments.inView(q, { body: true, walls: true })) : [];
       const open = (a, b) => { for (let i = 1; i < 6; i++) { const q = { x: a.x + (b.x - a.x) * i / 6, z: a.z + (b.z - a.z) * i / 6 }; if (!tests.clear(q) || !tests.apart(q)) return false; } return true; };
+      // As long a stretch as fits, near the others and not in front of them.
+      const cost = new Map(ends.map((q) => [q, Math.hypot(q.x - c.x, q.z - c.z) * 0.3 + (tests.unhidden(q) ? 0 : 0.8)]));
       let best = null;
       for (const a of ends) for (const b of ends) {
-        const d = Math.hypot(a.x - b.x, a.z - b.z);
-        if (d >= 1.2 && d <= 2.4 && d > (best?.d ?? 0) && open(a, b)) best = { d, a, b };
+        const d = Math.hypot(a.x - b.x, a.z - b.z), score = d - cost.get(a) - cost.get(b);
+        if (d >= 1.1 && d <= 2.4 && !(score <= best?.score) && open(a, b)) best = { score, a, b };
       }
       if (!best) return;
       if (Math.hypot(best.b.x - r.pos.x, best.b.z - r.pos.z) < Math.hypot(best.a.x - r.pos.x, best.a.z - r.pos.z)) [best.a, best.b] = [best.b, best.a];
@@ -1901,7 +1908,16 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       walkTo(r, goal, true);
       return;
     }
-    const tp = r.temp;
+    const tp = r.temp, { phase } = incidents;
+    // They stop where they are for the end of it, and share it.
+    if (phase === 'stuck' || phase === 'clear') {
+      const pose = incidentPose();
+      if (r.path.length) { r.path = []; tp.goal = { x: r.pos.x, z: r.pos.z, yaw: 0, anim: 'idle' }; }
+      tp.stage.beat = pose.beat; tp.anim = pose.anim(1, false); tp.goal.yaw = rig?.yaw ?? Math.PI / 4;
+      wear(r, pose.face);
+      return;
+    }
+    tp.stage.beat = 'fix'; tp.anim = 'idle';
     wear(r, 'worried');
     if (r.path.length) { tp.still = 0; return; }
     tp.still = (tp.still ?? 0) + dt;
@@ -1930,7 +1946,12 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     fx.setAlert(!incidents.active || phase === 'clear' || incidents.beat === 'hope' ? 0
       : !incidents.outage ? (incidents.kind === 'caught' ? 0 : 0.3)
         : phase === 'hold' ? 0.3 : 0.5 + 0.12 * Math.max(0, severity - 2) * (incidents.beat === 'groan' ? 1.3 : 1), hub ? hubAt() : null);
-    pace(incidents.outage && severity >= FACE_OUTAGE_SEV && (phase === 'run' || phase === 'work'), dt);
+    // The camera stays with a full scene while the clock runs again: to its end when that is near, and back
+    // for the all-clear.
+    const film = incidents.kind === 'full' && !incidents.holding && (phase === 'clear' || (phase === 'hold' && incidents.t < STAY_S && !outage?.unrecoverable));
+    if (film && filmed !== phase) { filmed = phase; if (momentCam.held !== 'incident') momentCam.hold('incident', hubAt, { zoom: MOMENT_KINDS.outage.zoom }); }
+    if (!film && filmed) { filmed = null; momentCam.release('incident'); }
+    pace(incidents.outage && severity >= FACE_OUTAGE_SEV && incidents.active, dt);
     // Founders at their desks sweat the worst ones too.
     if (incidents.outage && severity >= FACE_OUTAGE_SEV && phase !== 'clear') for (const r of recs.values()) if (r.staff.founder && !r.hidden && !r.temp) wear(r, 'gritted');
     let k = 0;
@@ -1948,9 +1969,14 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         tp.stage.beat = p.beat;
         tp.anim = p.anim(i, lead);
         if (p.face) wear(r, p.face);
+        // How it is going shows on their faces: they turn from the rack to the camera, and to each other.
+        if (!lead) tp.goal.yaw = SHOWN.includes(p.beat) ? (rig?.yaw ?? Math.PI / 4) + [0, 0.55, -0.55][i % 3] : tp.workYaw;
         continue;
       }
-      if (!ids.has(r.id) || r.hidden || r.mode !== 'placed' || tp || phase === 'clear') continue;
+      if (!ids.has(r.id) || r.hidden || r.mode !== 'placed' || phase === 'clear') continue;
+      // A coffee can wait: whoever was on the way to something turns round, and whoever is at it gets up.
+      if (tp?.perkKey && !writing(r)) { if (r.path.length) r.temp = null; else tp.t = 0; }
+      if (r.temp) continue;
       const stage = { beat: writing(r) ? 'writeup' : pose.beat, role: lead ? 'lead' : 'responder', target: hub.target };
       if (lead) {
         // The lead stays in their own chair: they join once seated there.
@@ -1965,7 +1991,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const spot = hub.kind === 'floor' ? arcSpot(r, hotSpot(), places) : hubSpot(r, hub, places);
       if (!spot) { r.respondRetry = playTime + RESPOND.retry; continue; }
       emote(r, 'exclamation', 3);
-      r.temp = { anim: 'idle', t: Infinity, goal: spot, run: true, respond: true, moment: 'respond', stage, tick: stepBack };
+      r.temp = { anim: 'idle', t: Infinity, goal: spot, run: true, respond: true, moment: 'respond', stage, workYaw: spot.yaw, tick: stepBack };
       if (Math.hypot(r.pos.x - spot.x, r.pos.z - spot.z) > 0.05) walkTo(r, spot, true);
     }
   }
@@ -1974,7 +2000,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // Perk visits (coffee, nap pod, couch, arcade, shelves, tables) replace plain wandering.
   // No new visits start while a standup or a music night holds the floor.
-  const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance, low });
+  const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance || incidents.holding, low });
   const pets = createPets({ office, recs, emote, parent: group, getProps, loose, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut() });
   const robot = createRobot({ office, recs, emote, parent: group, walkTo, restingPets: () => pets.resting(), inView: (q) => moments.inView(q, { body: true, walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
   robotOut = () => robot.blocker();
@@ -2111,6 +2137,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const end = r.path[r.path.length - 1];
     for (const o of recs.values()) {
       if (o === r || o.hidden || !o.char?.root.visible) continue;
+      // Nobody running to an incident queues behind a stroller.
+      if (r.temp?.respond && !o.temp?.respond) continue;
       const dx = o.pos.x - r.pos.x, dz = o.pos.z - r.pos.z, d = Math.hypot(dx, dz);
       if (d >= PASS_FOLLOW_M || d < 1e-4 || !o.path.length || o.wait) continue;
       const oEnd = o.path[o.path.length - 1];

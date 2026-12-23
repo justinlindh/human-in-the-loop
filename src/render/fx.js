@@ -166,14 +166,14 @@ export function createFx({ scene, overlayEl, loose = null }) {
       if (clearT < CLEAR_S) {
         spot.position.set(alertAt.x, 6.5, alertAt.z);
         spot.target.position.copy(alertAt);
-        spot.intensity = 90 * Math.sin(Math.PI * Math.sqrt(clearT / CLEAR_S));
+        spot.intensity = 26 * Math.sin(Math.PI * Math.sqrt(clearT / CLEAR_S));
         showVignette(washK);
       } else if (alertK > 0.01) {
         alertT += dt;
         const a = alertT * 1.9, beat = Math.sin(alertT * 3.8);
         spot.position.set(alertAt.x, 6.5, alertAt.z);
         spot.target.position.set(alertAt.x + Math.cos(a) * 1.5, 0, alertAt.z + Math.sin(a) * 1.5);
-        spot.intensity = 90 * alertK;
+        spot.intensity = 34 * alertK;
         alarmLevel = alertK * (0.4 + 0.2 * beat);
         showVignette(Math.max(washK, (0.22 + 0.14 * beat) * alertK));
       } else { spot.intensity = 0; showVignette(washK); }
@@ -184,7 +184,7 @@ export function createFx({ scene, overlayEl, loose = null }) {
     const a = alarmT * 4.5;
     spot.position.set(alarmCenter.x, 6.5, alarmCenter.z);
     spot.target.position.set(alarmCenter.x + Math.cos(a) * alarmR, 0, alarmCenter.z + Math.sin(a) * alarmR);
-    spot.intensity = 160 * env;
+    spot.intensity = 60 * env;
     alarmLevel = env * (0.55 + 0.45 * Math.max(0, Math.sin(alarmT * 9)));
     showVignette(Math.max(washK, (0.3 + 0.25 * Math.sin(alarmT * 9)) * env));
   }
