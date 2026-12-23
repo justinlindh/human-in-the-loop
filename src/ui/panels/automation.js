@@ -110,7 +110,7 @@ function panelOf(ctx, tab) {
         const hours = (n) => `${n} hour${n === 1 ? '' : 's'}`;
         const spare = Math.round(prov - req);
         setText(ovNote, req <= 0 ? `No ${what} running, nothing to check.`
-          : short ? `${hours(Math.round(req - prov))} short.${agentsHere(st) ? 'Unwatched agents go rogue more often, and nobody catches them.' : 'Unchecked automation slips up more often, and nobody catches it.'} ${checking}.`
+          : short ? `${hours(Math.round(req - prov))} short. ${agentsHere(st) ? 'Unwatched agents go rogue more often, and nobody catches them.' : 'Unchecked automation slips up more often, and nobody catches it.'} ${checking}.`
             : `Covered${spare > 0 ? `, ${hours(spare)} to spare` : ''}. ${checking}, ready to catch mistakes.`);
         setClass(ovNote, short ? 'small bad-t' : 'small muted');
         setText(costEl, `${fmtMoney(FUNCTIONS.reduce((a, f) => a + fnCost(st, f), 0))}/wk`);
