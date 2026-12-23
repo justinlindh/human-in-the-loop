@@ -3,13 +3,15 @@
 import './next.css';
 import './band.css';
 import './drawer.css';
+import './builds.css';
+import { createBuilds, crewOf } from './builds.js';
 import { h, setText, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, numberOn, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor } from './model.js';
 import { goNeed } from '../needs.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
@@ -18,7 +20,6 @@ import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
 import { createMeter } from './beads.js';
 import { icon } from '../icons.js';
-import { MENU } from '../menu.js';
 import { BOT_ICON } from '../chat.js';
 import { mailOn, unreadCount } from '../mail.js';
 
@@ -34,21 +35,12 @@ const MENUS = [
   { id: 'reports', name: 'Company', pic: 'menu-company' },
   { id: 'models', name: 'AI', pic: 'menu-ai' },
 ];
-// The menus reached through the last button at the top right.
-const MORE = ['policies', 'ops', 'automation'];
 // Rows of the needs list before "and N more".
 const SHOWN = 3;
 // At most this many marks in the office carry words.
 const WORDS = 3;
 // How long an office party is left to itself.
 const PARTY_MS = 12000;
-
-// Which of the extra menus this company has unlocked.
-function unlockedMenus(s) {
-  const u = s.unlocks;
-  if (!u) return new Set(MORE);
-  return new Set(MORE.filter((id) => (id === 'policies' ? Object.keys(u).some((k) => k.startsWith('policy.') || k === 'standups') : u[id] != null)));
-}
 
 export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose }) {
   const root = h('div.nx');
@@ -92,7 +84,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => open('mail') }, icon('mail', { size: 22 }), mailCount);
   const time = h('div.nx-time', null,
     h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, mail,
-      h('button.nx-btn', { type: 'button', 'aria-label': 'Menu and settings', text: '☰', onclick: () => { more.hidden = !more.hidden; } })),
+      h('button.nx-btn', { type: 'button', 'aria-label': 'Settings', text: '☰', onclick: () => ui.openSettings() })),
     stopped);
 
   // ---- things that need you
@@ -100,12 +92,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const left = ui.leftNeeds;
   let allRows = false;
   let unfolded = false;
-  // Menus with no button of their own on the bar, and the settings.
-  const more = h('div.nx-frame.nx-moremenu', { hidden: true });
-  const pick = (run) => () => { more.hidden = true; run(); };
-  const extras = MENU.filter((m) => MORE.includes(m.id)).map((m) => [m.id, h('button.nx-btn', { type: 'button', text: m.label, onclick: pick(() => open(m.id)) })]);
-  more.append(...extras.map(([, b]) => b), h('button.nx-btn', { type: 'button', text: 'Settings', onclick: pick(() => ui.openSettings()) }));
-  time.append(more);
   const needs = h('div.nx-frame.nx-needs', { 'data-occludes': '' });
   let needsSig = '';
 
@@ -144,6 +130,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let previewView = null;
   let officeSig = '';
   const question = createQuestion({ root, choose, onPreview: (v) => { previewView = v; officeSig = ''; } });
+
+  // What is being built. Pointing at one, or focusing it, rings the people on it in the office.
+  let watched = null;
+  const builds = createBuilds({ open: (projectId) => open('build', { projectId }), watch: (id) => { if (id !== watched) { watched = id; officeSig = ''; } } });
+  root.append(builds.el);
+  let lastS = null;
 
   // A Yak question is answered in today's chat, which opens for it and closes once nothing waits.
   // Today's chat takes the small chat's corner while it is open; folding it away brings the small one back.
@@ -203,6 +195,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const own = (id) => (cost ? shortAmount({ ...cost, amount: previewView.each.get(id) ?? cost.amount }) : '');
       return office.set(previewView ? previewView.who.filter(inside).map((id, i) => ({ id, ring: true, text: i < WORDS ? own(id) : '' })) : []);
     }
+    const job = watched && lastS?.projects.find((j) => j.id === watched);
+    if (job) return office.set(crewOf(s, job).filter((p) => !p.remote).map((p) => ({ id: p.id, ring: true, text: '' })));
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const isLeft = left.for(s);
     const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
@@ -235,6 +229,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
     });
     stopped.hidden = !s.pendingDecision;
+    lastS = s;
+    builds.update(s, size);
+    toggleClass(root, 'nx-building', !builds.el.hidden);
 
     chrome.update(s);
     seedChat(s);
@@ -252,15 +249,16 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // A phone's outage card hangs below the head of the needs list, or else below the keys. Sideways it
       // stands beside the keys, so with no list it starts under the bar.
       const head = needs.hidden ? null : needs.firstElementChild;
-      const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight;
+      // What is being built stands under the speed keys.
+      const under2 = `${Math.round(time.offsetTop + time.offsetHeight + 6)}px`;
+      if (builds.el.style.top !== under2) builds.el.style.top = under2;
+      const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight + (builds.el.hidden ? 0 : builds.el.offsetHeight + 6);
       const clear = head ? needs.offsetTop + head.offsetHeight + 8 : bare;
       if (size === 'phone' && clear !== phoneClear) { phoneClear = clear; layer.style.setProperty('--nx-clear', `${clear}px`); }
     }
-    if (!more.hidden) {
-      // Locked menus are left out, as on today's bar.
-      const open = unlockedMenus(s);
-      for (const [id, b] of extras) b.hidden = !open.has(id);
-    }
+    // A menu holding a panel the player hasn't opened yet carries a dot.
+    const fresh = [...(ui.newMenus ?? [])].map(menuFor);
+    for (const m of MENUS) toggleClass(items[m.id], 'nx-new', fresh.includes(m.id));
     if (layer.classList.contains('nx-chat') && (chatClosed() || (chatFor && !openPrompts(s).length))) {
       chatFor = false;
       layer.classList.remove('nx-chat');
@@ -308,7 +306,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const absent = !!s.unlocks && s.unlocks.models == null;
       if (items.models.hidden !== absent) items.models.hidden = absent;
     }
-    const osig = [running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week].join('|');
+    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
@@ -368,8 +366,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   return {
     update,
     closeDrawer,
-    // Escape closes what is open on top.
-    closeTop() { if (more.hidden) return false; more.hidden = true; return true; },
     // A question the game has just put forward. Today's chat opens itself for it while it is still open, so
     // this only lets the chat be seen.
     presented() {

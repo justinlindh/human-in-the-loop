@@ -419,6 +419,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     // A UI 'hitl:sfx' name. A cue that follows stingers waits for any still sounding, as it does from events().
     cue(name, t) {
       const id = UI_CUES[name] ?? name;
+      if (id === UI_CUES.fanfare || id === UI_CUES.gameover) music.sung = true;
       return playCue(id, AFTER_STINGERS.has(id) ? Math.max(t, stingerEnd) : t);
     },
 
@@ -522,18 +523,26 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       const under = !ctx.title && !ctx.over && state?.cash < 0;
       if (ctx.title) music.redGone = null;
       if (music.red && !under) music.redGone = ta;
-      const red = under && (music.red || !(ta - music.redGone < RED.rejoin));
+      // A run that ends in the red keeps the song dark: it never opens up, and fades out once the score screen
+      // sounds its own cue. Keep playing or a new game brings it back.
+      const endedRed = !ctx.title && !!ctx.over && state?.cash < 0;
+      if (!ctx.over) music.sung = false;
+      const red = endedRed || under && (music.red || !(ta - music.redGone < RED.rejoin));
       if (red && !music.red) out.push({ op: 'preload', ids: RED.files });
       music.red = red;
       // Level and filter: paused holds get a lowpass and -6 dB; otherwise the state's mood rule.
-      const rule = (red && !state.lockdown ? RED.mix : MOOD.find((r) => r.when(state ?? {}))?.music) ?? { level: 1, lowpass: null };
+      const rule = (red && (endedRed || !state.lockdown) ? RED.mix: MOOD.find((r) => r.when(state ?? {}))?.music) ?? { level: 1, lowpass: null };
       // Stopped: the host says so, or the speed is 0 (the Pause button, or an auto-pause on blur).
       const stopped = (ctx.running === false || ctx.speed === 0) && !ctx.title;
-      const level = ctx.over ? 0.8 : hold || stopped ? rule.level * PAUSE_GAIN : rule.level;
-      const lowpass = hold || stopped ? PAUSE_LOWPASS : rule.lowpass;
+      let level = ctx.over ? 0.8 : hold || stopped ? rule.level * PAUSE_GAIN : rule.level;
+      let lowpass = hold || stopped ? PAUSE_LOWPASS : rule.lowpass;
       const highpass = rule.highpass ?? null;
+      if (endedRed) {
+        level = music.sung ? 0 : Math.min(rule.level, music.level ?? rule.level);
+        lowpass = Math.min(rule.lowpass, music.lowpass ?? rule.lowpass);
+      }
       if (level !== music.level || lowpass !== music.lowpass || highpass !== (music.highpass ?? null)) {
-        const fade = highpass && !music.highpass ? RED.fadeIn : !highpass && music.highpass ? RED.fadeOut : 0.4;
+        const fade = endedRed && !level ? RED.endFade : highpass && !music.highpass ? RED.fadeIn : !highpass && music.highpass ? RED.fadeOut : 0.4;
         music.level = level; music.lowpass = lowpass; music.highpass = highpass;
         out.push({ op: 'musicMix', level, lowpass, ...(highpass && { highpass }), fade });
       }
@@ -564,7 +573,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
         }
       }
       // Time running out: ticks only over the music itself, never over a filmed moment, a stinger or a dance.
-      const quiet = !red || hold || stopped || ending || sceneLoop || launch || momentsOn.size > 0 || t < stingerEnd || t < danceEnd;
+      const quiet = !red || endedRed || hold || stopped || ending || sceneLoop || launch || momentsOn.size > 0 || t < stingerEnd || t < danceEnd;
       out.push(...redPulse(state, ta, quiet));
       // A paused game pauses the dance track (and the dancers' cheer waits with it).
       const dp = !!(hold || stopped);

@@ -1176,5 +1176,41 @@ describe('music in the red', () => {
     expect(mixes(out)[0]).toMatchObject(RED.mix);
     expect(ticks(out)[0].gain).toBe(RED.pulse[2][1]);
   });
+
+  const over = (won, cash) => state({ cash, lowCashWeeks: 8, gameOver: { won } });
+
+  it('stays dark when the run ends in the red, and fades out under the score screen cue', () => {
+    const d = createDirector();
+    run(d, red(7), 0, 2);
+    const end = over(false, -10);
+    const shot = run(d, end, 2, 5, { over: true, speed: 0, running: false });
+    expect(mixes(shot).every((c) => c.highpass === RED.mix.highpass && c.lowpass <= RED.mix.lowpass && c.level <= RED.mix.level)).toBe(true);
+    expect(ticks(shot)).toEqual([]);
+    d.cue('gameover', 5);
+    expect(mixes(run(d, end, 5, 8, { over: true }))).toEqual([expect.objectContaining({ level: 0, highpass: RED.mix.highpass, fade: RED.endFade })]);
+    expect(mixes(run(d, state({ cash: 100 }), 8, 9))).toEqual([{ op: 'musicMix', level: 1, lowpass: null, fade: RED.fadeOut }]);
+  });
+
+  it('opens as usual when a run that was in the red ends in the black', () => {
+    const d = createDirector();
+    run(d, red(2), 0, 2);
+    const back = mixes(run(d, state({ cash: 50 }), 2, 3));
+    expect(back).toEqual([{ op: 'musicMix', level: 1, lowpass: null, fade: RED.fadeOut }]);
+    const out = run(d, over(true, 50), 3, 5, { over: true });
+    d.cue('fanfare', 5);
+    out.push(...run(d, over(true, 50), 5, 6, { over: true }));
+    expect(mixes(out)).toEqual([{ op: 'musicMix', level: 0.8, lowpass: null, fade: 0.4 }]);
+  });
+
+  it('comes back after Keep playing', () => {
+    const d = createDirector();
+    run(d, red(6), 0, 2);
+    d.cue('fanfare', 2);
+    run(d, over(true, -10), 2, 4, { over: true });
+    // Long enough for the fanfare to finish, since ticks wait for it.
+    const out = run(d, red(6), 4, 30);
+    expect(mixes(out)).toEqual([expect.objectContaining(RED.mix)]);
+    expect(ticks(out).length).toBeGreaterThan(0);
+  });
 });
 

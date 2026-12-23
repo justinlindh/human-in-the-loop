@@ -2,17 +2,31 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../sim/index.js';
-import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor } from './model.js';
+import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor, menuFor } from './model.js';
 import { moves, beadCount } from './beads.js';
 
 describe('a menu with more than one panel', () => {
-  it('shows Marketing beside Build once the company has it, and always while it is open', () => {
-    const ids = (id, unlocks) => sectionsFor(id, { unlocks })?.tabs.map((t) => t.id) ?? null;
+  const ids = (id, unlocks) => sectionsFor(id, { unlocks })?.tabs.map((t) => t.id) ?? null;
+
+  it('shows a tab once the company has it, and always while it is open', () => {
     expect(ids('build', {})).toEqual(['build']);
-    expect(ids('build', { marketing: 3 })).toEqual(['build', 'marketing']);
+    expect(ids('build', { marketing: 3, ops: 9 })).toEqual(['build', 'marketing', 'ops']);
     expect(ids('marketing', {})).toEqual(['build', 'marketing']);
-    expect(ids('build', undefined)).toEqual(['build', 'marketing']);
+    expect(ids('ops', {})).toEqual(['build', 'ops']);
+    expect(ids('build', undefined)).toEqual(['build', 'marketing', 'ops']);
     expect(ids('office', {})).toBe(null);
+  });
+
+  it('brings Policies to Company with the first policy or standups, and Automation to AI', () => {
+    expect(ids('reports', {})).toEqual(['reports']);
+    expect(ids('reports', { standups: 4 })).toEqual(['reports', 'policies']);
+    expect(ids('reports', { 'policy.pairing': 12 })).toEqual(['reports', 'policies']);
+    expect(ids('models', {})).toEqual(['models']);
+    expect(ids('models', { models: 30, automation: 30 })).toEqual(['models', 'automation']);
+  });
+
+  it('names the menu each panel is reached through', () => {
+    expect(['ops', 'policies', 'automation', 'staff'].map(menuFor)).toEqual(['build', 'reports', 'models', 'staff']);
   });
 });
 

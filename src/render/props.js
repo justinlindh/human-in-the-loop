@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pickSpot, spotDebug } from './spots.js';
+import { solidHits } from './solid-hits.js';
 import { PALETTE as P } from './palette.js';
 import { tileCenter, footprint } from './layout.js';
 import { roundedBox, roundedCylinder, mesh } from './prims.js';
@@ -751,7 +752,7 @@ function blockedFromView(e, x, cx, w, z, y) {
   for (const k of [-1 / 3, 0, 1 / 3]) {
     const p = SIGHT.set(x + cx + k * w, y, z).applyMatrix4(o.matrixWorld);
     sightRay.set(p, VIEW0);
-    let hit = sightRay.intersectObject(o, true).some((h) => h.object.isMesh && h.object.visible);
+    let hit = solidHits(sightRay, o).some((h) => h.object.visible);
     if (!hit && seat) {
       // The ray's nearest pass by the seat's upright axis, below head height.
       const hx = VIEW0.x, hz = VIEW0.z, hl = hx * hx + hz * hz;

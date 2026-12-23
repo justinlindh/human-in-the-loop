@@ -2,7 +2,7 @@
 // the bar, the money, or the chat. A menu opened with a number on it shows the thing first, on one line at
 // the top with the button that deals with it.
 import { h, setText, toggleClass } from '../dom.js';
-import { numberOn } from './model.js';
+import { numberOn, menuFor } from './model.js';
 import { setTip } from '../tooltip.js';
 
 // What the number is called, for hover, focus and screen readers.
@@ -45,7 +45,7 @@ export function createNumbers({ targets, panel, current, go }) {
 
   function place(rows) {
     const at = current();
-    const mine = at ? rows.filter((r) => numberOn(r) === (at === 'marketing' ? 'build' : at)) : [];
+    const mine = at ? rows.filter((r) => numberOn(r) === menuFor(at)) : [];
     const open = mine.length ? panel() : null;
     if (!open) { line.remove(); lineSig = ''; return; }
     const [r] = mine;
