@@ -1,19 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { createGame, dispatch, tick, scoreRun, calendarDate } from '../../src/sim/index.js';
+import { createGame, scoreRun, calendarDate } from '../../src/sim/index.js';
 import { endgameSystem } from '../../src/sim/endgame.js';
 import { annualSystem } from '../../src/sim/calendar.js';
 import { B } from '../../src/sim/balance.js';
 import { calendarStart } from '../../src/sim/vendors.js';
 import { checkGoals } from '../../src/sim/goals.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { seatOf } from '../../src/sim/office.js';
 import { saveGame, loadGame, saveMeta } from '../../src/save/save.js';
 import { MODELS } from '../../src/data/models.js';
 import { CATEGORIES } from '../../src/data/categories.js';
-import { pinPacing } from './helpers.js';
+import { pinPacing, dispatch, tick, makeCtx } from './helpers.js';
 
 // Conference invitations as cards; quietEvents' card-less expo is covered in pacing-rates.test.js.
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const storage = () => {
   const data = new Map();

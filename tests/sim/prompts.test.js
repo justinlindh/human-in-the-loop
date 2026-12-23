@@ -11,6 +11,7 @@ import { EVENTS } from '../../src/data/events.js';
 import { fireEvent, resolveSubjects } from '../../src/sim/events.js';
 import { game, addStaff, addDesks, addProduct, pinPacing } from './helpers.js';
 
+// The ask queue is off to check the sim's own limits on prompts: one open at a time, and a yearly cap on each.
 pinPacing({ askQueue: false, askExpiry: false });
 
 // These cases cover the prompt roll at its full rate; askRates' cut has its own test in pacing-rates.test.js.

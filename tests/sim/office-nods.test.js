@@ -1,6 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { raiseDecision, eligibleEvents, resolveSubjects } from '../../src/sim/events.js';
 import { processScheduled } from '../../src/sim/effects.js';
 import { propsSystem } from '../../src/sim/props.js';
@@ -8,10 +6,10 @@ import { removeStaff } from '../../src/sim/staff.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
 import { OFFICE_NODS, cuttable, consultantRating } from '../../src/data/office-nods.js';
-import { game, passOfficeGates, addStaff, pinPacing } from './helpers.js';
+import { game, passOfficeGates, addStaff, pinPacing, dispatch, makeCtx } from './helpers.js';
 
 // The office classics as cards; quietEvents' card-less printer is covered in pacing-rates.test.js.
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const N = B.nods;
 const IDS = OFFICE_NODS.map((e) => e.id);
