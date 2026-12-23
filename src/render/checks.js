@@ -352,7 +352,12 @@ export async function runCutawayChecks(R, S) {
     S.office.placed.push({ id: boards[key], itemId: 'whiteboard_wall', level: rot % 2 ? 3 : 2, x, y, rot });
   }
   S.office.placed.push({ id: 'standing_board', itemId: 'whiteboard', level: 1, x: 4, y: 4, rot: 0 });
+  // A coffee bar stands on the floor, but its shelf of cups hangs on the wall behind it: against the
+  // back wall, and one out in the room with nothing to hang it on.
+  if (grid.w > 8) S.office.placed.push({ id: 'bar_wall', itemId: 'espresso', level: 3, x: 3, y: 0, rot: 0 }, { id: 'bar_room', itemId: 'espresso', level: 3, x: 6, y: 5, rot: 0 });
   step(90);
+  const shelfUp = (id) => R.office.placed.get(id).hung.some((m) => m.visible || m.userData.drawnByBatch);
+  const barsRight = () => !(grid.w > 8) || (shelfUp('bar_wall') === R.office.current.walls.z.visible && !shelfUp('bar_room') && shown(R.office.placed.get('bar_wall').obj));
 
   const box = new THREE.Box3();
   const shown = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
@@ -389,7 +394,8 @@ export async function runCutawayChecks(R, S) {
     // The two decorated walls carry several things each, the others only their board.
     const missing = up.filter((k) => high[k].length < (k === 'x' || k === 'z' ? 2 : 1));
     const standing = shown(R.office.placed.get('standing_board').obj);
-    results.push({ name: `cutaway:view-${turn}`, pass: down.length === 2 && !floating.length && !missing.length && standing, down, floating, missing, standing, hangs: Object.fromEntries(up.map((k) => [k, high[k].length])) });
+    const bars = barsRight();
+    results.push({ name: `cutaway:view-${turn}`, pass: down.length === 2 && !floating.length && !missing.length && standing && bars, down, floating, missing, standing, bars, hangs: Object.fromEntries(up.map((k) => [k, high[k].length])) });
     if (turn === 2) {
       // Build mode brings the boards back to be found; without it a click where one hangs misses it.
       const id = boards[down[0]], e = R.office.placed.get(id);

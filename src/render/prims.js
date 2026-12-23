@@ -104,7 +104,7 @@ export function mesh(geo, material, x = 0, y = 0, z = 0, { cast = true, receive 
   return m;
 }
 
-// Merge every static mesh under root into one mesh per material. Anything flagged
+// Merge every static mesh under root into one mesh per material and draw order. Anything flagged
 // userData.dynamic (and its whole subtree), non-mesh objects (lights, labels), and multi-material
 // meshes are kept as separate objects. Invisible meshes are dropped. Returns a new Group.
 export function mergeStatic(root) {
@@ -117,9 +117,9 @@ export function mergeStatic(root) {
     if (o.isMesh) {
       if (!o.visible) return;
       if (Array.isArray(o.material)) { keep.push(o); return; }
-      const key = `${o.material.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}`;
+      const key = `${o.material.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
       let b = buckets.get(key);
-      if (!b) { b = { material: o.material, cast: o.castShadow, receive: o.receiveShadow, geos: [] }; buckets.set(key, b); }
+      if (!b) { b = { material: o.material, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder, geos: [] }; buckets.set(key, b); }
       const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
@@ -137,7 +137,7 @@ export function mergeStatic(root) {
     if (!g) { console.warn(`mergeStatic: could not merge ${b.geos.length} geometries for ${b.material.name}`); continue; }
     g.userData.merged = true;
     const m = new THREE.Mesh(g, b.material);
-    m.castShadow = b.cast; m.receiveShadow = b.receive;
+    m.castShadow = b.cast; m.receiveShadow = b.receive; m.renderOrder = b.order;
     out.add(m);
   }
   for (const o of keep) {
