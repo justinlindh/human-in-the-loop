@@ -33,6 +33,12 @@ run; [ $? -eq 1 ] && grep -q '02-first.css 02-second.css' "$tmp/out" || fail "a 
 branch renamed; git -C "$r" mv src/ui/styles/02-first.css src/ui/styles/02-renamed.css; commit rename
 run; [ $? -eq 0 ] || fail "renaming a stylesheet keeps its own number: $(cat "$tmp/out")"
 
+branch browser; mkdir -p "$r/scripts/tools"
+echo 'exit 1' >"$r/scripts/tools/drive.test.sh"; echo 'x' >"$r/scripts/tools/drive.mjs"; commit drive
+PLAYWRIGHT_BROWSERS_PATH="$tmp/none" run; [ $? -eq 0 ] && grep -q '^skip scripts/tools/drive.test.sh (no browser' "$tmp/out" || fail "a test with no browser is skipped and said so: $(cat "$tmp/out")"
+mkdir -p "$tmp/browsers/chromium-1"
+PLAYWRIGHT_BROWSERS_PATH="$tmp/browsers" run; [ $? -eq 1 ] || fail "with a browser it runs: $(cat "$tmp/out")"
+
 run --nonsense; [ $? -eq 2 ] || fail "a bad argument exits 2"
 [ $fails -eq 0 ] && echo "ci-selftests: all cases pass" || echo "ci-selftests: $fails failing"
 [ $fails -eq 0 ]

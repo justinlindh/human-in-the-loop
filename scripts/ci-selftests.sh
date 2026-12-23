@@ -40,6 +40,26 @@ fi
 
 if [ $all = 1 ]; then tests="$(git ls-files 'scripts/*.test.sh' 'scripts/*.test.mjs' scripts/hooks/claude/test.sh)"
 else tests="$(printf '%s\n' "$changed" | bash "$HERE/ci-covers.sh" "$PWD")"; fi
+
+# What a test needs that not every machine has; CI's smoke job has none of these. Prints the first
+# one missing here, or nothing.
+lacks() {
+  local needs='' n
+  case "$1" in
+    scripts/lib/gl.test.mjs|scripts/pace-browser.test.mjs|scripts/tools/drive.test.sh) needs=browser ;;
+    scripts/capture.test.sh) needs='browser ffmpeg' ;;
+    scripts/tools/changelog-auto.test.sh) needs=ffmpeg ;;
+    scripts/baseline-media.test.sh) needs=magick ;;
+  esac
+  for n in $needs; do
+    case "$n" in
+      browser) compgen -G "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}/chromium*" >/dev/null && continue ;;
+      *) command -v "$n" >/dev/null && continue ;;
+    esac
+    echo "$n"; return
+  done
+}
+
 vitest=()
 for t in $tests; do
   [ -f "$t" ] || continue
@@ -48,6 +68,8 @@ for t in $tests; do
     *.test.js) vitest+=("$t"); continue ;;
   esac
   if [ $list = 1 ]; then echo "$t"; continue; fi
+  missing="$(lacks "$t")"
+  if [ -n "$missing" ]; then echo "skip $t (no $missing here; the release runs it)"; continue; fi
   run=bash; case "$t" in *.mjs) run=node ;; esac
   t0=$SECONDS
   out="$(timeout 600 nice -n 10 "$run" "$t" 2>&1)"; code=$?
