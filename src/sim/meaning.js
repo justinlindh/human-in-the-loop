@@ -63,8 +63,10 @@ export function meaningSystem(ctx) {
 
   // Deltas use this week's staff before anyone moods or leaves.
   const deltas = state.staff.map((p) => (onSickLeave(state, p) ? 0 : p.mood === 'away' ? B.meaningRecovery.sabbatical : weeklyMeaning(state, p)));
-  // Weeks in a row each person has been burnt out from low Energy; a week away or recovered starts it again.
+  // Weeks in a row each person has been burnt out from low Energy; a week away or recovered starts it again. Someone
+  // burnt out on low Meaning counts only once they are exhausted too, or once Meaning is no longer what holds them there.
   const worn = state.flags.wornOutWeeks ?? {};
+  const fromEnergy = (p) => p.strain >= B.strainBurnout || worn[p.id] > 0 || p.meaning >= B.burnoutBelow;
   state.flags.wornOutWeeks = {};
   state.staff.forEach((p, i) => {
     p.meaning = clamp(p.meaning + deltas[i], 0, 100);
@@ -73,7 +75,7 @@ export function meaningSystem(ctx) {
     const exhausted = isExhausted(p);
     p.mood = moodOf(p);
     p.burnoutWeeks = p.mood === 'burnout' ? p.burnoutWeeks + 1 : 0;
-    if (exhausted) state.flags.wornOutWeeks[p.id] = (worn[p.id] ?? 0) + 1;
+    if (exhausted && fromEnergy(p)) state.flags.wornOutWeeks[p.id] = (worn[p.id] ?? 0) + 1;
     if (p.mood === 'burnout' && prev !== 'burnout') {
       // Someone exhausted never recovers at work, so the news says what helps.
       ctx.emit({ type: 'toast', text: exhausted ? `${p.name} is burnt out and needs time off to recover.` : `${p.name} is running on empty.`,

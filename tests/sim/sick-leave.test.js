@@ -81,6 +81,39 @@ describe('someone burnt out from low Energy is signed off sick (#2572)', () => {
     for (let i = 0; i < 12; i++) { p.meaning = 0; p.strain = 10; expect(notices(week(s))).toEqual([]); expect(p.mood).toBe('burnout'); }
   });
 
+  // Holds someone at these numbers for a week, so only the rule decides.
+  const held = (s, p, over) => { Object.assign(p, over); return week(s); };
+
+  it('is not for burnout from low Meaning at any Energy above exhaustion', () => {
+    for (const strain of [B.strainRecoveredBelow, 60, B.strainBurnout - 5]) {
+      const s = company();
+      const p = worker(s, { strain, meaning: 5 });
+      for (let i = 0; i < 12; i++) {
+        expect(notices(held(s, p, { strain, meaning: 5 })), `strain ${strain}`).toEqual([]);
+        expect(p.mood).toBe('burnout');
+        expect(s.flags.wornOutWeeks[p.id]).toBeUndefined();
+      }
+    }
+  });
+
+  it('counts from the week low Energy is what keeps them burnt out', () => {
+    // Exhausted on top of low Meaning, and still short of recovering.
+    const s = company();
+    const p = worker(s, { strain: 60, meaning: 5 });
+    for (let i = 0; i < 6; i++) held(s, p, { strain: 60, meaning: 5 });
+    held(s, p, { strain: 95, meaning: 5 });
+    expect(s.flags.wornOutWeeks[p.id]).toBe(1);
+    held(s, p, { strain: 60, meaning: 5 });
+    expect(s.flags.wornOutWeeks[p.id]).toBe(2);
+    // Meaning has come back, and only their Energy is left to hold them down.
+    const s2 = company();
+    const q = worker(s2, { strain: 60, meaning: 5 });
+    for (let i = 0; i < 6; i++) held(s2, q, { strain: 60, meaning: 5 });
+    held(s2, q, { strain: 60, meaning: 80 });
+    expect(q.mood).toBe('burnout');
+    expect(s2.flags.wornOutWeeks[q.id]).toBe(1);
+  });
+
   it('only weeks in a row count, and time off starts the count again', () => {
     const s = company();
     const p = worker(s);
