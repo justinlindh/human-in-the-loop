@@ -1,4 +1,4 @@
 {
- "include": ["glyphs/manifest.json", "objects/manifest.json", "items/manifest.json", "topics/manifest.json"],
+ "include": ["glyphs/manifest.json", "items/manifest.json", "topics/manifest.json"],
  "icons": {}
 }

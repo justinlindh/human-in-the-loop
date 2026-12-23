@@ -13,6 +13,7 @@ import { comboFit } from '../../src/data/combos.js';
 import { B } from '../../src/sim/balance.js';
 import { classicGame as game, addProduct, pinPacing } from './helpers.js';
 
+// The ask queue is off to check the sim's own gap between decisions, which a queued question skips.
 pinPacing({ askQueue: false, askExpiry: false });
 
 const toWeek = (s, w) => { for (const c of [calendarStart]) { while (s.week < w) { s.week++; c(makeCtx(s)); } } return s; };

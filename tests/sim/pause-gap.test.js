@@ -8,6 +8,7 @@ import { POLICIES } from '../../src/data/policies.js';
 import { game, addProduct, pinPacing } from './helpers.js';
 
 // Cards wait out the gap; quietEvents' card-less path is covered in pacing-rates.test.js.
+// The ask queue is off because these are the sim's own gaps, which a queued question skips.
 pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
 
 // A settled company with a product, past the opening grace, with nothing recent.

@@ -1,17 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch, createGame, tick } from '../../src/sim/index.js';
+import { createGame } from '../../src/sim/index.js';
 import { incidentsSystem, startOutage, clearOutage, fixCapacity, landIncident, responding, fixRanking } from '../../src/sim/incidents.js';
 import { processScheduled } from '../../src/sim/effects.js';
 import { workSystem } from '../../src/sim/work.js';
 import { productsSystem } from '../../src/sim/products.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS, INCIDENT_EVENT } from '../../src/data/events.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { game, addStaff, addProduct, pinPacing } from './helpers.js';
+import { game, addStaff, addProduct, pinPacing, dispatch, tick, makeCtx } from './helpers.js';
 
 // Postmortems from severity 4; quietEvents' severity-5 threshold is covered in pacing-rates.test.js.
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const step = (s, n = 1) => { const ev = []; for (let i = 0; i < n; i++) { const c = makeCtx(s); incidentsSystem(c); ev.push(...c.events); s.week++; } return ev; };
 const quiet = (s) => { for (const fn of Object.keys(s.automation)) s.automation[fn].level = 0; return s; };

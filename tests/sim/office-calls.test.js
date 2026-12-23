@@ -1,16 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { raiseDecision, carefulChoice, hasStakes } from '../../src/sim/events.js';
 import { processScheduled, freeMentor } from '../../src/sim/effects.js';
 import { founderCall, structural } from '../../src/sim/value.js';
 import { cashWarning, runway } from '../../src/sim/needs.js';
 import { weeklyRevenue, weeklyCosts } from '../../src/sim/economy.js';
 import { defaultChoiceOf } from '../../src/sim/asks.js';
-import { game, addStaff, addDesks, addProduct, pinPacing } from './helpers.js';
-
-pinPacing({ quietEvents: true, askRates: true, askQueue: false });
+import { game, addStaff, addDesks, addProduct, makeCtx } from './helpers.js';
 
 function company() {
   const s = game(1);

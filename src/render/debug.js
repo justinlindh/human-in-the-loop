@@ -355,7 +355,7 @@ export function buildCrowdBoard(group) {
   return new THREE.Box3(new THREE.Vector3(-r, 0, -r), new THREE.Vector3(r, 1.2, r));
 }
 
-// Object icon board: every picture in public/icons/objects and topics at 16, 24, and 48 px on cream and ink.
+// Icon board: every picture in public/icons/items and topics at 16, 24, and 48 px on cream and ink.
 export function buildIconBoard(group, overlayEl) {
   group.userData.windowMaterials = [];
   const box = document.createElement('div');
@@ -364,7 +364,7 @@ export function buildIconBoard(group, overlayEl) {
     font:600 13px Fredoka,sans-serif;color:${PALETTE.ink}`;
   overlayEl?.appendChild(box);
   const list = (dir) => fetch(`${import.meta.env.BASE_URL}icons/${dir}/manifest.json`).then((r) => r.json());
-  Promise.all(['objects', 'topics'].map(list)).then((all) => {
+  Promise.all(['items', 'topics'].map(list)).then((all) => {
     for (const [name, e] of all.flatMap((m) => Object.entries(m))) {
       const cell = document.createElement('div');
       cell.style.cssText = 'display:flex;gap:6px;align-items:center;width:max-content';

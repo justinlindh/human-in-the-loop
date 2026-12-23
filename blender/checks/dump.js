@@ -77,9 +77,6 @@ function hitAt(F, x, z, r, skip) {
   return null;
 }
 
-// What furniture a body of radius r standing at (x, z) would pass through, or null.
-export function furnitureAt(R, x, z, r = BODY_R) { R.scene.updateMatrixWorld(); return hitAt(furniture(R), x, z, r, new Set()); }
-
 function navOf(R, F) {
   const n = R.office?.nav?.(), L = R.office?.current?.L;
   if (!n || !L) return null;

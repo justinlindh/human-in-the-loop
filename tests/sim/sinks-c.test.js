@@ -1,6 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch, tick } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { beatsSystem } from '../../src/sim/beats.js';
 import { moonshotSystem, moonshotEffect, lastBetEffect } from '../../src/sim/moonshot.js';
 import { campaignCost } from '../../src/sim/marketing.js';
@@ -9,10 +7,10 @@ import { buildEpilogue } from '../../src/sim/endgame.js';
 import { B } from '../../src/sim/balance.js';
 import { CHANNELS } from '../../src/data/channels.js';
 import { EVENTS } from '../../src/data/events.js';
-import { game, addStaff, passOfficeGates, expectFail, pinPacing } from './helpers.js';
+import { game, addStaff, passOfficeGates, expectFail, pinPacing, dispatch, tick, makeCtx } from './helpers.js';
 
 // Every moonshot check-in as a card; quietEvents' quiet later check-ins are covered in pacing-rates.test.js.
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const rich = (seed = 1) => {
   const s = passOfficeGates(game(seed));

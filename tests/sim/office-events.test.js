@@ -10,6 +10,7 @@ import { ITEMS } from '../../src/data/items.js';
 import { game, addProduct, placeAction, setItems, pinPacing } from './helpers.js';
 
 // Office events raised as cards; quietEvents' card-less path is covered in pacing-rates.test.js.
+// The ask queue is off to check the sim's own gap between decisions, which a queued question skips.
 pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
 import { OFFICE_STAGES } from '../../src/data/office.js';
 

@@ -1,20 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch } from '../../src/sim/index.js';
 import { ITEMS } from '../../src/data/items.js';
 import { EVENTS } from '../../src/data/events.js';
 import { TRAITS } from '../../src/data/traits.js';
 import { ROBOT_LINES } from '../../src/data/robot.js';
 import { B } from '../../src/sim/balance.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { itemBonus } from '../../src/sim/bonus.js';
 import { purchaseProblem } from '../../src/sim/office.js';
 import { generateStaff } from '../../src/sim/staff.js';
 import { robotSystem, robotResentment, robotRefusal, automationShare, calmRobot } from '../../src/sim/robot.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { FUNCTIONS } from '../../src/sim/state.js';
-import { game, classicGame, addStaff, placeAction, withItem, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { game, classicGame, addStaff, placeAction, withItem, dispatch, tick, makeCtx } from './helpers.js';
 
 const R = B.robot;
 const withRobotB = (over, fn) => {
@@ -242,7 +238,6 @@ describe('office robot resentment', () => {
 
   it('the Waffle Party and music night calm it', async () => {
     const { stageIncentive } = await import('../../src/sim/incentives.js');
-    const { tick } = await import('../../src/sim/index.js');
     const s = company();
     stageIncentive(s, 'waffle_party');
     tick(s);
