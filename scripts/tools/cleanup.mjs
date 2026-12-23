@@ -147,6 +147,21 @@ function worktrees(repo) {
   });
 }
 
+// The members of every team whose lead works in the main checkout ($HITL_TEAMS_DIR, else
+// ~/.claude/teams), or null when there is none.
+function teamMembers(main) {
+  const dir = process.env.HITL_TEAMS_DIR || join(homedir(), '.claude', 'teams');
+  let teams = [];
+  try { teams = readdirSync(dir); } catch { return null; }
+  const found = teams.flatMap((t) => {
+    try {
+      const all = JSON.parse(readFileSync(join(dir, t, 'config.json'), 'utf8')).members;
+      return all.some((m) => m.name === 'team-lead' && m.cwd && real(m.cwd) === main) ? [all.map((m) => m.name)] : [];
+    } catch { return []; }
+  });
+  return found.length ? found.flat() : null;
+}
+
 // Checkouts that are never candidates: the main one, each lane's, the labs and mods, and those the
 // timers and the pr-media and feature-media scripts run out of.
 function keeper(main, repo, cache) {
@@ -154,15 +169,22 @@ function keeper(main, repo, cache) {
   let lanes = [];
   try { lanes = readFileSync(join(repo, 'scripts/hooks/claude/lanes.txt'), 'utf8').split('\n').map((l) => l.split(/\s+/)[0]).filter((l) => /^\w/.test(l)); } catch { /* none listed */ }
   // A lane's checkout is `<name>-<lane>` beside the main one; `<name>-<lane>-<more>` is a sibling of it.
-  const own = [...lanes, 'tools2', 'reviewer', 'reviewer2', 'design', 'mods'].map((l) => `${name}-${l}`);
+  // The lanes are lanes.txt's and every member of a team led from the main checkout; lab-<x> works in
+  // `<name>-art-<x>`. A numbered second of a lane (tools2) is a lane whether or not it is running.
+  const members = teamMembers(main);
+  const own = [...lanes, ...(members ?? []), 'reviewer', 'design', 'mods']
+    .flatMap((l) => [l, l.replace(/^lab-/, 'art-')]).map((l) => `${name}-${l}`);
+  const isOwn = (dir) => own.some((o) => dir === o || (dir.startsWith(o) && /^\d+$/.test(dir.slice(o.length))));
   const top = (path) => (path.startsWith(parent + sep) ? path.slice(parent.length + 1).split(sep)[0] : '');
   const service = [join(cache, 'auto'), join(cache, 'lead-tools'), join(cache, 'release-wt'), join(dirname(cache), 'hitl-pr-media'), join(dirname(cache), 'hitl-feature-media')];
   const never = [join(homedir(), 'craftwork'), join(homedir(), 'src', 'trellis2-lab')];
   const kept = (path) => {
     if (path === main) return 'the main checkout';
-    if (own.includes(top(path))) return "a lane's checkout";
+    if (isOwn(top(path))) return "a lane's checkout";
     if (basename(path).startsWith(`${name}-artlab`) || never.some((d) => inside(path, d))) return 'a lab checkout';
     if (service.some((d) => inside(path, d))) return "a service's checkout";
+    // With no team to ask, any checkout beside the main one may be a lane's.
+    if (!members && top(path).startsWith(`${name}-`)) return 'no team list says whose checkout it is';
     return null;
   };
   kept.sibling = (path) => own.some((o) => top(path).startsWith(`${o}-`));
