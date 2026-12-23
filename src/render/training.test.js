@@ -132,6 +132,22 @@ function play() {
   run(40);
   out.beside = heard.splice(0);
   w.assignment = { type: 'idle' };
+  // On their feet at their own chair when the card comes, with a colleague between them and the camera.
+  run(20);
+  S.week++;
+  const up = rec(who), mate = rec(other), blocked = () => {
+    const dx = mate.pos.x - up.pos.x, dz = mate.pos.z - up.pos.z, k = Math.SQRT1_2;
+    return (dx + dz) * k > 0.2 && (dx + dz) * k < 2.2 && Math.abs(dx - dz) * k < 0.45;
+  };
+  up.path = []; mate.path = [];
+  mate.pos.set(up.pos.x + 0.7, 0, up.pos.z + 0.7);
+  mate.temp = { anim: 'idle', t: 1e6, keepPos: true };
+  up.temp = { anim: 'celebrate', t: 0.5, keepPos: true };
+  run(0.2);
+  out.onFeet = { seated: up.char.seated, before: blocked(), during: 0, pumped: 0 };
+  land({ staffId: who, program: 'workshop' });
+  run(12, () => { if (up.char.anim === 'growthpump') { out.onFeet.pumped++; if (blocked()) out.onFeet.during++; } });
+  mate.temp = null;
   // Camera swoops off: a breakthrough, and an ordinary return right behind it.
   run(20);
   heard.length = 0;
@@ -230,6 +246,11 @@ describe('someone sent on a course', () => {
     expect(out.facing).toBeGreaterThan(0.95);
     expect(said(out.workshop, 'swoop')).toEqual([]);
     expect(out.studied).toMatchObject({ mark: null, book: false });
+  });
+
+  it('finds a clear place for the cheer when they are already standing behind a colleague', () => {
+    expect(out.onFeet).toMatchObject({ seated: false, before: true, during: 0 });
+    expect(out.onFeet.pumped).toBeGreaterThan(30);
   });
 
   it('keeps people nearby from talking over a small card', () => {

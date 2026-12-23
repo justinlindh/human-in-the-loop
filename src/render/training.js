@@ -265,11 +265,12 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   // On a phone held upright the card is below them, not beside them.
   const aside = () => (aspect() < 1 ? 0 : ASIDE);
 
-  // Up from the desk to open floor where the camera sees all of them. With no such place they cheer in
-  // the chair, turned as far as it goes; someone already on their feet stays where they are.
+  // Up from the desk to open floor where the camera sees all of them, clear of colleagues. With no such
+  // place they cheer where they are, someone in a chair turned as far as it goes. Whoever reads standing
+  // up already has a spot of their own.
   function beginAtDesk(w, r) {
     if (r.path.length && w.t < GATHER_S) return false;
-    const seated = r.char.seated, spot = seated ? standNear(r) : null, sat = seated && !spot, limit = sat ? SWIVEL : Math.PI;
+    const seated = r.char.seated, spot = r.char.anim === 'studyup' ? null : standNear(r), sat = seated && !spot, limit = sat ? SWIVEL : Math.PI;
     const s = { ...w, r, since: w.t, t: 0, waited: 0, phase: 'gather', size: 'medium', mates: [], p: null, sat, yaw: r.yaw };
     const temp = r.temp = { anim: sat ? 'study' : r.char.anim === 'studyup' ? 'studyup' : 'idle', t: 1e6, moment: 'training', stage: { beat: 'gather', role: 'student' } };
     if (spot) {

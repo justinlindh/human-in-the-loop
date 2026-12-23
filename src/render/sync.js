@@ -1913,7 +1913,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let stagedAt = -Infinity;
   const training = createTraining({
     recs, office, walkTo, parent: group, spotlights, momentCam, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
-    spotNear: (r) => moments.wavingSpot(r), standNear: (r) => moments.growthSpot(r) ?? moments.wavingSpot(r),
+    spotNear: (r) => moments.wavingSpot(r), standNear: (r) => moments.growthSpot(r, { alone: true }) ?? moments.wavingSpot(r),
     burst: (r) => { if (!low()) fx.confetti(r.pos.x, 1.2, r.pos.z, { spread: 0.5, power: 0.5 }); }, sinceStaged: () => playTime - stagedAt, speaking: (r) => !!labels.speaking?.(r.char.root),
   });
 

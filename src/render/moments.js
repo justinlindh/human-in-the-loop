@@ -2051,11 +2051,18 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     return { moment: stagedAs(tp), beat: r.path.length ? 'walk' : tp.delay > 0 ? 'wait' : st.beat ?? null, role: st.role ?? null, target: st.target ?? null, held: st.held ?? null, source: st.source ?? null };
   }
 
-  function growthSpot(r) {
+  // Nobody but `r` near `q`, counting where people are walking to.
+  const apartFrom = (r, q) => [...recs.values()].every((o) => o === r || o.hidden || [o.pos, ...o.path.slice(-1)].every((p) => Math.hypot(p.x - q.x, p.z - q.z) >= WAVE_APART));
+  // Open floor near someone to celebrate on, in the camera's view. `alone` keeps it clear of colleagues
+  // too, beside them and on the line to the camera.
+  function growthSpot(r, { alone = false } = {}) {
     return choose(r.pos, 'growth', 'honoree', {
       ring: { radii: [0.7, 1.1, 1.5, 2, 2.5], count: 16 },
-      needs: ['clear', 'chairClear', 'inView'],
-      checks: { inView: (q) => inView(q, { body: true, walls: true }) },
+      needs: ['clear', 'chairClear', 'inView', ...(alone ? ['alone'] : [])],
+      checks: {
+        inView: (q) => inView(q, { body: true, walls: true }),
+        alone: (q) => apartFrom(r, q) && !personInFront(q, getYaw(), { wide: WAVE_WIDE, but: r, ends: true }),
+      },
     });
   }
   // Open floor to stop and wave from (training.js), well clear of every desk, their own included, with
@@ -2068,7 +2075,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       ring: { radii: [1.1, 1.5, 2, 2.5, 3, 3.5, 4, 5], count: 16 },
       needs: ['clear', 'chairClear', 'bagClear', 'apart'],
       checks: {
-        apart: (q) => [...recs.values()].every((o) => o === r || o.hidden || [o.pos, ...o.path.slice(-1)].every((p) => Math.hypot(p.x - q.x, p.z - q.z) >= WAVE_APART)),
+        apart: (q) => apartFrom(r, q),
         chairClear: (q) => [...office.placed.values()].every((e) => !e.desk?.seat || Math.hypot(e.desk.seat.x - q.x, e.desk.seat.z - q.z) >= WAVE_CLEAR),
         bagClear: (q) => { const b = bag(q); return !office.nav().isBlocked(b.x, b.z, 0.12); },
       },
