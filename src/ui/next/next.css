@@ -4,6 +4,8 @@
 /* ---------- today's parts the new screen replaces ---------- */
 .hitl.nxt > .topbar, .hitl.nxt > .tray, .hitl.nxt > .bottom > .menu { display: none !important; }
 .hitl.nxt:not(.nx-chat) > .bottom .chat { display: none !important; }
+/* In a small window the menu has the bottom corner, so the open chat stands above it. */
+.hitl.nxt:has(.nx[data-size="small"]) > .bottom { bottom: 100px; }
 .hitl.title-mode .nx, .hitl.over .nx { display: none; }
 
 .hitl .nx { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-words); color: var(--ink); font-size: var(--text-body); line-height: 1.25; z-index: 5; }
@@ -429,4 +431,11 @@
 .hitl .nx .nx-below[hidden] { display: none; }
 .hitl .nx .nx-face { flex: none; width: 34px; height: 34px; display: grid; place-items: center; }
 .hitl.nx-chat .nx .nx-yak { display: none; }
+/* A phone's chat button stands in the corner whether or not there is a line beside it. */
+.hitl .nx .nx-yakkey { display: none; }
+.hitl:not(.nx-chat, .nx-asking, .nx-banded) .nx[data-size="phone"] .nx-yakkey:not([hidden]) { display: grid; place-items: center; position: absolute; left: 6px; bottom: 92px; width: var(--size-key); height: calc(var(--size-key) - var(--edge-button)); padding: 0; pointer-events: auto; }
+.hitl .nx .nx-yakpic .nx-mascot { display: block; width: 40px; height: 40px; position: static; }
+.hitl .nx[data-size="phone"] .nx-yakunread { display: none; }
+.hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) { left: calc(12px + var(--size-key)); }
+.hitl .nx[data-size="phone"]:has(.nx-yak.nx-small-open) .nx-yakkey.nx-btn:not([hidden]) { display: none; }
 .hitl .nx[data-size="small"] .nx-name { font-size: var(--text-note); }

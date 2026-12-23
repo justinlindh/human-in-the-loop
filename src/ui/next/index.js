@@ -28,6 +28,8 @@ import { createOffice } from './office.js';
 import { createMeter } from './beads.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
+import { countsAsNew } from '../yakCount.js';
+import { yakLevel } from '../settings.js';
 import { mailOn, unreadCount } from '../mail.js';
 
 const picture = import.meta.glob('./assets/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -114,17 +116,24 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const chatList = h('div.nx-lines');
   const newsLines = createNewsLines(chatList);
   const yak = h('div.nx-yak.nx-quiet', { 'data-occludes': '' });
-  const chrome = createChatChrome({ yak, mascot: () => img('yak', 92, 'nx-mascot'), onReply: () => showChat() });
+  // What arrived since the chat was last open, by the same rule as Yak's own counts. A phone keeps a key
+  // for the chat on screen; wider screens count on the chat box.
+  let unread = 0;
+  const unreadKey = h('span.nx-badge', { hidden: true });
+  const unreadBox = h('span.nx-badge.nx-yakunread', { hidden: true });
+  const yakPic = h('span.nx-yakpic');
+  const yakKey = h('button.nx-btn.nx-yakkey', { type: 'button', hidden: true, 'data-occludes': '', onclick: () => showChat() }, yakPic, unreadKey);
+  const chrome = createChatChrome({ yak, key: yakKey, keyPic: yakPic, mascot: (size) => img('yak', size, 'nx-mascot'), onReply: () => showChat() });
   const smallAsk = createSmallQuestion({
     answer: (id, i) => ui.answerPrompt(id, i),
     shown: (id) => ui.promptShown(id),
     secondsLeft: (id) => controls.openLeft?.('prompt', id) ?? null,
   });
-  yak.append(chrome.head, smallAsk.el, chatList);
+  yak.append(chrome.head, smallAsk.el, chatList, unreadBox);
 
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.nx-redline', { hidden: true });
-  root.append(top, time, needs, menu, yak, redline);
+  root.append(top, time, needs, menu, yak, yakKey, redline);
   const tips = createTips({ root, seen: (key) => ui.act({ type: 'seeTip', key }) });
   const numbers = createNumbers({
     targets: { ...items, cash: top.querySelector('.nx-money'), chat: yak },
@@ -320,6 +329,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setHidden(incomeStat, !seen.has('income'));
     // News that was worth keeping, and a chat the player opened, are never held back.
     toggleClass(yak, 'nx-notyet', !seen.has('chat') && !layer.classList.contains('nx-chat') && !yak.querySelector('.nx-kept'));
+    setHidden(yakKey, !seen.has('chat') && !yak.querySelector('.nx-kept'));
+    if (layer.classList.contains('nx-chat') || yakLevel() === 'off') unread = 0;
+    for (const badge of [unreadKey, unreadBox]) { setHidden(badge, !unread); setText(badge, unread > 99 ? '99+' : unread); }
     for (const [m, part, key] of meters) {
       const moved = previewView?.moved[part];
       // A choice that would move a meter brings it up, so the consequence is on screen.
@@ -421,6 +433,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function seedChat(s) {
     if (s === chatState) return;
     chatState = s;
+    unread = 0;
     newsLines.clear();
     yak.classList.add('nx-quiet');
     for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);
@@ -466,7 +479,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     handleEvents(events, s) {
       seedChat(s);
       for (const e of events) {
-        if (e.type === 'chat') say(e, s);
+        if (e.type === 'chat') {
+          say(e, s);
+          if (!layer.classList.contains('nx-chat') && countsAsNew(e, e.channel, yakLevel())) unread++;
+        }
         else if (e.type === 'award' || (e.type === 'celebrate' && !e.staffId)) partyUntil = performance.now() + PARTY_MS;
       }
     },

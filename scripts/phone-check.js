@@ -620,6 +620,7 @@ const CHECKS = {
     await reach('needs list', '.nx-needhead');
     await reach('outage card', '.inccard .incfoot button');
     await reach('menu after the card', '.nx-item', 4);
+    if (await page.$('.nx[data-size="phone"]')) await reach('chat button', '.nx-yakkey');
     // With the card tucked away, the list's own buttons are the way to the outage, with a line in the chat.
     await page.evaluate(() => {
       window.__HITL.emit([{ type: 'chat', id: 'phone-check-line', channel: 'incidents', from: '@pagerbot', text: 'Still down. Customers have started a group chat about it, and they sound organised.' }]);

@@ -3,8 +3,9 @@ import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { chatApp } from '../../data/early-eras.js';
 
-// yak is the chat box, mascot() draws the yak's head, onReply opens the full chat.
-export function createChatChrome({ yak, mascot, onReply }) {
+// yak is the chat box, mascot(size) draws the yak's head, onReply opens the full chat. key is the phone's
+// chat button, with keyPic the place for the app's picture in it.
+export function createChatChrome({ yak, mascot, onReply, key = null, keyPic = null }) {
   const name = h('b');
   const head = h('div.nx-yakhead', null, name, h('button.nx-btn', { type: 'button', text: 'Reply', onclick: onReply }));
   let shown = null;
@@ -15,7 +16,9 @@ export function createChatChrome({ yak, mascot, onReply }) {
     shown = app.id;
     yak.dataset.chatApp = app.id;
     name.textContent = app.name;
-    const next = app.id === 'yak' ? mascot() : h('div.nx-mascot.nx-emblem', null, icon(`brand.${app.id}`, { size: 46 }));
+    key?.setAttribute('aria-label', `Open ${app.name}`);
+    keyPic?.replaceChildren(app.id === 'yak' ? mascot(40) : icon(`brand.${app.id}`, { size: 30 }));
+    const next = app.id === 'yak' ? mascot(92) : h('div.nx-mascot.nx-emblem', null, icon(`brand.${app.id}`, { size: 46 }));
     if (emblem) emblem.replaceWith(next);
     else yak.prepend(next);
     emblem = next;
