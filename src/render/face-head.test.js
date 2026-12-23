@@ -17,9 +17,10 @@ function play() {
   const LOOK = { skin: 1, hair: 0, style: 0, hairColor: '#3a2a20', shirt: '#4a6fa5', pants: '#333333', accessory: 'none', build: 1 };
   const q = new THREE.Quaternion(), v = new THREE.Vector3();
   // The mean and spread of the way the face points, in degrees: up from level, and to the side.
-  const run = (anim, name) => {
+  const run = (anim, name, steady = false) => {
     const c = createCharacter(LOOK, '#888888', { rng: () => 0.5 });
     c.setAnim(anim);
+    c.setHeadSteady(steady);
     if (name) c.express(name, { hold: 3 });
     const ups = [], sides = [];
     for (let i = 0; i < 180; i++) {
@@ -36,6 +37,7 @@ function play() {
   for (const on of [true, false]) {
     rig.setRigEnabled(on);
     out[on ? 'rig' : 'plain'] = Object.fromEntries(['typing', 'idle', 'nap'].map((a) => [a, Object.fromEntries([null, 'ok', 'delighted', 'shocked', 'frustrated', 'eyeroll'].map((f) => [f ?? 'none', run(a, f)]))]));
+    out[on ? 'rig' : 'plain'].staged = { none: run('typing', null, true), delighted: run('typing', 'delighted', true), frustrated: run('typing', 'frustrated', true) };
   }
   out.clips = !!rig.rigClips()?.get('typing');
   console.log('RESULT ' + JSON.stringify(out));
@@ -66,6 +68,11 @@ describe('the head during a strong reaction', () => {
         expect(Math.abs(a.ok.up - a.none.up)).toBeLessThan(SWAY);
       });
     }
+    it(`${mode}: keeps the head on what a scene has them facing`, () => {
+      const a = r[mode].staged;
+      expect(Math.abs(a.delighted.up - a.none.up)).toBeLessThan(3);
+      expect(a.frustrated.side - a.none.side).toBeLessThan(5);
+    });
     it(`${mode}: leaves a sleeper's head where it lies`, () => {
       expect(Math.abs(r[mode].nap.delighted.up - r[mode].nap.none.up)).toBeLessThan(3);
     });
