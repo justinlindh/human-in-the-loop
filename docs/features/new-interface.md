@@ -28,6 +28,7 @@
 ## Chat
 
 - A small chat that takes the game's news lines (finished goals, unlocked features, the ten-year mark and the Waffle Party, with no card; a line that leads somewhere has a "Show me" button; an unlock, the ten-year mark and the Waffle Party hold the bottom place until they have been readable a few seconds; the menu an unlock or the ten-year line points at keeps its mark until you open it, reloads included, and a small window unfolds it for a few seconds), with the name, emblem and colours of the era's chat app (DeskNet, AwayIM, HipCheck, then Yak).
+- Once there is a chat, a phone always keeps a button for it in the corner over the menu, so it opens without waiting for a question; it goes under a question, a drawer or the open chat. An unread count, on that button on a phone and on the chat box on wider screens, counts what has arrived since the chat was last open: incidents, wins, important posts and replies, as Yak counts them, and nothing with Yak set to Off.
 
 ## Questions
 
