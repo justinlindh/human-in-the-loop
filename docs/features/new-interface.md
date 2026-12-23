@@ -45,7 +45,7 @@
 
 ## Unchecked agents
 
-- When agents run with nobody on the job and the chance of one going wrong is high enough, the list says "Nobody is checking the agents" in both interfaces, after any failing product; "Pick someone" lists everyone in, with the hours of checking each would add, and "Leave it" holds until someone has been on the job and it starts again.
+- When agents run with nobody on the job and the chance of one going wrong is high enough, the list says "Nobody is checking the agents" in both interfaces, after any failing product; "Pick someone" lists everyone in, with the hours of checking each would add, and "Leave it" holds until someone has been on the job and it starts again. Someone away on leave who comes back to the job counts as on it.
 
 ## Product page
 
