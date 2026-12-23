@@ -29,7 +29,7 @@ function weeklyJoins(state) {
 }
 
 // Everything a job can move, as the player sees it: { key: { label, value, unit, less } }. less: lower is better.
-function meters(state) {
+export function meters(state) {
   const out = {};
   const add = (key, label, value, unit, less = false) => { out[key] = { label, value: round(value, unit === 'pct' ? 0 : 1), unit, less }; };
   if (live(state)) {
@@ -54,7 +54,7 @@ function meters(state) {
 
 // What moved between two readings, split by whether it helps. A project's crew is mentioned only when the project
 // starts or stops moving, and its weeks otherwise.
-function compare(before, after) {
+export function compare(before, after) {
   const better = {}, worse = {};
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     const [kind, id] = key.split(':');
@@ -69,7 +69,7 @@ function compare(before, after) {
 const HYPE_MAX = 100;
 
 // Every job this person could be given, with how much of what it needs is missing (0 to 1).
-function openJobs(state, p) {
+export function openJobs(state, p) {
   const out = [];
   const add = (group, type, label, gap, moves, targetId = null, extra = null) => out.push({ group, assignment: { type, targetId }, label, gap, moves, extra });
   if (live(state)) {
