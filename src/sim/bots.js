@@ -15,7 +15,7 @@ import { campaignCost } from './marketing.js';
 import { botProductName } from '../data/product-names.js';
 import { oversightRequired } from './automation.js';
 import { trendMods } from './projects.js';
-import { capacity, hireProblem } from './staff.js';
+import { capacity, hireFee, hireProblem } from './staff.js';
 import { deskCapacity, suggestPlacement, deskCap, findSpot, layoutOf, upgradeProblem, purchaseProblem } from './office.js';
 import { scoreRun } from './endgame.js';
 import { comboFit } from '../data/combos.js';
@@ -541,6 +541,11 @@ function hireFor(s, job, need) {
   const hired = (s.flags.botHiredFor ??= {});
   if (s.week - (hired[need] ?? -Infinity) < B.botRehireWeeks) return;
   const able = s.candidates.filter((c) => !hireProblem(s, c.id) && canTake(c, job));
+  // The menu check's player tries to hire even with no desk free, which is refused and brings the Office menu.
+  if (s.flags.botTriesWithoutDesk && s.unlocks.office === undefined && s.staff.length >= deskCapacity(s)) {
+    const wanted = s.candidates.filter((c) => canTake(c, job) && s.cash >= hireFee(s, c));
+    if (wanted.length) dispatch(s, { type: 'hire', candidateId: wanted[0].id });
+  }
   if (able.length && dispatch(s, { type: 'hire', candidateId: anyOf(s, `hire:${need}`, able).id }).ok) hired[need] = s.week;
 }
 
