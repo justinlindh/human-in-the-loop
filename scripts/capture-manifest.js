@@ -308,7 +308,7 @@ export const ITEMS = [
     actions: [{ at: 1.5, js: CLICK_SEL('.tl-slot') }], screenshots: [4],
   },
   {
-    id: '1-2-founding', title: '1.2 Founding: name, founders, colour, money', query: '', seconds: 22,
+    id: '1-2-founding', title: '1.2 Founding: name, founders, colour', query: '', seconds: 20,
     actions: [
       { at: 1.0, js: CLICK('Pick a year') },
       { at: 1.8, js: CLICK_SEL('.yt-choose') },
@@ -317,10 +317,9 @@ export const ITEMS = [
       { at: 9.0, js: CLICK_SEL('[data-archetype="hustler"]') },
       { at: 11.0, js: CLICK('Color and more') },
       { at: 12.5, js: CLICK_SEL('.swatch', 3) },
-      { at: 14.5, js: CLICK_SEL('[data-fund="family"]') },
-      { at: 17.0, js: CLICK_SEL('.fc-open') },
+      { at: 15.0, js: CLICK_SEL('.fc-open') },
     ],
-    screenshots: [5, 8, 16],
+    screenshots: [5, 8, 14],
   },
   {
     id: '1-2-no-builder', title: '1.2 Founders with no builder (warning)', query: '', still: true,

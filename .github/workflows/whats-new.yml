@@ -1,0 +1,44 @@
+name: whats-new
+
+# The What's New card is built by pages.yml on a hosted runner, at release. This runs the same build and its
+# tests on the same kind of runner when a pull request touches it, so a runner that cannot make the card's
+# pictures shows here and not in a deploy log.
+on:
+  pull_request:
+    paths:
+      - scripts/tools/whats-new-card.mjs
+      - tests/tools/whats-new-card.test.js
+      - public/whats-new/**
+      - vite.config.js
+      - .github/workflows/pages.yml
+      - .github/workflows/whats-new.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  card:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The same step as pages.yml, but a failure here fails the check.
+      - name: ImageMagick for the What's New card
+        run: command -v magick || command -v convert || { sudo apt-get update && sudo apt-get install -y imagemagick; }
+      - name: Tests, the resize cases included
+        run: npx vitest run tests/tools/whats-new-card.test.js
+        env:
+          HITL_NEED_MAGICK: '1'
+      - name: A build with the live changelog, and its check
+        run: |
+          npm run build -- --base / 2>&1 | tee build.log
+          grep 'whats-new:' build.log
+          node scripts/tools/whats-new-card.mjs --check dist
+        env:
+          HITL_WHATS_NEW: '1'

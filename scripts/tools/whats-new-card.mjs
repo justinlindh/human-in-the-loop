@@ -4,10 +4,12 @@
 //   node scripts/tools/whats-new-card.mjs [--from <url|dir>] [--out <dir>] [--version <v>]
 //   node scripts/tools/whats-new-card.mjs --check <dir>
 //
-// Writing never fails a build: an unreachable site, or nothing a player would notice, writes no card and says
-// why. --check exits 1 on a card with an empty title or line or a missing picture.
+// Writing never fails a build: an unreachable site, or nothing a player would notice, writes a card with no
+// items and says why. There is always a card.json, so the game never asks for a file that is not there
+// (public/whats-new/card.json is the empty one a dev server and a plain build have). --check exits 1 on a
+// missing card.json, an empty title or line, or a missing picture.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -68,9 +70,12 @@ function shrink(data) {
 
 const isWebp = (b) => b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
 
-// { card, files: [{ name, data }] } with card.json among the files, or null with the reason logged.
+const written = (card, pictures) => ({ card, files: [...pictures, { name: 'card.json', data: Buffer.from(`${JSON.stringify(card, null, 2)}\n`) }] });
+
+// { card, files: [{ name, data }] } with card.json among the files. With nothing to show, the card has no
+// items and the reason is logged.
 export async function buildCard({ from = SITE, version = 'dev', log = console.log } = {}) {
-  const none = (why) => { log(`whats-new: no card: ${why}`); return null; };
+  const none = (why) => { log(`whats-new: no card: ${why}`); return written({ version, id: '', items: [] }, []); };
   try {
     const found = pick(JSON.parse(await read(from, 'entries.json')));
     if (!found) return none('the changelog has no entries');
@@ -87,25 +92,27 @@ export async function buildCard({ from = SITE, version = 'dev', log = console.lo
       items.push({ title: item.title, line: item.line, image: name });
     }
     if (items.length < MIN_ITEMS) return none(`${found.id} has ${items.length} entr${items.length === 1 ? 'y' : 'ies'} a player would notice with a picture, and a card needs ${MIN_ITEMS}`);
-    const card = { version, id: found.id, items };
-    files.push({ name: 'card.json', data: Buffer.from(`${JSON.stringify(card, null, 2)}\n`) });
-    log(`whats-new: card ${card.id}: ${items.map((i) => i.title).join(' | ')}`);
-    return { card, files };
+    log(`whats-new: card ${found.id}: ${items.map((i) => i.title).join(' | ')}`);
+    return written({ version, id: found.id, items }, files);
   } catch (e) {
     return none(`${from} could not be read: ${e.message.split('\n')[0]}`);
   }
 }
 
-// What is wrong with the card in `dir` (a build's whats-new/, or the build itself). No card is not wrong.
+// What is wrong with the card in `dir` (a build's whats-new/, or the build itself). A card with no items is
+// not wrong.
 export function check(dir) {
   const at = [dir, join(dir, 'whats-new')].find((d) => existsSync(join(d, 'card.json')));
-  if (!at) return [];
+  if (!at) return ['no card.json'];
   let card;
   try { card = JSON.parse(readFileSync(join(at, 'card.json'), 'utf8')); } catch (e) { return [`card.json does not parse: ${e.message}`]; }
   const bad = [];
-  for (const key of ['version', 'id']) if (!text(card?.[key])) bad.push(`no ${key}`);
-  const items = Array.isArray(card?.items) ? card.items : [];
-  if (items.length < MIN_ITEMS || items.length > MAX_ITEMS) bad.push(`${items.length} items, not ${MIN_ITEMS} or ${MAX_ITEMS}`);
+  if (!Array.isArray(card?.items)) return ['no items list'];
+  const items = card.items;
+  if (items.length) {
+    for (const key of ['version', 'id']) if (!text(card[key])) bad.push(`no ${key}`);
+    if (items.length < MIN_ITEMS || items.length > MAX_ITEMS) bad.push(`${items.length} items, not 0, ${MIN_ITEMS} or ${MAX_ITEMS}`);
+  }
   items.forEach((item, i) => {
     for (const key of ['title', 'line']) if (!text(item?.[key])) bad.push(`item ${i + 1}: empty ${key}`);
     const image = text(item?.image);
@@ -124,7 +131,7 @@ export function whatsNew({ version, from = process.env.HITL_WHATS_NEW } = {}) {
     async generateBundle() {
       if (!from) return;
       const built = await buildCard({ from: from === '1' ? SITE : from, version });
-      for (const f of built?.files ?? []) this.emitFile({ type: 'asset', fileName: `whats-new/${f.name}`, source: f.data });
+      for (const f of built.files) this.emitFile({ type: 'asset', fileName: `whats-new/${f.name}`, source: f.data });
     },
   };
 }
@@ -144,13 +151,9 @@ async function main(argv) {
     if (!bad.length) console.log('whats-new: check passed');
     return bad.length ? 1 : 0;
   }
-  // An earlier card must not stay behind when this run writes none.
-  rmSync(join(o.out, 'card.json'), { force: true });
   const built = await buildCard({ from: o.from, version: o.version });
-  if (built) {
-    mkdirSync(o.out, { recursive: true });
-    for (const f of built.files) writeFileSync(join(o.out, f.name), f.data);
-  }
+  mkdirSync(o.out, { recursive: true });
+  for (const f of built.files) writeFileSync(join(o.out, f.name), f.data);
   return 0;
 }
 

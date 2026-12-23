@@ -39,7 +39,7 @@ describe('exit bars follow the start', () => {
       expect(exitMrr(s, B.ipoMrr)).toBe(B.ipoMrr);
       expect(exitMrr(s, B.acquisitionOfferMrr)).toBe(B.acquisitionOfferMrr);
     }
-    expect(ipoBlocker(ready(null, B.ipoMrr - 1))).toMatch(/MRR/);
+    expect(ipoBlocker(ready(null, B.ipoMrr - 1))).toMatch(/monthly income/);
     expect(ipoBlocker(ready(null, B.ipoMrr))).toBe(null);
   });
 
@@ -47,7 +47,7 @@ describe('exit bars follow the start', () => {
     const mult = B.eraStarts[era].exitMrrMult;
     const ipo = Math.round(B.ipoMrr * mult);
     expect(exitMrr(ready(era, 0), B.ipoMrr)).toBe(ipo);
-    expect(ipoBlocker(ready(era, ipo - 1))).toBe(`Needs $${ipo.toLocaleString('en-US')} MRR`);
+    expect(ipoBlocker(ready(era, ipo - 1))).toBe(`Needs $${ipo.toLocaleString('en-US')} monthly income`);
     expect(ipoBlocker(ready(era, ipo))).toBe(null);
     const offer = Math.round(B.acquisitionOfferMrr * mult);
     expect(helpers(ready(era, offer - 1)).offerReady).toBe(false);

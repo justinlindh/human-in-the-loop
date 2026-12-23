@@ -29,6 +29,9 @@
 //              are uncovered, and nothing on the card is cut off (a default run adds iphone-se-land)
 //   saves      the title and Save files with six companies: no key loses an edge, lip or focus ring to
 //              the list around it (a default run adds iphone-se-land)
+//   score      the end-of-run screen with six ending lines: its buttons stay whole, "More below" shows
+//              while the card has more under it, and the last line clears the buttons (a default run adds
+//              iphone-se-land)
 //   yak        Yak expands (by its caret) with its header controls inside it and without covering the
 //              HUD, collapses, and its maximized view opens and closes without leaving anything over
 //              the game
@@ -108,7 +111,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit', 'next', 'founding', 'saves'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit', 'next', 'founding', 'saves', 'score'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -615,6 +618,44 @@ const CHECKS = {
     return { fails };
   },
 
+  // The end of a run with six ending lines: the buttons stay whole and uncovered, a card that scrolls says
+  // there is more below until the bottom, and the last line clears the buttons there.
+  async score({ page, shot }) {
+    const fails = [];
+    await page.evaluate(() => {
+      window.__HITL.setSpeed(0);
+      window.__HITL.state.gameOver = { won: true, reason: 'anniversary', score: 123456, epilogue: [1, 2, 3, 4, 5, 6].map((i) => `Ending line ${i}: the company went on in a way nobody had planned for, and the server stayed up.`) };
+    });
+    await page.locator('.go-card').waitFor({ timeout: 10000 });
+    await wait(page, 1000);
+    const look = () => page.evaluate(() => {
+      const card = document.querySelector('.go-card');
+      const foot = card.querySelector('.go-foot');
+      const out = [];
+      for (const b of foot.querySelectorAll('.btn')) {
+        const r = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight) out.push(`${b.textContent.trim()} is off screen`);
+        else if (!b.contains(hit)) out.push(`${b.textContent.trim()} is covered`);
+      }
+      const mark = card.querySelector('.more-below');
+      const last = [...card.querySelectorAll('.epi')].at(-1).getBoundingClientRect();
+      return { out, left: card.scrollHeight - card.clientHeight - card.scrollTop, mark: getComputedStyle(mark).visibility === 'visible', clear: last.bottom <= foot.getBoundingClientRect().top + 1 };
+    });
+    const first = await look();
+    fails.push(...first.out);
+    if (first.mark !== first.left > 8) fails.push(first.mark ? '"More below" shows with nothing below' : 'the card scrolls and nothing says so');
+    await shot('score');
+    await page.evaluate(() => { const c = document.querySelector('.go-card'); c.scrollTop = c.scrollHeight; });
+    await wait(page, 400);
+    const end = await look();
+    fails.push(...end.out);
+    if (end.mark) fails.push('"More below" still shows at the bottom');
+    if (first.left > 8 && !end.clear) fails.push('the last ending line stays under the buttons');
+    await shot('score-end');
+    return { fails };
+  },
+
   // The title and its save files with every slot taken, long names, a finished company and one from another
   // build: no key loses an edge, its lip or its focus ring to the list around it.
   async saves({ page, tap, shot }) {
@@ -1003,7 +1044,7 @@ for (const d of deviceNames) for (const c of checks) {
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
 if (checks.includes('fit') && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c: 'fit' });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
-for (const c of ['founding', 'saves']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
+for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);
 let next = 0, printed = 0;
 const flush = () => { while (printed < work.length && done[printed]) { for (const l of lines[printed]) console.log(l); printed++; } };

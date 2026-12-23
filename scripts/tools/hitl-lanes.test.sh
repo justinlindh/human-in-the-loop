@@ -63,6 +63,12 @@ esac
 F
 chmod +x "$tmp/bin/gh" "$tmp/bin/tmux"
 export PATH="$tmp/bin:$PATH" RESET_POLL=0 RESET_IDLE_GRACE=0 RESET_KEY_GAP=0 RESET_SETTLE=0 PANE_REDRAW=0 PANE_GAP=0 HITL_RESET_RESTATE_WAIT=0 CLAUDE_PROJECTS_DIR="$tmp"
+# A repository whose worktrees say which of the lanes sharing a prefix wrote a branch.
+export HITL_LANE_REPO="$tmp/gamedev"
+g() { git -C "$HITL_LANE_REPO" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; }
+git init -q "$HITL_LANE_REPO"; g commit -q --allow-empty -m base
+g worktree add -q -b tools/topic "$tmp/gamedev-tools2"
+g worktree add -q -b tools/mine "$tmp/gamedev-tools"
 ac() { bash "$HERE/hitl-autocompact.sh" --memory "$mem" --teams "$teams" "$@" >"$tmp/out" 2>&1; rc=$?; }
 
 # The gate: passes, held by inbox, held by changes requested, unknown name.
@@ -107,6 +113,23 @@ echo "[$(pr_row integ/topic changes)]" >"$tmp/prs.json"
 ac integrator --check; [ $rc -eq 3 ] || fail "the integrator's PRs are integ/: $rc $(cat "$tmp/out")"
 echo "[$(pr_row tools/topic changes)]" >"$tmp/prs.json"
 ac tools2 --check; [ $rc -eq 3 ] || fail "tools2's PRs are on tools/ branches: $rc $(cat "$tmp/out")"
+jq '.members += [{name: "tools"}]' "$teams/session-a/config.json" >"$tmp/config" && cp "$tmp/config" "$teams/session-a/config.json"
+ac tools --check; [ $rc -eq 0 ] || fail "another lane's PR on a shared prefix does not hold this one: $rc $(cat "$tmp/out")"
+echo "[$(pr_row tools/mine changes)]" >"$tmp/prs.json"
+ac tools --check; [ $rc -eq 3 ] || fail "a lane's own PR on a shared prefix holds it: $rc $(cat "$tmp/out")"
+ac tools2 --check; [ $rc -eq 0 ] || fail "and not the other: $rc $(cat "$tmp/out")"
+# A branch no worktree has or remembers could be any of the prefix's lanes, so it holds each of them.
+echo "[$(pr_row tools/gone changes)]" >"$tmp/prs.json"
+for n in tools tools2; do ac $n --check; [ $rc -eq 3 ] || fail "an unknown writer on a shared prefix holds $n: $rc $(cat "$tmp/out")"; done
+ac lane --check; [ $rc -eq 0 ] || fail "and no lane on another prefix: $rc $(cat "$tmp/out")"
+jq '.members += [{name: "art"}, {name: "lab-outdoors"}]' "$teams/session-a/config.json" >"$tmp/config" && cp "$tmp/config" "$teams/session-a/config.json"
+echo "[$(pr_row art/gone changes)]" >"$tmp/prs.json"
+for n in art lab-outdoors; do ac $n --check; [ $rc -eq 3 ] || fail "an unknown writer of an art branch holds $n: $rc $(cat "$tmp/out")"; done
+g worktree add -q -b art/outdoor "$tmp/gamedev-art-outdoor"
+echo "[$(pr_row art/outdoor changes)]" >"$tmp/prs.json"
+ac lab-outdoors --check; [ $rc -eq 3 ] || fail "an art branch in gamedev-art-* is lab-outdoors': $rc $(cat "$tmp/out")"
+ac art --check; [ $rc -eq 0 ] || fail "and not art's: $rc $(cat "$tmp/out")"
+HITL_LANE_REPO="$tmp/nowhere" ac tools --check; [ $rc -eq 3 ] && grep -qx "held: couldn't tell which PRs are tools's" "$tmp/out" || fail "unreadable worktrees hold the lane: $rc $(cat "$tmp/out")"
 ac lane --check; [ $rc -eq 0 ] || fail "another lane's verdict does not hold this one: $rc $(cat "$tmp/out")"
 # The gate fails closed: a gh that cannot answer holds the lane.
 printf '#!/usr/bin/env bash\nexit 1\n' >"$tmp/bin/gh.fail"; chmod +x "$tmp/bin/gh.fail"; cp "$tmp/bin/gh" "$tmp/bin/gh.ok"; cp "$tmp/bin/gh.fail" "$tmp/bin/gh"

@@ -25,6 +25,7 @@ import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
+import { createProductPage } from './productPage.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
 import { icon } from './icons.js';
@@ -57,9 +58,10 @@ import { retireOptions, ipoChecklist } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, letterArrived, mailOn } from './mail.js';
+import { pressesSwitch } from './switch.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
-import { GOALS, GOAL, goalReward, unlockInfo, CATALOG } from './v2content.js';
+import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere } from './v2content.js';
 
 // UI sound cues go out as window events so the audio lane needs no reference to the UI.
 export function sfx(name) {
@@ -146,7 +148,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     meaningLog: new Map(),
     modal: null,
     // A simple modal card for panel-owned dialogs (career paths, training). Returns a close function.
-    openModal({ title, iconName, body, cls = '', onClose = null }) {
+    // `back` adds a button beside the close button that closes the card and then runs it.
+    openModal({ title, iconName, body, cls = '', onClose = null, back: goBack = null }) {
       ctx.modal?.close();
       const back = h('div.modal-back.generic');
       const dock = h('div.modal-dock');
@@ -159,6 +162,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
       back.append(h(`div.modal${cls ? `.${cls}` : ''}`, null,
         h('div.mhead', null, iconName ? icon(iconName, { size: 24 }) : null, h('h2', { text: title }), h('span.spacer'),
+          goBack ? h('button.btn.mback', { type: 'button', text: 'Back', onclick: () => { close(); goBack(); } }) : null,
           h('button.btn.x', { title: 'Close (Esc)', onclick: close }, icon('close'))),
         h('div.mbody', null, body), dock));
       layer.insertBefore(back, toasts.el);
@@ -182,6 +186,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.leftNeeds = createLeftNeeds({ act: (a) => act(a, { quiet: true }), live: getState });
   ui.currentMenu = () => menu.current;
   ui.pickPeople = createPickPeople(ctx);
+  ui.productPage = createProductPage(ctx, ui);
+  ctx.productPage = ui.productPage;
   ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
   const hud = createHud({ root: layer, controls, ui });
@@ -375,7 +381,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   // Overlays take keys in stacking order: settings, title, tutorial, popups, game over.
   ui.modalKey = (e) => {
     if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); e.preventDefault(); return true; }
-    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); e.preventDefault(); return true; }
+    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (e.key === 'Tab') settings.tab(e.shiftKey); if (!pressesSwitch(e)) e.preventDefault(); return true; }
     if (title.isOpen) return true;
     if (chat.onKey(e)) return true;
     if (tutorial.onKey(e)) return true;
@@ -398,7 +404,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (ui.modalKey?.(e)) return;
     if (buildMode.onKey(e)) return;
     if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
-    if (e.code === 'Space') { e.preventDefault(); ui.togglePause(); return; }
+    if (e.code === 'Space' && !pressesSwitch(e)) { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
     if (e.key === '2') return ui.setSpeed(2);
     if (e.key === '3') return ui.setSpeed(4);
@@ -638,7 +644,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         case 'incident': {
           const p = state.products.find((x) => x.id === e.productId);
           if (routeAmbient(ambient, e, state)) break;
-          toasts.push(e.caught ? `An overseer caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
+          toasts.push(e.caught ? `Someone checking the ${agentsHere(state) ? 'agents' : 'work'} caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
           break;
         }
         case 'award':

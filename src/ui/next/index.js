@@ -5,7 +5,7 @@ import './band.css';
 import './drawer.css';
 import './builds.css';
 import { createBuilds, crewOf } from './builds.js';
-import { h, setText, fmtMoney, calendarDate, toggleClass } from '../dom.js';
+import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
@@ -57,7 +57,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const team = h('b.nx-fig');
   const brand = createMeter('brand', 'Brand');
   const know = createMeter('know', 'Know-how');
-  const debt = createMeter('debt', 'Tech debt');
+  const debt = createMeter('debt', 'Messy code');
   const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
   const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
   const calendar = h('div.nx-calendar');
@@ -152,7 +152,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function showPrompt(id) { showChat(); chatFor = true; chatPanel.revealPrompt(id); }
 
   // Anything that opens over the screen closes a box standing there first.
-  const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; } };
+  const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; }, get productPage() { return ui.productPage; } };
   function go(target) {
     if (target?.[0] === 'yak') showPrompt(target[1]);
     else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); }
@@ -170,7 +170,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   }
 
   function renderNeeds(s, rows, folded) {
-    needs.hidden = !rows.length;
+    setHidden(needs, !rows.length);
     toggleClass(needs, 'nx-folded', folded);
     if (!rows.length) return needs.replaceChildren();
     const head = h('button.nx-needhead', { type: 'button', onclick: () => { unfolded = !unfolded; needsSig = ''; } },
@@ -228,7 +228,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision ? 0 : speed));
       toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
     });
-    stopped.hidden = !s.pendingDecision;
+    setHidden(stopped, !s.pendingDecision);
     lastS = s;
     builds.update(s, size);
     toggleClass(root, 'nx-building', !builds.el.hidden);
@@ -263,13 +263,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       chatFor = false;
       layer.classList.remove('nx-chat');
     }
-    mail.hidden = !mailOn(s);
-    if (!mail.hidden) { const unread = unreadCount(s); mailCount.hidden = !unread; setText(mailCount, unread); }
+    setHidden(mail, !mailOn(s));
+    if (!mail.hidden) { const unread = unreadCount(s); setHidden(mailCount, !unread); setText(mailCount, unread); }
     question.update(s, s.pendingDecision ?? null);
     toggleClass(layer, 'nx-asking', question.open);
     toggleClass(layer, 'nx-banded', question.big);
     const preview = previewView?.cells.cash;
-    delta.hidden = !preview;
+    setHidden(delta, !preview);
     toggleClass(weekStat, 'nx-trying', !!preview);
     if (preview) setText(delta, shortAmount(preview));
     for (const [m, part, key] of meters) {
@@ -279,6 +279,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
     if (now - slowAt >= 250) {
       slowAt = now;
+      ui.productPage?.update(s);
       const net = weeklyNet(s);
       setText(week, net == null ? '' : fmtMoney(net, { sign: true }));
       toggleClass(week, 'nx-bad', net < 0);
@@ -296,7 +297,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
       const rows = needRows(s, ui.extraNeeds?.(s) ?? [], left.for(s));
       const danger = rows.find((r) => r.tone === 'danger');
-      redline.hidden = !danger;
+      setHidden(redline, !danger);
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
       const nsig = `${folded}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
@@ -304,7 +305,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
       numbers.update(rows);
       const absent = !!s.unlocks && s.unlocks.models == null;
-      if (items.models.hidden !== absent) items.models.hidden = absent;
+      setHidden(items.models, absent);
     }
     const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week].join('|');
     if (osig !== officeSig) {

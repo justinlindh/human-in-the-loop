@@ -1,0 +1,14 @@
+/* A product's page in the drawer: state, who could help, and what is costing it. */
+.hitl .nx-product { display: flex; flex-direction: column; gap: 0.8em; }
+.hitl .nx-pstate { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25em 1em; font-weight: 700; }
+.hitl .nx-product section { display: flex; flex-direction: column; gap: 0.4em; }
+.hitl .nx-sechead { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6em; }
+.hitl .nx-sechead span { font-size: 0.85em; color: var(--ink-soft); }
+.hitl .nx-product :is(.nx-helper, .nx-cause) { display: flex; align-items: center; gap: 0.6em; padding: 0.4em 0.6em; border: 0.13em solid var(--line); border-radius: 0.6em; }
+.hitl .nx-product .nx-cause.nx-urgent { border-color: var(--bad); }
+.hitl .nx-product .nx-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hitl .nx-product .btn { flex: none; min-height: 40px; }
+.hitl .nx-product .nx-pmore { align-self: center; }
+.hitl .nx-product .nx-losing { color: var(--bad); }
+.hitl .nx-product .nx-above { font-size: 0.85em; color: var(--ink-soft); }
+.hitl .modal.product-page .mback { min-height: 40px; }

@@ -360,9 +360,9 @@ When: `(s, h) => h.live.some((p) => p.customers > 500)`
 
 ## The press is laughing `press_wrapper_mockery`
 
-market · weight 2 · cooldown 30 weeks · about one of your live products
+market · weight 2 · cooldown 30 weeks · about one of your live products with an AI model
 
-When: `(s, h) => h.live.some((p) => p.score < 6)`
+When: `(s, h) => h.live.some((p) => p.model && p.score < 6)`
 
 | Choice | Effects |
 |---|---|
@@ -637,7 +637,7 @@ era · raised by a rule
 | Choice | Effects |
 |---|---|
 | Try copilots | team meaning +2; hype on your newest product +15; Learning speed +20% for 26 weeks ("Copilot experiments") |
-| Wait and see | Customer churn -10% for 26 weeks ("Steady hands"); after 13 weeks: brand -2 |
+| Wait and see | Customers leaving -10% for 26 weeks ("Steady hands"); after 13 weeks: brand -2 |
 | The board wants an AI strategy | brand +4; team meaning -3; Customer acquisition +15% for 26 weeks ("AI strategy buzz") |
 
 ## The agents are here `era_agents`
@@ -648,7 +648,7 @@ era · raised by a rule
 |---|---|
 | Go all in | hype on your newest product +15; Meaning drain +40% for 26 weeks ("Agent gold rush"); automation level +1 (0.25) |
 | Humans stay in the loop | brand +2; Meaning recovery +30% for 26 weeks ("Humans in the loop") |
-| Pilot with oversight | cash -$10,000; Oversight hours +30% for 52 weeks ("Agent pilot program"); Rogue agent risk -30% for 52 weeks ("Agent pilot program") |
+| Pilot with people checking | cash -$10,000; Hours checking the agents +30% for 52 weeks ("Agent pilot program"); Rogue agent risk -30% for 52 weeks ("Agent pilot program") |
 
 ## Consolidation `era_consolidation`
 
@@ -656,7 +656,7 @@ era · raised by a rule
 
 | Choice | Effects |
 |---|---|
-| Hire a compliance lead | cash -$25,000; Customer churn -15% for 52 weeks ("Compliance lead") |
+| Hire a compliance lead | cash -$25,000; Customers leaving -15% for 52 weeks ("Compliance lead") |
 | Lobby a little | cash -$10,000; 50% chance of brand +5; otherwise brand -6 |
 | Keep your head down | Customer acquisition -10% for 26 weeks ("Price war") |
 
@@ -668,7 +668,7 @@ era · raised by a rule
 |---|---|
 | Lean into craft | brand +3; Meaning recovery +30% for 52 weeks ("The craft turn") |
 | Automate to the floor | Meaning drain +40% for 26 weeks ("Automate to the floor"); automation level +1 (0.25) |
-| Become the trusted one | cash -$20,000; Customer churn -15% for 52 weeks ("Trust program") |
+| Become the trusted one | cash -$20,000; Customers leaving -15% for 52 weeks ("Trust program") |
 
 ## The first user test `first_user_test`
 
@@ -899,7 +899,7 @@ world · raised by a rule
 
 | Choice | Effects |
 |---|---|
-| Comply early | cash -$40,000; Customer churn -10% for 52 weeks ("Early compliance") |
+| Comply early | cash -$40,000; Customers leaving -10% for 52 weeks ("Early compliance") |
 | Wait for the final rules | Customer acquisition -8% for 26 weeks ("Regulatory fog") |
 
 ## A note from [alum] `alumni_referral`
