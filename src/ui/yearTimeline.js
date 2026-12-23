@@ -4,6 +4,7 @@ import { h, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
 import { canTakeOver } from '../sim/takeover.js';
 import { ERA_STARTS } from '../data/era-modes.js';
+import { ERAS } from '../data/eras.js';
 import { B } from '../sim/balance.js';
 
 export const START_YEARS = { preinternet: 1990, dotcom: 1997, web2: 2003, classic: 2019, chatgbt: 2022, agents: 2025, consolidation: 2029, plateau: 2034 };
@@ -27,7 +28,9 @@ const earlyWeeks = (id) => ({
   web2: B.web2.weeks,
 }[id] ?? 0);
 
-function lasts(id) {
+// A company taken over keeps its age, so only the rest of its run is left to play.
+function lasts(id, takeover) {
+  if (takeover) return `About ${Math.round((B.runWeeks - ERAS.find((e) => e.id === id).week) / 52)} more years`;
   const years = Math.round((B.runWeeks + earlyWeeks(id)) / 52);
   return earlyWeeks(id) ? `${years} years, early ones faster` : `${years} years`;
 }
@@ -52,7 +55,7 @@ export function yearCard(draft, { onChoose, onMode }) {
         fact('You sell', sells),
         fact('First job', job),
         fact('You start with', takeover ? 'A company already running' : `${fmtMoney(cash)} and ${kit.desks} desks`),
-        fact('It lasts', lasts(id)),
+        fact('It lasts', lasts(id, takeover)),
         fact('Final score', finalScore(id, takeover), '.yt-score')),
       canTakeOver(id) ? h('button.btn.fc-takeover', { type: 'button', 'aria-pressed': String(takeover), onclick: onMode },
         takeover ? 'Found a new company instead' : 'Take over a company instead') : null,

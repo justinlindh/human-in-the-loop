@@ -115,6 +115,7 @@ it.each(['chatgbt', 'agents'])('previews the exact %s company before starting an
   const share = `bout ${Math.round(B.takeover.scoreShare[era] * 100)}% of a 2019 game`;
   expect(shownScore()).toBe(`A${share}`);
   expect(document.querySelector('.yt-rows').textContent).toContain('A company already running');
+  expect(document.querySelector('.yt-rows').textContent).toContain(`It lastsAbout ${era === 'chatgbt' ? 16 : 14} more years`);
   takeoverKey().click();
   expect(shownScore()).toBe(`About ${Math.round(B.eraStarts[era].scoreShare * 100)}% of a 2019 game`);
   expect(document.querySelector('.yt-rows').textContent).toContain(`${B.eraStarts[era].desks} desks`);
