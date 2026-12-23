@@ -25,6 +25,7 @@ import { createChatChrome } from './chatChrome.js';
 import { createNewsLines } from './newsLines.js';
 import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
+import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
@@ -208,6 +209,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let capUp = 0;
   // The people picked in the new product sentence, while it is on screen.
   const picked = () => pickedIn(layer);
+  // The desk the next hire would take offers it, while somebody could be taken on and nothing is being asked.
+  const deskOffer = (s) => (!s.pendingDecision && !needsDesk(s) && s.candidates?.some((c) => !hireBlocker(s, c)) ? nextDesk(s) : null);
+  const peopleOpen = () => ui.currentMenu?.() === 'staff';
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -229,7 +233,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const isLeft = left.for(s);
     const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
-    office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) })));
+    const marks = idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) }));
+    const desk = deskOffer(s);
+    if (desk) marks.push({ seat: desk, plus: !peopleOpen(), text: 'Hire for this desk', onClick: () => open('staff', { tab: 'hire', desk: true }) });
+    office.set(marks);
   }
 
   let slowAt = -Infinity;
@@ -374,7 +381,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const floor = size === 'phone' && innerHeight > 500 && yak.offsetHeight ?Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
       if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - floor + 10}px`;
     }
-    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join()].join('|');
+    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join(), deskOffer(s), peopleOpen()].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
