@@ -9,7 +9,8 @@
 //   keepsOut(r)         whether someone walking is about to step between the camera and the scene.
 //   land(events, state) takes this tick's trainingLanded events, and returns the events the rest of the
 //                       office still reacts to: a person's landing covers their separate growth events.
-//   covers(id, week)    whether that person's growth that week was shown (or will be) by a landing.
+//   covers(id, week)    whether a card of their own tells that person's growth that week. A workshop has
+//                       no card, and anyone else on a card has only their numbers there.
 //   filmed(skipped)     the camera move ended, by itself or because the player pressed something.
 //   update(dt), setSpeed(k), reset()
 //
@@ -21,6 +22,7 @@
 import { WEEK_SECONDS } from '../pacing.js';
 import { spotRing } from './spots.js';
 import { askSwoop } from './swoop.js';
+import { swoopsOn } from './swoops.js';
 import { MEDIUM, mustSee, pickLead, sceneBeats, sceneSize } from './training-beats.js';
 import { putOnCap, travelBag } from './training-props.js';
 
@@ -45,7 +47,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   let asked = null;               // how the last scene's size was settled, for checks
   const waiting = [];             // landings nobody has seen yet: { lead, others, more, firstSenior, t }
   const props = new Map();        // person id -> { bag, cap }
-  const covered = new Map();      // person id -> the week their landing covers
+  const covered = new Map();      // person id -> their last landing: { week, program, card: the card is about them }
   const goers = new Map();        // person id -> { r, p, go, t, waited, yaw }
   const turning = new Map();      // person id -> { r, t }, seconds outside so far
 
@@ -144,17 +146,17 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function land(events, state) {
     const landed = (events ?? []).filter((e) => e.type === 'trainingLanded');
-    for (const e of landed) covered.set(e.staffId, { week: state.week, program: e.program });
-    const next = pickLead(landed);
+    const next = pickLead(landed), week = state.week;
+    for (const e of landed) covered.set(e.staffId, { week, program: e.program, card: e === next?.lead });
     if (next) {
       send('hitl:trainingCard', { phase: 'due', ids: [next.lead.staffId] });
       const senior = state.staff.filter((p) => p.seniority === 'senior').map((p) => p.id);
       waiting.push({ ...next, t: 0, firstSenior: next.lead.promoted === 'senior' && senior.every((id) => id === next.lead.staffId) });
     }
     // A workshop shows its gain over their head, as any skill gained does; the rest of theirs is part of it.
-    return (events ?? []).filter((e) => !COVERED.has(e.type) || !covers(e.staffId, state.week) || (e.type === 'skillTrained' && covered.get(e.staffId).program === 'workshop'));
+    return (events ?? []).filter((e) => !COVERED.has(e.type) || covered.get(e.staffId)?.week !== week || (e.type === 'skillTrained' && covered.get(e.staffId).program === 'workshop'));
   }
-  function covers(id, week) { return covered.get(id)?.week === week; }
+  function covers(id, week) { const c = covered.get(id); return !!c?.card && c.week === week; }
 
   // Open floor near them that the camera sees them on, with room for a colleague either side.
   function pickSpot(r) {
@@ -204,7 +206,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function begin(w, r) {
     const camera = !!askSwoop('training', { plan: true });
-    const size = sceneSize(w.lead, { sinceStaged: sinceStaged(), speed, camera, firstSenior: w.firstSenior });
+    const size = sceneSize(w.lead, { sinceStaged: sinceStaged(), speed, camera, films: swoopsOn(), firstSenior: w.firstSenior });
     if (size === 'wait' && w.t < LAST_CALL_S) return false;
     const spot = size === 'full' ? pickSpot(r) : null;
     asked = { camera, size, spot: !!spot };

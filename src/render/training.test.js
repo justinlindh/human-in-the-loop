@@ -80,6 +80,29 @@ function play() {
   out.atOnce = heard.splice(0);
   run(1);
   out.gone = heard.splice(0);
+  // Camera swoops off: a breakthrough, and an ordinary return right behind it.
+  run(20);
+  heard.length = 0;
+  S.week++;
+  window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: false } }));
+  const opened = {};
+  land({ staffId: who, breakthrough: { skill: 'features', gain: 8 } });
+  run(1);
+  S.week++;
+  land({ staffId: other, first: false });
+  run(24, (i) => { for (const e of heard) if (e.n === 'trainingCard' && e.phase === 'open') opened[e.landed] ??= i / 30 + 1; });
+  out.off = { opened, phases: heard.filter((e) => e.n === 'trainingCard').map((e) => [e.phase, e.size]), swoops: heard.filter((e) => e.n === 'swoop').length };
+  // Two legends made in one week: one by a workshop, which has no card, and one the card is about.
+  const cheered = () => { const on = []; for (const id of [who, other]) if (rec(id).temp?.moment === 'growth' && rec(id).temp.stage.role === 'honoree') on.push(id); return on; };
+  const honoured = new Set();
+  // This garage has no open floor to celebrate on near their desks: they stay where they are.
+  R.moments.growthSpot = (r) => ({ x: r.pos.x, z: r.pos.z });
+  S.week++;
+  for (const id of [who, other]) S.staff.find((x) => x.id === id).legend = true;
+  R.handleEvents([{ ...landed, staffId: who, program: 'workshop', legend: true }, { ...landed, staffId: other, legend: true }], S);
+  run(30, () => cheered().forEach((id) => honoured.add(id)));
+  out.honoured = [...honoured];
+  out.other = other;
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -127,6 +150,17 @@ describe('someone sent on a course', () => {
   it('still shows the card for the others when the one it was for has left', () => {
     expect(phases(out.gone)).toEqual(['open', 'skip']);
     expect(said(out.gone, 'trainingCard')[0].landed).not.toBe('gone');
+  });
+
+  it('opens the card without waiting for a camera the player turned off, whatever the news', () => {
+    expect(out.off.opened[out.who]).toBeLessThan(8);
+    expect(out.off.opened[out.other]).toBeLessThan(16);
+    expect(out.off.phases.every(([phase, size]) => phase === 'due' || size === 'medium')).toBe(true);
+    expect(out.off.swoops).toBe(0);
+  });
+
+  it('still celebrates a legend made by a workshop, which has no card, and not one the card is about', () => {
+    expect(out.honoured).toEqual([out.who]);
   });
 
   it('sounds each number as it lands: a rise, a zero, and the biggest last', () => {

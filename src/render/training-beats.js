@@ -26,9 +26,10 @@ export const mustSee = (e) => !!e.breakthrough || !!e.legend;
 // goes on) or 'wait' (it will play in full, once whatever is in the way is gone).
 //   sinceStaged  seconds of play since the last staged scene
 //   camera       whether the camera is free to move in now
+//   films        whether it ever moves in: the player can turn that off, and then there is nothing to wait for
 //   firstSenior  this landing made the company's first senior
-export function sceneSize(e, { sinceStaged = Infinity, speed = 1, camera = true, firstSenior = false }) {
-  if (mustSee(e)) return camera ? 'full' : 'wait';
+export function sceneSize(e, { sinceStaged = Infinity, speed = 1, camera = true, films = true, firstSenior = false }) {
+  if (mustSee(e)) return camera ? 'full' : films ? 'wait' : 'medium';
   if (!camera || speed >= 4) return 'medium';
   return e.first || firstSenior || sinceStaged >= FULL_GAP_S ? 'full' : 'medium';
 }

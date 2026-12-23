@@ -740,7 +740,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!state?.pendingDecision) releaseFaces(['decision', 'emergency']);
     if (!state?.gameOver) releaseFaces(['won', 'lost']);
     growth.sync(state);
-    // What someone gained in training is told by their return, not by a celebration of its own.
+    // What someone gained in training is told by the card about them, if there is one, not by a celebration as well.
     for (const p of state?.staff ?? []) if (training.covers(p.id, state.week)) growth.drop(p.id);
     officeGrowth.sync(state);
     const cur = office.current;
