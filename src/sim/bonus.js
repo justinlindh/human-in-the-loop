@@ -61,6 +61,7 @@ function adjacencyBonus(state, key) {
 // itemBonus depends only on the layout, item levels, who sits where, headcount and the radio; results are reused
 // until any of those change. The check compares a flat snapshot of those fields value by value, which costs
 // no allocation while nothing has changed (itemBonus runs once per person in several weekly systems).
+// Kept per office, so a what-if copy of the company ({ ...state, ops }) shares its original's results.
 const bonusCache = new WeakMap();
 function sameLayout(state, snap) {
   const { placed } = state.office;
@@ -84,8 +85,8 @@ function layoutSnapshot(state) {
 // Placed items' effects for a key at their current levels, plus adjacency. The best copy of an item
 // counts in full and a second copy at half. No stack of items moves a single effect by more than half.
 export function itemBonus(state, key) {
-  let entry = bonusCache.get(state);
-  if (!entry || !sameLayout(state, entry.snap)) { entry = { snap: layoutSnapshot(state), values: new Map() }; bonusCache.set(state, entry); }
+  let entry = bonusCache.get(state.office);
+  if (!entry || !sameLayout(state, entry.snap)) { entry = { snap: layoutSnapshot(state), values: new Map() }; bonusCache.set(state.office, entry); }
   if (!entry.values.has(key)) entry.values.set(key, computeItemBonus(state, key));
   return entry.values.get(key);
 }

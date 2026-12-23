@@ -2,11 +2,11 @@
 
 Every file under `public/audio/` is listed here. Files marked *candidate* are for review and may be replaced.
 
-Lossless FLAC masters of every shipped file, with a manifest of checksums and sources, are attached to the newest `audio-masters-<n>` pre-release on GitHub. Re-encode from those rather than from the lossy files here.
+Lossless FLAC masters of every shipped file, with manifests of checksums and sources, are the `audio-masters-9` pre-release on GitHub plus the add-on folders on the `audio-masters` branch of `justinlindh/human-in-the-loop-media`, later entries winning. Re-encode from those rather than from the lossy files here.
 
 ## Music
 
-Seeds are listed to identify each take. ACE-Step renders that use its planner are not reproducible run to run (the same seed and settings give a different take), so the lossless masters in the `audio-masters-<n>` releases are the only source copies; the files here are the shipped encodes made from them. Re-encode from the masters rather than re-rendering.
+Seeds are listed to identify each take. ACE-Step renders that use its planner are not reproducible run to run (the same seed and settings give a different take), so the lossless masters (release `audio-masters-9` and its add-ons) are the only source copies; the files here are the shipped encodes made from them. Re-encode from the masters rather than re-rendering.
 
 Generated with ACE-Step 1.5 (MIT code and weights; the model card permits commercial use of outputs). XL-sft 4B checkpoint with the 4B planner, 60 steps, 48 kHz. Each file is cut to a seamless loop and mastered to -18 LUFS.
 
@@ -130,10 +130,12 @@ From Kenney's "Interface Sounds" pack, CC0 1.0 (public domain; credit to Kenney,
 | `ui/goal.ogg` | confirmation_004 |
 | `ui/unlock.ogg` | maximize_008 |
 
-The moulded buttons' presses, mono, trimmed short and dry:
+Meter beads and moulded buttons, mono, trimmed short and dry:
 
 | File | Source |
 |---|---|
+| `ui/bead_1.ogg` to `ui/bead_5.ogg` | freesound.org 'Woodblock-soft.wav' by hollandm, CC0 1.0 (https://freesound.org/people/hollandm/sounds/692828/), five takes varied by playback rate and damping |
+| `ui/bead_drop.ogg` | the same woodblock, three strikes layered a few milliseconds apart and lowered |
 | `ui/press.ogg` | freesound.org 'UI Click Soft Tap' by Qvantor, CC0 1.0 (https://freesound.org/people/Qvantor/sounds/878237/), trimmed and filtered |
 | `ui/press_main.ogg` | the same tap lowered, layered with Kenney (kenney.nl) impact-sounds impactWood_light_002, CC0 1.0 |
 

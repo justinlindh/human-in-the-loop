@@ -25,9 +25,10 @@ export function fillInProduct(state) {
   const pick = (what, list, week = 0) => list[Math.floor(next(sideRng(state.seed, `fill:${what}`, week)) * list.length)];
   const answer = ([category, angle], why) => ({ category, angle, size: 'small', why,
     model: ANGLES[angle].ai ? Object.keys(state.models).find((m) => state.models[m].available && !state.models[m].deprecated) ?? null : null });
-  // Categories the company sells in, or is building for.
-  const taken = new Set([...liveProducts(state), ...state.projects.filter((j) => j.kind === 'new')].map((x) => x.category));
-  const open = unlockedCategories.filter((c) => !taken.has(c));
+  // The company's products in a category, counting those being built.
+  const taken = [...liveProducts(state), ...state.projects.filter((j) => j.kind === 'new')].map((x) => x.category);
+  const inCategory = (c) => taken.filter((x) => x === c).length;
+  const open = unlockedCategories.filter((c) => !inCategory(c));
 
   if (!state.stats.launches) {
     const starters = open.filter(easyCategory).flatMap((c) => unlockedAngles.filter(easyAngle)
@@ -51,6 +52,7 @@ export function fillInProduct(state) {
     const hot = angles.filter((a) => (trend.angleMods[a] ?? 1) > 1);
     return answer([category, pick('angle', hot.length ? hot : angles, state.week)], 'new');
   }
-  if (known.length) return answer(best(known, promise), 'known');
+  // Products in one category compete with each other, so a pair is worth less for each one already there.
+  if (known.length) return answer(best(known, (x) => promise(x) / (1 + inCategory(x[0]))), 'known');
   return answer([unlockedCategories.find(easyCategory) ?? unlockedCategories[0], unlockedAngles.find(easyAngle) ?? unlockedAngles[0]], 'new');
 }

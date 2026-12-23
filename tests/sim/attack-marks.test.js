@@ -3,6 +3,7 @@ import { dispatch } from '../../src/sim/index.js';
 import { incidentsSystem, landIncident, startOutage, clearOutage } from '../../src/sim/incidents.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { makeCtx } from '../../src/sim/registry.js';
+import { B } from '../../src/sim/balance.js';
 import { INCIDENT_EVENT } from '../../src/data/events.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { game, addStaff, addProduct } from './helpers.js';
@@ -39,6 +40,7 @@ describe('the marks on a waiting ask', () => {
   it('a second attack gets an id of its own', () => {
     const { s } = lost(2);
     attack(s);
+    s.week += B.cyberCalmWeeks;
     attack(s);
     const ids = waiting(s, INCIDENT_EVENT.supply_chain).map((a) => a.attackId);
     expect(ids).toHaveLength(2);
@@ -107,7 +109,7 @@ describe('which ask comes first', () => {
     s.asks = waiting(s, INCIDENT_EVENT.supply_chain);
     s.outage = null;
     const older = s.asks[0].attackId;
-    s.week += 3;
+    s.week += B.cyberCalmWeeks;
     attack(s);
     const mine = waiting(s, RESCUE)[0].attackId;
     expect(next(s)).toMatchObject({ rush: true, attackId: mine });

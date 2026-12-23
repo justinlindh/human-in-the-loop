@@ -14,7 +14,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFields, compare, markdown } from './events/pair-report.js';
-import { takeTurn } from './remote-queue.mjs';
+import { SLOTS, takeTurn } from './remote-queue.mjs';
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec> [options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
@@ -195,7 +195,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const gh = (args) => run('gh', args, { cwd: HARNESS, stdio: ['ignore', 'pipe', 'pipe'] });
 
 async function dispatch(spec, workflowRef) {
-  const tag = `${process.pid}-${Date.now().toString(36)}`;
+  // The run's name says how many shards it holds, for the runs that wait behind it.
+  const tag = `n${Math.min(spec.shards, SLOTS)}-${process.pid}-${Date.now().toString(36)}`;
   try {
     gh(['workflow', 'run', 'balance.yml', '--ref', workflowRef ?? 'main', '-f', `spec=${JSON.stringify(spec)}`, '-f', `tag=${tag}`, '-f', `node=${process.versions.node}`]);
   } catch (e) { fail(`GitHub would not start the run: ${String(e.stderr ?? e.message).trim()}`, 1); }
@@ -207,8 +208,11 @@ async function dispatch(spec, workflowRef) {
   fail('the run was started but never appeared in `gh run list`', 1);
 }
 
-// Balance runs GitHub has not finished, whoever started them.
-const unfinished = () => JSON.parse(gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '30', '--json', 'status'])).filter((r) => r.status !== 'completed').length;
+// The shards held by balance runs GitHub has not finished, whoever started them. A run whose name does
+// not say counts as holding them all.
+const busy = () => JSON.parse(gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '100', '--json', 'status,displayTitle']))
+  .filter((r) => r.status !== 'completed')
+  .reduce((sum, r) => sum + Number(/^balance n(\d+)-/.exec(r.displayTitle)?.[1] ?? SLOTS), 0);
 
 // Waits for the run to end. With `startBy` (epoch ms), a run with no shard playing by then is cancelled.
 async function wait(id, startBy = Infinity) {
@@ -246,8 +250,8 @@ async function local(argv) {
       startBy = Date.now() + seconds * 1000;
     }
     // The next in line sees this run on GitHub as soon as dispatch returns, so the place is given up there.
-    const leave = await takeTurn(unfinished, { front: got.front, deadline: startBy });
-    if (!leave) fail('not started in time: another run is still playing', 1);
+    const leave = await takeTurn(busy, spec.shards, { front: got.front, deadline: startBy });
+    if (!leave) fail('not started in time: the shards it wants are still taken', 1);
     id = await dispatch(spec, got['workflow-ref']);
     leave();
     console.log(`remote-balance: run ${id}, ${spec.shards} shard(s); ${['a', 'b'].filter((s) => spec[s]).map((s) => `${s} ${spec[s].slice(0, 8)}`).join(', ')}`);
