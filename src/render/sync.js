@@ -1817,13 +1817,15 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       if (hushed(r)) clearForSpotlight(r);
     }
   }
-  // Nobody walks in front of those whose faces say how it went; someone there already walks on out.
+  // Nobody walks in front of those whose faces say how it went; someone in front of one of them already
+  // walks on out, though not to in front of the next.
   function keepsClear(r) {
     if (!r.path.length || r.temp?.respond || !incidents.active || !SHOWN.includes(incidentPose().beat)) return false;
-    const yaw = rig?.yaw ?? Math.PI / 4, cx = Math.sin(yaw), cz = Math.cos(yaw), cast = atIt();
-    const before = (q) => cast.some(({ pos }) => { const dx = q.x - pos.x, dz = q.z - pos.z, along = dx * cx + dz * cz; return along > 0 && along < RESPOND.hideAlong && Math.abs(dx * cz - dz * cx) < RESPOND.keepOut; });
+    const yaw = rig?.yaw ?? Math.PI / 4, cx = Math.sin(yaw), cz = Math.cos(yaw);
+    const before = (q, { pos }) => { const dx = q.x - pos.x, dz = q.z - pos.z, along = dx * cx + dz * cz; return along > 0 && along < RESPOND.hideAlong && Math.abs(dx * cz - dz * cx) < RESPOND.keepOut; };
     const next = r.path[0], d = Math.hypot(next.x - r.pos.x, next.z - r.pos.z) || 1, k = Math.min(1, 0.4 / d);
-    return before({ x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k }) && !before(r.pos);
+    const then = { x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k };
+    return atIt().some((p) => before(then, p) && !before(r.pos, p));
   }
 
   // Who is at it now, then whoever is still writing up the postmortem (flags.postmortem, until its week).
@@ -2024,7 +2026,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const ids = hub ? all : new Set(), { phase, severity } = incidents, pose = incidentPose();
     const writing = (r) => !incidents.active || !(crew.includes(r.id) || (incidents.outage && named.includes(r.id)));
     fx.setAlert(!incidents.active || phase === 'clear' || incidents.beat === 'hope' ? 0
-      : !incidents.outage ? (incidents.kind === 'caught' ? 0 : 0.3)
+      : !incidents.outage ? 0.3
         : phase === 'hold' ? 0.3 : 0.5 + 0.12 * Math.max(0, severity - 2) * (incidents.beat === 'groan' ? 1.3 : 1), hub ? hubAt() : null);
     // The camera stays with a full scene while the clock runs again: to its end when that is near, and back
     // for the all-clear.
@@ -2084,7 +2086,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Perk visits (coffee, nap pod, couch, arcade, shelves, tables) replace plain wandering.
   // No new visits start while a standup or a music night holds the floor.
   const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance || incidents.holding, low });
-  const pets = createPets({ office, recs, emote, parent: group, getProps, loose, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut() });
+  const pets = createPets({ office, recs, emote, parent: group, getProps, loose, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut(), alarmed });
   const robot = createRobot({ office, recs, emote, parent: group, walkTo, restingPets: () => pets.resting(), inView: (q) => moments.inView(q, { body: true, walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
   robotOut = () => robot.blocker();
   const momentCam = createMomentCamera(rig);

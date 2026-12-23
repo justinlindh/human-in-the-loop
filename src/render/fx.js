@@ -11,9 +11,9 @@ const CONFETTI_COLORS = [P.role_engineer, P.role_designer, P.role_marketer, P.ro
 const GRAVITY = -5.5;
 const LIE_S = 24, FADE_S = 1;   // how long confetti lasts once it can land, and its shrink at the end
 // The alarm light: half its cone (radians) and how far off the middle it sweeps (metres), for most
-// incidents and for one that only a desk notices; its strength at the most, the alarm's share of that as
-// it starts, and the green all-clear's.
-const BEAM = { wide: Math.PI / 6, sweep: 1.2, small: Math.PI / 14, smallSweep: 0.3, red: 26, alarm: 0.8, green: 30 };
+// incidents and for one that only a desk notices; the red light's strength, the most of it the alarm shows
+// as it starts and people working on it see after that, and the green all-clear's strength.
+const BEAM = { wide: Math.PI / 6, sweep: 1.2, small: Math.PI / 14, smallSweep: 0.3, red: 26, alarm: 0.8, alert: 0.9, green: 30 };
 const BIGGER = 1.5;            // confetti that lies flat is seen at a slant, so its pieces are larger
 
 // Effects that are not tied to one character: confetti, the incident alarm, item placement cues.
@@ -162,7 +162,7 @@ export function createFx({ scene, overlayEl, loose = null }) {
   const alertAt = new THREE.Vector3();
   let alertK = 0, alertWant = 0, alertT = 0, clearT = CLEAR_S;
   let placed = false;      // people have a place to run to: the alarm's light goes round it too
-  function setAlert(k, at = null) { alertWant = k; placed = !!at; if (at) alertAt.set(at.x, 0, at.z); }
+  function setAlert(k, at = null) { alertWant = Math.min(k, BEAM.alert); placed = !!at; if (at) alertAt.set(at.x, 0, at.z); }
   function allClear(at) { alertWant = alertK = 0; alarmDur = 0; clearT = 0; alertAt.set(at.x, 0, at.z); }
 
   let alarmLevel = 0;
@@ -186,7 +186,7 @@ export function createFx({ scene, overlayEl, loose = null }) {
         spot.target.position.set(alertAt.x + Math.cos(a) * sweep, 0, alertAt.z + Math.sin(a) * sweep);
         spot.intensity = BEAM.red * alertK;
         alarmLevel = alertK * (0.4 + 0.2 * beat);
-        showVignette(Math.max(washK, (0.22 + 0.14 * beat) * alertK));
+        showVignette(Math.max(washK, small ? 0 : (0.22 + 0.14 * beat) * alertK));
       } else { spot.intensity = 0; showVignette(washK); }
       return;
     }
