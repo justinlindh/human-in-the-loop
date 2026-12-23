@@ -131,6 +131,13 @@ function play() {
   run(30, () => cheered().forEach((id) => honoured.add(id)));
   out.honoured = [...honoured];
   out.other = other;
+  // The office gathers for a standup on the very tick a workshop lands.
+  heard.length = 0;
+  S.week++;
+  R.handleEvents([{ ...landed, staffId: who, program: 'workshop' }, { type: 'standup', mode: 'daily', lines: [who, other].map((id) => ({ staffId: id, text: 'Morning.' })) }], S);
+  out.gathered = [who, other].filter((id) => rec(id).temp?.standup);
+  run(8);
+  out.standupWeek = heard.splice(0);
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -202,6 +209,11 @@ describe('someone sent on a course', () => {
 
   it('still celebrates a legend made by a workshop, whose card is small, and not one with a scene of their own', () => {
     expect(out.honoured).toEqual([out.who]);
+  });
+
+  it('shows a workshop card in a week that starts with a standup, which gathers everyone else', () => {
+    expect(out.gathered).toEqual([out.other]);
+    expect(phases(out.standupWeek)).toEqual(['open', 'stats', 'means', 'close']);
   });
 
   it('sounds each number as it lands: a rise, a zero, and the biggest last', () => {

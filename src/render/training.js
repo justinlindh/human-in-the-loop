@@ -12,6 +12,7 @@
 //   covers(id, week)    whether a card of their own tells that person's growth that week. Anyone else on a
 //                       card has only their numbers there.
 //   atDesk(staff)       whether they are at their desk for a workshop, or for the card at the end of it.
+//   keeps(staff)        whether they are at a workshop or their card is still to come: nothing calls them away.
 //   filmed(skipped)     the camera move ended, by itself or because the player pressed something.
 //   update(dt), setSpeed(k)
 //   reset({ moved })    ends what is under way; moved: into a new office, where the rest still plays.
@@ -172,6 +173,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
   const atDesk = (p) => (p.training?.program === 'workshop' && p.mood !== 'away')
     || (run?.desk && run.r.id === p.id) || waiting.some((w) => w.desk && w.lead.staffId === p.id);
+  const keeps = (p) => atDesk(p) || waiting.some((w) => w.lead.staffId === p.id);
   function covers(id, week) { const c = covered.get(id); return !!c?.card && c.week === week; }
 
   // Open floor near them that the camera sees them on, with room for a colleague either side.
@@ -483,7 +485,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
 
   return {
-    leaving, turnBack, enters, keepsOut, land, covers, atDesk, filmed, update, reset,
+    leaving, turnBack, enters, keepsOut, land, covers, atDesk, keeps, filmed, update, reset,
     setSpeed(k) { speed = k; },
     // Checks: what is playing, at what size and how far in.
     get debug() { return run ? { id: run.r.id, size: run.size, phase: run.phase, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates].map((m) => m.id) } : null; },

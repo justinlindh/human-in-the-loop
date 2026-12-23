@@ -2593,9 +2593,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // In person only now and then (by real play time, so speed doesn't change how often); a
     // standup still talking is never cut off, and the weeks between stay at the desks.
     const stage = !standup && speed < 4 && playTime - lastStagedAt >= STAGE_GAP_S;
-    const present = (l) => { const r = recs.get(l.staffId); return r && !r.hidden && r.mode === 'placed' && !taken(r); };
-    if (!stage) { deskStandup((e.lines ?? []).filter(present)); return; }
-    const lines = (e.lines ?? []).filter((l) => { const r = recs.get(l.staffId); return r && !r.hidden && r.mode === 'placed' && !r.temp?.moment; });
+    // Not someone at a workshop, nor anyone whose training card is still to come: a standup would keep them from it.
+    const here = (l) => { const r = recs.get(l.staffId); return r && !r.hidden && r.mode === 'placed' && !training.keeps(r.staff) ? r : null; };
+    if (!stage) { deskStandup((e.lines ?? []).filter((l) => { const r = here(l); return r && !taken(r); })); return; }
+    const lines = (e.lines ?? []).filter((l) => { const r = here(l); return r && !r.temp?.moment; });
     if (!lines.length) return;
     lastStagedWeek = week;
     lastStagedAt = playTime;
