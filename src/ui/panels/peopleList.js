@@ -138,8 +138,8 @@ export function peopleList(ctx, { openCard, compare }) {
       h('span.nx-p-who', null,
         h('span.nx-p-line', null, h('b', { text: p.name }), value),
         h('span.nx-p-line', null, h('span.nx-p-title', { text: jobTitle(p) })),
-        // Out of their job's group, a worn-out person still says what they are on.
-        worn ? h('span.nx-p-doing', { text: doingText(s, p) }) : null,
+        // Out of their job's group, a worn-out person still says what they are on, and one who is away why.
+        worn || p.mood === 'away' || p.assignment?.type === 'sabbatical' ? h('span.nx-p-doing', { text: doingText(s, p) }) : null,
         flags.length ? h('span.nx-p-flags', null, ...flags.map(([text, tone]) => h(`span.nx-p-flag${tone ? `.nx-p-${tone}` : ''}`, { text }))) : null),
       h('span.nx-p-energy', { title: 'Energy' }, tube.el));
   }

@@ -34,6 +34,18 @@ describe('the people list', () => {
     expect(groupsOf(s).find((g) => g.key === 'maintenance')).toMatchObject({ note: 'nobody on it', people: [] });
   });
 
+  it('says why someone is away', () => {
+    const s = game();
+    const p = s.staff[1];
+    p.mood = 'away';
+    p.assignment = { type: 'sabbatical', targetId: null };
+    p.sabbaticalWeeksLeft = 3;
+    s.flags[`awayFor_${p.id}`] = 'Signed off sick';
+    const list = peopleList({ getState: () => s }, { openCard: () => {}, compare: () => {} });
+    list.update(s, true);
+    expect(list.el.querySelector(`[data-staff="${p.id}"] .nx-p-doing`).textContent).toBe('Signed off sick (3w)');
+  });
+
   it('offers an idle person jobs, and Leave it leaves them', () => {
     const s = game();
     const left = new Set();
