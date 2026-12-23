@@ -20,6 +20,7 @@ import { y2kProjectOpen, y2kSeason } from '../../sim/y2k.js';
 import { Y2K_PROJECT } from '../../data/y2k.js';
 import { hasInventory } from './inventory.js';
 import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
+import { testWork } from '../firstTest.js';
 
 // Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
@@ -56,7 +57,7 @@ export function buildPanel(ctx, arg) {
     (s, bind) => renderNew(s, bind));
 
   const projView = liveView(
-    (s) => [y2kSeason(s), s.flags.y2k?.contracts, s.projects.map((j) => j.id).join(), (s.squads ?? []).map((q) => `${q.name}${q.posting.type}${q.posting.targetId}`).join(), s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}`).join(),
+    (s) => [y2kSeason(s), s.flags.y2k?.contracts, s.projects.map((j) => `${j.id}${j.userTest?.fixed ?? ''}`).join(), (s.squads ?? []).map((q) => `${q.name}${q.posting.type}${q.posting.targetId}`).join(), s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}`).join(),
       s.products.map((p) => `${p.id}${p.killed}${p.migrationDueWeek}${p.version}${p.score}`).join(), s.unlocks?.marketing].join('|'),
     (s, bind) => renderProjects(s, bind));
 
@@ -391,6 +392,7 @@ export function buildPanel(ctx, arg) {
         h('div.row', null, h('span.pill.ink', { text: KIND_LABEL[j.kind] ?? j.kind }), h('b.ptitle', { text: projectLabel(s, j) }), ...squadChips, h('span.faint.small', { text: meta }), h('span.spacer'), pct,
           // Cancelling loses the progress, so it takes a second tap to confirm.
           confirmButton('Cancel', 'Lose progress?', 'small.danger.pcancel', () => { if (ctx.act({ type: 'cancelProject', projectId: j.id }).ok) ctx.sfx('close'); })),
+        testWork(j) ? h('div.small.testwork', { text: testWork(j) }) : null,
         h('div.bar.thick', null, fill),
         j.kind === 'new' || j.kind === 'update' ? h('div.pstats', null, ...statEls.map((x) => x.el)) : null,
         j.compatibility ? h('div.small.legacy-compat', { text: `${WEB2_COPY.legacy_compat.name}: +${Math.round((j.compatibility.factor - 1) * 100)}% work, included in the total. ${WEB2_COPY.web2_best_viewed.text}` }) : null,

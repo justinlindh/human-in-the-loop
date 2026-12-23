@@ -642,13 +642,13 @@ export const ITEMS = [
     actions: DISMISS_EVERY(4), screenshots: [4],
   },
   {
-    id: 'readme-lockdown', group: 'readme', title: 'Lockdown: the video call over the empty office', query: 'seed=1&speed=1', still: true,
+    id: 'readme-lockdown', group: 'readme', title: 'Lockdown: the empty office', query: 'seed=1&speed=1', still: true, hideUi: true,
     setup: PLAY({ weeks: 200, until: 's.lockdown', after: CHAT_HISTORY }), warmup: 3,
     actions: DISMISS_EVERY(6), screenshots: [6],
   },
   {
     // Shot as the winner speaks, before the watching crowd starts its envy emotes.
-    id: 'readme-waffle', group: 'readme', title: 'The Waffle Party in a real game', query: 'seed=1&speed=1', still: true,
+    id: 'readme-waffle', group: 'readme', title: 'The Waffle Party in a real game', query: 'seed=1&speed=1', still: true, hideUi: true,
     setup: WAFFLE_SETUP, actions: WAFFLE_ACTIONS(19), screenshots: [18],
   },
   {

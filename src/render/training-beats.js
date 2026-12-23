@@ -34,10 +34,9 @@ export function pickLeads(landed, { desk = false } = {}) {
 //   sinceStaged  seconds of play since the last staged scene
 //   camera       whether the camera is free to move in now
 //   films        whether it ever moves in: the player can turn that off, and then there is nothing to wait for
-//   afterFilm    a swoop has just played, so the camera stays out for a while: the news comes now, and small
 //   firstSenior  this landing made the company's first senior
-export function sceneSize(e, { sinceStaged = Infinity, speed = 1, camera = true, films = true, afterFilm = false, firstSenior = false }) {
-  if (mustSee(e)) return camera ? 'full' : films && !afterFilm ? 'wait' : 'medium';
+export function sceneSize(e, { sinceStaged = Infinity, speed = 1, camera = true, films = true, firstSenior = false }) {
+  if (mustSee(e)) return camera ? 'full' : films ? 'wait' : 'medium';
   if (!camera || speed >= 4) return 'medium';
   return e.first || firstSenior || sinceStaged >= FULL_GAP_S ? 'full' : 'medium';
 }
