@@ -25,7 +25,7 @@ import { createAiInterview, AI_INTERVIEW } from './ai-interview.js';
 import { createOfficeGrowth, promotionWeek } from './growth-office.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { holdSeconds } from './reading.js';
-import { quietCaption } from './quiet-captions.js';
+import { nextQuietCaption, quietCaption } from './quiet-captions.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
 import { lookYaw } from './turn.js';
 import { pathLength } from './layout.js';
@@ -412,6 +412,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Whose place is whose: kept for as long as they are on a hard problem, so someone coming or going
   // never sends the others across each other to new ones. Null when every place is taken.
   const boardHolders = new Map();
+  const quietTurns = new Map();     // which wording a quiet event says next (quiet-captions.js)
   function boardPlace(id, w) {
     const places = boardPlaces(w);
     if (!boardHolders.has(id)) {
@@ -726,7 +727,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const r of [...recs.values(), ...leavers]) disposeRec(r);
     recs.clear();
     leavers.length = 0;
-    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders]) kept.clear();
+    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders, quietTurns]) kept.clear();
     growthCast = []; partyCast = []; partyBanner = false; lastParty = -1e9; companyUntil = 0;
     outageSeen = false; hub = null; misreadUntil = -Infinity;
     if (growthGlow) growthGlow.visible = false;
@@ -929,8 +930,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         // Resolved with no card: its stage goes up for a beat and its moment plays as if answered.
         case 'quietEvent': {
           getProps()?.quiet?.(e); moments.decided({ ...e, quiet: true });
-          const line = quietCaption(e), at = line && getProps()?.current().findLast((p) => p.prop === e.stage?.prop)?.obj;
-          if (at) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_OVER_M, { over: true });
+          const at = quietCaption(e) && getProps()?.current().findLast((p) => p.prop === e.stage?.prop)?.obj, line = at && nextQuietCaption(e, quietTurns);
+          if (line) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_OVER_M, { over: true });
           break;
         }
         case 'chatPromptResolved': {
