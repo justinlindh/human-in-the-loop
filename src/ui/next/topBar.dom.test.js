@@ -35,6 +35,21 @@ it('counts the weeks of money left beside the weekly figure', () => {
   expect(top.querySelector('.nx-runway.nx-bad').textContent).toMatch(/^\d+ losing wk left$/);
 });
 
+it('writes a debt with the minus first', () => {
+  const { top } = screen((s) => { s.cash = -1888888; });
+  expect(top.querySelector('.nx-counter').textContent).toBe('-$1,888,888');
+});
+
+it('says holding, not losing, for a week that earns in the red', () => {
+  const { top } = screen((s) => {
+    s.cash = -100; s.lowCashWeeks = 2;
+    s.products.push({ id: 'p1', name: 'Earner', mrr: 1e7, customers: 10, health: 100, features: [] });
+    s.stats.launches = 1;
+  });
+  expect(top.querySelector('.nx-runway.nx-warn').textContent).toMatch(/^holding, \d+ wk left$/);
+  expect(top.querySelector('.nx-runway.nx-bad')).toBeNull();
+});
+
 it('reads box sales where nothing earns by the month', () => {
   const { top } = screen((s) => { s.stats.launches = 1; s.products.push({ id: 'p1', boxed: true, mrr: 0, customers: 0, name: 'Boxed', health: 100 }); });
   expect(top.textContent).toContain('Boxes');

@@ -281,7 +281,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
     setText(name, s.companyName || 'Your Lab');
     setText(date, `${d.year} Q${d.quarter} Wk ${d.week}`);
-    const sum = `$${Math.round(s.cash).toLocaleString('en-US')}`;
+    const sum = `${Math.round(s.cash) < 0 ? '-' : ''}$${Math.abs(Math.round(s.cash)).toLocaleString('en-US')}`;
     setText(cash, sum);
     if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);
     toggleClass(cash, 'nx-neg', s.cash < 0);
@@ -391,9 +391,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const weeksLeft = broke ? signals.redWeeksLeft : signals.runwayWeeks;
       const counted = weeksLeft != null && (broke || weeksLeft <= RUNWAY_SHOWN);
       setHidden(runway, !counted);
-      setText(runway, !counted ? '' : broke ? `${weeksLeft} losing wk left` : weeksLeft ? `${weeksLeft} wk left` : 'under 1 wk left');
-      toggleClass(runway, 'nx-bad', counted && (broke || weeksLeft <= 12));
-      toggleClass(runway, 'nx-warn', counted && !broke && weeksLeft > 12 && weeksLeft <= 30);
+      // Only losing weeks in the red count toward folding, so a week that earns there is holding.
+      const holding = broke && net > 0;
+      setText(runway, !counted ? '' : holding ? `holding, ${weeksLeft} wk left` : broke ? `${weeksLeft} losing wk left` : weeksLeft ? `${weeksLeft} wk left` : 'under 1 wk left');
+      toggleClass(runway, 'nx-bad', counted && !holding && (broke || weeksLeft <= 12));
+      toggleClass(runway, 'nx-warn', counted && (holding || (!broke && weeksLeft > 12 && weeksLeft <= 30)));
 
       const list = dates(s, signals.committed);
       const sig = waiting ? 'unstarted' : list.map((x) => `${x.text}${x.in}`).join('|');
