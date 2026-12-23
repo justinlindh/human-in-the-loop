@@ -1727,6 +1727,10 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     // A new office is on its way down.
     get dropping() { return cur?.enterT !== undefined; },
     get placed() { return placed; },
+    // A placed item's model again, before its meshes are merged.
+    unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
+    // What the furniture stands in.
+    get floorGroup() { return cur?.furniture; },
     get bounds() { return cur?.bounds; },
     // The wall an item placed at `target` (from placedTransform) has right behind it, or null.
     wallBehind: (target) => wallAt({ target }),

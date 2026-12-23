@@ -1,0 +1,91 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { DESK_S, DESK_STEPS, stepAt } from './assemble.js';
+
+// Desks bought in every office and in the years of the big grey monitors, on the studio engine.
+const ROOT = resolve(__dirname, '../..');
+function play() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const THREE = await import('three');
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { createMockSim } = await at('src/dev/mockSim.js');
+  const S0 = createMockSim({ scenario: 'floor', seed: 7 }).state;
+  const { R, clock } = await createRuntime({ state: S0, quality: 'medium' });
+  const { deskKit } = await at('src/render/assemble.js');
+  const { buildPlacedModel } = await at('src/render/office.js');
+  const run = (S, seconds, each) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); each?.((i + 1) / 30); } };
+  const kits = () => { const out = []; R.scene.traverse((o) => { if (o.name === 'assembly') out.push(o); }); return out; };
+  const real = (id) => { let f = null; R.scene.traverse((o) => { if (o.userData.placedId === id) f = o; }); return f; };
+  const round = (b) => [...b.min.toArray(), ...b.max.toArray()].map((v) => +v.toFixed(3));
+  const buy = (S, id, x) => S.office.placed.push({ id, itemId: 'desk', level: 1, x, y: 1, rot: 0 });
+  const out = { offices: {} };
+  for (const [name, scenario, era] of [['garage', 'garage'], ['floor', 'floor'], ['hq', 'hq'], ['old', 'floor', 'preinternet']]) {
+    const S = createMockSim({ scenario, seed: 7 }).state;
+    if (era) { S.era = { ...S.era, id: era }; S.founding = { ...S.founding, startEra: era }; }
+    run(S, 2);
+    const before = kits().length;
+    buy(S, 'new1', 1);
+    let up = 0, last = null, shrunk = true;
+    run(S, 3, (t) => { const k = kits()[0]; if (k) { up = t; last = k; shrunk &&= real('new1').scale.x < 0.01; } });
+    const model = buildPlacedModel({ itemId: 'desk', level: 1 }, S.officeStage, null, 2, S.era.id), { parts, lights } = deskKit(model);
+    const played = last.children.map((p) => p.name.replace('kit_', '')).sort();
+    const whole = new THREE.Box3(), kit = new THREE.Box3();
+    model.userData.rug.removeFromParent();
+    whole.setFromObject(model); for (const p of Object.values(parts)) kit.expandByObject(p);
+    out.offices[name] = { before, up, shrunk, parts: played, lights: lights.length, whole: round(whole), kit: round(kit), after: kits().length, scale: real('new1').scale.x };
+  }
+  const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
+  run(S, 2);
+  for (let i = 0; i < 5; i++) buy(S, 'many' + i, 1 + i);
+  run(S, 0.2); out.many = kits().length;
+  S.office.placed = S.office.placed.filter((p) => p.id !== 'many0');
+  run(S, 0.1); out.sold = kits().length;
+  run(S, 2); out.settled = kits().length;
+  R.setQuality('low');
+  buy(S, 'low', 7); run(S, 0.2); out.low = kits().length;
+  console.log('RESULT ' + JSON.stringify(out));
+  process.exit(0);
+`;
+}
+
+describe('a bought desk', () => {
+  let out;
+  beforeAll(() => {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', play()], { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
+    const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
+    if (!line) throw new Error(r.stderr.slice(-2000) || r.stdout.slice(-2000));
+    out = JSON.parse(line.slice(7));
+  }, 130000);
+
+  it('goes up from its parts in every office and then is the ordinary desk', () => {
+    for (const [name, o] of Object.entries(out.offices)) {
+      expect(o.before, name).toBe(0);
+      expect(o.up, name).toBeGreaterThan(1);
+      expect(o.up, name).toBeLessThan(2);
+      expect(o.shrunk, name).toBe(true);
+      expect(o.after, name).toBe(0);
+      expect(o.scale, name).toBe(1);
+      expect(o.lights, name).toBe(1);
+    }
+  });
+
+  it('is made of all of the desk and nothing else', () => {
+    for (const [name, o] of Object.entries(out.offices)) o.whole.forEach((v, i) => expect(o.kit[i], `${name} ${i}`).toBeCloseTo(v, 2));
+    expect(out.offices.garage.parts).toEqual(expect.arrayContaining(['chair', 'drawers', 'legs', 'screen', 'top']));
+    expect(out.offices.floor.parts).toEqual(expect.arrayContaining(['chair', 'drawers', 'keys', 'legs', 'screen', 'top']));
+    expect(out.offices.old.parts).toEqual(['chair', 'divider', 'drawers', 'keys', 'legs', 'screen', 'top']);
+  });
+
+  it('drops in whole when several go up at once, stops when it is sold, and never plays on Low', () => {
+    expect(out.many).toBe(3);
+    expect(out.sold).toBe(2);
+    expect(out.settled).toBe(0);
+    expect(out.low).toBe(0);
+  });
+});
+
+it('has every part in place before the desk takes over', () => {
+  for (const s of Object.values(DESK_STEPS)) expect(stepAt(s, DESK_S - 0.05)).toMatchObject({ k: 1 });
+});

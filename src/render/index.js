@@ -18,7 +18,7 @@ import { setGlowScale, mat } from './materials.js';
 import { loadModels, hasModel, useLightKit, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
 import { setRigEnabled } from './rig.js';
 import { createScreens } from './screens.js';
-import { createOffice } from './office.js';
+import { createOffice, kindOf } from './office.js';
 import { createProps } from './props.js';
 import { createSurroundings, groundY } from './surroundings.js';
 import { eraArtActive, eraArtWanted, syncEraArt, throwbackActive } from './era-art.js';
@@ -27,6 +27,7 @@ import { isSoftwareRenderer } from '../quality.js';
 import { createProbe } from './probe.js';
 import { createLabels } from './labels.js';
 import { createFx } from './fx.js';
+import { createAssembly } from './assemble.js';
 import { createLoops } from './loops.js';
 import { createLoose } from './loose.js';
 import { createStaffSync } from './sync.js';
@@ -149,6 +150,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const loose = createLoose({ parent: scene, getOffice: () => office, ground: groundY, low: () => q === 'low' || !!lessMotion?.matches });
   setTrailing(() => q !== 'low' && !lessMotion?.matches);
   const fx = createFx({ scene, overlayEl: labelsEl, loose });
+  const assembly = createAssembly({ parent: () => office.floorGroup, puff: fx.puff });
   const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
   const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);
   let ready = false;
@@ -351,7 +353,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     noc = nocLook(state);
     screens.setNoc(noc, q === 'low');
     const changed = office.setPlaced(state.office?.placed ?? []);
-    if (!stageJustBuilt) for (const c of changed) fx.pop(c.obj);
+    // A bought desk puts itself together; everything else drops in whole, as all of it does on Low or
+    // with reduced motion.
+    const whole = q === 'low' || !!lessMotion?.matches;
+    if (!stageJustBuilt) for (const c of changed) if (whole || !c.isNew || kindOf(c.obj.userData.itemId) !== 'desk' || !assembly.start(c.obj, office.unmerged(c.id))) fx.pop(c.obj);
     if (swoopIn) swoops.move();
     props?.sync(state);
     // Placement validity depends on cash, the week, and what is placed; recheck when any changes.
@@ -473,7 +478,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get hoverPlaced() { return build?.hoverId ?? null; },
     // Steps characters, labels, and effects without drawing (for headless verification).
     advance(seconds, step = 1 / 30) {
-      for (let t = 0; t < seconds; t += step) { office?.update(step, { yaw: rig.yaw, env: lighting.env }); staff?.update(step); floating.update(step); fx.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); held.release(company); }
+      for (let t = 0; t < seconds; t += step) { office?.update(step, { yaw: rig.yaw, env: lighting.env }); staff?.update(step); floating.update(step); fx.update(step); assembly.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); held.release(company); }
     },
     // Where a picked thing is on screen, for anchoring UI (tooltips): { left, top, width, height } in
     // client pixels, from its bounding box. kind: 'staff' | 'item' (as pick() returns); null if absent.
@@ -584,6 +589,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       held.release(company, { decisionOpen, menuOpen, frozen: menuPaused, speedZero });
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
       fx.update(simDt, dt);
+      assembly.update(dt);
       loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too
       props?.update(dt, simDt);
       build?.update(dt, scene);
