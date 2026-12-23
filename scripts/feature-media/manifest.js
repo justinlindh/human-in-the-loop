@@ -178,6 +178,7 @@ const DECISION_PROPS = [
   ['phishing_ceo', 'phishing_ceo --choice 1', 'gift_cards'],
   ['pet_mishap', 'pet_mishap --choice 0', 'cable_chewed'],
   ['cloud_bill', 'cloud_bill --choice 0', 'invoice', 5.5, true],
+  ['coffee_wanted_corner', 'coffee_wanted_corner --choice 0', 'printout', 5.5, true],
   ['floor_next_door', 'floor_next_door --choice 0', 'tape_measure'],
   ['mission_test_support', 'mission_test_support --choice 0', 'printout', 5.5, true],
   ['moonshot_pitch', 'moonshot_pitch --choice 1', 'printout', 5.5, true],
@@ -765,6 +766,31 @@ export const ITEMS = [
     publish: true,
   },
 
+  // docs/features/moments.md, Closed deal: on the floor mock a notable deal is raised for one seller,
+  // again each second until the game takes it (a seller walking or mid-scene passes it up).
+  {
+    id: 'moment-deal', title: 'Staged moment: a closed deal', query: 'mock=floor&time=day&speed=1', seconds: 16, warmup: 3,
+    setup: `(async () => { ${CLEAN}; const s = window.__HITL.state; window.__seller = (s.staff.find((p) => p.role === 'sales' && !p.remote && p.mood === 'ok') ?? s.staff.find((p) => !p.remote && p.mood === 'ok')).id; addEventListener('hitl:dealBell', () => { window.__rang = window.__capture.now; }); })()`,
+    actions: [...OPEN(), ...FOLLOW(`() => { let at = null; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId === window.__seller) at = o.parent.getWorldPosition(new o.position.constructor()); }); return at; }`, 4.5, 0, 16),
+      ...[2, 3, 4, 5, 6].map((at) => ({ at, js: `(() => { const s = window.__HITL.state; if (!window.__rang) window.__HITL.emit([{ type: 'deal', notable: true, sellerId: window.__seller, productId: s.products[0].id, customer: 'Initrode', week: s.week }]); })()` })),
+      { at: 8, js: `(() => { if (!window.__rang) console.error('capture: no deal bell rang'); })()` }, ...CAMLOG(16)],
+    screenshots: [7],
+    out: [{ path: 'moments/deal.mp4', size: '1280x720', from: 1, seconds: 10, loop: 'none' }],
+    publish: true,
+  },
+
+  // docs/features/people.md, Desk bubbles: status news over the person it is about, one after another.
+  {
+    id: 'moment-desk-bubbles', title: 'Staged moment: desk bubbles', query: 'mock=floor&time=day&speed=1', seconds: 16, warmup: 3,
+    setup: `(async () => { ${CLEAN}; })()`,
+    // Held on the middle of the three people the bubbles go to.
+    actions: [...OPEN(), ...FOLLOW(`() => { const ids = window.__HITL.state.staff.filter((q) => !q.remote && q.mood === 'ok').filter((q, i) => i === 1 || i === 3 || i === 5).map((q) => q.id); const ps = []; window.__hitlRender.scene.traverse((o) => { if (ids.includes(o.userData.staffId)) ps.push(o.parent.getWorldPosition(new o.position.constructor())); }); if (!ps.length) return null; return { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: 0, z: ps.reduce((a, p) => a + p.z, 0) / ps.length }; }`, 2.8, 0, 16),
+      ...[['Back! Full of ideas', 'sabbatical', 'good'], ['Running on empty', 'warn', 'warn'], ['Shipped it', 'check', 'good']].map(([text, icon, tone], i) => ({ at: 2 + i * 3, js: `(() => { const s = window.__HITL.state; const p = s.staff.filter((q) => !q.remote && q.mood === 'ok')[${i} * 2 + 1]; window.dispatchEvent(new CustomEvent('hitl:ambient', { cancelable: true, detail: { topic: 'capture-${i}', subjectId: p.id, subjectKind: 'staff', text: ${JSON.stringify(text)}, icon: ${JSON.stringify(icon)}, tone: ${JSON.stringify(tone)} } })); })()` }))],
+    screenshots: [4, 10],
+    out: [{ path: 'moments/desk-bubbles.mp4', size: '1280x720', from: 1, seconds: 10, loop: 'none' }],
+    publish: true,
+  },
+
   // The two bystander reactions of docs/features/moments.md, staged by the render checks' own fixtures on
   // the floor mock: a clicked person turns to the camera and barks; colleagues watch someone being fired.
   ...[
@@ -1071,7 +1097,8 @@ export const ITEMS = [
     return {
       id: `decision-${id}`, title: `Decision prop: ${id}`, query: 'seed=1&speed=1', moment: ANY_CHOICE(query), pre: true, still: true, warmup: 8,
       // A quiet gag opens the index's pre-tick save with the quiet-events switch back on, as a player's game has it.
-      setup: quiet ? `(async () => { ${QUIET_ON}; ${CLEAN}; ${NO_SAY}; })()` : `(() => { ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
+      // The water cooler review's indexed game is in lockdown, whose call panel would sit over the still.
+      setup: quiet ? `(async () => { ${QUIET_ON}; ${CLEAN}; ${NO_SAY}; })()` : `(() => { ${id === 'coffee_wanted_corner' ? STAGE_ONLY : CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
       // A prop a choice leaves behind exists only after the card is answered (by key, as a player would).
       // The held props are turned to their clearest view and framed at the office-scaled zoom.
       actions: [...OPEN(SMALL_PROP_DECISIONS.has(id) ? [prop] : undefined),
@@ -1083,6 +1110,43 @@ export const ITEMS = [
       publish: true,
     };
   }),
+
+  // docs/features/decisions.md: props a particular answer leaves behind, where the plain decision still
+  // shows the card's own prop. The expo's first ask still raises a card.
+  ...[['swag-booth', 'conference_expo', 1, 'swag_box'], ['curtain', 'moonshot_pitch', 0, 'curtain']].map(([name, eventId, choice, prop]) => ({
+    id: `decision-${name}`, title: `Decision prop left behind: ${name}`, query: 'seed=1&speed=1', moment: eventId, pre: true, still: true, warmup: 8,
+    setup: `(() => { ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
+    actions: [...OPEN(), ...CHOOSE_WHEN(eventId, choice, 1, 8, 1.5), ...FOLLOW([prop], 5.5, 0, 20, 0, true),
+      { at: 13.5, js: `(() => { if (!window.__hitlRender.props.current().some((p) => p.prop === '${prop}')) console.error('capture: the ${prop} is not up'); })()` }],
+    screenshots: [14],
+    out: [{ path: `decisions/${name}.webp`, size: '1280x720', from: 14 }],
+    publish: true,
+  })),
+
+  // docs/features/decisions.md, The cloud bill has feelings: the hot rack while the card is up.
+  {
+    id: 'decision-agent_runaway_spend', title: 'Decision prop: agent_runaway_spend', query: 'seed=6&speed=1', still: true, warmup: 8,
+    setup: `(async () => { await ${PIN_LOAD('cloud', { eventId: 'agent_runaway_spend', subjectId: null })}; ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
+    actions: [...OPEN(), ...FOLLOW(['rack_hot'], 4, 0, 14, 0, true),
+      { at: 8, js: `(() => { if (!window.__hitlRender.props.current().some((p) => p.prop === 'rack_hot')) console.error('capture: the rack_hot is not up'); })()` }],
+    screenshots: [8],
+    out: [{ path: 'decisions/agent_runaway_spend.webp', size: '1280x720', from: 8 }],
+    publish: true,
+  },
+
+  // docs/features/decisions.md, The agent version of the invoices: a quiet event. The pinned game
+  // raises its own runaway-spend card first, which would hold the week, so any card is answered and
+  // the camera finds the poster once the event puts it up.
+  {
+    id: 'decision-agent_invoice', title: 'Decision prop: agent_invoice', query: 'seed=6&speed=1', still: true, warmup: 0.5,
+    setup: `(async () => { await ${PIN_LOAD('cloud', { eventId: 'agent_invoice', subjectId: null })}; ${STAGE_ONLY}; ${NO_SAY}; })()`,
+    actions: [...OPEN(), ...FOLLOW(['invoice'], 5.5, 0, 30, 0, true),
+      ...Array.from({ length: 28 }, (_, i) => ({ at: i + 1.2, js: `(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })),
+      { at: 22, js: `(() => { if (!window.__hitlRender.props.current().some((p) => p.prop === 'invoice')) console.error('capture: the invoice is not up'); })()` }],
+    screenshots: [22],
+    out: [{ path: 'decisions/agent_invoice.webp', size: '1280x720', from: 22 }],
+    publish: true,
+  },
 
   // docs/features/yak.md: the reply prompts. The pre-tick save of the week that raises each one is opened,
   // the game's tick posts it, and the large Yak (which keeps the game running) is scrolled to the prompt.

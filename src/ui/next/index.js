@@ -195,7 +195,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     else chatPanel.toggle(false);
   }
   const chatClosed = () => (phoneLayout() ? !chatPanel.maximized : chatPanel.el.classList.contains('collapsed'));
-  function showPrompt(id) { showChat(); chatFor = true; chatPanel.revealPrompt(id); }
+  function showPrompt(id) { const opened = !chatPanel.maximized; showChat(); chatFor = true; chatPanel.revealPrompt(id, { opened }); }
 
   // Anything that opens over the screen closes a box standing there first.
   const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; }, get productPage() { return ui.productPage; } };
@@ -341,7 +341,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     // A menu holding a panel the player hasn't opened yet carries a dot.
     const fresh = [...(ui.newMenus ?? [])].map(menuFor);
     for (const m of MENUS) toggleClass(items[m.id], 'nx-new', fresh.includes(m.id));
-    if (layer.classList.contains('nx-chat') && (chatClosed() || (chatFor && !openPrompts(s).length))) {
+    // A phone's big view closes itself, so the chat is let go only once it has.
+    if (layer.classList.contains('nx-chat') && (chatClosed() || (chatFor && !openPrompts(s).length && !chatPanel.maximized))) {
       chatFor = false;
       layer.classList.remove('nx-chat');
     }

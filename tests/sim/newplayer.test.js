@@ -13,7 +13,8 @@ import { MODELS } from '../../src/data/models.js';
 import { game, addStaff, addProduct, dispatch, tick, makeCtx } from './helpers.js';
 
 describe('a new player gets a fair opening', () => {
-  it('two founders on a small project launch by about week 14 with 8+ weeks of runway', () => {
+  // The first choice watches the first user test, which adds about a week.
+  it('two founders on a small project launch by about week 15 with 8+ weeks of runway', () => {
     for (const [category, angle] of [['notes', 'freemium'], ['email', 'web'], ['pm', 'web']]) {
       for (let seed = 1; seed <= 10; seed++) {
         const s = createGame({ seed });
@@ -23,7 +24,7 @@ describe('a new player gets a fair opening', () => {
           for (let c = 0; c < 4 && s.pendingDecision; c++) dispatch(s, { type: 'resolveDecision', choice: c });
           tick(s);
         }
-        expect(s.week, `${category} seed ${seed}`).toBeLessThanOrEqual(15);
+        expect(s.week, `${category} seed ${seed}`).toBeLessThanOrEqual(16);
         const burn = Object.values(weeklyCosts(s)).reduce((a, b) => a + b, 0) - weeklyRevenue(s);
         expect(s.cash / burn, `${category} seed ${seed}`).toBeGreaterThanOrEqual(8);
       }
