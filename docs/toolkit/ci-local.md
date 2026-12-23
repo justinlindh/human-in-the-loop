@@ -12,7 +12,7 @@ It keeps only what needs this machine: the GPU render checks, golden, phone-chec
 - commits (`commits`);
 - the main guard's cases and the renderer counts against `scripts/perf/budget.json` (`tools`).
 
-The main guard (`CI_FULL=1`) still runs all of them here, so a red main gets its issue and bisect.
+The main guard (`CI_FULL=1`) still runs all of them here, so a red main gets its issue and bisect. The one exception is test:fast: when GitHub's `test` check passed on the commit being judged, the full run records it as skipped, and it runs here when that check is missing, unfinished or red.
 
 A full run (the main guard, and so a release) judges every gated step on the files changed since `CI_FULL_BASE`, the last commit that passed, not on the last merge; without a base it skips none of them.
 
