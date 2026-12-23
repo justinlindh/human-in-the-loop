@@ -135,6 +135,9 @@ export const B = {
   cyberGraceWeeks: 26, cyberBase: 0.006, cyberPerMrr: 0.00000004, cyberMax: 0.12,
   // Once an attack lands, the attack roll skips that kind for this many weeks, so one attack can't repeat in a burst.
   cyberCooldownWeeks: 104,
+  // For cyberCalmWeeks after an attack raises a card, attacks of any kind land at cyberCalmSeverity at most, which
+  // raises none.
+  cyberCalmWeeks: 52, cyberCalmSeverity: 3,
   incidentCashPerSeverity: 4000, incidentCashYearGrowth: 0.3, outageMinSeverity: 3,
   postureSecurityPerSkill: 3.2, postureAudit: 20, postureAuditDecay: 0.4, postureTooling: 12, postureDebtPenalty: 0.5,
   auditCost: 15000, toolingWeekly: 900, consultantCost: 45000, founderFixMult: 1.5, bridgeOfferCooldownWeeks: 26,
@@ -156,6 +159,8 @@ export const B = {
   // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product
   // costs what wearWeeks of wear would.
   causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, shown: 3, moveUp: 1.2, helpers: 4 },
+  // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
+  hireWarnWeeks: 26,
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more, or its certain cost
   // is over cashShare of the cash in hand.
   decisionSize: { modifierWeeks: 52, cashShare: 0.25 },
@@ -273,7 +278,7 @@ export const B = {
   pacing: {
     askQueue: true, askExpiry: true, askRealTime: true, momentCap: true, askRates: true, letterMail: true, quietEvents: true,
     quietToasts: true, oneLaunchCard: true, unlockPips: true, advisorGlow: true, quietYak: true, mailArchive: true, deskBubbles: true,
-    shownExpiry: true, droughtRule: true,
+    shownExpiry: true, droughtRule: true, smallDecisions: false,
   },
   // The attention clock, in real seconds: `gap` is the least running play between two asks (`gapFast` above
   // 1x speed), `launchGap` the least between two launch cards (`launchGapFast` above 1x), `quiet` the hush

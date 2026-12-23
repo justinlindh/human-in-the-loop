@@ -132,13 +132,13 @@ function tieredPick(r, tiers, weights, taken) {
 function freshName(state, r) {
   const people = [...(state.staff ?? []), ...(state.candidates ?? [])];
   const firsts = new Set(people.map((p) => p.name.split(' ')[0]));
-  const fulls = new Set(people.map((p) => p.name));
   const base = tierWeights();
   const first = tieredPick(r, FIRST_TIERS, base, (n) => firsts.has(n));
   const m = B.nameTierMatch;
   const lastWeights = base.map((w, t) => (1 - m) * w + (t === first.tier ? m : 0));
-  const taken = (l) => fulls.has(`${first.name} ${l}`) || FAMOUS_NAMES.has(`${first.name} ${l}`);
-  return `${first.name} ${tieredPick(r, LAST_TIERS, lastWeights, taken).name}`;
+  // The last names already used with this first name, at the company or by someone famous.
+  const lasts = new Set([...people.map((p) => p.name), ...FAMOUS_NAMES].filter((n) => n.startsWith(`${first.name} `)).map((n) => n.slice(first.name.length + 1)));
+  return `${first.name} ${tieredPick(r, LAST_TIERS, lastWeights, (n) => lasts.has(n)).name}`;
 }
 
 export function generateStaff(state, { role, seniority }) {
@@ -245,7 +245,7 @@ export function removeStaff(state, person) {
 }
 
 // Famous companies hire for less: people apply instead of being recruited.
-const hireFee = (state, c) => c.salary * B.hireFeeWeeks * (1 - B.fameHireRelief * (state.fame ?? 0) / 100) * hireFeeMult(state);
+export const hireFee = (state, c) => c.salary * B.hireFeeWeeks * (1 - B.fameHireRelief * (state.fame ?? 0) / 100) * hireFeeMult(state);
 
 // Why this candidate can't be hired right now, or null.
 export function hireProblem(state, candidateId) {

@@ -14,6 +14,7 @@
 # so a baseline changed again after its media needs new media.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+REFS="${HITL_GOLDEN_REFS:-$HERE/../blender/checks/golden-refs.mjs}"
 MARK='<!-- hitl-baseline-media'
 GOLDEN=blender/checks/golden
 SWEEP=blender/checks/sweep-baseline.json
@@ -32,12 +33,34 @@ while [ $# -gt 0 ]; do
 done
 
 base="$(git merge-base "${BASE:-origin/main}" HEAD)"
-# One line per changed baseline: "<path> <blob at HEAD, or deleted>".
+# A golden reference is golden/<scene>.sha256, naming its picture; a commit may instead hold the picture
+# itself as golden/<scene>.png. Prints the picture's sha256 at <rev>, or nothing when the scene is not there.
+picture() { # <rev> <scene>
+  if git cat-file -e "$1:$GOLDEN/$2.sha256" 2>/dev/null; then git show "$1:$GOLDEN/$2.sha256"
+  elif git cat-file -e "$1:$GOLDEN/$2.png" 2>/dev/null; then git show "$1:$GOLDEN/$2.png" | sha256sum | cut -d' ' -f1
+  fi
+}
+# One line per changed baseline: "<path> <blob at HEAD, or deleted>". A scene whose picture is the same at
+# both ends has not changed, whichever way each end holds it.
 changed() {
   git diff --name-only --no-renames "$base" HEAD -- "$GOLDEN" "$SWEEP" | while read -r f; do
+    case "$f" in
+      "$GOLDEN"/*.sha256 | "$GOLDEN"/*.png)
+        s="$(basename "${f%.*}")"
+        [ "$(picture "$base" "$s")" != "$(picture HEAD "$s")" ] || continue
+        for held in "$GOLDEN/$s.sha256" "$GOLDEN/$s.png"; do
+          ! git cat-file -e "HEAD:$held" 2>/dev/null || { f="$held"; break; }
+        done ;;
+    esac
     b="$(git rev-parse -q --verify "HEAD:$f" 2>/dev/null || echo deleted)"
     echo "$f $b"
-  done
+  done | sort -u
+}
+# Writes the scene's picture at <rev> to <out>. Fails when the scene is not there or its picture cannot be had.
+picture_file() { # <rev> <scene> <out>
+  if git cat-file -e "$1:$GOLDEN/$2.sha256" 2>/dev/null; then node "$REFS" get "$(git show "$1:$GOLDEN/$2.sha256")" "$3"
+  else git show "$1:$GOLDEN/$2.png" >"$3" 2>/dev/null
+  fi
 }
 list="$(changed)"
 if [ "$mode" = list ]; then [ -n "$list" ] && echo "$list"; exit 0; fi
@@ -92,11 +115,12 @@ while read -r f b; do
       files+=("$out/sweep-$(basename "$crop")")
     done <<<"$diff"
   else
-    name="$(basename "$f" .png)"
+    name="$(basename "${f%.*}")"
     if [ "$b" = deleted ]; then notes+="- golden \`$name\` removed"$'\n'; continue; fi
-    git show "HEAD:$f" >"$out/after.png"
+    picture_file HEAD "$name" "$out/after.png" || { echo "baseline-media: cannot get the new picture of $name" >&2; exit 1; }
     label "$out/after.png" "after" "$out/after-l.png"
-    if git show "$base:$f" >"$out/before.png" 2>/dev/null; then
+    if [ -n "$(picture "$base" "$name")" ]; then
+      picture_file "$base" "$name" "$out/before.png" || { echo "baseline-media: cannot get the earlier picture of $name" >&2; exit 1; }
       label "$out/before.png" "before" "$out/before-l.png"
       magick "$out/before-l.png" "$out/after-l.png" -background white -gravity center +append "$out/golden-$name.png"
       notes+="- golden \`$name\`: before | after"$'\n'

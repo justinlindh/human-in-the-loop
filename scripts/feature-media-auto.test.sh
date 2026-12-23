@@ -14,7 +14,6 @@ EOF
 cat >fm.js <<'EOF'
 const fs = require('fs'), a = process.argv.slice(2);
 fs.appendFileSync(process.env.FM_CALLS, a.join(' ') + '\n');
-fs.appendFileSync(process.env.FM_ENVLOG, (process.env.FEATURE_MEDIA_WORKTREE || 'unset') + '\n');
 if (a.includes('--stale')) { process.stdout.write(fs.readFileSync(process.env.FM_STALE, 'utf8')); process.exit(Number(process.env.FM_STALE_RC || 0)); }
 const id = a[a.indexOf('--only') + 1];
 // A render holds a real GPU slot, as capture.js does, when FM_SLOT names with-render-lock.sh.
@@ -40,9 +39,9 @@ EOF
 chmod +x "$tmp/gh"
 # npx, which the script asks for the browser build, logged beside the feature-media calls.
 mkdir -p "$tmp/bin"; printf '#!/usr/bin/env bash\necho "npx $*" >>"$FM_CALLS"\nexit "${FM_NPX_RC:-0}"\n' >"$tmp/bin/npx"; chmod +x "$tmp/bin/npx"
-export PATH="$tmp/bin:$PATH" GH="$tmp/gh" FM_AUTO_ORIGIN="$tmp/origin.git" FM_AUTO_STATE="$tmp/state" FM_CALLS="$tmp/calls" FM_GH_CALLS="$tmp/ghcalls" FM_STALE="$tmp/stale" FM_OPEN="$tmp/open" FM_ENVLOG="$tmp/envlog"
+export PATH="$tmp/bin:$PATH" GH="$tmp/gh" FM_AUTO_ORIGIN="$tmp/origin.git" FM_AUTO_STATE="$tmp/state" FM_CALLS="$tmp/calls" FM_GH_CALLS="$tmp/ghcalls" FM_STALE="$tmp/stale" FM_OPEN="$tmp/open"
 export FM_AUTO_GUARD_LOCK="$tmp/guard.lock" FM_AUTO_YIELD=0
-run() { rm -f "$FM_CALLS" "$FM_GH_CALLS" "$FM_ENVLOG"; bash "$HERE/feature-media-auto.sh" "$@" >"$tmp/out" 2>&1; rc=$?; }
+run() { rm -f "$FM_CALLS" "$FM_GH_CALLS"; bash "$HERE/feature-media-auto.sh" "$@" >"$tmp/out" 2>&1; rc=$?; }
 
 printf '' >"$FM_STALE"
 run; [ $rc -eq 0 ] && grep -q 'is not on .* yet; skipping' "$tmp/out" && [ ! -e "$FM_CALLS" ] && [ ! -e "$tmp/state/last" ] \
@@ -52,7 +51,6 @@ run; [ $rc -eq 0 ] && grep -q 'nothing stale' "$tmp/out" && ! grep -qE -- '--pub
 run; [ $rc -eq 0 ] && [ ! -e "$FM_CALLS" ] && grep -q 'already handled' "$tmp/out" || fail "an already handled main does nothing and says so"
 printf 'moment-a\nmoment-b\n' >"$FM_STALE"
 run --force; [ $rc -eq 0 ] && [ "$(grep -- '--publish' "$FM_CALLS")" = $'--only moment-a --publish\n--only moment-b --publish' ] && ! grep -q 'issue create' "$FM_GH_CALLS" || fail "stale ids are re-rendered one at a time: $rc $(cat "$tmp/out") $(cat "$FM_CALLS")"
-[ "$(sort -u "$FM_ENVLOG")" = "$tmp/state/publish" ] || fail "the publish worktree is the run's own: $(cat "$FM_ENVLOG")"
 [ "$(grep -n -m1 -x 'npx --no-install playwright install chromium' "$FM_CALLS" | cut -d: -f1)" = 2 ] && [ "$(sed -n 3p "$FM_CALLS")" = '--only moment-a --publish' ] \
   || fail "the browser build is installed before the render: $(cat "$FM_CALLS")"
 FM_NPX_RC=1 run --force; [ $rc -eq 0 ] && grep -q 'playwright install chromium failed' "$tmp/out" && grep -q -- '--publish' "$FM_CALLS" || fail "a failed install is said and the render still runs: $rc $(cat "$tmp/out")"

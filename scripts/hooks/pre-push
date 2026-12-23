@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Before a push:
+# - refuses the media branches on the game's repository: they live in the media repository.
 # - refuses to push to a branch whose pull request is already merged or closed: those commits would
 #   never reach main. Put them on a new branch and open a new PR instead.
 # - runs scripts/check-commits.sh over the commits the push adds beyond origin/main, so a commit that
@@ -8,14 +9,22 @@
 #   suite runs at release) and refuses the push when it fails. Where package.json
 #   has no test:push it runs `npm run test:fast`. The run is cached per tree (scripts/test-cache.sh),
 #   so a tree that already passed costs well under a second. It tests the checkout as it is,
-#   uncommitted changes included. Skipped in CI, for a push that only touches the pr-media branch
-#   or deletes branches, and where package.json has neither script.
+#   uncommitted changes included. Skipped in CI, for a push that only deletes branches, and where package.json has neither script.
 # Installed by `npm run hooks` (core.hooksPath scripts/hooks: each worktree runs its own copy).
 # Skip once with `git push --no-verify`.
 set -u
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/tmpdir.sh"
 refs="$(cat)"
 status=0
+if [[ "${2:-}" =~ github\.com[:/]justinlindh/human-in-the-loop(\.git)?/?$ ]]; then
+  while read -r local_ref local_sha remote_ref remote_sha; do
+    [ "${local_sha:-}" = 0000000000000000000000000000000000000000 ] && continue   # deleting them is fine
+    case "${remote_ref:-}" in refs/heads/pr-media | refs/heads/feature-media)
+      echo "pre-push: refusing to push ${remote_ref#refs/heads/}: it lives in justinlindh/human-in-the-loop-media now (scripts/tools/media-repo.sh); merge origin/main and publish again." >&2
+      exit 1 ;;
+    esac
+  done <<<"$refs"
+fi
 if command -v gh >/dev/null 2>&1; then
   while read -r local_ref local_sha remote_ref remote_sha; do
     case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
@@ -35,12 +44,11 @@ else
 fi
 [ $status -eq 0 ] || exit $status
 
-# The test gate: only for pushes that add commits to a branch other than pr-media.
+# The test gate: only for pushes that add commits.
 code_push=0
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ -n "${remote_ref:-}" ] || continue
   [ "$local_sha" = 0000000000000000000000000000000000000000 ] && continue
-  [ "$remote_ref" = refs/heads/pr-media ] && continue
   code_push=1
   # Commit messages of what the push adds beyond origin/main (skipped without the script, the base
   # ref or the commit object).

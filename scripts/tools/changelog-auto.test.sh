@@ -81,6 +81,7 @@ case "\$url" in *.mp4) cp "$tmp/clip.mp4" "\$out" ;; *) cp "$tmp/still.png" "\$o
 EOF
 chmod +x "$tmp/bin/gh" "$tmp/bin/claude" "$tmp/bin/curl"
 export PATH="$tmp/bin:$PATH" GH="$tmp/bin/gh" CL_CLAUDE="$tmp/bin/claude" CL_GAME_ORIGIN="$tmp/game.git" CL_SITE_ORIGIN="$tmp/site.git" CL_SITE_REPO=x/site CL_STATE="$tmp/state"
+export HITL_MEDIA_REMOTE="$tmp/game.git" HITL_MEDIA_DIR="$tmp/media.git"
 export CL_GH_CALLS="$tmp/ghcalls" CL_CLAUDE_CALLS="$tmp/claudecalls" CL_PR_OPEN="$tmp/pr-open" CL_ISSUE_OPEN="$tmp/issue-open" CL_MERGED="$tmp/merged.json" CL_DAY="$DAY"
 cat >"$CL_MERGED" <<EOF
 [{"number":9,"title":"feat(ui): a thing","body":"## What\nA thing a player sees.","mergedAt":"${DAY}T20:00:00Z","mergeCommit":{"oid":"0000000000000000000000000000000000000000"},"url":"u","author":{"login":"a"},"labels":[]}]

@@ -1,12 +1,14 @@
 /* ---------- office shop ---------- */
-.hitl .stagecard { display: flex; align-items: center; gap: 1em; flex-wrap: wrap; margin-bottom: 0.9em; }
-/* A move that is not open yet reads as closed: flat grey, not the bright green of one you can take. */
-.hitl .stagecard .why { max-width: 26em; text-align: right; color: var(--ink); white-space: pre-line; }
+.hitl .stagecard { display: flex; align-items: flex-start; gap: 1em; flex-wrap: wrap; margin-bottom: 0.9em; }
+.hitl .stagecard .movecard { display: flex; flex-direction: column; gap: 0.45em; flex: 1 1 34em; min-width: 0; }
+.hitl .stagecard:has(.movecard) > .spacer { display: none; }
+.hitl .movefoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.4em 1em; }
+.hitl .movefoot .movegets { flex: 1 1 14em; }
 .hitl .shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(18em, 1fr)); gap: 0.7em; }
 .hitl .item { display: flex; flex-direction: column; gap: 0.45em; }
 .hitl .item.owned { background: #eefaf3; }
 .hitl .item.locked { opacity: 0.65; }
-.hitl .item .iico { flex: none; width: 2.6em; height: 2.6em; display: grid; place-items: center; background: var(--cream-2); border: 0.13em solid var(--ink); border-radius: 0.7em; }
+.hitl .item .iico { flex: none; display: grid; place-items: center; }
 .hitl .item .iname { font-size: 1.05em; }
 .hitl .copy { display: flex; flex-direction: column; gap: 0.25em; border-top: 0.12em dashed var(--line); padding-top: 0.4em; }
 .hitl .lvpips { display: inline-flex; gap: 0.2em; }

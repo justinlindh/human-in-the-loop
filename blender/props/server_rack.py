@@ -2,8 +2,9 @@
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
-import kit
+import soft
 
 reset()
-join(kit.rack('r_'), 'server_rack')
+join(soft.rack('r_'), 'server_rack')
+require_parts([f'rack_led_{i:02d}' for i in range(12)])
 export()

@@ -63,7 +63,7 @@ export function createBuildMode({ layer, ctx, controls }) {
     hover = null;
     lastSig = '';
     const it = CATALOG[itemId];
-    icoEl.replaceChildren(icon(`item.${itemId}`, { size: 30 }));
+    icoEl.replaceChildren(icon(`item.${itemId}`, { size: 48 }));
     setText(nameEl, label ?? (moveId ? `Moving: ${it.name}` : it.name));
     priceEl.style.display = moveId ? 'none' : '';
     setText(priceEl, fmtMoney(it.costs?.[0] ?? 0));
@@ -302,7 +302,7 @@ export function createBuildMode({ layer, ctx, controls }) {
     const r = rectOf(p);
     const playHint = R()?.playHint?.({ placedId: id }) ?? null;
     const body = h('div.col.itemcard', null,
-      h('div.row', null, h('span.iico', null, icon(`item.${p.itemId}`, { size: 30 })),
+      h('div.row', null, h('span.iico', null, icon(`item.${p.itemId}`, { size: 64 })),
         h('div.small.muted', { text: it.desc ?? '' })),
       it.costs?.length > 1 ? h('div.row', null, h('span.lvpips', { title: `Level ${lvl} of ${it.costs.length}` }, ...it.costs.map((_, i) => h(`i${i < lvl ? '.on' : ''}`))), h('b.small', { text: `Level ${lvl}` })) : null,
       it.effects?.[lvl - 1] && Object.keys(it.effects[lvl - 1]).length ? h('div.small', { text: `Now: ${effectWords(it.effects[lvl - 1])}` }) : null,

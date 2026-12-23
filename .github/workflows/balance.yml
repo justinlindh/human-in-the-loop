@@ -47,6 +47,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
+      # Leaves runners free for ci and release.yml while a balance run plays.
+      max-parallel: 14
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:

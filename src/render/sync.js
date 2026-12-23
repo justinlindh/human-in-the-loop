@@ -24,6 +24,7 @@ import { createAiInterview, AI_INTERVIEW } from './ai-interview.js';
 import { createOfficeGrowth, promotionWeek } from './growth-office.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { holdSeconds } from './reading.js';
+import { quietCaption } from './quiet-captions.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
 import { lookYaw } from './turn.js';
 import { pathLength } from './layout.js';
@@ -49,6 +50,10 @@ const WALK_CLEAR = { clear: 0.35, soft: true };
 const BESIDE_DRIFT = 0.3;      // per metre moved, how much nearness to the item a moved use spot gives up
 const CELEBRATE_ROOM = 0.25;   // clear floor around someone who stops to celebrate
 const CELEBRATE_APART = 0.5;   // and nobody else nearer than this
+// Standing places at a whiteboard: rows of three, metres between neighbours and between rows, how near
+// anyone else may be, how far a place may move for room (walk grid cells), and how far off the board is.
+const BOARD = { rows: 3, across: 0.6, back: 0.6, apart: 0.58, reach: 4, off: 0.9 };
+const QUIET_NOTE_PAD_S = 4, QUIET_NOTE_Y = 2.05;   // a quiet event's note over its prop: seconds past its reading time, and height
 const GLIDE_M = CHAIR_BACK_MAX_M + 0.1; // further than this from their spot (beyond a seat's last step), people walk to it
 const REWALK_S = 3;            // seconds between tries for someone left short of a spot they can't reach
 const DOOR_SPREAD = 0.45;      // how far apart people leaving by the door head for
@@ -326,17 +331,15 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const seat = !alert && noc.seats[k];
       if (seat) {
         const anim = quiet && k === 0 ? 'desknap' : noc.level === 1 ? 'sit' : 'typing';
-        return { x: seat.x, z: seat.z, yaw: seat.yaw, anim, seated: true, dozing: anim === 'desknap', uses: noc.id, key: `noc-seat-${k}-${noc.id}-${anim}` };
+        return { x: seat.x, z: seat.z, yaw: seat.yaw, anim, seated: true, nap: seat.nap, dozing: anim === 'desknap', uses: noc.id, key: `noc-seat-${k}-${noc.id}-${anim}` };
       }
       const st = noc.stands[(alert ? k : k - noc.seats.length) % noc.stands.length];
       return { x: st.x, z: st.z, yaw: st.yaw, anim: 'idle', key: `noc-stand-${k}-${noc.id}-${alert ? 'a' : ''}` };
     }
     if (type === 'hardProblem') {
-      const w = Z.whiteboard ?? { ...openSpot(), yaw: Math.PI };
-      const k = roleIndex.hard;
-      const rx = Math.cos(w.yaw), rz = -Math.sin(w.yaw);
-      const off = (k % 3 - 1) * 0.6, back = Math.floor(k / 3) * 0.5;
-      return { x: w.x + rx * off - Math.sin(w.yaw) * back, z: w.z + rz * off - Math.cos(w.yaw) * back, yaw: w.yaw, anim: 'idle', key: `hp-${k}-${w.x.toFixed(1)},${w.z.toFixed(1)}`, thinking: true };
+      // With every place taken, they think at their desk until one comes free.
+      const at = boardPlace(s.id, Z.whiteboard ?? { ...openSpot(), yaw: Math.PI });
+      if (at) return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `hp-${at.x.toFixed(2)},${at.z.toFixed(2)}`, thinking: true };
     }
     if (type === 'mentor' && s.assignment.targetId) {
       const mentee = recs.get(s.assignment.targetId);
@@ -346,10 +349,75 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `mentor-${mentee.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true };
       }
     }
-    if (desk) return { ...seated(desk), key: `desk-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}-${s.mood}-${isTired(s) ? 't' : ''}` };
-    const W = Z.wander?.length ? Z.wander : [Z.door];
+    if (desk) return { ...seated(desk), key: `desk-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}-${s.mood}-${isTired(s) ? 't' : ''}`, thinking: type === 'hardProblem' };
+    const W =Z.wander?.length ? Z.wander : [Z.door];
     const w = W[r.id.length % W.length];
     return { x: w.x + fixed('nodesk-x', s.id) - 0.5, z: w.z + fixed('nodesk-z', s.id) - 0.5, yaw: fixed('nodesk-yaw', s.id) * 6.28, anim: 'idle', key: 'nodesk' };
+  }
+
+  // The places round a whiteboard (`w`, where a group gathers at it), for people on hard problems: rows
+  // of three facing it, each moved to the nearest floor on the board's side of the furniture that is
+  // clear of it, of every desk's seat and of the places before it. A row with no room for one goes without.
+  let board = null;
+  function boardPlaces(w) {
+    const v = office.navVersion;
+    if (board && board.v === v && board.x === w.x && board.z === w.z && board.yaw === w.yaw) return board.places;
+    const nav = office.nav(), places = [], fx = Math.sin(w.yaw), fz = Math.cos(w.yaw), seats = office.current.desks.map((d) => d.seat);
+    const steps = [];
+    for (let i = -BOARD.reach; i <= BOARD.reach; i++) for (let k = -BOARD.reach; k <= BOARD.reach; k++) steps.push([i * nav.cell, k * nav.cell]);
+    const apart = (list, q) => list.every((p) => Math.hypot(p.x - q.x, p.z - q.z) >= BOARD.apart);
+    // On the board's side of any desk: the straight way to the middle of the group (or to the first
+    // place, when that is taken up) crosses no furniture.
+    const middle = () => (nav.isBlocked(w.x, w.z) ? places[0] : w);
+    const reaches = (q, to) => !to || [0.2, 0.4, 0.6, 0.8].every((t) => !nav.isBlocked(q.x + (to.x - q.x) * t, q.z + (to.z - q.z) * t));
+    const checks = {
+      clear: (q) => !nav.isBlocked(q.x, q.z, BODY_R),
+      roomy: (q) => nav.room(q.x, q.z) >= HEAD_LEAN_M,
+      facing: (q) => (q.x - w.x) * fx + (q.z - w.z) * fz <= nav.cell,
+      seats: (q) => apart(seats, q),
+      apart: (q) => apart(places, q),
+      sameSide: (q) => reaches(q, middle()),
+    };
+    const needs = Object.keys(checks);
+    // The office changed round the same board: whoever has a place keeps it while it still passes.
+    const same = board && board.x === w.x && board.z === w.z && board.yaw === w.yaw;
+    for (const [id, p] of [...boardHolders].sort((a, b) => a[1].k - b[1].k)) {
+      if (same && needs.every((n) => checks[n](p))) places.push(p);
+      else boardHolders.delete(id);
+    }
+    const kept = new Set(places.map((p) => p.k));
+    for (let k = 0; k < BOARD.rows * 3; k++) {
+      if (kept.has(k)) continue;
+      const off = (k % 3 - 1) * BOARD.across, back = Math.floor(k / 3) * BOARD.back;
+      const want = { x: w.x + fz * off - fx * back, z: w.z - fx * off - fz * back };
+      const at = pickSpot(want, {
+        candidates: steps.map(([x, z]) => ({ x: want.x + x, z: want.z + z })),
+        needs, checks,
+        score: (q) => Math.hypot(q.x - want.x, q.z - want.z),
+        debug: debugSpots, moment: 'whiteboard', search: `place ${k}`,
+      });
+      if (!at) continue;
+      // Off to one side of the rows, they turn to the board.
+      const aside = (at.x - w.x) * fz - (at.z - w.z) * fx;
+      at.yaw = Math.abs(aside) <= BOARD.across + nav.cell ? w.yaw : Math.atan2(w.x + fx * BOARD.off - at.x, w.z + fz * BOARD.off - at.z);
+      at.k = k;
+      places.push(at);
+    }
+    places.sort((a, b) => a.k - b.k);
+    board = { v, x: w.x, z: w.z, yaw: w.yaw, places };
+    return places;
+  }
+  // Whose place is whose: kept for as long as they are on a hard problem, so someone coming or going
+  // never sends the others across each other to new ones. Null when every place is taken.
+  const boardHolders = new Map();
+  function boardPlace(id, w) {
+    const places = boardPlaces(w);
+    if (!boardHolders.has(id)) {
+      const held = new Set(boardHolders.values()), free = places.find((p) => !held.has(p));
+      if (!free) return null;
+      boardHolders.set(id, free);
+    }
+    return boardHolders.get(id);
   }
 
   // Where a mentor stands at the mentee's desk: just behind and beside the seat where the body is clear
@@ -656,7 +724,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const r of [...recs.values(), ...leavers]) disposeRec(r);
     recs.clear();
     leavers.length = 0;
-    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ]) kept.clear();
+    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders]) kept.clear();
     growthCast = []; partyCast = []; partyBanner = false; lastParty = -1e9; companyUntil = 0;
     outageSeen = false; hub = null; misreadUntil = -Infinity;
     if (growthGlow) growthGlow.visible = false;
@@ -719,16 +787,18 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (stageChanged) { for (const r of recs.values()) r.seat = null; dropScenes(); }
     assignSeats(list, state);
 
-    const roleIndex = { oversight: 0, hard: 0, security: 0 };
+    const roleIndex = { oversight: 0, security: 0 };
     const look = nocLook(state);
     const occupied = new Map();
+    const thinkers = new Set(list.filter((s) => s.assignment?.type === 'hardProblem' && s.mood !== 'away' && !s.remote).map((s) => s.id));
+    for (const id of boardHolders.keys()) if (!thinkers.has(id)) boardHolders.delete(id);
     for (const s of list) {
       const r = recs.get(s.id);
-      const idx = { oversight: roleIndex.oversight, hard: roleIndex.hard, security: roleIndex.security, noc: look };
+      const idx = { oversight: roleIndex.oversight, security: roleIndex.security, noc: look };
       if (s.assignment?.type === 'security' && s.mood !== 'away' && !s.remote) roleIndex.security++;
       if (s.assignment?.type === 'oversight') roleIndex.oversight++;
-      if (s.assignment?.type === 'hardProblem') roleIndex.hard++;
       const g = goalFor(s, r, idx);
+      r.char.setNap(g.nap ?? 1, g.nap !== undefined);
       // Off on time away: relieved as they get up to go.
       if (s.mood === 'away' && r.simMood && r.simMood !== 'away' && !stageChanged) react(r, 'away');
       r.simMood = s.mood;
@@ -842,7 +912,12 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         case 'aiInterview': if (e.staged && e.staffId) interview.want(e.staffId); break;
         case 'decisionResolved': releaseFaces(['decision', 'emergency']); momentSpeech.clear(e.eventId); moments.decided(e); getProps()?.decided?.(e); break;
         // Resolved with no card: its stage goes up for a beat and its moment plays as if answered.
-        case 'quietEvent': getProps()?.quiet?.(e); moments.decided({ ...e, quiet: true }); break;
+        case 'quietEvent': {
+          getProps()?.quiet?.(e); moments.decided({ ...e, quiet: true });
+          const line = quietCaption(e), at = line && getProps()?.current().find((p) => p.prop === e.stage?.prop)?.obj;
+          if (at) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_Y);
+          break;
+        }
         case 'chatPromptResolved': {
           // A prompt that delivered an event resolves it as its card would have.
           const c = state?.chatPrompts?.find((x) => x.id === e.promptId);
@@ -1526,9 +1601,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const camYaw = rig?.yaw ?? Math.PI / 4, nav = office.nav();
     const crowd = [...recs.values()].filter((r) => !r.hidden && r.mode === 'placed' && !taken(r) && roomToCelebrate(r));
     // Floor already spoken for, as { a, b } steps taken together: whoever isn't getting up from a desk
-    // stays put, and each step out is added as it is chosen. Chairs back to back step out across each
-    // other, so both ends and the way between have to be clear.
-    const held = [...recs.values()].filter((r) => !r.hidden && !(r.char.seated && r.goal?.seated)).map((r) => ({ a: { ...r.pos }, b: { ...(r.path[r.path.length - 1] ?? r.pos) } }));
+    // stays put, a passer-by who stops to cheer included; only someone walking on past the party is
+    // still on their way. Each step out is added as it is chosen. Chairs back to back step out across
+    // each other, so both ends and the way between have to be clear.
+    const stopping = new Set(crowd);
+    const held = [...recs.values()].filter((r) => !r.hidden && !(r.char.seated && r.goal?.seated)).map((r) => ({ a: { ...r.pos }, b: { ...((stopping.has(r) ? null : r.path[r.path.length - 1]) ?? r.pos) } }));
     const stepClear = (a, b) => held.every((h) => [0, 0.25, 0.5, 0.75, 1].every((k) => Math.hypot(
       a.x + (b.x - a.x) * k - h.a.x - (h.b.x - h.a.x) * k, a.z + (b.z - a.z) * k - h.a.z - (h.b.z - h.a.z) * k) >= CELEBRATE_APART));
     for (const r of crowd) {
@@ -1553,7 +1630,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
           continue;
         }
       }
-      r.temp = { anim: 'celebrate', t, keepPos: true, delay: (k % 7) * 0.08, moment: 'company_party', stage };
+      // A passer-by stops right there, where there is room, then makes for wherever they belong by then:
+      // the place they were walking to may be someone else's.
+      r.temp = { anim: 'celebrate', t, keepPos: true, back: r.path.length > 0, delay: (k % 7) * 0.08, moment: 'company_party', stage };
+      r.path = [];
       cast.push(r);
     }
     partyCast = cast;

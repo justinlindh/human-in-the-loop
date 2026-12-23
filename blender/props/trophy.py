@@ -1,10 +1,10 @@
-'''Award trophy: walnut plinth with a gold cup and handles.'''
+'''Award trophy: a stepped wooden plinth with a two-handled gold cup.'''
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
-import kit
+import soft
 
 reset()
-join(kit.trophy('t_', 0, 0, 0, s=1.15), 'trophy')
+join(soft.trophy('t_', 0, 0, 0, s=1.1, fine=True), 'trophy')
 scale_all(1.25)
 export()

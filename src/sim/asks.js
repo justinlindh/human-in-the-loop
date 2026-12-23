@@ -1,14 +1,11 @@
 import { B } from './balance.js';
-import { registerAction } from './registry.js';
-import { emitChat } from './chat.js';
-import { pick } from './rng.js';
+import { registerAction, registerSystem } from './registry.js';
 import { EVENTS } from '../data/events.js';
 import { EVENT_MAIL } from '../data/mail.js';
-import { ASK_EXPIRED_LINES } from '../data/asks.js';
 import { ASK_DEFAULTS } from '../data/ask-defaults.js';
-import { raiseDecision, decisionVars, fillText, choiceBlocker, helpers } from './events.js';
-import { openEventPrompt, openQueuedStaffPrompt, expireQueuedStaffPrompt } from './prompts.js';
-import { openEventMail, sendTemplate, expireTemplate } from './mail.js';
+import { raiseDecision, choiceBlocker, helpers } from './events.js';
+import { openEventPrompt, openQueuedStaffPrompt } from './prompts.js';
+import { openEventMail, sendTemplate } from './mail.js';
 import { applyEffects } from './effects.js';
 
 // The ask queue (#1639): with B.pacing.askQueue on, decisions, Yak prompts and letters wait here as candidates
@@ -23,13 +20,21 @@ export const isEmergency = (ev) => (EMERGENCY_KINDS.has(ev.kind) && ev.emergency
 const decisionPriority = (ev) => (isEmergency(ev) ? 'emergency' : 'normal');
 const RANK = { emergency: 0, normal: 1, low: 2 };
 
-// An identity choice the player must make (`noExpire: true` in its data): it waits its turn but never
-// expires, goes stale or counts toward the cap.
-export const needsAnswer = (ask) => !!EVENTS[ask.ref?.eventId]?.noExpire;
+// A choice only the player can make (`noExpire` or `waits` in its data): it goes ahead of everyday questions and
+// never expires, goes stale or counts toward the cap.
+export const mustAsk = (ev) => !!(ev?.noExpire || ev?.waits);
+export const needsAnswer = (ask) => mustAsk(EVENTS[ask.ref?.eventId]);
+// Whether the attention clock may open it early above 1x.
+export const opensEarly = (ask) => !!EVENTS[ask.ref?.eventId]?.noExpire;
 // Asks the cap counts and expiry may take: neither emergencies nor ones that need an answer.
 export const expirable = (ask) => ask.priority !== 'emergency' && !needsAnswer(ask);
 
-// The choice an unanswered decision falls back to: its own defaultChoice, the one picked for it in
+// Whether a decision is still to be answered: open, in the ask queue, or scheduled.
+export const cardWaiting = (state, eventId) => state.pendingDecision?.eventId === eventId
+  || (state.asks ?? []).some((a) => a.ref?.eventId === eventId)
+  || state.scheduled.some((x) => x.kind === 'event' && x.payload?.eventId === eventId);
+
+// The choice a decision takes when it plays out quietly: its own defaultChoice, the one picked for it in
 // ASK_DEFAULTS, or the choice that does nothing. Null when it has none of these.
 export function defaultChoiceOf(ev) {
   if (Number.isInteger(ev.defaultChoice)) return ev.defaultChoice;
@@ -50,7 +55,7 @@ function enqueue(ctx, { kind, priority, ref, defaultChoice, attackId = null, rus
   if (expirable(ask)) ask.expiresWeek = state.week + B.attention.staleWeeks;
   state.asks.push(ask);
   ctx.emit({ type: 'askQueued', askId: ask.id, kind, priority });
-  // With expiry on, a full queue lets its least pressing, oldest ask go to its default at once.
+  // With expiry on, a full queue lets its least pressing, oldest ask go.
   const waiting = state.asks.filter(expirable);
   if (B.pacing.askExpiry && waiting.length > B.attention.queueCap) {
     const out = waiting.sort((a, b) => RANK[b.priority] - RANK[a.priority] || a.week - b.week || seqOf(a) - seqOf(b))[0];
@@ -72,7 +77,7 @@ export function queuePrompt(ctx, ev, subjectId) {
   return enqueue(ctx, { kind: 'prompt', priority: 'low', ref: { eventId: ev.id, subjectId }, defaultChoice: ev.yak?.ignore ?? null });
 }
 
-// A staff Yak prompt: its template and who posts it; unanswered, it takes the template's ignored outcome.
+// A staff Yak prompt: its template and who posts it.
 export function queueStaffPrompt(ctx, promptTemplate, { posterId, productId, projectId }) {
   return enqueue(ctx, { kind: 'prompt', priority: 'low', ref: { promptTemplate, posterId, productId, projectId }, defaultChoice: null });
 }
@@ -85,19 +90,22 @@ export function queueTemplateLetter(ctx, templateId, mc, emergency = false) {
   return enqueue(ctx, { kind: 'letter', priority: emergency ? 'emergency' : 'low', ref: { template: templateId, mc }, defaultChoice: null });
 }
 
-// A candidate past its expiresWeek no longer fits: it goes without a default or a word.
-export function dropStale(state) {
-  if (state.asks?.some((a) => a.expiresWeek !== null && state.week >= a.expiresWeek)) {
-    state.asks = state.asks.filter((a) => a.expiresWeek === null || state.week < a.expiresWeek);
-  }
+// A candidate past its expiresWeek no longer fits: it goes unseen, without an askExpired.
+export function dropStale(ctx) {
+  const { state } = ctx;
+  for (const a of (state.asks ?? []).filter((x) => x.expiresWeek !== null && state.week >= x.expiresWeek)) letGo(ctx, a);
 }
 
-// A card from the attack last shown goes first, then a rush card, then emergencies, normal and low; oldest first within each.
+registerSystem('asks', dropStale, 9);
+
+// A card from the attack last shown goes first, then a rush card, then emergencies, the ones that need an answer,
+// normal and low; oldest first within each.
 export function headAsk(state) {
   const asks = state.asks ?? [];
   const last = state.flags.lastAskAttackId ?? null;
   const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : 2);
-  return asks.length ? [...asks].sort((a, b) => follow(a) - follow(b) || RANK[a.priority] - RANK[b.priority] || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
+  const rank = (a) => (a.priority !== 'emergency' && needsAnswer(a) ? 0.5 : RANK[a.priority]);
+  return asks.length ? [...asks].sort((a, b) => follow(a) - follow(b) || rank(a) - rank(b) || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
 }
 
 const removeAsk = (state, id) => { state.asks = state.asks.filter((a) => a.id !== id); };
@@ -119,7 +127,7 @@ function open(ctx, ask) {
 
 registerAction('presentAsk', (ctx, { askId } = {}) => {
   const { state } = ctx;
-  dropStale(state);
+  dropStale(ctx);
   if (!(state.asks ?? []).length) return { ok: false, reason: 'No asks waiting' };
   const ask = askId ? state.asks.find((a) => a.id === askId) : headAsk(state);
   if (!ask) return { ok: false, reason: 'No such ask' };
@@ -133,8 +141,9 @@ registerAction('presentAsk', (ctx, { askId } = {}) => {
   if (opened) {
     // New mail goes to the front of the inbox; new prompts go to the end of the list.
     const mailId = ask.kind === 'letter' && (state.flags.mailSeq ?? 0) > mailSeq ? state.mail[0]?.id ?? null : null;
-    const promptId = ask.kind === 'prompt' && (state.flags.promptSeq ?? 0) > promptSeq ? state.chatPrompts.at(-1)?.id ?? null : null;
-    ctx.emit({ type: 'askPresented', askId: ask.id, kind: ask.kind, priority: ask.priority, mailId, promptId, attackId: ask.attackId ?? null, rush: !!ask.rush });
+    // A small decision was queued as one and opened as a prompt, so it is reported as what is on screen.
+    const promptId = ask.kind !== 'letter' && (state.flags.promptSeq ?? 0) > promptSeq ? state.chatPrompts.at(-1)?.id ?? null : null;
+    ctx.emit({ type: 'askPresented', askId: ask.id, kind: promptId ? 'prompt' : ask.kind, priority: ask.priority, mailId, promptId, attackId: ask.attackId ?? null, rush: !!ask.rush });
     state.flags.lastAskAttackId = ask.attackId ?? null;
     // Any ask on screen ends a drought.
     state.droughtPending = false;
@@ -142,32 +151,18 @@ registerAction('presentAsk', (ctx, { askId } = {}) => {
   return { ok: true, opened };
 });
 
-// What an unanswered ask does: its default choice, or a letter's ignore outcome. Returns the title and
-// the label of what the team picked, for the Yak line.
-function settle(ctx, ask) {
+// An ask that leaves the queue without opening was never on screen, so it changes nothing and nobody is told.
+// The exception is `happensUnseen` in its event's data: something the world does whether or not it is answered.
+function letGo(ctx, ask) {
   const { state } = ctx;
-  const { ref } = ask;
-  if (ref.template) { expireTemplate(ctx, ref.template, ref.mc); return { title: 'An email', picked: 'left it unanswered' }; }
-  if (ref.promptTemplate) {
-    expireQueuedStaffPrompt(ctx, ref);
-    const poster = state.staff.find((p) => p.id === ref.posterId);
-    return { title: poster ? `${poster.name}'s message` : 'A message', picked: 'left it unanswered' };
-  }
-  const ev = EVENTS[ref.eventId];
-  if (!ev) return { title: 'Something', picked: 'let it go' };
-  const title = fillText(state, ctx.rng, ev.title, ref.subjectId);
-  const c = Number.isInteger(ask.defaultChoice) ? ev.choices[ask.defaultChoice] : null;
-  if (!c || choiceBlocker(state, c, ref.subjectId)) return { title, picked: 'let it go' };
-  const vars = ref.vars ?? decisionVars(state, ctx.rng, ref.subjectId);
-  applyEffects(ctx, c.effects, ref.subjectId, ev.id, vars);
-  return { title, picked: `"${fillText(state, ctx.rng, c.label, ref.subjectId, vars)}"` };
+  removeAsk(state, ask.id);
+  const ev = EVENTS[ask.ref.eventId];
+  const c = ev?.happensUnseen ? ev.choices[ask.defaultChoice] : null;
+  if (c && !choiceBlocker(state, c, ask.ref.subjectId)) applyEffects(ctx, c.effects, ask.ref.subjectId, ev.id, ask.ref.vars ?? null);
 }
 
 function expire(ctx, ask) {
-  const { state } = ctx;
-  removeAsk(state, ask.id);
-  const { title, picked } = settle(ctx, ask);
-  emitChat(ctx, { channel: 'general', from: '@officebot', text: pick(ctx.rng, ASK_EXPIRED_LINES).replaceAll('{title}', title).replaceAll('{picked}', picked) });
+  letGo(ctx, ask);
   ctx.emit({ type: 'askExpired', askId: ask.id, kind: ask.kind });
 }
 

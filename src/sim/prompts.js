@@ -12,14 +12,14 @@ import { mentorOf } from './staff.js';
 import { EVENTS } from '../data/events.js';
 import { ITEMS } from '../data/items.js';
 import { decisionVars, fillText } from './events.js';
-import { askQueueOn, queueStaffPrompt } from './asks.js';
+import { askQueueOn, defaultChoiceOf, queueStaffPrompt } from './asks.js';
 import { expireLetter } from './mail.js';
 import { grantBlocker, leaveProp, stageTile } from './props.js';
 import { placeNow, findSpot, layoutOf } from './office.js';
 
 // Yak reply prompts: a staff post with two or three founder replies, open for a few weeks. Answering applies
-// the option's effects and posts the founder's reply and the poster's answer in the thread; letting it expire
-// applies the template's `ignored` consequence. What set a prompt off lives in flags.promptCtx by prompt id,
+// the option's effects and posts the founder's reply and the poster's answer in the thread; seeing it and letting
+// it expire applies the template's `ignored` consequence. What set a prompt off lives in flags.promptCtx by prompt id,
 // so the thread can name the same product or project when it resolves.
 
 // Prompts draw from their own stream, seeded from the game seed, the week and the prompt sequence, so with
@@ -180,19 +180,20 @@ export const promptChance = () => (B.pacing.askRates ? B.askRates.chatPromptChan
 // Whether a new prompt can open now: fewer than chatPromptsOpen are open.
 export const promptSlotFree = (state) => (state.chatPrompts ?? []).filter((p) => !p.resolved).length < B.chatPromptsOpen;
 
-// Opens a prompt for an event the weekly event roll picked, drawing its words from the prompts' stream.
-export function openEventPrompt(outer, ev, subjectId) {
+// Opens a prompt for an event the weekly event roll picked, drawing its words from the prompts' stream. A small
+// decision opens here too, with size 'small' and the vars its card would have had.
+export function openEventPrompt(outer, ev, subjectId, { size = null, vars: own = null } = {}) {
   const ctx = side(outer, 2);
   const { state } = ctx;
   state.chatPrompts ??= [];
-  const vars = decisionVars(state, ctx.rng, subjectId);
+  const vars = own ?? decisionVars(state, ctx.rng, subjectId);
   const fill2 = (t) => fillText(state, ctx.rng, t, subjectId, vars);
   const msg = emitChat(ctx, { channel: 'general', from: '@officebot', text: `${fill2(ev.title)}: ${fill2(ev.text)}`, important: true });
   state.flags.promptSeq = (state.flags.promptSeq ?? 0) + 1;
   const id = `cp${state.flags.promptSeq}`;
   (state.flags.promptCtx ??= {})[id] = { kind: ev.id, event: true, subjectId, vars };
   state.chatPrompts.push({
-    id, kind: ev.id, chatId: msg.id, channel: 'general', fromId: null, week: state.week,
+    id, kind: ev.id, size, chatId: msg.id, channel: 'general', fromId: null, week: state.week,
     expiresWeek: state.week + B.chatPromptExpiryWeeks, shownWeek: null,
     options: ev.choices.map((c) => { const why = eventChoiceBlocker(state, c, subjectId); return { label: fill2(c.label), hint: fill2(c.hint), available: !why, reason: why }; }),
     resolved: null,
@@ -214,7 +215,7 @@ function resolveEvent(ctx, prompt, choice) {
   const ev = EVENTS[prompt.kind];
   const pc = state.flags.promptCtx?.[prompt.id] ?? { subjectId: null, vars: null };
   const fill2 = (t) => fillText(state, ctx.rng, t, pc.subjectId, pc.vars);
-  const index = choice ?? ev.yak.ignore;
+  const index = choice ?? (ev.yak ? ev.yak.ignore : defaultChoiceOf(ev));
   let replyId = null;
   if (index !== null && index !== undefined) {
     const c = ev.choices[index];
@@ -283,12 +284,6 @@ export function openQueuedStaffPrompt(ctx, ref) {
   return openStaffPrompt(ctx, t, { poster, productId: ref.productId, projectId: ref.projectId }, true);
 }
 
-// An unanswered queued staff prompt: the template's ignored outcome, on its poster.
-export function expireQueuedStaffPrompt(ctx, ref) {
-  const t = TEMPLATES[ref.promptTemplate];
-  if (t) applyEffects(ctx, t.ignored.effects, ref.posterId, `prompt:${t.id}`);
-}
-
 // fromQueue: its cooldown and history were set when it was queued.
 function openStaffPrompt(ctx, t, hit, fromQueue = false) {
   const { state } = ctx;
@@ -303,7 +298,7 @@ function openStaffPrompt(ctx, t, hit, fromQueue = false) {
   const id = `cp${state.flags.promptSeq}`;
   (state.flags.promptCtx ??= {})[id] = pc;
   state.chatPrompts.push({
-    id, kind: t.id, chatId: msg.id, channel: t.channel, fromId: hit.poster.id, week: state.week,
+    id, kind: t.id, size: null, chatId: msg.id, channel: t.channel, fromId: hit.poster.id, week: state.week,
     expiresWeek: state.week + B.chatPromptExpiryWeeks, shownWeek: null,
     options: t.options.map((o) => { const why = optionBlocker(state, o, pc.posterId); return { label: o.label, hint: fill(state, o.hint, pc) ?? o.hint, available: !why, reason: why, ...(o.opens ? { opens: o.opens } : {}) }; }),
     resolved: null,
@@ -327,8 +322,15 @@ function threadLine(ctx, prompt, person, lines, pc) {
   return emitChat(ctx, { channel: prompt.channel, person, text: pick(ctx.rng, texts), replyTo: prompt.chatId }).id;
 }
 
+// A prompt the player never saw closes with no effect and no line.
 function resolve(ctx, prompt, choice) {
-  if (!TEMPLATES[prompt.kind] && EVENTS[prompt.kind]?.yak) { resolveEvent(ctx, prompt, choice); return; }
+  if (choice === null && unseen(prompt)) {
+    prompt.resolved = { choice, week: ctx.state.week, replyId: null };
+    delete ctx.state.flags.promptCtx?.[prompt.id];
+    ctx.emit({ type: 'chatPromptResolved', promptId: prompt.id, choice });
+    return;
+  }
+  if (!TEMPLATES[prompt.kind] && EVENTS[prompt.kind]) { resolveEvent(ctx, prompt, choice); return; }
   const { state } = ctx;
   const t = TEMPLATES[prompt.kind];
   const pc = state.flags.promptCtx?.[prompt.id] ?? { kind: prompt.kind, posterId: prompt.fromId };
@@ -377,9 +379,11 @@ export function promptsSystem(outer) {
 
 registerSystem('prompts', promptsSystem, 89);
 
-// Under B.pacing.shownExpiry a prompt or letter expires by weeks only until it is shown; after that the
-// presentation clock closes it with expireOpen.
-export const expiresByWeek = (x) => !B.pacing.shownExpiry || x.shownWeek === null || x.shownWeek === undefined;
+// Under B.pacing.shownExpiry the presentation layer reports when the player sees a prompt or letter, so one
+// without a shownWeek was never seen. It expires by weeks only until then; after that the presentation clock
+// closes it with expireOpen.
+export const unseen = (x) => !!B.pacing.shownExpiry && (x.shownWeek ?? null) === null;
+export const expiresByWeek = (x) => !B.pacing.shownExpiry || unseen(x);
 
 registerAction('promptShown', (outer, { promptId }) => {
   const prompt = (outer.state.chatPrompts ?? []).find((p) => p.id === promptId);
