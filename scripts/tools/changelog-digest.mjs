@@ -8,11 +8,12 @@
 //
 // Exit 0; 2 on bad input.
 import { readFileSync } from 'node:fs';
+import { MEDIA_SLUG } from './media-repo.mjs';
 
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n).trim()} ...` : s);
 const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
 
-const RAW = 'https://raw.githubusercontent.com/justinlindh/human-in-the-loop/feature-media';
+const RAW = `https://raw.githubusercontent.com/${MEDIA_SLUG}/feature-media`;
 
 // The feature-media branch's files (`names`) that are a still of one of these feature ids:
 // `<kind>-<id>.webp` or `.png`, any kind.
