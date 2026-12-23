@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP, speedOnStart, createFrameGuard, startFrames } from './pacing.js';
+import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP, speedOnStart, createFrameGuard, createWeekGuard, startFrames } from './pacing.js';
 import { B } from './sim/balance.js';
 import { createGame, dispatch, clockHeld } from './sim/index.js';
 import { needsAnswer, opensEarly, queueDecision } from './sim/asks.js';
@@ -1306,5 +1306,22 @@ describe('the frame loop when a part throws', () => {
     broken = false;
     p.run(1);
     expect(p.guard.failedInARow('drawing')).toBe(0);
+  });
+});
+
+describe('a week that throws halfway', () => {
+  it('runs no further week until reset, and reports the error', () => {
+    const state = createGame({ seed: 1 });
+    const reported = [];
+    const weeks = createWeekGuard({ report: (e) => reported.push(e.message) });
+    const halfAWeek = () => { state.cash -= 100; throw new Error('halfway'); };
+    const before = state.cash;
+    expect(weeks.play(halfAWeek)).toBeNull();
+    expect(weeks.failed).toBe(true);
+    expect(weeks.play(halfAWeek)).toBeNull();
+    expect(state.cash).toBe(before - 100);
+    expect(reported).toEqual(['halfway']);
+    weeks.reset();
+    expect(weeks.play(() => ['a week'])).toEqual(['a week']);
   });
 });
