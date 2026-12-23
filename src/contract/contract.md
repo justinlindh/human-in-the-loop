@@ -1058,19 +1058,18 @@ Part = {
 
 ```js
 pendingDecision.size               // 'company' | 'ordinary', worked out when the card opens
-pendingDecision.choices[i].agree   // true: this choice changes the company, and UI asks for a second press
-pendingDecision.choices[i].costly  // true: it costs more than half the cash in hand when the card opens; UI asks for a second press, without the mark
+pendingDecision.choices[i].agree   // true: this choice changes the company, and UI marks it
 chatPrompts[i].size                // 'small' for a small decision that opened as a prompt; null for an ordinary prompt
 ```
 
 - An open `pendingDecision` always stops the clock. A small decision never becomes one: it opens as a Yak prompt, its choices are the prompt's `options`, it keeps its `stage`, and it runs on the prompt timer. Unanswered, it takes its ask default.
 - Opened from the queue, `askPresented` reports a small decision as `kind: 'prompt'` with its `promptId`, though `askQueued` said 'decision'.
 - A decision with more than three choices is never small, because a prompt holds two or three.
-- `size` in the event's data overrides the rule. `agree` is false on every choice unless the card's `size` is 'company', so a card set to 'ordinary' never asks for a second press. An event whose data sets 'company' also marks in data which of its choices ask.
-- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those. Today's popup asks on the ones with `agree` or `costly`.
+- `size` in the event's data overrides the rule, except for a price over half the cash in hand (below), which always wins. `agree` is false on every choice unless the event is 'company' by its data or by the rule. An event whose data sets 'company' also marks in data which of its choices ask.
+- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those. Today's popup never asks twice.
 - A choice changes the company when the company is still different a few years later and the player can't simply undo it. A choice that leaves things as they are never has `agree`.
-- A card with a `costly` choice is 'company' in size even when no choice has `agree`: a stray press must not spend half the cash. No choice is marked then.
-- All three are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree` and `costly` false on each choice, and a prompt with `size: null`.
+- A choice whose certain cost is over half the cash in hand makes `size` 'company' too, without setting `agree`: a stray press must not spend half the cash, and nothing is marked.
+- Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
 
 ### How often a product is broken
 
@@ -1146,7 +1145,7 @@ runwayAfterHire(state, { job, candidateId? }) -> { weeks, warn, seniority }   //
 - UI shows it where a cause has fix 'staff' and no `helpers`: the weeks a hire would leave ("Hiring would leave about 9 weeks of cash"), as a warning when `warn` is true. On the hiring list, reached from there, each candidate shows their own.
 - It never blocks or refuses a hire, and the `hire` action doesn't change.
 - With `weeks` null, UI says nothing about cash.
-- `follower` skips a hire for a failing product when `warn` is true. That stays behind a bot option until the interface shows the warning, and is then its default. The other bots don't read it.
+- `follower` skips a hire for a failing product when `warn` is true. The other bots don't read it.
 
 ### Jobs for someone idle
 

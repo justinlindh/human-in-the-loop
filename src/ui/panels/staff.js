@@ -372,7 +372,8 @@ export function staffPanel(ctx, arg) {
       h('button.btn.small.blue', { disabled: away, onclick: () => openTraining(ctx, p.id) }, 'Pick a program')));
     const fire = p.founder
       ? h('button.btn.small.danger', { disabled: true, title: 'Founders cannot be fired' }, 'Founder')
-      : confirmButton('Let go', 'Really? Click again', 'small.danger', () => { if (ctx.act({ type: 'fire', staffId: p.id }).ok) { detailId = null; render(); } });
+      // The new page has no card around it to say what goes, so the first press says it.
+      : confirmButton('Let go', ctx.next ? 'Their know-how goes too. Again?' : 'Really? Click again', 'small.danger',() => { if (ctx.act({ type: 'fire', staffId: p.id }).ok) { detailId = null; render(); } });
     // The new page keeps this one in its foot.
     if (!ctx.next) acts.append(h('div.act', null, h('b', null, icon('letgo'), ' Let go'), h('span.small.muted', { text: 'Their knowledge walks out the door with them.' }), fire));
 

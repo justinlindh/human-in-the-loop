@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { forecastText, costText, worseText } from './personPage.js';
+import { forecastText, costText, worseText, gainText } from './personPage.js';
 
 describe('the person page', () => {
   it('gives no forecast when the game has none, and never says they are safe', () => {
@@ -13,6 +13,13 @@ describe('the person page', () => {
 
   it('says a burnt-out person is still working', () => {
     expect(forecastText({ mood: 'burnout' }, { weeks: 0, why: 'tired' })).toBe('Still working, at a fraction of their usual pace, and they may quit.');
+  });
+
+  it('does not speak of Meaning before the game brings it in', () => {
+    const o = { kind: 'off', change: [{ label: 'Energy', from: 16, to: 56, unit: 'points' }, { label: 'Meaning', from: 91, to: 99, unit: 'points' }] };
+    expect(gainText(o)).toContain('Meaning');
+    expect(gainText(o, false)).not.toContain('Meaning');
+    expect(forecastText({ mood: 'ok' }, { weeks: 2, why: 'meaning' }, false)).not.toMatch(/meaning/i);
   });
 
   it('says which project waits, and by how much', () => {

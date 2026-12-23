@@ -53,7 +53,9 @@ export function checkUnlocks(ctx) {
       if (showsCard(ctx, key)) ctx.state.flags.lastPauseWeek = ctx.state.week;
     }
   };
-  for (const c of CANDIDATES) if (c.era && !isUnlocked(state, c.key) && c.ready(state, h)) open(c.key);
+  // In the founding week they belong to the era the company was founded in, like the ones it starts with: no news.
+  const founded = state.week === 0 && !!state.founding.startEra;
+  for (const c of CANDIDATES) if (c.era && !isUnlocked(state, c.key) && c.ready(state, h)) open(c.key, founded);
   // A silent companion whose host opened before it existed (an older save) opens as soon as its own trigger holds.
   for (const c of CANDIDATES) if (c.with && isUnlocked(state, c.with) && !isUnlocked(state, c.key) && c.ready(state, h)) open(c.key, true);
   const last = state.flags.lastUnlockWeek;

@@ -9,7 +9,7 @@ import { offerLines } from '../trainingCard.js';
 import { restOptions, weeksToBurnout } from '../../sim/rest.js';
 import { trainOffer } from '../../sim/training.js';
 import { wornOut, jobTitle, changeText } from './peopleList.js';
-import { energyOf } from '../v2content.js';
+import { energyOf, meaningShown } from '../v2content.js';
 import { doingText } from './common.js';
 
 // A mock game (?mock=) keeps no pets list, which the sim's reads expect.
@@ -19,15 +19,17 @@ const COUNT = ['', 'One thing would help', 'Two things would help', 'Three thing
 
 // The page's heading for them: how they are when that needs saying, otherwise what they are doing.
 export function stateOf(s, p) {
-  if (p.mood === 'away') return 'Away';
+  // What they are away on says when they are back.
+  if (p.mood === 'away') return doingText(s, p);
   if (p.mood === 'burnout') return 'Burnt out';
   if (wornOut(p)) return 'Worn out';
   return doingText(s, p);
 }
 
-// Where their state is heading, or null when the game has no forecast to give.
-export function forecastText(p, ahead) {
-  const why = ahead?.why === 'meaning' ? ' The work has stopped meaning much to them, and rest alone won\'t fix that.' : '';
+// Where their state is heading, or null when the game has no forecast to give. `named`: the game has
+// brought Meaning in, so it can be spoken of.
+export function forecastText(p, ahead, named = true) {
+  const why = ahead?.why !== 'meaning' ? '' : named ? ' The work has stopped meaning much to them, and rest alone won\'t fix that.' : ' Rest alone won\'t fix it.';
   if (p.mood === 'burnout' || ahead?.weeks === 0) return `Still working, at a fraction of their usual pace, and they may quit.${why}`;
   return ahead ? `Burns out in about ${weeks(ahead.weeks)} at this rate.${why}` : null;
 }
@@ -42,8 +44,8 @@ export function worseText(w) {
   return w.project.stops ? `Nobody is left on ${w.project.name}` : `${w.project.name} ships ${weeks(w.to - w.from)} later`;
 }
 
-function gainText(o) {
-  const [energy, ...rest] = o.change;
+export function gainText(o, named = true) {
+  const [energy, ...rest] = o.change.filter((c) => named || c.label !== 'Meaning');
   const first = o.kind !== 'job' ? changeText(energy)
     : `${energy.to > 0 ? 'Rests them' : 'Tires them less'}: ${changeText(energy)}`;
   return [first, ...rest.map(changeText)].join(' · ');
@@ -52,13 +54,14 @@ function gainText(o) {
 function option(ctx, s, p, o, done) {
   // What a course teaches comes from the same read the program picker uses.
   const offer = o.kind === 'course' ? trainOffer(s, p.id, 'course') : null;
+  const named = meaningShown(s);
   return h('button.btn.nx-pp-opt', {
     type: 'button', dataset: { kind: o.kind },
     onclick: () => { if (ctx.act(o.action).ok) { ctx.sfx('confirm'); done(); } },
   },
   h('b', { text: o.kind === 'job' ? `Lighter job: ${o.label}` : o.label }),
-  h('span', { text: gainText(o) }),
-  offer ? h('span', { text: offerLines(offer).join(' · ') }) : null,
+  h('span', { text: gainText(o, named) }),
+  offer ? h('span', { text: offerLines(named ? offer : { ...offer, meaning: null }).join(' · ') }) : null,
   o.worse.length ? h('span.nx-pp-worse', { text: `Meanwhile: ${o.worse.map(worseText).join(' · ')}` }) : null,
   h('span.nx-pp-cost', { text: costText(o.cost) }));
 }
@@ -90,7 +93,7 @@ export function personPage(ctx, s, p, bind, parts) {
     wire.tint(wornOut(c) ? 'var(--debt)' : '');
     setText(energy, Math.round(energyOf(c)));
     setText(title, stateOf(now, c));
-    const text = c.mood === 'away' ? null : forecastText(c, weeksToBurnout(whole(now), c.id));
+    const text = c.mood === 'away' ? null : forecastText(c, weeksToBurnout(whole(now), c.id), meaningShown(now));
     setText(forecast, text ?? '');
     forecast.hidden = !text;
   });
@@ -108,7 +111,7 @@ export function personPage(ctx, s, p, bind, parts) {
     ? h('button.btn.small.seeas', { type: 'button', onclick: () => ctx.firstPerson.seeAs(p.id, p.name.split(' ')[0]) }, `See as ${p.name.split(' ')[0]}`) : null;
 
   return [
-    h('div.nx-pp-head', null, parts.back, h('h2', { text: p.name })),
+    h('div.nx-pp-head', { dataset: { staff: p.id } }, parts.back, h('h2', { text: p.name })),
     parts.landing,
     h('div.nx-pp-card', null,
       portraitLive(p, 72),
@@ -116,7 +119,7 @@ export function personPage(ctx, s, p, bind, parts) {
         // Coasting has no number of its own, so it is named.
         p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,
         forecast,
-        h('div.nx-pp-meter', { title: 'Energy' }, energy, wire.el))),
+        h('div.nx-pp-meter', null, h('span', { text: 'Energy' }), energy, wire.el))),
     parts.path,
     help,
     h('section', null,

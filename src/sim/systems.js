@@ -44,3 +44,5 @@ import './noc.js';
 import './robot.js';
 import './packs.js';
 import './causes.js';
+import './tips.js';
+import './menus.js';
