@@ -156,6 +156,8 @@ export const DEAL_BOX = 'sfx.deal_box';
 // The longest a new office takes from its sim event to landing (a camera swoop on its way there holds it
 // back). A sting that waits for the others (AFTER_STINGERS) allows for it.
 export const OFFICE_LANDING_MAX_S = 3;
+// How much before its announced length a filmed launch can end and still count as having run through.
+export const LAUNCH_END_SLACK_S = 0.25;
 export const DEAL_GAP_S = 30;
 export const DEAL_CUES = {
   preinternet: 'sfx.deal_bell_preinternet',

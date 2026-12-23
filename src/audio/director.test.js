@@ -846,6 +846,47 @@ describe('audio director', () => {
   });
 });
 
+describe('filmed launch', () => {
+  const s = state({ era: { id: 'preinternet' }, products: [{ id: 'p1', version: 1 }] });
+  const scene = { active: true, productId: 'p1', first: true, press: 2, cheer: 2.4, seconds: 5.5 };
+  const launched = [{ type: 'launch', productId: 'p1' }];
+  const cues = (cmds) => cmds.filter((c) => c.op === 'play').map((c) => c.cue);
+  const filmed = () => {
+    const d = createDirector();
+    d.launchScene(scene, 10);
+    expect(cues(d.events(launched, s, 10))).toEqual([]);
+    return d;
+  };
+
+  it('holds the launch sounds for the press and the arms', () => {
+    const d = filmed();
+    expect(cues(d.update(s, 11.9, {}))).toEqual([]);
+    const press = d.update(s, 12, {});
+    expect(cues(press)).toEqual(['stinger.launch', 'sfx.disk_seek']);
+    const arms = d.update(s, 12.4, {});
+    expect(cues(arms)).toContain('voice.bark');
+    expect([...press, ...arms].filter((c) => c.op === 'play').every((c) => c.tag === 'launch')).toBe(true);
+    expect(cues(d.update(s, 13, {}))).not.toContain('stinger.launch');
+  });
+
+  it('lets the tails ring when the scene runs through', () => {
+    const d = filmed();
+    d.update(s, 12.4, {});
+    expect(d.launchScene({ active: false, productId: 'p1' }, 15.5)).toEqual([]);
+  });
+
+  it('stops everything when the player skips', () => {
+    const d = filmed();
+    expect(d.launchScene({ active: false, productId: 'p1' }, 11)).toEqual([{ op: 'stop', tag: 'launch' }]);
+    expect(cues(d.update(s, 12.4, {}))).toEqual([]);
+  });
+
+  it('leaves a launch that is not filmed as it was', () => {
+    const d = createDirector();
+    expect(cues(d.events(launched, s, 10))).toContain('stinger.launch');
+  });
+});
+
 describe('bead knocks', () => {
   const beads = (d, count, t, together = false) => d.beads({ count, together }, t);
 
