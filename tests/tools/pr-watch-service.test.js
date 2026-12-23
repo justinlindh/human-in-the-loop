@@ -208,6 +208,29 @@ describe('pr-watch-service', () => {
     } finally { t.done(); }
   }, 120000);
 
+  it('leaves a PR sent back for a check or a conflict out of the count', () => {
+    const t = setup();
+    try {
+      // reviewer has two, both back with their authors; reviewer2 has one open, so the new one is reviewer's.
+      writeFileSync(join(t.dir, 'state.json'), JSON.stringify({ sent: {}, open: {}, assigned: { 1: 'reviewer', 2: 'reviewer', 3: 'reviewer2' }, next: 1, pending: [] }));
+      t.world({ prs: [pr(1, 'tools/a', {}, 'FAILURE'), pr(2, 'ui/b', { mergeable: 'CONFLICTING' }), pr(3, 'art/c'), pr(10, 'sim/d')] });
+      expect(t.once().status).toBe(0);
+      expect(t.told().reviewer).toContainEqual(expect.stringMatching(/^PR #10 /));
+    } finally { t.done(); }
+  }, 120000);
+
+  it('sends the next head to whoever gave the last verdict', () => {
+    const t = setup();
+    try {
+      // The review was handed to reviewer, and reviewer2 gave the verdict.
+      writeFileSync(join(t.dir, 'state.json'), JSON.stringify({ sent: {}, open: {}, assigned: { 1: 'reviewer' }, next: 0, pending: [] }));
+      t.world({ prs: [pr(1, 'tools/a', { headRefOid: '1'.padEnd(40, 'b') })], verdict: 'abc loop-reviewer https://example/review/1 reviewer2' });
+      expect(t.once().status).toBe(0);
+      expect(t.told().reviewer2).toEqual([expect.stringMatching(/^PR #1 \(tools\/a\) at 1bbbbbbb is ready/)]);
+      expect(t.told().reviewer).toBeUndefined();
+    } finally { t.done(); }
+  }, 120000);
+
   it('hands ready PRs to the reviewers the team has now', () => {
     const t = setup();
     // team-lead works in this checkout, so the team is this repository's even with no reviewer.

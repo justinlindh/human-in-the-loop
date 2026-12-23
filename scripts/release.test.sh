@@ -325,5 +325,12 @@ all="npm run test:full -- --maxWorkers=2 --exclude tests/tools/**"
 [ "$(ran_as 1 full_check 0)" = "$here rc=1" ] && [ "$(ran_as 0 full_check 1)" = "$here rc=1" ] && [ "$(ran_as 1 balance_check)" = "collect:balance rc=1" ] || fail "a red GitHub run fails the step"
 [ "$(ran_as 0 balance_check)" = "collect:balance rc=0" ] && [ "$(ran_as 75 balance_check)" = "collect:balance npm run test:balance rc=0" ] || fail "balance runs here only without GitHub"
 
+# A commit that does not exist, or is not on origin/main, runs nothing.
+git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "feat: not pushed"
+for bad in 0123456789012345678901234567890123456789 nonsense "$(sha)"; do
+  run "main-guard: abc1234 PASS in 1s" 0 --sha "$bad"; rc=$?
+  [ $rc -eq 2 ] && [ -z "$(calls)" ] && ! grep -q 'running the whole suite' "$tmp/out" || fail "--sha $bad runs nothing: $rc $(cat "$tmp/out")"
+done
+
 [ $fails -eq 0 ] && echo "release: all cases pass"
 exit $fails
