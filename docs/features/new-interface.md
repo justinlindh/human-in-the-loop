@@ -34,11 +34,13 @@
 
 ## Small questions
 
-- A small question (a chat prompt of size small, which the game only raises with `B.pacing.smallDecisions` on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on.
+- A small question (a chat prompt of size small, which the game only raises with `B.pacing.smallDecisions` on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
 
 ## People
 
 - The People menu opens on the team by what they do. Whoever is idle comes first, with up to three jobs they could take and what each would change (and what would suffer), "Something else" and "Leave it"; then the worn out, each project, maintenance ("nobody on it", or how many more people it needs), support and checking with the share covered when it is under all of it, and the other jobs, one energy bar each, with burnt out, coasting and a waiting career path as tags. The full table is behind "Compare", not on a phone.
+- A person's page: how rested they are (Energy) and, when the game can tell, about how many weeks until they burn out. Someone worn out or heading that way gets up to three things that would help, each with what it changes, what waits meanwhile, its price and its time away, none marked as best. Under their four skills, "Growth" holds level, pay, path, mood, traits and record, "Other work" holds every job, mentoring, training and leave, with "See as" and "Let go" beside them; the first press of "Let go" says their know-how goes too. Once Meaning is revealed, a line under its bar in "Growth" says what it is and what would bring it back for this person, naming only what the company can give them now.
+
 ## Unchecked agents
 
 - When agents run with nobody on the job and the chance of one going wrong is high enough, the list says "Nobody is checking the agents" in both interfaces, after any failing product; "Pick someone" lists everyone in, with the hours of checking each would add, and "Leave it" holds until someone has been on the job and it starts again.
@@ -52,7 +54,12 @@
 ## The new product sentence
 
 - A new product is one sentence, "Build a small Email app made Summarizer on Claudius with Priya and Ada and call it Inboxpal", filled in from what the company knows (a pair it has not tried says it is new); each word is a button that shows its other choices underneath, and by "Start building" stay the cost, the weeks it will take with that team, the cash left, who leaves which other work and how much later that ships, and any rules, compliance or oversight the choice brings. With nobody picked it says "with who?" on a yellow button, or "with agents" or "with automation" where those can build it alone.
+- While the sentence is up, a loop in the office goes round each person picked for it.
 
 ## Hiring for a cause nobody can help with
 
 - Where a failing product's cause takes a person and nobody in the company can do it, its page says what a hire would leave ("Hiring would leave about 9 weeks of cash", or "no cash"), as a warning when that is short, and nothing when cash is not running down. "See who you can hire" closes the page and opens the hiring list, where each candidate shows their own figure, or that they can't take the work on. It never blocks a hire.
+
+## Tips
+
+- Instead of the tour, a new company gets one sentence at a time over the menus, with "Got it", each once per save: when the first product starts ("Time is running. Pause whenever you like."), when it ships, at the first outage, and when the AI menu arrives. It waits for cards, films and open panels (and on a small screen for the opened needs list, a chat question and the outage card), and still appears once they are gone. Office and Company can be set to arrive later (`HIDE_MENUS`, off), each with its own sentence and ring; a menu that something on screen points at, or that a link has taken the player into, shows and stays.

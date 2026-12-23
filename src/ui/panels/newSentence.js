@@ -148,6 +148,8 @@ export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRo
     // Picking someone is the thing to do when Start is off for want of them.
     toggleClass(teamChip, 'go', who === 'who?');
     teamChip.setAttribute('aria-label', `Team: ${names.join(', ') || who}`);
+    // The office rings the people this would put on it, for as long as the sentence is up.
+    teamChip.dataset.picked = [...form.team].join();
     setText(nameChip, form.name.trim() || 'something');
     nameChip.setAttribute('aria-label', `Name: ${form.name}`);
     setText(after, fmtMoney(st.cash - B.sizes[form.size].cost));

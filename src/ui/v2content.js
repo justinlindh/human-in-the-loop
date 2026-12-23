@@ -62,6 +62,8 @@ export const TIRED_STAMINA = 25;
 // Strain (0..100) builds under sustained load; past B.strainWarn it is a warning sign.
 export const STRAIN_WARN = B.strainWarn;
 export const strainOf = (p) => (Number.isFinite(p.strain) ? p.strain : 0);
+// What the player sees of it: how rested someone is.
+export const energyOf = (p) => 100 - strainOf(p);
 
 export const fundingCash = (f) => B.funding[f.id].cash;
 export const fundingMult = (f) => B.funding[f.id].scoreMult;
