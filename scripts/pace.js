@@ -22,7 +22,7 @@ import { createGame, tick, dispatch } from '../src/sim/index.js';
 import * as bots from '../src/sim/bots.js';
 import { needsAnswer, opensEarly } from '../src/sim/asks.js';
 import { EVENTS } from '../src/data/events.js';
-import { createPacer, createAttention, WEEK_SECONDS, readSeconds } from '../src/pacing.js';
+import { createPacer, createAttention, outsideClock,WEEK_SECONDS, readSeconds } from '../src/pacing.js';
 import { B } from '../src/sim/balance.js';
 import { speechMax } from '../src/render/speech-budget.js';
 import { createYakPacer, importantChat } from '../src/yak-pacing.js';
@@ -516,7 +516,10 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     if (!state.gameOver) {
       const queued = !!B.pacing?.askQueue;
       const asks = queued ? (state.asks ?? []).filter((a) => a.expiresWeek == null || state.week < a.expiresWeek) : [];
+      const aside = outsideClock(state.pendingDecision);
+      const decision = !!state.pendingDecision && !aside;
       const out = clock.tick(frame, {
+        aside,
         running, held, speed, asks, realTime: B.pacing?.askRealTime !== false, expiry: queued && !!B.pacing?.askExpiry,
         openExpiry: !!B.pacing?.shownExpiry,
         drought: B.pacing?.droughtRule ? { pending: !!state.droughtPending, queued } : null,
@@ -524,10 +527,10 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
           ...state.chatPrompts.filter((p) => p.shownWeek != null && !p.resolved).map((p) => ({ kind: 'prompt', id: p.id })),
           ...(state.mail ?? []).filter((m) => m.shownWeek != null && m.options?.length && !m.resolved && !m.archived).map((m) => ({ kind: 'letter', id: m.id })),
         ],
-        askOpen: !!state.pendingDecision || state.chatPrompts.some((p) => !p.resolved)
+        askOpen: decision || state.chatPrompts.some((p) => !p.resolved)
           || (state.mail ?? []).some((m) => m.options?.length && !m.resolved && !m.archived),
-        decisionOpen: !!state.pendingDecision, savedAttack: state.flags?.lastAskAttackId ?? null,
-        modal: !!state.pendingDecision || (!!menu && menu.kind !== 'menu'),
+        decisionOpen: decision, savedAttack: state.flags?.lastAskAttackId ?? null,
+        modal: decision || (!!menu && menu.kind !== 'menu'),
       });
       for (const x of out.expireOpen) route(dispatch(state, { type: 'expireOpen', kind: x.kind, id: x.id }).events);
       for (const askId of out.expire) route(dispatch(state, { type: 'expireAsk', askId }).events);
