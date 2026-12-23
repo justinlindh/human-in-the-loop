@@ -9,6 +9,7 @@ import { opsPanel } from './ops.js';
 import { officePanel } from './office.js';
 import { reportsPanel } from './reports.js';
 import { mailPanel } from './mail.js';
+import { goalsPanel } from './goals.js';
 
 const stub = (label) => ({
   build: () => ({ el: h('div.empty', { text: `${label} is on its way.` }) }),
@@ -25,6 +26,8 @@ export const PANELS = {
   ops: { title: 'Ops and Security', wide: true, build: (ctx) => opsPanel(ctx) },
   office: { title: 'Office', wide: true, build: (ctx, arg) => officePanel(ctx, arg) },
   reports: { title: 'Reports', wide: true, build: (ctx, arg) => reportsPanel(ctx, arg) },
+  // A tab of Company in the new interface; today's shows the same list in a box.
+  goals: { title: 'Goals', icon: 'star', accent: '#ffb020', wide: true, build: () => goalsPanel() },
   // No bottom button: the envelope in the top bar opens it.
   mail: { title: 'Mail', icon: 'mail', accent: '#4f8cff', wide: true, build: (ctx, arg) => mailPanel(ctx, arg) },
 };
