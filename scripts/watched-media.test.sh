@@ -64,6 +64,14 @@ out="$(check --watched clip.mp4 --watched 'https://github.com/o/r/blob/pr-media/
 [ $? -eq 0 ] || fail "all watched, by name and by URL, should pass: $out"
 out="$(check --watched clip.mp4 --watched still.png --watched stil.png)"
 [ $? -eq 1 ] && grep -q 'no media named' <<<"$out" && grep -q 'stil.png' <<<"$out" || fail "a misspelt name is refused: $out"
+# Links into the media repository, mixed with ones into the game's, count and can be named either way.
+pr '["src/sim/a.js"]' "$(url still.png)
+![x](https://github.com/o/r-media/blob/pr-media/pr-9/new.png?raw=true)"
+out="$(check --watched still.png)"; [ $? -eq 1 ] && grep -q new.png <<<"$out" || fail "a media repository link is media: $out"
+out="$(check --watched 'https://github.com/o/r-media/blob/pr-media/pr-9/still.png?raw=true' --watched new.png)"; [ $? -eq 0 ] || fail "either form names a file: $out"
+pr '["src/sim/a.js"]' "$(url clip.mp4)
+$(url clip-preview.gif)
+$(url still.png)"
 # A video's GIF preview may be named, and never has to be; it does not stand in for the video.
 out="$(check --watched clip.mp4 --watched still.png --watched clip-preview.gif)"; [ $? -eq 0 ] || fail "a verdict may name the video's preview gif: $out"
 out="$(check --watched clip.mp4 --watched still.png --watched 'https://github.com/o/r/blob/pr-media/pr-9/clip-preview.gif?raw=true')"; [ $? -eq 0 ] || fail "a preview gif named by URL: $out"
