@@ -73,6 +73,13 @@ function play() {
   run(26, () => { if (rec(other).hidden) out.wentOut = true; else if (out.wentOut && capOn()) out.cameCapped = true; });
   out.quick = heard.splice(0);
   out.capOff = !capOn();
+  // Several back at once, the one with the best news gone before anyone could show it.
+  R.handleEvents([{ ...landed, staffId: other, program: 'workshop' }], S);
+  out.workshop = heard.splice(0);
+  R.handleEvents([{ ...landed, staffId: other }, { ...landed, staffId: 'gone', legend: true }, { ...landed, staffId: who, program: 'workshop' }], S);
+  out.atOnce = heard.splice(0);
+  run(1);
+  out.gone = heard.splice(0);
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -86,7 +93,8 @@ beforeAll(() => {
   out = JSON.parse(line.slice(7));
 }, 130000);
 
-const said = (list, n) => list.filter((e) => e.n === n);
+const said = (list, n) => list.filter((e) => e.n === n && e.phase !== 'due');
+const due = (list) => list.filter((e) => e.phase === 'due').map((e) => e.ids);
 const phases = (list) => said(list, 'trainingCard').map((e) => (e.phase === 'stat' ? `stat${e.all ? 's' : e.i}` : e.phase));
 const sounds = (list) => said(list, 'training').map((e) => e.sound + (e.step ?? ''));
 
@@ -106,6 +114,20 @@ describe('someone sent on a course', () => {
     expect(out.beats.stats).toHaveLength(rows);
     expect(out.holdSeconds).toBeCloseTo(out.beats.end, 0);
     expect(out.after).toEqual({ anim: expect.any(String), hidden: false, temp: null });
+  });
+
+  it('names everyone a card is coming for as they land, before anything else, and nobody from a workshop', () => {
+    expect(out.heard.find((e) => e.n === 'trainingCard')).toMatchObject({ phase: 'due', ids: [out.who] });
+    expect(due(out.heard)).toHaveLength(1);
+    expect(due(out.workshop)).toEqual([]);
+    expect(out.atOnce.map((e) => e.phase)).toEqual(['due']);
+    expect(due(out.atOnce)[0]).toHaveLength(2);
+    expect(due(out.atOnce)[0]).toContain('gone');
+  });
+
+  it('still shows the card for the others when the one it was for has left', () => {
+    expect(phases(out.gone)).toEqual(['open', 'skip']);
+    expect(said(out.gone, 'trainingCard')[0].landed).not.toBe('gone');
   });
 
   it('sounds each number as it lands: a rise, a zero, and the biggest last', () => {

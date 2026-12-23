@@ -14,7 +14,9 @@
 //   update(dt), setSpeed(k), reset()
 //
 // The scene owns the beats and ui owns the card: window event hitl:trainingCard { phase, size, ... }
-// (open, stat, breakthrough, idea, others, means, skip, close). Its sounds are hitl:training events.
+// (open, stat, breakthrough, idea, others, means, skip, close). As they land, phase 'due' { ids } names
+// everyone a card is coming for, so their ordinary notices can wait for it. Its sounds are hitl:training
+// events.
 
 import { WEEK_SECONDS } from '../pacing.js';
 import { spotRing } from './spots.js';
@@ -145,6 +147,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     for (const e of landed) covered.set(e.staffId, { week: state.week, program: e.program });
     const next = pickLead(landed);
     if (next) {
+      send('hitl:trainingCard', { phase: 'due', ids: landed.filter((e) => e.program !== 'workshop').map((e) => e.staffId) });
       const senior = state.staff.filter((p) => p.seniority === 'senior').map((p) => p.id);
       waiting.push({ ...next, t: 0, firstSenior: next.lead.promoted === 'senior' && senior.every((id) => id === next.lead.staffId) });
     }
@@ -366,7 +369,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     for (const w of waiting) w.t += dt;
     if (!run && waiting.length) {
       const w = waiting[0], r = recs.get(w.lead.staffId);
-      if (!r) waiting.shift();
+      // They left the company while they waited: whoever came back with them still gets the card.
+      if (!r) { const [lead, ...others] = w.others; waiting.shift(); if (lead) unseen({ ...w, lead, others }); }
       // Their walk in from the door starts this frame or the next. Someone back at work from home is never seen.
       else if (r.hidden) { if (w.t > 1 && !turning.has(r.id)) { waiting.shift(); unseen(w); } }
       else if (!r.temp && begin(w, r)) waiting.shift();
