@@ -45,7 +45,7 @@ export const PROMPTS = [
       { label: 'Blameless postmortem, please', hint: 'Institutional knowledge up; team meaning up a little', effects: { ik: 2, teamMeaning: 1 },
         reply: ['Nobody is in trouble. Postmortem Monday, blameless, with snacks.', 'We find the cause, not the culprit. Doc by Monday.'],
         answer: ['Starting the doc. Title: "Contributing Factors (Mostly Friday)".', 'Snacks noted. Blame retracted.'] },
-      { label: 'Just fix it, talk later', hint: 'The product\'s health up a little; their strain up', effects: { strain: N.pushStrain }, productEffects: { health: 4 },
+      { label: 'Just fix it, talk later', hint: 'The product breaks a little less; their strain up', effects: { strain: N.pushStrain }, productEffects: { health: 4 },
         reply: ['Fix first, feelings later. You have got this.', 'Heads down. We do the retro when the graphs are green.'],
         answer: ['On it. Feelings rescheduled to Tuesday.', 'Graphs trending green. Feelings still red.'] },
     ],
@@ -165,7 +165,7 @@ export const PROMPTS = [
       'Support update: we are fine. We are not fine.',
     ],
     options: [
-      { label: 'Everyone takes five tickets', hint: 'The product\'s health up a little; team meaning up a little',
+      { label: 'Everyone takes five tickets', hint: 'The product breaks a little less; team meaning up a little',
         effects: { teamMeaning: 1 }, productEffects: { health: 3 },
         reply: ['All hands: everyone takes five tickets today. Yes, me too.'],
         answer: ['The queue is shrinking. I love you all.', 'Someone in design answered a ticket with a diagram. It worked.'] },
