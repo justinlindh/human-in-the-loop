@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// The furniture pictures: every shop item, as the game builds it, rendered in the interface kit's style
-// (matt moulded plastic, no outline, lit from the upper left, a clear background).
-//   node blender/icons/items.mjs [--only couch,desk] [--check]
-// Writes public/icons/items/<itemId>.webp at twice the largest size it is shown, and notes each model's
-// fingerprint in blender/icons/items.json. --check renders nothing: it lists the pictures whose model has
-// changed since and exits 1 if there are any.
+// The pictures the interface shows: every furniture item, as the game builds it, and the things of
+// topics.py for product categories, research, training and product sizes. All are rendered in the interface
+// kit's style (matt moulded plastic, no outline, lit from the upper left, a clear background).
+//   node blender/icons/items.mjs [--only couch,cat.notes] [--check]
+// Writes public/icons/items/<itemId>.webp and public/icons/topics/<kind.id>.webp at twice the largest size
+// they are shown, and notes a fingerprint of what each was made from in blender/icons/items.json. --check
+// renders nothing: it lists the pictures that are out of date and exits 1 if there are any.
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -12,20 +13,25 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { PICTURES, itemMeshes, fingerprint } from './item-models.mjs';
+import { TOPICS, topicPrint } from './topic-prints.mjs';
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url)), OUT = join(ROOT, 'public/icons/items'), NOTES = join(ROOT, 'blender/icons/items.json');
+const ROOT = fileURLToPath(new URL('../../', import.meta.url)), ICONS = join(ROOT, 'public/icons'), NOTES = join(ROOT, 'blender/icons/items.json');
 const SIZE = 128, QUALITY = 86;
+const ALL = [...Object.keys(PICTURES), ...TOPICS], isTopic = (id) => TOPICS.includes(id);
+const fileOf = (id) => `${isTopic(id) ? 'topics' : 'items'}/${id}.webp`;
+// The size each kind of topic is shown at where the interface names none.
+const SHOWN = { cat: 22, research: 26, train: 22, size: 20 };
 
 const argv = process.argv.slice(2), fail = (msg) => { console.error(`items: ${msg}`); process.exit(2); };
 let only = null, check = false;
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === '--check') check = true;
-  else if (argv[i] === '--only') only = (argv[++i] ?? fail('--only needs item ids, such as couch,desk')).split(',');
+  else if (argv[i] === '--only') only = (argv[++i] ?? fail('--only needs picture ids, such as couch,cat.notes')).split(',');
   else fail(`unknown option ${argv[i]} (want --only <ids> or --check)`);
 }
-const wrong = (only ?? []).filter((id) => !PICTURES[id]);
-if (wrong.length) fail(`no picture is defined for ${wrong.join(', ')} (have ${Object.keys(PICTURES).join(', ')})`);
-const ids = only ?? Object.keys(PICTURES);
+const wrong = (only ?? []).filter((id) => !ALL.includes(id));
+if (wrong.length) fail(`no picture is defined for ${wrong.join(', ')} (have ${ALL.join(', ')})`);
+const ids = only ?? ALL;
 
 // The exporter reads its buffers through FileReader, which Node lacks.
 globalThis.FileReader ??= class {
@@ -36,9 +42,9 @@ const notes = existsSync(NOTES) ? JSON.parse(readFileSync(NOTES, 'utf8')) : {};
 
 if (check) {
   const old = [];
-  for (const id of ids) if (notes[id] !== fingerprint(await itemMeshes(id)) || !existsSync(join(OUT, `${id}.webp`))) old.push(id);
-  if (old.length) console.error(`items: missing, or older than the model: ${old.join(', ')}. Run node blender/icons/items.mjs --only ${old.join(',')}`);
-  else console.log(`items: ${ids.length} pictures match their models`);
+  for (const id of ids) if (notes[id] !== (isTopic(id) ? topicPrint(id) : fingerprint(await itemMeshes(id))) || !existsSync(join(ICONS, fileOf(id)))) old.push(id);
+  if (old.length) console.error(`items: missing, or older than what they show: ${old.join(', ')}. Run node blender/icons/items.mjs --only ${old.join(',')}`);
+  else console.log(`items: ${ids.length} pictures are up to date`);
   process.exit(old.length ? 1 : 0);
 }
 
@@ -56,12 +62,19 @@ mkdirSync(cache, { recursive: true });
 const tmp = mkdtempSync(join(cache, 'items-'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { if (child) try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ } console.error('items: stopped, no picture changed'); process.exit(130); });
-const prints = {};
-for (const id of ids) { const g = await itemMeshes(id); prints[id] = fingerprint(g); writeFileSync(join(tmp, `${id}.glb`), await glb(g)); }
-await run('scripts/with-render-lock.sh',['--gpu', 'nice', '-n', '10', 'blender', '-b', '--factory-startup', '--python-exit-code', '1', '-P', 'blender/icons/render_items.py', '--', tmp]);
+const prints = {}, topics = ids.filter(isTopic);
+for (const id of ids) {
+  if (isTopic(id)) { prints[id] = topicPrint(id); continue; }
+  const g = await itemMeshes(id);
+  prints[id] = fingerprint(g);
+  writeFileSync(join(tmp, `${id}.glb`), await glb(g));
+}
+await run('scripts/with-render-lock.sh', ['--gpu', 'nice', '-n', '10', 'blender', '-b', '--factory-startup', '--python-exit-code', '1', '-P', 'blender/icons/render_items.py', '--', tmp, ...(topics.length ? [topics.join()] : [])]);
 for (const id of ids) await run('magick', [join(tmp, `${id}.png`), '-filter', 'Lanczos', '-resize', `${SIZE}x${SIZE}`, '-unsharp', '0x0.6+0.5+0', '-quality', String(QUALITY), join(tmp, `${id}.webp`)]);
 // Every picture is ready: only now does anything in the checkout change.
-mkdirSync(OUT, { recursive: true });
-for (const id of ids) { copyFileSync(join(tmp, `${id}.webp`), join(OUT, `${id}.webp`)); notes[id] = prints[id]; console.log(`items: ${id}.webp`); }
-writeFileSync(NOTES, JSON.stringify(Object.fromEntries(Object.entries(notes).filter(([id]) => PICTURES[id]).sort(([a], [b]) => (a < b ? -1 : 1))), null, 1) + '\n');
+const write = (file, data) => writeFileSync(file, JSON.stringify(data, null, 1) + '\n');
+for (const dir of ['items', 'topics']) mkdirSync(join(ICONS, dir), { recursive: true });
+for (const id of ids) { copyFileSync(join(tmp, `${id}.webp`), join(ICONS, fileOf(id))); notes[id] = prints[id]; console.log(`items: ${fileOf(id)}`); }
+write(NOTES, Object.fromEntries(Object.entries(notes).filter(([id]) => ALL.includes(id)).sort(([a], [b]) => (a < b ? -1 : 1))));
+write(join(ICONS, 'topics/manifest.json'), Object.fromEntries(TOPICS.filter((id) => existsSync(join(ICONS, fileOf(id)))).sort().map((id) => [id, { file: fileOf(id), size: SHOWN[id.split('.')[0]] }])));
 process.exit(0);

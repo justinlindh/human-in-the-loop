@@ -1,0 +1,118 @@
+{
+ "cat.accounting": {
+  "file": "topics/cat.accounting.webp",
+  "size": 22
+ },
+ "cat.analytics": {
+  "file": "topics/cat.analytics.webp",
+  "size": 22
+ },
+ "cat.crm": {
+  "file": "topics/cat.crm.webp",
+  "size": 22
+ },
+ "cat.design": {
+  "file": "topics/cat.design.webp",
+  "size": 22
+ },
+ "cat.devtools": {
+  "file": "topics/cat.devtools.webp",
+  "size": 22
+ },
+ "cat.email": {
+  "file": "topics/cat.email.webp",
+  "size": 22
+ },
+ "cat.hr": {
+  "file": "topics/cat.hr.webp",
+  "size": 22
+ },
+ "cat.legal": {
+  "file": "topics/cat.legal.webp",
+  "size": 22
+ },
+ "cat.notes": {
+  "file": "topics/cat.notes.webp",
+  "size": 22
+ },
+ "cat.pm": {
+  "file": "topics/cat.pm.webp",
+  "size": 22
+ },
+ "cat.recruiting": {
+  "file": "topics/cat.recruiting.webp",
+  "size": 22
+ },
+ "cat.security": {
+  "file": "topics/cat.security.webp",
+  "size": 22
+ },
+ "cat.support": {
+  "file": "topics/cat.support.webp",
+  "size": 22
+ },
+ "cat.video": {
+  "file": "topics/cat.video.webp",
+  "size": 22
+ },
+ "research.agent_sandbox": {
+  "file": "topics/research.agent_sandbox.webp",
+  "size": 26
+ },
+ "research.ci_cd": {
+  "file": "topics/research.ci_cd.webp",
+  "size": 26
+ },
+ "research.design_system": {
+  "file": "topics/research.design_system.webp",
+  "size": 26
+ },
+ "research.docs_culture": {
+  "file": "topics/research.docs_culture.webp",
+  "size": 26
+ },
+ "research.eval_harness": {
+  "file": "topics/research.eval_harness.webp",
+  "size": 26
+ },
+ "research.observability": {
+  "file": "topics/research.observability.webp",
+  "size": 26
+ },
+ "research.onboarding_kit": {
+  "file": "topics/research.onboarding_kit.webp",
+  "size": 26
+ },
+ "research.red_team_suite": {
+  "file": "topics/research.red_team_suite.webp",
+  "size": 26
+ },
+ "research.squish": {
+  "file": "topics/research.squish.webp",
+  "size": 26
+ },
+ "size.large": {
+  "file": "topics/size.large.webp",
+  "size": 20
+ },
+ "size.medium": {
+  "file": "topics/size.medium.webp",
+  "size": 20
+ },
+ "size.small": {
+  "file": "topics/size.small.webp",
+  "size": 20
+ },
+ "train.conference": {
+  "file": "topics/train.conference.webp",
+  "size": 22
+ },
+ "train.course": {
+  "file": "topics/train.course.webp",
+  "size": 22
+ },
+ "train.workshop": {
+  "file": "topics/train.workshop.webp",
+  "size": 22
+ }
+}
