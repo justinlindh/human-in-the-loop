@@ -1,5 +1,5 @@
 import { pTick, pnow } from './pclock.js';
-import { phoneMedia } from './media.js';
+import { phoneLayout, phoneMedia } from './media.js';
 import { trendSummary } from './content.js';
 import { availableItems } from './panels/office.js';
 // Stylesheets load in file-name order, which is their cascade order.
@@ -686,7 +686,8 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'chat': chat.add(e, e.week ?? state.week); break;
         case 'askPresented': {
-          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.presented(); chat.revealPrompt(id); }, smallBox: !!next });
+          // The new screen has a box for a small question; on a phone today's folded Yak shows one line.
+          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.presented(); chat.revealPrompt(id); }, smallBox: !!next || phoneLayout() });
           break;
         }
         case 'say': callGrid.say(e, state); break;
