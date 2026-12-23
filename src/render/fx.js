@@ -14,7 +14,7 @@ const LIE_S = 24, FADE_S = 1;   // how long confetti lasts once it can land, and
 // incidents and for one that only a desk notices; the red light's strength, the most of it the alarm shows
 // as it starts and people working on it see after that, and the green all-clear's strength.
 const BEAM = { wide: Math.PI / 6, sweep: 1.2, small: Math.PI / 14, smallSweep: 0.3, red: 26, alarm: 0.8, alert: 0.9, green: 30 };
-const BIGGER = 1.5;            // confetti that lies flat is seen at a slant, so its pieces are larger
+const BIGGER = 1.5;             // confetti that lies flat is seen at a slant, so its pieces are larger
 
 // Effects that are not tied to one character: confetti, the incident alarm, item placement cues.
 // loose: what is under a falling thing (loose.js).

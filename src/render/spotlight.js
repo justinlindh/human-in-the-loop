@@ -51,7 +51,7 @@ export function createSpotlights({ camera = null } = {}) {
     if (!s) return null;
     const e = typeof s.expect === 'function' ? s.expect() : s.expect;
     const { caption, window, holds } = MOMENT_KINDS[s.kind] ?? {};
-    return { kind: s.kind, key: s.key, since: s.since, caption, ...(holds ? { holds } : {}),...(Number.isFinite(e) ? { expectedSeconds: e } : {}), ...(window === undefined ? {} : { window }) };
+    return { kind: s.kind, key: s.key, since: s.since, caption, ...(holds ? { holds } : {}), ...(Number.isFinite(e) ? { expectedSeconds: e } : {}), ...(window === undefined ? {} : { window }) };
   }
   function where() {
     const s = live.values().next().value;
