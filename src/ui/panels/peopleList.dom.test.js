@@ -12,7 +12,7 @@ const game = () => {
 describe('the people list', () => {
   it('takes a worn-out person out of their job group and puts them first', () => {
     const s = game();
-    s.staff[1].stamina = 5;
+    s.staff[1].strain = 90;
     const groups = groupsOf(s);
     expect(groups[0]).toMatchObject({ title: 'Worn out' });
     expect(groups.flatMap((g) => g.people).filter((p) => p.id === s.staff[1].id)).toHaveLength(1);

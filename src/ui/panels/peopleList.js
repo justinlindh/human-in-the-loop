@@ -4,7 +4,7 @@ import { h, setText, fmtMoney } from '../dom.js';
 import { capacityOf, MOOD_INFO, roleName } from '../content.js';
 import { portrait, liveView } from '../widgets.js';
 import { createWire } from '../next/beads.js';
-import { TIRED_STAMINA, strainOf, STRAIN_WARN } from '../v2content.js';
+import { strainOf, STRAIN_WARN } from '../v2content.js';
 import { idleStaff, upkeepShort } from '../needs.js';
 import { jobSuggestions } from '../../sim/jobs.js';
 import { needsSignals } from '../../sim/needs.js';
@@ -12,8 +12,8 @@ import { oversightRequired, oversightProvided } from '../../sim/automation.js';
 import { mentorOf, stalledProject, projectLabel, doingText, jobLabel } from './common.js';
 
 // The one figure a person's bar shows.
-export const energyOf = (p) => p.stamina ?? 0;
-export const wornOut = (p) => p.mood !== 'away' && (p.mood === 'burnout' || energyOf(p) < TIRED_STAMINA || strainOf(p) >= STRAIN_WARN);
+export const energyOf = (p) => 100 - strainOf(p);
+export const wornOut = (p) => p.mood !== 'away' && (p.mood === 'burnout' || strainOf(p) >= STRAIN_WARN);
 
 const first = (p) => p.name.split(' ')[0];
 const cap = (t) => t.replace(/^./, (c) => c.toUpperCase());
