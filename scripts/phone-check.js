@@ -514,6 +514,14 @@ const CHECKS = {
     await wait(page, 800);
     await shot('next-losing-small');
     await bar('a losing week at 1024x640');
+    // The narrowest full bars, with a company name as long as the founding field takes.
+    await page.evaluate(() => { window.__HITL.state.companyName = 'Single Pane Of Glass Co.'.padEnd(24, 'M').slice(0, 24); });
+    for (const [width, height] of [[1400, 900], [1440, 900], [1536, 864], [1700, 956], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      await wait(page, 800);
+      await shot(`next-losing-${width}`);
+      await bar(`a losing week at ${width}x${height}`);
+    }
     return { fails };
   },
 
