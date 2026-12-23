@@ -16,6 +16,7 @@ import { trainOffer, trainReason } from '../../sim/training.js';
 import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
 import { createWire } from '../next/beads.js';
+import { peopleList } from './peopleList.js';
 import { recordStats, recordLine, recordLeaders, hasRecord } from '../record.js';
 import { meaningShown, TIRED_STAMINA, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
 
@@ -141,7 +142,7 @@ export function staffPanel(ctx, arg) {
   let sort = { col: 'role', dir: 1 };
 
   // Squads unlocks later, so it goes last and Hire keeps its place.
-  const t = tabs([{ id: 'team', icon: 'menu.staff', label: 'Team' }, { id: 'hire', icon: 'hire', label: 'Hire' }, { id: 'squads', icon: 'team', label: 'Squads' }], tab, (id) => { tab = id; detailId = null; landing = null; t.set(id); render(); });
+  const t = tabs([{ id: 'team', icon: 'menu.staff', label: 'Team' }, { id: 'hire', icon: 'hire', label: 'Hire' }, { id: 'squads', icon: 'team', label: 'Squads' }], tab, (id) => { tab = id; detailId = null; landing = null; comparing = false; t.set(id); render(); });
   const host = h('div');
 
   const table = liveView(
@@ -155,18 +156,25 @@ export function staffPanel(ctx, arg) {
   const hire = hireView(ctx);
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
   let sqShown = null;
-  const current = () => (tab === 'hire' ? hire : tab === 'squads' ? squads : detailId ? detail : table);
+  // On the new screen the team is a list by what people do, with the table behind Compare.
+  let comparing = false;
+  const list = ctx.next ? peopleList(ctx, {
+    openCard: (id) => { detailId = id; render(); },
+    compare: () => { comparing = true; render(); },
+  }) : null;
+  const team = () => (list && !comparing ? list : table);
+  const current = () => (tab === 'hire' ? hire : tab === 'squads' ? squads : detailId ? detail : team());
   // Where the team list was left, for coming back to it.
   let listAt = 0;
 
   function render() {
     const v = current();
     const body = v.el !== host.firstChild ? host.closest('.panel-body') : null;
-    if (body && host.firstChild === table.el) listAt = body.scrollTop;
+    if (body && host.firstChild === team().el) listAt = body.scrollTop;
     host.replaceChildren(v.el);
     v.update(ctx.getState(), true);
     // A new page starts at its top; the team list, where it was left.
-    if (body) body.scrollTop = v === table ? listAt : 0;
+    if (body) body.scrollTop = v === team() ? listAt : 0;
   }
 
   function renderTable(s, bind) {
@@ -252,6 +260,7 @@ export function staffPanel(ctx, arg) {
         h('span', { class: juniors && mentored < juniors ? 'pill warn' : 'pill' }, icon('mentor'), ` ${mentored}/${juniors} juniors mentored`),
         h('span.spacer'),
         h('button.btn.small.primary.main', { onclick: () => { tab = 'hire'; t.set('hire'); render(); } }, icon('hire'), ' Hire people')),
+      list ? h('div.row', null, h('button.btn.small', { type: 'button', onclick: () => { comparing = false; render(); } }, icon('arrow.back'), ' Back to the list')) : null,
       h('table.stafftable', null, h('thead', null, head), body),
     ];
   }
