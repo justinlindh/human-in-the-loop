@@ -1,6 +1,6 @@
 ---
 tool: `node scripts/tools/fresh-player.mjs sit <name> [--kind first|phone|manager|impatient --release <tag>] [--minutes 45] [--model sonnet] | ask <name> "<question>" | report <name>`
-section: play
+section: run
 who: team-lead, designer
 covers: scripts/tools/fresh-player.mjs scripts/tools/fresh-game.mjs
 ---
