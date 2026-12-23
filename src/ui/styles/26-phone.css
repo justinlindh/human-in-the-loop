@@ -58,6 +58,14 @@
   .hitl .chip { padding: 0.2em 0.55em; }
   .hitl .chip .val { font-size: 1.1em; }
   .hitl .chip .sub { display: none; }
+  /* The narrowest sideways phones give the company's name what the tiles can spare; a falling
+     income keeps its arrow. */
+  @media (max-width: 700px) {
+    .hitl .topbar { column-gap: 0.25em; }
+    .hitl .chip.cash, .hitl .chip.mrr, .hitl .chip.team, .hitl .chip.company { padding: 0.2em 0.3em; }
+    .hitl .chip.mrr .trend:not(.down) { display: none; }
+    .hitl .chip.speed { gap: 0.15em; padding: 0.3em 0.2em; }
+  }
   .hitl .menu { --mbtn-w: 3.5em; flex-wrap: nowrap; }
   .hitl .mbtn { height: 3.2em; }
   .hitl .mbtn .lbl { font-size: 0.62em; }
