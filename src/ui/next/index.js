@@ -86,14 +86,19 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // A small screen has room for one running speed: that key shows the current one and steps through the rest.
   let lastSpeed = 1;
   const speedBtns = SPEEDS.map(([k, text, title]) => h('button.nx-btn.nx-speed', { type: 'button','aria-label': title, text, onclick: () => {
-    const cycles = root.dataset.size === 'small' && k > 0 && controls.getSpeed?.() === k;
+    const single = speedBtns.some((b) => b.classList.contains('nx-other') && getComputedStyle(b).display === 'none');
+    const cycles = single && k > 0 && controls.getSpeed?.() === k;
     ui.setSpeed(cycles ? (k === 4 ? 1 : k * 2) : k);
   } }));
   const stopped = h('div.nx-stopped', { hidden: true, text: 'Stopped for your answer' });
   const mailCount = h('span.nx-badge', { hidden: true });
   const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => open('mail') }, icon('mail', { size: 22 }), mailCount);
+  // The advisors' own lightbulb, with its dot and glow, dressed as a key.
+  const bulb = ui.advisorButton;
+  bulb?.classList.remove('btn', 'small');
+  bulb?.classList.add('nx-btn');
   const time = h('div.nx-time', null,
-    h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, mail,
+    h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, bulb, mail,
       h('button.nx-btn', { type: 'button', 'aria-label': 'Settings', text: '☰', onclick: () => ui.openSettings() })),
     stopped);
 
