@@ -59,7 +59,7 @@ describe('jobSuggestions', () => {
     const j = project(s);
     let out = jobSuggestions(s, p.id);
     expect(out[0]).toMatchObject({ label: 'Maintenance', worse: [] });
-    expect(out[0].change).toEqual([{ label: 'Upkeep covered', from: 0, to: expect.any(Number), unit: 'pct' }]);
+    expect(out[0].change).toEqual([{ label: 'Maintenance covered', from: 0, to: expect.any(Number), unit: 'pct' }]);
     expect(out[1].label).toBe('Build Legalese');
     expect(out[1].change).toEqual([{ label: 'People on Legalese', from: 0, to: 1, unit: 'count' }]);
     expect(out[2].label).toBe('Mentor Ana');

@@ -59,4 +59,18 @@ describe('the question card', () => {
     card.onKey({ key: 'Enter', target: document.body });
     expect(taken).toEqual([1]);
   });
+
+  it('lights the picked choice again once the focus moves on to Agree', () => {
+    const s = createGame({ seed: 11 });
+    const card = createQuestion({ root: document.body, choose: () => {}, onPreview: () => {} });
+    const d = { eventId: 'none', size: 'company', title: 'Sell up?', text: 'Somebody is buying.', choices: [{ label: 'Sell' }, { label: 'Stay' }] };
+    s.pendingDecision = d;
+    card.update(s, d);
+    const rows = [...document.querySelectorAll('.nx-choice')];
+    card.onKey({ key: '1' });
+    rows[1].focus();
+    expect(rows[1].classList.contains('nx-on')).toBe(true);
+    document.querySelector('.nx-agree').focus();
+    expect(rows.map((r) => r.classList.contains('nx-on'))).toEqual([true, false]);
+  });
 });

@@ -25,9 +25,9 @@ import { createAiInterview, AI_INTERVIEW } from './ai-interview.js';
 import { createOfficeGrowth, promotionWeek } from './growth-office.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { holdSeconds } from './reading.js';
-import { quietCaption } from './quiet-captions.js';
+import { nextQuietCaption, quietCaption } from './quiet-captions.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
-import { lookYaw } from './turn.js';
+import { handsOn, lookYaw, standYaw } from './turn.js';
 import { pathLength } from './layout.js';
 import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
@@ -129,6 +129,7 @@ const PALM_PICK = { nearM: 0.1, farM: 2.5, acrossM: 0.8, clear: 8, standing: 4, 
 const POST_REACT_S = 2.2;
 const PALM_SWIVEL = 1.4;       // radians a seated facepalmer swings round toward the camera
 const SWIVEL = 0.9;            // radians a seated person turns in their chair, either way
+const EYES_Y = 0.8;            // the height of a standing person's eyes, for a glance
 // A standing person's bounds (metres) for screen tests, with room for a lean or a reaching arm:
 // half-width and height.
 const BODY_BOX = { r: 0.45, h: 1.3 };
@@ -412,6 +413,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Whose place is whose: kept for as long as they are on a hard problem, so someone coming or going
   // never sends the others across each other to new ones. Null when every place is taken.
   const boardHolders = new Map();
+  const quietTurns = new Map();     // which wording a quiet event says next (quiet-captions.js)
   function boardPlace(id, w) {
     const places = boardPlaces(w);
     if (!boardHolders.has(id)) {
@@ -726,7 +728,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const r of [...recs.values(), ...leavers]) disposeRec(r);
     recs.clear();
     leavers.length = 0;
-    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders]) kept.clear();
+    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders, quietTurns]) kept.clear();
     growthCast = []; partyCast = []; partyBanner = false; lastParty = -1e9; companyUntil = 0;
     outageSeen = false; hub = null; misreadUntil = -Infinity;
     if (growthGlow) growthGlow.visible = false;
@@ -929,8 +931,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         // Resolved with no card: its stage goes up for a beat and its moment plays as if answered.
         case 'quietEvent': {
           getProps()?.quiet?.(e); moments.decided({ ...e, quiet: true });
-          const line = quietCaption(e), at = line && getProps()?.current().findLast((p) => p.prop === e.stage?.prop)?.obj;
-          if (at) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_OVER_M, { over: true });
+          const at = quietCaption(e) && getProps()?.current().findLast((p) => p.prop === e.stage?.prop)?.obj, line = at && nextQuietCaption(e, quietTurns);
+          if (line) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_OVER_M, { over: true });
           break;
         }
         case 'chatPromptResolved': {
@@ -1358,7 +1360,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const facing = (r) => Math.cos(r.yaw - yaw) + (clear(r) ? PALM_PICK.clear : 0) + (!r.char.seated ? PALM_PICK.standing : 0) + (!r.temp ? PALM_PICK.idle : 0);
     here.sort((a, b) => facing(b) - facing(a));
     // Not someone lying down: they nap face up, and the turn to the camera would spin them on the couch.
-    const pi = here.findIndex((r) => !LYING.has(r.char.anim));
+    // Nor someone whose hands are on something, which would play on without them.
+    const pi = here.findIndex((r) => !LYING.has(r.char.anim) && !handsOn(r));
     if (pi < 0) return;
     const [palm] = here.splice(pi, 1);
     // No emote over the facepalmer: the head bows, and a bubble would sit over the face.
@@ -1385,7 +1388,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   // Turn toward someone for a few seconds; seated people only swivel so they stay in the chair.
+  // Someone with their hands on something looks over with their eyes alone.
   function faceToward(a, b) {
+    if (handsOn(a)) { a.char.lookAt(new THREE.Vector3(b.pos.x, EYES_Y, b.pos.z), { hold: 3.6 }); return; }
     const yaw = lookYaw(a, b, SWIVEL);
     if (yaw !== null) a.face = { yaw, t: 3.6 };
   }
@@ -2349,7 +2354,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         if (tp.sayText) { speak(tp.sayText, r, { moment: tp.sayMoment }); tp.sayText = null; }
         tp.t -= dt;
         if (!tp.tick?.(r, dt, tp)) c.setAnim(standAnim(r, tp.anim));
-        if (tp.goal && !tp.keepPos) r.yaw = angleLerp(r.yaw, r.face?.yaw ?? tp.goal.yaw, 1 - Math.exp(-dt * 6));
+        if (tp.goal && !tp.keepPos) r.yaw = angleLerp(r.yaw, standYaw(r, tp.goal), 1 - Math.exp(-dt * 6));
         // Someone standing where they would step out to: they wait at the spot a moment longer (a
         // few times at most, so someone who stays there can't hold them for good).
         if (tp.t <= 0 && tp.stepOut && (tp.waited ?? 0) < STEP_WAITS && stepOutTaken(r, tp.stepOut)) { tp.t = STEP_WAIT_S; tp.waited = (tp.waited ?? 0) + 1; }
@@ -2433,6 +2438,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   function updateLeds(dt) {
+    blinkLeds(dt);
+    office.drawLeds();
+  }
+
+  function blinkLeds(dt) {
     ledClock += dt;
     ledTime += dt;
     if (ledClock < 0.125) return;
@@ -2891,6 +2901,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         r.char.faceOnly(dt);
       }
       announceFaces();
+      // Furniture can be moved and sold while paused, and its lights go with it.
+      office.drawLeds();
       return;
     }
     startGrowth();

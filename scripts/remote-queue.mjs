@@ -54,16 +54,19 @@ const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 <
 
 // Waits until `need` shards are free and it is this place's turn, and returns the function that gives
 // the place up: call it once the new run shows on GitHub. `used` counts the shards of the unfinished
-// runs there. `front` takes the place ahead of everyone waiting; past `deadline` (epoch ms) the place
+// runs there. With `min` under `need`, the place takes what is free once that is at least `min`; the
+// returned function's `shards` says how many it got. `front` takes the place ahead of everyone waiting; past `deadline` (epoch ms) the place
 // is given up and null returned.
-export async function takeTurn(used, need, { front = false, deadline = Infinity, log = console.log } = {}) {
+export async function takeTurn(used, need, { front = false, deadline = Infinity, min = Infinity, log = console.log } = {}) {
   const dir = queueDir();
   mkdirSync(dir, { recursive: true });
   const since = Date.now();
   const name = `${String(front ? 0 : since).padStart(15, '0')}-${process.pid}-${started(process.pid)}`;
   const want = Math.min(need, SLOTS);
+  const least = Math.min(min, want);
+  let hold = want;
   const write = (going) => {
-    writeFileSync(join(dir, `.${name}`), JSON.stringify({ need: want, since, going }));
+    writeFileSync(join(dir, `.${name}`), JSON.stringify({ need: hold, since, going }));
     renameSync(join(dir, `.${name}`), join(dir, name));
   };
   write(false);
@@ -90,10 +93,16 @@ export async function takeTurn(used, need, { front = false, deadline = Infinity,
         if (p.need <= free) free -= p.need;
         else if (p.front || Date.now() - p.since >= PASS) { held = true; break; }
       }
-      if (!held && want <= free) { write(true); return leave; }
+      if (!held && least <= free) {
+        hold = Math.min(want, free);
+        write(true);
+        leave.shards = hold;
+        if (hold < want) log(`remote-balance: ${free} of ${SLOTS} shards free, so this run takes ${hold} instead of ${want}`);
+        return leave;
+      }
       state += `, wants ${want} of ${SLOTS} shards, ${held ? 'held for a run ahead' : `${Math.max(0, free)} free`}`;
     }
-    if (state !== said) log(`remote-balance: waiting for a turn: ${state}`);
+    if (state !== said) log(`remote-balance: not started yet, waiting for a turn: ${state}`);
     said = state;
     if (now() >= deadline) { leave(); return null; }
     await new Promise((r) => setTimeout(r, POLL));

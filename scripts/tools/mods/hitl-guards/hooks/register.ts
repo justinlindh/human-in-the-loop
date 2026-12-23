@@ -1,5 +1,5 @@
 import type { Register, EngineInterface } from 'claude-code'
-import { branchSwitch, busyCores, busyLimit, createdPr, handWrittenWait, heldPr, isRenderJob, isTimingJob, TIMING_PREFIX, noticeNote, ownersOf, parseNotice, repoRelative, shellWrites, stripTrailers, type ShellWrite } from './rules.ts'
+import { branchSwitch, busyCores, busyLimit, createdPr, handWrittenWait, heldPr, isRenderJob, isTimingJob, TIMING_HOLD, TIMING_PREFIX,noticeNote, ownersOf, parseNotice, repoRelative, shellWrites, stripTrailers, type ShellWrite } from './rules.ts'
 
 // Shared guards for the Human in the Loop lanes (issue #1313). Each guard fails open: an error in one
 // passes the call on untouched.
@@ -142,7 +142,7 @@ export const register: Register = on => {
       // Also when the call is cut short mid-wait: a status line stays until it is cleared.
       $.ui.status(undefined)
     }
-    const ran = await next(e)
+    const ran = await next({ ...e, command: TIMING_HOLD + e.command })
     return waited && ran.deny === undefined ? { ...ran, context: [...(ran.context ?? []), `hitl-guards: held ${waited / 1000} s for cores to free up, then ran it.`] } : ran
   })
 

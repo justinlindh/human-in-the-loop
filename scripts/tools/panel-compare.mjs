@@ -54,7 +54,7 @@ const around = (x, y) => {
 // Adds one pair of dumps to the report: differences grouped by kind of case and part.
 function compare(a, b, tally) {
   for (const key of new Set([...a.keys(), ...b.keys()])) {
-    if (key === '_missing') continue;
+    if (key.startsWith('_')) continue;
     const x = a.get(key), y = b.get(key);
     tally.cases++;
     const kind = key.startsWith('retire ') || key.startsWith('score ') || key.startsWith('auto ') ? `${key.split(' ')[0]}.` : '';
@@ -75,6 +75,7 @@ function compare(a, b, tally) {
     }
   }
   for (const [side, m] of [['base', a], ['head', b]]) for (const path of m.get('_missing') ?? []) tally.missing.add(`${side}: ${path}`);
+  for (const note of b.get('_notes') ?? []) tally.notes.add(note);
 }
 
 async function main() {
@@ -86,7 +87,7 @@ async function main() {
   mkdirSync(tmp, { recursive: true });
   const work = mkdtempSync(join(tmp, 'panel-compare-'));
 
-  const tally = { cases: 0, differ: 0, kinds: new Map(), missing: new Set(), threw: { base: 0, head: 0 }, threwAt: new Set() };
+  const tally = { cases: 0, differ: 0, kinds: new Map(), missing: new Set(), notes: new Set(), threw: { base: 0, head: 0 }, threwAt: new Set() };
   const trees = {};
   const probeFile = (name) => `src/ui/zz-panel-compare-${name}.dom.test.js`;
   const overlay = Object.fromEntries(Object.keys(PARTS).map((name) => [probeFile(name), join(o.probes, `${name}.probe.js`)]));
@@ -134,6 +135,7 @@ async function main() {
   const threw = [...tally.threwAt].sort();
   for (const at of threw.slice(0, SHOWN)) console.log(`a call threw, so this was not compared: ${at}`);
   if (threw.length > SHOWN) console.log(`and ${threw.length - SHOWN} more parts that threw`);
+  for (const note of tally.notes) console.log(note);
   console.log(`${tally.cases} cases, ${tally.differ} differ; cases with a call that threw: base ${tally.threw.base}, head ${tally.threw.head}`);
   console.log(`dumps in ${work}`);
   if (!tally.cases) die('nothing was compared');

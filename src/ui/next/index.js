@@ -1,6 +1,7 @@
 // The new interface (?ui=next): the ordinary week and a question. It mounts in its own element beside
 // today's interface, hides the parts it replaces, and opens today's panels for everything else.
 import './next.css';
+import './band.css';
 import './drawer.css';
 import { h, setText, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
@@ -10,6 +11,8 @@ import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
 import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, LEAVE_WEEKS } from './model.js';
 import { createQuestion } from './question.js';
+import { createChatChrome } from './chatChrome.js';
+import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
 import { createMeter } from './beads.js';
 import { icon } from '../icons.js';
@@ -33,7 +36,7 @@ const MENUS = [
 const menuOf = (row) => ({ ops: 'build', build: 'build', staff: 'staff', office: 'office', models: 'models' }[row.go?.[0]] ?? 'reports');
 
 // The menus reached through the last button at the top right.
-const MORE = ['marketing', 'policies', 'ops', 'automation'];
+const MORE = ['policies', 'ops', 'automation'];
 // Rows of the needs list before "and N more".
 const SHOWN = 4;
 // At most this many marks in the office carry words.
@@ -118,9 +121,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // ---- chat
   const lines = [];
   const chatList = h('div.nx-lines');
-  const yak = h('div.nx-yak.nx-quiet', { 'data-occludes': '' }, img('yak', 92, 'nx-mascot'),
-    h('div.nx-yakhead', null, h('b', { text: 'Yak' }), h('button.nx-btn', { type: 'button', text: 'Reply', onclick: () => showChat() })),
-    chatList);
+  const yak = h('div.nx-yak.nx-quiet', { 'data-occludes': '' });
+  const chrome = createChatChrome({ yak, mascot: () => img('yak', 92, 'nx-mascot'), onReply: () => showChat() });
+  yak.append(chrome.head, chatList);
 
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.nx-redline', { hidden: true });
@@ -224,6 +227,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     });
     stopped.hidden = !s.pendingDecision;
 
+    chrome.update(s);
     seedChat(s);
     frameOffice(s, now);
     if (now - measured > 250) {
@@ -312,7 +316,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
   function say(e, s) {
     const who = s.staff.find((p) => p.id === e.fromId || p.name === e.from);
-    const face = who ? portraitImg(who, 34) : h('div.nx-face', null, icon(e.from?.startsWith('@') ? BOT_ICON[e.from] ?? 'bot.generic' : 'bot.news', { size: 24 }));
+    const face = who ? portraitImg(who, 34) : h('div.nx-face', null, icon(e.from?.startsWith('@') ? (chatApp(s).id === 'yak' ? BOT_ICON[e.from] ?? 'bot.generic' : 'brand.desknet') : 'bot.news', { size: 24 }));
     lines.push(h('div.nx-line', null, face,
       h('div', null, h('b', { text: who ? firstName(who) : String(e.from ?? 'News') }), h('span', { text: e.text }))));
     if (lines.length > 3) lines.shift();

@@ -195,6 +195,8 @@ All are CC0 1.0 (public domain), from Kenney's packs (kenney.nl) and from freeso
 | `sfx/retail_box.ogg` | own synthesis (filtered noise), CC0 1.0: a cardboard box set down |
 | `sfx/dotcom_bell.ogg` | own synthesis (inharmonic partials), CC0 1.0: a desk bell |
 | `sfx/letter_ping.ogg` | generated with Stable Audio 3 Small-SFX (Stability AI Community License, which permits use of outputs), a dry wooden tick with a small ping, trimmed to 0.5 s with a fade |
+| `sfx/red_tick.ogg` | freesound.org 'single-tick.wav' by DeltaCode, CC0 1.0 (https://freesound.org/people/DeltaCode/sounds/668355/), silence trimmed, level set |
+| `sfx/red_tock.ogg` | freesound.org 'clock_tickC_reversed-bass_trebble-boosted' by Mohagged, CC0 1.0 (https://freesound.org/people/Mohagged/sounds/810939/), silence trimmed, level set |
 | `sfx/deal_handbell.ogg` | freesound.org 'Ringing bell - happy.wav' by domrodrig, CC0 1.0 (https://freesound.org/people/domrodrig/sounds/116779/), two strikes of the one recording 180 ms apart (the second 2.5 dB softer, 1.5% higher in pitch, the first ring damped as it lands), trimmed with a short fade |
 | `sfx/deal_box.ogg` | freesound.org 'Cash Register Purchase' by Zott820, CC0 1.0 (https://freesound.org/people/Zott820/sounds/209578/), cut to 0.7 s from the first sound with a fade, levelled to -20 LUFS |
 | `sfx/deal_bell_preinternet.ogg` | freesound.org 'Typewriter Bell.wav' by ramsamba, CC0 1.0 (https://freesound.org/people/ramsamba/sounds/318687/), cut to 0.7 s with a fade, levelled to -20 LUFS |
