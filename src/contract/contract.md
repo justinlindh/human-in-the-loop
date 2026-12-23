@@ -442,7 +442,7 @@ People's growth is announced as events, so render, ui and audio can make it visi
 
 ```js
 { type: 'levelUp', staffId, level, gains }          // one per level gained; gains: { [skill]: n } added by that level
-{ type: 'promoted', staffId, seniority }            // seniority: 'mid' | 'senior'; follows the levelUp that caused it, same tick
+{ type: 'promoted', staffId, seniority, salary: { from, to } }   // seniority: 'mid' | 'senior'; salary: a week, before and after, as in trainingLanded; follows the levelUp that caused it, same tick
 { type: 'traitEarned', staffId, traitId, source }   // source: 'record' | 'training'
 { type: 'skillTrained', staffId, skill, gain }      // when a training program raises a skill
 ```
