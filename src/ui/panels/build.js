@@ -9,7 +9,7 @@ import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
-import { marketSize } from '../../sim/products.js';
+import { brokenTime, marketSize } from '../../sim/products.js';
 import { categoryOutlook } from '../../sim/market.js';
 import { modelCostPerCustomer } from '../../sim/economy.js';
 import { compatibilityMult } from '../../sim/web2.js';
@@ -19,7 +19,7 @@ import { Y2K_PROJECT } from '../../data/y2k.js';
 import { hasInventory } from './inventory.js';
 import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
 
-// Product stats as the player sees them (Freshness is stored as novelty).
+// Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
 
 const SIZE_INFO = { small: { name: 'Small' }, medium: { name: 'Medium' }, large: { name: 'Large' } };
@@ -132,7 +132,7 @@ export function buildPanel(ctx, arg) {
       h('span.tb', { text: unlocked ? a.blurb : lockText(a) }),
       h('span.tf', null, fit !== undefined ? stars(fit) : h('span.faint', { text: form.category && unlocked ? '? fit' : '' }),
         credit ? h('span.pill.good', null, icon('idea', { size: 12 }), ` ${credit}`) : null,
-        a.agentic && unlocked ? h('span.tag', { title: 'Agentic: needs human oversight' }, icon('agentic')) : null,
+        a.agentic && unlocked ? h('span.tag', { title: 'Agentic: people have to check it' }, icon('agentic')) : null,
         unlocked ? trendBadge(trendMult(s, 'angle', a.id)) : null));
       toggleClass(tile, 'on', form.angle === a.id);
       toggleClass(tile, 'locked', !unlocked);
@@ -384,23 +384,28 @@ export function buildPanel(ctx, arg) {
       // Migration is about a vendor's model version: with no live product built on one (the early eras), no card.
       !live.some((p) => p.model) && !migr.length ? null : h('div.card.other', null,
         h('b', null, icon('migrate'), ' Model migration'),
-        h('span.small.muted', { text: 'Vendors deprecate old versions. Skipping a migration hurts health.' }),
+        h('span.small.muted', { text: 'Vendors retire old versions. Skip a migration and the product breaks more every week.' }),
         migr.length ? h('div.col', null, ...migr.map((p) => h('div.row', { dataset: p.id === arg?.productId ? { product: p.id } : {} },
           h('span.small', { text: `${p.name}: due ${p.migrationDueWeek <= s.week ? 'NOW' : `in ${p.migrationDueWeek - s.week}w`}`, class: p.migrationDueWeek <= s.week ? 'bad-t small' : 'warn-t small' }),
           h('button.btn.small.blue', { onclick: () => startKind({ kind: 'migration', productId: p.id }) }, 'Migrate'))))
           : h('span.faint.small', { text: 'Nothing due.' })),
       h('div.card.other', null,
         h('b', null, icon('refactor'), ' Refactor'),
-        h('span.small.muted', { text: `Humans read and clean the code. Pays down tech debt (now ${Math.round(s.comprehensionDebt)}).` }),
+        h('span.small.muted', { text: `Humans read and clean the code. Cleans up messy code (now ${Math.round(s.comprehensionDebt)}).` }),
         h('button.btn.small.blue', { onclick: () => startKind({ kind: 'refactor' }) }, 'Start refactor')),
       h('div.card.other', null,
         h('b', null, icon('craft'), ' Craft project'),
         h('span.small.muted', { text: 'A lovingly hand-made side project. Big meaning boost for whoever builds it.' }),
         h('button.btn.small.blue', { onclick: () => startKind({ kind: 'craft' }) }, 'Start craft project')));
     // On the new screen Marketing is a tab of this menu, and each live product opens it picked.
-    if (live.length && (!s.unlocks || s.unlocks.marketing != null)) out.push(h('div.section.newonly', { style: { marginTop: '1em' } }, h('h3', null, 'Live products'),
-      ...live.map((p) => h('div.row.liverow', { dataset: { live: p.id } }, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `score ${p.score.toFixed(1)}` }), h('span.spacer'),
-        h('button.btn.small.blue.promote', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote')))));
+    // A failing product the player left is off "things need you", so it keeps a mark here.
+    const isLeft = ctx.leftNeeds?.for(s);
+    const failing = (p) => p.health < B.needsYou.health && !!isLeft?.(`weak:${p.id}`);
+    const promote = !s.unlocks || s.unlocks.marketing != null;
+    if (live.length && (promote || live.some(failing))) out.push(h('div.section.newonly', { style: { marginTop: '1em' } }, h('h3', null, 'Live products'),
+      ...live.map((p) => h('div.row.liverow', { dataset: { live: p.id } }, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `score ${p.score.toFixed(1)}` }),
+        failing(p) ? h('span.small.bad-t.leftmark', { text: brokenTime(s, p).words }) : null, h('span.spacer'),
+        promote ? h('button.btn.small.blue.promote', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote') : null))));
     out.push(h('div.section', { style: { marginTop: '1em' } }, h('h3', null, 'Start other work'), other));
     return out;
   }
@@ -436,7 +441,7 @@ function pickGuide(s) {
       h('li', null, h('b', { text: 'Category' }), ' sets the price and the crowd. Cheap ones like Notes have lots of customers at a few dollars; pricey ones like CRM have fewer customers who pay more and expect more.'),
       h('li', null, h('b', { text: 'Angle' }), ' is your pitch. Some fit a category far better than others. Ship a combo and it earns stars, so next time you know.'),
       h('li', null, h('b', { text: 'Size' }), ' is speed against reach. Small ships fast and cheap; bigger takes longer and draws more customers.'),
-      h('li', null, h('b', { text: 'Team' }), ' decides the reviews. Building makes Features, Craft makes Polish, Rigor makes Reliability, Ideas make Freshness. Reviewers punish a product missing any of the first three, so mix skills.')));
+      h('li', null, h('b', { text: 'Team' }), ' decides the reviews. Building makes Features, Craft makes Polish, Rigor makes Reliability (how rarely it breaks), Ideas make New ideas. Reviewers punish a product missing any of the first three, so mix skills.')));
   return el;
 }
 

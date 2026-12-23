@@ -264,7 +264,7 @@ export function officeGateReason(state, stage) {
   // Revenue, or from orCashWeek on, enough savings to carry the move instead.
   const savings = g.orCash && state.week >= (g.orCashWeek ?? 0) && state.cash >= g.orCash;
   if (g.mrr && totalMrr(state) < g.mrr && !savings) {
-    const need = `Needs $${g.mrr.toLocaleString('en-US')} MRR`;
+    const need = `Needs $${g.mrr.toLocaleString('en-US')} monthly income`;
     const when = state.founding?.startEra ? `company week ${g.orCashWeek ?? 0}` : dateLabel(g.orCashWeek ?? 0);
     return g.orCash ? `${need}, or $${g.orCash.toLocaleString('en-US')} in the bank from ${when}` : need;
   }

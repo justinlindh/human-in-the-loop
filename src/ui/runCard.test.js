@@ -11,7 +11,7 @@ describe('runCardData', () => {
     s.week = 130; s.stats.peakMrr = 52000; s.stats.launches = 4; s.stats.hires = 9;
     const d = runCardData(s, { title: 'IPO day!', score: 1234.6 });
     expect(d).toMatchObject({ company: 'Loopworks', initial: 'L', route: 'Classic SaaS', years: 2, ending: 'IPO day!', score: 1235, share: null, won: true });
-    expect(d.stats).toEqual([['Peak MRR', '$52K'], ['Launches', '4'], ['People hired', '9']]);
+    expect(d.stats).toEqual([['Best monthly income', '$52K'], ['Launches', '4'], ['People hired', '9']]);
   });
 
   it('names the route and the start\'s share of Classic for an era start', () => {

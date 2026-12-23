@@ -5,16 +5,18 @@ import { sparkValues, sparkTone, sparkSig, drawCashSpark } from './cashSpark.js'
 import { progressBar, goalsDoneText } from './goalProgress.js';
 import { setTip } from './tooltip.js';
 import { h, setText, setWidth, toggleClass, setClass, fmtMoney, fmtNum, calendarDate, clear } from './dom.js';
+import { MODIFIER_KEYS } from '../data/modifiers.js';
 import { B, trendName, trendText, trendEffects, trendPct, capacityOf } from './content.js';
 import { icon } from './icons.js';
 import { debtReadout, fmtRate } from './debtFlow.js';
-import { projectLabel, stalledProject } from './panels/common.js';
+import { projectLabel } from './panels/common.js';
 import { orderGoals } from './goalOrder.js';
-import { GOALS, ERA, strainOf, STRAIN_WARN, incidentLabel } from './v2content.js';
+import { GOALS, ERA, incidentLabel } from './v2content.js';
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
 import { needsSignals } from '../sim/needs.js';
 import { outageHeadline } from '../sim/incidents.js';
-import { orderRow, clearedByRetailer } from './panels/boxedOrder.js';
+import { orderRow } from './panels/boxedOrder.js';
+import { needList, goNeed } from './needs.js';
 import { boxRevenue } from '../sim/boxed.js';
 import { createMeter } from './next/beads.js';
 import { goalText } from '../sim/goals.js';
@@ -46,16 +48,11 @@ function historyNet(s) {
   return Number.isFinite(net) ? net : null;
 }
 
-// Modifier labels and polarity come from src/data/modifiers.js; the fallback covers the keys
-// where an increase hurts until that table is merged.
-const modMods = import.meta.glob('../data/modifiers.js', { eager: true });
-const MODIFIER_KEYS = Object.values(modMods)[0]?.MODIFIER_KEYS ?? {};
-const BAD_WHEN_UP = new Set(['meaningDrain', 'churn', 'staminaDrain', 'rogueRisk']);
 
 const isGood = (m) => {
   const k = MODIFIER_KEYS[m.key];
   if (k) return (m.value > 0) === (k.goodWhen === 'up');
-  return BAD_WHEN_UP.has(m.key) ? m.value < 0 : m.value > 0;
+  return m.value > 0;
 };
 
 function keyLabel(k) {
@@ -94,70 +91,8 @@ export function groupEffects(s) {
 
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
 
-// Money running out, nobody on maintenance and products failing, in that order; the sim decides each.
-function businessWarnings(s) {
-  const sig = needsSignals(s);
-  const out = [];
-  if (s.cash < 0) {
-    out.push({ key: 'cash', icon: 'money', urgent: true, text: sig.redWeeksLeft == null ? 'Cash is in the red' : `${weeks(sig.redWeeksLeft)} in the red left`, go: ['money'] });
-  } else if (sig.lowRunway) {
-    out.push({ key: 'runway', icon: 'money', urgent: true, text: sig.runwayWeeks ? `${weeks(sig.runwayWeeks)} of cash left` : 'Under a week of cash left', go: ['money'] });
-  }
-  // A boxed product with buyers and no stock: the three order buttons sit on the row.
-  for (const id of sig.outOfStock ?? []) {
-    const p = s.products.find((x) => x.id === id);
-    const why = clearedByRetailer(p) ? 'cleared by the retailer' : 'sold out';
-    out.push({ key: `sold:${id}`, icon: 'warn', urgent: true, text: `${p?.name ?? 'A product'} ${why}`, go: ['reports', { tab: 'inventory' }], orders: id });
-  }
-  if (sig.noMaintenance) out.push({ key: 'upkeep', icon: 'refresh', text: 'Nobody is on maintenance', go: ['staff'] });
-  // Several failing products fold into one line naming the worst.
-  const [worst, ...others] = sig.weakProducts;
-  if (worst) {
-    const name = s.products.find((p) => p.id === worst.productId)?.name ?? 'A product';
-    const stats = `health ${Math.round(worst.health)}, uptime ${Math.round(worst.uptime * 100)}%`;
-    out.push({
-      key: others.length ? `weak:${others.length + 1}` : `weak:${worst.productId}`, icon: 'warn',
-      text: others.length ? `${others.length + 1} products failing, worst ${name}: ${stats}` : `${name} is failing: ${stats}`,
-      go: ['reports', { productId: worst.productId }],
-    });
-  }
-  return out;
-}
-
 // Things waiting on the player, most urgent first. Each has a click-to-fix target.
-export function needsYou(s) {
-  const out = [];
-  if (s.outage?.unrecoverable) {
-    const p = s.products.find((x) => x.id === s.outage.productId);
-    out.push({ key: 'outage', icon: 'tray.outage', text: `Nobody can fix ${p?.name ?? 'the outage'}`, go: ['ops'] });
-  }
-  out.push(...businessWarnings(s));
-  // Several unstaffed projects fold into one line that opens the Projects tab.
-  const empty = s.projects.filter((j) => stalledProject(s, j));
-  if (empty.length === 1) {
-    const j = empty[0];
-    out.push({ key: `proj:${j.id}`, icon: 'tray.project', text: `Nobody is working on ${projectLabel(s, j)}`, go: ['build', { projectId: j.id }] });
-  } else if (empty.length > 1) {
-    const updates = empty.every((j) => j.kind === 'update');
-    out.push({ key: `proj:${empty.length}`, icon: 'tray.project', text: `${empty.length} ${updates ? 'product updates' : 'projects'} have nobody on them`, go: ['build', { projectId: empty[0].id }] });
-  }
-  for (const p of s.staff) {
-    if (p.pathPending) out.push({ key: `path:${p.id}`, icon: 'path', text: `${p.name.split(' ')[0]} can pick a career path`, go: ['staff', { staffId: p.id, pickPath: true }] });
-  }
-  for (const p of s.products) {
-    if (!p.killed && p.migrationDueWeek != null && !s.projects.some((j) => j.kind === 'migration' && j.productId === p.id)) {
-      const w = p.migrationDueWeek - s.week;
-      out.push({ key: `mig:${p.id}`, icon: 'migrate', text: `Migrate ${p.name} ${w <= 0 ? 'now' : `within ${w}w`}`, go: ['models'] });
-    }
-  }
-  // Several weeks at empty stamina is the warning sign before burnout.
-  const drained = s.staff.filter((p) => p.mood !== 'away' && p.mood !== 'burnout' && !s.flags?.leaveBooked?.[p.id] && strainOf(p) >= STRAIN_WARN).sort((a, b) => strainOf(b) - strainOf(a));
-  if (drained.length === 1) out.push({ key: `strain:${drained[0].id}`, icon: 'battery.low', text: `${drained[0].name.split(' ')[0]} looks exhausted`, go: ['staff', { staffId: drained[0].id }], quick: { label: 'Time off', action: { type: 'timeOff', staffId: drained[0].id } } });
-  else if (drained.length > 1) out.push({ key: `strain:${drained.length}`, icon: 'battery.low', text: `${drained.length} people look exhausted`, go: ['staff', { staffId: drained[0].id }] });
-  const idle = s.staff.filter((p) => p.assignment?.type === 'idle' && p.mood !== 'away').length;
-  if (idle) out.push({ key: 'idle', icon: 'team', text: `${idle} ${idle === 1 ? 'person is' : 'people are'} idle`, go: ['staff'] });
-  return out;
-}
+export const needsYou = (s) => needList(s);
 
 const SPEEDS = [
   { k: 0, ico: 'speed.pause', title: 'Pause (Space)' },
@@ -190,8 +125,8 @@ export function createHud({ root, controls, ui }) {
   const mrrVal = h('span.num');
   const mrrTrend = h('span.trend');
   const mrrSub = h('div.sub.opt');
-  const mrr = h('div.chip.mrr', { title: 'Monthly recurring revenue across live products' },
-    h('div.lbl', { text: 'MRR' }), h('div.val', null, mrrVal, mrrTrend), mrrSub);
+  const mrr = h('div.chip.mrr', { title: 'What customers pay you each month for your live products' },
+    h('div.lbl', null, h('span.long', { text: 'Monthly income' }), h('span.short', { text: 'A month' })), h('div.val', null, mrrVal, mrrTrend), mrrSub);
 
   // Box sales, a pre-internet product's income: beside Cash, and it stands in for MRR while nothing recurring is live.
   const boxVal = h('span.num');
@@ -209,16 +144,16 @@ export function createHud({ root, controls, ui }) {
     setTip(m.el, title);
     return m;
   };
-  const mBrand = meter('Brand', 'brand', 'Brand: multiplies signups and reduces churn. Slow to build.');
+  const mBrand = meter('Brand', 'brand', 'Brand: brings more signups, and fewer customers leave. Slow to build.');
   const mIk = meter('Know-how', 'know', 'Institutional Knowledge: how well your people understand your own systems.');
-  const DEBT_TIP = 'Tech debt\nCode nobody on staff understands anymore. Raises incidents.';
-  const mDebt = meter('Tech debt', 'debt', DEBT_TIP);
+  const DEBT_TIP = 'Messy code\nCode nobody on staff understands anymore. Attacks get through more easily, and outages take longer to fix.';
+  const mDebt = meter('Messy code', 'debt', DEBT_TIP);
   // Last week's net change beside the number; the tip lists where it came from.
   const debtRate = mDebt.rate;
   debtRate.classList.add('drate');
   let debtSig = '';
   // Fame joins the meters once it is above zero (late game).
-  const mFame = meter('Fame', 'fame', 'Fame: softens churn and hiring costs. Raised by fame campaigns; fades slowly.');
+  const mFame = meter('Fame', 'fame', 'Fame: fewer customers leave, and hiring costs less. Raised by fame campaigns; fades slowly.');
   mFame.el.style.display = 'none';
   const meters = h('div.chip.meters', null, mBrand.el, mIk.el, mDebt.el, mFame.el);
 
@@ -264,7 +199,7 @@ export function createHud({ root, controls, ui }) {
   const stripNeeds = h('span.tsb.needs'), stripWork = h('span.tsb'), stripGoals = h('span.tsb'), stripFx = h('span.tsb');
   // On phones the meters chip hides; the strip carries Brand, Know-how and Debt as small readouts.
   const smB = h('b.num'), smK = h('b.num'), smD = h('b.num');
-  const stripMeters = h('span.tsm', { title: 'Brand, Know-how and Tech debt' }, h('span.tsmi', null, h('i.brand'), 'B', smB), h('span.tsmi', null, h('i.ik'), 'K', smK), h('span.tsmi', null, h('i.debt'), 'TD', smD));
+  const stripMeters = h('span.tsm', { title: 'Brand, Know-how and Messy code' }, h('span.tsmi', null, h('i.brand'), 'B', smB), h('span.tsmi', null, h('i.ik'), 'K', smK), h('span.tsmi', null, h('i.debt'), 'MC', smD));
   const trayToggle = h('button.tray-toggle', { dataset: { occludes: '' }, 'aria-expanded': 'false', title: 'Show or hide the side cards', onclick: () => setTrayOpen(!trayOpen) },
     h('span.tsi', null, icon('caret.right', { size: 12 })), stripNeeds, stripWork, stripGoals, stripFx, stripMeters);
   let trayOpen = !phoneLayout();
@@ -309,7 +244,7 @@ export function createHud({ root, controls, ui }) {
           // An item can carry a one-tap fix next to it (e.g. time off for someone exhausted).
           const quick = n.quick ? h('button.btn.small.go.nquick', { onclick: (e) => { e.stopPropagation(); ui.act?.(n.quick.action); } }, n.quick.label) : null;
           const later = n.later ? h('button.btn.small.nquick', { onclick: (e) => { e.stopPropagation(); n.later.run(); traySig = ''; } }, n.later.label) : null;
-          const needRow = h('div.needrow', null, h(`button.need${n.urgent ? '.urgent' : ''}`, { onclick: () => (n.go[0] === 'money' ? ui.openMoney?.() : ui.open(...n.go)), title: 'Click to fix' },
+          const needRow = h('div.needrow', null, h(`button.need${n.urgent ? '.urgent' : ''}`, { onclick: () => (n.go[0] === 'money' ? ui.openMoney?.() : goNeed(ui, n.go)), title: n.note || 'Click to fix' },
             icon(n.icon, { size: 14 }), h('span', { text: n.text }), h('span.go', { text: '›' })), quick, later);
           needRow.dataset.needKey = n.key ?? '';
           const product = n.orders ? s.products.find((p) => p.id === n.orders) : null;
@@ -507,7 +442,7 @@ export function createHud({ root, controls, ui }) {
     const live = liveProducts(s);
     const hasBoxed = live.some((p) => p.boxed);
     const boxesOnly = hasBoxed && live.every((p) => p.boxed);
-    if (hasBoxed !== last.hasBoxed) { last.hasBoxed = hasBoxed; boxes.style.display = hasBoxed ? '' : 'none'; }
+    if (hasBoxed !== last.hasBoxed) { last.hasBoxed = hasBoxed; boxes.style.display = hasBoxed ? '' : 'none'; toggleClass(mrr, 'crowded', hasBoxed); }
     if (boxesOnly !== last.boxesOnly) { last.boxesOnly = boxesOnly; mrr.style.display = boxesOnly ? 'none' : ''; }
     if (hasBoxed) setText(boxVal, fmtMoney(boxRevenue(s)));
 
@@ -575,7 +510,7 @@ export function createHud({ root, controls, ui }) {
     last.trayAt = now;
     if (!neg) last.redLeft = null;
     // Goal progress bars move weekly, so the week is part of the signature while any goal shows one.
-    const sig = `${s.week}|${Object.entries(s.goals ?? {}).map(([k, v]) => `${k}${v.done}`).join()}|${allNeeds(s).map((n) => `${n.key}${n.text}`).join(',')}|${s.outage ? `${s.outage.productId}:${s.outage.unrecoverable}` : ''}|${s.projects.map((j) => j.id).join(',')}|${s.market?.trend}|${(s.modifiers ?? []).map((m) => m.id).join(',')}|${(s.scheduled ?? []).map((x) => `${x.week}${x.payload?.effects?.cash ?? ''}`).join(',')}`;
+    const sig = `${s.week}|${Object.entries(s.goals ?? {}).map(([k, v]) => `${k}${v.done}`).join()}|${allNeeds(s).map((n) => `${n.key}${n.text}${n.note ?? ''}`).join(',')}|${s.outage ? `${s.outage.productId}:${s.outage.unrecoverable}` : ''}|${s.projects.map((j) => j.id).join(',')}|${s.market?.trend}|${(s.modifiers ?? []).map((m) => m.id).join(',')}|${(s.scheduled ?? []).map((x) => `${x.week}${x.payload?.effects?.cash ?? ''}`).join(',')}`;
     if (sig !== traySig) { traySig = sig; buildTray(s); }
     for (const b of trayBinds) b(s);
   }

@@ -18,7 +18,7 @@ export function masterLine(p) {
   if (!m || p.version > 1) return null;
   return m === 'verify'
     ? `Master verified before duplication: ${fmtMoney(B.preinternet.verifyCost)}, +${B.preinternet.verifyReliability} reliability. Change it in Policies.`
-    : `Shipped on the deadline: +${fmtMoney(B.preinternet.rushCash)}, +${B.preinternet.rushDebt} tech debt. Change it in Policies.`;
+    : `Shipped on the deadline: +${fmtMoney(B.preinternet.rushCash)}, +${B.preinternet.rushDebt} messy code. Change it in Policies.`;
 }
 
 // An empty shelf the retailer's clearance emptied: the clearance keeps copies of anything that sells, so it

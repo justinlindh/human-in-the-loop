@@ -592,7 +592,8 @@ state.needsLeft: { [key]: { week, level } }   // default {}; week: when it was l
 
 - Keys belong to ui, one per problem and subject (`weak:<productId>`, never a count). The sim doesn't interpret them.
 - A key is a non-empty string of at most 80 characters, and a level is a finite number.
-- ui decides when a left row returns. It sends `returnNeed` once, when the problem is over, so the same problem starting again is a new row. A row whose level has clearly risen shows again and says what changed. Leaving it again stores the new level.
+- ui decides when a left row returns. It sends `returnNeed` once, when the problem is over, so the same problem starting again is a new row.
+- The rows for maintenance and for a person with nothing to do stay away for at least 52 weeks from `week`, even if the problem goes away and starts again in between.
 - At most 100 entries. When one more is left, the one with the oldest `week` goes, and among equals the first one stored.
 - Neither action pushes an event or draws from `state.rng`, and bots never send them.
 - Old saves load a missing `needsLeft` as `{}`.
@@ -663,7 +664,7 @@ state.outage = null | { productId, kind, severity, weeks, unrecoverable,
 ```
 
 - Fires when an outage clears, or in the same week for a severity 4 or 5 incident that takes nothing down (a breach, a phishing hit). Caught incidents never fire it.
-- `helped` and `hurt` are short plain lines, e.g. 'Priya caught it early', 'Tech debt 34 made this 1.9x harder to fix'.
+- `helped` and `hurt` are short plain lines, e.g. 'Priya caught it early', 'Messy code (34) made this 1.9x harder to fix'.
 - The postmortem, by kind:
   - Agent kinds: the SEV decision (same eventIds, `INCIDENT_EVENT[kind]`) is raised from `incidentResolved` instead of at the alarm, with `vars` carrying `incidentWeeks`, `incidentCost`, `incidentResponders`, `incidentHelped` and `incidentHurt` (the event's weeks, cost, responderIds, helped and hurt), so the summary and the write-up's responders survive a save and reload while the decision is pending. It keeps its first two choices, drops "Publish a public postmortem", and adds the two below.
   - Security kinds: the decision stays at the alarm, since its choices respond to the attack (pay the ransom, restore from backups). The resolution card offers only the two below, as a small follow-up decision (`incident_postmortem`), whose `vars` carry the same five keys.
@@ -884,10 +885,10 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 
 - The default is the event's own `defaultChoice`, else its entry in `src/data/ask-defaults.js`, else its choice with no effect. It applies only to something the player was shown and didn't answer; a prompt or letter takes its ignore outcome then, and the Yak line names what the team picked. It never costs more than answering cautiously.
 - With `B.pacing.askExpiry` on, at most `B.attention.queueCap` everyday asks wait; emergencies, must-answer asks and dated questions don't count. When another arrives, the least pressing, oldest everyday one expires at once and emits `askExpired`. With it off, nothing expires: `expireAsk` refuses with 'Expiry is off', and the queue has no cap.
-- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy, the moonshot's unveiling and the review of a four-day week (`four_day_week_review`). They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
+- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy, the moonshot's unveiling, the review of a four-day week (`four_day_week_review`) and, with `B.pacing.firstTest` on, the first user test (`first_user_test`). They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
 
 ```js
-opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet, the four-day-week review), false for the work policy and every other ask
+opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet, the four-day-week review, and the first user test with `B.pacing.firstTest` on), false for the work policy and every other ask
 ```
 
 - Above 1x, the attention clock may open an ask with `opensEarly` after the 1x gap, and the next everyday ask makes up the time. An ask with `opensEarly` also skips the watching-stretch hold. The other must-answer asks come after those: they wait for the normal gap plus any time owed, and that hold applies to them.
@@ -1085,7 +1086,7 @@ brokenTime(state, product, health = product.health) -> { days, amount, often, wo
 
 ```js
 productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
-// detail: facts the game already shows ("Broken 3 days a week", "Freshness 1.9 of 10, was 5.3 at release", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
+// detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
 // fix: 'staff' | 'update' | 'migrate' | 'order' | 'patch' | 'consultants' | null
 //   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix

@@ -41,15 +41,36 @@
 /* Phones in landscape (500 px tall or less): one compact top-bar row (company, cash, MRR, team,
    speed; the meters hide), a one-row menu of smaller buttons, and panels and modals that fit
    between the top bar and the menu and scroll inside. The tray folds and Yak starts collapsed. */
+/* The money tile's label has a short form for the sideways phone, where the long one would push the
+   speed keys off the edge. */
+.hitl .chip.mrr .lbl .short { display: none; }
+/* An upright phone takes the short form too once the box sales tile makes four in the row. */
+@media (max-width: 500px) {
+  .hitl .chip.mrr.crowded .lbl .long { display: none; }
+  .hitl .chip.mrr.crowded .lbl .short { display: inline; }
+}
 @media (max-height: 500px) and (pointer: coarse) {
+  .hitl .chip.mrr .lbl .long { display: none; }
+  .hitl .chip.mrr .lbl .short { display: inline; }
   .hitl .topbar { flex-wrap: nowrap; }
   .hitl .topbar > .spacer { order: 2; flex: 1 1 0; height: auto; }
   .hitl .chip.company, .hitl .chip.cash, .hitl .chip.mrr, .hitl .chip.team { order: 0; flex: none; }
+  /* Only the company tile gives way when the row is full: its name shortens. */
+  .hitl .chip.company { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  .hitl .chip.company .logo { display: none; }
   .hitl .chip.speed { order: 3; flex: none; }
   .hitl .chip.meters { display: none; }
   .hitl .chip { padding: 0.2em 0.55em; }
   .hitl .chip .val { font-size: 1.1em; }
   .hitl .chip .sub { display: none; }
+  /* The narrowest sideways phones give the company's name what the tiles can spare; a falling
+     income keeps its arrow. */
+  @media (max-width: 700px) {
+    .hitl .topbar { column-gap: 0.25em; }
+    .hitl .chip.cash, .hitl .chip.mrr, .hitl .chip.team, .hitl .chip.company { padding: 0.2em 0.3em; }
+    .hitl .chip.mrr .trend:not(.down) { display: none; }
+    .hitl .chip.speed { gap: 0.15em; padding: 0.3em 0.2em; }
+  }
   .hitl .menu { --mbtn-w: 3.5em; flex-wrap: nowrap; }
   .hitl .mbtn { height: 3.2em; }
   .hitl .mbtn .lbl { font-size: 0.62em; }

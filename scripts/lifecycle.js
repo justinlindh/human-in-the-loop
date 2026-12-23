@@ -81,8 +81,6 @@ try {
     await clickText(/Color and more/);
     await page.locator('input.fc-name').fill(name);
     await page.locator('input.seed').fill(String(seed));
-    await click(page.locator('[data-fund="preseed"]'));
-    if (shots) await shot('4-funding.png');
     await click(page.locator('.fc-open'));
     await page.waitForTimeout(800);
   };
@@ -100,11 +98,13 @@ try {
   });
   await page.waitForTimeout(1000);
   await closeAll();
-  // Advances n weeks, resolving any decision first (tick does nothing while one is pending).
+  // Advances n weeks, resolving any decision first (tick does nothing while one is pending). A tick can
+  // open a decision without passing a week, so it counts weeks passed rather than ticks.
   const defineAdvance = () => page.evaluate(() => {
     window.__advance = (n) => {
       const H = window.__HITL;
-      for (let i = 0; i < n; i++) {
+      const target = H.state.week + n;
+      for (let i = 0; i < n * 3 && H.state.week < target; i++) {
         for (let g = 0; g < 5 && H.state.pendingDecision; g++) H.dispatch({ type: 'resolveDecision', choice: 0 });
         H.tickN(1);
       }

@@ -5,13 +5,15 @@ import './band.css';
 import './drawer.css';
 import './builds.css';
 import { createBuilds, crewOf } from './builds.js';
-import { h, setText, fmtMoney, calendarDate, toggleClass } from '../dom.js';
+import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, LEAVE_WEEKS } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor } from './model.js';
+import { goNeed } from '../needs.js';
+import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
 import { createChatChrome } from './chatChrome.js';
 import { chatApp } from '../../data/early-eras.js';
@@ -33,11 +35,8 @@ const MENUS = [
   { id: 'reports', name: 'Company', pic: 'menu-company' },
   { id: 'models', name: 'AI', pic: 'menu-ai' },
 ];
-// Which menu a row of "things need you" is counted on.
-const menuOf = (row) => { const m = menuFor(row.go?.[0]); return MENUS.some((x) => x.id === m) ? m : 'reports'; };
-
 // Rows of the needs list before "and N more".
-const SHOWN = 4;
+const SHOWN = 3;
 // At most this many marks in the office carry words.
 const WORDS = 3;
 // How long an office party is left to itself.
@@ -58,7 +57,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const team = h('b.nx-fig');
   const brand = createMeter('brand', 'Brand');
   const know = createMeter('know', 'Know-how');
-  const debt = createMeter('debt', 'Tech debt');
+  const debt = createMeter('debt', 'Messy code');
   const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
   const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
   const calendar = h('div.nx-calendar');
@@ -89,20 +88,17 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     stopped);
 
   // ---- things that need you
-  // What the player left, and the week each comes back.
-  const later = new Map();
+  // What the player left, kept with the company.
+  const left = ui.leftNeeds;
   let allRows = false;
   let unfolded = false;
   const needs = h('div.nx-frame.nx-needs', { 'data-occludes': '' });
   let needsSig = '';
 
   // ---- menus
-  const badges = {};
   const items = {};
-  const menu = h('nav.nx-frame.nx-menu', { 'data-occludes': '' }, ...MENUS.map((m) => {
-    badges[m.id] = h('span.nx-badge', { hidden: true });
-    return (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => open(m.id) }, img(m.pic, 64), h('span', { text: m.name }), badges[m.id]));
-  }));
+  const menu = h('nav.nx-frame.nx-menu', { 'data-occludes': '' }, ...MENUS.map((m) =>
+    (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => open(m.id) }, img(m.pic, 64), h('span', { text: m.name })))));
 
   // ---- chat
   const lines = [];
@@ -114,6 +110,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.nx-redline', { hidden: true });
   root.append(top, time, needs, menu, yak, redline);
+  const numbers = createNumbers({
+    targets: { ...items, cash: top.querySelector('.nx-money'), chat: yak },
+    panel: () => layer.querySelector(':scope > .panel-wrap > .panel'),
+    current: () => ui.currentMenu?.() ?? null,
+    go: (target) => go(target),
+  });
 
   // ---- the drawer
   // A box stands over a panel in the same place, so it closes first.
@@ -149,7 +151,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const chatClosed = () => (phoneLayout() ? !chatPanel.maximized : chatPanel.el.classList.contains('collapsed'));
   function showPrompt(id) { showChat(); chatFor = true; chatPanel.revealPrompt(id); }
 
-  function go(target) { if (target?.[0] === 'yak') showPrompt(target[1]); else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); } else if (target) open(target[0], target[1]); }
+  // Anything that opens over the screen closes a box standing there first.
+  const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; } };
+  function go(target) {
+    if (target?.[0] === 'yak') showPrompt(target[1]);
+    else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); }
+    else goNeed(opener, target);
+  }
 
   function needRow(s, r) {
     const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
@@ -158,11 +166,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         h('div.nx-acts', null,
           h('button.nx-btn.nx-turn', { type: 'button', text: r.verb, onclick: () => go(r.go) }),
           r.quick ? h('button.nx-btn', { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null,
-          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { for (const k of r.leave) later.set(k, s.week + LEAVE_WEEKS); needsSig = ''; } }) : null)));
+          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); needsSig = ''; slowAt = -Infinity; } }) : null)));
   }
 
   function renderNeeds(s, rows, folded) {
-    needs.hidden = !rows.length;
+    setHidden(needs, !rows.length);
     toggleClass(needs, 'nx-folded', folded);
     if (!rows.length) return needs.replaceChildren();
     const head = h('button.nx-needhead', { type: 'button', onclick: () => { unfolded = !unfolded; needsSig = ''; } },
@@ -190,7 +198,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     const job = watched && lastS?.projects.find((j) => j.id === watched);
     if (job) return office.set(crewOf(s, job).filter((p) => !p.remote).map((p) => ({ id: p.id, ring: true, text: '' })));
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
-    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !(later.get(`idle:${p.id}`) > s.week)).slice(0, 1);
+    const isLeft = left.for(s);
+    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
     office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) })));
   }
 
@@ -219,7 +228,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision ? 0 : speed));
       toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
     });
-    stopped.hidden = !s.pendingDecision;
+    setHidden(stopped, !s.pendingDecision);
     lastS = s;
     builds.update(s, size);
     toggleClass(root, 'nx-building', !builds.el.hidden);
@@ -254,13 +263,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       chatFor = false;
       layer.classList.remove('nx-chat');
     }
-    mail.hidden = !mailOn(s);
-    if (!mail.hidden) { const unread = unreadCount(s); mailCount.hidden = !unread; setText(mailCount, unread); }
+    setHidden(mail, !mailOn(s));
+    if (!mail.hidden) { const unread = unreadCount(s); setHidden(mailCount, !unread); setText(mailCount, unread); }
     question.update(s, s.pendingDecision ?? null);
     toggleClass(layer, 'nx-asking', question.open);
     toggleClass(layer, 'nx-banded', question.big);
     const preview = previewView?.cells.cash;
-    delta.hidden = !preview;
+    setHidden(delta, !preview);
     toggleClass(weekStat, 'nx-trying', !!preview);
     if (preview) setText(delta, shortAmount(preview));
     for (const [m, part, key] of meters) {
@@ -285,26 +294,19 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         calendar.replaceChildren(h('span.nx-now', { text: 'Now' }), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` })));
       }
 
-      const rows = needRows(s, ui.extraNeeds?.(s) ?? [], later);
+      const rows = needRows(s, ui.extraNeeds?.(s) ?? [], left.for(s));
       const danger = rows.find((r) => r.tone === 'danger');
-      redline.hidden = !danger;
+      setHidden(redline, !danger);
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
-      const nsig = `${folded}|${rows.map((r) => r.key + r.title).join(',')}`;
+      const nsig = `${folded}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
       if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded); officeSig = ''; }
 
-      // The counts on the menu add up to the list, and a count with danger in it is red.
-      for (const m of MENUS) {
-        const mine = rows.filter((r) => menuOf(r) === m.id);
-        const b = badges[m.id];
-        b.hidden = !mine.length;
-        setText(b, mine.length);
-        toggleClass(b, 'nx-danger', mine.some((r) => r.tone === 'danger'));
-        const absent = m.id === 'models' && !!s.unlocks && s.unlocks.models == null;
-        if (items[m.id].hidden !== absent) items[m.id].hidden = absent;
-      }
+      numbers.update(rows);
+      const absent = !!s.unlocks && s.unlocks.models == null;
+      setHidden(items.models, absent);
     }
-    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), [...later].join(), s.week].join('|');
+    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
@@ -328,7 +330,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     if (s === chatState) return;
     chatState = s;
     lines.length = 0;
-    later.clear();
     chatList.replaceChildren();
     yak.classList.add('nx-quiet');
     for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);

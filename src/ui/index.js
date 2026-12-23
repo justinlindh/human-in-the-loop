@@ -23,6 +23,8 @@ import { progressBar, goalsDoneText } from './goalProgress.js';
 import { createGrowth, growthToast } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
+import { createLeftNeeds } from './leftNeeds.js';
+import { createPickPeople } from './pickPeople.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
 import { icon } from './icons.js';
@@ -30,7 +32,8 @@ import { createSettings } from './settings.js';
 import { watchFullscreen } from './fullscreen.js';
 import { pacingOn } from './pacing.js';
 import { createAmbient, routeAmbient } from './ambient.js';
-import { createTitle } from './title.js';
+import { createTitle, BUILD_VERSION } from './title.js';
+import { createWhatsNew } from './whatsNew.js';
 import { createGameOver } from './gameover.js';
 import { createTutorial, tutorialDone } from './tutorial.js';
 import { createBuildMode } from './buildmode.js';
@@ -56,7 +59,7 @@ import { dealBeats } from './deals.js';
 import { createMailButton, letterArrived, mailOn } from './mail.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
-import { GOALS, GOAL, goalReward, unlockInfo, CATALOG } from './v2content.js';
+import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere } from './v2content.js';
 
 // UI sound cues go out as window events so the audio lane needs no reference to the UI.
 export function sfx(name) {
@@ -176,6 +179,10 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.openAdvisors = () => advisors.open();
   const officePrompt = createOfficePrompt();
   ui.extraNeeds = (s) => officePrompt.rows(s);
+  ui.leftNeeds = createLeftNeeds({ act: (a) => act(a, { quiet: true }), live: getState });
+  ui.currentMenu = () => menu.current;
+  ui.pickPeople = createPickPeople(ctx);
+  ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
   const hud = createHud({ root: layer, controls, ui });
 
@@ -342,7 +349,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   const trainingCard = createTrainingCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
-  const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone) });
+  const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION });
+  const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone), whatsNew });
   watchFullscreen(layer);
   ui.openSettings = () => settings.open();
   ui.isMuted = () => settings.isMuted();
@@ -350,6 +358,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   const title = createTitle({
     getState,
     layer, controls, sfx,
+    whatsNew,
+    leftNeeds: ui.leftNeeds,
     toast: (text, tone) => toasts.push(text, tone),
     openSettings: () => settings.open(),
     onStart: ({ fresh }) => {
@@ -628,7 +638,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         case 'incident': {
           const p = state.products.find((x) => x.id === e.productId);
           if (routeAmbient(ambient, e, state)) break;
-          toasts.push(e.caught ? `An overseer caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
+          toasts.push(e.caught ? `Someone checking the ${agentsHere(state) ? 'agents' : 'work'} caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
           break;
         }
         case 'award':
