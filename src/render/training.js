@@ -54,6 +54,8 @@ const ASIDE_M = 0.85;                       // people keep this far from the lin
 const WIDE = 0.62;                          // half the picture's width, per metre from the camera
 const BEHIND_M = 1.7;                       // and nobody walks in this close behind them
 const WAVE_FRONT_M = 2.2, WAVE_SIDE_M = 0.6;   // walkers wait outside this strip, toward the camera from someone waving goodbye
+const WAVE_EDGE_M = 0.4;                    // someone this far off the strip's middle hardly hides them, so they can wait there
+const WAVE_ROOM_M = 0.65;                   // and nobody walks this close to them, from any side
 const GATHER_S = 9;                        // nobody waits longer than this for someone to reach their place
 const LAST_CALL_S = 120;                    // a breakthrough that never gets the camera plays small after this
 const READ_S = 0.7;                         // a small card's last line has been up this long: it was read
@@ -270,10 +272,20 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     const x = p.x - lens.x, z = p.z - lens.z, deep = -(x * d[0] + z * d[1]);
     return deep > 0 && deep < PUSH.from + 0.3 + BEHIND_M && Math.abs(x * rt[0] + z * rt[1]) < 0.3 + WIDE * deep;
   }
-  // Whether somebody at `p` stands between the overhead camera and a person waving goodbye.
-  function hidesWave(g, p) {
+  // How far `p` is from the middle of the strip between the overhead camera and a person waving goodbye.
+  // Infinity outside the strip.
+  function offWave(g, p) {
     const yaw = getYaw(), x = p.x - g.r.pos.x, z = p.z - g.r.pos.z, along = x * sin(yaw) + z * cos(yaw);
-    return along > 0.2 && along < WAVE_FRONT_M && Math.abs(x * cos(yaw) - z * sin(yaw)) < WAVE_SIDE_M;
+    const side = Math.abs(x * cos(yaw) - z * sin(yaw));
+    return along > 0.2 && along < WAVE_FRONT_M && side < WAVE_SIDE_M ? side : Infinity;
+  }
+  const crowdsWave = (g, p) => hypot(p.x - g.r.pos.x, p.z - g.r.pos.z) < WAVE_ROOM_M;
+  // Whether a step from `from` to `to` has to wait for a goodbye. Someone who already hides them, or
+  // stands against them, walks on: stopping there would be worse.
+  function crossesWave(g, from, to) {
+    const now = offWave(g, from);
+    if (now < WAVE_EDGE_M || crowdsWave(g, from)) return false;
+    return crowdsWave(g, to) || offWave(g, to) < now;
   }
   // Someone about to walk into the picture, or in front of a goodbye, waits outside it. Someone already
   // in it walks on out, but not across the front.
@@ -281,7 +293,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (!r.path.length || (!goers.size && run?.size !== 'full')) return false;
     const next = r.path[0], d = hypot(next.x - r.pos.x, next.z - r.pos.z) || 1, k = Math.min(1, 0.5 / d);
     const to = { x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k };
-    for (const g of goers.values()) if (g.r !== r && g.phase !== 'walk' && hidesWave(g, to) && !hidesWave(g, r.pos)) return true;
+    for (const g of goers.values()) if (g.r !== r && g.phase !== 'walk' && crossesWave(g, r.pos, to)) return true;
     if (run?.size !== 'full' || !run.lens || r === run.r || run.mates.includes(r)) return false;
     if (inShot(to, run) && !inShot(r.pos, run)) return true;
     const now = offLine(r.pos, run.lens, run.spot), then = offLine(to, run.lens, run.spot);

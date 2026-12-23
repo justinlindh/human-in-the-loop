@@ -48,7 +48,9 @@ function play() {
   };
   // Two people about to walk past the one waving, seen from the first view: one a metre in front, one behind.
   const passing = (r, k) => { const s = Math.SQRT1_2, at = (side) => ({ x: r.pos.x + s * k + s * side, z: r.pos.z + s * k - s * side }); return R.training.keepsOut({ id: 'passer', pos: at(0.8), path: [at(-2)] }); };
-  run(16, (i) => { const r = rec(who), a = r.char.anim; if (a === 'wave') out.passing ??= { front: passing(r, 1), behind: passing(r, -1) }; if (!r.temp && !r.hidden && out.passing) out.passed ??= passing(r, 1); if (out.anims.at(-1) !== a) out.anims.push(a); if (r.hidden && hiddenAt == null) hiddenAt = i / 30; if (!r.hidden) bagStep(r); });
+  // And people whose way leads right over the spot, from k metres toward the camera and side metres across.
+  const through = (r, k, side) => { const s = Math.SQRT1_2, pos = { x: r.pos.x + s * k + s * side, z: r.pos.z + s * k - s * side }; return R.training.keepsOut({ id: 'passer', pos, path: [{ x: r.pos.x, z: r.pos.z }] }); };
+  run(16, (i) => { const r = rec(who), a = r.char.anim; if (a === 'wave') out.passing ??= { front: passing(r, 1), behind: passing(r, -1), overFromBehind: through(r, -1, 0), overFromTheEdge: through(r, 0.6, 0.55), alreadyInFront: through(r, 0.9, 0.1) }; if (!r.temp && !r.hidden && out.passing) out.passed ??= passing(r, 1); if (out.anims.at(-1) !== a) out.anims.push(a); if (r.hidden && hiddenAt == null) hiddenAt = i / 30; if (!r.hidden) bagStep(r); });
   out.hiddenAt = hiddenAt;
   let landed = null;
   for (let w = 0; w < 5 && !landed; w++) { landed = next().find((e) => e.type === 'trainingLanded'); if (!landed) run(7); }
@@ -262,7 +264,7 @@ describe('someone sent on a course', () => {
   });
 
   it('holds anyone about to walk between the camera and the wave until it is over', () => {
-    expect(out.passing).toEqual({ front: true, behind: false });
+    expect(out.passing).toEqual({ front: true, behind: false, overFromBehind: true, overFromTheEdge: true, alreadyInFront: false });
     expect(out.passed).toBe(false);
   });
 
