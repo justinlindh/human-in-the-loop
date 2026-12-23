@@ -23,6 +23,10 @@ export const FUNCTIONS = ['engineering', 'support', 'sales', 'marketing', 'qa', 
 export const newRobot = () => ({ status: 'ok', cause: null, since: null, breakdowns: 0, sabotages: 0, calmUntil: null, googly: false });
 export const SAVE_VERSION = 2;
 
+// What the company remembers about training: conference and course returns since the last breakthrough, the weeks
+// of the last breakthrough and the last product idea, and how often each program has landed.
+export const noTraining = () => ({ sinceBreakthrough: 0, lastBreakthroughWeek: null, lastIdeaWeek: null, landed: {} });
+
 // The two founders asked for, or the default pair when the request is missing or invalid.
 function founderPair(founders) {
   const ok = Array.isArray(founders) && founders.length === 2 && founders[0] !== founders[1] && founders.every((id) => ARCHETYPES[id]);
@@ -81,6 +85,8 @@ function buildGarage({ seed, companyName, logoColor, tagline, founders, funding,
     asks: [],
     advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} },
     discoveredCombos: {},
+    comboIdeas: {},
+    training: noTraining(),
     outage: null,
     incidentLog: [],
     lowCashWeeks: 0,

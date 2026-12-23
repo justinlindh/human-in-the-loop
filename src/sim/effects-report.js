@@ -193,11 +193,17 @@ function peopleFile() {
   const traits = table(['Trait', 'Effects', 'Era'], list(TRAITS).map((t) => [t.name, t.id === 'legacy_whisperer'
     ? `present senior engineer: new Web 2.0 web-project work x${B.web2.whispererWorkMult} instead of x${B.web2.workMult}; earned after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot`
     : modText(t.mods), t.era ?? 'any']));
+  const T = B.training;
   const training = table(['Program', 'Cost', 'Gains', 'Away'], list(TRAINING).map((t) => [t.name, money(t.cost),
-    [t.xp && `XP +${t.xp}`, t.skill && `skill +${t.skill}`, t.meaning && `meaning +${t.meaning}`, t.brand && `brand +${t.brand}`, t.knowledge && `knowledge +${t.knowledge}`].filter(Boolean).join(', '), t.awayWeeks ? `${t.awayWeeks} weeks` : '-']));
+    [`XP +${t.xp}`, t.id === 'workshop' ? `chosen skill +1 to +${T.rolls.length}` : `${t.id === 'course' ? 'the two skills the role uses most' : 'main skill and one other the role uses'} +0 to +${T.rolls.length - 1} each`,
+      T.meaning[t.id] && `meaning +${T.meaning[t.id].join(' to +')}`, t.brand && `brand +${t.brand}`, T.knowledge[t.id] && `knowledge +${T.knowledge[t.id].join(' to +')}`,
+      T.idea[t.id] && `${Math.round(T.idea[t.id] * 100)}% product idea`].filter(Boolean).join(', '), t.awayWeeks ? `${t.awayWeeks} weeks` : '-']));
+  const trainingRules = `- One training per person every ${B.trainingGapWeeks} weeks, whichever program. Everything lands on the return, or the next week for a workshop.
+- A return from a conference or course is a breakthrough ${Math.round(T.breakthrough * 100)}% of the time, at most once every ${T.breakthroughGapWeeks} weeks in the company, and for certain by the ${T.breakthroughSure}th without one: a trait half the time, otherwise +${T.breakthroughSkill} on one skill.
+- At most one product idea every ${T.ideaGapWeeks} weeks in the company.`;
   const paths = table(['Path', 'Role', 'Effects'], list(PATHS).map((p) => [p.name, ROLES[p.role]?.name ?? p.role, modText(p.mods)]));
   const pushes = Object.keys(VACATION_PUSHES).join(', ');
-  return `${HEADER}# People\n\n## Roles\n\n${roles}\n\n## Seniority\n\n${pay}\n\n## Traits\n\n${traits}\n\n## Training\n\n${training}\n\n## Career paths\n\n${paths}\n\n## Vacations and strain\n\n- Everyone takes ${B.vacationWeeks} weeks of vacation a year, with at most ${Math.round(B.vacationMaxShare * 100)}% of the team away at once.\n- An outage, Crunch Mode${pushes ? ` or a push (${pushes})` : ''} postpones a vacation by ${B.vacationPostponeWeeks} weeks and adds ${B.vacationPostponeStrain} strain, at most ${B.vacationMaxPostpones} times in a row.\n`;
+  return `${HEADER}# People\n\n## Roles\n\n${roles}\n\n## Seniority\n\n${pay}\n\n## Traits\n\n${traits}\n\n## Training\n\n${training}\n\n${trainingRules}\n\n## Career paths\n\n${paths}\n\n## Vacations and strain\n\n- Everyone takes ${B.vacationWeeks} weeks of vacation a year, with at most ${Math.round(B.vacationMaxShare * 100)}% of the team away at once.\n- An outage, Crunch Mode${pushes ? ` or a push (${pushes})` : ''} postpones a vacation by ${B.vacationPostponeWeeks} weeks and adds ${B.vacationPostponeStrain} strain, at most ${B.vacationMaxPostpones} times in a row.\n`;
 }
 
 function productsFile() {
