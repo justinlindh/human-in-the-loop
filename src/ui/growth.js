@@ -28,8 +28,9 @@ export function createGrowth() {
   }
 
   // Records a batch of events; returns one summary per person for the batch, for toasts.
-  // `carded` holds the ids whose training return is told by its card.
-  function add(events, week, carded = new Set()) {
+  // `carded` holds the ids whose training return is told by its card; `told`, those whose promotion the
+  // growth card tells.
+  function add(events, week, carded = new Set(), told = new Set()) {
     const people = new Map();
     const of = (id) => { if (!people.has(id)) people.set(id, { staffId: id, level: null, gains: {}, promoted: null, traits: [], trained: [] }); return people.get(id); };
     // Where a card tells a training return, its level, promotion, trait and skill events raise nothing else.
@@ -50,7 +51,8 @@ export function createGrowth() {
         for (const [k, n] of Object.entries(e.gains ?? {})) { u.gains[k] = (u.gains[k] ?? 0) + n; b.gains[k] = (b.gains[k] ?? 0) + n; }
         note(e.staffId, { week, kind: 'level', text: `Level ${e.level}` });
       } else if (e.type === 'promoted') {
-        u.promoted = e.seniority; b.promoted = e.seniority;
+        u.promoted = e.seniority;
+        if (!told.has(e.staffId)) b.promoted = e.seniority;
         note(e.staffId, { week, kind: 'promoted', text: `Promoted to ${seniorityName(e.seniority)}` });
       } else if (e.type === 'traitEarned') {
         const name = traitInfo(e.traitId).name;
@@ -74,6 +76,12 @@ export function createGrowth() {
     markSeen: (id) => unseen.delete(id),
     reset: () => { log.clear(); unseen.clear(); returned.clear(); },
   };
+}
+
+// The sim's notices about a career path or a new legend, for someone the growth card tells of.
+export function growthToastCarded(state, told, text) {
+  if (!/ is (ready to choose a career path|a Legend)\b/.test(text)) return false;
+  return state.staff.some((p) => told.has(p.id) && text.startsWith(`${p.name} is `));
 }
 
 // What a training return gave ({ program, stats }), as one line.

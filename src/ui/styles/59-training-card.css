@@ -63,4 +63,13 @@
 .hitl .trc-tail[data-side="below"] { border-bottom: 20px solid var(--frame); border-top: 0; transform: translate(-50%, -100%); }
 .hitl .trc-tail[data-side="above"] { border-top: 20px solid var(--frame); border-bottom: 0; transform: translateX(-50%); }
 @keyframes trc-up-out { to { opacity: 0; transform: translateY(14px); } }
+/* The promotion, career path and legend card: the same card, with lines of words where the meters are. */
+.hitl .grc-row { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; flex-wrap: wrap; }
+.hitl .grc-value { font: 700 1.6em/1.1 var(--font-figures); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.2s; }
+.hitl .grc-row.trc-lit .grc-value { opacity: 1; }
+.hitl .grc-person { padding: 0.5em 1em 0.6em; border-bottom: 2px solid var(--line); }
+.hitl .grc-person:last-of-type { border-bottom: 0; }
+.hitl .grc > .trc-card .trc-body > .grc-lead { padding: 0.6em 1em; }
+.hitl .grc-lead { font-size: 1.2em; font-weight: 700; }
+.hitl .grc-pay { font: 700 1.15em var(--font-figures); }
 @media (prefers-reduced-motion: reduce) { .hitl .trc-card, .hitl .trc-up, .hitl .trc-extra, .hitl .trc-others, .hitl .trc-means { animation: none; transition: none; } }

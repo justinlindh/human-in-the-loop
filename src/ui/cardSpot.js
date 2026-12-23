@@ -1,5 +1,6 @@
 // Where a small card stands beside a person in the office: never over them, on the side with room, inside
 // the space the bars leave. Boxes are { left, top, width, height } in client pixels.
+import { toggleClass } from './dom.js';
 
 const GAP = 22;
 const EDGE = 8;
@@ -40,7 +41,40 @@ export function spotBeside(box, size, areaAt, { width, upright = false, keep = n
   return place;
 }
 
-const TOP_BARS = '.topbar, .nx-top, .nx-keys';
+// Puts a small reveal card (`c`: { el, card, tail, staffId }) beside its person, or back to its own place
+// when they aren't in view. Call it every frame while the card is up: the view can move under it.
+export function placeBeside(c, { layer, win, getRenderer }) {
+  const box = getRenderer()?.screenRectOf?.({ kind: 'staff', id: c.staffId });
+  const seen = box && box.left < win.innerWidth && box.left + box.width > 0 && box.top < win.innerHeight && box.top + box.height > 0;
+  // The placed card has its own width, so it is measured in that form, and only when the window or what it
+  // holds changes: switching the class every frame would redo the card's styles for nothing.
+  const sized = `${win.innerWidth}x${win.innerHeight} ${c.card.scrollHeight}`;
+  if (seen && sized !== c.sized) {
+    const was = c.el.classList.contains('trc-placed');
+    c.el.classList.add('trc-placed');
+    c.size = { width: c.card.offsetWidth, height: c.card.offsetHeight };
+    c.el.classList.toggle('trc-placed', was);
+    c.sized = sized;
+  }
+  const size = c.size ?? { width: 0, height: 0 };
+  const upright = win.innerWidth <= 700 && win.innerHeight > win.innerWidth;
+  const spot = seen ? spotBeside(box, size, (x, w) => freeArea(layer, win, x, w), { width: win.innerWidth, upright, keep: c.side }) : null;
+  c.side = spot?.side ?? null;
+  c.tail.hidden = !spot;
+  toggleClass(c.el, 'trc-placed', !!spot);
+  const key = spot ? `${spot.side} ${spot.x} ${spot.y} ${spot.along} ${size.width} ${size.height}` : '';
+  if (key === c.spot) return;
+  c.spot = key;
+  c.card.style.left = spot ? `${spot.x}px` : '';
+  c.card.style.top = spot ? `${spot.y}px` : '';
+  if (!spot) return;
+  const across = spot.side === 'left' || spot.side === 'right';
+  c.tail.dataset.side = spot.side;
+  c.tail.style.left = `${across ? spot.x + (spot.side === 'left' ? size.width : 0) : spot.x + spot.along}px`;
+  c.tail.style.top = `${across ? spot.y + spot.along : spot.y + (spot.side === 'above' ? size.height : 0)}px`;
+}
+
+const TOP_BARS ='.topbar, .nx-top, .nx-keys';
 const BOTTOM_BARS = '.bottom, .nx-menu, .nx-yak, .chat';
 
 // The space the bars leave: under the top ones, over the bottom ones that share the card's column.

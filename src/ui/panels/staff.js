@@ -40,7 +40,7 @@ export function openPathPicker(ctx, staffId) {
     h('div.row', null, portrait(p, 56), h('div', null, h('b', { text: p.name }),
       h('div.small.muted', { text: `Senior ${roleName(p.role)}. Pick one path; it stays with them. At level 20 they become a Legend and the perk grows by a quarter.` }))),
     h('div.pathcards', null, ...paths.map((path) => h('button.pathcard', {
-      onclick: () => { if (ctx.act({ type: 'choosePath', staffId: p.id, pathId: path.id }).ok) { ctx.sfx('confirm'); close?.(); } },
+      onclick: () => { if (ctx.act({ type: 'choosePath', staffId: p.id, pathId: path.id }).ok) { ctx.sfx('confirm'); ctx.pathPicked?.(p.id, path.id); close?.(); } },
     }, h('b.pname', null, icon('path', { size: 14 }), ` ${path.name}`), h('span.small', { text: path.desc }), h('span.pick', { text: 'Choose' })))));
   close = ctx.openModal({ title: 'Choose a career path', iconName: 'path', body, cls: 'paths' });
 }
