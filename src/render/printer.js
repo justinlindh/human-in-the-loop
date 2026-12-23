@@ -36,7 +36,7 @@ const BLOWS = [
   { power: 1.2, down: 0.8, y: 0.36 },
   { power: 2.2, down: 0.6, y: 0.3 },
 ];
-const SAG = THREE.MathUtils.degToRad(12), SAG_LIFT = 0.03;
+const SAG = THREE.MathUtils.degToRad(12), SAG_LIFT = 0.072;
 // Where the board's lead catches at the last blow: on the rail of the side the bat has opened, so it
 // hangs over the edge with its chips outward.
 const overRail = (sx) => [-1, 1].map((e) => [sx * 0.3, 0.345, -0.02 - sx * e * 0.115]);
