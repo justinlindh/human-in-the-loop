@@ -625,6 +625,18 @@ const CHECKS = {
     await reach('outage card', '.inccard .incfoot button');
     await reach('menu after the card', '.nx-item', 4);
     if (await page.$('.nx[data-size="phone"]')) await reach('chat button', '.nx-yakkey');
+    // What a phone's bar has no room for is one press away.
+    if (await page.$('.nx[data-size="phone"]')) {
+      await reach('company numbers key', '.nx-numbers');
+      try {
+        await tap(page.locator('.nx-numbers'));
+        await wait(page, 600);
+        await shot('next-numbers');
+        if (!await page.locator('.nx-sheet').count()) fails.push('the company numbers key opens nothing');
+        else await tap(page.locator('.modal:has(.nx-sheet) .btn.x'));
+        await wait(page, 400);
+      } catch { fails.push('the company numbers key cannot be tapped'); }
+    }
     // With the card tucked away, the list's own buttons are the way to the outage, with a line in the chat.
     await page.evaluate(() => {
       window.__HITL.emit([{ type: 'chat', id: 'phone-check-line', channel: 'incidents', from: '@pagerbot', text: 'Still down. Customers have started a group chat about it, and they sound organised.' }]);

@@ -10,7 +10,7 @@ import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
-import { weeklyNet, totalMrr, liveProducts } from '../hud.js';
+import { weeklyNet, totalMrr, liveProducts, groupEffects } from '../hud.js';
 import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
@@ -28,6 +28,7 @@ import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
 import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
+import { companySheet, lowNumbers } from './companySheet.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
 import { countsAsNew } from '../yakCount.js';
@@ -87,9 +88,15 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const weekStat = fig('Each week', h('div.nx-figrow', null, week, runway));
   weekStat.prepend(delta);
   const money = h('button.nx-money', { type: 'button', onclick: () => go(['money']) }, cash);
+  // One press to everything the bar has no room for. On a phone it is a key that names what is low; elsewhere
+  // the calendar offers it while an effect or a payment is waiting.
+  const openNumbers = () => ui.openNumbers(companySheet(getState()));
+  const more = h('button.nx-btn.nx-numbers', { type: 'button', onclick: openNumbers });
+  const about = h('button.nx-btn.nx-about', { type: 'button', text: 'What these do', onclick: openNumbers });
+  let moreSig = '';
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
-    money,
+    money, more,
     weekStat, incomeStat, teamStat,
     brand.el, know.el, debt.el,
     calendar);
@@ -290,6 +297,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setText(cash, sum);
     if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);
     toggleClass(cash, 'nx-neg', s.cash < 0);
+    toggleClass(cash, 'nx-long', sum.length > 8);
     const speed = controls.getSpeed?.() ?? 0;
     if (speed > 0) lastSpeed = speed;
     speedBtns.forEach((b, i) => {
@@ -403,11 +411,22 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(runway, 'nx-warn', counted && (holding || (!broke && weeksLeft > 12 && weeksLeft <= 30)));
 
       const list = dates(s, signals.committed);
-      const sig = waiting ? 'unstarted' : list.map((x) => `${x.text}${x.in}`).join('|');
+      const effects = groupEffects(s, Infinity).length;
+      const waits = effects > 0 || signals.committed.length > 0;
+      const sig = waiting ? 'unstarted' : `${waits}|${list.map((x) => `${x.text}${x.in}`).join('|')}`;
       if (sig !== calSig) {
         calSig = sig;
         calendar.replaceChildren(...(waiting ? [h('span.nx-now', { text: 'Time starts with your first product' })]
-          : [h('span.nx-now', { text: 'Now' }), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
+          : [h('span.nx-now', { text: 'Now' }), ...(waits ? [about] : []), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
+      }
+      const low = lowNumbers(s, seen);
+      const note = [effects && `${effects} effect${effects === 1 ? '' : 's'}`, signals.committed.length && `${signals.committed.length} to pay or get`].filter(Boolean).join(', ');
+      if (`${low}|${note}` !== moreSig) {
+        moreSig = `${low}|${note}`;
+        toggleClass(more, 'nx-low', !!low.length);
+        more.replaceChildren(...(low.length ? low.map((t) => h('b', { text: t })) : [h('b', { text: 'More' })]),
+          ...(note && !low.length ? [h('span', { text: note })] : []));
+        more.setAttribute('aria-label', `Company numbers. ${[...low.map((t) => `${t}, low`), note].filter(Boolean).join('. ')}`);
       }
 
       // A small question is already on screen in the chat, so it has no row.

@@ -371,6 +371,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     body.append(lineChart({ weeks: hist.map((x) => calendarWeek(s, x.week)), w: W, h: Math.round(W * 0.55), fmt: (v) => fmtMoney(v), series: [{ color: '#e8930c', values: hist.map((x) => x.cash) }] }));
   }
   ui.openMoney = moneyModal;
+  ui.openNumbers = (body) => ctx.openModal({ title: 'Company numbers', iconName: 'money', body, cls: 'small' });
   ctx.build = buildMode;
   ctx.isBusy = () => isBusy();
 
