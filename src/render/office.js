@@ -1206,7 +1206,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         const n = e.obj.userData.noc;
         const c = Math.cos(t.rotY), sn = Math.sin(t.rotY);
         const w = (q) => ({ x: t.x + c * q.x + sn * q.z, z: t.z - sn * q.x + c * q.z, yaw: q.yaw + t.rotY });
-        cur.dyn.noc = { id: e.id, level: n.level, look: n, seats: n.seats.map(w), stands: n.stands.map(w) };
+        cur.dyn.noc = { id: e.id, level: n.level, look: n, seats: n.seats.map((q) => ({ ...w(q), nap: q.nap })),stands: n.stands.map(w) };
       } else if (kind === 'rack' || e.itemId === 'server_rack') {
         cur.dyn.racks.push(e.obj);
       } else if (kind === 'coffee' || e.itemId === 'espresso') {
