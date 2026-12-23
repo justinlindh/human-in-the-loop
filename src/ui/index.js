@@ -221,7 +221,18 @@ export function createUI({ root, getState, dispatch, controls }) {
       const group = sectionsFor(id, getState());
       return group && { ...group, tabs: group.tabs.map((t) => ({ ...t, isNew: t.id !== id && newMenus.has(t.id) })) };
     } : undefined,
-    onChange: (id) => { if (id === 'office') officePrompt.opened(getState()); if (id && newMenus.delete(id)) { menu.setNew(id, false); marks.opened(id); } sfx(id ? 'open' : 'close'); if (!popups.open) toasts.setDock(id ? menu.dockEl : null); },
+    onChange: (id) => {
+      if (id === 'office') officePrompt.opened(getState());
+      if (id && newMenus.delete(id)) {
+        menu.setNew(id, false);
+        const notes = marks.opened(id);
+        // The new screen says at the top of the panel what the mark was about.
+        const body = nextWanted() && notes.length ? layer.querySelector(':scope > .panel-wrap > .panel .panel-body') : null;
+        body?.prepend(...notes.map((text) => h('div.nx-newnote', { text })));
+      }
+      sfx(id ? 'open' : 'close');
+      if (!popups.open) toasts.setDock(id ? menu.dockEl : null);
+    },
   });
   bottom.append(h('div'));
 
@@ -252,12 +263,13 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.newMenus = newMenus;
   const marks = createNewMarks();
   // The mark for something new, which stays until the player opens that menu.
-  function markNew(id) {
+  function markNew(id, note) {
     if (menu.current === id) return;
     newMenus.add(id);
     menu.setNew(id, true);
-    marks.add(id);
+    marks.add(id, note);
   }
+  const unlockNote = (key) => { const u = unlockInfo(key); return `${/^New\b/.test(u.title) ? '' : 'New: '}${u.title}. ${u.why ?? ''}`.trim(); };
   let squadsToldWeek = null;
   let menuSig = null;
   function syncMenus(state, animate = false) {
@@ -281,13 +293,13 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (keys.length) syncMenus(state, true);
     const quiet = toastUnlocks(state, keys, era);
     for (const key of quiet) {
-      markNew('policies');
+      markNew('policies', unlockNote(key));
       toasts.push(`${unlockInfo(key).title}. It's in Policies.`, 'good', { keep: true, action: () => menu.open('policies') });
     }
     keys = keys.filter((k) => !quiet.includes(k));
     let items = keys.map((key) => {
       const host = hostOf(key);
-      if (host) markNew(host);
+      if (host) markNew(host, unlockNote(key));
       const label = host ? (MENU.find((m) => m.id === host)?.label ?? host) : null;
       return { key, menuId: host, menuLabel: label };
     });
@@ -706,8 +718,9 @@ export function createUI({ root, getState, dispatch, controls }) {
           const g = GOAL[e.goalId];
           if (e.goalId === 'ten_years' && next) {
             const open = retireOptions(state).ipo?.ok ? ' An IPO is available right now.' : '';
-            markNew('reports');
-            next.news(`Ten years in! You can now retire: go public or sell, from Company reports.${open}`, state, () => menu.open('reports'), { keep: true });
+            const news = `Ten years in! You can now retire: go public or sell, from Company reports.${open}`;
+            markNew('reports', news);
+            next.news(news, state, () => menu.open('reports'), { keep: true });
           } else if (e.goalId === 'ten_years') {
             announcer.milestone({
               title: 'Ten years in!', text: `${state.companyName} is ten. There was cake, a slideshow nobody asked for, and a toast to the first desk in the garage.`,
@@ -735,7 +748,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           const text = REWARD_TEXT[e.reward]?.(who?.name?.split(' ')[0] ?? 'Someone', state.companyName) ?? 'A little reward went out.';
           // The sim toasts each reward itself; only the top rung gets a card here.
           if (e.reward === 'waffle_party') {
-            if (next) next.news(text, state, null, { keep: true });
+            if (next) { markNew('policies', text); next.news(text, state, () => menu.open('policies'), { keep: true }); }
             else announcer.milestone({ title: 'The Waffle Party', text, lines: [], kicker: 'Incentives' });
           }
           sfx('coin');

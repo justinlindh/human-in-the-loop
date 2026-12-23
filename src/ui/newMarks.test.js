@@ -23,3 +23,13 @@ it('keeps a mark made before the company had a save slot', () => {
   marks.sync(company);
   expect(createNewMarks().load(company)).toEqual(['ops']);
 });
+
+it('gives back what a mark was about, once, after a reload too', () => {
+  const marks = createNewMarks();
+  marks.load(company);
+  marks.add('marketing', 'New: Marketing.');
+  const later = createNewMarks();
+  later.load(company);
+  expect(later.opened('marketing')).toEqual(['New: Marketing.']);
+  expect(later.opened('marketing')).toEqual([]);
+});

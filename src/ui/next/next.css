@@ -141,6 +141,8 @@
 .hitl .nx .nx-line div:not(.nx-face) { display: flex; flex-direction: column; min-width: 0; }
 .hitl .nx .nx-line .nx-show { flex: none; margin-left: auto; font-size: var(--text-note); white-space: nowrap; }
 .hitl .nx .nx-line span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+/* What a menu's mark was about, at the top of the panel it opens. */
+.hitl.nxt .nx-newnote { margin-bottom: 0.45em; padding: 0.45em 0.65em; border-radius: 0.7em; background: #ffe9ad; font-size: 0.9em; line-height: 1.35; }
 /* A kept line shows all of its words. */
 .hitl .nx .nx-lines .nx-line.nx-kept span { display: block; overflow: visible; -webkit-line-clamp: unset; }
 .hitl .nx .nx-lines .nx-line.nx-kept div:not(.nx-face) { display: flex; overflow: visible; }
