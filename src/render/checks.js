@@ -1734,8 +1734,8 @@ export function setupLaunch(R, S, { first = false, rest = 301 } = {}) {
 }
 
 // The launch scenes from all four views, a first launch and a later one in each. The hand lands on
-// the button as the screen goes live; nobody in it stands in furniture; the camera never goes through
-// anything on its way in or out; and it sees the face for the cheer, and nobody's head fills the picture.
+// the button as the screen goes live, with the button well inside the picture; nobody in it stands in
+// furniture; the camera never goes through anything on its way in or out; and it sees the face for the cheer, and nobody's head fills the picture.
 export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
@@ -1748,7 +1748,7 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
       addEventListener('hitl:launchScene', heard);
       const id = setupLaunch(R, S, { first });
       removeEventListener('hitl:launchScene', heard);
-      const out = { hand: Infinity, worst: 0, who: null, face: 180, seen: 0, framed: 0, through: null, headNear: Infinity, frames: 0 };
+      const out = { hand: Infinity, worst: 0, who: null, face: 180, seen: 0, framed: 0, through: null, headNear: Infinity, frames: 0, edge: 0 };
       const { targets, drawn } = R.office.sightBlockers({ shell: true });
       for (let i = 0; id && i < 30 * 8 && R.spotlight()?.kind.startsWith('launch'); i++) {
         frame();
@@ -1758,6 +1758,11 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
         const { film, hands } = R.probe(id);
         const button = R.scene.getObjectByName('launch_button');
         if (button && Math.abs(run.t - detail.press) <= 0.1) for (const h of hands) out.hand = Math.min(out.hand, Math.hypot(h[0] - button.position.x, h[1] - button.position.y - 0.04, h[2] - button.position.z));
+        // How near the edge of the picture (1) the button gets while the hand is on it.
+        if (button && run.t >= detail.press - 0.1 && !run.cheered) {
+          way.copy(button.position).setY(button.position.y + 0.02).project(R.swoop.camera);
+          out.edge = R.swoop.active ? Math.max(out.edge, Math.abs(way.x), Math.abs(way.y)) : Infinity;
+        }
         if (film && run.cheered && film.faceCam < out.face) { out.face = film.faceCam; out.seen = film.visible; out.framed = film.framed; }
         R.swoop.camera.getWorldPosition(pos);
         if (R.swoop.active) {
@@ -1781,9 +1786,9 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
       }
       for (let i = 0; i < 90; i++) frame();
       const left = !!R.scene.getObjectByName('launch_button') || R.moments.active.some(([, m]) => m === 'launch');
-      const pass = !!id && detail?.first === first && out.frames / 30 > detail.seconds - 0.2 && out.hand < 0.12 && out.worst < 0.01 && !out.through && out.headNear > 0.45
+      const pass = !!id && detail?.first === first && out.frames / 30 > detail.seconds - 0.2 && out.hand < 0.06 && out.edge > 0 && out.edge <= 0.9 && out.worst < 0.01 && !out.through && out.headNear > 0.45
         && out.face <= 60 && out.seen >= 0.6 && !left;
-      results.push({ name: `moment:launch:${first ? 'first' : 'again'}-${view}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), handToButtonM: +out.hand.toFixed(3), insidePct: +(100 * out.worst).toFixed(2), worstWho: out.who,
+      results.push({ name: `moment:launch:${first ? 'first' : 'again'}-${view}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), handToButtonM: +out.hand.toFixed(3), buttonEdge: +out.edge.toFixed(2), insidePct: +(100 * out.worst).toFixed(2), worstWho: out.who,
         cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), faceDeg: out.face, seen: out.seen, framed: out.framed, left });
     }
     // Turning the view counts as steering the camera, which keeps swoops away for four seconds.

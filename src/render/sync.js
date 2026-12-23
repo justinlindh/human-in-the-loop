@@ -918,9 +918,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       // Old ambient bubbles would otherwise remain frozen behind the decision card.
       for (const r of recs.values()) if (onScreen(r) || r.temp?.moment) clearForSpotlight(r);
     }
-    // The company's party for it waits until the camera is back.
-    const shipped = (events ?? []).find((e) => e.type === 'launch');
-    if (shipped) launches.start(state, shipped, () => { const p = heldParty; heldParty = null; if (p) companyParty(p.cause); });
+    // The first launch that can be filmed is. The company's party waits until the camera is back.
+    const party = () => { const p = heldParty; heldParty = null; if (p) companyParty(p.cause); };
+    (events ?? []).some((e) => e.type === 'launch' && launches.start(state, e, party));
     for (const e of events ?? []) {
       switch (e.type) {
         case 'hire': if (e.staffId) hired.add(e.staffId); break;

@@ -16,12 +16,11 @@ import { PALETTE as P } from './palette.js';
 import { mat as paint } from './materials.js';
 import { mesh, roundedCylinder } from './prims.js';
 import { PUSH } from './character.js';
-import { askSwoop, LAUNCH, AGAIN } from './swoop.js';
+import { askSwoop, LAUNCH, AGAIN, buttonAt } from './swoop.js';
 
 const W = 512, H = 320;
 const HEAD_Y = 1.02;            // metres: a seated person's eyes
-const DESK_Y = 0.57;
-const BUTTON = { side: 0.3, ahead: 0.27, dip: 0.018, pop: 0.25 };   // metres from the seat; pop: seconds
+const DIP = 0.018, POP = 0.25;  // metres the button goes down; seconds it takes to pop up
 const SWIVEL = 0.8;             // radians a chair turns for the cheer
 const announce = (detail) => { if (typeof dispatchEvent === 'function') dispatchEvent(new CustomEvent('hitl:launchScene', { detail })); };
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -89,7 +88,7 @@ export function createLaunches({ office, recs, spotlights, fx, low = () => false
       if (!d?.screen || !r.char.seated || r.hidden || r.temp || r.path.length) continue;
       const screen = new THREE.Box3().setFromObject(d.screen).getCenter(new THREE.Vector3());
       const heads = [...recs.values()].filter((o) => o !== r && !o.hidden).map((o) => o.char.head.getWorldPosition(new THREE.Vector3()));
-      const shot = askSwoop(first ? 'launch' : 'launch_again', { seat: { x: r.pos.x, z: r.pos.z }, screen, head: HEAD_Y, heads });
+      const shot = askSwoop(first ? 'launch' : 'launch_again', { seat: { x: r.pos.x, z: r.pos.z }, screen, head: HEAD_Y, facing: r.yaw, heads });
       if (shot) return { r, d, screen, side: shot.side, end: shot.end };
       if (first) return null;
     }
@@ -111,9 +110,7 @@ export function createLaunches({ office, recs, spotlights, fx, low = () => false
     run = { r, d, side, productId: p.id, end: new THREE.Vector3(...end), yaw: r.yaw, first, T, name: p.name, t: 0, after, old: d.screenKind ?? 'work', back: new THREE.Vector3(r.pos.x - screen.x, 0, r.pos.z - screen.z).normalize() };
     office.setDeskScreen(d.id, mat);
     draw();
-    // To the arm's side, along the way they face.
-    const { x, z } = run.back, k = side * BUTTON.side;
-    button.position.set(r.pos.x - x * BUTTON.ahead + z * k, DESK_Y, r.pos.z - z * BUTTON.ahead - x * k);
+    button.position.set(...buttonAt(r.pos, r.yaw, side));
     button.scale.setScalar(0.001);
     parent.add(button);
     r.temp = { anim: 'typing', t: 60, keepPos: true, moment: 'launch', stage: { beat: 'press', role: 'founder', target: button } };
@@ -163,8 +160,8 @@ export function createLaunches({ office, recs, spotlights, fx, low = () => false
     const { t, T, r, side } = run;
     if (t > T.seconds + 1) { finish(); return; }
     draw();
-    button.scale.setScalar(Math.max(0.001, ease(t / BUTTON.pop) * ease((T.seconds - t) / BUTTON.pop)));
-    button.userData.cap.position.y = 0.022 - BUTTON.dip * (t >= T.press && !run.cheered ? 1 : 0);
+    button.scale.setScalar(Math.max(0.001, ease(t / POP) * ease((T.seconds - t) / POP)));
+    button.userData.cap.position.y = 0.022 - DIP *(t >= T.press && !run.cheered ? 1 : 0);
     if (!run.pushing && t >= T.press - PUSH.hit) { run.pushing = true; r.char.gesture('push', PUSH.hit + T.cheer - T.press, side); }
     if (!run.cheered && t >= T.cheer) cheer();
     // The first shot comes round to them, and they look up at it.

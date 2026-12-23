@@ -269,23 +269,41 @@ export const LAUNCH = { over: 0.5, in: 0.95, ready: 1.4, press: 2, cheer: 2.4, l
 // A later launch: one shot from close by, with the screen and the face both in it. out: the camera has
 // come round for the cheer; hold: how long it stays.
 export const AGAIN = { in: 0.5, over: 0.2, ready: 0.6, press: 1.2, live: 0.12, cheer: 1.42, out: 2, hold: 0.55, seconds: 3 };
+// Where the button they press is: in front of whoever sits at `seat` facing `yaw`, to the pressing
+// arm's side (1 left, -1 right), where the hand comes down.
+export function buttonAt(seat, yaw, side) {
+  const ahead = 0.27, out = 0.3 * side, x = sin(yaw), z = cos(yaw);
+  return [seat.x + x * ahead - z * out, 0.57, seat.z + z * ahead + x * out];
+}
+const SCREEN_TOP = 0.17;       // metres from the middle of a screen up to its top edge
+const ROOM = 0.76;             // how far from the middle of the picture (1 is its edge) the two may be
+// A key that has both the button and the top of the screen in the picture, whatever the screen's
+// height: tilted off `look` as little as that needs, with a wider lens when they are too far apart.
+function pressKey(t, pos, look, fov, top, button) {
+  const up = (p) => atan2(p[1] - pos[1], hypot(p[0] - pos[0], p[2] - pos[2]));
+  const hi = up(top), lo = up(button), lens = Math.max(half(fov), tan((hi - lo) / 2) / ROOM), reach = Math.atan(lens * ROOM);
+  const pitch = Math.min(lo + reach, Math.max(hi - reach, up(look)));
+  return { t, pos, look: [look[0], pos[1] + tan(pitch) * hypot(look[0] - pos[0], look[2] - pos[2]), look[2]], fov: (Math.atan(lens) * 360) / PI };
+}
 // Round a desk: at(f, s, y) is f metres toward the screen from the seat, s to the left arm's side and
 // y up. sides: the one toward the overhead view first, where the walls are down.
-function deskFrame({ seat, screen, head, yaw }) {
+function deskFrame({ seat, screen, head, yaw, facing = atan2(screen.x - seat.x, screen.z - seat.z) }) {
   let fx = screen.x - seat.x, fz = screen.z - seat.z;
   const l = hypot(fx, fz) || 1; fx /= l; fz /= l;
   const near = Math.sign(fx * cos(yaw) - fz * sin(yaw)) || 1;
+  const at = (f, s, y) => [seat.x + fx * f - fz * s, y, seat.z + fz * f + fx * s];
   return {
-    at: (f, s, y) => [seat.x + fx * f - fz * s, y, seat.z + fz * f + fx * s],
-    eye: [seat.x + fx * 0.1, head - 0.02, seat.z + fz * 0.1], scr: [screen.x, screen.y + 0.04, screen.z],
+    at, eye: [seat.x + fx * 0.1, head - 0.02, seat.z + fz * 0.1], scr: [screen.x, screen.y + 0.04, screen.z],
+    press: (t, side, pos, look, fov) => pressKey(t, pos, look, fov, [screen.x, screen.y + SCREEN_TOP, screen.z], buttonAt(seat, facing, side)),
     sides: [near, -near],
   };
 }
-// Both: seat is where they sit, screen the middle of their screen, head the height of their eyes;
+// Both: seat is where they sit, screen the middle of their screen, head the height of their eyes,
+// facing the way their body faces (some screens stand off to one side), yaw the overhead view's;
 // ok(pos, target) says whether the camera fits there and sees the target. -> { side, end, keys } or null:
 // end is where the camera stands for the cheer.
 export function againShot(o) {
-  const { at, eye, scr, sides } = deskFrame(o), { ok = () => true } = o;
+  const { at, eye, scr, press, sides } = deskFrame(o), { ok = () => true } = o;
   const between = (k) => [0, 1, 2].map((i) => scr[i] * k + eye[i] * (1 - k));
   // From behind their shoulder for the press, then round beside the desk for the cheer.
   for (const side of sides) for (const [f, s, y] of [[-0.45, 1.25, 1.5], [-0.6, 1.1, 1.75], [-0.75, 0.9, 1.9], [-0.9, 0.7, 2]]) {
@@ -297,8 +315,8 @@ export function againShot(o) {
     return { side, end, keys: [
       { t: 0, overhead: true },
       ...over,
-      { t: AGAIN.in, pos: from, look: between(0.5), fov: 44 },
-      { t: AGAIN.press + AGAIN.live, pos: held, look: between(0.5), fov: 43 },
+      press(AGAIN.in, side, from, between(0.5), 44),
+      press(AGAIN.press + AGAIN.live, side, held, between(0.5), 43),
       { t: AGAIN.out, pos: to, look: between(0.35), fov: 42 },
       { t: AGAIN.out + AGAIN.hold, pos: end, look: between(0.3), fov: 40 },
       ...over.map((k) => ({ ...k, t: AGAIN.out + AGAIN.hold + AGAIN.over })),
@@ -308,7 +326,7 @@ export function againShot(o) {
   return null;
 }
 export function launchShot(o) {
-  const { at, eye, scr, sides } = deskFrame(o), { ok = () => true } = o;
+  const { at, eye, scr, press, sides } = deskFrame(o), { ok = () => true } = o;
   for (const side of sides) for (const [s, f] of [[1.15, 0.95], [1, 0.75], [1.3, 1.1], [0.85, 0.55]]) {
     const from = at(-0.5, s * side, 1.72), to = at(-0.4, (s - 0.08) * side, 1.6);
     const front = at(f, 1.15 * side, 1.12), last = at(f + 0.08, 1.02 * side, 1.08);
@@ -317,8 +335,8 @@ export function launchShot(o) {
       { t: 0, overhead: true },
       // Down from above the desk, inside the room: straight in would come through the wall behind them.
       { t: LAUNCH.over, pos: at(0.3, 1.35 * side, 3.1), look: scr, fov: 38 },
-      { t: LAUNCH.in, pos: from, look: scr, fov: 36 },
-      { t: LAUNCH.press + LAUNCH.live, pos: to, look: scr, fov: 31 },
+      press(LAUNCH.in, side, from, scr, 36),
+      press(LAUNCH.press + LAUNCH.live, side, to, scr, 31),
       { t: LAUNCH.round, pos: front, look: eye, fov: 48 },
       { t: LAUNCH.round + LAUNCH.hold, pos: last, look: eye, fov: 48 },
       { t: LAUNCH.seconds, overhead: true },

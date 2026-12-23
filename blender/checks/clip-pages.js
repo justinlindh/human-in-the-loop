@@ -127,6 +127,10 @@ export const cutawayPage = async () => {
   return C.runCutawayChecks(window.__hitlRender, window.__HITL.state);
 };
 
+// The offices launches are also filmed in: the garages people start in, with a box monitor and with a
+// laptop, and a floor of box monitors.
+export const LAUNCH_ERAS = [['garage-preinternet', 'garage', 'preinternet'], ['garage-dotcom', 'garage', 'dotcom'], ['garage-web2', 'garage', 'web2'], ['floor-dotcom', 'floor', 'dotcom']];
+
 // The offices the cut-away walls are checked in: each stage, and one with an early era's wall pieces.
 export const CUTAWAYS = [['garage', 'garage'], ['floor', 'floor'], ['hq', 'hq'], ['dotcom', 'floor', 'dotcom']];
 
@@ -170,6 +174,7 @@ export const OWN_PAGES = {
   respond: { mock: 'floor', rig: false, fn: respondPage },
   training: { mock: 'floor', rig: true, fn: trainingPage },
   launch: { mock: 'floor', rig: true, fn: launchPage },
+  ...Object.fromEntries(LAUNCH_ERAS.map(([id, mock, era]) => [`launch-${id}`, { mock, rig: false, era, fn: launchPage, prefix: `${id}:` }])),
   control: { mock: 'floor', rig: false, fn: controlPage },
   ...Object.fromEntries(CUTAWAYS.map(([id, mock, era]) => [`cutaway-${id}`, { mock, rig: false, era, fn: cutawayPage, prefix: `${id}:` }])),
   // The seated poses and head bounds in a founded era's office (its desks, chairs and clothes), as

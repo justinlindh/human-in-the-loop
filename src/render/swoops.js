@@ -111,7 +111,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // else's are. launch_again is a later launch's.
   // A training scene brings its own shot (`keys`); with `plan` it only asks whether the camera is
   // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see.
-  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, heads = [], plan = false, keys: given, ended = false } = {}) => {
+  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
     if (kind === 'training' && ended) return swoop.kind === 'training' ? swoop.cancel() : false;
     if (!free()) return null;
@@ -119,7 +119,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
       const clear = sight(), shot = kind === 'launch' ? launchShot : againShot;
-      const film = (ok) => shot({ seat, screen, head, yaw: rig.yaw, ok });
+      const film = (ok) => shot({ seat, screen, head, facing, yaw: rig.yaw, ok });
       let s = film((p, q) => clear(p, q, -0.15) && !crowded(heads, p, q));
       // The first is worth filming past someone's hair.
       if (!s && kind === 'launch') s = film((p, q) => clear(p, q, -0.15));
