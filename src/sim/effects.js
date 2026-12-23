@@ -41,7 +41,7 @@ import { danceBreak } from './incentives.js';
 import { clearOutage, writePostmortem } from './incidents.js';
 import { automationCap } from './automation.js';
 import { adoptPet } from './ladder.js';
-import { setMission, testPurpose } from './purpose.js';
+import { setMission, testPurpose, testTitle } from './purpose.js';
 import { calmRobot } from './robot.js';
 import { takeFunding } from './funding.js';
 import { buyItemBlocker, upgradeItemBlocker, ownedCopy, buyItemNow, upgradeItemNow } from './progression.js';
@@ -286,7 +286,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
   if (fx.robot === 'googly' && state.robot) state.robot.googly = true;
   if (fx.funding) takeFunding(state, fx.funding);
   if (fx.mission) setMission(state, fx.mission);
-  if (fx.purpose) testPurpose(state, fx.purpose, EVENTS[source]?.title ?? 'A decision');
+  if (fx.purpose) testPurpose(state, fx.purpose, testTitle(state, EVENTS[source]?.title ?? 'A decision', subjectId, vars));
   if (fx.adoptPet) {
     const owner = person ?? state.staff.find((p) => !p.founder) ?? state.staff[0];
     if (owner) {
