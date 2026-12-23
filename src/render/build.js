@@ -121,7 +121,9 @@ export function createBuild({ office, getCamera, canvas, hint = () => null, mark
       let o = h.object;
       while (o && o.userData.placedId === undefined) o = o.parent;
       // Something hidden with the wall it hangs on is not there to click.
-      if (o && !office.placed.get(o.userData.placedId)?.wallDown) return o.userData.placedId;
+      const e = o && office.placed.get(o.userData.placedId);
+      if (e?.hungUp === false && e.hung.includes(h.object)) continue;
+      if (o && !e?.wallDown) return o.userData.placedId;
     }
     // No mesh under the cursor: fall back to whichever footprint covers the tile.
     const t = pickTile(cx, cy);

@@ -363,6 +363,21 @@ describe('what the player has not been told', () => {
 });
 
 describe('choiceEffects in play', () => {
+  it('shows nothing for hiring a candidate who has already gone, and still reads the other choice', () => {
+    const s = company().s;
+    s.policies.ai_interviews = true;
+    const c = makeCandidate(s, 'engineer', 'mid');
+    s.candidates = [c];
+    expect(dispatch(s, { type: 'watchInterview', candidateId: c.id }).ok).toBe(true);
+    const hire = EVENTS.ai_interview_watch.choices.findIndex((x) => x.effects.aiInterview === 'hire');
+    expect(choiceEffects(s, s.pendingDecision)[hire].length).toBeGreaterThan(0);
+    s.candidates = [];
+    const gone = choiceEffects(s, s.pendingDecision);
+    expect(gone).toHaveLength(EVENTS.ai_interview_watch.choices.length);
+    expect(gone[hire]).toEqual([]);
+    assertFinite(gone);
+  });
+
   it('reads every card, reply and letter a long run opens, and leaves the run unchanged', () => {
     const seen = { card: 0, prompt: 0, mail: 0 };
     const read = (s) => {

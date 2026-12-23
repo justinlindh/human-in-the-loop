@@ -43,7 +43,13 @@ def l3():
     parts += soft.espresso_machine('e_', -0.35, 0.22, 0.845, s=1.15, body='metal_soft', groups=2)
     parts += soft.grinder('g1', 0.3, 0.28, 0.845, s=1.1, body='metal_dark')
     parts += soft.grinder('g2', 0.5, 0.28, 0.845, s=1.1, body='metal_dark')
-    # Back shelf with a row of cups and a menu board
+    return parts + kit.stool('s1', -0.55, -0.55) + kit.stool('s2', 0.25, -0.55)
+
+
+def l3_hung():
+    """A shelf with a row of cups and a menu board, on the wall behind the bar: the office takes this
+    object down with that wall."""
+    parts = []
     parts.append(slab('backshelf', 1.7, 0.18, 0.035, 0.03, (0, 0.42, 1.55), 'wood_walnut', bevel=0.01))
     for sx in (-0.7, 0.7):
         parts.append(box(f'bracket{sx}', (0.03, 0.14, 0.12), (sx, 0.44, 1.49), 'metal_dark', bevel=0.006, segments=1))
@@ -52,11 +58,12 @@ def l3():
     parts.append(front('menu', 0.5, 0.34, 0.03, 0.04, 0.5, 0.47, 1.9, 'plastic_charcoal', bevel=0.01))
     for i in range(3):
         parts.append(box(f'menul{i}', (0.3 - i * 0.05, 0.004, 0.02), (0.45, 0.452, 1.98 - i * 0.07), 'mug', bevel=0))
-    parts += kit.stool('s1', -0.55, -0.55) + kit.stool('s2', 0.25, -0.55)
     return parts
 
 
 for lvl, fn in ((1, l1), (2, l2), (3, l3)):
     reset()
     join(fn(), f'espresso_l{lvl}')
+    if lvl == 3:
+        join(l3_hung(), 'espresso_l3_hung')
     export(tier_path(lvl), budget=BUDGET[lvl])
