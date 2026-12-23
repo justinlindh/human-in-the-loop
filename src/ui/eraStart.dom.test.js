@@ -41,7 +41,7 @@ it('picks the year first, shows what it gives and costs, keeps the choice, and p
   expect(card().textContent).toContain(ERA_STARTS.agents.name);
   expect(card().textContent).toContain('Skipped without rewards');
   expect(card().textContent).toContain(`${Math.round(B.eraStarts.agents.scoreShare * 100)}% of a Classic game`);
-  click('Year, colour and more');
+  click('Year, color and more');
   document.querySelector('[data-fund="family"]').click();
   expect(document.querySelector('[data-fund="family"]').textContent).toContain(fmtMoney(B.funding.family.cash + B.eraStarts.agents.cash));
   expect(card().textContent).toContain(`times ${B.funding.family.scoreMult} for outside money`);
@@ -108,7 +108,7 @@ it('shows the kit, score and skipped goals for each year on the company card', (
     expect(card().textContent.includes('Already open')).toBe(id !== 'classic' && ERA_STARTS[id].unlocks.length > 0);
     const route = Object.values(CAREER_MODES).find((m) => m.startEra === id);
     if (id !== 'classic') expect(card().textContent.includes(`(${route?.name})`)).toBe(!!route);
-    click('Year, colour and more');
+    click('Year, color and more');
     for (const funding of ['bootstrapped', 'family', 'preseed']) {
       expect(document.querySelector(`[data-fund="${funding}"] .fc-fig`).textContent).toBe(fmtMoney(B.funding[funding].cash + kit.cash));
     }

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# First main's tip and any open release-red issue. Then one row per open
+# First main's tip and any open main-red (its CI run failed) or release-red (a release was blocked)
+# issue. Then one row per open
 # pull request into main, from live GitHub data: number, merge state, what holds it
 # (the awaiting-user label, or a draft), the review verdict and local-ci state for the current head,
 # any GitHub check not passing, the owner and current ask (scripts/pr-owner.sh; without a record,
@@ -10,7 +11,7 @@
 set -uo pipefail
 
 main_sha="$(gh api "repos/{owner}/{repo}/commits/main" --jq .sha)"
-red="$(gh issue list --state open --label release-red --json number,title --jq '.[] | "#\(.number) \(.title)"')"
+red="$(for label in main-red release-red; do gh issue list --state open --label "$label" --json number,title --jq '.[] | "#\(.number) \(.title)"'; done)"
 echo "main ${main_sha:0:7}${red:+; open: $red}"
 echo
 printf '%-5s %-10s %-20s %-8s %-9s %-28s %-11s %-30s %s\n' PR MERGE HOLD REVIEW LOCAL-CI 'CHECKS NOT PASSING' OWNER ASK TITLE

@@ -25,7 +25,7 @@ it.each(['bootstrapped', 'family', 'preseed'])('founds in two taps, and starts t
   title.show();
   click('Play');
   if (funding !== 'bootstrapped') {
-    click('Year, colour and more');
+    click('Year, color and more');
     document.querySelector(`[data-fund="${funding}"]`).click();
     click('Less');
   }

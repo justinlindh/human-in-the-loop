@@ -1550,9 +1550,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // Whatever hangs on a wall goes and comes back with it: the era's pieces, anything added to the
   // office's root that names its wall (userData.span.wall or userData.hangs), and boards from the
   // shop. A board stays up while the player is building, so it can be found and moved; one without a wall
-  // at its back stands on its legs instead, and stays. A floor item's hung part shows only with a wall behind it, so out in the room it
-  // is left off. A tall part goes down whenever the wall its back is turned to does, near it or not: it
-  // would stand between the camera and whoever is at the item.
+  // at its back stands on its legs instead, and stays. A floor item's hung part shows only with a wall
+  // behind it, so out in the room it is left off. A tall part goes down whenever the wall its back is
+  // turned to does, near it or not: it would stand between the camera and whoever is at the item.
   function hangWithWalls(building) {
     const up = (key) => cur.walls[key].visible;
     let changed = false;
@@ -1869,20 +1869,27 @@ function bandRuns(L, wall) {
   if (len / 2 - cur > 0.05) runs.push([cur, len / 2]);
   return runs;
 }
-// Emblems are ui's era glyphs, drawn onto framed paper. They all start loading with this module so
-// they are ready long before the office is first dressed.
-const ERAS = ['classic', 'chatgbt', 'agents', 'consolidation', 'plateau', 'preinternet', 'dotcom', 'web2'];
+// Emblems are the interface's era pictures (blender/icons/topics.py), drawn onto framed paper. They all
+// start loading with this module so they are ready long before the office is first dressed.
+// The disc behind each one keeps the white and beige objects from fading into the paper.
+const ERA_DISC = {
+  classic: '#9a6a44', chatgbt: '#2f5fd0', agents: '#0f7f79', consolidation: '#5b5361', plateau: '#c0652b',
+  preinternet: '#8a8672', dotcom: '#2f6fb0', web2: '#e8833a',
+};
 const emblemTex = new Map();
-for (const era of typeof Image === 'undefined' || typeof document === 'undefined' ? [] : ERAS) {
+for (const [era, disc] of typeof Image === 'undefined' || typeof document === 'undefined' ? [] : Object.entries(ERA_DISC)) {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   const ctx = c.getContext('2d');
   ctx.fillStyle = P.paper; ctx.fillRect(0, 0, 256, 256);
+  ctx.globalAlpha = 0.5; ctx.fillStyle = disc;
+  ctx.beginPath(); ctx.arc(128, 128, 112, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
   const img = new Image();
-  img.onload = () => { ctx.drawImage(img, 24, 24, 208, 208); t.needsUpdate = true; };
-  img.src = `${import.meta.env?.BASE_URL ?? '/'}icons/glyphs/era.${era}.svg`;
+  img.onload = () => { ctx.drawImage(img, 36, 36, 184, 184); t.needsUpdate = true; };
+  img.src = `${import.meta.env?.BASE_URL ?? '/'}icons/topics/era.${era}.webp`;
   emblemTex.set(era, t);
 }
 const emblemTexture = (era) => emblemTex.get(era) ?? emblemTex.get('classic') ?? null;

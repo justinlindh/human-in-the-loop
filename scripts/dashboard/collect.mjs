@@ -4,7 +4,7 @@
 // teammate (scripts/usage-lib.mjs) and the worktrees. collect({ slow }) returns one plain object;
 // the slow parts (usage, dirty worktrees) are reused from the last slow pass when `slow` is false.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir, loadavg, cpus } from 'node:os';
 import { join, resolve } from 'node:path';
 import { logFiles, sessionName, usageSince } from '../usage-lib.mjs';
@@ -40,8 +40,9 @@ function prs() {
 }
 
 function mainStatus() {
-  const out = run('gh', ['api', 'repos/{owner}/{repo}/commits/main/status', '--jq', '{sha: .sha[0:7], state}']);
-  try { return JSON.parse(out); } catch { return null; }
+  // The newest CI run on main: its commit, and its conclusion, or its status while it runs.
+  const out = run('gh', ['run', 'list', '--workflow', 'ci', '--branch', 'main', '--limit', '1', '--json', 'headSha,status,conclusion']);
+  try { const [r] = JSON.parse(out); return { sha: r.headSha.slice(0, 7), state: r.conclusion || r.status }; } catch { return null; }
 }
 
 function localCi() {

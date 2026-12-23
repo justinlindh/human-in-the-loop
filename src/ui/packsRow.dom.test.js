@@ -16,7 +16,7 @@ function founding() {
   const title = createTitle({ layer, controls: { newGame }, sfx: () => {}, toast: () => {}, onStart: () => {}, openSettings: () => {} });
   title.show();
   click('Play');
-  click('Year, colour and more');
+  click('Year, color and more');
   layer.querySelector('.fc-packsbtn').click();
   return { layer, newGame };
 }

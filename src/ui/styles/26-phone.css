@@ -4,7 +4,7 @@
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl .toasts { top: auto; left: 0.6em; right: 0.6em; width: auto; bottom: calc(var(--bottom-h, 6em) + 0.9em); gap: 0.3em; pointer-events: none; }
   .hitl .toasts .toast { pointer-events: none; padding-top: 0.3em; padding-bottom: 0.3em; }
-  .hitl .toasts .toast.clickable, .hitl .toasts .toast-more { pointer-events: auto; }
+  .hitl .toasts .toast.clickable { pointer-events: auto; }
   .hitl .toasts .toast { align-items: center; }
   .hitl .toasts .toast .tt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .hitl.building .toasts, .hitl.popup-open .toasts { display: none; }

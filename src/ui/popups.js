@@ -7,7 +7,6 @@ import { icon } from './icons.js';
 import { pressOutlet } from './press.js';
 import { portrait, portraitLive, roleChip } from './widgets.js';
 import { resolutionBlock, backUpTitle, recoveryText } from './incident.js';
-import { pacingOn } from './pacing.js';
 import { B } from '../sim/balance.js';
 import { letterView } from './letterView.js';
 import { hasOpenChoice } from './mail.js';
@@ -21,7 +20,7 @@ const DELAYED = /later|week/i;
 
 const isLeadership = (d) => EVENTS[d.eventId]?.kind === 'leadership' || LEADERSHIP_IDS.has(d.eventId);
 
-// Under oneLaunchCard a new product's card comes after at least this much running play since the last one
+// A new product's card comes after at least this much running play since the last one
 // closed; launches in between wait and join the next card.
 // The sim's `B.attention.launchGap` at 1x and `launchGapFast` above it, in seconds.
 export const LAUNCH_GAP_MS = 90000;
@@ -29,7 +28,7 @@ export const LAUNCH_GAP_FAST_MS = 150000;
 export const launchGapMs = (fast) => (B.attention?.[fast ? 'launchGapFast' : 'launchGap'] ?? (fast ? LAUNCH_GAP_FAST_MS : LAUNCH_GAP_MS) / 1000) * 1000;
 
 // True for the sim's "<name> launched!" toast when a launch card already tells that news.
-export const launchToastCarded = (names, text) => pacingOn('oneLaunchCard') && names.some((n) => String(text).startsWith(`${n} launched!`));
+export const launchToastCarded = (names, text) => names.some((n) => String(text).startsWith(`${n} launched!`));
 
 // Modal layer for decisions and launch results. While a modal is open,
 // toasts dock in its strip so a refused choice's reason shows right under the choices.
@@ -39,8 +38,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
   const scened = new Set(); // waiting products whose launch scene has ended
   // The renderer announces a launch scene's start and end: { active, productId }. It ends once, played out or not.
   addEventListener('hitl:launchScene', (e) => { const { active, productId } = e.detail ?? {}; if (active === false && queue.includes(productId)) scened.add(productId); });
-  const drops = new Map(); // product id -> { prevScore, dropReason } for an update that scored below its last version
-  let playSinceCard = Infinity; // ms of running play since the last launch card closed, for the oneLaunchCard gap
+  let playSinceCard = Infinity; // ms of running play since the last launch card closed, for the gap between cards
   let cardClosedAt = -Infinity; // the attention clock's play seconds when the last launch card closed
   let lastT = pnow();
   let launch = null; // { productId, prevSpeed, timers }
@@ -226,17 +224,12 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const ok = orders ? h('button.btn', { onclick: () => closeLaunch() }, 'Let the team order')
       : h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');
     const master = masterLine(p);
-    // An update that scored below the version before it says so, and why.
-    const drop = drops.get(p.id);
-    drops.delete(p.id);
-    const dropLine = drop && p.score < drop.prevScore
-      ? h('div.small.droplead', { text: `Down from ${drop.prevScore.toFixed(1)}${drop.dropReason ? `: ${drop.dropReason}` : ''}.` }) : null;
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
     backdrop.replaceChildren(h('div.modal.launch', null,
       h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: p.version > 1 ? `${p.name} v${p.version} is out!` : `${p.name} launched!` }), h('span.spacer'),
         h('span.mtag', { text: 'Launch day' })),
-      h('div.mbody', null, h('div.revs', null, ...cards), final, dropLine,
+      h('div.mbody', null, h('div.revs', null, ...cards), final,
         master ? h('div.small.masterline', { text: master }) : null,
         orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null,
         h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok)),
@@ -338,8 +331,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     if (d && d === shown && shownRes && resolutionFor(d, s) !== shownRes) { renderDecision(s, d); return; }
     if (d && d === shown) interview?.sync();
     if (!d && shown) hide();
-    // Under oneLaunchCard a launch that lands while a launch card is open joins that card.
-    if (launch && queue.length && !shown && !holdLaunch && pacingOn('oneLaunchCard')) {
+    // A launch that lands while a launch card is open joins that card.
+    if (launch && queue.length && !shown && !holdLaunch) {
       const ids = [...new Set([...[].concat(launch.productId), ...queue.splice(0)])];
       launch.timers.forEach(pClear);
       resumeSpeed = launch.prevSpeed;
@@ -348,10 +341,9 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       return;
     }
     if (pendingLetter && !shown && !launch && !letter && !holdLaunch) { const id = pendingLetter; pendingLetter = null; showLetter(s, id); return; }
-    const spaced = !pacingOn('oneLaunchCard') || launchGapOver();
     // A launch result shows as it lands: it is not held for the quiet between other cards (that wait ran weeks
-    // behind at speed), only for a card already up and, under oneLaunchCard, the gap since the last launch card.
-    if (!holdLaunch && !shown && !launch && !letter && queue.length && !s.gameOver && spaced && (ctx.spacing?.clear?.() ?? true)) {
+    // behind at speed), only for a card already up and the gap since the last launch card.
+    if (!holdLaunch && !shown && !launch && !letter && queue.length && !s.gameOver && launchGapOver() &&(ctx.spacing?.clear?.() ?? true)) {
       if (queue.length > 1) { const ids = queue.splice(0); if (!showBatch(s, ids)) queue.length = 0; }
       else while (queue.length && !showLaunch(s, queue.shift()));
     }
@@ -403,8 +395,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     showLetter(s, mailId);
   }
 
-  function queueLaunch(productId, drop = null) {
-    if (drop) drops.set(productId, drop); else drops.delete(productId);
+  function queueLaunch(productId) {
     if (!queue.includes(productId)) queue.push(productId);
     if (queue.length > 6) queue.splice(0, queue.length - 6);
   }

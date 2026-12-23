@@ -315,7 +315,7 @@ export const ITEMS = [
       { at: 2.5, js: TYPE('Lantern Works') },
       { at: 6.0, js: CLICK_SEL('.fc-swap', 1) },
       { at: 9.0, js: CLICK_SEL('[data-archetype="hustler"]') },
-      { at: 11.0, js: CLICK('Year, colour and more') },
+      { at: 11.0, js: CLICK('Year, color and more') },
       { at: 12.5, js: CLICK_SEL('.swatch', 3) },
       { at: 14.5, js: CLICK_SEL('[data-fund="family"]') },
       { at: 17.0, js: CLICK_SEL('.fc-open') },

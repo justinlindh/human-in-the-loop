@@ -280,8 +280,7 @@ export const B = {
   boombox: { enabled: true, cost: 350, radius: 3, meaning: 0.05, tasteGapWeeks: 6, tasteChance: 0.5, argueChance: 0.35, swapChance: 0.012 },
   // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.
   pacing: {
-    askQueue: true, askExpiry: true, askRealTime: true, momentCap: true, askRates: true, letterMail: true, quietEvents: true,
-    quietToasts: true, oneLaunchCard: true, unlockPips: true, advisorGlow: true, quietYak: true, mailArchive: true, deskBubbles: true,
+    askQueue: true, askExpiry: true, askRates: true, letterMail: true, quietEvents: true,
     shownExpiry: true, droughtRule: true, smallDecisions: false,
   },
   // The attention clock, in real seconds: `gap` is the least running play between two asks (`gapFast` above

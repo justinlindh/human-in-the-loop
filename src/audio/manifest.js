@@ -87,7 +87,9 @@ export const CUES = {
   'sfx.dog': { bus: 'sfx', files: ['sfx/dog'], cooldown: 60, priority: 2, gain: 0.6 },
   'sfx.cat': { bus: 'sfx', files: ['sfx/cat'], cooldown: 60, priority: 2, gain: 0.6 },
   'sfx.bubble': { bus: 'sfx', files: ['sfx/pop'], cooldown: 0.25, priority: 1, scaleWithSpeed: true, jitter: { gain: 0.1 } },
-  'stinger.launch': { bus: 'sfx', files: ['stingers/launch'], cooldown: 2, priority: 9, duck: 'stinger' },
+  // The full fanfare belongs to the company's filmed first launch; every other launch gets the short one.
+  'stinger.launch': { bus: 'sfx', files: ['stingers/launch'], cooldown: 2, priority: 9, duck: 'stinger', delivered: true },
+  'stinger.launch_short': { bus: 'sfx', files: ['stingers/launch_short'], cooldown: 2, priority: 9, duck: 'stinger', delivered: true },
   'stinger.era': { bus: 'sfx', files: ['stingers/era'], cooldown: 5, priority: 10, duck: 'stinger' },
   'stinger.waffle': { bus: 'sfx', files: ['stingers/waffle'], cooldown: 5, priority: 9, duck: 'stinger' },
   'stinger.office': { bus: 'sfx', files: ['stingers/office'], cooldown: 5, priority: 9, duck: 'stinger' },
@@ -204,8 +206,8 @@ export const ON_EVENT = {
   bubble: 'sfx.bubble',
   standup: null,
   celebrate: null,
-  // A new product gets the full launch stinger; a version update gets a small chime.
-  launch: (e, s) => (isFirstLaunch(e, s) ? 'stinger.launch' : 'ui.goal'),
+  // A new product gets a launch fanfare; a version update gets a small chime.
+  launch: (e, s) => (isFirstLaunch(e, s) ? 'stinger.launch_short' : 'ui.goal'),
   incident: (e) => (e.caught ? 'sfx.caught' : 'sfx.incident'),
   hire: 'sfx.hire',
   resign: (e) => (e.fired ? null : isWarmExit(e) ? 'sfx.farewell' : 'sfx.resign'),
@@ -408,10 +410,12 @@ export const VOICE = {
 // people, emotions dealt without repeats until the list runs out, alternating takes, staggered onsets, per-voice gain spread, a crowd bed,
 // and the cheer duck. gainDb is the group level relative to a single bark.
 // groupGain 0.7 is about 3 dB under a single bark; crowdBed is the crowd loop's gain (0 = none).
+// A kind with a `file` is one recorded crowd cheer of `seconds` instead, at `gain`.
+const WHOO = { duck: 'cheer', file: 'sfx/cheer_whoo', seconds: 2.2 };
 export const GROUP_CUES = {
-  launch: { duck: 'cheer', groupGain: 0.7, maxVoices: 4, lowMaxVoices: 2, stagger: [0.15, 0.45], gainSpreadDb: [-4, 0], crowdBed: 0.25, emotions: ['excited', 'laughing', 'happy'] },
-  waffleParty: { duck: 'cheer', groupGain: 0.7, maxVoices: 4, lowMaxVoices: 2, stagger: [0.15, 0.45], gainSpreadDb: [-4, 0], crowdBed: 0.3, emotions: ['laughing', 'happy', 'excited'] },
-  musicNight: { duck: 'cheer', groupGain: 0.6, maxVoices: 3, lowMaxVoices: 1, stagger: [0.2, 0.5], gainSpreadDb: [-4, 0], crowdBed: 0.2, emotions: ['laughing', 'excited', 'happy'] },
+  launch: { ...WHOO, gain: 0.7 },
+  waffleParty: { ...WHOO, gain: 0.7 },
+  musicNight: { ...WHOO, gain: 0.6 },
   era: { duck: 'cheer', groupGain: 0.6, maxVoices: 3, lowMaxVoices: 1, stagger: [0.2, 0.5], gainSpreadDb: [-3, 0], crowdBed: 0, emotions: ['questioning', 'excited'] },
 };
 

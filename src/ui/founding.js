@@ -1,5 +1,5 @@
 // "Your company": one screen over the garage. Two founders already sit at their desks with a Swap over
-// each; the name is filled in, and everything else waits behind "Year, colour and more". The office
+// each; the name is filled in, and everything else waits behind "Year, color and more". The office
 // behind is the game these choices start, so the person shown is the person played.
 import { h, setText, fmtMoney } from './dom.js';
 import { portrait } from './widgets.js';
@@ -112,9 +112,9 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   function moreRows() {
     return [
       row('Year', h('button.btn.fc-year', { type: 'button', onclick: () => { sfx('click'); onYear(); } }, yearText())),
-      h('div.fc-block', null, h('span.fc-label', { text: 'Colour' }),
+      h('div.fc-block', null, h('span.fc-label', { text: 'Color' }),
         h('div.swatches', null, ...LOGO_COLORS.map((c, i) => h(`button.swatch${c === draft.logoColor ? '.on' : ''}`, {
-          type: 'button', style: { background: c }, 'aria-label': `Colour ${i + 1}`, 'aria-pressed': String(c === draft.logoColor),
+          type: 'button', style: { background: c }, 'aria-label': `Color ${i + 1}`, 'aria-pressed': String(c === draft.logoColor),
           onclick: () => { draft.logoColor = c; sfx('click'); update(); },
         })))),
       h('div.fc-block', null, h('span.fc-label', { text: 'Motto' }),
@@ -194,7 +194,7 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
       score ? h('div.fc-score', { text: score }) : null,
       error,
       openBtn,
-      h('button.btn.fc-more', { type: 'button', 'aria-expanded': String(!!draft.more), onclick: () => { draft.more = !draft.more; sfx('click'); draw(); } }, draft.more ? 'Less' : 'Year, colour and more'),
+      h('button.btn.fc-more', { type: 'button', 'aria-expanded': String(!!draft.more), onclick: () => { draft.more = !draft.more; sfx('click'); draw(); } }, draft.more ? 'Less' : 'Year, color and more'),
     ];
     const scrolled = card.querySelector('.fc-body')?.scrollTop ?? 0;
     card.replaceChildren(h('div.fc-body', null, ...body.filter(Boolean)), h('div.fc-foot', null, ...foot.filter(Boolean)));

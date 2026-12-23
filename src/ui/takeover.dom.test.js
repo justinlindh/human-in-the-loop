@@ -42,7 +42,7 @@ function begin() {
 // From the era step on to the company card, with everything opened.
 function toCompany(seedText = '1') {
   click('Next: company');
-  click('Year, colour and more');
+  click('Year, color and more');
   const seed = document.querySelector('.seed');
   seed.value = seedText;
   seed.dispatchEvent(new Event('input'));
