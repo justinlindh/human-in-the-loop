@@ -152,7 +152,7 @@ describe('issue #16: Yak reply prompts', () => {
     expect(p.resolved).toBe(null);
   });
 
-  it('an unanswered prompt goes quiet at expiresWeek with its ignored consequence, then leaves after a few weeks', () => {
+  it('a prompt nobody saw goes quiet at expiresWeek with no consequence, then leaves after a few weeks', () => {
     const s = strained(4);
     openOne(s);
     const p = s.chatPrompts[0];
@@ -164,11 +164,23 @@ describe('issue #16: Yak reply prompts', () => {
     const ev = weekOf(s);
     expect(ev.find((e) => e.type === 'chatPromptResolved')).toEqual({ type: 'chatPromptResolved', promptId: p.id, choice: null });
     expect(p.resolved).toEqual({ choice: null, week: p.expiresWeek, replyId: null });
-    expect(poster.meaning).toBeLessThan(meaning);
+    expect(poster.meaning).toBe(meaning);
     expect(dispatch(s, { type: 'answerPrompt', promptId: p.id, choice: 0 }).reason).toBe('That has gone quiet');
     s.week = p.expiresWeek + B.chatPromptsKept;
     weekOf(s);
     expect(s.chatPrompts.some((x) => x.id === p.id)).toBe(false);
+  });
+
+  it('one they saw and left takes its ignored consequence when the clock closes it', () => {
+    const s = strained(4);
+    openOne(s);
+    const p = s.chatPrompts[0];
+    const poster = s.staff.find((x) => x.id === p.fromId);
+    const meaning = poster.meaning;
+    dispatch(s, { type: 'promptShown', promptId: p.id });
+    dispatch(s, { type: 'expireOpen', kind: 'prompt', id: p.id });
+    expect(p.resolved.choice).toBeNull();
+    expect(poster.meaning).toBeLessThan(meaning);
   });
 
   it('a launch prompt names the product, and its hype reply lands on that product', () => {
@@ -413,15 +425,15 @@ describe('interruption cut 2: low-stakes events arrive as Yak prompts', () => {
     expect(thread.at(-1)).toMatchObject({ from: '@officebot', text: EVENTS.vendor_new_version.choices[0].outcome });
   });
 
-  it('left unanswered, the ignore choice happens, props and all', () => {
+  it('seen and left unanswered, the ignore choice happens, props and all', () => {
     const s = strained(22);
     for (const p of s.staff) p.strain = 0;
     s.week = 60;
     eventPrompt(s, 'coffee_wanted');
     const p = s.chatPrompts[0];
-    s.week = p.expiresWeek;
-    weekOf(s);
-    expect(p.resolved).toEqual({ choice: null, week: p.expiresWeek, replyId: null });
+    dispatch(s, { type: 'promptShown', promptId: p.id });
+    dispatch(s, { type: 'expireOpen', kind: 'prompt', id: p.id });
+    expect(p.resolved).toEqual({ choice: null, week: s.week, replyId: null });
     expect((s.office.props ?? []).some((x) => x.prop === 'french_press')).toBe(true);
   });
 

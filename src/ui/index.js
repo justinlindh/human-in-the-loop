@@ -472,6 +472,9 @@ export function createUI({ root, getState, dispatch, controls }) {
     // The office move's New pip follows its Needs you row.
     const movePip = !!officePrompt.current(state);
     if (movePip !== lastMovePip) { lastMovePip = movePip; if (!newMenus.has('office')) menu.setNew('office', movePip); }
+    // Low quality is read by the stylesheet (beads lose their shine).
+    const quality = controls.getQuality?.() === 'low' ? 'low' : 'high';
+    if (layer.dataset.quality !== quality) layer.dataset.quality = quality;
     hud.update(state);
     gameover.update(state);
     popups.update(state, { holdLaunch: holdForMoment() });

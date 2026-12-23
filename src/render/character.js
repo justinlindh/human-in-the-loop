@@ -120,6 +120,7 @@ const PASS = { twist: 0.95, roll: 0.34, bow: 0.24, look: 0, level: 0.4, armX: -0
 const tighten = (k) => { const a = Math.min(1, Math.abs(k)); return Math.sign(k) * a * a * (3 - 2 * a); };
 const PASSING = new Set(['walk', 'run', 'idle', 'fidget']);
 const SLEEPING = new Set(['lie', 'nap', 'desknap']);
+const NAP_HIGH = { lean: 0.3, headX: 0.42, arm: -2.15 };   // a nap at a desk too high to lie down on (setNap)
 // Facepalm shoulder pitch, lift and spread for the palm hand, then head bow and body lean, standing and seated.
 const PALM_STAND = [-3.0, 0.14, 0.2, -0.6, 0.08];
 const PALM_SHOULDER_REF = 0.166;  // metres from the spine to the shoulder of the middle build
@@ -656,7 +657,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let emoteT = 0;
   let tint = 0;
   let mood = 'ok';
-  let tired = false;
+  let tired = false, napSide = 1, napHigh = false;
   let flush = 0;
   let flushFor = 0;
   const cur = { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.1, armRX: 0, armRY: 0, armRZ: -0.1, squash: 1, twist: 0 };
@@ -1165,10 +1166,10 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         // A short nap on folded arms, gently breathing: sat back like burnout so the head rests on
         // the arms on the desk rather than in it.
         tgt.bodyZ = -0.12;
-        tgt.lean = 0.55;
-        tgt.headX = 0.42;
-        tgt.headZ = 0.45;
-        tgt.armLX = tgt.armRX = -2.6;
+        tgt.lean = napHigh ? NAP_HIGH.lean : 0.55;
+        tgt.headX = napHigh ? NAP_HIGH.headX : 0.42;
+        tgt.headZ = 0.45 * napSide;
+        tgt.armLX = tgt.armRX = napHigh ? NAP_HIGH.arm : -2.6;
         tgt.armLZ = 0.6; tgt.armRZ = -0.6;
         tgt.bodyY -= 0.02 - s(t * 1.1 + phase) * 0.006;
         break;
@@ -1522,6 +1523,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   // Low stamina: slower, slouched walk and a drooping idle (the seated pose is chosen by sync).
   function setTired(on) { tired = !!on; }
+  // How they nap at a desk: which way the head tips (1 or -1, or 0 for straight down onto the arms), and
+  // whether the desk is a high one, which they doze at sitting up straighter.
+  function setNap(side, high) { napSide = side; napHigh = high; }
 
   function setLegend(on) {
     if (on && !halo) {
@@ -1636,7 +1640,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   return {
     setWardrobe,
     gesture: playGesture,
-    root, head: headGroup, dealBell: () => (dealProp === 'box' ? retailBox : bell), setDealProp, setShadows, setAnim, setHeld, setMoveSpeed, setAnimRate, update, breathe, setEmote, setTint, setMood, setLegend, setTired, setRingScale, dispose, pickProxy,
+    root, head: headGroup, dealBell: () => (dealProp === 'box' ? retailBox : bell), setDealProp, setShadows, setAnim, setHeld, setMoveSpeed, setAnimRate, update, breathe, setEmote, setTint, setMood, setLegend, setTired, setNap, setRingScale, dispose, pickProxy,
     express, lookAt,
     // Someone is squeezing past: on the left (up to 1) or right (down to -1), and in front (up to 1) or
     // behind (down to -1), nearer 0 the more room there is.

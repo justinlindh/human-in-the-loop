@@ -108,7 +108,9 @@
 .hitl .stafftable td:last-child { border-right: 0.13em solid var(--line); border-radius: 0 0.6em 0.6em 0; }
 .hitl .stafftable td.nm b { white-space: nowrap; }
 .hitl .stafftable td.paycol { white-space: nowrap; font-weight: 700; }
-.hitl .stafftable .mcol .bar, .hitl .stafftable .kcol .bar { width: 5.5em; flex: none; }
+.hitl .stafftable .nx-wire { --size-bead: 5px; }
+.hitl .dstat .nx-wire { --size-bead: 8px; }
+.hitl .pstat .nx-wire { --size-bead: 7px; }
 .hitl .stafftable .num { min-width: 1.6em; text-align: right; font-size: 0.9em; }
 .hitl .stafftable .mico { width: 1.2em; }
 .hitl .stafftable td.tr { max-width: 14em; }
@@ -125,8 +127,14 @@
 .hitl .bigportrait .portrait { border-width: 0.2em; border-radius: 1em; box-shadow: 0 0.25em 0 var(--ink); }
 .hitl .dname { margin: 0; font-size: 1.35em; text-align: center; }
 .hitl .moodbadge { align-self: flex-start; color: #fff; font-weight: 700; border: 0.14em solid var(--ink); border-radius: 1em; padding: 0.1em 0.7em; text-shadow: 0 0.06em 0 rgba(0,0,0,0.3); }
-.hitl .dstat { display: grid; grid-template-columns: 6.2em 1fr 3em; gap: 0.5em; align-items: center; font-size: 0.9em; margin-bottom: 0.3em; }
+.hitl .dstat { display: grid; grid-template-columns: 6.2em max-content 3em; gap: 0.5em; align-items: center; font-size: 0.9em; margin-bottom: 0.3em; }
 .hitl .dstat b { text-align: right; }
+/* Label, wire and number do not fit across an upright phone: the wire goes under. */
+@media (max-width: 599px) {
+  .hitl .dstat { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.2em; }
+  .hitl .dstat b { grid-area: 1 / 2; }
+  .hitl .dstat .nx-wire { grid-area: 2 / 1 / 3 / 3; justify-self: start; }
+}
 .hitl .traitrow { display: flex; flex-direction: column; gap: 0.1em; align-items: flex-start; }
 .hitl .actions { grid-template-columns: repeat(auto-fill, minmax(12em, 1fr)); }
 .hitl .act { display: flex; flex-direction: column; gap: 0.3em; background: #fffaf1; border: 0.13em solid var(--line); border-radius: 0.7em; padding: 0.5em; }
