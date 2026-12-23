@@ -12,6 +12,7 @@ import { PATHS } from '../../data/paths.js';
 import { TRAINING } from '../../data/training.js';
 import { offerLines } from '../trainingCard.js';
 import { eraAtLeast } from '../../sim/eras.js';
+import { trainOffer } from '../../sim/training.js';
 import { picker, personOption } from '../picker.js';
 import { call } from '../simapi.js';
 import { createWire } from '../next/beads.js';
@@ -52,7 +53,7 @@ export function openTraining(ctx, staffId) {
     // The sim says what this person can get; a workshop's answer follows the chosen skill.
     const gives = h('div.small');
     const fill = () => {
-      const offer = call('trainOffer', ctx.getState(), p.id, t.id, t.skill ? focus : null);
+      const offer = trainOffer(ctx.getState(), p.id, t.id, t.skill ? focus : null);
       const lines = offer ? offerLines(offer) : [`+${t.xp} XP`, t.skill && `+${t.skill} to one skill`, t.meaning && `+${t.meaning} meaning`,
         t.knowledge && `+${t.knowledge} know-how`, t.brand && 'a little brand'].filter(Boolean);
       setText(gives, lines.join(' \u00b7 '));
