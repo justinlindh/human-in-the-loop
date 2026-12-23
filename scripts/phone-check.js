@@ -177,6 +177,7 @@ const launch = async (w) => {
 
 const results = [];
 const wait = (page, ms) => page.waitForTimeout(ms);
+const PEOPLE_MS = 60000; // how long the skip case gives the renderer to put people in the office
 
 // A game that doesn't come up (a loaded CI machine) gets one more try; after that the check
 // reports it instead of crashing on a missing window.__HITL.
@@ -656,6 +657,10 @@ const CHECKS = {
   async skip({ page, tap, shot }) {
     const fails = [];
     await clearDecisions(page);
+    // The renderer puts people in the office once its models have loaded, which on a busy machine is well
+    // after the game is ready. Until then it ignores an event about a person.
+    const inOffice = await page.waitForFunction(() => { const H = window.__HITL; const p = H.state.staff.find((x) => x.mood !== 'away') ?? H.state.staff[0]; return !!H.controls.renderer?.walkOf(p.id); }, null, { timeout: PEOPLE_MS }).then(() => true, () => false);
+    if (!inOffice) return { fails: [`nobody was in the office after ${PEOPLE_MS / 1000} s, so the spotlight wasn't checked (did the models load?)`] };
     await page.evaluate(() => { const H = window.__HITL; H.setSpeed(1); const p = H.state.staff.find((x) => x.mood !== 'away') ?? H.state.staff[0]; H.emit([{ type: 'incentive', staffId: p.id, reward: 'waffle_party' }]); });
     await wait(page, 1200);
     await page.evaluate(() => [...document.querySelectorAll('.announce-back button')].find((b) => b.textContent.trim() === 'Onward')?.click());
