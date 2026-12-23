@@ -33,6 +33,30 @@
 .hitl.nxt .nx-p-energy { flex: none; }
 .hitl.nxt .nx-p-energy .nx-wire { --size-bead: 4px; }
 
+/* A person's page: how they are, what would help, their skills, and the rest behind two buttons. */
+.hitl.nxt .nx-pp { display: flex; flex-direction: column; gap: 0.6em; }
+.hitl.nxt .nx-pp > section { display: flex; flex-direction: column; gap: 0.35em; }
+.hitl.nxt .nx-pp h3 { display: flex; justify-content: space-between; gap: 0.6em; margin: 0; font-size: 0.85em; }
+.hitl.nxt .nx-pp-aside { font-weight: 400; }
+.hitl.nxt .nx-pp-head { display: flex; align-items: center; gap: 0.6em; }
+.hitl.nxt .nx-pp-head h2 { margin: 0; min-width: 0; font-size: 1.25em; }
+.hitl.nxt .nx-pp-card { display: flex; align-items: center; gap: 0.8em; padding: 0.55em 0.7em; border: 2px solid var(--line); border-radius: 0.8em; background: var(--paper); }
+.hitl.nxt .nx-pp-now { display: flex; flex-direction: column; gap: 0.2em; flex: 1; min-width: 0; align-items: flex-start; }
+.hitl.nxt .nx-pp-forecast { margin: 0; font-size: 0.85em; }
+.hitl.nxt .nx-pp-meter { display: flex; align-items: center; gap: 0.6em; }
+.hitl.nxt .nx-pp-energy { font-size: 1.6em; line-height: 1.2; }
+.hitl.nxt .nx-pp-meter .nx-wire { --size-bead: 10px; }
+.hitl.nxt .nx-pp-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1em; width: 100%; min-height: 48px; padding: 0.4em 0.7em; text-align: left; white-space: normal; line-height: 1.3; }
+.hitl.nxt .nx-pp-opt > span { font-size: 0.8em; font-weight: 400; }
+.hitl.nxt .nx-pp-opt > .nx-pp-worse { color: var(--debt-ink); font-weight: 700; }
+.hitl.nxt .nx-pp-opt > .nx-pp-cost { font-weight: 700; }
+.hitl.nxt .nx-pp-skills { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3em 0.9em; }
+.hitl.nxt .nx-pp-skill { display: grid; grid-template-columns: 1fr auto; align-items: center; font-size: 0.85em; }
+.hitl.nxt .nx-pp-skill .nx-wire { grid-column: 1 / -1; justify-self: start; --size-bead: 7px; }
+.hitl.nxt .nx-pp-foot { display: flex; flex-wrap: wrap; gap: 0.4em; }
+.hitl.nxt .nx-pp-foot > .btn { flex: 1; min-height: 44px; }
+.hitl.nxt .nx-pp-more { display: flex; flex-direction: column; gap: 0.6em; }
+
 /* A short or narrow screen keeps the list in sight: the jobs open from the banner. */
 @media (max-width: 1399px), (max-height: 699px) {
   .hitl.nxt .nx-p-give { display: inline-flex; }

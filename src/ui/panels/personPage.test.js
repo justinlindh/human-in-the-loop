@@ -1,0 +1,22 @@
+import { describe, it, expect } from 'vitest';
+import { forecastText, costText } from './personPage.js';
+
+describe('the person page', () => {
+  it('gives no forecast when the game has none, and never says they are safe', () => {
+    expect(forecastText({ mood: 'ok' }, null)).toBe(null);
+  });
+
+  it('says about how long, and that rest alone will not mend lost meaning', () => {
+    expect(forecastText({ mood: 'ok' }, { weeks: 3, why: 'tired' })).toBe('Burns out in about 3 weeks at this rate.');
+    expect(forecastText({ mood: 'ok' }, { weeks: 1, why: 'meaning' })).toMatch(/about 1 week at this rate\..*rest alone won't fix that/);
+  });
+
+  it('says a burnt-out person is still working', () => {
+    expect(forecastText({ mood: 'burnout' }, { weeks: 0, why: 'tired' })).toBe('Still working, at a fraction of their usual pace, and they may quit.');
+  });
+
+  it('puts a price and the time away on every option', () => {
+    expect(costText({ cash: 0, weeksAway: 0, startsIn: 0 })).toBe('No cost, no time away');
+    expect(costText({ cash: 5000, weeksAway: 2, startsIn: 1 })).toMatch(/\$5.*, 2 weeks away, starts in 1 week$/);
+  });
+});
