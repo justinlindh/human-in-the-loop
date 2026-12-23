@@ -78,6 +78,12 @@ const SPECIAL = {
   agentInvoice: (v) => `pay ${v === 1 ? '' : `${v}× `}${B.agentInvoiceWeeks} weeks of agent spend`,
   expandNow: () => 'the office expands now',
   acquireBest: () => 'you buy the best company for sale',
+  funding: (v) => {
+    const own = B.funding.bootstrapped, f = B.funding[v];
+    const more = [f.cash > own.cash && `cash +${money(f.cash - own.cash)}`, f.brand > own.brand && `brand +${f.brand - own.brand}`,
+      f.seniorCandidates > own.seniorCandidates && `${f.seniorCandidates - own.seniorCandidates} senior candidates`, f.scoreMult !== 1 && `final score x${f.scoreMult}`].filter(Boolean);
+    return more.join(', ') || 'no outside money, full final score';
+  },
   mission: (v) => `your mission becomes "${v}"`,
   musicNight: (v) => `a music night (${v.replace(/_/g, ' ')})`,
   moonshot: (v) => `the moonshot: ${v}`,
