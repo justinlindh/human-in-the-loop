@@ -193,19 +193,22 @@ export function createUI({ root, getState, dispatch, controls }) {
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(() => requestAnimationFrame(() => layer.style.setProperty('--bottom-h', `${bottom.offsetHeight}px`))).observe(bottom);
   }
+  // An option's opens (a panel, or an item to place) is acted on once the answer succeeds.
+  ui.answerPrompt = (promptId, choice) => {
+    const opens = getState()?.chatPrompts?.find((p) => p.id === promptId)?.options?.[choice]?.opens;
+    if (!act({ type: 'answerPrompt', promptId, choice }).ok) return;
+    sfx('confirm');
+    if (opens) openTarget(ctx, opens);
+  };
+  // The first time a reply prompt is actually on screen its expiry may start (shownExpiry, with or without the queue).
+  ui.promptShown = (promptId) => { if (pacingOn('shownExpiry')) act({ type: 'promptShown', promptId }); };
   const chat = createChat(bottom, {
     getState,
     onName: (id) => { controls.focusStaff?.(id); menu.open('staff', { staffId: id }); },
-    // An option's opens (a panel, or an item to place) is acted on once the answer succeeds.
-    onAnswer: (promptId, choice) => {
-      const opens = getState()?.chatPrompts?.find((p) => p.id === promptId)?.options?.[choice]?.opens;
-      if (!act({ type: 'answerPrompt', promptId, choice }).ok) return;
-      sfx('confirm');
-      if (opens) openTarget(ctx, opens);
-    },
+    onAnswer: ui.answerPrompt,
     onPost: (id) => { const r = act({ type: 'postMessage', id }); if (r.ok) sfx('confirm'); return r; },
-    // The first time a reply prompt is actually on screen its expiry may start (shownExpiry, with or without the queue).
-    onShown: (promptId) => { if (pacingOn('shownExpiry')) act({ type: 'promptShown', promptId }); },
+    onShown: ui.promptShown,
+    secondsLeft: (id) => controls.openLeft?.('prompt', id) ?? null,
   });
   const menu = createMenu({
     bottom, panelRoot: layer, panels: PANELS, ctx,

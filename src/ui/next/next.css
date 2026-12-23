@@ -143,6 +143,24 @@
 .hitl.nx-asking .nx .nx-lines, .hitl.nx-asking .nx .nx-mascot { display: none; }
 .hitl.nx-asking .nx .nx-yak { width: auto; }
 
+/* A small question, answered in the chat. */
+.hitl .nx .nx-small { background: var(--paper); border-radius: var(--radius-row); padding: var(--space-2); margin-bottom: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-note); }
+.hitl .nx .nx-who { display: flex; gap: var(--space-2); align-items: center; }
+.hitl .nx .nx-who img { flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.hitl .nx .nx-who div:not(.nx-face) { display: flex; flex-direction: column; min-width: 0; }
+.hitl .nx .nx-replies { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-2); }
+.hitl .nx .nx-reply { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: center; }
+.hitl .nx .nx-reply .nx-btn { font-size: var(--text-note); height: auto; min-height: calc(var(--size-hit) - var(--edge-button)); padding-block: 2px; line-height: 1.15; }
+.hitl .nx .nx-reply .nx-fig { display: block; font-size: var(--text-note); color: var(--ink); }
+.hitl .nx .nx-if { display: flex; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--row-edge); padding-top: var(--space-1); color: var(--ink-soft); }
+.hitl .nx .nx-left { flex: none; font-weight: 700; color: var(--ink); }
+.hitl .nx .nx-yak.nx-small-open { width: 372px; max-height: calc(100% - 140px); overflow-y: auto; }
+.hitl .nx[data-size="small"] .nx-yak.nx-small-open { width: 340px; }
+.hitl .nx[data-size="small"] .nx-yak.nx-small-open .nx-lines, .hitl .nx[data-size="phone"] .nx-yak.nx-small-open .nx-lines { display: none; }
+.hitl .nx[data-size="phone"] .nx-yak.nx-quiet.nx-small-open { display: block; }
+.hitl .nx[data-size="phone"] .nx-yak.nx-small-open { width: auto; max-height: 50%; }
+.hitl.nx-asking .nx .nx-small { display: none; }
+
 /* ---------- office marks ---------- */
 .hitl .nx .nx-office { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
 .hitl .nx .nx-mark { position: absolute; left: 0; top: 0; width: 0; height: 0; }
@@ -311,6 +329,8 @@
   /* Sideways there is no height under the keys: the needs list takes the room beside them, and the chat stays under the keys. */
   .hitl .nx[data-size="phone"] .nx-needs { left: auto; right: 6px; top: calc(var(--topbar-h, 7em) + 6px); width: min(21em, calc(100% - 392px)); max-height: calc(100% - var(--topbar-h, 7em) - 92px); }
   .hitl .nx[data-size="phone"] .nx-yak { right: auto; width: 372px; }
+  /* An open small question needs height, which the keys on the left don't leave, so it takes the right. */
+  .hitl .nx[data-size="phone"] .nx-yak.nx-small-open { left: auto; right: 6px; width: 420px; max-height: calc(100% - 100px); z-index: 1; }
   .hitl.nxt .inccard { left: auto; width: min(21em, calc(100% - 392px)); top: var(--nx-clear, 8em); max-height: calc(100% - var(--nx-clear, 8em) - 84px); overflow-y: auto; touch-action: pan-y; z-index: 6; }
 }
 .hitl .nx[data-size="phone"] .nx-lines .nx-line:not(:last-child), .hitl .nx[data-size="phone"] .nx-mascot { display: none; }
