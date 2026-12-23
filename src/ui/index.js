@@ -32,7 +32,8 @@ import { createSettings } from './settings.js';
 import { watchFullscreen } from './fullscreen.js';
 import { pacingOn } from './pacing.js';
 import { createAmbient, routeAmbient } from './ambient.js';
-import { createTitle } from './title.js';
+import { createTitle, BUILD_VERSION } from './title.js';
+import { createWhatsNew } from './whatsNew.js';
 import { createGameOver } from './gameover.js';
 import { createTutorial, tutorialDone } from './tutorial.js';
 import { createBuildMode } from './buildmode.js';
@@ -348,7 +349,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   const trainingCard = createTrainingCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
-  const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone) });
+  const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION });
+  const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone), whatsNew });
   watchFullscreen(layer);
   ui.openSettings = () => settings.open();
   ui.isMuted = () => settings.isMuted();
@@ -356,6 +358,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const title = createTitle({
     getState,
     layer, controls, sfx,
+    whatsNew,
     leftNeeds: ui.leftNeeds,
     toast: (text, tone) => toasts.push(text, tone),
     openSettings: () => settings.open(),
