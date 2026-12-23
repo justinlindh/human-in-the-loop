@@ -68,6 +68,17 @@ sleep 30 & s=$!
 reset 1; export HITL_REMOTE_QUEUE_PASS=0; take o 1; o=$!; until_grep 'held for a run ahead' "$tmp/o.log" || fail "a silent place wants them all: $(cat "$tmp/o.log")"
 kill "$s"; wait "$s" 2>/dev/null; wait "$o"
 
+# A call that hits GitHub's API limit waits for the reset and runs again, and the wait is taken off the
+# clock the deadlines read. Any other failure comes straight back.
+said="$(node --input-type=module -e "
+  const { throughLimit, now } = await import('$HERE/remote-queue.mjs');
+  const t = Date.now(), c = now(); let calls = 0;
+  const got = await throughLimit(() => { if (++calls < 3) throw Object.assign(new Error('Command failed'), { stderr: 'HTTP 403: API rate limit exceeded' }); return 'ran'; }, () => Date.now() + 300, () => {});
+  const other = await throughLimit(() => { throw new Error('HTTP 404'); }, () => 0).catch((e) => e.message);
+  console.log(got, calls, Date.now() - t >= 600, now() - c < 300, other);
+")"
+[ "$said" = "ran 3 true true HTTP 404" ] || fail "the API limit is waited out: $said"
+
 grep -q 'max-parallel: 14' "$HERE/../.github/workflows/balance.yml" || fail "the workflow plays at most 14 shards at once"
 [ $fails -eq 0 ] && echo "remote-queue: all cases pass"
 exit $fails

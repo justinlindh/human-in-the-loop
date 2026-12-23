@@ -257,13 +257,13 @@ export HITL_REMOTE_BALANCE="$tmp/bin/remote" T="$tmp"
 judged() { # <fake> <part> <wanted exit of collect>
   local d rc
   d="$(mktemp -d "$tmp/r.XXXXXX")"
-  FAKE="$1" HITL_RELEASE_REMOTE_WAIT=2 bash "$HERE/release-remote.sh" start "$d" abc123
+  FAKE="$1" HITL_RELEASE_REMOTE_BACKSTOP=2 bash "$HERE/release-remote.sh" start "$d" abc123
   bash "$HERE/release-remote.sh" collect "$d" abc123 "$2" >"$tmp/out" 2>&1; rc=$?
   [ $rc -eq "$3" ] || fail "collect of a $1 $2 run should exit $3: $rc $(cat "$tmp/out")"
 }
 : >"$tmp/remote"
 judged pass exits 0; judged pass balance 0
-grep -q -- "--shards 8 --front --start-within 600 -- bash -c" "$tmp/remote" && grep -q 'ERA_EXITS_SHARD=.*npx vitest run tests/sim/era-exits.full.test.js' "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
+grep -q -- "--shards 8 --front --start-within 600 --finish-within 2400 -- bash -c" "$tmp/remote" && grep -q 'ERA_EXITS_SHARD=.*npx vitest run tests/sim/era-exits.full.test.js' "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
   || fail "one run plays the split era exit test, and balance: $(cat "$tmp/remote")"
 judged red exits 1; judged red balance 0; judged redbalance balance 1; judged redbalance exits 0; judged redpart exits 1
 judged part exits 75; grep -q 'exits lost shard(s) 0 on GitHub; running it here' "$tmp/out" || fail "a lost shard is named: $(cat "$tmp/out")"

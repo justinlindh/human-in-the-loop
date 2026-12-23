@@ -9,7 +9,9 @@
 # The run goes to the front of the line for GitHub's runners (scripts/remote-queue.mjs).
 # Env: HITL_RELEASE_START_WAIT seconds it may wait to start playing (default 600),
 # HITL_RELEASE_REMOTE_WAIT seconds it may take in all (default 2400), HITL_REMOTE_BALANCE the command in
-# place of `node scripts/remote-balance.mjs` (tests).
+# place of `node scripts/remote-balance.mjs` (tests). Time spent waiting for GitHub's API limit to reset
+# counts against neither; HITL_RELEASE_REMOTE_BACKSTOP (default the wait plus two hours) is the most
+# the whole command may take.
 set -uo pipefail
 usage="usage: scripts/release-remote.sh start <dir> <sha> | collect <dir> <sha> <exits|balance>"
 verb="${1:-}" dir="${2:-}" sha="${3:-}" part="${4:-}"
@@ -17,6 +19,7 @@ verb="${1:-}" dir="${2:-}" sha="${3:-}" part="${4:-}"
 # own plays the balance suite. The other whole-game files run here.
 EXITS=7 SHARDS=8
 limit="${HITL_RELEASE_REMOTE_WAIT:-2400}"
+backstop="${HITL_RELEASE_REMOTE_BACKSTOP:-$((limit + 7200))}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [ "$verb" = start ] && [ $# -eq 3 ]; then
@@ -28,7 +31,7 @@ if [ "$verb" = start ] && [ $# -eq 3 ]; then
   read -r -a remote <<<"${HITL_REMOTE_BALANCE:-node $here/remote-balance.mjs}"
   rm -f "$dir/rc"
   # A run past the limit is interrupted, which cancels it on GitHub.
-  timeout "$limit" "${remote[@]}" exec --ref "$sha" --shards "$SHARDS" --front --start-within "${HITL_RELEASE_START_WAIT:-600}" -- bash -c "$shard" >"$dir/out" 2>"$dir/err" &
+  timeout "$backstop" "${remote[@]}" exec --ref "$sha" --shards "$SHARDS" --front --start-within "${HITL_RELEASE_START_WAIT:-600}" --finish-within "$limit" -- bash -c "$shard" >"$dir/out" 2>"$dir/err" &
   run=$!
   trap 'kill "$run" 2>/dev/null' TERM INT HUP
   wait "$run"; rc=$?
@@ -47,7 +50,7 @@ esac
 waited=0
 while [ ! -s "$dir/rc" ]; do
   # The starter always writes a result; one that was killed outright leaves none.
-  [ "$waited" -lt $((limit + 120)) ] || { echo "release-remote: no result for $part after ${waited}s"; exit 75; }
+  [ "$waited" -lt $((backstop + 120)) ] || { echo "release-remote: no result for $part after ${waited}s"; exit 75; }
   sleep 5; waited=$((waited + 5))
 done
 rc="$(cat "$dir/rc")"
