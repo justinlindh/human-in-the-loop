@@ -16,6 +16,8 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     if (cur || !queue.length) return;
     if (queue[0].kind !== 'era' && !canShow()) return;
     const item = queue.shift();
+    // A card can wait in the queue, so figures and buttons that move with the game are read as it opens.
+    if (item.fresh) Object.assign(item, item.fresh());
     const back = h(`div.announce-back${item.kind === 'era' ? '.docked' : ''}`);
     const done = () => { if (cur?.back !== back) return; back.remove(); cur = null; layer.classList.remove('announcing'); sfx('close'); show(); };
     back.addEventListener('pointerdown', (e) => { if (e.target === back) done(); });
