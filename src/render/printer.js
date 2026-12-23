@@ -12,7 +12,7 @@ import PRINTER_LEFT from './printer-left.js';
 // What each part hangs on and how much it takes (parts.js).
 export const PRINTER_PARTS = {
   shell: { fixed: true },
-  lid: { on: 'shell', hold: 0.6, hinge: 'back' },
+  lid: { on: 'shell', hold: 0.6, hinge: 'back', toss: [0, 1.4, -1.5] },   // clear of the case, to lie flat behind it
   panel: { on: 'shell', hold: 2.9 },
   side_l: { on: 'shell', hold: 1.1, hinge: 'bottom' },
   side_r: { on: 'shell', hold: 1.1, hinge: 'bottom' },
@@ -23,7 +23,7 @@ export const PRINTER_PARTS = {
   roller: { on: 'shell', hold: 2, behind: 'lid' },
   gear_small: { on: 'shell', hold: 1.7, behind: 'lid' },
   gear_big: { on: 'shell', hold: 9, behind: 'lid' },
-  board: { on: 'shell', hold: 2, behind: 'lid', cable: 0.16 },
+  board: { on: 'shell', hold: 2, behind: 'lid', cable: 0.03 },
 };
 const JAM = { on: 'shell', hold: 0.3 };       // the sheet stuck in the slot, when there is one
 
@@ -36,7 +36,10 @@ const BLOWS = [
   { power: 1.2, down: 0.8, y: 0.36 },
   { power: 2.2, down: 0.6, y: 0.3 },
 ];
-const SAG = THREE.MathUtils.degToRad(9), SAG_LIFT = 0.016;
+const SAG = THREE.MathUtils.degToRad(12), SAG_LIFT = 0.03;
+// Where the board's lead catches at the last blow: on the rail of the side the bat has opened, so it
+// hangs over the edge with its chips outward.
+const overRail = (sx) => [-1, 1].map((e) => [sx * 0.3, 0.345, -0.02 - sx * e * 0.115]);
 
 // Lands blow i on a printer coming apart, from a batter standing at `from` in the world.
 export function strikePrinter(parts, root, i, from) {
@@ -49,7 +52,7 @@ export function strikePrinter(parts, root, i, from) {
   const dir = new THREE.Vector3(-to.x, -blow.down, -to.z).transformDirection(root.matrixWorld);
   const [here, there] = to.x > 0 ? ['side_r', 'side_l'] : ['side_l', 'side_r'];
   const last = i >= BLOWS.length - 1;
-  const sure = [{ hang: ['lid'] }, { off: ['lid'], hang: [here] }, { off: [here] }, { off: ['lid', 'panel', 'tray', here], hang: [there, 'board'] }][Math.min(i, 3)];
+  const sure = [{ hang: ['lid'] }, { off: ['lid'], hang: [here] }, { off: [here] }, { off: ['lid', 'panel', 'tray', here], hang: [there, 'board'], hooks: { board: overRail(Math.sign(to.x) || 1) } }][Math.min(i, 3)];
   const out = parts.hit(at, dir, blow.power, sure);
   if (last) parts.lean(to.x > 0 ? 0.31 : -0.31, to.z > 0 ? 0.25 : -0.25, SAG, SAG_LIFT);
   return out;

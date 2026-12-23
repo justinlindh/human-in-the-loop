@@ -6,7 +6,8 @@ from common import *
 from soft import slab, crisp, outline
 
 W, D, H = 0.6, 0.5, 0.36          # the case, without its lid
-CREAM, INSIDE, FRAME = 'pot_cream', 'slab', 'metal_dark'
+CREAM, FRAME = 'pot_cream', 'metal_dark'
+INSIDE, UNDER = 'plastic_white', 'plastic_grey'   # linings: unlike any floor, or a part lying on one reads as an empty frame
 BONES = 'fabric_slate'            # what the parts sit in: down there anything darker goes black, and the toner with it
 FLAT = math.pi / 2
 
@@ -54,7 +55,7 @@ def shell():
 
 def lid():
     p = [slab('top', W + 0.04, 0.375, 0.04, 0.045, (0, 0.0725, 0.38), 'metal_soft', bevel=0.012, segments=2, n=3)]
-    p.append(plain('under', (W - 0.08, 0.3, 0.008), (0, 0.06, 0.3575), INSIDE))
+    p.append(plain('under', (W - 0.08, 0.3, 0.008), (0, 0.06, 0.3575), UNDER))
     p.append(slab('grip', 0.2, 0.03, 0.022, 0.01, (0, -0.075, 0.408), FRAME, bevel=0, n=1))
     return p
 

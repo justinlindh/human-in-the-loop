@@ -1816,7 +1816,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         const c = pm.end, last = pm.hit === CUE.hits.length;
         wallDust(c.x, c.y + 0.25, c.z);
         if (pm.apart) strikePrinter(pm.apart, pm.obj, pm.hit - 1, bat ? bat.pos : a.pos);
-        loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'shard', 'key', 'shard'], n: last ? 8 : 4, power: 2.2, up: 3.5 });
+        loose?.burst([c.x, c.y + 0.35, c.z], { kinds: ['sheet', 'casing', 'key', 'trim', 'sheet', 'casing', 'shard', 'trim'], n: last ? 8 : 4, power: 2.2, up: 3.5 });
         [a, b].forEach((r) => setAnim(r, 'celebrate', true));
         if (last) {
           // The last blow: what is left is the wreck.

@@ -11,6 +11,7 @@ import * as THREE from 'three';
 //   hinge    the edge it hangs by before it falls: 'left', 'right', 'front', 'back', 'top' or 'bottom'
 //   cable    or the length of the lead it hangs on, in metres
 //   behind   the part it is safe behind until that one has let go
+//   toss     how fast it leaves, as x, y, z in the model's frame, when that should not depend on the blow
 // Boxes and weights are read off each part's own shape.
 
 const REACH = 0.5;                       // metres from a blow at which it does nothing any more
@@ -70,17 +71,25 @@ export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
     p.object = { position: pos0.clone(), quaternion: turn.clone() };
     p.body = world.add(p.object, { half, centre, mass, bounce: 0.2, friction: 0.6, drag: 0.1, vel, spin, inside: [shell, ...world.bodies] });
   }
-  function hang(p) {
+  function hang(p, hooks = null) {
     const { hinge, cable } = p.rule;
-    const ends = hinge ? hingeEnds(p.box, hinge, middle) : [p.box.getCenter(new THREE.Vector3())];
+    const own = p.box.getCenter(new THREE.Vector3());
+    // Caught by the edge of its top away from the middle: a part that lies tipped toward the middle then
+    // hangs with its face out. It is drawn thinner than its box, which would lean off the fixed part.
+    const ends = hooks ? hingeEnds(p.box, 'top', own.multiplyScalar(2).sub(middle)) : hinge ? hingeEnds(p.box, hinge, middle) : [own];
+    if (hooks) p.body.misses.add(shell);
     // A tether counts from the object's origin, which stays at the model's.
-    p.ties = ends.map((end) => ({ end, tether: world.tether(p.body, _v.copy(end).multiplyScalar(k), _w.copy(end).applyMatrix4(stand), cable ? cable * k : 0) }));
+    p.ties = ends.map((end, i) => {
+      const hook = hooks ? new THREE.Vector3(...hooks[i]) : end;
+      return { hook, tether: world.tether(p.body, _v.copy(end).multiplyScalar(k), _w.copy(hook).applyMatrix4(stand), cable ? cable * k : 0) };
+    });
   }
 
   // A blow: where it lands, which way it goes (a unit vector) and how hard. `off` and `hang` name parts
-  // that come off, or are left hanging, whatever the damage. Returns what it loosened, as { name, state }
-  // with state 'hung' or 'loose'.
-  function hit(at, dir, power = 1, { off = [], hang: hung = [] } = {}) {
+  // that come off, or are left hanging, whatever the damage. `hooks` says where one that is left hanging
+  // catches, if not where it sat: part name -> two points of the model, for the two ends of its top edge.
+  // Returns what it loosened, as { name, state } with state 'hung' or 'loose'.
+  function hit(at, dir, power = 1, { off = [], hang: hung = [], hooks = {} } = {}) {
     const local = at.clone().applyMatrix4(toModel), out = [];
     const open = new Set([...parts.values()].filter((p) => p.state !== 'on').map((p) => p.name));
     const sure = new Set([...off, ...hung]);
@@ -97,10 +106,13 @@ export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
       const push = Math.max(felt, 0.5);
       const vel = p.box.getCenter(new THREE.Vector3()).sub(middle).applyQuaternion(turn).normalize().multiplyScalar(0.7).addScaledVector(dir, 0.9 * push);
       vel.y += 1 + push;
-      const spin = [0, 1, 2].map(() => (rnd() - 0.5) * 10 * push);
+      const { toss } = p.rule;
+      if (toss && !hangs) vel.set(...toss).applyQuaternion(turn);
+      const spin = [0, 1, 2].map(() => (rnd() - 0.5) * (toss ? 1 : 10 * push));
       if (was === 'on') free(p, vel.toArray(), hangs ? [0, 0, 0] : spin);
       else { world.wake(p.body); p.body.v.add(vel); if (!hangs) p.body.w.add(_v.set(...spin)); }
-      if (hangs) { if (was === 'on') hang(p); } else { world.untie(p.body); p.ties = []; }
+      if (!hangs || hooks[p.name]) { world.untie(p.body); p.ties = []; p.body.misses.clear(); }
+      if (hangs && !p.ties.length) hang(p, hooks[p.name]);
       p.state = hangs ? 'hung' : 'loose';
       if (p.state !== was) out.push({ name: p.name, state: p.state });
     }
@@ -120,7 +132,7 @@ export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
     world.moveSolid(shell, _v.copy(middle).applyMatrix4(stand), turn);
     for (const p of parts.values()) {
       if (p.state === 'on') p.matrix.copy(base);
-      for (const { end, tether } of p.ties) tether.anchor.copy(end).applyMatrix4(stand);
+      for (const { hook, tether } of p.ties) tether.anchor.copy(hook).applyMatrix4(stand);
     }
   }
 

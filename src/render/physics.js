@@ -71,7 +71,8 @@ export function createPhysics({ floorY = 0 } = {}) {
   const UNDER = 0.05;            // a body this far below the floor has gone over its edge
 
   // half: the box's half sizes in the object's own frame; centre: that box's centre in the same frame.
-  // inside: bodies and solids this one starts in, and passes through until it is out of them.
+  // inside: bodies and solids this one starts in, and passes through until it is out of them. What is put
+  // in the returned body's `misses` it never touches.
   function add(object, { half, centre = [0, 0, 0], mass = 1, bounce = 0.3, friction = 0.5, vel = [0, 0, 0], spin = [0, 0, 0], drag = 0.05, onHit = null, inside = [] } = {}) {
     const [hx, hy, hz] = half;
     // A thin body turns too easily to solve stably, so its inertia is that of a slightly fatter box.
@@ -81,7 +82,7 @@ export function createPhysics({ floorY = 0 } = {}) {
       object, half: new THREE.Vector3(hx, hy, hz), centre: new THREE.Vector3(...centre),
       pos: new THREE.Vector3(), q: object.quaternion.clone(), v: new THREE.Vector3(...vel), w: new THREE.Vector3(...spin),
       im: 1 / mass, ii: new THREE.Vector3(1 / (k * (iy * iy + iz * iz)), 1 / (k * (ix * ix + iz * iz)), 1 / (k * (ix * ix + iy * iy))),
-      bounce, friction, drag, onHit, still: 0, slow: 0, asleep: false, h: half, axes: [0, 1, 2].map(() => new THREE.Vector3()), r: Math.hypot(hx, hy, hz), age: 0, corners: [], touching: 0, inside: new Set(inside),
+      bounce, friction, drag, onHit, still: 0, slow: 0, asleep: false, h: half, axes: [0, 1, 2].map(() => new THREE.Vector3()), r: Math.hypot(hx, hy, hz), age: 0, corners: [], touching: 0, inside: new Set(inside), misses: new Set(),
     };
     for (let i = 0; i < 8; i++) b.corners.push(new THREE.Vector3(i & 1 ? hx : -hx, i & 2 ? hy : -hy, i & 4 ? hz : -hz));
     b.pos.copy(b.centre).applyQuaternion(b.q).add(object.position);
@@ -193,6 +194,7 @@ export function createPhysics({ floorY = 0 } = {}) {
   // the whole contact, so the points of a contact never push against each other. Points are the corners
   // of each box inside the other, or where two edges cross.
   function boxes(a, o) {
+    if (a.misses.has(o)) return;
     const A = a.axes, B = o.axes, ha = a.h, hb = o.h;
     const dx = a.pos.x - o.pos.x, dy = a.pos.y - o.pos.y, dz = a.pos.z - o.pos.z;
     let best = Infinity, bx = 0, by = 0, bz = 0, edge = false, shallow = Infinity;
