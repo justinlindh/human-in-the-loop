@@ -1174,7 +1174,7 @@ const list = [
   },
   // The moonshot lab: funded from Consolidation, checked on every 26 weeks, and opened after two years.
   {
-    id: 'moonshot_pitch', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'moonshot_pitch', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
     when: () => true,
     stage: { prop: 'printout', anchor: 'wall' },
     title: 'Project {moonshot}',
