@@ -17,6 +17,7 @@ import { needsSignals } from '../sim/needs.js';
 import { outageHeadline } from '../sim/incidents.js';
 import { orderRow, clearedByRetailer } from './panels/boxedOrder.js';
 import { boxRevenue } from '../sim/boxed.js';
+import { createMeter } from './next/beads.js';
 import { goalText } from '../sim/goals.js';
 import { EVENTS } from '../data/events.js';
 import { effectBlurb } from './effectInfo.js';
@@ -204,21 +205,18 @@ export function createHud({ root, controls, ui }) {
     h('div.lbl', { text: 'Team' }), h('div.val', null, teamVal), teamSub);
 
   const meter = (label, cls, title) => {
-    const fill = h('i');
-    const v = h('span.v.num');
-    const bar = h(`div.bar.${cls}`, null, fill);
-    const el = h('div.hmeter', { title }, h('span.lbl', { text: label }), v, bar);
-    return { el, fill, v, bar };
+    const m = createMeter(cls, label);
+    m.el.classList.add('hmeter');
+    setTip(m.el, title);
+    return m;
   };
   const mBrand = meter('Brand', 'brand', 'Brand: multiplies signups and reduces churn. Slow to build.');
-  const mIk = meter('Know-how', 'ik', 'Institutional Knowledge: how well your people understand your own systems.');
+  const mIk = meter('Know-how', 'know', 'Institutional Knowledge: how well your people understand your own systems.');
   const DEBT_TIP = 'Tech debt\nCode nobody on staff understands anymore. Raises incidents.';
   const mDebt = meter('Tech debt', 'debt', DEBT_TIP);
   // Last week's net change beside the number; the tip lists where it came from.
-  const debtRate = h('span.drate.num');
-  const debtVal = h('span.vw');
-  mDebt.v.replaceWith(debtVal);
-  debtVal.append(mDebt.v, debtRate);
+  const debtRate = mDebt.rate;
+  debtRate.classList.add('drate');
   let debtSig = '';
   // Fame joins the meters once it is above zero (late game).
   const mFame = meter('Fame', 'fame', 'Fame: softens churn and hiring costs. Raised by fame campaigns; fades slowly.');
@@ -528,15 +526,13 @@ export function createHud({ root, controls, ui }) {
       toggleClass(teamSub, 'warn-t', sad > 0 || short > 0);
     }
 
-    setWidth(mBrand.fill, s.brand / 100);
-    setText(mBrand.v, Math.round(s.brand));
+    const beadStep = { now: performance.now(), jump: (controls.getSpeed?.() ?? 1) >= 4 };
+    mBrand.set(s.brand, beadStep);
     setText(smB, Math.round(s.brand)); setText(smK, Math.round(s.institutionalKnowledge)); setText(smD, Math.round(s.comprehensionDebt));
-    setWidth(mIk.fill, s.institutionalKnowledge / 100);
-    setText(mIk.v, Math.round(s.institutionalKnowledge));
-    toggleClass(mIk.bar, 'low', s.institutionalKnowledge < 30);
-    setWidth(mDebt.fill, s.comprehensionDebt / 100);
-    setText(mDebt.v, Math.round(s.comprehensionDebt));
-    toggleClass(mDebt.bar, 'hot', s.comprehensionDebt >= 60);
+    mIk.set(s.institutionalKnowledge, beadStep);
+    mIk.wire.tint(s.institutionalKnowledge < 30 ? 'var(--bad)' : '');
+    mDebt.set(s.comprehensionDebt, beadStep);
+    mDebt.wire.tint(s.comprehensionDebt >= 60 ? 'var(--bad)' : '');
     const dr = debtReadout(s);
     const dsig = `${dr.net.toFixed(1)}|${dr.sources}|${dr.held}`;
     if (dsig !== debtSig) {
@@ -551,7 +547,7 @@ export function createHud({ root, controls, ui }) {
     const fame = Number.isFinite(s.fame) ? s.fame : 0;
     const showFame = fame > 0;
     if (showFame !== last.fame) { last.fame = showFame; mFame.el.style.display = showFame ? '' : 'none'; }
-    if (showFame) { setWidth(mFame.fill, fame / 100); setText(mFame.v, Math.round(fame)); }
+    if (showFame) mFame.set(fame, beadStep);
 
     const sp = controls.getSpeed?.() ?? 1;
     if (sp !== last.speed) {
