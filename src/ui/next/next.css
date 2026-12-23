@@ -35,13 +35,35 @@
 .hitl .nx .nx-mlabel .nx-fig { margin-left: auto; font-size: var(--text-number-s); color: var(--ink); }
 .hitl .nx .nx-rate { color: var(--debt-ink); font-weight: 700; }
 /* The wire: beads sit a step apart, with room for three more between the counted ones and the rest. */
-.hitl .nx-wire { --step: calc(var(--size-bead) + 1px); --run: calc(var(--step) * 12); position: relative; display: block; flex: none; width: var(--run); height: var(--size-bead); padding: 3px 5px; border-radius: 1em; background: var(--well); box-shadow: var(--sunken); box-sizing: content-box; }
+.hitl .nx-wire { --step: calc(var(--size-bead) + 1px); --run: calc(var(--step) * (var(--n, 10) + 2)); position: relative; display: block; flex: none; width: var(--run); height: var(--size-bead); padding: 3px 5px; border-radius: 1em; background: var(--well); box-shadow: var(--sunken); box-sizing: content-box; }
 .hitl .nx-wire::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; margin-top: -1px; background: var(--paper-edge); }
 /* Every bead is a lit ball: a highlight up and to the left, a darker lower edge, both scaled to its size. */
-.hitl .nx-wire i { --x: calc(var(--run) - var(--step) * (10 - var(--i))); position: absolute; left: 5px; top: 3px; width: var(--size-bead); height: var(--size-bead); border-radius: 50%; background-color: var(--bead-off); background-image: radial-gradient(circle at 36% 28%, #ffffffd9 0 11%, #ffffff00 48%); box-shadow: inset 0 calc(var(--size-bead) * -0.24) calc(var(--size-bead) * 0.12) #00000047, 0 1px 1px #00000059; transform: translateX(calc(var(--x) + var(--lean, 0px))); transition-property: transform, background-color; transition-duration: 250ms; transition-timing-function: cubic-bezier(.3,1.5,.5,1), step-end; }
+.hitl .nx-wire i { --x: calc(var(--run) - var(--step) * (var(--n, 10) - var(--i))); position: absolute; left: 5px; top: 3px; width: var(--size-bead); height: var(--size-bead); border-radius: 50%; background-color: var(--bead-off); background-image: radial-gradient(circle at 36% 28%, #ffffffd9 0 11%, #ffffff00 48%); box-shadow: inset 0 calc(var(--size-bead) * -0.24) calc(var(--size-bead) * 0.12) #00000047, 0 1px 1px #00000059; transform: translateX(calc(var(--x) + var(--lean, 0px))); transition-property: transform, background-color; transition-duration: 250ms; transition-timing-function: cubic-bezier(.3,1.5,.5,1), step-end; }
 .hitl[data-quality="low"] .nx-wire i, .hitl .nx[data-quality="low"] .nx-wire i { background-image: none; box-shadow: inset 0 -1px 0 #00000047; }
+/* Without the shine, an idle bead needs a pale fill and an edge to stand off the groove. */
+.hitl[data-quality="low"] .nx-wire i:not([data-spot="on"]), .hitl .nx[data-quality="low"] .nx-wire i:not([data-spot="on"]) { background-color: #fffaf0; box-shadow: inset 0 0 0 1px #00000066; }
 .hitl .nx-wire i[data-spot="on"] { --x: calc(var(--step) * var(--i)); background-color: var(--bead-on); }
-.hitl .nx-wire i[data-spot="half"] { --x: calc((var(--run) - var(--step) * 10) / 2 + var(--step) * var(--i)); }
+.hitl .nx-wire i[data-spot="half"] { --x: calc((var(--run) - var(--step) * var(--n, 10)) / 2 + var(--step) * var(--i)); }
+/* A checklist of needs: met rows step back, the rest stand out. */
+.hitl .nx-checklist { display: flex; flex-direction: column; gap: 0.3em; text-align: left; }
+.hitl .nx-checklist .nx-wire { --size-bead: 6px; }
+.hitl .nx-needs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16em, 100%), 1fr)); gap: 0.25em 1.6em; align-items: start; }
+.hitl .nx-need { display: flex; gap: 0.5em; align-items: flex-start; }
+.hitl .nx-need-box { flex: none; width: 1.3em; height: 1.3em; margin-top: 0.05em; display: grid; place-items: center; border-radius: 0.35em; background: var(--well); box-shadow: var(--sunken); }
+.hitl .nx-need-box > * { visibility: hidden; }
+.hitl .nx-met .nx-need-box { background: var(--good); color: var(--on-dark); box-shadow: none; }
+.hitl .nx-met .nx-need-box > * { visibility: visible; }
+.hitl .nx-need-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hitl .nx-need-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.6em; font-size: 0.9em; }
+.hitl .nx-need-label { font-weight: 800; }
+.hitl .nx-need-now { margin-left: auto; font-variant-numeric: tabular-nums; }
+.hitl .nx-need-or { font-size: 0.75em; color: var(--ink-soft); }
+/* Two ways in need the card's whole width to stay one line each. */
+.hitl .nx-either { grid-column: 1 / -1; }
+.hitl .nx-met .nx-need-line, .hitl .nx-met .nx-need-or { color: var(--ink-soft); }
+.hitl .nx-met .nx-need-label { font-weight: 600; }
+.hitl .nx-met .nx-wire { opacity: 0.55; }
+.hitl .nx-c-need { --bead-on: var(--knowhow); }
 .hitl .nx-c-brand { --bead-on: var(--brand); }
 .hitl .nx-c-know { --bead-on: var(--knowhow); }
 .hitl .nx-c-debt { --bead-on: var(--debt); }

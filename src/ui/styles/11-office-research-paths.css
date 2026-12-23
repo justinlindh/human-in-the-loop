@@ -1,7 +1,9 @@
 /* ---------- office shop ---------- */
-.hitl .stagecard { display: flex; align-items: center; gap: 1em; flex-wrap: wrap; margin-bottom: 0.9em; }
-/* A move that is not open yet reads as closed: flat grey, not the bright green of one you can take. */
-.hitl .stagecard .why { max-width: 26em; text-align: right; color: var(--ink); white-space: pre-line; }
+.hitl .stagecard { display: flex; align-items: flex-start; gap: 1em; flex-wrap: wrap; margin-bottom: 0.9em; }
+.hitl .stagecard .movecard { display: flex; flex-direction: column; gap: 0.45em; flex: 1 1 34em; min-width: 0; }
+.hitl .stagecard:has(.movecard) > .spacer { display: none; }
+.hitl .movefoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.4em 1em; }
+.hitl .movefoot .movegets { flex: 1 1 14em; }
 .hitl .shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(18em, 1fr)); gap: 0.7em; }
 .hitl .item { display: flex; flex-direction: column; gap: 0.45em; }
 .hitl .item.owned { background: #eefaf3; }

@@ -25,6 +25,7 @@ import { preinternetChoiceReason } from './boxed.js';
 import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk } from './asks.js';
 import { sensibleValue, founderCall, LEAST_BAD } from './value.js';
 import { cashWarning } from './needs.js';
+import { decisionSize } from './sizes.js';
 import { periodAllows, periodText } from '../data/period-content.js';
 import { packAllows } from './packs.js';
 
@@ -173,14 +174,21 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   if (ev.marks) state.flags[ev.marks] = state.week;
   const vars = own ?? decisionVars(state, ctx.rng, subjectId);
   takeIncident(state, eventId, vars);
+  const { size, agree } = decisionSize(state, { eventId, subjectId, vars });
+  // A small decision doesn't stop the clock: it opens in Yak as a prompt. One the player asked to see, or that
+  // brings its own words (an interview tape), stays a card.
+  if (size === 'small' && B.pacing.smallDecisions && B.chatPromptsEnabled && !own && (fromQueue || !asked)) {
+    openEventPrompt(ctx, ev, subjectId, { size, vars });
+    return true;
+  }
   const fill = (t) => fillText(state, ctx.rng, t, subjectId, vars);
   state.pendingDecision = {
-    eventId, subjectId, vars,
+    eventId, subjectId, vars, size: size === 'company' ? 'company' : 'ordinary',
     title: fill(ev.title),
     text: fill(ev.text),
-    choices: ev.choices.map((c) => {
+    choices: ev.choices.map((c, i) => {
       const why = choiceBlocker(state, c, subjectId);
-      return { label: fill(c.label), hint: fill(c.hint), available: !why, reason: why };
+      return { label: fill(c.label), hint: fill(c.hint), available: !why, reason: why, agree: agree[i] };
     }),
     stage: ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null,
   };
@@ -350,9 +358,9 @@ export const hasStakes = (state, ev) => (ev.choices ?? []).some((c) => Math.abs(
   || founderCall(state, c));
 
 // The chance a rolled event becomes a card under askRates rather than playing out quietly. Emergencies and
-// events that need an answer always do.
+// events that need an answer or are marked alwaysCard always do.
 export function cardChance(state, ev) {
-  if (!B.pacing.askRates || !ev.choices || isEmergency(ev) || mustAsk(ev)) return 1;
+  if (!B.pacing.askRates || !ev.choices || ev.alwaysCard || isEmergency(ev) || mustAsk(ev)) return 1;
   return Math.min(1, B.askRates.cardChance * (hasStakes(state, ev) ? B.askRates.stakesCardMult : 1));
 }
 

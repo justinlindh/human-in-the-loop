@@ -435,6 +435,56 @@ export async function runCutawayChecks(R, S) {
     }
     R.rotateView(1); step(60);
   }
+  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }));
+  return results;
+}
+
+// Tall screens and turned boards. Two NOCs and a monitoring wall stand in one row by the back wall or out
+// in the room. In every view the people at the screens show: nothing of the item stands between the camera
+// and their heads. The screens are up in the two views from the front, their desks always. A wall board
+// hangs on the wall behind it and goes with it; out in the room, or turned round to face the wall, it
+// stands on its legs and stays.
+function tallChecks(R, S, { step, shown }) {
+  const results = [], up = (e) => !e.hung || e.hung.some((m) => m.visible || m.userData.drawnByBatch);
+  const HEAD_Y = [1.05, 1.3], ray = new THREE.Raycaster(), dir = new THREE.Vector3();
+  S.office.props = [];
+  for (const y of [0, 3]) {
+    S.office.placed = [
+      { id: 'tall_noc2', itemId: 'noc', level: 2, x: 0, y, rot: 0 }, { id: 'tall_noc3', itemId: 'noc', level: 3, x: 3, y, rot: 0 },
+      { id: 'tall_wall', itemId: 'monitoring_wall', level: 3, x: 6, y, rot: 0 }, { id: 'turned_board', itemId: 'whiteboard_wall', level: 3, x: 9, y: 0, rot: 2 },
+      { id: 'room_board', itemId: 'whiteboard_wall', level: 2, x: 9, y: 6, rot: 0 }, { id: 'hung_board', itemId: 'whiteboard_wall', level: 2, x: 12, y: 0, rot: 0 }];
+    step(90);
+    for (let turn = 0; turn < 4; turn++) {
+      const cur = R.office.current, wallUp = cur.walls.z.visible, hidden = [], wrong = [];
+      cur.root.updateMatrixWorld(true);
+      R.camera.updateMatrixWorld(true);
+      R.camera.getWorldDirection(dir).negate();
+      for (const id of ['tall_noc2', 'tall_noc3', 'tall_wall']) {
+        const e = R.office.placed.get(id), solid = [];
+        if (up(e) !== wallUp) wrong.push(id);
+        e.obj.traverse((m) => { if (m.isMesh && !m.material.transparent && (m.visible || m.userData.drawnByBatch)) solid.push(m); });
+        if (!solid.some((m) => !e.hung?.includes(m))) wrong.push(`${id} desk`);
+        const spots = e.obj.userData.noc?.seats ?? [-0.6, 0, 0.6].map((x) => ({ x, z: 1.1 }));
+        spots.forEach((s, i) => {
+          for (const h of HEAD_Y) {
+            ray.set(new THREE.Vector3(s.x, h, s.z).applyMatrix4(e.obj.matrixWorld), dir);
+            const was = solid.map((m) => m.visible);
+            for (const m of solid) m.visible = true;
+            if (ray.intersectObjects(solid, false).length) hidden.push(`${id}/${i}@${h}`);
+            solid.forEach((m, k) => { m.visible = was[k]; });
+          }
+        });
+      }
+      // Hung on the wall behind it, or on its legs down to the floor with none behind it.
+      for (const [id, hangs] of [['turned_board', false], ['room_board', false], ['hung_board', true]]) {
+        const e = R.office.placed.get(id), legs = !!e.legs?.some((m) => m.visible || m.userData.drawnByBatch);
+        const floor = legs ? Math.min(...e.legs.map((m) => new THREE.Box3().setFromObject(m).min.y)) : 1;
+        if (legs === hangs || (legs && floor > 0.01) || shown(e.obj) !== (!hangs || wallUp)) wrong.push(id);
+      }
+      results.push({ name: `cutaway:tall-${y ? 'room' : 'wall'}-${turn}`, pass: !hidden.length && !wrong.length, wallUp, hidden, wrong });
+      R.rotateView(1); step(60);
+    }
+  }
   return results;
 }
 
