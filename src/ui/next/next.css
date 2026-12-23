@@ -36,8 +36,9 @@
 .hitl .nx .nx-rate { color: var(--debt-ink); font-weight: 700; }
 /* The wire: beads sit a step apart, with room for three more between the counted ones and the rest. */
 .hitl .nx-wire { --step: calc(var(--size-bead) + 1px); --run: calc(var(--step) * 12); position: relative; display: block; flex: none; width: var(--run); height: var(--size-bead); padding: 3px 5px; border-radius: 1em; background: var(--well); box-shadow: var(--sunken); box-sizing: content-box; }
-.hitl .nx-wire::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; margin-top: -1px; background: var(--bead-off); }
-.hitl .nx-wire i { --x: calc(var(--run) - var(--step) * (10 - var(--i))); position: absolute; left: 5px; top: 3px; width: var(--size-bead); height: var(--size-bead); border-radius: 50%; background-color: var(--bead-off); transform: translateX(calc(var(--x) + var(--lean, 0px))); transition-property: transform, background-color; transition-duration: 250ms; transition-timing-function: cubic-bezier(.3,1.5,.5,1), step-end; }
+.hitl .nx-wire::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; margin-top: -1px; background: var(--paper-edge); }
+/* Every bead is a lit ball: a highlight up and to the left, a darker lower edge, both scaled to its size. */
+.hitl .nx-wire i { --x: calc(var(--run) - var(--step) * (10 - var(--i))); position: absolute; left: 5px; top: 3px; width: var(--size-bead); height: var(--size-bead); border-radius: 50%; background-color: var(--bead-off); background-image: radial-gradient(circle at 36% 28%, #ffffffd9 0 11%, #ffffff00 48%); box-shadow: inset 0 calc(var(--size-bead) * -0.24) calc(var(--size-bead) * 0.12) #00000047, 0 1px 1px #00000059; transform: translateX(calc(var(--x) + var(--lean, 0px))); transition-property: transform, background-color; transition-duration: 250ms; transition-timing-function: cubic-bezier(.3,1.5,.5,1), step-end; }
 .hitl .nx-wire i[data-spot="on"] { --x: calc(var(--step) * var(--i)); background-color: var(--bead-on); }
 .hitl .nx-wire i[data-spot="half"] { --x: calc((var(--run) - var(--step) * 10) / 2 + var(--step) * var(--i)); }
 /* A checklist of needs: met rows step back, the rest stand out. */
