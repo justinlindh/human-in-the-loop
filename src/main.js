@@ -150,8 +150,9 @@ async function boot() {
   const controls = {
     setSpeed: (k) => { speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
     getSpeed: () => speed,
-    // True while a spotlight holds the clock (the UI holds its toasts and cards with it).
-    spotlightHeld: () => !!spot,
+    // True while a spotlight holds the clock (the UI holds its toasts and cards with it). A filming swoop
+    // counts from its first frame, before the clock's hold has caught up, so no card opens over it.
+    spotlightHeld: () => !!spot || !!renderer?.spotlight?.()?.holds,
     // The attention clock while asks are queued (null otherwise): the UI spaces its cards by it.
     get attention() { return askQueueOn() ? attention : null; },
     // Auto-pause when focus leaves the page (a setting; ui stores it and calls setAutoPause).
