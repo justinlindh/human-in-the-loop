@@ -59,7 +59,8 @@ describe('productCauses', () => {
     for (const c of out) {
       expect(Object.keys(c).sort()).toEqual(['detail', 'fix', 'helpers', 'key', 'label', 'urgent']);
       expect(c.label).toBeTruthy();
-      expect(c.detail).toMatch(/\d/);
+      if (c.key === 'age') expect(c.detail).toBe('An update makes it feel newer');
+      else expect(c.detail).toMatch(/\d/);
       expect(['staff', 'update', 'migrate', 'order', 'consultants', null]).toContain(c.fix); // 'patch' is for boxed products alone
       if (c.fix !== 'staff') expect(c.helpers).toEqual([]);
     }
@@ -77,7 +78,7 @@ describe('productCauses', () => {
 
     ({ s, p } = company({ novelty: 2.1 }));
     expect(keys(s, p)).toEqual(['age']);
-    expect(cause(s, p, 'age')).toMatchObject({ detail: 'Freshness 2.1 of 10, was 5.3 at release', fix: 'update' });
+    expect(cause(s, p, 'age')).toMatchObject({ detail: 'An update makes it feel newer', fix: 'update' });
 
     ({ s, p } = company());
     s.market.categories.email.clones = 3;

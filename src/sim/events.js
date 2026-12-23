@@ -538,7 +538,7 @@ function costWords(state, before) {
   const parts = [];
   if (state.cash < before.cash - 0.5) parts.push(`-${dollars(before.cash - state.cash)}`);
   if (payroll(state) > before.payroll + 0.5) parts.push(`payroll +${dollars(payroll(state) - before.payroll)}/wk`);
-  if (state.comprehensionDebt > before.debt + 1e-9) parts.push(`tech debt +${Math.round((state.comprehensionDebt - before.debt) * 10) / 10}`);
+  if (state.comprehensionDebt > before.debt + 1e-9) parts.push(`messy code +${Math.round((state.comprehensionDebt - before.debt) * 10) / 10}`);
   // One effect can add several modifiers under one label: name each label and length once.
   const effects = new Set(state.modifiers.slice(before.mods).map((m) => {
     const weeks = m.untilWeek - state.week;
