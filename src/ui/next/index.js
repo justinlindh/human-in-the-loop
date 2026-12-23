@@ -4,6 +4,7 @@ import './next.css';
 import './band.css';
 import './drawer.css';
 import './builds.css';
+import './people.css';
 import { createBuilds, crewOf } from './builds.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
