@@ -14,6 +14,9 @@ const trendNote = (mult) => (mult === 1 ? null : `${mult > 1 ? 'going up' : 'goi
 
 // form is the Build panel's own, so Start reads the same choices; the team list, the name row, the start
 // button and its reason are the panel's too.
+// Who is picked in the sentence on screen under `root`, or null when there is none.
+export const pickedIn = (root) => root.querySelector('[data-picked]')?.dataset.picked.split(',') ?? null;
+
 export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRow, startBtn, note, blocker, maintNote, standIn }) {
   form.open ??= 'category';
   const boxed = form.angle === 'boxed';
