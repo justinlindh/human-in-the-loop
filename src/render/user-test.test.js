@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createUserTest, TEST, TEST_S } from './user-test.js';
 import { FIRST_TEST_PROBLEMS } from '../data/first-test.js';
 import { drawStuck, STUCK } from './user-test-screen.js';
+import { goRound } from './guest.js';
 
 const DT = 1 / 30;
 function play() {
@@ -11,6 +12,31 @@ function play() {
   return g;
 }
 const about = (list, want) => list.forEach((x, i) => expect(x).toBeCloseTo(want[i], 0.7));
+
+describe('the way round somebody', () => {
+  const near = (path, c) => Math.min(...path.slice(1).flatMap((q, i) => [0, 0.25, 0.5, 0.75, 1].map((k) => Math.hypot(path[i].x + (q.x - path[i].x) * k - c.x, path[i].z + (q.z - path[i].z) * k - c.z))));
+  const c = { x: 0, z: 0.1 }, straight = [{ x: -2, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 3 }];
+
+  it('goes past at arm\'s length and picks the way up again', () => {
+    const path = goRound(straight, c, 0.6);
+    expect(near(straight, c)).toBeLessThan(0.2);
+    expect(near(path, c)).toBeGreaterThan(0.57);
+    expect(path[0]).toEqual(straight[0]);
+    expect(path.slice(-2)).toEqual(straight.slice(1));
+  });
+
+  it('takes the other side when the short one is closed, and stays put when both are', () => {
+    expect(goRound(straight, c, 0.6).some((q) => q.z < -0.3)).toBe(true);
+    expect(goRound(straight, c, 0.6, (x, z) => z < -0.3).some((q) => q.z > 0.6 && q.x < 1)).toBe(true);
+    expect(goRound(straight, c, 0.6, () => true)).toBe(straight);
+  });
+
+  it('leaves a way that starts or ends beside them alone', () => {
+    const from = [{ x: 0.2, z: 0 }, { x: 2, z: 0 }], to = [...from].reverse();
+    expect(goRound(from, c, 0.6)).toBe(from);
+    expect(goRound(to, c, 0.6)).toBe(to);
+  });
+});
 
 describe('before the card', () => {
   it('keeps the card closed for eight seconds, stuck on the problem once seated', () => {

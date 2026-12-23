@@ -16,6 +16,36 @@ const FADE_S = 0.4;            // at the door
 
 const lerpAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 export const pathLength = (path) => path.reduce((n, q, i) => (i ? n + Math.hypot(q.x - path[i - 1].x, q.z - path[i - 1].z) : 0), 0);
+// How close a way comes to c.
+export const pathGap = (path, c) => Math.min(...path.map((q, i) => {
+  const p = path[i - 1] ?? q, dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((c.x - p.x) * dx + (c.z - p.z) * dz) / l2));
+  return Math.hypot(p.x + dx * t - c.x, p.z + dz * t - c.z);
+}));
+
+// The same way, but round somebody at c instead of through them: along the circle of radius R from where
+// it enters to where it leaves, the short way, or the long way where blocked(x, z) closes the short one.
+// Unchanged if it starts or ends inside the circle, or neither side is open.
+export function goRound(points, c, R, blocked = () => false) {
+  const far = (q) => Math.hypot(q.x - c.x, q.z - c.z), dense = [];
+  points.forEach((q, i) => {
+    const p = points[i - 1], n = p ? Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 0.05)) : 1;
+    for (let k = p ? 1 : n; k <= n; k++) dense.push(k === n ? { q, corner: true } : { q: { x: p.x + (q.x - p.x) * k / n, z: p.z + (q.z - p.z) * k / n } });
+  });
+  const inside = dense.map((s) => far(s.q) < R), first = inside.indexOf(true), last = inside.lastIndexOf(true);
+  if (first <= 0 || last === dense.length - 1) return points;
+  const from = dense[first - 1].q, to = dense[last + 1].q;
+  const a0 = Math.atan2(from.x - c.x, from.z - c.z), turn = Math.atan2(to.x - c.x, to.z - c.z) - a0;
+  const short = Math.atan2(Math.sin(turn), Math.cos(turn));
+  for (const da of [short, short - Math.sign(short || 1) * 2 * Math.PI]) {
+    const n = Math.max(1, Math.ceil(Math.abs(da) / 0.35));
+    const arc = Array.from({ length: n + 1 }, (_, k) => ({ x: c.x + Math.sin(a0 + da * k / n) * R, z: c.z + Math.cos(a0 + da * k / n) * R }));
+    if (arc.some((q) => blocked(q.x, q.z))) continue;
+    const corners = (list) => list.filter((s) => s.corner).map((s) => s.q);
+    return [...corners(dense.slice(0, first)), ...arc, ...corners(dense.slice(last + 1))];
+  }
+  return points;
+}
 
 export function createGuest(char) {
   let state = 'in', path = [], speed = 1.4, stop = null, fade = 1, markT = 0, yaw = 0, down = null;

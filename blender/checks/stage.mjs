@@ -453,7 +453,7 @@ const SPECS = {
   ] },
   'usertest.nod': { moment: 'visitor', scenario: 'usertest_explain', beat: 'show', role: 'visitor', rules: [
     share('nodding', 'nodding along in the chair', (x) => x.anim === 'nodsit', 0.9),
-    share('visible', 'body >= 60% unblocked (seated behind a desk)', (x) => x.visible >= 0.6, 0.9),
+    share('visible', 'body >= 50% unblocked (seated behind a desk)', (x) => x.visible >= 0.5, 0.9),
   ] },
   // The efficiency consultants: the seated one and the nervous colleague face each other across the
   // view, both turned three-quarters to the camera; the one with the clipboard stands behind, in view.

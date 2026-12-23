@@ -1432,7 +1432,7 @@ export async function runPropChecks(R, S, { dt = 1 / 30 } = {}) {
             if (q === p || q.id !== 'stranger') continue;
             if (Math.hypot(p.root.position.x - q.root.position.x, p.root.position.z - q.root.position.z) > 0.8) continue;
             const inside = bodyInside(p.root, meshes(q.root), false);
-            if (inside > met) { met = inside; metWho = `${p.id} t ${(i / 30).toFixed(1)}`; }
+            if (inside > met) { met = inside; const a = p.root.position, b = q.root.position; metWho = `${p.id} t ${(i / 30).toFixed(1)} at ${a.x.toFixed(2)},${a.z.toFixed(2)}; stranger at ${b.x.toFixed(2)},${b.z.toFixed(2)} (${guest.state}); ${p.id} ${JSON.stringify(R.perks.peek(p.id))}`; }
           }
         }
       }
