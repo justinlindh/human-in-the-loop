@@ -113,11 +113,14 @@ if [ "$verdict" = pass ] && [ "$over" = 0 ]; then
     || { echo "review-verdict: cannot read #$pr's reviews; pass not posted" >&2; exit 2; }
   at="${standing%%$'\n'*}"; standing="${standing#*$'\n'}"
   if [ -n "$standing" ] && [ "$at" != "$short" ]; then
-    # The PR's own commits (not on main), merges aside: a head that adds none since the request was
-    # given has changed nothing to answer it.
-    own() { gh api "$api/compare/main...$1?per_page=100" --paginate --jq '.commits[] | select((.parents | length) < 2) | .sha'; }
-    now_own="$(own "$head")" && then_own="$(own "$at")" || { echo "review-verdict: cannot compare #$pr's heads with main; pass not posted" >&2; exit 2; }
-    [ -z "$(comm -23 <(sort <<<"$now_own") <(sort <<<"$then_own"))" ] || standing=""
+    # A head that only merged main since the request has changed nothing to answer it; the review
+    # queue's rule, so a merge that also carries a fix counts as work.
+    node "$(dirname "$0")/tools/new-work.mjs" "${api#repos/}" "$at" "$head"
+    case $? in
+      0) standing="" ;;
+      1) ;;
+      *) echo "review-verdict: cannot compare #$pr's heads with main; pass not posted" >&2; exit 2 ;;
+    esac
   fi
   if [ -n "$standing" ]; then
     printf 'review-verdict: #%s at %s has changes requested (on %s) %s\n' "$pr" "$short" "$at" "$standing" >&2

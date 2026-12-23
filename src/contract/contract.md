@@ -179,7 +179,7 @@ The run starts at week 0 = January 2019 (dateOf(0).year === 2019).
 ```js
 era: { id /* 'classic'|'chatgbt'|'agents'|'consolidation'|'plateau' */, since /* week */ },
 eraSchedule: { chatgbt, agents, consolidation, plateau },          // arrival weeks for this run (jittered)
-unlocks: { [key]: week },                                  // keys: 'marketing','ops','research','models','automation','paths','standups','squads', 'policy.<id>'
+unlocks: { [key]: week },                                  // keys: 'marketing','ops','research','models','automation','paths','standups','squads','office','company', 'policy.<id>'
 goals: { [goalId]: { done /*bool*/, week /* or null */ } },
 // Count goals in src/data/goals.js also define progress(state, h) -> { n, of }, with n capped at of and never rounded up
 // to of before done. h = goalHelpers(state), exported from src/sim/index.js. ui reads these for progress bars and never recomputes them.
@@ -1161,7 +1161,7 @@ jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }] 
 weeksToBurnout(state, staffId) -> { weeks, why } | null   // pure export from src/sim/index.js; works while paused
 // weeks: whole weeks until they burn out if nothing changes; 0 when they are burnt out now
 // why: 'tired' | 'meaning', the one that gets there first
-// null: they are away, or it is more than 26 weeks off
+// null: they are away, or it is more than B.rest.forecastWeeks (8) weeks off
 
 restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   // pure export from src/sim/index.js; 0 to 3, always in this order
 // kind: 'off' | 'job' | 'course' | 'sabbatical'
@@ -1169,15 +1169,17 @@ restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   
 // change, worse: [{ label, from, to, unit }], as in jobSuggestions; worse is [] when nothing suffers
 //   change[0] is always Energy: for a 'job', what they gain or lose a week in the old job and the new one; for the others, Energy now and on their return
 //   Meaning is listed too where the option changes it
-//   worse holds what waits meanwhile, e.g. { label: 'Weeks left on Quarterly Synergy', from: 3, to: 4, unit: 'count' }
+//   worse holds what waits meanwhile, e.g. { label: 'Weeks left on Quarterly Synergy', from: 3, to: 4, unit: 'count', project: { id, name, stops: false } }
+//   worse[].project: { id, name, stops } | null; null for an entry that isn't about a project. stops: true when nobody would be left to finish it
 // cost: { cash, weeksAway, startsIn }   // startsIn: weeks until it begins, above 0 only when a workshop has to finish first
 ```
 
-- `weeks` counts a vacation that falls due, a push that ends, and that an outage stops tiring people after `B.strainOnCallWeeks`, not when it will be fixed. It can't foresee events, so UI writes "about": "Burns out in about 3 weeks".
+- `weeks` counts a vacation that falls due, a push that ends, and that an outage stops tiring people after `B.strainOnCallWeeks`, not when it will be fixed. It can't foresee events, so UI writes "about": "Burns out in about 3 weeks". It looks only `B.rest.forecastWeeks` ahead, because a forecast further out is mostly a false alarm. With null, UI gives no forecast and doesn't say that they are safe.
 - Someone burnt out keeps working at a fraction of their output and may quit, so UI never says they stop working.
 - When `why` is 'meaning', UI says so. Time away gives them some Meaning back, but the same job can drain it again, so UI says that rest alone doesn't fix it, never that it doesn't help.
 - A 'job' is offered only when it saves at least 1 Energy a week, and UI words it as tiring them less, never as rest, unless they would gain Energy in it. It is often missing. A 'sabbatical' needs only its policy: any number of people can be on one.
 - Every option shows its cash, its weeks away and everything in `worse`. UI shows them in the order given and never says which is best. For the skills a course gives, UI reads `trainOffer`.
+- A project that waits reads as a sentence: "Legalese ships 1 week later", or "Nobody is left on Legalese" when it `stops`. It can be one they aren't on, because someone on a hard problem helps every new product and update.
 - With no option, UI says that nothing can start now and still opens every job.
 - Neither read draws game randomness.
 
@@ -1214,6 +1216,37 @@ effect { funding: 'bootstrapped' | 'family' | 'preseed' }   // sets founding.fun
 - **Same company:** answering before doing anything else gives the state that founding with that funding gives today, apart from the card's own record.
 - What depends on funding (family dinners, the investor's pushes, letters, the later VC offer) reads `founding.funding`, as today.
 - A save made with the card open loads with it open. Saves from before it have their funding set and never see the card. The family price is read from `B.funding` when the score is worked out, so a game already under way gets the 1% as well.
+
+### The first weeks
+
+A new company starts with little on the screen, and the rest arrives when it matters.
+
+```js
+state.unlocks.office, state.unlocks.company   // the week that menu arrived; undefined while it is hidden. Conditions and numbers in B.menus
+state.tipsSeen          // { [key]: week } | null; {} for a new company
+{ type: 'seeTip', key } // records state.week for the key, once; reason: 'Bad key' unless it is a non-empty string of at most 80 characters
+createGame({ ..., clock: 'firstProduct' })   // time starts with the first new product; without it, time runs from week 1
+clockHeld(state) -> boolean                  // pure export from src/sim/index.js: true until that product starts
+```
+
+**Menus**
+- Products and People are there from the start and have no key. AI follows the keys it has.
+- A menu arrives with no event, no card and no pause, never goes away again, and delays no other unlock.
+- **Nothing the player needs is ever hidden.** A menu arrives at the latest when something sends the player to it: a warning, a question, an advisor's suggestion, or a refusal it could solve. A hire refused with 'No free desk' brings Office.
+- The sim refuses nothing because a menu is hidden, so bots, tests and tools play as before.
+- Saves without `tipsSeen` are from before this and load both menus as 0, so both are there. A newer save keeps a hidden menu hidden.
+
+**Tips**
+- UI owns the keys and the texts, one sentence each, shown once, at the moment it is about. `seeTip` emits no event and changes nothing in play.
+- Saves without `tipsSeen` load it as null, and UI then shows no tips.
+
+**The clock**
+- While it is held, `tick` returns `[]` and changes nothing: no week passes, nothing is paid or earned, no event, question or timer runs, and no game randomness is drawn. Actions work as always and cost what they cost.
+- The first project of kind 'new' that starts ends the hold for good, also when it is canceled later. With `funding: 'ask'`, that is when "Who is paying for this?" opens, so its card never has to open at a tick.
+- A company can't get stuck in it: when it could no longer start any product, for want of cash or of people, the hold ends as well.
+- The day doesn't turn either, but the office keeps moving. UI says "Time starts with your first product" and shows no speed buttons.
+- A takeover is never held. Saves from before it are never held.
+- Off until its balance check has passed; UI switches it on by founding with it.
 
 ## Theme packs (#547)
 

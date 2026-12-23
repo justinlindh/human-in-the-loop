@@ -31,7 +31,7 @@ const EMOTICONS = { '😂': ':D', '😬': ':-S', '👀': 'o_o', '❤️': '<3', 
 
 // Yak: the office's team chat. Channels with unread badges, threads, reactions, and names you
 // can click to find the person. Messages stay bounded per channel in memory and in the DOM.
-export function createChat(root, { getState, onName, onMaximize, onAnswer, onPost, onShown } = {}) {
+export function createChat(root, { getState, onName, onMaximize, onAnswer, onPost, onShown, secondsLeft } = {}) {
   const store = Object.fromEntries(CHANNELS.map((c) => [c, []]));
   const unread = Object.fromEntries(CHANNELS.map((c) => [c, 0]));
   let current = 'general';
@@ -71,7 +71,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const periodBar = h('div.period-chat-status', { hidden: true }, presence, away);
   const list = h('div.chat-body');
   const el = h('div.chat.yak', { dataset: { occludes: '', chatApp: 'yak' } }, grip, head, periodBar, tabsEl, quiet, list);
-  const prompts = createPromptView({ list, onAnswer });
+  const prompts = createPromptView({ list, onAnswer, secondsLeft });
   // The founder's quick posts: a successful one shows its channel, scrolled to the new post.
   const posts = createPostBar({ layer: root.closest('.hitl') ?? root, getState, onPost: (o) => {
     const res = onPost?.(o.id) ?? { ok: false };

@@ -329,6 +329,8 @@ export function createCameraRig(canvas) {
     // The office's span against the Office Floor's (1 there and smaller), and the closest zoom it allows.
     get officeScale() { return officeScale; },
     get zoomMax() { return zoomMax(); },
+    // The frame as last drawn (its height and the covered strips), which eases after the strips change.
+    get drawn() { return [fitShown, insetShown.left, insetShown.right, insetShown.top, insetShown.bottom]; },
     setZoom(z, ease = false) { zoomGoal = THREE.MathUtils.clamp(z, ZOOM_MIN, zoomMax()); if (!ease) zoom = zoomGoal; },
     get dragging() { return dragging; },
     get aspect() { return aspect; },

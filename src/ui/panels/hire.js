@@ -7,6 +7,8 @@ import { STATS, roleSkills, bestSkill, strengthChip, skillRow } from '../stats.j
 import { CATALOG } from '../v2content.js';
 import { firstFit } from '../placement.js';
 import { hireFeeMult } from '../../sim/ai-interviews.js';
+import { canTake } from '../../sim/hire-runway.js';
+import { runwayLine } from '../hireRunway.js';
 
 export const DESK_ITEM = 'desk';
 export const deskCost = () => CATALOG[DESK_ITEM]?.costs?.[0] ?? 0;
@@ -54,16 +56,16 @@ export function enterDeskPlacement(ctx, { label = 'Place a desk', onPlaced = nul
 export const HIRE_SETTLE_MS = 600;
 let settleUntil = 0;
 const settle = () => { settleUntil = performance.now() + HIRE_SETTLE_MS; };
-const reopenHiring = (ctx) => { settle(); ctx.open('staff', { tab: 'hire' }); };
+const reopenHiring = (ctx, job) => { settle(); ctx.open('staff', { tab: 'hire', job }); };
 
 // Place the desks c needs, then hire c. Leaving placement early cancels the hire (no fee is charged;
 // desks already placed stay).
-export function hireWithDesk(ctx, c) {
+export function hireWithDesk(ctx, c, job) {
   const n = desksNeeded(ctx.getState());
   enterDeskPlacement(ctx, {
     label: n > 1 ? `Desk for ${c.name} (${n} to go)` : `Desk for ${c.name}`,
     onPlaced: () => {
-      if (needsDesk(ctx.getState())) { hireWithDesk(ctx, c); return; }
+      if (needsDesk(ctx.getState())) { hireWithDesk(ctx, c, job); return; }
       // The candidate list or the cash can change while the player places desks; say why the hire failed.
       const gone = !ctx.getState().candidates.some((x) => x.id === c.id);
       const res = gone ? { ok: false } : ctx.act({ type: 'hire', candidateId: c.id }, { quiet: true });
@@ -73,15 +75,17 @@ export function hireWithDesk(ctx, c) {
         ctx.toast(gone ? `${c.name} is no longer a candidate. The desk stays.` : `Couldn't hire ${c.name}: ${why}. The desk stays.`, 'warn');
         ctx.sfx('error');
       }
-      reopenHiring(ctx);
+      reopenHiring(ctx, job);
     },
-    onCancel: () => { ctx.toast(`Hiring ${c.name} cancelled`); reopenHiring(ctx); },
+    onCancel: () => { ctx.toast(`Hiring ${c.name} cancelled`); reopenHiring(ctx, job); },
   });
 }
 
 export function hireView(ctx) {
-  return liveView(
-    (s) => `${s.candidates.map((c) => c.id).join()}|${s.staff.length}|${s.officeStage}|${capacityOf(s)}|${s.office?.placed?.length ?? ''}|${s.office?.expansion ?? ''}|${s.policies?.ai_interviews ? s.candidates.map((c) => (c.watched ? 1 : 0)).join('') : ''}`,
+  // The work nobody here could take on, when the list was opened to hire for it.
+  let job = null;
+  const view = liveView(
+    (s) => `${job ?? ''}|${s.candidates.map((c) => c.id).join()}|${s.staff.length}|${s.officeStage}|${capacityOf(s)}|${s.office?.placed?.length ?? ''}|${s.office?.expansion ?? ''}|${s.policies?.ai_interviews ? s.candidates.map((c) => (c.watched ? 1 : 0)).join('') : ''}`,
     (s, bind) => {
       const cap = capacityOf(s);
       const room = needsDesk(s) ? deskFits(s) : true;
@@ -105,7 +109,7 @@ export function hireView(ctx) {
           onclick: () => {
             if (performance.now() < settleUntil) return;
             const st = ctx.getState();
-            if (needsDesk(st)) { ctx.sfx('click'); hireWithDesk(ctx, c); return; }
+            if (needsDesk(st)) { ctx.sfx('click'); hireWithDesk(ctx, c, job); return; }
             if (ctx.act({ type: 'hire', candidateId: c.id }).ok) { settle(); ctx.sfx('coin'); }
           },
         }, btnT);
@@ -137,6 +141,12 @@ export function hireView(ctx) {
             setTip(watch, refused ?? `Watch ${c.name}'s interview tape and decide if they're a person`);
           });
         }
+        let runway = null;
+        if (job && canTake(c, job)) {
+          const line = runwayLine({ job, candidateId: c.id });
+          bind(line.update);
+          runway = line.el;
+        } else if (job) runway = h('div.nx-runway', { text: `Can't take on ${job}` });
         grid.append(h('div.card.cand', null,
           h('div.row', null, portrait(c, 64), h('div', null,
             h('b.cname', { text: c.name }),
@@ -146,12 +156,19 @@ export function hireView(ctx) {
           skillsBlock(c),
           h('div.row.wrap.traits', null, ...(c.traits.length ? traitChips(c.traits, s) : [h('span.faint.small', { text: 'No notable traits' })])),
           watch ? h('div.row', null, watch) : null,
+          runway,
           h('div.row.money', null,
             h('div', null, h('div.num.sal', { text: `${fmtMoney(c.salary)}/wk` }), feeEl),
             h('span.spacer'), h('div.col.right', null, btn, why))));
       }
       return [header, grid];
     });
+  view.focus = (next) => {
+    if ((next ?? null) === job) return;
+    job = next ?? null;
+    view.invalidate();
+  };
+  return view;
 }
 
 // The role's top two skills, with a tap-to-expand button for all four.
