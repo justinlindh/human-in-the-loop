@@ -39,7 +39,13 @@
 @keyframes nx-drawer-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 
 /* While it is open the menu moves clear of it, the chat folds, and no label in the office lies over it. */
-.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="desktop"] .nx-menu { left: calc((100% - var(--nx-drawer-w) - var(--nx-edge)) / 2); }
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="desktop"] .nx-menu { left: max(calc((100% - var(--nx-drawer-w) - var(--nx-edge)) / 2), var(--nx-menu-least)); }
+/* The menu is centred on this point, so the least it can be is half of five buttons past the folded chat's tab,
+   which is wider under a longer app name. */
+.hitl.nxt { --nx-menu-least: 496px; }
+/* There is no room to move the menu further, so the longer app names give way: the emblem still says which. */
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="desktop"] .nx-yak:is([data-chat-app="desknet"], [data-chat-app="hipcheck"]):not(.nx-small-open) .nx-yakhead > b { display: none; }
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="desktop"] .nx-yak:not(.nx-small-open) .nx-yakhead { justify-content: flex-end; }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-lines,
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-mascot { display: none; }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak { width: auto; }
