@@ -42,3 +42,12 @@
   .hitl:not(.nxt):not(.tray-shut) .inccard { display: none; }
   .hitl.incident-open .toasts { top: auto; }
 }
+@media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  /* Short and wide: the card keeps to one side, tight, so the office shows beside it. The note under
+     the figures repeats the pill and the button, so it goes. */
+  .hitl .inccard { left: auto; right: 0.5em; width: min(20em, 42%); max-height: calc(100% - var(--topbar-h, 4.6em) - 1em - 44px - 80px); overflow-y: auto; gap: 0.2em; padding: 0.35em 0.45em; }
+  .hitl .inccard .incfoot > span.small { display: none; }
+  .hitl .inccard .incfoot { justify-content: flex-end; }
+  .hitl .inccard .inccosts { gap: 0.2em; }
+  .hitl .inccard .inccost { padding: 0.1em 0.3em; }
+}
