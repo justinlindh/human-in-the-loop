@@ -1,4 +1,5 @@
 /* A camera swoop takes the interface out of the way; a card that comes up cuts straight back in. The
-   training card is part of the shot, so it stays. */
-.hitl.swooping > :not(.trc) { opacity: 0 !important; transition: opacity 0.3s; }
-.hitl.swoop-back > :not(.trc) { transition: opacity 0.3s; }
+   training card is part of the shot, so it stays. The score at a run's end comes in over a hidden
+   interface, on its own fade. */
+.hitl.swooping > :not(.trc, .gameover) { opacity: 0 !important; transition: opacity 0.3s; }
+.hitl.swoop-back > :not(.trc, .gameover) { transition: opacity 0.3s; }
