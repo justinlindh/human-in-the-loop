@@ -45,7 +45,7 @@ Say what pressing does: "Give Bo work", not "Bo is idle". Two or three words on 
 Desktop from 1400 px wide, small below that, phone below 600. The display size (92, 64, 44) is for the game's own name on the title screen and nothing else. Two larger main buttons are for the title and founding only: Play and Continue (96 high, 40 px words; 80 and 30 on a phone), and Open and Start (64 high, 26 px words; 80 and 26 on a phone). On small and phone the "needs you" list and Yak are always folded; on desktop both fold while a question or a drawer is open. The menu never moves. On a phone it stays under a drawer's sheet and hides only for a question. The drawer scrolls under what waits on you: from 16 people in the small window. From 24, groups fold.
 
 ## Moving
-Press 80 ms, open 200, close 120, cash drums 600. One thing moves at a time. With reduced motion, things change at once.
+Press 80 ms, open 200, close 120, cash drums 600. One thing moves at a time. With reduced motion, things change at once. A card with buttons on it fades in; it never grows or slides, so a button can be pressed from its first frame.
 
 **Meter beads slide, like an abacus** (`../sheets/04-the-beads-move.webp`, values under `beads` in `tokens.json`):
 - **How many:** ten beads, ten points each. The number of beads that count is the value divided by ten, rounded. The rest of it is a lean: the bead next to the gap leans up to 4 px towards where it is heading, so slow drift shows.
