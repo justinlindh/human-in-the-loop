@@ -327,7 +327,7 @@ export function createLabels(parent) {
   const sigOf = () => { let n = 0; for (const g of homes) n += g.children.length; return n; };
   function findPeople(speakers, dt) {
     peopleT += dt;
-    if (peopleT < 0.5 && sigOf() === homeSig && speakers.every((r) => peopleSet.has(r))) return people;
+    if (people.length && peopleT < 0.5 && sigOf() === homeSig && speakers.every((r) => peopleSet.has(r))) return people;
     peopleT = 0;
     // From the labels' own layer: a speaker who has just left is no longer in the scene to climb from.
     let top = parent;
@@ -460,7 +460,10 @@ export function createLabels(parent) {
   // A wide label (a party's banner, company news) hangs over a place, so it may sit anywhere near it. It keeps
   // its spot until that covers a face, an emote, a bubble, a panel or another wide label, then takes the
   // nearest clear one; with none in reach, the one that covers least. `taken` grows with each label placed.
+  // Right after a game loads nobody is in the scene yet: a spot chosen then is chosen again, at once, when
+  // the first faces are.
   function layoutWide(wide, taken, camera, w, h, dt, k) {
+    const faces = taken.some((q) => q.face);
     for (const l of wide) {
       if (!l.w) continue;
       const rest = rectOf(l, camera, w, h);
@@ -470,7 +473,8 @@ export function createLabels(parent) {
         return { ...at, left: at.left + dx, right: at.right + dx, dx: d.x + dx, dy: d.y };
       };
       const covered = (at) => taken.reduce((sum, q) => { const c = coverage(at, q); return c > CLEAR_OVER ? sum + c : sum; }, 0);
-      const first = !l.spot;
+      const first = !l.spot || (faces && !l.sawFaces);
+      l.sawFaces = faces || (!!l.spot && l.sawFaces);
       l.spot ??= { x: 0, y: 0 };
       l.pickT = (l.pickT ?? 0) + dt;
       let at = box(l.spot);

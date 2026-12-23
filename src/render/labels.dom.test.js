@@ -108,6 +108,15 @@ describe('a wide label over a crowd', () => {
     expect(Math.hypot(l.dx, l.dy)).toBeLessThan(120);
   });
 
+  it('is off a face as soon as the people of a loaded game are there', () => {
+    const l = banner();
+    run(2);
+    expect([l.dx, l.dy]).toEqual([0, 0]);
+    const p = person(0.5, 0);
+    run();
+    expect(over(box(l), face(p))).toBe(0);
+  });
+
   it('moves when somebody walks under it, and then stays', () => {
     const p = person(-4, 0), l = banner();
     run(10);
