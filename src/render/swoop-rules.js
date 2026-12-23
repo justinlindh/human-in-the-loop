@@ -1,46 +1,32 @@
-// Which big moments get a swoop (swoop.js), and how long it is.
+// Which big moments get a swoop (swoop.js). Each plays in full in every game.
 //
-// createSwoopRules({ store }) -> { setGame(id), tick(dt), want(kind), played(kind) }
-//   store    where what the player has already seen is kept between games (localStorage by default).
+// createSwoopRules() -> { setGame(id), tick(dt), want(kind), played(kind) }
 //   setGame  the game being played, by its seed.
 //   tick     seconds of play: the limit counts play, not time spent in menus.
-//   want     'full', 'short' (the player has seen this one in an earlier game) or null: the ordinary
-//            zoom plays instead.
+//   want     false: the ordinary zoom plays instead.
 
 export const SWOOP_GAP_S = 600;   // at least this much play between two swoops
 export const SWOOP_KINDS = {
   // Each new office is a new place, so every move swoops, whatever played just before.
   office_move: { everyTime: true, unlimited: true },
   printer_jam: {},
+  launch: { unlimited: true },
 };
-const KEY = 'hitl.swoops';
 
-// Reading window.localStorage throws where storage is blocked.
-const localStore = () => { try { return window.localStorage ?? null; } catch { return null; } };
-
-export function createSwoopRules({ store } = {}) {
+export function createSwoopRules() {
   let game = null, t = 0, last = -Infinity;
-  const kept = () => (store === undefined ? localStore() : store);
-  // { kind: { first, last } }: the first game it was seen in, and the latest.
-  const read = () => { try { return JSON.parse(kept()?.getItem(KEY)) ?? {}; } catch { return {}; } };
+  const seen = new Set();   // the kinds this game has had
 
   function setGame(id) {
     if (id === game) return;
     game = id;
     last = -Infinity;
+    seen.clear();
   }
   function want(kind) {
-    const rule = SWOOP_KINDS[kind], seen = read()[kind];
-    if (!rule) return null;
-    if (!rule.unlimited && t - last < SWOOP_GAP_S) return null;
-    if (seen && seen.last === game && !rule.everyTime) return null;
-    return !seen || seen.first === game ? 'full' : 'short';
+    const rule = SWOOP_KINDS[kind];
+    return !!rule && (!!rule.unlimited || t - last >= SWOOP_GAP_S) && (!!rule.everyTime || !seen.has(kind));
   }
-  function played(kind) {
-    last = t;
-    const all = read();
-    all[kind] = { first: all[kind]?.first ?? game, last: game };
-    try { kept()?.setItem(KEY, JSON.stringify(all)); } catch { /* storage full or off: it plays in full again */ }
-  }
+  function played(kind) { last = t; seen.add(kind); }
   return { setGame, want, played, tick(dt) { t += dt; } };
 }

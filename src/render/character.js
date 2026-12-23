@@ -36,7 +36,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -129,7 +129,10 @@ const PALM_SIT = [-3.0, 0.14, 0.2, -0.6, 0.08];
 // screen, not over it) and pitch (back, clear of the face), the ringing swing, the chin lift, the
 // bounce in the chair and the shoulder's lift (metres), so the bell clears the hat.
 const DEAL_POSE = [2.5, -0.3, 0.25, 0.2, 0.03, 0.16];
-const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'tired', 'desknap', 'recoil', 'sigh', 'readpapersit', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
+// Pressing the launch button (gesture 'push'), seconds from its start: the hand drops, and is on the
+// button. up and on: the arm's pitch and its spread away from the body.
+export const PUSH = { drop: 0.56, hit: 0.68, up: [-2.95, 0.7], on: [-1.35, 0.5], lean: 0.15 };
+const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'pushsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'tired', 'desknap', 'recoil', 'sigh', 'readpapersit', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
 
 const roleMats = new Map();
 // A role's own colour shares the palette material; any other colour (an advisor's accent) gets its own.
@@ -824,6 +827,21 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.lean = run ? 0.22 : tired ? 0.2 : 0.04;
         if (tired && !run) { tgt.headX = 0.25; tgt.armLZ = 0.05; tgt.armRZ = -0.05; }
         tgt.twist = s(t * f) * 0.08;
+        break;
+      }
+      case 'pushsit': {
+        // The big button: the hand goes up beside the head, hangs there, and comes down on it and stays.
+        const down = animT >= PUSH.drop, [x, z] = down ? PUSH.on : PUSH.up;
+        tgt.lean = down ? PUSH.lean : 0.02;
+        tgt.headX = down ? 0.2 : -0.02;
+        tgt.bodyY += down ? -0.01 : 0.012;
+        if (gestureSide > 0) {
+          tgt.armLX = x; tgt.armLZ = -z;
+          tgt.armRX = TYPE_REACH - tgt.lean; tgt.armRZ = -0.18;
+        } else {
+          tgt.armRX = x; tgt.armRZ = z;
+          tgt.armLX = TYPE_REACH - tgt.lean; tgt.armLZ = 0.18;
+        }
         break;
       }
       case 'growthpump':

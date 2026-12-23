@@ -5,7 +5,7 @@ import { PALETTE as P } from './palette.js';
 import { createCharacter } from './character.js';
 import { SET_LOOK } from './look.js';
 import { wardrobeEra } from './wardrobe.js';
-import { askSwoop, SMASH } from './swoop.js';
+import { askSwoop } from './swoop.js';
 import { printerModel, visitorChairModel, QUIET_JAM_S } from './props.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { between, draw } from './rand.js';
@@ -1755,11 +1755,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     pm.cue += dt;
     const t = pm.cue;
     if (bat && t >= SWOOP_AT && pm.swingSpot && !pm.swooped) {
-      pm.swoop ??= askSwoop('printer_jam', { plan: true }) ?? 'none';
-      if (pm.swoop === 'full' || (pm.swoop === 'short' && t >= CUE.hits.at(-1) - SMASH.short.before)) {
-        pm.swooped = true;
-        askSwoop('printer_jam', { length: pm.swoop, c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) });
-      }
+      pm.swooped = true;
+      askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) });
     }
     if (pm.phase === 'carry') {
       pm.s = Math.min(pm.len, pm.s + pm.speed * dt);

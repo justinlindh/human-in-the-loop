@@ -15,6 +15,8 @@ export const MOMENT_KINDS = {
   carrier: { spotlight: true, seconds: 7, zoom: 2, caption: 'There is someone new in the carrier.' },
   // The move to a new office, while a swoop films it (swoops.js); without one it plays on unheld.
   office_move: { spotlight: true, seconds: 5 },
+  // The company's first launch, while a swoop films it (launch.js).
+  launch: { spotlight: true, seconds: 5.5 },
   // Routine life and ambient celebrations play on without holding the clock: only scenes that
   // follow from a decision (and the staged moments above) spotlight.
   pizza: { spotlight: false },
