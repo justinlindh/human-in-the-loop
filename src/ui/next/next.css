@@ -113,14 +113,19 @@
 
 /* ---------- menus ---------- */
 .hitl .nx .nx-menu { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: var(--space-2); }
-.hitl .nx .nx-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: var(--size-menu-w); height: var(--size-menu-h); padding: 0 0 var(--space-1); }
-.hitl .nx .nx-item img { width: var(--size-menu-picture); height: var(--size-menu-picture); margin-bottom: -8px; }
+.hitl .nx .nx-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: var(--size-menu-w); height: var(--size-menu-h); padding: 0; line-height: 1.1; }
+.hitl .nx .nx-item img { flex: none; width: var(--size-menu-picture); height: var(--size-menu-picture); }
 .hitl .nx .nx-badge { position: absolute; right: -6px; top: -8px; min-width: 1.6em; height: 1.6em; border-radius: 1em; background: var(--turn); color: var(--ink); border: 2px solid var(--on-dark); display: grid; place-items: center; font-size: var(--text-label); }
 .hitl .nx .nx-badge.nx-danger { background: var(--danger); color: var(--on-dark); }
 
 /* ---------- chat ---------- */
 .hitl .nx .nx-yak { pointer-events: auto; position: absolute; left: 16px; bottom: 16px; width: 372px; background: var(--gloss), var(--chat); border-radius: var(--radius-frame); box-shadow: var(--rim), 0 var(--edge-frame) 0 var(--chat-edge), var(--cast-m); padding: var(--space-2); }
 .hitl .nx .nx-mascot { position: absolute; left: 4px; bottom: calc(100% - 18px); pointer-events: none; }
+/* Before Yak the box is the era's chat app: its emblem stands where the yak's head does, in its colours. */
+.hitl .nx .nx-emblem { left: var(--space-3); bottom: calc(100% - 8px); width: 56px; height: 56px; display: grid; place-items: center; border: 3px solid var(--on-dark); border-radius: 12px; background: var(--chat-emblem); box-shadow: 0 3px 0 var(--chat-edge); }
+.hitl .nx .nx-yak[data-chat-app="desknet"] { --chat: #243f2d; --chat-edge: #122118; --chat-emblem: #14271c; }
+.hitl .nx .nx-yak[data-chat-app="awayim"] { --chat: #2d4f8f; --chat-edge: #102965; --chat-emblem: #426daf; }
+.hitl .nx .nx-yak[data-chat-app="hipcheck"] { --chat: #386580; --chat-edge: #1b384a; --chat-emblem: #25495f; }
 .hitl .nx .nx-yakhead { display: flex; justify-content: space-between; align-items: center; color: var(--on-dark); padding-left: var(--space-2); }
 .hitl .nx .nx-lines { background: var(--paper); border-radius: var(--radius-row); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); min-height: 6em; }
 .hitl .nx .nx-line { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-note); min-width: 0; }
@@ -258,7 +263,7 @@
 .hitl .nx[data-size="phone"] .nx-needs { left: 6px; right: 6px; width: auto; top: 182px; max-height: calc(100% - 374px); }
 .hitl .nx[data-size="phone"] .nx-menu { left: 5px; right: 5px; bottom: 5px; transform: none; justify-content: space-between; gap: 2px; padding: var(--space-1); }
 .hitl .nx[data-size="phone"] .nx-item { font-size: var(--text-label); height: 66px; }
-.hitl .nx[data-size="phone"] .nx-item img { width: 34px; height: 34px; margin-bottom: 0; }
+.hitl .nx[data-size="phone"] .nx-item img { width: 40px; height: 40px; }
 /* Ahead of the sideways rules below, which narrow it. */
 .hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
 

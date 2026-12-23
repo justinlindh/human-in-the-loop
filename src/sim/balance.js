@@ -185,6 +185,8 @@ export const B = {
     unusedPolicyWeeks: 26, unusedPolicyWindowWeeks: 26, eraWeeks: 8, oneProductPct: 75, migrationWarnWeeks: 8, unmentoredJuniors: 2,
     cooldownWeeks: 26, pushGapWeeks: 12,
   },
+  // How many left rows of the "things need you" list a save keeps, and the longest key one may have.
+  needsLeft: { max: 100, keyLength: 80 },
   launchbotVersionStep: 5,
   // Apprenticeship Program: skill added to each junior candidate; Blameless Postmortems: knowledge each engineer gains when an outage clears.
   apprenticeSkillBonus: 10, blamelessKnowledge: 5,

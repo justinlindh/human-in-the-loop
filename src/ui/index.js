@@ -338,7 +338,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   decisionOpen = () => popups.open;
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
   endingHeld = () => gameover.holding;
-  const trainingCard = createTrainingCard(layer, { getState });
+  const trainingCard = createTrainingCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.holding, () => gameover.holding);
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
   const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone) });
@@ -570,7 +570,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           const sq = state.squads?.find((x) => x.id === e.squadId);
           if (!sq) break;
           const crew = (e.crewIds ?? []).map((id) => state.staff.find((p) => p.id === id)?.name.split(' ')[0]).filter(Boolean);
-          toasts.push(`${sq.name} is free: start something.${crew.length ? ` ${crew.join(', ')} ${crew.length === 1 ? 'stays' : 'stay'} on upkeep.` : ''}`, 'good',
+          toasts.push(`${sq.name} is free: start something.${crew.length ? ` ${crew.join(', ')} ${crew.length === 1 ? 'stays' : 'stay'} on maintenance.` : ''}`, 'good',
             { action: () => menu.open('staff', { tab: 'squads', squadId: sq.id }) });
           break;
         }

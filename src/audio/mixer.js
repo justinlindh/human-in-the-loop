@@ -16,9 +16,11 @@ export function createMixer(ctx) {
   }
   const lowpass = ctx.createBiquadFilter();
   lowpass.type = 'lowpass'; lowpass.frequency.value = 20000;
+  const highpass = ctx.createBiquadFilter();
+  highpass.type = 'highpass'; highpass.frequency.value = 10;
   const level = ctx.createGain();
   const duck = ctx.createGain();
-  lowpass.connect(level).connect(duck).connect(bus.music);
+  lowpass.connect(highpass).connect(level).connect(duck).connect(bus.music);
   const user = { master: 1, muted: false, ...Object.fromEntries(BUS_IDS.map((b) => [b, 1])) };
   const ramp = (param, v, tc = 0.05) => param.setTargetAtTime(v, ctx.currentTime, tc);
 
@@ -65,9 +67,10 @@ export function createMixer(ctx) {
     output: comp,
     musicIn: lowpass,
     setUser(key, v) { if (key === 'muted') user.muted = !!v; else if (key in user) user[key] = Math.max(0, Math.min(1, Number(v) || 0)); applyUser(); },
-    musicMix({ level: lv = 1, lowpass: lp = null, fade = 0.4 }) {
+    musicMix({ level: lv = 1, lowpass: lp = null, highpass: hp = null, fade = 0.4 }) {
       ramp(level.gain, lv, fade / 3);
       ramp(lowpass.frequency, lp ?? 20000, fade / 3);
+      ramp(highpass.frequency, hp ?? 10, fade / 3);
     },
     // The music duck's current gain (1 = not ducked).
     get duckLevel() { return duck.gain.value; },
