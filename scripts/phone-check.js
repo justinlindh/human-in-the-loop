@@ -25,6 +25,8 @@
 //              pan, then Place (the ghost must stay put and turn)
 //   taps       a plain tap on a person opens them; two fingers resting on a person pop no long-press tip
 //   audio      audio unlocks on the first tap under an iOS-like gesture rule (pointerup, touchend, click)
+//   founding   "Your company": both founders can be changed by tap, and Back, the keys and the name field
+//              are uncovered (a default run adds iphone-se-land for it)
 //   yak        Yak expands (by its caret) with its header controls inside it and without covering the
 //              HUD, collapses, and its maximized view opens and closes without leaving anything over
 //              the game
@@ -104,8 +106,8 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit', 'next'];
-const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio']);
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'fit', 'next', 'founding'];
+const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
 if (args.list) {
@@ -509,6 +511,49 @@ const CHECKS = {
     return { fails };
   },
 
+  // The company screen on a touch device: both founders can be changed by a finger, and the card's keys and
+  // the company name can be brought fully into view, before and after "Year, color and more".
+  async founding({ page, tap, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('title', '1');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await tap(page.locator('.tc-card .btn', { hasText: /New (game|company)/ }).first());
+    await page.locator('.fc-card').waitFor({ timeout: 10000 });
+    await wait(page, 1500);
+    // Every corner of an element, a little inside it, hits the element itself.
+    const covered = (sel) => page.evaluate((selector) => [...document.querySelectorAll(selector)].filter((e) => e.getBoundingClientRect().width > 0).map((e) => {
+      e.scrollIntoView({ block: 'nearest' });
+      const r = e.getBoundingClientRect();
+      const hit = [[0.5, 0.5], [0.08, 0.15], [0.92, 0.15], [0.08, 0.85], [0.92, 0.85]]
+        .every(([x, y]) => e.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)));
+      return hit ? null : (e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 30);
+    }).filter(Boolean), sel);
+    const swaps = async (when) => {
+      const n = await page.locator('.fc-swap:visible').count();
+      if (n !== 2) { fails.push(`${when}: ${n} Swap keys showing, wanted 2`); return; }
+      for (let i = 0; i < 2; i++) {
+        const key = page.locator('.fc-swap:visible').nth(i);
+        await key.scrollIntoViewIfNeeded();
+        try { await tap(key); } catch { fails.push(`${when}: Swap ${i + 1} can't be tapped`); continue; }
+        await wait(page, 300);
+        if (!await page.locator('.fc-drawer:visible').count()) { fails.push(`${when}: tapping Swap ${i + 1} opened nothing`); continue; }
+        await tap(page.locator('.fc-drawhead .x'));
+        await wait(page, 300);
+      }
+    };
+    await swaps('founding');
+    for (const what of await covered('.fc-back, .fc-foot .btn, .fc-name')) fails.push(`founding: ${what} covered`);
+    await shot('founding');
+    await tap(page.locator('.fc-more'));
+    await wait(page, 1000);
+    await swaps('more options');
+    for (const what of await covered('.fc-back, .fc-foot .btn, .fc-name')) fails.push(`more options: ${what} covered`);
+    await shot('founding-more');
+    return { fails };
+  },
+
   async pinch({ page, touch, vp }) {
     const fails = [];
     const cx = vp.width / 2, cy = vp.height * 0.55;
@@ -852,6 +897,8 @@ for (const d of deviceNames) for (const c of checks) {
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
 if (checks.includes('fit') && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c: 'fit' });
+// The company screen is tightest on the smallest sideways phone, so a default run adds it.
+if (checks.includes('founding') && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c: 'founding' });
 const done = new Array(work.length), lines = work.map(() => []);
 let next = 0, printed = 0;
 const flush = () => { while (printed < work.length && done[printed]) { for (const l of lines[printed]) console.log(l); printed++; } };

@@ -26,7 +26,7 @@
 .hitl .fc-bad { font-size: var(--text-note); font-weight: 700; color: var(--danger-ink); }
 .hitl .fc-bad:empty { display: none; }
 .hitl .fc .btn.fc-open { min-height: var(--size-hit-open); font-size: var(--text-button-open); font-weight: 800; }
-.hitl .fc-card .swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.hitl .fc-card .swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1); }
 .hitl .fc-card .swatch { pointer-events: auto; width: var(--size-hit); height: var(--size-hit); }
 .hitl .fc-money { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .hitl .fc .fc-money .btn { flex-direction: column; gap: 0; white-space: normal; line-height: 1.15; font-size: var(--text-note); padding: var(--space-1); }
@@ -46,8 +46,8 @@
 .hitl .fc-tag + .fc-tag .fc-stem { height: 60px; }
 /* No room above the heads (a tall card pushes the office up): the tags hang under the desks. */
 .hitl .fc .fc-tags.below .fc-tag .btn { top: 44px; bottom: auto; }
-.hitl .fc .fc-tags.below .fc-tag + .fc-tag .btn { top: 60px; }
 .hitl .fc-tags.below .fc-stem { bottom: auto; top: 0; }
+.hitl .fc-tags.below .fc-tag + .fc-tag .fc-stem { height: 44px; }
 
 /* Who sits at this desk: along the bottom, beside the card. */
 .hitl .fc-drawer { pointer-events: auto; position: absolute; left: var(--size-gutter); right: calc(var(--fc-card) + 2 * var(--size-gutter)); bottom: calc(var(--size-gutter) + var(--edge-frame)); max-height: 60%; overflow-y: auto; padding: var(--space-3); background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); display: flex; flex-direction: column; gap: var(--space-2); }
@@ -64,3 +64,12 @@
 .hitl .title[data-size="phone"] .fc-drawer { left: var(--space-2); right: var(--space-2); bottom: 22px; max-height: 70%; }
 .hitl .title[data-size="phone"] .fc.swapping .fc-card, .hitl .title[data-size="phone"] .fc.swapping .fc-tags { visibility: hidden; }
 .hitl .title[data-size="phone"] .fc-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Held sideways, a phone is short: the card takes the full height of the right corner, its two keys share
+   a line and the founders are listed on it. */
+.hitl .title[data-size="phone"][data-side] .fc-card { left: auto; width: 340px; top: var(--space-2); bottom: calc(var(--space-2) + var(--edge-frame)); max-height: none; }
+.hitl .title[data-size="phone"][data-side] .fc-foot { flex-direction: row; flex-wrap: wrap; column-gap: var(--space-2); }
+.hitl .title[data-size="phone"][data-side] .fc-foot > :not(.btn) { flex: 0 0 100%; }
+.hitl .title[data-size="phone"][data-side] .fc .fc-foot > .btn { flex: 1 1 0; width: auto; min-width: 0; white-space: normal; line-height: 1.15; min-height: var(--size-hit); font-size: var(--text-button); }
+.hitl .title[data-size="phone"][data-side] .fc-drawer { bottom: calc(var(--space-2) + var(--edge-frame)); max-height: calc(100% - 2 * var(--space-2) - var(--edge-frame)); }
+.hitl .title[data-size="phone"][data-side] .fc-picks { grid-template-columns: repeat(3, minmax(0, 1fr)); }

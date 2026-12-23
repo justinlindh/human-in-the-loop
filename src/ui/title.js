@@ -58,12 +58,13 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     frameOffice();
   }
 
-  // Asks the renderer to centre the office in what the card leaves free: beside it, or above it on a phone.
+  // Asks the renderer to centre the office in what the card leaves free: beside it, or above it on a phone
+  // (the company card of a phone held sideways stands in the corner, so beside it).
   // Zeros give the ordinary framing back.
   function frameOffice(opts) {
     const card = root.style.display === 'none' ? null : root.querySelector('.tc-card, .fc-card');
-    const phone = root.dataset.size === 'phone';
     const right = !!card?.classList.contains('fc-card');
+    const phone = root.dataset.size === 'phone' && !(right && 'side' in root.dataset);
     // No HUD is drawn on these screens, so the office may use the room normally kept clear for it.
     controls.renderer?.setViewInset?.(card ? {
       left: !phone && !right ? card.offsetLeft + card.offsetWidth : 0,
@@ -514,7 +515,12 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   }
 
   // The kit's sizes: phone by the stylesheet's own query, small under its width.
-  const fit = () => { root.dataset.size = phoneLayout() ? 'phone' : innerWidth < 1400 || innerHeight < 700 ? 'small' : 'desktop'; };
+  // data-side marks a phone held sideways.
+  const fit = () => {
+    root.dataset.size = phoneLayout() ? 'phone' : innerWidth < 1400 || innerHeight < 700 ? 'small' : 'desktop';
+    if (root.dataset.size === 'phone' && innerWidth > innerHeight) root.dataset.side = '';
+    else delete root.dataset.side;
+  };
   addEventListener('resize', () => { fit(); if (root.style.display !== 'none') frameOffice(); });
 
   return {

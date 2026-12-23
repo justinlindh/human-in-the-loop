@@ -50,7 +50,10 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   const firstName = (p) => String(p?.name ?? '').split(' ')[0];
   const roleWord = (id) => (ARCHETYPES[id]?.name ?? id).replace(/^The /, '').toLowerCase();
   const founders = () => state?.staff.filter((p) => p.founder) ?? [];
-  const canPlace = () => !!controls.renderer?.screenRectOf;
+  // A phone held sideways has no room over the desks, so its founders are listed on the card.
+  const sideways = () => !!el.closest('.title[data-side]');
+  const canPlace = () => !!controls.renderer?.screenRectOf && !sideways();
+  let listed = false;
 
   // ---- the name, typed into one input that outlives every redraw
   const nameIn = h('input.text.fc-name', { value: draft.companyName, maxlength: 24, 'aria-label': 'Company name', placeholder: 'Company name', oninput: (e) => { draft.companyName = e.target.value; setText(error, ''); } });
@@ -166,7 +169,7 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
     ].filter(Boolean);
   }
 
-  // Without a renderer to stand the tags in the office, the founders are listed on the card.
+  // Where the tags can't stand in the office, the founders are listed on the card.
   function founderRows() {
     return founders().map((p, i) => h('div.fc-founder', null, portrait(p, 40),
       h('span.fc-who', { text: `${firstName(p)}, ${roleWord(draft.founders[i])}` }),
@@ -179,12 +182,13 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
     openBtn = h('button.btn.main.fc-open', { type: 'button', onclick: open },
       takeover() ? 'Review the company' : draft.startEra !== 'classic' ? `Start in ${START_YEARS[draft.startEra]}` : 'Open the garage');
     card.classList.toggle('more', !!draft.more);
+    listed = !canPlace();
     const body = [
       h('h2', { text: 'Your company' }),
+      ...(listed ? founderRows() : []),
       h('div.fc-block', null, h('span.fc-label', { text: 'Company name' }),
         h('div.fc-line', null, nameIn, another('Another name', () => { draft.companyName = suggestCompany(draft.startEra); nameIn.value = draft.companyName; setText(error, ''); }))),
       ...(draft.more ? moreRows() : []),
-      ...(canPlace() ? [] : founderRows()),
       draft.more ? null : h('p.fc-intro', { text: intro() }),
       ...yearFacts(),
     ];
@@ -297,6 +301,8 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   function follow() {
     frame = null;
     if (!el.isConnected) return;
+    // The window turned: the founders move between the office and the card.
+    if (listed === canPlace()) draw();
     place();
     frame = requestAnimationFrame(follow);
   }
@@ -304,6 +310,6 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   return {
     el,
     card,
-    show() { update(); if (canPlace() && frame === null) frame = requestAnimationFrame(follow); },
+    show() { update(); if (controls.renderer?.screenRectOf && frame === null) frame = requestAnimationFrame(follow); },
   };
 }
