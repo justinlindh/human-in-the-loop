@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Starts a player who knows nothing about the project (docs/toolkit/fresh-player.md): a headless
 // Claude session in an empty folder with no settings, memory, instructions or built-in tools, whose
-// only tools look at and act on a fixed build of one release. The browser profile and the session
-// are kept, so a later sitting is the same player coming back.
+// only tools look at and act on a fixed build of one release. The browser profile and the diary are
+// kept: they are what a later session, or a later sitting, remembers.
 //
 //   node scripts/tools/fresh-player.mjs sit <name> [--kind first|phone|manager|impatient --release <tag>]
-//                                       [--minutes 45] [--model sonnet]
+//                                       [--minutes 45] [--model sonnet] [--context 60000]
 //   node scripts/tools/fresh-player.mjs ask <name> "<question>"
 //   node scripts/tools/fresh-player.mjs report <name>
 //
@@ -22,7 +22,12 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const MAX_HOURS = 5;
-const GRACE_MIN = 15;
+// A session still running this long past its time is stopped.
+const GRACE_MIN = 5;
+// The context a session may reach before the player is asked to write their diary and a new one
+// carries on from it.
+const CONTEXT = 60000;
+const DIARY_HEAD = 4000, DIARY_TAIL = 20000;
 
 export const KINDS = {
   first: { screen: 'desktop', line: 'You are playing it for the first time.' },
@@ -32,10 +37,16 @@ export const KINDS = {
 };
 // The wording is designer's, on issue #2249, and is sent word for word.
 export const PROMPT = 'Play this game to its ending and tell us what it was like. Here is the link. Play the way you would at home: look at the screen, then click or tap. Decide from what you can see, not from the page\'s code. You can stop for a break at any time and carry on later. Keep a diary as you go. If you reach a point where you would have stopped playing, write down when and why, then carry on.';
-const SYSTEM = 'You are a person who has sat down to play a game. The game is already open at the link. Your tools are your eyes and hands: they show you its screen and let you act on it, and the diary is the note tool. The game keeps running while you think.';
-const BACK = 'You are back. The game is open again, as you left it. Carry on where you were.';
+const SYSTEM = 'You are a person who has sat down to play a game. The game is already open at the link. Your tools are your eyes and hands: they show you its screen and let you act on it, and the diary is the note tool. The diary is your memory between sessions, so write in it what you would want to remember. The game keeps running while you think.';
 
 export const firstPrompt = (kind, url) => `${PROMPT}\n\n${url}\n\n${KINDS[kind].line}`;
+
+// What a later session of the same player is told: the same words, and their diary.
+export function againPrompt(kind, url, diary) {
+  let text = diary.replace(/ \(\[picture\]\([^)]*\)\)/g, '').trim();
+  if (text.length > DIARY_HEAD + DIARY_TAIL) text = `${text.slice(0, DIARY_HEAD)}\n[...]\n${text.slice(-DIARY_TAIL)}`;
+  return `${firstPrompt(kind, url)}\n\nYou have been playing this already, and the game is open where you left it. Your diary so far, which is what you remember:\n\n${text || '(nothing written)'}`;
+}
 
 // Nothing of this shell's environment reaches the player but what a program needs to run.
 export function playerEnv(env = process.env) {
@@ -54,7 +65,34 @@ export function playerArgs({ mcpConfig, session, resumed, model }) {
 
 export const parseStream = (text) => text.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 
-// Why a sitting's transcript does not show a player cut off from the project; empty when it does.
+// An event as it is kept: the pictures in it are megabytes, and the diary has the ones that matter.
+export const withoutPictures = (event) => JSON.stringify(event, (k, v) => ((k === 'data' || k === 'base64') && typeof v === 'string' && v.length > 500 ? '' : v));
+
+// How large the session's context was at this event, or 0.
+export function contextOf(event) {
+  const u = event.type === 'assistant' && event.message?.usage;
+  return u ? (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) : 0;
+}
+
+const NONE = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, usd: 0 };
+export const addTokens = (a = NONE, b = NONE) => Object.fromEntries(Object.keys(NONE).map((k) => [k, (a[k] ?? 0) + (b[k] ?? 0)]));
+
+// What one session used: its own total when it ended by itself, else the sum of its messages.
+export function sessionTokens(events) {
+  const result = events.find((e) => e.type === 'result');
+  const models = Object.values(result?.modelUsage ?? {});
+  if (models.length) {
+    return models.reduce((n, m) => addTokens(n, { input: m.inputTokens, cacheWrite: m.cacheCreationInputTokens, cacheRead: m.cacheReadInputTokens, output: m.outputTokens }),
+      { ...NONE, usd: result.total_cost_usd ?? 0 });
+  }
+  const seen = new Map(events.filter((e) => e.type === 'assistant' && e.message?.usage).map((e) => [e.message.id, e.message.usage]));
+  return [...seen.values()].reduce((n, u) => addTokens(n, { input: u.input_tokens, cacheWrite: u.cache_creation_input_tokens, cacheRead: u.cache_read_input_tokens, output: u.output_tokens }), NONE);
+}
+
+const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : `${Math.round(n / 1000)}k`);
+export const tokenLine = (t) => `tokens: ${k(t.input + t.cacheWrite + t.cacheRead)} in (${k(t.cacheRead)} from cache, ${k(t.cacheWrite)} written to it, ${k(t.input)} fresh), ${k(t.output)} out${t.usd ? `, $${t.usd.toFixed(2)} at list price` : ''}`;
+
+// Why a session's transcript does not show a player cut off from the project; empty when it does.
 export function isolationProblems(events, { forbidden = [] } = {}) {
   const init = events.find((e) => e.type === 'system' && e.subtype === 'init');
   if (!init) return ['the transcript has no start record'];
@@ -76,6 +114,7 @@ export function isolationProblems(events, { forbidden = [] } = {}) {
 const playersDir = () => process.env.HITL_PLAYERS || join(homedir(), '.cache/players');
 const lockDir = () => process.env.HITL_LOCK_DIR || join(homedir(), '.cache/hitl-ci');
 const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
+const text = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 
 const held = (file) => existsSync(file) && spawnSync('flock', ['-n', file, 'true']).status === 1;
 
@@ -104,6 +143,9 @@ function holdTable(dir) {
 
 const git = (...args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8' }).trim();
 
+// Every checkout of the project on this machine: none of their paths may reach a player.
+const checkouts = () => [...new Set([REPO, ...git('worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9))])];
+
 // The built release, made once per commit.
 export function build(release, root = playersDir()) {
   const sha = git('rev-parse', '--verify', `${release}^{commit}`);
@@ -125,33 +167,53 @@ export function build(release, root = playersDir()) {
 }
 
 const freePort = () => new Promise((ok) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
-const save = (folder, player) => writeFileSync(join(folder, 'player.json'), `${JSON.stringify(player, null, 2)}\n`);
+function save(folder, player) {
+  const file = join(folder, 'player.json');
+  writeFileSync(`${file}.new`, `${JSON.stringify(player, null, 2)}\n`);
+  renameSync(`${file}.new`, file);
+}
 
-// Runs one turn of the player's session and resolves to its transcript events.
-function runSession({ folder, player, mcpUrl, prompt, model, file, limitMin, children }) {
+// Runs one turn of a player's session. `done` resolves to its events once it ends.
+function runSession({ folder, mcpUrl, prompt, model, session, resumed, file, limitMin, children, onEvent }) {
   const mcpConfig = join(folder, 'mcp.json');
   writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { game: { type: 'http', url: mcpUrl } } }));
   const room = join(folder, 'room');
   mkdirSync(room, { recursive: true });
-  const child = spawn(process.env.HITL_PLAYER_CLAUDE || 'claude', playerArgs({ mcpConfig, session: player.session, resumed: player.started, model }),
+  const child = spawn(process.env.HITL_PLAYER_CLAUDE || 'claude', playerArgs({ mcpConfig, session, resumed, model }),
     { cwd: room, env: playerEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
   children.add(child);
-  let text = '';
-  child.stdout.on('data', (d) => { text += d; appendFileSync(join(folder, file), d); });
+  const events = [];
+  let partial = '', timedOut = false;
+  const take = (line) => {
+    for (const event of parseStream(line)) {
+      const kept = withoutPictures(event);
+      appendFileSync(join(folder, file), `${kept}\n`);
+      events.push(JSON.parse(kept));
+      onEvent?.(events.at(-1));
+    }
+  };
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (d) => {
+    const parts = (partial + d).split('\n');
+    partial = parts.pop();
+    parts.forEach(take);
+  });
   child.stderr.on('data', (d) => appendFileSync(join(folder, `${file}.err`), d));
   child.stdin.on('error', () => {});
   child.stdin.end(prompt);
-  const stop = setTimeout(() => child.kill('SIGTERM'), limitMin * 60000);
+  const stop = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); }, Math.max(1, limitMin) * 60000);
   return new Promise((ok, fail) => {
     child.on('error', fail);
-    child.on('close', (code, signal) => {
+    child.on('close', (code) => {
       clearTimeout(stop);
       children.delete(child);
-      const events = parseStream(text);
-      ok({ events, code, signal, result: events.find((e) => e.type === 'result') });
+      take(partial);
+      ok({ events, code, timedOut, result: events.find((e) => e.type === 'result') });
     });
   });
 }
+
+const played = (player) => player.sittings.reduce((n, s) => n + s.minutes, 0);
 
 async function summary(folder, player) {
   const { actionGaps } = await import('./fresh-game.mjs');
@@ -160,16 +222,17 @@ async function summary(folder, player) {
   const last = record.findLast((r) => r.week !== null);
   const g = actionGaps(actions);
   return [
-    `${player.name}: ${KINDS[player.kind].screen}, release ${player.release}, ${player.sittings.length} sitting(s), ${Math.round(player.sittings.reduce((n, s) => n + s.minutes, 0))} minutes`,
+    `${player.name}: ${KINDS[player.kind].screen}, release ${player.release}, ${player.sittings.length} sitting(s), ${Math.round(played(player))} minutes`,
     last ? `last seen: ${last.date ?? `week ${last.week}`}, cash ${last.cash}, seed ${last.seed}${last.over ? ', game over' : ''}` : 'no recording',
-    `game running between actions: median ${g.median}s, p90 ${g.p90}s, longest ${g.max}s, ${g.over10s} of ${g.actions} actions after more than 10s`,
+    `game running between actions, waits left out: median ${g.median}s, p90 ${g.p90}s, longest ${g.max}s, ${g.over10s} of ${g.actions} actions after more than 10s`,
     `diary entries: ${lines(join(folder, 'diary.md')).length}, page errors: ${record.reduce((n, r) => n + r.errors.length, 0)}`,
+    tokenLine(player.sittings.reduce((n, s) => addTokens(n, s.tokens), NONE)),
     `folder: ${folder}`,
   ].join('\n');
 }
 
 function usage(message) {
-  console.error(`${message ? `fresh-player: ${message}\n` : ''}usage: fresh-player.mjs sit <name> [--kind ${Object.keys(KINDS).join('|')} --release <tag>] [--minutes 45] [--model sonnet] | ask <name> "<question>" | report <name>`);
+  console.error(`${message ? `fresh-player: ${message}\n` : ''}usage: fresh-player.mjs sit <name> [--kind ${Object.keys(KINDS).join('|')} --release <tag>] [--minutes 45] [--model sonnet] [--context ${CONTEXT}] | ask <name> "<question>" | report <name>`);
   process.exit(2);
 }
 
@@ -178,7 +241,7 @@ function parse(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--')) { words.push(argv[i]); continue; }
     const key = argv[i].slice(2);
-    if (!['kind', 'release', 'minutes', 'model'].includes(key) || argv[i + 1] === undefined) usage(`bad option ${argv[i]}`);
+    if (!['kind', 'release', 'minutes', 'model', 'context'].includes(key) || argv[i + 1] === undefined) usage(`bad option ${argv[i]}`);
     opts[key] = argv[++i];
   }
   return { opts, words };
@@ -195,15 +258,17 @@ async function main(argv) {
   if (command !== 'sit') {
     if (!saved) usage(`no player ${name}`);
     if (command === 'report') { console.log(await summary(folder, saved)); return 0; }
+    if (!saved.session) usage(`${name} has not played yet`);
   } else {
     if (!saved && (!KINDS[opts.kind] || !opts.release)) usage('a new player needs --kind and --release');
     if (saved && (opts.kind && opts.kind !== saved.kind || opts.release && opts.release !== saved.release)) usage(`${name} is a ${saved.kind} player on ${saved.release}; a new kind or release is a new player`);
   }
   const minutes = Number(opts.minutes ?? 45);
   if (!(minutes > 0 && minutes <= 120)) usage('--minutes wants a number up to 120');
+  const context = Number(opts.context ?? CONTEXT);
+  if (!(context >= 20000)) usage('--context wants a number of tokens, 20000 or more');
   const model = opts.model ?? saved?.model ?? 'sonnet';
-  const played = saved?.sittings.reduce((n, s) => n + s.minutes, 0) ?? 0;
-  if (command === 'sit' && played >= MAX_HOURS * 60) { console.error(`fresh-player: ${name} has played ${MAX_HOURS} hours, the most a player gets`); return 1; }
+  if (command === 'sit' && saved && played(saved) >= MAX_HOURS * 60) { console.error(`fresh-player: ${name} has played ${MAX_HOURS} hours, the most a player gets`); return 1; }
   const why = command === 'sit' && busyReason();
   if (why) { console.error(`fresh-player: not starting: ${why}`); return 1; }
 
@@ -211,9 +276,10 @@ async function main(argv) {
   const releaseTable = await holdTable(root);
   if (!releaseTable) { console.error('fresh-player: another player is sitting'); return 1; }
   const children = new Set();
-  let game, stopped = false;
+  let game, stopped = false, saveSitting = () => {};
   const stop = async (signal) => {
     stopped = true;
+    saveSitting('stopped');
     for (const c of children) c.kill('SIGTERM');
     await game?.close();
     releaseTable();
@@ -222,47 +288,94 @@ async function main(argv) {
   };
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, () => stop(s));
 
+  let clock;
   try {
     setPriority(10);
     if (command === 'ask') {
       // A question reaches the player with the game shut.
-      const { events, result, code } = await runSession({ folder, player: saved, mcpUrl: 'http://127.0.0.1:9/', prompt: question, model, file: 'questions.jsonl', limitMin: 10, children });
+      const { events, result, code } = await runSession({ folder, mcpUrl: 'http://127.0.0.1:9/', prompt: question, model, session: saved.session, resumed: true, file: 'questions.jsonl', limitMin: 10, children });
       const answer = result?.result;
       if (code !== 0 || !answer) { console.error(`fresh-player: no answer (claude exited ${code}; see ${join(folder, 'questions.jsonl.err')})`); return 1; }
       appendFileSync(join(folder, 'answers.md'), `## ${question}\n\n${answer}\n\n`);
       console.log(answer);
-      const problems = isolationProblems(events, { forbidden: [REPO] }).filter((p) => !p.startsWith('tools besides'));
+      console.log(tokenLine(sessionTokens(events)));
+      const problems = isolationProblems(events, { forbidden: checkouts() }).filter((p) => !p.startsWith('tools besides'));
       if (problems.length) { console.error(`fresh-player: isolation check FAILED: ${problems.join('; ')}`); return 1; }
       return 0;
     }
 
-    const player = saved ?? { name, kind: opts.kind, release: opts.release, model, session: randomUUID(), started: false, port: await freePort(), sittings: [] };
-    const dir = build(player.release, root);
-    player.build ??= dir;
+    const player = saved ?? { name, kind: opts.kind, release: opts.release, model, port: await freePort(), sittings: [] };
+    player.build = build(player.release, root);
+    const returning = player.sittings.length > 0;
     const sitting = player.sittings.length + 1;
     const { openGame } = await import('./fresh-game.mjs');
     console.log(`${name}: sitting ${sitting}, ${minutes} minutes, ${KINDS[player.kind].screen}, release ${player.release}`);
     game = await openGame({ dir: player.build, port: player.port, profile: join(folder, 'profile'), screen: KINDS[player.kind].screen, folder, sitting, minutes });
+
+    // The player's file is written before they start and kept up while they play, so a sitting that
+    // is stopped, or a machine that restarts, loses neither the player nor the time.
     const t0 = Date.now();
+    const entry = { minutes: 0, ended: 'running', isolated: null, sessions: 0, tokens: NONE };
+    player.sittings.push(entry);
+    let running = [];
+    let used = NONE;
+    saveSitting = (ended) => {
+      entry.minutes = Math.round((Date.now() - t0) / 6000) / 10;
+      entry.tokens = addTokens(used, sessionTokens(running));
+      if (ended) entry.ended = ended;
+      save(folder, player);
+    };
+    saveSitting();
+    clock = setInterval(() => saveSitting(), 10000);
+
     const file = `transcript-${sitting}.jsonl`;
     rmSync(join(folder, file), { force: true });
-    const { events, code, signal, result } = await runSession({
-      folder, player, mcpUrl: game.mcpUrl, prompt: player.started ? BACK : firstPrompt(player.kind, game.url), model, file, limitMin: minutes + GRACE_MIN, children,
-    });
+    const problems = new Set();
+    let began = false, failed = null, report = null, ended = 'left';
+    for (let again = returning; !stopped; again = true) {
+      const diary = text(join(folder, 'diary.md'));
+      const session = randomUUID();
+      player.session = session;
+      running = [];
+      saveSitting();
+      let putDown = false;
+      const { events, code, timedOut, result } = await runSession({
+        folder, mcpUrl: game.mcpUrl, prompt: again ? againPrompt(player.kind, game.url, diary) : firstPrompt(player.kind, game.url), model, session, resumed: false, file,
+        limitMin: minutes + GRACE_MIN - (Date.now() - t0) / 60000, children,
+        onEvent: (e) => {
+          running.push(e);
+          if (!putDown && contextOf(e) > context && !game.timeUp()) { putDown = true; game.putDown(); }
+        },
+      });
+      used = addTokens(used, sessionTokens(events));
+      running = [];
+      entry.sessions++;
+      if (events.some((e) => e.type === 'assistant')) began = true;
+      isolationProblems(events, { forbidden: checkouts() }).forEach((p) => problems.add(p));
+      if (timedOut) { ended = 'cut off'; break; }
+      if (stopped) break;
+      if (code !== 0) { failed = `claude exited ${code}; see ${join(folder, `${file}.err`)}`; ended = 'failed'; break; }
+      if (!putDown || game.timeUp()) { report = result?.result; break; }
+      await game.pickUp();
+    }
+    clearInterval(clock);
+    if (stopped) return 1;
     await game.close();
-    const problems = isolationProblems(events, { forbidden: [REPO] });
-    const began = events.some((e) => e.type === 'assistant');
     if (began) {
-      player.started = true;
-      player.sittings.push({ minutes: Math.round((Date.now() - t0) / 6000) / 10, ended: signal ? 'cut off' : 'left', isolated: !problems.length });
+      entry.isolated = !problems.size;
+      saveSitting(ended);
+    } else {
+      player.sittings.pop();
       save(folder, player);
     }
-    if (result?.result) appendFileSync(join(folder, 'report.md'), `## Sitting ${sitting}\n\n${result.result}\n\n`);
+    if (report) appendFileSync(join(folder, 'report.md'), `## Sitting ${sitting}\n\n${report}\n\n`);
     console.log(await summary(folder, player));
-    console.log(problems.length ? `isolation check FAILED: ${problems.join('; ')}` : 'isolation check passed: no tools, memory, settings or files but the game');
-    if (!stopped && (!began || code !== 0 && !signal)) { console.error(`fresh-player: the session failed (claude exited ${code}; see ${join(folder, `${file}.err`)})`); return 1; }
-    return problems.length ? 1 : 0;
+    if (began) console.log(`this sitting: ${Math.round(entry.minutes)} minutes in ${entry.sessions} session(s), ${ended}; ${tokenLine(entry.tokens)}`);
+    console.log(problems.size ? `isolation check FAILED: ${[...problems].join('; ')}` : 'isolation check passed: no tools, memory, settings or files but the game');
+    if (!began || failed) { console.error(`fresh-player: the session failed (${failed ?? `see ${join(folder, `${file}.err`)}`})`); return 1; }
+    return problems.size ? 1 : 0;
   } finally {
+    clearInterval(clock);
     await game?.close();
     releaseTable();
   }

@@ -4,8 +4,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
-import { busyReason, firstPrompt, isolationProblems, KINDS, playerArgs, playerEnv, PROMPT } from '../../scripts/tools/fresh-player.mjs';
-import { actionGaps, serveDir, toolList } from '../../scripts/tools/fresh-game.mjs';
+import { addTokens, againPrompt, busyReason, contextOf, firstPrompt, isolationProblems, KINDS, playerArgs, playerEnv, PROMPT, sessionTokens, tokenLine, withoutPictures } from '../../scripts/tools/fresh-player.mjs';
+import { actionGaps, limits, serveDir, toolList } from '../../scripts/tools/fresh-game.mjs';
 
 const tmp = makeTemp('fresh-player-');
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -30,11 +30,55 @@ describe('the player session', () => {
     expect(p.endsWith(KINDS.phone.line)).toBe(true);
   });
 
+  it('comes back with its diary and the same words', () => {
+    const p = againPrompt('first', 'http://x/', '- Wk 3: hired Ada ([picture](shots/1-001.jpg))\n');
+    expect(p.startsWith(firstPrompt('first', 'http://x/'))).toBe(true);
+    expect(p).toContain('- Wk 3: hired Ada');
+    expect(p).not.toContain('shots/');
+    const long = againPrompt('first', 'http://x/', `first ${'a'.repeat(30000)} last`);
+    expect(long.length).toBeLessThan(26000);
+    expect(long).toContain('first ');
+    expect(long.endsWith(' last')).toBe(true);
+  });
+
+  it('is told to put its diary down, and then can only write it', () => {
+    const at = (o) => limits({ elapsedMin: 1, minutes: 45, putDown: false, since: 0, ...o });
+    expect(at({})).toEqual({});
+    expect(at({ putDown: true }).say).toContain('diary');
+    expect(at({ putDown: true, since: 4 }).refuse).toContain('diary');
+  });
+
+  it('is told when time is up, and soon after can do nothing else', () => {
+    const at = (elapsedMin) => limits({ elapsedMin, minutes: 45, putDown: false, since: 0 });
+    expect(at(45).say).toContain('45 minutes are up');
+    expect(at(47).refuse).toContain('over');
+  });
+
   it('can only look and act', () => {
     const names = (touch) => toolList(touch).map((t) => t.name);
     expect(names(false)).toEqual(['look', 'click', 'scroll', 'type', 'key', 'wait', 'find', 'note']);
     expect(names(true)).toContain('tap');
     expect(names(true)).not.toContain('click');
+  });
+});
+
+describe('what a session used', () => {
+  const usage = { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 5 };
+  const said = (id) => ({ type: 'assistant', message: { id, usage, content: [] } });
+
+  it('is its own total, or the sum of its messages when it was stopped', () => {
+    const result = { type: 'result', total_cost_usd: 0.5, modelUsage: { a: { inputTokens: 1, cacheCreationInputTokens: 2, cacheReadInputTokens: 3, outputTokens: 4 } } };
+    expect(sessionTokens([said('1'), result])).toEqual({ input: 1, cacheWrite: 2, cacheRead: 3, output: 4, usd: 0.5 });
+    expect(sessionTokens([said('1'), said('1'), said('2')])).toEqual({ input: 4, cacheWrite: 200, cacheRead: 2000, output: 10, usd: 0 });
+    expect(contextOf(said('1'))).toBe(1102);
+    expect(contextOf(result)).toBe(0);
+    expect(tokenLine(addTokens(sessionTokens([said('1')]), undefined))).toContain('1k in');
+  });
+
+  it('is kept without the pictures', () => {
+    const kept = withoutPictures({ content: [{ type: 'image', source: { data: 'x'.repeat(5000) } }, { type: 'text', text: 'y'.repeat(600) }] });
+    expect(kept.length).toBeLessThan(800);
+    expect(kept).toContain('y'.repeat(600));
   });
 });
 
@@ -86,9 +130,15 @@ describe('what stops a sitting', () => {
 
 describe('the record', () => {
   it('measures running game between actions of one sitting', () => {
-    const at = (running, sitting = 1) => ({ running, sitting });
+    const at = (running, sitting = 1) => ({ action: 'click', running, sitting });
     expect(actionGaps([at(0), at(2), at(16), at(0, 2), at(3, 2)])).toEqual({ actions: 5, median: 3, p90: 14, max: 14, over10s: 1 });
     expect(actionGaps([])).toMatchObject({ actions: 0, max: 0 });
+  });
+
+  it('leaves out what the player spent waiting, and the change of session', () => {
+    const at = (running) => ({ action: 'click', running, sitting: 1 });
+    expect(actionGaps([at(0), { action: 'wait', waited: 30 }, { action: 'wait', waited: 10 }, at(42)])).toMatchObject({ actions: 2, max: 2, over10s: 0 });
+    expect(actionGaps([at(0), { action: 'session' }, at(40)])).toMatchObject({ actions: 2, max: 0 });
   });
 
   it('serves the build and nothing above it', async () => {

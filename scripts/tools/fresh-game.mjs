@@ -38,15 +38,36 @@ export function serveDir(dir, port) {
 
 // Game seconds between two actions of the player: the clock runs while they think, and past
 // 10 seconds what they call boring or missed may be the clock's doing.
-export function actionGaps(actions) {
+// Time the player spent watching (`wait`) is left out, and a new session of theirs starts afresh.
+export function actionGaps(entries) {
   const gaps = [];
-  for (let i = 1; i < actions.length; i++) {
-    if (actions[i].sitting === actions[i - 1].sitting) gaps.push(actions[i].running - actions[i - 1].running);
+  let previous = null, waited = 0, actions = 0;
+  for (const a of entries) {
+    if (a.action === 'wait') { waited += a.waited; continue; }
+    if (a.action === 'session') { previous = null; waited = 0; continue; }
+    actions++;
+    if (previous?.sitting === a.sitting) gaps.push(Math.max(0, a.running - previous.running - waited));
+    previous = a;
+    waited = 0;
   }
-  if (!gaps.length) return { actions: actions.length, median: 0, p90: 0, max: 0, over10s: 0 };
+  if (!gaps.length) return { actions, median: 0, p90: 0, max: 0, over10s: 0 };
   const s = [...gaps].sort((a, b) => a - b);
   const at = (q) => Math.round(s[Math.min(s.length - 1, Math.floor(q * s.length))] * 10) / 10;
-  return { actions: actions.length, median: at(0.5), p90: at(0.9), max: at(1), over10s: gaps.filter((g) => g > 10).length };
+  return { actions, median: at(0.5), p90: at(0.9), max: at(1), over10s: gaps.filter((g) => g > 10).length };
+}
+
+const OVER = 'The sitting is over. Say what you made of it, and stop.';
+const PUT_DOWN = 'Before you go on: write in your diary (note) what you want to remember, where you are, what you were about to do and what you think so far. Then reply only "ok" and stop. You will carry straight on from your diary.';
+// Actions a player still gets after being told to stop, and how long after time is up.
+const PUT_DOWN_ACTIONS = 4;
+const OVER_AFTER_MIN = 2;
+
+// What the player is told and allowed as their time runs out, or their memory is about to be put down.
+export function limits({ elapsedMin, minutes, putDown, since }) {
+  if (elapsedMin >= minutes + OVER_AFTER_MIN) return { refuse: OVER };
+  if (elapsedMin >= minutes) return { say: `Your ${minutes} minutes are up. Write your last diary entry now, then say what you made of this sitting and stop. The game keeps your place.` };
+  if (!putDown) return {};
+  return since >= PUT_DOWN_ACTIONS ? { refuse: PUT_DOWN } : { say: PUT_DOWN };
 }
 
 export function toolList(touch) {
@@ -100,7 +121,7 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     if (!h.playing) return { week: null, date: null, speed: 0, running: false, cash: null, seed: null, question: null, panel, over: false };
     return { week: s.week, date: document.querySelector('.hitl .date')?.innerText.replace(/\s+/g, ' ').trim() ?? null,
       speed: c.speed, running: c.speed > 0 && !c.frozen, cash: Math.round(s.cash), seed: s.seed,
-      question: s.pendingDecision?.id ?? null, asks: (s.asks ?? []).map((a) => a.id), panel, over: !!s.gameOver };
+      question: s.pendingDecision?.id ?? null, asks: (s.asks ?? []).map((a) => a.id), panel, busy: c.busy, over: !!s.gameOver };
   }).catch(() => null);
 
   const write = (file, entry) => appendFileSync(join(folder, file), `${JSON.stringify(entry)}\n`);
@@ -120,10 +141,30 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
   const timer = setInterval(record, 1000);
 
   const picture = async () => (await page.screenshot({ type: 'jpeg', quality: 75, scale: 'css' })).toString('base64');
-  const see = async (text) => {
-    const late = (Date.now() - started) / 60000 >= minutes;
-    const words = [text, late && `You have been playing for over ${minutes} minutes. Take a break when it suits you: note where you are, then say goodbye and stop. The game keeps your place.`].filter(Boolean).join('\n');
-    return [{ type: 'image', data: await picture(), mimeType: 'image/jpeg' }, ...(words ? [{ type: 'text', text: words }] : [])];
+  // What is open and can be pressed, with the ticking numbers left out: while it stays the same, a
+  // person would be looking at the same screen, and the player is told so instead of sent a picture.
+  const layout = () => page.evaluate(() => [...document.querySelectorAll('.hitl :is(button, [role=button], input, select, h1, h2, h3, .modal, .panel, .panel-body, .toasts > *)')]
+    .filter((e) => e.checkVisibility() && !e.closest('.chat'))
+    .map((e) => `${e.className}|${e.disabled ? 'off' : ''}|${e.matches('.panel-body') ? e.scrollTop : `${e.innerText ?? ''}${e.value ?? ''}`.replace(/[\d.,]+/g, '#')}`)
+    .join('\n'));
+  const topBar = () => page.evaluate(() => [...document.querySelectorAll('.hitl .chip')]
+    .filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ').trim()).join(' · '));
+  let shown = null, putDown = false, since = 0, held = null;
+  const see = async ({ look = false } = {}) => {
+    const now = await layout();
+    if (!look && now === shown) return [{ type: 'text', text: `Nothing new has opened. ${await topBar()}\nUse look to see the screen.` }];
+    shown = now;
+    return [{ type: 'image', data: await picture(), mimeType: 'image/jpeg' }];
+  };
+  // The game stands still while the player's memory changes hands.
+  const hold = async () => {
+    held = await page.evaluate(() => { const h = window.__HITL; const speed = h.clock.speed; h.setSpeed(0); return speed; });
+  };
+  const carryOn = async () => {
+    if (held === null) return;
+    const speed = held;
+    held = null;
+    await page.evaluate((k) => window.__HITL.setSpeed(k), speed);
   };
   const inside = (x, y) => {
     if (!(x >= 0 && x < viewport.width && y >= 0 && y < viewport.height)) throw new Error(`that point is off the screen, which is ${viewport.width} by ${viewport.height}`);
@@ -134,7 +175,18 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
   };
 
   async function call(name, args = {}) {
-    if (name === 'look') return see();
+    await carryOn();
+    const limit = limits({ elapsedMin: (Date.now() - started) / 60000, minutes, putDown, since });
+    if (name !== 'note') {
+      if (limit.refuse) return [{ type: 'text', text: limit.refuse }];
+      if (putDown) since++;
+    }
+    const out = await act(name, args);
+    return limit.say ? [...out, { type: 'text', text: limit.say }] : out;
+  }
+
+  async function act(name, args) {
+    if (name === 'look') return see({ look: true });
     if (name === 'click' || name === 'tap') {
       if ((name === 'tap') !== touch) throw new Error(`there is no ${name} on this screen`);
       inside(args.x, args.y);
@@ -154,7 +206,11 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
       await acted(name);
       await page.keyboard.press(args.key);
     } else if (name === 'wait') {
+      await record();
+      const from = running;
       await page.waitForTimeout(1000 * Math.min(MAX_WAIT_S, Math.max(0, Number(args.seconds) || 0)));
+      await record();
+      write('actions.jsonl', { at: new Date().toISOString(), sitting, action: 'wait', waited: Math.round((running - from) * 10) / 10 });
       return see();
     } else if (name === 'find') {
       const want = String(args.words ?? '').trim().toLowerCase();
@@ -241,6 +297,17 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     url,
     mcpUrl: `http://127.0.0.1:${mcp.address().port}/`,
     call,
+    // The player's memory is getting large: ask them to write it down and stop.
+    putDown: () => { putDown = true; },
+    // A new session carries on: it has seen nothing yet.
+    pickUp: async () => {
+      putDown = false;
+      since = 0;
+      shown = null;
+      await hold();
+      write('actions.jsonl', { at: new Date().toISOString(), sitting, action: 'session' });
+    },
+    timeUp: () => (Date.now() - started) / 60000 >= minutes,
     close: async () => { mcp.closeAllConnections(); mcp.close(); await close(); },
   };
 }
