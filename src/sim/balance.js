@@ -135,6 +135,9 @@ export const B = {
   cyberGraceWeeks: 26, cyberBase: 0.006, cyberPerMrr: 0.00000004, cyberMax: 0.12,
   // Once an attack lands, the attack roll skips that kind for this many weeks, so one attack can't repeat in a burst.
   cyberCooldownWeeks: 104,
+  // For cyberCalmWeeks after an attack raises a card, attacks of any kind land at cyberCalmSeverity at most, which
+  // raises none.
+  cyberCalmWeeks: 52, cyberCalmSeverity: 3,
   incidentCashPerSeverity: 4000, incidentCashYearGrowth: 0.3, outageMinSeverity: 3,
   postureSecurityPerSkill: 3.2, postureAudit: 20, postureAuditDecay: 0.4, postureTooling: 12, postureDebtPenalty: 0.5,
   auditCost: 15000, toolingWeekly: 900, consultantCost: 45000, founderFixMult: 1.5, bridgeOfferCooldownWeeks: 26,
@@ -159,6 +162,9 @@ export const B = {
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more, or its certain cost
   // is over cashShare of the cash in hand.
   decisionSize: { modifierWeeks: 52, cashShare: 0.25 },
+  // The filled-in product (#2248): a first one has a fit of starterFit or more, a known pair is offered again from
+  // knownFit up, and an untried one comes from the `categories` strongest open categories.
+  fillIn: { starterFit: 1.15, knownFit: 1, categories: 3 },
   // Suggested jobs (#2248): `shown` at most. A project is short of people below `crew` for its size, and security
   // is short below `posture`.
   jobs: { shown: 3, crew: { small: 2, medium: 3, large: 5 }, posture: 60 },

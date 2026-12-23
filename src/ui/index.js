@@ -49,17 +49,20 @@ import { featUnlock } from './packs.js';
 import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
 import { createMomentCaptions } from './moments.js';
+import { createSwoopFade } from './swoop.js';
 import { retireOptions } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, mailBeats, mailOn } from './mail.js';
 import { cardOptions, showCard } from './cards.js';
+import { watchPresses, pressCue } from './pressSound.js';
 import { GOALS, GOAL, goalReward, SIM_HAS_MEANING_UNLOCK, unlockInfo, CATALOG } from './v2content.js';
 
 // UI sound cues go out as window events so the audio lane needs no reference to the UI.
 export function sfx(name) {
-  window.dispatchEvent(new CustomEvent('hitl:sfx', { detail: name }));
+  window.dispatchEvent(new CustomEvent('hitl:sfx', { detail: pressCue(name) }));
 }
+watchPresses();
 
 const PANEL_REFRESH_MS = 150;
 
@@ -327,6 +330,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d) });
   decisionOpen = () => popups.open;
   const gameover = createGameOver({ layer, controls, sfx, act });
+  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver));
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
   const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone) });
   watchFullscreen(layer);
@@ -461,7 +465,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Phones hide toasts while a card is up (the stylesheet reads this class).
     if (layer.classList.contains('popup-open') !== !!popups.open) layer.classList.toggle('popup-open', !!popups.open);
     toasts.prune();
-    toasts.setHidden(PHONE.matches && (buildMode.on || !!popups.open));
+    toasts.setHidden(swoopFade.hiding || (PHONE.matches && (buildMode.on || !!popups.open)));
     toasts.setWeek(state.week);
     advisors.update(state);
     mailBtn.update(state);
@@ -471,6 +475,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     hud.update(state);
     gameover.update(state);
     popups.update(state, { holdLaunch: holdForMoment() });
+    swoopFade.update();
     next?.update(state);
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);

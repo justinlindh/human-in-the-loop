@@ -19,6 +19,8 @@ Characters against real furniture: seated poses in every mood, perk poses, and n
 
 The groups `cutaway-garage`, `cutaway-floor`, `cutaway-hq` and `cutaway-dotcom` hang each office with era pieces, wall props, the rival's dartboard and a wall board on every wall, then turn the camera through all four views. `cutaway:view-<n>` fails when anything stays up in mid-air by a wall that is cut away, or when a wall still standing has lost what hangs on it. A thing whose lowest part is near the floor counts as standing. The two bigger offices also get two coffee bars (`bars`): the shelf of cups shows on the one against a wall only while that wall stands, and never on the one out in the room. `cutaway:build-mode` checks that a hidden board can't be clicked and comes back in build mode, `cutaway:first-person` that every wall shows its things.
 
+`walk:board-room` stands eight people on hard problems at a whiteboard with a row of desks close behind them, and fails when any two are nearer than 0.45 m or fewer than three find a place. `walk:board-keep` sends one of them back to their desk and fails when anyone else moves. `walk:party-room` throws twelve company parties while people walk to and from the board, and fails when two stay inside each other for over half a second.
+
 `walk:chat-from-chair:` seats two people at desks side by side (facing away, facing the camera, and along the back wall as a new company's desks stand) and has each open a line to the other: both stay seated and the line shows. `walk:chat-stroll` has someone on their feet do the same across open floor, and they walk over.
 
 `moment:letter-claim` checks that a letter's named reader reaches the reading pose when the decision freeze catches them walking, in a standup, or celebrating.

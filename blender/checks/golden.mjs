@@ -1,8 +1,10 @@
-// Golden images: a fixed set of close-up renders compared against stored references.
+// Golden images: a fixed set of close-up renders compared against stored references. The repository holds
+// each reference as a hash (golden/<scene>.sha256) and golden-refs.mjs fills in the pictures.
 //
-//   node blender/checks/golden.mjs            compare; exits 1 if any scene differs
-//   node blender/checks/golden.mjs --update   rewrite the references (commit them deliberately); a scene
-//                                             is rewritten only when two clean renders match byte for byte
+//   node blender/checks/golden.mjs            compare; exits 1 if any scene differs or a reference cannot be had
+//   node blender/checks/golden.mjs --update   rewrite the references: publish the pictures and write their
+//                                             hashes (commit them deliberately); a scene is rewritten only
+//                                             when two clean renders match byte for byte
 //   --only=a,b    just these scenes      --software  SwiftShader instead of the GPU
 //   --jobs=N      scenes rendered at once under --software (default 8); a GPU run renders one at a time
 //
@@ -23,15 +25,15 @@
 // more than MAX_SHARE of pixels differ. Failures write <scene>.actual.png and <scene>.diff.png next to the reference.
 import { startHarness, wantGpu } from './harness.mjs';
 import { sceneBase, sceneUpToDate, recordScene, clearScene, requestedFiles } from './cache.mjs';
+import { REF_DIR as REF, sync, publish } from './golden-refs.mjs';
 import { logTiming } from '../../scripts/lib/timing.js';
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REF = join(HERE, 'golden');
 const OUT = process.env.HITL_GOLDEN_OUT ? resolve(process.env.HITL_GOLDEN_OUT) : resolve(HERE, '..', '..', 'shots', 'golden');
 const UPDATE = process.argv.includes('--update');
 const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
@@ -75,6 +77,13 @@ const refRel = (sc) => `blender/checks/golden/${sc.name}.png`;
 const unknown = (ONLY ?? []).filter((n) => !SCENES.some((sc) => sc.name === n));
 if (unknown.length) { console.error(`golden: no scene named ${unknown.join(', ')}; scenes: ${SCENES.map((sc) => sc.name).join(', ')}`); process.exit(2); }
 const selected = SCENES.filter((sc) => !ONLY || ONLY.includes(sc.name));
+// The local pictures are made to match the committed hashes before anything reads them. A reference that
+// cannot be had fails a verify rather than passing for a new scene; an update is replacing it anyway.
+try { sync(selected.map((sc) => sc.name)); } catch (e) {
+  console.error(e.message);
+  if (!UPDATE) process.exit(1);
+  for (const sc of selected) rmSync(join(REF, `${sc.name}.png`), { force: true });
+}
 // Drawing only the final frame is exact only while nothing in the draw path carries state from one
 // frame to the next (history buffers, accumulation, trails in post). Whenever golden renders, one
 // scene is also drawn frame by frame and must match its settled render byte for byte, so such an
@@ -104,7 +113,9 @@ const H = await startHarness({ gpu: GPU, browsers: Math.max(1, Math.min(JOBS, to
 mkdirSync(REF, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 
-let failed = 0, written = 0;
+let failed = 0;
+// References written by this run, published together once every scene has rendered.
+const written = [];
 // A scene's page script: set it up, step it to its pose, and return the canvas as a PNG data URL.
 // settle draws only each run of frames' last (__settle); false draws every frame (__step).
 const POSE = async ({ setup, steps, zoom, at, settle }) => {
@@ -157,9 +168,8 @@ async function writeReference(sc, slot, first, refPath) {
     return refuse(`two renders differ (${hash(first.buf)} vs ${hash(second.buf)}), saved as ${sc.name}.render1.png and .render2.png; a page or asset not ready in one render is the usual cause`);
   }
   writeFileSync(refPath, first.buf);
-  written++;
+  written.push({ sc, verb, requests: first.requests });
   results.set(sc.name, `${sc.name}: reference ${verb}, two renders identical`);
-  recordScene('golden', sc.name, sc.base, requestedFiles(first.requests), refRel(sc));
 }
 
 async function runScene(sc, slot) {
@@ -255,6 +265,17 @@ if (!identityFresh) {
   if (!identical) clearScene(IDENTITY_CHECK, IDENTITY.name);
 }
 await H.close();
+if (written.length) {
+  try {
+    publish(written.map((w) => w.sc.name));
+    for (const w of written) recordScene('golden', w.sc.name, w.sc.base, requestedFiles(w.requests), refRel(w.sc));
+  } catch (e) {
+    console.log(e.message);
+    failed += written.length;
+    for (const w of written) results.set(w.sc.name, `${w.sc.name}: reference NOT ${w.verb}: its picture was not published`);
+    written.length = 0;
+  }
+}
 for (const sc of selected) console.log(`GOLDEN ${results.get(sc.name)}`);
 if (!identical) {
   failed++;
@@ -263,5 +284,5 @@ if (!identical) {
 console.log(`golden: rendered ${todo.length} of ${selected.length} scenes; ${selected.length - todo.length} unchanged, skipped`);
 if (failed && UPDATE) console.log(`golden: ${failed} check(s) failed (see the lines above); a scene whose reference was not updated keeps its old one`);
 else if (failed) console.log(`golden: ${failed} scene(s) differ; see shots/golden/*.diff.png, or run with --update if the change is intended (then commit and post before/after media: scripts/baseline-media.sh <pr>)`);
-if (written) console.log('golden: updated references need before/after media on the PR: commit them, then scripts/baseline-media.sh <pr>');
+if (written.length) console.log('golden: updated references need before/after media on the PR: commit the golden/*.sha256 files, then scripts/baseline-media.sh <pr>');
 process.exit(failed ? 1 : 0);

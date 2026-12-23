@@ -9,6 +9,7 @@ import { loadSurfaces } from './surfaces.js';
 import { createPost } from './post.js';
 import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
 import { createFly } from './fly.js';
+import { createSwoops } from './swoops.js';
 import { createFirstPerson } from './firstperson.js';
 import { setRingsShown, setFaceMorphs } from './character.js';
 import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard, buildCrowdBoard } from './debug.js';
@@ -161,7 +162,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     lighting.fitShadow(b);
     lighting.setInteriorLights([{ x: -2, y: 2.4, z: -2 }, { x: 2, y: 2.4, z: 2 }]);
   } else {
-    office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low' });
+    office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low', onLanded: announceLanded });
     props = createProps(office, screens);
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
@@ -203,6 +204,13 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   // The dev flying camera (fly.js): a keyframed perspective camera for trailer shots.
   const fly = createFly({ getWallH: () => office?.current?.L?.wallH ?? 3 });
   let tiltWanted = true;
+  // The swoop (swoops.js): in close for a big moment, and back to the player's view. A menu or a card
+  // holds it off; a paused game doesn't, since the office still moves in while paused.
+  const swoops = createSwoops({
+    rig, getOffice: () => office, getStaff: () => staff, getSurroundings: () => surroundings,
+    busy: () => fp.mode !== 'off' || fly.active || !!build?.mode || decisionOpen || menuOpen || (menuPaused && !speedZero),
+  });
+  let swoopDrawn = false;
   // First-person views (firstperson.js). The overhead view is saved on entry and put back on exit.
   let overhead = null, drawCam = rig.camera;
   const fp = createFirstPerson({ getOffice: () => office, getStaff: () => staff, onAutoExit: () => { leaveFirstPerson(); announceFirstPerson(); } });
@@ -245,6 +253,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     post.setSize(w, h);
     labels.setSize(w, h);
     rig.resize(w, h);
+    swoops.camera.aspect = w / h;
     fly.camera.aspect = w / h;
     fly.camera.updateProjectionMatrix();
     fp.camera.aspect = w / h;
@@ -262,6 +271,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let washT = 0;   // seconds the red takeover has been up
   let speedZero = false;
   let menuPaused = false;
+  let menuOpen = false;
   let firstSync = true;
 
   let decisionOpen = false;
@@ -293,6 +303,11 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     boomboxHeld = state;
     return false;
   }
+  // Once for every office move or expansion, as the new office is down (audio's landing sound):
+  // window event hitl:officeLanded.
+  function announceLanded() {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:officeLanded'));
+  }
   function sync(state) {
     decisionOpen = !!state?.pendingDecision;
     if (state && !eraModelsReady(state)) return;
@@ -305,10 +320,11 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     reseed(state.seed, state.week);
     // Another company (the title's, a new one, a save): its office is there from the start, not moved into.
     const another = state !== company;
-    if (another) { if (company) { office.clearPlaced(); stageJustBuilt = true; } company = state; pendingUpgrade = false; }
+    if (another) { if (company) { swoops.cancel(); office.clearPlaced(); stageJustBuilt = true; } company = state; pendingUpgrade = false; swoops.setGame(state.seed); }
     const stage = state.officeStage ?? 0;
     const moving = !firstStage && pendingUpgrade;
-    if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0 })) {
+    const swoopIn = moving && stage !== office.current?.stage ? swoops.beforeMove() : null;
+    if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0, wait: swoopIn?.wait ?? 0 })) {
       stageJustBuilt = true;
       surroundings?.setStage(stage, office.current.L);
       rig.setBounds(office.bounds, true, moving);
@@ -317,6 +333,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       if (firstStage) applyDebugCamera();
       firstStage = false;
       pendingUpgrade = false;
+      // An expansion grows in place: nothing drops, so it has landed already.
+      if (moving && !office.dropping) announceLanded();
     }
     // Era dressing; a change after the first build gets the window-light swell.
     surroundings?.setThrowback(throwbackActive());
@@ -330,6 +348,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     screens.setNoc(noc, q === 'low');
     const changed = office.setPlaced(state.office?.placed ?? []);
     if (!stageJustBuilt) for (const c of changed) fx.pop(c.obj);
+    if (swoopIn) swoops.move();
     props?.sync(state);
     // Placement validity depends on cash, the week, and what is placed; recheck when any changes.
     const sig = `${state.week}|${state.cash}|${changed.length}|${state.office?.placed?.length ?? 0}`;
@@ -382,11 +401,15 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       labels.domElement.style.display = fly.active && !path.labels ? 'none' : '';
       setRingsShown(!fly.active || !!path.rings);
     },
+    // Checks: the swoop playing now, if any (its debug), and cancel(), what a press does.
+    get swoop() { return swoops; },
     get flying() { return fly.active ? { t: +fly.t.toFixed(2), warnings: fly.warnings.slice() } : null; },
     setRig(on) { setRigEnabled(on); },
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
     setSpeed(k) { speedZero = k === 0; if (k > 0) staff?.setSpeed(k); },
     setPaused(on) { menuPaused = !!on; },
+    // The player has a panel or dialog open, whether or not it stops the clock.
+    setMenuOpen(on) { menuOpen = !!on; },
     get paused() { return speedZero || menuPaused; },
     // Models loaded: the office and people can be built (headless checks wait on this).
     get ready() { return ready; },
@@ -473,11 +496,12 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     rotateView(dir) { rig.rotate(dir); },
     get yawStep() { return rig.yawStep; },
     // The spotlight moment playing now (spotlight.js): null or { kind, key, since }. main.js holds the
-    // game clock while there is one; endSpotlight() cuts it short (the Skip control).
-    spotlight() { return staff?.spotlights?.current() ?? null; },
+    // game clock while there is one, and always while a swoop films it (holds: true); endSpotlight()
+    // cuts it short (the Skip control).
+    spotlight() { return swoops.spotlight(staff?.spotlights?.current() ?? null); },
     // Checks: the spotlight registry itself, to start a scene without staging its moment.
     get spotlights() { return staff?.spotlights ?? null; },
-    endSpotlight() { return staff?.endSpotlight() ?? false; },
+    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut) swoops.cancel(); return cut; },
     // Where the camera looks now, and its zoom.
     // officeScale: how much wider a zoom-1 view is than the Office Floor's, so a close shot asks for
     // zoom * officeScale (capped at zoomMax), as the moment camera does.
@@ -494,7 +518,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       rig.update(dt);
       const inside = fp.step(dt);
       const flying = !inside && fly.step(dt);
-      const cam = inside ? fp.camera : flying ? fly.camera : rig.camera;
+      const swooping = swoops.step(dt, speedZero || menuPaused ? 0 : dt);
+      if (swooping !== swoopDrawn) {
+        swoopDrawn = swooping;
+        post.setTiltShift(!swooping && tiltWanted);
+        labels.domElement.style.display = swooping ? 'none' : '';
+        setRingsShown(!swooping);
+      }
+      const cam = inside ? fp.camera : flying ? fly.camera : swooping ? swoops.camera : rig.camera;
       if (cam !== drawCam) {
         drawCam = cam;
         post.setCamera(cam);
@@ -554,6 +585,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       perf.frames++;
     },
     dispose() {
+      swoops.dispose();
       loops.dispose();
       staff?.officeGrowth.dispose();
       rig.dispose();
