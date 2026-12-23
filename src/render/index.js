@@ -431,6 +431,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get swoop() { return swoops; },
     // Checks: someone back from training (training.js), its debug.
     get training() { return staff?.training ?? null; },
+    // Checks: the promotion and legend scenes (growth-scene.js): their debug, and `on`.
+    get growthScenes() { return staff?.growthScenes ?? null; },
     get flying() { return fly.active ? { t: +fly.t.toFixed(2), warnings: fly.warnings.slice() } : null; },
     setRig(on) { setRigEnabled(on); },
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).

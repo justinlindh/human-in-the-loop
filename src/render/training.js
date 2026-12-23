@@ -67,7 +67,7 @@ const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
 const HUSH_M = 5, HUSH_S = 3;               // nobody this close starts a line beside a small card, which waits this long for one under way
 const SWIVEL = 1.1;                        // radians a chair turns to the camera for the cheer after a workshop
 
-export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, standNear = () => null, burst = () => {}, sinceStaged = () => Infinity, speaking = () => false }) {
+export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, standNear = () => null, burst = () => {}, sinceStaged = () => Infinity, speaking = () => false, busy = () => false }) {
   let run = null;                 // the reveal under way
   let speed = 1;
   let asked = null;               // how the last scene's size was settled, for checks
@@ -492,10 +492,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
   function filmed(skipped) { if (run?.size === 'full' && skipped) finish(run, true); }
 
-  // Another moment has the camera: a launch, the printer, an office move, the end of the run. No card
-  // opens over it. One that is up comes down, and plays again from the start afterwards unless there
+  // Another moment has the camera (a launch, the printer, an office move, the end of the run), or a
+  // promotion's card is up (`busy`). No card opens over it. One that is up comes down, and plays again from the start afterwards unless there
   // was time to read it.
-  const filming = () => !!askSwoop('filming');
+  const filming = () => !!askSwoop('filming') || busy();
   const unread = (s) => !s.did_means || s.t < MEDIUM.means + READ_S;
   const again = (s) => waiting.unshift({ lead: s.lead, others: s.others, more: s.more, firstSenior: s.firstSenior, desk: s.desk, t: s.since, cut: s.cut || !!(s.did_open || s.did_card) });
   function putBack(s) {

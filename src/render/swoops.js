@@ -83,6 +83,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     // The printer's own zoom is under the swoop; whoever pressed wants the view they had before it.
     if (skipped) staff?.giveViewBack();
     if (kind === 'training') staff?.training.filmed(skipped);
+    if (kind === 'growth_scene') staff?.growthScenes.filmed(skipped);
   }
 
   function beforeMove() {
@@ -208,15 +209,16 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // { side, end }: the side of the desk the camera comes to, 1 for the left arm of whoever sits there
   // and -1 for the right (character.js's arms), and where it is for the cheer. heads: where everyone
   // else's are. launch_again is a later launch's. For the printer it is { lens }, where the camera stands.
-  // A training scene brings its own shot (`keys`); with `plan` it only asks whether the camera is
+  // A training scene, a career path and a legend bring their own shot (`keys`); with `plan` it only asks whether the camera is
   // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see,
   // and 'filming' is whether some other moment has the camera.
   setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
-    if (kind === 'training' && ended) return swoop.kind === 'training' ? swoop.cancel() : false;
+    const own = kind === 'training' || kind === 'growth_scene';
+    if (own && ended) return swoop.kind === kind ? swoop.cancel() : false;
     if (!free()) return null;
-    if (kind === 'training') return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
+    if (own) return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
       const clear = sight(), shot = kind === 'launch' ? launchShot : againShot;

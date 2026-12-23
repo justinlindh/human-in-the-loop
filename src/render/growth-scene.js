@@ -1,0 +1,385 @@
+// Promotions and new legends as a scene (#2550), at the person's own desk. A promotion to senior gets a
+// small card beside them. When the player picks their career path they stand up, hold out a nameplate and
+// put it on the desk, and two colleagues come over. For a new legend the whole room turns to them, holds
+// its breath, and then the gold halo comes on. growth-beats.js says when each is due.
+//
+// It never stops the clock by itself: the full scenes begin inside the call that ends a stop, before the
+// clock runs again (window events hitl:pathPicked { staffId, pathId } and hitl:stopOver from ui).
+//
+// createGrowthScenes({ recs, office, walkTo, parent, spotlights, training, getYaw, aspect, burst, sinceStaged, stateOf, dropCheer }) ->
+//   land(raw, events, state)  this tick's events, before (raw) and after training.land: returns those the
+//                       rest of the office still reacts to.
+//   legend(id)          someone has become a legend, whom no training card tells of.
+//   hidesHalo(id)       a new legend whose moment is still to come: no halo yet.
+//   hidesPlate(id)      someone whose nameplate is not on their desk yet, or is in the way of the camera.
+//   filmed(skipped)     the camera move ended, by itself or because the player pressed something.
+//   update(dt), setSpeed(k), reset(), dispose(), on, active, debug
+//
+// The card is ui's: window event hitl:growthCard { phase, ... }, phases due, open, stat, means, skip, close.
+
+import { Quaternion, Vector3 } from 'three';
+import { askSwoop } from './swoop.js';
+import { swoopsOn } from './swoops.js';
+import { nameplate, plateAt } from './nameplates.js';
+import { LAST_CALL_S, LEGEND, SMALL, TOGETHER_S, pathBeats, pathScene } from './growth-beats.js';
+
+const { sin, cos, hypot, atan2, max, min, PI } = Math;
+const wrap = (a) => atan2(sin(a), cos(a));
+const ease = (x) => { const k = max(0, min(1, x)); return k * k * (3 - 2 * k); };
+const KIND = 'growth_scene';
+const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'celebrate']);
+const LENS = 38, FAR = 3.1, NEAR = 2.45;      // metres from the camera to them, before and after the pause
+const ASIDE = 0.56;                           // they stand this far left of the middle; the card has the right
+const ROOM_FAR = 6.4;                         // the camera takes in a legend's room from here
+const TURNS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];   // radians round from the overhead view's side
+const PITCHES = [0.3, 0.42, 0.55];
+const HEAD_Y = 1, PLATE_Y = 0.47, PLATE_Z = 0.36;     // a standing person's face, and the plate in their hands
+const ROLL = 0.5, SWIVEL = 1.1;               // metres a chair rolls back; radians one turns
+const HOP = 0.28;                             // seconds the plate takes from their hands to its place
+const CLEAR_M = 0.5;                          // nobody stands this close to the line from the camera to them
+const COME_M = 4, NEAR_M = 1.9;               // colleagues walk over from this near; anyone sitting this near joins in
+
+// Off until ui's card and the owner's yes are in; ?growthScenes turns it on.
+const switched = new URLSearchParams(globalThis.location?.search ?? '').has('growthScenes');
+
+export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, training, getYaw, aspect = () => 16 / 9, burst = () => {}, sinceStaged = () => Infinity, stateOf, dropCheer = () => {} }) {
+  let on = switched, run = null, speed = 1, clock = 0, asked = null;
+  const waiting = [];              // small cards still to come: { kind, id, others, at }
+  const legends = [];              // { id, t }: until the next stop
+  const pays = new Map();          // person id -> the pay of their promotion, for the day the path is picked
+  const told = new Set();          // whose promotion a training card told
+  const firsts = new Set();        // the company's first senior
+  const chairs = [];
+
+  const card = (phase, more = {}) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:growthCard', { detail: { phase, ...more } })); };
+  const about = (id) => ({ staffId: id, pathId: recs.get(id)?.staff.path ?? null, salary: pays.get(id) ?? null });
+  const open = (s) => card('open', { kind: s.kind, size: s.size, lead: about(s.id), others: s.others.map(about) });
+  const here = (r) => !!r && !r.hidden && r.staff.mood !== 'away' && !r.staff.remote && !r.temp?.moment && !training.keeps(r.staff);
+  const deskOf = (r) => office.current.desks.find((d) => d.id === r.seat && hypot(d.seat.x - r.pos.x, d.seat.z - r.pos.z) < 0.4) ?? null;
+  const onlySenior = (state, id) => state.staff.every((p) => p.id === id || p.seniority !== 'senior');
+
+  function land(raw, events, state) {
+    if (!on) return events;
+    const left = new Set(events ?? []), up = [], due = new Set();
+    for (const e of raw ?? []) {
+      if (e.type !== 'promoted' || e.seniority !== 'senior') continue;
+      pays.set(e.staffId, e.salary ?? null);
+      if (onlySenior(state, e.staffId)) firsts.add(e.staffId);
+      if (!left.has(e)) told.add(e.staffId);
+      else if (here(recs.get(e.staffId))) { up.push(e.staffId); due.add(e.staffId); }
+    }
+    for (const e of left) {
+      const p = e.type === 'celebrate' && state.staff.find((q) => q.id === e.staffId);
+      if (!p?.legend || !p.growth?.some((g) => g.kind === 'legend' && g.week >= state.week - 1)) continue;
+      legend(p.id);
+      due.add(p.id);
+    }
+    if (due.size) card('due', { ids: [...due] });
+    if (up.length) promote(up);
+    return events?.filter((e) => !(COVERED.has(e.type) && due.has(e.staffId)));
+  }
+  // Promotions close together share a card: the first person leads, and it opens again with a line more.
+  function promote(ids) {
+    const s = run?.kind === 'promotion' ? run : waiting.find((w) => w.kind === 'promotion');
+    if (!s || clock - s.at >= TOGETHER_S) { waiting.push({ kind: 'promotion', id: ids[0], others: ids.slice(1), at: clock }); return; }
+    s.others.push(...ids);
+    if (s === run && s.did_open) { s.did_open = s.did_stats = s.did_means = false; s.t = 0; }
+  }
+  function legend(id) {
+    if (on && !legends.some((w) => w.id === id)) legends.push({ id, t: 0 });
+    return on;
+  }
+
+  // The clock is about to run again.
+  function stopOver() {
+    if (!on || run?.size === 'full') return false;
+    for (const w of legends) {
+      const r = recs.get(w.id);
+      if (here(r) && full('legend', r, LEGEND)) { legends.splice(legends.indexOf(w), 1); return true; }
+    }
+    return false;
+  }
+  function picked({ staffId, pathId } = {}) {
+    const state = stateOf();
+    if (!on || !state || stopOver()) return;
+    const r = recs.get(staffId);
+    if (!here(r) || run?.size === 'full') return;
+    const first = firsts.has(staffId) || onlySenior(state, staffId) || state.staff.every((q) => q.id === staffId || q.path !== pathId);
+    const size = pathScene({ first, told: told.has(staffId), sinceStaged: sinceStaged(), speed, camera: !!askSwoop(KIND, { plan: true }), films: swoopsOn() });
+    const played = size === 'full' && full('path', r, pathBeats({ long: first }));
+    asked = { size, first, played };
+    if (size === 'small') waiting.push({ kind: 'path', id: staffId, others: [], at: clock });
+    if (played || size === 'small') dropCheer(staffId);
+  }
+
+  // Where the camera stands: near the overhead view's side, high enough to see over the screen, with
+  // them, the plate in their hands and its place on the desk in sight, and nobody in between.
+  function shot(r, desk) {
+    const sees = askSwoop('sight');
+    if (!sees) return null;
+    const { x, z } = r.pos, at = plateAt(desk.obj), side = aspect() < 1 ? 0 : ASIDE;
+    const others = [...recs.values()].filter((o) => o !== r && !o.hidden).map((o) => o.pos), views = [];
+    for (const pitch of PITCHES) for (const turn of TURNS) {
+      const yaw = getYaw() + turn, d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
+      // The plate on the desk: how square on the camera sees it, and how far to the left of them it is,
+      // where the picture soon ends.
+      const square = Math.abs(cos(at.turn - yaw)), left = -((at.x - x) * rt[0] + (at.z - z) * rt[1]);
+      views.push({ pitch, yaw, d, rt, cost: Math.abs(turn) * 0.5 + pitch + (1 - square) * 0.8 + max(0, left - 0.2) * 2 });
+    }
+    for (const { pitch, yaw, d, rt } of views.sort((a, b) => a.cost - b.cost)) {
+      const pos = (k) => [x + d[0] * k + rt[0] * side, 0.8 + k * Math.tan(pitch), z + d[1] * k + rt[1] * side];
+      const lens = pos(FAR), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
+      if (others.some((o) => offLine(o, lens, r.pos) < CLEAR_M)) continue;
+      if (![lens, pos(NEAR)].every((c) => sees([x, HEAD_Y, z], c, 0.3) && sees(held, c) && sees([at.x, at.y + 0.13, at.z], c))) continue;
+      return { yaw, d, rt, pos, lens, at, look: [x + rt[0] * side, side ? 0.86 : 0.45, z + rt[1] * side] };
+    }
+    return null;
+  }
+  // Someone else's plate between the camera and them would be the biggest thing in the picture.
+  function inFront(r) {
+    const { d } = run.view, p = r?.pos, q = run.r.pos;
+    return !!p && (p.x - q.x) * d[0] + (p.z - q.z) * d[1] > 0.3;
+  }
+  // How far someone is from the stretch of floor between the lens and a place.
+  function offLine(o, [ax, , az], b) {
+    const dx = b.x - ax, dz = b.z - az, k = max(0, min(1, ((o.x - ax) * dx + (o.z - az) * dz) / (dx * dx + dz * dz || 1)));
+    return hypot(o.x - ax - dx * k, o.z - az - dz * k);
+  }
+
+  function full(kind, r, beats) {
+    const desk = r.char.seated && !r.path.length && r.mode === 'placed' ? deskOf(r) : null;
+    const view = desk && shot(r, desk);
+    if (!view || !askSwoop(KIND, { keys: keys(kind, view, beats) })) return false;
+    if (run) finish(run, true);
+    const s = run = { kind, size: 'full', id: r.id, r, view, beats, t: 0, at: clock, mates: [], room: [], others: [], home: r.yaw, turned: view.yaw };
+    r.temp = {
+      anim: 'idle', t: 1e6, keepPos: true, moment: KIND, stage: { beat: 'stand', role: kind === 'path' ? 'senior' : 'legend' },
+      tick: (o, dt) => { o.yaw += wrap(s.turned - o.yaw) * (1 - Math.exp(-dt * 11)); return false; },
+    };
+    chairs.push({ r, deskId: desk.id, chair: office.freeChair(desk.id, true), k: 0, z: null, sat: 0 });
+    s.key = spotlights.begin(KIND, () => finish(s, true), beats.end, null, null, true);
+    if (kind === 'path') {
+      s.plate = nameplate(r.staff.path);
+      s.plate.position.set(0, PLATE_Y, PLATE_Z);
+      s.plate.visible = false;
+      r.char.root.add(s.plate);
+      gather(s);
+    }
+    return true;
+  }
+  function keys(kind, { pos, look }, b) {
+    const key = (t, k) => ({ t, pos: pos(k), look, fov: LENS }), over = (t) => ({ t, overhead: true });
+    if (kind === 'legend') {
+      // The room as it turns, in to them while it holds its breath, and out again as it cheers.
+      return [over(0), key(1, ROOM_FAR), key(b.hush, ROOM_FAR - 0.25), key(b.halo - 0.15, NEAR), key(b.card, NEAR - 0.06), key(b.card + 1.5, ROOM_FAR - 1.4), key(b.close, ROOM_FAR - 1.2), over(b.end)];
+    }
+    return [over(0), key(min(1.05, b.put - 0.1), FAR), key(b.down, FAR - 0.05), key(b.stats[0], NEAR), key(b.close, NEAR - 0.08), over(b.end)];
+  }
+
+  // Two people come over to stand beside and behind them; anyone sitting close by joins in from the chair.
+  function gather(s) {
+    const { r, view: { d, rt, lens, yaw } } = s, nav = office.nav(), sees = askSwoop('sight');
+    const free = [...recs.values()].filter((o) => o !== r && here(o) && o.mode === 'placed' && !o.path.length && !o.temp && o.staff.mood === 'ok');
+    const seats = [...recs.values()].filter((o) => !o.hidden && o.char.seated);
+    for (const deep of [-0.15, -0.45, -0.8, -1.15, -1.5]) for (const side of [-0.75, 0.75, -1.05, 1.05, -1.35, 1.35, -0.45, 0.45]) {
+      if (s.mates.length === 2) break;
+      const q = { x: r.pos.x + d[0] * deep + rt[0] * side, z: r.pos.z + d[1] * deep + rt[1] * side };
+      const far = (o) => hypot(o.pos.x - q.x, o.pos.z - q.z);
+      if (nav.isBlocked(q.x, q.z, 0.28) || offLine(r.pos, lens, q) < 0.42 || !sees([q.x, HEAD_Y, q.z], lens)) continue;
+      if (s.mates.some((m) => hypot(m.temp.goal.x - q.x, m.temp.goal.z - q.z) < 0.7)) continue;
+      const m = free.filter((o) => !o.temp && far(o) < COME_M).sort((a, b) => far(a) - far(b))[0];
+      if (!m || seats.some((o) => o !== m && o !== r && far(o) < 0.55)) continue;
+      // Half towards them, half towards the camera.
+      m.temp = { anim: 'idle', t: 1e6, goal: { ...q, yaw: yaw + wrap(atan2(r.pos.x - q.x, r.pos.z - q.z) - yaw) / 2 }, moment: KIND, stage: { beat: 'gather', role: 'colleague', target: r.char.root } };
+      walkTo(m, m.temp.goal, true);
+      s.mates.push(m);
+    }
+    s.room = free.filter((o) => !o.temp && o.char.seated && hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z) < NEAR_M);
+    for (const o of s.room) watch(s, o, 0.35);
+  }
+  // They stop what they are doing and turn to whoever it is about, someone in a chair as far as it goes.
+  function watch(s, o, delay) {
+    const seated = o.char.seated, home = o.goal?.yaw ?? o.yaw, off = wrap(atan2(s.r.pos.x - o.pos.x, s.r.pos.z - o.pos.z) - home);
+    const yaw = home + (seated ? max(-SWIVEL, min(SWIVEL, off)) : off);
+    o.path = [];
+    o.temp = {
+      anim: seated ? 'sit' : 'idle', t: 1e6, delay, keepPos: true, back: true, moment: KIND, stage: { beat: 'watch', role: 'coworker', target: s.r.char.root },
+      tick: (p, dt) => { p.yaw += wrap(yaw - p.yaw) * (1 - Math.exp(-dt * 7)); return false; },
+    };
+    o.char.lookAt(new Vector3(s.r.pos.x, HEAD_Y, s.r.pos.z), { hold: s.beats.end - s.t });
+  }
+
+  const once = (s, key, at, fn) => { if (!s[`did_${key}`] && s.t >= at) { s[`did_${key}`] = true; fn(); } };
+  const beat = (s, name) => { for (const m of [s.r, ...s.mates, ...s.room]) if (m.temp?.moment === KIND) m.temp.stage.beat = name; };
+  function applaud(people, standing) {
+    for (const m of people) {
+      if (m.temp?.moment !== KIND || m.path.length) continue;
+      m.temp.anim = m.char.seated ? 'growthclapsit' : standing;
+      m.char.express('delighted', { hold: 4 });
+    }
+  }
+  // The plate reads from both sides: whichever turn is less far round.
+  const nearest = (turn, from) => (Math.abs(wrap(turn - from)) > PI / 2 ? turn + PI : turn);
+
+  function pathStep(s) {
+    const { r, beats: b, view: { at, yaw } } = s, face = (n) => r.char.express(n, { hold: 9 }), last = b.stats.length - 1;
+    once(s, 'up', b.up, () => { r.temp.anim = 'showplate'; s.plate.visible = true; face('delighted'); });
+    if (!s.from) s.plate.scale.setScalar(max(0.001, ease((s.t - b.up) / 0.25)));
+    once(s, 'card', b.card, () => open(s));
+    // Round to the desk, and up it goes.
+    once(s, 'put', b.put, () => { s.turned = s.home; r.temp.anim = 'putplate'; face('ok'); beat(s, 'plate'); });
+    once(s, 'hop', b.down - HOP, () => {
+      r.char.root.updateMatrixWorld(true);
+      parent.attach(s.plate);
+      s.from = { p: s.plate.position.clone(), q: s.plate.quaternion.clone(), to: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), nearest(at.turn, s.home)) };
+    });
+    if (s.from && !s.placed) {
+      const k = min(1, (s.t - (b.down - HOP)) / HOP), e = ease(k), { p, q, to } = s.from;
+      s.plate.position.set(p.x + (at.x - p.x) * e, p.y + (at.y - p.y) * e + sin(PI * k) * 0.16, p.z + (at.z - p.z) * e);
+      s.plate.quaternion.slerpQuaternions(q, to, e);
+    }
+    once(s, 'down', b.down, () => { s.plate.removeFromParent(); s.placed = true; });
+    once(s, 'back', b.down + 0.15, () => { s.turned = yaw; r.temp.anim = 'idle'; face('awed'); });
+    b.stats.forEach((t, i) => once(s, `stat${i}`, t, () => {
+      card('stat', { i });
+      face('delighted');
+      r.temp.anim = i < last ? 'growthpump' : 'celebrate';
+      if (i === last) { beat(s, 'cheer'); burst(r); applaud([...s.mates, ...s.room], 'growthclap'); }
+    }));
+    once(s, 'rest', b.stats[0] + 0.5, () => { r.temp.anim = 'idle'; });
+    once(s, 'means', b.means, () => { card('means'); beat(s, 'after'); r.temp.anim = 'idle'; face('proud'); });
+  }
+  function legendStep(s) {
+    const { r, beats: b } = s, face = (n) => r.char.express(n, { hold: 9 });
+    once(s, 'turn', b.turn, () => {
+      face('ok');
+      s.room = [...recs.values()].filter((o) => o !== r && here(o) && (!o.temp || o.temp.perkKey) && o.staff.mood !== 'burnout');
+      s.room.forEach((o, i) => watch(s, o, (i % 5) * 0.07));
+    });
+    once(s, 'hush', b.hush, () => { beat(s, 'hush'); face('worried'); for (const o of s.room) o.char.express('awed', { hold: b.halo - b.hush + 0.4 }); });
+    once(s, 'halo', b.halo, () => { beat(s, 'halo'); face('awed'); burst(r); s.lit = b.halo; });
+    once(s, 'cheer', b.halo + 0.5, () => { beat(s, 'cheer'); r.temp.anim = 'celebrate'; face('delighted'); applaud(s.room, 'celebrate'); });
+    once(s, 'card', b.card, () => open(s));
+    once(s, 'means', b.means, () => card('means'));
+    once(s, 'calm', b.means + 1.2, () => { r.temp.anim = 'growthpump'; face('proud'); });
+  }
+  // How big the halo is as it comes on: past its size and back.
+  const halo = (t) => (t < 0.22 ? 1.35 * ease(t / 0.22) : 1 + 0.35 * (1 - ease((t - 0.22) / 0.25)));
+
+  function begin(w) {
+    const r = recs.get(w.id);
+    // Nobody to stage any more: the card alone.
+    if (!here(r)) { open({ ...w, size: 'small' }); card('skip'); return; }
+    const home = r.yaw, seated = r.char.seated;
+    run = { ...w, r, size: 'small', beats: SMALL, t: 0, mates: [], room: [] };
+    r.path = [];
+    r.temp = {
+      anim: seated ? 'sit' : 'idle', t: 1e6, keepPos: true, back: true, moment: KIND, stage: { beat: 'small', role: 'senior' },
+      tick: (o, dt) => {
+        const off = wrap(getYaw() - home), yaw = home + (seated ? max(-SWIVEL, min(SWIVEL, off)) : off);
+        o.yaw += wrap(yaw - o.yaw) * (1 - Math.exp(-dt * 9));
+        return false;
+      },
+    };
+    r.char.express('delighted', { hold: 4 });
+  }
+  function smallStep(s) {
+    const { r, beats: b } = s;
+    once(s, 'open', 0, () => open(s));
+    once(s, 'stats', b.stats, () => {
+      card('stat', { all: true });
+      r.temp.anim = r.char.seated ? 'growthpumpsit' : 'growthpump';
+      burst(r);
+      r.char.setEmote('sparkle');
+      r.emoteT = b.close - b.stats;
+      if (s.kind === 'legend') s.lit = b.stats;
+    });
+    once(s, 'means', b.means, () => card('means'));
+  }
+
+  function finish(s, cut = false) {
+    if (run !== s) return;
+    run = null;
+    if (cut && !s.did_close) {
+      if (!s.did_card && !s.did_open) open(s);
+      card('skip');
+    } else if (!s.did_close) card('close');
+    s.plate?.removeFromParent();
+    if (s.kind === 'legend') s.r.char.setLegend(true);
+    spotlights.end(s.key);
+    for (const m of [s.r, ...s.mates, ...s.room]) {
+      if (m.temp?.moment !== KIND) continue;
+      m.temp = null;
+      if (m.goal && hypot(m.goal.x - m.pos.x, m.goal.z - m.pos.z) > 0.05) walkTo(m, m.goal);
+    }
+    if (s.size === 'full') askSwoop(KIND, { ended: true });
+  }
+
+  // A chair rolls out behind them as they stand up, and in once they sit again.
+  function rollChairs(dt) {
+    for (const q of [...chairs]) {
+      const { r } = q, up = r.temp?.moment === KIND;
+      if (q.chair) {
+        q.z ??= q.chair.position.z;
+        q.k += ((up ? 1 : 0) - q.k) * (1 - Math.exp(-dt * 10));
+        q.chair.position.z = q.z + q.k * ROLL;
+      }
+      if (recs.get(r.id) === r && q.chair && (up || q.k > 0.02 || (q.sat += dt) < 0.4)) continue;
+      office.freeChair(q.deskId, false);
+      chairs.splice(chairs.indexOf(q), 1);
+    }
+  }
+
+  function update(dt) {
+    clock += dt;
+    rollChairs(dt);
+    if (run) {
+      const s = run, { r } = s;
+      s.t += dt;
+      if (recs.get(r.id) !== r || r.temp?.moment !== KIND) finish(s, true);
+      else {
+        // Nothing over anyone's head while they are filmed: it would show through whoever is in front.
+        if (s.size === 'full') for (const m of recs.values()) if (m.char.emote) m.char.setEmote(null);
+        if (s.size === 'small') smallStep(s); else if (s.kind === 'path') pathStep(s); else legendStep(s);
+        if (s.lit !== undefined) r.char.setLegend(true, halo(s.t - s.lit));
+        once(s, 'close', s.beats.close, () => card('close'));
+        if (s.t >= (s.beats.end ?? s.beats.close)) finish(s);
+      }
+    }
+    for (const w of [...legends]) {
+      if ((w.t += dt) < LAST_CALL_S && swoopsOn() && recs.has(w.id)) continue;
+      legends.splice(legends.indexOf(w), 1);
+      if (recs.has(w.id)) waiting.push({ kind: 'legend', id: w.id, others: [], at: clock });
+    }
+    if (!run && waiting.length && !training.debug && !askSwoop('filming') && !spotlights.current()) begin(waiting.shift());
+  }
+  function filmed(skipped) { if (run?.size === 'full' && skipped) finish(run, true); }
+  function reset() {
+    if (run) finish(run, true);
+    waiting.length = legends.length = 0;
+    for (const q of chairs.splice(0)) office.freeChair(q.deskId, false);
+  }
+
+  const onPick = (e) => picked(e.detail), onStop = () => stopOver();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('hitl:pathPicked', onPick);
+    window.addEventListener('hitl:stopOver', onStop);
+  }
+  return {
+    land, legend, filmed, update, reset,
+    hidesHalo: (id) => legends.some((w) => w.id === id) || waiting.some((w) => w.kind === 'legend' && w.id === id) || (run?.kind === 'legend' && run.id === id && run.lit === undefined),
+    hidesPlate: (id) => run?.size === 'full' && (run.id === id ? run.kind === 'path' && !run.placed : inFront(recs.get(id))),
+    setSpeed(k) { speed = k; },
+    get on() { return on; },
+    set on(v) { on = v; },
+    get active() { return !!run; },
+    // Checks: what is playing and how far in, and how the last path's scene was settled.
+    get debug() { return run ? { id: run.id, kind: run.kind, size: run.size, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates, ...run.room].map((m) => m.id), placed: !!run.placed } : null; },
+    get asked() { return asked; },
+    dispose() {
+      if (typeof window === 'undefined') return;
+      window.removeEventListener('hitl:pathPicked', onPick);
+      window.removeEventListener('hitl:stopOver', onStop);
+    },
+  };
+}
