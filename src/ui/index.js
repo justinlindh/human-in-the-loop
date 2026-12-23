@@ -147,7 +147,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     meaningLog: new Map(),
     modal: null,
     // A simple modal card for panel-owned dialogs (career paths, training). Returns a close function.
-    openModal({ title, iconName, body, cls = '', onClose = null }) {
+    // `back` adds a button beside the close button that closes the card and then runs it.
+    openModal({ title, iconName, body, cls = '', onClose = null, back: goBack = null }) {
       ctx.modal?.close();
       const back = h('div.modal-back.generic');
       const dock = h('div.modal-dock');
@@ -160,6 +161,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
       back.append(h(`div.modal${cls ? `.${cls}` : ''}`, null,
         h('div.mhead', null, iconName ? icon(iconName, { size: 24 }) : null, h('h2', { text: title }), h('span.spacer'),
+          goBack ? h('button.btn.mback', { type: 'button', text: 'Back', onclick: () => { close(); goBack(); } }) : null,
           h('button.btn.x', { title: 'Close (Esc)', onclick: close }, icon('close'))),
         h('div.mbody', null, body), dock));
       layer.insertBefore(back, toasts.el);

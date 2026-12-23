@@ -9,3 +9,5 @@
 .hitl .nx-product .nx-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hitl .nx-product .btn { flex: none; min-height: 40px; }
 .hitl .nx-product .nx-pmore { align-self: center; }
+.hitl .nx-product .nx-above { font-size: 0.85em; color: var(--ink-soft); }
+.hitl .modal.product-page .mback { min-height: 40px; }

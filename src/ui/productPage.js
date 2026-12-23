@@ -29,7 +29,7 @@ export function helperCost(s, helper) {
 
 // The buttons for a cause that no person fixes.
 function fixButton(ctx, ui, p, cause) {
-  const button = (text, run) => h('button.btn.go', { type: 'button', text, onclick: run });
+  const button = (text, run) => h('button.btn', { type: 'button', text, onclick: run });
   switch (cause.fix) {
     case 'update': return button('Update it', () => ctx.act({ type: 'startProject', kind: 'update', productId: p.id }));
     case 'order': return button('Order copies', () => ctx.open('reports', { tab: 'inventory' }));
@@ -65,7 +65,8 @@ export function createProductPage(ctx, ui) {
       h('section.nx-causes', null,
         h('div.nx-sechead', null, h('b', { text: 'What is costing it' }), causes.length ? h('span', { text: 'biggest first' }) : null),
         ...(causes.length ? causes.map((c) => h(`div.nx-cause${c.urgent ? '.nx-urgent' : ''}`, { dataset: { cause: c.key } },
-          h('div.nx-who', null, h('b', { text: c.label }), h('span', { text: c.detail })),
+          h('div.nx-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
+            c.fix === 'staff' && c.helpers.length ? h('span.nx-above', { text: 'The people above can help' }) : null),
           fixButton(ctx, ui, p, c)))
           : [h('p', { text: 'Nothing is costing it customers right now.' })])),
       h('button.btn.nx-pmore',{ type: 'button', text: 'More about this product', onclick: () => ctx.open('reports', { productId: p.id }) }),
@@ -89,7 +90,8 @@ export function createProductPage(ctx, ui) {
       if (!p || p.killed) return;
       const el = h('div.nx-product');
       const mine = { id: p.id, el, sig: '', close: () => {} };
-      mine.close = ctx.openModal({ title: p.name, iconName: 'product', body: el, cls: 'product-page', onClose: () => { if (page === mine) page = null; } });
+      mine.close = ctx.openModal({ title: p.name, iconName: 'product', body: el, cls: 'product-page',
+        onClose: () => { if (page === mine) page = null; }, back: () => ctx.open('build') });
       page = mine;
       draw(s, true);
     },

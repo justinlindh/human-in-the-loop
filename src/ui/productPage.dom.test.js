@@ -36,6 +36,9 @@ describe('a failing product\'s page', () => {
     page.open(p.id);
     const causes = productCauses(s, p.id);
     expect([...document.querySelectorAll('.nx-cause')].map((e) => e.dataset.cause)).toEqual(causes.map((c) => c.key));
+    // Only sending someone is the marked action; a cause people fix points at them.
+    expect(document.querySelector('.nx-cause .btn.go')).toBeNull();
+    expect(document.querySelector('[data-cause="upkeep"] .nx-above')).not.toBeNull();
     const row = [...document.querySelectorAll('.nx-helper')].find((e) => e.textContent.includes('Zed Abbot'));
     expect(row.textContent).toContain('has nothing else on');
     row.querySelector('button').click();
