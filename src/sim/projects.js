@@ -248,6 +248,7 @@ function launchNew(ctx, j) {
   product.releaseFreshness = product.novelty;
   const combo = `${j.category}:${j.angle}`;
   if (!(combo in state.discoveredCombos)) state.discoveredCombos[combo] = round(review.fit, 2);
+  delete state.comboIdeas[combo];
   for (const c of state.campaigns) if (c.projectId === j.id) { c.projectId = null; c.productId = product.id; }
   state.stats.launches++;
   ctx.emit(launchEvent(product));
