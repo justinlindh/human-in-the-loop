@@ -1,9 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { dispatch, jobAfterLeave } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
-import { staffUpkeep } from '../../src/sim/staff.js';
-import { strainSystem, sickLeaveSystem } from '../../src/sim/strain.js';
-import { meaningSystem } from '../../src/sim/meaning.js';
+import { getSystems, makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
 import { game, addStaff } from './helpers.js';
@@ -12,12 +9,10 @@ const { after, weeks } = B.sickLeave;
 // Steady people in a quiet job, who never quit in the middle of a test.
 const worker = (s, over = {}) => addStaff(s, 'marketer', 'mid', { traits: [], strain: 100, meaning: 80, founder: true, assignment: { type: 'marketing', targetId: null }, ...over });
 // One week of everything that touches Energy, mood and time away, in the order tick() runs it.
+const MOVES = ['sick-leave', 'strain', 'meaning', 'staff-upkeep'];
 function week(s) {
   const ctx = makeCtx(s);
-  sickLeaveSystem(ctx);
-  strainSystem(ctx);
-  meaningSystem(ctx);
-  staffUpkeep(ctx);
+  for (const sys of getSystems()) if (MOVES.includes(sys.name)) sys.fn(ctx);
   s.week++;
   return ctx.events;
 }
@@ -46,10 +41,21 @@ describe('someone burnt out from low Energy is signed off sick (#2572)', () => {
     const { burnt, events } = untilSignedOff(s, p);
     expect(burnt).toBe(after);
     expect(notices(events)).toHaveLength(1);
-    let gone = 1;
-    while (p.mood === 'away') { week(s); if (p.mood === 'away') gone++; }
-    expect(gone).toBe(weeks - 1);
-    expect(p.strain).toBeLessThanOrEqual(100 - weeks * B.strainRecoverAway);
+    // The screens count sabbaticalWeeksLeft down, so it agrees with the notice, and every week of it is a week not worked.
+    expect(p.sabbaticalWeeksLeft).toBe(weeks);
+    let missed = 0;
+    while (p.mood === 'away') { week(s); missed++; }
+    expect(missed).toBe(weeks);
+    expect(p.strain).toBe(100 - weeks * B.strainRecoverAway);
+  });
+
+  it('is not for someone who recovers in the week they would go', () => {
+    const s = company();
+    const p = worker(s, { assignment: { type: 'idle', targetId: null } });
+    for (let i = 0; i < after; i++) week(s);
+    p.strain = B.strainRecoveredBelow + 1;
+    expect(notices(week(s))).toEqual([]);
+    expect(p.mood).toBe('ok');
   });
 
   it('they return to the job they had', () => {
