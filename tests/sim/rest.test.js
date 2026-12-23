@@ -38,7 +38,7 @@ function week(s) {
   s.week++;
 }
 // What really happens: the weeks until this person's mood is burnout, or null after `limit`.
-function played(s, id, limit = 26) {
+function played(s, id, limit = B.rest.forecastWeeks) {
   const x = structuredClone(s);
   for (let n = 1; n <= limit; n++) {
     week(x);
@@ -50,7 +50,7 @@ function played(s, id, limit = 26) {
 describe('weeksToBurnout', () => {
   it('counts the weeks the game takes to exhaust someone, and changes nothing', () => {
     const s = company();
-    const p = person(s, 'engineer', 'mid', { strain: 60, stamina: 20 });
+    const p = person(s, 'engineer', 'mid', { strain: 70, stamina: 20 });
     s.policies.crunch = true;
     const before = snapshot(s);
     const out = weeksToBurnout(s, p.id);
@@ -85,6 +85,19 @@ describe('weeksToBurnout', () => {
     expect(weeksToBurnout(s, away.id)).toBe(null);
     expect(weeksToBurnout(s, fine.id)).toBe(null);
     expect(weeksToBurnout(s, 'nobody')).toBe(null);
+  });
+
+  it('looks 8 weeks ahead and no further', () => {
+    const s = company();
+    const p = person(s, 'engineer', 'mid', { stamina: 20 });
+    s.policies.crunch = true;
+    const real = new Set();
+    for (p.strain = 84; p.strain >= 40; p.strain--) {
+      const weeks = played(s, p.id, 26);
+      real.add(weeks);
+      expect(weeksToBurnout(s, p.id)?.weeks ?? null).toBe(weeks <= 8 ? weeks : null);
+    }
+    expect([...real]).toEqual(expect.arrayContaining([1, 8, 9]));
   });
 
   it('lets a push end', () => {
@@ -130,9 +143,14 @@ describe('weeksToBurnout', () => {
     dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
     const without = weeksToBurnout(s, p.id).weeks;
     dispatch(s, { type: 'timeOff', staffId: p.id });
-    const out = weeksToBurnout(s, p.id);
-    expect(out?.weeks ?? null).toBe(played(s, p.id));
-    expect(out?.weeks ?? 99).toBeGreaterThan(without);
+    expect(weeksToBurnout(s, p.id)).toBe(null);
+    const keep = B.rest.forecastWeeks;
+    B.rest.forecastWeeks = 26;
+    try {
+      const out = weeksToBurnout(s, p.id);
+      expect(out.weeks).toBe(played(s, p.id));
+      expect(out.weeks).toBeGreaterThan(without);
+    } finally { B.rest.forecastWeeks = keep; }
   });
 });
 
