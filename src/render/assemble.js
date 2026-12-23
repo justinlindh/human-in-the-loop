@@ -12,8 +12,10 @@ const HIDDEN = 0.001;            // the real desk's scale meanwhile
 const MAX = 3;                  // stand-ins at once; a piece bought past that drops in whole
 
 // Per part: when it sets off, how long it takes, where it comes from (metres, in the desk's frame) and
-// how far it is turned on the way. `rolls`: along the floor, slowing down; the rest speed up and stop dead.
+// how far it is turned on the way. `rolls`: along the floor, slowing down; `spreads`: out from its middle;
+// the rest speed up and stop dead.
 export const DESK_STEPS = {
+  mat: { at: 0, s: 0.22, from: [0, 0, 0], spreads: true, rolls: true },
   divider: { at: 0, s: 0.24, from: [0, 0.5, 0] },
   legs: { at: 0, s: 0.24, from: [0, 0.55, 0] },
   drawers: { at: 0.16, s: 0.26, from: [0, 0, 0.6], rolls: true },
@@ -22,7 +24,6 @@ export const DESK_STEPS = {
   keys: { at: 0.76, s: 0.2, from: [0, 0.4, 0.12] },
   chair: { at: 0.72, s: 0.48, from: [0, 0, 0.75], turn: 2.2, rolls: true },
 };
-const LIGHTS_AT = 1.12;          // the screen comes on
 export const DESK_S = 1.3;
 
 // A mesh's connected shells, each a geometry of its own with its box. Cut once per geometry: models share theirs.
@@ -69,18 +70,20 @@ function deskPart(o, box) {
 }
 
 // model: an unmerged desk (office.js buildPlacedModel). Returns its parts by name, each a group with
-// one mesh per material, in the desk's own frame, and the screens that light up last.
+// one mesh per material, in the desk's own frame, and the meshes whose material follows whoever sits
+// there, as [mesh, its name in the desk's userData].
 export function deskKit(model) {
   model.updateMatrixWorld(true);
-  const parts = {}, lights = [], box = new THREE.Box3();
+  const parts = {}, follow = [], box = new THREE.Box3();
   model.traverse((o) => {
-    if (!o.isMesh || !o.visible || o === model.userData.rug) return;
+    if (!o.isMesh || !o.visible) return;
+    const own = ['screen', 'rug'].find((k) => o === model.userData[k]);
     for (const g of shells(o.geometry)) {
-      const name = deskPart(o, box.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
+      const name = own === 'rug' ? 'mat' : deskPart(o, box.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
       const m = new THREE.Mesh(g, o.material);
       m.applyMatrix4(o.matrixWorld);
       m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder;
-      if (o === model.userData.screen) { m.userData.dynamic = true; lights.push(m); }
+      if (own) { m.userData.dynamic = true; m.userData.noAO = o.userData.noAO; follow.push([m, own]); }
       (parts[name] ??= new THREE.Group()).add(m);
     }
   });
@@ -90,7 +93,7 @@ export function deskKit(model) {
     box.setFromObject(part);
     part.userData.foot = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2);
   }
-  return { parts, lights };
+  return { parts, follow };
 }
 
 // Where a part is `t` seconds in: null before it sets off, else how far along it is (1: in place) and
@@ -114,12 +117,13 @@ export function createAssembly({ parent, puff }) {
       if (!at) continue;
       const left = 1 - at.k, foot = part.userData.foot;
       part.rotation.set(0, (step.turn ?? 0) * left, (step.tilt ?? 0) * left);
-      part.scale.set(1 + at.give * 0.3, 1 - at.give, 1 + at.give * 0.3);
+      const wide = step.spreads ? at.k : 1 + at.give * 0.3;
+      part.scale.set(wide, 1 - at.give, wide);
       // Turned and squashed about the middle of its own underside, not the desk's.
       part.position.copy(foot).multiply(part.scale).applyEuler(part.rotation).negate().add(foot);
       part.position.x += step.from[0] * left; part.position.y += step.from[1] * left; part.position.z += step.from[2] * left;
     }
-    for (const m of a.lights) m.visible = a.t >= LIGHTS_AT;
+    for (const [m, own] of a.follow) m.material = a.obj.userData[own].material;
   }
 
   function end(a, show) {
@@ -134,12 +138,12 @@ export function createAssembly({ parent, puff }) {
     // too many are going up already.
     start(obj, model) {
       if (live.length >= MAX) return false;
-      const { parts, lights } = deskKit(model), group = new THREE.Group();
+      const { parts, follow } = deskKit(model), group = new THREE.Group();
       group.name = 'assembly';
       group.add(...Object.values(parts));
       group.position.copy(obj.position); group.quaternion.copy(obj.quaternion);
       parent().add(group);
-      const a = { obj, group, parts, lights, t: 0 };
+      const a = { obj, group, parts, follow, t: 0 };
       obj.scale.setScalar(HIDDEN);
       live.push(a);
       pose(a);

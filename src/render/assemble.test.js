@@ -27,14 +27,17 @@ function play() {
     run(S, 2);
     const before = kits().length;
     buy(S, 'new1', 1);
-    let up = 0, last = null, shrunk = true;
-    run(S, 3, (t) => { const k = kits()[0]; if (k) { up = t; last = k; shrunk &&= real('new1').scale.x < 0.01; } });
-    const model = buildPlacedModel({ itemId: 'desk', level: 1 }, S.officeStage, null, 2, S.era.id), { parts, lights } = deskKit(model);
+    let up = 0, last = null, shrunk = true, same = true;
+    const shows = (k, m) => { let hit = false; k.traverse((o) => { hit ||= o.material === m; }); return hit; };
+    run(S, 3, (t) => {
+      const k = kits()[0], d = k && real('new1');
+      if (k) { up = t; last = k; shrunk &&= d.scale.x < 0.01; same &&= shows(k, d.userData.screen.material) && shows(k, d.userData.rug.material); }
+    });
+    const model = buildPlacedModel({ itemId: 'desk', level: 1 }, S.officeStage, null, 2, S.era.id), { parts } = deskKit(model);
     const played = last.children.map((p) => p.name.replace('kit_', '')).sort();
     const whole = new THREE.Box3(), kit = new THREE.Box3();
-    model.userData.rug.removeFromParent();
     whole.setFromObject(model); for (const p of Object.values(parts)) kit.expandByObject(p);
-    out.offices[name] = { before, up, shrunk, parts: played, lights: lights.length, whole: round(whole), kit: round(kit), after: kits().length, scale: real('new1').scale.x };
+    out.offices[name] = { before, up, shrunk, parts: played, same, whole: round(whole), kit: round(kit), after: kits().length, scale: real('new1').scale.x };
   }
   const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   run(S, 2);
@@ -67,15 +70,18 @@ describe('a bought desk', () => {
       expect(o.shrunk, name).toBe(true);
       expect(o.after, name).toBe(0);
       expect(o.scale, name).toBe(1);
-      expect(o.lights, name).toBe(1);
     }
+  });
+
+  it('shows the screen and the mat the desk itself has, so neither changes as it takes over', () => {
+    for (const [name, o] of Object.entries(out.offices)) expect(o.same, name).toBe(true);
   });
 
   it('is made of all of the desk and nothing else', () => {
     for (const [name, o] of Object.entries(out.offices)) o.whole.forEach((v, i) => expect(o.kit[i], `${name} ${i}`).toBeCloseTo(v, 2));
-    expect(out.offices.garage.parts).toEqual(expect.arrayContaining(['chair', 'drawers', 'legs', 'screen', 'top']));
-    expect(out.offices.floor.parts).toEqual(expect.arrayContaining(['chair', 'drawers', 'keys', 'legs', 'screen', 'top']));
-    expect(out.offices.old.parts).toEqual(['chair', 'divider', 'drawers', 'keys', 'legs', 'screen', 'top']);
+    expect(out.offices.garage.parts).toEqual(expect.arrayContaining(['chair', 'drawers', 'legs', 'mat', 'screen', 'top']));
+    expect(out.offices.floor.parts).toEqual(expect.arrayContaining(['chair', 'drawers', 'keys', 'legs', 'mat', 'screen', 'top']));
+    expect(out.offices.old.parts).toEqual(['chair', 'divider', 'drawers', 'keys', 'legs', 'mat', 'screen', 'top']);
   });
 
   it('drops in whole when several go up at once, stops when it is sold, and never plays on Low', () => {
