@@ -11,6 +11,7 @@ import { EVENTS } from '../../src/data/events.js';
 import { game, passOfficeGates, addStaff, pinPacing } from './helpers.js';
 
 // Staged events as cards; quietEvents' card-less path is covered in pacing-rates.test.js.
+// The ask queue is off to check the sim's own wait for someone who is away from their desk.
 pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
 
 const floor = (seed = 1) => {

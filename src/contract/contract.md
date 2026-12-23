@@ -138,7 +138,7 @@ Product = {
 { type: 'fire', staffId }
 { type: 'assign', staffId, assignment: { type, targetId } }
 { type: 'train', staffId, program /*workshop|conference|course*/, focus /*skill name, workshop only*/ }
-{ type: 'choosePath', staffId, pathId }
+{ type: 'choosePath', staffId, pathId }   // a path from careerPaths(state, role); refuses one the era doesn't know with 'Nobody does that job yet'
 { type: 'buyItem', itemId }
 { type: 'upgradeItem', id }
 { type: 'sellItem', id }
@@ -444,6 +444,7 @@ p.growth = [{ week, kind, detail }]   // newest last
 ### How often someone can train (#2301)
 
 ```js
+careerPaths(state, role) -> [path]   // pure export from src/sim/index.js: the career paths a new senior in this role can choose now, as in src/data/paths.js, without those whose text names something the era hasn't got yet. A senior may wait with the choice (`pathPending`); someone who already has a path keeps it
 trainReason(state, staffId, program?) -> string | null   // pure export from src/sim/index.js: why this person can't train now, in the words `train` refuses with, or null
 ```
 

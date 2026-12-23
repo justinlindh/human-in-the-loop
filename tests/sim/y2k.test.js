@@ -1,15 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { createGame, dispatch, tick, calendarDate } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
+import { createGame, calendarDate } from '../../src/sim/index.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { y2kStep, y2kProjectOpen } from '../../src/sim/y2k.js';
 import { B } from '../../src/sim/balance.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { dotcomEffect } from '../../src/sim/dotcom.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { dispatch, tick, makeCtx } from './helpers.js';
 
 const game = () => createGame({ seed: 17, startEra: 'dotcom' });
 const at = (s, year) => { while (calendarDate(s).year < year) s.week++; return s; };

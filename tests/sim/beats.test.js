@@ -1,6 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { beatsSystem } from '../../src/sim/beats.js';
 import { attritionRisk } from '../../src/sim/alumni.js';
 import { agentSpend, rivalMergePrice } from '../../src/sim/economy.js';
@@ -9,9 +7,7 @@ import { runBot } from '../../src/sim/bots.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
 import { OFFICE_STAGES } from '../../src/data/office.js';
-import { game, addStaff, addProduct, addDesks, passOfficeGates, expectFail, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { game, addStaff, addProduct, addDesks, passOfficeGates, expectFail, dispatch, makeCtx } from './helpers.js';
 
 const run = (s) => { const c = makeCtx(s); beatsSystem(c); return c.events; };
 const choose = (s, label) => dispatch(s, { type: 'resolveDecision', choice: EVENTS[s.pendingDecision.eventId].choices.findIndex((c) => c.label === label) });
