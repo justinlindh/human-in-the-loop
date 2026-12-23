@@ -87,6 +87,7 @@ const SHOULDER_UP_S = 0.3;  // seconds of walking before the hammer goes up on t
 const WAVE_CLEAR = 1.1;     // and with room to stop and wave: clear of the desk's corner too
 const WAVE_WIDE = 0.6;      // and nobody this near the line from them to the camera
 const WAVE_APART = 0.8;     // or this near them at all
+const CHEER_R = 0.32;       // room round someone who leans and hops as they cheer
 const WAVE_BAG = 0.33;  // the bag and the waving arm are this far to the camera's right
 // What the camera should see of them there, as metres to the right and up: the body, the arm, the bag.
 const WAVE_POINTS = [
@@ -2061,7 +2062,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       needs: ['clear', 'chairClear', 'inView', ...(alone ? ['alone'] : [])],
       checks: {
         inView: (q) => inView(q, { body: true, walls: true }),
-        alone: (q) => apartFrom(r, q) && !personInFront(q, getYaw(), { wide: WAVE_WIDE, but: r, ends: true }),
+        alone: (q) => apartFrom(r, q) && !office.nav().isBlocked(q.x, q.z, CHEER_R) && !personInFront(q, getYaw(), { wide: WAVE_WIDE, but: r, ends: true }),
       },
     });
   }

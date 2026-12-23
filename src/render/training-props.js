@@ -53,9 +53,11 @@ export function openBook({ standing = false } = {}) {
   book.position.set(0, standing ? 0.64 : 0.8, 0.33);
   book.rotation.x = -0.85;
   book.scale.setScalar(1.3);
+  book.name = 'book';
   g.add(book);
   if (standing) return g;
   const stack = (stackModel ??= buildStack()).clone();
+  stack.name = 'bookstack';
   stack.position.set(-0.47, 0.63, 0.36);
   stack.scale.setScalar(1.35);
   g.add(stack);
@@ -65,7 +67,10 @@ const TURN_EVERY = 2.6, TURN_S = 0.5, LIE = 0.22;
 // The reader turns a page now and then, from their right to their left.
 export function turnPages(book, t) {
   const k = Math.min(1, (t % TURN_EVERY) / TURN_S), e = k * k * (3 - 2 * k);
-  book.getObjectByName('leaf').rotation.z = PI - LIE - e * (PI - 2 * LIE);
+  const leaf = book.getObjectByName('leaf');
+  leaf.rotation.z = PI - LIE - e * (PI - 2 * LIE);
+  // A page curls on its way over; at full length it would stand up into the reader's face.
+  leaf.scale.x = 1 - 0.7 * Math.sin(PI * e);
 }
 
 function buildBag() {
