@@ -476,17 +476,20 @@ export async function sampleSeed({ seed, bot = 'balanced', weeks = 1040, every =
   foundWith(H.state, packs);
   SCREEN_ONLY = screenOnly;
   const { botDecide, botTurn } = await import('/src/sim/bots.js');
+  const { tick } = await import('/src/sim/index.js');
   R.moments.full = true;
   const out = [], windows = [];
   let stage = -1, era = null, staged = 0;
   const route = (events) => { if (events?.length) H.emit(events); };
   const last = only ? Math.max(...only) : Infinity;
+  // Why week w of a state opens a window, or null.
+  const windowFor = (S, w) => S.officeStage !== stage ? `stage ${S.officeStage}` : S.era?.id !== era ? `era ${S.era?.id}`
+    : S.pendingDecision?.stage?.prop && staged < maxStaged ? `decision ${S.pendingDecision.eventId}` : w % every === 0 ? 'every' : null;
   for (let w = 0; w <= weeks && H.state.week <= last && !H.state.gameOver; w++) {
     // In Node, a turn of the event loop each week lets the process see a signal between windows.
     if (typeof setImmediate === 'function') await new Promise((r) => setImmediate(r));
     const S = H.state;
-    const stageProp = S.pendingDecision?.stage?.prop;
-    const why = S.officeStage !== stage ? `stage ${S.officeStage}` : S.era?.id !== era ? `era ${S.era?.id}` : stageProp && staged < maxStaged ? `decision ${S.pendingDecision.eventId}` : w % every === 0 ? 'every' : null;
+    const why = windowFor(S, w);
     if (why) {
       stage = S.officeStage; era = S.era?.id;
       if (why.startsWith('decision')) staged++;
@@ -515,6 +518,12 @@ export async function sampleSeed({ seed, bot = 'balanced', weeks = 1040, every =
     botDecide(bot, S, { onEvents: route });
     if (S.gameOver) break;
     botTurn(bot, S, { onEvents: route });
+    // The renderer is given weeks between windows faster than it can play them, so their scenes pile up.
+    // Before the tick that opens a window it takes the office as a load would (another state object ends
+    // every scene and puts people in place), and the window shows what that week itself raises.
+    const next = structuredClone(S);
+    tick(next);
+    if (windowFor(next, w + 1)) { R.sync({ ...S, staff: [] }); R.sync(S); }
     H.tickN(1);
     // The week this tick starts runs its game seconds through the Yak pacer too, so posts from weeks between windows
     // are shown or expire in their own time, not at the next window.

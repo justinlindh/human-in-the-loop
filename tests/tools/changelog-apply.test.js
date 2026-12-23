@@ -37,11 +37,11 @@ describe('problems', () => {
 
 describe('mediaPlan', () => {
   it('downloads a feature-media still and a PR still into the day folder', () => {
-    expect(mediaPlan(`${FM}/office-box.webp?raw=true`)).toEqual({ download: 'https://raw.githubusercontent.com/justinlindh/human-in-the-loop/feature-media/office-box.webp', name: 'office-box.webp' });
+    expect(mediaPlan(`${FM}/office-box.webp?raw=true`)).toEqual({ download: 'https://raw.githubusercontent.com/justinlindh/human-in-the-loop-media/feature-media/office-box.webp', name: 'office-box.webp' });
     expect(mediaPlan(`${FM}/moment-box.mp4?raw=true`).drop).toMatch(/not a webp or png/);
     expect(mediaPlan('https://github.com/justinlindh/human-in-the-loop/blob/pr-media/pr-12/../../x.png?raw=true').drop).toMatch(/\.\./);
     expect(mediaPlan('media/../../etc/x.png', { exists: () => true }).drop).toMatch(/\.\./);
-    expect(mediaPlan('https://github.com/justinlindh/human-in-the-loop/blob/pr-media/pr-12/shot one.png?raw=true')).toEqual({ download: 'https://raw.githubusercontent.com/justinlindh/human-in-the-loop/pr-media/pr-12/shot one.png', name: 'shot-one.png' });
+    expect(mediaPlan('https://github.com/justinlindh/human-in-the-loop/blob/pr-media/pr-12/shot one.png?raw=true')).toEqual({ download: 'https://raw.githubusercontent.com/justinlindh/human-in-the-loop-media/pr-media/pr-12/shot one.png', name: 'shot-one.png' });
     expect(mediaPlan('https://github.com/justinlindh/human-in-the-loop/blob/pr-media/pr-12/clip.mp4?raw=true').drop).toMatch(/not a still/);
     expect(mediaPlan('https://example.com/a.png').drop).toMatch(/not a feature-media/);
     expect(mediaPlan('media/2026-10-01/old.webp', { exists: () => true })).toEqual({ src: 'media/2026-10-01/old.webp' });
@@ -103,7 +103,7 @@ describe('apply with items to keep', () => {
     expect(e.items.map((i) => [i.title, i.body])).toEqual([['New art', 'Stills.'], ['A button', 'It clicks.']]);
     // old.webp is the kept item's: linked, not fetched over.
     expect(e.items[1].media.map((m) => m.src)).toEqual([`media/${day}/old.webp`, `media/${day}/new.webp`]);
-    expect(fetched).toEqual(['https://raw.githubusercontent.com/justinlindh/human-in-the-loop/feature-media/new.webp']);
+    expect(fetched).toEqual(['https://raw.githubusercontent.com/justinlindh/human-in-the-loop-media/feature-media/new.webp']);
     expect(readFileSync(join(site, `changelog/media/${day}/old.webp`), 'utf8')).toBe('x');
     expect(readdirSync(join(site, `changelog/media/${day}`)).sort()).toEqual(['art.webp', 'new.webp', 'old.webp']);
     expect(r.notes).toEqual(['left out the drafted "New art": the entry keeps its own']);
@@ -159,7 +159,7 @@ describe('apply with media chosen by rule', () => {
       ['Bare', []], ['Hum', []],
     ]);
     // The kept item's old.webp is linked by the feature still of the same name, never fetched over.
-    expect(fetched).toEqual(['https://raw.githubusercontent.com/justinlindh/human-in-the-loop/pr-media/pr-5/after.png', 'https://raw.githubusercontent.com/justinlindh/human-in-the-loop/pr-media/pr-6/walk.mp4']);
+    expect(fetched).toEqual(['https://raw.githubusercontent.com/justinlindh/human-in-the-loop-media/pr-media/pr-5/after.png', 'https://raw.githubusercontent.com/justinlindh/human-in-the-loop-media/pr-media/pr-6/walk.mp4']);
     expect(readFileSync(join(site, `changelog/media/${day}/old.webp`), 'utf8')).toBe('x');
     expect(readFileSync(join(site, `changelog/media/${day}/5-after.webp`), 'utf8')).toBe('webp:png');
     expect(readdirSync(join(site, `changelog/media/${day}`)).sort()).toEqual(['5-after.webp', '6-walk-frame.webp', 'old.webp']);
