@@ -21,11 +21,11 @@ export const OFFICE_NODS = [
     text: '{name} ordered a banner for the break room. In 96-point type it asks: "Is This Good For The Company?" Nobody remembers approving it.',
     stage: { prop: 'banner_company', anchor: 'wall' },
     choices: [
-      { label: 'Hang it', hint: 'Output up a little for 26 weeks; meaning drains a little faster', effects: { modifier: [
+      { label: 'Hang it', hint: 'Output up a little for 26 weeks; people burn out a little faster for 26 weeks', effects: { modifier: [
         { key: 'output', value: N.bannerOutput, weeks: N.bannerWeeks, label: 'The banner' },
         { key: 'meaningDrain', value: N.bannerDrain, weeks: N.bannerWeeks, label: 'The banner, looming' }] },
       leaves: { prop: 'banner_company', until: { weeks: N.bannerStays } }, outcome: 'It goes up over the kitchen. People start asking it out loud before lunch orders.' },
-      { label: 'Hang it, ironically', hint: 'Team meaning up a little; a visitor might miss the joke', effects: { teamMeaning: 2, gamble: { p: N.bannerIronyMiss, effects: { brand: -1,
+      { label: 'Hang it, ironically', hint: 'The team likes it; a visitor might miss the joke', effects: { teamMeaning: 2, gamble: { p: N.bannerIronyMiss, effects: { brand: -1,
         chat: { from: '@officebot', channel: 'random', text: 'A visiting investor photographed the banner and posted it with no irony at all. It has 4,000 likes. Most of them sincere.' } } } },
       leaves: { prop: 'banner_company', until: { weeks: N.bannerStays } }, outcome: 'It goes up with one sarcastic sticky note on the corner. Morale, somehow, improves.' },
       { label: 'Send it back', hint: `$${N.bannerReturnFee} restocking fee`, effects: { cash: -N.bannerReturnFee }, outcome: 'The courier asks if you are sure. You have never been more sure.' },
@@ -44,7 +44,7 @@ export const OFFICE_NODS = [
           { inWeeks: 2, effects: { chat: { from: '@facilities', text: '{first}, friendly reminder: cover sheet. On the TPS report. I will send you another copy of that memo.' } } },
           { inWeeks: 3, effects: { chat: { from: '@facilities', text: 'Hey {first}. I went ahead and printed the memo and left it on your chair. Both of them.' } } },
         ] }, outcome: 'The cover sheet has a logo, a date field, and a field for when the date field was filled in.' },
-      { label: 'Quietly lose the memo', hint: 'Team meaning up a little', effects: { teamMeaning: 1 }, outcome: 'The memo goes in the recycling. Nobody files a report about it. Nobody could: no cover sheet.' },
+      { label: 'Quietly lose the memo', hint: 'The team likes it', effects: { teamMeaning: 1 }, outcome: 'The memo goes in the recycling. Nobody files a report about it. Nobody could: no cover sheet.' },
     ],
   },
   {
@@ -54,10 +54,10 @@ export const OFFICE_NODS = [
     text: '{name} has a red stapler. It is not the company stapler. Facilities would like to standardize the staplers.',
     stage: { prop: 'stapler', anchor: 'subjectDesk' },
     choices: [
-      { label: 'Standardize the staplers', hint: `{name}'s meaning drops hard, and some of it comes back later; saves $${N.staplerSaving}`, effects: { cash: N.staplerSaving, meaning: -N.staplerLoss, later: [
+      { label: 'Standardize the staplers', hint: `{name} hates it, and gets over some of it later; saves $${N.staplerSaving}`, effects: { cash: N.staplerSaving, meaning: -N.staplerLoss, later: [
         { inWeeks: N.staplerBackWeeks, effects: { meaning: N.staplerBack, chat: { from: '@officebot', channel: 'random', text: '{first} found their red stapler in the lost and found. They are keeping it. Case closed.' } } },
       ] }, outcome: '{name} hands it over without a word. Then says several words, quietly, to the stapler.' },
-      { label: 'Let them keep it', hint: "{name}'s meaning up a little", effects: { meaning: N.staplerKeep, ownerFlag: 'staplerOwner' },
+      { label: 'Let them keep it', hint: '{name} likes it', effects: { meaning: N.staplerKeep, ownerFlag: 'staplerOwner' },
         leaves: { prop: 'stapler', until: { flag: 'staplerOwnerGone' } }, outcome: 'The stapler stays. Everyone is a little afraid of it now.' },
     ],
   },
@@ -69,7 +69,7 @@ export const OFFICE_NODS = [
     text: 'Two efficiency consultants, both named Rob, will interview everyone this week. Their first question: "So what would you say you do here?"',
     stage: { prop: 'visitor_chair', anchor: 'door' },
     choices: [
-      { label: 'Let them work', hint: `${k(N.consultantFee)}; the two they rate lowest are let go; output up for 26 weeks; team meaning down`, effects: {
+      { label: 'Let them work', hint: `${k(N.consultantFee)}; the two they rate lowest are let go; output up for 26 weeks; the team hates it`, effects: {
         cash: -N.consultantFee, efficiencyCuts: N.consultantCuts, teamMeaning: N.consultantMeaning,
         modifier: { key: 'output', value: N.consultantOutput, weeks: N.consultantWeeks, label: 'Post-consultant hustle' } },
       outcome: 'The Robs recommend two departures and a new cover sheet. Everyone else walks a little faster past the meeting room.' },
@@ -86,7 +86,7 @@ export const OFFICE_NODS = [
     text: 'The printer has jammed for the ninth time this week. It says PC LOAD LETTER. It has letter. It has always had letter. {name} has been staring at it for a while.',
     stage: { prop: 'printer_jammed', anchor: 'kitchen' },
     choices: [
-      { label: 'Take it out back', hint: `Team meaning up; ${k(N.printerCost)} for a new printer`, effects: { teamMeaning: N.printerMeaning, cash: -N.printerCost },
+      { label: 'Take it out back', hint: `The team loves it; ${k(N.printerCost)} for a new printer`, effects: { teamMeaning: N.printerMeaning, cash: -N.printerCost },
         leaves: { prop: 'printer_wrecked', until: { weeks: N.printerWreckWeeks } }, outcome: 'Three people carry it out to the parking lot. What happens next stays between them and the printer. Everyone comes back smiling.' },
       { label: 'Call the repair line', hint: `$${N.printerRepair}`, effects: { cash: -N.printerRepair }, outcome: 'A technician shows up, says "huh", and leaves. It works now. Nobody knows why.' },
       { label: 'Print less', hint: 'Output down a little for 13 weeks', effects: { modifier: { key: 'output', value: N.printLessOutput, weeks: N.printLessWeeks, label: 'Paperless, grudgingly' },
@@ -100,10 +100,10 @@ export const OFFICE_NODS = [
     title: 'About Saturday',
     text: '{name} leans on your desk holding a coffee mug. "Yeahhh. So if you could go ahead and have everyone come in on Saturday, that would be great."',
     choices: [
-      { label: 'Saturday it is', hint: 'Output up for 2 weeks; everyone more strained; team meaning down', effects: {
+      { label: 'Saturday it is', hint: 'Output up for 2 weeks; everyone more strained; the team hates it', effects: {
         modifier: { key: 'output', value: N.saturdayOutput, weeks: N.saturdayWeeks, label: 'Saturdays' }, teamStrain: N.saturdayStrain, teamMeaning: N.saturdayMeaning },
       outcome: 'Saturday happens. Someone brings bagels. Nobody forgives anyone.' },
-      { label: 'No. Mmkay?', hint: '{name} is put out; team meaning up a little', effects: { teamMeaning: N.saturdayNoTeam, meaning: N.saturdayNoSubject },
+      { label: 'No. Mmkay?', hint: '{name} is put out; the team likes it', effects: { teamMeaning: N.saturdayNoTeam, meaning: N.saturdayNoSubject },
         outcome: '{name} says "Okay. Great." in a way that means neither.' },
     ],
   },
