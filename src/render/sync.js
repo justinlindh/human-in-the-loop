@@ -2359,7 +2359,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         if (tp.t <= 0 && tp.stepOut && (tp.waited ?? 0) < STEP_WAITS && stepOutTaken(r, tp.stepOut)) { tp.t = STEP_WAIT_S; tp.waited = (tp.waited ?? 0) + 1; }
         if (tp.t <= 0) {
           r.temp = null;
-          if (tp.back && r.goal) walkTo(r, r.goal);
+          const next = r.goal, go = () => { if (next && r.goal === next) walkTo(r, next); };
+          // A break that ends because a course or a conference starts: they still wave before they go.
+          if (next?.hidden && r.staff.training && r.staff.mood === 'away') training.leaving(r, undefined, go);
+          else if (tp.back) go();
           // From a use spot in front of an item, straight back out first, then onward: never along
           // the item's front past whoever stands at its other spot.
           if (tp.stepOut && tp.goal && Math.hypot(r.pos.x - tp.goal.x, r.pos.z - tp.goal.z) < 0.3 && r.path.length) {
