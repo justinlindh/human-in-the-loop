@@ -40,7 +40,7 @@
 </header>
 <main>
   <section><h2>Agents</h2><table id="agents"></table></section>
-  <section><h2>Local CI</h2><table id="jobs"></table><pre id="recent"></pre></section>
+  <section><h2>Auto CI</h2><pre id="recent"></pre></section>
   <section><h2>Open pull requests</h2><table id="prs"></table></section>
   <section><h2>Token use, last 5 hours</h2><table id="usage"></table><p id="wt" class="dim"></p></section>
 </main>
@@ -69,9 +69,9 @@ function td(children, cls) { const t = el('td', null, cls); for (const c of [].c
 function render(s) {
   if (s.loading) { $('age').textContent = 'collecting…'; return; }
   const m = s.main;
-  $('main').replaceChildren(el('span', '', `dot ${tone(m?.guard?.state)}`), `main ${m?.sha ?? '?'}: ${m?.guard?.description ?? m?.state ?? 'unknown'}`);
+  $('main').replaceChildren(el('span', '', `dot ${tone(m?.state)}`), `main ${m?.sha ?? '?'}: ${m?.state ?? 'unknown'}`);
   const c = s.ci;
-  $('ci').textContent = `CI slots ${c.slots}/${c.slotMax} · load ${c.load1} on ${c.cores} cores · guard ${c.guard.active}${c.quiet ? ' · quiet window held' : ''}${c.renderHold ? ` · render PRs held (main red on ${c.renderHold})` : ''}`;
+  $('ci').textContent = `CI slots ${c.slots}/${c.slotMax} · load ${c.load1} on ${c.cores} cores${c.quiet ? ' · quiet window held' : ''}`;
   $('age').textContent = `updated ${ago(s.at)} ago`;
   const agents = $('agents'); agents.replaceChildren();
   for (const a of s.agents) {
@@ -79,14 +79,6 @@ function render(s) {
     const tr = el('tr');
     tr.append(td([el('span', '', `dot ${fresh ? 'run' : ''}`), a.who, el('div', a.model || '', 'dim')]), td(ago(a.at), 'n dim'), td(a.tool, 'n'), td(a.what, 'what'));
     agents.append(tr);
-  }
-  const jobs = $('jobs'); jobs.replaceChildren();
-  if (!c.jobs.length) { const tr = el('tr'); tr.append(td('no auto-CI runs going', 'dim')); jobs.append(tr); }
-  for (const j of c.jobs) {
-    const tr = el('tr');
-    const a = el('a', `#${j.pr}`); a.href = `https://github.com/justinlindh/human-in-the-loop/pull/${j.pr}`;
-    tr.append(td([el('span', '', 'dot run'), a]), td(j.head, 'n dim'), td(ago(j.since), 'n'), td(j.lastStep ? `after ${j.lastStep.step}${j.lastStep.exit ? ' (failed)' : ''}` : 'starting', 'what'));
-    jobs.append(tr);
   }
   $('recent').textContent = c.recent.join('\n');
   const prs = $('prs'); prs.replaceChildren();

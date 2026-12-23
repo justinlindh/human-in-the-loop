@@ -1,6 +1,6 @@
 // What the owner dashboard shows, gathered from this machine and GitHub without calling any model:
-// open PRs and their checks (one gh call), local CI (auto-CI's job records, the run slots, load, the
-// quiet window, the main guard), each agent's latest tool call (session log tails), token use per
+// open PRs and their checks (one gh call), local CI (the run slots, load, the quiet window), auto
+// CI's log tail, each agent's latest tool call (session log tails), token use per
 // teammate (scripts/usage-lib.mjs) and the worktrees. collect({ slow }) returns one plain object;
 // the slow parts (usage, dirty worktrees) are reused from the last slow pass when `slow` is false.
 import { execFileSync } from 'node:child_process';
@@ -40,30 +40,16 @@ function prs() {
 }
 
 function mainStatus() {
-  const out = run('gh', ['api', 'repos/{owner}/{repo}/commits/main/status', '--jq', '{sha: .sha[0:7], state, guard: ([.statuses[] | select(.context == "main-guard")][0] | {state, description})}']);
+  const out = run('gh', ['api', 'repos/{owner}/{repo}/commits/main/status', '--jq', '{sha: .sha[0:7], state}']);
   try { return JSON.parse(out); } catch { return null; }
 }
 
 function localCi() {
-  const jobsDir = join(CI, 'auto/jobs');
-  const jobs = existsSync(jobsDir) ? readdirSync(jobsDir).map((pr) => {
-    const [pgid, head] = read(join(jobsDir, pr)).split(/\s+/);
-    return { pr: Number(pr), head: head?.slice(0, 7), since: statSync(join(jobsDir, pr)).mtimeMs, running: alive(-Number(pgid)) };
-  }).filter((j) => j.running) : [];
-  // The last finished step of each running PR, from the timing log's tail.
-  const steps = new Map();
-  for (const l of read(join(CI, 'timings.jsonl')).split('\n').slice(-600)) {
-    try { const r = JSON.parse(l); if (r.kind === 'step' && r.pr) steps.set(r.pr, { step: r.step, exit: r.exit }); } catch { /* skip */ }
-  }
-  for (const j of jobs) j.lastStep = steps.get(j.pr) ?? null;
   const slots = Number(run('bash', ['-c', 'source scripts/lib/ci-capacity.sh && ci_runs_going']).trim() || 0);
   const quietPid = Number(read(join(CI, 'quiet.request')).split(/\s+/)[0]);
-  const red = read(join(CI, 'main-guard/red'));
   return {
-    jobs, slots, slotMax: Number(process.env.HITL_CI_SLOTS ?? 3), load1: Number(loadavg()[0].toFixed(1)), cores: cpus().length,
+    slots, slotMax: Number(process.env.HITL_CI_SLOTS ?? 3), load1: Number(loadavg()[0].toFixed(1)), cores: cpus().length,
     quiet: quietPid && alive(quietPid) ? { pid: quietPid } : null,
-    renderHold: red ? red.split(' ').slice(1).join(' ') : null,
-    guard: { active: run('systemctl', ['--user', 'is-active', 'hitl-main-guard.service']).trim(), last: read(join(CI, 'main-guard/last')).slice(0, 7) },
     recent: read(join(CI, 'auto/log')).split('\n').slice(-8),
   };
 }

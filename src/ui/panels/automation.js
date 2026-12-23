@@ -33,12 +33,11 @@ export function fnOversight(s, fn) {
 
 // Oversight totals come from the sim when it exports them, so the UI and the sim agree.
 export function oversightNeeded(s) {
-  if (typeof SIM.oversightRequired === 'function') return SIM.oversightRequired(s.items ? s : { ...s, items: [] });
+  if (typeof SIM.oversightRequired === 'function') return SIM.oversightRequired(s);
   return FUNCTIONS.reduce((a, f) => a + fnOversight(s, f), 0);
 }
 export function oversightHave(s) {
-  // A placement-era state has no items list; older sim helpers still iterate it.
-  if (typeof SIM.oversightProvided === 'function') return SIM.oversightProvided(s.items ? s : { ...s, items: [] });
+  if (typeof SIM.oversightProvided === 'function') return SIM.oversightProvided(s);
   return s.ops?.oversightProvided ?? 0;
 }
 

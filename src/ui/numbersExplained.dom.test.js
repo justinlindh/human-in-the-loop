@@ -5,7 +5,6 @@ import { staffPanel } from './panels/staff.js';
 import { createGameOver } from './gameover.js';
 import { cashBreakdown } from './cashBreakdown.js';
 
-vi.mock('./eraPreview.js', () => ({ erasPreview: true }));
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
 afterEach(() => { document.body.replaceChildren(); vi.clearAllTimers(); vi.useRealTimers(); });
