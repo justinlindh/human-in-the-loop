@@ -18,7 +18,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING, OFFICE_LANDING_MAX_S } from './manifest.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -317,6 +317,8 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
         const rule = ON_EVENT[e.type];
         const id = typeof rule === 'function' ? rule(e, state) : rule;
         if (id && !seen.has(id)) { seen.add(id); if (AFTER_STINGERS.has(id)) after.push(id); else out.push(...playCue(id, t, { speed })); }
+        // The office stinger is still to come (officeLanded): a cue waiting on stingers waits for it too.
+        if (e.type === 'officeUpgrade') stingerEnd = Math.max(stingerEnd, t + OFFICE_LANDING_MAX_S + (entryFor(CUES['stinger.office'].files[0])?.duration ?? 0));
         const extra = ERA_EXTRAS[e.type]?.(e, state);
         if (extra && !seen.has(extra.cue)) { seen.add(extra.cue); out.push(...playCue(extra.cue, t + extra.delay, { speed })); }
         // A door under arrivals and departures.
@@ -524,6 +526,9 @@ export function createDirector({ seed = 1, quality = 'high', beds: bedOverride =
       if (detail.phase === 'end') return [{ op: 'momentStop', id: detail.id }];
       return [];
     },
+
+    // hitl:officeLanded from the renderer: the new office has just touched down.
+    officeLanded(t) { return playCue('stinger.office', t); },
 
     // hitl:dealBell from the renderer: the seller's deal beat is playing on screen. A boxed sale has its
     // own sound; otherwise the era's bell, or the handbell for an era without one.
