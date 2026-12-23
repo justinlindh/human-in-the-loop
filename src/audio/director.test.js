@@ -297,7 +297,9 @@ describe('audio director', () => {
       expect(sting?.duck, e.type).toBe('stinger');
       expect(cmds.some((c) => c.op === 'duck' && c.key === 'stinger'), e.type).toBe(false);
     }
-    const over = d.events([{ type: 'gameOver' }], { ...s, gameOver: { won: true } }, 200).find((c) => c.cue === 'stinger.win');
+    // The sim's gameOver is silent: the score screen asks for the stinger as it opens.
+    expect(d.events([{ type: 'gameOver' }], { ...s, gameOver: { won: true } }, 200).filter((c) => c.cue?.startsWith('stinger.'))).toEqual([]);
+    const over = d.cue('fanfare', 200).find((c) => c.cue === 'stinger.win');
     expect(over.duck).toBe('stinger');
     expect(DUCK.stinger.music).toBeCloseTo(0.25);
     expect(DUCK.stinger.attack).toBeCloseTo(0.3);

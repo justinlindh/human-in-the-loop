@@ -5,8 +5,10 @@ import { toggleClass } from './dom.js';
 // A swoop whose end never arrives still gives the interface back.
 const MAX_MS = 12000;
 
-export function createSwoopFade(layer, cardUp = () => false) {
-  let timer = 0, back = 0;
+// `held` is true while a card waits for the shot: the interface then stays away, past the swoop's own
+// end, until that card is up to cover it.
+export function createSwoopFade(layer, cardUp = () => false, held = () => false) {
+  let timer = 0, back = 0, over = false;
   const end = (fade) => {
     clearTimeout(timer);
     if (!layer.classList.contains('swooping')) return;
@@ -17,19 +19,20 @@ export function createSwoopFade(layer, cardUp = () => false) {
     if (fade) back = setTimeout(() => layer.classList.remove('swoop-back'), 350);
   };
   const hide = () => {
+    over = false;
     layer.classList.remove('swoop-back');
     layer.classList.add('swooping');
     clearTimeout(timer);
     timer = setTimeout(() => end(true), MAX_MS);
   };
   addEventListener('hitl:swoop', (e) => {
-    if (!e.detail?.active) end(!cardUp());
+    if (!e.detail?.active) { if (held()) over = true; else end(!cardUp()); }
     else if (!cardUp()) hide();
   });
   return {
     // For a shot that announces itself after its swoop began.
     hide,
-    update: () => { if (layer.classList.contains('swooping') && cardUp()) end(false); },
+    update: () => { if (layer.classList.contains('swooping') && (cardUp() || (over && !held()))) end(false); },
     // True while the interface is out of sight: notices wait rather than run out unread.
     get hiding() { return layer.classList.contains('swooping'); },
   };
