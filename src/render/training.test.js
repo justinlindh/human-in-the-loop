@@ -31,7 +31,7 @@ function play() {
   let hiddenAt = null;
   // How far the bag moves in a frame, in the office or against the body carrying it, whichever is less:
   // on the floor it stands still, and in the hand it turns and walks with them.
-  out.bag = { step: 0, missing: 0, floor: 0 };
+  out.bag = { step: 0, missing: 0, floor: 0, low: 9 };
   let bagWas = null;
   const bagStep = (r) => {
     const bag = R.training.bagOf(r.id);
@@ -41,6 +41,9 @@ function play() {
     const p = bag.getWorldPosition(r.pos.clone()), here = [p.clone(), r.char.root.worldToLocal(p.clone())];
     if (bagWas) out.bag.step = Math.max(out.bag.step, Math.min(...here.map((q, k) => q.distanceTo(bagWas[k]))));
     if (R.training.bagDown(r.id)) out.bag.floor++;
+    const v = p.clone();
+    bag.updateMatrixWorld(true);
+    bag.traverse((o) => { const at = o.geometry?.attributes.position; for (let k = 0; k < (at?.count ?? 0); k++) out.bag.low = Math.min(out.bag.low, v.fromBufferAttribute(at, k).applyMatrix4(o.matrixWorld).y); });
     bagWas = here;
   };
   // Two people about to walk past the one waving, seen from the first view: one a metre in front, one behind.
@@ -269,7 +272,8 @@ describe('someone sent on a course', () => {
     expect(out.slow.gone).toBe(true);
   });
 
-  it('bends to set the bag down and to lift it, and it never jumps', () => {
+  it('bends to set the bag down and to lift it, and it never jumps or sinks into the floor', () => {
+    expect(out.bag.low).toBeGreaterThan(0.01);
     expect(out.anims.filter((a) => a === 'reachbag' || a === 'wave')).toEqual(['reachbag', 'wave', 'reachbag']);
     expect(out.bag.missing).toBe(0);
     expect(out.bag.floor).toBeGreaterThan(30);

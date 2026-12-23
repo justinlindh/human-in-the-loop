@@ -41,6 +41,9 @@ const WAVE_S = 1.4;                         // the goodbye itself, between setti
 const REACH_S = 0.28, SLIDE_S = 0.2;        // bending down to the bag, and from there to its place or their hand
 const RISE_S = 0.2;                         // upright again with it before they go
 const BAG_AT = { across: 0.33, ahead: 0.06, up: 0.3 };   // where it stands beside them
+const BAG = { w: 0.17, h: 0.302, l: 0.34 }; // its size, hanging by the strap (training-props.js)
+const FLOOR_Y = 0.016;                      // where it stands: on top of a desk's mat, if there is one
+const lifted = new Vector3();
 const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
 const ASIDE = 0.54;                         // they stand this far left of the middle; the card has the right
 const LENS = 38;
@@ -106,8 +109,21 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     s.t += dt;
     const k = Math.min(1, s.t / SLIDE_S), e = k * k * (3 - 2 * k);
     p.bag.position.lerpVectors(s.from, s.to, e);
+    p.at = p.bag.position.clone();
     p.bag.quaternion.slerpQuaternions(s.turned, s.turn, e);
     if (k === 1) p.slide = null;
+  }
+  // A hand that bends lower than the bag is tall doesn't push it into the floor: it stands there, and
+  // hangs from the hand again once that is high enough.
+  function keepAboveFloor({ bag, at }) {
+    if (!bag.parent) return;
+    if (at) bag.position.copy(at);
+    bag.updateWorldMatrix(true, false);
+    const m = bag.matrixWorld.elements;
+    const lift = FLOOR_Y - (m[13] - m[5] * BAG.h - Math.abs(m[1]) * BAG.w / 2 - Math.abs(m[9]) * BAG.l / 2);
+    if (lift <= 0) return;
+    lifted.setFromMatrixPosition(bag.matrixWorld).y += lift;
+    bag.position.copy(bag.parent.worldToLocal(lifted));
   }
   function placeBag(p, spot, yaw) {
     const d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)], { across, ahead, up } = BAG_AT;
@@ -555,6 +571,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   return {
     leaving, turnBack, enters, keepsOut, hushes, land, covers, atDesk, keeps, filmed, update, reset,
     setSpeed(k) { speed = k; },
+    // Once everyone is in this frame's pose.
+    posed() { for (const p of props.values()) keepAboveFloor(p); },
     // Checks: what is playing, at what size and how far in.
     get debug() { return run ? { id: run.r.id, size: run.size, phase: run.phase, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates].map((m) => m.id) } : null; },
     // Checks: someone's bag while it stands on the floor beside them, or null.
