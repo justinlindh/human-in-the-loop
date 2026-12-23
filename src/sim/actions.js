@@ -2,6 +2,7 @@ import { getAction, makeCtx } from './registry.js';
 import './systems.js';
 import { checkUnlocks } from './unlocks.js';
 import { checkGoals } from './goals.js';
+import { checkHold } from './clock.js';
 
 // Handlers validate first and return { ok: false, reason } before mutating anything.
 export function dispatch(state, action) {
@@ -18,5 +19,6 @@ export function dispatch(state, action) {
     checkUnlocks(ctx);
     checkGoals(ctx);
   }
+  checkHold(state);
   return { ...extra, ok: true, events: ctx.events };
 }

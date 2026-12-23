@@ -17,6 +17,7 @@ import { startEraId } from '../data/era-modes.js';
 import { buildTakeover } from './takeover.js';
 import { takeFunding } from './funding.js';
 import { tasteFor } from './radio.js';
+import { holdClock } from './clock.js';
 import { foundingPacks } from '../data/packs.js';
 
 export const FUNCTIONS = ['engineering', 'support', 'sales', 'marketing', 'qa', 'ops'];
@@ -34,12 +35,14 @@ function founderPair(founders) {
   return ok ? [...founders] : [...DEFAULT_FOUNDERS];
 }
 
-export function createGame({ seed = 1, companyName = 'Loopworks', logoColor = '#ffb020', tagline = '', founders, funding = 'bootstrapped', startEra = 'classic', startMode = 'garage', packs } = {}) {
+export function createGame({ seed = 1, companyName = 'Loopworks', logoColor = '#ffb020', tagline = '', founders, funding = 'bootstrapped', startEra = 'classic', startMode = 'garage', packs, clock = null } = {}) {
   const opts = { seed, companyName, logoColor, tagline, founders, funding, startEra, packs };
   // A company taken over was funded long ago, so it never asks.
   const state = startMode === 'takeover' ? buildTakeover({ ...opts, funding: funding === 'ask' ? 'bootstrapped' : funding }) : buildGarage(opts);
   // Tastes are set here rather than on the first tick, so a week-0 save reloads equal to the game it saved.
   if (B.boombox.enabled) for (const p of state.staff) p.taste ??= tasteFor(state, p.id);
+  // A company taken over has been running for years, so its clock never waits.
+  if (clock === 'firstProduct' && startMode !== 'takeover') holdClock(state);
   return state;
 }
 
