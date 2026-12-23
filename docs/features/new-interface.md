@@ -34,7 +34,7 @@
 
 ## Small questions
 
-- A small question (a chat prompt of size small, which the game only raises with `B.pacing.smallDecisions` on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on.
+- A small question (a chat prompt of size small, which the game only raises with `B.pacing.smallDecisions` on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
 
 ## People
 

@@ -935,6 +935,50 @@ const CHECKS = {
     });
     if (!at.hidden) fails.push('the scene caption lies over a question');
     if (at.top < 0) fails.push('Skip is off the screen after a question');
+    // A small question in the chat, with a scene playing and a product down: its replies and what happens
+    // unanswered can be seen, the caption lies over none of it, and the red warning stays in sight.
+    const asks = touchy ? [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 667, height: 375 }, { width: 768, height: 1024 }]
+      : [{ width: 1920, height: 1080 }, { width: 1024, height: 640 }];
+    await page.evaluate(async () => {
+      document.querySelector('.panel-wrap .panel-head button')?.click();
+      const { EVENTS } = await import('/src/data/events.js');
+      // As long as a real one gets: three replies and the longest words that come with them.
+      const ev = Object.values(EVENTS).filter((e) => e.choices?.length === 3).sort((a, b) => b.text.length - a.text.length)[0];
+      const H = window.__HITL;
+      (H.state.chatLog ??= []).push({ id: 'msg-check', channel: 'general', from: '@officebot', text: `${ev.title}: ${ev.text}`, week: H.state.week });
+      H.state.chatPrompts = [{ id: 'cp-check', chatId: 'msg-check', kind: ev.id, size: 'small', channel: 'general',week: H.state.week, expiresWeek: H.state.week + 4, shownWeek: null, resolved: null,
+        subjectId: H.state.staff[0].id, options: ev.choices.map((c) => ({ label: c.label, hint: c.hint, available: true, reason: null })) }];
+    });
+    for (const size of asks) {
+      await page.setViewportSize(size);
+      await wait(page, 900);
+      const bad = await page.evaluate(() => {
+        const out = [];
+        const on = (el) => {
+          const r = el?.getBoundingClientRect();
+          if (!r?.width || r.top < 0 || r.bottom > innerHeight) return false;
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !!hit && el.contains(hit);
+        };
+        const box = document.querySelector('.nx-small:not([hidden])');
+        if (!box) return ['no small question'];
+        for (const b of box.querySelectorAll('.nx-reply .nx-btn')) if (!on(b)) out.push(`reply "${b.textContent}" cannot be seen`);
+        if (!on(box.querySelector('.nx-if'))) out.push('the line saying what happens unanswered cannot be seen');
+        // The red line takes no taps, so it is given them while it is looked for.
+        const line = document.querySelector('.nx-redline');
+        if (line) line.style.pointerEvents = 'auto';
+        if (![...document.querySelectorAll('.nx-redline, .nx-needs > :first-child')].some(on)) out.push('the red warning is hidden');
+        if (line) line.style.pointerEvents = '';
+        const cap = document.querySelector('.moment-cap.show');
+        if (cap && getComputedStyle(cap).visibility !== 'hidden') {
+          const a = cap.getBoundingClientRect(), q = box.getBoundingClientRect();
+          if (a.left < q.right && a.right > q.left && a.top < q.bottom && a.bottom > q.top) out.push('the scene caption lies over the question');
+        }
+        return out;
+      });
+      if (bad.length) fails.push(`${size.width}x${size.height} small question: ${bad.join(', ')}`);
+      await shot(`nextskip-ask-${size.width}`);
+    }
     await page.setViewportSize(vp);
     return { fails };
   },
