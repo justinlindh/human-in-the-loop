@@ -24,6 +24,15 @@ it('a presented prompt reveals it in Yak', () => {
   expect(a.openMail).not.toHaveBeenCalled();
 });
 
+it('on a phone a small question stays shut, and a bigger one still opens', () => {
+  const a = { ...act(), phone: true };
+  const state = { chatPrompts: [{ id: 'p1', size: 'small' }, { id: 'p2' }] };
+  expect(bringAsk({ type: 'askPresented', kind: 'prompt', promptId: 'p1' }, state, a)).toBe(true);
+  expect(a.revealPrompt).not.toHaveBeenCalled();
+  bringAsk({ type: 'askPresented', kind: 'prompt', promptId: 'p2' }, state, a);
+  expect(a.revealPrompt).toHaveBeenCalledWith('p2');
+});
+
 it('a decision, or the switch off, does nothing', () => {
   const a = act();
   expect(bringAsk({ type: 'askPresented', kind: 'decision' }, {}, a)).toBe(false);

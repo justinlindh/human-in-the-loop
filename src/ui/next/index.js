@@ -21,6 +21,7 @@ import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
 import { createSmallQuestion } from './smallQuestion.js';
 import { openSmall } from '../smallPrompt.js';
+import { createSmallPreview } from '../smallPreview.js';
 import { createChatChrome } from './chatChrome.js';
 import { createNewsLines } from './newsLines.js';
 import { chatApp } from '../../data/early-eras.js';
@@ -122,14 +123,24 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const unreadKey = h('span.nx-badge', { hidden: true });
   const unreadBox = h('span.nx-badge.nx-yakunread', { hidden: true });
   const yakPic = h('span.nx-yakpic');
-  const yakKey = h('button.nx-btn.nx-yakkey', { type: 'button', hidden: true, 'data-occludes': '', onclick: () => showChat() }, yakPic, unreadKey);
+  // A phone shows a small question as one line; it or the key opens Yak at the question.
+  const smallLine = createSmallPreview({
+    onOpen: (id) => showPrompt(id),
+    onShown: (id) => ui.promptShown(id),
+    secondsLeft: (id) => controls.openLeft?.('prompt', id) ?? null,
+  });
+  const openChat = () => {
+    const small = root.dataset.size === 'phone' ? openSmall(getState())[0] : null;
+    if (small) showPrompt(small.id); else showChat();
+  };
+  const yakKey = h('button.nx-btn.nx-yakkey', { type: 'button', hidden: true, 'data-occludes': '', onclick: openChat }, yakPic, unreadKey);
   const chrome = createChatChrome({ yak, key: yakKey, keyPic: yakPic, mascot: (size) => img('yak', size, 'nx-mascot'), onReply: () => showChat() });
   const smallAsk = createSmallQuestion({
     answer: (id, i) => ui.answerPrompt(id, i),
     shown: (id) => ui.promptShown(id),
     secondsLeft: (id) => controls.openLeft?.('prompt', id) ?? null,
   });
-  yak.append(chrome.head, smallAsk.el, chatList, unreadBox);
+  yak.append(chrome.head, smallLine.el, smallAsk.el, chatList, unreadBox);
 
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.nx-redline', { hidden: true });
@@ -290,7 +301,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // A hidden menu has no place to measure from.
       if (menu.offsetHeight && up > 0 && up !== menuUp) { menuUp = up; layer.style.setProperty('--nx-menu-up', `${up}px`); }
       // On a phone the news line stands over the menu, so the caption goes above that too.
-      const cap = size === 'phone' && chatList.offsetHeight ? Math.round(layer.clientHeight - yak.offsetTop) : up;
+      const cap = size === 'phone' && (chatList.offsetHeight || smallLine.el.offsetHeight) ? Math.round(layer.clientHeight - yak.offsetTop) : up;
       if (menu.offsetHeight && cap > 0 && cap !== capUp) { capUp = cap; layer.style.setProperty('--nx-cap-up', `${cap}px`); }
       // A phone's sheet starts under the speed keys.
       const keys = Math.round(time.offsetTop + time.offsetHeight);
@@ -315,7 +326,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setHidden(mail, !mailOn(s));
     if (!mail.hidden) { const unread = unreadCount(s); setHidden(mailCount, !unread); setText(mailCount, unread); }
     question.update(s, s.pendingDecision ?? null);
-    smallAsk.update(s);
+    smallAsk.update(size === 'phone' ? null : s);
+    toggleClass(yak, 'nx-previewing', smallLine.update(size === 'phone' ? s : null));
     toggleClass(yak, 'nx-small-open', !smallAsk.el.hidden);
     toggleClass(layer, 'nx-asking', question.open);
     toggleClass(layer, 'nx-banded', question.big);

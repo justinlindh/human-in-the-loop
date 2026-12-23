@@ -422,10 +422,12 @@
 .hitl .nx[data-size="phone"] .nx-have { padding-block: var(--space-1); }
 .hitl .nx[data-size="phone"] .nx-choice { padding-block: var(--space-1); min-height: 52px; }
 .hitl.nx-asking .nx[data-size="phone"] .nx-time { left: auto; justify-content: flex-end; }
-.hitl .nx .nx-yak.nx-quiet .nx-lines, .hitl .nx[data-size="phone"] .nx-yak.nx-quiet { display: none; }
+.hitl .nx .nx-yak.nx-quiet .nx-lines, .hitl .nx[data-size="phone"] .nx-yak.nx-quiet:not(.nx-previewing) { display: none; }
+/* A waiting small question takes the news line's place. */
+.hitl .nx[data-size="phone"] .nx-yak.nx-previewing .nx-lines { display: none; }
 .hitl .nx .nx-yakhead { gap: var(--space-3); }
 /* Ahead of its time: the chat waits for something to say. */
-.hitl .nx .nx-yak.nx-notyet, .hitl .nx[data-size="phone"] .nx-yak.nx-notyet, .hitl .nx[data-size="small"] .nx-yak.nx-notyet { display: none; }
+.hitl .nx .nx-yak.nx-notyet, .hitl .nx[data-size="phone"] .nx-yak.nx-notyet:not(.nx-previewing), .hitl .nx[data-size="small"] .nx-yak.nx-notyet { display: none; }
 /* A card with more below the edge says so, until it is scrolled to the end. */
 .hitl .nx .nx-below { position: sticky; bottom: calc(-1 * var(--space-3)); align-self: stretch; text-align: center; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); font-weight: 700; font-size: var(--text-note); pointer-events: none; }
 .hitl .nx .nx-below[hidden] { display: none; }

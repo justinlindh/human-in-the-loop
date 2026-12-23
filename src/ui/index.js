@@ -1,5 +1,5 @@
 import { pTick, pnow } from './pclock.js';
-import { phoneMedia } from './media.js';
+import { phoneLayout, phoneMedia } from './media.js';
 import { trendSummary } from './content.js';
 import { availableItems } from './panels/office.js';
 // Stylesheets load in file-name order, which is their cascade order.
@@ -677,7 +677,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'chat': chat.add(e, e.week ?? state.week); break;
         case 'askPresented': {
-          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.presented(); chat.revealPrompt(id); } });
+          bringAsk(e, state, { openMail: ({ mailId }) => popups.openLetter(state, mailId), revealPrompt: (id) => { next?.presented(); chat.revealPrompt(id); }, phone: phoneLayout() });
           break;
         }
         case 'say': callGrid.say(e, state); break;
