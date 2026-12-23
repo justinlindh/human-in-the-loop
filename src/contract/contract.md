@@ -999,10 +999,11 @@ Part = {
 - `whoIds` holds the people the choice would touch if it were taken now: the whole team, a project's crew or one person. UI shows the amount over each of them while a choice is previewed.
 - Amounts are what this company would pay or earn now (a ransom, a merger price), not a range from the data.
 - A meter shows only the change it has room for: brand at 98 with +5 gives +2. At 100 the part has `amount` 0, `direction` says which way it would have gone and `good` is null, so UI can write "already full" or "already empty".
+- A product's health is never shown as a number. Its part has `amount` and `unit` null, `vague` false, and a label that says it all: 'Breaks less often', 'Breaks more often' or 'Already never breaks'.
 - A choice can have several parts with the same `key`: a team effect has one part per different amount, because each person has different room left, and a loan is cash now and cash later. UI adds up only the parts that land in the same week and last as long (`inWeeks` and `weeks` equal) and have an amount; the rest stay separate, each with its own week. Company parts (`whoIds` empty) simply add. For people, multiply each amount by the people in its `whoIds`, and divide by the size of the team for the average. UI never reads only the first part.
 - A choice that gives away equity shows one `score` part: label 'Final score', unit 'pct' (selling a fifth of the company is -20).
 - A gamble shows, in this order: its certain parts with numbers; one part with `direction: 'down'` and `vague` true for each of cash, people, a product, customers and the final score it can cost, whatever its hint says; and one `surprise` part with `vague` true for the rest. Each has `inWeeks` when it lands later. The odds are never shown.
-- A delayed effect may be shown before the choice is taken. Cash, output and repairs show their number and week. Meaning, team meaning, brand, hype and customers show their direction and week, with `amount` null and `vague` true. A delayed effect that is only a chat line isn't shown. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
+- A delayed effect may be shown before the choice is taken. Cash and output show their number and week. Repairs show their week and a label without a number. Meaning, team meaning, brand, hype and customers show their direction and week, with `amount` null and `vague` true. A delayed effect that is only a chat line isn't shown. After the choice is taken, `scheduled` stays hidden as before, and `needsSignals.committed` is still its only view.
 - A follow-up question is one `followUp` part with its week, without saying what it will ask. A follow-up that the hint only says may happen is marked in data and shows no part.
 - Conditions the player can see are worked out for the company as it is now, so the parts show what would really happen. Anything that depends on a fact the game hasn't shown the player (whether a candidate is an AI, for example) is treated as a gamble, and never gives the fact away.
 - The read answers for the moment it is called. A decision stops the clock, so once per card is enough; prompts and letters stay open for weeks, so UI reads again while one is open. It isn't cheap enough for every frame.
@@ -1026,11 +1027,24 @@ chatPrompts[i].size                // 'small' for a small decision that opened a
 - The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those, and today's popup asks only on them.
 - Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
 
+### How often a product is broken
+
+```js
+brokenTime(state, product, health = product.health) -> { days, amount, often, words }   // pure export from src/sim/index.js
+// days: whole days a week, 0 under one day
+// amount: '3 days' | '8 hours' | 'now and then' | 'never'
+// often: '3 days a week' | '8 hours a week' | 'now and then' | 'never'
+// words: 'broken 3 days a week' | 'broken 8 hours a week' | 'never broken'; boxed: 'crashes 3 days a week' | 'crashes now and then' | 'never crashes'
+```
+
+- Players read this instead of `health` or `uptime`: no screen or text shows either as a number or by name.
+- It leaves outages out, so UI checks for one first. Pass `health` to ask about another one: `brokenTime(state, p, p.baseHealth)` is how often it would crash after a patch.
+
 ### Why a product is failing
 
 ```js
 productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
-// detail: numbers the game already shows ("Uptime 62%", "Freshness 1.9 of 10, was 5.3 at release", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
+// detail: facts the game already shows ("Broken 3 days a week", "Freshness 1.9 of 10, was 5.3 at release", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
 // fix: 'staff' | 'update' | 'migrate' | 'order' | 'patch' | 'consultants' | null
 //   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
