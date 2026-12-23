@@ -39,5 +39,18 @@ run >/dev/null
 [ -d "$disk/newrun" ] && [ -e "$disk/newfile" ] || fail "recent entries in the disk temp directory stay"
 [ ! -e "$disk/clean" ] || fail "an old clean checkout with everything on a remote goes"
 for c in loose stashed branch nested broken; do [ -e "$disk/$c" ] || fail "an old checkout that holds work stays: $c"; done
+# Another project's fixtures: a read-only folder keeps the whole entry, the writable parts too.
+mkdir -p "$disk/theirs/open" "$disk/theirs/locked"; echo x >"$disk/theirs/open/f"; echo x >"$disk/theirs/locked/f"
+find "$disk/theirs" -exec touch -d "$old" {} +; chmod 500 "$disk/theirs/locked"
+out="$(run)"
+[ -e "$disk/theirs/open/f" ] && [ -e "$disk/theirs/locked/f" ] && [ "$(stat -c %a "$disk/theirs/locked")" = 500 ] \
+  || fail "an entry holding a read-only folder is left whole: $out"
+grep -q "kept $disk/theirs: not from this repo" <<<"$out" && ! grep -q "removed $disk/theirs" <<<"$out" || fail "and reported as kept: $out"
+chmod 700 "$disk/theirs/locked"
+# A folder that will not go is not counted as removed (the /tmp loops have no such rule).
+mkdir -p "$t/tmp.CCC/locked"; echo x >"$t/tmp.CCC/locked/f"; find "$t/tmp.CCC" -exec touch -d "$old" {} +; chmod 500 "$t/tmp.CCC/locked"
+out="$(run)"
+grep -q "could not remove $t/tmp.CCC" <<<"$out" && ! grep -q "removed $t/tmp.CCC" <<<"$out" || fail "a failed rm is not reported as removed: $out"
+chmod 700 "$t/tmp.CCC/locked"
 [ $fails -eq 0 ] && echo "tmp-clean: all cases pass" || echo "tmp-clean: $fails failing"
 [ $fails -eq 0 ]
