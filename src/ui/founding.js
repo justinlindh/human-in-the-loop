@@ -4,6 +4,7 @@
 // played.
 import { h, setText, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
+import { switchEl } from './switch.js';
 import { canTakeOver } from '../sim/takeover.js';
 import { START_YEARS, yearCard, yearStrip, centerPicked } from './yearTimeline.js';
 import { portrait } from './widgets.js';
@@ -145,10 +146,10 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
       h('div.fc-note', { text: 'Looks and words only; a pack never changes how strong the company is.' }),
       ...choices.map(({ pack, locked: shut, hint }) => {
         const isOn = !shut && draft.packs.includes(pack.id);
-        const sw = h(`button.switch${isOn ? '.on' : ''}`, {
-          type: 'button', disabled: shut, 'aria-pressed': String(isOn), 'aria-label': pack.name,
+        const sw = switchEl({
+          label: pack.name, on: isOn, disabled: shut,
           onclick: () => { draft.packs = isOn ? draft.packs.filter((id) => id !== pack.id) : [...draft.packs, pack.id]; sfx('click'); update(); },
-        }, h('span.knob'));
+        });
         return h(`div.packrow${shut ? '.locked' : ''}`, { dataset: { pack: pack.id } },
           h('div', null, h('b', { text: pack.name }), h('div.fc-note', { text: shut ? `Locked: ${hint}` : pack.blurb })), sw);
       })];
