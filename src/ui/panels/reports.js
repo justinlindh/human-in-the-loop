@@ -18,7 +18,6 @@ import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
 import { createWire } from '../next/beads.js';
-import { incumbentFor } from '../../data/incumbents.js';
 
 const money = (v) => fmtMoney(v);
 const num = (v) => fmtNum(v);
@@ -183,6 +182,9 @@ export function reportsPanel(ctx, arg) {
         const novV = h('span.num.small'); const hypeV = h('span.num.small');
         const broken = h('span.num.small'); const brokenNote = h('div.small.brokennote'); const newer = h('div.small.muted', { text: 'An update makes it feel newer.' });
         const stock = p.boxed ? h('div.stockline.num') : null;
+        const copiedTag = p.copied ? h('span.pill.warn', { title: 'An incumbent copied your features; it feels half as new' }, 'Copied by incumbent') : null;
+        // The new interface says on the card what a copy cost, for as long as an update would help.
+        const copiedNote = p.copied && ctx.closeDrawer ? h('div.small.warn-t.copiednote', { text: `The biggest rival in ${categoryName(p.category)} copied it: it lost half its new ideas, and they got stronger. An update wins some ideas back.` }) : null;
         bind((st) => {
           const cur = st.products.find((x) => x.id === p.id);
           if (!cur) return;
@@ -192,6 +194,7 @@ export function reportsPanel(ctx, arg) {
           const feel = freshness(cur);
           novW.set(cur.novelty * 10, step); setText(novV, feel.words);
           newer.style.display = feel.old ? '' : 'none';
+          if (copiedNote) { copiedNote.style.display = feel.old ? '' : 'none'; copiedTag.style.display = feel.old ? 'none' : ''; }
           hypeW.set(cur.hype, step); setText(hypeV, Math.round(cur.hype));
           const down = st.outage?.productId === cur.id;
           const bt = brokenTime(st, cur);
@@ -204,7 +207,7 @@ export function reportsPanel(ctx, arg) {
         const risk = wrapperRisk(p);
         const tags = h('div.row.wrap.ptags', null,
           p.wrapperHit || risk === 'hit' ? h('span.pill.bad', null, icon('wrapper', { size: 12 }), ` "${hypeJab(p).replace(/^./, (ch) => ch.toUpperCase())}"`) : null,
-          p.copied && !ctx.closeDrawer ? h('span.pill.warn', { title: 'An incumbent copied your features; it feels half as new' }, 'Copied by incumbent') : null,
+          copiedTag,
           p.migrationDueWeek != null ? h('span.pill.warn', null, icon('migrate', { size: 12 }), ` Migrate by ${p.migrationDueWeek <= s.week ? 'NOW' : `${p.migrationDueWeek - s.week}w`}`) : null,
           s.outage?.productId === p.id ? h('span.pill.bad', null, icon('tray.outage', { size: 12 }), ' DOWN') : null,
         );
@@ -225,8 +228,7 @@ export function reportsPanel(ctx, arg) {
             h('div', null, h('span.small.muted', { text: p.boxed ? 'Monthly service income' : 'Monthly income' }), mrr),
             h('div', null, h('span.small.muted', { text: p.boxed ? 'Crashes' : 'Broken' }), broken)),
           brokenNote,
-          // The new interface says on the card what a copy cost, where the tag alone would not.
-          p.copied && ctx.closeDrawer ? h('div.small.warn-t.copiednote', { text: `${incumbentFor(p.category, s).name} copied it: it lost half its new ideas, and they got stronger. An update wins some ideas back.` }) : null,
+          copiedNote,
           stock,
           h('div.pbars', null,
             h('div.pstat', null, h('span.skname', null, icon('stat.novelty', { size: 13 }), ' New ideas'), novW.el, novV),
