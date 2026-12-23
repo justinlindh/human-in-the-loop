@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, MOVE, SMASH, LAUNCH, AGAIN } from './swoop.js';
+import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, MOVE, SMASH, LAUNCH, AGAIN, buttonAt } from './swoop.js';
 import { createSwoops } from './swoops.js';
 import { createMomentCamera } from './momentcam.js';
 
@@ -124,6 +124,20 @@ describe('the launches', () => {
       expect(back(d, keys.find((k) => k.t === press).pos)).toBe(true);
       expect(back(d, keys.at(-2).pos)).toBe(false);
     });
+  });
+
+  it('keeps the button and the top of the screen in the picture for the press, however tall the screen', () => {
+    for (const y of [0.75, 0.85, 0.95, 1.05, 1.15]) for (const ahead of [0.6, 0.75, 0.9]) for (const [shot, T] of [[launchShot, LAUNCH], [againShot, AGAIN]]) {
+      const { keys, side } = shot({ seat: { x: 0, z: 0 }, screen: { x: 0, y, z: ahead }, head: 1.02, yaw: Math.PI / 4 });
+      for (const k of keys.filter((q) => q.t === T.in || q.t === T.press + T.live)) {
+        const cam = new THREE.PerspectiveCamera(k.fov, 16 / 9, 0.05, 50);
+        cam.position.set(...k.pos); cam.lookAt(...k.look); cam.updateMatrixWorld();
+        for (const p of [buttonAt({ x: 0, z: 0 }, 0, side), [0, y + 0.17, ahead]]) {
+          const v = new THREE.Vector3(...p).project(cam);
+          expect(Math.max(Math.abs(v.x), Math.abs(v.y))).toBeLessThan(0.86);
+        }
+      }
+    }
   });
 
   it('goes to the far side over the top of everyone when the near one is blocked', () => {

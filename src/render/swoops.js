@@ -106,12 +106,12 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // { side, end }: the side of the desk the camera comes to, 1 for the left arm of whoever sits there
   // and -1 for the right (character.js's arms), and where it is for the cheer. heads: where everyone
   // else's are. launch_again is a later launch's.
-  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, heads = [] }) => {
+  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [] }) => {
     if (!free()) return null;
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
       const clear = sight(), shot = kind === 'launch' ? launchShot : againShot;
-      const film = (ok) => shot({ seat, screen, head, yaw: rig.yaw, ok });
+      const film = (ok) => shot({ seat, screen, head, facing, yaw: rig.yaw, ok });
       let s = film((p, q) => clear(p, q, -0.15) && !crowded(heads, p, q));
       // The first is worth filming past someone's hair.
       if (!s && kind === 'launch') s = film((p, q) => clear(p, q, -0.15));

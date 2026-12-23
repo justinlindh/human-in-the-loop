@@ -48,7 +48,7 @@ function play() {
   R.setSpeed(4);
   out.fast = watch(launch('p3'), 1);
   R.setSpeed(1);
-  out.again = watch(launch('p5'), 5);
+  out.again = watch(launch('p5', 1, [{ type: 'launch', productId: 'p1' }]), 5);
   later(300);
   const cut = launch('p6');
   run(1);
@@ -82,7 +82,7 @@ describe('a launch filmed from close by', () => {
     expect(first.left).toEqual(NOTHING);
   });
 
-  it('plays a later product in one short shot that keeps no other moment away', () => {
+  it('plays a later product in one short shot that keeps no other moment away, past a new version the same week', () => {
     const { again } = r;
     expect(again.heard).toEqual([{ active: true, productId: 'p5', first: false, press: 1.2, cheer: 1.42, seconds: 3 }, { active: false, productId: 'p5', first: false }]);
     expect(again.spot).toEqual({ kind: 'launch_again', holds: true, window: 0 });
