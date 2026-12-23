@@ -51,6 +51,25 @@ describe('which moments get a swoop', () => {
     }
   });
 
+  it('keeps a minute of play between a career path or a legend and every other full scene', () => {
+    for (const kind of ['printer_jam', 'office_move', 'launch', 'launch_again', 'training', 'growth_scene']) {
+      const r = game();
+      r.played(kind);
+      r.tick(SCENE_GAP_S - 1);
+      expect(r.want('growth_scene')).toBe(false);
+      r.tick(1);
+      expect(r.want('growth_scene')).toBe(true);
+    }
+    for (const kind of ['printer_jam', 'training']) {
+      const r = game();
+      r.played('growth_scene');
+      r.tick(SCENE_GAP_S - 1);
+      expect(r.want(kind)).toBe(false);
+      r.tick(1);
+      expect(r.want(kind)).toBe(true);
+    }
+  });
+
   it('starts no ten minute wait with a training scene', () => {
     const r = game();
     r.played('training');

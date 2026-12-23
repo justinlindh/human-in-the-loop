@@ -1,0 +1,164 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+// Promotions, career paths and legends on the studio engine: the whole renderer, in a process of its own.
+const ROOT = resolve(__dirname, '../..');
+function play() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'floor', quality: 'medium', width: 1280, height: 720, transform: (file, src) => (file.endsWith('/render/sync.js') ? src.replace('const recs = new Map();', 'const recs = globalThis.__recs = new Map();') : src) });
+  const S = made ?? state, G = R.growthScenes, out = {};
+  let heard = [], t = 0;
+  window.addEventListener('hitl:growthCard', ({ detail: d }) => heard.push({ t, what: d.phase + (d.i ?? ''), kind: d.kind, size: d.size, who: d.lead?.staffId, path: d.lead?.pathId, pay: d.lead?.salary, others: d.others?.map((o) => o.staffId), ids: d.ids }));
+  const tell = (name, detail = {}) => window.dispatchEvent(new CustomEvent(name, { detail }));
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); t = +(t + 1 / 30).toFixed(3); note?.(); } };
+  const later = (seconds) => R.swoop.step(0, seconds);   // play that only the camera's limits see
+  const take = () => { const was = heard; heard = []; t = 0; return was; };
+  const person = (id) => S.staff.find((p) => p.id === id);
+  run(4);
+  const seated = S.staff.map((p) => p.id).filter((id) => R.walkOf(id)?.anim === 'typing');
+  const [a, b, c] = seated;
+  out.seated = seated.length;
+  for (const p of S.staff) { p.path = null; p.legend = false; p.seniority = 'mid'; }
+  run(1);
+  G.on = true;
+
+  // Promoted: a small card beside them, and what else the office would have shown for it stays away.
+  const promoted = (id) => ({ type: 'promoted', staffId: id, seniority: 'senior', salary: { from: 2000, to: 2600 } });
+  person(a).seniority = 'senior';
+  take();
+  R.handleEvents([promoted(a), { type: 'levelUp', staffId: a, level: 10, gains: {} }], S);
+  run(1);
+  person(b).seniority = 'senior';
+  R.handleEvents([promoted(b)], S);
+  run(5);
+  out.promotion = take();
+  out.clockRan = !R.spotlight();
+
+  // The menu is still counted as open while its closing tells of the pick, and two picks come at once.
+  run(3);
+  person(a).path = 'tech_lead'; person(b).path = 'ux_lead';
+  R.sync(S);
+  take();
+  R.setMenuOpen(true);
+  tell('hitl:pathPicked', { staffId: a, pathId: 'tech_lead' });
+  tell('hitl:pathPicked', { staffId: b, pathId: 'ux_lead' });
+  tell('hitl:stopOver');
+  R.setMenuOpen(false);
+  out.held = !!R.spotlight()?.holds;
+  out.playing = G.debug;
+  const plates = () => { let n = 0; R.scene.traverse((o) => { if (o.name === 'nameplate') n++; }); return n; };
+  const hands = [];
+  run(9, () => { const g = G.debug; if (g) hands.push([g.t, plates(), g.placed]); });
+  out.path = take();
+  out.inHand = hands.filter(([, n, placed]) => n === 1 && !placed).length;
+  out.leftOver = hands.filter(([, n, placed]) => n && placed).length;
+  out.after = { a: R.walkOf(a).anim, scene: G.debug, plates: plates() };
+
+  // A new legend: no halo until the scene, which comes with the next stop, a minute after the last.
+  run(8);
+  take();
+  const lit = (id) => { let on = false; globalThis.__recs.get(id).char.root.traverse((o) => { if (o.geometry?.type === 'TorusGeometry' && Math.abs(o.geometry.parameters.radius - 0.14) < 1e-6 && o.visible) on = true; }); return on; };
+  person(c).legend = true;
+  person(c).growth = [...(person(c).growth ?? []), { week: S.week, kind: 'legend', detail: {} }];
+  R.handleEvents([{ type: 'celebrate', staffId: c }], S);
+  run(2);
+  out.legendDue = take();
+  tell('hitl:stopOver');
+  out.tooSoon = G.debug;
+  later(60);
+  out.dark = !lit(c);
+  tell('hitl:stopOver');
+  let first = null;
+  run(10, () => { if (first === null && lit(c)) first = G.debug?.t ?? -1; });
+  out.halo = first;
+  out.stillLit = lit(c);
+  out.legend = take();
+
+  // Pressed away: the result at once. And one no stop ever comes for: the small card.
+  later(60);
+  const d = seated.find((id) => id !== b && !person(id).path && R.walkOf(id).anim === 'typing');
+  person(d).path = 'architect'; person(d).seniority = 'senior';
+  R.sync(S);
+  tell('hitl:pathPicked', { staffId: d, pathId: 'architect' });
+  out.cutPlaying = G.debug?.size;
+  run(1.5);
+  R.endSpotlight();
+  run(2);
+  out.cut = take();
+  out.cutPlates = plates();
+  person(b).legend = true;
+  R.sync(S);
+  run(119);
+  out.waiting = take().length;
+  run(8);
+  out.late = take();
+  console.log('OUT' + JSON.stringify(out));
+  process.exit(0);`;
+}
+
+let out;
+beforeAll(() => {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', play()], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1e8 });
+  const line = r.stdout.split('\n').find((l) => l.startsWith('OUT'));
+  if (!line) throw new Error(r.stderr.slice(-1500));
+  out = JSON.parse(line.slice(3));
+}, 240000);
+const whats = (list) => list.map((h) => h.what);
+
+describe('a promotion to senior', () => {
+  it('has a small card with the pay, while play goes on', () => {
+    expect(out.promotion[0]).toMatchObject({ what: 'due', t: 0 });
+    expect(out.promotion.find((h) => h.what === 'open')).toMatchObject({ kind: 'promotion', size: 'small', pay: { from: 2000, to: 2600 }, others: [] });
+    expect(out.clockRan).toBe(true);
+  });
+  it('shares it with another one a moment later', () => {
+    const opens = out.promotion.filter((h) => h.what === 'open');
+    expect(opens).toHaveLength(2);
+    expect(opens[1].who).toBe(opens[0].who);
+    expect(opens[1].others).toHaveLength(1);
+    expect(whats(out.promotion).filter((w) => w === 'close')).toHaveLength(1);
+  });
+});
+
+describe('a career path picked in a menu', () => {
+  it('takes the clock before the menu lets go of it', () => {
+    expect(out.held).toBe(true);
+    expect(out.playing).toMatchObject({ kind: 'path', size: 'full' });
+  });
+  it('plays for the first of two picks only, every beat once', () => {
+    expect(whats(out.path)).toEqual(['open', 'stat0', 'stat1', 'means', 'close']);
+    expect(out.path[0]).toMatchObject({ kind: 'path', size: 'full', path: 'tech_lead', pay: { from: 2000, to: 2600 } });
+  });
+  it('puts one plate from their hands onto the desk, and leaves them at work', () => {
+    expect(out.inHand).toBeGreaterThan(30);
+    expect(out.leftOver).toBe(0);
+    expect(out.after).toMatchObject({ scene: null, plates: 0 });
+  });
+  it('ends with the result at once when the player presses something', () => {
+    expect(out.cutPlaying).toBe('full');
+    expect(whats(out.cut)).toEqual(['open', 'skip']);
+    expect(out.cutPlates).toBe(0);
+  });
+});
+
+describe('a new legend', () => {
+  it('waits, without a halo, for a stop a minute after the last scene', () => {
+    expect(whats(out.legendDue)).toEqual(['due']);
+    expect(out.tooSoon).toBe(null);
+    expect(out.dark).toBe(true);
+  });
+  it('lights up after the held breath, before the card opens', () => {
+    expect(out.halo).toBeGreaterThan(3.4);
+    expect(out.halo).toBeLessThan(3.6);
+    expect(whats(out.legend)).toEqual(['open', 'means', 'close']);
+    expect(out.legend[0]).toMatchObject({ kind: 'legend', size: 'full' });
+    expect(out.stillLit).toBe(true);
+  });
+  it('gets the small card when no stop comes for two minutes', () => {
+    expect(out.waiting).toBe(0);
+    expect(out.late.find((h) => h.what === 'open')).toMatchObject({ kind: 'legend', size: 'small' });
+  });
+});
