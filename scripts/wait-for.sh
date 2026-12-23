@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Waits on a pull request after a push, from GitHub state only: it never starts local CI. Main does not require a branch to be up to date, so a PR that is only behind main waits
-# for its checks and merges as it is. It merges origin/main into the PR's branch in this worktree (merge,
-# never rebase), runs the tests, pushes, and waits on the new head in two cases only: the PR conflicts
-# with main, or a check failed while the branch is behind main (once, in case main fixes it). --update
-# merges main in whenever the PR is behind.
+# Waits on a pull request after a push, from GitHub state only: it never starts local CI. Main does
+# not require a branch to be up to date, so a PR that is only behind main waits for its checks and
+# merges as it is. It merges origin/main into the PR's branch in this worktree (merge, never rebase),
+# runs the tests, pushes, and waits on the new head in two cases only: the PR conflicts with main, or a
+# check failed while the branch is behind main (once, in case main fixes it). --update merges main in
+# whenever the PR is behind.
 #
 # Usage: scripts/wait-for.sh <pr> [--merged] [--update | --no-update] [--test "<cmd>"] [--poll <s>]
 #                                  [--timeout <min>]
@@ -18,7 +19,7 @@
 #                the PR's required GitHub test check runs the whole suite on the pushed head)
 #   --issue      wait until an issue closes (or, given a pull request number, until it merges or closes)
 # Green means every status the base branch requires (branch protection, less review) passed and no
-# GitHub check is still running; without access to the protection rules, local-ci stands in.
+# GitHub check is still running; without access to the protection rules, smoke stands in.
 # Exit: 0 green (or merged, or the issue closed); 2 a check failed; 3 conflicting with main under
 # --no-update; 4 merging main conflicts; 5 the tests failed after merging main; 6 the PR was closed;
 # 7 this worktree isn't on the PR's branch at its head, or is no longer on the branch the wait started on when a
@@ -146,7 +147,7 @@ read_pr() {
   fi
   [ -n "$json" ] && return 0
   src=live
-  json="$(gh pr view "${R[@]}" "$pr" --json state,headRefOid,headRefName,baseRefName,mergeStateStatus,mergeable,statusCheckRollup,labels,isDraft,autoMergeRequest)"
+  json="$(gh pr view "${R[@]}" "$pr" --json state,headRefOid,headRefName,baseRefName,mergeStateStatus,mergeable,statusCheckRollup,isDraft,autoMergeRequest)"
 }
 # Cancelled check runs that are not a failure. GitHub can start two runs of a workflow for one head,
 # and the workflow's concurrency cancels one of them: a cancelled job in a run that a newer run of the
@@ -236,7 +237,7 @@ while :; do
     # With the rules read, only the required checks (and review) can fail the wait; a failing check that
     # nothing requires is not this watcher's business.
     rules_read=0; jq -e '.required_status_checks.contexts | type == "array"' <<<"$prot" >/dev/null 2>&1 && rules_read=1
-    [ -n "$required" ] || required="local-ci"
+    [ -n "$required" ] || required="smoke"
   fi
   state="$(jq -r .state <<<"$json")"
   head="$(jq -r .headRefOid <<<"$json")"

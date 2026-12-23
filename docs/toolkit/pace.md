@@ -9,7 +9,7 @@ The default mode plays the real sim through a presentation model with a simulate
 ## Observed browser mode
 
 ```bash
-timeout 3300s nice -n 10 node scripts/pace.js --browser \
+scripts/with-render-lock.sh --gpu --timeout 3300 nice -n 10 node scripts/pace.js --browser \
   --seed 1 --speed 1 --bot sensible --weeks 156 --minutes 50 \
   --sample-minute 5 --out shots/pace-browser
 ```
@@ -32,7 +32,7 @@ The game provides the measurement hooks itself: before load the tool sets `windo
 
 `--sample-minute N` (one-based, default 2) takes a full screenshot whenever the sampled surfaces change in that minute. `sample.frames` links each frame to the active and newly shown record sequences. A screenshot is taken immediately after each observation, while the real clock keeps running, so its capture can lag the observation. Inspect the frames, compare newly visible rows with the `shown` records in the half-open minute, and make a sheet with the existing `scripts/sheet.sh grid`. This is a visual cross-check, not an independent sensor. `progress.json` is a periodic checkpoint; the complete trace is written on normal completion. Interrupted runs must not be reported as complete.
 
-Browser controls: `timeout 120s nice -n 10 node scripts/pace-browser.test.mjs`. They exercise real toast queuing/redocking, action origin, visible/hidden and clipped surfaces, Yak actionability and resolution, and missing metadata hooks under the shared render lock.
+Browser controls: `scripts/with-render-lock.sh --gpu --timeout 120 nice -n 10 node scripts/pace-browser.test.mjs`. They exercise real toast queuing/redocking, action origin, visible/hidden and clipped surfaces, Yak actionability and resolution, and missing metadata hooks under the shared render lock.
 
 An explicit `--weeks` target that hits the elapsed cap first writes its partial report and exits nonzero. `--json` also prints the complete report to stdout; launcher/progress diagnostics go to stderr. Actionable counts include a presentation that gains an enabled action after first appearing, once per presentation sequence.
 

@@ -1,0 +1,55 @@
+/* The reveal card for someone back from training, over everything, including a faded interface. */
+.hitl .trc { position: absolute; inset: 0; z-index: 40; pointer-events: none; font-family: var(--font-words); color: var(--ink); line-height: 1.25; }
+.hitl .trc-card {
+  position: absolute; top: 50%; transform: translateY(-50%); right: 6%; width: min(33em, 42vw); max-height: calc(100% - 1.2em);
+  display: flex; flex-direction: column; overflow: hidden; background: var(--paper); border: 8px solid var(--frame); border-radius: var(--radius-frame);
+  box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); animation: trc-in 0.26s cubic-bezier(.2,.9,.3,1) both;
+}
+.hitl .trc-medium .trc-card { right: auto; left: calc(50% + 5em); width: min(22em, 46vw); font-size: 0.85em; border-width: 6px; }
+.hitl .trc-card.trc-out { animation: trc-out 0.2s ease-in both; }
+@keyframes trc-in { from { opacity: 0; transform: translateY(calc(-50% + 26px)); } }
+@keyframes trc-out { to { opacity: 0; transform: translateY(calc(-50% + 14px)); } }
+.hitl .trc-head { flex: none; background: var(--frame); color: var(--on-dark); padding: 0.5em 1em 0.7em; }
+.hitl .trc-head b { display: block; font-size: 1.7em; line-height: 1.15; }
+.hitl .trc-head span { color: var(--frame-soft); }
+.hitl .trc-body { min-height: 0; overflow: hidden; }
+.hitl .trc-row { padding: 0.5em 1em 0.6em; border-bottom: 2px solid var(--line); }
+.hitl .trc-row.trc-lit { background: var(--row); }
+.hitl .trc-top { display: grid; grid-template-columns: 1fr auto 1.2em auto 3.4em; align-items: baseline; column-gap: 0.4em; }
+.hitl .trc-name { font-size: 1.15em; font-weight: 700; }
+.hitl .trc-was, .hitl .trc-arrow { color: var(--ink-soft); font: 700 1.2em var(--font-figures); opacity: 0; transition: opacity 0.2s; text-align: center; }
+.hitl .trc-now { font: 700 2em/1 var(--font-figures); font-variant-numeric: tabular-nums; min-width: 1.2em; text-align: right; }
+.hitl .trc-up { justify-self: end; font: 700 1.2em/1.25 var(--font-figures); color: var(--on-dark); background: var(--good); border-radius: var(--radius-chip); padding: 0 0.4em; opacity: 0; transform: scale(0.4); transition: opacity 0.1s, transform 0.26s cubic-bezier(.3,1.8,.5,1); }
+.hitl .trc-row.trc-lit .trc-was, .hitl .trc-row.trc-lit .trc-arrow { opacity: 1; }
+.hitl .trc-row.trc-done .trc-up { opacity: 1; transform: none; }
+.hitl .trc .trc-flat .trc-was, .hitl .trc .trc-flat .trc-arrow, .hitl .trc-up:empty { visibility: hidden; }
+.hitl .trc .nx-meter { padding: 0; min-width: 0; margin-top: 0.3em; --size-bead: 20px; }
+.hitl .trc-medium .nx-meter { --size-bead: 12px; }
+.hitl .trc .nx-mlabel { display: none; }
+.hitl .trc-extra, .hitl .trc-others, .hitl .trc-means { padding: 0.5em 1em; opacity: 0; transform: translateY(8px); transition: opacity 0.22s, transform 0.22s cubic-bezier(.2,.9,.3,1); }
+.hitl .trc-extra { display: flex; align-items: center; gap: 0.5em; font-weight: 700; font-size: 1.1em; background: var(--turn-tint); border-bottom: 2px solid var(--line); }
+.hitl .trc-others { font-size: 0.95em; color: var(--ink-soft); border-bottom: 2px solid var(--line); }
+.hitl .trc-means { font-size: 1.2em; font-weight: 700; color: var(--good); padding-bottom: 0.7em; }
+.hitl .trc .trc-lit.trc-extra, .hitl .trc .trc-lit.trc-others, .hitl .trc .trc-lit.trc-means { opacity: 1; transform: none; }
+
+/* A phone has no room beside the person: the card sits along the bottom. */
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .hitl .trc-card, .hitl .trc-medium .trc-card { left: 6px; right: 6px; top: auto; bottom: 6px; width: auto; max-height: 68%; transform: none; font-size: 0.82em; animation-name: trc-up-in; border-width: 5px; }
+  .hitl .trc .nx-meter { --size-bead: 12px; }
+}
+/* A short upright screen gives the card nearly all its height, so the last lines are not cut off. */
+@media (max-width: 700px) and (min-height: 501px) and (max-height: 700px) {
+  .hitl .trc-card, .hitl .trc-medium .trc-card { max-height: calc(100% - 12px); font-size: 0.76em; }
+  .hitl .trc-row { padding-block: 0.3em 0.4em; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  .hitl .trc-card, .hitl .trc-medium .trc-card { left: auto; width: 48%; max-height: calc(100% - 12px); font-size: 0.72em; }
+  .hitl .trc-head { padding-block: 0.3em 0.4em; }
+  .hitl .trc-row { padding-block: 0.2em 0.25em; }
+  .hitl .trc-extra, .hitl .trc-others, .hitl .trc-means { padding-block: 0.3em; }
+  .hitl .trc .nx-wire { display: none; }
+}
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .hitl .trc-card.trc-out { animation-name: trc-up-out; } }
+@keyframes trc-up-in { from { opacity: 0; transform: translateY(26px); } }
+@keyframes trc-up-out { to { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .hitl .trc-card, .hitl .trc-up, .hitl .trc-extra, .hitl .trc-others, .hitl .trc-means { animation: none; transition: none; } }

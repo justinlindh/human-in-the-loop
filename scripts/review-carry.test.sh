@@ -17,10 +17,10 @@ case "$args" in
   "pr view"*baseRefName*) echo "$head main" ;;
   "pr view"*) cat "$FIX/moved" 2>/dev/null || echo "$head" ;;
   *"/pulls/"*"/commits"*) cut -d' ' -f1 "$FIX/heads" ;;
+  *"/check-runs?check_name=smoke"*) cat "$FIX/smoke" 2>/dev/null || echo success ;;
   *"/commits/"*"/statuses"*)
     sha="${args#*commits/}"; sha="${sha%%/*}"
     case "$args" in
-      *local-ci*) cat "$FIX/localci" 2>/dev/null || echo success ;;
       *'carried from'*) [ -s "$FIX/posted" ] && [ -f "$FIX/after_post" ] && tr '|' '\037' <"$FIX/after_post" ;;
       *)
         n=$(cat "$FIX/looks-$sha" 2>/dev/null || echo 0); echo $((n + 1)) >"$FIX/looks-$sha"
@@ -77,8 +77,9 @@ check 'no earlier verdict, nothing to carry' kept 'a - p1|b - p1'
 check 'a verdict that lands before the post is not overwritten' kept 'a success p1|b - p1' late=failure
 check 'a verdict that lands during the post is restored over the carry' restored 'a success p1|b - p1' 'after_post=failure|Changes requested'
 check 'a head that moved while carrying is not carried' kept 'a success p1|b - p1' moved=c
-check 'a hand merge that only kept both sides carries once local-ci passed' carried 'a success p1|b - p2' union_ok=1
-check 'a hand merge that kept both sides waits for local-ci' kept 'a success p1|b - p2' union_ok=1 localci=pending
+check 'a hand merge that only kept both sides carries once smoke passed' carried 'a success p1|b - p2' union_ok=1
+check 'a hand merge that kept both sides waits for smoke' kept 'a success p1|b - p2' union_ok=1 smoke=in_progress
+check 'a hand merge that kept both sides is not carried over a failed smoke' kept 'a success p1|b - p2' union_ok=1 smoke=failure
 check 'a hand merge that failed a union rule does not carry' kept 'a success p1|b - p2'
 GH_AS="$tmp/gh-as-none" check 'without a reviewer app key nothing is posted' kept 'a success p1|b - p1'
 [ $fails -eq 0 ] && echo "review-carry: all cases pass" || echo "review-carry: $fails failing"

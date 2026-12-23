@@ -16,7 +16,8 @@
 // option, else its dismiss button, then Escape; one that stays ends the run, exit 2), and the camera follows
 // --focus (re-aimed every frame, eased; a staff id follows that person, at --zoom; `hub` is the outage rack, else the first responder).
 // It stops when --until (a predicate over the state S) has held and --tail seconds have passed, or
-// after --weeks weeks or --max-seconds of game time.
+// after --weeks weeks or --max-seconds of game time. A game that ends stops the run too, except that
+// once --until has held its --tail runs out, to film what plays after the end.
 //
 // Output: --out is an mp4 (every --every-th frame is recorded, 30 fps; the frames in <out>-frames/ are
 // removed unless --keep-frames).
@@ -178,7 +179,8 @@ try {
           clock: { frozen: clock.frozen ?? null, spotlight: clock.spotlight ? `${clock.spotlight.kind ?? ''} ${clock.spotlight.key ?? ''}`.trim() : null, busy: clock.busy ?? null },
           camera: { zoom: +R.view().zoom.toFixed(2) }, focus: at, people, ...(panels ? { panels } : {}), ...extra,
         },
-        held, stop, busy: !!clock.busy && !S.pendingDecision, gameOver: !!S.gameOver,
+        // The end screen holds the clock and stays: nothing on it is dismissed.
+        held, stop, busy: !!clock.busy && !S.pendingDecision && !S.gameOver, gameOver: !!S.gameOver,
       };
     }, { frame, choices, defaultChoice, hold, decisionFor, until, logJs: opt('log-js') ?? null, recording: !!opt('log'), yieldFocus: argv.includes('--focus-yield'), rate: Number(opt('ease-rate', 4)), wantPanels: argv.includes('--panels') })
       // The page navigating mid-frame (a reload, the title screen) destroys the context the frame ran in:
@@ -212,7 +214,8 @@ try {
     if (out && frame % every === 0) { await page.screenshot({ path: `${out}-frames/${String(recorded++).padStart(5, '0')}.png` }); }
     if (row.stop && untilAt === null) untilAt = frame;
     if (untilAt !== null && frame - untilAt >= tail) { reason = 'until'; break; }
-    if (row.gameOver) { reason = 'game over'; break; }
+    // The end of the game stops the run, unless --until has held: its tail runs out first.
+    if (row.gameOver && untilAt === null) { reason = 'game over'; break; }
     if (row.row.week - startWeek >= maxWeeks && untilAt === null) { reason = 'weeks'; break; }
   }
   if (out && recorded) {
