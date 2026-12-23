@@ -102,8 +102,10 @@ const jobTitle = (p) => {
   const rank = { junior: 'Junior', senior: 'Senior' }[p.seniority];
   return rank ? `${rank} ${roleName(p.role).toLowerCase()}` : roleName(p.role);
 };
-// The face says burnt out; with Energy to spare the cause is the other one, low meaning, and needs saying.
-const burnoutWhy = (p) => (p.mood === 'burnout' && strainOf(p) < B.strainRecoveredBelow ? 'Burnt out: the work feels empty' : null);
+// The face says burnt out; the line says which cause it is and what it takes. With Energy to spare it is
+// low meaning. Spent Energy comes back only with time away from work.
+const burnoutWhy = (p) => (p.mood !== 'burnout' ? null
+  : strainOf(p) < B.strainRecoveredBelow ? 'Burnt out: the work feels empty' : 'Burnt out: needs time off to recover');
 const COLS = [
   { id: 'name', label: 'Name', key: (p) => p.name },
   { id: 'role', label: 'Role', key: (p) => p.role },
