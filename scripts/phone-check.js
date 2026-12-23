@@ -113,7 +113,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'fit', 'next', 'founding', 'saves', 'score'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -1019,6 +1019,42 @@ const CHECKS = {
     return { fails };
   },
 
+  // The new screen's menu on a desktop: no button lies under anything, with a panel open or not.
+  async nextmenu({ page, touchy, shot }) {
+    const fails = [];
+    if (touchy) return { fails };
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    url.searchParams.set('mock', 'floor');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const H = window.__HITL;
+      H.state.pendingDecision = null;
+      H.state.asks = [];
+    });
+    for (const open of [false, true]) {
+      if (open) await page.evaluate(() => [...document.querySelectorAll('.nx-item')].find((b) => b.textContent.includes('People')).click());
+      for (const width of [1100, 1200, 1300, 1399, 1400, 1500, 1600]) {
+        await page.setViewportSize({ width, height: 800 });
+        await wait(page, 500);
+        const bad = await page.evaluate(() => {
+          const items = [...document.querySelectorAll('.nx-menu .nx-item')].filter((b) => b.getBoundingClientRect().width);
+          if (items.length !== 5) return `${items.length} menu buttons, expected 5`;
+          return items.filter((b) => {
+            const r = b.getBoundingClientRect();
+            return [[4, 4], [r.width / 2, r.height / 2], [4, r.height - 4], [r.width - 4, r.height - 4]]
+              .some(([x, y]) => !b.contains(document.elementFromPoint(r.left + x, r.top + y)));
+          }).map((b) => `"${b.textContent.replace(/\d+$/, '')}" is covered`).join(', ');
+        });
+        if (bad) { fails.push(`${width}px${open ? ' with a panel' : ''}: ${bad}`); await shot(`nextmenu-${width}-${open ? 'open' : 'bare'}`); }
+      }
+    }
+    return { fails };
+  },
+
   async skip({ page, tap, shot }) {
     const fails = [];
     await clearDecisions(page);
@@ -1219,7 +1255,7 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-for (const c of ['fit', 'nextskip']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
+for (const c of ['fit', 'nextskip', 'nextmenu']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);
