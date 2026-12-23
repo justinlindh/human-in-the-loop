@@ -11,18 +11,20 @@ export function setSwitch(el, on) {
 
 export const wire = () => h('span.wire', { 'aria-hidden': 'true' }, h('span.knob'));
 
-// Enter or Space on a focused switch belongs to it, so the game's own key handling must let it through.
-export const pressesSwitch = (e) => (e.key === 'Enter' || e.code === 'Space') && !!e.target?.closest?.('[role="switch"]');
+const CONTROL = 'button, a[href], [role="button"], [role="switch"]';
+
+// Enter or Space on a focused control belongs to it, so the game's own key handling must let it through.
+export const pressesControl = (e) => (e.key === 'Enter' || e.code === 'Space') && !!e.target?.closest?.(CONTROL);
 
 // A press by pointer gives the focus back, so Space goes on pausing the game. A press by key keeps it.
-export function letGo(el) {
-  el.addEventListener('click', (e) => { if (e.detail) el.blur(); });
-  return el;
+// On the way down, so a handler that stops the click still lets go, and one that moves focus wins.
+export function letGoIn(root) {
+  root.addEventListener('click', (e) => { if (e.detail) e.target.closest?.(CONTROL)?.blur(); }, true);
 }
 
 // `label` names the thing that is on or off. The caller's onclick changes it and calls setSwitch.
 export function switchEl({ label, on = false, ...attrs }) {
-  const el = letGo(h('button.switch', { type: 'button', role: 'switch', 'aria-label': label, ...attrs }, wire()));
+  const el = h('button.switch', { type: 'button', role: 'switch', 'aria-label': label, ...attrs }, wire());
   setSwitch(el, on);
   return el;
 }
