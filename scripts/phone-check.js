@@ -113,7 +113,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -787,6 +787,39 @@ const CHECKS = {
     try { await last.scrollIntoViewIfNeeded({ timeout: 2000 }); await tap(last); } catch { fails.push('last choice not tappable'); }
     await wait(page, 500);
     if (await page.evaluate(() => !!window.__HITL.state.pendingDecision)) fails.push('tapping a choice did not resolve the decision');
+    return { fails };
+  },
+
+  // An open Yak must not take room from a question card, and comes back as it was once it is answered.
+  async yakcard({ page, tap, shot, vp }) {
+    const fails = [];
+    await clearCards(page);
+    await setYakOpen(page, tap, true);
+    let found = false;
+    for (let i = 0; i < 200 && !found; i++) {
+      found = await stepToDecision(page);
+      // A question put in Yak on the way opens it big over a phone.
+      if (!found) await closeChat(page);
+    }
+    if (!found) return { fails: ['no decision came up in 200 weeks'] };
+    await closeChat(page);
+    await wait(page, 900);
+    const height = () => page.evaluate(() => [...document.querySelectorAll('.modal.decision')].map((e) => e.getBoundingClientRect().height).find((h) => h > 0) ?? 0);
+    const open = await height();
+    await shot('yakcard');
+    // The same card with only Yak's header under it, which is what a folded Yak takes.
+    const folded = await page.addStyleTag({ content: '.hitl .bottom > .chat > :not(.chat-head) { display: none !important; }' });
+    await wait(page, 400);
+    const alone = await height();
+    await folded.evaluate((n) => n.remove());
+    await wait(page, 400);
+    if (isPhone(vp) && open < alone - 2) fails.push(`with Yak open the card is ${Math.round(open)} px high, ${Math.round(alone)} with Yak folded`);
+    const last = page.locator('.modal.decision button.choice:not(.unavail)').last();
+    try { await last.scrollIntoViewIfNeeded({ timeout: 2000 }); await tap(last); } catch { fails.push('last choice not tappable'); }
+    await wait(page, 900);
+    await clearCards(page);
+    await wait(page, 500);
+    if (await yakCollapsed(page)) fails.push('Yak did not open again after the card');
     return { fails };
   },
 
