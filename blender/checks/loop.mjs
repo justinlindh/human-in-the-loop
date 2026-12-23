@@ -265,7 +265,8 @@ try {
   // ticks into its card. A card holding the clock hides the spotlight's own hold, so each case that
   // checks the hold has the card answered and the moment holding the clock alone:
   // - the printer (answered with the choice that stages the smash) holds to its end, or is let go
-  //   only at B.attention.momentCap seconds;
+  //   only at B.attention.momentCap seconds. While a camera swoop films it (spotlight().holds) the
+  //   clock stays held past that cap, and must be let go as the swoop ends;
   // - a moment too short to reach that cap runs under a cap lowered in the page (`capAt`) and must
   //   be let go at it.
   // No week passes while a moment holds the clock, and the weeks resume after. The Skip and 4x cases
@@ -327,7 +328,8 @@ try {
         if (scene.resolve) H.dispatch({ type: 'resolveDecision', choice: 0 });
         // Frame by frame: is a spotlight up, and what week is it.
         // `held` is how long the clock has been held for it alone, null while nothing holds it.
-        const on = [], weeks = [], held = [];
+        // `filmed` is whether a camera swoop holds the clock whatever the cap says.
+        const on = [], weeks = [], held = [], filmed = [];
         const skipping = !!(scene.skip || scene.fast);
         let skippedAt = -1, upFor = 0;
         const keys = new Set();
@@ -339,7 +341,7 @@ try {
           window.__frame(1);
           const sp = R.spotlight?.();
           const hold = H.clock.spotlight;
-          on.push(sp ? sp.kind : null); weeks.push(S().week); held.push(hold?.kind === scene.kind ? hold.heldFor : null);
+          on.push(sp ? sp.kind : null); weeks.push(S().week); held.push(hold?.kind === scene.kind ? hold.heldFor : null); filmed.push(!!sp?.holds);
           if (ended < 0 && !sp && on.includes(scene.kind)) ended = i;
           if (ended >= 0 && resumedAt < 0 && S().week > weeks[ended - 1]) resumedAt = i;
           if (sp?.kind === scene.kind) {
@@ -370,9 +372,13 @@ try {
         }
         for (let i = start + 1; start >= 0 && i < (end < 0 ? on.length : end); i++) if (held[i] === null) { droppedAt = i; break; }
         const heldFor = Math.max(0, ...held.filter((x) => x !== null));
+        // Frames filmed by a swoop, the longest one may last, and frames held past the cap with none.
+        const { SMASH } = await import('/src/render/swoop.js');
+        const filmedFor = filmed.filter(Boolean).length / 30, longest = SMASH.full.seconds;
+        const unfilmed = held.filter((x, i) => x > cap + 0.1 && !filmed[i]).length;
         const released = skippedAt < 0 ? -1 : held.indexOf(null, skippedAt);
         const releasedAfter = released < 0 ? -1 : released - skippedAt;
-        return { cap, start, end, heldFrames, aloneFrames, heldFor, weeksHeld, droppedAt, keys: keys.size, skippedAt, releasedAfter, weekAtEnd: end > 0 ? weeks[end - 1] : null, weekLast: weeks[weeks.length - 1], kinds: [...new Set(on.filter(Boolean))] };
+        return { cap, start, end, heldFrames, aloneFrames, heldFor, filmedFor, longest, unfilmed, weeksHeld, droppedAt, keys: keys.size, skippedAt, releasedAfter, weekAtEnd: end > 0 ? weeks[end - 1] : null, weekLast: weeks[weeks.length - 1], kinds: [...new Set(on.filter(Boolean))] };
       }, scene);
       const cut = warnings.filter((w) => /spotlight .* held the clock/.test(w));
       const s = (x) => x?.toFixed(1);
@@ -380,10 +386,15 @@ try {
       const atCap = r.droppedAt >= 0 && r.heldFor >= r.cap - 0.1 && r.heldFor <= r.cap + 0.1 && cut.length === 1 && cut[0].includes(`over ${r.cap}s`);
       // A hold counts only once the moment has kept the clock alone for a second.
       const toEnd = r.droppedAt < 0 && cut.length === 0 && r.heldFor >= 1 && r.heldFor <= r.cap + 0.1;
-      const holdOk = atCap || (!scene.capAt && toEnd);
+      // Past the cap because a swoop was filming: every frame over it but the last one or two (the clock
+      // reads the swoop's end a step later) belongs to a swoop no longer than its own shot.
+      const byCamera = r.heldFor > r.cap + 0.1 && r.filmedFor > 0 && r.filmedFor <= r.longest + 0.2 && r.unfilmed <= 2
+        && (r.droppedAt < 0 ? cut.length === 0 : cut.length === 1 && cut[0].includes(`over ${r.cap}s`));
+      const holdOk = atCap || (!scene.capAt && (toEnd || byCamera));
       const logged = cut.length ? `: ${cut[0]}` : '';
       const holdText = !r.heldFrames ? 'it never held the clock'
         : atCap ? `it held the clock ${s(r.heldFor)} s alone and was let go at the ${r.cap} s cap`
+          : byCamera ? `a ${s(r.filmedFor)} s camera swoop held the clock past the ${r.cap} s cap, ${s(r.heldFor)} s alone, and it was let go as the swoop ended`
           : r.droppedAt >= 0 ? `the hold was dropped after ${s(r.heldFor)} s alone, not at the ${r.cap} s cap${logged}`
             : r.heldFor > r.cap + 0.1 ? `it held the clock ${s(r.heldFor)} s alone, past the ${r.cap} s cap${logged}`
               : r.heldFor < 1 ? `it held the clock alone for only ${s(r.heldFor)} s${logged}`
