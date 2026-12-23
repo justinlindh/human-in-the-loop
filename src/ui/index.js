@@ -7,6 +7,7 @@ import.meta.glob('./styles/*.css', { eager: true });
 import { h, calendarDate, fmtMoney } from './dom.js';
 import { lineChart, sample } from './charts.js';
 import { calendarWeek } from '../sim/util.js';
+import { clockHeld } from '../sim/clock.js';
 import { createHud } from './hud.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
@@ -107,6 +108,8 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   const ui = {
     setSpeed(k) {
+      // While time has not started there is no speed to choose, and nothing to remember for later.
+      if (getState() && clockHeld(getState())) return;
       if (k > 0) lastSpeed = k;
       controls.setSpeed(k);
       sfx('click');
@@ -570,6 +573,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     // The first user test's card waits while the player watches the stranger.
     const asked = testHold.holds(state) ? { ...state, pendingDecision: null } : state;
     if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() });
+    // A phone's card gets the room between the top bar and the bottom row, so Yak folds while one is up.
+    chat.hold(PHONE.matches && !!(popups.open || announcer.open));
     swoopFade.update();
     next?.update(asked);
     buildMode.update(state);

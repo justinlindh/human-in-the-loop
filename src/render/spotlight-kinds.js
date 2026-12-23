@@ -1,6 +1,7 @@
 // The render lane's spotlight policy. Durations are presentation estimates for the pacing tool;
 // a live scene ends from its actors, and may supply a more precise expectedSeconds.
 import { B } from '../sim/balance.js';
+import { SCENE } from './incident-scene.js';
 
 export const MOMENT_KINDS = {
   y2k_rollover: { spotlight: true, seconds: B.y2k.gatherSeconds + B.y2k.countdownSeconds + B.y2k.anticlimaxSeconds + B.y2k.invoiceSeconds, zoom: 1.8 },
@@ -22,6 +23,9 @@ export const MOMENT_KINDS = {
   launch: { spotlight: true, seconds: 5.5 },
   // A later one's short scene: it keeps no other staged moment away.
   launch_again: { spotlight: true, seconds: 3, window: 0 },
+  // A product goes down and people work on it (incident-scene.js, which says how often). The clock waits
+  // for all of it (holds), whatever else was staged lately.
+  outage: { spotlight: true, holds: true, seconds: SCENE.run + SCENE.work.full + SCENE.stuck, zoom: 2.6 },
   // Routine life and ambient celebrations play on without holding the clock: only scenes that
   // follow from a decision (and the staged moments above) spotlight.
   pizza: { spotlight: false },

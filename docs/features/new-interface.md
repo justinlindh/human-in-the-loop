@@ -14,7 +14,7 @@
 ## The first week
 
 - Until something is being built, the needs list holds one row, "Your first product", with "Choose one" (it can't be left, and stands in for "has nothing to do"), and a founder in the office asks "What are we making?"; both open Products.
-- A company founded in the new interface waits in week one until its first product starts: the top bar says "Time starts with your first product" and there are no speed buttons until then (mail and settings stay).
+- A company founded in the new interface waits in week one until its first product starts: the top bar says "Time starts with your first product" and there are no speed buttons until then (mail and settings stay), and the speed keys do nothing. Opened in today's interface, such a company shows the same line where its speed buttons are.
 
 ## Menus and drawer
 
@@ -40,12 +40,12 @@
 
 ## People
 
-- The People menu opens on the team by what they do. Whoever is idle comes first, with up to three jobs they could take and what each would change (and what would suffer), "Something else" and "Leave it"; then the worn out, each project, maintenance ("nobody on it", or how many more people it needs), support and checking with the share covered when it is under all of it, and the other jobs, one energy bar each, with burnt out, coasting and a waiting career path as tags. The full table is behind "Compare", not on a phone.
+- The People menu opens on the team by what they do. Whoever is idle comes first, with up to three jobs they could take and what each would change (and what would suffer), "Something else" and "Leave it"; then the worn out, each project, maintenance ("nobody on it", or how many more people it needs), support and checking with the share covered when it is under all of it, and the other jobs, one energy bar each, with burnt out, coasting and a waiting career path as tags. "Compare" (not on a phone) sets everyone side by side across the window: job, what they are doing, level, pay, energy, Meaning once it is revealed, know-how and the four skills, sorted by whichever heading is pressed. A row opens the person, and whoever has nothing to do picks a job in place.
 - A person's page: how rested they are (Energy) and, when the game can tell, about how many weeks until they burn out. Someone worn out or heading that way gets up to three things that would help, each with what it changes, what waits meanwhile, its price and its time away, none marked as best. Under their four skills, "Growth" holds level, pay, path, mood, traits and record, "Other work" holds every job, mentoring, training and leave, with "See as" and "Let go" beside them; the first press of "Let go" says their know-how goes too. Once Meaning is revealed, a line under its bar in "Growth" says what it is and what would bring it back for this person, naming only what the company can give them now.
 
 ## Unchecked agents
 
-- When agents run with nobody on the job and the chance of one going wrong is high enough, the list says "Nobody is checking the agents" in both interfaces, after any failing product; "Pick someone" lists everyone in, with the hours of checking each would add, and "Leave it" holds until someone has been on the job and it starts again.
+- When agents run with nobody on the job and the chance of one going wrong is high enough, the list says "Nobody is checking the agents" in both interfaces, after any failing product; "Pick someone" lists everyone in, with the hours of checking each would add, and "Leave it" holds until someone has been on the job and it starts again. Someone away on leave who comes back to the job counts as on it.
 
 ## Product page
 
@@ -64,4 +64,4 @@
 
 ## Tips
 
-- Instead of the tour, a new company gets one sentence at a time over the menus, with "Got it", each once per save: when the first product starts ("Time is running. Pause whenever you like."), when it ships, at the first outage, and when the AI menu arrives. It waits for cards, films and open panels (and on a small screen for the opened needs list, a chat question and the outage card), and still appears once they are gone. Office and Company can be set to arrive later (`HIDE_MENUS`, off), each with its own sentence and ring; a menu that something on screen points at, or that a link has taken the player into, shows and stays.
+- Instead of the tour, a new company gets one sentence at a time over the menus, with "Got it", each once per save: when the first product starts ("Time is running. Pause whenever you like."), when it ships, at the first outage, and when the AI menu arrives. It waits for cards, films and open panels (and on a small screen for the opened needs list, a chat question and the outage card), and still appears once they are gone. Office and Company arrive later (when a third person needs a desk or there is something to report), each with its own sentence and ring; a menu that something on screen points at, or that a link has taken the player into, shows and stays.

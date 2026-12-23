@@ -9,6 +9,7 @@ import { loadSurfaces } from './surfaces.js';
 import { loadEmotes } from './emotes.js';
 import { createPost } from './post.js';
 import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
+import { checkLightSkip } from './light-skip.js';
 import { createFly } from './fly.js';
 import { createSwoops } from './swoops.js';
 import { createFirstPerson } from './firstperson.js';
@@ -49,6 +50,9 @@ const RECOVER_WEEKS = 6;
 // slowly, and reddens the screen's edges (the alarm vignette), so it reads in a wide shot where the
 // monitors themselves are a few pixels. edge: the vignette's opacity per unit of wash.
 const RED_WASH = { k: 0.55, pulse: 0.2, hz: 0.6, edge: 1.1 };
+// How much of an incident's red the fill loses at night, when the fill lights the street far more than
+// the lamplit office: the red light over the people carries it.
+const NIGHT_CALM = 0.85;
 function lockdownLevel(state) {
   const L = state.lockdown;
   if (!L) return { dim: 0, wilt: 0 };
@@ -83,7 +87,8 @@ const DEBUG_VIEWS = {
 
 let labelsElRef = null;
 
-const BLOOM = 0.55;          // the bloom pass's strength (post.js)
+const SEAT_Y = 0.42;         // metres: how high a desk chair's seat is
+const BLOOM = 0.55;         // the bloom pass's strength (post.js)
 const FLY_BLOOM = 0.3;       // its strength while the flying camera is on
 const FLY_NEAR = 1.5;        // metres from the flying camera within which a person is warned about
 
@@ -101,6 +106,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Counters cover every pass of a frame (shadows, AO, main, post), reset once per frame.
   renderer.info.autoReset = false;
+  checkLightSkip(renderer);
   const perf = { calls: 0, triangles: 0, ms: 0, frames: 0 };
 
   const labels = new CSS2DRenderer();
@@ -487,7 +493,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     },
     // Where a picked thing is on screen, for anchoring UI (tooltips): { left, top, width, height } in
     // client pixels, from its bounding box. kind: 'staff' | 'item' (as pick() returns); null if absent.
+    // kind 'seat', with a placed desk's id: the middle of its chair's seat, a point (width and height 0).
     screenRectOf({ kind, id } = {}) {
+      if (kind === 'seat') {
+        const seat = office?.current?.desks.find((d) => d.id === id)?.seat;
+        if (!seat) return null;
+        const r = canvas.getBoundingClientRect(), v = new THREE.Vector3(seat.x, SEAT_Y, seat.z).project(rig.camera);
+        return { left: r.left + ((v.x + 1) / 2) * r.width, top: r.top + ((1 - v.y) / 2) * r.height, width: 0, height: 0 };
+      }
       let obj = null;
       if (kind === 'item') obj = office?.placed.get(id)?.obj ?? null;
       else if (kind === 'staff') scene.traverse((o) => { if (!obj && o.userData.staffId === id) obj = o.parent; });
@@ -527,6 +540,11 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // game clock while there is one, and always while a swoop films it (holds: true); endSpotlight()
     // cuts it short (the Skip control).
     spotlight() { return swoops.spotlight(staff?.spotlights?.current() ?? null); },
+    // True while questions wait for an incident to be shown (incident-scene.js): one that took nothing
+    // down, or an outage with the clock waiting, from the handleEvents() that brings it until the time to
+    // watch is up or the player skips it, a wait for something else being filmed included. Never for an
+    // outage with the clock running.
+    askHold() { return staff?.askHold() ?? false; },
     // True while the open question's card stays closed: the scene before it is still playing (the first
     // user test's, user-test.js). It lets go by itself, and at once when the player skips.
     cardHold() { return staff?.cardHold() ?? false; },
@@ -605,7 +623,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       feeds.update(dt);
       washT = screens.overlay === 'red' ? washT + dt : 0;
       const wash = washT ? RED_WASH.k * Math.min(1, washT * 2) * (1 - RED_WASH.pulse * (0.5 + 0.5 * Math.cos(washT * RED_WASH.hz * Math.PI * 2))) : 0;
-      lighting.setAlarm(Math.max(fx.alarmLevel, wash));
+      lighting.setAlarm(Math.max(fx.alarmLevel * (1 - NIGHT_CALM * lighting.env.night), wash));
       fx.setWash(wash * RED_WASH.edge);
       const { w: viewW, h: viewH } = size();
       loops.update(dt, { floorOf: standingAt, wpp: cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / viewH : 0, ratio: renderer.getPixelRatio(), viewW });

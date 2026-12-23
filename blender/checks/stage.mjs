@@ -515,6 +515,26 @@ const SPECS = {
     tenseRule,
     share('visible', 'body >= 50% unblocked (seated behind a desk)', (x) => x.visible >= 0.5, 0.9),
   ] },
+  // How it ends shows on the faces of those standing: turned to the camera for the failed fix, the shaking
+  // of heads when nobody can fix it, the cheer, and the relief after anything smaller.
+  ...Object.fromEntries([
+    // A hand over the face wears 'burnout' under it.
+    ['respond_fixed', 'groan', 'frustrated', 'burnout'], ['respond_fixed', 'cheer', 'delighted', 'relieved'],
+    ['respond_stuck', 'stuck', 'sad'], ['respond_through', 'relief', 'relieved'], ['respond_caught', 'relief', 'proud'],
+  ].map(([scenario, beat, ...faces]) => [`${scenario}.${beat}`, { moment: 'respond', scenario, beat, role: 'responder', rules: [
+    share('facingCamera', 'face within 70 deg of the camera', (x) => x.faceCam <= 70, 0.8),
+    share('expression', faces.join(' or '), (x) => faces.includes(x.face), 0.8),
+    // The first part of it is the turn, out from behind what they were bent over.
+    share('visible', 'body >= 70% unblocked', (x) => x.visible >= 0.7, 0.85),
+    noFade,
+  ] }])),
+  // The worst outages have somebody pacing beside the others, worried and in view.
+  'respond_stuck.pacer': { moment: 'respond', scenario: 'respond_stuck', beat: 'fix', role: 'pacer', rules: [
+    share('worried', 'a worried face', (x) => x.face === 'worried', 0.9),
+    visibleRule,
+    // Neither end is behind a column; the way between them may pass one.
+    share('noFade', 'no faded column over them', (x) => x.fadeOver === 0, 0.85),
+  ] },
   // The office stares at the droning screen, deadpan, and is shocked when it shatters.
   'hammer.stare': { moment: 'hammer', beat: 'stare', role: 'watcher', rules: [
     share('deadpan', 'flat face', (x) => x.face === 'flat', 0.9),
@@ -558,6 +578,9 @@ const SPECS = {
 
 // How each moment is set up in the mock floor, and how long to watch it.
 const OUTAGE = "S.outage = { productId: S.products[0].id, kind: 'db_wipe', severity: 3, weeks: 0, unrecoverable: false, responderIds: ['s1', 's2', 's3'], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '' }; R.sync(S); R.handleEvents([{ type: 'incident', kind: 'db_wipe', productId: S.products[0].id, caught: false, severity: 3 }], S);";
+// The worst kind, that nobody can fix.
+const HOPELESS = OUTAGE.replaceAll('severity: 3', 'severity: 5').replace('unrecoverable: false', 'unrecoverable: true');
+const smaller = (caught) => `R.handleEvents([{ type: 'incident', kind: 'db_wipe', productId: S.products[0]?.id, caught: ${caught}, severity: 2 }], S);`;
 // The first user test with a problem in it, in the garage, answered 9 s in (the card opens at 8).
 const userTest = (problem, choice) => ({ moment: 'visitor', query: 'mock=garage', seconds: 9 + 12,
   patch: { projects: [{ id: 'usertest', kind: 'new', name: 'Clippy Returns', progress: 5, pointsNeeded: 10, userTest: { problem, fixed: null } }],
@@ -652,6 +675,12 @@ const SCENARIOS = {
   respond: { query: 'mock=floor', patch: {}, seconds: 12, steps: [{ at: 0, js: OUTAGE }] },
   respond_desk: { moment: 'respond', query: 'mock=floor', patch: {}, seconds: 12,
     steps: [{ at: 0, js: `S.office.placed = S.office.placed.filter((p) => p.itemId !== 'server_rack'); R.sync(S); ${OUTAGE}` }] },
+  // The whole scene to each of its ends: fixed, hopeless, and the two kinds that took nothing down.
+  respond_fixed: { moment: 'respond', query: 'mock=floor', patch: {}, seconds: 26,
+    steps: [{ at: 0, js: OUTAGE }, { at: 600, js: 'S.outage = null;' }] },
+  respond_stuck: { moment: 'respond', query: 'mock=floor', patch: {}, seconds: 26, steps: [{ at: 0, js: HOPELESS }] },
+  respond_through: { moment: 'respond', query: 'mock=hq', patch: {}, seconds: 18, steps: [{ at: 0, js: smaller(false) }] },
+  respond_caught: { moment: 'respond', query: 'mock=floor', patch: {}, seconds: 16, steps: [{ at: 0, js: smaller(true) }] },
   // The consultants at the HQ door, where the sim stages their chair. Who walks in to be
   // interviewed (the nearest idle staffer, seeded) decides how long the walk takes, so the interview
   // beat is scored for a fixed window starting once they arrive, not over the whole run.

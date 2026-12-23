@@ -13,6 +13,7 @@ import { createTrail, hairTrail, SCARF_TRAIL } from './trail.js';
 import { rigClips, rigEnabled } from './rig.js';
 import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
+import { tiredPose } from './tired.js';
 
 // Chibi assembly from the named parts in chibi.glb, animated with plain transforms.
 // Pivots: neck (head parts), waist (torso parts), shoulder (arm), wrist (hand), hip (leg), ankle (shoe).
@@ -36,10 +37,12 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'shrug', 'nodsit'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'headshake', 'gotit', 'shrug', 'nodsit'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
+// Shaking the head: radians each way (more than shows, as the pose eases after it), and seconds for both shakes.
+const HEADSHAKE = { turn: 0.6, s: 1.2 };
 // Shoulder angle that puts seated hands on the keys, before subtracting the pose's forward lean.
 const TYPE_REACH = -1.32;
 // The game pose at a desk: lean, head bow, extra mouse-arm reach, keys-hand spread, mouse-arm pitch and spread.
@@ -108,6 +111,19 @@ const LOOK_X = MORPHS.indexOf('lookX'), LOOK_UP = MORPHS.indexOf('lookUp'), LOOK
 const TALK = MORPHS.indexOf('talk');
 const FACE_BLEND_S = 0.18;   // default seconds an expression takes to blend in or out
 const ROLL_HEAD = [0.32, 0.22];   // eye-roll head tip back and side swing (radians)
+// What the head does while a strong reaction lasts, so it reads at default zoom where a mouth is a few
+// pixels: how far it lifts off the desk and tilts to the side, and a shake about one axis (radians, and
+// radians per second). Only in poses that leave the head and hands free.
+const FACE_HEAD = {
+  delighted: { up: 0.4, shake: ['headX', 0.07, 13] },
+  beaming: { up: 0.3 },
+  shocked: { up: 0.34 },
+  panicked: { up: 0.22, shake: ['headY', 0.2, 11] },
+  gritted: { up: 0.12, shake: ['headZ', 0.05, 24] },
+  sad: { up: 0.06, tilt: 0.3 },
+  frustrated: { up: 0.16, shake: ['headY', 0.24, 8] },
+};
+const HEAD_FREE = new Set(['idle', 'typing', 'walk', 'sit', 'tablesit']);
 // 'batswing': arm pitch at the top and at the blow, the lean at the top, and the arms' outward spread
 // at the top and at the blow (negative brings the hands in).
 const BAT_SWING = [-2.7, -1.75, -0.12, 0.2, -0.1];
@@ -587,14 +603,16 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let blinkHeld = null;   // true or false: the eyes follow setBlink instead of blinking on their own
   let eyesShut = false;   // the eyes were closed last face update
   let rollT = 0;          // seconds into the current eye-roll
+  let faceX = 0, faceY = 0, faceZ = 0;   // how far a reaction has moved the head
   let emoteKind = null;
   let emoteT = 0;
   let tint = 0;
   let mood = 'ok';
   let tired = false, napSide = 1, napHigh = false;
-  const cur = { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.1, armRX: 0, armRY: 0, armRZ: -0.1, squash: 1, twist: 0 };
+  const cur = { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.1, armRX: 0, armRY: 0, armRZ: -0.1, squash: 1, twist: 0, tip: 0 };
   let passTo = 0, pass = 0;   // which side someone is squeezing past on (1 their left, -1 their right) and how tightly
   let passBowTo = 0, passBow = 0;   // the same in front (up to 1) or behind (down to -1)
+  let headSteady = false;   // a scene has given them something to face, so a reaction leaves the head be
   const tgt = { ...cur };
   const phase = rand() * Math.PI * 2;
 
@@ -611,8 +629,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   let blendT = BLEND_S;
   const snap = pivotList.map(() => ({ q: new THREE.Quaternion(), p: new THREE.Vector3() }));
   const tmpQ = new THREE.Quaternion();
-  // Variants the clips do not cover stay procedural: the drooping idle and the tired walk.
-  const RIG_PROCEDURAL = { idle: () => tired || mood === 'coasting', walk: () => tired };
+  // Variants the clips do not cover stay procedural: the drooping idle, the tired walk and the turns
+  // somebody tired takes at their desk.
+  const RIG_PROCEDURAL = { idle: () => tired || mood === 'coasting', walk: () => tired, tired: () => true };
   function rigPose(dt) {
     const clip = (rigEnabled() || ALWAYS_CLIP.test(anim)) && !RIG_PROCEDURAL[anim]?.() ? rigClips()?.get(anim) ?? null : null;
     if (clip !== rigClip) {
@@ -651,6 +670,30 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     });
   }
 
+  // A reaction moves the head too, on top of a clip or a procedural pose alike.
+  function facePose(k, dt) {
+    let x = 0, y = 0, z = 0;
+    // An eye-roll tips the head back and swings it once to the side with the eyes, so it reads from
+    // behind a monitor at default zoom.
+    rollT = faceName() === 'eyeroll' ? rollT + dt : 0;
+    if (rollT > 0) {
+      x = -ROLL_HEAD[0] * Math.min(1, rollT / 0.25);
+      z = ROLL_HEAD[1] * Math.sin(Math.min(1, rollT / ROLL_SWING_S) * Math.PI);
+    }
+    const f = faceExpr && !headSteady && HEAD_FREE.has(anim) ? FACE_HEAD[faceExpr.name] : null;
+    if (f) {
+      x -= f.up;
+      z += f.tilt ?? 0;
+      if (f.shake) {
+        const by = f.shake[1] * Math.sin(t * f.shake[2]);
+        if (f.shake[0] === 'headX') x += by; else if (f.shake[0] === 'headY') y += by; else z += by;
+      }
+    }
+    faceX += (x - faceX) * k; faceY += (y - faceY) * k; faceZ += (z - faceZ) * k;
+    if (Math.abs(faceX) + Math.abs(faceY) + Math.abs(faceZ) < 0.002) return;
+    headGroup.rotation.x += faceX; headGroup.rotation.y += faceY; headGroup.rotation.z += faceZ;
+  }
+
   // Squeezing past someone, on top of a clip or a procedural pose alike: the near shoulder turns
   // back, the body leans away, the near arm tucks in across the front and the head turns to them.
   // Someone passing right behind or in front of a stander has them lean forward or back out of the way.
@@ -673,7 +716,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   function pose(dt) {
     const s = Math.sin;
-    Object.assign(tgt, { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.12, armRX: 0, armRY: 0, armRZ: -0.12, squash: 1, twist: 0 });
+    Object.assign(tgt, { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.12, armRX: 0, armRY: 0, armRZ: -0.12, squash: 1, twist: 0, tip: 0 });
     const seated = SEATED.has(anim);
     if (seated) {
       tgt.bodyY = SEAT_HIP_Y - HIP_Y;
@@ -1082,23 +1125,16 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.headZ = 0.25;
         break;
       }
-      case 'tired': {
-        // Exhausted but working: chin propped on one hand, the other hand typing slowly.
-        const nod = Math.max(0, s(t * 0.9 + phase)) ** 8;
-        tgt.bodyZ = -0.05;
-        tgt.lean = 0.3;
-        tgt.headX = 0.22 + nod * 0.25;
-        tgt.headZ = 0.22;
-        tgt.armRX = -2.0; tgt.armRZ = -0.55;
-        tgt.armLX = TYPE_REACH - 0.3 - 0.12 - Math.abs(s(t * 6)) * 0.05; tgt.armLZ = 0.3;
-        tgt.bodyY -= 0.02;
+      case 'tired':
+        tiredPose(tgt, t, phase, TYPE_REACH);
         break;
-      }
       case 'desknap': {
         // A short nap on folded arms, gently breathing: sat back like burnout so the head rests on
         // the arms on the desk rather than in it.
         tgt.bodyZ = -0.12;
-        tgt.lean = napHigh ? NAP_HIGH.lean : 0.55;
+        // The arms fold on the desk first and the body follows them down.
+        const folded = Math.max(cur.armLX, cur.armRX) < -2;
+        tgt.lean = !folded ? 0.2 : napHigh ? NAP_HIGH.lean : 0.55;
         tgt.headX = napHigh ? NAP_HIGH.headX : 0.42;
         tgt.headZ = 0.45 * napSide;
         tgt.armLX = tgt.armRX = napHigh ? NAP_HIGH.arm : -2.6;
@@ -1139,6 +1175,24 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.headX = 0.12;
         tgt.armLZ = 0.05; tgt.armRZ = -0.05;
         break;
+      case 'headshake': {
+        // No use: two turns of the head each way with both hands open, then the shoulders drop.
+        const k = Math.min(1, Math.max(0, (animT - HEADSHAKE.s) / 0.3));
+        tgt.headY = k < 1 ? s(animT * Math.PI * 4 / HEADSHAKE.s) * HEADSHAKE.turn * (1 - k) : 0;
+        tgt.headX = 0.05 + 0.2 * k;
+        tgt.lean = 0.05 * k;
+        tgt.armLX = tgt.armRX = -0.55 + 0.35 * k;
+        tgt.armRZ = 0.85 - 0.75 * k; tgt.armLZ = -tgt.armRZ;
+        break;
+      }
+      case 'gotit': {
+        // All is well: a fist comes up beside the head with two nods.
+        const up = Math.min(1, animT / 0.2);
+        tgt.armRX = -0.5 * up; tgt.armRZ = 2.2 * up + s(Math.min(animT, 0.9) * Math.PI * 4 / 0.9) * 0.18;
+        tgt.headX = -0.06 + Math.max(0, s(Math.min(animT, 0.9) * Math.PI * 4 / 0.9)) * 0.38;
+        tgt.armLX = -0.15; tgt.armLZ = 0.2;
+        break;
+      }
       case 'nap':
         // Lying on the back, the upper body inclined so the head rests up on an armrest.
         tgt.pitch = -Math.PI / 2 + 0.3;
@@ -1315,14 +1369,6 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     }
     if (mood === 'coasting' && !seated && anim === 'idle') { tgt.headX += 0.25; tgt.lean += 0.12; }
     if (tired && !seated && anim === 'idle') { tgt.headX += 0.3; tgt.lean += 0.15; tgt.bodyY -= 0.015; }
-    // An eye-roll tips the head back and swings it once to the side with the eyes, so it reads from
-    // behind a monitor at default zoom.
-    rollT = faceName() === 'eyeroll' ? rollT + dt : 0;
-    if (rollT > 0) {
-      const u = Math.min(1, rollT / ROLL_SWING_S);
-      tgt.headX -= ROLL_HEAD[0] * Math.min(1, rollT / 0.25);
-      tgt.headZ += ROLL_HEAD[1] * Math.sin(u * Math.PI);
-    }
     // Following a target turns the head part of the way; the eyes do the rest (updateFace).
     if (faceLook) {
       const tg = faceLook.target;
@@ -1345,13 +1391,14 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     if (!rigPose(dt)) {
       body.position.set(0, cur.bodyY, cur.bodyZ);
       body.rotation.set(cur.pitch, 0, 0);
-      torso.rotation.set(cur.lean, cur.twist, 0);
+      torso.rotation.set(cur.lean, cur.twist, cur.tip);
       headGroup.rotation.set(cur.headX, cur.headY, cur.headZ);
       legs[0].rotation.set(cur.legL, 0, 0);
       legs[1].rotation.set(cur.legR, 0, 0);
       arms[0].shoulder.rotation.set(cur.armLX, 0, cur.armLZ);
       arms[1].shoulder.rotation.set(cur.armRX, 0, cur.armRZ);
     }
+    facePose(k, dt);
     passPose(dt);
     blendIn(dt);
     if (held?.userData.handSpan) {
@@ -1601,6 +1648,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     // behind (down to -1), nearer 0 the more room there is.
     setPass(side, ahead = 0) { passTo = tighten(side); passBowTo = tighten(ahead); },
     get pass() { return { side: pass, ahead: passBow }; },
+    // While on, a strong reaction shows on the face only: the head keeps facing what a scene set it to.
+    setHeadSteady(on) { headSteady = !!on; },
     // Mouth opening for speech, 0..1 (a voice take's loudness envelope).
     setTalk(v) { faceTalk = Math.max(0, Math.min(1, v)); },
     // Eyes shut (true) or open (false) from now on, with no blinks of their own; null hands blinking back.

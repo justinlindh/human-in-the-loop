@@ -778,6 +778,40 @@ export const ITEMS = [
     publish: true,
   },
 
+  // docs/features/moments.md: the AI interview. An Agents-era company with the policy on and a meeting
+  // table hires its first candidate, which the sim always stages; the camera eases in on the hire.
+  {
+    id: 'moment-ai-interview', title: 'Staged moment: AI interview', query: 'seed=1&speed=0', warmup: 4,
+    setup: `(async () => {
+      const { createGame } = await import('/src/sim/state.js');
+      const { tick, dispatch } = await import('/src/sim/index.js');
+      const { suggestPlacement } = await import('/src/sim/office.js');
+      const b = await import('/src/sim/bots.js');
+      const { saveGame } = await import('/src/save/save.js');
+      const s = createGame({ seed: 1, startEra: 'agents' });
+      for (let i = 0; i < 6 && !s.gameOver; i++) { b.botDecide('balanced', s); b.botTurn('balanced', s); tick(s); }
+      if (!dispatch(s, { type: 'setPolicy', id: 'ai_interviews', on: true }).ok) throw new Error('the AI Video Interviews policy would not switch on');
+      s.cash = 1e6;
+      const spot = suggestPlacement(s, 'meeting_table');
+      if (!spot || !dispatch(s, { type: 'placeItem', itemId: 'meeting_table', x: spot.x, y: spot.y, rot: spot.rot }).ok) throw new Error('no free spot for a meeting table');
+      if (!saveGame(s, localStorage)) throw new Error('could not save the agents game');
+      const r = window.__HITL.controls.continueGame();
+      if (!r.ok) throw new Error('the game refused the agents save: ' + (r.reason ?? ''));
+      ${CLEAN};
+      window.__HITL.setSpeed(1);
+    })()`,
+    actions: [
+      ...[0, 0.3, 0.6].map((at) => ({ at, js: CLEAR_CARDS })),
+      { at: 1, js: `(() => { const H = window.__HITL, c = H.state.candidates[0]; if (!H.dispatch({ type: 'hire', candidateId: c.id }).ok) throw new Error('capture: the hire was refused'); window.__hire = c.id; })()` },
+      ...FOLLOW(`() => { let o = null; window.__hitlRender.scene.traverse((x) => { if (!o && x.userData.staffId === window.__hire) o = x.parent; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, 3, 1.2, 9),
+      { at: 4, js: `(() => { if (window.__hitlRender.walkOf(window.__hire)?.temp?.moment !== 'ai_interview') console.error('capture: the interview is not playing'); })()` },
+      ...CAMLOG(12),
+    ],
+    screenshots: [3, 5, 7],
+    out: [{ path: 'moments/ai-interview.mp4', size: '1280x720', from: 0.8, seconds: 11, loop: 'none' }], seconds: 12,
+    publish: true,
+  },
+
   // docs/features/interface.md: Reports > Inventory of a pre-internet company with a boxed release and a batch on order.
   {
     id: 'iface-inventory', title: 'Interface: Reports > Inventory', query: 'seed=1&eras&speed=0', still: true, warmup: 1,

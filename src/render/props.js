@@ -10,6 +10,7 @@ import { mat, glow } from './materials.js';
 import { holdSeconds } from './reading.js';
 import { packOn } from './packs.js';
 import { groundY } from './surroundings.js';
+import { cupSpot } from './tired.js';
 
 // Staged props (contract: Staged props): the open decision's stage prop and the lingering
 // office.props, diffed each sync. New props pop in, gone ones shrink away, on the frame clock.
@@ -700,6 +701,8 @@ function deskGrid(e, hands = true) {
     }
   });
   if (hands) mark(-0.3, 0.3, -0.2, TOP_Z1);
+  const cups = cupSpot(e.obj);
+  if (cups) mark(cups.x - cups.foot, cups.x + cups.foot, cups.z - cups.foot, cups.z + cups.foot);
   // Off the top is taken too, so nothing lands in the air beside a narrow desk.
   if (tx1 > tx0) {
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
