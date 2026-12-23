@@ -142,7 +142,7 @@ export function shortAmount(part) {
 // `here` holds the ids of people on staff: a part can name someone who is not in the office yet.
 // Parts add up only when they land together: the same key, the same week and the same length, each with an
 // amount. Company amounts simply add; people's are averaged over the team. Anything else keeps its own line.
-function together(parts, team) {
+export function together(parts, team) {
   const groups = new Map();
   parts.forEach((p, i) => {
     const key = p.amount == null || p.vague ? i : `${p.key}|${p.inWeeks ?? 0}|${p.weeks ?? 0}`;

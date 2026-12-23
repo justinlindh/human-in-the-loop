@@ -1,4 +1,5 @@
-import { h, setText, fmtMoney, fmtNum, setClass, calendarDate } from '../dom.js';
+import { h, setText, setHidden, fmtMoney, fmtNum, setClass, calendarDate } from '../dom.js';
+import { officeLogOf, officeLogList } from './officeLog.js';
 import { calendarWeek } from '../../sim/util.js';
 import { ERA_STARTS } from '../../data/era-modes.js';
 import { categoryName, productSubtitle, CATEGORY, ANGLE } from '../content.js';
@@ -66,14 +67,30 @@ export function reportsPanel(ctx, arg) {
     { id: 'inventory', icon: 'item.retail_shelf', label: 'Inventory' },
     { id: 'combos', icon: 'star', label: 'Combos' },
     { id: 'acquire', icon: 'money', label: 'Acquisitions' },
-  ], tab, (id) => { tab = id; t.set(id); render(); });
+  ], tab, (id) => { tab = id; logOpen = false; t.set(id); render(); syncLog(ctx.getState()); });
   // Acquisitions appear once the sim offers companies for sale.
   t.setHidden('acquire', !Array.isArray(ctx.getState().market?.forSale));
   t.setHidden('inventory', !hasInventory(ctx.getState()));
   const host = h('div');
   const bannerHost = h('div');
   const ipoHost = h('div');
-  const root = h('div', null, bannerHost, ipoHost, host);
+  const logHost = h('div');
+  const root = h('div', null, bannerHost, ipoHost, logHost, host);
+  // The office's log opens over the Money report, from a row at its top once there is something in it.
+  let logOpen = false, logSig = null;
+  const showLog = (open) => { logOpen = open; syncLog(ctx.getState()); root.closest('.panel-body')?.scrollTo?.({ top: 0 }); };
+  const syncLog = (s) => {
+    const log = officeLogOf(s);
+    const open = logOpen && tab === 'overview' && log.length > 0;
+    const sig = tab === 'overview' ? `${open}|${log.length}|${log.at(-1)?.id}` : '';
+    if (sig === logSig) return;
+    logSig = sig;
+    setHidden(host, open);
+    if (tab !== 'overview' || !log.length) logHost.replaceChildren();
+    else if (open) logHost.replaceChildren(h('button.btn.small.olog-back', { type: 'button', onclick: () => showLog(false) }, '‹ Back to Money'), officeLogList(ctx, s));
+    else logHost.replaceChildren(h('button.btn.olog-open', { type: 'button', onclick: () => showLog(true) },
+      h('span', { text: `The office decided ${log.length} ${log.length === 1 ? 'thing' : 'things'}` }), h('span', { text: '›' })));
+  };
   let retireSig = null;
   let ipoList = null;
   // From the year retiring opens until the IPO is open, what it still needs.
@@ -284,6 +301,7 @@ export function reportsPanel(ctx, arg) {
   const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); };
   addEventListener('resize', onResize);
   syncBanner(ctx.getState());
+  syncLog(ctx.getState());
   return {
     el: root,
     tabs: t.el,
@@ -295,6 +313,7 @@ export function reportsPanel(ctx, arg) {
       t.setHidden('acquire', !Array.isArray(sale));
       if (Array.isArray(sale)) t.setLabel('acquire', `Acquisitions (${offersOpen(s).length})`);
       syncBanner(s);
+      syncLog(s);
       if (host.firstChild) views[tab].update(s);
     },
   };
