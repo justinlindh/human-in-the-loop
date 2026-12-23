@@ -12,6 +12,7 @@ import { createPromptView } from './chatPrompts.js';
 import { createPostBar } from './yakPosts.js';
 import { memeView, createMemeBox } from './memes.js';
 import { companyKey } from './saveKey.js';
+import { wire, setSwitch, letGo } from './switch.js';
 
 const CHANNELS = CHAT_CHANNELS;
 const MAX_PER_CHANNEL = 60;
@@ -30,7 +31,7 @@ const EMOTICONS = { '😂': ':D', '😬': ':-S', '👀': 'o_o', '❤️': '<3', 
 
 // Yak: the office's team chat. Channels with unread badges, threads, reactions, and names you
 // can click to find the person. Messages stay bounded per channel in memory and in the DOM.
-export function createChat(root, { getState, onName, onMaximize, onAnswer, onPost, onShown } = {}) {
+export function createChat(root, { getState, onName, onMaximize, onAnswer, onPost, onShown, secondsLeft } = {}) {
   const store = Object.fromEntries(CHANNELS.map((c) => [c, []]));
   const unread = Object.fromEntries(CHANNELS.map((c) => [c, 0]));
   let current = 'general';
@@ -47,7 +48,8 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const sizeBtns = Object.keys(SIZES).map((k) => h('button.ysz', { title: `${k[0].toUpperCase()}${k.slice(1)} Yak`, 'aria-label': `${k} size`, onclick: stop(() => setSize(k, null)) }, k[0].toUpperCase()));
   const maxBtn = h('button.ysz.ymax', { title: 'Open Yak big', 'aria-label': 'Maximize Yak', onclick: stop(() => setMax(!maximized)) }, icon('expand', { size: 13 }));
   let level = yakLevel();
-  const levelBtn = h('button.ysz.ylevel', { type: 'button', onclick: stop(() => setYakLevel(level === 'off' ? 'important' : 'off')) });
+  const levelBtn = h('button.ysz.ylevel', { type: 'button', role: 'switch', onclick: stop(() => setYakLevel(level === 'off' ? 'important' : 'off')) });
+  letGo(levelBtn);
   const head = h('div.chat-head', { title: touchUI() ? 'Yak' : 'Yak (C)', onclick: () => { if (!maximized) toggle(); } },
     h('span.slogo', null, icon('brand.yak', { size: 18 })), h('b.sbrand', { text: 'Yak' }), replyMark, totalBadge,
     h('span.ysizes', null, levelBtn, ...sizeBtns, maxBtn), caret);
@@ -69,7 +71,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const periodBar = h('div.period-chat-status', { hidden: true }, presence, away);
   const list = h('div.chat-body');
   const el = h('div.chat.yak', { dataset: { occludes: '', chatApp: 'yak' } }, grip, head, periodBar, tabsEl, quiet, list);
-  const prompts = createPromptView({ list, onAnswer });
+  const prompts = createPromptView({ list, onAnswer, secondsLeft });
   // The founder's quick posts: a successful one shows its channel, scrolled to the new post.
   const posts = createPostBar({ layer: root.closest('.hitl') ?? root, getState, onPost: (o) => {
     const res = onPost?.(o.id) ?? { ok: false };
@@ -365,10 +367,11 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   function setLevel(v) {
     level = normalizeYak(v);
     const l = YAK_LEVELS.find((x) => x.v === level);
-    levelBtn.replaceChildren(icon(LEVEL_ICON[level], { size: 13 }));
+    levelBtn.replaceChildren(icon(LEVEL_ICON[level], { size: 13 }), wire());
     levelBtn.dataset.level = level;
+    setSwitch(levelBtn, level !== 'off');
     setTip(levelBtn, `${l.tip}. Tap to change.`);
-    levelBtn.setAttribute('aria-label', l.tip);
+    levelBtn.setAttribute('aria-label', 'Yak');
     el.classList.toggle('yak-off', level === 'off');
     if (level === 'off' && !maximized) toggle(true);
     refreshBadges();

@@ -54,7 +54,8 @@ export function createOfficePrompt() {
       const next = current(s);
       if (!next) return [];
       return [{
-        key: `office-move-${s.officeStage}`, icon: 'office', text: `${next.name} is within reach · ${fmtMoney(next.upgradeCost)}`,
+        key: `office-move-${s.officeStage}`, icon: 'office', text: `You can move to the ${next.name}`,
+        note: `It costs ${fmtMoney(next.upgradeCost)} and has room for more people. There's no hurry.`, verb: 'See the office',
         go: ['office'], later: { label: 'Later', run: () => markSeen(s) },
       }];
     },

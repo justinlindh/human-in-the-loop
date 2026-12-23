@@ -114,7 +114,7 @@ export function annualSystem(ctx) {
     const customers = sum(liveProducts(state), (p) => p.customers);
     ctx.emit({
       type: 'toast', tone: 'info',
-      text: `${year} in review: MRR $${Math.round(totalMrr(state)).toLocaleString('en-US')}, ${customers.toLocaleString('en-US')} customers, ${state.staff.length} people.`,
+      text: `${year} in review: $${Math.round(totalMrr(state)).toLocaleString('en-US')} a month, ${customers.toLocaleString('en-US')} customers, ${state.staff.length} people.`,
     });
   }
 }

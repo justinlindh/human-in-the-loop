@@ -46,14 +46,36 @@ take h 2; h=$!; until_grep 'held for a run ahead' "$tmp/h.log" || fail "nothing 
 running 4; wait "$g"; running 0; wait "$h"; [ "$(order)" = "g h" ] || fail "the held one follows: $(order)"
 unset HITL_REMOTE_QUEUE_PASS
 
-# A front place goes ahead of everyone waiting, and nothing passes it while it does not fit.
+# A release starts at once, however full the runners are, and nothing else starts until its place is
+# given up.
+cat >"$tmp/release.mjs" <<JS
+import { existsSync } from 'node:fs';
+import { takeTurn } from '$HERE/remote-queue.mjs';
+const done = await takeTurn(() => { throw new Error('a release does not look first'); }, 12, { front: true });
+console.log('playing', done.shards);
+while (!existsSync('$tmp/release-over')) await new Promise((r) => setTimeout(r, 50));
+done();
+JS
 reset 14; take i 1; i=$!; until_grep '1st in line' "$tmp/i.log"
-take j 7 front; j=$!; until_grep '1st in line' "$tmp/j.log" && until_grep '2nd in line' "$tmp/i.log" || fail "a front place goes ahead: $(cat "$tmp/j.log" "$tmp/i.log")"
-running 8; until_grep 'held for a run ahead' "$tmp/i.log" || fail "nothing passes a release: $(cat "$tmp/i.log")"
-running 7; wait "$j"; running 6; wait "$i"; [ "$(order)" = "j i" ] || fail "the release starts first: $(order)"
+timeout 30 node "$tmp/release.mjs" >"$tmp/release.log" 2>&1 & j=$!
+until_grep 'playing 12' "$tmp/release.log" || fail "a release starts at once: $(cat "$tmp/release.log")"
+running 0; until_grep 'held while a release plays' "$tmp/i.log" || fail "nothing starts while a release plays, free shards or not: $(cat "$tmp/i.log")"
+sleep 0.3; [ ! -s "$tmp/order" ] || fail "it was passed anyway: $(order)"
+: >"$tmp/release-over"; wait "$j"; wait "$i"; [ "$(order)" = i ] && [ "$(places)" = 0 ] || fail "the held one follows: $(order), $(places) left"
+
+# When a playing run expects to end, and the note other processes read it from.
+said="$(node --input-type=module -e "
+  const { expectedEnd, playing, nowPlaying } = await import('$HERE/remote-queue.mjs');
+  const job = (status, from, to) => ({ name: 'play (0)', status, startedAt: new Date(from).toISOString(), completedAt: to && new Date(to).toISOString() });
+  const min = 60000, at = 100 * min;
+  console.log(expectedEnd([job('queued', 0)], at), (expectedEnd([job('completed', 80 * min, 90 * min), job('in_progress', 95 * min), job('queued', 0)], at) - at) / min);
+  playing('7', 3, null); console.log(nowPlaying().map((r) => r.run + ':' + r.shards).join());
+")"
+[ "$said" = $'null 15\n7:3' ] || fail "the expected end of a run: $said"
+[ "$(node "$HERE/remote-queue.mjs")" = "" ] && [ "$(places)" = 0 ] || fail "a run whose process has gone is no longer playing: $(places) left"
 
 # Past its deadline a place is given up; an interrupted wait gives up its place too.
-reset 14; take k 7 front 200; wait $!
+reset 14; take k 7 '' 200; wait $!
 [ "$(order)" = gave-up ] && [ "$(places)" = 0 ] || fail "past its deadline the place is given up: $(order), $(places) left"
 take l 7; l=$!; until_grep 'wants 7' "$tmp/l.log"; kill -TERM "$l"; wait "$l" 2>/dev/null
 reset 0; take m 14; wait $!; [ "$(order)" = m ] && [ "$(places)" = 0 ] || fail "an interrupted wait holds nothing: $(order), $(places) left"

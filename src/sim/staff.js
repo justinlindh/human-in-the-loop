@@ -425,6 +425,16 @@ export function juniorLearning(state, p, mentor = mentorOf(state, p)) {
     : 1 - B.juniorXpAutomationPenalty * state.automation.engineering.level;
 }
 
+// Counts down a week of someone's time away and returns whether they are back, in the job they go to.
+export function weekAway(state, p) {
+  if (p.mood !== 'away' || !(p.sabbaticalWeeksLeft > 0) || --p.sabbaticalWeeksLeft > 0) return false;
+  p.mood = 'ok';
+  const back = state.flags[`returnTo_${p.id}`];
+  delete state.flags[`returnTo_${p.id}`];
+  p.assignment = back && state.projects.some((j) => j.id === back) ? { type: 'project', targetId: back } : defaultAssignment(p);
+  return true;
+}
+
 export function staffUpkeep(ctx) {
   const { state } = ctx;
   for (const p of state.staff) {
@@ -439,19 +449,12 @@ export function staffUpkeep(ctx) {
       if (!workshopDue(state, p)) levelUp(ctx, p);
     }
     if (workshopDue(state, p)) landTraining(ctx, p);
-    if (p.mood === 'away' && p.sabbaticalWeeksLeft > 0) {
-      p.sabbaticalWeeksLeft--;
-      if (p.sabbaticalWeeksLeft === 0) {
-        p.mood = 'ok';
-        const back = state.flags[`returnTo_${p.id}`];
-        delete state.flags[`returnTo_${p.id}`];
-        p.assignment = back && state.projects.some((j) => j.id === back) ? { type: 'project', targetId: back } : defaultAssignment(p);
-        const from = state.flags[`awayFor_${p.id}`];
-        delete state.flags[`awayFor_${p.id}`];
-        ctx.emit({ type: 'toast', text: from ? `${p.name} is back from the ${from.toLowerCase()}, full of ideas.` : `${p.name} is back, rested and dangerous.`, tone: 'good', topic: 'back', subjectId: p.id,
-          short: from ? 'Back! Full of ideas' : 'Back, rested and dangerous' });
-        if (p.training) landTraining(ctx, p);
-      }
+    if (weekAway(state, p)) {
+      const from = state.flags[`awayFor_${p.id}`];
+      delete state.flags[`awayFor_${p.id}`];
+      ctx.emit({ type: 'toast', text: from ? `${p.name} is back from the ${from.toLowerCase()}, full of ideas.` : `${p.name} is back, rested and dangerous.`, tone: 'good', topic: 'back', subjectId: p.id,
+        short: from ? 'Back! Full of ideas' : 'Back, rested and dangerous' });
+      if (p.training) landTraining(ctx, p);
     }
   }
   for (const p of state.staff) progressRecords(ctx, p);

@@ -38,6 +38,20 @@ function busy(seed = 1) {
 }
 
 describe('eligibility', () => {
+  it('the press only laughs at an "API call with a logo" when the product has an AI model (#2665)', () => {
+    const s = game();
+    s.week = 60;
+    const id = 'press_wrapper_mockery', mocked = () => eligibleEvents(s).some((e) => e.id === id);
+    addProduct(s, { name: 'Vaultly', model: null, score: 4 });
+    expect(mocked()).toBe(false);
+    // A good AI product doesn't bring it on because a plain one scores badly.
+    const good = addProduct(s, { name: 'Inboxer', model: 'chatgbt', score: 8 });
+    expect(mocked()).toBe(false);
+    good.score = 5;
+    expect(mocked()).toBe(true);
+    expect(resolveSubjects(s, EVENTS[id])).toEqual([good]);
+  });
+
   it('respects when, subject availability, and cooldown', () => {
     const s = game();
     const ids = () => eligibleEvents(s).map((e) => e.id);
@@ -441,7 +455,7 @@ describe('annual calendar', () => {
     s.week = 52 + 51;
     const c3 = ctxOf(s);
     annualSystem(c3);
-    expect(c3.events.some((e) => e.type === 'toast' && /MRR/.test(e.text))).toBe(true);
+    expect(c3.events.some((e) => e.type === 'toast' && / in review: \$[\d,]+ a month, /.test(e.text))).toBe(true);
   });
 
   it('gives a joke award for an unrecoverable outage that year', () => {

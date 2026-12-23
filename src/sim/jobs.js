@@ -11,6 +11,7 @@ import { weeklyHype } from './marketing.js';
 import { weeklyMeaning } from './meaning.js';
 import { juniorLearning, mentorOf, validateAssignment } from './staff.js';
 import { offered } from './advisors.js';
+import { eraAtLeast } from './eras.js';
 
 const first = (p) => p.name.split(' ')[0];
 const covered = (have, need) => 100 * (1 - shortOf(have, need));
@@ -28,7 +29,7 @@ function weeklyJoins(state) {
 }
 
 // Everything a job can move, as the player sees it: { key: { label, value, unit, less } }. less: lower is better.
-function meters(state) {
+export function meters(state) {
   const out = {};
   const add = (key, label, value, unit, less = false) => { out[key] = { label, value: round(value, unit === 'pct' ? 0 : 1), unit, less }; };
   if (live(state)) {
@@ -39,7 +40,7 @@ function meters(state) {
     const hype = weeklyHype(state);
     for (const p of liveProducts(state)) add(`marketing:${p.id}`, `Hype a week for ${p.name}`, hype[p.id], 'points');
   }
-  if (oversightRequired(state) > 0) add('oversight', 'Oversight covered', covered(oversightProvided(state), oversightRequired(state)), 'pct');
+  if (oversightRequired(state) > 0) add('oversight', 'Checking covered', covered(oversightProvided(state), oversightRequired(state)), 'pct');
   add('security', 'Security posture', securityPosture(state), 'points');
   const rates = projectRates(state);
   for (const j of state.projects) {
@@ -53,7 +54,7 @@ function meters(state) {
 
 // What moved between two readings, split by whether it helps. A project's crew is mentioned only when the project
 // starts or stops moving, and its weeks otherwise.
-function compare(before, after) {
+export function compare(before, after) {
   const better = {}, worse = {};
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     const [kind, id] = key.split(':');
@@ -68,7 +69,7 @@ function compare(before, after) {
 const HYPE_MAX = 100;
 
 // Every job this person could be given, with how much of what it needs is missing (0 to 1).
-function openJobs(state, p) {
+export function openJobs(state, p) {
   const out = [];
   const add = (group, type, label, gap, moves, targetId = null, extra = null) => out.push({ group, assignment: { type, targetId }, label, gap, moves, extra });
   if (live(state)) {
@@ -76,7 +77,7 @@ function openJobs(state, p) {
     const support = supportLoad(state);
     add('run', 'support', 'Support', shortOf(support.have, support.need), ['support']);
   }
-  add('run', 'oversight', 'Oversight', shortOf(oversightProvided(state), oversightRequired(state)), ['oversight']);
+  add('run', 'oversight', eraAtLeast(state, 'agents') ? 'Checking the agents' : 'Checking the work', shortOf(oversightProvided(state), oversightRequired(state)), ['oversight']);
   if (cyberChance(state) > 0) add('run', 'security', 'Security', shortOf(securityPosture(state), B.jobs.posture), ['security']);
 
   if (p.role === 'engineer' || p.role === 'designer' || p.founder) {

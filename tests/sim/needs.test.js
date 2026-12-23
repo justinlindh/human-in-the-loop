@@ -15,7 +15,7 @@ function burning() {
 
 describe('issue #2034: NEEDS YOU thresholds', () => {
   it('the thresholds are tunables in balance.js', () => {
-    expect(B.needsYou).toEqual({ runwayWeeks: 8, health: 40, revenueShare: 0.1 });
+    expect(B.needsYou).toEqual({ runwayWeeks: 8, health: 40, revenueShare: 0.1, oversightRisk: 0.002 });
   });
 
   it('runway: weeks of cash at this burn, low at B.needsYou.runwayWeeks or fewer', () => {

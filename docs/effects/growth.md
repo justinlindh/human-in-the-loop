@@ -38,6 +38,6 @@
 |---|---|---|
 | Classic SaaS | 0 | Build products from a category and an approach; Hire, launch, market, and grow the office |
 | The ChatGBT Moment | 195 | Model vendors arrive; Copilot and Summarizer angles; Gentle automation for support and marketing, up to 50%; Incumbents start bolting AI onto everything |
-| Agents | 325 | Agent, Workflow, and AI-native angles; Full automation dials for engineering, QA, and ops; Rogue agents and oversight; AI research tools |
+| Agents | 325 | Agent, Workflow, and AI-native angles; Full automation dials for engineering, QA, and ops; Rogue agents, and people to check them; AI research tools |
 | Consolidation | 526 | Price wars and frequent model deprecations; Incumbents fight back; Acquisition offers arrive more often |
 | The Plateau | 780 | AI is a commodity: automation no longer sets you apart; Well-made products and a trusted brand win customers; Human craft is back in fashion |

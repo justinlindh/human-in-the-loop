@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // The marks over the heads of people, pets and the robot: pictures of small moulded shapes on a cream
 // bubble (the mark_* functions of blender/icons/topics.py), one texture and one material each, shared.
-export const EMOTES = ['sweat', 'sparkle', 'storm', 'lightbulb', 'heart', 'zzz', 'exclamation', 'music', 'typing', 'tired', 'music_like', 'music_dislike'];
+export const EMOTES = ['sweat', 'sparkle', 'storm', 'lightbulb', 'heart', 'zzz', 'exclamation', 'music', 'typing', 'tired', 'music_like', 'music_dislike', 'study'];
 
 const textures = new Map();
 const materials = new Map();
@@ -33,10 +33,19 @@ export const loadEmotes = () => Promise.all(loading);
 export function emoteMaterial(kind) {
   let m = materials.get(kind);
   if (!m) {
-    m = new THREE.SpriteMaterial({ map: emoteTexture(kind), depthTest: false, transparent: true });
+    m = new THREE.SpriteMaterial({ map: emoteTexture(kind), depthTest: false, transparent: true, opacity: shown, visible: shown > 0 });
     materials.set(kind, m);
   }
   return m;
+}
+
+// Every mark in the office at once, 0 hidden to 1 shown: over a head they fill the picture when a
+// camera comes in close (swoops.js).
+let shown = 1;
+export function showMarks(k) {
+  if (k === shown) return;
+  shown = k;
+  for (const m of materials.values()) { m.opacity = k; m.visible = k > 0; }
 }
 
 const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;

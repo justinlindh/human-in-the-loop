@@ -47,6 +47,15 @@ export function weeklyMeaning(state, p) {
   return recovery - drain * Math.max(0, 1 + modifierBonus(state, 'meaningDrain')) - grind - crunch;
 }
 
+// Whether someone is too strained to be anything but burnt out. It starts at strainBurnout, and for someone already
+// burnt out it lets go only once strain has eased below strainRecoveredBelow.
+const isExhausted = (p) => (p.strain ?? 0) >= (p.mood === 'burnout' ? B.strainRecoveredBelow : B.strainBurnout);
+
+// The mood someone at work is in. Burnout comes from emptiness (meaning) or exhaustion (strain).
+export function moodOf(p) {
+  return p.meaning < B.burnoutBelow || isExhausted(p) ? 'burnout' : p.meaning < B.coastingBelow ? 'coasting' : 'ok';
+}
+
 export function meaningSystem(ctx) {
   const { state } = ctx;
   state.ops.oversightRequired = oversightRequired(state);
@@ -58,9 +67,8 @@ export function meaningSystem(ctx) {
     p.meaning = clamp(p.meaning + deltas[i], 0, 100);
     if (p.mood === 'away') return;
     const prev = p.mood;
-    // Burnout comes from emptiness (meaning) or exhaustion (strain); exhaustion lets go once strain has eased.
-    const exhausted = (p.strain ?? 0) >= B.strainBurnout || (prev === 'burnout' && (p.strain ?? 0) >= B.strainRecoveredBelow);
-    p.mood = p.meaning < B.burnoutBelow || exhausted ? 'burnout' : p.meaning < B.coastingBelow ? 'coasting' : 'ok';
+    const exhausted = isExhausted(p);
+    p.mood = moodOf(p);
     p.burnoutWeeks = p.mood === 'burnout' ? p.burnoutWeeks + 1 : 0;
     if (p.mood === 'burnout' && prev !== 'burnout') {
       // Someone exhausted never recovers at work, so the news says what helps.

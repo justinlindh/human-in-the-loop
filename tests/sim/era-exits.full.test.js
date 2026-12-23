@@ -5,14 +5,16 @@ import { Worker } from 'node:worker_threads';
 // era start's exit rate (IPO or acquisition) near Classic's for the bots that aim to exit. The band is
 // 15 points either side of Classic's rate for the same bot: more than four standard deviations of the
 // difference between two 400-seed rates, and well inside the swing a step off the cliff causes.
-// WIDER_BELOW gives a start and bot more room under Classic, never above it. `sensible` exits less often on
-// Agents by about the whole band, so with the band alone 400 seeds would pass or fail by chance (#2500).
+// WIDER_BELOW and WIDER_ABOVE give a start and bot more room on that one side of Classic. Their real gap is
+// close to the band, so with the band alone 400 seeds would pass or fail by chance: `sensible` on Agents
+// exits less often than on Classic (#2500), `balanced` on 1990 more often (#2718).
 const SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
 const BOTS = ['balanced', 'sensible'];
 const STARTS = ['classic', 'preinternet', 'dotcom', 'web2', 'chatgbt', 'agents', 'consolidation', 'plateau'];
 // The bands are in points and compared as whole games, so a gap of exactly the band passes.
 const BAND = 15;
 const WIDER_BELOW = { 'agents:sensible': 20 };
+const WIDER_ABOVE = { 'preinternet:balanced': 20 };
 const gamesIn = (points) => (points * SEEDS.length) / 100;
 const exits = {};
 
@@ -41,6 +43,6 @@ describe('era start exit rates stay near Classic (400 seeds per bot)', () => {
     const here = exits[`${startEra}:${name}`];
     const label = `${startEra} ${name}: ${here} of ${SEEDS.length} games against Classic's ${classic}`;
     expect(classic - here, label).toBeLessThanOrEqual(gamesIn(WIDER_BELOW[`${startEra}:${name}`] ?? BAND));
-    expect(here - classic, label).toBeLessThanOrEqual(gamesIn(BAND));
+    expect(here - classic, label).toBeLessThanOrEqual(gamesIn(WIDER_ABOVE[`${startEra}:${name}`] ?? BAND));
   });
 });

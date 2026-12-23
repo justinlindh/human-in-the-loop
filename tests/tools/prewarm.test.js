@@ -38,12 +38,12 @@ describe('prewarm argument lines', () => {
 describe('prewarm with a fake index', () => {
   beforeAll(() => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'events.jsonl.gz'), 'not a real index'); });
 
-  it('returns at once when the stamp matches this sim code and list', () => {
+  // The index is fake, so a run that answered any query would exit 1.
+  it('does no work when the stamp matches this sim code and list', () => {
     writeFileSync(join(dir, 'prewarm.json'), JSON.stringify({ list: listHash }));
-    const t = Date.now(); const r = run();
+    const r = run();
     expect(r.status).toBe(0);
     expect(r.stderr).toContain(`warm for ${hash}`);
-    expect(Date.now() - t).toBeLessThan(3000);
   });
 
   it('reruns when the list changed, and exits 1 naming a query it could not answer', () => {
