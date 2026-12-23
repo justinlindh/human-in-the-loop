@@ -2,11 +2,11 @@
 
 Every file under `public/audio/` is listed here. Files marked *candidate* are for review and may be replaced.
 
-Lossless FLAC masters of every shipped file, with a manifest of checksums and sources, are attached to the newest `audio-masters-<n>` pre-release on GitHub. Re-encode from those rather than from the lossy files here.
+Lossless FLAC masters of every shipped file, with manifests of checksums and sources, are the `audio-masters-9` pre-release on GitHub plus the add-on folders on the `audio-masters` branch of `justinlindh/human-in-the-loop-media`, later entries winning. Re-encode from those rather than from the lossy files here.
 
 ## Music
 
-Seeds are listed to identify each take. ACE-Step renders that use its planner are not reproducible run to run (the same seed and settings give a different take), so the lossless masters in the `audio-masters-<n>` releases are the only source copies; the files here are the shipped encodes made from them. Re-encode from the masters rather than re-rendering.
+Seeds are listed to identify each take. ACE-Step renders that use its planner are not reproducible run to run (the same seed and settings give a different take), so the lossless masters (release `audio-masters-9` and its add-ons) are the only source copies; the files here are the shipped encodes made from them. Re-encode from the masters rather than re-rendering.
 
 Generated with ACE-Step 1.5 (MIT code and weights; the model card permits commercial use of outputs). XL-sft 4B checkpoint with the 4B planner, 60 steps, 48 kHz. Each file is cut to a seamless loop and mastered to -18 LUFS.
 
