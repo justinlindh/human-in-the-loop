@@ -122,16 +122,19 @@ describe('before the first product', () => {
 describe('menus that wait to be earned', () => {
   it('hides Office and Company until they arrive, and never a menu something points at', () => {
     const s = createGame({ seed: 3 });
-    expect([menuHidden(s, 'office', [], true), menuHidden(s, 'reports', [], true), menuHidden(s, 'build', [], true)]).toEqual([true, true, false]);
-    expect(menuHidden(s, 'reports', [{ go: ['reports'] }], true)).toBe(false);
+    expect([menuHidden(s, 'office'), menuHidden(s, 'reports'), menuHidden(s, 'build')]).toEqual([true, true, false]);
+    expect(menuHidden(s, 'reports', [{ go: ['reports'] }])).toBe(false);
     s.unlocks.office = 4;
-    expect(menuHidden(s, 'office', [], true)).toBe(false);
+    expect(menuHidden(s, 'office')).toBe(false);
     s.tipsSeen['menu.reports'] = 2;
-    expect(menuHidden(s, 'reports', [], true)).toBe(false);
+    expect(menuHidden(s, 'reports')).toBe(false);
   });
 
-  it('shows both from the start while the switch is off', () => {
-    expect(menuHidden(createGame({ seed: 3 }), 'office')).toBe(false);
+  it('shows both in a save from before menus arrived', () => {
+    const s = createGame({ seed: 3 });
+    s.unlocks.office = 0;
+    s.unlocks.company = 0;
+    expect([menuHidden(s, 'office'), menuHidden(s, 'reports')]).toEqual([false, false]);
   });
 });
 
@@ -149,13 +152,12 @@ describe('a tip', () => {
     expect(dueTip(s)).toBe(null);
   });
 
-  it('tells of a menu only where menus arrive, and asks for a desk only when none is free', () => {
+  it('tells of a menu when it arrives, and asks for a desk only when none is free', () => {
     const s = createGame({ seed: 3 });
     s.unlocks.office = 9;
-    expect(dueTip(s)).toBe(null);
-    expect(dueTip(s, { menus: true }).text).toBe('A third person needs a third desk.');
+    expect(dueTip(s).text).toBe('A third person needs a third desk.');
     s.staff.pop();
-    expect(dueTip(s, { menus: true }).text).toBe('Desks, coffee and comfort live here.');
+    expect(dueTip(s).text).toBe('Desks, coffee and comfort live here.');
   });
 });
 

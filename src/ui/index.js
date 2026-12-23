@@ -7,6 +7,7 @@ import.meta.glob('./styles/*.css', { eager: true });
 import { h, calendarDate, fmtMoney } from './dom.js';
 import { lineChart, sample } from './charts.js';
 import { calendarWeek } from '../sim/util.js';
+import { clockHeld } from '../sim/clock.js';
 import { createHud } from './hud.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
@@ -107,6 +108,8 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   const ui = {
     setSpeed(k) {
+      // While time has not started there is no speed to choose, and nothing to remember for later.
+      if (getState() && clockHeld(getState())) return;
       if (k > 0) lastSpeed = k;
       controls.setSpeed(k);
       sfx('click');
