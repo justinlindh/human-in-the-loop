@@ -320,7 +320,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     const seed = /^\d+$/.test(raw) ? Number(raw) : draft.autoSeed;
     return {
       companyName: draft.companyName.trim(), seed, logoColor: draft.logoColor, tagline: draft.tagline.trim(),
-      founders: [...draft.founders], funding: draft.funding, packs: [...draft.packs],
+      founders: [...draft.founders], packs: [...draft.packs],
+      funding: draft.startMode === 'takeover' ? draft.funding : 'ask',
       startEra: draft.startEra,
       ...(draft.startMode === 'takeover' ? { startMode: 'takeover' } : {}),
     };
@@ -435,7 +436,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     const burn = costs - weeklyRevenue(s);
     const products = s.products.filter((p) => !p.killed);
     const factors = [];
-    const funding = B.funding[s.founding.funding].scoreMult;
+    const funding = B.funding[s.founding.funding ?? 'bootstrapped'].scoreMult;
     if (funding < 1) factors.push(`funding x${funding}`);
     if (s.flags.diluted) factors.push(`VC dilution x${B.dilutionScoreMult}`);
     if (s.flags.incubatorCut) factors.push(`incubator cut x${1 - s.flags.incubatorCut}`);
@@ -452,8 +453,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
         h('details.takeover-detail', null, h('summary', { text: `Meet the team (${s.staff.length})` }),
           h('ul', { tabindex: 0, 'aria-label': 'Team' }, ...s.staff.map((p) => h('li', { text: `${p.name}, ${p.seniority} ${p.role}` })))),
         h('details.takeover-detail', null, h('summary', { text: `See the products (${products.length})` }),
-          h('ul', { tabindex: 0, 'aria-label': 'Products' }, ...products.map((p) => h('li', { text: `${p.name}: ${p.customers} customers, ${fmtMoney(p.mrr)} MRR` })))),
-        h('p.small', { text: `The company keeps its projects, policies, debts, incidents and history. Its twentieth-anniversary checkpoint is in ${Math.max(0, B.anniversaryWeek - s.week)} weeks.` }),
+          h('ul', { tabindex: 0, 'aria-label': 'Products' }, ...products.map((p) => h('li', { text: `${p.name}: ${p.customers} customers, ${fmtMoney(p.mrr)} a month` })))),
+        h('p.small', { text: `The company keeps its projects, policies, messy code, incidents and history. Its twentieth-anniversary checkpoint is in ${Math.max(0, B.anniversaryWeek - s.week)} weeks.` }),
         h('p.small', { text: `Expected score ${shareText({ scoreShare: B.takeover.scoreShare[s.founding.takeoverEra] })}${factors.length ? ` · ${factors.join(', ')}` : ''}.` }),
         s.pendingDecision ? h('p.small', { text: `Waiting for you: ${s.pendingDecision.title}` }) : null,
         h('div.row.takeover-actions', null,

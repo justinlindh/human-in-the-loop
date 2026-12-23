@@ -39,7 +39,7 @@
 
 /* ---------- automation ---------- */
 .hitl .autosum { display: flex; flex-direction: column; gap: 0.4em; margin-bottom: 0.9em; }
-.hitl .ovhead { display: flex; align-items: center; gap: 0.6em; }
+.hitl .ovhead { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; }
 .hitl .autometa .pill { font-size: 0.8em; }
 .hitl .autorows { display: flex; flex-direction: column; gap: 0.4em; }
 .hitl .autorow { display: grid; grid-template-columns: 10em auto 13em minmax(0, 1fr) 11em; gap: 0.7em; align-items: center; background: #fffaf1; border: 0.14em solid var(--line); border-radius: 0.8em; padding: 0.45em 0.7em; }

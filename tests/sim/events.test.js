@@ -441,7 +441,7 @@ describe('annual calendar', () => {
     s.week = 52 + 51;
     const c3 = ctxOf(s);
     annualSystem(c3);
-    expect(c3.events.some((e) => e.type === 'toast' && /MRR/.test(e.text))).toBe(true);
+    expect(c3.events.some((e) => e.type === 'toast' && / in review: \$[\d,]+ a month, /.test(e.text))).toBe(true);
   });
 
   it('gives a joke award for an unrecoverable outage that year', () => {

@@ -65,7 +65,7 @@ export function marketingPanel(ctx, arg) {
         if (r && r !== riskKind) riskIco.replaceChildren(icon(r === 'hit' ? 'wrapper' : 'warn'));
         riskKind = r;
         if (p && r) setText(riskText, r === 'hit'
-          ? `Hype (${Math.round(p.hype)}) is way past what ${p.name} delivers (score ${p.score.toFixed(1)}). Expect "${hypeJab(p)}" jokes and churn.`
+          ? `Hype (${Math.round(p.hype)}) is way past what ${p.name} delivers (score ${p.score.toFixed(1)}). Expect "${hypeJab(p)}" jokes and customers leaving.`
           : `Hype is getting ahead of ${p.name}'s quality. Improve it with an update before pushing harder.`);
       });
 

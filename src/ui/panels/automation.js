@@ -1,5 +1,6 @@
 import { h, setText, setWidth, fmtMoney, toggleClass, setClass } from '../dom.js';
-import { FUNCTIONS, FUNCTION_INFO, MODEL, MODELS, ROLES, B, POLICIES, POLICY, policyUnlocked, policyLockText, ASSIGNMENT_LABEL, roleName } from '../content.js';
+import { FUNCTIONS, FUNCTION_INFO, MODEL, MODELS, ROLES, B, POLICIES, POLICY, policyUnlocked, policyLockText, roleName } from '../content.js';
+import { jobLabel } from './common.js';
 
 // Policies that cannot be on together. Data can declare it with excludes: [ids]; the standup pair is known here too.
 const EXCLUSIVE = [['daily_standups', 'async_standups']];
@@ -21,6 +22,11 @@ const LEVELS = [0, 0.25, 0.5, 0.75, 1];
 const before = new Map(); // staffId -> the assignment they had before Assign put them on oversight
 // A new or loaded game has other people and projects under the same ids.
 export const forgetOverseers = () => before.clear();
+
+const hoursOfChecking = (h) => {
+  const n = Math.round(h * 10) / 10;
+  return `${n} hour${n === 1 ? '' : 's'} of checking`;
+};
 const DEBT = { engineering: B.debtFromEngAuto, qa: B.debtFromQaAuto, ops: B.debtFromOpsAuto };
 
 // One function's share of oversightRequired: the sim's own sum with every other dial at zero.
@@ -81,6 +87,7 @@ function panelOf(ctx, tab) {
       MODELS.map((m) => `${s.models[m.id]?.available}${s.models[m.id]?.deprecated}`).join()].join('|'),
     (s, bind) => {
       // Oversight summary
+      const whatEl = h('span');
       const reqEl = h('b.num');
       const provEl = h('b.num');
       const ovFill = h('i');
@@ -90,21 +97,25 @@ function panelOf(ctx, tab) {
       bind((st) => {
         const req = oversightRequired(st);
         const prov = oversightProvided(st);
-        setText(reqEl, `${Math.round(req)}h`);
-        setText(provEl, `${Math.round(prov)}h`);
+        setText(whatEl, agentsHere(st) ? 'Checking the agents:' : 'Checking the work:');
+        setText(reqEl, `${Math.round(req)}`);
+        setText(provEl, `${Math.round(Math.min(prov, req))}`);
         const short = req > 0 && prov < req;
         setWidth(ovFill, req > 0 ? prov / req : 1);
         ovFill.style.background = short ? '#e5484d' : '#34c38f';
         setClass(provEl, short ? 'num bad-t' : 'num good-t');
         const overseers = st.staff.filter((p) => p.assignment.type === 'oversight').length;
         const what = agentsHere(st) ? 'agents' : 'automation';
-        setText(ovNote, req <= 0 ? `No ${what} running, nothing to oversee.`
-          : short ? `Short ${Math.round(req - prov)}h. ${agentsHere(st) ? 'Unwatched agents go rogue more often, and nobody catches them.' : 'Unchecked automation slips up more often, and nobody catches it.'} ${overseers} on duty.`
-            : `Covered. ${overseers} overseer${overseers === 1 ? '' : 's'} on duty, ready to catch mistakes.`);
+        const checking = `${overseers} ${overseers === 1 ? 'person' : 'people'} checking`;
+        const hours = (n) => `${n} hour${n === 1 ? '' : 's'}`;
+        const spare = Math.round(prov - req);
+        setText(ovNote, req <= 0 ? `No ${what} running, nothing to check.`
+          : short ? `${hours(Math.round(req - prov))} short. ${agentsHere(st) ? 'Unwatched agents go rogue more often, and nobody catches them.' : 'Unchecked automation slips up more often, and nobody catches it.'} ${checking}.`
+            : `Covered${spare > 0 ? `, ${hours(spare)} to spare` : ''}. ${checking}, ready to catch mistakes.`);
         setClass(ovNote, short ? 'small bad-t' : 'small muted');
         setText(costEl, `${fmtMoney(FUNCTIONS.reduce((a, f) => a + fnCost(st, f), 0))}/wk`);
         const debt = FUNCTIONS.reduce((a, f) => a + (DEBT[f] ?? 0) * (st.automation[f]?.level ?? 0), 0);
-        setText(debtEl, debt > 0 ? `+${debt.toFixed(1)}/wk` : 'none');
+        setText(debtEl, debt > 0 ? `+${debt.toFixed(1)} a week` : 'none');
       });
       // Assign overseers right here: who can take it, what they do now, and the hours they'd add.
       const pickList = h('div.ovpick');
@@ -113,8 +124,8 @@ function panelOf(ctx, tab) {
         const open = pickList.style.display === 'none';
         pickList.style.display = open ? '' : 'none';
         pickBtn.setAttribute('aria-expanded', String(open));
-        setText(pickBtn, open ? 'Done' : 'Assign overseers');
-      } }, 'Assign overseers');
+        setText(pickBtn, open ? 'Done' : 'Pick people to check');
+      } }, 'Pick people to check');
       let pickSig = '';
       // Relieve sends someone back to what they did before this list put them on oversight, if the sim
       // still takes it (the project may have shipped); else to their role's usual work. The memory is
@@ -134,7 +145,7 @@ function panelOf(ctx, tab) {
         const rows = overseerCandidates(st);
         pickList.replaceChildren(...(rows.length ? rows.map(({ p, on, hours }) => h(`div.ovrow${on ? '.on' : ''}`, null,
           h('b.ovname', { text: p.name }),
-          h('span.small.muted', { text: `${roleName(p.role)} · ${on ? 'on oversight' : (ASSIGNMENT_LABEL[p.assignment.type] ?? p.assignment.type)}` }),
+          h('span.small.muted', { text: `${roleName(p.role)} · ${on ? jobLabel(st, 'oversight').toLowerCase() : jobLabel(st, p.assignment.type)}` }),
           h('span.spacer'),
           h('span.num.small.ovhrs', { text: `${on ? '' : '+'}${hours.toFixed(0)}h` }),
           on ? h('button.btn.small', { onclick: () => relieve(p) }, 'Relieve')
@@ -142,17 +153,17 @@ function panelOf(ctx, tab) {
               const prev = { type: p.assignment.type, targetId: p.assignment.targetId ?? null };
               if (ctx.act({ type: 'assign', staffId: p.id, assignment: { type: 'oversight', targetId: null } }).ok) { before.set(p.id, prev); ctx.sfx('confirm'); }
             } }, 'Assign')))
-          : [h('div.small.muted', { text: 'Nobody is free to oversee right now.' })]));
+          : [h('div.small.muted', { text: 'Nobody is free to check right now.' })]));
       });
       const summary = h('div.card.autosum', null,
-        h('div.ovhead', null, h('b', null, icon('oversight'), ' Oversight'), h('span', null, provEl, ' provided of ', reqEl, ' needed'), h('span.spacer'),
+        h('div.ovhead', null, h('b', null, icon('oversight'), ' ', whatEl), h('span', null, provEl, ' of ', reqEl, ' hours covered'), h('span.spacer'),
           pickBtn),
         h('div.bar.thick', null, ovFill),
         ovNote,
         pickList,
         h('div.row.wrap.autometa', null,
           h('span.pill', null, icon('money'), ' Automation cost ', costEl),
-          h('span.pill.warn', null, icon('debt'), ' Tech debt ', debtEl),
+          h('span.pill.warn', null, icon('debt'), ' Messy code ', debtEl),
           s.policies.pair ? h('span.pill.good', null, icon('pair'), ' AI as Pair: less output, far less meaning drain') : null));
 
       const rows = h('div.autorows');
@@ -195,8 +206,8 @@ function panelOf(ctx, tab) {
             cap < 1 ? h('span.ro.warn-t', null, icon('lock', { size: 12 }), ` ${capWhy}`) : null,
             cap > 0 ? h('span.ro.good-t', { text: outputText(s, fn) }) : null,
             h('span.ro', { text: a.level > 0 ? `${fmtMoney(fnCost(s, fn))}/wk` : '' }),
-            ov > 0 ? h('span.ro.warn-t', null, icon('oversight', { size: 12 }), ` ${ov.toFixed(1)}h oversight`) : null,
-            debt > 0 ? h('span.ro.bad-t', null, icon('debt', { size: 12 }), ` +${debt.toFixed(2)} tech debt/wk`) : null),
+            ov > 0 ? h('span.ro.warn-t', null, icon('oversight', { size: 12 }), ` ${hoursOfChecking(ov)}`) : null,
+            debt > 0 ? h('span.ro.bad-t', null, icon('debt', { size: 12 }), debt < 0.05 ? ' a little messy code' : ` +${debt.toFixed(1)} messy code a week`) : null),
           h('div.whoaff', { title: who.map((p) => p.name).join(', ') }, whoEl, meanEl)));
       }
       return [summary, rows,

@@ -6,6 +6,7 @@ import { portrait } from './widgets.js';
 import { doingText } from './panels/common.js';
 import { idleStaff, exhaustedStaff } from './needs.js';
 import { personPoints } from '../sim/work.js';
+import { overseerCandidates, overseerHours } from './panels/automation.js';
 
 const onIt = (p) => p.assignment?.type === 'maintenance';
 const output = (s, p) => { const pts = personPoints(s, p); return pts.features + pts.reliability; };
@@ -25,6 +26,19 @@ const KINDS = {
     button: (ctx, s, p, redraw) => h('button.btn.go', {
       type: 'button', disabled: onIt(p), text: onIt(p) ? 'On maintenance' : 'Put on maintenance',
       onclick: () => { if (ctx.act({ type: 'assign', staffId: p.id, assignment: { type: 'maintenance', targetId: null } }).ok) redraw(); },
+    }),
+  },
+  oversight: {
+    title: 'Who checks the agents?', icon: 'menu.staff', people: (s) => overseerCandidates(s).map((c) => c.p),
+    none: 'Nobody is free to check right now.',
+    adds: (s, p) => {
+      if (p.assignment?.type === 'oversight') return '';
+      const n = Math.round(overseerHours(s, p));
+      return `. Adds ${n} ${n === 1 ? 'hour' : 'hours'} of checking`;
+    },
+    button: (ctx, s, p, redraw) => h('button.btn.go', {
+      type: 'button', disabled: p.assignment?.type === 'oversight', text: p.assignment?.type === 'oversight' ? 'Checking the agents' : 'Check the agents',
+      onclick: () => { if (ctx.act({ type: 'assign', staffId: p.id, assignment: { type: 'oversight', targetId: null } }).ok) redraw(); },
     }),
   },
   idle: {
@@ -52,7 +66,7 @@ export function createPickPeople(ctx) {
       const people = def.people(s);
       body.replaceChildren(...(people.length ? people.map((p) => h('div.pk-row', null,
         portrait(p, 44),
-        h('div.pk-who', null, h('b', { text: p.name }), h('span', { text: `${roleName(p.role)}. ${doingText(s, p)}` })),
+        h('div.pk-who', null, h('b', { text: p.name }), h('span', { text: `${roleName(p.role)}. ${doingText(s, p)}${def.adds?.(s, p) ?? ''}` })),
         def.button(ctx, s, p, redraw, close)))
         : [h('p', { text: def.none }), h('button.btn.go', { type: 'button', text: 'See who you can hire', onclick: () => { close(); ctx.open('staff', { tab: 'hire' }); } })]));
     };

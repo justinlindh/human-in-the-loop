@@ -112,7 +112,7 @@ function measured(state, product) {
   const update = underWay(state, p, 'update') ? null : 'update';
   const released = Math.max(p.novelty, p.releaseFreshness ?? 0);
   if (released - p.novelty >= B.causes.staleLoss) {
-    add('age', 'It feels old', `Freshness ${p.novelty.toFixed(1)} of 10, was ${released.toFixed(1)} at release`, update, better({ novelty: Math.min(released, p.novelty + B.updateFreshness) }));
+    add('age', 'It feels old', 'An update makes it feel newer', update, better({ novelty: Math.min(released, p.novelty + B.updateFreshness) }));
   }
   const { clones } = state.market.categories[p.category];
   add('copies', 'Copycats', `${clones} ${clones === 1 ? 'copycat' : 'copycats'} in its market`, update, against({ clones: 0 }));

@@ -11,6 +11,7 @@ import { weeklyHype } from './marketing.js';
 import { weeklyMeaning } from './meaning.js';
 import { juniorLearning, mentorOf, validateAssignment } from './staff.js';
 import { offered } from './advisors.js';
+import { eraAtLeast } from './eras.js';
 
 const first = (p) => p.name.split(' ')[0];
 const covered = (have, need) => 100 * (1 - shortOf(have, need));
@@ -39,7 +40,7 @@ function meters(state) {
     const hype = weeklyHype(state);
     for (const p of liveProducts(state)) add(`marketing:${p.id}`, `Hype a week for ${p.name}`, hype[p.id], 'points');
   }
-  if (oversightRequired(state) > 0) add('oversight', 'Oversight covered', covered(oversightProvided(state), oversightRequired(state)), 'pct');
+  if (oversightRequired(state) > 0) add('oversight', 'Checking covered', covered(oversightProvided(state), oversightRequired(state)), 'pct');
   add('security', 'Security posture', securityPosture(state), 'points');
   const rates = projectRates(state);
   for (const j of state.projects) {
@@ -76,7 +77,7 @@ function openJobs(state, p) {
     const support = supportLoad(state);
     add('run', 'support', 'Support', shortOf(support.have, support.need), ['support']);
   }
-  add('run', 'oversight', 'Oversight', shortOf(oversightProvided(state), oversightRequired(state)), ['oversight']);
+  add('run', 'oversight', eraAtLeast(state, 'agents') ? 'Checking the agents' : 'Checking the work', shortOf(oversightProvided(state), oversightRequired(state)), ['oversight']);
   if (cyberChance(state) > 0) add('run', 'security', 'Security', shortOf(securityPosture(state), B.jobs.posture), ['security']);
 
   if (p.role === 'engineer' || p.role === 'designer' || p.founder) {
