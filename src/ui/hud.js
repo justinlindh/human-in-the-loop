@@ -446,7 +446,7 @@ export function createHud({ root, controls, ui }) {
     const live = liveProducts(s);
     const hasBoxed = live.some((p) => p.boxed);
     const boxesOnly = hasBoxed && live.every((p) => p.boxed);
-    if (hasBoxed !== last.hasBoxed) { last.hasBoxed = hasBoxed; boxes.style.display = hasBoxed ? '' : 'none'; }
+    if (hasBoxed !== last.hasBoxed) { last.hasBoxed = hasBoxed; boxes.style.display = hasBoxed ? '' : 'none'; toggleClass(mrr, 'crowded', hasBoxed); }
     if (boxesOnly !== last.boxesOnly) { last.boxesOnly = boxesOnly; mrr.style.display = boxesOnly ? 'none' : ''; }
     if (hasBoxed) setText(boxVal, fmtMoney(boxRevenue(s)));
 

@@ -107,9 +107,11 @@ function panelOf(ctx, tab) {
         const overseers = st.staff.filter((p) => p.assignment.type === 'oversight').length;
         const what = agentsHere(st) ? 'agents' : 'automation';
         const checking = `${overseers} ${overseers === 1 ? 'person' : 'people'} checking`;
+        const hours = (n) => `${n} hour${n === 1 ? '' : 's'}`;
+        const spare = Math.round(prov - req);
         setText(ovNote, req <= 0 ? `No ${what} running, nothing to check.`
-          : short ? `${Math.round(req - prov)} hours short. ${agentsHere(st) ? 'Unwatched agents go rogue more often, and nobody catches them.' : 'Unchecked automation slips up more often, and nobody catches it.'} ${checking}.`
-            : `Covered. ${checking}, ready to catch mistakes.`);
+          : short ? `${hours(Math.round(req - prov))} short.${agentsHere(st) ? 'Unwatched agents go rogue more often, and nobody catches them.' : 'Unchecked automation slips up more often, and nobody catches it.'} ${checking}.`
+            : `Covered${spare > 0 ? `, ${hours(spare)} to spare` : ''}. ${checking}, ready to catch mistakes.`);
         setClass(ovNote, short ? 'small bad-t' : 'small muted');
         setText(costEl, `${fmtMoney(FUNCTIONS.reduce((a, f) => a + fnCost(st, f), 0))}/wk`);
         const debt = FUNCTIONS.reduce((a, f) => a + (DEBT[f] ?? 0) * (st.automation[f]?.level ?? 0), 0);

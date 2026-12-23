@@ -44,6 +44,11 @@
 /* The money tile's label has a short form for the sideways phone, where the long one would push the
    speed keys off the edge. */
 .hitl .chip.mrr .lbl .short { display: none; }
+/* An upright phone takes the short form too once the box sales tile makes four in the row. */
+@media (max-width: 500px) {
+  .hitl .chip.mrr.crowded .lbl .long { display: none; }
+  .hitl .chip.mrr.crowded .lbl .short { display: inline; }
+}
 @media (max-height: 500px) and (pointer: coarse) {
   .hitl .chip.mrr .lbl .long { display: none; }
   .hitl .chip.mrr .lbl .short { display: inline; }
