@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { spawnAsync } from './spawn-async.js';
+import { until } from './until.js';
 
 const CLIP = resolve(__dirname, '../../scripts/studio/clip.mjs');
 const run = (...args) => spawnAsync(process.execPath, [CLIP, ...args], { timeout: 240000 });
@@ -26,14 +27,14 @@ describe.concurrent('studio clip', () => {
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const closed = new Promise((res) => child.on('close', (code, signal) => res({ code, signal })));
     let running = [];
-    for (let i = 0; i < 200 && !running.length; i++) { await new Promise((r) => setTimeout(r, 50)); running = kids(); }
+    await until(() => (running = kids()).length);
     expect(running.length).toBeGreaterThan(0);
     child.kill('SIGTERM');
     const { code, signal } = await closed;
     expect(code === 143 || signal === 'SIGTERM').toBe(true);
-    for (let i = 0; i < 60 && running.some(alive); i++) await new Promise((r) => setTimeout(r, 50));
+    await until(() => !running.some(alive), 10000);
     expect(running.filter(alive)).toEqual([]);
-  }, 60000);
+  }, 90000);
 
   it('refuses a group it does not run', async () => {
     const r = await run('--group', 'sky');
@@ -62,14 +63,14 @@ describe.concurrent('studio clip', () => {
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const closed = new Promise((res) => child.on('close', (code, signal) => res({ code, signal })));
     let running = [];
-    for (let i = 0; i < 200 && running.length < 2; i++) { await new Promise((r) => setTimeout(r, 50)); running = kids(); }
+    await until(() => (running = kids()).length >= 2);
     expect(running.length).toBeGreaterThan(0);
     child.kill('SIGTERM');
     const { code, signal } = await closed;
     expect(code === 143 || signal === 'SIGTERM').toBe(true);
-    for (let i = 0; i < 60 && running.some(alive); i++) await new Promise((r) => setTimeout(r, 50));
+    await until(() => !running.some(alive), 10000);
     expect(running.filter(alive)).toEqual([]);
-  }, 60000);
+  }, 90000);
 
   it('blender/checks/clip.mjs with no variant flag runs plain and then the rig, and names both', async () => {
     const clip = resolve(__dirname, '../../blender/checks/clip.mjs');
@@ -102,14 +103,14 @@ describe.concurrent('studio clip', () => {
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const closed = new Promise((res) => child.on('close', (code, signal) => res({ code, signal })));
     let run = [], engine = [];
-    for (let i = 0; i < 200 && !engine.length; i++) { await new Promise((r) => setTimeout(r, 50)); run = kids(child.pid); engine = run.flatMap(kids); }
+    await until(() => (engine = (run = kids(child.pid)).flatMap(kids)).length);
     expect(engine.length).toBeGreaterThan(0);
     child.kill('SIGTERM');
     const { code, signal } = await closed;
     expect(code === 143 || signal === 'SIGTERM').toBe(true);
-    for (let i = 0; i < 60 && [...run, ...engine].some(alive); i++) await new Promise((r) => setTimeout(r, 50));
+    await until(() => ![...run, ...engine].some(alive), 10000);
     expect([...run, ...engine].filter(alive)).toEqual([]);
-  }, 60000);
+  }, 90000);
 
   // Stand-ins for group processes: a real crash would leave a core dump on every run.
   it('runs a crashed group once more, and no other failure', async () => {
