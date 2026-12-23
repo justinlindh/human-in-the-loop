@@ -321,8 +321,9 @@ commit remote
 # Local CI's two long steps: test:full plays what GitHub cannot first, then only what GitHub did not
 # deliver, and a red run is red without a second go.
 ran_as() { # <collect exit of exits> <function> [<collect exit of full>]
-  ( SELF="$HERE"; VITEST_WORKERS=2; REMOTE=x
-    for f in full_check balance_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh")"; done
+  ( SELF="$HERE"; VITEST_WORKERS=2; REMOTE=x; LOGS="$tmp"
+    source "$HERE/lib/ci-capacity.sh"; note() { :; }
+    for f in full_run full_check balance_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh")"; done
     eval "remote_part() { echo collect:\$1; [ \$1 = full ] && return ${3:-$1}; return $1; }"
     npm() { echo "npm $*"; }
     bash() { echo "run $*"; }
@@ -335,6 +336,25 @@ all="npm run test:full -- --maxWorkers=2 --exclude tests/tools/**"
 [ "$(ran_as 75 full_check 0)" = "$here run scripts/nice10.sh npx vitest run tests/sim/era-exits.full.test.js --maxWorkers=2 rc=0" ] || fail "a lost exit test runs here alone: $(ran_as 75 full_check 0)"
 [ "$(ran_as 0 full_check 75)" = "$here $all --exclude tests/sim/era-exits.full.test.js rc=0" ] || fail "a lost rest runs here without the exit test: $(ran_as 0 full_check 75)"
 [ "$(ran_as 1 full_check 0)" = "$here rc=1" ] && [ "$(ran_as 0 full_check 1)" = "$here rc=1" ] && [ "$(ran_as 1 balance_check)" = "collect:balance rc=1" ] || fail "a red GitHub run fails the step"
+# A part whose dev server did not hand a module over runs once more, and only that part.
+flaky_full() { # <which part fails once: tools|sim|broken>
+  ( SELF="$HERE"; VITEST_WORKERS=2; REMOTE=""; LOGS="$tmp/flaky-$1"; CI_INFRA_RETRY_WAIT=0; mkdir -p "$LOGS"
+    source "$HERE/lib/ci-capacity.sh"; note() { echo "$*" >>"$LOGS/notes"; }
+    for f in full_run full_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh")"; done
+    npm() { local half=tools; case "$*" in *'tests/tools/**'*) half=sim ;; esac
+      echo "$half" >>"$LOGS/calls"
+      if [ "$1-$half" = run-sim ] && [ "$which" = sim ] && [ ! -e "$LOGS/failed" ] || { [ "$half" = tools ] && { [ "$which" = broken ] || { [ "$which" = tools ] && [ ! -e "$LOGS/failed" ]; }; }; }; then
+        : >"$LOGS/failed"; echo 'TypeError: Failed to fetch dynamically imported module: http://localhost:1/src/sim/index.js'; return 1
+      fi; }
+    which="$1"; full_check >"$LOGS/step"; echo "$(paste -sd' ' "$LOGS/calls") rc=$?" )
+}
+[ "$(flaky_full tools)" = "tools tools sim rc=0" ] || fail "only the tools part is replayed: $(flaky_full tools)"
+[ "$(flaky_full sim)" = "tools sim sim rc=0" ] || fail "only the games part is replayed: $(flaky_full sim)"
+grep -q 'passed only on its retry' "$tmp/flaky-tools/notes" || fail "a pass on the retry is noted"
+grep -q 'dynamically imported' "$tmp/flaky-tools/step" && fail "the replayed first pass stays out of the step's log"
+flaky_full broken >/dev/null
+[ "$(paste -sd' ' "$tmp/flaky-broken/calls")" = "tools tools sim" ] && grep -q 'dynamically imported' "$tmp/flaky-broken/step" || fail "a part that fails twice is replayed once and says why"
+
 [ "$(ran_as 0 balance_check)" = "collect:balance rc=0" ] && [ "$(ran_as 75 balance_check)" = "collect:balance npm run test:balance rc=0" ] || fail "balance runs here only without GitHub"
 
 # A commit that does not exist, or is not on origin/main, runs nothing.
