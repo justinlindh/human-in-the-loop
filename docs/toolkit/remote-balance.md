@@ -17,6 +17,8 @@ Run it with `run_in_background`: it waits for the run, prints the table and the 
 - `--shards` (default one per 75 games, at most 20) sets the matrix size. At most 14 play at once, so the other 6 of the free plan's 20 runners stay free for `ci` and `release.yml`.
 - Runs play side by side while their shards add up to 14 at most. Before starting, the command waits in a first-come line on this machine (`scripts/remote-queue.mjs`) and prints its place and what it waits for (`waiting for a turn: 2nd in line, wants 7 of 14 shards, 3 free`). A small run passes a big one that does not fit yet, until the big one has waited 15 minutes; then nothing behind it starts until it has. A run holds its shards until it finishes, and a run whose name does not say how many (started by a checkout without this) counts as all 14. `--start` waits its turn too; `--fetch` does not. Killing a waiting command gives up its place.
 - Fewer shards start sooner: ask for what the run needs, and split a long `exec` so several shards share it.
+- `--front` (`exec`, for releases) goes ahead of everyone waiting, as soon as its shards are free, and nothing passes it. `--start-within <seconds>` gives up, cancelling the run if it was started, when no shard is playing by then. `--finish-within <seconds>` (`exec`) cancels a run still going by then.
+- GitHub's API limit is the account's, so other work can spend it. A call that hits it waits for the reset and goes on; that wait counts against neither limit, and the queue and the run are polled every 30 seconds.
 - `--workflow-ref` runs the workflow and harness from another branch, to try a change to this tool.
 - Exit 2 for a bad argument or an unpushed ref, 1 when GitHub fails the run (the failed log's tail is printed).
 
