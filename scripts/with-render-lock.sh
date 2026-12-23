@@ -10,13 +10,14 @@
 #                             (scripts/lib/quiet.sh), which waits for every slot.
 #   --gpu                     one of HITL_GPU_SLOTS (default 6) GPU slots, of which those past the first
 #                             HITL_GPU_BASE_SLOTS (3) are taken only while the card has HITL_GPU_SPARE_MB
-#                             (8000) free: GPU renders cost a small
-#                             fraction of the CPU; the bound keeps the jobs on the card at once within
-#                             what it holds up under, in memory and in stability. A slot is taken only
-#                             while the card has HITL_GPU_FREE_MB of free memory (default 3000; 0 turns
-#                             the check off, and it is skipped without nvidia-smi): a job that holds most
-#                             of the card (a model run) leaves browsers without a WebGL context, so they
-#                             wait for it.
+#                             (8000) free; they stay shut when the memory can't be read, and
+#                             HITL_GPU_SPARE_MB=0 opens them always. GPU renders cost a small fraction of
+#                             the CPU; the bound keeps the jobs on the card at once within what it holds
+#                             up under, in memory and in stability. A slot is taken only while the card
+#                             has HITL_GPU_FREE_MB of free memory (default 3000; 0 turns this wait off,
+#                             not the rule for the extra slots, and it is skipped when the memory can't be
+#                             read): a job that holds most of the card (a model run) leaves browsers
+#                             without a WebGL context, so they wait for it.
 #                             A job that needs more than its share of the card (a model run) claims
 #                             weight: `--gpu --slots <n>` takes n slots at once and `--gpu --exclusive`
 #                             all of them, so it waits for the running jobs to finish and the small ones
@@ -31,7 +32,8 @@
 # It always says what it did on stderr: that it is waiting, as soon as it has to, then the lock it took
 # and how long it waited, or that a holder already covers the run.
 # --timeout <s> limits the command's own run, counted from when the lock is taken (exit 124 when it runs
-# out). A `timeout` around this script counts the wait too.
+# out, or 137 when the command ignores TERM and is killed 30 s later). A `timeout` around this script
+# counts the wait too.
 # Usage: scripts/with-render-lock.sh [--gpu [--slots <n>|--exclusive]|--software] [--timeout <s>] <command> [args...]
 #        scripts/with-render-lock.sh [--gpu|--software] --held   exit 0 if a caller's lock covers it
 #   RENDER_LOCK_WAIT  seconds to wait for a lock (default 1800); exit 75 if it runs out
@@ -142,7 +144,7 @@ GATE="$DIR/gpu-gate.lock"
 [ "$weight" -gt "$SLOTS" ] && weight="$SLOTS"
 t0=$SECONDS; t0r=$EPOCHREALTIME; said=0; queued=0; vram_wait=0; gate_held=""
 while :; do
-  free=""; [ "$FREE_MB" -gt 0 ] 2>/dev/null && free="$(vram_free_mb)"
+  free=""; { [ "$FREE_MB" -gt 0 ] || [ "$SPARE_MB" -gt 0 ]; } 2>/dev/null && free="$(vram_free_mb)"
   if [ -n "$free" ] && [ "$free" -lt "$FREE_MB" ]; then
     [ $said = 1 ] || { echo "with-render-lock: waiting for $FREE_MB MiB of free GPU memory (${free} MiB free)" >&2; said=1; vram_wait=1; }
     [ $((SECONDS - t0)) -lt "$WAIT" ] || { t0=$t0r; log_wait timed_out=1 vram_wait=1; echo "with-render-lock: GPU memory still under $FREE_MB MiB free after ${WAIT}s" >&2; exit 75; }
@@ -174,7 +176,8 @@ while :; do
     if flock -s -w 1 7; then
       for n in "${!gpu_locks[@]}"; do
         # Slots past the base ones are for a card with room: another tool's model can hold most of it.
-        [ "$n" -lt "$BASE_SLOTS" ] || [ -z "$free" ] || [ "$free" -ge "$SPARE_MB" ] || break
+        # A card whose memory can't be read counts as full.
+        [ "$n" -lt "$BASE_SLOTS" ] || [ "$SPARE_MB" = 0 ] || { [ -n "$free" ] && [ "$free" -ge "$SPARE_MB" ]; } || break
         lock="${gpu_locks[$n]}"
         exec 8>"$lock"
         if flock -n 8; then
