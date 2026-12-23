@@ -157,7 +157,11 @@
 .hitl .nx .nx-line2 .nx-bad { color: var(--danger-ink); }
 .hitl .nx .nx-none { color: var(--ink-soft); }
 .hitl .nx .nx-also { text-align: right; }
-.hitl .nx .nx-foot { position: sticky; bottom: calc(-1 * var(--space-3)); background: var(--paper); margin-bottom: calc(-1 * var(--space-3)); padding-block: var(--space-2) var(--space-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.hitl .nx .nx-card.nx-band { overflow: hidden; }
+/* The padding keeps focus rings and ledges inside the scrolling box. */
+.hitl .nx .nx-card > .nx-bandbody { flex: 0 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: var(--space-2); margin: -3px; padding: 3px 3px var(--space-2); }
+.hitl .nx .nx-bandbody > * { flex: none; }
+.hitl .nx .nx-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .hitl .nx .nx-foot .nx-below { position: static; flex: 1 0 100%; }
 .hitl .nx .nx-foot .nx-sub { flex: 1; min-width: 12em; }
 .hitl .nx .nx-foot .nx-agree { min-width: 12em; margin-left: auto; }
@@ -172,7 +176,7 @@
   .hitl .nx .nx-band .nx-asker { display: none; }
   .hitl .nx .nx-band .nx-title { padding-block: var(--space-1); }
 }
-.hitl .nx .nx-card.nx-looking > :not(.nx-title, .nx-foot) { display: none; }
+.hitl .nx .nx-looking .nx-bandbody > :not(.nx-title) { display: none; }
 .hitl .nx .nx-card.nx-looking { width: min(560px, calc(100% - 32px)); }
 .hitl .nx .nx-looking .nx-foot > :not(.nx-look) { display: none; }
 .hitl.nx-banded .nx .nx-menu, .hitl.nx-banded .nx .nx-yak { display: none; }

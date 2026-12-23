@@ -12,7 +12,8 @@ const fmt = (key, v) => (v == null ? '' : key === 'cash' ? fmtMoney(v) : key ===
 export function createQuestion({ root, choose, onPreview }) {
   const el = h('div.nx-card', { role: 'dialog', 'aria-modal': 'false', hidden: true, 'data-occludes': '' });
   const below = h('div.nx-below', { text: 'More below ▾', hidden: true });
-  const more = () => { below.hidden = el.scrollTop + el.clientHeight >= el.scrollHeight - 8; };
+  let scroller = el;
+  const more = () => { below.hidden = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 8; };
   el.addEventListener('scroll', more, { passive: true });
   addEventListener('resize', more);
   root.append(el);
@@ -137,15 +138,17 @@ export function createQuestion({ root, choose, onPreview }) {
       foot = h('div.nx-foot', null, below, look, h('span.nx-sub', { text: note }), agreeBtn);
     }
     // replaceChildren writes a missing part out as the word "null", so those are left out first.
-    el.replaceChildren(...[
+    const above = [
       h('div.nx-title', null, h('h2', { text: d.title })),
       asker ? h('div.nx-asker', null, portrait(asker, 56), h('div', null, h('b', { text: asker.name }), roleChip(asker.role))) : null,
       h('p', { text: d.text }),
       table,
       h('div.nx-choices', null, ...buttons),
-      // The band's foot stays in view as the card scrolls, and carries the notice of more with it.
-      foot ?? below,
-    ].filter(Boolean));
+    ].filter(Boolean);
+    // The band scrolls above its foot, so the foot never covers a choice.
+    scroller = big ? h('div.nx-bandbody', null, ...above) : el;
+    if (big) scroller.addEventListener('scroll', more, { passive: true });
+    el.replaceChildren(...(big ? [scroller, foot] : [...above, below]));
     requestAnimationFrame(more);
   }
 
