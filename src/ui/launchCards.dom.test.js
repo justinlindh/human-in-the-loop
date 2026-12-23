@@ -233,4 +233,35 @@ describe('launch cards', () => {
     clear = true;
     p.update(s);
     expect(heading(layer)).toBe('Alpha launched!');
-  });});
+  });
+
+  it('pressing the launch sign opens that card with its reason, waiting or already closed, and never twice', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const s = state();
+    s.products = [{ ...product(9, 'Delta'), scoreReason: { cause: 'fit', effect: 'helped', text: 'Great fit for its category' } }, { ...product(10, 'Echo'), version: 2 }];
+    const open = vi.fn();
+    const ctx = { controls: { getSpeed: () => speed, setSpeed: (n) => { speed = n; } }, sfx: vi.fn(), act: vi.fn(() => ({ ok: true })), getState: () => s, open };
+    const p = createPopups({ layer, ctx, toasts: { setDock: vi.fn() }, restoreDock: vi.fn() });
+    const press = (productId) => window.dispatchEvent(new CustomEvent('hitl:launchSign', { detail: { productId } }));
+    s.products.push(product(11, 'Foxtrot'));
+    p.queueLaunch(9);
+    p.queueLaunch(11);
+    press(9);
+    p.update(s);
+    expect(heading(layer)).toBe('Delta launched!');
+    expect(layer.querySelector('.final .scorereason').textContent).toBe('Great fit for its category');
+    layer.querySelector('.btn.go').click();
+    expect(speed).toBe(2);
+    pTick(LAUNCH_GAP_MS * 2);
+    p.update(s);
+    expect(heading(layer)).toBe('Foxtrot launched!');
+    layer.querySelector('.btn.go').click();
+    press(9);
+    expect(heading(layer)).toBe('Delta launched!');
+    layer.querySelector('.btn.go').click();
+    press(10);
+    expect(heading(layer)).toBeUndefined();
+    expect(open).toHaveBeenCalledWith('reports', { productId: 10 });
+  });
+});
