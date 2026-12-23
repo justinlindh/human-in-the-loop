@@ -15,7 +15,7 @@ import { campaignCost } from './marketing.js';
 import { botProductName } from '../data/product-names.js';
 import { oversightRequired } from './automation.js';
 import { trendMods } from './projects.js';
-import { capacity, hireProblem } from './staff.js';
+import { capacity, defaultAssignment, hireProblem } from './staff.js';
 import { deskCapacity, suggestPlacement, deskCap, findSpot, layoutOf, upgradeProblem, purchaseProblem } from './office.js';
 import { scoreRun } from './endgame.js';
 import { comboFit } from '../data/combos.js';
@@ -410,8 +410,11 @@ function balanced(s) {
     if (!s.policies[id] && POLICIES[id].unlock(s) && (POLICIES[id].weeklyCost === 0 || weeksOfBurn(s) > 30)) dispatch(s, { type: 'setPolicy', id, on: true });
   }
 
-  const overseersNeeded = Math.ceil(oversightRequired(s) / 20);
+  // allHumans turns the dials set above back to 0 at the end of its turn, so it has no agents to check.
+  const overseersNeeded = humansOnly ? 0 : Math.ceil(oversightRequired(s) / 20);
   const overseers = present(s).filter((p) => p.assignment.type === 'oversight');
+  // Staff are listed in the order they were hired, so the newest hires are the ones sent back to their usual job.
+  for (const p of overseers.slice(overseersNeeded)) dispatch(s, { type: 'assign', staffId: p.id, assignment: defaultAssignment(p) });
   const spareForOversight = present(s).filter((p) => !p.founder && ['maintenance', 'idle', 'support', 'sales'].includes(p.assignment.type) && p.role !== 'support');
   for (let i = overseers.length; i < overseersNeeded && spareForOversight.length; i++) {
     const p = spareForOversight.shift();

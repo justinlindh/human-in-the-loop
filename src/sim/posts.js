@@ -73,7 +73,7 @@ export function postOptions(state) {
   return POSTS.map((original) => {
     const p = periodPost(state, original);
     const reason = blocker(state, p);
-    const hint = p.id === 'pizza' ? `$${pizzaCost(state).toLocaleString('en-US')} for the office; team meaning and energy up.` : p.hint;
+    const hint = p.id === 'pizza' ? `$${pizzaCost(state).toLocaleString('en-US')} for the office; the team loves it and gets some energy back.` : p.hint;
     return { id: p.id, label: p.label, icon: p.icon, hint, channel: p.channel, available: !reason, reason, readyWeek: ready !== null && ready > state.week ? ready : null };
   });
 }

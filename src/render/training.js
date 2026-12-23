@@ -20,8 +20,10 @@
 //   reset({ moved })    ends what is under way; moved: into a new office, where the rest still plays.
 //
 // Nothing here opens while another moment is being filmed (swoops.js): it waits its turn, and the
-// biggest news goes first. An ordinary small card opens only a while after the last card: anyone back
-// sooner just walks in, and their growth is told the usual way.
+// biggest news goes first. For a while after one the camera stays out: a breakthrough or a legend waits
+// for it, at their desk with the cap on and the bag beside them, and smaller news shows its card
+// meanwhile. An ordinary small card opens only a while after the last card, and never while something
+// waits: anyone back then just walks in, and their growth is told the usual way.
 //
 // A workshop is a week at their own desk (#2580): a book in both hands, more on the desk and a mark over
 // their head. At the end they get up, face the camera and cheer beside the small card. It is never filmed.
@@ -36,14 +38,13 @@ import { WEEK_SECONDS } from '../pacing.js';
 import { askSwoop } from './swoop.js';
 import { swoopsOn } from './swoops.js';
 import { CARD_GAP_S, MEDIUM, mustSee, news, pickLeads, sceneBeats, sceneSize } from './training-beats.js';
-import { openBook, putOnCap, travelBag, turnPages } from './training-props.js';
+import { bagLowest, openBook, putOnCap, travelBag, turnPages } from './training-props.js';
 
 const { sin, cos, hypot, atan2 } = Math;
 const WAVE_S = 1.4;                         // the goodbye itself, between setting the bag down and lifting it
 const REACH_S = 0.28, SLIDE_S = 0.2;        // bending down to the bag, and from there to its place or their hand
 const RISE_S = 0.2;                         // upright again with it before they go
 const BAG_AT = { across: 0.33, ahead: 0.06, up: 0.3 };   // where it stands beside them
-const BAG = { w: 0.17, h: 0.302, l: 0.34 }; // its size, hanging by the strap (training-props.js)
 const FLOOR_Y = 0.016;                      // where it stands: on top of a desk's mat, if there is one
 const lifted = new Vector3();
 const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
@@ -124,13 +125,12 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (k === 1) p.slide = null;
   }
   // A hand that bends lower than the bag is tall doesn't push it into the floor: it stands there, and
-  // hangs from the hand again once that is high enough.
+  // hangs from the hand again once that is high enough. `at` is its place without that.
   function keepAboveFloor({ bag, at }) {
     if (!bag.parent) return;
-    if (at) bag.position.copy(at);
+    bag.position.copy(at);
     bag.updateWorldMatrix(true, false);
-    const m = bag.matrixWorld.elements;
-    const lift = FLOOR_Y - (m[13] - m[5] * BAG.h - Math.abs(m[1]) * BAG.w / 2 - Math.abs(m[9]) * BAG.l / 2);
+    const lift = FLOOR_Y - bagLowest(bag);
     if (lift <= 0) return;
     lifted.setFromMatrixPosition(bag.matrixWorld).y += lift;
     bag.position.copy(bag.parent.worldToLocal(lifted));
@@ -166,7 +166,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   function leaving(r, from, go) {
     if (goers.has(r.id)) return;
     const { startWeek, landsWeek } = r.staff.training;
-    const p = { r, bag: travelBag(), cap: null };
+    const p = { r, bag: travelBag(), at: new Vector3(), cap: null };
     takeProps(r);
     props.set(r.id, p);
     if (((landsWeek - startWeek) * WEEK_SECONDS) / speed < HURRY_S) { r.char.setHeld(p.bag); go(); return; }
@@ -220,7 +220,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function enters(r) {
     takeProps(r);
-    const p = { r, bag: travelBag(), cap: putOnCap(r.char) };
+    const p = { r, bag: travelBag(), at: new Vector3(), cap: putOnCap(r.char) };
     props.set(r.id, p);
     r.char.setHeld(p.bag);
     r.char.express('delighted', { hold: 4 });
@@ -252,7 +252,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
   const tooSoon = () => !!run || waiting.length > 0 || sinceCard < CARD_GAP_S;
   const sizeOf = (w) => sceneSize(w.lead, {
-    sinceStaged: sinceStaged(), speed, camera: !!askSwoop('training', { plan: true }), films: swoopsOn(), afterFilm: !!askSwoop('filmed'), firstSenior: w.firstSenior,
+    sinceStaged: sinceStaged(), speed, camera: !!askSwoop('training', { plan: true }), films: swoopsOn(), firstSenior: w.firstSenior,
   });
   const atDesk = (p) => (p.training?.program === 'workshop' && p.mood !== 'away')
     || (run?.desk && run.r.id === p.id) || waiting.some((w) => w.desk && w.lead.staffId === p.id);
@@ -359,6 +359,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     s.spot = spot ?? { ...near(r), yaw: getYaw() };
     if (!props.has(r.id)) enters(r);
     s.p = props.get(r.id);
+    if (s.p.parked) { s.p.parked = false; pickUp(s.p); }
     const e = w.lead;
     s.beats = s.size === 'full' ? sceneBeats({ rows: e.stats.length, long: e.first || mustSee(e) || w.firstSenior, extra: !!(e.breakthrough || e.idea), others: w.others.length + w.more > 0 }) : null;
     r.temp = { anim: 'idle', t: 1e6, goal: { x: s.spot.x, z: s.spot.z, yaw: s.spot.yaw + (spot ? 0.12 : 0) }, moment: 'training', stage: { beat: 'gather', role: 'graduate' } };
@@ -542,19 +543,25 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     sinceCard += dt;
     for (const w of waiting) w.t += dt;
     if (!run && waiting.length && !filming()) {
-      const next = waiting.reduce((a, b) => (news(b.lead) > news(a.lead) ? b : a));
-      // A workshop's card needn't wait for the rest, except for big news about to walk in.
-      const desk = mustSee(next.lead) && next.t < COMING_S ? null : waiting.find((w) => w.desk);
-      for (const w of new Set([next, desk])) if (w && show(w)) { waiting.splice(waiting.indexOf(w), 1); break; }
+      const queue = [...waiting].sort((a, b) => news(b.lead) - news(a.lead)), next = queue[0];
+      // Nobody else's card waits for a breakthrough that only waits for the camera. Otherwise a workshop's
+      // alone needn't wait for the biggest news, except when that is about to walk in.
+      const others = sizeOf(next) === 'wait' ? queue.filter((w) => !mustSee(w.lead) || w.desk)
+        : mustSee(next.lead) && next.t < COMING_S ? [] : queue.filter((w) => w.desk).slice(0, 1);
+      for (const w of new Set([next, ...others])) if (show(w)) { waiting.splice(waiting.indexOf(w), 1); break; }
     }
     for (const r of recs.values()) study(r, dt);
     for (const [id, b] of books) if (recs.get(id) !== b.r) books.delete(id);
-    // Home again: the bag goes under the desk and the cap comes off.
+    // Home again: the bag goes under the desk and the cap comes off. Someone with a breakthrough still to
+    // show keeps the cap on, and the bag stands beside them.
     for (const p of props.values()) {
       const { r } = p, busy = run?.r === r || goers.has(r.id) || turning.has(r.id);
       if (recs.get(r.id) !== r) { takeProps(r); continue; }
-      if (r.hidden || busy || r.temp || r.path.length || r.mode !== 'placed') continue;
-      if (hypot(r.pos.x - (r.goal?.x ?? r.pos.x), r.pos.z - (r.goal?.z ?? r.pos.z)) < 0.3) takeProps(r);
+      const home = !(r.hidden || busy || r.temp || r.path.length || r.mode !== 'placed')
+        && hypot(r.pos.x - (r.goal?.x ?? r.pos.x), r.pos.z - (r.goal?.z ?? r.pos.z)) < 0.3;
+      if (!home) { if (p.parked) { p.parked = false; pickUp(p); } continue; }
+      if (!waiting.some((w) => w.lead.staffId === r.id && mustSee(w.lead))) takeProps(r);
+      else if (!p.parked && p.cap) { p.parked = true; placeBag(p, r.pos, r.yaw); }
     }
   }
   // Whether this landing is on show now, or never will be.
