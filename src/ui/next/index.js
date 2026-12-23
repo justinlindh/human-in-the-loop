@@ -199,6 +199,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let phoneClear = 0;
   let keysUnder = 0;
   let menuUp = 0;
+  // The people picked in the new product sentence, while it is on screen.
+  const picked = () => layer.querySelector('[data-picked]')?.dataset.picked.split(',') ?? null;
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -210,6 +212,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     }
     const job = watched && lastS?.projects.find((j) => j.id === watched);
     if (job) return office.set(crewOf(s, job).filter((p) => !p.remote).map((p) => ({ id: p.id, ring: true, text: '' })));
+    // While a new product is being put together, the loops show who it would take.
+    const chosen = picked();
+    if (chosen) return office.set(s.staff.filter((p) => !p.remote && chosen.includes(p.id)).map((p) => ({ id: p.id, ring: true, text: '' })));
     if (beforeFirstProduct(s)) {
       const founder = s.staff.find((p) => p.founder && !p.remote && p.mood !== 'away');
       return office.set(founder ? [{ id: founder.id, ring: true, text: 'What are we making?', onClick: () => open('build') }] : []);
@@ -342,7 +347,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const absent = !!s.unlocks && s.unlocks.models == null;
       setHidden(items.models, absent);
     }
-    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s)].join('|');
+    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join()].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);

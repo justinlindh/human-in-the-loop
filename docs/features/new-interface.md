@@ -51,6 +51,7 @@
 ## The new product sentence
 
 - A new product is one sentence, "Build a small Email app made Summarizer on Claudius with Priya and Ada and call it Inboxpal", filled in from what the company knows (a pair it has not tried says it is new); each word is a button that shows its other choices underneath, and by "Start building" stay the cost, the weeks it will take with that team, the cash left, who leaves which other work and how much later that ships, and any rules, compliance or oversight the choice brings. With nobody picked it says "with who?" on a yellow button, or "with agents" or "with automation" where those can build it alone.
+- While the sentence is up, a loop in the office goes round each person picked for it.
 
 ## Hiring for a cause nobody can help with
 
