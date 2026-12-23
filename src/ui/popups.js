@@ -36,6 +36,9 @@ export const launchToastCarded = (names, text) => pacingOn('oneLaunchCard') && n
 // elsewhere(decision): true when another screen draws that decision, so this one only holds its place and keys.
 export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = () => null, elsewhere = () => false }) {
   const queue = []; // launch results waiting for the screen
+  const scened = new Set(); // waiting products whose launch scene has ended
+  // The renderer announces a launch scene's start and end: { active, productId }. It ends once, played out or not.
+  addEventListener('hitl:launchScene', (e) => { const { active, productId } = e.detail ?? {}; if (active === false && queue.includes(productId)) scened.add(productId); });
   const drops = new Map(); // product id -> { prevScore, dropReason } for an update that scored below its last version
   let playSinceCard = Infinity; // ms of running play since the last launch card closed, for the oneLaunchCard gap
   let cardClosedAt = -Infinity; // the attention clock's play seconds when the last launch card closed
@@ -278,6 +281,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     if (!launch) return;
     launch.timers.forEach(pClear);
     if ((ctx.controls.getSpeed?.() ?? 0) === 0) ctx.controls.setSpeed?.(launch.prevSpeed);
+    for (const id of [].concat(launch.productId)) scened.delete(id);
     launch = null;
     playSinceCard = 0;
     cardClosedAt = ctx.controls.attention?.playSeconds ?? -Infinity;
@@ -290,7 +294,9 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
   // With the attention clock (ask queue on) the gap is its play seconds, so it counts exactly what the
   // other cards count; without it the UI's own running-play total does. A clock that restarted (a new
   // game) forgets the old close.
+  // A launch that played its scene skips the gap, and every launch waiting with it shares the card.
   function launchGapOver() {
+    if (queue.some((id) => scened.has(id))) return true;
     const clock = ctx.controls.attention;
     const need = launchGapMs((ctx.controls.getSpeed?.() ?? 1) > 1);
     if (!clock) return playSinceCard >= need;
