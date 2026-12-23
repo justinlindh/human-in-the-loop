@@ -15,7 +15,7 @@ describe('cancelProject', () => {
     for (const p of [a, b]) expect(dispatch(s, { type: 'assign', staffId: p.id, assignment: { type: 'project', targetId: id } }).ok).toBe(true);
     s.projects.find((j) => j.id === id).progress = 40;
     s.campaigns.push({ id: 'c99', channel: 'content', productId: null, projectId: id, weeksLeft: 3 });
-    s.flags[`returnTo_${a.id}`] = id;
+    s.flags[`returnTo_${a.id}`] = { type: 'project', targetId: id };
     const cash = s.cash;
     const res = dispatch(s, { type: 'cancelProject', projectId: id });
     expect(res.ok).toBe(true);

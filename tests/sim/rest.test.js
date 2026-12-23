@@ -311,7 +311,8 @@ describe('restOptions', () => {
 
   it('counts the fresh ideas someone on a hard problem gives the projects', () => {
     const s = company();
-    const j = project(s, { pointsNeeded: 60 });
+    // They come back to the hard problem, so this is a size where two weeks without their ideas costs a whole week.
+    const j = project(s, { pointsNeeded: 70 });
     person(s, 'engineer', 'mid', { assignment: on('project', j.id) });
     const p = person(s, 'engineer', 'senior', { strain: 75, assignment: on('hardProblem') });
     const off = pick(restOptions(s, p.id), 'off');
