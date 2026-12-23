@@ -17,6 +17,7 @@ import { clockHeld } from '../../sim/clock.js';
 import { capacityOf } from '../content.js';
 import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden } from './model.js';
 import { createTips } from './tips.js';
+import { createFigureTips } from './figureTips.js';
 import { goNeed } from '../needs.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
@@ -156,6 +157,14 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const redline = h('div.nx-redline', { hidden: true });
   root.append(top, time, needs, menu, yak, yakKey, redline);
   const tips = createTips({ root, seen: (key) => ui.act({ type: 'seeTip', key }) });
+  createFigureTips({ root, figures: [
+    [weekStat, 'What the company gained or lost this week, with everything counted.'],
+    [incomeStat, 'What customers pay you each month for your live products.'],
+    [teamStat, 'People here, out of the room you have for them.'],
+    [brand.el, 'Brand brings more sign-ups, and fewer customers leave. It is slow to build.'],
+    [know.el, 'Know-how is how well your people understand your own systems.'],
+    [debt.el, 'Messy code is code nobody here understands any more. Attacks get through more easily, and outages take longer to fix.'],
+  ] });
   const numbers = createNumbers({
     targets: { ...items, cash: top.querySelector('.nx-money'), chat: yak },
     panel: () => layer.querySelector(':scope > .panel-wrap > .panel'),

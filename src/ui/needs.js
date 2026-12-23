@@ -183,6 +183,8 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
       text: `${first(p)} can choose a career path`, note: "It makes them better at one thing. There's no hurry.",
     });
   }
+  // The new screen also says who is burnt out, unhappy or without a desk; today's shows that on its team chip.
+  if (full) out.push(...peopleRows(s, left));
   const drained = exhaustedStaff(s).filter((p) => !left(`strain:${p.id}`));
   if (drained.length) {
     const [p] = drained;
@@ -207,6 +209,34 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
   return out;
 }
 
+const here = (s) => s.staff.filter((p) => p.mood !== 'away');
+const PEOPLE = [
+  { kind: 'burnout', icon: 'battery.low', of: (s) => here(s).filter((p) => p.mood === 'burnout'),
+    one: 'is burnt out', many: 'are burnt out', note: 'Time off is what brings them back.' },
+  { kind: 'coasting', icon: 'mood.coasting', of: (s) => here(s).filter((p) => p.mood === 'coasting'),
+    one: 'is unhappy', many: 'are unhappy', note: 'Coasting like this, people can quit.' },
+  { kind: 'deskless', icon: 'office', of: (s) => here(s).filter((p) => p.deskId === null),
+    one: 'has no desk', many: 'have no desk', note: 'A free desk is taken as soon as there is one.' },
+];
+
+// One row for each kind of trouble a person is in. One person's row leads to them, or to a desk for them.
+function peopleRows(s, left) {
+  return PEOPLE.flatMap(({ kind, icon, of, one, many, note }) => {
+    const who = of(s).filter((p) => !left(`${kind}:${p.id}`));
+    if (!who.length) return [];
+    const [p] = who;
+    const single = who.length === 1;
+    const row = {
+      key: `${kind}:${single ? p.id : who.length}`, icon, leave: who.map((x) => `${kind}:${x.id}`), person: single ? p : null,
+      text: single ? `${first(p)} ${one}` : `${who.length} people ${many}`, note,
+    };
+    if (kind === 'deskless') return [{ ...row, verb: 'Get a desk', go: ['office', { focus: 'desk' }] }];
+    const rest = kind === 'burnout' && single && !s.flags?.leaveBooked?.[p.id]
+      ? { label: `Give ${weeks(B.timeOffWeeks)} off`, action: { type: 'timeOff', staffId: p.id } } : undefined;
+    return [{ ...row, verb: single ? `See ${first(p)}` : 'See who', go: single ? ['staff', { staffId: p.id }] : ['staff'], quick: rest }];
+  });
+}
+
 // Someone is on the job, or is away and comes back to it.
 const checked = (s) => overseers(s).length > 0 || s.staff.some((p) => jobAfterLeave(s, p)?.type === 'oversight');
 
@@ -224,12 +254,13 @@ export function standing(s) {
   for (const j of s.projects) if (stalledProject(s, j)) keys.add(`proj:${j.id}`);
   for (const p of s.staff) if (p.mood !== 'away' && strainOf(p) >= B.strainRecoveredBelow) keys.add(`strain:${p.id}`);
   if (!checked(s) && agentRisk(s) > 0) keys.add('oversight');
+  for (const { kind, of } of PEOPLE) for (const p of of(s)) keys.add(`${kind}:${p.id}`);
   return keys;
 }
 
 // Which left problems are forgotten once solved, so the same trouble starting again is a new row. A quiet one
 // waits out its weeks instead, and anything else stays left for good.
-export const comesBack = (key) => /^(weak:|mig:|proj:|strain:|prompt:|path:|oversight$)/.test(key);
+export const comesBack = (key) => /^(weak:|mig:|proj:|strain:|prompt:|path:|burnout:|coasting:|deskless:|oversight$)/.test(key);
 
 // Opens what a row's button points at.
 export function goNeed(ui, go) {

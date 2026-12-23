@@ -99,7 +99,7 @@
 
 /* ---------- things that need you ---------- */
 /* A full desktop bar on a narrower screen: the gaps give first, then the beads; no number goes. */
-@media (max-width: 1699px) {
+@media (max-width: 1919px) {
   .hitl .nx[data-size="desktop"] .nx-top { column-gap: var(--space-2); }
   .hitl .nx[data-size="desktop"] .nx-company { padding-inline: var(--space-2); max-width: 11em; }
   .hitl .nx[data-size="desktop"] .nx-name { font-size: var(--text-label); }
@@ -148,6 +148,9 @@
 .hitl .nx[data-size="small"] .nx-tip { left: 8px; transform: none; }
 .hitl .nx[data-size="phone"] .nx-tip { left: 6px; right: 6px; transform: none; width: auto; max-width: none; justify-content: space-between; }
 .hitl .nx .nx-tip .nx-btn { flex: none; white-space: nowrap; }
+/* What a top bar figure does, under the figure that was pressed. */
+.hitl .nx .nx-explains { cursor: pointer; }
+.hitl .nx .nx-figtip { pointer-events: auto; position: absolute; width: max-content; max-width: min(22em, calc(100% - 16px)); padding: var(--space-2) var(--space-3); font-weight: 700; background: var(--paper); color: var(--ink); border: 4px solid var(--frame); z-index: 6; }
 /* A short screen keeps the left side for what is being built. */
 @media (max-height: 500px) {
   .hitl .nx[data-size="small"] .nx-tip, .hitl .nx[data-size="phone"] .nx-tip { left: auto; right: 6px; transform: none; width: 44%; justify-content: space-between; }
