@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createGame, dispatch, tick } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
+import { createGame } from '../../src/sim/index.js';
 import { ladderSystem, petComfort, rivalPressure } from '../../src/sim/ladder.js';
 import { raiseDecision, eligibleEvents } from '../../src/sim/events.js';
 import { weeklyCosts } from '../../src/sim/economy.js';
@@ -9,9 +8,7 @@ import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
 import { staffUpkeep } from '../../src/sim/staff.js';
 import { knowledgeSystem } from '../../src/sim/knowledge.js';
-import { classicGame, addStaff, addProduct, addDesks, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { classicGame, addStaff, addProduct, addDesks, dispatch, tick, makeCtx } from './helpers.js';
 
 const step = (s) => { const c = makeCtx(s); ladderSystem(c); return c.events; };
 const choose = (s, label) => {

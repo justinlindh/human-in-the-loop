@@ -7,6 +7,7 @@ import { B } from '../../src/sim/balance.js';
 import { CATEGORIES } from '../../src/data/categories.js';
 import { game, addStaff, addProduct, expectFail, pinPacing } from './helpers.js';
 
+// The ask queue is off to raise an acquisition offer on a company too small for one, which the queue would drop.
 pinPacing({ askQueue: false, askExpiry: false });
 
 const check = (s) => { const c = makeCtx(s); endgameSystem(c); return c.events; };

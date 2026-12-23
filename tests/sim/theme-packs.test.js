@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createGame, dispatch, tick } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
+import { createGame } from '../../src/sim/index.js';
 import { raiseDecision, eventFitsEra } from '../../src/sim/events.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { startOutage, clearOutage } from '../../src/sim/incidents.js';
@@ -14,9 +13,9 @@ import { RESEARCH } from '../../src/data/research.js';
 import { PACKS, BASE_PACKS, FEATS, INCIDENT_ROOM_LINES, RIVAL_TROPHY_LINES } from '../../src/data/packs.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { UNLOCKS_KEY, loadUnlocks, unlockedPacks, recordFeat, resetUnlocks } from '../../src/save/unlocks.js';
-import { openEverything, addProduct, pinPacing } from './helpers.js';
+import { openEverything, addProduct, pinPacing, dispatch, tick, makeCtx } from './helpers.js';
 
-pinPacing({ quietEvents: false, askQueue: false, askExpiry: false });
+pinPacing({ quietEvents: false });
 
 const BASE = ['cubicle_classics', 'incubator_season'];
 const ALL = PACKS.map((p) => p.id);

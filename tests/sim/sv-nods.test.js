@@ -1,6 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { eligibleEvents, fireEvent, raiseDecision } from '../../src/sim/events.js';
 import { stageTile } from '../../src/sim/props.js';
 import { processScheduled } from '../../src/sim/effects.js';
@@ -10,9 +8,7 @@ import { EVENTS } from '../../src/data/events.js';
 import { SV_NODS } from '../../src/data/sv-nods.js';
 import { RESEARCH, RESEARCH_ANNOUNCE } from '../../src/data/research.js';
 import { RUNNING_JOKES } from '../../src/data/talk.js';
-import { classicGame, game, addStaff, addProduct, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { classicGame, game, addStaff, addProduct, dispatch, makeCtx } from './helpers.js';
 
 const N = B.svNods;
 const raise = (s, id, subjectId = null) => { delete s.flags.lastDecisionWeek; delete s.flags.lastPauseWeek; s.pendingDecision = null; raiseDecision(makeCtx(s), id, subjectId); };

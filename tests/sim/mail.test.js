@@ -11,6 +11,7 @@ import { eraAllowsText } from '../../src/sim/eras.js';
 import { botTurn } from '../../src/sim/bots.js';
 import { game, addStaff, addDesks, addProduct, expectFail, pinPacing } from './helpers.js';
 
+// The ask queue is off to check that a letter waits for a free mail slot, which a queued one doesn't.
 pinPacing({ askQueue: false, askExpiry: false });
 
 // These cases cover the full inbox; letterMail's letters-only inbox has its own tests in pacing-rates.test.js.

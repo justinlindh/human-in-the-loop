@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { createGame, dispatch } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
+import { createGame } from '../../src/sim/index.js';
 import { B } from '../../src/sim/balance.js';
 import { POLICIES } from '../../src/data/policies.js';
 import { EVENTS } from '../../src/data/events.js';
@@ -9,9 +8,7 @@ import { refreshCandidates, STATS } from '../../src/sim/staff.js';
 import { aiInterviewSystem } from '../../src/sim/ai-interviews.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { staffUpkeep } from '../../src/sim/staff.js';
-import { addDesks, addStaff, expectFail, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { addDesks, addStaff, expectFail, dispatch, makeCtx } from './helpers.js';
 
 // An Agents-era company with desks free, cash in hand and the policy unlocked.
 function company(seed = 3) {

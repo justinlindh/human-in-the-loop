@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { createGame, dispatch, tick, calendarDate } from '../../src/sim/index.js';
+import { createGame, calendarDate } from '../../src/sim/index.js';
 import { B } from '../../src/sim/balance.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { calendarStart } from '../../src/sim/vendors.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { progressRecords } from '../../src/sim/progression.js';
@@ -12,9 +11,7 @@ import { checkGoals } from '../../src/sim/goals.js';
 import { EVENTS } from '../../src/data/events.js';
 import { chatAppName } from '../../src/data/early-eras.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { addProduct, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { addProduct, dispatch, tick, makeCtx } from './helpers.js';
 
 const game = () => createGame({ seed: 17, startEra: 'web2' });
 const start = (s, angle = 'web') => {
