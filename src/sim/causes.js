@@ -55,7 +55,9 @@ function outageCause(state, p) {
 function stockCause(state, p) {
   if (!p.boxed || p.boxed.stock > 0) return null;
   const next = [...p.boxed.deliveries].sort((a, b) => a.dueWeek - b.dueWeek)[0];
-  return { key: 'stock', label: 'The shelf is empty', urgent: true, fix: next ? null : 'order',
+  // A save can hold `true` here, which says buyers were turned away but not how many.
+  const missed = Number.isFinite(p.boxed.unmet) ? p.boxed.unmet : 0;
+  return { key: 'stock', label: 'The shelf is empty', urgent: true, fix: next ? null : 'order', worth: missed * B.preinternet.price,
     detail: next ? `${count(next.units)} copies arrive in ${weeks(Math.max(1, next.dueWeek - state.week))}` : '0 copies on the shelf' };
 }
 
@@ -203,10 +205,25 @@ function withoutThem(state, p, rates) {
   return { delay: now !== null && then !== null ? Math.max(0, then - now) : null, stops: now !== null && then === null };
 }
 
+// A weekly amount as the game shows that product's income: by the month, or for a boxed product by the week, after
+// the retailer's share. Two digits that count; null for nothing.
+function shownCost(p, weekly, kind) {
+  if (!weekly) return null;
+  const amount = weekly * (p.boxed ? 1 - B.preinternet.retailerShare : 52 / 12);
+  return { amount: Math.max(1, Math.round(Number(amount.toPrecision(2)))), per: p.boxed ? 'week' : 'month', kind };
+}
+
+// cost: up to how much the cause costs the product now, or for an empty shelf the sales missed this week; null for
+// an outage, whose cost so far is on state.outage. The costs overlap, so they don't add up. The order holds until a
+// cause is B.causes.moveUp times the one above it, so a bigger one below shows the amount of the one above.
 export function productCauses(state, productId) {
   const p = findProduct(state, productId);
   if (!p || p.killed) return [];
-  return ranked(today(state), p).map(({ worth, ...c }) => ({ ...c, helpers: c.fix === 'staff' ? helpersFor(state, CAUSE_JOBS[c.key]) : [] }));
+  let above = Infinity;
+  return ranked(today(state), p).map(({ worth, ...c }) => {
+    if (!c.urgent) above = Math.min(above, worth);
+    return { ...c, cost: c.urgent ? shownCost(p, worth, 'missed') : shownCost(p, above, 'upTo'), helpers: c.fix === 'staff' ? helpersFor(state, CAUSE_JOBS[c.key]) : [] };
+  });
 }
 
 // How a product's customers (copies in use for a boxed one) change in the week ahead, going by today's
