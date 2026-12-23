@@ -85,7 +85,9 @@ const BAT_UP_S = 0.15;                     // seconds the arm takes to come up b
 const HAMMER_SHOULDER = [2.8, 0, 0.43];   // the sledgehammer's, carried the same way, its head out past the shoulder, where it still shows over a walker coming toward the camera
 const SHOULDER_UP_S = 0.3;  // seconds of walking before the hammer goes up on the shoulder, once the arm is there
 const WAVE_CLEAR = 1.1;     // and with room to stop and wave: clear of the desk's corner too
-const WAVE_BAG = 0.33;      // the bag and the waving arm are this far to the camera's right
+const WAVE_WIDE = 0.6;      // and nobody this near the line from them to the camera
+const WAVE_APART = 0.8;     // or this near them at all
+const WAVE_BAG = 0.33;  // the bag and the waving arm are this far to the camera's right
 // What the camera should see of them there, as metres to the right and up: the body, the arm, the bag.
 const WAVE_POINTS = [
   ...[0.12, 0.35, 0.6, 0.85, 1.1].flatMap((y) => [-0.15, 0, 0.15].map((a) => [a, y])),
@@ -880,15 +882,15 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
         && ![].concat(hit.object.material).every((m) => m?.transparent && m.opacity < 0.5));
     };
   }
-  // Someone standing or sitting between `at` and the camera, close enough to hide a body there.
-  function personInFront(at, yaw = getYaw()) {
+  // Someone standing or sitting between `at` and the camera, close enough to hide a body there: within
+  // `wide` of the line between them. `but` is left out; `ends` counts where people are walking to as well.
+  function personInFront(at, yaw = getYaw(), { wide = 0.4, but = null, ends = false } = {}) {
     const cx = Math.sin(yaw), cz = Math.cos(yaw);
-    for (const r of recs.values()) {
-      if (r.hidden) continue;
-      const dx = r.pos.x - at.x, dz = r.pos.z - at.z;
-      const along = dx * cx + dz * cz, across = Math.abs(dx * cz - dz * cx);
-      if (along > 0.2 && along < 2.2 && across < 0.4) return true;
-    }
+    const hides = (p) => {
+      const dx = p.x - at.x, dz = p.z - at.z, along = dx * cx + dz * cz;
+      return along > 0.2 && along < 2.2 && Math.abs(dx * cz - dz * cx) < wide;
+    };
+    for (const r of recs.values()) if (r !== but && !r.hidden && (hides(r.pos) || (ends && r.path.length && hides(r.path[r.path.length - 1])))) return true;
     return false;
   }
   // True when a column stands between the camera and a spot: someone there would be half hidden
@@ -2064,13 +2066,14 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const bag = (q) => ({ x: q.x + Math.cos(yaw) * WAVE_BAG, z: q.z - Math.sin(yaw) * WAVE_BAG });
     return choose(r.pos, 'training', 'goer', {
       ring: { radii: [1.1, 1.5, 2, 2.5, 3, 3.5, 4, 5], count: 16 },
-      needs: ['clear', 'chairClear', 'bagClear'],
+      needs: ['clear', 'chairClear', 'bagClear', 'apart'],
       checks: {
+        apart: (q) => [...recs.values()].every((o) => o === r || o.hidden || [o.pos, ...o.path.slice(-1)].every((p) => Math.hypot(p.x - q.x, p.z - q.z) >= WAVE_APART)),
         chairClear: (q) => [...office.placed.values()].every((e) => !e.desk?.seat || Math.hypot(e.desk.seat.x - q.x, e.desk.seat.z - q.z) >= WAVE_CLEAR),
         bagClear: (q) => { const b = bag(q); return !office.nav().isBlocked(b.x, b.z, 0.12); },
       },
       score: (q) => (covered ? WAVE_POINTS.filter(([a, y]) => covered(q, a, y)).length / WAVE_POINTS.length : 0)
-        + (personInFront(q) || personInFront(bag(q)) ? 0.5 : 0) + (columnInFront(q) || columnInFront(bag(q)) ? 0.5 : 0),
+        + (personInFront(q, yaw, { wide: WAVE_WIDE, but: r, ends: true }) || personInFront(bag(q), yaw, { but: r, ends: true }) ? 0.5 : 0) + (columnInFront(q) || columnInFront(bag(q)) ? 0.5 : 0),
       minScore: 0,
     });
   }
