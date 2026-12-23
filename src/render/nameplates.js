@@ -2,7 +2,7 @@
 // path's name on both sides, on top of their screen, or behind a laptop. Every plate in the office is one
 // draw call.
 //
-// platePlace(obj)   where it stands on a desk, in the desk's own frame: { y, z }
+// platePlace(obj)   where it stands on a desk, in the desk's own frame: { x, y, z }, x 0 if left out
 // nameplate(pathId) one plate as its own mesh, its foot at the origin
 // createNameplates({ office, recs, parent }) -> { sync(hidden), dispose() }
 //   hidden(id)      whether that person's plate is not up yet.
@@ -11,12 +11,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PATHS } from '../data/paths.js';
 import { PALETTE as P } from './palette.js';
 import { solidHits } from './solid-hits.js';
+import { cupSpot } from './tired.js';
 
 const BAR = [0.5, 0.14, 0.03], FOOT = [0.53, 0.02, 0.055];
 const PX = 512, ROW = 144;           // one name in the texture
 const FRAME = 13, LETTERS = 104;     // the brass round it, and the largest letters, in the texture's pixels
 const IDS = Object.keys(PATHS), ROWS = IDS.length + 1;   // the last row is plain: brass on the left, wood on the right
-const BEHIND = -0.6;                 // where it stands behind a laptop
+const BEHIND = -0.6, ASIDE = 0.19;   // where it stands behind a laptop
 const LEVEL = 0.012;                 // how even a screen's top has to be to stand on
 
 let material = null;
@@ -89,14 +90,18 @@ export function platePlace(obj) {
       if (Math.min(...ys) > high && Math.max(...ys) - Math.min(...ys) < LEVEL) at = { y: Math.max(...ys) - obj.position.y, z };
     }
   }
-  at ??= { y: top(0, BEHIND) - obj.position.y, z: BEHIND };
+  if (!at) {
+    // Beside the place kept for a tired person's cups.
+    const x = cupSpot(obj) ? ASIDE : 0;
+    at = { x, y: top(x, BEHIND) - obj.position.y, z: BEHIND };
+  }
   places.set(obj, at);
   return at;
 }
 // The place in the world, and which way the desk faces.
 export function plateAt(obj) {
-  const { y, z } = platePlace(obj), turn = obj.rotation.y;
-  return { x: obj.position.x + Math.sin(turn) * z, y: obj.position.y + y, z: obj.position.z + Math.cos(turn) * z, turn };
+  const { x = 0, y, z } = platePlace(obj), turn = obj.rotation.y, c = Math.cos(turn), s = Math.sin(turn);
+  return { x: obj.position.x + c * x + s * z, y: obj.position.y + y, z: obj.position.z - s * x + c * z, turn };
 }
 
 export function createNameplates({ office, recs, parent }) {
