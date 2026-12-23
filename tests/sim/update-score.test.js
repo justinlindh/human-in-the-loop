@@ -51,7 +51,7 @@ describe('issue #2179: an update score moves with the work, not the review noise
       const { launch } = ship(s);
       expect(pr.version).toBe(2);
       expect(pr.score).toBe(score);
-      expect(launch.dropReason).toBeNull();
+      expect(launch.scoreReason).toEqual({ cause: 'none', effect: 'same', text: 'About as good as v1' });
       expect(pr.reviewBase).toBe(base);
     }
   });
@@ -63,8 +63,8 @@ describe('issue #2179: an update score moves with the work, not the review noise
     expect(pr.score).toBe(5.5);
     expect(pr.score).toBeLessThan(7);
     expect(launch).toMatchObject({ prevScore: 7 });
-    expect(launch.dropReason).toEqual(expect.any(String));
-    expect(toast.text).toContain(`down from 7: ${launch.dropReason}`);
+    expect(launch.scoreReason.effect).toBe('hurt');
+    expect(toast.text).toContain(`down from 7. ${launch.scoreReason.text}.`);
     expect(toast.tone).toBe('warn');
     expect(pr.reviewBase).toBe(base);
   });
@@ -92,7 +92,7 @@ describe('issue #2179: an update score moves with the work, not the review noise
     s.automation.engineering.level = 1;
     pr.reviewBase = base + 1.5;
     const { launch } = ship(s);
-    expect(launch.dropReason).toBe('mostly built by agents');
+    expect(launch.scoreReason.text).toBe('Mostly built by agents');
   });
 
   it('half the effort from agents is not mostly agents', () => {
@@ -100,7 +100,7 @@ describe('issue #2179: an update score moves with the work, not the review noise
     s.automation.engineering.level = 1;
     pr.reviewBase = base + 1.5;
     const { launch } = ship(s);
-    expect(launch.dropReason).toBe('a team light on skill');
+    expect(launch.scoreReason.text).toBe('The team needs more skill');
   });
 
   it('an update nobody worked on still says the agents built it alone', () => {
@@ -108,7 +108,7 @@ describe('issue #2179: an update score moves with the work, not the review noise
     s.automation.engineering.level = 1;
     pr.reviewBase = base + 1.5;
     const { launch } = ship(s);
-    expect(launch.dropReason).toBe('agents built it alone');
+    expect(launch.scoreReason.text).toBe('Agents built it alone');
   });
 
   it("the work system counts the agents' share of a project's effort", () => {

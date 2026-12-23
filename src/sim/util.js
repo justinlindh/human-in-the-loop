@@ -16,7 +16,10 @@ export function sum(arr, fn = (x) => x) {
 const GROUPED = new Intl.NumberFormat('en-US');
 export const withCommas = (n) => GROUPED.format(n);
 
-export const avg = (arr, fn = (x) => x) => (arr.length ? sum(arr, fn) / arr.length : 0);
+// An amount above zero as an estimate: a whole number, at least 1, with two digits that count (850, 1200, 13000).
+export const twoDigits = (n) => Math.max(1, Math.round(Number(n.toPrecision(2))));
+
+export const avg =(arr, fn = (x) => x) => (arr.length ? sum(arr, fn) / arr.length : 0);
 
 export function round(v, dp = 0) {
   const f = 10 ** dp;

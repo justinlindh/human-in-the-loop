@@ -158,7 +158,7 @@ function normalize(state) {
   for (const x of [...state.projects, ...state.products]) x.userTest ??= null;
   // A product saved before review bases were kept is measured from its score.
   for (const p of state.products) p.reviewBase ??= p.score;
-  for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; }
+  for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; p.scoreReason ??= null; p.scoreParts ??= null; }
   // A company saved before menus arrived one by one has them all, and shows no tips.
   if (!('tipsSeen' in state)) {
     state.tipsSeen = null;

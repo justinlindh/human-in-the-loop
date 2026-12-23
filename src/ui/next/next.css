@@ -84,6 +84,8 @@
 .hitl .nx .nx-time { z-index: 5; position: absolute; right: 16px; top: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-3); }
 .hitl .nx .nx-keys { display: flex; gap: var(--space-2); }
 .hitl .nx .nx-keys .nx-btn { width: var(--size-key); height: calc(var(--size-key) - var(--edge-button)); padding: 0; }
+.hitl .nx .nx-keys .advbtn .ic { --is: 1.375 !important; }
+.hitl .nx .nx-keys .advbtn.glow { background: var(--turn); }
 .hitl .nx .nx-stopped { background: var(--turn); border-radius: var(--radius-chip); padding: var(--space-1) var(--space-3); font-weight: 700; box-shadow: 0 3px 0 var(--turn-edge); }
 /* Before time starts there are no speed keys, and every size keeps the line that says why. */
 .hitl .nx.nx-unstarted .nx-keys .nx-speed { display: none; }
@@ -226,7 +228,7 @@
 
 /* ---------- a filmed scene's caption and Skip ---------- */
 /* Above the menu and over this screen's own parts. */
-.hitl.nxt .moment-cap { z-index: 6; bottom: calc(var(--nx-menu-up, 100px) + 8px); }
+.hitl.nxt .moment-cap { z-index: 6; bottom: calc(var(--nx-cap-up, var(--nx-menu-up, 100px)) + 8px); }
 /* A question holds the clock and takes the screen: the caption waits, so it lies over no choice. */
 .hitl.nxt.nx-asking .moment-cap { visibility: hidden; }
 
@@ -238,9 +240,29 @@
 .hitl .nx .nx-label.nx-act { pointer-events: auto; cursor: pointer; height: 44px; bottom: 0; display: flex; align-items: center; padding: 0; background: none; box-shadow: none; }
 .hitl .nx .nx-label.nx-act > span { display: flex; align-items: center; height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--gloss), var(--turn); color: var(--ink); box-shadow: 0 var(--edge-button) 0 var(--turn-edge), var(--cast-s); }
 
+/* An empty desk's tag stands off it on a stem. */
+.hitl .nx .nx-deskmark .nx-label.nx-act { bottom: 8px; }
+.hitl .nx .nx-deskmark::before { content: ''; position: absolute; left: -1px; bottom: 0; width: 2px; height: 16px; background: var(--paper); }
+.hitl .nx .nx-deskmark::after { content: ''; position: absolute; left: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--turn); box-shadow: 0 0 0 2px var(--turn-edge); }
+.hitl .nx .nx-deskmark i { font-style: normal; }
+/* With People closed there is only a "+" centred on the chair: a 44px target round a small disc. */
+.hitl .nx .nx-plus::before, .hitl .nx .nx-plus::after { content: none; }
+.hitl .nx .nx-plus .nx-label.nx-act { bottom: -22px; min-width: 44px; justify-content: center; }
+.hitl .nx .nx-plus .nx-label.nx-act > span { min-width: 28px; justify-content: center; padding: 0; border-radius: 14px; }
+.hitl .nx .nx-plus b { font-size: 20px; line-height: 1; }
+.hitl .nx .nx-plus i { display: none; }
+.hitl .nx .nx-plus .nx-act:focus-visible > span { padding: 0 var(--space-3); }
+.hitl .nx .nx-plus .nx-act:focus-visible b { display: none; }
+.hitl .nx .nx-plus .nx-act:focus-visible i { display: inline; }
+@media (hover: hover) {
+  .hitl .nx .nx-plus .nx-act:hover > span { padding: 0 var(--space-3); }
+  .hitl .nx .nx-plus .nx-act:hover b { display: none; }
+  .hitl .nx .nx-plus .nx-act:hover i { display: inline; }
+}
+
 /* ---------- the question ---------- */
 .hitl .nx .nx-card { pointer-events: auto; position: absolute; right: 16px; bottom: 16px; width: var(--size-card-w); max-height: calc(100% - 130px); overflow-y: auto; box-sizing: border-box; background: var(--paper); border: 6px solid var(--frame); border-radius: var(--radius-card); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); animation: nx-in var(--move-open) both; }
-@keyframes nx-in { from { transform: translateY(16px); opacity: 0; } }
+@keyframes nx-in { from { opacity: 0; } }
 .hitl .nx .nx-title { background: var(--gloss), var(--turn); border-radius: var(--radius-row); padding: var(--space-2) var(--space-4); box-shadow: 0 4px 0 var(--turn-edge); }
 .hitl .nx .nx-title h2 { margin: 0; font-size: var(--text-title); line-height: 1.1; }
 .hitl .nx .nx-asker { display: flex; align-items: center; gap: var(--space-3); }
@@ -324,6 +346,8 @@
 .hitl .nx[data-size="small"] .nx-mlabel { gap: var(--space-1); }
 /* One running speed at a time: the key shows it and steps to the next. */
 .hitl .nx[data-size="small"] .nx-keys .nx-other { display: none; }
+/* A very narrow phone and one on its side have no width for every speed key either. */
+@media (max-width: 389px), (orientation: landscape) { .hitl .nx[data-size="phone"] .nx-keys .nx-other { display: none; } }
 .hitl .nx[data-size="small"] .nx-calendar { padding: 0 var(--space-3); min-height: 1.6em; }
 .hitl .nx[data-size="small"] .nx-time { right: 8px; top: 6px; }
 .hitl .nx[data-size="small"] .nx-needs, .hitl .nx[data-size="phone"] .nx-needs { left: 8px; top: 96px; width: 360px; max-height: calc(100% - 220px); }

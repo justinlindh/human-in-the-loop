@@ -21,7 +21,7 @@ import { splitUnlocks, pipToast, officePipText } from './unlockPips.js';
 import { bringAsk } from './askPresent.js';
 import { createSpacing } from './spacing.js';
 import { progressBar, goalsDoneText } from './goalProgress.js';
-import { createGrowth, growthToast } from './growth.js';
+import { createGrowth, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { createNewMarks } from './newMarks.js';
@@ -57,11 +57,13 @@ import { createMomentCaptions } from './moments.js';
 import { createCardHold, isFirstTest } from './firstTest.js';
 import { createSwoopFade } from './swoop.js';
 import { createTrainingCard } from './trainingCard.js';
+import { createGrowthCard } from './growthCard.js';
+import { createStopWatch } from './stopWatch.js';
 import { retireOptions, ipoChecklist } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, letterArrived, mailOn } from './mail.js';
-import { pressesSwitch } from './switch.js';
+import { pressesControl, letGoIn } from './switch.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
 import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere } from './v2content.js';
@@ -77,6 +79,7 @@ const PANEL_REFRESH_MS = 150;
 export function createUI({ root, getState, dispatch, controls }) {
   const layer = h('div.hitl');
   root.append(layer);
+  letGoIn(layer);
   const cardOpts = cardOptions(globalThis.location?.search);
   if (cardOpts) showCard(layer, cardOpts);
   setPortraitSource(() => controls.renderer ?? controls.getRenderer?.() ?? null);
@@ -386,6 +389,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const incidentCard = createIncidentCard({ layer, ctx });
   // The tray's outage card brings a hidden incident card back, else opens Ops.
   ui.showIncident = () => { if (incidentCard.hidden) incidentCard.reveal(); else menu.open('ops'); };
+  ui.incidentHidden = () => incidentCard.hidden;
   const next = nextWanted() ? createNextUI({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
@@ -405,6 +409,9 @@ export function createUI({ root, getState, dispatch, controls }) {
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
   endingHeld = () => gameover.holding;
   const trainingCard = createTrainingCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
+  const growthCard = createGrowthCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
+  const stopWatch = createStopWatch({ getState, getSpeed: () => controls.getSpeed?.() ?? 1 });
+  ctx.pathPicked = stopWatch.pathPicked;
   const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
   const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION });
@@ -432,8 +439,8 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   // Overlays take keys in stacking order: settings, title, tutorial, popups, game over.
   ui.modalKey = (e) => {
-    if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); e.preventDefault(); return true; }
-    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (e.key === 'Tab') settings.tab(e.shiftKey); if (!pressesSwitch(e)) e.preventDefault(); return true; }
+    if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); if (!pressesControl(e)) e.preventDefault(); return true; }
+    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (e.key === 'Tab') settings.tab(e.shiftKey); if (!pressesControl(e)) e.preventDefault(); return true; }
     if (title.isOpen) return true;
     if (chat.onKey(e)) return true;
     if (tutorial.onKey(e)) return true;
@@ -456,7 +463,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (ui.modalKey?.(e)) return;
     if (buildMode.onKey(e)) return;
     if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
-    if (e.code === 'Space' && !pressesSwitch(e)) { e.preventDefault(); ui.togglePause(); return; }
+    if (e.code === 'Space' && !pressesControl(e)) { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
     if (e.key === '2') return ui.setSpeed(2);
     if (e.key === '3') return ui.setSpeed(4);
@@ -476,7 +483,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // A new or loaded game is a new state object whose staff ids restart, so drop old samples.
     if (state !== loggedState) {
       loggedState = state; ctx.meaningLog.clear(); loggedWeek = -1; chat.reset(state);
-      announcer.reset(); spacing.reset(); growth.reset(); trainingCard.clear(); forgetOverseers(); advisors.reset(); officePrompt.reset(); runwaySlow.reset(); buildMode.exit(); menuSig = null;
+      announcer.reset(); spacing.reset(); growth.reset(); trainingCard.clear(); growthCard.clear(); stopWatch.reset(); forgetOverseers(); advisors.reset(); officePrompt.reset(); runwaySlow.reset(); buildMode.exit(); menuSig = null;
       for (const id of newMenus) menu.setNew(id, false);
       newMenus.clear();
       for (const id of marks.load(state)) { newMenus.add(id); menu.setNew(id, true); }
@@ -604,12 +611,15 @@ export function createUI({ root, getState, dispatch, controls }) {
     const carded = trainingCard.carded(state.week);
     const evs = events.filter((e) => GROWTH.has(e.type));
     if (!evs.length) return;
-    for (const b of growth.add(evs, state.week, carded)) {
+    const told = growthCard.carded(state.week);
+    for (const b of growth.add(evs, state.week, carded, told)) {
       const p = state.staff.find((x) => x.id === b.staffId);
       if (!p) continue;
       const text = growthToast(p.name, b, roleName(p.role));
       if (text) toasts.push(text, 'good', { person: p, action: () => menu.open('staff', { staffId: p.id }) });
     }
+    // News the growth card tells raises no "new" mark either.
+    if (evs.every((e) => told.has(e.staffId))) return;
     if (menu.current !== 'staff') { newMenus.add('staff'); menu.setNew('staff', true); }
   }
 
@@ -666,6 +676,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           // nothing draws, stays a toast.
           if (routeAmbient(ambient, e, state)) break;
           if (launchToastCarded(carded, e.text)) break;
+          if (growthToastCarded(state, growthCard.carded(state.week), e.text)) break;
           if (next) { next.news(text, state); break; }
           const opts = who ? { action: () => menu.open('staff', { staffId: who.id, pickPath: true }) } : {};
           if (e.subjectId) opts.subject = String(e.subjectId);
@@ -799,7 +810,9 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Whether one of the game's own cards is up (announcement, launch, tutorial, popups), whatever the pause setting.
     beatOpen: () => !!(announcer.open || popups.open || popups.launchOpen || tutorial.open),
     get spacing() { return { wait: spacing.waitMs, play: spacing.playMs }; },
-    isBusy,
+    // main.js asks this before it lets time run, so a stop that has just ended is told here. Behind the title
+    // no clock is about to run.
+    isBusy: () => { const busy = isBusy(); if (!layer.classList.contains('title-mode')) stopWatch.check(busy); return busy; },
     update,
     handleEvents,
     showTitle() { menu.close(); ctx.modal?.close(); popups.reset(); announcer.reset(); toasts.clear(); title.show(); },

@@ -20,6 +20,8 @@ const withRobotB = (over, fn) => {
 };
 const automate = (s, level) => { for (const fn of FUNCTIONS) s.automation[fn].level = level; };
 const week = (s) => { const ctx = makeCtx(s); robotSystem(ctx); s.week++; return ctx.events; };
+// Who kicked it is a small question, so it opens in Yak instead of on a card.
+const kickQuestion = (s) => (s.chatPrompts ?? []).find((p) => p.kind === 'robot_kicked');
 const robotOf = (s) => s.office.placed.find((p) => p.itemId === 'office_robot');
 
 // An Agents-era company with a few people and an office robot on its dock.
@@ -196,7 +198,7 @@ describe('office robot resentment', () => {
     const saboteur = s.staff.find((p) => p.id === br.staffId);
     expect(saboteur.founder).toBe(false);
     expect(s.robot).toMatchObject({ breakdowns: 1, sabotages: 1 });
-    expect(s.pendingDecision?.eventId).toBe('robot_kicked');
+    expect(kickQuestion(s)).toMatchObject({ size: 'small', resolved: null });
     for (const e of ev.filter((x) => x.type === 'chat')) expect(e.text).not.toContain(saboteur.name.split(' ')[0]);
   }));
 
@@ -209,8 +211,7 @@ describe('office robot resentment', () => {
       s.flags.robotKickDue = true;
       week(s);
       s.week--;
-      expect(s.pendingDecision.eventId).toBe('robot_kicked');
-      expect(dispatch(s, { type: 'resolveDecision', choice: labels.indexOf(label) }).ok).toBe(true);
+      expect(dispatch(s, { type: 'answerPrompt', promptId: kickQuestion(s).id, choice: labels.indexOf(label) }).ok).toBe(true);
       return s;
     };
     expect(pickChoice('Hold a blameless meeting').robot.calmUntil).toBeGreaterThanOrEqual(R.calmWeeks);
