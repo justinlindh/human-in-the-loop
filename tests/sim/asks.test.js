@@ -201,7 +201,8 @@ describe('issue #1646: the ask queue', () => {
       const d = defaultChoiceOf(ev);
       if (d === null || !ev.choices[d]) missing.push(ev.id);
     }
-    expect(missing).toEqual([]);
+    // The funding card opens outside the queue and stays until it is answered.
+    expect(missing).toEqual(['founding_funding']);
   });
 
   it('presents by priority, then age, and with expiry on a fourth waiting ask sends the least pressing, oldest one to its default', () => {
@@ -282,9 +283,9 @@ describe('issue #1646: the ask queue', () => {
     expect(tired.meaning).toBe(Math.max(0, Math.min(100, meaning + (t.ignored.effects.meaning ?? 0))));
   });
 
-  it('the era beats (the 1990 CD-ROM choice too) and mission tests are marked noExpire, and the postmortem is no emergency', () => {
+  it('the era beats (the 1990 CD-ROM choice too), the funding card and mission tests are marked noExpire, and the postmortem is no emergency', () => {
     const marked = Object.keys(EVENTS).filter((id) => EVENTS[id].noExpire).sort();
-    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'mission_test_demo', 'mission_test_support', 'pre_cd_rom', 'vc_offer']);
+    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'founding_funding', 'mission_test_demo', 'mission_test_support', 'pre_cd_rom', 'vc_offer']);
     B.pacing.askQueue = true;
     B.pacing.quietEvents = false;
     const s = company();

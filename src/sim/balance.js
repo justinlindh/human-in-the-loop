@@ -208,7 +208,7 @@ export const B = {
   rareExchangeShare: 0.34, atChannelChance: 0.03, atChannelWarrantedChance: 0.3, atChannelSighChance: 0.4, atChannelGapWeeks: 40, runningJokesPerRun: 3, jokeGapWeeks: [8, 20], talkMemory: 60, exchangeCooldownWeeks: 52, neighbourTiles: 3,
   funding: {
     bootstrapped: { cash: 110000, scoreMult: 1, brand: 0, seniorCandidates: 0 },
-    family: { cash: 150000, scoreMult: 0.97, brand: 0, seniorCandidates: 0 },
+    family: { cash: 150000, scoreMult: 0.99, brand: 0, seniorCandidates: 0 },
     preseed: { cash: 300000, scoreMult: 0.96, brand: 8, seniorCandidates: 2 },
   },
   dilutionScoreMult: 0.8,

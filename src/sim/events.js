@@ -63,7 +63,8 @@ export function fillText(state, rng, text, subjectId, vars = null) {
   const v = vars ?? decisionVars(state, rng, subjectId);
   return periodText(state, text)
     .replaceAll('{name}', person?.name ?? 'Someone')
-    .replaceAll('{product}', product?.name ?? liveProducts(state).at(-1)?.name ?? 'production')
+    .replaceAll('{founder}', v.founder ?? 'A founder')
+    .replaceAll('{product}', v.product ?? product?.name ?? liveProducts(state).at(-1)?.name ?? 'production')
     .replaceAll('{company}', state.companyName)
     .replaceAll('{incumbent}', v.incumbent)
     .replaceAll('{collapseWeeks}', String(v.collapseWeeks ?? B.outageCollapseWeeks))
@@ -110,7 +111,8 @@ const IMMEDIATE_KINDS = new Set(['incident', 'cyber']);
 
 // Opens a decision popup for a choice event. If one is already pending it returns false, or with
 // { queue: true } schedules this one to be raised as soon as the popup is clear. { asked: true } is a
-// card the player opened, which skips the gap after the last decision; `vars` replaces the card's usual vars.
+// card the player opened, which skips the gap after the last decision; `vars` replaces the card's usual vars
+// and `text` its usual text.
 // quiet: this raise plays out with no card under quietEvents, as an event marked quiet does.
 // A postmortem carries the incident it is about, taken from the queue of those waiting into its vars.
 // Returns that incident, or null.
@@ -124,7 +126,7 @@ function takeIncident(state, eventId, vars) {
   return inc;
 }
 
-export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, asked = false, fromQueue = false, vars: own = null, quiet = false, attackId = null } = {}) {
+export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, asked = false, fromQueue = false, vars: own = null, text = null, quiet = false, attackId = null } = {}) {
   const { state } = ctx;
   const ev = EVENTS[eventId];
   if (!ev || !ev.choices) return false;
@@ -185,7 +187,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   state.pendingDecision = {
     eventId, subjectId, vars, size: size === 'company' ? 'company' : 'ordinary',
     title: fill(ev.title),
-    text: fill(ev.text),
+    text: fill(text ?? ev.text),
     choices: ev.choices.map((c, i) => {
       const why = choiceBlocker(state, c, subjectId);
       return { label: fill(c.label), hint: fill(c.hint), available: !why, reason: why, agree: agree[i] };

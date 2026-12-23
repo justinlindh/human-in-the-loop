@@ -39,9 +39,16 @@ export const EFFECT_KEYS = [
   'clones', 'priceHike', 'vendorOutage', 'migrateOff', 'modelBoost', 'cond', 'gamble',
   'later', 'modifier', 'followUp', 'awayWeeks', 'setAutomation', 'automationBump', 'pivot', 'teamSalaryPct',
   'consultants', 'clearOutage', 'postmortem', 'buyItem', 'upgradeItem', 'openOffer', 'workPolicy', 'adoptPet', 'rivalHit', 'rivalFate',
-  'mission', 'purpose', 'ransom', 'backupRestore', 'chat', 'teamStrain', 'efficiencyCuts', 'ownerFlag', 'strain', 'nocMode', 'robot',
+  'mission', 'purpose', 'ransom', 'backupRestore', 'chat', 'teamStrain', 'efficiencyCuts', 'ownerFlag', 'strain', 'nocMode', 'robot', 'funding',
 ];
 
+// What a way of funding the company has over the founders' savings, in the words its card uses.
+function fundingHint(id) {
+  const own = B.funding.bootstrapped, f = B.funding[id];
+  const [cash, brand, seniors, score] = [f.cash - own.cash, f.brand - own.brand, f.seniorCandidates - own.seniorCandidates, Math.round((f.scoreMult - own.scoreMult) * 100)];
+  return [cash ? `+$${cash / 1000}K` : 'No extra cash', brand && `brand +${brand}`, seniors && `${['no', 'one', 'two', 'three'][seniors]} senior candidates`,
+    score ? `final score ${score}%` : 'full final score'].filter(Boolean).join(', ');
+}
 
 // Named tests usable in `cond` effects and in a choice's `requires`.
 export const CONDITION_IDS = [
@@ -913,6 +920,20 @@ const list = [
     choices: [
       { label: 'Make an offer on {deal}', hint: 'Buy it now: needs the cash and a free desk for each of their people', requires: 'dealTakeable', effects: { acquireBest: true }, outcome: 'The term sheet is two pages. One of them is a thank-you note.' },
       { label: 'Just looking', hint: 'The listings stay open in the market panel', effects: {}, outcome: 'You bookmark all of them. Then you bookmark the bookmarks.' },
+    ],
+  },
+  // The first decision of a company founded with funding 'ask' (src/sim/funding.js). noProductText: for a first week
+  // that would pass with no product started. Choices keep the order of FUNDING_IDS.
+  {
+    id: 'founding_funding', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true, size: 'company',
+    when: () => true,
+    title: 'Who is paying for this?',
+    text: '{founder} has started on {product}. Someone should work out how long the money lasts.',
+    noProductText: '{founder} has not started on anything yet and is already reading the bank statement. Someone should work out how long the money lasts.',
+    choices: [
+      { label: 'We are', hint: `Your savings and a credit card. Nobody to answer to. ${fundingHint('bootstrapped')}`, effects: { funding: 'bootstrapped' }, outcome: 'You both agree not to look at the balance on weekends.' },
+      { label: 'Friends and family', hint: `More time, and questions at dinner. ${fundingHint('family')}`, agree: true, effects: { funding: 'family' }, outcome: 'An aunt signs first. She wants to know when it will be finished.' },
+      { label: 'An investor', hint: `They know people. They will want growth, and later automation. ${fundingHint('preseed')}`, agree: true, effects: { funding: 'preseed' }, outcome: 'The money lands on a Friday. The first question about growth lands on Monday.' },
     ],
   },
   // Purpose: the mission, and the decisions that test it

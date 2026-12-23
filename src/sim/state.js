@@ -15,6 +15,7 @@ import { FACING_ROTS, findSpot, assignSeats } from './office.js';
 import { applyEraStart } from './era-start.js';
 import { startEraId } from '../data/era-modes.js';
 import { buildTakeover } from './takeover.js';
+import { takeFunding } from './funding.js';
 import { tasteFor } from './radio.js';
 import { foundingPacks } from '../data/packs.js';
 
@@ -35,18 +36,18 @@ function founderPair(founders) {
 
 export function createGame({ seed = 1, companyName = 'Loopworks', logoColor = '#ffb020', tagline = '', founders, funding = 'bootstrapped', startEra = 'classic', startMode = 'garage', packs } = {}) {
   const opts = { seed, companyName, logoColor, tagline, founders, funding, startEra, packs };
-  const state = startMode === 'takeover' ? buildTakeover(opts) : buildGarage(opts);
+  // A company taken over was funded long ago, so it never asks.
+  const state = startMode === 'takeover' ? buildTakeover({ ...opts, funding: funding === 'ask' ? 'bootstrapped' : funding }) : buildGarage(opts);
   // Tastes are set here rather than on the first tick, so a week-0 save reloads equal to the game it saved.
   if (B.boombox.enabled) for (const p of state.staff) p.taste ??= tasteFor(state, p.id);
   return state;
 }
 
 function buildGarage({ seed, companyName, logoColor, tagline, founders, funding, startEra, packs }) {
-  const fundingId = FUNDING[funding] ? funding : 'bootstrapped';
   const pair = founderPair(founders);
   const state = {
     version: SAVE_VERSION, seed, rng: createRng(seed), companyName, week: 0, nextId: 1,
-    cash: B.funding[fundingId].cash, brand: B.startBrand, institutionalKnowledge: 60, comprehensionDebt: 0,
+    cash: B.funding.bootstrapped.cash, brand: B.startBrand, institutionalKnowledge: 60, comprehensionDebt: 0,
     debtFlow: { work: 0, automation: 0, products: 0, lowKnowledge: 0, seniors: 0, maintenance: 0, reviews: 0, oneOff: 0, net: 0 },
     officeStage: 0,
     staff: [], candidates: [], candidatesWeek: 0,
@@ -75,7 +76,7 @@ function buildGarage({ seed, companyName, logoColor, tagline, founders, funding,
     office: { stage: 0, placed: [], expansion: 0, props: [] },
     fame: 0,
     lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
-    founding: { founders: pair, funding: fundingId, logoColor: String(logoColor), tagline: String(tagline).slice(0, 80), packs: foundingPacks(packs) },
+    founding: { founders: pair, funding: null, logoColor: String(logoColor), tagline: String(tagline).slice(0, 80), packs: foundingPacks(packs) },
     research: { done: [] },
     modifiers: [],
     scheduled: [],
@@ -119,9 +120,6 @@ function buildGarage({ seed, companyName, logoColor, tagline, founders, funding,
   }
   assignSeats(state);
   refreshCandidates(state);
-  // Investor intros: a little press and a couple of senior candidates who would not look at a garage otherwise.
-  const perks = B.funding[fundingId];
-  state.brand += perks.brand;
-  for (let i = 0; i < perks.seniorCandidates; i++) state.candidates.push(generateStaff(state, { role: i % 2 ? 'designer' : 'engineer', seniority: 'senior' }));
+  if (funding !== 'ask') takeFunding(state, FUNDING[funding] ? funding : 'bootstrapped');
   return state;
 }
