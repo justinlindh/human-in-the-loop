@@ -3,7 +3,11 @@
 //   node scripts/remote-balance.mjs balance [balance.js options] [--ref <ref>]
 //   node scripts/remote-balance.mjs pair [pair.js options]          (--a and --b take a ref or a checkout)
 //   node scripts/remote-balance.mjs exec [--ref <ref>] -- <command> ({shard} and {shards} are filled in)
-//   either: [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]
+//   either: [--shards N] [--min-shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]
+//
+// With fewer shards free than asked for, balance and pair take the free ones once they are at least half
+// (--min-shards moves that): their seeds are only split differently. exec takes fewer only with
+// --min-shards, since a command may depend on the count.
 //
 // .github/workflows/balance.yml calls the same file as `ci plan`, `ci shard <i>` and `ci join`: the
 // seeds are split over a matrix, each shard plays them with the ref's own sim, and the join job reports
@@ -17,7 +21,7 @@ import { parseFields, compare, markdown } from './events/pair-report.js';
 import { SLOTS, now, takeTurn, throughLimit } from './remote-queue.mjs';
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec> [options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
+const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec> [options] [--shards N] [--min-shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
 const MAX_SHARDS = 20;
 const GAMES_PER_SHARD = 75;
 // What a shard runs from this checkout inside the ref's tree, so an older ref can still be sharded.
@@ -123,10 +127,10 @@ function parse(argv) {
     const cut = argv.indexOf('--');
     const command = cut < 0 ? [] : argv.slice(cut + 1);
     if (!command.length) fail(`exec wants -- and then the command\n${USAGE}`);
-    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'fetch', 'workflow-ref', 'ref', 'front', 'start-within', 'finish-within']), command };
+    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'min-shards', 'fetch', 'workflow-ref', 'ref', 'front','start-within', 'finish-within']), command };
   }
   if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance, pair or exec\n${USAGE}`);
-  const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'fetch', 'workflow-ref'];
+  const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'min-shards', 'fetch','workflow-ref'];
   return parseOptions(kind, argv, [...common, ...(kind === 'balance' ? ['start-mode', 'set', 'baseline', 'ref'] : ['a', 'b', 'fields', 'screen', 'expect', 'timeout'])]);
 }
 
@@ -158,9 +162,9 @@ function commit(value, flag) {
   return sha;
 }
 
-const shardCount = (value) => {
+const shardCount = (value, flag = '--shards') => {
   const n = Number(value);
-  if (!Number.isSafeInteger(n) || n < 1 || n > 256) fail('--shards must be 1 to 256');
+  if (!Number.isSafeInteger(n) || n < 1 || n > 256) fail(`${flag} must be 1 to 256`);
   return n;
 };
 
@@ -264,8 +268,11 @@ async function local(argv) {
   if (!id) {
     const spec = await build(got);
     // The next in line sees this run on GitHub as soon as dispatch returns, so the place is given up there.
-    const leave = await takeTurn(busy, spec.shards, { front: got.front, deadline: startBy });
+    const min = got['min-shards'] !== undefined ? shardCount(got['min-shards'], '--min-shards') : got.kind === 'exec' ? spec.shards : Math.ceil(spec.shards / 2);
+    const leave = await takeTurn(busy, spec.shards, { front: got.front, deadline: startBy, min });
     if (!leave) fail('not started in time: the shards it wants are still taken', 1);
+    // A run over the line's size keeps its own count; only one given fewer is cut to them.
+    if (leave.shards < Math.min(spec.shards, SLOTS)) spec.shards = leave.shards;
     id = await dispatch(spec, got['workflow-ref']);
     leave();
     console.log(`remote-balance: run ${id}, ${spec.shards} shard(s); ${['a', 'b'].filter((s) => spec[s]).map((s) => `${s} ${spec[s].slice(0, 8)}`).join(', ')}`);

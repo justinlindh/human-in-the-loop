@@ -231,9 +231,13 @@ const stepWeek = (page) => page.evaluate(() => {
   for (let c = 0; c < 4 && h.state.pendingDecision; c++) h.dispatch({ type: 'resolveDecision', choice: c });
   h.tickN(1);
 });
+// A question put to the player in Yak opens the chat over the whole screen of a phone; this puts it away.
+const closeChat = (page) => page.evaluate(() => document.querySelector('.hitl .chat.max .ymax')?.click());
+
 // Closes every card on screen (announcements, modals, decisions) by pressing its buttons; returns
 // the class names of any still showing after a few rounds.
 async function clearCards(page) {
+  await closeChat(page);
   for (let i = 0; i < 12; i++) {
     const open = await page.evaluate(() => {
       const h = window.__HITL;
