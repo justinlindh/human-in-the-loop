@@ -1829,7 +1829,7 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
             const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
             if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
           }
-          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
+          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.eyesOf(p.id).map((v, k) => v - pos.getComponent(k))));
           was.copy(pos);
         }
         if (i % 3) continue;
@@ -1912,7 +1912,7 @@ export async function runEndingChecks(R, S, { dt = 1 / 30 } = {}) {
             const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
             if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${t.toFixed(2)} s`;
           }
-          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
+          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.eyesOf(p.id).map((v, k) => v - pos.getComponent(k))));
           for (const c of R.office.current.columns ?? []) out.ghost = Math.min(out.ghost, c.fade);
         }
         was.copy(pos);

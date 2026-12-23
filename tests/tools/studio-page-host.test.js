@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { toolTmp } from '../../scripts/tools/tmp.mjs';
 import { spawnAsync } from './spawn-async.js';
+import { termWhileStopped, until } from './until.js';
 import { EventEmitter } from 'node:events';
 import { runCases } from '../../scripts/studio/page-host.mjs';
 import { join, resolve } from 'node:path';
@@ -69,14 +70,15 @@ describe.concurrent('studio page host', () => {
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const closed = new Promise((res) => child.on('close', (code, signal) => res({ code, signal })));
     let running = [];
-    for (let i = 0; i < 200 && running.length < 2; i++) { await new Promise((r) => setTimeout(r, 50)); running = kids(); }
-    expect(running.length).toBeGreaterThan(0);
-    child.kill('SIGTERM');
+    await until(() => (running = kids()).length >= 2);
+    const { stopped, missed } = await termWhileStopped(child, running);
+    expect(stopped.length).toBeGreaterThan(0);
+    expect(missed).toEqual([]);
     const { code, signal } = await closed;
     expect(code === 143 || signal === 'SIGTERM').toBe(true);
-    for (let i = 0; i < 60 && running.some(alive); i++) await new Promise((r) => setTimeout(r, 50));
+    await until(() => !running.some(alive));
     expect(running.filter(alive)).toEqual([]);
-  }, 60000);
+  }, 120000);
 
   // Stand-ins for case processes: a real crash would leave a core dump on every run.
   const fakeCases = async (ends) => {

@@ -119,6 +119,8 @@ export function addStaff(state, role, seniority, over = {}) {
 export const snapshot = (s) => JSON.stringify(s);
 
 export function expectFail(expect, dispatch, state, action, reason) {
+  // All a refusal may do is bring the Office menu (menus.test.js), so that one is here already.
+  state.unlocks.office ??= 0;
   const before = snapshot(state);
   const res = dispatch(state, action);
   expect(res.ok).toBe(false);

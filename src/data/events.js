@@ -39,7 +39,7 @@ const QUIET_TEST_CHOICES = [
 // dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
 // happensUnseen: its default choice happens even if the player never saw the question; any other unseen question changes nothing.
 // size: 'company' | 'ordinary' | 'small' overrides how big the decision is (src/sim/sizes.js); with 'company', `agree: true`
-// marks each choice that asks for a second press.
+// marks each choice that changes the company.
 // Placeholders in title/text: {name} (subject staff), {product} (subject product), {company}, {incumbent}, {rival}, {rivalFounder},
 // {ransom} (what a ransom would cost this company), {alum} (a recent former employee).
 // Effects apply to the subject (staff or product) where the key is per-subject; see EFFECT_KEYS below.
@@ -463,12 +463,12 @@ const list = [
   },
   {
     id: 'acquisition_offer', kind: 'market', weight: B.acquisitionOfferWeight, cooldownWeeks: 52, random: true, subject: null, marks: 'acquisitionOfferWeek',
-    scripted: true, noExpire: true,
+    scripted: true, noExpire: true, size: 'company',
     when: (s, h) => h.offerReady,
     title: 'An acquisition offer',
     text: '{incumbent} wants to buy {company}. The number has a lot of zeros. The integration plan has a lot of question marks.',
     choices: [
-      { label: 'Accept and retire', hint: 'Ends the run as a win', effects: { win: 'acquired' }, outcome: 'You sign. Somewhere, a press release is already written.' },
+      { label: 'Accept and retire', hint: 'Ends the run as a win', agree: true, effects: { win: 'acquired' }, outcome: 'You sign. Somewhere, a press release is already written.' },
       { label: 'Keep it on the table', hint: 'You can retire from Reports for six months', effects: { openOffer: true }, outcome: '"Let us circle back," you say, like a real executive.' },
       { label: 'Decline', hint: 'Brand up a little', effects: { brand: 2 }, outcome: '"We are just getting started," you tell TechCrunchy.' },
     ],
@@ -795,7 +795,7 @@ const list = [
     when: () => true,
     stage: { prop: 'visitor_chair', anchor: 'subjectDesk' },
     title: 'The first user test',
-    text: 'A real person, found through a friend of a friend, is about to try {company}\'s first product. The founders are hiding behind a door.',
+    text: 'A real person, found through a friend of a friend, is trying {company}\'s first product right now. They are already stuck. The founders are hiding out of sight.',
     // Under B.pacing.firstTest it waits for an answer and changes the product (src/sim/first-test.js).
     get noExpire() { return B.pacing.firstTest; },
     get choices() { return B.pacing.firstTest ? FIRST_TEST_CHOICES : QUIET_TEST_CHOICES; },
@@ -1223,23 +1223,23 @@ const list = [
     ],
   },
   {
-    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true,
+    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true, size: 'company',
     quietLine: { channel: 'general', important: true, text: 'Project {moonshot} had its check-in and carries on, at {moonshotWeekly} a week. The curtain is now load-tested.' },
     when: () => true,
     title: 'Project {moonshot}: the check-in',
     text: 'The moonshot team presents. There is a demo. The demo works, mostly. They need more time and, it turns out, more money.',
     choices: [
       { label: 'Keep going', hint: '-{moonshotWeekly} a week for another 26 weeks', effects: { moonshot: 'continue' }, outcome: 'The curtain stays up. Someone adds a second curtain.' },
-      { label: 'Pull the plug', hint: 'The spending stops; a little fame for trying', effects: { moonshot: 'stop' }, outcome: 'The team takes it well. The logo is framed in the kitchen.' },
+      { label: 'Pull the plug', hint: 'The spending stops; a little fame for trying', agree: true, effects: { moonshot: 'stop' }, outcome: 'The team takes it well. The logo is framed in the kitchen.' },
     ],
   },
   {
-    id: 'moonshot_result', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
+    id: 'moonshot_result', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true, size: 'company',
     when: () => true,
     title: 'Project {moonshot}: the unveiling',
     text: 'Two years, one curtain, and a lot of pizza later, the moonshot team is ready to show everyone. Nobody knows what is behind the curtain. Including, possibly, them.',
     choices: [
-      { label: 'Pull back the curtain', hint: 'A gamble: a new product and a lot of fame, or a glorious failure', effects: { moonshot: 'resolve' }, outcome: 'The curtain comes down. The room goes quiet.' },
+      { label: 'Pull back the curtain', hint: 'A gamble: a new product and a lot of fame, or a glorious failure', agree: true, effects: { moonshot: 'resolve' }, outcome: 'The curtain comes down. The room goes quiet.' },
       { label: 'Give them six more months', hint: '-{moonshotWeekly} a week for another 26 weeks, then the unveiling', effects: { moonshot: 'continue' }, outcome: '"Six months," they promise. Someone orders more curtain.' },
     ],
   },

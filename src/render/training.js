@@ -6,7 +6,8 @@
 //                       bag, then go() sends them to the door.
 //   turnBack(r)         back before they were out of the door: they go out, and come in again.
 //   enters(r)           back through the door: the bag in hand and the cap on.
-//   keepsOut(r)         whether someone walking is about to step between the camera and the scene.
+//   keepsOut(r)         whether someone walking is about to step between the camera and the scene, or
+//                       somebody waving goodbye.
 //   hushes(r)           whether someone is too close to a small card to start a line now.
 //   land(events, state) takes this tick's trainingLanded events, and returns the events the rest of the
 //                       office still reacts to: a person's landing covers their separate growth events.
@@ -40,6 +41,9 @@ const WAVE_S = 1.4;                         // the goodbye itself, between setti
 const REACH_S = 0.28, SLIDE_S = 0.2;        // bending down to the bag, and from there to its place or their hand
 const RISE_S = 0.2;                         // upright again with it before they go
 const BAG_AT = { across: 0.33, ahead: 0.06, up: 0.3 };   // where it stands beside them
+const BAG = { w: 0.17, h: 0.302, l: 0.34 }; // its size, hanging by the strap (training-props.js)
+const FLOOR_Y = 0.016;                      // where it stands: on top of a desk's mat, if there is one
+const lifted = new Vector3();
 const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
 const ASIDE = 0.54;                         // they stand this far left of the middle; the card has the right
 const LENS = 38;
@@ -49,6 +53,9 @@ const OUTSIDE_S = 0.7;                      // out of the door, before they are 
 const ASIDE_M = 0.85;                       // people keep this far from the line the camera looks along
 const WIDE = 0.62;                          // half the picture's width, per metre from the camera
 const BEHIND_M = 1.7;                       // and nobody walks in this close behind them
+const WAVE_FRONT_M = 2.2, WAVE_SIDE_M = 0.6;   // walkers wait outside this strip, toward the camera from someone waving goodbye
+const WAVE_EDGE_M = 0.4;                    // someone this far off the strip's middle hardly hides them, so they can wait there
+const WAVE_ROOM_M = 0.65;                   // and nobody walks this close to them, from any side
 const GATHER_S = 9;                        // nobody waits longer than this for someone to reach their place
 const LAST_CALL_S = 120;                    // a breakthrough that never gets the camera plays small after this
 const READ_S = 0.7;                         // a small card's last line has been up this long: it was read
@@ -104,8 +111,21 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     s.t += dt;
     const k = Math.min(1, s.t / SLIDE_S), e = k * k * (3 - 2 * k);
     p.bag.position.lerpVectors(s.from, s.to, e);
+    p.at = p.bag.position.clone();
     p.bag.quaternion.slerpQuaternions(s.turned, s.turn, e);
     if (k === 1) p.slide = null;
+  }
+  // A hand that bends lower than the bag is tall doesn't push it into the floor: it stands there, and
+  // hangs from the hand again once that is high enough.
+  function keepAboveFloor({ bag, at }) {
+    if (!bag.parent) return;
+    if (at) bag.position.copy(at);
+    bag.updateWorldMatrix(true, false);
+    const m = bag.matrixWorld.elements;
+    const lift = FLOOR_Y - (m[13] - m[5] * BAG.h - Math.abs(m[1]) * BAG.w / 2 - Math.abs(m[9]) * BAG.l / 2);
+    if (lift <= 0) return;
+    lifted.setFromMatrixPosition(bag.matrixWorld).y += lift;
+    bag.position.copy(bag.parent.worldToLocal(lifted));
   }
   function placeBag(p, spot, yaw) {
     const d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)], { across, ahead, up } = BAG_AT;
@@ -155,6 +175,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (r.temp?.moment !== 'training') { gone(); g.go(); return; }
     if (g.phase === 'walk') {
       if (r.path.length && (g.waited += dt) < GATHER_S) return;
+      // Still on the way: they wave where they have got to.
+      if (r.path.length) { r.path = []; Object.assign(r.temp.goal, { x: r.pos.x, z: r.pos.z }); }
       g.phase = 'bend';
       r.char.express('delighted', { hold: 4 });
       setDown(p, r.pos, g.yaw, () => { g.phase = 'wave'; r.temp.anim = 'wave'; });
@@ -250,12 +272,29 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     const x = p.x - lens.x, z = p.z - lens.z, deep = -(x * d[0] + z * d[1]);
     return deep > 0 && deep < PUSH.from + 0.3 + BEHIND_M && Math.abs(x * rt[0] + z * rt[1]) < 0.3 + WIDE * deep;
   }
-  // Someone about to walk into the picture waits outside it. Someone already in it walks on out, but
-  // not across the front.
+  // How far `p` is from the middle of the strip between the overhead camera and a person waving goodbye.
+  // Infinity outside the strip.
+  function offWave(g, p) {
+    const yaw = getYaw(), x = p.x - g.r.pos.x, z = p.z - g.r.pos.z, along = x * sin(yaw) + z * cos(yaw);
+    const side = Math.abs(x * cos(yaw) - z * sin(yaw));
+    return along > 0.2 && along < WAVE_FRONT_M && side < WAVE_SIDE_M ? side : Infinity;
+  }
+  const crowdsWave = (g, p) => hypot(p.x - g.r.pos.x, p.z - g.r.pos.z) < WAVE_ROOM_M;
+  // Whether a step from `from` to `to` has to wait for a goodbye. Someone who already hides them, or
+  // stands against them, walks on: stopping there would be worse.
+  function crossesWave(g, from, to) {
+    const now = offWave(g, from);
+    if (now < WAVE_EDGE_M || crowdsWave(g, from)) return false;
+    return crowdsWave(g, to) || offWave(g, to) < now;
+  }
+  // Someone about to walk into the picture, or in front of a goodbye, waits outside it. Someone already
+  // in it walks on out, but not across the front.
   function keepsOut(r) {
-    if (run?.size !== 'full' || !run.lens || r === run.r || run.mates.includes(r) || !r.path.length) return false;
+    if (!r.path.length || (!goers.size && run?.size !== 'full')) return false;
     const next = r.path[0], d = hypot(next.x - r.pos.x, next.z - r.pos.z) || 1, k = Math.min(1, 0.5 / d);
     const to = { x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k };
+    for (const g of goers.values()) if (g.r !== r && g.phase !== 'walk' && crossesWave(g, r.pos, to)) return true;
+    if (run?.size !== 'full' || !run.lens || r === run.r || run.mates.includes(r)) return false;
     if (inShot(to, run) && !inShot(r.pos, run)) return true;
     const now = offLine(r.pos, run.lens, run.spot), then = offLine(to, run.lens, run.spot);
     return now > ASIDE_M * 0.7 && then < ASIDE_M && then < now;
@@ -544,6 +583,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   return {
     leaving, turnBack, enters, keepsOut, hushes, land, covers, atDesk, keeps, filmed, update, reset,
     setSpeed(k) { speed = k; },
+    // Once everyone is in this frame's pose.
+    posed() { for (const p of props.values()) keepAboveFloor(p); },
     // Checks: what is playing, at what size and how far in.
     get debug() { return run ? { id: run.r.id, size: run.size, phase: run.phase, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates].map((m) => m.id) } : null; },
     // Checks: someone's bag while it stands on the floor beside them, or null.

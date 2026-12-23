@@ -12,7 +12,8 @@ echo "${GH_TOKEN:-none}" >>"$T/tokens"
 case "$1 $2" in
   "pr view") echo abc1234def5678 ;;
   "pr review") echo posted >>"$T/posted" ;;
-  "api repos/{owner}/{repo}/compare/"*) sha="${2#*main...}"; cat "$T/own-${sha:0:7}" ;;
+  "api repos/{owner}/{repo}/compare/main..."*) sha="${2#*main...}"; cat "$T/own-${sha:0:7}" ;;
+  "api repos/{owner}/{repo}/compare/"*) cat "$T/files-${2##*/}" ;;
   "api repos/{owner}/{repo}/pulls/9/reviews?per_page=100") cat "$T/reviews" 2>/dev/null || echo '[]' ;;
   "api repos/{owner}/{repo}/pulls/9/reviews") echo https://example.test/review/1 ;;
   *) : ;;
@@ -56,7 +57,8 @@ verdict() { # <pass|changes> [extra args]: with the reviews in $tmp/reviews
   out="$(T="$tmp" GH_TOKEN= PATH="$tmp/bin:$PATH" HITL_GH_AS="$tmp/gh-as-key" bash "$HERE/review-verdict.sh" 9 "$v" "$tmp/body" --code-only test "$@" 2>&1)"; rc=$?
 }
 # The media check has its own self-test: a stand-in here.
-mkdir -p "$tmp/scripts/lib"; cp "$HERE/review-verdict.sh" "$HERE/ci-trusted" "$tmp/scripts/"
+mkdir -p "$tmp/scripts/lib" "$tmp/scripts/tools"; cp "$HERE/review-verdict.sh" "$HERE/ci-trusted" "$tmp/scripts/"
+cp "$HERE/tools/new-work.mjs" "$HERE/tools/review-queue.mjs" "$HERE/tools/pr-snapshot.mjs" "$tmp/scripts/tools/"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/scripts/lib/watched-media.sh"; chmod +x "$tmp/scripts/lib/watched-media.sh"
 HERE="$tmp/scripts"
 bot='loop-reviewer-x[bot]'
@@ -77,6 +79,15 @@ verdict pass
 echo aaa >"$tmp/own-abc1234"
 verdict pass
 [ $rc -eq 1 ] && [[ "$out" == *"changes requested (on 0000000)"* ]] || fail "a head that only merged main is refused (rc $rc: $out)"
+# The head is a merge commit: the PR's side, then main's.
+printf 'aaa p\nmmm aaa,main1\n' >"$tmp/own-abc1234"
+echo '[{"f":"x.js","p":"+theirs","s":"1"}]' >"$tmp/files-aaa...mmm"
+echo '[{"f":"x.js","p":"+theirs","s":"1"}]' >"$tmp/files-aaa...main1"
+verdict pass
+[ $rc -eq 1 ] && [ ! -s "$tmp/posted" ] || fail "a plain merge of main is refused (rc $rc: $out)"
+echo '[{"f":"x.js","p":"+theirs\n+a fix","s":"2"}]' >"$tmp/files-aaa...mmm"
+verdict pass
+[ $rc -eq 0 ] && [ -s "$tmp/posted" ] || fail "a merge that carries a fix lets a pass post (rc $rc: $out)"
 rm "$tmp/own-0000000"
 verdict pass
 [ $rc -eq 2 ] && [ ! -s "$tmp/posted" ] || fail "heads that cannot be compared refuse the pass (rc $rc: $out)"

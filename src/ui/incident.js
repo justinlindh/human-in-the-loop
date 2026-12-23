@@ -117,7 +117,10 @@ export function createIncidentCard({ layer, ctx }) {
       h('div.incfoot', null,
         o.unrecoverable ? h('span.small.bad-t', { text: 'Consultants in Ops can fix it, at a price.' }) : h('span.small.muted', { text: 'Responders leave their work until it is fixed.' }),
         h('span.spacer'),
-        h('button.btn.small', { type: 'button', onclick: () => ctx.open('ops') }, o.unrecoverable ? 'Call for help' : 'Ops'),
+        // Where a product has a page of its own (`?ui=next`), the card leads there.
+        ctx.closeDrawer
+          ? h('button.btn.small', { type: 'button', onclick: () => ctx.productPage.open(o.productId) }, o.unrecoverable ? 'Call for help' : 'See the repair')
+          : h('button.btn.small', { type: 'button', onclick: () => ctx.open('ops') }, o.unrecoverable ? 'Call for help' : 'Ops'),
         h('button.btn.small', { type: 'button', onclick: () => { hiddenKey = idOf(o); apply(false); ctx.sfx?.('click'); } }, 'Hide')),
     ].filter(Boolean));
   }
