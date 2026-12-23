@@ -17,6 +17,23 @@ function setup() {
   return { layer, gameover, state, onHold, sfx };
 }
 
+describe('the score screen in two parts', () => {
+  it('tells how it ended first, then the score, with New Game on both', () => {
+    const layer = document.createElement('div');
+    const gameover = createGameOver({ layer, controls: {}, sfx: () => {}, parts: () => true });
+    const state = createGame({ seed: 1 });
+    state.gameOver = { won: false, reason: 'runway', score: 10, epilogue: ['It ended.'] };
+    gameover.update(state);
+    const card = layer.querySelector('.go-card');
+    const names = () => [...card.querySelectorAll('.go-foot button')].map((b) => b.textContent.replace(/[^A-Za-z ]/g, '').trim());
+    expect(card.dataset.part).toBe('story');
+    expect(names()).toEqual(['See the score', 'New Game']);
+    card.querySelector('.go-turn').click();
+    expect(card.dataset.part).toBe('score');
+    expect(names()).toEqual(['What happened next', 'New Game']);
+  });
+});
+
 describe('the score screen and the filmed end of a run', () => {
   beforeEach(() => pReset());
 

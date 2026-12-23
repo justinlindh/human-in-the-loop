@@ -6,6 +6,7 @@
 
 - Company, cash, team, three bead meters and the calendar line, with speed keys, the advisors' lightbulb (its dot and glow as in today's interface) and mail. A small window, a phone on its side and a phone under 390 px wide have one running speed key, which steps through the speeds.
 - Figures arrive: a new company's top bar has cash, each week and the team; income, the brand meter and the chat come with the first thing shipped, and the know-how and messy code meters once something has broken or either is in a bad way. A choice that would move a hidden meter shows it, and the chat comes early if it has a question or news worth keeping.
+- Money: pressing the cash opens the card with where a week of cash goes. Beside "Each week", a company losing money reads the weeks it has left ("26 wk left", amber from 30, red from 12) and one below zero its losing weeks ("6 losing wk left"), or "holding, 6 wk left" in amber in a week that earns. A company that sells only boxes reads "Boxes $X/wk" where Income was; one with both reads the boxes beside the monthly income.
 
 ## Needs list
 
@@ -18,7 +19,7 @@
 
 ## Menus and drawer
 
-- Five picture menus, with the other panels as tabs inside them once they unlock: Marketing and Ops beside Build in Products, Policies beside Reports in Company, Automation beside Models in AI. A menu holding a tab not yet opened carries a red dot, and so does the tab. Every live product has a Promote button that opens Marketing with that product picked. The button at the top right opens Settings.
+- Five picture menus, with the other panels as tabs inside them once they unlock: Marketing and Ops beside Build in Products, Goals and Policies beside Reports in Company (Goals lists the open ones with their reward and progress, with the finished ones folded into one line; a "Goal complete" notice opens it, or the list in a box before the Company menu is there), Automation beside Models in AI. A menu holding a tab not yet opened carries a red dot, and so does the tab. Every live product has a Promote button that opens Marketing with that product picked. The button at the top right opens Settings.
 - Labels over idle people; the menus open the usual panels in one drawer on the right (a sheet from below on an upright phone), with the office still in view beside it, a press on the office closing it, and a red line on a phone or tablet while something is in danger and the drawer covers what says so.
 
 ## Work in progress
@@ -37,7 +38,7 @@
 
 ## Small questions
 
-- A small question (a chat prompt of size small, where no choice moves more than a tenth of the cash in hand: tabs or spaces, the skeptic's speech, the cloud bill, the agents' invoice and seven more; `B.pacing.smallDecisions` turns them on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
+- A small question (a chat prompt of size small, where no choice moves more than a tenth of the cash in hand: tabs or spaces, the skeptic's speech, the cloud bill, the agents' invoice and seven more; `B.pacing.smallDecisions` turns them on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. On a phone its box stands beside the chat button, which keeps the unread count; the button opens Yak at the question. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
 
 ## People
 
@@ -53,7 +54,7 @@
 
 - While a copied product feels old, its card (Company, Reports, Products) says in place of the "Copied by incumbent" tag that the biggest rival in its category copied it, what that cost and that an update wins some back. Once it feels new again, the tag is back and the advice is gone.
 
-- A failing product's row says "See why" and opens the product's own page: its customers, how many it is losing or gaining a week, and how often it is broken, who could help with maintenance or support (in name order, each with what sending them costs, such as a project shipping later), then what is costing it, biggest first, with the fix beside each and what it costs ("costs up to $13K a month", or the sales an empty shelf missed this week); under two or more amounts a line says they overlap and do not add up. The page is also behind "What is costing it" on a product in Reports, and stays current while the game runs. While the product is out, its page leads with a red strip (what is wrong and why, how long, when it is due back, the cash, brand and customers it has cost, and how often it breaks once it is back), then who is on it, with the project or maintenance that waits for them (other jobs carry on), and under them the button that calls consultants, with its price; when nobody here can fix it, that button is what leads. The other causes follow, with help for maintenance or support behind "Choose who" on the cause's row. The outage's row on the needs list and the button on the incident card lead there; the page never opens by itself. Once the card is hidden, the row also offers "Show the card".
+- A failing product's row says "See why" and opens the product's own page: its customers, how many it is losing or gaining a week, and how often it is broken, who could help with maintenance or support (in name order, each with what sending them costs, such as a project shipping later), then what is costing it, biggest first, with the fix beside each (when an update is the answer to all three, the last place goes to the biggest other thing that can be fixed now) and what it costs ("costs up to $13K a month", or the sales an empty shelf missed this week); under two or more amounts a line says they overlap and do not add up. The page is also behind "What is costing it" on a product in Reports, and stays current while the game runs. While the product is out, its page leads with a red strip (what is wrong and why, how long, when it is due back, the cash, brand and customers it has cost, and how often it breaks once it is back), then who is on it, with the project or maintenance that waits for them (other jobs carry on), and under them the button that calls consultants, with its price; when nobody here can fix it, that button is what leads. The other causes follow, with help for maintenance or support behind "Choose who" on the cause's row. The outage's row on the needs list and the button on the incident card lead there; the page never opens by itself. Once the card is hidden, the row also offers "Show the card".
 
 ## The new product sentence
 

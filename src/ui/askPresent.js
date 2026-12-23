@@ -4,7 +4,7 @@ import { pacingOn } from './pacing.js';
 // until it is answered or expires, so it is brought in front of the player: a letter opens as its own card
 // (which reads it, starting its expiry), a prompt expands Yak on its channel. A decision opens as
 // pendingDecision and needs nothing here.
-// `smallBox`: the screen asks a small question in a box of its own, which opening Yak would cover.
+// `smallBox`: the screen shows a small question in a place of its own, so Yak stays shut for it.
 export function bringAsk(e, state, { openMail, revealPrompt, smallBox = false }) {
   if (!pacingOn('askQueue')) return false;
   if (e.kind === 'letter' && e.mailId) { openMail({ mailId: e.mailId }); return true; }

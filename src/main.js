@@ -1,6 +1,6 @@
 import { createYakPacer } from './yak-pacing.js';
 import { createMockSim } from './dev/mockSim.js';
-import { createPacer, createFrameClock, createAttention, outsideClock, createFramePacer, createFrameGuard, startFrames, frameCapOn, speedOnStart, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
+import { createPacer, createFrameClock, createAttention, outsideClock, createFramePacer, createFrameGuard, createWeekGuard, startFrames,frameCapOn, speedOnStart, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
 import { B } from './sim/balance.js';
 import { autoQuality, deviceTraits, glRendererName } from './quality.js';
 import { registerPwa } from './dev/pwa.js';
@@ -125,8 +125,35 @@ async function boot() {
   // Each company writes its own save slot. A finished run is saved too, so it stays listed (as over)
   // and its ending can be revisited or, for the anniversary, played on.
   function save() {
+    // Null, not false: nothing is wrong with saving, so leaving for the title still goes ahead.
+    if (weeks.failed) return null;
     if (!canSave() || !playing) return false;
     return saveMod.saveGame(sim.state);
+  }
+
+  // A week that throws is never saved or played on: the clock stops until another game is started or
+  // loaded, so the company's last save stays as it was.
+  const weeks = createWeekGuard();
+  let speedBeforeFailure = null;
+  const tellWeekFailed = () => present([{ type: 'toast', tone: 'bad', text: sim.state.flags?.saveSlot
+    ? 'Something went wrong. Your last save is safe: reload the page and continue.'
+    : 'Something went wrong. Reload the page to start again.' }], sim.state);
+  function playWeek() {
+    const events = weeks.play(() => sim.tick());
+    if (weeks.failed && speedBeforeFailure === null) {
+      speedBeforeFailure = speed;
+      speed = 0;
+      renderer?.setSpeed?.(0);
+      tellWeekFailed();
+    }
+    return events;
+  }
+  function clearFailedWeek() {
+    if (speedBeforeFailure === null) return;
+    weeks.reset();
+    speed = speedBeforeFailure;
+    speedBeforeFailure = null;
+    renderer?.setSpeed?.(speed);
   }
 
   // Set once the UI is built, below; startPlaying may run before that (the harness) or after.
@@ -136,6 +163,7 @@ async function boot() {
   let waited = false;
 
   function startPlaying(state, { fresh = false } = {}) {
+    clearFailedWeek();
     pacer.reset();
     attention.reset();
     yakPacer.reset(); simT = 0;
@@ -151,6 +179,7 @@ async function boot() {
   }
 
   function showTitle() {
+    clearFailedWeek();
     playing = false;
     pacer.reset();
     attention.reset();
@@ -168,7 +197,7 @@ async function boot() {
   });
 
   const controls = {
-    setSpeed: (k) => { if (clockWaits()) return; speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
+    setSpeed: (k) => { if (clockWaits()) return; if (weeks.failed) { if (k > 0) tellWeekFailed(); return; } speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
     getSpeed: () => speed,
     // True while a spotlight holds the clock (the UI holds its toasts and cards with it). A filming swoop
     // counts from its first frame, before the clock's hold has caught up, so no card opens over it.
@@ -293,7 +322,7 @@ async function boot() {
     get clock() { return { acc: pacer.acc, queued: pacer.queued, speed, frames: frameCount, draws: drawCount, busy: ui?.isBusy?.() ?? null, dayClock, frozen, spotlight: spot }; },
     dispatch,
     setSpeed: controls.setSpeed,
-    tickN: (n) => { for (let i = 0; i < n; i++) route(sim.tick(), sim.state); },
+    tickN: (n) => { for (let i = 0; i < n; i++) route(playWeek(), sim.state); },
     // Advances the game clocks (pacer, Yak pacer, day, spotlight hold) by `seconds` of real time in fixed
     // logic steps, without drawing: the same clock a frame runs, for checks that drive time by hand.
     // Returns the number of steps taken.
@@ -472,7 +501,8 @@ async function boot() {
     waited = waiting;
     if (playing) runAttention(dt, running, held, waiting);
     if (pacer.step(dt, { speed, running, waiting })) {
-      route(pacer.schedule(sim.tick()), sim.state);
+      const events = playWeek();
+      if (events) route(pacer.schedule(events), sim.state);
       pacer.takeDropped();
       if (sim.state.gameOver || sim.state.week % AUTOSAVE_WEEKS === 0) save();
     }
