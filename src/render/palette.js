@@ -17,6 +17,8 @@ export const PALETTE = {
   sign_green: '#285a55',
   sign_edge: '#133431',
   sign_ink: '#fff6e4',
+  cheer_gold: '#ffc145',
+  cheer_edge: '#a3660a',
 
   // Structure
   wall_cream: '#f0e4cf',

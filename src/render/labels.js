@@ -13,8 +13,8 @@ const TONE = {
 };
 
 // The look is the interface kit's (docs/design/ui/kit/KIT-RULES.md): flat paper, since a ledge would
-// say press; no yellow, which means your turn; red only for a note that something is wrong. The rim
-// does the work where Low drops the shadow (hitl-flat, on the labels layer).
+// say press; no yellow, which means your turn, but for a party's banner; red only for a note that
+// something is wrong. The rim does the work where Low drops the shadow (hitl-flat, on the labels layer).
 const WORDS = "'Baloo 2', Fredoka, sans-serif";
 let styled = false;
 function injectStyle() {
@@ -44,8 +44,8 @@ function injectStyle() {
     box-shadow: 0 0 0 1px ${P.say_rim}; }
   .hitl-leads i::after { content: ''; position: absolute; left: 50%; bottom: -4px; width: 7px; height: 7px;
     margin-left: -3.5px; border-radius: 50%; background: ${P.say_paper}; box-shadow: 0 0 0 1px ${P.say_rim}; }
-  .hitl-stat.hitl-banner .in, .hitl-stat.hitl-note .in { background: ${P.sign_green}; color: ${P.sign_ink}; border-color: ${P.sign_edge}; }
-  .hitl-stat.hitl-banner .in { font: 700 clamp(17px, 5vw, 25px)/1.2 ${WORDS}; padding: 8px 22px 5px; border-width: 3px; border-radius: 14px;
+  .hitl-stat.hitl-note .in { background: ${P.sign_green}; color: ${P.sign_ink}; border-color: ${P.sign_edge}; }
+  .hitl-stat.hitl-banner .in { background: ${P.cheer_gold}; border-color: ${P.cheer_edge}; font: 700 clamp(17px, 5vw, 25px)/1.2 ${WORDS}; padding: 8px 22px 5px; border-width: 3px; border-radius: 14px;
     display: block; max-width: min(86vw, 560px); white-space: normal; text-align: center; }
   .hitl-note .in { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .hitl-note .in img { width: 18px; height: 18px; flex: none; }

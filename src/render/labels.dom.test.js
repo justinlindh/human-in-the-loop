@@ -22,6 +22,11 @@ describe('the words over the office', () => {
     for (const l of [labels.note('Back!', '', 'info', at(), 5), labels.note('75% done', '', 'good', at(), 5), labels.say('Hello', at())]) expect(plate(l)).toBe(P.say_paper);
   });
 
+  it('hangs a party banner in gold and company news in green', () => {
+    expect(plate(labels.banner('Ledgerster launched', at()))).toBe(P.cheer_gold);
+    expect(plate(labels.note('Trend: Cloud', '', 'info', at(), 5, { float: true }))).toBe(P.sign_green);
+  });
+
   it('gives each stat its own colour, and a reused label the new one', () => {
     const tones = ['features', 'polish', 'reliability', 'novelty'], tone = (l) => getComputedStyle(l.el).getPropertyValue('--tone').trim();
     expect(tones.map((t) => tone(labels.stat(`+3 ${t}`, t, at())))).toEqual(tones.map((t) => P[`tone_${t}`]));
