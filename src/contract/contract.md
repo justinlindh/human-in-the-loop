@@ -179,7 +179,7 @@ The run starts at week 0 = January 2019 (dateOf(0).year === 2019).
 ```js
 era: { id /* 'classic'|'chatgbt'|'agents'|'consolidation'|'plateau' */, since /* week */ },
 eraSchedule: { chatgbt, agents, consolidation, plateau },          // arrival weeks for this run (jittered)
-unlocks: { [key]: week },                                  // keys: 'marketing','ops','research','models','automation','paths','standups','squads', 'policy.<id>'
+unlocks: { [key]: week },                                  // keys: 'marketing','ops','research','models','automation','paths','standups','squads','office','company', 'policy.<id>'
 goals: { [goalId]: { done /*bool*/, week /* or null */ } },
 // Count goals in src/data/goals.js also define progress(state, h) -> { n, of }, with n capped at of and never rounded up
 // to of before done. h = goalHelpers(state), exported from src/sim/index.js. ui reads these for progress bars and never recomputes them.
@@ -592,7 +592,8 @@ state.needsLeft: { [key]: { week, level } }   // default {}; week: when it was l
 
 - Keys belong to ui, one per problem and subject (`weak:<productId>`, never a count). The sim doesn't interpret them.
 - A key is a non-empty string of at most 80 characters, and a level is a finite number.
-- ui decides when a left row returns. It sends `returnNeed` once, when the problem is over, so the same problem starting again is a new row. A row whose level has clearly risen shows again and says what changed. Leaving it again stores the new level.
+- ui decides when a left row returns. It sends `returnNeed` once, when the problem is over, so the same problem starting again is a new row.
+- The rows for maintenance and for a person with nothing to do stay away for at least 52 weeks from `week`, even if the problem goes away and starts again in between.
 - At most 100 entries. When one more is left, the one with the oldest `week` goes, and among equals the first one stored.
 - Neither action pushes an event or draws from `state.rng`, and bots never send them.
 - Old saves load a missing `needsLeft` as `{}`.
@@ -663,7 +664,7 @@ state.outage = null | { productId, kind, severity, weeks, unrecoverable,
 ```
 
 - Fires when an outage clears, or in the same week for a severity 4 or 5 incident that takes nothing down (a breach, a phishing hit). Caught incidents never fire it.
-- `helped` and `hurt` are short plain lines, e.g. 'Priya caught it early', 'Tech debt 34 made this 1.9x harder to fix'.
+- `helped` and `hurt` are short plain lines, e.g. 'Priya caught it early', 'Messy code (34) made this 1.9x harder to fix'.
 - The postmortem, by kind:
   - Agent kinds: the SEV decision (same eventIds, `INCIDENT_EVENT[kind]`) is raised from `incidentResolved` instead of at the alarm, with `vars` carrying `incidentWeeks`, `incidentCost`, `incidentResponders`, `incidentHelped` and `incidentHurt` (the event's weeks, cost, responderIds, helped and hurt), so the summary and the write-up's responders survive a save and reload while the decision is pending. It keeps its first two choices, drops "Publish a public postmortem", and adds the two below.
   - Security kinds: the decision stays at the alarm, since its choices respond to the attack (pay the ransom, restore from backups). The resolution card offers only the two below, as a small follow-up decision (`incident_postmortem`), whose `vars` carry the same five keys.
@@ -884,10 +885,10 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 
 - The default is the event's own `defaultChoice`, else its entry in `src/data/ask-defaults.js`, else its choice with no effect. It applies only to something the player was shown and didn't answer; a prompt or letter takes its ignore outcome then, and the Yak line names what the team picked. It never costs more than answering cautiously.
 - With `B.pacing.askExpiry` on, at most `B.attention.queueCap` everyday asks wait; emergencies, must-answer asks and dated questions don't count. When another arrives, the least pressing, oldest everyday one expires at once and emits `askExpired`. With it off, nothing expires: `expireAsk` refuses with 'Expiry is off', and the queue has no cap.
-- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy, the moonshot's unveiling and the review of a four-day week (`four_day_week_review`). They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
+- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy, the moonshot's unveiling, the review of a four-day week (`four_day_week_review`) and, with `B.pacing.firstTest` on, the first user test (`first_user_test`). They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
 
 ```js
-opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet, the four-day-week review), false for the work policy and every other ask
+opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet, the four-day-week review, and the first user test with `B.pacing.firstTest` on), false for the work policy and every other ask
 ```
 
 - Above 1x, the attention clock may open an ask with `opensEarly` after the 1x gap, and the next everyday ask makes up the time. An ask with `opensEarly` also skips the watching-stretch hold. The other must-answer asks come after those: they wait for the normal gap plus any time owed, and that hold applies to them.
@@ -1057,15 +1058,17 @@ Part = {
 
 ```js
 pendingDecision.size               // 'company' | 'ordinary', worked out when the card opens
-pendingDecision.choices[i].agree   // true: this choice changes the company, and UI asks for a second press
+pendingDecision.choices[i].agree   // true: this choice changes the company, and UI marks it
 chatPrompts[i].size                // 'small' for a small decision that opened as a prompt; null for an ordinary prompt
 ```
 
 - An open `pendingDecision` always stops the clock. A small decision never becomes one: it opens as a Yak prompt, its choices are the prompt's `options`, it keeps its `stage`, and it runs on the prompt timer. Unanswered, it takes its ask default.
 - Opened from the queue, `askPresented` reports a small decision as `kind: 'prompt'` with its `promptId`, though `askQueued` said 'decision'.
-- A decision with more than three choices is never small, because a prompt holds two or three.
-- `size` in the event's data overrides the rule. `agree` is false on every choice unless the card's `size` is 'company', so a card set to 'ordinary' never asks for a second press. An event whose data sets 'company' also marks in data which of its choices ask.
-- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those, and today's popup asks only on them.
+- A decision with more than three choices is never small, because a prompt holds two or three. Neither is one where a choice moves more than 10% of the cash in hand, in or out: nobody should win or lose that much by not answering.
+- `size` in the event's data overrides the rule, except for a price over half the cash in hand (below), which always wins. `agree` is false on every choice unless the event is 'company' by its data or by the rule. An event whose data sets 'company' also marks in data which of its choices ask.
+- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those. Today's popup never asks twice.
+- A choice changes the company when the company is still different a few years later and the player can't simply undo it. A choice that leaves things as they are never has `agree`.
+- A choice whose certain cost is over half the cash in hand makes `size` 'company' too, without setting `agree`: a stray press must not spend half the cash, and nothing is marked.
 - Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
 
 ### How often a product is broken
@@ -1084,8 +1087,12 @@ brokenTime(state, product, health = product.health) -> { days, amount, often, wo
 ### Why a product is failing
 
 ```js
-productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
-// detail: facts the game already shows ("Broken 3 days a week", "Freshness 1.9 of 10, was 5.3 at release", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
+productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
+// detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
+// cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage, and for an empty shelf that turned no buyer away this week
+//   amount: whole dollars above 0, rounded to two digits that count (850, 1200, 13000)
+//   per: 'month' | 'week'
+//   kind: 'upTo', an estimate | 'missed', the sales an empty shelf missed this week, counting only the buyers it turned away, always per week
 // fix: 'staff' | 'update' | 'migrate' | 'order' | 'patch' | 'consultants' | null
 //   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
@@ -1097,7 +1104,11 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 //   stops: true when nobody else is on that project, so it would stop
 ```
 
-- Causes are ranked by the revenue each one costs. That estimate isn't sent, and UI doesn't show one. Nothing here draws game randomness.
+- Causes are ranked by the revenue each one costs. Nothing here draws game randomness.
+- `cost` says what a cause costs, never what fixing it brings in: "costs up to $13K a month" for 'upTo', "missed about $900 of sales this week" for 'missed', and "under $100" below 100. UI never writes it as a gain.
+- `per` matches the unit the product's income is shown in, so an amount can be read against it.
+- An 'upTo' amount is never more than that of an 'upTo' cause above it. The order holds until a lower cause is clearly bigger, so sim sends the amount of the one above until then.
+- The amounts overlap and add up to more than the product could earn. UI shows no total and marks no cause as the best to fix, and when two or more causes have an amount, a line under the list says "These overlap, so don't add them up."
 - A boxed product that is worn and short of upkeep has two causes, one per fix: its health ('patch') and its upkeep ('staff').
 - Everything a player reads calls this job maintenance. `upkeep` is only its name in ids and in this text.
 - The read works from today's assignments, so a cause changes as soon as someone is sent, while the clock is stopped too.
@@ -1105,6 +1116,19 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 - A patch the company can't afford is still `'patch'`; the button gives the refusal reason.
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
 - A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because someone who burnt out on low Meaning can still have full Energy.
+
+### How a product's customers change
+
+```js
+customerChange(state, productId) -> { joins, leaves, net }   // pure export from src/sim/index.js; works while paused
+// whole customers in the week ahead, going by today's assignments; copies in use for a boxed product
+// joins, leaves: 0 or more. net = joins - leaves, below 0 while the product loses customers
+// all 0 for a product that is gone or was never there
+```
+
+- It is a forecast: an event, an outage that starts or a launch during the week changes the real number, so UI words it as what is happening now ("losing 340 a week") and not as a promise.
+- It changes as soon as someone is assigned, like `productCauses`, so a player sees what sending a person does before the clock runs.
+- Nothing here draws game randomness.
 
 ### Hiring for a cause nobody can help with
 
@@ -1121,7 +1145,7 @@ runwayAfterHire(state, { job, candidateId? }) -> { weeks, warn, seniority }   //
 - UI shows it where a cause has fix 'staff' and no `helpers`: the weeks a hire would leave ("Hiring would leave about 9 weeks of cash"), as a warning when `warn` is true. On the hiring list, reached from there, each candidate shows their own.
 - It never blocks or refuses a hire, and the `hire` action doesn't change.
 - With `weeks` null, UI says nothing about cash.
-- `follower` skips a hire for a failing product when `warn` is true. That stays behind a bot option until the interface shows the warning, and is then its default. The other bots don't read it.
+- `follower` skips a hire for a failing product when `warn` is true. The other bots don't read it.
 
 ### Jobs for someone idle
 
@@ -1132,6 +1156,34 @@ jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }] 
 ```
 
 - UI shows them in the order given, never says which is best, and adds "Something else", which opens every job.
+
+### Someone who is worn out
+
+```js
+weeksToBurnout(state, staffId) -> { weeks, why } | null   // pure export from src/sim/index.js; works while paused
+// weeks: whole weeks until they burn out if nothing changes; 0 when they are burnt out now
+// why: 'tired' | 'meaning', the one that gets there first
+// null: they are away, or it is more than B.rest.forecastWeeks (8) weeks off
+
+restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   // pure export from src/sim/index.js; 0 to 3, always in this order
+// kind: 'off' | 'job' | 'course' | 'sabbatical'
+// action: ready to dispatch; only what the game would accept now
+// change, worse: [{ label, from, to, unit }], as in jobSuggestions; worse is [] when nothing suffers
+//   change[0] is always Energy: for a 'job', what they gain or lose a week in the old job and the new one; for the others, Energy now and on their return
+//   Meaning is listed too where the option changes it
+//   worse holds what waits meanwhile, e.g. { label: 'Weeks left on Quarterly Synergy', from: 3, to: 4, unit: 'count', project: { id, name, stops: false } }
+//   worse[].project: { id, name, stops } | null; null for an entry that isn't about a project. stops: true when nobody would be left to finish it
+// cost: { cash, weeksAway, startsIn }   // startsIn: weeks until it begins, above 0 only when a workshop has to finish first
+```
+
+- `weeks` counts a vacation that falls due, a push that ends, and that an outage stops tiring people after `B.strainOnCallWeeks`, not when it will be fixed. It can't foresee events, so UI writes "about": "Burns out in about 3 weeks". It looks only `B.rest.forecastWeeks` ahead, because a forecast further out is mostly a false alarm. With null, UI gives no forecast and doesn't say that they are safe.
+- Someone burnt out keeps working at a fraction of their output and may quit, so UI never says they stop working.
+- When `why` is 'meaning', UI says so. Time away gives them some Meaning back, but the same job can drain it again, so UI says that rest alone doesn't fix it, never that it doesn't help.
+- A 'job' is offered only when it saves at least 1 Energy a week, and UI words it as tiring them less, never as rest, unless they would gain Energy in it. It is often missing. A 'sabbatical' needs only its policy: any number of people can be on one.
+- Every option shows its cash, its weeks away and everything in `worse`. UI shows them in the order given and never says which is best. For the skills a course gives, UI reads `trainOffer`.
+- A project that waits reads as a sentence: "Legalese ships 1 week later", or "Nobody is left on Legalese" when it `stops`. It can be one they aren't on, because someone on a hard problem helps every new product and update.
+- With no option, UI says that nothing can start now and still opens every job.
+- Neither read draws game randomness.
 
 ### What a new product comes filled in with
 
@@ -1166,6 +1218,37 @@ effect { funding: 'bootstrapped' | 'family' | 'preseed' }   // sets founding.fun
 - **Same company:** answering before doing anything else gives the state that founding with that funding gives today, apart from the card's own record.
 - What depends on funding (family dinners, the investor's pushes, letters, the later VC offer) reads `founding.funding`, as today.
 - A save made with the card open loads with it open. Saves from before it have their funding set and never see the card. The family price is read from `B.funding` when the score is worked out, so a game already under way gets the 1% as well.
+
+### The first weeks
+
+A new company starts with little on the screen, and the rest arrives when it matters.
+
+```js
+state.unlocks.office, state.unlocks.company   // the week that menu arrived; undefined while it is hidden. Conditions and numbers in B.menus
+state.tipsSeen          // { [key]: week } | null; {} for a new company
+{ type: 'seeTip', key } // records state.week for the key, once; reason: 'Bad key' unless it is a non-empty string of at most 80 characters
+createGame({ ..., clock: 'firstProduct' })   // time starts with the first new product; without it, time runs from week 1
+clockHeld(state) -> boolean                  // pure export from src/sim/index.js: true until that product starts
+```
+
+**Menus**
+- Products and People are there from the start and have no key. AI follows the keys it has.
+- A menu arrives with no event, no card and no pause, never goes away again, and delays no other unlock.
+- **Nothing the player needs is ever hidden.** A menu arrives at the latest when something sends the player to it: a warning, a question, an advisor's suggestion, or a refusal it could solve. A hire refused with 'No free desk' brings Office.
+- The sim refuses nothing because a menu is hidden, so bots, tests and tools play as before.
+- Saves without `tipsSeen` are from before this and load both menus as 0, so both are there. A newer save keeps a hidden menu hidden.
+
+**Tips**
+- UI owns the keys and the texts, one sentence each, shown once, at the moment it is about. `seeTip` emits no event and changes nothing in play.
+- Saves without `tipsSeen` load it as null, and UI then shows no tips.
+
+**The clock**
+- While it is held, `tick` returns `[]` and changes nothing: no week passes, nothing is paid or earned, no event, question or timer runs, and no game randomness is drawn. Actions work as always and cost what they cost.
+- The first project of kind 'new' that starts ends the hold for good, also when it is canceled later. With `funding: 'ask'`, that is when "Who is paying for this?" opens, so its card never has to open at a tick.
+- A company can't get stuck in it: when it could no longer start any product, for want of cash or of people, the hold ends as well.
+- The day doesn't turn either, but the office keeps moving. UI says "Time starts with your first product" and shows no speed buttons.
+- A takeover is never held. Saves from before it are never held.
+- Off until its balance check has passed; UI switches it on by founding with it.
 
 ## Theme packs (#547)
 

@@ -19,7 +19,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFields, compare, markdown } from './events/pair-report.js';
-import { SLOTS, now, takeTurn, throughLimit } from './remote-queue.mjs';
+import { SLOTS, clock, expectedEnd, now, playing, takeTurn, throughLimit } from './remote-queue.mjs';
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec|tests --pr N> [options] [--shards N] [--min-shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
@@ -213,8 +213,9 @@ const shardCount = (value, flag = '--shards') => {
 async function build(got) {
   if (got.kind === 'tests') return testsOfPr(got);
   if (got.kind === 'exec') {
-    try { git(['fetch', '-q', 'origin']); } catch { fail('cannot fetch origin'); }
-    return { kind: 'exec', command: got.command, b: commit(got.ref ?? 'HEAD', '--ref'), shards: shardCount(got.shards ?? 1), options: {} };
+    // Runs started together can collide on the fetch; the commit is still checked against origin's branches.
+    try { git(['fetch', '-q', 'origin']); } catch { console.log('remote-balance: could not fetch origin; going by what is already here'); }
+    return { kind: 'exec',command: got.command, b: commit(got.ref ?? 'HEAD', '--ref'), shards: shardCount(got.shards ?? 1), options: {} };
   }
   const { BOTS } = await import('../src/sim/bots.js');
   const seeds = Number(got.seeds ?? (got.kind === 'pair' ? 300 : 100));
@@ -275,6 +276,7 @@ const busy = async () => JSON.parse(await gh(['run', 'list', '--workflow', 'bala
 // cancelled, and with `finishBy` so is one still going. A run that has ended is collected however late.
 async function wait(id, startBy = Infinity, finishBy = Infinity) {
   let last = '';
+  let told = 0;
   let errors = 0;
   for (;;) {
     let view;
@@ -285,11 +287,16 @@ async function wait(id, startBy = Infinity, finishBy = Infinity) {
     }
     const done = view.jobs.filter((j) => j.status === 'completed').length;
     const line = `${view.status}, ${done}/${view.jobs.length} jobs done`;
-    if (line !== last) console.log(`remote-balance: ${line}`);
+    if (line !== last) console.log(`remote-balance: ${line}${last ? '' : ` (${view.url})`}`);
     last = line;
     if (view.status === 'completed') return view;
-    const playing = view.jobs.some((j) => j.name.startsWith('play') && ['in_progress', 'completed'].includes(j.status));
-    const late = now() >= finishBy ? 'finish' : now() >= startBy && !playing ? 'start playing' : null;
+    const count = view.jobs.filter((j) => j.name.startsWith('play')).length;
+    const ends = expectedEnd(view.jobs);
+    playing(id, count, ends);
+    // Said once, and again when it has moved by more than a few minutes.
+    if (ends && Math.abs(ends - told) > 5 * 60000) { console.log(`remote-balance: expects to end about ${clock(ends)}`); told = ends; }
+    const started = view.jobs.some((j) => j.name.startsWith('play') && ['in_progress', 'completed'].includes(j.status));
+    const late = now() >= finishBy ? 'finish' : now() >= startBy && !started ? 'start playing' : null;
     if (late) {
       try { await gh(['run', 'cancel', id]); } catch { /* the message below still says why nothing came back */ }
       fail(`run ${id} did not ${late} in time and was cancelled`, 1);
@@ -311,13 +318,14 @@ async function local(argv) {
   if (!id) {
     const spec = await build(got);
     // The next in line sees this run on GitHub as soon as dispatch returns, so the place is given up there.
+    // A release's is held until this process ends, so no other run starts while it plays.
     const min = got['min-shards'] !== undefined ? shardCount(got['min-shards'], '--min-shards') : got.kind === 'exec' || got.kind === 'tests' ? spec.shards : Math.ceil(spec.shards / 2);
     const leave = await takeTurn(busy, spec.shards, { front: got.front, deadline: startBy, min });
     if (!leave) fail('not started in time: the shards it wants are still taken', 1);
     // A run over the line's size keeps its own count; only one given fewer is cut to them.
     if (leave.shards < Math.min(spec.shards, SLOTS)) spec.shards = leave.shards;
     id = await dispatch(spec, got['workflow-ref']);
-    leave();
+    if (!got.front) leave();
     console.log(`remote-balance: run ${id}, ${spec.shards} shard(s); ${['a', 'b'].filter((s) => spec[s]).map((s) => `${s} ${spec[s].slice(0, 8)}`).join(', ')}`);
     if (got.start) { console.log(`remote-balance: bring it back with --fetch ${id}`); return; }
   }

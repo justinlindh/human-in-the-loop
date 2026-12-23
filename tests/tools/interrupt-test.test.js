@@ -13,7 +13,9 @@ const run = (...args) => new Promise((done) => {
   const t = setTimeout(() => p.kill('SIGKILL'), 60000);
   p.on('close', (status) => { clearTimeout(t); done({ status, stdout, stderr }); });
 });
-const AFTER = '0.7';
+// The commands below must be running, their handlers installed, when the signal comes: long enough for a
+// node process to start on a busy machine. The cases run side by side, so the wait is paid once.
+const AFTER = '5';
 const node = (code) => ['node', '-e', code];
 const HANDLED = "process.on('SIGTERM', () => process.exit(143)); setInterval(() => {}, 1000)";
 
@@ -55,9 +57,9 @@ describe.concurrent('interrupt-test', () => {
   it('refuses bad options and a command that ended before the interrupt', async () => {
     const [noCmd, kill, neg, missing, early] = await Promise.all([
       run('--after', '1'), run('--signal', 'KILL', '--', 'true'), run('--after', '-1', '--', 'true'),
-      run('--', 'no-such-command-x'), run('--after', '2', '--', 'true'),
+      run('--', 'no-such-command-x'), run('--after', '30', '--', 'true'),
     ]);
     for (const r of [noCmd, kill, neg, missing, early]) expect(r.status).toBe(2);
-    expect(early.stdout).toContain('ended by itself before 2 s');
+    expect(early.stdout).toContain('ended by itself before 30 s');
   });
 });

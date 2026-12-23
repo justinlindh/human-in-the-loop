@@ -1,7 +1,7 @@
 // The numbers that say something needs you. A number sits only where pressing leads to the thing: a menu on
 // the bar, the money, or the chat. A menu opened with a number on it shows the thing first, on one line at
 // the top with the button that deals with it.
-import { h, setText, toggleClass } from '../dom.js';
+import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { numberOn, menuFor } from './model.js';
 import { setTip } from '../tooltip.js';
 
@@ -27,7 +27,7 @@ export function createNumbers({ targets, panel, current, go }) {
   function update(rows) {
     for (const [id, m] of Object.entries(marks)) {
       const mine = rows.filter((r) => numberOn(r) === id);
-      m.badge.hidden = !mine.length;
+      setHidden(m.badge, !mine.length);
       setText(m.badge, mine.length);
       toggleClass(m.badge, 'nx-danger', mine.some((r) => r.tone === 'danger'));
       toggleClass(m.el, 'nx-pressable', !m.button && !!mine.length);
@@ -45,8 +45,10 @@ export function createNumbers({ targets, panel, current, go }) {
 
   function place(rows) {
     const at = current();
-    const mine = at ? rows.filter((r) => numberOn(r) === menuFor(at)) : [];
-    const open = mine.length ? panel() : null;
+    const shown = at ? panel() : null;
+    // The People list has its own box for someone with nothing to do, with the jobs in it.
+    const mine = shown ? rows.filter((r) => numberOn(r) === menuFor(at) && !(r.key === 'idle' && shown.querySelector('.nx-p-idle'))) : [];
+    const open = mine.length ? shown : null;
     if (!open) { line.remove(); lineSig = ''; return; }
     const [r] = mine;
     const sig = `${r.key}|${r.title}|${r.verb}|${mine.length}`;

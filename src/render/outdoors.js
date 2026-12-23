@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Soup, Pools, OUT, seeded, hasPiece, sceneryMaterial, poolMaterial, blobMaterial, createSunMap } from './outdoors-bake.js';
+import { Soup, Pools, OUT, APRON, seeded, hasPiece, sceneryMaterial, apronMaterial, poolMaterial, blobMaterial, createSunMap } from './outdoors-bake.js';
 import { ALL_TURNS, TURNS, ROAD, PAINT } from './outdoors-layout.js';
 
 // The world outside the office as meshes, from a layout (outdoors-stages.js): the still scenery, its
@@ -8,6 +8,7 @@ import { ALL_TURNS, TURNS, ROAD, PAINT } from './outdoors-layout.js';
 
 const UNDERSIDES = 0.7;            // moving pieces stand on the ground: no underside below this shows
 const BLOCK = { high: 12, low: 8 };   // metres of ground drawn, or skipped, together
+export const APRON_OUT = [10, 34];       // metres past the board where the extra ground starts to thin, and ends
 const pieces = new Map();
 // A kit piece in given colours as geometry of its own, for things that move.
 function pieceGeometry(name, slots) {
@@ -201,8 +202,23 @@ export function buildOutdoors(lay, { parent, scene, root }) {
     });
   }
 
+  // More ground past the board's edges, for a view so wide that they show: from 0, there but clear, to 1,
+  // and null takes it away. Built when first asked for. The garage is too small to need it, and its trees
+  // stand better against the sky.
+  let apron = null;
+  function reach(k) {
+    if (k !== null && !apron && lay.stage > 0) {
+      apron = add(lay.ground.apron(ext, APRON_OUT[1], gy - ROAD - 0.01).geometry(true), apronMaterial(lite));
+      apron.renderOrder = 4;
+      APRON.uBoard.value.set(ext.x0, ext.x1, ext.z0, ext.z1);
+      APRON.uThin.value.set(...APRON_OUT);
+    }
+    APRON.uShown.value = k ?? 0;
+    if (apron) apron.visible = k !== null;
+  }
+
   return {
-    group, view: view.texture,
+    group, view: view.texture, reach,
     // Shows what stands clear of the office from this yaw: between two turns, only what both allow.
     // `all` shows everything, for a camera inside the office.
     applyYaw(yaw, all = false) {

@@ -19,8 +19,10 @@ export function officePipText(names) {
 export function pipToast(pip, title) {
   if (!pip.length) return null;
   const first = pip[0];
+  // Some titles open with "New" themselves.
+  const name = pip.length === 1 ? title(first.key) : '';
   const text = pip.length === 1
-    ? `New: ${title(first.key)}${first.menuLabel ? `. It's in ${first.menuLabel}.` : '.'}`
+    ? `${/^new\b/i.test(name) ? '' : 'New: '}${name}${first.menuLabel ? `. It's in ${first.menuLabel}.` : '.'}`
     : `${pip.length} new things unlocked. Look for the New pips.`;
   return { text, menuId: first.menuId };
 }

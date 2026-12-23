@@ -1,7 +1,8 @@
 // Cases for scripts/lib/gl.js. Exit 0 when all pass.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { netnsCommand } from '../tools/netns.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -66,7 +67,11 @@ writeFileSync(probe, `import { holdRenderLock } from ${JSON.stringify(lib)};
 import { spawnSync } from 'node:child_process';
 holdRenderLock(process.argv[2]);
 const busy = (f) => spawnSync('flock', ['-n', f, 'true']).status !== 0;
-console.log(JSON.stringify({ soft: busy(${JSON.stringify(join(tmp, 'render-checks.lock'))}), gpu: busy(${JSON.stringify(join(tmp, 'gpu-render-1.lock'))}), holder: process.env.HITL_RENDER_LOCK_HELD === String(process.pid) }));
+console.log(JSON.stringify({ soft: busy(${JSON.stringify(join(tmp, 'render-checks.lock'))}), gpu: busy(${JSON.stringify(join(tmp, 'gpu-render-1.lock'))}), holder: process.env.HITL_RENDER_LOCK_HELD === String(process.env.HITL_NETNS === '1' ? process.ppid : process.pid) }));
+if (process.argv[4] === 'net') {
+  const links = spawnSync('ip', ['-o', 'link'], { encoding: 'utf8' }).stdout.trim().split('\\n').length;
+  console.log(JSON.stringify({ inside: process.env.HITL_NETNS === '1', links, uid: process.getuid(), secondSlot: busy(${JSON.stringify(join(tmp, 'gpu-render-2.lock'))}) }));
+}
 if (process.argv[3] === 'hang') { console.log('pid ' + process.pid); setInterval(() => {}, 1000); }
 else process.exit(Number(process.argv[3] ?? 0));
 `);
@@ -84,7 +89,7 @@ const killTop = (signal, path = process.env.PATH) => spawnSync('bash', ['-c', `
   done
   kill -9 "$child" 2>/dev/null; echo held; exit 1`], { env: { ...env, PATH: path }, encoding: 'utf8' }).stdout.trim();
 const env = { ...process.env, HITL_LOCK_DIR: tmp, HITL_GPU_SLOTS: '1', RENDER_LOCK_WAIT: '5', HITL_TIMINGS: 'off' };
-delete env.CI; delete env.HITL_RENDER_LOCK_HELD;
+delete env.CI; delete env.HITL_RENDER_LOCK_HELD; delete env.HITL_NETNS;
 const runProbe = (args, extra = {}, pre = []) => {
   const r = spawnSync(pre.length ? 'bash' : process.execPath, pre.length ? [...pre, process.execPath, probe, ...args] : [probe, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
   const line = r.stdout.trim().split('\n').pop();
@@ -101,6 +106,34 @@ cases.push(
   ['the exit status passes through', () => assert.equal(runProbe(['gpu', '3']).status, 3)],
   ['TERM to the top process alone stops the locked command and frees the lock', () => assert.equal(killTop('TERM'), 'freed')],
   ['KILL to the top process alone stops the locked command and frees the lock', () => assert.equal(killTop('KILL'), 'freed')],
+);
+
+// The loopback-only network. Some machines (GitHub's runners) refuse the namespace; there the tool
+// must stay where it is and say so.
+const [ns, nsArgs] = netnsCommand(['true']);
+const canIsolate = spawnSync(ns, nsArgs, { stdio: 'ignore' }).status === 0;
+const netProbe = (extra = {}, more = []) => runProbe(['gpu', '0', 'net', ...more], { HITL_GPU_SLOTS: '2', ...extra });
+const refusing = join(tmp, 'bin');
+mkdirSync(refusing);
+writeFileSync(join(refusing, 'unshare'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+if (canIsolate) cases.push(
+  ['holdRenderLock moves to loopback only, as the same user, on one slot', () => {
+    const r = netProbe();
+    assert.deepEqual(r.out, { inside: true, links: 1, uid: process.getuid(), secondSlot: false });
+    assert.match(r.err, /net: loopback only/);
+  }],
+  ['the exit status passes through both re-runs', () => assert.equal(runProbe(['gpu', '7']).status, 7)],
+);
+cases.push(
+  ['a refused namespace leaves the tool on the host network, and says so', () => {
+    const r = netProbe({ PATH: `${refusing}:${process.env.PATH}` });
+    assert.equal(r.status, 0);
+    assert.equal(r.out.inside, false);
+    assert.match(r.err, /net: the machine's network \(network namespaces are not available/);
+  }],
+  ['--url stays on the host network', () => assert.equal(netProbe({}, ['--url', 'http://localhost:5173']).out.inside, false)],
+  ['--update stays on the host network', () => assert.equal(netProbe({}, ['--update']).out.inside, false)],
+  ['HITL_NETNS=0 turns it off', () => assert.equal(netProbe({ HITL_NETNS: '0' }).out.inside, false)],
 );
 
 let fails = 0;

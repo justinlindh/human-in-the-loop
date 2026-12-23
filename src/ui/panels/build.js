@@ -9,6 +9,8 @@ import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
+import { sentenceView } from './newSentence.js';
+import { fillInProduct } from '../../sim/fill-in.js';
 import { brokenTime, marketSize } from '../../sim/products.js';
 import { categoryOutlook } from '../../sim/market.js';
 import { modelCostPerCustomer } from '../../sim/economy.js';
@@ -19,7 +21,7 @@ import { Y2K_PROJECT } from '../../data/y2k.js';
 import { hasInventory } from './inventory.js';
 import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
 
-// Product stats as the player sees them (Freshness is stored as novelty).
+// Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
 
 const SIZE_INFO = { small: { name: 'Small' }, medium: { name: 'Medium' }, large: { name: 'Large' } };
@@ -84,12 +86,26 @@ export function buildPanel(ctx, arg) {
       form.team = new Set((builders.length ? builders : s.staff.filter((p) => isAvailable(p) && p.assignment.type === 'idle')).map((p) => p.id));
     }
     for (const id of [...form.team]) if (!s.staff.some((p) => p.id === id && isAvailable(p))) form.team.delete(id);
+    // The new interface's sentence arrives filled in; what the player or the tutorial chose stands.
+    if (ctx.closeDrawer && !form.category && !form.angle) {
+      const fill = fillInProduct(s);
+      Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model });
+      form.name = suggestName(form.category, s.era?.id, s.seed);
+      form.namedFor = form.category;
+    }
+    // A suggested name follows the kind of app until the player types one of their own.
+    if (ctx.closeDrawer && !form.typed && form.namedFor !== form.category) {
+      form.name = suggestName(form.category, s.era?.id, s.seed);
+      form.namedFor = form.category;
+    }
     if (!s.models[form.model]?.available || s.models[form.model]?.deprecated) form.model = MODELS.find((m) => s.models[m.id]?.available && !s.models[m.id]?.deprecated)?.id ?? form.model;
 
     // Name
-    const nameInput = h('input.text', { value: form.name, maxlength: NAME_MAX, placeholder: 'Product name', title: `Up to ${NAME_MAX} characters`, oninput: (e) => { form.name = e.target.value; newView.update(ctx.getState()); } });
+    const nameInput = h('input.text', { value: form.name, maxlength: NAME_MAX, placeholder: 'Product name', title: `Up to ${NAME_MAX} characters`, oninput: (e) => { form.name = e.target.value; form.typed = true; newView.update(ctx.getState()); } });
     const nameRow = h('div.row', null, nameInput,
-      h('button.btn.small', { onclick: () => { form.name = suggestName(form.category, ctx.getState().era.id, ctx.getState().seed); nameInput.value = form.name; }, title: 'Suggest a name' }, icon('dice'), ' Suggest'));
+      h('button.btn.small', { onclick: () => { form.name = suggestName(form.category, ctx.getState().era.id, ctx.getState().seed); form.typed = false; nameInput.value = form.name; newView.update(ctx.getState()); }, title: 'Suggest a name' }, icon('dice'), ' Suggest'));
+
+    if (ctx.closeDrawer) return sentence(s, bind, nameRow);
 
     // Category grid
     const catGrid = h('div.tiles.cats');
@@ -132,7 +148,7 @@ export function buildPanel(ctx, arg) {
       h('span.tb', { text: unlocked ? a.blurb : lockText(a) }),
       h('span.tf', null, fit !== undefined ? stars(fit) : h('span.faint', { text: form.category && unlocked ? '? fit' : '' }),
         credit ? h('span.pill.good', null, icon('idea', { size: 12 }), ` ${credit}`) : null,
-        a.agentic && unlocked ? h('span.tag', { title: 'Agentic: needs human oversight' }, icon('agentic')) : null,
+        a.agentic && unlocked ? h('span.tag', { title: 'Agentic: people have to check it' }, icon('agentic')) : null,
         unlocked ? trendBadge(trendMult(s, 'angle', a.id)) : null));
       toggleClass(tile, 'on', form.angle === a.id);
       toggleClass(tile, 'locked', !unlocked);
@@ -184,6 +200,73 @@ export function buildPanel(ctx, arg) {
     }
 
     // Team picker
+    const { avail, countEl, strip, team } = teamPicker(s);
+
+    // Summary and start
+    const size = B.sizes[form.size];
+    const cashAfter = h('span.num');
+    const { startBtn, note, maintNote } = startParts(bind);
+    bind((st) => {
+      setText(cashAfter, fmtMoney(st.cash - size.cost));
+      setClass(cashAfter, `num ${st.cash - size.cost < 0 ? 'bad-t' : ''}`);
+    });
+    const fit = form.category && form.angle ? s.discoveredCombos?.[`${form.category}:${form.angle}`] : undefined;
+    const summary = h('div.card.summary', null,
+      h('div.sumrow', null, h('span', { text: 'Cost' }), h('b.num', { text: fmtMoney(size.cost) })),
+      h('div.sumrow', null, h('span', { text: 'Cash after' }), cashAfter),
+      h('div.sumrow', null, h('span', { text: 'Combo' }), fit !== undefined ? stars(fit) : h('span.faint', { text: form.category && form.angle ? 'Unknown. Ship to find out!' : '...' })),
+      ideaBy(s, `${form.category}:${form.angle}`) ? h('div.sumrow', null, h('span', { text: 'From' }), h('b', { text: ideaBy(s, `${form.category}:${form.angle}`) })) : null,
+      startBtn, note);
+
+    return h('div.buildgrid', null,
+      h('div.buildmain', null,
+        pickGuide(s),
+        preset ? starterHint() : null,
+        h('div.section', null, h('h3', null, '1. Name'), nameRow),
+        h('div.section', null, h('h3', null, '2. Category', h('span.aside', { text: form.angle === 'boxed' ? 'price per box' : 'price per customer per month' })), catGrid),
+        h('div.section', null, h('h3', null, `3. ${!hasEras ? 'AI angle' : ANGLES.some((a) => a.ai && s.market.unlockedAngles.includes(a.id)) ? 'Angle' : 'Approach'}`, h('span.aside', null, icon('star', { size: 12 }), ' = combos you have launched')), angGrid),
+        needsModel ? h('div.section', null, h('h3', null, '4. Model vendor'), modelGrid) : null,
+        h('div.section', null, h('h3', null, `${needsModel ? 5 : 4}. Size`), sizeRow,
+          compatibilityMult(s, form.angle) > 1 ? h('div.small.legacy-compat', { text: `Internet Exploder 6 compatibility: +${Math.round((compatibilityMult(s, form.angle) - 1) * 100)}% work included. A present senior Legacy Whisperer reduces the extra work. Senior engineers earn it after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null)),
+      h('div.buildside', null,
+        h('div.section', null, h('h3', null, `${needsModel ? 6 : 5}. Team`, countEl), avail.length ? strip.el : null, avail.length ? team : h('div.empty', { text: 'Everyone is away.' }),
+          maintNote,
+          h('div.small.muted.teamhint', { text: 'Stronger people make a better product. More people make it faster.' })),
+        summary));
+  }
+
+  const starterHint = () => h('div.starterhint', null, icon('idea', { size: 18 }), h('span', { text: 'A good first product is picked for you: Email × Summarizer on ChatGBT, small, with both founders. Great combos earn stars once they launch. Press Start building, or change anything.' }));
+
+  function sentence(s, bind, nameRow) {
+    const { avail, strip, team } = teamPicker(s);
+    const { startBtn, note, maintNote } = startParts(bind, { quiet: true });
+    return h('div', null, preset ? starterHint() : null, sentenceView({
+      s, bind, form, refresh: refreshNew, modelNeeded: modelNeeded(), nameRow, startBtn, note, maintNote, blocker,
+      // Who builds it with nobody picked, or nothing where picking somebody is the only way to start.
+      standIn: (st) => (blocker(st) ? null : agentsHere(st) ? 'agents' : 'automation'),
+      team: h('div', null, avail.length ? strip.el : null, avail.length ? team : h('div.empty', { text: 'Everyone is away.' })),
+    }));
+  }
+
+  // Start building, why it can't, and what nobody on maintenance would mean.
+  function startParts(bind, { quiet = false } = {}) {
+    const startBtn = h('button.btn.go.big', { onclick: () => start() }, icon('launch'), ' Start building');
+    const note = h('div.faint.small');
+    // Always laid out, so Start building stays put when the warning comes and goes.
+    const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
+    bind((st) => {
+      maintNote.style.visibility = leavesNoMaintenance(st, form.team) ? '' : 'hidden';
+      const reason = blocker(st);
+      startBtn.disabled = !!reason;
+      const solo = !reason && form.team.size === 0;
+      setClass(note, reason ? 'small bad-t blockwhy' : solo ? 'small good-t blockwhy' : 'faint small');
+      // The sentence already says what is being started.
+      setText(note, reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : quiet ? '' : `${CATEGORY[form.category]?.name} × ${ANGLES.find((a) => a.id === form.angle)?.name}${modelNeeded() ? ` on ${MODEL[form.model]?.name}` : ''}`));
+    });
+    return { startBtn, note, maintNote };
+  }
+
+  function teamPicker(s) {
     const team = h('div.picker');
     const avail = s.staff.filter(isAvailable);
     const countEl = h('span.aside');
@@ -223,47 +306,7 @@ export function buildPanel(ctx, arg) {
       team.append(row);
     }
     setText(countEl, `${form.team.size} picked`);
-
-    // Summary and start
-    const size = B.sizes[form.size];
-    const cashAfter = h('span.num');
-    const startBtn = h('button.btn.go.big', { onclick: () => start() }, icon('launch'), ' Start building');
-    const note = h('div.faint.small');
-    // Always laid out, so Start building stays put when the warning comes and goes.
-    const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
-    bind((st) => {
-      maintNote.style.visibility = leavesNoMaintenance(st, form.team) ? '' : 'hidden';
-      setText(cashAfter, fmtMoney(st.cash - size.cost));
-      setClass(cashAfter, `num ${st.cash - size.cost < 0 ? 'bad-t' : ''}`);
-      const reason = blocker(st);
-      startBtn.disabled = !!reason;
-      const solo = !reason && form.team.size === 0;
-      setClass(note, reason ? 'small bad-t blockwhy' : solo ? 'small good-t blockwhy' : 'faint small');
-      setText(note, reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : `${CATEGORY[form.category]?.name} × ${ANGLES.find((a) => a.id === form.angle)?.name}${modelNeeded() ? ` on ${MODEL[form.model]?.name}` : ''}`));
-    });
-    const fit = form.category && form.angle ? s.discoveredCombos?.[`${form.category}:${form.angle}`] : undefined;
-    const summary = h('div.card.summary', null,
-      h('div.sumrow', null, h('span', { text: 'Cost' }), h('b.num', { text: fmtMoney(size.cost) })),
-      h('div.sumrow', null, h('span', { text: 'Cash after' }), cashAfter),
-      h('div.sumrow', null, h('span', { text: 'Combo' }), fit !== undefined ? stars(fit) : h('span.faint', { text: form.category && form.angle ? 'Unknown. Ship to find out!' : '...' })),
-      ideaBy(s, `${form.category}:${form.angle}`) ? h('div.sumrow', null, h('span', { text: 'From' }), h('b', { text: ideaBy(s, `${form.category}:${form.angle}`) })) : null,
-      startBtn, note);
-
-    return h('div.buildgrid', null,
-      h('div.buildmain', null,
-        pickGuide(s),
-        preset ? h('div.starterhint', null, icon('idea', { size: 18 }), h('span', { text: 'A good first product is picked for you: Email × Summarizer on ChatGBT, small, with both founders. Great combos earn stars once they launch. Press Start building, or change anything.' })) : null,
-        h('div.section', null, h('h3', null, '1. Name'), nameRow),
-        h('div.section', null, h('h3', null, '2. Category', h('span.aside', { text: form.angle === 'boxed' ? 'price per box' : 'price per customer per month' })), catGrid),
-        h('div.section', null, h('h3', null, `3. ${!hasEras ? 'AI angle' : ANGLES.some((a) => a.ai && s.market.unlockedAngles.includes(a.id)) ? 'Angle' : 'Approach'}`, h('span.aside', null, icon('star', { size: 12 }), ' = combos you have launched')), angGrid),
-        needsModel ? h('div.section', null, h('h3', null, '4. Model vendor'), modelGrid) : null,
-        h('div.section', null, h('h3', null, `${needsModel ? 5 : 4}. Size`), sizeRow,
-          compatibilityMult(s, form.angle) > 1 ? h('div.small.legacy-compat', { text: `Internet Exploder 6 compatibility: +${Math.round((compatibilityMult(s, form.angle) - 1) * 100)}% work included. A present senior Legacy Whisperer reduces the extra work. Senior engineers earn it after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null)),
-      h('div.buildside', null,
-        h('div.section', null, h('h3', null, `${needsModel ? 6 : 5}. Team`, countEl), avail.length ? strip.el : null, avail.length ? team : h('div.empty', { text: 'Everyone is away.' }),
-          maintNote,
-          h('div.small.muted.teamhint', { text: 'Stronger people make a better product. More people make it faster.' })),
-        summary));
+    return { avail, countEl, strip, team };
   }
 
   // Angles carry ai: false for the pre-AI approaches; older data has no flag and always needs one.
@@ -302,6 +345,8 @@ export function buildPanel(ctx, arg) {
     form.name = suggestName(null, ctx.getState().era.id, ctx.getState().seed);
     form.team = null;
     form.angle = null;
+    // The sentence is filled in again from nothing; today's form keeps the kind of app picked.
+    if (ctx.closeDrawer) Object.assign(form, { category: null, typed: false, namedFor: null });
     tab = 'projects';
     t.set(tab);
     render();
@@ -384,14 +429,14 @@ export function buildPanel(ctx, arg) {
       // Migration is about a vendor's model version: with no live product built on one (the early eras), no card.
       !live.some((p) => p.model) && !migr.length ? null : h('div.card.other', null,
         h('b', null, icon('migrate'), ' Model migration'),
-        h('span.small.muted', { text: 'Vendors deprecate old versions. Skipping a migration hurts health.' }),
+        h('span.small.muted', { text: 'Vendors retire old versions. Skip a migration and the product breaks more every week.' }),
         migr.length ? h('div.col', null, ...migr.map((p) => h('div.row', { dataset: p.id === arg?.productId ? { product: p.id } : {} },
           h('span.small', { text: `${p.name}: due ${p.migrationDueWeek <= s.week ? 'NOW' : `in ${p.migrationDueWeek - s.week}w`}`, class: p.migrationDueWeek <= s.week ? 'bad-t small' : 'warn-t small' }),
           h('button.btn.small.blue', { onclick: () => startKind({ kind: 'migration', productId: p.id }) }, 'Migrate'))))
           : h('span.faint.small', { text: 'Nothing due.' })),
       h('div.card.other', null,
         h('b', null, icon('refactor'), ' Refactor'),
-        h('span.small.muted', { text: `Humans read and clean the code. Pays down tech debt (now ${Math.round(s.comprehensionDebt)}).` }),
+        h('span.small.muted', { text: `Humans read and clean the code. Cleans up messy code (now ${Math.round(s.comprehensionDebt)}).` }),
         h('button.btn.small.blue', { onclick: () => startKind({ kind: 'refactor' }) }, 'Start refactor')),
       h('div.card.other', null,
         h('b', null, icon('craft'), ' Craft project'),
@@ -441,7 +486,7 @@ function pickGuide(s) {
       h('li', null, h('b', { text: 'Category' }), ' sets the price and the crowd. Cheap ones like Notes have lots of customers at a few dollars; pricey ones like CRM have fewer customers who pay more and expect more.'),
       h('li', null, h('b', { text: 'Angle' }), ' is your pitch. Some fit a category far better than others. Ship a combo and it earns stars, so next time you know.'),
       h('li', null, h('b', { text: 'Size' }), ' is speed against reach. Small ships fast and cheap; bigger takes longer and draws more customers.'),
-      h('li', null, h('b', { text: 'Team' }), ' decides the reviews. Building makes Features, Craft makes Polish, Rigor makes Reliability, Ideas make Freshness. Reviewers punish a product missing any of the first three, so mix skills.')));
+      h('li', null, h('b', { text: 'Team' }), ' decides the reviews. Building makes Features, Craft makes Polish, Rigor makes Reliability (how rarely it breaks), Ideas make New ideas. Reviewers punish a product missing any of the first three, so mix skills.')));
   return el;
 }
 

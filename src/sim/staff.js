@@ -441,6 +441,24 @@ export function juniorLearning(state, p, mentor = mentorOf(state, p)) {
     : 1 - B.juniorXpAutomationPenalty * state.automation.engineering.level;
 }
 
+// Someone's stamina after a week of what they're doing.
+export function staminaAfter(state, p) {
+  const recover = B.staminaRecovery * (1 + itemBonus(state, 'staminaRecovery'));
+  let change = recover * 2;
+  if (p.mood === 'away') change = recover * 0.5;
+  else if (isWorking(p)) change = -B.staminaDrainWorking * staffMods(p).stamina * Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));
+  return clamp(p.stamina + change, 0, 100);
+}
+
+// Counts down a week of someone's time away and returns whether they are back, in the job they go to.
+export function weekAway(state, p) {
+  if (p.mood !== 'away' || !(p.sabbaticalWeeksLeft > 0) || --p.sabbaticalWeeksLeft > 0) return false;
+  p.assignment = jobAfterLeave(state, p);
+  p.mood = 'ok';
+  delete state.flags[`returnTo_${p.id}`];
+  return true;
+}
+
 export function staffUpkeep(ctx) {
   const { state } = ctx;
   for (const p of state.staff) {
@@ -455,23 +473,13 @@ export function staffUpkeep(ctx) {
       if (!workshopDue(state, p)) levelUp(ctx, p);
     }
     if (workshopDue(state, p)) landTraining(ctx, p);
-    const recover = B.staminaRecovery * (1 + itemBonus(state, 'staminaRecovery'));
-    if (p.mood === 'away') p.stamina += recover * 0.5;
-    else if (working) p.stamina -= B.staminaDrainWorking * mods.stamina * Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));
-    else p.stamina += recover * 2;
-    p.stamina = clamp(p.stamina, 0, 100);
-    if (p.mood === 'away' && p.sabbaticalWeeksLeft > 0) {
-      p.sabbaticalWeeksLeft--;
-      if (p.sabbaticalWeeksLeft === 0) {
-        p.assignment = jobAfterLeave(state, p);
-        p.mood = 'ok';
-        delete state.flags[`returnTo_${p.id}`];
-        const from = state.flags[`awayFor_${p.id}`];
-        delete state.flags[`awayFor_${p.id}`];
-        ctx.emit({ type: 'toast', text: from ? `${p.name} is back from the ${from.toLowerCase()}, full of ideas.` : `${p.name} is back, rested and dangerous.`, tone: 'good', topic: 'back', subjectId: p.id,
-          short: from ? 'Back! Full of ideas' : 'Back, rested and dangerous' });
-        if (p.training) landTraining(ctx, p);
-      }
+    p.stamina = staminaAfter(state, p);
+    if (weekAway(state, p)) {
+      const from = state.flags[`awayFor_${p.id}`];
+      delete state.flags[`awayFor_${p.id}`];
+      ctx.emit({ type: 'toast', text: from ? `${p.name} is back from the ${from.toLowerCase()}, full of ideas.` : `${p.name} is back, rested and dangerous.`, tone: 'good', topic: 'back', subjectId: p.id,
+        short: from ? 'Back! Full of ideas' : 'Back, rested and dangerous' });
+      if (p.training) landTraining(ctx, p);
     }
   }
   for (const p of state.staff) progressRecords(ctx, p);

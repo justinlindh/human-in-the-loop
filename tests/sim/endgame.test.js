@@ -92,7 +92,7 @@ describe('winning', () => {
   it('IPO is rejected below each threshold and accepted above', () => {
     let s = ipoReady();
     s.products[0].mrr = B.ipoMrr - 1;
-    expectFail(expect, dispatch, s, { type: 'ipo' }, `Needs $${B.ipoMrr.toLocaleString('en-US')} MRR`);
+    expectFail(expect, dispatch, s, { type: 'ipo' }, `Needs $${B.ipoMrr.toLocaleString('en-US')} monthly income`);
     s = ipoReady();
     s.brand = B.ipoBrand - 1;
     expectFail(expect, dispatch, s, { type: 'ipo' }, `Needs brand ${B.ipoBrand}`);

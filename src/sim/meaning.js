@@ -47,6 +47,14 @@ export function weeklyMeaning(state, p) {
   return recovery - drain * Math.max(0, 1 + modifierBonus(state, 'meaningDrain')) - grind - crunch;
 }
 
+// The mood someone at work is in, from their meaning and strain. Burnout comes from emptiness (meaning) or
+// exhaustion (strain); exhaustion lets go once strain has eased.
+export function moodOf(p) {
+  const strain = p.strain ?? 0;
+  const exhausted = strain >= B.strainBurnout || (p.mood === 'burnout' && strain >= B.strainRecoveredBelow);
+  return p.meaning < B.burnoutBelow || exhausted ? 'burnout' : p.meaning < B.coastingBelow ? 'coasting' : 'ok';
+}
+
 export function meaningSystem(ctx) {
   const { state } = ctx;
   state.ops.oversightRequired = oversightRequired(state);
@@ -58,9 +66,7 @@ export function meaningSystem(ctx) {
     p.meaning = clamp(p.meaning + deltas[i], 0, 100);
     if (p.mood === 'away') return;
     const prev = p.mood;
-    // Burnout comes from emptiness (meaning) or exhaustion (strain); exhaustion lets go once strain has eased.
-    const exhausted = (p.strain ?? 0) >= B.strainBurnout || (prev === 'burnout' && (p.strain ?? 0) >= B.strainRecoveredBelow);
-    p.mood = p.meaning < B.burnoutBelow || exhausted ? 'burnout' : p.meaning < B.coastingBelow ? 'coasting' : 'ok';
+    p.mood = moodOf(p);
     p.burnoutWeeks = p.mood === 'burnout' ? p.burnoutWeeks + 1 : 0;
     if (p.mood === 'burnout' && prev !== 'burnout') {
       ctx.emit({ type: 'toast', text: `${p.name} is running on empty.`, tone: 'warn', topic: 'mood', subjectId: p.id, short: 'Running on empty' });

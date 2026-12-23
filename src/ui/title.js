@@ -28,7 +28,7 @@ const isOldSave = (r) => !!r && r.ok === false && (r.stale === true || r.incompa
 const MAX_SAVES = 6;
 
 // Title screen over the live diorama. A first visit offers Play; coming back, the last company comes first.
-export function createTitle({ layer, controls, sfx, toast, onStart, openSettings, getState = null, leftNeeds = null }) {
+export function createTitle({ layer, controls, sfx, toast, onStart, openSettings, getState = null, whatsNew = null, leftNeeds = null }) {
   const root = h('div.title');
   root.style.display = 'none';
   layer.append(root);
@@ -53,8 +53,23 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     view('home',
       h('button.btn.tc-menu', { type: 'button', 'aria-label': 'Menu and settings', onclick: () => openSettings(), text: '☰' }),
       h(`div.tc-card.tc-${kind}`, null, head, h('div.tc-body', null, ...body)),
-      h('div.tc-version', { text: `Early version ${BUILD_VERSION}. Saves may break.` }));
+      h('div.tc-version', { text: `Early version ${BUILD_VERSION}. Saves may break.` }),
+      whatsNewKey());
     frameOffice();
+  }
+
+  // Opens this version's What's new card again; there only when the build carries one.
+  function whatsNewKey() {
+    if (!whatsNew) return null;
+    const key = h('button.btn.tc-new', { type: 'button', hidden: true, onclick: () => { sfx('click'); whatsNew.open(); } }, "What's new");
+    whatsNew.loaded.then(() => { key.hidden = !whatsNew.has(); });
+    return key;
+  }
+
+  // Someone who has played before is shown the card once; a first visit goes straight to its start.
+  function offerWhatsNew() {
+    if (!saveSlots().length) whatsNew?.firstVisit();
+    else whatsNew?.offer(() => root.style.display !== 'none' && root.classList.contains('home'));
   }
 
   // Asks the renderer to centre the office in what the card leaves free: beside it, or above it on a phone
@@ -305,7 +320,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     const seed = /^\d+$/.test(raw) ? Number(raw) : draft.autoSeed;
     return {
       companyName: draft.companyName.trim(), seed, logoColor: draft.logoColor, tagline: draft.tagline.trim(),
-      founders: [...draft.founders], funding: draft.funding, packs: [...draft.packs],
+      founders: [...draft.founders], packs: [...draft.packs],
+      funding: draft.startMode === 'takeover' ? draft.funding : 'ask',
       startEra: draft.startEra,
       ...(draft.startMode === 'takeover' ? { startMode: 'takeover' } : {}),
     };
@@ -420,7 +436,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
     const burn = costs - weeklyRevenue(s);
     const products = s.products.filter((p) => !p.killed);
     const factors = [];
-    const funding = B.funding[s.founding.funding].scoreMult;
+    const funding = B.funding[s.founding.funding ?? 'bootstrapped'].scoreMult;
     if (funding < 1) factors.push(`funding x${funding}`);
     if (s.flags.diluted) factors.push(`VC dilution x${B.dilutionScoreMult}`);
     if (s.flags.incubatorCut) factors.push(`incubator cut x${1 - s.flags.incubatorCut}`);
@@ -437,8 +453,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
         h('details.takeover-detail', null, h('summary', { text: `Meet the team (${s.staff.length})` }),
           h('ul', { tabindex: 0, 'aria-label': 'Team' }, ...s.staff.map((p) => h('li', { text: `${p.name}, ${p.seniority} ${p.role}` })))),
         h('details.takeover-detail', null, h('summary', { text: `See the products (${products.length})` }),
-          h('ul', { tabindex: 0, 'aria-label': 'Products' }, ...products.map((p) => h('li', { text: `${p.name}: ${p.customers} customers, ${fmtMoney(p.mrr)} MRR` })))),
-        h('p.small', { text: `The company keeps its projects, policies, debts, incidents and history. Its twentieth-anniversary checkpoint is in ${Math.max(0, B.anniversaryWeek - s.week)} weeks.` }),
+          h('ul', { tabindex: 0, 'aria-label': 'Products' }, ...products.map((p) => h('li', { text: `${p.name}: ${p.customers} customers, ${fmtMoney(p.mrr)} a month` })))),
+        h('p.small', { text: `The company keeps its projects, policies, messy code, incidents and history. Its twentieth-anniversary checkpoint is in ${Math.max(0, B.anniversaryWeek - s.week)} weeks.` }),
         h('p.small', { text: `Expected score ${shareText({ scoreShare: B.takeover.scoreShare[s.founding.takeoverEra] })}${factors.length ? ` · ${factors.join(', ')}` : ''}.` }),
         s.pendingDecision ? h('p.small', { text: `Waiting for you: ${s.pendingDecision.title}` }) : null,
         h('div.row.takeover-actions', null,
@@ -467,8 +483,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
 
   return {
     // Showing the title starts from its own new garage, whatever was behind it before.
-    show() { fit(); shownSave = null; root.style.display = ''; layer.classList.add('title-mode'); menuView(); frameOffice({ instant: true }); },
-    hide() { preparedTakeover = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); frameOffice(); },
+    show() { fit(); shownSave = null; root.style.display = ''; layer.classList.add('title-mode'); menuView(); offerWhatsNew(); frameOffice({ instant: true }); },
+    hide() { whatsNew?.close(); preparedTakeover = null;root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('title-mode'); frameOffice(); },
     get isOpen() { return root.style.display !== 'none'; },
   };
 }

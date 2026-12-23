@@ -16,6 +16,7 @@ import { trainOffer, trainReason } from '../../sim/training.js';
 import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
 import { createWire } from '../next/beads.js';
+import { peopleList } from './peopleList.js';
 import { recordStats, recordLine, recordLeaders, hasRecord } from '../record.js';
 import { meaningShown, TIRED_STAMINA, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
 
@@ -141,7 +142,7 @@ export function staffPanel(ctx, arg) {
   let sort = { col: 'role', dir: 1 };
 
   // Squads unlocks later, so it goes last and Hire keeps its place.
-  const t = tabs([{ id: 'team', icon: 'menu.staff', label: 'Team' }, { id: 'hire', icon: 'hire', label: 'Hire' }, { id: 'squads', icon: 'team', label: 'Squads' }], tab, (id) => { tab = id; detailId = null; landing = null; t.set(id); render(); });
+  const t = tabs([{ id: 'team', icon: 'menu.staff', label: 'Team' }, { id: 'hire', icon: 'hire', label: 'Hire' }, { id: 'squads', icon: 'team', label: 'Squads' }], tab, (id) => { tab = id; detailId = null; landing = null; comparing = false; t.set(id); render(); });
   const host = h('div');
 
   const table = liveView(
@@ -153,20 +154,28 @@ export function staffPanel(ctx, arg) {
     (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5)].join('|') : 'gone'; },
     (s, bind) => renderDetail(s, bind));
   const hire = hireView(ctx);
+  if (arg?.tab === 'hire') hire.focus(arg.job);
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
   let sqShown = null;
-  const current = () => (tab === 'hire' ? hire : tab === 'squads' ? squads : detailId ? detail : table);
+  // On the new screen the team is a list by what people do, with the table behind Compare.
+  let comparing = false;
+  const list = ctx.next ? peopleList(ctx, {
+    openCard: (id) => { detailId = id; render(); },
+    compare: () => { comparing = true; render(); },
+  }) : null;
+  const team = () => (list && !comparing ? list : table);
+  const current = () => (tab === 'hire' ? hire : tab === 'squads' ? squads : detailId ? detail : team());
   // Where the team list was left, for coming back to it.
   let listAt = 0;
 
   function render() {
     const v = current();
     const body = v.el !== host.firstChild ? host.closest('.panel-body') : null;
-    if (body && host.firstChild === table.el) listAt = body.scrollTop;
+    if (body && host.firstChild === team().el) listAt = body.scrollTop;
     host.replaceChildren(v.el);
     v.update(ctx.getState(), true);
     // A new page starts at its top; the team list, where it was left.
-    if (body) body.scrollTop = v === table ? listAt : 0;
+    if (body) body.scrollTop = v === team() ? listAt : 0;
   }
 
   function renderTable(s, bind) {
@@ -252,6 +261,7 @@ export function staffPanel(ctx, arg) {
         h('span', { class: juniors && mentored < juniors ? 'pill warn' : 'pill' }, icon('mentor'), ` ${mentored}/${juniors} juniors mentored`),
         h('span.spacer'),
         h('button.btn.small.primary.main', { onclick: () => { tab = 'hire'; t.set('hire'); render(); } }, icon('hire'), ' Hire people')),
+      list ? h('div.row', null, h('button.btn.small', { type: 'button', onclick: () => { comparing = false; render(); } }, icon('arrow.back'), ' Back to the list')) : null,
       h('table.stafftable', null, h('thead', null, head), body),
     ];
   }
@@ -338,7 +348,7 @@ export function staffPanel(ctx, arg) {
       acts.append(h('div.act', null, h('b', null, icon('hardProblem'), ' Hard problem'), h('span.small.muted', { text: 'Something gnarly only a human can crack. Ideas and meaning.' }),
         h('button.btn.small', { disabled: away || p.assignment.type === 'hardProblem', onclick: () => assign('hardProblem') }, p.assignment.type === 'hardProblem' ? 'On it' : 'Assign')));
     }
-    acts.append(h('div.act', null, h('b', null, icon('oversight'), ' Oversight'), h('span.small.muted', { text: agentsHere(s) ? 'Watches the agents. Catching incidents feels great.' : "Reviews the team's work. Catching problems early feels great." }),
+    acts.append(h('div.act', null, h('b', null, icon('oversight'), agentsHere(s) ? ' Checking the agents' : ' Checking the work'), h('span.small.muted', { text: agentsHere(s) ? 'Watches the agents. Catching incidents feels great.' : "Reviews the team's work. Catching problems early feels great." }),
       h('button.btn.small', { disabled: away || p.assignment.type === 'oversight', onclick: () => assign('oversight') }, p.assignment.type === 'oversight' ? 'On duty' : 'Assign')));
     acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Sabbatical'), h('span.small.muted', { text: s.policies?.sabbatical ? `${B.sabbaticalWeeks ?? 4} weeks off. Comes back refreshed.` : 'Needs the Sabbatical Program policy.' }),
       h('button.btn.small', { disabled: away || booked, onclick: () => assign('sabbatical') }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));
@@ -441,7 +451,7 @@ export function staffPanel(ctx, arg) {
     },
     show(a) {
       if (a?.tab === 'squads') { if (tab !== 'squads') { tab = 'squads'; detailId = null; t.set('squads'); render(); } squads.focus(a.squadId); }
-      else if (a?.tab === 'hire') { tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
+      else if (a?.tab === 'hire') { hire.focus(a.job); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
       else if (a?.staffId) { tab = 'team'; detailId = a.staffId; landing = landingOf(a); t.set('team'); render(); showFocus(); }
     },
   };

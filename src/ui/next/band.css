@@ -4,8 +4,8 @@
 .hitl.nxt .modal-back:has(> .modal.launch)[style*="none"] { display: none !important; }
 
 .hitl.nxt .modal.launch { width: min(1480px, 100%); max-height: calc(100% - 96px); }
-.hitl.nxt .modal.launch .revs { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
-.hitl.nxt .modal.launch.batch .lbrows { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; max-height: none; overflow: visible; }
+.hitl.nxt .modal.launch .revs { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
+.hitl.nxt .modal.launch.batch .lbrows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start; max-height: none; overflow: visible; }
 
 .hitl.nxt .announce-back .announce.era { width: min(1480px, 100%); max-height: calc(100% - 96px); display: grid; grid-template-columns: minmax(16em, 22em) 1fr; overflow-y: auto; }
 .hitl.nxt .announce.era .erahead { justify-content: center; }
@@ -17,6 +17,11 @@
   .hitl.nxt .modal-back:has(> .modal.launch), .hitl.nxt .announce-back:has(> .announce.era) { padding: 4px; }
   .hitl.nxt .announce-back .announce.era { display: flex; }
   .hitl.nxt .announce.era > * { flex: none; }
+}
+/* The smallest upright phones: tighter, so a card with unlocks and a waiting decision keeps its button. */
+@media (max-width: 359px) {
+  .hitl.nxt .announce.era .erahead { padding: 0.7em 0.9em 0.6em; }
+  .hitl.nxt .announce.era .erabody { padding: 0.6em 0.9em 0.8em; gap: 0.45em; }
 }
 @media (max-height: 500px) {
   .hitl.nxt .modal-back:has(> .modal.launch), .hitl.nxt .announce-back:has(> .announce.era) { padding: 4px; }

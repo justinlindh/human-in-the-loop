@@ -39,7 +39,7 @@ const QUIET_TEST_CHOICES = [
 // dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
 // happensUnseen: its default choice happens even if the player never saw the question; any other unseen question changes nothing.
 // size: 'company' | 'ordinary' | 'small' overrides how big the decision is (src/sim/sizes.js); with 'company', `agree: true`
-// marks each choice that asks for a second press.
+// marks each choice that changes the company.
 // Placeholders in title/text: {name} (subject staff), {product} (subject product), {company}, {incumbent}, {rival}, {rivalFounder},
 // {ransom} (what a ransom would cost this company), {alum} (a recent former employee).
 // Effects apply to the subject (staff or product) where the key is per-subject; see EFFECT_KEYS below.
@@ -47,7 +47,7 @@ const QUIET_TEST_CHOICES = [
 export const SUBJECTS = [
   'compatibleProduct',
   null, 'randomStaff', 'seniorStaff', 'juniorStaff', 'unmentoredJunior', 'burnoutStaff', 'coastingStaff', 'workingStaff',
-  'automatedSenior', 'mentorStaff', 'founder', 'randomProduct', 'boxedProduct', 'veteranStaff',
+  'automatedSenior', 'mentorStaff', 'founder', 'randomProduct', 'aiProduct', 'boxedProduct', 'veteranStaff',
 ];
 
 export const EVENT_KINDS = ['staff', 'leadership', 'market', 'vendor', 'incident', 'cyber', 'annual', 'misc', 'era', 'world'];
@@ -156,7 +156,7 @@ const list = [
     title: 'Hackathon weekend?',
     text: 'Someone proposes a weekend hackathon. There will be pizza and questionable architecture.',
     choices: [
-      { label: 'Host it', hint: 'Costs cash, team meaning up, a bit of tech debt', effects: { cash: -3000, teamMeaning: 6, debt: 2 }, leaves: { prop: 'pizza_boxes', until: { weeks: 2 } }, outcome: 'Twelve prototypes, one good idea, zero sleep.' },
+      { label: 'Host it', hint: 'Costs cash, team meaning up, and the code gets a bit messier', effects: { cash: -3000, teamMeaning: 6, debt: 2 }, leaves: { prop: 'pizza_boxes', until: { weeks: 2 } }, outcome: 'Twelve prototypes, one good idea, zero sleep.' },
       { label: 'Skip it', hint: 'Nothing happens', effects: {}, outcome: 'Everyone goes home and does their laundry.' },
     ],
   },
@@ -445,8 +445,8 @@ const list = [
     ],
   },
   {
-    id: 'press_wrapper_mockery', kind: 'market', weight: 2, cooldownWeeks: 30, random: true, subject: 'randomProduct',
-    when: (s, h) => h.live.some((p) => p.score < 6),
+    id: 'press_wrapper_mockery', kind: 'market', weight: 2, cooldownWeeks: 30, random: true, subject: 'aiProduct',
+    when: (s, h) => h.live.some((p) => p.model && p.score < 6),
     title: 'The press is laughing',
     text: 'Hacker Olds has a thread titled "{product} is just an API call with a logo". It has 900 points.',
     choices: [
@@ -463,12 +463,12 @@ const list = [
   },
   {
     id: 'acquisition_offer', kind: 'market', weight: B.acquisitionOfferWeight, cooldownWeeks: 52, random: true, subject: null, marks: 'acquisitionOfferWeek',
-    scripted: true, noExpire: true,
+    scripted: true, noExpire: true, size: 'company',
     when: (s, h) => h.offerReady,
     title: 'An acquisition offer',
     text: '{incumbent} wants to buy {company}. The number has a lot of zeros. The integration plan has a lot of question marks.',
     choices: [
-      { label: 'Accept and retire', hint: 'Ends the run as a win', effects: { win: 'acquired' }, outcome: 'You sign. Somewhere, a press release is already written.' },
+      { label: 'Accept and retire', hint: 'Ends the run as a win', agree: true, effects: { win: 'acquired' }, outcome: 'You sign. Somewhere, a press release is already written.' },
       { label: 'Keep it on the table', hint: 'You can retire from Reports for six months', effects: { openOffer: true }, outcome: '"Let us circle back," you say, like a real executive.' },
       { label: 'Decline', hint: 'Brand up a little', effects: { brand: 2 }, outcome: '"We are just getting started," you tell TechCrunchy.' },
     ],
@@ -570,8 +570,8 @@ const list = [
     choices: [
       { label: 'Roll back and eat the cost', hint: 'Cash hit, customers stay', effects: { cash: -15000 }, outcome: 'The backups work. Everyone exhales.' },
       { label: 'Blame the vendor', hint: 'Brand hit unless the model is well trusted', effects: { cond: { test: 'trustedVendor', then: {}, else: { brand: -3 } } }, outcome: 'The vendor responds with a link to their terms of service.' },
-      { label: 'Write it up properly', hint: 'Responders give it one more week; tech debt down, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The postmortem is twelve pages. Page nine is just the word "backups" in a very large font.' },
-      { label: 'Patch and move on', hint: 'Back to work now; tech debt up', effects: { debt: 3 }, outcome: 'Someone adds "do not delete users" to the prompt. In capitals. That should hold.' },
+      { label: 'Write it up properly', hint: 'Responders give it one more week; the code gets cleaner, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The postmortem is twelve pages. Page nine is just the word "backups" in a very large font.' },
+      { label: 'Patch and move on', hint: 'Back to work now; the code gets messier', effects: { debt: 3 }, outcome: 'Someone adds "do not delete users" to the prompt. In capitals. That should hold.' },
     ],
   },
   {
@@ -583,8 +583,8 @@ const list = [
     choices: [
       { label: 'Pay it and apologize to finance', hint: 'Big cash hit', effects: { cash: -25000 }, outcome: 'Finance puts a sticky note on the agent. It does nothing.' },
       { label: 'Beg the cloud provider for credits', hint: 'Half the time you still pay $30k', effects: { gamble: { p: 0.5, effects: { cash: -30000 } } }, outcome: 'You write a very nice email.' },
-      { label: 'Write it up properly', hint: 'Responders give it one more week; tech debt down, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The postmortem includes a graph shaped like a rocket, and a budget alert shaped like a smaller rocket.' },
-      { label: 'Patch and move on', hint: 'Back to work now; tech debt up', effects: { debt: 3 }, outcome: 'The cron job still runs every minute. It is just cheaper about it now.' },
+      { label: 'Write it up properly', hint: 'Responders give it one more week; the code gets cleaner, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The postmortem includes a graph shaped like a rocket, and a budget alert shaped like a smaller rocket.' },
+      { label: 'Patch and move on', hint: 'Back to work now; the code gets messier', effects: { debt: 3 }, outcome: 'The cron job still runs every minute. It is just cheaper about it now.' },
     ],
   },
   {
@@ -593,10 +593,10 @@ const list = [
     title: 'Every customer got an email',
     text: 'The marketing agent emailed every customer at 3am. The subject line was "Final notice :)".',
     choices: [
-      { label: 'Send an apology email', hint: 'Small churn', effects: { customersPct: -3, brand: -1 }, outcome: 'The apology email has a 94% open rate. Your best ever.' },
+      { label: 'Send an apology email', hint: 'A few customers leave', effects: { customersPct: -3, brand: -1 }, outcome: 'The apology email has a 94% open rate. Your best ever.' },
       { label: 'Blame the vendor', hint: 'Brand hit unless the model is well trusted', effects: { cond: { test: 'trustedVendor', then: {}, else: { brand: -3 } } }, outcome: 'Nobody believes the vendor wrote "Final notice :)".' },
-      { label: 'Write it up properly', hint: 'Responders give it one more week; tech debt down, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The write-up finds the agent had permission to email everyone because nobody said it could not.' },
-      { label: 'Patch and move on', hint: 'Back to work now; tech debt up', effects: { debt: 3 }, outcome: 'The agent is told to stop. It replies to all.' },
+      { label: 'Write it up properly', hint: 'Responders give it one more week; the code gets cleaner, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The write-up finds the agent had permission to email everyone because nobody said it could not.' },
+      { label: 'Patch and move on', hint: 'Back to work now; the code gets messier', effects: { debt: 3 }, outcome: 'The agent is told to stop. It replies to all.' },
     ],
   },
   {
@@ -607,8 +607,8 @@ const list = [
     choices: [
       { label: 'Rotate every secret tonight', hint: 'Cash hit, overtime', effects: { cash: -12000, teamMeaning: -2 }, outcome: 'Keys rotated. Pizza ordered. Sun rising.' },
       { label: 'Blame the vendor', hint: 'Brand hit unless the model is well trusted', effects: { cond: { test: 'trustedVendor', then: {}, else: { brand: -3 } } }, outcome: 'The vendor adds a new paragraph to its system prompt.' },
-      { label: 'Write it up properly', hint: 'Responders give it one more week; tech debt down, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The postmortem gets a new section: "Things a PDF is allowed to ask for". It is short.' },
-      { label: 'Patch and move on', hint: 'Back to work now; tech debt up', effects: { debt: 3 }, outcome: 'The agent now ignores PDFs. Customers now send their instructions as PNGs.' },
+      { label: 'Write it up properly', hint: 'Responders give it one more week; the code gets cleaner, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The postmortem gets a new section: "Things a PDF is allowed to ask for". It is short.' },
+      { label: 'Patch and move on', hint: 'Back to work now; the code gets messier', effects: { debt: 3 }, outcome: 'The agent now ignores PDFs. Customers now send their instructions as PNGs.' },
     ],
   },
   {
@@ -619,8 +619,8 @@ const list = [
     choices: [
       { label: 'Honor the deals', hint: 'Cash hit, brand up', effects: { cash: -18000, brand: 2 }, outcome: 'A few very happy customers tell everyone.' },
       { label: 'Cancel the free plans', hint: 'Some customers leave', effects: { customersPct: -6 }, outcome: 'The angry emails are long and well formatted.' },
-      { label: 'Write it up properly', hint: 'Responders give it one more week; tech debt down, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The postmortem title: "Adoption at all costs". The costs get their own appendix.' },
-      { label: 'Patch and move on', hint: 'Back to work now; tech debt up', effects: { debt: 3 }, outcome: 'Pricing is locked behind a second approval. The agent asks itself for it.' },
+      { label: 'Write it up properly', hint: 'Responders give it one more week; the code gets cleaner, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The postmortem title: "Adoption at all costs". The costs get their own appendix.' },
+      { label: 'Patch and move on', hint: 'Back to work now; the code gets messier', effects: { debt: 3 }, outcome: 'Pricing is locked behind a second approval. The agent asks itself for it.' },
     ],
   },
   {
@@ -631,8 +631,8 @@ const list = [
     choices: [
       { label: 'Pay the refunds', hint: 'Cash hit, brand kept', effects: { cash: -15000 }, outcome: 'No ponies were purchased.' },
       { label: 'Blame the vendor', hint: 'Lose 4% of customers, plus a brand hit unless the model is well trusted', effects: { cond: { test: 'trustedVendor', then: {}, else: { brand: -3 } }, customersPct: -4 }, outcome: 'Customers do not care whose fault the pony is.' },
-      { label: 'Write it up properly', hint: 'Responders give it one more week; tech debt down, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The write-up traces the pony to a single training example. Nobody will say whose.' },
-      { label: 'Patch and move on', hint: 'Back to work now; tech debt up', effects: { debt: 3 }, outcome: 'The word "pony" goes on a blocklist. The agent starts offering "a small horse".' },
+      { label: 'Write it up properly', hint: 'Responders give it one more week; the code gets cleaner, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The write-up traces the pony to a single training example. Nobody will say whose.' },
+      { label: 'Patch and move on', hint: 'Back to work now; the code gets messier', effects: { debt: 3 }, outcome: 'The word "pony" goes on a blocklist. The agent starts offering "a small horse".' },
     ],
   },
 
@@ -644,7 +644,7 @@ const list = [
     text: '{product} is down and nobody on staff understands the part that broke. The logs are long, confident, and wrong.',
     choices: [
       { label: 'Call in consultants', hint: '$45k, and it is fixed this week', requires: 'affordConsultants', effects: { consultants: true }, outcome: 'Three people in vests arrive, say "interesting" a lot, and fix it by Thursday.' },
-      { label: 'Hire an emergency contractor', hint: '$15k; fixed in about 2 weeks, effects later; adds some tech debt nobody will understand', effects: { cash: -15000, debt: 3, later: [{ inWeeks: 2, effects: { clearOutage: true } }] }, outcome: 'A contractor named Dmitri logs in from an airport. He seems calm. That is something.' },
+      { label: 'Hire an emergency contractor', hint: '$15k; fixed in about 2 weeks, effects later; leaves some code nobody will understand', effects: { cash: -15000, debt: 3, later: [{ inWeeks: 2, effects: { clearOutage: true } }] }, outcome: 'A contractor named Dmitri logs in from an airport. He seems calm. That is something.' },
       { label: 'Keep trying ourselves', hint: 'If {product} stays down {collapseWeeks} more weeks and it is your main product, or nobody understands the systems anymore, the company collapses', effects: {}, outcome: 'Someone orders pizza. Someone else opens the oldest file in the repo.' },
     ],
   },
@@ -656,7 +656,7 @@ const list = [
     title: 'Credential stuffing',
     text: 'Someone is trying ten million leaked passwords against {product}. Some of them work.',
     choices: [
-      { label: 'Force password resets', hint: 'Small churn, brand up', effects: { customersPct: -3, brand: 1 }, outcome: 'Customers grumble, then enable two-factor.' },
+      { label: 'Force password resets', hint: 'A few customers leave; brand up', effects: { customersPct: -3, brand: 1 }, outcome: 'Customers grumble, then enable two-factor.' },
       { label: 'Patch it quietly', hint: 'Risky if it leaks', effects: { gamble: { p: 0.4, effects: { brand: -6 } } }, outcome: 'You patch it and hope nobody noticed.' },
     ],
   },
@@ -668,7 +668,7 @@ const list = [
     text: 'Every server now displays a skull and a crypto wallet address. The skull is animated.',
     choices: [
       { label: 'Pay the ransom', hint: 'Pay {ransom}: it hurts, and it is sized to what you can pay', effects: { ransom: true }, outcome: 'The keys work. You feel dirty.' },
-      { label: 'Restore from backups', hint: 'Needs institutional knowledge 40+, else heavy churn', effects: { backupRestore: true, cond: { test: 'ik40', then: { ik: 2 }, else: { customersPct: -20, brand: -4 } } }, outcome: 'Someone has to remember where the backups are.' },
+      { label: 'Restore from backups', hint: 'Needs know-how of 40 or more, or many customers leave', effects: { backupRestore: true, cond: { test: 'ik40', then: { ik: 2 }, else: { customersPct: -20, brand: -4 } } }, outcome: 'Someone has to remember where the backups are.' },
     ],
   },
   {
@@ -677,7 +677,7 @@ const list = [
     title: 'Supply chain compromise',
     text: 'A tiny package someone installed at 2 a.m. turned out to be a crypto miner in a trench coat.',
     choices: [
-      { label: 'Audit every dependency', hint: 'Costs cash, lowers tech debt', effects: { cash: -15000, debt: -3 }, outcome: 'You now know what left-pad is. Again.' },
+      { label: 'Audit every dependency', hint: 'Costs cash; the code gets cleaner', effects: { cash: -15000, debt: -3 }, outcome: 'You now know what left-pad is. Again.' },
       { label: 'Remove it and move on', hint: 'Risky', effects: { gamble: { p: 0.5, effects: { brand: -5, debt: 3 } } }, outcome: 'Probably fine. Probably.' },
     ],
   },
@@ -709,8 +709,8 @@ const list = [
     title: 'The attack is over',
     text: 'Everything is locked down again. The whiteboard still says "WHO CLICKED IT" in three colors. How much of this do you want to understand?',
     choices: [
-      { label: 'Write it up properly', hint: 'Responders give it one more week; tech debt down, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The write-up has a timeline, a root cause, and one very long footnote about a password manager.' },
-      { label: 'Patch and move on', hint: 'Back to work now; tech debt up', effects: { debt: 3 }, outcome: 'Someone erases the whiteboard. The ghost of "WHO CLICKED IT" remains.' },
+      { label: 'Write it up properly', hint: 'Responders give it one more week; the code gets cleaner, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The write-up has a timeline, a root cause, and one very long footnote about a password manager.' },
+      { label: 'Patch and move on', hint: 'Back to work now; the code gets messier', effects: { debt: 3 }, outcome: 'Someone erases the whiteboard. The ghost of "WHO CLICKED IT" remains.' },
     ],
   },
 
@@ -764,7 +764,7 @@ const list = [
     choices: [
       { label: 'Go all in', hint: 'Every automation dial +25% and a hype bump; meaning drains faster for 26 weeks', effects: { automationBump: 0.25, hype: 15, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'Agent gold rush' } }, outcome: 'The agents start work on Monday. By Wednesday one of them has opened a ticket about the other.' },
       { label: 'Humans stay in the loop', hint: 'Brand up; people recover faster for 26 weeks', effects: { brand: 2, modifier: { key: 'meaningRecovery', value: 0.3, weeks: 26, label: 'Humans in the loop' } }, outcome: 'You put a sign on the door: HUMANS IN THE LOOP. Someone adds "mostly" in pencil.' },
-      { label: 'Pilot with oversight', hint: '-$10k; more oversight hours and fewer rogue agents for 52 weeks', effects: { cash: -10000, modifier: [{ key: 'oversight', value: 0.3, weeks: 52, label: 'Agent pilot program' }, { key: 'rogueRisk', value: -0.3, weeks: 52, label: 'Agent pilot program' }] }, outcome: 'Every agent gets a babysitter and a tiny badge. The badges were a mistake. Everyone loves them.' },
+      { label: 'Pilot with people checking', hint: '-$10k; more hours checking the agents, and fewer go rogue, for 52 weeks', effects: { cash: -10000, modifier: [{ key: 'oversight', value: 0.3, weeks: 52, label: 'Agent pilot program' }, { key: 'rogueRisk', value: -0.3, weeks: 52, label: 'Agent pilot program' }] }, outcome: 'Every agent gets a babysitter and a tiny badge. The badges were a mistake. Everyone loves them.' },
     ],
   },
   {
@@ -773,7 +773,7 @@ const list = [
     title: 'Consolidation',
     text: 'Everyone is buying everyone. Two of your vendors merged, a third is "exploring strategic options", and regulators have discovered AI. There is a hearing. It is on TV.',
     choices: [
-      { label: 'Hire a compliance lead', hint: '-$25k; customers churn less for 52 weeks', effects: { cash: -25000, modifier: { key: 'churn', value: -0.15, weeks: 52, label: 'Compliance lead' } }, outcome: 'They arrive with three binders and a label maker. Everyone feels safer and slightly afraid.' },
+      { label: 'Hire a compliance lead', hint: '-$25k; fewer customers leave for 52 weeks', effects: { cash: -25000, modifier: { key: 'churn', value: -0.15, weeks: 52, label: 'Compliance lead' } }, outcome: 'They arrive with three binders and a label maker. Everyone feels safer and slightly afraid.' },
       { label: 'Lobby a little', hint: '-$10k and a coin flip: good press or a scandal', effects: { cash: -10000, gamble: { p: 0.5, effects: { brand: 5 }, else: { brand: -6 } } }, outcome: 'You buy a senator a sandwich. The results are pending.' },
       { label: 'Keep your head down', hint: 'Nothing now; the price war slows signups for 26 weeks', effects: { modifier: { key: 'acquisition', value: -0.1, weeks: 26, label: 'Price war' } }, outcome: 'You ship features and ignore the news. The news does not ignore you.' },
     ],
@@ -786,7 +786,7 @@ const list = [
     choices: [
       { label: 'Lean into craft', hint: 'Brand up; people recover faster for 52 weeks', effects: { brand: 3, purpose: { craft: 8, people: 4 }, modifier: { key: 'meaningRecovery', value: 0.3, weeks: 52, label: 'The craft turn' } }, outcome: 'You rewrite the About page. It now has photos of actual people. Some of them are even smiling.' },
       { label: 'Automate to the floor', hint: 'Every automation dial +25%; meaning drains faster for 26 weeks', effects: { automationBump: 0.25, purpose: { craft: -8, people: -8, growth: 6 }, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'Automate to the floor' } }, outcome: 'Margins go up. The office gets quieter. Someone starts a support group in the kitchen.' },
-      { label: 'Become the trusted one', hint: '-$20k; customers churn less for 52 weeks', effects: { cash: -20000, purpose: { trust: 10, craft: 2 }, modifier: { key: 'churn', value: -0.15, weeks: 52, label: 'Trust program' } }, outcome: 'You publish your incident history, your model choices, and a phone number that a human answers.' },
+      { label: 'Become the trusted one', hint: '-$20k; fewer customers leave for 52 weeks', effects: { cash: -20000, purpose: { trust: 10, craft: 2 }, modifier: { key: 'churn', value: -0.15, weeks: 52, label: 'Trust program' } }, outcome: 'You publish your incident history, your model choices, and a phone number that a human answers.' },
     ],
   },
   // The first product's user test (raised halfway through the first build)
@@ -795,7 +795,7 @@ const list = [
     when: () => true,
     stage: { prop: 'visitor_chair', anchor: 'subjectDesk' },
     title: 'The first user test',
-    text: 'A real person, found through a friend of a friend, is about to try {company}\'s first product. The founders are hiding behind a door.',
+    text: 'A real person, found through a friend of a friend, is trying {company}\'s first product right now. They are already stuck. The founders are hiding out of sight.',
     // Under B.pacing.firstTest it waits for an answer and changes the product (src/sim/first-test.js).
     get noExpire() { return B.pacing.firstTest; },
     get choices() { return B.pacing.firstTest ? FIRST_TEST_CHOICES : QUIET_TEST_CHOICES; },
@@ -1047,7 +1047,7 @@ const list = [
     title: 'The committee report',
     text: 'The committee has published its report. Page 212 mentions {company}. Nobody has read pages 1 to 211.',
     choices: [
-      { label: 'Comply early', hint: '-$40k; customers churn less for 52 weeks, and Purpose up if you promised trust', effects: { cash: -40000, purpose: { trust: 6, people: 3 }, modifier: { key: 'churn', value: -0.1, weeks: 52, label: 'Early compliance' } }, outcome: 'You are the first company to comply. There is a small ceremony. Nobody attends.' },
+      { label: 'Comply early', hint: '-$40k; fewer customers leave for 52 weeks, and Purpose up if you promised trust', effects: { cash: -40000, purpose: { trust: 6, people: 3 }, modifier: { key: 'churn', value: -0.1, weeks: 52, label: 'Early compliance' } }, outcome: 'You are the first company to comply. There is a small ceremony. Nobody attends.' },
       { label: 'Wait for the final rules', hint: 'Nothing now; signups slow a little for 26 weeks while customers wait to see', effects: { modifier: { key: 'acquisition', value: -0.08, weeks: 26, label: 'Regulatory fog' } }, outcome: 'You wait. Everyone waits. The rules are still being written. By an agent, allegedly.' },
     ],
   },
@@ -1223,23 +1223,23 @@ const list = [
     ],
   },
   {
-    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true,
+    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true, size: 'company',
     quietLine: { channel: 'general', important: true, text: 'Project {moonshot} had its check-in and carries on, at {moonshotWeekly} a week. The curtain is now load-tested.' },
     when: () => true,
     title: 'Project {moonshot}: the check-in',
     text: 'The moonshot team presents. There is a demo. The demo works, mostly. They need more time and, it turns out, more money.',
     choices: [
       { label: 'Keep going', hint: '-{moonshotWeekly} a week for another 26 weeks', effects: { moonshot: 'continue' }, outcome: 'The curtain stays up. Someone adds a second curtain.' },
-      { label: 'Pull the plug', hint: 'The spending stops; a little fame for trying', effects: { moonshot: 'stop' }, outcome: 'The team takes it well. The logo is framed in the kitchen.' },
+      { label: 'Pull the plug', hint: 'The spending stops; a little fame for trying', agree: true, effects: { moonshot: 'stop' }, outcome: 'The team takes it well. The logo is framed in the kitchen.' },
     ],
   },
   {
-    id: 'moonshot_result', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
+    id: 'moonshot_result', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true, size: 'company',
     when: () => true,
     title: 'Project {moonshot}: the unveiling',
     text: 'Two years, one curtain, and a lot of pizza later, the moonshot team is ready to show everyone. Nobody knows what is behind the curtain. Including, possibly, them.',
     choices: [
-      { label: 'Pull back the curtain', hint: 'A gamble: a new product and a lot of fame, or a glorious failure', effects: { moonshot: 'resolve' }, outcome: 'The curtain comes down. The room goes quiet.' },
+      { label: 'Pull back the curtain', hint: 'A gamble: a new product and a lot of fame, or a glorious failure', agree: true, effects: { moonshot: 'resolve' }, outcome: 'The curtain comes down. The room goes quiet.' },
       { label: 'Give them six more months', hint: '-{moonshotWeekly} a week for another 26 weeks, then the unveiling', effects: { moonshot: 'continue' }, outcome: '"Six months," they promise. Someone orders more curtain.' },
     ],
   },

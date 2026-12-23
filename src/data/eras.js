@@ -14,7 +14,7 @@ export const ERAS = [
   {
     id: 'agents', name: 'Agents', week: 325,
     blurb: 'The software now does the job instead of helping with it. Someone has to watch it do the job.',
-    changes: ['Agent, Workflow, and AI-native angles', 'Full automation dials for engineering, QA, and ops', 'Rogue agents and oversight', 'AI research tools'],
+    changes: ['Agent, Workflow, and AI-native angles', 'Full automation dials for engineering, QA, and ops', 'Rogue agents, and people to check them', 'AI research tools'],
   },
   {
     id: 'consolidation', name: 'Consolidation', week: 526,

@@ -14,7 +14,7 @@ export const newInventory = () => ({
   returnUnits: 0, salesHistory: [], grossSales: 0, retailerFees: 0, refunds: 0, manufacturingCost: 0,
   patchCost: 0, patches: 0, patchedVersion: 1, weeklyNet: 0, salesWeek: null,
   delivered: 0, buybackCost: 0, withdrawn: 0, buybackWeek: null, returnsSettled: false, master: null,
-  upgradeCarry: 0, unmet: false, soldOutWeek: null,
+  upgradeCarry: 0, unmet: 0, soldOutWeek: null,
 });
 
 // A boxed product waiting on its first order: nothing in stock, nothing delivered, nothing on the way.
@@ -72,10 +72,13 @@ export function boxedStep(ctx) {
 // The upgrade cycle: each week one installed copy in B.preinternet.upgradeWeeks ages out, and its owner is
 // back in the market for the new version (retail demand is the market's target less the installed base).
 // Fractions carry over, so the count stays whole and a small base still turns over.
+function aging(inv, installed) {
+  const carry = (inv.upgradeCarry ?? 0) + installed / B.preinternet.upgradeWeeks;
+  return { carry, aged: Math.min(installed, Math.floor(carry)) };
+}
 export function ageInstalls(p) {
   const inv = p.boxed;
-  const carry = (inv.upgradeCarry ?? 0) + inv.installed / B.preinternet.upgradeWeeks;
-  const aged = Math.min(inv.installed, Math.floor(carry));
+  const { carry, aged } = aging(inv, inv.installed);
   inv.installed -= aged;
   inv.upgradeCarry = carry - aged;
   return aged;
@@ -140,25 +143,40 @@ registerAction('mailPatch', (ctx, { productId }) => {
   return { ok: true };
 });
 
+const lands = (state, d) => d.dueWeek <= state.week + 1;
+
+// What a week's demand does with this many copies on the shelf: copies sold, copies that come back, and the
+// eligible units left over. Whole units avoid rounding drift when retailers sell only a few copies at a time.
+function shelfWeek(p, stock, demand) {
+  const { returnEvery, returnScore } = B.preinternet;
+  const sold = Math.min(stock, Math.max(0, Math.floor(demand)));
+  const due = (p.boxed.returnUnits ?? Math.round((p.boxed.returnRemainder ?? 0) * returnEvery)) + (p.score < returnScore ? sold : 0);
+  const returned = Math.min(sold, Math.floor(due / returnEvery));
+  return { sold, returned, returnUnits: due - returned * returnEvery };
+}
+
+// How the copies in use change in a week with this demand: new ones that stay, and old ones that age out.
+export function boxedWeek(state, p, demand) {
+  const stock = p.boxed.deliveries.reduce((n, d) => n + (lands(state, d) ? d.units : 0), p.boxed.stock);
+  const { sold, returned } = shelfWeek(p, stock, demand);
+  return { joins: sold - returned, leaves: aging(p.boxed, p.boxed.installed + sold - returned).aged };
+}
+
 // Demand comes from the ordinary product appeal, market share and acquisition calculation.
 export function sellBoxes(ctx, p, demand) {
   const { state } = ctx, inv = p.boxed;
   const deliveryWeek = state.week + 1;
-  const due = inv.deliveries.filter((d) => d.dueWeek <= deliveryWeek);
+  const due = inv.deliveries.filter((d) => lands(state, d));
   for (const batch of due) { inv.stock += batch.units; inv.stockCost += batch.cost; inv.delivered += batch.units; inv.soldOutWeek = null; }
-  inv.deliveries = inv.deliveries.filter((d) => d.dueWeek > deliveryWeek);
+  inv.deliveries = inv.deliveries.filter((d) => !lands(state, d));
   if (due.length && inv.buybackWeek === null) {
     inv.buybackWeek = deliveryWeek + B.preinternet.buybackDelayWeeks;
   }
-  const sold = Math.min(inv.stock, Math.max(0, Math.floor(demand)));
+  const { sold, returned, returnUnits } = shelfWeek(p, inv.stock, demand);
   inv.stockCost *= inv.stock > 0 ? (inv.stock - sold) / inv.stock : 0;
   inv.stock -= sold; inv.unitsSold += sold;
-  // Whole eligible units avoid rounding drift when retailers sell only a few copies at a time.
-  inv.returnUnits ??= Math.round((inv.returnRemainder ?? 0) * B.preinternet.returnEvery);
+  inv.returnUnits = returnUnits;
   delete inv.returnRemainder;
-  const returnDue = inv.returnUnits + (p.score < B.preinternet.returnScore ? sold : 0);
-  const returned = Math.min(sold, Math.floor(returnDue / B.preinternet.returnEvery));
-  inv.returnUnits = returnDue - returned * B.preinternet.returnEvery;
   inv.returns += returned; inv.installed += sold - returned;
   const gross = sold * B.preinternet.price, fees = gross * B.preinternet.retailerShare;
   const refund = returned * B.preinternet.price * (1 - B.preinternet.retailerShare);
@@ -171,8 +189,8 @@ export function sellBoxes(ctx, p, demand) {
   else inv.salesHistory.push({ week: state.week, net: inv.weeklyNet });
   p.customers = 0; p.mrr = 0;
   if (inv.buybackWeek !== null && deliveryWeek >= inv.buybackWeek) clearShelf(ctx, p);
-  // Buyers this week that the shelf could not serve; soldOutWeek marks when the product first entered outOfStock.
-  inv.unmet = Math.floor(demand) > sold;
+  // How many buyers this week the shelf could not serve; soldOutWeek marks when the product first entered outOfStock.
+  inv.unmet = Math.max(0, Math.floor(demand) - sold);
   inv.soldOutWeek = isOutOfStock(p) ? inv.soldOutWeek ?? state.week : null;
 }
 

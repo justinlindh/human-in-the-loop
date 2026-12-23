@@ -55,7 +55,7 @@ function observe(state) {
 
   const debtTier = A.debt.filter((d) => state.comprehensionDebt >= d).length;
   if (debtTier) add('debt', 'tech', Math.min(2, debtTier), debtTier, ADVICE_LINES.debt[debtTier], {},
-    `Tech debt: ${Math.round(state.comprehensionDebt)}`, { panel: 'ops' });
+    `Messy code: ${Math.round(state.comprehensionDebt)}`, { panel: 'ops' });
 
   const holders = state.staff.filter((p) => holdsKnowledge(p) && p.mood !== 'away' && p.knowledge > 0);
   if (holders.length >= A.busFactorMinHolders) {
@@ -239,9 +239,10 @@ function optionsFor(state, a) {
         if (isUnlocked(state, 'models')) opt('Choose what your next product runs on', 'models');
         if (isUnlocked(state, 'automation')) opt('See which routine work a model could take on', 'automation');
       } else if (eraAtLeast(state, 'agents')) {
-        putOn('oversight of the agents', 'oversight', 'Hire someone to watch the agents');
+        putOn('checking the agents', 'oversight', 'Hire someone to check the agents');
         if (isUnlocked(state, 'automation')) opt('Hand some routine work to agents', 'automation');
-      } else {
+      } else if (isUnlocked(state, 'company')) {
+        // A new company's first weeks are not the time to be sent to a menu it doesn't have yet.
         opt(id === 'web2' ? 'Plan for old-browser testing before you ship' : 'Check the cash you can keep through the bust', 'reports');
       }
       opt('Start something built for the new era', 'build');
