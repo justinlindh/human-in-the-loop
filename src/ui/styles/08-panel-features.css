@@ -157,7 +157,10 @@
 .hitl .stockline.soldout { color: var(--warn); }
 .hitl .pbars { display: flex; flex-direction: column; gap: 0.2em; }
 .hitl .pbars .pstat { grid-template-columns: 4.5em 1fr 2.4em; font-weight: 600; }
-.hitl .pacts .gpick { max-width: 11em; font-size: 0.85em; }
+.hitl .pacts .gpick { max-width: 11em; min-width: 6em; font-size: 0.85em; }
+/* A narrow card puts the buttons on more lines rather than cutting their words off. */
+.hitl .pacts { flex-wrap: wrap; row-gap: 0.4em; justify-content: flex-end; }
+.hitl .pacts > button { flex: none; white-space: nowrap; }
 
 /* toast strip docked at the bottom of an open panel */
 .hitl .panel-dock { flex: none; min-height: 2.3em; display: flex; align-items: center; padding: 0.25em 0.7em; border-top: var(--bw) solid var(--ink); background: var(--cream-2); }

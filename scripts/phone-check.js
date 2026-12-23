@@ -115,7 +115,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'compare', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'compare', 'costing', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -1251,6 +1251,38 @@ const CHECKS = {
     return { fails };
   },
 
+  // A product's card in the new screen's reports keeps every button's words whole, down to 320 wide.
+  async costing({ page, tap, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    url.searchParams.set('mock', 'floor');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const H = window.__HITL;
+      H.state.pendingDecision = null;
+      H.state.asks = [];
+    });
+    await wait(page, 500);
+    await page.keyboard.press('r');
+    await wait(page, 700);
+    try { await tap(page.locator('.panel button:visible', { hasText: /Products \(/ }).first()); } catch { return { fails: ['the Products tab cannot be pressed'] }; }
+    for (const size of [null, { width: 320, height: 568 }]) {
+      if (size) await page.setViewportSize(size);
+      await wait(page, 700);
+      const cut = await page.evaluate(() => {
+        const all = [...document.querySelectorAll('.pacts > button')].filter((b) => b.offsetWidth);
+        return all.length ? all.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent.trim()) : ['no product buttons'];
+      });
+      if (cut.length) fails.push(`${size ? '320x568' : 'the device size'}: cut off: ${[...new Set(cut)].join(', ')}`);
+      await shot(`costing${size ? '-320' : ''}`);
+    }
+    return { fails };
+  },
+
   // The new screen's menu on a desktop: no button lies under anything, with a panel open or not.
   async nextmenu({ page, touchy, shot }) {
     const fails = [];
@@ -1504,7 +1536,7 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-for (const c of ['fit', 'nextskip', 'compare', 'nextmenu', 'stillcards']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
+for (const c of ['fit', 'nextskip', 'compare', 'costing', 'nextmenu', 'stillcards']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);
