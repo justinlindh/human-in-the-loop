@@ -67,7 +67,7 @@ def panel():
 
 
 def side(sx):
-    x = sx * (W / 2 + 0.005)
+    x = sx * (W / 2 + 0.0025)     # no wider than the lid: people walk close by
     p = [box(f'cheek{sx}', (0.03, D - 0.04, H - 0.055), (x, 0, 0.2025), CREAM, bevel=0.012, segments=2)]
     p.append(plain(f'lining{sx}', (0.008, D - 0.1, H - 0.1), (x - sx * 0.0185, 0, 0.2025), INSIDE))
     for i in range(3):
@@ -100,16 +100,16 @@ def board():
 
 
 def tray():
-    p = [slab('ledge', 0.44, 0.16, 0.026, 0.02, (0, -0.33, 0.175), 'metal_soft', bevel=0, n=2)]
+    p = [slab('ledge', 0.44, 0.16, 0.026, 0.02, (0, -0.317, 0.175), 'metal_soft', bevel=0, n=2)]
     for sx in (-1, 1):
-        p.append(plain(f'lip{sx}', (0.02, 0.14, 0.03), (sx * 0.2, -0.33, 0.199), 'metal_soft'))
+        p.append(plain(f'lip{sx}', (0.02, 0.14, 0.03), (sx * 0.2, -0.317, 0.199), 'metal_soft'))
     return p
 
 
 def paper():
     p = []
     for i, turn in enumerate((0.0, 0.09)):
-        p.append(plain(f'stack{i}', (0.3, 0.13, 0.022), (0.0, -0.335, 0.2 + i * 0.0225), 'paper' if i else 'paper_loose', rot=(0, 0, turn)))
+        p.append(plain(f'stack{i}', (0.3, 0.13, 0.022), (0.0, -0.319, 0.2 + i * 0.0225), 'paper' if i else 'paper_loose', rot=(0, 0, turn)))
     return p
 
 

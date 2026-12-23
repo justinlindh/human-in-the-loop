@@ -105,6 +105,7 @@ function screenOn(screen, place = null) {
 export function printerWhole({ screen, jammed = false }) {
   const g = new THREE.Group();
   g.add(drawn(shared(jammed ? 'jammed' : 'whole', partNames(jammed))), screenOn(screen));
+  g.userData.exactBox = true;      // one mesh: turned, its box's empty corners would count as printer (props.js)
   return g;
 }
 

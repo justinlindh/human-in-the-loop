@@ -603,7 +603,7 @@ function clearSpot(L, office, g, c, { gather = false } = {}) {
   if (!nav) return c;
   g.position.set(0, 0, 0);
   g.updateMatrixWorld(true);
-  const b = new THREE.Box3().setFromObject(g);
+  const b = new THREE.Box3().setFromObject(g, g.children.some((o) => o.userData.exactBox));
   const door = L.doorWorld;
   // Furniture reaches past its blocked tiles (a chair mat, a desk's overhang), so the nav grid alone
   // can put a floor prop against it.
