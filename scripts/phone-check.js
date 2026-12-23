@@ -1035,11 +1035,15 @@ const CHECKS = {
       H.state.pendingDecision = null;
       H.state.asks = [];
     });
-    for (const open of [false, true]) {
-      if (open) await page.evaluate(() => [...document.querySelectorAll('.nx-item')].find((b) => b.textContent.includes('People')).click());
+    // The folded chat's tab is wider under a longer app name, so the early eras' apps are tried too.
+    const eras = [null, 'preinternet', 'web2'];
+    for (const [open, era] of [false, true].flatMap((o) => eras.map((e) => [o, e]))) {
+      if (open && !(await page.locator('.hitl > .panel-wrap > .panel').count())) await page.evaluate(() => [...document.querySelectorAll('.nx-item')].find((b) => b.textContent.includes('People')).click());
+      if (era) await page.evaluate((id) => { const s = window.__HITL.state; s.era = { ...s.era, id }; }, era);
+      else await page.evaluate(() => { const s = window.__HITL.state; window.__era ??= s.era; s.era = window.__era; });
       for (const width of [1100, 1200, 1300, 1399, 1400, 1500, 1600]) {
         await page.setViewportSize({ width, height: 800 });
-        await wait(page, 500);
+        await wait(page, 300);
         const bad = await page.evaluate(() => {
           const items = [...document.querySelectorAll('.nx-menu .nx-item')].filter((b) => b.getBoundingClientRect().width);
           if (items.length !== 5) return `${items.length} menu buttons, expected 5`;
@@ -1049,7 +1053,7 @@ const CHECKS = {
               .some(([x, y]) => !b.contains(document.elementFromPoint(r.left + x, r.top + y)));
           }).map((b) => `"${b.textContent.replace(/\d+$/, '')}" is covered`).join(', ');
         });
-        if (bad) { fails.push(`${width}px${open ? ' with a panel' : ''}: ${bad}`); await shot(`nextmenu-${width}-${open ? 'open' : 'bare'}`); }
+        if (bad) { fails.push(`${width}px${open ? ' with a panel' : ''}${era ? ` in ${era}` : ''}: ${bad}`); await shot(`nextmenu-${width}-${open ? 'open' : 'bare'}-${era ?? 'now'}`); }
       }
     }
     return { fails };

@@ -206,7 +206,7 @@
   .hitl .nx .nx-small .nx-reply { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); align-items: center; text-align: left; column-gap: var(--space-2); }
   .hitl .nx .nx-small .nx-reply .nx-btn { grid-row: span 2; }
   /* Beside its button, what a reply does is set tight, so three of them leave the question its lines. */
-  .hitl .nx .nx-small .nx-reply :is(.nx-sub, .nx-fig), .hitl .nx .nx-small .nx-if { font-size: 0.86em; line-height: 1.15; }
+  .hitl .nx .nx-small .nx-reply :is(.nx-sub, .nx-fig), .hitl .nx .nx-small .nx-if { font-size: 12px; line-height: 1.15; }
 }
 /* On a phone only the question's words give way when there is no room: they scroll, so the replies and what
    happens unanswered stay in sight. */

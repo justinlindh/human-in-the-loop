@@ -80,7 +80,7 @@ export function createQuestion({ root, choose, onPreview }) {
     // A column only for a figure some choice moves; with none, no table.
     const moving = HEADS.filter(([key]) => views.some((v) => v.cells[key]));
     heads = big ? [] : moving;
-    const later = views.some((v) => v.notes.length || v.vague);
+    const later = views.some((v) => v.notes.length || v.vague || v.unsaid);
     const figure = (v, key) => {
       const cell = v.cells[key];
       if (!cell) return null;
@@ -118,7 +118,7 @@ export function createQuestion({ root, choose, onPreview }) {
             f ? h(`span.nx-fig${f.bad ? '.nx-bad' : ''}`, { text: f.text }) : h('span.nx-none', { text: 'no change' }));
         }),
         later ? h('span.nx-line2', null, h('span', { text: 'Also' }),
-          h('span.nx-also', { text: [...v.notes, v.vague ? 'hard to say' : null].filter(Boolean).join(' · ') || 'nothing else' })) : null);
+          h('span.nx-also', { text: [...v.notes, v.unsaid, v.vague ? 'hard to say' : null].filter(Boolean).join(' · ') || 'nothing else' })) : null);
       const b = h(`button.nx-choice${off ? '.nx-off' : ''}`, { type: 'button' },
         h('span.nx-key', { text: String(i + 1) }), words,
         big ? rows : h('span.nx-costs', null,

@@ -162,7 +162,14 @@ function together(parts, team) {
 
 // `named`: whether Meaning has been revealed; until then nothing a choice does is listed under its name.
 export function choiceView(parts = [], here = null, named = true) {
-  if (!named) parts = parts.filter((p) => !/meaning/i.test(`${p.key} ${p.label ?? ''}`));
+  // What is left out for having no name yet is still owned up to, so a card never says a choice does nothing.
+  let unsaid = '';
+  if (!named) {
+    const about = (p) => /meaning/i.test(`${p.key} ${p.label ?? ''}`);
+    const left = parts.filter(about);
+    if (left.length) unsaid = left.some((p) => p.good === false || p.direction === 'down' || p.amount < 0) ? 'people are unhappier' : 'people are happier';
+    parts = parts.filter((p) => !about(p));
+  }
   const cells = {};
   const moved = {};
   const notes = [];
@@ -196,7 +203,7 @@ export function choiceView(parts = [], here = null, named = true) {
     // Everyone's Meaning reads apart from one person's.
     notes.push([p.key === 'teamMeaning' ? 'Team Meaning' : p.label, size, when].filter(Boolean).join(' '));
   }
-  return { cells, moved, notes, vague, who: [...who], each, pooled };
+  return { cells, moved, notes, unsaid, vague, who: [...who], each, pooled };
 }
 
 // "You have now" and, with a choice previewed, what it would leave. A figure the choice does not move stays.
