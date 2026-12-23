@@ -1,8 +1,9 @@
 // How long an incident plays and what comes after what, in real seconds at every speed. Who does what,
 // and where, is sync.js's part (updateResponders).
 //
-// createIncidentScene({ free, hold, release, on }) -> { land, resume, tick, cut, reset, active, kind, phase, t, outage, lights, watch, skipped }
+// createIncidentScene({ free, manned, hold, release, on }) -> { land, resume, tick, cut, reset, active, kind, phase, t, outage, lights, watch, skipped }
 //   free()        nothing else is being filmed.
+//   manned()      somebody is in the office to film. With everyone at home an outage is a 'short' one.
 //   hold(run)     the game clock stops for the scene: returns a key that release(key) takes.
 //   on(beat, run) 'alarm' as it starts, 'groan' when the first fix fails, 'stuck' when nobody can fix it,
 //                 'clear' at the all-clear, 'done' once it is over.
@@ -31,13 +32,13 @@ export const SCENE = {
   hope: 0.45, dark: 0.7, flicker: 0.8, groan: 1.8,
 };
 
-export function createIncidentScene({ free = () => true, hold = () => null, release = () => {}, on = () => {} } = {}) {
+export function createIncidentScene({ free = () => true, manned = () => true, hold = () => null, release = () => {}, on = () => {} } = {}) {
   let run = null, played = 0, lastFull = -Infinity, key = null, held = 0, now = null;
 
   const workS = () => (run.kind === 'full' && run.severity >= SCENE.worstSeverity ? SCENE.worst : SCENE.work[run.kind]);
   function letGo() { if (key != null) { const k = key; key = null; release(k); } }
   function enter(phase) { run.phase = phase; run.t = 0; }
-  const outageKind = () => (played - lastFull >= SCENE.again && (run?.waited ?? 0) < SCENE.queue ? 'full' : 'short');
+  const outageKind = () => (played - lastFull >= SCENE.again && (run?.waited ?? 0) < SCENE.queue && manned() ? 'full' : 'short');
   const kindOf = ({ outage, caught }) => (outage ? outageKind() : caught ? 'caught' : 'through');
   function film() { lastFull = played; held = 0; run.cut = false; key = hold(run); }
   function start() {
