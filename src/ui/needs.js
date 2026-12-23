@@ -232,7 +232,7 @@ function peopleRows(s, left) {
     };
     if (kind === 'deskless') return [{ ...row, verb: 'Get a desk', go: ['office', { focus: 'desk' }] }];
     const rest = kind === 'burnout' && single && !s.flags?.leaveBooked?.[p.id]
-      ? { label: `Give ${weeks(B.timeOffWeeks)} off`, action: { type: 'timeOff', staffId: p.id } } : undefined;
+      ? { label: `Give ${weeks(B.timeOffWeeks)} off`, action: { type: 'timeOff', staffId: p.id }, lead: true } : undefined;
     return [{ ...row, verb: single ? `See ${first(p)}` : 'See who', go: single ? ['staff', { staffId: p.id }] : ['staff'], quick: rest }];
   });
 }
