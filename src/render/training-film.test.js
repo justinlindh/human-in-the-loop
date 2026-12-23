@@ -25,7 +25,7 @@ function play() {
     return { type: 'launch', productId: id };
   };
   const land = (events) => { S.week++; R.handleEvents(events, S); };
-  const take = () => { const was = heard; heard = []; t = 0; later(300); return was; };
+  const take = () => { const was = heard; heard = []; run(31); t = 0; later(300); return was; };   // long enough for the next card
   const who = S.staff.at(-1).id, out = {};
   run(4);
   land([launch()]);   // the company's first launch; everything after it is a later one

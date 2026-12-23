@@ -339,6 +339,7 @@ export const ATTENTION_DEFAULTS = {
   panelBreathEmergency: 3, // ... or an emergency
   followUpGap: 5,       // play seconds after the last card closes before a follow-up opens
   bigWaitCap: 150,      // most extra play seconds the next everyday ask waits for big ones that came early
+  sceneWait: 25,        // most play seconds questions wait for an incident scene that does not stop the clock
 };
 const RANK = { emergency: 0, normal: 1, low: 2 };
 
@@ -357,10 +358,14 @@ export function createAttention(cfg = {}) {
   let sinceCard, lastAttack;
   // Extra play seconds the next everyday ask waits, for big ones that opened inside the fast gap.
   let owed;
+  // The attack asks that arrived while an incident scene was on, and how long questions have waited for
+  // a scene that does not stop the clock.
+  let sceneCards, sceneWaited;
   // Whether what is on screen was running out at the last tick.
   let expiring;
   function reset() {
     shownFor = new Map();
+    sceneCards = new Set(); sceneWaited = 0;
     expiring = false;
     t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; nextMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
@@ -406,7 +411,10 @@ export function createAttention(cfg = {}) {
     // (`panelBreathEmergency` for an emergency), and the wait still does not count.
     // A follow-up (an ask from the same attack as the last one presented, or a `rush` ask) opens
     // `followUpGap` after the last card closes, ahead of every other ask and past the gap and the quiet.
-    tick(dt, { running = true, held = false, speed = 1, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null, aside = false } = {}) {
+    // `scene` is { on, filming } while an incident is being shown: no ask opens and none's wait counts.
+    // When it ends, the attack's ask that arrived during it opens at once, ahead of a rush one. A scene
+    // that is not `filming` (the clock runs) holds them for `sceneWait` play seconds at most.
+    tick(dt, { running = true, held = false, speed = 1, modal = false, panel = false, askOpen = false, decisionOpen = false, asks = [], expiry = true, shown = [], openExpiry = false, drought = null, savedAttack = null, aside = false, scene = null } = {}) {
       // `aside`: only a card outside the clock is up, so this frame never happened. A beat over it still counts.
       if (aside && !modal) return { present: null, expire: [], expireOpen: [], drought: false };
       // Speed 0 is the player's pause: no ask opens by itself and no wait runs.
@@ -448,13 +456,22 @@ export function createAttention(cfg = {}) {
       if (panel) sincePanel = 0;
       else if (running) sincePanel += dt;
       const settling = panel || sincePanel < c.panelBreath;
+      if (!scene?.on) sceneWaited = 0;
+      else if (running && !scene.filming) sceneWaited += dt;
+      const gaveUp = sceneWaited >= c.sceneWait;
+      const sceneHolds = !!scene?.on && !gaveUp;
+      if (gaveUp) sceneCards.clear();
+      for (const id of [...sceneCards]) if (!ids.has(id)) sceneCards.delete(id);
       for (const a of asks) {
-        if (!waited.has(a.id)) waited.set(a.id, 0);
+        if (!waited.has(a.id)) {
+          waited.set(a.id, 0);
+          if (sceneHolds && a.attackId) sceneCards.add(a.id);
+        }
         if (a.priority === 'emergency') continue;
-        if (running && !settling) waited.set(a.id, waited.get(a.id) + dt);
+        if (running && !settling && !sceneHolds) waited.set(a.id, waited.get(a.id) + dt);
         if (expiry && waited.get(a.id) >= c.expiry && !c.needsAnswer?.(a)) out.expire.push(a.id);
       }
-      if (!running || modal || decisionOpen || panel || !asks.length) return out;
+      if (!running || modal || decisionOpen || panel || sceneHolds || !asks.length) return out;
       const live = asks.filter((a) => !out.expire.includes(a.id));
       const settled = (a) => sincePanel >= (a.priority === 'emergency' ? c.panelBreathEmergency : c.panelBreath);
       const present = (a) => {
@@ -463,6 +480,13 @@ export function createAttention(cfg = {}) {
         if (a.priority === 'emergency') lastEmergency = t;
         return out;
       };
+      // What the scene was showing comes straight after it: the attack's own ask, else the rush one.
+      const shownByScene = live.filter((a) => sceneCards.has(a.id)).sort((a, b) => !!a.rush - !!b.rush)[0];
+      if (shownByScene) {
+        if (!settled(shownByScene)) return out;
+        sceneCards.clear();
+        return present(shownByScene);
+      }
       // The same attack's ask first, then one that cannot wait. While it waits, nothing else goes ahead.
       const followUp = live.find((a) => a.attackId && a.attackId === lastAttack) ?? live.find((a) => a.rush);
       if (followUp) return sinceCard >= c.followUpGap && settled(followUp) ? present(followUp) : out;

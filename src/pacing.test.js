@@ -1174,3 +1174,72 @@ describe('a company whose time has not started', () => {
     expect(clockHeld(createGame({ seed: 5 }))).toBe(false);
   });
 });
+
+describe('questions and an incident scene', () => {
+  const attack = { id: 'attack', priority: 'emergency', attackId: 7, rush: false };
+  const unfixable = { id: 'unfixable', priority: 'emergency', attackId: 7, rush: true };
+  const through = { on: true, filming: false };
+  const full = { on: true, filming: true };
+  const cardsOf = () => [{ ...unfixable }, { ...attack }];
+  const off = { on: false, filming: false };
+
+  it('opens nothing while the scene is on, and the wait is not counted', () => {
+    const att = createAttention();
+    const asks = [{ ...attack }, ask('n')];
+    expect(drive(att, 20, asks, { scene: through }).opened).toEqual([]);
+    expect(drive(createAttention({ sceneWait: 1000 }), 400, [ask('n')], { scene: through }).expired).toEqual([]);
+  });
+
+  it('opens the attack card as the scene ends, past the quiet, then the rush one 5 s after it closes', () => {
+    const att = createAttention();
+    att.tick(1, { modal: true });
+    att.tick(1, { modal: false });
+    const asks = cardsOf();
+    drive(att, 10, asks, { scene: through });
+    const before = att.playSeconds;
+    expect(att.tick(1, { asks, scene: off }).present).toBe('attack');
+    expect(att.playSeconds).toBe(before + 1);
+    att.tick(1, { modal: true });
+    att.tick(1, { modal: false });
+    const { opened } = drive(att, 20, [{ ...unfixable }, ask('n')], { scene: off });
+    expect(opened[0][1]).toBe('unfixable');
+    expect(opened.length).toBe(1);
+  });
+
+  it('opens them after a full scene that held the clock', () => {
+    const att = createAttention();
+    const asks = cardsOf();
+    drive(att, 20, asks, { scene: full, running: false, held: true });
+    expect(att.tick(1, { asks, scene: off }).present).toBe('attack');
+  });
+
+  it('opens a lone rush card as the scene ends', () => {
+    const att = createAttention();
+    const asks = [{ ...unfixable }];
+    drive(att, 10, asks, { scene: through });
+    expect(att.tick(1, { asks, scene: off }).present).toBe('unfixable');
+  });
+
+  it('keeps the rush card first where there was no scene', () => {
+    expect(createAttention().tick(10, { asks: cardsOf(), scene: off }).present).toBe('unfixable');
+  });
+
+  it('lets an earlier question go on waiting its turn behind the cards of the scene', () => {
+    const att = createAttention();
+    const asks = [ask('n')];
+    att.tick(1, { asks, modal: true });
+    asks.push(...cardsOf());
+    drive(att, 5, asks, { scene: through });
+    expect(att.tick(1, { asks, scene: off }).present).toBe('attack');
+  });
+
+  it('stops waiting for a scene that never ends and does not stop the clock', () => {
+    const att = createAttention();
+    const { opened } = drive(att, 60, cardsOf(), { scene: through });
+    expect(opened[0]).toEqual([25, 'unfixable']);
+  });
+
+  it('waits as long as a scene that holds the clock runs', () => {
+    expect(drive(createAttention(), 60, cardsOf(), { scene: full, running: false, held: true }).opened).toEqual([]);
+  });
+});
