@@ -17,6 +17,7 @@ import { resumeFirstTest } from '../sim/first-test.js';
 import { B } from '../sim/balance.js';
 import { tick } from '../sim/tick.js';
 import { MENUS } from '../sim/menus.js';
+import { addMillionGoal } from '../sim/goals.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -27,7 +28,7 @@ const REQUIRED_KEYS = [
   'flags', 'stats', 'history', 'gameOver', 'era', 'eraSchedule', 'unlocks', 'goals', 'office', 'founding',
 ];
 
-const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], firstAsksSeen: [], needsLeft: {}, radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
+const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], firstAsksSeen: [], officeLog: [], needsLeft: {}, radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
   debtFlow: { work: 0, automation: 0, products: 0, lowKnowledge: 0, seniors: 0, maintenance: 0, reviews: 0, oneOff: 0, net: 0 } });
 const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null, training: null });
 
@@ -125,7 +126,7 @@ function wellFormed(state) {
   const lists = ['staff', 'candidates', 'projects', 'products', 'campaigns', 'incidentLog', 'history'];
   if (!lists.every((k) => arrayOfObjects(state[k]))) return false;
   if (!isObj(state.office) || !arrayOfObjects(state.office.placed)) return false;
-  if (['modifiers', 'scheduled', 'chatLog', 'chatPrompts', 'mail'].some((k) => k in state && !arrayOfObjects(state[k]))) return false;
+  if (['modifiers', 'scheduled', 'chatLog', 'chatPrompts', 'mail', 'officeLog'].some((k) => k in state && !arrayOfObjects(state[k]))) return false;
   if (![...state.staff, ...state.candidates].every((p) => isObj(p.assignment) && isObj(p.skills) && Array.isArray(p.traits))) return false;
   return ['rng', 'automation', 'market', 'models', 'stats', 'flags', 'ops', 'security', 'policies', 'era', 'eraSchedule', 'unlocks', 'goals'].every((k) => isObj(state[k]));
 }
@@ -171,6 +172,7 @@ function normalize(state) {
     state.models[m.id] ??= { version: 1, capability: m.capability, costMult: 1, available: false, deprecated: false };
   }
   for (const i of INCUMBENTS) state.market.categories[i.category] ??= { incumbentStrength: i.strength, clones: 0 };
+  addMillionGoal(state);
   for (const g of GOALS) if ((!g.startEras || g.startEras.includes(state.founding?.startEra)) && (!g.requiredChapter || state.founding?.earlyChapters?.some((c) => c.id === g.requiredChapter))) state.goals[g.id] ??= { done: false, week: null };
   state.market.forSale ??= [];
   for (const sq of state.squads) { sq.crewIds ??= []; sq.postedWeek ??= sq.formedWeek; }

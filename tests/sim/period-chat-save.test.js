@@ -24,6 +24,8 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
   // An old save doesn't know which questions its player has seen, so each marked one is asked once more.
   expect(s.firstAsksSeen).toEqual([]);
   original.firstAsksSeen ??= [];
+  expect(s.officeLog).toEqual([]);
+  original.officeLog ??= [];
   expect(s.needsLeft).toEqual({});
   original.needsLeft ??= {};
   // A save from before menus arrived one by one has them all, and shows no tips.

@@ -89,6 +89,23 @@ it('a presented prompt expands a collapsed Yak and selects its channel', () => {
   expect(root.querySelector('.yprompt[data-prompt="p1"]')).not.toBeNull();
 });
 
+it('gives the feed the height of an open small question, and takes it back once answered', () => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function () { return this.classList.contains('msg') ? 240 : 0; });
+  const s = game();
+  s.chatPrompts[0].size = 'small';
+  const root = document.createElement('div');
+  document.body.append(root);
+  const chat = createChat(root, { getState: () => s });
+  chat.reset(s);
+  [...root.querySelectorAll('.ctab')].find((t) => t.textContent.includes('random')).click();
+  chat.update(s);
+  expect(chat.el.classList.contains('yasking')).toBe(true);
+  expect(chat.el.style.getPropertyValue('--ask-h')).toBe('240px');
+  s.chatPrompts[0].resolved = { choice: 0, week: s.week };
+  chat.update(s);
+  expect(chat.el.classList.contains('yasking')).toBe(false);
+});
+
 it('does nothing until a prompt is open, and only once', () => {
   const s = game();
   const root = document.createElement('div');

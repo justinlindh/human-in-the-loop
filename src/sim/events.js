@@ -27,6 +27,7 @@ import { sensibleValue, founderCall, playedQuietly, takesOffJob, LEAST_BAD } fro
 import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
+import { noteDecision } from './office-log.js';
 import { firstTestStuck } from './first-test.js';
 import { periodAllows, periodText } from '../data/period-content.js';
 import { packAllows } from './packs.js';
@@ -511,7 +512,9 @@ function resolveQuietly(ctx, ev, subjectId, own = null) {
   const stage = ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null;
   const scheduled = state.scheduled.length;
   const before = costMark(state);
-  applyEffects(ctx, c.quietEffects ?? c.effects, subjectId, ev.id, vars);
+  const effects = c.quietEffects ?? c.effects;
+  const noted = noteDecision(state, { how: 'settled', eventId: ev.id, subjectId, title: fill(ev.title), choice: fill(c.label), on: [[effects, subjectId]], source: ev.id, vars, grants: c });
+  applyEffects(ctx, effects, subjectId, ev.id, vars);
   // A follow-up of an event nobody saw rolls the card share again when it comes due (processScheduled).
   for (const x of state.scheduled.slice(scheduled)) if (x.kind === 'event') x.payload.quiet = true;
   if (c.grant) {
@@ -519,13 +522,14 @@ function resolveQuietly(ctx, ev, subjectId, own = null) {
     if (c.effects?.cash < 0) state.cash += ITEMS[c.grant.item].costs[0];
   }
   if (c.leaves) leaveProp(state, c.leaves, stage, subjectId);
+  noted();
   ctx.emit({ type: 'quietEvent', eventId: ev.id, subjectId: subjectId ?? null, choice, stage: stage ? { staffId: null, ...stage } : null });
   const cost = costWords(state, before);
   if (cost && !notice) ctx.emit({ type: 'toast', text: `The office chose "${fill(c.label)}" for "${fill(ev.title)}": ${cost}.`, tone: 'warn' });
   const line = ev.quietLine
     ? { channel: ev.quietLine.channel, text: fill(ev.quietLine.text), ...(ev.quietLine.important ? { important: true } : {}) }
     : { channel: 'general', text: `${fill(ev.title)}: "${fill(c.label)}". ${c.outcome ? fill(c.outcome) : ''}`.trim() };
-  const raise = raiseLine(state, c.quietEffects ?? c.effects, subjectId);
+  const raise = raiseLine(state, effects, subjectId);
   emitChat(ctx, raise ? { channel: 'general', text: `${line.text} ${raise}`, important: true, from: '@officebot' } : { ...line, from: '@officebot' });
   return true;
 }
