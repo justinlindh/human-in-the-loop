@@ -10,9 +10,11 @@ import { Worker } from 'node:worker_threads';
 const SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
 const BOTS = ['balanced', 'sensible'];
 const STARTS = ['classic', 'preinternet', 'dotcom', 'web2', 'chatgbt', 'agents', 'consolidation', 'plateau'];
-const BAND = 0.15;
-const WIDER_BELOW = { 'agents:sensible': 0.2 };
-const rates = {};
+// The bands are in points and compared as whole games, so a gap of exactly the band passes.
+const BAND = 15;
+const WIDER_BELOW = { 'agents:sensible': 20 };
+const gamesIn = (points) => (points * SEEDS.length) / 100;
+const exits = {};
 
 // ERA_EXITS_SHARD=i/n (1 to n) plays Classic and that share of the other starts, so n machines can
 // share the work; unset plays them all.
@@ -28,17 +30,17 @@ const CHECKED = shardStarts(process.env.ERA_EXITS_SHARD);
 
 beforeAll(() => Promise.all(['classic', ...CHECKED].flatMap((startEra) => BOTS.map((name) => new Promise((resolve, reject) => {
   const w = new Worker(new URL('./balance-worker.js', import.meta.url), { workerData: { name, seeds: SEEDS, founding: { startEra }, summary: true } });
-  w.once('message', (runs) => { rates[`${startEra}:${name}`] = runs.filter((r) => r.exited).length / runs.length; resolve(); });
+  w.once('message', (runs) => { exits[`${startEra}:${name}`] = runs.filter((r) => r.exited).length; resolve(); });
   w.once('error', reject);
-  w.once('exit', (code) => { if (rates[`${startEra}:${name}`] === undefined) reject(new Error(`worker ${startEra}:${name} exited with ${code}`)); });
+  w.once('exit', (code) => { if (exits[`${startEra}:${name}`] === undefined) reject(new Error(`worker ${startEra}:${name} exited with ${code}`)); });
 })))), 6000000);
 
 describe('era start exit rates stay near Classic (400 seeds per bot)', () => {
   it.each(CHECKED.flatMap((s) => BOTS.map((b) => [s, b])))('%s %s', (startEra, name) => {
-    const classic = rates[`classic:${name}`];
-    const rate = rates[`${startEra}:${name}`];
-    const label = `${startEra} ${name}: ${Math.round(rate * 100)}% against Classic's ${Math.round(classic * 100)}%`;
-    expect(classic - rate, label).toBeLessThanOrEqual(WIDER_BELOW[`${startEra}:${name}`] ?? BAND);
-    expect(rate - classic, label).toBeLessThanOrEqual(BAND);
+    const classic = exits[`classic:${name}`];
+    const here = exits[`${startEra}:${name}`];
+    const label = `${startEra} ${name}: ${here} of ${SEEDS.length} games against Classic's ${classic}`;
+    expect(classic - here, label).toBeLessThanOrEqual(gamesIn(WIDER_BELOW[`${startEra}:${name}`] ?? BAND));
+    expect(here - classic, label).toBeLessThanOrEqual(gamesIn(BAND));
   });
 });
