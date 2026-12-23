@@ -143,7 +143,7 @@ describe('per-scene check records', () => {
 describe('per-item records for captured media', () => {
   const ITEM = { id: 'printer', query: 'mock=floor', setup: (S) => S.week };
   const TOOLS = ['scripts/feature-media/render.mjs'];
-  const LOADED = ['http://localhost:5173/src/render/checks.js', 'http://localhost:5173/models/chibi.glb', 'src/ui/simapi.js', 'https://fonts.example/f.woff2'];
+  const LOADED = ['http://localhost:5173/src/render/checks.js', 'http://localhost:5173/models/chibi.glb', 'src/ui/index.js', 'https://fonts.example/f.woff2'];
   const recFile = (id) => join(dir, 'media-items', `${id}.json`);
 
   it('an item is up to date after a record, and stale with no record, another spec or a changed tool', async () => {
@@ -164,12 +164,12 @@ describe('per-item records for captured media', () => {
     const base = c.itemBase('media', ITEM, TOOLS);
     c.recordItem('media', 'printer', base, LOADED);
     const rec = JSON.parse(readFileSync(recFile('printer'), 'utf8'));
-    expect(Object.keys(rec.files)).toEqual(expect.arrayContaining(['src/render/checks.js', 'public/models/chibi.glb', 'src/ui/simapi.js', 'url:https://fonts.example/f.woff2']));
-    expect(Object.keys(rec.lists)).toContain('src/sim');
+    expect(Object.keys(rec.files)).toEqual(expect.arrayContaining(['src/render/checks.js', 'public/models/chibi.glb', 'src/ui/index.js', 'url:https://fonts.example/f.woff2']));
+    expect(Object.keys(rec.lists)).toContain('src/ui/styles');
     writeFileSync(recFile('printer'), JSON.stringify({ ...rec, files: { ...rec.files, 'src/render/checks.js': 'stale' } }));
     expect(c.itemStatus('media', 'printer', base)).toEqual({ upToDate: false, reason: 'changed: src/render/checks.js' });
-    writeFileSync(recFile('printer'), JSON.stringify({ ...rec, lists: { ...rec.lists, 'src/sim': 'stale' } }));
-    expect(c.itemStatus('media', 'printer', base)).toEqual({ upToDate: false, reason: 'files added or removed under src/sim' });
+    writeFileSync(recFile('printer'), JSON.stringify({ ...rec, lists: { ...rec.lists, 'src/ui/styles': 'stale' } }));
+    expect(c.itemStatus('media', 'printer', base)).toEqual({ upToDate: false, reason: 'files added or removed under src/ui/styles' });
   });
 
   it('records nothing without game source or with a missing file, clears, keeps ids apart, and is off with the cache', async () => {

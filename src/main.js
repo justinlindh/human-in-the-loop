@@ -348,9 +348,9 @@ async function boot() {
   }
   let lastView = '';
   // Whether the scene may be moving although the clock is stopped: a staged moment, the first-person
-  // or flying camera, or the overhead camera still on its way somewhere.
+  // or flying camera, a camera swoop, or the overhead camera still on its way somewhere.
   function sceneMoving(held) {
-    if (held || renderer.flying || (renderer.firstPerson?.mode() ?? 'off') !== 'off') return true;
+    if (held || renderer.swoop?.active || renderer.flying || (renderer.firstPerson?.mode() ?? 'off') !== 'off') return true;
     // A decision over a running game holds the office but plays the moment it stages.
     if (sim.state.pendingDecision && speed > 0
       && (renderer.moments?.active.length || renderer.moments?.extras().length || renderer.incentives?.party || renderer.incentives?.dance)) return true;

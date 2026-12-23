@@ -9,8 +9,8 @@
 //   step(dt, playDt)     true while a swoop draws the frame, with `camera`.
 //   spotlight(s)         the spotlight on show, marked holds: true while a swoop films it: the game
 //                        clock stops for all of it.
-//   ending(state)        the run is over: films it (endingLive), and stays on the wide view behind the
-//                        score until endingOver() (Keep playing) or cancel().
+//   ending(state)        the run is over: films it, and stays on the wide view behind the score until
+//                        endingOver() (Keep playing) or cancel().
 //   cancel()             ends it, as a press would.
 //
 // The end of a run announces itself, for the score screen and the sound: window event hitl:ending
@@ -27,9 +27,6 @@ import * as THREE from 'three';
 import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, endShot, MOVE, ENDING } from './swoop.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
-
-// Off until the score screen waits for hitl:ending 'wide' (ui).
-export const ENDING_LIVE = false;
 
 const HANDS_OFF_MS = 4000;   // the player steered the camera this recently: leave it alone
 const SEEN_S = 1;            // a swoop that ran this long counts as seen
@@ -58,7 +55,6 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   const rules = createSwoopRules();
   let moving = false;  // an office move is being filmed
   let key = null;      // its spotlight
-  let endingLive = ENDING_LIVE;
   let beats = [];      // what the end of the run has still to announce: [{ t, phase }]
   const swoop = createSwoop({ rig, onEnd, onSettle: (kind, skipped) => { if (kind === 'ending') wide(skipped); } });
   const tell = (detail) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:ending', { detail })); };
@@ -76,12 +72,14 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     showMarks(1);
     // The run is over: nothing after it is held back by it, and no moment's zoom is under it.
     if (kind === 'ending') { getSurroundings().reach(false); wide(true); tell({ phase: 'end' }); return; }
-    // Cut as it starts (the Skip that top speed presses by itself), it hasn't been seen.
-    if (swoop.t >= SEEN_S) rules.played(kind);
+    // Cut as it starts (the Skip that top speed presses by itself), it hasn't been seen. A training
+    // scene plays every time, so it counts however soon it is cut.
+    if (kind === 'training' || swoop.t >= SEEN_S) rules.played(kind);
     if (kind === 'office_move') { getOffice()?.dropNow(); staff?.spotlights.end(key); key = null; }
     if (kind.startsWith('launch')) staff?.launches.finish();
     // The printer's own zoom is under the swoop; whoever pressed wants the view they had before it.
     if (skipped) staff?.giveViewBack();
+    if (kind === 'training') staff?.training.filmed(skipped);
   }
 
   function beforeMove() {
@@ -110,7 +108,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // The run is over: back from a founder at their desk to the whole office and the skyline. It plays at
   // any speed and however lately the player moved the camera.
   function ending(state) {
-    if (!endingLive || !swoopsOn() || !getOffice()?.current) return false;
+    if (!swoopsOn() || !getOffice()?.current) return false;
     swoop.cancel();
     const staff = getStaff(), { L, desks } = getOffice().current, clear = sight();
     const people = state.staff.map((s) => ({ s, char: staff.charOf(s.id) })).filter((q) => q.char?.root.visible)
@@ -149,7 +147,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (swoop.kind === 'ending' && !swoop.home(ENDING.home)) swoop.cancel();
   }
 
-  // The printer in plain sight, and whoever has the bat, and nothing within a hand's breadth of the lens.
+  // clear(p, q, extra): nothing in the office stands between two points, or within `extra` metres past q.
   function sight() {
     const { targets, drawn } = getOffice().sightBlockers({ shell: true });
     const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3();
@@ -161,6 +159,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       return !ray.intersectObjects(targets, true).some((h) => h.object.isMesh && drawn(h.object));
     };
   }
+  // The printer in plain sight, and whoever has the bat, and nothing within a hand's breadth of the lens.
   function smashSight({ c, bat }) {
     const clear = sight();
     return (p) => clear([c.x, 0.45, c.z], p, 0.25) && clear([bat.x, 0.75, bat.z], p, 0.1)
@@ -178,8 +177,13 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // { side, end }: the side of the desk the camera comes to, 1 for the left arm of whoever sits there
   // and -1 for the right (character.js's arms), and where it is for the cheer. heads: where everyone
   // else's are. launch_again is a later launch's.
-  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [] }) => {
+  // A training scene brings its own shot (`keys`); with `plan` it only asks whether the camera is
+  // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see.
+  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], plan = false, keys: given, ended = false } = {}) => {
+    if (kind === 'sight') return sight();
+    if (kind === 'training' && ended) return swoop.kind === 'training' ? swoop.cancel() : false;
     if (!free()) return null;
+    if (kind === 'training') return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
       const clear = sight(), shot = kind === 'launch' ? launchShot : againShot;
@@ -212,8 +216,6 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   return {
     setGame: rules.setGame, beforeMove, move, ending, endingOver, step,
     cancel: () => swoop.cancel(true),
-    // Films and checks play the end of a run before it is switched on.
-    get endingLive() { return endingLive; }, set endingLive(on) { endingLive = !!on; },
     get kind() { return swoop.kind; },
     // Something big happened that no spotlight shows (an incident).
     scene: rules.scene,

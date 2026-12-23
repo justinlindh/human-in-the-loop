@@ -15,6 +15,9 @@ export const MOMENT_KINDS = {
   carrier: { spotlight: true, seconds: 7, zoom: 2, caption: 'There is someone new in the carrier.' },
   // The move to a new office, while a swoop films it (swoops.js); without one it plays on unheld.
   office_move: { spotlight: true, seconds: 5 },
+  // Someone back from a course or a conference (training.js). It keeps other staged moments away for
+  // only a minute of play (window), so it never costs the player a rarer one.
+  training: { spotlight: true, seconds: 8.6, window: 60 },
   // The company's first launch, while a swoop films it (launch.js).
   launch: { spotlight: true, seconds: 5.5 },
   // A later one's short scene: it keeps no other staged moment away.

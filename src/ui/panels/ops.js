@@ -6,7 +6,7 @@ import { postureParts as simPostureParts, outageHeadline } from '../../sim/incid
 import { liveView, meter } from '../widgets.js';
 import { icon } from '../icons.js';
 import { NOC_MODES, modeBlurb, nocPlaced, nocStatus, nocEffect } from '../nocMode.js';
-import { oversightNeeded, oversightHave } from './automation.js';
+import { oversightRequired, oversightProvided } from '../../sim/automation.js';
 
 // The incident log's header counts, singular at exactly one.
 export function incidentLogCounts(st) {
@@ -101,8 +101,8 @@ export function opsPanel(ctx) {
       const sup = meter({ label: 'Support', cls: '', color: '#34c38f', fmt: (v) => `${Math.round(v)}%` });
       const mnt = meter({ label: 'Upkeep', cls: '', color: '#4f8cff', fmt: (v) => `${Math.round(v)}%` });
       bind((st) => {
-        const req = oversightNeeded(st);
-        const prov = oversightHave(st);
+        const req = oversightRequired(st);
+        const prov = oversightProvided(st);
         setText(ovReq, `${Math.round(req)}h`); setText(ovProv, `${Math.round(prov)}h`);
         setWidth(ovFill, req > 0 ? prov / req : 1);
         const short = req > 0 && prov < req;

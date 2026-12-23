@@ -114,23 +114,54 @@ const boxCheer = (scenario) => ({ moment: 'deal', scenario, beat: 'cheer', role:
   share('turned', 'neighbours face within 75 deg of the holder', (x) => x.targetAngle <= 75, 0.7),
 ] });
 
-// A launch, through the camera it brings in close (probe.js film()): the press over a shoulder, then the
-// face. The camera flies in and out inside each beat, so the face is asked for over the part of the
-// cheer it holds still for.
-const launchFilmed = share('filmed', 'the close camera is on them', (x) => !!x.film, 0.95);
+// How someone reads through the camera a scene brings in close (probe.js film()).
+const filmed = share('filmed', 'the close camera is on them', (x) => !!x.film, 0.95);
+const FILMED = [
+  filmed,
+  share('filmVisible', 'body >= 80% unblocked from the close camera', (x) => (x.film?.visible ?? 0) >= 0.8, 0.9),
+];
+
+// A launch: the press over a shoulder, then the face. The camera flies in and out inside each beat, so
+// the face is asked for over the part of the cheer it holds still for.
 const launchPress = (scenario) => ({ moment: 'launch', scenario, beat: 'press', role: 'founder', rules: [
-  launchFilmed,
+  filmed,
   share('pressing', 'they type, then press the button', (x) => x.anim === 'typing' || x.anim === 'pushsit', 0.95),
   share('atScreen', 'they watch the screen they are launching from', (x) => x.gaze?.hit !== 'nothing', 0.8),
 ] });
 const launchCheer = (scenario, min) => ({ moment: 'launch', scenario, beat: 'cheer', role: 'founder', rules: [
-  launchFilmed,
+  filmed,
   share('armsUp', 'both arms go up', (x) => x.anim === 'growthpumpsit', 0.9),
   share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.8),
   share('filmFace', 'face within 35 deg of the close camera and >= 60% unblocked (seated behind a desk)', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.6, min),
 ] });
 
 const SPECS = {
+  'training.leave': { moment: 'training', scenario: 'training_leave', beat: 'leave', role: 'goer', rules: [
+    share('waving', 'they wave', (x) => x.anim === 'wave', 0.7),
+    share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
+    visibleRule, noFade,
+  ] },
+  'training.small': { moment: 'training', beat: 'small', role: 'graduate', rules: [
+    share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
+    share('cheerful', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+    visibleRule, noFade,
+  ] },
+  'training.reveal': { moment: 'training', scenario: 'training_full', beat: 'reveal', role: 'graduate', rules: [
+    ...FILMED,
+    share('filmFace', 'face within 35 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 35, 0.8),
+    share('framed', 'nearly all of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.9, 0.8),
+  ] },
+  'training.cheer': { moment: 'training', scenario: 'training_full', beat: 'cheer', role: 'graduate', rules: [
+    ...FILMED,
+    share('celebrating', 'they celebrate the last number', (x) => x.anim === 'celebrate', 0.9),
+    share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+  ] },
+  'training.colleague': { moment: 'training', scenario: 'training_full', beat: 'cheer', role: 'colleague', rules: [
+    ...FILMED,
+    share('clapping', 'the colleagues clap', (x) => x.anim === 'growthclap', 0.9),
+    share('watching', 'face within 75 deg of the person back', (x) => x.targetAngle <= 75, 0.8),
+    share('filmFace', 'face within 70 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 70, 0.8),
+  ] },
   'launch.press': launchPress('launch'),
   'launch.cheer': launchCheer('launch', 0.35),
   'launch.coworker': { moment: 'launch', scenario: 'launch', beat: 'cheer', role: 'coworker', rules: [
@@ -484,6 +515,12 @@ const SPECS = {
 // How each moment is set up in the mock floor, and how long to watch it.
 const OUTAGE = "S.outage = { productId: S.products[0].id, kind: 'db_wipe', severity: 3, weeks: 0, unrecoverable: false, responderIds: ['s1', 's2', 's3'], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '' }; R.sync(S); R.handleEvents([{ type: 'incident', kind: 'db_wipe', productId: S.products[0].id, caught: false, severity: 3 }], S);";
 const SCENARIOS = {
+  // Off to a course: they stop on open floor and wave before they go.
+  training_leave: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 8, steps: [{ at: 0,
+    js: "(await import('/src/render/checks.js')).sendTraining(R, S, S.staff.find((p) => !p.founder && R.isSeated(p.id)).id)" }] },
+  // Back from it: small, beside them, and in full, with the camera in close.
+  training: { query: 'mock=floor', patch: {}, seconds: 24, setup: "(await import('/src/render/checks.js')).setupTraining(R, S)" },
+  training_full: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 30, setup: "(await import('/src/render/checks.js')).setupTraining(R, S, { full: true })" },
   // A new product goes out, with the camera in close: the company's first, and a later one's short scene.
   launch: { query: 'mock=floor', patch: {}, seconds: 7, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S, { first: true })" },
   launch_again: { moment: 'launch', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S)" },

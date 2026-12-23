@@ -1,6 +1,7 @@
 // The new interface (?ui=next): the ordinary week and a question. It mounts in its own element beside
 // today's interface, hides the parts it replaces, and opens today's panels for everything else.
 import './next.css';
+import './drawer.css';
 import { h, setText, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
@@ -83,7 +84,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   } }));
   const stopped = h('div.nx-stopped', { hidden: true, text: 'Stopped for your answer' });
   const mailCount = h('span.nx-badge', { hidden: true });
-  const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => ui.open('mail') }, icon('mail', { size: 22 }), mailCount);
+  const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => open('mail') }, icon('mail', { size: 22 }), mailCount);
   const time = h('div.nx-time', null,
     h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, mail,
       h('button.nx-btn', { type: 'button', 'aria-label': 'Menu and settings', text: '☰', onclick: () => { more.hidden = !more.hidden; } })),
@@ -97,7 +98,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // Menus with no button of their own on the bar, and the settings.
   const more = h('div.nx-frame.nx-moremenu', { hidden: true });
   const pick = (run) => () => { more.hidden = true; run(); };
-  const extras = MENU.filter((m) => MORE.includes(m.id)).map((m) => [m.id, h('button.nx-btn', { type: 'button', text: m.label, onclick: pick(() => ui.open(m.id)) })]);
+  const extras = MENU.filter((m) => MORE.includes(m.id)).map((m) => [m.id, h('button.nx-btn', { type: 'button', text: m.label, onclick: pick(() => open(m.id)) })]);
   more.append(...extras.map(([, b]) => b), h('button.nx-btn', { type: 'button', text: 'Settings', onclick: pick(() => ui.openSettings()) }));
   time.append(more);
   const needs = h('div.nx-frame.nx-needs', { 'data-occludes': '' });
@@ -108,7 +109,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const items = {};
   const menu = h('nav.nx-frame.nx-menu', { 'data-occludes': '' }, ...MENUS.map((m) => {
     badges[m.id] = h('span.nx-badge', { hidden: true });
-    return (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => ui.open(m.id) }, img(m.pic, 64), h('span', { text: m.name }), badges[m.id]));
+    return (items[m.id] = h('button.nx-btn.nx-item', { type: 'button', onclick: () => open(m.id) }, img(m.pic, 64), h('span', { text: m.name }), badges[m.id]));
   }));
 
   // ---- chat
@@ -118,7 +119,18 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     h('div.nx-yakhead', null, h('b', { text: 'Yak' }), h('button.nx-btn', { type: 'button', text: 'Reply', onclick: () => showChat() })),
     chatList);
 
-  root.append(top, time, needs, menu, yak);
+  // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
+  const redline = h('div.nx-redline', { hidden: true });
+  root.append(top, time, needs, menu, yak, redline);
+
+  // ---- the drawer
+  // A box stands over a panel in the same place, so it closes first.
+  const boxClose = () => layer.querySelector(':scope > .modal-back.generic .btn.x');
+  const panelClose = () => layer.querySelector(':scope > .panel-wrap .panel-head .x');
+  const drawerClose = () => boxClose() ?? panelClose();
+  const closeDrawer = () => { boxClose()?.click(); panelClose()?.click(); };
+  // A menu opens with no box left standing over it.
+  const open = (...args) => { boxClose()?.click(); ui.open(...args); };
 
   const office = createOffice({ root, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   let previewView = null;
@@ -130,6 +142,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let chatFor = false;
   // On a phone today's chat is the full-screen one, which closes with its own button.
   function showChat() {
+    // The chat is folded under an open drawer.
+    closeDrawer();
     layer.classList.add('nx-chat');
     if (phoneLayout()) chatPanel.setMax(true);
     else chatPanel.toggle(false);
@@ -137,7 +151,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const chatClosed = () => (phoneLayout() ? !chatPanel.maximized : chatPanel.el.classList.contains('collapsed'));
   function showPrompt(id) { showChat(); chatFor = true; chatPanel.revealPrompt(id); }
 
-  function go(target) { if (target?.[0] === 'yak') showPrompt(target[1]); else if (target?.[0] === 'money') ui.openMoney(); else if (target) ui.open(target[0], target[1]); }
+  function go(target) { if (target?.[0] === 'yak') showPrompt(target[1]); else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); } else if (target) open(target[0], target[1]); }
 
   function needRow(s, r) {
     const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
@@ -165,6 +179,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let measured = -Infinity;
   let barUnder = 0;
   let phoneClear = 0;
+  let keysUnder = 0;
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -176,7 +191,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     }
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !(later.get(`idle:${p.id}`) > s.week)).slice(0, 1);
-    office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => ui.open('staff', { staffId: p.id }) })));
+    office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) })));
   }
 
   let slowAt = -Infinity;
@@ -215,6 +230,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const low = size === 'phone' ? [top] : [top, time];
       const under = Math.round(Math.max(...low.map((el) => el.offsetTop + el.offsetHeight)));
       if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
+      // A phone's sheet starts under the speed keys.
+      const keys = Math.round(time.offsetTop + time.offsetHeight);
+      if (size === 'phone' && keys !== keysUnder) { keysUnder = keys; layer.style.setProperty('--nx-keys', `${keys}px`); }
       // A phone's outage card hangs below the head of the needs list, or else below the keys. Sideways it
       // stands beside the keys, so with no list it starts under the bar.
       const head = needs.hidden ? null : needs.firstElementChild;
@@ -261,7 +279,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       }
 
       const rows = needRows(s, ui.extraNeeds?.(s) ?? [], later);
-      const folded = question.open || (size !== 'desktop' && !unfolded);
+      const danger = rows.find((r) => r.tone === 'danger');
+      redline.hidden = !danger;
+      if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
+      const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
       const nsig = `${folded}|${rows.map((r) => r.key + r.title).join(',')}`;
       if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded); officeSig = ''; }
 
@@ -336,6 +357,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
   return {
     update,
+    closeDrawer,
     // Escape closes what is open on top.
     closeTop() { if (more.hidden) return false; more.hidden = true; return true; },
     // A question the game has just put forward. Today's chat opens itself for it while it is still open, so

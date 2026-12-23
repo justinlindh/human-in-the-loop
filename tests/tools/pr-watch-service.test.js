@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { toolTmp } from '../../scripts/tools/tmp.mjs';
-import { authorLane, failingChecks, findTeam, siteLane } from '../../scripts/tools/pr-watch-service.mjs';
+import { makeTemp, toolTmp } from '../../scripts/tools/tmp.mjs';
+import { affectsSomeone, authorLane, failingChecks, findTeam, siteLane, worktreeBranches } from '../../scripts/tools/pr-watch-service.mjs';
 
 const SERVICE = resolve(__dirname, '../../scripts/tools/pr-watch-service.mjs');
 const MEMBERS = ['team-lead', 'reviewer', 'reviewer2', 'tools', 'tools2', 'integrator', 'sim', 'art', 'ui', 'video'];
@@ -97,6 +97,37 @@ describe('pr-watch-service', () => {
       expect(Object.keys(JSON.parse(readFileSync(join(t.dir, 'state.json'), 'utf8')).sent).filter((k) => k.startsWith('3'))).toEqual([]);
     } finally { t.done(); }
   }, 120000);
+
+  it('holds a merge nobody must act on and puts it on top of the lane\'s next message', () => {
+    const t = setup();
+    const affects = (text) => ({ state: 'MERGED', mergeCommit: { oid: 'feedface12345678' }, body: `## What\nx\n\n## Affects\n\n${text}\n\n## Checklist\n- [x] reviewer` });
+    const open = [pr(40, 'sim/a', {}, 'PENDING'), pr(41, 'art/b', {}, 'PENDING'), pr(42, 'ui/c', {}, 'PENDING'), pr(43, 'video/d', {}, 'PENDING')];
+    try {
+      t.empty();
+      t.world({ prs: open });
+      expect(t.once().status).toBe(0);
+      const rest = [pr(44, 'tools/e', { body: 'Starts when #42 merges.' }, 'PENDING'), pr(45, 'video/f', { isDraft: true }, 'PENDING')];
+      t.world({ prs: rest, closed: { 40: affects('None'), 41: affects('- reviewer: merge main before the next review.'), 42: affects('None'), 43: affects('None') } });
+      expect(t.once().status).toBe(0);
+      // #40 is held; #41 gives someone work, #42 is waited for, #43's lane has a draft open.
+      expect(Object.keys(t.told()).sort()).toEqual(['art', 'ui', 'video']);
+      expect(readFileSync(join(t.dir, 'watch.log'), 'utf8')).toMatch(/merged 40:merged -> sim held/);
+      t.drain();
+      t.world({ prs: [...rest, pr(46, 'sim/g', {}, 'FAILURE')] });
+      expect(t.once().status).toBe(0);
+      expect(t.told().sim).toEqual([expect.stringMatching(/^Merged since your last message, with nothing for anyone to do:\n- PR #40 \(sim\/a\) merged at feedface\.\n\nPR #46 \(sim\/g\) .*required check failed/)]);
+      expect(readFileSync(join(t.dir, 'watch.log'), 'utf8')).toMatch(/held 40:merged -> sim went out with 46@/);
+      expect(JSON.parse(readFileSync(join(t.dir, 'state.json'), 'utf8')).held).toEqual({});
+    } finally { t.done(); }
+  }, 120000);
+
+  it('reads an Affects section for somebody with something to do', () => {
+    const names = ['team-lead', 'reviewer', 'tools', 'sim', 'integrator', 'video'];
+    const says = (text) => affectsSomeone(`## Affects\n${text}\n## Closes\nsim: no`, 'tools', names);
+    for (const text of ['- reviewer, team lead: a pass needs a flag.', '- **Every lane:** merge main.', '- Whoever cuts a release: the output changed.', '- tools: x\n- sim: export `isDated`.', 'the picker in sim should use it']) expect(says(text), text).toBe(true);
+    for (const text of ['None', '-', '- tools: rerun yours.', '- video: the names (agreed). Nothing to do.', '- integrator: `scripts/x.sh` is in your lane.', '- sim: asked for this.', '<!-- sim: a comment -->', 'scripts/sim/x.js moved']) expect(says(text), text).toBe(false);
+    expect(affectsSomeone('no sections', 'tools', names)).toBe(true);
+  });
 
   it('hands a Dependabot PR to one reviewer with the --allow-bot path, and its failures and conflicts to that reviewer', () => {
     const t = setup();
@@ -388,6 +419,36 @@ describe('pr-watch-service parts', () => {
     expect(siteLane('changelog/2026-10-07', MEMBERS)).toBe('video');
     expect(siteLane('ui/a', MEMBERS)).toBe('ui');
     expect(siteLane('web/a', MEMBERS)).toBe('team-lead');
+  });
+
+  it('tells lanes that share a branch prefix apart by the worktree', () => {
+    const members = [...MEMBERS, 'ui2', 'ui-clean', 'lab-outdoors'];
+    const lane = (branch, dir) => authorLane(branch, members, new Map([[branch, `/src/${dir}`]]));
+    expect(lane('ui/a', 'gamedev-ui')).toBe('ui');
+    expect(lane('ui/a', 'gamedev-ui2')).toBe('ui2');
+    expect(lane('ui/a', 'gamedev-ui-clean')).toBe('ui-clean');
+    expect(lane('ui/a', 'gamedev-ui-scratch')).toBe('ui');
+    expect(lane('art/a', 'gamedev-art')).toBe('art');
+    expect(lane('art/a', 'gamedev-art-outdoors')).toBe('lab-outdoors');
+    expect(lane('art/a', 'gamedev')).toBe('art');
+    expect(lane('sim/a', 'gamedev-ui2')).toBe('sim');
+    expect(authorLane('art/a', MEMBERS, new Map([['art/a', '/src/gamedev-art-outdoors']]))).toBe('art');
+  });
+
+  it("finds a branch's worktree after the lane has switched away from it", () => {
+    const root = makeTemp('pr-watch-wt-');
+    const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'ignore' });
+    try {
+      const main = join(root, 'gamedev'), ui2 = join(root, 'gamedev-ui2');
+      execFileSync('git', ['init', '-q', '-b', 'main', main]);
+      git(main, 'commit', '-q', '--allow-empty', '-m', 'base');
+      git(main, 'worktree', 'add', '-q', '-b', 'ui2-home', ui2);
+      git(ui2, 'switch', '-q', '-c', 'ui/first');
+      git(ui2, 'switch', '-q', '-c', 'ui/second');
+      const found = worktreeBranches(main);
+      expect(found.get('ui/second')).toBe(ui2);
+      expect(found.get('ui/first')).toBe(ui2);
+    } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
   it('reports a failed required check only once nothing on the head is running', () => {

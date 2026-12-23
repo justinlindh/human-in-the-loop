@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, ENDING, buttonAt } from './swoop.js';
-import { createSwoops, ENDING_LIVE } from './swoops.js';
+import { createSwoops } from './swoops.js';
 import { createMomentCamera } from './momentcam.js';
 import { showMarks } from './emotes.js';
 
@@ -360,12 +360,11 @@ describe('when one plays', () => {
   const move = () => { const m = swoops.beforeMove(); if (m) swoops.move(); return m; };
   const smash = () => askSwoop('printer_jam', PRINTER);
 
-  const over = (won) => { swoops.endingLive = true; return swoops.ending({ staff: [{ id: 'a', founder: true }], gameOver: { won, reason: 'ipo' } }); };
+  const over = (won) => swoops.ending({ staff: [{ id: 'a', founder: true }], gameOver: { won, reason: 'ipo' } });
 
-  it('leaves the end of a run alone until it is switched on', () => {
-    expect(swoops.endingLive).toBe(ENDING_LIVE);
-    swoops.endingLive = false;
-    expect(swoops.ending({ staff: [{ id: 'a', founder: true }], gameOver: { won: true } })).toBe(false);
+  it('leaves the end of a run alone for a player who turned camera swoops off', () => {
+    settings({ swoops: false });
+    expect(over(true)).toBe(false);
     expect(announced).toEqual([]);
   });
 

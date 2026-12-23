@@ -843,10 +843,10 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 
 - The default is the event's own `defaultChoice`, else its entry in `src/data/ask-defaults.js`, else its choice with no effect. It applies only to something the player was shown and didn't answer; a prompt or letter takes its ignore outcome then, and the Yak line names what the team picked. It never costs more than answering cautiously.
 - With `B.pacing.askExpiry` on, at most `B.attention.queueCap` everyday asks wait; emergencies, must-answer asks and dated questions don't count. When another arrives, the least pressing, oldest everyday one expires at once and emits `askExpired`. With it off, nothing expires: `expireAsk` refuses with 'Expiry is off', and the queue has no cap.
-- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy and the moonshot's unveiling. They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
+- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy, the moonshot's unveiling and the review of a four-day week (`four_day_week_review`). They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
 
 ```js
-opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet), false for the work policy and every other ask
+opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet, the four-day-week review), false for the work policy and every other ask
 ```
 
 - Above 1x, the attention clock may open an ask with `opensEarly` after the 1x gap, and the next everyday ask makes up the time. An ask with `opensEarly` also skips the watching-stretch hold. The other must-answer asks come after those: they wait for the normal gap plus any time owed, and that hold applies to them.
@@ -858,7 +858,7 @@ isDated(ask) -> boolean   // pure export from src/sim/index.js: true for an ask 
 
   - It does not count toward `queueCap`, and the cap never pushes it out. It can still run out: through `expireAsk`, by going stale and by the bots' expiry, like an everyday ask. Unseen, it changes nothing.
   - It never opens early: above 1x it waits for the normal gap plus any time owed, and the watching-stretch hold applies to it.
-  - The marked events are the ones the world brings on a date (`lockdown_start`, `rival_appears`, `rival_megaround`, `rival_merge`, `agent_bill`, `hearing_report`, `moonshot_checkin`, `dotcom_y2k_oncall`, `web2_recovery`) and the follow-ups to the player's own choices (`four_day_week_review`, `ai_first_review`, `ceo_support_fallout`).
+  - The marked events are the ones the world brings on a date (`lockdown_start`, `rival_appears`, `rival_megaround`, `rival_merge`, `agent_bill`, `hearing_report`, `moonshot_checkin`, `dotcom_y2k_oncall`, `web2_recovery`) and the follow-ups to the player's own choices (`ai_first_review`, `ceo_support_fallout`).
 
 ### A question nobody saw (#2239)
 
@@ -970,7 +970,7 @@ needsSignals(state).runwayWeeks                          // whole weeks until ca
 ```
 
 - The label is set in data as `note` on a `later` entry (`later: [{ inWeeks, note, effects }]`), and sim stores it as `payload.note` on the scheduled entry. An entry without a note is labelled "Scheduled payment" for an outflow or "Scheduled income" for an inflow. A note is a noun phrase with no tense ("Bridge loan repayment", "Hosting savings"), because the same label titles the pending row before the cash lands and the toast when it does.
-- Every runway figure the UI shows (the Cash tile, NEEDS YOU, the welcome-back recap) reads `runwayWeeks`; none recomputes it from cash and the weekly net.
+- Every runway figure the UI shows (the Cash tile, NEEDS YOU) reads `runwayWeeks`; none recomputes it from cash and the weekly net.
 - Delayed cash always sits at the top level of a `later` entry's effects. A `gamble` or other conditional inside a `later` entry carries no cash; an uncertain delayed amount is not allowed in data, so every delayed cash change is known in advance and announced.
 - `committed` is the only view of `scheduled` the UI gets; other scheduled payloads stay hidden.
 - The CFO advisor's runway uses the same calculation as `runwayWeeks`, so the two always agree. When committed cash shortened it, the advisor's line says "counting cash already committed".

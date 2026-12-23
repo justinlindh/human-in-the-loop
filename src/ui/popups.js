@@ -1,7 +1,7 @@
 import { pAfter, pClear, pnow } from './pclock.js';
 import { h, fmtMoney } from './dom.js';
 import { CHANNEL } from './content.js';
-import { SIMX } from './simapi.js';
+import { campaignCost } from '../sim/marketing.js';
 import { EVENTS } from '../data/events.js';
 import { icon } from './icons.js';
 import { pressOutlet } from './press.js';
@@ -108,7 +108,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const ch = lastChannel.get(key) ?? (crew ? lastChannel.get(`j:${crew[0]}`) : null);
     const running = (s.campaigns ?? []).some((c) => c.productId === p.id && c.channel === ch);
     if (ch && CHANNEL[ch] && !p.killed && !running) {
-      const cost = SIMX.campaignCost?.(s, ch) ?? CHANNEL[ch].cost;
+      const cost = campaignCost(s, ch);
       const btn = h('button.btn', { onclick: () => {
         if (!ctx.act({ type: 'runCampaign', channel: ch, productId: p.id, projectId: null }).ok) return;
         ctx.sfx('coin');
@@ -188,6 +188,18 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     interview = null;
     shown = null;
     restoreDock();
+  }
+
+  // Takes every card off the screen and forgets the ones waiting, without answering anything.
+  function reset() {
+    launch?.timers.forEach(pClear);
+    queue.length = 0;
+    launch = null;
+    letter = null;
+    pendingLetter = null;
+    resumeSpeed = null;
+    backdrop.classList.remove('docked');
+    hide();
   }
 
   const VERDICT = [[9, 'Instant classic'], [8, 'A hit'], [6.5, 'Solid launch'], [5, 'Mixed reviews'], [0, 'Oof']];
@@ -409,5 +421,5 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     return false;
   }
 
-  return { update, onKey, queueLaunch, openLetter, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
+  return { update, onKey, queueLaunch, openLetter, reset, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
 }

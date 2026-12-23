@@ -226,7 +226,7 @@ try {
   const t0 = Date.now();
   await reload(page);
   const offlineBoot = Date.now() - t0;
-  check('the game boots with the network off', !(await page.evaluate(() => window.__HITL_BOOT_ERROR)) && /New Game|Continue/.test(await page.evaluate(() => document.body.innerText)), `${offlineBoot} ms`);
+  check('the game boots with the network off', !(await page.evaluate(() => window.__HITL_BOOT_ERROR)) && /Play|Continue/.test(await page.evaluate(() => document.body.innerText)), `${offlineBoot} ms`);
   await page.screenshot({ path: `${OUT}/offline-title.png` });
   // A tap unlocks audio, as a player's first touch does.
   await page.touchscreen.tap(195, 420);

@@ -223,14 +223,14 @@ export function busyCores(before: string, after: string): { busy: number; cores:
 // Quiet means under three quarters of the cores busy, as wait-quiet.sh reads it.
 export const busyLimit = (cores: number): number => Math.ceil((cores * 3) / 4);
 
-// The wait ahead of a background command, so it does not hold the turn. A checkout without the helper
-// prints an error and runs the command anyway.
-export function quietPrefix(timing: boolean): string {
-  return `bash "$(git rev-parse --show-toplevel)/scripts/tools/wait-quiet.sh"${timing ? ' --timing' : ''}; `;
-}
+// The wait ahead of a background timing run, so it does not hold the turn. A checkout without the
+// helper prints an error and runs the command anyway.
+export const TIMING_PREFIX = 'bash "$(git rev-parse --show-toplevel)/scripts/tools/wait-quiet.sh" --timing; ';
 
-// Whether a render job measures time, so its wait has no cap.
-export const isTimingJob = (command: string): boolean => /scripts\/perf\/bench/.test(command);
+// Whether a render job measures time, so it waits for a quiet machine.
+// `bench.js --counts` counts draws and measures no time.
+export const isTimingJob = (command: string): boolean => command.replace(/\\\n/g, ' ').split(/[;&|\n]+/)
+  .some((part) => /scripts\/perf\/bench/.test(part) && !/\s--counts(?![\w-])/.test(part));
 
 // A hand-written wait on the load average: a `while` or `until` loop that reads /proc/loadavg. Text that
 // only mentions one (a commit message, a grep pattern) does not start a command and passes.

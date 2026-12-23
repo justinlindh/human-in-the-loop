@@ -17,6 +17,7 @@ import { createRadio } from './radio.js';
 import { createMonitorGame } from './monitor-game.js';
 import { gameSwitch } from './debug.js';
 import { createMoments } from './moments.js';
+import { createTraining } from './training.js';
 import { createMomentCamera } from './momentcam.js';
 import { createSpotlights } from './spotlight.js';
 import { createGrowthMoments } from './growth-moments.js';
@@ -713,7 +714,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Ends every scene under way: a new office, or another company's.
   function dropScenes() {
     later.length = 0;
-    momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); spotlights.clear();
+    momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); training.reset(); spotlights.clear();
   }
   // Another company's state: staff, pet and desk ids start again from the same few in every game, so
   // nothing kept by id belongs to it. Everyone goes at once, and the next sync puts its people in place.
@@ -739,6 +740,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!state?.pendingDecision) releaseFaces(['decision', 'emergency']);
     if (!state?.gameOver) releaseFaces(['won', 'lost']);
     growth.sync(state);
+    // What someone gained in training is told by the card about them, if there is one, not by a celebration as well.
+    for (const p of state?.staff ?? []) if (training.covers(p.id, state.week)) growth.drop(p.id);
     officeGrowth.sync(state);
     const cur = office.current;
     if (!cur) return;
@@ -845,6 +848,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         r.char.root.visible = !r.hidden;
         continue;
       }
+      const backFrom = !g.hidden && r.onCourse;
+      r.onCourse = !!g.hidden && !!s.training;
       if (g.key !== r.goalKey) {
         const was = r.goal;
         r.goalKey = g.key;
@@ -855,13 +860,18 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
           // the door onto the spot through whatever stands between.
           if (r.temp?.perkKey && !r.path.length) { r.temp.t = 0; continue; }
           if (r.temp?.perkKey) r.temp = null;
-          walkTo(r, g, false, was);           // head for the door, then disappear
+          // Head for the door, then disappear. Off to a course or a conference, they wave first.
+          if (s.training && s.mood === 'away') training.leaving(r, was, () => { if (r.goal === g) walkTo(r, g, false, was); });
+          else walkTo(r, g, false, was);
         } else if (!g.hidden && r.hidden) {
           const d = cur.zones.door;
           r.pos.set(d.x, 0, d.z);
           r.hidden = false;
           r.char.root.visible = true;
+          if (backFrom) training.enters(r);
           walkTo(r, g);
+        } else if (backFrom) {
+          training.turnBack(r);
         } else if (!r.temp) {
           // Mood-only changes at the same desk need no walk, and a walk still heading for the old
           // goal (the door, for a goal that went hidden and came back) stops where they are.
@@ -903,6 +913,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   function handleEvents(events, state) {
     const cur = office.current;
+    if (state) events = training.land(events, state);
     if (state?.pendingDecision?.stage && events?.some(e => e.type === 'decision')) {
       // Old ambient bubbles would otherwise remain frozen behind the decision card.
       for (const r of recs.values()) if (onScreen(r) || r.temp?.moment) clearForSpotlight(r);
@@ -1889,6 +1900,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // still behind its card, so a standup or party under way would never end).
   const moments = createMoments({ office, recs, walkTo, emote, getProps, low, fx, loose, parent: group, note: (id, what, detail) => traceLine(id, what, detail), getYaw: () => rig?.yaw ?? Math.PI / 4, getCamera: () => rig?.camera ?? null, spotlights, isBusy: () => !lastState?.pendingDecision && !lastState?.chatPrompts?.some((c) => !c.resolved && c.stage) && (!!standup || !!incentives.party || !!incentives.dance) });
 
+  // The last time anything staged held the floor, for training returns (they leave it five minutes).
+  let stagedAt = -Infinity;
+  const training = createTraining({
+    recs, office, walkTo, parent: group, spotlights, momentCam, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
+    spotNear: (r) => moments.wavingSpot(r), sinceStaged: () => playTime - stagedAt,
+  });
+
   const dir = new THREE.Vector3();
   function stepWalker(r, dt, anim) {
     const target = r.path[0];
@@ -2302,6 +2320,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.wait = { kind: 'stepIn', timer: r.temp?.inWait ?? 0 };
       c.setMoveSpeed(0);
       c.setAnim('idle');
+    // Nobody walks between the camera and someone back from training.
+    } else if (r.path.length && training.keepsOut(r)) {
+      r.wait = { kind: 'scene' };
+      c.setMoveSpeed(0);
+      c.setAnim('idle');
     // Someone on a moment keeps its timing and walks on through the holds below.
     // Nor does anyone stop where they already touch somebody: holding there would keep the two merged.
     } else if (r.path.length && !r.temp?.moment && !touching(r) && waitsForAisle(r, dt)) {
@@ -2447,7 +2470,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let standup = null;
   // Whether someone stands close enough to the standup ring for their chatter to talk over it.
   const nearStandup = (x) => !!standup && !!x && Math.hypot(x.pos.x - standup.at.x, x.pos.z - standup.at.z) < standup.quietR;
-  function setSpeed(k) { speed = k; officeGrowth.setSpeed(k); }
+  function setSpeed(k) { speed = k; officeGrowth.setSpeed(k); training.setSpeed(k); }
 
   // Where a standup gathers: around the meeting table, else in front of the whiteboard, else on
   // open floor. Everyone faces the middle of the group.
@@ -2898,6 +2921,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     interview.update(dt);
     launches.update(dt);
     moments.update(dt, lastState);
+    training.update(dt);
+    if (spotlights.current()) stagedAt = playTime;
     updateResponders(lastState);
     updateMomentSpeech(dt);
     momentCam.update(dt);
@@ -3036,7 +3061,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     },
     // The player's own view at once, whatever moment the camera is on.
     giveViewBack() { momentCam.giveBack(); },
-    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, spotlights, launches, setCharacterShadows,
+    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, spotlights, launches, setCharacterShadows,
     get playTime() { return playTime; },
     // Test hook: stand a person at a floor point, idle, with no errand.
     standAt(id, x, z) {

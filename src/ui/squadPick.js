@@ -41,7 +41,7 @@ export function squadStand(s, sq, targetProjectId) {
 export function createSquadStrip({ ctx, picked, pool, targetProjectId = null, onChange }) {
   const open = new Set(); // squad ids with their breakdown open
   const chosen = new Set(); // squad ids whose chip is on
-  const root = h('div.sqpick');
+  const root = h('div.sqpicker');
   const inPool = (id) => pool.some((p) => p.id === id);
 
   const tickedOf = (stand) => stand.comers.filter((x) => picked.has(x.p.id));

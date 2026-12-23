@@ -138,8 +138,10 @@ parents="$(git -C "$REPO" rev-list --parents -n1 "$head" | wc -w)"
 # The last verdict: its head and time.
 last="$(jq -r '[.reviews[] | select(.body | startswith("**Verdict:"))] | last | if . then "\(.body | capture("head (?<h>[0-9a-f]{7,})").h // "")\t\(.submittedAt)\t\(.body | split("\n")[0])" else "" end' <<<"$view")"
 IFS=$'\t' read -r last_head last_at last_line <<<"$last"
-checks="$(jq -r '[.statusCheckRollup[] | "\(.context // .name)=\((.state // .conclusion // .status) | ascii_downcase)"] | unique | join(" ")' <<<"$view")"
-state_of() { jq -r --arg c "$1" '[.statusCheckRollup[] | select((.context // .name) == $c) | (.state // .conclusion // .status) | ascii_downcase] | first // "none"' <<<"$view"; }
+# A running check run has an empty conclusion, so the first field that says something is taken.
+said='def said: [.state, .conclusion, .status] | map(select(. != null and . != "")) | first // "pending" | ascii_downcase;'
+checks="$(jq -r "$said"' [.statusCheckRollup[] | "\(.context // .name)=\(said)"] | unique | join(" ")' <<<"$view")"
+state_of() { jq -r --arg c "$1" "$said"' [.statusCheckRollup[] | select((.context // .name) == $c) | said] | first // "none"' <<<"$view"; }
 
 # A head that merges main: does it equal last reviewed head + that merge?
 mergeonly=""
@@ -254,7 +256,7 @@ echo "  $(jq -r .url <<<"$view")"
 echo "  by $author on $branch, head ${head:0:10}; base $base, merge base ${mb:0:10}, $behind commit(s) behind"
 labels="$(jq -r '[.labels[].name] | join(", ")' <<<"$view")"
 echo "  $([ "$(jq -r .isDraft <<<"$view")" = true ] && echo "draft; ")labels: ${labels:-none}; mergeable: $(jq -r .mergeable <<<"$view" | tr A-Z a-z)"
-echo "  review: $(state_of review), local-ci: $(state_of local-ci)"
+echo "  review: $(state_of review), smoke: $(state_of smoke)"
 echo "  checks: ${checks:-none}"
 if [ -n "${last_head:-}" ]; then echo "  last verdict: $last_line (at $last_at)"; else echo "  last verdict: none"; fi
 [ -n "$mergeonly" ] && echo "  $mergeonly"

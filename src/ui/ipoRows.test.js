@@ -11,6 +11,12 @@ it('has every need met exactly when the sim allows an IPO', () => {
   for (const s of cases) expect(ipoRows(s).every((r) => r.met)).toBe(!ipoBlocker(s));
 });
 
+it('rounds the MRR need up, so a company just short never reads as there', () => {
+  const s = game({ founding: { startEra: 'plateau' }, products: [] });
+  expect(exitMrr(s, B.ipoMrr)).toBe(1852500);
+  expect(ipoRows(s)[0].label).toBe('$1.86M MRR');
+});
+
 it('lists all four needs with where the company stands', () => {
   const rows = ipoRows(game({ week: B.retireFromWeek - 10, brand: 20, officeStage: 1, products: [] }));
   expect(rows.map((r) => r.id)).toEqual(['mrr', 'brand', 'hq', 'year']);

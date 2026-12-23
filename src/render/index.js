@@ -6,6 +6,7 @@ import { createCameraRig } from './camera.js';
 import { createLighting, createBackdrop } from './lighting.js';
 import { createReflections } from './reflections.js';
 import { loadSurfaces } from './surfaces.js';
+import { loadEmotes } from './emotes.js';
 import { createPost } from './post.js';
 import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
 import { createFly } from './fly.js';
@@ -157,7 +158,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   if (debugBuild) {
     const b = debugBuild(debugRoot);
     // The view builds when its models load; ready follows a tick later, once it has built.
-    Promise.all([loadModels(), loadSurfaces(), rigLoaded]).then(() => Promise.resolve()).then(() => { ready = true; });
+    Promise.all([loadModels(), loadSurfaces(), loadEmotes(), rigLoaded]).then(() => Promise.resolve()).then(() => { ready = true; });
     rig.setBounds(b);
     lighting.fitShadow(b);
     lighting.setInteriorLights([{ x: -2, y: 2.4, z: -2 }, { x: 2, y: 2.4, z: 2 }]);
@@ -168,7 +169,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => props?.wallSpans() ?? [] });
-    Promise.all([loadModels(), loadSurfaces(), rigLoaded]).then(() => { ready = true; });
+    Promise.all([loadModels(), loadSurfaces(), loadEmotes(), rigLoaded]).then(() => { ready = true; });
   }
   const applyDebugCamera = () => {
     if (params.get('zoom')) rig.setZoom(Number(params.get('zoom')));
@@ -406,6 +407,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     },
     // Checks: the swoop playing now, if any (its debug), and cancel(), what a press does.
     get swoop() { return swoops; },
+    // Checks: someone back from training (training.js), its debug.
+    get training() { return staff?.training ?? null; },
     get flying() { return fly.active ? { t: +fly.t.toFixed(2), warnings: fly.warnings.slice() } : null; },
     setRig(on) { setRigEnabled(on); },
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
