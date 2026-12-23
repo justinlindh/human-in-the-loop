@@ -38,10 +38,6 @@ export function spawnedWalk(changed, { root = ROOT, tests = testFiles(root) } = 
   return { tests: [...new Set([...found, ...scanning])].sort(), reached: changed.filter((f) => hit.has(f)) };
 }
 
-export function testsReaching(changed, opts) {
-  return spawnedWalk(changed, opts).tests;
-}
-
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const reachedOnly = args[0] === '--reached';
