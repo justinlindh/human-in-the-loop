@@ -82,7 +82,7 @@ function legacyOfficePanel(ctx) {
       if (next) {
         const move = moveCard(ctx, bind, {
           stage: next, cost: next.upgradeCost, title: `To move to the ${next.name}`, label: `Move · ${fmtMoney(next.upgradeCost)}`,
-          ready: 'Ready to move: everything\'s in place.', gets: `${next.capacity} seats, ${next.itemSlots ?? '?'} slots, ${fmtMoney(next.rent)}/wk rent.`,
+          ready: `Ready to move to the ${next.name}: everything's in place.`, gets: `${next.capacity} seats, ${next.itemSlots ?? '?'} slots, ${fmtMoney(next.rent)}/wk rent.`,
         });
         upgrade = h('div.card.stagecard', null,
           h('div', null, h('div.small.muted', { text: 'Your office' }), h('h2.oname', { text: stage.name })),
@@ -226,7 +226,7 @@ function buildPalette(ctx, arg) {
         const desksAt = stageIx + 1 === 2 ? `up to ${B.hqDeskCap} desks, ` : '';
         right = moveCard(ctx, bind, {
           stage: next, cost: next.upgradeCost, title: `To move to the ${next.name}`, label: `Move · ${fmtMoney(next.upgradeCost)}`,
-          ready: 'Ready to move: everything\'s in place.', gets: `More floor, ${desksAt}${fmtMoney(rent)}/wk rent. Your furniture comes along.`,
+          ready: `Ready to move to the ${next.name}: everything's in place.`, gets: `More floor, ${desksAt}${fmtMoney(rent)}/wk rent. Your furniture comes along.`,
         });
       } else if (Number.isFinite(s.office?.expansion)) {
         // At the HQ: expansion steps raise the desk cap. The next step comes from the sim, else the stage data.
@@ -240,7 +240,7 @@ function buildPalette(ctx, arg) {
           const name = nextStep?.name ? `the ${nextStep.name}` : 'the HQ expansion';
           right = moveCard(ctx, bind, {
             stage: nextStep, cost, title: `To build ${name} (step ${step + 1} of ${maxSteps})`,
-            label: `Build${Number.isFinite(cost) ? ` · ${fmtMoney(cost)}` : ''}`, ready: 'Ready to build: everything\'s in place.',
+            label: `Build${Number.isFinite(cost) ? ` · ${fmtMoney(cost)}` : ''}`, ready: `Ready to build ${name}: everything's in place.`,
             gets: `Room for ${EXPANSION_DESKS} more desks${Number.isFinite(nextStep?.rent) ? `, ${fmtMoney(nextStep.rent)}/wk more rent` : ''}.`,
           });
         }

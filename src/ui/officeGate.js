@@ -24,6 +24,13 @@ const counted = (id, label, have, need, met) => {
   return { id, met, ...(need <= MOST_BEADS && { beads: { have: got, of: need } }), label: `${need} ${label}`, now: `${got} of ${need}` };
 };
 
+// What the company has, rounded down to the digits shown, so it never reads as enough when it is not.
+export function fmtHave(v) {
+  const a = Math.abs(v);
+  const step = a >= 1e10 ? 1e8 : a >= 1e9 ? 1e7 : a >= 1e7 ? 1e5 : a >= 1e6 ? 1e4 : a >= 1e5 ? 1e3 : a >= 1e4 ? 100 : 1;
+  return fmtMoney(Math.floor(v / step) * step);
+}
+
 // What can be worked on comes first, the date last. stage: the stage or expansion step being gated.
 // cost: what the move itself takes.
 export function gateRows(s, stage, cost) {
@@ -33,18 +40,18 @@ export function gateRows(s, stage, cost) {
   if (g.staff) rows.push(counted('staff', 'people', s.staff.length, g.staff, met('staff')));
   if (g.launches) rows.push(counted('launches', 'launches', s.stats.launches, g.launches, met('launches')));
   if (g.liveProducts) rows.push(counted('liveProducts', 'live products', liveProducts(s).length, g.liveProducts, met('liveProducts')));
-  if (g.brand) rows.push({ id: 'brand', met: met('brand'), label: `Brand ${g.brand}`, now: `${Math.floor(s.brand)} of ${g.brand}` });
+  if (g.brand) rows.push({ id: 'brand', met: met('brand'), label: `Brand ${g.brand}`, now: `${Math.min(g.brand, Math.floor(s.brand))} of ${g.brand}` });
   if (g.mrr) {
-    const revenue = { label: `${fmtMoney(g.mrr)} MRR`, now: `you have ${fmtMoney(totalMrr(s))}` };
+    const revenue = { label: `${fmtMoney(g.mrr)} MRR`, now: `you have ${fmtHave(totalMrr(s))}` };
     const ok = met('mrr', 'orCash', 'orCashWeek');
     if (!g.orCash) rows.push({ id: 'mrr', met: ok, ...revenue });
     else {
       const openWeek = g.orCashWeek ?? 0;
       const from = s.week < openWeek ? `, from ${whenOf(s, openWeek)}` : '';
-      rows.push({ id: 'mrr', met: ok, ways: [revenue, { label: `${fmtMoney(g.orCash)} in the bank${from}`, now: `you have ${fmtMoney(s.cash)}` }] });
+      rows.push({ id: 'mrr', met: ok, ways: [revenue, { label: `${fmtMoney(g.orCash)} in the bank${from}`, now: `you have ${fmtHave(s.cash)}` }] });
     }
   }
-  if (Number.isFinite(cost)) rows.push({ id: 'cost', met: s.cash >= cost, label: `${fmtMoney(cost)} to pay for it`, now: `you have ${fmtMoney(s.cash)}` });
+  if (Number.isFinite(cost)) rows.push({ id: 'cost', met: s.cash >= cost, label: `${fmtMoney(cost)} to pay for it`, now: `you have ${fmtHave(s.cash)}` });
   if (g.week) {
     const ok = met('week');
     rows.push({ id: 'week', met: ok, label: `Opens ${whenOf(s, g.week)}`, now: ok ? 'open' : `in ${weeksIn(s, g.week)}` });

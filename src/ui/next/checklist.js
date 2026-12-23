@@ -13,7 +13,7 @@ function lineEl() {
 function needEl(row) {
   const box = h('span.nx-need-box', { 'aria-hidden': 'true' }, icon('check', { size: 12 }));
   const lines = (row.ways ?? [row]).map(lineEl);
-  const wire = row.beads ? createWire('need', { size: row.beads.of }) : null;
+  const wire = row.beads ? createWire('need', { size: row.beads.of, each: true }) : null;
   if (wire) lines[0].el.insertBefore(wire.el, lines[0].now);
   const el = h(`li.nx-need${row.ways ? '.nx-either' : ''}`, null, box, h('div.nx-need-body', null,
     ...lines.flatMap((l, i) => (i ? [h('span.nx-need-or', { text: 'or' }), l.el] : [l.el]))));
