@@ -1,11 +1,11 @@
 // The fresh player's launcher (scripts/tools/fresh-player.mjs): what it starts, and what it refuses.
 import { describe, expect, it, afterAll } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
-import { addTokens, againPrompt, busyReason, contextOf, firstPrompt, isolationProblems, KINDS, playerArgs, playerEnv, PROMPT, sessionTokens, tokenLine, withoutPictures } from '../../scripts/tools/fresh-player.mjs';
-import { actionGaps, limits, serveDir, toolList } from '../../scripts/tools/fresh-game.mjs';
+import { addTokens, againPrompt, busyReason, contextOf, firstPrompt, FROM, isolationProblems, KINDS, playerArgs, playerEnv, PROMPT, SYSTEM,sessionTokens, tokenLine, withoutPictures } from '../../scripts/tools/fresh-player.mjs';
+import { actionGaps, limits, openQuestions, serveDir, toolList }from '../../scripts/tools/fresh-game.mjs';
 
 const tmp = makeTemp('fresh-player-');
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -46,6 +46,20 @@ describe('the player session', () => {
     expect(at({})).toEqual({});
     expect(at({ putDown: true }).say).toContain('diary');
     expect(at({ putDown: true, since: 4 }).refuse).toContain('diary');
+  });
+
+  it('knows which words are from the people running the sitting', () => {
+    expect(SYSTEM).toContain(FROM);
+    const at = (o) => limits({ elapsedMin: 1, minutes: 45, putDown: false, since: 0, ...o });
+    for (const l of [at({ putDown: true }), at({ putDown: true, since: 4 }), at({ elapsedMin: 45 }), at({ elapsedMin: 47 })]) {
+      expect((l.say ?? l.refuse).startsWith(FROM)).toBe(true);
+    }
+  });
+
+  it('has the question recorded by name', () => {
+    expect(openQuestions({ pendingDecision: { eventId: 'printer_jam' }, asks: [{ id: 'ask1', kind: 'mail', ref: { eventId: 'vc_offer' } }, { id: 'ask2', kind: 'prompt', ref: { promptTemplate: 'coffee' } }, { id: 'ask3', kind: 'x' }] }))
+      .toEqual({ question: 'printer_jam', asks: ['vc_offer', 'coffee', 'x'] });
+    expect(openQuestions({})).toEqual({ question: null, asks: [] });
   });
 
   it('is told when time is up, and soon after can do nothing else', () => {
@@ -153,8 +167,57 @@ describe('the record', () => {
   });
 });
 
+// The command with a stand-in for Claude that leaves a mark when it is started, and no CI.
+const players = join(tmp, 'players');
+const started = join(tmp, 'started');
+const standIn = join(tmp, 'claude.mjs');
+writeFileSync(standIn, `#!/usr/bin/env node
+import { writeFileSync } from 'node:fs';
+writeFileSync(${JSON.stringify(started)}, process.argv.slice(2).join(' '));
+console.log(JSON.stringify({ type: 'system', subtype: 'init', tools: [], mcp_servers: [{ name: 'game' }] }));
+console.log(JSON.stringify({ type: 'result', result: 'It was fine.' }));
+`, { mode: 0o755 });
+const { CI, ...shell } = process.env;
+const runWith = (env, ...args) => spawnSync('node', ['scripts/tools/fresh-player.mjs', ...args],
+  { encoding: 'utf8', env: { ...shell, HITL_PLAYERS: players, HITL_PLAYER_CLAUDE: standIn, ...env } });
+const run = (...args) => runWith({}, ...args);
+
+describe('who may start a player', () => {
+  mkdirSync(join(players, 'b'), { recursive: true });
+  writeFileSync(join(players, 'b/player.json'), JSON.stringify({ name: 'b', kind: 'first', release: 'v1', model: 'sonnet', session: 'id', sittings: [] }));
+  const sit = ['sit', 'a', '--kind', 'first', '--release', 'v1'];
+  const ask = ['ask', 'b', 'Was it fun?'];
+
+  it('prints the estimate, then refuses without the owner\'s yes', () => {
+    const r = run(...sit, '--minutes', '45');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('estimate for 45 minutes: about 21.15M tokens in');
+    expect(r.stdout).toContain('$8.93');
+    expect(r.stderr).toContain('--approved');
+    expect(run(...ask).status).toBe(1);
+    expect(run(...ask, '--approved', '  ').status).toBe(1);
+    expect(existsSync(started)).toBe(false);
+  });
+
+  it('refuses in CI, yes or not', () => {
+    for (const args of [sit, ask]) {
+      const r = runWith({ CI: 'true' }, ...args, '--approved', 'owner: yes');
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('CI');
+    }
+    expect(existsSync(started)).toBe(false);
+  });
+
+  it('keeps the yes in the player\'s folder', () => {
+    const r = run(...ask, '--approved', 'owner: yes, this round');
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('It was fine.');
+    expect(readFileSync(started, 'utf8')).toContain('--model sonnet');
+    expect(JSON.parse(readFileSync(join(players, 'b/approvals.jsonl'), 'utf8'))).toMatchObject({ command: 'ask', approved: 'owner: yes, this round' });
+  });
+});
+
 describe('usage', () => {
-  const run = (...args) => spawnSync('node', ['scripts/tools/fresh-player.mjs', ...args], { encoding: 'utf8', env: { ...process.env, HITL_PLAYERS: join(tmp, 'players') } });
 
   it('exits 2 on bad arguments', () => {
     for (const args of [[], ['sit', 'a'], ['sit', '../a', '--kind', 'first', '--release', 'v1'], ['sit', 'a', '--kind', 'first', '--release', 'v1', '--minutes', '900'], ['report', 'nobody']]) {

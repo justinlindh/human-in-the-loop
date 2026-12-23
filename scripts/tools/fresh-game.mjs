@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { chromium } from 'playwright';
 import { glArgs, glMode, rendererMatches } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
+import { FROM } from './fresh-player.mjs';
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
@@ -56,8 +57,8 @@ export function actionGaps(entries) {
   return { actions, median: at(0.5), p90: at(0.9), max: at(1), over10s: gaps.filter((g) => g > 10).length };
 }
 
-const OVER = 'The sitting is over. Say what you made of it, and stop.';
-const PUT_DOWN = 'Before you go on: write in your diary (note) what you want to remember, where you are, what you were about to do and what you think so far. Then reply only "ok" and stop. You will carry straight on from your diary.';
+const OVER = `${FROM} the sitting is over. Say what you made of it, and stop.`;
+const PUT_DOWN = `${FROM} before you go on, write in your diary (note) what you want to remember, where you are, what you were about to do and what you think so far. Then reply only "ok" and stop. You will carry straight on from your diary.`;
 // Actions a player still gets after being told to stop, and how long after time is up.
 const PUT_DOWN_ACTIONS = 4;
 const OVER_AFTER_MIN = 2;
@@ -65,9 +66,18 @@ const OVER_AFTER_MIN = 2;
 // What the player is told and allowed as their time runs out, or their memory is about to be put down.
 export function limits({ elapsedMin, minutes, putDown, since }) {
   if (elapsedMin >= minutes + OVER_AFTER_MIN) return { refuse: OVER };
-  if (elapsedMin >= minutes) return { say: `Your ${minutes} minutes are up. Write your last diary entry now, then say what you made of this sitting and stop. The game keeps your place.` };
+  if (elapsedMin >= minutes) return { say: `${FROM} your ${minutes} minutes are up. Write your last diary entry now, then say what you made of this sitting and stop. The game keeps your place.` };
   if (!putDown) return {};
   return since >= PUT_DOWN_ACTIONS ? { refuse: PUT_DOWN } : { say: PUT_DOWN };
+}
+
+// What the game is asking, by the names its events and prompts go by. Read in the page, so it
+// stands alone.
+export function openQuestions(state) {
+  return {
+    question: state.pendingDecision?.eventId ?? null,
+    asks: (state.asks ?? []).map((a) => a.ref?.eventId ?? a.ref?.promptTemplate ?? a.ref?.template ?? a.kind),
+  };
 }
 
 export function toolList(touch) {
@@ -107,6 +117,7 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     throw e;
   }
   const page = context.pages()[0] ?? await context.newPage();
+  await page.addInitScript(`window.__openQuestions = ${openQuestions}`);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -123,7 +134,7 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     if (!h.playing) return { week: null, date: null, speed: 0, running: false, cash: null, seed: null, question: null, panel, over: false };
     return { week: s.week, date: document.querySelector('.hitl .date')?.innerText.replace(/\s+/g, ' ').trim() ?? null,
       speed: c.speed, running: c.speed > 0 && !c.frozen, cash: Math.round(s.cash), seed: s.seed,
-      question: s.pendingDecision?.id ?? null, asks: (s.asks ?? []).map((a) => a.id), panel, busy: c.busy, over: !!s.gameOver };
+      ...window.__openQuestions(s), panel, busy: c.busy, over: !!s.gameOver };
   }).catch(() => null);
 
   const write = (file, entry) => appendFileSync(join(folder, file), `${JSON.stringify(entry)}\n`);
@@ -158,9 +169,11 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     shown = now;
     return [{ type: 'image', data: await picture(), mimeType: 'image/jpeg' }];
   };
-  // The game stands still while the player's memory changes hands.
+  // The game stands still while the player is writing up: from the moment they are asked to until a
+  // session that can play again makes its first call. The speed kept is the one before the first stop.
   const hold = async () => {
-    held = await page.evaluate(() => { const h = window.__HITL; const speed = h.clock.speed; h.setSpeed(0); return speed; });
+    const speed = await page.evaluate(() => { const h = window.__HITL; const now = h.clock.speed; h.setSpeed(0); return now; });
+    held ??= speed;
   };
   const carryOn = async () => {
     if (held === null) return;
@@ -177,13 +190,16 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
   };
 
   async function call(name, args = {}) {
-    await carryOn();
     const limit = limits({ elapsedMin: (Date.now() - started) / 60000, minutes, putDown, since });
+    const stopping = !!(limit.say || limit.refuse);
+    await (stopping ? hold() : carryOn());
     if (name !== 'note') {
       if (limit.refuse) return [{ type: 'text', text: limit.refuse }];
       if (putDown) since++;
     }
     const out = await act(name, args);
+    // Their action may have set the clock going.
+    if (stopping) await hold();
     return limit.say ? [...out, { type: 'text', text: limit.say }] : out;
   }
 
@@ -299,8 +315,9 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     url,
     mcpUrl: `http://127.0.0.1:${mcp.address().port}/`,
     call,
-    // The player's memory is getting large: ask them to write it down and stop.
-    putDown: () => { putDown = true; },
+    // The player's memory is getting large: ask them to write it down and stop. The game stops once
+    // the call they are in the middle of is done.
+    putDown: () => { putDown = true; line = line.then(hold).catch(() => {}); },
     // A new session carries on: it has seen nothing yet.
     pickUp: async () => {
       putDown = false;

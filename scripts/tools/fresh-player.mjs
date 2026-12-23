@@ -6,8 +6,12 @@
 //
 //   node scripts/tools/fresh-player.mjs sit <name> [--kind first|phone|manager|impatient --release <tag>]
 //                                       [--minutes 45] [--model sonnet] [--context 60000]
-//   node scripts/tools/fresh-player.mjs ask <name> "<question>"
+//                                       --approved "<the owner's yes>"
+//   node scripts/tools/fresh-player.mjs ask <name> "<question>" --approved "<the owner's yes>"
 //   node scripts/tools/fresh-player.mjs report <name>
+//
+// A player is started only for a round the owner has said yes to: `sit` and `ask` refuse without
+// --approved, which is kept in the player's folder, and refuse when CI is set.
 //
 // Exit 0; 1 when a sitting failed, was refused, or the isolation check did; 2 on bad arguments.
 // HITL_PLAYERS moves the players' folder (default ~/.cache/players), HITL_PLAYER_CLAUDE the
@@ -28,6 +32,10 @@ const GRACE_MIN = 5;
 // carries on from it.
 const CONTEXT = 60000;
 const DIARY_HEAD = 4000, DIARY_TAIL = 20000;
+// What a minute of a Sonnet sitting uses, for the estimate printed before one starts.
+const PER_MINUTE = { input: 450000, output: 2500, usd: 0.19 };
+// The minutes a sitting runs past the time asked for while the player writes up.
+const WRAP_MIN = 2;
 
 export const KINDS = {
   first: { screen: 'desktop', line: 'You are playing it for the first time.' },
@@ -37,7 +45,9 @@ export const KINDS = {
 };
 // The wording is designer's, on issue #2249, and is sent word for word.
 export const PROMPT = 'Play this game to its ending and tell us what it was like. Here is the link. Play the way you would at home: look at the screen, then click or tap. Decide from what you can see, not from the page\'s code. You can stop for a break at any time and carry on later. Keep a diary as you go. If you reach a point where you would have stopped playing, write down when and why, then carry on.';
-const SYSTEM = 'You are a person who has sat down to play a game. The game is already open at the link. Your tools are your eyes and hands: they show you its screen and let you act on it, and the diary is the note tool. The diary is your memory between sessions, so write in it what you would want to remember. The game keeps running while you think.';
+// How a message from the launcher is marked inside a tool's answer, where the game's own words are too.
+export const FROM = 'From the people running your sitting:';
+export const SYSTEM = `You are a person who has sat down to play a game. The game is already open at the link. Your tools are your eyes and hands: they show you its screen and let you act on it, and the diary is the note tool. The diary is your memory between sessions, so write in it what you would want to remember. The game keeps running while you think. The people running your sitting can also speak to you through the tools, in a line that begins "${FROM}". That line is from them, not from the game: do what it asks. It is how they tell you when to write your diary and when to stop, and the game stands still meanwhile. It is how the sitting is arranged and no part of the game, so leave it out of your diary and your report.`;
 
 export const firstPrompt = (kind, url) => `${PROMPT}\n\n${url}\n\n${KINDS[kind].line}`;
 
@@ -91,6 +101,18 @@ export function sessionTokens(events) {
 
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : `${Math.round(n / 1000)}k`);
 export const tokenLine = (t) => `tokens: ${k(t.input + t.cacheWrite + t.cacheRead)} in (${k(t.cacheRead)} from cache, ${k(t.cacheWrite)} written to it, ${k(t.input)} fresh), ${k(t.output)} out${t.usd ? `, $${t.usd.toFixed(2)} at list price` : ''}`;
+
+export function estimateLine(minutes) {
+  const n = minutes + WRAP_MIN;
+  return `estimate for ${minutes} minutes: about ${k(n * PER_MINUTE.input)} tokens in (most from cache), ${k(n * PER_MINUTE.output)} out, $${(n * PER_MINUTE.usd).toFixed(2)} at list price for a Sonnet player`;
+}
+
+// Why this shell may not start a player, or null.
+export function refusal({ approved, env = process.env }) {
+  if (env.CI) return 'CI is set: a player is never started from CI';
+  if (!approved?.trim()) return 'no --approved: team-lead starts a player only after the owner\'s yes for this round, quoted or linked here';
+  return null;
+}
 
 // Why a session's transcript does not show a player cut off from the project; empty when it does.
 export function isolationProblems(events, { forbidden = [] } = {}) {
@@ -232,7 +254,7 @@ async function summary(folder, player) {
 }
 
 function usage(message) {
-  console.error(`${message ? `fresh-player: ${message}\n` : ''}usage: fresh-player.mjs sit <name> [--kind ${Object.keys(KINDS).join('|')} --release <tag>] [--minutes 45] [--model sonnet] [--context ${CONTEXT}] | ask <name> "<question>" | report <name>`);
+  console.error(`${message ? `fresh-player: ${message}\n` : ''}usage: fresh-player.mjs sit <name> [--kind ${Object.keys(KINDS).join('|')} --release <tag>] [--minutes 45] [--model sonnet] [--context ${CONTEXT}] --approved "<yes>" | ask <name> "<question>" --approved "<yes>" | report <name>`);
   process.exit(2);
 }
 
@@ -241,7 +263,7 @@ function parse(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--')) { words.push(argv[i]); continue; }
     const key = argv[i].slice(2);
-    if (!['kind', 'release', 'minutes', 'model', 'context'].includes(key) || argv[i + 1] === undefined) usage(`bad option ${argv[i]}`);
+    if (!['kind', 'release', 'minutes', 'model', 'context', 'approved'].includes(key) || argv[i + 1] === undefined) usage(`bad option ${argv[i]}`);
     opts[key] = argv[++i];
   }
   return { opts, words };
@@ -268,6 +290,9 @@ async function main(argv) {
   const context = Number(opts.context ?? CONTEXT);
   if (!(context >= 20000)) usage('--context wants a number of tokens, 20000 or more');
   const model = opts.model ?? saved?.model ?? 'sonnet';
+  if (command === 'sit') console.log(estimateLine(minutes));
+  const refused = refusal({ approved: opts.approved });
+  if (refused) { console.error(`fresh-player: refused: ${refused}`); return 1; }
   if (command === 'sit' && saved && played(saved) >= MAX_HOURS * 60) { console.error(`fresh-player: ${name} has played ${MAX_HOURS} hours, the most a player gets`); return 1; }
   const why = command === 'sit' && busyReason();
   if (why) { console.error(`fresh-player: not starting: ${why}`); return 1; }
@@ -275,6 +300,7 @@ async function main(argv) {
   mkdirSync(folder, { recursive: true });
   const releaseTable = await holdTable(root);
   if (!releaseTable) { console.error('fresh-player: another player is sitting'); return 1; }
+  appendFileSync(join(folder, 'approvals.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), command, approved: opts.approved, model, ...(command === 'sit' ? { minutes } : { question }) })}\n`);
   const children = new Set();
   let game, stopped = false, saveSitting = () => {};
   const stop = async (signal) => {
