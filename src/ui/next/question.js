@@ -12,7 +12,8 @@ const fmt = (key, v) => (v == null ? '' : key === 'cash' ? fmtMoney(v) : key ===
 export function createQuestion({ root, choose, onPreview }) {
   const el = h('div.nx-card', { role: 'dialog', 'aria-modal': 'false', hidden: true, 'data-occludes': '' });
   const below = h('div.nx-below', { text: 'More below ▾', hidden: true });
-  const more = () => { below.hidden = el.scrollTop + el.clientHeight >= el.scrollHeight - 8; };
+  let scroller = el;
+  const more = () => { below.hidden = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 8; };
   el.addEventListener('scroll', more, { passive: true });
   addEventListener('resize', more);
   root.append(el);
@@ -23,6 +24,30 @@ export function createQuestion({ root, choose, onPreview }) {
   let heads = [];
   let buttons = [];
   let previewing = -1;
+  // A company-changing question takes the bottom of the screen; its choices stand side by side and each one
+  // waits for Agree.
+  let big = false;
+  let picked = -1;
+  let agreeBtn = null;
+  let look = null;
+
+  function pick(i) {
+    const d = latest.pendingDecision ?? shown;
+    const c = d.choices[i];
+    if (!c) return;
+    // One that cannot be had goes to the game, which says why.
+    if (!big || c.available === false) { choose(i); return; }
+    picked = i;
+    preview(latest, i);
+    agreeBtn.disabled = false;
+    setText(agreeBtn, `Agree to ${i + 1}`);
+    buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
+  }
+
+  function setLooking(on) {
+    el.classList.toggle('nx-looking', on);
+    setText(look, on ? 'Back to the choices' : 'Look at the office');
+  }
 
   function preview(s, i) {
     if (i === previewing) return;
@@ -42,9 +67,22 @@ export function createQuestion({ root, choose, onPreview }) {
     const asker = s.staff.find((p) => p.id === d.subjectId) ?? s.staff.find((p) => p.founder) ?? null;
     const now = totals(s, null).now;
     cells = { next: {} };
-    label = h('span.nx-with');
+    big = d.size === 'company';
+    picked = -1;
+    el.classList.toggle('nx-band', big);
+    el.classList.remove('nx-looking');
+    label = big ? null : h('span.nx-with');
     // A column only for a figure some choice moves; with none, no table.
-    heads = HEADS.filter(([key]) => views.some((v) => v.cells[key]));
+    const moving = HEADS.filter(([key]) => views.some((v) => v.cells[key]));
+    heads = big ? [] : moving;
+    const later = views.some((v) => v.notes.length || v.vague);
+    const figure = (v, key) => {
+      const cell = v.cells[key];
+      if (!cell) return null;
+      // Stamina in the column is what the team loses on average; each person's share is named under the choice.
+      const amount = key === 'strain' && v.each.size && here.size ? Math.round(v.pooled / here.size) : cell.amount;
+      return { bad: cell.good === false, text: shortAmount({ ...cell, amount }) };
+    };
     const table = !heads.length ? null : h('div.nx-have', { style: { gridTemplateColumns: `1fr repeat(${heads.length}, minmax(4em, auto))` } },
       h('span'), ...heads.map(([, name]) => h('span.nx-head', { text: name })),
       h('span', { text: 'You have now' }), ...heads.map(([key]) => h('span.nx-fig', { text: fmt(key, now[key]) })),
@@ -57,40 +95,58 @@ export function createQuestion({ root, choose, onPreview }) {
       const touches = v.who.length ? `Touches ${v.who.length} ${v.who.length === 1 ? 'person' : 'people'}${away ? `, ${away} at home` : ''}` : '';
       const shares = [...v.each.values()];
       const same = shares.length && shares.every((n) => n === shares[0]);
-      const sub = [same ? `${touches}, ${shortAmount({ ...v.cells.strain, amount: shares[0] })} each` : touches, ...v.notes].filter(Boolean).join(' · ');
+      const share = same ? `${touches}, ${shortAmount({ ...v.cells.strain, amount: shares[0] })} each` : touches;
+      const sub = (big ? [share] : [share, ...v.notes]).filter(Boolean).join(' · ');
+      const words = h('span.nx-what', null, h('b', { text: c.label }),
+        // The hint says in words what the figures cannot, so it is always on the row.
+        off && c.reason ? h('span.nx-sub', { text: c.reason }) : null,
+        c.hint ? h('span.nx-sub.nx-hint', { text: c.hint }) : null,
+        sub ? h('span.nx-sub', { text: sub }) : null);
+      // Side by side, every choice has the same rows, so they read across.
+      const rows = !big ? null : h('span.nx-rows', null,
+        ...moving.map(([key, name]) => {
+          const f = figure(v, key);
+          return h('span.nx-line2', null, h('span', { text: key === 'strain' ? 'Stamina, team average' : name }),
+            f ? h(`span.nx-fig${f.bad ? '.nx-bad' : ''}`, { text: f.text }) : h('span.nx-none', { text: 'no change' }));
+        }),
+        later ? h('span.nx-line2', null, h('span', { text: 'Also' }),
+          h('span.nx-also', { text: [...v.notes, v.vague ? 'hard to say' : null].filter(Boolean).join(' · ') || 'nothing else' })) : null);
       const b = h(`button.nx-choice${off ? '.nx-off' : ''}`, { type: 'button' },
-        h('span.nx-key', { text: String(i + 1) }),
-        h('span.nx-what', null, h('b', { text: c.label }),
-          // The hint says in words what the figures cannot, so it is always on the row.
-          off && c.reason ? h('span.nx-sub', { text: c.reason }) : null,
-          c.hint ? h('span.nx-sub.nx-hint', { text: c.hint }) : null,
-          sub ? h('span.nx-sub', { text: sub }) : null),
-        h('span.nx-costs', null,
+        h('span.nx-key', { text: String(i + 1) }), words,
+        big ? rows : h('span.nx-costs', null,
           ...HEADS.map(([key]) => {
-            const cell = v.cells[key];
-            if (!cell) return null;
-            // Stamina in the column is what the team loses on average; each person's share is named under the choice.
-            const amount = key === 'strain' && v.each.size && here.size ? Math.round(v.pooled / here.size) : cell.amount;
-            return h(`span.nx-cost.nx-c-${key}${cell.good === false ? '.nx-bad' : ''}`, { text: shortAmount({ ...cell, amount }) });
+            const f = figure(v, key);
+            return f ? h(`span.nx-cost.nx-c-${key}${f.bad ? '.nx-bad' : ''}`, { text: f.text }) : null;
           }),
           v.vague ? h('span.nx-vague', { text: 'hard to say' }) : null));
       // A finger or a held button previews; letting go on the same row agrees; sliding off takes it back.
+      // In the band the picked choice stays previewed.
       b.addEventListener('pointerenter', () => preview(ctxState(), i));
-      b.addEventListener('pointerleave', () => preview(ctxState(), -1));
+      b.addEventListener('pointerleave', () => preview(ctxState(), picked));
       b.addEventListener('pointerdown', (e) => { b.releasePointerCapture?.(e.pointerId); preview(ctxState(), i); });
       b.addEventListener('focus', () => preview(ctxState(), i));
-      b.addEventListener('click', () => choose(i));
+      b.addEventListener('click', () => pick(i));
       return b;
     });
+    look = agreeBtn = null;
+    let foot = null;
+    if (big) {
+      look = h('button.nx-btn.nx-look', { type: 'button', text: 'Look at the office', onclick: () => setLooking(!el.classList.contains('nx-looking')) });
+      agreeBtn = h('button.nx-btn.nx-turn.nx-agree', { type: 'button', text: 'Agree', disabled: true, onclick: () => { if (picked >= 0) choose(picked); } });
+      foot = h('div.nx-foot', null, below, look, h('span.nx-sub', { text: 'Nothing happens until you agree.' }), agreeBtn);
+    }
     // replaceChildren writes a missing part out as the word "null", so those are left out first.
-    el.replaceChildren(...[
+    const above = [
       h('div.nx-title', null, h('h2', { text: d.title })),
       asker ? h('div.nx-asker', null, portrait(asker, 56), h('div', null, h('b', { text: asker.name }), roleChip(asker.role))) : null,
       h('p', { text: d.text }),
       table,
       h('div.nx-choices', null, ...buttons),
-      below,
-    ].filter(Boolean));
+    ].filter(Boolean);
+    // The band scrolls above its foot, so the foot never covers a choice.
+    scroller = big ? h('div.nx-bandbody', null, ...above) : el;
+    if (big) scroller.addEventListener('scroll', more, { passive: true });
+    el.replaceChildren(...(big ? [scroller, foot] : [...above, below]));
     requestAnimationFrame(more);
   }
 
@@ -107,5 +163,19 @@ export function createQuestion({ root, choose, onPreview }) {
       else { el.replaceChildren(); onPreview(null); }
     },
     get open() { return !!shown; },
+    get big() { return !!shown && big; },
+    // In the band the number keys try a choice and Enter agrees to it. True when the key was taken.
+    onKey(e) {
+      if (!shown || !big) return false;
+      const n = Number(e.key);
+      if (n >= 1 && n <= shown.choices.length) { if (el.classList.contains('nx-looking')) setLooking(false); pick(n - 1); return true; }
+      if (e.key !== 'Enter' || el.classList.contains('nx-looking') || e.target?.closest?.('.nx-look, .nx-agree')) return false;
+      // Enter on a focused choice tries that one, whatever was picked before.
+      const at = buttons.indexOf(e.target?.closest?.('.nx-choice'));
+      if (at >= 0) { pick(at); return true; }
+      if (picked < 0) return false;
+      choose(picked);
+      return true;
+    },
   };
 }
