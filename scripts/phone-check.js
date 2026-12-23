@@ -920,21 +920,25 @@ const CHECKS = {
         }
       }
     }
-    // With a question up, the caption stands aside; once it is answered Skip is back on the screen.
-    const at = await page.evaluate(async () => {
+    // With a question up, the caption stands aside and keeps its place. The question is a real one, held long
+    // enough for the screen to measure itself while it is up: a phone's menu is hidden under it.
+    const menuUp = () => page.evaluate(() => document.querySelector('.hitl.nxt').style.getPropertyValue('--nx-menu-up'));
+    const before = await menuUp();
+    await page.evaluate(() => {
       const H = window.__HITL;
       window.__spot = { kind: 'visitor', key: 'check-asking', caption: 'Someone is at the door', holds: false };
       H.controls.renderer.spotlight = () => window.__spot;
       dispatchEvent(new CustomEvent('hitl:spotlight'));
-      const layer = document.querySelector('.hitl.nxt');
-      const cap = () => document.querySelector('.moment-cap');
-      layer.classList.add('nx-asking');
-      const hidden = getComputedStyle(cap()).visibility === 'hidden';
-      layer.classList.remove('nx-asking');
-      return { hidden, top: document.querySelector('.moment-cap .mcap-skip').getBoundingClientRect().top };
+      H.state.pendingDecision = { eventId: 'senior_grumble', title: 'A senior engineer has concerns', text: 'Is my job just reviewing robot PRs now?',
+        subjectId: null, choices: [{ label: 'Give them a hard problem', hint: 'Meaning up' }, { label: 'Ignore it', hint: 'Meaning down' }] };
     });
-    if (!at.hidden) fails.push('the scene caption lies over a question');
-    if (at.top < 0) fails.push('Skip is off the screen after a question');
+    await wait(page, 700);
+    const hidden = await page.evaluate(() => getComputedStyle(document.querySelector('.moment-cap')).visibility === 'hidden');
+    if (!hidden) fails.push('the scene caption lies over a question');
+    const during = await menuUp();
+    if (during !== before) fails.push(`the caption's place moved from ${before} to ${during} under a question, so Skip comes back off the screen`);
+    await page.evaluate(() => { window.__HITL.state.pendingDecision = null; });
+    await wait(page, 400);
     // A small question in the chat, with a scene playing and a product down: its replies and what happens
     // unanswered can be seen, the caption lies over none of it, and the red warning stays in sight.
     const asks = touchy ? [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 667, height: 375 }, { width: 768, height: 1024 }]
