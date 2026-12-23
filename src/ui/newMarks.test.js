@@ -1,0 +1,25 @@
+// @vitest-environment happy-dom
+import { beforeEach, expect, it } from 'vitest';
+import { createNewMarks } from './newMarks.js';
+
+const company = { flags: { saveSlot: 1 }, seed: 3, companyName: 'Acme' };
+beforeEach(() => localStorage.clear());
+
+it('keeps a mark across a reload until its menu is opened', () => {
+  const marks = createNewMarks();
+  marks.load(company);
+  marks.add('marketing');
+  marks.add('reports');
+  expect(createNewMarks().load(company)).toEqual(['marketing', 'reports']);
+  marks.opened('marketing');
+  expect(createNewMarks().load(company)).toEqual(['reports']);
+  expect(createNewMarks().load({ ...company, companyName: 'Other' })).toEqual([]);
+});
+
+it('keeps a mark made before the company had a save slot', () => {
+  const marks = createNewMarks();
+  marks.load({ flags: {} });
+  marks.add('ops');
+  marks.sync(company);
+  expect(createNewMarks().load(company)).toEqual(['ops']);
+});

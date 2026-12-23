@@ -317,9 +317,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function say(e, s) {
     const who = s.staff.find((p) => p.id === e.fromId || p.name === e.from);
     const face = who ? portraitImg(who, 34) : h('div.nx-face', null, icon(e.from?.startsWith('@') ? (chatApp(s).id === 'yak' ? BOT_ICON[e.from] ?? 'bot.generic' : 'brand.desknet') : 'bot.news', { size: 24 }));
-    // News that leads somewhere is pressed to go there.
-    lines.push(h(e.action ? 'button.nx-line.nx-pressable' : 'div.nx-line', e.action ? { type: 'button', onclick: e.action } : null, face,
-      h('div', null, h('b', { text: who ? firstName(who) : String(e.from ?? 'News') }), h('span', { text: e.text }))));
+    // News that leads somewhere carries a button to go there.
+    lines.push(h('div.nx-line', null, face,
+      h('div', null, h('b', { text: who ? firstName(who) : String(e.from ?? 'News') }), h('span', { text: e.text })),
+      e.action ? h('button.nx-btn.nx-show', { type: 'button', text: 'Show me', onclick: e.action }) : null));
     if (lines.length > 3) lines.shift();
     chatList.replaceChildren(...lines);
     yak.classList.remove('nx-quiet');

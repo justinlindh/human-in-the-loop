@@ -23,6 +23,7 @@ import { progressBar, goalsDoneText } from './goalProgress.js';
 import { createGrowth, growthToast } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
+import { createNewMarks } from './newMarks.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
@@ -214,7 +215,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       const group = sectionsFor(id, getState());
       return group && { ...group, tabs: group.tabs.map((t) => ({ ...t, isNew: t.id !== id && newMenus.has(t.id) })) };
     } : undefined,
-    onChange: (id) => { if (id === 'office') officePrompt.opened(getState()); if (id && newMenus.delete(id)) menu.setNew(id, false); sfx(id ? 'open' : 'close'); if (!popups.open) toasts.setDock(id ? menu.dockEl : null); },
+    onChange: (id) => { if (id === 'office') officePrompt.opened(getState()); if (id && newMenus.delete(id)) { menu.setNew(id, false); marks.opened(id); } sfx(id ? 'open' : 'close'); if (!popups.open) toasts.setDock(id ? menu.dockEl : null); },
   });
   bottom.append(h('div'));
 
@@ -243,6 +244,14 @@ export function createUI({ root, getState, dispatch, controls }) {
   const hostOf = (key) => UNLOCK_HOST[key] ?? (key.startsWith('policy.') ? 'policies' : null);
   const newMenus = new Set();
   ui.newMenus = newMenus;
+  const marks = createNewMarks();
+  // The mark for something new, which stays until the player opens that menu.
+  function markNew(id) {
+    if (menu.current === id) return;
+    newMenus.add(id);
+    menu.setNew(id, true);
+    marks.add(id);
+  }
   let squadsToldWeek = null;
   let menuSig = null;
   function syncMenus(state, animate = false) {
@@ -266,13 +275,13 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (keys.length) syncMenus(state, true);
     const quiet = toastUnlocks(state, keys, era);
     for (const key of quiet) {
-      if (menu.current !== 'policies') { newMenus.add('policies'); menu.setNew('policies', true); }
+      markNew('policies');
       toasts.push(`${unlockInfo(key).title}. It's in Policies.`, 'good', { action: () => menu.open('policies') });
     }
     keys = keys.filter((k) => !quiet.includes(k));
     let items = keys.map((key) => {
       const host = hostOf(key);
-      if (host && menu.current !== host) { newMenus.add(host); menu.setNew(host, true); }
+      if (host) markNew(host);
       const label = host ? (MENU.find((m) => m.id === host)?.label ?? host) : null;
       return { key, menuId: host, menuLabel: label };
     });
@@ -289,7 +298,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       const d = state.pendingDecision;
       const own = d && d.eventId === `era_${era.eraId}` ? d.title : null;
       announcer.era(era.eraId, state.week, own, keys.filter((k) => k !== 'meaning'), calendarDate(state));
-      if (revealMeaning && menu.current !== 'staff') { newMenus.add('staff'); menu.setNew('staff', true); }
+      if (revealMeaning) markNew('staff');
     }
     const told = era ? [] : items;
     if (era && revealMeaning) told.push({ key: 'meaning', menuId: 'staff', menuLabel: 'Staff' });
@@ -436,7 +445,9 @@ export function createUI({ root, getState, dispatch, controls }) {
       announcer.reset(); spacing.reset(); growth.reset(); trainingCard.clear(); forgetOverseers(); advisors.reset(); officePrompt.reset(); runwaySlow.reset(); buildMode.exit(); menuSig = null;
       for (const id of newMenus) menu.setNew(id, false);
       newMenus.clear();
+      for (const id of marks.load(state)) { newMenus.add(id); menu.setNew(id, true); }
     }
+    marks.sync(state);
     if (state.week === loggedWeek) return;
     loggedWeek = state.week;
     const log = ctx.meaningLog;
@@ -686,6 +697,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           const g = GOAL[e.goalId];
           if (e.goalId === 'ten_years' && next) {
             const open = retireOptions(state).ipo?.ok ? ' An IPO is available right now.' : '';
+            markNew('reports');
             next.news(`Ten years in! You can now retire: go public or sell, from Company reports.${open}`, state, () => menu.open('reports'));
           } else if (e.goalId === 'ten_years') {
             announcer.milestone({
