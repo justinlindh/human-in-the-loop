@@ -268,10 +268,6 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
     r.emoteAge = 0;
   }
 
-  function placedOf(pred) {
-    return [...office.placed.values()].filter(pred);
-  }
-
   // Perches: tops of racks and desks, as a floor spot to hop from, a perch point, and its height.
   function perches(kind) {
     const out = [];

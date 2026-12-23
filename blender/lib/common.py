@@ -206,23 +206,6 @@ def place(objs, x=0.0, y=0.0, rz=0.0):
     return objs
 
 
-def subdivide(o, levels=1):
-    m = o.modifiers.new('sub', 'SUBSURF')
-    m.levels = levels
-    m.render_levels = levels
-    return o
-
-
-def displace_noise(o, strength=0.05, size=0.3, seed=1):
-    tex = bpy.data.textures.new(f'n{seed}', 'CLOUDS')
-    tex.noise_scale = size
-    d = o.modifiers.new('disp', 'DISPLACE')
-    d.texture = tex
-    d.strength = strength
-    d.mid_level = 0.5
-    return o
-
-
 def apply_mods(o):
     bpy.context.view_layer.objects.active = o
     for s in bpy.context.selected_objects:

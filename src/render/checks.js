@@ -600,7 +600,7 @@ export async function runWalkChecks(R, S, { dt = 1 / 30 } = {}) {
     const L = R.office.current.L;
     const target = R.office.current.zones.door;
     // Walk to the far corner area, then drop a desk on the path a couple of meters ahead.
-    const perks = [...R.office.placed.values()].filter((e) => ['couch', 'nap_pod', 'arcade', 'library', 'espresso', 'coffee_corner'].includes(e.itemId));
+    const perks = [...R.office.placed.values()].filter((e) => ['couch', 'nap_pod', 'arcade', 'library', 'espresso'].includes(e.itemId));
     const far = perks.sort((a, b) => Math.hypot(b.target.x - root.position.x, b.target.z - root.position.z) - Math.hypot(a.target.x - root.position.x, a.target.z - root.position.z))[0];
     R.perks.send([who], far.id, { dur: 20 });
     step(15);
@@ -991,7 +991,7 @@ export async function runPropChecks(R, S, { dt = 1 / 30 } = {}) {
   {
     const who = ids[2];
     const root = charOf(R.scene, who);
-    const perks = [...R.office.placed.values()].filter((e) => ['couch', 'nap_pod', 'arcade', 'library', 'espresso', 'coffee_corner'].includes(e.itemId));
+    const perks = [...R.office.placed.values()].filter((e) => ['couch', 'nap_pod', 'arcade', 'library', 'espresso'].includes(e.itemId));
     const far = perks.sort((a, b) => Math.hypot(b.target.x - root.position.x, b.target.z - root.position.z) - Math.hypot(a.target.x - root.position.x, a.target.z - root.position.z))[0];
     R.perks.hold = true;
     R.perks.send([who], far.id, { dur: 20 });

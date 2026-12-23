@@ -183,7 +183,7 @@ const HEAD_MARGIN = 0.24;
 // Furniture ids the sim may use for the same thing, mapped to how the renderer builds it.
 const KIND = {
   desk: 'desk', desk_set: 'desk', meeting_table: 'meeting', meeting: 'meeting', whiteboard: 'whiteboard',
-  coffee_corner: 'coffee', coffee: 'coffee', kitchenette: 'coffee', plant: 'plant', plants: 'plant', plant_tall: 'plant',
+  plant: 'plant', plants: 'plant', plant_tall: 'plant',
   bookshelf: 'bookshelf', couch: 'couch', sofa: 'couch', rack: 'rack', water_cooler: 'cooler',
   ping_pong_table: 'pingpong', ping_pong: 'pingpong', foosball: 'foosball',
 };
@@ -436,7 +436,6 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   else if (kind === 'meeting') inner = meetingTable(f.w, f.h, era);
   else if (p.itemId === 'monitoring_wall' && era === 'classic') inner = statusTv(screens);
   else if (kind === 'whiteboard') inner = getModel('whiteboard');
-  else if (kind === 'coffee') inner = getModel('kitchenette');
   else if (kind === 'cooler') inner = getModel(coolerModel(eraArtActive() ? artEra : era));
   else if (kind === 'plant') inner = getModel('plant_tall');
   else if (kind === 'bookshelf') inner = getModel('bookshelf');
@@ -1239,7 +1238,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         cur.dyn.noc = { id: e.id, level: n.level, look: n, seats: n.seats.map((q) => ({ ...w(q), nap: q.nap })),stands: n.stands.map(w) };
       } else if (kind === 'rack' || e.itemId === 'server_rack') {
         cur.dyn.racks.push(e.obj);
-      } else if (kind === 'coffee' || e.itemId === 'espresso') {
+      } else if (e.itemId === 'espresso') {
         Z.coffee ??= frontOf(e, 0.5);
       } else if (kind === 'whiteboard' || e.itemId === 'whiteboard_wall') {
         Z.whiteboard ??= boardSide(e, cur.L);

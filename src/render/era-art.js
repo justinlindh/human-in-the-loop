@@ -3,15 +3,14 @@ import { packOn } from './packs.js';
 
 // Era art is on for any company founded in an era mode, which follows its saved calendar and era, and
 // for a fixed preview (`?eras&eraArt=<era>`, the mock scenes). A Classic founding keeps the ordinary
-// office, and `?eras=0` (or `off`, `false`) keeps it for every company, as it turns off era starts.
+// office.
 const query = new URLSearchParams(globalThis.location?.search ?? '');
 const ERAS = ['preinternet', 'dotcom', 'dotcom-bust', 'web2', 'classic', 'chatgbt', 'agents', 'consolidation', 'plateau', 'calendar'];
-export const ERAS_OFF = ['0', 'off', 'false'].includes((query.get('eras') ?? '').toLowerCase());
 const selected = query.get('eraArt');
-export const ERA_ART_PREVIEW = !ERAS_OFF && query.has('eras') && ERAS.includes(selected);
+export const ERA_ART_PREVIEW = query.has('eras') && ERAS.includes(selected);
 // `?eras` loads the era models with the rest at the start (previews, checks and tools that step the
 // game without waiting); otherwise they load once a company needs them (eraArtWanted).
-export const ERA_MODELS_AT_START = !ERAS_OFF && query.has('eras');
+export const ERA_MODELS_AT_START = query.has('eras');
 export const ERA_ART_MODELS = [
   'era_crt_desk', 'era_cubicle', 'era_sock_billboard',
   'era_retail_boxes', 'era_floppy_stack', 'era_cd_spindle', 'era_dotcom_board',
@@ -32,7 +31,7 @@ export const ERA_STREET = {
   plateau: { datacentre: 'era_datacentre_overgrown', bikes: [6, 12], cyclists: true, quiet: true },
 };
 
-const eraArtOn = (state) => ERA_ART_PREVIEW || (!ERAS_OFF && !!state.founding?.startEra);
+const eraArtOn = (state) => ERA_ART_PREVIEW || !!state.founding?.startEra;
 // Whether this company wears era art or era clothes (an era start, or the Throwback pack), so the
 // era models must be loaded first.
 export const eraArtWanted = (state) => !!state && (eraArtOn(state) || packOn(state, 'throwback'));
