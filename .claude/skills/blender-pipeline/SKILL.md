@@ -87,3 +87,4 @@ A model within its budget can still push a crowded office over the scene's limit
 - See-through parts sort badly inside each other. Keep glass to one simple shell, and check that nothing solid pokes through it.
 - Black faces in the game mean flipped normals: `bmesh.ops.recalc_face_normals` before export.
 - Using a palette colour on a new model can change the order in which surfaces are drawn, since materials draw in the order they were made. If a scene gets slower without more triangles, look there first.
+- A Blender version other than the one the committed models came from rewrites every `.glb`. Commit only the models you meant to change and restore the rest.

@@ -118,13 +118,13 @@ describe('Local CI comment', () => {
   })
   test('the description names failed steps, flags the timeout and points at the kept logs', () => {
     const text = describeLocalCi(body, 9, 'abcdef0123')
-    expect(text).toContain('render-checks: FAIL after 1200s (the step limit: a ci-rerun candidate)')
+    expect(text).toContain('render-checks: FAIL after 1200s (the step limit)')
     expect(text).toContain('golden: FAIL after 80s')
     expect(text).toContain('pr9-abcdef0')
     expect(text).not.toContain('deps')
   })
   test('a machine error says so', () => {
-    expect(describeLocalCi(body.replace('FAIL\n', 'ERROR (the machine, not the code)\n'), 9, 'abcdef0')).toContain('ci-rerun label')
+    expect(describeLocalCi(body.replace('FAIL\n', 'ERROR (the machine, not the code)\n'), 9, 'abcdef0')).toContain('The machine failed, not the code.')
   })
 })
 
