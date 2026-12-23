@@ -85,6 +85,12 @@ const BAT_UP_S = 0.15;                     // seconds the arm takes to come up b
 const HAMMER_SHOULDER = [2.8, 0, 0.43];   // the sledgehammer's, carried the same way, its head out past the shoulder, where it still shows over a walker coming toward the camera
 const SHOULDER_UP_S = 0.3;  // seconds of walking before the hammer goes up on the shoulder, once the arm is there
 const WAVE_CLEAR = 1.1;     // and with room to stop and wave: clear of the desk's corner too
+const WAVE_BAG = 0.33;      // the bag and the waving arm are this far to the camera's right
+// What the camera should see of them there, as metres to the right and up: the body, the arm, the bag.
+const WAVE_POINTS = [
+  ...[0.12, 0.35, 0.6, 0.85, 1.1].flatMap((y) => [-0.15, 0, 0.15].map((a) => [a, y])),
+  [0.27, 0.7], [0.32, 0.85], [0.36, 1], [0.24, 0.12], [0.42, 0.12], [WAVE_BAG, 0.25],
+];
 const CHAIR_CLEAR = 0.65;  // metres from a desk seat a carrier keeps: the chair reaches about 0.36 from it, plus a body
 const TWIST_STEP = 0.1, END_ON_HOLD = 0.8, TWIST_EASE = 0.3;   // metres: turn samples, how far an end-on stretch reaches, and its easing
 const SETTLE_S = 0.5;        // the visitor's cast waits this long before setting off
@@ -849,24 +855,28 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   const ray = new THREE.Raycaster(), rayFrom = new THREE.Vector3();
   // With `body`, the whole standing body: shoulders and head too, and both sides of it.
   function inView(at, { body = false, turn = 0, walls = false } = {}) {
+    const covered = coverTest({ turn, walls });
+    if (covered) for (const y of body ? [0.25, 0.5, 0.85, 1.1] : [0.25, 0.5, 0.85]) for (const a of body ? [-0.13, 0, 0.13] : [0]) if (covered(at, a, y)) return false;
+    if (covered && body && personInFront(at, getYaw() + turn)) return false;
+    return !columnInFront(at, getYaw() + turn);
+  }
+  // Whether something hides a point from the camera: `across` metres to the camera's right of `at`, at
+  // height `y`. Null while there is no camera to ask.
+  function coverTest({ turn = 0, walls = false } = {}) {
     const cam = getCamera?.();
-    if (!cam || !office.current) return !columnInFront(at, getYaw() + turn);
+    if (!cam || !office.current) return null;
     ray.camera = cam;
     const dir = new THREE.Vector3();
     cam.getWorldDirection(dir).negate();
     if (turn) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
-    const ys = body ? [0.25, 0.5, 0.85, 1.1] : [0.25, 0.5, 0.85];
-    const across = body ? [-0.13, 0, 0.13] : [0];
     const sx = dir.z, sz = -dir.x, sl = Math.hypot(sx, sz) || 1;
     const { targets, drawn } = office.sightBlockers({ shell: walls });
     ray.far = 12;
-    for (const y of ys) for (const a of across) {
-      ray.set(rayFrom.set(at.x + (sx / sl) * a, y, at.z + (sz / sl) * a), dir);
-      if (ray.intersectObjects(targets, true).some((hit) => hit.object.isMesh && drawn(hit.object)
-        && ![].concat(hit.object.material).every((m) => m?.transparent && m.opacity < 0.5))) return false;
-    }
-    if (body && personInFront(at, getYaw() + turn)) return false;
-    return !columnInFront(at, getYaw() + turn);
+    return (at, across, y) => {
+      ray.set(rayFrom.set(at.x + (sx / sl) * across, y, at.z + (sz / sl) * across), dir);
+      return ray.intersectObjects(targets, true).some((hit) => hit.object.isMesh && drawn(hit.object)
+        && ![].concat(hit.object.material).every((m) => m?.transparent && m.opacity < 0.5));
+    };
   }
   // Someone standing or sitting between `at` and the camera, close enough to hide a body there.
   function personInFront(at, yaw = getYaw()) {
@@ -2044,15 +2054,22 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
       checks: { inView: (q) => inView(q, { body: true, walls: true }) },
     });
   }
-  // Open floor to stop and wave from (training.js), well clear of every desk, their own included.
+  // Open floor to stop and wave from (training.js), well clear of every desk, their own included, with
+  // room for a bag beside them. The nearest where the camera sees all of them, the raised arm and the
+  // bag too; in an office with no such place, the one where the least is hidden.
   function wavingSpot(r) {
+    const yaw = getYaw(), covered = coverTest({ walls: true });
+    const bag = (q) => ({ x: q.x + Math.cos(yaw) * WAVE_BAG, z: q.z - Math.sin(yaw) * WAVE_BAG });
     return choose(r.pos, 'training', 'goer', {
-      ring: { radii: [1.1, 1.5, 2, 2.5, 3, 4], count: 16 },
-      needs: ['clear', 'chairClear', 'inView'],
+      ring: { radii: [1.1, 1.5, 2, 2.5, 3, 3.5, 4, 5], count: 16 },
+      needs: ['clear', 'chairClear', 'bagClear'],
       checks: {
         chairClear: (q) => [...office.placed.values()].every((e) => !e.desk?.seat || Math.hypot(e.desk.seat.x - q.x, e.desk.seat.z - q.z) >= WAVE_CLEAR),
-        inView: (q) => inView(q, { body: true, walls: true }),
+        bagClear: (q) => { const b = bag(q); return !office.nav().isBlocked(b.x, b.z, 0.12); },
       },
+      score: (q) => (covered ? WAVE_POINTS.filter(([a, y]) => covered(q, a, y)).length / WAVE_POINTS.length : 0)
+        + (personInFront(q) || personInFront(bag(q)) ? 0.5 : 0) + (columnInFront(q) || columnInFront(bag(q)) ? 0.5 : 0),
+      minScore: 0,
     });
   }
   return { growthSpot, wavingSpot, inView, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
