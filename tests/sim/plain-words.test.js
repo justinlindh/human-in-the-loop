@@ -18,7 +18,7 @@ import { ERAS } from '../../src/data/eras.js';
 import { TRAITS } from '../../src/data/traits.js';
 import { game, addStaff } from './helpers.js';
 
-const OLD = /tech debt|\bMRR\b|\bchurn|oversight|overseer|freshness/i;
+const OLD = /\bdebt\b|\bMRR\b|\bchurn|oversight|overseer|freshness/i;
 // Outcomes, replies, jokes and stories keep their own words; these fields tell the player what something does.
 const FIELDS = ['label', 'hint', 'desc', 'name', 'lockText', 'changes'];
 
