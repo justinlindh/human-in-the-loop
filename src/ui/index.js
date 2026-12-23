@@ -13,7 +13,7 @@ import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
 import { createMenu, MENU, menuOrder } from './menu.js';
 import { createNextUI, nextWanted } from './next/index.js';
-import { sectionsFor } from './next/model.js';
+import { sectionsFor, menuHidden } from './next/model.js';
 import { PANELS } from './panels/index.js';
 import { forgetOverseers } from './panels/automation.js';
 import { createPopups, launchToastCarded } from './popups.js';
@@ -354,9 +354,9 @@ export function createUI({ root, getState, dispatch, controls }) {
   };
 
   function goalsModal() {
-    // The new interface has them as a tab in Company.
-    if (next) { menu.open('goals'); return; }
+    // The new interface has them as a tab in Company, once that menu is there; until then, the box.
     const s = getState();
+    if (next && !menuHidden(s, 'reports')) { menu.open('goals'); return; }
     ctx.openModal({ title: `Goals: ${goalsCount(s)}`, iconName: 'star', body: goalList(s), cls: 'small' });
   }
   ui.openGoals = goalsModal;

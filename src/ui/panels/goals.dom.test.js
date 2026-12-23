@@ -22,6 +22,11 @@ describe('the goals tab', () => {
     expect(panel.el.querySelector('.goal')).toBe(first);
     s.goals.first_launch = { done: true, week: s.week };
     panel.update(s);
-    expect(panel.el.querySelectorAll('.goal.done').length).toBe(1);
+    expect(panel.el.querySelectorAll('.goal').length).toBe(1);
+    const fold = panel.el.querySelector('.goalfold');
+    expect(fold.textContent).toContain('1 done');
+    fold.click();
+    expect(panel.el.querySelector('.goalpast .goal.done b').textContent).toBeTruthy();
+    expect(panel.el.querySelector('.goalpast .muted')).toBe(null);
   });
 });

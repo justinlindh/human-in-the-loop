@@ -13,9 +13,9 @@ export function goalsCount(s) {
   return goalsDoneText(open.filter((g) => s.goals[g.id].done).length, open.length);
 }
 
-export function goalList(s) {
+export function goalList(s, goals = listed(s)) {
   let group = null;
-  return h('div.goallist', null, ...listed(s).flatMap((g) => {
+  return h('div.goallist', null, ...goals.flatMap((g) => {
     const st = s.goals[g.id];
     const head = g.group && g.group !== group ? h('div.ggroup', { text: (group = g.group) }) : null;
     const reward = goalReward(g);
@@ -30,16 +30,40 @@ export function goalList(s) {
 // What the list shows, so it is rebuilt only when that changes.
 const signature = (s) => listed(s).map((g) => { const st = s.goals[g.id], p = st.done ? null : goalProgress(s, g); return `${g.id}${st.done ? 'd' : ''}${st.skipped ? 's' : ''}${p ? p.n : ''}`; }).join('|');
 
+// A finished or skipped goal, by name and when.
+function pastRow(s, g) {
+  const st = s.goals[g.id];
+  const wk = st.done && !st.skipped && st.week != null ? calendarDate(s, st.week) : null;
+  return h(`div.goal${st.skipped ? '' : '.done'}`, null, h('span.gbox'), h('div.gwords', null, h('b', { text: goalText(s, g).name })),
+    h('span.gwk', { text: st.skipped ? 'skipped' : wk ? `${wk.year} Q${wk.quarter}` : '' }));
+}
+
+// The tab: what is left to aim for, then the finished ones folded into one line.
 export function goalsPanel() {
   const el = h('div.goalspanel');
   let sig = null;
+  let unfolded = false;
+  let state = null;
+  function draw() {
+    const s = state;
+    const all = listed(s);
+    const open = all.filter((g) => !s.goals[g.id].done && !s.goals[g.id].skipped);
+    const past = all.filter((g) => !open.includes(g));
+    const skipped = past.filter((g) => s.goals[g.id].skipped).length;
+    const words = [past.length > skipped ? `${past.length - skipped} done` : null, skipped ? `${skipped} skipped` : null].filter(Boolean).join(', ');
+    const fold = past.length ? h('button.btn.small.goalfold', { type: 'button', 'aria-expanded': String(unfolded), onclick: () => { unfolded = !unfolded; draw(); el.querySelector('.goalfold').focus(); } },
+      `${unfolded ? '▾' : '▸'} ${words}`) : null;
+    el.replaceChildren(...[h('b.goalcount', { text: goalsCount(s) }), goalList(s, open), fold,
+      fold && unfolded ? h('div.goallist.goalpast', null, ...past.map((g) => pastRow(s, g))) : null].filter(Boolean));
+  }
   return {
     el,
     update(s) {
+      state = s;
       const now = signature(s);
       if (now === sig) return;
       sig = now;
-      el.replaceChildren(h('b.goalcount', { text: goalsCount(s) }), goalList(s));
+      draw();
     },
   };
 }
