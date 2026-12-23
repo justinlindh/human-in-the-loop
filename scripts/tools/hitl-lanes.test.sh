@@ -15,12 +15,18 @@ printf '{"x":"You are `lane`"}\n{"usage":{"input_tokens":1,"cache_read_input_tok
 touch -d '1 minute ago' "$tmp/t1.jsonl"
 
 mkdir -p "$tmp/bin"
-# gh pr list prints $tmp/prs.json run through the --jq filter's input.
+# gh pr list prints $tmp/prs.json, and the commits API prints $tmp/commits.json, through the --jq filter.
 cat >"$tmp/bin/gh" <<F
 #!/usr/bin/env bash
-[ "\$1 \$2" = "pr list" ] || exit 1
-jq -r "\${@: -1}" "$tmp/prs.json"
+case "\$1 \$2" in
+  "pr list") jq -r "\${@: -1}" "$tmp/prs.json" ;;
+  "api repos/"*/commits*) jq -c "\${@: -1}" "$tmp/commits.json" ;;
+  *) exit 1 ;;
+esac
 F
+# commits <sha>:<parent>[,<parent>]...: the PR's commits, oldest first.
+commits() { printf '%s\n' "$@" | jq -Rsc '[split("\n")[:-1][] | split(":") | {sha: .[0], parents: [.[1] | split(",")[] | {sha: .}]}]' >"$tmp/commits.json"; }
+commits v:base
 # tmux: one pane showing @lane; send-keys is logged and a /compact appends a compact_boundary record.
 cat >"$tmp/bin/tmux" <<F
 #!/usr/bin/env bash
@@ -61,7 +67,7 @@ pr_row() { # <branch> <verdict or comment, oldest first>...: a pr list row
     pass) bodies+=("**Verdict: pass** (head bbb)\n\nthe earlier **Verdict: changes requested** was fixed") ;;
     comment) bodies+=("looks odd, but this is not a verdict: Verdict: changes requested") ;;
   esac; done
-  printf '%s\n' "${bodies[@]}" | jq -Rsc --arg b "$b" '{headRefName: $b, reviewDecision: "", reviews: [split("\n")[:-1][] | {body: ., state: "COMMENTED"}]}'
+  printf '%s\n' "${bodies[@]}" | jq -Rsc --arg b "$b" '{number: 7, headRefName: $b, reviewDecision: "", reviews: [split("\n")[:-1][] | {body: ., state: "COMMENTED", commit: {oid: "v"}}]}'
 }
 { echo '['; pr_row lane/topic changes; echo ','; pr_row other/topic changes; echo ']'; } >"$tmp/prs.json"
 ac lane --check; [ $rc -eq 3 ] && grep -qx 'held: lane has a PR with changes requested' "$tmp/out" || fail "held by changes requested: $rc $(cat "$tmp/out")"
@@ -69,7 +75,19 @@ ac --check lane; [ $rc -eq 3 ] || fail "--check may come first: $rc"
 echo "[$(pr_row lane/topic changes comment)]" >"$tmp/prs.json"
 ac lane --check; [ $rc -eq 3 ] || fail "a plain comment after the verdict does not release the lane: $rc $(cat "$tmp/out")"
 echo "[$(pr_row lane/topic pass changes)]" >"$tmp/prs.json"
-ac lane --check; [ $rc -eq 3 ] || fail "the latest verdict decides: a pass, then changes, holds (a new head with only a main merge keeps it too): $rc $(cat "$tmp/out")"
+ac lane --check; [ $rc -eq 3 ] || fail "the latest verdict decides: a pass, then changes, holds: $rc $(cat "$tmp/out")"
+# What was pushed since the verdict on commit v.
+commits a:base v:a m:v,main
+ac lane --check; [ $rc -eq 3 ] || fail "a head that only merges main keeps the hold: $rc $(cat "$tmp/out")"
+commits a:base v:a fix:v
+ac lane --check; [ $rc -eq 0 ] || fail "a fix pushed since the verdict releases: $rc $(cat "$tmp/out")"
+commits a:base v:a fix:v m:fix,main
+ac lane --check; [ $rc -eq 0 ] || fail "a fix, then a main merge, releases: $rc $(cat "$tmp/out")"
+commits rewritten:base
+ac lane --check; [ $rc -eq 0 ] || fail "a head rewritten since the verdict releases: $rc $(cat "$tmp/out")"
+echo 'not json' >"$tmp/commits.json"
+ac lane --check; [ $rc -eq 3 ] && grep -qx "held: couldn't read lane's PRs from GitHub" "$tmp/out" || fail "unreadable commits hold the lane: $rc $(cat "$tmp/out")"
+commits v:base
 { echo '['; pr_row lane/topic changes pass; echo ','; pr_row lane/other comment; echo ','; pr_row lane/third; echo ']'; } >"$tmp/prs.json"
 ac lane --check; [ $rc -eq 0 ] || fail "changes then a pass, a bare comment and no review do not hold the lane: $rc $(cat "$tmp/out")"
 echo "[$(pr_row integ/topic changes)]" >"$tmp/prs.json"
