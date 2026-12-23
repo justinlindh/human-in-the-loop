@@ -2592,7 +2592,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       c.setAnim('idle');
     // Nobody walks between the camera and someone back from training, or people showing how an incident
     // went, or anywhere at the end of the run.
-    } else if (r.path.length && (holdWalkers > 0 || training.keepsOut(r) || keepsClear(r))) {
+    } else if (r.path.length && (holdWalkers > 0 || training.keepsOut(r) || growthScenes.keepsOut(r) || keepsClear(r))) {
       r.wait = { kind: 'scene' };
       c.setMoveSpeed(0);
       c.setAnim('idle');

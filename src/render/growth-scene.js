@@ -12,6 +12,7 @@
 //   legend(id)          someone has become a legend, whom no training card tells of.
 //   hidesHalo(id)       a new legend whose moment is still to come: no halo yet.
 //   hidesPlate(id)      someone whose nameplate is not on their desk yet, or is in the way of the camera.
+//   keepsOut(r)         whether someone walking waits where they are while a scene is filmed.
 //   filmed(skipped)     the camera move ended, by itself or because the player pressed something.
 //   update(dt), setSpeed(k), reset(), dispose(), on, active, debug
 //
@@ -40,7 +41,8 @@ const ROLL = 0.42, ROLL_ASIDE = 0.16;         // metres a chair rolls back as th
 const SWIVEL = 1.1;                           // radians one turns
 const HOP = 0.28;                             // seconds the plate takes from their hands to its place
 const CLEAR_M = 0.5;                          // nobody stands this close to the line from the camera to them
-const COME_M = 4, NEAR_M = 1.9;               // colleagues walk over from this near; anyone sitting this near joins in
+const PASS_M = 0.8;                           // someone walking this close to that line walks on out of it
+const COME_M = 4,NEAR_M = 1.9;               // colleagues walk over from this near; anyone sitting this near joins in
 
 // Off until ui's card and the owner's yes are in; ?growthScenes turns it on.
 const switched = new URLSearchParams(globalThis.location?.search ?? '').has('growthScenes');
@@ -172,6 +174,12 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     const home = o.goal?.yaw ?? o.yaw, off = wrap(atan2(p.x - o.pos.x, p.z - o.pos.z) - home);
     return home + (o.char.seated ? max(-SWIVEL, min(SWIVEL, off)) : off);
   }
+  // Nobody walks while someone is filmed but the two who come over. Whoever is right in front of the
+  // camera as it starts walks on, out of the picture.
+  function keepsOut(r) {
+    if (run?.size !== 'full' || r === run.r || run.mates.includes(r)) return false;
+    return offLine(r.pos, run.view.lens, run.r.pos) > PASS_M;
+  }
   // Someone else's plate between the camera and them would be the biggest thing in the picture.
   function inFront(r) {
     const { d } = run.view, p = r?.pos, q = run.r.pos;
@@ -218,6 +226,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   // Two people come over to stand beside and behind them; anyone sitting close by joins in from the chair.
   function gather(s) {
     const { r, view: { d, rt, lens, yaw } } = s, nav = office.nav(), sees = askSwoop('sight');
+    // From beside or behind them: anyone nearer the camera would walk right across the picture.
+    const beyond = (o) => (o.pos.x - r.pos.x) * d[0] + (o.pos.z - r.pos.z) * d[1] < 0.3;
     const free = [...recs.values()].filter((o) => o !== r && here(o) && o.mode === 'placed' && !o.path.length && !o.temp && o.staff.mood === 'ok');
     const seats = [...recs.values()].filter((o) => !o.hidden && o.char.seated);
     for (const deep of [-0.15, -0.45, -0.8, -1.15, -1.5]) for (const side of [-0.75, 0.75, -1.05, 1.05, -1.35, 1.35, -0.45, 0.45]) {
@@ -226,7 +236,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       const far = (o) => hypot(o.pos.x - q.x, o.pos.z - q.z);
       if (nav.isBlocked(q.x, q.z, 0.28) || offLine(r.pos, lens, q) < 0.42 || !sees([q.x, HEAD_Y, q.z], lens)) continue;
       if (s.mates.some((m) => hypot(m.temp.goal.x - q.x, m.temp.goal.z - q.z) < 0.7)) continue;
-      const m = free.filter((o) => !o.temp && far(o) < COME_M).sort((a, b) => far(a) - far(b))[0];
+      const m = free.filter((o) => !o.temp && beyond(o) && far(o) < COME_M).sort((a, b) => far(a) - far(b))[0];
       if (!m || seats.some((o) => o !== m && o !== r && far(o) < 0.55)) continue;
       // Half towards them, half towards the camera.
       m.temp = { anim: 'idle', t: 1e6, goal: { ...q, yaw: yaw + wrap(atan2(r.pos.x - q.x, r.pos.z - q.z) - yaw) / 2 }, moment: KIND, stage: { beat: 'gather', role: 'colleague', target: r.char.root } };
@@ -331,7 +341,6 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     once(s, 'stats', b.stats, () => {
       card('stat', { all: true });
       r.temp.anim = r.char.seated ? 'growthpumpsit' : 'growthpump';
-      burst(r.pos);
       r.char.setEmote('sparkle');
       r.emoteT = b.close - b.stats;
       if (s.kind === 'legend') s.lit = b.stats;
@@ -409,7 +418,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     window.addEventListener('hitl:stopOver', onStop);
   }
   return {
-    land, legend, filmed, update, reset,
+    land, legend, keepsOut, filmed, update, reset,
     hidesHalo: (id) => legends.some((w) => w.id === id) || waiting.some((w) => w.kind === 'legend' && w.id === id) || (run?.kind === 'legend' && run.id === id && run.lit === undefined),
     hidesPlate: (id) => run?.size === 'full' && (run.id === id ? run.kind === 'path' && !run.placed : inFront(recs.get(id))),
     setSpeed(k) { speed = k; },
