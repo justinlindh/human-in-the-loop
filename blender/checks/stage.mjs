@@ -196,7 +196,8 @@ const SPECS = {
     share('filmFace', 'face within 35 deg of the close camera and >= 80% unblocked', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.8, 0.5),
   ] },
   'growth_scene.cheer': { moment: 'growth_scene', scenario: 'growth_path', beat: 'cheer', role: 'senior', rules: [
-    ...FILMED,
+    filmed,
+    share('filmFace', 'face within 35 deg of the close camera and >= 60% unblocked (standing behind a desk)', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.6, 0.9),
     share('celebrating', 'they celebrate the last number', (x) => x.anim === 'celebrate', 0.9),
     share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.8),
     share('framed', 'nearly all of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.85, 0.8),

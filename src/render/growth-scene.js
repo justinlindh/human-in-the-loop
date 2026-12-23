@@ -34,11 +34,14 @@ const LENS = 38, FAR = 3.1, NEAR = 2.45;      // metres from the camera to them,
 const ASIDE = 0.56;                           // they stand this far left of the middle; the card has the right
 const ROOM_FAR = 4.6, ROOM_LENS = 50, ROOM_RISE = 0.66;   // the camera takes in a legend's room from here, over the screens
 const OPEN_M = 6;                             // metres of its way in that are clear
-const LIKELY = 8;                            // how many places for that it looks at closely
-const ROOM_WIDE = 0.8, FACE_WORTH = 0.25;     // half that picture's width, per metre from the camera; what a face in it is worth
+const LIKELY = 14;                           // how many places for that it looks at closely
+const GRID = [8, 5], COVER_COST = 9;          // sight lines across and down a picture; what one full of something near costs
+const ROOM_WIDE = 0.8, FACE_WORTH = 0.15;    // half that picture's width, per metre from the camera; what a face in it is worth
 const TURNS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];   // radians round from the overhead view's side
+const ROUND = [1.25, -1.25, 1.6, -1.6];       // and for a legend, whose room is worth going further for
 const PITCHES = [0.3, 0.42, 0.55];
-const HEAD_Y = 1, PLATE_Y = 0.45, PLATE_Z = 0.3;  // a standing person's face, and the plate in their hands
+const WAIST_Y = 0.45;                         // metres
+const HEAD_Y = 1,PLATE_Y = 0.45, PLATE_Z = 0.3;  // a standing person's face, and the plate in their hands
 // Metres a chair rolls back as they get up (further when they turn round to it with the plate), and away
 // from the camera; and what it keeps from the wall behind it.
 const ROLL = 0.66, ROLL_FAR = 0.95, ROLL_ASIDE = 0.16, ROLL_CLEAR = 0.46, WALL_M = 0.34;
@@ -132,9 +135,9 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     if (!sees) return null;
     // Where they will stand: a step back from the seat.
     const { rotY } = desk.seat, x = r.pos.x - sin(rotY) * STEP_BACK, z = r.pos.z - cos(rotY) * STEP_BACK, stand = { x, z };
-    const at = plateAt(desk.obj), side = aspect() < 1 ? 0 : ASIDE;
+    const at = plateAt(desk.obj), side = aspect() < 1 ? 0 : ASIDE, lookFrom = (rt) => [x + rt[0] * side, side ? 0.86 : 0.45, z + rt[1] * side];
     const others = [...recs.values()].filter((o) => o !== r && !o.hidden), views = [];
-    for (const pitch of PITCHES) for (const turn of TURNS) {
+    for (const pitch of PITCHES) for (const turn of kind === 'path' ? TURNS : [...TURNS, ...ROUND]) {
       const yaw = getYaw() + turn, d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
       const pos = (k, rise = Math.tan(pitch)) => [x + d[0] * k + rt[0] * side, 0.8 + k * rise, z + d[1] * k + rt[1] * side];
       // Where someone is from the lens k metres away: how deep into the picture, and how far across it.
@@ -149,7 +152,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       // Whoever sits nearer the camera is seen from behind, the bigger the nearer.
       for (const o of others) {
         const { deep, across } = from(NEAR, o.pos);
-        if (deep > 0.2 && deep < NEAR - 0.2 && Math.abs(across) < deep * 0.6) cost += 0.7 / max(0.6, deep);
+        if (deep > 0.2 && deep < NEAR - 0.2 && Math.abs(across) < deep * 0.6) cost += (kind === 'path' ? 0.7 : 3) / max(0.6, deep);
       }
       const faces = kind === 'path' ? [] : others.filter((o) => {
         const { deep, across } = from(ROOM_FAR, o.pos);
@@ -164,6 +167,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
         const seen = v.faces.filter((o) => sees([o.pos.x, HEAD_Y, o.pos.z], v.pos(ROOM_FAR, ROOM_RISE)));
         v.cost += (v.faces.length - seen.length) * FACE_WORTH;
         v.faces = seen;
+        // A pillar, a plant or a cooler standing large before the room, or before them in the close-up.
+        v.cost += (covered(sees, v.pos(ROOM_FAR, ROOM_RISE), lookFrom(v.rt), ROOM_LENS, ROOM_FAR - 0.9) + covered(sees, v.pos(NEAR), lookFrom(v.rt), LENS, NEAR - 0.7)) * COVER_COST;
       }
       views.sort((a, b) => a.cost - b.cost);
     }
@@ -173,12 +178,25 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       const lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
       if ((strict > 1 && behind > 0.85) || others.some((o) => offLine(o.pos, lens, stand) < CLEAR_M)) continue;
       if (![lens, pos(NEAR), wide].every((c) => sees([x, HEAD_Y, z], c, 0.3) && (!strict || sees(held, c)) && (kind !== 'path' || sees([at.x, at.y + 0.13, at.z], c)))) continue;
+      if (strict > 2 && ![lens, pos(NEAR)].every((c) => sees([x, WAIST_Y, z], c))) continue;
       if (strict > 2 && ![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], wide))) continue;
       // Nor do they fly through a wall on the way in from the overhead view, or on the way back.
       if (strict && !sees([wide[0] + sin(getYaw()) * OPEN_M, wide[1] + OPEN_M * 0.7, wide[2] + cos(getYaw()) * OPEN_M], wide)) continue;
-      return { yaw, d, rt, pos, lens, at, behind, stand, faces: faces.length, look: [x + rt[0] * side, side ? 0.86 : 0.45, z + rt[1] * side] };
+      return { yaw, d, rt, pos, lens, at, behind, stand, faces: faces.length, look: lookFrom(rt) };
     }
     return null;
+  }
+  // The share of the picture from `lens` toward `look` that something fills nearer than `deep` metres.
+  function covered(sees, lens, look, fov, deep) {
+    const n = (v) => { const l = hypot(...v); return v.map((c) => c / l); };
+    const f = n(look.map((c, i) => c - lens[i])), right = n([-f[2], 0, f[0]]), up = [-f[1] * right[2], f[0] * right[2] - f[2] * right[0], f[1] * right[0]].map((c) => -c);
+    const high = Math.tan((fov * PI) / 360), wide = high * aspect(), [across, down] = GRID;
+    let hit = 0;
+    for (let i = 0; i < across; i++) for (let k = 0; k < down; k++) {
+      const a = ((2 * i + 1) / across - 1) * wide, b = ((2 * k + 1) / down - 1) * high;
+      if (!sees(lens, lens.map((c, j) => c + (f[j] + right[j] * a + up[j] * b) * deep))) hit++;
+    }
+    return hit / (across * down);
   }
   // The way someone faces once they have turned to a place, someone in a chair as far as it goes.
   function toward(o, p) {

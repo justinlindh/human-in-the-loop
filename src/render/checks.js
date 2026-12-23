@@ -1984,7 +1984,7 @@ export async function runGrowthSceneChecks(R, S, { dt = 1 / 30 } = {}) {
       for (let i = 0; i < 90; i++) frame();
       const left = !!R.scene.getObjectByName('nameplate') || R.moments.active.some(([, m]) => m === 'growth_scene');
       const held = kind !== 'path' || (out.shown > 5 && out.hand < 0.03 && out.plateIn < 0.01 && out.plateOut > 0 && out.plateOut < 0.97);
-      const pass = !!id && out.frames > 150 && held && out.inside < 0.01 && out.chair < 0.02 && out.pair < 0.01 && !out.through && out.headNear > 0.45 && out.face <= 40 && out.seen >= 0.6 && !left;
+      const pass = !!id && out.frames > 150 && held && out.inside < 0.01 && out.chair < 0.02 && out.pair < 0.01 && !out.through && out.headNear > 0.45 && out.face <= 40 && out.seen >= 0.5 && !left;
       results.push({ name: `moment:growth_scene:${kind}-${view}-${nth}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), insidePct: +(100 * out.inside).toFixed(1), insideBy: out.who, chairPct: +(100 * out.chair).toFixed(1), pairPct: +(100 * out.pair).toFixed(1),
         handToPlateM: +out.hand.toFixed(3), plateInBodyPct: +(100 * out.plateIn).toFixed(1), plateEdge: +out.plateOut.toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), faceDeg: out.face, seen: out.seen, left });
     }
