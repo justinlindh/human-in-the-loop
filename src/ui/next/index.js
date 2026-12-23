@@ -1,6 +1,7 @@
 // The new interface (?ui=next): the ordinary week and a question. It mounts in its own element beside
 // today's interface, hides the parts it replaces, and opens today's panels for everything else.
 import './next.css';
+import './drawer.css';
 import { h, setText, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
@@ -118,7 +119,24 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     h('div.nx-yakhead', null, h('b', { text: 'Yak' }), h('button.nx-btn', { type: 'button', text: 'Reply', onclick: () => showChat() })),
     chatList);
 
-  root.append(top, time, needs, menu, yak);
+  // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
+  const redline = h('div.nx-redline', { hidden: true });
+  root.append(top, time, needs, menu, yak, redline);
+
+  // ---- the drawer
+  // A box stands over a panel in the same place, so its close button comes first.
+  const drawerClose = () => layer.querySelector(':scope > .modal-back.generic .btn.x') ?? layer.querySelector(':scope > .panel-wrap .panel-head .x');
+  // A press on the office closes what is open; a drag only moves the camera. Taken on capture, so a press
+  // that opens a person runs after the close.
+  let down = null;
+  const onDown = (e) => { down = e.target?.tagName === 'CANVAS' ? [e.clientX, e.clientY] : null; };
+  const onUp = (e) => {
+    const from = down;
+    down = null;
+    if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 6) drawerClose()?.click();
+  };
+  addEventListener('pointerdown', onDown, true);
+  addEventListener('pointerup', onUp, true);
 
   const office = createOffice({ root, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   let previewView = null;
@@ -165,6 +183,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let measured = -Infinity;
   let barUnder = 0;
   let phoneClear = 0;
+  let keysUnder = 0;
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -215,6 +234,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const low = size === 'phone' ? [top] : [top, time];
       const under = Math.round(Math.max(...low.map((el) => el.offsetTop + el.offsetHeight)));
       if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
+      // A phone's sheet starts under the speed keys.
+      const keys = Math.round(time.offsetTop + time.offsetHeight);
+      if (size === 'phone' && keys !== keysUnder) { keysUnder = keys; layer.style.setProperty('--nx-keys', `${keys}px`); }
       // A phone's outage card hangs below the head of the needs list, or else below the keys. Sideways it
       // stands beside the keys, so with no list it starts under the bar.
       const head = needs.hidden ? null : needs.firstElementChild;
@@ -261,7 +283,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       }
 
       const rows = needRows(s, ui.extraNeeds?.(s) ?? [], later);
-      const folded = question.open || (size !== 'desktop' && !unfolded);
+      const danger = rows.find((r) => r.tone === 'danger');
+      redline.hidden = !danger;
+      if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
+      const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
       const nsig = `${folded}|${rows.map((r) => r.key + r.title).join(',')}`;
       if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded); officeSig = ''; }
 

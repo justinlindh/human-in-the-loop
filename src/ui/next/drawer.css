@@ -1,0 +1,70 @@
+/* The new screen's drawer: today's panels and boxes open in one place, on the right, or as a sheet from
+   below on an upright phone. */
+.hitl.nxt { --nx-drawer-w: 560px; --nx-edge: 16px; }
+.hitl.nxt > .panel-wrap,
+.hitl.nxt > .modal-back.generic { left: auto; right: var(--nx-edge); top: calc(var(--topbar-h, 5em) + 8px); bottom: var(--nx-edge); width: var(--nx-drawer-w); padding: 0; background: none; align-items: flex-start; justify-content: stretch; }
+.hitl.nxt > .modal-back.generic { pointer-events: none; }
+.hitl.nxt > .panel-wrap > .panel,
+.hitl.nxt > .modal-back.generic > .modal { pointer-events: auto; width: 100%; max-height: 100%; animation: nx-drawer-in var(--move-open, 200ms) both; }
+.hitl.nxt > .panel-wrap > .panel > .panel-body { overflow-x: auto; }
+.hitl.nxt > .panel-wrap > .panel > .panel-tabs { flex-wrap: wrap; row-gap: 0.25em; }
+.hitl.nxt > .panel-wrap > .panel .charts { grid-template-columns: minmax(0, 1fr); }
+/* The staff table fits the drawer: smaller type and beads, and tighter cells. */
+.hitl.nxt > .panel-wrap > .panel .stafftable { font-size: 0.84em; }
+.hitl.nxt > .panel-wrap > .panel .stafftable th, .hitl.nxt > .panel-wrap > .panel .stafftable td { padding-inline: 0.25em; }
+.hitl.nxt > .panel-wrap > .panel .stafftable .nx-wire { --size-bead: 3.5px; }
+@keyframes nx-drawer-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+
+/* While it is open the menu moves clear of it, the chat folds, and no label in the office lies over it. */
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="desktop"] .nx-menu { left: calc((100% - var(--nx-drawer-w) - var(--nx-edge)) / 2); }
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-lines,
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-mascot { display: none; }
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak { width: auto; }
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-office { clip-path: inset(0 calc(var(--nx-drawer-w) + var(--nx-edge)) 0 0); }
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .bottom > .chat { display: none; }
+
+@media (max-width: 1399px), (max-height: 699px) {
+  .hitl.nxt { --nx-drawer-w: min(570px, calc(100% - 440px)); --nx-edge: 8px; }
+}
+/* A window too narrow for the menu beside it gives the drawer the width. */
+@media (min-width: 481px) and (max-width: 1023px) and (min-height: 501px) {
+  .hitl.nxt { --nx-drawer-w: min(570px, calc(100% - 16px)); }
+  .hitl.nxt > .panel-wrap, .hitl.nxt > .modal-back.generic { bottom: 100px; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-office,
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak { display: none; }
+}
+
+/* An upright phone: a sheet from below, as tall as its page, over the menu. */
+@media (max-width: 480px) {
+  .hitl.nxt > .panel-wrap,
+  .hitl.nxt > .modal-back.generic { left: 4px; right: 4px; width: auto; bottom: 88px; align-items: flex-end; }
+  .hitl.nxt > .panel-wrap > .panel,
+  .hitl.nxt > .modal-back.generic > .modal { animation-name: nx-sheet-in; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-menu { left: 5px; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak,
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-needs,
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-office,
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .inccard,
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .camrot,
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .fp-walk { display: none; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-redline:not([hidden]) { display: flex; }
+}
+@keyframes nx-sheet-in { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
+
+/* A sideways phone: the drawer takes the full height on the right and the menu keeps the left. */
+@media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt { --nx-drawer-w: min(480px, calc(100% - 372px)); --nx-edge: 6px; }
+  .hitl.nxt > .panel-wrap, .hitl.nxt > .modal-back.generic { top: 6px; bottom: 6px; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-menu { left: 5px; right: auto; width: 354px; transform: none; }
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak,
+  .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .inccard { display: none; }
+}
+
+/* Danger stays in sight on a phone while the sheet hides what says it. */
+.hitl .nx .nx-redline { display: none; position: absolute; left: 6px; right: 6px; top: calc(var(--nx-keys, 11em) + 2px); height: 30px; align-items: center; justify-content: center; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--danger); color: var(--on-dark); font-weight: 700; font-size: var(--text-note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .panel-wrap,
+.hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic):has(.nx-redline:not([hidden])) > .modal-back.generic { --nx-red: 34px; }
+@media (max-width: 480px) {
+  /* Under the speed keys, so the game can still be paused. */
+  .hitl.nxt > .panel-wrap, .hitl.nxt > .modal-back.generic { top: calc(var(--nx-keys, 11em) + 6px + var(--nx-red, 0px)); }
+}
