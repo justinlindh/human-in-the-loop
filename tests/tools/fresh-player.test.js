@@ -199,20 +199,20 @@ describe('what stops a sitting', () => {
   const proc = join(tmp, 'proc');
   mkdirSync(join(dir, 'main-guard'), { recursive: true });
   mkdirSync(join(proc, '41'), { recursive: true });
-  writeFileSync(join(proc, '41/cmdline'), ['bash', '-c', 'grep wait-quiet.sh --timing', ''].join('\0'));
 
   it('is nothing on an idle machine', () => {
+    writeFileSync(join(dir, 'timing.lock'), '');
     expect(busyReason({ dir, proc })).toBeNull();
   });
 
-  it('is a held quiet window or a timing run', () => {
+  it('is a held quiet window or a timed command', async () => {
     writeFileSync(join(dir, 'quiet.request'), '41 bench\n');
     expect(busyReason({ dir, proc })).toContain('quiet window');
     writeFileSync(join(dir, 'quiet.request'), '999999 gone\n');
-    mkdirSync(join(proc, '42'));
-    writeFileSync(join(proc, '42/cmdline'), ['bash', '/r/scripts/tools/wait-quiet.sh', '--timing', ''].join('\0'));
+    const holder = spawn('flock', ['-s', join(dir, 'timing.lock'), 'sh', '-c', 'echo held; read _'], { stdio: ['pipe', 'pipe', 'ignore'] });
+    await new Promise((ok) => holder.stdout.once('data', ok));
     expect(busyReason({ dir, proc })).toContain('frame-time');
-    rmSync(join(proc, '42'), { recursive: true });
+    await new Promise((ok) => { holder.once('exit', ok); holder.stdin.end(); });
   });
 
   it('is a release holding the guard', async () => {
