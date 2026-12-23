@@ -5,7 +5,7 @@ import { h, setText, fmtMoney } from '../dom.js';
 import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount } from './model.js';
 
-const HEADS = [['cash', 'Cash'], ['strain', 'Stamina'], ['brand', 'Brand'], ['score', 'Final score']];
+const HEADS = [['cash', 'Cash'], ['strain', 'Energy'], ['brand', 'Brand'], ['score', 'Final score']];
 // The score has no figure of its own now: only what a choice takes from it.
 const fmt = (key, v) => (v == null ? '' : key === 'cash' ? fmtMoney(v) : key === 'score' ? `${v > 0 ? '+' : ''}${v}%` : String(v));
 
@@ -79,7 +79,7 @@ export function createQuestion({ root, choose, onPreview }) {
     const figure = (v, key) => {
       const cell = v.cells[key];
       if (!cell) return null;
-      // Stamina in the column is what the team loses on average; each person's share is named under the choice.
+      // Energy in the column is what the team loses on average; each person's share is named under the choice.
       const amount = key === 'strain' && v.each.size && here.size ? Math.round(v.pooled / here.size) : cell.amount;
       return { bad: cell.good === false, text: shortAmount({ ...cell, amount }) };
     };
@@ -106,7 +106,7 @@ export function createQuestion({ root, choose, onPreview }) {
       const rows = !big ? null : h('span.nx-rows', null,
         ...moving.map(([key, name]) => {
           const f = figure(v, key);
-          return h('span.nx-line2', null, h('span', { text: key === 'strain' ? 'Stamina, team average' : name }),
+          return h('span.nx-line2', null, h('span', { text: key === 'strain' ? 'Energy, team average' : name }),
             f ? h(`span.nx-fig${f.bad ? '.nx-bad' : ''}`, { text: f.text }) : h('span.nx-none', { text: 'no change' }));
         }),
         later ? h('span.nx-line2', null, h('span', { text: 'Also' }),

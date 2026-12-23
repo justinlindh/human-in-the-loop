@@ -17,7 +17,7 @@ import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
 import { createWire } from '../next/beads.js';
 import { recordStats, recordLine, recordLeaders, hasRecord } from '../record.js';
-import { meaningShown, TIRED_STAMINA, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
+import { meaningShown, energyOf, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
 
 // Career path picker for a senior with pathPending.
 // What grew since a card was last opened, as short phrases.
@@ -170,9 +170,9 @@ export function staffPanel(ctx, arg) {
   }
 
   function renderTable(s, bind) {
-    // Before Meaning is revealed, the column shows energy (stamina) with a tired marker.
+    // Before Meaning is revealed, the column shows Energy with a tired marker.
     const showM = meaningShown(s);
-    const cols = COLS.map((c) => (c.id === 'meaning' && !showM ? { ...c, label: 'Energy', key: (p) => p.stamina ?? 0 } : c));
+    const cols = COLS.map((c) => (c.id === 'meaning' && !showM ? { ...c, label: 'Energy', key: energyOf } : c));
     const head = h('tr', null, ...cols.map((c) => {
       const th = h('th', { onclick: () => { sort = sort.col === c.id ? { col: c.id, dir: -sort.dir } : { col: c.id, dir: c.id === 'meaning' ? 1 : 1 }; table.update(ctx.getState(), true); } },
         c.label, sort.col === c.id ? h('span.sort', null, ' ', icon(sort.dir > 0 ? 'sort.up' : 'sort.down')) : null);
@@ -220,9 +220,9 @@ export function staffPanel(ctx, arg) {
         const cur = st.staff.find((x) => x.id === p.id);
         if (!cur) return;
         setText(pay, fmtMoney(cur.salary ?? 0));
-        const v = showM ? cur.meaning : cur.stamina ?? 0;
+        const v = showM ? cur.meaning : energyOf(cur);
         mWire.set(v, { jump: true });
-        const worn = (cur.stamina ?? 100) < TIRED_STAMINA;
+        const worn = strainOf(cur) >= STRAIN_WARN;
         mWire.tint(showM ? moodColor(cur) : worn ? 'var(--debt)' : '');
         setText(mVal, Math.round(v));
         tired.style.display = worn ? '' : 'none';
@@ -371,15 +371,15 @@ export function staffPanel(ctx, arg) {
     const onProject = p.assignment.type === 'project';
     const emptyCard = strain >= STRAIN_WARN ? h('div.card.emptywarn', null,
       icon('battery.low', { size: 22 }),
-      h('div', { style: { flex: 1, minWidth: 0 } }, h('b', { text: `Running on empty (strain ${Math.round(strain)})` }),
+      h('div', { style: { flex: 1, minWidth: 0 } }, h('b', { text: `Running on empty (Energy ${Math.round(100 - strain)})` }),
         h('div.small', { text: 'Too much load for too long. Keep this up and burnout comes next, then a resignation letter.' })),
       h('div.row.wrap', null,
         h('button.btn.small', { disabled: p.assignment.type === 'idle', title: onProject ? 'Take them off their project for now' : '', onclick: () => { if (assign('idle').ok) ctx.sfx('click'); } }, 'Lighter load'),
-        h('button.btn.small.go', { disabled: away || booked, title: 'Two weeks away. Strain drops fast.', onclick: () => { if (ctx.act({ type: 'timeOff', staffId: p.id }).ok) ctx.sfx('confirm'); } }, booked ? 'Leave booked' : 'Time off'))) : null;
+        h('button.btn.small.go', { disabled: away || booked, title: 'Two weeks away. Energy comes back fast.', onclick: () => { if (ctx.act({ type: 'timeOff', staffId: p.id }).ok) ctx.sfx('confirm'); } }, booked ? 'Leave booked' : 'Time off'))) : null;
     // Time off is offered on the running-on-empty card, and here for a burnt-out person or when an advisor points at it.
     const hiTime = landing?.focus === 'timeOff' ? '.advhi' : '';
     if (!emptyCard && (p.mood === 'burnout' || landing?.focus === 'timeOff')) {
-      acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Time off'), h('span.small.muted', { text: 'Two weeks away. Strain drops fast.' }),
+      acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Time off'), h('span.small.muted', { text: 'Two weeks away. Energy comes back fast.' }),
         h(`button.btn.small.go${hiTime}`, { disabled: away || booked, onclick: () => { if (ctx.act({ type: 'timeOff', staffId: p.id }).ok) ctx.sfx('confirm'); } }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));
     }
     if (landing?.focus === 'timeOff') emptyCard?.querySelector('.btn.go')?.classList.add('advhi');
@@ -408,7 +408,7 @@ export function staffPanel(ctx, arg) {
             ...STATS.map((st) => statBar(h('span.skname', null, icon(st.icon, { size: 14 }), ` ${st.skill}`), (c) => c.skills[st.id], st.color, 100, (v) => Math.round(v), `drives ${st.product}`))),
           h('div.section', null, h('h3', null, 'Condition'),
             showM ? statBar('Meaning', (c) => c.meaning, moodColor(p)) : null,
-            statBar('Stamina', (c) => c.stamina, (c) => ((c.stamina ?? 100) < TIRED_STAMINA ? 'var(--debt)' : 'var(--stamina)')),
+            statBar('Energy', energyOf, (c) => (strainOf(c) >= STRAIN_WARN ? 'var(--debt)' : 'var(--stamina)')),
             statBar('Know-how', (c) => c.knowledge, '#3fb6b0'),
             statBar('Speed', (c) => c.speed, '#9b6bff', 1.2, (v) => `${v.toFixed(2)}x`)),
           showM ? h('div.section', null, h('h3', null, 'Meaning lately'), spark) : null),
