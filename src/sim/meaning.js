@@ -63,7 +63,9 @@ export function meaningSystem(ctx) {
     p.mood = p.meaning < B.burnoutBelow || exhausted ? 'burnout' : p.meaning < B.coastingBelow ? 'coasting' : 'ok';
     p.burnoutWeeks = p.mood === 'burnout' ? p.burnoutWeeks + 1 : 0;
     if (p.mood === 'burnout' && prev !== 'burnout') {
-      ctx.emit({ type: 'toast', text: `${p.name} is running on empty.`, tone: 'warn', topic: 'mood', subjectId: p.id, short: 'Running on empty' });
+      // Someone exhausted never recovers at work, so the news says what helps.
+      ctx.emit({ type: 'toast', text: exhausted ? `${p.name} is burnt out and needs time off to recover.` : `${p.name} is running on empty.`,
+        tone: 'warn', topic: 'mood', subjectId: p.id, short: exhausted ? 'Burnt out, needs time off' : 'Running on empty' });
     } else if (p.mood === 'coasting' && prev === 'ok') {
       ctx.emit({ type: 'toast', text: `${p.name} seems checked out lately.`, tone: 'warn', topic: 'mood', subjectId: p.id, short: 'Checked out lately' });
     }

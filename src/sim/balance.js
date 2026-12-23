@@ -242,7 +242,7 @@ export const B = {
   // Energy is 100 minus strain. strainWork is what a normal week at work costs before any extra load, and
   // strainRecoverWorking what the same week gives back. Output drops from strainOutputFrom, evenly, by up to
   // strainOutputPenalty at 100.
-  strainWork: 2, strainUnderstaffed: 2, strainPerCrunch: 25, strainOnCall: 3, strainOnCallWeeks: 8, strainSlack: 1, strainSlackMax: 3,
+  strainWork: 2.5, strainUnderstaffed: 2, strainPerCrunch: 25, strainOnCall: 3, strainOnCallWeeks: 8, strainSlack: 1, strainSlackMax: 3,
   strainRecoverWorking: 1.5, strainRecoverRest: 5, strainRecoverAway: 20, noCrunchStrainMult: 0.5, noCrunchOutput: -0.03,
   crunchOutput: 0.15, crunchStrain: 1.5, crunchMeaningDrain: 0.3,
   strainWarn: 60, strainBurnout: 85, strainRecoveredBelow: 55, strainOutputFrom: 30, strainOutputPenalty: 0.3, timeOffWeeks: 2,
