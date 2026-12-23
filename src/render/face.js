@@ -65,7 +65,8 @@ function gridZ(x, dz) {
 export const MORPHS = [
   'blink', 'lidHalf', 'happyEyes', 'wide', 'lookX', 'lookUp', 'lookDown',
   'browUp', 'browAngry', 'browSad', 'browSkew',
-  'smile', 'frown', 'open', 'grin', 'grit', 'smirk', 'wobble', 'talk', 'dull', 'roll',
+  'smile', 'frown', 'open', 'smirk', 'wobble', 'talk', 'dull', 'roll',
+  'laugh', 'gasp', 'bare',
 ];
 
 export const EXPRESSIONS = {
@@ -74,13 +75,14 @@ export const EXPRESSIONS = {
   // A hollow stare: open eyes with no shine, heavy lids, gaze sunk.
   burnout: { dull: 1, lidHalf: 0.45, lookDown: 0.4, frown: 0.55, browSad: 0.35 },
   flat: { lidHalf: 0.6, browSkew: 0.15 },
-  delighted: { grin: 1, happyEyes: 0.85, browUp: 0.6 },
-  // The same grin with the eyes open, for a camera close enough to look into them.
-  beaming: { grin: 1, browUp: 0.7 },
-  shocked: { open: 1, wide: 1, browUp: 1 },
-  panicked: { open: 0.45, wobble: 0.9, wide: 0.8, browSad: 1 },
-  gritted: { grit: 1, browAngry: 1.3, lidHalf: 0.45 },
-  sad: { frown: 1, browSad: 1, lidHalf: 0.3, lookDown: 0.5 },
+  // The strong ones have to carry across the office: a wide-open mouth, and brow weights past 1.
+  delighted: { laugh: 1, happyEyes: 0.85, browUp: 0.6 },
+  // The same laugh with the eyes open, for a camera close enough to look into them.
+  beaming: { laugh: 1, browUp: 0.7 },
+  shocked: { gasp: 1, wide: 1, browUp: 1 },
+  panicked: { bare: 0.9, wide: 0.8, browSad: 1.8 },
+  gritted: { bare: 1, browAngry: 1.9, lidHalf: 0.45 },
+  sad: { frown: 1.8, browSad: 1.8, lidHalf: 0.3, lookDown: 0.5 },
   smug: { smirk: 1, lidHalf: 0.45, browSkew: 0.7 },
   sideeye: { lookX: 1, lidHalf: 0.4, frown: 0.25, browAngry: 0.35 },
   // Voice bark faces: a puzzled lift of one brow, and worn-out heavy lids.
@@ -91,7 +93,7 @@ export const EXPRESSIONS = {
   // Phew: eyes squeezed shut in a smile, brows tipped up, the mouth a little open on the exhale.
   relieved: { happyEyes: 1, browSad: 0.55, smile: 0.7, open: 0.3 },
   // Fed up: brows down in the middle, a hard frown, lids lowered, glaring off to one side.
-  frustrated: { browAngry: 1, frown: 0.85, lidHalf: 0.3, lookX: -0.6 },
+  frustrated: { browAngry: 1.7, frown: 1.9, lidHalf: 0.3, lookX: -0.6 },
   // Pleased with themselves: a broad closed smile, lids eased down, brows and chin up.
   proud: { smile: 1, lidHalf: 0.8, browUp: 0.9, lookUp: 0.2 },
   // Taking in something big: mouth a little open, eyes wide and raised, brows up.
@@ -260,22 +262,46 @@ function stripTris(base, n, flip) {
   }
   return t;
 }
+// The wide-open mouths of the strong expressions, which show a dark inside and teeth. t runs -1 to 1
+// across the mouth, e = 1 - t * t; teeth: how much of the opening the upper and lower rows cover.
+const LIP = 0.0055;
+export const OPEN_MOUTHS = {
+  // bare is clenched: a wide, tall block with square ends and corners pulled down.
+  laugh: { w: 0.064, up: (t) => 0.02 * t * t + 0.01, h: (e) => 0.056 * Math.sqrt(e), teeth: [0.3, 0] },
+  gasp: { w: 0.038, up: (t, e) => 0.03 * Math.sqrt(e), h: (e) => 0.068 * Math.sqrt(e), teeth: [0, 0] },
+  bare: { w: 0.06, up: (t, e) => 0.019 * Math.min(1, 5 * e) - 0.008 * t * t, h: (e) => 0.038 * Math.min(1, 5 * e), teeth: [0.45, 0.45] },
+};
+// A band inside the mouth, between two shares of the way down the opening. It lies under the skin
+// until one of the open mouths brings it out, and follows the jaw when the mouth talks.
+function inside(m, top, low, out) {
+  const pts = [], o = OPEN_MOUTHS[m];
+  for (let i = 0; i < MOUTH_N; i++) {
+    const t = (i / (MOUTH_N - 1)) * 2 - 1, e = 1 - t * t;
+    const up = o ? o.up(t, e) : 0, h = o ? o.h(e) : 0, lip = Math.min(LIP, h / 2);
+    for (const k of [top, low]) {
+      if (o) pts.push([t * (o.w - LIP), MZ + up - lip - (h - 2 * lip) * k, out]);
+      else pts.push([t * MW, MZ - (m === 'talk' ? 0.028 * Math.sqrt(e) * k : 0), -0.014]);
+    }
+  }
+  return pts;
+}
+const teeth = (m, row) => { const k = OPEN_MOUTHS[m]?.teeth[row] ?? 0; return row ? inside(m, 1 - k, 1, 0.0085) : inside(m, 0, k, 0.0085); };
 function mouth(m) {
-  const pts = [];
+  const pts = [], o = OPEN_MOUTHS[m];
   for (let i = 0; i < MOUTH_N; i++) {
     const t = (i / (MOUTH_N - 1)) * 2 - 1, e = 1 - t * t;
     const taper = MH * (0.55 + 0.45 * Math.sqrt(e));
     let w = MW, up = taper, lo = -taper;
+    if (o) { w = o.w; up = o.up(t, e); lo = up - o.h(e); }
     if (m === 'smile') { const c = 0.02 * t * t - 0.008; up += c; lo += c; }
     if (m === 'frown') { const c = -0.016 * t * t + 0.006; up += c; lo += c; }
     if (m === 'open') { w = MW * 0.85; up = 0.019 * Math.sqrt(e); lo = -0.027 * Math.sqrt(e); }
-    if (m === 'grin') { w = MW * 1.25; up = 0.014 * t * t + 0.008; lo = up - 0.038 * Math.sqrt(e); }
-    // Clenched: a wide, tall block with square ends and corners pulled down, read as bared teeth.
-    if (m === 'grit') { w = MW * 1.45; const h = 0.012 * Math.min(1, 6 * e), c = -0.006 * t * t; up = h + c; lo = -h + c; }
     if (m === 'smirk') { const c = 0.016 * Math.max(0, -t) ** 2 - 0.004; up += c; lo += c; }
     if (m === 'wobble') { const c = 0.0045 * Math.sin(3 * Math.PI * t); up = c + taper * 0.8; lo = c - taper * 0.8; }
     if (m === 'talk') { w = MW * 0.9; up += 0.006 * Math.sqrt(e); lo -= 0.028 * Math.sqrt(e); }
-    pts.push([t * w, MZ + up, 0.003], [t * w, MZ + lo, 0.003]);
+    // A tall mouth stands further off the skin, or the head's own facets come through it.
+    const out = o ? 0.0055 : 0.003;
+    pts.push([t * w, MZ + up, out], [t * w, MZ + lo, out]);
   }
   return pts;
 }
@@ -345,6 +371,11 @@ function features() {
   for (const s of [-1, 1]) list.push({ eye: s, pts: (m) => shine(s, m), tris: shineTris, color: 'shine', id: `shine${s}` });
   for (const s of [-1, 1]) list.push({ pts: (m) => brow(s, m), tris: (b) => stripTris(b, BROW_N, s < 0), color: 'brow', id: `brow${s}` });
   list.push({ pts: (m) => mouth(m), tris: (b) => stripTris(b, MOUTH_N, false), color: 'mouth', id: 'mouth' });
+  const band = (id, color, pts) => list.push({ pts, tris: (b) => stripTris(b, MOUTH_N, false), color, id });
+  band('throatTop', 'ink', (m) => inside(m, 0, 0.5, 0.0065));
+  band('throatLow', 'ink', (m) => inside(m, 0.5, 1, 0.0065));
+  band('teethTop', 'shine', (m) => teeth(m, 0));
+  band('teethLow', 'shine', (m) => teeth(m, 1));
   return list;
 }
 

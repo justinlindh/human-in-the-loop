@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { EYES, BROWS, AGES } from './look.js';
-import { createFaceGeometry, faceWeights, faceMetrics, bakeFace, closeEyes, EXPRESSIONS, EYE_SHAPES, MORPHS } from './face.js';
+import { createFaceGeometry, faceWeights, faceMetrics, bakeFace, closeEyes, EXPRESSIONS, EYE_SHAPES, MORPHS, OPEN_MOUTHS } from './face.js';
 
 const geo = createFaceGeometry({ ink: { color: new THREE.Color(0.1, 0.1, 0.1) }, shine: { color: new THREE.Color(1, 1, 1) } });
 const m = (name) => faceMetrics(geo, faceWeights(name));
@@ -70,6 +70,25 @@ describe('face', () => {
     const rest = shut('ok');
     for (const n of Object.keys(EXPRESSIONS)) expect([n, Math.abs(shut(n) - rest) <= 0.002]).toEqual([n, true]);
     for (const k of EYE_SHAPES) expect(MORPHS).toContain(k);
+  });
+
+  // The dark inside of the mouth and the teeth: out where a strong face opens it, else under the skin.
+  it('shows teeth and the inside of the mouth only in the open-mouthed faces', () => {
+    const [a, c, b] = [0.218, 0.2, 0.196];   // the plain head's half-axes, and 0.22 its centre
+    const lift = (name, part, extra = {}) => {
+      const w = faceWeights(name), [from, to] = geo.userData.ranges[part];
+      for (const [k, v] of Object.entries(extra)) w[MORPHS.indexOf(k)] = v;
+      const p = bakeFace(geo, w).attributes.position.array, out = [];
+      for (let i = from; i < to; i++) out.push(Math.hypot(p[i * 3] / a, (p[i * 3 + 1] - 0.22) / b, p[i * 3 + 2] / c) - 1);
+      return out;
+    };
+    const parts = ['throatTop', 'throatLow', 'teethTop', 'teethLow'];
+    const opens = (n) => Object.keys(EXPRESSIONS[n]).some((k) => OPEN_MOUTHS[k]);
+    expect(Object.keys(EXPRESSIONS).filter(opens).sort()).toEqual(['beaming', 'delighted', 'gritted', 'panicked', 'shocked']);
+    for (const n of Object.keys(EXPRESSIONS)) for (const part of parts) {
+      if (opens(n)) expect([n, part, Math.min(...lift(n, part)) > 0]).toEqual([n, part, true]);
+      else for (const talk of [0, 1]) expect([n, part, talk, Math.max(...lift(n, part, { talk })) < 0]).toEqual([n, part, talk, true]);
+    }
   });
 
   it('names only known morphs in every expression', () => {
