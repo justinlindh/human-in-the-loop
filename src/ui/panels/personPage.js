@@ -8,7 +8,8 @@ import { STATS } from '../stats.js';
 import { offerLines } from '../trainingCard.js';
 import { restOptions, weeksToBurnout } from '../../sim/rest.js';
 import { trainOffer } from '../../sim/training.js';
-import { energyOf, wornOut, jobTitle, changeText } from './peopleList.js';
+import { wornOut, jobTitle, changeText } from './peopleList.js';
+import { energyOf } from '../v2content.js';
 import { doingText } from './common.js';
 
 // A mock game (?mock=) keeps no pets list, which the sim's reads expect.

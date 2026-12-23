@@ -19,7 +19,7 @@ import { createWire } from '../next/beads.js';
 import { peopleList } from './peopleList.js';
 import { personPage } from './personPage.js';
 import { recordStats, recordLine, recordLeaders, hasRecord } from '../record.js';
-import { meaningShown, TIRED_STAMINA, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
+import { meaningShown, TIRED_STAMINA, energyOf, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
 
 // Career path picker for a senior with pathPending.
 // What grew since a card was last opened, as short phrases.
@@ -184,9 +184,12 @@ export function staffPanel(ctx, arg) {
   }
 
   function renderTable(s, bind) {
-    // Before Meaning is revealed, the column shows energy (stamina) with a tired marker.
+    // Before Meaning is revealed, the column shows energy with a tired marker: the new screen counts
+    // how rested someone is, today's their stamina.
     const showM = meaningShown(s);
-    const cols = COLS.map((c) => (c.id === 'meaning' && !showM ? { ...c, label: 'Energy', key: (p) => p.stamina ?? 0 } : c));
+    const energy = ctx.next ? energyOf : (p) => p.stamina ?? 0;
+    const tiredOut = ctx.next ? (p) => strainOf(p) >= STRAIN_WARN : (p) => (p.stamina ?? 100) < TIRED_STAMINA;
+    const cols = COLS.map((c) => (c.id === 'meaning' && !showM ? { ...c, label: 'Energy', key: energy } : c));
     const head = h('tr', null, ...cols.map((c) => {
       const th = h('th', { onclick: () => { sort = sort.col === c.id ? { col: c.id, dir: -sort.dir } : { col: c.id, dir: c.id === 'meaning' ? 1 : 1 }; table.update(ctx.getState(), true); } },
         c.label, sort.col === c.id ? h('span.sort', null, ' ', icon(sort.dir > 0 ? 'sort.up' : 'sort.down')) : null);
@@ -234,9 +237,9 @@ export function staffPanel(ctx, arg) {
         const cur = st.staff.find((x) => x.id === p.id);
         if (!cur) return;
         setText(pay, fmtMoney(cur.salary ?? 0));
-        const v = showM ? cur.meaning : cur.stamina ?? 0;
+        const v = showM ? cur.meaning : energy(cur);
         mWire.set(v, { jump: true });
-        const worn = (cur.stamina ?? 100) < TIRED_STAMINA;
+        const worn = tiredOut(cur);
         mWire.tint(showM ? moodColor(cur) : worn ? 'var(--debt)' : '');
         setText(mVal, Math.round(v));
         tired.style.display = worn ? '' : 'none';
@@ -401,7 +404,7 @@ export function staffPanel(ctx, arg) {
     // Time off is offered on the running-on-empty card, and here for a burnt-out person or when an advisor points at it.
     const hiTime = landing?.focus === 'timeOff' ? '.advhi' : '';
     if (!emptyCard && (ctx.next || p.mood === 'burnout' || landing?.focus === 'timeOff')) {
-      acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Time off'), h('span.small.muted', { text: 'Two weeks away. Strain drops fast.' }),
+      acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Time off'), h('span.small.muted', { text: ctx.next ? 'Two weeks away. Energy comes back fast.' : 'Two weeks away. Strain drops fast.' }),
         h(`button.btn.small.go${hiTime}`, { disabled: away || booked, onclick: () => { if (ctx.act({ type: 'timeOff', staffId: p.id }).ok) ctx.sfx('confirm'); } }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));
     }
     if (landing?.focus === 'timeOff') emptyCard?.querySelector('.btn.go')?.classList.add('advhi');
