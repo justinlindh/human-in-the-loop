@@ -181,7 +181,22 @@ const launch = async (w) => {
 
 const results = [];
 const wait = (page, ms) => page.waitForTimeout(ms);
-const PEOPLE_MS = 60000; // how long the skip case gives the renderer to put people in the office
+const PEOPLE_MS = 60000; // how long the renderer gets to put people in the office
+
+// The renderer puts people in the office once its models have loaded, which on a busy machine is well after
+// the game is ready. Until then nobody can be tapped and an event about a person is ignored. Every case that
+// touches a person or an item in the scene waits here first; resolves to the failure to report, or null.
+const awaitPeople = (page, what) => page.waitForFunction(() => {
+  const H = window.__HITL;
+  const p = H.state.staff.find((x) => x.mood !== 'away') ?? H.state.staff[0];
+  return !!H.controls.renderer?.walkOf(p.id);
+}, null, { timeout: PEOPLE_MS }).then(() => null, () => `nobody was in the office after ${PEOPLE_MS / 1000} s, so ${what} wasn't checked (did the models load?)`);
+
+// What a finger at a point would land on: the canvas, or whatever part of the interface is over it.
+const under = (page, { x, y }) => page.evaluate(([px, py]) => {
+  const e = document.elementFromPoint(px, py);
+  return e ? `${e.tagName.toLowerCase()}${typeof e.className === 'string' && e.className ? `.${e.className.trim().split(/\s+/).join('.')}` : ''}` : 'nothing';
+}, [x, y]);
 
 // A game that doesn't come up (a loaded CI machine) gets one more try; after that the check
 // reports it instead of crashing on a missing window.__HITL.
@@ -789,10 +804,8 @@ const CHECKS = {
   async skip({ page, tap, shot }) {
     const fails = [];
     await clearDecisions(page);
-    // The renderer puts people in the office once its models have loaded, which on a busy machine is well
-    // after the game is ready. Until then it ignores an event about a person.
-    const inOffice = await page.waitForFunction(() => { const H = window.__HITL; const p = H.state.staff.find((x) => x.mood !== 'away') ?? H.state.staff[0]; return !!H.controls.renderer?.walkOf(p.id); }, null, { timeout: PEOPLE_MS }).then(() => true, () => false);
-    if (!inOffice) return { fails: [`nobody was in the office after ${PEOPLE_MS / 1000} s, so the spotlight wasn't checked (did the models load?)`] };
+    const empty = await awaitPeople(page, 'the spotlight');
+    if (empty) return { fails: [empty] };
     await page.evaluate(() => { const H = window.__HITL; H.setSpeed(1); const p = H.state.staff.find((x) => x.mood !== 'away') ?? H.state.staff[0]; H.emit([{ type: 'incentive', staffId: p.id, reward: 'waffle_party' }]); });
     await wait(page, 1200);
     await page.evaluate(() => [...document.querySelectorAll('.announce-back button')].find((b) => b.textContent.trim() === 'Onward')?.click());
@@ -836,6 +849,8 @@ const CHECKS = {
 
   async placement({ page, tap, touch, touchy, vp, shot }) {
     const fails = [];
+    const empty = await awaitPeople(page, 'placement');
+    if (empty) return { fails: [empty] };
     await clearDecisions(page); await wait(page, 300);
     try { await tap(page.locator('.mbtn[data-menu="office"]')); } catch { return { fails: ['Office menu not tappable'] }; }
     await wait(page, 600);
@@ -859,6 +874,8 @@ const CHECKS = {
 
   async taps({ page, touch, vp, shot }) {
     const fails = [];
+    const empty = await awaitPeople(page, 'the tap');
+    if (empty) return { fails: [empty] };
     await page.evaluate(() => { window.__HITL.setSpeed(0); window.__clicks = 0; addEventListener('hitl:characterClick', () => window.__clicks++); });
     await wait(page, 400);
     const find = () => page.evaluate(({ w, h }) => { const r = window.__HITL.controls.renderer; for (let y = h * 0.3; y < h * 0.85; y += 6) for (let x = w * 0.1; x < w * 0.9; x += 6) { const p = r.pick(x, y); if (p?.kind === 'staff') return { x, y }; } return null; }, { w: vp.width, h: vp.height });
@@ -877,7 +894,7 @@ const CHECKS = {
     await page.touchscreen.tap(who.x, who.y); await wait(page, 700);
     const opened = await page.evaluate(() => window.__clicks > 0 && [...document.querySelectorAll('.stafftable, .detail')].some((e) => e.getBoundingClientRect().width));
     await shot('tap-person');
-    if (!opened) fails.push('a tap on a person did not open them');
+    if (!opened) fails.push(`a tap on a person did not open them (under the finger: ${await under(page, who)}; clicks heard: ${await page.evaluate(() => window.__clicks)})`);
     await page.keyboard.press('Escape'); await wait(page, 300);
     return { fails };
   },
