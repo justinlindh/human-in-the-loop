@@ -281,9 +281,9 @@ describe('issue #1646: the ask queue', () => {
     expect(tired.meaning).toBe(meaning);
   });
 
-  it('the era beats (the 1990 CD-ROM choice too), the mission and its tests and the moonshot pitch are marked noExpire, and the postmortem is no emergency', () => {
+  it('the era beats (the 1990 CD-ROM choice too), the mission and its tests, the moonshot pitch and the last bet are marked noExpire, and the postmortem is no emergency', () => {
     const marked = Object.keys(EVENTS).filter((id) => EVENTS[id].noExpire).sort();
-    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'mission_statement', 'mission_test_demo', 'mission_test_support', 'moonshot_pitch', 'pre_cd_rom', 'vc_offer']);
+    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'last_bet', 'mission_statement', 'mission_test_demo', 'mission_test_support', 'moonshot_pitch', 'pre_cd_rom', 'vc_offer']);
     B.pacing.askQueue = true;
     B.pacing.quietEvents = false;
     const s = company();
@@ -307,7 +307,7 @@ describe('issue #1646: the ask queue', () => {
     expect(s.asks).toContain(ask);
   });
 
-  it.each(['moonshot_pitch'])('%s waits for an answer however long it takes, and may open early', (id) => {
+  it.each(['moonshot_pitch', 'last_bet'])('%s waits for an answer however long it takes, and may open early', (id) => {
     B.pacing.askQueue = true;
     B.pacing.askExpiry = true;
     const s = company();
@@ -320,7 +320,7 @@ describe('issue #1646: the ask queue', () => {
     expect(s.pendingDecision.eventId).toBe(id);
   });
 
-  it.each(['moonshot_pitch'])('%s waiting in an old save stops running out', (id) => {
+  it.each(['moonshot_pitch', 'last_bet'])('%s waiting in an old save stops running out', (id) => {
     B.pacing.askQueue = true;
     B.pacing.askExpiry = true;
     const s = company();

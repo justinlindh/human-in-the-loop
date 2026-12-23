@@ -1205,7 +1205,7 @@ const list = [
     ],
   },
   {
-    id: 'last_bet', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'last_bet', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
     when: () => true,
     title: 'The founders\' last big bet',
     text: 'The founders take a long walk. They have built {company} for most of their adult lives. There is money in the bank and time left on the clock. What is the last big thing?',
