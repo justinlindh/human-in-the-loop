@@ -80,8 +80,16 @@ fi
 if [ "$verdict" = pass ]; then line="**Verdict: pass** (head $short)"; state=success
 else line="**Verdict: changes requested** (head $short)"; state=failure; fi
 text="$(mktemp)"; trap 'rm -f "$text"' EXIT
+# The reviewers share one GitHub identity, so the verdict names the teammate who gave it, and the PR
+# watch service sends the next head to them. HITL_REVIEWER, else the name this session ran as.
+reviewer="${HITL_REVIEWER:-}"
+if [ -z "$reviewer" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+  log="$(compgen -G "$HOME/.claude/projects/*/$CLAUDE_CODE_SESSION_ID.jsonl" | head -n 1)"
+  [ -z "$log" ] || reviewer="$(tail -n 50 "$log" | grep -o '"agentName":"[a-z0-9-]*"' | tail -n 1 | cut -d'"' -f4)"
+fi
 {
   echo "$line"; echo
+  [[ ! "$reviewer" =~ ^reviewer[0-9]*$ ]] || { echo "Reviewer: $reviewer"; echo; }
   [ -z "$why" ] || { echo "Judged from the code only: $why"; echo; }
   [ ${#watched[@]} -eq 0 ] || { echo "Watched: $(names "${watched[@]}")"; echo; }
   [ ${#superseded[@]} -eq 0 ] || { echo "Not watched, superseded: $(names "${superseded[@]}")"; echo; }

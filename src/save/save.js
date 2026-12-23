@@ -13,6 +13,7 @@ import { voiceFor } from '../sim/staff.js';
 import { ensureRecord } from '../sim/record.js';
 import { tasteFor } from '../sim/radio.js';
 import { needsAnswer } from '../sim/asks.js';
+import { resumeFirstTest } from '../sim/first-test.js';
 import { B } from '../sim/balance.js';
 import { tick } from '../sim/tick.js';
 
@@ -25,7 +26,7 @@ const REQUIRED_KEYS = [
   'flags', 'stats', 'history', 'gameOver', 'era', 'eraSchedule', 'unlocks', 'goals', 'office', 'founding',
 ];
 
-const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
+const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], firstAsksSeen: [], needsLeft: {}, radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
   debtFlow: { work: 0, automation: 0, products: 0, lowKnowledge: 0, seniors: 0, maintenance: 0, reviews: 0, oneOff: 0, net: 0 } });
 const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null, training: null });
 
@@ -146,6 +147,7 @@ function normalize(state) {
   }
   for (const j of state.projects) if (!('researchId' in j)) j.researchId = null;
   for (const j of state.projects) j.agentEffort ??= 0;
+  for (const x of [...state.projects, ...state.products]) x.userTest ??= null;
   // A product saved before review bases were kept is measured from its score.
   for (const p of state.products) p.reviewBase ??= p.score;
   for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; }
@@ -169,6 +171,7 @@ function normalize(state) {
   // Boxed launches and sell-outs raise no cards: a saved one is dropped, and the sell-out clock starts afresh.
   state.asks = state.asks.filter((a) => !RETIRED_BOXED_EVENTS.includes(a.ref?.eventId));
   for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; if (needsAnswer(a)) a.expiresWeek = null; }
+  resumeFirstTest(state);
   // Someone always watches a NOC whose choice came up: people, unless the player handed it over.
   if (state.flags.nocBetAsked && !state.ops.noc && state.pendingDecision?.eventId !== 'noc_bet') {
     Object.assign(state.ops, { noc: 'humans', nocSince: null });

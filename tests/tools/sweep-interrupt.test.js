@@ -17,12 +17,13 @@ describe('an interrupted sweep', () => {
   // its own process.
   for (const [name, extra, after] of [['plain run', [], 2], ['--against run, starting up', ['--against', 'HEAD'], 0.3], ['--against run, sampling', ['--against', 'HEAD'], 2], ['a seed playing in its own process', ['--mocks', 'none', '--seeds', '1'], 4]]) {
     it(`ends on SIGTERM and leaves nothing behind (${name})`, () => {
-      const r = run([TEST, '--after', String(after), '--grace', '10', '--', process.execPath, 'blender/checks/sweep.mjs', ...extra], 120000);
+      // The waits are ceilings for a busy machine: each ends as soon as the run has exited and nothing is left.
+      const r = run([TEST, '--after', String(after), '--grace', '30', '--settle', '60', '--', process.execPath, 'blender/checks/sweep.mjs', ...extra], 120000);
       expect(r.stdout, r.stderr).toMatch(/exit: (143|signal SIGTERM)\n/);
       expect(r.stdout).toContain('survivors: none');
       expect(r.stdout).toContain('leftover temp dirs: none');
       expect(r.status).toBe(0);
-    }, 130000);
+    }, 240000);
   }
 });
 
@@ -42,34 +43,59 @@ describe('a sweep --against interrupted while its control checkout is made', () 
     const env = { ...process.env, HITL_TMP: scratch, HITL_NO_CHECK_CACHE: '1' };
     try {
       await fn({ dir, scratch, out, env, args: [...SWEEP, '--out', out] });
-      await expect.poll(() => readdirSync(scratch), { timeout: 30000 }).toEqual([]);
-      await expect.poll(() => processes().filter((p) => p.args.includes(scratch)), { timeout: 10000 }).toEqual([]);
+      await expect.poll(() => readdirSync(scratch), { timeout: 60000 }).toEqual([]);
+      await expect.poll(() => processes().filter((p) => p.args.includes(scratch)), { timeout: 60000 }).toEqual([]);
       expect(execFileSync('git', ['-C', ROOT, 'worktree', 'list'], { encoding: 'utf8' })).not.toContain(scratch);
       expect(existsSync(join(out, 'report.json')), 'the sweep ran on to its report').toBe(false);
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    } finally {
+      // A failed run can leave its locked tree in the repository's list; only those under this scratch are removed.
+      for (const [, tree] of execFileSync('git', ['-C', ROOT, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).matchAll(/^worktree (.*)$/gm)) {
+        if (tree.startsWith(scratch)) spawnSync('git', ['-C', ROOT, 'worktree', 'remove', '--force', '--force', tree]);
+      }
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 
-  it('ends by a signal to the sweep alone during git worktree add, leaving the group that ran it alone', () => inScratch(async ({ scratch, env, args }) => {
+  // A `git` on PATH that runs the real one and then, for `worktree add`, locks the tree (as an add that was
+  // killed leaves it), says so in a file and does not return. The sweep is then inside its synchronous add for as
+  // long as the test takes to signal it, however fast or slow the machine is.
+  function holdingGit(dir) {
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    const bin = join(dir, 'bin'), held = join(dir, 'held');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'git'), `#!/bin/sh
+case " $* " in
+  *" worktree add "*)
+    "${real}" "$@" || exit
+    for a; do tree=$rev; rev=$a; done
+    "${real}" -C "$2" worktree lock "$tree" || exit
+    : > "${held}"
+    sleep 600
+    exit 1 ;;
+esac
+exec "${real}" "$@"
+`, { mode: 0o755 });
+    return { held, PATH: `${bin}:${process.env.PATH}` };
+  }
+
+  it('ends by a signal to the sweep alone during git worktree add, leaving the group that ran it alone', () => inScratch(async ({ dir, env, args }) => {
+    const { held, PATH } = holdingGit(dir);
     // A shell leads the group, as a script or a CI step running the sweep would.
-    const shell = spawn('bash', ['-c', '"$@" >/dev/null 2>&1 & echo "pid $!"; wait $!; echo "exit $?"; sleep 5; echo survived', 'bash', process.execPath, ...args], { cwd: ROOT, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const shell = spawn('bash', ['-c', '"$@" >/dev/null 2>&1 & echo "pid $!"; wait $!; echo "exit $?"; sleep 5; echo survived', 'bash', process.execPath, ...args], { cwd: ROOT, env: { ...env, PATH }, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
     let text = '';
     shell.stdout.on('data', (d) => { text += d; });
     const closed = new Promise((res) => shell.on('close', res));
     try {
-      await expect.poll(() => /pid (\d+)/.test(text)).toBe(true);
+      // No time limit of their own: the test's covers a run that never gets there.
+      while (!existsSync(held) && !text.includes('exit ')) await sleep(20);
+      expect(existsSync(held), `the sweep ended before its git worktree add: ${text}`).toBe(true);
       const pid = Number(/pid (\d+)/.exec(text)[1]);
-      let seen = false;
-      while (!seen && !text.includes('exit ')) {
-        seen = processes().some((p) => p.args.includes('worktree add') && p.args.includes(scratch));
-        if (!seen) await sleep(2);
-      }
-      expect(seen, `no git worktree add seen: ${text}`).toBe(true);
       process.kill(pid, 'SIGTERM');
       await closed;
       expect(text).toContain('exit 143');
       expect(text).toContain('survived');
     } finally { try { process.kill(-shell.pid, 'SIGKILL'); } catch { /* gone */ } }
-  }), 90000);
+  }), 300000);
 
   it('ends by a signal to its group during the copies that follow', () => inScratch(async ({ dir, env, args }) => {
     // Sends the signal from inside the first copy into the checkout, which is after git has finished.
@@ -89,7 +115,7 @@ syncBuiltinESMExports();
     const [code, signal] = await new Promise((res) => child.on('close', (...a) => res(a)));
     expect(text).toContain('signalling');
     expect([code, signal]).toEqual([null, 'SIGTERM']);
-  }), 90000);
+  }), 300000);
 });
 
 // A control checkout older than what the sweep's borrowed files import is refused before anything starts. A scratch

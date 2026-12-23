@@ -97,7 +97,7 @@ export const MAIL_TEMPLATES = [
     body: ['I have been a loyal customer for weeks. Today {product} logged me out four times and then emailed me to ask how I was enjoying {product}.\n\nI would like a refund, an apology, and to be left alone, in that order.'],
     options: [
       { label: 'Refund and apologise', hint: `-$${N.refund.toLocaleString('en-US')}; brand up a little`, effects: { cash: -N.refund, brand: N.refundBrand }, reply: 'You are right, and we are sorry. Your refund is on its way.' },
-      { label: 'Ship a fix', hint: 'The product\'s health up; output down a little for 1 week', effects: { modifier: { key: 'output', value: N.fixOutput, weeks: 1, label: 'Fixing a complaint' }, health: N.fixHealth }, reply: 'Thank you for the detail. A fix is going out this week.' },
+      { label: 'Ship a fix', hint: 'The product breaks less; output down a little for 1 week', effects: { modifier: { key: 'output', value: N.fixOutput, weeks: 1, label: 'Fixing a complaint' }, health: N.fixHealth }, reply: 'Thank you for the detail. A fix is going out this week.' },
     ],
     ignored: { effects: { brand: N.complaintIgnoredBrand } } },
   { id: 'recruiter_poach', category: 'recruiter', needs: 'staff', about: 'staff', letter: true,

@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createDirector, voiceBank, bedSeconds } from './director.js';
 import { ASSETS } from './loader.js';
-import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, TRAINING, BEADS } from './manifest.js';
+import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, TRAINING, BEADS, RED, crunch } from './manifest.js';
+import { B } from '../sim/balance.js';
 
 const contract = readFileSync(new URL('../contract/contract.md', import.meta.url), 'utf8');
 const eventTypes = () => {
@@ -13,10 +14,15 @@ const eventTypes = () => {
   return [...out];
 };
 
-const staff = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, mood: 'ok', meaning: 70, stamina: 80, strain: 0, voice: { set: i % 2 ? 'masc' : 'fem', variant: i } }));
+const staff = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, mood: 'ok', meaning: 70, strain: 0, voice: { set: i % 2 ? 'masc' : 'fem', variant: i } }));
 const state = (extra = {}) => ({ week: 10, era: { id: 'classic' }, staff: staff(8), ...extra });
 
 describe('audio manifest', () => {
+  it('counts someone under 40 Energy on a project as crunching', () => {
+    const on = (strain) => ({ mood: 'ok', strain, assignment: { type: 'project' } });
+    expect(crunch({ staff: [on(61), on(60), on(0), { mood: 'ok', strain: 90 }] })).toBe(0.25);
+  });
+
   it('lists every contract event type in ON_EVENT', () => {
     const types = eventTypes();
     expect(types.length).toBeGreaterThan(10);
@@ -1101,6 +1107,110 @@ describe('training scene sounds', () => {
     d.events([{ type: 'trainingLanded', staffId: 's1' }], state(), 1);
     expect(plays(d.events([{ type: 'promoted', staffId: 's1' }], state(), 5))).toEqual([]);
     expect(plays(d.events([{ type: 'promoted', staffId: 's1' }], state({ week: 11 }), 20))).toEqual(['sfx.promotion']);
+  });
+});
+
+describe('music in the red', () => {
+  // Runs the director once every 0.1 s of audio time and returns what it asked for.
+  const run = (d, s, from, to, ctx = {}) => {
+    const out = [];
+    for (let i = Math.round(from * 10); i < Math.round(to * 10); i++) out.push(...d.update(s, i / 10, { audioT: i / 10, speed: 1, running: true, ...ctx }));
+    return out;
+  };
+  const mixes = (out) => out.filter((c) => c.op === 'musicMix');
+  const ticks = (out) => out.filter((c) => c.tag === 'redPulse' && c.op === 'play');
+  const red = (lowCashWeeks = 0) => state({ cash: -10, lowCashWeeks });
+
+  it('darkens as soon as cash is below zero and opens at once when it is back', () => {
+    const d = createDirector();
+    const s = state({ cash: 100 });
+    run(d, s, 0, 1);
+    s.cash = -10;
+    expect(mixes(run(d, s, 1, 2))).toEqual([{ op: 'musicMix', ...RED.mix, fade: RED.fadeIn }]);
+    s.cash = 100;
+    expect(mixes(run(d, s, 2, 3))).toEqual([{ op: 'musicMix', level: 1, lowpass: null, fade: RED.fadeOut }]);
+  });
+
+  it('does not darken again straight after coming back', () => {
+    const d = createDirector();
+    const s = red();
+    run(d, s, 0, 1);
+    s.cash = 5;
+    run(d, s, 1, 2);
+    s.cash = -5;
+    expect(mixes(run(d, s, 2, 1 + RED.rejoin))).toEqual([]);
+    expect(mixes(run(d, s, 1 + RED.rejoin, 2 + RED.rejoin)).map((c) => c.highpass)).toEqual([RED.mix.highpass]);
+  });
+
+  it('ticks only in the last losing weeks, harder each week, on an even grid', () => {
+    const d = createDirector();
+    const s = red(B.runwayLoseWeeks - 5);
+    expect(ticks(run(d, s, 0, 5))).toEqual([]);
+    const counts = [4, 3, 2, 1].map((left, i) => {
+      s.lowCashWeeks = B.runwayLoseWeeks - left;
+      // the first seconds are skipped: ticks already scheduled at the last week's strength
+      const hits = ticks(run(d, s, 5 + i * 20, 25 + i * 20)).filter((c) => c.at > 7 + i * 20);
+      expect(new Set(hits.map((c) => c.gain))).toEqual(new Set([RED.pulse[left][1]]));
+      const gaps = hits.slice(1).map((c, j) => c.at - hits[j].at);
+      expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1e-6);
+      return hits.length;
+    });
+    expect(counts[1]).toBeGreaterThan(counts[0]);
+    expect(counts[3]).toBeGreaterThan(counts[2]);
+  });
+
+  it('stops the ticks while the game is paused, on the title and when the run is over', () => {
+    for (const ctx of [{ running: false, speed: 0 }, { decision: true }, { title: true }, { over: true }]) {
+      const d = createDirector();
+      const s = red(B.runwayLoseWeeks - 1);
+      expect(ticks(run(d, s, 0, 2)).length).toBeGreaterThan(0);
+      const after = run(d, s, 2, 4, ctx);
+      expect(ticks(after)).toEqual([]);
+      expect(after.filter((c) => c.op === 'stop' && c.tag === 'redPulse')).toHaveLength(1);
+    }
+  });
+
+  it('starts in the right step when a save loads in the red', () => {
+    const d = createDirector();
+    const out = run(d, red(B.runwayLoseWeeks - 2), 0, 3);
+    expect(mixes(out)[0]).toMatchObject(RED.mix);
+    expect(ticks(out)[0].gain).toBe(RED.pulse[2][1]);
+  });
+
+  const over = (won, cash) => state({ cash, lowCashWeeks: 8, gameOver: { won } });
+
+  it('stays dark when the run ends in the red, and fades out under the score screen cue', () => {
+    const d = createDirector();
+    run(d, red(7), 0, 2);
+    const end = over(false, -10);
+    const shot = run(d, end, 2, 5, { over: true, speed: 0, running: false });
+    expect(mixes(shot).every((c) => c.highpass === RED.mix.highpass && c.lowpass <= RED.mix.lowpass && c.level <= RED.mix.level)).toBe(true);
+    expect(ticks(shot)).toEqual([]);
+    d.cue('gameover', 5);
+    expect(mixes(run(d, end, 5, 8, { over: true }))).toEqual([expect.objectContaining({ level: 0, highpass: RED.mix.highpass, fade: RED.endFade })]);
+    expect(mixes(run(d, state({ cash: 100 }), 8, 9))).toEqual([{ op: 'musicMix', level: 1, lowpass: null, fade: RED.fadeOut }]);
+  });
+
+  it('opens as usual when a run that was in the red ends in the black', () => {
+    const d = createDirector();
+    run(d, red(2), 0, 2);
+    const back = mixes(run(d, state({ cash: 50 }), 2, 3));
+    expect(back).toEqual([{ op: 'musicMix', level: 1, lowpass: null, fade: RED.fadeOut }]);
+    const out = run(d, over(true, 50), 3, 5, { over: true });
+    d.cue('fanfare', 5);
+    out.push(...run(d, over(true, 50), 5, 6, { over: true }));
+    expect(mixes(out)).toEqual([{ op: 'musicMix', level: 0.8, lowpass: null, fade: 0.4 }]);
+  });
+
+  it('comes back after Keep playing', () => {
+    const d = createDirector();
+    run(d, red(6), 0, 2);
+    d.cue('fanfare', 2);
+    run(d, over(true, -10), 2, 4, { over: true });
+    // Long enough for the fanfare to finish, since ticks wait for it.
+    const out = run(d, red(6), 4, 30);
+    expect(mixes(out)).toEqual([expect.objectContaining(RED.mix)]);
+    expect(ticks(out).length).toBeGreaterThan(0);
   });
 });
 

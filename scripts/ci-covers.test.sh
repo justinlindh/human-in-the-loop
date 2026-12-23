@@ -27,5 +27,17 @@ for t in ci-pr-selftest ci-capacity ci-keep-logs ci-delta ci-merge-only; do
   case "$real" in *"scripts/$t.test.sh"*) ;; *) fail "a ci-local.sh change runs $t: [$real]" ;; esac
 done
 
+real() { printf '%s\n' "$@" | bash "$HERE/ci-covers.sh" "$HERE/.."; }
+picks() { local path="$1" t; shift; for t in "$@"; do real "$path" | grep -qx "$t" || fail "a change to $path runs $t"; done; }
+picks src/ui/styles/57-new.css src/ui/style.test.js
+picks scripts/review-carry.sh scripts/review-carry.test.sh
+picks scripts/review-verdict.sh scripts/review-verdict.test.sh scripts/watched-media.test.sh
+picks scripts/tools/rank-related.mjs tests/tools/rank-related.test.js
+picks src/contract/contract.md src/audio/director.test.js
+# Every test the table names is still there.
+for t in $(sed -n "/<<'READS'/,/^READS/p" "$HERE/ci-covers.sh" | grep '^\^' | cut -d' ' -f2-); do
+  [ -f "$HERE/../$t" ] || fail "the reads table names a test that is gone: $t"
+done
+
 [ $fails -eq 0 ] && echo "ci-covers: all cases pass"
 exit $fails

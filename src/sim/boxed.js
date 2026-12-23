@@ -53,7 +53,7 @@ export function applyMaster(ctx, p) {
 }
 
 // When the player has not ordered: the smallest batch after firstOrderWeeks from launch, or after soldOutWeeks
-// sold out, with one Yak line. A batch the company cannot afford waits for a later week.
+// sold out, with one Yak line: an important one naming the cost when it had sold out. A batch the company cannot afford waits for a later week.
 export function boxedStep(ctx) {
   const { state } = ctx;
   const out = outOfStock(state);
@@ -62,7 +62,10 @@ export function boxedStep(ctx) {
     const reorderDue = out.includes(p.id) && state.week - p.boxed.soldOutWeek >= B.preinternet.soldOutWeeks;
     if (!firstDue && !reorderDue) continue;
     if (!orderBatch(ctx, { productId: p.id, units: B.preinternet.batches[0] }, { quiet: true }).ok) continue;
-    emitChat(ctx, { channel: 'general', from: '@officebot', text: `Ops ordered ${p.boxed.deliveries.at(-1).units.toLocaleString('en-US')} copies of ${p.name}.` });
+    const { units, cost } = p.boxed.deliveries.at(-1);
+    const copies = units.toLocaleString('en-US');
+    emitChat(ctx, { channel: 'general', from: '@officebot', important: reorderDue,
+      text: reorderDue ? `${p.name} sold out, so ops ordered ${copies} more copies for $${cost.toLocaleString('en-US')}.` : `Ops ordered ${copies} copies of ${p.name}.` });
   }
 }
 
@@ -130,9 +133,10 @@ registerAction('mailPatch', (ctx, { productId }) => {
   if (quote.reason) return { ok: false, reason: quote.reason };
   state.cash -= quote.cost;
   p.boxed.patchCost += quote.cost; p.boxed.patches++; p.boxed.patchedVersion = p.version;
+  const result = p.health < p.baseHealth ? 'It crashes less now.' : `Installed copies are now on version ${p.version}.`;
   p.health = p.baseHealth;
   emitChat(ctx, { channel: 'wins', from: '@office', text: PREINTERNET_CHAT.text });
-  ctx.emit({ type: 'toast', tone: 'good', text: `${p.name}: patches mailed to ${p.boxed.installed} installations for $${quote.cost}. Product health restored.` });
+  ctx.emit({ type: 'toast', tone: 'good', text: `${p.name}: patches mailed to ${p.boxed.installed} installations for $${quote.cost}. ${result}` });
   return { ok: true };
 });
 

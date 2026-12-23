@@ -124,6 +124,24 @@ export function uptimeAt(state, health) {
   return floor + (1 - floor) * health / 100;
 }
 
+// How often a product fails, as the player reads it: { days, amount, often, words }. days: whole days a week, 0
+// under one day. amount: '3 days', '8 hours', 'now and then' (boxed, under a day) or 'never'. often: the same with
+// 'a week'. words: 'broken 3 days a week', or 'crashes 3 days a week' for a boxed product. Outages aside. health:
+// asks about another health than the one it has, such as after a patch.
+export function brokenTime(state, product, health = product.health) {
+  // Rounded first, so a half day that isn't exact in floating point still rounds down.
+  const time = Math.round((1 - uptimeAt(state, health)) * 7 * 1e6) / 1e6;
+  const hours = Math.round(time * 24);
+  const never = time * 24 < 1;
+  const days = hours >= 24 ? Math.max(1, Math.ceil(time - 0.5)) : 0;
+  const count = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+  const rarely = !never && !days && !!product.boxed;
+  const amount = never ? 'never' : days ? count(days, 'day') : rarely ? 'now and then' : count(hours, 'hour');
+  const often = never || rarely ? amount : `${amount} a week`;
+  const words = product.boxed ? (never ? 'never crashes' : `crashes ${often}`) : never ? 'never broken' : `broken ${often}`;
+  return { days, amount, often, words };
+}
+
 export function productsSystem(ctx) {
   const { state } = ctx;
   const live = liveProducts(state);

@@ -25,7 +25,10 @@
 .hitl .nx .nx-money { position: relative; }
 .hitl .nx .nx-counter { display: inline-block; background: var(--counter); color: var(--counter-ink); border-radius: var(--radius-chip); padding: 2px var(--space-3); font-size: var(--text-number-xl); letter-spacing: 0.06em; box-shadow: var(--sunken); white-space: nowrap; }
 .hitl .nx .nx-counter.nx-neg { background: var(--danger); }
-.hitl .nx .nx-delta { position: absolute; right: -8px; top: calc(100% - 4px); z-index: 1; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); padding: 0 var(--space-2); font-size: var(--text-number-s); white-space: nowrap; }
+/* The pill stands exactly as tall as the label it replaces, so trying a choice moves nothing. */
+.hitl .nx .nx-delta { align-self: flex-start; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); padding: 0 var(--space-2); font-size: var(--text-label); line-height: 1.25; white-space: nowrap; }
+.hitl .nx .nx-stat.nx-trying > span { display: none; }
+/* The pill is not a span, so the label's look and its hiding pass it by. */
 .hitl .nx .nx-stat { display: flex; flex-direction: column; white-space: nowrap; }
 .hitl .nx .nx-stat > span, .hitl .nx .nx-mlabel { font-size: var(--text-label); color: var(--ink-soft); }
 .hitl .nx .nx-stat .nx-fig { font-size: var(--text-number-l); }
@@ -84,9 +87,6 @@
 .hitl .nx .nx-stopped { background: var(--turn); border-radius: var(--radius-chip); padding: var(--space-1) var(--space-3); font-weight: 700; box-shadow: 0 3px 0 var(--turn-edge); }
 
 /* ---------- things that need you ---------- */
-.hitl .nx .nx-moremenu { pointer-events: auto; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); background: var(--paper); border: 6px solid var(--frame); min-width: 12em; }
-.hitl .nx .nx-moremenu[hidden] { display: none; }
-.hitl .nx .nx-moremenu .nx-btn { min-height: var(--size-hit); }
 /* A full desktop bar on a narrower screen: the gaps give first, then the beads; no number goes. */
 @media (max-width: 1699px) {
   .hitl .nx[data-size="desktop"] .nx-top { column-gap: var(--space-2); max-width: calc(100% - 356px); }
@@ -110,14 +110,21 @@
 
 /* ---------- menus ---------- */
 .hitl .nx .nx-menu { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: var(--space-2); }
-.hitl .nx .nx-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: var(--size-menu-w); height: var(--size-menu-h); padding: 0 0 var(--space-1); }
-.hitl .nx .nx-item img { width: var(--size-menu-picture); height: var(--size-menu-picture); margin-bottom: -8px; }
+.hitl .nx .nx-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: var(--size-menu-w); height: var(--size-menu-h); padding: 0; line-height: 1.1; }
+.hitl .nx .nx-item img { flex: none; width: var(--size-menu-picture); height: var(--size-menu-picture); }
 .hitl .nx .nx-badge { position: absolute; right: -6px; top: -8px; min-width: 1.6em; height: 1.6em; border-radius: 1em; background: var(--turn); color: var(--ink); border: 2px solid var(--on-dark); display: grid; place-items: center; font-size: var(--text-label); }
 .hitl .nx .nx-badge.nx-danger { background: var(--danger); color: var(--on-dark); }
+/* Something behind this menu has not been opened yet. The corner opposite the count. */
+.hitl .nx .nx-item.nx-new::after { content: ''; position: absolute; left: -4px; top: -6px; width: 1em; height: 1em; border-radius: 50%; background: var(--danger); border: 2px solid var(--on-dark); }
 
 /* ---------- chat ---------- */
 .hitl .nx .nx-yak { pointer-events: auto; position: absolute; left: 16px; bottom: 16px; width: 372px; background: var(--gloss), var(--chat); border-radius: var(--radius-frame); box-shadow: var(--rim), 0 var(--edge-frame) 0 var(--chat-edge), var(--cast-m); padding: var(--space-2); }
 .hitl .nx .nx-mascot { position: absolute; left: 4px; bottom: calc(100% - 18px); pointer-events: none; }
+/* Before Yak the box is the era's chat app: its emblem stands where the yak's head does, in its colours. */
+.hitl .nx .nx-emblem { left: var(--space-3); bottom: calc(100% - 8px); width: 56px; height: 56px; display: grid; place-items: center; border: 3px solid var(--on-dark); border-radius: 12px; background: var(--chat-emblem); box-shadow: 0 3px 0 var(--chat-edge); }
+.hitl .nx .nx-yak[data-chat-app="desknet"] { --chat: #243f2d; --chat-edge: #122118; --chat-emblem: #14271c; }
+.hitl .nx .nx-yak[data-chat-app="awayim"] { --chat: #2d4f8f; --chat-edge: #102965; --chat-emblem: #426daf; }
+.hitl .nx .nx-yak[data-chat-app="hipcheck"] { --chat: #386580; --chat-edge: #1b384a; --chat-emblem: #25495f; }
 .hitl .nx .nx-yakhead { display: flex; justify-content: space-between; align-items: center; color: var(--on-dark); padding-left: var(--space-2); }
 .hitl .nx .nx-lines { background: var(--paper); border-radius: var(--radius-row); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); min-height: 6em; }
 .hitl .nx .nx-line { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-note); min-width: 0; }
@@ -147,6 +154,40 @@
 .hitl .nx .nx-hint { color: var(--ink); }
 .hitl .nx .nx-more { flex: none; width: 100%; min-height: var(--size-hit); }
 .hitl .nx .nx-have { display: grid; grid-template-columns: 1fr repeat(3, minmax(4em, auto)); gap: 0 var(--space-3); background: var(--well); box-shadow: var(--sunken); border-radius: var(--radius-row); padding: var(--space-2) var(--space-3); font-size: var(--text-label); align-items: baseline; }
+/* A company-changing question: along the bottom, its choices side by side with the same rows. */
+.hitl .nx .nx-card.nx-band { left: 0; right: 0; margin-inline: auto; width: min(1480px, calc(100% - 32px)); }
+.hitl .nx .nx-band .nx-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: stretch; }
+/* Each choice borrows the list's rows for its words and its figures, so both start level across the band. */
+.hitl .nx .nx-band .nx-choice { display: grid; grid-row: span 2; grid-template-rows: subgrid; grid-template-columns: auto 1fr; align-items: start; row-gap: var(--space-2); }
+.hitl .nx .nx-rows { grid-column: 1 / -1; display: flex; flex-direction: column; }
+.hitl .nx .nx-line2 { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: calc(var(--text-number-m) * 1.75); padding-block: 1px; border-top: 1px solid var(--row-edge); font-size: var(--text-label); }
+.hitl .nx .nx-line2 .nx-fig { font-size: var(--text-number-m); }
+.hitl .nx .nx-line2 .nx-bad { color: var(--danger-ink); }
+.hitl .nx .nx-none { color: var(--ink-soft); }
+.hitl .nx .nx-also { text-align: right; }
+.hitl .nx .nx-card.nx-band { overflow: hidden; }
+/* The padding keeps focus rings and ledges inside the scrolling box. */
+.hitl .nx .nx-card > .nx-bandbody { flex: 0 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: var(--space-2); margin: -3px; padding: 3px 3px var(--space-2); }
+.hitl .nx .nx-bandbody > * { flex: none; }
+.hitl .nx .nx-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.hitl .nx .nx-foot .nx-below { position: static; flex: 1 0 100%; }
+.hitl .nx .nx-foot .nx-sub { flex: 1; min-width: 12em; }
+.hitl .nx .nx-foot .nx-agree { min-width: 12em; margin-left: auto; }
+@media (max-width: 599px) {
+  .hitl .nx .nx-foot .nx-below { order: -2; }
+  .hitl .nx .nx-foot .nx-sub { order: -1; flex-basis: 100%; }
+  .hitl .nx .nx-foot .nx-agree { flex: 1; min-width: 0; }
+}
+/* Sideways there is little height, so the band takes all that the bar leaves and drops who is asking. */
+@media (max-height: 500px) {
+  .hitl .nx[data-size] .nx-card.nx-band { max-height: calc(100% - var(--topbar-h, 7em) - 12px); }
+  .hitl .nx .nx-band .nx-asker { display: none; }
+  .hitl .nx .nx-band .nx-title { padding-block: var(--space-1); }
+}
+.hitl .nx .nx-looking .nx-bandbody > :not(.nx-title) { display: none; }
+.hitl .nx .nx-card.nx-looking { width: min(560px, calc(100% - 32px)); }
+.hitl .nx .nx-looking .nx-foot > :not(.nx-look) { display: none; }
+.hitl.nx-banded .nx .nx-menu, .hitl.nx-banded .nx .nx-yak { display: none; }
 .hitl .nx .nx-have .nx-head, .hitl .nx .nx-have .nx-fig { text-align: right; }
 .hitl .nx .nx-have .nx-fig { font-size: var(--text-number-s); min-height: 1.2em; }
 .hitl .nx .nx-choices { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -221,9 +262,23 @@
 .hitl .nx[data-size="phone"] .nx-needs { left: 6px; right: 6px; width: auto; top: 182px; max-height: calc(100% - 374px); }
 .hitl .nx[data-size="phone"] .nx-menu { left: 5px; right: 5px; bottom: 5px; transform: none; justify-content: space-between; gap: 2px; padding: var(--space-1); }
 .hitl .nx[data-size="phone"] .nx-item { font-size: var(--text-label); height: 66px; }
-.hitl .nx[data-size="phone"] .nx-item img { width: 34px; height: 34px; margin-bottom: 0; }
+.hitl .nx[data-size="phone"] .nx-item img { width: 40px; height: 40px; }
 /* Ahead of the sideways rules below, which narrow it. */
 .hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
+
+/* Sideways a question reaches up to the bar, so the stopped sign sits in the empty middle of the bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .hitl.nx-asking .nx[data-size="phone"] div.nx-time { left: 50%; right: auto; top: 56px; transform: translateX(-50%); }
+}
+
+/* A short window has no room for the keys under a question, which holds the clock anyway: they go, as on a
+   phone, and the stopped sign stands where they were. */
+@media (max-height: 500px) {
+  .hitl.nx-asking .nx[data-size="small"] .nx-keys { display: none; }
+  .hitl.nx-asking .nx[data-size="small"] div.nx-time { top: 6px; right: 6px; }
+  .hitl.nx-asking .nx[data-size="small"] div.nx-stopped { position: static; width: 6.6em; white-space: normal; text-align: center; line-height: 1.15; }
+  .hitl .nx[data-size="small"] .nx-card.nx-band { bottom: 8px; max-height: calc(100% - 90px); }
+}
 
 /* Walk and the turn buttons, still today's elements, in the new dress. */
 .hitl.nxt .camrot .btn, .hitl.nxt .btn.fp-walk { background: #f8f1e3; border: 0; border-radius: 12px; box-shadow: 0 5px 0 #cdbd9f, 1px 7px 6px -1px #1c241f2e; font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 700; color: #2b2a33; min-width: 46px; min-height: 44px; }

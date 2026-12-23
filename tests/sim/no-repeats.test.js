@@ -3,6 +3,7 @@ import { makeCtx } from '../../src/sim/registry.js';
 import { annualSystem } from '../../src/sim/calendar.js';
 import { pressReviews } from '../../src/sim/projects.js';
 import { PRESS, REVIEW_QUOTES } from '../../src/data/press.js';
+import * as PRODUCT_NAMES from '../../src/data/product-names.js';
 import { B } from '../../src/sim/balance.js';
 import { game, classicGame, addProduct } from './helpers.js';
 
@@ -46,10 +47,23 @@ describe('issue #2064: Product of the Year', () => {
     atWeekOfYear(s, 6, 50);
     const awardsBefore = s.stats.awards;
     const ev = run(s);
-    expect(awards(ev).filter((t) => t.includes('Summarizzle'))).toEqual(['Product of the Year and Best AI Feature: Summarizzle']);
+    expect(awards(ev).filter((t) => t.includes('Summarizzle'))).toEqual(['Product of the Year + Best AI: Summarizzle']);
     expect(wins(ev).filter((t) => t.includes('Summarizzle'))).toHaveLength(1);
     expect(s.stats.awards - awardsBefore).toBeGreaterThanOrEqual(2);
     expect(p.hype).toBe(10 + B.awardAiHype);
+  });
+
+  it('the longest award line, a repeat winner of both with the longest name, fits the party caption', () => {
+    const longest = Object.values(PRODUCT_NAMES).flat(Infinity).filter((n) => typeof n === 'string').sort((a, b) => b.length - a.length)[0];
+    const s = game();
+    s.week = 330;
+    addProduct(s, { name: longest, score: 9 });
+    atWeekOfYear(s, 6, 50);
+    run(s);
+    atWeekOfYear(s, 7, 50);
+    const { cause } = run(s).find((e) => e.type === 'celebrate' && e.staffId === null);
+    expect(cause).toBe(`Product of the Year again + Best AI: ${longest}`);
+    expect(cause.length).toBeLessThanOrEqual(60);
   });
 
   it('never names one product in two awards the same week, over many years', () => {

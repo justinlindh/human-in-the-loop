@@ -25,7 +25,7 @@ export const POSTS = [
   },
   {
     id: 'who_broke_prod', label: 'Who broke prod?', icon: 'siren', channel: 'incidents',
-    hint: 'During an outage, the product\'s health up a little and team meaning down a little. With nothing broken, it just scares people.',
+    hint: 'During an outage, the product breaks a little less afterwards, and team meaning goes down a little. With nothing broken, it just scares people.',
     text: [
       'Okay. Who broke prod?',
       'Not mad, just asking: who broke prod?',

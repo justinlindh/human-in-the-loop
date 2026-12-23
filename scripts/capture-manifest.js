@@ -311,11 +311,11 @@ export const ITEMS = [
     id: '1-2-founding', title: '1.2 Founding: name, founders, colour, money', query: '', seconds: 22,
     actions: [
       { at: 1.0, js: CLICK('Pick a year') },
-      { at: 1.8, js: CLICK('Next: company') },
+      { at: 1.8, js: CLICK_SEL('.yt-choose') },
       { at: 2.5, js: TYPE('Lantern Works') },
       { at: 6.0, js: CLICK_SEL('.fc-swap', 1) },
       { at: 9.0, js: CLICK_SEL('[data-archetype="hustler"]') },
-      { at: 11.0, js: CLICK('Year, color and more') },
+      { at: 11.0, js: CLICK('Color and more') },
       { at: 12.5, js: CLICK_SEL('.swatch', 3) },
       { at: 14.5, js: CLICK_SEL('[data-fund="family"]') },
       { at: 17.0, js: CLICK_SEL('.fc-open') },
@@ -326,7 +326,7 @@ export const ITEMS = [
     id: '1-2-no-builder', title: '1.2 Founders with no builder (warning)', query: '', still: true,
     actions: [
       { at: 0.3, js: CLICK('Pick a year') },
-      { at: 0.5, js: CLICK('Next: company') },
+      { at: 0.5, js: CLICK_SEL('.yt-choose') },
       { at: 0.8, js: CLICK_SEL('.fc-swap', 0) },
       { at: 1.0, js: CLICK_SEL('[data-archetype="hustler"]') },
       { at: 1.3, js: CLICK_SEL('.fc-swap', 1) },
@@ -631,15 +631,14 @@ export const ITEMS = [
   },
 
   {
-    id: 'readme-garage', group: 'readme', title: 'The garage opening: founders and the first desks', query: 'seed=1&speed=1', still: true,
+    id: 'readme-garage', group: 'readme', title: 'The garage opening: founders and the first desks', query: 'seed=1&speed=1', still: true, hideUi: true,
     setup: PLAY({ weeks: 1 }), warmup: 3,
-    // Nothing has been said in Yak yet this early, so the panel is folded away.
-    actions: [...DISMISS_AT([0.1, 0.5]), { at: 0.3, js: KEY('c', 'KeyC') }], screenshots: [3],
+    actions: DISMISS_AT([0.1, 0.5]), screenshots: [3],
   },
   {
     // The bot starts more product updates than it staffs; the setup drops the ones nobody is on, so
     // the Needs You tray shows the game rather than the bot. Shot before the first live tick.
-    id: 'readme-hq', group: 'readme', title: 'A busy Agents-era HQ with pets and perks', query: 'seed=1&speed=1&time=day', still: true,
+    id: 'readme-hq', group: 'readme', title: 'A busy Agents-era HQ with pets and perks', query: 'seed=1&speed=1&time=day', still: true, hideUi: true,
     setup: PLAY({ weeks: 500, until: "s.office.stage === 2 && s.era.id === 'agents'", after: IN_OFFICE + CHAT_HISTORY + "s.projects = s.projects.filter((j) => j.kind !== 'update' || s.staff.some((p) => p.assignment?.type === 'project' && p.assignment.targetId === j.id));" }), warmup: 2,
     actions: DISMISS_EVERY(4), screenshots: [4],
   },

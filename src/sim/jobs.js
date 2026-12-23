@@ -32,7 +32,7 @@ function meters(state) {
   const out = {};
   const add = (key, label, value, unit, less = false) => { out[key] = { label, value: round(value, unit === 'pct' ? 0 : 1), unit, less }; };
   if (live(state)) {
-    add('maintenance', 'Upkeep covered', covered(planWork(state).maintenance, maintenanceNeed(state)), 'pct');
+    add('maintenance', 'Maintenance covered', covered(planWork(state).maintenance, maintenanceNeed(state)), 'pct');
     const support = supportLoad(state);
     add('support', 'Tickets covered', covered(support.have, support.need), 'pct');
     add('sales', 'New customers a week', weeklyJoins(state), 'count');

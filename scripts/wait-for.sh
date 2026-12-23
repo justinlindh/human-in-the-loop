@@ -16,7 +16,7 @@
 #   --no-update  never merge main in: report a conflicting PR (exit 3) and a failing check as they are
 #   --test       the test command gating the push (default: `nice -n 10 npm run test:push`, the tests
 #                related to the branch's changes, where package.json has that script, else npm test;
-#                the PR's required GitHub test check runs the whole suite on the pushed head)
+#                the whole suite runs when a release is cut)
 #   --issue      wait until an issue closes (or, given a pull request number, until it merges or closes)
 # Green means every status the base branch requires (branch protection, less review) passed and no
 # GitHub check is still running; without access to the protection rules, smoke stands in.

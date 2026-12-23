@@ -21,6 +21,11 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
   original.mail ??= [];
   expect(s.asks).toEqual([]);
   original.asks ??= [];
+  // An old save doesn't know which questions its player has seen, so each marked one is asked once more.
+  expect(s.firstAsksSeen).toEqual([]);
+  original.firstAsksSeen ??= [];
+  expect(s.needsLeft).toEqual({});
+  original.needsLeft ??= {};
   expect(s.radio).toEqual({ on: false, station: null });
   original.radio ??= { on: false, station: null };
   expect(s.droughtPending).toBe(false);

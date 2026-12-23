@@ -184,6 +184,8 @@ export const B = {
     unusedPolicyWeeks: 26, unusedPolicyWindowWeeks: 26, eraWeeks: 8, oneProductPct: 75, migrationWarnWeeks: 8, unmentoredJuniors: 2,
     cooldownWeeks: 26, pushGapWeeks: 12,
   },
+  // How many left rows of the "things need you" list a save keeps, and the longest key one may have.
+  needsLeft: { max: 100, keyLength: 80 },
   launchbotVersionStep: 5,
   // Apprenticeship Program: skill added to each junior candidate; Blameless Postmortems: knowledge each engineer gains when an outage clears.
   apprenticeSkillBonus: 10, blamelessKnowledge: 5,
@@ -283,8 +285,11 @@ export const B = {
   // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.
   pacing: {
     askQueue: true, askExpiry: true, askRates: true, letterMail: true, quietEvents: true,
-    shownExpiry: true, droughtRule: true, smallDecisions: false,
+    shownExpiry: true, droughtRule: true, smallDecisions: false, firstTest: false,
   },
+  // The first user test under B.pacing.firstTest: the share of the project's work that fixing the problem adds and
+  // skipping the test saves, and the points a fixed problem adds to every review.
+  firstTest: { fixWork: 0.1, skipWork: 0.1, reviewBonus: 1 },
   // The attention clock, in real seconds: `gap` is the least running play between two asks (`gapFast` above
   // 1x speed), `launchGap` the least between two launch cards (`launchGapFast` above 1x), `quiet` the hush
   // after a modal or beat, `expiry` how long a low-priority ask waits before it resolves to its default, and at
@@ -318,7 +323,9 @@ export const B = {
   // structural (src/sim/value.js), which includes a modifier over structuralWeeks, a cash swing over
   // structuralCashShare of the cash in hand, and any spend while the runway is at needsYou.runwayWeeks or
   // fewer. It takes the best of the others (carefulChoice in events.js).
-  askRates: { chatPromptChance: 0.0029, cardChance: 0.006, stakesCardMult: 3, stakesValue: 1, scriptedChance: { acquisition_offer: 0.012 },
+  // firstAskRetryWeeks: a question the player should get once (`firstAsk`) that went away unseen may come
+  // again after this many weeks.
+  askRates: { firstAskRetryWeeks: 26, chatPromptChance: 0.0029, cardChance: 0.006, stakesCardMult: 3, stakesValue: 1, scriptedChance: { acquisition_offer: 0.012 },
     structuralWeeks: 13, structuralCashShare: 0.1 },
   // The inbox: one ambient roll and one actionable roll a week, at most actionOpen mails with an open choice,
   // each open for expiryWeeks; at most kept mails in all, oldest settled first. A reply-all storm grows for

@@ -45,7 +45,7 @@ describe('the score screen and the filmed end of a run', () => {
 
   it('keeps the interface away from the end of the shot until the score is up', () => {
     const { layer, gameover, state } = setup();
-    const fade = createSwoopFade(layer, () => gameover.open, () => gameover.holding);
+    const fade = createSwoopFade(layer, () => gameover.open && !gameover.veiled, () => gameover.veiled);
     const swoop = (active) => window.dispatchEvent(new CustomEvent('hitl:swoop', { detail: { active, kind: 'ending' } }));
     ending('start');
     fade.hide();
@@ -58,7 +58,12 @@ describe('the score screen and the filmed end of a run', () => {
     gameover.update(state);
     fade.update();
     expect(gameover.open).toBe(true);
+    // The score is only starting to fade in: nothing behind it may show yet.
+    expect(layer.classList.contains('swooping')).toBe(true);
+    pTick(400);
+    fade.update();
     expect(layer.classList.contains('swooping')).toBe(false);
+    expect(layer.classList.contains('swoop-back')).toBe(true);
   });
 
   it('opens at once when the shot is skipped', () => {
