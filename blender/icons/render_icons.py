@@ -1,5 +1,5 @@
-"""Render object icons: shop items (from public/models) and the icon props in icon_props.py, from the
-game's isometric angle, with a thick ink outline, onto transparent 96 px PNGs.
+"""Render the shop items' outlined icons (from public/models, and icon_props.py for the operations centre),
+from the game's isometric angle, with a thick ink outline, onto transparent 96 px PNGs.
 
 blender -b --factory-startup -P blender/icons/render_icons.py -- --out public/icons/objects [--only item.arcade]
 """
@@ -26,10 +26,8 @@ ITEMS = ['espresso', 'plant_wall', 'nap_pod', 'arcade', 'standing_desk', 'whiteb
 ITEM_LEVEL = 2
 # Flat objects read better from nearly in front than from the isometric angle: (yaw, pitch) degrees.
 FRONT = (22, 14)
-VIEWS = {n: FRONT for n in ('cat.email', 'cat.crm', 'cat.notes', 'cat.pm', 'cat.devtools', 'cat.video', 'cat.accounting',
-                             'cat.security', 'item.whiteboard_wall', 'research.red_team_suite', 'cat.legal')}
-VIEWS['train.course'] = (30, 32)
-SIZES = {'item': 30, 'cat': 22, 'research': 26, 'train': 22, 'size': 20}
+VIEWS = {'item.whiteboard_wall': FRONT}
+SIZE = 30               # px where the interface names no size
 
 
 def srgb_to_lin(c):
@@ -218,7 +216,7 @@ def main():
         bpy.context.scene.render.filepath = path
         bpy.ops.render.render(write_still=True)
         outline(path)
-        manifest[name] = {'file': f'objects/{name}.png', 'size': SIZES[name.split('.')[0]]}
+        manifest[name] = {'file': f'objects/{name}.png', 'size': SIZE}
         print(f'ICON {name}')
     with open(manifest_path, 'w') as f:
         json.dump(dict(sorted(manifest.items())), f, indent=1)
