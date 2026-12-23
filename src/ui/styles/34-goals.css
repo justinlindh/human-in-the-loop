@@ -3,3 +3,6 @@
 .hitl .gprog .gbar { flex: 1; height: 0.35em; border-radius: 0.2em; background: rgba(42, 38, 48, 0.12); overflow: hidden; }
 .hitl .gprog .gbar i { display: block; height: 100%; background: var(--yellow); border-radius: 0.2em; }
 .hitl .gprog .num { font-size: 0.72em; color: var(--ink-soft); font-weight: 700; }
+.hitl .goallist .gwords { flex: 1; min-width: 0; }
+.hitl .goalspanel .goalcount { display: block; margin-bottom: 0.4em; }
+.hitl .goalspanel .goalfold { display: block; width: 100%; margin: 0.6em 0 0.35em; text-align: left; }
