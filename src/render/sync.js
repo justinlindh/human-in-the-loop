@@ -1985,8 +1985,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         tp.stage.beat = p.beat;
         tp.anim = p.anim(i, lead);
         if (p.face) wear(r, p.face);
-        // How it is going shows on their faces: they turn from the rack to the camera, and to each other.
-        if (!lead) tp.goal.yaw = SHOWN.includes(p.beat) ? (rig?.yaw ?? Math.PI / 4) + [0, 0.55, -0.55][i % 3] : tp.workYaw;
+        // How it is going shows on their faces: they turn from the rack to the camera, and to each other,
+        // whoever is talking to them.
+        const shown = SHOWN.includes(p.beat);
+        if (!lead) tp.goal.yaw = shown ? (rig?.yaw ?? Math.PI / 4) + [0, 0.55, -0.55][i % 3] : tp.workYaw;
+        if (!lead && shown) r.face = null;
         continue;
       }
       if (!ids.has(r.id) || r.hidden || r.mode !== 'placed' || phase === 'clear') continue;
