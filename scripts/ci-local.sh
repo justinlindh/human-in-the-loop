@@ -416,7 +416,17 @@ if [ -z "$VITEST_WORKERS" ]; then
   VITEST_WORKERS="$(vitest_workers "$(nproc)" "$(load1)" "$(ci_runs_going)")"
   timing_log kind=vitest tool=ci-local workers="$VITEST_WORKERS" cores="$(nproc)" load1="$(load1)" runs="$(ci_runs_going)"
 fi
-gh_step test:fast test npm run test:fast -- --maxWorkers="$VITEST_WORKERS"
+# GitHub's test job runs test:fast on every push to main, so the full run plays it here only when that
+# check on this commit is missing or not green.
+github_test_passed() {
+  local n
+  n="$(gh api "repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/check-runs?check_name=test&per_page=100" \
+    --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success")] | length' 2>/dev/null)" || return 1
+  [ "${n:-0}" -gt 0 ] 2>/dev/null
+}
+if [ "${CI_FULL:-}" = 1 ] && github_test_passed; then
+  record test:fast "skipped: GitHub's test check passed on this commit" 0; timing_log kind=step tool=ci-local step=test:fast skipped=1 github=1 wall_s=0 exit=0
+else gh_step test:fast test npm run test:fast -- --maxWorkers="$VITEST_WORKERS"; fi
 # The whole-game cases test:fast leaves out (tests/**/*.full.test.js) play many games, which takes minutes.
 # A PR run does not play them: the main guard (CI_FULL=1) plays all of them on every main commit and files
 # the issue when one breaks, and the author fixes forward.
