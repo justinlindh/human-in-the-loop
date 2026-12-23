@@ -3,7 +3,8 @@
 // and looks for an open offer in state.
 import { h, fmtMoney, fmtNum } from './dom.js';
 import { icon } from './icons.js';
-import { B } from './content.js';
+import { B, OFFICE_STAGES } from './content.js';
+import { createChecklist } from './next/checklist.js';
 import { scoreRun, exitMrr } from '../sim/endgame.js';
 import { totalMrr } from '../sim/products.js';
 import { FUNDING, fundingMult } from './v2content.js';
@@ -30,6 +31,25 @@ export function retireOptions(s) {
   const ipo = { ok: !ipoWhy, reason: ipoWhy };
   const acquired = { ok: !!offer, reason: offer ? null : 'No open offer', by: offer?.acquirer ?? offer?.by ?? null };
   return { ipo, acquired, any: ipo.ok || acquired.ok };
+}
+
+// The IPO's four needs as checklist rows, the same rules the sim's ipoBlocker applies one at a time.
+export function ipoRows(s) {
+  const bar = exitMrr(s, B.ipoMrr);
+  const mrr = totalMrr(s);
+  const left = Math.max(0, B.retireFromWeek - s.week);
+  return [
+    { id: 'year', met: !left, label: 'Ten years in business', now: left ? `in ${left} week${left === 1 ? '' : 's'}` : 'yes' },
+    { id: 'mrr', met: mrr >= bar, meter: Math.min(1, mrr / bar), label: `${fmtMoney(bar)} MRR`, now: `you have ${fmtMoney(mrr)}` },
+    { id: 'brand', met: s.brand >= B.ipoBrand, meter: Math.min(1, s.brand / B.ipoBrand), label: `Brand ${B.ipoBrand}`, now: `now ${Math.floor(s.brand)}` },
+    { id: 'hq', met: s.officeStage >= 2, label: 'The HQ Building', now: s.officeStage >= 2 ? 'yes' : `you are in the ${OFFICE_STAGES[s.officeStage]?.name ?? 'garage'}` },
+  ];
+}
+
+export function ipoChecklist(s) {
+  const list = createChecklist('To go public (IPO)');
+  list.set(ipoRows(s));
+  return list;
 }
 
 export function projectedScore(s) {

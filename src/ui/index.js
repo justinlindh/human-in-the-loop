@@ -50,7 +50,7 @@ import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
 import { createMomentCaptions } from './moments.js';
 import { createSwoopFade } from './swoop.js';
-import { retireOptions } from './retire.js';
+import { retireOptions, ipoChecklist } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, mailBeats, mailOn } from './mail.js';
@@ -651,8 +651,9 @@ export function createUI({ root, getState, dispatch, controls }) {
             announcer.milestone({
               title: 'Ten years in!', text: `${state.companyName} is ten. There was cake, a slideshow nobody asked for, and a toast to the first desk in the garage.`,
               lines: ['From now on you can retire: take the company public or accept an acquisition, whenever one is on the table.',
-                o.ipo?.ok ? 'An IPO is available right now.' : `An IPO still ${(o.ipo?.reason ?? 'needs more growth').replace(/^Needs/, 'needs')}.`,
-                'Or keep building: the twentieth anniversary is the finish line.'],
+                o.ipo?.ok ? 'An IPO is available right now.' : null,
+                'Or keep building: the twentieth anniversary is the finish line.'].filter(Boolean),
+              body: o.ipo?.ok ? null : ipoChecklist(state).el,
               action: o.any ? { label: 'Open Reports', run: () => menu.open('reports') } : null,
             });
           }

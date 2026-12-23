@@ -8,7 +8,8 @@ import { icon } from '../icons.js';
 import { pressOutlet } from '../press.js';
 import { lineChart, stackedChart, sample } from '../charts.js';
 import { wrapperRisk } from './marketing.js';
-import { retireOptions, retireBanner } from '../retire.js';
+import { retireOptions, retireBanner, ipoRows, ipoChecklist } from '../retire.js';
+import { B } from '../../sim/balance.js';
 import { PURPOSE_INFO } from '../v2content.js';
 import { picker, personOption } from '../picker.js';
 import { call } from '../simapi.js';
@@ -55,10 +56,20 @@ export function reportsPanel(ctx, arg) {
   t.setHidden('inventory', !hasInventory(ctx.getState()));
   const host = h('div');
   const bannerHost = h('div');
-  const root = h('div', null, bannerHost, host);
+  const ipoHost = h('div');
+  const root = h('div', null, bannerHost, ipoHost, host);
   let retireSig = null;
+  let ipoList = null;
+  // From the year retiring opens until the IPO is open, what it still needs.
+  const syncIpo = (s, o) => {
+    const want = s.week >= B.retireFromWeek && !o.ipo?.ok;
+    if (!want) { ipoList = null; ipoHost.replaceChildren(); return; }
+    if (!ipoList) { ipoList = ipoChecklist(s); ipoHost.replaceChildren(h('div.card.ipocard', null, ipoList.el)); }
+    else ipoList.set(ipoRows(s));
+  };
   const syncBanner = (s) => {
     const o = retireOptions(s);
+    syncIpo(s, o);
     const r = s.rival;
     const sig = `${s.flags?.dotcom?.phase}|${o.ipo?.ok}|${o.acquired?.ok}|${o.acquired?.by}|${s.flags?.anniversaryScore}|${r ? `${r.status}${Math.round((r.strength ?? 0) / 5)}` : ''}|${s.purpose ? `${s.purpose.mission}${Math.round(s.purpose.value ?? 0)}${s.purpose.tests?.length}` : ''}`;
     if (sig === retireSig) return;
