@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../sim/index.js';
-import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor, menuFor, firstWeekRows } from './model.js';
+import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor, menuFor, firstWeekRows, arrived } from './model.js';
 import { moves, beadCount } from './beads.js';
 
 describe('a menu with more than one panel', () => {
@@ -76,6 +76,28 @@ describe('a choice on the card', () => {
     const t = totals(s, choiceView([part('strain', -20, { who: 'people', whoIds: ['a'] })], here));
     expect(t.now.strain).toBe(100);
     expect(t.next.strain).toBe(90);
+  });
+});
+
+describe('what the screen shows yet', () => {
+  it('holds income, brand, chat and the two risk meters back from a new company', () => {
+    expect(arrived(createGame({ seed: 3 }))).toEqual({ income: false, brand: false, chat: false, know: false, debt: false });
+  });
+
+  it('brings each in with what makes it matter', () => {
+    const s = createGame({ seed: 3 });
+    s.stats.launches = 1;
+    expect(arrived(s)).toMatchObject({ income: true, brand: true, chat: true, know: false, debt: false });
+    s.unlocks.ops = 5;
+    expect(arrived(s)).toMatchObject({ know: true, debt: true });
+  });
+
+  it('shows a risk that is bad before anything has broken', () => {
+    const s = createGame({ seed: 3 });
+    s.comprehensionDebt = 45;
+    s.institutionalKnowledge = 20;
+    s.chatPrompts = [{ id: 'q', resolved: false }];
+    expect(arrived(s)).toMatchObject({ know: true, debt: true, chat: true });
   });
 });
 

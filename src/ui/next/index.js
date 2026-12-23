@@ -12,7 +12,7 @@ import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived } from './model.js';
 import { goNeed } from '../needs.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
@@ -65,13 +65,16 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
   const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
   const calendar = h('div.nx-calendar');
+  const incomeStat = fig('Income', income);
+  // What has been shown stays for as long as this company is on screen.
+  const seenYet = new WeakMap();
   // A tried choice's cash takes the place of the week's label, where it covers nothing.
   const weekStat = fig('Each week', week);
   weekStat.prepend(delta);
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
     h('div.nx-money', null, cash),
-    weekStat, fig('Income', income), fig('Team', team),
+    weekStat, incomeStat, fig('Team', team),
     brand.el, know.el, debt.el,
     calendar);
 
@@ -288,8 +291,16 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setHidden(delta, !preview);
     toggleClass(weekStat, 'nx-trying', !!preview);
     if (preview) setText(delta, shortAmount(preview));
+    const here = arrived(s);
+    const seen = seenYet.get(s) ?? seenYet.set(s, new Set()).get(s);
+    for (const [k, yes] of Object.entries(here)) if (yes) seen.add(k);
+    setHidden(incomeStat, !seen.has('income'));
+    // News that was worth keeping, and a chat the player opened, are never held back.
+    toggleClass(yak, 'nx-notyet', !seen.has('chat') && !layer.classList.contains('nx-chat') && !yak.querySelector('.nx-kept'));
     for (const [m, part, key] of meters) {
       const moved = previewView?.moved[part];
+      // A choice that would move a meter brings it up, so the consequence is on screen.
+      setHidden(m.el, !seen.has(part) && !moved);
       m.set(s[key], { now, jump: speed >= 4, preview: moved ? s[key] + moved : null });
     }
 
