@@ -2,6 +2,7 @@
 // a row opens the person, and whoever has nothing to do is given a job where they stand.
 import { h, setText, fmtMoney, toggleClass } from '../dom.js';
 import { portrait, liveView } from '../widgets.js';
+import { MOOD_INFO } from '../content.js';
 import { icon } from '../icons.js';
 import { STATS } from '../stats.js';
 import { skillName } from '../growth.js';
@@ -46,12 +47,17 @@ export function compareView(ctx, { openCard, back, assign }) {
     const idle = new Set(idleStaff(s).map((p) => p.id));
     const head = h('tr', null, ...cols.map((c) => {
       const on = c.id === col.id;
-      return h(`th.nx-c-${c.id}${on ? '.on' : ''}`, { ariaSort: on ? (sort.dir > 0 ? 'ascending' : 'descending') : null },
+      return h(`th.nx-c-${c.id}${on ? '.on' : ''}`, { 'aria-sort': on ? (sort.dir > 0 ? 'ascending' : 'descending') : null },
         h('button.btn', { type: 'button', onclick: () => sortBy(c) }, c.label, on ? icon(sort.dir > 0 ? 'sort.up' : 'sort.down', { size: 12 }) : null));
     }));
     const body = h('tbody', null, ...rows.map((p) => {
       const cells = cols.map((c) => {
-        if (c.id === 'name') return h('td.nx-c-name', null, h('button.nx-c-open', { type: 'button' }, portrait(p, 28), h('b', { text: p.name })));
+        if (c.id === 'name') {
+          // The same tags the list gives, so the two never disagree about how someone is.
+          const flag = p.mood === 'burnout' ? 'Burnt out' : p.mood === 'coasting' ? MOOD_INFO.coasting.name : null;
+          return h('td.nx-c-name', null, h('button.nx-c-open', { type: 'button' }, portrait(p, 28), h('b', { text: p.name }),
+            flag ? h('span.nx-p-flag.nx-p-bad', { text: flag }) : null));
+        }
         if (c.id === 'doing') {
           // Choosing a job is not a press on the row.
           if (idle.has(p.id)) return h('td.nx-c-doing.nx-c-idle', { onclick: (e) => e.stopPropagation() }, assign(s, p));
@@ -79,7 +85,7 @@ export function compareView(ctx, { openCard, back, assign }) {
   }
 
   const view = liveView((s) => [meaningShown(s) ? 1 : 0, s.outage?.responderIds?.join(), idleStaff(s).map((p) => p.id).join(),
-    ...s.staff.map((p) => `${p.id}${p.role}${p.seniority}${p.assignment?.type}${p.assignment?.targetId}`)].join('|'), render);
+    ...s.staff.map((p) => `${p.id}${p.role}${p.seniority}${p.mood}${p.assignment?.type}${p.assignment?.targetId}`)].join('|'), render);
   view.el.classList.add('nx-c');
   return view;
 }
