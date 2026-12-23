@@ -2,7 +2,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../sim/index.js';
-import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor, menuFor, firstWeekRows, arrived } from './model.js';
+import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor, menuFor, firstWeekRows, arrived, menuHidden } from './model.js';
+import { dueTip } from './tips.js';
 import { moves, beadCount } from './beads.js';
 
 describe('a menu with more than one panel', () => {
@@ -111,6 +112,44 @@ describe('before the first product', () => {
     const s = createGame({ seed: 3 });
     s.projects.push({ id: 'j1', kind: 'new', name: 'One' });
     expect(firstWeekRows(s, needRows(s)).map((r) => r.key)).not.toContain('first');
+  });
+});
+
+describe('menus that wait to be earned', () => {
+  it('hides Office and Company until they arrive, and never a menu something points at', () => {
+    const s = createGame({ seed: 3 });
+    expect([menuHidden(s, 'office', [], true), menuHidden(s, 'reports', [], true), menuHidden(s, 'build', [], true)]).toEqual([true, true, false]);
+    expect(menuHidden(s, 'reports', [{ go: ['reports'] }], true)).toBe(false);
+    s.unlocks.office = 4;
+    expect(menuHidden(s, 'office', [], true)).toBe(false);
+  });
+
+  it('shows both from the start while the switch is off', () => {
+    expect(menuHidden(createGame({ seed: 3 }), 'office')).toBe(false);
+  });
+});
+
+describe('a tip', () => {
+  it('comes with its moment, once, and not to a company from before tips', () => {
+    const s = createGame({ seed: 3 });
+    expect(dueTip(s)).toBe(null);
+    s.projects.push({ id: 'j1', kind: 'new' });
+    expect(dueTip(s).key).toBe('clock');
+    s.tipsSeen.clock = 2;
+    expect(dueTip(s)).toBe(null);
+    s.stats.launches = 1;
+    expect(dueTip(s).key).toBe('shipped');
+    s.tipsSeen = null;
+    expect(dueTip(s)).toBe(null);
+  });
+
+  it('tells of a menu only where menus arrive, and asks for a desk only when none is free', () => {
+    const s = createGame({ seed: 3 });
+    s.unlocks.office = 9;
+    expect(dueTip(s)).toBe(null);
+    expect(dueTip(s, { menus: true }).text).toBe('A third person needs a third desk.');
+    s.staff.pop();
+    expect(dueTip(s, { menus: true }).text).toBe('Desks, coffee and comfort live here.');
   });
 });
 

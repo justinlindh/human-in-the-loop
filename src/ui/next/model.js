@@ -43,6 +43,15 @@ export const openPrompts = (s) => (s.chatPrompts ?? []).filter((p) => !p.resolve
 // later, so this goes by the award itself: the worst-outage trophy is the one with no line.
 export const chatCarriesAward = (e) => !e.text.startsWith('Worst Outage:');
 
+// Whether Office and Company wait to be earned. Off, both are on the bar from the start.
+export const HIDE_MENUS = false;
+const EARNED = { office: 'office', reports: 'company' };
+// A menu that something on screen points at is never hidden.
+export function menuHidden(s, id, rows = [], hide = HIDE_MENUS) {
+  const key = EARNED[id];
+  return hide && !!key && !!s.unlocks && s.unlocks[key] === undefined && !rows.some((r) => numberOn(r) === id);
+}
+
 // Messy code this high is worth a meter before anything has broken.
 const DEBT_SHOWN = 20;
 

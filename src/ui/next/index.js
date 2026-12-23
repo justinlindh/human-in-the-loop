@@ -12,7 +12,8 @@ import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden, HIDE_MENUS } from './model.js';
+import { createTips } from './tips.js';
 import { goNeed } from '../needs.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
@@ -46,7 +47,7 @@ const WORDS = 3;
 // How long an office party is left to itself.
 const PARTY_MS = 12000;
 
-export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose }) {
+export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose, quiet = () => true }) {
   const root = h('div.nx');
   layer.classList.add('nxt');
   layer.append(root);
@@ -122,6 +123,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.nx-redline', { hidden: true });
   root.append(top, time, needs, menu, yak, redline);
+  const tips = createTips({ root, seen: (key) => ui.act({ type: 'seeTip', key }) });
   const numbers = createNumbers({
     targets: { ...items, cash: top.querySelector('.nx-money'), chat: yak },
     panel: () => layer.querySelector(':scope > .panel-wrap > .panel'),
@@ -337,6 +339,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       numbers.update(rows);
       const absent = !!s.unlocks && s.unlocks.models == null;
       setHidden(items.models, absent);
+      for (const id of ['office', 'reports']) setHidden(items[id], menuHidden(s, id, rows));
+      tips.update(s, { menus: HIDE_MENUS, clear: running() && !question.open && !drawerClose() && quiet() });
+      for (const m of MENUS) toggleClass(items[m.id], 'nx-pointed', tips.menu === m.id);
+      // It sits just above the menu bar, wherever this size puts that.
+      if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - menu.offsetTop + 10}px`;
     }
     const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s)].join('|');
     if (osig !== officeSig) {
