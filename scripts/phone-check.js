@@ -1297,15 +1297,39 @@ const CHECKS = {
     await page.keyboard.press('r');
     await wait(page, 700);
     try { await tap(page.locator('.panel button:visible', { hasText: /Products \(/ }).first()); } catch { return { fails: ['the Products tab cannot be pressed'] }; }
-    for (const size of [null, { width: 320, height: 568 }]) {
+    // Owners with names of several widths, and nobody, since the picker's width decides where the buttons fall.
+    const owners = ['', 'Arjun Reddy', 'Yann Petrov', 'Ada'];
+    await page.evaluate((names) => names.slice(1).forEach((n, i) => { window.__HITL.state.staff[i].name = n; }), owners);
+    for (const size of [null, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 1400, height: 900 }]) {
+      const where = size ? `${size.width}x${size.height}` : 'the device size';
       if (size) await page.setViewportSize(size);
       await wait(page, 700);
       const cut = await page.evaluate(() => {
         const all = [...document.querySelectorAll('.pacts > button')].filter((b) => b.offsetWidth);
         return all.length ? all.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent.trim()) : ['no product buttons'];
       });
-      if (cut.length) fails.push(`${size ? '320x568' : 'the device size'}: cut off: ${[...new Set(cut)].join(', ')}`);
-      await shot(`costing${size ? '-320' : ''}`);
+      if (cut.length) fails.push(`${where}: cut off: ${[...new Set(cut)].join(', ')}`);
+      await page.evaluate(() => document.querySelector('.pacts')?.scrollIntoView({ block: 'center' }));
+      await shot(`costing${size ? `-${size.width}` : ''}`);
+      // The second press of a two-press button lands where the first did, whoever owns the product.
+      for (const [n, name] of owners.entries()) {
+        await page.evaluate((i) => {
+          const s = window.__HITL.state;
+          s.products.forEach((p) => { p.ownerId = i ? s.staff[i - 1].id : null; });
+        }, n);
+        await wait(page, 700);
+        const kill = page.locator('.pacts > button.danger:visible').first();
+        await kill.scrollIntoViewIfNeeded();
+        const was = await kill.boundingBox();
+        const at = { x: was.x + was.width / 2, y: was.y + was.height / 2 };
+        try { await tap(kill); } catch { fails.push('Kill cannot be pressed'); break; }
+        await wait(page, 200);
+        const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent.trim(), at);
+        if (under !== 'Really kill?') fails.push(`${where}, owner ${name || 'nobody'}: a second press on Kill lands on ${under ?? 'nothing'}`);
+        // A press elsewhere lets the confirm go, so the next name starts from "Kill".
+        try { await tap(page.locator('.prodcard .pname:visible').first()); } catch { /* the gate also lapses by itself */ }
+        await wait(page, 300);
+      }
     }
     return { fails };
   },

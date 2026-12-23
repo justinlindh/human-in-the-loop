@@ -161,6 +161,8 @@
 /* A narrow card puts the buttons on more lines rather than cutting their words off. */
 .hitl .pacts { flex-wrap: wrap; row-gap: 0.4em; justify-content: flex-end; }
 .hitl .pacts > button { flex: none; white-space: nowrap; }
+/* Room for the longer confirm words from the start, so arming it never moves another button under the finger. */
+.hitl .pacts > .btn.danger { min-width: 7.5em; }
 
 /* toast strip docked at the bottom of an open panel */
 .hitl .panel-dock { flex: none; min-height: 2.3em; display: flex; align-items: center; padding: 0.25em 0.7em; border-top: var(--bw) solid var(--ink); background: var(--cream-2); }
