@@ -26,8 +26,8 @@ export function createYakPacer() {
   function reserve(e) {
     const words = String(e.text ?? '').trim().split(/\s+/).filter(Boolean).length;
     free = now + Math.max(B.yakMinGapSeconds, words * B.readSecondsPerWord + B.yakReadingGapSeconds);
-    // Under quietYak a flavour post also keeps the next flavour post back for B.attention.yakGap.
-    if (B.pacing?.quietYak && !pri(e)) quiet = now + B.attention.yakGap;
+    // A flavour post also keeps the next flavour post back for B.attention.yakGap.
+    if (!pri(e)) quiet = now + B.attention.yakGap;
   }
   function prune(state) {
     const parents = new Set();

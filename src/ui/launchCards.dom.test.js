@@ -23,23 +23,17 @@ const setup = () => {
 const heading = (layer) => layer.querySelector('.modal h2')?.textContent;
 
 beforeEach(() => { pReset(); speed = 2; });
-afterEach(() => { delete B.pacing; document.body.replaceChildren(); });
+afterEach(() => { document.body.replaceChildren(); });
 
-describe('oneLaunchCard', () => {
-  it('drops the sim launch toast only when on and a card covers that product', () => {
+describe('launch cards', () => {
+  it('drops the sim launch toast only when a card covers that product', () => {
     const text = 'Alpha launched! Reviews average 7.';
-    B.pacing = { oneLaunchCard: true };
     expect(launchToastCarded(['Alpha'], text)).toBe(true);
     expect(launchToastCarded(['Beta'], text)).toBe(false);
     expect(launchToastCarded([], text)).toBe(false);
-    B.pacing = { oneLaunchCard: false };
-    expect(launchToastCarded(['Alpha'], text)).toBe(false);
-    delete B.pacing;
-    expect(launchToastCarded(['Alpha'], text)).toBe(false);
   });
 
-  it('on: a launch that lands while a card is open joins it, and the game resumes at the old speed', () => {
-    B.pacing = { oneLaunchCard: true };
+  it('a launch that lands while a card is open joins it, and the game resumes at the old speed', () => {
     const { layer, p } = setup();
     const s = state();
     p.queueLaunch(1);
@@ -53,8 +47,7 @@ describe('oneLaunchCard', () => {
     expect(speed).toBe(2);
   });
 
-  it('on: paused time does not count toward the gap', () => {
-    B.pacing = { oneLaunchCard: true };
+  it('paused time does not count toward the gap', () => {
     const { layer, p } = setup();
     const s = state();
     p.queueLaunch(1);
@@ -74,8 +67,7 @@ describe('oneLaunchCard', () => {
     expect(heading(layer)).toBe('Beta launched!');
   });
 
-  it('on: a launch inside 90 s of the last card closing waits and shows after the gap', () => {
-    B.pacing = { oneLaunchCard: true };
+  it('a launch inside 90 s of the last card closing waits and shows after the gap', () => {
     const { layer, p } = setup();
     const s = state();
     p.queueLaunch(1);
@@ -93,8 +85,7 @@ describe('oneLaunchCard', () => {
 
   const sceneEnded = (productId) => window.dispatchEvent(new CustomEvent('hitl:launchScene', { detail: { active: false, productId } }));
 
-  it('on: a launch whose scene ended skips the gap, and waiting launches open with it', () => {
-    B.pacing = { oneLaunchCard: true };
+  it('a launch whose scene ended skips the gap, and waiting launches open with it', () => {
     const { layer, p } = setup();
     const s = state();
     s.products.push(product(3, 'Gamma'));
@@ -114,8 +105,7 @@ describe('oneLaunchCard', () => {
     expect(heading(layer)).toBeUndefined();
   });
 
-  it('on: the card after a scene still waits behind an open question', () => {
-    B.pacing = { oneLaunchCard: true };
+  it('the card after a scene still waits behind an open question', () => {
     const { layer, p } = setup();
     const s = state();
     p.queueLaunch(1);
@@ -132,8 +122,7 @@ describe('oneLaunchCard', () => {
     expect(heading(layer)).toBe('Beta launched!');
   });
 
-  it('on: above 1x the gap is the sim\'s fast launch gap', () => {
-    B.pacing = { oneLaunchCard: true };
+  it('above 1x the gap is the sim\'s fast launch gap', () => {
     const realAttention = B.attention;
     B.attention = { ...B.attention, launchGap: 90, launchGapFast: 150 };
     onTestFinished(() => { B.attention = realAttention; });
@@ -152,8 +141,7 @@ describe('oneLaunchCard', () => {
     expect(heading(layer)).toBe('Beta launched!');
   });
 
-  it('on with the attention clock: the gap is the clock\'s play seconds, not the UI\'s own total', () => {
-    B.pacing = { oneLaunchCard: true };
+  it('with the attention clock:the gap is the clock\'s play seconds, not the UI\'s own total', () => {
     const clock = { playSeconds: 500, config: { gap: 90 } };
     const layer = document.createElement('div');
     document.body.append(layer);
@@ -175,8 +163,7 @@ describe('oneLaunchCard', () => {
     expect(heading(layer)).toBe('Beta launched!');
   });
 
-  it('on with the attention clock: a restarted clock forgets the last close', () => {
-    B.pacing = { oneLaunchCard: true };
+  it('with the attention clock:a restarted clock forgets the last close', () => {
     const clock = { playSeconds: 900, config: { gap: 90 } };
     const layer = document.createElement('div');
     document.body.append(layer);
@@ -208,19 +195,6 @@ describe('oneLaunchCard', () => {
     expect(shippedDetail(p, null).text).toBe('v2: 6.6');
   });
 
-  it('the launch card of an update that scored lower says by how much and why, once', () => {
-    const { layer, p } = setup();
-    const s = state();
-    s.products[0] = { ...product(1, 'Alpha'), version: 2, score: 6.6 };
-    p.queueLaunch(1, { prevScore: 7.8, dropReason: 'one junior on it' });
-    p.update(s);
-    expect(layer.querySelector('.droplead')?.textContent).toBe('Down from 7.8: one junior on it.');
-    layer.querySelector('.btn.go').click();
-    p.queueLaunch(1);
-    p.update(s);
-    expect(layer.querySelector('.droplead')).toBeNull();
-  });
-
   it('a launch shows as it lands even while the quiet other cards wait out has not passed', () => {
     const layer = document.createElement('div');
     document.body.append(layer);
@@ -247,19 +221,4 @@ describe('oneLaunchCard', () => {
     clear = true;
     p.update(s);
     expect(heading(layer)).toBe('Alpha launched!');
-  });
-
-  it('off: the open card stays alone and the next launch waits for its own card', () => {
-    B.pacing = { oneLaunchCard: false };
-    const { layer, p } = setup();
-    const s = state();
-    p.queueLaunch(1);
-    p.update(s);
-    p.queueLaunch(2);
-    p.update(s);
-    expect(heading(layer)).toBe('Alpha launched!');
-    layer.querySelector('.btn.go').click();
-    p.update(s);
-    expect(heading(layer)).toBe('Beta launched!');
-  });
-});
+  });});

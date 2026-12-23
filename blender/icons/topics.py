@@ -1,4 +1,4 @@
-"""The things pictured for product categories, research, training and product sizes. They exist only as
+"""The things pictured for product categories, research, training, product sizes and eras. They exist only as
 pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
 current scene, Z up, facing -Y. Helpers start with an underscore.
 
@@ -16,7 +16,9 @@ VIEWS = {'cat.notes': FACE, 'cat.email': FACE, 'cat.pm': FACE, 'cat.crm': FACE, 
          'cat.video': FACE, 'cat.security': FACE, 'cat.recruiting': (22, 14), 'cat.support': (30, 14), 'cat.design': (20, 16),
          'cat.analytics': (26, 20), 'cat.legal': (34, 28), 'cat.hr': (24, 14), 'research.ci_cd': (24, 16),
          'research.red_team_suite': (30, 14), 'research.design_system': (24, 18), 'research.observability': (20, 14),
-         'research.squish': (30, 18), 'research.onboarding_kit': (30, 34), 'train.conference': (30, 14), 'train.course': (32, 26)}
+         'research.squish': (30, 18), 'research.onboarding_kit': (30, 34), 'train.conference': (30, 14), 'train.course': (32, 26),
+         'era.preinternet': (30, 18), 'era.dotcom': (18, 14), 'era.web2': (24, 16), 'era.classic': (24, 24), 'era.chatgbt': (24, 14),
+         'era.agents': (26, 14), 'era.consolidation': (22, 14), 'era.plateau': (24, 22)}
 FRONT = (math.pi / 2, 0, 0)
 
 
@@ -272,19 +274,24 @@ def research_eval_harness():
         uvsphere(f'bubble{i}', r, (x, y, z), 'paper', seg=20, rings=12)
 
 
+def _robot(x, y):
+    """The office robot's head and shoulders."""
+    lathe('body', [(0.001, 0.2), (0.24, 0.2), (0.29, 0.34), (0.22, 0.5), (0.001, 0.52)], (x, y, 0), 'paper', steps=40)
+    box('head', (0.62, 0.46, 0.46), (x, y, 0.76), 'paper', bevel=0.13, segments=6)
+    box('face', (0.48, 0.06, 0.29), (x, y - 0.225, 0.76), 'plastic_charcoal', bevel=0.028, segments=4)
+    for sx in (-1, 1):
+        box(f'eye{sx}', (0.08, 0.03, 0.14), (x + sx * 0.11, y - 0.26, 0.77), 'screen_cyan', bevel=0.012, segments=3)
+        cyl(f'ear{sx}', 0.1, 0.07, (x + sx * 0.335, y, 0.76), 'role_support', verts=28, bevel=0.025, rot=(0, math.pi / 2, 0))
+    _tube('mast', [(x, y, 1.0), (x, y, 1.13)], 0.025, 'plastic_charcoal')
+    uvsphere('tip', 0.065, (x, y, 1.18), 'role_support', seg=20, rings=12)
+
+
 def research_agent_sandbox():
     for x, y, w, d in ((0, -0.4, 1.0, 0.13), (0, 0.4, 1.0, 0.13), (-0.435, 0, 0.13, 0.8), (0.435, 0, 0.13, 0.8)):
         box(f'side{x}{y}', (w, d, 0.24), (x, y, 0.12), 'wood_dark', bevel=0.045, segments=4)
     box('sand', (0.82, 0.76, 0.16), (0, 0, 0.1), 'rug_mustard', bevel=0.02)
     lathe('mound', [(0.001, 0.16), (0.4, 0.16), (0.3, 0.24), (0.001, 0.3)], (0.04, 0.02, 0.02), 'screen_amber', steps=40)
-    lathe('body', [(0.001, 0.2), (0.24, 0.2), (0.29, 0.34), (0.22, 0.5), (0.001, 0.52)], (0.04, 0.05, 0), 'paper', steps=40)
-    box('head', (0.62, 0.46, 0.46), (0.04, 0.05, 0.76), 'paper', bevel=0.13, segments=6)
-    box('face', (0.48, 0.06, 0.29), (0.04, -0.175, 0.76), 'plastic_charcoal', bevel=0.028, segments=4)
-    for sx in (-1, 1):
-        box(f'eye{sx}', (0.08, 0.03, 0.14), (0.04 + sx * 0.11, -0.21, 0.77), 'screen_cyan', bevel=0.012, segments=3)
-        cyl(f'ear{sx}', 0.1, 0.07, (0.04 + sx * 0.335, 0.05, 0.76), 'role_support', verts=28, bevel=0.025, rot=(0, math.pi / 2, 0))
-    _tube('mast', [(0.04, 0.05, 1.0), (0.04, 0.05, 1.13)], 0.025, 'plastic_charcoal')
-    uvsphere('tip', 0.065, (0.04, 0.05, 1.18), 'role_support', seg=20, rings=12)
+    _robot(0.04, 0.05)
 
 
 def research_observability():
@@ -503,3 +510,127 @@ def size_large():
     _slab('door', _round(0.28, 0.5, 0.13, 0, 0.3), 0.08, -0.27, 'wood_walnut', bevel=0.02)
     _tube('mast', [(0.42, 0.4, 1.6), (0.42, 0.4, 1.86)], 0.025, 'plastic_charcoal')
     _slab('flag', [(0.43, 1.68), (0.43, 1.88), (0.7, 1.78)], 0.05, 0.4, 'role_marketer', bevel=0.015)
+
+
+# Eras
+
+def era_preinternet():
+    box('case', (1.16, 0.9, 0.26), (0, 0.04, 0.13), 'wall_trim', bevel=0.05, segments=4)
+    box('slot', (0.42, 0.04, 0.05), (0.26, -0.415, 0.16), 'plastic_charcoal', bevel=0.012)
+    uvsphere('light', 0.035, (-0.42, -0.415, 0.14), 'led_green', seg=16, rings=10)
+    cyl('neck', 0.26, 0.1, (0, 0.04, 0.3), 'baseboard', verts=36, bevel=0.02)
+    box('tube', (0.76, 0.5, 0.62), (0, 0.24, 0.78), 'wall_trim', bevel=0.12, segments=5)
+    box('monitor', (1.12, 0.5, 0.92), (0, -0.04, 0.8), 'wall_trim', bevel=0.09, segments=5)
+    _slab('screen', _round(0.86, 0.64, 0.12, 0, 0.83), 0.08, -0.28, 'screen_bg', bevel=0.03)
+    _tube('prompt', [(-0.28, -0.33, 0.98), (-0.12, -0.33, 0.86), (-0.28, -0.33, 0.74)], 0.045, 'screen_green')
+    _tube('cursor', [(0.02, -0.33, 0.72), (0.2, -0.33, 0.72)], 0.045, 'screen_green')
+
+
+def era_dotcom():
+    uvsphere('ball', 0.6, (0, 0, 0.62), 'role_engineer', seg=64, rings=40)
+    for i, z in enumerate((-0.3, 0, 0.3)):
+        torus(f'parallel{i}', math.sqrt(0.36 - z * z), 0.028, (0, 0, 0.62 + z), 'paper', major_seg=72, minor_seg=10)
+    for i, a in enumerate((5, 65, 125)):
+        torus(f'meridian{i}', 0.6, 0.028, (0, 0, 0.62), 'paper', rot=(math.pi / 2, 0, math.radians(a)), major_seg=72, minor_seg=10)
+    arrow = [(0, 0), (0, -0.7), (0.17, -0.55), (0.29, -0.82), (0.43, -0.75), (0.31, -0.49), (0.53, -0.49)]
+    _slab('pointer', [(0.02 + x, 0.6 + z) for x, z in arrow], 0.14, -0.72, 'role_marketer', bevel=0.04)
+
+
+def _star(cx, cz, out, inn, points, turn=90):
+    """The outline of a star; turn is where its first point goes, in degrees."""
+    pts = []
+    for i in range(points * 2):
+        a, r = math.radians(turn + 180 * i / points), inn if i % 2 else out
+        pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
+    return pts
+
+
+def era_web2():
+    _slab('window', _round(1.3, 1.02, 0.12, 0, 0.51), 0.2, 0.0, 'paper', bevel=0.05)
+    _slab('bar', _round(1.3, 0.26, 0.1, 0, 0.89), 0.23, 0.0, 'role_engineer', bevel=0.05)
+    for i, c in enumerate(('led_red', 'led_amber', 'role_support')):
+        uvsphere(f'dot{i}', 0.052, (-0.5 + i * 0.15, -0.12, 0.89), c, seg=20, rings=12, scale=(1, 0.5, 1))
+    _slab('photo', _round(0.36, 0.34, 0.05, -0.38, 0.52), 0.06, -0.1, 'role_support', bevel=0.02)
+    for i, w in enumerate((0.42, 0.3)):
+        _bar(f'line{i}', w, -0.08 + w / 2, 0.61 - i * 0.16, -0.1, 'plastic_grey')
+    _bar('line2', 0.4, -0.36, 0.2, -0.1, 'plastic_grey')
+    _slab('badge', _star(0.6, 0.12, 0.38, 0.31, 12), 0.14, -0.24, 'out_orange', bevel=0.03)
+    _slab('star', _star(0.6, 0.11, 0.21, 0.1, 5), 0.08, -0.33, 'paper', bevel=0.02)
+
+
+def era_classic():
+    lathe('mug', [(0.001, 0.0), (0.38, 0.0), (0.44, 0.05), (0.46, 0.14), (0.46, 0.82), (0.43, 0.86), (0.39, 0.82), (0.38, 0.72), (0.001, 0.72)], (0, 0, 0), 'fabric_terracotta', steps=64)
+    cyl('coffee', 0.385, 0.03, (0, 0, 0.75), 'coffee', verts=56, bevel=0.01)
+    _tube('handle', [(0.42 + x, 0, z) for x, _, z in _arc(0, 0.43, 0.25, -80, 80)], 0.07, 'fabric_terracotta')
+    # The cloud lies on the side that faces the viewer.
+    side = math.radians(-66)
+    for i, (along, z, r) in enumerate(((-0.24, 0.36, 0.15), (0.24, 0.36, 0.16), (0.08, 0.49, 0.21), (-0.11, 0.45, 0.18), (0, 0.32, 0.15))):
+        a = side + along / 0.46
+        o = uvsphere(f'cloud{i}', r, (0.45 * math.cos(a), 0.45 * math.sin(a), z), 'paper', seg=28, rings=18, scale=(0.4, 1, 1))
+        o.rotation_euler = (0, 0, a)
+    for i, x in enumerate((-0.16, 0.16)):
+        _tube(f'steam{i}', [(x + 0.06 * math.sin(t / 14 * 2 * math.pi), 0, 0.98 + t * 0.026) for t in range(15)], 0.062, 'plastic_grey')
+
+
+def era_chatgbt():
+    _slab('bubble', _round(1.36, 0.94, 0.3, 0, 0.72, n=10), 0.26, 0.0, 'role_engineer', bevel=0.08)
+    _slab('tail', [(-0.46, 0.36), (-0.52, -0.02), (-0.08, 0.32)], 0.2, 0.0, 'role_engineer', bevel=0.05)
+    for i in range(3):
+        uvsphere(f'dot{i}', 0.105, (-0.34 + i * 0.32, -0.13, 0.7), 'paper', seg=28, rings=18, scale=(1, 0.6, 1))
+    _slab('spark', _star(0.6, 1.16, 0.36, 0.11, 4), 0.16, -0.16, 'role_marketer', bevel=0.035)
+
+
+def era_agents():
+    _robot(0, 0)
+    cyl('foot', 0.42, 0.1, (0, 0, 0.17), 'plastic_charcoal', verts=56, bevel=0.035, segments=4)
+    cyl('band', 0.35, 0.07, (0, 0, 0.25), 'role_support', verts=56, bevel=0.025)
+
+
+def _fish(p, x, z, s, material, fin):
+    """A toy fish swimming to the right."""
+    uvsphere(f'{p}body', 0.5, (x, 0, z), material, seg=48, rings=30, scale=(1.08 * s, 0.78 * s, 1.0 * s))
+    _slab(f'{p}tail', [(x + q[0] * s, z + q[1] * s) for q in ((-0.4, 0.0), (-0.8, 0.42), (-0.7, 0.0), (-0.8, -0.42))], 0.18 * s, 0, fin, bevel=0.05 * s)
+    _slab(f'{p}top', [(x + q[0] * s, z + q[1] * s) for q in ((-0.32, 0.36), (-0.34, 0.74), (0.1, 0.64), (0.2, 0.42))], 0.14 * s, 0, fin, bevel=0.04 * s)
+    uvsphere(f'{p}side', 0.17 * s, (x - 0.14 * s, -0.39 * s, z - 0.16 * s), fin, seg=24, rings=16, scale=(1.3, 0.35, 0.8))
+
+
+def era_consolidation():
+    _fish('big', -0.2, 0.62, 1.15, 'role_sales', 'fabric_plum')
+    torus('lips', 0.32, 0.085, (0.3, 0, 0.58), 'role_designer', rot=(0, math.pi / 2, 0), major_seg=48, minor_seg=16)
+    cyl('throat', 0.31, 0.05, (0.3, 0, 0.58), 'ink', verts=40, bevel=0.01, rot=(0, math.pi / 2, 0))
+    uvsphere('white', 0.15, (-0.02, -0.36, 0.92), 'paper', seg=28, rings=18, scale=(1, 0.6, 1))
+    uvsphere('pupil', 0.078, (0.03, -0.44, 0.925), 'eye', seg=20, rings=14, scale=(1, 0.6, 1))
+    _fish('small', 0.68, 0.56, 0.52, 'role_marketer', 'out_orange')
+    uvsphere('white2', 0.085, (0.81, -0.17, 0.65), 'paper', seg=24, rings=16, scale=(1, 0.6, 1))
+    uvsphere('pupil2', 0.045, (0.83, -0.214, 0.655), 'eye', seg=16, rings=12, scale=(1, 0.6, 1))
+
+
+def _cliff(name, low, high, material, bevel=0.03):
+    """A band of rock between two (radius, height) rims, with the same uneven outline at every height."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    rims = []
+    for r, z in (low, high):
+        turns = [2 * math.pi * i / 96 for i in range(96)]
+        wide = [r * (1 + 0.07 * math.sin(5 * t + 0.7) + 0.045 * math.sin(8 * t)) for t in turns]
+        rims.append([bm.verts.new((1.1 * w * math.cos(t), 0.92 * w * math.sin(t), z)) for w, t in zip(wide, turns)])
+    bm.faces.new(rims[0][::-1])
+    bm.faces.new(rims[1])
+    for i in range(96):
+        j = (i + 1) % 96
+        bm.faces.new((rims[0][i], rims[0][j], rims[1][j], rims[1][i]))
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    me.materials.append(mat(material))
+    return soften(o, bevel, 3, angle=50)
+
+
+def era_plateau():
+    _cliff('foot', (0.78, 0.0), (0.64, 0.24), 'fabric_terracotta')
+    _cliff('cliff', (0.6, 0.2), (0.53, 0.86), 'out_orange')
+    _cliff('band', (0.592, 0.46), (0.578, 0.6), 'gold', bevel=0.015)
+    _cliff('grass', (0.575, 0.84), (0.575, 0.99), 'leaf', bevel=0.05)
+    _tube('mast', [(0.0, 0, 0.96), (0.0, 0, 1.72)], 0.045, 'plastic_charcoal')
+    _slab('flag', [(0.03, 1.28), (0.03, 1.7), (0.64, 1.49)], 0.09, 0, 'role_sales', bevel=0.025)

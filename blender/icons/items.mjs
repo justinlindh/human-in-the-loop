@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // The pictures the interface shows: every furniture item, as the game builds it, and the things of
-// topics.py for product categories, research, training and product sizes. All are rendered in the interface
-// kit's style (matt moulded plastic, no outline, lit from the upper left, a clear background).
+// topics.py for product categories, research, training, product sizes and eras. All are rendered in the
+// interface kit's style (matt moulded plastic, no outline, lit from the upper left, a clear background).
 //   node blender/icons/items.mjs [--only couch,cat.notes] [--check]
 // Writes public/icons/items/<itemId>.webp and public/icons/topics/<kind.id>.webp at twice the largest size
-// they are shown, and notes a fingerprint of what each was made from in blender/icons/items.json. --check
-// renders nothing: it lists the pictures that are out of date and exits 1 if there are any.
+// they are shown (the eras stand 72 px tall on their arrival card and hang framed on the office wall), and
+// notes a fingerprint of what each was made from in blender/icons/items.json. --check renders nothing: it
+// lists the pictures that are out of date and exits 1 if there are any.
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -16,11 +17,11 @@ import { PICTURES, itemMeshes, fingerprint } from './item-models.mjs';
 import { TOPICS, topicPrint } from './topic-prints.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)), ICONS = join(ROOT, 'public/icons'), NOTES = join(ROOT, 'blender/icons/items.json');
-const SIZE = 128, QUALITY = 86;
+const QUALITY = 86, sizeOf = (id) => (id.startsWith('era.') ? 256 : 128);
 const ALL = [...Object.keys(PICTURES), ...TOPICS], isTopic = (id) => TOPICS.includes(id);
 const fileOf = (id) => `${isTopic(id) ? 'topics' : 'items'}/${id}.webp`;
 // The size each kind of topic is shown at where the interface names none.
-const SHOWN = { cat: 30, research: 34, train: 36, size: 30 };
+const SHOWN = { cat: 30, research: 34, train: 36, size: 30, era: 24 };
 
 const argv = process.argv.slice(2), fail = (msg) => { console.error(`items: ${msg}`); process.exit(2); };
 let only = null, check = false;
@@ -70,7 +71,7 @@ for (const id of ids) {
   writeFileSync(join(tmp, `${id}.glb`), await glb(g));
 }
 await run('scripts/with-render-lock.sh', ['--gpu', 'nice', '-n', '10', 'blender', '-b', '--factory-startup', '--python-exit-code', '1', '-P', 'blender/icons/render_items.py', '--', tmp, ...(topics.length ? [topics.join()] : [])]);
-for (const id of ids) await run('magick', [join(tmp, `${id}.png`), '-filter', 'Lanczos', '-resize', `${SIZE}x${SIZE}`, '-unsharp', '0x0.6+0.5+0', '-quality', String(QUALITY), join(tmp, `${id}.webp`)]);
+for (const id of ids) await run('magick', [join(tmp, `${id}.png`), '-filter', 'Lanczos', '-resize', `${sizeOf(id)}x${sizeOf(id)}`, '-unsharp', '0x0.6+0.5+0', '-quality', String(QUALITY), join(tmp, `${id}.webp`)]);
 // Every picture is ready: only now does anything in the checkout change.
 const write = (file, data) => writeFileSync(file, JSON.stringify(data, null, 1) + '\n');
 for (const dir of ['items', 'topics']) mkdirSync(join(ICONS, dir), { recursive: true });

@@ -1,11 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { folderOf, unreadCount, hasOpenChoice, ageText, firstLine, threadOf, weeksLeft, mailBeats, mailOn } from './mail.js';
+import { describe, expect, it } from 'vitest';
+import { folderOf, unreadCount, hasOpenChoice, ageText, firstLine, threadOf, weeksLeft, letterArrived, mailOn } from './mail.js';
 import { B } from '../sim/balance.js';
-
-// These cases are the ordinary inbox: every pacing switch off.
-const real = B.pacing;
-beforeEach(() => { B.pacing = {}; });
-afterEach(() => { B.pacing = real; });
 
 // Runs fn with the inbox flag set to `on`, then puts it back.
 const withFlag = (on, fn) => {
@@ -26,8 +21,9 @@ describe('folders and the badge', () => {
     expect(folderOf(mail({ archived: true, category: 'spam' }))).toBe('done');
   });
 
-  it('counts unread inbox mail only', () => {
-    const s = state(mail({ id: 'a' }), mail({ id: 'b', read: 11 }), mail({ id: 'c', category: 'spam' }), mail({ id: 'd', archived: true }));
+  it('counts only unread letters that wait on an answer', () => {
+    const options = [{ label: 'Yes' }];
+    const s = state(mail({ id: 'a', options }), mail({ id: 'b', options, read: 11 }), mail({ id: 'c', options, category: 'spam' }), mail({ id: 'd', options, archived: true }), mail({ id: 'e' }));
     expect(unreadCount(s)).toBe(1);
     expect(unreadCount({ week: 1 })).toBe(0);
   });
@@ -73,23 +69,17 @@ describe('threads', () => {
   });
 });
 
-describe('mailBeats', () => {
+describe('the arrival sound', () => {
   const ev = (id) => ({ type: 'mail', mailId: id });
-  it('toasts mail that waits on an answer and important mail, and pings for anything but spam', () => {
-    const ask = mail({ id: 'a', options: [{ label: 'Yes' }], expiresWeek: 20, subject: 'Offer' });
-    const imp = mail({ id: 'b', important: true, subject: 'Notice' });
-    const plain = mail({ id: 'c' });
-    const spam = mail({ id: 'd', category: 'spam' });
-    const out = mailBeats([ev('a'), ev('b'), ev('c'), ev('d')], state(ask, imp, plain, spam));
-    expect(out.toasts.map((t) => t.mailId)).toEqual(['a', 'b']);
-    expect(out.toasts[0].text).toBe('Mail from A: Offer');
-    expect(out.ping).toBe(true);
-  });
-
-  it('raises no toast for an event delivered as plain mail, and no ping for spam alone', () => {
-    const moved = mail({ id: 'a', kind: 'vendor_price_hike', important: true });
-    expect(mailBeats([ev('a')], state(moved)).toasts).toEqual([]);
-    const spam = mail({ id: 'd', category: 'spam' });
-    expect(mailBeats([ev('d')], state(spam))).toEqual({ toasts: [], ping: false });
+  it('plays for a letter that waits on an answer, and for no other mail', () => {
+    const s = state(
+      mail({ id: 'ask', options: [{ label: 'Yes' }], expiresWeek: 20 }),
+      mail({ id: 'important', important: true }),
+      mail({ id: 'plain' }),
+      mail({ id: 'spam', category: 'spam', options: [{ label: 'Yes' }] }),
+    );
+    expect(letterArrived([ev('plain'), ev('ask')], s)).toBe(true);
+    for (const id of ['important', 'plain', 'spam', 'gone']) expect(letterArrived([ev(id)], s)).toBe(false);
+    expect(letterArrived([], s)).toBe(false);
   });
 });

@@ -53,7 +53,7 @@ describe('browser pacing presentations', () => {
       <div class="msg reply" data-id="c2" data-root="c1"><div class="yprompt" data-prompt="p1"><button>Reply</button><button disabled>Unavailable</button></div></div>
       <div class="clip"><div style="height:40px"></div><div class="msg" data-id="offscreen">Hidden</div></div>
       <div style="display:none"><div class="panel"><h2>Hidden panel</h2></div></div>
-      <div class="advpeek show" data-advice-key="cash"><button>Advice</button></div>
+      <div class="advitem" data-advice-key="cash"><button>Advice</button></div>
       <div class="needrow" data-need-key="office-move-0"><button>Office</button></div>
     `);
     const { fresh } = await page.evaluate(collectPresentations);
@@ -77,8 +77,9 @@ describe('browser pacing presentations', () => {
     await page.evaluate(async () => {
       const { createToasts } = await import('/src/ui/toasts.js');
       window.testToasts = createToasts(document.body);
-      window.__pace.player(() => window.testToasts.push('Player confirmation', 'good'));
-      window.testToasts.push('Game warning', 'warn');
+      // Bad toasts skip the queue, so both are on screen together.
+      window.__pace.player(() => window.testToasts.push('Player confirmation', 'bad'));
+      window.testToasts.push('Game warning', 'bad');
     });
     await advancePresentation(800);
     let rows = (await page.evaluate(collectPresentations)).fresh;
@@ -133,17 +134,21 @@ describe('browser pacing presentations', () => {
       const { createToasts } = await import('/src/ui/toasts.js');
       window.gateOpen = false;
       window.testToasts = createToasts(document.body, { canShow: () => window.gateOpen });
-      window.__pace.player(() => window.testToasts.push('Queued confirmation', 'good'));
+      window.__pace.player(() => window.testToasts.push('Queued confirmation', 'warn'));
       window.testToasts.push('Queued warning', 'warn');
     });
     await advancePresentation(800);
     assert.deepEqual((await page.evaluate(collectPresentations)).fresh, []);
     await page.evaluate(() => { window.gateOpen = true; });
     await advancePresentation(1600);
-    const rows = (await page.evaluate(collectPresentations)).fresh;
-    assert.equal(rows.length, 2);
-    assert.equal(withText(rows, 'Queued confirmation').origin, 'player');
-    assert.equal(withText(rows, 'Queued warning').origin, 'game');
+    const first = (await page.evaluate(collectPresentations)).fresh;
+    assert.equal(first.length, 1);
+    assert.equal(withText(first, 'Queued confirmation').origin, 'player');
+    // The next one waits out the 30 seconds between queued toasts.
+    await advancePresentation(30000);
+    const later = (await page.evaluate(collectPresentations)).fresh.filter(r => r.transition === 'shown');
+    assert.equal(later.length, 1);
+    assert.equal(withText(later, 'Queued warning').origin, 'game');
   });
 
   it('files a launch card hold as card and counts an ask that closed unseen as missed', async () => {

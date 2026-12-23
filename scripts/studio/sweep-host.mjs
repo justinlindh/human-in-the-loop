@@ -73,7 +73,6 @@ async function feedEvents(R, S, game) {
   // engine sends it as the page does, after the renderer has the events. A checkout from before routeAmbient
   // sends none.
   const amb = await import('../../src/ui/ambient.js').catch(() => null);
-  const { pacingOn = () => false } = await import('../../src/ui/pacing.js').catch(() => ({}));
   const ambient = amb?.routeAmbient ? amb.createAmbient() : null;
   // The interface remembers each product's score at its last launch, for an update's "shipped" bubble.
   const launchScores = new Map();
@@ -84,7 +83,7 @@ async function feedEvents(R, S, game) {
       prevScore = launchScores.get(e.productId);
       if (p) launchScores.set(e.productId, p.score);
     }
-    amb.routeAmbient(ambient, e, S, { quiet: pacingOn('quietToasts'), oneLaunchCard: pacingOn('oneLaunchCard'), prevScore });
+    amb.routeAmbient(ambient, e, S, { prevScore });
   };
   const present = (events) => {
     if (!events?.length) return;

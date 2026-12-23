@@ -3,7 +3,6 @@ import { icon } from './icons.js';
 import { SAVE_NOTE } from './saveNote.js';
 import { downloadSave } from './saveFiles.js';
 import { resetUnlocks } from '../save/unlocks.js';
-import { pacingOn } from './pacing.js';
 import { fullscreenAvailable, fullscreenActive, toggleFullscreen, onFullscreenChange } from './fullscreen.js';
 
 const KEY = 'hitl.settings';
@@ -12,7 +11,7 @@ export const BUSES = [
   { id: 'music', label: 'Music' }, { id: 'ambience', label: 'Ambience' }, { id: 'sfx', label: 'Sound effects' },
   { id: 'ui', label: 'Interface' }, { id: 'voice', label: 'Voices' },
 ];
-const DEFAULTS = { volume: 0.7, bus: { music: 0.8, ambience: 0.8, sfx: 1, ui: 1, voice: 1 }, muted: false, quality: 'auto', tiltShift: true, speed: 1, pauseMenus: true, autoPause: true, momentCamera: true, yakSize: 'small', yakHeight: null, yakLevel: 'all', advisors: 'on' };
+const DEFAULTS = { volume: 0.7, bus: { music: 0.8, ambience: 0.8, sfx: 1, ui: 1, voice: 1 }, muted: false, quality: 'auto', tiltShift: true, speed: 1, pauseMenus: true, autoPause: true, momentCamera: true, yakSize: 'small', yakHeight: null, yakLevel: 'important', advisors: 'on' };
 
 export function loadSettings() {
   try {
@@ -40,24 +39,13 @@ function saveSettings(s) {
   write({ ...s, ...Object.fromEntries(OUTSIDE.map((k) => [k, cur[k]])) });
 }
 
-// How much Yak asks for attention: every message, only the ones that matter, or nothing but prompts.
+// How much Yak asks for attention: the messages that matter, or nothing but prompts.
 export const YAK_LEVELS = [
-  { v: 'all', label: 'All', tip: 'Yak: every message counts as new' },
-  { v: 'important', label: 'Important', tip: 'Yak: only incidents, wins, launches and bots count as new' },
+  { v: 'important', label: 'On', tip: 'Yak: incidents, wins, replies and important posts count as new; chatter shows but never counts' },
   { v: 'off', label: 'Off', tip: 'Yak: kept shut and quiet; replies it needs still show' },
 ];
-// Under quietYak chatter never counts as new, so All and Important are the same thing: one level, On.
-const QUIET_YAK_LEVELS = [
-  { v: 'important', label: 'On', tip: 'Yak: incidents, wins, replies and important posts count as new; chatter shows but never counts' },
-  YAK_LEVELS[2],
-];
-export const yakLevels = () => (pacingOn('quietYak') ? QUIET_YAK_LEVELS : YAK_LEVELS);
-// A stored level as the current levels read it: a stored All or Important reads as On under quietYak.
-export const normalizeYak = (v) => {
-  const levels = yakLevels();
-  if (levels.some((l) => l.v === v)) return v;
-  return levels === QUIET_YAK_LEVELS && v === 'all' ? 'important' : levels[0].v;
-};
+// Any stored level other than Off reads as On.
+export const normalizeYak = (v) => (v === 'off' ? 'off' : 'important');
 export const yakLevel = () => normalizeYak(loadSettings().yakLevel);
 // Saves the Yak level and tells an open Yak.
 export function setYakLevel(v) {
@@ -65,7 +53,7 @@ export function setYakLevel(v) {
   window.dispatchEvent(new CustomEvent('hitl:yakLevel', { detail: { level: v } }));
 }
 
-// The advisors: On, Quiet (the lightbulb's dot, no peek) or Off (no lightbulb).
+// The advisors: On, Quiet (the lightbulb's dot, no glow) or Off (no lightbulb).
 export const ADVISOR_LEVELS = [{ v: 'on', label: 'On' }, { v: 'quiet', label: 'Quiet' }, { v: 'off', label: 'Off' }];
 export const advisorLevel = () => (ADVISOR_LEVELS.some((l) => l.v === loadSettings().advisors) ? loadSettings().advisors : 'on');
 export function setAdvisorLevel(v) {
@@ -215,10 +203,8 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
           toggleClass(sw, 'on', swoopsOn(settings));
           return row('Camera swoops', 'Fly in close for a few big moments.', sw);
         })(),
-        row('Yak', pacingOn('quietYak')
-          ? 'On shows every message but only lights up for incidents, wins and replies; Off keeps Yak shut. Prompts that need your reply always show.'
-          : 'Important keeps incidents, wins, launches and bots; Off keeps Yak shut. Prompts that need your reply always show.',
-          seg(yakLevels().map(({ v, label }) => ({ v, label })), yakLevel(), (v) => setYakLevel(v))),
+        row('Yak', 'On shows every message but only lights up for incidents, wins and replies; Off keeps Yak shut. Prompts that need your reply always show.',
+          seg(YAK_LEVELS.map(({ v, label }) => ({ v, label })), yakLevel(), (v) => setYakLevel(v))),
         row('Advisors', 'Quiet keeps them to the lightbulb and its dot; Off hides the lightbulb.',
           seg(ADVISOR_LEVELS, advisorLevel(), (v) => setAdvisorLevel(v))),
         row('Default speed', 'Speed the game starts at.', seg([{ v: 1, label: '1x' }, { v: 2, label: '2x' }, { v: 4, label: '4x' }], settings.speed, (v) => set('speed', v))),
