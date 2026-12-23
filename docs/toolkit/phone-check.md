@@ -17,6 +17,8 @@ The `score` case shows the end-of-run screen with six ending lines and fails whe
 
 The `yakdecision` case opens the big Yak, raises a decision, checks the card is on top, answers it and checks the clock runs again; it also checks the minimize button is 44 px.
 
+The `yakcard` case opens the small Yak, raises a decision and checks that on a phone the card is as tall as it is with Yak folded, and that Yak is open again once the card is answered.
+
 The `nextskip` case stages a launch, an outage and a training scene in the new interface and fails when Skip is off the screen, under something, or its caption covers a warning. The `skip` case also checks caption ownership during overlapping moments, queued warning suppression and release, and ending spotlights when the player opens Staff. The cases that touch a person or an item in the scene (`skip`, `taps`, `placement`) first wait up to 60 s for the renderer to have people in the office, which happens once the models have loaded; if nobody appears they fail with "nobody was in the office after 60 s". A tap on a person that opens nothing reports what was under the finger.
 
 A game that doesn't load within 90 s gets one retry; if it still doesn't, that check fails with "game didn't load, twice" and the run moves on to the next one. The long-toast case clears any open cards (and keeps the clock stopped) before it taps, and polls for the opened toast instead of waiting a fixed time.
