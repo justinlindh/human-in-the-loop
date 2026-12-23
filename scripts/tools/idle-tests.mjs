@@ -16,7 +16,7 @@
 // HITL_TEAMS_DIR.
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -153,6 +153,23 @@ function play(sha, { shards, script }) {
   });
 }
 
+// Keeps a passed part's output where `release-remote.sh start` looks, once its own `collect` passes it.
+function keepPass(part, sha, out) {
+  const passed = join(stateDir(), 'passed'), tmp = makeTemp('idle-pass-');
+  try {
+    writeFileSync(join(tmp, `${part}.out`), out);
+    writeFileSync(join(tmp, `${part}.rc`), '0\n');
+    const r = run('bash', ['scripts/release-remote.sh', 'collect', tmp, sha, part], { env: { ...process.env, HITL_RELEASE_NOTES: '0' } });
+    if (r.status !== 0) return;
+    mkdirSync(passed, { recursive: true });
+    for (const name of readdirSync(passed)) if (Date.now() - statSync(join(passed, name)).mtimeMs > 7 * 86400000) rmSync(join(passed, name), { force: true });
+    writeFileSync(join(passed, `.${sha}.${part}`), out);
+    renameSync(join(passed, `.${sha}.${part}`), join(passed, `${sha}.${part}.out`));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 async function tellLead(part, sha, out, state) {
   const { tests, numbers } = failures(out);
   const cause = `${part}: ${tests.join(' | ') || 'a shard failed without naming a test'}`;
@@ -222,6 +239,7 @@ export async function main(argv) {
     say(`${part} ${result === 'pass' ? 'passed' : 'is red'} on ${sha.slice(0, 8)}`);
     if (result === 'red' && !await tellLead(part, sha, out, state)) { unjudged = 1; continue; }
     if (result === 'pass') {
+      keepPass(part, sha, out);
       for (const [cause, told] of Object.entries(state.causes)) if (told.part === part) delete state.causes[cause];
       if (part === 'balance' && hash) {
         mkdirSync(join(cache, 'balance'), { recursive: true });

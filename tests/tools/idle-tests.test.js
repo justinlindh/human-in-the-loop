@@ -64,6 +64,7 @@ describe('scripts/tools/idle-tests.mjs', () => {
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(calls()).toEqual(['1', '7', '4']);
     expect(readdirSync(join(env.HOME, '.cache/hitl-ci/balance'))).toHaveLength(1);
+    expect(readdirSync(join(env.HITL_IDLE_DIR, 'passed')).sort()).toEqual(['balance', 'exits', 'full'].map((p) => `${sha}.${p}.out`));
     expect(idle().status).toBe(0);
     expect(calls()).toHaveLength(3);
     expect(inbox()).toEqual([]);

@@ -65,12 +65,20 @@ fi
 
 if [ "$verb" = start ] && [ $# -eq 3 ]; then
   read -r -a remote <<<"${HITL_REMOTE_BALANCE:-node $here/remote-balance.mjs}"
-  declare -A run seen
+  declare -A run=() seen=()
+  # A part scripts/tools/idle-tests.mjs has already passed on this very commit is not played again.
+  idle="${HITL_IDLE_DIR:-$HOME/.cache/hitl-ci/idle-tests}/passed"
   # What other runs hold the runners now, and until when.
   [ -n "${HITL_REMOTE_BALANCE:-}" ] || node "$here/remote-queue.mjs" 2>/dev/null | sed 's/^/release: GitHub is also playing /'
   for p in $PARTS; do
     rm -f "$dir/$p.rc"
     span "$p"
+    if [ -s "$idle/$sha.$p.out" ] && cp "$idle/$sha.$p.out" "$dir/$p.out"; then
+      : >"$dir/$p.err"
+      echo 0 >"$dir/$p.rc"
+      echo "release: $p passed on GitHub for this commit while it was idle; not played again"
+      continue
+    fi
     # A run past the limit is interrupted, which cancels it on GitHub.
     timeout "$backstop" "${remote[@]}" exec --ref "$sha" --shards $((end - first)) --front --start-within "${HITL_RELEASE_START_WAIT:-1800}" --finish-within "$limit" -- bash -c "$(shard_of "$first")" >"$dir/$p.out" 2>"$dir/$p.err" &
     run[$p]=$! seen[$p]=0
