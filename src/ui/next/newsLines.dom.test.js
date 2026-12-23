@@ -16,7 +16,7 @@ it('keeps every piece of news until it has had its turn, warnings first', () => 
   for (const t of ['two', 'three', 'four', 'five', 'six', 'seven', 'eight']) push(t);
   push('fire', { urgent: true });
   const seen = [shown(list)];
-  expect(list.querySelector('.nx-morenews').textContent).toBe('+8');
+  expect(list.querySelector('.nx-morenews').textContent).toBe('8 more news');
   while (news.holding) { news.seen(readMs('')); if (news.holding) seen.push(shown(list)); }
   expect(seen).toEqual(['one', 'fire', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']);
   expect(list.querySelector('.nx-morenews')).toBeNull();

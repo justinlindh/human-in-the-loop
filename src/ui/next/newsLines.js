@@ -20,8 +20,8 @@ export function createNewsLines(list) {
     const now = kept[0];
     const next = now ? [...plain.slice(1 - PLACES), now.el] : plain.slice(-PLACES);
     if (now && kept.length > 1) {
-      more.textContent = `+${kept.length - 1}`;
-      more.setAttribute('aria-label', `Next news, ${kept.length - 1} waiting`);
+      more.textContent = `${kept.length - 1} more news`;
+      more.setAttribute('aria-label', `${kept.length - 1} more news, show the next`);
       if (more.parentNode !== now.el) now.el.append(more);
     } else more.remove();
     if (next.length === drawn.length && next.every((el, i) => el === drawn[i])) return;
