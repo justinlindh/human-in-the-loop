@@ -1080,6 +1080,28 @@ export const ITEMS = [
     };
   }),
 
+  // docs/features/decisions.md: props a particular answer leaves behind, where the plain decision still
+  // shows the card's own prop. The expo's first ask still raises a card.
+  ...[['swag-booth', 'conference_expo', 1, 'swag_box'], ['curtain', 'moonshot_pitch', 0, 'curtain']].map(([name, eventId, choice, prop]) => ({
+    id: `decision-${name}`, title: `Decision prop left behind: ${name}`, query: 'seed=1&speed=1', moment: eventId, pre: true, still: true, warmup: 8,
+    setup: `(() => { ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
+    actions: [...OPEN(), ...CHOOSE_WHEN(eventId, choice, 1, 8, 1.5), ...FOLLOW([prop], 5.5, 0, 20, 0, true),
+      { at: 13.5, js: `(() => { if (!window.__hitlRender.props.current().some((p) => p.prop === '${prop}')) console.error('capture: the ${prop} is not up'); })()` }],
+    screenshots: [14],
+    out: [{ path: `decisions/${name}.webp`, size: '1280x720', from: 14 }],
+    publish: true,
+  })),
+
+  // docs/features/decisions.md, The cloud bill has feelings: the hot rack while the card is up.
+  {
+    id: 'decision-agent_runaway_spend', title: 'Decision prop: agent_runaway_spend', query: 'seed=6&speed=1', still: true, warmup: 8,
+    setup: `(async () => { await ${PIN_LOAD('cloud', { eventId: 'agent_runaway_spend', subjectId: null })}; ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
+    actions: [...OPEN(), ...FOLLOW(['rack_hot'], 4, 0, 14, 0, true)],
+    screenshots: [8],
+    out: [{ path: 'decisions/agent_runaway_spend.webp', size: '1280x720', from: 8 }],
+    publish: true,
+  },
+
   // docs/features/yak.md: the reply prompts. The pre-tick save of the week that raises each one is opened,
   // the game's tick posts it, and the large Yak (which keeps the game running) is scrolled to the prompt.
   ...YAK_PROMPTS.map((kind) => ({
