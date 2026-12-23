@@ -2,8 +2,8 @@
 import { B } from './balance.js';
 import { registerSystem } from './registry.js';
 import { liveProducts, findProduct } from './projects.js';
-import { boxDemand, brokenTime, churnRate, competition, joinRate, maintenanceNeed, marketSize, productAppeal, salesForce, shortOf, supportHours, supportLoad, targetCustomers, uptimeAt } from './products.js';
-import { installedCustomers } from './boxed.js';
+import { boxDemand, brokenTime, churnRate, competition, joinRate, maintenanceNeed, marketSize, onlineWeek, productAppeal, salesForce, shortOf, supportHours, supportLoad, targetCustomers, uptimeAt } from './products.js';
+import { boxedWeek, installedCustomers } from './boxed.js';
 import { perk } from './bonus.js';
 import { planWork, projectRates, weeksToShip } from './work.js';
 import { offered } from './advisors.js';
@@ -119,7 +119,8 @@ function measured(state, product) {
   const trusted = p.model && trustedModel(state, p);
   // Rivals count as bigger only beside this product at its best, so its own faults are never blamed on them.
   const best = productAppeal(state, { ...p, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: trusted });
-  const holds = 100 *installedCustomers(p) / marketSize(state, p.category);
+  // Customers who came with a takeover or an event can outnumber the market.
+  const holds = Math.min(100, 100 * installedCustomers(p) / marketSize(state, p.category));
   add('rivals', 'Bigger rivals', `Holds ${holds < 10 ? holds.toFixed(1) : Math.round(holds)}% of its market`, update, against({ incumbent: Math.min(rivals.incumbent, best) }));
   if (p.model) {
     const model = MODELS[p.model];
@@ -206,6 +207,24 @@ export function productCauses(state, productId) {
   const p = findProduct(state, productId);
   if (!p || p.killed) return [];
   return ranked(today(state), p).map(({ worth, ...c }) => ({ ...c, helpers: c.fix === 'staff' ? helpersFor(state, CAUSE_JOBS[c.key]) : [] }));
+}
+
+// How a product's customers (copies in use for a boxed one) change in the week ahead, going by today's
+// assignments: { joins, leaves, net }, whole numbers, net under zero while it loses them.
+export function customerChange(state, productId) {
+  const p = findProduct(state, productId);
+  if (!p || p.killed) return { joins: 0, leaves: 0, net: 0 };
+  const now = today(state);
+  const force = salesForce(now);
+  const target = targetCustomers(now, p);
+  if (p.boxed) {
+    const { joins, leaves } = boxedWeek(now, p, now.outage?.productId === p.id ? 0 : boxDemand(now, p, target, joinRate(now, p, force)));
+    return { joins, leaves, net: joins - leaves };
+  }
+  const { reached, kept } = onlineWeek(now, p, target, force);
+  const net = Math.round(kept - p.customers);
+  const joins = Math.max(0, net, Math.round(reached - p.customers));
+  return { joins, leaves: joins - net, net };
 }
 
 // Remembers each product's order, so causes of about the same size don't swap places every week.

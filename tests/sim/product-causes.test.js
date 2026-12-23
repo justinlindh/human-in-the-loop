@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
-import { dispatch, productCauses, tick } from '../../src/sim/index.js';
+import { customerChange, dispatch, productCauses, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { assertFinite, botTurn, runBot } from '../../src/sim/bots.js';
-import { competition, maintenanceNeed, productAppeal, supportLoad } from '../../src/sim/products.js';
-import { newInventory } from '../../src/sim/boxed.js';
+import { competition, maintenanceNeed, marketSize, productAppeal, productsSystem, supportLoad } from '../../src/sim/products.js';
+import { installedCustomers, newInventory } from '../../src/sim/boxed.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
 import { game, addStaff, addProduct, snapshot } from './helpers.js';
 
@@ -260,6 +260,14 @@ describe('productCauses', () => {
     expect(worthOrder(Math.min(1, tie * 2), ['age', 'support'])).toEqual(['support', 'age']);
   });
 
+  it('never says a product holds more than its whole market', () => {
+    const { s, p } = company();
+    s.market.categories.email.incumbentStrength = 5000;
+    p.customers = Math.round(2.67 * marketSize(s, p.category));
+    cover(s, {});
+    expect(cause(s, p, 'rivals').detail).toBe('Holds 100% of its market');
+  });
+
   it('saves the order each week, and a save without it loads with an empty one', () => {
     const s = game(1);
     const p = addProduct(s, { novelty: 0, releaseFreshness: 5, customers: 1000 });
@@ -268,6 +276,68 @@ describe('productCauses', () => {
     expect(p.causeOrder).toEqual(keys(s, p));
     delete p.causeOrder;
     expect(reload(s).products[0].causeOrder).toEqual([]);
+  });
+});
+
+describe('customerChange', () => {
+  // What the next week says will happen, and what the week then does.
+  function week({ s, p }) {
+    const before = snapshot(s);
+    const said = customerChange(s, p.id);
+    expect(snapshot(s)).toBe(before);
+    assertFinite(said);
+    expect(said.net).toBe(said.joins - said.leaves);
+    expect(Math.min(said.joins, said.leaves)).toBeGreaterThanOrEqual(0);
+    const had = installedCustomers(p);
+    productsSystem(makeCtx(s));
+    expect(installedCustomers(p) - had).toBe(said.net);
+    return said;
+  }
+
+  it('says how many customers an online product gains and loses in the week ahead', () => {
+    const { s, p } = company();
+    expect(week({ s, p }).net).toBeGreaterThan(0);
+    // Far more customers than it can keep: nobody joins, and some leave.
+    p.customers = 1e6;
+    cover(s, {});
+    expect(week({ s, p })).toMatchObject({ joins: 0 });
+    expect(week({ s, p }).net).toBeLessThan(0);
+  });
+
+  it('counts the customers an outage drives away', () => {
+    const up = company({ customers: 1e6 });
+    cover(up.s, {});
+    const { leaves } = customerChange(up.s, up.p.id);
+    up.s.outage = { productId: up.p.id, kind: 'ransomware', severity: 4, weeks: 1, responderIds: [], unrecoverable: false };
+    expect(week(up).leaves).toBeGreaterThan(leaves);
+  });
+
+  it('counts copies in use for a boxed product: sold less returned, and the ones that age out', () => {
+    const boxed = (over = {}, inv = {}) => {
+      const c = company({ boxed: { ...newInventory(), stock: 5000, installed: 1000, ...inv }, customers: 0, mrr: 0, ...over });
+      cover(c.s, {});
+      return c;
+    };
+    expect(week(boxed()).joins).toBeGreaterThan(0);
+    expect(week(boxed({ score: 2 }, { returnUnits: B.preinternet.returnEvery - 1 })).leaves).toBeGreaterThan(0);
+    // An empty shelf sells nothing, unless a batch lands this week.
+    expect(week(boxed({}, { stock: 0 }))).toMatchObject({ joins: 0 });
+    const landing = boxed({}, { stock: 0 });
+    landing.p.boxed.deliveries.push({ units: 500, cost: 100, dueWeek: landing.s.week + 1 });
+    expect(week(landing).joins).toBeGreaterThan(0);
+  });
+
+  it('reads today\'s assignments, and says nothing changes for a product that is gone', () => {
+    const { s, p } = company({ customers: 1e6 });
+    cover(s, { support: 0.99 });
+    s.ops.supportShortfall = 1;
+    const covered = customerChange(s, p.id).leaves;
+    cover(s, { support: 0.2 });
+    expect(customerChange(s, p.id).leaves).toBeGreaterThan(covered);
+    const none = { joins: 0, leaves: 0, net: 0 };
+    expect(customerChange(s, 'nope')).toEqual(none);
+    p.killed = true;
+    expect(customerChange(s, p.id)).toEqual(none);
   });
 });
 
