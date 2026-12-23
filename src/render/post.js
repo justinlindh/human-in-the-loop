@@ -123,7 +123,9 @@ export function createPost(renderer, scene, camera, quality) {
     },
     setSize,
     // Low draws straight to the canvas, tone mapped in the materials: no AA pass and no full-screen copies.
-    render(dt) {
+    // focus: where the sharp band of the edge blur lies up the picture, 0 (bottom) to 1.
+    render(dt, focus = 0.5) {
+      tiltH.uniforms.focus.value = tiltV.uniforms.focus.value = focus;
       if (q !== 'low') { composer.render(dt); return; }
       renderer.setRenderTarget(null);
       renderer.render(scene, renderPass.camera);

@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
-import { choiceEffects, createGame, dispatch, scoreRun } from '../../src/sim/index.js';
+import { choiceEffects, createGame, scoreRun } from '../../src/sim/index.js';
 import { makeCandidate } from '../../src/sim/staff.js';
 import { PLAIN, MEASURED, SILENT } from '../../src/sim/choice-effects.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { applyEffects } from '../../src/sim/effects.js';
 import { equityKept } from '../../src/sim/endgame.js';
 import { choiceBlocker, decisionVars, ransomFor } from '../../src/sim/events.js';
@@ -12,9 +11,9 @@ import { EVENTS } from '../../src/data/events.js';
 import { PROMPTS } from '../../src/data/prompts.js';
 import { MAIL_TEMPLATES } from '../../src/data/mail.js';
 import { MODIFIER_KEYS } from '../../src/data/modifiers.js';
-import { game, addStaff, addDesks, addProduct, pinPacing } from './helpers.js';
+import { game, addStaff, addDesks, addProduct, pinPacing, dispatch, makeCtx } from './helpers.js';
 
-pinPacing({ askQueue: false, quietEvents: false });
+pinPacing({ quietEvents: false });
 
 function company() {
   const s = game(1);
@@ -386,7 +385,11 @@ describe('choiceEffects in play', () => {
       for (const m of s.mail ?? []) if (!m.resolved && m.options.length) { seen.mail++; expect(choiceEffects(s, m), m.kind).toHaveLength(m.options.length); }
     };
     const plain = runBot('balanced', 5, 400);
-    const watched = runBot('balanced', 5, 400, { onWeek: read });
+    // A bot opens a question and answers it between two weeks, so it is read as it opens.
+    let live;
+    const watched = runBot('balanced', 5, 400, {
+      setup: (s) => { live = s; }, onEvents: (events) => { if (events.some((e) => e.type === 'askPresented')) read(live); },
+    });
     expect(JSON.stringify(watched.state)).toBe(JSON.stringify(plain.state));
     expect(seen.card + seen.prompt + seen.mail).toBeGreaterThan(20);
   });

@@ -55,8 +55,8 @@ describe('issue #549: growth events', () => {
     s.cash = 1e6;
     const p = addStaff(s, 'engineer', 'mid');
     p.skills.polish = 99;
-    const res = dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'polish' });
-    expect(res.events.find((e) => e.type === 'skillTrained')).toEqual({ type: 'skillTrained', staffId: p.id, skill: 'polish', gain: 1 });
+    dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'polish' });
+    expect(upkeep(s).events.find((e) => e.type === 'skillTrained')).toEqual({ type: 'skillTrained', staffId: p.id, skill: 'polish', gain: 1 });
   });
 
   it('three or more level-ups in a week post a team growth line in #wins without touching the random stream', () => {

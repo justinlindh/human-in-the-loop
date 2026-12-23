@@ -33,7 +33,9 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
   for (const p of original.chatPrompts) { p.shownWeek ??= null; p.size ??= null; }
   expect(s.chatPrompts).toEqual(original.chatPrompts);
   // Nobody in an old save has a recorded training, so everyone can go now.
-  for (const p of [...original.staff, ...original.candidates]) p.trainedWeek ??= null;
+  for (const p of [...original.staff, ...original.candidates]) { p.trainedWeek ??= null; p.training ??= null; }
+  original.training ??= { sinceBreakthrough: 0, lastBreakthroughWeek: null, lastIdeaWeek: null, landed: {} };
+  original.comboIdeas ??= {};
   expect(s.flags.posts).toEqual(original.flags.posts);
   expect(s.founding).toEqual(original.founding);
   expect(s.era).toEqual(original.era);

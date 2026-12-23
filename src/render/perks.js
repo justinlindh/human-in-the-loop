@@ -54,6 +54,9 @@ const MODEL_SPOTS = {
   library_l1: [{ x: 0, z: 0.2, anim: 'browse', yaw: Math.PI }],
   library_l2: [{ x: -0.45, z: 0.2, anim: 'browse', yaw: Math.PI }, { x: 0.55, z: 0.1, anim: 'read', seat: 0.45, yaw: -0.44 }],
   library_l3: [{ x: -0.55, z: 0.2, anim: 'browse', yaw: Math.PI }, { x: 0.35, z: 0.45, anim: 'read', seat: 0.45, yaw: -0.35 }],
+  // Beds: the middle of the sleeper, on the seat and clear of the backrest, head toward the pillow (+x).
+  nap_pod_l2: [{ x: 0.03, z: 0.06, anim: 'nap', yaw: -Math.PI / 2 }],
+  nap_pod_l3: [{ x: 0.16, z: -0.05, anim: 'nap', yaw: -Math.PI / 2 }],
 };
 
 function perkOf(e) {
@@ -234,18 +237,18 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, low =
     return { x: p.x, z: p.z, yaw, anim: 'idle' };
   }
 
-  // Lift for lying on a nap pod (a beanbag, level 1, is sat in instead): the mattress top under the
-  // pod's centre, found by a ray down (hits above LIE_MAX_Y are a canopy, not the bed), less
+  // Lift for lying on a nap pod (a beanbag, level 1, is sat in instead): the seat or mattress
+  // under the sleeper, found by a ray down (hits above LIE_MAX_Y are a canopy, not the bed), less
   // LIE_BELOW so the start is a little low and settle() lifts them onto the surface.
   const LIE_MAX_Y = 0.9;
   const LIE_BELOW = 0.15;
   const down = new THREE.Raycaster();
-  function lieHeight(e) {
+  function lieHeight(e, spot) {
     if (e.lieY !== undefined) return e.lieY;
     // The beanbag is soft: start low and let the body sink in (settle keeps only the head clear).
     if (e.level <= 1) return (e.lieY = new THREE.Box3().setFromObject(e.obj).max.y * 0.3);
     e.obj.updateMatrixWorld(true);
-    down.set(new THREE.Vector3(e.target.x, 2, e.target.z), new THREE.Vector3(0, -1, 0));
+    down.set(new THREE.Vector3(spot.x, 2, spot.z), new THREE.Vector3(0, -1, 0));
     const hit = down.intersectObject(e.obj, true).find((h) => h.point.y < LIE_MAX_Y);
     const top = hit ? hit.point.y : new THREE.Box3().setFromObject(e.obj).max.y * 0.5;
     e.lieY = Math.max(0, top - LIE_BELOW);
@@ -390,7 +393,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, low =
     slots.set(key, r);
     r.temp = {
       anim, t: rnd(...def.dur), goal: spot, back: true, wander: true, perkKey: key,
-      lift: lying ? lieHeight(e) : spot.lift ?? 0, tick: perkTick, def, burstT: rnd(2, 4), emoteT: rnd(1, 3),
+      lift: lying ? lieHeight(e, spot) : spot.lift ?? 0, tick: perkTick, def, burstT: rnd(2, 4), emoteT: rnd(1, 3),
     };
     const q = def.stepIn ? stepOutFor(e, def, i) : null;
     if (q) r.temp.stepOut = q;

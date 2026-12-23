@@ -12,6 +12,7 @@ import { purchaseProblem } from '../../src/sim/office.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { addProduct, pinPacing } from './helpers.js';
 
+// The ask queue is off to check that the sim itself reschedules an IPO card another decision holds up.
 pinPacing({ askQueue: false, askExpiry: false });
 
 const game = () => createGame({ seed: 17, startEra: 'dotcom' });

@@ -73,24 +73,6 @@ export const GROW = (week, { lateHires = true } = {}) => `(async () => {
   ${STAGE_ONLY};
 })()`;
 
-// A seeded game grown by the balanced bot until the Agents era at the Office Floor or HQ, then run by the
-// automate-everything bot; stops the week before the runaway cloud bill (tested on a copy ticked ahead).
-export const RUNAWAY = `(async () => {
-  ${PIN_PACING}
-  const sim = await import('/src/sim/index.js');
-  const b = await import('/src/sim/bots.js');
-  const s = window.__HITL.state;
-  let found = false;
-  for (let i = 0; i < 700 && !s.gameOver; i++) {
-    const bot = !['classic', 'chatgbt'].includes(s.era.id) && s.office.stage >= 1 ? 'automateAll' : 'balanced';
-    b.botDecide(bot, s); b.botTurn(bot, s);
-    const ahead = structuredClone(s); sim.tick(ahead);
-    if (!ahead.gameOver && ahead.pendingDecision?.eventId === 'agent_runaway_spend' && ahead.pendingDecision.stage?.prop === 'rack_hot') { found = true; break; }
-    sim.tick(s);
-  }
-  if (!found || s.gameOver) throw new Error('capture: no live runaway cloud bill found');
-})()`;
-
 // For FOLLOW: the centre of a staged prop's bounds, for a prop drawn away from its origin (on a wall).
 const BOX = (prop) => `() => { const R = window.__hitlRender, T = R.THREE; const o = R.props.current().find((x) => x.prop === '${prop}')?.obj; return o ? new T.Box3().setFromObject(o).getCenter(new T.Vector3()) : null; }`;
 

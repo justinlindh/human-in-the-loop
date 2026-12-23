@@ -1,15 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { createGame } from '../../src/sim/index.js';
 import { B } from '../../src/sim/balance.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { dotcomStep, dotcomAcquisition, dotcomEffect } from '../../src/sim/dotcom.js';
 import { web2Step } from '../../src/sim/web2.js';
 import { chapterStart } from '../../src/sim/util.js';
 import { EVENTS } from '../../src/data/events.js';
-import { pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { makeCtx } from './helpers.js';
 
 const fresh = (s) => { s.pendingDecision = null; s.scheduled = []; delete s.flags.lastDecisionWeek; return s; };
 

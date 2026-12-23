@@ -1031,7 +1031,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     // The NOC's desk and the espresso bar's stools reach onto the front zone (the NOC's chairs
     // further); those block too.
     const front = (e.itemId === 'noc' ? e.obj.userData.noc?.level >= 2 : FRONT_BLOCKS.has(itemModelName(e.itemId, e.level))) ? FRONT_ZONE_M : 0;
-    const box = e.itemId === 'noc' ? nocBox(e) : b;
+    const box = e.itemId === 'noc' ? nocBox(e) : b.clone();
+    if (e.legs && !wallAt(e)) box.max.z = Math.max(box.max.z, e.legsFront);
     // Leaves and a board stand at head height, where a chibi is widest: walkers keep further off.
     const margin = HEAD_HIGH.has(kind) ? HEAD_MARGIN : undefined;
     return [{ ...rect(cl(box.min.x, f.w / 2 + 0.1), cl(box.min.z, f.h / 2), cl(box.max.x, f.w / 2 + 0.1), cl(box.max.z, f.h / 2 + front)), margin },
@@ -1118,11 +1119,16 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   function makeEntry(p, fixedSeed) {
     const seed = fixedSeed ?? (kindOf(p.itemId) === 'desk' ? deskSeed++ : placed.size);
     const model = buildPlacedModel(p, cur.stage, screens, seed, era, artEra);
-    // The part of a floor item that hangs on the wall behind it (the coffee bar's shelf of cups) merges
-    // on its own, so it can go with the wall.
-    const onWall = model.getObjectByName(`${model.userData.model}_hung`);
-    const apart = new THREE.Group();
+    // The part of a floor item that hangs on the wall behind it (the coffee bar's shelf of cups), or
+    // that stands as tall as a wall at its back (the NOC's screens), merges on its own, so it can go
+    // down as a wall does.
+    const tall = model.getObjectByName(`${model.userData.model}_tall`);
+    const onWall = tall ?? model.getObjectByName(`${model.userData.model}_hung`);
+    const apart = new THREE.Group(), under = new THREE.Group();
     if (onWall) apart.attach(onWall);
+    // What a wall board stands on where there is no wall behind it.
+    const stand = model.getObjectByName(`${model.userData.model}_legs`);
+    if (stand) under.attach(stand);
     const obj = mergeStatic(model);
     obj.userData = { ...model.userData, kind: 'placed', placedId: p.id, itemId: p.itemId };
     const hung = onWall ? mergeStatic(apart).children.slice() : null;
@@ -1130,7 +1136,14 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     const target = placedTransform(cur.L, p);
     place(obj, target.x, 0, target.z, target.rotY);
     cur.furniture.add(obj);
-    return { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed, hung };
+    const e = { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed, hung, tall: !!tall };
+    if (stand) {
+      localBox(e);    // the board's own box, without its legs: it is the same one hung or standing
+      e.legs = mergeStatic(under).children.slice();
+      e.legsFront = new THREE.Box3().setFromObject(stand).max.z;
+      obj.add(...e.legs);
+    }
+    return e;
   }
 
   // Takes out all the furniture at once, ahead of a setPlaced for another company: its items reuse the
@@ -1524,20 +1537,23 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (idleT >= BATCH_AFTER && placed.size) buildBatch();
   }
 
-  // The wall a placed item has its back to, or null when it stands away from every wall.
-  function wallBehind(e) {
-    const t = e.target, bx = -Math.sin(t.rotY), bz = -Math.cos(t.rotY);
-    const depth = (Math.abs(bx) > 0.5 ? t.w : t.h) / 2;
-    return WALL_KEYS.find((key) => {
-      const [ox, oz] = OUTWARD[key];
-      return bx * ox + bz * oz > 0.5 && (cur.L[ox ? 'W' : 'D'] / 2) - (t.x * ox + t.z * oz) - depth < 0.35;
-    }) ?? null;
+  // The wall a placed item's back is turned to, however far off it is.
+  function wallFacing(e) {
+    const bx = -Math.sin(e.target.rotY), bz = -Math.cos(e.target.rotY);
+    return WALL_KEYS.find((key) => bx * OUTWARD[key][0] + bz * OUTWARD[key][1] > 0.5);
+  }
+  // The same wall when the item stands right at it, or null.
+  function wallAt(e) {
+    const t = e.target, key = wallFacing(e), [ox, oz] = OUTWARD[key];
+    return (cur.L[ox ? 'W' : 'D'] / 2) - (t.x * ox + t.z * oz) - (ox ? t.w : t.h) / 2 < 0.35 ? key : null;
   }
 
   // Whatever hangs on a wall goes and comes back with it: the era's pieces, anything added to the
   // office's root that names its wall (userData.span.wall or userData.hangs), and boards from the
-  // shop. A board stays up while the player is building, so it can be found and moved. A floor item's
-  // hung part shows only with a wall behind it, so out in the room it is left off.
+  // shop. A board stays up while the player is building, so it can be found and moved; one without a wall
+  // at its back stands on its legs instead, and stays. A floor item's hung part shows only with a wall behind it, so out in the room it
+  // is left off. A tall part goes down whenever the wall its back is turned to does, near it or not: it
+  // would stand between the camera and whoever is at the item.
   function hangWithWalls(building) {
     const up = (key) => cur.walls[key].visible;
     let changed = false;
@@ -1545,11 +1561,17 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     for (const o of cur.root.children) { const key = o.userData.span?.wall ?? o.userData.hangs; if (key) o.visible = up(key); }
     for (const e of placed.values()) {
       if (!e.hung && !WALL_HUNG.has(e.obj.userData.model)) continue;
-      const key = wallBehind(e);
+      const key = e.tall ? wallFacing(e) : wallAt(e);
+      if (e.legs && !key !== (e.legsUp ?? true)) {
+        e.legsUp = !key;
+        dropBatch();
+        for (const m of e.legs) m.visible = e.legsUp;
+      }
       if (e.hung) {
         const show = !!key && up(key);
         if (show === (e.hungUp ?? true)) continue;
         e.hungUp = show;
+        if (e.obj.userData.noc) e.obj.userData.noc.wallDown = !show;
         dropBatch();          // first: it shows every mesh it had been drawing
         for (const m of e.hung) m.visible = show;
         continue;
@@ -1674,6 +1696,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     get dropping() { return cur?.enterT !== undefined; },
     get placed() { return placed; },
     get bounds() { return cur?.bounds; },
+    // The wall an item placed at `target` (from placedTransform) has right behind it, or null.
+    wallBehind: (target) => wallAt({ target }),
     // Stretches of the back walls already taken, as { wall, a, b } along the wall: windows, doors,
     // the era's wall pieces (decor: true), and tall furniture. Staged wall props hang clear of them.
     get wallBusy() {

@@ -71,12 +71,6 @@ export function match(rows, q) {
     && (q.prop == null || (r.props ?? []).includes(q.prop) || r.stageProp === q.prop));
 }
 
-// A snapshot's saved state (the game's save format), from its path in the index.
-export function readSnapshot(hash, name) {
-  const p = name.startsWith('/') ? name : join(indexDir(hash), 'snapshots', name);
-  return gunzipSync(readFileSync(p)).toString('utf8');
-}
-
 // Parses "printer_jam --choice 0 --stage floor"-style words into a query (used by find.js and by
 // the --event flag of the tools that stage a moment).
 export function parseQuery(words) {

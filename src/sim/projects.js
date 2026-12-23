@@ -19,6 +19,7 @@ import { emitChat } from './chat.js';
 import { squadsAfterProject } from './squads.js';
 import { bumpDebt } from './debt.js';
 import { raiseDecision } from './events.js';
+import { askFunding, fundingOpen } from './funding.js';
 import { applyCompatibility, compatibleLaunch } from './web2.js';
 import { y2kProjectOpen } from './y2k.js';
 import { Y2K_PROJECT } from '../data/y2k.js';
@@ -216,6 +217,7 @@ registerAction('startProject', (ctx, a) => {
   applyCompatibility(state, project);
   state.projects.push(project);
   ctx.emit({ type: 'toast', text: `Started: ${project.name}`, tone: 'info' });
+  if (project.kind === 'new' && fundingOpen(state)) askFunding(ctx);
   return { ok: true, projectId: project.id };
 });
 
@@ -248,6 +250,7 @@ function launchNew(ctx, j) {
   product.releaseFreshness = product.novelty;
   const combo = `${j.category}:${j.angle}`;
   if (!(combo in state.discoveredCombos)) state.discoveredCombos[combo] = round(review.fit, 2);
+  delete state.comboIdeas[combo];
   for (const c of state.campaigns) if (c.projectId === j.id) { c.projectId = null; c.productId = product.id; }
   state.stats.launches++;
   ctx.emit(launchEvent(product));

@@ -3,7 +3,7 @@ import { clamp } from './util.js';
 import { registerAction, registerSystem } from './registry.js';
 import { modifierBonus } from './modifiers.js';
 import { VACATION_PUSHES } from '../data/modifiers.js';
-import { endMentorshipsOf } from './staff.js';
+import { goAway, startBookedLeave } from './staff.js';
 import { emitChat } from './chat.js';
 import { pick } from './rng.js';
 import { isPeriod, PERIOD_VACATIONS } from '../data/period-content.js';
@@ -48,15 +48,15 @@ registerAction('timeOff', (ctx, { staffId }) => {
   const p = state.staff.find((x) => x.id === staffId);
   if (!p) return { ok: false, reason: 'No such staff member' };
   if (p.mood === 'away') return { ok: false, reason: 'They are away' };
-  if (p.assignment.type === 'project') state.flags[`returnTo_${p.id}`] = p.assignment.targetId;
-  p.mood = 'away';
-  p.assignment = { type: 'sabbatical', targetId: null };
-  p.sabbaticalWeeksLeft = B.timeOffWeeks;
-  state.flags[`awayFor_${p.id}`] = 'Time off';
-  endMentorshipsOf(state, p);
-  ctx.emit({ type: 'toast', text: `${p.name} is taking two weeks off. Their out-of-office is a photo of a hammock.`, tone: 'good', topic: 'timeoff', subjectId: p.id, short: 'Two weeks off. Hammock mode.' });
+  if (goAway(state, p, { weeks: B.timeOffWeeks, label: TIME_OFF, backToProject: true })) sayTimeOff(ctx, p);
+  else ctx.emit({ type: 'toast', text: `${p.name} is taking two weeks off, right after the workshop.`, tone: 'good', topic: 'timeoff', subjectId: p.id, short: 'Workshop first, then away' });
   return { ok: true };
 });
+
+const TIME_OFF = 'Time off';
+function sayTimeOff(ctx, p) {
+  ctx.emit({ type: 'toast', text: `${p.name} is taking two weeks off. Their out-of-office is a photo of a hammock.`, tone: 'good', topic: 'timeoff', subjectId: p.id, short: 'Two weeks off. Hammock mode.' });
+}
 
 const VACATION_POSTS = [
   'Out for two weeks. Please do not break anything I would have to fix.',
@@ -68,11 +68,12 @@ const VACATION_POSTS = [
 
 // Natural vacations: everyone takes about two weeks a year, staggered so few are away at once. An outage,
 // Crunch Mode or a push (VACATION_PUSHES) postpones a vacation (with strain and a toast saying why), at most vacationMaxPostpones times
-// in a row; after that the person goes anyway.
+// in a row; after that the person goes anyway. Someone in a workshop goes once it has landed.
 const firstName = (p) => p.name.split(' ')[0];
 const listNames = (names) => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`);
 export function vacationSystem(ctx) {
   const { state, rng } = ctx;
+  startBookedLeave(state, (p, leave) => { if (leave.label === TIME_OFF) sayTimeOff(ctx, p); });
   const due = (state.flags.vacationDue ??= {});
   // Spread by the person's name, which is fixed when they are hired, rather than by an id from the shared counter.
   // Two people with the same name are told apart by their place on the staff list when the date is set.
@@ -87,7 +88,7 @@ export function vacationSystem(ctx) {
   for (const p of state.staff) {
     // The first vacation falls somewhere in the person's first year, spread by id.
     due[p.id] ??= p.hiredWeek + B.vacationFirstAfter + (spread(p) * 7) % 52;
-    if (p.mood === 'away' || state.week < due[p.id]) continue;
+    if (p.mood === 'away' || p.training || state.week < due[p.id]) continue;
     if (blockedBy && (postponedCount[p.id] ?? 0) < B.vacationMaxPostpones) {
       postponedCount[p.id] = (postponedCount[p.id] ?? 0) + 1;
       due[p.id] = state.week + B.vacationPostponeWeeks;
@@ -102,13 +103,8 @@ export function vacationSystem(ctx) {
     leaving++;
     delete postponedCount[p.id];
     due[p.id] = state.week + 52 + ((spread(p) * 13) % 9) - 4;
-    if (p.assignment.type === 'project') state.flags[`returnTo_${p.id}`] = p.assignment.targetId;
-    p.mood = 'away';
-    p.assignment = { type: 'sabbatical', targetId: null };
-    p.sabbaticalWeeksLeft = B.vacationWeeks;
+    goAway(state, p, { weeks: B.vacationWeeks, label: 'Vacation', backToProject: true });
     p.stamina = Math.min(100, p.stamina + B.vacationStamina);
-    state.flags[`awayFor_${p.id}`] = 'Vacation';
-    endMentorshipsOf(state, p);
     emitChat(ctx, { person: p, text: pick(rng, isPeriod(state) ? PERIOD_VACATIONS : VACATION_POSTS) });
   }
   for (const id of Object.keys(postponedCount)) if (!(id in due)) delete postponedCount[id];

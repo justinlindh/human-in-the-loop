@@ -160,8 +160,8 @@ try {
     return failed;
   });
   // Spotlight hold (main.js): while the renderer reports a spotlight moment, no week passes but the
-  // office keeps rendering; once it ends the weeks resume. Under the moment cap (B.pacing.momentCap)
-  // a moment holds the clock for B.attention.momentCap seconds at most (less when its
+  // office keeps rendering; once it ends the weeks resume. A moment holds the clock for
+  // B.attention.momentCap seconds at most (less when its
   // expectedSeconds is short), one moment per B.attention.momentWindow holds it, and music night
   // never does. The renderer's spotlight() is stood in for here, so the hold is checked on its own.
   if (!argv.includes('--no-spotlight')) checks.push(async (log, browser) => {
@@ -183,7 +183,7 @@ try {
       const { B } = await import('/src/sim/balance.js');
       const cap = B.attention.momentCap, momentWindow = B.attention.momentWindow;
       const attention = H.controls.attention;
-      if (!B.pacing.momentCap || !attention) return { error: 'B.pacing.momentCap or askQueue is off, and these cases expect both' };
+      if (!attention) return { error: 'askQueue is off, and these cases expect it' };
       H.setSpeed?.(1);
       const clear = () => { for (let i = 0; i < 40 && S().pendingDecision; i++) { H.dispatch({ type: 'resolveDecision', choice: 0 }); window.__frame(1); } };
       // Frames per week at speed 1, measured on this page.
@@ -322,7 +322,6 @@ try {
         const H = window.__HITL, R = window.__hitlRender, S = () => H.state;
         const { B } = await import('/src/sim/balance.js');
         const cap = scene.capAt ?? B.attention.momentCap;
-        if (!B.pacing.momentCap) return { error: 'B.pacing.momentCap is off, and these cases expect it' };
         const loaded = H.controls.continueGame();
         if (!loaded.ok) return { error: `continueGame: ${JSON.stringify(loaded)}` };
         H.setSpeed?.(1);
