@@ -166,8 +166,8 @@ describe('a dated question goes ahead of everyday ones (#2239)', () => {
   const raise = (s, id, subjectId = null) => raiseDecision(makeCtx(s), id, subjectId);
   const ids = (s) => s.asks.map((a) => a.ref.eventId);
 
-  it('marks the twelve, all real events with choices', () => {
-    expect(DATED_ASKS).toHaveLength(12);
+  it('marks the eleven, all real events with choices', () => {
+    expect(DATED_ASKS).toHaveLength(11);
     for (const id of DATED_ASKS) expect(EVENTS[id]?.choices, id).toBeTruthy();
     expect(Object.values(EVENTS).filter((ev) => ev.dated).map((ev) => ev.id).sort()).toEqual([...DATED_ASKS].sort());
   });

@@ -304,12 +304,12 @@ const list = [
     ],
   },
   {
-    id: 'four_day_week_review', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'four_day_week_review', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
     when: () => true,
     title: 'Four-day week: keep going?',
     text: 'Time to review the four-day week. Output dipped a bit. People look like they sleep now. What does {company} do?',
     choices: [
-      { label: 'Keep it', hint: 'Less output, better recovery for 156 weeks, then review again', effects: { modifier: [{ key: 'output', value: -0.1, weeks: 156, label: 'Four-day week' }, { key: 'meaningRecovery', value: 0.4, weeks: 156, label: 'Four-day week' }], followUp: { eventId: 'four_day_week_review', inWeeks: 156 } }, outcome: 'It is official. Someone makes a banner. It is slightly crooked and perfect.' },
+      { label: 'Keep it', hint: 'Less output, better recovery for 260 weeks, then review again', effects: { modifier: [{ key: 'output', value: -0.1, weeks: 260, label: 'Four-day week' }, { key: 'meaningRecovery', value: 0.4, weeks: 260, label: 'Four-day week' }], followUp: { eventId: 'four_day_week_review', inWeeks: 260 } }, outcome: 'It is official. Someone makes a banner. It is slightly crooked and perfect.' },
       { label: 'Back to five days', hint: 'Team meaning down', effects: { teamMeaning: -4 }, outcome: 'Friday returns. It is greeted like a tax audit.' },
     ],
   },
