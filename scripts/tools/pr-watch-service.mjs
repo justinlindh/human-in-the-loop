@@ -6,7 +6,9 @@
 //   failed     a required check failed on the head          -> the author lane (a Dependabot PR: its reviewer)
 //   changes    a changes-requested verdict on the head      -> the author lane
 //   conflict   the PR conflicts with main                   -> the author lane (a Dependabot PR: its reviewer)
-//   merged     the PR merged (once)                         -> the author lane
+//   merged     the PR merged (once)                         -> the author lane: at once when somebody
+//              must act (its Affects section gives a teammate something to do, an open PR mentions its
+//              number, or the lane has an open draft), else held and put on top of that lane's next message
 //   closed     the PR closed without merging (once)         -> the author lane
 //   ready      required checks green, no verdict on the head -> one reviewer, alternating per PR; a PR
 //              keeps its reviewer for later heads, and the other reviewer is never told
@@ -140,6 +142,25 @@ export function failingChecks(pr, required) {
   });
 }
 
+// Lines of an Affects section that give nobody anything to do.
+const NO_ACTION = /nothing (to do|is needed|needed|breaks|changes for)|no (action|reply)|in your lane|\basked for this\b/i;
+
+// Whether a PR's Affects section gives a teammate other than its author something to do. A body with no
+// such section says nothing either way, so it counts as action.
+export function affectsSomeone(body, author, members) {
+  const section = /^##[ \t]+Affects[ \t]*$([\s\S]*?)(?=^##[ \t]|(?![\s\S]))/m.exec((body ?? '').replace(/\r/g, ''))?.[1];
+  if (section === undefined) return true;
+  const names = members.filter((m) => m !== author).map((m) => m.replace(/-/g, '[- ]'));
+  const named = new RegExp(`(^|[^\\w/.-])(${[...names, 'all lanes', 'every lane', 'every author', 'everyone', 'whoever', 'anyone'].join('|')})(?![\\w/-]|\\.\\w)`, 'i');
+  return section.replace(/<!--[\s\S]*?-->/g, '').split('\n').some((raw) => {
+    const line = raw.replace(/[*`]/g, '').replace(/^\s*-\s*/, '').trim();
+    if (!line || NO_ACTION.test(line)) return false;
+    // "a, b: what to do" names its readers before the colon; a line without that is read whole.
+    const head = /^([^:]{1,80}):/.exec(line)?.[1];
+    return named.test(head && named.test(head) ? head : head && new RegExp(`(^|\\W)(${author})(\\W|$)`, 'i').test(head) ? '' : line);
+  });
+}
+
 // The events true for one open PR now, as [{ event, key, to, text }], given the lane resolver and
 // the PR's assigned reviewer (assign() picks one when the PR has none).
 export function prEvents(pr, { repo = null, required, trusted, lane, assign, verdict, held = (n, head) => heldByVerdict(repo, n, head) }) {
@@ -193,11 +214,18 @@ function lastVerdict(repo, n) {
   return login ? { sha, login, url } : null;
 }
 
-// A PR gone from the open list: { state, merge } from gh, or null when it cannot be read.
-function closedState(repo, n) {
-  const r = spawnSync('gh', ['pr', 'view', String(n), '--json', 'state,mergeCommit', ...R(repo)], { encoding: 'utf8', cwd: REPO });
+// The open PRs' bodies, drafts and branches, or null when gh cannot say.
+function openBodies(repo) {
+  const r = spawnSync('gh', ['pr', 'list', ...R(repo), '--state', 'open', '--limit', '100', '--json', 'number,body,isDraft,headRefName'], { encoding: 'utf8', cwd: REPO, maxBuffer: 1 << 27, timeout: 60000 });
   if (r.status !== 0) return null;
-  try { const j = JSON.parse(r.stdout); return { state: j.state, merge: j.mergeCommit?.oid?.slice(0, 8) ?? null }; } catch { return null; }
+  try { return JSON.parse(r.stdout); } catch { return null; }
+}
+
+// A PR gone from the open list: { state, merge, body } from gh, or null when it cannot be read.
+function closedState(repo, n) {
+  const r = spawnSync('gh', ['pr', 'view', String(n), '--json', 'state,mergeCommit,body', ...R(repo)], { encoding: 'utf8', cwd: REPO });
+  if (r.status !== 0) return null;
+  try { const j = JSON.parse(r.stdout); return { state: j.state, merge: j.mergeCommit?.oid?.slice(0, 8) ?? null, body: j.body }; } catch { return null; }
 }
 
 // Takes <file>.lock the way the team mailbox does (a directory; one older than 10 s is stale).
@@ -302,18 +330,41 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
       if (!info.lane) continue;
       const to = laneFor(info.branch, info.lane);
       const it = repo ? `Site PR ${repo}#${n} (${info.branch})` : `PR #${n} (${info.branch})`;
-      if (c.state === 'MERGED') events.push({ event: 'merged', key: `${id}:merged`, to, text: `${it} merged${c.merge ? ` at ${c.merge}` : ''}. Message the teammates its Affects section names who must act now; nothing else to watch.` });
+      const merged = `${it} merged${c.merge ? ` at ${c.merge}` : ''}.`;
+      // Held only when nothing says somebody must act: no teammate in Affects, no open PR naming this
+      // one, no draft of the lane's that may be waiting for it.
+      // Bodies are read here, not kept in the shared snapshot; unreadable counts as somebody waiting.
+      const waiting = () => {
+        const bodies = openBodies(repo);
+        return !bodies || bodies.some((p) => new RegExp(`#${n}(?!\\d)`).test(p.body ?? '') || (p.isDraft && laneFor(p.headRefName, state.open[prId(repo, p.number)]?.lane) === to));
+      };
+      const quiet = c.state === 'MERGED' && !affectsSomeone(c.body, to, team.members) && !waiting() ? merged : undefined;
+      if (c.state === 'MERGED') events.push({ event: 'merged', key: `${id}:merged`, to, quiet, text: `${merged} Message the teammates its Affects section names who must act now; nothing else to watch.` });
       else events.push({ event: 'closed', key: `${id}:closed`, to, text: `${it} was closed without merging.` });
     }
   }
+  // Holds first, so a message to the same lane in this pass carries them.
+  state.held ??= {};
+  for (const e of events.filter((x) => x.quiet && owed(x.key, x.to))) {
+    if (dryRun) { console.log(`would hold for ${e.to}: ${e.quiet}`); continue; }
+    (state.held[e.to] ??= []).push({ key: e.key, line: e.quiet });
+    state.sent[e.key] = { at: Date.now(), to: e.to };
+    log(`merged ${e.key} -> ${e.to} held`);
+  }
   for (const e of events) {
-    if (!owed(e.key, e.to)) continue;
+    if (e.quiet || !owed(e.key, e.to)) continue;
     if (dryRun) { console.log(`would tell ${e.to}: ${e.text}`); continue; }
     // A first pass records the author events already true; a ready PR still gets its reviewer, so a
     // lost record never leaves the queue silent.
     if (seeding && e.event !== 'ready') { state.sent[e.key] = { at: Date.now(), to: e.to, seeded: true }; continue; }
-    const id = await deliver(team.dir, e.to, e.text, `pr-watch: ${e.key.split(/[@:]/)[0].replace(/^(\d)/, '#$1')} ${e.event}`);
+    const held = state.held[e.to] ?? [];
+    const top = held.length ? `Merged since your last message, with nothing for anyone to do:\n${held.map((h) => `- ${h.line}`).join('\n')}\n\n` : '';
+    const id = await deliver(team.dir, e.to, top + e.text, `pr-watch: ${e.key.split(/[@:]/)[0].replace(/^(\d)/, '#$1')} ${e.event}`);
     state.sent[e.key] = { at: Date.now(), to: e.to, id };
+    if (id && held.length) {
+      for (const h of held) log(`held ${h.key} -> ${e.to} went out with ${e.key} (${id})`);
+      delete state.held[e.to];
+    }
     log(`${e.event} ${e.key} -> ${e.to} ${id ? `sent ${id}` : 'NOT WRITTEN'}`);
     if (id) state.pending.push({ to: e.to, id, key: e.key, at: Date.now() });
   }
