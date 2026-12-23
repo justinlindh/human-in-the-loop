@@ -340,7 +340,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const absent = !!s.unlocks && s.unlocks.models == null;
       setHidden(items.models, absent);
       for (const id of ['office', 'reports']) setHidden(items[id], menuHidden(s, id, rows));
-      tips.update(s, { menus: HIDE_MENUS, clear: running() && !question.open && !drawerClose() && quiet() });
+      // A small screen's opened list runs down to the menus, so the tip steps aside for it.
+      tips.update(s, { menus: HIDE_MENUS, clear: running() && !question.open && !drawerClose() && !(size !== 'desktop' && unfolded) && quiet() });
       for (const m of MENUS) toggleClass(items[m.id], 'nx-pointed', tips.menu === m.id);
       // It sits just above the menu bar, wherever this size puts that.
       if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - menu.offsetTop + 10}px`;
