@@ -445,18 +445,39 @@ if [ "${CI_FULL:-}" = 1 ] && github_test_passed; then
 else gh_step test:fast test npm run test:fast -- --maxWorkers="$VITEST_WORKERS"; fi
 # The whole-game cases test:fast leaves out (tests/**/*.full.test.js) play many games, which takes minutes.
 # A PR run does not play them: the main guard (CI_FULL=1) plays all of them when a release is cut.
+# One part of test:full run here. A part that failed on the machine runs once more by itself, so a tools
+# failure never replays the whole games, nor the other way round. Each part's output is in
+# test:full.part.log while it runs, and joins the step's log when it is over; a first pass that is
+# replayed is kept in test:full.first.log, so that it does not classify the step's final result.
+full_run() { # <command...>
+  local log="$LOGS/test:full.part.log" rc=0 why
+  "$@" >"$log" 2>&1 || rc=$?
+  if [ $rc -ne 0 ] && why="$(infra_failure "$log" 999)"; then
+    cat "$log" >>"$LOGS/test:full.first.log"
+    echo "test:full: a part failed on the machine; running that part once more (its first output is in test:full.first.log)"
+    sleep "${CI_INFRA_RETRY_WAIT:-20}"
+    rc=0; "$@" >"$log" 2>&1 || rc=$?
+    [ $rc -ne 0 ] || note "test:full passed only on its retry after a machine failure ($why)"
+  fi
+  cat "$log"; return $rc
+}
 full_check() {
   local workers="--maxWorkers=$VITEST_WORKERS" rc=0 exits=0 rest=0
-  if [ -z "$REMOTE" ]; then npm run test:full -- "$workers"; return; fi
+  rm -f "$LOGS/test:full.first.log"
+  if [ -z "$REMOTE" ]; then
+    full_run npm run test:full -- "$workers" --exclude 'tests/sim/**' || rc=1
+    full_run npm run test:full -- "$workers" --exclude 'tests/tools/**' || rc=1
+    return $rc
+  fi
   # What always runs here goes first, while GitHub plays tests/sim; then whatever it did not deliver.
-  npm run test:full -- "$workers" --exclude 'tests/sim/**' || rc=1
+  full_run npm run test:full -- "$workers" --exclude 'tests/sim/**' || rc=1
   remote_part exits || exits=$?
   remote_part full || rest=$?
   [ $exits -eq 0 ] || [ $exits -eq 75 ] || rc=1
   [ $rest -eq 0 ] || [ $rest -eq 75 ] || rc=1
-  if [ $exits -eq 75 ] && [ $rest -eq 75 ]; then npm run test:full -- "$workers" --exclude 'tests/tools/**' || rc=1
-  elif [ $exits -eq 75 ]; then bash scripts/nice10.sh npx vitest run tests/sim/era-exits.full.test.js "$workers" || rc=1
-  elif [ $rest -eq 75 ]; then npm run test:full -- "$workers" --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js || rc=1
+  if [ $exits -eq 75 ] && [ $rest -eq 75 ]; then full_run npm run test:full -- "$workers" --exclude 'tests/tools/**' || rc=1
+  elif [ $exits -eq 75 ]; then full_run bash scripts/nice10.sh npx vitest run tests/sim/era-exits.full.test.js "$workers" || rc=1
+  elif [ $rest -eq 75 ]; then full_run npm run test:full -- "$workers" --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js || rc=1
   fi
   return $rc
 }
