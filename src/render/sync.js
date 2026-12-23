@@ -25,9 +25,9 @@ import { createAiInterview, AI_INTERVIEW } from './ai-interview.js';
 import { createOfficeGrowth, promotionWeek } from './growth-office.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { holdSeconds } from './reading.js';
-import { quietCaption } from './quiet-captions.js';
+import { nextQuietCaption, quietCaption } from './quiet-captions.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
-import { lookYaw } from './turn.js';
+import { handsOn, lookYaw, standYaw } from './turn.js';
 import { pathLength } from './layout.js';
 import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
@@ -116,8 +116,8 @@ const EXIT_NEAR_M = 0.5;       // how much further than its exit side from an it
 const LIE_ANIMS = new Set(['nap', 'lie', 'sprawl']);
 const RUN = 2.8;
 const SEATED_ANIM = { ok: 'typing', coasting: 'slumped', burnout: 'burnout' };
-const TIRED_STAMINA = 25;           // below this a person shows the exhaustion warning signs
-const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && Number.isFinite(s.stamina) && s.stamina < TIRED_STAMINA;
+const TIRED_ENERGY = 40;            // below this (Energy is 100 - strain) a person shows the exhaustion warning signs
+const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && 100 - (s.strain ?? 0) < TIRED_ENERGY;
 const STAT_TONES = new Set(['features', 'polish', 'reliability', 'novelty']);
 const QUIET_R = 4;          // metres round a spotlight moment where only its own lines are spoken
 const LEAVE_GAP_S = 0.2, LEAVE_MAX_S = 2.5;   // between one person leaving a standup and the next, and for all of them
@@ -129,6 +129,7 @@ const PALM_PICK = { nearM: 0.1, farM: 2.5, acrossM: 0.8, clear: 8, standing: 4, 
 const POST_REACT_S = 2.2;
 const PALM_SWIVEL = 1.4;       // radians a seated facepalmer swings round toward the camera
 const SWIVEL = 0.9;            // radians a seated person turns in their chair, either way
+const EYES_Y = 0.8;            // the height of a standing person's eyes, for a glance
 // A standing person's bounds (metres) for screen tests, with room for a lean or a reaching arm:
 // half-width and height.
 const BODY_BOX = { r: 0.45, h: 1.3 };
@@ -285,6 +286,16 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     return W.length ? W[W.length - 1] : office.current.zones.door;
   }
 
+  // Open floor near someone with no desk, to stand and read on: the same place until something blocks it.
+  function readingSpot(r) {
+    if (!r.readAt || r.readAt.office !== office.current || office.nav().isBlocked(r.readAt.x, r.readAt.z, BODY_R)) {
+      const q = moments.wavingSpot(r) ?? office.nav().freePoint(r.pos.x, r.pos.z);
+      r.readAt = { office: office.current, x: q.x, z: q.z, yaw: rig?.yaw ?? Math.PI / 4 };
+    }
+    const { x, z, yaw } = r.readAt;
+    return { x, z, yaw, anim: 'studyup', key: `study-up-${x.toFixed(2)},${z.toFixed(2)}` };
+  }
+
   // Where someone should be and what they should be doing, from assignment and mood.
   function goalFor(s, r, roleIndex) {
     const cur = office.current;
@@ -307,6 +318,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     }
     const desk = r.seat !== null ? office.deskById(r.seat) : null;
     const seated = (d) => ({ x: d.seat.x, z: d.seat.z, yaw: d.seat.rotY, anim: isTired(s) ? 'tired' : SEATED_ANIM[s.mood] ?? 'typing', seated: true });
+    // A workshop is taken at their own desk, whatever they usually do; with none, standing where they
+    // can be seen.
+    if (!training.atDesk(s)) r.readAt = null;
+    else if (!desk) return readingSpot(r);
+    else return { ...seated(desk), anim: 'study', key: `study-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}` };
     if (type === 'oversight') {
       const wall = [...office.placed.values()].find((it) => it.itemId === 'monitoring_wall');
       if (wall) {
@@ -412,6 +428,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Whose place is whose: kept for as long as they are on a hard problem, so someone coming or going
   // never sends the others across each other to new ones. Null when every place is taken.
   const boardHolders = new Map();
+  const quietTurns = new Map();     // which wording a quiet event says next (quiet-captions.js)
   function boardPlace(id, w) {
     const places = boardPlaces(w);
     if (!boardHolders.has(id)) {
@@ -726,7 +743,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const r of [...recs.values(), ...leavers]) disposeRec(r);
     recs.clear();
     leavers.length = 0;
-    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders]) kept.clear();
+    for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders, quietTurns]) kept.clear();
     growthCast = []; partyCast = []; partyBanner = false; lastParty = -1e9; companyUntil = 0;
     outageSeen = false; hub = null; misreadUntil = -Infinity;
     if (growthGlow) growthGlow.visible = false;
@@ -929,8 +946,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         // Resolved with no card: its stage goes up for a beat and its moment plays as if answered.
         case 'quietEvent': {
           getProps()?.quiet?.(e); moments.decided({ ...e, quiet: true });
-          const line = quietCaption(e), at = line && getProps()?.current().findLast((p) => p.prop === e.stage?.prop)?.obj;
-          if (at) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_OVER_M, { over: true });
+          const at = quietCaption(e) && getProps()?.current().findLast((p) => p.prop === e.stage?.prop)?.obj, line = at && nextQuietCaption(e, quietTurns);
+          if (line) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_OVER_M, { over: true });
           break;
         }
         case 'chatPromptResolved': {
@@ -1017,7 +1034,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const r = recs.get(id);
     if (!r || r.hidden || !rig?.camera) return;
     const s = r.staff;
-    const name = s.mood === 'burnout' || (s.strain ?? 0) >= 60 || (s.stamina ?? 100) < 25 ? 'sad'
+    const name = s.mood === 'burnout' || isTired(s) ? 'sad'
       : (s.meaning ?? 100) < 35 || s.mood === 'coasting' ? 'sideeye' : 'delighted';
     // A bark already under way sets the face from its own emotion.
     if (!voices.has(r)) r.char.express(name, { hold: FACE_HOLD.click });
@@ -1054,7 +1071,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // so chatter waits for it. News whose carrier is busy, or that meets a company banner already up,
   // is claimed and waits in `waiting` for a free slot. Only news with nobody in the office to carry
   // it stays a toast. A reply-all storm is a quick run of envelopes over different desks.
-  const COMPANY_GAP_S = 2;
+  const COMPANY_GAP_S = 2, WORKSHOP_NOTE_S = 2.2;
   let companyUntil = 0, ambientT = 0;
   const waiting = createAmbientQueue();
   const glyphSrc = (name) => `${import.meta.env?.BASE_URL ?? '/'}icons/glyphs/${name}.svg`;
@@ -1075,8 +1092,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const id of ambientCarriers(d, lastState)) {
       const r = recs.get(id);
       if (!present(r) || labels.lineUp(r.char.root)) continue;
-      speech.admit(r.id, seconds, 0, { moment: true });
-      labels.note(text, src, d.tone, r.char.root, seconds, opts);
+      // A workshop starting: soon out of the way of the mark that stays over them.
+      const shop = d.topic === 'timeoff' && training.atDesk(r.staff), hold = shop ? Math.min(seconds, WORKSHOP_NOTE_S) : seconds;
+      speech.admit(r.id, hold, 0, { moment: true });
+      labels.note(text, shop ? glyphSrc('training') : src, d.tone, r.char.root, hold, opts);
       return true;
     }
     return false;
@@ -1269,6 +1288,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function quieted(e, r) {
     const active = spotlights.current();
     if (e.moment) return !!active && e.moment !== active.kind;
+    // Nobody talks across a training card, or chats their way through a workshop. One that starts while
+    // they stand in a standup lets them say their line there: the standup waits for it.
+    if (training.hushes(r) || (training.atDesk(r.staff) && !e.standup)) return true;
     if (!active) return false;
     const at = spotlights.where();
     const near = (x) => x && (x.temp?.moment || x.temp?.party || (at && Math.hypot(x.pos.x - at.x, x.pos.z - at.z) < QUIET_R) || onScreen(x));
@@ -1358,7 +1380,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const facing = (r) => Math.cos(r.yaw - yaw) + (clear(r) ? PALM_PICK.clear : 0) + (!r.char.seated ? PALM_PICK.standing : 0) + (!r.temp ? PALM_PICK.idle : 0);
     here.sort((a, b) => facing(b) - facing(a));
     // Not someone lying down: they nap face up, and the turn to the camera would spin them on the couch.
-    const pi = here.findIndex((r) => !LYING.has(r.char.anim));
+    // Nor someone whose hands are on something, which would play on without them.
+    const pi = here.findIndex((r) => !LYING.has(r.char.anim) && !handsOn(r));
     if (pi < 0) return;
     const [palm] = here.splice(pi, 1);
     // No emote over the facepalmer: the head bows, and a bubble would sit over the face.
@@ -1385,7 +1408,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   // Turn toward someone for a few seconds; seated people only swivel so they stay in the chair.
+  // Someone with their hands on something looks over with their eyes alone.
   function faceToward(a, b) {
+    if (handsOn(a)) { a.char.lookAt(new THREE.Vector3(b.pos.x, EYES_Y, b.pos.z), { hold: 3.6 }); return; }
     const yaw = lookYaw(a, b, SWIVEL);
     if (yaw !== null) a.face = { yaw, t: 3.6 };
   }
@@ -1887,13 +1912,14 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot });
   // Ambient moments wait out a standup or party; a decision's own moment does not (the game holds
   // still behind its card, so a standup or party under way would never end).
-  const moments = createMoments({ office, recs, walkTo, emote, getProps, low, fx, loose, parent: group, note: (id, what, detail) => traceLine(id, what, detail), getYaw: () => rig?.yaw ?? Math.PI / 4, getCamera: () => rig?.camera ?? null, spotlights, isBusy: () => !lastState?.pendingDecision && !lastState?.chatPrompts?.some((c) => !c.resolved && c.stage) && (!!standup || !!incentives.party || !!incentives.dance) });
+  const moments = createMoments({ office, recs, walkTo, emote, getProps, low, fx, loose, parent: group, note: (id, what, detail) => traceLine(id, what, detail), getYaw: () => rig?.yaw ?? Math.PI / 4, getCamera: () => rig?.camera ?? null, spotlights, busyWith: (r) => training.keeps(r.staff), isBusy: () => !lastState?.pendingDecision && !lastState?.chatPrompts?.some((c) => !c.resolved && c.stage) && (!!standup || !!incentives.party || !!incentives.dance) });
 
   // The last time anything staged held the floor, for training returns (they leave it five minutes).
   let stagedAt = -Infinity;
   const training = createTraining({
     recs, office, walkTo, parent: group, spotlights, momentCam, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
-    spotNear: (r) => moments.wavingSpot(r), sinceStaged: () => playTime - stagedAt,
+    spotNear: (r) => moments.wavingSpot(r), standNear: (r) => moments.growthSpot(r, { alone: true }) ?? moments.wavingSpot(r),
+    burst: (r) => { if (!low()) fx.confetti(r.pos.x, 1.2, r.pos.z, { spread: 0.5, power: 0.5 }); }, sinceStaged: () => playTime - stagedAt, speaking: (r) => !!labels.speaking?.(r.char.root),
   });
 
   const dir = new THREE.Vector3();
@@ -2280,7 +2306,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // Mood emotes now and then, so state reads without UI.
     r.moodEmoteT -= dt;
     // Not in the middle of a moment (moments.js): their own emotes carry it.
-    if (r.moodEmoteT <= 0 && !r.hidden && !r.temp?.moment && !c.anim.startsWith('facepalm')) {
+    if (r.moodEmoteT <= 0 && !r.hidden && !r.temp?.moment && !c.anim.startsWith('facepalm') && !training.atDesk(r.staff)) {
       // Each person's own stream, so one person's rolls never shift another's.
       const roll = () => draw('mood', r.id);
       r.moodEmoteT = 9 + roll() * 9;
@@ -2349,13 +2375,16 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         if (tp.sayText) { speak(tp.sayText, r, { moment: tp.sayMoment }); tp.sayText = null; }
         tp.t -= dt;
         if (!tp.tick?.(r, dt, tp)) c.setAnim(standAnim(r, tp.anim));
-        if (tp.goal && !tp.keepPos) r.yaw = angleLerp(r.yaw, r.face?.yaw ?? tp.goal.yaw, 1 - Math.exp(-dt * 6));
+        if (tp.goal && !tp.keepPos) r.yaw = angleLerp(r.yaw, standYaw(r, tp.goal), 1 - Math.exp(-dt * 6));
         // Someone standing where they would step out to: they wait at the spot a moment longer (a
         // few times at most, so someone who stays there can't hold them for good).
         if (tp.t <= 0 && tp.stepOut && (tp.waited ?? 0) < STEP_WAITS && stepOutTaken(r, tp.stepOut)) { tp.t = STEP_WAIT_S; tp.waited = (tp.waited ?? 0) + 1; }
         if (tp.t <= 0) {
           r.temp = null;
-          if (tp.back && r.goal) walkTo(r, r.goal);
+          const next = r.goal, go = () => { if (next && r.goal === next) walkTo(r, next); };
+          // A break that ends because a course or a conference starts: they still wave before they go.
+          if (next?.hidden && r.staff.training && r.staff.mood === 'away') training.leaving(r, undefined, go);
+          else if (tp.back) go();
           // From a use spot in front of an item, straight back out first, then onward: never along
           // the item's front past whoever stands at its other spot.
           if (tp.stepOut && tp.goal && Math.hypot(r.pos.x - tp.goal.x, r.pos.z - tp.goal.z) < 0.3 && r.path.length) {
@@ -2433,6 +2462,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   function updateLeds(dt) {
+    blinkLeds(dt);
+    office.drawLeds();
+  }
+
+  function blinkLeds(dt) {
     ledClock += dt;
     ledTime += dt;
     if (ledClock < 0.125) return;
@@ -2589,9 +2623,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // In person only now and then (by real play time, so speed doesn't change how often); a
     // standup still talking is never cut off, and the weeks between stay at the desks.
     const stage = !standup && speed < 4 && playTime - lastStagedAt >= STAGE_GAP_S;
-    const present = (l) => { const r = recs.get(l.staffId); return r && !r.hidden && r.mode === 'placed' && !taken(r); };
-    if (!stage) { deskStandup((e.lines ?? []).filter(present)); return; }
-    const lines = (e.lines ?? []).filter((l) => { const r = recs.get(l.staffId); return r && !r.hidden && r.mode === 'placed' && !r.temp?.moment; });
+    // Not someone at a workshop, nor anyone whose training card is still to come: a standup would keep them from it.
+    const here = (l) => { const r = recs.get(l.staffId); return r && !r.hidden && r.mode === 'placed' && !training.keeps(r.staff) ? r : null; };
+    if (!stage) { deskStandup((e.lines ?? []).filter((l) => { const r = here(l); return r && !taken(r); })); return; }
+    const lines = (e.lines ?? []).filter((l) => { const r = here(l); return r && !r.temp?.moment; });
     if (!lines.length) return;
     lastStagedWeek = week;
     lastStagedAt = playTime;
@@ -2732,7 +2767,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       st.speech.step(dt, l => {
         const r = recs.get(l.staffId);
         if (!r || r.hidden || !r.temp?.standup) return 'drop';
-        return r.path.length ? 'wait' : 'play';
+        return r.path.length || training.hushes(r) ? 'wait' : 'play';
       }, l => {
         const r = recs.get(l.staffId);
         if (l.text) {
@@ -2891,6 +2926,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         r.char.faceOnly(dt);
       }
       announceFaces();
+      // Furniture can be moved and sold while paused, and its lights go with it.
+      office.drawLeds();
       return;
     }
     startGrowth();

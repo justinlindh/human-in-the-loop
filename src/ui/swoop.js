@@ -32,7 +32,12 @@ export function createSwoopFade(layer, cardUp = () => false, held = () => false)
   return {
     // For a shot that announces itself after its swoop began.
     hide,
-    update: () => { if (layer.classList.contains('swooping') && (cardUp() || (over && !held()))) end(false); },
+    update: () => {
+      if (!layer.classList.contains('swooping')) return;
+      // A shot that was waited for fades the interface back; a card cuts it straight in.
+      if (over && !held()) end(true);
+      else if (cardUp()) end(false);
+    },
     // True while the interface is out of sight: notices wait rather than run out unread.
     get hiding() { return layer.classList.contains('swooping'); },
   };

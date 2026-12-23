@@ -419,12 +419,26 @@ export const GROUP_CUES = {
   era: { duck: 'cheer', groupGain: 0.6, maxVoices: 3, lowMaxVoices: 1, stagger: [0.2, 0.5], gainSpreadDb: [-3, 0], crowdBed: 0, emotions: ['questioning', 'excited'] },
 };
 
-// Crunch: the share of present staff running low on stamina while on a project.
+// Crunch: the share of present staff under 40 Energy (100 - strain) while on a project.
 export function crunch(s) {
   const here = (s?.staff ?? []).filter((p) => p.mood !== 'away' && !p.remote);
   if (!here.length) return 0;
-  return here.filter((p) => (p.stamina ?? 100) < 30 && p.assignment?.type === 'project').length / here.length;
+  return here.filter((p) => (p.strain ?? 0) > 60 &&p.assignment?.type === 'project').length / here.length;
 }
+
+// Cash below zero: the same music with its top and bottom cut away. In the last losing weeks a
+// tick-tock joins on the playing bed's beat grid.
+export const RED = {
+  mix: { level: 0.85, lowpass: 1600, highpass: 220 },
+  fadeIn: 2.5,      // s to darken
+  fadeOut: 0.25,    // s to open up again
+  endFade: 4,       // s to fade out under the score screen's cue when a run ends in the red
+  rejoin: 8,        // s back in the black before the music darkens again, so cash hovering at zero does not flicker
+  files: ['sfx/red_tick', 'sfx/red_tock'],
+  // weeks left -> [beats between hits, gain]
+  pulse: { 4: [2, 0.16], 3: [1, 0.22], 2: [1, 0.32], 1: [0.5, 0.4] },
+  lookahead: 0.5,   // s of hits scheduled ahead
+};
 
 // State -> music layers and filter; the first match wins.
 export const MOOD = [

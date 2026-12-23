@@ -18,18 +18,15 @@
   .hitl .go-share { grid-column: 2; grid-row: 3; align-self: start; flex-direction: row; flex-wrap: wrap; align-items: flex-end; padding: 0.7em 1.1em 1.2em 0; }
   .hitl .go-share .row { flex-direction: column; align-items: flex-start; }
   .hitl .go-card-img { width: min(100%, 18em); }
-  .hitl .go-foot { position: sticky; bottom: 0; z-index: 1; padding: 0.5em 1.1em; }
-  .hitl .go-foot::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 1.2em; background: linear-gradient(transparent, var(--cream)); pointer-events: none; }
+  .hitl .go-foot { padding: 0.5em 1.1em; }
 }
-/* A window this short, a phone held sideways among them, cannot hold the share card and the foot
-   together, so the whole card scrolls, stats beside the epilogue, and the foot stays pinned to the
-   bottom of it. */
+/* A window this short, a phone held sideways among them, puts the stats beside the epilogue and
+   tightens the padding. */
 @media (max-height: 500px) {
   .hitl .gameover { padding: 0.4em; }
-  .hitl .go-card { overflow-y: auto; }
   .hitl .go-head { padding: 0.5em 0.8em; }
   .hitl .go-head h1 { font-size: 1.6em; }
-  .hitl .go-body { flex: none; overflow: visible; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0.6em 0.8em; }
-  .hitl .go-share { flex: none; padding: 0 0.8em 0.6em; }
-  .hitl .go-foot { position: sticky; bottom: 0; z-index: 1; padding: 0.4em 0.8em; }
+  .hitl .go-body { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0.6em 0.8em; }
+  .hitl .go-share { padding: 0 0.8em 0.6em; }
+  .hitl .go-foot { padding: 0.4em 0.8em; }
 }
