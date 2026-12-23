@@ -16,15 +16,19 @@ export function createSwoopFade(layer, cardUp = () => false) {
     clearTimeout(back);
     if (fade) back = setTimeout(() => layer.classList.remove('swoop-back'), 350);
   };
-  addEventListener('hitl:swoop', (e) => {
-    if (!e.detail?.active) { end(!cardUp()); return; }
-    if (cardUp()) return;
+  const hide = () => {
     layer.classList.remove('swoop-back');
     layer.classList.add('swooping');
     clearTimeout(timer);
     timer = setTimeout(() => end(true), MAX_MS);
+  };
+  addEventListener('hitl:swoop', (e) => {
+    if (!e.detail?.active) end(!cardUp());
+    else if (!cardUp()) hide();
   });
   return {
+    // For a shot that announces itself after its swoop began.
+    hide,
     update: () => { if (layer.classList.contains('swooping') && cardUp()) end(false); },
     // True while the interface is out of sight: notices wait rather than run out unread.
     get hiding() { return layer.classList.contains('swooping'); },
