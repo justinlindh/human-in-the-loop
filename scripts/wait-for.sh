@@ -18,7 +18,7 @@
 #                the PR's required GitHub test check runs the whole suite on the pushed head)
 #   --issue      wait until an issue closes (or, given a pull request number, until it merges or closes)
 # Green means every status the base branch requires (branch protection, less review) passed and no
-# GitHub check is still running; without access to the protection rules, local-ci stands in.
+# GitHub check is still running; without access to the protection rules, smoke stands in.
 # Exit: 0 green (or merged, or the issue closed); 2 a check failed; 3 conflicting with main under
 # --no-update; 4 merging main conflicts; 5 the tests failed after merging main; 6 the PR was closed;
 # 7 this worktree isn't on the PR's branch at its head, or is no longer on the branch the wait started on when a
@@ -236,7 +236,7 @@ while :; do
     # With the rules read, only the required checks (and review) can fail the wait; a failing check that
     # nothing requires is not this watcher's business.
     rules_read=0; jq -e '.required_status_checks.contexts | type == "array"' <<<"$prot" >/dev/null 2>&1 && rules_read=1
-    [ -n "$required" ] || required="local-ci"
+    [ -n "$required" ] || required="smoke"
   fi
   state="$(jq -r .state <<<"$json")"
   head="$(jq -r .headRefOid <<<"$json")"
