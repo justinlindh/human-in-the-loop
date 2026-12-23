@@ -331,7 +331,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   decisionOpen = () => popups.open;
   const gameover = createGameOver({ layer, controls, sfx, act });
   const trainingCard = createTrainingCard(layer, { getState });
-  const swoopFade = createSwoopFade(layer,() => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver));
+  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver));
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
   const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone) });
   watchFullscreen(layer);
@@ -501,7 +501,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   // toast per person with their portrait, which opens their card.
   const GROWTH = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained', 'trainingLanded']);
   function onGrowth(events, state) {
-    const carded = trainingCard.takeDue();
+    const carded = trainingCard.carded(state.week);
     const evs = events.filter((e) => GROWTH.has(e.type));
     if (!evs.length) return;
     for (const b of growth.add(evs, state.week, carded)) {

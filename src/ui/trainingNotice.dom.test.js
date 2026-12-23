@@ -17,10 +17,9 @@ function noticed({ program, due }) {
   const ui = createUI({ root, getState: () => s, dispatch: () => ({ ok: true }), controls: {} });
   const p = s.staff[0];
   if (due) window.dispatchEvent(new CustomEvent('hitl:trainingCard', { detail: { phase: 'due', ids: [p.id] } }));
-  ui.handleEvents([
-    { type: 'trainingLanded', staffId: p.id, program, first: false, stats: [], level: { from: 1, to: 2 }, promoted: 'senior' },
-    { type: 'promoted', staffId: p.id, seniority: 'senior' },
-  ], s);
+  // A week's events reach the interface a few at a time.
+  ui.handleEvents([{ type: 'trainingLanded', staffId: p.id, program, first: false, stats: [], level: { from: 1, to: 2 }, promoted: 'senior' }], s);
+  ui.handleEvents([{ type: 'promoted', staffId: p.id, seniority: 'senior' }], s);
   for (let i = 0; i < 20; i++) pTick(1000);
   return root.textContent.includes(`${p.name} is now a Senior`);
 }

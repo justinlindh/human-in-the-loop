@@ -65,8 +65,8 @@ export function offerLines(o) {
 
 export function createTrainingCard(layer, { getState, win = window } = {}) {
   let cur = null;
-  // Who the renderer said a card will tell about, for this batch of events.
-  const due = new Set();
+  // Who the renderer said a card will tell about, with the week their growth events arrive in.
+  const due = new Map();
 
   const nameOf = (id) => getState()?.staff?.find((p) => p.id === id)?.name ?? 'Someone';
   const emit = (name, detail) => win.dispatchEvent(new CustomEvent(name, { detail }));
@@ -164,7 +164,7 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
 
   win.addEventListener('hitl:trainingCard', (ev) => {
     const d = ev.detail ?? {};
-    if (d.phase === 'due') { for (const id of d.ids ?? []) due.add(id); return; }
+    if (d.phase === 'due') { for (const id of d.ids ?? []) due.set(id, null); return; }
     if (d.phase === 'open') { open(d); return; }
     if (!cur) return;
     if (d.phase === 'stat') light(d.all ? cur.rows : cur.rows.slice(d.i, d.i + 1), false);
@@ -174,11 +174,15 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
     else if (cur[d.phase]) reveal(cur[d.phase]);
   });
 
-  function takeDue() {
-    const ids = new Set(due);
-    due.clear();
-    return ids;
+  // Whose growth a card tells, as of this week. The week's events reach the interface in several batches,
+  // so an id holds for the week it landed in and the next.
+  function carded(week) {
+    for (const [id, at] of due) {
+      if (at === null) due.set(id, week);
+      else if (week - at > 1) due.delete(id);
+    }
+    return new Set(due.keys());
   }
 
-  return { get open() { return !!cur; }, takeDue, clear: () => { due.clear(); remove(); } };
+  return { get open() { return !!cur; }, carded, clear: () => { due.clear(); remove(); } };
 }
