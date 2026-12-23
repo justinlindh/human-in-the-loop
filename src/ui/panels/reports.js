@@ -280,7 +280,11 @@ export function reportsPanel(ctx, arg) {
     views[tab].update(ctx.getState(), true);
   }
   // Charts need the panel's width, so the first render waits until the panel is in the DOM.
-  requestAnimationFrame(() => render());
+  requestAnimationFrame(() => {
+    render();
+    // Opened for one product, the panel starts at its card.
+    if (arg?.productId) [...host.querySelectorAll('[data-product]')].find((el) => el.dataset.product === String(arg.productId))?.scrollIntoView?.({ block: 'start' });
+  });
   let resizeTimer = 0;
   const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); };
   addEventListener('resize', onResize);

@@ -258,7 +258,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     if (p.version > 1) { ctx.open?.('reports', { productId }); return; }
     const i = queue.indexOf(productId);
     if (i >= 0) queue.splice(i, 1);
-    // The card that was asked for stays that launch's own: the others waiting keep their turn.
+    // The card that was asked for stays that launch's own: the others waiting keep their turn, and the gap
+    // between cards runs from when this one closes, as after any card.
     if (showLaunch(s, productId)) launch.asked = true;
   }
 

@@ -139,6 +139,7 @@
 .hitl .statgrid .kv { display: flex; justify-content: space-between; font-size: 0.9em; border-bottom: 0.1em dashed var(--line); padding: 0.15em 0; }
 .hitl .prodgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(21em, 1fr)); gap: 0.8em; }
 .hitl .prodcard { display: flex; flex-direction: column; gap: 0.5em; }
+.hitl .prodcard .small.scorereason { font-size: var(--text-note); }
 .hitl .prodcard .pname { font-size: 1.15em; }
 .hitl .score { flex: none; width: 2.6em; height: 2.6em; border-radius: 0.7em; display: grid; place-items: center; font-weight: 700; font-size: 1.1em; border: 0.15em solid var(--ink); box-shadow: 0 0.14em 0 var(--ink); color: #fff; text-shadow: 0 0.08em 0 rgba(0,0,0,0.3); }
 .hitl .score.great { background: var(--green); }
