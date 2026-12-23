@@ -239,6 +239,10 @@ export function endMentorshipsOf(state, person) {
   }
 }
 
+// What the interface calls time away after burning out from low Energy. It gives Energy back and no Meaning.
+export const SICK_LEAVE = 'Signed off sick';
+export const onSickLeave = (state, p) => p.mood === 'away' && state.flags[`awayFor_${p.id}`] === SICK_LEAVE;
+
 // Sends someone away for some weeks. In the middle of a workshop the leave is booked instead, in flags.leaveBooked,
 // and startBookedLeave begins it the week after the workshop lands. Returns whether they left now.
 // label: what the interface calls it (none for a sabbatical); backToJob: they return to the job they have now, which
@@ -467,8 +471,9 @@ export function staffUpkeep(ctx) {
     if (weekAway(state, p)) {
       const from = state.flags[`awayFor_${p.id}`];
       delete state.flags[`awayFor_${p.id}`];
-      ctx.emit({ type: 'toast', text: from ? `${p.name} is back from the ${from.toLowerCase()}, full of ideas.` : `${p.name} is back, rested and dangerous.`, tone: 'good', topic: 'back', subjectId: p.id,
-        short: from ? 'Back! Full of ideas' : 'Back, rested and dangerous' });
+      const [text, short] = from === SICK_LEAVE ? ['is back from sick leave, and feels like a person again.', 'Back, and a person again']
+        : from ? [`is back from the ${from.toLowerCase()}, full of ideas.`, 'Back! Full of ideas'] : ['is back, rested and dangerous.', 'Back, rested and dangerous'];
+      ctx.emit({ type: 'toast', text: `${p.name} ${text}`, tone: 'good', topic: 'back', subjectId: p.id, short });
       if (p.training) landTraining(ctx, p);
     }
   }

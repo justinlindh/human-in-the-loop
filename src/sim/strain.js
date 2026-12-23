@@ -4,7 +4,7 @@ import { registerAction, registerSystem } from './registry.js';
 import { modifierBonus } from './modifiers.js';
 import { itemBonus } from './bonus.js';
 import { VACATION_PUSHES } from '../data/modifiers.js';
-import { goAway, staffMods, startBookedLeave } from './staff.js';
+import { goAway, SICK_LEAVE, staffMods, startBookedLeave } from './staff.js';
 import { emitChat } from './chat.js';
 import { pick } from './rng.js';
 import { isPeriod, PERIOD_VACATIONS } from '../data/period-content.js';
@@ -129,3 +129,20 @@ export function vacationSystem(ctx) {
 }
 
 registerSystem('vacation', vacationSystem, 48);
+
+// Someone too tired to recover at work is signed off sick once they have been burnt out from low Energy for
+// B.sickLeave.after weeks in a row (counted in flags.wornOutWeeks by the meaning system). It runs after booked time
+// off and vacations, which come first, and before strain, so every week away gives Energy back.
+export function sickLeaveSystem(ctx) {
+  const { state } = ctx;
+  const worn = state.flags.wornOutWeeks ?? {};
+  const off = state.staff.filter((p) => p.mood !== 'away' && !p.training && worn[p.id] >= B.sickLeave.after);
+  if (!off.length) return;
+  for (const p of off) goAway(state, p, { weeks: B.sickLeave.weeks, label: SICK_LEAVE });
+  const names = off.map(firstName);
+  const who = names.length > 3 ? `${names[0]}, ${names[1]}, and ${names.length - 2} others` : listNames(names);
+  // No topic, so it is always shown as a notice and never only as a bubble over a desk.
+  ctx.emit({ type: 'toast', tone: 'bad', text: `${who} ${names.length > 1 ? 'are' : 'is'} burnt out and signed off sick for ${B.sickLeave.weeks} weeks. Two weeks off at the first warning would have prevented it.` });
+}
+
+registerSystem('sick-leave', sickLeaveSystem, 48.5);
