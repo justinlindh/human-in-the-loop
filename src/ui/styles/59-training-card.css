@@ -51,5 +51,15 @@
 }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .hitl .trc-card.trc-out { animation-name: trc-up-out; } }
 @keyframes trc-up-in { from { opacity: 0; transform: translateY(26px); } }
+/* The small card beside its person: placed by trainingCard.js, with a tail pointing at them. */
+.hitl .trc-medium.trc-placed .trc-card { right: auto; bottom: auto; transform: none; width: min(20em, 46vw); max-height: calc(100% - 16px); animation-name: trc-up-in; }
+.hitl .trc-medium.trc-placed .trc-card.trc-out { animation-name: trc-up-out; }
+@media (max-width: 700px) and (orientation: portrait) { .hitl .trc-medium.trc-placed .trc-card { width: calc(100vw - 16px); } }
+.hitl .trc-tail { position: absolute; z-index: 1; width: 0; height: 0; border: 14px solid transparent; }
+.hitl .trc-tail[hidden] { display: none; }
+.hitl .trc-tail[data-side="right"] { border-right: 20px solid var(--frame); border-left: 0; transform: translate(-100%, -50%); }
+.hitl .trc-tail[data-side="left"] { border-left: 20px solid var(--frame); border-right: 0; transform: translateY(-50%); }
+.hitl .trc-tail[data-side="below"] { border-bottom: 20px solid var(--frame); border-top: 0; transform: translate(-50%, -100%); }
+.hitl .trc-tail[data-side="above"] { border-top: 20px solid var(--frame); border-bottom: 0; transform: translateX(-50%); }
 @keyframes trc-up-out { to { opacity: 0; transform: translateY(14px); } }
 @media (prefers-reduced-motion: reduce) { .hitl .trc-card, .hitl .trc-up, .hitl .trc-extra, .hitl .trc-others, .hitl .trc-means { animation: none; transition: none; } }

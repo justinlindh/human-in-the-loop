@@ -1,7 +1,9 @@
 // The card that shows what someone brought back from training. The renderer stages the scene and sends the
 // beats (window event hitl:trainingCard, { phase, size, landed, others, more }, and first, as the training
 // lands, { phase: 'due', ids }); this draws the card and its
-// words. A full card stands to the right of the person; a medium one sits beside the screen's middle.
+// words. A full card stands to the right of the person; a medium one stands beside them with a tail and
+// follows them, or beside the screen's middle when they aren't in view.
+import { spotBeside, freeArea } from './cardSpot.js';
 import { h, fmtMoney, toggleClass } from './dom.js';
 import { icon } from './icons.js';
 import { createMeter } from './next/beads.js';
@@ -76,7 +78,7 @@ export function offerLines(o) {
   return lines;
 }
 
-export function createTrainingCard(layer, { getState, win = window } = {}) {
+export function createTrainingCard(layer, { getState, getRenderer = () => null, win = window } = {}) {
   let cur = null;
   // Who the renderer said a card will tell about, with the week their growth events arrive in.
   const due = new Map();
@@ -116,7 +118,39 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
     // nx-bare carries the kit's tokens and bead styles to a card outside the new screen.
     const el = h(`div.nx-bare.trc.trc-${d.size === 'full' ? 'full' : 'medium'}`, null, card);
     layer.append(el);
-    cur = { el, card, rows, breakthrough, idea, others, means, raf: 0, timer: win.setTimeout(close, MAX_MS), closing: 0 };
+    cur = { el, card, rows, breakthrough, idea, others, means, raf: 0, timer: win.setTimeout(close, MAX_MS), closing: 0, follow: 0, side: null, spot: '' };
+    if (d.size !== 'full') {
+      cur.staffId = e.staffId;
+      cur.tail = h('div.trc-tail', { hidden: true });
+      el.append(cur.tail);
+      follow();
+    }
+  }
+
+  // Puts the small card beside its person, every frame while it is up: the view can move under it.
+  function follow() {
+    if (!cur) return;
+    const c = cur;
+    c.follow = win.requestAnimationFrame(follow);
+    const box = getRenderer()?.screenRectOf?.({ kind: 'staff', id: c.staffId });
+    const seen = box && box.left < win.innerWidth && box.left + box.width > 0 && box.top < win.innerHeight && box.top + box.height > 0;
+    if (seen) c.el.classList.add('trc-placed');
+    const size = { width: c.card.offsetWidth, height: c.card.offsetHeight };
+    const upright = win.innerWidth <= 700 && win.innerHeight > win.innerWidth;
+    const spot = seen ? spotBeside(box, size, (x, w) => freeArea(layer, win, x, w), { width: win.innerWidth, upright, keep: c.side }) : null;
+    c.side = spot?.side ?? null;
+    c.tail.hidden = !spot;
+    c.el.classList.toggle('trc-placed', !!spot);
+    const key = spot ? `${spot.side} ${spot.x} ${spot.y} ${spot.along} ${size.width} ${size.height}` : '';
+    if (key === c.spot) return;
+    c.spot = key;
+    c.card.style.left = spot ? `${spot.x}px` : '';
+    c.card.style.top = spot ? `${spot.y}px` : '';
+    if (!spot) return;
+    const across = spot.side === 'left' || spot.side === 'right';
+    c.tail.dataset.side = spot.side;
+    c.tail.style.left = `${across ? spot.x + (spot.side === 'left' ? size.width : 0) : spot.x + spot.along}px`;
+    c.tail.style.top = `${across ? spot.y + spot.along : spot.y + (spot.side === 'above' ? size.height : 0)}px`;
   }
 
   function lit(r, jump) {
@@ -163,6 +197,8 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
     const c = cur;
     win.clearTimeout(c.timer);
     c.card.classList.add('trc-out');
+    win.cancelAnimationFrame(c.follow);
+    if (c.tail) c.tail.hidden = true;
     c.closing = win.setTimeout(() => { if (cur === c) cur = null; c.el.remove(); }, CLOSE_MS);
   }
 
@@ -171,6 +207,7 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
     win.clearTimeout(cur.timer);
     win.clearTimeout(cur.closing);
     win.cancelAnimationFrame(cur.raf);
+    win.cancelAnimationFrame(cur.follow);
     cur.el.remove();
     cur = null;
   }
