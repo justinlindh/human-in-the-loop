@@ -37,9 +37,9 @@ const other = (s) => raiseDecision(makeCtx(s), 'remote_debate');
 const important = (s, text) => s.chatLog.filter((m) => m.important && text.test(m.text));
 
 describe('a question the first time (#2239)', () => {
-  it('marks the 16 that matter and the 18 for a quiet moment, all real events with choices', () => {
+  it('marks the 17 that matter and the 18 for a quiet moment, all real events with choices', () => {
     const by = (kind) => Object.keys(FIRST_ASKS).filter((id) => FIRST_ASKS[id] === kind);
-    expect(by('always')).toHaveLength(16);
+    expect(by('always')).toHaveLength(17);
     expect(by('whenQuiet')).toHaveLength(18);
     for (const id of Object.keys(FIRST_ASKS)) {
       expect(EVENTS[id]?.choices, id).toBeTruthy();
@@ -56,6 +56,16 @@ describe('a question the first time (#2239)', () => {
     expect(s.pendingDecision.eventId).toBe('four_day_week');
     expect(s.firstAsksSeen).toEqual(['four_day_week']);
     expect(cardChance(s, EVENTS.four_day_week)).toBeLessThan(1);
+  });
+
+  it('the rebrand joins the line behind another question, so the office cannot settle it unseen (#2669)', () => {
+    const s = company();
+    other(s);
+    expect(cardChance(s, EVENTS.rebrand)).toBe(1);
+    const { fired, events } = fire(s, 'rebrand', s.staff[0].id);
+    expect(fired).toBe(true);
+    expect(events.some((e) => e.type === 'quietEvent')).toBe(false);
+    expect(waiting(s, 'rebrand')).toHaveLength(1);
   });
 
   it('a roll does nothing while the same question waits', () => {
