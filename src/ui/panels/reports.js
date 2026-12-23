@@ -221,6 +221,7 @@ export function reportsPanel(ctx, arg) {
             h(`div.score.${scoreClass(p.score)}`, { title: 'Review average' }, p.score.toFixed(1)),
             h('div', { style: { minWidth: 0 } }, h('b.pname', { text: `${p.name} v${p.version}` }),
               h('div.small.muted', { text: productSubtitle(p) }))),
+          p.scoreReason ? h('div.small.scorereason', { text: p.scoreReason.text }) : null,
           h('div.reviews', null, ...(p.reviews ?? []).slice(0, 4).map((r) => h('div.review', { title: r.quote },
             pressOutlet(r.outlet, { compact: true }), h(`b.num.${scoreClass(r.score)}`, { text: String(r.score) }), h('span.quote', { text: `"${r.quote}"` })))),
           h('div.pnums', null,
