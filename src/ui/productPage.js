@@ -104,28 +104,32 @@ export function createProductPage(ctx) {
         : [h('p', { text: 'Nobody here can take this on.' }), h('button.btn', { type: 'button', text: 'See who you can hire', onclick: () => ctx.open('staff', { tab: 'hire' }) })]));
   }
 
-  function body(s, p, causes, redraw) {
+  // `chosen` holds the causes whose helpers the player has asked for while the product is out.
+  function body(s, p, causes, chosen, redraw) {
     const down = brokenTime(s, p).words;
     const { net } = customerChange(s, p.id);
     const o = s.outage?.productId === p.id ? s.outage : null;
     // The strip above says what an outage is doing, so its own row would repeat it.
     const rest = o ? causes.filter((c) => c.key !== 'outage') : causes;
     const staffed = rest.filter((c) => CAUSE_JOBS[c.key] && c.fix === 'staff');
+    // During an outage the helpers for another cause stay shut until asked for, so the outage is what reads.
+    const choose = (c) => h('button.btn', { type: 'button', text: 'Choose who', 'aria-expanded': String(chosen.has(c.key)),
+      onclick: () => { if (!chosen.delete(c.key)) chosen.add(c.key); redraw(); } });
     const list = !o || rest.length ? h('section.nx-causes', null,
       h('div.nx-sechead', null, h('b', { text: o ? 'What else is costing it' : 'What is costing it' }), rest.length ? h('span', { text: 'biggest first' }) : null),
-      ...(rest.length ? rest.map((c) => h(`div.nx-cause${c.urgent ? '.nx-urgent' : ''}`, { dataset: { cause: c.key } },
+      ...(rest.length ? rest.flatMap((c) => [h(`div.nx-cause${c.urgent ? '.nx-urgent' : ''}`, { dataset: { cause: c.key } },
         h('div.nx-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
-          c.fix === 'staff' && c.helpers.length ? h('span.nx-above', { text: `The people ${o ? 'below' : 'above'} can help` }) : null),
-        fixButton(ctx, p, c)))
+          !o && c.fix === 'staff' && c.helpers.length ? h('span.nx-above', { text: 'The people above can help' }) : null),
+        o && staffed.includes(c) ? choose(c) : fixButton(ctx, p, c)),
+      o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null])
         : [h('p', { text: 'Nothing is costing it customers right now.' })])) : null;
-    const send = staffed.map((c) => helpers(s, c, redraw));
     return [
-      ...(o ? [...outage(ctx, s, p, o), list, ...send] : [
+      ...(o ? [...outage(ctx, s, p, o), list] : [
         h('div.nx-pstate', null,
           h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
             h(`span.nx-trend${net < 0 ? '.nx-losing' : ''}`, { text: trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
-        ...send, list]).filter(Boolean),
+        ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
       h('button.btn.nx-pmore',{ type: 'button', text: 'More about this product', onclick: () => ctx.open('reports', { productId: p.id }) }),
     ];
   }
@@ -137,7 +141,7 @@ export function createProductPage(ctx) {
     const sig = JSON.stringify([causes, s.outage,customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x)))]);
     if (!force && sig === page.sig) return;
     page.sig = sig;
-    page.el.replaceChildren(...body(s, p, causes, () => draw(ctx.getState(), true)));
+    page.el.replaceChildren(...body(s, p, causes, page.chosen, () => draw(ctx.getState(), true)));
   }
 
   return {
@@ -146,7 +150,7 @@ export function createProductPage(ctx) {
       const p = s.products.find((x) => x.id === productId);
       if (!p || p.killed) return;
       const el = h('div.nx-product');
-      const mine = { id: p.id, el, sig: '', close: () => {} };
+      const mine = { id: p.id, el, sig: '', chosen: new Set(), close: () => {} };
       mine.close = ctx.openModal({ title: p.name, iconName: 'product', body: el, cls: 'product-page',
         onClose: () => { if (page === mine) page = null; }, back: () => ctx.open('build') });
       page = mine;

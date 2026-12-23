@@ -64,6 +64,11 @@ describe('a failing product\'s page', () => {
     expect(strip).toContain('237');
     expect(document.querySelector(`.nx-helper[data-staff="${e.id}"]`).textContent).toContain('leaves maintenance');
     expect(document.querySelector('[data-cause="outage"]')).toBeNull();
+    // Help for another cause waits behind its row's button.
+    const names = () => [...document.querySelectorAll('.nx-sechead b')].map((x) => x.textContent);
+    expect(names()).not.toContain('Who could help with maintenance');
+    document.querySelector('[data-cause="upkeep"] button').click();
+    expect(names()).toContain('Who could help with maintenance');
     expect(needRows(s).find((r) => r.key === 'outage')?.go).toEqual(['product', p.id]);
   });
 
