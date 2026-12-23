@@ -159,10 +159,10 @@ describe('questions that wait until they are answered', () => {
     expect(s.asks).toHaveLength(4);
   });
 
-  it('the mission may open early above 1x, as an era choice may; the work policy and the unveiling may not', () => {
+  it('the mission and the unveiling may open early above 1x, as an era choice may; the work policy may not', () => {
     const s = company();
     for (const id of [...WAIT, 'era_agents', 'team_offsite']) raise(s, id);
-    expect(s.asks.filter(opensEarly).map((a) => a.ref.eventId)).toEqual(['mission_statement', 'era_agents']);
+    expect(s.asks.filter(opensEarly).map((a) => a.ref.eventId)).toEqual(['mission_statement', 'moonshot_result', 'era_agents']);
   });
 
   it('bots take them ahead of older everyday questions, in the order they were raised, behind an emergency', () => {

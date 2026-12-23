@@ -1195,7 +1195,7 @@ const list = [
     ],
   },
   {
-    id: 'moonshot_result', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, waits: true,
+    id: 'moonshot_result', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
     when: () => true,
     title: 'Project {moonshot}: the unveiling',
     text: 'Two years, one curtain, and a lot of pizza later, the moonshot team is ready to show everyone. Nobody knows what is behind the curtain. Including, possibly, them.',
