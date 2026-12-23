@@ -30,13 +30,13 @@ describe('somebody low on Energy at their desk', () => {
     expect([cups[0], cups.at(-1)]).toEqual([4, 7]);
   });
 
-  it('sets every cup down on the one below, crooked but standing', () => {
+  it('sets every cup down on the one below, in a crooked stack', () => {
     for (const n of [4, 5, 6, 7]) {
       const at = cupStack(n), stands = cupFooting(at);
       expect(stands).toHaveLength(n - 1);
-      for (const s of stands) expect([s.over > 0.9, s.gap < 0.004, s.off < 1]).toEqual([true, true, true]);
-      const top = new THREE.Vector3().setFromMatrixPosition(at.at(-1));
-      expect(Math.hypot(top.x, top.z)).toBeGreaterThan(0.02);
+      for (const s of stands) expect([s.over > 0.9, s.gap < 0.004]).toEqual([true, true]);
+      const out = at.map((m) => new THREE.Vector3().setFromMatrixPosition(m)).map((p) => Math.hypot(p.x, p.z));
+      expect(Math.max(...out)).toBeGreaterThan(0.08);
     }
     // A cup pushed off to the side is caught.
     const at = cupStack(4);

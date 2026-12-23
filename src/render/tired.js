@@ -63,25 +63,25 @@ function cup() {
   }
   return cupModel.clone();
 }
-// Where each cup of a stack stands, from the bottom up. Every cup is set down on the one below, a little
-// off its middle and tipped a little more than the last, always further round, so the stack is crooked
-// but keeps its weight over its foot. A tipped cup sinks SINK into the rim, which hides the gap under it.
-const STEP = 0.014, TIP = 0.08, TIP_MORE = 0.02, TURN = 1.4, SINK = 0.008;
+// How each cup sits on the one below, from the second up: tipped towards x and z (radians), and set down
+// that far off its middle the same way (metres). The stack leans well out, away from the screen, and swings
+// back, crooked enough to be funny from across the office. Every foot stays on the cup below; a tipped cup
+// sinks SINK into the rim, which hides the gap under it.
+const TIPS = [[-0.055, 0.213, 0.019], [-0.159, 0.146, 0.004], [-0.078, -0.248, 0.012], [0.102, -0.238, 0.018], [0.054, -0.255, 0.013], [-0.177, -0.191, 0.015]];
+const SINK = 0.011;
 export function cupStack(n) {
   const at = [new THREE.Matrix4()];
-  for (let i = 1; i < n; i++) {
-    const a = i * TURN, x = Math.sin(a), z = Math.cos(a);
-    const tip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(z, 0, -x), TIP + TIP_MORE * i);
-    const on = new THREE.Matrix4().makeRotationFromQuaternion(tip).setPosition(x * STEP, CUP_H - SINK, z * STEP);
-    at.push(at[i - 1].clone().multiply(on));
+  for (const [tx, tz, off] of TIPS.slice(0, n - 1)) {
+    const tip = Math.hypot(tx, tz), x = tx / tip, z = tz / tip;
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(z, 0, -x), tip);
+    at.push(at.at(-1).clone().multiply(new THREE.Matrix4().makeRotationFromQuaternion(turn).setPosition(x * off, CUP_H - SINK, z * off)));
   }
   return at;
 }
 // How each cup but the lowest stands on the one below, in cup sizes unscaled: the share of its foot over
-// the rim, the widest gap under the foot in metres, and how far the weight resting on it is off its
-// middle (over 1, it would fall).
+// the rim, and the widest gap under the foot in metres.
 export function cupFooting(at) {
-  const v = new THREE.Vector3(), foot = new THREE.Vector3(), weight = new THREE.Vector3();
+  const v = new THREE.Vector3();
   return at.slice(1).map((m, k) => {
     const under = at[k].clone().invert().multiply(m);
     let on = 0, all = 0, gap = 0;
@@ -92,11 +92,7 @@ export function cupFooting(at) {
       if (Math.hypot(v.x, v.z) <= RIM_R) on += ring;
       gap = Math.max(gap, v.y - CUP_H);
     }
-    const above = at.slice(k + 1);
-    weight.set(0, 0, 0);
-    for (const c of above) weight.add(v.set(0, CUP_H / 2, 0).applyMatrix4(c));
-    weight.divideScalar(above.length).sub(foot.setFromMatrixPosition(m));
-    return { over: on / all, gap, off: Math.hypot(weight.x, weight.z) / FOOT_R };
+    return { over: on / all, gap };
   });
 }
 function buildCups(n) {

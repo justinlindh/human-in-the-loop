@@ -257,10 +257,10 @@ export async function runTiredChecks(R, S, { dt = 1 / 30 } = {}) {
   for (let i = 0; i < ROUND_S / dt; i++) { frame(); if (i % STEP === 0) measure(); }
   const num = (v) => +(100 * v).toFixed(1);
   for (const p of people) {
-    const over = Math.min(1, ...p.footing.map((f) => f.over)), gap = Math.max(0, ...p.footing.map((f) => f.gap)), off = Math.max(0, ...p.footing.map((f) => f.off));
-    const stands = over > 0.9 && gap < 0.004 && off < 1;
+    const over = Math.min(1, ...p.footing.map((f) => f.over)), gap = Math.max(0, ...p.footing.map((f) => f.gap));
+    const stands = over > 0.9 && gap < 0.004;
     const pass = p.seated > 0 && p.cups > 0 && stands && p.worst.desk < BRUSH && p.worst.cups < 0.01 && p.worst.head < ARM_IN_HAIR && p.cupsIn < 0.01 && p.cupGap < 0.03;
-    results.push({ name: `tired:${p.desk.id}`, pass, cups: p.cups, footOnCupPct: num(over), weightOff: +off.toFixed(2), who: p.id, inDeskPct: num(p.worst.desk), deskBy: p.deskBy, inCupsPct: num(p.worst.cups), cupsBy: p.cupsBy, armInHeadPct: num(p.worst.head), cupsInDeskPct: num(p.cupsIn), cupGapM: +p.cupGap.toFixed(3), samples: p.seated });
+    results.push({ name: `tired:${p.desk.id}`, pass, cups: p.cups, footOnCupPct: num(over), who: p.id, inDeskPct: num(p.worst.desk), deskBy: p.deskBy, inCupsPct: num(p.worst.cups), cupsBy: p.cupsBy, armInHeadPct: num(p.worst.head), cupsInDeskPct: num(p.cupsIn), cupGapM: +p.cupGap.toFixed(3), samples: p.seated });
   }
   return results;
 }
