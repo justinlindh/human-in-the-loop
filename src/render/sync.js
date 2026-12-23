@@ -54,7 +54,7 @@ const CELEBRATE_APART = 0.5;   // and nobody else nearer than this
 // Standing places at a whiteboard: rows of three, metres between neighbours and between rows, how near
 // anyone else may be, how far a place may move for room (walk grid cells), and how far off the board is.
 const BOARD = { rows: 3, across: 0.6, back: 0.6, apart: 0.58, reach: 4, off: 0.9 };
-const QUIET_NOTE_PAD_S = 4, QUIET_NOTE_Y = 2.05;   // a quiet event's note over its prop: seconds past its reading time, and height
+const QUIET_NOTE_PAD_S = 4, QUIET_NOTE_OVER_M = 0.05;   // a quiet event's note: seconds past its reading time, and how far over its prop's top
 const GLIDE_M = CHAIR_BACK_MAX_M + 0.1; // further than this from their spot (beyond a seat's last step), people walk to it
 const REWALK_S = 3;            // seconds between tries for someone left short of a spot they can't reach
 const DOOR_SPREAD = 0.45;      // how far apart people leaving by the door head for
@@ -918,8 +918,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         // Resolved with no card: its stage goes up for a beat and its moment plays as if answered.
         case 'quietEvent': {
           getProps()?.quiet?.(e); moments.decided({ ...e, quiet: true });
-          const line = quietCaption(e), at = line && getProps()?.current().find((p) => p.prop === e.stage?.prop)?.obj;
-          if (at) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_Y);
+          const line = quietCaption(e), at = line && getProps()?.current().findLast((p) => p.prop === e.stage?.prop)?.obj;
+          if (at) labels.say(line, at, holdSeconds(line) + QUIET_NOTE_PAD_S, QUIET_NOTE_OVER_M, { over: true });
           break;
         }
         case 'chatPromptResolved': {

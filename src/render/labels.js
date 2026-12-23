@@ -81,7 +81,7 @@ export function createLabels(parent) {
       l = { el, inner, obj, t: 0, life: 1, kind: '', follow: null, jit: new THREE.Vector3(), rise: 0, dx: 0, dy: 0 };
     }
     l.growthOwner = null;
-    l.retiring = false;
+    l.retiring = l.over = false;
     l.dx = l.dy = 0;
     l.px = 0; l.hideK = 1;
     return l;
@@ -151,14 +151,17 @@ export function createLabels(parent) {
 
   // Speech bubble for its reading time (or `seconds`); replaces any bubble already on the same person.
   // thought: a thought bubble (italic, a trail of dots for its tail) instead of speech.
-  function say(text, follow, seconds = readSeconds(text), offsetY = 1.45, { moment = false, thought = false, bot = false } = {}) {
+  // over: a line about a thing: its tail's tip rests offsetY above the thing's top at any zoom, so the bubble
+  // never covers what it points at, and the line is written to fit, so it is never cut short.
+  function say(text, follow, seconds = readSeconds(text), offsetY = 1.45, { moment = false, thought = false, bot = false, over = false } = {}) {
     for (const o of live) if (o.kind === 'say' && o.follow === follow) o.t = o.life;
     const l = acquire();
     l.kind = 'say';
     l.moment = moment;
     l.speechText = text;
     l.el.className = `hitl-lbl hitl-say${thought ? ' hitl-think' : ''}${bot ? ' hitl-bot' : ''}`;
-    l.inner.textContent = text.length > 70 ? `${text.slice(0, 67)}...` : text;
+    l.over = over;
+    l.inner.textContent = !over && text.length > 70 ? `${text.slice(0, 67)}...` : text;
     l.w = null;
     l.inner.style.background = '';
     l.t = 0; l.life = seconds; l.rise = 0; l.follow = follow; l.offsetY = offsetY;
@@ -234,8 +237,16 @@ export function createLabels(parent) {
     else if (follow) out.set(follow.x, 0, follow.z);
     return out;
   }
+  const overBox = new THREE.Box3();
   function place(l) {
     anchor(l.follow, tmp);
+    // Over the middle of the thing's top as it is drawn now (a prop pops up from nothing), or over the point
+    // it names for itself (userData.noteAt, for smoke, which never holds still).
+    if (l.over && l.follow?.isObject3D) {
+      const at = l.follow.userData.noteAt;
+      if (at) l.follow.localToWorld(tmp.copy(at));
+      else if (!overBox.setFromObject(l.follow).isEmpty()) overBox.getCenter(tmp).y = overBox.max.y;
+    }
     l.obj.position.set(tmp.x + l.jit.x, tmp.y + l.offsetY + l.rise * Math.min(1, l.t / l.life) * 1.2, tmp.z + l.jit.z);
   }
 
@@ -489,7 +500,8 @@ export function createLabels(parent) {
         }
         return d;
       };
-      let dy = liftFrom(0);
+      const rest = l.over ? -(l.h / 2 + TAIL) : 0;   // where the bubble sits with nothing in its way
+      let dy = liftFrom(rest);
       // Rise at once. A held spot that gets blocked moves up from where it is, never down; the bubble
       // settles lower only after the lower spot has stayed clear for SETTLE seconds. So a crowd
       // shifting around a bubble nudges it up instead of flipping it between two far spots.
@@ -524,7 +536,7 @@ export function createLabels(parent) {
       l.dx = l.px;
       if (l.hideK < 0.999) l.el.style.opacity = String(Number(l.el.style.opacity || 1) * l.hideK);
       // From the lifted tail tip down to where the tail would point: the speaker.
-      if (-l.dy > LEAD_MIN) segs.push({ x: (box.left + box.right) / 2, y1: box.bottom + l.dy - 2, y2: box.bottom, o: Number(l.el.style.opacity || 1) });
+      if (rest - l.dy > LEAD_MIN) segs.push({ x: (box.left + box.right) / 2, y1: box.bottom + l.dy - 2, y2: box.bottom + rest, o: Number(l.el.style.opacity || 1) });
     }
     for (const l of stats) {
       const r = rectOf(l, camera, w, h);
