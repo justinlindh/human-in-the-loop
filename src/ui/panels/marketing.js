@@ -1,6 +1,9 @@
 import { h, setText, setWidth, fmtMoney, toggleClass } from '../dom.js';
 import { CHANNELS, CHANNEL, B, OFFICE_STAGES } from '../content.js';
 import { periodChannel } from '../../data/early-eras.js';
+import { ERA } from '../v2content.js';
+import { campaignCost, hypeJab } from '../../sim/marketing.js';
+import { eraAtLeast } from '../../sim/eras.js';
 import { liveView, meter } from '../widgets.js';
 import { icon } from '../icons.js';
 
@@ -38,7 +41,7 @@ export function marketingPanel(ctx, arg) {
   let sel = arg?.productId ? `p:${arg.productId}` : null;
 
   const view = liveView(
-    (s) => [targets(s).map((t) => t.key).join(), sel, s.officeStage, s.campaigns.map((c) => c.id).join(),
+    (s) => [targets(s).map((t) => t.key).join(), sel, s.officeStage, s.era?.id, s.campaigns.map((c) => c.id).join(),
       s.staff.filter((p) => p.assignment.type === 'marketing').length, s.automation.marketing?.level].join('|'),
     (s, bind) => {
       const list = targets(s);
@@ -62,7 +65,7 @@ export function marketingPanel(ctx, arg) {
         if (r && r !== riskKind) riskIco.replaceChildren(icon(r === 'hit' ? 'wrapper' : 'warn'));
         riskKind = r;
         if (p && r) setText(riskText, r === 'hit'
-          ? `Hype (${Math.round(p.hype)}) is way past what ${p.name} delivers (score ${p.score.toFixed(1)}). Expect "just a wrapper" jokes and customers leaving.`
+          ? `Hype (${Math.round(p.hype)}) is way past what ${p.name} delivers (score ${p.score.toFixed(1)}). Expect "${hypeJab(p)}" jokes and customers leaving.`
           : `Hype is getting ahead of ${p.name}'s quality. Improve it with an update before pushing harder.`);
       });
 
@@ -85,7 +88,10 @@ export function marketingPanel(ctx, arg) {
       // Channel cards
       const chans = h('div.tiles.chans');
       for (const c of CHANNELS.map((channel) => periodChannel(s.era.id, channel)).filter(Boolean)) {
-        const locked = s.officeStage < (c.minStage ?? 0);
+        const smallOffice = s.officeStage < (c.minStage ?? 0);
+        const later = !!c.era && !eraAtLeast(s, c.era);
+        const locked = smallOffice || later;
+        const price = h('b.num');
         const btn = h('button.btn.small.primary', {
           onclick: () => {
             if (!target) return;
@@ -95,12 +101,16 @@ export function marketingPanel(ctx, arg) {
         }, 'Run');
         const why = h('span.why.small');
         bind((st) => {
-          const r = locked ? `Needs ${OFFICE_STAGES[c.minStage]?.name ?? 'a bigger office'}` : !target ? 'Nothing to promote' : st.cash < c.cost ? 'Not enough cash' : '';
+          // What the sim will charge: a fame campaign's price grows with revenue.
+          const cost = campaignCost(st, c.id);
+          setText(price, fmtMoney(cost));
+          const r = smallOffice ? `Needs ${OFFICE_STAGES[c.minStage]?.name ?? 'a bigger office'}`
+            : later ? `Arrives with the ${ERA[c.era]?.name ?? c.era} era` : !target ? 'Nothing to promote' : st.cash < cost ? 'Not enough cash' : '';
           btn.disabled = !!r;
           setText(why, r);
         });
         const card = h('div.card.chan', null,
-          h('div.row', null, h('span.cico', null, icon(locked ? 'lock' : `channel.${c.id}`)), h('b', { text: c.name }), h('span.spacer'), h('b.num', { text: fmtMoney(c.cost) })),
+          h('div.row', null, h('span.cico', null, icon(locked ? 'lock' : `channel.${c.id}`)), h('b', { text: c.name }), h('span.spacer'), price),
           h('div.small.muted', { text: c.desc }),
           h('div.row.wrap.chanstats', null,
             h('span.pill', null, icon('clock'), ` ${c.weeks}w`),
