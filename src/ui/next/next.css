@@ -319,6 +319,9 @@
   .hitl.nx-asking .nx[data-size="desktop"] .nx-menu { left: calc((100% - var(--size-card-w) - 16px) / 2); }
 }
 
+/* Below the desktop width, what goes beside a figure drops under it, so the meters keep their room. */
+.hitl .nx:is([data-size="small"], [data-size="phone"]) .nx-figrow { flex-direction: column; align-items: flex-start; gap: 0; }
+
 /* ---------- 1024x640 ---------- */
 .hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; padding-right: 6px; border-width: 4px; }
 .hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 9.5em; }
@@ -345,8 +348,6 @@
 /* Full meters and a weekly rate have to fit a 768 px tablet. */
 .hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); column-gap: 2px; padding-right: 2px; }
 .hitl .nx.nx-narrow .nx-company { max-width: 6.5em; padding-inline: var(--space-1); }
-/* What goes beside a figure drops under it, so the meters keep their width. */
-.hitl .nx.nx-narrow .nx-figrow { flex-direction: column; align-items: flex-start; gap: 0; }
 .hitl .nx.nx-narrow .nx-mlabel { gap: 2px; }
 .hitl .nx.nx-narrow .nx-time { top: 92px; }
 .hitl .nx.nx-narrow .nx-needs { top: 170px; max-height: calc(100% - 294px); }
@@ -363,7 +364,7 @@
 .hitl .nx[data-size="phone"] .nx-company { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: 2px var(--space-3); }
 /* Only as wide as the figure, so its number sits on the money. */
 .hitl .nx[data-size="phone"] .nx-money { justify-self: start; padding: var(--space-1) var(--space-2); }
-.hitl .nx[data-size="phone"] .nx-stat.nx-s-extra,.hitl .nx[data-size="phone"] .nx-meter.nx-m-know, .hitl .nx[data-size="phone"] .nx-meter.nx-m-brand, .hitl .nx[data-size="phone"] .nx-calendar, .hitl .nx[data-size="phone"] .nx-wire { display: none; }
+.hitl .nx[data-size="phone"] .nx-stat.nx-s-extra, .hitl .nx[data-size="phone"] .nx-meter.nx-m-know, .hitl .nx[data-size="phone"] .nx-meter.nx-m-brand, .hitl .nx[data-size="phone"] .nx-calendar, .hitl .nx[data-size="phone"] .nx-wire { display: none; }
 .hitl .nx[data-size="phone"] .nx-meter.nx-m-debt { grid-column: 1; grid-row: 3; padding: 0 var(--space-3) var(--space-1); min-width: 0; }
 .hitl .nx[data-size="phone"] .nx-stat { grid-column: 2; grid-row: 2 / span 2; padding-right: var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-time { left: 6px; right: 6px; top: 118px; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }

@@ -506,6 +506,14 @@ const CHECKS = {
     await shot('next-question');
     await bar('question');
     await reach('choices', '.nx-card .nx-choice', 2);
+    // A losing week puts the weeks left beside one figure while box sales stand beside another.
+    await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.cash = -88888888; s.lowCashWeeks = 2; });
+    await wait(page, 800);
+    await bar('a losing week');
+    await page.setViewportSize({ width: 1024, height: 640 });
+    await wait(page, 800);
+    await shot('next-losing-small');
+    await bar('a losing week at 1024x640');
     return { fails };
   },
 

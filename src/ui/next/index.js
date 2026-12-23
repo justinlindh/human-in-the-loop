@@ -83,9 +83,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // A tried choice's cash takes the place of the week's label, where it covers nothing.
   const weekStat = fig('Each week', h('div.nx-figrow', null, week, runway));
   weekStat.prepend(delta);
+  const money = h('button.nx-money', { type: 'button', onclick: () => go(['money']) }, cash);
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
-    h('button.nx-money', { type: 'button', onclick: () => go(['money']) }, cash),
+    money,
     weekStat, incomeStat, teamStat,
     brand.el, know.el, debt.el,
     calendar);
@@ -255,7 +256,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
     setText(name, s.companyName || 'Your Lab');
     setText(date, `${d.year} Q${d.quarter} Wk ${d.week}`);
-    setText(cash, `$${Math.round(s.cash).toLocaleString('en-US')}`);
+    const sum = `$${Math.round(s.cash).toLocaleString('en-US')}`;
+    setText(cash, sum);
+    if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);
     toggleClass(cash, 'nx-neg', s.cash < 0);
     const speed = controls.getSpeed?.() ?? 0;
     if (speed > 0) lastSpeed = speed;
