@@ -19,7 +19,7 @@
 .hitl .nx .nx-btn { font: inherit; font-weight: 700; font-size: var(--text-button); min-width: var(--size-hit); height: calc(var(--size-hit) - var(--edge-button)); margin-bottom: var(--edge-button); padding: 0 var(--space-3); }
 
 /* ---------- top bar ---------- */
-.hitl .nx .nx-top { position: absolute; left: 16px; top: 14px; max-width: calc(100% - 420px); display: grid; grid-template-columns: repeat(8, auto); column-gap: var(--space-5); align-items: center; padding: 0; background: var(--paper); border: 6px solid var(--frame); overflow: hidden; }
+.hitl .nx .nx-top { position: absolute; left: 16px; top: 14px; max-width: calc(100% - var(--nx-keys-w, 440px) - 40px); display: grid; grid-template-columns: repeat(8, auto); column-gap: var(--space-5); align-items: center; padding: 0; background: var(--paper); border: 6px solid var(--frame); overflow: hidden; }
 .hitl .nx .nx-company { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: var(--space-2) var(--space-5); background: var(--frame); color: var(--on-dark); min-width: 0; }
 /* A long company name takes two lines before it is cut. */
 .hitl .nx .nx-name { font-size: var(--text-heading); line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 14em; }
@@ -100,7 +100,7 @@
 /* ---------- things that need you ---------- */
 /* A full desktop bar on a narrower screen: the gaps give first, then the beads; no number goes. */
 @media (max-width: 1699px) {
-  .hitl .nx[data-size="desktop"] .nx-top { column-gap: var(--space-2); max-width: calc(100% - 356px); }
+  .hitl .nx[data-size="desktop"] .nx-top { column-gap: var(--space-2); }
   .hitl .nx[data-size="desktop"] .nx-company { padding-inline: var(--space-2); max-width: 11em; }
   .hitl .nx[data-size="desktop"] .nx-name { font-size: var(--text-label); }
   .hitl .nx[data-size="desktop"] .nx-meter { --size-bead: 8px; min-width: 0; }
@@ -108,14 +108,12 @@
   .hitl .nx[data-size="desktop"] .nx-time { right: 8px; }
   .hitl .nx[data-size="desktop"] .nx-keys { gap: 2px; }
 }
-/* A long company name in a losing week needs that room on any bar narrower than a 1920 screen. */
-@media (max-width: 1899px) {
-  .hitl .nx[data-size="desktop"] .nx-figrow { flex-direction: column; align-items: flex-start; gap: 0; }
-  .hitl .nx[data-size="desktop"] .nx-meter.nx-m-debt { display: grid; grid-template-columns: 1fr auto; column-gap: var(--space-1); }
-  .hitl .nx[data-size="desktop"] .nx-m-debt .nx-mlabel { display: contents; }
-  .hitl .nx[data-size="desktop"] .nx-m-debt .nx-wire { grid-row: 2; grid-column: 1 / -1; }
-  .hitl .nx[data-size="desktop"] .nx-m-debt .nx-rate { grid-row: 3; grid-column: 1 / -1; font-size: var(--text-label); }
-}
+/* A long company name in a losing week needs the room that stacked figures give. */
+.hitl .nx[data-size="desktop"] .nx-figrow { flex-direction: column; align-items: flex-start; gap: 0; }
+.hitl .nx[data-size="desktop"] .nx-meter.nx-m-debt { display: grid; grid-template-columns: 1fr auto; column-gap: var(--space-1); }
+.hitl .nx[data-size="desktop"] .nx-m-debt .nx-mlabel { display: contents; }
+.hitl .nx[data-size="desktop"] .nx-m-debt .nx-wire { grid-row: 2; grid-column: 1 / -1; }
+.hitl .nx[data-size="desktop"] .nx-m-debt .nx-rate { grid-row: 3; grid-column: 1 / -1; font-size: var(--text-label); }
 .hitl .nx .nx-needs { position: absolute; left: 16px; top: 168px; width: 372px; max-height: calc(100% - 168px - 320px); overflow-y: auto; padding: 0; background: var(--paper); border: 6px solid var(--frame); }
 .hitl .nx .nx-needhead { pointer-events: auto; display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--size-hit); border: 0; background: none; font: inherit; color: var(--ink); padding: var(--space-2) var(--space-3); text-align: left; cursor: pointer; }
 .hitl .nx .nx-count { flex: none; width: 2em; height: 2em; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ink); background: var(--turn-tint); font-weight: 700; }
@@ -341,7 +339,7 @@
 
 /* Just above the small layout the bar is at its fullest, so its parts tighten to stay clear of the keys. */
 @media (max-width: 1499px) {
-  .hitl .nx[data-size="desktop"] .nx-top { max-width: calc(100% - 370px); column-gap: 6px; }
+  .hitl .nx[data-size="desktop"] .nx-top { column-gap: 6px; }
   .hitl .nx[data-size="desktop"] .nx-company { max-width: 9.5em; }
   .hitl .nx[data-size="desktop"] .nx-counter { font-size: var(--text-number-m); letter-spacing: 0; }
   .hitl .nx[data-size="desktop"] .nx-meter { --size-bead: 6px; padding-right: 0; }
@@ -355,11 +353,12 @@
 .hitl .nx:is([data-size="small"], [data-size="phone"]) .nx-figrow { flex-direction: column; align-items: flex-start; gap: 0; }
 
 /* ---------- 1024x640 ---------- */
-.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; padding-right: 6px; border-width: 4px; }
-.hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 9.5em; }
+.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - var(--nx-keys-w, 270px) - 24px); column-gap: 4px; padding-right: 4px; border-width: 4px; }
+.hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 8em; }
+.hitl .nx[data-size="small"] .nx-keys { gap: 2px; }
 .hitl .nx[data-size="small"] .nx-counter { font-size: var(--text-number-m); padding-inline: var(--space-2); letter-spacing: 0; }
 .hitl .nx[data-size="small"] .nx-stat .nx-fig { font-size: var(--text-number-s); }
-.hitl .nx[data-size="small"] .nx-meter { --size-bead: 5px; min-width: 0; padding-right: 0; }
+.hitl .nx[data-size="small"] .nx-meter { --size-bead: 4px; min-width: 0; padding-right: 0; }
 .hitl .nx[data-size="small"] .nx-mlabel { gap: var(--space-1); }
 /* The weekly rate goes under its beads, where it widens nothing. */
 .hitl .nx[data-size="small"] .nx-meter.nx-m-debt { display: grid; grid-template-columns: 1fr auto; column-gap: var(--space-1); }
