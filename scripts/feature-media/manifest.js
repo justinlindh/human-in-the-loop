@@ -1084,6 +1084,19 @@ export const ITEMS = [
     };
   }),
 
+  {
+    id: 'decision-agent_invoice', title: 'Decision prop: agent_invoice', query: 'seed=6&speed=1', still: true, warmup: 0.5,
+    setup: `(async () => { await ${PIN_LOAD('cloud', { eventId: 'agent_invoice', subjectId: null })}; ${STAGE_ONLY}; ${NO_SAY}; })()`,
+    // The pinned game raises its own runaway-spend card first, which would hold the week: any card is
+    // answered, and the camera finds the poster once the quiet event puts it up.
+    actions: [...OPEN(), ...FOLLOW(['invoice'], 5.5, 0, 30, 0, true),
+      ...Array.from({ length: 28 }, (_, i) => ({ at: i + 1.2, js: `(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })),
+      { at: 22, js: `(() => { if (!window.__hitlRender.props.current().some((p) => p.prop === 'invoice')) console.error('capture: the invoice is not up'); })()` }],
+    screenshots: [22],
+    out: [{ path: 'decisions/agent_invoice.webp', size: '1280x720', from: 22 }],
+    publish: true,
+  },
+
   // docs/features/yak.md: the reply prompts. The pre-tick save of the week that raises each one is opened,
   // the game's tick posts it, and the large Yak (which keeps the game running) is scrolled to the prompt.
   ...YAK_PROMPTS.map((kind) => ({
