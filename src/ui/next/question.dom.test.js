@@ -20,6 +20,19 @@ describe('the question card', () => {
     expect(document.body.textContent).not.toContain('null');
   });
 
+  it('never says "nothing else" about a choice whose Meaning figure has no name yet', () => {
+    const s = createGame({ seed: 11 });
+    const d = { eventId: 'four_day_week_review', size: 'company', title: 'Review', text: 'How did it go?', choices: EVENTS.four_day_week_review.choices };
+    const also = () => {
+      document.body.replaceChildren();
+      createQuestion({ root: document.body, choose: () => {}, onPreview: () => {} }).update(s, d);
+      return [...document.querySelectorAll('.nx-also')].map((n) => n.textContent);
+    };
+    expect(also()[1]).toBe('people are unhappier');
+    s.unlocks = { ...s.unlocks, meaning: s.week };
+    expect(also()[1]).toContain('Team Meaning');
+  });
+
   it('asks for Agree on every choice of a company-changing question', () => {
     const s = createGame({ seed: 11 });
     const taken = [];
