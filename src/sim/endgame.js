@@ -1,5 +1,5 @@
 import { B } from './balance.js';
-import { avg, sum, earlyWeeks } from './util.js';
+import { avg, sum, earlyWeeks, withCommas } from './util.js';
 import { shuffle } from './rng.js';
 import { registerAction, registerSystem } from './registry.js';
 import { liveProducts } from './projects.js';
@@ -163,7 +163,7 @@ export function exitMrr(state, base) {
 export function ipoBlocker(state) {
   if (state.week < B.retireFromWeek) return 'Opens in year 10';
   const bar = exitMrr(state, B.ipoMrr);
-  if (totalMrr(state) < bar) return `Needs $${bar.toLocaleString('en-US')} MRR`;
+  if (totalMrr(state) < bar) return `Needs $${withCommas(bar)} MRR`;
   if (state.brand < B.ipoBrand) return `Needs brand ${B.ipoBrand}`;
   if (state.officeStage < 2) return 'Needs the HQ Building';
   return null;

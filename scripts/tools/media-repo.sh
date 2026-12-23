@@ -5,6 +5,8 @@
 #   scripts/tools/media-repo.sh slug                      owner/name of the media repository
 #   scripts/tools/media-repo.sh url <branch> <path>       the link to a file, as PR text writes it
 #   scripts/tools/media-repo.sh list <branch>             the file names at the top of the branch
+#   scripts/tools/media-repo.sh get <branch> <dir> <path>...
+#       writes each file of the branch to <dir>/<path>, downloading only those. Exit 1 if one is missing.
 #   scripts/tools/media-repo.sh publish <branch> <message> <dir>
 #       commits every file under <dir>, at its path relative to <dir>, adding or replacing, and pushes.
 #       Exit 0 only when the branch holds them; a rejected push is redone on the new tip.
@@ -19,7 +21,7 @@
 set -uo pipefail
 MEDIA_SLUG=justinlindh/human-in-the-loop-media
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-usage='usage: media-repo.sh slug | url <branch> <path> | list <branch> | publish <branch> <message> <dir>'
+usage='usage: media-repo.sh slug | url <branch> <path> | list <branch> | get <branch> <dir> <path>... | publish <branch> <message> <dir>'
 die() { echo "media-repo: $*" >&2; exit 1; }
 bad() { echo "$usage" >&2; exit 2; }
 DIR="${HITL_MEDIA_DIR:-$HOME/.cache/hitl-ci/media.git}"
@@ -62,6 +64,16 @@ case "${1:-}" in
     on_remote "$2" || die "the media repository has no branch $2"
     t="$(tip "$2")" || exit 1
     g ls-tree --name-only "$t" ;;
+  get)
+    [ $# -ge 4 ] || bad
+    branch="$2" to="$3"; shift 3
+    prepare
+    on_remote "$branch" || die "the media repository has no branch $branch"
+    t="$(tip "$branch")" || exit 1
+    for f in "$@"; do
+      mkdir -p "$(dirname "$to/$f")" || die "cannot write under $to"
+      g cat-file blob "$t:$f" >"$to/$f" || { rm -f "$to/$f"; die "cannot read $f from $branch"; }
+    done ;;
   publish)
     [ $# -eq 4 ] && [ -n "$3" ] && [ -d "$4" ] || bad
     branch="$2" message="$3" from="$(cd "$4" && pwd)"
