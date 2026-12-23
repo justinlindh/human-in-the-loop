@@ -181,6 +181,47 @@ export function createFramePacer() {
   };
 }
 
+// The page's frame loop: the next frame is asked for before this one runs, so nothing a frame throws
+// can end the loop.
+export function startFrames(requestFrame, frame) {
+  const next = (now) => {
+    requestFrame(next);
+    frame(now);
+  };
+  requestFrame(next);
+}
+
+// Kinds of error reported one by one; any past these are counted together.
+const ERROR_KINDS = 20;
+
+// Keeps one error from stopping more than the part that threw it. `run` calls one part; what it throws
+// is reported as an uncaught error (so a page's error listeners and the browser checks get it) the
+// first time each kind shows up, then only counted, with a note at each tenfold count.
+export function createFrameGuard({ report = (e) => reportError(e), note = (text) => console.warn(text) } = {}) {
+  const counts = new Map();
+  const inARow = new Map();
+  return {
+    run(part, fn) {
+      try {
+        fn();
+        inARow.set(part, 0);
+        return true;
+      } catch (e) {
+        inARow.set(part, (inARow.get(part) ?? 0) + 1);
+        let kind = `${part}: ${e?.name}: ${e?.message ?? e}`;
+        if (!counts.has(kind) && counts.size >= ERROR_KINDS) kind = 'other errors';
+        const n = (counts.get(kind) ?? 0) + 1;
+        counts.set(kind, n);
+        if (n === 1) report(e);
+        else if (Number.isInteger(Math.log10(n))) note(`[hitl] ${kind} (${n} times)`);
+        return false;
+      }
+    },
+    // How many times running `part` has thrown since it last got through.
+    failedInARow: (part) => inARow.get(part) ?? 0,
+  };
+}
+
 // Longest single pacer step honoured, so a stalled tab cannot jump weeks but slow machines keep real time.
 export const MAX_STEP = 0.25;
 // How long a speech bubble stays up, in real seconds: long enough to read at a relaxed pace. Faster
