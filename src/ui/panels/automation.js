@@ -11,10 +11,9 @@ function exclusiveWith(p) {
   return [...ids];
 }
 import { liveView } from '../widgets.js';
-import * as SIM from '../../sim/index.js';
-import { automationWeeklyCost } from '../../sim/economy.js';
+import { oversightRequired, oversightProvided, automationCap } from '../../sim/automation.js';
+import { automationWeeklyCost, policyCost } from '../../sim/economy.js';
 import { icon } from '../icons.js';
-import { call } from '../simapi.js';
 import { picker } from '../picker.js';
 import { agentsHere } from '../v2content.js';
 
@@ -22,31 +21,19 @@ const LEVELS = [0, 0.25, 0.5, 0.75, 1];
 const before = new Map(); // staffId -> the assignment they had before Assign put them on oversight
 // A new or loaded game has other people and projects under the same ids.
 export const forgetOverseers = () => before.clear();
-const DEBT = { engineering: B.debtFromEngAuto ?? 1.1, qa: B.debtFromQaAuto ?? 0.35, ops: B.debtFromOpsAuto ?? 0.3 };
+const DEBT = { engineering: B.debtFromEngAuto, qa: B.debtFromQaAuto, ops: B.debtFromOpsAuto };
 
+// One function's share of oversightRequired: the sim's own sum with every other dial at zero.
 export function fnOversight(s, fn) {
-  const a = s.automation[fn];
-  if (!a) return 0;
-  const g = MODEL[a.model]?.guardrails ?? 0.5;
-  return a.level * (B.oversightHoursPerLevel?.[fn] ?? 10) * (1 - 0.6 * g);
-}
-
-// Oversight totals come from the sim when it exports them, so the UI and the sim agree.
-export function oversightNeeded(s) {
-  if (typeof SIM.oversightRequired === 'function') return SIM.oversightRequired(s.items ? s : { ...s, items: [] });
-  return FUNCTIONS.reduce((a, f) => a + fnOversight(s, f), 0);
-}
-export function oversightHave(s) {
-  // A placement-era state has no items list; older sim helpers still iterate it.
-  if (typeof SIM.oversightProvided === 'function') return SIM.oversightProvided(s.items ? s : { ...s, items: [] });
-  return s.ops?.oversightProvided ?? 0;
+  const automation = Object.fromEntries(Object.entries(s.automation).map(([f, a]) => [f, f === fn ? a : { ...a, level: 0 }]));
+  return oversightRequired({ ...s, automation });
 }
 
 // Oversight hours a person would provide on duty: the sim's own total with them on oversight,
 // minus the total with them off it.
 export function overseerHours(s, p) {
   const withAs = (type) => ({ ...s, staff: s.staff.map((x) => (x.id === p.id ? { ...x, assignment: { type, targetId: null } } : x)) });
-  return Math.max(0, oversightHave(withAs('oversight')) - oversightHave(withAs('idle')));
+  return Math.max(0, oversightProvided(withAs('oversight')) - oversightProvided(withAs('idle')));
 }
 
 // Everyone who can take oversight now: the people on duty first, then the most hours added.
@@ -101,8 +88,8 @@ function panelOf(ctx, tab) {
       const costEl = h('b.num');
       const debtEl = h('b.num');
       bind((st) => {
-        const req = oversightNeeded(st);
-        const prov = oversightHave(st);
+        const req = oversightRequired(st);
+        const prov = oversightProvided(st);
         setText(reqEl, `${Math.round(req)}h`);
         setText(provEl, `${Math.round(prov)}h`);
         const short = req > 0 && prov < req;
@@ -172,7 +159,7 @@ function panelOf(ctx, tab) {
       for (const fn of FUNCTIONS) {
         const a = s.automation[fn] ?? { level: 0, model: 'chatgbt' };
         // The era caps each function; levels above the cap stay visible but locked.
-        const cap = call('automationCap', s, fn) ?? 1;
+        const cap = automationCap(s, fn);
         const capWhy = cap <= 0 ? (s.era?.id === 'chatgbt' ? 'Arrives with Agents' : 'Arrives with the ChatGBT moment') : `Capped at ${Math.round(cap * 100)}% until Agents`;
         const seg = h('div.seg', null, ...LEVELS.map((lv) => {
           const over = lv > cap + 1e-6;
@@ -234,7 +221,7 @@ function panelOf(ctx, tab) {
         h('div.row', null, h('b.pname', { text: p.name }), h('span.spacer'), sw),
         h('div.small', { text: p.desc }),
         h('div.row.wrap', null,
-          (() => { const c = call('policyCost', s, p.id) ?? p.weeklyCost; const grows = c !== (p.weeklyCost ?? 0); const perLaunch = PER_LAUNCH_COST[p.id]?.(); if (perLaunch) return h('span.pill', { title: `${fmtMoney(perLaunch)} for each boxed launch; no weekly cost` }, icon('money'), ` ${fmtMoney(perLaunch)}/launch`); return h('span.pill', { title: !c ? 'No weekly cost' : grows ? `${fmtMoney(c)} a week now. Grows with the company.` : `${fmtMoney(c)} a week` }, icon('money'), c ? ` ${fmtMoney(c)}/wk` : ' Free'); })(),
+          (() => { const c = policyCost(s, p.id); const grows = c !== (p.weeklyCost ?? 0); const perLaunch = PER_LAUNCH_COST[p.id]?.(); if (perLaunch) return h('span.pill', { title: `${fmtMoney(perLaunch)} for each boxed launch; no weekly cost` }, icon('money'), ` ${fmtMoney(perLaunch)}/launch`); return h('span.pill', { title: !c ? 'No weekly cost' : grows ? `${fmtMoney(c)} a week now. Grows with the company.` : `${fmtMoney(c)} a week` }, icon('money'), c ? ` ${fmtMoney(c)}/wk` : ' Free'); })(),
           !unlocked && !on ? h('span.pill.warn', null, icon('lock', { size: 12 }), ` ${policyLockText(p)}`) : on ? h('span.pill.good', null, icon('check'), ' Active') : null,
           rivals.length ? h('span', { class: rivalOn && !on ? 'pill warn' : 'pill', title: 'Only one of these can be on at a time' },
             icon('migrate', { size: 12 }), rivalOn && !on ? ` Turns off ${POLICY[rivalOn].name}` : ` Either this or ${rivals.map((id) => POLICY[id].name).join(', ')}`) : null));

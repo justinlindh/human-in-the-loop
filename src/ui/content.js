@@ -12,7 +12,8 @@ import { periodCopy } from '../data/period-content.js';
 import { comboFit } from '../data/combos.js';
 import { incumbentFor } from '../data/incumbents.js';
 import { B } from '../sim/balance.js';
-import { call } from './simapi.js';
+import { isUnlocked } from '../sim/unlocks.js';
+import { deskCapacity } from '../sim/office.js';
 
 export { B };
 
@@ -69,10 +70,7 @@ export function trendMult(state, kind, key) {
   return (kind === 'angle' ? t?.angleMods?.[key] : t?.categoryMods?.[key]) ?? 1;
 }
 
-export function policyUnlocked(state, p) {
-  if (state.unlocks) return call('isUnlocked', state, `policy.${p.id}`) ?? state.unlocks[`policy.${p.id}`] != null;
-  try { return !!p.unlock?.(state); } catch { return false; }
-}
+export const policyUnlocked = (state, p) => isUnlocked(state, `policy.${p.id}`);
 export function policyLockText(p) {
   return p.lockText ?? 'Not unlocked yet';
 }
@@ -90,13 +88,8 @@ export function roleColor(role) { return ROLES[role]?.color ?? '#8a8a8a'; }
 export function roleName(role) { return ROLES[role]?.name ?? role; }
 export function traitInfo(id, state) { return periodCopy(state, 'traits', TRAIT[id]) ?? { id, name: id.replace(/_/g, ' '), desc: '' }; }
 
-// Seats: the sim's desk count when it has one, else desk sets placed, else the stage's fixed capacity.
-export function capacityOf(state) {
-  const d = call('deskCapacity', state);
-  if (typeof d === 'number') return d;
-  if (state.office?.placed) return state.office.placed.filter((p) => p.itemId === 'desk').length;
-  return OFFICE_STAGES[state.officeStage]?.capacity ?? 4;
-}
+// Seats: one for each desk set placed.
+export { deskCapacity as capacityOf };
 
 export const ASSIGNMENT_LABEL = {
   project: 'Project', maintenance: 'Maintenance', oversight: 'Oversight', mentor: 'Mentoring', hardProblem: 'Hard Problem',

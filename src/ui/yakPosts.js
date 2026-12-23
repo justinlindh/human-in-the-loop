@@ -1,11 +1,11 @@
 // The founder's quick posts in Yak: a Post button at the foot of Yak opens a picker of predefined
 // posts (a pep talk, "who broke prod?", pizza...). Everything about them comes from the sim's
 // postOptions(state): label, effect hint, and why one can't be posted now. The post and the team's
-// replies arrive as ordinary chat, so they thread like any message. The bar stays hidden without
-// the sim helper, and when it returns no posts (posts are off). On phones the picker opens as a sheet over the bottom of the screen.
+// replies arrive as ordinary chat, so they thread like any message. The bar stays hidden when
+// there are no posts (posts are off). On phones the picker opens as a sheet over the bottom of the screen.
 import { h, setText, toggleClass } from './dom.js';
 import { icon } from './icons.js';
-import { SIMX } from './simapi.js';
+import { postOptions } from '../sim/posts.js';
 import { phoneLayout } from './media.js';
 import { chatApp, chatAppName } from '../data/early-eras.js';
 
@@ -26,7 +26,7 @@ export function createPostBar({ layer, getState, onPost }) {
     icon('channel.community', { size: 14 }));
   bar.style.display = 'none';
 
-  const options = () => { const l = SIMX.postOptions?.(getState()); return l?.length ? l : null; };
+  const optionsOf = (s) => { const l = postOptions(s); return l.length ? l : null; };
 
   function row(o) {
     const off = o.available === false;
@@ -40,7 +40,7 @@ export function createPostBar({ layer, getState, onPost }) {
   }
 
   function show() {
-    const list = options();
+    const list = optionsOf(getState());
     if (!list) return;
     close();
     const sheet = phoneLayout();
@@ -80,8 +80,7 @@ export function createPostBar({ layer, getState, onPost }) {
     week = s.week;
     appId = app.id;
     headBtn.setAttribute('aria-label', `Post to ${app.name}`);
-    const all = SIMX.postOptions ? SIMX.postOptions(s) : null;
-    const list = all?.length ? all : null;
+    const list = optionsOf(s);
     const ready = list ? list.filter((o) => o.available !== false).length : 0;
     const next = list ? `${appId}|${list.length}|${ready}` : 'none';
     if (next === sig) return;

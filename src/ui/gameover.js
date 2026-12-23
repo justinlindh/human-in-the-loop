@@ -1,6 +1,6 @@
 import { pAfter, pClear } from './pclock.js';
 import { h, fmtMoney, fmtNum, calendarDate } from './dom.js';
-import * as SIM from '../sim/index.js';
+import { scoreRun, fundingKept } from '../sim/endgame.js';
 import { icon } from './icons.js';
 import { B } from '../sim/balance.js';
 import { ERA_STARTS, CAREER_MODES, careerMode } from '../data/era-modes.js';
@@ -48,35 +48,32 @@ export function createGameOver({ layer, controls, sfx, act }) {
         ? [`${CAREER_MODES.long_career.name}, complete`, 'From a box on a shelf to the modern run: every chapter and twenty modern years are done. The company can keep going.']
         : ['A career worth keeping', 'The early chapter and twenty modern years are complete. The company can keep going.']
       : g.reason === 'retired' ? RETIRED[g.retiredVia] : HEADLINE[g.reason]) ?? [g.won ? 'You won' : 'Game over', ''];
-    let run = null;
-    try { run = typeof SIM.scoreRun === 'function' ? SIM.scoreRun(s) : null; } catch { run = null; }
+    const run = scoreRun(s);
     const d = calendarDate(s);
     const lines = (g.epilogue ?? []).map((t) => h('p.epi', { text: t }));
-    const rows = run?.breakdown ? BREAKDOWN.filter(([k]) => k in run.breakdown).map(([k, label]) => {
+    const rows = BREAKDOWN.map(([k, label]) => {
       const v = Math.round(run.breakdown[k]) || 0;
       // A counted row says how many and what each is worth, so "Attacks that got through -200" is one attack, not a total of 200.
       const n = COUNTED[k] ? s.stats?.[COUNTED[k]] ?? 0 : null;
       const text = n === null ? label : n === 0 ? `${label} (none)` : `${label} (${fmtNum(n)} × ${fmtNum(Math.round(Math.abs(v) / n))})`;
       return h('div.kv', null, h('span', { text }), h(`b.num${v < 0 ? '.bad-t' : ''}`, { text: `${v > 0 ? '+' : ''}${fmtNum(v)}` }));
-    }) : [];
+    });
     // Multipliers under the raw rows, so the breakdown lands exactly on the score.
-    if (run?.breakdown) {
-      const raw = Math.max(0, Object.values(run.breakdown).reduce((a, v) => a + v, 0));
-      rows.push(h('div.kv.sum', null, h('span', { text: 'Points' }), h('b.num', { text: fmtNum(Math.round(raw)) })));
-      if (!g.won) rows.push(h('div.kv', null, h('span', { text: 'Run lost' }), h('b.num.bad-t', { text: 'x0.5' })));
-      if (s.flags?.diluted) rows.push(h('div.kv', null, h('span', { text: 'VC dilution' }), h('b.num.bad-t', { text: `x${B.dilutionScoreMult}` })));
-      const funding = B.funding[s.founding?.funding]?.scoreMult ?? 1;
-      if (funding !== 1) rows.push(h('div.kv', null, h('span', { text: 'Funding' }), h('b.num', { text: `x${funding}` })));
-      if (s.flags?.incubatorCut) rows.push(h('div.kv', null, h('span', { text: 'Incubator cut' }), h('b.num', { text: `x${1 - s.flags.incubatorCut}` })));
-      // The era multiplier is the dial that keeps an earlier start's score at its stated share of a Classic run's.
-      const eraNote = (share) => (share ? h('div.small.muted.kvnote', { text: `Scaled so a typical run lands near ${Math.round(share * 100)}% of a Classic run's score.` }) : null);
-      if (erasPreview && s.founding?.startEra) rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.startEra]?.name ?? s.founding.startEra} start` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(s.founding.startEra !== 'classic' ? B.eraStarts[s.founding.startEra]?.scoreShare : null));
-      if (erasPreview && s.founding?.startMode === 'takeover') rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.takeoverEra]?.name ?? s.founding.takeoverEra} takeover` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(B.takeover?.scoreShare?.[s.founding.takeoverEra]));
-      rows.push(h('div.kv.sum', null, h('span', { text: 'Score' }), h('b.num', { text: fmtNum(g.score ?? run.score) })));
-    }
+    const raw = Math.max(0, Object.values(run.breakdown).reduce((a, v) => a + v, 0));
+    rows.push(h('div.kv.sum', null, h('span', { text: 'Points' }), h('b.num', { text: fmtNum(Math.round(raw)) })));
+    if (!g.won) rows.push(h('div.kv', null, h('span', { text: 'Run lost' }), h('b.num.bad-t', { text: 'x0.5' })));
+    if (s.flags?.diluted) rows.push(h('div.kv', null, h('span', { text: 'VC dilution' }), h('b.num.bad-t', { text: `x${B.dilutionScoreMult}` })));
+    const funding = fundingKept(s);
+    if (funding !== 1) rows.push(h('div.kv', null, h('span', { text: 'Funding' }), h('b.num', { text: `x${funding}` })));
+    if (s.flags?.incubatorCut) rows.push(h('div.kv', null, h('span', { text: 'Incubator cut' }), h('b.num', { text: `x${1 - s.flags.incubatorCut}` })));
+    // The era multiplier is the dial that keeps an earlier start's score at its stated share of a Classic run's.
+    const eraNote = (share) => (share ? h('div.small.muted.kvnote', { text: `Scaled so a typical run lands near ${Math.round(share * 100)}% of a Classic run's score.` }) : null);
+    if (erasPreview && s.founding?.startEra) rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.startEra]?.name ?? s.founding.startEra} start` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(s.founding.startEra !== 'classic' ? B.eraStarts[s.founding.startEra]?.scoreShare : null));
+    if (erasPreview && s.founding?.startMode === 'takeover') rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.takeoverEra]?.name ?? s.founding.takeoverEra} takeover` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(B.takeover?.scoreShare?.[s.founding.takeoverEra]));
+    rows.push(h('div.kv.sum', null, h('span', { text: 'Score' }), h('b.num', { text: fmtNum(g.score ?? run.score) })));
     const anniversary = g.reason === 'anniversary';
     // The share card: drawn once on a canvas that doubles as the preview, saved or copied from the same pixels.
-    const cardData = runCardData(s, { title, score: g.score ?? run?.score ?? 0 });
+    const cardData = runCardData(s, { title, score: g.score ?? run.score });
     const cardCanvas = h('canvas.go-card-img', { 'aria-label': `${cardData.company}: ${title}, score ${fmtNum(cardData.score)}` });
     const shareNote = h('span.small.muted.go-share-note', { role: 'status' });
     const shareBtn = (label, ic, run_, done, failed) => h('button.btn', { onclick: async () => {
@@ -96,12 +93,12 @@ export function createGameOver({ layer, controls, sfx, act }) {
         icon(g.won ? 'award' : 'gameover', { size: 44 }),
         h('div', null, h('h1', { text: title }), h('div.go-sub', { text: sub })),
         h('span.spacer'),
-        h('div.go-score', null, h('span.small', { text: 'Score' }), h('b.num', { text: fmtNum(g.score ?? run?.score ?? 0) }))),
+        h('div.go-score', null, h('span.small', { text: 'Score' }), h('b.num', { text: fmtNum(g.score ?? run.score) }))),
       h('div.go-body', null,
         h('div.go-left', null,
           h('div.small.muted', { text: `${s.companyName} · ${d.year}, week ${d.week}` }),
           h('div.go-stats', null,
-            h('div.kv', null, h('span', { text: 'Valuation' }), h('b.num', { text: fmtMoney(run?.valuation ?? 0) })),
+            h('div.kv', null, h('span', { text: 'Valuation' }), h('b.num', { text: fmtMoney(run.valuation) })),
             h('div.kv', null, h('span', { text: 'Peak MRR' }), h('b.num', { text: fmtMoney(s.stats?.peakMrr ?? 0) })),
             h('div.kv', null, h('span', { text: 'Launches' }), h('b.num', { text: String(s.stats?.launches ?? 0) })),
             h('div.kv', null, h('span', { text: 'People hired' }), h('b.num', { text: String(s.stats?.hires ?? 0) }))),

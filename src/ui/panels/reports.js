@@ -10,9 +10,9 @@ import { lineChart, stackedChart, sample } from '../charts.js';
 import { wrapperRisk } from './marketing.js';
 import { retireOptions, retireBanner, ipoRows, ipoChecklist } from '../retire.js';
 import { B } from '../../sim/balance.js';
-import { PURPOSE_INFO } from '../v2content.js';
+import { PURPOSE_INFO } from '../../data/purpose.js';
+import { deskCapacity } from '../../sim/office.js';
 import { picker, personOption } from '../picker.js';
-import { call } from '../simapi.js';
 import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
@@ -286,8 +286,6 @@ function rivalCard(s) {
     h(`span.pill${tone ? `.${tone}` : ''}`, { text: label }));
 }
 
-const PURPOSE_AFFECTS = 'Keeps meaning steady when the work changes. Choices that go against the mission test it; passing a test strengthens it.';
-
 // The company's mission and how well it is holding up.
 function purposeCard(s) {
   const pu = s.purpose;
@@ -295,9 +293,9 @@ function purposeCard(s) {
   const v = Math.max(0, Math.min(100, pu.value ?? 0));
   const tests = (pu.tests ?? []).slice(-3).reverse();
   return h('div.card.purposecard', null,
-    h('div.row', null, icon('idea', { size: 20 }), h('b', { text: 'Purpose' }), h('span.small.muted', { text: pu.mission ? ` "${PURPOSE_INFO?.missions?.[pu.mission]?.name ?? pu.mission}"` : ' No mission yet' }), h('span.spacer'),
+    h('div.row', null, icon('idea', { size: 20 }), h('b', { text: 'Purpose' }), h('span.small.muted', { text: pu.mission ? ` "${PURPOSE_INFO.missions[pu.mission]?.name ?? pu.mission}"` : ' No mission yet' }), h('span.spacer'),
       h('div.bar', { style: { width: '10em' } }, h('i', { style: { width: `${v}%`, background: 'var(--purple)' } })), h('b.num', { text: String(Math.round(v)) })),
-    h('div.small.muted', { text: PURPOSE_INFO?.affects ?? PURPOSE_AFFECTS }),
+    h('div.small.muted', { text: PURPOSE_INFO.affects }),
     tests.length ? h('div.ptests', null, ...tests.map((t) => h('div.ptest', null,
       h(`span.num.${(t.delta ?? 0) >= 0 ? 'good-t' : 'bad-t'}`, { text: `${(t.delta ?? 0) >= 0 ? '+' : ''}${Math.round(t.delta ?? 0)}` }),
       h('span', { text: t.text ?? '' }), h('span.small.muted', { text: Number.isFinite(t.week) ? `${calendarDate(s, t.week).year} Q${calendarDate(s, t.week).quarter}` : '' })))) : null);
@@ -316,7 +314,7 @@ function acquisitionsView(ctx, s, bind) {
     const why = h('span.why.small');
     bind((st) => {
       const need = c.staff ?? 0;
-      const free = Math.max(0, (call('deskCapacity', st) ?? Infinity) - st.staff.length);
+      const free = Math.max(0, deskCapacity(st) - st.staff.length);
       const r = st.cash < c.price ? 'Not enough cash' : free < need ? `Needs ${need} free desk${need === 1 ? '' : 's'} (${free} free)` : '';
       acq.disabled = !!r;
       setText(why, r);

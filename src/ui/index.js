@@ -56,7 +56,7 @@ import { dealBeats } from './deals.js';
 import { createMailButton, mailBeats, mailOn } from './mail.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
-import { GOALS, GOAL, goalReward, SIM_HAS_MEANING_UNLOCK, unlockInfo, CATALOG } from './v2content.js';
+import { GOALS, GOAL, goalReward, unlockInfo, CATALOG } from './v2content.js';
 
 // UI sound cues go out as window events so the audio lane needs no reference to the UI.
 export function sfx(name) {
@@ -268,7 +268,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     items = split.card;
     keys = keys.filter((k) => items.some((it) => it.key === k));
     // Meaning always gets its own reveal card, after the era card when they arrive together.
-    const revealMeaning = keys.includes('meaning') || (era?.eraId === 'chatgbt' && !SIM_HAS_MEANING_UNLOCK);
+    const revealMeaning = keys.includes('meaning');
     if (era) {
       const d = state.pendingDecision;
       const own = d && d.eventId === `era_${era.eraId}` ? d.title : null;

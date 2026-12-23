@@ -1,20 +1,19 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SIMX } from './simapi.js';
+import { advice } from '../sim/advisors.js';
 import { createAdvisors } from './advisor.js';
 import { pReset } from './pclock.js';
 import { B } from '../sim/balance.js';
 
+vi.mock('../sim/advisors.js', async (load) => ({ ...(await load()), advice: vi.fn() }));
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
 
-const real = SIMX.advice;
 const line = { key: 'runway', advisor: 'cfo', severity: 2, tier: 2, since: 1, text: 'Runway is short.' };
 let listeners;
-beforeEach(() => { pReset(); listeners = vi.spyOn(globalThis, 'addEventListener'); SIMX.advice = () => [line]; });
+beforeEach(() => { pReset(); listeners = vi.spyOn(globalThis, 'addEventListener'); advice.mockReturnValue([line]); });
 afterEach(() => {
   for (const args of listeners.mock.calls) removeEventListener(...args);
-  SIMX.advice = real;
   delete B.pacing;
   vi.restoreAllMocks();
   document.body.replaceChildren();

@@ -17,7 +17,7 @@
 import { pAfter, pClear } from './pclock.js';
 import { h, setText, toggleClass } from './dom.js';
 import { icon } from './icons.js';
-import { SIMX } from './simapi.js';
+import { advice } from '../sim/advisors.js';
 import { startPlacing } from './openTarget.js';
 import { pacingOn } from './pacing.js';
 import { ADVISOR_LEVELS, advisorLevel } from './settings.js';
@@ -66,19 +66,10 @@ function fillFace(el) {
 }
 if (typeof window !== 'undefined') addEventListener('hitl:portraits', () => { for (const el of document.querySelectorAll('.advface[data-adv]:not(.portrait)')) fillFace(el); });
 
-// The sim's advice for a state, or [] when the sim has none.
-export function adviceFor(s) {
-  if (typeof SIMX.advice !== 'function') return [];
-  try {
-    const list = SIMX.advice(s);
-    return Array.isArray(list) ? list.filter((x) => x && x.key && x.text) : [];
-  } catch { return []; }
-}
-
 // The notices worth reading, most recent first: by the week the sim first noticed each (since), the
 // sim's own ranking breaking ties and standing in when it gives no week.
 export function noticesFor(s) {
-  return adviceFor(s).map((x, i) => ({ x, i })).filter(({ x }) => !isFine(x))
+  return advice(s).map((x, i) => ({ x, i })).filter(({ x }) => !isFine(x))
     .sort((a, b) => (Number(b.x.since ?? -Infinity) - Number(a.x.since ?? -Infinity)) || a.i - b.i).map(({ x }) => x);
 }
 
@@ -86,7 +77,7 @@ export function noticesFor(s) {
 // to EARLIER_LINES older ones.
 export function panelModel(s, focus = null) {
   const list = noticesFor(s);
-  const main = list.find((x) => x.key === focus) ?? list[0] ?? adviceFor(s).find(isFine) ?? null;
+  const main = list.find((x) => x.key === focus) ?? list[0] ?? advice(s).find(isFine) ?? null;
   return { main, earlier: list.filter((x) => x !== main).slice(0, EARLIER_LINES) };
 }
 

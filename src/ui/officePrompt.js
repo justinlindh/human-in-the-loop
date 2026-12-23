@@ -3,7 +3,7 @@
 // New pip. Both clear for good for that office once the player opens Office while the move is
 // possible, or taps Later. They never open anything or pause the game. Whether a move is possible
 // is the Office panel's own test: the sim's officeGateReason passes and the cash covers it.
-import { SIMX } from './simapi.js';
+import { officeGateReason } from '../sim/products.js';
 import { OFFICE_STAGES } from '../data/office.js';
 import { fmtMoney } from './dom.js';
 import { companyKey } from './saveKey.js';
@@ -13,10 +13,7 @@ const seenKey = (company) => `hitl.office.promoted.${company}`;
 
 export function moveAvailable(s) {
   const next = OFFICE_STAGES[s?.officeStage + 1];
-  if (!next) return null;
-  let gate = '';
-  try { gate = SIMX.officeGateReason ? SIMX.officeGateReason(s, next) : ''; } catch { gate = 'unknown'; }
-  return !gate && s.cash >= next.upgradeCost ? next : null;
+  return next && !officeGateReason(s, next) && s.cash >= next.upgradeCost ? next : null;
 }
 
 export function createOfficePrompt() {

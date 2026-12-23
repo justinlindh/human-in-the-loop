@@ -120,7 +120,7 @@ export function createBuildMode({ layer, ctx, controls }) {
 
   function autoPlace() {
     if (!mode) return;
-    const spot = firstFit(ctx.getState(), mode.itemId, mode.rot) ?? [1, 2, 3].map((k) => firstFit(ctx.getState(), mode.itemId, (mode.rot + k) % 4)).find(Boolean);
+    const spot = firstFit(ctx.getState(), mode.itemId);
     if (!spot) {
       const why = checkPlace(ctx.getState(), { itemId: mode.itemId, x: 0, y: 0, rot: mode.rot }).reason;
       ctx.toast(why === 'Not enough cash' ? why : 'No room for that here', 'warn');
