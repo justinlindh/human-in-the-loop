@@ -1,5 +1,5 @@
 /* ---------- office shop ---------- */
-.hitl .stagecard { display: flex; align-items: center; gap: 1em; flex-wrap: wrap; margin-bottom: 0.9em; }
+.hitl .stagecard { display: flex; align-items: flex-start; gap: 1em; flex-wrap: wrap; margin-bottom: 0.9em; }
 .hitl .stagecard .movecard { display: flex; flex-direction: column; gap: 0.45em; width: min(27em, 100%); }
 .hitl .shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(18em, 1fr)); gap: 0.7em; }
 .hitl .item { display: flex; flex-direction: column; gap: 0.45em; }

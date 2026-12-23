@@ -14,7 +14,7 @@ function whenOf(s, week) {
 }
 
 const counted = (id, label, have, need, met) => ({
-  id, met, meter: Math.min(1, have / need), label: `${need} ${label}`, now: `${Math.floor(have)} of ${need}`,
+  id, met, meter: Math.min(1, have / need), label: `${need} ${label}`, now: `${Math.floor(Math.min(have, need))} of ${need}`,
 });
 
 // stage: the stage or expansion step being gated. cost: what the move itself takes, listed last.
