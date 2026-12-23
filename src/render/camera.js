@@ -10,8 +10,10 @@ const ZOOM_MAX = 5;           // the closest zoom on the Office Floor, a desk pr
 // Set a little above the Floor's own span, so every Office Floor layout keeps a scale of exactly 1.
 const FLOOR_SPAN_M = 14.5;
 const REF_ASPECT = 1.6;
-// Screen space the HUD covers, in CSS px; the office is fitted into what is left.
-const INSET = { top: 90, bottom: 100, left: 120, right: 150 };
+// Screen space kept clear for the HUD, in CSS px; the office is centred and fitted in what is left.
+const INSET = { top: 100, bottom: 90, left: 120, right: 150 };
+const SIDES = Object.keys(INSET);
+const BARE = 16;              // the margin on each side of a screen with no HUD, such as the title
 // Keys that pan the view (lower-cased `KeyboardEvent.key`), as [x, y] screen directions.
 const LEFT = [1, 0], RIGHT = [-1, 0], UP = [0, 1], DOWN = [0, -1];
 export const PAN_KEYS = new Map([
@@ -46,6 +48,9 @@ export function createCameraRig(canvas) {
   const zoomMax = () => ZOOM_MAX * officeScale;
   let aspect = 1;
   let viewW = 1, viewH = 1;
+  const covered = { top: 0, bottom: 0, left: 0, right: 0 };     // setInset's strips
+  let hudShown = true;
+  const insetShown = { ...INSET };                              // the insets as drawn, easing to insets()
   let shakeTime = 0;
   let shakeDur = 0;
   let shakeAmp = 0;
@@ -64,9 +69,24 @@ export function createCameraRig(canvas) {
   }
 
   function insets() {
-    // Small windows shrink the reserved bands proportionally.
-    const k = Math.min(1, viewH / 1080);
-    return { top: INSET.top * k, bottom: INSET.bottom * k, left: INSET.left * k, right: INSET.right * k };
+    // Small windows shrink the reserved bands proportionally. A card's strip is in real px, so it
+    // counts whole, and the wider of the two holds on each side.
+    const k = Math.min(1, viewH / 1080), out = {};
+    for (const side of SIDES) out[side] = Math.max(hudShown ? INSET[side] * k : BARE, covered[side]);
+    return out;
+  }
+
+  // The strips of the view a card covers, in CSS px in from each edge: the office is centred and fitted
+  // in what is left. All 0 leaves only the HUD's own bands, or a small margin on a screen without it.
+  function setInset(strips = {}, { instant = false, hud = true } = {}) {
+    for (const side of SIDES) covered[side] = Math.max(0, Number(strips[side]) || 0);
+    hudShown = hud;
+    refit();
+    if (instant) settleInset();
+  }
+  function settleInset() {
+    fitShown = fitHeight;
+    Object.assign(insetShown, insets());
   }
 
   // Fit the bounds box into the HUD-free part of the view at the goal yaw.
@@ -106,7 +126,7 @@ export function createCameraRig(canvas) {
     viewW = Math.max(1, w); viewH = Math.max(1, h);
     aspect = viewW / viewH;
     refit();
-    fitShown = fitHeight;
+    settleInset();
   }
 
   function clampGoal() {
@@ -260,10 +280,11 @@ export function createCameraRig(canvas) {
     const dir = viewDir(yaw);
     rightV.crossVectors(WORLD_UP, dir).normalize();
     upV.crossVectors(dir, rightV).normalize();
-    const ins = insets();
-    const wpp = worldPerPx();
-    const ox = (ins.right - ins.left) / 2 * wpp;
-    const oy = (ins.bottom - ins.top) / 2 * wpp;
+    const ins = insets(), kIns = 1 - Math.exp(-dt * 4);
+    for (const side of SIDES) insetShown[side] += (ins[side] - insetShown[side]) * kIns;
+    const wpp = fitShown / zoom / viewH;
+    const ox = (insetShown.right - insetShown.left) / 2 * wpp;
+    const oy = (insetShown.top - insetShown.bottom) / 2 * wpp;
     tmp.copy(target).add(shakeOffset).addScaledVector(rightV, ox).addScaledVector(upV, oy);
     camera.position.copy(tmp).addScaledVector(dir, DISTANCE);
     camera.up.set(0, 1, 0);
@@ -287,7 +308,7 @@ export function createCameraRig(canvas) {
   }
 
   return {
-    camera, target, setBounds, resize, update, shake, focus, jump, dispose, rotate,
+    camera, target, setBounds, setInset, resize, update, shake, focus, jump, dispose, rotate,
     get yaw() { return yaw; },
     // Which of the four views the camera is turning to, 0 to 3 (0 is the starting view).
     get yawStep() { return ((Math.round((yawGoal - Math.PI / 4) / (Math.PI / 2)) % 4) + 4) % 4; },
@@ -300,5 +321,12 @@ export function createCameraRig(canvas) {
     get lastInput() { return lastInput; },
     get goal() { return goal.clone(); },
     get zoomGoal() { return zoomGoal; },
+    // How far up the picture the framed office sits, 0 (bottom) to 1: the middle with no card, whatever
+    // the HUD's own bands.
+    get focusLine() {
+      const own = hudShown ? (INSET.bottom - INSET.top) * Math.min(1, viewH / 1080) : 0;
+      const line = 0.5 + (insetShown.bottom - insetShown.top - own) / 2 / viewH;
+      return Math.abs(line - 0.5) < 1e-4 ? 0.5 : line;
+    },
   };
 }
