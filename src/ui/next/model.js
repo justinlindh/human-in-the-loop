@@ -48,7 +48,7 @@ const EARNED = { office: 'office', reports: 'company' };
 export function menuHidden(s, id, rows = []) {
   const key = EARNED[id];
   // A menu a link has already taken the player into stays: the save keeps that under its own tip key.
-  return !!key && !!s.unlocks && s.unlocks[key] === undefined && !s.tipsSeen?.[`menu.${id}`] && !rows.some((r) => numberOn(r) === id);
+  return !!key && !!s.unlocks && s.unlocks[key] === undefined && !Object.hasOwn(s.tipsSeen ?? {}, `menu.${id}`) &&!rows.some((r) => numberOn(r) === id);
 }
 
 // Messy code this high is worth a meter before anything has broken.

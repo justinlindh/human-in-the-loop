@@ -1068,6 +1068,9 @@ const CHECKS = {
       const H = window.__HITL;
       H.state.pendingDecision = null;
       H.state.asks = [];
+      // All five menus are measured.
+      H.state.unlocks.office ??= 1;
+      H.state.unlocks.company ??= 1;
     });
     // The folded chat's tab is wider under a longer app name, so the early eras' apps are tried too.
     const eras = [null, 'preinternet', 'web2'];

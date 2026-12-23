@@ -130,6 +130,13 @@ describe('menus that wait to be earned', () => {
     expect(menuHidden(s, 'reports')).toBe(false);
   });
 
+  it('keeps a menu opened in week 0, before anything has been built', () => {
+    const s = createGame({ seed: 3 });
+    s.tipsSeen['menu.reports'] = 0;
+    s.tipsSeen['menu.office'] = 0;
+    expect([menuHidden(s, 'office'), menuHidden(s, 'reports')]).toEqual([false, false]);
+  });
+
   it('shows both in a save from before menus arrived', () => {
     const s = createGame({ seed: 3 });
     s.unlocks.office = 0;
