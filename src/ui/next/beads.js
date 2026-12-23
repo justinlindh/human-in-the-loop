@@ -1,6 +1,7 @@
-// A meter as beads on a wire: ten beads of ten points each, counted ones at the left, the rest at the right.
-// Each bead is its own element moved by a transform, one after another, while the number counts with them.
-// Timings follow the kit's "Moving" rules.
+// Beads on a wire: ten beads of ten points each, counted ones at the left, the rest at the right.
+// Each bead is its own element moved by a transform, one after another, while a meter's number counts
+// with them. Timings follow the kit's "Moving" rules. A wire that slides where it can be seen
+// dispatches `hitl:beads`, which the audio side knocks to.
 import { h, setText, toggleClass } from '../dom.js';
 
 export const BEADS = 10;
@@ -18,15 +19,14 @@ export function moves(from, to) {
   return { order, delay, duration: ONE_MS, total: ONE_MS + delay * (n - 1) };
 }
 
-export function createMeter(cls, label) {
-  const value = h('b.nx-fig');
-  const rate = h('span.nx-rate');
-  const beads = Array.from({ length: BEADS }, (_, i) => h('i', { style: { '--i': String(i) } }));
-  const el = h(`div.nx-meter.nx-m-${cls}`, null,
-    h('div.nx-mlabel', null, h('span', { text: label }), rate, value),
-    h('span.nx-wire', null, ...beads));
+const stillMotion = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const onScreen = (el) => el.isConnected && (el.checkVisibility?.() ?? true);
 
-  let count = null, to = 0, from = 0, began = 0, lasts = 0, shown = null, tried = null;
+// The wire alone, for a row or a page that shows its own label. `colour` names the counted beads' hue.
+export function createWire(colour) {
+  const beads = Array.from({ length: BEADS }, (_, i) => h('i', { style: { '--i': String(i) } }));
+  const el = h(`span.nx-wire.nx-c-${colour}`, null, ...beads);
+  let count = null, tried = null, hue = '';
 
   function place(i, spot, ms, delay) {
     const b = beads[i];
@@ -35,31 +35,28 @@ export function createMeter(cls, label) {
     b.dataset.spot = spot;
   }
 
-  function number(now) {
-    const k = lasts ? Math.min(1, (now - began) / lasts) : 1;
-    const v = Math.round(from + (to - from) * (1 - (1 - k) * (1 - k)));
-    if (v !== shown) { shown = v; setText(value, v); }
-  }
-
   return {
-    el, rate, value,
-    // jump: no motion (4x). preview: the value a choice under the pointer would give, or null.
-    set(next, { now = performance.now(), jump = false, preview = null } = {}) {
-      const target = Math.round(next);
+    el,
+    // A colour that overrides the wire's own, for a value whose hue carries its state. '' restores it.
+    tint(value) {
+      if (value === hue) return;
+      hue = value;
+      el.style.setProperty('--bead-on', value);
+    },
+    // jump: no motion (4x, long lists). preview: the value a choice under the pointer would give, or null.
+    set(next, { jump = false, preview = null } = {}) {
       const n = beadCount(next);
       const first = count === null;
-      if (first || target !== to) {
-        from = first ? target : shown ?? to;
-        to = target;
-        began = now;
-        const plan = moves(first ? n : count, n);
-        lasts = first || jump ? 0 : plan.total;
-      }
       toggleClass(el, 'nx-jump', first || jump);
       if (n !== count) {
-        const plan = moves(count ?? n, n);
         if (first) beads.forEach((b, i) => place(i, i < n ? 'on' : 'off', 0, 0));
-        else plan.order.forEach((i, k) => place(i, i < n ? 'on' : 'off', jump ? 0 : plan.duration, jump ? 0 : plan.delay * k));
+        else {
+          const plan = moves(count, n);
+          plan.order.forEach((i, k) => place(i, i < n ? 'on' : 'off', jump ? 0 : plan.duration, jump ? 0 : plan.delay * k));
+          if (!jump && !stillMotion() && onScreen(el)) {
+            dispatchEvent(new CustomEvent('hitl:beads', { detail: { count: plan.order.length, together: plan.duration === DROP_MS } }));
+          }
+        }
         count = n;
       }
       // Trying a choice: the beads it would move go halfway and wait; the number holds.
@@ -76,6 +73,40 @@ export function createMeter(cls, label) {
         const lean = i === leaner && Math.abs(rest) > 0.05 ? `${(-rest * 2 * LEAN_PX).toFixed(1)}px` : '0px';
         if (b.style.getPropertyValue('--lean') !== lean) b.style.setProperty('--lean', lean);
       });
+    },
+  };
+}
+
+export function createMeter(cls, label) {
+  const value = h('b.nx-fig');
+  const rate = h('span.nx-rate');
+  const wire = createWire(cls);
+  const el = h(`div.nx-meter.nx-m-${cls}`, null,
+    h('div.nx-mlabel', null, h('span', { text: label }), rate, value),
+    wire.el);
+
+  let count = null, to = 0, from = 0, began = 0, lasts = 0, shown = null;
+
+  function number(now) {
+    const k = lasts ? Math.min(1, (now - began) / lasts) : 1;
+    const v = Math.round(from + (to - from) * (1 - (1 - k) * (1 - k)));
+    if (v !== shown) { shown = v; setText(value, v); }
+  }
+
+  return {
+    el, rate, value, wire,
+    set(next, { now = performance.now(), jump = false, preview = null } = {}) {
+      const target = Math.round(next);
+      const n = beadCount(next);
+      const first = count === null;
+      if (first || target !== to) {
+        from = first ? target : shown ?? to;
+        to = target;
+        began = now;
+        lasts = first || jump ? 0 : moves(count, n).total;
+      }
+      count = n;
+      wire.set(next, { jump, preview });
       number(now);
     },
     tick: (now) => number(now),

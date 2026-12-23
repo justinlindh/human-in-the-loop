@@ -108,7 +108,9 @@
 .hitl .stafftable td:last-child { border-right: 0.13em solid var(--line); border-radius: 0 0.6em 0.6em 0; }
 .hitl .stafftable td.nm b { white-space: nowrap; }
 .hitl .stafftable td.paycol { white-space: nowrap; font-weight: 700; }
-.hitl .stafftable .mcol .bar, .hitl .stafftable .kcol .bar { width: 5.5em; flex: none; }
+.hitl .stafftable .nx-wire { --size-bead: 5px; }
+.hitl .dstat .nx-wire { --size-bead: 8px; }
+.hitl .pstat .nx-wire { --size-bead: 7px; }
 .hitl .stafftable .num { min-width: 1.6em; text-align: right; font-size: 0.9em; }
 .hitl .stafftable .mico { width: 1.2em; }
 .hitl .stafftable td.tr { max-width: 14em; }
