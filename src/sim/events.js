@@ -27,6 +27,7 @@ import { sensibleValue, founderCall, playedQuietly, takesOffJob, LEAST_BAD } fro
 import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
+import { firstTestStuck } from './first-test.js';
 import { periodAllows, periodText } from '../data/period-content.js';
 import { packAllows } from './packs.js';
 
@@ -67,6 +68,7 @@ export function fillText(state, rng, text, subjectId, vars = null) {
     .replaceAll('{founder}', v.founder ?? 'A founder')
     .replaceAll('{product}', v.product ?? product?.name ?? liveProducts(state).at(-1)?.name ?? 'production')
     .replaceAll('{company}', state.companyName)
+    .replaceAll('{testStuck}', firstTestStuck(state))
     .replaceAll('{incumbent}', v.incumbent)
     .replaceAll('{collapseWeeks}', String(v.collapseWeeks ?? B.outageCollapseWeeks))
     .replaceAll('{rivalFounder}', v.rivalFounder ?? 'Their founder')
