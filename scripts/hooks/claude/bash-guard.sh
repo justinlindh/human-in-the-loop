@@ -2,8 +2,8 @@
 # Claude Code PreToolUse hook for Bash. Denies (exit 2, reason on stderr):
 #   - pkill -f / pgrep -f: they match their own command line and kill or find the wrong process;
 #   - git push to main, or a forced push;
-#   - scripts/ci-pr.sh by hand: auto CI (scripts/auto-ci.sh) is the one path to local CI. The reviewer's
-#     --allow-bot runs and an explicit HITL_MANUAL_CI=1 get through;
+#   - scripts/ci-pr.sh by hand: a PR is gated by GitHub's smoke check and the review, not local CI. The
+#     reviewer's --allow-bot runs and an explicit HITL_MANUAL_CI=1 get through;
 #   - scripts/review-verdict.sh from a worktree on a lane branch (<lane>/<topic> other than lead/): only
 #     the reviewer (detached worktrees) and team-lead (main, lead/) post verdicts;
 #   - a test run piped into grep, tail or head that gates a git commit or push: the gate then rides on
@@ -43,7 +43,7 @@ cipr_cmds="$(awk '/<<-?[[:space:]]*'"'"'?[A-Za-z_]+'"'"'?/ && !inside { match($0
   | sed -E "s/'[^']*'/Q/g; s/\"([^\"\\\\]|\\\\.)*\"/Q/g" \
   | grep -E '(^|[[:space:]/;&|(])ci-pr\.sh[[:space:]]+[0-9]+([[:space:];&|)]|$)' || true)"
 if [ -n "$cipr_cmds" ] && ! grep -qE -- '--allow-bot|HITL_MANUAL_CI=1' <<<"$cipr_cmds"; then
-  deny "local CI has one path: auto CI runs scripts/ci-pr.sh on every PR head within a couple of minutes (scripts/auto-ci.sh). Watch the local-ci status instead, or add the ci-rerun label for a fresh run. If you really need a run by hand (the integrator debugging CI), prefix it with HITL_MANUAL_CI=1."
+  deny "no local CI runs on a PR: it merges on GitHub's smoke check and the review, so run npm run smoke before pushing. If you really need scripts/ci-pr.sh by hand (the integrator debugging CI), prefix it with HITL_MANUAL_CI=1."
 fi
 
 # review-verdict.sh run from a lane's worktree (a branch <lane>/<topic> other than lead/ or main): only the
