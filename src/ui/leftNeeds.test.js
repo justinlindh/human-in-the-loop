@@ -4,7 +4,7 @@ import { dispatch } from '../sim/index.js';
 import { game, addProduct } from '../../tests/sim/helpers.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { needRows, numberOn } from './next/model.js';
-import { IDLE_LEFT_WEEKS } from './needs.js';
+import { LEFT_WEEKS } from './needs.js';
 
 // A saved company with one thing of the kind wrong, and how that thing gets solved.
 const company = () => {
@@ -46,8 +46,33 @@ const leaveAll = (s, left) => { for (const r of asks(s, left)) left.leave(r.leav
 // The store over one game in progress, writing through the sim's own actions.
 const storeFor = (s) => createLeftNeeds({ act: (a) => dispatch(s, a), live: () => s });
 
+// These clear and start again with every project, so they wait out their weeks whatever happens.
+const QUIET = ['nobody on maintenance', 'an idle person'];
+
 describe('leaving a row', () => {
-  for (const [name, kind] of Object.entries(KINDS)) {
+  for (const name of QUIET) {
+    it(`${name}: stays away for ${LEFT_WEEKS} weeks though it was solved and started again in between`, () => {
+      const s = company();
+      KINDS[name].break(s);
+      const left = storeFor(s);
+      leaveAll(s, left);
+      s.week += 4;
+      KINDS[name].solve(s);
+      expect(asks(s, left)).toEqual([]);
+      s.week += 4;
+      s.ops.maintenanceShortfall = name === 'nobody on maintenance' ? 0.5 : s.ops.maintenanceShortfall;
+      if (name === 'an idle person') KINDS[name].break(s);
+      expect(asks(s, left)).toEqual([]);
+
+      const loaded = JSON.parse(JSON.stringify(s));
+      loaded.week += LEFT_WEEKS - 9;
+      expect(asks(loaded, storeFor(loaded))).toEqual([]);
+      loaded.week += 1;
+      expect(asks(loaded, storeFor(loaded)).length).toBeGreaterThan(0);
+    });
+  }
+
+  for (const [name, kind] of Object.entries(KINDS).filter(([n]) => !QUIET.includes(n))) {
     it(`${name}: stays away after loading and much later, and returns once it was solved and starts again`, () => {
       const s = company();
       kind.break(s);
@@ -59,7 +84,7 @@ describe('leaving a row', () => {
       // Saved, loaded again and played on.
       const later = JSON.parse(JSON.stringify(s));
       const loaded = storeFor(later);
-      later.week += name === 'an idle person' ? IDLE_LEFT_WEEKS - 1 : 100;
+      later.week += 100;
       expect(asks(later, loaded)).toEqual([]);
 
       kind.solve(later);
@@ -70,13 +95,17 @@ describe('leaving a row', () => {
     });
   }
 
-  it('brings an idle person back after a year', () => {
+  it('forgets an answered question and a chosen path', () => {
     const s = company();
-    KINDS['an idle person'].break(s);
+    s.staff[0].pathPending = true;
+    s.chatPrompts = [{ id: 'p1' }];
     const left = storeFor(s);
     leaveAll(s, left);
-    s.week += IDLE_LEFT_WEEKS;
-    expect(asks(s, left).map((r) => r.key)).toEqual(['idle']);
+    expect(Object.keys(s.needsLeft)).toHaveLength(2);
+    s.staff[0].pathPending = false;
+    s.chatPrompts[0].resolved = true;
+    asks(s, left);
+    expect(s.needsLeft).toEqual({});
   });
 
   it('brings a move back once, when its date has passed', () => {

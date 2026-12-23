@@ -10,8 +10,10 @@ import { brokenTime } from '../sim/products.js';
 import { outageHeadline } from '../sim/incidents.js';
 import { chatAppName } from '../data/early-eras.js';
 
-// How long a person with nothing to do stays off the list after "Leave it".
-export const IDLE_LEFT_WEEKS = 52;
+// How long maintenance, and a person with nothing to do, stay off the list after "Leave it", whatever happens in
+// between: both clear and start again every time a project ends.
+export const LEFT_WEEKS = 52;
+export const quiet = (key) => key === 'upkeep' || key.startsWith('idle:');
 // A failing product has to climb this far over the warning line before it counts as solved.
 const SOLVED_MARGIN = 10;
 
@@ -199,19 +201,20 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
 export function standing(s) {
   const keys = new Set();
   const sig = needsSignals(s);
-  if (sig.noMaintenance || upkeepShort(s)) keys.add('upkeep');
+  for (const p of s.chatPrompts ?? []) if (!p.resolved) keys.add(`prompt:${p.id}`);
+  for (const p of s.staff) if (p.pathPending) keys.add(`path:${p.id}`);
   for (const p of live(s)) {
     if (p.health < B.needsYou.health + SOLVED_MARGIN) keys.add(`weak:${p.id}`);
     if (p.migrationDueWeek != null) keys.add(`mig:${p.id}`);
   }
   for (const j of s.projects) if (stalledProject(s, j)) keys.add(`proj:${j.id}`);
   for (const p of s.staff) if (p.mood !== 'away' && strainOf(p) >= B.strainRecoveredBelow) keys.add(`strain:${p.id}`);
-  for (const p of idleStaff(s)) keys.add(`idle:${p.id}`);
   return keys;
 }
 
-// Which left problems go back on the list by being solved. The rest stay left for good.
-export const comesBack = (key) => /^(upkeep|weak:|mig:|proj:|strain:|idle:)/.test(key);
+// Which left problems are forgotten once solved, so the same trouble starting again is a new row. A quiet one
+// waits out its weeks instead, and anything else stays left for good.
+export const comesBack = (key) => /^(weak:|mig:|proj:|strain:|prompt:|path:)/.test(key);
 
 // Opens what a row's button points at.
 export function goNeed(ui, go) {
