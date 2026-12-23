@@ -7,7 +7,7 @@ export const isPeriod = (state) => !!PERIOD_CHAT_APPS[state?.era?.id];
 const SHARED = {
   research: {
     observability: { name: 'Operations Console', desc: 'One place for server logs and warning lights. Outages fixed 40% faster and rarely unfixable.' },
-    ci_cd: { name: 'Nightly Build', desc: 'The build runs while everyone sleeps. +10% reliability, slower health decay.' },
+    ci_cd: { name: 'Nightly Build', desc: 'The build runs while everyone sleeps. +10% reliability, products wear out 20% slower when maintenance is short.' },
     design_system: { name: 'Interface Style Guide', desc: 'The same buttons in every dialog. +10% polish.' },
     red_team_suite: { name: 'Security Test Lab', desc: 'Try to break in before somebody else does. +10 security posture.' },
   },
@@ -48,7 +48,7 @@ export const PERIOD_COPY = {
     security_scare: { name: 'Server Break-in', text: 'A company made the front page for the wrong reason. Everyone wants a firewall diagram.' },
   } },
   web2: { ...SHARED, research: { ...SHARED.research,
-    ci_cd: { name: 'Build Server', desc: 'Every check-in gets a build and a test run. +10% reliability, slower health decay.' },
+    ci_cd: { name: 'Build Server', desc: 'Every check-in gets a build and a test run. +10% reliability, products wear out 20% slower when maintenance is short.' },
     design_system: { name: 'Component Library', desc: 'Reusable controls, including the browser workarounds. +10% polish.' },
   }, trends: {
     steady: { name: 'Paying Visitors', text: 'The revenue report contains revenue. Nobody has put it in a glossy reflection yet.' },
