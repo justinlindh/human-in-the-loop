@@ -147,6 +147,14 @@ async function boot() {
     ui?.showTitle();
   }
 
+  // Founding options (logoColor, tagline, founders, funding) pass straight through to the sim. The preview
+  // and the new game both build from this, so the founders shown are the founders played.
+  const founding = (opts) => ({
+    ...opts,
+    seed: Number.isFinite(opts.seed) ? opts.seed : randomSeed(),
+    companyName: opts.companyName || 'Loopworks',
+  });
+
   const controls = {
     setSpeed: (k) => { speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
     getSpeed: () => speed,
@@ -165,12 +173,27 @@ async function boot() {
     // No options means "back to the title" (the game-over screen's New Game).
     newGame: (opts, preparedState) => {
       if (!opts) { showTitle(); return; }
-      const seed = Number.isFinite(opts.seed) ? opts.seed : randomSeed();
-      // Founding options (logoColor, tagline, founders, funding) pass straight through to the sim.
-      const founding = { ...opts, seed, companyName: opts.companyName || 'Loopworks' };
       // A fresh state has no slot yet; its first save takes a new one, so earlier companies stay.
       // The takeover review hands off its prepared state to avoid running the predecessor again.
-      startPlaying(realSim ? preparedState ?? simMod.createGame(founding) : sim.state);
+      startPlaying(realSim ? preparedState ?? simMod.createGame(founding(opts)) : sim.state);
+    },
+    // Title screen only: puts a company in the office behind it, from founding options or { saveId },
+    // and returns its state. null goes back to the title's own scene. It never saves or runs the clock.
+    // Returns null, leaving the scene alone, while playing or when the slot will not load.
+    previewScene: (what) => {
+      if (playing || !realSim) return null;
+      let state;
+      if (what?.saveId != null) {
+        state = controls.peekSave(what.saveId);
+        if (!state) return null;
+      } else {
+        state = simMod.createGame(what ? founding(what) : { seed: randomSeed() });
+      }
+      pacer.reset();
+      attention.reset();
+      yakPacer.reset(); simT = 0;
+      useState(state);
+      return state;
     },
     // Loads a slot by id (default: the last one written).
     continueGame: (id) => {
