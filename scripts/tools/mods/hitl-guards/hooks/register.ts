@@ -1,5 +1,5 @@
 import type { Register, EngineInterface } from 'claude-code'
-import { branchSwitch, busyCores, busyLimit, createdPr, handWrittenWait, heldPr, isRenderJob, isTimingJob, quietPrefix, noticeNote, ownersOf, parseNotice, repoRelative, shellWrites, stripTrailers, type ShellWrite } from './rules.ts'
+import { branchSwitch, busyCores, busyLimit, createdPr, handWrittenWait, heldPr, isRenderJob, isTimingJob, TIMING_PREFIX, noticeNote, ownersOf, parseNotice, repoRelative, shellWrites, stripTrailers, type ShellWrite } from './rules.ts'
 
 // Shared guards for the Human in the Loop lanes (issue #1313). Each guard fails open: an error in one
 // passes the call on untouched.
@@ -118,35 +118,38 @@ async function ensureAutoMerge($: EngineInterface, pr: string): Promise<string |
 }
 
 export const register: Register = on => {
-  // A render or a capture waits for cores to spare: up to ten minutes, then it runs anyway, since its
-  // result does not depend on speed. A bench measures time, so it is refused instead. A hand-written loop
-  // on the load average is refused: those have no cap.
+  // A bench measures time, so it waits for cores to spare and is refused if none come in ten minutes.
+  // A hand-written loop on the load average is refused: those have no cap.
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     if (!(await inRepo($))) return next(e)
     if (handWrittenWait(e.command)) return { deny: 'hitl-guards: do not hand-write a wait on /proc/loadavg (it has no cap, and load stays high with cores idle). Use scripts/tools/wait-quiet.sh -- <command> (--timing only for frame-time measurements).' }
-    let waited = 0, still = ''
+    // Only a run that measures time waits. Other renders give the same result on a busy machine, and
+    // the render lock's GPU slots bound how many run at once.
+    if (!isRenderJob(e.command) || !isTimingJob(e.command)) return next(e)
+    // A background call must not hold the turn: the wait runs in the shell, ahead of the command.
+    if (e.run_in_background) return next({ ...e, command: TIMING_PREFIX + e.command })
+    let waited = 0
     try {
-      if (isRenderJob(e.command) && e.run_in_background) {
-        // A background call must not hold the turn: the wait runs in the shell, ahead of the command.
-        return next({ ...e, command: quietPrefix(isTimingJob(e.command)) + e.command })
+      let m = await readBusy($, next.signal)
+      while (m && m.busy >= busyLimit(m.cores) && waited < HOLD_MAX_MS) {
+        $.ui.status(`hitl-guards: holding a timing run, ${m.busy} of ${m.cores} cores busy (under ${busyLimit(m.cores)} to start)`)
+        await $.clock.sleep(HOLD_POLL_MS - SAMPLE_MS, { signal: next.signal })
+        waited += HOLD_POLL_MS
+        m = await readBusy($, next.signal)
       }
-      if (isRenderJob(e.command)) {
-        let m = await readBusy($, next.signal)
-        while (m && m.busy >= busyLimit(m.cores) && waited < HOLD_MAX_MS) {
-          $.ui.status(`hitl-guards: holding a render, ${m.busy} of ${m.cores} cores busy (under ${busyLimit(m.cores)} to start)`)
-          await $.clock.sleep(HOLD_POLL_MS - SAMPLE_MS, { signal: next.signal })
-          waited += HOLD_POLL_MS
-          m = await readBusy($, next.signal)
-        }
-        if (waited) $.ui.status(undefined)
-        if (m && m.busy >= busyLimit(m.cores)) {
-          still = `, with ${m.busy} of ${m.cores} cores still busy`
-          if (isTimingJob(e.command)) return { deny: `hitl-guards: ${m.busy} of ${m.cores} cores still busy after ${waited / 60000} min, so this timing run did not start. Use scripts/tools/wait-quiet.sh --timing -- <command> in the background.` }
-        }
-      }
-    } catch { /* fail open */ }
+      if (m && m.busy >= busyLimit(m.cores)) return { deny: `hitl-guards: ${m.busy} of ${m.cores} cores still busy after ${waited / 60000} min, so this timing run did not start. Use scripts/tools/wait-quiet.sh --timing -- <command> in the background.` }
+    } catch { /* fail open */ } finally {
+      // Also when the call is cut short mid-wait: a status line stays until it is cleared.
+      $.ui.status(undefined)
+    }
     const ran = await next(e)
-    return waited && ran.deny === undefined ? { ...ran, context: [...(ran.context ?? []), `hitl-guards: held ${waited / 1000} s for cores to free up${still}, then ran it.`] } : ran
+    return waited && ran.deny === undefined ? { ...ran, context: [...(ran.context ?? []), `hitl-guards: held ${waited / 1000} s for cores to free up, then ran it.`] } : ran
+  })
+
+  // A reload starts the module over: clear any status line the one before it left.
+  on('session.start', async ($, e, next) => {
+    try { $.ui.status(undefined) } catch { /* fail open */ }
+    return next(e)
   })
 
   // Session trailers in a commit message or PR text: the commit-msg hook refuses them after the gate.
