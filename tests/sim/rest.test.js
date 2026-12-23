@@ -30,7 +30,7 @@ const project = (s, over = {}) => {
 const outage = (s, productId, weeks = 0) => { s.outage = { productId, kind: 'infra', severity: 2, weeks, unrecoverable: false }; };
 
 // One week of the systems that move a person's energy and meaning, as tick() runs them.
-const MOVES = ['work', 'products', 'vacation', 'sick-leave', 'strain', 'meaning', 'staff-upkeep'];
+const MOVES = ['work', 'products', 'vacation', 'sick-leave', 'strain', 'meaning', 'booked-leave', 'staff-upkeep'];
 function week(s) {
   const ctx = makeCtx(s);
   for (const sys of getSystems()) if (MOVES.includes(sys.name)) sys.fn(ctx);
@@ -227,7 +227,7 @@ describe('restOptions', () => {
     const out = restOptions(s, p.id);
     expect(kinds(out)).toEqual(['off', 'sabbatical']);
     const off = pick(out, 'off');
-    expect(off.cost).toEqual({ cash: 0, weeksAway: B.timeOffWeeks, startsIn: 1 });
+    expect(off.cost).toEqual({ cash: 0, weeksAway: B.timeOffWeeks, startsIn: 2 });
     dispatch(s, off.action);
     expect(kinds(restOptions(s, p.id))).toEqual([]);
     for (let i = 0; i < off.cost.startsIn + off.cost.weeksAway; i++) week(s);
