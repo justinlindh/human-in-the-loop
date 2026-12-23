@@ -1,0 +1,25 @@
+/* The Energy glass. --fill is 0 to 100; only transforms move. */
+.hitl .nx-tube { --w: 20px; --len: 44px; --fill: 100; --liquid: var(--stamina); position: relative; display: inline-block; flex: none; width: var(--w); height: var(--len); overflow: hidden; vertical-align: middle; box-sizing: content-box; border: 2px solid var(--ink); border-radius: 4px 4px calc(var(--w) / 2) calc(var(--w) / 2); background: var(--well); }
+.hitl .nx-tube-lg { --w: 28px; --len: 66px; border-width: 3px; }
+.hitl .nx-tube-sm { --w: 13px; --len: 30px; }
+.hitl .nx-tube[data-band="low"] { --liquid: var(--debt); }
+.hitl .nx-tube[data-band="bad"] { --liquid: var(--debt-ink); }
+/* A shine down the glass, over the liquid. */
+.hitl .nx-tube::after { content: ''; position: absolute; left: 18%; top: 8%; bottom: 14%; width: 18%; border-radius: 1em; background: #ffffff66; }
+.hitl .nx-tube-liquid { position: absolute; inset: 0; background: var(--liquid); transform: translateY(calc((100 - var(--fill)) * 1%)); transition: transform 700ms ease-in-out, background-color 700ms; }
+.hitl .nx-tube-surface { position: absolute; left: -25%; right: -25%; top: -1px; height: 4px; border-radius: 50%; background: color-mix(in srgb, var(--liquid) 55%, white); transform-origin: 50% 50%; }
+.hitl .nx-tube-mark { position: absolute; left: 0; width: 55%; height: 2px; bottom: calc(var(--at) - 1px); background: var(--ink); z-index: 1; }
+.hitl .nx-tube.nx-jump .nx-tube-liquid { transition: none; }
+
+/* On its side: the same glass filling from the left. */
+.hitl .nx-tube-lie { width: var(--long); height: var(--thick); border-radius: 4px calc(var(--thick) / 2) calc(var(--thick) / 2) 4px; --long: 112px; --thick: 14px; }
+.hitl .nx-tube-lie.nx-tube-lg { --long: 168px; --thick: 20px; }
+.hitl .nx-tube-lie.nx-tube-sm { --long: 62px; --thick: 10px; }
+.hitl .nx-tube-lie::after { left: 6%; right: 10%; top: 15%; bottom: auto; width: auto; height: 20%; }
+.hitl .nx-tube-lie .nx-tube-liquid { transform: translateX(calc((var(--fill) - 100) * 1%)); }
+.hitl .nx-tube-lie .nx-tube-surface { left: auto; right: -1px; top: -25%; bottom: -25%; width: 4px; height: auto; }
+.hitl .nx-tube-lie .nx-tube-mark { left: calc(var(--at) - 1px); bottom: 0; width: 2px; height: 55%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hitl .nx-tube-liquid { transition: none; }
+}

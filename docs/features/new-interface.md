@@ -39,6 +39,7 @@
 ## People
 
 - The People menu opens on the team by what they do. Whoever is idle comes first, with up to three jobs they could take and what each would change (and what would suffer), "Something else" and "Leave it"; then the worn out, each project, maintenance ("nobody on it", or how many more people it needs), support and checking with the share covered when it is under all of it, and the other jobs, one energy bar each, with burnt out, coasting and a waiting career path as tags. The full table is behind "Compare", not on a phone.
+- Energy is liquid in a small glass, not beads, on a person's page and on each row of the People list: it stands as high as the Energy, marked where the game warns (and where people slow down), turns amber and then dark amber on the way down, and sloshes when it changes (still with reduced motion).
 - A person's page: how rested they are (Energy) and, when the game can tell, about how many weeks until they burn out. Someone worn out or heading that way gets up to three things that would help, each with what it changes, what waits meanwhile, its price and its time away, none marked as best. Under their four skills, "Growth" holds level, pay, path, mood, traits and record, "Other work" holds every job, mentoring, training and leave, with "See as" and "Let go" beside them; the first press of "Let go" says their know-how goes too. Once Meaning is revealed, a line under its bar in "Growth" says what it is and what would bring it back for this person, naming only what the company can give them now.
 
 ## Unchecked agents
