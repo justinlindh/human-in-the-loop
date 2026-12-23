@@ -1058,15 +1058,17 @@ Part = {
 
 ```js
 pendingDecision.size               // 'company' | 'ordinary', worked out when the card opens
-pendingDecision.choices[i].agree   // true: this choice changes the company, and UI asks for a second press
+pendingDecision.choices[i].agree   // true: this choice changes the company, and UI marks it
 chatPrompts[i].size                // 'small' for a small decision that opened as a prompt; null for an ordinary prompt
 ```
 
 - An open `pendingDecision` always stops the clock. A small decision never becomes one: it opens as a Yak prompt, its choices are the prompt's `options`, it keeps its `stage`, and it runs on the prompt timer. Unanswered, it takes its ask default.
 - Opened from the queue, `askPresented` reports a small decision as `kind: 'prompt'` with its `promptId`, though `askQueued` said 'decision'.
 - A decision with more than three choices is never small, because a prompt holds two or three.
-- `size` in the event's data overrides the rule. `agree` is false on every choice unless the card's `size` is 'company', so a card set to 'ordinary' never asks for a second press. An event whose data sets 'company' also marks in data which of its choices ask.
-- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those, and today's popup asks only on them.
+- `size` in the event's data overrides the rule, except for a price over half the cash in hand (below), which always wins. `agree` is false on every choice unless the event is 'company' by its data or by the rule. An event whose data sets 'company' also marks in data which of its choices ask.
+- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those. Today's popup never asks twice.
+- A choice changes the company when the company is still different a few years later and the player can't simply undo it. A choice that leaves things as they are never has `agree`.
+- A choice whose certain cost is over half the cash in hand makes `size` 'company' too, without setting `agree`: a stray press must not spend half the cash, and nothing is marked.
 - Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
 
 ### How often a product is broken
@@ -1143,7 +1145,7 @@ runwayAfterHire(state, { job, candidateId? }) -> { weeks, warn, seniority }   //
 - UI shows it where a cause has fix 'staff' and no `helpers`: the weeks a hire would leave ("Hiring would leave about 9 weeks of cash"), as a warning when `warn` is true. On the hiring list, reached from there, each candidate shows their own.
 - It never blocks or refuses a hire, and the `hire` action doesn't change.
 - With `weeks` null, UI says nothing about cash.
-- `follower` skips a hire for a failing product when `warn` is true. That stays behind a bot option until the interface shows the warning, and is then its default. The other bots don't read it.
+- `follower` skips a hire for a failing product when `warn` is true. The other bots don't read it.
 
 ### Jobs for someone idle
 
@@ -1169,7 +1171,8 @@ restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   
 // change, worse: [{ label, from, to, unit }], as in jobSuggestions; worse is [] when nothing suffers
 //   change[0] is always Energy: for a 'job', what they gain or lose a week in the old job and the new one; for the others, Energy now and on their return
 //   Meaning is listed too where the option changes it
-//   worse holds what waits meanwhile, e.g. { label: 'Weeks left on Quarterly Synergy', from: 3, to: 4, unit: 'count' }
+//   worse holds what waits meanwhile, e.g. { label: 'Weeks left on Quarterly Synergy', from: 3, to: 4, unit: 'count', project: { id, name, stops: false } }
+//   worse[].project: { id, name, stops } | null; null for an entry that isn't about a project. stops: true when nobody would be left to finish it
 // cost: { cash, weeksAway, startsIn }   // startsIn: weeks until it begins, above 0 only when a workshop has to finish first
 ```
 
@@ -1178,6 +1181,7 @@ restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   
 - When `why` is 'meaning', UI says so. Time away gives them some Meaning back, but the same job can drain it again, so UI says that rest alone doesn't fix it, never that it doesn't help.
 - A 'job' is offered only when it saves at least 1 Energy a week, and UI words it as tiring them less, never as rest, unless they would gain Energy in it. It is often missing. A 'sabbatical' needs only its policy: any number of people can be on one.
 - Every option shows its cash, its weeks away and everything in `worse`. UI shows them in the order given and never says which is best. For the skills a course gives, UI reads `trainOffer`.
+- A project that waits reads as a sentence: "Legalese ships 1 week later", or "Nobody is left on Legalese" when it `stops`. It can be one they aren't on, because someone on a hard problem helps every new product and update.
 - With no option, UI says that nothing can start now and still opens every job.
 - Neither read draws game randomness.
 
@@ -1232,7 +1236,7 @@ clockHeld(state) -> boolean                  // pure export from src/sim/index.j
 - A menu arrives with no event, no card and no pause, never goes away again, and delays no other unlock.
 - **Nothing the player needs is ever hidden.** A menu arrives at the latest when something sends the player to it: a warning, a question, an advisor's suggestion, or a refusal it could solve. A hire refused with 'No free desk' brings Office.
 - The sim refuses nothing because a menu is hidden, so bots, tests and tools play as before.
-- Saves without the keys load them as 0: both menus are there.
+- Saves without `tipsSeen` are from before this and load both menus as 0, so both are there. A newer save keeps a hidden menu hidden.
 
 **Tips**
 - UI owns the keys and the texts, one sentence each, shown once, at the moment it is about. `seeTip` emits no event and changes nothing in play.

@@ -154,6 +154,7 @@ export function staffPanel(ctx, arg) {
     (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5)].join('|') : 'gone'; },
     (s, bind) => renderDetail(s, bind));
   const hire = hireView(ctx);
+  if (arg?.tab === 'hire') hire.focus(arg.job);
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
   let sqShown = null;
   // On the new screen the team is a list by what people do, with the table behind Compare.
@@ -450,7 +451,7 @@ export function staffPanel(ctx, arg) {
     },
     show(a) {
       if (a?.tab === 'squads') { if (tab !== 'squads') { tab = 'squads'; detailId = null; t.set('squads'); render(); } squads.focus(a.squadId); }
-      else if (a?.tab === 'hire') { tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
+      else if (a?.tab === 'hire') { hire.focus(a.job); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
       else if (a?.staffId) { tab = 'team'; detailId = a.staffId; landing = landingOf(a); t.set('team'); render(); showFocus(); }
     },
   };

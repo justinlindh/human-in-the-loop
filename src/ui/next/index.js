@@ -12,7 +12,7 @@ import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived } from './model.js';
 import { goNeed } from '../needs.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
@@ -65,13 +65,16 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
   const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
   const calendar = h('div.nx-calendar');
+  const incomeStat = fig('Income', income);
+  // What has been shown stays for as long as this company is on screen.
+  const seenYet = new WeakMap();
   // A tried choice's cash takes the place of the week's label, where it covers nothing.
   const weekStat = fig('Each week', week);
   weekStat.prepend(delta);
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
     h('div.nx-money', null, cash),
-    weekStat, fig('Income', income), fig('Team', team),
+    weekStat, incomeStat, fig('Team', team),
     brand.el, know.el, debt.el,
     calendar);
 
@@ -175,7 +178,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         h('div.nx-acts', null,
           h('button.nx-btn.nx-turn', { type: 'button', text: r.verb, onclick: () => go(r.go) }),
           r.quick ? h('button.nx-btn', { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null,
-          r.tone !== 'danger' ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); needsSig = ''; slowAt = -Infinity; } }) : null)));
+          r.tone !== 'danger' && !r.stays ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); needsSig = ''; slowAt = -Infinity; } }) : null)));
   }
 
   function renderNeeds(s, rows, folded) {
@@ -206,6 +209,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     }
     const job = watched && lastS?.projects.find((j) => j.id === watched);
     if (job) return office.set(crewOf(s, job).filter((p) => !p.remote).map((p) => ({ id: p.id, ring: true, text: '' })));
+    if (beforeFirstProduct(s)) {
+      const founder = s.staff.find((p) => p.founder && !p.remote && p.mood !== 'away');
+      return office.set(founder ? [{ id: founder.id, ring: true, text: 'What are we making?', onClick: () => open('build') }] : []);
+    }
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const isLeft = left.for(s);
     const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
@@ -284,8 +291,16 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setHidden(delta, !preview);
     toggleClass(weekStat, 'nx-trying', !!preview);
     if (preview) setText(delta, shortAmount(preview));
+    const here = arrived(s);
+    const seen = seenYet.get(s) ?? seenYet.set(s, new Set()).get(s);
+    for (const [k, yes] of Object.entries(here)) if (yes) seen.add(k);
+    setHidden(incomeStat, !seen.has('income'));
+    // News that was worth keeping, and a chat the player opened, are never held back.
+    toggleClass(yak, 'nx-notyet', !seen.has('chat') && !layer.classList.contains('nx-chat') && !yak.querySelector('.nx-kept'));
     for (const [m, part, key] of meters) {
       const moved = previewView?.moved[part];
+      // A choice that would move a meter brings it up, so the consequence is on screen.
+      setHidden(m.el, !seen.has(part) && !moved);
       m.set(s[key], { now, jump: speed >= 4, preview: moved ? s[key] + moved : null });
     }
 
@@ -309,7 +324,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
       // A small question is already on screen in the chat, so it has no row.
       const asked = new Set(openSmall(s).map((p) => `prompt:${p.id}`));
-      const rows = needRows(s, ui.extraNeeds?.(s) ?? [], left.for(s)).filter((r) => !asked.has(r.key));
+      const rows = firstWeekRows(s, needRows(s, ui.extraNeeds?.(s) ?? [], left.for(s))).filter((r) => !asked.has(r.key));
       // A product's open page already says what is wrong with it.
       const shown = ui.productPage?.openId();
       const danger = rows.find((r) => r.tone === 'danger' && !(r.go?.[0] === 'product' && r.go[1] === shown));
@@ -323,7 +338,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const absent = !!s.unlocks && s.unlocks.models == null;
       setHidden(items.models, absent);
     }
-    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week].join('|');
+    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s)].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);

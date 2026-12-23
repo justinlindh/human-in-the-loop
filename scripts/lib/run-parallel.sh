@@ -19,6 +19,8 @@ ended() {
 report() { # <name> <header note>
   echo "==== $1 ($2)"
   cat "$dir/$1.log"
+  # A progress line cut off mid-way must not swallow the next header.
+  [ -z "$(tail -c1 "$dir/$1.log")" ] || echo
 }
 stopped() { # <signal> <number>
   trap '' TERM INT HUP
