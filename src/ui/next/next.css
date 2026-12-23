@@ -233,6 +233,7 @@
 .hitl .nx .nx-choice { touch-action: manipulation; display: flex; align-items: center; gap: var(--space-3); min-height: var(--size-choice); width: 100%; text-align: left; font: inherit; color: var(--ink); background: var(--gloss), var(--row); border: 3px solid transparent; border-radius: var(--radius-row); box-shadow: 0 var(--edge-row) 0 var(--row-edge), var(--cast-s); padding: var(--space-2) var(--space-3); margin-bottom: var(--edge-row); cursor: pointer; }
 .hitl .nx .nx-choice.nx-on { border-color: var(--turn); box-shadow: 0 0 0 2px var(--turn-line); }
 .hitl .nx .nx-choice.nx-off { opacity: 0.65; }
+.hitl .nx .nx-changes { align-self: flex-start; padding: 0 0.6em; border-radius: 1em; background: var(--turn); color: var(--ink); font-size: var(--text-note); font-weight: 700; }
 .hitl .nx .nx-key { flex: none; width: var(--size-choice-key); height: var(--size-choice-key); display: grid; place-items: center; border-radius: var(--radius-chip); background: var(--turn); box-shadow: 0 3px 0 var(--turn-edge); font-weight: 700; }
 .hitl .nx .nx-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hitl .nx .nx-what b { font-size: var(--text-name); }

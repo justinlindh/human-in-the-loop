@@ -42,6 +42,19 @@ describe('the question card', () => {
     expect(taken).toEqual([0, 1]);
   });
 
+  it('marks the choices that change the company only where some do and others do not', () => {
+    const s = createGame({ seed: 11 });
+    const marks = (choices) => {
+      document.body.replaceChildren();
+      const card = createQuestion({ root: document.body, choose: () => {}, onPreview: () => {} });
+      card.update(s, { eventId: 'none', size: 'company', title: 'Sell up?', text: 'Somebody is buying.', choices });
+      return [...document.querySelectorAll('.nx-choice')].map((b) => !!b.querySelector('.nx-changes'));
+    };
+    expect(marks([{ label: 'Sell', agree: true }, { label: 'Stay', agree: false }])).toEqual([true, false]);
+    expect(marks([{ label: 'Sell', agree: true }, { label: 'Merge', agree: true }])).toEqual([false, false]);
+    expect(marks([{ label: 'Watch' }, { label: 'Ignore' }])).toEqual([false, false]);
+  });
+
   it('tries the focused choice on Enter, and never takes the one picked before it', () => {
     const s = createGame({ seed: 11 });
     const taken = [];
