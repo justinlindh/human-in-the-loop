@@ -414,6 +414,12 @@ export function traitChips(ids = [], state) {
   });
 }
 
+// Whose idea a category and angle pair was, while it is still to be launched (state.comboIdeas).
+export function ideaBy(state, key) {
+  const idea = state.comboIdeas?.[key];
+  return idea ? `${String(idea.name).split(' ')[0]}'s idea` : null;
+}
+
 export function stars(fit) {
   // fit in roughly [0.6, 1.5] maps onto 1 to 5 stars
   const n = Math.max(1, Math.min(5, Math.round(((fit - 0.6) / 0.9) * 4 + 1)));

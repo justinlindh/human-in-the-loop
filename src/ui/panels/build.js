@@ -1,6 +1,6 @@
 import { h, setText, setWidth, setClass, fmtMoney, fmtNum, dateOf, calendarDate, toggleClass } from '../dom.js';
 import { CATEGORIES, ANGLES, MODELS, B, MODEL, CATEGORY, ROLES, trendMult, trendPct } from '../content.js';
-import { portrait, liveView, stars, tabs, confirmButton } from '../widgets.js';
+import { portrait, liveView, stars, ideaBy, tabs, confirmButton } from '../widgets.js';
 import { icon } from '../icons.js';
 import { researchView } from './research.js';
 import { ERA, agentsHere } from '../v2content.js';
@@ -122,6 +122,7 @@ export function buildPanel(ctx, arg) {
       const unlocked = s.market.unlockedAngles.includes(a.id);
       if (!unlocked && a.era) continue;
       const fit = form.category ? s.discoveredCombos?.[`${form.category}:${a.id}`] : undefined;
+      const credit = form.category ? ideaBy(s, `${form.category}:${a.id}`) : null;
       const tile = h('button.tile.wide', {
         disabled: !unlocked,
         title: unlocked ? a.blurb : lockText(a),
@@ -130,6 +131,7 @@ export function buildPanel(ctx, arg) {
       h('span.tn', null, unlocked ? null : icon('lock', { size: 13 }), unlocked ? a.name : ` ${a.name}`),
       h('span.tb', { text: unlocked ? a.blurb : lockText(a) }),
       h('span.tf', null, fit !== undefined ? stars(fit) : h('span.faint', { text: form.category && unlocked ? '? fit' : '' }),
+        credit ? h('span.pill.good', null, icon('idea', { size: 12 }), ` ${credit}`) : null,
         a.agentic && unlocked ? h('span.tag', { title: 'Agentic: needs human oversight' }, icon('agentic')) : null,
         unlocked ? trendBadge(trendMult(s, 'angle', a.id)) : null));
       toggleClass(tile, 'on', form.angle === a.id);
@@ -244,6 +246,7 @@ export function buildPanel(ctx, arg) {
       h('div.sumrow', null, h('span', { text: 'Cost' }), h('b.num', { text: fmtMoney(size.cost) })),
       h('div.sumrow', null, h('span', { text: 'Cash after' }), cashAfter),
       h('div.sumrow', null, h('span', { text: 'Combo' }), fit !== undefined ? stars(fit) : h('span.faint', { text: form.category && form.angle ? 'Unknown. Ship to find out!' : '...' })),
+      ideaBy(s, `${form.category}:${form.angle}`) ? h('div.sumrow', null, h('span', { text: 'From' }), h('b', { text: ideaBy(s, `${form.category}:${form.angle}`) })) : null,
       startBtn, note);
 
     return h('div.buildgrid', null,

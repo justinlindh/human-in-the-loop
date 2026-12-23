@@ -47,6 +47,21 @@ export function otherLine(e, name) {
   return `${name}: ${gains.join(', ') || 'no change this time'}`;
 }
 
+const span = ({ min, max }) => (min === max ? `+${Math.round(max)}` : `+${Math.round(min)} to +${Math.round(max)}`);
+
+// What a program can give this person before they go (the sim's trainOffer), as the lines of its card.
+export function offerLines(o) {
+  const lines = [`+${Math.round(o.xp)} XP`];
+  for (const s of o.skills ?? []) {
+    const label = s.skill ? skillName(s.skill) : 'one other skill';
+    lines.push(s.max > 0 ? `${label} ${span(s)}` : `${label} is already at its best`);
+  }
+  if (o.knowledge?.max > 0) lines.push(`know-how ${span(o.knowledge)}`);
+  if (o.meaning?.max > 0) lines.push(`meaning ${span(o.meaning)}`);
+  if (o.brand) lines.push('a little brand');
+  return lines;
+}
+
 export function createTrainingCard(layer, { getState, win = window } = {}) {
   let cur = null;
 

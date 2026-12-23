@@ -3,7 +3,7 @@ import { calendarWeek } from '../../sim/util.js';
 import { ERA_STARTS } from '../../data/era-modes.js';
 import { erasPreview } from '../eraPreview.js';
 import { categoryName, angleName, modelName, productSubtitle, CATEGORY, ANGLE } from '../content.js';
-import { liveView, tabs, stars, confirmButton } from '../widgets.js';
+import { liveView, tabs, stars, ideaBy, confirmButton } from '../widgets.js';
 import { icon } from '../icons.js';
 import { pressOutlet } from '../press.js';
 import { lineChart, stackedChart, sample } from '../charts.js';
@@ -208,7 +208,7 @@ export function reportsPanel(ctx, arg) {
     });
 
   const combos = liveView(
-    (s) => Object.keys(s.discoveredCombos ?? {}).join(),
+    (s) => `${Object.keys(s.discoveredCombos ?? {}).join()}|${Object.keys(s.comboIdeas ?? {}).join()}`,
     (s) => {
       const rows = Object.entries(s.discoveredCombos ?? {}).map(([k, fit]) => {
         const [cat, ang] = k.split(':');
@@ -216,12 +216,13 @@ export function reportsPanel(ctx, arg) {
       }).sort((a, b) => b.fit - a.fit);
       if (!rows.length) return h('div.empty', { text: 'Launch products to learn which category and AI angle combos customers love.' });
       return h('table.combos', null,
-        h('thead', null, h('tr', null, ...['Category', 'AI angle', 'Fit', ''].map((x) => h('th', { text: x })))),
+        h('thead', null, h('tr', null, ...['Category', 'AI angle', 'Fit', '', ''].map((x) => h('th', { text: x })))),
         h('tbody', null, ...rows.map((r) => h('tr', null,
           h('td', null, icon(`cat.${r.cat}`), ` ${CATEGORY[r.cat]?.name ?? r.cat}`),
           h('td', { text: ANGLE[r.ang]?.name ?? r.ang }),
           h('td', null, stars(r.fit)),
-          h('td.num', { text: `${r.fit.toFixed(2)}x` })))));
+          h('td.num', { text: `${r.fit.toFixed(2)}x` }),
+          h('td.small', { text: ideaBy(s, `${r.cat}:${r.ang}`) ?? '' })))));
     });
 
   const acquire = liveView(

@@ -10,6 +10,7 @@ import { hireView } from './hire.js';
 import { squadsView, squadsUnlocked, squadOf, SQUAD_MAX } from './squads.js';
 import { PATHS } from '../../data/paths.js';
 import { TRAINING } from '../../data/training.js';
+import { offerLines } from '../trainingCard.js';
 import { eraAtLeast } from '../../sim/eras.js';
 import { picker, personOption } from '../picker.js';
 import { call } from '../simapi.js';
@@ -47,15 +48,19 @@ export function openTraining(ctx, staffId) {
   // The person's own reason covers all three programs, so it is said once and turns every button off.
   const wait = call('trainReason', ctx.getState(), p.id) ?? null;
   const cards = Object.values(TRAINING).map((t) => {
-    const lines = [`+${t.xp} XP`];
-    if (t.skill) lines.push(`+${t.skill} to one skill`);
-    if (t.meaning) lines.push(`+${t.meaning} meaning`);
-    if (t.knowledge) lines.push(`+${t.knowledge} know-how`);
-    if (t.brand) lines.push('a little brand');
+    // The sim says what this person can get; a workshop's answer follows the chosen skill.
+    const gives = h('div.small');
+    const fill = () => {
+      const offer = call('trainOffer', ctx.getState(), p.id, t.id, t.skill ? focus : null);
+      const lines = offer ? offerLines(offer) : [`+${t.xp} XP`, t.skill && `+${t.skill} to one skill`, t.meaning && `+${t.meaning} meaning`,
+        t.knowledge && `+${t.knowledge} know-how`, t.brand && 'a little brand'].filter(Boolean);
+      setText(gives, lines.join(' \u00b7 '));
+    };
+    fill();
     const focusSel = t.skill ? picker({
       key: `focus:${p.id}:${t.id}`, value: focus, title: 'Which skill the workshop trains',
       options: STATS.map((st) => ({ value: st.id, label: `Focus: ${st.skill}`, icon: st.icon, stat: String(Math.round(p.skills[st.id] ?? 0)) })),
-      onChange: (v) => { focus = v; },
+      onChange: (v) => { focus = v; fill(); },
     }).el : null;
     const go = h('button.btn.small.blue', {
       onclick: () => {
@@ -72,7 +77,7 @@ export function openTraining(ctx, staffId) {
       h('div.row', null, icon(`train.${t.id}`), h('b', { text: t.name }), h('span.spacer'),
         h('span', { class: t.awayWeeks ? 'pill warn' : 'pill good', text: t.awayWeeks ? `Away ${t.awayWeeks}w` : 'No time away' })),
       h('div.small.muted', { text: t.desc }),
-      h('div.small', { text: lines.join(' · ') }),
+      gives,
       focusSel,
       h('div.row', null, why, h('span.spacer'), go));
   });
