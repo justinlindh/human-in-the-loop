@@ -294,7 +294,7 @@ export const B = {
   // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.
   pacing: {
     askQueue: true, askExpiry: true, askRates: true, letterMail: true, quietEvents: true,
-    shownExpiry: true, droughtRule: true, smallDecisions: false, firstTest: false,
+    shownExpiry: true, droughtRule: true, smallDecisions: true, firstTest: false,
   },
   // The first user test under B.pacing.firstTest: the share of the project's work that fixing the problem adds and
   // skipping the test saves, and the points a fixed problem adds to every review.
