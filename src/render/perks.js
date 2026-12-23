@@ -54,9 +54,9 @@ const MODEL_SPOTS = {
   library_l1: [{ x: 0, z: 0.2, anim: 'browse', yaw: Math.PI }],
   library_l2: [{ x: -0.45, z: 0.2, anim: 'browse', yaw: Math.PI }, { x: 0.55, z: 0.1, anim: 'read', seat: 0.45, yaw: -0.44 }],
   library_l3: [{ x: -0.55, z: 0.2, anim: 'browse', yaw: Math.PI }, { x: 0.35, z: 0.45, anim: 'read', seat: 0.45, yaw: -0.35 }],
-  // Beds: the middle of the sleeper, on the seat and clear of the backrest, head toward the pillow (-x).
-  nap_pod_l2: [{ x: -0.03, z: 0.06, anim: 'nap', yaw: Math.PI / 2 }],
-  nap_pod_l3: [{ x: -0.16, z: -0.05, anim: 'nap', yaw: Math.PI / 2 }],
+  // Beds: the middle of the sleeper, on the seat and clear of the backrest, head toward the pillow (+x).
+  nap_pod_l2: [{ x: 0.03, z: 0.06, anim: 'nap', yaw: -Math.PI / 2 }],
+  nap_pod_l3: [{ x: 0.16, z: -0.05, anim: 'nap', yaw: -Math.PI / 2 }],
 };
 
 function perkOf(e) {

@@ -26,9 +26,11 @@ def l1():
 
 
 def l2():
-    parts = soft.couch('c_', 0, 0.1, W=1.55, fabric='fabric_sage', pillow='fabric_terracotta', throw=None, blanket='fabric_mustard')
-    parts += soft.side_table('t_', -1.05, 0.1)
-    parts += soft.mug('m', -1.05, 0.1, 0.48)
+    # The pillow is at +x, the end away from the default camera when the item is not turned, so a
+    # sleeper's face shows. The pod's is too.
+    parts = soft.couch('c_', 0, 0.1, W=1.55, fabric='fabric_sage', pillow='fabric_terracotta', throw=None, blanket='fabric_mustard', head=1)
+    parts += soft.side_table('t_', 1.05, 0.1)
+    parts += soft.mug('m', 1.05, 0.1, 0.48)
     return parts
 
 
@@ -38,8 +40,8 @@ def l3():
         box('plinth', (1.95, 0.95, 0.16), (0, 0.05, 0.08), 'plastic_charcoal', bevel=0.05, segments=3),
         box('tub', (1.85, 0.88, 0.42), (0, 0.05, 0.37), 'plastic_white', bevel=0.16, segments=4),
         box('mattress', (1.6, 0.66, 0.1), (0, 0.05, 0.6), 'fabric_slate', bevel=0.045, segments=3),
-        box('pillow', (0.3, 0.46, 0.09), (-0.62, 0.05, 0.68), 'paper_sheet', bevel=0.04, segments=3),
-        box('duvet', (0.9, 0.7, 0.07), (0.28, 0.05, 0.66), 'fabric_teal', bevel=0.03, segments=2),
+        box('pillow', (0.3, 0.46, 0.09), (0.62, 0.05, 0.68), 'paper_sheet', bevel=0.04, segments=3),
+        box('duvet', (0.9, 0.7, 0.07), (-0.28, 0.05, 0.66), 'fabric_teal', bevel=0.03, segments=2),
         box('console', (0.26, 0.2, 0.34), (1.08, -0.2, 0.33), 'plastic_white', bevel=0.06, segments=3),
         box('step', (0.6, 0.2, 0.1), (0.1, -0.5, 0.05), 'metal_soft', bevel=0.02),
     ]

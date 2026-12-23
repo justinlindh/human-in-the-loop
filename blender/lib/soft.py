@@ -235,9 +235,11 @@ def rolling_board(p, x=0, y=0, rz=0, W=1.4, H=0.85, Z=1.0, seed=4):
 
 # ---- lounge -----------------------------------------------------------------------------------
 
-def couch(p, x=0, y=0, rz=0, W=1.7, D=0.82, fabric='fabric_teal', pillow='fabric_mustard', throw='rug_mustard', blanket=None):
-    """A two-seater with plump cushions, a pillow at -x (where a napper's head goes) and a throw
-    folded over the other arm. blanket is the colour of one lying over the seat's front edge."""
+def couch(p, x=0, y=0, rz=0, W=1.7, D=0.82, fabric='fabric_teal', pillow='fabric_mustard', throw='rug_mustard', blanket=None, head=-1):
+    """A two-seater with plump cushions, a pillow at one end (head: -1 for -x, 1 for +x; a napper's
+    head goes there) and a throw folded over the +x arm. blanket is the colour of one lying over the
+    seat's front edge, at the end away from the pillow."""
+    side = V(-head, 1, 1)
     F = Field((-0.95, -0.5, 0.05), (0.95, 0.52, 0.95), 0.011)
     F.add(rbox((0, 0.01, 0.235), (0.79, 0.37, 0.115), 0.05))
     F.add(rbox((0, 0.31, 0.45), (0.78, 0.085, 0.29), 0.08, rot(-7, 0, 0)), 0.03)
@@ -254,8 +256,8 @@ def couch(p, x=0, y=0, rz=0, W=1.7, D=0.82, fabric='fabric_teal', pillow='fabric
         # A skin over the couch's own surface, cut to the piece that lies on the seat and hangs down in front.
         B = Field(tuple(F.lo), (0.95, 0.52, 0.95), F.h)
         B.D = np.maximum(F.D - 0.024, -(F.D + 0.012))
-        B.keep(lambda q: np.abs(q[..., 0] - 0.33 - 0.12 * q[..., 1]) - 0.21 - 0.01 * np.sin(q[..., 1] * 30), 0.015)
-        B.keep(lambda q: q[..., 1] - 0.1 + 0.15 * q[..., 0], 0.015).keep(lambda q: 0.27 + 0.01 * np.sin(q[..., 0] * 34) - q[..., 2], 0.015)
+        B.keep(lambda q: np.abs(-head * q[..., 0] - 0.33 - 0.12 * q[..., 1]) - 0.21 - 0.01 * np.sin(q[..., 1] * 30), 0.015)
+        B.keep(lambda q: q[..., 1] - 0.1 - head * 0.15 * q[..., 0], 0.015).keep(lambda q: 0.27 + 0.01 * np.sin(q[..., 0] * 34) - q[..., 2], 0.015)
         parts.append(B.mesh(f'{p}blanket', 280, mat(blanket), soft=1.6))
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -263,12 +265,13 @@ def couch(p, x=0, y=0, rz=0, W=1.7, D=0.82, fabric='fabric_teal', pillow='fabric
     lean = rot(-22, 12, 0)
 
     def cushion(q):
-        q = np.abs((q - V(-0.49, 0.145, 0.62)) @ lean)
+        q = np.abs((q * side - V(-0.49, 0.145, 0.62)) @ lean)
         a, b = q[..., 0] / 0.175, q[..., 2] / 0.175
         swell = np.sqrt(np.clip((1 - a ** 2.6) * (1 - b ** 2.6), 0, 1))
         edge = np.maximum(q[..., 0], q[..., 2]) - 0.172 + 0.02 * (1 - np.maximum(a, b) * np.minimum(a, b))
         return np.maximum((q[..., 1] - 0.012 - 0.052 * swell) * 0.7, edge)
-    Q = Field((-0.76, -0.16, 0.36), (-0.22, 0.27, 0.88), 0.006)
+    x0, x1 = sorted((head * 0.76, head * 0.22))
+    Q = Field((x0, -0.16, 0.36), (x1, 0.27, 0.88), 0.006)
     Q.add(cushion)
     parts.append(Q.mesh(f'{p}pillow', 240, mat(pillow), soft=1.6))
     if throw:
