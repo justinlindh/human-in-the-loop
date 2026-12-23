@@ -39,7 +39,10 @@ function held(s, p) {
   const { type, targetId } = p.assignment;
   if (type === 'idle') return 'had nothing else on';
   const j = type === 'project' ? s.projects.find((x) => x.id === targetId) : null;
-  return j ? `${projectLabel(s, j)} waits` : `leaves ${lowerFirst(assignmentText(s, p))}`;
+  if (j) return `${projectLabel(s, j)} waits`;
+  if (type === 'maintenance') return 'leaves maintenance';
+  // The sim stops only project and maintenance work for a responder; every other job carries on.
+  return `also ${type === 'support' || type === 'sales' ? 'on ' : ''}${lowerFirst(assignmentText(s, p))}`;
 }
 
 const sentence = (t) => `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}`;
@@ -54,6 +57,8 @@ function outage(ctx, s, p, o) {
   const figure = (label, value) => h('div.nx-figure', null, h('span', { text: label }), h('b', { text: value }));
   const cost = o.cost ?? {};
   const down = brokenTime(s, p).words;
+  // Consultants end any outage, so the offer is always there; it leads only when nobody here can.
+  const call = (cls) => h(`button.${cls}`, { type: 'button', text: `Call consultants, $${num(B.consultantCost)}`, onclick: () => { if (ctx.act({ type: 'callConsultants' }).ok) ctx.sfx?.('coin'); } });
   return [
     h('div.nx-alarm', null,
       h('b.nx-alarmhead', { text: `${what}, and ${who}` }),
@@ -67,12 +72,13 @@ function outage(ctx, s, p, o) {
       ? h('section.nx-helpers', null,
         h('div.nx-sechead', null, h('b', { text: 'Who could fix it' })),
         h('p', { text: 'Only consultants can. They fix it right away.' }),
-        h('button.btn.go', { type: 'button', text: `Call consultants, $${num(B.consultantCost)}`, onclick: () => { if (ctx.act({ type: 'callConsultants' }).ok) ctx.sfx?.('coin'); } }))
+        call('btn.go'))
       : h('section.nx-helpers', null,
         h('div.nx-sechead', null, h('b', { text: 'Who is on it' }), people.length ? h('span', { text: 'picked for who knows it best' }) : null),
         ...(people.length ? people.map((x) => h('div.nx-helper', { dataset: { staff: x.id } },
           portrait(x, 40), h('div.nx-who', null, h('b', { text: x.name }), h('span', { text: `${roleName(x.role)}, ${held(s, x)}` }))))
-          : [h('p', { text: 'Nobody is free to respond.' })])),
+          : [h('p', { text: 'Nobody is free to respond.' })]),
+        h('div.nx-consult', null, h('span', { text: 'Or have consultants fix it right away.' }), call('btn'))),
   ];
 }
 
@@ -138,7 +144,9 @@ export function createProductPage(ctx) {
     const p = s.products.find((x) => x.id === page.id);
     if (!p || p.killed) return page.close();
     const causes = productCauses(s, p.id);
-    const sig = JSON.stringify([causes, s.outage,customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x)))]);
+    const sig = JSON.stringify([causes, s.outage, customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x))),
+      // What each responder's row says moves with their job, which the outage itself does not record.
+      (s.outage?.responderIds ?? []).map((id) => { const q = s.staff.find((x) => x.id === id); return q ? `${q.mood}${held(s, q)}` : ''; })]);
     if (!force && sig === page.sig) return;
     page.sig = sig;
     page.el.replaceChildren(...body(s, p, causes, page.chosen, () => draw(ctx.getState(), true)));
@@ -156,6 +164,7 @@ export function createProductPage(ctx) {
       page = mine;
       draw(s, true);
     },
+    openId: () => page?.id ?? null,
     // Keeps an open page current while the game runs.
     update(s) { if (page) draw(s); },
   };

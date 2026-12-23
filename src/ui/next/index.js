@@ -296,7 +296,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       }
 
       const rows = needRows(s, ui.extraNeeds?.(s) ?? [], left.for(s));
-      const danger = rows.find((r) => r.tone === 'danger');
+      // A product's open page already says what is wrong with it.
+      const shown = ui.productPage?.openId();
+      const danger = rows.find((r) => r.tone === 'danger' && !(r.go?.[0] === 'product' && r.go[1] === shown));
       setHidden(redline, !danger);
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
