@@ -316,6 +316,22 @@ export const ITEMS = [
     ],
   },
   {
+    // A celebration stands people up facing the camera, so faces read in daylight.
+    id: 'site-still-closeup-day', title: 'Landing page: the people you hire', query: 'seed=1&speed=1&time=day', seconds: 6, warmup: 3, still: true, record: '3840x2160',
+    setup: `(async () => { await ${PLAY({ weeks: 400, until: 's.office.stage === 0 && s.staff.length >= 5', after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; ${CLEAN}; ${NO_SAY}; ${NO_LABELS}; })()`,
+    actions: [...CLEAR_EARLY, { at: 1, js: `window.__HITL.emit([{ type: 'celebrate', cause: 'Launched' }])` }],
+    camera: [{ at: 0, target: DENSE_AT(), zoom: 3.6 }], screenshots: [3],
+    out: [{ path: 'img/closeup.webp', size: '1600x900', from: 3, crop: { x: 100 / 3840, y: 990 / 2160, w: 2080 / 3840, h: 1170 / 2160 } }],
+  },
+  {
+    // Moving out of the garage: the game's own camera films it, so there is no camera path here.
+    id: 'site-loop-move', title: 'Landing page loop: the office move', query: 'seed=1&speed=1&time=day', seconds: 14, warmup: 3, audio: true,
+    setup: `(async () => { await ${PLAY({ weeks: 400, until: "s.office.stage === 0 && s.staff.length >= 5 && ((c) => { c.cash = 1e9; return sim.dispatch(c, { type: 'upgradeOffice' }).ok; })(structuredClone(s))", after: `${IN_OFFICE}${DROP_UNSTAFFED} s.cash = Math.max(s.cash, 1e6);` })}; ${CLEAN}; ${NO_SAY}; })()`,
+    actions: [...CLEAR_EARLY, { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'upgradeOffice' }); if (r && r.ok === false) console.error('capture: move refused: ' + r.reason); })()` }, ...CAMLOG(14)],
+    screenshots: [3, 4.5, 6, 8],
+    out: [{ path: 'moments/move.mp4', size: '1280x720', from: 0.5, seconds: 13, loop: 'none' }],
+  },
+  {
     // The dancers at music night face the camera, so their faces read.
     id: 'site-still-closeup', title: 'Landing page: four faces at music night', query: 'seed=1&speed=1', seconds: 24, warmup: 0.5, still: true,
     setup: `(async () => { await ${PLAY({ weeks: 176, after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} sim.stageIncentive(s, 'music_night');` })}; await ${PRE_DECISION('music_night_genre', 16)}; ${CLEAN}; ${NO_LABELS}; })()`,
