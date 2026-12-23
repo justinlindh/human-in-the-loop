@@ -5,6 +5,7 @@ import { outageClock } from '../incident.js';
 import { postureParts as simPostureParts, outageHeadline } from '../../sim/incidents.js';
 import { liveView, meter } from '../widgets.js';
 import { icon } from '../icons.js';
+import { switchEl, setSwitch } from '../switch.js';
 import { NOC_MODES, modeBlurb, nocPlaced, nocStatus, nocEffect } from '../nocMode.js';
 import { oversightRequired, oversightProvided } from '../../sim/automation.js';
 import { agentsHere } from '../v2content.js';
@@ -91,11 +92,7 @@ export function opsPanel(ctx) {
           auditLeft),
         h('div.row', null,
           h('span.small', { text: `Security tooling ${fmtMoney(B.toolingWeekly ?? 900)}/wk: scanners and alerts that stop the lazy attacks.` }), h('span.spacer'),
-          (() => {
-            const sw = h('button.switch', { title: tooling ? 'Turn off' : 'Turn on', onclick: () => ctx.act({ type: 'setTooling', on: !tooling }) }, h('span.knob'));
-            toggleClass(sw, 'on', tooling);
-            return sw;
-          })()));
+          switchEl({ label: 'Security tooling', on: tooling, onclick: () => ctx.act({ type: 'setTooling', on: !tooling }) })));
 
       // Oversight and load
       const ovWhat = h('b'); const ovReq = h('b.num');const ovProv = h('b.num'); const ovFill = h('i');
@@ -152,19 +149,26 @@ export function opsPanel(ctx) {
       const noc = nocPlaced(s);
       if (noc) {
         const status = h('div.small.nocstatus'); const effect = h('div.small.muted');
-        const btns = NOC_MODES.map((m) => h('button.segb', { type: 'button', dataset: { mode: m.v },
-          onclick: () => { if (ctx.act({ type: 'setNocMode', mode: m.v }).ok) ctx.sfx?.('click'); } },
-          h('b', { text: m.label }), h('span.nocblurb', { text: modeBlurb(m.v) })));
+        const sw = switchEl({ label: 'Let the agents watch',
+          onclick: () => {
+            const next = ctx.getState().ops?.noc === 'agents' ? 'humans' : 'agents';
+            if (ctx.act({ type: 'setNocMode', mode: next }).ok) ctx.sfx?.('click');
+          } });
+        // Both sides are spelled out, so what a flip costs is read before it is pressed.
+        const sides = NOC_MODES.map((m) => h('div.nocside', { dataset: { mode: m.v } },
+          h('b', { text: `${m.v === 'agents' ? 'On' : 'Off'}: ${m.label.toLowerCase()}. ` }), h('span.nocblurb', { text: modeBlurb(m.v) })));
         bind((st) => {
           const mode = st.ops?.noc ?? null;
-          btns.forEach((b, i) => toggleClass(b, 'on', mode === NOC_MODES[i].v));
+          setSwitch(sw, mode === 'agents');
+          sides.forEach((el, i) => toggleClass(el, 'on', (mode ?? 'humans') === NOC_MODES[i].v));
           setText(status, nocStatus(st));
           const crew = st.staff.filter((p) => p.assignment?.type === 'security' && p.mood !== 'away').length;
           setText(effect, mode ? nocEffect(st, crew) : 'Pick who watches once the choice opens.');
         });
         nocCard = h('div.card.noc', null,
           h('div.row', null, icon('oversight', { size: 20 }), h('b', { text: `Network Operations Center` }), h('span.spacer'), h('span.small.muted', { text: `Level ${noc.level ?? 1}` })),
-          h('div.seg.nocseg', { role: 'group', 'aria-label': 'Who watches the NOC' }, ...btns),
+          h('div.row.nocswitch', null, h('b', { text: 'Let the agents watch' }), h('span.spacer'), sw),
+          ...sides,
           status, effect);
       }
 

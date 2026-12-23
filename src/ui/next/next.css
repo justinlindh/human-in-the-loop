@@ -141,6 +141,9 @@
 .hitl .nx .nx-line div:not(.nx-face) { display: flex; flex-direction: column; min-width: 0; }
 .hitl .nx .nx-line .nx-show { flex: none; margin-left: auto; font-size: var(--text-note); white-space: nowrap; }
 .hitl .nx .nx-line span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+/* A kept line shows all of its words. */
+.hitl .nx .nx-lines .nx-line.nx-kept span { display: block; overflow: visible; -webkit-line-clamp: unset; }
+.hitl .nx .nx-lines .nx-line.nx-kept div:not(.nx-face) { display: flex; overflow: visible; }
 .hitl.nx-asking .nx .nx-lines, .hitl.nx-asking .nx .nx-mascot { display: none; }
 .hitl.nx-asking .nx .nx-yak { width: auto; }
 

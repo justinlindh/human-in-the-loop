@@ -26,6 +26,7 @@ import { createOfficePrompt } from './officePrompt.js';
 import { createNewMarks } from './newMarks.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
+import { createProductPage } from './productPage.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
 import { icon } from './icons.js';
@@ -58,6 +59,7 @@ import { retireOptions, ipoChecklist } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, letterArrived, mailOn } from './mail.js';
+import { pressesSwitch } from './switch.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
 import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere } from './v2content.js';
@@ -149,7 +151,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     meaningLog: new Map(),
     modal: null,
     // A simple modal card for panel-owned dialogs (career paths, training). Returns a close function.
-    openModal({ title, iconName, body, cls = '', onClose = null }) {
+    // `back` adds a button beside the close button that closes the card and then runs it.
+    openModal({ title, iconName, body, cls = '', onClose = null, back: goBack = null }) {
       ctx.modal?.close();
       const back = h('div.modal-back.generic');
       const dock = h('div.modal-dock');
@@ -162,6 +165,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
       back.append(h(`div.modal${cls ? `.${cls}` : ''}`, null,
         h('div.mhead', null, iconName ? icon(iconName, { size: 24 }) : null, h('h2', { text: title }), h('span.spacer'),
+          goBack ? h('button.btn.mback', { type: 'button', text: 'Back', onclick: () => { close(); goBack(); } }) : null,
           h('button.btn.x', { title: 'Close (Esc)', onclick: close }, icon('close'))),
         h('div.mbody', null, body), dock));
       layer.insertBefore(back, toasts.el);
@@ -185,6 +189,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.leftNeeds = createLeftNeeds({ act: (a) => act(a, { quiet: true }), live: getState });
   ui.currentMenu = () => menu.current;
   ui.pickPeople = createPickPeople(ctx);
+  ui.productPage = createProductPage(ctx, ui);
+  ctx.productPage = ui.productPage;
   ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
   const hud = createHud({ root: layer, controls, ui });
@@ -276,7 +282,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     const quiet = toastUnlocks(state, keys, era);
     for (const key of quiet) {
       markNew('policies');
-      toasts.push(`${unlockInfo(key).title}. It's in Policies.`, 'good', { action: () => menu.open('policies') });
+      toasts.push(`${unlockInfo(key).title}. It's in Policies.`, 'good', { keep: true, action: () => menu.open('policies') });
     }
     keys = keys.filter((k) => !quiet.includes(k));
     let items = keys.map((key) => {
@@ -289,7 +295,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // the rest wait behind the menu's New pip and one toast.
     const split = splitUnlocks(items, era);
     const pipped = pipToast(split.pip, (k) => unlockInfo(k).title);
-    if (pipped) toasts.push(pipped.text, 'good', { action: pipped.menuId ? () => menu.open(pipped.menuId) : undefined });
+    if (pipped) toasts.push(pipped.text, 'good', { keep: true, action: pipped.menuId ? () => menu.open(pipped.menuId) : undefined });
     items = split.card;
     keys = keys.filter((k) => items.some((it) => it.key === k));
     // Meaning always gets its own reveal card, after the era card when they arrive together.
@@ -306,8 +312,11 @@ export function createUI({ root, getState, dispatch, controls }) {
     const [first] = told;
     if (next) {
       const u = unlockInfo(first.key);
-      const text = told.length === 1 ? `New: ${u.title}. ${u.why ?? ''}`.trim() : `New: ${told.map((it) => unlockInfo(it.key).title).join(', ')}.`;
-      next.news(text, state, first.menuId ? () => menu.open(first.menuId) : null);
+      const names = told.length === 1 ? u.title : told.map((it) => unlockInfo(it.key).title).join(', ');
+      // Some titles already begin with "New".
+      const lead = /^New\b/.test(names) ? '' : 'New: ';
+      const text = `${lead}${names}. ${told.length === 1 ? u.why ?? '' : ''}`.trim();
+      next.news(text, state, first.menuId ? () => menu.open(first.menuId) : null, { keep: true });
     } else if (told.length === 1) announcer.unlock(first.key, first.menuId, first.menuLabel);
     else announcer.unlocks(told);
   }
@@ -363,7 +372,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   if (next) ctx.closeDrawer = next.closeDrawer;
   if (next) chatNews = (text, opts) => {
     if (title.isOpen || !getState()) return false;
-    next.news(text, getState(), opts.action);
+    next.news(text, getState(), opts.action, { keep: !!opts.keep });
     return true;
   };
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d), decisionKey: (e) => !!next?.onKey(e) });
@@ -399,7 +408,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   // Overlays take keys in stacking order: settings, title, tutorial, popups, game over.
   ui.modalKey = (e) => {
     if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); e.preventDefault(); return true; }
-    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); e.preventDefault(); return true; }
+    if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (e.key === 'Tab') settings.tab(e.shiftKey); if (!pressesSwitch(e)) e.preventDefault(); return true; }
     if (title.isOpen) return true;
     if (chat.onKey(e)) return true;
     if (tutorial.onKey(e)) return true;
@@ -422,7 +431,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (ui.modalKey?.(e)) return;
     if (buildMode.onKey(e)) return;
     if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
-    if (e.code === 'Space') { e.preventDefault(); ui.togglePause(); return; }
+    if (e.code === 'Space' && !pressesSwitch(e)) { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
     if (e.key === '2') return ui.setSpeed(2);
     if (e.key === '3') return ui.setSpeed(4);
@@ -698,7 +707,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           if (e.goalId === 'ten_years' && next) {
             const open = retireOptions(state).ipo?.ok ? ' An IPO is available right now.' : '';
             markNew('reports');
-            next.news(`Ten years in! You can now retire: go public or sell, from Company reports.${open}`, state, () => menu.open('reports'));
+            next.news(`Ten years in! You can now retire: go public or sell, from Company reports.${open}`, state, () => menu.open('reports'), { keep: true });
           } else if (e.goalId === 'ten_years') {
             announcer.milestone({
               title: 'Ten years in!', text: `${state.companyName} is ten. There was cake, a slideshow nobody asked for, and a toast to the first desk in the garage.`,
@@ -726,7 +735,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           const text = REWARD_TEXT[e.reward]?.(who?.name?.split(' ')[0] ?? 'Someone', state.companyName) ?? 'A little reward went out.';
           // The sim toasts each reward itself; only the top rung gets a card here.
           if (e.reward === 'waffle_party') {
-            if (next) next.news(text, state);
+            if (next) next.news(text, state, null, { keep: true });
             else announcer.milestone({ title: 'The Waffle Party', text, lines: [], kicker: 'Incentives' });
           }
           sfx('coin');
