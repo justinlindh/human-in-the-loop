@@ -1,0 +1,21 @@
+/* The What's new card: a small dialog over the title screen, a picture beside each change. */
+.hitl .modal-back.wn-back { z-index: 40; }
+.hitl .modal.wn { width: min(30em, 100%); }
+.hitl .wn .mhead h2 { white-space: nowrap; }
+.hitl .wn-ver { font-size: 0.8em; font-weight: 700; color: var(--ink); background: var(--cream-3); border-radius: var(--radius-chip); padding: 0.1em 0.6em; }
+.hitl .wn .mbody { gap: 0.6em; }
+.hitl .wn-item { display: flex; gap: 0.7em; align-items: center; }
+.hitl .wn-pic { flex: none; width: 7.5em; aspect-ratio: 16 / 10; object-fit: cover; border: 2px solid var(--line); border-radius: var(--radius-row); background: var(--cream-2); }
+.hitl .wn-text { min-width: 0; display: flex; flex-direction: column; gap: 0.15em; line-height: 1.3; }
+.hitl .wn-foot { display: flex; justify-content: flex-end; padding: 0 1em 0.9em; }
+.hitl .wn-foot .btn { min-height: 40px; min-width: 7em; }
+@media (max-width: 420px), (max-height: 420px) {
+  .hitl .wn-pic { width: 5em; }
+  .hitl .wn .mhead { padding-block: 0.3em; }
+  .hitl .wn .mbody { padding-block: 0.5em; gap: 0.4em; }
+  .hitl .wn-foot { padding-bottom: 0.5em; }
+}
+/* Opposite the menu key, so it stands clear of the title card at every size. */
+.hitl .title .btn.tc-new { position: absolute; left: 16px; top: 14px; height: var(--size-key); font-size: 13px; }
+.hitl .title[data-size="small"] .btn.tc-new { left: 8px; top: 6px; }
+.hitl .title[data-size="phone"] .btn.tc-new { left: 6px; top: 8px; }

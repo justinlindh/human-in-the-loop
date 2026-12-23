@@ -137,12 +137,19 @@ const launchCheer = (scenario, min) => ({ moment: 'launch', scenario, beat: 'che
 
 const SPECS = {
   'training.leave': { moment: 'training', scenario: 'training_leave', beat: 'leave', role: 'goer', rules: [
-    share('waving', 'they wave', (x) => x.anim === 'wave', 0.7),
+    share('waving', 'they wave', (x) => x.anim === 'wave', 0.45),
+    share('busy', 'they wave or bend to the bag, never just stand', (x) => x.anim === 'wave' || x.anim === 'reachbag', 0.9),
     share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
     visibleRule, noFade,
   ] },
   'training.small': { moment: 'training', beat: 'small', role: 'graduate', rules: [
     share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
+    share('cheerful', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+    visibleRule, noFade,
+  ] },
+  'training.workshop': { moment: 'training', scenario: 'training_workshop', beat: 'small', role: 'student', rules: [
+    share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
+    share('cheering', 'they cheer on their feet', (x) => x.anim === 'growthpump', 0.6),
     share('cheerful', 'a delighted face', (x) => x.face === 'delighted', 0.8),
     visibleRule, noFade,
   ] },
@@ -551,6 +558,8 @@ const SCENARIOS = {
     js: "(await import('/src/render/checks.js')).sendTraining(R, S, S.staff.find((p) => !p.founder && R.isSeated(p.id)).id)" }] },
   // Back from it: small, beside them, and in full, with the camera in close.
   training: { query: 'mock=floor', patch: {}, seconds: 24, setup: "(await import('/src/render/checks.js')).setupTraining(R, S)" },
+  // The end of a workshop: up from the desk and a cheer.
+  training_workshop: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 14, setup: "(await import('/src/render/checks.js')).setupWorkshop(R, S)" },
   training_full: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 30, setup: "(await import('/src/render/checks.js')).setupTraining(R, S, { full: true })" },
   // A new product goes out, with the camera in close: the company's first, and a later one's short scene.
   launch: { query: 'mock=floor', patch: {}, seconds: 7, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S, { first: true })" },

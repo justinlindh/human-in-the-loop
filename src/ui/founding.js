@@ -181,7 +181,7 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   }
 
   function intro() {
-    if (takeover()) return `You take over a ${ERA_STARTS[draft.startEra].name} company already running. Your founders and funding built it.`;
+    if (takeover()) return `It is ${START_YEARS[draft.startEra]}. You take over a company already running. Your founders and funding built it.`;
     const where = OFFICE_STAGES[kit().officeStage].name.toLowerCase();
     return `It is ${START_YEARS[draft.startEra]}. You have a ${where}, ${count(kit().desks, 'desk', 'desks')} and two people who said yes.`;
   }
