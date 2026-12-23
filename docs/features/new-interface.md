@@ -6,6 +6,7 @@
 
 - Company, cash, team, three bead meters and the calendar line, with speed keys, the advisors' lightbulb (its dot and glow as in today's interface) and mail. A small window, a phone on its side and a phone under 390 px wide have one running speed key, which steps through the speeds.
 - Figures arrive: a new company's top bar has cash, each week and the team; income, the brand meter and the chat come with the first thing shipped, and the know-how and messy code meters once something has broken or either is in a bad way. A choice that would move a hidden meter shows it, and the chat comes early if it has a question or news worth keeping.
+- Money: pressing the cash opens the card with where a week of cash goes. Beside "Each week", a company losing money reads the weeks it has left ("26 wk left", amber from 30, red from 12) and one below zero its losing weeks ("6 losing wk left"), or "holding, 6 wk left" in amber in a week that earns. A company that sells only boxes reads "Boxes $X/wk" where Income was; one with both reads the boxes beside the monthly income.
 
 ## Needs list
 
