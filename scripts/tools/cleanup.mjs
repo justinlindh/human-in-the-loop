@@ -8,7 +8,8 @@
 // Nothing goes unless it is provably safe: no process inside it or holding a file of it open, no
 // loose edits, no commit that origin lacks, no open PR. A lane's own, service and lab checkouts are
 // never candidates, and a lane's sibling checkout only once it is merged. A worktree's copied
-// node_modules is replaced by hard links to the main checkout's identical install. If origin or the open PR list cannot be read, --apply removes nothing and exits 1.
+// node_modules is replaced by hard links to the main checkout's identical install. If origin or the
+// open PR list cannot be read, --apply removes nothing and exits 1.
 // The report is printed and, under <cache>/cleanup/, kept.
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -178,11 +179,23 @@ function installOf(main) {
   } catch { return null; }
 }
 
+// Where a swap builds the new install and sets the old one aside: under .vite/, which is ignored, so
+// a run that is killed leaves nothing that reads as a loose edit.
+const swapDirs = (path) => ({ nm: join(path, 'node_modules'), tmp: join(path, '.vite', 'relink-new'), old: join(path, '.vite', 'relink-old') });
+
+// Finishes what a killed swap left: the old install goes back if none is in place, the rest goes.
+function recover(path) {
+  const { nm, tmp, old } = swapDirs(path);
+  if (!existsSync(nm) && existsSync(old)) renameSync(old, nm);
+  rmSync(tmp, { recursive: true, force: true });
+  rmSync(old, { recursive: true, force: true });
+}
+
 // Swaps <worktree>/node_modules for hard links to the main checkout's, as scripts/node-modules.sh
 // builds them: no tool caches, and npm's hidden lockfile, which it rewrites in place, stays a copy.
 function relink(main, path) {
-  const tmp = join(path, '.node-modules.new'), old = join(path, '.node-modules.old'), nm = join(path, 'node_modules');
-  rmSync(tmp, { recursive: true, force: true });
+  const { nm, tmp, old } = swapDirs(path);
+  mkdirSync(dirname(tmp), { recursive: true });
   try {
     execFileSync('cp', ['-al', join(main, 'node_modules'), tmp], { stdio: 'pipe' });
     for (const cached of ['.vite', '.vite-temp', '.cache']) rmSync(join(tmp, cached), { recursive: true, force: true });
@@ -190,8 +203,7 @@ function relink(main, path) {
     renameSync(nm, old);
     renameSync(tmp, nm);
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
-    if (existsSync(nm)) rmSync(old, { recursive: true, force: true });
+    recover(path);
   }
 }
 
@@ -274,6 +286,10 @@ export function cleanup(o) {
   for (const w of install ? all : []) {
     const path = real(w.path), nm = join(path, 'node_modules');
     if (path === main || gone.has(path)) continue;
+    const left = swapDirs(path);
+    if (apply && (existsSync(left.tmp) || existsSync(left.old)) && !inUse(nm)) {
+      try { recover(path); say(`  cleared what an interrupted swap left in ${path}`); } catch (e) { failed++; say(`  FAILED to recover ${path}: ${e.message.split('\n')[0]}`); }
+    }
     // Only a real directory of the same install that does not already share the main checkout's files.
     try {
       if (!lstatSync(nm).isDirectory() || readFileSync(join(nm, '.package-lock.json'), 'utf8') !== install.lock) continue;

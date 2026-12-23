@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
 
@@ -222,8 +222,40 @@ describe('cleanup', () => {
     expect(r.stdout).toContain(`kept ${edited}: 1 commit(s) not on GitHub`);
   });
 
+  it('finishes a node_modules swap that was killed partway, leaving no loose edit', () => {
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n.vite/\n');
+    git(repo, 'add', '.gitignore');
+    git(repo, 'commit', '-qm', 'ignore');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    const install = (dir) => {
+      mkdirSync(join(dir, 'node_modules/dep'), { recursive: true });
+      writeFileSync(join(dir, 'node_modules/.package-lock.json'), JSON.stringify({ packages: { 'node_modules/dep': {} } }));
+      writeFileSync(join(dir, 'node_modules/dep/package.json'), '1');
+    };
+    install(repo);
+    const lane = worktree('game-art', 'art/swap');
+    install(lane);
+    const ino = (dir) => statSync(join(dir, 'node_modules/dep/package.json')).ino;
+    // A cp that makes the hard links and then kills the tool.
+    const bin = at('bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'cp'), '#!/bin/sh\n/bin/cp "$@"\n[ "$1" = -al ] && kill -9 $PPID\n');
+    chmodSync(join(bin, 'cp'), 0o755);
+    const killed = spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', '--apply'], { encoding: 'utf8', env: { ...process.env, GH: gh, PATH: `${bin}:${process.env.PATH}` } });
+    expect(killed.signal).toBe('SIGKILL');
+    expect(git(lane, 'status', '--porcelain')).toBe('');
+    // Killed between the two renames: no install in place, the old one set aside.
+    renameSync(join(lane, 'node_modules'), join(lane, '.vite', 'relink-old'));
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    expect(ino(lane), r.stdout).toBe(ino(repo));
+    expect(existsSync(join(lane, '.vite', 'relink-new'))).toBe(false);
+    expect(existsSync(join(lane, '.vite', 'relink-old'))).toBe(false);
+    expect(git(lane, 'status', '--porcelain')).toBe('');
+  });
+
   it('replaces a copied node_modules with hard links, and leaves a different or dirty one', () => {
-    writeFileSync(join(repo, '.gitignore'), 'node_modules\n');
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n.vite/\n');
     git(repo, 'add', '.gitignore');
     git(repo, 'commit', '-qm', 'ignore');
     git(repo, 'push', '-q', 'origin', 'HEAD:main');
@@ -251,7 +283,8 @@ describe('cleanup', () => {
     expect(ino(other)).not.toBe(ino(repo));
     expect(ino(dirty)).not.toBe(ino(repo));
     expect(r.stdout).toContain(`kept ${join(dirty, 'node_modules')}: loose edits`);
-    expect(existsSync(join(same, '.node-modules.old'))).toBe(false);
+    expect(existsSync(join(same, '.vite', 'relink-old'))).toBe(false);
+    expect(git(same, 'status', '--porcelain')).toBe('');
   });
 
   it('refuses a blank number', () => {
