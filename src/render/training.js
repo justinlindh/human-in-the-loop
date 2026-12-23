@@ -258,8 +258,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function scene(s) {
     const { r, beats: b, lead: e } = s, face = (n) => r.char.express(n, { hold: 9 }), last = b.stats.length - 1;
-    // Nothing over anyone's head but what the scene puts there.
-    for (const m of [r, ...s.mates]) if (m.char.emote) m.char.setEmote(null);
+    // Nothing over anyone's head: an emote shows through whoever stands in front of it.
+    for (const m of recs.values()) if (m.char.emote) m.char.setEmote(null);
     once(s, 'start', 0, () => {
       beat(s, 'reveal');
       placeBag(s.p, s.spot, s.spot.yaw);

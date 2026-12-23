@@ -6,6 +6,7 @@ export const FULL_GAP_S = 300;     // an ordinary return plays in full only this
 const LONG = { card: 1.0, hush: 1.75, first: 3.55, step: 0.95, last: 1.35, line: 1.1 };
 const QUICK = { card: 0.5, hush: 0.8, first: 1.7, step: 0.55, last: 0.75, line: 0.9 };
 const COUNT_S = 0.7;               // a number's slowest climb
+const KNOCK_S = 0.52;              // each number has its own sound: any closer and one drops out on Low
 const MAX_S = 10;
 
 const rise = (e) => e.stats.reduce((n, s) => n + s.to - s.from, 0);
@@ -36,7 +37,7 @@ export function sceneSize(e, { sinceStaged = Infinity, speed = 1, camera = true,
 // to the first number. long: the first time for something, or a big one; otherwise it is quicker.
 export function sceneBeats({ rows, long = true, extra = false, others = false }) {
   const k = long ? LONG : QUICK, n = Math.max(1, rows);
-  const step = Math.min(k.step, n > 2 ? (k.step * 2) / (n - 2) : k.step);   // more rows go by faster
+  const step = Math.max(KNOCK_S, Math.min(k.step, n > 2 ? (k.step * 2) / (n - 2) : k.step));   // more rows go by faster
   const stats = Array.from({ length: n }, (_, i) => k.first + step * i + (i === n - 1 && n > 1 ? k.last - k.step : 0));
   const after = stats[n - 1] + COUNT_S + 0.25;
   const beats = { card: k.card, hush: k.hush, stats };

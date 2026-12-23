@@ -57,6 +57,12 @@ describe('when things happen', () => {
     expect(b.end).toBeLessThan(5.7);
     expect(b.stats[0]).toBeGreaterThan(b.hush + 0.85);
   });
+  it('keeps the numbers half a second apart, so every one is heard', () => {
+    for (const rows of [2, 3, 4, 5]) for (const long of [true, false]) {
+      const { stats } = sceneBeats({ rows, long, extra: true, others: true });
+      stats.slice(1).forEach((t, i) => expect(t - stats[i]).toBeGreaterThanOrEqual(0.5));
+    }
+  });
   it('never runs past ten seconds, and keeps its beats in order', () => {
     for (const rows of [1, 2, 3, 4, 5, 6]) for (const long of [true, false]) for (const extra of [true, false]) for (const others of [true, false]) {
       const b = sceneBeats({ rows, long, extra, others });
