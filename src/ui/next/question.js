@@ -29,6 +29,7 @@ export function createQuestion({ root, choose, onPreview }) {
   let big = false;
   let picked = -1;
   let agreeBtn = null;
+  let why = null;
   let look = null;
 
   function pick(i) {
@@ -41,6 +42,9 @@ export function createQuestion({ root, choose, onPreview }) {
     preview(latest, i);
     agreeBtn.disabled = false;
     setText(agreeBtn, `Agree to ${i + 1}`);
+    // With no choice marked, a price over half the cash is why the game asks twice, so it says so.
+    const price = -(views[i]?.cells.cash?.amount ?? 0);
+    setText(why, !d.choices.some((x) => x.agree) && price > latest.cash / 2 ? 'This costs more than half your cash. Press again to agree.' : 'Nothing happens until you agree.');
     buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
   }
 
@@ -138,7 +142,8 @@ export function createQuestion({ root, choose, onPreview }) {
     if (big) {
       look = h('button.nx-btn.nx-look', { type: 'button', text: 'Look at the office', onclick: () => setLooking(!el.classList.contains('nx-looking')) });
       agreeBtn = h('button.nx-btn.nx-turn.nx-agree', { type: 'button', text: 'Agree', disabled: true, onclick: () => { if (picked >= 0) choose(picked); } });
-      foot = h('div.nx-foot', null, below, look, h('span.nx-sub', { text: 'Nothing happens until you agree.' }), agreeBtn);
+      why = h('span.nx-sub', { text: 'Nothing happens until you agree.' });
+      foot = h('div.nx-foot', null, below, look, why, agreeBtn);
     }
     // replaceChildren writes a missing part out as the word "null", so those are left out first.
     const above = [

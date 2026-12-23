@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import * as sim from '../../sim/index.js';
 import { createGame } from '../../sim/index.js';
 import { createQuestion } from './question.js';
 
@@ -71,6 +72,23 @@ describe('the question card', () => {
     expect(rows[1].getAttribute('aria-pressed')).toBe('true');
     card.onKey({ key: 'Enter', target: document.body });
     expect(taken).toEqual([1]);
+  });
+
+  it('says it is the price when that is why the game asks twice', () => {
+    const s = createGame({ seed: 11 });
+    s.cash = 10000;
+    const d = { eventId: 'none', size: 'company', title: 'Big order', text: 'It costs.', choices: [{ label: 'Buy' }, { label: 'Leave' }] };
+    s.pendingDecision = d;
+    const parts = [[{ key: 'cash', label: 'Cash', amount: -8000, good: false }], []];
+    const spy = vi.spyOn(sim, 'choiceEffects').mockReturnValue(parts);
+    const card = createQuestion({ root: document.body, choose: () => {}, onPreview: () => {} });
+    card.update(s, d);
+    const note = () => document.querySelector('.nx-foot .nx-sub').textContent;
+    card.onKey({ key: '1' });
+    expect(note()).toBe('This costs more than half your cash. Press again to agree.');
+    card.onKey({ key: '2' });
+    expect(note()).toBe('Nothing happens until you agree.');
+    spy.mockRestore();
   });
 
   it('lights the picked choice again once the focus moves on to Agree', () => {
