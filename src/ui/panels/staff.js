@@ -12,10 +12,9 @@ import { PATHS } from '../../data/paths.js';
 import { TRAINING } from '../../data/training.js';
 import { offerLines } from '../trainingCard.js';
 import { eraAtLeast } from '../../sim/eras.js';
-import { trainOffer } from '../../sim/training.js';
+import { trainOffer, trainReason } from '../../sim/training.js';
 import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
-import { call } from '../simapi.js';
 import { createWire } from '../next/beads.js';
 import { recordStats, recordLine, recordLeaders, hasRecord } from '../record.js';
 import { meaningShown, TIRED_STAMINA, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
@@ -49,7 +48,7 @@ export function openTraining(ctx, staffId) {
   let focus = STATS.reduce((lo, st) => (p.skills[st.id] < p.skills[lo] ? st.id : lo), 'features');
   let close = null;
   // The person's own reason covers all three programs, so it is said once and turns every button off.
-  const wait = call('trainReason', ctx.getState(), p.id) ?? null;
+  const wait = trainReason(ctx.getState(), p.id);
   const cards = Object.values(TRAINING).map((t) => {
     // The sim says what this person can get; a workshop's answer follows the chosen skill.
     const gives = h('div.small');
@@ -72,8 +71,7 @@ export function openTraining(ctx, staffId) {
       },
     }, `Send · ${fmtMoney(t.cost)}`);
     const why = h('span.why.small');
-    const st = ctx.getState();
-    const reason = wait ? null : call('trainReason', st, p.id, t.id) ?? (st.cash < t.cost ? 'Not enough cash' : null);
+    const reason = wait ? null : trainReason(ctx.getState(), p.id, t.id);
     if (wait || reason) go.disabled = true;
     if (reason) setText(why, reason);
     return h('div.card.trcard', null,
@@ -338,7 +336,7 @@ export function staffPanel(ctx, arg) {
       h('button.btn.small', { disabled: away || p.assignment.type === 'oversight', onclick: () => assign('oversight') }, p.assignment.type === 'oversight' ? 'On duty' : 'Assign')));
     acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Sabbatical'), h('span.small.muted', { text: s.policies?.sabbatical ? `${B.sabbaticalWeeks ?? 4} weeks off. Comes back refreshed.` : 'Needs the Sabbatical Program policy.' }),
       h('button.btn.small', { disabled: away || booked, onclick: () => assign('sabbatical') }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));
-    const trainWait = away ? null : call('trainReason', s, p.id) ?? null;
+    const trainWait = away ? null : trainReason(s, p.id);
     acts.append(h('div.act', null, h('b', null, icon('training'), ' Training'), h('span.small.muted', { text: trainWait ?? 'Workshop, conference, or course. XP, skills, meaning, know-how.' }),
       h('button.btn.small.blue', { disabled: away, onclick: () => openTraining(ctx, p.id) }, 'Pick a program')));
     const fire = p.founder
@@ -347,7 +345,7 @@ export function staffPanel(ctx, arg) {
     acts.append(h('div.act', null, h('b', null, icon('letgo'), ' Let go'), h('span.small.muted', { text: 'Their knowledge walks out the door with them.' }), fire));
 
     // Advice to train someone who can't go is not shown.
-    const hint = landing?.focus === 'training' && call('trainReason', s, p.id) ? null : landing;
+    const hint = landing?.focus === 'training' && trainReason(s, p.id) ? null : landing;
     if (hint?.focus === 'training') acts.querySelector('.act .btn.blue')?.classList.add('advhi');
     const suggested = landing?.assign ? assignmentOptions(s, p).find((o) => o.type === landing.assign.type && (o.targetId ?? null) === (landing.assign.targetId ?? null)) : null;
     const landingCard = hint && (suggested || hint.note || hint.focus) ? h('div.card.landing', null,

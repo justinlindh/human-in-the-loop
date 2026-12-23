@@ -1,37 +1,18 @@
 // Retiring: taking an IPO or an open acquisition offer ends the run as a win.
-// Availability comes from a sim export when there is one; otherwise it mirrors the sim's IPO rules
-// and looks for an open offer in state.
-import { h, fmtMoney, fmtNum } from './dom.js';
+// The sim says which of the two is open.
+import { h, fmtNum } from './dom.js';
 import { icon } from './icons.js';
 import { B, OFFICE_STAGES } from './content.js';
 import { createChecklist } from './next/checklist.js';
 import { fmtHave, fmtNeed } from './officeGate.js';
-import { scoreRun, exitMrr } from '../sim/endgame.js';
+import { scoreRun, exitMrr, retireOptions as simOptions } from '../sim/endgame.js';
 import { totalMrr } from '../sim/products.js';
 import { FUNDING, fundingMult } from './v2content.js';
 
-import { SIMX, call } from './simapi.js';
-
-const offerOf = (s) => s.acquisitionOffer ?? s.offers?.acquisition ?? (s.pendingDecision?.eventId === 'acquisition_offer' ? s.pendingDecision : null);
-
-// { ipo: { ok, reason }, acquired: { ok, reason, by? }, any }
+// { ipo: { ok, reason }, acquired: { ok, reason, by }, any }
 export function retireOptions(s) {
-  if (!s.unlocks && !s.era) return { ipo: { ok: false }, acquired: { ok: false }, any: false };
-  const r = call('retireOptions', s);
-  if (r?.ipo && r?.acquired) return { ...r, any: !!(r.ipo.ok || r.acquired.ok) };
-  if (SIMX.ipoBlocker && SIMX.acquisitionOpen) {
-    const why = call('ipoBlocker', s) ?? null;
-    const open = !!call('acquisitionOpen', s);
-    const by = s.flags?.acquisitionOfferFrom ?? null;
-    return { ipo: { ok: !why, reason: why }, acquired: { ok: open, reason: open ? null : 'No open offer', by }, any: !why || open };
-  }
-  const mrr = totalMrr(s);
-  const ipoBar = exitMrr(s, B.ipoMrr);
-  const ipoWhy = mrr < ipoBar ? `Needs ${fmtMoney(ipoBar)} MRR` : s.brand < B.ipoBrand ? `Needs brand ${B.ipoBrand}` : (s.office?.stage ?? s.officeStage) !== 2 ? 'Needs the HQ Building' : null;
-  const offer = offerOf(s);
-  const ipo = { ok: !ipoWhy, reason: ipoWhy };
-  const acquired = { ok: !!offer, reason: offer ? null : 'No open offer', by: offer?.acquirer ?? offer?.by ?? null };
-  return { ipo, acquired, any: ipo.ok || acquired.ok };
+  const r = simOptions(s);
+  return { ...r, any: r.ipo.ok || r.acquired.ok };
 }
 
 // The IPO's four needs as checklist rows, the same rules the sim's ipoBlocker applies one at a time.
@@ -54,13 +35,7 @@ export function ipoChecklist(s) {
   return list;
 }
 
-export function projectedScore(s) {
-  try {
-    return scoreRun({ ...s, gameOver: { won: true, reason: 'retired' } });
-  } catch {
-    return null;
-  }
-}
+export const projectedScore = (s) => scoreRun({ ...s, gameOver: { won: true, reason: 'retired' } });
 
 const PARTS = { valuation: 'Valuation', brand: 'Brand', wellbeing: 'Team wellbeing', caught: 'Incidents caught', breaches: 'Attacks that got through', resignations: 'Resignations' };
 
