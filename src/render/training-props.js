@@ -73,13 +73,16 @@ export function turnPages(book, t) {
   leaf.scale.x = 1 - 0.7 * Math.sin(PI * e);
 }
 
+// The bag and the band round it: along, up, across, and how far the edges are rounded. Their middle hangs
+// BAG_DOWN under the hand.
+const BAG_BODY = [0.34, 0.2, 0.17, 0.06], BAG_BAND = [0.05, 0.205, 0.176, 0.02], BAG_DOWN = 0.2;
 function buildBag() {
-  const g = new THREE.Group(), body = new THREE.Mesh(roundedBox(0.34, 0.2, 0.17, 0.06, 4), mat('fabric_terracotta'));
-  body.position.y = -0.2;
+  const g = new THREE.Group(), body = new THREE.Mesh(roundedBox(...BAG_BODY, 4), mat('fabric_terracotta'));
+  body.position.y = -BAG_DOWN;
   const strap = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 6, 16, PI), mat('wood_walnut'));
   strap.position.y = -0.105;
-  const band = new THREE.Mesh(roundedBox(0.05, 0.205, 0.176, 0.02, 2), mat('wood_walnut'));
-  band.position.y = -0.2;
+  const band = new THREE.Mesh(roundedBox(...BAG_BAND, 2), mat('wood_walnut'));
+  band.position.y = -BAG_DOWN;
   for (const m of [body, strap, band]) { m.castShadow = true; g.add(m); }
   g.rotation.y = PI / 2;
   const hold = new THREE.Group();
@@ -105,6 +108,13 @@ function buildCap() {
 }
 
 export function travelBag() { return (bagModel ??= buildBag()).clone(); }
+// The height of its lowest point as it hangs now, tilted or not. A rounded box reaches as far down as
+// a box smaller by the rounding, and the rounding itself.
+export function bagLowest(bag) {
+  const m = bag.matrixWorld.elements, scale = Math.hypot(m[1], m[5], m[9]);
+  const reach = ([along, up, across, r]) => Math.abs(m[9]) * (along / 2 - r) + Math.abs(m[5]) * (up / 2 - r) + Math.abs(m[1]) * (across / 2 - r) + scale * r;
+  return m[13] - m[5] * BAG_DOWN - Math.max(reach(BAG_BODY), reach(BAG_BAND));
+}
 
 // The cap, sized to the head and hair (or hat) under it, already on: cap.rest is its height there.
 export function putOnCap(char) {

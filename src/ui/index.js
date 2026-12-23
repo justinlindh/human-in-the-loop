@@ -53,6 +53,7 @@ import { featUnlock } from './packs.js';
 import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
 import { createMomentCaptions } from './moments.js';
+import { createCardHold, isFirstTest } from './firstTest.js';
 import { createSwoopFade } from './swoop.js';
 import { createTrainingCard } from './trainingCard.js';
 import { retireOptions, ipoChecklist } from './retire.js';
@@ -385,6 +386,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   const next = nextWanted() ? createNextUI({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
+    // No card, film or placement has the screen, so a tip can be read.
+    quiet: () => !(holdForMoment() || spotlightActive() || ctx.modal || buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
   }) : null;
   if (next) ctx.closeDrawer = next.closeDrawer;
   if (next) chatNews = (text, opts) => {
@@ -394,6 +397,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   };
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d), decisionKey: (e) => !!next?.onKey(e) });
   decisionOpen = () => popups.open;
+  const testHold = createCardHold(() => controls.renderer ?? controls.getRenderer?.() ?? null);
+  let testResult = false; // the next toast is the user test's result, shown by the caption instead
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
   endingHeld = () => gameover.holding;
   const trainingCard = createTrainingCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
@@ -416,7 +421,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       title.hide();
       const speed = settings.values.speed ?? 1;
       // A first game waits, paused, while the coach marks are up.
-      if (fresh && !tutorialDone()) { controls.setSpeed(0); setTimeout(() => tutorial.start(false, speed), 600); }
+      if (fresh && !next && !tutorialDone()) {controls.setSpeed(0); setTimeout(() => tutorial.start(false, speed), 600); }
       // Continue goes straight back to the game: the title card already said what waits.
       else controls.setSpeed(speed);
     },
@@ -562,9 +567,11 @@ export function createUI({ root, getState, dispatch, controls }) {
     hud.update(state);
     gameover.update(state);
     // A question from the week the run ended comes up once the score has.
-    if (!gameover.holding) popups.update(state, { holdLaunch: holdForMoment() });
+    // The first user test's card waits while the player watches the stranger.
+    const asked = testHold.holds(state) ? { ...state, pendingDecision: null } : state;
+    if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() });
     swoopFade.update();
-    next?.update(state);
+    next?.update(asked);
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);
     incidentCard.update(state, covered || buildMode.on || gameover.open);
@@ -642,7 +649,9 @@ export function createUI({ root, getState, dispatch, controls }) {
           if (sq) toasts.push(`${sq.name}'s break is over: back to their usual work.`, 'info', { action: () => menu.open('staff', { tab: 'squads', squadId: sq.id }) });
           break;
         }
+        case 'decisionResolved': testResult = isFirstTest(e) && e.choice === 0; break;
         case 'toast': {
+          if (testResult) { testResult = false; captions.result(e.text); break; }
           // "X is ready to choose a career path." opens the path picker when clicked.
           const who = /ready to choose a career path/.test(e.text) ? state.staff.find((p) => p.pathPending && e.text.startsWith(p.name)) : null;
           // A new market trend's toast also says what it does to products.

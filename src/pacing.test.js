@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP } from './pacing.js';
+import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP, speedOnStart } from './pacing.js';
 import { B } from './sim/balance.js';
-import { createGame, dispatch } from './sim/index.js';
+import { createGame, dispatch, clockHeld } from './sim/index.js';
 import { needsAnswer, opensEarly, queueDecision } from './sim/asks.js';
 import { EVENTS } from './data/events.js';
 import { saveGame, loadGame } from './save/save.js';
@@ -1127,5 +1127,119 @@ describe('asks that need an answer', () => {
     const [askId] = play(clock(), loaded, 600).present;
     expect(dispatch(loaded, { type: 'presentAsk', askId }).ok).toBe(true);
     expect(loaded.pendingDecision.eventId).toBe('era_chatgbt');
+  });
+});
+
+describe('a company whose time has not started', () => {
+  const drive = (pacer, seconds, opts) => {
+    let weeks = 0;
+    for (let i = 0; i < Math.round(seconds * 60); i++) if (pacer.step(1 / 60, { speed: 2, running: true, ...opts })) weeks++;
+    return weeks;
+  };
+
+  it('adds nothing towards a week while its conversations carry on', () => {
+    const pacer = createPacer();
+    expect(drive(pacer, WEEK_SECONDS * 5, { waiting: true })).toBe(0);
+    expect(pacer.acc).toBe(0);
+    expect(pacer.liveT).toBeGreaterThan(WEEK_SECONDS * 4);
+    expect(pacer.gameT).toBeGreaterThan(WEEK_SECONDS * 9);
+  });
+
+  it('starts week 1 from zero, however long it waited', () => {
+    const pacer = createPacer();
+    drive(pacer, WEEK_SECONDS * 7.7, { waiting: true });
+    expect(drive(pacer, WEEK_SECONDS / 2 - 0.5)).toBe(0);
+    expect(drive(pacer, 1)).toBe(1);
+  });
+
+  it('counts weeks as before when it is not said to wait', () => {
+    const plain = createPacer(), said = createPacer();
+    expect(drive(plain, WEEK_SECONDS * 3)).toBe(drive(said, WEEK_SECONDS * 3, { waiting: false }));
+    expect(plain.acc).toBe(said.acc);
+  });
+
+  it('runs at 1x when new, and at the last speed when loaded', () => {
+    expect(speedOnStart(4, { waiting: true, fresh: true })).toBe(1);
+    expect(speedOnStart(0, { waiting: true, fresh: true })).toBe(1);
+    expect(speedOnStart(4, { waiting: true, fresh: false })).toBe(4);
+    expect(speedOnStart(0, { waiting: true, fresh: false })).toBe(1);
+    for (const speed of [0, 1, 2, 4]) for (const fresh of [true, false]) expect(speedOnStart(speed, { waiting: false, fresh })).toBe(speed);
+  });
+
+  it('is still waiting after a save and load, and a game founded without the clock never waits', () => {
+    const mem = new Map();
+    const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    saveGame(createGame({ seed: 5, clock: 'firstProduct' }), storage);
+    expect(clockHeld(loadGame(storage).state)).toBe(true);
+    expect(clockHeld(createGame({ seed: 5 }))).toBe(false);
+  });
+});
+
+describe('questions and an incident scene', () => {
+  const attack = { id: 'attack', priority: 'emergency', attackId: 7, rush: false };
+  const unfixable = { id: 'unfixable', priority: 'emergency', attackId: 7, rush: true };
+  const through = { on: true, filming: false };
+  const full = { on: true, filming: true };
+  const cardsOf = () => [{ ...unfixable }, { ...attack }];
+  const off = { on: false, filming: false };
+
+  it('opens nothing while the scene is on, and the wait is not counted', () => {
+    const att = createAttention();
+    const asks = [{ ...attack }, ask('n')];
+    expect(drive(att, 20, asks, { scene: through }).opened).toEqual([]);
+    expect(drive(createAttention({ sceneWait: 1000 }), 400, [ask('n')], { scene: through }).expired).toEqual([]);
+  });
+
+  it('opens the attack card as the scene ends, past the quiet, then the rush one 5 s after it closes', () => {
+    const att = createAttention();
+    att.tick(1, { modal: true });
+    att.tick(1, { modal: false });
+    const asks = cardsOf();
+    drive(att, 10, asks, { scene: through });
+    const before = att.playSeconds;
+    expect(att.tick(1, { asks, scene: off }).present).toBe('attack');
+    expect(att.playSeconds).toBe(before + 1);
+    att.tick(1, { modal: true });
+    att.tick(1, { modal: false });
+    const { opened } = drive(att, 20, [{ ...unfixable }, ask('n')], { scene: off });
+    expect(opened[0][1]).toBe('unfixable');
+    expect(opened.length).toBe(1);
+  });
+
+  it('opens them after a full scene that held the clock', () => {
+    const att = createAttention();
+    const asks = cardsOf();
+    drive(att, 20, asks, { scene: full, running: false, held: true });
+    expect(att.tick(1, { asks, scene: off }).present).toBe('attack');
+  });
+
+  it('opens a lone rush card as the scene ends', () => {
+    const att = createAttention();
+    const asks = [{ ...unfixable }];
+    drive(att, 10, asks, { scene: through });
+    expect(att.tick(1, { asks, scene: off }).present).toBe('unfixable');
+  });
+
+  it('keeps the rush card first where there was no scene', () => {
+    expect(createAttention().tick(10, { asks: cardsOf(), scene: off }).present).toBe('unfixable');
+  });
+
+  it('lets an earlier question go on waiting its turn behind the cards of the scene', () => {
+    const att = createAttention();
+    const asks = [ask('n')];
+    att.tick(1, { asks, modal: true });
+    asks.push(...cardsOf());
+    drive(att, 5, asks, { scene: through });
+    expect(att.tick(1, { asks, scene: off }).present).toBe('attack');
+  });
+
+  it('stops waiting for a scene that never ends and does not stop the clock', () => {
+    const att = createAttention();
+    const { opened } = drive(att, 60, cardsOf(), { scene: through });
+    expect(opened[0]).toEqual([25, 'unfixable']);
+  });
+
+  it('waits as long as a scene that holds the clock runs', () => {
+    expect(drive(createAttention(), 60, cardsOf(), { scene: full, running: false, held: true }).opened).toEqual([]);
   });
 });

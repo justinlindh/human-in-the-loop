@@ -5,6 +5,7 @@ import { dispatch } from '../../sim/index.js';
 import { fillInProduct } from '../../sim/fill-in.js';
 import { CATEGORY, ANGLE } from '../content.js';
 import { startPreview } from './startPreview.js';
+import { pickedIn } from './newSentence.js';
 import { buildPanel } from './build.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
@@ -24,6 +25,16 @@ const chips = (root) => [...root.querySelectorAll('.nx-sentence .nx-chip')];
 const shown = (root) => [...root.querySelectorAll('.nx-options')].filter((g) => !g.hidden).map((g) => g.dataset.options);
 
 describe('the new product sentence', () => {
+  it('tells the office who is picked, for the rings round them', () => {
+    const s = createGame({ seed: 11 });
+    const { root } = mount(s);
+    const named = s.staff.filter((p) => pickedIn(root)?.includes(String(p.id))).map((p) => p.name);
+    expect(named.length).toBeGreaterThan(0);
+    expect(named).toHaveLength(pickedIn(root).length);
+    const team = chips(root).find((c) => c.getAttribute('aria-label').startsWith('Team:'));
+    for (const name of named) expect(team.getAttribute('aria-label')).toContain(name.split(' ')[0]);
+  });
+
   it('arrives filled in with what the sim suggests, and starts exactly that', () => {
     const s = createGame({ seed: 11 });
     const fill = fillInProduct(s);

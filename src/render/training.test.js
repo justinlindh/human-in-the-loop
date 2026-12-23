@@ -13,6 +13,8 @@ function play() {
   const { createGame, dispatch, tick } = await at('src/sim/index.js');
   const S = createGame({ seed: 7 });
   S.cash = 1e6;
+  // Somebody short: their hand swings lower than the bag is tall.
+  Object.assign(S.staff[0].appearance, { build: 0, face: { tall: -2 } });
   const { R, clock } = await createRuntime({ state: S, quality: process.env.QUALITY ?? 'medium', transform });
   const heard = [];
   for (const n of ['hitl:training', 'hitl:trainingCard', 'hitl:swoop']) window.addEventListener(n, (e) => heard.push({ n: n.slice(5), ...e.detail, landed: e.detail.landed?.staffId, others: e.detail.others?.length }));
@@ -31,7 +33,7 @@ function play() {
   let hiddenAt = null;
   // How far the bag moves in a frame, in the office or against the body carrying it, whichever is less:
   // on the floor it stands still, and in the hand it turns and walks with them.
-  out.bag = { step: 0, missing: 0, floor: 0, low: 9 };
+  out.bag = { step: 0, missing: 0, floor: 0, low: 9, touching: 0, clear: 0 };
   let bagWas = null;
   const bagStep = (r) => {
     const bag = R.training.bagOf(r.id);
@@ -42,8 +44,12 @@ function play() {
     if (bagWas) out.bag.step = Math.max(out.bag.step, Math.min(...here.map((q, k) => q.distanceTo(bagWas[k]))));
     if (R.training.bagDown(r.id)) out.bag.floor++;
     const v = p.clone();
+    let low = 9;
     bag.updateMatrixWorld(true);
-    bag.traverse((o) => { const at = o.geometry?.attributes.position; for (let k = 0; k < (at?.count ?? 0); k++) out.bag.low = Math.min(out.bag.low, v.fromBufferAttribute(at, k).applyMatrix4(o.matrixWorld).y); });
+    bag.traverse((o) => { const at = o.geometry?.attributes.position; for (let k = 0; k < (at?.count ?? 0); k++) low = Math.min(low, v.fromBufferAttribute(at, k).applyMatrix4(o.matrixWorld).y); });
+    out.bag.low = Math.min(out.bag.low, low);
+    // Walking with it: how far it is from the hand, on frames where it touches the floor and where it doesn't.
+    if (r.char.anim === 'walk') { const off = p.distanceTo(bag.parent.getWorldPosition(v)), k = low < 0.03 ? 'touching' : 'clear'; out.bag[k] = Math.max(out.bag[k], off); }
     bagWas = here;
   };
   // Two people about to walk past the one waving, seen from the first view: one a metre in front, one behind.
@@ -65,6 +71,8 @@ function play() {
   const land = (e) => { R.handleEvents([{ ...landed, ...e }], S); };
   S.week++;
   const other = S.staff[1].id;
+  run(20);
+  heard.length = 0;
   holds = 0;
   land({ staffId: other, first: false });
   run(14);
@@ -283,6 +291,11 @@ describe('someone sent on a course', () => {
     expect(out.bag.step).toBeLessThan(0.06);
   });
 
+  it('hangs the bag from the hand again after a swing so low that it stood on the floor', () => {
+    expect(out.bag.touching).toBeGreaterThan(0.01);
+    expect(out.bag.clear).toBeLessThan(0.001);
+  });
+
   it('shows what they gained one number at a time with the clock stopped, the first time', () => {
     const rows = out.landed.stats.length;
     expect(phases(out.heard)).toEqual(['open', ...out.landed.stats.map((_, i) => `stat${i}`), 'means', 'close']);
@@ -320,9 +333,9 @@ describe('someone sent on a course', () => {
     expect(out.desklessEnd.phases).toEqual(['open', 'stat', 'means', 'close']);
   });
 
-  it('shows a workshop card as well when someone comes back from a course the same week', () => {
+  it('shows a workshop card as well when someone comes back from a course the same week, after a breakthrough', () => {
     const opened = said(out.beside, 'trainingCard').filter((e) => e.phase === 'open').map((e) => [e.landed, e.size]);
-    expect(opened).toEqual([[out.who, 'medium'], [out.other, 'full'], [out.who, 'medium']]);
+    expect(opened).toEqual([[out.other, 'full'], [out.who, 'medium'], [out.who, 'medium']]);
   });
 
   it('names who the card is about as they land, before anything else, and nobody beside them', () => {
@@ -339,7 +352,7 @@ describe('someone sent on a course', () => {
 
   it('opens the card without waiting for a camera the player turned off, whatever the news', () => {
     expect(out.off.opened[out.who]).toBeLessThan(8);
-    expect(out.off.opened[out.other]).toBeLessThan(16);
+    expect(Object.keys(out.off.opened)).toEqual([out.who]);
     expect(out.off.phases.every(([phase, size]) => phase === 'due' || size === 'medium')).toBe(true);
     expect(out.off.swoops).toBe(0);
   });

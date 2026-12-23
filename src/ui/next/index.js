@@ -6,13 +6,15 @@ import './drawer.css';
 import './builds.css';
 import './people.css';
 import { createBuilds, crewOf } from './builds.js';
+import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr } from '../hud.js';
 import { needsSignals } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden, HIDE_MENUS } from './model.js';
+import { createTips } from './tips.js';
 import { goNeed } from '../needs.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
@@ -46,7 +48,7 @@ const WORDS = 3;
 // How long an office party is left to itself.
 const PARTY_MS = 12000;
 
-export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose }) {
+export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose, quiet = () => true }) {
   const root = h('div.nx');
   layer.classList.add('nxt');
   layer.append(root);
@@ -122,6 +124,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.nx-redline', { hidden: true });
   root.append(top, time, needs, menu, yak, redline);
+  const tips = createTips({ root, seen: (key) => ui.act({ type: 'seeTip', key }) });
   const numbers = createNumbers({
     targets: { ...items, cash: top.querySelector('.nx-money'), chat: yak },
     panel: () => layer.querySelector(':scope > .panel-wrap > .panel'),
@@ -200,7 +203,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let keysUnder = 0;
   let menuUp = 0;
   // The people picked in the new product sentence, while it is on screen.
-  const picked = () => layer.querySelector('[data-picked]')?.dataset.picked.split(',') ?? null;
+  const picked = () => pickedIn(layer);
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -347,6 +350,18 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       numbers.update(rows);
       const absent = !!s.unlocks && s.unlocks.models == null;
       setHidden(items.models, absent);
+      // Following a link into a menu that hasn't arrived brings it, for good.
+      const into = menuFor(ui.currentMenu?.() ?? '');
+      if (into && menuHidden(s, into, rows)) ui.act({ type: 'seeTip', key: `menu.${into}` });
+      for (const id of ['office', 'reports']) setHidden(items[id], menuHidden(s, id, rows));
+      // A small screen's opened list, chat question and outage card run down to where the tip sits, so it waits.
+      const crowded = size !== 'desktop' && (unfolded || !smallAsk.el.hidden || layer.classList.contains('incident-open'));
+      tips.update(s, { menus: HIDE_MENUS, clear: running() && !question.open && !drawerClose() && !crowded && quiet() });
+      for (const m of MENUS) toggleClass(items[m.id], 'nx-pointed', tips.menu === m.id);
+      // It sits just above the menu bar, wherever this size puts that.
+      // An upright phone's chat sits on the menus and the tip goes above it, clear of "Show me".
+      const floor = size === 'phone' && innerHeight > 500 && yak.offsetHeight ?Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
+      if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - floor + 10}px`;
     }
     const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join()].join('|');
     if (osig !== officeSig) {

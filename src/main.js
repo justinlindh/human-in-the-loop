@@ -1,6 +1,6 @@
 import { createYakPacer } from './yak-pacing.js';
 import { createMockSim } from './dev/mockSim.js';
-import { createPacer, createFrameClock, createAttention, outsideClock, createFramePacer, frameCapOn, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
+import { createPacer, createFrameClock, createAttention, outsideClock, createFramePacer, frameCapOn, speedOnStart, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
 import { B } from './sim/balance.js';
 import { autoQuality, deviceTraits, glRendererName } from './quality.js';
 import { registerPwa } from './dev/pwa.js';
@@ -128,12 +128,21 @@ async function boot() {
 
   // Set once the UI is built, below; startPlaying may run before that (the harness) or after.
   let ui = null;
-  function startPlaying(state) {
+  // A company playing whose time has not started: it has no weeks and no speed to choose.
+  const clockWaits = () => realSim && playing && !!simMod.clockHeld?.(sim.state);
+  let waited = false;
+
+  function startPlaying(state, { fresh = false } = {}) {
     pacer.reset();
     attention.reset();
     yakPacer.reset(); simT = 0;
     if (realSim) useState(state);
     playing = true;
+    waited = clockWaits();
+    if (!isSnap) {
+      const wanted = speedOnStart(speed, { waiting: waited, fresh });
+      if (wanted !== speed) { speed = wanted; renderer?.setSpeed?.(wanted); }
+    }
     // A load started from code (the dev harness loading a snapshot) has no title button to close it.
     ui?.hideTitle?.();
   }
@@ -156,7 +165,7 @@ async function boot() {
   });
 
   const controls = {
-    setSpeed: (k) => { speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
+    setSpeed: (k) => { if (clockWaits()) return; speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
     getSpeed: () => speed,
     // True while a spotlight holds the clock (the UI holds its toasts and cards with it). A filming swoop
     // counts from its first frame, before the clock's hold has caught up, so no card opens over it.
@@ -177,7 +186,7 @@ async function boot() {
       if (!opts) { showTitle(); return; }
       // A fresh state has no slot yet; its first save takes a new one, so earlier companies stay.
       // The takeover review hands off its prepared state to avoid running the predecessor again.
-      startPlaying(realSim ? preparedState ?? simMod.createGame(founding(opts)) : sim.state);
+      startPlaying(realSim ? preparedState ?? simMod.createGame(founding(opts)) : sim.state, { fresh: true });
     },
     // Title screen only: puts a company in the office behind it, from founding options or { saveId },
     // and returns its state. null goes back to the title's own scene. It never saves or runs the clock.
@@ -309,7 +318,7 @@ async function boot() {
   // Leaving the page (another window, another tab) pauses like the pause button and saves. Nothing
   // resumes on return; the player does.
   function leftPage() {
-    if (autoPause && playing && !isSnap && speed > 0 && !sim.state.gameOver) {
+    if (autoPause && playing && !isSnap && speed > 0 && !sim.state.gameOver && !clockWaits()) {
       controls.setSpeed(0);
       awayPaused = true;
     }
@@ -408,26 +417,31 @@ async function boot() {
   let logic = { menuPause: false, running: false, held: false };
   // Runs the attention clock for one step: opens the ask it picks, expires the ones that waited too
   // long, and reports a drought.
-  function runAttention(dt, running, held) {
+  function runAttention(dt, running, held, waiting) {
     const s = sim.state;
     const week = s.week;
     // The clock always runs (staged moments are paced by it); asks reach it only while the queue is on.
-    const queued = askQueueOn() && !s.gameOver;
+    // While a company's time has not started, nothing is asked, expires or counts towards a drought.
+    const queued = askQueueOn() && !s.gameOver && !waiting;
     const asks = queued ? (s.asks ?? []).filter((a) => a.expiresWeek == null || week < a.expiresWeek) : [];
     const aside = outsideClock(s.pendingDecision);
     const decision = !!s.pendingDecision && !aside;
     const askOpen = decision || (s.chatPrompts ?? []).some((p) => !p.resolved)
       || (s.mail ?? []).some((m) => m.options?.length && !m.resolved && !m.archived);
+    // An incident being shown: an outage that has stopped the clock, or one the renderer asks to have
+    // questions wait for.
+    const filming = renderer?.spotlight?.()?.kind === 'outage';
     // Only decisions and the game's own cards are beats; the player's own menus pause the clock but do not start a quiet.
     const out = attention.tick(dt, {
+      scene: { on: filming || renderer?.askHold?.() === true, filming },
       running, held, speed, asks, askOpen, aside, decisionOpen: decision, savedAttack: s.flags?.lastAskAttackId ?? null,
       modal: decision || !!ui?.beatOpen?.(),
       // With "Pause in menus" off the clock runs under a panel, and the question still waits for it to close.
       panel: nextUi && ui?.playerMenu?.() === true,
       expiry: queued && !!B.pacing?.askExpiry,
-      openExpiry: !!B.pacing?.shownExpiry && !s.gameOver,
+      openExpiry: !!B.pacing?.shownExpiry && !s.gameOver && !waiting,
       // A state without the drought flag (a mock game) reads as already waiting.
-      drought: B.pacing?.droughtRule && !s.gameOver ? { pending: s.droughtPending !== false, queued: askQueueOn() } : null,
+      drought: B.pacing?.droughtRule && !s.gameOver && !waiting ? { pending: s.droughtPending !== false, queued: askQueueOn() } : null,
       shown: [
         ...(s.chatPrompts ?? []).filter((p) => p.shownWeek != null && !p.resolved).map((p) => ({ kind: 'prompt', id: p.id })),
         ...(s.mail ?? []).filter((m) => m.shownWeek != null && m.options?.length && !m.resolved && !m.archived).map((m) => ({ kind: 'letter', id: m.id })),
@@ -449,8 +463,12 @@ async function boot() {
     renderer?.setMenuOpen?.(menuOpen);
     const held = spotlightHold(dt, free && speed > 0, menuOpen);
     const running = free && !held;
-    if (playing) runAttention(dt, running, held);
-    if (pacer.step(dt, { speed, running })) {
+    const waiting = clockWaits();
+    // Week 1 starts from nothing: no wait, quiet or gap counted before it carries over.
+    if (waited && !waiting) attention.reset();
+    waited = waiting;
+    if (playing) runAttention(dt, running, held, waiting);
+    if (pacer.step(dt, { speed, running, waiting })) {
       route(pacer.schedule(sim.tick()), sim.state);
       pacer.takeDropped();
       if (sim.state.gameOver || sim.state.week % AUTOSAVE_WEEKS === 0) save();
@@ -461,7 +479,7 @@ async function boot() {
     if (running) route(pacer.due(), sim.state);
     present(yakPacer.step(dt, playing && speed > 0 && !menuPause && !held && !document.hidden,
       { gameTime: pacer.gameT + simT, state: sim.state }), sim.state);
-    if (!frozen && !held) dayClock = (dayClock + dt / DAY_SECONDS) % 1;
+    if (!frozen && !held && !waiting) dayClock = (dayClock + dt / DAY_SECONDS) % 1;
     logic = { menuPause, running, held };
   }
   // Advances the game clocks by `seconds` of real time in fixed steps, with no drawing; a frame with
