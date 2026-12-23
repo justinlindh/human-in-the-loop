@@ -8,6 +8,7 @@
 // that tree; anything missing, or failing to load, is synthesized (synth.js).
 
 import { synthesize } from './synth.js';
+import { loopSamples, smoothSeam } from './seam.js';
 
 export const ASSETS = Object.values(import.meta.glob('./assets.json', { eager: true, import: 'default' }))[0] ?? {};
 const BASE = import.meta.env?.BASE_URL ?? '/';
@@ -72,7 +73,10 @@ export function createLoader(ctx) {
     const e = entryFor(id);
     if (!e?.file) return;
     pending.set(id, fetch(url(e.file)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-      .then((ab) => decode(id, ab)).then((buf) => { cache.set(id, buf); pending.delete(id); settle(id, true); })
+      .then((ab) => decode(id, ab)).then((buf) => {
+        if (e.loopEnd) smoothSeam(buf, ...loopSamples(e, buf, ASSETS.sampleRate ?? 48000));
+        cache.set(id, buf); pending.delete(id); settle(id, true);
+      })
       .catch(() => { failed.add(id); pending.delete(id); settle(id, false); }));
   }
 
