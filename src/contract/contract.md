@@ -845,7 +845,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 - An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy and the moonshot's unveiling. They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
 
 ```js
-opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch, the last bet), false for the work policy, the moonshot's unveiling and every other ask
+opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet), false for the work policy and every other ask
 ```
 
 - Above 1x, the attention clock may open an ask with `opensEarly` after the 1x gap, and the next everyday ask makes up the time. An ask with `opensEarly` also skips the watching-stretch hold. The other must-answer asks come after those: they wait for the normal gap plus any time owed, and that hold applies to them.

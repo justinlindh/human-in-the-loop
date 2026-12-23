@@ -49,7 +49,7 @@ export function createAudio({ quality = 'high' } = {}) {
       mix.setUser('muted', user.muted);
       for (const [b, v] of Object.entries(busUser)) mix.setUser(b, v);
       // Small sounds decode up front; music and voice banks load on first use.
-      loader.preload(['stingers/launch', 'stingers/era', 'stingers/office', 'stingers/waffle', 'stingers/win', 'stingers/gameover', 'sfx/award', 'ui/click', 'ui/open', 'ui/close', 'ui/confirm', 'ui/error', 'ui/coin', 'ui/blip', 'voice/crowd', 'ambience/typing', 'sfx/door', 'ui/press', 'ui/press_main', 'ui/bead_1', 'ui/bead_2', 'ui/bead_3', 'ui/bead_4', 'ui/bead_5', 'ui/bead_drop']);
+      loader.preload(['stingers/launch', 'stingers/era', 'stingers/office', 'stingers/waffle', 'stingers/win', 'stingers/gameover', 'sfx/award', 'ui/click', 'ui/open', 'ui/close', 'ui/confirm', 'ui/error', 'ui/coin', 'ui/blip', 'voice/crowd', 'ambience/typing', 'sfx/door', 'sfx/launch_press', 'ui/press', 'ui/press_main', 'ui/bead_1', 'ui/bead_2', 'ui/bead_3', 'ui/bead_4', 'ui/bead_5', 'ui/bead_drop']);
       // iOS wants a sound started inside the gesture.
       const s = ctx.createBufferSource();
       s.buffer = ctx.createBuffer(1, 1, 22050);
@@ -95,6 +95,14 @@ export function createAudio({ quality = 'high' } = {}) {
     src.connect(g).connect(mix.bus[bus] ?? mix.bus.sfx);
     src.start(Math.max(ctx.currentTime, at), offset, duration);
     return src;
+  }
+
+  // Sources of tagged plays still sounding or scheduled, for a 'stop' command.
+  const taggedSources = new Map(); // source -> tag
+  function keepTagged(src, tag) {
+    if (!tag) return;
+    taggedSources.set(src, tag);
+    src.onended = () => taggedSources.delete(src);
   }
 
   function startMusic(cmd, waited = 0) {
@@ -146,12 +154,12 @@ export function createAudio({ quality = 'high' } = {}) {
               // A cheer passes a take index so voices sharing an emotion say different lines.
               const ti = Number.isInteger(c.take) ? c.take % takes.length : 0;
               const [off, d] = takes[ti];
-              playBuffer(loader.get(c.file), 'voice', c.gain, c.at, { offset: off, duration: d });
+              keepTagged(playBuffer(loader.get(c.file), 'voice', c.gain, c.at, { offset: off, duration: d }), c.tag);
               dur = d;
               played = { emotion: meta.emotions[c.emotion] ? c.emotion : 'happy', takeIndex: ti };
             } else {
               const buf = loader.get(`${c.file}#${c.emotion}`);
-              playBuffer(buf, 'voice', c.gain, c.at);
+              keepTagged(playBuffer(buf, 'voice', c.gain, c.at), c.tag);
               dur = buf.duration;
             }
             // A single bark ducks the music while it sounds.
@@ -161,8 +169,11 @@ export function createAudio({ quality = 'high' } = {}) {
           } else if (c.duck) {
             ducked.play(c);
           } else {
-            playBuffer(loader.get(c.file), c.bus, c.gain, c.at, { rate: c.rate });
+            keepTagged(playBuffer(loader.get(c.file), c.bus, c.gain, c.at, { rate: c.rate }), c.tag);
           }
+        } else if (c.op === 'stop') {
+          ducked.stop((x) => x.tag === c.tag);
+          for (const [src, tag] of taggedSources) if (tag === c.tag) { taggedSources.delete(src); src.stop(); }
         } else if (c.op === 'music') startMusic(c);
         else if (c.op === 'loop') loops.set(c);
         else if (c.op === 'dance') ducked.play(c, { wait: true, pausable: true, onStart: (src) => {
@@ -200,6 +211,7 @@ export function createAudio({ quality = 'high' } = {}) {
     addEventListener('hitl:beads', (e) => runD(director.beads(e.detail, now())));
     addEventListener('hitl:training', (e) => runD(director.training(e.detail, now())));
     addEventListener('hitl:officeLanded', () => runD(director.officeLanded(now())));
+    addEventListener('hitl:launchScene', (e) => runD(director.launchScene(e.detail, now())));
     addEventListener('hitl:characterClick', (e) => runD(director.poke(e.detail?.staffId, stateNow(), now())));
     addEventListener('hitl:audioSettings', (e) => {
       const d = e.detail ?? {};
