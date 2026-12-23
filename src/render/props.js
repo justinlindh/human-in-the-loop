@@ -772,7 +772,7 @@ function follow(g, e) {
 // A flat, clear spot on the top of the nearest table or counter (a meeting table, a coffee corner)
 // for g at its current scale and rotation, as { x, y, z }, or null: the prop's whole footprint must
 // be over one level surface at table or counter height, with room above it.
-const COUNTERS = new Set(['meeting_table', 'coffee_corner']);
+const COUNTERS = new Set(['meeting_table']);
 // counterSpot at full size, then shrinking a little, as on a desk.
 function onCounter(office, g, item, scale, rot, near) {
   item.scale.setScalar(scale);
@@ -1190,11 +1190,11 @@ function puffs(box, { n = 8, color = P.metal_soft, rise = 1.2, life = 2.4, size 
   return g;
 }
 // Something is burning (the toaster, the demo): grey smoke from the item on the anchor tile.
-const COFFEE_KINDS = ['espresso', 'coffee'];
+const COFFEE_KINDS = ['espresso'];
 function smokePuff(L, anchor, env) {
   // Dark enough to read against the cream walls behind most counters. It comes off the coffee
-  // machine nearest the anchor (the espresso item or a coffee corner), not whatever tile the anchor
-  // names, which is often bare floor.
+  // machine nearest the anchor (the espresso item), not whatever tile the anchor names, which is
+  // often bare floor.
   return puffs(itemAt(L, anchor, env.office, COFFEE_KINDS).box, { color: P.metal_dark, size: 0.5, opacity: 0.75, rise: 1.4 });
 }
 // The server rack is running hot: a pulsing orange glow over its front and heat rising off the top.
@@ -1415,7 +1415,7 @@ function printerWrecked() {
 // there while a kitchen stands, so the everyday printer, the jammed one and the one under the OUT OF
 // ORDER sign are the same printer in the same place. Without a kitchen, the anchor tile's floor.
 // In the sim's order of preference: the espresso machine, else the water cooler.
-const KITCHEN_ORDER = ['espresso', 'water_cooler', 'coffee_corner'];
+const KITCHEN_ORDER = ['espresso', 'water_cooler'];
 const kitchenPick = (items) => KITCHEN_ORDER.map((id) => items.find((i) => i.itemId === id)).find(Boolean) ?? null;
 const PRINTER_SCALE = 1.2;
 // Props that stand in for the everyday printer, and the printer props that swap with each other in place.
