@@ -159,7 +159,12 @@ function playGroup(group) {
     for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
       createInterface({ input: from }).on('line', (line) => { if (line && !/^standup-live-\S+: \d+\/[\d.]+s$/.test(line)) to.write(`${line}\n`); });
     }
-    child.on('error', () => done(1));
-    child.on('close', code => done(code ?? 1));
+    // A case the capture stops at leaves no line of its own, so a failed run names itself and its cases.
+    const end = (code, how) => {
+      if (code !== 0) process.stderr.write(`standup-live: run ${group + 1} FAILED (${how}); its cases, in order: ${ids.join(', ')}\n`);
+      done(code);
+    };
+    child.on('error', error => end(1, error.message));
+    child.on('close', (code, signal) => end(code ?? 1, signal ? `signal ${signal}` : `exit ${code}`));
   });
 }

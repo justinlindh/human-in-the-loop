@@ -87,7 +87,8 @@ const DEBUG_VIEWS = {
 
 let labelsElRef = null;
 
-const BLOOM = 0.55;          // the bloom pass's strength (post.js)
+const SEAT_Y = 0.42;         // metres: how high a desk chair's seat is
+const BLOOM = 0.55;         // the bloom pass's strength (post.js)
 const FLY_BLOOM = 0.3;       // its strength while the flying camera is on
 const FLY_NEAR = 1.5;        // metres from the flying camera within which a person is warned about
 
@@ -495,7 +496,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     },
     // Where a picked thing is on screen, for anchoring UI (tooltips): { left, top, width, height } in
     // client pixels, from its bounding box. kind: 'staff' | 'item' (as pick() returns); null if absent.
+    // kind 'seat', with a placed desk's id: the middle of its chair's seat, a point (width and height 0).
     screenRectOf({ kind, id } = {}) {
+      if (kind === 'seat') {
+        const seat = office?.current?.desks.find((d) => d.id === id)?.seat;
+        if (!seat) return null;
+        const r = canvas.getBoundingClientRect(), v = new THREE.Vector3(seat.x, SEAT_Y, seat.z).project(rig.camera);
+        return { left: r.left + ((v.x + 1) / 2) * r.width, top: r.top + ((1 - v.y) / 2) * r.height, width: 0, height: 0 };
+      }
       let obj = null;
       if (kind === 'item') obj = office?.placed.get(id)?.obj ?? null;
       else if (kind === 'staff') scene.traverse((o) => { if (!obj && o.userData.staffId === id) obj = o.parent; });
