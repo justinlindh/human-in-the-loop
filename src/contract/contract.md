@@ -1118,7 +1118,7 @@ brokenTime(state, product, health = product.health) -> { days, amount, often, wo
 ### Why a product is failing
 
 ```js
-productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
+productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first. When the biggest three would all be fixed by an update, the last place goes to the biggest other cause that can be fixed now
 // detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
 // cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage, and for an empty shelf that turned no buyer away this week
 //   amount: whole dollars above 0, rounded to two digits that count (850, 1200, 13000)
