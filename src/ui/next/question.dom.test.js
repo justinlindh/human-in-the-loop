@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createGame } from '../../sim/index.js';
+import { EVENTS } from '../../data/events.js';
 import { createQuestion } from './question.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
@@ -71,6 +72,35 @@ describe('the question card', () => {
     expect(rows[1].getAttribute('aria-pressed')).toBe('true');
     card.onKey({ key: 'Enter', target: document.body });
     expect(taken).toEqual([1]);
+  });
+
+  // What trying each choice of a company-sized card says under it.
+  const reasons = (eventId, cash) => {
+    document.body.replaceChildren();
+    const s = createGame({ seed: 11 });
+    s.cash = cash;
+    const d = { eventId, size: 'company', title: 'A question', text: 'Well?', choices: EVENTS[eventId].choices.map((c) => ({ label: c.label })) };
+    s.pendingDecision = d;
+    const card = createQuestion({ root: document.body, choose: () => {}, onPreview: () => {} });
+    card.update(s, d);
+    return d.choices.map((_, i) => {
+      card.onKey({ key: String(i + 1) });
+      return document.querySelector('.nx-foot .nx-sub').textContent;
+    });
+  };
+  const PRICE = 'This costs more than half your cash. Press Agree if you\'re sure.';
+  const PLAIN = 'Nothing happens until you agree.';
+
+  it('gives the price as the reason only on a choice that costs that much', () => {
+    expect(reasons('team_offsite', 13000).slice(0, 2)).toEqual([PRICE, PLAIN]);
+  });
+
+  it('gives no price for a free choice when the cash is gone', () => {
+    expect(reasons('team_offsite', -9000)[1]).toBe(PLAIN);
+  });
+
+  it('counts a cost that comes later', () => {
+    expect(reasons('bridge_loan', 5000)[0]).toBe(PRICE);
   });
 
   it('lights the picked choice again once the focus moves on to Agree', () => {

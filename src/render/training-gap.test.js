@@ -52,9 +52,23 @@ function play() {
   run(36);
   out.pair = take();
   later(300);
+  // Out of the office for real, so they walk in from the door with the bag.
+  Object.assign(S.staff[0], { mood: 'away', training: { program: 'course', focus: null, startWeek: S.week, landsWeek: S.week + 3 } });
+  run(16);
+  take();
+  Object.assign(S.staff[0], { mood: 'ok', training: null });
   land(launch(), back(a, big));
   run(16);
+  land(back(b, { idea: { category: 'crm' } }));
+  run(12);
+  land(back(b));
+  run(9);
+  out.kept = { bag: R.training.bagDown(a) ? 'beside them' : R.training.bagOf(a) ? 'in hand' : 'gone', waiting: R.training.waiting };
+  later(60);
+  run(16);
   out.film = take();
+  run(12);
+  out.put = R.training.bagOf(a) === null;
   run(${CARD_GAP_S});
   later(300);
   take();
@@ -104,11 +118,16 @@ describe('a busy stretch of training', () => {
     expect(r.pair.filter((e) => e.what === 'due').flatMap((e) => e.ids).sort()).toEqual([r.a, r.b].sort());
   });
 
-  it('shows a breakthrough as soon as a film of the same week ends', () => {
-    const over = r.film.find((e) => e.what === 'over'), open = r.film.find((e) => e.what === 'open');
-    expect(r.film.map((e) => e.what).filter((w) => ['film', 'over', 'open'].includes(w))).toEqual(['film', 'over', 'open']);
-    expect(open.who).toBe(r.a);
-    expect(open.t - over.t).toBeLessThan(9);
+  it('keeps a breakthrough for its full scene after a film of the same week, and shows a product idea meanwhile', () => {
+    expect(r.film.map((e) => e.what).filter((w) => ['film', 'over', 'open'].includes(w))).toEqual(['film', 'over', 'open', 'open']);
+    expect(opened(r.film)).toEqual([[r.b, 'medium'], [r.a, 'full']]);
+    // An ordinary return meanwhile has no card: its notices show as usual.
+    expect(r.film.filter((e) => e.what === 'due').flatMap((e) => e.ids)).toEqual([r.a, r.b]);
+  });
+
+  it('leaves the bag beside someone at their desk whose breakthrough is still to come, and puts it away after', () => {
+    expect(r.kept).toEqual({ bag: 'beside them', waiting: 1 });
+    expect(r.put).toBe(true);
   });
 
   it('puts a breakthrough before a small card that has not opened yet, which waits its turn after it', () => {

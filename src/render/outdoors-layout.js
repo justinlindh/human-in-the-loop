@@ -17,6 +17,12 @@ export const CLOTH = ['out_red', 'fabric_teal', 'fabric_mustard', 'out_blue', 'f
 // The kit pieces that have a light version for Low.
 const LIGHT = { car_hatch: 'car_lo', car_sedan: 'car_lo', car_van: 'van_lo', car_pickup: 'van_lo', lamp: 'lamp_lo', parasol: 'parasol_lo', bench: 'bench_lo', acbig: 'ac' };
 export const PAINT = ['out_coral', 'out_blue', 'pot_cream', 'out_green', 'fabric_mustard', 'fabric_slate', 'out_blue_pale', 'out_brick_dark'];
+// The rolled paint, or the next one along that no car in `taken` wears.
+export function freshPaint(at, taken) {
+  for (let k = 0; k < PAINT.length; k++) { const p = PAINT[(at + k) % PAINT.length]; if (!taken.includes(p)) return p; }
+  return PAINT[at];
+}
+const CAR_NEAR = 6;                // metres within which two parked cars never share a paint
 const WALLS = {
   brick: ['out_brick', 'out_brick_red', 'out_brick_tan', 'out_brick_dark'],
   stucco: ['wall_warm', 'wall_sage', 'out_stucco', 'out_wall_blue'],
@@ -115,7 +121,9 @@ export function createLayout({ stage, L, hw, hd, up, gy, plot = null, life = nul
     pools.add(x + Math.sin(ry) * out, gy + 0.05, z + Math.cos(ry) * out, r, r, 'lamp_warm', k);
   }
   function parked(x, z, ry = 0, { name = pick(['car_hatch', 'car_sedan', 'car_van', 'car_pickup', 'car_hatch']), y = 0 } = {}) {
-    put(name, x, z, { y, ry, id: 'parkedCar', slots: { paint: pick(PAINT), cloth: 'wall_warm' } });
+    const near = feet.filter((f) => f.paint && Math.hypot((f.x0 + f.x1) / 2 - x, (f.z0 + f.z1) / 2 - z) < CAR_NEAR);
+    const paint = freshPaint(Math.floor(roll() * PAINT.length), near.map((f) => f.paint));
+    if (put(name, x, z, { y, ry, id: 'parkedCar', slots: { paint, cloth: 'wall_warm' } })) feet[feet.length - 1].paint = paint;
   }
 
   // ---- flat things: each layer lies a hair above the last
