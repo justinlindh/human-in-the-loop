@@ -245,7 +245,9 @@ esac
 for ((i = 0; i < n; i++)); do
   code=0; [ "${FAKE:-pass}" != red ] || [ $i != 0 ] || code=1
   [ "${FAKE:-pass}" != redbalance ] || [ $i != $((n - 1)) ] || code=1
-  [ "${FAKE:-pass}" != part ] || [ $i != 0 ] || continue
+  [[ "${FAKE:-pass}" != *part ]] || [ $i != 0 ] || continue
+  [ "${FAKE:-pass}" != killed ] || [ $i != 0 ] || code=137
+  [ "${FAKE:-pass}" != redpart ] || [ $i != 1 ] || code=1
   echo "release-remote: shard $i at $sha"; echo "release-remote: shard $i exit $code"
 done
 [[ "${FAKE:-pass}" != red* ]]
@@ -263,8 +265,9 @@ judged() { # <fake> <part> <wanted exit of collect>
 judged pass exits 0; judged pass balance 0
 grep -q -- "--shards 8 --front --start-within 600 -- bash -c" "$tmp/remote" && grep -q 'ERA_EXITS_SHARD=.*npx vitest run tests/sim/era-exits.full.test.js' "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
   || fail "one run plays the split era exit test, and balance: $(cat "$tmp/remote")"
-judged red exits 1; judged red balance 0; judged redbalance balance 1; judged redbalance exits 0; judged part exits 1; judged other balance 1
-judged down exits 75
+judged red exits 1; judged red balance 0; judged redbalance balance 1; judged redbalance exits 0; judged redpart exits 1
+judged part exits 75; grep -q 'exits lost shard(s) 0 on GitHub; running it here' "$tmp/out" || fail "a lost shard is named: $(cat "$tmp/out")"
+judged killed exits 75; judged other balance 75; judged down exits 75
 : >"$tmp/remote"; judged slow balance 75
 grep -q cancelled "$tmp/remote" || fail "a run past its limit is cancelled"
 unset FAKE

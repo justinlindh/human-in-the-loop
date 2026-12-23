@@ -4,9 +4,8 @@
 # Usage: scripts/release-remote.sh start <dir> <sha>
 #          runs to the end of the GitHub run (start it in the background), leaving its output in <dir>
 #        scripts/release-remote.sh collect <dir> <sha> <exits|balance>
-#          waits for that result. 0 every shard of the step passed on <sha>; 1 a test failed, or a shard
-#          is missing or played another commit; 75 GitHub did not deliver (failed, or too long), so run
-#          the step here
+#          waits for that result. 0 every shard of the step passed on <sha>; 1 a test failed; 75 GitHub
+#          did not deliver (failed, too long, or a shard lost), so run the step here
 # The run goes to the front of the line for GitHub's runners (scripts/remote-queue.mjs).
 # Env: HITL_RELEASE_START_WAIT seconds it may wait to start playing (default 600),
 # HITL_RELEASE_REMOTE_WAIT seconds it may take in all (default 2400), HITL_REMOTE_BALANCE the command in
@@ -53,17 +52,24 @@ while [ ! -s "$dir/rc" ]; do
 done
 rc="$(cat "$dir/rc")"
 cat "$dir/out" "$dir/err" 2>/dev/null
+# Says why the step plays here, for its log and (from <dir>/notes) for the release's own output.
+here_instead() { echo "release-remote: $part $1; running it here" | tee -a "$dir/notes"; exit 75; }
 case "$rc" in
-  124|130|137|143) echo "release-remote: $part took too long on GitHub or was stopped"; exit 75 ;;
+  124|130|137|143) here_instead "took too long on GitHub or was stopped" ;;
 esac
 # The output is printed only for a run GitHub finished, so a failed run with no shard lines is GitHub's.
 if [ "$rc" != 0 ] && ! grep -q '^release-remote: shard ' "$dir/out" 2>/dev/null; then
-  echo "release-remote: GitHub did not deliver $part (exit $rc)"; exit 75
+  here_instead "was not delivered by GitHub (exit $rc)"
 fi
-bad=0
+# A test that failed is red. A shard that never reported, played another commit or was killed judged
+# nothing, so the step plays here unless another shard already failed it.
+red=0 lost=""
 for ((i = first; i < end; i++)); do
-  grep -qxF "release-remote: shard $i at $sha" "$dir/out" || { echo "release-remote: $part shard $i is missing or played another commit"; bad=1; continue; }
-  grep -qxF "release-remote: shard $i exit 0" "$dir/out" || { echo "release-remote: $part shard $i did not pass"; bad=1; }
+  code=""
+  ! grep -qxF "release-remote: shard $i at $sha" "$dir/out" || code="$(sed -n "s/^release-remote: shard $i exit \([0-9]*\)$/\1/p" "$dir/out" | head -n 1)"
+  if [ -z "$code" ] || [ "$code" -ge 124 ]; then lost="$lost $i"
+  elif [ "$code" != 0 ]; then echo "release-remote: $part shard $i did not pass"; red=1; fi
 done
-[ $bad = 0 ] || exit 1
+[ $red = 0 ] || exit 1
+[ -z "$lost" ] || here_instead "lost shard(s)$lost on GitHub"
 echo "release-remote: $part passed on GitHub in $((end - first)) shard(s)"

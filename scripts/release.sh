@@ -83,6 +83,8 @@ rc=$?
 secs=$(( SECONDS - t0 ))
 cat "$log"
 unset HITL_STEP_LEDGER HITL_STEP_RUN HITL_STEP_RESUME HITL_RELEASE_REMOTE
+# Steps meant for GitHub that played here, each with its reason.
+[ -z "$remote" ] || [ ! -f "$remote/notes" ] || cat "$remote/notes"
 # Which steps this run took from earlier ones, and which passed only after failing on this commit.
 reused=""; second=""; machine=""
 if [ -f "$ledger" ]; then
