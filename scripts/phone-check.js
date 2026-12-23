@@ -983,6 +983,36 @@ const CHECKS = {
       if (bad.length) fails.push(`${size.width}x${size.height} small question: ${bad.join(', ')}`);
       await shot(`nextskip-ask-${size.width}`);
     }
+    // A short question is never cut: all its words are there without scrolling.
+    await page.evaluate(() => {
+      const H = window.__HITL;
+      H.state.chatLog.push({ id: 'msg-short', channel: 'general', from: '@officebot', text: 'A senior has concerns: Dev corners you in the kitchen: "Is my job just reviewing robot PRs now?"', week: H.state.week });
+      const p = H.state.chatPrompts[0];
+      H.state.chatPrompts = [{ ...p, id: 'cp-short', chatId: 'msg-short', kind: 'senior_grumble',
+        options: ['Give them a hard problem', 'Talk it through over lunch', 'Tell them to embrace the future'].map((label) => ({ label, hint: 'Small cost, meaning up', available: true, reason: null })) }];
+    });
+    for (const size of touchy ? [...asks, { width: 360, height: 740 }, { width: 360, height: 640 }] : asks) {
+      await page.setViewportSize(size);
+      await wait(page, 900);
+      const cut = await page.evaluate(() => {
+        const who = document.querySelector('.nx-small:not([hidden]) .nx-who');
+        const words = who?.querySelector('div:not(.nx-face) > span');
+        if (!words) return 'no small question';
+        for (const b of document.querySelectorAll('.nx-small .nx-reply .nx-btn')) {
+          const q = b.getBoundingClientRect();
+          if (!b.contains(document.elementFromPoint(q.left + q.width / 2, q.bottom - 6))) return `the foot of reply "${b.textContent}" is covered`;
+        }
+        const r = words.getBoundingClientRect();
+        for (let el = words.parentElement; el; el = el.parentElement) {
+          if (getComputedStyle(el).overflowY === 'visible') continue;
+          const box = el.getBoundingClientRect();
+          if (r.bottom > box.bottom + 1 || r.top < box.top - 1) return `the question's words are cut by ${Math.round(Math.max(r.bottom - box.bottom, box.top - r.top))}px`;
+        }
+        return null;
+      });
+      if (cut) fails.push(`${size.width}x${size.height} short question: ${cut}`);
+      await shot(`nextskip-short-${size.width}x${size.height}`);
+    }
     await page.setViewportSize(vp);
     return { fails };
   },

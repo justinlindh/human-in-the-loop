@@ -4,6 +4,7 @@ import * as sim from '../../sim/index.js';
 import { h, setText, fmtMoney } from '../dom.js';
 import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount } from './model.js';
+import { meaningShown } from '../v2content.js';
 
 const HEADS = [['cash', 'Cash'], ['strain', 'Energy'], ['brand', 'Brand'], ['score', 'Final score']];
 // The score has no figure of its own now: only what a choice takes from it.
@@ -62,7 +63,7 @@ export function createQuestion({ root, choose, onPreview }) {
   function build(s, d) {
     const parts = sim.choiceEffects?.(s, d) ?? [];
     const here = new Set(s.staff.map((p) => p.id));
-    views = d.choices.map((c, i) => choiceView(parts[i] ?? [], here));
+    views = d.choices.map((c, i) => choiceView(parts[i] ?? [], here, meaningShown(s)));
     previewing = -1;
     const asker = s.staff.find((p) => p.id === d.subjectId) ?? s.staff.find((p) => p.founder) ?? null;
     const now = totals(s, null).now;

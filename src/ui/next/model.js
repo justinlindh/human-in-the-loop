@@ -134,7 +134,9 @@ export function shortAmount(part) {
   if (part.unit === 'cash') return fmtMoney(a, { sign: true });
   if (part.unit === 'cashPerWeek') return `${fmtMoney(a, { sign: true })}/wk`;
   if (part.unit === 'pct') return `${a > 0 ? '+' : ''}${a}%`;
-  return `${a > 0 ? '+' : ''}${a}`;
+  // Points are whole; a sliver of one still says which way it goes.
+  const n = Math.round(a);
+  return n ? `${n > 0 ? '+' : ''}${n}` : a > 0 ? 'up a little' : 'down a little';
 }
 
 // One choice's parts as the card draws them: a cell for each column it moves, the other changes as words,
@@ -158,7 +160,9 @@ function together(parts, team) {
   });
 }
 
-export function choiceView(parts = [], here = null) {
+// `named`: whether Meaning has been revealed; until then nothing a choice does is listed under its name.
+export function choiceView(parts = [], here = null, named = true) {
+  if (!named) parts = parts.filter((p) => !/meaning/i.test(`${p.key} ${p.label ?? ''}`));
   const cells = {};
   const moved = {};
   const notes = [];
@@ -189,7 +193,8 @@ export function choiceView(parts = [], here = null) {
     if (p.key === 'surprise') continue;
     const size = p.vague ? (p.direction === 'down' ? 'may fall' : 'hard to say') : shortAmount(p);
     const when = p.inWeeks ? `in ${p.inWeeks} wk` : p.weeks ? `for ${p.weeks} wk` : '';
-    notes.push([p.label, size, when].filter(Boolean).join(' '));
+    // Everyone's Meaning reads apart from one person's.
+    notes.push([p.key === 'teamMeaning' ? 'Team Meaning' : p.label, size, when].filter(Boolean).join(' '));
   }
   return { cells, moved, notes, vague, who: [...who], each, pooled };
 }
