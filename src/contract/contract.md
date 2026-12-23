@@ -970,7 +970,7 @@ needsSignals(state).runwayWeeks                          // whole weeks until ca
 ```
 
 - The label is set in data as `note` on a `later` entry (`later: [{ inWeeks, note, effects }]`), and sim stores it as `payload.note` on the scheduled entry. An entry without a note is labelled "Scheduled payment" for an outflow or "Scheduled income" for an inflow. A note is a noun phrase with no tense ("Bridge loan repayment", "Hosting savings"), because the same label titles the pending row before the cash lands and the toast when it does.
-- Every runway figure the UI shows (the Cash tile, NEEDS YOU, the welcome-back recap) reads `runwayWeeks`; none recomputes it from cash and the weekly net.
+- Every runway figure the UI shows (the Cash tile, NEEDS YOU) reads `runwayWeeks`; none recomputes it from cash and the weekly net.
 - Delayed cash always sits at the top level of a `later` entry's effects. A `gamble` or other conditional inside a `later` entry carries no cash; an uncertain delayed amount is not allowed in data, so every delayed cash change is known in advance and announced.
 - `committed` is the only view of `scheduled` the UI gets; other scheduled payloads stay hidden.
 - The CFO advisor's runway uses the same calculation as `runwayWeeks`, so the two always agree. When committed cash shortened it, the advisor's line says "counting cash already committed".
