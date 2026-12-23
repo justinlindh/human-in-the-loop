@@ -4,6 +4,7 @@ import { h, setText, fmtMoney } from '../dom.js';
 import { MOOD_INFO, roleName } from '../content.js';
 import { portraitLive } from '../widgets.js';
 import { createWire } from '../next/beads.js';
+import { createTube } from '../next/tube.js';
 import { STATS } from '../stats.js';
 import { offerLines } from '../trainingCard.js';
 import { restOptions, weeksToBurnout } from '../../sim/rest.js';
@@ -82,15 +83,14 @@ function skill(bind, p, st) {
 // parts: what the old card already builds, so both screens act the same way. { back, landing, path, assign,
 // acts, leave, growth, open: 'growth' | 'work' | null, toggle(which), done() }.
 export function personPage(ctx, s, p, bind, parts) {
-  const wire = createWire('stamina');
-  const energy = h('b.num.nx-pp-energy');
+  const tube = createTube('lg');
+  const energy =h('b.num.nx-pp-energy');
   const forecast = h('p.nx-pp-forecast');
   const title = h('b.nx-pp-state');
   bind((now) => {
     const c = now.staff.find((x) => x.id === p.id);
     if (!c) return;
-    wire.set(energyOf(c), { jump: true });
-    wire.tint(wornOut(c) ? 'var(--debt)' : '');
+    tube.set(energyOf(c));
     setText(energy, Math.round(energyOf(c)));
     setText(title, stateOf(now, c));
     const text = c.mood === 'away' ? null : forecastText(c, weeksToBurnout(whole(now), c.id), meaningShown(now));
@@ -119,7 +119,7 @@ export function personPage(ctx, s, p, bind, parts) {
         // Coasting has no number of its own, so it is named.
         p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,
         forecast,
-        h('div.nx-pp-meter', null, h('span', { text: 'Energy' }), energy, wire.el))),
+        h('div.nx-pp-meter', null, tube.el, h('span', { text: 'Energy' }), energy))),
     parts.path,
     help,
     h('section', null,
