@@ -6,6 +6,7 @@ import { h, fmtMoney, toggleClass } from './dom.js';
 import { icon } from './icons.js';
 import { createMeter } from './next/beads.js';
 import { skillName, seniorityName } from './growth.js';
+import { STAT } from './stats.js';
 import { traitInfo, ANGLE, CATEGORY } from './content.js';
 import { TRAINING } from '../data/training.js';
 
@@ -20,6 +21,14 @@ export function headNote(e) {
   return e.first ? `Back from the company's first ${what}` : `Back from the ${what}`;
 }
 
+// The one line for a return's biggest rise. Only a skill is something a person is "better at".
+export function betterLine(first, key) {
+  if (STAT[key]) return `${first} is better at ${skillName(key)}.`;
+  if (key === 'knowledge') return `${first} knows their way around this place better.`;
+  if (key === 'meaning') return `${first} remembers why they do this.`;
+  return `${first} is back, and it shows.`;
+}
+
 // What it means, in one line or two: the level, the promotion and the pay when they changed.
 export function meansLines(e, name) {
   const first = name.split(' ')[0];
@@ -30,7 +39,7 @@ export function meansLines(e, name) {
   if (e.salary && e.salary.to !== e.salary.from) lines.push(`Pay ${fmtMoney(e.salary.from)} \u203a ${fmtMoney(e.salary.to)} a week`);
   if (lines.length) return lines;
   const best = [...(e.stats ?? [])].sort((a, b) => gain(b) - gain(a))[0];
-  return [best && gain(best) > 0 ? `${first} is better at ${statName(best.key)}.` : `${first} is back. Not much stuck this time.`];
+  return [best && gain(best) > 0 ? betterLine(first, best.key) : `${first} is back. Not much stuck this time.`];
 }
 
 export function breakthroughLine(b) {
@@ -175,11 +184,11 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
   });
 
   // Whose growth a card tells, as of this week. The week's events reach the interface in several batches,
-  // so an id holds for the week it landed in and the next.
+  // so an id holds for the week it landed in, and no longer: what they earn after that is news again.
   function carded(week) {
     for (const [id, at] of due) {
       if (at === null) due.set(id, week);
-      else if (week - at > 1) due.delete(id);
+      else if (week !== at) due.delete(id);
     }
     return new Set(due.keys());
   }
