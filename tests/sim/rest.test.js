@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
-import { dispatch, restOptions, weeksToBurnout } from '../../src/sim/index.js';
+import { dispatch, restOptions, tick, weeksToBurnout } from '../../src/sim/index.js';
 import { getSystems, makeCtx } from '../../src/sim/registry.js';
 import { assertFinite, runBot } from '../../src/sim/bots.js';
 import { game, addStaff, addProduct, snapshot } from './helpers.js';
@@ -173,7 +173,8 @@ describe('restOptions', () => {
     for (const x of out) {
       expect(Object.keys(x).sort()).toEqual(['action', 'change', 'cost', 'kind', 'label', 'worse']);
       expect(Object.keys(x.cost).sort()).toEqual(['cash', 'startsIn', 'weeksAway']);
-      for (const c of [...x.change, ...x.worse]) expect(Object.keys(c).sort()).toEqual(['from', 'label', 'to', 'unit']);
+      for (const c of x.change) expect(Object.keys(c).sort()).toEqual(['from', 'label', 'to', 'unit']);
+      for (const c of x.worse) expect(Object.keys(c).sort()).toEqual(['from', 'label', 'project', 'to', 'unit']);
       expect(x.change[0].label).toBe(x.kind === 'job' ? 'Energy a week' : 'Energy');
       const copy = JSON.parse(before);
       expect(dispatch(copy, x.action).ok).toBe(true);
@@ -275,7 +276,8 @@ describe('restOptions', () => {
     const line = off.worse.find((c) => c.label === 'Weeks left on Legalese');
     expect(line.to - line.from).toBe(B.timeOffWeeks);
     // They come back from a sabbatical to their usual job, so nobody finishes this one.
-    expect(leave.worse).toContainEqual({ label: 'People on Legalese', from: 1, to: 0, unit: 'count' });
+    expect(line.project).toEqual({ id: j.id, name: 'Legalese', stops: false });
+    expect(leave.worse).toContainEqual({ label: 'People on Legalese', from: 1, to: 0, unit: 'count', project: { id: j.id, name: 'Legalese', stops: true } });
 
     person(s, 'engineer', 'mid', { assignment: on('project', j.id) });
     [off, , leave] = restOptions(s, p.id);
@@ -289,7 +291,36 @@ describe('restOptions', () => {
     addProduct(s, { customers: 100000 });
     const p = person(s, 'engineer', 'senior', { strain: 75 });
     const off = pick(restOptions(s, p.id), 'off');
-    expect(off.worse).toContainEqual(expect.objectContaining({ label: 'Maintenance covered', to: 0, unit: 'pct' }));
+    expect(off.worse).toContainEqual(expect.objectContaining({ label: 'Maintenance covered', to: 0, unit: 'pct', project: null }));
+  });
+
+  it('says which project a lighter job would slow down, and which it would stop', () => {
+    const s = company();
+    addProduct(s, { customers: 100000 });
+    const j = project(s, { pointsNeeded: 60 });
+    const p = person(s, 'engineer', 'mid', { strain: 75, assignment: on('project', j.id) });
+    s.policies.crunch = true;
+    const lines = () => pick(restOptions(s, p.id), 'job').worse.filter((c) => c.project);
+    expect(lines()).toEqual([{ label: 'People on Legalese', from: 1, to: 0, unit: 'count', project: { id: j.id, name: 'Legalese', stops: true } }]);
+    person(s, 'engineer', 'mid', { assignment: on('project', j.id) });
+    const [slow, ...more] = lines();
+    expect(more).toEqual([]);
+    expect(slow).toMatchObject({ label: 'Weeks left on Legalese', project: { id: j.id, name: 'Legalese', stops: false } });
+    expect(slow.to).toBeGreaterThan(slow.from);
+  });
+
+  it('counts the fresh ideas someone on a hard problem gives the projects', () => {
+    const s = company();
+    const j = project(s, { pointsNeeded: 60 });
+    person(s, 'engineer', 'mid', { assignment: on('project', j.id) });
+    const p = person(s, 'engineer', 'senior', { strain: 75, assignment: on('hardProblem') });
+    const off = pick(restOptions(s, p.id), 'off');
+    const slow = off.worse.find((c) => c.project?.id === j.id);
+    expect(slow.project.stops).toBe(false);
+    const ships = (copy) => { let n = 0; while (copy.projects.length && n < 99) { tick(copy); copy.pendingDecision = null; n++; } return n; };
+    const away = structuredClone(s);
+    dispatch(away, off.action);
+    expect(ships(away)).toBeGreaterThan(ships(structuredClone(s)));
   });
 
   it('is empty for someone away or gone', () => {
