@@ -133,7 +133,7 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
           h('div.small.muted', { text: `${s.companyName} · ${d.year}, week ${d.week}` }),
           h('div.go-stats', null,
             h('div.kv', null, h('span', { text: 'Valuation' }), h('b.num', { text: fmtMoney(run.valuation) })),
-            h('div.kv', null, h('span', { text: 'Peak MRR' }), h('b.num', { text: fmtMoney(s.stats?.peakMrr ?? 0) })),
+            h('div.kv', null, h('span', { text: 'Best monthly income' }), h('b.num', { text: fmtMoney(s.stats?.peakMrr ?? 0) })),
             h('div.kv', null, h('span', { text: 'Launches' }), h('b.num', { text: String(s.stats?.launches ?? 0) })),
             h('div.kv', null, h('span', { text: 'People hired' }), h('b.num', { text: String(s.stats?.hires ?? 0) }))),
           rows.length ? h('div.go-break', null, h('b', { text: 'Score breakdown' }), ...rows) : null),

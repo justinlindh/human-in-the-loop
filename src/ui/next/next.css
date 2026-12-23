@@ -219,7 +219,7 @@
 }
 
 /* ---------- 1024x640 ---------- */
-.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; border-width: 4px; }
+.hitl .nx[data-size="small"] .nx-top { left: 8px; top: 6px; max-width: calc(100% - 232px); column-gap: 6px; padding-right: 6px; border-width: 4px; }
 .hitl .nx[data-size="small"] .nx-company { padding: var(--space-1) var(--space-2); max-width: 9.5em; }
 .hitl .nx[data-size="small"] .nx-counter { font-size: var(--text-number-m); padding-inline: var(--space-2); letter-spacing: 0; }
 .hitl .nx[data-size="small"] .nx-stat .nx-fig { font-size: var(--text-number-s); }

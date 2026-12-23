@@ -56,7 +56,7 @@ import { dealBeats } from './deals.js';
 import { createMailButton, letterArrived, mailOn } from './mail.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
-import { GOALS, GOAL, goalReward, unlockInfo, CATALOG } from './v2content.js';
+import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere } from './v2content.js';
 
 // UI sound cues go out as window events so the audio lane needs no reference to the UI.
 export function sfx(name) {
@@ -628,7 +628,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         case 'incident': {
           const p = state.products.find((x) => x.id === e.productId);
           if (routeAmbient(ambient, e, state)) break;
-          toasts.push(e.caught ? `An overseer caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
+          toasts.push(e.caught ? `Someone checking the ${agentsHere(state) ? 'agents' : 'work'} caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
           break;
         }
         case 'award':

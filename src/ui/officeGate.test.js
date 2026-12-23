@@ -24,7 +24,7 @@ it('shows no more of a count than is asked, and no beads past a dozen', () => {
 });
 
 it('keeps revenue or savings as one row that either way ticks', () => {
-  expect(row(game(), 'mrr').ways.map((w) => w.label)).toEqual(['$250K MRR', '$450K in the bank, from 2021 Q3']);
+  expect(row(game(), 'mrr').ways.map((w) => w.label)).toEqual(['$250K monthly income','$450K in the bank, from 2021 Q3']);
   expect(row(game({ products: [{ id: 'a', mrr: 300000 }] }), 'mrr').met).toBe(true);
   expect(row(game({ week: 135, cash: 450000 }), 'mrr').met).toBe(true);
 });

@@ -56,7 +56,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const team = h('b.nx-fig');
   const brand = createMeter('brand', 'Brand');
   const know = createMeter('know', 'Know-how');
-  const debt = createMeter('debt', 'Tech debt');
+  const debt = createMeter('debt', 'Messy code');
   const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
   const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
   const calendar = h('div.nx-calendar');

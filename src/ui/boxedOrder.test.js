@@ -35,7 +35,7 @@ describe('gold master line', () => {
     const [, p] = boxedGame();
     p.version = 1;
     p.boxed.master = 'rush';
-    expect(masterLine(p)).toBe(`Shipped on the deadline: +$${B.preinternet.rushCash.toLocaleString('en-US')}, +${B.preinternet.rushDebt} tech debt. Change it in Policies.`);
+    expect(masterLine(p)).toBe(`Shipped on the deadline: +$${B.preinternet.rushCash.toLocaleString('en-US')}, +${B.preinternet.rushDebt} messy code. Change it in Policies.`);
     p.boxed.master = 'verify';
     expect(masterLine(p)).toMatch(/^Master verified/);
     p.version = 2;

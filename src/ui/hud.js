@@ -190,8 +190,8 @@ export function createHud({ root, controls, ui }) {
   const mrrVal = h('span.num');
   const mrrTrend = h('span.trend');
   const mrrSub = h('div.sub.opt');
-  const mrr = h('div.chip.mrr', { title: 'Monthly recurring revenue across live products' },
-    h('div.lbl', { text: 'MRR' }), h('div.val', null, mrrVal, mrrTrend), mrrSub);
+  const mrr = h('div.chip.mrr', { title: 'What customers pay you each month for your live products' },
+    h('div.lbl', { text: 'Monthly income' }), h('div.val', null, mrrVal, mrrTrend), mrrSub);
 
   // Box sales, a pre-internet product's income: beside Cash, and it stands in for MRR while nothing recurring is live.
   const boxVal = h('span.num');
@@ -209,16 +209,16 @@ export function createHud({ root, controls, ui }) {
     setTip(m.el, title);
     return m;
   };
-  const mBrand = meter('Brand', 'brand', 'Brand: multiplies signups and reduces churn. Slow to build.');
+  const mBrand = meter('Brand', 'brand', 'Brand: brings more signups, and fewer customers leave. Slow to build.');
   const mIk = meter('Know-how', 'know', 'Institutional Knowledge: how well your people understand your own systems.');
-  const DEBT_TIP = 'Tech debt\nCode nobody on staff understands anymore. Raises incidents.';
-  const mDebt = meter('Tech debt', 'debt', DEBT_TIP);
+  const DEBT_TIP = 'Messy code\nCode nobody on staff understands anymore. Attacks get through more easily, and outages take longer to fix.';
+  const mDebt = meter('Messy code', 'debt', DEBT_TIP);
   // Last week's net change beside the number; the tip lists where it came from.
   const debtRate = mDebt.rate;
   debtRate.classList.add('drate');
   let debtSig = '';
   // Fame joins the meters once it is above zero (late game).
-  const mFame = meter('Fame', 'fame', 'Fame: softens churn and hiring costs. Raised by fame campaigns; fades slowly.');
+  const mFame = meter('Fame', 'fame', 'Fame: fewer customers leave, and hiring costs less. Raised by fame campaigns; fades slowly.');
   mFame.el.style.display = 'none';
   const meters = h('div.chip.meters', null, mBrand.el, mIk.el, mDebt.el, mFame.el);
 
@@ -264,7 +264,7 @@ export function createHud({ root, controls, ui }) {
   const stripNeeds = h('span.tsb.needs'), stripWork = h('span.tsb'), stripGoals = h('span.tsb'), stripFx = h('span.tsb');
   // On phones the meters chip hides; the strip carries Brand, Know-how and Debt as small readouts.
   const smB = h('b.num'), smK = h('b.num'), smD = h('b.num');
-  const stripMeters = h('span.tsm', { title: 'Brand, Know-how and Tech debt' }, h('span.tsmi', null, h('i.brand'), 'B', smB), h('span.tsmi', null, h('i.ik'), 'K', smK), h('span.tsmi', null, h('i.debt'), 'TD', smD));
+  const stripMeters = h('span.tsm', { title: 'Brand, Know-how and Messy code' }, h('span.tsmi', null, h('i.brand'), 'B', smB), h('span.tsmi', null, h('i.ik'), 'K', smK), h('span.tsmi', null, h('i.debt'), 'MC', smD));
   const trayToggle = h('button.tray-toggle', { dataset: { occludes: '' }, 'aria-expanded': 'false', title: 'Show or hide the side cards', onclick: () => setTrayOpen(!trayOpen) },
     h('span.tsi', null, icon('caret.right', { size: 12 })), stripNeeds, stripWork, stripGoals, stripFx, stripMeters);
   let trayOpen = !phoneLayout();
