@@ -20,6 +20,9 @@
 .hitl.nxt:has(.nx.nx-building) .inccard { right: 324px; }
 .hitl.nxt:has(.nx.nx-building[data-size="small"]) .inccard { right: 266px; }
 .hitl.nxt:has(.nx.nx-building[data-size="phone"]) .inccard { right: 0.5em; }
+/* So do the toasts. An open panel moves the column away from their corner, and they stay. */
+.hitl.nxt:has(.nx.nx-building[data-size="desktop"]):not(:has(> .panel-wrap > .panel, > .modal-back.generic)) .toasts { right: 324px; }
+.hitl.nxt:has(.nx.nx-building[data-size="small"]):not(:has(> .panel-wrap > .panel, > .modal-back.generic)) .toasts { right: 266px; }
 /* A phone gives it one slim line under the keys. */
 .hitl .nx[data-size="phone"] .nx-builds { left: 6px; right: 6px; width: auto; flex-direction: row; align-items: stretch; }
 .hitl .nx[data-size="phone"] .nx-build { flex: 1; min-width: 0; min-height: 44px; flex-direction: row; align-items: center; justify-content: space-between; }
