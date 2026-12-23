@@ -407,6 +407,53 @@ export async function runCutawayChecks(R, S) {
   return results;
 }
 
+// Room to stand. Eight people on hard problems at a whiteboard with desks facing it: every place clear
+// of the others and of whoever sits near, and nobody sent to a new one when a colleague leaves. Then
+// company parties while people are walking to and from the board: no two stay inside each other.
+function runBoardChecks(R, S, step) {
+  const results = [], keep = { staff: S.staff, placed: S.office.placed };
+  const NEAR_M = 0.45, INSIDE_M = 0.36, LONG = 15;   // centres nearer than this; two bodies into each other; half a second of frames
+  const at = (id) => charOf(R.scene, id)?.position;
+  const donor = S.staff[0];
+  S.staff = Array.from({ length: 12 }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `board_${i}`, mood: 'ok', stamina: 80, remote: false, deskId: `board_d${i}`, assignment: { type: i < 8 ? 'hardProblem' : 'project', targetId: null } }));
+  const desks = S.staff.map((p, i) => ({ id: p.deskId, itemId: 'desk', level: 1, ...(i > 7 ? { x: 4 + (i - 8), y: 3 } : { x: 1 + i, y: 8 }), rot: 0 }));
+  S.office.placed = [{ id: 'board_w', itemId: 'whiteboard', level: 1, x: 5, y: 1, rot: 0 }, ...desks];
+  step(900);
+  const spots = () => Object.fromEntries(S.staff.map((p) => [p.id, at(p.id).clone()]));
+  const thinkers = S.staff.slice(0, 8).map((p) => p.id), up = thinkers.filter((id) => !R.isSeated(id));
+  let nearest = Infinity, pair = null;
+  const first = spots();
+  for (const a of up) for (const p of S.staff) if (p.id !== a) { const d = first[a].distanceTo(first[p.id]); if (d < nearest) { nearest = d; pair = [a, p.id]; } }
+  results.push({ name: 'walk:board-room', pass: up.length >= 3 && nearest >= NEAR_M, standing: up.length, nearest: +nearest.toFixed(2), pair });
+  // One of them goes back to their desk.
+  S.staff[1].assignment = { type: 'project', targetId: null };
+  step(600);
+  const then = spots(), moved = up.filter((id) => id !== 'board_1' && first[id].distanceTo(then[id]) > 0.15);
+  results.push({ name: 'walk:board-keep', pass: up.includes('board_1') && R.isSeated('board_1') && !moved.length, moved });
+  // Parties at different points of people's walks.
+  let worst = 0, who = null;
+  for (let n = 0; n < 12; n++) {
+    for (const i of [2, 3, 8 + (n % 4)]) S.staff[i].assignment = { type: S.staff[i].assignment.type === 'project' ? 'hardProblem' : 'project', targetId: null };
+    step(20 + n * 9);
+    R.handleEvents([{ type: 'celebrate', id: `board_party_${n}`, week: S.week, cause: 'Product 5 launched' }], S);
+    const run = new Map();
+    for (let f = 0; f < 150; f++) {
+      step(1);
+      const now = spots(), ids = Object.keys(now);
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+        const key = `${ids[i]},${ids[j]}`, k = now[ids[i]].distanceTo(now[ids[j]]) < INSIDE_M ? (run.get(key) ?? 0) + 1 : 0;
+        run.set(key, k);
+        if (k > worst) { worst = k; who = `${key} in party ${n}`; }
+      }
+    }
+    step(120);
+  }
+  results.push({ name: 'walk:party-room', pass: worst <= LONG, longestSeconds: +(worst / 30).toFixed(2), who });
+  S.staff = keep.staff; S.office.placed = keep.placed;
+  step(900);
+  return results;
+}
+
 export async function runWalkChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   const step = (n = 1) => { for (let i = 0; i < n; i++) { R.sync(S); R.advance(dt); } };
@@ -499,6 +546,8 @@ export async function runWalkChecks(R, S, { dt = 1 / 30 } = {}) {
     R.perks.hold = true;
     results.push({ name: 'walk:walkers', pass: worst < 0.01 && samples > 20, worstInsidePct: +(100 * worst).toFixed(2), worstWho, worstAt, samples });
   }
+
+  results.push(...runBoardChecks(R, S, step));
 
   // 4. Opening a chat: from a chair the line is said sitting down, however close the next one is. On
   //    their feet, with open floor between, someone still strolls over.
