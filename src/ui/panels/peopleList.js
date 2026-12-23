@@ -107,7 +107,7 @@ export function peopleList(ctx, { openCard, compare }) {
             openFor = open ? null : p.id;
             redraw();
             // On a short screen the jobs open below the edge.
-            if (openFor) view.el.querySelector('.nx-p-idle')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+            if (openFor) view.el.querySelector('.nx-p-jobs')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
           },
         }, 'Give work'),
         h('button.btn.small.nx-p-leave', { type: 'button', onclick: () => { ctx.leftNeeds?.leave([`idle:${p.id}`]); redraw(); } }, 'Leave it')),
