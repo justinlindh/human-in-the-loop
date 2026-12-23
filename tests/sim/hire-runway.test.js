@@ -4,9 +4,7 @@ import { dispatch, needsSignals, productCauses, runwayAfterHire } from '../../sr
 import { assertFinite, botTurn, runBot } from '../../src/sim/bots.js';
 import { weeklyCosts, weeklyRevenue } from '../../src/sim/economy.js';
 import { generateStaff } from '../../src/sim/staff.js';
-import { game, addStaff, addProduct, pinPacing, snapshot } from './helpers.js';
-
-pinPacing({ askQueue: false, quietEvents: false });
+import { game, addStaff, addProduct, snapshot } from './helpers.js';
 
 const net = (s) => weeklyRevenue(s) - Object.values(weeklyCosts(s)).reduce((a, v) => a + v, 0);
 // A company burning cash, with nobody listed to hire.

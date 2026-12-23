@@ -3,9 +3,7 @@ import { createGame, dispatch } from '../../src/sim/index.js';
 import { B } from '../../src/sim/balance.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { newInventory, sellBoxes } from '../../src/sim/boxed.js';
-import { addProduct, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { addProduct } from './helpers.js';
 
 function boxed(units) {
   const s = createGame({ seed: 17, startEra: 'preinternet' });

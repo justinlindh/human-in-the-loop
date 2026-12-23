@@ -810,6 +810,16 @@ market · raised by a rule
 | Make an offer on [deal] | you buy the best company for sale; requires a deal is open to you |
 | Just looking | nothing |
 
+## Who is paying for this? `founding_funding`
+
+leadership · raised by a rule
+
+| Choice | Effects |
+|---|---|
+| We are | no outside money, full final score |
+| Friends and family | cash +$40,000, final score x0.99 |
+| An investor | cash +$190,000, brand +8, 2 senior candidates, final score x0.96 |
+
 ## What are we for? `mission_statement`
 
 leadership · raised by a rule
