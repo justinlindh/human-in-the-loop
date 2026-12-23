@@ -280,6 +280,8 @@
 .hitl .nx .nx-asker { display: flex; align-items: center; gap: var(--space-3); }
 .hitl .nx .nx-asker > div { display: flex; flex-direction: column; align-items: flex-start; }
 .hitl .nx .nx-card p { margin: 0; }
+.hitl .nx .nx-after { display: flex; flex-direction: column; background: var(--well); box-shadow: var(--sunken); border-radius: var(--radius-row); padding: var(--space-2) var(--space-3); font-size: var(--text-label); line-height: 1.25; }
+.hitl .nx .nx-after .nx-bad { color: var(--bad); font-weight: 700; }
 .hitl .nx .nx-card > * { flex: none; }
 .hitl .nx .nx-hint { color: var(--ink); }
 .hitl .nx .nx-more { flex: none; width: 100%; min-height: var(--size-hit); }

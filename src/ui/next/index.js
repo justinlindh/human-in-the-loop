@@ -53,7 +53,7 @@ const WORDS = 3;
 // How long an office party is left to itself.
 const PARTY_MS = 12000;
 
-export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose, quiet = () => true }) {
+export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose, quiet = () => true, resolutionFor }) {
   const root = h('div.nx');
   layer.classList.add('nxt');
   layer.append(root);
@@ -175,7 +175,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const office = createOffice({ root, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   let previewView = null;
   let officeSig = '';
-  const question = createQuestion({ root, choose, onPreview: (v) => { previewView = v; officeSig = ''; } });
+  const question = createQuestion({ root, choose, resolutionFor, onPreview: (v) => { previewView = v; officeSig = ''; } });
 
   // What is being built. Pointing at one, or focusing it, rings the people on it in the office.
   let watched = null;
