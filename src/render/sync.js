@@ -2046,7 +2046,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const ids = hub ? all : new Set(), { phase, severity } = incidents, pose = incidentPose();
     const writing = (r) => !incidents.active || !(crew.includes(r.id) || (incidents.outage && named.includes(r.id)));
     fx.setAlert(!incidents.active || phase === 'clear' || incidents.beat === 'hope' ? 0
-      : !incidents.outage ? 0.3
+      : !incidents.outage ? 0.6
         : phase === 'hold' ? 0.3 : 0.5 + 0.12 * Math.max(0, severity - 2) * (incidents.beat === 'groan' ? 1.3 : 1), hub ? hubAt() : null);
     // The camera stays with a full scene while the clock runs again: to its end when that is near, and back
     // for the all-clear.
