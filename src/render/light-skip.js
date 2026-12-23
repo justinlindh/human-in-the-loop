@@ -32,3 +32,52 @@ if (patched) THREE.ShaderChunk[CHUNK] = patched;
 else console.warn('light-skip: three.js changed its light loops, so unlit lamps cost full price');
 
 export const PLAIN_LIGHTS = PLAIN;
+
+// A driver that cannot compile the patched loops would leave every lit surface black, so the renderer
+// draws a throwaway scene with them first and takes three's own chunk back if a program fails. It has
+// to run before any other material compiles: three's program cache does not look at chunk source, so
+// a failed program would be handed out again. Returns whether the early exits are in use.
+export function checkLightSkip(renderer, chunk = patched) {
+  // A renderer without `debug` is a stand-in that compiles nothing.
+  if (!chunk || !renderer.debug) return false;
+  THREE.ShaderChunk[CHUNK] = chunk;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.z = 3;
+  const geometry = new THREE.PlaneGeometry();
+  const materials = [new THREE.MeshStandardMaterial(), new THREE.MeshLambertMaterial()];
+  materials.forEach((m, i) => {
+    const mesh = new THREE.Mesh(geometry, m);
+    mesh.position.x = i - 0.5;
+    mesh.receiveShadow = mesh.castShadow = true;
+    scene.add(mesh);
+  });
+  const point = new THREE.PointLight();
+  const spot = new THREE.SpotLight();
+  spot.castShadow = true;
+  spot.position.z = point.position.z = 2;
+  scene.add(point, spot);
+  const target = new THREE.WebGLRenderTarget(4, 4);
+  const { onShaderError, checkShaderErrors } = renderer.debug;
+  const before = renderer.getRenderTarget();
+  let ok = true;
+  renderer.debug.checkShaderErrors = true;
+  renderer.debug.onShaderError = () => { ok = false; };
+  try {
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+  } catch {
+    ok = false;
+  } finally {
+    renderer.setRenderTarget(before);
+    Object.assign(renderer.debug, { onShaderError, checkShaderErrors });
+    // Disposing the materials drops their programs from the cache.
+    for (const it of [geometry, target, spot, point, ...materials]) it.dispose();
+    renderer.info.reset();
+  }
+  if (!ok) {
+    THREE.ShaderChunk[CHUNK] = PLAIN;
+    console.warn('light-skip: this driver cannot compile the early exits, so unlit lamps cost full price');
+  }
+  return ok;
+}
