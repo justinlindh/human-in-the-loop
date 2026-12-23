@@ -29,7 +29,7 @@ usage="usage: scripts/release.sh [--sha <rev>] [--dry-run] | --resume --sha <rev
 sha_arg=""; dry=0; resume=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --sha) sha_arg="${2:?$usage}"; shift 2 ;;
+    --sha) [ -n "${2:-}" ] || { echo "$usage" >&2; exit 2; }; sha_arg="$2"; shift 2 ;;
     --resume) resume=1; shift ;;
     --dry-run) dry=1; shift ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; exit 0 ;;
