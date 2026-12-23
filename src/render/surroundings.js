@@ -20,7 +20,7 @@ import { ROAD } from './outdoors-layout.js';
 // and birds, and draws the era pieces with backdrop materials (below) instead of the full lighting model.
 
 const T = 0.25;                    // wall thickness margin round the office footprint
-const GROUND_Y = -0.3;             // board top on the ground-level stages
+const GROUND_Y = -0.3;           // board top on the ground-level stages
 const FLOOR_UP = 7.5;              // how far the Office Floor sits above its plaza
 // The height of the ground outside an office stage; its floor is at 0.
 export const groundY = (stage) => GROUND_Y - (stage === 1 ? FLOOR_UP : 0);

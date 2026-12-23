@@ -19,6 +19,8 @@
 }
 /* Short wires, and the debt rate under its wire, so the label row is no wider than the beads. */
 @media (min-width: 881px) and (max-width: 1250px) {
+  /* Labels and wires stay level when only one meter carries a rate line. */
+  .hitl .topbar.wide > .chip.meters { align-items: flex-start; }
   .hitl .topbar.wide .hmeter { --size-bead: 5px; display: grid; grid-template-columns: 1fr auto; column-gap: 0.3em; row-gap: 0; }
   /* On a row of their own the meters give their padding to the rate line, so the column below keeps its room. */
   .hitl .topbar.wide.stacked > .chip.meters { padding-block: 0.15em; }

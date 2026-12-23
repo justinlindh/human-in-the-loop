@@ -158,6 +158,12 @@ function normalize(state) {
   state.market.forSale ??= [];
   for (const sq of state.squads) { sq.crewIds ??= []; sq.postedWeek ??= sq.formedWeek; }
   for (const x of [...state.chatPrompts, ...state.mail]) x.shownWeek ??= null;
+  // A card or prompt saved before decisions had sizes: an ordinary one that asks for no second press.
+  for (const p of state.chatPrompts) p.size ??= null;
+  if (state.pendingDecision) {
+    state.pendingDecision.size ??= 'ordinary';
+    for (const c of state.pendingDecision.choices ?? []) c.agree ??= false;
+  }
   // Boxed launches and sell-outs raise no cards: a saved one is dropped, and the sell-out clock starts afresh.
   state.asks = state.asks.filter((a) => !RETIRED_BOXED_EVENTS.includes(a.ref?.eventId));
   for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; if (needsAnswer(a)) a.expiresWeek = null; }
