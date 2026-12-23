@@ -43,7 +43,7 @@ export function voiceBank(person) {
 
 // A person's emotion for a poke or an ambient bark, from their state.
 export function moodEmotion(p, rng) {
-  if (p.mood === 'burnout' || (p.strain ?? 0) >= 60 || (p.stamina ?? 100) < 25) return rng() < 0.5 ? 'tired' : 'sighing';
+  if (p.mood === 'burnout' || (p.strain ?? 0) >= 60) return rng() < 0.5 ? 'tired' : 'sighing';
   if ((p.meaning ?? 100) < 35 || p.mood === 'coasting') return 'annoyed';
   return rng() < 0.6 ? 'happy' : 'questioning';
 }
@@ -94,9 +94,13 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   let stingerEnd = 0; // when every stinger played so far has finished
   let beadEnd = -1e9; // when the last bead knock scheduled so far lands
   let beadTake = 0;
+  const landedWeek = new Map(); // staff id -> the week their training last landed
   // The launch being filmed (hitl:launchScene): what its own launch event would have sounded is held
   // here until the hand lands on the button and the arms go up.
   let launch = null;
+  // The end of a run being filmed (hitl:ending): the score screen waits for the shot and sounds its own
+  // fanfare or game over as it opens, so the gameOver event stays quiet.
+  let ending = false;
   const tagged = (cmds) => cmds.map((c) => (c.op === 'play' ? { ...c, tag: 'launch' } : c));
   function launchDue(state, t) {
     if (!launch) return [];
@@ -106,7 +110,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       // These are the scene's own sounds, so its spotlight never holds them off.
       const after = t + LAUNCH_STING_AFTER_S;
       out.push(...playCue('sfx.launch_press', t, { inMoment: true }));
-      out.push(...playCue('stinger.launch', after));
+      out.push(...playCue(launch.sting, after));
       if (launch.extra) out.push(...playCue(launch.extra.cue, after + launch.extra.delay, { inMoment: true }));
     }
     if (!launch.cheered && t >= launch.cheerAt) {
@@ -210,6 +214,14 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     if (!force && t - lastCheer < VOICE.cheerCooldown * Math.max(1, speedNow)) return [];
     const here = present(s);
     if (!here.length) return [];
+    if (g.file) {
+      // Only a spotlight's own crowd may cheer in a focus, and never over a moment.
+      if (focused() && (momentsOn.size || !keepOf()?.cheers)) return [];
+      lastVoiceMoment.t = lastCheer = t;
+      return [{ op: 'duck', key: g.duck, on: true, at: t },
+        { op: 'play', cue: 'voice.cheer', file: g.file, bus: 'voice', gain: g.gain, at: t, priority: 8 },
+        { op: 'duck', key: g.duck, on: false, at: t + g.seconds }];
+    }
     const n = Math.min(q === 'low' ? g.lowMaxVoices : g.maxVoices, here.length);
     const lead = here.find((p) => p.id === leadId);
     const rest = here.filter((p) => p !== lead);
@@ -333,17 +345,19 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       const after = []; // cues that start once this batch's stingers, and any earlier one, have finished
       // A promotion follows the level-up that caused it in the same batch: that person gets the fanfare only.
       const promotedIds = new Set((events ?? []).filter((e) => e.type === 'promoted').map((e) => e.staffId));
-      // One reaction per training landing: its scene covers that person's growth.
-      const landedIds = new Set((events ?? []).filter((e) => e.type === 'trainingLanded').map((e) => e.staffId));
+      // One reaction per training landing: its scene covers that person's growth for the rest of the
+      // week, whose events can arrive over several batches.
+      for (const e of events ?? []) if (e.type === 'trainingLanded') landedWeek.set(e.staffId, state?.week);
       const covered = new Set(['skillTrained', 'levelUp', 'promoted', 'traitEarned']);
       for (const e of events ?? []) {
-        if (landedIds.has(e.staffId) && covered.has(e.type)) continue;
+        if (covered.has(e.type) && landedWeek.has(e.staffId) && landedWeek.get(e.staffId) === state?.week) continue;
         if (e.type === 'levelUp' && promotedIds.has(e.staffId)) continue;
         if (e.type === 'launch' && launch && !launch.claimed && launch.productId === e.productId) {
           launch.claimed = true;
           launch.extra = ERA_EXTRAS.launch?.(e, state);
           continue;
         }
+        if (e.type === 'gameOver' && ending) continue;
         const rule = ON_EVENT[e.type];
         const id = typeof rule === 'function' ? rule(e, state) : rule;
         if (id && !seen.has(id)) { seen.add(id); if (AFTER_STINGERS.has(id)) after.push(id); else out.push(...playCue(id, t, { speed })); }
@@ -593,10 +607,11 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     // comes early is the player skipping, which stops what is sounding and drops what is still to come.
     launchScene(detail, t) {
       if (detail?.active) {
-        const { productId, press, cheer: arms, seconds } = detail;
-        launch = { productId, pressAt: t + press, cheerAt: t + arms, endAt: t + seconds, stingerEndBefore: stingerEnd };
+        const { productId, first, press, cheer: arms, seconds } = detail;
+        const sting = first ? 'stinger.launch' : 'stinger.launch_short';
+        launch = { productId, sting, pressAt: t + press, cheerAt: t + arms, endAt: t + seconds, stingerEndBefore: stingerEnd };
         // A cue waiting on stingers waits for the one still to come.
-        stingerEnd = Math.max(stingerEnd, launch.pressAt + LAUNCH_STING_AFTER_S + (entryFor(CUES['stinger.launch'].files[0])?.duration ?? 0));
+        stingerEnd = Math.max(stingerEnd, launch.pressAt + LAUNCH_STING_AFTER_S + (entryFor(CUES[sting].files[0])?.duration ?? 0));
         return [];
       }
       if (!launch) return [];
@@ -609,6 +624,13 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
 
     // hitl:officeLanded from the renderer: the new office has just touched down.
     officeLanded(t) { return playCue('stinger.office', t); },
+
+    // hitl:ending from the renderer: `start` comes before the gameOver event reaches events().
+    ending(detail) {
+      if (detail?.phase === 'start') ending = true;
+      else if (detail?.phase === 'end') ending = false;
+      return [];
+    },
 
     // hitl:dealBell from the renderer: the seller's deal beat is playing on screen. A boxed sale has its
     // own sound; otherwise the era's bell, or the handbell for an era without one.

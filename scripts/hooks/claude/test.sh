@@ -464,6 +464,12 @@ turn 200000 art; nudge; grep -q 'at 200k' <<<"$out" || fail "context-nudge reset
 : >"$tr_"; turn 450000; nudge s3; grep -q 'handoffs/team-lead.md' <<<"$out" && ! grep -q 'tell team-lead' <<<"$out" || fail "context-nudge for the lead: $out"
 turn 540000; nudge s3; [ -z "$out" ] || fail "context-nudge repeats to the lead within 150k: $out"
 run context-nudge.sh '{"session_id":"s2","transcript_path":"/nonexistent"}'; [ $rc -eq 0 ] && [ -z "$out" ] || fail "context-nudge without a transcript: $rc $out"
+# The handoff's size, and the ask to replace a big one.
+mkdir -p "$tmp/memory/handoffs"; head -c 3000 /dev/zero >"$tmp/memory/handoffs/sizer.md"
+: >"$tr_"; turn 190000 sizer; nudge s5; grep -q 'Your handoff is 3 KB\.$' <<<"$out" || fail "context-nudge names the handoff's size: $out"
+head -c 20000 /dev/zero >"$tmp/memory/handoffs/sizer.md"
+turn 250000 sizer; nudge s5; grep -q 'Your handoff is 20 KB\. That is too big: replace it with two pages' <<<"$out" || fail "context-nudge on a big handoff: $out"
+: >"$tr_"; turn 190000 nohandoff; nudge s6; grep -q 'at 190k' <<<"$out" && ! grep -q 'Your handoff is' <<<"$out" || fail "context-nudge with no handoff yet: $out"
 unset XDG_RUNTIME_DIR
 
 # A test run piped on can't gate a commit or push.

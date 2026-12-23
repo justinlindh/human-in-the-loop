@@ -6,11 +6,13 @@
 //        [--repo <checkout>] [--cache <dir>]
 //
 // Nothing goes unless it is provably safe: no process inside it or holding a file of it open, no
-// loose edits, no commit that origin lacks, no open PR. Lane, service and lab checkouts are never
-// candidates. If origin or the open PR list cannot be read, --apply removes nothing and exits 1.
+// loose edits, no commit that origin lacks, no open PR. A lane's own, service and lab checkouts are
+// never candidates, and a lane's sibling checkout only once it is merged. A worktree's copied
+// node_modules is replaced by hard links to the main checkout's identical install. If origin or the
+// open PR list cannot be read, --apply removes nothing and exits 1.
 // The report is printed and, under <cache>/cleanup/, kept.
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,6 +81,18 @@ function size(path) {
 }
 const mb = (n) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
 
+// Whether a tree holds a folder this user cannot write or does not own. Nothing here makes one, so
+// its contents are not known to be this repo's, and removing it would stop part way.
+function foreign(path) {
+  let st;
+  try { st = lstatSync(path); } catch { return false; }
+  if (!st.isDirectory()) return false;
+  if (st.uid !== process.getuid() || !(st.mode & 0o200)) return true;
+  let names = [];
+  try { names = readdirSync(path); } catch { return true; }
+  return names.some((n) => foreign(join(path, n)));
+}
+
 // Every directory with a .git of its own under `path`, the path itself included, however deep: a
 // checkout can hold others in folders its own status ignores.
 function checkouts(path) {
@@ -109,8 +123,20 @@ function unsafe(dir, origin) {
   if (clone && tryGit(dir, 'stash', 'list')) return 'stashed work';
   const ahead = tryGit(dir, 'rev-list', '--count', 'HEAD', ...(clone ? ['--branches'] : []), '--not', '--remotes=origin');
   if (ahead === null) return 'git cannot read its history';
-  if (ahead !== '0') return `${ahead} commit(s) not on GitHub`;
+  if (ahead !== '0' && !onlyRegenerated(dir, clone)) return `${ahead} commit(s) not on GitHub`;
   return null;
+}
+
+// Whether every commit origin lacks is a merge that git makes again from its two parents, as a review
+// or gate checkout makes to try a branch on main: nothing in it was written by hand.
+function onlyRegenerated(dir, clone) {
+  const rows = tryGit(dir, 'rev-list', '--parents', 'HEAD', ...(clone ? ['--branches'] : []), '--not', '--remotes=origin');
+  return !!rows && rows.split('\n').every((row) => {
+    const [sha, a, b, more] = row.split(' ');
+    if (!b || more) return false;
+    const merged = tryGit(dir, 'merge-tree', '--write-tree', a, b);
+    return merged !== null && merged === tryGit(dir, 'rev-parse', `${sha}^{tree}`);
+  });
 }
 
 // When a checkout last changed: its HEAD's commit, its index and HEAD files, or its own files.
@@ -133,28 +159,86 @@ function worktrees(repo) {
   });
 }
 
+// The members of every team whose lead works in the main checkout ($HITL_TEAMS_DIR, else
+// ~/.claude/teams), or null when there is none.
+function teamMembers(main) {
+  const dir = process.env.HITL_TEAMS_DIR || join(homedir(), '.claude', 'teams');
+  let teams = [];
+  try { teams = readdirSync(dir); } catch { return null; }
+  const found = teams.flatMap((t) => {
+    try {
+      const all = JSON.parse(readFileSync(join(dir, t, 'config.json'), 'utf8')).members;
+      return all.some((m) => m.name === 'team-lead' && m.cwd && real(m.cwd) === main) ? [all.map((m) => m.name)] : [];
+    } catch { return []; }
+  });
+  return found.length ? found.flat() : null;
+}
+
 // Checkouts that are never candidates: the main one, each lane's, the labs and mods, and those the
 // timers and the pr-media and feature-media scripts run out of.
 function keeper(main, repo, cache) {
   const parent = dirname(main), name = basename(main);
   let lanes = [];
   try { lanes = readFileSync(join(repo, 'scripts/hooks/claude/lanes.txt'), 'utf8').split('\n').map((l) => l.split(/\s+/)[0]).filter((l) => /^\w/.test(l)); } catch { /* none listed */ }
-  // A lane's checkouts are `<name>-<lane>` and any `<name>-<lane>-<more>` beside the main one.
-  const own = [...lanes, 'tools2', 'reviewer', 'reviewer2', 'design', 'mods'].map((l) => `${name}-${l}`);
-  const lanesOwn = (path) => {
-    if (!path.startsWith(parent + sep)) return false;
-    const top = path.slice(parent.length + 1).split(sep)[0];
-    return own.some((o) => top === o || top.startsWith(`${o}-`));
-  };
+  // A lane's checkout is `<name>-<lane>` beside the main one; `<name>-<lane>-<more>` is a sibling of it.
+  // The lanes are lanes.txt's and every member of a team led from the main checkout; lab-<x> works in
+  // `<name>-art-<x>`. A numbered second of a lane (tools2) is a lane whether or not it is running.
+  const members = teamMembers(main);
+  const own = [...lanes, ...(members ?? []), 'reviewer', 'design', 'mods']
+    .flatMap((l) => [l, l.replace(/^lab-/, 'art-')]).map((l) => `${name}-${l}`);
+  const isOwn = (dir) => own.some((o) => dir === o || (dir.startsWith(o) && /^\d+$/.test(dir.slice(o.length))));
+  const top = (path) => (path.startsWith(parent + sep) ? path.slice(parent.length + 1).split(sep)[0] : '');
   const service = [join(cache, 'auto'), join(cache, 'lead-tools'), join(cache, 'release-wt'), join(dirname(cache), 'hitl-pr-media'), join(dirname(cache), 'hitl-feature-media')];
   const never = [join(homedir(), 'craftwork'), join(homedir(), 'src', 'trellis2-lab')];
-  return (path) => {
+  const kept = (path) => {
     if (path === main) return 'the main checkout';
-    if (lanesOwn(path)) return "a lane's checkout";
+    if (isOwn(top(path))) return "a lane's checkout";
     if (basename(path).startsWith(`${name}-artlab`) || never.some((d) => inside(path, d))) return 'a lab checkout';
     if (service.some((d) => inside(path, d))) return "a service's checkout";
+    // With no team to ask, any checkout beside the main one may be a lane's.
+    if (!members && top(path).startsWith(`${name}-`)) return 'no team list says whose checkout it is';
     return null;
   };
+  kept.sibling = (path) => own.some((o) => top(path).startsWith(`${o}-`));
+  return kept;
+}
+
+// The main install's hidden lockfile and one of its package files, to compare a worktree's against.
+function installOf(main) {
+  try {
+    const lock = readFileSync(join(main, 'node_modules/.package-lock.json'), 'utf8');
+    const probe = Object.keys(JSON.parse(lock).packages).filter((k) => k.startsWith('node_modules/'))
+      .map((k) => join(k, 'package.json')).find((f) => existsSync(join(main, f)));
+    return probe ? { lock, probe, ino: lstatSync(join(main, probe)).ino } : null;
+  } catch { return null; }
+}
+
+// Where a swap builds the new install and sets the old one aside: under .vite/, which is ignored, so
+// a run that is killed leaves nothing that reads as a loose edit.
+const swapDirs = (path) => ({ nm: join(path, 'node_modules'), tmp: join(path, '.vite', 'relink-new'), old: join(path, '.vite', 'relink-old') });
+
+// Finishes what a killed swap left: the old install goes back if none is in place, the rest goes.
+function recover(path) {
+  const { nm, tmp, old } = swapDirs(path);
+  if (!existsSync(nm) && existsSync(old)) renameSync(old, nm);
+  rmSync(tmp, { recursive: true, force: true });
+  rmSync(old, { recursive: true, force: true });
+}
+
+// Swaps <worktree>/node_modules for hard links to the main checkout's, as scripts/node-modules.sh
+// builds them: no tool caches, and npm's hidden lockfile, which it rewrites in place, stays a copy.
+function relink(main, path) {
+  const { nm, tmp, old } = swapDirs(path);
+  mkdirSync(dirname(tmp), { recursive: true });
+  try {
+    execFileSync('cp', ['-al', join(main, 'node_modules'), tmp], { stdio: 'pipe' });
+    for (const cached of ['.vite', '.vite-temp', '.cache']) rmSync(join(tmp, cached), { recursive: true, force: true });
+    execFileSync('cp', ['-p', '--remove-destination', join(main, 'node_modules/.package-lock.json'), join(tmp, '.package-lock.json')], { stdio: 'pipe' });
+    renameSync(nm, old);
+    renameSync(tmp, nm);
+  } finally {
+    recover(path);
+  }
 }
 
 function openPrs(repo) {
@@ -183,7 +267,8 @@ export function cleanup(o) {
   const repo = real(o.repo), cache = real(o.cache), now = Date.now();
   const lines = [];
   const say = (s = '') => lines.push(s);
-  let removed = 0, failed = 0;
+  // `stuck` folders would not go and are only reported; `failed` is the cleanup itself breaking.
+  let removed = 0, failed = 0, stuck = 0;
   const fetched = tryGit(repo, 'fetch', '-q', '--prune', 'origin') !== null;
   const prs = openPrs(repo);
   const blind = !fetched ? 'origin cannot be fetched' : prs === null ? 'the open PRs cannot be listed (gh)' : null;
@@ -195,9 +280,9 @@ export function cleanup(o) {
   const scratch = join(cache, 'tmp');
   const origin = tryGit(repo, 'remote', 'get-url', 'origin');
   const verb = apply ? 'removed' : 'would remove';
-  const drop = (label, what, act) => {
+  const drop = (label, what, act, folder = false) => {
     if (apply) {
-      try { act(); } catch (e) { failed++; say(`  FAILED to remove ${what}: ${e.message.split('\n')[0]}`); return false; }
+      try { act(); } catch (e) { if (folder) stuck++; else failed++; say(`  FAILED to remove ${what}: ${e.message.split('\n')[0]}`); return false; }
     }
     removed++;
     say(`  ${verb} ${what}${label ? ` (${label})` : ''}`);
@@ -212,12 +297,12 @@ export function cleanup(o) {
   // Deepest first, so a worktree inside another is judged, and gone if it may, before its holder.
   for (const w of [...all].sort((a, b) => b.path.length - a.path.length)) {
     const path = real(w.path);
-    const why = kept(path);
-    if (why) continue;
+    if (kept(path)) continue;
     if (w.gone || !existsSync(path)) { say(`  ${w.path}: directory already gone, its record is pruned`); continue; }
     const age = inside(path, scratch) ? o.scratchHours / 24 : o.days;
     const since = now - age * DAY;
     let reason = w.locked ? 'locked' : inUse(path) ? 'in use' : unsafe(path, origin)
+      ?? (kept.sibling(path) && tryGit(path, 'merge-base', '--is-ancestor', 'HEAD', 'origin/main') === null ? "a lane's sibling, not merged into main" : null)
       ?? (w.branch && prs?.has(w.branch) ? `open PR for ${w.branch}` : touched(path, since) > since ? `changed in the last ${age} day(s)` : null);
     if (!reason) {
       const held = checkouts(path).find((d) => d !== path && !gone.has(d));
@@ -226,9 +311,31 @@ export function cleanup(o) {
     if (reason) { say(`  kept ${w.path}: ${reason}`); continue; }
     const extra = ignored(path);
     const label = [w.branch, extra ? `${extra} ignored path(s) go with it` : null].filter(Boolean).join(', ');
-    if (drop(label, w.path, () => git(repo, 'worktree', 'remove', path))) gone.add(path);
+    if (drop(label, w.path, () => git(repo, 'worktree', 'remove', path), true)) gone.add(path);
   }
   if (apply) tryGit(repo, 'worktree', 'prune');
+
+  say('\nCopied node_modules, replaced by hard links to the main install');
+  const install = installOf(main);
+  let saved = 0;
+  for (const w of install ? all : []) {
+    const path = real(w.path), nm = join(path, 'node_modules');
+    if (path === main || gone.has(path)) continue;
+    const left = swapDirs(path);
+    if (apply && (existsSync(left.tmp) || existsSync(left.old)) && !inUse(nm)) {
+      try { recover(path); say(`  cleared what an interrupted swap left in ${path}`); } catch (e) { failed++; say(`  FAILED to recover ${path}: ${e.message.split('\n')[0]}`); }
+    }
+    // Only a real directory of the same install that does not already share the main checkout's files.
+    try {
+      if (!lstatSync(nm).isDirectory() || readFileSync(join(nm, '.package-lock.json'), 'utf8') !== install.lock) continue;
+      if (lstatSync(join(path, install.probe)).ino === install.ino) continue;
+    } catch { continue; }
+    const why = w.locked ? 'locked' : inUse(nm) ? 'in use' : tryGit(path, 'status', '--porcelain') === '' ? null : 'loose edits';
+    if (why) { say(`  kept ${nm}: ${why}`); continue; }
+    const bytes = size(nm);
+    if (drop(mb(bytes), `the copy at ${nm}`, () => relink(main, path))) saved += bytes;
+  }
+  if (saved) say(`  ${mb(saved)} of copies`);
 
   say('\nMerged local branches');
   const checkedOut = new Set(all.filter((w) => !(apply && gone.has(real(w.path)))).map((w) => w.branch));
@@ -263,7 +370,8 @@ export function cleanup(o) {
     if (registered.includes(path)) continue;
     const work = checkouts(path).filter((d) => !gone.has(d)).map((d) => unsafe(d, origin)).find(Boolean);
     if (work) { say(`  kept ${path}: ${work}`); continue; }
-    drop(mb(size(path)), path, () => rmSync(path, { recursive: true, force: true }));
+    if (foreign(path)) { say(`  kept ${path}: not from this repo (it holds read-only folders)`); continue; }
+    drop(mb(size(path)), path, () => rmSync(path, { recursive: true, force: true }), true);
   }
 
   say(`\nCaches over ${o.cacheGb} GB, oldest first`);
@@ -274,11 +382,12 @@ export function cleanup(o) {
     if (total <= o.cacheGb * 1e9) break;
     // A running job's entries are recent or open; a record under SMALL frees nothing worth its use.
     if (e.bytes < SMALL || e.at > now - DAY || inUse(e.path) || checkouts(e.path).length) continue;
+    if (foreign(e.path)) { say(`  kept ${e.path}: not from this repo (it holds read-only folders)`); continue; }
     total -= e.bytes;
-    drop(mb(e.bytes), e.path, () => rmSync(e.path, { recursive: true, force: true }));
+    drop(mb(e.bytes), e.path, () => rmSync(e.path, { recursive: true, force: true }), true);
   }
 
-  say(`\n${removed} ${verb}${failed ? `, ${failed} failed` : ''}`);
+  say(`\n${removed} ${verb}${failed + stuck ? `, ${failed + stuck} failed` : ''}`);
   const report = `${lines.join('\n')}\n`;
   const out = join(cache, 'cleanup');
   mkdirSync(out, { recursive: true });

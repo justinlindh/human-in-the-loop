@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
 
@@ -17,7 +17,12 @@ const worktree = (name, branch) => {
   git(repo, 'push', '-q', 'origin', branch);
   return at(name);
 };
-const run = (...args) => spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', ...args], { encoding: 'utf8', env: { ...process.env, GH: gh } });
+// The stand-in team led from the test's main checkout; the lanes it lists besides the lead.
+const team = (...names) => {
+  mkdirSync(at('teams/session-a'), { recursive: true });
+  writeFileSync(at('teams/session-a/config.json'), JSON.stringify({ members: [{ name: 'team-lead', cwd: repo }, ...names.map((name) => ({ name }))] }));
+};
+const run = (...args) => spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', ...args], { encoding: 'utf8', env: { ...process.env, GH: gh, HITL_TEAMS_DIR: at('teams') } });
 
 beforeEach(() => {
   root = makeTemp('cleanup-test-');
@@ -37,6 +42,7 @@ beforeEach(() => {
   git(repo, 'commit', '-qm', 'base');
   git(repo, 'push', '-q', 'origin', 'HEAD:main');
   mkdirSync(join(cache, 'tmp'), { recursive: true });
+  team();
 });
 
 afterEach(() => {
@@ -122,6 +128,31 @@ describe('cleanup', () => {
     for (const path of [newer, recent, clone, record]) expect(existsSync(path), `${path}\n${r.stdout}`).toBe(true);
   });
 
+  it('leaves a large cache entry holding a read-only folder', () => {
+    const entry = join(cache, 'gates', 'theirs'), locked = join(entry, 'locked');
+    file(join(entry, 'log'), 2e6, 9);
+    mkdirSync(locked);
+    chmodSync(locked, 0o500);
+    age(locked, 9);
+    age(entry, 9);
+    try {
+      const r = run('--apply', '--cache-gb', '0');
+      expect(r.status, r.stdout).toBe(0);
+      expect(r.stdout).toContain(`kept ${entry}: not from this repo`);
+      expect(existsSync(join(entry, 'log'))).toBe(true);
+    } finally {
+      chmodSync(locked, 0o700);
+    }
+  });
+
+  it('exits 1 when a merged branch cannot be deleted', () => {
+    git(repo, 'branch', 'topic/stuck');
+    file(join(repo, '.git', 'refs', 'heads', 'topic', 'stuck.lock'), 1, 0);
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(1);
+    expect(r.stdout).toContain('FAILED to remove topic/stuck');
+  });
+
   it('removes nothing when the open PRs cannot be listed', () => {
     const s = scene();
     writeFileSync(gh, '#!/bin/sh\nexit 1\n');
@@ -147,10 +178,28 @@ describe('cleanup', () => {
       git(dir, 'submodule', '--quiet', 'deinit', '-f', 'sub');
     }
     const r = run('--apply');
-    expect(r.status, r.stdout).toBe(1);
+    // Reported, but a folder that will not go is not the cleanup breaking.
+    expect(r.status, r.stdout).toBe(0);
     expect(r.stdout).toContain('FAILED to remove');
     for (const dir of [outside, inScratch]) expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(true);
     for (const b of ['topic/refused', 'topic/job']) expect(branches()).toContain(b);
+  });
+
+  it('leaves a scratch folder holding read-only folders alone, contents and permissions', () => {
+    const theirs = join(cache, 'tmp', 'theirs'), locked = join(theirs, 'fixture');
+    mkdirSync(locked, { recursive: true });
+    writeFileSync(join(theirs, 'beside'), 'x');
+    writeFileSync(join(locked, 'data'), 'x');
+    chmodSync(locked, 0o500);
+    try {
+      const r = run('--apply');
+      expect(r.status, r.stdout).toBe(0);
+      expect(r.stdout).toContain(`kept ${theirs}: not from this repo`);
+      for (const f of [join(theirs, 'beside'), join(locked, 'data')]) expect(existsSync(f), r.stdout).toBe(true);
+      expect(statSync(locked).mode & 0o777).toBe(0o500);
+    } finally {
+      chmodSync(locked, 0o700);
+    }
   });
 
   it('keeps a worktree holding another checkout with work in an ignored folder', () => {
@@ -181,11 +230,128 @@ describe('cleanup', () => {
     expect(run().stdout).toContain(`would remove ${done} (topic/done, 1 ignored path(s) go with it)`);
   });
 
-  it("treats every checkout named for a lane as the lane's", () => {
-    const more = worktree('game-art-outdoors', 'art/outdoors');
+  it("keeps a lane's checkout, and a sibling of it only until its work is merged", () => {
+    const own = worktree('game-art', 'art/topic');
+    const merged = worktree('game-art-done', 'art/done');
+    const unmerged = worktree('game-art-more', 'art/more');
+    git(unmerged, 'commit', '-q', '--allow-empty', '-m', 'more');
+    git(unmerged, 'push', '-q', 'origin', 'art/more');
     const r = run('--apply');
     expect(r.status, r.stdout).toBe(0);
-    expect(existsSync(more)).toBe(true);
+    expect(existsSync(own)).toBe(true);
+    expect(existsSync(merged), r.stdout).toBe(false);
+    expect(r.stdout).toContain(`kept ${unmerged}: a lane's sibling, not merged into main`);
+  });
+
+  it('keeps the checkout of a lane only the team lists, and every sibling when there is no team', () => {
+    team('ui2', 'lab-outdoors');
+    const listed = worktree('game-ui2', 'ui/two');
+    const lab = worktree('game-art-outdoors', 'art/outdoors');
+    // Not running and listed nowhere, but a numbered second of a lanes.txt lane.
+    const second = worktree('game-art2', 'art/second');
+    const nobody = worktree('game-helper', 'ui/three');
+    let r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    for (const dir of [listed, lab, second])expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(true);
+    expect(existsSync(nobody), r.stdout).toBe(false);
+    const sibling = worktree('game-art-done', 'art/done');
+    rmSync(at('teams'), { recursive: true });
+    r = run('--apply');
+    expect(existsSync(sibling), r.stdout).toBe(true);
+    expect(existsSync(listed), r.stdout).toBe(true);
+  });
+
+  it('removes a checkout whose only local commit is a merge git makes again, not one edited by hand', () => {
+    const branch = (name, file_) => {
+      const dir = worktree(name, `topic/${name}`);
+      writeFileSync(join(dir, file_), 'x');
+      git(dir, 'add', file_);
+      git(dir, 'commit', '-qm', name);
+      git(dir, 'push', '-q', 'origin', `topic/${name}`);
+    };
+    branch('one', 'a');
+    branch('two', 'b');
+    const review = (name, edit) => {
+      const dir = at(name);
+      git(repo, 'worktree', 'add', '-q', '--detach', dir, 'topic/one');
+      git(dir, 'merge', '-q', '--no-ff', '-m', 'try', 'topic/two');
+      if (edit) {
+        writeFileSync(join(dir, 'a'), 'by hand');
+        git(dir, 'commit', '-q', '-a', '--amend', '--no-edit');
+      }
+      return dir;
+    };
+    const clean = review('review', false);
+    const edited = review('edited', true);
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    expect(existsSync(clean), r.stdout).toBe(false);
+    expect(r.stdout).toContain(`kept ${edited}: 1 commit(s) not on GitHub`);
+  });
+
+  it('finishes a node_modules swap that was killed partway, leaving no loose edit', () => {
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n.vite/\n');
+    git(repo, 'add', '.gitignore');
+    git(repo, 'commit', '-qm', 'ignore');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    const install = (dir) => {
+      mkdirSync(join(dir, 'node_modules/dep'), { recursive: true });
+      writeFileSync(join(dir, 'node_modules/.package-lock.json'), JSON.stringify({ packages: { 'node_modules/dep': {} } }));
+      writeFileSync(join(dir, 'node_modules/dep/package.json'), '1');
+    };
+    install(repo);
+    const lane = worktree('game-art', 'art/swap');
+    install(lane);
+    const ino = (dir) => statSync(join(dir, 'node_modules/dep/package.json')).ino;
+    // A cp that makes the hard links and then kills the tool.
+    const bin = at('bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'cp'), '#!/bin/sh\n/bin/cp "$@"\n[ "$1" = -al ] && kill -9 $PPID\n');
+    chmodSync(join(bin, 'cp'), 0o755);
+    const killed = spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', '--apply'], { encoding: 'utf8', env: { ...process.env, GH: gh, HITL_TEAMS_DIR: at('teams'), PATH: `${bin}:${process.env.PATH}` } });
+    expect(killed.signal).toBe('SIGKILL');
+    expect(git(lane, 'status', '--porcelain')).toBe('');
+    // Killed between the two renames: no install in place, the old one set aside.
+    renameSync(join(lane, 'node_modules'), join(lane, '.vite', 'relink-old'));
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    expect(ino(lane), r.stdout).toBe(ino(repo));
+    expect(existsSync(join(lane, '.vite', 'relink-new'))).toBe(false);
+    expect(existsSync(join(lane, '.vite', 'relink-old'))).toBe(false);
+    expect(git(lane, 'status', '--porcelain')).toBe('');
+  });
+
+  it('replaces a copied node_modules with hard links, and leaves a different or dirty one', () => {
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n.vite/\n');
+    git(repo, 'add', '.gitignore');
+    git(repo, 'commit', '-qm', 'ignore');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    const install = (dir, version) => {
+      mkdirSync(join(dir, 'node_modules/dep'), { recursive: true });
+      writeFileSync(join(dir, 'node_modules/.package-lock.json'), JSON.stringify({ packages: { 'node_modules/dep': { version } } }));
+      writeFileSync(join(dir, 'node_modules/dep/package.json'), version);
+    };
+    install(repo, '1');
+    // Lanes' own checkouts stay, so what happens to their installs shows.
+    const same = worktree('game-art', 'art/same');
+    install(same, '1');
+    const other = worktree('game-mods', 'topic/other');
+    install(other, '2');
+    const dirty = worktree('game-tools2', 'topic/dirty');
+    install(dirty, '1');
+    writeFileSync(join(dirty, 'new-file'), 'x');
+    const ino = (dir) => statSync(join(dir, 'node_modules/dep/package.json')).ino;
+    expect(run().stdout).toContain(`the copy at ${join(same, 'node_modules')}`);
+    expect(ino(same)).not.toBe(ino(repo));
+    const r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    expect(ino(same), r.stdout).toBe(ino(repo));
+    expect(statSync(join(same, 'node_modules/.package-lock.json')).ino).not.toBe(statSync(join(repo, 'node_modules/.package-lock.json')).ino);
+    expect(ino(other)).not.toBe(ino(repo));
+    expect(ino(dirty)).not.toBe(ino(repo));
+    expect(r.stdout).toContain(`kept ${join(dirty, 'node_modules')}: loose edits`);
+    expect(existsSync(join(same, '.vite', 'relink-old'))).toBe(false);
+    expect(git(same, 'status', '--porcelain')).toBe('');
   });
 
   it('refuses a blank number', () => {

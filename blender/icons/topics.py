@@ -1,5 +1,5 @@
-"""The things pictured for product categories, research, training, product sizes and eras. They exist only as
-pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
+"""The things pictured for product categories, research, training, product sizes and eras, the marks over
+people's heads and the mood faces. They exist only as pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
 current scene, Z up, facing -Y. Helpers start with an underscore.
 
 Shapes are few and fat, with wide round edges, so they read at 24 px. items.mjs notes a fingerprint of
@@ -10,15 +10,20 @@ import bmesh
 import bpy
 from common import box, cyl, lathe, mat, soften, torus, uvsphere
 
-# Camera yaw and pitch for things with a face to the front; the rest use render_items.VIEW.
+# Camera yaw and pitch for things with a face to the front, for marks and for moods; the rest use render_items.VIEW.
 FACE = (28, 18)
+MARK = (14, 10)
+MOOD = (6, 6)
 VIEWS = {'cat.notes': FACE, 'cat.email': FACE, 'cat.pm': FACE, 'cat.crm': FACE, 'cat.devtools': FACE, 'cat.accounting': FACE,
          'cat.video': FACE, 'cat.security': FACE, 'cat.recruiting': (22, 14), 'cat.support': (30, 14), 'cat.design': (20, 16),
          'cat.analytics': (26, 20), 'cat.legal': (34, 28), 'cat.hr': (24, 14), 'research.ci_cd': (24, 16),
          'research.red_team_suite': (30, 14), 'research.design_system': (24, 18), 'research.observability': (20, 14),
          'research.squish': (30, 18), 'research.onboarding_kit': (30, 34), 'train.conference': (30, 14), 'train.course': (32, 26),
          'era.preinternet': (30, 18), 'era.dotcom': (18, 14), 'era.web2': (24, 16), 'era.classic': (24, 24), 'era.chatgbt': (24, 14),
-         'era.agents': (26, 14), 'era.consolidation': (22, 14), 'era.plateau': (24, 22)}
+         'era.agents': (26, 14), 'era.consolidation': (22, 14), 'era.plateau': (24, 22),
+         'mark.sweat': MARK, 'mark.sparkle': MARK, 'mark.storm': MARK, 'mark.lightbulb': MARK, 'mark.heart': MARK, 'mark.zzz': MARK,
+         'mark.exclamation': MARK, 'mark.music': MARK, 'mark.typing': MARK, 'mark.tired': MARK, 'mark.music_like': MARK,
+         'mark.music_dislike': MARK, 'mood.ok': MOOD, 'mood.coasting': MOOD, 'mood.burnout': MOOD, 'mood.away': MARK}
 FRONT = (math.pi / 2, 0, 0)
 
 
@@ -634,3 +639,164 @@ def era_plateau():
     _cliff('grass', (0.575, 0.84), (0.575, 0.99), 'leaf', bevel=0.05)
     _tube('mast', [(0.0, 0, 0.96), (0.0, 0, 1.72)], 0.045, 'plastic_charcoal')
     _slab('flag', [(0.03, 1.28), (0.03, 1.7), (0.64, 1.49)], 0.09, 0, 'role_sales', bevel=0.025)
+
+
+# Marks over people's heads. The game draws them about 30 px tall, so each is one or two very fat shapes,
+# centred on the origin of a cream bubble whose tail points down at the head. The bubble and its
+# tail sit in a tan rim, so they keep their edge over a pale floor.
+
+def _bubble():
+    def disc(r):
+        return [(r * math.cos(2 * math.pi * i / 72), r * math.sin(2 * math.pi * i / 72)) for i in range(72)]
+    _slab('rim', disc(0.77), 0.2, 0.04, 'cardboard', bevel=0.07)
+    _slab('bubble', disc(0.7), 0.24, 0.0, 'wall_cream', bevel=0.07)
+    _slab('tail_rim', [(-0.25, -0.62), (0.25, -0.62), (0.0, -1.02)], 0.16, 0.05, 'cardboard', bevel=0.05)
+    _slab('tail', [(-0.19, -0.58), (0.19, -0.58), (0.0, -0.9)], 0.2, 0.0, 'wall_cream', bevel=0.05)
+
+
+def _turned(name, profile, y, material):
+    """A turned shape, a little flattened, with its (radius, height) profile drawn as a smooth curve."""
+    ends, out = [profile[0], *profile, profile[-1]], []
+    for a, b, c, d in zip(ends, ends[1:], ends[2:], ends[3:]):
+        for t in (i / 6 for i in range(6)):
+            out.append(tuple(0.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - s) * t * t + (3 * q - p - 3 * r + s) * t ** 3) for p, q, r, s in zip(a, b, c, d)))
+    lathe(name, [(max(0.001, r), z) for r, z in [*out, profile[-1]]], (0, y, 0), material, steps=72).scale = (1, 0.7, 1)
+
+
+def _ball(name, x, z, r, material, y=-0.16, flat=0.6):
+    uvsphere(name, r, (x, y, z), material, seg=36, rings=24, scale=(1, flat, 1))
+
+
+def _note(x, z, material, flag=True, s=1.0):
+    """An eighth note, its head centred on (x, z)."""
+    head = [(0.21 * math.cos(t), 0.155 * math.sin(t)) for t in (2 * math.pi * i / 36 for i in range(36))]
+    lean = math.radians(20)
+    _slab('head', [(x + s * (a * math.cos(lean) - b * math.sin(lean)), z + s * (a * math.sin(lean) + b * math.cos(lean))) for a, b in head], 0.2, -0.2, material, bevel=0.07)
+    _tube('stem', [(x + 0.15 * s, -0.2, z + 0.05 * s), (x + 0.15 * s, -0.2, z + 0.68 * s)], 0.06 * s, material)
+    if flag:
+        _tube('flag', [(x + s * a, -0.2, z + s * b) for a, b in ((0.17, 0.62), (0.22, 0.57), (0.29, 0.52), (0.35, 0.46), (0.385, 0.38), (0.38, 0.3), (0.35, 0.23))], 0.055 * s, material)
+
+
+def mark_sweat():
+    _bubble()
+    _turned('drop', [(0.001, -0.54), (0.2, -0.505), (0.35, -0.38), (0.395, -0.2), (0.34, 0.0), (0.2, 0.26), (0.075, 0.48), (0.001, 0.57)], -0.16, 'screen_blue')
+    _ball('shine', -0.16, -0.22, 0.085, 'paper', y=-0.39)
+
+
+def mark_sparkle():
+    _bubble()
+    _slab('big', _star(-0.1, -0.06, 0.52, 0.17, 4), 0.2, -0.2, 'role_marketer', bevel=0.05)
+    _slab('small', _star(0.36, 0.34, 0.24, 0.085, 4), 0.16, -0.2, 'role_designer', bevel=0.035)
+
+
+def mark_storm():
+    _bubble()
+    for i, (x, z, r) in enumerate(((-0.27, 0.12, 0.22), (0.02, 0.27, 0.27), (0.3, 0.13, 0.21), (0.02, 0.09, 0.22))):
+        _ball(f'puff{i}', x, z, r, 'role_security')
+    _slab('bolt', [(0.1, 0.06), (-0.2, -0.27), (-0.02, -0.27), (-0.12, -0.58), (0.24, -0.16), (0.05, -0.16), (0.26, 0.06)], 0.14, -0.34, 'screen_amber', bevel=0.035)
+
+
+def mark_lightbulb():
+    _bubble()
+    _turned('bulb', [(0.12, -0.3), (0.17, -0.24), (0.24, -0.1), (0.36, 0.06), (0.4, 0.22), (0.35, 0.4), (0.2, 0.53), (0.001, 0.57)], -0.16, 'screen_amber')
+    for i, (z, r) in enumerate(((-0.33, 0.2), (-0.47, 0.15))):
+        lathe(f'screw{i}', [(0.001, -0.06), (r - 0.03, -0.06), (r, -0.03), (r, 0.03), (r - 0.03, 0.06), (0.001, 0.06)], (0, -0.18, z), 'metal_dark', steps=36)
+    _ball('shine', -0.16, 0.3, 0.08, 'paper', y=-0.38)
+
+
+def mark_heart():
+    _bubble()
+    _heart('heart', 0, 0.02, 0.5, -0.2, 'led_red')
+
+
+def mark_zzz():
+    _bubble()
+    for i, (x, z, s) in enumerate(((-0.22, -0.18, 0.26), (0.37, 0.36, 0.15))):
+        ends = [(x - s, z + s), (x + s, z + s), (x - s, z - s), (x + s, z - s)]
+        for j in range(3):
+            _tube(f'z{i}bar{j}', [(a, -0.2 - 0.006 * j, b) for a, b in ends[j:j + 2]], s * 0.34, 'role_sales')
+
+
+def mark_exclamation():
+    _bubble()
+    _turned('bar', [(0.001, -0.15), (0.1, -0.12), (0.145, -0.02), (0.18, 0.18), (0.205, 0.4), (0.15, 0.54), (0.001, 0.58)], -0.18, 'alarm_red')
+    _ball('dot', 0, -0.4, 0.175, 'alarm_red', y=-0.18, flat=0.8)
+
+
+def mark_music():
+    _bubble()
+    _note(-0.3, -0.3, 'role_engineer', flag=False)
+    _note(0.23, -0.2, 'role_engineer', flag=False)
+    _tube('beam', [(-0.15, -0.2, 0.36), (0.38, -0.2, 0.46)], 0.09, 'role_engineer')
+
+
+def mark_typing():
+    _bubble()
+    for i in range(3):
+        _ball(f'dot{i}', -0.38 + i * 0.38, 0, 0.15, 'plastic_charcoal', y=-0.17, flat=1)
+
+
+def mark_tired():
+    _bubble()
+    _slab('cell', _round(1.02, 0.66, 0.15, -0.05, 0, n=8), 0.2, -0.16, 'metal_dark', bevel=0.05)
+    _slab('cap', _round(0.14, 0.3, 0.05, 0.52, 0), 0.16, -0.16, 'metal_dark', bevel=0.04)
+    _slab('window', _round(0.8, 0.44, 0.07, -0.05, 0), 0.06, -0.25, 'paper_loose', bevel=0.02)
+    _slab('charge', _round(0.24, 0.44, 0.06, -0.33, 0), 0.1, -0.28, 'led_red', bevel=0.03)
+
+
+def mark_music_like():
+    _bubble()
+    _note(-0.24, -0.32, 'role_engineer', s=1.1)
+    _heart('heart', 0.33, -0.16, 0.25, -0.26, 'led_red')
+
+
+def mark_music_dislike():
+    _bubble()
+    _note(-0.1, -0.32, 'metal_dark', s=1.1)
+    _tube('strike', [(-0.42, -0.4, 0.42), (0.42, -0.4, -0.42)], 0.055, 'alarm_red')
+
+
+# Moods in the staff table, team picker and top bar. They are drawn 12 to 19 px tall, so each has its own
+# colour as well as its own face, and eyes and mouth are as fat as they can be.
+
+def _head(material):
+    _ball('head', 0, 0, 0.7, material, y=0)
+
+
+def _on(x, z):
+    """The point of the head's surface at (x, z)."""
+    return (x, -0.42 * math.sqrt(1 - (x * x + z * z) / 0.49) - 0.01, z)
+
+
+def _stroke(name, pts, r=0.075, material='eye'):
+    _tube(name, [_on(x, z) for x, z in pts], r, material)
+
+
+def mood_ok():
+    _head('screen_amber')
+    for sx in (-1, 1):
+        uvsphere(f'eye{sx}', 0.105, _on(sx * 0.24, 0.17), 'eye', seg=28, rings=18, scale=(1, 0.6, 1.35))
+        uvsphere(f'cheek{sx}', 0.105, _on(sx * 0.44, -0.06), 'blush', seg=28, rings=18, scale=(1, 0.3, 0.8))
+    _stroke('smile', [(0.31 * math.cos(t), -0.08 + 0.29 * math.sin(t)) for t in (math.radians(200 + 140 * i / 20) for i in range(21))])
+
+
+def mood_coasting():
+    _head('metal_soft')
+    for sx in (-1, 1):
+        _stroke(f'eye{sx}', [(sx * 0.15, 0.14), (sx * 0.36, 0.14)])
+    _stroke('mouth', [(-0.23 + 0.046 * i, -0.24) for i in range(11)])
+
+
+def mood_burnout():
+    _head('metal_dark')      # burnt to charcoal, which also stands clear of the red badge it sits on
+    for sx in (-1, 1):
+        for d in (-1, 1):
+            _stroke(f'eye{sx}{d}', [(sx * 0.27 - 0.11, 0.15 - 0.11 * d), (sx * 0.27 + 0.11, 0.15 + 0.11 * d)], 0.06, 'screen_amber')
+    _stroke('mouth', [(-0.32 + 0.016 * i, -0.27 - 0.085 * math.cos(math.radians(13.5 * i))) for i in range(41)], 0.068, 'screen_amber')
+
+
+def mood_away():
+    _tube('handle', [(0.24, 0, 0.4), *_arc(0.1, 0.56, 0.14, 0, 90, n=8), *_arc(-0.1, 0.56, 0.14, 90, 180, n=8), (-0.24, 0, 0.4)], 0.075, 'wood_walnut')
+    _slab('case', _round(1.36, 0.98, 0.2, 0, -0.06, n=8), 0.42, 0, 'fabric_terracotta', bevel=0.1)
+    for sx in (-1, 1):
+        _slab(f'strap{sx}', _round(0.17, 1.02, 0.04, sx * 0.36, -0.06), 0.47, 0, 'screen_amber', bevel=0.03)

@@ -8,6 +8,7 @@ import { ERA_IDS } from '../data/eras.js';
 import { ITEMS } from '../data/items.js';
 import { RESEARCH } from '../data/research.js';
 import { TRAINING } from '../data/training.js';
+import { EMOTES } from './emotes.js';
 
 const ROOT = resolve(__dirname, '../..');
 const run = (...args) => spawnSync(process.execPath, ['blender/icons/items.mjs', ...args], { cwd: ROOT, encoding: 'utf8', timeout: 170000 });
@@ -32,6 +33,13 @@ describe('interface pictures', () => {
     expect(wanted.length).toBeGreaterThan(20);
     const listed = JSON.parse(readFileSync(resolve(ROOT, 'public/icons/topics/manifest.json'), 'utf8'));
     for (const id of wanted) { sharp('topics', id, id.startsWith('era.') ? 256 : 128); expect(listed[id]?.file, id).toBe(`topics/${id}.webp`); }
+  });
+  it('has one for every mark above a head, which the interface does not list', () => {
+    const listed = JSON.parse(readFileSync(resolve(ROOT, 'public/icons/topics/manifest.json'), 'utf8'));
+    for (const kind of EMOTES) { sharp('topics', `mark.${kind}`, 256); expect(listed[`mark.${kind}`], kind).toBeUndefined(); }
+  });
+  it('has a face for every mood the staff table can show', () => {
+    for (const mood of ['ok', 'coasting', 'burnout', 'away']) sharp('topics', `mood.${mood}`);
   });
   it('shows each thing as it is built now', () => {
     const r = run('--check');

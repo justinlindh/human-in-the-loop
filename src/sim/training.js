@@ -67,7 +67,10 @@ registerAction('train', (ctx, { staffId, program, focus }) => {
     endMentorshipsOf(state, p);
     state.flags[`awayFor_${p.id}`] = t.name;
   }
-  ctx.emit({ type: 'toast', text: `${p.name} is off to a ${t.name.toLowerCase()}.`, tone: 'info', topic: 'timeoff', subjectId: p.id, short: shortText(`Off to a ${t.name.toLowerCase()}`) });
+  const offTo = `off to a ${t.name.toLowerCase()}`;
+  const [text, short] = goesAway(program) ? [`${p.name} is ${offTo}.`, `Off${offTo.slice(3)}`]
+    : [`${p.name} is doing a ${t.name.toLowerCase()} at their desk this week.`, `${t.name} at their desk`];
+  ctx.emit({ type: 'toast', text, tone: 'info', topic: 'timeoff', subjectId: p.id, short: shortText(short) });
   return { ok: true };
 });
 

@@ -35,10 +35,23 @@ if [ -n "$last" ] && [ "$ctx" -lt $((last + STEP)) ]; then
 fi
 echo "$ctx" >"$f"
 k=$((ctx / 1000))
+# The handoff is read after every compaction, so its size is named, and a big one is rewritten.
+who="${mate:+$name}"; who="${who:-team-lead}"
+h="$(dirname "$tp")/memory/handoffs/$who.md"
+if [ ! -f "$h" ]; then
+  # A session started in a worktree keeps its transcript apart; the memory folder is the main checkout's.
+  main="$(git -C "${CLAUDE_PROJECT_DIR:-.}" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  [ -n "$main" ] && h="$HOME/.claude/projects/$(tr -c 'A-Za-z0-9\n' '-' <<<"$main")/memory/handoffs/$who.md"
+fi
+size=""
+if [ -f "$h" ] && bytes="$(wc -c <"$h")"; then
+  size=" Your handoff is $(((bytes + 1023) / 1024)) KB."
+  [ "$bytes" -le 15360 ] || size="$size That is too big: replace it with two pages at most, do not add to it."
+fi
 if [ -n "$mate" ]; then
   if [ "$ctx" -ge "$NOW" ]; then when="Hand off at the end of this turn: finish the step you're on and"; else when="Finish the step you're on, then"; fi
-  echo "Context is at ${k}k tokens. $when write your handoff to memory/handoffs/$name.md, with the next command to run, every running job's task id and what to do with its result, and an 'Open threads' section (who you're waiting on or owe a reply, and about what). Then end your turn with \"handoff ready\". Not in the middle of an edit, and not with a message still to answer. Running jobs don't hold this up: they report back after the compaction."
+  echo "Context is at ${k}k tokens. $when write your handoff to memory/handoffs/$name.md, with the next command to run, every running job's task id and what to do with its result, and an 'Open threads' section (who you're waiting on or owe a reply, and about what). Then end your turn with \"handoff ready\". Not in the middle of an edit, and not with a message still to answer. Running jobs don't hold this up: they report back after the compaction.$size"
 else
-  echo "Context is at ${k}k tokens. Write your handoff to memory/handoffs/team-lead.md in the project's memory folder so this session can be restarted."
+  echo "Context is at ${k}k tokens. Write your handoff to memory/handoffs/team-lead.md in the project's memory folder so this session can be restarted.$size"
 fi
 exit 0

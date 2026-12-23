@@ -6,7 +6,7 @@ import { CATALOG, isDesk, beforeEra } from '../v2content.js';
 import { placedOf, stageOf } from '../placement.js';
 import { EVENTS } from '../../data/events.js';
 import { weeklyCosts } from '../../sim/economy.js';
-import { call, SIMX } from '../simapi.js';
+import { deskCap, nextExpansion } from '../../sim/office.js';
 import { touchUI } from '../media.js';
 import { hasBoombox, radioCard } from '../radio.js';
 import { gateRows } from '../officeGate.js';
@@ -72,20 +72,8 @@ function moveCard(ctx, bind, { stage, cost, title, ready, gets, label }) {
   return h('div.movecard', null, list.el, h('div.movefoot', null, h('div.movegets', null, done, h('div.small.muted', { text: gets })), btn));
 }
 
-const MAX_EXPANSION = 3;
-const EXPANSION_DESKS = 5;
-// The HQ desk cap (30 + 5 per expansion step), or null outside the HQ or before the sim has expansions.
-function deskCapOf(s) {
-  const c = call('deskCap', s);
-  if (Number.isFinite(c)) return c;
-  return stageOf(s) === 2 && Number.isFinite(s.office?.expansion) ? 30 + EXPANSION_DESKS * s.office.expansion : null;
-}
-
 // Rent as the sim charges it (the work policy can discount it).
-function rentOf(s, stage) {
-  try { const r = weeklyCosts(s).rent; if (Number.isFinite(r)) return r; } catch { /* fall back to the list price */ }
-  return stage.rent;
-}
+const rentOf = (s) => weeklyCosts(s).rent;
 
 // The trade-offs come from the sim's work_policy decision choices; the card names the standing state.
 const POLICY_NAME = { office: 'Office-first', hybrid: 'Hybrid', remote: 'Remote-first' };
@@ -121,41 +109,37 @@ export function officePanel(ctx, arg) {
       const placed = placedOf(s);
       const desks = placed.filter((p) => isDesk(p.itemId)).length;
       const full = s.staff.length >= desks;
-      const cap = deskCapOf(s);
+      const cap = deskCap(s);
 
       const pills = h('div.row.wrap', null,
         h('span', { class: full ? 'pill warn' : 'pill good', title: 'Each desk set seats one person. Hiring needs a free desk.' },
           icon('seat', { size: 12 }), s.staff.length > desks
             ? ` ${desks} desk${desks === 1 ? '' : 's'} for ${s.staff.length} ${s.staff.length === 1 ? 'person' : 'people'}`
             : ` ${s.staff.length}/${desks} desks used`),
-        h('span.pill', null, icon('rent', { size: 12 }), ` ${fmtMoney(rentOf(s, stage))}/wk rent`),
-        cap !== null ? h('span', { class: desks >= cap ? 'pill warn' : 'pill', title: 'The most desks this office can hold' }, icon('office', { size: 12 }), desks >= cap ? ' Desk limit reached' : ` Desk limit ${cap}`) : null,
+        h('span.pill', null, icon('rent', { size: 12 }), ` ${fmtMoney(rentOf(s))}/wk rent`),
+        h('span', { class: desks >= cap ? 'pill warn' : 'pill', title: 'The most desks this office can hold' }, icon('office', { size: 12 }), desks >= cap ? ' Desk limit reached' : ` Desk limit ${cap}`),
         s.workPolicy ? h('span.pill.policy', null, icon('home', { size: 12 }), ` ${WORK_POLICY[s.workPolicy]?.name ?? s.workPolicy}`) : null);
       let right;
       if (next) {
-        const rent = rentOf({ ...s, officeStage: stageIx + 1, office: s.office ? { ...s.office, stage: stageIx + 1 } : s.office }, next);
+        const rent = rentOf({ ...s, officeStage: stageIx + 1 });
         const desksAt = stageIx + 1 === 2 ? `up to ${B.hqDeskCap} desks, ` : '';
         right = moveCard(ctx, bind, {
           stage: next, cost: next.upgradeCost, title: `To move to the ${next.name}`, label: `Move · ${fmtMoney(next.upgradeCost)}`,
           ready: `Ready to move to the ${next.name}: everything's in place.`, gets: `More floor, ${desksAt}${fmtMoney(rent)}/wk rent. Your furniture comes along.`,
         });
-      } else if (Number.isFinite(s.office?.expansion)) {
-        // At the HQ: expansion steps raise the desk cap. The next step comes from the sim, else the stage data.
-        const step = s.office.expansion;
-        const steps = stage.expansions ?? null;
-        const nextStep = call('nextExpansion', s) ?? steps?.[step] ?? null;
-        const maxSteps = steps?.length ?? MAX_EXPANSION;
-        if (step >= maxSteps || (SIMX.nextExpansion && !nextStep)) right = h('span.small.muted', { text: 'The biggest office in town, fully expanded.' });
+      } else {
+        // At the HQ: expansion steps raise the desk cap.
+        const step = nextExpansion(s);
+        if (!step) right = h('span.small.muted', { text: 'The biggest office in town, fully expanded.' });
         else {
-          const cost = nextStep?.upgradeCost ?? call('expansionCost', s);
-          const name = nextStep?.name ? `the ${nextStep.name}` : 'the HQ expansion';
+          const name = `the ${step.name}`;
           right = moveCard(ctx, bind, {
-            stage: nextStep, cost, title: `To build ${name} (step ${step + 1} of ${maxSteps})`,
-            label: `Build${Number.isFinite(cost) ? ` · ${fmtMoney(cost)}` : ''}`, ready: `Ready to build ${name}: everything's in place.`,
-            gets: `Room for ${EXPANSION_DESKS} more desks${Number.isFinite(nextStep?.rent) ? `, ${fmtMoney(nextStep.rent)}/wk more rent` : ''}.`,
+            stage: step, cost: step.upgradeCost, title: `To build ${name} (step ${step.step} of ${stage.expansions.length})`,
+            label: `Build · ${fmtMoney(step.upgradeCost)}`, ready: `Ready to build ${name}: everything's in place.`,
+            gets: `Room for ${B.expansionDeskStep} more desks, ${fmtMoney(step.rent)}/wk more rent.`,
           });
         }
-      } else right = h('span.small.muted', { text: 'The biggest office in town.' });
+      }
       const policyTip = s.workPolicy && WORK_POLICY[s.workPolicy]?.tip ? h('div.small.muted.policytip', { text: WORK_POLICY[s.workPolicy].tip }) : null;
       const stageCard = h('div.card.stagecard', null,
         h('div', null, h('div.small.muted', { text: 'Your office' }), h('h2.oname', { text: stage.name })),
@@ -171,7 +155,7 @@ export function officePanel(ctx, arg) {
         const btn = h('button.btn.small.primary', { onclick: () => { ctx.sfx('click'); ctx.build?.enter(it.id); } }, icon('menu.build', { size: 14 }), ` Place · ${fmtMoney(price)}`);
         const why = h('span.why.small');
         if (!locked) bind((st) => {
-          const atCap = isDesk(it.id) && deskCapOf(st) !== null && placedOf(st).filter((p) => isDesk(p.itemId)).length >= deskCapOf(st);
+          const atCap = isDesk(it.id) && placedOf(st).filter((p) => isDesk(p.itemId)).length >= deskCap(st);
           const r = atCap ? 'Desk limit reached' : st.cash < price ? 'Not enough cash' : '';
           btn.disabled = !!r; setText(why, r);
         });

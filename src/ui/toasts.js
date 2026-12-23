@@ -15,8 +15,13 @@ const PLAYER_MS = 1500; // how long after a tap or key press a toast still count
 // time in a strip reserved at the bottom of the panel, so they never cover its controls.
 const ANSWER_MS = 4000;
 const TONE_RANK = { bad: 3, warn: 2, good: 1, info: 0 };
-// A sim warning that can go out of date while it waits: the condition under which it still holds.
-export const toastCondition = (text, getState) => (text.startsWith('Cash is negative.') ? () => getState().cash < 0 : undefined);
+// A sim notice that can go out of date while it waits: the condition under which it still holds.
+export function toastCondition(text, getState, subjectId) {
+  if (text.startsWith('Cash is negative.')) return () => getState().cash < 0;
+  // Sending someone on training: not news once they are back.
+  if (subjectId != null && / is off to a | is doing a workshop at their desk/.test(text)) return () => !!getState().staff.find((p) => p.id === subjectId)?.training;
+  return undefined;
+}
 const isSevere = (t) => TONE_RANK[t.tone] >= TONE_RANK.warn;
 // The toast to drop when the stack is full: the oldest of the least severe, never a fresh answer to a tap.
 export function leastWorth(live, now) {
@@ -124,6 +129,16 @@ export function createToasts(root, { canShow = () => true } = {}) {
       setTimeout(() => n.remove(), 230);
     }
     renderDock();
+  }
+
+  // Drops every toast, shown or waiting: news about one company never carries over to the title.
+  function clear() {
+    queue = [];
+    waiting = [];
+    if (qTimer) { pClear(qTimer); qTimer = 0; }
+    setDock(null);
+    for (const t of [...live]) { pClear(t.timer); t.node?.remove(); }
+    live = [];
   }
 
   // Called with the game week; a new week has the dock pick its toast again.
@@ -276,5 +291,5 @@ export function createToasts(root, { canShow = () => true } = {}) {
     else for (const t of live) { t.node = node(t, 'toast'); t.node.classList.add('still'); place(t); markCut(t.node); }
   }
 
-  return { push, setDock, setWeek, setHidden, prune, freeze, el };
+  return { push, setDock, setWeek, setHidden, prune, freeze, clear, el };
 }

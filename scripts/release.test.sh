@@ -38,6 +38,14 @@ OPEN=7 run "main-guard: abc1234 PASS in 90s" 0
 calls | grep -q '^issue close 7 ' || fail "a release clears an open release-red issue: $(calls)"
 
 calls | grep -q '^run watch 55 ' || fail "a release waits for the workflow's result: $(calls)"
+# The cache is warmed only after the publish, and its failure leaves the release green.
+MAIN_GUARD_PREWARM="echo prewarm >>'$tmp/calls'; exit 2" run "main-guard: abc1234 PASS in 90s" 0
+rc=$?
+[ $rc -eq 0 ] && [ "$(calls | grep -nE '^(run watch|prewarm)' | cut -d: -f2 | cut -c1-9 | paste -sd,)" = 'run watch,prewarm' ] \
+  && grep -q 'release: prewarm started ' "$tmp/out" && grep -q 'release: prewarm could not build the event index' "$tmp/out" && grep -q 'release: prewarm finished .*exit 2' "$tmp/out" \
+  || fail "the publish comes before the prewarm, and a failed one is only said: $rc $(calls) $(cat "$tmp/out")"
+MAIN_GUARD_PREWARM="echo prewarm >>'$tmp/calls'" run "main-guard: abc1234 FAIL (golden) in 5s" 1
+calls | grep -q '^prewarm' && fail "a red release warms nothing: $(calls)"
 WATCH_RC=1 OPEN=7 run "main-guard: abc1234 PASS in 90s" 0
 rc=$?
 [ $rc -eq 1 ] && ! calls | grep -q '^issue close' && calls | grep -q '^issue comment 7 ' \
@@ -207,7 +215,7 @@ guarded() { # <golden exit> [release.sh args...]
   local golden="$1"; shift
   : >"$tmp/calls"; : >"$tmp/ran"
   ( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" T="$tmp" \
-      CI_WORKTREE_ROOT="$tmp/guard" HITL_LOCK_DIR="$tmp/guard" MAIN_GUARD_FETCH=true MAIN_GUARD_PREWARM=true \
+      CI_WORKTREE_ROOT="$tmp/guard" HITL_LOCK_DIR="$tmp/guard" MAIN_GUARD_FETCH=true MAIN_GUARD_PREWARM="${PREWARM:-true}" \
       MAIN_GUARD_SUITE="$guard_suite" MAIN_GUARD_STRICT="${SWEEP:-$clean_sweep}" \
       MAIN_GUARD_GOLDEN="echo golden >>'$tmp/ran'; exit $golden" RELEASE_GUARD="bash '$HERE/main-guard.sh' --sha HEAD --no-post --no-bisect" bash "$HERE/release.sh" "$@" ) >"$tmp/out" 2>&1
 }
@@ -217,6 +225,11 @@ guarded 1; rc=$?
 guarded 0 --resume --sha "$(sha)"; rc=$?
 [ $rc -eq 0 ] && published && [ "$(ran)" = golden ] && told 'reused from run .*strict-sweep' && told 'second try: golden-uncached' \
   || fail "a resumed guard runs golden again and not the sweep: $rc $(ran) $(cat "$tmp/out")"
+
+commit guard-prewarm
+PREWARM="echo prewarm >>'$tmp/calls'" guarded 0; rc=$?
+[ $rc -eq 0 ] && [ "$(calls | grep -E '^(run watch|prewarm)' | cut -c1-7 | paste -sd,)" = 'run wat,prewarm' ] \
+  || fail "in a release the real guard does not warm the cache, only the release does, after publishing: $rc $(calls) $(cat "$tmp/out")"
 
 commit page-errors
 SWEEP="$clean_sweep; echo 'sweep: page errors: screen and tooltip step failed (exit 1)'; exit 1" guarded 0; rc=$?

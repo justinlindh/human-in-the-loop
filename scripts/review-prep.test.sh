@@ -95,7 +95,7 @@ case "\$*" in
   "api repos/{owner}/{repo}/pulls/9/reviews"*) cat "$tmp/verdicts" || exit 1; exit 0 ;;
 esac
 case "\$1 \$2" in
-  "pr view") jq -n --arg h "$head" '{number: 9, title: "t", author: {login: "justinlindh"}, isCrossRepository: false, headRefName: "tools/x", headRefOid: \$h, baseRefName: "main", isDraft: false, labels: [], body: "", createdAt: "2026-01-01T00:00:00Z", mergeable: "MERGEABLE", statusCheckRollup: [], comments: [], reviews: [], files: [], url: "u"}' ;;
+  "pr view") jq -n --arg h "$head" '{number: 9, title: "t", author: {login: "justinlindh"}, isCrossRepository: false, headRefName: "tools/x", headRefOid: \$h, baseRefName: "main", isDraft: false, labels: [], body: "", createdAt: "2026-01-01T00:00:00Z", mergeable: "MERGEABLE", statusCheckRollup: [{name: "smoke", status: "IN_PROGRESS", conclusion: ""}], comments: [], reviews: [], files: [], url: "u"}' ;;
   "api repos/{owner}/{repo}/pulls/9/files") printf 'b\t1\t0\n' ;;
   "api repos/{owner}/{repo}/pulls/9/commits") printf '%s\n' "$first"; sleep 0.3; printf '%s\n' "$head" ;;
   *) echo "unexpected gh \$*" >&2; exit 1 ;;
@@ -104,6 +104,7 @@ F
 chmod +x "$tmp/bin/gh"; rm -f "$tmp/bin/git"
 rp() { out="$(cd "$r" && PATH="$tmp/bin:$PATH" bash scripts/review-prep.sh 9 --dir "$tmp/wt" "$@" 2>&1)"; rc=$?; }
 rp; [ $rc -eq 0 ] && [ -d "$tmp/wt/review-9" ] && [ ! -d "$tmp/wt/review-9-merged" ] && [ ! -d "$tmp/wt/review-9-base" ] && ls "$tmp/wt" | grep -qv 'at-' || fail "no flag: only the head checkout: $rc $out"
+grep -qF 'smoke: in_progress' <<<"$out" && grep -qF 'checks: smoke=in_progress' <<<"$out" || fail "a running check says so: $out"
 rp --head-at "${first:0:7}"; [ $rc -eq 0 ] && [ "$(git -C "$tmp/wt/review-9-at-${first:0:7}" rev-parse HEAD)" = "$first" ] || fail "--head-at checks out the earlier head: $rc $out"
 rp --merged; [ $rc -eq 0 ] && [ -e "$tmp/wt/review-9-merged/m" ] && [ -e "$tmp/wt/review-9-merged/b" ] && [ "$(git -C "$tmp/wt/review-9-merged" rev-list --parents -n1 HEAD | wc -w)" -eq 3 ] || fail "--merged has both the PR's and main's files, as a merge: $rc $out"
 [ ! -e "$tmp/wt/review-9/m" ] || fail "--merged leaves the head checkout alone"

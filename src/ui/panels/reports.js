@@ -2,16 +2,16 @@ import { h, setText, fmtMoney, fmtNum, setClass, calendarDate } from '../dom.js'
 import { calendarWeek } from '../../sim/util.js';
 import { ERA_STARTS } from '../../data/era-modes.js';
 import { categoryName, productSubtitle, CATEGORY, ANGLE } from '../content.js';
-import { liveView, tabs, stars, confirmButton } from '../widgets.js';
+import { liveView, tabs, stars, ideaBy, confirmButton } from '../widgets.js';
 import { icon } from '../icons.js';
 import { pressOutlet } from '../press.js';
 import { lineChart, stackedChart, sample } from '../charts.js';
 import { wrapperRisk } from './marketing.js';
 import { retireOptions, retireBanner, ipoRows, ipoChecklist } from '../retire.js';
 import { B } from '../../sim/balance.js';
-import { PURPOSE_INFO } from '../v2content.js';
+import { PURPOSE_INFO } from '../../data/purpose.js';
+import { deskCapacity } from '../../sim/office.js';
 import { picker, personOption } from '../picker.js';
-import { call } from '../simapi.js';
 import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
@@ -87,7 +87,8 @@ export function reportsPanel(ctx, arg) {
   const chartW = () => {
     const body = host.closest('.panel-body');
     const w = (body?.clientWidth ?? 900) - 32;
-    return Math.max(260, Math.floor((w - 16) / 2) - 24);
+    // The new screen's drawer stacks the charts, so each takes the whole width.
+    return Math.max(260, (host.closest('.nxt') ? w : Math.floor((w - 16) / 2)) - 24);
   };
   const chartH = () => Math.round(chartW() * 0.36);
 
@@ -220,7 +221,7 @@ export function reportsPanel(ctx, arg) {
     });
 
   const combos = liveView(
-    (s) => Object.keys(s.discoveredCombos ?? {}).join(),
+    (s) => `${Object.keys(s.discoveredCombos ?? {}).join()}|${Object.keys(s.comboIdeas ?? {}).join()}`,
     (s) => {
       const rows = Object.entries(s.discoveredCombos ?? {}).map(([k, fit]) => {
         const [cat, ang] = k.split(':');
@@ -228,12 +229,13 @@ export function reportsPanel(ctx, arg) {
       }).sort((a, b) => b.fit - a.fit);
       if (!rows.length) return h('div.empty', { text: 'Launch products to learn which category and AI angle combos customers love.' });
       return h('table.combos', null,
-        h('thead', null, h('tr', null, ...['Category', 'AI angle', 'Fit', ''].map((x) => h('th', { text: x })))),
+        h('thead', null, h('tr', null, ...['Category', 'AI angle', 'Fit', '', ''].map((x) => h('th', { text: x })))),
         h('tbody', null, ...rows.map((r) => h('tr', null,
           h('td', null, icon(`cat.${r.cat}`, { size: 26 }), ` ${CATEGORY[r.cat]?.name ?? r.cat}`),
           h('td', { text: ANGLE[r.ang]?.name ?? r.ang }),
           h('td', null, stars(r.fit)),
-          h('td.num', { text: `${r.fit.toFixed(2)}x` })))));
+          h('td.num', { text: `${r.fit.toFixed(2)}x` }),
+          h('td.small', { text: ideaBy(s, `${r.cat}:${r.ang}`) ?? '' })))));
     });
 
   const acquire = liveView(
@@ -285,8 +287,6 @@ function rivalCard(s) {
     h(`span.pill${tone ? `.${tone}` : ''}`, { text: label }));
 }
 
-const PURPOSE_AFFECTS = 'Keeps meaning steady when the work changes. Choices that go against the mission test it; passing a test strengthens it.';
-
 // The company's mission and how well it is holding up.
 function purposeCard(s) {
   const pu = s.purpose;
@@ -294,9 +294,9 @@ function purposeCard(s) {
   const v = Math.max(0, Math.min(100, pu.value ?? 0));
   const tests = (pu.tests ?? []).slice(-3).reverse();
   return h('div.card.purposecard', null,
-    h('div.row', null, icon('idea', { size: 20 }), h('b', { text: 'Purpose' }), h('span.small.muted', { text: pu.mission ? ` "${PURPOSE_INFO?.missions?.[pu.mission]?.name ?? pu.mission}"` : ' No mission yet' }), h('span.spacer'),
+    h('div.row', null, icon('idea', { size: 20 }), h('b', { text: 'Purpose' }), h('span.small.muted', { text: pu.mission ? ` "${PURPOSE_INFO.missions[pu.mission]?.name ?? pu.mission}"` : ' No mission yet' }), h('span.spacer'),
       h('div.bar', { style: { width: '10em' } }, h('i', { style: { width: `${v}%`, background: 'var(--purple)' } })), h('b.num', { text: String(Math.round(v)) })),
-    h('div.small.muted', { text: PURPOSE_INFO?.affects ?? PURPOSE_AFFECTS }),
+    h('div.small.muted', { text: PURPOSE_INFO.affects }),
     tests.length ? h('div.ptests', null, ...tests.map((t) => h('div.ptest', null,
       h(`span.num.${(t.delta ?? 0) >= 0 ? 'good-t' : 'bad-t'}`, { text: `${(t.delta ?? 0) >= 0 ? '+' : ''}${Math.round(t.delta ?? 0)}` }),
       h('span', { text: t.text ?? '' }), h('span.small.muted', { text: Number.isFinite(t.week) ? `${calendarDate(s, t.week).year} Q${calendarDate(s, t.week).quarter}` : '' })))) : null);
@@ -315,7 +315,7 @@ function acquisitionsView(ctx, s, bind) {
     const why = h('span.why.small');
     bind((st) => {
       const need = c.staff ?? 0;
-      const free = Math.max(0, (call('deskCapacity', st) ?? Infinity) - st.staff.length);
+      const free = Math.max(0, deskCapacity(st) - st.staff.length);
       const r = st.cash < c.price ? 'Not enough cash' : free < need ? `Needs ${need} free desk${need === 1 ? '' : 's'} (${free} free)` : '';
       acq.disabled = !!r;
       setText(why, r);

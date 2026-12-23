@@ -6,17 +6,20 @@
 //   failed     a required check failed on the head          -> the author lane (a Dependabot PR: its reviewer)
 //   changes    a changes-requested verdict on the head      -> the author lane
 //   conflict   the PR conflicts with main                   -> the author lane (a Dependabot PR: its reviewer)
-//   merged     the PR merged (once)                         -> the author lane
+//   merged     the PR merged (once)                         -> the author lane: at once when somebody
+//              must act (its Affects section gives a teammate something to do, an open PR mentions its
+//              number, or the lane has an open draft), else held and put on top of that lane's next message
 //   closed     the PR closed without merging (once)         -> the author lane
-//   ready      required checks green, no verdict on the head -> one reviewer, alternating per PR; a PR
-//              keeps its reviewer for later heads, and the other reviewer is never told
+//   ready      required checks green, no verdict on the head -> the reviewer with the fewest open
+//              reviews (in turn on a tie); a PR keeps its reviewer for later heads, and the other
+//              reviewer is never told
 //
 // It watches this repository and the site repository (SITE) alike; a site PR's messages name the site
 // repository, and its record keys start `site#`.
 // Drafts and PRs labelled awaiting-user are left to the lead's own watcher. The author lane comes from
-// the branch prefix (integ/ integrator, lead/ team-lead, <lane>/ that lane); a tools/ branch belongs to
-// tools2 when a ../gamedev-tools2 worktree has it checked out, else tools. A site changelog/ branch is
-// video's. Anything else goes to team-lead. A PR keeps the lane found for it; while that is
+// the branch prefix (integ/ integrator, lead/ team-lead, <lane>/ that lane). Lanes that share a prefix
+// (tools and tools2; ui, ui2 and ui-clean; art and lab-outdoors) are told apart by the worktree that
+// has, or last had, the branch checked out. A site changelog/ branch is video's. Anything else goes to team-lead. A PR keeps the lane found for it; while that is
 // team-lead it is worked out again each pass, so a lane that joins the team takes its PRs over.
 // Each message is sent once per PR, head and event (state in ~/.cache/hitl-ci/pr-watch-state.json);
 // one team-lead heard for a lane or reviewer not on the team is sent to them too once they join.
@@ -101,15 +104,23 @@ function isCheckout(cwd) {
   return !!top && existsSync(join(top, 'scripts/hooks/claude/lanes.txt'));
 }
 
-// The worktrees' checked-out branches, as branch -> worktree path.
-function worktreeBranches() {
-  const r = spawnSync('git', ['-C', REPO, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' });
-  const out = new Map();
-  let path = null;
-  for (const l of (r.stdout ?? '').split('\n')) {
-    if (l.startsWith('worktree ')) path = l.slice(9);
-    else if (l.startsWith('branch refs/heads/')) out.set(l.slice(18), path);
+// Branch -> the worktree that has it checked out, else the one that last switched to it (from its HEAD
+// reflog), so a lane that has moved on to its next branch is still found.
+export function worktreeBranches(repo = REPO) {
+  const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout ?? '';
+  const out = new Map(), paths = [];
+  for (const l of git(repo, 'worktree', 'list', '--porcelain').split('\n')) {
+    if (l.startsWith('worktree ')) paths.push(l.slice(9));
+    else if (l.startsWith('branch refs/heads/')) out.set(l.slice(18), paths.at(-1));
   }
+  const past = new Map();
+  for (const path of paths) {
+    for (const l of git(path, 'log', '-g', '--date=unix', '--format=%gd %gs', 'HEAD').split('\n')) {
+      const m = /^HEAD@\{(\d+)\} checkout: moving from \S+ to (\S+)$/.exec(l);
+      if (m && !(past.get(m[2])?.at >= Number(m[1]))) past.set(m[2], { at: Number(m[1]), path });
+    }
+  }
+  for (const [branch, { path }] of past) if (!out.has(branch)) out.set(branch, path);
   return out;
 }
 
@@ -118,7 +129,13 @@ export function authorLane(branch, members, worktrees = new Map()) {
   if (prefix === 'dependabot') return null;
   if (prefix === 'integ') return 'integrator';
   if (prefix === 'lead') return 'team-lead';
-  if (prefix === 'tools') return /(^|\/)gamedev-tools2[^/]*$/.test(worktrees.get(branch) ?? '') ? 'tools2' : 'tools';
+  // Lanes that share a prefix are told apart by the worktree: ../gamedev-<lane> or ../gamedev-<lane>-*,
+  // the longest lane name that fits. lab-outdoors works on art/ branches in ../gamedev-art-*.
+  const dir = /(?:^|\/)gamedev-([^/]+)$/.exec(worktrees.get(branch) ?? '')?.[1] ?? '';
+  const own = members.filter((m) => m.startsWith(prefix) && (dir === m || dir.startsWith(`${m}-`))).sort((a, b) => b.length - a.length)[0];
+  if (prefix === 'art' && dir.startsWith('art-') && members.includes('lab-outdoors')) return 'lab-outdoors';
+  if (own) return own;
+  if (prefix === 'tools') return 'tools';
   return members.includes(prefix) ? prefix : 'team-lead';
 }
 
@@ -137,6 +154,25 @@ export function failingChecks(pr, required) {
   return names.filter((n) => checkState(pr, n) === 'failure').map((n) => {
     const c = rollup.find((x) => (x.context ?? x.name) === n);
     return `${n}=${String(c.state ?? c.conclusion).toLowerCase()}`;
+  });
+}
+
+// Lines of an Affects section that give nobody anything to do.
+const NO_ACTION = /nothing (to do|is needed|needed|breaks|changes for)|no (action|reply)|in your lane|\basked for this\b/i;
+
+// Whether a PR's Affects section gives a teammate other than its author something to do. A body with no
+// such section says nothing either way, so it counts as action.
+export function affectsSomeone(body, author, members) {
+  const section = /^##[ \t]+Affects[ \t]*$([\s\S]*?)(?=^##[ \t]|(?![\s\S]))/m.exec((body ?? '').replace(/\r/g, ''))?.[1];
+  if (section === undefined) return true;
+  const names = members.filter((m) => m !== author).map((m) => m.replace(/-/g, '[- ]'));
+  const named = new RegExp(`(^|[^\\w/.-])(${[...names, 'all lanes', 'every lane', 'every author', 'everyone', 'whoever', 'anyone'].join('|')})(?![\\w/-]|\\.\\w)`, 'i');
+  return section.replace(/<!--[\s\S]*?-->/g, '').split('\n').some((raw) => {
+    const line = raw.replace(/[*`]/g, '').replace(/^\s*-\s*/, '').trim();
+    if (!line || NO_ACTION.test(line)) return false;
+    // "a, b: what to do" names its readers before the colon; a line without that is read whole.
+    const head = /^([^:]{1,80}):/.exec(line)?.[1];
+    return named.test(head && named.test(head) ? head : head && new RegExp(`(^|\\W)(${author})(\\W|$)`, 'i').test(head) ? '' : line);
   });
 }
 
@@ -193,11 +229,18 @@ function lastVerdict(repo, n) {
   return login ? { sha, login, url } : null;
 }
 
-// A PR gone from the open list: { state, merge } from gh, or null when it cannot be read.
-function closedState(repo, n) {
-  const r = spawnSync('gh', ['pr', 'view', String(n), '--json', 'state,mergeCommit', ...R(repo)], { encoding: 'utf8', cwd: REPO });
+// The open PRs' bodies, drafts and branches, or null when gh cannot say.
+function openBodies(repo) {
+  const r = spawnSync('gh', ['pr', 'list', ...R(repo), '--state', 'open', '--limit', '100', '--json', 'number,body,isDraft,headRefName'], { encoding: 'utf8', cwd: REPO, maxBuffer: 1 << 27, timeout: 60000 });
   if (r.status !== 0) return null;
-  try { const j = JSON.parse(r.stdout); return { state: j.state, merge: j.mergeCommit?.oid?.slice(0, 8) ?? null }; } catch { return null; }
+  try { return JSON.parse(r.stdout); } catch { return null; }
+}
+
+// A PR gone from the open list: { state, merge, body } from gh, or null when it cannot be read.
+function closedState(repo, n) {
+  const r = spawnSync('gh', ['pr', 'view', String(n), '--json', 'state,mergeCommit,body', ...R(repo)], { encoding: 'utf8', cwd: REPO });
+  if (r.status !== 0) return null;
+  try { const j = JSON.parse(r.stdout); return { state: j.state, merge: j.mergeCommit?.oid?.slice(0, 8) ?? null, body: j.body }; } catch { return null; }
 }
 
 // Takes <file>.lock the way the team mailbox does (a directory; one older than 10 s is stale).
@@ -260,10 +303,30 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
   // Among the reviewers on the team now; a PR whose reviewer has left the team gets another. With no
   // reviewer on the team, team-lead hears it.
   const rs = team.reviewers ?? [];
-  const assign = (n) => {
+  // Every snapshot is read before any PR is assigned, so a reviewer's load covers both repositories.
+  const repos = [];
+  for (const repo of [null, SITE]) {
+    const snap = await ensureFresh(repo ? { file: siteSnapshotFile(), maxAgeMs, force, fetchPrs: () => ghList(repo) } : { maxAgeMs, force });
+    if (!snap) { log(`${repo ?? 'this repository'} skipped: no PR snapshot and GitHub could not be read`); continue; }
+    repos.push({ repo, snap, prs: snap.prs.filter((p) => (p.baseRefName ?? 'main') === 'main') });
+  }
+  // A review is open from the push that asks for it until its verdict; a PR sent back to its author,
+  // a draft and one waiting on the owner are not.
+  const unjudged = repos.flatMap(({ repo, prs }) => prs
+    .filter((p) => !p.isDraft && !(p.labels ?? []).some((l) => l.name === 'awaiting-user') && ['none', 'pending'].includes(checkState(p, 'review')))
+    .map((p) => ({ repo, id: prId(repo, p.number), n: p.number, head: p.headRefOid })));
+  const load = (r) => unjudged.filter((p) => state.assigned[p.id] === r && !heldByVerdict(p.repo, p.n, p.head)).length;
+  // The reviewer with the fewest open reviews; a tie goes round in turn.
+  const assign = (id) => {
     if (!rs.length) return 'team-lead';
-    if (!rs.includes(state.assigned[n])) { state.assigned[n] = rs[state.next % rs.length]; state.next++; }
-    return state.assigned[n];
+    if (!rs.includes(state.assigned[id])) {
+      const loads = rs.map(load), least = Math.min(...loads);
+      let i = state.next % rs.length;
+      while (loads[i] !== least) i = (i + 1) % rs.length;
+      state.assigned[id] = rs[i];
+      state.next = i + 1;
+    }
+    return state.assigned[id];
   };
   // An event is owed until it is sent. One team-lead heard for a lane or reviewer that was not on the
   // team is owed to them once they join; what a first pass only recorded stays unsent.
@@ -272,14 +335,16 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
     return !was || (!was.seeded && was.to === 'team-lead' && to !== 'team-lead');
   };
   const events = [];
-  for (const repo of [null, SITE]) {
-    const snap = await ensureFresh(repo ? { file: siteSnapshotFile(), maxAgeMs, force, fetchPrs: () => ghList(repo) } : { maxAgeMs, force });
-    if (!snap) { log(`${repo ?? 'this repository'} skipped: no PR snapshot and GitHub could not be read`); continue; }
-    const prs = snap.prs.filter((p) => (p.baseRefName ?? 'main') === 'main');
+  for (const { repo, snap, prs } of repos) {
     const required = requiredChecks(repo);
     // A PR's lane is fixed once found, so a later branch switch in a worktree can't move it. team-lead
-    // may only be standing in for a lane not yet on the team, so it is worked out again each pass.
-    const laneFor = (br, kept) => (kept && kept !== 'team-lead' ? kept : repo ? siteLane(br, team.members) : authorLane(br, team.members, wts));
+    // may only be standing in for a lane not yet on the team, and the branch prefix's own lane for one
+    // that shares it, so those two are worked out again each pass.
+    const laneFor = (br, kept) => {
+      if (kept && kept !== 'team-lead' && kept !== br.split('/')[0]) return kept;
+      const now = repo ? siteLane(br, team.members) : authorLane(br, team.members, wts);
+      return now === 'team-lead' && kept ? kept : now;
+    };
     const lane = (br) => {
       const pr = prs.find((p) => p.headRefName === br);
       return laneFor(br, state.open[prId(repo, pr?.number)]?.lane);
@@ -302,18 +367,41 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
       if (!info.lane) continue;
       const to = laneFor(info.branch, info.lane);
       const it = repo ? `Site PR ${repo}#${n} (${info.branch})` : `PR #${n} (${info.branch})`;
-      if (c.state === 'MERGED') events.push({ event: 'merged', key: `${id}:merged`, to, text: `${it} merged${c.merge ? ` at ${c.merge}` : ''}. Message the teammates its Affects section names who must act now; nothing else to watch.` });
+      const merged = `${it} merged${c.merge ? ` at ${c.merge}` : ''}.`;
+      // Held only when nothing says somebody must act: no teammate in Affects, no open PR naming this
+      // one, no draft of the lane's that may be waiting for it.
+      // Bodies are read here, not kept in the shared snapshot; unreadable counts as somebody waiting.
+      const waiting = () => {
+        const bodies = openBodies(repo);
+        return !bodies || bodies.some((p) => new RegExp(`#${n}(?!\\d)`).test(p.body ?? '') || (p.isDraft && laneFor(p.headRefName, state.open[prId(repo, p.number)]?.lane) === to));
+      };
+      const quiet = c.state === 'MERGED' && !affectsSomeone(c.body, to, team.members) && !waiting() ? merged : undefined;
+      if (c.state === 'MERGED') events.push({ event: 'merged', key: `${id}:merged`, to, quiet, text: `${merged} Message the teammates its Affects section names who must act now; nothing else to watch.` });
       else events.push({ event: 'closed', key: `${id}:closed`, to, text: `${it} was closed without merging.` });
     }
   }
+  // Holds first, so a message to the same lane in this pass carries them.
+  state.held ??= {};
+  for (const e of events.filter((x) => x.quiet && owed(x.key, x.to))) {
+    if (dryRun) { console.log(`would hold for ${e.to}: ${e.quiet}`); continue; }
+    (state.held[e.to] ??= []).push({ key: e.key, line: e.quiet });
+    state.sent[e.key] = { at: Date.now(), to: e.to };
+    log(`merged ${e.key} -> ${e.to} held`);
+  }
   for (const e of events) {
-    if (!owed(e.key, e.to)) continue;
+    if (e.quiet || !owed(e.key, e.to)) continue;
     if (dryRun) { console.log(`would tell ${e.to}: ${e.text}`); continue; }
     // A first pass records the author events already true; a ready PR still gets its reviewer, so a
     // lost record never leaves the queue silent.
     if (seeding && e.event !== 'ready') { state.sent[e.key] = { at: Date.now(), to: e.to, seeded: true }; continue; }
-    const id = await deliver(team.dir, e.to, e.text, `pr-watch: ${e.key.split(/[@:]/)[0].replace(/^(\d)/, '#$1')} ${e.event}`);
+    const held = state.held[e.to] ?? [];
+    const top = held.length ? `Merged since your last message, with nothing for anyone to do:\n${held.map((h) => `- ${h.line}`).join('\n')}\n\n` : '';
+    const id = await deliver(team.dir, e.to, top + e.text, `pr-watch: ${e.key.split(/[@:]/)[0].replace(/^(\d)/, '#$1')} ${e.event}`);
     state.sent[e.key] = { at: Date.now(), to: e.to, id };
+    if (id && held.length) {
+      for (const h of held) log(`held ${h.key} -> ${e.to} went out with ${e.key} (${id})`);
+      delete state.held[e.to];
+    }
     log(`${e.event} ${e.key} -> ${e.to} ${id ? `sent ${id}` : 'NOT WRITTEN'}`);
     if (id) state.pending.push({ to: e.to, id, key: e.key, at: Date.now() });
   }

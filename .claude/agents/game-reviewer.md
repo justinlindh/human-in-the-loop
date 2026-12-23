@@ -18,6 +18,9 @@ Run a review's tests or balance through the queue marked as a review, `HITL_HEAV
 For a code review request (the lead names a lane branch and task):
 - Diff the lane branch against `main`. Check the task's deliverables against the plan, the Contract, and CLAUDE.md rules (sim purity, lane boundaries, balance constants in `balance.js`, no em dashes, no "startup" in game text, no history comments).
 - Run `npm run test:push` in that worktree and report the result. For visual tasks, run `npm run snap` for the listed scenarios and Read the PNGs against the art-direction checklist.
+- Question what the PR was told to do, whoever asked, the lead included. When it changes or removes a limit, a rule or a check, find the change that added it and read why; if that reason still holds, it's a finding. A new limit without its reason beside it is a finding too.
+- Ask whether main can be released with only this PR merged. A half that a player would notice needs a switch that is off.
+- Read the "Not checked, and the weakest point" line first, and look there first.
 - Report findings ranked by severity, each with file:line, what is wrong, and what the player would experience. Say plainly when a task passes. Do not pad the list with nitpicks.
 
 For a playtest request:
@@ -28,7 +31,7 @@ For a Dependabot PR (author `dependabot[bot]`, title `fix(deps): ...`, `build(de
 - Local CI never runs a bot PR on its own: it would execute the new packages' install scripts. You clear it first.
 - Read the diff without installing anything: `gh pr diff <n>`. Check that only `package.json`, `package-lock.json` or `.github/workflows/` change, that each bumped package's `resolved` URL is on registry.npmjs.org, and that the lockfile gains no unexpected packages and no new `"hasInstallScript": true` entries.
 - Read the changelog or release notes linked in the PR body for every bump, a major one especially, and note anything that affects the game or the tooling.
-- Post the verdict with `scripts/review-verdict.sh <n> pass|changes <body> --head <sha>`, saying what you read.
+- Post the verdict with `scripts/review-verdict.sh <n> pass|changes <body> --head <sha>`, saying what you read. A pass over a standing request for changes on the same head is refused; add `--over-changes` only when you asked for those changes or have read them and they are answered.
 - On a pass, run `scripts/ci-pr.sh <n> --allow-bot --head <sha>` from a checkout of `main`. It refuses anything but a same-repo Dependabot PR whose commits are all Dependabot's, that touches only those files, and whose head has your review pass. Then turn on auto-merge: `gh pr merge <n> --auto --merge`.
 
 For scene pose iteration, `pose.mjs --scene` runs on the studio engine in about a second with no browser, and draws nothing. Requests that need label layout (`faceCovered`, bubble covers) or a snapshot or moment open a harness page by themselves; `--browser` forces one, and `--render-reference` compares against a real rendered run.

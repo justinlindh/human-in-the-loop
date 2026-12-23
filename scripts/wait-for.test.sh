@@ -4,6 +4,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 mkdir -p "$tmp/bin"
 # gh pr view prints $tmp/pr.json; the protection lookup prints $tmp/required or fails without it;
 # every call is logged to $tmp/calls.
@@ -20,9 +21,9 @@ esac
 F
 chmod +x "$tmp/bin/gh"
 export HITL_PR_SNAPSHOT="$tmp/snap.json"  # never the real shared snapshot
-pr() { # <state> <checks as name=STATE,...>: statuses for local-ci and review, check runs for the rest
+pr() { # <state> <checks as name=STATE,...>: statuses for smoke and review, check runs for the rest
   jq -n --arg st "$1" --arg c "$2" '{state: $st, headRefOid: "abc1234def", headRefName: "x/y", baseRefName: "main", mergeStateStatus: "CLEAN", mergeable: "MERGEABLE",
-    statusCheckRollup: [$c | split(",")[] | select(. != "") | split("=") | if (.[0] == "local-ci" or .[0] == "review") then {__typename: "StatusContext", context: .[0], state: .[1]} else {__typename: "CheckRun", name: .[0], status: "COMPLETED", conclusion: .[1]} end]}' >"$tmp/pr.json"
+    statusCheckRollup: [$c | split(",")[] | select(. != "") | split("=") | if (.[0] == "smoke" or .[0] == "review") then {__typename: "StatusContext", context: .[0], state: .[1]} else {__typename: "CheckRun", name: .[0], status: "COMPLETED", conclusion: .[1]} end]}' >"$tmp/pr.json"
 }
 w() { rm -f "$tmp/calls"; PATH="$tmp/bin:$PATH" bash "$HERE/wait-for.sh" 9 --no-update --poll 0 --timeout 0 "$@" >"$tmp/out" 2>&1; rc=$?; }
 
@@ -33,7 +34,7 @@ pr OPEN 'check=SUCCESS,review=SUCCESS'
 w --repo o/site; [ $rc -eq 124 ] && grep -q 'waiting on: commits' "$tmp/out" || fail "a required check not reported yet keeps it waiting: $rc $(cat "$tmp/out")"
 pr OPEN 'check=FAILURE,commits=SUCCESS'
 w --repo o/site; [ $rc -eq 2 ] && grep -q 'check=failure' "$tmp/out" || fail "a failing check: $rc $(cat "$tmp/out")"
-pr OPEN 'check=SUCCESS,commits=SUCCESS,review=SUCCESS,balance=FAILURE,local-ci=FAILURE'
+pr OPEN 'check=SUCCESS,commits=SUCCESS,review=SUCCESS,balance=FAILURE,smoke=FAILURE'
 w --repo o/site; [ $rc -eq 0 ] && ! grep -q 'failing' "$tmp/out" || fail "a failing check that branch protection does not require does not end the wait: $rc $(cat "$tmp/out")"
 pr OPEN 'check=SUCCESS,commits=SUCCESS,review=FAILURE,balance=FAILURE'
 w --repo o/site; [ $rc -eq 2 ] && grep -q 'review=failure' "$tmp/out" && ! grep -q 'balance=failure' "$tmp/out" || fail "a failing review still ends the wait, naming only required checks: $rc $(cat "$tmp/out")"
@@ -45,24 +46,24 @@ w --repo o/site; [ $rc -eq 0 ] || fail "a merged PR: $rc"
 
 rm -f "$tmp/required"
 pr OPEN 'test=SUCCESS'
-w; [ $rc -eq 124 ] && grep -q 'waiting on: local-ci' "$tmp/out" && ! grep -q -- ' -R ' "$tmp/calls" || fail "without protection rules, local-ci stands in: $rc $(cat "$tmp/out")"
-pr OPEN 'test=SUCCESS,local-ci=SUCCESS,review=PENDING'
-w; [ $rc -eq 0 ] || fail "local-ci and checks green, review pending: $rc $(cat "$tmp/out")"
+w; [ $rc -eq 124 ] && grep -q 'waiting on: smoke' "$tmp/out" && ! grep -q -- ' -R ' "$tmp/calls" || fail "without protection rules, smoke stands in: $rc $(cat "$tmp/out")"
+pr OPEN 'test=SUCCESS,smoke=SUCCESS,review=PENDING'
+w; [ $rc -eq 0 ] || fail "smoke and checks green, review pending: $rc $(cat "$tmp/out")"
 
 # Without --repo the PR is polled from the shared snapshot (one pr list); a PR missing from it (merged
 # or closed) falls back to pr view, and every exit is decided again on a live pr view.
-echo '[{"number":9,"state":"OPEN","headRefOid":"abc1234def","headRefName":"x/y","baseRefName":"main","mergeStateStatus":"CLEAN","mergeable":"MERGEABLE","labels":[],"comments":[],"statusCheckRollup":[{"__typename":"StatusContext","context":"local-ci","state":"PENDING"}]}]' >"$tmp/list.json"
-pr OPEN 'test=SUCCESS,local-ci=PENDING'
+echo '[{"number":9,"state":"OPEN","headRefOid":"abc1234def","headRefName":"x/y","baseRefName":"main","mergeStateStatus":"CLEAN","mergeable":"MERGEABLE","labels":[],"comments":[],"statusCheckRollup":[{"__typename":"StatusContext","context":"smoke","state":"PENDING"}]}]' >"$tmp/list.json"
+pr OPEN 'test=SUCCESS,smoke=PENDING'
 w; [ $rc -eq 124 ] && grep -q '^pr list' "$tmp/calls" && ! grep -q '^pr view' "$tmp/calls" || fail "a waiting PR is polled from the snapshot alone: $rc $(cat "$tmp/out") $(cat "$tmp/calls")"
-pr OPEN 'test=SUCCESS,local-ci=SUCCESS'
+pr OPEN 'test=SUCCESS,smoke=SUCCESS'
 w; [ $rc -eq 124 ] || fail "green on a live read but pending in the snapshot keeps waiting: $rc $(cat "$tmp/out")"
 rm -f "$tmp/snap.json"
-echo '[{"number":9,"state":"OPEN","headRefOid":"0ld0ld0ld0","headRefName":"x/y","baseRefName":"main","mergeStateStatus":"CLEAN","mergeable":"MERGEABLE","labels":[],"comments":[],"statusCheckRollup":[{"__typename":"StatusContext","context":"local-ci","state":"FAILURE"}]}]' >"$tmp/list.json"
-pr OPEN 'test=SUCCESS,local-ci=PENDING'
+echo '[{"number":9,"state":"OPEN","headRefOid":"0ld0ld0ld0","headRefName":"x/y","baseRefName":"main","mergeStateStatus":"CLEAN","mergeable":"MERGEABLE","labels":[],"comments":[],"statusCheckRollup":[{"__typename":"StatusContext","context":"smoke","state":"FAILURE"}]}]' >"$tmp/list.json"
+pr OPEN 'test=SUCCESS,smoke=PENDING'
 w; [ $rc -eq 124 ] && grep -q '^pr view' "$tmp/calls" && ! grep -q 'failing' "$tmp/out" || fail "a stale snapshot's old failure is not reported once a live read shows the new head pending: $rc $(cat "$tmp/out")"
 [ "$(grep -c '^pr list' "$tmp/calls")" -eq 2 ] || fail "a live head the snapshot lacks refreshes the snapshot: $(cat "$tmp/calls")"
-pr OPEN 'test=SUCCESS,local-ci=SUCCESS'
-w; [ $rc -eq 0 ] && grep -q 'abc1234d: local-ci and every GitHub check passed' "$tmp/out" || fail "a stale snapshot's failure gives way to a live green: $rc $(cat "$tmp/out")"
+pr OPEN 'test=SUCCESS,smoke=SUCCESS'
+w; [ $rc -eq 0 ] && grep -q 'abc1234d: smoke and every GitHub check passed' "$tmp/out" || fail "a stale snapshot's failure gives way to a live green: $rc $(cat "$tmp/out")"
 rm -f "$tmp/snap.json"
 echo '[]' >"$tmp/list.json"; rm -f "$tmp/snap.json"
 pr MERGED ''
@@ -83,13 +84,13 @@ cat >"$tmp/bin/gh" <<F
 #!/usr/bin/env bash
 case "\$*" in
   "pr view"*) if [ -f "$tmp/looked" ]; then s=MERGED; else s=OPEN; : >"$tmp/looked"; fi
-    jq -n --arg s "\$s" --arg h "\$(git -C "$tmp/work" rev-parse topic)" '{state: \$s, headRefOid: \$h, headRefName: "topic", baseRefName: "main", mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", labels: [], statusCheckRollup: [{__typename: "StatusContext", context: "review", state: "SUCCESS"}, {__typename: "StatusContext", context: "local-ci", state: "SUCCESS"}]}' ;;
+    jq -n --arg s "\$s" --arg h "\$(git -C "$tmp/work" rev-parse topic)" '{state: \$s, headRefOid: \$h, headRefName: "topic", baseRefName: "main", mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", labels: [], statusCheckRollup: [{__typename: "StatusContext", context: "review", state: "SUCCESS"}, {__typename: "StatusContext", context: "smoke", state: "SUCCESS"}]}' ;;
   api*/protection*) exit 1 ;;
   *) exit 1 ;;
 esac
 F
 moves() { ( cd "$tmp/work" && g checkout -q main && g commit -q --allow-empty -m "main moves again" && g push -q origin main && g checkout -q topic ); }
-up() { # <test command>: run wait-for --update in the scratch worktree, the PR (ready: review and local-ci passed) behind main
+up() { # <test command>: run wait-for --update in the scratch worktree, the PR (ready: review and smoke passed) behind main
   rm -f "$tmp/looked"; ( cd "$tmp/work" && PATH="$tmp/bin:$PATH" bash "$HERE/wait-for.sh" 9 --update --poll 0 --timeout 1 --test "$1" >"$tmp/out" 2>&1 ); rc=$?
 }
 before="$(git -C "$tmp/origin.git" rev-parse topic)"
@@ -145,7 +146,7 @@ case "\$*" in
   "pr view"*) n=\$(( \$(cat "$tmp/views" 2>/dev/null || echo 0) + 1 )); echo \$n >"$tmp/views"
     if [ \$n -le 2 ]; then h=$old; s=OPEN; c=FAILURE; else h=$new; s=MERGED; c=SUCCESS; fi
     jq -n --arg s "\$s" --arg h "\$h" --arg c "\$c" '{state: \$s, headRefOid: \$h, headRefName: "topic", baseRefName: "main", mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", labels: [],
-      statusCheckRollup: [{__typename: "StatusContext", context: "local-ci", state: \$c}]}' ;;
+      statusCheckRollup: [{__typename: "StatusContext", context: "smoke", state: \$c}]}' ;;
   *) exit 1 ;;
 esac
 F
@@ -167,9 +168,9 @@ case "\$*" in
   *) exit 1 ;;
 esac
 F
-cpr() { # <check runs as name=CONCLUSION@run,...>: local-ci passed
+cpr() { # <check runs as name=CONCLUSION@run,...>: smoke passed
   jq -n --arg c "$1" '{state: "OPEN", headRefOid: "abc1234def", headRefName: "x/y", baseRefName: "main", mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", labels: [],
-    statusCheckRollup: ([{__typename: "StatusContext", context: "local-ci", state: "SUCCESS"}] + [$c | split(",")[] | split("@") as [$nc, $run] | ($nc | split("=")) as [$n, $s]
+    statusCheckRollup: ([{__typename: "StatusContext", context: "smoke", state: "SUCCESS"}] + [$c | split(",")[] | split("@") as [$nc, $run] | ($nc | split("=")) as [$n, $s]
       | {__typename: "CheckRun", name: $n, status: "COMPLETED", conclusion: $s, detailsUrl: "https://github.com/o/r/actions/runs/\($run)/job/1"}])}' >"$tmp/pr.json"
 }
 runs() { jq -n --arg r "$1" '[$r | split(",")[] | split("=") as [$id, $st] | {databaseId: ($id | tonumber), status: $st, workflowName: "ci"}]' >"$tmp/runs.json"; }
@@ -198,7 +199,7 @@ cw; [ $rc -eq 2 ] || fail "a cancelled check whose run can't be placed fails: $r
 # on a conflict, once on a failure while behind, and always under --update.
 behind_gh() { # <review state, empty for none>: the PR is BEHIND; once $tmp/merged-after exists it is MERGED on the next look
   if [ -z "$1" ]; then echo '[]' >"$tmp/rollup.json"
-  else jq -n --arg r "$1" '[{__typename: "StatusContext", context: "review", state: $r}, {__typename: "StatusContext", context: "local-ci", state: "SUCCESS"}]' >"$tmp/rollup.json"; fi
+  else jq -n --arg r "$1" '[{__typename: "StatusContext", context: "review", state: $r}, {__typename: "StatusContext", context: "smoke", state: "SUCCESS"}]' >"$tmp/rollup.json"; fi
   cat >"$tmp/bin/gh" <<F
 #!/usr/bin/env bash
 case "\$*" in
@@ -239,11 +240,11 @@ echo '{}' >"$tmp/extra.json"
 # A check that fails while the branch is behind main: main goes in once, in case that fixes it; the failure
 # then stands. An up-to-date branch fails at once, and --no-update never merges.
 ( cd "$tmp/work" && g fetch -q origin && g reset -q --hard origin/topic && g merge -q --no-edit -X ours origin/main >/dev/null 2>&1; g push -q origin topic ); moves
-fail_gh() { # <extra jq>: a failing local-ci on the head
+fail_gh() { # <extra jq>: a failing smoke on the head
   cat >"$tmp/bin/gh" <<F
 #!/usr/bin/env bash
 case "\$*" in
-  "pr view"*) jq -n --arg h "\$(git -C "$tmp/work" rev-parse topic)" '{state: "OPEN", headRefOid: \$h, headRefName: "topic", baseRefName: "main", mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", labels: [], statusCheckRollup: [{__typename: "StatusContext", context: "review", state: "SUCCESS"}, {__typename: "StatusContext", context: "local-ci", state: "FAILURE"}]}' ;;
+  "pr view"*) jq -n --arg h "\$(git -C "$tmp/work" rev-parse topic)" '{state: "OPEN", headRefOid: \$h, headRefName: "topic", baseRefName: "main", mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", labels: [], statusCheckRollup: [{__typename: "StatusContext", context: "review", state: "SUCCESS"}, {__typename: "StatusContext", context: "smoke", state: "FAILURE"}]}' ;;
   "api"*comments*) echo '[]' ;;
   api*/protection*) exit 1 ;;
   *) exit 1 ;;
@@ -265,8 +266,8 @@ behind_gh SUCCESS; : >"$tmp/merged-after"; QTEST=false qrun --update --timeout 1
 # A changes-requested verdict ends the wait at once and never merges main; a head that only merges main on
 # top of a judged head keeps that verdict until a fresh one.
 verdict_gh() { # <review state or NONE> <verdict line or empty> <head sha>
-  local roll='[{__typename: "StatusContext", context: "local-ci", state: "SUCCESS"}]'
-  [ "$1" = NONE ] || roll="[{__typename: \"StatusContext\", context: \"review\", state: \"$1\"}, {__typename: \"StatusContext\", context: \"local-ci\", state: \"SUCCESS\"}]"
+  local roll='[{__typename: "StatusContext", context: "smoke", state: "SUCCESS"}]'
+  [ "$1" = NONE ] || roll="[{__typename: \"StatusContext\", context: \"review\", state: \"$1\"}, {__typename: \"StatusContext\", context: \"smoke\", state: \"SUCCESS\"}]"
   # The reviews as the API returns them: a verdict review's body starts with its bold verdict line, and a
   # pass may quote an earlier changes-requested verdict further down.
   local kind sha login url; read -r kind sha login url <<<"$2"

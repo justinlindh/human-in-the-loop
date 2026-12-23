@@ -136,8 +136,8 @@ export function describeLocalCi(body: string, number: number, head: string): str
   const { verdict, rows } = parseLocalCi(body)
   const bad = failedSteps(rows)
   if (!bad.length) return `Local CI ${verdict || '(no step table)'}`
-  const lines = bad.map(r => `- ${r.step}: ${r.result} after ${r.seconds}s${looksLikeTimeout(r) ? ' (the step limit: a ci-rerun candidate)' : ''}`)
-  if (verdict.startsWith('ERROR')) lines.push('The machine failed, not the code; auto CI retries once, then add the ci-rerun label.')
+  const lines = bad.map(r => `- ${r.step}: ${r.result} after ${r.seconds}s${looksLikeTimeout(r) ? ' (the step limit)' : ''}`)
+  if (verdict.startsWith('ERROR')) lines.push('The machine failed, not the code.')
   return `Local CI ${verdict}:\n${lines.join('\n')}\nKept logs: ~/.cache/hitl-ci/failed/pr${number}-${head.slice(0, 7)}/<step>.log`
 }
 

@@ -328,7 +328,7 @@ Menus and systems appear as the company grows. At the start: Build, Staff, Offic
 After New Game, before week 1:
 1. Company name, a logo color, and a tagline (cosmetic, with Suggest buttons).
 2. Two founders chosen from about 6 generated archetype cards: Engineer, Designer, Hustler (marketer), Operator (support or security), Researcher (novelty-heavy engineer), Seller. The pair shapes the opening.
-3. Funding: Bootstrapped (about $90k; full score), Friends and Family (about $150k; score x0.9; occasional guilt-pressure events), or Pre-seed VC (about $300k; score x0.8; investor events pushing growth and, later, automation).
+3. Funding: Bootstrapped (least cash; full score), Friends and Family (more cash for a tiny share of the final score; occasional guilt-pressure events), or Pre-seed VC (most cash for a slightly larger share; investor events pushing growth and, later, automation). The amounts and shares are in `src/sim/balance.js`.
 The first product is then started from the normal Build panel (guided by the first goal).
 
 ### The office: empty start and free placement

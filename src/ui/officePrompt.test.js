@@ -1,15 +1,14 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { SIMX } from './simapi.js';
+import { describe, it, expect, vi } from 'vitest';
 import { OFFICE_STAGES } from '../data/office.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { companyKey } from './saveKey.js';
+
+vi.mock('../sim/products.js', async (load) => ({ ...(await load()), officeGateReason: () => null }));
 
 const cost = OFFICE_STAGES[1].upgradeCost;
 const state = (week, cash) => ({ week, cash, officeStage: 0, flags: {} });
 
 describe('office move prompt', () => {
-  beforeEach(() => { SIMX.officeGateReason = () => ''; });
-
   it('waits two weeks of the move being possible, and starts over after a dip', () => {
     const p = createOfficePrompt();
     for (let w = 130; w <= 134; w++) expect(p.current(state(w, cost - 1))).toBeNull();

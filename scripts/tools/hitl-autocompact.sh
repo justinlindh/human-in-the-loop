@@ -5,6 +5,7 @@
 # transcript for a message that arrived since and was already read. After the compact it types a prompt
 # asking the lane to restate its paths, open work and open threads, so the lead can check nothing dropped.
 # Usage: hitl-autocompact.sh [--memory <dir>] [--teams <dir>] <name> [--check]
+# The name team-lead runs lead-compact.sh, which has conditions of its own.
 # Exit 0 compacted (or, with --check, the gates pass); 3 held (reason on stdout); 1 error (no team lists
 # the name, no pane); 2 bad arguments. --check also lists other lanes whose handoff names <name>, for the
 # lead's open-threads check before it confirms.
@@ -24,7 +25,7 @@ while [ $# -gt 0 ]; do
     -h|--help) usage; exit 0 ;;
     --check) args+=("--check"); shift ;;
     --memory) [ $# -ge 2 ] || { echo "--memory needs a directory" >&2; exit 2; }; export HITL_MEMORY_DIR="$2"; shift 2 ;;
-    --teams) [ $# -ge 2 ] || { echo "--teams needs a directory" >&2; exit 2; }; HITL_TEAMS_DIR="$2"; shift 2 ;;
+    --teams) [ $# -ge 2 ] || { echo "--teams needs a directory" >&2; exit 2; }; export HITL_TEAMS_DIR="$2"; shift 2 ;;
     --recheck) [ $# -ge 2 ] || { echo "--recheck needs a time" >&2; exit 2; }; recheck="$2"; shift 2 ;;
     --*) echo "unknown option $1" >&2; exit 2 ;;
     *) args+=("$1"); shift ;;
@@ -34,14 +35,16 @@ check=""; names=()
 for a in "${args[@]}"; do if [ "$a" = --check ]; then check="--check"; else names+=("$a"); fi; done
 [ "${#names[@]}" -eq 1 ] || { echo "usage: hitl-autocompact.sh [--memory <dir>] [--teams <dir>] <name> [--check]" >&2; exit 2; }
 name="${names[0]}"
+# The lead's session has its own conditions: no spawn brief to find it by, and the owner types into it.
+if [ "$name" = team-lead ]; then exec bash "$HERE/lead-compact.sh" ${check:+--check}; fi
 repo="$(lane_repo_root)" || { echo "not inside the repository" >&2; exit 1; }
 teams="$(lane_teams_dir)"
 team="$(ls -td "$teams"/session-*/ 2>/dev/null | while read -r t; do jq -e --arg n "$name" '.members[]? | select(.name == $n)' "$t/config.json" >/dev/null 2>&1 && { echo "$t"; break; }; done)"
 [ -n "$team" ] || { echo "no team lists $name" >&2; exit 1; }
 
 inbox="$team/inboxes/$name.json"
-# A lane's branches carry its prefix; three lanes are named differently.
-case "$name" in integrator) prefix=integ ;; tools2) prefix=tools ;; team-lead) prefix=lead ;; *) prefix="$name" ;; esac
+# A lane's branches carry its prefix; two lanes are named differently.
+case "$name" in integrator) prefix=integ ;; tools2) prefix=tools ;; *) prefix="$name" ;; esac
 
 # True when nothing but merges of main was pushed to PR <n> since the verdict on commit <oid>, so the lane
 # still has the fix to make: every commit of the PR is in that commit's history or is a merge. A commit the

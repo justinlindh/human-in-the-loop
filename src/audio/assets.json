@@ -583,8 +583,11 @@
   },
   "launch": {
    "file": "stingers/launch.ogg",
-   "duration": 3.96,
-   "candidate": true
+   "duration": 4.22
+  },
+  "launch_short": {
+   "file": "stingers/launch_short.ogg",
+   "duration": 2.5
   },
   "office": {
    "file": "stingers/office.ogg",
@@ -1010,6 +1013,10 @@
   "deal_box": {
    "file": "sfx/deal_box.ogg",
    "duration": 0.7
+  },
+  "cheer_whoo": {
+   "file": "sfx/cheer_whoo.ogg",
+   "duration": 2.2
   },
   "launch_press": {
    "file": "sfx/launch_press.ogg",

@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // The pictures the interface shows: every furniture item, as the game builds it, and the things of
-// topics.py for product categories, research, training, product sizes and eras. All are rendered in the
-// interface kit's style (matt moulded plastic, no outline, lit from the upper left, a clear background).
+// topics.py for product categories, research, training, product sizes and eras. It also makes the marks
+// over people's heads (src/render/emotes.js) and the mood faces, which the topics manifest leaves out. All
+// are rendered in the interface kit's style (matt moulded plastic, no outline, lit from the upper left, a
+// clear background).
 //   node blender/icons/items.mjs [--only couch,cat.notes] [--check]
 // Writes public/icons/items/<itemId>.webp and public/icons/topics/<kind.id>.webp at twice the largest size
 // they are shown (the eras stand 72 px tall on their arrival card and hang framed on the office wall), and
@@ -17,10 +19,11 @@ import { PICTURES, itemMeshes, fingerprint } from './item-models.mjs';
 import { TOPICS, topicPrint } from './topic-prints.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)), ICONS = join(ROOT, 'public/icons'), NOTES = join(ROOT, 'blender/icons/items.json');
-const QUALITY = 86, sizeOf = (id) => (id.startsWith('era.') ? 256 : 128);
+const QUALITY = 86, sizeOf = (id) => (/^(era|mark)\./.test(id) ? 256 : 128);
 const ALL = [...Object.keys(PICTURES), ...TOPICS], isTopic = (id) => TOPICS.includes(id);
 const fileOf = (id) => `${isTopic(id) ? 'topics' : 'items'}/${id}.webp`;
-// The size each kind of topic is shown at where the interface names none.
+// The size each kind of topic is shown at where the interface names none. A kind without one stays out of
+// the manifest, so the interface goes on showing its own glyph.
 const SHOWN = { cat: 30, research: 34, train: 36, size: 30, era: 24 };
 
 const argv = process.argv.slice(2), fail = (msg) => { console.error(`items: ${msg}`); process.exit(2); };
@@ -77,5 +80,5 @@ const write = (file, data) => writeFileSync(file, JSON.stringify(data, null, 1) 
 for (const dir of ['items', 'topics']) mkdirSync(join(ICONS, dir), { recursive: true });
 for (const id of ids) { copyFileSync(join(tmp, `${id}.webp`), join(ICONS, fileOf(id))); notes[id] = prints[id]; console.log(`items: ${fileOf(id)}`); }
 write(NOTES, Object.fromEntries(Object.entries(notes).filter(([id]) => ALL.includes(id)).sort(([a], [b]) => (a < b ? -1 : 1))));
-write(join(ICONS, 'topics/manifest.json'), Object.fromEntries(TOPICS.filter((id) => existsSync(join(ICONS, fileOf(id)))).sort().map((id) => [id, { file: fileOf(id), size: SHOWN[id.split('.')[0]] }])));
+write(join(ICONS, 'topics/manifest.json'), Object.fromEntries(TOPICS.filter((id) => SHOWN[id.split('.')[0]] && existsSync(join(ICONS, fileOf(id)))).sort().map((id) => [id, { file: fileOf(id), size: SHOWN[id.split('.')[0]] }])));
 process.exit(0);
