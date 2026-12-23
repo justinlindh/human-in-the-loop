@@ -40,10 +40,16 @@ export function createPhysics({ floorY = 0 } = {}) {
   // One more fixed box, at any turn, that setFixed leaves alone: the shell parts break off. Returns what
   // removeSolid takes and what a body's `inside` can name.
   function addSolid({ pos, q, half }) {
-    const r = Math.hypot(...half), reach = new THREE.Vector3(r, r, r);
-    const s = { pos: pos.clone(), axes: WORLD.map((a) => a.clone().applyQuaternion(q)), h: [...half], min: pos.clone().sub(reach), max: pos.clone().add(reach) };
+    const s = { pos: new THREE.Vector3(), axes: WORLD.map((a) => a.clone()), h: [...half], r: Math.hypot(...half), min: new THREE.Vector3(), max: new THREE.Vector3() };
     solids.push(s);
+    moveSolid(s, pos, q);
     return s;
+  }
+  function moveSolid(s, pos, q) {
+    s.pos.copy(pos);
+    s.axes.forEach((a, i) => a.copy(WORLD[i]).applyQuaternion(q));
+    s.min.copy(pos).subScalar(s.r); s.max.copy(pos).addScalar(s.r);
+    for (const b of bodies) wake(b);
   }
   function removeSolid(s) {
     const i = solids.indexOf(s);
@@ -127,12 +133,14 @@ export function createPhysics({ floorY = 0 } = {}) {
     c.want = deep > SLOP ? Math.min(1.5, (deep - SLOP) * 0.15 / STEP) : Math.min(0, deep / STEP);
     c.want = Math.max(c.want, -e * vn);
     b.touching++;
+    if (o) o.touching++;
     if (vn < -0.6) b.onHit?.(-vn, b);
   }
 
   // Sets a tether up for this step: three rows while it holds a point in place, one along itself while a
   // cable is taut, none while it is slack.
   const PULL = 0.2, REST = 0.004;    // the share of the gap closed a step, and the gap a hanging thing may rest with
+  const SWING = 1.5;                 // the share of its speed a hanging thing loses a second
   function haul(t) {
     const { b } = t;
     t.r.copy(t.point).applyQuaternion(b.q);
@@ -140,14 +148,17 @@ export function createPhysics({ floorY = 0 } = {}) {
     t.rows = 0;
     t.j.fill(0);
     if (t.length) {
-      if (d > t.length) { t.rows = 1; t.n[0].copy(gap).multiplyScalar(1 / d); t.want[0] = (d - t.length) * PULL / STEP; }
+      // Just short of taut, it only stops what would pull past its length this step.
+      if (d > t.length - NEAR) { t.rows = 1; t.n[0].copy(gap).multiplyScalar(1 / d); t.want[0] = (d - t.length) * (d > t.length ? PULL : 1) / STEP; }
     } else {
       t.rows = 3;
       for (let i = 0; i < 3; i++) { t.n[i].copy(WORLD[i]); t.want[i] = gap.getComponent(i) * PULL / STEP; }
     }
     for (let i = 0; i < t.rows; i++) t.k[i] = massAlong(b, t.r, t.n[i]);
-    // What hangs still is at rest, as what lies still is.
-    if (t.rows && d - t.length < REST) b.touching++;
+    // What hangs swings out, and hanging still is at rest, as what lies still is.
+    if (!t.rows) return;
+    b.v.multiplyScalar(1 - SWING * STEP);
+    if (d - t.length < REST) b.touching++;
   }
   function pull(t) {
     for (let i = 0; i < t.rows; i++) {
@@ -306,5 +317,5 @@ export function createPhysics({ floorY = 0 } = {}) {
     }
   }
 
-  return { add, remove, wake, setFixed, addSolid, removeSolid, setFloor, tether, untie, update, bodies, tethers, stats };
+  return { add, remove, wake, setFixed, addSolid, moveSolid, removeSolid, setFloor, tether, untie, update, bodies, tethers, stats };
 }

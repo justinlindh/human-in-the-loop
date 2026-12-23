@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createPhysics } from './physics.js';
+import { createParts } from './parts.js';
 import { mat } from './materials.js';
 import { roundedBox } from './prims.js';
 import { draw, shuffled } from './rand.js';
@@ -103,7 +104,7 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
   const group = new THREE.Group();
   group.name = 'loose';
   parent.add(group);
-  const world = createPhysics(), live = [], meshes = new Map(), m4 = new THREE.Matrix4(), size = new THREE.Vector3();
+  const world = createPhysics(), live = [], wholes = [], meshes = new Map(), m4 = new THREE.Matrix4(), size = new THREE.Vector3();
   const shapes = new Map();        // item, level and turn -> its boxes about its own origin
   let map = null, solid = [], seen = null, rev = -1, moved = false, hit = null;
 
@@ -202,6 +203,44 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
     return true;
   }
 
+  // Takes a standing model apart (parts.js): meshes and boxes by part name, the meshes right under root. Parts that end up where near(x, z) is false go the way of any other piece after a
+  // while. Then rested(places) hears where the others lie, and nothing is moved any more. Null where
+  // things are not thrown about.
+  function takeApart({ root, spec, boxes, meshes: shown, near = () => true, rested = null }) {
+    if (!ready()) return null;
+    const parts = createParts({ root, spec, boxes, world, rnd });
+    wholes.push({ parts, root, shown, near, rested, age: 0 });
+    return parts;
+  }
+  const _c = new THREE.Vector3();
+  const topOf = (o) => { while (o.parent) o = o.parent; return o; };
+  const stays = (w, p) => { w.parts.where(p, _c); return p.state === 'on' || w.near(_c.x, _c.z); };
+  function finish(w) {
+    const places = {};
+    for (const p of w.parts.parts.values()) if (stays(w, p)) places[p.name] = p.matrix.clone();
+    w.parts.dispose();
+    wholes.splice(wholes.indexOf(w), 1);
+    // The model, or what it became part of, may have gone from the office meanwhile.
+    if (topOf(w.root) === topOf(parent)) w.rested?.(places);
+  }
+  function movePieces(w, dt) {
+    if (topOf(w.root) !== topOf(parent)) { finish(w); return; }
+    w.age += dt;
+    const size = Math.min(1, Math.max(0.001, 1 - (w.age - LIE_S) / FADE_S)), moving = w.parts.update(dt);
+    if (!moving && w.still && size === 1) return;
+    w.still = !moving;
+    for (const p of w.parts.parts.values()) {
+      const m = w.shown[p.name];
+      p.matrix.decompose(m.position, m.quaternion, m.scale);
+      // A far one shrinks where it lies.
+      if (size < 1 && !stays(w, p)) {
+        m.scale.multiplyScalar(size);
+        m.position.add(p.box.getCenter(_c).multiplyScalar(1 - size).applyQuaternion(m.quaternion));
+      }
+    }
+    if (w.age > LIE_S + FADE_S && !moving) finish(w);
+  }
+
   // Bits thrown out of a point in every direction, and along `dir` as well.
   function burst(at, { kinds = ['shard'], n = 6, dir = [0, 0, 0], power = 1.6, up = 1.8 } = {}) {
     for (let i = 0; i < n; i++) {
@@ -237,12 +276,13 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
     const cur = getOffice()?.current;
     if (cur && !low()) warm(getOffice());
     if (cur?.dropFrom && cur.landed && cur !== hit) { hit = cur; thump(); }
-    if (!live.length && !moved) { if (cur && !low()) prime(); return; }
+    if (!live.length && !wholes.length && !moved) { if (cur && !low()) prime(); return; }
     // Another office, or a switch to Low: nothing that was lying about comes along.
-    if (!cur || low() || cur !== seen) while (live.length) drop(live[0]);
-    else if (live.length && dt > 0) {
+    if (!cur || low() || cur !== seen) clear();
+    else if ((live.length || wholes.length) && dt > 0) {
       ready();
       world.update(dt);
+      for (const w of [...wholes]) movePieces(w, dt);
       for (const p of [...live]) if (p.body.age > LIE_S + FADE_S) drop(p);
       moved ||= world.stats.awake > 0 || live.some((p) => p.body.age > LIE_S);
     }
@@ -251,10 +291,13 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
   }
 
   // Sweeps up everything lying about.
-  function clear() { while (live.length) drop(live[0]); }
+  function clear() {
+    while (live.length) drop(live[0]);
+    while (wholes.length) finish(wholes[0]);
+  }
 
   return {
-    ready, toss, shove, burst, update, clear, heightAt, world, live, group,
+    ready, toss, shove, burst, takeApart, update, clear, heightAt, world, live, group,
     get solid() { return solid; },
     get rev() { return rev; },       // goes up when the furniture that was measured changes
     // The office things can lie in now: it changes with a move, and there is none on Low.

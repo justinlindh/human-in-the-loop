@@ -57,6 +57,7 @@ describe('tethers', () => {
     for (let t = 0; t < 8; t += DT) { w.update(DT); lowest = Math.min(lowest, b.pos.y); }
     expect(lowest).toBeGreaterThan(0.66);
     expect(b.pos.y).toBeCloseTo(0.7, 1);
+    expect(b.asleep).toBe(true);
     w.untie(b); w.wake(b);
     for (let t = 0; t < 4; t += DT) w.update(DT);
     expect(b.pos.y).toBeCloseTo(0.05, 1);
@@ -120,6 +121,26 @@ describe('a model that comes apart', () => {
         expect(Math.hypot(c.x - 1, c.z + 2)).toBeLessThan(3.5);
       }
     }
+  });
+
+  it('sags as a whole when a foot gives way, with what hangs on it still hanging', () => {
+    const m = model({ scale: 1.2 });
+    m.parts.hit(m.point(0, 0.42, 0.1), DOWN, 0.75);
+    m.parts.hit(m.point(-0.31, 0.2, 0), V(0, 0, 0), 0.7);
+    m.run(1);
+    m.parts.lean(1, 1, 0.15, 0.016);
+    for (let t = 0; t < 6; t += DT) { m.world.update(DT); m.parts.update(DT); }
+    const { shell, tray, lid } = Object.fromEntries(m.parts.parts);
+    expect(tray.matrix.equals(shell.matrix)).toBe(true);
+    const low = m.corners('shell').map((c) => c.y);
+    expect(Math.max(...low.slice(0, 2).concat(low.slice(4, 6))) - Math.min(...low)).toBeGreaterThan(0.1);
+    for (const x of [-0.3, 0.3]) expect(V(x, 0.36, -0.25).applyMatrix4(lid.matrix).distanceTo(V(x, 0.36, -0.25).applyMatrix4(shell.matrix))).toBeLessThan(0.03);
+    expect(lid.body.asleep).toBe(true);
+  });
+
+  it('comes off or is left hanging where a blow says so, whatever it takes', () => {
+    const m = model();
+    expect(m.parts.hit(m.point(5, 0, 5), DOWN, 0.1, { off: ['side'], hang: ['lid', 'board'] }).map((h) => `${h.name} ${h.state}`).sort()).toEqual(['board hung', 'lid hung', 'side loose']);
   });
 
   it('plays the same way from the same blows, and leaves the physics as it found it', () => {

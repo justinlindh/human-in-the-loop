@@ -18,9 +18,10 @@ const TEAR = 2;                          // a part hanging by its hinge or cable
 const DENSITY = 180, MASS = [0.05, 2.5]; // kilos a cubic metre, and the least and most a part weighs
 const INSET = 0.02;                      // the fixed part's box is this much smaller, so what sits against it is outside it
 const HALF = 0.004;                      // the least half size of a part's box
+const LEAN_S = 0.22;                     // seconds a model takes to sag
 const SIDE = { left: [0, -1], right: [0, 1], bottom: [1, -1], top: [1, 1], back: [2, -1], front: [2, 1] };
 
-const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4();
 
 // The two ends of the edge of `box` that a part turns on: along the longer way of the face on that side,
 // on the side of it nearest `middle` (what it is attached to).
@@ -35,12 +36,12 @@ export function hingeEnds(box, side, middle) {
 
 // root: the model, placed where it stands, at one scale all round. boxes: part name -> its box in the
 // model's own frame. world: createPhysics(). rnd: 0 to 1. A part's `matrix` is its place in the model's
-// frame, which is what its bone wants.
+// frame: where it has gone from its place on the whole model.
 export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
   const parts = new Map();
   for (const [name, rule] of Object.entries(spec)) {
     if (!boxes[name]) throw new Error(`parts: no shape named ${name}`);
-    parts.set(name, { name, rule, box: boxes[name], state: 'on', damage: 0, body: null, object: null, matrix: new THREE.Matrix4() });
+    parts.set(name, { name, rule, box: boxes[name], state: 'on', damage: 0, body: null, object: null, carries: [], ties: [], matrix: new THREE.Matrix4() });
   }
   for (const p of parts.values()) for (const k of ['on', 'behind']) if (p.rule[k] && !parts.has(p.rule[k])) throw new Error(`parts: ${p.name} is ${k} ${p.rule[k]}, which is not a part`);
   const core = [...parts.values()].find((p) => p.rule.fixed);
@@ -48,12 +49,14 @@ export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
   const middle = core.box.getCenter(new THREE.Vector3());
 
   root.updateWorldMatrix(true, false);
-  const toWorld = root.matrixWorld.clone(), toModel = toWorld.clone().invert();
-  const pos0 = new THREE.Vector3(), turn = new THREE.Quaternion(), scale = new THREE.Vector3();
-  toWorld.decompose(pos0, turn, scale);
-  const k = scale.x;
+  const toWorld = root.matrixWorld.clone(), toModel = toWorld.clone().invert(), scale = new THREE.Vector3().setFromMatrixScale(toWorld), k = scale.x;
+  // How far what is still attached has sagged, in the model's frame, and the same in the world.
+  const base = new THREE.Matrix4(), stand = new THREE.Matrix4(), pos0 = new THREE.Vector3(), turn = new THREE.Quaternion();
+  let sag = null;
   const halfOf = (box, less = 0) => box.getSize(new THREE.Vector3()).toArray().map((s) => Math.max(HALF, (s / 2 - less) * k));
-  const shell = world.addSolid({ pos: middle.clone().applyMatrix4(toWorld), q: turn, half: halfOf(core.box, INSET) });
+  const placeOf = () => { stand.multiplyMatrices(toWorld, base).decompose(pos0, turn, _s); };
+  placeOf();
+  const shell = world.addSolid({ pos: _v.copy(middle).applyMatrix4(stand), q: turn, half: halfOf(core.box, INSET) });
 
   // The parts that go when this one does: those on it, and on those.
   const riders = (p) => [...parts.values()].filter((c) => c.state === 'on' && c.rule.on === p.name).flatMap((c) => [c, ...riders(c)]);
@@ -71,39 +74,65 @@ export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
     const { hinge, cable } = p.rule;
     const ends = hinge ? hingeEnds(p.box, hinge, middle) : [p.box.getCenter(new THREE.Vector3())];
     // A tether counts from the object's origin, which stays at the model's.
-    for (const e of ends) world.tether(p.body, _v.copy(e).multiplyScalar(k), _w.copy(e).applyMatrix4(toWorld), cable ? cable * k : 0);
+    p.ties = ends.map((end) => ({ end, tether: world.tether(p.body, _v.copy(end).multiplyScalar(k), _w.copy(end).applyMatrix4(stand), cable ? cable * k : 0) }));
   }
 
-  // A blow: where it lands, which way it goes (a unit vector) and how hard. Returns what it loosened, as
-  // { name, state } with state 'hung' or 'loose'.
-  function hit(at, dir, power = 1) {
+  // A blow: where it lands, which way it goes (a unit vector) and how hard. `off` and `hang` name parts
+  // that come off, or are left hanging, whatever the damage. Returns what it loosened, as { name, state }
+  // with state 'hung' or 'loose'.
+  function hit(at, dir, power = 1, { off = [], hang: hung = [] } = {}) {
     const local = at.clone().applyMatrix4(toModel), out = [];
     const open = new Set([...parts.values()].filter((p) => p.state !== 'on').map((p) => p.name));
-    const near = [...parts.values()].filter((p) => !p.rule.fixed && (p.state === 'on' || p.state === 'hung') && !(p.rule.behind && !open.has(p.rule.behind)))
+    const sure = new Set([...off, ...hung]);
+    const near = [...parts.values()].filter((p) => !p.rule.fixed && (p.state === 'on' || p.state === 'hung') && (sure.has(p.name) || !p.rule.behind || open.has(p.rule.behind)))
       .map((p) => ({ p, felt: power * Math.max(0, 1 - (p.box.distanceToPoint(local) * k) / REACH) }))
-      .filter((h) => h.felt > 0).sort((a, b) => b.felt - a.felt);
+      .filter((h) => h.felt > 0 || sure.has(h.p.name)).sort((a, b) => b.felt - a.felt);
     for (const { p, felt } of near) {
       if (p.state === 'carried') continue;          // it left with what it sat on, a moment ago
       p.damage += felt;
-      const { hold, hinge, cable } = p.rule, was = p.state;
-      if (p.damage < hold) continue;
-      const hangs = (hinge || cable) && p.damage < hold * TEAR;
+      const { hold, hinge, cable } = p.rule, was = p.state, tied = !!(hinge || cable);
+      if (p.damage < hold && !sure.has(p.name)) continue;
+      const hangs = tied && !off.includes(p.name) && (hung.includes(p.name) || p.damage < hold * TEAR);
       // Away from the blow, out from the middle and up a little.
-      const vel = p.box.getCenter(new THREE.Vector3()).sub(middle).applyQuaternion(turn).normalize().multiplyScalar(0.8).addScaledVector(dir, 1.4 * felt);
-      vel.y += 1 + 1.2 * felt;
-      const spin = [0, 1, 2].map(() => (rnd() - 0.5) * 10 * felt);
+      const push = Math.max(felt, 0.5);
+      const vel = p.box.getCenter(new THREE.Vector3()).sub(middle).applyQuaternion(turn).normalize().multiplyScalar(0.7).addScaledVector(dir, 0.9 * push);
+      vel.y += 1 + push;
+      const spin = [0, 1, 2].map(() => (rnd() - 0.5) * 10 * push);
       if (was === 'on') free(p, vel.toArray(), hangs ? [0, 0, 0] : spin);
       else { world.wake(p.body); p.body.v.add(vel); if (!hangs) p.body.w.add(_v.set(...spin)); }
-      if (hangs) { if (was === 'on') hang(p); } else world.untie(p.body);
+      if (hangs) { if (was === 'on') hang(p); } else { world.untie(p.body); p.ties = []; }
       p.state = hangs ? 'hung' : 'loose';
       if (p.state !== was) out.push({ name: p.name, state: p.state });
     }
     return out;
   }
 
+  // One foot gives way: what is still attached sags by `angle` toward the side (x, z) of the model, and
+  // keeps `lift` metres of its height so its low corner stays out of the floor.
+  function lean(x, z, angle, lift = 0) {
+    const l = Math.hypot(x, z) || 1;
+    sag = { axis: new THREE.Vector3(z / l, 0, -x / l), angle, lift, t: 0 };
+  }
+  function leanBy(a, lift) {
+    _q.setFromAxisAngle(sag.axis, a);
+    base.compose(_p.set(0, lift, 0), _q, _s.set(1, 1, 1));
+    placeOf();
+    world.moveSolid(shell, _v.copy(middle).applyMatrix4(stand), turn);
+    for (const p of parts.values()) {
+      if (p.state === 'on') p.matrix.copy(base);
+      for (const { end, tether } of p.ties) tether.anchor.copy(end).applyMatrix4(stand);
+    }
+  }
+
   // Reads each part's place back from the physics. Returns whether anything can still move.
-  function update() {
+  function update(dt = 0) {
     let moving = false;
+    if (sag && sag.t < LEAN_S) {
+      sag.t = Math.min(LEAN_S, sag.t + dt);
+      const e = (sag.t / LEAN_S) ** 2;       // it drops, and stops dead
+      leanBy(sag.angle * e, sag.lift * e);
+      moving = true;
+    }
     for (const p of parts.values()) {
       if (!p.body) continue;
       p.matrix.compose(_p.copy(p.object.position), _q.copy(p.object.quaternion), _s.copy(scale)).premultiply(_m.copy(toModel));
@@ -113,11 +142,14 @@ export function createParts({ root, spec, boxes, world, rnd = Math.random }) {
     return moving;
   }
 
+  // The middle of a part where it is now, in the world.
+  const where = (p, out = new THREE.Vector3()) => p.box.getCenter(out).applyMatrix4(p.matrix).applyMatrix4(toWorld);
+
   // Leaves every part where it lies, and the physics without them.
   function dispose() {
     for (const p of parts.values()) if (p.body) { world.remove(p.body); p.body = null; }
     world.removeSolid(shell);
   }
 
-  return { parts, hit, update, dispose };
+  return { parts, hit, lean, update, where, dispose };
 }
