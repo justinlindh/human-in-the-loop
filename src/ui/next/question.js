@@ -42,9 +42,9 @@ export function createQuestion({ root, choose, onPreview }) {
     preview(latest, i);
     agreeBtn.disabled = false;
     setText(agreeBtn, `Agree to ${i + 1}`);
-    // With no choice marked, a price over half the cash is why the game asks twice, so it says so.
-    const price = -(views[i]?.cells.cash?.amount ?? 0);
-    setText(why, !d.choices.some((x) => x.agree) && price > latest.cash / 2 ? 'This costs more than half your cash. Press again to agree.' : 'Nothing happens until you agree.');
+    // With no choice marked, a price is why the game asks twice: the sim says which choices cost that much.
+    const dear = !d.choices.some((x) => x.agree) && sim.costlyChoices(latest, d)[i];
+    setText(why, dear ? 'This costs more than half your cash. Press Agree if you\'re sure.' : 'Nothing happens until you agree.');
     buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
   }
 

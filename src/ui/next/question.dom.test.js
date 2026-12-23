@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import * as sim from '../../sim/index.js';
 import { createGame } from '../../sim/index.js';
+import { EVENTS } from '../../data/events.js';
 import { createQuestion } from './question.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
@@ -74,21 +74,33 @@ describe('the question card', () => {
     expect(taken).toEqual([1]);
   });
 
-  it('says it is the price when that is why the game asks twice', () => {
+  // What trying each choice of a company-sized card says under it.
+  const reasons = (eventId, cash) => {
+    document.body.replaceChildren();
     const s = createGame({ seed: 11 });
-    s.cash = 10000;
-    const d = { eventId: 'none', size: 'company', title: 'Big order', text: 'It costs.', choices: [{ label: 'Buy' }, { label: 'Leave' }] };
+    s.cash = cash;
+    const d = { eventId, size: 'company', title: 'A question', text: 'Well?', choices: EVENTS[eventId].choices.map((c) => ({ label: c.label })) };
     s.pendingDecision = d;
-    const parts = [[{ key: 'cash', label: 'Cash', amount: -8000, good: false }], []];
-    const spy = vi.spyOn(sim, 'choiceEffects').mockReturnValue(parts);
     const card = createQuestion({ root: document.body, choose: () => {}, onPreview: () => {} });
     card.update(s, d);
-    const note = () => document.querySelector('.nx-foot .nx-sub').textContent;
-    card.onKey({ key: '1' });
-    expect(note()).toBe('This costs more than half your cash. Press again to agree.');
-    card.onKey({ key: '2' });
-    expect(note()).toBe('Nothing happens until you agree.');
-    spy.mockRestore();
+    return d.choices.map((_, i) => {
+      card.onKey({ key: String(i + 1) });
+      return document.querySelector('.nx-foot .nx-sub').textContent;
+    });
+  };
+  const PRICE = 'This costs more than half your cash. Press Agree if you\'re sure.';
+  const PLAIN = 'Nothing happens until you agree.';
+
+  it('gives the price as the reason only on a choice that costs that much', () => {
+    expect(reasons('team_offsite', 13000).slice(0, 2)).toEqual([PRICE, PLAIN]);
+  });
+
+  it('gives no price for a free choice when the cash is gone', () => {
+    expect(reasons('team_offsite', -9000)[1]).toBe(PLAIN);
+  });
+
+  it('counts a cost that comes later', () => {
+    expect(reasons('bridge_loan', 5000)[0]).toBe(PRICE);
   });
 
   it('lights the picked choice again once the focus moves on to Agree', () => {
