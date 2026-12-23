@@ -9,6 +9,7 @@ import { loadSurfaces } from './surfaces.js';
 import { loadEmotes } from './emotes.js';
 import { createPost } from './post.js';
 import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
+import './light-skip.js';
 import { createFly } from './fly.js';
 import { createSwoops } from './swoops.js';
 import { createFirstPerson } from './firstperson.js';
