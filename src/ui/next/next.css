@@ -6,7 +6,7 @@
 .hitl.nxt:not(.nx-chat) > .bottom .chat { display: none !important; }
 /* In a small window the menu has the bottom corner, so the open chat stands above it. */
 .hitl.nxt:has(.nx[data-size="small"]) > .bottom { bottom: 100px; }
-.hitl.title-mode .nx, .hitl.over .nx { display: none; }
+.hitl.title-mode .nx, .hitl.ended .nx { display: none; }
 
 .hitl .nx { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-words); color: var(--ink); font-size: var(--text-body); line-height: 1.25; z-index: 5; }
 .hitl .nx [hidden] { display: none !important; }
