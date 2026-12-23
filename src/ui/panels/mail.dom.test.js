@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { B } from '../../sim/balance.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../openTarget.js', () => ({ openTarget: vi.fn() }));
 const { mailPanel } = await import('./mail.js');
@@ -23,13 +22,11 @@ function setup(mails, arg) {
   inst.update(s, true);
   return { s, ctx, inst };
 }
-const real = B.pacing;
-beforeEach(() => { B.pacing = {}; });
-afterEach(() => { B.pacing = real; document.body.replaceChildren(); });
+afterEach(() => { document.body.replaceChildren(); });
 
 describe('mail panel', () => {
   it('lists the inbox with unread rows, and spam only in its tab', () => {
-    const { inst } = setup([mail({ id: 'a' }), mail({ id: 'b', read: 9 }), mail({ id: 'c', category: 'spam', subject: 'Prince' })]);
+    const { inst } = setup([mail({ id: 'a', options: [{ label: 'Yes' }] }), mail({ id: 'b', read: 9 }), mail({ id: 'c', category: 'spam', subject: 'Prince' })]);
     expect([...inst.el.querySelectorAll('.mailrow')].map((r) => r.dataset.mail)).toEqual(['a', 'b']);
     expect(inst.el.querySelector('.mailrow.unread').dataset.mail).toBe('a');
     expect(inst.tabs.textContent).toContain('Inbox (1)');

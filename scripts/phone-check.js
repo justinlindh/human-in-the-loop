@@ -626,7 +626,7 @@ const CHECKS = {
     let outcome = 'never showed';
     for (let attempt = 0; attempt < 3; attempt++) {
       // Held on screen for the check, so a loaded machine cannot time it out before the tap.
-      await page.evaluate((text) => { window.__HITL_UI?.freezeToasts?.(true); window.__HITL.emit([{ type: 'toast', text, tone: 'bad' }]); }, longText); // a severe toast shows at once; under quietToasts a warn waits out the toast gap
+      await page.evaluate((text) => { window.__HITL_UI?.freezeToasts?.(true); window.__HITL.emit([{ type: 'toast', text, tone: 'bad' }]); }, longText); // a bad toast shows at once; a warn waits out the toast gap
       await wait(page, 600);
       if (!(await long.count())) { outcome = 'never showed'; continue; }
       const st = await toastState(long).catch(() => null);

@@ -2,9 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createToasts } from './toasts.js';
 import { createAmbient, ambientDetail, incidentDetail, SHORT_MAX } from './ambient.js';
-import { pacingOn } from './pacing.js';
 import { pTick, pReset } from './pclock.js';
-import { B } from '../sim/balance.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
@@ -21,20 +19,19 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.replaceChildren();
-  delete B.pacing;
 });
 
-const make = (quiet) => {
+const make = () => {
   const root = document.createElement('div');
   document.body.append(root);
-  const toasts = createToasts(root, { quiet: () => quiet });
+  const toasts = createToasts(root);
   const texts = () => [...root.querySelectorAll('.toast .tt')].map((n) => n.textContent);
   return { toasts, texts };
 };
 
-describe('toasts under quietToasts', () => {
+describe('the toast queue', () => {
   it('shows game-started toasts at least 30 s apart', () => {
-    const { toasts, texts } = make(true);
+    const { toasts, texts } = make();
     toasts.push('Goal complete: Launch it', 'good');
     pTick(1);
     pTick(5000);
@@ -45,22 +42,19 @@ describe('toasts under quietToasts', () => {
     expect(texts()).toEqual(['Goal complete: Launch it', 'Hired Priya']);
   });
 
-  it('drops an info or good toast that has waited 30 s, and shows no "more" chip', () => {
-    const root = document.createElement('div');
-    document.body.append(root);
-    const toasts = createToasts(root, { quiet: () => true });
+  it('drops an info or good toast that has waited 30 s', () => {
+    const { toasts, texts } = make();
     toasts.push('Goal complete: Launch it', 'good');
     toasts.push('Sold the desk', 'info');
     pTick(1);
     pTick(31000);
-    expect([...root.querySelectorAll('.toast .tt')].map((n) => n.textContent)).toEqual(['Goal complete: Launch it']);
-    expect(root.querySelector('.toast-more').style.display).toBe('none');
+    expect(texts()).toEqual(['Goal complete: Launch it']);
     pTick(60000);
-    expect([...root.querySelectorAll('.toast .tt')].map((n) => n.textContent)).toEqual(['Goal complete: Launch it']);
+    expect(texts()).toEqual(['Goal complete: Launch it']);
   });
 
   it('answers a toast that follows the player\'s own tap at once', () => {
-    const { toasts, texts } = make(true);
+    const { toasts, texts } = make();
     toasts.push('Goal complete: Launch it', 'good');
     pTick(1);
     window.dispatchEvent(new Event('pointerdown'));
@@ -69,7 +63,7 @@ describe('toasts under quietToasts', () => {
   });
 
   it('ranks warnings first and never drops one when the queue overflows', () => {
-    const { toasts, texts } = make(true);
+    const { toasts, texts } = make();
     toasts.push('Goal complete: Launch it', 'good');
     pTick(1);
     pTick(5000);
@@ -86,7 +80,7 @@ describe('toasts under quietToasts', () => {
     let open = true;
     const root = document.createElement('div');
     document.body.append(root);
-    const toasts = createToasts(root, { quiet: () => true, canShow: () => !open });
+    const toasts = createToasts(root, { canShow: () => !open });
     toasts.push('Goal complete: Launch it', 'good');
     toasts.push('Production is down', 'bad');
     pTick(1000);
@@ -96,18 +90,8 @@ describe('toasts under quietToasts', () => {
     expect(root.querySelectorAll('.toast').length).toBeGreaterThan(0);
   });
 
-  it('shows them 0.7 s apart with the switch off', () => {
-    const { toasts, texts } = make(false);
-    toasts.push('Goal complete: Launch it', 'good');
-    toasts.push('Hired Priya', 'good');
-    pTick(1);
-    expect(texts()).toHaveLength(1);
-    pTick(800);
-    expect(texts()).toEqual(['Goal complete: Launch it', 'Hired Priya']);
-  });
-
   it('folds news about one subject into the toast waiting or just shown', () => {
-    const { toasts, texts } = make(true);
+    const { toasts, texts } = make();
     toasts.push('Priya joined the team!', 'good', { subject: 'p1' });
     pTick(1);
     pTick(5000);
@@ -121,7 +105,7 @@ describe('toasts under quietToasts', () => {
   });
 
   it('lets a severe toast and a player refusal through at once', () => {
-    const { toasts, texts } = make(true);
+    const { toasts, texts } = make();
     toasts.push('Goal complete: Launch it', 'good');
     pTick(1);
     toasts.push('Production is down', 'bad');
@@ -129,19 +113,14 @@ describe('toasts under quietToasts', () => {
     expect(texts()).toEqual(['Production is down', 'Not enough cash to hire', 'Goal complete: Launch it']);
   });
 
-  it('keeps a warning in the 15 s queue, where today it shows at once', () => {
-    const quiet = make(true);
-    quiet.toasts.push('Cash is getting low', 'warn');
+  it('keeps a second warning waiting its turn', () => {
+    const { toasts, texts } = make();
+    toasts.push('Cash is getting low', 'warn');
     pTick(1);
-    expect(quiet.texts()).toEqual(['Cash is getting low']);
-    quiet.toasts.push('Cash is lower', 'warn');
+    expect(texts()).toEqual(['Cash is getting low']);
+    toasts.push('Cash is lower', 'warn');
     pTick(1000);
-    expect(quiet.texts()).toEqual(['Cash is getting low']);
-    document.body.replaceChildren();
-    const loud = make(false);
-    loud.toasts.push('Cash is getting low', 'warn');
-    loud.toasts.push('Cash is lower', 'warn');
-    expect(loud.texts()).toHaveLength(2);
+    expect(texts()).toEqual(['Cash is getting low']);
   });
 });
 
@@ -202,25 +181,5 @@ describe('minor incidents', () => {
     expect(ambient.sendDetail(down)).toBe(true);
     expect(ambient.sendDetail(clear)).toBe(true);
     expect(seen).toEqual(['SEV4', 'All clear']);
-  });
-});
-
-describe('the switch', () => {
-  it('follows B.pacing and is off without it', () => {
-    expect(pacingOn('quietToasts')).toBe(false);
-    B.pacing = { quietToasts: true };
-    expect(pacingOn('quietToasts')).toBe(true);
-    B.pacing.quietToasts = false;
-    expect(pacingOn('quietToasts')).toBe(false);
-  });
-
-  it('treats a missing key as off, and only true as on', () => {
-    B.pacing = { other: true };
-    expect(pacingOn('quietToasts')).toBe(false);
-    B.pacing = { quietToasts: 1 };
-    expect(pacingOn('quietToasts')).toBe(false);
-    B.pacing = { quietToasts: true };
-    expect(pacingOn('quietToasts')).toBe(true);
-    expect(pacingOn('oneLaunchCard')).toBe(false);
   });
 });

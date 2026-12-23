@@ -1,7 +1,6 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { openTarget } from './openTarget.js';
-import { pacingOn } from './pacing.js';
 import { categoryOf, hasOpenChoice, ageText, firstLine, threadOf, weeksLeft } from './mail.js';
 
 const chip = (m) => { const c = categoryOf(m); return h('span.mailchip', { text: c.label, style: { '--mc': c.color } }); };
@@ -25,7 +24,7 @@ export function letterView(ctx, s, m, { onDone = () => {}, choiceKeys = false, s
   return {
     answer,
     nodes: [
-      h(`div.mailhead${hasOpenChoice(m) && pacingOn('mailArchive') ? '.letter' : ''}`, null,
+      h(`div.mailhead${hasOpenChoice(m) ? '.letter' : ''}`, null,
         chip(m),
         h('h3', { text: m.subject }),
         h('div.small.muted', { text: `From ${m.from?.name ?? 'someone'}${m.from?.org ? `, ${m.from.org}` : ''}${m.to ? ` to ${m.to}` : ''} · ${ageText(m.week, s.week)}` }),

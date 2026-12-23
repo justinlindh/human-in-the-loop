@@ -1,4 +1,4 @@
-// Status news that leaves the toast stack under quietToasts. It becomes a cancelable window event the
+// Status news that leaves the toast stack for the office. It becomes a cancelable window event the
 // renderer can draw over the subject (a desk bubble or floating text). The renderer claims an event with
 // preventDefault(); an unclaimed one comes back to the caller, which toasts it as before.
 import { pnow } from './pclock.js';
@@ -105,17 +105,16 @@ export function incidentDetail(e) {
 
 // Which sim events leave the toast stack for the world, in one place so the game and any other host (the
 // studio sweep) route them the same way. Returns true when the event was handled (drawn, or merged into one
-// just shown) and false when the caller should show it its usual way. Flags: quiet is the quietToasts
-// switch (status toasts and minor incidents); oneLaunchCard routes a product update's "shipped" bubble;
-// prevScore is the update's score before it shipped.
-export function routeAmbient(ambient, e, state, { quiet = true, oneLaunchCard = false, prevScore } = {}) {
+// just shown) and false when the caller should show it its usual way. prevScore is a product update's score
+// before it shipped, for its "shipped" bubble.
+export function routeAmbient(ambient, e, state, { prevScore } = {}) {
   switch (e?.type) {
-    case 'toast': return quiet && !!e.topic && ambient.send(e);
+    case 'toast': return !!e.topic && ambient.send(e);
     case 'quietEvent': return ambient.sendDetail(gagDetail(e, state));
-    case 'incident': case 'incidentResolved': return quiet && ambient.sendDetail(incidentDetail(e));
+    case 'incident': case 'incidentResolved': return ambient.sendDetail(incidentDetail(e));
     case 'launch': {
       const p = (state?.products ?? []).find((x) => x.id === e.productId);
-      return !!p && p.version > 1 && oneLaunchCard && ambient.sendDetail(shippedDetail(p, prevScore));
+      return !!p && p.version > 1 && ambient.sendDetail(shippedDetail(p, prevScore));
     }
     default: return false;
   }

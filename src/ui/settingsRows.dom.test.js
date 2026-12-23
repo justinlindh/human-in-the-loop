@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { createSettings, yakLevels } from './settings.js';
+import { createSettings } from './settings.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
@@ -38,6 +38,6 @@ describe('Settings rows', () => {
   });
 
   it('treats a two-choice control as a toggle', () => {
-    expect(named(open(), 'Yak').classList.contains('togglerow')).toBe(yakLevels().length === 2);
+    expect(named(open(), 'Yak').classList.contains('togglerow')).toBe(true);
   });
 });
