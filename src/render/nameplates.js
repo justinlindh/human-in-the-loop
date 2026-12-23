@@ -66,7 +66,6 @@ export function nameplate(pathId) {
   const m = new THREE.Mesh(geometry(pathId), plateMaterial());
   m.name = 'nameplate';
   m.castShadow = true;
-  m.userData.noAO = true;
   return m;
 }
 
@@ -125,7 +124,6 @@ export function createNameplates({ office, recs, parent }) {
     mesh = new THREE.Mesh(mergeGeometries(up.map(({ path, obj }) => { const p = plateAt(obj); return geometry(path).clone().applyMatrix4(m.makeRotationY(p.turn).setPosition(p.x, p.y, p.z)); })), plateMaterial());
     mesh.name = 'nameplates';
     mesh.castShadow = true;
-    mesh.userData.noAO = true;
     parent.add(mesh);
   }
   return { sync, dispose() { mesh?.geometry.dispose(); mesh?.removeFromParent(); mesh = null; drawn = ''; } };

@@ -226,8 +226,11 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   // Two people come over to stand beside and behind them; anyone sitting close by joins in from the chair.
   function gather(s) {
     const { r, view: { d, rt, lens, yaw } } = s, nav = office.nav(), sees = askSwoop('sight');
-    // From beside or behind them: anyone nearer the camera would walk right across the picture.
-    const beyond = (o) => (o.pos.x - r.pos.x) * d[0] + (o.pos.z - r.pos.z) * d[1] < 0.3;
+    // Nobody whose way there leads between the camera and them.
+    const clear = (o, q) => {
+      const way = [o.pos, ...nav.path({ x: o.pos.x, z: o.pos.z }, q)];
+      return way.slice(1).every((b, i) => [0.25, 0.5, 0.75, 1].every((k) => offLine({ x: way[i].x + (b.x - way[i].x) * k, z: way[i].z + (b.z - way[i].z) * k }, lens, r.pos) > CLEAR_M));
+    };
     const free = [...recs.values()].filter((o) => o !== r && here(o) && o.mode === 'placed' && !o.path.length && !o.temp && o.staff.mood === 'ok');
     const seats = [...recs.values()].filter((o) => !o.hidden && o.char.seated);
     for (const deep of [-0.15, -0.45, -0.8, -1.15, -1.5]) for (const side of [-0.75, 0.75, -1.05, 1.05, -1.35, 1.35, -0.45, 0.45]) {
@@ -236,7 +239,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       const far = (o) => hypot(o.pos.x - q.x, o.pos.z - q.z);
       if (nav.isBlocked(q.x, q.z, 0.28) || offLine(r.pos, lens, q) < 0.42 || !sees([q.x, HEAD_Y, q.z], lens)) continue;
       if (s.mates.some((m) => hypot(m.temp.goal.x - q.x, m.temp.goal.z - q.z) < 0.7)) continue;
-      const m = free.filter((o) => !o.temp && beyond(o) && far(o) < COME_M).sort((a, b) => far(a) - far(b))[0];
+      const m = free.filter((o) => !o.temp && far(o) < COME_M).sort((a, b) => far(a) - far(b)).find((o) => clear(o, q));
       if (!m || seats.some((o) => o !== m && o !== r && far(o) < 0.55)) continue;
       // Half towards them, half towards the camera.
       m.temp = { anim: 'idle', t: 1e6, goal: { ...q, yaw: yaw + wrap(atan2(r.pos.x - q.x, r.pos.z - q.z) - yaw) / 2 }, moment: KIND, stage: { beat: 'gather', role: 'colleague', target: r.char.root } };
