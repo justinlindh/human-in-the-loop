@@ -11,17 +11,12 @@ import { pAfter, pClear } from './pclock.js';
 import { phoneLayout } from './media.js';
 import { h, setText, toggleClass } from './dom.js';
 import { icon } from './icons.js';
+import { MOMENT_CAPTIONS } from '../data/moments.js';
 
-const DATA = Object.values(import.meta.glob('../data/moments.js', { eager: true }))[0] ?? {};
-const FALLBACK = {
-  first_user_test: 'A stranger is trying your product. The founders are hiding.',
-  waffle_party: 'The waffle cart has rolled in. The lights are down. Nobody is working.',
-  music_night: 'Music night. The winner picked the genre. Everyone else is being brave.',
-};
 const MAX_MS = 12000;   // a moment whose end never arrives still lets its caption go
 const TOP_SPEED = 4;   // the fastest game speed: spotlights skip themselves
 
-export const momentCaption = (key) => DATA.MOMENT_CAPTIONS?.[key] ?? FALLBACK[key] ?? '';
+export const momentCaption = (key) => MOMENT_CAPTIONS[key] ?? '';
 
 const FILMED = ['office_move', 'training'];
 

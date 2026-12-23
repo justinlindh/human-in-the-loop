@@ -5,15 +5,9 @@ import { h, setText, toggleClass } from './dom.js';
 import { icon } from './icons.js';
 import { picker } from './picker.js';
 import { placedOf } from './placement.js';
+import { STATIONS } from '../data/stations.js';
 
-// The sim's station list arrives in src/data/stations.js (an object keyed by id, or an array of { id, name }).
-const mod = Object.values(import.meta.glob('../data/stations.js', { eager: true }))[0];
-
-export function stationList(src = mod?.STATIONS) {
-  if (!src) return [];
-  const rows = Array.isArray(src) ? src.map((s) => [s.id, s]) : Object.entries(src);
-  return rows.map(([id, v]) => ({ id, name: (typeof v === 'string' ? v : v?.name) ?? id[0].toUpperCase() + id.slice(1) }));
-}
+export const stationList = () => STATIONS.map(({ id, name }) => ({ id, name }));
 
 export const OFF = '__off';
 

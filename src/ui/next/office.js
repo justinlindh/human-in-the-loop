@@ -1,6 +1,6 @@
 // Marks in the office: the renderer's loop at a person's feet, and over their head a label placed from the
 // renderer's screen rectangle. Only marks with words need placing.
-import { h } from '../dom.js';
+import { h, setHidden } from '../dom.js';
 
 const EVERY_MS = 100;
 const MAX = 24;
@@ -34,7 +34,7 @@ export function createOffice({ root, getRenderer }) {
     marks.forEach((m, i) => {
       const el = layer.children[i];
       const box = r?.screenRectOf?.({ kind: 'staff', id: m.id });
-      el.hidden = !box;
+      setHidden(el, !box);
       if (!box) return;
       const w = box.width ?? box.right - box.left;
       el.style.transform = `translate(${Math.round(box.left + w / 2)}px, ${Math.round(box.top)}px)`;

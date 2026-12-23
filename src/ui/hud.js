@@ -5,6 +5,7 @@ import { sparkValues, sparkTone, sparkSig, drawCashSpark } from './cashSpark.js'
 import { progressBar, goalsDoneText } from './goalProgress.js';
 import { setTip } from './tooltip.js';
 import { h, setText, setWidth, toggleClass, setClass, fmtMoney, fmtNum, calendarDate, clear } from './dom.js';
+import { MODIFIER_KEYS } from '../data/modifiers.js';
 import { B, trendName, trendText, trendEffects, trendPct, capacityOf } from './content.js';
 import { icon } from './icons.js';
 import { debtReadout, fmtRate } from './debtFlow.js';
@@ -47,16 +48,11 @@ function historyNet(s) {
   return Number.isFinite(net) ? net : null;
 }
 
-// Modifier labels and polarity come from src/data/modifiers.js; the fallback covers the keys
-// where an increase hurts until that table is merged.
-const modMods = import.meta.glob('../data/modifiers.js', { eager: true });
-const MODIFIER_KEYS = Object.values(modMods)[0]?.MODIFIER_KEYS ?? {};
-const BAD_WHEN_UP = new Set(['meaningDrain', 'churn', 'staminaDrain', 'rogueRisk']);
 
 const isGood = (m) => {
   const k = MODIFIER_KEYS[m.key];
   if (k) return (m.value > 0) === (k.goodWhen === 'up');
-  return BAD_WHEN_UP.has(m.key) ? m.value < 0 : m.value > 0;
+  return m.value > 0;
 };
 
 function keyLabel(k) {
