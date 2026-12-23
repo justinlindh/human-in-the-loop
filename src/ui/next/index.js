@@ -3,6 +3,8 @@
 import './next.css';
 import './band.css';
 import './drawer.css';
+import './builds.css';
+import { createBuilds, crewOf } from './builds.js';
 import { h, setText, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
@@ -127,6 +129,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let officeSig = '';
   const question = createQuestion({ root, choose, onPreview: (v) => { previewView = v; officeSig = ''; } });
 
+  // What is being built. Pointing at one, or focusing it, rings the people on it in the office.
+  let watched = null;
+  const builds = createBuilds({ open: (projectId) => open('build', { projectId }), watch: (id) => { if (id !== watched) { watched = id; officeSig = ''; } } });
+  root.append(builds.el);
+  let lastS = null;
+
   // A Yak question is answered in today's chat, which opens for it and closes once nothing waits.
   // Today's chat takes the small chat's corner while it is open; folding it away brings the small one back.
   let chatFor = false;
@@ -179,6 +187,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const own = (id) => (cost ? shortAmount({ ...cost, amount: previewView.each.get(id) ?? cost.amount }) : '');
       return office.set(previewView ? previewView.who.filter(inside).map((id, i) => ({ id, ring: true, text: i < WORDS ? own(id) : '' })) : []);
     }
+    const job = watched && lastS?.projects.find((j) => j.id === watched);
+    if (job) return office.set(crewOf(s, job).filter((p) => !p.remote).map((p) => ({ id: p.id, ring: true, text: '' })));
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !(later.get(`idle:${p.id}`) > s.week)).slice(0, 1);
     office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) })));
@@ -210,6 +220,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
     });
     stopped.hidden = !s.pendingDecision;
+    lastS = s;
+    builds.update(s, size);
+    toggleClass(root, 'nx-building', !builds.el.hidden);
 
     chrome.update(s);
     seedChat(s);
@@ -227,7 +240,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // A phone's outage card hangs below the head of the needs list, or else below the keys. Sideways it
       // stands beside the keys, so with no list it starts under the bar.
       const head = needs.hidden ? null : needs.firstElementChild;
-      const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight;
+      // What is being built stands under the speed keys.
+      const under2 = `${Math.round(time.offsetTop + time.offsetHeight + 6)}px`;
+      if (builds.el.style.top !== under2) builds.el.style.top = under2;
+      const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight + (builds.el.hidden ? 0 : builds.el.offsetHeight + 6);
       const clear = head ? needs.offsetTop + head.offsetHeight + 8 : bare;
       if (size === 'phone' && clear !== phoneClear) { phoneClear = clear; layer.style.setProperty('--nx-clear', `${clear}px`); }
     }
@@ -288,7 +304,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         if (items[m.id].hidden !== absent) items[m.id].hidden = absent;
       }
     }
-    const osig = [running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), [...later].join(), s.week].join('|');
+    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), [...later].join(), s.week].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
