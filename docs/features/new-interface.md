@@ -18,7 +18,7 @@
 
 ## Menus and drawer
 
-- Five picture menus, with the other panels as tabs inside them once they unlock: Marketing and Ops beside Build in Products, Policies beside Reports in Company, Automation beside Models in AI. A menu holding a tab not yet opened carries a red dot, and so does the tab. Every live product has a Promote button that opens Marketing with that product picked. The button at the top right opens Settings.
+- Five picture menus, with the other panels as tabs inside them once they unlock: Marketing and Ops beside Build in Products, Goals and Policies beside Reports in Company (Goals lists the open ones with their reward and progress, with the finished ones folded into one line; a "Goal complete" notice opens it, or the list in a box before the Company menu is there), Automation beside Models in AI. A menu holding a tab not yet opened carries a red dot, and so does the tab. Every live product has a Promote button that opens Marketing with that product picked. The button at the top right opens Settings.
 - Labels over idle people; the menus open the usual panels in one drawer on the right (a sheet from below on an upright phone), with the office still in view beside it, a press on the office closing it, and a red line on a phone or tablet while something is in danger and the drawer covers what says so.
 
 ## Work in progress
@@ -28,6 +28,7 @@
 ## Chat
 
 - A small chat that takes the game's news lines (finished goals, unlocked features, the ten-year mark and the Waffle Party, with no card; a line that leads somewhere has a "Show me" button; an unlock, the ten-year mark and the Waffle Party hold the bottom place until they have been readable a few seconds; the menu an unlock or the ten-year line points at keeps its mark until you open it, reloads included, and a small window unfolds it for a few seconds), with the name, emblem and colours of the era's chat app (DeskNet, AwayIM, HipCheck, then Yak).
+- Once there is a chat, a phone always keeps a button for it in the corner over the menu, so it opens without waiting for a question; it goes under a question, a drawer or the open chat. An unread count, on that button on a phone and on the chat box on wider screens, counts what has arrived since the chat was last open: incidents, wins, important posts and replies, as Yak counts them, and nothing with Yak set to Off.
 
 ## Questions
 
@@ -36,7 +37,7 @@
 
 ## Small questions
 
-- A small question (a chat prompt of size small, where no choice moves more than a tenth of the cash in hand: tabs or spaces, the skeptic's speech, the cloud bill, the agents' invoice and seven more; `B.pacing.smallDecisions` turns them on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
+- A small question (a chat prompt of size small, where no choice moves more than a tenth of the cash in hand: tabs or spaces, the skeptic's speech, the cloud bill, the agents' invoice and seven more; `B.pacing.smallDecisions` turns them on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. On a phone its box stands beside the chat button, which keeps the unread count; the button opens Yak at the question. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
 
 ## People
 

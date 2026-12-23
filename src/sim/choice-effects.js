@@ -68,7 +68,7 @@ export const PLAIN = [...Object.keys(POINTS), 'cash', 'flag', 'customersPct', 's
 
 const round = (n) => Math.round(n * 100) / 100;
 
-function part(key, label, { amount = null, unit = null, who = 'company', whoIds = [], weeks = null, inWeeks = 0, goodWhen = 'up', good, direction, vague = false }) {
+export function part(key, label, { amount = null, unit = null, who = 'company', whoIds = [], weeks = null, inWeeks = 0, goodWhen = 'up', good, direction, vague = false }) {
   const dir = direction ?? (amount ? (amount > 0 ? 'up' : 'down') : null);
   const money = unit === 'cash' || unit === 'cashPerWeek';
   const out = { key, label, amount: vague || amount === null ? null : money ? Math.round(amount) : round(amount), unit: vague ? null : unit, direction: dir, vague, who, whoIds, weeks, inWeeks,
@@ -304,16 +304,20 @@ function choicesOf(state, source) {
 // Hiring a watched candidate who has left the list since can't happen, so there is nothing to work out.
 const gone = (state, [fx, subjectId]) => fx?.aiInterview === 'hire' && !state.candidates.some((c) => c.id === subjectId);
 
-export function choiceEffects(state, source) {
-  return choicesOf(state, source).map(({ choice, on, source: from, vars }) => {
-    if (on.some((pair) => gone(state, pair))) return [];
-    const cur = { s: fork(state) };
-    const parts = on.flatMap(([fx, subjectId]) => partsOf(cur, fx, subjectId, from, vars));
-    if (choice?.grant) {
-      const item = ITEMS[choice.grant.item];
-      if (!(choice.effects?.cash < 0)) parts.push(part('cash', 'Cash', { amount: -item.costs[0], unit: 'cash' }));
-      parts.push(part('item', item.name, { amount: 1, unit: 'count' }));
-    }
-    return parts;
-  });
+// The parts of one choice: its [effects, subjectId] pairs, and the item `choice` places in the office, if any.
+export function choiceParts(state, { choice = null, on, source, vars = null }) {
+  if (on.some((pair) => gone(state, pair))) return [];
+  const cur = { s: fork(state) };
+  const parts = on.flatMap(([fx, subjectId]) => partsOf(cur, fx, subjectId, source, vars));
+  if (choice?.grant) {
+    const item = ITEMS[choice.grant.item];
+    if (!(choice.effects?.cash < 0)) parts.push(part('cash', 'Cash', { amount: -item.costs[0], unit: 'cash' }));
+    parts.push(part('item', item.name, { amount: 1, unit: 'count' }));
+  }
+  return parts;
 }
+
+export const choiceEffects = (state, source) => choicesOf(state, source).map((one) => choiceParts(state, one));
+
+// A part that moves nothing: a meter already full or empty, or a question that only comes back later.
+export const changesNothing = (p) => p.amount === 0 || p.key === 'followUp' || (p.key === 'health' && p.good === null);

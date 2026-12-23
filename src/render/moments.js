@@ -15,7 +15,7 @@ import { between, draw } from './rand.js';
 import { createY2kMoment } from './y2k.js';
 import { createLeaderScreen, SCREEN_W, SCREEN_H } from './leader-screen.js';
 import { createUserTest } from './user-test.js';
-import { coveredBy, createStuckScreen, STUCK_TOP } from './user-test-screen.js';
+import { coveredBy, createStuckScreen, STUCK_HIGH, STUCK_TOP } from './user-test-screen.js';
 import { createGuest, goRound, pathGap } from './guest.js';
 
 // Staff moments around staged props (#284): brief reactions by idle people to what a decision put
@@ -113,8 +113,9 @@ const SETTLE_S = 0.5;        // the visitor's cast waits this long before settin
 const GUEST = { walk: 1.4, fastest: 2.6, out: 1.7, inS: 2.2, lookAside: 0.35, startS: 1.5, apart: 0.6, wide: 0.85, crown: 1.22 };
 // The camera on the stranger and their large screen: its zoom, the metres that fit between the interface's
 // bars at that zoom, the widest it goes for more, the height it looks at, and how far under the middle of
-// what there is to see it looks, as the bar below is the taller one.
-const VIEW = { zoom: 2, fits: 3.6, widest: 1.5, y: 0.6, lift: 0.15 };
+// what there is to see it looks, as the bar below is the taller one. In an upright window: the most metres
+// from side to side, and the room beside what is in the shot.
+const VIEW = { zoom: 2, fits: 3.6, widest: 1.5, y: 0.6, lift: 0.15, across: 5, margin: 0.15 };
 const SEAT_LOCAL_Z = 0.2;    // a desk seat's distance in front of the desk's centre, in the desk's frame
 const BEHIND_RAD = 2.1;       // how far off a seated visitor's facing counts as behind their back
 const SEAT_BACK = 0.75;       // how far someone backs out of a desk seat before walking off
@@ -213,7 +214,7 @@ function seededRand(key) {
   };
 }
 
-export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, busyWith = () => false, low = () => false }) {
+export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, busyWith = () => false, low = () => false, keepOff = () => () => {} }) {
   const debug = spotDebug(office);
   const choose = (at, moment, search, options) => pickSpot(at, {
     debug, moment, search,
@@ -1324,6 +1325,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     v.stuck = createStuckScreen(userTest.problem, name, (over || across) > 0 ? -1 : 1);
     v.stuck.stand(foot.x, foot.y, foot.z);
     parent.add(v.stuck.frame);
+    v.uncover = keepOff(v.stuck.screen);
   }
   // The founders hide whatever they were up to: an errand to the coffee or the radio is dropped.
   function founderCast() {
@@ -1348,7 +1350,17 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const height = (x, y, z) => x * _up.x + y * _up.y + z * _up.z;
     const top = height(foot.x, foot.y, foot.z) + STUCK_TOP, low = Math.min(...[v.at, ...feet].map((q) => height(q.x, 0, q.z)));
     const by = ((top + low) / 2 - VIEW.lift - height(at.x, VIEW.y, at.z)) / flat;
-    return { x: at.x + (_up.x / flat) * by, z: at.z + (_up.z / flat) * by, zoom: Math.max(VIEW.widest, VIEW.zoom * Math.min(1, VIEW.fits / (top - low))) };
+    const shot = { x: at.x + (_up.x / flat) * by, z: at.z + (_up.z / flat) * by, zoom: Math.max(VIEW.widest, VIEW.zoom * Math.min(1, VIEW.fits / (top - low))) };
+    // Upright: the screen from edge to edge, with as many of the people as fit beside it, or else the
+    // screen alone.
+    const cos = Math.cos(getYaw()), sin = Math.sin(getYaw()), along = (q) => (q.x - foot.x) * cos - (q.z - foot.z) * sin;
+    const [from, to] = v.stuck.span, xs = [v.at, ...feet].map(along), lo = Math.min(from, ...xs.map((x) => x - 0.3)), hi = Math.max(to, ...xs.map((x) => x + 0.3));
+    const across = Math.min(VIEW.across, hi - lo + VIEW.margin * 2), mid = Math.max(to + VIEW.margin - across / 2, Math.min(from - VIEW.margin + across / 2, (lo + hi) / 2));
+    const y = foot.y + ((top + low) / 2 - height(foot.x, foot.y, foot.z)) / _up.y;
+    return { ...shot, upright: { x: foot.x + cos * mid, y, z: foot.z - sin * mid, across, see: [
+      { dx: 0, dy: 0, w: across, h: top - low },
+      { dx: (from + to) / 2 - mid, dy: (top - low - STUCK_HIGH) / 2, w: to - from, h: STUCK_HIGH },
+    ] } };
   }
   // A founder on their way keeps clear of the stranger's chair; one getting out of it does so first.
   function roundGuest(v, r) {
@@ -1596,6 +1608,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     for (const c of v.chars) { c.root.removeFromParent(); c.dispose(); }
     if (v.stuck) {
       if (v.desk?.screenKind === v.stuck.material) office.setDeskScreen(v.desk.id, 'work');
+      v.uncover();
       v.stuck.dispose();
     }
     if (v.chair) { v.chair.removeFromParent(); getProps()?.unpin?.(v.chair); }

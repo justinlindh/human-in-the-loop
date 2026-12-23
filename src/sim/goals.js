@@ -5,6 +5,8 @@ import { totalMrr } from './products.js';
 import { categoryLeaders } from './market.js';
 import { ipoBlocker } from './endgame.js';
 import { installedCustomers } from './boxed.js';
+import { emitChat } from './chat.js';
+import { founderOf } from './mail.js';
 import { GOALS } from '../data/goals.js';
 import { RESEARCH } from '../data/research.js';
 
@@ -42,7 +44,19 @@ export function checkGoals(ctx) {
     state.cash += g.reward.cash;
     state.brand = clamp(state.brand + g.reward.brand, 0, 100);
     ctx.emit({ type: 'goal', goalId: g.id });
+    const founder = g.yak && founderOf(state);
+    if (founder) emitChat(ctx, { id: g.id, person: founder, text: g.yak, important: true });
   }
+}
+
+// Adds the $1M goal to a save written before it existed. A company that has had such a month has it done, with no
+// event: that would play the celebration for something long past.
+export function addMillionGoal(state) {
+  const goal = GOALS.find((g) => g.id === 'mrr_1m');
+  const reached = (mrr) => goal.done(state, { mrr });
+  state.goals.mrr_1m ??= reached(state.stats.peakMrr)
+    ? { done: true, week: state.history.find((x) => reached(x.mrr))?.week ?? state.week }
+    : { done: false, week: null };
 }
 
 registerSystem('goals', checkGoals, 87);
