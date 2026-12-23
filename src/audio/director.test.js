@@ -287,6 +287,16 @@ describe('audio director', () => {
     expect(sting).toMatchObject({ cue: 'stinger.office', at: 3.7, duck: 'stinger' });
   });
 
+  it('leaves a filmed ending to the score screen, and sounds an unfilmed one from the event', () => {
+    const d = createDirector();
+    const over = state({ gameOver: { won: true } });
+    const stings = () => d.events([{ type: 'gameOver' }], over, 1).filter((c) => c.cue === 'stinger.win');
+    d.ending({ phase: 'start', won: true });
+    expect(stings()).toEqual([]);
+    d.ending({ phase: 'end' });
+    expect(stings()).toHaveLength(1);
+  });
+
   it('ducks the music under every stinger for the buffer, not a fixed time', () => {
     const d = createDirector();
     const s = state({ products: [{ id: 'p1', version: 1 }] });
