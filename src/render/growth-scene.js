@@ -42,7 +42,8 @@ const TURNS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];   // radians round from the 
 const ROUND = [1.25, -1.25, 1.6, -1.6];       // and for a legend, whose room is worth going further for
 const PITCHES = [0.3, 0.42, 0.55];
 const WAIST_Y = 0.45;                         // metres
-const HEAD_Y = 1,PLATE_Y = 0.45, PLATE_Z = 0.3;  // a standing person's face, and the plate in their hands
+const HEAD_Y = 1, PLATE_Y = 0.45, PLATE_Z = 0.3, HELD_HALF = 0.22;  // a standing person's face, and the plate in their hands
+const PLATE_CLEAR_M = 0.9;                    // a colleague's plate this close to the line from the camera to them is put away
 // Metres a chair rolls back as they get up (further when they turn round to it with the plate), and away
 // from the camera; and what it keeps from the wall behind it.
 const ROLL = 0.66, ROLL_FAR = 0.95, ROLL_ASIDE = 0.16, ROLL_CLEAR = 0.46, WALL_M = 0.34;
@@ -176,12 +177,14 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       }
       views.sort((a, b) => a.cost - b.cost);
     }
-    // At best nothing stands close beside them at the edge of the picture (2), and what they hold is in full
-    // sight (1). Their face, and the plate's place, always are.
-    for (const strict of [2, 1, 0]) for (const { yaw, d, rt, pos, near, look, faces, behind } of views) {
+    // At best the plate in their hands is in sight from end to end (3), nothing stands close beside them at the
+    // edge of the picture (2), and the middle of what they hold is in sight (1). Their face, and the plate's
+    // place, always are.
+    for (const strict of kind === 'path' ? [3, 2, 1, 0] : [2, 1, 0]) for (const { yaw, d, rt, pos, near, look, faces, behind } of views) {
       const lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
       if (others.some((o) => offLine(o.pos, lens, stand) < CLEAR_M)) continue;
       if (![lens, pos(near), wide].every((c) => sees([x, HEAD_Y, z], c, 0.3) && (!strict || sees(held, c)) && (kind !== 'path' || sees([at.x, at.y + 0.13, at.z], c)))) continue;
+      if (strict > 2 && ![-HELD_HALF, HELD_HALF].every((s) => sees([held[0] + rt[0] * s, PLATE_Y, held[2] + rt[1] * s], lens))) continue;
       if (strict > 1 && ![lens, pos(near)].every((c) => sees([x, WAIST_Y, z], c))) continue;
       if (strict > 1 && kind === 'path' && ![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], lens))) continue;
       // Nor do they fly through a wall on the way in from the overhead view, or on the way back.
@@ -215,8 +218,10 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   }
   // Someone else's plate between the camera and them would be the biggest thing in the picture.
   function inFront(r) {
-    const { d } = run.view, p = r?.pos, q = run.r.pos;
-    return !!p && (p.x - q.x) * d[0] + (p.z - q.z) * d[1] > 0.3;
+    if (!r) return false;
+    const { d, lens, stand } = run.view, desk = office.current.desks.find((o) => o.id === r.seat), plate = desk && plateAt(desk.obj);
+    const nearer = (p) => (p.x - stand.x) * d[0] + (p.z - stand.z) * d[1] > 0.3;
+    return nearer(r.pos) || (!!plate && nearer(plate) && offLine(plate, lens, stand) < PLATE_CLEAR_M);
   }
   // How far someone is from the stretch of floor between the lens and a place.
   function offLine(o, [ax, , az], b) {
