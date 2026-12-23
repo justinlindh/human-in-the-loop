@@ -13,6 +13,7 @@ const SECTIONS = [
   { menu: 'build', title: 'Products', tabs: [{ id: 'build', label: 'Build' }, { id: 'marketing', label: 'Marketing', unlock: 'marketing' }, { id: 'ops', label: 'Ops', unlock: 'ops' }] },
   { menu: 'reports', title: 'Company', tabs: [{ id: 'reports', label: 'Reports' }, { id: 'policies', label: 'Policies', unlock: 'policies' }] },
   { menu: 'models', title: 'AI', tabs: [{ id: 'models', label: 'Models' }, { id: 'automation', label: 'Automation', unlock: 'automation' }] },
+  { menu: 'staff', title: 'People', tabs: [{ id: 'staff', label: 'Team' }] },
 ];
 // Policies has no unlock of its own: the first policy, or standups, brings it.
 const has = (unlocks, key) => (key === 'policies'
