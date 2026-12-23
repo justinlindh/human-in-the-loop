@@ -30,11 +30,19 @@ describe('what is being built', () => {
     expect(weeksLeft(job({ progress: 40 }), 20)).toBe(3);
   });
 
+  it('never folds a stuck one away', () => {
+    const builds = createBuilds({ open: () => {}, watch: () => {} });
+    document.body.append(builds.el);
+    builds.update(game([job({ progress: 80 }), job({ id: 'j2', name: 'Orphan', progress: 5 })]), 'phone');
+    expect(builds.el.querySelector('.nx-bnote').textContent).toBe('Nobody is on it');
+  });
+
   it('shows the furthest along first, folds the rest, and says when one ships', () => {
     let t = 0;
     const builds = createBuilds({ open: () => {}, watch: () => {}, now: () => t });
     document.body.append(builds.el);
     const s = game([job(), job({ id: 'j2', name: 'Later', progress: 5 }), job({ id: 'j3', kind: 'refactor' })]);
+    s.staff[0].assignment = { type: 'project', targetId: 'j2' };
     builds.update(s, 'phone');
     const notes = () => [...builds.el.querySelectorAll('.nx-bnote')].map((n) => n.textContent);
     expect(notes()).toEqual(['20%']);

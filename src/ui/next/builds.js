@@ -83,8 +83,8 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         watch(null);
         sig = '';
       }
-      // The furthest along first: it is the next thing to happen.
-      const order = [...list].sort((a, b) => share(b) - share(a));
+      // A stuck one first, so it is never folded away; then the furthest along, the next thing to happen.
+      const order = [...list].sort((a, b) => !!stuckWhy(s, b) - !!stuckWhy(s, a) || share(b) - share(a));
       for (const j of order) {
         let r = rows.get(j.id);
         if (!r) { r = row(j.id); rows.set(j.id, r); }
