@@ -21,6 +21,7 @@ export { postOptions } from './posts.js';
 export { goalHelpers, goalText } from './goals.js';
 export { needsSignals } from './needs.js';
 export { choiceEffects } from './choice-effects.js';
+export { costlyChoices } from './sizes.js';
 export { customerChange, productCauses } from './causes.js';
 export { runwayAfterHire } from './hire-runway.js';
 export { jobSuggestions } from './jobs.js';

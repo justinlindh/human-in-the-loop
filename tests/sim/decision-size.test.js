@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
-import { companyChoices, costlyChoices, decisionSize } from '../../src/sim/sizes.js';
-import { choiceEffects, createGame, dispatch, tick } from '../../src/sim/index.js';
+import { companyChoices, decisionSize } from '../../src/sim/sizes.js';
+import { choiceEffects, costlyChoices, createGame, dispatch, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { defaultChoiceOf, mustAsk } from '../../src/sim/asks.js';
