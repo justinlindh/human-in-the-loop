@@ -92,3 +92,17 @@ it('says a stop is over once, when nothing holds the clock any more', () => {
   watch.check(false);
   expect(heard).toEqual(['hitl:pathPicked', 'hitl:stopOver']);
 });
+
+it('keeps every path picked in one stop, in the order they were picked', () => {
+  const s = { pendingDecision: null };
+  const who = [];
+  const hear = (e) => who.push(e.detail.staffId);
+  window.addEventListener('hitl:pathPicked', hear);
+  const watch = createStopWatch({ getState: () => s });
+  watch.check(true);
+  watch.pathPicked(3, 'architect');
+  watch.pathPicked(1, 'ux_lead');
+  watch.check(false);
+  window.removeEventListener('hitl:pathPicked', hear);
+  expect(who).toEqual([3, 1]);
+});

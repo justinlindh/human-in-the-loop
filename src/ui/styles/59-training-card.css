@@ -5,7 +5,7 @@
   display: flex; flex-direction: column; overflow: hidden; background: var(--paper); border: 8px solid var(--frame); border-radius: var(--radius-frame);
   box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); animation: trc-in 0.26s cubic-bezier(.2,.9,.3,1) both;
 }
-.hitl .trc-medium .trc-card { right: auto; left: calc(50% + 5em); width: min(22em, 46vw); font-size: 0.85em; border-width: 6px; }
+.hitl .trc-medium .trc-card { right: auto; left: calc(50% + 5em); width: min(22em, 46vw); font-size: max(12.7px, 0.85em); border-width: 6px; }
 .hitl .trc-card.trc-out { animation: trc-out 0.2s ease-in both; }
 /* Every form of the card enters this way. One name, so a card that moves between forms does not enter again,
    and `translate`, so it sits on top of whatever transform a form has. */
@@ -36,16 +36,16 @@
 
 /* A phone has no room beside the person: the card sits along the bottom. */
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
-  .hitl .trc-card, .hitl .trc-medium .trc-card { left: 6px; right: 6px; top: auto; bottom: 6px; width: auto; max-height: 68%; transform: none; font-size: 0.82em; border-width: 5px; }
+  .hitl .trc-card, .hitl .trc-medium .trc-card { left: 6px; right: 6px; top: auto; bottom: 6px; width: auto; max-height: 68%; transform: none; font-size: max(12.7px, 0.82em); border-width: 5px; }
   .hitl .trc .nx-meter { --size-bead: 12px; }
 }
 /* A short upright screen gives the card nearly all its height, so the last lines are not cut off. */
 @media (max-width: 700px) and (min-height: 501px) and (max-height: 700px) {
-  .hitl .trc-card, .hitl .trc-medium .trc-card { max-height: calc(100% - 12px); font-size: 0.76em; }
+  .hitl .trc-card, .hitl .trc-medium .trc-card { max-height: calc(100% - 12px); font-size: max(12.7px, 0.76em); }
   .hitl .trc-row { padding-block: 0.3em 0.4em; }
 }
 @media (max-height: 500px) and (pointer: coarse) {
-  .hitl .trc-card, .hitl .trc-medium .trc-card { left: auto; width: 48%; max-height: calc(100% - 12px); font-size: 0.72em; }
+  .hitl .trc-card, .hitl .trc-medium .trc-card { left: auto; width: 48%; max-height: calc(100% - 12px); font-size: max(12.7px, 0.72em); }
   .hitl .trc-head { padding-block: 0.3em 0.4em; }
   .hitl .trc-row { padding-block: 0.2em 0.25em; }
   .hitl .trc-extra, .hitl .trc-others, .hitl .trc-means { padding-block: 0.3em; }

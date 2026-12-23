@@ -806,11 +806,12 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Whether the player opened something (a panel, a modal, build mode, Settings, the big Yak);
     // the game's own cards (announcements, launch results, the tutorial) don't count.
     playerMenu: playerMenuOpen,
-    // main.js asks this before it lets time run, so a stop that has just ended is told here.
     // Whether one of the game's own cards is up (announcement, launch, tutorial, popups), whatever the pause setting.
     beatOpen: () => !!(announcer.open || popups.open || popups.launchOpen || tutorial.open),
     get spacing() { return { wait: spacing.waitMs, play: spacing.playMs }; },
-    isBusy: () => { const busy = isBusy(); stopWatch.check(busy); return busy; },
+    // main.js asks this before it lets time run, so a stop that has just ended is told here. Behind the title
+    // no clock is about to run.
+    isBusy: () => { const busy = isBusy(); if (!layer.classList.contains('title-mode')) stopWatch.check(busy); return busy; },
     update,
     handleEvents,
     showTitle() { menu.close(); ctx.modal?.close(); popups.reset(); announcer.reset(); toasts.clear(); title.show(); },
