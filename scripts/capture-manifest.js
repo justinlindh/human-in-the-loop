@@ -245,12 +245,8 @@ export const PARTY_CENTER = `() => { const c = window.__hitlRender.incentives?.p
 export const NO_SAY = `(() => { const st = document.createElement('style'); st.textContent = '.hitl-say, .hitl-leads { display: none !important; }'; document.head.append(st); })()`;
 // Hides the decision card, for a still whose subject is what the decision staged.
 export const NO_CARD = `(() => { const st = document.createElement('style'); st.textContent = '#ui .modal.decision { visibility: hidden !important; }'; document.head.append(st); })()`;
-// Resolves the open decision with a choice after it has been on screen `after` seconds (a player reading it).
-export const CHOOSE = (eventId, choice) => `(() => { const H = window.__HITL; if (H.state.pendingDecision?.eventId === '${eventId}') H.dispatch({ type: 'resolveDecision', choice: ${choice} }); })()`;
 // Closes the unlock and tip cards a fast-forward queues ("Later", "Got it"), as a player would.
 export const CLEAR_EARLY = [0, 0.3, 0.6, 1, 1.5, 2, 3].map((at) => ({ at, js: CLEAR_CARDS }));
-// Records where the camera looks (view()) as a capture mark, for framing a shot.
-const MARK_VIEW = `(() => { (window.__captureMarks ??= []).push({ t: 0, label: 'view ' + JSON.stringify(window.__hitlRender.view()) }); })()`;
 export const INCIDENT_ON_FLOOR = "(c, ev) => c.office.stage === 1 && ev.some((e) => e.type === 'incident' && !e.caught)";
 
 // Three saved companies at different stages, then back to the title.

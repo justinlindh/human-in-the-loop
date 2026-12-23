@@ -25,6 +25,9 @@ SELF="$(cd "$(dirname "$0")" && pwd)"
 # (scripts/tools/step-ledger.sh). Every other run has no record.
 source "$SELF/tools/step-ledger.sh"
 ledger_init
+# Where release.sh's GitHub runs of the long test steps leave their results. Taken out of the
+# environment like the ledger, so a self-test's stand-in suite cannot read them.
+REMOTE="${HITL_RELEASE_REMOTE:-}"; unset HITL_RELEASE_REMOTE
 # Every test run here is real: scripts/test-cache.sh never skips one.
 export HITL_NO_TEST_CACHE=1
 # Every step's wall and CPU time go to the team's timing log (scripts/lib/timing.sh).
@@ -385,6 +388,18 @@ if [ "$bal_mode" = full ] && [ "${HITL_NO_CHECK_CACHE:-}" != 1 ]; then
   [ -n "$bal_hash" ] && [ -f "$BAL_CACHE/$bal_hash.pass" ] && bal_passed="$(cat "$BAL_CACHE/$bal_hash.pass")"
   [ -n "$bal_hash" ] && timing_log kind=cache tool=test:balance cache="$([ -n "$bal_passed" ] && echo hit || echo miss)" input="$bal_hash"
 fi
+# remote_part <full|balance>: 0 or 1 is the GitHub run's verdict on this commit; 75 means run it here
+# (no GitHub run, or one that did not deliver).
+remote_part() {
+  [ -n "$REMOTE" ] || return 75
+  bash "$SELF/release-remote.sh" collect "$REMOTE" "$(git rev-parse HEAD)" "$1"
+}
+balance_check() {
+  local rc=0
+  remote_part balance || rc=$?
+  [ $rc -eq 75 ] || return $rc
+  npm run test:balance
+}
 bal_t0=$(now); bal_reused=""
 # A balance run that failed on this commit is not answered by a cached pass of the same sim inputs.
 bal_failing=0
@@ -402,7 +417,7 @@ else
     [ "$bal_failing" = 0 ] || export HITL_NO_CHECK_CACHE=1
     ledger_start test:balance
     me=$BASHPID; c0=$(timing_child_cpu "$me"); t0=$(now); rc=0
-    npm run test:balance || rc=$?
+    balance_check || rc=$?
     timing_log kind=step tool=ci-local step=test:balance wall_s=$(( $(now) - t0 )) cpu_s="$(awk -v a="$(timing_child_cpu "$me")" -v b="$c0" 'BEGIN { printf "%.2f", a - b }')" exit=$rc
     if [ $rc -ne 0 ] && infra_failure "$LOGS/test:balance.log" $(( $(now) - t0 )) >/dev/null; then ledger_done test:balance "$rc" "" machine
     else ledger_done test:balance "$rc"; fi
@@ -432,7 +447,15 @@ else gh_step test:fast test npm run test:fast -- --maxWorkers="$VITEST_WORKERS";
 # The whole-game cases test:fast leaves out (tests/**/*.full.test.js) play many games, which takes minutes.
 # A PR run does not play them: the main guard (CI_FULL=1) plays all of them on every main commit and files
 # the issue when one breaks, and the author fixes forward.
-full_check() { npm run test:full -- --maxWorkers="$VITEST_WORKERS"; }
+full_check() {
+  local rc=0
+  remote_part exits || rc=$?
+  case $rc in
+    0) npm run test:full -- --maxWorkers="$VITEST_WORKERS" --exclude tests/sim/era-exits.full.test.js ;;
+    75) npm run test:full -- --maxWorkers="$VITEST_WORKERS" ;;
+    *) return $rc ;;
+  esac
+}
 # The whole-game tests import or read much of the repository, so they are skipped only when every changed file
 # is on this short list of paths none of them reads (checked against the files they import, transitively, and
 # against every file under tests/): CI config, design docs, the dashboard and systemd units, memes.

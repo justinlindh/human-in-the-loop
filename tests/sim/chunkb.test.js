@@ -1,6 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch, tick } from '../../src/sim/index.js';
-import { makeCtx } from '../../src/sim/registry.js';
 import { strainSystem, strainDelta } from '../../src/sim/strain.js';
 import { meaningSystem } from '../../src/sim/meaning.js';
 import { purposeSystem, purposeLift } from '../../src/sim/purpose.js';
@@ -11,9 +9,7 @@ import { productAppeal } from '../../src/sim/products.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
 import { INCENTIVES } from '../../src/data/incentives.js';
-import { game, classicGame, addStaff, addProduct, addDesks, expectFail, pinPacing } from './helpers.js';
-
-pinPacing({ askQueue: false, askExpiry: false });
+import { game, classicGame, addStaff, addProduct, addDesks, expectFail, dispatch, tick, makeCtx } from './helpers.js';
 
 const run = (s, sys) => { const c = makeCtx(s); sys(c); return c.events; };
 const choose = (s, label) => {
@@ -115,7 +111,6 @@ describe('the Incentives Program (issue #11)', () => {
   }
 
   it('issue #87: a reward boost never ends with a toast that reads like the program was cancelled', async () => {
-    const { tick } = await import('../../src/sim/index.js');
     const s = program(8);
     s.cash = 1e8;
     const ended = [];

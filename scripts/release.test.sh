@@ -231,5 +231,73 @@ commit seed-rows-and-errors
 SWEEP="$seed_row; echo 'sweep: page errors: seed:2: boom'; exit 1" guarded 0; rc=$?
 [ $rc -eq 1 ] && ! published || fail "page errors are red beside seeded rows too: $rc $(cat "$tmp/out")"
 
+# The long steps on GitHub: a stand-in for remote-balance.mjs plays each shard as $FAKE says.
+cat >"$tmp/bin/remote" <<'SH'
+#!/usr/bin/env bash
+# remote exec --ref <sha> --shards <n> -- bash -c <shard command>
+sha="$3"; n="$5"
+echo "$*" >>"$T/remote"
+case "${FAKE:-pass}" in
+  down) echo "GitHub would not start the run" >&2; exit 1 ;;
+  slow) trap 'echo cancelled >>"$T/remote"; exit 143' TERM; sleep 30 & wait; exit 0 ;;
+esac
+[ "${FAKE:-pass}" != other ] || sha=0000
+for ((i = 0; i < n; i++)); do
+  code=0; [ "${FAKE:-pass}" != red ] || [ $i != 0 ] || code=1
+  [ "${FAKE:-pass}" != redbalance ] || [ $i != $((n - 1)) ] || code=1
+  [[ "${FAKE:-pass}" != *part ]] || [ $i != 0 ] || continue
+  [ "${FAKE:-pass}" != killed ] || [ $i != 0 ] || code=137
+  [ "${FAKE:-pass}" != redpart ] || [ $i != 1 ] || code=1
+  echo "release-remote: shard $i at $sha"; echo "release-remote: shard $i exit $code"
+done
+[[ "${FAKE:-pass}" != red* ]]
+SH
+chmod +x "$tmp/bin/remote"
+export HITL_REMOTE_BALANCE="$tmp/bin/remote" T="$tmp"
+judged() { # <fake> <part> <wanted exit of collect>
+  local d rc
+  d="$(mktemp -d "$tmp/r.XXXXXX")"
+  FAKE="$1" HITL_RELEASE_REMOTE_BACKSTOP=2 bash "$HERE/release-remote.sh" start "$d" abc123
+  bash "$HERE/release-remote.sh" collect "$d" abc123 "$2" >"$tmp/out" 2>&1; rc=$?
+  [ $rc -eq "$3" ] || fail "collect of a $1 $2 run should exit $3: $rc $(cat "$tmp/out")"
+}
+: >"$tmp/remote"
+judged pass exits 0; judged pass balance 0
+grep -q -- "--shards 8 --front --start-within 600 --finish-within 2400 -- bash -c" "$tmp/remote" && grep -q 'ERA_EXITS_SHARD=.*npx vitest run tests/sim/era-exits.full.test.js' "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
+  || fail "one run plays the split era exit test, and balance: $(cat "$tmp/remote")"
+judged red exits 1; judged red balance 0; judged redbalance balance 1; judged redbalance exits 0; judged redpart exits 1
+judged part exits 75; grep -q 'exits lost shard(s) 0 on GitHub; running it here' "$tmp/out" || fail "a lost shard is named: $(cat "$tmp/out")"
+judged killed exits 75; judged other balance 75; judged down exits 75
+: >"$tmp/remote"; judged slow balance 75
+grep -q cancelled "$tmp/remote" || fail "a run past its limit is cancelled"
+unset FAKE
+
+# release.sh starts both for its commit and hands their place to the suite; --resume starts none.
+peek='for p in exits balance; do bash '"$HERE"'/release-remote.sh collect "$HITL_RELEASE_REMOTE" "$(git rev-parse HEAD)" $p || exit 1; done; echo "main-guard: abc1234 PASS in 1s"'
+commit remote
+: >"$tmp/calls"; : >"$tmp/remote"
+( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" RELEASE_GUARD="$peek" bash "$HERE/release.sh" ) >"$tmp/out" 2>&1; rc=$?
+[ $rc -eq 0 ] && [ "$(grep -c -- "exec --ref $(sha) " "$tmp/remote")" = 1 ] || fail "a release starts one run for its commit: $rc $(cat "$tmp/out" "$tmp/remote")"
+: >"$tmp/remote"
+( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" RELEASE_GUARD="echo 'main-guard: abc1234 PASS in 1s'" bash "$HERE/release.sh" --resume --sha "$(sha)" ) >"$tmp/out" 2>&1
+[ ! -s "$tmp/remote" ] || fail "a resumed release stays on this machine: $(cat "$tmp/remote")"
+: >"$tmp/remote"
+( cd "$tmp/repo" && PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" FAKE=slow RELEASE_GUARD="sleep 1; echo 'main-guard: abc1234 FAIL (golden) in 1s'; exit 1" bash "$HERE/release.sh" ) >"$tmp/out" 2>&1
+[ "$(grep -c cancelled "$tmp/remote")" = 1 ] || fail "a release that ends early cancels its GitHub run: $(cat "$tmp/remote")"
+
+# Local CI's two long steps: after a GitHub pass test:full leaves out the era exit test, without one it
+# plays everything, and a red run is red without a second go.
+ran_as() { # <collect exit> <function>
+  ( SELF="$HERE"; VITEST_WORKERS=2; REMOTE=x
+    for f in full_check balance_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh")"; done
+    eval "remote_part() { return $1; }"
+    npm() { echo "npm $*"; }
+    "$2"; echo "rc=$?" ) | paste -sd' ' -
+}
+[[ "$(ran_as 0 full_check)" == *"--exclude tests/sim/era-exits.full.test.js rc=0" ]] || fail "after a GitHub pass the era exit test is left out here:$(ran_as 0 full_check)"
+[[ "$(ran_as 75 full_check)" == "npm run test:full -- --maxWorkers=2 rc=0" ]] || fail "without GitHub the whole set runs here: $(ran_as 75 full_check)"
+[ "$(ran_as 1 full_check)" = "rc=1" ] && [ "$(ran_as 1 balance_check)" = "rc=1" ] || fail "a red GitHub run fails the step"
+[ "$(ran_as 0 balance_check)" = "rc=0" ] && [ "$(ran_as 75 balance_check)" = "npm run test:balance rc=0" ] || fail "balance runs here only without GitHub"
+
 [ $fails -eq 0 ] && echo "release: all cases pass"
 exit $fails

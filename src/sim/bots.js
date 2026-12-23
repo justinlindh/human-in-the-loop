@@ -37,7 +37,7 @@ import { jobSuggestions } from './jobs.js';
 import { fillInProduct } from './fill-in.js';
 import { advice } from './advisors.js';
 import { companyChoices } from './sizes.js';
-import { PATHS } from '../data/paths.js';
+import { careerPaths } from './progression.js';
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
 let sink = null;
@@ -542,7 +542,7 @@ function hireFor(s, job, need) {
 // game warns that it would leave too little cash.
 function follower(s, { heedHireWarning = false } = {}) {
   for (const p of present(s).filter((x) => x.pathPending)) {
-    dispatch(s, { type: 'choosePath', staffId: p.id, pathId: anyOf(s, `path:${p.id}`, Object.values(PATHS).filter((x) => x.role === p.role)).id });
+    dispatch(s, { type: 'choosePath', staffId: p.id, pathId: anyOf(s, `path:${p.id}`, careerPaths(s, p.role)).id });
   }
   // With nothing to report the advisors fill in with a look at the candidates, which points at no need.
   for (const a of advice(s)) if (a.key !== 'fine' && a.options.some((o) => o.target.tab === 'hire')) hireFor(s, adviceJob(a.key), a.key);
