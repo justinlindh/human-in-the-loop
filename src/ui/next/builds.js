@@ -33,7 +33,9 @@ export function weeksLeft(j, pace) {
 
 export function createBuilds({ open, watch, now = () => performance.now() }) {
   const el = h('div.nx-builds', { 'data-occludes': '', hidden: true });
-  const more = h('button.nx-btn.nx-morebuilds', { type: 'button', hidden: true, onclick: () => { all = !all; sig = ''; } });
+  // A phone has no room to unfold the list over the office, so "+N" opens the projects in Products instead.
+  const more = h('button.nx-btn.nx-morebuilds', { type: 'button', hidden: true, onclick: () => { if (phone) open(first); else { all = !all; sig = ''; } } });
+  let phone = false, first = null, company = null;
   const rows = new Map();   // project id -> row
   const seen = new Map();   // project id -> { week, progress, pace }
   let sig = '';
@@ -53,6 +55,16 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
   return {
     el,
     update(s, size) {
+      // Another company's projects (a new game, a loaded save) are not these ones finishing.
+      if (s !== company) {
+        company = s;
+        seen.clear();
+        rows.clear();
+        el.replaceChildren();
+        all = false;
+        sig = '';
+      }
+      phone = size === 'phone';
       const list = built(s);
       for (const j of list) {
         const was = seen.get(j.id);
@@ -102,13 +114,15 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
       const done = [...rows.values()].filter((r) => r.shippedAt !== null);
       const show = SHOWN[size] ?? SHOWN.desktop;
       const listed = [...done, ...order.map((j) => rows.get(j.id))];
-      const visible = all ? listed : listed.slice(0, show);
+      const open_ = all && !phone;
+      const visible = open_ ? listed : listed.slice(0, show);
       const rest = listed.length - show;
-      const next = `${size}|${all}|${listed.map((r) => r.name.textContent).join('|')}|${done.length}`;
+      first = order[0]?.id ?? null;
+      const next = `${size}|${open_}|${listed.map((r) => r.name.textContent).join('|')}|${done.length}`;
       if (next !== sig) {
         sig = next;
         more.hidden = rest <= 0;
-        setText(more, all ? 'Show fewer' : size === 'phone' ? `+${rest}` : `and ${rest} more`);
+        setText(more, open_ ? 'Show fewer' : phone ? `+${rest}` : `and ${rest} more`);
         el.replaceChildren(...visible.map((r) => r.el), more);
       }
       el.hidden = !listed.length;

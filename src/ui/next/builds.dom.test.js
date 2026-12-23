@@ -59,4 +59,27 @@ describe('what is being built', () => {
     builds.update(s, 'desktop');
     expect(builds.el.hidden).toBe(true);
   });
+
+  it('opens Products from "+N" on a phone instead of stacking rows over the office', () => {
+    const opened = [];
+    const builds = createBuilds({ open: (id) => opened.push(id), watch: () => {} });
+    document.body.append(builds.el);
+    const s = game([job(), job({ id: 'j2', name: 'Later', progress: 5 })]);
+    builds.update(s, 'desktop');
+    builds.update(s, 'phone');
+    builds.el.querySelector('.nx-morebuilds').click();
+    builds.update(s, 'phone');
+    expect(builds.el.querySelectorAll('.nx-build')).toHaveLength(1);
+    expect(opened).toHaveLength(1);
+  });
+
+  it('never calls the last company\'s project shipped', () => {
+    const builds = createBuilds({ open: () => {}, watch: () => {} });
+    document.body.append(builds.el);
+    builds.update(game([job({ progress: 85 })]), 'desktop');
+    const other = game([]);
+    other.week = 40;
+    builds.update(other, 'desktop');
+    expect(builds.el.hidden).toBe(true);
+  });
 });

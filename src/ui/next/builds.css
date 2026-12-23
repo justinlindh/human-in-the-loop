@@ -6,6 +6,9 @@
 .hitl .nx .nx-bname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; font-size: var(--text-label); }
 .hitl .nx .nx-bnote { flex: none; font-size: var(--text-note); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hitl .nx .nx-build .nx-wire { --size-bead: 11px; }
+/* The wire runs the whole row (less its own padding): the gap in the middle takes up the length. */
+.hitl .nx:not([data-size="phone"]) .nx-build { container-type: inline-size; }
+.hitl .nx:not([data-size="phone"]) .nx-build .nx-wire { --run: calc(100cqw - 10px); }
 .hitl .nx .nx-build.nx-stuck { border-color: var(--danger); }
 .hitl .nx .nx-build.nx-stuck .nx-bnote { color: var(--danger); }
 /* The last stretch glows, and the finish lights up and hops. */
@@ -43,5 +46,11 @@
   /* Sideways the needs list stands at the right, so the line keeps the left. */
   .hitl .nx[data-size="phone"] .nx-builds { right: auto; width: 372px; }
   .hitl .nx[data-size="phone"].nx-building .nx-needs { top: calc(var(--topbar-h, 7em) + 6px); max-height: calc(100% - var(--topbar-h, 7em) - 92px); }
+  /* The line above takes the chat's headroom, so the chat's one message runs in with its sender. */
+  .hitl .nx[data-size="phone"].nx-building .nx-yak { padding: 3px; }
+  .hitl .nx[data-size="phone"].nx-building .nx-lines { padding: 2px var(--space-2); }
+  .hitl .nx[data-size="phone"].nx-building .nx-line div:not(.nx-face) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .hitl .nx[data-size="phone"].nx-building .nx-line b { margin-right: 0.4em; }
+  .hitl .nx[data-size="phone"].nx-building .nx-line span { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) { .hitl .nx .nx-build.nx-almost, .hitl .nx .nx-build.nx-shipped { animation: none; } }
