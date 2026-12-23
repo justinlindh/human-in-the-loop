@@ -7,6 +7,7 @@ import { createWire } from '../next/beads.js';
 import { strainOf, STRAIN_WARN } from '../v2content.js';
 import { idleStaff, upkeepShort } from '../needs.js';
 import { jobSuggestions } from '../../sim/jobs.js';
+import { supportLoad } from '../../sim/products.js';
 import { needsSignals } from '../../sim/needs.js';
 import { oversightRequired, oversightProvided } from '../../sim/automation.js';
 import { mentorOf, stalledProject, projectLabel, doingText, jobLabel } from './common.js';
@@ -25,7 +26,11 @@ export function jobTitle(p) {
 const amount = (v, unit) => (unit === 'pct' ? `${v}%` : `${v}`);
 export const changeText = (c) => `${c.label} ${amount(c.from, c.unit)} → ${amount(c.to, c.unit)}`;
 
-const supportCovered = (s) => 1 - (s.ops?.supportShortfall ?? 0);
+// This week's staffing, as the suggested jobs count it, so the heading and a job never disagree.
+function supportCovered(s) {
+  const { have, need } = supportLoad(s);
+  return need > 0 ? Math.min(1, have / need) : 1;
+}
 function checkingCovered(s) {
   // Nothing to check until automation unlocks, as on the Ops screen.
   if (s.unlocks && s.unlocks.automation == null) return 1;
@@ -84,6 +89,7 @@ export function peopleList(ctx, { openCard, compare }) {
     // A mock game (?mock=) keeps no pets list.
     const jobs = jobSuggestions({ pets: [], ...s }, p.id);
     const open = openFor === p.id;
+    const who = p.mood === 'burnout' ? `${jobTitle(p)}, burnt out` : jobTitle(p);
     const give = (job) => {
       if (!ctx.act({ type: 'assign', staffId: p.id, assignment: job.assignment }).ok) return;
       ctx.sfx('confirm');
@@ -94,8 +100,16 @@ export function peopleList(ctx, { openCard, compare }) {
       h('div.nx-p-idlehead', null,
         portrait(p, 48),
         h('div.nx-p-who', null, h('b', { text: `${p.name} is idle` }),
-          h('span', { text: jobs.length ? `${jobTitle(p)}. ${jobs.length === 1 ? 'One job' : `${jobs.length} jobs`} would suit:` : `${jobTitle(p)}, ${doingText(s, p).toLowerCase()}` })),
-        h('button.btn.small.go.nx-p-give', { type: 'button', 'aria-expanded': String(open), onclick: () => { openFor = open ? null : p.id; redraw(); } }, 'Give work'),
+          h('span', { text: jobs.length ? `${who}. ${jobs.length === 1 ? 'One job' : `${jobs.length} jobs`} would suit` : `${who}, ${doingText(s, p).toLowerCase()}` })),
+        h('button.btn.small.go.nx-p-give', {
+          type: 'button', 'aria-expanded': String(open),
+          onclick: () => {
+            openFor = open ? null : p.id;
+            redraw();
+            // On a short screen the jobs open below the edge.
+            if (openFor) view.el.querySelector('.nx-p-idle')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+          },
+        }, 'Give work'),
         h('button.btn.small.nx-p-leave', { type: 'button', onclick: () => { ctx.leftNeeds?.leave([`idle:${p.id}`]); redraw(); } }, 'Leave it')),
       h('div.nx-p-jobs', null,
         ...jobs.map((job) => h('button.btn.nx-p-job', { type: 'button', onclick: () => give(job) },
