@@ -34,5 +34,23 @@ expect 0 'holder is the parent' flock "$L" bash -c 'export HITL_RENDER_LOCK_HELD
 expect 0 'holder is a grandparent' flock "$L" bash -c 'export HITL_RENDER_LOCK_HELD=$$; bash -c "bash \"\$0\" \"\$1\"" "$0" "$1"' "$HELD" "$L"
 expect 1 'holder of a different lock' flock "$OTHER" bash -c 'export HITL_RENDER_LOCK_HELD=$$; bash "$0" "$1"' "$HELD" "$L"
 
+# Inside a user namespace the outside holder's open files can't be read and HITL_NETNS_LOCKS stands in.
+# GitHub's runners refuse the namespace.
+if unshare --map-root-user --net true 2>/dev/null; then
+  # The exit after it keeps the holder's shell from exec'ing into the namespace itself.
+  inside='unshare --map-root-user --net bash "$0" "$1"; exit'
+  held_in() { flock "$L" bash -c 'export HITL_RENDER_LOCK_HELD=$$ HITL_NETNS_LOCKS="$2"; '"$inside" "$HELD" "$L" "$1"; }
+  expect 0 'nested taker inside a namespace' held_in "$(readlink -f "$L")"
+  expect 1 'namespace list names another lock' held_in "$OTHER"
+  expect 1 'namespace without a list' held_in ''
+  expect 1 'stale list, dead holder' env HITL_RENDER_LOCK_HELD="$dead" HITL_NETNS_LOCKS="$L" unshare --map-root-user --net bash "$HELD" "$L"
+  flock "$L" sleep 60 & other=$!; bg+=("$other")
+  for _ in $(seq 50); do sib="$(pgrep -P "$other")"; [ -n "$sib" ] && break; sleep 0.1; done
+  expect 1 'stale list, holder that is not an ancestor' env HITL_RENDER_LOCK_HELD="$sib" HITL_NETNS_LOCKS="$(readlink -f "$L")" unshare --map-root-user --net bash "$HELD" "$L"
+  kill "$other" "$sib" 2>/dev/null; wait 2>/dev/null
+  # A list is not consulted when the holder's files can be read.
+  expect 1 'list ignored outside a namespace' env HITL_RENDER_LOCK_HELD=$$ HITL_NETNS_LOCKS="$(readlink -f "$L")" bash "$HELD" "$L"
+fi
+
 [ $fails -eq 0 ] && echo "render-lock-held: all cases pass" || echo "render-lock-held: $fails failing"
 [ $fails -eq 0 ]

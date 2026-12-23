@@ -7,6 +7,7 @@ import { createWire } from '../next/beads.js';
 import { TIRED_STAMINA, strainOf, STRAIN_WARN } from '../v2content.js';
 import { idleStaff, upkeepShort } from '../needs.js';
 import { jobSuggestions } from '../../sim/jobs.js';
+import { oversightRequired, oversightProvided } from '../../sim/automation.js';
 import { mentorOf, stalledProject, projectLabel, doingText, jobLabel } from './common.js';
 
 // The one figure a person's bar shows.
@@ -23,6 +24,16 @@ export function jobTitle(p) {
 const amount = (v, unit) => (unit === 'pct' ? `${v}%` : `${v}`);
 export const changeText = (c) => `${c.label} ${amount(c.from, c.unit)} → ${amount(c.to, c.unit)}`;
 
+const supportCovered = (s) => 1 - (s.ops?.supportShortfall ?? 0);
+function checkingCovered(s) {
+  // Nothing to check until automation unlocks, as on the Ops screen.
+  if (s.unlocks && s.unlocks.automation == null) return 1;
+  const need = oversightRequired(s);
+  return need > 0 ? oversightProvided(s) / need : 1;
+}
+// The share covered, said only when some of it is not.
+const coveredNote = (share) => (share < 0.995 ? `${Math.round(share * 100)}% covered` : '');
+
 // Everyone in the order the list shows them: [{ key, title, note, people }].
 export function groupsOf(s) {
   const groups = new Map();
@@ -33,8 +44,9 @@ export function groupsOf(s) {
   group('idle', 'Nothing to do');
   for (const j of s.projects) group(`project:${j.id}`, projectLabel(s, j), stalledProject(s, j) ? 'nobody on it' : '');
   const short = upkeepShort(s);
-  group('maintenance', 'Upkeep', short ? `needs ${short} more` : '');
-  group('support', jobLabel(s, 'support'));
+  group('maintenance', 'Maintenance', short ? `needs ${short} more` : '');
+  group('support', jobLabel(s, 'support'), coveredNote(supportCovered(s)));
+  group('oversight', jobLabel(s, 'oversight'), coveredNote(checkingCovered(s)));
   const responders = s.outage?.responderIds ?? [];
   for (const p of s.staff) {
     const type = p.assignment?.type ?? 'idle';
@@ -44,21 +56,22 @@ export function groupsOf(s) {
     else if (responders.includes(p.id)) g = groups.get('responding');
     else if (type === 'project') g = groups.get(`project:${p.assignment.targetId}`) ?? group('project', 'Project');
     else if (type === 'mentor') g = group('mentor', 'Mentoring');
-    else if (type === 'maintenance' || type === 'support' || type === 'idle') g = groups.get(type);
+    else if (type === 'maintenance' || type === 'support' || type === 'oversight' || type === 'idle') g = groups.get(type);
     else g = group(type, jobLabel(s, type));
     g.people.push(p);
   }
   const away = groups.get('away');
   if (away) { groups.delete('away'); groups.set('away', away); }
   for (const g of groups.values()) g.people.sort((a, b) => energyOf(a) - energyOf(b) || a.name.localeCompare(b.name));
-  return [...groups.values()].filter((g) => g.people.length || g.note === 'nobody on it');
+  // A group with something to say stays, even with nobody in it.
+  return [...groups.values()].filter((g) => g.people.length || g.note);
 }
 
 export function peopleList(ctx, { openCard, compare }) {
   // On a small screen the banner offers "Give work", and the jobs open under it.
   let openFor = null;
   const view = liveView(
-    (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), upkeepShort(s), s.staff.length, capacityOf(s),
+    (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), upkeepShort(s), coveredNote(supportCovered(s)), coveredNote(checkingCovered(s)), s.staff.length, capacityOf(s),
       s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}${p.remote ? 'r' : ''}${p.pathPending ? 'p' : ''}${wornOut(p) ? 'w' : ''}${strainOf(p) >= STRAIN_WARN ? 's' : ''}${ctx.growth?.hasUnseen(p.id) ? 'g' : ''}${p.salary}`).join()].join('|'),
     (s, bind) => render(s, bind));
   const redraw = () => view.update(ctx.getState(), true);

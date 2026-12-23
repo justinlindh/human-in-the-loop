@@ -18,6 +18,18 @@ describe('the people list', () => {
     expect(groups.flatMap((g) => g.people).filter((p) => p.id === s.staff[1].id)).toHaveLength(1);
   });
 
+  it('says how short maintenance and support are only when they are', () => {
+    const s = game();
+    s.staff[1].assignment = { type: 'maintenance', targetId: null };
+    const note = (key) => groupsOf(s).find((g) => g.key === key)?.note;
+    s.ops = { ...s.ops, maintenanceShortfall: 0, supportShortfall: 0 };
+    expect(note('maintenance')).toBe('');
+    expect(note('support')).toBeFalsy();
+    s.ops = { ...s.ops, maintenanceShortfall: 0.5, supportShortfall: 0.38 };
+    expect(note('maintenance')).toBe('needs 1 more');
+    expect(note('support')).toBe('62% covered');
+  });
+
   it('offers an idle person jobs, and Leave it leaves them', () => {
     const s = game();
     const left = new Set();

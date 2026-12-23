@@ -16,6 +16,8 @@ import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatC
 import { goNeed } from '../needs.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
+import { createSmallQuestion } from './smallQuestion.js';
+import { openSmall } from '../smallPrompt.js';
 import { createChatChrome } from './chatChrome.js';
 import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
@@ -106,7 +108,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const chatList = h('div.nx-lines');
   const yak = h('div.nx-yak.nx-quiet', { 'data-occludes': '' });
   const chrome = createChatChrome({ yak, mascot: () => img('yak', 92, 'nx-mascot'), onReply: () => showChat() });
-  yak.append(chrome.head, chatList);
+  const smallAsk = createSmallQuestion({
+    answer: (id, i) => ui.answerPrompt(id, i),
+    shown: (id) => ui.promptShown(id),
+    secondsLeft: (id) => controls.openLeft?.('prompt', id) ?? null,
+  });
+  yak.append(chrome.head, smallAsk.el, chatList);
 
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.nx-redline', { hidden: true });
@@ -153,7 +160,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function showPrompt(id) { showChat(); chatFor = true; chatPanel.revealPrompt(id); }
 
   // Anything that opens over the screen closes a box standing there first.
-  const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; } };
+  const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; }, get productPage() { return ui.productPage; } };
   function go(target) {
     if (target?.[0] === 'yak') showPrompt(target[1]);
     else if (target?.[0] === 'money') { boxClose()?.click(); ui.openMoney(); }
@@ -267,6 +274,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setHidden(mail, !mailOn(s));
     if (!mail.hidden) { const unread = unreadCount(s); setHidden(mailCount, !unread); setText(mailCount, unread); }
     question.update(s, s.pendingDecision ?? null);
+    smallAsk.update(s);
+    toggleClass(yak, 'nx-small-open', !smallAsk.el.hidden);
     toggleClass(layer, 'nx-asking', question.open);
     toggleClass(layer, 'nx-banded', question.big);
     const preview = previewView?.cells.cash;
@@ -280,6 +289,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
     if (now - slowAt >= 250) {
       slowAt = now;
+      ui.productPage?.update(s);
       const net = weeklyNet(s);
       setText(week, net == null ? '' : fmtMoney(net, { sign: true }));
       toggleClass(week, 'nx-bad', net < 0);
@@ -295,7 +305,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         calendar.replaceChildren(h('span.nx-now', { text: 'Now' }), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` })));
       }
 
-      const rows = needRows(s, ui.extraNeeds?.(s) ?? [], left.for(s));
+      // A small question is already on screen in the chat, so it has no row.
+      const asked = new Set(openSmall(s).map((p) => `prompt:${p.id}`));
+      const rows = needRows(s, ui.extraNeeds?.(s) ?? [], left.for(s)).filter((r) => !asked.has(r.key));
       const danger = rows.find((r) => r.tone === 'danger');
       setHidden(redline, !danger);
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
@@ -316,6 +328,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   }
 
   function say(e, s) {
+    // An open small question's own post is the question above the lines.
+    if (openSmall(s).some((p) => p.chatId === e.id)) return;
     const who = s.staff.find((p) => p.id === e.fromId || p.name === e.from);
     const face = who ? portraitImg(who, 34) : h('div.nx-face', null, icon(e.from?.startsWith('@') ? (chatApp(s).id === 'yak' ? BOT_ICON[e.from] ?? 'bot.generic' : 'brand.desknet') : 'bot.news', { size: 24 }));
     lines.push(h('div.nx-line', null, face,

@@ -25,6 +25,7 @@ import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
+import { createProductPage } from './productPage.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
 import { icon } from './icons.js';
@@ -149,7 +150,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     meaningLog: new Map(),
     modal: null,
     // A simple modal card for panel-owned dialogs (career paths, training). Returns a close function.
-    openModal({ title, iconName, body, cls = '', onClose = null }) {
+    // `back` adds a button beside the close button that closes the card and then runs it.
+    openModal({ title, iconName, body, cls = '', onClose = null, back: goBack = null }) {
       ctx.modal?.close();
       const back = h('div.modal-back.generic');
       const dock = h('div.modal-dock');
@@ -162,6 +164,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
       back.append(h(`div.modal${cls ? `.${cls}` : ''}`, null,
         h('div.mhead', null, iconName ? icon(iconName, { size: 24 }) : null, h('h2', { text: title }), h('span.spacer'),
+          goBack ? h('button.btn.mback', { type: 'button', text: 'Back', onclick: () => { close(); goBack(); } }) : null,
           h('button.btn.x', { title: 'Close (Esc)', onclick: close }, icon('close'))),
         h('div.mbody', null, body), dock));
       layer.insertBefore(back, toasts.el);
@@ -185,6 +188,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.leftNeeds = createLeftNeeds({ act: (a) => act(a, { quiet: true }), live: getState });
   ui.currentMenu = () => menu.current;
   ui.pickPeople = createPickPeople(ctx);
+  ui.productPage = createProductPage(ctx, ui);
+  ctx.productPage = ui.productPage;
   ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
   const hud = createHud({ root: layer, controls, ui });
@@ -195,19 +200,22 @@ export function createUI({ root, getState, dispatch, controls }) {
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(() => requestAnimationFrame(() => layer.style.setProperty('--bottom-h', `${bottom.offsetHeight}px`))).observe(bottom);
   }
+  // An option's opens (a panel, or an item to place) is acted on once the answer succeeds.
+  ui.answerPrompt = (promptId, choice) => {
+    const opens = getState()?.chatPrompts?.find((p) => p.id === promptId)?.options?.[choice]?.opens;
+    if (!act({ type: 'answerPrompt', promptId, choice }).ok) return;
+    sfx('confirm');
+    if (opens) openTarget(ctx, opens);
+  };
+  // The first time a reply prompt is actually on screen its expiry may start (shownExpiry, with or without the queue).
+  ui.promptShown = (promptId) => { if (pacingOn('shownExpiry')) act({ type: 'promptShown', promptId }); };
   const chat = createChat(bottom, {
     getState,
     onName: (id) => { controls.focusStaff?.(id); menu.open('staff', { staffId: id }); },
-    // An option's opens (a panel, or an item to place) is acted on once the answer succeeds.
-    onAnswer: (promptId, choice) => {
-      const opens = getState()?.chatPrompts?.find((p) => p.id === promptId)?.options?.[choice]?.opens;
-      if (!act({ type: 'answerPrompt', promptId, choice }).ok) return;
-      sfx('confirm');
-      if (opens) openTarget(ctx, opens);
-    },
+    onAnswer: ui.answerPrompt,
     onPost: (id) => { const r = act({ type: 'postMessage', id }); if (r.ok) sfx('confirm'); return r; },
-    // The first time a reply prompt is actually on screen its expiry may start (shownExpiry, with or without the queue).
-    onShown: (promptId) => { if (pacingOn('shownExpiry')) act({ type: 'promptShown', promptId }); },
+    onShown: ui.promptShown,
+    secondsLeft: (id) => controls.openLeft?.('prompt', id) ?? null,
   });
   const menu = createMenu({
     bottom, panelRoot: layer, panels: PANELS, ctx,
