@@ -241,7 +241,8 @@ function optionsFor(state, a) {
       } else if (eraAtLeast(state, 'agents')) {
         putOn('checking the agents', 'oversight', 'Hire someone to check the agents');
         if (isUnlocked(state, 'automation')) opt('Hand some routine work to agents', 'automation');
-      } else {
+      } else if (isUnlocked(state, 'company')) {
+        // A new company's first weeks are not the time to be sent to a menu it doesn't have yet.
         opt(id === 'web2' ? 'Plan for old-browser testing before you ship' : 'Check the cash you can keep through the bust', 'reports');
       }
       opt('Start something built for the new era', 'build');

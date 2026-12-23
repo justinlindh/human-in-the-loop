@@ -73,6 +73,17 @@ function weeksThrough(left, stages, rate) {
   return rate > 0 ? gone + Math.ceil(left / rate) : null;
 }
 
+// The project a line is about. stops: nobody would finish it.
+const about = (j, stops) => ({ id: j.id, name: j.name, stops });
+
+// What suffers between two readings of the meters, each line with the project it is about, or null. A project's crew
+// is only listed when the project would stop.
+const suffers = (state, before, after) => Object.entries(compare(before, after).worse).map(([key, line]) => {
+  const [kind, id] = key.split(':');
+  const j = (kind === 'crew' || kind === 'project') && state.projects.find((x) => x.id === id);
+  return { ...line, project: j ? about(j, kind === 'crew') : null };
+});
+
 // What suffers while someone is away: the cover that drops, and each project's weeks with them gone and then back at
 // `job`. A project that nobody finishes shows its crew instead.
 function waits(state, staffId, { startsIn, weeksAway }, job) {
@@ -82,15 +93,15 @@ function waits(state, staffId, { startsIn, weeksAway }, job) {
   const { s: back, p: returned } = rehearsal(state, staffId);
   returned.assignment = job;
   const before = meters(state), after = meters(gone);
-  const worse = Object.entries(compare(before, after).worse).filter(([key]) => !/^(crew|project):/.test(key)).map(([, c]) => c);
+  const worse = suffers(state, before, after).filter((c) => !c.project);
   const [now, without, later] = [state, gone, back].map(projectRates);
   for (const j of state.projects) {
     const from = weeksToShip(j, now[j.id]);
     if (from === null) continue;
     const to = weeksThrough(j.pointsNeeded - j.progress, [[startsIn, now[j.id]], [weeksAway, without[j.id]]], later[j.id]);
     const crew = before[`crew:${j.id}`];
-    if (to === null) worse.push({ label: crew.label, from: crew.value, to: after[`crew:${j.id}`].value, unit: crew.unit });
-    else if (to > from) worse.push({ label: before[`project:${j.id}`].label, from, to, unit: 'count' });
+    if (to === null) worse.push({ label: crew.label, from: crew.value, to: after[`crew:${j.id}`].value, unit: crew.unit, project: about(j, true) });
+    else if (to > from) worse.push({ label: before[`project:${j.id}`].label, from, to, unit: 'count', project: about(j, false) });
   }
   return worse;
 }
@@ -123,7 +134,7 @@ function lighterJob(state, now) {
   return {
     kind: 'job', action: { type: 'assign', staffId: now.id, assignment: best.assignment }, label: best.label,
     change: [best.energy, best.meaning].filter((c, i) => i === 0 || moved(c)),
-    worse: Object.values(compare(meters(state), meters(best.s)).worse),
+    worse: suffers(state, meters(state), meters(best.s)),
     cost: { cash: 0, weeksAway: 0, startsIn: 0 },
   };
 }

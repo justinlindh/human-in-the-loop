@@ -191,6 +191,10 @@ export const B = {
   },
   // How many left rows of the "things need you" list a save keeps, and the longest key one may have.
   needsLeft: { max: 100, keyLength: 80 },
+  // The latest week the Office and Company menus arrive, and the team size that brings Office before that (menus.js).
+  menus: { office: { staff: 3, afterWeek: 26 }, company: { afterWeek: 13 } },
+  // The longest key a one-time tip may have.
+  tipKeyLength: 80,
   launchbotVersionStep: 5,
   // Apprenticeship Program: skill added to each junior candidate; Blameless Postmortems: knowledge each engineer gains when an outage clears.
   apprenticeSkillBonus: 10, blamelessKnowledge: 5,

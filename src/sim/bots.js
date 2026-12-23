@@ -545,9 +545,9 @@ function hireFor(s, job, need) {
 }
 
 // A player on autopilot: takes every offer, hires only when the game points at a missing person, and picks at
-// random on cards, career paths and candidates. With heedHireWarning it skips a hire for a failing product when the
-// game warns that it would leave too little cash.
-function follower(s, { heedHireWarning = false } = {}) {
+// random on cards, career paths and candidates. It skips a hire for a failing product when the game warns that it
+// would leave too little cash, unless heedHireWarning is false.
+function follower(s, { heedHireWarning = true } = {}) {
   for (const p of present(s).filter((x) => x.pathPending)) {
     dispatch(s, { type: 'choosePath', staffId: p.id, pathId: anyOf(s, `path:${p.id}`, careerPaths(s, p.role)).id });
   }
