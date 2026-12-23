@@ -13,6 +13,8 @@ The `founding` case opens the company screen from the title and changes each fou
 
 The `saves` case fills every save slot (long names, a finished company, one from another build) and fails when a key on the title or in Save files loses an edge, its lip or its focus ring to the scrolling list around it. A default run adds `iphone-se-land`.
 
+The `score` case shows the end-of-run screen with six ending lines and fails when a button is covered or off screen, the card scrolls with no "More below" mark (or keeps it at the bottom), or the last line stays under the buttons. Run it on a score screen change (`--only score`). A default run adds `iphone-se-land`.
+
 The `yakdecision` case opens the big Yak, raises a decision, checks the card is on top, answers it and checks the clock runs again; it also checks the minimize button is 44 px.
 
 The `skip` case also checks caption ownership during overlapping moments, queued warning suppression and release, and ending spotlights when the player opens Staff. The cases that touch a person or an item in the scene (`skip`, `taps`, `placement`) first wait up to 60 s for the renderer to have people in the office, which happens once the models have loaded; if nobody appears they fail with "nobody was in the office after 60 s". A tap on a person that opens nothing reports what was under the finger.
