@@ -6,7 +6,7 @@ import { applyCompatibility } from './web2.js';
 import { chance, pick } from './rng.js';
 import { clamp, newId, marketYear, shortText } from './util.js';
 import { sunsetProduct } from './products.js';
-import { findStaff, tryAssign, removeStaff, makeCandidate, staffMods, endMentorshipsOf } from './staff.js';
+import { findStaff, tryAssign, removeStaff, makeCandidate, staffMods, goAway } from './staff.js';
 import { liveProducts, findProduct } from './projects.js';
 import { priceHike } from './vendors.js';
 import { retire } from './endgame.js';
@@ -106,13 +106,6 @@ export const REQUIRE_REASON = {
   dealTakeable: 'No deal you can take right now', expansionReady: 'The expansion is not open yet',
 };
 
-function sendAway(state, p, weeks) {
-  p.mood = 'away';
-  p.assignment = { type: 'sabbatical', targetId: null };
-  p.sabbaticalWeeksLeft = weeks;
-  endMentorshipsOf(state, p);
-}
-
 function pivot(ctx) {
   const { state } = ctx;
   const live = liveProducts(state);
@@ -167,7 +160,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
     if (fx.strain) person.strain = clamp((person.strain ?? 0) + fx.strain, 0, 100);
     if (fx.knowledge) person.knowledge = clamp(person.knowledge + fx.knowledge, 0, 100);
     if (fx.salaryPct) person.salary = Math.round((person.salary * (1 + fx.salaryPct / 100)) / 10) * 10;
-    if (fx.awayWeeks && person.mood !== 'away') sendAway(state, person, fx.awayWeeks);
+    if (fx.awayWeeks && person.mood !== 'away') goAway(state, person, { weeks: fx.awayWeeks });
     if (fx.assign) {
       if (fx.assign.type === 'mentor') {
         const m = person.seniority === 'junior' ? freeMentor(state, person) : null;

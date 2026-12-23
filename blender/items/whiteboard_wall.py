@@ -44,7 +44,23 @@ def l3():
     return parts
 
 
+def legs(x, y, back, top, depth):
+    """What the board stands on when there is no wall behind it, in the frame's own wood: a post under each
+    end on a long foot, both level with the board's back so it can still hang flat."""
+    parts = []
+    for sx in (-1, 1):
+        parts.append(front(f'post{sx}', 0.07, top, 0.026, 0.01, sx * x, y, top / 2, 'wood_honey', bevel=0.006))
+        parts.append(slab(f'foot{sx}', 0.09, depth, 0.05, 0.03, (sx * x, back - depth / 2, 0.025), 'wood_honey', bevel=0.01))
+    if top > 0.5:
+        parts.append(front('brace', 2 * x, 0.05, 0.02, 0.008, 0, y, 0.3, 'wood_honey', bevel=0.006))
+    return parts
+
+
+LEGS = {2: dict(x=0.8, y=0.455, back=0.472, top=0.74, depth=0.42), 3: dict(x=1.05, y=0.474, back=0.498, top=0.14, depth=0.5)}
+
 for lvl, fn in ((1, l1), (2, l2), (3, l3)):
     reset()
     join(fn(), f'whiteboard_wall_l{lvl}')
+    if lvl in LEGS:
+        join(legs(**LEGS[lvl]), f'whiteboard_wall_l{lvl}_legs')
     export(tier_path(lvl), budget=BUDGET[lvl])

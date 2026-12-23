@@ -240,6 +240,36 @@ export function endMentorshipsOf(state, person) {
   }
 }
 
+// Sends someone away for some weeks. In the middle of a workshop the leave is booked instead, in flags.leaveBooked,
+// and startBookedLeave begins it the week after the workshop lands. Returns whether they left now.
+// label: what the interface calls it (none for a sabbatical); backToProject: they return to the project they're on.
+export function goAway(state, p, { weeks, label = null, backToProject = false }) {
+  if (p.training) {
+    (state.flags.leaveBooked ??= {})[p.id] = { weeks, label, backToProject };
+    return false;
+  }
+  if (backToProject && p.assignment.type === 'project') state.flags[`returnTo_${p.id}`] = p.assignment.targetId;
+  p.mood = 'away';
+  p.assignment = { type: 'sabbatical', targetId: null };
+  p.sabbaticalWeeksLeft = weeks;
+  if (label) state.flags[`awayFor_${p.id}`] = label;
+  endMentorshipsOf(state, p);
+  return true;
+}
+
+// Begins the leave of everyone whose workshop has landed. onLeave(person, leave) runs for each.
+export function startBookedLeave(state, onLeave) {
+  const booked = state.flags.leaveBooked ?? {};
+  for (const [id, leave] of Object.entries(booked)) {
+    const p = findStaff(state, id);
+    if (p?.training) continue;
+    delete booked[id];
+    if (!p || p.mood === 'away') continue;
+    goAway(state, p, leave);
+    onLeave(p, leave);
+  }
+}
+
 // Removes a person from staff and runs departure bookkeeping.
 export function removeStaff(state, person) {
   state.staff = state.staff.filter((p) => p.id !== person.id);
@@ -334,13 +364,9 @@ export function validateAssignment(state, p, a) {
 
 // Applies an assignment after validation; shared by the action and by events.
 export function applyAssignment(state, p, a) {
+  if (a.type === 'sabbatical') { goAway(state, p, { weeks: B.sabbaticalWeeks }); return; }
   const needsTarget = a.type === 'project' || a.type === 'mentor';
   p.assignment = { type: a.type, targetId: needsTarget ? a.targetId : null };
-  if (a.type === 'sabbatical') {
-    p.mood = 'away';
-    p.sabbaticalWeeksLeft = B.sabbaticalWeeks;
-    endMentorshipsOf(state, p);
-  }
 }
 
 export function tryAssign(state, p, a) {
@@ -354,7 +380,11 @@ registerAction('assign', (ctx, { staffId, assignment }) => {
   const p = findStaff(ctx.state, staffId);
   if (!p) return { ok: false, reason: 'No such staff member' };
   const reason = tryAssign(ctx.state, p, assignment);
-  return reason ? { ok: false, reason } : { ok: true };
+  if (reason) return { ok: false, reason };
+  if (assignment.type === 'sabbatical' && p.mood !== 'away') {
+    ctx.emit({ type: 'toast', text: `${p.name}'s sabbatical starts right after the workshop.`, tone: 'good', topic: 'timeoff', subjectId: p.id, short: 'Workshop first, then away' });
+  }
+  return { ok: true };
 });
 
 export function levelUp(ctx, p) {

@@ -128,7 +128,7 @@ function legacyOfficePanel(ctx) {
               confirmButton(`Sell ${fmtMoney(refund(it, o.level))}`, 'Sell? Click again', 'small', () => ctx.act({ type: 'sellItem', id: o.id }))));
         });
         const card = h('div.card.item', null,
-          h('div.row', null, h('span.iico', null, icon(`item.${it.id}`, { size: 30 })), h('div', { style: { minWidth: 0 } },
+          h('div.row', null, h('span.iico', null, icon(`item.${it.id}`, { size: 64 })), h('div', { style: { minWidth: 0 } },
             h('b.iname', { text: it.name }), h('div.small.muted', { text: it.desc }), kindTag(it))),
           owned.length ? null : h('div.small', null, h('b', { text: 'Level 1: ' }), effectWords(it.effects[0])),
           ...copies,
@@ -267,7 +267,7 @@ function buildPalette(ctx, arg) {
         const eff = it.effects?.[0] && Object.keys(it.effects[0]).length ? effectWords(it.effects[0]) : null;
         const adj = adjacencyLine(it);
         const c = h('div.card.item.pal', { dataset: { item: it.id } },
-          h('div.row', null, h('span.iico', null, icon(`item.${it.id}`, { size: 30 })),
+          h('div.row', null, h('span.iico', null, icon(`item.${it.id}`, { size: 64 })),
             h('div', { style: { minWidth: 0, flex: 1 } },
               h('div.row', null, h('b.iname', { text: it.name }), h('span.spacer'), h('span.pill.num', { title: 'Footprint in tiles', text: `${f.w}x${f.h}` })),
               h('div.small.muted', { text: it.desc ?? '' }), kindTag(it))),

@@ -8,7 +8,7 @@
 .hitl .item { display: flex; flex-direction: column; gap: 0.45em; }
 .hitl .item.owned { background: #eefaf3; }
 .hitl .item.locked { opacity: 0.65; }
-.hitl .item .iico { flex: none; width: 2.6em; height: 2.6em; display: grid; place-items: center; background: var(--cream-2); border: 0.13em solid var(--ink); border-radius: 0.7em; }
+.hitl .item .iico { flex: none; display: grid; place-items: center; }
 .hitl .item .iname { font-size: 1.05em; }
 .hitl .copy { display: flex; flex-direction: column; gap: 0.25em; border-top: 0.12em dashed var(--line); padding-top: 0.4em; }
 .hitl .lvpips { display: inline-flex; gap: 0.2em; }

@@ -3,6 +3,7 @@ import { dispatch, tick, trainOffer, trainReason, createGame } from '../../src/s
 import { staffUpkeep, topStats } from '../../src/sim/staff.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { makeCtx } from '../../src/sim/registry.js';
+import { applyEffects } from '../../src/sim/effects.js';
 import { B } from '../../src/sim/balance.js';
 import { TRAINING, TRAINING_TRAITS } from '../../src/data/training.js';
 import { TRAITS } from '../../src/data/traits.js';
@@ -281,6 +282,21 @@ describe('ideas', () => {
     expect(again('course')).toBe(true);
   });
 
+  it('is never a pair already being built', () => {
+    T.idea = { conference: 1, course: 1 };
+    const s = rich();
+    const pairs = s.market.unlockedCategories.flatMap((c) => s.market.unlockedAngles.map((a) => [c, a]))
+      .filter(([c, a]) => !CATEGORIES[c].compliance && !ANGLES[a].agentic && comboFit(c, a) >= T.ideaFit && !(`${c}:${a}` in s.discoveredCombos));
+    expect(pairs.length).toBeGreaterThan(1);
+    s.projects = pairs.slice(1).map(([category, angle], i) => ({ id: `j${i}`, kind: 'new', category, angle }));
+    expect(landed(land(s, person(s), 'conference'))[0].idea).toEqual({ category: pairs[0][0], angle: pairs[0][1] });
+
+    const t = rich();
+    t.projects = pairs.map(([category, angle], i) => ({ id: `j${i}`, kind: 'new', category, angle }));
+    expect(landed(land(t, person(t), 'conference'))[0].idea).toBeNull();
+    expect([t.comboIdeas, t.training.lastIdeaWeek]).toEqual([{}, null]);
+  });
+
   it('with no pair left, nothing happens', () => {
     T.idea = { conference: 1, course: 1 };
     const s = rich();
@@ -301,6 +317,70 @@ describe('ideas', () => {
     expect(s.products.some((x) => x.category === category && x.angle === angle)).toBe(true);
     expect(s.comboIdeas).toEqual({});
     expect(s.discoveredCombos[`${category}:${angle}`]).toBeDefined();
+  });
+});
+
+describe('time off during a workshop starts after it lands', () => {
+  const inWorkshop = () => {
+    const s = rich();
+    const p = person(s, 'engineer', { hiredWeek: 0 });
+    s.flags.vacationDue = Object.fromEntries(s.staff.map((x) => [x.id, 1e6]));
+    s.policies.sabbatical = true;
+    expect(go(s, p, 'workshop').ok).toBe(true);
+    return { s, p };
+  };
+  const who = (s, p) => s.staff.find((x) => x.id === p.id);
+  // The workshop lands with them at their desk, and they leave in the week after.
+  const landsThenLeaves = (s, p, weeks, label) => {
+    expect(who(s, p).mood).not.toBe('away');
+    expect(landed(tick(s)).map((e) => e.staffId)).toEqual([p.id]);
+    expect(who(s, p).mood).not.toBe('away');
+    tick(s);
+    expect(who(s, p)).toMatchObject({ mood: 'away', assignment: { type: 'sabbatical', targetId: null } });
+    expect(who(s, p).sabbaticalWeeksLeft).toBe(weeks - 1);
+    expect(s.flags[`awayFor_${p.id}`]).toBe(label);
+  };
+
+  it('a vacation that falls due waits a week', () => {
+    const { s, p } = inWorkshop();
+    s.flags.vacationDue[p.id] = s.week;
+    landsThenLeaves(s, p, B.vacationWeeks, 'Vacation');
+  });
+
+  it('time off the player gives is booked, and they go back to their project after it', () => {
+    const { s, p } = inWorkshop();
+    s.projects.push({ id: 'jx', kind: 'craft', name: 'x', category: null, angle: null, model: null, size: 'small', researchId: null, pointsNeeded: 1e9, progress: 0,
+      stats: { features: 0, polish: 0, reliability: 0, novelty: 0 }, productId: null, startedWeek: s.week, bankedHype: 0 });
+    p.assignment = { type: 'project', targetId: 'jx' };
+    const r = dispatch(s, { type: 'timeOff', staffId: p.id });
+    expect(r.ok).toBe(true);
+    expect(r.events.filter((e) => e.type === 'toast').map((e) => e.text)).toEqual([`${p.name} is taking two weeks off, right after the workshop.`]);
+    expect(p.assignment.type).toBe('project');
+    landsThenLeaves(s, p, B.timeOffWeeks, 'Time off');
+    tick(s);
+    expect(who(s, p)).toMatchObject({ mood: 'ok', assignment: { type: 'project', targetId: 'jx' } });
+  });
+
+  it('a sabbatical waits too, and the last choice of the two counts', () => {
+    const { s, p } = inWorkshop();
+    expect(dispatch(s, { type: 'timeOff', staffId: p.id }).ok).toBe(true);
+    expect(dispatch(s, { type: 'assign', staffId: p.id, assignment: { type: 'sabbatical', targetId: null } }).ok).toBe(true);
+    landsThenLeaves(s, p, B.sabbaticalWeeks, undefined);
+  });
+
+  it('so does a break from a decision', () => {
+    const { s, p } = inWorkshop();
+    applyEffects(makeCtx(s), { awayWeeks: 4 }, p.id);
+    landsThenLeaves(s, p, 4, undefined);
+  });
+
+  it('survives a save, and someone who left the company takes the booking with them', () => {
+    const { s, p } = inWorkshop();
+    dispatch(s, { type: 'timeOff', staffId: p.id });
+    landsThenLeaves(JSON.parse(JSON.stringify(s)), p, B.timeOffWeeks, 'Time off');
+    dispatch(s, { type: 'fire', staffId: p.id });
+    tick(s);
+    expect(s.flags.leaveBooked).toEqual({});
   });
 });
 

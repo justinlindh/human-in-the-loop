@@ -195,13 +195,36 @@ function floatGap(points, targets) {
 
 const FLOAT_MAX = 0.03;           // resting on furniture: the body comes within 3 cm of it
 const SOFT_SINK = 0.35;           // soft furniture (a beanbag): the body sinks this far below its top
+const BED_MAX = 0.11;             // asleep on a bed: the sloping back and each leg come this near it
+const ASLEEP = new Set(['lie', 'nap']);
+
+// The largest gap under a sleeper's back or either leg, each measured on its own, so a body propped up
+// at one end or across a backrest shows. Glass does not count as something to lie on.
+function bedGap(root, furniture) {
+  const bed = furniture.filter((m) => ![m.material].flat().every((x) => x.transparent));
+  return Math.max(...['torso', 'legL', 'legR'].map((part) => floatGap(vertices(root, 2, (o) => o.userData.part === part), bed)));
+}
+
+// A sleeper on each bed at every turn. Beds go up one at a time on the same tiles.
+export async function runBedChecks(R, S, { x = 4, y = 9 } = {}) {
+  const results = [], placed = S.office.placed;
+  for (const level of [2, 3]) for (const rot of [0, 1, 2, 3]) {
+    const id = `bed_${level}_${rot}`;
+    S.office.placed = [...placed, { id, itemId: 'nap_pod', level, x, y, rot }];
+    for (let i = 0; i < 10; i++) { R.sync(S); R.advance(1 / 30); }
+    results.push(...(await runPerkChecks(R, S, [{ id, label: `bed:nap_pod-${level}-turn${rot}` }], { first: results.length })).results);
+  }
+  S.office.placed = placed;
+  R.sync(S);
+  return results;
+}
 
 // Furniture poses: send one person to each item and measure how much of them sinks into it.
 // Items with soft: true may swallow the body; only the head must stay clear, and the body must sink.
-export async function runPerkChecks(R, S, items, { settle = 12, frames = 12, dt = 0.1 } = {}) {
+export async function runPerkChecks(R, S, items, { settle = 12, frames = 12, dt = 0.1, first = 0 } = {}) {
   const results = [];
   const staff = S.staff.filter((p) => p.mood !== 'away').map((p) => p.id);
-  let k = 0;
+  let k = first;
   for (const { id, slot = 0, nap = false, soft = false, label } of items) {
     const who = staff[k++ % staff.length];
     if (!R.perks.send([who], id, { dur: 60, slot, nap })) { results.push({ name: label, pass: false, reason: 'not sent' }); continue; }
@@ -245,9 +268,10 @@ export async function runPerkChecks(R, S, items, { settle = 12, frames = 12, dt 
     const pct = total ? (100 * inside) / total : 0;
     const headPct = headTotal ? (100 * headIn) / headTotal : 0;
     const sunk = top - low;
-    const pass = headPct < 1 && gap < FLOAT_MAX && (soft ? sunk > SOFT_SINK : pct < 2) && walkIn === 0 && (soft || enterIn < 0.05);
+    const bed = ASLEEP.has(R.perks.peek(who)?.temp?.anim) ? bedGap(root, furniture) : null;
+    const pass = headPct < 1 && gap < FLOAT_MAX && (bed === null || bed < BED_MAX) && (soft ? sunk > SOFT_SINK : pct < 2) && walkIn === 0 && (soft || enterIn < 0.05);
     results.push({ name: label, anim: R.perks.peek(who)?.temp?.anim, pass, insidePct: +pct.toFixed(2), headInsidePct: +headPct.toFixed(2),
-      floatGap: +gap.toFixed(3), walkInsidePct: +(100 * walkIn).toFixed(2), enterUpperInsidePct: +(100 * enterIn).toFixed(2),
+      floatGap: +gap.toFixed(3), ...(bed === null ? {} : { bedGap: +bed.toFixed(3) }), walkInsidePct: +(100 * walkIn).toFixed(2), enterUpperInsidePct: +(100 * enterIn).toFixed(2),
       ...(!pass && Object.keys(headHits).length ? { who, look: S.staff.find((p) => p.id === who)?.look, headHits } : {}), ...(soft ? { sunkBelowTop: +sunk.toFixed(2) } : {}) });
   }
   return { pass: results.every((r) => r.pass), results };
@@ -410,6 +434,56 @@ export async function runCutawayChecks(R, S) {
       results.push({ name: 'cutaway:first-person', pass: !gone.length, gone });
     }
     R.rotateView(1); step(60);
+  }
+  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }));
+  return results;
+}
+
+// Tall screens and turned boards. Two NOCs and a monitoring wall stand in one row by the back wall or out
+// in the room. In every view the people at the screens show: nothing of the item stands between the camera
+// and their heads. The screens are up in the two views from the front, their desks always. A wall board
+// hangs on the wall behind it and goes with it; out in the room, or turned round to face the wall, it
+// stands on its legs and stays.
+function tallChecks(R, S, { step, shown }) {
+  const results = [], up = (e) => !e.hung || e.hung.some((m) => m.visible || m.userData.drawnByBatch);
+  const HEAD_Y = [1.05, 1.3], ray = new THREE.Raycaster(), dir = new THREE.Vector3();
+  S.office.props = [];
+  for (const y of [0, 3]) {
+    S.office.placed = [
+      { id: 'tall_noc2', itemId: 'noc', level: 2, x: 0, y, rot: 0 }, { id: 'tall_noc3', itemId: 'noc', level: 3, x: 3, y, rot: 0 },
+      { id: 'tall_wall', itemId: 'monitoring_wall', level: 3, x: 6, y, rot: 0 }, { id: 'turned_board', itemId: 'whiteboard_wall', level: 3, x: 9, y: 0, rot: 2 },
+      { id: 'room_board', itemId: 'whiteboard_wall', level: 2, x: 9, y: 6, rot: 0 }, { id: 'hung_board', itemId: 'whiteboard_wall', level: 2, x: 12, y: 0, rot: 0 }];
+    step(90);
+    for (let turn = 0; turn < 4; turn++) {
+      const cur = R.office.current, wallUp = cur.walls.z.visible, hidden = [], wrong = [];
+      cur.root.updateMatrixWorld(true);
+      R.camera.updateMatrixWorld(true);
+      R.camera.getWorldDirection(dir).negate();
+      for (const id of ['tall_noc2', 'tall_noc3', 'tall_wall']) {
+        const e = R.office.placed.get(id), solid = [];
+        if (up(e) !== wallUp) wrong.push(id);
+        e.obj.traverse((m) => { if (m.isMesh && !m.material.transparent && (m.visible || m.userData.drawnByBatch)) solid.push(m); });
+        if (!solid.some((m) => !e.hung?.includes(m))) wrong.push(`${id} desk`);
+        const spots = e.obj.userData.noc?.seats ?? [-0.6, 0, 0.6].map((x) => ({ x, z: 1.1 }));
+        spots.forEach((s, i) => {
+          for (const h of HEAD_Y) {
+            ray.set(new THREE.Vector3(s.x, h, s.z).applyMatrix4(e.obj.matrixWorld), dir);
+            const was = solid.map((m) => m.visible);
+            for (const m of solid) m.visible = true;
+            if (ray.intersectObjects(solid, false).length) hidden.push(`${id}/${i}@${h}`);
+            solid.forEach((m, k) => { m.visible = was[k]; });
+          }
+        });
+      }
+      // Hung on the wall behind it, or on its legs down to the floor with none behind it.
+      for (const [id, hangs] of [['turned_board', false], ['room_board', false], ['hung_board', true]]) {
+        const e = R.office.placed.get(id), legs = !!e.legs?.some((m) => m.visible || m.userData.drawnByBatch);
+        const floor = legs ? Math.min(...e.legs.map((m) => new THREE.Box3().setFromObject(m).min.y)) : 1;
+        if (legs === hangs || (legs && floor > 0.01) || shown(e.obj) !== (!hangs || wallUp)) wrong.push(id);
+      }
+      results.push({ name: `cutaway:tall-${y ? 'room' : 'wall'}-${turn}`, pass: !hidden.length && !wrong.length, wallUp, hidden, wrong });
+      R.rotateView(1); step(60);
+    }
   }
   return results;
 }

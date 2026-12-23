@@ -2,7 +2,8 @@
 curved desk, l3 a full operations wall with a two-tier desk and a beacon.
 
 Screens the game draws: noc_wallN_screen (the dashboards), noc_deskN_screen (desk monitors) and noc_sign_screen
-(the days-since sign). The beacon is noc_beacon_led. Sitters and chairs are placed by the renderer."""
+(the days-since sign). The beacon is noc_beacon_led. At levels 2 and 3 the wall of screens is an object of its
+own (noc_lN_tall), which the office takes down when its back is to the camera. Sitters and chairs are placed by the renderer."""
 import os, sys, math
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
@@ -163,9 +164,17 @@ def l3():
     return parts + keyboards(2.4, (-0.22, 0.0, 0.22), -0.52)
 
 
+def is_wall(name):
+    return name.startswith(('panel', 'rib', 'glow', 'noc_wall', 'sign_', 'beacon_'))
+
+
+WALL_SCREENS = ('noc_wall', 'noc_sign', 'noc_beacon')
+
 build(1, l1, 'noc')
-build(2, l2, 'noc')
 reset()
-join(l3(), 'noc_l3')
+soft.split_tall(l2(), 'noc_l2', is_wall, WALL_SCREENS)
+export(tier_path(2), budget=BUDGET[2])
+reset()
 uvsphere('noc_beacon_led', 0.065, (1.3, 0.33, 2.645), 'led_red', seg=10, rings=6)
+soft.split_tall(l3(), 'noc_l3', is_wall, WALL_SCREENS)
 export(tier_path(3), budget=BUDGET[3])

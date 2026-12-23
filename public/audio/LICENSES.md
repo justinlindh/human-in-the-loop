@@ -138,6 +138,7 @@ Meter beads and moulded buttons, mono, trimmed short and dry:
 | `ui/bead_drop.ogg` | the same woodblock, three strikes layered a few milliseconds apart and lowered |
 | `ui/press.ogg` | freesound.org 'UI Click Soft Tap' by Qvantor, CC0 1.0 (https://freesound.org/people/Qvantor/sounds/878237/), trimmed and filtered |
 | `ui/press_main.ogg` | the same tap lowered, layered with Kenney (kenney.nl) impact-sounds impactWood_light_002, CC0 1.0 |
+| `sfx/launch_press.ogg` | the launch button: freesound.org 'switching_a_rattling_lever_with_room_ambience.wav' by mediatheksuche (https://freesound.org/people/mediatheksuche/sounds/623712/) with 'jp_lightswitch02.wav' by JPolito (https://freesound.org/people/JPolito/sounds/391699/) 85 ms later, both CC0 1.0, trimmed, filtered and lightly saturated |
 
 The three period chat pings are original synthesis (no samples), mono, with a soft high shelf and peaks at or below -3 dBFS, released CC0 by the project:
 
