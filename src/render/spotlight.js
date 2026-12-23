@@ -49,7 +49,8 @@ export function createSpotlights({ camera = null } = {}) {
     const s = live.values().next().value;
     if (!s) return null;
     const e = typeof s.expect === 'function' ? s.expect() : s.expect;
-    return { kind: s.kind, key: s.key, since: s.since, caption: MOMENT_KINDS[s.kind]?.caption, ...(Number.isFinite(e) ? { expectedSeconds: e } : {}), ...(MOMENT_KINDS[s.kind]?.window ? { window: MOMENT_KINDS[s.kind].window } : {}) };
+    const { caption, window } = MOMENT_KINDS[s.kind] ?? {};
+    return { kind: s.kind, key: s.key, since: s.since, caption, ...(Number.isFinite(e) ? { expectedSeconds: e } : {}), ...(window === undefined ? {} : { window }) };
   }
   function where() {
     const s = live.values().next().value;

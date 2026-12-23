@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, MOVE, SMASH } from './swoop.js';
+import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, MOVE, SMASH, LAUNCH, AGAIN } from './swoop.js';
 import { createSwoops } from './swoops.js';
 import { createMomentCamera } from './momentcam.js';
 
@@ -39,7 +39,7 @@ describe('the camera path', () => {
     const rig = fakeRig(), s = createSwoop({ rig });
     const { dir, right } = { dir: new THREE.Vector3(), right: new THREE.Vector3(1, 0, -1).normalize() };
     s.play('office_move', moveShot({ ...FLOOR, yaw: rig.yaw }));
-    for (const dt of [1e-5, MOVE.full.seconds - 2e-5]) {
+    for (const dt of [1e-5, MOVE.seconds - 2e-5]) {
       s.step(dt);
       for (const p of [new THREE.Vector3(), right.clone().multiplyScalar(8), new THREE.Vector3(-3, 1, 4)]) {
         const a = p.clone().project(rig.camera), b = p.clone().project(s.camera);
@@ -56,14 +56,14 @@ describe('the camera path', () => {
 
 describe('the office move', () => {
   it('comes in on the side the overhead view has open, from all four views', () => {
-    for (const at of [FLOOR, HQ]) for (const length of ['full', 'short']) for (const yaw of VIEWS) {
-      const keys = moveShot({ ...at, yaw, length });
+    for (const at of [FLOOR, HQ]) for (const yaw of VIEWS) {
+      const keys = moveShot({ ...at, yaw });
       const side = Math.sign(Math.cos(yaw));
       expect(keys[0].overhead && keys.at(-1).overhead).toBe(true);
-      expect(keys.at(-1).t).toBe(MOVE[length].seconds);
+      expect(keys.at(-1).t).toBe(MOVE.seconds);
       const shots = keys.filter((k) => !k.overhead);
       expect(shots[0].pos[0] * Math.sin(yaw)).toBeGreaterThan(0);
-      for (const k of shots) expect(k.pos[2] * side).toBeGreaterThan(k === shots.at(-1) ? -at.hd : at.hd * (length === 'short' ? 1 : 0.9));
+      for (const k of shots) expect(k.pos[2] * side).toBeGreaterThan(k === shots.at(-1) ? -at.hd : at.hd * 0.9);
     }
   });
 
@@ -91,11 +91,9 @@ describe('the office move', () => {
 describe('the printer', () => {
   const at = { c: { x: 0, z: 0 }, bat: { x: 0.9, z: 0 }, yaw: Math.PI / 4 };
   it('stays low beside it through the last blow, and gives up with no clear spot', () => {
-    for (const length of ['full', 'short']) {
-      const keys = smashShot({ ...at, length });
-      for (const k of keys.filter((q) => !q.overhead)) { expect(k.pos[1]).toBeLessThan(0.3); expect(Math.hypot(k.pos[0], k.pos[2])).toBeGreaterThan(1.1); }
-      expect(keys.at(-1).t).toBe(SMASH[length].seconds);
-    }
+    const keys = smashShot(at);
+    for (const k of keys.filter((q) => !q.overhead)) { expect(k.pos[1]).toBeLessThan(0.3); expect(Math.hypot(k.pos[0], k.pos[2])).toBeGreaterThan(1.1); }
+    expect(keys.at(-1).t).toBe(SMASH.seconds);
     expect(smashShot({ ...at, ok: () => false })).toBe(null);
   });
 });
@@ -108,6 +106,40 @@ describe('the printer from every side', () => {
         expect((k.pos[0] * bat.x + k.pos[2] * bat.z) / (Math.hypot(k.pos[0], k.pos[2]) * 0.9)).toBeLessThan(0.35);
       }
     }
+  });
+});
+
+describe('the launches', () => {
+  const DESKS = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([x, z]) => ({ seat: { x: 2, z: 1 }, screen: { x: 2 + x * 0.75, y: 0.95, z: 1 + z * 0.75 }, head: 1.02 }));
+  const each = (f) => { for (const shot of [launchShot, againShot]) for (const d of DESKS) for (const yaw of VIEWS) f(shot, d, yaw); };
+  const back = (d, p) => (p[0] - d.seat.x) * (d.screen.x - d.seat.x) + (p[2] - d.seat.z) * (d.screen.z - d.seat.z) < 0;
+
+  it('films the press from behind the shoulder and the cheer from the screen side, whichever way the desk faces', () => {
+    each((shot, d, yaw) => {
+      const { keys, side } = shot({ ...d, yaw }), press = shot === launchShot ? LAUNCH.press + LAUNCH.live : AGAIN.press + AGAIN.live;
+      expect(Math.abs(side)).toBe(1);
+      expect(keys[0].overhead && keys.at(-1).overhead).toBe(true);
+      expect(keys.at(-1).t).toBe(shot === launchShot ? LAUNCH.seconds : AGAIN.seconds);
+      keys.slice(1).forEach((k, i) => expect(k.t).toBeGreaterThan(keys[i].t));
+      expect(back(d, keys.find((k) => k.t === press).pos)).toBe(true);
+      expect(back(d, keys.at(-2).pos)).toBe(false);
+    });
+  });
+
+  it('goes to the far side over the top of everyone when the near one is blocked', () => {
+    for (const d of DESKS) for (const yaw of VIEWS) {
+      const near = againShot({ ...d, yaw }).side;
+      const at = againShot({ ...d, yaw }).keys.find((k) => k.pos).pos;
+      const mid = [d.seat.x, d.seat.z], sideOf = (p) => (p[0] - mid[0]) * (at[0] - mid[0]) + (p[2] - mid[1]) * (at[2] - mid[1]);
+      const { side, keys } = againShot({ ...d, yaw, ok: (p) => Math.hypot(p[0] - at[0], p[2] - at[2]) > 1.2 || sideOf(p) < 0 });
+      expect(side).toBe(-near);
+      expect(keys[1].pos[1]).toBeGreaterThan(3);
+      expect(keys.at(-2).pos[1]).toBeGreaterThan(3);
+    }
+  });
+
+  it('gives up with no clear spot', () => {
+    each((shot, d, yaw) => expect(shot({ ...d, yaw, ok: () => false })).toBe(null));
   });
 });
 
@@ -197,7 +229,7 @@ describe('when one plays', () => {
     };
     const office = { current: { L: { W: 14, D: 10 }, columns: [] }, placed: new Map([['d', { desk: { seat: { x: 0, z: 0 } } }]]), dropNow, sightBlockers: () => ({ targets: [], drawn: () => true }) };
     swoops = createSwoops({
-      rig, busy: () => busy, store: null, getOffice: () => office,
+      rig, busy: () => busy, getOffice: () => office,
       getStaff: () => ({ spotlights, giveViewBack: cam.giveBack }),
       getSurroundings: () => ({ exterior: () => FLOOR, holdTraffic() {} }),
     });
@@ -207,10 +239,10 @@ describe('when one plays', () => {
   });
   afterEach(() => { swoops.dispose(); window.removeEventListener('hitl:swoop', heard); });
   const move = () => { const m = swoops.beforeMove(); if (m) swoops.move(); return m; };
-  const smash = () => askSwoop('printer_jam', { ...PRINTER, length: 'full' });
+  const smash = () => askSwoop('printer_jam', PRINTER);
 
   it('holds the clock for the whole office move, and lets go after it', () => {
-    expect(move()).toEqual({ wait: MOVE.full.fall });
+    expect(move()).toEqual({ wait: MOVE.fall });
     let frames = 0;
     while (swoops.step(1 / 60)) { frames++; expect(swoops.spotlight(live[0])).toMatchObject({ kind: 'office_move', holds: true }); }
     expect(frames).toBeGreaterThan(295);
@@ -221,7 +253,7 @@ describe('when one plays', () => {
   it('marks a moment as holding only while the swoop films it', () => {
     const s = { kind: 'printer_jam', key: 'p-1' };
     expect(swoops.spotlight(s)).toBe(s);
-    expect(smash()).toBe('full');
+    expect(smash()).toBe(true);
     expect(swoops.spotlight(s).holds).toBe(true);
     swoops.cancel();
     expect(swoops.spotlight(s)).toBe(s);
@@ -257,14 +289,12 @@ describe('when one plays', () => {
   });
 
   it('counts as seen only once it has run a second', () => {
-    expect(smash()).toBe('full');
-    swoops.step(0.5);
-    swoops.cancel();
-    expect(askSwoop('printer_jam', { plan: true })).toBe('full');
-    smash();
-    swoops.step(1.2);
-    swoops.cancel();
-    expect(askSwoop('printer_jam', { plan: true })).toBe(null);
+    for (const seconds of [0.5, 1.2]) {
+      expect(smash()).toBe(true);
+      swoops.step(seconds);
+      swoops.cancel();
+    }
+    expect(smash()).toBe(null);
   });
 
   it("puts the player's own view back at once when they press during the printer", () => {
@@ -272,7 +302,7 @@ describe('when one plays', () => {
     cam.hold('p-1', { x: 5, z: -3 }, { zoom: 2.4 });
     for (let i = 0; i < 240; i++) cam.update(1 / 60);
     expect(rig.zoom).toBeGreaterThan(2);
-    expect(smash()).toBe('full');
+    expect(smash()).toBe(true);
     swoops.step(1);
     press('pointerdown');
     expect(rig.target.distanceTo(before.at)).toBeLessThan(1e-6);

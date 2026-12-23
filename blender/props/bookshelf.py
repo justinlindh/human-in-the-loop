@@ -1,9 +1,9 @@
-'''Open bookshelf with a mix of upright, leaning, and stacked books.'''
+'''Open bookshelf on short legs: books in runs of colour, with keepsakes and a plant between them.'''
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
-import kit
+import soft
 
 reset()
-join(kit.bookshelf('b_'), 'bookshelf')
+join(soft.bookshelf('b_'), 'bookshelf')
 export()

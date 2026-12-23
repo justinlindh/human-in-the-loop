@@ -18,6 +18,10 @@ export const MOMENT_KINDS = {
   // Someone back from a course or a conference (training.js). It keeps other staged moments away for
   // only a minute of play (window), so it never costs the player a rarer one.
   training: { spotlight: true, seconds: 8.6, window: 60 },
+  // The company's first launch, while a swoop films it (launch.js).
+  launch: { spotlight: true, seconds: 5.5 },
+  // A later one's short scene: it keeps no other staged moment away.
+  launch_again: { spotlight: true, seconds: 3, window: 0 },
   // Routine life and ambient celebrations play on without holding the clock: only scenes that
   // follow from a decision (and the staged moments above) spotlight.
   pizza: { spotlight: false },

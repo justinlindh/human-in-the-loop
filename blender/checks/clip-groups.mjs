@@ -9,7 +9,7 @@ export const GROUPS = {
   seats: ['desks:all-seated', 'desk:', 'head:'],
   perks: ['couch:sit', 'couch:nap', 'beanbag:sprawl', 'napPod:lie', 'arcade:stool', 'library:armchair'],
   dance: ['dance:motivational_polka', 'dance:corporate_synthwave', 'dance:aggressive_bossa_nova', 'dance:sad_lofi', 'dance:trackLength'],
-  walk: ['walk:dropOnWalk', 'walk:dropOnStand', 'walk:walkers', 'walk:chat-from-chair', 'walk:chat-stroll', 'walk:board-room', 'walk:board-keep', 'walk:party-room'],
+  walk: ['walk:dropOnWalk', 'walk:dropOnStand', 'walk:walkers', 'walk:chat-from-chair', 'walk:chat-stroll', 'walk:board-room', 'walk:board-bulb', 'walk:board-keep', 'walk:board-plant', 'walk:party-room', 'walk:doze-'],
   props: ['prop:dropOnWalk', 'prop:dropOnStand', 'moment:pizza', 'prop:groupOnMovedTable', 'moment:hammer', 'moment:letter', 'moment:printer', 'moment:visitor:flinch', 'moment:visitor:explain', 'moment:behind-card', 'moment:prompt-stage', 'prop:stageStaff', 'prop:pivotBoard', 'moment:letter-claim', 'moment:letter-lifecycle', 'moment:letter-wall', 'moment:cooler'],
   y2k: ['moment:y2k', 'prop:y2k-printer-isolation'],
   pairs: ['pairs:floor'],
@@ -20,6 +20,7 @@ export const GROUPS = {
   celebrations: ['moment:growth', 'moment:company_party', 'moment:deal', 'moment:click', 'moment:ai_interview', 'moment:game', 'moment:farewell', 'moment:fired'],
   respond: ['moment:respond:rack', 'moment:respond:desk'],
   training: ['moment:training:'],
+  launch: ['moment:launch:'],
   control: ['control:head-through-slab'],
   ...Object.fromEntries(CUTAWAYS.map(([id]) => [`cutaway-${id}`, [`${id}:cutaway:`]])),
   // The seated checks in each founded era's office.

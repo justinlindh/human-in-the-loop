@@ -16,9 +16,12 @@ const args = process.argv.slice(2);
 const OUT = resolve(args.includes('--out') ? args[args.indexOf('--out') + 1] : 'docs/readme');
 mkdirSync(OUT, { recursive: true });
 
-// The engineer in the hoodie, mid-wave with the hand clear of the head.
+// The engineer in the hoodie, mid-wave with the hand clear of the head. Every feature the game would
+// deal from a hash is set, so the logo keeps one person as the looks grow (SET_LOOK in look.js).
 const CHARACTER = {
-  person: { id: 'logo-a', role: 'engineer', appearance: { skin: 2, hair: 1, hairColor: '#4a3222', shirt: '#e8e2d6', pants: '#2e3440', build: 1, accessory: 'none' } },
+  person: { id: 'logo-a', role: 'engineer', appearance: { skin: 2, hair: 3, style: 3,hairColor: '#4a3222', shirt: '#e8e2d6', pants: '#2e3440', build: 1, accessory: 'none',
+    face: { age: 'adult', eyes: 'round', brow: 'plain', marks: 'none', iris: 'iris', beard: 'none', tall: 0 },
+    ears: { kind: 'none' }, top: { cut: 'plain' }, shoes: 'plastic_charcoal' } },
   pose: { anim: 'wave', animT: 1.6, yaw: -0.3 },
 };
 

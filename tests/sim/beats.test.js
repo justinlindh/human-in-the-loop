@@ -49,10 +49,9 @@ describe('the agent bill', () => {
     raise(s, 'agent_bill');
     choose(s, 'It is fine');
     expect(s.scheduled.some((x) => x.payload?.eventId === 'agent_invoice' && x.week === s.week + 26)).toBe(true);
-    raise(s, 'agent_invoice');
     const bill = agentSpend(s, B.agentInvoiceWeeks);
     const before = s.cash;
-    choose(s, 'Pay it');
+    raiseDecision(makeCtx(s), 'agent_invoice', null);
     expect(s.cash).toBe(before - bill);
     expect(s.pendingDecision).toBeNull();
   });
@@ -84,32 +83,35 @@ describe('the rival mega-round', () => {
 });
 
 describe('the floor next door and the first deals', () => {
-  it('offers the first HQ expansion when it is open and affordable, and knocking through buys it', () => {
+  const told = (events, id) => events.some((e) => e.type === 'quietEvent' && e.eventId === id);
+  const openCard = (s, id) => raiseDecision(makeCtx(s), id, null, { asked: true });
+
+  it('mentions the first HQ expansion when it is open and affordable; on a card already open in a save, knocking through buys it', () => {
     const s = passOfficeGates(game(4));
     s.cash = 1e9;
     dispatch(s, { type: 'upgradeOffice' });
     dispatch(s, { type: 'upgradeOffice' });
     s.week = s.eraSchedule.agents + B.beatFloorNextDoorAfter;
     s.flags.beats = { agent_bill: 0, rival_megaround: 0 };
-    run(s);
-    expect(s.pendingDecision?.eventId).not.toBe('floor_next_door');
+    expect(told(run(s), 'floor_next_door')).toBe(false);
     while (s.staff.length < OFFICE_STAGES[2].expansions[0].gate.staff) addStaff(s, 'engineer', 'mid');
     s.flags.beats = { agent_bill: 0, rival_megaround: 0 };
-    run(s);
-    expect(s.pendingDecision?.eventId).toBe('floor_next_door');
+    expect(told(run(s), 'floor_next_door')).toBe(true);
+    expect(s.pendingDecision).toBeNull();
+    openCard(s, 'floor_next_door');
     choose(s, 'Knock through');
     expect(s.office.expansion).toBe(1);
   });
 
-  it('the first listings in Consolidation come with an offer to make', () => {
+  it('the first listings in Consolidation are mentioned; on a card already open in a save, the offer still buys', () => {
     const s = game(5);
     s.cash = 1e8;
     addDesks(s, 6);
     s.era = { id: 'consolidation', since: s.week };
     s.market.forSale = [{ id: 'fs1', name: 'Tidybox', categoryId: 'crm', arr: 120000, price: 900000, staff: 2, expiresWeek: s.week + 10 }];
     s.flags.beats = { agent_bill: 0, rival_megaround: 0, floor_next_door: 0 };
-    run(s);
-    expect(s.pendingDecision?.eventId).toBe('deals_open');
+    expect(told(run(s), 'deals_open')).toBe(true);
+    openCard(s, 'deals_open');
     expect(s.pendingDecision.choices[0].label).toBe('Make an offer on Tidybox');
     dispatch(s, { type: 'resolveDecision', choice: 0 });
     expect(s.products.some((p) => p.name === 'Tidybox')).toBe(true);
@@ -121,19 +123,18 @@ describe('the floor next door and the first deals', () => {
     s.era = { id: 'consolidation', since: s.week };
     s.office.placed = s.office.placed.filter((p) => p.itemId !== 'desk');
     s.market.forSale = [{ id: 'fs1', name: 'Brisket', categoryId: 'crm', arr: 120000, price: 900000, staff: 2, expiresWeek: s.week + 10 }];
-    s.flags.beats = { agent_bill: 0, rival_megaround: 0, floor_next_door: 0 };
-    run(s);
+    openCard(s, 'deals_open');
     const offer = s.pendingDecision.choices[0];
     expect(offer).toMatchObject({ available: false, reason: 'No desks for their team' });
     expectFail(expect, dispatch, s, { type: 'resolveDecision', choice: 0 }, 'No desks for their team');
     s.cash = 10;
     delete s.flags.lastDecisionWeek; delete s.flags.lastPauseWeek;
     s.pendingDecision = null;
-    raiseDecision(makeCtx(s), 'deals_open', null);
+    openCard(s, 'deals_open');
     expect(s.pendingDecision.choices[0].reason).toBe('Not enough cash');
     s.pendingDecision = null;
     delete s.flags.lastDecisionWeek; delete s.flags.lastPauseWeek;
-    raiseDecision(makeCtx(s), 'floor_next_door', null);
+    openCard(s, 'floor_next_door');
     expect(s.pendingDecision.choices[0]).toMatchObject({ available: false });
   });
 

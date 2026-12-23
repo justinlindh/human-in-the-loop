@@ -23,7 +23,7 @@ export function nocLockWeeks(s) {
 // The status line: what is chosen and whether it can change.
 export function nocStatus(s) {
   const mode = s.ops?.noc;
-  if (!mode) return 'Not chosen yet. A decision card asks once the Agents era arrives and the NOC is level 2.';
+  if (!mode) return 'Your people watch the screens. Agents can take over once the Agents era arrives and the NOC is level 2.';
   const name = mode === 'agents' ? 'Agents are watching' : 'Humans are watching';
   const w = nocLockWeeks(s);
   return w > 0 ? `${name}. You can switch again in ${w} ${w === 1 ? 'week' : 'weeks'}.` : `${name}. You can switch any time.`;

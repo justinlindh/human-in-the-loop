@@ -317,7 +317,8 @@ export function createPacer({ weekSeconds = WEEK_SECONDS } = {}) {
 //
 // Every number is in running play seconds, so a paused game or an open modal never spends them.
 // `cfg.needsAnswer(ask)` is true for an ask the sim refuses to expire: it never goes into `expire`,
-// and waits until it can be presented.
+// waits until it can be presented, and goes ahead of everyday asks. `cfg.opensEarly(ask)` is true for
+// one of those that may open after the 1x gap at higher speeds.
 export const ATTENTION_DEFAULTS = {
   gap: 90,            // least play seconds between one ask opening and the next
   quiet: 45,          // least play seconds after any modal or beat closes before an ask opens
@@ -444,9 +445,11 @@ export function createAttention(cfg = {}) {
       const followUp = live.find((a) => a.attackId && a.attackId === lastAttack) ?? live.find((a) => a.rush);
       if (followUp) return sinceCard >= c.followUpGap && settled(followUp) ? present(followUp) : out;
       if (!quietOver()) return out;
-      // Above 1x, a question that waits for its answer is big: it goes ahead of everyday ones.
-      const big = (a) => speed > 1 && a.priority !== 'emergency' && !!c.needsAnswer?.(a);
-      const rank = (a) => (big(a) ? 0.5 : RANK[a.priority] ?? 1);
+      // Questions that wait for an answer go ahead of everyday ones, oldest first; above 1x those that may
+      // open early lead them.
+      const must = (a) => a.priority !== 'emergency' && !!c.needsAnswer?.(a);
+      const big = (a) => speed > 1 && must(a) && !!c.opensEarly?.(a);
+      const rank = (a) => (big(a) ? 0.4 : must(a) ? 0.6 : RANK[a.priority] ?? 1);
       const head = live.sort((a, b) => rank(a) - rank(b))[0];
       if (!head || !settled(head)) return out;
       if (head.priority === 'emergency') {

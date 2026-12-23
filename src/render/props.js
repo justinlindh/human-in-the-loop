@@ -7,6 +7,7 @@ import { getModel } from './models.js';
 import { mat, glow } from './materials.js';
 import { holdSeconds } from './reading.js';
 import { packOn } from './packs.js';
+import { groundY } from './surroundings.js';
 
 // Staged props (contract: Staged props): the open decision's stage prop and the lingering
 // office.props, diffed each sync. New props pop in, gone ones shrink away, on the frame clock.
@@ -150,7 +151,7 @@ export function createProps(office, screens = null) {
         for (const [k2, e2] of live) if (k2 !== w.key && KITCHEN_SWAP.has(e2.prop)) { dispose(e2.obj); live.delete(k2); swapped = true; }
       }
       const printerAt = () => (printerSpot && printerSpot.kitchen === kk ? printerSpot : null);
-      const obj = BUILDERS[w.prop](cur.L, w, { busy: office.wallBusy.concat(taken), state, office, onDesk, printerAt });
+      const obj = BUILDERS[w.prop](cur.L, w, { busy: office.wallBusy.concat(taken), state, office, onDesk, printerAt, standing: floorRects() });
       // Pack dressing with no room for it waits for its anchor to move rather than searching again.
       if (!obj) { if (w.pack) dropped.add(w.key); continue; }
       obj.userData.propId = w.prop;
@@ -160,6 +161,8 @@ export function createProps(office, screens = null) {
       if (!obj.userData.noPop && !inPlace) obj.scale.setScalar(0.001);
       root.add(obj);
       live.set(w.key, { obj, t: inPlace ? POP_S + 1 : 0, gone: false, prop: w.prop, staffId: w.staffId ?? null });
+      // On a load every prop goes up in this one pass, so each takes its floor before the next one looks.
+      if (obj.userData.rect) pushObstacles();
     }
     pushObstacles();
   }
@@ -167,9 +170,8 @@ export function createProps(office, screens = null) {
   // Props standing on the floor block walking while they are up (office.setPropObstacles).
   // Objects a staged moment keeps on the floor after their prop has gone block walking too (pin).
   const pinned = new Map();
-  function pushObstacles() {
-    office.setPropObstacles?.([...live.values()].filter((e) => !e.gone && e.obj.userData.rect).map((e) => e.obj.userData.rect).concat([...pinned.values()]));
-  }
+  const floorRects = () => [...live.values()].filter((e) => !e.gone && e.obj.userData.rect).map((e) => e.obj.userData.rect).concat([...pinned.values()]);
+  function pushObstacles() { office.setPropObstacles?.(floorRects()); }
   function pin(obj) { pinned.set(obj, floorRect(obj)); pushObstacles(); }
   function unpin(obj) { if (pinned.delete(obj)) pushObstacles(); }
 
@@ -1434,7 +1436,7 @@ function byKitchen(build) {
     item.scale.setScalar(PRINTER_SCALE);
     g.add(item);
     if (item.userData.tick) g.userData.tick = item.userData.tick;
-    const at = env.printerAt?.() ?? kitchenSpot(L, env.office, g, k, anchor.prop);
+    const at = env.printerAt?.() ?? kitchenSpot(L, env.office, g, k, anchor.prop, env.standing);
     g.rotation.y = at.rot;
     g.position.set(at.x, 0, at.z);
     // Its back is to a wall: the way out into the room, for a moment that moves it (goneAt's out).
@@ -1443,10 +1445,10 @@ function byKitchen(build) {
   };
 }
 // Against a wall, nearest the kitchen: clear of furniture and of the floor in front of it (where people
-// stand to use it), off the doorway, with open floor in front to reach it. Falls back to the nearest
-// clear floor.
+// stand to use it), clear of the props already on the floor (`standing`, their floorRects), off the
+// doorway, with open floor in front to reach it. Falls back to the nearest clear floor.
 const PRINTER_WALL_GAP = 0.12, FRONT_KEEP = 0.75, REACH = 0.6;
-function kitchenSpot(L, office, g, k, moment) {
+function kitchenSpot(L, office, g, k, moment, standing = []) {
   const nav = office.nav?.();
   g.rotation.y = 0;
   g.position.set(0, 0, 0);
@@ -1485,6 +1487,7 @@ function kitchenSpot(L, office, g, k, moment) {
   const checks = {
     door: (q) => !door || Math.hypot(q.x - door.x, q.z - door.z) >= DOOR_CLEAR,
     furniture: (q) => !furniture.some((f) => f.min.x < q.rect.x1 + 0.05 && f.max.x > q.rect.x0 - 0.05 && f.min.z < q.rect.z1 + 0.05 && f.max.z > q.rect.z0 - 0.05),
+    props: (q) => !standing.some((r) => r.x0 < q.rect.x1 && r.x1 > q.rect.x0 && r.z0 < q.rect.z1 && r.z1 > q.rect.z0),
     floor: (q) => !nav || !nav.isBlocked(q.x, q.z),
     // Open floor in front, so it can be reached and never closes off a gap.
     reach: (q) => {
@@ -1494,12 +1497,61 @@ function kitchenSpot(L, office, g, k, moment) {
       return true;
     },
   };
-  const p = pickSpot(kc, { candidates: candidates(), needs: ['door', 'furniture', 'floor', 'reach'], checks,
+  const p = pickSpot(kc, { candidates: candidates(), needs: ['door', 'furniture', 'props', 'floor', 'reach'], checks,
     score: (q) => Math.hypot(q.x - kc.x, q.z - kc.z), debug: spotDebug(office), moment, search: 'kitchenWall' });
   if (p) return { x: p.x, z: p.z, rot: p.rot, wall: true };
   g.rotation.y = k.obj.rotation.y;
   const c = clearSpot(L, office, g, kc);
   return { x: c.x, z: c.z, rot: k.obj.rotation.y };
+}
+// Left or delivered by the door: inside, its back to the wall the door is in, as near the doorway as the
+// furniture allows and never across it. With that wall full, the nearest open floor to the door.
+const BESIDE = { door: 0.75, gap: 0.06, step: 0.15, reach: 0.3, max: 6 };
+function besideDoor(build, scale = 1) {
+  return (L, anchor, env) => {
+    const g = new THREE.Group();
+    g.userData.spotMoment = anchor.prop;
+    const item = build();
+    item.scale.setScalar(scale);
+    g.add(item);
+    g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g), d = L.doorWorld, nav = env.office.nav?.();
+    const z = L.D / 2 - BESIDE.gap - b.max.z, furniture = [...(env.office.placed?.values() ?? [])].filter((o) => o.obj).map((o) => new THREE.Box3().setFromObject(o.obj));
+    const others = [...furniture.map((f) => ({ x0: f.min.x, x1: f.max.x, z0: f.min.z, z1: f.max.z })), ...(env.standing ?? [])];
+    function* candidates() {
+      for (let off = 0; off <= BESIDE.max; off += BESIDE.step) {
+        yield { x: d.x - BESIDE.door - off - b.max.x, z };
+        yield { x: d.x + BESIDE.door + off - b.min.x, z };
+      }
+    }
+    const checks = {
+      inside: (q) => q.x + b.min.x > -L.W / 2 + BESIDE.gap && q.x + b.max.x < L.W / 2 - BESIDE.gap,
+      clear: (q) => !others.some((o) => q.x + b.min.x < o.x1 + 0.05 && q.x + b.max.x > o.x0 - 0.05 && q.z + b.min.z < o.z1 + 0.05 && q.z + b.max.z > o.z0 - 0.05),
+      // Open floor in front of it, so it never closes off a gap or a seat.
+      reach: (q) => { if (nav) for (let x = b.min.x; x <= b.max.x + 1e-6; x += 0.2) if (nav.isBlocked(q.x + x, q.z + b.min.z - BESIDE.reach)) return false; return true; },
+    };
+    const p = pickSpot(d, { candidates: candidates(), needs: ['inside', 'clear', 'reach'], checks, debug: spotDebug(env.office), moment: anchor.prop, search: 'besideDoor' })
+      ?? clearSpot(L, env.office, g, d);
+    g.position.set(p.x, 0, p.z);
+    g.userData.blocks = true;
+    return g;
+  };
+}
+// A sign for passers-by: on the grass at the Garage's front corner by the drive, its arm out over the lawn,
+// so the board shows past the building from every view. The other offices have no ground at their door, so
+// there it stands beside the door inside.
+const GARAGE_CORNER = { x: 0.5, z: 1.3,rot: Math.PI * 1.25 };   // out from the inner faces of the walls
+function outsideSign(build, scale) {
+  const indoors = besideDoor(build, scale);
+  return (L, anchor, env) => {
+    if (env.office.current?.stage !== 0) return indoors(L, anchor, env);
+    const g = new THREE.Group(), item = build();
+    item.scale.setScalar(scale);
+    g.add(item);
+    g.position.set(-L.W / 2 - GARAGE_CORNER.x, groundY(0), L.D / 2 + GARAGE_CORNER.z);
+    g.rotation.y = GARAGE_CORNER.rot;
+    return g;
+  };
 }
 // Inside, a little way in from the door: where the printer was taken to be smashed.
 const WRECK_IN = [1.8, 2.2, 2.6, 3];   // metres in from the door the Office Floor wreck may lie
@@ -1637,9 +1689,9 @@ function whiteboardScrawl(L, anchor, env) {
     // Nearly the whole face, so none of the board's own writing shows round it.
     const pl = new THREE.Mesh(plane(across * 0.94, size.y * 0.9), m);
     // In front of anything already written on the board (the rival note sits 12 mm out).
+    // It is in the AO pass, or the contact shadows of what it hides would show through it.
     pl.position.z = side * (thick / 2 + 0.02);
     if (side < 0) pl.rotation.y = Math.PI;
-    pl.userData.noAO = true;
     g.add(pl);
   }
   return g;
@@ -2021,7 +2073,7 @@ const BUILDERS = {
   curtain: onFloor(curtain, { x: 1.4, z: -0.3, rot: Math.PI / 2 }),
   sledgehammer: onFloor(sledgehammer, { scale: 1.3 }),
   tape_measure: onFloor(tapeMeasure, { x: 0.9, z: 0.35, rot: 0.4, scale: 1.4 }),
-  pet_carrier: byDoor(petCarrier, 1.2, -0.5),
+  pet_carrier: besideDoor(petCarrier, 1.2),
   cable_chewed: onFloor(cableChewed, { x: 0.95, z: 0.25, rot: 0.6, scale: 1.4 }),
   visitor_chair: onFloor(visitorChair, { x: 0.95, z: 0.15, rot: Math.PI + 0.7 }),
   smoke_puff: smokePuff,
@@ -2041,10 +2093,10 @@ const BUILDERS = {
   mug_bucket: onFloor(mugBucket, { x: 0.95, z: 0.05, rot: -0.4 }),
   mug_typo: wallThing(mugShelf, { w: 1.0, y: 1.15, scale: 1.8 }),
   moving_boxes: onFloor(movingBoxes, { x: 0.9, z: 0.2, rot: 0.3, scale: 1.1 }),
-  house_sign: byDoor(houseSign, 1.3, Math.PI / 4),
+  house_sign: outsideSign(houseSign, 1.3),
   box_poster: wallPrint(boxPoster, { w: 0.84, h: 1.12, tilt: 0, y: 1.55 }),
   box_cube: atDesk(boxCube, { x: FLAT.x, z: FLAT.z, rot: 0.5, scale: 1.8 }),
-  oat_milk: byDoor(oatMilk),
+  oat_milk: besideDoor(oatMilk),
   giant_cheque: wallPrint(cheque, { w: 1.6, h: 0.69, tilt: 0.02, y: 1.5 }),
   swag_box: onFloor(swagBox, { x: 0.9, z: 0.25, rot: -0.3, scale: 1.25 }),
   french_press: onFloor(frenchPress, { x: 0.9, z: 0.2, rot: 0.2, scale: 1.3 }),

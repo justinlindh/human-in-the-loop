@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP } from './pacing.js';
 import { B } from './sim/balance.js';
 import { createGame, dispatch } from './sim/index.js';
-import { needsAnswer, queueDecision } from './sim/asks.js';
+import { needsAnswer, opensEarly, queueDecision } from './sim/asks.js';
 import { EVENTS } from './data/events.js';
 import { saveGame, loadGame } from './save/save.js';
 
@@ -777,9 +777,26 @@ describe('attention clock', () => {
 });
 
 describe('big questions at 2x and 4x', () => {
-  const clock = (over = {}) => createAttention({ gap: 90, gapFast: 150, watchWindow: 1e9, needsAnswer: (a) => !!a.big, ...over });
+  const clock = (over = {}) => createAttention({ gap: 90, gapFast: 150, watchWindow: 1e9, needsAnswer: (a) => !!(a.big || a.must), opensEarly: (a) => !!a.big, ...over });
   const ask = (id, extra = {}) => ({ id, priority: 'normal', attackId: null, rush: false, ...extra });
   const big = (id) => ask(id, { big: true });
+  const must = (id) => ask(id, { must: true });
+
+  it('puts every question that must be answered ahead of everyday ones, oldest first at 1x', () => {
+    expect(until(clock(), [ask('a'), must('p'), big('b')], { speed: 1 })).toEqual([1, 'p']);
+    expect(until(clock(), [ask('a'), must('p')], { speed: 2 })).toEqual([1, 'p']);
+    expect(until(clock(), [must('p'), big('b')], { speed: 2 })).toEqual([1, 'b']);
+    expect(until(clock(), [must('p'), ask('e', { priority: 'emergency' })], { speed: 1 })).toEqual([1, 'e']);
+  });
+
+  it('holds one that may not open early to the full gap and any time owed', () => {
+    const att = after(2);
+    expect(until(att, [must('p')], { speed: 2 })).toEqual([150, 'p']);
+    card(att);
+    expect(until(att, [big('b')], { speed: 2 })).toEqual([90, 'b']);
+    card(att);
+    expect(until(att, [must('q')], { speed: 2 })).toEqual([210, 'q']);
+  });
   const until = (att, asks, opts = {}, limit = 900) => {
     for (let i = 1; i <= limit; i++) {
       const { present } = att.tick(1, { asks, expiry: false, ...opts });
@@ -831,9 +848,11 @@ describe('big questions at 2x and 4x', () => {
     expect(until(clock(), [big('b')], { speed: 2, askOpen: true }, 300)).toBeNull();
   });
 
-  it('changes nothing at 1x', () => {
+  it('opens nothing early and owes nothing at 1x', () => {
     const att = after(1);
-    expect(until(att, [ask('n'), big('b')])).toEqual([90, 'n']);
+    expect(until(att, [ask('n'), big('b')])).toEqual([90, 'b']);
+    card(att);
+    expect(until(att, [ask('n')])).toEqual([90, 'n']);
   });
 });
 
@@ -1039,7 +1058,7 @@ describe('asks that need an answer', () => {
     }
     return seen;
   };
-  const clock = () => createAttention({ ...B.attention, needsAnswer });
+  const clock = () => createAttention({ ...B.attention, needsAnswer, opensEarly });
   const busy = { askOpen: true, decisionOpen: true };
 
   it('covers the era choices, the offers and the mission tests', () => {

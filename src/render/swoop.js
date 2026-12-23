@@ -185,17 +185,14 @@ export function createSwoop({ rig, onEnd = () => {} }) {
 
 // Moving in: down to the street, along it, up the front of the building and in over the desks, just
 // after the new office lands. fall: when it starts to come down; land: when it hits.
-export const MOVE = {
-  full: { fall: 1.98, land: 2.7, seconds: 5 },
-  short: { fall: 0.3, land: 1.02, seconds: 2.2 },
-};
+export const MOVE = { fall: 1.98, land: 2.7, seconds: 5 };
 const LOW = 1.35;   // metres: the camera's height among the desks
 // focus is the busiest desks' middle, where it ends up; ok(pos) says whether the camera fits there,
 // and sees(pos) whether it can see past what stands there.
 // The walls and the scenery toward the overhead view are down, so the camera comes in from that
 // side: worked out for the starting view, and mirrored for the other three. Only the front has a
 // street to fly along; from behind it comes in over the trees. Null when no way in is clear.
-export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, length = 'full', ok = () => true, sees = ok }) {
+export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => true, sees = ok }) {
   const mx = sin(yaw) < 0 ? -1 : 1, mz = cos(yaw) < 0 ? -1 : 1;
   const flip = (p) => [mx * p[0], p[1], mz * p[2]];
   const f = { x: mx * focus.x, z: mz * focus.z };
@@ -216,13 +213,7 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, length = 'fu
   for (end of [LOW, 2.3]) { a = [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, -0.15, -0.35, -0.5, 0.95].find((k) => open(k, end)); if (a != null) break; }
   if (a == null) return null;
   const at = line(a), out = outside(a), look = [f.x, 0.75, f.z];
-  const { land, seconds } = MOVE[length];
-  const keys = length === 'short' ? [
-    { t: 0, overhead: true },
-    { t: land - 0.15, pos: at(out + 3, back ? 4.6 : 2.6), look: [f.x, 1.1, hd - 2], fov: 54 },
-    { t: land + 0.4, pos: at(out + 1.6, back ? 3.8 : 2.1), look, fov: 54 },
-    { t: seconds, overhead: true },
-  ] : [
+  const keys = [
     { t: 0, overhead: true },
     ...(back ? [
       { t: 0.8, pos: [hw + 10, 9, hd + 12], look: [hw - 4, 1.5, hd], fov: 44 },
@@ -235,22 +226,18 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, length = 'fu
     ]),
     { t: 2.85, pos: at(out + (back ? 1.5 : 0), back ? 3.3 : up ? 2.1 : 1.8), look, fov: 56 },
     { t: 4.05, pos: at(3.2, end), look, fov: 50 },
-    { t: seconds, overhead: true },
+    { t: MOVE.seconds, overhead: true },
   ];
   return keys.map((k) => (k.overhead ? k : { ...k, pos: flip(k.pos), look: flip(k.look) }));
 }
 
 // The printer: low on the floor beside it, looking up past it at the bat. in: when the camera is
-// there; hold: how long it stays; before: how long before the last blow the short one starts.
-export const SMASH = {
-  full: { in: 0.78, hold: 3.72, seconds: 5.4 },
-  short: { in: 0.5, hold: 1, seconds: 2.2, before: 1.1 },
-};
+// there; hold: how long it stays.
+export const SMASH = { in: 0.78, hold: 3.72, seconds: 5.4 };
 const SIDE_ON = 1.7;   // radians: the furthest round from facing them the camera stands
 // c is the printer, bat where the one with the bat stands, yaw the overhead view's; ok(pos) says
 // whether the camera fits there and sees them.
-export function smashShot({ c, bat, yaw, length = 'full', ok = () => true }) {
-  const time = SMASH[length];
+export function smashShot({ c, bat, yaw, ok = () => true }) {
   const ux = bat.x - c.x, uz = bat.z - c.z, ul = hypot(ux, uz) || 1;
   const away = atan2(-ux / ul, -uz / ul);
   let turn = yaw - away;
@@ -267,10 +254,75 @@ export function smashShot({ c, bat, yaw, length = 'full', ok = () => true }) {
     if (!ok(from) || !ok(to)) continue;
     return [
       { t: 0, overhead: true },
-      { t: time.in, pos: from, look, fov: 54 },
-      { t: time.in + time.hold, pos: to, look, fov: 54 },
-      { t: time.seconds, overhead: true },
+      { t: SMASH.in, pos: from, look, fov: 54 },
+      { t: SMASH.in + SMASH.hold, pos: to, look, fov: 54 },
+      { t: SMASH.seconds, overhead: true },
     ];
+  }
+  return null;
+}
+
+// The first launch: over a founder's shoulder at their screen, then round to their face as they
+// cheer. ready: the build is done; press: the hand lands on the button and the screen goes live;
+// cheer: up go the arms; round: the camera has come round.
+export const LAUNCH = { over: 0.5, in: 0.95, ready: 1.4, press: 2, cheer: 2.4, live: 0.7, round: 3.5, hold: 0.95, seconds: 5.5 };
+// A later launch: one shot from close by, with the screen and the face both in it. out: the camera has
+// come round for the cheer; hold: how long it stays.
+export const AGAIN = { in: 0.5, over: 0.2, ready: 0.6, press: 1.2, live: 0.12, cheer: 1.42, out: 2, hold: 0.55, seconds: 3 };
+// Round a desk: at(f, s, y) is f metres toward the screen from the seat, s to the left arm's side and
+// y up. sides: the one toward the overhead view first, where the walls are down.
+function deskFrame({ seat, screen, head, yaw }) {
+  let fx = screen.x - seat.x, fz = screen.z - seat.z;
+  const l = hypot(fx, fz) || 1; fx /= l; fz /= l;
+  const near = Math.sign(fx * cos(yaw) - fz * sin(yaw)) || 1;
+  return {
+    at: (f, s, y) => [seat.x + fx * f - fz * s, y, seat.z + fz * f + fx * s],
+    eye: [seat.x + fx * 0.1, head - 0.02, seat.z + fz * 0.1], scr: [screen.x, screen.y + 0.04, screen.z],
+    sides: [near, -near],
+  };
+}
+// Both: seat is where they sit, screen the middle of their screen, head the height of their eyes;
+// ok(pos, target) says whether the camera fits there and sees the target. -> { side, end, keys } or null:
+// end is where the camera stands for the cheer.
+export function againShot(o) {
+  const { at, eye, scr, sides } = deskFrame(o), { ok = () => true } = o;
+  const between = (k) => [0, 1, 2].map((i) => scr[i] * k + eye[i] * (1 - k));
+  // From behind their shoulder for the press, then round beside the desk for the cheer.
+  for (const side of sides) for (const [f, s, y] of [[-0.45, 1.25, 1.5], [-0.6, 1.1, 1.75], [-0.75, 0.9, 1.9], [-0.9, 0.7, 2]]) {
+    const from = at(f, s * side, y), held = at(f + 0.06, s * side, y - 0.03), to = at(f + 0.55, (s + 0.05) * side, y - 0.22), end = at(f + 0.6, s * side, y - 0.24);
+    if (![from, to].every((p) => ok(p, scr) && ok(p, eye))) continue;
+    // To the side away from the overhead view it goes over the top of them, both ways: swinging round
+    // the desk would take it through the walls that stand there.
+    const over = side === sides[0] ? [] : [{ t: AGAIN.in - AGAIN.over, pos: at(f + 0.3, s * 0.8 * side, 3.2), look: between(0.5), fov: 42 }];
+    return { side, end, keys: [
+      { t: 0, overhead: true },
+      ...over,
+      { t: AGAIN.in, pos: from, look: between(0.5), fov: 44 },
+      { t: AGAIN.press + AGAIN.live, pos: held, look: between(0.5), fov: 43 },
+      { t: AGAIN.out, pos: to, look: between(0.35), fov: 42 },
+      { t: AGAIN.out + AGAIN.hold, pos: end, look: between(0.3), fov: 40 },
+      ...over.map((k) => ({ ...k, t: AGAIN.out + AGAIN.hold + AGAIN.over })),
+      { t: AGAIN.seconds, overhead: true },
+    ] };
+  }
+  return null;
+}
+export function launchShot(o) {
+  const { at, eye, scr, sides } = deskFrame(o), { ok = () => true } = o;
+  for (const side of sides) for (const [s, f] of [[1.15, 0.95], [1, 0.75], [1.3, 1.1], [0.85, 0.55]]) {
+    const from = at(-0.5, s * side, 1.72), to = at(-0.4, (s - 0.08) * side, 1.6);
+    const front = at(f, 1.15 * side, 1.12), last = at(f + 0.08, 1.02 * side, 1.08);
+    if (![[from, scr], [to, scr], [front, eye], [last, eye]].every(([p, q]) => ok(p, q))) continue;
+    return { side, end: last, keys: [
+      { t: 0, overhead: true },
+      // Down from above the desk, inside the room: straight in would come through the wall behind them.
+      { t: LAUNCH.over, pos: at(0.3, 1.35 * side, 3.1), look: scr, fov: 38 },
+      { t: LAUNCH.in, pos: from, look: scr, fov: 36 },
+      { t: LAUNCH.press + LAUNCH.live, pos: to, look: scr, fov: 31 },
+      { t: LAUNCH.round, pos: front, look: eye, fov: 48 },
+      { t: LAUNCH.round + LAUNCH.hold, pos: last, look: eye, fov: 48 },
+      { t: LAUNCH.seconds, overhead: true },
+    ] };
   }
   return null;
 }

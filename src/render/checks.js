@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { officeShape } from '../data/office.js';
 import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
+import { emoteMaterial } from './emotes.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -351,7 +352,12 @@ export async function runCutawayChecks(R, S) {
     S.office.placed.push({ id: boards[key], itemId: 'whiteboard_wall', level: rot % 2 ? 3 : 2, x, y, rot });
   }
   S.office.placed.push({ id: 'standing_board', itemId: 'whiteboard', level: 1, x: 4, y: 4, rot: 0 });
+  // A coffee bar stands on the floor, but its shelf of cups hangs on the wall behind it: against the
+  // back wall, and one out in the room with nothing to hang it on.
+  if (grid.w > 8) S.office.placed.push({ id: 'bar_wall', itemId: 'espresso', level: 3, x: 3, y: 0, rot: 0 }, { id: 'bar_room', itemId: 'espresso', level: 3, x: 6, y: 5, rot: 0 });
   step(90);
+  const shelfUp = (id) => R.office.placed.get(id).hung.some((m) => m.visible || m.userData.drawnByBatch);
+  const barsRight = () => !(grid.w > 8) || (shelfUp('bar_wall') === R.office.current.walls.z.visible && !shelfUp('bar_room') && shown(R.office.placed.get('bar_wall').obj));
 
   const box = new THREE.Box3();
   const shown = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
@@ -388,7 +394,8 @@ export async function runCutawayChecks(R, S) {
     // The two decorated walls carry several things each, the others only their board.
     const missing = up.filter((k) => high[k].length < (k === 'x' || k === 'z' ? 2 : 1));
     const standing = shown(R.office.placed.get('standing_board').obj);
-    results.push({ name: `cutaway:view-${turn}`, pass: down.length === 2 && !floating.length && !missing.length && standing, down, floating, missing, standing, hangs: Object.fromEntries(up.map((k) => [k, high[k].length])) });
+    const bars = barsRight();
+    results.push({ name: `cutaway:view-${turn}`, pass: down.length === 2 && !floating.length && !missing.length && standing && bars, down, floating, missing, standing, bars, hangs: Object.fromEntries(up.map((k) => [k, high[k].length])) });
     if (turn === 2) {
       // Build mode brings the boards back to be found; without it a click where one hangs misses it.
       const id = boards[down[0]], e = R.office.placed.get(id);
@@ -425,11 +432,27 @@ function runBoardChecks(R, S, step) {
   const first = spots();
   for (const a of up) for (const p of S.staff) if (p.id !== a) { const d = first[a].distanceTo(first[p.id]); if (d < nearest) { nearest = d; pair = [a, p.id]; } }
   results.push({ name: 'walk:board-room', pass: up.length >= 3 && nearest >= NEAR_M, standing: up.length, nearest: +nearest.toFixed(2), pair });
+  // The rest think at their desks, and now and then show it.
+  const waiting = thinkers.filter((id) => !up.includes(id)), bulb = emoteMaterial('lightbulb');
+  const shows = (id) => { let on = false; charOf(R.scene, id).traverse((o) => { on ||= o.isSprite && o.visible && o.material === bulb; }); return on; };
+  const shown = new Set();
+  for (let i = 0; i < 400 && shown.size < waiting.length; i++) { step(6); for (const id of waiting) if (shows(id)) shown.add(id); }
+  results.push({ name: 'walk:board-bulb', pass: waiting.length > 0 && shown.size === waiting.length, waiting: waiting.length, shown: shown.size });
   // One of them goes back to their desk.
   S.staff[1].assignment = { type: 'project', targetId: null };
   step(600);
   const then = spots(), moved = up.filter((id) => id !== 'board_1' && first[id].distanceTo(then[id]) > 0.15);
   results.push({ name: 'walk:board-keep', pass: up.includes('board_1') && R.isSeated('board_1') && !moved.length, moved });
+  // Back on a hard problem, they wait at their desk for the place a colleague took. A plant put down
+  // across the room changes the walking map, and still nobody at the board loses their place to them.
+  S.staff[1].assignment = { type: 'hardProblem', targetId: null };
+  step(600);
+  const before = spots(), waits = R.isSeated('board_1');
+  S.office.placed.push({ id: 'board_plant', itemId: 'plant', level: 1, x: 11, y: 5, rot: 0 });
+  step(600);
+  const after = spots(), shuffled = thinkers.filter((id) => before[id].distanceTo(after[id]) > 0.15);
+  results.push({ name: 'walk:board-plant', pass: waits && !shuffled.length && !!R.office.placed.get('board_plant'), waits, shuffled });
+  S.office.placed = S.office.placed.filter((p) => p.id !== 'board_plant');
   // Parties at different points of people's walks.
   let worst = 0, who = null;
   for (let n = 0; n < 12; n++) {
@@ -450,6 +473,42 @@ function runBoardChecks(R, S, step) {
   }
   results.push({ name: 'walk:party-room', pass: worst <= LONG, longestSeconds: +(worst / 30).toFixed(2), who });
   S.staff = keep.staff; S.office.placed = keep.placed;
+  step(900);
+  return results;
+}
+
+// Dozing at the monitoring desks, which seat people closer than any other. With each size's crew sat
+// side by side, everyone nods off in turn (a tired person now and then, the first of a quiet crew for
+// good), and no part of a sleeper's head may be inside a neighbour's or the desk.
+function runDozeChecks(R, S, step) {
+  const results = [], keep = { staff: S.staff, placed: S.office.placed, log: S.incidentLog };
+  const donor = S.staff[0], isHead = (o) => o.userData.part === 'head';
+  const headOf = (id) => { const root = charOf(R.scene, id); root.updateMatrixWorld(true); return { root, meshes: meshes(root).filter(isHead) }; };
+  const into = (a, targets) => {
+    const pts = vertices(a.root, 6, isHead);
+    return Math.max(insideCount(pts, targets) / Math.max(1, pts.length), exact ? exact(a.root, targets, isHead) : 0);
+  };
+  for (const level of [2, 3]) for (const quiet of [false, true]) {
+    S.staff = Array.from({ length: level }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `doze_${level}${quiet ? 'q' : 't'}_${i}`, mood: 'ok', stamina: quiet ? 80 : 10, remote: false, deskId: null, assignment: { type: 'security', targetId: null } }));
+    S.office.placed = [{ id: `doze_noc_${level}`, itemId: 'noc', level, x: 5, y: 4, rot: 0 }];
+    S.incidentLog = quiet ? [] : [{ week: S.week - 1 }];
+    step(900);
+    const ids = S.staff.map((p) => p.id), napped = new Set(), desk = meshes(R.office.placed.get(`doze_noc_${level}`).obj);
+    let head = 0, inDesk = 0, pair = null;
+    for (let i = 0; i < 1800 && napped.size < (quiet ? 1 : ids.length); i++) {
+      step(5);
+      for (const id of ids) {
+        const nap = R.perks.peek(id)?.temp;
+        if (quiet ? id !== ids[0] || i < 6 : nap?.anim !== 'desknap' || nap.t > 1.5) continue;
+        napped.add(id);
+        const me = headOf(id);
+        inDesk = Math.max(inDesk, into(me, desk));
+        for (const other of ids) if (other !== id) { const v = into(me, headOf(other).meshes); if (v > head) { head = v; pair = [id, other]; } }
+      }
+    }
+    results.push({ name: `walk:doze-${level}-${quiet ? 'quiet' : 'tired'}`, pass: napped.size === (quiet ? 1 : ids.length) && head === 0 && inDesk === 0, napped: napped.size, headPct: +(100 * head).toFixed(2), deskPct: +(100 * inDesk).toFixed(2), pair });
+  }
+  S.staff = keep.staff; S.office.placed = keep.placed; S.incidentLog = keep.log;
   step(900);
   return results;
 }
@@ -547,7 +606,7 @@ export async function runWalkChecks(R, S, { dt = 1 / 30 } = {}) {
     results.push({ name: 'walk:walkers', pass: worst < 0.01 && samples > 20, worstInsidePct: +(100 * worst).toFixed(2), worstWho, worstAt, samples });
   }
 
-  results.push(...runBoardChecks(R, S, step));
+  results.push(...runBoardChecks(R, S, step), ...runDozeChecks(R, S, step));
 
   // 4. Opening a chat: from a chair the line is said sitting down, however close the next one is. On
   //    their feet, with open floor between, someone still strolls over.
@@ -1581,6 +1640,81 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
     const apart = cast?.result();
     results.push({ name: 'moment:' + kind, pass: seen && ended && samples > 0 && worst < 0.01 && !(apart?.pairS > 0), ...(apart && { castOverlapS: apart.pairS, castNearest: apart.nearest }), seen, ended, samples, insidePct: +(100 * worst).toFixed(2), worstWho });
     for (let i = 0; i < 180; i++) step();
+  }
+  return results;
+}
+
+// A new product goes out: the company's first, or a later one's short scene (launch.js). `rest` is
+// seconds of play to count since the last staged moment.
+export function setupLaunch(R, S, { first = false, rest = 301 } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  const p = { ...S.products[0], id: `launch_${S.products.length}_${first}`, name: 'Yak Tracker', version: 1, launchedWeek: S.week, alive: true };
+  S.products = first ? [p] : [...S.products, p];
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  // A game has one first launch.
+  if (first) R.swoop.setGame(p.id + Math.random());
+  R.swoop.step(0, rest);
+  R.handleEvents([{ type: 'launch', productId: p.id }], S);
+  return R.moments.active.find(([, m]) => m === 'launch')?.[0] ?? null;
+}
+
+// The launch scenes from all four views, a first launch and a later one in each. The hand lands on
+// the button as the screen goes live; nobody in it stands in furniture; the camera never goes through
+// anything on its way in or out; and it sees the face for the cheer, and nobody's head fills the picture.
+export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  for (let view = 0; view < 4; view++) {
+    for (const first of [true, false]) {
+      let detail = null;
+      const heard = (e) => { if (e.detail.active) detail = e.detail; };
+      addEventListener('hitl:launchScene', heard);
+      const id = setupLaunch(R, S, { first });
+      removeEventListener('hitl:launchScene', heard);
+      const out = { hand: Infinity, worst: 0, who: null, face: 180, seen: 0, framed: 0, through: null, headNear: Infinity, frames: 0 };
+      const { targets, drawn } = R.office.sightBlockers({ shell: true });
+      for (let i = 0; id && i < 30 * 8 && R.spotlight()?.kind.startsWith('launch'); i++) {
+        frame();
+        const run = R.launches.debug;
+        if (!run) break;
+        out.frames++;
+        const { film, hands } = R.probe(id);
+        const button = R.scene.getObjectByName('launch_button');
+        if (button && Math.abs(run.t - detail.press) <= 0.1) for (const h of hands) out.hand = Math.min(out.hand, Math.hypot(h[0] - button.position.x, h[1] - button.position.y - 0.04, h[2] - button.position.z));
+        if (film && run.cheered && film.faceCam < out.face) { out.face = film.faceCam; out.seen = film.visible; out.framed = film.framed; }
+        R.swoop.camera.getWorldPosition(pos);
+        if (R.swoop.active) {
+          // Between the overhead view and the first close key it comes down through the open top.
+          if (i && pos.y < 4) {
+            way.subVectors(pos, was);
+            cast.set(was, way.clone().normalize());
+            cast.far = way.length() + 0.05;
+            const hit = way.length() > 1e-4 && cast.intersectObjects(targets, true).find((h) => h.object.isMesh && drawn(h.object));
+            if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
+          }
+          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
+          was.copy(pos);
+        }
+        if (i % 3) continue;
+        for (const [who, m] of R.moments.active) {
+          if (m !== 'launch') continue;
+          const v = bodyInside(charOf(R.scene, who), furnitureOf(R, new Set([R.perks.peek(who)?.seat])), false);
+          if (v > out.worst) { out.worst = v; out.who = who; }
+        }
+      }
+      for (let i = 0; i < 90; i++) frame();
+      const left = !!R.scene.getObjectByName('launch_button') || R.moments.active.some(([, m]) => m === 'launch');
+      const pass = !!id && detail?.first === first && out.frames / 30 > detail.seconds - 0.2 && out.hand < 0.12 && out.worst < 0.01 && !out.through && out.headNear > 0.45
+        && out.face <= 60 && out.seen >= 0.6 && !left;
+      results.push({ name: `moment:launch:${first ? 'first' : 'again'}-${view}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), handToButtonM: +out.hand.toFixed(3), insidePct: +(100 * out.worst).toFixed(2), worstWho: out.who,
+        cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), faceDeg: out.face, seen: out.seen, framed: out.framed, left });
+    }
+    // Turning the view counts as steering the camera, which keeps swoops away for four seconds.
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
   }
   return results;
 }

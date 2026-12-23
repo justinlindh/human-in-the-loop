@@ -107,7 +107,7 @@ async function boot() {
   // A tick's non-urgent events trickle out over the week instead of arriving in one frame.
   const pacer = createPacer();
   // The attention clock: when the sim's queued asks reach the player, and when staged moments may hold the clock.
-  const attention = createAttention({ ...B.attention, needsAnswer: askMod?.needsAnswer });
+  const attention = createAttention({ ...B.attention, needsAnswer: askMod?.needsAnswer, opensEarly: askMod?.opensEarly });
   const askQueueOn = () => !!B.pacing?.askQueue;
   const dispatch = (action) => {
     const res = sim.dispatch(action);
@@ -150,8 +150,9 @@ async function boot() {
   const controls = {
     setSpeed: (k) => { speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
     getSpeed: () => speed,
-    // True while a spotlight holds the clock (the UI holds its toasts and cards with it).
-    spotlightHeld: () => !!spot,
+    // True while a spotlight holds the clock (the UI holds its toasts and cards with it). A filming swoop
+    // counts from its first frame, before the clock's hold has caught up, so no card opens over it.
+    spotlightHeld: () => !!spot || !!renderer?.spotlight?.()?.holds,
     // The attention clock while asks are queued (null otherwise): the UI spaces its cards by it.
     get attention() { return askQueueOn() ? attention : null; },
     // Auto-pause when focus leaves the page (a setting; ui stores it and calls setAutoPause).
