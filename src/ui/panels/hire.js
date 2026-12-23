@@ -18,11 +18,12 @@ export const deskCost = () => CATALOG[DESK_ITEM]?.costs?.[0] ?? 0;
 // Whether a new desk fits anywhere on the floor, in any rotation.
 export const deskFits = (s) => !!firstFit(s, DESK_ITEM);
 
-// The first placed desk nobody sits at, or null.
-export function emptyDesk(s) {
+// The placed desks nobody sits at, in placed order.
+export function emptyDesks(s) {
   const taken = occupiedDesks(s);
-  return s.office?.placed?.find((p) => p.itemId === DESK_ITEM && !taken.has(p.id)) ?? null;
+  return s.office?.placed?.filter((p) => p.itemId === DESK_ITEM && !taken.has(p.id)) ?? [];
 }
+export const emptyDesk = (s) => emptyDesks(s)[0] ?? null;
 
 // What hiring c costs now: the sim's fee, so with the state it includes fame relief and the AI interview
 // policy's multiplier. Without a state it is the plain fee.
