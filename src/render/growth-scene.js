@@ -41,15 +41,15 @@ const PITCHES = [0.3, 0.42, 0.55];
 const HEAD_Y = 1, PLATE_Y = 0.45, PLATE_Z = 0.3;  // a standing person's face, and the plate in their hands
 // Metres a chair rolls back as they get up (further when they turn round to it with the plate), and away
 // from the camera; and what it keeps from the wall behind it.
-const ROLL = 0.6, ROLL_FAR = 0.88, ROLL_ASIDE = 0.16, WALL_M = 0.34;
-const STEP_BACK = 0.2, CHAIR_M = 0.5;         // metres they step back, so the plate turns clear of the desk; nobody walks this close to that chair
+const ROLL = 0.66, ROLL_FAR = 0.95, ROLL_ASIDE = 0.16, ROLL_CLEAR = 0.46, WALL_M = 0.34;
+const STEP_BACK = 0.27, CHAIR_M = 0.5;         // metres they step back, so the plate turns clear of the desk; nobody walks this close to that chair
 const SWIVEL = 1.1;                           // radians one turns
 const GRIP = [-0.01, 0.045];                  // the plate's foot from the middle of their hands: up, ahead
 const LIFT_S = 0.22, HOP = 0.28;              // seconds it goes up before they turn, and takes from their hands to its place
 const CLEAR_M = 0.5;                          // nobody stands this close to the line from the camera to them
 const PASS_M = 0.8;                           // someone walking this close to that line walks on out of it
 const COME_M = 4,NEAR_M = 1.9;               // colleagues walk over from this near; anyone sitting this near joins in
-const SEAT_M = 0.62;                          // and they stand this far from every chair
+const SEAT_M = 0.62, HIDES_M = 0.5;           // they stand this far from every chair, and off the line from the camera to one another
 
 // Off until ui's card and the owner's yes are in; ?growthScenes turns it on.
 const switched = new URLSearchParams(globalThis.location?.search ?? '').has('growthScenes');
@@ -130,7 +130,9 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   function shot(kind, r, desk) {
     const sees = askSwoop('sight');
     if (!sees) return null;
-    const { x, z } = r.pos, at = plateAt(desk.obj), side = aspect() < 1 ? 0 : ASIDE;
+    // Where they will stand: a step back from the seat.
+    const { rotY } = desk.seat, x = r.pos.x - sin(rotY) * STEP_BACK, z = r.pos.z - cos(rotY) * STEP_BACK, stand = { x, z };
+    const at = plateAt(desk.obj), side = aspect() < 1 ? 0 : ASIDE;
     const others = [...recs.values()].filter((o) => o !== r && !o.hidden), views = [];
     for (const pitch of PITCHES) for (const turn of TURNS) {
       const yaw = getYaw() + turn, d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
@@ -169,12 +171,12 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     // (2) and what they hold is in full sight (1). Their face, and the plate's place, always are.
     for (const strict of [3, 2, 1, 0]) for (const { yaw, d, rt, pos, faces, behind } of views) {
       const lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
-      if ((strict > 1 && behind > 0.85) || others.some((o) => offLine(o.pos, lens, r.pos) < CLEAR_M)) continue;
+      if ((strict > 1 && behind > 0.85) || others.some((o) => offLine(o.pos, lens, stand) < CLEAR_M)) continue;
       if (![lens, pos(NEAR), wide].every((c) => sees([x, HEAD_Y, z], c, 0.3) && (!strict || sees(held, c)) && (kind !== 'path' || sees([at.x, at.y + 0.13, at.z], c)))) continue;
       if (strict > 2 && ![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], wide))) continue;
       // Nor do they fly through a wall on the way in from the overhead view, or on the way back.
       if (strict && !sees([wide[0] + sin(getYaw()) * OPEN_M, wide[1] + OPEN_M * 0.7, wide[2] + cos(getYaw()) * OPEN_M], wide)) continue;
-      return { yaw, d, rt, pos, lens, at, behind, faces: faces.length, look: [x + rt[0] * side, side ? 0.86 : 0.45, z + rt[1] * side] };
+      return { yaw, d, rt, pos, lens, at, behind, stand, faces: faces.length, look: [x + rt[0] * side, side ? 0.86 : 0.45, z + rt[1] * side] };
     }
     return null;
   }
@@ -213,7 +215,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     // The chair goes back and away from the camera, further when they turn round to where it rolls to.
     const turn = desk.obj.rotation.y, back = [sin(turn), cos(turn)], across = [cos(turn), -sin(turn)];
     const { L } = office.current, wall = min(...[[back[0], r.pos.x, L.W], [back[1], r.pos.z, L.D]].map(([b, p, w]) => (Math.abs(b) < 0.1 ? Infinity : w / 2 - p * Math.sign(b)))) - WALL_M;
-    const aside = view.d[0] * across[0] + view.d[1] * across[1] > 0 ? -ROLL_ASIDE : ROLL_ASIDE, roll = min(wall, view.behind > 0 ? ROLL_FAR : ROLL);
+    const off = view.behind > 0 ? ROLL_CLEAR : ROLL_ASIDE, aside = view.d[0] * across[0] + view.d[1] * across[1] > 0 ? -off : off, roll = min(wall, view.behind > 0 ? ROLL_FAR : ROLL);
     s.chairAt = { x: r.pos.x + back[0] * roll + across[0] * aside, z: r.pos.z + back[1] * roll + across[1] * aside };
     chairs.push({ r, deskId: desk.id, chair: office.freeChair(desk.id, true), k: 0, z: null, aside, roll, seat: { x: r.pos.x, z: r.pos.z }, back, sat: 0 });
     s.key = spotlights.begin(KIND, () => finish(s, true), beats.end, null, null, true);
@@ -238,27 +240,27 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
 
   // Two people come over to stand beside and behind them; anyone sitting close by joins in from the chair.
   function gather(s) {
-    const { r, view: { d, rt, lens, yaw } } = s, nav = office.nav(), sees = askSwoop('sight');
+    const { r, view: { d, rt, lens, yaw, stand } } = s, nav = office.nav(), sees = askSwoop('sight');
     // Nobody whose way there leads between the camera and them, or through the chair that has just rolled out.
     const clear = (o, q) => {
       const way = [o.pos, ...nav.path({ x: o.pos.x, z: o.pos.z }, q)];
       return way.slice(1).every((b, i) => offLine(s.chairAt, [way[i].x, 0, way[i].z], b) > CHAIR_M
-        && [0.25, 0.5, 0.75, 1].every((k) => offLine({ x: way[i].x + (b.x - way[i].x) * k, z: way[i].z + (b.z - way[i].z) * k }, lens, r.pos) > CLEAR_M));
+        && [0.25, 0.5, 0.75, 1].every((k) => offLine({ x: way[i].x + (b.x - way[i].x) * k, z: way[i].z + (b.z - way[i].z) * k }, lens, stand) > CLEAR_M));
     };
     const free = [...recs.values()].filter((o) => o !== r && here(o) && o.mode === 'placed' && !o.path.length && !o.temp && o.staff.mood === 'ok');
     const seats = [...recs.values()].filter((o) => !o.hidden && o.char.seated);
     for (const deep of [-0.15, -0.45, -0.8, -1.15, -1.5]) for (const side of [-0.75, 0.75, -1.05, 1.05, -1.35, 1.35, -0.45, 0.45]) {
       if (s.mates.length === 2) break;
-      const q = { x: r.pos.x + d[0] * deep + rt[0] * side, z: r.pos.z + d[1] * deep + rt[1] * side };
+      const q = { x: stand.x + d[0] * deep + rt[0] * side, z: stand.z + d[1] * deep + rt[1] * side };
       const far = (o) => hypot(o.pos.x - q.x, o.pos.z - q.z);
       // Off every chair: their backs and arms reach past what the walk grid blocks.
       if (hypot(s.chairAt.x - q.x, s.chairAt.z - q.z) < SEAT_M || office.current.desks.some((k) => k.id !== r.seat && hypot(k.seat.x - q.x, k.seat.z - q.z) < SEAT_M)) continue;
-      if (nav.isBlocked(q.x, q.z, 0.28) || offLine(r.pos, lens, q) < 0.42 || !sees([q.x, HEAD_Y, q.z], lens)) continue;
-      if (s.mates.some((m) => hypot(m.temp.goal.x - q.x, m.temp.goal.z - q.z) < 0.7)) continue;
+      if (nav.isBlocked(q.x, q.z, 0.28) || [lens, s.view.pos(NEAR)].some((c) => offLine(stand, c, q) < HIDES_M) || !sees([q.x, HEAD_Y, q.z], lens)) continue;
+      if (s.mates.some(({ temp: { goal } }) => hypot(goal.x - q.x, goal.z - q.z) < 0.7 || offLine(goal, lens, q) < HIDES_M || offLine(q, lens, goal) < HIDES_M)) continue;
       const m = free.filter((o) => !o.temp && far(o) < COME_M).sort((a, b) => far(a) - far(b)).find((o) => clear(o, q));
       if (!m || seats.some((o) => o !== m && o !== r && far(o) < 0.55)) continue;
       // Half towards them, half towards the camera.
-      m.temp = { anim: 'idle', t: 1e6, goal: { ...q, yaw: yaw + wrap(atan2(r.pos.x - q.x, r.pos.z - q.z) - yaw) / 2 }, moment: KIND, stage: { beat: 'gather', role: 'colleague', target: r.char.root } };
+      m.temp = { anim: 'idle', t: 1e6, goal: { ...q, yaw: yaw + wrap(atan2(stand.x - q.x, stand.z - q.z) - yaw) / 2 }, moment: KIND, stage: { beat: 'gather', role: 'colleague', target: r.char.root } };
       walkTo(m, m.temp.goal, true);
       s.mates.push(m);
     }

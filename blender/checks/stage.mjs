@@ -188,6 +188,51 @@ const SPECS = {
   ] },
   'launch.press_again': launchPress('launch_again'),
   'launch.cheer_again': launchCheer('launch_again', 0.35),
+  // A career path picked, at their own desk: the plate held out, then the cheer on the last number.
+  'growth_scene.hold': { moment: 'growth_scene', scenario: 'growth_path', beat: 'stand', role: 'senior', rules: [
+    filmed,
+    share('holding', 'they hold the nameplate out', (x) => x.anim === 'showplate', 0.8),
+    share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.6),
+    share('filmFace', 'face within 35 deg of the close camera and >= 80% unblocked', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.8, 0.5),
+  ] },
+  'growth_scene.cheer': { moment: 'growth_scene', scenario: 'growth_path', beat: 'cheer', role: 'senior', rules: [
+    ...FILMED,
+    share('celebrating', 'they celebrate the last number', (x) => x.anim === 'celebrate', 0.9),
+    share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+    share('framed', 'nearly all of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.85, 0.8),
+  ] },
+  'growth_scene.colleague': { moment: 'growth_scene', scenario: 'growth_path', beat: 'cheer', role: 'colleague', rules: [
+    share('clapping', 'the colleagues clap', (x) => x.anim === 'growthclap', 0.9),
+    share('watching', 'face within 75 deg of the new senior', (x) => x.targetAngle <= 75, 0.8),
+    share('filmFace', 'face within 75 deg of the close camera and >= 40% unblocked', (x) => (x.film?.faceCam ?? 180) <= 75 && x.film.visible >= 0.4, 0.8),
+  ] },
+  // A new legend: the room turns and holds its breath, then the halo, then everyone cheers.
+  'growth_scene.hush': { moment: 'growth_scene', scenario: 'growth_legend', beat: 'hush', role: 'coworker', rules: [
+    share('watching', 'face within 75 deg of the legend, as far as the chair turns', (x) => x.targetAngle <= 75, 0.7),
+    share('still', 'nobody works or claps', (x) => x.anim === 'sit' || x.anim === 'idle', 0.95),
+    share('awed', 'an awed face', (x) => x.face === 'awed', 0.8),
+  ] },
+  'growth_scene.halo': { moment: 'growth_scene', scenario: 'growth_legend', beat: 'halo', role: 'legend', rules: [
+    ...FILMED,
+    share('awed', 'an awed face', (x) => x.face === 'awed', 0.8),
+    share('filmFace', 'face within 35 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 35, 0.9),
+    share('framed', 'nearly all of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.9, 0.9),
+  ] },
+  'growth_scene.legend': { moment: 'growth_scene', scenario: 'growth_legend', beat: 'cheer', role: 'legend', rules: [
+    ...FILMED,
+    share('armsUp', 'they celebrate, then pump their fists', (x) => x.anim === 'celebrate' || x.anim === 'growthpump', 0.95),
+    share('happy', 'a delighted or proud face', (x) => x.face === 'delighted' || x.face === 'proud', 0.9),
+  ] },
+  'growth_scene.room': { moment: 'growth_scene', scenario: 'growth_legend', beat: 'cheer', role: 'coworker', rules: [
+    share('cheering', 'everyone claps or cheers', (x) => x.anim === 'growthclapsit' || x.anim === 'celebrate', 0.9),
+    share('watching', 'face within 75 deg of the legend, as far as the chair turns', (x) => x.targetAngle <= 75, 0.7),
+  ] },
+  'growth_scene.small': { moment: 'growth_scene', scenario: 'growth_small', beat: 'small', role: 'senior', rules: [
+    share('cheering', 'they cheer in the chair', (x) => x.anim === 'growthpumpsit', 0.6),
+    share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+    share('reads', 'face within 80 deg of the camera, or an emote over the head', (x) => x.faceCam <= 80 || !!x.emote, 0.8),
+    share('visible', 'body >= 50% unblocked (seated behind a desk)', (x) => x.visible >= 0.5, 0.8),
+  ] },
   'y2k.countdown': { moment: 'y2k', beat: 'countdown', role: 'watcher', rules: Y2K_RULES },
   'y2k.nothing': { moment: 'y2k', beat: 'nothing', role: 'watcher', rules: Y2K_RULES },
   'y2k.invoice': { moment: 'y2k', beat: 'invoice', role: 'watcher', rules: Y2K_RULES },
@@ -598,6 +643,10 @@ const SCENARIOS = {
   // A new product goes out, with the camera in close: the company's first, and a later one's short scene.
   launch: { query: 'mock=floor', patch: {}, seconds: 7, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S, { first: true })" },
   launch_again: { moment: 'launch', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S)" },
+  // Promotions, career paths and legends at their own desk (growth-scene.js).
+  growth_path: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 9, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S)" },
+  growth_legend: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 10, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { kind: 'legend', nth: 1 })" },
+  growth_small: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { small: true })" },
   ending_won: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S)" },
   ending_lost: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S, { won: false })" },
   ending_collapse: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); { const C = await import('/src/render/checks.js'); C.setupCollapse(R, S, () => { window.__advance(1); R.sync(S); }); C.endCollapse(R, S); }" },

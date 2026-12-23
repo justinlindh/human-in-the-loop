@@ -1967,7 +1967,8 @@ export async function runGrowthSceneChecks(R, S, { dt = 1 / 30 } = {}) {
           for (const h of hands) out.hand = Math.max(out.hand, box.distanceToPoint(way.set(...h)));
           if (R.swoop.active && run.t > 0.9) for (const v of pts) { way.copy(v).project(R.swoop.camera); out.plateOut = Math.max(out.plateOut, Math.abs(way.x), Math.abs(way.y)); }
         }
-        const people = run.cast.filter((who) => R.moments.active.some(([w, m]) => w === who && m === 'growth_scene') && !R.walkOf(who).path.length);
+        // Whoever is still on the way over is the walkers' check's.
+        const people = run.cast.filter((who) => R.moments.active.some(([w, m]) => w === who && m === 'growth_scene') && !R.walkOf(who).path.length && !['walk', 'run'].includes(R.walkOf(who).anim));
         for (const who of people) {
           const body = charOf(R.scene, who), own = R.perks.peek(who)?.seat;
           // Piece by piece: a foot on the mat under a desk counts as inside when everything is taken together.
