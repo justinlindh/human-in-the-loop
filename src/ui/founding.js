@@ -121,18 +121,17 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
     if (draft.years && strip.isConnected) centerPicked(strip.firstChild);
   }
 
+  // Only a takeover chooses its money here: a new company is asked once its work has started.
   function moneyRow() {
     const chosen = FUNDING[draft.funding] ?? FUNDING.bootstrapped;
-    const extra = takeover() ? 0 : kit().cash;
     return h('div.fc-block', null,
-      h('span.fc-label', { text: takeover() ? 'How was it funded?' : 'Money' }),
+      h('span.fc-label', { text: 'How was it funded?' }),
       h('div.fc-money', { role: 'group', 'aria-label': 'Money' }, ...FUNDING_IDS.map((id) => h(`button.btn${id === chosen.id ? '.on' : ''}`, {
         type: 'button', dataset: { fund: id }, 'aria-pressed': String(id === chosen.id),
         onclick: () => { draft.funding = id; sfx('click'); update(); },
-      }, h('b', { text: FUNDING[id].name }), h('span.fc-fig', { text: fmtMoney(B.funding[id].cash + extra) })))),
+      }, h('b', { text: FUNDING[id].name }), h('span.fc-fig', { text: fmtMoney(B.funding[id].cash) })))),
       h('div.fc-note', { text: chosen.desc ?? '' }),
-      chosen.pressure ? h('div.fc-warn', { text: chosen.pressure }) : null,
-      extra ? h('div.fc-note', { text: `Includes ${fmtMoney(extra)} era kit` }) : null);
+      chosen.pressure ? h('div.fc-warn', { text: chosen.pressure }) : null);
   }
 
   function packsBlock() {
@@ -165,7 +164,7 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
       h('div.fc-block', null, h('span.fc-label', { text: 'Motto' }),
         h('div.fc-line', null, tagIn, another('Another motto', () => { draft.tagline = TAGLINES[(TAGLINES.indexOf(draft.tagline) + 1) % TAGLINES.length]; tagIn.value = draft.tagline; }))),
       ...packsBlock(),
-      moneyRow(),
+      takeover() ? moneyRow() : null,
       h('div.fc-block', null, h('span.fc-label', { text: 'Seed, to play the same game twice' }), seedIn),
     ];
   }
@@ -173,7 +172,7 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   // What this start costs in the final score, against an ordinary Classic game. Silent at full score.
   function scoreLine() {
     const era = takeover() ? B.takeover.scoreShare[draft.startEra] : kit().scoreShare;
-    const fund = (B.funding[draft.funding] ?? B.funding.bootstrapped).scoreMult;
+    const fund = takeover() ? (B.funding[draft.funding] ?? B.funding.bootstrapped).scoreMult : 1;
     const parts = [];
     if (era < 1) parts.push(`about ${Math.round(era * 100)}% of a 2019 game`);
     if (fund < 1) parts.push(`times ${fund} for outside money`);

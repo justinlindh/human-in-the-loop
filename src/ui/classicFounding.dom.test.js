@@ -15,7 +15,7 @@ const click = (text) => {
   button.click();
 };
 
-it.each(['bootstrapped', 'family', 'preseed'])('founds in two taps, and starts the very game shown behind the card (%s)', (funding) => {
+it('founds in two taps, leaves who pays to the game, and starts the very game shown behind the card', () => {
   vi.spyOn(Math, 'random').mockReturnValue(0.25);
   const layer = document.createElement('div');
   document.body.append(layer);
@@ -24,15 +24,13 @@ it.each(['bootstrapped', 'family', 'preseed'])('founds in two taps, and starts t
   const title = createTitle({ layer, controls: { newGame, previewScene }, sfx: () => {}, toast: () => {}, onStart: () => {}, openSettings: () => {} });
   title.show();
   click('Play');
-  if (funding !== 'bootstrapped') {
-    click('Color and more');
-    document.querySelector(`[data-fund="${funding}"]`).click();
-    click('Less');
-  }
+  click('Color and more');
+  expect(document.querySelector('[data-fund]')).toBeNull();
+  click('Less');
   click('Open the garage');
   const options = newGame.mock.calls[0][0];
   expect(options).not.toHaveProperty('startMode');
-  expect(options).toMatchObject({ funding, seed: 250000000, founders: DEFAULT_FOUNDERS, startEra: 'classic' });
+  expect(options).toMatchObject({ funding: 'ask', seed: 250000000, founders: DEFAULT_FOUNDERS, startEra: 'classic' });
   const shown = previewScene.mock.calls.findLast(([o]) => o)[0];
   const look = (s) => s.staff.map((p) => [p.name, p.role, p.appearance]);
   expect(look(createGame(options))).toEqual(look(createGame(shown)));

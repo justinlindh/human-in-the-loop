@@ -48,7 +48,8 @@ export function yearCard(draft, { onChoose, onMode }) {
   const takeover = draft.startMode === 'takeover';
   const kit = B.eraStarts[id];
   const [sells, job] = WORK[id];
-  const funding = B.funding[draft.funding] ?? B.funding.bootstrapped;
+  // A new company starts on the founders' savings: who else pays is asked once its work has started.
+  const funding = (takeover && B.funding[draft.funding]) || B.funding.bootstrapped;
   const cash = funding.cash + kit.cash;
   const fact = (label, value, cls = '') => h(`div.yt-row${cls}`, null, h('span', { text: label }), h('b', null, ...[value].flat()));
   return {
