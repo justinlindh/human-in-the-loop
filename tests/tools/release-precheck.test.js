@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { makeTemp } from '../../scripts/tools/tmp.mjs';
 import { until } from './until.js';
 
 const root = resolve(__dirname, '../..');
@@ -24,7 +24,7 @@ const precheck = (...args) => sh(repo, 'bash', join(repo, 'scripts/release-prech
 
 // A repository whose checks are stand-ins, with the real pre-check, lock-free runner and part runner.
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), 'precheck-'));
+  dir = makeTemp('precheck-');
   repo = join(dir, 'repo');
   env = { ...process.env, HITL_PRECHECK_DIR: join(dir, 'logs'), GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
   mkdirSync(join(repo, 'scripts/lib'), { recursive: true });
