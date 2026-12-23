@@ -205,13 +205,13 @@ export function createAudio({ quality = 'high' } = {}) {
   // UI cues and character clicks arrive as window events, so the UI needs no reference to audio.
   if (typeof window !== 'undefined') {
     addEventListener('hitl:sfx', (e) => runD(director.cue(e.detail, now())));
-    addEventListener('hitl:ending', (e) => runD(director.ending(e.detail, now())));
     addEventListener('hitl:propUse', (e) => runD(director.prop(e.detail?.itemId, now())));
     addEventListener('hitl:moment', (e) => runD(director.moment(e.detail, now())));
     addEventListener('hitl:dealBell', (e) => runD(director.dealBell(e.detail, now())));
     addEventListener('hitl:beads', (e) => runD(director.beads(e.detail, now())));
     addEventListener('hitl:training', (e) => runD(director.training(e.detail, now())));
     addEventListener('hitl:officeLanded', () => runD(director.officeLanded(now())));
+    addEventListener('hitl:ending', (e) => runD(director.ending(e.detail)));
     addEventListener('hitl:launchScene', (e) => runD(director.launchScene(e.detail, now())));
     addEventListener('hitl:characterClick', (e) => runD(director.poke(e.detail?.staffId, stateNow(), now())));
     addEventListener('hitl:audioSettings', (e) => {

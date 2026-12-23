@@ -17,7 +17,12 @@ const worktree = (name, branch) => {
   git(repo, 'push', '-q', 'origin', branch);
   return at(name);
 };
-const run = (...args) => spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', ...args], { encoding: 'utf8', env: { ...process.env, GH: gh } });
+// The stand-in team led from the test's main checkout; the lanes it lists besides the lead.
+const team = (...names) => {
+  mkdirSync(at('teams/session-a'), { recursive: true });
+  writeFileSync(at('teams/session-a/config.json'), JSON.stringify({ members: [{ name: 'team-lead', cwd: repo }, ...names.map((name) => ({ name }))] }));
+};
+const run = (...args) => spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', ...args], { encoding: 'utf8', env: { ...process.env, GH: gh, HITL_TEAMS_DIR: at('teams') } });
 
 beforeEach(() => {
   root = makeTemp('cleanup-test-');
@@ -37,6 +42,7 @@ beforeEach(() => {
   git(repo, 'commit', '-qm', 'base');
   git(repo, 'push', '-q', 'origin', 'HEAD:main');
   mkdirSync(join(cache, 'tmp'), { recursive: true });
+  team();
 });
 
 afterEach(() => {
@@ -194,6 +200,24 @@ describe('cleanup', () => {
     expect(r.stdout).toContain(`kept ${unmerged}: a lane's sibling, not merged into main`);
   });
 
+  it('keeps the checkout of a lane only the team lists, and every sibling when there is no team', () => {
+    team('ui2', 'lab-outdoors');
+    const listed = worktree('game-ui2', 'ui/two');
+    const lab = worktree('game-art-outdoors', 'art/outdoors');
+    // Not running and listed nowhere, but a numbered second of a lanes.txt lane.
+    const second = worktree('game-art2', 'art/second');
+    const nobody = worktree('game-helper', 'ui/three');
+    let r = run('--apply');
+    expect(r.status, r.stdout).toBe(0);
+    for (const dir of [listed, lab, second])expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(true);
+    expect(existsSync(nobody), r.stdout).toBe(false);
+    const sibling = worktree('game-art-done', 'art/done');
+    rmSync(at('teams'), { recursive: true });
+    r = run('--apply');
+    expect(existsSync(sibling), r.stdout).toBe(true);
+    expect(existsSync(listed), r.stdout).toBe(true);
+  });
+
   it('removes a checkout whose only local commit is a merge git makes again, not one edited by hand', () => {
     const branch = (name, file_) => {
       const dir = worktree(name, `topic/${name}`);
@@ -241,7 +265,7 @@ describe('cleanup', () => {
     mkdirSync(bin);
     writeFileSync(join(bin, 'cp'), '#!/bin/sh\n/bin/cp "$@"\n[ "$1" = -al ] && kill -9 $PPID\n');
     chmodSync(join(bin, 'cp'), 0o755);
-    const killed = spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', '--apply'], { encoding: 'utf8', env: { ...process.env, GH: gh, PATH: `${bin}:${process.env.PATH}` } });
+    const killed = spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', '--apply'], { encoding: 'utf8', env: { ...process.env, GH: gh, HITL_TEAMS_DIR: at('teams'), PATH: `${bin}:${process.env.PATH}` } });
     expect(killed.signal).toBe('SIGKILL');
     expect(git(lane, 'status', '--porcelain')).toBe('');
     // Killed between the two renames: no install in place, the old one set aside.

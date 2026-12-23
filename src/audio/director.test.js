@@ -287,6 +287,16 @@ describe('audio director', () => {
     expect(sting).toMatchObject({ cue: 'stinger.office', at: 3.7, duck: 'stinger' });
   });
 
+  it('leaves a filmed ending to the score screen, and sounds an unfilmed one from the event', () => {
+    const d = createDirector();
+    const over = state({ gameOver: { won: true } });
+    const stings = () => d.events([{ type: 'gameOver' }], over, 1).filter((c) => c.cue === 'stinger.win');
+    d.ending({ phase: 'start', won: true });
+    expect(stings()).toEqual([]);
+    d.ending({ phase: 'end' });
+    expect(stings()).toHaveLength(1);
+  });
+
   it('ducks the music under every stinger for the buffer, not a fixed time', () => {
     const d = createDirector();
     const s = state({ products: [{ id: 'p1', version: 1 }] });
@@ -297,9 +307,7 @@ describe('audio director', () => {
       expect(sting?.duck, e.type).toBe('stinger');
       expect(cmds.some((c) => c.op === 'duck' && c.key === 'stinger'), e.type).toBe(false);
     }
-    // The sim's gameOver is silent: the score screen asks for the stinger as it opens.
-    expect(d.events([{ type: 'gameOver' }], { ...s, gameOver: { won: true } }, 200).filter((c) => c.cue?.startsWith('stinger.'))).toEqual([]);
-    const over = d.cue('fanfare', 200).find((c) => c.cue === 'stinger.win');
+    const over = d.events([{ type: 'gameOver' }], { ...s, gameOver: { won: true } }, 200).find((c) => c.cue === 'stinger.win');
     expect(over.duck).toBe('stinger');
     expect(DUCK.stinger.music).toBeCloseTo(0.25);
     expect(DUCK.stinger.attack).toBeCloseTo(0.3);

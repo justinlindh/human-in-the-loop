@@ -250,19 +250,13 @@ export const ON_EVENT = {
   award: 'sfx.award',
   // Silent here: the office stinger sounds as the new office lands (hitl:officeLanded from the renderer).
   officeUpgrade: null,
-  // Silent here: the score screen sounds the win or game over stinger as it opens (hitl:sfx), which is
-  // after any filming of the end of the run.
-  gameOver: null,
+  gameOver: (e, s) => (s?.gameOver?.won ? 'stinger.win' : 'stinger.gameover'),
   era: (e) => ERA_SOUNDS[e.eraId ?? e.era]?.stinger ?? 'stinger.era',
   unlock: 'ui.unlock',
   goal: 'ui.goal',
   // A music night plays its genre's track (in the director); the other rewards get their sting.
   incentive: (e) => (e.reward === 'waffle_party' ? 'stinger.waffle' : e.reward === 'music_night' ? null : 'sfx.reward'),
 };
-
-// The piece under the filmed end of a run (hitl:ending 'start'), by how the run went: a cue id, or null
-// for no music of its own.
-export const ENDING_CUES = { won: null, lost: null };
 
 // UI 'hitl:sfx' names -> cue ids.
 export const UI_CUES = {
