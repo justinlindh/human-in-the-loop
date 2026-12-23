@@ -14,6 +14,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFields, compare, markdown } from './events/pair-report.js';
+import { takeTurn } from './remote-queue.mjs';
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec> [options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
@@ -205,6 +206,9 @@ async function dispatch(spec, workflowRef) {
   fail('the run was started but never appeared in `gh run list`', 1);
 }
 
+// Balance runs GitHub has not finished, whoever started them.
+const unfinished = () => JSON.parse(gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '30', '--json', 'status'])).filter((r) => r.status !== 'completed').length;
+
 async function wait(id) {
   let last = '';
   let errors = 0;
@@ -229,7 +233,10 @@ async function local(argv) {
   let id = got.fetch;
   if (!id) {
     const spec = await build(got);
+    // The next in line sees this run on GitHub as soon as dispatch returns, so the place is given up there.
+    const leave = await takeTurn(unfinished);
     id = await dispatch(spec, got['workflow-ref']);
+    leave();
     console.log(`remote-balance: run ${id}, ${spec.shards} shard(s); ${['a', 'b'].filter((s) => spec[s]).map((s) => `${s} ${spec[s].slice(0, 8)}`).join(', ')}`);
     if (got.start) { console.log(`remote-balance: bring it back with --fetch ${id}`); return; }
   }
