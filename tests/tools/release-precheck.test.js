@@ -67,7 +67,13 @@ describe('scripts/release-precheck.sh', () => {
     expect(over.out).toMatch(/^perf-budget +FAIL +\d+s, exit 1 /m);
     const busy = precheck(commit("'clip=true'", { 'scripts/ci-local.sh': 'perf_budget() {\n  return 75\n}\n' }));
     expect(busy.status, busy.out).toBe(2);
-  }, 90000);
+    // The parts that finished are still reported, and a failure among them outweighs the missing slot.
+    expect(busy.out).toMatch(/^smoke +pass/m);
+    expect(busy.out).not.toMatch(/^perf-budget /m);
+    const both = precheck(commit("'clip=true'", { 'scripts/ci-local.sh': 'perf_budget() {\n  echo "waits $RENDER_LOCK_WAIT" >"$LOGS/wait"\n  return 75\n}\n', 'scripts/toolkit.mjs': 'process.exit(1);\n' }));
+    expect(both.status, both.out).toBe(1);
+    expect(both.out).toMatch(/^toolkit +FAIL/m);
+  }, 180000);
 
   it('reads a perf_budget function from the real ci-local.sh', () => {
     expect(readFileSync(join(root, 'scripts/ci-local.sh'), 'utf8')).toMatch(/^perf_budget\(\) \{$[\s\S]*?^\}$/m);
