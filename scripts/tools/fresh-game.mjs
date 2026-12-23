@@ -327,6 +327,7 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
       write('actions.jsonl', { at: new Date().toISOString(), sitting, action: 'session' });
     },
     timeUp: () => (Date.now() - started) / 60000 >= minutes,
+    over: async () => { await record(); return !!last?.over; },
     close: async () => { mcp.closeAllConnections(); mcp.close(); await close(); },
   };
 }
