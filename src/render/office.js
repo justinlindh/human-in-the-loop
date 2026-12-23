@@ -12,6 +12,7 @@ import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 const T = 0.2;            // wall thickness
 const SILL_Z = 0.18;       // a window sill's centre, out from the wall's centre line (0.15 m into the room)
 const SLAB = 0.35;        // floor slab thickness
+const LIP_ORDER = 0.5;    // the slab's lip: after the office (0), before the outdoors (1 and up)
 const WALL_KEYS = ['x', 'z', 'px', 'pz'];
 const OUTWARD = { x: [-1, 0], z: [0, -1], px: [1, 0], pz: [0, 1] };
 
@@ -840,7 +841,11 @@ function buildStage(stageIdx, screens, expansion = 0) {
   const statics = new THREE.Group();
 
   statics.add(mesh(roundedBox(L.W + 2 * T + 0.3, SLAB, L.D + 2 * T + 0.3, 0.08, 3), mat('slab_side'), 0, -SLAB / 2, 0));
-  statics.add(mesh(roundedBox(L.W + 2 * T + 0.34, 0.06, L.D + 2 * T + 0.34, 0.03, 2), mat('slab_edge'), 0, -SLAB + 0.03, 0));
+  // The lip at the foot of the slab lies under the whole office and only its rim shows. It draws after
+  // the rest of the office, so the floor hides it; first, it would be shaded behind every pixel.
+  const lip = mesh(roundedBox(L.W + 2 * T + 0.34, 0.06, L.D + 2 * T + 0.34, 0.03, 2), mat('slab_edge'), 0, -SLAB + 0.03, 0);
+  lip.renderOrder = LIP_ORDER;
+  statics.add(lip);
   if (L.floor === 'twotone') {
     const split = L.split;
     statics.add(floorPlane(split + L.W / 2, L.D, surfaceMaterial('wood')).translateX((split - L.W / 2) / 2));
