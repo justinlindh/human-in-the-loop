@@ -4,7 +4,7 @@
 
 ## Top bar
 
-- Company, cash, team, three bead meters and the calendar line, with speed keys and mail.
+- Company, cash, team, three bead meters and the calendar line, with speed keys, the advisors' lightbulb (its dot and glow as in today's interface) and mail. A small window, a phone on its side and a phone under 390 px wide have one running speed key, which steps through the speeds.
 - Figures arrive: a new company's top bar has cash, each week and the team; income, the brand meter and the chat come with the first thing shipped, and the know-how and messy code meters once something has broken or either is in a bad way. A choice that would move a hidden meter shows it, and the chat comes early if it has a question or news worth keeping.
 
 ## Needs list
@@ -18,7 +18,7 @@
 
 ## Menus and drawer
 
-- Five picture menus, with the other panels as tabs inside them once they unlock: Marketing and Ops beside Build in Products, Policies beside Reports in Company, Automation beside Models in AI. A menu holding a tab not yet opened carries a red dot, and so does the tab. Every live product has a Promote button that opens Marketing with that product picked. The button at the top right opens Settings.
+- Five picture menus, with the other panels as tabs inside them once they unlock: Marketing and Ops beside Build in Products, Goals and Policies beside Reports in Company (Goals lists the open ones with their reward and progress, with the finished ones folded into one line; a "Goal complete" notice opens it, or the list in a box before the Company menu is there), Automation beside Models in AI. A menu holding a tab not yet opened carries a red dot, and so does the tab. Every live product has a Promote button that opens Marketing with that product picked. The button at the top right opens Settings.
 - Labels over idle people; the menus open the usual panels in one drawer on the right (a sheet from below on an upright phone), with the office still in view beside it, a press on the office closing it, and a red line on a phone or tablet while something is in danger and the drawer covers what says so.
 
 ## Work in progress
@@ -28,6 +28,7 @@
 ## Chat
 
 - A small chat that takes the game's news lines (finished goals, unlocked features, the ten-year mark and the Waffle Party, with no card; a line that leads somewhere has a "Show me" button; an unlock, the ten-year mark and the Waffle Party hold the bottom place until they have been readable a few seconds; the menu an unlock or the ten-year line points at keeps its mark until you open it, reloads included, and a small window unfolds it for a few seconds), with the name, emblem and colours of the era's chat app (DeskNet, AwayIM, HipCheck, then Yak).
+- Once there is a chat, a phone always keeps a button for it in the corner over the menu, so it opens without waiting for a question; it goes under a question, a drawer or the open chat. An unread count, on that button on a phone and on the chat box on wider screens, counts what has arrived since the chat was last open: incidents, wins, important posts and replies, as Yak counts them, and nothing with Yak set to Off.
 
 ## Questions
 
@@ -36,12 +37,13 @@
 
 ## Small questions
 
-- A small question (a chat prompt of size small, where no choice moves more than a tenth of the cash in hand; the game only raises them with `B.pacing.smallDecisions` on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
+- A small question (a chat prompt of size small, where no choice moves more than a tenth of the cash in hand: tabs or spaces, the skeptic's speech, the cloud bill, the agents' invoice and seven more; `B.pacing.smallDecisions` turns them on) is asked in the chat instead: who it is about, a button per reply with what it does, what happens if you don't answer and how long it stays open, while the clock runs on. On a phone its box stands beside the chat button, which keeps the unread count; the button opens Yak at the question. A question wins over a filmed scene's caption, which goes away where it would lie over it, and on a phone a red warning stays on its own line while the question is open.
 
 ## People
 
 - The People menu opens on the team by what they do. Whoever is idle comes first, with up to three jobs they could take and what each would change (and what would suffer), "Something else" and "Leave it"; then the worn out, each project, maintenance ("nobody on it", or how many more people it needs), support and checking with the share covered when it is under all of it, and the other jobs, one energy bar each, with burnt out, coasting and a waiting career path as tags. "Compare" (not on a phone) sets everyone side by side across the window: job, what they are doing, level, pay, energy, Meaning once it is revealed, know-how and the four skills, sorted by whichever heading is pressed. A row opens the person, and whoever has nothing to do picks a job in place.
 - A person's page: how rested they are (Energy) and, when the game can tell, about how many weeks until they burn out. Someone worn out or heading that way gets up to three things that would help, each with what it changes, what waits meanwhile, its price and its time away, none marked as best. Under their four skills, "Growth" holds level, pay, path, mood, traits and record, "Other work" holds every job, mentoring, training and leave, with "See as" and "Let go" beside them; the first press of "Let go" says their know-how goes too. Once Meaning is revealed, a line under its bar in "Growth" says what it is and what would bring it back for this person, naming only what the company can give them now.
+- Hiring: while somebody can be taken on, the chair of the desk the next hire would take carries a small "+" named "Hire for this desk" (it grows into those words on hover or focus), shown as the full tag while People is open. A click or tap opens the list for that desk. There is none while that desk is hidden by a panel or off screen, during a filmed moment or while a question is up. Opened for a job, the list starts with the people who can take it. One candidate is open (role, level, traits in words, the four skills, pay each week and the fee), the next is a row, and "n more people" shows the rest; a row opens that person.
 
 ## Unchecked agents
 

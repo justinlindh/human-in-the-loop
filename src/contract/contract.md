@@ -1059,6 +1059,28 @@ Part = {
 - A choice that only makes a joke returns `[]`: no numbers and no "hard to say".
 - `hint` stays, and says in words what the numbers don't.
 
+## What the office decided (#2239)
+
+A list of what was decided for the player, so nothing that cost or gave something happens unsaid.
+
+```js
+state.officeLog: [{       // saved; oldest first, at most the newest B.officeLog.kept; [] for a new company and in a save without it
+  id, week,
+  by,                     // 'office' | 'ops'
+  how,                    // 'settled': the player was never asked | 'unanswered': they saw the question and left it
+  eventId, subjectId,     // subjectId: the staff or product id it was about; each null when there is none
+  title, choice,          // what it was about and what was chosen, in the words the player would have read
+  parts,                  // [Part], as in choiceEffects: what it cost or gave
+}]
+```
+
+- **In it:** every `quietEvent` that cost or gave something, copies that ops ordered by itself, and a Yak question or a letter the player saw and left, small questions included.
+- **Not in it:** a question that went away unseen, because it changes nothing; a letter the player archived, opened or not, because archiving is their own choice, even when ignoring it costs something; a choice that changed nothing; what the world does by itself; and what the player's own settings do.
+- `parts` are worked out just before the choice is applied. A gamble's vague parts are replaced by what really changed at once in cash, pay and brand, because "hard to say" makes no sense afterwards.
+- UI reads the list and never parses Yak for it. It shows the newest first, in one place in Company, and may link to the person or product. It doesn't announce entries: whatever is announced today stays as it is.
+- There is no undo. What an ordinary action can change, the player changes where that action is.
+- Recording an entry draws no game randomness, emits no event and changes no outcome.
+
 ## Sizes, causes and suggested jobs (#2248)
 
 ### How big a decision is
@@ -1096,7 +1118,7 @@ brokenTime(state, product, health = product.health) -> { days, amount, often, wo
 ### Why a product is failing
 
 ```js
-productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
+productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first. When the biggest three would all be fixed by an update, the last place goes to the biggest other cause that can be fixed now
 // detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
 // cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage, and for an empty shelf that turned no buyer away this week
 //   amount: whole dollars above 0, rounded to two digits that count (850, 1200, 13000)

@@ -40,7 +40,7 @@ export function openPathPicker(ctx, staffId) {
     h('div.row', null, portrait(p, 56), h('div', null, h('b', { text: p.name }),
       h('div.small.muted', { text: `Senior ${roleName(p.role)}. Pick one path; it stays with them. At level 20 they become a Legend and the perk grows by a quarter.` }))),
     h('div.pathcards', null, ...paths.map((path) => h('button.pathcard', {
-      onclick: () => { if (ctx.act({ type: 'choosePath', staffId: p.id, pathId: path.id }).ok) { ctx.sfx('confirm'); close?.(); } },
+      onclick: () => { if (ctx.act({ type: 'choosePath', staffId: p.id, pathId: path.id }).ok) { ctx.sfx('confirm'); ctx.pathPicked?.(p.id, path.id); close?.(); } },
     }, h('b.pname', null, icon('path', { size: 14 }), ` ${path.name}`), h('span.small', { text: path.desc }), h('span.pick', { text: 'Choose' })))));
   close = ctx.openModal({ title: 'Choose a career path', iconName: 'path', body, cls: 'paths' });
 }
@@ -158,7 +158,7 @@ export function staffPanel(ctx, arg) {
     (s, bind) => renderDetail(s, bind));
   if (ctx.next) detail.el.classList.add('nx-pp');
   const hire = hireView(ctx);
-  if (arg?.tab === 'hire') hire.focus(arg.job);
+  if (arg?.tab === 'hire') hire.focus(arg.job, arg.desk);
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
   let sqShown = null;
   // On the new screen the team is a list by what people do, with everyone's figures side by side behind Compare.
@@ -504,7 +504,7 @@ export function staffPanel(ctx, arg) {
     },
     show(a) {
       if (a?.tab === 'squads') { if (tab !== 'squads') { tab = 'squads'; detailId = null; t.set('squads'); render(); } squads.focus(a.squadId); }
-      else if (a?.tab === 'hire') { hire.focus(a.job); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
+      else if (a?.tab === 'hire') { hire.focus(a.job, a.desk); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
       else if (a?.staffId) { tab = 'team'; detailId = a.staffId; landing = landingOf(a); t.set('team'); render(); showFocus(); }
     },
   };

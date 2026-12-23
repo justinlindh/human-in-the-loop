@@ -1,6 +1,6 @@
 import { createYakPacer } from './yak-pacing.js';
 import { createMockSim } from './dev/mockSim.js';
-import { createPacer, createFrameClock, createAttention, outsideClock, createFramePacer, frameCapOn, speedOnStart, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
+import { createPacer, createFrameClock, createAttention, outsideClock, createFramePacer, createFrameGuard, createWeekGuard, startFrames,frameCapOn, speedOnStart, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
 import { B } from './sim/balance.js';
 import { autoQuality, deviceTraits, glRendererName } from './quality.js';
 import { registerPwa } from './dev/pwa.js';
@@ -83,15 +83,18 @@ async function boot() {
   const yakPacer = createYakPacer();
   // Game seconds a tool has stepped the Yak pacer by hand (yakStep below); 0 in normal play.
   let simT = 0;
+  const guard = createFrameGuard();
   const present = (events, state) => {
     if (!events?.length) return;
-    renderer?.handleEvents(events, state);
+    guard.run('drawing events', () => renderer?.handleEvents(events, state));
     // A driver that plays through the page (scripts/pace-browser.js) sets window.__hitlHooks before load:
     // origin() names who caused the call ('player' or not), playerEvents(events) tags a dispatch's events,
     // uiEvents(events, state, ui) wraps the interface's handling. Without it the page behaves as always.
-    if (window.__hitlHooks?.uiEvents) window.__hitlHooks.uiEvents(events, state, ui);
-    else ui?.handleEvents(events, state);
-    audio?.onEvents(events, state);
+    guard.run('interface events', () => {
+      if (window.__hitlHooks?.uiEvents) window.__hitlHooks.uiEvents(events, state, ui);
+      else ui?.handleEvents(events, state);
+    });
+    guard.run('sound events', () => audio?.onEvents(events, state));
   };
 
   const route = (events, state, direct = false) => {
@@ -122,8 +125,35 @@ async function boot() {
   // Each company writes its own save slot. A finished run is saved too, so it stays listed (as over)
   // and its ending can be revisited or, for the anniversary, played on.
   function save() {
+    // Null, not false: nothing is wrong with saving, so leaving for the title still goes ahead.
+    if (weeks.failed) return null;
     if (!canSave() || !playing) return false;
     return saveMod.saveGame(sim.state);
+  }
+
+  // A week that throws is never saved or played on: the clock stops until another game is started or
+  // loaded, so the company's last save stays as it was.
+  const weeks = createWeekGuard();
+  let speedBeforeFailure = null;
+  const tellWeekFailed = () => present([{ type: 'toast', tone: 'bad', text: sim.state.flags?.saveSlot
+    ? 'Something went wrong. Your last save is safe: reload the page and continue.'
+    : 'Something went wrong. Reload the page to start again.' }], sim.state);
+  function playWeek() {
+    const events = weeks.play(() => sim.tick());
+    if (weeks.failed && speedBeforeFailure === null) {
+      speedBeforeFailure = speed;
+      speed = 0;
+      renderer?.setSpeed?.(0);
+      tellWeekFailed();
+    }
+    return events;
+  }
+  function clearFailedWeek() {
+    if (speedBeforeFailure === null) return;
+    weeks.reset();
+    speed = speedBeforeFailure;
+    speedBeforeFailure = null;
+    renderer?.setSpeed?.(speed);
   }
 
   // Set once the UI is built, below; startPlaying may run before that (the harness) or after.
@@ -133,6 +163,7 @@ async function boot() {
   let waited = false;
 
   function startPlaying(state, { fresh = false } = {}) {
+    clearFailedWeek();
     pacer.reset();
     attention.reset();
     yakPacer.reset(); simT = 0;
@@ -148,6 +179,7 @@ async function boot() {
   }
 
   function showTitle() {
+    clearFailedWeek();
     playing = false;
     pacer.reset();
     attention.reset();
@@ -165,7 +197,7 @@ async function boot() {
   });
 
   const controls = {
-    setSpeed: (k) => { if (clockWaits()) return; speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
+    setSpeed: (k) => { if (clockWaits()) return; if (weeks.failed) { if (k > 0) tellWeekFailed(); return; } speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
     getSpeed: () => speed,
     // True while a spotlight holds the clock (the UI holds its toasts and cards with it). A filming swoop
     // counts from its first frame, before the clock's hold has caught up, so no card opens over it.
@@ -290,7 +322,7 @@ async function boot() {
     get clock() { return { acc: pacer.acc, queued: pacer.queued, speed, frames: frameCount, draws: drawCount, busy: ui?.isBusy?.() ?? null, dayClock, frozen, spotlight: spot }; },
     dispatch,
     setSpeed: controls.setSpeed,
-    tickN: (n) => { for (let i = 0; i < n; i++) route(sim.tick(), sim.state); },
+    tickN: (n) => { for (let i = 0; i < n; i++) route(playWeek(), sim.state); },
     // Advances the game clocks (pacer, Yak pacer, day, spotlight hold) by `seconds` of real time in fixed
     // logic steps, without drawing: the same clock a frame runs, for checks that drive time by hand.
     // Returns the number of steps taken.
@@ -469,7 +501,8 @@ async function boot() {
     waited = waiting;
     if (playing) runAttention(dt, running, held, waiting);
     if (pacer.step(dt, { speed, running, waiting })) {
-      route(pacer.schedule(sim.tick()), sim.state);
+      const events = playWeek();
+      if (events) route(pacer.schedule(events), sim.state);
       pacer.takeDropped();
       if (sim.state.gameOver || sim.state.week % AUTOSAVE_WEEKS === 0) save();
     }
@@ -490,45 +523,62 @@ async function boot() {
     if (n === 0) logicStep(0);
     return n;
   }
+  // A scene that can't be drawn may hold the clock or the camera for good, so after this many drawn
+  // frames fail in a row it is let go, as the Skip control would.
+  const DRAW_GIVE_UP = 10;
+  function letSceneGo() {
+    const s = renderer.spotlight?.();
+    if (s) spotStuck = s.key;
+    spot = null;
+    if (!renderer.endSpotlight?.() && renderer.swoop?.active && renderer.swoop.kind !== 'ending') renderer.swoop.cancel();
+  }
   function frame(now) {
     // Low is the weak-device path: an even share of the display's refresh that stays at 60 or under,
     // following the setting.
     framePacer.low = activeQuality === 'low';
     framePacer.holding = stillPicture;
-    if (capped && !framePacer.due(now)) { requestAnimationFrame(frame); return; }
+    if (capped && !framePacer.due(now)) return;
     frameCount++;
     const real = (now - last) / 1000;
     last = now;
-    stepClocks(real);
+    // Each part runs on its own, so a fault in one leaves the others going.
+    guard.run('clocks', () => stepClocks(real));
     // The frame's own step, capped so a stalled tab doesn't make the animation jump.
     const dt = Math.min(MAX_STEP, real);
     const { menuPause, running, held } = logic;
-    renderer?.setPaused?.(frozen);
     if (renderer) {
-      const still = capped && frozen && !sceneMoving(held) && now - inputAt > INPUT_GRACE * 1000;
+      let still = false;
+      guard.run('scene', () => {
+        renderer.setPaused?.(frozen);
+        still = capped && frozen && !sceneMoving(held) && now - inputAt > INPUT_GRACE * 1000;
+      });
       stillPicture = still;
       if (framePacer.draws(still)) {
         drawCount++;
-        renderer.setTimeOfDay(forcedTime === 'night' ? 0.95 : forcedTime === 'day' ? 0.45 : dayClock);
-        renderer.sync(sim.state);
-        // The animation step covers the time since the scene last drew, which skipped frames stretch.
-        renderer.render(Math.min(MAX_STEP, (now - lastDraw) / 1000));
-        lastDraw = now;
+        guard.run('drawing', () => {
+          renderer.setTimeOfDay(forcedTime === 'night' ? 0.95 : forcedTime === 'day' ? 0.45 : dayClock);
+          renderer.sync(sim.state);
+          // The animation step covers the time since the scene last drew, which skipped frames stretch.
+          renderer.render(Math.min(MAX_STEP, (now - lastDraw) / 1000));
+          lastDraw = now;
+        });
       }
     }
-    ui?.update(sim.state);
+    guard.run('interface', () => ui?.update(sim.state));
     // State-driven music and ambience; the same pause picture the renderer gets.
     // A spotlight stops the clock, not the sound: audio hears it as running, with the spotlight
     // ({ kind, key }) so it keeps that scene's own cues.
-    const audible = running || (held && playing && !menuPause && !sim.state.gameOver && !document.hidden);
-    audio?.update?.(sim.state, dt, { speed, running: audible, spotlight: held ? { kind: spot.kind, key: spot.key } : null, menuPause, decision: !!sim.state.pendingDecision, title: !playing, over: !!sim.state.gameOver });
+    guard.run('sound', () => {
+      const audible = running || (held && playing && !menuPause && !sim.state.gameOver && !document.hidden);
+      audio?.update?.(sim.state, dt, { speed, running: audible, spotlight: held && spot ? { kind: spot.kind, key: spot.key } : null, menuPause, decision: !!sim.state.pendingDecision, title: !playing, over: !!sim.state.gameOver });
+    });
+    if (guard.failedInARow('drawing') >= DRAW_GIVE_UP) guard.run('letting the scene go', letSceneGo);
     if (firstFrame) {
       firstFrame = false;
       requestAnimationFrame(() => { window.__HITL_READY = true; });
     }
-    requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  startFrames((cb) => requestAnimationFrame(cb), frame);
 
   if (!renderer && !ui) {
     const s = sim.state;

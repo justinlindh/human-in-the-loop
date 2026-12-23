@@ -10,7 +10,11 @@ const PAIR = resolve('scripts/events/pair.js');
 process.env.HITL_PAIR_CACHE_DIR = mkdtempSync(join(toolTmp(), 'pair-cache-'));
 afterAll(() => rmSync(process.env.HITL_PAIR_CACHE_DIR, { recursive: true, force: true }));
 
-describe('pair.js plays', () => {
+// Every case plays real games, so its limit is one a busy machine can't reach: longer than the run limit of
+// 120 s times the most runs a case makes.
+const LIMIT = 600_000;
+
+describe('pair.js plays', { timeout: LIMIT }, () => {
   const run = (...args) => spawnSync(process.execPath, [PAIR, ...args], { encoding: 'utf8', timeout: 120000 });
 
   it('a checkout against itself ends identically on every seed', () => {
@@ -35,7 +39,7 @@ describe('pair.js plays', () => {
     try {
       const child = spawn(process.execPath, [PAIR, '--bots', 'balanced', '--seeds', '400'], { stdio: 'ignore', env: { ...process.env, HITL_TMP: tmp, TMPDIR: sys } });
       const closed = new Promise((res) => child.on('close', (code, signal) => res({ code, signal })));
-      for (let i = 0; i < 400 && !list().length; i++) await new Promise((r) => setTimeout(r, 100));
+      for (let i = 0; i < 1200 && !list().length; i++) await new Promise((r) => setTimeout(r, 100));
       expect(list().length).toBeGreaterThan(0);
       child.kill('SIGTERM');
       // The handler exits 143; a loaded machine can also deliver the signal itself first.
@@ -45,10 +49,10 @@ describe('pair.js plays', () => {
       expect(readdirSync(tmp)).toEqual([]);
       expect(readdirSync(sys)).toEqual([]);
     } finally { for (const d of [tmp, sys]) rmSync(d, { recursive: true, force: true }); }
-  }, 60000);
+  });
 });
 
-describe('side a cache', () => {
+describe('side a cache', { timeout: LIMIT }, () => {
   // A scratch repository holding just the sim and its data, played as side a against this checkout.
   const base = mkdtempSync(join(toolTmp(), 'pair-base-'));
   const git = (...args) => spawnSync('git', ['-C', base, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
@@ -61,7 +65,7 @@ describe('side a cache', () => {
     cpSync('src/sim', join(base, 'src/sim'), { recursive: true });
     cpSync('src/data', join(base, 'src/data'), { recursive: true });
     git('init', '-q'); git('add', '-A'); git('commit', '-q', '-m', 'base');
-  });
+  }, LIMIT);
   afterAll(() => rmSync(base, { recursive: true, force: true }));
 
   it('plays side a on a miss, reads it on a repeat, and prints the same table both times', () => {

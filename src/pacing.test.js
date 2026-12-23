@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP, speedOnStart } from './pacing.js';
+import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP, speedOnStart, createFrameGuard, createWeekGuard, startFrames } from './pacing.js';
 import { B } from './sim/balance.js';
 import { createGame, dispatch, clockHeld } from './sim/index.js';
 import { needsAnswer, opensEarly, queueDecision } from './sim/asks.js';
@@ -1241,5 +1241,87 @@ describe('questions and an incident scene', () => {
 
   it('waits as long as a scene that holds the clock runs', () => {
     expect(drive(createAttention(), 60, cardsOf(), { scene: full, running: false, held: true }).opened).toEqual([]);
+  });
+});
+
+describe('the frame loop when a part throws', () => {
+  // A page's loop in miniature: the game clock, drawing, interface and sound, each run by the guard.
+  function page(parts = {}) {
+    const reported = [], notes = [], queue = [];
+    const guard = createFrameGuard({ report: (e) => reported.push(e.message), note: (t) => notes.push(t) });
+    const clock = createFrameClock();
+    const seen = { seconds: 0, drawing: 0, interface: 0, sound: 0 };
+    let now = 0;
+    startFrames((cb) => queue.push(cb), () => {
+      guard.run('clocks', () => { seen.seconds += clock.advance(1 / 60) * LOGIC_STEP; });
+      for (const part of ['drawing', 'interface', 'sound']) {
+        guard.run(part, () => { parts[part]?.(); seen[part]++; });
+      }
+    });
+    const run = (frames) => { for (let i = 0; i < frames; i++) queue.shift()((now += 1000 / 60)); };
+    return { guard, run, seen, reported, notes };
+  }
+  const once = (message) => { let done = false; return () => { if (!done) { done = true; throw new Error(message); } }; };
+
+  it('one throw in drawing, interface or sound costs that part one frame', () => {
+    for (const part of ['drawing', 'interface', 'sound']) {
+      const p = page({ [part]: once(`${part} broke`) });
+      p.run(120);
+      expect(p.seen.seconds).toBeGreaterThan(1.9);
+      for (const other of ['drawing', 'interface', 'sound']) expect(p.seen[other]).toBe(other === part ? 119 : 120);
+      expect(p.reported).toEqual([`${part} broke`]);
+    }
+  });
+
+  it('asks for the next frame even when a throw escapes the frame', () => {
+    const queue = [];
+    let frames = 0;
+    startFrames((cb) => queue.push(cb), () => { frames++; throw new Error('no guard'); });
+    for (let i = 0; i < 3; i++) expect(() => queue.shift()(i)).toThrow('no guard');
+    expect(frames).toBe(3);
+    expect(queue).toHaveLength(1);
+  });
+
+  it('reports each kind of error once and counts the rest', () => {
+    const p = page({ drawing: () => { throw new Error('every frame'); } });
+    p.run(100);
+    expect(p.reported).toEqual(['every frame']);
+    expect(p.notes).toEqual(['[hitl] drawing: Error: every frame (10 times)', '[hitl] drawing: Error: every frame (100 times)']);
+    expect(p.seen.interface).toBe(100);
+  });
+
+  it('errors that differ every time do not flood the console', () => {
+    let n = 0;
+    const p = page({ sound: () => { throw new Error(`voice ${n++}`); } });
+    p.run(500);
+    expect(p.reported.length).toBeLessThanOrEqual(21);
+    expect(p.notes.length).toBeLessThanOrEqual(3);
+  });
+
+  it('counts how many times running a part has failed, and starts over when it gets through', () => {
+    let broken = true;
+    const p = page({ drawing: () => { if (broken) throw new Error('scene'); } });
+    p.run(12);
+    expect(p.guard.failedInARow('drawing')).toBe(12);
+    broken = false;
+    p.run(1);
+    expect(p.guard.failedInARow('drawing')).toBe(0);
+  });
+});
+
+describe('a week that throws halfway', () => {
+  it('runs no further week until reset, and reports the error', () => {
+    const state = createGame({ seed: 1 });
+    const reported = [];
+    const weeks = createWeekGuard({ report: (e) => reported.push(e.message) });
+    const halfAWeek = () => { state.cash -= 100; throw new Error('halfway'); };
+    const before = state.cash;
+    expect(weeks.play(halfAWeek)).toBeNull();
+    expect(weeks.failed).toBe(true);
+    expect(weeks.play(halfAWeek)).toBeNull();
+    expect(state.cash).toBe(before - 100);
+    expect(reported).toEqual(['halfway']);
+    weeks.reset();
+    expect(weeks.play(() => ['a week'])).toEqual(['a week']);
   });
 });
