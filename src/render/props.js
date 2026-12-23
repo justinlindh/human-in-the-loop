@@ -150,7 +150,7 @@ export function createProps(office, screens = null) {
         for (const [k2, e2] of live) if (k2 !== w.key && KITCHEN_SWAP.has(e2.prop)) { dispose(e2.obj); live.delete(k2); swapped = true; }
       }
       const printerAt = () => (printerSpot && printerSpot.kitchen === kk ? printerSpot : null);
-      const obj = BUILDERS[w.prop](cur.L, w, { busy: office.wallBusy.concat(taken), state, office, onDesk, printerAt });
+      const obj = BUILDERS[w.prop](cur.L, w, { busy: office.wallBusy.concat(taken), state, office, onDesk, printerAt, standing: floorRects() });
       // Pack dressing with no room for it waits for its anchor to move rather than searching again.
       if (!obj) { if (w.pack) dropped.add(w.key); continue; }
       obj.userData.propId = w.prop;
@@ -160,6 +160,8 @@ export function createProps(office, screens = null) {
       if (!obj.userData.noPop && !inPlace) obj.scale.setScalar(0.001);
       root.add(obj);
       live.set(w.key, { obj, t: inPlace ? POP_S + 1 : 0, gone: false, prop: w.prop, staffId: w.staffId ?? null });
+      // On a load every prop goes up in this one pass, so each takes its floor before the next one looks.
+      if (obj.userData.rect) pushObstacles();
     }
     pushObstacles();
   }
@@ -167,9 +169,8 @@ export function createProps(office, screens = null) {
   // Props standing on the floor block walking while they are up (office.setPropObstacles).
   // Objects a staged moment keeps on the floor after their prop has gone block walking too (pin).
   const pinned = new Map();
-  function pushObstacles() {
-    office.setPropObstacles?.([...live.values()].filter((e) => !e.gone && e.obj.userData.rect).map((e) => e.obj.userData.rect).concat([...pinned.values()]));
-  }
+  const floorRects = () => [...live.values()].filter((e) => !e.gone && e.obj.userData.rect).map((e) => e.obj.userData.rect).concat([...pinned.values()]);
+  function pushObstacles() { office.setPropObstacles?.(floorRects()); }
   function pin(obj) { pinned.set(obj, floorRect(obj)); pushObstacles(); }
   function unpin(obj) { if (pinned.delete(obj)) pushObstacles(); }
 
@@ -1434,7 +1435,7 @@ function byKitchen(build) {
     item.scale.setScalar(PRINTER_SCALE);
     g.add(item);
     if (item.userData.tick) g.userData.tick = item.userData.tick;
-    const at = env.printerAt?.() ?? kitchenSpot(L, env.office, g, k, anchor.prop);
+    const at = env.printerAt?.() ?? kitchenSpot(L, env.office, g, k, anchor.prop, env.standing);
     g.rotation.y = at.rot;
     g.position.set(at.x, 0, at.z);
     // Its back is to a wall: the way out into the room, for a moment that moves it (goneAt's out).
@@ -1443,10 +1444,10 @@ function byKitchen(build) {
   };
 }
 // Against a wall, nearest the kitchen: clear of furniture and of the floor in front of it (where people
-// stand to use it), off the doorway, with open floor in front to reach it. Falls back to the nearest
-// clear floor.
+// stand to use it), clear of the props already on the floor (`standing`, their floorRects), off the
+// doorway, with open floor in front to reach it. Falls back to the nearest clear floor.
 const PRINTER_WALL_GAP = 0.12, FRONT_KEEP = 0.75, REACH = 0.6;
-function kitchenSpot(L, office, g, k, moment) {
+function kitchenSpot(L, office, g, k, moment, standing = []) {
   const nav = office.nav?.();
   g.rotation.y = 0;
   g.position.set(0, 0, 0);
@@ -1485,6 +1486,7 @@ function kitchenSpot(L, office, g, k, moment) {
   const checks = {
     door: (q) => !door || Math.hypot(q.x - door.x, q.z - door.z) >= DOOR_CLEAR,
     furniture: (q) => !furniture.some((f) => f.min.x < q.rect.x1 + 0.05 && f.max.x > q.rect.x0 - 0.05 && f.min.z < q.rect.z1 + 0.05 && f.max.z > q.rect.z0 - 0.05),
+    props: (q) => !standing.some((r) => r.x0 < q.rect.x1 && r.x1 > q.rect.x0 && r.z0 < q.rect.z1 && r.z1 > q.rect.z0),
     floor: (q) => !nav || !nav.isBlocked(q.x, q.z),
     // Open floor in front, so it can be reached and never closes off a gap.
     reach: (q) => {
@@ -1494,7 +1496,7 @@ function kitchenSpot(L, office, g, k, moment) {
       return true;
     },
   };
-  const p = pickSpot(kc, { candidates: candidates(), needs: ['door', 'furniture', 'floor', 'reach'], checks,
+  const p = pickSpot(kc, { candidates: candidates(), needs: ['door', 'furniture', 'props', 'floor', 'reach'], checks,
     score: (q) => Math.hypot(q.x - kc.x, q.z - kc.z), debug: spotDebug(office), moment, search: 'kitchenWall' });
   if (p) return { x: p.x, z: p.z, rot: p.rot, wall: true };
   g.rotation.y = k.obj.rotation.y;

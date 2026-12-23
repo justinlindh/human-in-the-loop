@@ -8,7 +8,7 @@
 .hitl .fsteps { display: flex; gap: 0.4em; flex-wrap: wrap; }
 .hitl .fstep { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.15em 0.7em 0.15em 0.2em; border-radius: 1em; border: 0.14em solid var(--line); color: var(--ink-faint); font-weight: 600; font-size: 0.88em; }
 .hitl .fstep b { display: grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--cream-3); color: var(--ink-soft); font-size: 0.85em; }
-.hitl .fstep.on { border-color: var(--ink); color: var(--ink); background: #fff4dc; }
+.hitl .fstep.on { border-color: var(--frame); color: var(--ink); background: #fff4dc; }
 .hitl .fstep.on b { background: var(--yellow); color: var(--ink); }
 .hitl .fstep.done { color: var(--ink-soft); }
 .hitl .fstep.done b { background: var(--green); color: #fff; }
@@ -16,7 +16,7 @@
 .hitl .fbody > .row { align-items: center; gap: 0.7em; }
 .hitl .flogo { flex: none; width: 3.4em; height: 3.4em; border-radius: 0.8em; border: var(--bw) solid var(--ink); box-shadow: 0 0.2em 0 var(--ink); display: grid; place-items: center; font-weight: 700; font-size: 1.5em; color: #fff; text-shadow: 0 0.08em 0 var(--ink); }
 .hitl .swatches { display: flex; gap: 0.45em; flex-wrap: wrap; }
-.hitl .fpacks { background: var(--cream-2); border: 0.15em solid var(--ink); border-radius: 0.7em; padding: 0 0.7em; }
+.hitl .fpacks { background: var(--row); border: 2px solid var(--line); border-radius: var(--radius-row); padding: 0 0.7em; }
 .hitl .fpacks summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 0.3em; }
 .hitl .fpacks[open] { padding-bottom: 0.6em; }
 .hitl .packrow { display: flex; align-items: center; justify-content: space-between; gap: 0.8em; padding: 0.45em 0; border-top: 0.12em dashed var(--line); }
@@ -28,7 +28,7 @@
 .hitl .fcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.55em; }
 .hitl .fcard, .hitl .fund {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.3em; text-align: center;
-  background: var(--cream-2); border: var(--bw) solid var(--ink); border-radius: 0.9em; box-shadow: 0 0.2em 0 var(--ink);
+  background: var(--row); border: 2px solid var(--line); border-radius: var(--radius-row);
   padding: 0.6em 0.5em 0.7em; font: inherit; color: inherit; cursor: pointer; transition: transform 120ms, background 120ms;
 }
 .hitl .fcard:hover, .hitl .fund:hover { transform: translateY(-0.12em); }
@@ -41,12 +41,12 @@
 .hitl .fund { min-width: 0; overflow-wrap: anywhere; justify-content: flex-start; padding: 0.8em 0.7em; gap: 0.45em; }
 .hitl .fcash { font-size: 1.6em; font-weight: 700; }
 .hitl .era-starts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6em; }
-.hitl .era-start, .hitl .start-mode { display: flex; flex-direction: column; gap: 0.4em; padding: 0.7em; text-align: left; font: inherit; color: var(--ink); background: var(--cream-2); border: var(--bw) solid var(--ink); border-radius: 0.7em; cursor: pointer; }
+.hitl .era-start, .hitl .start-mode { display: flex; flex-direction: column; gap: 0.4em; padding: 0.7em; text-align: left; font: inherit; color: var(--ink); background: var(--row); border: 2px solid var(--line); border-radius: var(--radius-row); cursor: pointer; }
 .hitl .era-start.on, .hitl .start-mode.on { background: var(--held); box-shadow: var(--held-in); }
 .hitl .era-start:focus-visible, .hitl .start-mode:focus-visible { outline: 0.2em solid var(--green); outline-offset: 0.15em; }
 .hitl .era-start:disabled, .hitl .start-mode:disabled { opacity: 0.6; cursor: default; }
 .hitl .era-start .pill { align-self: flex-start; }
-.hitl .era-line { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; min-height: 44px; padding: 0.4em 0.8em; background: var(--cream-2); border: var(--bw) solid var(--ink); border-radius: 0.7em; }
+.hitl .era-line { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; min-height: 44px; padding: 0.4em 0.8em; background: var(--row); border: 2px solid var(--line); border-radius: var(--radius-row); }
 .hitl .era-pick-now { flex: 1 1 auto; color: var(--ink-soft, var(--ink)); font-weight: 600; }
 .hitl .fs-era .era-start, .hitl .fs-era .start-mode { min-height: 44px; }
 /* The eight cards scroll on a phone; Back and Next stay in reach. */
@@ -56,7 +56,7 @@
 .hitl .era-start-summary { padding: 0.7em; background: var(--cream-3); border-radius: 0.5em; font-weight: 600; }
 .hitl .takeover-choices, .hitl .takeover-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6em; }
 /* Found or take over: a ruled-off question answered with round radio pills, unlike the era cards. */
-.hitl .start-pick { display: flex; flex-direction: column; gap: 0.5em; margin-top: 0.4em; padding-top: 0.8em; border-top: 0.2em solid var(--ink); }
+.hitl .start-pick { display: flex; flex-direction: column; gap: 0.5em; margin-top: 0.4em; padding-top: 0.8em; border-top: 2px solid var(--line); }
 .hitl .start-mode { position: relative; padding-left: 2.6em; border-radius: 1.8em; }
 .hitl .start-mode::before { content: ''; position: absolute; left: 0.85em; top: 50%; width: 1.1em; height: 1.1em; transform: translateY(-50%); border-radius: 50%; border: 0.16em solid var(--ink); background: var(--cream); box-sizing: border-box; }
 .hitl .start-mode.on::before { background: radial-gradient(circle, var(--ink) 0 38%, var(--yellow) 45%); }
@@ -64,7 +64,7 @@
 .hitl .score-help .btn { min-height: 44px; }
 .hitl .score-body { display: flex; flex-direction: column; gap: 0.4em; align-self: stretch; padding: 0.6em 0.7em; background: var(--cream-3); border-radius: 0.5em; }
 .hitl .takeover-fact { display: flex; flex-direction: column; gap: 0.25em; padding: 0.65em; background: var(--cream-3); border-radius: 0.5em; overflow-wrap: anywhere; }
-.hitl .takeover-detail summary { cursor: pointer; padding: 0.7em; min-height: 44px; border: var(--bw) solid var(--ink); border-radius: 0.5em; }
+.hitl .takeover-detail summary { cursor: pointer; padding: 0.7em; min-height: 44px; border: 2px solid var(--line); border-radius: 0.5em; }
 .hitl .takeover-detail li { margin: 0.4em 0; overflow-wrap: anywhere; }
 .hitl .takeover-detail ul { max-height: min(12em, 25vh); overflow-y: auto; overscroll-behavior: contain; }
 .hitl .takeover-actions { flex-wrap: wrap; position: sticky; bottom: 0; padding: 0.6em 0 1em; background: var(--cream); z-index: 1; }

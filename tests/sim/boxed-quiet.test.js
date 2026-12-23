@@ -66,23 +66,20 @@ function company() {
   return s;
 }
 
-describe('issue #2066: an ask the player never saw expires without blame', () => {
-  const BLAME = /nobody got back|left on read|in your absence|gave up waiting|for you/;
-
-  it('expireAsk posts "{title}: the team went with {picked}."', () => {
+describe('issue #2066: an ask the player never saw expires without a word', () => {
+  it('expireAsk posts no line', () => {
     B.pacing.askQueue = true;
     B.pacing.askExpiry = true;
     const s = company();
     raiseDecision(makeCtx(s), 'senior_grumble', s.staff[1].id);
     const [ask] = s.asks;
+    const lines = s.chatLog.length;
     const res = dispatch(s, { type: 'expireAsk', askId: ask.id });
     expect(res.ok).toBe(true);
-    const line = s.chatLog.at(-1).text;
-    expect(line).toMatch(/^.+: the team went with (".+"|let it go)\.$/);
-    expect(line).not.toMatch(BLAME);
+    expect(s.chatLog).toHaveLength(lines);
   });
 
-  it('an ask pushed out by a full queue gets the same neutral line', () => {
+  it('nor does an ask pushed out by a full queue', () => {
     B.pacing.askQueue = true;
     B.pacing.askExpiry = true;
     const s = company();
@@ -90,11 +87,6 @@ describe('issue #2066: an ask the player never saw expires without blame', () =>
     for (let i = 0; i <= B.attention.queueCap; i++) raiseDecision(ctx, 'senior_grumble', s.staff[i % s.staff.length].id);
     const expired = ctx.events.filter((e) => e.type === 'askExpired');
     expect(expired.length).toBeGreaterThan(0);
-    const lines = s.chatLog.filter((m) => m.from === '@officebot').map((m) => m.text);
-    expect(lines.length).toBeGreaterThan(0);
-    for (const l of lines) {
-      expect(l).toMatch(/: the team went with /);
-      expect(l).not.toMatch(BLAME);
-    }
+    expect(s.chatLog.filter((m) => m.from === '@officebot')).toEqual([]);
   });
 });

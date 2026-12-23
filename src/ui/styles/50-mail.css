@@ -7,7 +7,7 @@
 /* mailArchive: the envelope pulses three times when a letter arrives, then holds a steady badge; the letter reads as stationery. */
 @keyframes mailpulse { 50% { box-shadow: 0 0 0 0.4em rgba(255, 176, 32, 0.3); } }
 .hitl .mailbtn.pulse { background: #fff3d6; animation: mailpulse 1.6s ease-in-out 3; }
-.hitl .mailhead.letter { padding: 0.6em 0.8em; background: #fffaf0; border: var(--bw) solid var(--ink); border-radius: 0.7em; box-shadow: 0.2em 0.2em 0 var(--line); }
+.hitl .mailhead.letter { padding: 0.6em 0.8em; background: var(--row); border: 2px solid var(--line); border-radius: var(--radius-row); }
 @media (prefers-reduced-motion: reduce) { .hitl .mailbtn.pulse { animation: none; } }
 
 .hitl .mail { display: grid; grid-template-columns: minmax(0, 0.38fr) minmax(0, 0.62fr); gap: 0.8em; align-items: start; min-height: 20em; }
@@ -36,7 +36,7 @@
 .hitl .mailthreadline { font-size: 0.9em; overflow-wrap: anywhere; }
 /* The presented letter's choices carry their number beside the label, as decision choices do. */
 .hitl .mailopt.keyed { flex-direction: row; align-items: center; justify-content: flex-start; gap: 0.7em; text-align: left; }
-.hitl .mailopt.keyed .ckey { flex: none; width: 1.9em; height: 1.9em; border-radius: 0.5em; display: grid; place-items: center; background: var(--ink); color: var(--cream); font-weight: 700; }
+.hitl .mailopt.keyed .ckey { flex: none; width: 1.9em; height: 1.9em; border-radius: var(--radius-chip); display: grid; place-items: center; background: var(--gloss), var(--turn); box-shadow: 0 3px 0 var(--turn-edge); color: var(--ink); font-weight: 700; }
 .hitl .mailopt.keyed .cbody { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1em; }
 .hitl .mailreply { display: flex; align-items: center; gap: 0.4em; margin: 0 0 0.7em; padding: 0.55em 0.8em; background: #e6f6ee; border: var(--bw) solid var(--line); border-radius: 0.6em; font-weight: 600; }
 .hitl .mailopts { display: flex; flex-direction: column; gap: 0.5em; margin: 0.4em 0 0.7em; }

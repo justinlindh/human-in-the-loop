@@ -4,6 +4,7 @@ import { clamp, newId, calendarWeek } from './util.js';
 import { registerSystem } from './registry.js';
 import { emitChat } from './chat.js';
 import { raiseDecision } from './events.js';
+import { cardWaiting } from './asks.js';
 import { liveProducts } from './projects.js';
 import { eraAtLeast } from './eras.js';
 import { FIRST_NAMES, LAST_NAMES, FAMOUS_NAMES } from '../data/names.js';
@@ -41,11 +42,6 @@ function setRemote(ctx) {
 // The share of the team working from home this week.
 export const remoteShare = (state) => (state.staff.length ? state.staff.filter((p) => p.remote).length / state.staff.length : 0);
 
-// Whether a decision is still to be answered: open, in the ask queue, or scheduled.
-const cardWaiting = (state, eventId) => state.pendingDecision?.eventId === eventId
-  || (state.asks ?? []).some((a) => a.ref?.eventId === eventId)
-  || state.scheduled.some((x) => x.kind === 'event' && x.payload?.eventId === eventId);
-
 // The lockdown is asked first: its card names the stayer, and the office empties once it is answered.
 function lockdownStep(ctx) {
   const { state } = ctx;
@@ -67,6 +63,9 @@ function lockdownStep(ctx) {
     state.flags.workPolicyAsked = state.week;
     raiseDecision(ctx, 'work_policy', null, { queue: true });
     emitChat(ctx, { from: '@officebot', text: hasPlants(state) ? 'The office is open again. The plants did not make it. We are not talking about it.' : 'The office is open again. It smells like a closed office. Windows are open. Please be patient.', important: true });
+  } else if (state.flags.workPolicyAsked !== undefined && state.workPolicy === null && !cardWaiting(state, 'work_policy')) {
+    // Asked and never answered, with no card left (a save can lose one): ask again.
+    raiseDecision(ctx, 'work_policy', null, { queue: true });
   }
 }
 
