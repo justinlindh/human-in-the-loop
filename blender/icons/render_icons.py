@@ -155,6 +155,10 @@ RIDERS = {'office_robot': ('robot', (0, -0.1, 0.03), {'robot_cable', 'robot_can'
 def import_item(item):
     path = os.path.join(ROOT, 'public', 'models', f'{item}_l{ITEM_LEVEL}.glb')
     bpy.ops.import_scene.gltf(filepath=path)
+    # A wall board's icon shows it hung, without the legs it stands on out in the room.
+    for o in list(bpy.data.objects):
+        if o.name.endswith('_legs'):
+            bpy.data.objects.remove(o, do_unlink=True)
     if item in RIDERS:
         model, at, drop = RIDERS[item]
         before = set(bpy.data.objects)

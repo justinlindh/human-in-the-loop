@@ -181,6 +181,13 @@ async function boot() {
       const { state: _state, ...result } = res;
       return result;
     },
+    // A copy of a slot's state (default: the last one written) without starting it, or null. It runs the
+    // load checks, a trial week included, so call it once per screen rather than per frame.
+    peekSave: (id) => {
+      if (!canLoad()) return null;
+      const res = saveMod.loadGame(undefined, id);
+      return res.ok ? res.state : null;
+    },
     // The raw text of a save slot, even one this build cannot load; null without storage.
     exportSave: (id) => (canSave() && saveMod.exportSave ? saveMod.exportSave(undefined, id) ?? null : null),
     // Stores a save file's text as a slot: { ok, id, meta } or { ok: false, reason, full? }.

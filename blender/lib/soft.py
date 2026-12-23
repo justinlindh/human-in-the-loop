@@ -482,6 +482,19 @@ def display(name, W, H, x, y, z, r=0.05, t=0.06, edge=0.03, bevel=0.012, n=3):
     return [front(f'{name}_frame', W, H, t, r, x, y + t / 2, z, 'plastic_charcoal', bevel=bevel, n=n)]
 
 
+def split_tall(parts, model, is_tall, screens):
+    """Joins an item into two objects: <model>, and <model>_tall, the upright part at its back that
+    would hide whoever is at the item. The office takes the second one down when its back is to the
+    camera. is_tall(name) picks the parts; objects whose name starts with one of `screens` go with it."""
+    keep = [o for o in parts if not is_tall(o.name)]
+    tall = common.join([o for o in parts if is_tall(o.name)], f'{model}_tall')
+    common.join(keep, model)
+    bpy.context.view_layer.update()
+    for o in list(bpy.context.scene.objects):
+        if o.name.startswith(screens):
+            common.parent(o, tall)
+
+
 def monitor_wall(p, y=0, W=2.3, H=1.2, Z=1.38, tiles=None, leds=3, depth=0.5):
     """A big screen on two wooden posts over a rounded sideboard, one door of which is a slatted vent
     with the status lights (wall_led_N) behind it. tiles=(cols, rows) draws seams over the screen."""
