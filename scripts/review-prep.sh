@@ -254,7 +254,7 @@ echo "  $(jq -r .url <<<"$view")"
 echo "  by $author on $branch, head ${head:0:10}; base $base, merge base ${mb:0:10}, $behind commit(s) behind"
 labels="$(jq -r '[.labels[].name] | join(", ")' <<<"$view")"
 echo "  $([ "$(jq -r .isDraft <<<"$view")" = true ] && echo "draft; ")labels: ${labels:-none}; mergeable: $(jq -r .mergeable <<<"$view" | tr A-Z a-z)"
-echo "  review: $(state_of review), local-ci: $(state_of local-ci)"
+echo "  review: $(state_of review), smoke: $(state_of smoke)"
 echo "  checks: ${checks:-none}"
 if [ -n "${last_head:-}" ]; then echo "  last verdict: $last_line (at $last_at)"; else echo "  last verdict: none"; fi
 [ -n "$mergeonly" ] && echo "  $mergeonly"

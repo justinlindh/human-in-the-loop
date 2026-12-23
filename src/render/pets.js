@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getTemplate } from './models.js';
 import { mat } from './materials.js';
-import { emoteMaterial } from './emotes.js';
+import { emoteMaterial, emotePop } from './emotes.js';
 import { footprint } from './layout.js';
 import { kindOf } from './office.js';
 import { between, draw } from './rand.js';
@@ -424,10 +424,8 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
       if (scan) greetPasser(r);
       if (r.emoteT > 0) {
         r.emoteT -= dt;
-        // Same squash-and-stretch pop as people's emotes.
         r.emoteAge = (r.emoteAge ?? 0) + dt;
-        const q = Math.min(1, r.emoteAge / 0.2);
-        g.emote.scale.setScalar(EMOTE_SIZE * (q < 0.7 ? (q / 0.7) * 1.15 : 1.15 - ((q - 0.7) / 0.3) * 0.15));
+        g.emote.scale.setScalar(EMOTE_SIZE * emotePop(r.emoteAge));
         if (r.emoteT <= 0) g.emote.visible = false;
       }
       if (r.mode === 'chase' && r.target && !r.target.hop && r.t > 0) {

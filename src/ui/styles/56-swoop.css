@@ -1,3 +1,4 @@
-/* A camera swoop takes the interface out of the way; a card that comes up cuts straight back in. */
-.hitl.swooping { opacity: 0; transition: opacity 0.3s; }
-.hitl.swoop-back { transition: opacity 0.3s; }
+/* A camera swoop takes the interface out of the way; a card that comes up cuts straight back in. The
+   training card is part of the shot, so it stays. */
+.hitl.swooping > :not(.trc) { opacity: 0 !important; transition: opacity 0.3s; }
+.hitl.swoop-back > :not(.trc) { transition: opacity 0.3s; }

@@ -4,8 +4,9 @@
 # status "review" on that head (success for pass, failure for changes), linked to the review.
 # Usage: scripts/review-verdict.sh <pr> pass|changes <body-file> [--head <sha>] [--watched <url or file>]...
 #          [--superseded <url or file>]... [--code-only <why>] [--over-changes] [--repo <owner/name>] [--as <lane>]
-#   A pass is refused (exit 1) while the newest verdict on the same head asks for changes; it prints
-#   that verdict's first lines.
+#   A pass is refused (exit 1) while the newest verdict asks for changes and was given on this head, or
+#   on an earlier one with no commit of the PR's own since (only merges of main); it prints that
+#   verdict's first lines.
 #   --over-changes  post the pass anyway: for the reviewer who asked, or someone who has read it
 #   <body-file>  the review text; its first line is also the status description
 #   --head       the head that was reviewed; refuses if the PR's head has moved since
@@ -95,14 +96,23 @@ now="$(gh pr view "${R[@]}" "$pr" --json headRefOid --jq .headRefOid)"
 if [ "$verdict" = pass ] && [ "$over" = 0 ]; then
   logins="$(grep -Ev '^[[:space:]]*(#|$)' "$(dirname "$0")/ci-trusted" | jq -Rnc '[inputs]')"
   reviews="$(gh api "$api/pulls/$pr/reviews?per_page=100" --paginate)" || { echo "review-verdict: cannot read #$pr's reviews; pass not posted" >&2; exit 2; }
-  standing="$(jq -rs --argjson ok "$logins" --arg head "(head $short" '
+  # The head the standing request was given on, then what to show of it.
+  standing="$(jq -rs --argjson ok "$logins" '
     [add[] | .user.login as $u | select(($u | test("^loop-.*\\[bot\\]$")) or ($ok | index($u) != null))
-      | select((.body // "") | split("\n")[0] | startswith("**Verdict:") and contains($head))] | last
+      | select((.body // "") | startswith("**Verdict:"))] | last
     | select(. != null and (.body | startswith("**Verdict: changes requested**")))
-    | "by \(.user.login): \(.html_url)\n\(.body | split("\n") | map(select(test("\\S"))) | .[0:6] | map(.[0:200]) | join("\n"))"' <<<"$reviews")" \
+    | "\(.body | split("\n")[0] | capture("\\(head (?<h>[0-9a-f]{7,40})\\)").h)\nby \(.user.login): \(.html_url)\n\(.body | split("\n") | map(select(test("\\S"))) | .[0:6] | map(.[0:200]) | join("\n"))"' <<<"$reviews")" \
     || { echo "review-verdict: cannot read #$pr's reviews; pass not posted" >&2; exit 2; }
+  at="${standing%%$'\n'*}"; standing="${standing#*$'\n'}"
+  if [ -n "$standing" ] && [ "$at" != "$short" ]; then
+    # The PR's own commits (not on main), merges aside: a head that adds none since the request was
+    # given has changed nothing to answer it.
+    own() { gh api "$api/compare/main...$1?per_page=100" --paginate --jq '.commits[] | select((.parents | length) < 2) | .sha'; }
+    now_own="$(own "$head")" && then_own="$(own "$at")" || { echo "review-verdict: cannot compare #$pr's heads with main; pass not posted" >&2; exit 2; }
+    [ -z "$(comm -23 <(sort <<<"$now_own") <(sort <<<"$then_own"))" ] || standing=""
+  fi
   if [ -n "$standing" ]; then
-    printf 'review-verdict: #%s at %s has changes requested %s\n' "$pr" "$short" "$standing" >&2
+    printf 'review-verdict: #%s at %s has changes requested (on %s) %s\n' "$pr" "$short" "$at" "$standing" >&2
     echo "review-verdict: pass not posted. Read it; --over-changes posts the pass anyway." >&2
     exit 1
   fi

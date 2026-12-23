@@ -94,6 +94,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   let stingerEnd = 0; // when every stinger played so far has finished
   let beadEnd = -1e9; // when the last bead knock scheduled so far lands
   let beadTake = 0;
+  const landedWeek = new Map(); // staff id -> the week their training last landed
   // The launch being filmed (hitl:launchScene): what its own launch event would have sounded is held
   // here until the hand lands on the button and the arms go up.
   let launch = null;
@@ -341,11 +342,12 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       const after = []; // cues that start once this batch's stingers, and any earlier one, have finished
       // A promotion follows the level-up that caused it in the same batch: that person gets the fanfare only.
       const promotedIds = new Set((events ?? []).filter((e) => e.type === 'promoted').map((e) => e.staffId));
-      // One reaction per training landing: its scene covers that person's growth.
-      const landedIds = new Set((events ?? []).filter((e) => e.type === 'trainingLanded').map((e) => e.staffId));
+      // One reaction per training landing: its scene covers that person's growth for the rest of the
+      // week, whose events can arrive over several batches.
+      for (const e of events ?? []) if (e.type === 'trainingLanded') landedWeek.set(e.staffId, state?.week);
       const covered = new Set(['skillTrained', 'levelUp', 'promoted', 'traitEarned']);
       for (const e of events ?? []) {
-        if (landedIds.has(e.staffId) && covered.has(e.type)) continue;
+        if (covered.has(e.type) && landedWeek.has(e.staffId) && landedWeek.get(e.staffId) === state?.week) continue;
         if (e.type === 'levelUp' && promotedIds.has(e.staffId)) continue;
         if (e.type === 'launch' && launch && !launch.claimed && launch.productId === e.productId) {
           launch.claimed = true;

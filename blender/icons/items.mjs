@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The pictures the interface shows: every furniture item, as the game builds it, and the things of
-// topics.py for product categories, research, training, product sizes and eras. All are rendered in the
+// topics.py for product categories, research, training, product sizes and eras. It also makes the marks
+// over people's heads (src/render/emotes.js), which the topics manifest leaves out. All are rendered in the
 // interface kit's style (matt moulded plastic, no outline, lit from the upper left, a clear background).
 //   node blender/icons/items.mjs [--only couch,cat.notes] [--check]
 // Writes public/icons/items/<itemId>.webp and public/icons/topics/<kind.id>.webp at twice the largest size
@@ -17,7 +18,7 @@ import { PICTURES, itemMeshes, fingerprint } from './item-models.mjs';
 import { TOPICS, topicPrint } from './topic-prints.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)), ICONS = join(ROOT, 'public/icons'), NOTES = join(ROOT, 'blender/icons/items.json');
-const QUALITY = 86, sizeOf = (id) => (id.startsWith('era.') ? 256 : 128);
+const QUALITY = 86, sizeOf = (id) => (/^(era|mark)\./.test(id) ? 256 : 128);
 const ALL = [...Object.keys(PICTURES), ...TOPICS], isTopic = (id) => TOPICS.includes(id);
 const fileOf = (id) => `${isTopic(id) ? 'topics' : 'items'}/${id}.webp`;
 // The size each kind of topic is shown at where the interface names none.
@@ -77,5 +78,5 @@ const write = (file, data) => writeFileSync(file, JSON.stringify(data, null, 1) 
 for (const dir of ['items', 'topics']) mkdirSync(join(ICONS, dir), { recursive: true });
 for (const id of ids) { copyFileSync(join(tmp, `${id}.webp`), join(ICONS, fileOf(id))); notes[id] = prints[id]; console.log(`items: ${fileOf(id)}`); }
 write(NOTES, Object.fromEntries(Object.entries(notes).filter(([id]) => ALL.includes(id)).sort(([a], [b]) => (a < b ? -1 : 1))));
-write(join(ICONS, 'topics/manifest.json'), Object.fromEntries(TOPICS.filter((id) => existsSync(join(ICONS, fileOf(id)))).sort().map((id) => [id, { file: fileOf(id), size: SHOWN[id.split('.')[0]] }])));
+write(join(ICONS, 'topics/manifest.json'), Object.fromEntries(TOPICS.filter((id) => SHOWN[id.split('.')[0]] && existsSync(join(ICONS, fileOf(id)))).sort().map((id) => [id, { file: fileOf(id), size: SHOWN[id.split('.')[0]] }])));
 process.exit(0);
