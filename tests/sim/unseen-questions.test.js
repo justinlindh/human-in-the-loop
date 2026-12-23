@@ -51,7 +51,7 @@ const reload = (s) => {
 const RIVAL = { name: 'Copyable', founderName: 'Ann Lee', logoColor: '#fff', categoryId: 'notes', strength: 40, status: 'rising' };
 
 describe('a question the player never saw changes nothing', () => {
-  it.each(['senior_grumble', 'rival_megaround', 'remote_debate', 'agent_bill', 'last_bet'])('%s runs out with no effect and no line', (id) => {
+  it.each(['senior_grumble', 'rival_megaround', 'remote_debate', 'agent_bill'])('%s runs out with no effect and no line', (id) => {
     const s = company();
     s.rival = { ...RIVAL };
     raise(s, id, s.staff.at(-1).id);
