@@ -23,6 +23,8 @@ import { progressBar, goalsDoneText } from './goalProgress.js';
 import { createGrowth, growthToast } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
+import { createLeftNeeds } from './leftNeeds.js';
+import { createPickPeople } from './pickPeople.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
 import { icon } from './icons.js';
@@ -177,6 +179,10 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.openAdvisors = () => advisors.open();
   const officePrompt = createOfficePrompt();
   ui.extraNeeds = (s) => officePrompt.rows(s);
+  ui.leftNeeds = createLeftNeeds({ act: (a) => act(a, { quiet: true }), live: getState });
+  ui.currentMenu = () => menu.current;
+  ui.pickPeople = createPickPeople(ctx);
+  ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
   const hud = createHud({ root: layer, controls, ui });
 
@@ -353,6 +359,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     getState,
     layer, controls, sfx,
     whatsNew,
+    leftNeeds: ui.leftNeeds,
     toast: (text, tone) => toasts.push(text, tone),
     openSettings: () => settings.open(),
     onStart: ({ fresh }) => {

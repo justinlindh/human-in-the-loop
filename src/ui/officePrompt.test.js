@@ -15,7 +15,7 @@ describe('office move prompt', () => {
     expect(p.current(state(135, cost))).toBeNull();
     expect(p.current(state(136, cost))).toBeNull();
     expect(p.current(state(137, cost))?.name).toBe(OFFICE_STAGES[1].name);
-    expect(p.rows(state(137, cost))[0].text).toContain('within reach');
+    expect(p.rows(state(137, cost))[0].text).toContain('You can move to the');
     // A dip: gone at once, and the wait starts over when it comes back.
     expect(p.current(state(138, cost - 1))).toBeNull();
     expect(p.current(state(139, cost))).toBeNull();
