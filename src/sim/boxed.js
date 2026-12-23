@@ -14,7 +14,7 @@ export const newInventory = () => ({
   returnUnits: 0, salesHistory: [], grossSales: 0, retailerFees: 0, refunds: 0, manufacturingCost: 0,
   patchCost: 0, patches: 0, patchedVersion: 1, weeklyNet: 0, salesWeek: null,
   delivered: 0, buybackCost: 0, withdrawn: 0, buybackWeek: null, returnsSettled: false, master: null,
-  upgradeCarry: 0, unmet: false, soldOutWeek: null,
+  upgradeCarry: 0, unmet: 0, soldOutWeek: null,
 });
 
 // A boxed product waiting on its first order: nothing in stock, nothing delivered, nothing on the way.
@@ -189,8 +189,8 @@ export function sellBoxes(ctx, p, demand) {
   else inv.salesHistory.push({ week: state.week, net: inv.weeklyNet });
   p.customers = 0; p.mrr = 0;
   if (inv.buybackWeek !== null && deliveryWeek >= inv.buybackWeek) clearShelf(ctx, p);
-  // Buyers this week that the shelf could not serve; soldOutWeek marks when the product first entered outOfStock.
-  inv.unmet = Math.floor(demand) > sold;
+  // How many buyers this week the shelf could not serve; soldOutWeek marks when the product first entered outOfStock.
+  inv.unmet = Math.max(0, Math.floor(demand) - sold);
   inv.soldOutWeek = isOutOfStock(p) ? inv.soldOutWeek ?? state.week : null;
 }
 

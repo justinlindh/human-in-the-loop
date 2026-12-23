@@ -6,7 +6,7 @@ import { projectsSystem } from '../../src/sim/projects.js';
 import { assertFinite, botTurn, runBot } from '../../src/sim/bots.js';
 import { competition, maintenanceNeed, marketSize, onlineWeek, productAppeal, productsSystem, salesForce, supportLoad, targetCustomers } from '../../src/sim/products.js';
 import { CATEGORIES } from '../../src/data/categories.js';
-import { installedCustomers, newInventory } from '../../src/sim/boxed.js';
+import { installedCustomers, newInventory, outOfStock } from '../../src/sim/boxed.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
 import { game, addStaff, addProduct, snapshot } from './helpers.js';
 
@@ -295,22 +295,52 @@ describe('productCauses', () => {
     expect(cause(s, p, 'support').cost).toEqual(before);
   });
 
+  // The same company after a week with this many copies on the shelf.
+  function afterWeek(stock, change = () => {}) {
+    const { s, p } = company({ boxed: { ...newInventory(), stock }, customers: 0, mrr: 0, novelty: 1 });
+    change(s, p);
+    productsSystem(makeCtx(s));
+    return { s, p };
+  }
+
   it('costs a boxed product by the week, after the retailer\'s share, and an empty shelf by the sales it missed', () => {
-    const { s, p } = company({ boxed: newInventory(), customers: 0, mrr: 0, novelty: 1 });
+    const { s, p } = afterWeek(0);
     expect(cause(s, p, 'age').cost).toMatchObject({ per: 'week', kind: 'upTo' });
     const { amount, ...missed } = cause(s, p, 'stock').cost;
     expect(missed).toEqual({ per: 'week', kind: 'missed' });
     // With copies to sell, the same week brings in that much.
-    p.boxed.stock = 100000;
-    productsSystem(makeCtx(s));
-    expect(p.boxed.weeklyNet).toBeGreaterThan(0);
-    expect(amount).toBe(Math.round(Number(p.boxed.weeklyNet.toPrecision(2))));
+    const { weeklyNet } = afterWeek(100000).p.boxed;
+    expect(weeklyNet).toBeGreaterThan(0);
+    expect(amount).toBe(Math.round(Number(weeklyNet.toPrecision(2))));
   });
 
-  it('gives an empty shelf no cost while nobody can buy', () => {
+  it('counts only the buyers who found the shelf empty in the week it sold out', () => {
+    const buyers = afterWeek(100000).p.boxed.unitsSold;
+    expect(buyers).toBeGreaterThan(2);
+    const one = B.preinternet.price * (1 - B.preinternet.retailerShare);
+    const missed = (stock) => { const { s, p } = afterWeek(stock); return cause(s, p, 'stock').cost; };
+    expect(missed(buyers - 1).amount).toBe(Math.round(Number(one.toPrecision(2))));
+    expect(missed(buyers - 2).amount).toBe(Math.round(Number((2 * one).toPrecision(2))));
+    // The last copy went to the last buyer, so nobody was turned away.
+    expect(missed(buyers)).toBeNull();
+  });
+
+  it('gives an empty shelf no cost before its first week, or after one when nobody could buy', () => {
     const { s, p } = company({ boxed: newInventory(), customers: 0, mrr: 0 });
-    s.outage = { productId: p.id, kind: 'ransomware', severity: 4, weeks: 1, responderIds: [], unrecoverable: false };
     expect(cause(s, p, 'stock').cost).toBeNull();
+    const down = afterWeek(0, (st, x) => { st.outage = { productId: x.id, kind: 'ransomware', severity: 4, weeks: 1, responderIds: [], unrecoverable: false }; });
+    expect(cause(down.s, down.p, 'stock').cost).toBeNull();
+  });
+
+  it('has no missed sales to show for an older save until its next week, and still knows it sold out', () => {
+    const { s, p } = afterWeek(0);
+    Object.assign(p.boxed, { delivered: 500, unmet: true });
+    const back = reload(s);
+    const q = back.products.find((x) => x.id === p.id);
+    expect(cause(back, q, 'stock').cost).toBeNull();
+    expect(outOfStock(back)).toEqual([p.id]);
+    productsSystem(makeCtx(back));
+    expect(cause(back, q, 'stock').cost.amount).toBeGreaterThan(0);
   });
 
   it('keeps last week\'s order until a cause is 20% bigger than the one above it', () => {

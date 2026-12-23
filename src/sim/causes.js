@@ -55,9 +55,9 @@ function outageCause(state, p) {
 function stockCause(state, p) {
   if (!p.boxed || p.boxed.stock > 0) return null;
   const next = [...p.boxed.deliveries].sort((a, b) => a.dueWeek - b.dueWeek)[0];
-  // The sales a stocked shelf would have made this week. Nobody buys during an outage.
-  const buyers = state.outage?.productId === p.id ? 0 : boxDemand(state, p, targetCustomers(state, p), joinRate(state, p, salesForce(state)));
-  return { key: 'stock', label: 'The shelf is empty', urgent: true, fix: next ? null : 'order', worth: Math.floor(buyers) * B.preinternet.price,
+  // A save can hold `true` here, which says buyers were turned away but not how many.
+  const missed = Number.isFinite(p.boxed.unmet) ? p.boxed.unmet : 0;
+  return { key: 'stock', label: 'The shelf is empty', urgent: true, fix: next ? null : 'order', worth: missed * B.preinternet.price,
     detail: next ? `${count(next.units)} copies arrive in ${weeks(Math.max(1, next.dueWeek - state.week))}` : '0 copies on the shelf' };
 }
 
