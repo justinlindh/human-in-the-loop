@@ -159,6 +159,8 @@ export const B = {
   // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product
   // costs what wearWeeks of wear would.
   causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, shown: 3, moveUp: 1.2, helpers: 4 },
+  // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
+  hireWarnWeeks: 26,
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more, or its certain cost
   // is over cashShare of the cash in hand.
   decisionSize: { modifierWeeks: 52, cashShare: 0.25 },

@@ -32,9 +32,10 @@ import { askQueueOn, headAsk, expirable } from './asks.js';
 import { next, sideRng } from './rng.js';
 import { needsSignals } from './needs.js';
 import { CAUSE_JOBS, productCauses } from './causes.js';
+import { canTake, runwayAfterHire } from './hire-runway.js';
 import { jobSuggestions } from './jobs.js';
 import { fillInProduct } from './fill-in.js';
-import { advice, offered } from './advisors.js';
+import { advice } from './advisors.js';
 import { companyChoices } from './sizes.js';
 import { PATHS } from '../data/paths.js';
 
@@ -532,19 +533,22 @@ const adviceJob = (key) => (key.startsWith('era:') ? 'oversight' : 'maintenance'
 function hireFor(s, job, need) {
   const hired = (s.flags.botHiredFor ??= {});
   if (s.week - (hired[need] ?? -Infinity) < B.botRehireWeeks) return;
-  const able = s.candidates.filter((c) => !hireProblem(s, c.id) && offered(c, job) && (job !== 'maintenance' || c.role === 'engineer'));
+  const able = s.candidates.filter((c) => !hireProblem(s, c.id) && canTake(c, job));
   if (able.length && dispatch(s, { type: 'hire', candidateId: anyOf(s, `hire:${need}`, able).id }).ok) hired[need] = s.week;
 }
 
 // A player on autopilot: takes every offer, hires only when the game points at a missing person, and picks at
-// random on cards, career paths and candidates.
-function follower(s) {
+// random on cards, career paths and candidates. With heedHireWarning it skips a hire for a failing product when the
+// game warns that it would leave too little cash.
+function follower(s, { heedHireWarning = false } = {}) {
   for (const p of present(s).filter((x) => x.pathPending)) {
     dispatch(s, { type: 'choosePath', staffId: p.id, pathId: anyOf(s, `path:${p.id}`, Object.values(PATHS).filter((x) => x.role === p.role)).id });
   }
   // With nothing to report the advisors fill in with a look at the candidates, which points at no need.
   for (const a of advice(s)) if (a.key !== 'fine' && a.options.some((o) => o.target.tab === 'hire')) hireFor(s, adviceJob(a.key), a.key);
-  takeOffers(s, (job, productId) => hireFor(s, job, `${job}:${productId}`));
+  takeOffers(s, (job, productId) => {
+    if (!heedHireWarning || !runwayAfterHire(s, { job }).warn) hireFor(s, job, `${job}:${productId}`);
+  });
   return [];
 }
 
@@ -686,7 +690,7 @@ function answerMail(name, s) {
   }
 }
 
-export function botTurn(name, s, { onEvents = null } = {}) {
+export function botTurn(name, s, { onEvents = null, ...options } = {}) {
   const prev = sink;
   sink = onEvents;
   try {
@@ -702,7 +706,7 @@ export function botTurn(name, s, { onEvents = null } = {}) {
     if (ROBOT_BOTS.has(name)) runRobot(s);
     answerPrompts(name, s);
     answerMail(name, s);
-    for (const a of BOTS[name](s)) dispatch(s, a);
+    for (const a of BOTS[name](s, options)) dispatch(s, a);
     // Every bot but the reckless one verifies its gold masters once the policy opens.
     if (name !== 'recklessHumans' && !s.policies.verify_masters && isUnlocked(s, 'policy.verify_masters')) dispatch(s, { type: 'setPolicy', id: 'verify_masters', on: true });
     for (const p of liveProducts(s).filter((p) => p.boxed)) {
@@ -722,8 +726,8 @@ export function botTurn(name, s, { onEvents = null } = {}) {
 // stage was reached; exited is true for a retirement (IPO or acquisition).
 // onWeek(state, tickEvents) after each tick; onEvents(events, action) for every dispatch; setup(state) once at the start;
 // stopWhen(state) after each week ends the run early once it returns true;
-// founding: { founders, funding } passed to createGame.
-export function runBot(name, seed, maxWeeks = null, { onWeek, onEvents = null, setup, founding = {}, stopWhen = null } = {}) {
+// founding: { founders, funding } passed to createGame; options: passed to the bot, such as follower's heedHireWarning.
+export function runBot(name, seed, maxWeeks = null, { onWeek, onEvents = null, setup, founding = {}, stopWhen = null, options = {} } = {}) {
   const s = createGame({ seed, companyName: `Bot ${name}`, ...founding });
   maxWeeks ??= B.runWeeks + earlyWeeks(s);
   setup?.(s);
@@ -747,7 +751,7 @@ export function runBot(name, seed, maxWeeks = null, { onWeek, onEvents = null, s
     botAsks(s, { onEvents });
     crises += botDecide(name, s, { onEvents });
     if (s.gameOver) break;
-    botTurn(name, s, { onEvents });
+    botTurn(name, s, { ...options, onEvents });
     const era = s.era.id;
     const events = tick(s);
     if (s.era.id !== era) eras[s.era.id] = { week: s.week, cash: s.cash, staff: s.staff.length, mrr: totalMrr(s) };
