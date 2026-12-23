@@ -56,6 +56,15 @@ export const B = {
   growthHistoryMax: 20,
   // Weeks between one training and the next for the same person, whichever program they take.
   trainingGapWeeks: 26,
+  // What training brings back. rolls: how likely each skill rise is, from 0 up (a workshop adds 1). A breakthrough is
+  // rare, at most one per breakthroughGapWeeks in the company, and certain at breakthroughSure returns without one;
+  // breakthroughTrait is how often it is a trait instead of a rise of breakthroughSkill. idea: how often a return
+  // brings a product idea, at most one per ideaGapWeeks, from the pairs with a fit of ideaFit or more.
+  training: {
+    rolls: [1, 2, 4, 2, 1], knowledge: { course: [10, 20] }, meaning: { conference: [7, 13] },
+    breakthrough: 0.08, breakthroughGapWeeks: 52, breakthroughSure: 15, breakthroughTrait: 0.5, breakthroughSkill: 8,
+    idea: { conference: 0.15, course: 0.1 }, ideaGapWeeks: 26, ideaFit: 1.2,
+  },
   xpPerLevel: 60, xpPerWeekWorking: 8, promoteMidLevel: 5, promoteSeniorLevel: 10, maxLevel: 20,
   juniorXpAutomationPenalty: 0.7, mentorXpMult: 2.2, mentorOutputMult: 0.6,
   basePoints: 4, pointsPerLevel: 1.1,
@@ -159,6 +168,8 @@ export const B = {
   // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product
   // costs what wearWeeks of wear would.
   causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, shown: 3, moveUp: 1.2, helpers: 4 },
+  // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
+  hireWarnWeeks: 26,
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more, or its certain cost
   // is over cashShare of the cash in hand.
   decisionSize: { modifierWeeks: 52, cashShare: 0.25 },
@@ -276,7 +287,7 @@ export const B = {
   pacing: {
     askQueue: true, askExpiry: true, askRealTime: true, momentCap: true, askRates: true, letterMail: true, quietEvents: true,
     quietToasts: true, oneLaunchCard: true, unlockPips: true, advisorGlow: true, quietYak: true, mailArchive: true, deskBubbles: true,
-    shownExpiry: true, droughtRule: true,
+    shownExpiry: true, droughtRule: true, smallDecisions: false,
   },
   // The attention clock, in real seconds: `gap` is the least running play between two asks (`gapFast` above
   // 1x speed), `launchGap` the least between two launch cards (`launchGapFast` above 1x), `quiet` the hush

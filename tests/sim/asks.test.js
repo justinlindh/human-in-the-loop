@@ -7,7 +7,7 @@ import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
 import { EVENT_MAIL, MAIL_TEMPLATES } from '../../src/data/mail.js';
 import { raiseDecision, fireEvent } from '../../src/sim/events.js';
-import { defaultChoiceOf, queueTemplateLetter } from '../../src/sim/asks.js';
+import { defaultChoiceOf, opensEarly, queueTemplateLetter } from '../../src/sim/asks.js';
 import { botAsks, runBot } from '../../src/sim/bots.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { game, addStaff, addDesks, addProduct, expectFail } from './helpers.js';
@@ -154,7 +154,7 @@ describe('issue #1646: the ask queue', () => {
     expect(queueTemplateLetter(ctx, 'some_template', {}, false).priority).toBe('low');
   });
 
-  it('expireAsk applies the default and posts one Yak line; an emergency never expires', () => {
+  it('expireAsk lets an ask go without a word; an emergency never expires', () => {
     B.pacing.askQueue = true;
     B.pacing.askExpiry = true;
     const s = company();
@@ -166,7 +166,7 @@ describe('issue #1646: the ask queue', () => {
     const res = dispatch(s, { type: 'expireAsk', askId: normal.id });
     expect(res.ok).toBe(true);
     expect(res.events).toContainEqual({ type: 'askExpired', askId: normal.id, kind: 'decision' });
-    expect(s.chatLog.length).toBe(chat + 1);
+    expect(s.chatLog.length).toBe(chat);
     expect(s.asks.map((x) => x.id)).toEqual([emergency.id]);
     expectFail(expect, dispatch, s, { type: 'expireAsk', askId: emergency.id }, 'Emergencies never expire');
     expectFail(expect, dispatch, s, { type: 'expireAsk', askId: 'nope' }, 'No such ask');
@@ -204,7 +204,7 @@ describe('issue #1646: the ask queue', () => {
     expect(missing).toEqual([]);
   });
 
-  it('presents by priority, then age, and with expiry on a fourth waiting ask sends the least pressing, oldest one to its default', () => {
+  it('presents by priority, then age, and with expiry on a fourth waiting ask lets the least pressing, oldest one go', () => {
     B.pacing.askQueue = true;
     B.pacing.askExpiry = true;
     const s = company();
@@ -217,7 +217,7 @@ describe('issue #1646: the ask queue', () => {
     const ev = makeCtx(s);
     raiseDecision(ev, 'remote_debate');
     expect(ev.events).toContainEqual(expect.objectContaining({ type: 'askExpired', kind: 'prompt' }));
-    expect(s.chatLog.slice(chat).some((m) => m.text.includes('"Not in the office"'))).toBe(true);
+    expect(s.chatLog.length).toBe(chat);
     expect(s.asks.map((x) => x.ref.eventId)).toEqual(['team_offsite', 'agent_db_wipe', 'open_plan_office', 'remote_debate']);
     const order = [];
     while (s.asks.length) { dispatch(s, { type: 'presentAsk' }); order.push(s.pendingDecision.eventId); s.pendingDecision = null; }
@@ -250,7 +250,7 @@ describe('issue #1646: the ask queue', () => {
     expect(s.pendingDecision.eventId).toBe('agent_db_wipe');
   });
 
-  it('on: a staff Yak prompt waits as a low ask, opens from its poster, and expires to its ignored outcome', () => {
+  it('on: a staff Yak prompt waits as a low ask, opens from its poster, and expires with no effect', () => {
     B.pacing.askQueue = true;
     B.pacing.askExpiry = true;
     B.pacing.askRates = false;
@@ -271,20 +271,19 @@ describe('issue #1646: the ask queue', () => {
     const opened = s.chatPrompts.at(-1);
     expect(opened).toMatchObject({ kind: ask.ref.promptTemplate, fromId: tired.id });
     expect(r.events).toContainEqual(expect.objectContaining({ type: 'askPresented', promptId: opened.id }));
-    // A second one, left to expire, takes the template's ignored outcome.
+    // A second one, left to expire, was never on screen.
     s.chatPrompts = [];
     s.week += 60;
     promptsSystem(makeCtx(s));
     const next = s.asks.find((a) => a.kind === 'prompt');
-    const t = PROMPTS.find((x) => x.id === next.ref.promptTemplate);
     const meaning = tired.meaning;
     expect(dispatch(s, { type: 'expireAsk', askId: next.id }).ok).toBe(true);
-    expect(tired.meaning).toBe(Math.max(0, Math.min(100, meaning + (t.ignored.effects.meaning ?? 0))));
+    expect(tired.meaning).toBe(meaning);
   });
 
-  it('the era beats (the 1990 CD-ROM choice too) and mission tests are marked noExpire, and the postmortem is no emergency', () => {
+  it('the era beats (the 1990 CD-ROM choice too), the mission and its tests, the moonshot pitch and its unveiling and the last bet are marked noExpire, and the postmortem is no emergency', () => {
     const marked = Object.keys(EVENTS).filter((id) => EVENTS[id].noExpire).sort();
-    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'mission_test_demo', 'mission_test_support', 'pre_cd_rom', 'vc_offer']);
+    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'last_bet', 'mission_statement', 'mission_test_demo', 'mission_test_support', 'moonshot_pitch', 'moonshot_result', 'pre_cd_rom', 'vc_offer']);
     B.pacing.askQueue = true;
     B.pacing.quietEvents = false;
     const s = company();
@@ -308,15 +307,29 @@ describe('issue #1646: the ask queue', () => {
     expect(s.asks).toContain(ask);
   });
 
-  it('an expired noc_bet puts the agents on the glass', () => {
+  it.each(['moonshot_pitch', 'last_bet'])('%s waits for an answer however long it takes, and may open early', (id) => {
     B.pacing.askQueue = true;
     B.pacing.askExpiry = true;
     const s = company();
-    s.ops.noc = null;
-    raise(s, 'noc_bet');
-    expect(s.asks).toHaveLength(1);
-    expect(dispatch(s, { type: 'expireAsk', askId: s.asks[0].id }).ok).toBe(true);
-    expect(s.ops.noc).toBe('agents');
+    raiseDecision(makeCtx(s), id, null, { queue: true });
+    const ask = s.asks.find((a) => a.ref?.eventId === id);
+    expect([ask.priority, ask.expiresWeek, opensEarly(ask)]).toEqual(['normal', null, true]);
+    s.week += 10 * B.attention.staleWeeks;
+    expectFail(expect, dispatch, s, { type: 'expireAsk', askId: ask.id }, 'This one needs an answer');
+    dispatch(s, { type: 'presentAsk' });
+    expect(s.pendingDecision.eventId).toBe(id);
+  });
+
+  it.each(['moonshot_pitch', 'last_bet'])('%s waiting in an old save stops running out', (id) => {
+    B.pacing.askQueue = true;
+    B.pacing.askExpiry = true;
+    const s = company();
+    raiseDecision(makeCtx(s), id, null, { queue: true });
+    s.asks[0].expiresWeek = s.week + 5;
+    const mem = new Map();
+    const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    saveGame(s, storage);
+    expect(loadGame(storage).state.asks.map((a) => [a.ref.eventId, a.expiresWeek])).toEqual([[id, null]]);
   });
 
   it('expireAsk refuses a noExpire ask, which still waits its turn by priority', () => {

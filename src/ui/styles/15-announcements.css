@@ -10,7 +10,7 @@
 .hitl .mbtn.slidein { animation: hitl-slidein 600ms cubic-bezier(.2,1.5,.4,1) both; }
 @keyframes hitl-slidein { 0% { opacity: 0; transform: translateY(2.5em) scale(0.6); } 100% { opacity: 1; transform: none; } }
 .hitl .announce-back { position: absolute; inset: 0; z-index: 55; pointer-events: auto; display: grid; place-items: center; padding: 1em; background: rgba(42, 38, 48, 0.45); animation: hitl-fade 200ms both; }
-.hitl .announce { width: min(30em, 100%); max-height: 100%; overflow-y: auto; background: var(--cream); border: 0.22em solid var(--ink); border-radius: 1.2em; box-shadow: 0 0.4em 0 var(--ink), 0 1.2em 3em rgba(0,0,0,0.35); padding: 1.1em 1.2em; display: flex; flex-direction: column; gap: 0.7em; animation: hitl-modal-in 320ms cubic-bezier(.2,1.5,.4,1) both; }
+.hitl .announce { width: min(30em, 100%); max-height: 100%; overflow-y: auto; background: var(--cream); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); padding: 1.1em 1.2em; display: flex; flex-direction: column; gap: 0.7em; animation: hitl-modal-in 320ms cubic-bezier(.2,1.5,.4,1) both; }
 .hitl .announce .kicker { font-size: 0.8em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); display: flex; align-items: center; gap: 0.35em; }
 .hitl .announce h2 { margin: 0; font-size: 1.7em; line-height: 1.05; }
 .hitl.announcing > .modal-back { visibility: hidden; }
@@ -19,7 +19,7 @@
 .hitl .announce.unlock .kicker { color: var(--warn); }
 .hitl .announce.unlock .uico { width: 3.2em; height: 3.2em; border-radius: 0.9em; display: grid; place-items: center; background: #fff4dc; border: 0.16em solid var(--ink); box-shadow: 0 0.16em 0 var(--ink); font-size: 1.1em; flex: none; }
 .hitl .announce.era { width: min(38em, 100%); padding: 0; overflow: hidden; }
-.hitl .announce.era .erahead { padding: 1.2em 1.3em 1em; background: var(--ink); color: var(--cream); display: flex; flex-direction: column; gap: 0.3em; }
+.hitl .announce.era .erahead { padding: 1.2em 1.3em 1em; background: var(--frame); color: var(--cream); display: flex; flex-direction: column; gap: 0.3em; }
 .hitl .announce.era .erahead .kicker { color: var(--yellow); }
 .hitl .announce.era .erahead h2 { font-size: 2.3em; color: var(--cream); }
 .hitl .announce.era .erahead .year { font-family: var(--font-figures); font-size: 0.9em; color: #cfc6d6; }
@@ -40,6 +40,7 @@
 .hitl .tray-card.goals { cursor: pointer; }
 .hitl .retirecard { display: flex; align-items: center; gap: 0.9em; flex-wrap: wrap; background: #fff4dc; border-color: var(--ink); margin-bottom: 0.8em; }
 .hitl .retirecard .big { font-size: 1.25em; }
+.hitl .ipocard { margin-bottom: 0.8em; }
 .hitl .scorebig { font-size: 2.6em; font-weight: 700; line-height: 1; }
 .hitl .breakdown { display: grid; grid-template-columns: 1fr auto; gap: 0.2em 1em; font-size: 0.92em; }
 .hitl .breakdown .neg { color: var(--bad); }
@@ -60,4 +61,6 @@
 .hitl .announce.multi .ulist { display: flex; flex-direction: column; gap: 0.45em; max-height: 50vh; overflow-y: auto; }
 .hitl .announce.multi .uitem { display: flex; gap: 0.55em; align-items: flex-start; background: var(--cream-2); border-radius: 0.7em; padding: 0.4em 0.55em; }
 .hitl .announce.multi .uico { flex: none; width: 2em; height: 2em; display: grid; place-items: center; background: #fff4dc; border: 0.13em solid var(--ink); border-radius: 0.55em; }
+/* Furniture pictures stand on the card without a tile. */
+.hitl .announce.unlock.items .uico { width: auto; height: auto; background: none; border: 0; box-shadow: none; }
 

@@ -1,6 +1,6 @@
 import { B } from './balance.js';
 import { int, range, pick, shuffle, weighted, next } from './rng.js';
-import { clamp, round, newId, marketYear, shortText } from './util.js';
+import { clamp, round, newId, marketYear } from './util.js';
 import { ROLES } from '../data/roles.js';
 import { TRAITS, NEVER_HIRED } from '../data/traits.js';
 import { emptyRecord, addToRecord } from './record.js';
@@ -17,7 +17,7 @@ import { modifierBonus } from './modifiers.js';
 import { itemBonus, researchBonus } from './bonus.js';
 import { onReachedSenior, onLevelUp, progressRecords, recordGrowth } from './progression.js';
 import { PATHS, ADDITIVE_PATH_KEYS } from '../data/paths.js';
-import { TRAINING } from '../data/training.js';
+import { landTraining, workshopDue } from './training.js';
 import { eraLines, eraOnlyAllowsText, eraAtLeast } from './eras.js';
 import { remoteLearning } from './ladder.js';
 import { purposeLift } from './purpose.js';
@@ -36,10 +36,12 @@ const ACCESSORIES = ['none', 'none', 'none', 'none', 'none', 'glasses', 'glasses
 const SKILL_RANGE = { junior: [15, 35], mid: [35, 60], senior: [60, 85] };
 const LEVEL_RANGE = { junior: [1, 2], mid: [5, 7], senior: [10, 13] };
 
-export function topStats(role) {
+// The skills a role uses, the one it uses most first.
+export function roleStats(role) {
   const w = B.roleWeights[role];
-  return [...STATS].filter((st) => w[st] > 0).sort((a, b) => w[b] - w[a]).slice(0, 2);
+  return [...STATS].filter((st) => w[st] > 0).sort((a, b) => w[b] - w[a]);
 }
+export const topStats = (role) => roleStats(role).slice(0, 2);
 
 const DEFAULT_MODS = {
   output: 1, meaningDrain: 1, meaningRecovery: 1, mentorBonus: 1, xp: 1, hype: 1, oversight: 1, stamina: 1,
@@ -166,7 +168,7 @@ export function generateStaff(state, { role, seniority }) {
     assignment: { type: ROLES[role].defaultAssignment, targetId: null },
     mood: 'ok', burnoutWeeks: 0, sabbaticalWeeksLeft: 0,
     salary: 0, hiredWeek: state.week, founder: false, deskId: null, remote: false, call: null, strain: 0,
-    path: null, pathPending: seniority === 'senior' && state.unlocks?.paths !== undefined, legend: false, record: emptyRecord(), growth: [], trainedWeek: null,
+    path: null, pathPending: seniority === 'senior' && state.unlocks?.paths !== undefined, legend: false, record: emptyRecord(), growth: [], trainedWeek: null, training: null,
     appearance: {
       skin: int(r, 0, 5), hair: int(r, 0, 7), hairColor: pick(r, HAIR), shirt: pick(r, SHIRTS),
       pants: pick(r, PANTS), accessory: pick(r, ACCESSORIES), build: int(r, 0, 2),
@@ -238,6 +240,36 @@ export function endMentorshipsOf(state, person) {
   }
 }
 
+// Sends someone away for some weeks. In the middle of a workshop the leave is booked instead, in flags.leaveBooked,
+// and startBookedLeave begins it the week after the workshop lands. Returns whether they left now.
+// label: what the interface calls it (none for a sabbatical); backToProject: they return to the project they're on.
+export function goAway(state, p, { weeks, label = null, backToProject = false }) {
+  if (p.training) {
+    (state.flags.leaveBooked ??= {})[p.id] = { weeks, label, backToProject };
+    return false;
+  }
+  if (backToProject && p.assignment.type === 'project') state.flags[`returnTo_${p.id}`] = p.assignment.targetId;
+  p.mood = 'away';
+  p.assignment = { type: 'sabbatical', targetId: null };
+  p.sabbaticalWeeksLeft = weeks;
+  if (label) state.flags[`awayFor_${p.id}`] = label;
+  endMentorshipsOf(state, p);
+  return true;
+}
+
+// Begins the leave of everyone whose workshop has landed. onLeave(person, leave) runs for each.
+export function startBookedLeave(state, onLeave) {
+  const booked = state.flags.leaveBooked ?? {};
+  for (const [id, leave] of Object.entries(booked)) {
+    const p = findStaff(state, id);
+    if (p?.training) continue;
+    delete booked[id];
+    if (!p || p.mood === 'away') continue;
+    goAway(state, p, leave);
+    onLeave(p, leave);
+  }
+}
+
 // Removes a person from staff and runs departure bookkeeping.
 export function removeStaff(state, person) {
   state.staff = state.staff.filter((p) => p.id !== person.id);
@@ -245,7 +277,7 @@ export function removeStaff(state, person) {
 }
 
 // Famous companies hire for less: people apply instead of being recruited.
-const hireFee = (state, c) => c.salary * B.hireFeeWeeks * (1 - B.fameHireRelief * (state.fame ?? 0) / 100) * hireFeeMult(state);
+export const hireFee = (state, c) => c.salary * B.hireFeeWeeks * (1 - B.fameHireRelief * (state.fame ?? 0) / 100) * hireFeeMult(state);
 
 // Why this candidate can't be hired right now, or null.
 export function hireProblem(state, candidateId) {
@@ -332,13 +364,9 @@ export function validateAssignment(state, p, a) {
 
 // Applies an assignment after validation; shared by the action and by events.
 export function applyAssignment(state, p, a) {
+  if (a.type === 'sabbatical') { goAway(state, p, { weeks: B.sabbaticalWeeks }); return; }
   const needsTarget = a.type === 'project' || a.type === 'mentor';
   p.assignment = { type: a.type, targetId: needsTarget ? a.targetId : null };
-  if (a.type === 'sabbatical') {
-    p.mood = 'away';
-    p.sabbaticalWeeksLeft = B.sabbaticalWeeks;
-    endMentorshipsOf(state, p);
-  }
 }
 
 export function tryAssign(state, p, a) {
@@ -352,55 +380,14 @@ registerAction('assign', (ctx, { staffId, assignment }) => {
   const p = findStaff(ctx.state, staffId);
   if (!p) return { ok: false, reason: 'No such staff member' };
   const reason = tryAssign(ctx.state, p, assignment);
-  return reason ? { ok: false, reason } : { ok: true };
-});
-
-// Why someone can't train now, in the words `train` refuses with, or null. Without a program it checks only
-// the person: away, or still inside the B.trainingGapWeeks wait that any program starts.
-export function trainReason(state, staffId, program = null) {
-  const p = findStaff(state, staffId);
-  if (!p) return 'No such staff member';
-  if (p.mood === 'away') return 'They are away';
-  const left = (p.trainedWeek ?? -Infinity) + B.trainingGapWeeks - state.week;
-  if (left > 0) return `Trained recently. Can go again in ${left} ${left === 1 ? 'week' : 'weeks'}`;
-  return program && state.cash < TRAINING[program].cost ? 'Not enough cash' : null;
-}
-
-registerAction('train', (ctx, { staffId, program, focus }) => {
-  const { state } = ctx;
-  const p = findStaff(state, staffId);
-  if (!p) return { ok: false, reason: 'No such staff member' };
-  const t = TRAINING[program];
-  if (!t) return { ok: false, reason: 'Unknown program' };
-  if (t.skill > 0 && !STATS.includes(focus)) return { ok: false, reason: 'Pick a skill to focus' };
-  const reason = trainReason(state, staffId, program);
   if (reason) return { ok: false, reason };
-  p.trainedWeek = state.week;
-  state.cash -= t.cost;
-  const gain = t.xp * staffMods(p).xp;
-  p.xp += gain;
-  const trainedFrom = t.skill > 0 ? p.skills[focus] : null;
-  if (t.skill > 0) p.skills[focus] = Math.min(100, p.skills[focus] + t.skill);
-  p.meaning = Math.min(100, p.meaning + t.meaning);
-  p.knowledge = Math.min(100, p.knowledge + t.knowledge);
-  state.brand = Math.min(100, state.brand + t.brand);
-  if (t.awayWeeks > 0) {
-    const before = p.assignment;
-    p.mood = 'away';
-    p.assignment = { type: 'sabbatical', targetId: null };
-    p.sabbaticalWeeksLeft = t.awayWeeks;
-    if (before.type === 'project') state.flags[`returnTo_${p.id}`] = before.targetId;
-    endMentorshipsOf(state, p);
-    state.flags[`awayFor_${p.id}`] = t.name;
+  if (assignment.type === 'sabbatical' && p.mood !== 'away') {
+    ctx.emit({ type: 'toast', text: `${p.name}'s sabbatical starts right after the workshop.`, tone: 'good', topic: 'timeoff', subjectId: p.id, short: 'Workshop first, then away' });
   }
-  ctx.emit({ type: 'bubble', staffId: p.id, text: `+${Math.round(gain)} XP`, tone: 'good' });
-  if (trainedFrom !== null) ctx.emit({ type: 'skillTrained', staffId: p.id, skill: focus, gain: p.skills[focus] - trainedFrom });
-  recordGrowth(state, p, 'trained', { skill: trainedFrom !== null ? focus : null, gain: trainedFrom !== null ? p.skills[focus] - trainedFrom : 0, program });
-  ctx.emit({ type: 'toast', text: `${p.name} is off to a ${t.name.toLowerCase()}.`, tone: 'info', topic: 'timeoff', subjectId: p.id, short: shortText(`Off to a ${t.name.toLowerCase()}`) });
   return { ok: true };
 });
 
-function levelUp(ctx, p) {
+export function levelUp(ctx, p) {
   const { state } = ctx;
   while (p.level < B.maxLevel && p.xp >= B.xpPerLevel * p.level) {
     p.xp -= B.xpPerLevel * p.level;
@@ -449,8 +436,10 @@ export function staffUpkeep(ctx) {
       let gain = B.xpPerWeekWorking * mods.xp * Math.max(0, 1 + modifierBonus(state, 'xp'));
       if (p.seniority === 'junior') gain *= juniorLearning(state, p, mentor);
       p.xp += gain;
-      levelUp(ctx, p);
+      // A workshop landing this week levels them up itself, so it all shows at once.
+      if (!workshopDue(state, p)) levelUp(ctx, p);
     }
+    if (workshopDue(state, p)) landTraining(ctx, p);
     const recover = B.staminaRecovery * (1 + itemBonus(state, 'staminaRecovery'));
     if (p.mood === 'away') p.stamina += recover * 0.5;
     else if (working) p.stamina -= B.staminaDrainWorking * mods.stamina * Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));
@@ -467,6 +456,7 @@ export function staffUpkeep(ctx) {
         delete state.flags[`awayFor_${p.id}`];
         ctx.emit({ type: 'toast', text: from ? `${p.name} is back from the ${from.toLowerCase()}, full of ideas.` : `${p.name} is back, rested and dangerous.`, tone: 'good', topic: 'back', subjectId: p.id,
           short: from ? 'Back! Full of ideas' : 'Back, rested and dangerous' });
+        if (p.training) landTraining(ctx, p);
       }
     }
   }

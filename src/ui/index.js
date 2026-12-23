@@ -50,7 +50,7 @@ import { createTooltips } from './tooltip.js';
 import { createSceneTips } from './sceneTips.js';
 import { createMomentCaptions } from './moments.js';
 import { createSwoopFade } from './swoop.js';
-import { retireOptions } from './retire.js';
+import { retireOptions, ipoChecklist } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, mailBeats, mailOn } from './mail.js';
@@ -472,6 +472,9 @@ export function createUI({ root, getState, dispatch, controls }) {
     // The office move's New pip follows its Needs you row.
     const movePip = !!officePrompt.current(state);
     if (movePip !== lastMovePip) { lastMovePip = movePip; if (!newMenus.has('office')) menu.setNew('office', movePip); }
+    // Low quality is read by the stylesheet (beads lose their shine).
+    const quality = controls.getQuality?.() === 'low' ? 'low' : 'high';
+    if (layer.dataset.quality !== quality) layer.dataset.quality = quality;
     hud.update(state);
     gameover.update(state);
     popups.update(state, { holdLaunch: holdForMoment() });
@@ -644,13 +647,19 @@ export function createUI({ root, getState, dispatch, controls }) {
         case 'goal': {
           const g = GOAL[e.goalId];
           if (e.goalId === 'ten_years') {
-            const o = retireOptions(state);
             announcer.milestone({
               title: 'Ten years in!', text: `${state.companyName} is ten. There was cake, a slideshow nobody asked for, and a toast to the first desk in the garage.`,
-              lines: ['From now on you can retire: take the company public or accept an acquisition, whenever one is on the table.',
-                o.ipo?.ok ? 'An IPO is available right now.' : `An IPO still ${(o.ipo?.reason ?? 'needs more growth').replace(/^Needs/, 'needs')}.`,
-                'Or keep building: the twentieth anniversary is the finish line.'],
-              action: o.any ? { label: 'Open Reports', run: () => menu.open('reports') } : null,
+              fresh: () => {
+                const s = getState();
+                const o = retireOptions(s);
+                return {
+                  lines: ['From now on you can retire: take the company public or accept an acquisition, whenever one is on the table.',
+                    o.ipo?.ok ? 'An IPO is available right now.' : null,
+                    'Or keep building: the twentieth anniversary is the finish line.'].filter(Boolean),
+                  body: o.ipo?.ok ? null : ipoChecklist(s).el,
+                  action: o.any ? { label: 'Open Reports', run: () => menu.open('reports') } : null,
+                };
+              },
             });
           }
           const reward = goalReward(g);

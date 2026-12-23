@@ -107,7 +107,7 @@ async function boot() {
   // A tick's non-urgent events trickle out over the week instead of arriving in one frame.
   const pacer = createPacer();
   // The attention clock: when the sim's queued asks reach the player, and when staged moments may hold the clock.
-  const attention = createAttention({ ...B.attention, needsAnswer: askMod?.needsAnswer });
+  const attention = createAttention({ ...B.attention, needsAnswer: askMod?.needsAnswer, opensEarly: askMod?.opensEarly });
   const askQueueOn = () => !!B.pacing?.askQueue;
   const dispatch = (action) => {
     const res = sim.dispatch(action);
@@ -147,11 +147,20 @@ async function boot() {
     ui?.showTitle();
   }
 
+  // Founding options (logoColor, tagline, founders, funding) pass straight through to the sim. The preview
+  // and the new game both build from this, so the founders shown are the founders played.
+  const founding = (opts) => ({
+    ...opts,
+    seed: Number.isFinite(opts.seed) ? opts.seed : randomSeed(),
+    companyName: opts.companyName || 'Loopworks',
+  });
+
   const controls = {
     setSpeed: (k) => { speed = k; if (k > 0) awayPaused = false; renderer?.setSpeed?.(k); },
     getSpeed: () => speed,
-    // True while a spotlight holds the clock (the UI holds its toasts and cards with it).
-    spotlightHeld: () => !!spot,
+    // True while a spotlight holds the clock (the UI holds its toasts and cards with it). A filming swoop
+    // counts from its first frame, before the clock's hold has caught up, so no card opens over it.
+    spotlightHeld: () => !!spot || !!renderer?.spotlight?.()?.holds,
     // The attention clock while asks are queued (null otherwise): the UI spaces its cards by it.
     get attention() { return askQueueOn() ? attention : null; },
     // Auto-pause when focus leaves the page (a setting; ui stores it and calls setAutoPause).
@@ -164,12 +173,27 @@ async function boot() {
     // No options means "back to the title" (the game-over screen's New Game).
     newGame: (opts, preparedState) => {
       if (!opts) { showTitle(); return; }
-      const seed = Number.isFinite(opts.seed) ? opts.seed : randomSeed();
-      // Founding options (logoColor, tagline, founders, funding) pass straight through to the sim.
-      const founding = { ...opts, seed, companyName: opts.companyName || 'Loopworks' };
       // A fresh state has no slot yet; its first save takes a new one, so earlier companies stay.
       // The takeover review hands off its prepared state to avoid running the predecessor again.
-      startPlaying(realSim ? preparedState ?? simMod.createGame(founding) : sim.state);
+      startPlaying(realSim ? preparedState ?? simMod.createGame(founding(opts)) : sim.state);
+    },
+    // Title screen only: puts a company in the office behind it, from founding options or { saveId },
+    // and returns its state. null goes back to the title's own scene. It never saves or runs the clock.
+    // Returns null, leaving the scene alone, while playing or when the slot will not load.
+    previewScene: (what) => {
+      if (playing || !realSim) return null;
+      let state;
+      if (what?.saveId != null) {
+        state = controls.peekSave(what.saveId);
+        if (!state) return null;
+      } else {
+        state = simMod.createGame(what ? founding(what) : { seed: randomSeed() });
+      }
+      pacer.reset();
+      attention.reset();
+      yakPacer.reset(); simT = 0;
+      useState(state);
+      return state;
     },
     // Loads a slot by id (default: the last one written).
     continueGame: (id) => {
@@ -179,6 +203,13 @@ async function boot() {
       // Everything the save module reports (reason, notice, any failure code) except the state.
       const { state: _state, ...result } = res;
       return result;
+    },
+    // A copy of a slot's state (default: the last one written) without starting it, or null. It runs the
+    // load checks, a trial week included, so call it once per screen rather than per frame.
+    peekSave: (id) => {
+      if (!canLoad()) return null;
+      const res = saveMod.loadGame(undefined, id);
+      return res.ok ? res.state : null;
     },
     // The raw text of a save slot, even one this build cannot load; null without storage.
     exportSave: (id) => (canSave() && saveMod.exportSave ? saveMod.exportSave(undefined, id) ?? null : null),

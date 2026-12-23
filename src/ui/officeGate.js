@@ -1,57 +1,60 @@
-// The Office panel's wording for a move that is not open yet. The sim's gate (officeGateReason) decides
-// whether it is blocked; this only rewrites its date and revenue-or-savings reasons so they say what is
-// already met, when the rest opens and how far off that is. Every other reason passes through as the sim
-// worded it.
+// What a move or an expansion needs, as checklist rows. Whether each need is met is the sim's own answer
+// (officeGateReason, asked about one need at a time); this only says where the company stands.
 import { fmtMoney } from './dom.js';
 import { calendarDate } from '../sim/util.js';
 import { totalMrr, officeGateReason } from '../sim/products.js';
+import { liveProducts } from '../sim/projects.js';
 
-const mrrOf = totalMrr;
-const REVENUE_OR_SAVINGS = /^Needs \$[\d,]+ MRR, or \$[\d,]+ in the bank from /;
-const FROM_DATE = /^Available from /;
-
-// The date in the HUD's own form ("2021 · Q3 · Wk 32"), or "company week 135" for an era start, and how many
-// weeks away it is. The week is named so a quarter that has already begun does not read as now.
+// The year and quarter, or "company week 135" for an era start. A week later in the quarter already running
+// is named too, so it does not read as now.
 function whenOf(s, week) {
-  const left = Math.max(0, week - s.week);
+  if (s.founding?.startEra) return `company week ${week}`;
   const d = calendarDate(s, week);
-  return { label: s.founding?.startEra ? `company week ${week}` : `${d.year} · Q${d.quarter} · Wk ${d.week}`, weeks: `${left} week${left === 1 ? '' : 's'}` };
+  const now = calendarDate(s, s.week);
+  const running = week > s.week && d.year === now.year && d.quarter === now.quarter;
+  return `${d.year} Q${d.quarter}${running ? ` Wk ${d.week}` : ''}`;
 }
 
-// Each requirement of a stage's gate on its own; the revenue-or-savings keys are one requirement.
-const GATE_PARTS = [['week'], ['launches'], ['liveProducts'], ['staff'], ['brand'], ['mrr', 'orCash', 'orCashWeek']];
+const weeksIn = (s, week) => { const n = Math.max(0, week - s.week); return `${n} week${n === 1 ? '' : 's'}`; };
 
-// Every requirement the company does not meet yet, one line each, worded as gateWords words them. The sim's
-// gate reports only its first; asking it about one requirement at a time gets them all in its own words.
-export function unmetGates(s, stage) {
+// Few enough things get a bead each.
+const MOST_BEADS = 12;
+const counted = (id, label, have, need, met) => {
+  const got = Math.floor(Math.min(have, need));
+  return { id, met, ...(need <= MOST_BEADS && { beads: { have: got, of: need } }), label: `${need} ${label}`, now: `${got} of ${need}` };
+};
+
+// What the company has, rounded down to the digits shown, so it never reads as enough when it is not.
+export function fmtHave(v) {
+  const a = Math.abs(v);
+  const step = a >= 1e10 ? 1e8 : a >= 1e9 ? 1e7 : a >= 1e7 ? 1e5 : a >= 1e6 ? 1e4 : a >= 1e5 ? 1e3 : a >= 1e4 ? 100 : 1;
+  return fmtMoney(Math.floor(v / step) * step);
+}
+
+// What can be worked on comes first, the date last. stage: the stage or expansion step being gated.
+// cost: what the move itself takes.
+export function gateRows(s, stage, cost) {
   const g = stage?.gate ?? {};
-  const out = [];
-  for (const keys of GATE_PARTS) {
-    if (!g[keys[0]]) continue;
-    const part = { gate: Object.fromEntries(keys.filter((k) => g[k] != null).map((k) => [k, g[k]])) };
-    const reason = officeGateReason(s, part);
-    if (reason) out.push(gateWords(s, part, reason));
+  const met = (...keys) => !officeGateReason(s, { gate: Object.fromEntries(keys.filter((k) => g[k] != null).map((k) => [k, g[k]])) });
+  const rows = [];
+  if (g.staff) rows.push(counted('staff', 'people', s.staff.length, g.staff, met('staff')));
+  if (g.launches) rows.push(counted('launches', 'launches', s.stats.launches, g.launches, met('launches')));
+  if (g.liveProducts) rows.push(counted('liveProducts', 'live products', liveProducts(s).length, g.liveProducts, met('liveProducts')));
+  if (g.brand) rows.push({ id: 'brand', met: met('brand'), label: `Brand ${g.brand}`, now: `${Math.min(g.brand, Math.floor(s.brand))} of ${g.brand}` });
+  if (g.mrr) {
+    const revenue = { label: `${fmtMoney(g.mrr)} MRR`, now: `you have ${fmtHave(totalMrr(s))}` };
+    const ok = met('mrr', 'orCash', 'orCashWeek');
+    if (!g.orCash) rows.push({ id: 'mrr', met: ok, ...revenue });
+    else {
+      const openWeek = g.orCashWeek ?? 0;
+      const from = s.week < openWeek ? `, from ${whenOf(s, openWeek)}` : '';
+      rows.push({ id: 'mrr', met: ok, ways: [revenue, { label: `${fmtMoney(g.orCash)} in the bank${from}`, now: `you have ${fmtHave(s.cash)}` }] });
+    }
   }
-  return out;
-}
-
-// stage: the stage or expansion step being gated; reason: the sim's reason for it.
-export function gateWords(s, stage, reason) {
-  const g = stage?.gate;
-  if (!reason || !g) return reason;
-  if (g.week && FROM_DATE.test(reason)) {
-    const w = whenOf(s, g.week);
-    return `Available from ${w.label} (in ${w.weeks}).`;
+  if (Number.isFinite(cost)) rows.push({ id: 'cost', met: s.cash >= cost, label: `${fmtMoney(cost)} to pay for it`, now: `you have ${fmtHave(s.cash)}` });
+  if (g.week) {
+    const ok = met('week');
+    rows.push({ id: 'week', met: ok, label: `Opens ${whenOf(s, g.week)}`, now: ok ? 'open' : `in ${weeksIn(s, g.week)}` });
   }
-  if (!g.mrr || !g.orCash || !REVENUE_OR_SAVINGS.test(reason)) return reason;
-  const openWeek = g.orCashWeek ?? 0;
-  const mrr = `Needs ${fmtMoney(g.mrr)} MRR (you have ${fmtMoney(mrrOf(s))})`;
-  const bank = `${fmtMoney(g.orCash)} in the bank`;
-  if (s.week < openWeek) {
-    const w = whenOf(s, openWeek);
-    return s.cash >= g.orCash
-      ? `${mrr}. Your ${fmtMoney(s.cash)} in the bank counts from ${w.label} (in ${w.weeks}).`
-      : `${mrr}, or ${bank} from ${w.label} (you have ${fmtMoney(s.cash)}).`;
-  }
-  return `${mrr}, or ${bank} (you have ${fmtMoney(s.cash)}).`;
+  return rows;
 }

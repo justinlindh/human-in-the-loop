@@ -6,16 +6,18 @@ import { glow } from './materials.js';
 // its model, and the look it takes from state (mode, red alert, weeks since the last incident).
 
 // Spots in model space (three.js axes of the glTF, front toward +z), per model. Seats face the screens;
-// stands are where the crew gets up to during an alert, a step behind the seats.
+// stands are where the crew gets up to during an alert, a step behind the seats. `nap` is the side a
+// sleeper's head tips to (character.js setNap): the seats are close, so it is away from the next one,
+// and straight down with someone on both sides.
 const SPOTS = {
   noc_l1: { seats: [{ x: 0.85, z: 0.2, look: [-0.25, -0.1] }], stands: [{ x: 0.35, z: 0.6, look: [-0.25, -0.1] }, { x: -0.5, z: 0.75, look: [-0.25, -0.1] }] },
   noc_l2: {
-    seats: [{ x: -0.36, z: 0.94, look: [-0.3, 0] }, { x: 0.36, z: 0.94, look: [0.3, 0] }],
+    seats: [{ x: -0.36, z: 0.94, look: [-0.3, 0], nap: -1 }, { x: 0.36, z: 0.94, look: [0.3, 0], nap: 1 }],
     stands: [{ x: -0.98, z: 1.02, look: [-0.6, 0] }, { x: 0.98, z: 1.02, look: [0.6, 0] }, { x: -1.05, z: 1.45, look: [-0.4, 0] }],
     chairs: true,
   },
   noc_l3: {
-    seats: [{ x: -0.6, z: 0.94, look: [-0.5, 0] }, { x: 0, z: 0.97, look: [0, 0] }, { x: 0.6, z: 0.94, look: [0.5, 0] }],
+    seats: [{ x: -0.64, z: 0.94, look: [-0.54, 0], nap: -1 }, { x: 0, z: 0.97, look: [0, 0], nap: 0 }, { x: 0.64, z: 0.94, look: [0.54, 0], nap: 1 }],
     stands: [{ x: -1.18, z: 1.0, look: [-0.8, 0] }, { x: 1.18, z: 1.0, look: [0.8, 0] }, { x: -1.25, z: 1.45, look: [-0.7, 0] }, { x: 1.25, z: 1.45, look: [0.7, 0] }],
     chairs: true,
   },
@@ -39,7 +41,7 @@ function localSpots(g) {
   const conv = (p) => {
     const at = toItem(fit, p.x, p.z);
     const look = toItem(fit, p.look[0], p.look[1]);
-    return { x: at.x, z: at.z, yaw: Math.atan2(look.x - at.x, look.z - at.z) };
+    return { x: at.x, z: at.z, yaw: Math.atan2(look.x - at.x, look.z - at.z), nap: p.nap };
   };
   return { seats: s.seats.map(conv), stands: s.stands.map(conv) };
 }
@@ -141,7 +143,7 @@ export function paintNoc(n, alert, t, low) {
   if (!n) return;
   const on = alert && Math.sin(t * 7) > 0;
   n.strips.emissive.copy(alert ? RED : CYAN);
-  if (n.beacon) n.beacon.visible = alert;
+  if (n.beacon) n.beacon.visible = alert && !n.wallDown;   // it stands on the wall of screens
   if (n.beacon) n.beacon.scale.setScalar(on ? 1.15 : 0.9);
   if (n.glow) {
     n.glow.visible = !low;

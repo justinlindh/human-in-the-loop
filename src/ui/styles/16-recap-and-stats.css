@@ -42,6 +42,8 @@
 .hitl .pstat.named { grid-template-columns: 6.8em 1fr 2.4em; font-weight: 600; }
 .hitl .pstat .skname { display: inline-flex; align-items: center; gap: 0.2em; white-space: nowrap; }
 .hitl .pbars .pstat { grid-template-columns: 6.5em 1fr 2.4em; }
+/* A wire has its own width, so the number sits beside it rather than at the far edge. */
+.hitl .pbars .pstat:has(.nx-wire) { grid-template-columns: 6.5em max-content 2.4em; }
 .hitl .pick .bestskill.pb { font-size: 0.72em; color: var(--ink-soft); }
 .hitl .pick .pn { display: flex; flex-direction: column; line-height: 1.15; }
 .hitl .pick .pnl { overflow: hidden; text-overflow: ellipsis; }
@@ -50,7 +52,7 @@
 .hitl .go-foot { gap: 0.6em; align-items: center; }
 .hitl .annivcard { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; margin-bottom: 0.8em; background: #fff4dc; }
 .hitl .annivcard .big { font-size: 1.4em; }
-.hitl .announce.milestone { border-color: var(--ink); background: linear-gradient(180deg, #fff4dc, var(--cream) 40%); } .hitl .announce.milestone .kicker { color: var(--warn); }
+.hitl .announce.milestone { background: linear-gradient(180deg, #fff4dc, var(--cream) 40%); } .hitl .announce.milestone .kicker { color: var(--warn); }
 .hitl .tl-slots { max-height: 18em; overflow-y: auto; }
 .hitl .tl-slotrow { display: flex; gap: 0.4em; align-items: stretch; }
 .hitl .tl-slotrow .tl-slot { flex: 1; min-width: 0; }

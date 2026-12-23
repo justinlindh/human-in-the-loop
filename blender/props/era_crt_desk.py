@@ -1,56 +1,70 @@
-"""Beige CRT workstation, with the office's seated keyboard and screen anchors."""
-import os, sys
+"""Beige CRT workstation, with the office's seated keyboard and screen anchors: a bulging tube on a swivel
+foot, a chunky keyboard, and a tower under the desk. Every desk in an early office repeats this model, so
+only the desktop, the tube and the bezel spend triangles on round edges."""
+import os, sys, math
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
-import kit
+from soft import front, slab
 
 reset()
-# The rear clearance accepts a partition without changing the chair approach.
-parts = kit.desk('crt_desk_', W=0.96, D=0.50, H=0.57, y=0.25)
+H = 0.57                         # the desktop's top
+X = -0.1                         # the screen's middle
+parts = [
+    slab('top', 0.96, 0.5, 0.05, 0.05, (0, 0.25, H - 0.025), 'wood_honey', bevel=0.014, segments=2, n=4),
+    slab('rail', 0.7, 0.03, 0.05, 0.01, (0, 0.44, H - 0.07), 'metal_dark', bevel=0, n=1),
+]
+for sx in (-1, 1):
+    for sy in (-1, 1):
+        parts.append(cyl(f'leg{sx}{sy}', 0.017, H - 0.045, (sx * 0.395, 0.25 + sy * 0.165, (H - 0.045) / 2), 'metal_dark', verts=8, bevel=0, r2=0.026, rot=(math.radians(-4 * sy), math.radians(4 * sx), 0)))
+
+
+def shell(name, rings, material):
+    """A rounded box running back from the viewer: rings of (depth, half width, half height, middle height)."""
+    import bmesh
+    from common import _finish
+    n, me, bm, loops = 16, bpy.data.meshes.new(name), bmesh.new(), []
+    for y, w, h, z in rings:
+        loop = []
+        for i in range(n):
+            a = 2 * math.pi * (i + 0.5) / n
+            c, s = math.cos(a), math.sin(a)
+            k = (abs(c) ** 5 + abs(s) ** 5) ** (-1 / 5)     # a squarish round
+            loop.append(bm.verts.new((X + w * c * k, y, z + h * s * k)))
+        if loops:
+            for i in range(n):
+                bm.faces.new((loops[-1][i], loops[-1][(i + 1) % n], loop[(i + 1) % n], loop[i]))
+        loops.append(loop)
+    bm.faces.new(loops[0])
+    bm.faces.new(list(reversed(loops[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    return _finish(o, name, material, 0, 1)
+
+
 parts += [
-    box('crt_foot', (0.25, 0.22, 0.026), (-0.07, 0.44, 0.583), 'wall_trim', 0.012),
-    box('crt_swivel', (0.12, 0.12, 0.04), (-0.07, 0.44, 0.613), 'wall_warm', 0.012),
-    prism('crt_taper', [(0.35, 0.65), (0.50, 0.69), (0.51, 0.91), (0.35, 1.015)],
-          0.36, (-0.07, 0, 0), 'wall_warm', 0.023),
-    box('crt_bezel', (0.43, 0.07, 0.37), (-0.07, 0.325, 0.825), 'wall_cream', 0.024),
-    box('crt_glass_recess', (0.357, 0.01, 0.273), (-0.07, 0.285, 0.849), 'plastic_charcoal', 0.014),
-    box('crt_power', (0.027, 0.008, 0.014), (0.095, 0.284, 0.68), 'wall_trim', 0.004),
-    box('crt_power_led', (0.012, 0.007, 0.008), (0.052, 0.284, 0.68), 'leaf', 0.002),
-    box('tower_case', (0.19, 0.24, 0.36), (0.335, 0.385, 0.75), 'wall_warm', 0.017),
-    box('tower_face', (0.174, 0.025, 0.337), (0.335, 0.252, 0.75), 'wall_cream', 0.01),
-    box('tower_cd', (0.133, 0.009, 0.034), (0.335, 0.235, 0.859), 'wall_trim', 0.003),
-    box('tower_floppy', (0.098, 0.008, 0.01), (0.32, 0.234, 0.805), 'plastic_charcoal', 0.002),
-    box('tower_power', (0.025, 0.01, 0.025), (0.381, 0.234, 0.683), 'fabric_sage', 0.005),
-    box('keyboard_base', (0.36, 0.13, 0.018), (0, 0.09, 0.579), 'wall_trim', 0.006),
-    box('keyboard_keys', (0.325, 0.088, 0.006), (0, 0.10, 0.593), 'wall_cream', 0.003),
-    box('keyboard_space', (0.13, 0.017, 0.007), (-0.025, 0.053, 0.592), 'wall_cream', 0.003),
-    box('mouse', (0.055, 0.085, 0.025), (0.27, 0.08, 0.5825), 'wall_cream', 0.018),
+    shell('case', [(0.3, 0.2, 0.17, 0.83), (0.315, 0.217, 0.187, 0.83), (0.375, 0.217, 0.187, 0.83), (0.395, 0.19, 0.165, 0.83), (0.5, 0.155, 0.135, 0.822), (0.54, 0.12, 0.105, 0.82)], 'wall_warm'),
+    front('bezel', 0.4, 0.34, 0.03, 0.045, X, 0.295, 0.835, 'wall_cream', bevel=0.01, n=4),
+    front('recess', 0.352, 0.268, 0.01, 0.03, X, 0.2805, 0.849, 'plastic_charcoal', n=3),
+    lathe('foot', [(0.001, 0), (0.125, 0), (0.13, 0.014), (0.07, 0.03), (0.06, 0.08)], (X, 0.4, H), 'wall_trim', steps=14),
+    front('power', 0.03, 0.018, 0.014, 0.006, X + 0.15, 0.276, 0.687, 'wall_trim', n=1),
+    front('power_led', 0.014, 0.01, 0.012, 0.003, X + 0.11, 0.276, 0.687, 'leaf', n=1),
+    slab('keyboard', 0.37, 0.145, 0.026, 0.024, (0, 0.09, H + 0.013), 'wall_trim', bevel=0.007),
+    slab('mouse', 0.058, 0.09, 0.03, 0.027, (0.27, 0.085, H + 0.015), 'wall_cream', bevel=0.01),
+    slab('tower', 0.165, 0.24, 0.42, 0.025, (0.26, 0.335, 0.225), 'wall_warm', bevel=0.01, n=2),
+    front('tower_face', 0.148, 0.385, 0.02, 0.02, 0.26, 0.209, 0.225, 'wall_cream', n=2),
+    front('tower_cd', 0.114, 0.036, 0.01, 0.006, 0.26, 0.196, 0.365, 'wall_trim', n=1),
+    box('tower_floppy', (0.085, 0.008, 0.012), (0.25, 0.196, 0.305), 'plastic_charcoal', bevel=0),
+    front('tower_power', 0.028, 0.028, 0.012, 0.012, 0.3, 0.195, 0.235, 'fabric_sage', n=2),
 ]
 for i in range(3):
-    parts.append(box(f'crt_vent_{i}', (0.008, 0.07, 0.012), (0.115, 0.425, 0.79 + i * 0.033),
-                     'baseboard', 0.002, segments=1))
-    parts.append(box(f'tower_vent_{i}', (0.09, 0.007, 0.008), (0.317, 0.234, 0.642 + i * 0.017),
-                     'baseboard', 0.002, segments=1))
-# Keep the tower inside the frame and leave a clear desktop for staged paper props.
-for part in parts:
-    if part.name.startswith('tower_'):
-        part.location.x = 0.26 + (part.location.x - 0.335) * 0.84
-        part.location.y -= 0.04
-        part.location.z = 0.23 + (part.location.z - 0.75) * 1.17
-        part.scale.x *= 0.84
-        part.scale.z *= 1.17
-    if part.name.startswith('crt_') and not part.name.startswith('crt_desk_'):
-        part.location.x -= 0.03
-    # One bevel segment reads the same at the game camera; only the desktop and screen bezel keep
-    # their rounded silhouettes, since every desk in an office repeats this model.
-    bevel = part.modifiers.get('bevel')
-    if bevel and part.name == 'crt_desk_top':
-        bevel.segments = 2
-    elif bevel and part.name != 'crt_bezel':
-        bevel.segments = 1
-for y in (0.27, 0.42):
-    parts.append(box(f'tower_foot_{y}', (0.14, 0.05, 0.02), (0.26, y, 0.01), 'plastic_charcoal', 0.004, segments=1))
+    parts.append(slab(f'keys{i}', 0.332 - i * 0.012, 0.03, 0.01, 0.008, (0, 0.055 + i * 0.036, H + 0.0305), 'wall_cream', bevel=0, n=1))
+    parts.append(box(f'tower_vent{i}', (0.09, 0.007, 0.009), (0.26, 0.198, 0.09 + i * 0.026), 'baseboard', bevel=0))
 join(parts, 'era_crt_desk')
-plane('crt_screen', 0.327, 0.243, (-0.1, 0.278, 0.849), 'screen')
+plane('crt_screen', 0.327, 0.243, (X, 0.2745, 0.849), 'screen')
 require_parts(['crt_screen'])
 export()

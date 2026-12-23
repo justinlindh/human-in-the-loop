@@ -8,13 +8,15 @@ import { icon } from '../icons.js';
 import { pressOutlet } from '../press.js';
 import { lineChart, stackedChart, sample } from '../charts.js';
 import { wrapperRisk } from './marketing.js';
-import { retireOptions, retireBanner } from '../retire.js';
+import { retireOptions, retireBanner, ipoRows, ipoChecklist } from '../retire.js';
+import { B } from '../../sim/balance.js';
 import { PURPOSE_INFO } from '../v2content.js';
 import { picker, personOption } from '../picker.js';
 import { call } from '../simapi.js';
 import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
+import { createWire } from '../next/beads.js';
 
 const money = (v) => fmtMoney(v);
 const num = (v) => fmtNum(v);
@@ -54,10 +56,20 @@ export function reportsPanel(ctx, arg) {
   t.setHidden('inventory', !hasInventory(ctx.getState()));
   const host = h('div');
   const bannerHost = h('div');
-  const root = h('div', null, bannerHost, host);
+  const ipoHost = h('div');
+  const root = h('div', null, bannerHost, ipoHost, host);
   let retireSig = null;
+  let ipoList = null;
+  // From the year retiring opens until the IPO is open, what it still needs.
+  const syncIpo = (s, o) => {
+    const want = s.week >= B.retireFromWeek && !o.ipo?.ok;
+    if (!want) { ipoList = null; ipoHost.replaceChildren(); return; }
+    if (!ipoList) { ipoList = ipoChecklist(s); ipoHost.replaceChildren(h('div.card.ipocard', null, ipoList.el)); }
+    else ipoList.set(ipoRows(s));
+  };
   const syncBanner = (s) => {
     const o = retireOptions(s);
+    syncIpo(s, o);
     const r = s.rival;
     const sig = `${s.flags?.dotcom?.phase}|${o.ipo?.ok}|${o.acquired?.ok}|${o.acquired?.by}|${s.flags?.anniversaryScore}|${r ? `${r.status}${Math.round((r.strength ?? 0) / 5)}` : ''}|${s.purpose ? `${s.purpose.mission}${Math.round(s.purpose.value ?? 0)}${s.purpose.tests?.length}` : ''}`;
     if (sig === retireSig) return;
@@ -148,7 +160,8 @@ export function reportsPanel(ctx, arg) {
       const updating = new Set(s.projects.filter((j) => j.kind === 'update').map((j) => j.productId));
       const cards = live.map((p) => {
         const cust = h('b.num'); const mrr = h('b.num');
-        const healthF = h('i'); const novF = h('i', { style: { background: '#ffb020' } }); const hypeF = h('i', { style: { background: '#ff7eb6' } });
+        const healthW = createWire('stamina'); const novW = createWire('debt'); const hypeW = createWire('fame');
+        novW.tint('#ffb020'); hypeW.tint('#ff7eb6');
         const healthV = h('span.num.small'); const novV = h('span.num.small'); const hypeV = h('span.num.small');
         const up = h('span.num.small');
         const stock = p.boxed ? h('div.stockline.num') : null;
@@ -157,11 +170,11 @@ export function reportsPanel(ctx, arg) {
           if (!cur) return;
           if (stock) { const sl = stockLine(cur); setText(stock, sl.text); setClass(stock, `stockline num${sl.warn ? ' soldout' : ''}`); }
           setText(cust, num(cur.boxed?.installed ?? cur.customers)); setText(mrr, money(cur.mrr));
-          setWidth(healthF, cur.health / 100); setText(healthV, Math.round(cur.health));
-          const hc = cur.health < 40 ? '#e5484d' : cur.health < 70 ? '#e8930c' : '#34c38f';
-          if (healthF.style.background !== hc) healthF.style.background = hc;
-          setWidth(novF, cur.novelty / 10); setText(novV, cur.novelty.toFixed(1));
-          setWidth(hypeF, cur.hype / 100); setText(hypeV, Math.round(cur.hype));
+          const step = { jump: (ctx.controls?.getSpeed?.() ?? 1) >= 4 };
+          healthW.set(cur.health, step); setText(healthV, Math.round(cur.health));
+          healthW.tint(cur.health < 40 ? 'var(--bad)' : cur.health < 70 ? 'var(--debt)' : '');
+          novW.set(cur.novelty * 10, step); setText(novV, cur.novelty.toFixed(1));
+          hypeW.set(cur.hype, step); setText(hypeV, Math.round(cur.hype));
           setText(up, `${(cur.uptime * 100).toFixed(1)}% up`);
           setClass(up, `num small ${cur.uptime < 0.95 ? 'bad-t' : 'muted'}`);
         });
@@ -190,9 +203,9 @@ export function reportsPanel(ctx, arg) {
             h('div', null, h('span.small.muted', { text: 'Uptime' }), up)),
           stock,
           h('div.pbars', null,
-            h('div.pstat', null, h('span', { text: 'Health' }), h('div.bar', null, healthF), healthV),
-            h('div.pstat', null, h('span.skname', null, icon('stat.novelty', { size: 13 }), ' Freshness'), h('div.bar', null, novF), novV),
-            h('div.pstat', null, h('span', { text: 'Hype' }), h('div.bar', null, hypeF), hypeV)),
+            h('div.pstat', null, h('span', { text: 'Health' }), healthW.el, healthV),
+            h('div.pstat', null, h('span.skname', null, icon('stat.novelty', { size: 13 }), ' Freshness'), novW.el, novV),
+            h('div.pstat', null, h('span', { text: 'Hype' }), hypeW.el, hypeV)),
           tags,
           p.boxed ? h('button.btn.inventory-link', { onclick: () => { tab = 'inventory'; t.set(tab); render(); } }, 'Inventory: order batches and mail patches') : null,
           h('div.row.pacts', null,

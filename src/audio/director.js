@@ -10,6 +10,7 @@
 //   { op: 'duck', key, on }                          hold or release a music duck
 //   { op: 'dance', file, gain, at, duck, expect, after }  a music night track (see musicNight)
 //   { op: 'dancePause', paused }                   stop or resume the dance track and its cheer
+//   { op: 'stop', tag }                            stop every play carrying this tag, sounding or scheduled
 //   { op: 'preload', ids }                         start loading assets that will be needed soon
 //   { op: 'moment', file, id, gain, at, duck }     a staged moment's cue; pauses with the dance track
 //   { op: 'momentStop', id }                       its moment ended or was cut short
@@ -18,7 +19,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING, OFFICE_LANDING_MAX_S, BEADS } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS } from './manifest.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -93,6 +94,28 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   let stingerEnd = 0; // when every stinger played so far has finished
   let beadEnd = -1e9; // when the last bead knock scheduled so far lands
   let beadTake = 0;
+  // The launch being filmed (hitl:launchScene): what its own launch event would have sounded is held
+  // here until the hand lands on the button and the arms go up.
+  let launch = null;
+  const tagged = (cmds) => cmds.map((c) => (c.op === 'play' ? { ...c, tag: 'launch' } : c));
+  function launchDue(state, t) {
+    if (!launch) return [];
+    const out = [];
+    if (!launch.live && t >= launch.pressAt) {
+      launch.live = true;
+      // These are the scene's own sounds, so its spotlight never holds them off.
+      const after = t + LAUNCH_STING_AFTER_S;
+      out.push(...playCue('sfx.launch_press', t, { inMoment: true }));
+      out.push(...playCue('stinger.launch', after));
+      if (launch.extra) out.push(...playCue(launch.extra.cue, after + launch.extra.delay, { inMoment: true }));
+    }
+    if (!launch.cheered && t >= launch.cheerAt) {
+      launch.cheered = true;
+      // Arms go up on screen, so this cheer sounds whatever cheered just before.
+      out.push(...cheer('launch', state, t, null, { force: true }));
+    }
+    return tagged(out);
+  }
   function officeProps(state, t, quiet) {
     const out = [];
     const now = new Set((state?.office?.props ?? []).map((x) => x.prop));
@@ -316,6 +339,11 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       for (const e of events ?? []) {
         if (landedIds.has(e.staffId) && covered.has(e.type)) continue;
         if (e.type === 'levelUp' && promotedIds.has(e.staffId)) continue;
+        if (e.type === 'launch' && launch && !launch.claimed && launch.productId === e.productId) {
+          launch.claimed = true;
+          launch.extra = ERA_EXTRAS.launch?.(e, state);
+          continue;
+        }
         const rule = ON_EVENT[e.type];
         const id = typeof rule === 'function' ? rule(e, state) : rule;
         if (id && !seen.has(id)) { seen.add(id); if (AFTER_STINGERS.has(id)) after.push(id); else out.push(...playCue(id, t, { speed })); }
@@ -406,11 +434,12 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       spotlight = ctx.spotlight ? (typeof ctx.spotlight === 'object' ? ctx.spotlight : { kind: typeof ctx.spotlight === 'string' ? ctx.spotlight : null }) : null;
       // A new or loaded game brings a new state object: no moment from the old one can still be playing.
       if (state?.era?.id) dealEra = state.era.id;
-      if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); lastDeal = null; out.push(...stopTrainLoop()); trainingPreloaded = false; } lastStateRef = state; }
+      if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); launch = null; lastDeal = null; out.push(...stopTrainLoop()); trainingPreloaded = false; } lastStateRef = state; }
       if (ctx.title) out.push(...stopTrainLoop());
       // Someone is away on training: decode the scene's sounds before they are wanted.
       if (!trainingPreloaded && state?.staff?.some((p) => p.training)) { trainingPreloaded = true; out.push({ op: 'preload', ids: trainingFiles() }); }
       if (sceneLoop && !momentsOn.has(sceneLoop.key)) out.push(...stopSceneLoop());
+      out.push(...launchDue(state, t));
       if (Number.isFinite(ctx.speed)) speedNow = Math.max(1, ctx.speed);
       const hold = !!(ctx.menuPause || ctx.decision);
       // Music: title bed on the title screen, else the era's bed. An era change waits for its card.
@@ -558,6 +587,24 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       if (detail.phase === 'start') return [{ op: 'moment', cue: `moment.${detail.key}`, file: m.file, id: detail.id, bus: 'sfx', gain: m.gain, at: t, duck: 'dance' }];
       if (detail.phase === 'end') return [{ op: 'momentStop', id: detail.id }];
       return [];
+    },
+
+    // hitl:launchScene from the renderer. It starts before the launch event reaches events(); an end that
+    // comes early is the player skipping, which stops what is sounding and drops what is still to come.
+    launchScene(detail, t) {
+      if (detail?.active) {
+        const { productId, press, cheer: arms, seconds } = detail;
+        launch = { productId, pressAt: t + press, cheerAt: t + arms, endAt: t + seconds, stingerEndBefore: stingerEnd };
+        // A cue waiting on stingers waits for the one still to come.
+        stingerEnd = Math.max(stingerEnd, launch.pressAt + LAUNCH_STING_AFTER_S + (entryFor(CUES['stinger.launch'].files[0])?.duration ?? 0));
+        return [];
+      }
+      if (!launch) return [];
+      const skipped = t < launch.endAt - LAUNCH_END_SLACK_S;
+      // A skipped sting is no longer anything to wait for.
+      if (skipped) stingerEnd = Math.max(t, launch.stingerEndBefore);
+      launch = null;
+      return skipped ? [{ op: 'stop', tag: 'launch' }] : [];
     },
 
     // hitl:officeLanded from the renderer: the new office has just touched down.

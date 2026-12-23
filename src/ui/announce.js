@@ -16,6 +16,8 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     if (cur || !queue.length) return;
     if (queue[0].kind !== 'era' && !canShow()) return;
     const item = queue.shift();
+    // A card can wait in the queue, so figures and buttons that move with the game are read as it opens.
+    if (item.fresh) Object.assign(item, item.fresh());
     const back = h(`div.announce-back${item.kind === 'era' ? '.docked' : ''}`);
     const done = () => { if (cur?.back !== back) return; back.remove(); cur = null; layer.classList.remove('announcing'); sfx('close'); show(); };
     back.addEventListener('pointerdown', (e) => { if (e.target === back) done(); });
@@ -49,7 +51,7 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
   }
 
   // A big birthday: headline, a line of copy, and what it opens (e.g. retiring at ten years).
-  function milestoneCard({ title, text, lines = [], action, kicker = 'Milestone' }, done) {
+  function milestoneCard({ title, text, lines = [], body = null, action, kicker = 'Milestone' }, done) {
     const ok = h('button.btn', { onclick: done }, 'Onward');
     const act = action ? h('button.btn.go', { onclick: () => { done(); action.run(); } }, action.label) : null;
     setTimeout(() => (act ?? ok).focus(), 0);
@@ -58,6 +60,7 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
       h('h2', { text: title }),
       text ? h('div.ablurb', { text }) : null,
       lines.length ? h('ul.changes', null, ...lines.map((l) => h('li', { text: l }))) : null,
+      body,
       h('div.row.acts', null, ok, act));
   }
 
@@ -82,10 +85,10 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     setTimeout(() => show.focus(), 0);
     return h(`div.announce.unlock.items${its.length > 1 ? '.multi' : ''}`, null,
       h('div.row', { style: { gap: '0.8em', alignItems: 'center' } },
-        h('div.uico', null, icon(`item.${its[0]?.id}`, { size: 30 })),
+        h('div.uico', null, icon(`item.${its[0]?.id}`, { size: 64 })),
         h('div', null, h('div.kicker', null, icon('new', { size: 14 }), ' New in the Office'),
           h('h2', { text: its.length === 1 ? its[0].name : `${its.length} new things to place` }))),
-      its.length === 1 ? (its[0].desc ? h('div.ablurb', { text: its[0].desc }) : null) : h('div.ulist', null, ...its.slice(0, 5).map((it) => h('div.uitem', null, h('span.uico', null, icon(`item.${it.id}`, { size: 20 })),
+      its.length === 1 ? (its[0].desc ? h('div.ablurb', { text: its[0].desc }) : null) : h('div.ulist', null, ...its.slice(0, 5).map((it) => h('div.uitem', null, h('span.uico', null, icon(`item.${it.id}`, { size: 64 })),
         h('div', null, h('b', { text: it.name }), it.desc ? h('div.small.muted', { text: it.desc }) : null)))),
       its.length > 5 ? h('div.small.muted', { text: `And ${its.length - 5} more.` }) : null,
       h('div.row.acts', null, ok, show));

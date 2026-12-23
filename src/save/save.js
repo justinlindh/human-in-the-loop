@@ -1,6 +1,6 @@
 // localStorage persistence for the sim state. storage defaults to globalThis.localStorage;
 // tests pass any object with getItem/setItem/removeItem.
-import { SAVE_VERSION } from '../sim/state.js';
+import { SAVE_VERSION, noTraining } from '../sim/state.js';
 import { calendarDate } from '../sim/util.js';
 import { EVENTS } from '../data/events.js';
 import { RETIRED_BOXED_EVENTS } from '../data/preinternet.js';
@@ -12,6 +12,7 @@ import { assignSeats } from '../sim/office.js';
 import { voiceFor } from '../sim/staff.js';
 import { ensureRecord } from '../sim/record.js';
 import { tasteFor } from '../sim/radio.js';
+import { needsAnswer } from '../sim/asks.js';
 import { B } from '../sim/balance.js';
 import { tick } from '../sim/tick.js';
 
@@ -24,9 +25,9 @@ const REQUIRED_KEYS = [
   'flags', 'stats', 'history', 'gameOver', 'era', 'eraSchedule', 'unlocks', 'goals', 'office', 'founding',
 ];
 
-const STATE_DEFAULTS = () => ({ droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
+const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
   debtFlow: { work: 0, automation: 0, products: 0, lowKnowledge: 0, seniors: 0, maintenance: 0, reviews: 0, oneOff: 0, net: 0 } });
-const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null });
+const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null, training: null });
 
 const store = (storage) => storage ?? globalThis.localStorage;
 
@@ -157,9 +158,24 @@ function normalize(state) {
   state.market.forSale ??= [];
   for (const sq of state.squads) { sq.crewIds ??= []; sq.postedWeek ??= sq.formedWeek; }
   for (const x of [...state.chatPrompts, ...state.mail]) x.shownWeek ??= null;
+  // A card or prompt saved before decisions had sizes: an ordinary one that asks for no second press.
+  for (const p of state.chatPrompts) p.size ??= null;
+  if (state.pendingDecision) {
+    state.pendingDecision.size ??= 'ordinary';
+    for (const c of state.pendingDecision.choices ?? []) c.agree ??= false;
+  }
   // Boxed launches and sell-outs raise no cards: a saved one is dropped, and the sell-out clock starts afresh.
   state.asks = state.asks.filter((a) => !RETIRED_BOXED_EVENTS.includes(a.ref?.eventId));
-  for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; }
+  for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; if (needsAnswer(a)) a.expiresWeek = null; }
+  // Someone always watches a NOC whose choice came up: people, unless the player handed it over.
+  if (state.flags.nocBetAsked && !state.ops.noc && state.pendingDecision?.eventId !== 'noc_bet') {
+    Object.assign(state.ops, { noc: 'humans', nocSince: null });
+    state.asks = state.asks.filter((a) => a.ref?.eventId !== 'noc_bet');
+  }
+  // A waiting question whose event is a notice plays as one at the next tick.
+  const notices = state.asks.filter((a) => EVENTS[a.ref?.eventId]?.quiet === 'notice');
+  state.asks = state.asks.filter((a) => !notices.includes(a));
+  for (const a of notices) state.scheduled.push({ id: `sch_${a.id}`, week: state.week, kind: 'event', payload: { eventId: a.ref.eventId, subjectId: a.ref.subjectId } });
   state.scheduled = state.scheduled.filter((x) => !RETIRED_BOXED_EVENTS.includes(x.payload?.eventId));
   if (RETIRED_BOXED_EVENTS.includes(state.pendingDecision?.eventId)) state.pendingDecision = null;
   for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= false; delete p.boxed.soldOutAsked; }
