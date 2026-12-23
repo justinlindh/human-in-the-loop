@@ -7,6 +7,7 @@ export const GROUPS = {
   pets: ['moment:pet:'],
   robot: ['moment:robot:'],
   seats: ['desks:all-seated', 'desk:', 'head:'],
+  tired: ['tired:'],
   perks: ['couch:sit', 'couch:nap', 'beanbag:sprawl', 'napPod:lie', 'arcade:stool', 'library:armchair', 'bed:nap_pod-'],
   dance: ['dance:motivational_polka', 'dance:corporate_synthwave', 'dance:aggressive_bossa_nova', 'dance:sad_lofi', 'dance:trackLength'],
   walk: ['walk:dropOnWalk', 'walk:dropOnStand', 'walk:walkers', 'walk:chat-from-chair', 'walk:chat-stroll', 'walk:board-room', 'walk:board-bulb', 'walk:board-keep', 'walk:board-plant', 'walk:party-room', 'walk:doze-'],

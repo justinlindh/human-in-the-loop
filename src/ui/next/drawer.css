@@ -15,30 +15,21 @@
 .hitl.nxt > .panel-wrap > .panel .autorow .whoaff { grid-area: 1 / 2; }
 .hitl.nxt > .panel-wrap > .panel .autorow :is(.seg, .gpick, .readouts) { grid-column: 1 / -1; }
 .hitl.nxt > .panel-wrap > .panel .autorow .segb { flex: 1; }
-/* Each person in the drawer is a card of four lines, so no column is cut off. The headings stay
-   as the sort buttons. */
-.hitl.nxt > .panel-wrap > .panel .stafftable, .hitl.nxt > .panel-wrap > .panel .stafftable :is(thead, tbody) { display: block; }
-.hitl.nxt > .panel-wrap > .panel .stafftable thead tr { display: flex; flex-wrap: wrap; gap: 0.25em 0.1em; margin-block: 0.3em; }
-.hitl.nxt > .panel-wrap > .panel .stafftable th { display: block; }
-.hitl.nxt > .panel-wrap > .panel .stafftable tbody tr {
-  display: grid; grid-template-columns: repeat(3, minmax(0, auto)); justify-content: space-between; align-items: center; gap: 0.25em 0.6em;
-  grid-template-areas: "name name level" "role best pay" "mood mood know" "doing doing traits";
-  height: auto; margin-bottom: 0.35em; padding: 0.35em 0.6em; border: 0.13em solid var(--line); border-radius: 0.6em;
+/* Compare sets everyone side by side, so it takes the width of the window and leaves the menu under it. */
+@media (min-width: 481px) {
+  .hitl.nxt > .panel-wrap:has(.nx-cmp) { left: var(--nx-edge); width: auto; justify-content: flex-end; bottom: calc(var(--nx-menu-up, 100px) + 8px); top: calc(var(--topbar-h, 5em) + 8px + var(--nx-red, 0px)); }
+  .hitl.nxt > .panel-wrap:has(.nx-cmp) > .panel { max-width: 1480px; }
+  .hitl.nxt:has(.nx-cmp) .nx[data-size="desktop"] .nx-menu { left: 50%; }
+  .hitl.nxt:has(.nx-cmp) .nx .nx-needs,
+  .hitl.nxt:has(.nx-cmp) .nx .nx-yak,
+  .hitl.nxt:has(.nx-cmp) .nx .nx-office,
+  .hitl.nxt:has(.nx-cmp) .nx .nx-builds,
+  .hitl.nxt:has(.nx-cmp) > .inccard,
+  .hitl.nxt:has(.nx-cmp) > .moment-cap { display: none; }
+  /* The needs list is under the table, so a red warning is said on its own line above it. */
+  .hitl.nxt:has(.nx-cmp):has(.nx-redline:not([hidden])) > .panel-wrap { --nx-red: 48px; }
+  .hitl.nxt:has(.nx-cmp) .nx .nx-redline:not([hidden]) { display: flex; top: calc(var(--topbar-h, 5em) + 4px); }
 }
-.hitl.nxt > .panel-wrap > .panel .stafftable td { display: block; padding: 0; border: 0; border-radius: 0; max-width: none; min-width: 0; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.nm { grid-area: name; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.rcol { grid-area: role; justify-self: start; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.lcol { grid-area: level; justify-self: end; white-space: nowrap; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.paycol { grid-area: pay; justify-self: end; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.paycol::after { content: "/wk"; font-weight: 400; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.bestcol { grid-area: best; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.mcol { grid-area: mood; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.kcol { grid-area: know; justify-self: end; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.mcol .row::before { content: attr(data-label); }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.kcol .row::before { content: "Know-how"; white-space: nowrap; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.acol { grid-area: doing; }
-.hitl.nxt > .panel-wrap > .panel .stafftable td.tr { display: block; grid-area: traits; justify-self: end; text-align: right; }
-.hitl.nxt > .panel-wrap > .panel .stafftable .gpick.assign { max-width: 100%; }
 
 /* A person's page fits the drawer: their card and figures side by side, the rest underneath. */
 @media (min-width: 481px) {
@@ -51,12 +42,14 @@
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="desktop"] .nx-menu { left: max(calc((100% - var(--nx-drawer-w) - var(--nx-edge)) / 2), var(--nx-menu-least)); }
 /* The menu is centred on this point, so the least it can be is half of five buttons past the folded chat's tab,
    which is wider under a longer app name. */
-.hitl.nxt { --nx-menu-least: 496px; }
+.hitl.nxt { --nx-menu-least: 508px; }
 /* There is no room to move the menu further, so the longer app names give way: the emblem still says which. */
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="desktop"] .nx-yak:is([data-chat-app="desknet"], [data-chat-app="hipcheck"]):not(.nx-small-open) .nx-yakhead > b { display: none; }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="desktop"] .nx-yak:not(.nx-small-open) .nx-yakhead { justify-content: flex-end; }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-lines,
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-mascot { display: none; }
+/* A tab without its app's name keeps the emblem. */
+.hitl.nxt:not(.nx-asking):has(> .panel-wrap > .panel, > .modal-back.generic) .nx[data-size="desktop"] .nx-yak:is([data-chat-app="desknet"], [data-chat-app="hipcheck"]):not(.nx-small-open) .nx-mascot { display: block; }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak { width: auto; }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-office { clip-path: inset(0 calc(var(--nx-drawer-w) + var(--nx-edge)) 0 0); }
 .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) > .bottom > .chat { display: none; }

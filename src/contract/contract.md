@@ -1198,8 +1198,24 @@ restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   
 jobAfterLeave(state, person) -> { type, targetId } | null   // pure export from src/sim/index.js; works while paused; null for someone who is here
 ```
 
-- After a vacation, time off, a conference or a course, people go back to the job they had, mentoring included. When that job is gone, and always after a sabbatical, they go to their role's usual one.
+- After a vacation, time off, sick leave, a conference or a course, people go back to the job they had, mentoring included. When that job is gone, and always after a sabbatical, they go to their role's usual one.
 - UI may say where someone away will be: "Back in 2 weeks, on Legalese".
+
+### Sick leave (#2572)
+
+```js
+B.sickLeave: { after, weeks }          // burnt out from low Energy for `after` weeks in a row: signed off for `weeks`
+flags.wornOutWeeks: { [staffId]: n }   // sim's own count of those weeks; UI and render never read it
+flags['awayFor_' + staffId]            // the reason someone is away, for UI to show: 'Signed off sick' for sick leave
+```
+
+- The game signs them off by itself: it isn't a question, nobody has to approve it, and it costs no cash. They are `away` like anyone on time off, and render needs nothing new.
+- Only low Energy counts. Someone burnt out on low Meaning alone is never signed off, and a week in which they have recovered or are away starts the count again.
+- Every week of it gives Energy back at the full rate for time away, and no Meaning.
+- Time off that is already booked and vacations come first. Someone in a workshop is signed off after it ends.
+- The player is told in one notice a week, however many people it is. The notice has no `topic`, so it's always shown and never only as a bubble over a desk.
+- `restOptions` and `weeksToBurnout` don't foresee it. UI doesn't offer it, promise it or count down to it.
+- Loading a save without `flags.wornOutWeeks` starts everyone at zero.
 
 ### What a new product comes filled in with
 

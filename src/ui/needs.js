@@ -9,6 +9,7 @@ import { needsSignals } from '../sim/needs.js';
 import { brokenTime } from '../sim/products.js';
 import { outageHeadline, rogueRisk } from '../sim/incidents.js';
 import { overseers } from '../sim/automation.js';
+import { jobAfterLeave } from '../sim/staff.js';
 import { chatAppName } from '../data/early-eras.js';
 
 // How long maintenance, and a person with nothing to do, stay off the list after "Leave it", whatever happens in
@@ -143,7 +144,7 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
     }
   }
   if (weak.length) out.push(failingRow(s, weak));
-  if (!overseers(s).length && agentRisk(s) >= B.needsYou.oversightRisk && !left('oversight')) {
+  if (!checked(s) && agentRisk(s) >= B.needsYou.oversightRisk && !left('oversight')) {
     out.push({
       key: 'oversight', icon: 'oversight', verb: 'Pick someone', go: ['pick', 'oversight'], leave: ['oversight'],
       text: 'Nobody is checking the agents', note: 'They make more mistakes, and nobody catches them.',
@@ -206,6 +207,9 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
   return out;
 }
 
+// Someone is on the job, or is away and comes back to it.
+const checked = (s) => overseers(s).length > 0 || s.staff.some((p) => jobAfterLeave(s, p)?.type === 'oversight');
+
 // The problems that are still there, by the key each was left under: a key that drops out of this is solved,
 // so the same trouble starting again is a new row.
 export function standing(s) {
@@ -219,7 +223,7 @@ export function standing(s) {
   }
   for (const j of s.projects) if (stalledProject(s, j)) keys.add(`proj:${j.id}`);
   for (const p of s.staff) if (p.mood !== 'away' && strainOf(p) >= B.strainRecoveredBelow) keys.add(`strain:${p.id}`);
-  if (!overseers(s).length && agentRisk(s) > 0) keys.add('oversight');
+  if (!checked(s) && agentRisk(s) > 0) keys.add('oversight');
   return keys;
 }
 

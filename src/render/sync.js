@@ -18,6 +18,7 @@ import { createMonitorGame } from './monitor-game.js';
 import { gameSwitch } from './debug.js';
 import { createMoments } from './moments.js';
 import { createTraining } from './training.js';
+import { createTiredDesks } from './tired.js';
 import { createMomentCamera } from './momentcam.js';
 import { createSpotlights } from './spotlight.js';
 import { createGrowthMoments } from './growth-moments.js';
@@ -117,8 +118,8 @@ const EXIT_NEAR_M = 0.5;       // how much further than its exit side from an it
 const LIE_ANIMS = new Set(['nap', 'lie', 'sprawl']);
 const RUN = 2.8;
 const SEATED_ANIM = { ok: 'typing', coasting: 'slumped', burnout: 'burnout' };
-const TIRED_ENERGY = 40;            // below this (Energy is 100 - strain) a person shows the exhaustion warning signs
-const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && 100 - (s.strain ?? 0) < TIRED_ENERGY;
+const TIRED_ENERGY = 40;            // from here down (Energy is 100 - strain) a person shows the exhaustion warning signs, as in the sim
+const isTired = (s) => s.mood !== 'burnout' && s.mood !== 'away' && 100 - (s.strain ?? 0) <= TIRED_ENERGY;
 const STAT_TONES = new Set(['features', 'polish', 'reliability', 'novelty']);
 const QUIET_R = 4;          // metres round a spotlight moment where only its own lines are spoken
 const LEAVE_GAP_S = 0.2, LEAVE_MAX_S = 2.5;   // between one person leaving a standup and the next, and for all of them
@@ -1775,11 +1776,16 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // The incident people are at now (incident-scene.js says what comes when): an outage's named
   // responders, or for anything smaller the nearest few, `crew`.
-  let crew = [], named = [], lastOutage = null, justLoaded = true;
+  // shotAt: when the camera went in on the scene, or null if it left the player's view alone.
+  let crew = [], named = [], lastOutage = null, justLoaded = true, shotAt = null;
   const hotSpot = () => incidentRack()?.position ?? new THREE.Vector3(0, 0, 0);
   const incidents = createIncidentScene({
     free: () => !spotlights.current() && !launches.active,
-    hold: () => spotlights.begin('outage', () => incidents.cut(), MOMENT_KINDS.outage.seconds, () => hubAt()),
+    hold: () => {
+      const key = spotlights.begin('outage', () => incidents.cut(), MOMENT_KINDS.outage.seconds, () => hubAt());
+      shotAt = momentCam.held ? performance.now() : null;
+      return key;
+    },
     release: (key) => spotlights.end(key),
     on: incidentBeat,
   });
@@ -2074,8 +2080,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       : !incidents.outage ? 0.6
         : phase === 'hold' ? 0.3 : 0.5 + 0.12 * Math.max(0, severity - 2) * (incidents.beat === 'groan' ? 1.3 : 1), hub ? hubAt() : null);
     // The camera stays with a full scene while the clock runs again: to its end when that is near, and back
-    // for the all-clear.
-    const film = incidents.kind === 'full' && !incidents.holding && (phase === 'clear' || (phase === 'hold' && incidents.t < STAY_S && !outage?.unrecoverable));
+    // for the all-clear, unless the player skipped the scene or has steered since it began.
+    const theirs = incidents.skipped || shotAt == null || rig?.lastInput >= shotAt;
+    const film = incidents.kind === 'full' && !incidents.holding && !theirs && (phase === 'clear' || (phase === 'hold' && incidents.t < STAY_S && !outage?.unrecoverable));
     if (film && filmed !== phase) { filmed = phase; if (momentCam.held !== 'incident') momentCam.hold('incident', hubAt, { zoom: MOMENT_KINDS.outage.zoom }); }
     if (!film && filmed) { filmed = null; momentCam.release('incident'); }
     pace(incidents.outage && severity >= FACE_OUTAGE_SEV && incidents.active, dt);
@@ -2148,6 +2155,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // The last time anything staged held the floor, for training returns (they leave it five minutes).
   let stagedAt = -Infinity;
+  const tiredDesks = createTiredDesks({ recs, office, parent: group, isTired, limit: TIRED_ENERGY, least: 100 - B.strainBurnout });
   const training = createTraining({
     recs, office, walkTo, parent: group, spotlights, momentCam, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
     spotNear: (r) => moments.wavingSpot(r), standNear: (r) => moments.growthSpot(r, { alone: true }) ?? moments.wavingSpot(r),
@@ -2670,6 +2678,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const sy = office.shellY;
     if (sy === null) c.root.visible = false;
     else if (!r.hidden) { c.root.visible = true; c.root.position.y += sy; }
+    c.setHeadSteady(r.temp?.moment);
     c.update(dt);
   }
 
@@ -3185,6 +3194,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     launches.update(dt);
     moments.update(dt, lastState);
     training.update(dt);
+    tiredDesks.update();
     if (spotlights.current()) stagedAt = playTime;
     updateResponders(lastState, dt);
     updateMomentSpeech(dt);

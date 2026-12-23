@@ -63,6 +63,8 @@
 .hitl .speed .btn { min-width: 2.5em; padding: 0.35em 0.5em; }
 .hitl .speed .btn .ico { font-size: 1em; letter-spacing: -0.15em; }
 .hitl .speed .paused-tag { font-size: 0.72em; font-weight: 700; color: var(--on-dark); padding: 0 0.3em; text-transform: uppercase; letter-spacing: 0.05em; }
+/* Unlike the paused tag, this one stays at every size: it stands in for the speed keys. */
+.hitl .speed .held-tag { font-size: 0.8em; font-weight: 700; color: var(--on-dark); padding: 0 0.4em; line-height: 1.2; }
 
 /* ---------- work tray (left under top bar) ---------- */
 .hitl .tray { position: absolute; left: 0.6em; top: calc(var(--topbar-h, 4.6em) + 0.6em); width: 17em; display: flex; flex-direction: column; gap: 0.45em; }

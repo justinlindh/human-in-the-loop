@@ -156,6 +156,22 @@ describe('how often the full one plays', () => {
 });
 
 describe('what cuts it short', () => {
+  it('says it was skipped until it is over, and not for the next one', () => {
+    const g = stage();
+    g.arrived = true;
+    g.land({ outage: true });
+    expect(g.scene.skipped).toBe(false);
+    g.run(3);
+    g.scene.cut();
+    g.run(3);
+    g.outage = null;
+    g.run(1);
+    expect([g.scene.phase, g.scene.skipped]).toEqual(['clear', true]);
+    g.run(10, over(g));
+    g.land({ outage: true });
+    expect(g.scene.skipped).toBe(false);
+  });
+
   it('goes straight to the ending when skipped', () => {
     const g = stage();
     g.arrived = true;
