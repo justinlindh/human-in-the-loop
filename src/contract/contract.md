@@ -63,7 +63,7 @@ Staff = {
   id, name, role /*engineer|designer|marketer|support|security|sales*/,
   seniority /*junior|mid|senior*/, level /*1..20*/, xp,
   skills: { features, polish, reliability, novelty } /*1..100*/, speed /*0.8..1.2*/,
-  meaning /*0..100*/, stamina /*0..100*/, knowledge /*0..100*/, traits: [traitIds],
+  meaning /*0..100*/, knowledge /*0..100*/, traits: [traitIds],
   assignment: { type, targetId /*or null*/ },
   // type: project|maintenance|oversight|mentor|hardProblem|support|sales|security|marketing|idle|sabbatical
   mood /*ok|coasting|burnout|away*/, burnoutWeeks, sabbaticalWeeksLeft,
@@ -233,7 +233,7 @@ pets: [{ id, species /* 'dog'|'cat' */, name, ownerId /* staff id, or null once 
 rival: null | { name, founderName, logoColor, categoryId, strength /* 0..100 */, status /* 'rising'|'stalled'|'acquired'|'dead'|'merged' */ },
 // Staff gains:
 remote /* bool: working from home this week; the renderer hides them like 'away', ui marks them remote */,
-strain /*0..100: sustained exhaustion from load; high strain leads to burnout even when meaning is fine*/,
+strain /*0..100: exhaustion from load; high strain slows work and leads to burnout even when meaning is fine. Players see it as Energy, 100 - strain, rounded: the one number for how rested someone is*/,
 call /* null, or during a video-call week { muted, frozen, badCamera } (booleans, rerolled weekly) for ui's call grid */,
 ```
 - During a lockdown every staff member except `stayerId` has `remote: true`. The office stays placed but empty; ui may show a video-call grid of the remote staff using portraits.
@@ -669,7 +669,7 @@ state.robot = null | {
 ```
 
 - `state.robot` is null until the item is placed, and loads as null in old saves.
-- Effects go through itemBonus (staminaRecovery, meaningRecovery; L2 also scales Potted Plant adjacency by `B.robot.plantBoost`), count toward `B.itemBonusCap`, and pay nothing while `status === 'broken'`. Every number lives in `B.robot`.
+- Effects go through itemBonus (staminaRecovery, which players read as "energy recovery", as they read staminaDrain as "energy drain", and meaningRecovery; L2 also scales Potted Plant adjacency by `B.robot.plantBoost`), count toward `B.itemBonusCap`, and pay nothing while `status === 'broken'`. Every number lives in `B.robot`.
 - Breakdowns: `B.robot.breakChance` a week (x`l3BreakMult` at level 3), one at a time. The next week a fixer slaps it back to `'ok'`. Someone who has fixed it twice earns the `percussive` trait (Percussive Maintenance; the count lives in `flags`), and a fixer with it fixes it the same week. It is never rolled on hire, so hiring plays exactly as before. A breakdown never pauses the clock.
 - Resentment follows the automation share (the mean automation level the Automation panel shows). From `B.robot.grumbleFrom`, people with `automationExposure >= 0.5` get no meaningRecovery from the robot. From `B.robot.sabotageFrom`, sabotage causes a breakdown with a chance scaled by the share, never while `week < calmUntil`, and halved for good by googly eyes.
 - The first sabotage raises the one-time decision `robot_kicked` through `raiseDecision`: a blameless meeting sets `calmUntil = week + B.robot.calmWeeks`, googly eyes sets `googly`, or let it go. The Waffle Party and music night also set `calmUntil`.
@@ -771,7 +771,7 @@ person.taste                    // a STATIONS id
 
 ## Water cooler (#1640)
 
-Where people trade what they know. The Espresso Machine is the stamina item; the cooler spreads knowledge.
+Where people trade what they know. The Espresso Machine is the Energy item; the cooler spreads knowledge.
 
 - Item `water_cooler` replaces `coffee_corner`: furniture, 2x1, price `B.cooler.price`. It inherits the corner's placement data (outdoor permission and the clear row in front), so migrated offices stay legal. Effect: adjacency `{ radius: B.cooler.radius, key: 'knowledgeShare', value: B.cooler.share }`.
 - Saves: `normalize()` turns a placed `coffee_corner` into a `water_cooler` on load, keeping position, rotation and level, with no SAVE_VERSION change. The id `coffee_corner` no longer exists after load.
@@ -983,8 +983,8 @@ Every choice can show its effects as numbers before the player takes it.
 choiceEffects(state, source) -> [Part[]]   // pure export from src/sim/index.js; changes nothing and draws no game randomness. source: state.pendingDecision, a Yak prompt or a letter. One list per choice or option, in the same order; [] when there is nothing to show (UI keeps the hint)
 Part = {
   key,        // 'cash' | 'brand' | 'strain' | 'teamMeaning' | 'output' | 'resign' | 'score' | 'followUp' | 'surprise' ...; UI may pick an icon by it
-  label,      // plain name to show: 'Cash', 'Brand', 'Stamina', 'Work speed'
-  amount,     // signed number in the label's direction (a tiring choice is Stamina -15), 0 when a full or empty meter leaves nothing to change, or null when there is none to show
+  label,      // plain name to show: 'Cash', 'Brand', 'Energy', 'Work speed'
+  amount,     // signed number in the label's direction (a tiring choice is Energy -15), 0 when a full or empty meter leaves nothing to change, or null when there is none to show
   unit,       // 'cash' | 'cashPerWeek' | 'points' | 'pct' | 'count' | null; pct 10 means 10%
   direction,  // 'up' | 'down' | null, in the label's direction like amount
   vague,      // true: UI writes "hard to say" for the size, and amount is null
@@ -1035,7 +1035,7 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 //   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
 //   null: nothing to start now, because it is already being dealt with (people on the outage, an update or migration under way, copies on order), because a boxed product has no installed customers to mail, or because no action changes it on a live product. For its vendor (trust or compliance), detail says so
-// helpers: up to 4 [{ staffId, skill, value, seniority, stamina, leaves, delay, stops }], freest first, never by skill; [] unless fix is 'staff'
+// helpers: up to 4 [{ staffId, skill, value, seniority, energy, leaves, delay, stops }], freest first, never by skill; [] unless fix is 'staff'
 //   skill, value: the skill the job uses and theirs in it, or both null for support, which no skill affects; UI shows seniority there
 //   leaves: the assignment they'd drop, or null when idle
 //   delay: whole weeks later the project they'd leave would ship, or null when there is no project or it can't be estimated
@@ -1048,7 +1048,7 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 - `helpers` is a short list, not a ranking. UI marks nobody as best, picks nobody in advance, and always offers a way to see everyone.
 - A patch the company can't afford is still `'patch'`; the button gives the refusal reason.
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
-- A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because their stamina can still be full.
+- A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because someone who burnt out on low Meaning can still have full Energy.
 
 ### Hiring for a cause nobody can help with
 
