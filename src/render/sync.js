@@ -27,7 +27,7 @@ import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { holdSeconds } from './reading.js';
 import { nextQuietCaption, quietCaption } from './quiet-captions.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
-import { lookYaw } from './turn.js';
+import { handsOn, lookYaw, standYaw } from './turn.js';
 import { pathLength } from './layout.js';
 import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
@@ -130,6 +130,7 @@ const PALM_PICK = { nearM: 0.1, farM: 2.5, acrossM: 0.8, clear: 8, standing: 4, 
 const POST_REACT_S = 2.2;
 const PALM_SWIVEL = 1.4;       // radians a seated facepalmer swings round toward the camera
 const SWIVEL = 0.9;            // radians a seated person turns in their chair, either way
+const EYES_Y = 0.8;            // the height of a standing person's eyes, for a glance
 // A standing person's bounds (metres) for screen tests, with room for a lean or a reaching arm:
 // half-width and height.
 const BODY_BOX = { r: 0.45, h: 1.3 };
@@ -1366,7 +1367,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const facing = (r) => Math.cos(r.yaw - yaw) + (clear(r) ? PALM_PICK.clear : 0) + (!r.char.seated ? PALM_PICK.standing : 0) + (!r.temp ? PALM_PICK.idle : 0);
     here.sort((a, b) => facing(b) - facing(a));
     // Not someone lying down: they nap face up, and the turn to the camera would spin them on the couch.
-    const pi = here.findIndex((r) => !LYING.has(r.char.anim));
+    // Nor someone whose hands are on something, which would play on without them.
+    const pi = here.findIndex((r) => !LYING.has(r.char.anim) && !handsOn(r));
     if (pi < 0) return;
     const [palm] = here.splice(pi, 1);
     // No emote over the facepalmer: the head bows, and a bubble would sit over the face.
@@ -1393,7 +1395,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   // Turn toward someone for a few seconds; seated people only swivel so they stay in the chair.
+  // Someone with their hands on something looks over with their eyes alone.
   function faceToward(a, b) {
+    if (handsOn(a)) { a.char.lookAt(new THREE.Vector3(b.pos.x, EYES_Y, b.pos.z), { hold: 3.6 }); return; }
     const yaw = lookYaw(a, b, SWIVEL);
     if (yaw !== null) a.face = { yaw, t: 3.6 };
   }
@@ -2477,7 +2481,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         if (tp.sayText) { speak(tp.sayText, r, { moment: tp.sayMoment }); tp.sayText = null; }
         tp.t -= dt;
         if (!tp.tick?.(r, dt, tp)) c.setAnim(standAnim(r, tp.anim));
-        if (tp.goal && !tp.keepPos) r.yaw = angleLerp(r.yaw, r.face?.yaw ?? tp.goal.yaw, 1 - Math.exp(-dt * 6));
+        if (tp.goal && !tp.keepPos) r.yaw = angleLerp(r.yaw, standYaw(r, tp.goal), 1 - Math.exp(-dt * 6));
         // Someone standing where they would step out to: they wait at the spot a moment longer (a
         // few times at most, so someone who stays there can't hold them for good).
         if (tp.t <= 0 && tp.stepOut && (tp.waited ?? 0) < STEP_WAITS && stepOutTaken(r, tp.stepOut)) { tp.t = STEP_WAIT_S; tp.waited = (tp.waited ?? 0) + 1; }

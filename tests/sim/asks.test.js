@@ -29,9 +29,9 @@ beforeEach(() => { keep = { ...B.pacing }; });
 afterEach(() => { Object.assign(B.pacing, keep); });
 
 describe('issue #1646: the ask queue', () => {
-  it('every pacing switch but small decisions is on, with the attention clock in real seconds', () => {
-    const { smallDecisions, ...on } = B.pacing;
-    expect(smallDecisions).toBe(false);
+  it('every pacing switch but small decisions and the first test is on, with the attention clock in real seconds', () => {
+    const { smallDecisions, firstTest, ...on } = B.pacing;
+    expect([smallDecisions, firstTest]).toEqual([false, false]);
     expect(on).toEqual({ askQueue: true, askExpiry: true, shownExpiry: true, askRates: true, letterMail: true, quietEvents: true, droughtRule: true });
     expect(B.attention).toEqual({ gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25,
       watchWindow: 600, watchStretch: 180, yakGap: 20, botGapWeeks: 11, botExpiryWeeks: 22, staleWeeks: 52, queueCap: 3, openExpiry: 120,
@@ -284,9 +284,9 @@ describe('issue #1646: the ask queue', () => {
     expect(tired.meaning).toBe(meaning);
   });
 
-  it('the era beats (the 1990 CD-ROM choice too), the funding card, the mission and its tests, the moonshot pitch and its unveiling and the last bet are marked noExpire, and the postmortem is no emergency', () => {
+  it('the era beats (the 1990 CD-ROM choice too), the funding card, the mission and its tests, the moonshot pitch and its unveiling, the last bet and the four-day-week review are marked noExpire, and the postmortem is no emergency', () => {
     const marked = Object.keys(EVENTS).filter((id) => EVENTS[id].noExpire).sort();
-    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'founding_funding', 'last_bet', 'mission_statement', 'mission_test_demo', 'mission_test_support', 'moonshot_pitch', 'moonshot_result', 'pre_cd_rom', 'vc_offer']);
+    expect(marked).toEqual(['acquisition_offer', 'era_agents', 'era_chatgbt', 'era_consolidation', 'era_plateau', 'founding_funding', 'four_day_week_review', 'last_bet', 'mission_statement', 'mission_test_demo', 'mission_test_support', 'moonshot_pitch', 'moonshot_result', 'pre_cd_rom', 'vc_offer']);
     B.pacing.askQueue = true;
     B.pacing.quietEvents = false;
     const s = company();

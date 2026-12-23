@@ -94,7 +94,7 @@ export function groupEffects(s) {
 
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
 
-// Money running out, nobody on upkeep and products failing, in that order; the sim decides each.
+// Money running out, nobody on maintenance and products failing, in that order; the sim decides each.
 function businessWarnings(s) {
   const sig = needsSignals(s);
   const out = [];

@@ -998,6 +998,14 @@
    "file": "sfx/letter_ping.ogg",
    "duration": 0.5
   },
+  "red_tick": {
+   "file": "sfx/red_tick.ogg",
+   "duration": 0.06
+  },
+  "red_tock": {
+   "file": "sfx/red_tock.ogg",
+   "duration": 0.77
+  },
   "radio_click": {
    "file": "sfx/radio_click.ogg",
    "duration": 0.5
