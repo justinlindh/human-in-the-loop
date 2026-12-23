@@ -359,10 +359,10 @@ export function againShot(o) {
   return null;
 }
 // The end of a run: in at a founder's desk, then up over it and back until the office and the whole row
-// of buildings behind it are in the picture, where the score opens. in: beside the desk; leave: it
-// starts back; wide: it has the whole view, and drifts from there until seconds; home: how long it
-// takes to give the camera back.
-export const ENDING = { in: 0.9, leave: 1.75, rise: 2.7, wide: 4.6, seconds: 14, home: 1.2 };
+// of buildings behind it are in the picture, where the score opens. in: beside the desk, and above it
+// `over` seconds before that on the side by the walls; leave: it starts back; wide: it has the whole
+// view, and drifts from there until seconds; home: how long it takes to give the camera back.
+export const ENDING = { over: 0.35, in: 0.9, leave: 1.75, rise: 2.7, wide: 4.6, seconds: 14, home: 1.2 };
 // W and D are the office's floor, yaw the overhead view's, desks what deskFrame takes for each person
 // it may film, the first choice first; ok(pos, target, i) as in againShot, for desk i; plain(pos,
 // target, i) says no bright screen but theirs fills the picture. -> { keys, who }: who is the index of
@@ -392,8 +392,12 @@ export function endShot({ W, D, yaw, desks, ok = () => true, plain = () => true 
       if (![near, held].every((p) => fits(p, eye, i))) continue;
       // Above the eyes, so a legend's ring is in the picture too.
       const look = [0, 1, 2].map((j) => eye[j] * 0.94 + scr[j] * 0.06 + (j === 1 ? 0.08 : 0));
+      // To the side away from the overhead view it comes down from above them: straight in would take it
+      // through the walls that stand there.
+      const over = side === sides[0] ? [] : [{ t: ENDING.in - ENDING.over, pos: at(0.3, s * 0.4 * side, 3.4), look, fov: 43 }];
       return { who: i, keys: [
         { t: 0, overhead: true },
+        ...over,
         { t: ENDING.in, pos: near, look, fov: 44 },
         { t: ENDING.leave, pos: held, look, fov: 44 },
         // Up first, over whoever sits between here and the open side.

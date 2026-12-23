@@ -204,6 +204,20 @@ describe('the end of the run', () => {
     }
   });
 
+  it('comes down from above them when only the side by the walls is clear', () => {
+    for (const desk of DESKS) for (const yaw of VIEWS) {
+      const o = { ...SIZES[1], yaw, desks: [desk] }, usual = endShot(o), first = usual.keys.find((k) => k.t === ENDING.in).pos;
+      // Colleagues crowd the side it would pick.
+      const crowd = (p) => Math.hypot(p[0] - first[0], p[2] - first[2]) > 1.3;
+      const { who, keys } = endShot({ ...o, ok: crowd }), [, over, near] = keys;
+      expect(who).toBe(0);
+      expect(near.t).toBe(ENDING.in);
+      expect(over.pos[1]).toBeGreaterThan(3);
+      expect(Math.hypot(over.pos[0] - desk.seat.x, over.pos[2] - desk.seat.z)).toBeLessThan(0.8);
+      expect(usual.keys[1].t).toBe(ENDING.in);
+    }
+  });
+
   it('goes to the other founder before a neighbour\'s bright screen, and to a bright spot before none', () => {
     const o = { ...SIZES[1], yaw: VIEWS[0], desks: [DESKS[0], DESKS[1]] };
     expect(endShot(o).who).toBe(0);
@@ -330,7 +344,7 @@ describe('ending it by a press', () => {
 
 describe('when one plays', () => {
   const PRINTER = { c: { x: 0, z: 0 }, bat: { x: 0.9, z: 0 }, hits: [1, 2] };
-  let rig, busy, live, swoops, cam, dropNow, announced, faceCamera, founder, reach;
+  let rig, busy, live, swoops, cam, dropNow, announced, faceCamera, founder, walk, reach;
   const heard = (e) => announced.push(e.detail);
   const settings = (detail) => window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail }));
   beforeEach(() => {
@@ -344,12 +358,13 @@ describe('when one plays', () => {
     showMarks.mockClear();
     founder = { seated: true, root: new THREE.Group(), head: new THREE.Group() };
     founder.head.position.set(0, 1.02, 0);
+    walk = { path: [], temp: null, at: { x: 0, z: 0 } };
     const screen = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.05));
     screen.position.set(0, 0.95, 0.75);
     const office = { current: { L: { W: 14, D: 10 }, columns: [], desks: [{ seat: { x: 0, z: 0 }, screen }] }, placed: new Map([['d', { desk: { seat: { x: 0, z: 0 } } }]]), dropNow, sightBlockers: () => ({ targets: [], drawn: () => true }) };
     swoops = createSwoops({
       rig, busy: () => busy, getOffice: () => office,
-      getStaff: () => ({ spotlights, giveViewBack: cam.giveBack, faceCamera, charOf: () => founder }),
+      getStaff: () => ({ spotlights, giveViewBack: cam.giveBack, faceCamera, charOf: () => founder, walkOf: () => walk }),
       getSurroundings: () => ({ exterior: () => FLOOR, holdTraffic() {}, reach }),
     });
     swoops.setGame(1);
@@ -401,8 +416,8 @@ describe('when one plays', () => {
       expect(told).toEqual([{ phase: 'wide', skipped: true }, { phase: 'end' }]);
     });
 
-    it('has no beats beside anyone when nobody is at a desk', () => {
-      founder.seated = false;
+    it('has no beats beside anyone when everybody is walking', () => {
+      founder.seated = false; walk.path = [{ x: 3, z: 3 }];
       over(true);
       swoops.step(ENDING.wide);
       expect(told).toEqual([{ phase: 'start', won: true, reason: 'ipo', face: null, leave: null, wide: ENDING.wide }, { phase: 'wide', skipped: false }]);
@@ -424,10 +439,26 @@ describe('when one plays', () => {
       over(won);
       expect(faceCamera).toHaveBeenLastCalledWith('a', expect.any(THREE.Vector3), name, ENDING.rise, [ENDING.in, ENDING.leave]);
     }
-    founder.seated = false;
+    walk.path = [{ x: 3, z: 3 }];
     faceCamera.mockClear();
     expect(over(true)).toBe(true);
     expect(faceCamera).not.toHaveBeenCalled();
+  });
+
+  it('films somebody on their feet when nobody is at a desk, from behind them, unless a moment has them', () => {
+    founder.seated = false;
+    walk.temp = { moment: 'respond' };
+    over(false);
+    const [id, from] = faceCamera.mock.lastCall;
+    expect(id).toBe('a');
+    // They face +z, toward what they are fixing.
+    expect(from.z).toBeLessThan(0);
+    for (const temp of [{ moment: 'hammer' }, { perk: 'coffee' }]) {
+      walk.temp = temp;
+      faceCamera.mockClear();
+      over(false);
+      expect(faceCamera).not.toHaveBeenCalled();
+    }
   });
 
   it('has more ground out while the end of a run is up, and only then', () => {
@@ -457,8 +488,8 @@ describe('when one plays', () => {
     for (let i = 1; i < back.length; i++) expect(back[i - 1] - back[i]).toBeLessThan(0.05);
   });
 
-  it('brings that ground in slowly when nobody is at a desk to film', () => {
-    founder.seated = false;
+  it('brings that ground in slowly when there is nobody to film', () => {
+    walk.path = [{ x: 3, z: 3 }];
     over(true);
     swoops.step(ENDING.in / 2);
     expect(reach.mock.lastCall[0]).toBeCloseTo(0.5);

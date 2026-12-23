@@ -729,7 +729,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     leavers.length = 0;
     for (const kept of [hired, leaving, heldFaces, voices, sayIds, fastQ, boardHolders, quietTurns]) kept.clear();
     growthCast = []; partyCast = []; partyBanner = false; lastParty = -1e9; companyUntil = 0;
-    outageSeen = false; hub = null; misreadUntil = -Infinity;
+    outageSeen = false; hub = null; misreadUntil = -Infinity; holdWalkers = 0;
     if (growthGlow) growthGlow.visible = false;
     firstSync = true;
   }
@@ -974,6 +974,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
             const r = recs.get(e.staffId);
             if (r && !r.hidden && !r.temp?.standup) celebrate(r, 2.4, true);
           } else {
+            // The end of the run is filmed at somebody's desk: no party calls them away from it.
+            if (state?.gameOver) break;
             const cause = typeof e.cause === 'string' && e.cause ? e.cause : null;
             if (launches.active) heldParty = { cause }; else companyParty(cause);
           }
@@ -1030,13 +1032,22 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function faceCamera(id, at, name, hold, close = [0, hold]) {
     const r = recs.get(id);
     if (!r) return;
-    r.char.express(name, { hold });
+    // The face they are filmed with, whatever else happens in the week the run ends.
+    const wear = (left) => { if (r.char.expression !== name) r.char.express(name, { hold: left }); };
+    wear(hold);
     r.char.lookAt(at, { hold });
-    turnRound(r, Math.atan2(at.x - r.pos.x, at.z - r.pos.z), hold, 'ending', { role: 'star', beatAt: (s) => (s < close[0] ? 'turn' : s <= close[1] ? 'face' : 'back') });
+    holdWalkers = hold;
+    turnRound(r, Math.atan2(at.x - r.pos.x, at.z - r.pos.z), hold, 'ending', { role: 'star', beatAt: (s) => { wear(hold - s); return s < close[0] ? 'turn' : s <= close[1] ? 'face' : 'back'; } });
   }
-  // Someone free turns toward yaw for t seconds, in their chair if they have one.
+  // Seconds left in which nobody walks: the camera is among them, on a line picked clear of where
+  // everyone stood.
+  let holdWalkers = 0;
+  // Someone free turns toward yaw for t seconds, in their chair if they have one. The end of the run
+  // takes them from whatever they are doing there (a company collapses with its responders at work),
+  // and from pulling their chair in.
   function turnRound(r, yaw, t, moment = 'click', { role, beatAt } = { role: 'clicked', beatAt: () => 'look' }) {
-    if (r.temp || r.path.length || r.mode !== 'placed' || !r.goal || Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) > 0.05) return;
+    const last = moment === 'ending';
+    if (r.path.length || r.mode !== 'placed' || !r.goal || (!last && (r.temp || Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) > 0.05))) return;
     const seated = r.char.seated;
     const d = Math.atan2(Math.sin(yaw - r.goal.yaw), Math.cos(yaw - r.goal.yaw));
     const turnTo = seated ? r.goal.yaw + Math.max(-CLICK_SWIVEL, Math.min(CLICK_SWIVEL, d)) : yaw;
@@ -2323,8 +2334,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.wait = { kind: 'stepIn', timer: r.temp?.inWait ?? 0 };
       c.setMoveSpeed(0);
       c.setAnim('idle');
-    // Nobody walks between the camera and someone back from training.
-    } else if (r.path.length && training.keepsOut(r)) {
+    // Nobody walks between the camera and someone back from training, or anywhere at the end of the run.
+    } else if (r.path.length && (holdWalkers > 0 || training.keepsOut(r))) {
       r.wait = { kind: 'scene' };
       c.setMoveSpeed(0);
       c.setAnim('idle');
@@ -2916,6 +2927,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     }
     startGrowth();
     playTime += dt;
+    holdWalkers = Math.max(0, holdWalkers - dt);
     runLater();
     speech.step(dt, lastState?.staff?.length ?? 0);
     if (office.navVersion !== navSeen) { navSeen = office.navVersion; repath(); }

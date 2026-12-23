@@ -15,7 +15,7 @@
 //
 // The end of a run announces itself, for the score screen and the sound: window event hitl:ending
 //   { phase: 'start', won, reason, face, leave, wide }   seconds from now to the beats below; face and
-//                                                        leave are null with nobody at a desk to film
+//                                                        leave are null with nobody to film
 //   { phase: 'face' }              beside them, and they have turned to the camera
 //   { phase: 'leave' }             it starts back
 //   { phase: 'wide', skipped }     the whole view, or the player pressed: always once after a start
@@ -37,7 +37,7 @@ const IN_VIEW = 0.85;        // radians off the middle: the edge of the picture,
 const OTHERS = 3;            // how many people it tries for the end of a run when no founder is at a desk
 const MARKS = [6, 9];       // metres up: under the first the marks over people's heads are hidden, over the second they show
 const GROUND_S = 0.5;        // seconds the ground past the board takes to come in while the camera is at a desk
-const THUMP =0.022, BLOW = 0.012;   // how hard a landing and a bat knock the camera
+const THUMP = 0.022, BLOW = 0.012;   // how hard a landing and a bat knock the camera
 
 // The player's settings (hitl:cameraSettings): swoops on or off; without that setting, off for anyone
 // who turned the moment camera off or asked for less motion.
@@ -114,26 +114,42 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     swoop.cancel();
     const staff = getStaff(), { L, desks } = getOffice().current, clear = sight();
     const people = state.staff.map((s) => ({ s, char: staff.charOf(s.id) })).filter((q) => q.char?.root.visible)
-      .map((q) => ({ ...q, head: q.char.head.getWorldPosition(new THREE.Vector3()) }));
+      .map((q) => ({ ...q, head: q.char.head.getWorldPosition(new THREE.Vector3()), ball: headBall(q.char.head) }));
     const screens = desks.filter((d) => d.screen).map((d) => ({ d, at: new THREE.Box3().setFromObject(d.screen).getCenter(new THREE.Vector3()) }));
-    const sat = people.filter((q) => q.char.seated).map((q) => ({ ...q, by: screens.find(({ d }) => Math.hypot(d.seat.x - q.head.x, d.seat.z - q.head.z) < 0.6) })).filter((q) => q.by);
-    // A founder; with none of them at a desk, whoever has been here longest.
-    const founders = sat.filter((q) => q.s.founder);
-    const stars = founders.length ? founders : sat.sort((a, b) => (a.s.hiredWeek ?? 0) - (b.s.hiredWeek ?? 0)).slice(0, OTHERS);
-    const others = stars.map((q) => people.filter((o) => o.s !== q.s).map((o) => o.head));
+    const still = people.map((q) => ({ ...q, walk: staff.walkOf(q.s.id) })).filter((q) => !q.walk.path.length);
+    const sat = still.filter((q) => q.char.seated).map((q) => ({ ...q, by: screens.find(({ d }) => Math.hypot(d.seat.x - q.head.x, d.seat.z - q.head.z) < 0.6) })).filter((q) => q.by)
+      .map((q) => ({ ...q, seat: q.by.d.seat, screen: q.by.at }));
+    // On their feet, as when the whole company is round a broken rack: filmed from behind them, where
+    // the room is, as they turn from it.
+    const up = still.filter((q) => !q.char.seated && (!q.walk.temp || q.walk.temp.moment === 'respond')).map((q) => {
+      const { x, z } = q.walk.at, yaw = q.char.root.rotation.y;
+      return { ...q, seat: { x, z }, screen: { x: x - Math.sin(yaw) * 0.6, y: 0.9, z: z - Math.cos(yaw) * 0.6 } };
+    });
+    // A founder; with none of them there, whoever has been here longest.
+    const first = (list) => {
+      const founders = list.filter((q) => q.s.founder);
+      return founders.length ? founders : list.sort((a, b) => (a.s.hiredWeek ?? 0) - (b.s.hiredWeek ?? 0)).slice(0, OTHERS);
+    };
+    let stars = first(sat);
+    const others = (i) => people.filter((o) => o.s !== stars[i].s).map((o) => o.ball);
     // Another desk's screen, its lit side to the lens, close by and in the picture.
     const dazzled = (p, q, i) => screens.some(({ d, at }) => {
       const x = at.x - p[0], y = at.y - p[1], z = at.z - p[2], far = Math.hypot(x, y, z);
-      if (d === stars[i].by.d || far > GLARE || (d.seat.x - at.x) * -x + (d.seat.z - at.z) * -z < 0) return false;
+      if (d === stars[i].by?.d || far > GLARE || (d.seat.x - at.x) * -x + (d.seat.z - at.z) * -z < 0) return false;
       const lx = q[0] - p[0], ly = q[1] - p[1], lz = q[2] - p[2];
       return (x * lx + y * ly + z * lz) / (far * Math.hypot(lx, ly, lz)) > Math.cos(IN_VIEW);
     });
-    const { keys, who } = endShot({
-      W: L.W, D: L.D, yaw: rig.yaw,
-      desks: stars.map((q) => ({ seat: q.by.d.seat, screen: q.by.at, head: q.head.y })),
-      ok: (p, q, i) => !crowded(others[i], p, q) && clear(p, q, -0.15),
-      plain: (p, q, i) => !dazzled(p, q, i),
-    });
+    const film = () => {
+      const heads = stars.map((_, i) => others(i));
+      return endShot({
+        W: L.W, D: L.D, yaw: rig.yaw,
+        desks: stars.map(({ seat, screen, head }) => ({ seat, screen, head: head.y })),
+        ok: (p, q, i) => !crowded(heads[i], p, q) && clear(p, q, -0.15),
+        plain: (p, q, i) => !dazzled(p, q, i),
+      });
+    };
+    let { keys, who } = film();
+    if (who < 0 && up.length) { stars = first(up); ({ keys, who } = film()); }
     if (!swoop.play('ending', keys, { settle: ENDING.wide })) return false;
     // In beside a desk the camera sees none of it; with nobody to film it stays up, and it comes in slowly.
     ground = who >= 0 ? (t) => (t - ENDING.in) / GROUND_S : (t) => t / ENDING.in;
@@ -172,12 +188,20 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       && [0, 1, 2, 3].every((i) => clear(p, [p[0] + Math.sin(i * 1.571) * 0.2, p[1] + 0.05, p[2] + Math.cos(i * 1.571) * 0.2]));
   }
   // Someone's head between the camera at p and q, near enough to the middle of the picture to fill it.
+  // A head is its middle, and `r` when its size is known (headBall).
   const crowded = (heads, p, q) => {
     const way = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), far = way.length(), to = new THREE.Vector3();
-    return heads.some((h) => {
-      const d = to.set(h.x - p[0], h.y - p[1], h.z - p[2]).length();
-      return d < HAIR + 0.2 || (d < far && to.angleTo(way) - Math.asin(HAIR / d) < HEAD_CLEAR);
+    return heads.some(({ x, y, z, r = HAIR }) => {
+      const d = to.set(x - p[0], y - p[1], z - p[2]).length();
+      return d < r + 0.2 || (d < far && to.angleTo(way) - Math.asin(r / d) < HEAD_CLEAR);
     });
+  };
+  // A head with its hair and hat, as a ball.
+  const headBox = new THREE.Box3(), headSize = new THREE.Vector3();
+  const headBall = (head) => {
+    const { x, y, z } = headBox.setFromObject(head, true).getCenter(new THREE.Vector3());
+    headBox.getSize(headSize);
+    return { x, y, z, r: Math.max(headSize.x, headSize.y, headSize.z) / 2 };
   };
   // A moment asks as its camera should leave: null for no, or something true. For a launch that is
   // { side, end }: the side of the desk the camera comes to, 1 for the left arm of whoever sits there
