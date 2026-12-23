@@ -387,6 +387,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const incidentCard = createIncidentCard({ layer, ctx });
   // The tray's outage card brings a hidden incident card back, else opens Ops.
   ui.showIncident = () => { if (incidentCard.hidden) incidentCard.reveal(); else menu.open('ops'); };
+  ui.incidentHidden = () => incidentCard.hidden;
   const next = nextWanted() ? createNextUI({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },

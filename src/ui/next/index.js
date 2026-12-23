@@ -182,6 +182,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         h('div.nx-acts', null,
           h('button.nx-btn.nx-turn', { type: 'button', text: r.verb, onclick: () => go(r.go) }),
           r.quick ? h('button.nx-btn', { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null,
+          // The row leads to the product, so a hidden outage card has its own way back.
+          r.key === 'outage' && ui.incidentHidden?.() ? h('button.nx-btn', { type: 'button', text: 'Show the card', onclick: () => { closeDrawer(); ui.showIncident(); if (root.dataset.size === 'phone') unfolded = false; needsSig = ''; slowAt = -Infinity; } }) : null,
           r.tone !== 'danger' && !r.stays ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); needsSig = ''; slowAt = -Infinity; } }) : null)));
   }
 
@@ -353,7 +355,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       setHidden(redline, !danger);
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
-      const nsig = `${folded}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
+      const nsig = `${folded}|${!!ui.incidentHidden?.()}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
       if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded); officeSig = ''; }
 
       numbers.update(rows);
