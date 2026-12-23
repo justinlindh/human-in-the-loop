@@ -32,7 +32,7 @@ const COMPUTED_READS = { 'scripts/studio/platform.mjs': ['public'], 'src/render/
 // Non-JS files in SCOPE that only the render checks read (golden's reference images, the sweep's
 // accepted violations): one no test reaches selects nothing rather than every test. Only types checked
 // against every whole-game test's reach are listed; any other unreached non-JS file selects every test.
-const RENDER_ONLY = /^(blender\/checks\/golden\/[^/]+\.png|blender\/checks\/sweep-baseline\.json)$/;
+const RENDER_ONLY = /^(blender\/checks\/golden\/[^/]+\.(png|sha256)|blender\/checks\/sweep-baseline\.json)$/;
 // The test runner's config and the installed packages: a change selects every test.
 const EVERY = /^(vite\.config\.js|package\.json|package-lock\.json)$/;
 const LITERAL = /['"`]((?:\.{1,2}\/|\/)?[\w@.\/-]+\.(?:m?js|json|sh))['"`]/g;

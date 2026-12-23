@@ -230,6 +230,12 @@ export function createCameraRig(canvas) {
     clampGoal();
     if (zoomTo) zoomGoal = THREE.MathUtils.clamp(zoomTo, ZOOM_MIN, zoomMax());
   }
+  // The same, there already.
+  function jump(point, zoomTo) {
+    focus(point, zoomTo);
+    target.copy(goal);
+    zoom = zoomGoal;
+  }
 
   function update(dt) {
     const speed = 900 * dt;
@@ -281,7 +287,7 @@ export function createCameraRig(canvas) {
   }
 
   return {
-    camera, target, setBounds, resize, update, shake, focus, dispose, rotate,
+    camera, target, setBounds, resize, update, shake, focus, jump, dispose, rotate,
     get yaw() { return yaw; },
     // Which of the four views the camera is turning to, 0 to 3 (0 is the starting view).
     get yawStep() { return ((Math.round((yawGoal - Math.PI / 4) / (Math.PI / 2)) % 4) + 4) % 4; },

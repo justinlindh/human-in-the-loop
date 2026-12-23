@@ -1,0 +1,23 @@
+---
+tool: `node scripts/remote-balance.mjs <balance|pair> [their options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]`, `.github/workflows/balance.yml`
+section: sim
+who: sim, designer, integrator, reviewer
+covers: scripts/remote-balance.mjs scripts/remote-queue.mjs scripts/remote-queue.test.sh .github/workflows/balance.yml
+---
+A `npm run balance` or `pair.js` run played on GitHub's runners, so long bot runs don't fill this machine. The seeds are split over a matrix; each shard plays with the ref's own sim, and the join job reports through `balance.js` or `pair.js`, so the table and JSON are the local tools'. Use it for anything of 200 seeds or more. A short screen is quicker locally.
+
+Run it with `run_in_background`: it waits for the run, prints the table and the run's address, and exits 0. `node scripts/remote-balance.mjs pair --seeds 200 --json pair.json` compares origin/main with this checkout's HEAD. `node scripts/remote-balance.mjs balance --seeds 200 --start-era agents --set eraStarts.plateau.exitMrrMult=0.55 --baseline main` is the balance table for HEAD with the paired table against main under it.
+
+`exec` plays anything else that is committed: `node scripts/remote-balance.mjs exec --ref <ref> --shards 6 -- node scripts/probe.mjs . 200 {shard} {shards}` runs the command in the ref's tree on each shard and prints every shard's stdout in shard order. It exits with the highest code any shard's command returned. A command that isn't `node` gets `npm ci` first, so a long test file works: `exec -- npx vitest run tests/sim/era-exits.full.test.js`.
+
+- Only commits pushed to a branch of this repository are played; a checkout with uncommitted changes in `src` or `scripts` is refused. `--ref` (balance) and `--a`/`--b` (pair) take a ref or a checkout directory.
+- Options are the local tools'. `--jobs`, `--timeout`, `--screen` and `--expect` are accepted and have no effect: the whole run is played.
+- `--baseline` takes `main` or a JSON file from an earlier run.
+- `--start` starts the run and exits; `--fetch <id>` (with the same options) waits for it and brings it back. An interrupted wait cancels the run it started, but not a fetched one.
+- `--shards` (default one per 75 games, at most 20) sets the matrix size. At most 14 play at once, so the other 6 of the free plan's 20 runners stay free for `ci` and `release.yml`.
+- Runs play side by side while their shards add up to 14 at most. Before starting, the command waits in a first-come line on this machine (`scripts/remote-queue.mjs`) and prints its place and what it waits for (`waiting for a turn: 2nd in line, wants 7 of 14 shards, 3 free`). A small run passes a big one that does not fit yet, until the big one has waited 15 minutes; then nothing behind it starts until it has. A run holds its shards until it finishes, and a run whose name does not say how many (started by a checkout without this) counts as all 14. `--start` waits its turn too; `--fetch` does not. Killing a waiting command gives up its place.
+- Fewer shards start sooner: ask for what the run needs, and split a long `exec` so several shards share it.
+- `--workflow-ref` runs the workflow and harness from another branch, to try a change to this tool.
+- Exit 2 for a bad argument or an unpushed ref, 1 when GitHub fails the run (the failed log's tail is printed).
+
+The workflow has a read-only token and no secrets. The table is also on the run's summary page, and the `result` artifact (`table.txt`, `result.json`, and `base.json` with `--baseline main`) is kept 14 days.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clamp, sum, avg, round, newId, dateOf } from '../../src/sim/util.js';
+import { clamp, sum, avg, round, newId, dateOf, withCommas } from '../../src/sim/util.js';
 
 describe('util', () => {
   it('sum and avg of empty arrays are 0', () => {
@@ -18,6 +18,10 @@ describe('util', () => {
     expect(clamp(-1, 0, 3)).toBe(0);
     expect(round(1.23456, 2)).toBe(1.23);
     expect(round(2.5)).toBe(3);
+  });
+
+  it('withCommas groups thousands as toLocaleString does', () => {
+    for (const n of [0, 999, 1000, 1234567, 12500.5, -4200]) expect(withCommas(n)).toBe(n.toLocaleString('en-US'));
   });
 
   it('newId increments state.nextId', () => {

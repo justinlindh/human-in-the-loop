@@ -1026,6 +1026,23 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
 - A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because their stamina can still be full.
 
+### Hiring for a cause nobody can help with
+
+```js
+runwayAfterHire(state, { job, candidateId? }) -> { weeks, warn, seniority }   // pure export from src/sim/index.js; works while paused
+// job: the work the cause needs, 'maintenance' | 'support'
+// weeks: the weeks of cash left with this person hired, counted as the Cash tile counts its runway (known payments ahead included). It takes in the hiring fee and everything that rises with one more person: salary, overhead per head and policies charged per person. null when cash would not run down; 0 when cash is below zero now or would be after the fee
+// warn: true when weeks is not null and is under B.hireWarnWeeks (26), so also at 0
+// seniority: the level it was worked out for. With a candidateId, theirs. Without one, the listed candidate with the lowest salary whose jobs include this one (only engineers for upkeep). With nobody listed, 'mid', at the typical mid-level salary of an engineer for upkeep or a support person for support
+```
+
+- It draws no game randomness.
+
+- UI shows it where a cause has fix 'staff' and no `helpers`: the weeks a hire would leave ("Hiring would leave about 9 weeks of cash"), as a warning when `warn` is true. On the hiring list, reached from there, each candidate shows their own.
+- It never blocks or refuses a hire, and the `hire` action doesn't change.
+- With `weeks` null, UI says nothing about cash.
+- `follower` skips a hire for a failing product when `warn` is true. That stays behind a bot option until the interface shows the warning, and is then its default. The other bots don't read it.
+
 ### Jobs for someone idle
 
 ```js
@@ -1049,6 +1066,26 @@ fillInProduct(state) -> { category, angle, model, size, why }   // pure export f
 - It prefers a category where the company has no product, live or being built. A second product in the same category is still a common answer, when the open ones have nothing it would offer.
 - 'starter' and 'new' pairs leave out agentic angles and compliance-heavy categories. The player can still choose both.
 - It draws no game randomness, so reopening the form never rerolls it. The answer can still change within a week when the company does, for example when a product ships.
+
+### Who is paying for this?
+
+The first decision of a new company: how it is funded. It lands unused, and UI switches it on by founding with 'ask'.
+
+```js
+createGame({ ..., funding: 'ask' })   // starts on the founders' savings (the 'bootstrapped' cash plus the start's own money, brand and candidates) and leaves founding.funding null until the card is answered
+state.founding.funding                // null | 'bootstrapped' | 'family' | 'preseed'; null only between founding with 'ask' and the answer. Every reader treats null as 'bootstrapped'
+event 'founding_funding'              // the card, a pendingDecision with size 'company'. Choices in this order: 'bootstrapped', 'family', 'preseed'; agree is true for the last two only
+effect { funding: 'bootstrapped' | 'family' | 'preseed' }   // sets founding.funding and adds what that funding has over 'bootstrapped' in B.funding: cash, brand and senior candidates
+```
+
+- Leaving `funding` out still means 'bootstrapped', so bots, tests and tools don't change. A takeover never asks: its review page keeps the original-funding choice, and one founded with 'ask' counts as 'bootstrapped'.
+- **When:** the card opens in the `startProject` action that starts the company's first new product, after the project exists, with `product` and `founder` in `vars`. Nobody may be assigned yet, so `founder` is a founder who is in, preferring one already on the project. If a week would pass with no product started, the card opens at that tick instead and the week doesn't pass; `product` is then null and the card has its own text, which names no product.
+- **The card and its effect draw no game randomness,** apart from the two senior candidates, who are drawn as founding draws them today.
+- **It doesn't go through the queue.** It has no timer, no default and no way to close it, and no week passes while it is open. `askQueued` and `askPresented` don't fire for it, it doesn't count toward the gap between decisions, and the attention clock treats it as never having happened: no quiet, no gap and no beat follow it.
+- **The numbers on the card come from `B.funding`,** as the difference from 'bootstrapped', in each choice's `hint` and effects: cash, brand, senior candidates and the share of the final score it costs. 'family' costs 1% of the final score (`scoreMult` 0.99).
+- **Same company:** answering before doing anything else gives the state that founding with that funding gives today, apart from the card's own record.
+- What depends on funding (family dinners, the investor's pushes, letters, the later VC offer) reads `founding.funding`, as today.
+- A save made with the card open loads with it open. Saves from before it have their funding set and never see the card. The family price is read from `B.funding` when the score is worked out, so a game already under way gets the 1% as well.
 
 ## Theme packs (#547)
 

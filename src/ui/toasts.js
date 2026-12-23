@@ -258,7 +258,9 @@ export function createToasts(root, { canShow = () => true, quiet = () => false }
     waiting = [];
     // Least important first, so the most important are the last trimmed to the phone's two.
     due.sort((a, b) => (RANK[a.tone] - RANK[b.tone]) || (a.at - b.at));
-    for (const w of due) { curTag = w.opts.tag; show(w.text, w.tone, w.opts, w.at); curTag = undefined; }
+    // Each of these was already cleared to show, so it comes back at once rather than joining the queue,
+    // where canShow() or quiet spacing could drop it unread.
+    for (const w of due) { curTag = w.opts.tag; show(w.text, w.tone, { ...w.opts, player: true, timed: true }, w.at); curTag = undefined; }
   }
 
   // A toast may carry stillTrue(): once it returns false the toast is dropped wherever it is, whether on
