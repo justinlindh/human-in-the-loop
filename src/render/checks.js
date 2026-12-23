@@ -146,7 +146,7 @@ export async function runClipChecks(R, S, { frames = 24, dt = 0.07 } = {}) {
         }
       }
     }
-    const anim = R.perks.peek(s.id)?.temp?.anim ?? (s.stamina < 25 ? 'tired' : { ok: 'typing', coasting: 'slumped', burnout: 'burnout' }[s.mood]);
+    const anim = R.perks.peek(s.id)?.temp?.anim ?? (s.strain > 60 ? 'tired' : { ok: 'typing', coasting: 'slumped', burnout: 'burnout' }[s.mood]);
     const insidePct = total ? (100 * inside) / total : 0;
     // Resting hands sit on the surface: never more than 1 cm into it, and burnout arms lie on the desk.
     const pass = lowGap > -0.012 && insidePct < 1;
@@ -496,7 +496,7 @@ function runBoardChecks(R, S, step) {
   const NEAR_M = 0.45, INSIDE_M = 0.36, LONG = 15;   // centres nearer than this; two bodies into each other; half a second of frames
   const at = (id) => charOf(R.scene, id)?.position;
   const donor = S.staff[0];
-  S.staff = Array.from({ length: 12 }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `board_${i}`, mood: 'ok', stamina: 80, remote: false, deskId: `board_d${i}`, assignment: { type: i < 8 ? 'hardProblem' : 'project', targetId: null } }));
+  S.staff = Array.from({ length: 12 }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `board_${i}`, mood: 'ok', strain: 0, remote: false, deskId: `board_d${i}`, assignment: { type: i < 8 ? 'hardProblem' : 'project', targetId: null } }));
   const desks = S.staff.map((p, i) => ({ id: p.deskId, itemId: 'desk', level: 1, ...(i > 7 ? { x: 4 + (i - 8), y: 3 } : { x: 1 + i, y: 8 }), rot: 0 }));
   S.office.placed = [{ id: 'board_w', itemId: 'whiteboard', level: 1, x: 5, y: 1, rot: 0 }, ...desks];
   step(900);
@@ -563,7 +563,7 @@ function runDozeChecks(R, S, step) {
     return Math.max(insideCount(pts, targets) / Math.max(1, pts.length), exact ? exact(a.root, targets, isHead) : 0);
   };
   for (const level of [2, 3]) for (const quiet of [false, true]) {
-    S.staff = Array.from({ length: level }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `doze_${level}${quiet ? 'q' : 't'}_${i}`, mood: 'ok', stamina: quiet ? 80 : 10, remote: false, deskId: null, assignment: { type: 'security', targetId: null } }));
+    S.staff = Array.from({ length: level }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `doze_${level}${quiet ? 'q' : 't'}_${i}`, mood: 'ok', strain: quiet ? 0 : 90, remote: false, deskId: null, assignment: { type: 'security', targetId: null } }));
     S.office.placed = [{ id: `doze_noc_${level}`, itemId: 'noc', level, x: 5, y: 4, rot: 0 }];
     S.incidentLog = quiet ? [] : [{ week: S.week - 1 }];
     step(900);
