@@ -17,6 +17,32 @@ export function pathScene({ first = false, told = false, sinceStaged = Infinity,
   return camera ? 'full' : films ? 'cheer' : 'small';
 }
 
+export const PUSH = 0.08;          // metres the camera still comes closer while the numbers show
+const PLATE_HALF = 0.27, EDGE = 0.95, CUT_MAX = 0.4;   // metres; the picture's edge is 1
+const FRAMES = [[1, 0], [0.8, 0.15], [0.6, 0.3], [0.45, 0.45]];   // share of `side`, metres further away
+
+// The frames a career path's close-up can have: how far left of the middle they stand (`side`) and how near
+// the camera comes (`near`), both in metres, and how much of the plate on their screen the picture's edge cuts
+// off (`cut`). First the usual one; the others have them nearer the middle and the camera further away, up to
+// the first that shows all of the plate.
+//   across, toward  the plate's place from theirs: to the right, and toward the camera
+//   turn            radians it is turned from square on to the camera
+//   lens            degrees, top to bottom
+export function pathFrames({ across, toward, turn, aspect, lens, side, near }) {
+  const wide = Math.tan((lens * Math.PI) / 360) * aspect, frames = [];
+  for (const [share, away] of aspect < 1 ? [[1, 0]] : FRAMES) {
+    const f = { side: side * share, near: near + away };
+    const [a, b] = [-PLATE_HALF, PLATE_HALF].map((s) => {
+      const deep = f.near - PUSH - toward + s * Math.sin(turn);
+      return deep > 0 ? Math.abs(across + s * Math.cos(turn) - f.side) / (deep * wide) : Infinity;
+    });
+    f.cut = Math.min(CUT_MAX, Math.max(0, Math.max(a, b) - EDGE));
+    frames.push(f);
+    if (!f.cut) break;
+  }
+  return frames;
+}
+
 // Seconds from the start of a career path's scene: up from the desk with the plate held out, then onto
 // the desk with it (`put`), a pause, and the two numbers.
 export function pathBeats({ long = true } = {}) {

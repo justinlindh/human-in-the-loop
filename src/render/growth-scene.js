@@ -23,7 +23,7 @@ import { Quaternion, Vector3 } from 'three';
 import { askSwoop } from './swoop.js';
 import { swoopsOn } from './swoops.js';
 import { nameplate, plateAt } from './nameplates.js';
-import { LAST_CALL_S, LEGEND, SMALL, TOGETHER_S, pathBeats, pathScene } from './growth-beats.js';
+import { LAST_CALL_S, LEGEND, PUSH, SMALL, TOGETHER_S, pathBeats, pathFrames, pathScene } from './growth-beats.js';
 
 const { sin, cos, hypot, atan2, max, min, PI } = Math;
 const wrap = (a) => atan2(sin(a), cos(a));
@@ -31,7 +31,8 @@ const ease = (x) => { const k = max(0, min(1, x)); return k * k * (3 - 2 * k); }
 const KIND = 'growth_scene';
 const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'celebrate']);
 const LENS = 38, FAR = 3.1, NEAR = 2.45;      // metres from the camera to them, before and after the pause
-const ASIDE = 0.56;                           // they stand this far left of the middle; the card has the right
+const CUT_COST = 8, AWAY_COST = 0.8;          // for a plate the picture's edge cuts off, and for each metre further away to get it in
+const ASIDE = 0.56;                       // they stand this far left of the middle; the card has the right
 const ROOM_FAR = 4.6, ROOM_LENS = 50, ROOM_RISE = 0.66;   // the camera takes in a legend's room from here, over the screens
 const OPEN_M = 6;                             // metres of its way in that are clear
 const GRID = [16, 4], COVER_COST = 14;         // sight lines across and down a picture; what one full of something near costs
@@ -130,29 +131,32 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     if (!sees) return null;
     // Where they will stand: a step back from the seat.
     const { rotY } = desk.seat, x = r.pos.x - sin(rotY) * STEP_BACK, z = r.pos.z - cos(rotY) * STEP_BACK, stand = { x, z };
-    const at = plateAt(desk.obj), side = aspect() < 1 ? 0 : ASIDE, lookFrom = (rt) => [x + rt[0] * side, side ? 0.86 : 0.45, z + rt[1] * side];
+    const at = plateAt(desk.obj), upright = aspect() < 1, lookFrom = (rt, side) => [x + rt[0] * side, upright ? 0.45 : 0.86, z + rt[1] * side];
     const others = [...recs.values()].filter((o) => o !== r && !o.hidden), views = [];
     for (const pitch of PITCHES) for (const turn of kind === 'path' ? TURNS : [...TURNS, ...ROUND]) {
       const yaw = getYaw() + turn, d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
-      const pos = (k, rise = Math.tan(pitch)) => [x + d[0] * k + rt[0] * side, 0.8 + k * rise, z + d[1] * k + rt[1] * side];
-      // Where someone is from the lens k metres away: how deep into the picture, and how far across it.
-      const from = (k, p) => { const [cx, , cz] = pos(k); return { deep: (cx - p.x) * d[0] + (cz - p.z) * d[1], across: (p.x - cx) * rt[0] + (p.z - cz) * rt[1] }; };
-      // The plate on the desk: how square on the camera sees it, and how far to the left of them it is,
-      // where the picture soon ends.
-      const square = Math.abs(cos(at.turn - yaw)), left = -((at.x - x) * rt[0] + (at.z - z) * rt[1]);
-      let cost = Math.abs(turn) * 0.5 + pitch + (kind === 'path' ? (1 - square) * 0.8 + max(0, left - 0.2) * 2 : 0);
       // 1 straight behind their desk, where their own chair rolls to, -1 straight in front of it.
       const behind = d[0] * sin(at.turn) + d[1] * cos(at.turn);
-      // Whoever sits nearer the camera is seen from behind, the bigger the nearer.
-      for (const o of others) {
-        const { deep, across } = from(NEAR, o.pos);
-        if (deep > 0.2 && deep < NEAR - 0.2 && Math.abs(across) < deep * 0.6) cost += (kind === 'path' ? 0.7 : 3) / max(0.6, deep);
+      // How square on the camera sees the plate on the desk, and the frames that have it in the picture.
+      const square = Math.abs(cos(at.turn - yaw)), dx = at.x - x, dz = at.z - z, usual = { side: upright ? 0 : ASIDE, near: NEAR, cut: 0 };
+      const frames = kind !== 'path' ? [usual]
+        : pathFrames({ ...usual, across: dx * rt[0] + dz * rt[1], toward: dx * d[0] + dz * d[1], turn: at.turn - yaw, aspect: aspect(), lens: LENS });
+      for (const { side, near, cut } of frames) {
+        const pos = (k, rise = Math.tan(pitch)) => [x + d[0] * k + rt[0] * side, 0.8 + k * rise, z + d[1] * k + rt[1] * side];
+        // Where someone is from the lens k metres away: how deep into the picture, and how far across it.
+        const from = (k, p) => { const [cx, , cz] = pos(k); return { deep: (cx - p.x) * d[0] + (cz - p.z) * d[1], across: (p.x - cx) * rt[0] + (p.z - cz) * rt[1] }; };
+        let cost = Math.abs(turn) * 0.5 + pitch + (kind === 'path' ? (1 - square) * 0.8 + cut * CUT_COST + (near - NEAR) * AWAY_COST : 0);
+        // Whoever sits nearer the camera is seen from behind, the bigger the nearer.
+        for (const o of others) {
+          const { deep, across } = from(near, o.pos);
+          if (deep > 0.2 && deep < near - 0.2 && Math.abs(across) < deep * 0.6) cost += (kind === 'path' ? 0.7 : 3) / max(0.6, deep);
+        }
+        const faces = kind === 'path' ? [] : others.filter((o) => {
+          const { deep, across } = from(ROOM_FAR, o.pos);
+          return deep > ROOM_FAR + 0.2 && Math.abs(across) < deep * ROOM_WIDE && cos(toward(o, r.pos) - yaw) > 0.3;
+        });
+        views.push({ yaw, d, rt, pos, near, look: lookFrom(rt, side), faces, behind, base: cost, cost });
       }
-      const faces = kind === 'path' ? [] : others.filter((o) => {
-        const { deep, across } = from(ROOM_FAR, o.pos);
-        return deep > ROOM_FAR + 0.2 && Math.abs(across) < deep * ROOM_WIDE && cos(toward(o, r.pos) - yaw) > 0.3;
-      });
-      views.push({ yaw, d, rt, pos, faces, behind, base: cost, cost });
     }
     views.sort((a, b) => a.cost - b.cost);
     // A pillar, a plant or a cooler standing large before the room, or before them in the close-up, counts
@@ -164,25 +168,25 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
         if (!rooms.has(v.yaw)) {
           let faces = 0;
           for (const o of v.faces) if (faces < FULL_ROOM && sees([o.pos.x, HEAD_Y, o.pos.z], lens)) faces++;
-          rooms.set(v.yaw, { faces, cost: covered(sees, lens, lookFrom(v.rt), ROOM_LENS, ROOM_FAR - 0.6) * COVER_COST - faces * FACE_WORTH });
+          rooms.set(v.yaw, { faces, cost: covered(sees, lens, v.look, ROOM_LENS, ROOM_FAR - 0.6) * COVER_COST - faces * FACE_WORTH });
         }
         const room = rooms.get(v.yaw);
         v.faces.length = min(v.faces.length, room.faces);
-        v.cost = v.base + room.cost + covered(sees, v.pos(NEAR), lookFrom(v.rt), LENS, NEAR - 0.7) * COVER_COST;
+        v.cost = v.base + room.cost + covered(sees, v.pos(NEAR), v.look, LENS, NEAR - 0.7) * COVER_COST;
       }
       views.sort((a, b) => a.cost - b.cost);
     }
     // At best nothing stands close beside them at the edge of the picture (2), and what they hold is in full
     // sight (1). Their face, and the plate's place, always are.
-    for (const strict of [2, 1, 0]) for (const { yaw, d, rt, pos, faces, behind } of views) {
+    for (const strict of [2, 1, 0]) for (const { yaw, d, rt, pos, near, look, faces, behind } of views) {
       const lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
       if (others.some((o) => offLine(o.pos, lens, stand) < CLEAR_M)) continue;
-      if (![lens, pos(NEAR), wide].every((c) => sees([x, HEAD_Y, z], c, 0.3) && (!strict || sees(held, c)) && (kind !== 'path' || sees([at.x, at.y + 0.13, at.z], c)))) continue;
-      if (strict > 1 && ![lens, pos(NEAR)].every((c) => sees([x, WAIST_Y, z], c))) continue;
+      if (![lens, pos(near), wide].every((c) => sees([x, HEAD_Y, z], c, 0.3) && (!strict || sees(held, c)) && (kind !== 'path' || sees([at.x, at.y + 0.13, at.z], c)))) continue;
+      if (strict > 1 && ![lens, pos(near)].every((c) => sees([x, WAIST_Y, z], c))) continue;
       if (strict > 1 && kind === 'path' && ![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], lens))) continue;
       // Nor do they fly through a wall on the way in from the overhead view, or on the way back.
       if (strict && !sees([wide[0] + sin(getYaw()) * OPEN_M, wide[1] + OPEN_M * 0.7, wide[2] + cos(getYaw()) * OPEN_M], wide)) continue;
-      return { yaw, d, rt, pos, lens, at, behind, stand, faces: faces.length, look: lookFrom(rt) };
+      return { yaw, d, rt, pos, near, lens, at, behind, stand, faces: faces.length, look };
     }
     return null;
   }
@@ -246,14 +250,14 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     }
     return true;
   }
-  function keys(kind, { pos, look }, b) {
+  function keys(kind, { pos, near, look }, b) {
     const key = (t, k) => ({ t, pos: pos(k), look, fov: LENS }), over = (t) => ({ t, overhead: true });
     const room = (t, k) => ({ t, pos: pos(k, ROOM_RISE), look, fov: ROOM_LENS });
     if (kind === 'legend') {
       // The room as it turns, in to them while it holds its breath, and out again as it cheers.
       return [over(0), room(1, ROOM_FAR), room(b.hush, ROOM_FAR - 0.2), key(b.halo - 0.15, NEAR), key(b.card, NEAR - 0.06), room(b.card + 1.1, ROOM_FAR - 0.5), room(b.close, ROOM_FAR - 0.3), over(b.end)];
     }
-    return [over(0), key(min(1.05, b.put - 0.1), FAR), key(b.down, FAR - 0.05), key(b.stats[0], NEAR), key(b.close, NEAR - 0.08), over(b.end)];
+    return [over(0), key(min(1.05, b.put - 0.1), FAR), key(b.down, FAR - 0.05), key(b.stats[0], near), key(b.close, near - PUSH), over(b.end)];
   }
 
   // Two people come over to stand beside and behind them; anyone sitting close by joins in from the chair.
@@ -273,7 +277,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       const far = (o) => hypot(o.pos.x - q.x, o.pos.z - q.z);
       // Off every chair: their backs and arms reach past what the walk grid blocks.
       if (hypot(s.chairAt.x - q.x, s.chairAt.z - q.z) < SEAT_M || office.current.desks.some((k) => k.id !== r.seat && hypot(k.seat.x - q.x, k.seat.z - q.z) < SEAT_M)) continue;
-      if (nav.isBlocked(q.x, q.z, 0.28) || [lens, s.view.pos(NEAR)].some((c) => offLine(stand, c, q) < HIDES_M) || !sees([q.x, HEAD_Y, q.z], lens)) continue;
+      if (nav.isBlocked(q.x, q.z, 0.28) || [lens, s.view.pos(s.view.near)].some((c) => offLine(stand, c, q) < HIDES_M) || !sees([q.x, HEAD_Y, q.z], lens)) continue;
       if (s.mates.some(({ temp: { goal } }) => hypot(goal.x - q.x, goal.z - q.z) < 0.7 || offLine(goal, lens, q) < HIDES_M || offLine(q, lens, goal) < HIDES_M)) continue;
       const m = free.filter((o) => !o.temp && far(o) < COME_M).sort((a, b) => far(a) - far(b)).find((o) => clear(o, q));
       if (!m || seats.some((o) => o !== m && o !== r && far(o) < 0.55)) continue;

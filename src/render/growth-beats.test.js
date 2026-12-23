@@ -1,6 +1,27 @@
 import { describe, it, expect } from 'vitest';
-import { LEGEND, SMALL, pathBeats, pathScene } from './growth-beats.js';
+import { LEGEND, PUSH, SMALL, pathBeats, pathFrames, pathScene } from './growth-beats.js';
 import { FULL_GAP_S } from './training-beats.js';
+
+describe('the close-up of a career path', () => {
+  const at = (across, more = {}) => ({ across, toward: 0, turn: 0, aspect: 16 / 9, lens: 38, side: 0.56, near: 2.45, ...more });
+  // How far out the plate's far end is, 1 being the picture's edge.
+  const reach = (o) => {
+    const { side, near } = pathFrames(o).at(-1), half = Math.tan((19 * Math.PI) / 180) * o.aspect;
+    return Math.max(...[-0.27, 0.27].map((s) => Math.abs(o.across + s * Math.cos(o.turn) - side) / ((near - PUSH - o.toward + s * Math.sin(o.turn)) * half)));
+  };
+  it('is the usual one with the plate on their screen close by', () => {
+    expect(pathFrames(at(-0.2))).toEqual([{ side: 0.56, near: 2.45, cut: 0 }]);
+  });
+  it('has a frame with all of a plate further to the left, however it is turned', () => {
+    for (const across of [-0.6, -0.8, -0.95]) for (const turn of [-1, -0.4, 0, 0.4, 1]) expect(reach(at(across, { turn }))).toBeLessThan(1);
+    expect(pathFrames(at(-0.8))[0]).toMatchObject({ side: 0.56, near: 2.45 });
+    expect(pathFrames(at(-0.8))[0].cut).toBeGreaterThan(0);
+  });
+  it('says how much of it a frame cuts off, and does not back away for it on an upright phone', () => {
+    expect(pathFrames(at(-3)).every((f) => f.cut > 0)).toBe(true);
+    expect(pathFrames(at(-0.8, { aspect: 0.46, side: 0 }))).toMatchObject([{ side: 0, near: 2.45 }]);
+  });
+});
 
 describe('what a career path gets when it is picked', () => {
   const recent = { sinceStaged: FULL_GAP_S - 1 };
