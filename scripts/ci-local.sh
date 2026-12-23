@@ -185,7 +185,7 @@ pjoin() { # <start time> [phase name]
 # The tooling self-tests (the CI, lock, hook and guard scripts' own tests) run only when the change
 # touches scripts/ or .claude/ (where those scripts, the timing log and the perf budget live) or the
 # package files and vite.config.js (the tools' dependencies and dev servers); the main guard
-# (CI_FULL=1) runs them on every main commit.
+# (CI_FULL=1) runs them when a release is cut.
 tool_changes=1
 if [ "$full_delta" = 1 ]; then
   tool_mb="$CI_FULL_BASE"; tool_files="$delta"
@@ -444,8 +444,7 @@ if [ "${CI_FULL:-}" = 1 ] && github_test_passed; then
   record test:fast "skipped: GitHub's test check passed on this commit" 0; timing_log kind=step tool=ci-local step=test:fast skipped=1 github=1 wall_s=0 exit=0
 else gh_step test:fast test npm run test:fast -- --maxWorkers="$VITEST_WORKERS"; fi
 # The whole-game cases test:fast leaves out (tests/**/*.full.test.js) play many games, which takes minutes.
-# A PR run does not play them: the main guard (CI_FULL=1) plays all of them on every main commit and files
-# the issue when one breaks, and the author fixes forward.
+# A PR run does not play them: the main guard (CI_FULL=1) plays all of them when a release is cut.
 full_check() {
   local workers="--maxWorkers=$VITEST_WORKERS" rc=0 exits=0 rest=0
   if [ -z "$REMOTE" ]; then npm run test:full -- "$workers"; return; fi

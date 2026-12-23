@@ -4,6 +4,18 @@ import { SV_NODS } from './sv-nods.js';
 import { DOTCOM_EVENTS } from './dotcom.js';
 import { WEB2_EVENTS } from './web2.js';
 import { PREINTERNET_EVENTS } from './preinternet.js';
+
+// The first user test's choices, with B.pacing.firstTest on and off. {testStuck} is what the stranger got stuck on.
+const FIRST_TEST_CHOICES = [
+  { label: 'Watch in silence', hint: 'See what goes wrong. About a week to fix it, and better reviews at launch', effects: { userTest: 'watch' }, outcome: '{testStuck} Fixing it takes about a week.' },
+  { label: 'Explain everything as they go', hint: 'The team feels great. Any problem is still there at launch', effects: { teamMeaning: 3, userTest: 'explain' }, outcome: 'They love it! They loved the explanation, anyway.' },
+  { label: 'Skip it and keep building', hint: 'Launch about a week sooner. Any problem is still there at launch', effects: { userTest: 'skip' }, outcome: 'You will find out what users think at launch. Like everyone does.' },
+];
+const QUIET_TEST_CHOICES = [
+  { label: 'Watch in silence', hint: 'It hurts. Everyone learns faster for 8 weeks', effects: { teamMeaning: -1, modifier: { key: 'xp', value: 0.15, weeks: 8, label: 'Lessons from the user test' } }, outcome: 'They look for the save button for four minutes. Nobody breathes. Nobody forgets it.' },
+  { label: 'Explain everything as they go', hint: 'Feels great; the team is happier, and learns nothing', effects: { teamMeaning: 3 }, outcome: 'They love it! They loved the explanation, anyway.' },
+  { label: 'Skip it and keep building', hint: 'A little more output for 4 weeks', effects: { modifier: { key: 'output', value: 0.05, weeks: 4, label: 'Heads down' } }, outcome: 'You will find out what users think at launch. Like everyone does.' },
+];
 import { AI_INTERVIEW_EVENTS } from './ai-interviews.js';
 import { Y2K_EVENTS } from './y2k.js';
 import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
@@ -783,11 +795,9 @@ const list = [
     stage: { prop: 'visitor_chair', anchor: 'subjectDesk' },
     title: 'The first user test',
     text: 'A real person, found through a friend of a friend, is about to try {company}\'s first product. The founders are hiding behind a door.',
-    choices: [
-      { label: 'Watch in silence', hint: 'It hurts. Everyone learns faster for 8 weeks', effects: { teamMeaning: -1, modifier: { key: 'xp', value: 0.15, weeks: 8, label: 'Lessons from the user test' } }, outcome: 'They look for the save button for four minutes. Nobody breathes. Nobody forgets it.' },
-      { label: 'Explain everything as they go', hint: 'Feels great; the team is happier, and learns nothing', effects: { teamMeaning: 3 }, outcome: 'They love it! They loved the explanation, anyway.' },
-      { label: 'Skip it and keep building', hint: 'A little more output for 4 weeks', effects: { modifier: { key: 'output', value: 0.05, weeks: 4, label: 'Heads down' } }, outcome: 'You will find out what users think at launch. Like everyone does.' },
-    ],
+    // Under B.pacing.firstTest it waits for an answer and changes the product (src/sim/first-test.js).
+    get noExpire() { return B.pacing.firstTest; },
+    get choices() { return B.pacing.firstTest ? FIRST_TEST_CHOICES : QUIET_TEST_CHOICES; },
   },
   // Ladder chunk: the lockdown, the work policy, office pets, and the rival
   {

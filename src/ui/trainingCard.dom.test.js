@@ -56,6 +56,32 @@ it('shows the range a program can give before paying', () => {
   expect(offerLines(offer)).toEqual(['+66 XP', 'Craft +0 to +6', 'one other skill +0 to +6', 'meaning +8', 'a little brand']);
 });
 
+it('leaves the card alone from one frame to the next when no side of the person has room', () => {
+  vi.useFakeTimers();
+  const frames = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => frames.push(fn));
+  const layer = document.createElement('div');
+  // A person who fills the window leaves no room beside them, above or below.
+  const whole = () => ({ left: 0, top: 0, width: window.innerWidth, height: window.innerHeight });
+  createTrainingCard(layer, { getState: () => ({ staff: [{ id: 's1', name: 'Priya Rao' }] }), getRenderer: () => ({ screenRectOf: whole }) });
+  send({ phase: 'open', size: 'medium', landed, others: [], more: 0 });
+  const el = layer.querySelector('.trc');
+  expect(el.classList.contains('trc-placed')).toBe(false);
+  const seen = new MutationObserver(() => {});
+  seen.observe(el, { attributes: true, attributeFilter: ['class'] });
+  for (let i = 0; i < 3; i++) frames.shift()();
+  expect(seen.takeRecords()).toEqual([]);
+  send({ phase: 'close' });
+  vi.runAllTimers();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+it('lists the know-how a landing brought when no card tells it', () => {
+  const [told] = createGrowth().add([landed, { type: 'skillTrained', staffId: 's1', skill: 'polish', gain: 8 }], 9);
+  expect(told.trained).toEqual(['Know-how +11', 'Craft +8']);
+});
+
 it('raises nothing else for someone whose training landed', () => {
   const growth = createGrowth();
   const out = growth.add([landed, { type: 'levelUp', staffId: 's1', level: 5 }, { type: 'skillTrained', staffId: 's1', skill: 'polish', gain: 8 }], 9, new Set(['s1']));

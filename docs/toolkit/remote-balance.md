@@ -1,5 +1,5 @@
 ---
-tool: `node scripts/remote-balance.mjs <balance|pair> [their options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]`, `.github/workflows/balance.yml`
+tool: `node scripts/remote-balance.mjs <balance|pair|exec|tests --pr N> [their options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]`, `.github/workflows/balance.yml`
 section: sim
 who: sim, designer, integrator, reviewer
 covers: scripts/remote-balance.mjs scripts/remote-queue.mjs scripts/remote-queue.test.sh .github/workflows/balance.yml
@@ -10,7 +10,9 @@ Run it with `run_in_background`: it waits for the run, prints the table and the 
 
 `exec` plays anything else that is committed: `node scripts/remote-balance.mjs exec --ref <ref> --shards 6 -- node scripts/probe.mjs . 200 {shard} {shards}` runs the command in the ref's tree on each shard and prints every shard's stdout in shard order. It exits with the highest code any shard's command returned. A command that isn't `node` gets `npm ci` first, so a long test file works: `exec -- npx vitest run tests/sim/balance.test.js`. The era exit test splits by start, one of the seven to a shard (`sh` turns the 0-based `{shard}` into the test's 1-based one): `exec --shards 7 -- sh -c 'ERA_EXITS_SHARD=$(({shard}+1))/{shards} npx vitest run tests/sim/era-exits.full.test.js'`.
 
-- Only commits pushed to a branch of this repository are played; a checkout with uncommitted changes in `src` or `scripts` is refused. `--ref` (balance) and `--a`/`--b` (pair) take a ref or a checkout directory.
+**A review's long tests run here, not on this machine.** `node scripts/remote-balance.mjs tests --pr <n>` plays the balance test and the seven era exit starts on eight shards, on the PR's head as GitHub merged it into main (`refs/pull/<n>/merge`), prints each shard's output and exits with the highest code. It refuses a fork, an author outside main's `scripts/ci-trusted`, a PR that is not open and one GitHub has not merged yet (a conflict, or a push moments ago). The runner plays a merge commit only when both its parents are on this repository's branches.
+
+- Only commits pushed to a branch of this repository are played (and such a merge); a checkout with uncommitted changes in `src` or `scripts` is refused. `--ref` (balance) and `--a`/`--b` (pair) take a ref or a checkout directory.
 - Options are the local tools'. `--jobs`, `--timeout`, `--screen` and `--expect` are accepted and have no effect: the whole run is played.
 - `--baseline` takes `main` or a JSON file from an earlier run.
 - `--start` starts the run and exits; `--fetch <id>` (with the same options) waits for it and brings it back. An interrupted wait cancels the run it started, but not a fetched one.

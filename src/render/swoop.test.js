@@ -231,20 +231,20 @@ describe('ending it by a press', () => {
 
 describe('when one plays', () => {
   const PRINTER = { c: { x: 0, z: 0 }, bat: { x: 0.9, z: 0 }, hits: [1, 2] };
-  let rig, busy, live, swoops, cam, dropNow, announced;
+  let rig, busy, live, swoops, cam, dropNow, announced, inTheWay;
   const heard = (e) => announced.push(e.detail);
   const settings = (detail) => window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail }));
   beforeEach(() => {
-    rig = fakeRig(); busy = false; live = []; announced = []; dropNow = vi.fn();
+    rig = fakeRig(); busy = false; live = []; announced = []; inTheWay = []; dropNow = vi.fn();
     cam = createMomentCamera(rig);
     const spotlights = {
       begin: (kind, cut) => { const key = `${kind}-${live.length + 1}`; live.push({ kind, key, cut }); return key; },
       end: (key) => { live = live.filter((s) => s.key !== key); },
     };
-    const office = { current: { L: { W: 14, D: 10 }, columns: [] }, placed: new Map([['d', { desk: { seat: { x: 0, z: 0 } } }]]), dropNow, sightBlockers: () => ({ targets: [], drawn: () => true }) };
+    const office = { current: { L: { W: 14, D: 10 }, columns: [] }, placed: new Map([['d', { desk: { seat: { x: 0, z: 0 } } }]]), dropNow, sightBlockers: () => ({ targets: inTheWay, drawn: () => true }) };
     swoops = createSwoops({
       rig, busy: () => busy, getOffice: () => office,
-      getStaff: () => ({ spotlights, giveViewBack: cam.giveBack }),
+      getStaff: () => ({ spotlights, giveViewBack: cam.giveBack, launches: { finish() {} } }),
       getSurroundings: () => ({ exterior: () => FLOOR, holdTraffic() {} }),
     });
     swoops.setGame(1);
@@ -254,6 +254,24 @@ describe('when one plays', () => {
   afterEach(() => { swoops.dispose(); window.removeEventListener('hitl:swoop', heard); });
   const move = () => { const m = swoops.beforeMove(); if (m) swoops.move(); return m; };
   const smash = () => askSwoop('printer_jam', PRINTER);
+  const launch = () => askSwoop('launch', { seat: { x: 0, z: 0 }, screen: { x: 0, y: 0.8, z: 0.6 }, head: 1.02, facing: 0, heads: [] });
+
+  it('films a smash and a launch past a sprite in the way, and neither through a wall', () => {
+    const over = new THREE.Group();
+    for (let x = -2; x <= 2; x += 0.5) for (let z = -2; z <= 2; z += 0.5) { const s = new THREE.Sprite(new THREE.SpriteMaterial()); s.position.set(x, 0.6, z); over.add(s); }
+    over.updateMatrixWorld(true);
+    for (const shot of [smash, launch]) {
+      inTheWay = [over];
+      swoops.setGame(shot === smash ? 2 : 3);
+      expect(shot()).toBeTruthy();
+      swoops.cancel();
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3, 1.2), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+      wall.updateMatrixWorld(true);
+      inTheWay = [wall];
+      swoops.setGame(shot === smash ? 4 : 5);
+      expect(shot()).toBeFalsy();
+    }
+  });
 
   it('holds the clock for the whole office move, and lets go after it', () => {
     expect(move()).toEqual({ wait: MOVE.fall });
