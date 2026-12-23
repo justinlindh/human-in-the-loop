@@ -1,4 +1,4 @@
-// The presentation clock: what the player sees (toast queue and lifetimes, reveals, call turns, peeks,
+// The presentation clock: what the player sees (toast queue and lifetimes, reveals, call turns,
 // HUD throttles) is timed by the frames the host draws, not by the wall clock, so a stalled machine
 // shows the same sequence a fast one does. The host calls `pTick(dtMs)` once per frame with a capped
 // delta. Input-only timers (tooltips, confirm holds, focus) stay on the wall clock.

@@ -3,7 +3,7 @@
 # and judges what came back. release.sh starts it for the commit it tests; ci-local.sh collects each step.
 # Usage: scripts/release-remote.sh start <dir> <sha>
 #          runs to the end of the GitHub run (start it in the background), leaving its output in <dir>
-#        scripts/release-remote.sh collect <dir> <sha> <exits|balance>
+#        scripts/release-remote.sh collect <dir> <sha> <exits|balance|full>
 #          waits for that result. 0 every shard of the step passed on <sha>; 1 a test failed; 75 GitHub
 #          did not deliver (failed, too long, or a shard lost), so run the step here
 # The run goes to the front of the line for GitHub's runners (scripts/remote-queue.mjs).
@@ -13,11 +13,15 @@
 # counts against neither; HITL_RELEASE_REMOTE_BACKSTOP (default the wait plus two hours) is the most
 # the whole command may take.
 set -uo pipefail
-usage="usage: scripts/release-remote.sh start <dir> <sha> | collect <dir> <sha> <exits|balance>"
+usage="usage: scripts/release-remote.sh start <dir> <sha> | collect <dir> <sha> <exits|balance|full>"
 verb="${1:-}" dir="${2:-}" sha="${3:-}" part="${4:-}"
 # `exits` is the era exit test, most of test:full's time, split by ERA_EXITS_SHARD. The shard after its
-# own plays the balance suite. The other whole-game files run here.
-EXITS=7 SHARDS=8
+# own plays the balance suite. `full` is every other whole-game file outside tests/tools, which needs this
+# machine's browser and GPU: the pre-internet runway file in three parts by test name (the last takes
+# every name the first two do not, so none is missed), and the rest together.
+EXITS=7 SHARDS=12
+runway=tests/sim/preinternet-runway.full.test.js
+first_handoff='for balanced, costs' second_handoff='for sensible, is absorbed'
 limit="${HITL_RELEASE_REMOTE_WAIT:-2400}"
 backstop="${HITL_RELEASE_REMOTE_BACKSTOP:-$((limit + 7200))}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,8 +29,14 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ "$verb" = start ] && [ $# -eq 3 ]; then
   # Each shard says which commit it played and how it ended, so collect can tell a whole run from a part.
   shard="echo \"release-remote: shard {shard} at \$(git rev-parse HEAD)\"
-    if [ {shard} -lt $EXITS ]; then ERA_EXITS_SHARD=\$(({shard}+1))/$EXITS npx vitest run tests/sim/era-exits.full.test.js
-    else npx vitest run tests/sim/balance.test.js; fi
+    case {shard} in
+      $EXITS) npx vitest run tests/sim/balance.test.js ;;
+      $((EXITS + 1))) npx vitest run $runway -t '$first_handoff' ;;
+      $((EXITS + 2))) npx vitest run $runway -t '$second_handoff' ;;
+      $((EXITS + 3))) npx vitest run $runway -t '^(?!.*($first_handoff|$second_handoff))' ;;
+      $((EXITS + 4))) npx vitest run .full.test.js --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js --exclude $runway ;;
+      *) ERA_EXITS_SHARD=\$(({shard}+1))/$EXITS npx vitest run tests/sim/era-exits.full.test.js ;;
+    esac
     rc=\$?; echo \"release-remote: shard {shard} exit \$rc\"; exit \$rc"
   read -r -a remote <<<"${HITL_REMOTE_BALANCE:-node $here/remote-balance.mjs}"
   rm -f "$dir/rc"
@@ -43,7 +53,8 @@ fi
 [ "$verb" = collect ] && [ $# -eq 4 ] || { echo "$usage" >&2; exit 2; }
 case "$part" in
   exits) first=0 end=$EXITS ;;
-  balance) first=$EXITS end=$SHARDS ;;
+  balance) first=$EXITS end=$((EXITS + 1)) ;;
+  full) first=$((EXITS + 1)) end=$SHARDS ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
 

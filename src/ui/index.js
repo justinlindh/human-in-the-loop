@@ -30,7 +30,6 @@ import { watchFullscreen } from './fullscreen.js';
 import { pacingOn } from './pacing.js';
 import { createAmbient, routeAmbient } from './ambient.js';
 import { createTitle } from './title.js';
-import { erasPreview } from './eraPreview.js';
 import { createGameOver } from './gameover.js';
 import { createTutorial, tutorialDone } from './tutorial.js';
 import { createBuildMode } from './buildmode.js';
@@ -53,7 +52,7 @@ import { createSwoopFade } from './swoop.js';
 import { retireOptions, ipoChecklist } from './retire.js';
 import { orderGoals } from './goalOrder.js';
 import { dealBeats } from './deals.js';
-import { createMailButton, mailBeats, mailOn } from './mail.js';
+import { createMailButton, letterArrived, mailOn } from './mail.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
 import { GOALS, GOAL, goalReward, SIM_HAS_MEANING_UNLOCK, unlockInfo, CATALOG } from './v2content.js';
@@ -88,9 +87,9 @@ export function createUI({ root, getState, dispatch, controls }) {
   // Cards, launch results, the tutorial and the game's toasts wait while a spotlight holds the clock,
   // and while a scene the player let go by opening a menu still plays behind that menu.
   const holdForMoment = () => spotlightActive() || (playerMenuOpen() && !!(controls.renderer ?? controls.getRenderer?.())?.spotlight?.());
-  // Under quietToasts nothing is toasted over an open decision; it waits (a warning stays queued first).
+  // Nothing is toasted over an open decision; it waits (a warning stays queued first).
   let decisionOpen = () => false;
-  const toasts = createToasts(layer, { canShow: () => !holdForMoment() && !(pacingOn('quietToasts') && decisionOpen()), quiet: () => pacingOn('quietToasts') });
+  const toasts = createToasts(layer, { canShow: () => !holdForMoment() && !decisionOpen() });
   const ambient = createAmbient();
   let lastSpeed = 1;
 
@@ -165,7 +164,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   };
 
   const advisors = createAdvisors({
-    ctx, layer, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null, panels: PANELS, getSpeed: () => controls.getSpeed?.() ?? 1, held: () => holdForMoment(),
+    ctx, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null, panels: PANELS, getSpeed: () => controls.getSpeed?.() ?? 1, held: () => holdForMoment(),
     openGoals: () => goalsModal(),
   });
   ui.advisorButton = advisors.button;
@@ -260,7 +259,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       const label = host ? (MENU.find((m) => m.id === host)?.label ?? host) : null;
       return { key, menuId: host, menuLabel: label };
     });
-    // Under unlockPips only a whole new system (a menu appearing, Meaning) gets a card without an era;
+    // Only a whole new system (a menu appearing, Meaning) gets a card without an era;
     // the rest wait behind the menu's New pip and one toast.
     const split = splitUnlocks(items, era);
     const pipped = pipToast(split.pip, (k) => unlockInfo(k).title);
@@ -290,7 +289,7 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   function goalsModal() {
     const s = getState();
-    const list = orderGoals(GOALS, s).filter((g) => s.goals?.[g.id] && (erasPreview || !s.goals[g.id].skipped));
+    const list = orderGoals(GOALS, s).filter((g) => s.goals?.[g.id]);
     let group = null;
     const body = h('div.goallist', null, ...list.flatMap((g) => {
       const st = s.goals[g.id];
@@ -432,15 +431,11 @@ export function createUI({ root, getState, dispatch, controls }) {
     const fresh = itemsSeen ? now.filter((id) => !itemsSeen.has(id)) : [];
     itemsSeen = new Set(now);
     if (!fresh.length) return;
-    // Under unlockPips new items are a New pip on Office and one toast, not a card.
-    if (pacingOn('unlockPips')) {
-      const text = officePipText(fresh.map((id) => CATALOG[id]?.name).filter(Boolean));
-      if (!text) return;
-      if (menu.current !== 'office') { newMenus.add('office'); menu.setNew('office', true); }
-      toasts.push(text, 'good', { action: () => menu.open('office', { focus: fresh[0] }) });
-      return;
-    }
-    announcer.items(fresh);
+    // New items are a New pip on Office and one toast, not a card.
+    const text = officePipText(fresh.map((id) => CATALOG[id]?.name).filter(Boolean));
+    if (!text) return;
+    if (menu.current !== 'office') { newMenus.add('office'); menu.setNew('office', true); }
+    toasts.push(text, 'good', { action: () => menu.open('office', { focus: fresh[0] }) });
   }
 
   let lastPanelAt = -Infinity;
@@ -523,14 +518,6 @@ export function createUI({ root, getState, dispatch, controls }) {
     beats.quiet.forEach((text, i) => chat.add({ channel: 'wins', from: '@sales', text, id: `deal${state.week}-${i}` }, state.week));
   }
 
-  // New mail: one toast that opens it for mail that waits on an answer or is important, and a soft ping.
-  function onMail(events, state) {
-    if (!events.some((e) => e.type === 'mail')) return;
-    const beats = mailBeats(events, state);
-    for (const t of beats.toasts) toasts.push(t.text, 'good', { glyph: 'mail', action: () => menu.open('mail', { mailId: t.mailId }) });
-    if (beats.ping) sfx('blip');
-  }
-
   function handleEvents(events, state) {
     const unlockKeys = events.filter((e) => e.type === 'unlock').map((e) => e.key);
     const era = events.find((e) => e.type === 'era') ?? null;
@@ -538,14 +525,15 @@ export function createUI({ root, getState, dispatch, controls }) {
     next?.handleEvents(events, state);
     onGrowth(events, state);
     onDeals(events, state);
-    onMail(events, state);
+    // A letter arrives with a soft ping only: the Mail button counts it.
+    if (letterArrived(events, state)) sfx('blip');
     // The sim records the squads unlock without an event; the week it lands gets one toast.
     if (state.unlocks?.squads === state.week && squadsToldWeek !== state.week && state.week > 0) {
       squadsToldWeek = state.week;
       toasts.push('Squads are here: group people into teams that work as a unit. They are in Staff.', 'good', { action: () => menu.open('staff', { tab: 'squads' }) });
       if (menu.current !== 'staff') { newMenus.add('staff'); menu.setNew('staff', true); }
     }
-    // Under oneLaunchCard the launch card carries the news, so the sim's "<name> launched!" toast is dropped
+    // The launch card carries the news, so the sim's "<name> launched!" toast is dropped
     // for a product the card is about.
     const carded = [];
     for (const e of events) {
@@ -569,9 +557,9 @@ export function createUI({ root, getState, dispatch, controls }) {
           // A new market trend's toast also says what it does to products.
           const trend = e.trendId ?? (/^Trend: /.test(e.text) ? state.market?.trend : null);
           const text = trend && trend !== 'steady' ? `${e.text} ${trendSummary(trend)}` : e.text;
-          // Status news (progress, time off, moods, trends) goes to the world under quietToasts; a toast without
-          // a topic, or news nothing draws, stays a toast.
-          if (routeAmbient(ambient, e, state, { quiet: pacingOn('quietToasts') })) break;
+          // Status news (progress, time off, moods, trends) goes to the world; a toast without a topic, or news
+          // nothing draws, stays a toast.
+          if (routeAmbient(ambient, e, state)) break;
           if (launchToastCarded(carded, e.text)) break;
           if (next) { next.news(text, state); break; }
           const opts = who ? { action: () => menu.open('staff', { staffId: who.id, pickPath: true }) } : {};
@@ -597,7 +585,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           resolutions.add(e);
           // A severe incident's resolution heads the postmortem decision that follows; a minor one gets a toast.
           if (e.severity >= 4) break;
-          if (routeAmbient(ambient, e, state, { quiet: pacingOn('quietToasts') })) break;
+          if (routeAmbient(ambient, e, state)) break;
           toasts.push(`${recoveryText(state, e)} after ${e.weeks} week${e.weeks === 1 ? '' : 's'}.`, 'good', {
             action: () => {
               let close = null;
@@ -610,7 +598,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         }
         case 'incident': {
           const p = state.products.find((x) => x.id === e.productId);
-          if (routeAmbient(ambient, e, state, { quiet: pacingOn('quietToasts') })) break;
+          if (routeAmbient(ambient, e, state)) break;
           toasts.push(e.caught ? `An overseer caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
           break;
         }
@@ -618,20 +606,16 @@ export function createUI({ root, getState, dispatch, controls }) {
           // Not said twice: the new screen's chat may already carry it.
           if (!next?.showsAward(e)) toasts.push(e.text, 'good', { always: true, glyph: 'award' }); break;
         case 'launch': {
-          // New products always get the launch popup; updates only when the score moved noticeably.
+          // A new product gets the launch card. An update never does: a "shipped" bubble over the team says it
+          // (with the version before's score, when the sim gives one), and the sim's toast stays only when
+          // nothing draws the bubble.
           const p = state.products.find((x) => x.id === e.productId);
-          // The sim says what the version before scored (null for a new product) and why a lower score fell.
-          const prev = e.prevScore ?? undefined;
-          // Under oneLaunchCard an update never gets a card: a "shipped" bubble over the team says it, and
-          // the sim's toast stays only when nothing draws the bubble.
-          if (p && p.version > 1 && pacingOn('oneLaunchCard')) {
-            if (routeAmbient(ambient, e, state, { oneLaunchCard: true, prevScore: prev, dropReason: e.dropReason })) carded.push(p.name);
+          if (p && p.version > 1) {
+            if (routeAmbient(ambient, e, state, { prevScore: e.prevScore ?? undefined })) carded.push(p.name);
             break;
           }
-          if (!p || p.version <= 1 || prev === undefined || Math.abs(p.score - prev) > 0.5) {
-            popups.queueLaunch(e.productId, prev !== undefined && p && p.score < prev ? { prevScore: prev, dropReason: e.dropReason } : null);
-            if (p) carded.push(p.name);
-          }
+          popups.queueLaunch(e.productId);
+          if (p) carded.push(p.name);
           break;
         }
         case 'featEarned': {

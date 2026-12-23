@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Waits on a pull request after a push, from GitHub state only: it never starts local CI (the auto-CI
-# timer does). Main does not require a branch to be up to date, so a PR that is only behind main waits
+# Waits on a pull request after a push, from GitHub state only: it never starts local CI. Main does not require a branch to be up to date, so a PR that is only behind main waits
 # for its checks and merges as it is. It merges origin/main into the PR's branch in this worktree (merge,
 # never rebase), runs the tests, pushes, and waits on the new head in two cases only: the PR conflicts
 # with main, or a check failed while the branch is behind main (once, in case main fixes it). --update
 # merges main in whenever the PR is behind.
 #
 # Usage: scripts/wait-for.sh <pr> [--merged] [--update | --no-update] [--test "<cmd>"] [--poll <s>]
-#                                  [--pickup <min>] [--timeout <min>]
+#                                  [--timeout <min>]
 #        scripts/wait-for.sh --issue <n> [--poll <s>] [--timeout <min>]
 #   --repo       the PR's or issue's repository (owner/name), for the site repository; run it from a
 #                checkout of that repository
@@ -17,7 +16,6 @@
 #   --test       the test command gating the push (default: `nice -n 10 npm run test:push`, the tests
 #                related to the branch's changes, where package.json has that script, else npm test;
 #                the PR's required GitHub test check runs the whole suite on the pushed head)
-#   --pickup     warn once when local-ci hasn't reported on the head after this many minutes (default 15)
 #   --issue      wait until an issue closes (or, given a pull request number, until it merges or closes)
 # Green means every status the base branch requires (branch protection, less review) passed and no
 # GitHub check is still running; without access to the protection rules, local-ci stands in.
@@ -27,7 +25,7 @@
 #   merge or push is due; 8 pushing the merge of main failed; 124 timed out.
 set -uo pipefail
 
-pr="" issue="" repo="" merged=0 update=auto test_cmd="" poll=60 pickup=15 timeout=240
+pr="" issue="" repo="" merged=0 update=auto test_cmd="" poll=60 timeout=240
 while [ $# -gt 0 ]; do
   case "$1" in
     --merged) merged=1 ;;
@@ -35,7 +33,7 @@ while [ $# -gt 0 ]; do
     --no-update) update=never ;;
     --test) test_cmd="$2"; shift ;;
     --poll) poll="$2"; shift ;;
-    --pickup) pickup="$2"; shift ;;
+    --pickup) shift ;; # accepted and ignored: older watchers may pass it
     --timeout) timeout="$2"; shift ;;
     --issue) issue="$2"; shift ;;
     --repo) repo="$2"; shift ;;
@@ -222,7 +220,7 @@ behind_main() { # <branch> <head>
   ! git merge-base --is-ancestor origin/main "$2" 2>/dev/null
 }
 
-last="" seen_head="" head_since=0 warned=0 required="" rules_read=0 cr_head="" cr_state="" lag_said="" snap_head="" fix_tried=0
+last="" required="" rules_read=0 cr_head="" cr_state="" lag_said="" snap_head="" fix_tried=0
 while :; do
   read_pr || { live=0; sleep "$poll"; continue; }
   live=0
@@ -257,14 +255,7 @@ while :; do
       sleep "$(( poll < 5 ? poll : 5 ))"; live=1; continue
     fi
   fi
-  if [ "$head" != "$seen_head" ]; then seen_head="$head"; head_since=$(date +%s); warned=0; fi
-
-  local_ci="$(jq -r '[.statusCheckRollup[]? | select(.__typename == "StatusContext" and .context == "local-ci") | .state] | first // "NONE"' <<<"$json")"
-  # A ci-rerun label means auto-CI will replace the head's local-ci result, so an old failure there
-  # counts as still waiting. Auto-CI sets local-ci pending when it picks the rerun up.
-  rerun="$(jq -r '[.labels[]?.name] | index("ci-rerun") != null' <<<"$json")"
-  failing="$(jq -r --argjson rerun "$rerun" --argjson only "$rules_read" --arg req "$required review" '($req | split(" ")) as $r | [.statusCheckRollup[]? | if .__typename == "CheckRun" then {n: .name, s: (.conclusion // "")} else {n: .context, s: .state} end
-    | select(($rerun and .n == "local-ci") | not)
+  failing="$(jq -r --argjson only "$rules_read" --arg req "$required review" '($req | split(" ")) as $r | [.statusCheckRollup[]? | if .__typename == "CheckRun" then {n: .name, s: (.conclusion // "")} else {n: .context, s: .state} end
     | select($only == 0 or (.n as $n | $r | index($n) != null))
     | select(.s == "FAILURE" or .s == "ERROR" or .s == "CANCELLED" or .s == "TIMED_OUT" or .s == "ACTION_REQUIRED") | "\(.n)=\(.s | ascii_downcase)"] | join(" ")' <<<"$json")"
   pending="$(jq -r '[.statusCheckRollup[]? | select(.__typename == "CheckRun" and (.status != "COMPLETED")) | .name] | join(" ")' <<<"$json")"
@@ -328,12 +319,8 @@ while :; do
     fi
     exit 2
   fi
-  now="waiting on: ${waiting:-nothing}, review ${review,,}, running: ${pending:-none}$([ "$rerun" = true ] && echo ", local-ci rerun asked")${behind_note:+, $behind_note}"
+  now="waiting on: ${waiting:-nothing}, review ${review,,}, running: ${pending:-none}${behind_note:+, $behind_note}"
   [ "$now" != "$last" ] && { say "#$pr at ${head:0:8}: $now"; last="$now"; }
-  if [[ " $required " == *" local-ci "* ]] && [ "$local_ci" = NONE ] && [ "$warned" = 0 ] && [ $(( $(date +%s) - head_since )) -ge $(( pickup * 60 )) ]; then
-    say "auto-CI hasn't reported on ${head:0:8} after ${pickup} min; check the timer"
-    warned=1
-  fi
   if [ -z "$waiting" ] && [ -z "$pending" ] && [ "$merged" = 0 ]; then
     confirm || continue
     say "#$pr at ${head:0:8}: $required and every GitHub check passed"

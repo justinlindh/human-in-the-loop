@@ -7,7 +7,11 @@
 // node scripts/perf/bench.js [--gpu|--software|--igpu] [--scenes garage,floor,hq,music,late,move,printer,party]
 //   [--quality low,high] [--runs 3] [--warmup 3] [--seconds 8] [--size 1280x720]
 //   [--cores 2 | --cpus 30-31] [--refs <git-ref>,<git-ref>] [--json out.json] [--profile]
-//   [--uncapped] [--quiet [minutes]] [--variants 'name:query;name:query']
+//   [--uncapped] [--quiet [minutes]] [--variants 'name:query;name:query'] [--counts]
+// --counts measures no time: it reports the most calls, triangles, programs, textures, geometries
+// and meshes over a fixed set of moments, one game second apart. Math.random is seeded, the clock is the frame count and
+// no frame runs on its own, so the same build gives the same counts on a busy machine or an idle one.
+// The count budget (budget.js --counts-only) reads this.
 // --variants measures each build once per variant, adding the variant's query to the address (it may
 // be empty), alternating them run by run like refs. After each scene, every variant gets a line with
 // its render time over the first variant's: the ratio within each round, as median (min to max).
@@ -72,6 +76,11 @@ const REFS = typeof arg('refs', null) === 'string' ? arg('refs').split(',') : nu
 const REF_DIR = join(ROOT, '.vite/perf-refs');
 const PROFILE = !!arg('profile', false);
 const PHASES = !!arg('phases', false);
+const COUNTS = !!arg('counts', false);
+// The moments of a --counts scene, this many game frames (at 30 a second) apart.
+const COUNT_MOMENTS = 10;
+const SETTLE_MOMENTS = 2;
+const FRAMES_PER_MOMENT = 30;
 const VARIANTS = typeof arg('variants', null) === 'string' ? arg('variants').split(';').filter(Boolean).map((v) => {
   const i = v.indexOf(':');
   return i < 0 ? { name: v, query: '' } : { name: v.slice(0, i), query: v.slice(i + 1) };
@@ -334,7 +343,7 @@ function instrument() {
       let query = null;
       if (timer) { collect(); query = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, query); }
       if (window.__PHASES) { P.inRender = true; P.openSeg(); }
-      orig(dt);
+      orig(dt, P.skip ? { draw: false } : undefined);
       if (window.__PHASES) P.closeSeg(gl);
       if (query) { gl.endQuery(timer.TIME_ELAPSED_EXT); pending.push({ q: query, on: P.on }); }
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -469,7 +478,86 @@ async function prepare({ label, root }) {
 
 const browserArgs = [...(UNCAPPED ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []), '--enable-precise-memory-info'];
 
+// Installed before every other script under --counts: seeded Math.random, a clock that only
+// __pump moves, and animation frames that wait for it. __reseed restarts the random stream once
+// loading, whose draws depend on the order files arrive in, is done.
+function holdClock() {
+  let s = 2468013, t = 0, queue = [];
+  Math.random = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  window.__reseed = () => { s = 1234567; };
+  performance.now = () => t;
+  Date.now = () => 1700000000000 + t;
+  window.requestAnimationFrame = (cb) => { queue.push(cb); return queue.length; };
+  window.__pump = (ms) => {
+    t += ms;
+    const due = queue;
+    queue = [];
+    for (const cb of due) cb(t);
+  };
+}
+
+// The most of each renderer count over COUNT_MOMENTS moments of the real game loop.
+async function measureCounts(browser, b, scene, quality) {
+  const def = SCENE_DEFS[scene];
+  if (def.moment || def.view || def.late) throw new Error(`--counts does not take the ${scene} scene`);
+  const q = new URLSearchParams(def.query);
+  q.set('quality', quality);
+  // The game's cap would hold back frames that come at no time at all, as they do while it boots.
+  q.set('framecap', 'off');
+  for (const [k, v] of new URLSearchParams(b.query)) q.set(k, v);
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  try {
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(holdClock);
+    await page.addInitScript(instrument);
+    await page.goto(`${b.base}?${q}`, { waitUntil: 'load' });
+    const t0 = Date.now();
+    while (!(await page.evaluate(() => { window.__pump?.(0); return window.__HITL_READY === true; }))) {
+      if (Date.now() - t0 > 120000) {
+        const at = await page.evaluate(() => `HITL ${!!window.__HITL}, boot error ${window.__HITL_BOOT_ERROR ?? 'none'}`);
+        throw new Error(`${b.label} ${scene}/${quality}: the game never booted (${at}): ${errors.join(' | ')}`);
+      }
+      await page.waitForTimeout(20);
+    }
+    await page.waitForLoadState('networkidle');
+    await page.evaluate(() => { window.__reseed(); window.__perf.wrapRender(); });
+    if (def.setup) await page.evaluate(def.setup);
+    if (def.setup === PREINTERNET_PROPS) {
+      const got = await page.evaluate(() => window.__perfProps);
+      if (!got?.disk_duplicator || !got?.retail_shelf) throw new Error(`could not place the pre-internet props: ${JSON.stringify(got)}`);
+    }
+    // Frames between moments only update the game. A frame drawn after such a gap redraws every cached
+    // picture at once, so each moment draws one frame to catch up and counts the two after it. The
+    // first moments after a scene is set up still compile shaders, so they are not counted.
+    const most = {};
+    for (let m = -SETTLE_MOMENTS; m < COUNT_MOMENTS; m++) {
+      await page.evaluate(KEEP_PLAYING);
+      // The pause between moments lets anything still loading arrive.
+      await page.waitForTimeout(10);
+      const seen = await page.evaluate((frames) => {
+        const out = {};
+        for (let i = 0; i < frames; i++) {
+          window.__perf.skip = i < frames - 3;
+          window.__pump(1000 / 30);
+          if (i < frames - 2) continue;
+          const p = window.__HITL.controls.renderer.perf;
+          for (const k of ['calls', 'triangles', 'programs', 'textures', 'geometries', 'meshes']) out[k] = Math.max(out[k] ?? 0, p[k]);
+        }
+        return out;
+      }, FRAMES_PER_MOMENT);
+      if (m >= 0) for (const [k, v] of Object.entries(seen)) most[k] = Math.max(most[k] ?? 0, v);
+    }
+    if (errors.length) throw new Error(`${b.label} ${scene}/${quality}: page errors: ${errors.slice(0, 3).join(' | ')}`);
+    return { p50: NaN, render: NaN, ...most };
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function measure(browser, b, scene, quality) {
+  if (COUNTS) return measureCounts(browser, b, scene, quality);
   const def = SCENE_DEFS[scene];
   const q = new URLSearchParams(def.query);
   q.set('quality', quality);

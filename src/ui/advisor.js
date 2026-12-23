@@ -7,26 +7,22 @@
 //   the panel       the most recent notice (with how long ago it came in, when that matters), Show me
 //                   (opens its panel) and Not now (dispatches dismissAdvice, which silences the topic
 //                   until it gets worse), and a short Earlier list of the older notices
-//   the peek        on an advice event only: the advisor's face and the line slide in at the screen
-//                   edge, then tuck away; a tap opens the panel, and the bulb glows until it's opened
-//   the setting     On, Quiet (the dot, no peek) or Off (no lightbulb)
+//   the glow        on an advice event only: the lightbulb pulses, then glows until it's opened
+//   the setting     On, Quiet (the dot, no glow) or Off (no lightbulb)
 //
-// A peek is rare and polite: at most one every PEEK_WEEKS game weeks unless it's more urgent than the
+// A glow is rare and polite: at most one every GLOW_WEEKS game weeks unless it's more urgent than the
 // last, never at the top speed, never
 // for a line already seen at that tier or higher, and never while something else holds the screen.
-import { pAfter, pClear } from './pclock.js';
-import { h, setText, toggleClass } from './dom.js';
+import { h, toggleClass } from './dom.js';
 import { icon } from './icons.js';
 import { SIMX } from './simapi.js';
 import { startPlacing } from './openTarget.js';
-import { pacingOn } from './pacing.js';
 import { ADVISOR_LEVELS, advisorLevel } from './settings.js';
 
 // The sim's advisor names and titles (src/data/advisors.js), when the build has them.
 const DATA = Object.values(import.meta.glob('../data/advisors.js', { eager: true }))[0] ?? {};
 
-const PEEK_WEEKS = 12;
-const PEEK_MS = 9000;
+const GLOW_WEEKS = 12;
 const EARLIER_LINES = 4;
 const AGE_WEEKS = 2; // younger notices don't say how old they are
 const TOP_SPEED = 4;
@@ -52,15 +48,15 @@ const HOST_PANEL = { squads: 'staff' };
 // The advisor's face: art's portrait in a round badge frame when the renderer has one ready,
 // else initials in their colour. Faces showing initials upgrade when portraits finish rendering.
 let portraitOf = () => null;
-function face(id, size = 28, { idea = false } = {}) {
+function face(id, size = 28) {
   const a = who(id);
-  const el = h('span.advface', { style: { background: a.color, width: `${size}px`, height: `${size}px` }, 'aria-hidden': 'true', dataset: { adv: id ?? '', idea: idea ? '1' : '' } });
+  const el = h('span.advface', { style: { background: a.color, width: `${size}px`, height: `${size}px` }, 'aria-hidden': 'true', dataset: { adv: id ?? '' } });
   fillFace(el);
   return el;
 }
 function fillFace(el) {
   const id = el.dataset.adv;
-  const url = id ? portraitOf(id, { idea: el.dataset.idea === '1', size: 96 }) : null;
+  const url = id ? portraitOf(id, { size: 96 }) : null;
   if (url) { el.classList.add('portrait'); el.replaceChildren(h('img', { src: url, alt: '' })); }
   else if (!el.firstChild) el.textContent = who(id).initials;
 }
@@ -97,27 +93,20 @@ const ageText = (s, x) => {
   return n !== null && n >= AGE_WEEKS ? `Noticed ${n} weeks ago` : '';
 };
 
-export function createAdvisors({ ctx, layer, getRenderer = () => null, getSpeed = () => 1, held = () => false, openGoals = () => {}, panels = {} }) {
+export function createAdvisors({ ctx, getRenderer = () => null, getSpeed = () => 1, held = () => false, openGoals = () => {}, panels = {} }) {
   let level = advisorLevel();
   portraitOf = (id, opts) => { try { return getRenderer()?.advisorPortrait?.(id, opts) ?? null; } catch { return null; } };
   const seen = new Map();          // key -> the highest tier of that line the player has seen
   const tierOf = (x) => Number(x?.tier ?? x?.severity ?? 1) || 1;
   const saw = (x) => seen.set(x.key, Math.max(seen.get(x.key) ?? 0, tierOf(x)));
   const seenAt = (x) => (seen.get(x.key) ?? 0) >= tierOf(x);
-  let lastPeek = { week: -Infinity, tier: 0 };
-  let pending = null;              // an advice event waiting for a quiet moment to peek
+  let lastGlow = { week: -Infinity, tier: 0 };
+  let pending = null;              // an advice event waiting for a quiet moment to glow
   let glowing = false;
-  let peekTimer = 0;
   let countShown = null;
 
   const count = h('span.advcount', { 'aria-hidden': 'true' });
   const button = h('button.btn.small.advbtn', { type: 'button', title: 'Advisors (H)', 'aria-label': 'Advisors', onclick: () => open() }, icon('idea'), count);
-  const peekFace = h('span.advpeek-face');
-  const peekWho = h('b');
-  const peekText = h('span.advpeek-text');
-  const peek = h('button.advpeek', { type: 'button', 'aria-label': 'Open the advisors', dataset: { occludes: '' }, onclick: () => { hidePeek(); open(); } },
-    h('span.advpeek-bub', null, peekWho, peekText, h('span.advpeek-more', { text: 'More ›' })), peekFace);
-  layer?.append(peek);
 
   const canShow = (item) => { const p = panelOf(item); return !!p && (p === 'goals' || !!panels[HOST_PANEL[p] ?? p]); };
   // Where an option leads, named as its panel is (Staff, Reports...), for the chip on its button.
@@ -178,7 +167,6 @@ export function createAdvisors({ ctx, layer, getRenderer = () => null, getSpeed 
 
   function open(focusKey = null) {
     if (level === 'off') return;
-    hidePeek();
     setGlow(false);
     const body = h('div.advlist');
     let focus = focusKey;
@@ -204,21 +192,10 @@ export function createAdvisors({ ctx, layer, getRenderer = () => null, getSpeed 
     glowing = on;
     // New advice restarts the three pulses.
     if (on) { button.classList.remove('pulse'); void button.offsetWidth; }
-    toggleClass(button, 'glow', on); toggleClass(button, 'pulse', on && pacingOn('advisorGlow'));
-  }
-  function hidePeek() { pClear(peekTimer); peekTimer = 0; peek.classList.remove('show'); }
-  function showPeek(e) {
-    const a = who(e.advisor);
-    peekFace.replaceChildren(face(e.advisor, 44, { idea: true }));
-    setText(peekWho, `${a.name}${a.role ? `, ${a.role}` : ''}`);
-    setText(peekText, e.text);
-    peek.dataset.adviceKey = e.key ?? '';
-    peek.classList.add('show');
-    pClear(peekTimer);
-    peekTimer = pAfter(PEEK_MS, hidePeek);
+    toggleClass(button, 'glow', on); toggleClass(button, 'pulse', on);
   }
 
-  // Once a frame: the count, and a waiting peek once the screen is free.
+  // Once a frame: the count, and a waiting glow once the screen is free.
   function update(s) {
     const latest = level === 'off' ? null : noticesFor(s)[0] ?? null;
     const dot = !!latest && !seenAt(latest);
@@ -230,33 +207,31 @@ export function createAdvisors({ ctx, layer, getRenderer = () => null, getSpeed 
     button.style.display = level === 'off' ? 'none' : '';
     if (!pending) return;
     // The rate limit holds back repeats, not an escalation to a higher tier.
-    const tooSoon = s.week - lastPeek.week < PEEK_WEEKS && tierOf(pending) <= lastPeek.tier;
+    const tooSoon = s.week - lastGlow.week < GLOW_WEEKS && tierOf(pending) <= lastGlow.tier;
     if (level !== 'on' || seenAt(pending) || tooSoon || getSpeed() >= TOP_SPEED) { pending = null; return; }
     if (held()) return;
-    lastPeek = { week: s.week, tier: tierOf(pending) };
+    lastGlow = { week: s.week, tier: tierOf(pending) };
     saw(pending);
-    // Under advisorGlow the button's glow is the whole signal: no peek card.
-    if (!pacingOn('advisorGlow')) showPeek(pending);
     setGlow(true);
     pending = null;
   }
 
-  // The sim's rare advice event: a line worth a peek.
+  // The sim's rare advice event: a line worth a glow.
   function onEvent(e) {
     if (level !== 'on' || !e?.key || isFine(e)) return;
-    pending = { key: e.key, advisor: e.advisor, severity: e.severity, tier: e.tier, text: e.text };
+    pending = { key: e.key, severity: e.severity, tier: e.tier };
   }
 
   addEventListener('hitl:advisors', (e) => {
     level = ADVISOR_LEVELS.some((l) => l.v === e.detail?.level) ? e.detail.level : 'on';
     countShown = null;
-    if (level !== 'on') { hidePeek(); pending = null; }
+    if (level !== 'on') pending = null;
     if (level === 'off') setGlow(false);
   });
 
   return {
-    button, peek, open, update, onEvent,
+    button, open, update, onEvent,
     get glowing() { return glowing; },
-    reset() { seen.clear(); lastPeek = { week: -Infinity, tier: 0 }; pending = null; hidePeek(); setGlow(false); countShown = null; },
+    reset() { seen.clear(); lastGlow = { week: -Infinity, tier: 0 }; pending = null; setGlow(false); countShown = null; },
   };
 }

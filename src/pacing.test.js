@@ -766,6 +766,16 @@ describe('big questions at 2x and 4x', () => {
     card(att);
     expect(until(att, [must('q')], { speed: 2 })).toEqual([210, 'q']);
   });
+
+  it('puts a dated question ahead of older everyday ones, behind one that waits, and never early', () => {
+    const dated = { isDated: (a) => !!a.dated };
+    const d = ask('d', { dated: true });
+    expect(until(clock(dated), [ask('a'), d], { speed: 1 })).toEqual([1, 'd']);
+    expect(until(clock(dated), [d, must('p')], { speed: 1 })).toEqual([1, 'p']);
+    expect(until(clock(dated), [d, ask('e', { priority: 'emergency' })], { speed: 1 })).toEqual([1, 'e']);
+    const att = after(2, dated);
+    expect(until(att, [ask('b'), d], { speed: 2 })).toEqual([150, 'd']);
+  });
   const until = (att, asks, opts = {}, limit = 900) => {
     for (let i = 1; i <= limit; i++) {
       const { present } = att.tick(1, { asks, expiry: false, ...opts });

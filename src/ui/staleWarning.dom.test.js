@@ -22,11 +22,11 @@ function intoTheRed() {
   return { state, warning };
 }
 
-function setup({ quiet = true } = {}) {
+function setup() {
   const root = document.createElement('div');
   document.body.append(root);
   let cardOpen = false;
-  const toasts = createToasts(root, { canShow: () => !cardOpen, quiet: () => quiet });
+  const toasts = createToasts(root, { canShow: () => !cardOpen });
   const { state, warning } = intoTheRed();
   const push = () => toasts.push(warning.text, warning.tone, { stillTrue: toastCondition(warning.text, () => state) });
   const shown = () => [...root.querySelectorAll('.toast:not(.out) .tt, .dtoast .tt')].map((x) => x.textContent);
@@ -64,11 +64,12 @@ describe('The negative cash warning', () => {
 
   it('leaves the screen, and a panel dock, once cash recovers', () => {
     for (const docked of [false, true]) {
-      const t = setup({ quiet: false });
+      const t = setup();
       const dock = document.createElement('div');
       t.root.append(dock);
       if (docked) t.toasts.setDock(dock);
       t.push();
+      t.run(100);
       expect(t.shown()).toEqual([t.warning.text]);
       t.toasts.prune();
       expect(t.shown()).toEqual([t.warning.text]);
@@ -80,8 +81,10 @@ describe('The negative cash warning', () => {
   });
 
   it('does not come back after a phone hid the toasts behind a card', () => {
-    const t = setup({ quiet: false });
+    const t = setup();
     t.push();
+    t.run(100);
+    expect(t.shown()).toEqual([t.warning.text]);
     t.toasts.setHidden(true);
     t.state.cash = 10;
     t.toasts.setHidden(false);
