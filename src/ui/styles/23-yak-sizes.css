@@ -2,6 +2,8 @@
    opens a big overlay (full screen on phones). */
 .hitl .chat { position: relative; }
 .hitl .bottom > .chat .chat-body { max-height: calc(100vh - var(--topbar-h, 4.6em) - 7.5em); }
+/* While a question is open the feed is at least as tall as it, as far as the window allows. */
+.hitl .bottom > .chat.yasking:not(.max) .chat-body { min-height: min(calc(var(--ask-h) + 1em), calc(100vh - var(--topbar-h, 4.6em) - 7.5em)); }
 .hitl .chat .ygrip { position: absolute; top: -0.35em; left: 0; right: 0; height: 0.9em; cursor: ns-resize; z-index: 2; touch-action: none; }
 .hitl .chat.collapsed .ygrip, .hitl .chat.max .ygrip { display: none; }
 .hitl .chat-head .ysizes { display: inline-flex; gap: 0.2em; margin-left: auto; }

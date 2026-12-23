@@ -1022,9 +1022,9 @@ const list = [
     id: 'ai_summit_hackathon', kind: 'annual', weight: 0, cooldownWeeks: 0, random: false, subject: null, quiet: true,
     when: () => true,
     title: 'The AI Summit: the hackathon',
-    text: 'The AI Summit is running a 36-hour hackathon and wants a sponsor. The prize is a giant cheque. The real prize is whatever the teams build on top of your product.',
+    text: 'The AI Summit is running a 36-hour hackathon and wants a sponsor. The prize is a giant check. The real prize is whatever the teams build on top of your product.',
     choices: [
-      { label: 'Pass', hint: 'Nothing happens. Skip twice in a row and the invitations stop until you ship a new AI product', effects: { summit: 'skip' }, outcome: 'Someone else sponsors it. The giant cheque has their logo. It is very large.' },
+      { label: 'Pass', hint: 'Nothing happens. Skip twice in a row and the invitations stop until you ship a new AI product', effects: { summit: 'skip' }, outcome: 'Someone else sponsors it. The giant check has their logo. It is very large.' },
       { label: 'Sponsor a prize', hint: '-{summitSmall}; hype +15 on your newest product and a few junior candidates', effects: { summit: 'small', hype: 15, candidates: 'juniorBatch' }, leaves: { prop: 'giant_cheque', until: { weeks: 26 }, anchor: 'wall' }, outcome: 'The winning team built a thing that orders pizza by feel. You hire two of them.' },
       { label: 'Put your whole API on the table', hint: '-{summitBig} and a gamble: the teams build you an ecosystem, or one of them builds a better version of you', effects: { summit: 'big', gamble: { p: 0.55, effects: { brand: 5, hype: 25, ik: 2 }, else: { brand: -2, clones: 1 } } }, leaves: { prop: 'giant_cheque', until: { weeks: 26 }, anchor: 'wall' }, outcome: 'Thirty teams, one API key each. The Wi-Fi gives up at hour four. The teams do not.' },
     ],

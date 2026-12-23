@@ -35,6 +35,26 @@ describe('the words over the office', () => {
     expect(tone(labels.stat('+1 Polish', 'polish', at()))).toBe(P.tone_polish);
   });
 
+  it('slides a speech bubble off a screen shown large, and back once that is gone', () => {
+    const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 20);
+    camera.position.z = 10; camera.updateMatrixWorld();
+    // A window of 1000 by 1000: 100 pixels to the metre, the screen from 300 to 500 across and 300 to 420 down.
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.2));
+    screen.position.set(-1, 1.4, 0); screen.updateMatrixWorld();
+    const l = labels.say('We should put that on the button.', at());
+    l.w = 120; l.h = 40;
+    l.obj.matrixWorld.setPosition(0.2, 1, 0);
+    const settle = () => { for (let i = 0; i < 60; i++) { l.obj.matrixWorld.setPosition(0.2, 1, 0); labels.layout(1 / 30, camera, 1000, 1000, null); } return 520 - l.w / 2 + l.dx; };
+    expect(settle()).toBeCloseTo(460, 0);
+    const done = labels.keepOff(screen);
+    expect(settle()).toBeGreaterThanOrEqual(500);
+    // Its tail stays over the speaker, or as near as the corner allows.
+    expect(l.inner.style.getPropertyValue('--tail')).toBe('-40px');
+    done();
+    expect(settle()).toBeCloseTo(460, 0);
+    expect(l.inner.style.getPropertyValue('--tail')).toBe('0px');
+  });
+
   it('measures again what was measured before the font came', async () => {
     const l = labels.say('Hello', at());
     l.w = 40;

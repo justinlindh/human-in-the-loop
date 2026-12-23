@@ -34,9 +34,9 @@ function injectStyle() {
     vertical-align: -1px; border-radius: 50%; background: var(--tone); }
   .hitl-stat.hitl-note .in::before, .hitl-banner .in::before, .hitl-growth .in::before { content: none; }
   .hitl-stat.hitl-growth .in { padding: 2px 11px 1px; background: ${P.say_paper}; border: 1.5px solid ${P.say_rim}; }
-  .hitl-say .in { max-width: 230px; white-space: normal; padding: 5px 12px 4px; border-radius: 14px;
+  .hitl-say .in { max-width: min(230px, 45vw); white-space: normal; padding: 5px 12px 4px; border-radius: 14px;
     font: 600 14px/1.25 ${WORDS}; position: relative; }
-  .hitl-say .in::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 11px; height: 11px;
+  .hitl-say .in::after { content: ''; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -7px; width: 11px; height: 11px;
     margin-left: -6.5px; background: inherit; border: solid ${P.say_rim}; border-width: 0 1.5px 1.5px 0;
     border-bottom-right-radius: 3px; transform: rotate(45deg); }
   .hitl-leads { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
@@ -52,7 +52,7 @@ function injectStyle() {
   .hitl-say.hitl-think .in { font-style: italic; border-radius: 20px; }
   .hitl-say.hitl-think .in::after { transform: none; width: 9px; height: 9px; bottom: -12px; margin-left: -10px;
     box-sizing: border-box; border-width: 1.5px; border-radius: 50%; }
-  .hitl-say.hitl-think .in::before { content: ''; position: absolute; left: 50%; bottom: -20px; width: 6px; height: 6px;
+  .hitl-say.hitl-think .in::before { content: ''; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -20px; width: 6px; height: 6px;
     margin-left: -16px; box-sizing: border-box; border-radius: 50%; background: inherit; border: 1.5px solid ${P.say_rim}; }
   .hitl-say.hitl-note .in { padding: 4px 11px 3px 7px; }
   .hitl-say.hitl-bot .in { background: ${P.bot_paper}; border-radius: 6px; }
@@ -68,6 +68,7 @@ function injectStyle() {
 }
 
 const GAP = 6;
+const TAIL_IN = 20;   // how far in from a bubble's side its tail stays
 const TAIL = 9;                 // the speech bubble's pointer below its box
 const LEAD_MIN = 10;            // lifted further than this (px), a bubble draws its leader line
 // Where a wide label may sit around the place it hangs over (px), how long it stays before it may move again,
@@ -414,6 +415,21 @@ export function createLabels(parent) {
       .filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ left: r.left - base.left, right: r.right - base.left, top: r.top - base.top, bottom: r.bottom - base.top }));
   }
+  // Flat meshes in the scene with words to read (a screen shown large): bubbles keep off them as they do
+  // off a panel. Returns what ends it.
+  const kept = new Set();
+  function keepOff(mesh) { kept.add(mesh); return () => kept.delete(mesh); }
+  function meshRect(mesh, camera, w, h) {
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const { min, max } = mesh.geometry.boundingBox, out = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) {
+      mesh.localToWorld(tmpV.set(x, y, 0)).project(camera);
+      const sx = (tmpV.x * 0.5 + 0.5) * w, sy = (-tmpV.y * 0.5 + 0.5) * h;
+      out.left = Math.min(out.left, sx); out.right = Math.max(out.right, sx);
+      out.top = Math.min(out.top, sy); out.bottom = Math.max(out.bottom, sy);
+    }
+    return out;
+  }
   const inRect = (x, y, r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   // The shift that keeps a box inside the window's sides (none for a box wider than the window).
   const onScreenDx = (box, dx, w) => {
@@ -422,20 +438,20 @@ export function createLabels(parent) {
     if (box.left + dx < GAP) return GAP - box.left;
     return dx;
   };
-  function clearOfPanels(l, box, anchor, w, h, k) {
+  function clearOfPanels(l, box, anchor, panels, w, h, k) {
     const off = anchor.x < 0 || anchor.y < 0 || anchor.x > w || anchor.y > h;
     // Inside the window's sides first, then off any panel; a bubble that can't be both hides.
     let dx = off ? 0 : onScreenDx(box, 0, w), hidden = false;
     const at = () => ({ left: box.left + dx, right: box.right + dx, top: box.top, bottom: box.bottom });
     for (let pass = 0; pass < 3; pass++) {
-      const o = occluders.find((r) => hits(at(), r));
+      const o = panels.find((r) => hits(at(), r));
       if (!o) break;
       if (off || inRect(anchor.x, anchor.y, o)) { hidden = true; break; }
       dx += anchor.x < (o.left + o.right) / 2 ? o.left - GAP - at().right : o.right + GAP - at().left;
     }
     if (!hidden && !off) {
       const a = at();
-      if (occluders.some((r) => hits(a, r)) || onScreenDx(a, 0, w) !== 0) hidden = true;
+      if (panels.some((r) => hits(a, r)) || onScreenDx(a, 0, w) !== 0) hidden = true;
     }
     l.px = (l.px ?? 0) + (dx - (l.px ?? 0)) * k;
     l.hideK = (l.hideK ?? 1) + ((hidden ? 0 : 1) - (l.hideK ?? 1)) * k;
@@ -529,6 +545,7 @@ export function createLabels(parent) {
     for (const l of [...says, ...stats]) if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; } // 0 until the element is in the page
     says.sort((a, b) => b.t - a.t);
     const placed = [];
+    const panels = [...occluders, ...[...kept].filter(shown).map((m) => meshRect(m, camera, w, h))];
     const faces = obstacles(says.map((l) => l.follow).filter(Boolean), camera, w, h, dt);
     for (const l of says) {
       l.el.style.zIndex = String(Number(l.el.style.zIndex || 0) + 1000);
@@ -584,11 +601,14 @@ export function createLabels(parent) {
       }
       placed.push({ ...box, top: box.top + dy, bottom: box.bottom + dy });
       const anchor = { x: (box.left + box.right) / 2, y: box.bottom + TAIL };
-      clearOfPanels(l, { ...box, top: box.top + dy, bottom: box.bottom + dy }, anchor, w, h, k);
+      clearOfPanels(l, { ...box, top: box.top + dy, bottom: box.bottom + dy }, anchor, panels, w, h, k);
       l.dx = l.px;
       if (l.hideK < 0.999) l.el.style.opacity = String(Number(l.el.style.opacity || 1) * l.hideK);
+      // A bubble that slid aside keeps its tail over its speaker, as near as its corner allows.
+      const side = Math.max(0, l.w / 2 - TAIL_IN), tail = Math.round(Math.max(-side, Math.min(side, -l.dx)));
+      if (tail !== (l.tail ?? 0)) { l.tail = tail; l.inner.style.setProperty?.('--tail', `${tail}px`); }   // the studio engine's elements have no setProperty
       // From the lifted tail tip down to where the tail would point: the speaker.
-      if (rest - l.dy > LEAD_MIN) segs.push({ x: (box.left + box.right) / 2, y1: box.bottom + l.dy - 5, y2: box.bottom + rest, o: Number(l.el.style.opacity || 1) });
+      if (rest - l.dy > LEAD_MIN) segs.push({ x: anchor.x + l.dx + tail, y1: box.bottom + l.dy - 5, y2: box.bottom + rest, o: Number(l.el.style.opacity || 1) });
     }
     // A bubble slides sideways only for the window's edge or a panel, so its box is moved by that here.
     layoutWide(wide, [...occluders, ...faces, ...placed.map((q, i) => ({ ...q, left: q.left + says[i].dx, right: q.right + says[i].dx }))], camera, w, h, dt, k);
@@ -621,5 +641,5 @@ export function createLabels(parent) {
   // for, since a note replaces the bubble over the same person (speaking() lets chatter follow on in
   // the last 0.3 s).
   const lineUp = (follow) => live.some((l) => l.kind === 'say' && l.follow === follow && !l.retiring && l.t < l.life);
-  return { stat, banner, say, note, growth, update, layout, clearFor, clearSpeech, speechCount, speaking, lineUp, get count() { return live.length; } };
+  return { stat, banner, say, note, growth, update, layout, keepOff, clearFor, clearSpeech, speechCount, speaking, lineUp, get count() { return live.length; } };
 }
