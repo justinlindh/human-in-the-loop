@@ -28,7 +28,7 @@ function injectStyle() {
     border: 1.5px solid ${P.say_rim}; box-shadow: 0 2px 7px rgba(43,42,51,.34); }
   .hitl-flat .hitl-lbl .in { box-shadow: none; border-width: 2px; }
   ${Object.entries(TONE).map(([tone, color]) => `.hitl-tone-${tone} { --tone: ${color}; }`).join('\n  ')}
-  .hitl-stat .in, .hitl-flat .hitl-stat .in { padding: 1px 11px 0 7px; border: 2.5px solid var(--tone); border-radius: 999px;
+  .hitl-stat .in, .hitl-flat .hitl-stat .in { padding: 1px 11px 0 7px; border: 2.5px solid var(--tone, ${P.say_rim}); border-radius: 999px;
     background: color-mix(in srgb, var(--tone) 24%, ${P.say_paper}); }
   .hitl-stat .in::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px;
     vertical-align: -1px; border-radius: 50%; background: var(--tone); }
