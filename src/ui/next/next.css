@@ -2,7 +2,7 @@
    Sizes and places follow the kit's BUILD-FIRST table. */
 
 /* ---------- today's parts the new screen replaces ---------- */
-.hitl.nxt > .topbar, .hitl.nxt > .tray, .hitl.nxt > .bottom > .menu, .hitl.nxt > .bottom > .menubar { display: none !important; }
+.hitl.nxt > .topbar, .hitl.nxt > .tray, .hitl.nxt > .bottom > .menu { display: none !important; }
 .hitl.nxt:not(.nx-chat) > .bottom .chat { display: none !important; }
 .hitl.title-mode .nx, .hitl.over .nx { display: none; }
 

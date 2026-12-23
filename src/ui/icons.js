@@ -220,7 +220,6 @@ const warned = new Set();
 // icon() shows the emoji stand-in; loading upgrades icons already on screen.
 const ART = new Map();
 const BASE = `${import.meta.env?.BASE_URL ?? '/'}icons/`;
-let artReady = false;
 
 async function loadManifests() {
   try {
@@ -235,7 +234,6 @@ async function loadManifests() {
   } catch {
     return;
   }
-  artReady = true;
   for (const el of document.querySelectorAll('.ic[data-icon]:not([data-art])')) fill(el, el.dataset.icon);
   window.dispatchEvent(new CustomEvent('hitl:icons'));
 }
@@ -319,4 +317,3 @@ export function icon(name, { size, title } = {}) {
 export function iconFallbacks() {
   return Object.keys(ICONS).filter((n) => !ART.has(n) && !ICONS[n].svg);
 }
-export const iconsLoaded = () => artReady;

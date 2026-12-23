@@ -3,7 +3,6 @@
 import { fmtMoney, fmtNum, calendarDate } from './dom.js';
 import { B } from '../sim/balance.js';
 import { ERA_STARTS, CAREER_MODES, careerMode } from '../data/era-modes.js';
-import { erasPreview } from './eraPreview.js';
 
 export const CARD_W = 1200;
 export const CARD_H = 630;
@@ -30,8 +29,8 @@ export function runCardData(s, { title, score }) {
   const startName = ERA_STARTS[start]?.name;
   let route = 'Classic SaaS';
   if (mode === 'long_career') route = CAREER_MODES.long_career.name;
-  else if (erasPreview && startName && start !== 'classic') route = startName;
-  const share = erasPreview && start && start !== 'classic' ? B.eraStarts[start]?.scoreShare : null;
+  else if (startName && start !== 'classic') route = startName;
+  const share = start && start !== 'classic' ? B.eraStarts[start]?.scoreShare : null;
   // Calendar years, so an early chapter's faster calendar counts the same years the HUD date shows.
   const calWeek = (d) => d.yearIndex * WEEKS_PER_YEAR + d.week - 1;
   const years = Math.max(0, Math.floor((calWeek(calendarDate(s)) - calWeek(calendarDate(s, 0))) / WEEKS_PER_YEAR));

@@ -85,7 +85,6 @@ export function productSubtitle(p) {
   const kind = [p.category && categoryName(p.category), p.angle && angleName(p.angle)].filter(Boolean).join(' × ');
   return [kind, p.model && modelName(p.model)].filter(Boolean).join(' · ');
 }
-export function modelColor(id) { return MODEL[id]?.color ?? '#8a8a8a'; }
 export function roleColor(role) { return ROLES[role]?.color ?? '#8a8a8a'; }
 export function roleName(role) { return ROLES[role]?.name ?? role; }
 export function traitInfo(id, state) { return periodCopy(state, 'traits', TRAIT[id]) ?? { id, name: id.replace(/_/g, ' '), desc: '' }; }
