@@ -45,7 +45,7 @@ describe('radio card', () => {
   it('toggles the radio through setRadio and reports what is playing', () => {
     const { card, ctx, s, refresh } = make({ on: true, station: 'lofi' });
     expect(card.querySelector('.radionow').textContent).toBe('Playing Lo-fi.');
-    expect(card.querySelector('.radiotoggle').getAttribute('aria-pressed')).toBe('true');
+    expect(card.querySelector('.radiotoggle').getAttribute('aria-checked')).toBe('true');
     card.querySelector('.radiotoggle').click();
     expect(ctx.acts).toContainEqual({ type: 'setRadio', on: false });
     s.radio = { on: false, station: 'lofi' };

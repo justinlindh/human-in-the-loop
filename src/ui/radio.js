@@ -1,8 +1,9 @@
 // The boombox's controls (#139): an on/off toggle and a station picker in the Office panel, shown only while a
 // boombox is placed. Everything it shows comes from state.radio and the sim's STATIONS; it changes the radio
 // only through setRadio.
-import { h, setText, toggleClass } from './dom.js';
+import { h, setText } from './dom.js';
 import { icon } from './icons.js';
+import { switchEl, setSwitch } from './switch.js';
 import { picker } from './picker.js';
 import { placedOf } from './placement.js';
 
@@ -36,17 +37,16 @@ export function radioCard(ctx, s, bind, stations = stationList()) {
       return res;
     },
   });
-  const toggle = h('button.btn.radiotoggle', { type: 'button', onclick: () => {
+  const toggle = switchEl({ label: 'Radio', onclick: () => {
     const on = !!ctx.getState().radio?.on;
     if (ctx.act({ type: 'setRadio', on: !on }).ok) ctx.sfx('click');
   } });
+  toggle.classList.add('radiotoggle');
   const now = h('div.small.muted.radionow');
   bind((st) => {
     const r = radioOf(st);
     pick.set(radioValue(st));
-    toggle.replaceChildren(icon(r.on ? 'sound.on' : 'sound.off', { size: 16 }), r.on ? ' On' : ' Off');
-    toggle.setAttribute('aria-pressed', String(r.on));
-    toggleClass(toggle, 'on', r.on);
+    setSwitch(toggle, r.on);
     const name = stations.find((x) => x.id === r.station)?.name;
     setText(now, r.on ? (name ? `Playing ${name}.` : 'Playing.') : name ? `Off. ${name} is next time.` : 'Off.');
   });

@@ -1,5 +1,6 @@
 import { h, setText, toggleClass } from './dom.js';
 import { icon } from './icons.js';
+import { switchEl, setSwitch } from './switch.js';
 import { SAVE_NOTE } from './saveNote.js';
 import { downloadSave } from './saveFiles.js';
 import { resetUnlocks } from '../save/unlocks.js';
@@ -149,24 +150,26 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
   // the real state, since Esc or a system gesture can leave it too.
   let fsUnsub = null;
   function fullscreenRow(row) {
-    const label = () => (fullscreenActive() ? 'Exit full screen' : 'Full screen');
-    const btn = h('button.btn.small.fsbtn', {
+    const sw = switchEl({ label: 'Full screen', on: fullscreenActive(),
       onclick: async () => {
         const err = await toggleFullscreen();
         if (err) { toast?.(err, 'warn'); sfx('error'); } else sfx('click');
       },
-    }, label());
+    });
+    sw.classList.add('fsbtn');
     fsUnsub?.();
-    fsUnsub = onFullscreenChange(() => setText(btn, label()));
-    return row('Full screen', 'Hides the browser bars so the office has the whole screen.', btn);
+    fsUnsub = onFullscreenChange(() => setSwitch(sw, fullscreenActive()));
+    return row('Full screen', 'Hides the browser bars so the office has the whole screen.', sw);
+  }
+
+  // A switch over a setting: `read` says whether it is on, `flip` changes it.
+  function toggle(label, read, flip) {
+    const sw = switchEl({ label, on: read(), onclick: () => { flip(); setSwitch(sw, read()); sfx('click'); } });
+    return sw;
   }
 
   function render() {
     const setBus = (id, v) => { settings.bus = { ...settings.bus, [id]: v }; saveSettings(settings); applySettings(controls, settings); };
-    const mute = h('button.switch', { onclick: () => { set('muted', !settings.muted); toggleClass(mute, 'on', settings.muted); } }, h('span.knob'));
-    toggleClass(mute, 'on', settings.muted);
-    const tilt = h('button.switch', { onclick: () => { set('tiltShift', !settings.tiltShift); toggleClass(tilt, 'on', settings.tiltShift); } }, h('span.knob'));
-    toggleClass(tilt, 'on', settings.tiltShift);
     // A row whose control is an on/off toggle keeps it beside the label on a phone; wider controls may wrap under it.
     const isToggle = (ctl) => !!ctl?.matches && (ctl.matches('.switch') || (ctl.matches('.seg') && ctl.children.length === 2));
     const row = (label, hint, ctl) => h(isToggle(ctl) ? 'div.setrow.togglerow' : 'div.setrow', null, h('div', null, h('b', { text: label }), hint ? h('div.small.muted', { text: hint }) : null), ctl);
@@ -177,34 +180,28 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
         h('h3.sethead', { text: 'Audio' }),
         row('Master volume', null, level(settings.volume, (v) => set('volume', v))),
         ...BUSES.map((b) => row(b.label, null, level(settings.bus?.[b.id] ?? 1, (v) => setBus(b.id, v)))),
-        row('Mute everything', null, mute),
+        row('Sound', null, toggle('Sound', () => !settings.muted, () => set('muted', !settings.muted))),
         h('h3.sethead', { text: 'Game' }),
         row('Graphics quality', 'Low turns off ambient occlusion, bloom, and tilt-shift. Auto picks Low on a slow or software GPU.',
           seg([{ v: 'auto', label: controls.autoQuality ? `Auto (${controls.autoQuality === 'low' ? 'Low' : 'High'})` : 'Auto' }, { v: 'low', label: 'Low' }, { v: 'high', label: 'High' }],
             settings.quality, (v) => { settings.qualityChosen = true; set('quality', v); })),
-        row('Tilt-shift blur', 'The miniature look.', tilt),
+        row('Tilt-shift blur', 'The miniature look.', toggle('Tilt-shift blur', () => settings.tiltShift, () => set('tiltShift', !settings.tiltShift))),
+        row('Pause while menus are open', 'Time stops while a panel or popup is open.',
+          toggle('Pause while menus are open', () => settings.pauseMenus, () => set('pauseMenus', !settings.pauseMenus))),
+        row('Pause when the window loses focus', 'Switching tabs or apps stops the clock.',
+          toggle('Pause when the window loses focus', () => settings.autoPause !== false, () => set('autoPause', settings.autoPause === false))),
         (() => {
-          const sw = h('button.switch', { onclick: () => { set('pauseMenus', !settings.pauseMenus); toggleClass(sw, 'on', settings.pauseMenus); } }, h('span.knob'));
-          toggleClass(sw, 'on', settings.pauseMenus);
-          return row('Pause while menus are open', 'Time stops while a panel or popup is open.', sw);
-        })(),
-        (() => {
-          const sw = h('button.switch', { onclick: () => { set('autoPause', settings.autoPause === false); toggleClass(sw, 'on', settings.autoPause !== false); } }, h('span.knob'));
-          toggleClass(sw, 'on', settings.autoPause !== false);
-          return row('Pause when the window loses focus', 'Switching tabs or apps stops the clock.', sw);
-        })(),
-        (() => {
-          const sw = h('button.switch', { onclick: () => { set('momentCamera', settings.momentCamera === false); toggleClass(sw, 'on', settings.momentCamera !== false); toggleClass(sw.closest('.setrow').nextElementSibling?.querySelector('.switch'), 'on', swoopsOn(settings)); } }, h('span.knob'));
-          toggleClass(sw, 'on', settings.momentCamera !== false);
+          const sw = toggle('Camera follows big moments', () => settings.momentCamera !== false, () => {
+            set('momentCamera', settings.momentCamera === false);
+            // Swoops follow this until the player picks them, so their switch moves too.
+            const next = sw.closest('.setrow').nextElementSibling?.querySelector('.switch');
+            if (next) setSwitch(next, swoopsOn(settings));
+          });
           return row('Camera follows big moments', 'Eases to things like a first user test. Any input takes the camera back.', sw);
         })(),
-        (() => {
-          const sw = h('button.switch', { onclick: () => { set('swoops', !swoopsOn(settings)); toggleClass(sw, 'on', swoopsOn(settings)); } }, h('span.knob'));
-          toggleClass(sw, 'on', swoopsOn(settings));
-          return row('Camera swoops', 'Fly in close for a few big moments.', sw);
-        })(),
+        row('Camera swoops', 'Fly in close for a few big moments.', toggle('Camera swoops', () => swoopsOn(settings), () => set('swoops', !swoopsOn(settings)))),
         row('Yak', 'On shows every message but only lights up for incidents, wins and replies; Off keeps Yak shut. Prompts that need your reply always show.',
-          seg(YAK_LEVELS.map(({ v, label }) => ({ v, label })), yakLevel(), (v) => setYakLevel(v))),
+          toggle('Yak', () => yakLevel() !== 'off', () => setYakLevel(yakLevel() === 'off' ? 'important' : 'off'))),
         row('Advisors', 'Quiet keeps them to the lightbulb and its dot; Off hides the lightbulb.',
           seg(ADVISOR_LEVELS, advisorLevel(), (v) => setAdvisorLevel(v))),
         row('Default speed', 'Speed the game starts at.', seg([{ v: 1, label: '1x' }, { v: 2, label: '2x' }, { v: 4, label: '4x' }], settings.speed, (v) => set('speed', v))),

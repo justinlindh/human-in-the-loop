@@ -14,6 +14,7 @@ import { liveView } from '../widgets.js';
 import { oversightRequired, oversightProvided, automationCap } from '../../sim/automation.js';
 import { automationWeeklyCost, policyCost } from '../../sim/economy.js';
 import { icon } from '../icons.js';
+import { switchEl } from '../switch.js';
 import { picker } from '../picker.js';
 import { agentsHere } from '../v2content.js';
 
@@ -211,12 +212,13 @@ function panelOf(ctx, tab) {
       const rivals = exclusiveWith(p).filter((id) => POLICY[id]);
       const rivalOn = rivals.find((id) => s.policies[id]);
       const unlocked = policyUnlocked(s, p);
-      const sw = h('button.switch', {
+      const sw = switchEl({
+        label: p.name,
+        on,
         disabled: !on && !unlocked,
-        title: !on && !unlocked ? policyLockText(p) : on ? 'Turn off' : 'Turn on',
+        title: !on && !unlocked ? policyLockText(p) : undefined,
         onclick: () => { if (ctx.act({ type: 'setPolicy', id: p.id, on: !on }).ok) ctx.sfx(on ? 'close' : 'confirm'); },
-      }, h('span.knob'));
-      toggleClass(sw, 'on', on);
+      });
       const card = h('div.card.policy', { dataset: { policy: p.id } },
         h('div.row', null, h('b.pname', { text: p.name }), h('span.spacer'), sw),
         h('div.small', { text: p.desc }),
