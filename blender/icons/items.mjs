@@ -20,7 +20,7 @@ const SIZE = 128, QUALITY = 86;
 const ALL = [...Object.keys(PICTURES), ...TOPICS], isTopic = (id) => TOPICS.includes(id);
 const fileOf = (id) => `${isTopic(id) ? 'topics' : 'items'}/${id}.webp`;
 // The size each kind of topic is shown at where the interface names none.
-const SHOWN = { cat: 22, research: 26, train: 22, size: 20 };
+const SHOWN = { cat: 30, research: 34, train: 36, size: 30 };
 
 const argv = process.argv.slice(2), fail = (msg) => { console.error(`items: ${msg}`); process.exit(2); };
 let only = null, check = false;

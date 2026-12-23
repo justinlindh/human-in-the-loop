@@ -138,9 +138,9 @@ export const ICONS = {
   'mood.burnout': I('😵', 'Staff table, team picker', 16),
   'mood.away': I('🏖️', 'Staff table (on sabbatical)', 16),
   // sizes
-  'size.small': I('🧁', 'Build size picker', 34),
-  'size.medium': I('🎂', 'Build size picker', 34),
-  'size.large': I('🏰', 'Build size picker', 34),
+  'size.small': I('🧁', 'Build size picker', 30),
+  'size.medium': I('🎂', 'Build size picker', 30),
+  'size.large': I('🏰', 'Build size picker', 30),
   // actions and concepts
   new: I('✨', 'Build tab: New Product', 16),
   project: I('🔨', 'Build tab: Projects, assignment text', 16),
@@ -211,7 +211,7 @@ for (const [emo, name] of Object.entries(REACTION_GLYPH)) ICONS[name] = I(/^[a-z
 export const reactionIcon = (emo) => REACTION_GLYPH[emo] ?? null;
 
 // Category icons come from the content data's stand-in emoji.
-for (const c of CATEGORIES) ICONS[`cat.${c.id}`] = I(c.icon ?? '📦', 'Build category tile', 34);
+for (const c of CATEGORIES) ICONS[`cat.${c.id}`] = I(c.icon ?? '📦', 'Build category tile', 30);
 
 const warned = new Set();
 
