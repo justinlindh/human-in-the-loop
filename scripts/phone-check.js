@@ -118,7 +118,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'skip', 'nextskip', 'compare', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'skip', 'nextskip', 'compare', 'costing', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -1305,6 +1305,62 @@ const CHECKS = {
     return { fails };
   },
 
+  // A product's card in the new screen's reports keeps every button's words whole, down to 320 wide.
+  async costing({ page, tap, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    url.searchParams.set('mock', 'floor');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const H = window.__HITL;
+      H.state.pendingDecision = null;
+      H.state.asks = [];
+    });
+    await wait(page, 500);
+    await page.keyboard.press('r');
+    await wait(page, 700);
+    try { await tap(page.locator('.panel button:visible', { hasText: /Products \(/ }).first()); } catch { return { fails: ['the Products tab cannot be pressed'] }; }
+    // Owners with names of several widths, and nobody, since the picker's width decides where the buttons fall.
+    const owners = ['', 'Arjun Reddy', 'Yann Petrov', 'Ada'];
+    await page.evaluate((names) => names.slice(1).forEach((n, i) => { window.__HITL.state.staff[i].name = n; }), owners);
+    for (const size of [null, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 1400, height: 900 }]) {
+      const where = size ? `${size.width}x${size.height}` : 'the device size';
+      if (size) await page.setViewportSize(size);
+      await wait(page, 700);
+      const cut = await page.evaluate(() => {
+        const all = [...document.querySelectorAll('.pacts > button')].filter((b) => b.offsetWidth);
+        return all.length ? all.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent.trim()) : ['no product buttons'];
+      });
+      if (cut.length) fails.push(`${where}: cut off: ${[...new Set(cut)].join(', ')}`);
+      await page.evaluate(() => document.querySelector('.pacts')?.scrollIntoView({ block: 'center' }));
+      await shot(`costing${size ? `-${size.width}` : ''}`);
+      // The second press of a two-press button lands where the first did, whoever owns the product.
+      for (const [n, name] of owners.entries()) {
+        await page.evaluate((i) => {
+          const s = window.__HITL.state;
+          s.products.forEach((p) => { p.ownerId = i ? s.staff[i - 1].id : null; });
+        }, n);
+        await wait(page, 700);
+        const kill = page.locator('.pacts > button.danger:visible').first();
+        await kill.scrollIntoViewIfNeeded();
+        const was = await kill.boundingBox();
+        const at = { x: was.x + was.width / 2, y: was.y + was.height / 2 };
+        try { await tap(kill); } catch { fails.push('Kill cannot be pressed'); break; }
+        await wait(page, 200);
+        const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent.trim(), at);
+        if (under !== 'Really kill?') fails.push(`${where}, owner ${name || 'nobody'}: a second press on Kill lands on ${under ?? 'nothing'}`);
+        // A press elsewhere lets the confirm go, so the next name starts from "Kill".
+        try { await tap(page.locator('.prodcard .pname:visible').first()); } catch { /* the gate also lapses by itself */ }
+        await wait(page, 300);
+      }
+    }
+    return { fails };
+  },
+
   // The new screen's menu on a desktop: no button lies under anything, with a panel open or not.
   async nextmenu({ page, touchy, shot }) {
     const fails = [];
@@ -1533,6 +1589,26 @@ const CHECKS = {
       try { await tap(page.locator(ui ? '.nx-small .nx-reply button:not([disabled])' : '.chat.max .yp-opt:not([disabled])').first()); } catch { fails.push(`${tag}: no reply to tap`); continue; }
       await wait(page, 500);
       if (!(await page.evaluate((id) => !!window.__HITL.state.chatPrompts.find((p) => p.id === id)?.resolved, asked))) fails.push(`${tag}: the reply did not answer the question`);
+      // Yak opened only for that answer closes by itself. The new interface's own box never opens it, so there
+      // the chat button is the way in.
+      if (ui) {
+        await page.evaluate(async () => {
+          const { openEventPrompt } = await import('/src/sim/prompts.js');
+          const { EVENTS } = await import('/src/data/events.js');
+          const H = window.__HITL, s = H.state, out = [];
+          const ctx = { state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: (e) => out.push(e) };
+          openEventPrompt(ctx, EVENTS.four_day_week, null, { size: 'small' });
+          H.emit([...out, { type: 'askPresented', kind: 'prompt', promptId: s.chatPrompts.at(-1).id }]);
+        });
+        await wait(page, 1500);
+        try {
+          await tap(page.locator('.nx-yakkey:visible').first());
+          await wait(page, 800);
+          await tap(page.locator('.chat.max .yp-opt:not([disabled])').first());
+        } catch { fails.push('next: the chat button does not lead to an answer'); continue; }
+      }
+      await wait(page, 3500);
+      if (await page.locator('.chat.max').count()) fails.push(`${tag}: Yak stayed open after the one answer it was opened for`);
       await closeChat(page);
       if (ui) continue;
       // With the answered question closed again, Yak is as the player had it, and a second question still shows
@@ -1667,7 +1743,7 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-for (const c of ['fit', 'nextskip', 'compare', 'nextmenu', 'stillcards']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
+for (const c of ['fit', 'nextskip', 'compare', 'costing', 'nextmenu', 'stillcards']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);

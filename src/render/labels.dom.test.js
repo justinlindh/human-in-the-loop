@@ -11,7 +11,7 @@ describe('the words over the office', () => {
     font = new Promise((r) => { fontIn = r; });
     Object.defineProperty(document, 'fonts', { configurable: true, value: { load: () => font } });
     layer = document.createElement('div'); document.body.append(layer);
-    labels = createLabels({ add: (o) => layer.append(o.element) });
+    labels = createLabels({ add: (o) => layer.append(o.element), traverse() {} });
   });
   afterEach(() => { layer.remove(); delete document.fonts; });
   const at = () => new THREE.Object3D();
@@ -61,5 +61,100 @@ describe('the words over the office', () => {
     fontIn();
     await new Promise((r) => setTimeout(r));
     expect(l.w).toBe(null);
+  });
+});
+
+// Banners and company news hang over a place, so they give way to whoever stands under them.
+describe('a wide label over a crowd', () => {
+  const W = 1280, H = 720, DT = 1 / 30;
+  let scene, camera, labels;
+  beforeEach(() => {
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { load: () => new Promise(() => {}) } });
+    scene = new THREE.Scene();
+    camera = new THREE.OrthographicCamera(-8, 8, 4.5, -4.5, 0.1, 50);
+    camera.position.set(0, 0, 20); camera.updateMatrixWorld();
+    labels = createLabels(scene);
+  });
+  afterEach(() => { delete document.fonts; });
+  // 80 px to the metre, the middle of the window at 0,0.
+  const person = (x, y) => {
+    const root = new THREE.Group(), head = new THREE.Mesh(new THREE.SphereGeometry(0.3));
+    root.name = 'character'; head.userData.part = 'head';
+    root.add(head); root.position.set(x, y, 0); scene.add(root);
+    return root;
+  };
+  const sized = (l, w = 300, h = 50) => { for (const [k, v] of [['offsetWidth', w], ['offsetHeight', h]]) Object.defineProperty(l.el, k, { configurable: true, value: v }); return l; };
+  const run = (n = 1) => { for (let i = 0; i < n; i++) { labels.update(DT); scene.updateMatrixWorld(true); labels.layout(DT, camera, W, H, null); } };
+  const box = (l) => {
+    const p = l.obj.position, x = W / 2 + p.x * 80 + l.dx, y = H / 2 - p.y * 80 + l.dy;
+    return { left: x - l.w / 2, right: x + l.w / 2, top: y - l.h / 2, bottom: y + l.h / 2 };
+  };
+  const over = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const face = (p) => { const x = W / 2 + p.position.x * 80, y = H / 2 - p.position.y * 80; return { left: x - 24, right: x + 24, top: y - 24, bottom: y + 24 }; };
+  const banner = () => sized(labels.banner('Tokenomicon launched', { x: 0, z: 0 }, 60, 0));
+  const news = () => sized(labels.note('Trend: Cloud', '', 'info', { x: 0, z: 0 }, 60, { float: true, offsetY: 0 }));
+
+  it('hangs where it is asked to when nobody is there', () => {
+    person(5, 3);
+    const l = banner();
+    run(30);
+    expect([l.dx, l.dy]).toEqual([0, 0]);
+  });
+
+  for (const [name, make] of [['banner', banner], ['company news', news]]) it(`shows ${name} beside a face from its first frame, with nobody talking`, () => {
+    const p = person(0.5, 0), l = make();
+    run();
+    expect(over(box(l), face(p))).toBe(0);
+    expect(Math.hypot(l.dx, l.dy)).toBeLessThan(120);
+  });
+
+  it('is off a face as soon as the people of a loaded game are there', () => {
+    const l = banner();
+    run(2);
+    expect([l.dx, l.dy]).toEqual([0, 0]);
+    const p = person(0.5, 0);
+    run();
+    expect(over(box(l), face(p))).toBe(0);
+  });
+
+  it('moves when somebody walks under it, and then stays', () => {
+    const p = person(-4, 0), l = banner();
+    run(10);
+    expect([l.dx, l.dy]).toEqual([0, 0]);
+    p.position.x = 0;
+    run(40);
+    expect(over(box(l), face(p))).toBe(0);
+    const { dx, dy } = l;
+    p.position.x = -4;
+    run(40);
+    expect(l.dx).toBeCloseTo(dx, 1); expect(l.dy).toBeCloseTo(dy, 1);
+  });
+
+  it('keeps a banner, company news and a speech bubble apart', () => {
+    const p = person(0, -1), a = banner(), b = news();
+    run(30);
+    const s = sized(labels.say('We did it!', p, 60), 120, 30);
+    run(40);
+    expect(over(box(a), box(b))).toBe(0);
+    for (const l of [a, b]) { expect(over(box(l), box(s))).toBe(0); expect(over(box(l), face(p))).toBe(0); }
+  });
+
+  it('keeps off faces while the last words of somebody who has left are still up', () => {
+    const gone = person(3, -3), p = person(0, 0);
+    sized(labels.say('Bye!', gone, 60), 60, 30);
+    scene.remove(gone);
+    const l = banner();
+    run(5);
+    expect(over(box(l), face(p))).toBe(0);
+  });
+
+  it('covers as little as it can in a crowd with no gap, without hopping about', () => {
+    for (let x = -8; x <= 8; x += 0.6) for (let y = -4.4; y <= 4.4; y += 0.6) person(x, y);
+    const l = banner();
+    run(30);
+    const { dx, dy } = l;
+    run(60);
+    expect(Math.hypot(l.dx - dx, l.dy - dy)).toBeLessThan(1);
+    expect(Math.hypot(dx, dy)).toBeLessThan(410);
   });
 });

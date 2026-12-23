@@ -1,13 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { makeCtx } from '../../src/sim/registry.js';
 import { annualSystem } from '../../src/sim/calendar.js';
-import { pressReviews } from '../../src/sim/projects.js';
+import { pressReviews, noteRelease } from '../../src/sim/projects.js';
 import { PRESS, REVIEW_QUOTES } from '../../src/data/press.js';
 import * as PRODUCT_NAMES from '../../src/data/product-names.js';
 import { B } from '../../src/sim/balance.js';
 import { game, classicGame, addProduct } from './helpers.js';
 
-const atWeekOfYear = (s, year, w) => { s.week = year * 52 + w - 1; };
+// Every product ships a new version that week, so the judges can consider all of them.
+const atWeekOfYear = (s, year, w) => { s.week = year * 52 + w - 1; for (const p of s.products) noteRelease(s, p); };
 const run = (s) => { const c = makeCtx(s); annualSystem(c); return c.events; };
 const awards = (ev) => ev.filter((e) => e.type === 'award').map((e) => e.text);
 const wins = (ev) => ev.filter((e) => e.type === 'chat' && e.from === '@saasies').map((e) => e.text);
