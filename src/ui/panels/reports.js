@@ -87,7 +87,9 @@ export function reportsPanel(ctx, arg) {
     logSig = sig;
     setHidden(host, open);
     if (tab !== 'overview' || !log.length) logHost.replaceChildren();
-    else if (open) logHost.replaceChildren(h('button.btn.small.olog-back', { type: 'button', onclick: () => showLog(false) }, '‹ Back to Money'), officeLogList(ctx, s));
+    else if (open) logHost.replaceChildren(h('div.olog-head', null,
+      h('button.btn.small.olog-back', { type: 'button', onclick: () => showLog(false) }, '‹ Back to Money'),
+      h('b', { text: 'What the office decided' })), officeLogList(ctx, s));
     else logHost.replaceChildren(h('button.btn.olog-open', { type: 'button', onclick: () => showLog(true) },
       h('span', { text: `The office decided ${log.length} ${log.length === 1 ? 'thing' : 'things'}` }), h('span', { text: '›' })));
   };

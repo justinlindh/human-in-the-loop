@@ -15,7 +15,7 @@ export function logParts(s, parts = []) {
   // What is left out for having no name yet is still owned up to.
   const left = named ? [] : parts.filter((p) => about(p) && p.amount !== 0);
   const worse = left.some((p) => p.good === false || p.direction === 'down' || p.amount < 0);
-  const unsaid = left.length ? [{ good: !worse, text: worse ? 'people are unhappier' : 'people are happier' }] : [];
+  const unsaid = left.length ? [{ good: !worse, text: worse ? 'People are unhappier' : 'People are happier' }] : [];
   return [...unsaid, ...together(shown, s.staff.length).filter((p) => p.amount !== 0).map((p) => {
     const size = p.vague ? (p.direction === 'down' ? 'may fall' : 'hard to say') : shortAmount(p);
     const when = p.inWeeks ? `in ${p.inWeeks} wk` : p.weeks ? `for ${p.weeks} wk` : '';
