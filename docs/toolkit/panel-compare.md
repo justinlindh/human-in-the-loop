@@ -1,0 +1,13 @@
+---
+tool: `node scripts/tools/panel-compare.mjs [--head <ref>] [--base <ref>] [--only panels|retire]`
+section: pr
+who: ui ui2
+covers: scripts/tools/panel-compare.mjs scripts/tools/panel-compare/ tests/tools/panel-compare.test.js
+---
+Shows that an interface change moved only what it meant to. It runs the same probes on two commits and reports every difference in what the interface says and sends: the text, tooltips and disabled buttons of every panel over 32 game states (mock and bot-played), plus the helpers behind them, and 1,156 cases for retiring and automation, including what each button sends. About 80 s.
+
+`--head` is the commit under test (default `HEAD`; commit first, the working tree is not read). `--base` defaults to where the head left `origin/main`, so only the branch's own changes show.
+
+The report groups differences by part (`panel.office`, `retire.modal`, `auto.presses`), each with a count, the first case and the two values from where they part. "Could not load" names an interface module a commit moved or removed: its cases are not compared, so point the probe in `scripts/tools/panel-compare/` at the new module. A note says when the game itself also differs, which changes the states shown. Exit 0 nothing differs, 1 something does or could not load, 2 the comparison did not run. Full dumps stay under `~/.cache/hitl-ci/tmp/panel-compare-*`.
+
+It sees no layout, size, colour or picture: use `scripts/phone-check.js` ([phone-check](phone-check.md)) and screenshots for those.

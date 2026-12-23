@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+// What the interface says and sends, compared between two commits: docs/toolkit/panel-compare.md.
+import { execFileSync, spawn } from 'node:child_process';
+import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+const USAGE = 'usage: node scripts/tools/panel-compare.mjs [--head <ref>] [--base <ref>] [--only panels|retire]';
+const PARTS = { panels: ['all'], retire: ['mock', 'balanced-11', 'balanced-5', 'balanced-3'] };
+const SHOWN = 40;
+
+function options(argv) {
+  const o = { head: 'HEAD', base: null, only: null, repo: process.cwd(), probes: join(dirname(fileURLToPath(import.meta.url)), 'panel-compare') };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--help' || a === '-h') { console.log(USAGE); process.exit(0); }
+    const key = a.replace(/^--/, '');
+    const value = argv[++i];
+    if (!a.startsWith('--') || !(key in o) || value === undefined) die(`bad argument "${a}"\n${USAGE}`);
+    o[key] = value;
+  }
+  if (o.only && !PARTS[o.only]) die(`--only takes panels or retire\n${USAGE}`);
+  return o;
+}
+
+function die(message) {
+  console.error(`panel-compare: ${message}`);
+  process.exit(2);
+}
+
+const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const commit = (repo, ref) => {
+  try { return git(repo, 'rev-parse', '--verify', `${ref}^{commit}`); } catch { return die(`no such commit: ${ref}`); }
+};
+
+// Every case of one dump as [key, object]: a .json file holds them all, a .jsonl one per line.
+async function read(file) {
+  if (file.endsWith('.json')) return new Map(Object.entries(JSON.parse(readFileSync(file, 'utf8'))));
+  const cases = new Map();
+  for await (const line of createInterface({ input: createReadStream(file) })) if (line) cases.set(...JSON.parse(line));
+  return cases;
+}
+
+const around = (x, y) => {
+  const [p, q] = [x, y].map((v) => (v === undefined ? 'missing' : JSON.stringify(v)));
+  let i = 0;
+  while (i < p.length && p[i] === q[i]) i++;
+  return [p, q].map((s) => s.slice(Math.max(0, i - 80), i + 160));
+};
+
+// Adds one pair of dumps to the report: differences grouped by kind of case and part.
+function compare(a, b, tally) {
+  for (const key of new Set([...a.keys(), ...b.keys()])) {
+    if (key === '_missing') continue;
+    const x = a.get(key), y = b.get(key);
+    tally.cases++;
+    for (const [side, v] of [['base', x], ['head', y]]) if (JSON.stringify(v ?? null).includes('"THREW ')) tally.threw[side]++;
+    if (JSON.stringify(x) === JSON.stringify(y)) continue;
+    tally.differ++;
+    const kind = key.startsWith('retire ') || key.startsWith('score ') || key.startsWith('auto ') ? `${key.split(' ')[0]}.` : '';
+    for (const part of new Set([...Object.keys(x ?? {}), ...Object.keys(y ?? {})])) {
+      if (JSON.stringify(x?.[part]) === JSON.stringify(y?.[part])) continue;
+      const id = `${kind}${part}`;
+      const seen = tally.kinds.get(id) ?? { n: 0, key, cut: around(x?.[part], y?.[part]) };
+      seen.n++;
+      tally.kinds.set(id, seen);
+    }
+  }
+  for (const [side, m] of [['base', a], ['head', b]]) for (const path of m.get('_missing') ?? []) tally.missing.add(`${side}: ${path}`);
+}
+
+async function main() {
+  const o = options(process.argv.slice(2));
+  const repo = git(o.repo, 'rev-parse', '--show-toplevel');
+  const head = commit(repo, o.head);
+  const base = o.base ? commit(repo, o.base) : git(repo, 'merge-base', 'origin/main', head);
+  const tmp = join(homedir(), '.cache', 'hitl-ci', 'tmp');
+  mkdirSync(tmp, { recursive: true });
+  const work = mkdtempSync(join(tmp, 'panel-compare-'));
+  const sides = { base: join(work, 'base'), head: join(work, 'head') };
+  const running = new Set();
+  const clear = () => {
+    for (const child of running) try { process.kill(-child.pid, 'SIGTERM'); } catch { /* gone */ }
+    for (const dir of Object.values(sides)) if (existsSync(dir)) try { git(repo, 'worktree', 'remove', '--force', dir); } catch { /* left for the cleanup */ }
+  };
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { clear(); process.exit(130); });
+
+  const tally = { cases: 0, differ: 0, kinds: new Map(), missing: new Set(), threw: { base: 0, head: 0 } };
+  try {
+    const modules = join(dirname(resolve(repo, git(repo, 'rev-parse', '--git-common-dir'))), 'node_modules');
+    for (const [side, dir] of Object.entries(sides)) {
+      git(repo, 'worktree', 'add', '-q', '--detach', dir, side === 'base' ? base : head);
+      if (!existsSync(join(dir, 'node_modules'))) symlinkSync(existsSync(modules) ? modules : join(repo, 'node_modules'), join(dir, 'node_modules'));
+    }
+    const probe = (side, name, part, out) => new Promise((done) => {
+      const file = `src/ui/zz-panel-compare-${name}.dom.test.js`;
+      copyFileSync(join(o.probes, `${name}.probe.js`), join(sides[side], file));
+      const child = spawn('nice', ['-n', '10', 'npx', '--no-install', 'vitest', 'run', file], {
+        cwd: sides[side], detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, PROBE_OUT: out, PART: part, NODE_OPTIONS: '--max-old-space-size=8192' },
+      });
+      running.add(child);
+      let log = '';
+      for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { log = (log + d).slice(-4000); });
+      const limit = setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } }, 1800e3);
+      child.on('close', (code) => { clearTimeout(limit); running.delete(child); done({ code, log }); });
+    });
+    for (const [name, parts] of Object.entries(PARTS)) {
+      if (o.only && o.only !== name) continue;
+      for (const part of parts) {
+        const ext = name === 'panels' ? 'json' : 'jsonl';
+        const out = Object.fromEntries(Object.keys(sides).map((s) => [s, join(work, `${name}-${part}-${s}.${ext}`)]));
+        const results = await Promise.all(Object.keys(sides).map(async (s) => [s, await probe(s, name, part, out[s])]));
+        for (const [side, r] of results) if (r.code !== 0 || !existsSync(out[side])) throw new Error(`the ${name} ${part} run failed on the ${side} commit:\n${r.log}`);
+        compare(await read(out.base), await read(out.head), tally);
+        console.error(`panel-compare: ${name} ${part} done`);
+      }
+    }
+  } finally {
+    clear();
+  }
+
+  console.log(`base ${base.slice(0, 9)}  head ${head.slice(0, 9)}`);
+  const logic = git(repo, 'diff', '--name-only', base, head, '--', 'src/sim', 'src/data', 'src/dev/mockSim.js').split('\n').filter(Boolean);
+  if (logic.length) console.log(`note: the game itself differs too (${logic.length} file(s) under src/sim, src/data or the mock), so some differences may be the game's, not the interface's`);
+  for (const m of tally.missing) console.log(`could not load, so not compared properly: ${m}`);
+  const groups = [...tally.kinds];
+  for (const [id, g] of groups.slice(0, SHOWN)) console.log(`${id} x${g.n}, first in "${g.key}"\n   - ${g.cut[0]}\n   + ${g.cut[1]}`);
+  if (groups.length > SHOWN) console.log(`and ${groups.length - SHOWN} more kinds of difference`);
+  console.log(`${tally.cases} cases, ${tally.differ} differ; cases with a call that threw: base ${tally.threw.base}, head ${tally.threw.head}`);
+  console.log(`dumps in ${work}`);
+  if (!tally.cases) die('nothing was compared');
+  return tally.differ || tally.missing.size ? 1 : 0;
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  main().then((code) => { process.exitCode = code; }, (e) => die(e.message));
+}
