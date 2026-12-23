@@ -5,6 +5,9 @@
 .hitl .nx .nx-bhead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
 .hitl .nx .nx-bname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; font-size: var(--text-label); }
 .hitl .nx .nx-bnote { flex: none; font-size: var(--text-note); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* What the first user test added to the build; a phone's one line has no room for it. */
+.hitl .nx .nx-bwork { font-size: var(--text-note); color: var(--ink-soft); line-height: 1.3; }
+.hitl .nx .nx-bwork[hidden], .hitl .nx[data-size="phone"] .nx-bwork { display: none; }
 .hitl .nx .nx-build .nx-wire { --size-bead: 11px; }
 /* The wire runs the whole row (less its own padding): the gap in the middle takes up the length. */
 .hitl .nx:not([data-size="phone"]) .nx-build { container-type: inline-size; }

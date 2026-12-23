@@ -3,6 +3,7 @@
 import { h, setText, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
 import { projectLabel, automatedProject } from '../panels/common.js';
+import { testWork } from '../firstTest.js';
 
 const KINDS = new Set(['new', 'update']);
 const SHOWN = { desktop: 3, small: 2, phone: 1 };
@@ -44,12 +45,13 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
   function row(id) {
     const name = h('b.nx-bname');
     const note = h('span.nx-bnote');
+    const work = h('span.nx-bwork', { hidden: true });
     const wire = createWire('stamina');
     const b = h('button.nx-build', {
       type: 'button', onclick: () => open(id),
       onpointerenter: () => watch(id), onpointerleave: () => watch(null), onfocus: () => watch(id), onblur: () => watch(null),
-    }, h('span.nx-bhead', null, name, note), wire.el);
-    return { el: b, name, note, wire, shippedAt: null };
+    }, h('span.nx-bhead', null, name, note), work, wire.el);
+    return { el: b, name, note, work, wire, shippedAt: null };
   }
 
   return {
@@ -106,6 +108,9 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         const left = weeksLeft(j, seen.get(j.id).pace);
         const done = share(j);
         setText(r.name, projectLabel(s, j));
+        const work = testWork(j);
+        setText(r.work, work ?? '');
+        r.work.hidden = !work;
         setText(r.note, why ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
         toggleClass(r.el, 'nx-stuck', !!why);
         toggleClass(r.el, 'nx-almost', !why && done >= ALMOST);
