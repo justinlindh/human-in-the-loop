@@ -327,7 +327,7 @@
 /* One running speed at a time: the key shows it and steps to the next. */
 .hitl .nx[data-size="small"] .nx-keys .nx-other { display: none; }
 /* A very narrow phone and one on its side have no width for every speed key either. */
-@media (max-width: 359px), (orientation: landscape) { .hitl .nx[data-size="phone"] .nx-keys .nx-other { display: none; } }
+@media (max-width: 389px), (orientation: landscape) { .hitl .nx[data-size="phone"] .nx-keys .nx-other { display: none; } }
 .hitl .nx[data-size="small"] .nx-calendar { padding: 0 var(--space-3); min-height: 1.6em; }
 .hitl .nx[data-size="small"] .nx-time { right: 8px; top: 6px; }
 .hitl .nx[data-size="small"] .nx-needs, .hitl .nx[data-size="phone"] .nx-needs { left: 8px; top: 96px; width: 360px; max-height: calc(100% - 220px); }

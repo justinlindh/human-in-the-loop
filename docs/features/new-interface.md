@@ -4,7 +4,7 @@
 
 ## Top bar
 
-- Company, cash, team, three bead meters and the calendar line, with speed keys, the advisors' lightbulb (its dot and glow as in today's interface) and mail. A small window, a phone on its side and a phone under 360 px wide have one running speed key, which steps through the speeds.
+- Company, cash, team, three bead meters and the calendar line, with speed keys, the advisors' lightbulb (its dot and glow as in today's interface) and mail. A small window, a phone on its side and a phone under 390 px wide have one running speed key, which steps through the speeds.
 - Figures arrive: a new company's top bar has cash, each week and the team; income, the brand meter and the chat come with the first thing shipped, and the know-how and messy code meters once something has broken or either is in a bad way. A choice that would move a hidden meter shows it, and the chat comes early if it has a question or news worth keeping.
 
 ## Needs list
