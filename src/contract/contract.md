@@ -572,7 +572,7 @@ state.squads = [{ id, name, memberIds: [staffId], leadId: staffId | null,
 - Postings are `project`, `maintenance` or `support`, plus `idle` for a benched squad. Other assignments (sales, marketing, security, oversight, mentoring) stay per person; a member on one of those is on loan.
 - After a squad's project ships a new product with `afterLaunch: 'upkeep'`: the crew is the squad's engineers ranked by knowledge (the sim tracks general knowledge, not per product), taken in order until their maintenance capacity covers the new product's maintenance need under the ordinary maintenance rule, and at least one. The crew goes to maintenance. The rest are benched: posting `{ type: 'idle', targetId: null }`, `benchUntil = week + B.squadBenchWeeks` (2). When that week arrives, benched members go back to their default work and the squad's posting becomes `maintenance`. With `afterLaunch: 'maintenance'` everyone goes to maintenance, as for people outside squads. Under `'upkeep'`, an update, migration or other project that makes no new product gets no crew: the whole squad is benched.
 - If a squad's posted project is cancelled, the squad is benched the same way, with no crew.
-- `crewIds` are members left on a product's upkeep after a launch. `postSquad` skips them (reason 'On upkeep crew'), and they count as working the squad's posting for cohesion. A member leaves the crew when assigned elsewhere by hand, when the squad is posted to maintenance, when their product is retired, when they're removed from the squad or it's disbanded, or when they leave the company. A crew member is shown as "on upkeep", never "on loan": the on-loan rule applies only to members outside `crewIds`. Old saves load `crewIds: []`.
+- `crewIds` are members left on a product's maintenance after a launch. `postSquad` skips them (reason 'On maintenance crew'), and they count as working the squad's posting for cohesion. A member leaves the crew when assigned elsewhere by hand, when the squad is posted to maintenance, when their product is retired, when they're removed from the squad or it's disbanded, or when they leave the company. A crew member is shown as "on upkeep", never "on loan": the on-loan rule applies only to members outside `crewIds`. Old saves load `crewIds: []`.
 - Cohesion starts at 0 when a squad forms and rises by `1 / B.squadCohesionWeeks` (12) each week that at least half its members work its posting, up to 1. Anyone joining or leaving halves it.
 - Cohesion multiplies output: a member working the squad's posting gets `output * (1 + cohesion * B.squadCohesionOutput)` (0.05). On-loan and benched members get nothing.
 - Advisor topic `squadIdle:<squadId>` (people lead): a squad with members on an idle posting for `B.squadIdleWeeks` (2) or more, not counting a post-launch bench, which has its own timer. Severity 1. Options: post it to a project, or post it to maintenance, each with target `{ panel: 'squads', arg: squadId }`. The debt advisor's maintenance option names an idle squad when there is one.
@@ -1044,6 +1044,7 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 
 - Causes are ranked by the revenue each one costs. That estimate isn't sent, and UI doesn't show one. Nothing here draws game randomness.
 - A boxed product that is worn and short of upkeep has two causes, one per fix: its health ('patch') and its upkeep ('staff').
+- Everything a player reads calls this job maintenance. `upkeep` is only its name in ids and in this text.
 - The read works from today's assignments, so a cause changes as soon as someone is sent, while the clock is stopped too.
 - `helpers` is a short list, not a ranking. UI marks nobody as best, picks nobody in advance, and always offers a way to see everyone.
 - A patch the company can't afford is still `'patch'`; the button gives the refusal reason.
@@ -1072,7 +1073,7 @@ runwayAfterHire(state, { job, candidateId? }) -> { weeks, warn, seniority }   //
 ```js
 jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }]   // pure export from src/sim/index.js; 0 to 3, always in group order
 // group: 'run' | 'build' | 'people'. assignment: ready for the assign action
-// change, worse: [{ label, from, to, unit }], e.g. { label: 'Upkeep covered', from: 40, to: 65, unit: 'pct' }; worse is [] when nothing suffers
+// change, worse: [{ label, from, to, unit }], e.g. { label: 'Maintenance covered', from: 40, to: 65, unit: 'pct' }; worse is [] when nothing suffers
 ```
 
 - UI shows them in the order given, never says which is best, and adds "Something else", which opens every job.
