@@ -16,9 +16,9 @@
 // It watches this repository and the site repository (SITE) alike; a site PR's messages name the site
 // repository, and its record keys start `site#`.
 // Drafts and PRs labelled awaiting-user are left to the lead's own watcher. The author lane comes from
-// the branch prefix (integ/ integrator, lead/ team-lead, <lane>/ that lane); a tools/ branch belongs to
-// tools2 when a ../gamedev-tools2 worktree has it checked out, else tools. A site changelog/ branch is
-// video's. Anything else goes to team-lead. A PR keeps the lane found for it; while that is
+// the branch prefix (integ/ integrator, lead/ team-lead, <lane>/ that lane). Lanes that share a prefix
+// (tools and tools2; ui, ui2 and ui-clean; art and lab-outdoors) are told apart by the worktree that
+// has, or last had, the branch checked out. A site changelog/ branch is video's. Anything else goes to team-lead. A PR keeps the lane found for it; while that is
 // team-lead it is worked out again each pass, so a lane that joins the team takes its PRs over.
 // Each message is sent once per PR, head and event (state in ~/.cache/hitl-ci/pr-watch-state.json);
 // one team-lead heard for a lane or reviewer not on the team is sent to them too once they join.
@@ -103,15 +103,23 @@ function isCheckout(cwd) {
   return !!top && existsSync(join(top, 'scripts/hooks/claude/lanes.txt'));
 }
 
-// The worktrees' checked-out branches, as branch -> worktree path.
-function worktreeBranches() {
-  const r = spawnSync('git', ['-C', REPO, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' });
-  const out = new Map();
-  let path = null;
-  for (const l of (r.stdout ?? '').split('\n')) {
-    if (l.startsWith('worktree ')) path = l.slice(9);
-    else if (l.startsWith('branch refs/heads/')) out.set(l.slice(18), path);
+// Branch -> the worktree that has it checked out, else the one that last switched to it (from its HEAD
+// reflog), so a lane that has moved on to its next branch is still found.
+export function worktreeBranches(repo = REPO) {
+  const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout ?? '';
+  const out = new Map(), paths = [];
+  for (const l of git(repo, 'worktree', 'list', '--porcelain').split('\n')) {
+    if (l.startsWith('worktree ')) paths.push(l.slice(9));
+    else if (l.startsWith('branch refs/heads/')) out.set(l.slice(18), paths.at(-1));
   }
+  const past = new Map();
+  for (const path of paths) {
+    for (const l of git(path, 'log', '-g', '--date=unix', '--format=%gd %gs', 'HEAD').split('\n')) {
+      const m = /^HEAD@\{(\d+)\} checkout: moving from \S+ to (\S+)$/.exec(l);
+      if (m && !(past.get(m[2])?.at >= Number(m[1]))) past.set(m[2], { at: Number(m[1]), path });
+    }
+  }
+  for (const [branch, { path }] of past) if (!out.has(branch)) out.set(branch, path);
   return out;
 }
 
@@ -120,7 +128,13 @@ export function authorLane(branch, members, worktrees = new Map()) {
   if (prefix === 'dependabot') return null;
   if (prefix === 'integ') return 'integrator';
   if (prefix === 'lead') return 'team-lead';
-  if (prefix === 'tools') return /(^|\/)gamedev-tools2[^/]*$/.test(worktrees.get(branch) ?? '') ? 'tools2' : 'tools';
+  // Lanes that share a prefix are told apart by the worktree: ../gamedev-<lane> or ../gamedev-<lane>-*,
+  // the longest lane name that fits. lab-outdoors works on art/ branches in ../gamedev-art-*.
+  const dir = /(?:^|\/)gamedev-([^/]+)$/.exec(worktrees.get(branch) ?? '')?.[1] ?? '';
+  const own = members.filter((m) => m.startsWith(prefix) && (dir === m || dir.startsWith(`${m}-`))).sort((a, b) => b.length - a.length)[0];
+  if (prefix === 'art' && dir.startsWith('art-') && members.includes('lab-outdoors')) return 'lab-outdoors';
+  if (own) return own;
+  if (prefix === 'tools') return 'tools';
   return members.includes(prefix) ? prefix : 'team-lead';
 }
 
@@ -306,8 +320,13 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
     const prs = snap.prs.filter((p) => (p.baseRefName ?? 'main') === 'main');
     const required = requiredChecks(repo);
     // A PR's lane is fixed once found, so a later branch switch in a worktree can't move it. team-lead
-    // may only be standing in for a lane not yet on the team, so it is worked out again each pass.
-    const laneFor = (br, kept) => (kept && kept !== 'team-lead' ? kept : repo ? siteLane(br, team.members) : authorLane(br, team.members, wts));
+    // may only be standing in for a lane not yet on the team, and the branch prefix's own lane for one
+    // that shares it, so those two are worked out again each pass.
+    const laneFor = (br, kept) => {
+      if (kept && kept !== 'team-lead' && kept !== br.split('/')[0]) return kept;
+      const now = repo ? siteLane(br, team.members) : authorLane(br, team.members, wts);
+      return now === 'team-lead' && kept ? kept : now;
+    };
     const lane = (br) => {
       const pr = prs.find((p) => p.headRefName === br);
       return laneFor(br, state.open[prId(repo, pr?.number)]?.lane);
