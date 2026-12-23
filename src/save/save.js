@@ -17,6 +17,7 @@ import { resumeFirstTest } from '../sim/first-test.js';
 import { B } from '../sim/balance.js';
 import { tick } from '../sim/tick.js';
 import { MENUS } from '../sim/menus.js';
+import { addMillionGoal } from '../sim/goals.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -169,6 +170,7 @@ function normalize(state) {
     state.models[m.id] ??= { version: 1, capability: m.capability, costMult: 1, available: false, deprecated: false };
   }
   for (const i of INCUMBENTS) state.market.categories[i.category] ??= { incumbentStrength: i.strength, clones: 0 };
+  addMillionGoal(state);
   for (const g of GOALS) if ((!g.startEras || g.startEras.includes(state.founding?.startEra)) && (!g.requiredChapter || state.founding?.earlyChapters?.some((c) => c.id === g.requiredChapter))) state.goals[g.id] ??= { done: false, week: null };
   state.market.forSale ??= [];
   for (const sq of state.squads) { sq.crewIds ??= []; sq.postedWeek ??= sq.formedWeek; }
