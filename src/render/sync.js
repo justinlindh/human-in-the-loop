@@ -2170,7 +2170,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   });
   const growthScenes = createGrowthScenes({
     recs, office, walkTo, parent: group, spotlights, training, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
-    burst: (r) => { if (!low()) fx.confetti(r.pos.x, 1.2, r.pos.z, { spread: 0.5, power: 0.5 }); }, sinceStaged: () => playTime - stagedAt,
+    burst: (p, how = { spread: 0.5, power: 0.5 }) => { if (!low()) fx.confetti(p.x, 1.2, p.z, how); }, sinceStaged: () => playTime - stagedAt,
     stateOf: () => lastState, dropCheer: (id) => growth.drop(id),
   });
   const nameplates = createNameplates({ office, recs, parent: group });

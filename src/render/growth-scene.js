@@ -30,11 +30,14 @@ const KIND = 'growth_scene';
 const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'celebrate']);
 const LENS = 38, FAR = 3.1, NEAR = 2.45;      // metres from the camera to them, before and after the pause
 const ASIDE = 0.56;                           // they stand this far left of the middle; the card has the right
-const ROOM_FAR = 6.4;                         // the camera takes in a legend's room from here
+const ROOM_FAR = 4.6, ROOM_LENS = 50, ROOM_RISE = 0.66;   // the camera takes in a legend's room from here, over the screens
+const LIKELY = 8;                             // how many places for that it looks at closely
+const ROOM_WIDE = 0.8, FACE_WORTH = 0.25;     // half that picture's width, per metre from the camera; what a face in it is worth
 const TURNS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];   // radians round from the overhead view's side
 const PITCHES = [0.3, 0.42, 0.55];
 const HEAD_Y = 1, PLATE_Y = 0.47, PLATE_Z = 0.36;     // a standing person's face, and the plate in their hands
-const ROLL = 0.5, SWIVEL = 1.1;               // metres a chair rolls back; radians one turns
+const ROLL = 0.42, ROLL_ASIDE = 0.16;         // metres a chair rolls back as they get up, and away from the camera
+const SWIVEL = 1.1;                           // radians one turns
 const HOP = 0.28;                             // seconds the plate takes from their hands to its place
 const CLEAR_M = 0.5;                          // nobody stands this close to the line from the camera to them
 const COME_M = 4, NEAR_M = 1.9;               // colleagues walk over from this near; anyone sitting this near joins in
@@ -114,26 +117,60 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
 
   // Where the camera stands: near the overhead view's side, high enough to see over the screen, with
   // them, the plate in their hands and its place on the desk in sight, and nobody in between.
-  function shot(r, desk) {
+  // A legend's is the one that shows the most faces: people beyond them, once they have turned round.
+  function shot(kind, r, desk) {
     const sees = askSwoop('sight');
     if (!sees) return null;
     const { x, z } = r.pos, at = plateAt(desk.obj), side = aspect() < 1 ? 0 : ASIDE;
-    const others = [...recs.values()].filter((o) => o !== r && !o.hidden).map((o) => o.pos), views = [];
+    const others = [...recs.values()].filter((o) => o !== r && !o.hidden), views = [];
     for (const pitch of PITCHES) for (const turn of TURNS) {
       const yaw = getYaw() + turn, d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
+      const pos = (k, rise = Math.tan(pitch)) => [x + d[0] * k + rt[0] * side, 0.8 + k * rise, z + d[1] * k + rt[1] * side];
+      // Where someone is from the lens k metres away: how deep into the picture, and how far across it.
+      const from = (k, p) => { const [cx, , cz] = pos(k); return { deep: (cx - p.x) * d[0] + (cz - p.z) * d[1], across: (p.x - cx) * rt[0] + (p.z - cz) * rt[1] }; };
       // The plate on the desk: how square on the camera sees it, and how far to the left of them it is,
       // where the picture soon ends.
       const square = Math.abs(cos(at.turn - yaw)), left = -((at.x - x) * rt[0] + (at.z - z) * rt[1]);
-      views.push({ pitch, yaw, d, rt, cost: Math.abs(turn) * 0.5 + pitch + (1 - square) * 0.8 + max(0, left - 0.2) * 2 });
+      let cost = Math.abs(turn) * 0.5 + pitch + (kind === 'path' ? (1 - square) * 0.8 + max(0, left - 0.2) * 2 : 0);
+      // Straight over the back of their own chair, it hides them.
+      const behind = d[0] * sin(at.turn) + d[1] * cos(at.turn);
+      cost += max(0, behind - 0.5) * 4;
+      // Whoever sits nearer the camera is seen from behind, the bigger the nearer.
+      for (const o of others) {
+        const { deep, across } = from(NEAR, o.pos);
+        if (deep > 0.2 && deep < NEAR - 0.2 && Math.abs(across) < deep * 0.6) cost += 0.7 / max(0.6, deep);
+      }
+      const faces = kind === 'path' ? [] : others.filter((o) => {
+        const { deep, across } = from(ROOM_FAR, o.pos);
+        return deep > ROOM_FAR + 0.2 && Math.abs(across) < deep * ROOM_WIDE && cos(toward(o, r.pos) - yaw) > 0.3;
+      });
+      views.push({ yaw, d, rt, pos, faces, behind, cost: cost - faces.length * FACE_WORTH });
     }
-    for (const { pitch, yaw, d, rt } of views.sort((a, b) => a.cost - b.cost)) {
-      const pos = (k) => [x + d[0] * k + rt[0] * side, 0.8 + k * Math.tan(pitch), z + d[1] * k + rt[1] * side];
-      const lens = pos(FAR), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
-      if (others.some((o) => offLine(o, lens, r.pos) < CLEAR_M)) continue;
-      if (![lens, pos(NEAR)].every((c) => sees([x, HEAD_Y, z], c, 0.3) && sees(held, c) && sees([at.x, at.y + 0.13, at.z], c))) continue;
-      return { yaw, d, rt, pos, lens, at, look: [x + rt[0] * side, side ? 0.86 : 0.45, z + rt[1] * side] };
+    views.sort((a, b) => a.cost - b.cost);
+    // Of the likeliest, only the faces no furniture hides count.
+    if (kind !== 'path') {
+      for (const v of views.slice(0, LIKELY)) {
+        const seen = v.faces.filter((o) => sees([o.pos.x, HEAD_Y, o.pos.z], v.pos(ROOM_FAR, ROOM_RISE)));
+        v.cost += (v.faces.length - seen.length) * FACE_WORTH;
+        v.faces = seen;
+      }
+      views.sort((a, b) => a.cost - b.cost);
+    }
+    // At best nothing stands close beside them at the edge of the picture (3), their chair is out of the way
+    // (2) and what they hold is in full sight (1). Their face, and the plate's place, always are.
+    for (const strict of [3, 2, 1, 0]) for (const { yaw, d, rt, pos, faces, behind } of views) {
+      const lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
+      if ((strict > 1 && behind > 0.85) || others.some((o) => offLine(o.pos, lens, r.pos) < CLEAR_M)) continue;
+      if (![lens, pos(NEAR), wide].every((c) => sees([x, HEAD_Y, z], c, 0.3) && (!strict || sees(held, c)) && (kind !== 'path' || sees([at.x, at.y + 0.13, at.z], c)))) continue;
+      if (strict > 2 && ![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], wide))) continue;
+      return { yaw, d, rt, pos, lens, at, faces: faces.length, look: [x + rt[0] * side, side ? 0.86 : 0.45, z + rt[1] * side] };
     }
     return null;
+  }
+  // The way someone faces once they have turned to a place, someone in a chair as far as it goes.
+  function toward(o, p) {
+    const home = o.goal?.yaw ?? o.yaw, off = wrap(atan2(p.x - o.pos.x, p.z - o.pos.z) - home);
+    return home + (o.char.seated ? max(-SWIVEL, min(SWIVEL, off)) : off);
   }
   // Someone else's plate between the camera and them would be the biggest thing in the picture.
   function inFront(r) {
@@ -148,7 +185,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
 
   function full(kind, r, beats) {
     const desk = r.char.seated && !r.path.length && r.mode === 'placed' ? deskOf(r) : null;
-    const view = desk && shot(r, desk);
+    const view = desk && shot(kind, r, desk);
     if (!view || !askSwoop(KIND, { keys: keys(kind, view, beats) })) return false;
     if (run) finish(run, true);
     const s = run = { kind, size: 'full', id: r.id, r, view, beats, t: 0, at: clock, mates: [], room: [], others: [], home: r.yaw, turned: view.yaw };
@@ -156,7 +193,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       anim: 'idle', t: 1e6, keepPos: true, moment: KIND, stage: { beat: 'stand', role: kind === 'path' ? 'senior' : 'legend' },
       tick: (o, dt) => { o.yaw += wrap(s.turned - o.yaw) * (1 - Math.exp(-dt * 11)); return false; },
     };
-    chairs.push({ r, deskId: desk.id, chair: office.freeChair(desk.id, true), k: 0, z: null, sat: 0 });
+    const turn = desk.obj.rotation.y, aside = view.d[0] * cos(turn) - view.d[1] * sin(turn) > 0 ? -ROLL_ASIDE : ROLL_ASIDE;
+    chairs.push({ r, deskId: desk.id, chair: office.freeChair(desk.id, true), k: 0, z: null, aside, sat: 0 });
     s.key = spotlights.begin(KIND, () => finish(s, true), beats.end, null, null, true);
     if (kind === 'path') {
       s.plate = nameplate(r.staff.path);
@@ -169,9 +207,10 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   }
   function keys(kind, { pos, look }, b) {
     const key = (t, k) => ({ t, pos: pos(k), look, fov: LENS }), over = (t) => ({ t, overhead: true });
+    const room = (t, k) => ({ t, pos: pos(k, ROOM_RISE), look, fov: ROOM_LENS });
     if (kind === 'legend') {
       // The room as it turns, in to them while it holds its breath, and out again as it cheers.
-      return [over(0), key(1, ROOM_FAR), key(b.hush, ROOM_FAR - 0.25), key(b.halo - 0.15, NEAR), key(b.card, NEAR - 0.06), key(b.card + 1.5, ROOM_FAR - 1.4), key(b.close, ROOM_FAR - 1.2), over(b.end)];
+      return [over(0), room(1, ROOM_FAR), room(b.hush, ROOM_FAR - 0.2), key(b.halo - 0.15, NEAR), key(b.card, NEAR - 0.06), room(b.card + 1.1, ROOM_FAR - 0.5), room(b.close, ROOM_FAR - 0.3), over(b.end)];
     }
     return [over(0), key(min(1.05, b.put - 0.1), FAR), key(b.down, FAR - 0.05), key(b.stats[0], NEAR), key(b.close, NEAR - 0.08), over(b.end)];
   }
@@ -199,11 +238,10 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   }
   // They stop what they are doing and turn to whoever it is about, someone in a chair as far as it goes.
   function watch(s, o, delay) {
-    const seated = o.char.seated, home = o.goal?.yaw ?? o.yaw, off = wrap(atan2(s.r.pos.x - o.pos.x, s.r.pos.z - o.pos.z) - home);
-    const yaw = home + (seated ? max(-SWIVEL, min(SWIVEL, off)) : off);
+    const yaw = toward(o, s.r.pos);
     o.path = [];
     o.temp = {
-      anim: seated ? 'sit' : 'idle', t: 1e6, delay, keepPos: true, back: true, moment: KIND, stage: { beat: 'watch', role: 'coworker', target: s.r.char.root },
+      anim: o.char.seated ? 'sit' : 'idle', t: 1e6, delay, keepPos: true, back: true, moment: KIND, stage: { beat: 'watch', role: 'coworker', target: s.r.char.root },
       tick: (p, dt) => { p.yaw += wrap(yaw - p.yaw) * (1 - Math.exp(-dt * 7)); return false; },
     };
     o.char.lookAt(new Vector3(s.r.pos.x, HEAD_Y, s.r.pos.z), { hold: s.beats.end - s.t });
@@ -217,6 +255,10 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       m.temp.anim = m.char.seated ? 'growthclapsit' : standing;
       m.char.express('delighted', { hold: 4 });
     }
+  }
+  // Up behind them on both sides, so it frames their face and never crosses it.
+  function confetti({ r, view: { d, rt } }) {
+    for (const s of [-0.75, 0.75]) burst({ x: r.pos.x - d[0] * 1.1 + rt[0] * s, z: r.pos.z - d[1] * 1.1 + rt[1] * s }, { spread: 0.35, power: 0.62 });
   }
   // The plate reads from both sides: whichever turn is less far round.
   const nearest = (turn, from) => (Math.abs(wrap(turn - from)) > PI / 2 ? turn + PI : turn);
@@ -244,7 +286,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       card('stat', { i });
       face('delighted');
       r.temp.anim = i < last ? 'growthpump' : 'celebrate';
-      if (i === last) { beat(s, 'cheer'); burst(r); applaud([...s.mates, ...s.room], 'growthclap'); }
+      if (i === last) { beat(s, 'cheer'); confetti(s); applaud([...s.mates, ...s.room], 'growthclap'); }
     }));
     once(s, 'rest', b.stats[0] + 0.5, () => { r.temp.anim = 'idle'; });
     once(s, 'means', b.means, () => { card('means'); beat(s, 'after'); r.temp.anim = 'idle'; face('proud'); });
@@ -257,8 +299,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       s.room.forEach((o, i) => watch(s, o, (i % 5) * 0.07));
     });
     once(s, 'hush', b.hush, () => { beat(s, 'hush'); face('worried'); for (const o of s.room) o.char.express('awed', { hold: b.halo - b.hush + 0.4 }); });
-    once(s, 'halo', b.halo, () => { beat(s, 'halo'); face('awed'); burst(r); s.lit = b.halo; });
-    once(s, 'cheer', b.halo + 0.5, () => { beat(s, 'cheer'); r.temp.anim = 'celebrate'; face('delighted'); applaud(s.room, 'celebrate'); });
+    once(s, 'halo', b.halo, () => { beat(s, 'halo'); face('awed'); s.lit = b.halo; });
+    once(s, 'cheer', b.halo + 0.5, () => { beat(s, 'cheer'); confetti(s); r.temp.anim = 'celebrate'; face('delighted'); applaud(s.room, 'celebrate'); });
     once(s, 'card', b.card, () => open(s));
     once(s, 'means', b.means, () => card('means'));
     once(s, 'calm', b.means + 1.2, () => { r.temp.anim = 'growthpump'; face('proud'); });
@@ -289,7 +331,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     once(s, 'stats', b.stats, () => {
       card('stat', { all: true });
       r.temp.anim = r.char.seated ? 'growthpumpsit' : 'growthpump';
-      burst(r);
+      burst(r.pos);
       r.char.setEmote('sparkle');
       r.emoteT = b.close - b.stats;
       if (s.kind === 'legend') s.lit = b.stats;
@@ -323,6 +365,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
         q.z ??= q.chair.position.z;
         q.k += ((up ? 1 : 0) - q.k) * (1 - Math.exp(-dt * 10));
         q.chair.position.z = q.z + q.k * ROLL;
+        q.chair.position.x = q.k * q.aside;
       }
       if (recs.get(r.id) === r && q.chair && (up || q.k > 0.02 || (q.sat += dt) < 0.4)) continue;
       office.freeChair(q.deskId, false);
