@@ -12,7 +12,7 @@ export const firstName = (p) => String(p?.name ?? '').split(' ')[0];
 // once the company has it.
 const SECTIONS = [
   { menu: 'build', title: 'Products', tabs: [{ id: 'build', label: 'Build' }, { id: 'marketing', label: 'Marketing', unlock: 'marketing' }, { id: 'ops', label: 'Ops', unlock: 'ops' }] },
-  { menu: 'reports', title: 'Company', tabs: [{ id: 'reports', label: 'Reports' }, { id: 'policies', label: 'Policies', unlock: 'policies' }] },
+  { menu: 'reports', title: 'Company', tabs: [{ id: 'reports', label: 'Reports' }, { id: 'goals', label: 'Goals' }, { id: 'policies', label: 'Policies', unlock: 'policies' }] },
   { menu: 'models', title: 'AI', tabs: [{ id: 'models', label: 'Models' }, { id: 'automation', label: 'Automation', unlock: 'automation' }] },
   { menu: 'staff', title: 'People', tabs: [{ id: 'staff', label: 'Team' }] },
 ];
@@ -64,7 +64,7 @@ export function arrived(s) {
     income: shipped,
     brand: shipped,
     chat: shipped || openPrompts(s).length > 0,
-    know: broke || s.institutionalKnowledge < B.debtLowIkThreshold,
+    ik: broke || s.institutionalKnowledge < B.debtLowIkThreshold,
     debt: broke || s.comprehensionDebt >= DEBT_SHOWN,
   };
 }

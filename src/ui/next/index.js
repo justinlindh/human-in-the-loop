@@ -10,7 +10,8 @@ import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
-import { weeklyNet, totalMrr } from '../hud.js';
+import { weeklyNet, totalMrr, liveProducts } from '../hud.js';
+import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
 import { capacityOf } from '../content.js';
@@ -25,9 +26,12 @@ import { createChatChrome } from './chatChrome.js';
 import { createNewsLines } from './newsLines.js';
 import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
+import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
+import { countsAsNew } from '../yakCount.js';
+import { yakLevel } from '../settings.js';
 import { mailOn, unreadCount } from '../mail.js';
 
 const picture = import.meta.glob('./assets/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -60,24 +64,33 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const cash = h('span.nx-counter');
   const delta = h('b.nx-delta', { hidden: true });
   const week = h('b.nx-fig');
+  const runway = h('span.nx-runway', { hidden: true });
   const income = h('b.nx-fig');
+  const boxes = h('span.nx-runway', { hidden: true });
   const team = h('b.nx-fig');
   const brand = createMeter('brand', 'Brand');
   const know = createMeter('know', 'Know-how');
   const debt = createMeter('debt', 'Messy code');
   const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
+  // Runway longer than this is not worth a place on the screen.
+  const RUNWAY_SHOWN = 99;
   const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
   const calendar = h('div.nx-calendar');
-  const incomeStat = fig('Income', income);
+  const incomeStat = fig('Income', h('div.nx-figrow', null, income, boxes));
+  const incomeName = incomeStat.firstChild;
+  // Income and team give up their place where the bar is short of room.
+  const teamStat = fig('Team', team);
+  for (const el of [incomeStat, teamStat]) el.classList.add('nx-s-extra');
   // What has been shown stays for as long as this company is on screen.
   const seenYet = new WeakMap();
   // A tried choice's cash takes the place of the week's label, where it covers nothing.
-  const weekStat = fig('Each week', week);
+  const weekStat = fig('Each week', h('div.nx-figrow', null, week, runway));
   weekStat.prepend(delta);
+  const money = h('button.nx-money', { type: 'button', onclick: () => go(['money']) }, cash);
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
-    h('div.nx-money', null, cash),
-    weekStat, incomeStat, fig('Team', team),
+    money,
+    weekStat, incomeStat, teamStat,
     brand.el, know.el, debt.el,
     calendar);
 
@@ -86,14 +99,19 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // A small screen has room for one running speed: that key shows the current one and steps through the rest.
   let lastSpeed = 1;
   const speedBtns = SPEEDS.map(([k, text, title]) => h('button.nx-btn.nx-speed', { type: 'button','aria-label': title, text, onclick: () => {
-    const cycles = root.dataset.size === 'small' && k > 0 && controls.getSpeed?.() === k;
+    const single = speedBtns.some((b) => b.classList.contains('nx-other') && getComputedStyle(b).display === 'none');
+    const cycles = single && k > 0 && controls.getSpeed?.() === k;
     ui.setSpeed(cycles ? (k === 4 ? 1 : k * 2) : k);
   } }));
   const stopped = h('div.nx-stopped', { hidden: true, text: 'Stopped for your answer' });
   const mailCount = h('span.nx-badge', { hidden: true });
   const mail = h('button.nx-btn.nx-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => open('mail') }, icon('mail', { size: 22 }), mailCount);
+  // The advisors' own lightbulb, with its dot and glow, dressed as a key.
+  const bulb = ui.advisorButton;
+  bulb?.classList.remove('btn', 'small');
+  bulb?.classList.add('nx-btn');
   const time = h('div.nx-time', null,
-    h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, mail,
+    h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, bulb, mail,
       h('button.nx-btn', { type: 'button', 'aria-label': 'Settings', text: '☰', onclick: () => ui.openSettings() })),
     stopped);
 
@@ -114,17 +132,29 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const chatList = h('div.nx-lines');
   const newsLines = createNewsLines(chatList);
   const yak = h('div.nx-yak.nx-quiet', { 'data-occludes': '' });
-  const chrome = createChatChrome({ yak, mascot: () => img('yak', 92, 'nx-mascot'), onReply: () => showChat() });
+  // What arrived since the chat was last open, by the same rule as Yak's own counts. A phone keeps a key
+  // for the chat on screen; wider screens count on the chat box.
+  let unread = 0;
+  const unreadKey = h('span.nx-badge', { hidden: true });
+  const unreadBox = h('span.nx-badge.nx-yakunread', { hidden: true });
+  const yakPic = h('span.nx-yakpic');
+  // With a small question up, a phone's key opens Yak at it.
+  const openChat = () => {
+    const small = root.dataset.size === 'phone' ? openSmall(getState())[0] : null;
+    if (small) showPrompt(small.id); else showChat();
+  };
+  const yakKey = h('button.nx-btn.nx-yakkey', { type: 'button', hidden: true, 'data-occludes': '', onclick: openChat }, yakPic, unreadKey);
+  const chrome = createChatChrome({ yak, key: yakKey, keyPic: yakPic, mascot: (size) => img('yak', size, 'nx-mascot'), onReply: () => showChat() });
   const smallAsk = createSmallQuestion({
     answer: (id, i) => ui.answerPrompt(id, i),
     shown: (id) => ui.promptShown(id),
     secondsLeft: (id) => controls.openLeft?.('prompt', id) ?? null,
   });
-  yak.append(chrome.head, smallAsk.el, chatList);
+  yak.append(chrome.head, smallAsk.el, chatList, unreadBox);
 
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.nx-redline', { hidden: true });
-  root.append(top, time, needs, menu, yak, redline);
+  root.append(top, time, needs, menu, yak, yakKey, redline);
   const tips = createTips({ root, seen: (key) => ui.act({ type: 'seeTip', key }) });
   const numbers = createNumbers({
     targets: { ...items, cash: top.querySelector('.nx-money'), chat: yak },
@@ -182,6 +212,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         h('div.nx-acts', null,
           h('button.nx-btn.nx-turn', { type: 'button', text: r.verb, onclick: () => go(r.go) }),
           r.quick ? h('button.nx-btn', { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null,
+          // The row leads to the product, so a hidden outage card has its own way back.
+          r.key === 'outage' && ui.incidentHidden?.() ? h('button.nx-btn', { type: 'button', text: 'Show the card', onclick: () => { closeDrawer(); ui.showIncident(); if (root.dataset.size === 'phone') unfolded = false; needsSig = ''; slowAt = -Infinity; } }) : null,
           r.tone !== 'danger' && !r.stays ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); needsSig = ''; slowAt = -Infinity; } }) : null)));
   }
 
@@ -202,10 +234,14 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let barUnder = 0;
   let phoneClear = 0;
   let keysUnder = 0;
+  let keysWide = 0;
   let menuUp = 0;
   let capUp = 0;
   // The people picked in the new product sentence, while it is on screen.
   const picked = () => pickedIn(layer);
+  // The desk the next hire would take offers it, while somebody could be taken on and nothing is being asked.
+  const deskOffer = (s) => (!s.pendingDecision && !needsDesk(s) && s.candidates?.some((c) => !hireBlocker(s, c)) ? nextDesk(s) : null);
+  const peopleOpen = () => ui.currentMenu?.() === 'staff';
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -227,7 +263,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const isLeft = left.for(s);
     const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
-    office.set(idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) })));
+    const marks = idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) }));
+    const desk = deskOffer(s);
+    if (desk) marks.push({ seat: desk, plus: !peopleOpen(), text: 'Hire for this desk', onClick: () => open('staff', { tab: 'hire', desk: true }) });
+    office.set(marks);
   }
 
   let slowAt = -Infinity;
@@ -247,7 +286,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
     setText(name, s.companyName || 'Your Lab');
     setText(date, `${d.year} Q${d.quarter} Wk ${d.week}`);
-    setText(cash, `$${Math.round(s.cash).toLocaleString('en-US')}`);
+    const sum = `${Math.round(s.cash) < 0 ? '-' : ''}$${Math.abs(Math.round(s.cash)).toLocaleString('en-US')}`;
+    setText(cash, sum);
+    if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);
     toggleClass(cash, 'nx-neg', s.cash < 0);
     const speed = controls.getSpeed?.() ?? 0;
     if (speed > 0) lastSpeed = speed;
@@ -281,6 +322,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // On a phone the news line stands over the menu, so the caption goes above that too.
       const cap = size === 'phone' && chatList.offsetHeight ? Math.round(layer.clientHeight - yak.offsetTop) : up;
       if (menu.offsetHeight && cap > 0 && cap !== capUp) { capUp = cap; layer.style.setProperty('--nx-cap-up', `${cap}px`); }
+      // The top bar stops short of the keys, however many there are.
+      const wide = time.firstElementChild.offsetWidth;
+      if (wide && wide !== keysWide) { keysWide = wide; layer.style.setProperty('--nx-keys-w', `${wide}px`); }
       // A phone's sheet starts under the speed keys.
       const keys = Math.round(time.offsetTop + time.offsetHeight);
       if (size === 'phone' && keys !== keysUnder) { keysUnder = keys; layer.style.setProperty('--nx-keys', `${keys}px`); }
@@ -318,6 +362,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setHidden(incomeStat, !seen.has('income'));
     // News that was worth keeping, and a chat the player opened, are never held back.
     toggleClass(yak, 'nx-notyet', !seen.has('chat') && !layer.classList.contains('nx-chat') && !yak.querySelector('.nx-kept'));
+    setHidden(yakKey, !seen.has('chat') && !yak.querySelector('.nx-kept'));
+    if (layer.classList.contains('nx-chat') || yakLevel() === 'off') unread = 0;
+    for (const badge of [unreadKey, unreadBox]) { setHidden(badge, !unread); setText(badge, unread > 99 ? '99+' : unread); }
     for (const [m, part, key] of meters) {
       const moved = previewView?.moved[part];
       // A choice that would move a meter brings it up, so the consequence is on screen.
@@ -331,12 +378,31 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const net = weeklyNet(s);
       setText(week, net == null ? '' : fmtMoney(net, { sign: true }));
       toggleClass(week, 'nx-bad', net < 0);
-      setText(income, `${fmtMoney(totalMrr(s))}/mo`);
+      // Box sales are weekly and not part of the monthly income, so they are named apart from it, or in its
+      // place when nothing else earns.
+      const live = liveProducts(s);
+      const boxed = live.some((p) => p.boxed), boxesOnly = boxed && live.every((p) => p.boxed);
+      const sales = boxed ? `${fmtMoney(boxRevenue(s))}/wk` : '';
+      setText(incomeName, boxesOnly ? 'Boxes' : 'Income');
+      setText(income, boxesOnly ? sales : `${fmtMoney(totalMrr(s))}/mo`);
+      setText(boxes, boxed && !boxesOnly ? `+${sales} boxes` : '');
+      setHidden(boxes, !boxed || boxesOnly);
       setText(team, `${s.staff.length} of ${capacityOf(s)}`);
       const flow = s.debtFlow?.net;
       setText(debt.rate, Number.isFinite(flow) && Math.abs(flow) >= 0.05 ? `${flow > 0 ? '+' : ''}${flow.toFixed(1)}/wk` : '');
 
-      const list = dates(s, needsSignals(s).committed);
+      const signals = needsSignals(s);
+      const broke = s.cash < 0;
+      const weeksLeft = broke ? signals.redWeeksLeft : signals.runwayWeeks;
+      const counted = weeksLeft != null && (broke || weeksLeft <= RUNWAY_SHOWN);
+      setHidden(runway, !counted);
+      // Only losing weeks in the red count toward folding, so a week that earns there is holding.
+      const holding = broke && net > 0;
+      setText(runway, !counted ? '' : holding ? `holding, ${weeksLeft} wk left` : broke ? `${weeksLeft} losing wk left` : weeksLeft ? `${weeksLeft} wk left` : 'under 1 wk left');
+      toggleClass(runway, 'nx-bad', counted && !holding && (broke || weeksLeft <= 12));
+      toggleClass(runway, 'nx-warn', counted && (holding || (!broke && weeksLeft > 12 && weeksLeft <= 30)));
+
+      const list = dates(s, signals.committed);
       const sig = waiting ? 'unstarted' : list.map((x) => `${x.text}${x.in}`).join('|');
       if (sig !== calSig) {
         calSig = sig;
@@ -353,7 +419,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       setHidden(redline, !danger);
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
-      const nsig = `${folded}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
+      const nsig = `${folded}|${!!ui.incidentHidden?.()}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
       if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded); officeSig = ''; }
 
       numbers.update(rows);
@@ -372,7 +438,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const floor = size === 'phone' && innerHeight > 500 && yak.offsetHeight ?Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
       if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - floor + 10}px`;
     }
-    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join()].join('|');
+    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join(), deskOffer(s), peopleOpen()].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
@@ -419,6 +485,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function seedChat(s) {
     if (s === chatState) return;
     chatState = s;
+    unread = 0;
     newsLines.clear();
     yak.classList.add('nx-quiet');
     for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);
@@ -464,7 +531,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     handleEvents(events, s) {
       seedChat(s);
       for (const e of events) {
-        if (e.type === 'chat') say(e, s);
+        if (e.type === 'chat') {
+          say(e, s);
+          if (!layer.classList.contains('nx-chat') && countsAsNew(e, e.channel, yakLevel())) unread++;
+        }
         else if (e.type === 'award' || (e.type === 'celebrate' && !e.staffId)) partyUntil = performance.now() + PARTY_MS;
       }
     },

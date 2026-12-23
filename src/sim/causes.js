@@ -2,7 +2,8 @@
 import { B } from './balance.js';
 import { registerSystem } from './registry.js';
 import { liveProducts, findProduct } from './projects.js';
-import { boxDemand, brokenTime, churnRate, competition, joinRate, maintenanceNeed, marketSize, onlineWeek, productAppeal, salesForce, shortOf, supportHours, supportLoad, targetCustomers, uptimeAt } from './products.js';
+import { boxDemand, brokenTime, churnRate, competition, joinRate, maintenanceNeed, marketSize, onlineWeek, productAppeal, salesForce, shortOf, supportHours, supportLoad, takenByRival, targetCustomers, uptimeAt } from './products.js';
+import { twoDigits } from './util.js';
 import { boxedWeek, installedCustomers } from './boxed.js';
 import { perk } from './bonus.js';
 import { planWork, projectRates, weeksToShip } from './work.js';
@@ -119,11 +120,15 @@ function measured(state, product) {
   const { clones } = state.market.categories[p.category];
   add('copies', 'Copycats', `${clones} ${clones === 1 ? 'copycat' : 'copycats'} in its market`, update, against({ clones: 0 }));
   const trusted = p.model && trustedModel(state, p);
-  // Rivals count as bigger only beside this product at its best, so its own faults are never blamed on them.
+  if (rivals.rival > 0) {
+    const lost = twoDigits(takenByRival(state, p, rivals));
+    add('rival', `${state.rival.name} is taking customers`, `About ${count(lost)} ${lost === 1 ? 'person' : 'people'} chose it instead`, update, against({ incumbent: rivals.incumbent - rivals.rival }));
+  }
+  // The big company counts as bigger only beside this product at its best, so its own faults are never blamed on it.
   const best = productAppeal(state, { ...p, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: trusted });
   // Customers who came with a takeover or an event can outnumber the market.
   const holds = Math.min(100, 100 * installedCustomers(p) / marketSize(state, p.category));
-  add('rivals', 'Bigger rivals', `Holds ${holds < 10 ? holds.toFixed(1) : Math.round(holds)}% of its market`, update, against({ incumbent: Math.min(rivals.incumbent, best) }));
+  add('rivals', 'Bigger rivals', `Holds ${holds < 10 ? holds.toFixed(1) : Math.round(holds)}% of its market`, update, against({ incumbent: Math.min(rivals.incumbent - rivals.rival, best) + rivals.rival }));
   if (p.model) {
     const model = MODELS[p.model];
     const category = CATEGORIES[p.category];
@@ -157,10 +162,18 @@ function settled(found, order) {
   return out;
 }
 
-// state is the company as today() has it.
+// The causes an update puts right, whether or not one is under way.
+const UPDATE_CAUSES = new Set(['age', 'copies', 'rival', 'rivals', 'hype']);
+
+// The causes to show. When an update is the answer to all of them, the last place goes to the biggest other cause
+// that can be fixed now. state is the company as today() has it.
 function ranked(state, p) {
   const urgent = [outageCause(state, p), stockCause(state, p)].filter(Boolean);
-  return [...urgent, ...settled(measured(state, p), p.causeOrder ?? [])].slice(0, B.causes.shown);
+  const all = [...urgent, ...settled(measured(state, p), p.causeOrder ?? [])];
+  const shown = all.slice(0, B.causes.shown);
+  if (!shown.every((c) => UPDATE_CAUSES.has(c.key))) return shown;
+  const other = all.slice(B.causes.shown).find((c) => c.fix && !UPDATE_CAUSES.has(c.key));
+  return other ? [...shown.slice(0, -1), other] : shown;
 }
 
 // The job that works on each cause a person can fix, and what makes someone good at it: the skill it uses, or for
@@ -210,7 +223,7 @@ function withoutThem(state, p, rates) {
 function shownCost(p, weekly, kind) {
   if (!weekly) return null;
   const amount = weekly * (p.boxed ? 1 - B.preinternet.retailerShare : 52 / 12);
-  return { amount: Math.max(1, Math.round(Number(amount.toPrecision(2)))), per: p.boxed ? 'week' : 'month', kind };
+  return { amount: twoDigits(amount), per: p.boxed ? 'week' : 'month', kind };
 }
 
 // cost: up to how much the cause costs the product now, or for an empty shelf the sales missed this week; null for

@@ -93,6 +93,8 @@ Product = {
   causeOrder,    // [key], saved; the last order of productCauses, set by tick for products that have causes, so they don't swap places every week; [] when a save lacks it
   releaseFreshness,   // saved; the novelty at its last release (launch or update), or null in a save without it; null shows no age cause until the next release; an acquired product starts it at its novelty
   userTest,      // null, or { problem, fixed }, copied from its project at launch (see "The first user test")
+  scoreReason,   // saved; why the last version shipped scored what it did (see "Why a launch scored what it did"); null for an acquired product, and in a save without it until the next release
+  scoreParts,    // saved; what that score was made of, kept so the next update can be compared with it. sim's own: UI and render never read it
 }
 ```
 
@@ -109,11 +111,11 @@ Product = {
                                           // at Yak's "Important only" level every message is still logged, and only important ones (incidents, wins, or flagged) raise unread counts; a bot post counts only when flagged
                                           // image: optional { id, alt } on posts that carry a picture (a meme); id is a meme image id from src/data/memes.js, and ui maps it to its files;
                                           // alt is the picture's short caption and equals text, so readers of text alone still get a sensible line; ui shows text when the image is missing
-{ type: 'launch', productId, boxed, orderPending, prevScore, dropReason }   // boxed and orderPending: see "Boxed economy (#2066)"
+{ type: 'launch', productId, boxed, orderPending, prevScore, scoreReason }   // boxed and orderPending: see "Boxed economy (#2066)"
                                           // emitted for a first launch and for each shipped update. prevScore: the product's score before an update, null on a first launch;
-                                          // dropReason: on an update that scored below prevScore, a short lower-case phrase naming the main cause ("one junior on it"), else null.
-                                          // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>: <dropReason>." on a drop (tone 'warn' for a drop of 0.5 or more, 'info' for a smaller one),
-                                          // and "<name> v<n> shipped. Reviews average <score>." otherwise (tone 'good'); ui reads both fields, never parses the toast
+                                          // scoreReason: why it scored what it did, never null (see "Why a launch scored what it did").
+                                          // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>. <scoreReason.text>." on a drop (tone 'warn' for a drop of 0.5 or more, 'info' for a smaller one),
+                                          // and "<name> v<n> shipped. Reviews average <score>. <scoreReason.text>." otherwise (tone 'good'); ui reads both fields, never parses the toast
 { type: 'deal', productId, customer, customers, mrr, week, sellerId, first, notable }
                                           // the sales team won customers on a product this week. customer: a parody company name; customers: how many;
                                           // mrr: monthly revenue they add; sellerId: the salesperson with the largest share of the sales boost;
@@ -993,7 +995,7 @@ state.droughtPending: boolean   // saves without it load false
 A pre-internet boxed launch asks for its first order on the launch card itself, a sell-out shows in NEEDS YOU, and the gold master becomes a standing policy. designer's call is on #2066.
 
 ```js
-{ type: 'launch', productId, boxed, orderPending, prevScore, dropReason }   // prevScore and dropReason: see the event list; boxed: the product sells from stock; orderPending: true when a boxed product has no stock and nothing ordered, so the launch card offers the order buttons
+{ type: 'launch', productId, boxed, orderPending, prevScore, scoreReason }   // prevScore and scoreReason: see the event list; boxed: the product sells from stock; orderPending: true when a boxed product has no stock and nothing ordered, so the launch card offers the order buttons
 { type: 'orderBatch', productId, units }             // units: one of B.preinternet.batches; refusals: 'No live boxed product' | 'Choose a listed batch size' | 'A batch is already on its way' | 'Not enough cash'
 needsSignals(state).outOfStock: [productId]          // live boxed products that have had a delivery, now have no stock and no batch on the way, and last week had more demand than copies sold
 policies: 'verify_masters'                           // "Verify every gold master": off by default; on, every boxed launch pays the verify cost and gets the verify effect; off, every launch ships on the deadline
@@ -1057,6 +1059,28 @@ Part = {
 - A choice that only makes a joke returns `[]`: no numbers and no "hard to say".
 - `hint` stays, and says in words what the numbers don't.
 
+## What the office decided (#2239)
+
+A list of what was decided for the player, so nothing that cost or gave something happens unsaid.
+
+```js
+state.officeLog: [{       // saved; oldest first, at most the newest B.officeLog.kept; [] for a new company and in a save without it
+  id, week,
+  by,                     // 'office' | 'ops'
+  how,                    // 'settled': the player was never asked | 'unanswered': they saw the question and left it
+  eventId, subjectId,     // subjectId: the staff or product id it was about; each null when there is none
+  title, choice,          // what it was about and what was chosen, in the words the player would have read
+  parts,                  // [Part], as in choiceEffects: what it cost or gave
+}]
+```
+
+- **In it:** every `quietEvent` that cost or gave something, copies that ops ordered by itself, and a Yak question or a letter the player saw and left, small questions included.
+- **Not in it:** a question that went away unseen, because it changes nothing; a letter the player archived, opened or not, because archiving is their own choice, even when ignoring it costs something; a choice that changed nothing; what the world does by itself; and what the player's own settings do.
+- `parts` are worked out just before the choice is applied. A gamble's vague parts are replaced by what really changed at once in cash, pay and brand, because "hard to say" makes no sense afterwards.
+- UI reads the list and never parses Yak for it. It shows the newest first, in one place in Company, and may link to the person or product. It doesn't announce entries: whatever is announced today stays as it is.
+- There is no undo. What an ordinary action can change, the player changes where that action is.
+- Recording an entry draws no game randomness, emits no event and changes no outcome.
+
 ## Sizes, causes and suggested jobs (#2248)
 
 ### How big a decision is
@@ -1094,7 +1118,7 @@ brokenTime(state, product, health = product.health) -> { days, amount, often, wo
 ### Why a product is failing
 
 ```js
-productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
+productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first. When the biggest three would all be fixed by an update, the last place goes to the biggest other cause that can be fixed now
 // detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
 // cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage, and for an empty shelf that turned no buyer away this week
 //   amount: whole dollars above 0, rounded to two digits that count (850, 1200, 13000)
@@ -1123,6 +1147,30 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, hel
 - A patch the company can't afford is still `'patch'`; the button gives the refusal reason.
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
 - A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because someone who burnt out on low Meaning can still have full Energy.
+- The founder rival's pull is a cause of its own, named after it ("<rival> is taking customers"), with `fix: 'update'`. "Bigger rivals" covers only the big company in that market.
+
+### Why a launch scored what it did (#2814)
+
+```js
+scoreReason: { cause, effect, text }   // on the launch event, and on the product for the last version shipped
+// cause: 'work' | 'bar' | 'category' | 'trend' | 'features' | 'polish' | 'reliability' | 'none'
+//   work: the team's work; bar: reviewers expect more by now; a quality: too little or, on an update, enough of it at last; none: nothing stands out
+// effect: 'helped' | 'hurt' | 'same'; 'same' only on an update that scored about as good as the version before
+// text: a whole sentence without a full stop, at most 32 characters ("Great fit for its category", "Weaker work than last time")
+```
+
+- A new product names what helped it or held it back most. An update names what changed most since the version before, in the direction the score went, never a weakness that was already there. The limits and lines are the designer's, on #2814.
+- UI and render show `text` as it is and never build a reason themselves. `cause` and `effect` are for an icon or a color.
+- Every launch shows its score and this text in the office on the day: a new product on the banner over the crowd, an update in the bubble over the team. When a launch is filmed, the banner comes after the film.
+- Reading it draws no game randomness, and it changes no score.
+
+### The first $1M month (#2817)
+
+The goal `mrr_1m` is the whole signal: there is no event or flag besides it.
+
+- The `goal` event with `goalId: 'mrr_1m'` starts the staged moment. Render waits for a free place for it, holds the clock while it plays, and lets a press skip it. If no place comes within the time the designer set on #2817, the ordinary party plays instead.
+- While `goals.mrr_1m.done` is true, the framed check hangs on the office wall, for the rest of the game. It isn't in `office.props`, so it takes none of their places.
+- A save already past $1M a month gets the goal marked done when it's loaded, with its week and without an event: the check hangs, and no scene plays.
 
 ### How a product's customers change
 

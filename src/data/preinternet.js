@@ -41,7 +41,7 @@ const FOUNDER_EVENTS = [
     text: 'A bulletin board sysop wants to post a shareware cut of your product. "Pay if you like it," says the readme. Some people will.',
     choices: [
       { label: 'Let them post it', hint: 'Brand +3, hype +8 on your newest product; box sales -15% for 13 weeks', effects: { brand: 3, hype: 8, modifier: [{ key: 'boxDemand', value: -0.15, weeks: 13, label: 'Shareware copies' }] },
-        outcome: 'It downloads at 2400 baud. Three people mail in a cheque, and one of them includes a drawing.' },
+        outcome: 'It downloads at 2400 baud. Three people mail in a check, and one of them includes a drawing.' },
       { label: 'Keep it in the box', hint: 'No cost', effects: {},
         outcome: 'The sysop calls you a suit. It is the nicest thing anyone has called you this week.' },
     ] },

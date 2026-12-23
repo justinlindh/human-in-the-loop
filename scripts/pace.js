@@ -234,7 +234,6 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const launchQueue = [];
   let launchClosed = -Infinity;
   let unanswerable = 0, longUnasked = 0;
-  const launchScores = new Map();
   let botDue = true;
   let nextSession = 0; // batch player: the week of the next routine menu session
   let attention = null; // batch player: why the next session comes early
@@ -375,9 +374,8 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
         case 'launch': {
           counts.launches++;
           const p = state.products.find((x) => x.id === e.productId);
-          const prev = launchScores.get(e.productId);
-          if (p) launchScores.set(e.productId, p.score);
-          const popup = !p || p.version <= 1 || prev === undefined || Math.abs(p.score - prev) > 0.5;
+          // As in the page: only a new product gets a card.
+          const popup = !p || p.version <= 1;
           if (p?.version === 1 && firsts.launch === null) { firsts.launch = t; milestone('first launch'); }
           log('launch', `${p?.name ?? e.productId} v${p?.version ?? '?'} score ${p ? r1(p.score) : '?'}${popup ? '' : ' (no popup)'}`);
           if (popup) launchQueue.push(p?.name ?? e.productId);

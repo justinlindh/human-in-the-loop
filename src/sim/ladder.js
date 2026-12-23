@@ -1,11 +1,12 @@
 import { B } from './balance.js';
 import { chance, int, pick, range, shuffle, next } from './rng.js';
-import { clamp, newId, calendarWeek } from './util.js';
+import { clamp, newId, calendarWeek, sum, twoDigits, withCommas } from './util.js';
 import { registerSystem } from './registry.js';
 import { emitChat } from './chat.js';
 import { raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
 import { liveProducts } from './projects.js';
+import { takenByRival, targetCustomers } from './products.js';
 import { eraAtLeast } from './eras.js';
 import { FIRST_NAMES, LAST_NAMES, FAMOUS_NAMES } from '../data/names.js';
 import { RIVAL_NAMES, PET_NAMES, CALL_SCRIPTS } from '../data/ladder.js';
@@ -77,6 +78,52 @@ function rivalFounder(rng) {
   return `${first} ${LAST_NAMES[i]}`;
 }
 
+const people = (n) => withCommas(twoDigits(n));
+const facing = (state) => liveProducts(state).filter((p) => p.category === state.rival.categoryId);
+
+// The rival's news: a line in Yak and a bubble in the office. Neither stops the clock.
+function rivalNews(ctx, id, text, tone, short) {
+  emitChat(ctx, { id, channel: 'random', from: '@newsbot', text, important: true });
+  ctx.emit({ type: 'toast', text, tone, topic: 'rival', subjectId: null, short });
+}
+
+// The rival closes by itself. Its pull on the market ends with it, which sets its customers free.
+function closeRival(ctx, status, text, more, happened) {
+  const { state } = ctx;
+  const r = state.rival;
+  const free = sum(facing(state), (p) => takenByRival(state, p));
+  r.status = status;
+  const line = free < B.rivalNews.closing ? text : `${text} ${more}About ${people(free)} of its customers are looking for something new.`;
+  rivalNews(ctx, null, line, 'good', `${r.name} ${happened}`);
+}
+
+// Says how many customers the rival takes from the products it is up against, naming the one that loses the most.
+// flags.rivalNews remembers the last time: when, what share of them it took, and how many from each product.
+function takingStep(ctx) {
+  const { state } = ctx;
+  const N = B.rivalNews;
+  const last = state.flags.rivalNews;
+  if (last && (last.count >= N.max || state.week - last.week < N.weeks)) return;
+  const lost = facing(state).map((p) => ({ p, n: takenByRival(state, p) })).sort((a, b) => b.n - a.n);
+  const taken = sum(lost, (x) => x.n);
+  if (taken < N.people) return;
+  const share = taken / sum(lost, (x) => targetCustomers(state, x.p));
+  if (share < (last ? Math.max(N.share, last.share + N.more) : N.share)) return;
+  const [{ p, n }] = lost;
+  const name = state.rival.name;
+  const before = last?.taken[p.id];
+  // A product it takes no more from than last time, or that is new since, is told as the first time.
+  const more = before && twoDigits(n) > twoDigits(before);
+  const next = state.projects.some((j) => j.kind === 'update' && j.productId === p.id)
+    ? 'The version you\'re building should win some of them back.' : 'A better version would win some of them back.';
+  const text = more ? `${name} is taking more of ${p.name}'s customers: about ${people(n)} now, up from ${people(before)}. ${next}`
+    : `${name} is taking customers from ${p.name}: about ${people(n)} people who would buy it chose ${name} instead. ${next}`;
+  const short = `${name} is taking ${more ? 'more' : 'customers'}`;
+  const count = (last?.count ?? 0) + 1;
+  state.flags.rivalNews = { count, week: state.week, share, taken: Object.fromEntries(lost.map((x) => [x.p.id, x.n])) };
+  rivalNews(ctx, `rival${count}`, text, 'warn', short.length <= 32 ? short : 'A rival is taking customers');
+}
+
 function rivalStep(ctx) {
   const { state } = ctx;
   const live = liveProducts(state);
@@ -104,15 +151,14 @@ function rivalStep(ctx) {
     state.flags.rivalFateWeek = state.week;
     const roll = int(ctx.rng, 0, 2);
     if (roll === 0) {
-      r.status = 'acquired';
-      emitChat(ctx, { channel: 'random', from: '@newsbot', text: `${r.name} has been acquired. ${r.founderName} posted a thread about "the journey".`, important: true });
+      closeRival(ctx, 'acquired', `${r.name} has been acquired. ${r.founderName} posted a thread about "the journey".`, 'The product is closing. ', 'was bought');
     } else if (roll === 1) {
-      r.status = 'dead';
-      emitChat(ctx, { channel: 'random', from: '@newsbot', text: `${r.name} is shutting down. Their last blog post is titled "What we learned". It is very long.`, important: true });
+      closeRival(ctx, 'dead', `${r.name} is shutting down. Their last blog post is titled "What we learned". It is very long.`, '', 'shut down');
     } else {
       raiseDecision(ctx, 'rival_merge', null, { queue: true });
     }
   }
+  if (state.flags.rivalFateWeek === undefined) takingStep(ctx);
 }
 
 // The rival's pressure on its category, in the same units as incumbent strength.

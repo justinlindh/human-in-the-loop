@@ -36,7 +36,7 @@ The look: cream, softly moulded pieces in a deep green frame, lit like the offic
 | Explain more | Tip, dark | anything the player must know |
 
 ## Moulded pictures
-Only on menus, alerts, costs, empty states and the person asking. One kind of message, one picture, always the same. Everything else is a flat icon, and an icon stands alone only for pause, mail, menu and close.
+Only on menus, alerts, costs, empty states and the person asking. One kind of message, one picture, always the same. Everything else is a flat icon, and an icon stands alone only for pause, the advisors' lightbulb, mail, menu and close.
 
 ## Words
 Say what pressing does: "Give Bo work", not "Bo is idle". Two or three words on a button. One job, one name: "Send help" on an alert, a label or a product; "Send" beside a person. Company or lab, never "startup".

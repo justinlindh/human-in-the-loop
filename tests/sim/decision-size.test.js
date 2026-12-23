@@ -121,6 +121,20 @@ describe('how big a decision is', () => {
     }
   });
 
+  it('is small only for the eleven questions designer listed, in any start, office or bank balance', () => {
+    const small = new Set();
+    for (const startEra of Object.keys(B.eraStarts)) for (const officeStage of [0, 1, 2]) {
+      const s = createGame({ seed: 1, companyName: 'Test Co', startEra });
+      Object.assign(s, { officeStage, week: 60 });
+      for (const cash of [-5000, 50000, 200000, 1e6, 5e8]) {
+        s.cash = cash;
+        for (const ev of Object.values(EVENTS)) if (ev.choices && !ev.id.startsWith('ai_interview') && size(s, ev.id, s.staff[0].id) === 'small') small.add(ev.id);
+      }
+    }
+    expect([...small].sort()).toEqual(['agent_invoice', 'ai_skeptic_speech', 'app_store_rejection', 'cloud_bill', 'dotcom_sock_pivot', 'family_checkin',
+      'incumbent_copies_flavor', 'pet_mishap', 'robot_kicked', 'tabs_or_spaces', 'web2_grey_png']);
+  });
+
   it('is never small when a choice moves over a tenth of the cash in hand', () => {
     const s = createGame({ seed: 3, companyName: 'Test Co', startEra: 'agents' });
     // The agents' invoice has no amount in its data: only choiceEffects knows it.
@@ -257,7 +271,7 @@ describe('a small decision', () => {
     } finally { delete ev.stage; }
   });
 
-  it('opens as an ordinary card while the switch is off, which is how the game ships', () => {
+  it('opens as an ordinary card while the switch is off', () => {
     const s = company();
     B.pacing.smallDecisions = false;
     present(s, SMALL);

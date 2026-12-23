@@ -150,7 +150,7 @@ const BODY_BOX = { r: 0.45, h: 1.3 };
 // Nobody takes a break at an item within `noBreaks` metres of it.
 // Rings searched round each kind of hub (metres): the rack's middle, the lead's chair.
 const SPOT_RADII = { rack: [0.9, 1.1, 1.4, 1.8], desk: [0.6, 0.9, 1.2, 1.6] };
-const RESPOND = { ring: 1.1, ringStep: 0.5, apart: 0.6, turn: 0.45, tries: 21, turnS: 3.4, anims: ['rackfix', 'point', 'rackfix'], huddleAnims: ['pointscreen', 'idle', 'idle'], cheers: ['celebrate', 'growthpump', 'growthclap'], clap: 2.4, back: 0.3, paceRadii: [1.4, 1.8, 2.2, 2.6, 3, 3.5, 4], seatClear: 0.5, sideWeight: 0.3, hideAcross: 0.4, hideAlong: 2.2, keepOut: 0.55, columnCost: 2, backCost: 0.7, retry: 2, noBreaks: 2.5 };
+const RESPOND = { ring: 1.1, ringStep: 0.5, apart: 0.6, turn: 0.45, tries: 21, turnS: 3.4, anims: ['rackfix', 'point', 'rackfix'], huddleAnims: ['pointscreen', 'idle', 'idle'], cheers: ['celebrate', 'growthpump', 'growthclap'], clap: 2.4, back: 0.3, paceRadii: [1.4, 1.8, 2.2, 2.6, 3, 3.5, 4], seatClear: 0.5, sideWeight: 0.3, hideAcross: 0.4, hideAlong: 2.2, keepOut: 0.55, columnCost: 2, backCost: 0.7, retry: 2, noBreaks: 2.5, cameraWait: 3, near: 2.5 };
 const NEAR_M = 1.8;            // closer than this, a conversation needs no walk
 const WALK_MAX_S = 1.0;        // a walk-over longer than this, along the way they would take, is skipped; the opener talks from where they are
 const FAST_HOLD = 0.9;         // at 4x, a line waits this long for a reply before showing
@@ -1012,10 +1012,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         case 'incentive':
           // A standup waits out a spotlight where it stands, so one gathered on the floor a party
           // takes would stand in front of it the whole time: the party ends it instead.
-          if (standup && (e.reward === 'music_night' || e.reward === 'waffle_party')) {
-            if (standup.spoken) labels.clearSpeech(standup.spoken.root, standup.spoken.text);
-            endStandup();
-          }
+          if (e.reward === 'music_night' || e.reward === 'waffle_party') breakUpStandup();
           incentives.handle(e);
           break;
         case 'robot': robot.event(e); break;
@@ -1781,8 +1778,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const hotSpot = () => incidentRack()?.position ?? new THREE.Vector3(0, 0, 0);
   const incidents = createIncidentScene({
     free: () => !spotlights.current() && !launches.active,
+    manned: () => [...recs.values()].some(present),
     hold: () => {
-      const key = spotlights.begin('outage', () => incidents.cut(), MOMENT_KINDS.outage.seconds, () => hubAt());
+      const key = spotlights.begin('outage', () => incidents.cut(), MOMENT_KINDS.outage.seconds, () => (nobodyThere() ? null : hubAt()));
       shotAt = momentCam.held ? performance.now() : null;
       return key;
     },
@@ -1791,7 +1789,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   });
   function nearestFew(n) {
     const hot = hotSpot();
-    return [...recs.values()].filter((r) => !r.hidden && r.mode === 'placed' && !taken(r))
+    return [...recs.values()].filter((r) => present(r) && r.mode === 'placed' && !taken(r))
       .sort((a, b) => a.pos.distanceToSquared(hot) - b.pos.distanceToSquared(hot)).slice(0, n);
   }
   // Who goes to an incident that took nothing down. With no rack to stand at they need a desk to gather
@@ -1807,13 +1805,25 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const at = hub?.kind === 'desk' ? hub.desk.seat : hub?.target?.position ?? hotSpot();
     return { x: at.x, z: at.z };
   }
+  // Nobody is where they gather yet: the camera stays where it is until somebody (at a desk, whoever sits
+  // there) is nearly there, for a few seconds at most.
+  function nobodyThere() {
+    if (!hub || incidents.phase !== 'run' || incidents.t >= RESPOND.cameraWait) return false;
+    const at = hubAt();
+    return !(hub.kind === 'desk' ? [hub.lead] : atIt()).some(({ pos }) => Math.hypot(pos.x - at.x, pos.z - at.z) < RESPOND.near);
+  }
   const atIt = () => [...recs.values()].filter((r) => r.temp?.respond && r.temp.stage.beat !== 'writeup');
+  // In the office, or at it already: whoever is there stays, though this week they would work from home.
+  const inOffice = (r) => present(r) || !!r?.temp?.respond;
   function incidentBeat(beat, run) {
     if (beat === 'alarm') {
       const { L } = office.current;
       fx.alarm(new THREE.Vector3(0, 0, 0), Math.min(L.W, L.D) * 0.3, run.caught ? 1.6 : 3.2, { little: run.caught });
       if (!run.caught) rig?.shake(0.22, 0.4);
-      crew = run.outage ? [] : nearestCrew(run.caught || run.severity < HARD_SEV ? 2 : 3).map((r) => r.id);
+      const need = run.caught || run.severity < HARD_SEV ? 2 : 3;
+      // A small one leaves a standup to its talk, as long as enough others are free to go.
+      if (!run.outage && nearestFew(need).length < need) breakUpStandup();
+      crew = run.outage ? [] : nearestCrew(need).map((r) => r.id);
       hushFrom = true;
     } else if (beat === 'groan') {
       for (const r of atIt()) emote(r, 'storm', 1.8);
@@ -1897,20 +1907,26 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // front turned away) gives way to a desk.
   function findHub(ids) {
     if (hub?.kind === 'rack' && office.current?.dyn.racks.includes(hub.target)) return hub;
-    if (hub?.kind === 'desk' && ids.has(hub.lead.id) && recs.get(hub.lead.id) === hub.lead && office.deskById(hub.lead.seat) === hub.desk) return hub;
+    if (hub?.kind === 'desk' && ids.has(hub.lead.id) && inOffice(hub.lead) && recs.get(hub.lead.id) === hub.lead && office.deskById(hub.lead.seat) === hub.desk) return hub;
     const rack = incidentRack();
     if (rack && [...spotRing(rack.position, { radii: SPOT_RADII.rack, count: 16 })].some((q) => spotFree(q, null, []) && moments.inView(q, { body: true, walls: true }))) return { kind: 'rack', target: rack };
-    // The seated responder with the most room round their chair, and no column in front of it, leads;
-    // ties go to the first named.
+    // The responder with the most room round their chair, and no column in front of it, leads, among
+    // those free to come: one still away from it gives up room for each second of the way. Ties go to
+    // the first named.
     let best = null, room = 0;
     for (const id of ids) {
-      const r = recs.get(id), desk = r && !r.hidden && r.seat != null ? office.deskById(r.seat) : null;
+      const r = recs.get(id), desk = inOffice(r) && r.seat != null ? office.deskById(r.seat) : null;
       if (!desk || !r.goal?.seated) continue;
-      const n = roomAt(desk);
+      const away = Math.hypot(r.pos.x - desk.seat.x, r.pos.z - desk.seat.z);
+      const n = roomAt(desk) - (away > 0.3 ? 2 * away / RUN : 0) - (canCome(r) ? 0 : 100);
       if (!best || n > room) { best = { kind: 'desk', lead: r, desk, target: desk.screen ?? desk.obj }; room = n; }
     }
     return best;
   }
+  // Whether something they would not leave has them: a part in a moment, a party, a course.
+  const canCome = (r) => !r.hidden && r.mode === 'placed' && (!r.temp || !!r.temp.respond || !!r.temp.standup || !!r.temp.perkKey || r.temp.moment === 'game' || idling(r.temp));
+  // Taken up with something of their own that can stop any time: a chat, a cheer, a nap at the desk.
+  const idling = (tp) => !tp.moment && !tp.party && !tp.standup && !tp.respond && !tp.perkKey && !!(tp.talk || tp.keepPos);
   // Whether a column nearer the camera than a person standing at `q` overlaps them on screen (the
   // column would fade over them): their screen rectangles, as the staging probe measures it.
   const colBox = new THREE.Box3(), bodyBox = new THREE.Box3(), corner = new THREE.Vector3();
@@ -2070,7 +2086,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     justLoaded = false;
     const gone = !outage && !!lastOutage && !state?.products?.some((p) => p.id === lastOutage.productId && !p.killed);
     if (outage) lastOutage = outage;
-    incidents.tick(dt, { outage, gone, arrived: atIt().some((r) => r.temp.stage.role !== 'pacer' && !r.path.length) });
+    incidents.tick(dt, { outage, gone, arrived: atIt().some((r) => (hub?.kind === 'desk' ? r === hub.lead : r.temp.stage.role !== 'pacer') && !r.path.length) });
+    // Not when it turns out nobody can fix it: whoever shakes their head over that is there already.
+    if (incidents.outage && alarmed() && incidents.phase !== 'stuck') breakUpStandup();
+    // With everyone it names working from home, whoever is in goes to it.
+    if (outage && incidents.outage && incidents.active && !crew.length && !named.some((id) => inOffice(recs.get(id)))) crew = nearestCrew(3).map((r) => r.id);
     const all = responderIds(state);
     hub = all.size ? findHub(all) ?? (incidents.active ? { kind: 'floor', target: null } : null) : null;
     if (hushFrom && hub) { hushFrom = false; hush(); }
@@ -2095,29 +2115,33 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const lead = hub?.lead === r;
       if (tp?.respond && (!ids.has(r.id) || (tp.stage.role === 'lead') !== lead || tp.stage.target !== hub.target)) {
         r.temp = null;
-        if (r.goal && tp.stage.role !== 'lead') walkTo(r, r.goal);
+        if (r.goal && !tp.keepPos) walkTo(r, r.goal);
         continue;
       }
       if (tp?.respond) {
-        const p = writing(r) ? WRITEUP : pose, i = lead ? 0 : k++;
+        // In their own chair: the lead, and whoever found no place beside them.
+        const p = writing(r) ? WRITEUP : pose, sits = !!tp.keepPos, i = sits ? 0 : k++;
         tp.stage.beat = p.beat;
-        tp.anim = p.anim(i, lead);
+        tp.anim = p.anim(i, sits);
         if (p.face) wear(r, p.face);
         // How it is going shows on their faces: they turn from the rack to the camera, and to each other,
         // whoever is talking to them.
         const shown = SHOWN.includes(p.beat);
-        if (!lead) tp.goal.yaw = shown ? (rig?.yaw ?? Math.PI / 4) + [0, 0.55, -0.55][i % 3] : tp.workYaw;
-        if (!lead && shown) r.face = null;
+        if (!sits) tp.goal.yaw = shown ? (rig?.yaw ?? Math.PI / 4) + [0, 0.55, -0.55][i % 3] : tp.workYaw;
+        if (!sits && shown) r.face = null;
         continue;
       }
-      if (!ids.has(r.id) || r.hidden || r.mode !== 'placed' || phase === 'clear') continue;
+      if (!ids.has(r.id) || r.hidden || !present(r) || r.mode !== 'placed' || phase === 'clear') continue;
       // A coffee can wait: whoever was on the way to something turns round, and whoever is at it gets up.
       if (tp?.perkKey && !writing(r)) { if (r.path.length) r.temp = null; else tp.t = 0; }
-      if (r.temp) continue;
+      else if (tp && idling(tp) && !writing(r)) r.temp = null;
+      if (r.temp) { r.rushed = null; continue; }
       const stage = { beat: writing(r) ? 'writeup' : pose.beat, role: lead ? 'lead' : 'responder', target: hub.target };
       if (lead) {
-        // The lead stays in their own chair: they join once seated there.
-        if (r.path.length || Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) > 0.05) continue;
+        // The lead stays in their own chair: they join once seated there, and run to it from anywhere else.
+        const away = Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z);
+        if (away > GLIDE_M && r.rushed !== hub && !writing(r)) { r.rushed = hub; walkTo(r, r.goal, true); }
+        if (r.path.length || away > 0.05) continue;
         emote(r, 'exclamation', 3);
         r.temp = { anim: 'typing', t: Infinity, keepPos: true, respond: true, moment: 'respond', stage };
         continue;
@@ -2126,7 +2150,20 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       if ((r.respondRetry ?? 0) > playTime) continue;
       const places = rackPlaces(r);
       const spot = hub.kind === 'floor' ? arcSpot(r, hotSpot(), places) : hubSpot(r, hub, places);
-      if (!spot) { r.respondRetry = playTime + RESPOND.retry; continue; }
+      if (!spot) {
+        // No place the second time either: they work on it from their own desk, and run back to it.
+        const away = r.goal?.seated && r.seat != null ? Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) : null;
+        if (r.noPlace === hub && away != null && !writing(r)) {
+          if (away > GLIDE_M) { if (r.rushed !== hub) { r.rushed = hub; walkTo(r, r.goal, true); } }
+          else if (away < 0.05 && !r.path.length) {
+            emote(r, 'exclamation', 3);
+            r.temp = { anim: 'typing', t: Infinity, keepPos: true, respond: true, moment: 'respond', stage: { ...stage, role: 'desk' } };
+          }
+        }
+        r.noPlace = hub;
+        r.respondRetry = playTime + RESPOND.retry;
+        continue;
+      }
       emote(r, 'exclamation', 3);
       r.temp = { anim: 'idle', t: Infinity, goal: spot, run: true, respond: true, moment: 'respond', stage, workYaw: spot.yaw, tick: stepBack };
       if (Math.hypot(r.pos.x - spot.x, r.pos.z - spot.z) > 0.05) walkTo(r, spot, true);
@@ -2147,11 +2184,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let heldParty = null;
   const launches = createLaunches({ office, recs, spotlights, low, fx, speed: () => speed, parent: group });
   const radio = createRadio({ office, parent: group, low });
-  const game = createMonitorGame({ office, recs, emote, deskKind, forced: gameSwitch, getCamera: () => rig?.camera ?? null, busy: () => moments.active.some(([, k]) => k !== 'game') || !!standup || !!incentives.party || !!incentives.dance });
+  const game = createMonitorGame({ office, recs, emote, deskKind, forced: gameSwitch, getCamera: () => rig?.camera ?? null, busy: () => moments.active.some(([, k]) => k !== 'game') || alarmed() || !!standup || !!incentives.party || !!incentives.dance });
   const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot });
   // Ambient moments wait out a standup or party; a decision's own moment does not (the game holds
   // still behind its card, so a standup or party under way would never end).
-  const moments = createMoments({ office, recs, walkTo, emote, getProps, low, fx, loose, parent: group, note: (id, what, detail) => traceLine(id, what, detail), getYaw: () => rig?.yaw ?? Math.PI / 4, getCamera: () => rig?.camera ?? null, spotlights, busyWith: (r) => training.keeps(r.staff), isBusy: () => !lastState?.pendingDecision && !lastState?.chatPrompts?.some((c) => !c.resolved && c.stage) && (!!standup || !!incentives.party || !!incentives.dance) });
+  const moments = createMoments({ office, recs, walkTo, emote, getProps, low, fx, loose, parent: group, note: (id, what, detail) => traceLine(id, what, detail), getYaw: () => rig?.yaw ?? Math.PI / 4, getCamera: () => rig?.camera ?? null, spotlights, keepOff: labels.keepOff, busyWith: (r) => training.keeps(r.staff), isBusy: () => !lastState?.pendingDecision && !lastState?.chatPrompts?.some((c) => !c.resolved && c.stage) && (!!standup || !!incentives.party || !!incentives.dance) });
 
   // The last time anything staged held the floor, for training returns (they leave it five minutes).
   let stagedAt = -Infinity;
@@ -2865,16 +2902,19 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   function startStandup(e, state) {
-    // A spotlight owns the room's speech. Do not assemble a meeting that must wait silently for it.
-    if (!office.current || spotlights.current()) return;
+    // A spotlight owns the room's speech. Do not assemble a meeting that must wait silently for it, nor
+    // one that an incident about to play, or playing, would break up.
+    if (!office.current || spotlights.current() || incidents.waiting || alarmed()) return;
     const week = Number.isFinite(state?.week) ? state.week : standupCount;
     standupCount++;
     if (week < lastStagedWeek) { lastStagedWeek = -Infinity; lastStagedAt = -Infinity; }   // a new or loaded game
     // In person only now and then (by real play time, so speed doesn't change how often); a
     // standup still talking is never cut off, and the weeks between stay at the desks.
     const stage = !standup && speed < 4 && playTime - lastStagedAt >= STAGE_GAP_S;
-    // Not someone at a workshop, nor anyone whose training card is still to come: a standup would keep them from it.
-    const here = (l) => { const r = recs.get(l.staffId); return r && !r.hidden && r.mode === 'placed' && !training.keeps(r.staff) ? r : null; };
+    // Not someone at a workshop, nor anyone whose training card is still to come: a standup would keep them from
+    // it. Nor anyone working on an outage.
+    const fixing = responderIds(state);
+    const here = (l) => { const r = recs.get(l.staffId); return r && !r.hidden && r.mode === 'placed' && !training.keeps(r.staff) && !fixing.has(r.id) ? r : null; };
     if (!stage) { deskStandup((e.lines ?? []).filter((l) => { const r = here(l); return r && !taken(r); })); return; }
     const lines = (e.lines ?? []).filter((l) => { const r = here(l); return r && !r.temp?.moment; });
     if (!lines.length) return;
@@ -2995,6 +3035,12 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const { r } of standup.people) leaveStandup(r);
     standup = null;
   }
+  // Something else needs them now: whoever is talking stops there.
+  function breakUpStandup() {
+    if (!standup) return;
+    if (standup.spoken) labels.clearSpeech(standup.spoken.root, standup.spoken.text);
+    endStandup();
+  }
 
   function updateStandup(dt) {
     if (!standup) return;
@@ -3005,7 +3051,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const live = st.people.filter((p) => recs.has(p.r.id) && !p.r.hidden && p.r.temp?.standup);
     if (!live.length) { endStandup(); return; }
     // At 4x and above the meeting is skipped: everyone goes back to what they were doing.
-    if (speed >= 4) { if (st.spoken) labels.clearSpeech(st.spoken.root, st.spoken.text); endStandup(); return; }
+    if (speed >= 4) { breakUpStandup(); return; }
     if (spotlights.current()) return;
     if (st.phase === 'gather') {
       // Talking starts once most of the ring is in place; stragglers finish walking in.

@@ -40,7 +40,7 @@ const FADE_MS = 400;
 // End-of-run screen: headline, score breakdown, epilogue lines revealed one at a time.
 // While the camera films the end of a run (window event hitl:ending, phases start to wide) the screen
 // waits; `onHold` hears that the wait began.
-export function createGameOver({ layer, controls, sfx, act, onHold = () => {} }) {
+export function createGameOver({ layer, controls, sfx, act, onHold = () => {}, parts = () => false, putAway = () => {} }) {
   const root = h('div.gameover');
   root.style.display = 'none';
   layer.append(root);
@@ -145,11 +145,29 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {} })
         h('span.spacer'), keep,
         h('button.btn.go.big', { onclick: () => { sfx('confirm'); controls.newGame?.(); } }, icon('launch'), ' New Game'))));
     root.querySelector('.go-foot').append(moreBelow(root.firstChild));
+    if (parts()) { inTwoParts(root.firstChild); putAway(); }
     root.style.display = '';
     layer.classList.add('ended');
     sfx(g.won ? 'fanfare' : 'gameover');
     if (veiled) timers.push(pAfter(FADE_MS, () => { veiled = false; }));
     lines.forEach((el, i) => timers.push(pAfter(900 + i * 1100, () => { el.classList.add('in'); sfx('blip'); })));
+  }
+
+  // First how it ended and what happened next, then the score and the picture to share. The score stays in
+  // the head and New Game at the foot on both.
+  function inTwoParts(card) {
+    const fresh = card.querySelector('.go-foot button.go');
+    const turn = h('button.btn.big.go-turn', { onclick: () => { sfx('confirm'); set(card.dataset.part === 'story' ? 'score' : 'story'); } });
+    function set(part) {
+      card.dataset.part = part;
+      const story = part === 'story';
+      turn.textContent = story ? 'See the score' : 'What happened next';
+      turn.classList.toggle('go', story);
+      fresh.classList.toggle('go', !story);
+      card.scrollTop = 0;
+    }
+    fresh.before(turn);
+    set('story');
   }
 
   function update(s) {

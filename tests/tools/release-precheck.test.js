@@ -35,6 +35,7 @@ beforeAll(() => {
   put('scripts/toolkit.mjs', 'console.log("toolkit ok")\n');
   put('scripts/watched-media.test.sh', 'echo watched ok\n');
   put('package.json', JSON.stringify({ scripts: { smoke: 'echo smoke ok', 'feature-media': 'echo media ok' } }));
+  put('scripts/ci-local.sh', 'perf_budget() {\n  echo counted "$SELF" "$HITL_GL"\n}\n');
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -43,7 +44,8 @@ describe('scripts/release-precheck.sh', () => {
     const sha = commit("'clip=echo clipped' 'standup=true'");
     const r = precheck(sha);
     expect(r.status, r.out).toBe(0);
-    for (const name of ['smoke', 'feature-media', 'toolkit', 'watched-media', 'clip', 'standup']) {
+    expect(readFileSync(join(dir, 'logs', sha, 'perf-budget.log'), 'utf8')).toMatch(/counted .*\/tree\/scripts gpu/);
+    for (const name of ['smoke', 'feature-media', 'toolkit', 'watched-media', 'perf-budget', 'clip', 'standup']) {
       expect(r.out).toMatch(new RegExp(`^${name} +pass +\\d+s$`, 'm'));
     }
     expect(readFileSync(join(dir, 'logs', sha, 'clip.log'), 'utf8')).toContain('clipped');
@@ -58,6 +60,19 @@ describe('scripts/release-precheck.sh', () => {
     expect(r.out).toMatch(/^standup +pass/m);
   }, 90000);
 
+  it('fails perf-budget over budget, and judges nothing when no GPU slot came free', () => {
+    const over = precheck(commit("'clip=true'", { 'scripts/ci-local.sh': 'perf_budget() {\n  echo "FAIL hq/low programs 23 > budget 19"\n  return 1\n}\n', 'scripts/toolkit.mjs': '' }));
+    expect(over.status, over.out).toBe(1);
+    expect(over.out).toMatch(/^  FAIL hq\/low programs 23 > budget 19$/m);
+    expect(over.out).toMatch(/^perf-budget +FAIL +\d+s, exit 1 /m);
+    const busy = precheck(commit("'clip=true'", { 'scripts/ci-local.sh': 'perf_budget() {\n  return 75\n}\n' }));
+    expect(busy.status, busy.out).toBe(2);
+  }, 90000);
+
+  it('reads a perf_budget function from the real ci-local.sh', () => {
+    expect(readFileSync(join(root, 'scripts/ci-local.sh'), 'utf8')).toMatch(/^perf_budget\(\) \{$[\s\S]*?^\}$/m);
+  });
+
   it('exits 2 for a commit that is not there or a bad argument', () => {
     expect(precheck('no-such-rev').status).toBe(2);
     expect(precheck('--sha').status).toBe(2);
@@ -66,7 +81,7 @@ describe('scripts/release-precheck.sh', () => {
 
   it('interrupted, stops the parts and removes its checkout', async () => {
     const mark = join(dir, 'started');
-    const sha = commit(`'clip=echo $$ >${mark}; sleep 300'`);
+    const sha = commit(`'clip=echo $$ >${mark}; sleep 300'`, { 'scripts/ci-local.sh': 'perf_budget() {\n  return 0\n}\n' });
     const child = spawn('bash', [join(repo, 'scripts/release-precheck.sh'), sha], { cwd: repo, env, stdio: 'ignore' });
     const closed = new Promise((res) => child.on('close', res));
     await until(() => existsSync(mark) && readFileSync(mark, 'utf8').trim());

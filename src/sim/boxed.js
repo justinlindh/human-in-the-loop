@@ -7,6 +7,7 @@ import { emitChat } from './chat.js';
 import { bumpDebt } from './debt.js';
 import { chapterStart } from './util.js';
 import { addBoxDeal } from './deals.js';
+import { noteOpsOrder } from './office-log.js';
 
 // Physical installations are never subscription customers. Inventory survives every era transition.
 export const newInventory = () => ({
@@ -21,10 +22,9 @@ export const newInventory = () => ({
 export const awaitingFirstOrder = (p) => !!p.boxed && !p.boxed.stock && !p.boxed.delivered && !p.boxed.deliveries.length;
 
 // The launch event for a new product or version: boxed when it sells from stock, orderPending while it waits on
-// its first order (the launch card then offers the order buttons). An update passes the score before it shipped
-// and, when it scored lower, the main reason why (see dropReason in projects.js).
-export const launchEvent = (p, { prevScore = null, dropReason = null } = {}) =>
-  ({ type: 'launch', productId: p.id, boxed: !!p.boxed, orderPending: awaitingFirstOrder(p), prevScore, dropReason });
+// its first order (the launch card then offers the order buttons). An update passes the score before it shipped.
+export const launchEvent = (p, { prevScore = null } = {}) =>
+  ({ type: 'launch', productId: p.id, boxed: !!p.boxed, orderPending: awaitingFirstOrder(p), prevScore, scoreReason: p.scoreReason });
 
 // Live boxed products sold out with buyers still asking and nothing on the way (NEEDS YOU lists them).
 export const outOfStock = (state) => state.products
@@ -64,6 +64,7 @@ export function boxedStep(ctx) {
     if (!orderBatch(ctx, { productId: p.id, units: B.preinternet.batches[0] }, { quiet: true }).ok) continue;
     const { units, cost } = p.boxed.deliveries.at(-1);
     const copies = units.toLocaleString('en-US');
+    noteOpsOrder(state, p, { units, cost }, reorderDue);
     emitChat(ctx, { channel: 'general', from: '@officebot', important: reorderDue,
       text: reorderDue ? `${p.name} sold out, so ops ordered ${copies} more copies for $${cost.toLocaleString('en-US')}.` : `Ops ordered ${copies} copies of ${p.name}.` });
   }

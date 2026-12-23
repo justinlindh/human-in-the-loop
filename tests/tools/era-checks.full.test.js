@@ -18,7 +18,8 @@ function onEngine(body) {
   return JSON.parse(line.slice(7));
 }
 
-describe('era scenes on the engine', () => {
+// Each case builds its scenes in one run, limited to 240 s above.
+describe('era scenes on the engine', { timeout: 300_000 }, () => {
   // The engine builds scenes one after another in one process, so each scene's era art has to follow its
   // own state, not whichever scene loaded the renderer first.
   it('wear their own era art, in any order, and a Classic scene keeps the ordinary office', () => {
