@@ -24,4 +24,5 @@ export { choiceEffects } from './choice-effects.js';
 export { customerChange, productCauses } from './causes.js';
 export { runwayAfterHire } from './hire-runway.js';
 export { jobSuggestions } from './jobs.js';
+export { restOptions, weeksToBurnout } from './rest.js';
 export { fillInProduct } from './fill-in.js';
