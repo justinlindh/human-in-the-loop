@@ -1224,7 +1224,7 @@ When: `(s) => s.staff.length >= N.saturdayStaff`
 
 | Choice | Effects |
 |---|---|
-| Saturday it is | team meaning -3; team strain +10; Output +8% for 2 weeks ("Saturdays") |
+| Saturday it is | team meaning -3; team energy -10; Output +8% for 2 weeks ("Saturdays") |
 | No. Mmkay? | their meaning -3; team meaning +2 |
 
 ## The incubator house `incubator_house`
@@ -1260,7 +1260,7 @@ When: `(s) => s.automation.ops.level >= N.oatOpsLevel && s.staff.length >= N.oat
 | Choice | Effects |
 |---|---|
 | Send it back | cash -$3,000 |
-| Keep it | Stamina drain -10% for 52 weeks ("The oat milk reserve"); leaves oat_milk for 26 weeks |
+| Keep it | Energy drain -10% for 52 weeks ("The oat milk reserve"); leaves oat_milk for 26 weeks |
 | Donate it | brand +2 |
 
 ## Is it kielbasa? `is_it_kielbasa`

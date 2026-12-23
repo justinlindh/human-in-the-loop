@@ -164,7 +164,7 @@ export function generateStaff(state, { role, seniority }) {
     role, seniority,
     level: int(r, ...LEVEL_RANGE[seniority]), xp: 0,
     skills, speed: round(range(r, 0.8, 1.2), 2),
-    meaning: int(r, 70, 90), stamina: 100, knowledge: B.newHireKnowledge, traits,
+    meaning: int(r, 70, 90), knowledge: B.newHireKnowledge, traits,
     assignment: { type: ROLES[role].defaultAssignment, targetId: null },
     mood: 'ok', burnoutWeeks: 0, sabbaticalWeeksLeft: 0,
     salary: 0, hiredWeek: state.week, founder: false, deskId: null, remote: false, call: null, strain: 0,
@@ -210,11 +210,10 @@ const BUILDER_ROLES = new Set(['engineer', 'designer']);
 export function outputMult(state, person) {
   const m = MOOD_MULT[person.mood];
   const moodMult = typeof m === 'function' ? m() : (m ?? 1);
-  const staminaMult = person.stamina < B.staminaLowBelow ? 0.7 : 1;
-  const strained = Math.max(0.6, 1 - B.strainOutputPenalty * Math.max(0, (person.strain ?? 0) - B.strainWarn) / (100 - B.strainWarn));
+  const strained = 1 - B.strainOutputPenalty * Math.max(0, (person.strain ?? 0) - B.strainOutputFrom) / (100 - B.strainOutputFrom);
   const craft = (state.policies.craft_fridays ? B.craftFridaysOutput : 1) * (state.policies.no_crunch ? 1 + B.noCrunchOutput : 1)
     * (state.policies.crunch && BUILDER_ROLES.has(person.role) ? 1 + B.crunchOutput : 1);
-  return B.seniorityOutput[person.seniority] * person.speed * moodMult * staminaMult * strained * staffMods(person).output * craft
+  return B.seniorityOutput[person.seniority] * person.speed * moodMult * strained * staffMods(person).output * craft
     * Math.max(0, 1 + modifierBonus(state, 'output') + itemBonus(state, 'output') + (state.policies.daily_standups ? B.standupDailyOutput : 0))
     * (1 + squadOutputBonus(state, person));
 }
@@ -440,11 +439,6 @@ export function staffUpkeep(ctx) {
       if (!workshopDue(state, p)) levelUp(ctx, p);
     }
     if (workshopDue(state, p)) landTraining(ctx, p);
-    const recover = B.staminaRecovery * (1 + itemBonus(state, 'staminaRecovery'));
-    if (p.mood === 'away') p.stamina += recover * 0.5;
-    else if (working) p.stamina -= B.staminaDrainWorking * mods.stamina * Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));
-    else p.stamina += recover * 2;
-    p.stamina = clamp(p.stamina, 0, 100);
     if (p.mood === 'away' && p.sabbaticalWeeksLeft > 0) {
       p.sabbaticalWeeksLeft--;
       if (p.sabbaticalWeeksLeft === 0) {

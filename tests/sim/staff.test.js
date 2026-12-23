@@ -31,7 +31,7 @@ describe('generateStaff', () => {
           expect(p.speed).toBeLessThanOrEqual(1.2);
           expect(p.meaning).toBeGreaterThanOrEqual(70);
           expect(p.meaning).toBeLessThanOrEqual(90);
-          expect(p.stamina).toBe(100);
+          expect(p.strain).toBe(0);
           expect(p.knowledge).toBe(B.newHireKnowledge);
           expect(p.traits.length).toBeLessThanOrEqual(2);
           expect(new Set(p.traits).size).toBe(p.traits.length);
@@ -197,8 +197,8 @@ describe('outputMult', () => {
     p.mood = 'away';
     expect(outputMult(s, p)).toBe(0);
     p.mood = 'ok';
-    p.stamina = 10;
-    expect(outputMult(s, p)).toBeCloseTo(0.7);
+    p.strain = 100;
+    expect(outputMult(s, p)).toBeCloseTo(1 - B.strainOutputPenalty);
   });
 });
 
@@ -237,17 +237,6 @@ describe('staff upkeep', () => {
     upkeep(s, 1);
     expect(j.seniority).toBe('mid');
     expect(s.staff[0].assignment.type).not.toBe('mentor');
-  });
-
-  it('stamina drains while working and recovers while idle', () => {
-    const s = game();
-    const [a, b] = s.staff;
-    a.assignment = { type: 'maintenance', targetId: null };
-    a.traits = []; b.traits = [];
-    b.stamina = 50;
-    upkeep(s, 3);
-    expect(a.stamina).toBeLessThan(100);
-    expect(b.stamina).toBeGreaterThan(50);
   });
 
   it('refreshes candidates every few weeks', () => {

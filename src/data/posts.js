@@ -57,7 +57,7 @@ export const POSTS = [
   },
   {
     id: 'pizza', label: 'Pizza\'s here', icon: 'pizza', channel: 'general',
-    hint: `$${N.pizzaPerHead} per person in the office; team meaning and stamina up.`,
+    hint: `$${N.pizzaPerHead} per person in the office; team meaning and energy up.`,
     text: [
       'Pizza is in the kitchen. Go. Go now.',
       'I ordered pizza. There is a vegetarian one, and it is being guarded.',

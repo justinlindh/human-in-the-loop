@@ -7,6 +7,7 @@ import { meaningSystem } from '../../src/sim/meaning.js';
 import { knowledgeSystem, institutionalKnowledge } from '../../src/sim/knowledge.js';
 import { marketingSystem } from '../../src/sim/marketing.js';
 import { workSystem } from '../../src/sim/work.js';
+import { strainSystem } from '../../src/sim/strain.js';
 import { oversightProvided } from '../../src/sim/automation.js';
 import { rogueRisk, fixCapacity } from '../../src/sim/incidents.js';
 import { projectsSystem } from '../../src/sim/projects.js';
@@ -96,12 +97,12 @@ describe('office shop', () => {
     const pair = (itemId, level = 3) => [game(7), withItem(game(7), itemId, level)];
 
     let [a, b] = pair('espresso');
-    for (const s of [a, b]) { s.staff[0].stamina = 50; s.staff[0].assignment = { type: 'idle', targetId: null }; once(s, staffUpkeep); }
-    expect(b.staff[0].stamina - 50).toBeCloseTo((a.staff[0].stamina - 50) * 1.45);
+    for (const s of [a, b]) { s.staff[0].strain = 50; s.staff[0].assignment = { type: 'idle', targetId: null }; once(s, strainSystem); }
+    expect(50 - b.staff[0].strain).toBeCloseTo((50 - a.staff[0].strain) * 1.45);
 
     [a, b] = pair('standing_desk');
-    for (const s of [a, b]) { s.staff[0].traits = []; s.staff[0].assignment = { type: 'maintenance', targetId: null }; once(s, staffUpkeep); }
-    expect(100 - b.staff[0].stamina).toBeCloseTo((100 - a.staff[0].stamina) * 0.7);
+    for (const s of [a, b]) { s.staff[0].traits = []; s.staff[0].strain = 50; s.staff[0].assignment = { type: 'oversight', targetId: null }; once(s, strainSystem); }
+    expect(a.staff[0].strain - b.staff[0].strain).toBeCloseTo(B.strainWork * 0.3);
 
     [a, b] = pair('plant_wall');
     for (const s of [a, b]) { s.staff.forEach((p) => { p.traits = []; p.meaning = 50; p.assignment = { type: 'idle', targetId: null }; }); withoutGrind(B, () => once(s, meaningSystem)); }

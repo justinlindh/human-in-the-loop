@@ -50,7 +50,7 @@ const OUTCOMES = {
   who_broke_prod: (state) => (state.outage
     ? { outcome: 'landed', health: B.posts.fixHealth, teamMeaning: -B.posts.blame } : { outcome: 'backfired', teamMeaning: -B.posts.scare }),
   meme: (state) => (state.outage ? { outcome: 'backfired', teamMeaning: -B.posts.memeBackfire } : { outcome: 'landed', teamMeaning: B.posts.meme }),
-  pizza: (state) => ({ outcome: state.outage ? 'backfired' : 'landed', cash: -pizzaCost(state), teamMeaning: B.posts.pizza, stamina: B.posts.pizzaStamina }),
+  pizza: (state) => ({ outcome: state.outage ? 'backfired' : 'landed', cash: -pizzaCost(state), teamMeaning: B.posts.pizza, energy: B.posts.pizzaEnergy }),
   announcement: (state) => (recentNews(state) ? { outcome: 'landed', teamMeaning: B.posts.news } : { outcome: 'backfired', teamMeaning: -B.posts.backfire }),
 };
 
@@ -73,7 +73,7 @@ export function postOptions(state) {
   return POSTS.map((original) => {
     const p = periodPost(state, original);
     const reason = blocker(state, p);
-    const hint = p.id === 'pizza' ? `$${pizzaCost(state).toLocaleString('en-US')} for the office; team meaning and stamina up.` : p.hint;
+    const hint = p.id === 'pizza' ? `$${pizzaCost(state).toLocaleString('en-US')} for the office; team meaning and energy up.` : p.hint;
     return { id: p.id, label: p.label, icon: p.icon, hint, channel: p.channel, available: !reason, reason, readyWeek: ready !== null && ready > state.week ? ready : null };
   });
 }
@@ -95,7 +95,7 @@ function applyOutcome(state, fx) {
   if (fx.cash) state.cash += fx.cash;
   for (const p of state.staff) {
     if (fx.teamMeaning) p.meaning = clamp(p.meaning + fx.teamMeaning, 0, 100);
-    if (fx.stamina && p.mood !== 'away') p.stamina = clamp(p.stamina + fx.stamina, 0, 100);
+    if (fx.energy && p.mood !== 'away') p.strain = clamp((p.strain ?? 0) - fx.energy, 0, 100);
   }
   if (fx.health && state.outage) {
     const product = state.products.find((p) => p.id === state.outage.productId);

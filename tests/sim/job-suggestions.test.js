@@ -16,7 +16,7 @@ function company() {
   return s;
 }
 const person = (s, role = 'engineer', seniority = 'mid', over = {}) => addStaff(s, role, seniority,
-  { mood: 'ok', remote: false, traits: [], stamina: 100, strain: 0, meaning: 80, assignment: IDLE, ...over });
+  { mood: 'ok', remote: false, traits: [], strain: 0, meaning: 80, assignment: IDLE, ...over });
 const project = (s, over = {}) => {
   const j = { id: `j${s.nextId++}`, kind: 'new', name: 'Legalese', category: 'email', angle: 'faster', size: 'medium', pointsNeeded: 1000, progress: 0,
     stats: { features: 0, polish: 0, reliability: 0, novelty: 0 }, productId: null, startedWeek: s.week, bankedHype: 0, agentEffort: 0, ...over };
@@ -117,7 +117,7 @@ describe('jobSuggestions', () => {
     const p = person(s, 'support', 'mid', { strain: 80 });
     expect(types(jobSuggestions(s, p.id))).not.toContain('sabbatical');
     s.policies.sabbatical = true;
-    expect(jobSuggestions(s, p.id).find((x) => x.assignment.type === 'sabbatical').change[0]).toMatchObject({ label: 'Strain', from: 80 });
+    expect(jobSuggestions(s, p.id).find((x) => x.assignment.type === 'sabbatical').change[0]).toMatchObject({ label: 'Energy', from: 20, to: 100 });
     p.strain = 5;
     expect(types(jobSuggestions(s, p.id))).not.toContain('sabbatical');
   });

@@ -53,7 +53,7 @@ export const SV_NODS = [
     stage: { prop: 'oat_milk', anchor: 'door' },
     choices: [
       { label: 'Send it back', hint: `${k(N.oatFee)} restocking fee`, effects: { cash: -N.oatFee }, outcome: 'The pallets leave. The agent files a ticket titled "Thursday risk".' },
-      { label: 'Keep it', hint: 'Stamina drains a little slower for 52 weeks; the lobby smells faintly of oats',
+      { label: 'Keep it', hint: 'Energy drains a little slower for 52 weeks; the lobby smells faintly of oats',
         effects: { modifier: { key: 'staminaDrain', value: -N.oatStamina, weeks: 52, label: 'The oat milk reserve' } },
         leaves: { prop: 'oat_milk', until: { weeks: N.oatWeeks } }, outcome: 'Lattes for everyone, forever. Or for a year, which feels the same.' },
       { label: 'Donate it', hint: 'Brand up', effects: { brand: 2 }, outcome: 'A food bank sends a thank-you card and a slightly worried follow-up.' },

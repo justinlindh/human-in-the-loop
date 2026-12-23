@@ -9,5 +9,5 @@
 | Pep talk | #general | Team meaning up a little. Backfires during an outage or when morale is low. |
 | Who broke prod? | #incidents | During an outage, the product's health up a little and team meaning down a little. With nothing broken, it just scares people. |
 | Share a meme | #random | Team meaning up a little. Backfires during an outage. |
-| Pizza's here | #general | $25 per person in the office; team meaning and stamina up. |
+| Pizza's here | #general | $25 per person in the office; team meaning and energy up. |
 | Announcement | #general | With real news to share, team meaning up. With none, it just makes everyone nervous. |

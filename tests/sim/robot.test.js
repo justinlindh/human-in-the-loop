@@ -55,7 +55,7 @@ describe('office robot item (#178)', () => {
     expect(s.robot).toBe(null);
   });
 
-  it('lifts stamina and meaning recovery, pays nothing while broken, and waters the plants from level 2', () => {
+  it('lifts energy and meaning recovery, pays nothing while broken, and waters the plants from level 2', () => {
     const s = company(4, 1);
     const on = itemBonus(s, 'staminaRecovery');
     expect(on).toBeGreaterThanOrEqual(ITEMS.office_robot.effects[0].staminaRecovery);

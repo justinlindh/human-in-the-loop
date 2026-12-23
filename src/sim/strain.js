@@ -2,31 +2,33 @@ import { B } from './balance.js';
 import { clamp } from './util.js';
 import { registerAction, registerSystem } from './registry.js';
 import { modifierBonus } from './modifiers.js';
+import { itemBonus } from './bonus.js';
 import { VACATION_PUSHES } from '../data/modifiers.js';
-import { goAway, startBookedLeave } from './staff.js';
+import { goAway, staffMods, startBookedLeave } from './staff.js';
 import { emitChat } from './chat.js';
 import { pick } from './rng.js';
 import { isPeriod, PERIOD_VACATIONS } from '../data/period-content.js';
 
-// Weekly strain: exhaustion from real load. It builds when people are tired, understaffed, crunching,
-// on call during an outage, or covering for a burnt-out colleague, and fades slowly with rest.
+// Weekly change in strain; the player reads it as Energy, which is 100 minus strain. A week at work costs
+// B.strainWork plus any extra load (understaffed, a push on output, on call during an outage, covering for a
+// burnt-out colleague, Crunch Mode), scaled by the person's traits and by drain items, and gives a little back.
+// Recovery items add to what comes back at work and idle; being away is worth the same in any office.
 export function strainDelta(state, p, burntOut) {
   if (p.mood === 'away') return -B.strainRecoverAway;
   const a = p.assignment.type;
-  const working = a !== 'idle' && a !== 'sabbatical';
-  if (!working) return -B.strainRecoverRest;
-  let gain = 0;
-  if (p.stamina < B.strainTiredBelow) gain += B.strainFromTired * (B.strainTiredBelow - p.stamina) / B.strainTiredBelow;
-  if (a === 'support') gain += B.strainUnderstaffed * state.ops.supportShortfall;
-  if (p.role === 'engineer' && (a === 'maintenance' || a === 'project')) gain += B.strainUnderstaffed * state.ops.maintenanceShortfall;
-  gain += Math.max(0, modifierBonus(state, 'output')) * B.strainPerCrunch;
+  const recovery = 1 + itemBonus(state, 'staminaRecovery');
+  if (a === 'idle' || a === 'sabbatical') return -B.strainRecoverRest * recovery;
+  let extra = 0;
+  if (a === 'support') extra += B.strainUnderstaffed * state.ops.supportShortfall;
+  if (p.role === 'engineer' && (a === 'maintenance' || a === 'project')) extra += B.strainUnderstaffed * state.ops.maintenanceShortfall;
+  extra += Math.max(0, modifierBonus(state, 'output')) * B.strainPerCrunch;
   // On-call pressure lasts the first weeks of an outage; after that people stop pulling all-nighters.
-  if (state.outage && state.outage.weeks < B.strainOnCallWeeks && (p.role === 'engineer' || p.founder)) gain += B.strainOnCall;
-  gain += Math.min(B.strainSlackMax, burntOut * B.strainSlack);
-  if (state.policies.crunch && (a === 'project' || a === 'maintenance')) gain += B.crunchStrain;
-  if (state.policies.no_crunch) gain *= B.noCrunchStrainMult;
-  const recover = p.stamina >= B.strainRestedAbove ? B.strainRecoverWorking : 0;
-  return gain - recover;
+  if (state.outage && state.outage.weeks < B.strainOnCallWeeks && (p.role === 'engineer' || p.founder)) extra += B.strainOnCall;
+  extra += Math.min(B.strainSlackMax, burntOut * B.strainSlack);
+  if (state.policies.crunch && (a === 'project' || a === 'maintenance')) extra += B.crunchStrain;
+  if (state.policies.no_crunch) extra *= B.noCrunchStrainMult;
+  const drain = Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));
+  return (B.strainWork + extra) * staffMods(p).stamina * drain - B.strainRecoverWorking * recovery;
 }
 
 export function strainSystem(ctx) {
@@ -104,7 +106,6 @@ export function vacationSystem(ctx) {
     delete postponedCount[p.id];
     due[p.id] = state.week + 52 + ((spread(p) * 13) % 9) - 4;
     goAway(state, p, { weeks: B.vacationWeeks, label: 'Vacation', backToProject: true });
-    p.stamina = Math.min(100, p.stamina + B.vacationStamina);
     emitChat(ctx, { person: p, text: pick(rng, isPeriod(state) ? PERIOD_VACATIONS : VACATION_POSTS) });
   }
   for (const id of Object.keys(postponedCount)) if (!(id in due)) delete postponedCount[id];

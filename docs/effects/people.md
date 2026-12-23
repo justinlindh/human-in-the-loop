@@ -30,9 +30,9 @@
 | Hype Machine | hype ×1.5 | any |
 | Paranoid | oversight ×1.4, bug catching ×0.15 | agents |
 | Mentor | mentoring ×1.6, meaning recovery ×1.2 | any |
-| Night Owl | output ×1.1, stamina ×1.2 | any |
+| Night Owl | output ×1.1, energy drain ×1.2 | any |
 | Vibe Coder | features ×1.3, reliability ×0.7, meaning drain ×0.5 | chatgbt |
-| Burnout-prone | output ×1.15, stamina ×1.5 | any |
+| Burnout-prone | output ×1.15, energy drain ×1.5 | any |
 | Loyal | chance of resigning ×0.4 | any |
 | Job Hopper | chance of resigning ×1.8 | any |
 | Tinkerer | novelty ×1.3, learning speed ×1.2 | any |
@@ -43,9 +43,9 @@
 | AI Enthusiast | meaning drain ×0.3, oversight ×1.2 | chatgbt |
 | People Person | hype ×1.2, meaning recovery ×1.1 | any |
 | Lone Wolf | output ×1.15, mentoring ×0.6 | any |
-| Caffeinated | output ×1.1, stamina ×1.1 | any |
+| Caffeinated | output ×1.1, energy drain ×1.1 | any |
 | Visionary | novelty ×1.4 | any |
-| Steady | stamina ×0.7, chance of resigning ×0.7 | any |
+| Steady | energy drain ×0.7, chance of resigning ×0.7 | any |
 | Cynic | meaning recovery ×0.7, reliability ×1.15 | any |
 | Red Teamer | bug catching ×0.2, oversight ×1.2 | agents |
 | Natural Mentor | mentoring ×1.3, meaning recovery ×1.1 | any |
@@ -82,7 +82,9 @@
 | Enterprise AE | Sales | sales ×1.35 |
 | Partnerships | Sales | customer acquisition ×1.15 |
 
-## Vacations and strain
+## Energy and vacations
 
+- A normal week at work costs 2 energy and gives 1.5 back. A week idle gives 5, and a week away 20.
+- Output is full down to 70 energy, then falls evenly, by 30% at 0. At 15 energy someone burns out.
 - Everyone takes 2 weeks of vacation a year, with at most 15% of the team away at once.
-- An outage, Crunch Mode or a push (Founder hustle, Lockdown sprint, Rivalry, Heads down, Family expectations, Performance plan pressure) postpones a vacation by 4 weeks and adds 6 strain, at most 2 times in a row.
+- An outage, Crunch Mode or a push (Founder hustle, Lockdown sprint, Rivalry, Heads down, Family expectations, Performance plan pressure) postpones a vacation by 4 weeks and costs 6 energy, at most 2 times in a row.

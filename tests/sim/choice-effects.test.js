@@ -134,7 +134,7 @@ describe('what each part says', () => {
     expect(find(shown(s, 'senior_grumble', 'Give them a hard problem', senior.id), 'meaning')).toMatchObject({ amount: 6, who: 'people', whoIds: [senior.id], good: true });
   });
 
-  it('a tiring reply is Stamina down, and a reply can touch a person and a product', () => {
+  it('a tiring reply is Energy down, and a reply can touch a person and a product', () => {
     const { s, senior, product } = company();
     const t = PROMPTS.find((p) => p.options.some((o) => o.productEffects && o.effects.strain > 0));
     const i = t.options.findIndex((o) => o.productEffects && o.effects.strain > 0);
@@ -142,7 +142,7 @@ describe('what each part says', () => {
     s.chatPrompts = [prompt];
     s.flags.promptCtx = { cp1: { kind: t.id, posterId: senior.id, productId: product.id } };
     const e = choiceEffects(s, prompt)[i];
-    expect(find(e, 'strain')).toMatchObject({ label: 'Stamina', amount: -t.options[i].effects.strain, direction: 'down', good: false, whoIds: [senior.id] });
+    expect(find(e, 'strain')).toMatchObject({ label: 'Energy', amount: -t.options[i].effects.strain, direction: 'down', good: false, whoIds: [senior.id] });
     expect(find(e, 'health')).toMatchObject({ who: 'product', whoIds: [product.id], good: true });
     expect(choiceEffects(s, { ...prompt, resolved: { choice: 0 } })).toEqual([]);
   });
