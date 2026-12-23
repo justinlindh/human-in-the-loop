@@ -46,8 +46,16 @@ def l3():
     return parts
 
 
+def is_wall(name):
+    """The big screen and the posts it stands on: the office takes them down when their back is to the camera."""
+    return name.startswith(('wall_frame', 'mw_back', 'mw_post', 'mw_seam', 'beacon_'))
+
+
+WALL_SCREENS = ('wall_screen', 'wall_beacon')
+
 reset(); join(l1(), 'monitoring_wall_l1'); export(tier_path(1), budget=BUDGET[1])
-reset(); join(l2(), 'monitoring_wall_l2'); export(tier_path(2), budget=BUDGET[2])
-reset(); join(l3(), 'monitoring_wall_l3')
+reset(); soft.split_tall(l2(), 'monitoring_wall_l2', is_wall, WALL_SCREENS); export(tier_path(2), budget=BUDGET[2])
+reset()
 uvsphere('wall_beacon_led', 0.055, (1.21, 0.32, 2.385), 'led_amber', seg=10, rings=6)
+soft.split_tall(l3(), 'monitoring_wall_l3', is_wall, WALL_SCREENS)
 export(tier_path(3), budget=BUDGET[3])
