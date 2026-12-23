@@ -6,11 +6,11 @@ import { MODIFIER_KEYS } from '../data/modifiers.js';
 
 // Effects that make a structural or identity call: automation and models, policies, the NOC, pivots and
 // product or market switches, people joining or leaving, exits, era bets, the mission and the moonshot,
-// pets, buying or upgrading items, and starting a project.
+// pets, buying or upgrading items, starting a project, and how the company is funded.
 export const STRUCTURAL_KEYS = ['setAutomation', 'automationBump', 'migrateOff', 'modelBoost', 'agentCap', 'workPolicy',
   'efficiencyCuts', 'nocMode', 'pivot', 'rivalMerge', 'acquireBest', 'expandNow', 'preinternet', 'dotcom',
   'resign', 'candidates', 'aiInterview', 'win', 'openOffer', 'mission', 'purpose', 'moonshot', 'lastBet',
-  'adoptPet', 'buyItem', 'upgradeItem', 'startCraft'];
+  'adoptPet', 'buyItem', 'upgradeItem', 'startCraft', 'funding'];
 // Story flags that give away part of the company; other flags only remember what happened.
 export const EQUITY_FLAGS = ['diluted', 'incubatorCut'];
 
