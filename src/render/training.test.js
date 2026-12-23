@@ -218,6 +218,19 @@ function play() {
   land({ staffId: who, program: 'workshop' });
   run(8, () => { if (!R.training.debug) return; moved = Math.max(moved, Math.hypot(stood.pos.x - readAt.x, stood.pos.z - readAt.z)); if (stood.char.anim === 'growthpump') pumped = true; });
   out.desklessEnd = { moved, pumped, phases: heard.filter((e) => e.n === 'trainingCard' && e.phase !== 'due').map((e) => e.phase) };
+  // Off on a course, but too slow to reach the spot in time.
+  run(12);
+  const slow = S.staff.find((x) => x.id === who);
+  slow.trainedWeek = null;
+  slow.training = { program: 'course', focus: null, startWeek: S.week, landsWeek: S.week + 3 };
+  slow.mood = 'away';
+  out.slow = { waved: 0, walking: 0, gone: false };
+  run(30, () => {
+    const r = rec(who);
+    if (r.temp?.moment === 'training') r.speed = 0.05; else if (r.path.length) r.speed = 1.25;
+    if (r.char.anim === 'wave') { out.slow.waved++; if (r.path.length) out.slow.walking++; }
+    out.slow.gone ||= r.hidden;
+  });
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -248,6 +261,12 @@ describe('someone sent on a course', () => {
   it('holds anyone about to walk between the camera and the wave until it is over', () => {
     expect(out.passing).toEqual({ front: true, behind: false });
     expect(out.passed).toBe(false);
+  });
+
+  it('waves standing still where they have got to when the way there takes too long', () => {
+    expect(out.slow.waved).toBeGreaterThan(20);
+    expect(out.slow.walking).toBe(0);
+    expect(out.slow.gone).toBe(true);
   });
 
   it('bends to set the bag down and to lift it, and it never jumps', () => {

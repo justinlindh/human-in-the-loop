@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const CLEAR = 0.9;      // the camera sees this share of them at the worst moment: clearly seen
 const HIDDEN = 0.5;     // below this they are hidden, which always fails
 const MOST = 0.75;      // each office's share of goodbyes and returns that must be clearly seen
-const SEEDS = [3, 7];
+const SEEDS = 12;       // games to try for an office of every size
 
 const args = {};
 for (const a of process.argv.slice(2)) {
@@ -28,13 +28,22 @@ else await main();
 
 async function main() {
   const { runBot } = await import('../../src/sim/bots.js');
-  const offices = new Map();
-  for (const seed of SEEDS) runBot('sensible', seed, null, { onWeek: (a, b) => {
-    const s = a?.staff ? a : b;
-    if (s?.staff && s.week % 4 === 0) offices.set(`${s.officeStage}.${s.office?.expansion ?? 0}`, JSON.stringify(s));
-  } });
+  const { OFFICE_STAGES } = await import('../../src/data/office.js');
+  const sizes = OFFICE_STAGES.flatMap((o, stage) => Array.from({ length: 1 + (o.expansions?.length ?? 0) }, (_, e) => `${stage}.${e}`));
+  const offices = new Map(), needed = args.office ? sizes.filter((k) => k === args.office) : sizes;
+  // Each size from the first game that reaches it, as it was in its last weeks there.
+  for (let seed = 1; seed <= SEEDS && needed.some((k) => !offices.has(k)); seed++) {
+    const last = new Map();
+    runBot('sensible', seed, null, { onWeek: (a, b) => {
+      const s = a?.staff ? a : b;
+      if (s?.staff && s.week % 4 === 0) last.set(`${s.officeStage}.${s.office?.expansion ?? 0}`, JSON.stringify(s));
+    } });
+    for (const [k, json] of last) if (!offices.has(k)) offices.set(k, json);
+  }
+  const missing = needed.filter((k) => !offices.has(k));
+  if (missing.length) { console.error(`FAIL no game of seeds 1 to ${SEEDS} reaches office ${missing.join(', ')}`); process.exit(1); }
   const keys = [...offices.keys()].sort().filter((k) => !args.office || k === args.office);
-  if (!keys.length) { console.error(`goodbyes: no office ${args.office}; there are ${[...offices.keys()].sort().join(', ')}`); process.exit(2); }
+  if (!keys.length) { console.error(`goodbyes: no office ${args.office}; there are ${sizes.join(', ')}`); process.exit(2); }
   const dir = mkdtempSync(join(tmpdir(), 'goodbyes-'));
   const children = new Set();
   const stop = () => { for (const c of children) c.kill(); rmSync(dir, { recursive: true, force: true }); process.exit(130); };

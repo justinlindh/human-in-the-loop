@@ -157,6 +157,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (r.temp?.moment !== 'training') { gone(); g.go(); return; }
     if (g.phase === 'walk') {
       if (r.path.length && (g.waited += dt) < GATHER_S) return;
+      // Still on the way: they wave where they have got to.
+      if (r.path.length) { r.path = []; Object.assign(r.temp.goal, { x: r.pos.x, z: r.pos.z }); }
       g.phase = 'bend';
       r.char.express('delighted', { hold: 4 });
       setDown(p, r.pos, g.yaw, () => { g.phase = 'wave'; r.temp.anim = 'wave'; });
