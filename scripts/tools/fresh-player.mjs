@@ -17,7 +17,7 @@
 // HITL_PLAYERS moves the players' folder (default ~/.cache/players), HITL_PLAYER_CLAUDE the
 // claude command, HITL_LOCK_DIR where the release and measurement locks are looked for.
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync,renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { homedir, setPriority } from 'node:os';
@@ -194,12 +194,8 @@ export function busyReason({ dir = lockDir(), proc = '/proc' } = {}) {
   if (held(join(dir, 'main-guard/guard.lock'))) return 'a release or the main guard is running';
   const pid = Number((lines(join(dir, 'quiet.request'))[0] ?? '').split(/\s+/)[0]);
   if (pid && existsSync(join(proc, String(pid)))) return `a measurement holds the quiet window (PID ${pid})`;
-  for (const entry of readdirSync(proc).filter((n) => /^\d+$/.test(n))) {
-    let argv;
-    try { argv = readFileSync(join(proc, entry, 'cmdline'), 'utf8').split('\0'); } catch { continue; }
-    const at = argv.findIndex((a) => a.endsWith('/wait-quiet.sh'));
-    if ((at === 0 || at === 1) && argv[at + 1] === '--timing') return `a frame-time measurement is running (PID ${entry})`;
-  }
+  // Held while a timed command runs, not while it waits for its turn.
+  if (held(join(dir, 'timing.lock'))) return 'a frame-time measurement is running';
   return null;
 }
 
