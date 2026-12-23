@@ -11,7 +11,8 @@ import { OFFICE_STAGES } from '../data/office.js';
 import { mentorOf } from './staff.js';
 import { EVENTS } from '../data/events.js';
 import { ITEMS } from '../data/items.js';
-import { decisionVars, fillText } from './events.js';
+import { decisionVars, fillText, unansweredChoice } from './events.js';
+import { firstAskMissed, noteFirstAskSeen } from './first-asks.js';
 import { askQueueOn, defaultChoiceOf, queueStaffPrompt } from './asks.js';
 import { expireLetter } from './mail.js';
 import { grantBlocker, leaveProp, stageTile } from './props.js';
@@ -215,7 +216,7 @@ function resolveEvent(ctx, prompt, choice) {
   const ev = EVENTS[prompt.kind];
   const pc = state.flags.promptCtx?.[prompt.id] ?? { subjectId: null, vars: null };
   const fill2 = (t) => fillText(state, ctx.rng, t, pc.subjectId, pc.vars);
-  const index = choice ?? (ev.yak ? ev.yak.ignore : defaultChoiceOf(ev));
+  const index = choice ?? unansweredChoice(state, ev, ev.yak ? ev.yak.ignore : defaultChoiceOf(ev), pc.subjectId);
   let replyId = null;
   if (index !== null && index !== undefined) {
     const c = ev.choices[index];
@@ -325,11 +326,13 @@ function threadLine(ctx, prompt, person, lines, pc) {
 // A prompt the player never saw closes with no effect and no line.
 function resolve(ctx, prompt, choice) {
   if (choice === null && unseen(prompt)) {
+    firstAskMissed(ctx.state, prompt.kind, ctx.state.flags.promptCtx?.[prompt.id]?.subjectId);
     prompt.resolved = { choice, week: ctx.state.week, replyId: null };
     delete ctx.state.flags.promptCtx?.[prompt.id];
     ctx.emit({ type: 'chatPromptResolved', promptId: prompt.id, choice });
     return;
   }
+  noteFirstAskSeen(ctx.state, prompt.kind);
   if (!TEMPLATES[prompt.kind] && EVENTS[prompt.kind]) { resolveEvent(ctx, prompt, choice); return; }
   const { state } = ctx;
   const t = TEMPLATES[prompt.kind];
@@ -389,6 +392,7 @@ registerAction('promptShown', (outer, { promptId }) => {
   const prompt = (outer.state.chatPrompts ?? []).find((p) => p.id === promptId);
   if (!prompt) return { ok: false, reason: 'No such prompt' };
   prompt.shownWeek ??= outer.state.week;
+  noteFirstAskSeen(outer.state, prompt.kind);
   return { ok: true };
 });
 

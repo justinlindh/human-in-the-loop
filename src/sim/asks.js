@@ -3,7 +3,8 @@ import { registerAction, registerSystem } from './registry.js';
 import { EVENTS } from '../data/events.js';
 import { EVENT_MAIL } from '../data/mail.js';
 import { ASK_DEFAULTS } from '../data/ask-defaults.js';
-import { raiseDecision, choiceBlocker, helpers } from './events.js';
+import { raiseDecision, choiceBlocker, helpers, tellUnseen } from './events.js';
+import { firstAskMissed } from './first-asks.js';
 import { openEventPrompt, openQueuedStaffPrompt } from './prompts.js';
 import { openEventMail, sendTemplate } from './mail.js';
 import { applyEffects } from './effects.js';
@@ -26,7 +27,10 @@ export const mustAsk = (ev) => !!(ev?.noExpire || ev?.waits);
 export const needsAnswer = (ask) => mustAsk(EVENTS[ask.ref?.eventId]);
 // Whether the attention clock may open it early above 1x.
 export const opensEarly = (ask) => !!EVENTS[ask.ref?.eventId]?.noExpire;
-// Asks the cap counts and expiry may take: neither emergencies nor ones that need an answer.
+// A question only worth asking around the time it is raised (`dated` in its data): it goes ahead of everyday ones and
+// the cap leaves it alone, but it can still run out.
+export const isDated = (ask) => !!EVENTS[ask.ref?.eventId]?.dated;
+// Asks that can run out: neither emergencies nor ones that need an answer.
 export const expirable = (ask) => ask.priority !== 'emergency' && !needsAnswer(ask);
 
 // Whether a decision is still to be answered: open, in the ask queue, or scheduled.
@@ -56,7 +60,7 @@ function enqueue(ctx, { kind, priority, ref, defaultChoice, attackId = null, rus
   state.asks.push(ask);
   ctx.emit({ type: 'askQueued', askId: ask.id, kind, priority });
   // With expiry on, a full queue lets its least pressing, oldest ask go.
-  const waiting = state.asks.filter(expirable);
+  const waiting = state.asks.filter((a) => expirable(a) && !isDated(a));
   if (B.pacing.askExpiry && waiting.length > B.attention.queueCap) {
     const out = waiting.sort((a, b) => RANK[b.priority] - RANK[a.priority] || a.week - b.week || seqOf(a) - seqOf(b))[0];
     expire(ctx, out);
@@ -99,12 +103,12 @@ export function dropStale(ctx) {
 registerSystem('asks', dropStale, 9);
 
 // A card from the attack last shown goes first, then a rush card, then emergencies, the ones that need an answer,
-// normal and low; oldest first within each.
+// dated ones, normal and low; oldest first within each.
 export function headAsk(state) {
   const asks = state.asks ?? [];
   const last = state.flags.lastAskAttackId ?? null;
   const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : 2);
-  const rank = (a) => (a.priority !== 'emergency' && needsAnswer(a) ? 0.5 : RANK[a.priority]);
+  const rank = (a) => (a.priority === 'emergency' ? 0 : needsAnswer(a) ? 0.5 : isDated(a) ? 0.75 : RANK[a.priority]);
   return asks.length ? [...asks].sort((a, b) => follow(a) - follow(b) || rank(a) - rank(b) || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
 }
 
@@ -147,18 +151,22 @@ registerAction('presentAsk', (ctx, { askId } = {}) => {
     state.flags.lastAskAttackId = ask.attackId ?? null;
     // Any ask on screen ends a drought.
     state.droughtPending = false;
-  }
+  } else firstAskMissed(state, ask.ref.eventId, ask.ref.subjectId);
   return { ok: true, opened };
 });
 
 // An ask that leaves the queue without opening was never on screen, so it changes nothing and nobody is told.
-// The exception is `happensUnseen` in its event's data: something the world does whether or not it is answered.
+// The exception is `happensUnseen` in its event's data: something the world does whether or not it is answered,
+// told by the event's quietLine when it has one.
 function letGo(ctx, ask) {
   const { state } = ctx;
   removeAsk(state, ask.id);
+  firstAskMissed(state, ask.ref.eventId, ask.ref.subjectId);
   const ev = EVENTS[ask.ref.eventId];
   const c = ev?.happensUnseen ? ev.choices[ask.defaultChoice] : null;
-  if (c && !choiceBlocker(state, c, ask.ref.subjectId)) applyEffects(ctx, c.effects, ask.ref.subjectId, ev.id, ask.ref.vars ?? null);
+  if (!c || choiceBlocker(state, c, ask.ref.subjectId)) return;
+  applyEffects(ctx, c.effects, ask.ref.subjectId, ev.id, ask.ref.vars ?? null);
+  tellUnseen(ctx, ev, ask.ref.subjectId, ask.ref.vars ?? null);
 }
 
 function expire(ctx, ask) {

@@ -2,8 +2,19 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../sim/index.js';
-import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward } from './model.js';
+import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor } from './model.js';
 import { moves, beadCount } from './beads.js';
+
+describe('a menu with more than one panel', () => {
+  it('shows Marketing beside Build once the company has it, and always while it is open', () => {
+    const ids = (id, unlocks) => sectionsFor(id, { unlocks })?.tabs.map((t) => t.id) ?? null;
+    expect(ids('build', {})).toEqual(['build']);
+    expect(ids('build', { marketing: 3 })).toEqual(['build', 'marketing']);
+    expect(ids('marketing', {})).toEqual(['build', 'marketing']);
+    expect(ids('build', undefined)).toEqual(['build', 'marketing']);
+    expect(ids('office', {})).toBe(null);
+  });
+});
 
 describe('an award', () => {
   it('is left to the chat unless it is the one the chat never says', () => {

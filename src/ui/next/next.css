@@ -121,6 +121,11 @@
 /* ---------- chat ---------- */
 .hitl .nx .nx-yak { pointer-events: auto; position: absolute; left: 16px; bottom: 16px; width: 372px; background: var(--gloss), var(--chat); border-radius: var(--radius-frame); box-shadow: var(--rim), 0 var(--edge-frame) 0 var(--chat-edge), var(--cast-m); padding: var(--space-2); }
 .hitl .nx .nx-mascot { position: absolute; left: 4px; bottom: calc(100% - 18px); pointer-events: none; }
+/* Before Yak the box is the era's chat app: its emblem stands where the yak's head does, in its colours. */
+.hitl .nx .nx-emblem { left: var(--space-3); bottom: calc(100% - 8px); width: 56px; height: 56px; display: grid; place-items: center; border: 3px solid var(--on-dark); border-radius: 12px; background: var(--chat-emblem); box-shadow: 0 3px 0 var(--chat-edge); }
+.hitl .nx .nx-yak[data-chat-app="desknet"] { --chat: #243f2d; --chat-edge: #122118; --chat-emblem: #14271c; }
+.hitl .nx .nx-yak[data-chat-app="awayim"] { --chat: #2d4f8f; --chat-edge: #102965; --chat-emblem: #426daf; }
+.hitl .nx .nx-yak[data-chat-app="hipcheck"] { --chat: #386580; --chat-edge: #1b384a; --chat-emblem: #25495f; }
 .hitl .nx .nx-yakhead { display: flex; justify-content: space-between; align-items: center; color: var(--on-dark); padding-left: var(--space-2); }
 .hitl .nx .nx-lines { background: var(--paper); border-radius: var(--radius-row); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); min-height: 6em; }
 .hitl .nx .nx-line { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-note); min-width: 0; }

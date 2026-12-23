@@ -138,6 +138,13 @@ function balancedChooser(s, d, fx) {
   return sensibleValue(s, fx);
 }
 
+// balanced and sensible keep the four-day week at its review only while someone is coasting or burnt out.
+// sensibleValue counts at most 26 weeks of an effect, so it would call five years of lower output cheap.
+function healthyTeamChooser(s, d, fx) {
+  if (d.eventId !== 'four_day_week_review') return balancedChooser(s, d, fx);
+  return !!fx.modifier === s.staff.some((p) => p.mood === 'coasting' || p.mood === 'burnout') ? 10 : 0;
+}
+
 // Cheapest choice: the one that spends the least cash now.
 const cheapestChooser = (s, d, fx) => (fx.cash ?? 0) + (fx.consultants ? -B.consultantCost : 0) - (fx.win ? 1e9 : 0) + (fx.workPolicy === 'remote' ? 1 : 0);
 
@@ -571,7 +578,7 @@ export const BOTS = { automateAll, allHumans, balanced, sensible, recklessHumans
 const OFFER_BOTS = new Set(['follower', 'trusting']);
 export const STRATEGIES = Object.keys(BOTS).filter((name) => !OFFER_BOTS.has(name));
 
-export const CHOOSERS = { automateAll: cheapestChooser, allHumans: balancedChooser, balanced: balancedChooser, sensible: balancedChooser, recklessHumans: firstChooser, squads: balancedChooser, follower: randomChooser, trusting: balancedChooser };
+export const CHOOSERS = { automateAll: cheapestChooser, allHumans: balancedChooser, balanced: healthyTeamChooser, sensible: healthyTeamChooser, recklessHumans: firstChooser, squads: balancedChooser, follower: randomChooser, trusting: balancedChooser };
 
 // Resolves pending decisions the way the named bot would. Returns how many bridge loans it took.
 // onEvents(events, action) receives the events of every dispatch.
