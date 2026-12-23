@@ -47,7 +47,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   function onEnd(kind, skipped) {
     const staff = getStaff();
     // Cut as it starts (the Skip that top speed presses by itself), it hasn't been seen.
-    if (swoop.t >= SEEN_S && kind !== 'launch_again') rules.played(kind);
+    if (swoop.t >= SEEN_S) rules.played(kind);
     if (kind === 'office_move') { getOffice()?.dropNow(); staff?.spotlights.end(key); key = null; }
     if (kind.startsWith('launch')) staff?.launches.finish();
     // The printer's own zoom is under the swoop; whoever pressed wants the view they had before it.
@@ -105,17 +105,17 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // A moment asks as its camera should leave: null for no, or something true. For a launch that is
   // { side, end }: the side of the desk the camera comes to, 1 for the left arm of whoever sits there
   // and -1 for the right (character.js's arms), and where it is for the cheer. heads: where everyone
-  // else's are. launch_again is a later launch's: launch.js says how often.
+  // else's are. launch_again is a later launch's.
   setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, heads = [] }) => {
     if (!free()) return null;
     if (kind === 'launch' || kind === 'launch_again') {
-      if (kind === 'launch' && !rules.want(kind)) return null;
+      if (!rules.want(kind)) return null;
       const clear = sight(), shot = kind === 'launch' ? launchShot : againShot;
       const film = (ok) => shot({ seat, screen, head, yaw: rig.yaw, ok });
       let s = film((p, q) => clear(p, q, -0.15) && !crowded(heads, p, q));
       // The first is worth filming past someone's hair.
       if (!s && kind === 'launch') s = film((p, q) => clear(p, q, -0.15));
-      return s && swoop.play(kind, s.keys) ? { side: s.side, end: s.keys[s.keys.length - 2].pos } : null;
+      return s && swoop.play(kind, s.keys) ? { side: s.side, end: s.end } : null;
     }
     if (kind !== 'printer_jam' || !rules.want(kind)) return null;
     const keys = smashShot({ c, bat, yaw: rig.yaw, ok: smashSight({ c, bat }) });
@@ -124,6 +124,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
 
   function step(dt, playDt = dt) {
     rules.tick(playDt);
+    if (getStaff()?.spotlights.current?.()) rules.scene();
     if (swoop.active && busy()) swoop.cancel(true);
     if (!swoop.active) return false;
     // The clock holds for the office move as it does for any staged moment, from its first frame.
@@ -134,6 +135,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   return {
     setGame: rules.setGame, beforeMove, move, step,
     cancel: () => swoop.cancel(true),
+    // Something big happened that no spotlight shows (an incident).
+    scene: rules.scene,
     spotlight: (s) => (s && swoop.active ? { ...s, holds: true } : s),
     dispose() { setSwoopAsk(null); swoop.cancel(true); },
     camera: swoop.camera,

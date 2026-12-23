@@ -1,9 +1,12 @@
 // Which big moments get a swoop (swoop.js). Each plays in full in every game.
 //
-// createSwoopRules() -> { setGame(id), tick(dt), want(kind), played(kind) }
+// createSwoopRules() -> { setGame(id), tick(dt), want(kind), played(kind), scene() }
 //   setGame  the game being played, by its seed.
-//   tick     seconds of play: the limit counts play, not time spent in menus.
+//   tick     seconds of play: the limits count play, not time spent in menus.
 //   want     false: the ordinary zoom plays instead.
+//   scene    a big scene is on, filmed or not (a staged moment, an incident): called for as long as it
+//            lasts.
+// quiet: seconds of play since the last big scene. after: seconds of play since each of these kinds.
 
 export const SWOOP_GAP_S = 600;   // at least this much play between two swoops
 export const SWOOP_KINDS = {
@@ -11,22 +14,29 @@ export const SWOOP_KINDS = {
   office_move: { everyTime: true, unlimited: true },
   printer_jam: {},
   launch: { unlimited: true },
+  // A later launch's short shot: outside the limit both ways, but never on the heels of a big moment.
+  launch_again: { everyTime: true, unlimited: true, uncounted: true, quiet: 60, after: { launch: 300, launch_again: 300 } },
 };
 
 export function createSwoopRules() {
-  let game = null, t = 0, last = -Infinity;
-  const seen = new Set();   // the kinds this game has had
+  let game = null, t = 0, last = -Infinity, lastScene = -Infinity;
+  const seen = new Map();   // the kinds this game has had, and when the last of each was
 
   function setGame(id) {
     if (id === game) return;
     game = id;
-    last = -Infinity;
+    last = lastScene = -Infinity;
     seen.clear();
   }
   function want(kind) {
     const rule = SWOOP_KINDS[kind];
-    return !!rule && (!!rule.unlimited || t - last >= SWOOP_GAP_S) && (!!rule.everyTime || !seen.has(kind));
+    return !!rule && (!!rule.unlimited || t - last >= SWOOP_GAP_S) && (!!rule.everyTime || !seen.has(kind))
+      && t - lastScene >= (rule.quiet ?? 0)
+      && Object.entries(rule.after ?? {}).every(([k, gap]) => t - (seen.get(k) ?? -Infinity) >= gap);
   }
-  function played(kind) { last = t; seen.add(kind); }
-  return { setGame, want, played, tick(dt) { t += dt; } };
+  function played(kind) {
+    if (!SWOOP_KINDS[kind]?.uncounted) last = t;
+    seen.set(kind, t);
+  }
+  return { setGame, want, played, scene() { lastScene = t; }, tick(dt) { t += dt; } };
 }

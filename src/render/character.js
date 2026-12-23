@@ -132,7 +132,7 @@ const PALM_SIT = [-3.0, 0.14, 0.2, -0.6, 0.08];
 const DEAL_POSE = [2.5, -0.3, 0.25, 0.2, 0.03, 0.16];
 // Pressing the launch button (gesture 'push'), seconds from its start: the hand drops, and is on the
 // button. up and on: the arm's pitch and its spread away from the body.
-export const PUSH = { drop: 0.56, hit: 0.68, up: [-2.95, 0.7], on: [-1.35, 0.5], lean: 0.15 };
+export const PUSH = { drop: 0.8, hit: 0.92, up: [-2.95, 0.7], on: [-1.35, 0.5], lean: 0.15 };
 const SEATED = new Set(['growthpumpsit', 'growthclapsit', 'dealsit', 'pushsit', 'typing', 'slumped', 'burnout', 'sit', 'sprawl', 'playsit', 'read', 'tired', 'desknap', 'recoil', 'sigh', 'readpapersit', 'facepalmsit', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare']);
 
 const roleMats = new Map();

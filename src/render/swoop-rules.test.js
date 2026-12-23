@@ -33,6 +33,33 @@ describe('which moments get a swoop', () => {
     expect(r.want('printer_jam')).toBe(true);
   });
 
+  it('films a later launch five minutes after the last one filmed, outside the limit between swoops', () => {
+    const r = game();
+    for (const kind of ['launch', 'launch_again']) {
+      r.played(kind);
+      r.tick(299);
+      expect(r.want('launch_again')).toBe(false);
+      r.tick(1);
+      expect(r.want('launch_again')).toBe(true);
+    }
+    r.setGame(2);
+    r.played('launch_again');
+    expect(r.want('printer_jam')).toBe(true);
+    r.played('printer_jam');
+    r.tick(300);
+    expect(r.want('launch_again')).toBe(true);
+  });
+
+  it('films no later launch within a minute of a big scene', () => {
+    const r = game();
+    r.scene();
+    r.tick(59);
+    expect(r.want('launch_again')).toBe(false);
+    expect(r.want('launch')).toBe(true);
+    r.tick(1);
+    expect(r.want('launch_again')).toBe(true);
+  });
+
   it('films nothing it has no rule for', () => {
     expect(game().want('standup')).toBe(false);
   });

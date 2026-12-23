@@ -356,7 +356,7 @@ async function boot() {
         if (!s.holds) { spot = null; return false; }
       }
       spotBegun = s.key;
-      attention.momentBegun();
+      attention.momentBegun(s.window);
     }
     const add = alone ? dt : 0;
     if (spot?.key !== s.key && Number(s.expectedSeconds) * SPOTLIGHT_SLACK + SPOTLIGHT_EXTRA_S > SPOTLIGHT_CEILING_S) {

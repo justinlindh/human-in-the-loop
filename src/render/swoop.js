@@ -266,8 +266,9 @@ export function smashShot({ c, bat, yaw, ok = () => true }) {
 // cheer. ready: the build is done; press: the hand lands on the button and the screen goes live;
 // cheer: up go the arms; round: the camera has come round.
 export const LAUNCH = { over: 0.5, in: 0.95, ready: 1.4, press: 2, cheer: 2.4, live: 0.7, round: 3.5, hold: 0.95, seconds: 5.5 };
-// A later launch: one shot from close by, with the screen and the face both in it.
-export const AGAIN = { in: 0.5, over: 0.2, ready: 0.35, press: 0.78, live: 0.12, cheer: 0.98, out: 1.75, seconds: 2.25 };
+// A later launch: one shot from close by, with the screen and the face both in it. out: the camera has
+// come round for the cheer; hold: how long it stays.
+export const AGAIN = { in: 0.5, over: 0.2, ready: 0.6, press: 1.2, live: 0.12, cheer: 1.42, out: 2, hold: 0.55, seconds: 3 };
 // Round a desk: at(f, s, y) is f metres toward the screen from the seat, s to the left arm's side and
 // y up. sides: the one toward the overhead view first, where the walls are down.
 function deskFrame({ seat, screen, head, yaw }) {
@@ -281,24 +282,26 @@ function deskFrame({ seat, screen, head, yaw }) {
   };
 }
 // Both: seat is where they sit, screen the middle of their screen, head the height of their eyes;
-// ok(pos, target) says whether the camera fits there and sees the target. -> { side, keys } or null.
+// ok(pos, target) says whether the camera fits there and sees the target. -> { side, end, keys } or null:
+// end is where the camera stands for the cheer.
 export function againShot(o) {
   const { at, eye, scr, sides } = deskFrame(o), { ok = () => true } = o;
   const between = (k) => [0, 1, 2].map((i) => scr[i] * k + eye[i] * (1 - k));
   // From behind their shoulder for the press, then round beside the desk for the cheer.
   for (const side of sides) for (const [f, s, y] of [[-0.45, 1.25, 1.5], [-0.6, 1.1, 1.75], [-0.75, 0.9, 1.9], [-0.9, 0.7, 2]]) {
-    const from = at(f, s * side, y), held = at(f + 0.06, s * side, y - 0.03), to = at(f + 0.55, (s + 0.05) * side, y - 0.22);
+    const from = at(f, s * side, y), held = at(f + 0.06, s * side, y - 0.03), to = at(f + 0.55, (s + 0.05) * side, y - 0.22), end = at(f + 0.6, s * side, y - 0.24);
     if (![from, to].every((p) => ok(p, scr) && ok(p, eye))) continue;
     // To the side away from the overhead view it goes over the top of them, both ways: swinging round
     // the desk would take it through the walls that stand there.
     const over = side === sides[0] ? [] : [{ t: AGAIN.in - AGAIN.over, pos: at(f + 0.3, s * 0.8 * side, 3.2), look: between(0.5), fov: 42 }];
-    return { side, keys: [
+    return { side, end, keys: [
       { t: 0, overhead: true },
       ...over,
       { t: AGAIN.in, pos: from, look: between(0.5), fov: 44 },
       { t: AGAIN.press + AGAIN.live, pos: held, look: between(0.5), fov: 43 },
       { t: AGAIN.out, pos: to, look: between(0.35), fov: 42 },
-      ...over.map((k) => ({ ...k, t: AGAIN.out + AGAIN.over })),
+      { t: AGAIN.out + AGAIN.hold, pos: end, look: between(0.3), fov: 40 },
+      ...over.map((k) => ({ ...k, t: AGAIN.out + AGAIN.hold + AGAIN.over })),
       { t: AGAIN.seconds, overhead: true },
     ] };
   }
@@ -310,7 +313,7 @@ export function launchShot(o) {
     const from = at(-0.5, s * side, 1.72), to = at(-0.4, (s - 0.08) * side, 1.6);
     const front = at(f, 1.15 * side, 1.12), last = at(f + 0.08, 1.02 * side, 1.08);
     if (![[from, scr], [to, scr], [front, eye], [last, eye]].every(([p, q]) => ok(p, q))) continue;
-    return { side, keys: [
+    return { side, end: last, keys: [
       { t: 0, overhead: true },
       // Down from above the desk, inside the room: straight in would come through the wall behind them.
       { t: LAUNCH.over, pos: at(0.3, 1.35 * side, 3.1), look: scr, fov: 38 },

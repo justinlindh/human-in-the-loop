@@ -2,12 +2,14 @@
 // their screen, a hand comes down on the button, the screen goes live, and up go the arms. A later
 // one is the same press and cheer in one short shot.
 //
-// createLaunches({ office, recs, spotlights, fx, low, parent }) -> { start(state, e, after), update(dt), finish(), deskId, active, debug }
-//   start   a launch event: true when it is filmed; `after` runs once it is over, however it ended.
+// createLaunches({ office, recs, spotlights, fx, low, speed, parent }) -> { start(state, e, after), update(dt), finish(), deskId, active, debug }
+//   start   a launch event: true when it is filmed (a new product only, never a later version of one);
+//           `after` runs once it is over, however it ended.
 //   update  every frame: draws the screen and moves the cast on.
 //   deskId  the desk whose screen this scene draws, or null.
-// Event hitl:launchScene { first, press, cheer, seconds } as one starts: when the hand lands, when
-// the arms go up and how long it all takes, in seconds from now.
+// Event hitl:launchScene { active: true, productId, first, press, cheer, seconds } as one starts: when
+// the hand lands, when the arms go up and how long it all takes, in seconds from now; and
+// { active: false, productId, first } once it is over, however it ended.
 
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
@@ -21,9 +23,10 @@ const HEAD_Y = 1.02;            // metres: a seated person's eyes
 const DESK_Y = 0.57;
 const BUTTON = { side: 0.3, ahead: 0.27, dip: 0.018, pop: 0.25 };   // metres from the seat; pop: seconds
 const SWIVEL = 0.8;             // radians a chair turns for the cheer
+const announce = (detail) => { if (typeof dispatchEvent === 'function') dispatchEvent(new CustomEvent('hitl:launchScene', { detail })); };
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-export function createLaunches({ office, recs, spotlights, fx, low = () => false, parent }) {
+export function createLaunches({ office, recs, spotlights, fx, low = () => false, speed = () => 1, parent }) {
   let run = null, ctx = null, tex = null, mat = null, button = null;
 
   function build() {
@@ -98,12 +101,14 @@ export function createLaunches({ office, recs, spotlights, fx, low = () => false
     const p = state.products.find((q) => q.id === e.productId);
     if (!p || p.version > 1) return false;
     const first = state.products.length === 1;
+    // Top speed is for getting on with it.
+    if (!first && speed() >= 4) return false;
     const cast = star(state, first);
     if (!cast) return false;
     const { r, d, screen, side, end } = cast;
     if (!mat) build();
     const T = first ? LAUNCH : AGAIN;
-    run = { r, d, side, end: new THREE.Vector3(...end), yaw: r.yaw, first, T, name: p.name, t: 0, after, old: d.screenKind ?? 'work', back: new THREE.Vector3(r.pos.x - screen.x, 0, r.pos.z - screen.z).normalize() };
+    run = { r, d, side, productId: p.id, end: new THREE.Vector3(...end), yaw: r.yaw, first, T, name: p.name, t: 0, after, old: d.screenKind ?? 'work', back: new THREE.Vector3(r.pos.x - screen.x, 0, r.pos.z - screen.z).normalize() };
     office.setDeskScreen(d.id, mat);
     draw();
     // To the arm's side, along the way they face.
@@ -112,8 +117,8 @@ export function createLaunches({ office, recs, spotlights, fx, low = () => false
     button.scale.setScalar(0.001);
     parent.add(button);
     r.temp = { anim: 'typing', t: 60, keepPos: true, moment: 'launch', stage: { beat: 'press', role: 'founder', target: button } };
-    run.key = spotlights.begin('launch', finish, T.seconds, () => r.pos, () => !!run);
-    if (typeof dispatchEvent === 'function') dispatchEvent(new CustomEvent('hitl:launchScene', { detail: { first, press: T.press, cheer: T.cheer, seconds: T.seconds } }));
+    run.key = spotlights.begin(first ? 'launch' : 'launch_again', finish, T.seconds, () => r.pos, () => !!run);
+    announce({ active: true, productId: p.id, first, press: T.press, cheer: T.cheer, seconds: T.seconds });
     return true;
   }
 
@@ -135,19 +140,20 @@ export function createLaunches({ office, recs, spotlights, fx, low = () => false
       const yaw = Math.atan2(r.pos.x - o.pos.x, r.pos.z - o.pos.z);
       const d = o.goal ? Math.atan2(Math.sin(yaw - o.goal.yaw), Math.cos(yaw - o.goal.yaw)) : 0;
       if (o.char.seated && o.goal) o.face = { yaw: o.goal.yaw + Math.max(-0.7, Math.min(0.7, d)), t: 4 };
-      o.temp = { anim: o.char.seated ? 'growthclapsit' : 'celebrate', t: 60, delay: 0.25, keepPos: true, moment: 'launch', stage: { beat: 'cheer', role: 'coworker' } };
+      o.temp = { anim: o.char.seated ? 'growthclapsit' : 'celebrate', t: 60, delay: 0.25, keepPos: true, moment: 'launch', stage: { beat: 'cheer', role: 'coworker', target: r.char.head } };
       o.char.express('delighted', { hold: 5 });
     }
   }
 
   function finish() {
     if (!run) return;
-    const { d, old, key, after } = run;
+    const { d, old, key, after, productId, first } = run;
     for (const o of recs.values()) if (o.temp?.moment === 'launch') o.temp = null;
     if (d.screenKind === mat) office.setDeskScreen(d.id, old);
     button.removeFromParent();
     run = null;
     spotlights.end(key);
+    announce({ active: false, productId, first });
     after?.();
   }
 
@@ -161,6 +167,8 @@ export function createLaunches({ office, recs, spotlights, fx, low = () => false
     button.userData.cap.position.y = 0.022 - BUTTON.dip * (t >= T.press && !run.cheered ? 1 : 0);
     if (!run.pushing && t >= T.press - PUSH.hit) { run.pushing = true; r.char.gesture('push', PUSH.hit + T.cheer - T.press, side); }
     if (!run.cheered && t >= T.cheer) cheer();
+    // The first shot comes round to them, and they look up at it.
+    if (run.first && !run.looked && t >= T.round - 0.6) { run.looked = true; r.char.lookAt(run.end, { hold: T.hold + 0.6 }); }
     // As the camera reaches their face, and from behind the chair, so it frames them rather than covering them.
     if (run.first && !run.confetti && t >= T.round - 0.35) {
       run.confetti = true;

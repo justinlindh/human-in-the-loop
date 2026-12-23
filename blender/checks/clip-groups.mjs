@@ -19,6 +19,7 @@ export const GROUPS = {
   garage: ['pairs:garage'],
   celebrations: ['moment:growth', 'moment:company_party', 'moment:deal', 'moment:click', 'moment:ai_interview', 'moment:game', 'moment:farewell', 'moment:fired'],
   respond: ['moment:respond:rack', 'moment:respond:desk'],
+  launch: ['moment:launch:'],
   control: ['control:head-through-slab'],
   ...Object.fromEntries(CUTAWAYS.map(([id]) => [`cutaway-${id}`, [`${id}:cutaway:`]])),
   // The seated checks in each founded era's office.

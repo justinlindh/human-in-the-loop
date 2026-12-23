@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, MOVE, SMASH } from './swoop.js';
+import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, MOVE, SMASH, LAUNCH, AGAIN } from './swoop.js';
 import { createSwoops } from './swoops.js';
 import { createMomentCamera } from './momentcam.js';
 
@@ -106,6 +106,40 @@ describe('the printer from every side', () => {
         expect((k.pos[0] * bat.x + k.pos[2] * bat.z) / (Math.hypot(k.pos[0], k.pos[2]) * 0.9)).toBeLessThan(0.35);
       }
     }
+  });
+});
+
+describe('the launches', () => {
+  const DESKS = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([x, z]) => ({ seat: { x: 2, z: 1 }, screen: { x: 2 + x * 0.75, y: 0.95, z: 1 + z * 0.75 }, head: 1.02 }));
+  const each = (f) => { for (const shot of [launchShot, againShot]) for (const d of DESKS) for (const yaw of VIEWS) f(shot, d, yaw); };
+  const back = (d, p) => (p[0] - d.seat.x) * (d.screen.x - d.seat.x) + (p[2] - d.seat.z) * (d.screen.z - d.seat.z) < 0;
+
+  it('films the press from behind the shoulder and the cheer from the screen side, whichever way the desk faces', () => {
+    each((shot, d, yaw) => {
+      const { keys, side } = shot({ ...d, yaw }), press = shot === launchShot ? LAUNCH.press + LAUNCH.live : AGAIN.press + AGAIN.live;
+      expect(Math.abs(side)).toBe(1);
+      expect(keys[0].overhead && keys.at(-1).overhead).toBe(true);
+      expect(keys.at(-1).t).toBe(shot === launchShot ? LAUNCH.seconds : AGAIN.seconds);
+      keys.slice(1).forEach((k, i) => expect(k.t).toBeGreaterThan(keys[i].t));
+      expect(back(d, keys.find((k) => k.t === press).pos)).toBe(true);
+      expect(back(d, keys.at(-2).pos)).toBe(false);
+    });
+  });
+
+  it('goes to the far side over the top of everyone when the near one is blocked', () => {
+    for (const d of DESKS) for (const yaw of VIEWS) {
+      const near = againShot({ ...d, yaw }).side;
+      const at = againShot({ ...d, yaw }).keys.find((k) => k.pos).pos;
+      const mid = [d.seat.x, d.seat.z], sideOf = (p) => (p[0] - mid[0]) * (at[0] - mid[0]) + (p[2] - mid[1]) * (at[2] - mid[1]);
+      const { side, keys } = againShot({ ...d, yaw, ok: (p) => Math.hypot(p[0] - at[0], p[2] - at[2]) > 1.2 || sideOf(p) < 0 });
+      expect(side).toBe(-near);
+      expect(keys[1].pos[1]).toBeGreaterThan(3);
+      expect(keys.at(-2).pos[1]).toBeGreaterThan(3);
+    }
+  });
+
+  it('gives up with no clear spot', () => {
+    each((shot, d, yaw) => expect(shot({ ...d, yaw, ok: () => false })).toBe(null));
   });
 });
 

@@ -331,7 +331,7 @@ const RANK = { emergency: 0, normal: 1, low: 2 };
 
 export function createAttention(cfg = {}) {
   const c = { ...ATTENTION_DEFAULTS, ...cfg };
-  let t, lastAsk, lastClose, lastEvent, lastMoment, wasModal, windowStart, watched, waited, shownFor;
+  let t, lastAsk, lastClose, lastEvent, nextMoment, wasModal, windowStart, watched, waited, shownFor;
   // When the last emergency opened, the running seconds since an ask reached the player, and whether a
   // decision was open at the last tick.
   let lastEmergency, unasked, wasDecision;
@@ -343,7 +343,7 @@ export function createAttention(cfg = {}) {
   let owed;
   function reset() {
     shownFor = new Map();
-    t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; lastMoment = -Infinity;
+    t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; nextMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
     lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined; owed = 0;
   }
@@ -361,9 +361,10 @@ export function createAttention(cfg = {}) {
     quietOk(modal = false) { return !modal && quietOver(); },
     // A beat (launch card, era, staged moment) opened or closed just now.
     beat() { lastEvent = t; lastClose = t; },
-    // Staged moments: one per window.
-    momentReady() { return t - lastMoment >= c.momentWindow; },
-    momentBegun() { lastMoment = t; this.beat(); },
+    // Staged moments: one per window. A moment may bring a shorter window of its own, which never cuts
+    // short one already running.
+    momentReady() { return t >= nextMoment; },
+    momentBegun(window = c.momentWindow) { nextMoment = Math.max(nextMoment, t + window); this.beat(); },
     get momentCap() { return c.momentCap; },
     // An ask reached the player (an askPresented event): the drought count starts again.
     asked() { unasked = 0; },

@@ -1863,7 +1863,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const momentCam = createMomentCamera(rig);
   const spotlights = createSpotlights({ camera: momentCam });
   let heldParty = null;
-  const launches = createLaunches({ office, recs, spotlights, low, fx, parent: group });
+  const launches = createLaunches({ office, recs, spotlights, low, fx, speed: () => speed, parent: group });
   const radio = createRadio({ office, parent: group, low });
   const game = createMonitorGame({ office, recs, emote, deskKind, forced: gameSwitch, getCamera: () => rig?.camera ?? null, busy: () => moments.active.some(([, k]) => k !== 'game') || !!standup || !!incentives.party || !!incentives.dance });
   const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot });
