@@ -1941,7 +1941,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // The last time anything staged held the floor, for training returns (they leave it five minutes).
   let stagedAt = -Infinity;
-  const tiredDesks = createTiredDesks({ recs, office, isTired, limit: TIRED_ENERGY });
+  const tiredDesks = createTiredDesks({ recs, office, parent: group, isTired, limit: TIRED_ENERGY, least: 100 - B.strainBurnout });
   const training = createTraining({
     recs, office, walkTo, parent: group, spotlights, momentCam, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
     spotNear: (r) => moments.wavingSpot(r), standNear: (r) => moments.growthSpot(r, { alone: true }) ?? moments.wavingSpot(r),

@@ -2,7 +2,7 @@
 // Big shapes rather than small ones, so they stand out from the typists around them at normal zoom,
 // also from behind.
 import * as THREE from 'three';
-import { roundedCylinder } from './prims.js';
+import { roundedCylinder, mergeStatic } from './prims.js';
 import { mat } from './materials.js';
 import { solidHits } from './solid-hits.js';
 
@@ -47,77 +47,125 @@ export function tiredPose(out, t, phase, reach) {
 }
 
 const CUP_H = 0.15, CUP_R = 0.06;   // a cup's height, and its widest at the foot
+const FOOT_R = 0.05, RIM_R = 0.066;   // a cup's foot, and the rim the next one stands on
 const CUPS_MIN = 4, CUPS_MAX = 7;
-// The less Energy, the taller the stack: from four cups at the limit to seven with none left.
-export const cupsFor = (energy, limit) => CUPS_MIN + Math.round((CUPS_MAX - CUPS_MIN) * Math.max(0, Math.min(1, 1 - energy / limit)));
+// The less Energy, the taller the stack: from four cups at the limit to seven at `least`, where they burn out.
+export const cupsFor = (energy, limit, least) => CUPS_MIN + Math.round((CUPS_MAX - CUPS_MIN) * Math.max(0, Math.min(1, (limit - energy) / (limit - least))));
 
 const models = new Map();   // cups in the stack -> the model; copies share its geometry
 let cupModel = null;
 function cup() {
   if (!cupModel) {
     cupModel = new THREE.Group();
-    const body = new THREE.Mesh(roundedCylinder(0.066, 0.05, CUP_H, 0.008, 14), mat('paper'));
+    const body = new THREE.Mesh(roundedCylinder(RIM_R, FOOT_R, CUP_H, 0.008, 14), mat('paper'));
     const sleeve = new THREE.Mesh(roundedCylinder(0.069, CUP_R, CUP_H * 0.46, 0.004, 14), mat('fabric_terracotta'));
     for (const m of [body, sleeve]) { m.castShadow = true; cupModel.add(m); }
   }
   return cupModel.clone();
 }
-// A stack that starts straight and gets more crooked with every cup.
+// Where each cup of a stack stands, from the bottom up. Every cup is set down on the one below, a little
+// off its middle and tipped a little more than the last, always further round, so the stack is crooked
+// but keeps its weight over its foot. A tipped cup sinks SINK into the rim, which hides the gap under it.
+const STEP = 0.014, TIP = 0.08, TIP_MORE = 0.02, TURN = 1.4, SINK = 0.008;
+export function cupStack(n) {
+  const at = [new THREE.Matrix4()];
+  for (let i = 1; i < n; i++) {
+    const a = i * TURN, x = Math.sin(a), z = Math.cos(a);
+    const tip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(z, 0, -x), TIP + TIP_MORE * i);
+    const on = new THREE.Matrix4().makeRotationFromQuaternion(tip).setPosition(x * STEP, CUP_H - SINK, z * STEP);
+    at.push(at[i - 1].clone().multiply(on));
+  }
+  return at;
+}
+// How each cup but the lowest stands on the one below, in cup sizes unscaled: the share of its foot over
+// the rim, the widest gap under the foot in metres, and how far the weight resting on it is off its
+// middle (over 1, it would fall).
+export function cupFooting(at) {
+  const v = new THREE.Vector3(), foot = new THREE.Vector3(), weight = new THREE.Vector3();
+  return at.slice(1).map((m, k) => {
+    const under = at[k].clone().invert().multiply(m);
+    let on = 0, all = 0, gap = 0;
+    for (let ring = 1; ring <= 4; ring++) for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2, r = (FOOT_R * ring) / 4;
+      v.set(Math.cos(a) * r, 0, Math.sin(a) * r).applyMatrix4(under);
+      all += ring;
+      if (Math.hypot(v.x, v.z) <= RIM_R) on += ring;
+      gap = Math.max(gap, v.y - CUP_H);
+    }
+    const above = at.slice(k + 1);
+    weight.set(0, 0, 0);
+    for (const c of above) weight.add(v.set(0, CUP_H / 2, 0).applyMatrix4(c));
+    weight.divideScalar(above.length).sub(foot.setFromMatrixPosition(m));
+    return { over: on / all, gap, off: Math.hypot(weight.x, weight.z) / FOOT_R };
+  });
+}
 function buildCups(n) {
   const g = new THREE.Group();
-  for (let i = 0; i < n; i++) {
-    const c = cup(), off = i * 0.018, tilt = i * 0.07;
-    c.position.set(Math.sin(i * 2.3) * off, CUP_H * 0.92 * i, -Math.cos(i * 2.3) * off);
-    c.rotation.set(Math.sin(i * 1.9) * tilt, 0, Math.cos(i * 2.7) * tilt);
+  for (const m of cupStack(n)) {
+    const c = cup();
+    m.decompose(c.position, c.quaternion, c.scale);
     g.add(c);
   }
-  g.name = 'cups';
-  return g;
+  return mergeStatic(g);
 }
-// Where the cups stand while someone tired sits at a desk, in the sitter's own frame: behind the screen,
-// where a tall stack shows over it from every side and hides nobody's face, or, at a desk with no room
-// there (the old eras' partitions), in the far corner, smaller and no taller than leaves the face in sight.
-const PLACES = [{ x: 0.18, z: 0.785, most: CUPS_MAX, size: 1.25 }, { x: 0.385, z: 0.605, most: 5, size: 1.05 }];
+// Where cups stand on a desk, in the desk's own frame: behind the screen, where a tall stack shows over
+// it from every side and hides nobody's face, or, on a desk with no room there (the old eras'
+// partitions), in the far corner, smaller and no taller than leaves the face in sight.
+const PLACES = [{ x: -0.18, z: -0.605, most: CUPS_MAX, size: 1.25 }, { x: -0.385, z: -0.425, most: 5, size: 1.05 }];
 const LIFT = 0.002;   // a hair of room under the stack
 const ray = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
-function placeAt(desk) {
-  const { seat, obj } = desk, c = Math.cos(seat.rotY), s = Math.sin(seat.rotY);
+function placeAt(obj) {
+  obj.updateMatrixWorld(true);
   const top = (x, z) => {
-    ray.set(new THREE.Vector3(seat.x + x * c + z * s, 3, seat.z - x * s + z * c), DOWN);
+    ray.set(new THREE.Vector3(x, 0, z).applyMatrix4(obj.matrixWorld).setY(3), DOWN);
     return solidHits(ray, obj)[0]?.point.y ?? 0;
   };
   for (const p of PLACES) {
     const foot = CUP_R * p.size;
     const y = [[0, 0], [foot, 0], [-foot, 0], [0, foot], [0, -foot]].map(([dx, dz]) => top(p.x + dx, p.z + dz));
-    if (Math.min(...y) > 0.4 && Math.max(...y) - Math.min(...y) < 0.02) return { ...p, y: Math.max(...y) + LIFT };
+    if (Math.min(...y) > 0.4 && Math.max(...y) - Math.min(...y) < 0.02) return { ...p, foot, y: Math.max(...y) + LIFT };
   }
   return null;
 }
-export function createTiredDesks({ recs, office, isTired, limit }) {
-  const cups = new Map();   // person id -> { r, g, n }
-  const places = new WeakMap();   // a desk's object -> where cups stand on it, or null
-  const placeOf = (r) => {
-    const desk = office.current.desks.find((d) => d.id === r.seat);
-    if (!desk) return null;
-    if (!places.has(desk.obj)) places.set(desk.obj, placeAt(desk));
-    return places.get(desk.obj);
-  };
+const places = new WeakMap();   // a desk's object -> its cup spot, or null
+// The spot kept for cups on a desk ({ x, z, foot, y, most, size } in the desk's frame), or null: other things
+// put on the desk stay off it.
+export function cupSpot(obj) {
+  if (!places.has(obj)) places.set(obj, placeAt(obj));
+  return places.get(obj);
+}
+// The stacks grow while their owner sits there, and stay when they get up, for as long as they are tired.
+export function createTiredDesks({ recs, office, parent, isTired, limit, least }) {
+  const cups = new Map();   // person id -> { r, desk, place, g, n }
+  // A workshop's books take the desk over.
+  const drinking = (r) => isTired(r.staff) && r.staff.training?.program !== 'workshop';
+  const atDesk = (r) => r.goal?.seated && r.mode === 'placed' && r.char.seated && !r.hidden && !r.path.length && !r.temp?.goal;
   function update() {
-    for (const [id, c] of cups) if (recs.get(id) !== c.r) cups.delete(id);
+    const desks = office.current.desks;
+    for (const [id, c] of cups) {
+      if (recs.get(id) === c.r && drinking(c.r) && c.r.seat === c.desk.id && desks.some((d) => d.obj === c.desk.obj)) continue;
+      c.g.removeFromParent();
+      cups.delete(id);
+    }
     for (const r of recs.values()) {
-      const c = cups.get(r.id);
-      const on = isTired(r.staff) && r.goal?.seated && r.mode === 'placed' && r.char.seated && !r.hidden && !r.path.length && !r.temp?.goal && r.staff.training?.program !== 'workshop';
-      const place = on ? placeOf(r) : null;
-      const n = place ? Math.min(place.most, cupsFor(100 - (r.staff.strain ?? 0), limit)) : 0;
-      if (n === (c?.n ?? 0)) continue;
-      if (c) { c.g.removeFromParent(); cups.delete(r.id); }
-      if (!n) continue;
+      if (!drinking(r) || !atDesk(r)) continue;
+      const desk = desks.find((d) => d.id === r.seat), place = desk && cupSpot(desk.obj);
+      if (!place) continue;
+      const n = Math.min(place.most, cupsFor(100 - (r.staff.strain ?? 0), limit, least)), had = cups.get(r.id);
+      if (had?.n === n) continue;
+      had?.g.removeFromParent();
       if (!models.has(n)) models.set(n, buildCups(n));
       const g = models.get(n).clone();
-      g.position.set(place.x, place.y, place.z);
+      g.name = 'cups';
+      g.userData = { cupsOf: r.id, stack: cupStack(n) };
       g.scale.setScalar(place.size);
-      r.char.root.add(g);
-      cups.set(r.id, { r, g, n });
+      parent.add(g);
+      cups.set(r.id, { r, desk, place, g, n });
+    }
+    for (const { desk: { obj }, place, g } of cups.values()) {
+      const c = Math.cos(obj.rotation.y), s = Math.sin(obj.rotation.y);
+      g.position.set(obj.position.x + c * place.x + s * place.z, obj.position.y + place.y, obj.position.z - s * place.x + c * place.z);
+      g.rotation.y = obj.rotation.y;
     }
   }
   return { update };
