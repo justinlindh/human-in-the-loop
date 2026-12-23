@@ -916,7 +916,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const s = occupied.get(d.id);
       const away = s && (s.mood === 'away' || s.assignment?.type === 'sabbatical');
       office.setDeskSign(d.id, !!away);
-      if (d.id !== launches.deskId) office.setDeskScreen(d.id, !deskOutage && s && !away && game.playing(s.id) ? 'factory' : deskKind(d.id));
+      if (d.id !== launches.deskId && d.id !== moments.testDeskId) office.setDeskScreen(d.id, !deskOutage && s && !away && game.playing(s.id) ? 'factory' : deskKind(d.id));
       office.setDeskRole(d.id, s && !away ? s.role : null);
     }
   }
@@ -3325,6 +3325,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     },
     // While the monitoring desk still reads an incident as routine, its scene has yet to start.
     askHold: () => ['full', 'through'].includes(incidents.watch ?? (!incidents.phase && playTime < misreadUntil ? incidents.kindOf({ outage: misreadOutage }) : null)),
+    cardHold: () => moments.cardHold(lastState),
     // The player's own view at once, whatever moment the camera is on.
     giveViewBack() { momentCam.giveBack(); },
     officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, spotlights, launches, setCharacterShadows,

@@ -5,7 +5,7 @@
 // moment, and does nothing with the player's "Moment camera" setting off (hitl:cameraSettings).
 //
 // createMomentCamera(rig) -> { hold(key, target, { zoom }), release(key), giveBack(), update(dt), enabled }
-//   target: a { x, z } point, an Object3D, or a function returning either.
+//   target: a { x, z } point, an Object3D, or a function returning either. A point's own zoom goes before the hold's.
 //   giveBack: the player's own view again at once, without the glide.
 //
 // The glide is a critically damped spring on the point the camera looks at: it starts from rest,
@@ -53,7 +53,7 @@ export function createMomentCamera(rig) {
     if (!rig || !enabled || now() - rig.lastInput < HANDS_OFF_MS) return false;
     // A new moment takes over from one already held, but the way back stays the player's view.
     const from = held?.from ?? back ?? { goal: rig.goal, zoom: rig.zoomGoal };
-    held = { key, target, zoom: Math.max(Math.min(zoom * (rig.officeScale ?? 1), rig.zoomMax ?? zoom), from.zoom), from, at: now() };
+    held = { key, target, zoom, from, at: now() };
     back = null;
     glide ??= start();
     return true;
@@ -83,23 +83,26 @@ export function createMomentCamera(rig) {
     rig.focus({ x: glide.x, y: glide.y, z: glide.z }, glide.zoom, RIG_RATE);
   }
 
-  // The look point that puts the moment where no panel covers it.
-  function aimed(p, dt) {
+  // The look point that puts the moment where no panel covers it, at `zoom`.
+  function aimed(p, zoom, dt) {
     if (!rig.windowAt) return p;
-    const { w, h, home, wpp } = rig.windowAt(held.zoom);
+    const { w, h, home, wpp } = rig.windowAt(zoom);
     held.look = (held.look ?? 0) - dt;
     if (held.look <= 0) {
       held.look = PANELS_S;
       held.shot = clearShot({ w, h, home, size: { w: ROOM.w / wpp, h: ROOM.h / wpp }, panels: rig.panels(), now: held.shot });
     }
-    return rig.lookFor(p, held.shot.x - home.x, held.shot.y - home.y, held.zoom);
+    return rig.lookFor(p, held.shot.x - home.x, held.shot.y - home.y, zoom);
   }
 
   function update(dt = 1 / 60) {
     if (held) {
       if (!enabled || rig.lastInput >= held.at) { held = null; glide = null; return; }
       const p = point(held.target);
-      if (p) step(aimed({ x: p.x, y: 0.6, z: p.z }, dt), held.zoom, dt);
+      if (!p) return;
+      // Never wider than the player had it.
+      const set = p.zoom ?? held.zoom, zoom = Math.max(Math.min(set * (rig.officeScale ?? 1), rig.zoomMax ?? set), held.from.zoom);
+      step(aimed({ x: p.x, y: 0.6, z: p.z }, zoom, dt), zoom, dt);
       return;
     }
     if (back) {
