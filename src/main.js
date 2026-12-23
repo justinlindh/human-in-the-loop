@@ -377,10 +377,9 @@ async function boot() {
     if (!s || (s.key === spotStuck && !s.holds)) { spot = null; if (!s) spotStuck = null; return false; }
     // The player opened a menu: the moment plays on, but it no longer holds the clock.
     if (menuOpen) { spotStuck = s.key; spot = null; return false; }
-    const capped = !!B.pacing?.momentCap;
-    // Under the moment cap a moment holds the clock only when the 5 min window allows one, and music
-    // night never holds it; the rest of the moment plays without stopping play.
-    if (capped && spot?.key !== s.key && s.key !== spotBegun) {
+    // A moment holds the clock only when the 5 min window allows one, and music night never holds it;
+    // the rest of the moment plays without stopping play.
+    if (spot?.key !== s.key && s.key !== spotBegun) {
       if (s.kind === 'music_night' || !attention.momentReady()) {
         spotStuck = s.key;
         if (!s.holds) { spot = null; return false; }
@@ -393,7 +392,7 @@ async function boot() {
       console.warn(`[hitl] spotlight ${s.kind ?? ''} ${s.key} expects ${s.expectedSeconds}s; holding the clock ${SPOTLIGHT_CEILING_S}s at most`);
     }
     spot = spot?.key === s.key ? { ...spot, heldFor: spot.heldFor + add } : { key: s.key, kind: s.kind, heldFor: add };
-    const cap = capped ? Math.min(spotlightCap(s), attention.momentCap) : spotlightCap(s);
+    const cap = Math.min(spotlightCap(s), attention.momentCap);
     if (spot.heldFor > cap && !s.holds) {
       console.warn(`[hitl] spotlight ${s.kind ?? ''} ${s.key} held the clock over ${cap}s; letting go`);
       spotStuck = s.key; spot = null; return false;
@@ -423,7 +422,7 @@ async function boot() {
       modal: decision || !!ui?.beatOpen?.(),
       // With "Pause in menus" off the clock runs under a panel, and the question still waits for it to close.
       panel: nextUi && ui?.playerMenu?.() === true,
-      realTime: B.pacing?.askRealTime !== false, expiry: queued && !!B.pacing?.askExpiry,
+      expiry: queued && !!B.pacing?.askExpiry,
       openExpiry: !!B.pacing?.shownExpiry && !s.gameOver,
       // A state without the drought flag (a mock game) reads as already waiting.
       drought: B.pacing?.droughtRule && !s.gameOver ? { pending: s.droughtPending !== false, queued: askQueueOn() } : null,

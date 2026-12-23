@@ -47,7 +47,7 @@ export function reportsPanel(ctx, arg) {
     { id: 'overview', icon: 'chart', label: 'Money' },
     { id: 'people', icon: 'team', label: 'People' },
     { id: 'products', icon: 'product', label: 'Products' },
-    { id: 'inventory', icon: 'research.agent_sandbox', label: 'Inventory' },
+    { id: 'inventory', icon: 'item.retail_shelf', label: 'Inventory' },
     { id: 'combos', icon: 'star', label: 'Combos' },
     { id: 'acquire', icon: 'money', label: 'Acquisitions' },
   ], tab, (id) => { tab = id; t.set(id); render(); });
@@ -231,7 +231,7 @@ export function reportsPanel(ctx, arg) {
       return h('table.combos', null,
         h('thead', null, h('tr', null, ...['Category', 'AI angle', 'Fit', ''].map((x) => h('th', { text: x })))),
         h('tbody', null, ...rows.map((r) => h('tr', null,
-          h('td', null, icon(`cat.${r.cat}`), ` ${CATEGORY[r.cat]?.name ?? r.cat}`),
+          h('td', null, icon(`cat.${r.cat}`, { size: 26 }), ` ${CATEGORY[r.cat]?.name ?? r.cat}`),
           h('td', { text: ANGLE[r.ang]?.name ?? r.ang }),
           h('td', null, stars(r.fit)),
           h('td.num', { text: `${r.fit.toFixed(2)}x` })))));
@@ -322,7 +322,7 @@ function acquisitionsView(ctx, s, bind) {
       setText(why, r);
     });
     return h('div.card.acq', null,
-      h('div.row', null, h('span.iico', null, icon(`cat.${c.categoryId}`, { size: 26 })),
+      h('div.row', null, h('span.iico', null, icon(`cat.${c.categoryId}`, { size: 34 })),
         h('div', { style: { minWidth: 0, flex: 1 } }, h('b.aname', { text: c.name }), h('div.small.muted', { text: categoryName(c.categoryId) })),
         h('span', { class: left <= 4 ? 'pill expiring' : 'pill', title: 'The offer ends then' }, icon('hourglass', { size: 12 }), ` ${left} wk left`)),
       h('div.row.wrap.acqstats', null,

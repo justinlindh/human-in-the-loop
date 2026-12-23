@@ -2,24 +2,36 @@ import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { CATEGORIES } from '../data/categories.js';
 import { ITEMS } from '../data/items.js';
+import { RESEARCH } from '../data/research.js';
+import { TRAINING } from '../data/training.js';
 
 const ROOT = resolve(__dirname, '../..');
 const run = (...args) => spawnSync(process.execPath, ['blender/icons/items.mjs', ...args], { cwd: ROOT, encoding: 'utf8', timeout: 170000 });
 // The banner server borrows the server rack's picture (src/ui/icons.js).
 const BORROWS = ['dotcom_banner'];
 
-describe('furniture pictures', () => {
+function sharp(dir, id) {
+  const file = resolve(ROOT, `public/icons/${dir}/${id}.webp`);
+  expect(existsSync(file), `${id}.webp: node blender/icons/items.mjs --only ${id}`).toBe(true);
+  const b = readFileSync(file);
+  expect(b.toString('latin1', 8, 16), id).toBe('WEBPVP8X');
+  expect([b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1], id).toEqual([128, 128]);
+}
+
+describe('interface pictures', () => {
   it('has one for every shop item, sharp at twice the size it is shown', () => {
-    for (const id of Object.keys(ITEMS)) if (!BORROWS.includes(id)) {
-      const file = resolve(ROOT, `public/icons/items/${id}.webp`);
-      expect(existsSync(file), `${id}.webp: node blender/icons/items.mjs --only ${id}`).toBe(true);
-      const b = readFileSync(file);
-      expect(b.toString('latin1', 8, 16), id).toBe('WEBPVP8X');
-      expect([b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1], id).toEqual([128, 128]);
-    }
+    for (const id of Object.keys(ITEMS)) if (!BORROWS.includes(id)) sharp('items', id);
   });
-  it('shows each item as the game builds it now', () => {
+  it('has one for every product category, research tool, training option and product size', () => {
+    const kinds = { cat: Object.keys(CATEGORIES), research: Object.keys(RESEARCH), train: Object.keys(TRAINING), size: ['small', 'medium', 'large'] };
+    const wanted = Object.entries(kinds).flatMap(([kind, ids]) => ids.map((id) => `${kind}.${id}`));
+    expect(wanted.length).toBeGreaterThan(20);
+    const listed = JSON.parse(readFileSync(resolve(ROOT, 'public/icons/topics/manifest.json'), 'utf8'));
+    for (const id of wanted) { sharp('topics', id); expect(listed[id]?.file, id).toBe(`topics/${id}.webp`); }
+  });
+  it('shows each thing as it is built now', () => {
     const r = run('--check');
     expect(r.status, r.stderr).toBe(0);
   }, 180000);
