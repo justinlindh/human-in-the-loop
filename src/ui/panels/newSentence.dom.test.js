@@ -60,6 +60,50 @@ describe('the new product sentence', () => {
     expect(team.classList.contains('go')).toBe(true);
   });
 
+  it('comes filled in again for the next product', () => {
+    const s = createGame({ seed: 11 });
+    let root = null;
+    const act = vi.fn((a) => dispatch(s, a));
+    const panel = buildPanel({ getState: () => s, act, closeDrawer: vi.fn(), toast: vi.fn(), sfx: vi.fn(), open: vi.fn() });
+    root = document.createElement('div');
+    root.append(panel.el);
+    document.body.append(root);
+    panel.update(s, true);
+    root.querySelector('.nx-startfoot .btn.go').click();
+    expect(s.projects).toHaveLength(1);
+    [...panel.tabs.querySelectorAll('button')].find((b) => b.textContent.includes('New Product')).click();
+    const words = chips(root).map((c) => c.textContent);
+    expect(words).not.toContain('somehow');
+    expect(words).not.toContain('something');
+  });
+
+  it('suggests a new name with a new kind of app, until one is typed', () => {
+    const s = createGame({ seed: 11 });
+    const { root } = mount(s);
+    const name = () => chips(root).find((c) => c.getAttribute('aria-label').startsWith('Name')).textContent;
+    const other = () => [...root.querySelectorAll('[data-options="category"] .nx-option')].find((o) => o.getAttribute('aria-pressed') === 'false');
+    const first = name();
+    other().click();
+    expect(name()).not.toBe(first);
+    const input = root.querySelector('[data-options="name"] input');
+    input.value = 'Mine';
+    input.dispatchEvent(new Event('input'));
+    other().click();
+    expect(name()).toBe('Mine');
+  });
+
+  it('names every job the team is taken off', () => {
+    const s = createGame({ seed: 11 });
+    const [a, b] = s.staff;
+    a.assignment = { type: 'oversight', targetId: null };
+    b.assignment = { type: 'sales', targetId: null };
+    const p = startPreview(s, { kind: 'new', name: 'Two', category: 'notes', angle: s.market.unlockedAngles[0], model: null, size: 'small' }, [a.id, b.id]);
+    const said = p.leaving.join(' ');
+    expect(said).toContain(`${a.name.split(' ')[0]} stops checking the`);
+    expect(said).toContain('Nobody is left checking.');
+    expect(said).toContain(`${b.name.split(' ')[0]} leaves sales.`);
+  });
+
   it('says who leaves what, and how much later it ships', () => {
     const s = createGame({ seed: 11 });
     const team = s.staff.map((p) => p.id);

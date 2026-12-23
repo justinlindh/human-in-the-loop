@@ -2,7 +2,8 @@
 // pace, and what the people picked for it leave behind.
 import { dispatch } from '../../sim/index.js';
 import { projectRates, weeksToShip } from '../../sim/work.js';
-import { projectLabel } from './common.js';
+import { projectLabel, jobLabel } from './common.js';
+import { agentsHere } from '../v2content.js';
 
 const first = (p) => p.name.split(' ')[0];
 export const nameList = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
@@ -30,9 +31,30 @@ export function startPreview(state, action, team) {
     const late = then === null || (now !== null && now <= then) ? '' : now === null ? ' It stops.' : ` It ships ${now - then} wk later.`;
     leaving.push(`${nameList(gone.map(first))} ${gone.length === 1 ? 'leaves' : 'leave'} ${projectLabel(state, j)}.${late}`);
   }
-  for (const [type, words] of [['maintenance', 'maintenance'], ['support', 'support']]) {
-    const gone = moved.filter((p) => p.assignment.type === type);
-    if (gone.length) leaving.push(`${nameList(gone.map(first))} ${gone.length === 1 ? 'leaves' : 'leave'} ${words}.`);
+  // Every other job somebody is taken off, each said once.
+  const jobs = new Map();
+  for (const p of moved) {
+    const { type, targetId } = p.assignment;
+    if (type === 'idle' || type === 'project') continue;
+    const key = type === 'mentor' ? `mentor:${targetId}` : type;
+    if (!jobs.has(key)) jobs.set(key, []);
+    jobs.get(key).push(p);
+  }
+  for (const [key, gone] of jobs) {
+    const [type, targetId] = key.split(':');
+    const one = gone.length === 1;
+    const who = nameList(gone.map(first));
+    if (type === 'oversight') {
+      const agents = agentsHere(state);
+      const left = after.staff.some((p) => p.assignment.type === 'oversight');
+      leaving.push(`${who} ${one ? 'stops' : 'stop'} checking the ${agents ? 'agents' : 'work'}.${left ? '' : ' Nobody is left checking.'}`);
+    } else if (type === 'mentor') {
+      const t = state.staff.find((p) => String(p.id) === targetId);
+      leaving.push(`${who} ${one ? 'stops' : 'stop'} mentoring${t ? ` ${first(t)}` : ''}.`);
+    } else {
+      const words = jobLabel(state, type);
+      leaving.push(`${who} ${one ? 'leaves' : 'leave'} ${words[0].toLowerCase()}${words.slice(1)}.`);
+    }
   }
   return { weeks: weeksToShip(project, rates[project.id]), leaving };
 }

@@ -24,8 +24,24 @@ export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRo
     for (const [k, g] of groups) g.hidden = k !== id;
     for (const [k, c] of chips) { toggleClass(c, 'on', k === id); c.setAttribute('aria-expanded', String(k === id)); }
   };
+  let foot = null;
+  // Brings the options just opened into view, clear of the foot where it stays put, never past their heading.
+  const reveal = (id) => {
+    const g = groups.get(id);
+    let box = g?.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box) return;
+    const at = g.getBoundingClientRect();
+    const view = box.getBoundingClientRect();
+    const covered = getComputedStyle(foot).position === 'sticky' ? foot.offsetHeight : 0;
+    const over = at.bottom - (view.bottom - covered);
+    // In a very short window the heading gives way, so the first choice is still whole.
+    const choice = g.querySelector('.nx-option, button.pick, input')?.getBoundingClientRect();
+    const tight = choice && choice.bottom - at.top > view.height - covered;
+    if (over > 0) box.scrollTop += Math.min(over, (tight ? choice.top : at.top) - view.top);
+  };
   const chip = (id, label, text) => {
-    const c = h('button.btn.nx-chip', { type: 'button', 'aria-label': `${label}: ${text}`, onclick: () => show(id) }, text);
+    const c = h('button.btn.nx-chip', { type: 'button', 'aria-label': `${label}: ${text}`, onclick: () => { show(id); reveal(id); } }, text);
     chips.set(id, c);
     return c;
   };
@@ -112,13 +128,13 @@ export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRo
     cat?.compliance ? `${cat.name} has rules to meet.` : null,
     modelNeeded && cat?.compliance && !MODEL[form.model]?.complianceOk ? `${MODEL[form.model]?.name} fails compliance, and buyers here will balk.` : null,
     ANGLE[form.angle]?.agentic ? `People have to check what a ${ANGLE[form.angle].name} does.` : null,
-    compatibilityMult(s, form.angle) > 1 ? `Internet Exploder 6 adds ${Math.round((compatibilityMult(s, form.angle) - 1) * 100)}% to the work.` : null,
+    compatibilityMult(s, form.angle) > 1 ? `Internet Exploder 6 adds ${Math.round((compatibilityMult(s, form.angle) - 1) * 100)}% to the work. A senior Legacy Whisperer on hand cuts that.` : null,
   ].filter(Boolean);
   const leaving = h('div.nx-leaving');
   const costs = h('b.num', { text: fmtMoney(B.sizes[form.size].cost) });
   const takes = h('b.num');
   const after = h('b.num');
-  const foot = h('div.nx-startfoot', null,
+  foot = h('div.nx-startfoot', null,
     ...warnings.map((w) => h('div.nx-warning', { text: w })), leaving, maintNote,
     h('div.nx-figures', null,
       h('span', null, 'Costs', costs), h('span', null, 'Takes', takes), h('span', null, 'Cash after', after), startBtn),
@@ -152,7 +168,8 @@ export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRo
     group('angle', 'Made how?', null, h('div.nx-grid', null, ...made),
       madeLater.length ? h('div.nx-later', { text: `Later: ${madeLater.join(', ')}` }) : null),
     modelNeeded ? group('model', 'On whose model?', 'what each customer costs, a month', h('div.nx-grid', null, ...vendors)) : null,
-    group('size', 'How big?', 'a bigger one draws more customers', h('div.nx-grid', null, ...sizes)),
+    group('size', 'How big?', 'a bigger one draws more customers', h('div.nx-grid', null, ...sizes),
+      compatibilityMult(s, form.angle) > 1 ? h('div.nx-later', { text: `Senior engineers earn Legacy Whisperer after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null),
     group('team', 'Who builds it?', 'stronger people make it better, more make it faster', team),
     group('name', 'Call it what?', null, nameRow),
     foot);

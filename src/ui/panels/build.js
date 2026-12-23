@@ -91,13 +91,19 @@ export function buildPanel(ctx, arg) {
       const fill = fillInProduct(s);
       Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model });
       form.name = suggestName(form.category, s.era?.id, s.seed);
+      form.namedFor = form.category;
+    }
+    // A suggested name follows the kind of app until the player types one of their own.
+    if (ctx.closeDrawer && !form.typed && form.namedFor !== form.category) {
+      form.name = suggestName(form.category, s.era?.id, s.seed);
+      form.namedFor = form.category;
     }
     if (!s.models[form.model]?.available || s.models[form.model]?.deprecated) form.model = MODELS.find((m) => s.models[m.id]?.available && !s.models[m.id]?.deprecated)?.id ?? form.model;
 
     // Name
-    const nameInput = h('input.text', { value: form.name, maxlength: NAME_MAX, placeholder: 'Product name', title: `Up to ${NAME_MAX} characters`, oninput: (e) => { form.name = e.target.value; newView.update(ctx.getState()); } });
+    const nameInput = h('input.text', { value: form.name, maxlength: NAME_MAX, placeholder: 'Product name', title: `Up to ${NAME_MAX} characters`, oninput: (e) => { form.name = e.target.value; form.typed = true; newView.update(ctx.getState()); } });
     const nameRow = h('div.row', null, nameInput,
-      h('button.btn.small', { onclick: () => { form.name = suggestName(form.category, ctx.getState().era.id, ctx.getState().seed); nameInput.value = form.name; }, title: 'Suggest a name' }, icon('dice'), ' Suggest'));
+      h('button.btn.small', { onclick: () => { form.name = suggestName(form.category, ctx.getState().era.id, ctx.getState().seed); form.typed = false; nameInput.value = form.name; newView.update(ctx.getState()); }, title: 'Suggest a name' }, icon('dice'), ' Suggest'));
 
     if (ctx.closeDrawer) return sentence(s, bind, nameRow);
 
@@ -339,6 +345,8 @@ export function buildPanel(ctx, arg) {
     form.name = suggestName(null, ctx.getState().era.id, ctx.getState().seed);
     form.team = null;
     form.angle = null;
+    // The sentence is filled in again from nothing; today's form keeps the kind of app picked.
+    if (ctx.closeDrawer) Object.assign(form, { category: null, typed: false, namedFor: null });
     tab = 'projects';
     t.set(tab);
     render();
