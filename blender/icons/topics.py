@@ -641,11 +641,16 @@ def era_plateau():
 
 
 # Marks over people's heads. The game draws them about 30 px tall, so each is one or two very fat shapes,
-# centred on the origin of a cream bubble whose tail points down at the head.
+# centred on the origin of a cream bubble whose tail points down at the head. The bubble and its
+# tail sit in a tan rim, so they keep their edge over a pale floor.
 
 def _bubble():
-    _slab('bubble', [(0.74 * math.cos(2 * math.pi * i / 72), 0.74 * math.sin(2 * math.pi * i / 72)) for i in range(72)], 0.24, 0.0, 'wall_cream', bevel=0.09)
-    _slab('tail', [(-0.24, -0.62), (0.24, -0.62), (0.0, -1.0)], 0.18, 0.0, 'wall_cream', bevel=0.06)
+    def disc(r):
+        return [(r * math.cos(2 * math.pi * i / 72), r * math.sin(2 * math.pi * i / 72)) for i in range(72)]
+    _slab('rim', disc(0.77), 0.2, 0.04, 'cardboard', bevel=0.07)
+    _slab('bubble', disc(0.7), 0.24, 0.0, 'wall_cream', bevel=0.07)
+    _slab('tail_rim', [(-0.25, -0.62), (0.25, -0.62), (0.0, -1.02)], 0.16, 0.05, 'cardboard', bevel=0.05)
+    _slab('tail', [(-0.19, -0.58), (0.19, -0.58), (0.0, -0.9)], 0.2, 0.0, 'wall_cream', bevel=0.05)
 
 
 def _turned(name, profile, y, material):
