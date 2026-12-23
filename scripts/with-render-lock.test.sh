@@ -11,6 +11,7 @@ export HITL_LOCK_DIR="$tmp"; L="$tmp/render-checks.lock"
 export HITL_TIMINGS=off
 export HITL_SOFT_SLOTS=1   # the pool cases below set their own
 export HITL_GPU_FREE_MB=0 HITL_GPU_SPARE_MB=0  # the memory cases below turn them on
+export HITL_GPU_SETTLE_S=0                     # and the starting-job case its own
 fails=0
 expect() { [ "$2" = "$3" ] || { echo "FAIL $1: want $3, got $2"; fails=$((fails + 1)); }; }
 
@@ -166,6 +167,17 @@ PATH="$tmp/broken:$PATH" HITL_GPU_SLOTS=2 HITL_GPU_BASE_SLOTS=1 HITL_GPU_SPARE_M
 expect 'and left alone when the memory cannot be read' "$?" 75
 out="$(PATH="$tmp/broken:$PATH" HITL_GPU_SLOTS=2 HITL_GPU_BASE_SLOTS=1 RENDER_LOCK_WAIT=2 bash "$W" --gpu echo ran 2>/dev/null)"
 expect 'a spare-memory floor of 0 opens every slot' "$out" ran
+# A job just started is held back from what reads as free (slot 1 is held and was stamped just now).
+: >"$tmp/gpu-render-1.stamp"
+out="$(HITL_GPU_SETTLE_S=60 HITL_GPU_JOB_MB=50 HITL_GPU_SPARE_MB=400 two)"; expect 'room left beside a starting job is taken' "$out" ran
+HITL_GPU_SETTLE_S=60 HITL_GPU_JOB_MB=200 HITL_GPU_SPARE_MB=400 two >/dev/null; expect 'a starting job is counted against the spare memory' "$?" 75
+touch -d '-5 min' "$tmp/gpu-render-1.stamp"
+out="$(HITL_GPU_SETTLE_S=60 HITL_GPU_JOB_MB=200 HITL_GPU_SPARE_MB=400 two)"; expect 'a job that has settled is not' "$out" ran
+# The machine's file sets the spare memory, and a waiter reads it again on every look.
+echo 600 >"$tmp/gpu-spare-mb"
+( sleep 1; echo 400 >"$tmp/gpu-spare-mb" ) &
+out="$(unset HITL_GPU_SPARE_MB; two)"; expect 'a waiter takes up a new value from the file' "$out" ran
+rm -f "$tmp/gpu-spare-mb"
 stop_holder
 # A command that ignores TERM is killed after the grace period and reports 137.
 bash "$W" --gpu --timeout 1 bash -c 'trap "" TERM; while :; do sleep 1; done' >/dev/null 2>&1
