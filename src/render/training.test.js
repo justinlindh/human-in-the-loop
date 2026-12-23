@@ -43,7 +43,9 @@ function play() {
     if (R.training.bagDown(r.id)) out.bag.floor++;
     bagWas = here;
   };
-  run(16, (i) => { const r = rec(who), a = r.char.anim; if (out.anims.at(-1) !== a) out.anims.push(a); if (r.hidden && hiddenAt == null) hiddenAt = i / 30; if (!r.hidden) bagStep(r); });
+  // Two people about to walk past the one waving, seen from the first view: one a metre in front, one behind.
+  const passing = (r, k) => { const s = Math.SQRT1_2, at = (side) => ({ x: r.pos.x + s * k + s * side, z: r.pos.z + s * k - s * side }); return R.training.keepsOut({ id: 'passer', pos: at(0.8), path: [at(-2)] }); };
+  run(16, (i) => { const r = rec(who), a = r.char.anim; if (a === 'wave') out.passing ??= { front: passing(r, 1), behind: passing(r, -1) }; if (!r.temp && !r.hidden && out.passing) out.passed ??= passing(r, 1); if (out.anims.at(-1) !== a) out.anims.push(a); if (r.hidden && hiddenAt == null) hiddenAt = i / 30; if (!r.hidden) bagStep(r); });
   out.hiddenAt = hiddenAt;
   let landed = null;
   for (let w = 0; w < 5 && !landed; w++) { landed = next().find((e) => e.type === 'trainingLanded'); if (!landed) run(7); }
@@ -241,6 +243,11 @@ describe('someone sent on a course', () => {
     expect(out.anims.at(-1)).toBe('walk');
     expect(out.hiddenAt).toBeGreaterThan(3);
     expect(out.landed).toMatchObject({ staffId: out.who, program: 'course', first: true });
+  });
+
+  it('holds anyone about to walk between the camera and the wave until it is over', () => {
+    expect(out.passing).toEqual({ front: true, behind: false });
+    expect(out.passed).toBe(false);
   });
 
   it('bends to set the bag down and to lift it, and it never jumps', () => {
