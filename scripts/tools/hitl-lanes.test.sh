@@ -118,6 +118,17 @@ ac tools --check; [ $rc -eq 0 ] || fail "another lane's PR on a shared prefix do
 echo "[$(pr_row tools/mine changes)]" >"$tmp/prs.json"
 ac tools --check; [ $rc -eq 3 ] || fail "a lane's own PR on a shared prefix holds it: $rc $(cat "$tmp/out")"
 ac tools2 --check; [ $rc -eq 0 ] || fail "and not the other: $rc $(cat "$tmp/out")"
+# A branch no worktree has or remembers could be any of the prefix's lanes, so it holds each of them.
+echo "[$(pr_row tools/gone changes)]" >"$tmp/prs.json"
+for n in tools tools2; do ac $n --check; [ $rc -eq 3 ] || fail "an unknown writer on a shared prefix holds $n: $rc $(cat "$tmp/out")"; done
+ac lane --check; [ $rc -eq 0 ] || fail "and no lane on another prefix: $rc $(cat "$tmp/out")"
+jq '.members += [{name: "art"}, {name: "lab-outdoors"}]' "$teams/session-a/config.json" >"$tmp/config" && cp "$tmp/config" "$teams/session-a/config.json"
+echo "[$(pr_row art/gone changes)]" >"$tmp/prs.json"
+for n in art lab-outdoors; do ac $n --check; [ $rc -eq 3 ] || fail "an unknown writer of an art branch holds $n: $rc $(cat "$tmp/out")"; done
+g worktree add -q -b art/outdoor "$tmp/gamedev-art-outdoor"
+echo "[$(pr_row art/outdoor changes)]" >"$tmp/prs.json"
+ac lab-outdoors --check; [ $rc -eq 3 ] || fail "an art branch in gamedev-art-* is lab-outdoors': $rc $(cat "$tmp/out")"
+ac art --check; [ $rc -eq 0 ] || fail "and not art's: $rc $(cat "$tmp/out")"
 HITL_LANE_REPO="$tmp/nowhere" ac tools --check; [ $rc -eq 3 ] && grep -qx "held: couldn't tell which PRs are tools's" "$tmp/out" || fail "unreadable worktrees hold the lane: $rc $(cat "$tmp/out")"
 ac lane --check; [ $rc -eq 0 ] || fail "another lane's verdict does not hold this one: $rc $(cat "$tmp/out")"
 # The gate fails closed: a gh that cannot answer holds the lane.
