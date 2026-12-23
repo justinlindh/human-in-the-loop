@@ -358,6 +358,8 @@
 .hitl .nx[data-size="small"] .nx-keys { gap: 2px; }
 .hitl .nx[data-size="small"] .nx-counter { font-size: var(--text-number-m); padding-inline: var(--space-2); letter-spacing: 0; }
 .hitl .nx[data-size="small"] .nx-stat .nx-fig { font-size: var(--text-number-s); }
+/* Seven keys and their frame fit an upright phone only close together. */
+.hitl .nx[data-size="phone"] .nx-keys { gap: var(--space-1); }
 /* The weeks left takes two lines before it widens the bar. */
 .hitl .nx[data-size="small"]:not(.nx-narrow) .nx-figrow .nx-runway { white-space: normal; max-width: 6.5em; line-height: 1.15; }
 .hitl .nx[data-size="small"] .nx-meter { --size-bead: 4px; min-width: 0; padding-right: 0; }

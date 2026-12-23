@@ -669,13 +669,15 @@ const CHECKS = {
       await shot(`next-losing-${width}`);
       await bar(`a losing week at ${width}x${height}`);
     }
-    // The smallest phone keeps every key on the screen.
-    await page.setViewportSize({ width: 320, height: 568 });
-    await wait(page, 800);
-    const off = await page.evaluate(() => [...document.querySelectorAll('.nx-keys .nx-btn')]
-      .filter((b) => b.offsetWidth && b.getBoundingClientRect().right > innerWidth)
-      .map((b) => b.getAttribute('aria-label')));
-    if (off.length) fails.push(`320x568: keys off the screen: ${off.join(', ')}`);
+    // A phone keeps every key and the frame round them on the screen.
+    for (const [width, height] of [[390, 844], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      await wait(page, 800);
+      const off = await page.evaluate(() => [...document.querySelectorAll('.nx-keys, .nx-keys .nx-btn')]
+        .filter((b) => b.offsetWidth && b.getBoundingClientRect().right > innerWidth)
+        .map((b) => b.getAttribute('aria-label') ?? 'their frame'));
+      if (off.length) fails.push(`${width}x${height}: keys off the screen: ${off.join(', ')}`);
+    }
     return { fails };
   },
 
