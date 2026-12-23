@@ -82,19 +82,19 @@ describe('a choice on the card', () => {
 
 describe('what the screen shows yet', () => {
   it('holds income, brand, chat and the two risk meters back from a new company', () => {
-    expect(arrived(createGame({ seed: 3 }))).toEqual({ income: false, brand: false, chat: false, know: false, debt: false });
+    expect(arrived(createGame({ seed: 3 }))).toEqual({ income: false, brand: false, chat: false, ik: false, debt: false });
   });
 
   it('brings each in with what makes it matter', () => {
     const s = createGame({ seed: 3 });
     s.stats.launches = 1;
-    expect(arrived(s)).toMatchObject({ income: true, brand: true, chat: true, know: false, debt: false });
+    expect(arrived(s)).toMatchObject({ income: true, brand: true, chat: true, ik: false, debt: false });
     s.stats.incidents = 1;
-    expect(arrived(s)).toMatchObject({ know: true, debt: true });
+    expect(arrived(s)).toMatchObject({ ik: true, debt: true });
   });
 
   it('holds the risk meters back on a start founded with Ops open', () => {
-    expect(arrived(createGame({ seed: 3, eraMode: 'web2', startEra: 'web2' }))).toMatchObject({ know: false, debt: false });
+    expect(arrived(createGame({ seed: 3, eraMode: 'web2', startEra: 'web2' }))).toMatchObject({ ik: false, debt: false });
   });
 
   it('shows a risk that is bad before anything has broken', () => {
@@ -102,7 +102,7 @@ describe('what the screen shows yet', () => {
     s.comprehensionDebt = 45;
     s.institutionalKnowledge = 20;
     s.chatPrompts = [{ id: 'q', resolved: false }];
-    expect(arrived(s)).toMatchObject({ know: true, debt: true, chat: true });
+    expect(arrived(s)).toMatchObject({ ik: true, debt: true, chat: true });
   });
 });
 

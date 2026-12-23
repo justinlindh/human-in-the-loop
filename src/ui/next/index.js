@@ -10,7 +10,8 @@ import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
-import { weeklyNet, totalMrr } from '../hud.js';
+import { weeklyNet, totalMrr, liveProducts } from '../hud.js';
+import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
 import { capacityOf } from '../content.js';
@@ -60,23 +61,28 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const cash = h('span.nx-counter');
   const delta = h('b.nx-delta', { hidden: true });
   const week = h('b.nx-fig');
+  const runway = h('span.nx-runway', { hidden: true });
   const income = h('b.nx-fig');
+  const boxes = h('span.nx-runway', { hidden: true });
   const team = h('b.nx-fig');
   const brand = createMeter('brand', 'Brand');
   const know = createMeter('know', 'Know-how');
   const debt = createMeter('debt', 'Messy code');
   const meters = [[brand, 'brand', 'brand'], [know, 'ik', 'institutionalKnowledge'], [debt, 'debt', 'comprehensionDebt']];
+  // Runway longer than this is not worth a place on the screen.
+  const RUNWAY_SHOWN = 99;
   const fig = (label, v) => h('div.nx-stat', null, h('span', { text: label }), v);
   const calendar = h('div.nx-calendar');
-  const incomeStat = fig('Income', income);
+  const incomeStat = fig('Income', h('div.nx-figrow', null, income, boxes));
+  const incomeName = incomeStat.firstChild;
   // What has been shown stays for as long as this company is on screen.
   const seenYet = new WeakMap();
   // A tried choice's cash takes the place of the week's label, where it covers nothing.
-  const weekStat = fig('Each week', week);
+  const weekStat = fig('Each week', h('div.nx-figrow', null, week, runway));
   weekStat.prepend(delta);
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
-    h('div.nx-money', null, cash),
+    h('button.nx-money', { type: 'button', onclick: () => go(['money']) }, cash),
     weekStat, incomeStat, fig('Team', team),
     brand.el, know.el, debt.el,
     calendar);
@@ -327,12 +333,29 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const net = weeklyNet(s);
       setText(week, net == null ? '' : fmtMoney(net, { sign: true }));
       toggleClass(week, 'nx-bad', net < 0);
-      setText(income, `${fmtMoney(totalMrr(s))}/mo`);
+      // Box sales are weekly and not part of the monthly income, so they are named apart from it, or in its
+      // place when nothing else earns.
+      const live = liveProducts(s);
+      const boxed = live.some((p) => p.boxed), boxesOnly = boxed && live.every((p) => p.boxed);
+      const sales = boxed ? `${fmtMoney(boxRevenue(s))}/wk` : '';
+      setText(incomeName, boxesOnly ? 'Boxes' : 'Income');
+      setText(income, boxesOnly ? sales : `${fmtMoney(totalMrr(s))}/mo`);
+      setText(boxes, boxed && !boxesOnly ? `+${sales} boxes` : '');
+      setHidden(boxes, !boxed || boxesOnly);
       setText(team, `${s.staff.length} of ${capacityOf(s)}`);
       const flow = s.debtFlow?.net;
       setText(debt.rate, Number.isFinite(flow) && Math.abs(flow) >= 0.05 ? `${flow > 0 ? '+' : ''}${flow.toFixed(1)}/wk` : '');
 
-      const list = dates(s, needsSignals(s).committed);
+      const signals = needsSignals(s);
+      const broke = s.cash < 0;
+      const weeksLeft = broke ? signals.redWeeksLeft : signals.runwayWeeks;
+      const counted = weeksLeft != null && (broke || weeksLeft <= RUNWAY_SHOWN);
+      setHidden(runway, !counted);
+      setText(runway, counted ? `${weeksLeft} ${broke ? 'losing ' : ''}wk left` : '');
+      toggleClass(runway, 'nx-bad', counted && (broke || weeksLeft <= 12));
+      toggleClass(runway, 'nx-warn', counted && !broke && weeksLeft > 12 && weeksLeft <= 30);
+
+      const list = dates(s, signals.committed);
       const sig = waiting ? 'unstarted' : list.map((x) => `${x.text}${x.in}`).join('|');
       if (sig !== calSig) {
         calSig = sig;

@@ -22,7 +22,11 @@
 /* A long company name takes two lines before it is cut. */
 .hitl .nx .nx-name { font-size: var(--text-heading); line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 14em; }
 .hitl .nx .nx-date { font-size: var(--text-note); color: var(--frame-soft); }
-.hitl .nx .nx-money { position: relative; }
+.hitl .nx .nx-money { position: relative; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.hitl .nx .nx-figrow { display: flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; }
+.hitl .nx .nx-runway { font-size: var(--text-note); font-weight: 700; }
+.hitl .nx .nx-runway.nx-warn { color: var(--debt-ink); }
+.hitl .nx .nx-runway.nx-bad { color: var(--danger); }
 .hitl .nx .nx-counter { display: inline-block; background: var(--counter); color: var(--counter-ink); border-radius: var(--radius-chip); padding: 2px var(--space-3); font-size: var(--text-number-xl); letter-spacing: 0.06em; box-shadow: var(--sunken); white-space: nowrap; }
 .hitl .nx .nx-counter.nx-neg { background: var(--danger); }
 /* The pill stands exactly as tall as the label it replaces, so trying a choice moves nothing. */

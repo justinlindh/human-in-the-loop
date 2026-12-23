@@ -1,0 +1,42 @@
+// @vitest-environment happy-dom
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createUI } from '../index.js';
+import { createGame } from '../../sim/state.js';
+
+vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
+afterAll(() => vi.unstubAllGlobals());
+beforeEach(() => { localStorage.clear(); window.happyDOM.setURL('http://localhost/?ui=next'); });
+afterEach(() => { document.body.replaceChildren(); });
+
+function screen(change = () => {}) {
+  const s = createGame({ seed: 11 });
+  change(s);
+  const root = document.createElement('div');
+  document.body.append(root);
+  const ui = createUI({ root, getState: () => s, dispatch: () => ({ ok: true }), controls: {} });
+  ui.update(s);
+  const top = root.querySelector('.nx-top');
+  return { s, root, top };
+}
+
+it('shows Know-how once it is low', () => {
+  const { top } = screen((s) => { s.institutionalKnowledge = 10; });
+  expect(top.querySelector('.nx-m-know').hidden).toBe(false);
+});
+
+it('opens the money card from the cash, with no money warning', () => {
+  const { root, top } = screen((s) => { s.cash = 5e6; });
+  top.querySelector('.nx-money').click();
+  expect(root.textContent).toContain('Where a week of cash goes');
+});
+
+it('counts the weeks of money left beside the weekly figure', () => {
+  const { top } = screen((s) => { s.cash = -100; s.lowCashWeeks = 2; });
+  expect(top.querySelector('.nx-runway.nx-bad').textContent).toMatch(/^\d+ losing wk left$/);
+});
+
+it('reads box sales where nothing earns by the month', () => {
+  const { top } = screen((s) => { s.stats.launches = 1; s.products.push({ id: 'p1', boxed: true, mrr: 0, customers: 0, name: 'Boxed', health: 100 }); });
+  expect(top.textContent).toContain('Boxes');
+  expect(top.textContent).not.toContain('$0/mo');
+});
