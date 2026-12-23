@@ -215,8 +215,8 @@ const STICKY = ['fabric_mustard', 'marker_orange', 'fabric_teal'];
 function deskEra(g, i, era, laptop) {
   if (era === 'chatgbt' && i % 2 === 0) {
     for (let k = 0; k < 2 + (i % 3 ? 0 : 1); k++) {
-      const n = mesh(roundedBox(0.07, 0.07, 0.006, 0.002, 1), mat(STICKY[(i + k) % 3]), (k - 1) * 0.1, laptop ? 0.64 : 0.95 + k * 0.03, DESK_Z - 0.1, { cast: false });
-      n.rotation.z = (k - 1) * 0.2;
+      const n = mesh(roundedBox(0.07, 0.07, 0.006, 0.002, 1), mat(STICKY[(i + k) % 3]), (k - 1) * 0.1, laptop ? 0.64 : 0.795 + (k % 2) * 0.008, DESK_Z - 0.115, { cast: false });
+      n.rotation.z = (k - 1) * 0.12;
       if (laptop) { n.rotation.x = -Math.PI / 2; n.position.z = DESK_Z + 0.05 + k * 0.02; n.position.x = 0.36 + k * 0.035; }
       g.add(n);
     }
@@ -1265,12 +1265,12 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     return p.clone().applyMatrix4(o.userData.fit).applyMatrix4(o.matrixWorld);
   }
 
-  // kind: 'work' (the desk's own variant) | 'gray' | 'red' | 'off'. Swaps only on change.
+  // kind: 'work' (the desk's own variant) | 'gray' | 'red' | 'off', or a scene's own material. Swaps only on change.
   function setDeskScreen(id, kind) {
     const d = deskById(id);
     if (!d?.screen || d.screenKind === kind) return;
     d.screenKind = kind;
-    d.screen.material = kind === 'work' ? screens.deskMaterial(d.seed) : screens.material(kind, d.seed ?? 0);
+    d.screen.material = kind.isMaterial ? kind : kind === 'work' ? screens.deskMaterial(d.seed) : screens.material(kind, d.seed ?? 0);
     rebatchSwaps();
   }
 

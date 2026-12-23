@@ -1718,6 +1718,86 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
   return results;
 }
 
+// A new product goes out: the company's first, or a later one's short scene (launch.js). `rest` is
+// seconds of play to count since the last staged moment.
+export function setupLaunch(R, S, { first = false, rest = 301 } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  const p = { ...S.products[0], id: `launch_${S.products.length}_${first}`, name: 'Yak Tracker', version: 1, launchedWeek: S.week, alive: true };
+  S.products = first ? [p] : [...S.products, p];
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  // A game has one first launch.
+  if (first) R.swoop.setGame(p.id + Math.random());
+  R.swoop.step(0, rest);
+  R.handleEvents([{ type: 'launch', productId: p.id }], S);
+  return R.moments.active.find(([, m]) => m === 'launch')?.[0] ?? null;
+}
+
+// The launch scenes from all four views, a first launch and a later one in each. The hand lands on
+// the button as the screen goes live, with the button well inside the picture; nobody in it stands in
+// furniture; the camera never goes through anything on its way in or out; and it sees the face for the cheer, and nobody's head fills the picture.
+export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  for (let view = 0; view < 4; view++) {
+    for (const first of [true, false]) {
+      let detail = null;
+      const heard = (e) => { if (e.detail.active) detail = e.detail; };
+      addEventListener('hitl:launchScene', heard);
+      const id = setupLaunch(R, S, { first });
+      removeEventListener('hitl:launchScene', heard);
+      const out = { hand: Infinity, worst: 0, who: null, face: 180, seen: 0, framed: 0, through: null, headNear: Infinity, frames: 0, edge: 0 };
+      const { targets, drawn } = R.office.sightBlockers({ shell: true });
+      for (let i = 0; id && i < 30 * 8 && R.spotlight()?.kind.startsWith('launch'); i++) {
+        frame();
+        const run = R.launches.debug;
+        if (!run) break;
+        out.frames++;
+        const { film, hands } = R.probe(id);
+        const button = R.scene.getObjectByName('launch_button');
+        if (button && Math.abs(run.t - detail.press) <= 0.1) for (const h of hands) out.hand = Math.min(out.hand, Math.hypot(h[0] - button.position.x, h[1] - button.position.y - 0.04, h[2] - button.position.z));
+        // How near the edge of the picture (1) the button gets while the hand is on it.
+        if (button && run.t >= detail.press - 0.1 && !run.cheered) {
+          way.copy(button.position).setY(button.position.y + 0.02).project(R.swoop.camera);
+          out.edge = R.swoop.active ? Math.max(out.edge, Math.abs(way.x), Math.abs(way.y)) : Infinity;
+        }
+        if (film && run.cheered && film.faceCam < out.face) { out.face = film.faceCam; out.seen = film.visible; out.framed = film.framed; }
+        R.swoop.camera.getWorldPosition(pos);
+        if (R.swoop.active) {
+          // Between the overhead view and the first close key it comes down through the open top.
+          if (i && pos.y < 4) {
+            way.subVectors(pos, was);
+            cast.set(was, way.clone().normalize());
+            cast.far = way.length() + 0.05;
+            const hit = way.length() > 1e-4 && cast.intersectObjects(targets, true).find((h) => h.object.isMesh && drawn(h.object));
+            if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
+          }
+          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
+          was.copy(pos);
+        }
+        if (i % 3) continue;
+        for (const [who, m] of R.moments.active) {
+          if (m !== 'launch') continue;
+          const v = bodyInside(charOf(R.scene, who), furnitureOf(R, new Set([R.perks.peek(who)?.seat])), false);
+          if (v > out.worst) { out.worst = v; out.who = who; }
+        }
+      }
+      for (let i = 0; i < 90; i++) frame();
+      const left = !!R.scene.getObjectByName('launch_button') || R.moments.active.some(([, m]) => m === 'launch');
+      const pass = !!id && detail?.first === first && out.frames / 30 > detail.seconds - 0.2 && out.hand < 0.06 && out.edge > 0 && out.edge <= 0.9 && out.worst < 0.01 && !out.through && out.headNear > 0.45
+        && out.face <= 60 && out.seen >= 0.6 && !left;
+      results.push({ name: `moment:launch:${first ? 'first' : 'again'}-${view}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), handToButtonM: +out.hand.toFixed(3), buttonEdge: +out.edge.toFixed(2), insidePct: +(100 * out.worst).toFixed(2), worstWho: out.who,
+        cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), faceDeg: out.face, seen: out.seen, framed: out.framed, left });
+    }
+    // Turning the view counts as steering the camera, which keeps swoops away for four seconds.
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  return results;
+}
+
 // An outage's named responders, at the floor's rack and then, with the rack taken away, round a
 // desk: at least two gather, nobody stands in furniture (the lead sits in their own chair), and at
 // the all-clear every one of them lets go within ten seconds.
