@@ -2087,11 +2087,12 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const gone = !outage && !!lastOutage && !state?.products?.some((p) => p.id === lastOutage.productId && !p.killed);
     if (outage) lastOutage = outage;
     incidents.tick(dt, { outage, gone, arrived: atIt().some((r) => (hub?.kind === 'desk' ? r === hub.lead : r.temp.stage.role !== 'pacer') && !r.path.length) });
-    if (incidents.outage && alarmed()) breakUpStandup();
+    // Not when it turns out nobody can fix it: whoever shakes their head over that is there already.
+    if (incidents.outage && alarmed() && incidents.phase !== 'stuck') breakUpStandup();
     // With everyone it names working from home, whoever is in goes to it.
     if (outage && incidents.outage && incidents.active && !crew.length && !named.some((id) => inOffice(recs.get(id)))) crew = nearestCrew(3).map((r) => r.id);
     const all = responderIds(state);
-    hub =all.size ? findHub(all) ?? (incidents.active ? { kind: 'floor', target: null } : null) : null;
+    hub = all.size ? findHub(all) ?? (incidents.active ? { kind: 'floor', target: null } : null) : null;
     if (hushFrom && hub) { hushFrom = false; hush(); }
     const ids = hub ? all : new Set(), { phase, severity } = incidents, pose = incidentPose();
     const writing = (r) => !incidents.active || !(crew.includes(r.id) || (incidents.outage && named.includes(r.id)));

@@ -22,6 +22,7 @@ function play() {
     small: { before: 'standup', land: 'small' },
     home: { rack: false, before: 'home' },
     allHome: { before: 'allHome' },
+    hopeless: { before: 'work' },
   })) {
     const S = createMockSim({ scenario: 'floor' }).state;
     S.outage = null;
@@ -59,6 +60,16 @@ function play() {
       o.standupLeft = !!c.standup;
     });
     o.kind = globalThis.__crew().incidents.kind;
+    if (name !== 'hopeless') continue;
+    // The scene is over and the others hold a standup, when it turns out nobody can fix the outage.
+    for (let i = 0; i < 15 && globalThis.__crew().incidents.phase !== 'hold'; i++) play(1);
+    R.handleEvents([{ type: 'standup', mode: 'daily', lines: S.staff.map((p, i) => ({ staffId: p.id, text: i > 2 && i < 6 ? 'The next one ships today.' : null })) }], S);
+    play(3);
+    o.meeting = !!globalThis.__crew().standup;
+    S.outage = { ...S.outage, unrecoverable: true };
+    play(1);
+    o.phase = globalThis.__crew().incidents.phase;
+    o.meetingStays = !!globalThis.__crew().standup;
   }
   console.log('OUT' + JSON.stringify(out));
   process.exit(0);
@@ -107,5 +118,9 @@ describe('the people an outage names', () => {
 
   it('are not called to a standup in the middle of the scene', () => {
     for (const o of Object.values(out)) if (o !== out.small) expect([o.duringScene, o.standupLeft]).toEqual([false, false]);
+  });
+
+  it('leave the others to their standup when it turns out nobody can fix it', () => {
+    expect([out.hopeless.meeting, out.hopeless.phase, out.hopeless.meetingStays]).toEqual([true, 'stuck', true]);
   });
 });
