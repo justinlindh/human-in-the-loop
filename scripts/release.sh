@@ -13,7 +13,8 @@
 #              takes a comment) naming the commit and the failing steps
 # Usage: scripts/release.sh [--sha <rev>] [--dry-run]
 #        scripts/release.sh --resume --sha <rev> [--dry-run]
-#   --sha      release this commit instead of origin/main's tip
+#   --sha      release this commit instead of origin/main's tip. A commit that does not exist or is
+#              not on origin/main exits 2 and nothing runs
 #   --resume   run only the steps that have not passed on this commit, and publish if every step then
 #              has. A pass is reused when it is under 12 hours old and ran with the same node and
 #              installed packages (scripts/tools/step-ledger.sh); anything unclear runs again. A step
@@ -42,7 +43,8 @@ source "$here/tools/prewarm-step.sh"
 NICE10="$here/nice10.sh"
 cd "$(git rev-parse --show-toplevel)" || exit 2
 git fetch -q origin main || { echo "release: cannot fetch origin/main" >&2; exit 2; }
-sha="$(git rev-parse "${sha_arg:-origin/main}")" || exit 2
+sha="$(git rev-parse --verify -q "${sha_arg:-origin/main}^{commit}")" || { echo "release: no such commit: ${sha_arg:-origin/main}" >&2; exit 2; }
+git merge-base --is-ancestor "$sha" origin/main || { echo "release: ${sha:0:8} is not on origin/main, so it is not released" >&2; exit 2; }
 short="${sha:0:8}"
 subject="$(git log -1 --format=%s "$sha")"
 log="$(mktemp "${TMPDIR:-/tmp}/release.XXXXXX")"; trap 'rm -f "$log"' EXIT
