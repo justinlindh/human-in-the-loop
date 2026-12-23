@@ -1174,7 +1174,7 @@ const list = [
   },
   // The moonshot lab: funded from Consolidation, checked on every 26 weeks, and opened after two years.
   {
-    id: 'moonshot_pitch', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'moonshot_pitch', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
     when: () => true,
     stage: { prop: 'printout', anchor: 'wall' },
     title: 'Project {moonshot}',
@@ -1195,7 +1195,7 @@ const list = [
     ],
   },
   {
-    id: 'moonshot_result', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, waits: true,
+    id: 'moonshot_result', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
     when: () => true,
     title: 'Project {moonshot}: the unveiling',
     text: 'Two years, one curtain, and a lot of pizza later, the moonshot team is ready to show everyone. Nobody knows what is behind the curtain. Including, possibly, them.',
@@ -1205,7 +1205,7 @@ const list = [
     ],
   },
   {
-    id: 'last_bet', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'last_bet', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
     when: () => true,
     title: 'The founders\' last big bet',
     text: 'The founders take a long walk. They have built {company} for most of their adult lives. There is money in the bank and time left on the clock. What is the last big thing?',
