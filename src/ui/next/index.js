@@ -308,7 +308,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // A small question is already on screen in the chat, so it has no row.
       const asked = new Set(openSmall(s).map((p) => `prompt:${p.id}`));
       const rows = needRows(s, ui.extraNeeds?.(s) ?? [], left.for(s)).filter((r) => !asked.has(r.key));
-      const danger = rows.find((r) => r.tone === 'danger');
+      // A product's open page already says what is wrong with it.
+      const shown = ui.productPage?.openId();
+      const danger = rows.find((r) => r.tone === 'danger' && !(r.go?.[0] === 'product' && r.go[1] === shown));
       setHidden(redline, !danger);
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);

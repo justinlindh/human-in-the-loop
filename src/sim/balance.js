@@ -181,8 +181,8 @@ export const B = {
   // is short below `posture`.
   jobs: { shown: 3, crew: { small: 2, medium: 3, large: 5 }, posture: 60 },
   // What would help someone worn out (#2262): `shown` options at most, a new job only when it saves `jobSaves` energy
-  // a week, and burnout foreseen up to `forecastWeeks` ahead.
-  rest: { shown: 3, jobSaves: 1, forecastWeeks: 26 },
+  // a week, and burnout foreseen up to `forecastWeeks` ahead: further out, most people never burn out.
+  rest: { shown: 3, jobSaves: 1, forecastWeeks: 8 },
   advisorsEnabled: true,
   advisor: {
     runwayWeeks: [12, 8, 4], burnoutShareUrgent: 1 / 3, debt: [30, 50, 70], busFactorMinHolders: 3, busFactorShare: [0.4, 0.55],

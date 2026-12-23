@@ -28,6 +28,9 @@ describe('the people list', () => {
     s.ops = { ...s.ops, maintenanceShortfall: 0.5, supportShortfall: 0.38 };
     expect(note('maintenance')).toBe('needs 1 more');
     expect(note('support')).toBe('62% covered');
+    s.staff[1].assignment = { type: 'idle', targetId: null };
+    s.products = [{ id: 'p1', name: 'Ledger', users: 10, status: 'live' }];
+    expect(groupsOf(s).find((g) => g.key === 'maintenance')).toMatchObject({ note: 'nobody on it', people: [] });
   });
 
   it('offers an idle person jobs, and Leave it leaves them', () => {

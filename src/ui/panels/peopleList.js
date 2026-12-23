@@ -7,6 +7,7 @@ import { createWire } from '../next/beads.js';
 import { TIRED_STAMINA, strainOf, STRAIN_WARN } from '../v2content.js';
 import { idleStaff, upkeepShort } from '../needs.js';
 import { jobSuggestions } from '../../sim/jobs.js';
+import { needsSignals } from '../../sim/needs.js';
 import { oversightRequired, oversightProvided } from '../../sim/automation.js';
 import { mentorOf, stalledProject, projectLabel, doingText, jobLabel } from './common.js';
 
@@ -44,7 +45,7 @@ export function groupsOf(s) {
   group('idle', 'Nothing to do');
   for (const j of s.projects) group(`project:${j.id}`, projectLabel(s, j), stalledProject(s, j) ? 'nobody on it' : '');
   const short = upkeepShort(s);
-  group('maintenance', 'Maintenance', short ? `needs ${short} more` : '');
+  group('maintenance', 'Maintenance', needsSignals(s).noMaintenance ? 'nobody on it' : short ? `needs ${short} more` : '');
   group('support', jobLabel(s, 'support'), coveredNote(supportCovered(s)));
   group('oversight', jobLabel(s, 'oversight'), coveredNote(checkingCovered(s)));
   const responders = s.outage?.responderIds ?? [];
@@ -71,8 +72,8 @@ export function peopleList(ctx, { openCard, compare }) {
   // On a small screen the banner offers "Give work", and the jobs open under it.
   let openFor = null;
   const view = liveView(
-    (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), upkeepShort(s), coveredNote(supportCovered(s)), coveredNote(checkingCovered(s)), s.staff.length, capacityOf(s),
-      s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}${p.remote ? 'r' : ''}${p.pathPending ? 'p' : ''}${wornOut(p) ? 'w' : ''}${strainOf(p) >= STRAIN_WARN ? 's' : ''}${ctx.growth?.hasUnseen(p.id) ? 'g' : ''}${p.salary}`).join()].join('|'),
+    (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), upkeepShort(s), needsSignals(s).noMaintenance, coveredNote(supportCovered(s)), coveredNote(checkingCovered(s)), s.staff.length, capacityOf(s),
+      s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}${p.remote ? 'r' : ''}${p.pathPending ? 'p' : ''}${wornOut(p) ? 'w' : ''}${ctx.growth?.hasUnseen(p.id) ? 'g' : ''}${p.salary}`).join()].join('|'),
     (s, bind) => render(s, bind));
   const redraw = () => view.update(ctx.getState(), true);
 
@@ -115,8 +116,8 @@ export function peopleList(ctx, { openCard, compare }) {
       setText(value, Math.round(energyOf(c)));
     });
     const flags = [
-      p.mood === 'burnout' || p.mood === 'coasting' ? [MOOD_INFO[p.mood]?.name, 'bad'] : null,
-      strainOf(p) >= STRAIN_WARN ? [`Strain ${Math.round(strainOf(p))}`, 'bad'] : null,
+      p.mood === 'burnout' ? ['Burnt out', 'bad'] : null,
+      p.mood === 'coasting' ? [MOOD_INFO.coasting?.name, 'bad'] : null,
       p.pathPending ? ['Pick a path', 'do'] : null,
       p.remote ? ['At home', ''] : null,
       ctx.growth?.hasUnseen(p.id) ? ['Grew', 'do'] : null,
@@ -124,9 +125,8 @@ export function peopleList(ctx, { openCard, compare }) {
     return h('button.nx-p-row', { type: 'button', dataset: { staff: p.id }, onclick: () => openCard(p.id) },
       portrait(p, 36),
       h('span.nx-p-who', null,
-        h('span.nx-p-line', null, h('b', { text: p.name }), value),
-        h('span.nx-p-line', null, h('span', { text: worn ? `${jobTitle(p)}, ${doingText(s, p)}` : jobTitle(p) }),
-          h('span.nx-p-energy', { title: 'Energy' }, wire.el)),
+        h('span.nx-p-line', null, h('b', { text: p.name }), h('span.nx-p-energy', { title: 'Energy' }, value, wire.el)),
+        h('span', { text: worn ? `${jobTitle(p)}, ${doingText(s, p)}` : jobTitle(p) }),
         flags.length ? h('span.nx-p-flags', null, ...flags.map(([text, tone]) => h(`span.nx-p-flag${tone ? `.nx-p-${tone}` : ''}`, { text }))) : null));
   }
 

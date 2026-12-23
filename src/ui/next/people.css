@@ -27,9 +27,9 @@
 .hitl.nxt .nx-p-flag.nx-p-do { background: #ffd75e; }
 .hitl.nxt .nx-p-line { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; }
 .hitl.nxt .nx-p-who > .nx-p-line { font-size: 1em; }
-.hitl.nxt .nx-p-line > span:first-child { font-size: 0.85em; }
-.hitl.nxt .nx-p-energy { flex: none; }
-.hitl.nxt .nx-p-energy .nx-wire { --size-bead: 5px; }
+.hitl.nxt .nx-p-line > b { min-width: 0; overflow-wrap: break-word; }
+.hitl.nxt .nx-p-energy { display: flex; align-items: center; gap: 0.3em; flex: none; }
+.hitl.nxt .nx-p-energy .nx-wire { --size-bead: 4px; }
 
 /* A short or narrow screen keeps the list in sight: the jobs open from the banner. */
 @media (max-width: 1399px), (max-height: 699px) {

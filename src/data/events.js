@@ -795,7 +795,7 @@ const list = [
     when: () => true,
     stage: { prop: 'visitor_chair', anchor: 'subjectDesk' },
     title: 'The first user test',
-    text: 'A real person, found through a friend of a friend, is trying {company}\'s first product right now. They are already stuck. The founders are hiding behind a desk.',
+    text: 'A real person, found through a friend of a friend, is trying {company}\'s first product right now. They are already stuck. The founders are hiding out of sight.',
     // Under B.pacing.firstTest it waits for an answer and changes the product (src/sim/first-test.js).
     get noExpire() { return B.pacing.firstTest; },
     get choices() { return B.pacing.firstTest ? FIRST_TEST_CHOICES : QUIET_TEST_CHOICES; },
