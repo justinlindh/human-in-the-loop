@@ -52,7 +52,7 @@
   - **The Saasies**: awards (Product of the Year, later Best AI Feature, Best Place to Work and Most Trusted) announced by @saasies; Product of the Year also throws an office party. The judges pass over last year's winner when another product qualifies, and say "again" when none does; a winner that also takes Best AI Feature gets one award line for both. `id: awards_show` media: none (an announcement post; the office party is documented under People)
   - **SaaSCon**: skip it, or book a small or big booth. `id: conference_expo`
   - **The AI Summit**: a side-room talk or a live main-stage demo, a big panel, or a hackathon prize. `id: ai_summit` `id: ai_summit_panel` `id: ai_summit_hackathon` media: pending (#550)
-  - **The hearing**: a summons to testify, then the committee report. `id: hearing_summons` `id: hearing_report` Media: [clip](https://github.com/justinlindh/human-in-the-loop/blob/feature-media/moment-letter.mp4?raw=true) (the summons staged as a letter; the report is text)
+  - **The hearing**: a summons to testify, then the committee report. `id: hearing_summons` `id: hearing_report` Media: [clip](https://github.com/justinlindh/human-in-the-loop-media/blob/feature-media/moment-letter.mp4?raw=true) (the summons staged as a letter; the report is text)
   - **Year in review**: a summary of the year. `id: year_summary` media: none (a summary card)
 - **Alumni**: long-tenured people sometimes leave on good terms, then send referrals, start competitors or come back for a reunion. `id: alumni_referral` `id: alumni_competitor` media: none (chat posts and decision text)
 - **Endings**: each ends with a score and an epilogue that retells the run. `?mock=ending`
