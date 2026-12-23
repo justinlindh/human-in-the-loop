@@ -8,13 +8,14 @@ import { h, setText, setWidth, toggleClass, setClass, fmtMoney, fmtNum, calendar
 import { B, trendName, trendText, trendEffects, trendPct, capacityOf } from './content.js';
 import { icon } from './icons.js';
 import { debtReadout, fmtRate } from './debtFlow.js';
-import { projectLabel, stalledProject } from './panels/common.js';
+import { projectLabel } from './panels/common.js';
 import { orderGoals } from './goalOrder.js';
-import { GOALS, ERA, strainOf, STRAIN_WARN, incidentLabel } from './v2content.js';
+import { GOALS, ERA, incidentLabel } from './v2content.js';
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
 import { needsSignals } from '../sim/needs.js';
 import { outageHeadline } from '../sim/incidents.js';
-import { orderRow, clearedByRetailer } from './panels/boxedOrder.js';
+import { orderRow } from './panels/boxedOrder.js';
+import { needList, goNeed } from './needs.js';
 import { boxRevenue } from '../sim/boxed.js';
 import { createMeter } from './next/beads.js';
 import { goalText } from '../sim/goals.js';
@@ -94,70 +95,8 @@ export function groupEffects(s) {
 
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
 
-// Money running out, nobody on maintenance and products failing, in that order; the sim decides each.
-function businessWarnings(s) {
-  const sig = needsSignals(s);
-  const out = [];
-  if (s.cash < 0) {
-    out.push({ key: 'cash', icon: 'money', urgent: true, text: sig.redWeeksLeft == null ? 'Cash is in the red' : `${weeks(sig.redWeeksLeft)} in the red left`, go: ['money'] });
-  } else if (sig.lowRunway) {
-    out.push({ key: 'runway', icon: 'money', urgent: true, text: sig.runwayWeeks ? `${weeks(sig.runwayWeeks)} of cash left` : 'Under a week of cash left', go: ['money'] });
-  }
-  // A boxed product with buyers and no stock: the three order buttons sit on the row.
-  for (const id of sig.outOfStock ?? []) {
-    const p = s.products.find((x) => x.id === id);
-    const why = clearedByRetailer(p) ? 'cleared by the retailer' : 'sold out';
-    out.push({ key: `sold:${id}`, icon: 'warn', urgent: true, text: `${p?.name ?? 'A product'} ${why}`, go: ['reports', { tab: 'inventory' }], orders: id });
-  }
-  if (sig.noMaintenance) out.push({ key: 'upkeep', icon: 'refresh', text: 'Nobody is on maintenance', go: ['staff'] });
-  // Several failing products fold into one line naming the worst.
-  const [worst, ...others] = sig.weakProducts;
-  if (worst) {
-    const name = s.products.find((p) => p.id === worst.productId)?.name ?? 'A product';
-    const stats = `health ${Math.round(worst.health)}, uptime ${Math.round(worst.uptime * 100)}%`;
-    out.push({
-      key: others.length ? `weak:${others.length + 1}` : `weak:${worst.productId}`, icon: 'warn',
-      text: others.length ? `${others.length + 1} products failing, worst ${name}: ${stats}` : `${name} is failing: ${stats}`,
-      go: ['reports', { productId: worst.productId }],
-    });
-  }
-  return out;
-}
-
 // Things waiting on the player, most urgent first. Each has a click-to-fix target.
-export function needsYou(s) {
-  const out = [];
-  if (s.outage?.unrecoverable) {
-    const p = s.products.find((x) => x.id === s.outage.productId);
-    out.push({ key: 'outage', icon: 'tray.outage', text: `Nobody can fix ${p?.name ?? 'the outage'}`, go: ['ops'] });
-  }
-  out.push(...businessWarnings(s));
-  // Several unstaffed projects fold into one line that opens the Projects tab.
-  const empty = s.projects.filter((j) => stalledProject(s, j));
-  if (empty.length === 1) {
-    const j = empty[0];
-    out.push({ key: `proj:${j.id}`, icon: 'tray.project', text: `Nobody is working on ${projectLabel(s, j)}`, go: ['build', { projectId: j.id }] });
-  } else if (empty.length > 1) {
-    const updates = empty.every((j) => j.kind === 'update');
-    out.push({ key: `proj:${empty.length}`, icon: 'tray.project', text: `${empty.length} ${updates ? 'product updates' : 'projects'} have nobody on them`, go: ['build', { projectId: empty[0].id }] });
-  }
-  for (const p of s.staff) {
-    if (p.pathPending) out.push({ key: `path:${p.id}`, icon: 'path', text: `${p.name.split(' ')[0]} can pick a career path`, go: ['staff', { staffId: p.id, pickPath: true }] });
-  }
-  for (const p of s.products) {
-    if (!p.killed && p.migrationDueWeek != null && !s.projects.some((j) => j.kind === 'migration' && j.productId === p.id)) {
-      const w = p.migrationDueWeek - s.week;
-      out.push({ key: `mig:${p.id}`, icon: 'migrate', text: `Migrate ${p.name} ${w <= 0 ? 'now' : `within ${w}w`}`, go: ['models'] });
-    }
-  }
-  // Several weeks at empty stamina is the warning sign before burnout.
-  const drained = s.staff.filter((p) => p.mood !== 'away' && p.mood !== 'burnout' && !s.flags?.leaveBooked?.[p.id] && strainOf(p) >= STRAIN_WARN).sort((a, b) => strainOf(b) - strainOf(a));
-  if (drained.length === 1) out.push({ key: `strain:${drained[0].id}`, icon: 'battery.low', text: `${drained[0].name.split(' ')[0]} looks exhausted`, go: ['staff', { staffId: drained[0].id }], quick: { label: 'Time off', action: { type: 'timeOff', staffId: drained[0].id } } });
-  else if (drained.length > 1) out.push({ key: `strain:${drained.length}`, icon: 'battery.low', text: `${drained.length} people look exhausted`, go: ['staff', { staffId: drained[0].id }] });
-  const idle = s.staff.filter((p) => p.assignment?.type === 'idle' && p.mood !== 'away').length;
-  if (idle) out.push({ key: 'idle', icon: 'team', text: `${idle} ${idle === 1 ? 'person is' : 'people are'} idle`, go: ['staff'] });
-  return out;
-}
+export const needsYou = (s) => needList(s);
 
 const SPEEDS = [
   { k: 0, ico: 'speed.pause', title: 'Pause (Space)' },
@@ -309,7 +248,7 @@ export function createHud({ root, controls, ui }) {
           // An item can carry a one-tap fix next to it (e.g. time off for someone exhausted).
           const quick = n.quick ? h('button.btn.small.go.nquick', { onclick: (e) => { e.stopPropagation(); ui.act?.(n.quick.action); } }, n.quick.label) : null;
           const later = n.later ? h('button.btn.small.nquick', { onclick: (e) => { e.stopPropagation(); n.later.run(); traySig = ''; } }, n.later.label) : null;
-          const needRow = h('div.needrow', null, h(`button.need${n.urgent ? '.urgent' : ''}`, { onclick: () => (n.go[0] === 'money' ? ui.openMoney?.() : ui.open(...n.go)), title: 'Click to fix' },
+          const needRow = h('div.needrow', null, h(`button.need${n.urgent ? '.urgent' : ''}`, { onclick: () => (n.go[0] === 'money' ? ui.openMoney?.() : goNeed(ui, n.go)), title: n.note || 'Click to fix' },
             icon(n.icon, { size: 14 }), h('span', { text: n.text }), h('span.go', { text: '›' })), quick, later);
           needRow.dataset.needKey = n.key ?? '';
           const product = n.orders ? s.products.find((p) => p.id === n.orders) : null;
@@ -575,7 +514,7 @@ export function createHud({ root, controls, ui }) {
     last.trayAt = now;
     if (!neg) last.redLeft = null;
     // Goal progress bars move weekly, so the week is part of the signature while any goal shows one.
-    const sig = `${s.week}|${Object.entries(s.goals ?? {}).map(([k, v]) => `${k}${v.done}`).join()}|${allNeeds(s).map((n) => `${n.key}${n.text}`).join(',')}|${s.outage ? `${s.outage.productId}:${s.outage.unrecoverable}` : ''}|${s.projects.map((j) => j.id).join(',')}|${s.market?.trend}|${(s.modifiers ?? []).map((m) => m.id).join(',')}|${(s.scheduled ?? []).map((x) => `${x.week}${x.payload?.effects?.cash ?? ''}`).join(',')}`;
+    const sig = `${s.week}|${Object.entries(s.goals ?? {}).map(([k, v]) => `${k}${v.done}`).join()}|${allNeeds(s).map((n) => `${n.key}${n.text}${n.note ?? ''}`).join(',')}|${s.outage ? `${s.outage.productId}:${s.outage.unrecoverable}` : ''}|${s.projects.map((j) => j.id).join(',')}|${s.market?.trend}|${(s.modifiers ?? []).map((m) => m.id).join(',')}|${(s.scheduled ?? []).map((x) => `${x.week}${x.payload?.effects?.cash ?? ''}`).join(',')}`;
     if (sig !== traySig) { traySig = sig; buildTray(s); }
     for (const b of trayBinds) b(s);
   }

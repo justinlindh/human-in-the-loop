@@ -153,6 +153,75 @@ describe('the first user test', () => {
     for (const c of s.pendingDecision.choices) expect(c.hint).toMatch(/at launch$/);
   });
 
+  // A save written with the switch off, loaded with it on. `prepare` gets the game while its question waits.
+  const fromBefore = (prepare, seed = 4) => {
+    const storage = memory();
+    B.pacing.firstTest = false;
+    const { s, j } = waiting(seed);
+    prepare(s, j);
+    delete j.userTest;
+    saveGame(s, storage);
+    B.pacing.firstTest = true;
+    return loadGame(storage).state;
+  };
+
+  it('a card already open in a save from before the switch works like one in a new game', () => {
+    for (const choice of [WATCH, EXPLAIN, SKIP]) {
+      const loaded = fromBefore(present);
+      const fresh = waiting().s;
+      present(fresh);
+      const { problem } = fresh.projects[0].userTest;
+      expect(loaded.projects[0].userTest).toEqual({ problem, fixed: null });
+      expect(loaded.pendingDecision.choices).toEqual(fresh.pendingDecision.choices);
+      expect(loaded.rng).toEqual(fresh.rng);
+
+      const [a, b] = [loaded, fresh].map((s) => dispatch(s, { type: 'resolveDecision', choice }).events.filter((e) => e.type === 'toast').map((e) => e.text));
+      expect(a).toEqual(b);
+      expect(loaded.projects).toEqual(fresh.projects);
+      expect(loaded.modifiers).toEqual(fresh.modifiers);
+      expect(loaded.staff.map((p) => p.meaning)).toEqual(fresh.staff.map((p) => p.meaning));
+      const [p, q] = [launch(loaded), launch(fresh)];
+      expect([p.launchedWeek, p.userTest, p.reviews]).toEqual([q.launchedWeek, q.userTest, q.reviews]);
+    }
+  });
+
+  it('a scheduled question in a save from before the switch gets its problem too', () => {
+    const loaded = fromBefore((s) => {
+      s.asks = s.asks.filter((a) => !isTest(a));
+      s.scheduled.push({ id: 'sch_test', week: s.week + 1, kind: 'event', payload: { eventId: 'first_user_test', subjectId: null } });
+    });
+    expect(loaded.projects[0].userTest).toMatchObject({ fixed: null });
+  });
+
+  it('a question from before the switch goes away when the first product has launched, and no later one gets a test', () => {
+    const launched = (open) => fromBefore((s) => {
+      const ask = structuredClone(s.asks.find(isTest));
+      launch(s);
+      build(s, 'Second');
+      s.pendingDecision = null;
+      s.asks = [...s.asks.filter((a) => !isTest(a)), ask];
+      if (open) present(s);
+      expect(s.pendingDecision?.eventId === 'first_user_test').toBe(open);
+    });
+    for (const open of [false, true]) {
+      const s = launched(open);
+      expect(s.asks.some(isTest)).toBe(false);
+      expect(s.pendingDecision).toBeNull();
+      expect([...s.projects, ...s.products].map((x) => x.userTest)).toEqual([null, null]);
+    }
+  });
+
+  it('with the switch off, a save with the card open loads as it was', () => {
+    B.pacing.firstTest = false;
+    const storage = memory();
+    const { s } = waiting();
+    present(s);
+    saveGame(s, storage);
+    const loaded = loadGame(storage).state;
+    expect(loaded.pendingDecision).toEqual(s.pendingDecision);
+    expect(loaded.projects[0].userTest).toBeNull();
+  });
+
   it('an old save loads with no test, and one whose question still waits gets its problem', () => {
     const storage = memory();
     const { s, j } = waiting();
