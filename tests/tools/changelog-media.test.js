@@ -9,7 +9,7 @@ const tmp = mkdtempSync(join(toolTmp(), 'changelog-media-test-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 const PM = 'https://github.com/justinlindh/human-in-the-loop/blob/pr-media';
 const FM = 'https://github.com/justinlindh/human-in-the-loop/blob/feature-media';
-const RAW = 'https://raw.githubusercontent.com/justinlindh/human-in-the-loop/feature-media';
+const RAW = 'https://raw.githubusercontent.com/justinlindh/human-in-the-loop-media/feature-media';
 
 describe('sourcesFor', () => {
   const urls = (list) => list.map((m) => m.url);
