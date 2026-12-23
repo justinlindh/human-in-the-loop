@@ -5,6 +5,7 @@
 ## Top bar
 
 - Company, cash, team, three bead meters and the calendar line, with speed keys and mail.
+- Figures arrive: a new company's top bar has cash, each week and the team; income, the brand meter and the chat come with the first thing shipped, and the know-how and messy code meters once something has broken or either is in a bad way. A choice that would move a hidden meter shows it, and the chat comes early if it has a question or news worth keeping.
 
 ## Needs list
 
