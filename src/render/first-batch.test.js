@@ -19,7 +19,23 @@ function play() {
     R.scene.traverse((o) => { if (o.userData.drawnByBatch) merged++; });
     return merged;
   };
-  console.log('RESULT ' + JSON.stringify({ floor: firstFrame(company('floor', 12)), hq: firstFrame(company('hq', 13)) }));
+  const floor = firstFrame(company('floor', 12));
+  const S = company('hq', 13);
+  const hq = firstFrame(S);
+  // A move draws the separate pieces until they are merged again; they are freed a while after.
+  const run = (seconds) => { for (let i = 0; i < seconds * 30; i++) { R.sync(S); R.render(1 / 30, { draw: false }); } };
+  S.office.placed[0].x += 1;
+  run(2);
+  const freed = new Set(), pieces = [];
+  R.scene.traverse((o) => {
+    if (!o.userData.drawnByBatch || !o.geometry.userData.merged) return;
+    pieces.push(o.geometry);
+    o.geometry.addEventListener('dispose', () => freed.add(o.geometry));
+  });
+  const count = () => new Set(pieces).size - freed.size;
+  const held = count();
+  run(4);
+  console.log('RESULT ' + JSON.stringify({ floor, hq, held, after: count() }));
   process.exit(0);
 `;
 }
@@ -36,5 +52,10 @@ describe('a loaded office', () => {
   it('has its furniture merged by the first frame, so no piece is uploaded on its own', () => {
     expect(out.floor, JSON.stringify(out)).toBeGreaterThan(50);
     expect(out.hq, JSON.stringify(out)).toBeGreaterThan(50);
+  });
+
+  it('frees the separate pieces a few seconds after a move', () => {
+    expect(out.held, JSON.stringify(out)).toBeGreaterThan(50);
+    expect(out.after, JSON.stringify(out)).toBe(0);
   });
 });

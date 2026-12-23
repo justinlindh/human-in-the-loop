@@ -79,6 +79,20 @@ said="$(node --input-type=module -e "
 ")"
 [ "$said" = "ran 3 true true HTTP 404" ] || fail "the API limit is waited out: $said"
 
+# With a floor under what it asks, a run takes the free shards; below the floor it waits.
+cat >"$tmp/least.mjs" <<JS
+import { readFileSync } from 'node:fs';
+import { takeTurn } from '$HERE/remote-queue.mjs';
+const [need, min] = process.argv.slice(2).map(Number);
+const leave = await takeTurn(() => Number(readFileSync('$tmp/running', 'utf8')), need, { min });
+console.log('got', leave.shards);
+JS
+running 8; said="$(timeout 30 node "$tmp/least.mjs" 12 6)"
+[[ "$said" == *"6 of 14 shards free, so this run takes 6 instead of 12"*"got 6"* ]] || fail "it takes what is free: $said"
+running 9; timeout 30 node "$tmp/least.mjs" 12 6 >"$tmp/least.log" & p=$!
+until_grep 'not started yet, waiting for a turn: 1st in line, wants 12 of 14 shards, 5 free' "$tmp/least.log" || fail "under its floor it waits: $(cat "$tmp/least.log")"
+running 0; wait "$p"; grep -q 'got 12' "$tmp/least.log" || fail "with room it takes all it asked: $(cat "$tmp/least.log")"
+
 grep -q 'max-parallel: 14' "$HERE/../.github/workflows/balance.yml" || fail "the workflow plays at most 14 shards at once"
 [ $fails -eq 0 ] && echo "remote-queue: all cases pass"
 exit $fails

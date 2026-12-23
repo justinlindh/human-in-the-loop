@@ -15,7 +15,7 @@ The `saves` case fills every save slot (long names, a finished company, one from
 
 The `yakdecision` case opens the big Yak, raises a decision, checks the card is on top, answers it and checks the clock runs again; it also checks the minimize button is 44 px.
 
-The `skip` case also checks caption ownership during overlapping moments, queued warning suppression and release, and ending spotlights when the player opens Staff. It first waits up to 60 s for the renderer to have people in the office, which happens once the models have loaded; if nobody appears it fails with "nobody was in the office after 60 s".
+The `skip` case also checks caption ownership during overlapping moments, queued warning suppression and release, and ending spotlights when the player opens Staff. The cases that touch a person or an item in the scene (`skip`, `taps`, `placement`) first wait up to 60 s for the renderer to have people in the office, which happens once the models have loaded; if nobody appears they fail with "nobody was in the office after 60 s". A tap on a person that opens nothing reports what was under the finger.
 
 A game that doesn't load within 90 s gets one retry; if it still doesn't, that check fails with "game didn't load, twice" and the run moves on to the next one. The long-toast case clears any open cards (and keeps the clock stopped) before it taps, and polls for the opened toast instead of waiting a fixed time.
 

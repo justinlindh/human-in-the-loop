@@ -11,11 +11,12 @@ export function dispatch(state, action) {
   const ctx = makeCtx(state);
   const res = handler(ctx, action) ?? { ok: true };
   if (!res.ok) return { ok: false, reason: res.reason ?? 'Not allowed', events: [] };
-  // Placing desks, hiring, and starting a product can open systems and finish goals right away.
-  if (!state.gameOver) {
+  const { ok, reason, events, noteOnly, ...extra } = res;
+  // Placing desks, hiring, and starting a product can open systems and finish goals right away. An action that only
+  // keeps a note for ui (noteOnly) must not, or using it would bring unlocks forward.
+  if (!state.gameOver && !noteOnly) {
     checkUnlocks(ctx);
     checkGoals(ctx);
   }
-  const { ok, reason, events, ...extra } = res;
   return { ...extra, ok: true, events: ctx.events };
 }

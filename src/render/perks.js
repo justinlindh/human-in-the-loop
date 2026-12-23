@@ -5,6 +5,7 @@ import { footprint, placedTransform } from './layout.js';
 import { kindOf, frontEdge } from './office.js';
 import { sinkDepth, furnitureMeshes } from './contact.js';
 import { between, draw } from './rand.js';
+import { solidHits } from './solid-hits.js';
 
 // Perk visits: people leave their desks to use what is placed in the office (coffee, nap pod,
 // couch, arcade, shelves, plant wall, ping pong, foosball). One visit holds one slot on an item;
@@ -140,7 +141,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, low =
       const d = to.length();
       to.normalize();
       side.far = d;
-      return TORSO_YS.every((y) => { side.set(new THREE.Vector3(p.x, y, p.z), to); return side.intersectObject(e.obj, true).length === 0; });
+      return TORSO_YS.every((y) => { side.set(new THREE.Vector3(p.x, y, p.z), to); return solidHits(side, e.obj).length === 0; });
     };
     const ok = (p) => walkable(p) && clear(p);
     const front = toWorld(e.target, lx, f.h / 2 + APPROACH_M);
@@ -249,7 +250,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, low =
     if (e.level <= 1) return (e.lieY = new THREE.Box3().setFromObject(e.obj).max.y * 0.3);
     e.obj.updateMatrixWorld(true);
     down.set(new THREE.Vector3(spot.x, 2, spot.z), new THREE.Vector3(0, -1, 0));
-    const hit = down.intersectObject(e.obj, true).find((h) => h.point.y < LIE_MAX_Y);
+    const hit = solidHits(down, e.obj).find((h) => h.point.y < LIE_MAX_Y);
     const top = hit ? hit.point.y : new THREE.Box3().setFromObject(e.obj).max.y * 0.5;
     e.lieY = Math.max(0, top - LIE_BELOW);
     return e.lieY;

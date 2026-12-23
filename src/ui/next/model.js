@@ -9,14 +9,22 @@ export const firstName = (p) => String(p?.name ?? '').split(' ')[0];
 // Panels that share one menu on the new screen, each menu's own panel first. A tab with an unlock shows
 // once the company has it.
 const SECTIONS = [
-  { title: 'Products', tabs: [{ id: 'build', label: 'Build' }, { id: 'marketing', label: 'Marketing', unlock: 'marketing' }] },
+  { menu: 'build', title: 'Products', tabs: [{ id: 'build', label: 'Build' }, { id: 'marketing', label: 'Marketing', unlock: 'marketing' }, { id: 'ops', label: 'Ops', unlock: 'ops' }] },
+  { menu: 'reports', title: 'Company', tabs: [{ id: 'reports', label: 'Reports' }, { id: 'policies', label: 'Policies', unlock: 'policies' }] },
+  { menu: 'models', title: 'AI', tabs: [{ id: 'models', label: 'Models' }, { id: 'automation', label: 'Automation', unlock: 'automation' }] },
 ];
+// Policies has no unlock of its own: the first policy, or standups, brings it.
+const has = (unlocks, key) => (key === 'policies'
+  ? Object.keys(unlocks).some((k) => k.startsWith('policy.') || k === 'standups')
+  : unlocks[key] != null);
 export function sectionsFor(id, s) {
   const group = SECTIONS.find((g) => g.tabs.some((t) => t.id === id));
   if (!group) return null;
-  const tabs = group.tabs.filter((t) => !t.unlock || t.id === id || !s.unlocks || s.unlocks[t.unlock] != null);
+  const tabs = group.tabs.filter((t) => !t.unlock || t.id === id || !s.unlocks || has(s.unlocks, t.unlock));
   return { title: group.title, tabs };
 }
+// The menu a panel is reached through: its own name when it is a menu itself.
+export const menuFor = (id) => SECTIONS.find((g) => g.tabs.some((t) => t.id === id))?.menu ?? id;
 
 // Team stamina, 0 to 100: what is left of each person's strain, over everyone who is in.
 export function teamStamina(s) {

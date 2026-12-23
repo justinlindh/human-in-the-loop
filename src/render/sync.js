@@ -1288,8 +1288,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function quieted(e, r) {
     const active = spotlights.current();
     if (e.moment) return !!active && e.moment !== active.kind;
-    // Nobody talks across a training card, or chats their way through a workshop.
-    if (training.hushes(r) || training.atDesk(r.staff)) return true;
+    // Nobody talks across a training card, or chats their way through a workshop. One that starts while
+    // they stand in a standup lets them say their line there: the standup waits for it.
+    if (training.hushes(r) || (training.atDesk(r.staff) && !e.standup)) return true;
     if (!active) return false;
     const at = spotlights.where();
     const near = (x) => x && (x.temp?.moment || x.temp?.party || (at && Math.hypot(x.pos.x - at.x, x.pos.z - at.z) < QUIET_R) || onScreen(x));

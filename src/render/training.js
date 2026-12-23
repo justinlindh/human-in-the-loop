@@ -398,6 +398,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     once(s, 'stats', M.stats, () => { card(s, 'stat', { all: true }); s.cheered = true; r.temp.anim = s.sat ? 'growthpumpsit' : 'growthpump'; if (s.desk) { burst(r); r.char.setEmote('sparkle'); r.emoteT = M.close - M.stats; } });
     once(s, 'land', M.stats + 0.25, () => sound(s, up ? 'biggest' : 'zero'));
     if (e.breakthrough || e.idea) once(s, 'extra', M.extra, () => reveal(s));
+    if (s.others.length || s.more) once(s, 'others', M.others, () => card(s, 'others'));
     once(s, 'means', M.means, () => { card(s, 'means'); sound(s, 'chord'); if (!s.desk) r.temp.anim = 'idle'; });
     if (s.t >= M.close) { card(s, 'close'); finish(s); }
   }
@@ -462,7 +463,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
         if (late || !camera(s)) { s.size = 'medium'; s.mates = release(s.mates); momentCam?.release('training'); }
       }
       // A line somebody beside them is in the middle of is heard out first.
-      if (s.size === 'medium' && s.waited < HUSH_S &&[...recs.values()].some((o) => !o.hidden && hushes(o) && speaking(o))) return;
+      if (s.size === 'medium' && s.waited < HUSH_S && [...recs.values()].some((o) => !o.hidden && hushes(o) && speaking(o))) return;
       s.phase = 'scene';
       s.t = 0;
     } else s.t += dt;

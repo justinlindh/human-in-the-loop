@@ -178,6 +178,30 @@ function play() {
   out.gathered = [who, other].filter((id) => rec(id).temp?.standup);
   run(8);
   out.standupWeek = heard.splice(0);
+  // A workshop that starts while they stand in a standup, their line still to come. It comes long
+  // enough after the last one that the office gathers for it.
+  run(170);
+  S.week++;
+  R.handleEvents([{ type: 'standup', mode: 'daily', lines: [other, who].map((id) => ({ staffId: id, text: 'Morning.' })) }], S);
+  run(1);
+  const ringed = () => [who, other].filter((id) => rec(id).temp?.standup);
+  out.during = { ring: ringed().length };
+  w.training = { program: 'workshop', focus: null, startWeek: S.week, landsWeek: S.week + 1 };
+  run(45);
+  out.during.left = ringed().length;
+  S.week++;
+  w.training = null;
+  heard.length = 0;
+  land({ staffId: who, program: 'workshop' });
+  run(12);
+  out.during.card = heard.splice(0);
+  // Two workshops that finish in the same week share one card.
+  run(20);
+  S.week++;
+  heard.length = 0;
+  R.handleEvents([who, other].map((id) => ({ ...landed, staffId: id, program: 'workshop' })), S);
+  run(20);
+  out.shared = heard.splice(0);
   // The same week for someone who has no desk.
   run(12);
   w.deskId = null;
@@ -295,6 +319,16 @@ describe('someone sent on a course', () => {
   it('shows a workshop card in a week that starts with a standup, which gathers everyone else', () => {
     expect(out.gathered).toEqual([out.other]);
     expect(phases(out.standupWeek)).toEqual(['open', 'stats', 'means', 'close']);
+  });
+
+  it('ends a standup that somebody starts a workshop in the middle of, and shows their card', () => {
+    expect(out.during.ring).toBe(2);
+    expect(out.during.left).toBe(0);
+    expect(phases(out.during.card)).toEqual(['open', 'stats', 'means', 'close']);
+  });
+
+  it('names everyone else who finished a workshop the same week on the one small card', () => {
+    expect(phases(out.shared)).toEqual(['open', 'stats', 'others', 'means', 'close']);
   });
 
   it('sounds each number as it lands: a rise, a zero, and the biggest last', () => {

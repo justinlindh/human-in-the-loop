@@ -55,4 +55,4 @@ export function sceneBeats({ rows, long = true, extra = false, others = false })
 }
 
 // A medium one: everything moves at once.
-export const MEDIUM = { open: 0, stats: 0.7, extra: 1.3, means: 1.6, close: 3 };
+export const MEDIUM = { open: 0, stats: 0.7, extra: 1.3, others: 1.45, means: 1.6, close: 3 };

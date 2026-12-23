@@ -3,6 +3,7 @@ import { officeShape } from '../data/office.js';
 import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
+import { solidHits } from './solid-hits.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -1771,7 +1772,7 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
             way.subVectors(pos, was);
             cast.set(was, way.clone().normalize());
             cast.far = way.length() + 0.05;
-            const hit = way.length() > 1e-4 && cast.intersectObjects(targets, true).find((h) => h.object.isMesh && drawn(h.object));
+            const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
             if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
           }
           for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
