@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, ENDING, buttonAt } from './swoop.js';
-import { createSwoops } from './swoops.js';
+import { createSwoops, ENDING_LIVE } from './swoops.js';
 import { createMomentCamera } from './momentcam.js';
 import { showMarks } from './emotes.js';
 
@@ -167,7 +167,7 @@ describe('the end of the run', () => {
   it('goes in at the founder, then up and out on the open side, further back for a bigger office', () => {
     for (const desk of DESKS) for (const yaw of VIEWS) {
       const far = SIZES.map((size) => {
-        const keys = endShot({ ...size, yaw, desk }), at = (t) => keys.find((k) => k.t === t);
+        const { keys } = endShot({ ...size, yaw, desks: [desk] }), at = (t) => keys.find((k) => k.t === t);
         expect(keys[0].overhead).toBe(true);
         keys.slice(1).forEach((k, i) => expect(k.t).toBeGreaterThan(keys[i].t));
         expect(Math.hypot(at(ENDING.in).pos[0] - 2, at(ENDING.in).pos[2] - 1)).toBeLessThan(2);
@@ -184,7 +184,7 @@ describe('the end of the run', () => {
 
   it("keeps the founder's face and the ring over a legend's head in the picture", () => {
     for (const desk of DESKS) for (const yaw of VIEWS) {
-      for (const k of endShot({ ...SIZES[2], yaw, desk }).filter((q) => q.t === ENDING.in || q.t === ENDING.leave)) {
+      for (const k of endShot({ ...SIZES[2], yaw, desks: [desk] }).keys.filter((q) => q.t === ENDING.in || q.t === ENDING.leave)) {
         const cam = new THREE.PerspectiveCamera(k.fov, 16 / 9, 0.05, 50);
         cam.position.set(...k.pos); cam.lookAt(...k.look); cam.updateMatrixWorld();
         // From the chin to the top of the ring.
@@ -197,9 +197,62 @@ describe('the end of the run', () => {
   });
 
   it('pulls back from the overhead view when there is no founder to film, or no clear spot by them', () => {
-    for (const o of [{ desk: null }, { desk: DESKS[0], ok: () => false }]) {
-      expect(endShot({ ...SIZES[1], yaw: VIEWS[0], ...o }).map((k) => k.t)).toEqual([0, ENDING.wide, ENDING.seconds]);
+    for (const o of [{ desks: [] }, { desks: [DESKS[0]], ok: () => false }]) {
+      const { keys, who } = endShot({ ...SIZES[1], yaw: VIEWS[0], ...o });
+      expect(who).toBe(-1);
+      expect(keys.map((k) => k.t)).toEqual([0, ENDING.wide, ENDING.seconds]);
     }
+  });
+
+  it('goes to the other founder before a neighbour\'s bright screen, and to a bright spot before none', () => {
+    const o = { ...SIZES[1], yaw: VIEWS[0], desks: [DESKS[0], DESKS[1]] };
+    expect(endShot(o).who).toBe(0);
+    expect(endShot({ ...o, plain: (p, q, i) => i === 1 }).who).toBe(1);
+    expect(endShot({ ...o, plain: () => false }).who).toBe(0);
+    expect(endShot({ ...o, ok: (p, q, i) => i === 1 }).who).toBe(1);
+  });
+});
+
+describe('a shot that stays', () => {
+  const stay = () => {
+    const ended = vi.fn(), settled = vi.fn(), s = createSwoop({ rig: fakeRig(), onEnd: ended, onSettle: settled });
+    s.play('ending', endShot({ W: 14, D: 10, yaw: Math.PI / 4, desks: [] }).keys, { settle: ENDING.wide });
+    return { s, ended, settled };
+  };
+
+  it('settles once, then holds its last view until it is sent home', () => {
+    const { s, ended, settled } = stay();
+    s.step(ENDING.wide + 0.01);
+    expect(settled.mock.calls).toEqual([['ending', false]]);
+    s.step(60);
+    const held = s.camera.position.clone();
+    expect(s.step(60)).toBe(true);
+    expect(s.camera.position.distanceTo(held)).toBeLessThan(1e-6);
+    expect(ended).not.toHaveBeenCalled();
+    expect(s.home(ENDING.home)).toBe(true);
+    s.step(1e-4);
+    expect(s.camera.position.distanceTo(held)).toBeLessThan(0.05);
+    expect(s.home(ENDING.home)).toBe(true);
+    s.step(ENDING.home);
+    expect(s.active).toBe(false);
+    expect(ended.mock.calls).toEqual([['ending', false]]);
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes straight to the wide view on a press, and leaves the next press alone', () => {
+    const { s, settled } = stay(), under = vi.fn();
+    document.body.addEventListener('keydown', under);
+    s.step(1);
+    press('keydown', { code: 'Space' });
+    expect(settled.mock.calls).toEqual([['ending', true]]);
+    expect(under).not.toHaveBeenCalled();
+    expect(s.active).toBe(true);
+    expect(s.t).toBe(ENDING.wide);
+    press('keyup', { code: 'Space' });
+    press('keydown', { code: 'Enter' });
+    expect(under).toHaveBeenCalledTimes(1);
+    document.body.removeEventListener('keydown', under);
+    s.cancel();
   });
 });
 
@@ -307,7 +360,55 @@ describe('when one plays', () => {
   const move = () => { const m = swoops.beforeMove(); if (m) swoops.move(); return m; };
   const smash = () => askSwoop('printer_jam', PRINTER);
 
-  const over = (won) => swoops.ending({ staff: [{ id: 'a', founder: true }], gameOver: { won } });
+  const over = (won) => { swoops.endingLive = true; return swoops.ending({ staff: [{ id: 'a', founder: true }], gameOver: { won, reason: 'ipo' } }); };
+
+  it('leaves the end of a run alone until it is switched on', () => {
+    expect(swoops.endingLive).toBe(ENDING_LIVE);
+    swoops.endingLive = false;
+    expect(swoops.ending({ staff: [{ id: 'a', founder: true }], gameOver: { won: true } })).toBe(false);
+    expect(announced).toEqual([]);
+  });
+
+  describe('what the end of a run tells the score screen and the sound', () => {
+    let told;
+    const hear = (e) => told.push(e.detail);
+    beforeEach(() => { told = []; window.addEventListener('hitl:ending', hear); });
+    afterEach(() => window.removeEventListener('hitl:ending', hear));
+    const phases = () => told.map((d) => d.phase);
+
+    it('announces each beat once, on time, and the end when the score is put away', () => {
+      over(true);
+      expect(told).toEqual([{ phase: 'start', won: true, reason: 'ipo', face: ENDING.in, leave: ENDING.leave, wide: ENDING.wide }]);
+      const at = {};
+      for (let i = 1; i <= 360; i++) { const n = told.length; swoops.step(1 / 60); for (const p of phases().slice(n)) at[p] = i / 60; }
+      expect(phases()).toEqual(['start', 'face', 'leave', 'wide']);
+      for (const [p, t] of [['face', ENDING.in], ['leave', ENDING.leave], ['wide', ENDING.wide]]) expect(Math.abs(at[p] - t)).toBeLessThan(0.02);
+      expect(told.at(-1).skipped).toBe(false);
+      for (let i = 0; i < 120; i++) { swoops.endingOver(); swoops.step(1 / 60); }
+      expect(phases()).toEqual(['start', 'face', 'leave', 'wide', 'end']);
+      expect(swoops.active).toBe(false);
+    });
+
+    it('opens the score at once on a press, or if another company is loaded over it', () => {
+      over(false);
+      swoops.step(0.5);
+      press('pointerdown');
+      swoops.step(1 / 60);
+      expect(told.slice(1)).toEqual([{ phase: 'wide', skipped: true }]);
+      told = [];
+      over(false);
+      told = [];
+      swoops.cancel();
+      expect(told).toEqual([{ phase: 'wide', skipped: true }, { phase: 'end' }]);
+    });
+
+    it('has no beats beside anyone when nobody is at a desk', () => {
+      founder.seated = false;
+      over(true);
+      swoops.step(ENDING.wide);
+      expect(told).toEqual([{ phase: 'start', won: true, reason: 'ipo', face: null, leave: null, wide: ENDING.wide }, { phase: 'wide', skipped: false }]);
+    });
+  });
 
   it('plays the end of the run over whatever the player is doing, but not with swoops off', () => {
     busy = true;
@@ -340,6 +441,7 @@ describe('when one plays', () => {
     over(true);
     swoops.step(ENDING.in);
     press('pointerdown');
+    swoops.step(1 / 60);
     expect(last()).toBe(1);
   });
 

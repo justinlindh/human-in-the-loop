@@ -4,14 +4,18 @@ import * as THREE from 'three';
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
 // when one plays.
 //
-// createSwoop({ rig, onEnd }) -> { play(kind, keys, { beats, floor }), step(dt), cancel(), camera, active, kind, t }
+// createSwoop({ rig, onEnd, onSettle }) ->
+//   { play(kind, keys, { beats, floor, settle }), step(dt), cancel(), home(seconds), camera, active, kind, t, settled }
 //   keys: [{ t, pos: [x, y, z], look: [x, y, z], fov }], seconds from the start; `overhead: true` in
 //     place of a position is the player's own view. The first and last keys are overhead.
 //   beats: [{ t, amp }], when the camera is knocked (a blow, a landing).
 //   floor: the lowest the camera may go: pulling back while it looks up would sink it.
 //   onEnd(kind, skipped): it ended, by itself or because the player pressed something.
+//   settle: a shot that stays. From this many seconds in, presses are the player's again and the last
+//     view holds until home() takes the camera back, in so many seconds, or cancel(). A press before
+//     then goes straight there. onSettle(kind, skipped) says it has.
 // While one plays, any press ends it and does nothing else. Every start and end is announced: window
-// event hitl:swoop { active, kind }.
+// event hitl:swoop { active, kind }; a shot that stays is announced over as it settles.
 //
 // The overhead view has no perspective, so a swoop draws it through a very long lens from far away,
 // which looks the same. A view is held as the point looked at, the direction to the camera, its
@@ -106,11 +110,11 @@ function createPressGuard(onPress) {
   return { listen };
 }
 
-export function createSwoop({ rig, onEnd = () => {} }) {
+export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   const camera = new THREE.PerspectiveCamera(LONG, 16 / 9, 0.05, 300);
   let shot = null, t = 0;
   const dir = new THREE.Vector3();
-  const guard = createPressGuard(() => cancel(true));
+  const guard = createPressGuard(() => { if (shot && shot.settle != null) settle(true); else cancel(true); });
 
   // [look x, y, z, yaw, pitch, log distance, log lens], yaw kept within half a turn of `near`.
   function channels(k, near) {
@@ -159,28 +163,54 @@ export function createSwoop({ rig, onEnd = () => {} }) {
   const announce = (active, kind) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:swoop', { detail: { active, kind } })); };
   function cancel(skipped = false) {
     if (!shot) return false;
-    const { kind } = shot;
+    const { kind, settled } = shot;
     shot = null;
     guard.listen(false);
-    announce(false, kind);
+    if (!settled) announce(false, kind);
     onEnd(kind, skipped);
     return true;
   }
-  function play(kind, keys, { beats = [], floor = -Infinity } = {}) {
+  function settle(skipped) {
+    if (shot.settled) return;
+    shot.settled = true;
+    t = Math.max(t, shot.settle);
+    guard.listen(false);
+    announce(false, shot.kind);
+    onSettle(shot.kind, skipped);
+  }
+  function play(kind, keys, { beats = [], floor = -Infinity, settle: at = null } = {}) {
     if (shot || !keys) return false;
-    shot = { kind, keys, beats, floor }; t = 0;
+    shot = { kind, keys, beats, floor, settle: at, settled: false }; t = 0;
     guard.listen(true);
     announce(true, kind);
     return true;
   }
+  // From a shot that stays, back to the player's view: true once it is on its way. A press ends it there.
+  function home(seconds) {
+    if (!shot?.settled) return false;
+    if (shot.settle == null) return true;
+    const { look, fov } = shot.keys.at(-1);
+    shot = { ...shot, settle: null, beats: [], keys: [{ t: 0, pos: camera.position.toArray(), look, fov }, { t: seconds, overhead: true }] };
+    t = 0;
+    guard.listen(true);
+    return true;
+  }
   function step(dt) {
     if (!shot) return false;
+    const last = shot.keys.at(-1).t;
     t += dt;
-    if (t >= shot.keys.at(-1).t) { cancel(); return false; }
+    if (shot.settle != null) {
+      t = Math.min(t, last);
+      if (t >= shot.settle) settle(false);
+      if (!shot) return false;
+    } else if (t >= last) { cancel(); return false; }
     aim(t);
     return true;
   }
-  return { camera, play, step, cancel, get active() { return !!shot; }, get kind() { return shot?.kind ?? null; }, get t() { return t; } };
+  return {
+    camera, play, step, cancel, home,
+    get active() { return !!shot; }, get kind() { return shot?.kind ?? null; }, get t() { return t; }, get settled() { return !!shot?.settled; },
+  };
 }
 
 // Moving in: down to the street, along it, up the front of the building and in over the desks, just
@@ -327,41 +357,45 @@ export function againShot(o) {
 }
 // The end of a run: in at a founder's desk, then up over it and back until the office and the whole row
 // of buildings behind it are in the picture, where the score opens. in: beside the desk; leave: it
-// starts back; wide: it has the whole view, and drifts from there until seconds.
-export const ENDING = { in: 0.9, leave: 1.75, rise: 2.7, wide: 4.6, seconds: 14 };
-// W and D are the office's floor, yaw the overhead view's, desk what deskFrame takes, or null when no
-// founder is at one; ok(pos, target) as in againShot.
-export function endShot({ W, D, yaw, desk, ok = () => true }) {
+// starts back; wide: it has the whole view, and drifts from there until seconds; home: how long it
+// takes to give the camera back.
+export const ENDING = { in: 0.9, leave: 1.75, rise: 2.7, wide: 4.6, seconds: 14, home: 1.2 };
+// W and D are the office's floor, yaw the overhead view's, desks what deskFrame takes for each person
+// it may film, the first choice first; ok(pos, target, i) as in againShot, for desk i; plain(pos,
+// target, i) says no bright screen but theirs fills the picture. -> { keys, who }: who is the index of
+// the desk it goes to, -1 for none.
+export function endShot({ W, D, yaw, desks, ok = () => true, plain = () => true }) {
   const mx = sin(yaw) < 0 ? -1 : 1, mz = cos(yaw) < 0 ? -1 : 1, R = 9 + 1.5 * hypot(W, D);
   const wide = (a, r, up) => ({ pos: [mx * sin(a) * r * cos(up), 4 + r * sin(up), mz * cos(a) * r * cos(up)], look: [0, 4, 0], fov: 40 });
   const out = [
     { t: ENDING.wide, ...wide(0.67, R, 0.39) },
     { t: ENDING.seconds, ...wide(0.6, R * 1.06, 0.38) },
   ];
-  if (desk) {
-    const { at, eye, scr, sides } = deskFrame({ ...desk, yaw });
-    // The whole of them in the open, so a neighbour's screen never cuts across the picture; failing
-    // that, their face.
-    const open = (p) => {
-      const l = hypot(eye[0] - p[0], eye[2] - p[2]), x = ((eye[2] - p[2]) / l) * 0.35, z = ((p[0] - eye[0]) / l) * 0.35;
-      return [[0, 0, 0], [0, -0.25, 0], [x, 0, z], [-x, 0, -z]].every((d) => ok(p, eye.map((v, i) => v + d[i])));
-    };
-    for (const fits of [open, (p) => ok(p, eye)]) for (const side of sides) for (const [f, s, y] of [[0.6, 1.25, 1.2], [0.8, 1.1, 1.2], [0.4, 1.3, 1.25], [0.95, 1.15, 1.2], [0.25, 1.4, 1.4], [0, 1.35, 1.55], [-0.3, 1.2, 1.75]]) {
+  const frames = desks.map((d) => deskFrame({ ...d, yaw }));
+  // The whole of them in the open, so nothing cuts across the picture; failing that, their face.
+  const face = (p, eye, i) => ok(p, eye, i);
+  const open = (p, eye, i) => {
+    const l = hypot(eye[0] - p[0], eye[2] - p[2]), x = ((eye[2] - p[2]) / l) * 0.35, z = ((p[0] - eye[0]) / l) * 0.35;
+    return [[0, 0, 0], [0, -0.25, 0], [x, 0, z], [-x, 0, -z]].every((d) => ok(p, eye.map((v, j) => v + d[j]), i));
+  };
+  const best = (p, eye, i) => plain(p, eye, i) && open(p, eye, i);
+  for (const fits of [best, open, face]) for (const [i, { at, eye, scr, sides }] of frames.entries()) {
+    for (const side of sides) for (const [f, s, y] of [[0.6, 1.25, 1.2], [0.8, 1.1, 1.2], [0.4, 1.3, 1.25], [0.95, 1.15, 1.2], [0.25, 1.4, 1.4], [0, 1.35, 1.55], [-0.3, 1.2, 1.75]]) {
       const near = at(f, s * side, y), held = at(f - 0.05, (s + 0.12) * side, y + 0.03);
-      if (![near, held].every(fits)) continue;
+      if (![near, held].every((p) => fits(p, eye, i))) continue;
       // Above the eyes, so a legend's ring is in the picture too.
-      const look = [0, 1, 2].map((i) => eye[i] * 0.94 + scr[i] * 0.06 + (i === 1 ? 0.08 : 0));
-      return [
+      const look = [0, 1, 2].map((j) => eye[j] * 0.94 + scr[j] * 0.06 + (j === 1 ? 0.08 : 0));
+      return { who: i, keys: [
         { t: 0, overhead: true },
         { t: ENDING.in, pos: near, look, fov: 44 },
         { t: ENDING.leave, pos: held, look, fov: 44 },
         // Up first, over whoever sits between here and the open side.
         { t: ENDING.rise, pos: [look[0] + mx * 3.4, 5.4, look[2] + mz * 4.4], look: [look[0], 1.1, look[2]], fov: 42 },
         ...out,
-      ];
+      ] };
     }
   }
-  return [{ t: 0, overhead: true }, ...out];
+  return { who: -1, keys: [{ t: 0, overhead: true }, ...out] };
 }
 export function launchShot(o) {
   const { at, eye, scr, press, sides } = deskFrame(o), { ok = () => true } = o;
