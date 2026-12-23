@@ -9,9 +9,9 @@ import { promptSig } from '../chatPrompts.js';
 import { openSmall, ifLeft, timeLeft } from '../smallPrompt.js';
 import { choiceView, shortAmount } from './model.js';
 
-const NAMES = { cash: 'Cash', strain: 'Stamina', brand: 'Brand', score: 'Final score' };
+const NAMES = { cash: 'Cash', strain: 'Energy', brand: 'Brand', score: 'Final score' };
 
-// What a reply moves, as short figures: "Cash -$2,000 · Stamina -4".
+// What a reply moves, as short figures: "Cash -$2,000 · Energy -4".
 function figures(parts, here) {
   const v = choiceView(parts, here);
   return [

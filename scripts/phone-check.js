@@ -113,7 +113,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'fit', 'next','founding', 'saves', 'score'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'skip', 'nextskip', 'fit', 'next', 'founding', 'saves', 'score'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -863,6 +863,26 @@ const CHECKS = {
       : [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1024, height: 640 }];
     for (const size of sizes) {
       await page.setViewportSize(size);
+      // The outage card's own buttons, without scrolling it, on a card as tall as a real outage makes it.
+      await page.evaluate(() => {
+        const H = window.__HITL, o = H.state.outage;
+        if (!o) return;
+        o.cause = 'A burst pipe over the server cupboard took the database with it, and the backup had not run since the spring';
+        o.responderIds = H.state.staff.slice(0, 4).map((p) => p.id);
+      });
+      await page.keyboard.press('Escape');
+      await wait(page, 400);
+      await wait(page, 400);
+      const card = await page.evaluate(() => {
+        const all = [...document.querySelectorAll('.inccard .incfoot button')].filter((b) => b.getBoundingClientRect().width > 0);
+        const lost = all.filter((b) => {
+          const r = b.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !hit || !b.contains(hit);
+        }).map((b) => b.textContent.trim());
+        return { found: all.length, lost };
+      });
+      if (card.found < 2 || card.lost.length) fails.push(`${size.width}x${size.height} outage card: ${card.found} buttons, out of reach without scrolling: ${card.lost.join(', ') || 'none'}`);
       for (const drawer of [false, true]) {
         await page.evaluate((open) => { if (open) window.__HITL_UI.openStaff(window.__HITL.state.staff[0].id); else window.__HITL_UI.closeAll?.(); }, drawer);
         if (!drawer) await page.keyboard.press('Escape');
@@ -899,6 +919,69 @@ const CHECKS = {
           if (await page.evaluate(() => !!window.__spot)) fails.push(`${where}: pressing Skip did not end the scene`);
         }
       }
+    }
+    // With a question up, the caption stands aside and keeps its place. The question is a real one, held long
+    // enough for the screen to measure itself while it is up: a phone's menu is hidden under it.
+    const menuUp = () => page.evaluate(() => document.querySelector('.hitl.nxt').style.getPropertyValue('--nx-menu-up'));
+    const before = await menuUp();
+    await page.evaluate(() => {
+      const H = window.__HITL;
+      window.__spot = { kind: 'visitor', key: 'check-asking', caption: 'Someone is at the door', holds: false };
+      H.controls.renderer.spotlight = () => window.__spot;
+      dispatchEvent(new CustomEvent('hitl:spotlight'));
+      H.state.pendingDecision = { eventId: 'senior_grumble', title: 'A senior engineer has concerns', text: 'Is my job just reviewing robot PRs now?',
+        subjectId: null, choices: [{ label: 'Give them a hard problem', hint: 'Meaning up' }, { label: 'Ignore it', hint: 'Meaning down' }] };
+    });
+    await wait(page, 700);
+    const hidden = await page.evaluate(() => getComputedStyle(document.querySelector('.moment-cap')).visibility === 'hidden');
+    if (!hidden) fails.push('the scene caption lies over a question');
+    const during = await menuUp();
+    if (during !== before) fails.push(`the caption's place moved from ${before} to ${during} under a question, so Skip comes back off the screen`);
+    await page.evaluate(() => { window.__HITL.state.pendingDecision = null; });
+    await wait(page, 400);
+    // A small question in the chat, with a scene playing and a product down: its replies and what happens
+    // unanswered can be seen, the caption lies over none of it, and the red warning stays in sight.
+    const asks = touchy ? [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 667, height: 375 }, { width: 768, height: 1024 }]
+      : [{ width: 1920, height: 1080 }, { width: 1024, height: 640 }];
+    await page.evaluate(async () => {
+      document.querySelector('.panel-wrap .panel-head button')?.click();
+      const { EVENTS } = await import('/src/data/events.js');
+      // As long as a real one gets: three replies and the longest words that come with them.
+      const ev = Object.values(EVENTS).filter((e) => e.choices?.length === 3).sort((a, b) => b.text.length - a.text.length)[0];
+      const H = window.__HITL;
+      (H.state.chatLog ??= []).push({ id: 'msg-check', channel: 'general', from: '@officebot', text: `${ev.title}: ${ev.text}`, week: H.state.week });
+      H.state.chatPrompts = [{ id: 'cp-check', chatId: 'msg-check', kind: ev.id, size: 'small', channel: 'general',week: H.state.week, expiresWeek: H.state.week + 4, shownWeek: null, resolved: null,
+        subjectId: H.state.staff[0].id, options: ev.choices.map((c) => ({ label: c.label, hint: c.hint, available: true, reason: null })) }];
+    });
+    for (const size of asks) {
+      await page.setViewportSize(size);
+      await wait(page, 900);
+      const bad = await page.evaluate(() => {
+        const out = [];
+        const on = (el) => {
+          const r = el?.getBoundingClientRect();
+          if (!r?.width || r.top < 0 || r.bottom > innerHeight) return false;
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !!hit && el.contains(hit);
+        };
+        const box = document.querySelector('.nx-small:not([hidden])');
+        if (!box) return ['no small question'];
+        for (const b of box.querySelectorAll('.nx-reply .nx-btn')) if (!on(b)) out.push(`reply "${b.textContent}" cannot be seen`);
+        if (!on(box.querySelector('.nx-if'))) out.push('the line saying what happens unanswered cannot be seen');
+        // The red line takes no taps, so it is given them while it is looked for.
+        const line = document.querySelector('.nx-redline');
+        if (line) line.style.pointerEvents = 'auto';
+        if (![...document.querySelectorAll('.nx-redline, .nx-needs > :first-child')].some(on)) out.push('the red warning is hidden');
+        if (line) line.style.pointerEvents = '';
+        const cap = document.querySelector('.moment-cap.show');
+        if (cap && getComputedStyle(cap).visibility !== 'hidden') {
+          const a = cap.getBoundingClientRect(), q = box.getBoundingClientRect();
+          if (a.left < q.right && a.right > q.left && a.top < q.bottom && a.bottom > q.top) out.push('the scene caption lies over the question');
+        }
+        return out;
+      });
+      if (bad.length) fails.push(`${size.width}x${size.height} small question: ${bad.join(', ')}`);
+      await shot(`nextskip-ask-${size.width}`);
     }
     await page.setViewportSize(vp);
     return { fails };
