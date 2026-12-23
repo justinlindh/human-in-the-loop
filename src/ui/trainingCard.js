@@ -78,10 +78,12 @@ export function createTrainingCard(layer, { getState, win = window } = {}) {
       const meter = createMeter('know', statName(s.key));
       meter.set(s.from, { jump: true });
       const now = h('span.trc-now', { text: String(Math.round(s.from)) });
-      const el = h('div.trc-row', null,
+      // A stat that did not move shows one number, marked when there is no higher to go.
+      const flat = gain(s) === 0;
+      const el = h(`div.trc-row${flat ? '.trc-flat' : ''}`, null,
         h('div.trc-top', null, h('span.trc-name', { text: statName(s.key) }),
           h('span.trc-was', { text: String(Math.round(s.from)) }), h('span.trc-arrow', { text: '\u203a' }), now,
-          h('span.trc-up', { text: `+${gain(s)}` })),
+          h('span.trc-up', { text: flat ? (Math.round(s.to) >= 100 ? 'max' : '') : `+${gain(s)}` })),
         meter.el);
       return { el, meter, now, s, lit: false };
     });

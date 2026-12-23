@@ -21,6 +21,8 @@ it('shows old values, then each stat as its beat comes, and closes on the beat',
   expect(layer.textContent).toContain('Priya Rao');
   expect([...layer.querySelectorAll('.trc-now')].map((e) => e.textContent)).toEqual(['30', '50', '62']);
   expect(layer.querySelectorAll('.trc-row.trc-lit')).toHaveLength(0);
+  expect([...layer.querySelectorAll('.trc-row')].map((r) => r.classList.contains('trc-flat'))).toEqual([false, true, false]);
+  expect([...layer.querySelectorAll('.trc-up')].map((e) => e.textContent)).toEqual(['+11', '', '+8']);
 
   send({ phase: 'stat', i: 0 });
   expect(layer.querySelectorAll('.trc-row.trc-lit')).toHaveLength(1);

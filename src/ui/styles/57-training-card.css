@@ -22,6 +22,7 @@
 .hitl .trc-up { justify-self: end; font: 700 1.2em/1.25 var(--font-figures); color: var(--on-dark); background: var(--good); border-radius: var(--radius-chip); padding: 0 0.4em; opacity: 0; transform: scale(0.4); transition: opacity 0.1s, transform 0.26s cubic-bezier(.3,1.8,.5,1); }
 .hitl .trc-row.trc-lit .trc-was, .hitl .trc-row.trc-lit .trc-arrow { opacity: 1; }
 .hitl .trc-row.trc-done .trc-up { opacity: 1; transform: none; }
+.hitl .trc .trc-flat .trc-was, .hitl .trc .trc-flat .trc-arrow, .hitl .trc-up:empty { visibility: hidden; }
 .hitl .trc .nx-meter { padding: 0; min-width: 0; margin-top: 0.3em; --size-bead: 20px; }
 .hitl .trc-medium .nx-meter { --size-bead: 12px; }
 .hitl .trc .nx-mlabel { display: none; }
