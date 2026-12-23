@@ -4,6 +4,7 @@ import { CHANNEL } from './content.js';
 import { campaignCost } from '../sim/marketing.js';
 import { EVENTS } from '../data/events.js';
 import { icon } from './icons.js';
+import { moreBelow } from './moreBelow.js';
 import { pressOutlet } from './press.js';
 import { portrait, portraitLive, roleChip } from './widgets.js';
 import { resolutionBlock, backUpTitle, recoveryText } from './incident.js';
@@ -227,13 +228,15 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const master = masterLine(p);
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
+    const body = h('div.mbody', null, h('div.revs', null, ...cards), final,
+      master ? h('div.small.masterline', { text: master }) : null,
+      orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null,
+      h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok));
+    body.append(moreBelow(body));
     backdrop.replaceChildren(h('div.modal.launch', null,
       h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: p.version > 1 ? `${p.name} v${p.version} is out!` : `${p.name} launched!` }), h('span.spacer'),
         h('span.mtag', { text: 'Launch day' })),
-      h('div.mbody', null, h('div.revs', null, ...cards), final,
-        master ? h('div.small.masterline', { text: master }) : null,
-        orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null,
-        h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok)),
+      body,
       dock));
     backdrop.style.display = '';
     toasts.setDock(dock);
@@ -272,9 +275,11 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const ok = h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
+    const body = h('div.mbody', null, h('div.lbrows', null, ...rows), h('div.row.lfoot', null, h('span.spacer'), ok));
+    body.append(moreBelow(body));
     backdrop.replaceChildren(h('div.modal.launch.batch', null,
       h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: `${items.length} launches` }), h('span.spacer'), h('span.mtag', { text: 'Launch day' })),
-      h('div.mbody', null, h('div.lbrows', null, ...rows), h('div.row.lfoot', null, h('span.spacer'), ok)),
+      body,
       dock));
     backdrop.style.display = '';
     toasts.setDock(dock);

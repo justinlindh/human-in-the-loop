@@ -1085,8 +1085,12 @@ brokenTime(state, product, health = product.health) -> { days, amount, often, wo
 ### Why a product is failing
 
 ```js
-productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
+productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first
 // detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
+// cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage
+//   amount: whole dollars above 0, rounded to two digits that count (850, 1200, 13000)
+//   per: 'month' | 'week'
+//   kind: 'upTo', an estimate | 'missed', the sales an empty shelf missed this week, always per week
 // fix: 'staff' | 'update' | 'migrate' | 'order' | 'patch' | 'consultants' | null
 //   patch: the mailPatch action, which puts a boxed product's health back; maintenance only stops it falling
 //   consultants: the callConsultants action, for an outage nobody on the team can fix
@@ -1098,7 +1102,11 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 //   stops: true when nobody else is on that project, so it would stop
 ```
 
-- Causes are ranked by the revenue each one costs. That estimate isn't sent, and UI doesn't show one. Nothing here draws game randomness.
+- Causes are ranked by the revenue each one costs. Nothing here draws game randomness.
+- `cost` says what a cause costs, never what fixing it brings in: "costs up to $13K a month" for 'upTo', "missed about $900 of sales this week" for 'missed', and "under $100" below 100. UI never writes it as a gain.
+- `per` matches the unit the product's income is shown in, so an amount can be read against it.
+- An 'upTo' amount is never more than that of an 'upTo' cause above it. The order holds until a lower cause is clearly bigger, so sim sends the amount of the one above until then.
+- The amounts overlap and add up to more than the product could earn. UI shows no total and marks no cause as the best to fix, and when two or more causes have an amount, a line under the list says "These overlap, so don't add them up."
 - A boxed product that is worn and short of upkeep has two causes, one per fix: its health ('patch') and its upkeep ('staff').
 - Everything a player reads calls this job maintenance. `upkeep` is only its name in ids and in this text.
 - The read works from today's assignments, so a cause changes as soon as someone is sent, while the clock is stopped too.
@@ -1106,6 +1114,19 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, fix, helpers }
 - A patch the company can't afford is still `'patch'`; the button gives the refusal reason.
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
 - A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because someone who burnt out on low Meaning can still have full Energy.
+
+### How a product's customers change
+
+```js
+customerChange(state, productId) -> { joins, leaves, net }   // pure export from src/sim/index.js; works while paused
+// whole customers in the week ahead, going by today's assignments; copies in use for a boxed product
+// joins, leaves: 0 or more. net = joins - leaves, below 0 while the product loses customers
+// all 0 for a product that is gone or was never there
+```
+
+- It is a forecast: an event, an outage that starts or a launch during the week changes the real number, so UI words it as what is happening now ("losing 340 a week") and not as a promise.
+- It changes as soon as someone is assigned, like `productCauses`, so a player sees what sending a person does before the clock runs.
+- Nothing here draws game randomness.
 
 ### Hiring for a cause nobody can help with
 
