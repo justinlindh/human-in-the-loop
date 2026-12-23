@@ -10,8 +10,9 @@
 //              must act (its Affects section gives a teammate something to do, an open PR mentions its
 //              number, or the lane has an open draft), else held and put on top of that lane's next message
 //   closed     the PR closed without merging (once)         -> the author lane
-//   ready      required checks green, no verdict on the head -> one reviewer, alternating per PR; a PR
-//              keeps its reviewer for later heads, and the other reviewer is never told
+//   ready      required checks green, no verdict on the head -> the reviewer with the fewest open
+//              reviews (in turn on a tie); a PR keeps its reviewer for later heads, and the other
+//              reviewer is never told
 //
 // It watches this repository and the site repository (SITE) alike; a site PR's messages name the site
 // repository, and its record keys start `site#`.
@@ -302,10 +303,30 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
   // Among the reviewers on the team now; a PR whose reviewer has left the team gets another. With no
   // reviewer on the team, team-lead hears it.
   const rs = team.reviewers ?? [];
-  const assign = (n) => {
+  // Every snapshot is read before any PR is assigned, so a reviewer's load covers both repositories.
+  const repos = [];
+  for (const repo of [null, SITE]) {
+    const snap = await ensureFresh(repo ? { file: siteSnapshotFile(), maxAgeMs, force, fetchPrs: () => ghList(repo) } : { maxAgeMs, force });
+    if (!snap) { log(`${repo ?? 'this repository'} skipped: no PR snapshot and GitHub could not be read`); continue; }
+    repos.push({ repo, snap, prs: snap.prs.filter((p) => (p.baseRefName ?? 'main') === 'main') });
+  }
+  // A review is open from the push that asks for it until its verdict; a PR sent back to its author,
+  // a draft and one waiting on the owner are not.
+  const unjudged = repos.flatMap(({ repo, prs }) => prs
+    .filter((p) => !p.isDraft && !(p.labels ?? []).some((l) => l.name === 'awaiting-user') && ['none', 'pending'].includes(checkState(p, 'review')))
+    .map((p) => ({ repo, id: prId(repo, p.number), n: p.number, head: p.headRefOid })));
+  const load = (r) => unjudged.filter((p) => state.assigned[p.id] === r && !heldByVerdict(p.repo, p.n, p.head)).length;
+  // The reviewer with the fewest open reviews; a tie goes round in turn.
+  const assign = (id) => {
     if (!rs.length) return 'team-lead';
-    if (!rs.includes(state.assigned[n])) { state.assigned[n] = rs[state.next % rs.length]; state.next++; }
-    return state.assigned[n];
+    if (!rs.includes(state.assigned[id])) {
+      const loads = rs.map(load), least = Math.min(...loads);
+      let i = state.next % rs.length;
+      while (loads[i] !== least) i = (i + 1) % rs.length;
+      state.assigned[id] = rs[i];
+      state.next = i + 1;
+    }
+    return state.assigned[id];
   };
   // An event is owed until it is sent. One team-lead heard for a lane or reviewer that was not on the
   // team is owed to them once they join; what a first pass only recorded stays unsent.
@@ -314,10 +335,7 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
     return !was || (!was.seeded && was.to === 'team-lead' && to !== 'team-lead');
   };
   const events = [];
-  for (const repo of [null, SITE]) {
-    const snap = await ensureFresh(repo ? { file: siteSnapshotFile(), maxAgeMs, force, fetchPrs: () => ghList(repo) } : { maxAgeMs, force });
-    if (!snap) { log(`${repo ?? 'this repository'} skipped: no PR snapshot and GitHub could not be read`); continue; }
-    const prs = snap.prs.filter((p) => (p.baseRefName ?? 'main') === 'main');
+  for (const { repo, snap, prs } of repos) {
     const required = requiredChecks(repo);
     // A PR's lane is fixed once found, so a later branch switch in a worktree can't move it. team-lead
     // may only be standing in for a lane not yet on the team, and the branch prefix's own lane for one

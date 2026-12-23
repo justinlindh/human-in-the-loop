@@ -83,6 +83,7 @@ one 'a prewarm that cannot build the index is logged and the commit passes' 0 'P
 one 'so is one with an unanswered query' 0 'prewarm left a query unanswered' MAIN_GUARD_PREWARM='exit 1'
 one 'and one killed by its time limit' 0 'prewarm was killed' MAIN_GUARD_PREWARM='exit 124'
 one 'a warm prewarm says nothing' 0 '!main-guard: prewarm'
+one 'a release has the guard leave the prewarm to it' 0 'PASS in|!main-guard: prewarm' MAIN_GUARD_NO_PREWARM=1 MAIN_GUARD_PREWARM='exit 2'
 
 # A render lock that never comes (exit 75) judges nothing.
 one 'a sweep without a lock gives no verdict' 2 'could not judge|sweep: timed out waiting for the render lock|!FAIL (' MAIN_GUARD_STRICT='exit 75'

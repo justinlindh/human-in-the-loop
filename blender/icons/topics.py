@@ -1,5 +1,5 @@
-"""The things pictured for product categories, research, training, product sizes and eras, and the marks over
-people's heads. They exist only as pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
+"""The things pictured for product categories, research, training, product sizes and eras, the marks over
+people's heads and the mood faces. They exist only as pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
 current scene, Z up, facing -Y. Helpers start with an underscore.
 
 Shapes are few and fat, with wide round edges, so they read at 24 px. items.mjs notes a fingerprint of
@@ -10,9 +10,10 @@ import bmesh
 import bpy
 from common import box, cyl, lathe, mat, soften, torus, uvsphere
 
-# Camera yaw and pitch for things with a face to the front and for marks; the rest use render_items.VIEW.
+# Camera yaw and pitch for things with a face to the front, for marks and for moods; the rest use render_items.VIEW.
 FACE = (28, 18)
 MARK = (14, 10)
+MOOD = (6, 6)
 VIEWS = {'cat.notes': FACE, 'cat.email': FACE, 'cat.pm': FACE, 'cat.crm': FACE, 'cat.devtools': FACE, 'cat.accounting': FACE,
          'cat.video': FACE, 'cat.security': FACE, 'cat.recruiting': (22, 14), 'cat.support': (30, 14), 'cat.design': (20, 16),
          'cat.analytics': (26, 20), 'cat.legal': (34, 28), 'cat.hr': (24, 14), 'research.ci_cd': (24, 16),
@@ -22,7 +23,7 @@ VIEWS = {'cat.notes': FACE, 'cat.email': FACE, 'cat.pm': FACE, 'cat.crm': FACE, 
          'era.agents': (26, 14), 'era.consolidation': (22, 14), 'era.plateau': (24, 22),
          'mark.sweat': MARK, 'mark.sparkle': MARK, 'mark.storm': MARK, 'mark.lightbulb': MARK, 'mark.heart': MARK, 'mark.zzz': MARK,
          'mark.exclamation': MARK, 'mark.music': MARK, 'mark.typing': MARK, 'mark.tired': MARK, 'mark.music_like': MARK,
-         'mark.music_dislike': MARK}
+         'mark.music_dislike': MARK, 'mood.ok': MOOD, 'mood.coasting': MOOD, 'mood.burnout': MOOD, 'mood.away': MARK}
 FRONT = (math.pi / 2, 0, 0)
 
 
@@ -752,4 +753,50 @@ def mark_music_like():
 def mark_music_dislike():
     _bubble()
     _note(-0.1, -0.32, 'metal_dark', s=1.1)
-    _tube('strike', [(-0.42, -0.4, 0.42), (0.42, -0.4, -0.42)], 0.085, 'alarm_red')
+    _tube('strike', [(-0.42, -0.4, 0.42), (0.42, -0.4, -0.42)], 0.055, 'alarm_red')
+
+
+# Moods in the staff table, team picker and top bar. They are drawn 12 to 19 px tall, so each has its own
+# colour as well as its own face, and eyes and mouth are as fat as they can be.
+
+def _head(material):
+    _ball('head', 0, 0, 0.7, material, y=0)
+
+
+def _on(x, z):
+    """The point of the head's surface at (x, z)."""
+    return (x, -0.42 * math.sqrt(1 - (x * x + z * z) / 0.49) - 0.01, z)
+
+
+def _stroke(name, pts, r=0.075, material='eye'):
+    _tube(name, [_on(x, z) for x, z in pts], r, material)
+
+
+def mood_ok():
+    _head('screen_amber')
+    for sx in (-1, 1):
+        uvsphere(f'eye{sx}', 0.105, _on(sx * 0.24, 0.17), 'eye', seg=28, rings=18, scale=(1, 0.6, 1.35))
+        uvsphere(f'cheek{sx}', 0.105, _on(sx * 0.44, -0.06), 'blush', seg=28, rings=18, scale=(1, 0.3, 0.8))
+    _stroke('smile', [(0.31 * math.cos(t), -0.08 + 0.29 * math.sin(t)) for t in (math.radians(200 + 140 * i / 20) for i in range(21))])
+
+
+def mood_coasting():
+    _head('metal_soft')
+    for sx in (-1, 1):
+        _stroke(f'eye{sx}', [(sx * 0.15, 0.14), (sx * 0.36, 0.14)])
+    _stroke('mouth', [(-0.23 + 0.046 * i, -0.24) for i in range(11)])
+
+
+def mood_burnout():
+    _head('metal_dark')      # burnt to charcoal, which also stands clear of the red badge it sits on
+    for sx in (-1, 1):
+        for d in (-1, 1):
+            _stroke(f'eye{sx}{d}', [(sx * 0.27 - 0.11, 0.15 - 0.11 * d), (sx * 0.27 + 0.11, 0.15 + 0.11 * d)], 0.06, 'screen_amber')
+    _stroke('mouth', [(-0.32 + 0.016 * i, -0.27 - 0.085 * math.cos(math.radians(13.5 * i))) for i in range(41)], 0.068, 'screen_amber')
+
+
+def mood_away():
+    _tube('handle', [(0.24, 0, 0.4), *_arc(0.1, 0.56, 0.14, 0, 90, n=8), *_arc(-0.1, 0.56, 0.14, 90, 180, n=8), (-0.24, 0, 0.4)], 0.075, 'wood_walnut')
+    _slab('case', _round(1.36, 0.98, 0.2, 0, -0.06, n=8), 0.42, 0, 'fabric_terracotta', bevel=0.1)
+    for sx in (-1, 1):
+        _slab(f'strap{sx}', _round(0.17, 1.02, 0.04, sx * 0.36, -0.06), 0.47, 0, 'screen_amber', bevel=0.03)

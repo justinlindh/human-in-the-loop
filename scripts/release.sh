@@ -80,7 +80,9 @@ if [ $resume = 0 ] && [ "${HITL_RELEASE_GITHUB:-1}" != 0 ] && { [ -z "${RELEASE_
   echo "release: the whole-game tests in tests/sim and test:balance started on GitHub for $short"
 fi
 t0=$SECONDS
-if [ -n "${RELEASE_GUARD:-}" ]; then MAIN_GUARD_NO_PREWARM=1 bash -c "$RELEASE_GUARD" >"$log" 2>&1; else MAIN_GUARD_NO_PREWARM=1 bash scripts/main-guard.sh --sha "$sha" --no-post --no-bisect >"$log" 2>&1; fi
+if [ -n "${RELEASE_GUARD:-}" ]; then guard=(bash -c "$RELEASE_GUARD"); else guard=(bash scripts/main-guard.sh --sha "$sha" --no-post --no-bisect); fi
+# The cache is warmed here, after the publish, so the guard must not warm it first.
+MAIN_GUARD_NO_PREWARM=1 "${guard[@]}" >"$log" 2>&1
 rc=$?
 secs=$(( SECONDS - t0 ))
 cat "$log"

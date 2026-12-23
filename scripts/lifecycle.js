@@ -78,7 +78,7 @@ try {
     await click(page.locator('.fc-swap').first());
     if (shots) await shot('3-founders.png');
     await click(page.locator('[data-archetype="researcher"]'));
-    await clickText(/Year, color and more/);
+    await clickText(/Color and more/);
     await page.locator('input.fc-name').fill(name);
     await page.locator('input.seed').fill(String(seed));
     await click(page.locator('[data-fund="preseed"]'));
