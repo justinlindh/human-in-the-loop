@@ -245,11 +245,12 @@ export function createCameraRig(canvas) {
     shakeAmp = amp; shakeDur = dur; shakeTime = dur;
   }
 
-  function focus(point, zoomTo = null, rate = 10) {
+  // closest: how far in it may go, the player's own limit unless a filmed moment says otherwise.
+  function focus(point, zoomTo = null, rate = 10, closest = zoomMax()) {
     followRate = rate;
     goal.set(point.x, point.y ?? center.y, point.z);
     clampGoal();
-    if (zoomTo) zoomGoal = THREE.MathUtils.clamp(zoomTo, ZOOM_MIN, zoomMax());
+    if (zoomTo) zoomGoal = THREE.MathUtils.clamp(zoomTo, ZOOM_MIN, closest);
   }
   // The window at a zoom, in CSS px: its size, where the look point shows (home), and metres per px.
   function windowAt(z) {
