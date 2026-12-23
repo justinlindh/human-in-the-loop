@@ -245,7 +245,7 @@ export function removeStaff(state, person) {
 }
 
 // Famous companies hire for less: people apply instead of being recruited.
-const hireFee = (state, c) => c.salary * B.hireFeeWeeks * (1 - B.fameHireRelief * (state.fame ?? 0) / 100) * hireFeeMult(state);
+export const hireFee = (state, c) => c.salary * B.hireFeeWeeks * (1 - B.fameHireRelief * (state.fame ?? 0) / 100) * hireFeeMult(state);
 
 // Why this candidate can't be hired right now, or null.
 export function hireProblem(state, candidateId) {

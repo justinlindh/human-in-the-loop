@@ -91,14 +91,26 @@ export function registerGlow(m) {
   return m;
 }
 
-export function glass() {
-  let m = cache.get('glass');
+export function glass(name = 'glass', opacity = 0.28) {
+  let m = cache.get(name);
   if (m) return m;
   m = new THREE.MeshStandardMaterial({
-    color: color('glass'), roughness: 0.08, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false,
+    color: color(name), roughness: 0.08, metalness: 0, transparent: true, opacity, depthWrite: false,
   });
-  m.name = 'pal_glass';
-  cache.set('glass', m);
+  m.name = `pal_${name}`;
+  cache.set(name, m);
+  return m;
+}
+
+// Gold under a display case's own light strip: strips only look lit, so the metal carries their light.
+function goldLit() {
+  let m = cache.get('gold_lit');
+  if (m) return m;
+  m = mat('gold').clone();
+  m.emissive = color('gold').clone();
+  m.emissiveIntensity = 0.4;
+  m.name = 'pal_gold_lit';
+  cache.set('gold_lit', m);
   return m;
 }
 
@@ -115,6 +127,8 @@ const SLOTS = {
   led_red: () => glow('led_red', 4),
   lamp: () => glow('lamp_warm', 2.5),
   glass: () => glass(),
+  glass_clear: () => glass('glass_clear', 0.1),
+  gold_lit: () => goldLit(),
   window: () => glow('window_day', 0.4, 'window'),
   neon_pink: () => glow('screen_pink', 3),
   neon_cyan: () => glow('screen_cyan', 3),

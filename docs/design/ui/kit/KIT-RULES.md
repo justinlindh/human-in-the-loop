@@ -58,7 +58,7 @@ Press 80 ms, open 200, close 120, cash drums 600. One thing moves at a time. Wit
 - **At 4x and with reduced motion** they jump. On weak phones they slide without the knock.
 - **Where:** the top bar, and a person's or product's own page. In long lists they jump.
 - **How:** move with `transform: translateX()` only. A bead takes its colour as it passes the middle.
-- **Sound:** one quiet wooden click for each change, at least 400 ms apart, none at 4x.
+- **Sound:** a quiet wooden knock as each bead arrives, each a semitone above the one before, so a change is a rising run; four or more down is one thunk. A run starts at least 400 ms after the last one ends. None at 4x, and none for a try or a lean.
 
 ## Weak phones
 `data-quality="low"`: gradients and soft shadows go, the ledge and the loop stay. Never design a part that needs its shadow to be understood.

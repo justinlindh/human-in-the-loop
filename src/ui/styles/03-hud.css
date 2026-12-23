@@ -47,19 +47,15 @@
 .hitl .trend.flat { color: var(--ink-faint); }
 
 .hitl .chip.meters { flex-direction: row; gap: 0.9em; align-items: center; padding: 0.35em 0.8em; }
-.hitl .hmeter { display: grid; grid-template-columns: auto auto; column-gap: 0.4em; row-gap: 0.15em; align-items: center; min-width: 6.5em; }
-.hitl .hmeter .lbl { grid-column: 1; }
-.hitl .hmeter .v { grid-column: 2; justify-self: end; font-size: 0.85em; }
-.hitl .hmeter .bar { grid-column: 1 / span 2; }
+.hitl .hmeter { --size-bead: 7px; display: flex; flex-direction: column; gap: 0.15em; min-width: 0; }
+.hitl .hmeter .nx-mlabel { display: flex; align-items: baseline; gap: 0.35em; white-space: nowrap; }
+.hitl .hmeter .nx-mlabel > span:first-child { font-size: max(12px, 0.7em); font-weight: 700; color: var(--ink-soft); }
+.hitl .hmeter .nx-fig { margin-left: auto; font-family: var(--font-figures); font-variant-numeric: tabular-nums; font-size: 0.9em; }
 
-.hitl .bar { height: 0.62em; border-radius: 1em; background: var(--cream-3); border: 0.12em solid var(--ink); overflow: hidden; position: relative; }
+/* Progress: a well with a fill. Levels are beads. */
+.hitl .bar { height: 0.62em; border-radius: 1em; background: var(--well); box-shadow: var(--sunken); overflow: hidden; position: relative; }
 .hitl .bar > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 1em; background: var(--blue); transition: width 300ms ease; }
 .hitl .bar.thick { height: 0.9em; }
-.hitl .bar.brand > i { background: var(--purple); }
-.hitl .bar.ik > i { background: var(--teal); }
-.hitl .bar.debt > i { background: var(--debt); }
-.hitl .bar.debt.hot > i { background: var(--bad); }
-.hitl .bar.ik.low > i { background: var(--bad); }
 
 .hitl .spacer { flex: 1; }
 
@@ -83,9 +79,7 @@
 .hitl .tray-card.trend .t .k { color: var(--frame-soft); }
 @keyframes hitl-shake { 0%, 90%, 100% { transform: none; } 92% { transform: translateX(-0.15em) rotate(-0.5deg); } 96% { transform: translateX(0.15em) rotate(0.5deg); } }
 
-.hitl .hmeter .vw { grid-column: 2; justify-self: end; display: inline-flex; align-items: baseline; gap: 0.3em; }
-.hitl .hmeter .vw .v { font-size: 0.85em; }
-.hitl .hmeter .drate { font-size: 0.68em; font-weight: 700; color: var(--ink-soft); }
+.hitl .hmeter .drate { font-size: max(12px, 0.68em); font-weight: 700; color: var(--ink-soft); }
 .hitl .hmeter .drate.up { color: var(--bad); }
 .hitl .hmeter .drate.down { color: var(--good); }
 .hitl .debtline { display: flex; align-items: center; gap: 0.25em; flex-wrap: wrap; margin-top: 0.4em; color: var(--ink-soft); }
