@@ -307,7 +307,8 @@ try {
       const r = await page.evaluate(async (scene) => {
         const H = window.__HITL, R = window.__hitlRender, S = () => H.state;
         const { B } = await import('/src/sim/balance.js');
-        const cap = scene.capAt ?? B.attention.momentCap;        const loaded = H.controls.continueGame();
+        const cap = scene.capAt ?? B.attention.momentCap;
+        const loaded = H.controls.continueGame();
         if (!loaded.ok) return { error: `continueGame: ${JSON.stringify(loaded)}` };
         H.setSpeed?.(1);
         if (scene.capAt) {
