@@ -21,6 +21,17 @@ it('leaves a button that only carries a wire without the held-key class', () => 
   expect(btn.classList.contains('on')).toBe(false);
 });
 
+it('gives the focus back after a pointer press, and keeps it after a key', () => {
+  const el = switchEl({ label: 'Sound' });
+  document.body.append(el);
+  el.focus();
+  el.dispatchEvent(new MouseEvent('click', { detail: 0 }));
+  expect(document.activeElement).toBe(el);
+  el.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+  expect(document.activeElement).not.toBe(el);
+  el.remove();
+});
+
 it('keeps the keyboard on a pressed switch when its panel is rebuilt', () => {
   let level = 0;
   const view = liveView(() => level, () => switchEl({ label: 'Autoscale', on: level > 0 }));

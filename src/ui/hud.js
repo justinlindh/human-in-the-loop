@@ -7,7 +7,7 @@ import { setTip } from './tooltip.js';
 import { h, setText, setWidth, toggleClass, setClass, fmtMoney, fmtNum, calendarDate, clear } from './dom.js';
 import { B, trendName, trendText, trendEffects, trendPct, capacityOf } from './content.js';
 import { icon } from './icons.js';
-import { wire, setSwitch } from './switch.js';
+import { wire, setSwitch, letGo } from './switch.js';
 import { debtReadout, fmtRate } from './debtFlow.js';
 import { projectLabel } from './panels/common.js';
 import { orderGoals } from './goalOrder.js';
@@ -172,6 +172,7 @@ export function createHud({ root, controls, ui }) {
   // Sound on or off, the same setting as the Settings panel's; it reads off at master volume zero too.
   const muteIcon = h('span.muteicon', null, icon('sound.on'));
   const muteBtn = h('button.btn.small.mute', { type: 'button', role: 'switch', 'aria-label': 'Sound', onclick: () => { ui.toggleMute?.(); syncMute(); } }, muteIcon, wire());
+  letGo(muteBtn);
   let mutedShown = null;
   function syncMute() {
     const m = !!ui.isMuted?.();
