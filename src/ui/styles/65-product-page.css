@@ -9,6 +9,14 @@
 .hitl .nx-product .nx-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hitl .nx-product .btn { flex: none; min-height: 40px; }
 .hitl .nx-product .nx-pmore { align-self: center; }
+.hitl .nx-product .nx-alarm { display: flex; flex-direction: column; gap: 0.35em; padding: 0.7em 0.8em; border-radius: 0.6em; background: var(--danger); color: var(--on-dark); }
+.hitl .nx-product .nx-alarmhead { font-size: 1.15em; line-height: 1.2; }
+.hitl .nx-product .nx-figures { display: flex; flex-wrap: wrap; gap: 0.3em 1.4em; }
+.hitl .nx-product .nx-figure { display: flex; flex-direction: column; }
+.hitl .nx-product .nx-figure span { font-size: 0.8em; }
+.hitl .nx-product .nx-figure b { font-size: 1.15em; }
 .hitl .nx-product .nx-losing { color: var(--bad); }
 .hitl .nx-product .nx-above { font-size: 0.85em; color: var(--ink-soft); }
 .hitl .modal.product-page .mback { min-height: 40px; }
+.hitl .nx-product .nx-consult { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4em 0.8em; }
+.hitl .nx-product .nx-consult span { font-size: 0.85em; color: var(--ink-soft); }
