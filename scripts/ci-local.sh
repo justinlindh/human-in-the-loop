@@ -388,7 +388,7 @@ if [ "$bal_mode" = full ] && [ "${HITL_NO_CHECK_CACHE:-}" != 1 ]; then
   [ -n "$bal_hash" ] && [ -f "$BAL_CACHE/$bal_hash.pass" ] && bal_passed="$(cat "$BAL_CACHE/$bal_hash.pass")"
   [ -n "$bal_hash" ] && timing_log kind=cache tool=test:balance cache="$([ -n "$bal_passed" ] && echo hit || echo miss)" input="$bal_hash"
 fi
-# remote_part <full|balance>: 0 or 1 is the GitHub run's verdict on this commit; 75 means run it here
+# remote_part <exits|balance|full>:0 or 1 is the GitHub run's verdict on this commit; 75 means run it here
 # (no GitHub run, or one that did not deliver).
 remote_part() {
   [ -n "$REMOTE" ] || return 75
@@ -448,13 +448,19 @@ else gh_step test:fast test npm run test:fast -- --maxWorkers="$VITEST_WORKERS";
 # A PR run does not play them: the main guard (CI_FULL=1) plays all of them on every main commit and files
 # the issue when one breaks, and the author fixes forward.
 full_check() {
-  local rc=0
-  remote_part exits || rc=$?
-  case $rc in
-    0) npm run test:full -- --maxWorkers="$VITEST_WORKERS" --exclude tests/sim/era-exits.full.test.js ;;
-    75) npm run test:full -- --maxWorkers="$VITEST_WORKERS" ;;
-    *) return $rc ;;
-  esac
+  local workers="--maxWorkers=$VITEST_WORKERS" rc=0 exits=0 rest=0
+  if [ -z "$REMOTE" ]; then npm run test:full -- "$workers"; return; fi
+  # What always runs here goes first, while GitHub plays tests/sim; then whatever it did not deliver.
+  npm run test:full -- "$workers" --exclude 'tests/sim/**' || rc=1
+  remote_part exits || exits=$?
+  remote_part full || rest=$?
+  [ $exits -eq 0 ] || [ $exits -eq 75 ] || rc=1
+  [ $rest -eq 0 ] || [ $rest -eq 75 ] || rc=1
+  if [ $exits -eq 75 ] && [ $rest -eq 75 ]; then npm run test:full -- "$workers" --exclude 'tests/tools/**' || rc=1
+  elif [ $exits -eq 75 ]; then bash scripts/nice10.sh npx vitest run tests/sim/era-exits.full.test.js "$workers" || rc=1
+  elif [ $rest -eq 75 ]; then npm run test:full -- "$workers" --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js || rc=1
+  fi
+  return $rc
 }
 # The whole-game tests import or read much of the repository, so they are skipped only when every changed file
 # is on this short list of paths none of them reads (checked against the files they import, transitively, and

@@ -65,7 +65,7 @@ else
   echo "release: running the whole suite on $short ($subject)"
 fi
 export HITL_STEP_LEDGER="$ledger" HITL_STEP_RUN="$run_id" HITL_STEP_RESUME="$resume"
-# The era exit test and balance start on GitHub now, for this commit, while the rest runs here; local
+# The whole-game tests in tests/sim and balance start on GitHub now, for this commit, while the rest runs here; local
 # CI collects them, and runs them itself when GitHub does not deliver. A resumed run stays here.
 remote=""
 if [ $resume = 0 ] && [ "${HITL_RELEASE_GITHUB:-1}" != 0 ] && { [ -z "${RELEASE_GUARD:-}" ] || [ -n "${HITL_REMOTE_BALANCE:-}" ]; }; then
@@ -75,7 +75,7 @@ if [ $resume = 0 ] && [ "${HITL_RELEASE_GITHUB:-1}" != 0 ] && { [ -z "${RELEASE_
   # Leaving early cancels a run still going.
   trap 'kill "$remote_pid" 2>/dev/null; wait "$remote_pid" 2>/dev/null; rm -rf "$log" "$remote"' EXIT
   export HITL_RELEASE_REMOTE="$remote"
-  echo "release: the era exit test and test:balance started on GitHub for $short"
+  echo "release: the whole-game tests in tests/sim and test:balance started on GitHub for $short"
 fi
 t0=$SECONDS
 if [ -n "${RELEASE_GUARD:-}" ]; then bash -c "$RELEASE_GUARD" >"$log" 2>&1; else bash scripts/main-guard.sh --sha "$sha" --no-post --no-bisect >"$log" 2>&1; fi
