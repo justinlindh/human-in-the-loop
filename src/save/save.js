@@ -16,6 +16,7 @@ import { needsAnswer } from '../sim/asks.js';
 import { resumeFirstTest } from '../sim/first-test.js';
 import { B } from '../sim/balance.js';
 import { tick } from '../sim/tick.js';
+import { MENUS } from '../sim/menus.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -149,6 +150,11 @@ function normalize(state) {
   // A product saved before review bases were kept is measured from its score.
   for (const p of state.products) p.reviewBase ??= p.score;
   for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; }
+  // A company saved before menus arrived one by one has them all, and shows no tips.
+  if (!('tipsSeen' in state)) {
+    state.tipsSeen = null;
+    for (const menu of MENUS) state.unlocks[menu] = 0;
+  }
   // Installed copies include the launch release even when no patch has been mailed.
   for (const p of state.products) if (p.boxed) p.boxed.patchedVersion = Math.max(1, p.boxed.patchedVersion ?? 1);
   // Per-id maps gain an entry for every id the data knows, so lookups by id never miss.
@@ -181,7 +187,7 @@ function normalize(state) {
   for (const a of notices) state.scheduled.push({ id: `sch_${a.id}`, week: state.week, kind: 'event', payload: { eventId: a.ref.eventId, subjectId: a.ref.subjectId } });
   state.scheduled = state.scheduled.filter((x) => !RETIRED_BOXED_EVENTS.includes(x.payload?.eventId));
   if (RETIRED_BOXED_EVENTS.includes(state.pendingDecision?.eventId)) state.pendingDecision = null;
-  for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= false; delete p.boxed.soldOutAsked; }
+  for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= 0; delete p.boxed.soldOutAsked; }
   state.office.expansion ??= 0;
   state.office.props ??= [];
   // A company keeps the packs it was founded with; one saved before packs existed has the base packs.

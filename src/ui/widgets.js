@@ -433,9 +433,12 @@ export function liveView(sigFn, buildFn) {
     if ((s !== sig && !busy) || force) {
       sig = s;
       binds = [];
+      // A switch that was just pressed keeps the keyboard after the rebuild.
+      const held = el.contains(document.activeElement) && document.activeElement.getAttribute('role') === 'switch' ? document.activeElement.getAttribute('aria-label') : null;
       clear(el);
       const out = buildFn(state, (fn) => binds.push(fn));
       if (out) el.append(...[].concat(out).filter(Boolean));
+      if (held) [...el.querySelectorAll('[role="switch"]')].find((x) => x.getAttribute('aria-label') === held)?.focus({ preventScroll: true });
     }
     for (const b of binds) b(state);
   }

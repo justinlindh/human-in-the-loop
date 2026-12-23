@@ -2,8 +2,8 @@
 import { B } from './balance.js';
 import { registerSystem } from './registry.js';
 import { liveProducts, findProduct } from './projects.js';
-import { boxDemand, brokenTime, churnRate, competition, joinRate, maintenanceNeed, marketSize, productAppeal, salesForce, shortOf, supportHours, supportLoad, targetCustomers, uptimeAt } from './products.js';
-import { installedCustomers } from './boxed.js';
+import { boxDemand, brokenTime, churnRate, competition, joinRate, maintenanceNeed, marketSize, onlineWeek, productAppeal, salesForce, shortOf, supportHours, supportLoad, targetCustomers, uptimeAt } from './products.js';
+import { boxedWeek, installedCustomers } from './boxed.js';
 import { perk } from './bonus.js';
 import { planWork, projectRates, weeksToShip } from './work.js';
 import { offered } from './advisors.js';
@@ -55,13 +55,15 @@ function outageCause(state, p) {
 function stockCause(state, p) {
   if (!p.boxed || p.boxed.stock > 0) return null;
   const next = [...p.boxed.deliveries].sort((a, b) => a.dueWeek - b.dueWeek)[0];
-  return { key: 'stock', label: 'The shelf is empty', urgent: true, fix: next ? null : 'order',
+  // A save can hold `true` here, which says buyers were turned away but not how many.
+  const missed = Number.isFinite(p.boxed.unmet) ? p.boxed.unmet : 0;
+  return { key: 'stock', label: 'The shelf is empty', urgent: true, fix: next ? null : 'order', worth: missed * B.preinternet.price,
     detail: next ? `${count(next.units)} copies arrive in ${weeks(Math.max(1, next.dueWeek - state.week))}` : '0 copies on the shelf' };
 }
 
 // The company with its support and upkeep shortfalls worked out from today's assignments. The saved ones are last
 // week's, and someone the player has just sent counts at once. A shortfall that rounds to 0% is none.
-function today(state) {
+export function today(state) {
   const short = (have, need) => { const x = shortOf(have, need); return x < 0.005 ? 0 : x; };
   const support = supportLoad(state);
   return { ...state, ops: { ...state.ops, supportShortfall: short(support.have, support.need), maintenanceShortfall: short(planWork(state).maintenance, maintenanceNeed(state)) } };
@@ -119,7 +121,8 @@ function measured(state, product) {
   const trusted = p.model && trustedModel(state, p);
   // Rivals count as bigger only beside this product at its best, so its own faults are never blamed on them.
   const best = productAppeal(state, { ...p, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: trusted });
-  const holds = 100 *installedCustomers(p) / marketSize(state, p.category);
+  // Customers who came with a takeover or an event can outnumber the market.
+  const holds = Math.min(100, 100 * installedCustomers(p) / marketSize(state, p.category));
   add('rivals', 'Bigger rivals', `Holds ${holds < 10 ? holds.toFixed(1) : Math.round(holds)}% of its market`, update, against({ incumbent: Math.min(rivals.incumbent, best) }));
   if (p.model) {
     const model = MODELS[p.model];
@@ -202,10 +205,43 @@ function withoutThem(state, p, rates) {
   return { delay: now !== null && then !== null ? Math.max(0, then - now) : null, stops: now !== null && then === null };
 }
 
+// A weekly amount as the game shows that product's income: by the month, or for a boxed product by the week, after
+// the retailer's share. Two digits that count; null for nothing.
+function shownCost(p, weekly, kind) {
+  if (!weekly) return null;
+  const amount = weekly * (p.boxed ? 1 - B.preinternet.retailerShare : 52 / 12);
+  return { amount: Math.max(1, Math.round(Number(amount.toPrecision(2)))), per: p.boxed ? 'week' : 'month', kind };
+}
+
+// cost: up to how much the cause costs the product now, or for an empty shelf the sales missed this week; null for
+// an outage, whose cost so far is on state.outage. The costs overlap, so they don't add up. The order holds until a
+// cause is B.causes.moveUp times the one above it, so a bigger one below shows the amount of the one above.
 export function productCauses(state, productId) {
   const p = findProduct(state, productId);
   if (!p || p.killed) return [];
-  return ranked(today(state), p).map(({ worth, ...c }) => ({ ...c, helpers: c.fix === 'staff' ? helpersFor(state, CAUSE_JOBS[c.key]) : [] }));
+  let above = Infinity;
+  return ranked(today(state), p).map(({ worth, ...c }) => {
+    if (!c.urgent) above = Math.min(above, worth);
+    return { ...c, cost: c.urgent ? shownCost(p, worth, 'missed') : shownCost(p, above, 'upTo'), helpers: c.fix === 'staff' ? helpersFor(state, CAUSE_JOBS[c.key]) : [] };
+  });
+}
+
+// How a product's customers (copies in use for a boxed one) change in the week ahead, going by today's
+// assignments: { joins, leaves, net }, whole numbers, net under zero while it loses them.
+export function customerChange(state, productId) {
+  const p = findProduct(state, productId);
+  if (!p || p.killed) return { joins: 0, leaves: 0, net: 0 };
+  const now = today(state);
+  const force = salesForce(now);
+  const target = targetCustomers(now, p);
+  if (p.boxed) {
+    const { joins, leaves } = boxedWeek(now, p, now.outage?.productId === p.id ? 0 : boxDemand(now, p, target, joinRate(now, p, force)));
+    return { joins, leaves, net: joins - leaves };
+  }
+  const { reached, kept } = onlineWeek(now, p, target, force);
+  const net = Math.round(kept - p.customers);
+  const joins = Math.max(0, net, Math.round(reached - p.customers));
+  return { joins, leaves: joins - net, net };
 }
 
 // Remembers each product's order, so causes of about the same size don't swap places every week.

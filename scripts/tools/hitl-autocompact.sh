@@ -13,6 +13,8 @@
 # are searched newest first for one whose config.json lists the name. The memory directory (handoffs live
 # in <memory>/handoffs) is --memory, else $HITL_MEMORY_DIR, else the Claude project's memory folder for
 # this checkout. The compact is scripts/team/reset-teammate.sh, logged to <memory>/reset-trial.log.
+# A PR is a lane's when the PR watch service would message that lane about it (branch prefix, then the
+# worktree for lanes that share one). HITL_LANE_REPO names another repository to read worktrees from.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=hitl-lane-paths.sh
@@ -43,8 +45,6 @@ team="$(ls -td "$teams"/session-*/ 2>/dev/null | while read -r t; do jq -e --arg
 [ -n "$team" ] || { echo "no team lists $name" >&2; exit 1; }
 
 inbox="$team/inboxes/$name.json"
-# A lane's branches carry its prefix; two lanes are named differently.
-case "$name" in integrator) prefix=integ ;; tools2) prefix=tools ;; *) prefix="$name" ;; esac
 
 # True when nothing but merges of main was pushed to PR <n> since the verdict on commit <oid>, so the lane
 # still has the fix to make: every commit of the PR is in that commit's history or is a merge. A commit the
@@ -71,7 +71,11 @@ gates() {
     echo "held: $name has unread messages"; exit 3
   fi
   local asked n oid rc
-  asked="$(cd "$repo" && gh pr list --json number,headRefName,reviews --jq ".[] | select(.headRefName | startswith(\"$prefix/\")) | .number as \$n | [.reviews[] | select(.body | test(\"^\\\\s*\\\\*\\\\*Verdict: (pass|changes requested)\\\\*\\\\*\"))] | last | select(. != null) | select(.body | test(\"^\\\\s*\\\\*\\\\*Verdict: changes requested\")) | \"\\(\$n) \\(.commit.oid // \"\")\"" 2>/dev/null)" || { echo "held: couldn't read $name's PRs from GitHub"; exit 3; }
+  asked="$(cd "$repo" && gh pr list --limit 100 --json number,headRefName,reviews --jq ".[] | .number as \$n | .headRefName as \$b | [.reviews[] | select(.body | test(\"^\\\\s*\\\\*\\\\*Verdict: (pass|changes requested)\\\\*\\\\*\"))] | last | select(. != null) | select(.body | test(\"^\\\\s*\\\\*\\\\*Verdict: changes requested\")) | \"\\(\$n) \\(.commit.oid // \"-\") \\(\$b)\"" 2>/dev/null)" || { echo "held: couldn't read $name's PRs from GitHub"; exit 3; }
+  # Lanes can share a branch prefix, so the author is worked out, not read off the prefix.
+  if [ -n "$asked" ]; then
+    asked="$(node "$HERE/lane-prs.mjs" "$name" "$team/config.json" "${HITL_LANE_REPO:-$repo}" <<<"$asked")" || { echo "held: couldn't tell which PRs are $name's"; exit 3; }
+  fi
   while read -r n oid; do
     [ -n "$n" ] || continue
     unanswered "$n" "$oid"; rc=$?

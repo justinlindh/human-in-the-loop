@@ -1776,7 +1776,7 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
             const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
             if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
           }
-          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.probe(p.id).eyes.map((v, k) => v - pos.getComponent(k))));
+          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.eyesOf(p.id).map((v, k) => v - pos.getComponent(k))));
           was.copy(pos);
         }
         if (i % 3) continue;
@@ -1797,6 +1797,97 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();
   }
+  return results;
+}
+
+// The run ends, won or lost, with the camera at a founder's desk (swoops.js ending). -> who it films.
+export function setupEnding(R, S, { won = true, reason = won ? 'anniversary' : 'bankrupt', week = [] } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  S.gameOver = { won, reason, score: 1000, epilogue: [] };
+  R.handleEvents([...week, { type: 'gameOver', won }], S);
+  return R.moments.active.find(([, m]) => m === 'ending')?.[0] ?? null;
+}
+
+// The company collapses, always with an outage running: a founder leads the repair at their desk, two
+// more have just been called to it, and something launched the same week. step() draws one frame.
+// -> who leads it.
+export function setupCollapse(R, S, step) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  S.office.placed = S.office.placed.filter((p) => p.itemId !== 'server_rack');
+  const lead = S.staff.find((p) => p.founder && !R.walkOf(p.id)?.hidden).id;
+  S.outage = { productId: S.products[0]?.id ?? null, kind: 'db_wipe', severity: 3, weeks: 9, unrecoverable: true, responderIds: [lead], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '' };
+  const leads = () => R.moments.active.some(([id, m]) => id === lead && m === 'respond');
+  for (let i = 0; i < 600 && !leads(); i++) step();
+  if (!leads()) return null;
+  S.outage.responderIds = [lead, ...S.staff.filter((p) => p.id !== lead && !p.remote && p.mood !== 'away').slice(0, 2).map((p) => p.id)];
+  for (let i = 0; i < 12; i++) step();
+  return lead;
+}
+export const endCollapse = (R, S) => setupEnding(R, S, { won: false, reason: 'collapse', week: [{ type: 'celebrate', staffId: null, cause: 'Product launched' }] });
+
+// The end of a run from all four views in each: won, lost, and lost with an outage running. The camera
+// never goes through anything and nobody's head fills the picture; while it is in close the founder
+// looks into it with the right face, nobody walks and every column is solid; it says each beat once,
+// in order; and Keep playing brings the player's own view back.
+export async function runEndingChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  const told = [], hear = (e) => told.push(e.detail);
+  addEventListener('hitl:ending', hear);
+  for (let view = 0; view < 4; view++) {
+    for (const how of ['won', 'lost', 'collapse']) {
+      const won = how === 'won', kept = S.office.placed, lead = how === 'collapse' ? setupCollapse(R, S, frame) : null;
+      told.length = 0;
+      const id = how === 'collapse' ? endCollapse(R, S) : setupEnding(R, S, { won }), start = told[0];
+      const out = { through: null, headNear: Infinity, face: 180, seen: 0, framed: 0, look: null, ghost: 1, walked: 0 };
+      const spots = new Map();
+      const { targets, drawn } = R.office.sightBlockers({ shell: true });
+      for (let i = 0; id && start && i / 30 < start.wide + 1; i++) {
+        frame();
+        const t = R.swoop.debug?.t ?? 0;
+        R.swoop.camera.getWorldPosition(pos);
+        if (pos.y < 4) {
+          if (i) {
+            way.subVectors(pos, was);
+            cast.set(was, way.clone().normalize());
+            cast.far = way.length() + 0.05;
+            const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+            if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${t.toFixed(2)} s`;
+          }
+          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.eyesOf(p.id).map((v, k) => v - pos.getComponent(k))));
+          for (const c of R.office.current.columns ?? []) out.ghost = Math.min(out.ghost, c.fade);
+        }
+        was.copy(pos);
+        for (const p of S.staff) {
+          const w = R.walkOf(p.id), at = spots.get(p.id);
+          if (!w || w.hidden) continue;
+          if (at && t > start.face && t < start.leave) out.walked = Math.max(out.walked, Math.hypot(w.at.x - at.x, w.at.z - at.z));
+          if (t <= start.face) spots.set(p.id, { ...w.at });
+        }
+        // The middle of the time it holds still beside them.
+        if (Math.abs(t - (start.face + start.leave) / 2) < dt) {
+          const { film, face } = R.probe(id);
+          out.face = film.faceCam; out.seen = film.visible; out.framed = film.framed; out.look = face;
+        }
+      }
+      const wide = R.swoop.kind === 'ending';
+      S.gameOver = null;
+      if (how === 'collapse') { S.outage = null; S.office.placed = kept; }
+      for (let i = 0; i < 90; i++) frame();
+      const beats = told.map((d) => d.phase).join(' '), left = R.swoop.active || R.moments.active.some(([, m]) => m === 'ending');
+      const pass = !!id && beats === 'start face leave wide end' && wide && !left && !out.through && out.headNear > 0.45 && out.ghost > 0.99
+        && out.face <= 35 && out.seen >= 0.6 && out.framed >= 0.8 && out.look === (won ? 'beaming' : 'worried') && out.walked < 0.05 && (how !== 'collapse' || !!lead);
+      results.push({ name: `moment:ending:${how}-${view}`, pass, who: id, lead, walkedM: +out.walked.toFixed(2), beats, cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), columnSolid: +out.ghost.toFixed(2), look: out.look, faceDeg: out.face, seen: out.seen, framed: out.framed, stays: wide, left });
+    }
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  removeEventListener('hitl:ending', hear);
   return results;
 }
 

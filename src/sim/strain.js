@@ -71,40 +71,53 @@ const VACATION_POSTS = [
 // in a row; after that the person goes anyway. Someone in a workshop goes once it has landed.
 const firstName = (p) => p.name.split(' ')[0];
 const listNames = (names) => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`);
+
+function vacationBlocker(state) {
+  const push = state.modifiers.find((m) => m.key === 'output' && m.value > 0 && m.untilWeek > state.week && VACATION_PUSHES[m.label]);
+  return state.outage ? 'the outage' : state.policies.crunch ? 'the crunch' : push ? VACATION_PUSHES[push.label] : null;
+}
+
+// One person's vacation this week, with `away` people already gone: 'left', 'postponed', or null.
+export function takeVacation(state, p, away, blockedBy = vacationBlocker(state)) {
+  const due = (state.flags.vacationDue ??= {});
+  const postponedCount = (state.flags.vacationPostponed ??= {});
+  // Spread by the person's name, which is fixed when they are hired, rather than by an id from the shared counter.
+  // Two people with the same name are told apart by their place on the staff list when the date is set.
+  const spread = ([...p.name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0) + state.staff.indexOf(p) * 101) >>> 0;
+  // The first vacation falls somewhere in the person's first year.
+  due[p.id] ??= p.hiredWeek + B.vacationFirstAfter + (spread * 7) % 52;
+  if (p.mood === 'away' || p.training || state.week < due[p.id]) return null;
+  if (blockedBy && (postponedCount[p.id] ?? 0) < B.vacationMaxPostpones) {
+    postponedCount[p.id] = (postponedCount[p.id] ?? 0) + 1;
+    due[p.id] = state.week + B.vacationPostponeWeeks;
+    p.strain = clamp((p.strain ?? 0) + B.vacationPostponeStrain, 0, 100);
+    return 'postponed';
+  }
+  if (away + 1 > Math.max(1, Math.floor(state.staff.length * B.vacationMaxShare))) {
+    due[p.id] = state.week + 1;
+    return null;
+  }
+  delete postponedCount[p.id];
+  due[p.id] = state.week + 52 + ((spread * 13) % 9) - 4;
+  goAway(state, p, { weeks: B.vacationWeeks, label: 'Vacation', backToProject: true });
+  p.stamina = Math.min(100, p.stamina + B.vacationStamina);
+  return 'left';
+}
+
 export function vacationSystem(ctx) {
   const { state, rng } = ctx;
   startBookedLeave(state, (p, leave) => { if (leave.label === TIME_OFF) sayTimeOff(ctx, p); });
   const due = (state.flags.vacationDue ??= {});
-  // Spread by the person's name, which is fixed when they are hired, rather than by an id from the shared counter.
-  // Two people with the same name are told apart by their place on the staff list when the date is set.
-  const spread = (p) => ([...p.name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0) + state.staff.indexOf(p) * 101) >>> 0;
   for (const id of Object.keys(due)) if (!state.staff.some((p) => p.id === id)) delete due[id];
-  const away = state.staff.filter((p) => p.mood === 'away').length;
-  let leaving = 0;
+  let away = state.staff.filter((p) => p.mood === 'away').length;
   const postponedCount = (state.flags.vacationPostponed ??= {});
-  const push = state.modifiers.find((m) => m.key === 'output' && m.value > 0 && m.untilWeek > state.week && VACATION_PUSHES[m.label]);
-  const blockedBy = state.outage ? 'the outage' : state.policies.crunch ? 'the crunch' : push ? VACATION_PUSHES[push.label] : null;
+  const blockedBy = vacationBlocker(state);
   const postponed = [];
   for (const p of state.staff) {
-    // The first vacation falls somewhere in the person's first year, spread by id.
-    due[p.id] ??= p.hiredWeek + B.vacationFirstAfter + (spread(p) * 7) % 52;
-    if (p.mood === 'away' || p.training || state.week < due[p.id]) continue;
-    if (blockedBy && (postponedCount[p.id] ?? 0) < B.vacationMaxPostpones) {
-      postponedCount[p.id] = (postponedCount[p.id] ?? 0) + 1;
-      due[p.id] = state.week + B.vacationPostponeWeeks;
-      p.strain = clamp((p.strain ?? 0) + B.vacationPostponeStrain, 0, 100);
-      postponed.push(firstName(p));
-      continue;
-    }
-    if ((away + leaving + 1) > Math.max(1, Math.floor(state.staff.length * B.vacationMaxShare))) {
-      due[p.id] = state.week + 1;
-      continue;
-    }
-    leaving++;
-    delete postponedCount[p.id];
-    due[p.id] = state.week + 52 + ((spread(p) * 13) % 9) - 4;
-    goAway(state, p, { weeks: B.vacationWeeks, label: 'Vacation', backToProject: true });
-    p.stamina = Math.min(100, p.stamina + B.vacationStamina);
+    const turn = takeVacation(state, p, away, blockedBy);
+    if (turn === 'postponed') postponed.push(firstName(p));
+    if (turn !== 'left') continue;
+    away++;
     emitChat(ctx, { person: p, text: pick(rng, isPeriod(state) ? PERIOD_VACATIONS : VACATION_POSTS) });
   }
   for (const id of Object.keys(postponedCount)) if (!(id in due)) delete postponedCount[id];

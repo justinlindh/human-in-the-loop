@@ -360,9 +360,9 @@ When: `(s, h) => h.live.some((p) => p.customers > 500)`
 
 ## The press is laughing `press_wrapper_mockery`
 
-market · weight 2 · cooldown 30 weeks · about one of your live products
+market · weight 2 · cooldown 30 weeks · about one of your live products with an AI model
 
-When: `(s, h) => h.live.some((p) => p.score < 6)`
+When: `(s, h) => h.live.some((p) => p.model && p.score < 6)`
 
 | Choice | Effects |
 |---|---|

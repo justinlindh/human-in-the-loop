@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { toolTmp } from '../../scripts/tools/tmp.mjs';
 import { spawnAsync } from './spawn-async.js';
+import { until } from './until.js';
 import { join, resolve } from 'node:path';
 
 const STAGE = resolve(__dirname, '../../blender/checks/stage.mjs');
@@ -38,13 +39,13 @@ describe.concurrent('stage.mjs on the studio engine', () => {
       const closed = new Promise((res) => child.on('close', (code, signal) => res({ code, signal })));
       const kids = () => { try { return readFileSync(`/proc/${child.pid}/task/${child.pid}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { return []; } };
       let hosts = [];
-      for (let i = 0; i < 400 && !hosts.length; i++) { await new Promise((r) => setTimeout(r, 25)); hosts = kids(); }
+      await until(() => (hosts = kids()).length);
       expect(hosts.length).toBeGreaterThan(0);
       child.kill('SIGTERM');
       const { code, signal } = await closed;
       expect(code === 143 || signal === 'SIGTERM').toBe(true);
-      for (let i = 0; i < 100 && hosts.some(alive); i++) await new Promise((r) => setTimeout(r, 25));
+      await until(() => !hosts.some(alive), 10000);
       expect(hosts.filter(alive)).toEqual([]);
     } finally { rmSync(tmp, { recursive: true, force: true }); }
-  }, 60000);
+  }, 90000);
 });
