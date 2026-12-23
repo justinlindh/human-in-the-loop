@@ -867,6 +867,19 @@ opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the 
 | Companies for sale | Nothing is bought | They are for sale, and where to find them |
 | The NOC (`noc_bet`) | `state.ops.noc` becomes 'humans', with `nocSince` null | Agents can watch it now, and the switch is in Ops |
 
+- **A question the first time:** an event with `firstAsk` in its data goes to the player until they have seen it once in this company. After that the office settles it like any other event.
+
+```js
+firstAsk: 'always' | 'whenQuiet'   // on an event in src/data
+state.firstAsksSeen: [eventId]     // the marked events this company's player has seen, each once; "seen" as defined above
+```
+
+  - `'always'`: every roll is a question while the event is not in `firstAsksSeen`. `B.askRates.cardChance` doesn't settle it. If the same event is already waiting in `state.asks`, the roll does nothing.
+  - `'whenQuiet'`: a question only when `state.asks` is empty and no decision is open. Otherwise that roll is settled as if the event had no mark, and the event stays unseen.
+  - It waits in the queue like any everyday ask and can run out. Unseen, it changes nothing, and it may be rolled again after `B.askRates.firstAskRetryWeeks`, or after its own cooldown if that is shorter. That holds for events that otherwise happen once a game, too.
+  - Saves without `firstAsksSeen` load with `[]`, so each marked event is asked once more.
+- **The office never takes anyone off a job.** When the office picks, in a `quietEvent` or as the default of a question left unanswered, it never picks a choice that changes the assignment of someone who isn't `idle`; mentoring and hard problems count as jobs. An idle person may be moved, so the office can still pair a junior with an idle senior. When no such choice is left, it picks one that moves nobody. The player's own answer has no such limit. Time off isn't an assignment: a no-show or a sabbatical still happens, and the person goes back to what they were doing.
+- **Always told:** three outcomes post an important Yak line: the result of an enterprise bid (`enterprise_rfp`), whoever chose to bid, with the reason when it is lost; a moonshot lab that carries on after its first check-in without the player's answer, with its weekly cost; and, in a 1990 start, ops reordering a product that sold out, with what it cost.
 - Old saves: a waiting must-answer ask stops running out, a waiting notice plays as one, and a mission or work policy that was raised but never answered is raised again. A save with `flags.nocBetAsked` set and `ops.noc` null loads with `ops.noc` 'humans', so the switch works.
 - Until they are answered, the company has no mission, and everyone works from the office.
 
@@ -890,7 +903,7 @@ Behind `B.pacing.shownExpiry`. With it off, prompts and letters keep today's wee
 { type: 'askQueued', askId, kind, priority }
 { type: 'askExpired', askId, kind }
 { type: 'askPresented', askId, kind, priority, mailId, promptId, attackId, rush }   // presentAsk opened it; mailId set for a letter, promptId for a prompt, both null for a decision (it is pendingDecision). ui brings a presented letter or prompt in front of the player
-{ type: 'quietEvent', eventId, subjectId, choice, stage }          // behind B.pacing.quietEvents: an event resolved with no card; choice is the index applied, or null for an event with no choices; stage is the resolved { prop, anchor, x, y, staffId } or null. Render stages the prop and plays any moment ambiently (subject to momentCap); ui may show a bubble. One Yak line names what happened
+{ type: 'quietEvent', eventId, subjectId, choice, stage }          // behind B.pacing.quietEvents: an event resolved with no card; choice is the index applied, or null for an event with no choices; stage is the resolved { prop, anchor, x, y, staffId } or null. Render stages the prop and plays any moment ambiently (subject to the moment cap); ui may show a bubble. One Yak line names what happened
 ```
 
 ### Drought rule (#2035)
