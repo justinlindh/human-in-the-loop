@@ -55,7 +55,7 @@ export function buildPanel(ctx, arg) {
 
   const projView = liveView(
     (s) => [y2kSeason(s), s.flags.y2k?.contracts, s.projects.map((j) => j.id).join(), (s.squads ?? []).map((q) => `${q.name}${q.posting.type}${q.posting.targetId}`).join(), s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}`).join(),
-      s.products.map((p) => `${p.id}${p.killed}${p.migrationDueWeek}`).join()].join('|'),
+      s.products.map((p) => `${p.id}${p.killed}${p.migrationDueWeek}${p.version}${p.score}`).join(), s.unlocks?.marketing].join('|'),
     (s, bind) => renderProjects(s, bind));
 
   // Starting research jumps to its project card so the player can add a team.
@@ -397,6 +397,10 @@ export function buildPanel(ctx, arg) {
         h('b', null, icon('craft'), ' Craft project'),
         h('span.small.muted', { text: 'A lovingly hand-made side project. Big meaning boost for whoever builds it.' }),
         h('button.btn.small.blue', { onclick: () => startKind({ kind: 'craft' }) }, 'Start craft project')));
+    // On the new screen Marketing is a tab of this menu, and each live product opens it picked.
+    if (live.length && (!s.unlocks || s.unlocks.marketing != null)) out.push(h('div.section.newonly', { style: { marginTop: '1em' } }, h('h3', null, 'Live products'),
+      ...live.map((p) => h('div.row.liverow', { dataset: { live: p.id } }, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `score ${p.score.toFixed(1)}` }), h('span.spacer'),
+        h('button.btn.small.blue.promote', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote')))));
     out.push(h('div.section', { style: { marginTop: '1em' } }, h('h3', null, 'Start other work'), other));
     return out;
   }

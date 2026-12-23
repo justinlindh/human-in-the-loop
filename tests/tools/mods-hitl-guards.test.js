@@ -124,7 +124,7 @@ describe('hitl-guards rules', () => {
 
   it('holds a bench that measures time, not one that only counts', () => {
     for (const c of ['node scripts/perf/bench.js --refs a,b', 'node scripts/perf/bench.js --counts && node scripts/perf/bench.js --uncapped']) expect(isTimingJob(c), c).toBe(true);
-    for (const c of ['node scripts/perf/bench.js --counts', 'nice -n 10 node scripts/perf/bench.js --refs a \\\n --counts', 'node blender/checks/golden.mjs']) expect(isTimingJob(c), c).toBe(false);
+    for (const c of ['node scripts/perf/bench.js --counts', 'nice -n 10 node scripts/perf/bench.js --refs a \\\n --counts', 'node blender/checks/golden.mjs', 'node blender/checks/golden.mjs && grep -n x scripts/perf/bench.js', 'npm run smoke; echo "see scripts/perf/bench.js"']) expect(isTimingJob(c), c).toBe(false);
   });
 
   it('reads busy cores from two /proc/stat readings, with iowait as idle', () => {
