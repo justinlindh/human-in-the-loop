@@ -9,12 +9,14 @@ mkdir -p "$tmp/bin"
 # gh pr view prints the PR the case wrote to $tmp/pr.json (or its head for --jq .headRefOid); gh pr
 # review saves the posted body; gh api lists the PR's files as the API does (filename and status, a
 # file's status being "modified" unless the case says otherwise) through the --jq filter it is given.
+# The PR has no earlier reviews.
 cat >"$tmp/bin/gh" <<EOF
 #!/usr/bin/env bash
 case "\$1 \$2" in
   "pr view") case "\$*" in *headRefOid*) echo abcdef0123456789 ;; *) cat "$tmp/pr.json" ;; esac ;;
   "api repos/"*"/pulls/9/files") f=.; while [ \$# -gt 0 ]; do [ "\$1" = --jq ] && f="\$2"; shift; done
     jq -c '.files | map({ filename: .path, status: (.status // "modified") })' "$tmp/pr.json" | jq -r "\$f" ;;
+  "api repos/"*"/pulls/9/reviews?"*) echo '[]' ;;
   "pr review") while [ \$# -gt 0 ]; do [ "\$1" = --body-file ] && cp "\$2" "$tmp/posted"; shift; done ;;
 esac
 exit 0

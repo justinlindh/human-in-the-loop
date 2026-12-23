@@ -56,7 +56,7 @@ import { dealBeats } from './deals.js';
 import { createMailButton, letterArrived, mailOn } from './mail.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
-import { GOALS, GOAL, goalReward, SIM_HAS_MEANING_UNLOCK, unlockInfo, CATALOG } from './v2content.js';
+import { GOALS, GOAL, goalReward, unlockInfo, CATALOG } from './v2content.js';
 
 // UI sound cues go out as window events so the audio lane needs no reference to the UI.
 export function sfx(name) {
@@ -87,7 +87,9 @@ export function createUI({ root, getState, dispatch, controls }) {
   const playerMenuOpen = () => !!(menu.current || ctx.modal || buildMode.on || settings.isOpen || chat.maximized);
   // Cards, launch results, the tutorial and the game's toasts wait while a spotlight holds the clock,
   // and while a scene the player let go by opening a menu still plays behind that menu.
-  const holdForMoment = () => spotlightActive() || (playerMenuOpen() && !!(controls.renderer ?? controls.getRenderer?.())?.spotlight?.());
+  // The score screen is waiting for the end of the run to be filmed: everything else waits behind it.
+  let endingHeld = () => false;
+  const holdForMoment = () => endingHeld() || spotlightActive() || (playerMenuOpen() && !!(controls.renderer ?? controls.getRenderer?.())?.spotlight?.());
   // Nothing is toasted over an open decision; it waits (a warning stays queued first).
   let decisionOpen = () => false;
   const toasts = createToasts(layer, { canShow: () => !holdForMoment() && !decisionOpen() });
@@ -268,7 +270,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     items = split.card;
     keys = keys.filter((k) => items.some((it) => it.key === k));
     // Meaning always gets its own reveal card, after the era card when they arrive together.
-    const revealMeaning = keys.includes('meaning') || (era?.eraId === 'chatgbt' && !SIM_HAS_MEANING_UNLOCK);
+    const revealMeaning = keys.includes('meaning');
     if (era) {
       const d = state.pendingDecision;
       const own = d && d.eventId === `era_${era.eraId}` ? d.title : null;
@@ -327,11 +329,13 @@ export function createUI({ root, getState, dispatch, controls }) {
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
   }) : null;
+  if (next) ctx.closeDrawer = next.closeDrawer;
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!next?.handles(d) });
   decisionOpen = () => popups.open;
-  const gameover = createGameOver({ layer, controls, sfx, act });
+  const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
+  endingHeld = () => gameover.holding;
   const trainingCard = createTrainingCard(layer, { getState });
-  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver));
+  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.holding);
   const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
   const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone) });
   watchFullscreen(layer);
@@ -361,7 +365,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (chat.onKey(e)) return true;
     if (tutorial.onKey(e)) return true;
     if (popups.onKey(e)) return true;
-    if (gameover.open) { e.preventDefault(); return true; }
+    if (gameover.open || gameover.holding) { e.preventDefault(); return true; }
     return false;
   };
 
@@ -474,7 +478,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (layer.dataset.quality !== quality) layer.dataset.quality = quality;
     hud.update(state);
     gameover.update(state);
-    popups.update(state, { holdLaunch: holdForMoment() });
+    // A question from the week the run ended comes up once the score has.
+    if (!gameover.holding) popups.update(state, { holdLaunch: holdForMoment() });
     swoopFade.update();
     next?.update(state);
     buildMode.update(state);
@@ -567,7 +572,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           if (next) { next.news(text, state); break; }
           const opts = who ? { action: () => menu.open('staff', { staffId: who.id, pickPath: true }) } : {};
           if (e.subjectId) opts.subject = String(e.subjectId);
-          opts.stillTrue = toastCondition(e.text, getState);
+          opts.stillTrue = toastCondition(e.text, getState, e.subjectId);
           toasts.push(text, e.tone, opts);
           break;
         }
