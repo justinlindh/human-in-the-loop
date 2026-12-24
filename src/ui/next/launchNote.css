@@ -1,5 +1,5 @@
 /* A launch's note: one small card in the column of the speed keys. */
-.hitl .nx .nx-launchnote { pointer-events: auto; position: relative; display: flex; align-items: stretch; width: 300px; padding: 0; background: var(--paper); border: 4px solid var(--frame); border-radius: var(--radius-chip); }
+.hitl .nx .nx-launchnote { pointer-events: auto; position: relative; display: flex; align-items: stretch; width: 360px; padding: 0; background: var(--paper); border: 4px solid var(--frame); border-radius: var(--radius-chip); }
 .hitl .nx .nx-launchnote[hidden] { display: none; }
 .hitl .nx .nx-launchnote .nx-lnbody { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); min-height: 48px; padding: var(--space-2); text-align: left; background: none; border: 0; box-shadow: none; }
 .hitl .nx .nx-lntext { min-width: 0; flex: 1; display: flex; flex-direction: column; }
@@ -14,7 +14,7 @@
 .hitl .nx .nx-launchnote .nx-lnclose { flex: none; width: 44px; background: none; border: 0; box-shadow: none; }
 .hitl .nx .nx-lnmore { position: absolute; left: -8px; right: auto; top: -8px; }
 .hitl .nx .nx-lnmore[hidden] { display: none; }
-.hitl .nx[data-size="small"] .nx-launchnote { width: 250px; }
+.hitl .nx[data-size="small"] .nx-launchnote { width: 290px; }
 .hitl .nx[data-size="phone"] .nx-launchnote { flex-basis: 100%; width: auto; }
 /* An upright phone's needs list starts below whatever stands under the keys. */
 @media (max-width: 480px) {
