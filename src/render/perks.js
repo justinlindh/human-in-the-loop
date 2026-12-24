@@ -77,10 +77,11 @@ const ASSIGN_W = { idle: 3, maintenance: 1, support: 1, sales: 1, marketing: 1, 
 const MOOD_W = { ok: 1, coasting: 1.6, burnout: 1.2 };
 
 // shut: whether something going on round a place on the floor closes the items there to new visits.
-export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut = () => false, low = () => false }) {
+// lamp: the light an open fridge borrows (fridge.js).
+export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut = () => false, low = () => false, lamp }) {
   const slots = new Map();      // `${placedId}:${i}` -> rec
   const sessions = [];
-  const fridges = createFridges({ office, parent, low });
+  const fridges = createFridges({ office, lamp });
   let clock = rnd(2, 4);
   const ballGeo = new THREE.SphereGeometry(0.028, 10, 8);
   // A ping pong paddle in the fist: the grip in the hand, the blade beyond it, face forward.
@@ -743,7 +744,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut 
   function update(dt, state) {
     cleanSlots();
     fridges.release((id) => !!recs.get(id)?.temp?.def?.fridge);
-    fridges.update(dt);
+    fridges.update(dt, state);
     turnBack();
     updateMarkers();
     updatePairs(dt);

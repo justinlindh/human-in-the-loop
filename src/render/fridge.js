@@ -5,13 +5,17 @@
 // dressFridge(g)          a built piece (office.js buildPlacedModel): what moves stays out of the merge,
 //                         and the sign, the sheet under it and the smart one's screen are written on.
 // fridgeSpot(e)           where somebody stands to open a placed one: { x, z, yaw }.
-// createFridges({ office, parent, low }) ->
+// swingsWide(office, e)    whether a placed one's door has room to open all the way.
+// createFridges({ office, lamp }) ->
 //   tick(r, dt, tp, e)    one frame of a visit (perks.js), from arriving in front of it. gone: whether
 //                         their lunch is. Returns true: it sets the pose itself.
-//   update(dt)            doors swing, lamps come on. A door nobody holds falls shut.
-//   setSign(stage)        how far the sign has got, 0 to 3.
+//   update(dt, state)     doors swing, the lamp comes on, the sign follows Yak's joke. A door nobody holds
+//                         falls shut.
+//   setSign(stage)        how far the sign has got, 0 to 3, or -1 for a bare door.
+// signStage(state)        how far a game's sign has got.
 import * as THREE from 'three';
 import { mat, color } from './materials.js';
+import { PALETTE } from './palette.js';
 
 const LOOK = { preinternet: 'fridge_old', dotcom: 'fridge_old', 'dotcom-bust': 'fridge_old', agents: 'fridge_smart', consolidation: 'fridge_smart', plateau: 'fridge_smart' };
 export const fridgeModel = (era) => LOOK[era] ?? 'fridge_white';
@@ -53,8 +57,14 @@ function tape(x, w, h) {
   for (const [px, py, a] of [[26, 26, -0.7], [w - 26, 26, 0.7], [26, h - 26, 0.7], [w - 26, h - 26, -0.7]]) { x.save(); x.translate(px, py); x.rotate(a); x.fillRect(-30, -11, 60, 22); x.restore(); }
 }
 // The sign, as far as Yak has got with it (joke_fridge_sign): put up; its "please" crossed out and a
-// footnote nobody admits to; a changelog taped under it; and taken down, which leaves the tape.
+// footnote nobody admits to; a changelog taped under it; and taken down, which leaves the tape. In a game
+// without the joke the first sign stays up.
+export function signStage(state) {
+  const joke = state?.flags?.talk?.jokes?.joke_fridge_sign;
+  return joke ? Math.min(3, joke.step - 1) : 0;
+}
 const sign = (stage) => page(`sign${stage}`, 384, 288, (x, w, h) => {
+  if (stage < 0) { x.clearRect(0, 0, w, h); return; }
   if (stage >= 3) { tape(x, w, h); return; }
   sheet(x, w, h, 'fabric_teal');
   const ink = hex('ink');
@@ -92,6 +102,7 @@ const panel = () => page('panel', 512, 384, (x, w, h) => {
 const LEAF = ['fridge_door', 'fridge_handle', 'fridge_magnets', 'fridge_sign_screen', 'fridge_log_screen', 'fridge_panel_screen'];
 const HINGE = new THREE.Vector3(0.38, 0, 0.252);   // either side of the front, in the model's own metres
 const OPEN = 2.5;                                  // radians: wide, so that whoever looks in can stand at the hinge
+const NARROW = 1.5;                                // with something beside it: straight out, over its own front tile
 let stage = 0;
 export function dressFridge(g) {
   for (const name of [...LEAF, 'fridge_lunch', 'fridge_iou']) {
@@ -115,8 +126,19 @@ const hangs = (rotY) => (Math.cos(rotY) - Math.sin(rotY) >= -1e-6 ? -1 : 1);
 const inRoom = (t, x, z) => ({ x: t.x + Math.cos(t.rotY) * x + Math.sin(t.rotY) * z, z: t.z - Math.sin(t.rotY) * x + Math.cos(t.rotY) * z });
 // Where they stand, [metres toward the hinge, metres in front]: at the handle; out of the door's way; and
 // looking in from beside the hinge, side-on to the player, whose view of the shelves they leave free.
-const AT = { handle: [-0.08, 0.52], clear: [0.02, 0.88], look: [0.34, 0.56] };
-const INTO = 1.15;                                // radians they face from straight on, across into the shelves
+const AT = { handle: [-0.08, 0.52], clear: [0.02, 0.88], look: [0.34, 0.56], narrow: [0.02, 0.6] };
+const INTO = 1.15, STRAIGHT = 0.3;                // radians they face from straight on, across into the shelves
+// Whether the door has room to swing wide: nothing on the tiles beside its hinge, nor a wall or a pillar.
+export function swingsWide(office, e) {
+  const t = e.target, side = hangs(t.rotY), L = office.current?.L;
+  const inIt = (r, p) => Math.abs(p.x - r.x) < r.w / 2 - 0.05 && Math.abs(p.z - r.z) < r.h / 2 - 0.05;
+  return [0, 1].every((off) => {
+    const p = inRoom(t, side, off);
+    if (L && (Math.abs(p.x) > L.W / 2 || Math.abs(p.z) > L.D / 2)) return false;
+    if ((office.current?.columns ?? []).some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 0.7)) return false;
+    return ![...office.placed.values()].some((o) => o !== e && o.target && inIt(o.target, p));
+  });
+}
 const frontOf = (e) => HINGE.clone().setX(0).applyMatrix4(e.obj.userData.fit).z;
 const stand = (e, [aside, off]) => inRoom(e.target, hangs(e.target.rotY) * aside, frontOf(e) + off);
 const between = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
@@ -135,11 +157,19 @@ const G = { grab: 0.45, pull: 1.25, look: 1.75, reach: 3.1, froze: 3.9, room: 5.
 export const FRIDGE_S = { visit: T.end, gone: G.end };
 const smooth = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 
-export function createFridges({ office, parent, low = () => false }) {
-  const doors = new Map();      // placed id -> { by, want, ajar, obj, base }
-  let light = null, carton = null;
+// lamp(p, intensity, colour, reach): the light it borrows, which is there from the start (lighting.js), so
+// the first door to open builds no shaders. p null gives it back.
+const LIT = { intensity: 1.25, reach: 2.2 };
+export function createFridges({ office, lamp = () => {} }) {
+  const doors = new Map();      // placed id -> { by, want, ajar, wide, obj, base }
+  let lit = false, carton = null;
 
-  const doorOf = (id) => { let d = doors.get(id); if (!d) doors.set(id, (d = { by: null, want: 0, ajar: 0, gone: false, obj: null, base: null })); return d; };
+  const doorOf = (id) => { let d = doors.get(id); if (!d) doors.set(id, (d = { by: null, want: 0, ajar: 0, wide: true, gone: false, obj: null, base: null })); return d; };
+  // How far it opens is settled as it starts to.
+  function pull(e, d, want) {
+    if (want && !d.want && d.ajar < 0.02) d.wide = swingsWide(office, e);
+    d.want = want;
+  }
   function hang(e, d) {
     d.obj = e.obj;
     d.side = hangs(e.target.rotY);
@@ -152,7 +182,7 @@ export function createFridges({ office, parent, low = () => false }) {
   }
   const turn = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   function swing(d) {
-    turn.setFromAxisAngle(UP, d.side * d.ajar * OPEN);
+    turn.setFromAxisAngle(UP, d.side * d.ajar * (d.wide ? OPEN : NARROW));
     for (const { o, p, q } of d.base) {
       o.position.copy(p).sub(d.at).applyQuaternion(turn).add(d.at);
       o.quaternion.copy(turn).multiply(q);
@@ -160,14 +190,6 @@ export function createFridges({ office, parent, low = () => false }) {
     }
   }
 
-  function lamp() {
-    if (light) return light;
-    light = new THREE.PointLight(color('window_day').clone(), 0, 2.2, 1.2);   // cold, against the warm room
-    light.name = 'fridge_light';
-    light.castShadow = false;
-    parent.add(light);
-    return light;
-  }
   function drink() {
     if (!carton) {
       carton = new THREE.Group();
@@ -189,15 +211,17 @@ export function createFridges({ office, parent, low = () => false }) {
     tp.t = 1;                  // it says itself when it is over
     d.by = r.id;
     d.gone = !!tp.gone;
-    d.want = t > S.grab && t < S.push ? 1 : 0;
+    pull(e, d, t > S.grab && t < S.push ? 1 : 0);
     // Back out of the door's way as it comes, in beside the hinge once it is past, and out again to push it.
-    const leg = [[S.grab, S.pull, AT.handle, AT.clear], [S.pull, S.look, AT.clear, AT.look], [S.push - 0.45, S.push, AT.look, AT.clear]].findLast(([from]) => t >= from);
+    // A door that only opens straight out stands where the hinge is, so they look in from the middle.
+    const look = d.wide ? AT.look : AT.narrow, into = d.wide ? INTO : STRAIGHT;
+    const leg = [[S.grab, S.pull, AT.handle, AT.clear], [S.pull, S.look, AT.clear, look], [S.push - 0.45, S.push, look, AT.clear]].findLast(([from]) => t >= from);
     const p = stand(e, leg ? between(leg[2], leg[3], smooth((t - leg[0]) / (leg[1] - leg[0]))) : AT.handle);
     r.pos.set(p.x, 0, p.z);
     tp.goal.x = p.x; tp.goal.z = p.z;
     const face = (name) => { if (tp.face !== name) { tp.face = name; c.express(name, { hold: name ? Infinity : 0, blend: 0.25 }); } };
     // A turn away from the hinge looks across into the shelves; the other way is round to the room.
-    let yaw = t >= S.pull && t < S.push - 0.45 ? home + side * INTO : home;
+    let yaw = t >= S.pull && t < S.push - 0.45 ? home + side * into : home;
     if (t < S.pull) { c.setAnim('fridgepull'); face(null); }
     else if (t >= S.push - 0.3 && t < S.shut) { c.setAnim('fridgepush'); if (!tp.gone) face(null); }
     else if (tp.gone) {
@@ -218,8 +242,15 @@ export function createFridges({ office, parent, low = () => false }) {
     return true;
   }
 
-  function update(dt) {
-    let lit = null;
+  function setSign(n) {
+    const next = Math.max(-1, Math.min(3, n | 0));
+    if (next === stage) return;
+    stage = next;
+    for (const e of office.placed.values()) if (e.itemId === 'fridge') write(e.obj);
+  }
+  function update(dt, state) {
+    let open = null;
+    if (state) setSign(signStage(state));
     for (const [id, d] of doors) {
       const e = office.placed.get(id);
       if (!e) { doors.delete(id); continue; }
@@ -229,25 +260,25 @@ export function createFridges({ office, parent, low = () => false }) {
       if (Math.abs(d.want - d.ajar) < 0.004) d.ajar = d.want;
       if (was !== d.ajar || !d.swung) { swing(d); d.swung = true; }
       const lunch = e.obj.getObjectByName('fridge_lunch'), iou = e.obj.getObjectByName('fridge_iou');
-      if (lunch && d.ajar < 0.02) { lunch.visible = !d.gone; iou.visible = d.gone; }
-      if (d.ajar > 0.02) lit = { e, d };
+      if (d.ajar < 0.02) d.note = d.gone;
+      const whole = e.panel?.whole ?? true;      // see-through (see-through.js), it has nothing in it
+      if (lunch) { lunch.visible = whole && !d.note; iou.visible = whole && !!d.note; }
+      if (d.ajar > 0.02) open = { e, d };
     }
-    if (low()) { if (light) light.intensity = 0; return; }
-    if (lit) {
-      const l = lamp(), p = inRoom(lit.e.target, -0.12 * lit.d.side, frontOf(lit.e) + 0.16);
-      l.position.set(p.x, 0.8, p.z);
-      l.intensity = 1.25 * smooth(lit.d.ajar * 1.4);
-    } else if (light) light.intensity = 0;
+    if (open) {
+      const p = inRoom(open.e.target, -0.12 * open.d.side, frontOf(open.e) + 0.16);
+      lamp({ x: p.x, y: 0.8, z: p.z }, LIT.intensity * smooth(open.d.ajar * 1.4), PALETTE.window_day, LIT.reach);   // cold, against the warm room
+    } else if (lit) lamp(null);
+    lit = !!open;
   }
   // Whoever had a door and went off (a visit cut short) lets go of it.
   function release(holds) { for (const d of doors.values()) if (d.by && !holds(d.by)) { d.by = null; d.want = 0; } }
 
   return {
-    tick, update, release,
-    setSign(n) { stage = Math.max(0, Math.min(3, n | 0)); for (const e of office.placed.values()) if (e.itemId === 'fridge') write(e.obj); },
+    tick, update, release, setSign,
     // Checks: holds a placed one's door open, or lets it fall shut.
-    open(id, on = true, gone = false) { Object.assign(doorOf(id), { want: on ? 1 : 0, gone }); },
-    get debug() { return [...doors].map(([id, d]) => ({ id, by: d.by, ajar: +d.ajar.toFixed(2), gone: d.gone, side: d.side })); },
+    open(id, on = true, gone = false) { const e = office.placed.get(id), d = doorOf(id); if (e) pull(e, d, on ? 1 : 0); d.gone = gone; },
+    get debug() { return [...doors].map(([id, d]) => ({ id, by: d.by, ajar: +d.ajar.toFixed(2), wide: d.wide, gone: d.gone, side: d.side })); },
   };
 }
 
