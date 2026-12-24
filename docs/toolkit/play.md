@@ -10,5 +10,7 @@ Each frame it answers decisions (`--choose 'event_id=1,other=0'`, else `--defaul
 
 `--out clip.mp4` records every `--every`-th frame (30 fps; the frames in `<out>-frames/` are removed after encoding unless `--keep-frames`). `--log log.json` writes one row per frame: week, clock (frozen, spotlight, busy), the open decision and the answer given, the outage (kind, weeks, eta, responders), the camera zoom, the focus point on screen, the people on screen with their boxes (pixels, as `onscreen.mjs` reports them), with `--panels` the visible UI panels (element, first line of text, rect, as `onscreen.mjs` lists them, read without finishing transitions so playback is untouched, so a panel's rect differs between runs while a UI transition is still playing; compare rects only once it has settled), and whatever `--log-js '<js over S, R>'` returns (an object merged into the row). Pair it with `scripts/events/find.js --where ...` (its snapshot path goes to `--snapshot`) to go from a state query to a clip in two commands. It takes the render lock for its GL mode (`--software` for SwiftShader); use `timeout` and `nice`.
 
+`--query 'ui=next'` adds page parameters, so the same run plays on the new interface: its question card is answered and its other cards are dismissed the same way, and `--panels` lists its parts as `.nx-*`.
+
 For reels and trailer shots pass `--focus-yield`, so the moment's own camera frames the scene; the default hold on `--focus` is for inspecting one person or place.
 
