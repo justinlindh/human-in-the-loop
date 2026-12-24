@@ -327,6 +327,8 @@ export const B = {
   // most one taste remark per tasteGapWeeks (tasteChance a week once the gap has passed), and a swapChance a
   // week that someone changes the station to theirs.
   boombox: { enabled: true, cost: 350, radius: 3, meaning: 0.05, tasteGapWeeks: 6, tasteChance: 0.5, argueChance: 0.35, swapChance: 0.012 },
+  // The office fridge: its price, and its change to the extra strain of Crunch Mode (crunchStrain), as a fraction.
+  fridge: { price: 1200, crunchStrain: -1 / 3 },
   // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.
   pacing: {
     askQueue: true, askExpiry: true, askRates: true, letterMail: true, quietEvents: true,

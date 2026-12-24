@@ -1,6 +1,11 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { Group } from 'three';
+import { createMillion, LATE_S, LAST_CALL_S } from './million.js';
+
+// Only the tests in this process: the check's face needs a canvas.
+vi.mock('./big-check.js', async (real) => ({ ...await real(), createBigCheck: () => ({ held: () => new Group(), wall() {}, hung: null }) }));
 
 // The giant check for the first $1M month on the studio engine: the whole renderer, in a process of its own.
 const ROOT = resolve(__dirname, '../..');
@@ -179,6 +184,34 @@ function crowded() {
   process.exit(0);
 `;
 }
+// The goal is reached with a standup in every state it can be in: how long until the check is shown.
+function standups() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: 1280, height: 720 });
+  const S = made ?? state, M = R.million, out = {};
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); if (note?.() === false) return; } };
+  const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
+  const reach = () => { goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S); };
+  const lines = S.staff.slice(0, 8).map((p, i) => ({ staffId: p.id, text: 'Line ' + (i + 1) + ' of the plan for this week.' }));
+  // A week back counts as a loaded game, so this standup is held in person however recent the last one was.
+  const standup = () => { S.week -= 1; R.handleEvents([{ type: 'standup', mode: 'daily', lines }], S); };
+  const inIt = () => S.staff.filter((p) => R.walkOf(p.id)?.temp?.standup).length;
+  const fresh = () => { M.reset(); goal(false); run(75); };
+  const watch = (more = {}) => { let t = 0; run(130, () => { t += 1 / 30; return M.debug.phase !== 'show'; }); return { ...more, seconds: t }; };
+  fresh(); reach(); out.alone = watch();
+  fresh(); standup(); run(0.5); const gathered = inIt(); reach(); out.gathering = watch({ gathered });
+  fresh(); standup(); run(6); const talking = inIt(); reach(); out.talking = watch({ gathered: talking });
+  fresh(); reach(); run(20, () => M.debug.phase !== 'meet'); run(0.4); const phase = M.debug.phase; standup(); out.meeting = watch({ phase });
+  S.pendingDecision = { id: 'q' };
+  fresh(); reach(); run(1); standup(); S.pendingDecision = null; out.waiting = watch();
+  // Afterwards the standups are back.
+  run(20); standup(); run(1); out.after = inIt();
+  console.log('RESULT ' + JSON.stringify(out));
+  process.exit(0);
+`;
+}
 function played(script) {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
   const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
@@ -247,6 +280,80 @@ describe('the first $1M month', () => {
     expect(got.shown).toBeGreaterThan(140);
     expect(got.party).toBeGreaterThan(0);
   }, 240000);
+  it('goes before a standup, whether it is gathering, talking, about to start or due while the check waits', () => {
+    const got = played(standups());
+    if (process.env.SHOW) console.log(JSON.stringify(got));
+    expect(got.gathering.gathered).toBeGreaterThan(3);
+    expect(got.talking.gathered).toBeGreaterThan(3);
+    expect(got.meeting.phase).toBe('meet');
+    for (const k of ['gathering', 'talking', 'meeting', 'waiting']) expect(got[k].seconds, k).toBeLessThan(got.alone.seconds + 6);
+    expect(got.after).toBeGreaterThan(3);
+  }, 240000);
+  // An empty floor with the camera looking along z: the two founders, and people who walk past in x.
+  function crossing(walkers) {
+    const recs = new Map(), person = (id, x, z, path = [], speed = 1.2) => {
+      const r = { id, mode: 'placed', staff: { founder: !path.length, hiredWeek: 0, mood: 'ok' }, pos: { x, z }, yaw: 0, path, speed, temp: null,
+        char: { seated: false, express() {}, probe: () => ({ hands: [{ y: 0.5 }, { y: 0.5 }] }) } };
+      recs.set(id, r);
+      return r;
+    };
+    person('a', 0, -2); person('b', 1, -2);
+    const m = createMillion({ office: { current: { L: { W: 14, D: 14 }, columns: [] }, nav: () => ({ isBlocked: () => false }) }, recs, parent: new Group(),
+      walkTo: (r, goal) => { r.pos.x = goal.x; r.pos.z = goal.z; }, spotlights: { begin: () => 'key', end() {} }, clear: () => true, busy: () => false,
+      sinceStaged: () => 999, getYaw: () => 0, party() {}, banner() {} });
+    m.sync({ companyName: 'Test', goals: {} });
+    m.land([{ type: 'goal', goalId: 'mrr_1m' }]);
+    m.update(0);
+    const { spot } = m.debug, seen = [];
+    const past = walkers.map((w, i) => person(`w${i}`, spot.x + w.from, spot.z + 1.5, [{ x: spot.x + 5, z: spot.z + 1.5 }], w.speed));
+    // `sits` is somebody at a desk in the picture, who gets up when the party starts.
+    walkers.forEach((w, i) => { if (w.sits) past[i].path = []; });
+    for (let t = 0; t < 12 && m.active; t += 1 / 30) {
+      m.update(1 / 30);
+      if (m.debug.phase === 'show' && seen.length === 60) walkers.forEach((w, i) => { if (w.sits) past[i].path = [{ x: spot.x, z: spot.z + 1.5 }]; });
+      for (const r of past) if (r.path.length && !m.keepsOut(r)) {
+        r.pos.x += r.speed / 30;
+        if (r.pos.x >= r.path[0].x) r.path = [];
+      }
+      if (m.debug.phase === 'show') seen.push(past.map((r) => r.pos.x - spot.x));
+    }
+    return { seen, over: !m.active };
+  }
+  it('lets someone already in the picture walk out of it first, and stops the next one before it', () => {
+    const { seen, over } = crossing([{ from: 0 }, { from: -2.5 }]);
+    expect(over).toBe(true);
+    expect(seen.length).toBeGreaterThan(140);
+    for (const [first, next] of seen) {
+      expect(first).toBeGreaterThan(1);
+      expect(next).toBeLessThan(-1);
+    }
+  });
+  it('starts within a few seconds even when someone is slow, and they still walk on out', () => {
+    const { seen, over } = crossing([{ from: -0.9, speed: 0.4 }]);
+    expect(over).toBe(true);
+    expect(seen.length).toBeGreaterThan(140);
+    expect(seen[0][0]).toBeLessThan(1.1);
+    expect(seen.at(-1)[0]).toBeGreaterThan(1.1);
+  });
+  it('keeps someone sitting in the picture from stepping in front of it when the party starts', () => {
+    const { seen, over } = crossing([{ from: -0.6, sits: true }]);
+    expect(over).toBe(true);
+    expect(seen.length).toBeGreaterThan(140);
+    for (const [x] of seen) expect(x).toBeCloseTo(-0.6);
+  });
+  it('leaves a minute after another scene, unless it has waited that long itself', () => {
+    let tries = 0;
+    const m = createMillion({ office: { current: null }, recs: new Map(), spotlights: { end() {} }, clear: () => { tries++; return true; }, sinceStaged: () => 5, party() {} });
+    const run = (seconds) => { for (let i = 0; i < seconds * 10; i++) m.update(0.1); };
+    m.land([{ type: 'goal', goalId: 'mrr_1m' }]);
+    expect(m.wanted).toBe(true);
+    run(LATE_S - 1);
+    expect(tries).toBe(0);
+    run(2);
+    expect(tries).toBeGreaterThan(0);
+    run(LAST_CALL_S);
+    expect(m.wanted).toBe(false);
+  });
   it('ends at a press', () => { expect(out.cut).toEqual({ cut: true, hung: true }); });
   it('throws the ordinary party when no place comes free', () => {
     expect(out.late.party).toBeGreaterThan(5);
