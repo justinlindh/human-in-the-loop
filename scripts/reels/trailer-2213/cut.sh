@@ -44,6 +44,7 @@ if [ "$which" = a ]; then
   lines=(1 7 12.5 19.5 34 52 58 70 76)
   voice="$AU/A_human_resources" bed="$AU/A_human_resources/music_resources_s42102.wav"
   quiet='between(t,41,51)'
+  dips=(6.8:8.2 19.3:20.8)
 else
   # One Desk: a year on screen at each desk, always in the same framing.
   beat d1990 1.5 6.5 1990
@@ -64,25 +65,36 @@ else
   lines=(2 21 36 59.5 71.5 78)
   voice="$AU/B_one_desk" bed="$AU/B_one_desk/music_1_onedesk_s42000.wav"
   quiet='between(t,43,53)'
+  dips=()
 fi
 
 kit_cut "$P/picture.mp4" "${parts[@]}"
 
-# The bed ducks under each of the narrator's lines and drops out while the printer track runs; the
-# game's own sounds sit under the voice.
+# The bed ramps down under each of the narrator's lines and drops out while the printer track runs.
+# The game's own sounds sit under the voice, and lower still in the dips a cut names.
+# ramp <from> <to> <in> <out>: an envelope rising over <in> s before <from> and falling over <out> s after <to>.
+ramp() { echo "clip(min((t-($1)+$3)/$3,(($2)+$4-t)/$4),0,1)"; }
 inputs=(-i "$P/picture.mp4" -i "$bed")
-fc="[0:a]volume=0.6[g];[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=0:enable='${quiet}'[m];"
+duck=0
 voices=""
+lc=""
 i=2
 for at in "${lines[@]}"; do
-  inputs+=(-i "$voice/line_$(printf %02d $((i - 1))).wav")
+  wav="$voice/line_$(printf %02d $((i - 1))).wav"
+  inputs+=(-i "$wav")
   ms=$(awk -v a="$at" 'BEGIN{printf "%d", a*1000}')
-  fc+="[$i:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[l$i];"
+  duck="max($duck,$(ramp "$at" "$at+$(_kit_dur "$wav")" 0.25 0.8))"
+  lc+="[$i:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[l$i];"
   voices+="[l$i]"
   i=$((i + 1))
 done
-fc+="${voices}amix=inputs=$((i - 2)):normalize=0:duration=longest,apad,asplit[v][key];"
-fc+="[m][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[duck];"
-fc+="[g][duck][v]amix=inputs=3:normalize=0:duration=first,volume=2,alimiter=limit=0.89:level=false[a]"
+low=0
+for dip in "${dips[@]}"; do
+  low="max($low,$(ramp "${dip%:*}" "${dip#*:}" 0.2 0.2))"
+done
+fc="[0:a]volume='0.6-0.35*$low':eval=frame[g];"
+fc+="[1:a]aresample=48000,aformat=channel_layouts=stereo,volume='1-0.6*$duck':eval=frame,volume=0:enable='${quiet}'[m];"
+fc+="${lc}${voices}amix=inputs=$((i - 2)):normalize=0:duration=longest,apad[v];"
+fc+="[g][m][v]amix=inputs=3:normalize=0:duration=first,volume=2.75,alimiter=limit=0.7:level=false[a]"
 _kit_ff "${inputs[@]}" -filter_complex "$fc" -map 0:v -map "[a]" -c:v copy $(_kit_aenc) -movflags +faststart "$OUT"
 echo "$OUT $(_kit_dur "$OUT")"
