@@ -641,6 +641,8 @@ const LEFT = { duck: 'left_duck', cactus: 'left_cactus', globe: 'left_globe' };
 // it moves over or shrinks a little.
 const LEFT_AT = { x: 0.38, z: -0.36 }, LEFT_SIZES = [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52], LEFT_TURNS = [0, -Math.PI / 2];
 const LEFT_HANG = 0.08;  // metres it may stick out past the desk's side
+// The camera has to see it down to a quarter of its height, past the sitter's head with hair or a hat.
+const LEFT_SIGHT = { r: 0.3, up: 0.25 };
 const BEFORE_SCREEN = { x0: -0.2, x1: 0.2, z0: -1, z1: 1 }, HEAD_DOWN = { x0: -0.32, x1: 0.32, z0: -0.25, z1: 1 };   // where a sleeper's head and hair lie
 // Null when nothing fits: it never goes on the floor or on somebody else's desk.
 function leftThing(office, deskId, model, others) {
@@ -654,8 +656,8 @@ function leftThing(office, deskId, model, others) {
   let best = null;
   search: for (const size of LEFT_SIZES) for (const rot of LEFT_TURNS) {
     item.scale.setScalar(size);
-    const spot = deskSpot(e, g, LEFT_AT.x, LEFT_AT.z, rot, 0, around, [...others, BEFORE_SCREEN, HEAD_DOWN], true, debug, model, LEFT_HANG);
-    if (spot && !best) best = { spot, size, rot };
+    const spot = deskSpot(e, g, LEFT_AT.x, LEFT_AT.z, rot, 0, around, [...others, BEFORE_SCREEN, HEAD_DOWN], true, debug, model, LEFT_HANG, LEFT_SIGHT);
+    if (spot && (!best || spot.hidden < best.spot.hidden)) best = { spot, size, rot };
     if (spot && !spot.hidden) { best = { spot, size, rot }; break search; }
   }
   if (!best) return null;
@@ -777,7 +779,8 @@ function deskGrid(e, hands = true) {
 // overhang: how far past the desk's side edges the prop may stick out (a stack of boxes), and only
 // where none of `around` (world boxes of the items near the desk) is under the part that sticks out.
 // hang: the same, but past the sides of this desk's own top, which may be narrower than the grid.
-function deskSpot(e, g, lx, lz, rot, overhang = 0, around = [], others = [], hands = true, debug, moment, hang = 0) {
+// sight: how wide the sitter is taken to be (r), and how far up the prop the camera looks (up, a share).
+function deskSpot(e, g, lx, lz, rot, overhang = 0, around = [], others = [], hands = true, debug, moment, hang = 0, sight = { r: SITTER_R, up: 0.6 }) {
   g.position.set(0, 0, 0);
   g.rotation.y = rot;
   g.updateMatrixWorld(true);
@@ -809,7 +812,7 @@ function deskSpot(e, g, lx, lz, rot, overhang = 0, around = [], others = [], han
   function* radii() { for (let d = CELL; d < 1.4; d += CELL) yield d; }
   // The nearest clear spot the default camera sees past the desk's monitor and its sitter; else the
   // one it sees best.
-  const hidden = (q) => blockedFromView(e, q.x, (b.min.x + b.max.x) / 2, b.max.x - b.min.x, q.z + (b.min.z + b.max.z) / 2, TOP_Y + b.max.y * 0.6);
+  const hidden = (q) => blockedFromView(e, q.x, (b.min.x + b.max.x) / 2, b.max.x - b.min.x, q.z + (b.min.z + b.max.z) / 2, TOP_Y + b.max.y * sight.up, sight.r);
   const spot = pickSpot({ x: lx, z: lz }, { ring: { centerFirst: true, radii: radii(), count: (d) => Math.max(8, Math.round(d * 60)) },
     needs: ['clear'], checks: { clear: (q) => fits(q.x, q.z) }, score: hidden, minScore: 0, debug, moment, search: 'desk',
   });
@@ -824,7 +827,7 @@ const VIEW0_PITCH = Math.atan(1 / Math.SQRT2), VIEW0_YAW = Math.PI / 4;
 const VIEW0 = new THREE.Vector3(Math.sin(VIEW0_YAW) * Math.cos(VIEW0_PITCH), Math.sin(VIEW0_PITCH), Math.cos(VIEW0_YAW) * Math.cos(VIEW0_PITCH));
 const SITTER_R = 0.24, SITTER_H = 1.3;
 const sightRay = new THREE.Raycaster(), SIGHT = new THREE.Vector3();
-function blockedFromView(e, x, cx, w, z, y) {
+function blockedFromView(e, x, cx, w, z, y, sitterR = SITTER_R) {
   const o = e.obj;
   o.updateMatrixWorld(true);
   sightRay.far = 4;
@@ -838,7 +841,7 @@ function blockedFromView(e, x, cx, w, z, y) {
       // The ray's nearest pass by the seat's upright axis, below head height.
       const hx = VIEW0.x, hz = VIEW0.z, hl = hx * hx + hz * hz;
       const t = ((seat.x - p.x) * hx + (seat.z - p.z) * hz) / hl;
-      if (t > 0 && p.y + t * VIEW0.y < SITTER_H) hit = Math.hypot(p.x + t * hx - seat.x, p.z + t * hz - seat.z) < SITTER_R;
+      if (t > 0 && p.y + t * VIEW0.y < SITTER_H) hit = Math.hypot(p.x + t * hx - seat.x, p.z + t * hz - seat.z) < sitterR;
     }
     if (hit) n++;
   }
