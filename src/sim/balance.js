@@ -270,7 +270,7 @@ export const B = {
   // exit; the higher exit bar keeps the share about level. It multiplies the start's exitMrrMult.
   earlyOffices: { exitMrrMult: 1.04 },
   // The first and last week in which the middle Classic company should move into each office. No rule reads this:
-  // it is a target for the balance test and scripts/pace.js.
+  // it is a target for the balance test.
   officeWeeks: { floor: [52, 78], hq: [182, 286] },
   // Takeover scoreShare targets use the same ratio of means, including the inherited career.
   // Derive scoreMult from the target and the mean before the factor. Re-measure after factor, balance or bot changes,
