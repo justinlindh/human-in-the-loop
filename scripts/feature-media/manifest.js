@@ -368,7 +368,7 @@ export const ITEMS = [
     // The page's loop opens on the laptop going live beside the red button, so its still picture says
     // what the loop is about; the wide opening follows at the end.
     out: [{ path: 'moments/launch.mp4', size: '1280x720', from: 7, seconds: 11, loop: 'none' },
-      { path: 'media/loops/launch.mp4', size: '1280x720', from: 7, seconds: 11, loop: 'none', wrap: 2.6, crf: 27, webm: true, webmCrf: 39, poster: 'img/loops/launch.webp' }],
+      { path: 'media/loops/launch.mp4', size: '1280x720', from: 7, seconds: 11, loop: 'none', wrap: 2.73, crf: 27, webm: true, webmCrf: 39, poster: 'img/loops/launch.webp' }],
   },
   {
     id: 'site-hq-night', title: 'Landing page: the HQ at night', ...OFFICE(500, HQ, 'night', FACES.hq), still: true,
@@ -523,8 +523,9 @@ export const ITEMS = [
     actions: [...CLEAR_EARLY, { at: 3.3, js: KEY('t', 'KeyT') }, { at: 4, js: CLICK_STARTS('Squads') }],
     screenshots: [4.6],
     // Close on the People panel, about half the width so it reads at page size, with a strip of the office
-    // beside it. It starts above the panel's header and ends below the second squad's members.
-    out: [{ path: 'img/squads.webp', size: '1280x720', crop: { x: 740 / 1920, y: 105 / 1080, w: 1180 / 1920, h: 664 / 1080 }, publishAs: 'site-still-squads' }], publish: true,
+    // beside it. It starts above the panel's header and ends below the second squad's members. 16:10, as
+    // the page's feature cards show it.
+    out: [{ path: 'img/squads.webp', size: '1280x800', crop: { x: 858 / 1920, y: 105 / 1080, w: 1062 / 1920, h: 664 / 1080 }, publishAs: 'site-still-squads' }], publish: true,
   },
 
   {
@@ -543,7 +544,7 @@ export const ITEMS = [
     screenshots: [10, 14, 18],
     // Cropped round the smoking rack and the bill card, from after the incident footer has left
     // the card (so the blend at the loop point never changes the card) and people have stopped walking.
-    out: [{ ...LOOP('automation', 16.5, 4.3, { x: 480 / 1920, y: 254 / 1080, w: 1440 / 1920, h: 810 / 1080 }, 29), xfade: 0.8 }],
+    out: [{ ...LOOP('automation', 16.5, 4.3, { x: 624 / 1920, y: 254 / 1080, w: 1296 / 1920, h: 810 / 1080 }, 29), size: '1280x800', xfade: 0.8 }],
   },
 
   // New on the page: Yak, the Office Space nods, and decisions you can see.
