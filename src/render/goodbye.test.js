@@ -91,7 +91,9 @@ describe('the way out', () => {
 });
 
 describe('what the caption says', () => {
-  const line = (years, face = 'ok', name = 'Raj Mishra') => goodbyeLine({ id: 's4', name, hiredWeek: 100 }, 100 + Math.round(years * 52), face);
+  const line = (years, reason = 'moved_on', name = 'Raj Mishra', id = 's4') => goodbyeLine({ id, name, hiredWeek: 100 }, 100 + Math.round(years * 52), reason);
+  // Every wording for one reason, over many leavers.
+  const all = (reason) => new Set(Array.from({ length: 40 }, (_, i) => line(9, reason, 'Raj Mishra', `s${i}`)));
   it('names them and counts whole years in words', () => {
     expect(line(8)).toMatch(/Raj Mishra.*\beight\b/);
     expect(line(9.9)).toMatch(/\bnine\b/);
@@ -99,14 +101,19 @@ describe('what the caption says', () => {
     expect(line(21)).toMatch(/\btwenty-one\b/);
   });
   it('leaves nothing to fill in, whatever the name', () => {
-    for (const face of Object.keys(LINES)) for (const name of ['Raj Mishra', 'A$&B $1']) {
-      expect(line(9, face, name)).toContain(name);
-      expect(line(9, face, name)).not.toMatch(/[{}]|undefined/);
+    for (const reason of Object.keys(LINES)) for (const name of ['Raj Mishra', 'A$&B $1']) {
+      expect(line(9, reason, name)).toContain(name);
+      expect(line(9, reason, name)).not.toMatch(/[{}]|undefined/);
     }
   });
-  it('is quieter after a burnout', () => {
-    expect(LINES.ok).not.toContain(LINES.sad[0]);
-    expect(LINES.sad.map((s) => s.replace('{name}', 'Raj Mishra').replace('{years}', 'nine'))).toContain(line(9, 'sad'));
+  it('says why they go, in every wording it has for that', () => {
+    for (const reason of Object.keys(LINES)) expect(all(reason).size).toBe(LINES[reason].length);
+    expect([...all('burnout')].every((s) => s.includes('burnt out'))).toBe(true);
+    expect([...all('poached')].every((s) => /another (company|offer)/i.test(s))).toBe(true);
+    expect([...all('something else')].sort()).toEqual([...all('moved_on')].sort());
+  });
+  it('says the same thing about the same person every time', () => {
+    expect(line(9, 'poached')).toBe(line(9, 'poached'));
   });
 });
 
