@@ -23,32 +23,41 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import { itemBase, itemStatus, recordItem, clearItem } from '../../blender/checks/cache.mjs';
 
-const argv = process.argv.slice(2);
-const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
+const USAGE = `usage: npm run feature-media -- [--only id,id] [--out <dir>] [--compare <dir>] [--manifest <file>] [--keep-raw] [--sheet] [--publish]
+       npm run feature-media -- --check | --write-baseline | --stale`;
+const OPTIONS = {
+  ...Object.fromEntries(['manifest', 'out', 'compare', 'only'].map((k) => [k, { type: 'string' }])),
+  ...Object.fromEntries(['check', 'write-baseline', 'stale', 'publish', 'keep-raw', 'sheet', 'help'].map((k) => [k, { type: 'boolean' }])),
+};
+let flags;
+try { flags = parseArgs({ options: OPTIONS }).values; }
+catch (e) { console.error(`feature-media: ${e.message}\n${USAGE}`); process.exit(2); }
+if (flags.help) { console.log(USAGE); process.exit(0); }
 // --check (and --write-baseline) answer from the docs and manifests alone: nothing is rendered.
-if (argv.includes('--check') || argv.includes('--write-baseline')) {
+if (flags.check || flags['write-baseline']) {
   const { check } = await import('./check.mjs');
-  process.exit(await check({ writeBaseline: argv.includes('--write-baseline') }));
+  process.exit(await check({ writeBaseline: !!flags['write-baseline'] }));
 }
-const MANIFEST = resolve(opt('manifest', 'scripts/feature-media/manifest.js'));
-const OUT = resolve(opt('out', 'shots/feature-media'));
+const MANIFEST = resolve(flags.manifest ?? 'scripts/feature-media/manifest.js');
+const OUT = resolve(flags.out ?? 'shots/feature-media');
 const RAW = join(OUT, '.raw');
-const compare = opt('compare', null);
+const compare = flags.compare ?? null;
 const { ITEMS } = await import(pathToFileURL(MANIFEST).href);
-const only = opt('only', null)?.split(',');
+const only = flags.only?.split(',');
 // An item that publishes (`publish: true`) puts its outputs on the feature-media branch under the stable name
 // <item id>.<ext>, or its out entry's `publishAs`.
 const TOOL_FILES = ['scripts/feature-media/render.mjs', 'scripts/capture.js'];
 const baseOf = (it) => itemBase('feature-media', it, TOOL_FILES);
 // --stale: the publishing items whose spec, tools or loaded files changed since their last published render
 // (or that were never published), one id per line.
-if (argv.includes('--stale')) {
+if (flags.stale) {
   for (const it of ITEMS.filter((i) => i.publish)) if (!itemStatus('feature-media', it.id, baseOf(it)).upToDate) console.log(it.id);
   process.exit(0);
 }
-const publishing = argv.includes('--publish');
+const publishing = !!flags.publish;
 if (publishing && !only) { console.error('feature-media: --publish needs --only <id,id>'); process.exit(2); }
 const unknown = (only ?? []).filter((id) => !ITEMS.some((it) => it.id === id));
 if (unknown.length) { console.error(`feature-media: --only names no manifest item: ${unknown.join(', ')}`); process.exit(2); }
@@ -184,8 +193,8 @@ if (publishing) {
   }
   rmSync(join(OUT, '.publish'), { recursive: true, force: true });
 }
-if (!argv.includes('--keep-raw')) rmSync(RAW, { recursive: true, force: true });
-if (argv.includes('--sheet')) {
+if (!flags['keep-raw']) rmSync(RAW, { recursive: true, force: true });
+if (flags.sheet) {
   const made = rows.map((r) => join(OUT, r.path)).filter((f) => existsSync(f));
   const sheet = join(OUT, 'sheet.png');
   const r = made.length ? spawnSync(process.execPath, [fileURLToPath(new URL('../tools/media-sheet.mjs', import.meta.url)), sheet, '--base', OUT, ...made], { encoding: 'utf8' }) : null;
