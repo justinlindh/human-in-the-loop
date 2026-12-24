@@ -470,6 +470,9 @@
   .hitl.nxt.s-smallopen-phone .callgrid { visibility: hidden; }
   /* An outage card with no other room takes the news line's and the call's. They keep their places, unseen. */
   .hitl.nxt.nx-cardfirst .nx-yak, .hitl.nxt.nx-cardfirst .nx-yakkey, .hitl.nxt.nx-cardfirst .callgrid { visibility: hidden; }
+  /* There it also closes up, so the costs clear the buttons pinned at its foot. */
+  .hitl.nxt.nx-cardfirst .inccard { gap: 0.15em; padding-top: 0.3em; }
+  .hitl.nxt.nx-cardfirst .inccost { padding-block: 0.1em; }
 }
 
 /* Sideways a question reaches up to the bar, so the stopped sign sits in the empty middle of the bar. */

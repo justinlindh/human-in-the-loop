@@ -575,8 +575,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         const whole = card.scrollHeight + card.offsetHeight - card.clientHeight;
         const floor = menu.offsetHeight ? menu.offsetTop - card.offsetTop - 8 : whole;
         const down = under.length ? Math.min(...under) - card.offsetTop : floor;
-        crowded = needs.classList.contains('nx-folded') && whole - (down - 8) > 20;
-        room = `${Math.max(0, crowded ? floor : whole - (down - 56) <= 20 ? down - 56 : Math.min(down - 8, floor))}px`;
+        crowded = needs.classList.contains('nx-folded') && whole - (down - 8) > 8;
+        room = `${Math.max(0, crowded ? floor : whole - (down - 56) <= 8 ? down - 56 : Math.min(down - 8, floor))}px`;
       }
       if (room !== card.style.maxHeight) card.style.maxHeight = room;
     }

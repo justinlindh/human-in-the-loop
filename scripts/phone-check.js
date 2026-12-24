@@ -668,7 +668,25 @@ const CHECKS = {
       if (!await loc.count()) return;
       try { await tap(loc.first()); await wait(page, 400); } catch { fails.push(`${what} cannot be tapped`); }
     };
+    // The shortest upright phone: a launch note waits while the card is up, and the costs stay in view.
+    const upright = page.viewportSize().width <= 480 && await page.$('.nx[data-size="phone"]') ? page.viewportSize() : null;
+    if (upright) {
+      await page.evaluate(() => { window.__HITL.state.products.at(-1).launchNote = true; });
+      await page.setViewportSize({ width: 320, height: 568 });
+      await wait(page, 800);
+      await shot('next-note-outage');
+      await reach('outage card beside a launch note', '.inccard .incfoot button', 2);
+      await reach('outage costs beside a launch note', '.inccard .inccost b', 3);
+    }
     await press('the outage card\'s Hide', page.locator('.inccard .incfoot button:visible', { hasText: /^Hide$/ }));
+    if (upright) {
+      await wait(page, 800);
+      // An opened needs list holds the note back too.
+      if (!await page.locator('.nx-needs .nx-acts').count() && !await page.locator('.nx-launchnote:visible').count()) fails.push('the launch note does not come back after Hide');
+      await page.evaluate(() => { window.__HITL.state.products.at(-1).launchNote = false; });
+      await page.setViewportSize(upright);
+      await wait(page, 800);
+    }
     if (!await page.locator('.nx-needs .nx-acts').count()) await press('the needs heading', page.locator('.nx-needhead:visible'));
     await wait(page, 800);
     await shot('next-needs');
