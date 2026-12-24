@@ -523,7 +523,7 @@ describe('who could help', () => {
   it('lists support helpers by the hours they would give, and shows no skill for them', () => {
     const { s, p } = company();
     cover(s, { support: 0.4 });
-    const at = (name, seniority, over = {}) => addStaff(s, 'support', seniority, { name, traits: [], speed: 1, remote: false, assignment: idle, ...over });
+    const at = (name, seniority, over = {}) => addStaff(s, 'support', seniority, { name, traits: [], remote: false, assignment: idle, ...over });
     at('Jo One', 'junior', { hiredWeek: 1 });
     const senior = at('Sue Two', 'senior', { hiredWeek: 5 });
     const mid = at('Mia Three', 'mid', { hiredWeek: 9 });

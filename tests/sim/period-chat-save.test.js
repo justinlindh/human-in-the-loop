@@ -45,8 +45,18 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
   for (const p of original.chatPrompts) { p.shownWeek ??= null; p.size ??= null; }
   expect(s.chatPrompts).toEqual(original.chatPrompts);
   // Nobody in an old save has a recorded training, so everyone can go now.
-  // Their stamina is dropped: Energy comes from strain alone.
-  for (const p of [...original.staff, ...original.candidates]) { p.trainedWeek ??= null; p.training ??= null; delete p.stamina; }
+  // Their stamina is dropped, since Energy comes from strain alone, and so are speed and knowledge, which the
+  // level stands for. Nobody mentors anyone.
+  for (const p of [...original.staff, ...original.candidates]) {
+    p.trainedWeek ??= null;
+    p.training ??= null;
+    p.menteeId ??= null;
+    delete p.stamina;
+    delete p.speed;
+    delete p.knowledge;
+  }
+  // It is from before a company's size cost it anything, so it grows into that from the week it is loaded.
+  original.flags.sizeEaseWeek = original.week;
   original.training ??= { sinceBreakthrough: 0, lastBreakthroughWeek: null, lastIdeaWeek: null, landed: {} };
   original.comboIdeas ??= {};
   // Nothing in an old save says when its products last shipped, and these companies have none.

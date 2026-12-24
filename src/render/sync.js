@@ -23,6 +23,7 @@ import { createMillion } from './million.js';
 import { askSwoop } from './swoop.js';
 import { createNameplates } from './nameplates.js';
 import { createTiredDesks } from './tired.js';
+import { createVisits } from './mentoring.js';
 import { createMomentCamera } from './momentcam.js';
 import { createSpotlights } from './spotlight.js';
 import { createGrowthMoments } from './growth-moments.js';
@@ -308,6 +309,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     return { x, z, yaw, anim: 'studyup', key: `study-up-${x.toFixed(2)},${z.toFixed(2)}` };
   }
 
+  const visits = createVisits();
+  const bothFree = (mentor, junior) => {
+    const a = recs.get(mentor.id), b = recs.get(junior.id), settled = (r) => r?.mode === 'placed' && !r.hidden && !r.temp && !r.path.length;
+    return settled(a) && settled(b) && b.char.seated;
+  };
   // Where someone should be and what they should be doing, from assignment and mood.
   function goalFor(s, r, roleIndex) {
     const cur = office.current;
@@ -335,6 +341,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!training.atDesk(s)) r.readAt = null;
     else if (!desk) return readingSpot(r);
     else return { ...seated(desk), anim: 'study', key: `study-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}` };
+    // Ahead of their own job's place: a mentor's visit to their junior's desk takes them away from it.
+    const junior = visits.with(s, lastState.staff, playTime, !!roleIndex.noc?.alert, bothFree);
+    const seat = junior && recs.get(junior.id)?.seat, md = seat != null ? office.deskById(seat) : null;
+    if (md) {
+      const at = mentorSpot(md);
+      return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `mentor-${junior.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true, junior: junior.id };
+    }
     if (type === 'oversight') {
       const wall = [...office.placed.values()].find((it) => it.itemId === 'monitoring_wall');
       if (wall) {
@@ -371,14 +384,6 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       // With every place taken, they think at their desk until one comes free.
       const at = boardPlace(s.id, Z.whiteboard ?? { ...openSpot(), yaw: Math.PI });
       if (at) return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `hp-${at.x.toFixed(2)},${at.z.toFixed(2)}`, thinking: true };
-    }
-    if (type === 'mentor' && s.assignment.targetId) {
-      const mentee = recs.get(s.assignment.targetId);
-      const md = mentee?.seat != null ? office.deskById(mentee.seat) : null;
-      if (md && mentee.staff.mood !== 'away') {
-        const at = mentorSpot(md);
-        return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `mentor-${mentee.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true };
-      }
     }
     if (desk) return { ...seated(desk), key: `desk-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}-${s.mood}-${isTired(s) ? 't' : ''}`, thinking: type === 'hardProblem' };
     const W =Z.wander?.length ? Z.wander : [Z.door];
@@ -757,6 +762,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     dropScenes();
     launchSigns.reset();
     goodbyes.forget();
+    visits.clear();
     interview.reset();
     loose?.clear();
     for (const r of [...recs.values(), ...leavers]) disposeRec(r);
@@ -899,6 +905,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         const was = r.goal;
         r.goalKey = g.key;
         r.goal = g;
+        r.heartDue = !!g.mentoring;
         if (g.hidden && !r.hidden) {
           // A perk visit ends: on the way there it is dropped; at the item, its ending steps them
           // off the way they came and then heads for the door. Kept, it would slide them back from
@@ -2204,7 +2211,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const besideIncident = ({ x, z }) => { if (!incidents.active || !hub) return false; const h = hubAt(); return Math.hypot(x - h.x, z - h.z) < RESPOND.noBreaks; };
   // The borrowed light is a party's or a music night's first, and an open fridge's otherwise.
   const lamp = (...a) => { if (!incentives.party && !incentives.dance) setAccent(...a); };
-  const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance || incidents.holding, shut: besideIncident, low, lamp });
+  const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance || incidents.holding, shut: besideIncident, low, lamp, meeting: (r) => visits.meeting(r.id, playTime) });
   const pets = createPets({ office, recs, emote, parent: group, getProps, loose, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut(), alarmed });
   const robot = createRobot({ office, recs, emote, parent: group, walkTo, restingPets: () => pets.resting(), inView: (q) => moments.inView(q, { body: true, walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
   robotOut = () => robot.blocker();
@@ -2237,11 +2244,14 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     stateOf: () => lastState, dropCheer: (id) => growth.drop(id),
   });
   const checkAt = new THREE.Object3D();
+  // Whether nothing but an everyday standup has the floor.
+  const floorFree = () => !(spotlights.current() || incentives.party || incentives.dance || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
+    || lastState?.pendingDecision || lastState?.gameOver || lastState?.chatPrompts?.some((c) => !c.resolved && c.stage));
   const million = createMillion({
     office, recs, walkTo, parent: group, spotlights, busy: (r) => !!r.temp, sinceStaged: () => playTime - stagedAt,
     getYaw: () => rig?.yaw ?? Math.PI / 4,
-    clear: () => !(spotlights.current() || standup || incentives.party || incentives.dance || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
-      || lastState?.pendingDecision || lastState?.gameOver || lastState?.chatPrompts?.some((c) => !c.resolved && c.stage)),
+    clear: () => !standup && floorFree(),
+    makeWay: () => { if (floorFree()) cutStandup(); },
     party: companyParty,
     banner: (text, at, seconds, y, off) => { checkAt.position.set(at.x, 0, at.z); group.add(checkAt); labels.banner?.(text, checkAt, seconds, y, { off }); },
     burst: (p) => { if (!low()) fx.confetti(p.x, 1.2, p.z, { spread: 0.6, power: 0.8 }); },
@@ -2636,6 +2646,18 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (r.face) { r.face.t -= dt; if (r.face.t <= 0) r.face = null; }
     if (r.emoteT > 0) { r.emoteT -= dt; if (r.emoteT <= 0) c.setEmote(null); }
 
+    // A mentor who has just come over shows it at once: the visit may end before their next mood emote.
+    // Their junior turns round to them from the chair; one who is up for a moment is waited for.
+    if (r.heartDue && !r.path.length && !r.temp && !r.hidden && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.2) {
+      const junior = recs.get(r.goal.junior);
+      if (junior?.char.seated && !junior.temp) {
+        r.heartDue = false;
+        visits.arrived(r.id, playTime);
+        emote(r, 'heart', 2);
+        faceToward(junior, r);
+      }
+    }
+
     // Mood emotes now and then, so state reads without UI.
     r.moodEmoteT -= dt;
     // Not in the middle of a moment (moments.js): their own emotes carry it.
@@ -2654,7 +2676,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         }
         else if (m === 'coasting' && roll() < 0.6) emote(r, 'sweat', 2.5);
         else if (r.goal?.thinking && roll() < 0.7) emote(r, 'lightbulb', 2.5);
-        else if (r.goal?.mentoring && roll() < 0.5) emote(r, 'heart', 2);
+        else if (r.goal?.mentoring && !r.heartDue && roll() < 0.5) emote(r, 'heart', 2);
         // Nobody hums while the screens are taken over.
         else if (m === 'ok' && !getProps()?.overlay && roll() < 0.12) emote(r, 'music', 2.2);
       }
@@ -2964,8 +2986,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     standupCount++;
     if (week < lastStagedWeek) { lastStagedWeek = -Infinity; lastStagedAt = -Infinity; }   // a new or loaded game
     // In person only now and then (by real play time, so speed doesn't change how often); a
-    // standup still talking is never cut off, and the weeks between stay at the desks.
-    const stage = !standup && speed < 4 && playTime - lastStagedAt >= STAGE_GAP_S;
+    // standup still talking is never cut off by the next, and the weeks between stay at the desks. So does one
+    // that would take the floor from the $1M check: the week after it is the standup's.
+    const stage = !standup && speed < 4 && playTime - lastStagedAt >= STAGE_GAP_S && !million.wanted;
     // Not someone at a workshop, nor anyone whose training card is still to come: a standup would keep them from
     // it. Nor anyone working on an outage.
     const fixing = responderIds(state);
@@ -3095,6 +3118,12 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!standup) return;
     if (standup.spoken) labels.clearSpeech(standup.spoken.root, standup.spoken.text);
     endStandup();
+  }
+  // A scene the game has only once is waiting for the floor: one still gathering goes back, and one that has
+  // begun ends after the line being said.
+  function cutStandup() {
+    if (standup?.phase === 'gather') endStandup();
+    else if (standup?.phase === 'talk') standup.speech.cut();
   }
 
   function updateStandup(dt) {

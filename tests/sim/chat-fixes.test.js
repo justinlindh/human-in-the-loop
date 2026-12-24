@@ -68,7 +68,7 @@ describe('threads', () => {
     const s = game(2);
     const j = addStaff(s, 'engineer', 'junior');
     const m = s.staff.find((p) => p.seniority === 'senior');
-    m.assignment = { type: 'mentor', targetId: j.id };
+    m.menteeId = j.id;
     const t = TALK.find((x) => x.id === 'mentee_thanks');
     const opener = (text) => t.turns[0][1].some((v) => text.startsWith(v.split('{')[0].slice(0, 20)));
     let fired = false;

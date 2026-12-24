@@ -2,12 +2,14 @@
 // the other end, and they bounce it between them while the whole office cheers. Afterwards it hangs
 // framed on the wall (big-check.js) for the rest of the game.
 //
-// createMillion({ office, recs, walkTo, parent, spotlights, clear, busy, sinceStaged, getYaw, party, banner, burst })
+// createMillion({ office, recs, walkTo, parent, spotlights, clear, makeWay, busy, sinceStaged, getYaw, party, banner, burst })
 //   clear()      whether nothing else has the floor: no question, card, incident, film or other scene
+//   makeWay()    asks an everyday scene that has the floor to end early
 //   busy(r)      whether someone is taken by another moment
 //   party(text, { rain })  the office's ordinary party, with a banner when there is a text; rain: with confetti
 //   banner(text, at, seconds, y, off)  words over a place, left out where they would cover `off`
-//   -> { sync(state), land(events), update(dt), posed(), keepsOut(r), reset({ moved }), active, debug }
+//   -> { sync(state), land(events), update(dt), posed(), keepsOut(r), reset({ moved }), wanted, active, debug }
+//      wanted: from the goal until it has been shown, so nothing everyday should start
 //
 // The goal `mrr_1m` is the whole signal. The scene waits for a free place; the two of them meet while the
 // clock runs, and it stands still only while they show the check. With no free place in LAST_CALL_S the
@@ -23,8 +25,10 @@ export const KIND = 'million';
 export const GOAL = 'mrr_1m';
 export const BANNER = '$1M a month!';
 export const GAP_S = 60;          // seconds of play after the last staged scene
+export const LATE_S = 60;         // it leaves that gap this long; one that has waited longer comes right after
 export const LAST_CALL_S = 120;   // and how long it looks for its place
 const MEET_S = 14;                // seconds they have to get there; after that it waits for another try
+const WAY_S = 3;                  // the most they wait, both in place, for others to walk out of the picture
 const RETRY_S = 2;
 const EVENT_S = 3;                // the goal shows as done this long before its event may still come
 // Seconds from the clock's stop: the check is in their hands, they set off, the other takes an end,
@@ -35,6 +39,7 @@ const APART = 0.46;               // metres each of the two stands from the chec
 const ASIDE = 1.12;               // and where the other one waits
 const IN_FRONT = 0.3, GRIP = 0.03;  // the check ahead of their bodies; its top edge over their hands
 const ROOM = 0.24, CLEAR_M = 1.1; // what a body needs; nobody walks this close to the line to the camera
+const AHEAD_M = 0.5;              // how far before it a walker stops
 // The shot for an upright window (momentcam.js): the check from side to side with both faces over it, or
 // with little room the check alone.
 const UPRIGHT = { y: 0.6, across: 2.3, see: [{ dx: 0, dy: 0.1, w: 1.8, h: 1.4 }, { dx: 0, dy: -0.15, w: CHECK.w, h: CHECK.h }] };
@@ -47,7 +52,7 @@ const wrap = (a) => atan2(sin(a), cos(a));
 const ease = (x) => { const k = min(1, max(0, x)); return k * k * (3 - 2 * k); };
 const lessMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-export function createMillion({ office, recs, walkTo, parent, spotlights, clear, busy, sinceStaged, getYaw, party, banner, burst = () => {} }) {
+export function createMillion({ office, recs, walkTo, parent, spotlights, clear, makeWay = () => {}, busy, sinceStaged, getYaw, party, banner, burst = () => {} }) {
   const check = createBigCheck({ office });
   let run = null, due = null, state = null, seen = null, guess = 0, pop = false;
 
@@ -102,7 +107,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
     const view = place(people);
     if (!view) return false;
     const [a, b] = people;
-    run = { a, b, view, t: 0, phase: 'meet', key: null, held: null };
+    run = { a, b, view, t: 0, ready: 0, phase: 'meet', key: null, held: null };
     for (const [r, goal, role] of [[a, view.start, 'carrier'], [b, view.wait, 'partner']]) {
       r.temp = { anim: 'idle', t: 1e6, goal, moment: KIND, stage: { beat: 'meet', role } };
       walkTo(r, goal, true);
@@ -115,6 +120,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
   function begin() {
     const s = run;
     s.phase = 'show'; s.t = 0;
+    s.leaving = new Set([...recs.values()].filter((r) => passing(r) && inShot(r.pos)));
     s.held = check.held(state.companyName ?? 'Our Company');
     s.held.scale.setScalar(0.001);
     parent.add(s.held);
@@ -159,6 +165,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
 
   function show() {
     const s = run, moving = s.t >= BEATS.go && s.t < BEATS.share + 0.25;
+    for (const r of s.leaving) if (!r.path.length || !inShot(r.pos)) s.leaving.delete(r);
     if (s.t < BEATS.cheer) {
       s.a.temp.anim = moving ? 'holdcheckwalk' : 'holdcheck';
       s.b.temp.anim = s.t < BEATS.share - 0.2 ? 'growthclap' : moving ? 'holdcheckwalk' : 'holdcheck';
@@ -205,22 +212,36 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
       run.t += dt;
       if (!still()) finish(run.phase === 'meet');
       else if (run.phase === 'show') show();
-      else if (people().every((r) => !r.path.length) && clear()) begin();
+      else if (people().every((r) => !r.path.length) && clear()) {
+        run.ready += dt;
+        if (run.ready > WAY_S || ![...recs.values()].some((r) => passing(r) && inShot(r.pos))) begin();
+      }
       else if (run.t > MEET_S || (run.t > 0.5 && !clear())) finish(true);
     }
     if (due && !run) {
       due.t += dt; due.wait -= dt;
       if (due.t >= LAST_CALL_S) { due = null; pop = true; party(BANNER); }
-      else if (due.wait <= 0 && sinceStaged() >= GAP_S && clear()) { due.wait = RETRY_S; if (office.current) call(); }
+      else if (due.wait <= 0 && sinceStaged() >= (due.t < LATE_S ? GAP_S : 0)) {
+        if (!clear()) makeWay();
+        else { due.wait = RETRY_S; if (office.current) call(); }
+      }
     }
     check.wall(state?.companyName ?? 'Our Company', !!seen && !due && !run && !guess, { pop, dt });
     if (check.hung) pop = false;   // only the first time: in a new office, or under a new name, it is simply there
   }
-  // Nobody walks between the camera and them.
-  function keepsOut(r) {
-    if (run?.phase !== 'show' || r === run.a || r === run.b) return false;
-    const { d, rt, mid } = run.view, x = r.pos.x - mid.x, z = r.pos.z - mid.z, deep = x * d[0] + z * d[1];
+  // Between the camera and them, or right at their sides.
+  function inShot(p) {
+    const { d, rt, mid } = run.view, x = p.x - mid.x, z = p.z - mid.z, deep = x * d[0] + z * d[1];
     return deep > -0.2 && deep < 4 && Math.abs(x * rt[0] + z * rt[1]) < CLEAR_M;
+  }
+  const passing = (r) => r !== run.a && r !== run.b && !r.hidden && r.path.length > 0;
+  // Nobody steps into the picture once the two are in place. Someone walking through it goes on out, but
+  // while the check is up nobody in it sets off: the party would bring them in front of it.
+  function keepsOut(r) {
+    if (!run || (run.phase !== 'show' && !run.ready) || !passing(r)) return false;
+    if (inShot(r.pos)) return run.phase === 'show' && !run.leaving.has(r);
+    const next = r.path[0], k = min(1, AHEAD_M / (hypot(next.x - r.pos.x, next.z - r.pos.z) || 1));
+    return inShot({ x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k });
   }
   // moved: the same company in a new office, where a scene still waiting for its place goes on waiting.
   function reset({ moved = false } = {}) {
@@ -232,6 +253,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
   return {
     sync, land, update, posed, keepsOut, reset, dispose,
     get active() { return !!run; },
+    get wanted() { return !!due; },
     // Checks: what it is doing, where the check is, and where the two stand and have their hands.
     get cast() { return people().map((r) => ({ id: r.id, x: r.pos.x, z: r.pos.z, hands: r.char.probe().hands })); },
     get debug() { return { phase: run?.phase ?? null, t: +(run?.t ?? 0).toFixed(2), waiting: due ? +due.t.toFixed(1) : null, who: run ? [run.a.id, run.b.id] : null, spot: run?.view.mid ?? null, walk: run?.view.at.walk ?? null, held: run?.held ?? null, hung: check.hung }; },

@@ -305,7 +305,7 @@ function startReplyAll(ctx) {
   const staff = present(state).filter((p) => !p.founder);
   if (staff.length < 3) return;
   const agents = ['agents', 'consolidation', 'plateau'].includes(currentEra(state).id) && (state.automation?.engineering?.level ?? 0) > 0;
-  const subjectLine = pick(ctx.rng, agents ? REPLY_ALL.agentSubjects : REPLY_ALL.subjects);
+  const subjectLine = pick(ctx.rng, eraLines(state, agents ? REPLY_ALL.agentSubjects : REPLY_ALL.subjects));
   const starter = pick(ctx.rng, staff);
   const from = agents ? { name: 'Office Agent', org: state.companyName } : staffSender(state, starter);
   const to = fill(state, pick(ctx.rng, REPLY_ALL.to), {});
@@ -378,7 +378,7 @@ function startYakStorm(ctx) {
   const staff = present(state).filter((p) => !p.founder);
   if (staff.length < 3) return;
   const agents = ['agents', 'consolidation', 'plateau'].includes(currentEra(state).id) && (state.automation?.engineering?.level ?? 0) > 0;
-  const subjectLine = pick(ctx.rng, agents ? REPLY_ALL.agentSubjects : REPLY_ALL.subjects);
+  const subjectLine = pick(ctx.rng, eraLines(state, agents ? REPLY_ALL.agentSubjects : REPLY_ALL.subjects));
   const starter = pick(ctx.rng, staff);
   state.flags.replyAll = { yak: true, until: state.week + B.mail.replyAllWeeks, agents };
   state.flags.replyAllNext = state.week + B.mail.replyAllCooldown;

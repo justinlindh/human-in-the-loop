@@ -51,6 +51,17 @@ describe('ordered standup turns', () => {
     expect(shown).toEqual(['Question?', 'Question?', 'Answer.', 'Thanks.']);
     expect(q.done).toBe(true);
   });
+  it('cut short, lets the line being said end and says no more', () => {
+    const q = createStandupSpeech(lines), shown = [];
+    const show = l => { shown.push(l.text); return 4; };
+    q.step(0.1, () => 'play', show);
+    q.cut();
+    expect(q.done).toBe(false);
+    expect(q.current).toEqual(lines[0]);
+    q.step(4 + B.standupSpeechGap, () => 'play', show);
+    expect(q.done).toBe(true);
+    expect(shown).toEqual(['Question?']);
+  });
 });
 
 describe('live conversation premise', () => {

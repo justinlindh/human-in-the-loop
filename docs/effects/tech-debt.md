@@ -19,12 +19,12 @@ Code nobody quite understands any more (comprehension debt), from 0 to 100. Payd
 | Paydown | Takes off a week |
 |---|---|
 | Code Comprehension Reviews | 2.7% of the tech debt |
-| Each senior engineer | 0.4% of the tech debt × their knowledge / 100 (Architects ×1.4) |
+| Each senior engineer | 0.4% of the tech debt × their know-how / 100, which is 40 + 4 a level (Architects ×1.4) |
 | Each engineer on maintenance | 0.2% of the tech debt |
 
 ## All at once
 
-- Someone leaves: 0.12 × their knowledge (Docs Culture research cuts it).
+- Someone leaves: 0.12 × their know-how (Docs Culture research cuts it).
 - The Big Refactor ships: 60% of the tech debt is cleared.
 - Some choices add or remove a few points; the Decisions page lists them.
 

@@ -123,13 +123,7 @@ const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement',
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 // Open bugs a case runs into. A result that is exactly one of these is printed as KNOWN with its
 // issue and does not fail the run; anything else in the same case still does.
-const KNOWN = {
-  toasts: {
-    issue: 3041,
-    is: (fails, missed) => fails.length === 1 && fails[0] === 'the long test toast left the screen before every tap (3 tries)'
-      && missed.length > 0 && missed.every((m) => m === '.toasts .toast: covered by nav.nx-frame.nx-menu'),
-  },
-};
+const KNOWN = {};
 
 const args = parseArgs(process.argv.slice(2));
 if (args.list) {
@@ -787,8 +781,8 @@ const CHECKS = {
         .map((b) => b.getAttribute('aria-label') ?? 'their frame'));
       if (off.length) fails.push(`${width}x${height}: keys off the screen: ${off.join(', ')}`);
     }
-    // A phone's notice stands where it can be read, over nothing of the menu's.
-    for (const [width, height] of [[390, 844], [320, 568], [844, 390]]) {
+    // A phone's notice stands where it can be read, and with two raised none lies over a key.
+    for (const [width, height] of [[390, 844], [320, 568], [844, 390], [568, 320]]) {
       await page.setViewportSize({ width, height });
       await clearCards(page);
       await wait(page, 800);
@@ -796,8 +790,10 @@ const CHECKS = {
         window.__HITL_UI?.freezeToasts?.(true);
         const H = window.__HITL;
         // Right after a press a notice counts as its answer, and shows even over a playing scene.
-        dispatchEvent(new PointerEvent('pointerdown'));
-        H.emit([{ type: 'incident', productId: H.state.products.at(-1).id, severity: 4, caught: false }]);
+        for (const severity of [4, 3]) {
+          dispatchEvent(new PointerEvent('pointerdown'));
+          H.emit([{ type: 'incident', productId: H.state.products.at(-1).id, severity, caught: false }]);
+        }
       });
       await wait(page, 800);
       await shot(`next-notice-${width}`);
@@ -810,7 +806,16 @@ const CHECKS = {
         t.style.pointerEvents = 'auto';
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         t.style.pointerEvents = was;
-        return t.contains(hit) ? null : `the notice lies under ${hit?.closest('[class]')?.className ?? 'something'}`;
+        if (!t.contains(hit)) return `the notice lies under ${hit?.closest('[class]')?.className ?? 'something'}`;
+        const keys = [...document.querySelectorAll('.nx-keys .nx-btn, .nx-menukey, .nx-item')].filter((k) => k.getClientRects().length);
+        const over = [...document.querySelectorAll('.toasts .toast')].flatMap((n) => {
+          const a = n.getBoundingClientRect();
+          return keys.filter((k) => {
+            const b = k.getBoundingClientRect();
+            return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+          }).map((k) => k.getAttribute('aria-label') ?? k.textContent.trim());
+        });
+        return over.length ? `a notice covers ${[...new Set(over)].join(', ')}` : null;
       });
       if (covered) fails.push(`${width}x${height}: ${covered}`);
       await page.evaluate(() => window.__HITL_UI?.freezeToasts?.(false));

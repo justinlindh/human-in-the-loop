@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { needsYou } from './hud.js';
-import { TICKETS_NOTE } from './needs.js';
+import { needList as needsYou, TICKETS_NOTE } from './needs.js';
 import { game, addProduct } from '../../tests/sim/helpers.js';
 
 const note = (role) => {

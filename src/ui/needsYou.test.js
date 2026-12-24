@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { needsYou } from './hud.js';
-import { standing, comesBack } from './needs.js';
+import { needList as needsYou, standing, comesBack } from './needs.js';
 import { needRows } from './next/model.js';
 import { game, addProduct } from '../../tests/sim/helpers.js';
 import { B } from '../sim/balance.js';
