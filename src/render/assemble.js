@@ -131,19 +131,45 @@ export const KITS = {
 };
 const kitFor = (kind, model) => KITS[kind] ?? KITS[model];
 // What a piece lights up with that changes while it goes up, as the real one has it.
-const LIVE = { screen: (u) => u.screen, rug: (u) => u.rug, glow: (u) => u.noc?.glow };
+export const LIVE = { screen: (u) => u.screen, rug: (u) => u.rug, glow: (u) => u.noc?.glow };
 
 const ownName = (o, model) => Object.keys(LIVE).find((k) => o === LIVE[k](model.userData));
 // Each mesh a piece shows. The operations center's alarm light is left out: the real one shows it only
 // while something is wrong.
 const eachShown = (model, use) => { for (const part of model.children) part.traverseVisible((o) => { if (o.isMesh && o !== model.userData.noc?.beacon) use(o); }); };
 
-// Kits by the shape of the piece they were made from: { key, parts: { name: { foot, meshes } } }. Two
+// Kits by the shape of the piece they were made from: { key, held, parts: { name: { foot, meshes } } }. Two
 // pieces share one when they have the same meshes in the same places, and the same ones share a material;
-// which materials those are is up to each piece.
+// which materials those are is up to each piece. held: how many stand-ins are drawn from it.
 const made = new Map();
 export const madeKits = () => made.size;
-const forget = (kit) => { for (const { meshes } of Object.values(kit.parts)) for (const m of meshes) if (m.geometry.userData.merged) m.geometry.dispose(); };
+// The merged geometries of all kits, by what each is made of: key -> { geometry, users }. Desks that differ
+// only in what lies on them have the same legs, so those are one geometry, which can be drawn for all at once.
+const merged = new Map();
+function forget(kit) {
+  for (const { meshes } of Object.values(kit.parts)) for (const { shared } of meshes) {
+    const m = merged.get(shared);
+    if (!m || --m.users) continue;
+    m.geometry.dispose();
+    merged.delete(shared);
+  }
+}
+export function hold(kit) { kit.held++; }
+export function letGo(kit) { if (!--kit.held && made.get(kit.key) !== kit) forget(kit); }
+
+const rounded = (matrix) => matrix.elements.map((v) => Math.round(v * 1e4)).join();
+// One mesh of loose shells that share a material, in the piece's frame, from what is there already if it is.
+function mergeOnce(list) {
+  const shared = list.map((m) => `${m.geometry.uuid}:${rounded(m.matrix)}`).join('|');
+  let m = merged.get(shared);
+  if (!m) {
+    const loose = new THREE.Group();
+    loose.add(...list);
+    merged.set(shared, (m = { geometry: mergeStatic(loose).children[0].geometry, users: 0 }));
+  }
+  m.users++;
+  return { shared, geometry: m.geometry };
+}
 
 function shapeOf(model) {
   model.updateMatrixWorld(true);
@@ -151,7 +177,7 @@ function shapeOf(model) {
   eachShown(model, (o) => {
     if (!materials.includes(o.material)) materials.push(o.material);
     rows.push([o.geometry.uuid, materials.indexOf(o.material), o.material.name, ownName(o, model), o.castShadow, o.receiveShadow, o.renderOrder,
-      ...o.matrixWorld.elements.map((v) => Math.round(v * 1e4))].join());
+      rounded(o.matrixWorld)].join());
   });
   return { key: rows.join('|'), materials };
 }
@@ -159,32 +185,36 @@ function shapeOf(model) {
 // Sorts a piece's shells into parts, then merges one part between each stop.
 function* make(model, { key, materials }) {
   const { part: partOf } = kitFor(model.userData.kind, model.userData.model);
-  const parts = {}, owns = new Map(), box = new THREE.Box3();
+  const parts = {}, box = new THREE.Box3(), all = new THREE.Box3();
   eachShown(model, (o) => {
     const own = ownName(o, model);
     for (const g of shells(o.geometry)) {
-      const name = own === 'rug' ? 'mat' : partOf(o, box.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
+      box.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+      const name = own === 'rug' ? 'mat' : partOf(o, box);
       const m = new THREE.Mesh(g, o.material);
       m.applyMatrix4(o.matrixWorld);
-      m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder;
-      if (own) { m.userData.dynamic = true; m.userData.noAO = o.userData.noAO; owns.set(m, own); }
-      (parts[name] ??= new THREE.Group()).add(m);
+      const looks = { castShadow: o.castShadow, receiveShadow: o.receiveShadow, renderOrder: o.renderOrder };
+      const part = (parts[name] ??= { box: new THREE.Box3(), groups: new Map() });
+      part.box.union(box);
+      // What follows whoever sits there is a mesh of its own; the rest goes by material.
+      const key = own ? m.uuid : `${o.material.uuid}|${Object.values(looks)}`;
+      if (!part.groups.has(key)) part.groups.set(key, { own, looks, material: materials.indexOf(o.material), noAO: o.userData.noAO, list: [] });
+      part.groups.get(key).list.push(m);
     }
   });
   for (const name of Object.keys(parts)) {
     yield;
-    const part = mergeStatic(parts[name]);
-    box.setFromObject(part);
+    all.copy(parts[name].box);
     parts[name] = {
-      foot: new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2),
-      meshes: part.children.map((m) => ({
-        geometry: m.geometry, material: materials.indexOf(m.material), own: owns.get(m), userData: m.userData,
-        position: m.position, quaternion: m.quaternion, scale: m.scale,
-        castShadow: m.castShadow, receiveShadow: m.receiveShadow, renderOrder: m.renderOrder,
+      foot: new THREE.Vector3((all.min.x + all.max.x) / 2, all.min.y, (all.min.z + all.max.z) / 2),
+      meshes: [...parts[name].groups.values()].map(({ own, looks, material, noAO, list }) => ({
+        own, material, ...looks, userData: own ? { dynamic: true, noAO } : {},
+        matrix: own ? list[0].matrix : new THREE.Matrix4(),
+        ...(own ? { geometry: list[0].geometry } : mergeOnce(list)),
       })),
     };
   }
-  const kit = { key, parts };
+  const kit = { key, parts, held: 0 };
   if (made.has(key)) forget(kit); else made.set(key, kit);
 }
 
@@ -200,16 +230,39 @@ export function kitOf(model) {
     part.name = `kit_${name}`;
     part.userData.foot = foot;
     for (const from of meshes) {
-      const m = new THREE.Mesh(from.geometry, shape.materials[from.material]);
-      m.position.copy(from.position); m.quaternion.copy(from.quaternion); m.scale.copy(from.scale);
-      m.castShadow = from.castShadow; m.receiveShadow = from.receiveShadow; m.renderOrder = from.renderOrder;
-      Object.assign(m.userData, from.userData);
+      const m = dress(new THREE.Mesh(from.geometry, shape.materials[from.material]), from);
+      m.applyMatrix4(from.matrix);
       if (from.own) follow.push([m, from.own]);
       part.add(m);
     }
   }
   return { parts, follow, kit };
 }
+
+// Shadows, order and flags of one of a kit's meshes, on the mesh that draws it.
+export function dress(mesh, { castShadow, receiveShadow, renderOrder, userData }) {
+  Object.assign(mesh.userData, userData);
+  return Object.assign(mesh, { castShadow, receiveShadow, renderOrder });
+}
+
+// One piece made ready a little at a time: a function that does the next bit and returns what is left, as
+// more of the same. It is built, then its geometries are cut a few at a time, then its kit is made part by
+// part. done(kit, materials): with it finished, the materials being the ones its meshes count from.
+export const ready = (sample, done = () => {}) => () => {
+  const model = sample(), shape = shapeOf(model), uncut = new Set(), finish = () => { done(made.get(shape.key), shape.materials); return []; };
+  if (made.has(shape.key)) return finish();
+  eachShown(model, (o) => { if (!cut.has(o.geometry)) uncut.add(o.geometry); });
+  const lots = [];
+  let room = 0;
+  for (const g of uncut) {
+    const n = (g.index ?? g.attributes.position).count;
+    if (n > room) { lots.push([]); room = LOT; }
+    lots.at(-1).push(g);
+    room -= n;
+  }
+  const making = make(model, shape), step = () => (making.next().done ? finish() : [step]);
+  return [...lots.map((lot) => () => { for (const g of lot) shells(g); return []; }), step];
+};
 
 // Where a part is `t` seconds in: null before it sets off, else how far along it is (1: in place) and
 // how much it gives from landing.
@@ -221,41 +274,27 @@ export function stepAt(step, t) {
   return { k: 1, give: after < 1 && !step.rolls ? Math.sin(after * Math.PI) * 0.07 : 0 };
 }
 
+// Puts a part (anything with a position, rotation and scale) where stepAt says it is.
+export function putPart(part, step, at, foot) {
+  const left = 1 - at.k;
+  part.rotation.set(0, (step.turn ?? 0) * left, (step.tilt ?? 0) * left);
+  const wide = step.spreads ? at.k : 1 + at.give * 0.3;
+  part.scale.set(wide, 1 - at.give, wide);
+  // Turned and squashed about the middle of its own underside, not the whole piece's.
+  part.position.copy(foot).multiply(part.scale).applyEuler(part.rotation).negate().add(foot);
+  part.position.x += step.from[0] * left; part.position.y += step.from[1] * left; part.position.z += step.from[2] * left;
+}
+
 // parent: what the furniture stands in. puff(x, z, size): dust on the floor.
 export function createAssembly({ parent, puff }) {
   const live = [];
-  let ahead = [];   // what is left to do before anyone buys the furniture: each does a little and may return more
-  const inUse = (kit) => live.some((a) => a.from === kit);
-
-  // One sample made ready: built, then its geometries cut a few at a time, then its kit made part by part.
-  const ready = (sample) => () => {
-    const model = sample(), shape = shapeOf(model), uncut = new Set();
-    if (made.has(shape.key)) return [];
-    eachShown(model, (o) => { if (!cut.has(o.geometry)) uncut.add(o.geometry); });
-    const lots = [];
-    let room = 0;
-    for (const g of uncut) {
-      const n = (g.index ?? g.attributes.position).count;
-      if (n > room) { lots.push([]); room = LOT; }
-      lots.at(-1).push(g);
-      room -= n;
-    }
-    const making = make(model, shape), step = () => (making.next().done ? [] : [step]);
-    return [...lots.map((lot) => () => { for (const g of lot) shells(g); return []; }), step];
-  };
+  let ahead = [];   // what is left to do before anyone buys the furniture
 
   function pose(a) {
     for (const [name, part] of Object.entries(a.parts)) {
       const step = a.kit.steps[name], at = stepAt(step, a.t);
       part.visible = !!at && !(step.wall && a.obj.userData.wallDown);
-      if (!part.visible) continue;
-      const left = 1 - at.k, foot = part.userData.foot;
-      part.rotation.set(0, (step.turn ?? 0) * left, (step.tilt ?? 0) * left);
-      const wide = step.spreads ? at.k : 1 + at.give * 0.3;
-      part.scale.set(wide, 1 - at.give, wide);
-      // Turned and squashed about the middle of its own underside, not the whole piece's.
-      part.position.copy(foot).multiply(part.scale).applyEuler(part.rotation).negate().add(foot);
-      part.position.x += step.from[0] * left; part.position.y += step.from[1] * left; part.position.z += step.from[2] * left;
+      if (part.visible) putPart(part, step, at, part.userData.foot);
     }
     for (const [m, own] of a.follow) m.material = LIVE[own](a.obj.userData).material;
   }
@@ -264,19 +303,19 @@ export function createAssembly({ parent, puff }) {
     a.group.removeFromParent();
     if (show) a.obj.scale.setScalar(1);
     live.splice(live.indexOf(a), 1);
-    if (made.get(a.from.key) !== a.from && !inUse(a.from)) forget(a.from);
+    letGo(a.from);
   }
 
   return {
     // models: functions that build the furniture as it would be bought now, unmerged. A little is done each
     // frame, so buying one only has to put its parts in the office. The kits made for another office go.
     prepare(models) {
-      for (const kit of made.values()) if (!inUse(kit)) forget(kit);
+      for (const kit of made.values()) if (!kit.held) forget(kit);
       made.clear();
-      ahead = models.map(ready);
+      ahead = models.map((m) => ready(m));
     },
     // More of them, to be made ready after the rest.
-    add(models) { ahead.push(...models.map(ready)); },
+    add(models) { ahead.push(...models.map((m) => ready(m))); },
     // obj: the placed piece, already standing; kind: what it is (office.js kindOf); model(): the same one
     // with its pieces apart. False when there are no steps for it, or too many are going up already.
     start(obj, kind, model) {
@@ -289,6 +328,7 @@ export function createAssembly({ parent, puff }) {
       parent().add(group);
       const a = { obj, kit, group, parts, follow, from, t: 0 };
       obj.scale.setScalar(HIDDEN);
+      hold(from);
       live.push(a);
       pose(a);
       return true;

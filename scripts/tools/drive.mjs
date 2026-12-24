@@ -13,6 +13,8 @@
 //          localStorage before the page loads, so the title screen lists them; --storage-file <json>
 //          seeds more keys ({"key": "string" | any JSON, ...}, over the saves). Seeded once per browser
 //          context, before any page script, so a reload keeps whatever the page did to them.
+// Speed:   --cpu <rate> (1 or more) slows each page's CPU that many times for the steps, after load,
+//          --play and --setup: frame and response times as a slower device would give them
 // Steps:   --steps '<json array>' | --steps-file <f>, run in order at every size:
 //   {"click": "<css>", "text": "<regex>", "nth": 0, "optional": true, "timeout": ms}   the visible matches; tap on touch, click otherwise
 //   {"dismiss": true} closes toasts and info cards and takes an open decision's first choice
@@ -44,10 +46,11 @@ function parseArgs(argv) {
   }
   return out;
 }
-const NEEDS_ARG = ['seed', 'mock', 'play', 'until', 'sizes', 'quality', 'query', 'steps', 'steps-file', 'setup', 'setup-file', 'out', 'name', 'json'];
+const NEEDS_ARG = ['seed', 'mock', 'play', 'until', 'sizes', 'quality', 'query', 'steps', 'steps-file', 'setup', 'setup-file', 'out', 'name', 'json', 'cpu'];
 export function checkArgs(args) {
   const bare = NEEDS_ARG.find((k) => args[k] === true);
   if (bare) throw new Error(`drive: --${bare} wants a value`);
+  if (args.cpu !== undefined && !(Number.isFinite(Number(args.cpu)) && Number(args.cpu) >= 1)) throw new Error(`drive: --cpu wants a rate of 1 or more, got "${args.cpu}"`);
   return args;
 }
 const SIZES = { desktop: [1920, 1080, false], laptop: [1440, 900, false], small: [1024, 640, false], hd720: [1280, 720, false], phone: [390, 844, true] };
@@ -217,6 +220,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         if (args.play) { const [bot, weeks] = String(args.play).split(':'); ctx.results.play = await play(page, { bot, weeks: Number(weeks), until: args.until }); }
         if (setupCode) ctx.results.setup = await page.evaluate(async ({ code }) => new (Object.getPrototypeOf(async () => {}).constructor)('H', 's', code)(window.__HITL, window.__HITL.state), { code: setupCode });
         if (args.play || setupCode) await page.waitForTimeout(Number(args.settle ?? 1500));
+        // Only now, so a load or a bot's weeks don't run slowed.
+        if (args.cpu !== undefined) await (await c.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(args.cpu) });
         for (const st of steps) await runStep(page, st, ctx);
       } catch (e) { ctx.fails.push(`${sz.name}: ${String(e.message).split('\n').slice(0, 12).join(' | ')}`); }
       delete ctx.results._n;

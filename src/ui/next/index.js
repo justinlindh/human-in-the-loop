@@ -7,7 +7,7 @@ import './builds.css';
 import './people.css';
 import { createBuilds, crewOf } from './builds.js';
 import { createLaunchNote } from './launchNote.js';
-import { pickedIn } from '../panels/newSentence.js';
+import { pickedIn } from '../panels/newPictures.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg, moodFace } from '../widgets.js';
 import { phoneLayout } from '../media.js';
@@ -286,7 +286,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let notedTop = 0;
   let menuUp = 0;
   let capUp = 0;
-  // The people picked in the new product sentence, while it is on screen.
+  // The people picked in the new product form, while it is on screen.
   const picked = () => pickedIn(layer);
   // The desk the next hire would take offers it, while somebody could be taken on and nothing is being asked.
   const deskOffer = (s) => (!s.pendingDecision && !needsDesk(s) && s.candidates?.some((c) => !hireBlocker(s, c)) ? nextDesk(s) : null);
@@ -572,18 +572,25 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function clearNews() {
     const call = layer.querySelector(':scope > .callgrid');
     // Upright, the outage card stops above what rises from the bottom, and scrolls. It gives the turn
-    // buttons a row too when that costs it no more than padding: its costs stay in view.
+    // buttons a row too when that costs it no more than padding: its costs stay in view. Where that would
+    // still hide a cost, the news and the call wait and the card runs down to the menu.
     const card = layer.querySelector('.inccard');
-    if (card) {
+    let crowded = false;
+    if (card?.offsetHeight) {
       let room = '';
       const under = [yak, call].filter((el) => el?.offsetHeight).map((el) => el.offsetTop);
-      if (innerWidth <= 480 && under.length) {
-        const down = Math.min(...under) - card.offsetTop;
+      if (innerWidth <= 480) {
+        // Measured at its full size: squeezed, it would seem to fit, and would be let go again.
+        layer.classList.remove('nx-cardfirst');
         const whole = card.scrollHeight + card.offsetHeight - card.clientHeight;
-        room = `${Math.max(0, whole - (down - 56) <= 20 ? down - 56 : down - 8)}px`;
+        const floor = menu.offsetHeight ? menu.offsetTop - card.offsetTop - 8 : whole;
+        const down = under.length ? Math.min(...under) - card.offsetTop : floor;
+        crowded = needs.classList.contains('nx-folded') && whole - (down - 8) > 8;
+        room = `${Math.max(0, crowded ? floor : whole - (down - 56) <= 8 ? down - 56 : Math.min(down - 8, floor))}px`;
       }
       if (room !== card.style.maxHeight) card.style.maxHeight = room;
     }
+    toggleClass(layer, 'nx-cardfirst', crowded);
     let cap = '';
     if (root.dataset.size !== 'desktop') {
       const news = yak.classList.contains('nx-small-open') ? null : yak;
