@@ -620,12 +620,26 @@ const CHECKS = {
         return b.width > 0 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
       });
       if (under) fails.push(`${when}: the keys cover the top bar`);
+      // An upright phone's keys hold their place beside the money, whatever the bar has to say.
+      const moved = await page.evaluate(() => {
+        if (!document.querySelector('.hitl.nx-calm')) return [];
+        const box = (sel) => document.querySelector(sel).getBoundingClientRect();
+        const keys = box('.nx-keys'), money = box('.nx-money'), out = [];
+        if (Math.abs((keys.top + keys.bottom) - (money.top + money.bottom)) > 32) out.push('the keys left the money\'s line');
+        for (const el of document.querySelectorAll('.nx-top .nx-fig, .nx-top .nx-runway')) {
+          const r = el.getBoundingClientRect();
+          if (r.width && Math.min(r.right, keys.right) - Math.max(r.left, keys.left) > 1 && Math.min(r.bottom, keys.bottom) - Math.max(r.top, keys.top) > 1) out.push(`the keys cover "${el.textContent}"`);
+        }
+        return out;
+      });
+      for (const m of moved) fails.push(`${when}: ${m}`);
       // A phone's bar has no room for them; wherever the name and date show, they show whole.
       const cut = await page.evaluate(() => {
         const out = [];
         const name = document.querySelector('.nx-name'), date = document.querySelector('.nx-date');
         // Tall letters overflow a tight line box by a few pixels; a hidden line overflows it by most of one.
-        if (name?.offsetWidth && (name.scrollWidth > name.clientWidth + 1
+        // An upright phone's row gives up the name's end before anything that warns.
+        if (name?.offsetWidth && !document.querySelector('.hitl.nx-calm') && (name.scrollWidth > name.clientWidth + 1
           || name.scrollHeight - name.clientHeight > parseFloat(getComputedStyle(name).fontSize) / 2)) out.push('the company name is cut off');
         if (date?.offsetWidth && date.offsetHeight > parseFloat(getComputedStyle(date).fontSize) * 2) out.push('the date wraps');
         return out;

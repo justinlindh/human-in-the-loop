@@ -482,6 +482,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       setHidden(runway, !counted);
       // Only losing weeks in the red count toward folding, so a week that earns there is holding.
       const holding = broke && net > 0;
+      toggleClass(weekStat, 'nx-counted', counted);
       setText(runway, !counted ? '' : holding ? `holding, ${weeksLeft} wk left` : broke ? `${weeksLeft} losing wk left` : weeksLeft ? `${weeksLeft} wk left` : 'under 1 wk left');
       toggleClass(runway, 'nx-bad', counted && !holding && (broke || weeksLeft <= 12));
       toggleClass(runway, 'nx-warn', counted && (holding || (!broke && weeksLeft > 12 && weeksLeft <= 30)));
