@@ -9,6 +9,11 @@ describe('parseLook', () => {
   test('a merged PR', () => {
     expect(parseLook(0, say('#9 merged'), 9)).toEqual({ kind: 'merged' })
   })
+  test('a conflict under --no-update is a conflict, and a hint printed after the cause is not the cause', () => {
+    const out = `${say('#9 is dirty (mergeable: conflicting)')}\nhint: if you need to wait for this pull request\n  - It prints the first event\n  - Event subscriptions are in preview`
+    expect(parseLook(3, out, 9)).toEqual({ kind: 'conflict', detail: say('#9 is dirty (mergeable: conflicting)') })
+    expect(parseLook(8, out, 9)).toMatchObject({ kind: 'error', detail: expect.stringContaining('pushing the merge of main failed: [wait-for') })
+  })
   test('a PR closed without merging', () => {
     expect(parseLook(6, say('#9 was closed without merging'), 9)).toEqual({ kind: 'closed' })
   })
