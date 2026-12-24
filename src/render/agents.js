@@ -242,7 +242,8 @@ function facesGeometry(most) {
   const g = new THREE.BufferGeometry(), index = [];
   for (let i = 0; i < most; i++) index.push(...[0, 3, 1, 3, 2, 1].map((k) => k + i * 4));
   g.setIndex(index);
-  for (const [name, n] of [['position', 3], ['uv', 2]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(most * 4 * n), n).setUsage(THREE.DynamicDrawUsage));
+  // The normals only make it take the same shader as the desks' screens.
+  for (const [name, n] of [['position', 3], ['uv', 2], ['normal', 3]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(most * 4 * n), n).setUsage(THREE.DynamicDrawUsage));
   return g;
 }
 
@@ -261,7 +262,7 @@ export function createAgents({ office, parent, screens, low = () => false, view 
   const group = new THREE.Group();
   group.name = 'agents';
   parent.add(group);
-  const white = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), dot = new THREE.MeshBasicMaterial();
+  const white = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
   let parts = null, plan = [], planKey = '', first = true, clock = 0, count = 0, lastStage = null, board = null, size = 1;
   let places = new Map(), sitters = new Set(), lookIn = GLANCE_S, looked = 0, wayIn = 0;
   // place id -> { place, desk, fn, k (0..1 there), wake, wait, going, turn, clear (s its place stays clear), duck (0..1) }
@@ -274,8 +275,10 @@ export function createAgents({ office, parent, screens, low = () => false, view 
   function build(lo) {
     for (const m of group.children.slice()) { m.removeFromParent(); m.geometry.dispose(); m.dispose?.(); }
     const most = MOST * 2;      // those that go and those that come share the floor for a moment
-    const inst = (geo, mat, n, shadow) => {
-      const m = new THREE.InstancedMesh(geo, mat, n);
+    // Every part has a color per station, even one that stays white: they share one shader then.
+    const inst = (geo, n, shadow = false) => {
+      const m = new THREE.InstancedMesh(geo, white, n);
+      for (let i = 0; i < n; i++) m.setColorAt(i, c.set('#ffffff'));
       m.count = 0;
       m.castShadow = m.receiveShadow = shadow;
       group.add(m);
@@ -283,10 +286,11 @@ export function createAgents({ office, parent, screens, low = () => false, view 
     };
     parts = {
       lo, most,
-      body: inst(bodyGeometry(lo), white, most, true),
-      trim: inst(trimGeometry(lo), white, most, false),
-      arm: inst(tinted(new THREE.BoxGeometry(0.045, 0.045, 0.17), P.plastic_grey), white, most * 2, false),
-      ball: inst(new THREE.SphereGeometry(0.04, lo ? 6 : 10, lo ? 4 : 6), dot, most, false),
+      // On Low they cast no shadow: in some offices nothing else instanced does, so it takes shaders of its own.
+      body: inst(bodyGeometry(lo), most, !lo),
+      trim: inst(trimGeometry(lo), most),
+      arm: inst(tinted(new THREE.BoxGeometry(0.045, 0.045, 0.17), P.plastic_grey), most * 2),
+      ball: inst(tinted(new THREE.SphereGeometry(0.04, lo ? 6 : 10, lo ? 4 : 6), '#ffffff'), most),
       faces: new THREE.Mesh(facesGeometry(most), screens.agentsMaterial()),
     };
     parts.faces.name = 'faces';
