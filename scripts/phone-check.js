@@ -1026,27 +1026,44 @@ const CHECKS = {
 
   async panels({ page, tap, shot }) {
     const fails = [];
-    // Each screen has its own menu; the new one's keys are told apart by their place.
-    const next = await page.locator('.hitl.nxt').count() > 0;
-    const sel = next ? '.nx-menu .nx-item' : '.mbtn';
-    const menus = await page.evaluate(([all, byPlace]) => [...document.querySelectorAll(all)].map((b, i) => (b.getBoundingClientRect().width ? (byPlace ? i : b.dataset.menu) : null)).filter((m) => m !== null), [sel, next]);
-    if (!menus.length) fails.push('no menu button, so no panel was checked');
-    for (const m of menus) {
-      const btn = next ? page.locator(sel).nth(m) : page.locator(`.mbtn[data-menu="${m}"]`);
-      try { await tap(btn); } catch { fails.push(`${m}: menu button not tappable`); continue; }
-      await wait(page, 700);
+    const menus = ['build', 'staff', 'office', 'reports', 'models']; // the menu bar's order
+    const expected = [...menus, 'marketing', 'ops', 'goals', 'policies', 'automation'];
+    const seen = new Set();
+    // A new company shows two menus and few tabs, so it is given everything there is to earn.
+    await page.evaluate(async () => {
+      const { UNLOCK_KEYS } = await import('/src/data/unlocks.js');
+      const { POLICIES } = await import('/src/data/policies.js');
+      for (const k of [...UNLOCK_KEYS, 'office', 'company', ...Object.keys(POLICIES).map((id) => `policy.${id}`)]) window.__HITL.state.unlocks[k] ??= 1;
+    });
+    await wait(page, 800);
+    const measure = async (id) => {
       const p = await page.evaluate(() => { const e = [...document.querySelectorAll('.panel')].find((x) => x.getBoundingClientRect().width); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; });
-      await shot(`panel-${m}`);
-      if (!p) { fails.push(`${m}: no panel opened`); continue; }
+      await shot(`panel-${id}`);
+      if (!p) { fails.push(`${id}: no panel opened`); return; }
+      seen.add(id);
+      if (!await page.evaluate(() => [...document.querySelectorAll('.panel .panel-body')].some((b) => b.textContent.trim()))) fails.push(`${id}: panel is empty`);
       const vp = page.viewportSize();
-      if (p.left < -1 || p.right > vp.width + 1 || p.top < -1 || p.bottom > vp.height + 1) fails.push(`${m}: panel runs off screen`);
+      if (p.left < -1 || p.right > vp.width + 1 || p.top < -1 || p.bottom > vp.height + 1) fails.push(`${id}: panel runs off screen`);
       const cut = await cutOff(page, '.panel');
-      if (cut.length) fails.push(`${m}: cut off at the right: ${cut.join(', ')}`);
+      if (cut.length) fails.push(`${id}: cut off at the right: ${cut.join(', ')}`);
+    };
+    for (const [i, m] of menus.entries()) {
+      try { await tap(page.locator('.nx-menu .nx-item').nth(i)); } catch { fails.push(`${m}: menu button not tappable`); continue; }
+      await wait(page, 700);
+      const tabs = await page.locator('.panel .panel-sections button').evaluateAll((all) => all.map((b) => b.dataset.section));
+      if (!tabs.length) await measure(m);
+      for (const id of tabs) {
+        try { await tap(page.locator(`.panel .panel-sections button[data-section="${id}"]`)); } catch { fails.push(`${id}: tab not tappable`); continue; }
+        await wait(page, 700);
+        await measure(id);
+      }
       const close = page.locator('.panel .btn.x >> visible=true').first();
       try { await tap(close); } catch { fails.push(`${m}: close button not tappable`); await page.keyboard.press('Escape'); }
       await wait(page, 400);
     }
-    return { fails, note: `${menus.length} panels` };
+    const missed = expected.filter((id) => !seen.has(id));
+    if (missed.length) fails.push(`never measured: ${missed.join(', ')}`);
+    return { fails, note: `${seen.size} panels` };
   },
 
   async decision({ page, tap, shot, vp }) {
