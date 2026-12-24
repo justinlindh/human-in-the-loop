@@ -43,6 +43,11 @@ out="$(d --storage-file "$tmp/none.json" --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] 
 echo '{"probe":"seeded"}' >"$tmp/store.json"
 out="$(b --mock floor --saves 2 --storage-file "$tmp/store.json" --out "$tmp/o" --json "$tmp/st.json" --steps '[{"eval":"Object.keys(JSON.parse(localStorage.getItem(\"hitl.saves.v2\")).slots).length","as":"slots"},{"eval":"localStorage.getItem(\"probe\")","as":"probe"},{"eval":"localStorage.setItem(\"probe\",\"changed\"); location.reload(); 0"},{"waitFor":"window.__HITL_READY === true"},{"eval":"localStorage.getItem(\"probe\")","as":"after"}]')"; rc=$?
 [ $rc -eq 0 ] && grep -q '"slots": 2' "$tmp/st.json" && grep -q '"probe": "seeded"' "$tmp/st.json" && grep -q '"after": "changed"' "$tmp/st.json" || fail "storage is seeded once, before the page: $rc $out $(cat "$tmp/st.json" 2>&1 | head -8)"
+out="$(d --cpu 0.5 --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q -- '--cpu wants' <<<"$out" || fail "a --cpu under 1 exits 2: $rc $out"
+# --cpu slows the steps and not the setup: the same loop, timed in each.
+loop='const t=performance.now(); let x=0; for(let i=0;i<5e7;i++) x+=i%7; performance.now()-t'
+out="$(b --mock floor --cpu 6 --out "$tmp/o" --setup "window.__plain=(()=>{ ${loop/; performance.now()-t/; return performance.now()-t;} })();" --steps "[{\"eval\":\"(()=>{ ${loop/; performance.now()-t/; return performance.now()-t;} })()\",\"as\":\"slowed\"},{\"expect\":\"(()=>{ ${loop/; performance.now()-t/; return performance.now()-t > 2*window.__plain;} })()\",\"msg\":\"steps run slowed\"}]")"; rc=$?
+[ $rc -eq 0 ] || fail "--cpu slows the steps: $rc $out"
 # --play is runBot's game: the same seed, bot and week give the same company as the balance tools' loop.
 want="$(cd "$TREE" && node --input-type=module -e "
 import { runBot } from './src/sim/bots.js'; import { dispatch } from './src/sim/index.js';
