@@ -4,6 +4,7 @@
 .hitl .stagecard:has(.movecard) > .spacer { display: none; }
 .hitl .movefoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.4em 1em; }
 .hitl .movefoot .movegets { flex: 1 1 14em; }
+.hitl .movegets .moveleft { color: var(--warn); font-weight: 700; margin-top: 0.3em; }
 .hitl .shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(18em, 1fr)); gap: 0.7em; }
 .hitl .item { display: flex; flex-direction: column; gap: 0.45em; }
 .hitl .item.locked { opacity: 0.65; }
