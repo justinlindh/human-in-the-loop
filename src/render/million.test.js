@@ -102,6 +102,45 @@ function across(width, height) {
   process.exit(0);
 `;
 }
+// A career path is picked and a legend is due, with menus closing, while the check is up.
+function crowded() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: 1280, height: 720 });
+  const S = made ?? state, M = R.million, G = R.growthScenes, out = { both: 0, shown: 0, seated: 0 };
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
+  const tell = (name, detail = {}) => window.dispatchEvent(new CustomEvent(name, { detail }));
+  const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
+  for (const p of S.staff) { p.path = null; p.legend = false; p.seniority = 'mid'; }
+  goal(false); run(70);
+  goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S);
+  let legend = null, other = null;
+  run(30, () => {
+    const d = M.debug;
+    if (d.phase !== 'show') return;
+    out.shown++;
+    if (!legend) {
+      const free = S.staff.filter((p) => !d.who.includes(p.id) && R.walkOf(p.id)?.anim === 'typing');
+      out.seated = free.length;
+      legend = free[0]; other = free[1];
+      legend.legend = true;
+      legend.growth = [...(legend.growth ?? []), { week: S.week, kind: 'legend', detail: {} }];
+      R.handleEvents([{ type: 'celebrate', staffId: legend.id }], S);
+      other.path = 'tech_lead';
+      tell('hitl:pathPicked', { staffId: other.id, pathId: 'tech_lead' });
+    }
+    tell('hitl:stopOver');
+    if (G.debug?.size === 'full') out.both++;
+  });
+  // A menu closes a minute later: the legend has their scene then.
+  run(60);
+  for (let i = 0; i < 20 && G.debug?.size !== 'full'; i++) { tell('hitl:stopOver'); if (G.debug?.size !== 'full') run(1); }
+  out.later = G.debug && { kind: G.debug.kind, own: G.debug.id === legend.id };
+  console.log('RESULT ' + JSON.stringify(out));
+  process.exit(0);
+`;
+}
 function played(script) {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
   const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
@@ -152,7 +191,15 @@ describe('the first $1M month', () => {
     expect(out.after).toMatchObject({ hung: true, phase: null, clock: true, scale: 1, held: null });
     expect(out.span).toMatchObject({ inside: true, window: false });
   });
-  it('ends at a press', () => { expect(out.cut).toEqual({ cut: true, hung: true }); });
+  it('keeps the camera when a career path is picked or a legend is due, and the legend plays later', () => {
+    const got = played(crowded());
+    if (process.env.SHOW) console.log(JSON.stringify(got));
+    expect(got.seated).toBeGreaterThan(1);
+    expect(got.shown).toBeGreaterThan(140);
+    expect(got.both).toBe(0);
+    expect(got.later).toEqual({ kind: 'legend', own: true });
+  }, 240000);
+  it('ends at a press',() => { expect(out.cut).toEqual({ cut: true, hung: true }); });
   it('throws the ordinary party when no place comes free', () => {
     expect(out.late.party).toBeGreaterThan(5);
     expect(out.late).toMatchObject({ shows: 0, hung: true });
