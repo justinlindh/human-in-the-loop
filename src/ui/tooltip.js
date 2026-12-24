@@ -148,7 +148,8 @@ export function createTooltips(layer) {
     press = null;
     if (e.pointerType === 'mouse' || touchCount() > 1) return;
     const el = find(e.target);
-    if (el) press = { el, x: e.clientX, y: e.clientY, timer: setTimeout(() => { show(el, 'touch'); eatClick = true; }, LONG_MS) };
+    // A press that ends a filmed shot is marked after this listener, and shows no tip.
+    if (el) press = { el, x: e.clientX, y: e.clientY, timer: setTimeout(() => { if (e.defaultPrevented) return; show(el, 'touch'); eatClick = true; }, LONG_MS) };
   }, true);
   const endPress = () => { clearTimeout(press?.timer); press = null; };
   addEventListener('pointermove', (e) => {

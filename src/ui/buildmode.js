@@ -199,9 +199,11 @@ export function createBuildMode({ layer, ctx, controls }) {
 
   const GHOST_MS = 500;
   let ghostUntil = 0;
-  addEventListener('pointerdown', (e) => { if (onScene(e) && e.button === 0) down = { x: e.clientX, y: e.clientY }; }, true);
+  // A press that ends a filmed shot does nothing else. The shot's guard shares this target and was added
+  // later, so it cannot keep the press from here: its mark is read once the press is over.
+  addEventListener('pointerdown', (e) => { if (onScene(e) && e.button === 0) down = { x: e.clientX, y: e.clientY, press: e, filmed: layer.classList.contains('swooping') }; }, true);
   addEventListener('pointerup', (e) => {
-    const d = down;
+    const d = down?.filmed || down?.press.defaultPrevented ? null : down;
     down = null;
     // A touch drag may have carried the ghost: pick up where it landed.
     if (mode && d && e.pointerType !== 'mouse') requestAnimationFrame(() => followTarget());
