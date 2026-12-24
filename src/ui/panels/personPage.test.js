@@ -12,6 +12,13 @@ describe('the person page', () => {
     expect(forecastText({ mood: 'ok' }, { weeks: 1, why: 'meaning' })).toMatch(/about 1 week at this rate, and after that they may quit\..*rest alone won't fix that/);
   });
 
+  it('never says a founder may quit', () => {
+    const founder = (mood, strain) => ({ mood, strain, founder: true });
+    expect(forecastText(founder('burnout'), null)).toBe('Still working, at a fraction of their usual pace.');
+    expect(forecastText(founder('ok'), { weeks: 3, why: 'tired' })).toBe('Burns out in about 3 weeks at this rate.');
+    expect(forecastText(founder('ok', 95), null)).toBe('Running on empty. Keep this up and they burn out.');
+  });
+
   it('says a burnt-out person is still working', () => {
     expect(forecastText({ mood: 'burnout' }, { weeks: 0, why: 'tired' })).toBe('Still working, at a fraction of their usual pace, and they may quit.');
   });

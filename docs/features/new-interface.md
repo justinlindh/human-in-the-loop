@@ -39,7 +39,7 @@
 ## Pause and warnings
 
 - After the game pauses itself because the window lost focus, a line by the time keys says "Paused while you were away" until a speed is picked (not while a panel is open).
-- A person heading for burnout is warned of what follows it: the forecast on their page says they may quit.
+- A person heading for burnout is warned of what follows it: the forecast on their page says they may quit. A founder never resigns, so a founder's page leaves that off.
 
 ## Questions
 
