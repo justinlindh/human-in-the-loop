@@ -1,7 +1,11 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { Group } from 'three';
 import { createMillion, LATE_S, LAST_CALL_S } from './million.js';
+
+// Only the tests in this process: the check's face needs a canvas.
+vi.mock('./big-check.js', async (real) => ({ ...await real(), createBigCheck: () => ({ held: () => new Group(), wall() {}, hung: null }) }));
 
 // The giant check for the first $1M month on the studio engine: the whole renderer, in a process of its own.
 const ROOT = resolve(__dirname, '../..');
@@ -285,6 +289,49 @@ describe('the first $1M month', () => {
     for (const k of ['gathering', 'talking', 'meeting', 'waiting']) expect(got[k].seconds, k).toBeLessThan(got.alone.seconds + 6);
     expect(got.after).toBeGreaterThan(3);
   }, 240000);
+  // An empty floor with the camera looking along z: the two founders, and people who walk past in x.
+  function crossing(walkers) {
+    const recs = new Map(), person = (id, x, z, path = [], speed = 1.2) => {
+      const r = { id, mode: 'placed', staff: { founder: !path.length, hiredWeek: 0, mood: 'ok' }, pos: { x, z }, yaw: 0, path, speed, temp: null,
+        char: { seated: false, express() {}, probe: () => ({ hands: [{ y: 0.5 }, { y: 0.5 }] }) } };
+      recs.set(id, r);
+      return r;
+    };
+    person('a', 0, -2); person('b', 1, -2);
+    const m = createMillion({ office: { current: { L: { W: 14, D: 14 }, columns: [] }, nav: () => ({ isBlocked: () => false }) }, recs, parent: new Group(),
+      walkTo: (r, goal) => { r.pos.x = goal.x; r.pos.z = goal.z; }, spotlights: { begin: () => 'key', end() {} }, clear: () => true, busy: () => false,
+      sinceStaged: () => 999, getYaw: () => 0, party() {}, banner() {} });
+    m.sync({ companyName: 'Test', goals: {} });
+    m.land([{ type: 'goal', goalId: 'mrr_1m' }]);
+    m.update(0);
+    const { spot } = m.debug, seen = [];
+    const past = walkers.map((w, i) => person(`w${i}`, spot.x + w.from, spot.z + 1.5, [{ x: spot.x + 5, z: spot.z + 1.5 }], w.speed));
+    for (let t = 0; t < 12 && m.active; t += 1 / 30) {
+      m.update(1 / 30);
+      for (const r of past) if (r.path.length && !m.keepsOut(r)) {
+        r.pos.x += r.speed / 30;
+        if (r.pos.x >= r.path[0].x) r.path = [];
+      }
+      if (m.debug.phase === 'show') seen.push(past.map((r) => r.pos.x - spot.x));
+    }
+    return { seen, over: !m.active };
+  }
+  it('lets someone already in the picture walk out of it first, and stops the next one before it', () => {
+    const { seen, over } = crossing([{ from: 0 }, { from: -2.5 }]);
+    expect(over).toBe(true);
+    expect(seen.length).toBeGreaterThan(140);
+    for (const [first, next] of seen) {
+      expect(first).toBeGreaterThan(1);
+      expect(next).toBeLessThan(-1);
+    }
+  });
+  it('starts within a few seconds even when someone is slow, and they still walk on out', () => {
+    const { seen, over } = crossing([{ from: -0.9, speed: 0.4 }]);
+    expect(over).toBe(true);
+    expect(seen.length).toBeGreaterThan(140);
+    expect(seen[0][0]).toBeLessThan(1.1);
+    expect(seen.at(-1)[0]).toBeGreaterThan(1.1);
+  });
   it('leaves a minute after another scene, unless it has waited that long itself', () => {
     let tries = 0;
     const m = createMillion({ office: { current: null }, recs: new Map(), spotlights: { end() {} }, clear: () => { tries++; return true; }, sinceStaged: () => 5, party() {} });
