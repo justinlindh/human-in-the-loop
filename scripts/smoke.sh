@@ -3,6 +3,7 @@
 # what a change most often breaks, in a few minutes. The whole suite (balance, browser, render, golden,
 # phone and every tool self-test) runs only when a release is cut (scripts/release.sh).
 #   syntax      every .js and .mjs the change touches parses
+#   names       nothing under src/ uses a name it never imports or declares (scripts/tools/undefined-names.mjs)
 #   related     the tests that import the changed JS (scripts/test-push.sh), at most HITL_SMOKE_TEST_CAP
 #               (default 40), the most relevant first; the output says CAPPED when it cuts
 #   features    docs/features ids match the data (scripts/features-ids.mjs)
@@ -48,6 +49,7 @@ syntax() {
 }
 no_node_modules() { test -z "$(git ls-files node_modules)" || { echo "FAIL: node_modules is tracked by git"; return 1; }; }
 step syntax syntax
+step names node scripts/tools/undefined-names.mjs --root "$PWD"
 step related bash scripts/test-push.sh --cap "${HITL_SMOKE_TEST_CAP:-40}"
 step features node scripts/features-ids.mjs --root "$PWD"
 step toolkit npm run --silent toolkit -- --check
