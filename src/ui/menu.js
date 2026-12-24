@@ -86,6 +86,14 @@ export function createMenu({ bottom, panelRoot, panels, ctx, onChange, sections 
     return true;
   }
 
+  // A strip of tabs on one line can open on a tab that is off its end.
+  function showHeldTab(strip) {
+    const held = strip?.querySelector('.tab.on');
+    if (!held) return;
+    const past = held.getBoundingClientRect().right - strip.getBoundingClientRect().right;
+    if (past > 0) strip.scrollLeft += past + 8;
+  }
+
   function open(id, arg) {
     const def = panels[id];
     if (!def || hidden.has(id)) return;
@@ -111,6 +119,7 @@ export function createMenu({ bottom, panelRoot, panels, ctx, onChange, sections 
     current = { id, inst, el, dock };
     if (buttons[id]) toggleClass(buttons[id], 'active', true);
     inst.update?.(ctx.getState(), true);
+    showHeldTab(inst.tabs);
     onChange?.(id, null);
   }
 
