@@ -24,14 +24,33 @@ export function seeThrough(base) {
 // A rolling board keeps its frame and its stand; a wall board, whose back is one sheet of wood, only
 // the legs it stands on.
 const STAYS = /_(wood_honey|wood_dark|plastic_charcoal)$/;
-const REACH = 2.4;                    // metres behind a board that people at it stand within
+const INSIDE = /^fridge_(lunch|iou)/;
+// The size of an item, or of a part of one, in its own frame, wherever it stands.
+export function ownBox(obj) {
+  const box = new THREE.Box3(), part = new THREE.Box3(), back = new THREE.Matrix4(), own = new THREE.Matrix4();
+  obj.updateMatrixWorld(true);
+  back.copy(obj.matrixWorld).invert();
+  obj.traverse((m) => {
+    if (!m.isMesh) return;
+    m.geometry.computeBoundingBox();
+    box.union(part.copy(m.geometry.boundingBox).applyMatrix4(own.multiplyMatrices(back, m.matrixWorld)));
+  });
+  return box;
+}
+const REACH = 2.4;                   // metres behind a board that people at it stand within
 const BODY_Y = [0.6, 0.95, 1.15];     // heights that should show: working hands, face, brow
 const HALF = 0.14;                    // metres past the board's edge at which it still covers part of a face
 const WAIT_IN = 0.35, WAIT_OUT = 0.6; // seconds somebody is hidden, or nobody is, before it changes
 
 // The part of a board that gives way: { meshes, box (in the item's own frame), color, fade, loose, whole }.
 // `standing`: the board's stand is a separate piece (e.legs), so all of `obj` is board. Null for other items.
+// A fridge gives way whole, but for what fridge.js shows and hides inside it.
 export function boardPanel(obj, itemId, kind, standing) {
+  if (kind === 'fridge') {
+    const meshes = [];
+    obj.traverse((m) => { if (m.isMesh && !INSIDE.test(m.name) && !INSIDE.test(m.parent.name)) meshes.push(m); });
+    return { meshes, box: ownBox(obj), color: color('paper'), fade: 1, t: 0, whole: true, loose: false };
+  }
   if (kind !== 'whiteboard' && itemId !== 'whiteboard_wall') return null;
   const meshes = obj.children.filter((m) => m.isMesh && (standing || !STAYS.test(m.material.name)));
   const sheet = meshes.filter((m) => /_(whiteboard|wood_honey)$/.test(m.material.name));

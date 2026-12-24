@@ -280,6 +280,12 @@
 .hitl.nxt .moment-cap { z-index: 6; bottom: calc(var(--nx-cap-up, var(--nx-menu-up, 100px)) + 8px); }
 /* A question holds the clock and takes the screen: the caption waits, so it lies over no choice. */
 .hitl.nxt.nx-asking .moment-cap { visibility: hidden; }
+/* A phone's notices stand over the menu and whatever is in the row or news line above it, and over a
+   scene's caption while there is one. */
+@media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt .toasts { z-index: 6; bottom: calc(max(var(--nx-cap-up, 0px), var(--nx-menu-up, 88px) + 52px) + 8px); }
+  .hitl.nxt.s-capshow.s-capshow .toasts { bottom: max(calc(var(--nx-cap-up, var(--nx-menu-up, 88px)) + 72px), calc(var(--mcap-up, 0px) + 6px)); }
+}
 
 /* ---------- office marks ---------- */
 .hitl .nx .nx-office { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
