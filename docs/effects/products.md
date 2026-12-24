@@ -21,6 +21,8 @@
 | Legal | 20,000 | $250 | 2026 | yes |
 | Security | 30,000 | $180 | 2027 | yes |
 
+From $50,000 to $500,000 of monthly revenue, what a customer of an online product pays falls by up to 15%, and unanswered support costs up to 2 times as many customers.
+
 ## Approaches
 
 | Approach | Era | AI | Agentic |

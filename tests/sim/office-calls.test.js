@@ -77,35 +77,17 @@ describe('issue #2200: the four-day week is the founder\'s call', () => {
 });
 
 describe('issue #2200: nobody is moved off a product being built', () => {
-  it.each(['new', 'update'])('a mentor busy on a project of kind %s stays on it', (kind) => {
+  it.each(['new', 'update'])('pairing up someone busy on a project of kind %s keeps both where they are', (kind) => {
     const { s, senior, junior } = company();
-    for (const p of s.staff) if (p !== senior && p !== junior) p.assignment = { type: 'mentor', targetId: 'someone' };
+    for (const p of s.staff) if (p !== senior && p !== junior) p.menteeId = 'someone';
     build(s, senior, kind);
+    build(s, junior, kind);
     expect(freeMentor(s, junior)).toBe(senior);
-    expect(founderCall(s, { effects: { assign: { type: 'mentor' } } }, junior.id)).toBe(true);
-    const i = quietly(s, 'junior_asks_mentor', junior.id);
-    expect(EVENTS.junior_asks_mentor.choices[i].effects.assign).toBeUndefined();
-    expect(senior.assignment).toEqual({ type: 'project', targetId: `j_${kind}` });
-  });
-
-  it('a mentor who is free, or on other work, can still be paired up', () => {
-    const { s, senior, junior } = company();
-    const fx = { effects: { assign: { type: 'mentor' } } };
-    for (const p of s.staff) p.assignment = { type: 'idle', targetId: null };
-    expect(founderCall(s, fx, junior.id)).toBe(false);
-    for (const kind of ['craft', 'research', 'refactor', 'migration']) {
-      build(s, senior, kind);
-      expect(founderCall(s, fx, junior.id), kind).toBe(false);
-    }
-  });
-
-  it('the junior being on the build does not block the pairing, since they stay where they are', () => {
-    const { s, senior, junior } = company();
-    senior.assignment = { type: 'idle', targetId: null };
-    build(s, junior, 'new');
-    expect(freeMentor(s, junior)).not.toBe(junior);
-    for (const p of s.staff) if (p !== junior) p.assignment = { type: 'idle', targetId: null };
     expect(founderCall(s, { effects: { assign: { type: 'mentor' } } }, junior.id)).toBe(false);
+    const i = quietly(s, 'junior_asks_mentor', junior.id);
+    expect(EVENTS.junior_asks_mentor.choices[i].effects.assign).toEqual({ type: 'mentor' });
+    expect(senior.menteeId).toBe(junior.id);
+    for (const p of [senior, junior]) expect(p.assignment).toEqual({ type: 'project', targetId: `j_${kind}` });
   });
 
   it('a hard problem or a sabbatical moves the person themselves', () => {

@@ -78,7 +78,7 @@ describe('customers and churn', () => {
     addProduct(s, { customers: 30000 });
     runProducts(s, 1);
     expect(s.ops.supportShortfall).toBeGreaterThan(0.9);
-    for (let i = 0; i < 3; i++) addStaff(s, 'support', 'mid', { traits: [], speed: 1 });
+    for (let i = 0; i < 3; i++) addStaff(s, 'support', 'mid', { traits: [] });
     runProducts(s, 1);
     expect(s.ops.supportShortfall).toBeLessThan(0.7);
     s.automation.support.level = 1;

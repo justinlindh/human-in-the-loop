@@ -46,7 +46,7 @@ export const topStats = (role) => roleStats(role).slice(0, 2);
 const DEFAULT_MODS = {
   output: 1, meaningDrain: 1, meaningRecovery: 1, mentorBonus: 1, xp: 1, hype: 1, oversight: 1, stamina: 1,
   features: 1, polish: 1, reliability: 1, novelty: 1, resign: 1, salary: 1, catch: 0,
-  debtPaydown: 1, knowledgeGain: 1, oversightMeaning: 1, hardProblemNovelty: 1, brandGain: 1, supportHours: 1,
+  debtPaydown: 1, oversightMeaning: 1, hardProblemNovelty: 1, brandGain: 1, supportHours: 1,
   churn: 1, outageFix: 1, salesBoost: 1, acquisition: 1, brandPerWeek: 0, postureFlat: 0,
 };
 
@@ -163,9 +163,8 @@ export function generateStaff(state, { role, seniority }) {
     name: freshName(state, r),
     role, seniority,
     level: int(r, ...LEVEL_RANGE[seniority]), xp: 0,
-    skills, speed: round(range(r, 0.8, 1.2), 2),
-    meaning: int(r, 70, 90), knowledge: B.newHireKnowledge, traits,
-    assignment: { type: ROLES[role].defaultAssignment, targetId: null },
+    skills, meaning: int(r, 70, 90), traits,
+    assignment: { type: ROLES[role].defaultAssignment, targetId: null }, menteeId: null,
     mood: 'ok', burnoutWeeks: 0, sabbaticalWeeksLeft: 0,
     salary: 0, hiredWeek: state.week, founder: false, deskId: null, remote: false, call: null, strain: 0,
     path: null, pathPending: seniority === 'senior' && state.unlocks?.paths !== undefined, legend: false, record: emptyRecord(), growth: [], trainedWeek: null, training: null,
@@ -213,10 +212,19 @@ export function outputMult(state, person) {
   const strained = 1 - B.strainOutputPenalty * Math.max(0, (person.strain ?? 0) - B.strainOutputFrom) / (100 - B.strainOutputFrom);
   const craft = (state.policies.craft_fridays ? B.craftFridaysOutput : 1) * (state.policies.no_crunch ? 1 + B.noCrunchOutput : 1)
     * (state.policies.crunch && BUILDER_ROLES.has(person.role) ? 1 + B.crunchOutput : 1);
-  return B.seniorityOutput[person.seniority] * person.speed * moodMult * strained * staffMods(person).output * craft
+  return B.seniorityOutput[person.seniority] * (1 + B.levelOutput.perLevel * (person.level - B.levelOutput.par)) * moodMult * strained * staffMods(person).output * craft
     * Math.max(0, 1 + modifierBonus(state, 'output') + itemBonus(state, 'output') + (state.policies.daily_standups ? B.standupDailyOutput : 0))
     * (1 + squadOutputBonus(state, person));
 }
+
+// How well someone knows the systems, 0 to 100. It comes from their level alone.
+export const personKnowHow = (p) => Math.min(100, B.knowHow.base + B.knowHow.perLevel * p.level);
+
+// How much a job's main skill multiplies what someone gets done in it: 1 at B.jobSkill.par.
+export const jobSkill = (p, skill) => Math.max(B.jobSkill.least, 1 + B.jobSkill.slope * (p.skills[skill] - B.jobSkill.par) / 100);
+
+// How good someone is at a skill, 0 to 1. Nothing up to B.goodSkillFrom, so a beginner adds nothing here.
+export const goodSkill = (p, skill) => Math.max(0, (p.skills[skill] - B.goodSkillFrom) / (100 - B.goodSkillFrom));
 
 export const capacity = (state) => deskCapacity(state);
 
@@ -224,20 +232,40 @@ export const findStaff = (state, id) => state.staff.find((p) => p.id === id);
 
 export const isWorking = (p) => p.mood !== 'away' && p.assignment.type !== 'idle' && p.assignment.type !== 'sabbatical';
 
-export const mentorOf = (state, junior) => state.staff.find((p) => p.assignment.type === 'mentor' && p.assignment.targetId === junior.id && p.mood !== 'away');
+// Mentoring goes on beside the mentor's own job, in menteeId. It pauses while either of the two is away:
+// mentorOf and menteeOf find the other one only while it goes on, hasMentor also counts a paused one.
+export const mentorOf = (state, junior) => (junior.mood === 'away' ? undefined : state.staff.find((p) => p.menteeId === junior.id && p.mood !== 'away'));
+export const menteeOf = (state, mentor) => (mentor.menteeId && mentor.mood !== 'away' ? state.staff.find((p) => p.id === mentor.menteeId && p.mood !== 'away') : undefined);
+export const hasMentor = (state, junior) => state.staff.some((p) => p.menteeId === junior.id);
 
 export const defaultAssignment = (p) => ({ type: ROLES[p.role].defaultAssignment, targetId: null });
 
 export const roleName = (role) => ROLES[role].title ?? ROLES[role].name;
 
-const ASSIGNMENT_TYPES = ['project', 'maintenance', 'oversight', 'mentor', 'hardProblem', 'support', 'sales', 'security', 'marketing', 'idle', 'sabbatical'];
+const ASSIGNMENT_TYPES = ['project', 'maintenance', 'oversight', 'hardProblem', 'support', 'sales', 'security', 'marketing', 'idle', 'sabbatical'];
 
-// Sends anyone mentoring this person back to their default assignment.
+// Ends the mentoring of someone who was promoted or left the company.
 export function endMentorshipsOf(state, person) {
-  for (const m of state.staff) {
-    if (m.assignment.type === 'mentor' && m.assignment.targetId === person.id) m.assignment = defaultAssignment(m);
-  }
+  for (const m of state.staff) if (m.menteeId === person.id) m.menteeId = null;
 }
+
+// Why this person can't mentor that one, or null.
+export function mentorProblem(state, p, menteeId) {
+  if (p.seniority === 'junior') return 'Only mids and seniors can mentor';
+  const junior = findStaff(state, menteeId);
+  if (!junior || junior.id === p.id || junior.seniority !== 'junior') return 'Mentors need a junior to mentor';
+  if (state.staff.some((m) => m.id !== p.id && m.menteeId === junior.id)) return 'Already has a mentor';
+  return p.mood === 'away' ? 'They are on sabbatical' : null;
+}
+
+registerAction('setMentee', ({ state }, { staffId, menteeId = null }) => {
+  const p = findStaff(state, staffId);
+  if (!p) return { ok: false, reason: 'No such staff member' };
+  const reason = menteeId === null ? null : mentorProblem(state, p, menteeId);
+  if (reason) return { ok: false, reason };
+  p.menteeId = menteeId;
+  return { ok: true };
+});
 
 // What the interface calls time away after burning out from low Energy. It gives Energy back and no Meaning.
 export const SICK_LEAVE = 'Signed off sick';
@@ -258,7 +286,6 @@ export function goAway(state, p, { weeks, label = null, backToJob = true }) {
   p.assignment = { type: 'sabbatical', targetId: null };
   p.sabbaticalWeeksLeft = weeks;
   if (label) state.flags[`awayFor_${p.id}`] = label;
-  endMentorshipsOf(state, p);
   return true;
 }
 
@@ -327,7 +354,7 @@ export function hireCandidate(ctx, candidateId) {
   state.candidates = state.candidates.filter((x) => x.id !== c.id);
   c.hiredWeek = state.week;
   delete c.watched;
-  c.knowledge = Math.min(100, c.knowledge + researchBonus(state, 'newHireKnowledge'));
+  c.xp += researchBonus(state, 'newHireXp');
   if (B.boombox.enabled) c.taste ??= tasteFor(state, c.id);
   state.staff.push(c);
   assignSeats(state);
@@ -373,13 +400,6 @@ function jobProblem(state, p, a) {
     case 'project':
       if (!state.projects.some((j) => j.id === a.targetId)) return 'No such project';
       break;
-    case 'mentor': {
-      if (p.seniority === 'junior') return 'Only mids and seniors can mentor';
-      const t = findStaff(state, a.targetId);
-      if (!t || t.id === p.id || t.seniority !== 'junior') return 'Mentors need a junior to mentor';
-      if (state.staff.some((m) => m.id !== p.id && m.assignment.type === 'mentor' && m.assignment.targetId === t.id)) return 'Already has a mentor';
-      break;
-    }
     case 'hardProblem':
       if (p.seniority !== 'senior') return 'Hard problems need a senior';
       break;
@@ -394,8 +414,7 @@ function jobProblem(state, p, a) {
 // Applies an assignment after validation; shared by the action and by events.
 export function applyAssignment(state, p, a) {
   if (a.type === 'sabbatical') { goAway(state, p, { weeks: B.sabbaticalWeeks, backToJob: false }); return; }
-  const needsTarget = a.type === 'project' || a.type === 'mentor';
-  p.assignment = { type: a.type, targetId: needsTarget ? a.targetId : null };
+  p.assignment = { type: a.type, targetId: a.type === 'project' ? a.targetId : null };
 }
 
 export function tryAssign(state, p, a) {
@@ -421,7 +440,7 @@ export function levelUp(ctx, p) {
   while (p.level < B.maxLevel && p.xp >= B.xpPerLevel * p.level) {
     p.xp -= B.xpPerLevel * p.level;
     p.level++;
-    const mentor = state.staff.find((m) => m.assignment.type === 'mentor' && m.assignment.targetId === p.id);
+    const mentor = mentorOf(state, p);
     if (mentor) addToRecord(state, mentor, 'mentored', 1);
     const gains = {};
     for (const st of topStats(p.role)) {
@@ -472,7 +491,7 @@ export function staffUpkeep(ctx) {
     const working = isWorking(p);
     const mentor = p.seniority === 'junior' ? mentorOf(state, p) : null;
     if (working) {
-      let gain = B.xpPerWeekWorking * mods.xp * Math.max(0, 1 + modifierBonus(state, 'xp'));
+      let gain = B.xpPerWeekWorking * mods.xp * Math.max(0, 1 + modifierBonus(state, 'xp')) * (1 + itemBonus(state, 'knowledgeGain'));
       if (p.seniority === 'junior') gain *= juniorLearning(state, p, mentor);
       p.xp += gain;
       // A workshop landing this week levels them up itself, so it all shows at once.

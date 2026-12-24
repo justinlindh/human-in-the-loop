@@ -21,7 +21,7 @@ export const POLICIES = {
   },
   blameless: {
     id: 'blameless', lockText: 'Unlocks after your first incident', name: 'Blameless Postmortems', weeklyCost: 200, unlock: (s) => s.stats.incidents >= 1,
-    desc: 'Incidents teach instead of scar. Engineers gain knowledge when outages clear. Costs meeting time.',
+    desc: 'Incidents teach instead of scar. Engineers learn something every time an outage clears. Costs meeting time.',
   },
   comprehension_reviews: {
     id: 'comprehension_reviews', lockText: 'Unlocks when messy code reaches 20, or on the Office Floor', name: 'Code Comprehension Reviews', weeklyCost: 0,

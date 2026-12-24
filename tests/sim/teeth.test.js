@@ -27,7 +27,7 @@ describe('meaning has pressure at scale', () => {
     const s = game();
     s.policies = { pair: true, craft_fridays: true };
     const j = addStaff(s, 'engineer', 'junior', { traits: [] });
-    const m = addStaff(s, 'engineer', 'senior', { traits: [], meaning: 80, assignment: { type: 'mentor', targetId: j.id } });
+    const m = addStaff(s, 'engineer', 'senior', { traits: [], meaning: 80, menteeId: j.id });
     for (let i = 0; i < 14; i++) plain(s);
     run(s, meaningSystem, 200);
     expect(m.meaning).toBeGreaterThan(70);

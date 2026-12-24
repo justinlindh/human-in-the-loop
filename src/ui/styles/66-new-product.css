@@ -1,0 +1,71 @@
+/* The new product's form: its groups of choices, and what Start costs held at the foot. */
+.hitl .nx-start { display: flex; flex-direction: column; gap: 0.45em; }
+.hitl .nx-start .nx-sechead h3 { margin: 0; font-size: 1em; }
+.hitl .nx-pair { font-size: 0.9em; }
+.hitl .nx-pair .nx-new { font-weight: 700; color: var(--debt-ink); }
+.hitl .nx-options { display: flex; flex-direction: column; gap: 0.4em; }
+.hitl .nx-options[hidden] { display: none; }
+.hitl .nx-later { font-size: 0.85em; color: var(--ink-soft); }
+.hitl .nx-startfoot { position: sticky; bottom: -1em; z-index: 1; display: flex; flex-direction: column; gap: 0.3em; margin-bottom: -1em; padding: 0.4em 0.2em 1em; background: var(--paper); border-top: 0.13em solid var(--line); }
+.hitl .nx-startfoot .blockwhy:empty { display: none; }
+.hitl .nx-bar > .more-below { position: absolute; bottom: 100%; left: 0; right: 0; }
+.hitl .nx-warning, .hitl .nx-leaving { font-weight: 700; color: var(--debt-ink); }
+.hitl .nx-leaving[hidden] { display: none; }
+.hitl .nx-figures { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.4em 1em; }
+.hitl .nx-figures > span { display: flex; flex-direction: column; font-size: 0.85em; color: var(--ink-soft); }
+.hitl .nx-figures b { font-size: 1.25em; color: var(--ink); }
+.hitl .nx-figures .btn { margin-left: auto; min-height: 44px; }
+.hitl .nx-bar, .hitl .nx-risks { display: flex; flex-direction: column; gap: 0.3em; }
+.hitl .nx-riskkey { display: none; }
+/* Too short to hold the whole foot and still show a choice: Start and its figures stay, and the warnings
+   become one line that opens them. */
+@media (max-height: 500px), (max-width: 500px) and (max-height: 700px) {
+  .hitl .nx-startfoot { display: contents; }
+  .hitl .nx-bar { position: sticky; bottom: -1em; z-index: 1; margin-bottom: -1em; padding: 0.2em 0.2em 1em; background: var(--paper); border-top: 0.13em solid var(--line); }
+  .hitl .nx-risks { display: none; max-height: 18vh; overflow-y: auto; font-size: 0.85em; }
+  .hitl .nx-risks.open { display: flex; }
+  .hitl .nx-risks > [style*='hidden'] { display: none; }
+  .hitl .nx-riskkey:not([hidden]) { display: flex; align-items: center; gap: 0.3em; min-height: 36px; width: 100%; padding: 0 0.4em; font: inherit; font-size: 0.85em; font-weight: 700; color: var(--debt-ink); background: var(--row); border: 0.13em solid var(--warn); border-radius: 0.6em; cursor: pointer; }
+  .hitl .nx-riskline { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+  .hitl .nx-riskmore { flex: none; }
+  .hitl .nx-bar { gap: 0.2em; }
+  .hitl .nx-figures { gap: 0.2em 0.6em; align-items: center; }
+  .hitl .nx-figures > span { font-size: 0.72em; }
+  .hitl .nx-figures b { font-size: 1.2em; }
+  .hitl .nx-figures .btn.big { padding: 0.2em 0.6em; font-size: 0.9em; }
+}
+/* A phone on its side, or a narrow short one, has no height for a second row: the figures and Start share one. */
+@media (max-height: 500px), (max-width: 360px) and (max-height: 700px) {
+  .hitl .nx-riskkey:not([hidden]) { min-height: 32px; }
+  .hitl .nx-figures { flex-wrap: nowrap; gap: 0.45em; }
+  .hitl .nx-figures .btn.big { flex: 0 1 auto; min-width: 0; margin-left: auto; padding: 0.2em 0.4em; }
+}
+@media (max-height: 500px) { .hitl .nx-risks { max-height: 14vh; } }
+/* Shorter still, a bar of two rows covers the pictures: the warning key, the figures and Start share one, and
+   what only describes the choice makes way. */
+@media (max-height: 500px), (max-width: 500px) and (max-height: 600px) {
+  .hitl .nx-bar { flex-flow: row wrap; align-items: center; column-gap: 0.4em; }
+  .hitl .nx-risks, .hitl .nx-bar > .small, .hitl .nx-bar > .blockwhy { flex: 1 0 100%; }
+  .hitl .nx-figures { display: contents; }
+  .hitl .nx-figures > span { display: flex; flex-direction: column; }
+  .hitl .nx-riskkey:not([hidden]) { order: 2; width: auto; flex: 1 1 0; min-width: 3.2em; min-height: 44px; }
+  .hitl .nx-figures .btn.big { order: 3; flex: 0 1 auto; min-width: 0; min-height: 44px; margin-left: auto; line-height: 1.1; }
+  .hitl .nx-bar > .small, .hitl .nx-bar > .blockwhy { order: 4; }
+  .hitl .nx-pictures .nx-pair, .hitl .nx-pictures .nx-about { display: none; }
+}
+/* With no width for a line of warning beside the figures, the key is the sign and the count. */
+@media (max-height: 400px) and (max-width: 700px), (max-width: 500px) and (max-height: 600px) {
+  .hitl .nx-riskline, .hitl .nx-riskmore { display: none; }
+  .hitl .nx-riskkey:not([hidden]) { flex: 0 0 auto; min-width: 44px; justify-content: center; gap: 0.15em; padding: 0 0.25em; }
+  .hitl .nx-riskkey::after { content: attr(data-count); }
+  .hitl .nx-riskkey[aria-expanded='true']::after { content: attr(data-count) ' \25B4'; }
+}
+/* A narrow phone on its side has its slots over the pictures without their heading. */
+@media (max-height: 400px) and (max-width: 700px) {
+  .hitl .nx-bar { column-gap: 0.25em; }
+  .hitl .nx-riskkey:not([hidden]) { min-width: 0; }
+  .hitl .nx-figures > span { font-size: 0.65em; white-space: nowrap; }
+  .hitl .nx-figures .btn.big { flex: 0 0 5.4em; padding: 0.1em; font-size: 0.8em; white-space: normal; }
+  .hitl .nx-figures .btn.big > .ic { display: none; }
+  .hitl .nx-options > .nx-sechead { display: none; }
+}

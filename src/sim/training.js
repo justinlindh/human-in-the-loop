@@ -40,7 +40,7 @@ export function trainOffer(state, staffId, program, focus = null) {
   else if (!others.length) skills = [range(main, 1, 2 * top)];
   else skills = [range(main, 0, top), range(program === 'course' || others.length === 1 ? others[0] : null, 0, top)];
   return {
-    skills, xp: t.xp * staffMods(p).xp, knowledge: span(B.training.knowledge[program] ?? [0, 0], p.knowledge),
+    skills, xp: t.xp * staffMods(p).xp,
     meaning: span(B.training.meaning[program] ?? [0, 0], p.meaning), brand: t.brand, awayWeeks: t.awayWeeks, cost: t.cost,
   };
 }
@@ -141,7 +141,6 @@ export function landTraining(ctx, p) {
   const rises = rollSkills(r, p, program, focus);
   const breakthrough = goesAway(program) ? rollBreakthrough(state, r, p, rises) : null;
   const idea = goesAway(program) ? rollIdea(state, r, p, program) : null;
-  if (T.knowledge[program]) p.knowledge = raise(p.knowledge, int(r, ...T.knowledge[program]));
   if (T.meaning[program]) p.meaning = raise(p.meaning, int(r, ...T.meaning[program]));
   state.brand = raise(state.brand, t.brand);
   const trained = [];
@@ -157,7 +156,7 @@ export function landTraining(ctx, p) {
   levelUp({ ...ctx, emit: (e) => growth.push(e) }, p);
 
   const main = roleStats(p.role)[0];
-  const stats = ['knowledge', 'meaning'].filter((key) => p[key] !== was[key]).map((key) => ({ key, from: was[key], to: p[key] }));
+  const stats = p.meaning !== was.meaning ? [{ key: 'meaning', from: was.meaning, to: p.meaning }] : [];
   const skills = STATS.filter((key) => key in rises || p.skills[key] !== was.skills[key]).map((key) => ({ key, from: was.skills[key], to: p.skills[key] }));
   stats.push(...skills.sort((a, b) => (a.to - a.from) - (b.to - b.from) || (a.key === main) - (b.key === main)));
   recordGrowth(state, p, 'trained', { program, stats, breakthrough, idea });

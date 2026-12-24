@@ -1,0 +1,71 @@
+/* The new product chosen by picture: a row of slots with what is picked, then the pictures for one of them. */
+.hitl .nx-slots { display: flex; gap: 0.3em; }
+.hitl .nx-slot, .hitl .nx-tile, .hitl .nx-nameslot { font: inherit; color: inherit; cursor: pointer; border: 0.13em solid var(--row-edge); background: var(--row); border-radius: 0.6em; }
+.hitl .nx-slot { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.15em; padding: 0.35em 0.15em 0.25em; }
+.hitl .nx-slot.on { background: var(--held); border-color: var(--frame); box-shadow: inset 0 0 0 1px var(--frame); }
+.hitl .nx-slot.go { border-color: var(--debt-ink); }
+.hitl .nx-slotart { display: flex; align-items: center; justify-content: center; height: 2.6em; }
+.hitl .nx-slotart > * + * { margin-left: -0.6em; }
+.hitl .nx-slotname { font-size: 0.75em; font-weight: 700; line-height: 1.15; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hitl .nx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.2em, 1fr)); gap: 0.35em; }
+.hitl .nx-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0.1em; min-width: 0; min-height: 44px; padding: 0.35em 0.2em; text-align: center; }
+.hitl .nx-tile b { font-size: 0.82em; line-height: 1.15; overflow-wrap: anywhere; }
+.hitl .nx-tile .num { font-size: 0.8em; color: var(--ink-soft); }
+.hitl .nx-tile .stars { font-size: 0.6em; }
+.hitl .nx-tile.on { background: var(--held); border-color: var(--frame); box-shadow: inset 0 0 0 2px var(--frame); }
+.hitl .nx-tile:disabled { opacity: 0.55; cursor: default; }
+.hitl .nx-ptrend { position: absolute; top: 0.15em; right: 0.25em; }
+.hitl .nx-ptrend.up { color: var(--good-ink, #2f7d4f); }
+.hitl .nx-ptrend.down { color: var(--bad-ink, #a8433a); }
+.hitl .nx-about { font-size: 0.82em; color: var(--ink-soft); }
+.hitl .nx-nameslot { display: flex; align-items: center; justify-content: center; gap: 0.5em; min-height: 44px; }
+.hitl .nx-nameslot span:first-child { color: var(--ink-soft); }
+
+/* A phone on its side has height for little but the choices: slots lie flat and the extras shrink. */
+@media (max-height: 500px) {
+  .hitl.nxt > .panel-wrap > .panel:has(.nx-pictures) > .panel-dock:not(:has(.warn, .bad)) { display: none; }
+  .hitl.nxt .panel:has(.nx-pictures) button.nx-newnote.fold { min-height: 24px; margin-bottom: 0.1em; padding: 0; background: none; font-size: 0.75em; }
+  .hitl .nx-pictures { gap: 0.25em; }
+  .hitl .nx-pictures .nx-slot { flex-direction: row; justify-content: center; gap: 0.3em; min-height: 40px; padding: 0.1em 0.2em; }
+  .hitl .nx-pictures .nx-slotart { height: 1.9em; }
+  .hitl .nx-pictures .nx-slotart .ic { --is: 1.7 !important; }
+}
+
+/* An upright phone gives the pictures the room: the game is stopped under this sheet, so it covers the time
+   keys, and everything above and below the choices shrinks. A refusal still shows in the strip under it. */
+@media (max-width: 480px) {
+  .hitl.nxt:has(.nx-pictures) > .panel-wrap { top: calc(var(--topbar-h, 5em) + 6px + var(--nx-red, 0px)); }
+  /* The sheet keeps its full height from one slot to the next. */
+  .hitl.nxt > .panel-wrap > .panel:has(.nx-pictures) { height: 100%; }
+  .hitl.nxt:has(.nx-pictures) .nx .nx-time { visibility: hidden; }
+  .hitl.nxt:has(.nx-pictures) .nx .nx-redline:not([hidden]) { top: calc(var(--topbar-h, 5em) + 2px); }
+  .hitl.nxt > .panel-wrap > .panel:has(.nx-pictures) > .panel-head { padding-block: 0.15em; }
+  .hitl.nxt > .panel-wrap > .panel:has(.nx-pictures) > .panel-tabs { padding-block: 0.15em; }
+  .hitl.nxt > .panel-wrap > .panel:has(.nx-pictures) > .panel-tabs:not(.panel-sections) .tab { min-height: 36px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; box-shadow: none; transform: none; font-size: 0.85em; }
+  .hitl.nxt > .panel-wrap > .panel:has(.nx-pictures) > .panel-tabs:not(.panel-sections) .tab.on { border-bottom-color: var(--frame); }
+  .hitl.nxt > .panel-wrap > .panel:has(.nx-pictures) > .panel-body { padding-top: 0.4em; }
+  .hitl.nxt > .panel-wrap > .panel:has(.nx-pictures) > .panel-dock:not(:has(.warn, .bad)) { display: none; }
+  .hitl.nxt .panel:has(.nx-pictures) button.nx-newnote.fold { min-height: 28px; margin-bottom: 0.2em; padding: 0 0.2em; background: none; font-size: 0.8em; }
+  .hitl .nx-pictures { gap: 0.3em; }
+  .hitl .nx-pictures .nx-tile { padding-block: 0.2em; }
+  /* Start building stays in one place from a slot with many pictures to one with few. */
+  .hitl .nx-pictures .nx-options { min-height: 17.5em; }
+}
+
+/* A short upright phone lets each slot take only the height it needs. */
+@media (max-width: 480px) and (max-height: 700px) {
+  .hitl .nx-pictures .nx-options { min-height: 0; }
+}
+
+/* The shortest ones also lay the slots flat and drop the second row of tabs' air, so a row of pictures is whole. */
+@media (max-width: 480px) and (max-height: 600px) {
+  .hitl .nx-pictures .nx-slot { flex-direction: row; justify-content: center; gap: 0.2em; min-height: 40px; padding: 0.1em; }
+  .hitl .nx-pictures .nx-slotart { height: 1.7em; }
+  .hitl .nx-pictures .nx-slotart .ic { --is: 1.5 !important; }
+  .hitl .nx-pictures .nx-slotname { font-size: 0.65em; }
+  .hitl .nx-pictures .nx-tileart .ic { --is: 1.8 !important; }
+  .hitl .nx-pictures .nx-pair, .hitl.nxt .panel:has(.nx-pictures) button.nx-newnote.fold { display: none; }
+  .hitl .nx-pictures .nx-tile .stars { display: none; }
+  .hitl .nx-pictures .nx-bar { padding-top: 0.15em; }
+  .hitl .nx-pictures .nx-figures .btn { min-height: 44px; padding-block: 0.2em; }
+}

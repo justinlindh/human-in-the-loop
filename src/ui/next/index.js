@@ -1,5 +1,5 @@
-// The new interface (?ui=next): the ordinary week and a question. It mounts in its own element beside
-// today's interface, hides the parts it replaces, and opens today's panels for everything else.
+// The interface's top bar, needs list, menu keys and questions: the ordinary week and a question. It mounts
+// in its own element, hides the parts it replaces, and opens the panels for everything else.
 import './next.css';
 import './band.css';
 import './drawer.css';
@@ -7,7 +7,7 @@ import './builds.css';
 import './people.css';
 import { createBuilds, crewOf } from './builds.js';
 import { createLaunchNote } from './launchNote.js';
-import { pickedIn } from '../panels/newSentence.js';
+import { pickedIn } from '../panels/newPictures.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg, moodFace } from '../widgets.js';
 import { phoneLayout } from '../media.js';
@@ -42,16 +42,6 @@ import { mailOn, unreadCount } from '../mail.js';
 
 const picture = import.meta.glob('./assets/*.webp', { eager: true, query: '?url', import: 'default' });
 const img = (name, size, cls = '') => h(`img${cls ? `.${cls}` : ''}`, { src: picture[`./assets/${name}.webp`], width: size, height: size, alt: '' });
-
-// Everybody gets this interface. `?ui=old` in the address, or the stored `classicUi` setting, brings the
-// classic one back; the address wins. The setting is read once per page: an interface is built once, so a
-// change made in another tab waits for a reload.
-let classicStored;
-export const nextWanted = (search = globalThis.location?.search) => {
-  const ui = new URLSearchParams(search ?? '').get('ui');
-  classicStored ??= !!loadSettings().classicUi;
-  return ui === 'next' || (ui !== 'old' && !classicStored);
-};
 
 const MENUS = [
   { id: 'build', name: 'Products', pic: 'menu-products' },
@@ -286,7 +276,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let notedTop = 0;
   let menuUp = 0;
   let capUp = 0;
-  // The people picked in the new product sentence, while it is on screen.
+  // The people picked in the new product form, while it is on screen.
   const picked = () => pickedIn(layer);
   // The desk the next hire would take offers it, while somebody could be taken on and nothing is being asked.
   const deskOffer = (s) => (!s.pendingDecision && !needsDesk(s) && s.candidates?.some((c) => !hireBlocker(s, c)) ? nextDesk(s) : null);

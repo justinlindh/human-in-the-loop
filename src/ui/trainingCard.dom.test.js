@@ -5,7 +5,7 @@ import { createGrowth } from './growth.js';
 
 const landed = {
   type: 'trainingLanded', staffId: 's1', program: 'course', first: true,
-  stats: [{ key: 'knowledge', from: 30, to: 41 }, { key: 'features', from: 50, to: 50 }, { key: 'polish', from: 62, to: 70 }],
+  stats: [{ key: 'meaning', from: 30, to: 41 },{ key: 'features', from: 50, to: 50 }, { key: 'polish', from: 62, to: 70 }],
   level: { from: 4, to: 5 }, promoted: null, salary: { from: 1800, to: 2100 }, legend: false,
   breakthrough: null, idea: null,
 };
@@ -40,8 +40,8 @@ it('shows old values, then each stat as its beat comes, and closes on the beat',
 
 it('says what the training meant, and what others brought back', () => {
   expect(meansLines(landed, 'Priya Rao')).toEqual(['Level 4 \u203a 5', expect.stringContaining('Pay ')]);
-  expect(meansLines({ ...landed, level: { from: 4, to: 4 }, salary: { from: 1, to: 1 } }, 'Priya Rao')).toEqual(['Priya knows their way around this place better.']);
-  expect(otherLine(landed, 'Sam')).toBe('Sam: Know-how +11, Craft +8');
+  expect(meansLines({ ...landed, level: { from: 4, to: 4 }, salary: { from: 1, to: 1 } }, 'Priya Rao')).toEqual(['Priya remembers why they do this.']);
+  expect(otherLine(landed, 'Sam')).toBe('Sam: Meaning +11, Craft +8');
 });
 
 it('never says someone is back from a workshop they did at their desk', () => {
@@ -52,7 +52,7 @@ it('never says someone is back from a workshop they did at their desk', () => {
 });
 
 it('shows the range a program can give before paying', () => {
-  const offer = { xp: 66, skills: [{ skill: 'polish', min: 0, max: 6 }, { skill: null, min: 0, max: 6 }], knowledge: { min: 0, max: 0 }, meaning: { min: 8, max: 8 }, brand: 0.5 };
+  const offer = { xp: 66, skills: [{ skill: 'polish', min: 0, max: 6 }, { skill: null, min: 0, max: 6 }], meaning: { min: 8, max: 8 }, brand: 0.5 };
   expect(offerLines(offer)).toEqual(['+66 XP', 'Craft +0 to +6', 'one other skill +0 to +6', 'meaning +8', 'a little brand']);
 });
 
@@ -77,9 +77,9 @@ it('leaves the card alone from one frame to the next when no side of the person 
   vi.restoreAllMocks();
 });
 
-it('lists the know-how a landing brought when no card tells it', () => {
+it('lists what a landing trained when no card tells it', () => {
   const [told] = createGrowth().add([landed, { type: 'skillTrained', staffId: 's1', skill: 'polish', gain: 8 }], 9);
-  expect(told.trained).toEqual(['Know-how +11', 'Craft +8']);
+  expect(told.trained).toEqual(['Craft +8']);
 });
 
 it('raises nothing else for someone whose training landed', () => {
@@ -87,5 +87,5 @@ it('raises nothing else for someone whose training landed', () => {
   const out = growth.add([landed, { type: 'levelUp', staffId: 's1', level: 5 }, { type: 'skillTrained', staffId: 's1', skill: 'polish', gain: 8 }], 9, new Set(['s1']));
   expect(out).toEqual([]);
   expect(growth.hasUnseen('s1')).toBe(false);
-  expect(growth.timeline('s1')[0].text).toBe('Back from a course: Know-how +11, Craft +8');
+  expect(growth.timeline('s1')[0].text).toBe('Back from a course: Meaning +11, Craft +8');
 });

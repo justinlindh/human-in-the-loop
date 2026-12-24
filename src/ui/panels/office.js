@@ -16,14 +16,18 @@ import { B } from '../content.js';
 const EFFECT_LABEL = {
   batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
   staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', burnoutResign: 'burnout resignations',
-  output: 'output', staminaDrain: 'energy drain', novelty: 'new ideas', knowledgeGain: 'knowledge gain',
+  output: 'output', staminaDrain: 'energy drain', novelty: 'new ideas', knowledgeGain: 'learning speed',
   oversight: 'checking per person', maintenanceNeed: 'maintenance need', brandDecay: 'brand decay',
 };
+
+// A share off what Crunch Mode costs in tiredness, said as a sentence.
+const crunchWords = (v) => `Crunch Mode tires people ${Math.abs(v + 1 / 3) < 0.01 ? 'a third' : `${Math.round(-v * 100)}%`} less`;
 
 // Plain words for an effects map, for example "+15% stamina recovery, -2% output".
 export function effectWords(effects) {
   return Object.entries(effects ?? {}).map(([k, v]) => {
     if (k === 'uptimeFloor') return failingHours(v);
+    if (k === 'crunchStrain') return crunchWords(v);
     const label = EFFECT_LABEL[k] ?? k.replace(/([A-Z])/g, ' $1').toLowerCase();
     const n = Math.round(v * 100);
     return `${n > 0 ? '+' : ''}${n}% ${label}`;
@@ -85,13 +89,13 @@ const WORK_POLICY = (() => {
   return out;
 })();
 
-const ADJ_WORDS = { novelty: 'new ideas', staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
+const ADJ_WORDS = { novelty: 'new ideas', staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', knowledgeGain: 'learning speed' };
 
 function adjacencyLine(it) {
   const a = it.adjacency;
   if (!a) return null;
-  // The cooler is not a flat bonus: each week a person nearby closes a share of the gap to the group's expert.
-  if (a.key === 'knowledgeShare') return `Weekly: closes ${Math.round(a.value * 100)}% of the gap to the group's expert (2+ people within ${a.radius} tiles)`;
+  // The cooler is not a flat bonus: each week people nearby get experience from the one who knows most.
+  if (a.key === 'knowledgeShare') return `Weekly: a little experience from the group's expert (2+ people within ${a.radius} tiles)`;
   const gain = a.key === 'uptimeFloor' ? failingHours(a.value).replace(/^A/, 'a') : `+${Math.round(a.value * 100)}% ${ADJ_WORDS[a.key] ?? a.key}`;
   const name = a.to ? CATALOG[a.to]?.name ?? a.to : null;
   const to = name ? (/s$/i.test(name) ? name : `${name}s`) : 'desks';

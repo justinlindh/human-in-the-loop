@@ -28,9 +28,9 @@
 | CI/CD Pipeline | 450 | - | reliability +10%, healthDecay -20% |
 | Design System | 350 | - | polish +10% |
 | Docs Culture | 400 | - | departureDebt -40%, ik +10% |
-| Onboarding Kit | 300 | Docs Culture | newHireKnowledge +1500% |
+| Onboarding Kit | 300 | Docs Culture | XP a new hire starts with +60 |
 | Squish | 450 | CI/CD Pipeline | reliability +5%, healthDecay -10% |
-| Red Team Suite | 600 | - | postureFlat +1000% |
+| Red Team Suite | 600 | - | security posture +10 |
 
 ## Eras
 

@@ -404,7 +404,8 @@ export const ITEMS = [
     setup: `(async () => { await ${PRE_UNTIL({ weeks: 120, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${BARE}; })()`,
     actions: [...DISMISS_AT([0.1, 0.6, 1.5, 3, 4, 5, 6, 8, 10], { escape: false }), ...CHOOSE_WHEN(null, 0, 1, 20, 2)],
     screenshots: [44],
-    out: [{ path: 'img/launch.webp', size: '1920x1080', crop: { x: 160 / 1920, y: 180 / 1080, w: 1600 / 1920, h: 900 / 1080 } }],
+    // 16:10, the shape of the page's card, so it shows the whole picture.
+    out: [{ path: 'img/launch.webp', size: '1920x1200', crop: { x: 160 / 1920, y: 80 / 1080, w: 1600 / 1920, h: 1000 / 1080 } }],
   },
 
   // Event loops: the office in motion, no side panels.

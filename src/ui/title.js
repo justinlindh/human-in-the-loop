@@ -2,7 +2,6 @@ import { h, setText, fmtMoney, dateOf, calendarDate } from './dom.js';
 import { confirmButton } from './widgets.js';
 import titlePerson from './next/assets/title-person.webp';
 import { needRows } from './next/model.js';
-import { nextWanted } from './next/index.js';
 import { lastMoment } from './lastMoment.js';
 import { phoneLayout } from './media.js';
 import { ERA, LOGO_COLORS } from './v2content.js';
@@ -324,8 +323,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       founders: [...draft.founders], packs: [...draft.packs],
       funding: draft.startMode === 'takeover' ? draft.funding : 'ask',
       startEra: draft.startEra,
-      // The new interface founds companies whose time starts with their first product.
-      ...(draft.startMode === 'takeover' ? { startMode: 'takeover' } : nextWanted() ? { clock: 'firstProduct' } : {}),
+      // A company founded here starts its time with its first product; a takeover is already running.
+      ...(draft.startMode === 'takeover' ? { startMode: 'takeover' } : { clock: 'firstProduct' }),
     };
   }
 
