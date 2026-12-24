@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { costPills, createResolutions, POSTMORTEM_IDS } from './incident.js';
+import { backUpTitle, costPills, createResolutions, POSTMORTEM_IDS, tookText } from './incident.js';
 
-const res = (productId, severity = 4) => ({ type: 'incidentResolved', productId, kind: 'db_wipe', severity, weeks: 2, cost: { cash: 12400, brand: 3, customers: 210 }, responderIds: ['s1'], helped: ['a'], hurt: ['b'] });
+const res = (productId, severity = 4) => ({ type: 'incidentResolved', productId, kind: 'db_wipe', severity, wentDown: true, weeks: 2, cost: { cash: 12400, brand: 3, customers: 210 }, responderIds: ['s1'], helped: ['a'], hurt: ['b'] });
 
 describe('incident resolution', () => {
   it('writes costs as signed pills and leaves out zeros', () => {
@@ -27,9 +27,25 @@ describe('incident resolution', () => {
     const d = { eventId: 'incident_postmortem', subjectId: 'p9', vars: { incidentWeeks: 3, incidentCost: { cash: 5 }, incidentResponders: ['s2'], incidentHelped: ['h'], incidentHurt: ['x'] } };
     const s = { flags: { lastIncident: { productId: 'p9', severity: 4, weeks: 3, cost: { cash: 5 } } } };
     const a = r.forDecision(d, s);
-    expect(a).toMatchObject({ weeks: 3, severity: 4, responderIds: ['s2'], helped: ['h'], hurt: ['x'] });
+    expect(a).toMatchObject({ weeks: 3, severity: null, responderIds: ['s2'], helped: ['h'], hurt: ['x'] });
     expect(r.forDecision(d, s)).toBe(a);
     expect(r.forDecision({ eventId: 'incident_postmortem', subjectId: 'p9', vars: {} }, { outage: { productId: 'p9' } })).toBe(null);
+  });
+
+  it('claims only the downtime and severity it knows of', () => {
+    const s = { products: [{ id: 'p1', name: 'Ledger' }] };
+    const head = (r) => backUpTitle(s, r);
+    expect(head(res('p1'))).toBe('Ledger is back up · SEV2');
+    expect(tookText({ wentDown: true, weeks: 0 })).toBe('Fixed within the week');
+    expect(head({ ...res('p1'), wentDown: false })).toBe('No outage for Ledger · SEV2');
+    expect(tookText({ wentDown: false, weeks: 0 })).toBeNull();
+    const own = { incidentWeeks: 0, incidentCost: {}, incidentHelped: [], incidentHurt: [] };
+    const decision = (vars) => ({ eventId: 'agent_db_wipe', subjectId: 'p1', vars });
+    const last = { flags: { lastIncident: { productId: 'p1', severity: 5, weeks: 0, wentDown: true } } };
+    const old = createResolutions().forDecision(decision(own), last);
+    expect([head(old), tookText(old)]).toEqual(['The Ledger incident is over', null]);
+    const told = createResolutions().forDecision(decision({ ...own, incidentKind: 'db_wipe', incidentSeverity: 3, incidentDown: false }), last);
+    expect(head(told)).toBe('No outage for Ledger · SEV3');
   });
 
   it('keeps a waiting postmortem\'s own figures when the product has had another incident since', () => {

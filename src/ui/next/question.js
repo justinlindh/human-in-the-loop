@@ -5,7 +5,7 @@ import { h, setText, fmtMoney } from '../dom.js';
 import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount } from './model.js';
 import { meaningShown } from '../v2content.js';
-import { backUpTitle, recoveryText } from '../incident.js';
+import { backUpTitle, recoveryText, tookText } from '../incident.js';
 
 // What the incident behind a postmortem question was: the product, how long, and what it took.
 function afterLines(s, r) {
@@ -18,7 +18,7 @@ function afterLines(s, r) {
   ].filter(Boolean);
   return h('div.nx-after', null,
     h('b', { text: r.severity != null ? backUpTitle(s, r) : recoveryText(s, r) }),
-    h('span', null, `Took ${r.weeks} week${r.weeks === 1 ? '' : 's'} · `,
+    h('span', null, tookText(r) ? `${tookText(r)} · ` : '',
       h(lost.length ? 'span.nx-bad' : 'span', { text: lost.length ? `Lost ${lost.join(', ')}` : 'Lost nothing' })));
 }
 

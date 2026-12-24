@@ -35,7 +35,7 @@ describe('the question card', () => {
 
   it('says what the incident behind a postmortem took, and takes a later summary', () => {
     const s = createGame({ seed: 11 });
-    let res = { productId: 'p1', severity: 4, weeks: 3, cost: { cash: 4200, brand: 3, customers: 120 } };
+    let res = { productId: 'p1', severity: 4, wentDown: true, weeks: 3,cost: { cash: 4200, brand: 3, customers: 120 } };
     s.products = [{ id: 'p1', name: 'Chatly' }];
     const d = { eventId: 'none', title: 'Postmortem', text: 'What now?', choices: [{ label: 'Write it up' }] };
     const card = createQuestion({ root: document.body, choose: () => {}, onPreview: () => {}, resolutionFor: () => res });
