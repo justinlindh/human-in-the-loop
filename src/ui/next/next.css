@@ -477,6 +477,14 @@
   .hitl.nxt .camrot { top: calc(var(--topbar-h, 4.6em) + 86px); }
   .hitl.nxt .fp-walk { top: calc(var(--topbar-h, 4.6em) + 140px); }
 }
+/* Where Walk stands over the turn buttons, it clears their height. */
+@media (min-width: 481px) and (min-height: 501px), (min-width: 481px) and (pointer: fine) {
+  .hitl.nxt .fp-walk { bottom: calc(0.9em + 60px); }
+}
+/* A sideways phone has no height under the turn buttons, so Walk stands beside them. */
+@media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt .fp-walk { top: calc(var(--topbar-h, 4.6em) + 86px); right: calc(0.6em + 108px); }
+}
 /* Upright, the outage card hangs below the keys. Sideways it takes the room beside them, under the needs list, ends above the menu and scrolls. */
 @media (max-width: 480px) {
   .hitl.nxt .inccard { top: var(--nx-clear, 12em); }

@@ -345,8 +345,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const up = Math.round(layer.clientHeight - menu.offsetTop);
       // A hidden menu has no place to measure from.
       if (menu.offsetHeight && up > 0 && up !== menuUp) { menuUp = up; layer.style.setProperty('--nx-menu-up', `${up}px`); }
-      // On a phone the news line stands over the menu, so the caption goes above that too.
-      const cap = size === 'phone' && chatList.offsetHeight ? Math.round(layer.clientHeight - yak.offsetTop) : up;
+      // Below the desktop width the news line stands over the menu in the caption's way, so it goes above that too.
+      const cap = size !== 'desktop' && chatList.offsetHeight ? Math.round(layer.clientHeight - yak.offsetTop) : up;
       if (menu.offsetHeight && cap > 0 && cap !== capUp) { capUp = cap; layer.style.setProperty('--nx-cap-up', `${cap}px`); }
       // The top bar stops short of the keys, however many there are.
       const wide = time.firstElementChild.offsetWidth;
@@ -548,9 +548,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);
   }
 
-  // On a phone the whole block is too far off to read faces, so an office opens closer in: once for each
-  // office a company moves into, after the camera has settled on it. A question lifts the office clear of
-  // the card, and puts it back.
+  // On an upright phone the whole block is too far off to read faces, so an office opens closer in: once
+  // for each office a company moves into, after the camera has settled on it. A question lifts the office
+  // clear of the card, and puts it back. Sideways the bar and menu leave too little height to close in.
   const CLOSER = 2.4, LIFT = 0.16, SETTLE_MS = 2500;
   let framed = null, office0 = null, officeAt = 0, lifted = null;
   function frameOffice(s, now) {
@@ -558,6 +558,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     const r = controls.renderer ?? controls.getRenderer?.();
     const v = r?.view?.();
     if (!v) return;
+    if (innerWidth > innerHeight) {
+      // A phone turned on its side goes back out; upright again, it closes in again.
+      if (framed) r.easeTo(v.x, v.z, v.zoom / CLOSER, 6);
+      framed = office0 = lifted = null;
+      return;
+    }
     const key = `${s.companyName}|${s.officeStage}`;
     if (key !== office0) { office0 = key; officeAt = now; }
     if (framed !== key && now - officeAt > SETTLE_MS) {
