@@ -1898,7 +1898,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         const p = e.panel;
         if (!p) continue;
         const settled = e.obj.visible && !e.sliding && e.obj.scale.x === 1 && !buildMode;
-        const hides = settled && thin.length < cur.sheets.most && hidesSomeone(p.box, e.obj, camera, people);
+        // `leaf`: a door that stands open (fridge.js), where it is now.
+        const covers = () => hidesSomeone(p.box, e.obj, camera, people) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
+        const hides = settled && thin.length < cur.sheets.most && covers();
         if (!settled) Object.assign(p, { fade: 1, goal: 1, t: 0 });
         const less = settled && stepPanel(p, hides, dt);
         if (less) thin.push(e);

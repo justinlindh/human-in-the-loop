@@ -10,12 +10,14 @@
 //   tick(r, dt, tp, e)    one frame of a visit (perks.js), from arriving in front of it. gone: whether
 //                         their lunch is. Returns true: it sets the pose itself.
 //   update(dt, state)     doors swing, the lamp comes on, the sign follows Yak's joke. A door nobody holds
-//                         falls shut.
+//                         falls shut. Tells the window `hitl:fridge` { open } as one starts to open and as it
+//                         starts to shut: always one false for each true, even if the fridge goes meanwhile.
 //   setSign(stage)        how far the sign has got, 0 to 3, or -1 for a bare door.
 // signStage(state)        how far a game's sign has got.
 import * as THREE from 'three';
 import { mat, color } from './materials.js';
 import { PALETTE } from './palette.js';
+import { ownBox } from './see-through.js';
 
 const LOOK = { preinternet: 'fridge_old', dotcom: 'fridge_old', 'dotcom-bust': 'fridge_old', agents: 'fridge_smart', consolidation: 'fridge_smart', plateau: 'fridge_smart' };
 export const fridgeModel = (era) => LOOK[era] ?? 'fridge_white';
@@ -162,7 +164,7 @@ const smooth = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3
 const LIT = { intensity: 1.25, reach: 2.2 };
 export function createFridges({ office, lamp = () => {} }) {
   const doors = new Map();      // placed id -> { by, want, ajar, wide, obj, base }
-  let lit = false, carton = null;
+  let lit = false, told = false, carton = null;
 
   const doorOf = (id) => { let d = doors.get(id); if (!d) doors.set(id, (d = { by: null, want: 0, ajar: 0, wide: true, gone: false, obj: null, base: null })); return d; };
   // How far it opens is settled as it starts to.
@@ -188,6 +190,19 @@ export function createFridges({ office, lamp = () => {} }) {
       o.quaternion.copy(turn).multiply(q);
       o.updateMatrix();
     }
+  }
+
+  // The door as something to look past (see-through.js hidesSomeone): its size, and how it stands now.
+  function leafOf(e, d) {
+    const door = e.obj.getObjectByName('fridge_door');
+    if (d.leaf?.door !== door) {
+      const size = door.getWorldScale(new THREE.Vector3()), box = ownBox(door);
+      box.min.multiply(size); box.max.multiply(size);
+      d.leaf = { door, box, position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+    }
+    door.getWorldPosition(d.leaf.position);
+    door.getWorldQuaternion(d.leaf.quaternion);
+    return d.leaf;
   }
 
   function drink() {
@@ -263,6 +278,7 @@ export function createFridges({ office, lamp = () => {} }) {
       if (d.ajar < 0.02) d.note = d.gone;
       const whole = e.panel?.whole ?? true;      // see-through (see-through.js), it has nothing in it
       if (lunch) { lunch.visible = whole && !d.note; iou.visible = whole && !!d.note; }
+      if (e.panel) e.panel.leaf = d.ajar > 0.5 ? leafOf(e, d) : null;
       if (d.ajar > 0.02) open = { e, d };
     }
     if (open) {
@@ -270,6 +286,8 @@ export function createFridges({ office, lamp = () => {} }) {
       lamp({ x: p.x, y: 0.8, z: p.z }, LIT.intensity * smooth(open.d.ajar * 1.4), PALETTE.window_day, LIT.reach);   // cold, against the warm room
     } else if (lit) lamp(null);
     lit = !!open;
+    const held = [...doors.values()].some((d) => d.want);
+    if (held !== told) { told = held; if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:fridge', { detail: { open: held } })); }
   }
   // Whoever had a door and went off (a visit cut short) lets go of it.
   function release(holds) { for (const d of doors.values()) if (d.by && !holds(d.by)) { d.by = null; d.want = 0; } }

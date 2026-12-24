@@ -25,15 +25,15 @@ export function seeThrough(base) {
 // the legs it stands on.
 const STAYS = /_(wood_honey|wood_dark|plastic_charcoal)$/;
 const INSIDE = /^fridge_(lunch|iou)/;
-// The size of an item in its own frame, wherever it stands.
-function ownBox(obj) {
-  const box = new THREE.Box3(), part = new THREE.Box3(), back = new THREE.Matrix4();
+// The size of an item, or of a part of one, in its own frame, wherever it stands.
+export function ownBox(obj) {
+  const box = new THREE.Box3(), part = new THREE.Box3(), back = new THREE.Matrix4(), own = new THREE.Matrix4();
   obj.updateMatrixWorld(true);
   back.copy(obj.matrixWorld).invert();
   obj.traverse((m) => {
     if (!m.isMesh) return;
     m.geometry.computeBoundingBox();
-    box.union(part.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld).applyMatrix4(back));
+    box.union(part.copy(m.geometry.boundingBox).applyMatrix4(own.multiplyMatrices(back, m.matrixWorld)));
   });
   return box;
 }
