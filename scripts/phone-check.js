@@ -1523,8 +1523,10 @@ const CHECKS = {
     try { await tap(page.locator('.moment-cap .mcap-skip')); } catch { fails.push('Skip is not tappable'); }
     await wait(page, 500);
     if (await spot()) fails.push('tapping Skip did not end the moment');
-    await wait(page, 900);
-    if (!await warned()) fails.push('the warning did not show after Skip');
+    // The new screen's line about the party holds the bottom place for a few seconds, and the warning follows it.
+    let shown = false;
+    for (let i = 0; i < 30 && !shown; i++) { await wait(page, 500); shown = !!await warned(); }
+    if (!shown) fails.push('the warning did not show after Skip');
     await page.evaluate(() => { const H = window.__HITL; const p = H.state.staff.find((x) => x.mood !== 'away'); H.emit([{ type: 'incentive', staffId: p.id, reward: 'waffle_party' }]); });
     if (!await spot()) fails.push('no spotlight before menu cancellation');
     await page.evaluate(() => window.__HITL_UI.openStaff(window.__HITL.state.staff[0].id));

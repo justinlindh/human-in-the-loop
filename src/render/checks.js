@@ -1834,10 +1834,13 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   R.perks.hold = true;
   const step = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  const promoted = S.staff.find((p) => p.id === 's6');
+  promoted.path = null;
   for (let i = 0; i < 180; i++) step();
   // 'farewell' and 'fired' go last: each takes the person leaving out of the state.
   for (const kind of ['growth', 'company_party', 'deal', 'click', 'ai_interview', 'game', 'farewell', 'fired']) {
-    if (kind === 'growth') S.staff.find((p) => p.id === 's6').legend = true;
+    // A career path that isn't due a scene of its own (growth-scene.js).
+    if (kind === 'growth') promoted.path = 'tech_lead';
     else if (kind === 'game') setupGame(R, S, { seconds: 8, walker: false });
     else if (kind === 'deal') setupDeal(R, S);
     else if (kind === 'click') setupClick(R, S);
@@ -2029,6 +2032,103 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
   }
   return results;
 }
+
+// Someone at their own desk picks a career path, or is a legend (growth-scene.js): `nth` counts the
+// people sitting at one, and the next is asked when the camera has no place to film them from; small: the
+// small card instead, for a promotion. -> who it is about, or null.
+export function setupGrowthScene(R, S, { kind = 'path', nth = 0, small = false, rest = 301 } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  R.swoop.step(0, rest);
+  const at = S.staff.filter((p) => R.walkOf(p.id)?.anim === 'typing' && !R.walkOf(p.id).path.length);
+  for (let i = 0; i < at.length; i++) {
+    const p = at[(nth + i) % at.length];
+    // The first person on their path and nobody a legend yet, whatever played before.
+    R.growthScenes.reset();
+    for (const q of S.staff) q.path = null;
+    Object.assign(p, { seniority: 'senior', legend: false });
+    R.sync(S);
+    if (small) {
+      R.handleEvents([{ type: 'promoted', staffId: p.id, seniority: 'senior', salary: { from: 2000, to: 2600 } }], S);
+      return p.id;
+    }
+    p.path = Object.entries({ engineer: 'incident_commander' }).find(([role]) => role === p.role)?.[1] ?? 'brand_designer';
+    if (kind === 'legend') p.legend = true;
+    R.sync(S);
+    dispatchEvent(new CustomEvent(kind === 'legend' ? 'hitl:stopOver' : 'hitl:pathPicked', { detail: kind === 'legend' ? {} : { staffId: p.id, pathId: p.path } }));
+    if (R.growthScenes.debug?.id === p.id) return p.id;
+    p.legend = false;
+  }
+  return null;
+}
+
+// Both full scenes, for two people in each of the four views. Nobody in them stands in furniture, in their
+// rolled-out chair or in each other; both hands are on the plate while it is held up, and it is in the
+// picture and in nobody's body; the camera goes through nothing, sees the face on the last cheer, and nobody's head fills the picture.
+export async function runGrowthSceneChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [], pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  for (let view = 0; view < 4; view++) {
+    for (const [kind, nth] of [['path', 0], ['path', 3], ['legend', 1]]) {
+      const id = setupGrowthScene(R, S, { kind, nth: nth + view }), out = { inside: 0, chair: 0, pair: 0, shown: 0, hand: 0, plateIn: 0,plateOut: 0, face: 180, seen: 0, through: null, headNear: Infinity, frames: 0 };
+      const { targets, drawn } = R.office.sightBlockers({ shell: true });
+      for (let i = 0; id && i < 30 * 10; i++) {
+        frame();
+        const run = R.growthScenes.debug;
+        if (!run) break;
+        out.frames++;
+        const { film, hands } = R.probe(id), root = charOf(R.scene, id);
+        if (film && run.t > run.beats.stats?.at(-1) || run.t > run.beats.halo + 0.5) if (film && run.t < run.beats.close && film.faceCam < out.face) { out.face = film.faceCam; out.seen = film.visible; }
+        R.swoop.camera.getWorldPosition(pos);
+        if (R.swoop.active) {
+          if (i && pos.y < 4) {
+            way.subVectors(pos, was);
+            cast.set(was, way.clone().normalize());
+            cast.far = way.length() + 0.05;
+            const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+            if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
+          }
+          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.eyesOf(p.id).map((v, k) => v - pos.getComponent(k))));
+          was.copy(pos);
+        }
+        if (i % 3) continue;
+        const plate = R.scene.getObjectByName('nameplate');
+        if (plate?.parent === root && plate.scale.x > 0.99) {
+          const pts = vertices(plate, 1), box = new THREE.Box3().setFromObject(plate);
+          out.shown++;
+          out.plateIn = Math.max(out.plateIn, insideCount(pts, meshes(root).filter((m) => !plateOf(m))) / pts.length);
+          for (const h of hands) out.hand = Math.max(out.hand, box.distanceToPoint(way.set(...h)));
+          if (R.swoop.active && run.t > 0.9) for (const v of pts) { way.copy(v).project(R.swoop.camera); out.plateOut = Math.max(out.plateOut, Math.abs(way.x), Math.abs(way.y)); }
+        }
+        // Whoever is still on the way over is the walkers' check's.
+        const people = run.cast.filter((who) => R.moments.active.some(([w, m]) => w === who && m === 'growth_scene') && !R.walkOf(who).path.length && !['walk', 'run'].includes(R.walkOf(who).anim));
+        for (const who of people) {
+          const body = charOf(R.scene, who), own = R.perks.peek(who)?.seat;
+          // Piece by piece: a foot on the mat under a desk counts as inside when everything is taken together.
+          const inside = (list) => Math.max(0, ...list.map((m) => bodyInside(body, [m], false)));
+          const at = body.position, near = [...R.office.placed.values()].filter((e) => e.id !== own && Math.hypot(e.obj.position.x - at.x, e.obj.position.z - at.z) < 1.6);
+          const v = inside(near.flatMap((e) => meshes(e.obj)));
+          if (v > out.inside) { out.inside = v; out.who = who; }
+          // Once the chair has rolled out from behind them.
+          if (who === id && run.t > 0.6 && run.t < run.beats.close) out.chair = Math.max(out.chair, inside(meshes(R.office.placed.get(own).obj)));
+          if (kind === 'path') for (const o of people) if (o > who) out.pair = Math.max(out.pair, bodyInside(body, meshes(charOf(R.scene, o)), false));
+        }
+      }
+      for (let i = 0; i < 90; i++) frame();
+      const left = !!R.scene.getObjectByName('nameplate') || R.moments.active.some(([, m]) => m === 'growth_scene');
+      const held = kind !== 'path' || (out.shown > 5 && out.hand < 0.03 && out.plateIn < 0.01 && out.plateOut > 0 && out.plateOut < 0.97);
+      const pass = !!id && out.frames > 150 && held && out.inside < 0.01 && out.chair < 0.02 && out.pair < 0.01 && !out.through && out.headNear > 0.45 && out.face <= 40 && out.seen >= 0.5 && !left;
+      results.push({ name: `moment:growth_scene:${kind}-${view}-${nth}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), insidePct: +(100 * out.inside).toFixed(1), insideBy: out.who, chairPct: +(100 * out.chair).toFixed(1), pairPct: +(100 * out.pair).toFixed(1),
+        handToPlateM: +out.hand.toFixed(3), plateInBodyPct: +(100 * out.plateIn).toFixed(1), plateEdge: +out.plateOut.toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), faceDeg: out.face, seen: out.seen, left });
+    }
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  return results;
+}
+const plateOf = (o) => { for (let p = o; p; p = p.parent) if (p.name === 'nameplate') return true; return false; };
 
 // The run ends, won or lost, with the camera at a founder's desk (swoops.js ending). -> who it films.
 export function setupEnding(R, S, { won = true, reason = won ? 'anniversary' : 'bankrupt', week = [] } = {}) {

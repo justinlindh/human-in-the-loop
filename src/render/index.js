@@ -218,7 +218,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   // holds it off; a paused game doesn't, since the office still moves in while paused.
   const swoops = createSwoops({
     rig, getOffice: () => office, getStaff: () => staff, getSurroundings: () => surroundings,
-    busy: () => fp.mode !== 'off' || fly.active || !!build?.mode || decisionOpen || menuOpen || (menuPaused && !speedZero),
+    // closing: asked from the call that ends a stop, when whatever stopped the game still counts as open.
+    busy: (closing = false) => fp.mode !== 'off' || fly.active || !!build?.mode || (!closing && (decisionOpen || menuOpen || (menuPaused && !speedZero))),
   });
   let swoopDrawn = false;
   // First-person views (firstperson.js). The overhead view is saved on entry and put back on exit.
@@ -362,12 +363,12 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     noc = nocLook(state);
     screens.setNoc(noc, q === 'low');
     const changed = office.setPlaced(state.office?.placed ?? []);
-    // Furniture with steps of its own (assemble.js KITS) puts itself together when it is bought;
-    // everything else drops in whole, as all of it does on Low or with reduced motion.
+    // Furniture with steps of its own (assemble.js KITS) puts itself together when it is bought or
+    // upgraded; everything else drops in whole, as all of it does on Low or with reduced motion.
     const whole = q === 'low' || !!lessMotion?.matches;
     if (stageJustBuilt) kitsCut = false;
     if (!whole && !kitsCut) { assembly.prepare(office.samples(Object.keys(KITS))); kitsCut = true; }
-    if (!stageJustBuilt) for (const c of changed) if (whole || !c.isNew || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
+    if (!stageJustBuilt) for (const c of changed) if (whole || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
     if (swoopIn) swoops.move();
     props?.sync(state);
     // Placement validity depends on cash, the week, and what is placed; recheck when any changes.
@@ -432,6 +433,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get swoop() { return swoops; },
     // Checks: someone back from training (training.js), its debug.
     get training() { return staff?.training ?? null; },
+    // Checks: the promotion and legend scenes (growth-scene.js), their debug.
+    get growthScenes() { return staff?.growthScenes ?? null; },
     get flying() { return fly.active ? { t: +fly.t.toFixed(2), warnings: fly.warnings.slice() } : null; },
     setRig(on) { setRigEnabled(on); },
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
@@ -607,11 +610,12 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       surroundings?.update(dt, lighting.env);
       screens.setWindowView(surroundings?.windowView ?? null);
       // In first person and in a swoop nobody is hidden behind a column the way the overhead view hides
-      // them (a swoop's shots keep clear of columns), and a faded one reads as a ghost: all solid.
+      // them (a swoop's shots keep clear of columns), and a faded one reads as a ghost: all solid, but
+      // for any that the camera flies close by on its way.
       // The same goes for a board and whoever stands at the far side of it.
       if (staff && office && (!flying || fly.path.fade)) {
         const whole = inside || swooping;
-        office.fadeColumns(cam, whole ? [] : staff.positions(), dt);
+        office.fadeColumns(cam, whole ? [] : staff.positions(), dt, swoops.overColumns);
         office.fadeBoards(cam, whole ? [] : staff.standing(), dt);
       }
       // A screen takeover is a staged moment: it plays on behind a decision card.

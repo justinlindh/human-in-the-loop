@@ -19,6 +19,11 @@ function screen(change = () => {}) {
   return { s, root, top };
 }
 
+it('gives a new, happy company the smile', () => {
+  const { top } = screen();
+  expect(top.querySelector('.nx-teammood [data-icon^="mood."]').dataset.icon).toBe('mood.ok');
+});
+
 it('shows Know-how once it is low', () => {
   const { top } = screen((s) => { s.institutionalKnowledge = 10; });
   expect(top.querySelector('.nx-m-know').hidden).toBe(false);
