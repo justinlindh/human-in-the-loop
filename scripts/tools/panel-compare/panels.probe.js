@@ -50,7 +50,7 @@ function nextScreen(s) {
   document.body.replaceChildren();
   const layer = document.body.appendChild(document.createElement('div'));
   try {
-    const ui = { act: sends('act'), open: sends('open'), openMoney: sends('money'), openSettings: sends('settings'), setSpeed: sends('speed'), extraNeeds: () => [], leftNeeds: createLeftNeeds?.({ act: sends('leave'), live: () => s }) };
+    const ui = { act: sends('act'), open: sends('open'), openMoney: sends('money'), openSettings: sends('settings'), setSpeed: sends('speed'), openNumbers: (body) => sends('numbers')(body?.textContent), openLaunch: sends('launch'), pickPeople: sends('pickPeople'), showIncident: sends('incident'), answerPrompt: sends('answer'), extraNeeds: () => [], leftNeeds: createLeftNeeds?.({ act: sends('leave'), live: () => s }) };
     const chatPanel = { el: document.createElement('div'), maximized: false, toggle: sends('chat.toggle'), setMax: sends('chat.max'), revealPrompt: sends('chat.reveal') };
     const next = createNextUI({ layer, getState: () => s, controls: { getSpeed: () => 1, getQuality: () => 'high' }, ui, chatPanel, choose: sends('choose') });
     next.update(s);
