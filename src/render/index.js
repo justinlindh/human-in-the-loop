@@ -317,6 +317,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (BOOMBOX_MODELS.every(hasModel)) { boombox = 'ready'; return true; }
     boombox ??= loadModels(BOOMBOX_MODELS).then(() => {
       boombox = 'ready';
+      if (kitsCut) assembly.add(office.samples([BOOMBOX_MODELS[0]]));   // it looks the same at any level
       const s = boomboxHeld;
       boomboxHeld = null;
       if (s) sync(s);
@@ -375,7 +376,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     const whole = plain();
     if (stageJustBuilt) kitsCut = false;
     if (!whole && !kitsCut) { assembly.prepare(office.samples(Object.keys(KITS))); kitsCut = true; }
-    else if (!whole && changed.some((c) => c.isNew && kindOf(c.obj.userData.itemId) === 'desk')) assembly.add(office.samples(['desk']));
+    else if (!whole && changed.some((c) => c.isNew && kindOf(c.obj.userData.itemId) === 'desk')) assembly.add(office.samples(['desk']), true);
     if (!stageJustBuilt) for (const c of changed) if (whole || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
     if (swoopIn && swoops.move()) moveWave.begin(rig.yaw, new Set(state.staff.map((s) => s.deskId)));
     // What a question puts on stage goes up with its card (ransomware takes over every screen).
