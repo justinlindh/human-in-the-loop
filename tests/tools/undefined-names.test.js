@@ -106,6 +106,7 @@ describe('the command', () => {
     expect(run('--bogus').status).toBe(2);
     expect(run('--root', tree({})).status).toBe(2);
     expect(run('--root', join(tree({}), 'nowhere')).status).toBe(2);
+    expect(run(join(tree({}), 'gone.js')).status).toBe(2);
   });
 
   it('passes on this repository', () => {

@@ -2,7 +2,7 @@
 // provides. Such a name only fails when its line runs, so neither the build nor an import does.
 // Usage: node scripts/tools/undefined-names.mjs [--root <dir>] [file...]
 // With no files, every .js and .mjs under <root>/src that is not a test.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
@@ -220,6 +220,8 @@ function main(argv) {
     return 2;
   }
   if (!list.length) { console.error(`undefined-names: no source files under ${join(root, 'src')}`); return 2; }
+  const missing = files.find((f) => !existsSync(f));
+  if (missing) { console.error(`undefined-names: no such file: ${missing}`); return 2; }
   for (const file of list) {
     const shown = relative(root, file);
     try {
