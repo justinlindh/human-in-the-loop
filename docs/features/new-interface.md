@@ -26,7 +26,7 @@
 
 ## Work in progress
 
-- Every product or update in the works has a row under the speed keys with its name, a bead meter and roughly how many weeks are left, the reason when nobody is moving it, a glow near the end and a "Shipped!" when it finishes. Pressing one opens it; pointing at it rings its people in the office. A phone shows one slim line.
+- Every product or update in the works has a row under the speed keys with its name, a bead meter and roughly how many weeks are left, the reason when nobody is moving it, a glow near the end and a "Shipped!" when it finishes. Pressing one opens it; pointing at it rings its people in the office. A phone shows one slim line. A phone on its side has no height for that line and a chat line together: a fresh chat line has the room, then folds away and the work line returns.
 
 ## Chat
 
