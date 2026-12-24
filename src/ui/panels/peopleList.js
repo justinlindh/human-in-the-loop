@@ -2,7 +2,7 @@
 // could take, then everyone by what they are doing, one bar each. Reads state; acts through ctx.act.
 import { h, setText, fmtMoney } from '../dom.js';
 import { capacityOf, MOOD_INFO, roleName } from '../content.js';
-import { portrait, liveView } from '../widgets.js';
+import { portrait, liveView, withMood } from '../widgets.js';
 import { createTube } from '../next/tube.js';
 import { strainOf, energyOf, STRAIN_WARN } from '../v2content.js';
 import { idleStaff, upkeepShort, upkeepBeyond } from '../needs.js';
@@ -134,7 +134,7 @@ export function peopleList(ctx, { openCard, compare }) {
       ctx.growth?.hasUnseen(p.id) ? ['Grew', 'do'] : null,
     ].filter(Boolean);
     return h('button.nx-p-row', { type: 'button', dataset: { staff: p.id }, onclick: () => openCard(p.id) },
-      portrait(p, 32),
+      withMood(portrait(p, 32), p.mood),
       h('span.nx-p-who', null,
         h('span.nx-p-line', null, h('b', { text: p.name }), value),
         h('span.nx-p-line', null, h('span.nx-p-title', { text: jobTitle(p) })),

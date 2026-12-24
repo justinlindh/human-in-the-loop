@@ -2,7 +2,7 @@
 // help, their skills, and the rest behind two buttons. Reads state; acts through ctx.act.
 import { h, setText, fmtMoney } from '../dom.js';
 import { MOOD_INFO, roleName } from '../content.js';
-import { portraitLive } from '../widgets.js';
+import { portraitLive, withMood } from '../widgets.js';
 import { createWire } from '../next/beads.js';
 import { createTube } from '../next/tube.js';
 import { STATS } from '../stats.js';
@@ -116,7 +116,7 @@ export function personPage(ctx, s, p, bind, parts) {
     h('div.nx-pp-head', { dataset: { staff: p.id } }, parts.back, h('h2', { text: p.name }), parts.pager),
     parts.landing,
     h('div.nx-pp-card', null,
-      portraitLive(p, 72),
+      withMood(portraitLive(p, 72), p.mood, 26),
       h('div.nx-pp-now', null, title,
         // Coasting has no number of its own, so it is named.
         p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,
