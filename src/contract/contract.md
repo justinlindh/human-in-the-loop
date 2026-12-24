@@ -13,6 +13,7 @@ dispatch(state, action) -> { ok, reason?, events: SimEvent[], ...extra }   // im
 dateOf(week) -> { year, yearIndex, week, quarter }
 productAppeal(state, product) -> number
 oversightRequired(state) -> hours; oversightProvided(state) -> hours
+checkingCost(state) -> dollars a week   // what the checking of the agents adds to their cost (#3087): below zero when good checkers save money, exactly 0 with no automation. Already part of weeklyCosts(state).automation, so never add it again
 securityPosture(state) -> 0..100
 scoreRun(state) -> { score, valuation, breakdown }
 loadGame(storage) -> { ok, state?, reason?, notice? }   // notice: a message to toast after a successful load (src/save/save.js)
