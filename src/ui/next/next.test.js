@@ -223,5 +223,7 @@ describe('the needs list', () => {
     const left = (key) => key === 'idle:a';
     expect(needRows(s(1, ['a']), [], left).some((r) => r.key === 'idle')).toBe(false);
     expect(needRows(s(1, ['a', 'b']), [], left).find((r) => r.key === 'idle').leave).toEqual(['idle:b']);
+    // One idle person leads to the list, where the jobs are, not to their page.
+    expect(needRows(s(1, ['a', 'b']), [], left).find((r) => r.key === 'idle').go).toEqual(['staff', { tab: 'team' }]);
   });
 });
