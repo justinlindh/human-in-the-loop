@@ -859,6 +859,38 @@ describe('audio director', () => {
   });
 });
 
+describe('filmed first alarm', () => {
+  const state = { eraId: 'classic', office: { props: [], placed: [] }, staff: [{ id: 's1', voice: ASSETS.voiceVariants?.fem?.[0] ?? 'fem' }] };
+  const incident = [{ type: 'incident', caught: false }];
+  const sounds = (cmds) => cmds.filter((c) => c.op === 'play' || c.op === 'voice').map((c) => c.cue ?? c.op);
+
+  it('holds the alarm and the grumble until a screen turns red', () => {
+    const today = sounds(createDirector().events(incident, state, 10));
+    expect(today).toContain('sfx.incident');
+    expect(today.length).toBeGreaterThan(1);
+    const d = createDirector();
+    d.firstAlarm({ phase: 'start' }, 10);
+    expect(sounds(d.events(incident, state, 10))).toEqual([]);
+    expect(sounds(d.firstAlarm({ phase: 'red' }, 11.35))).toHaveLength(today.length);
+    expect(d.firstAlarm({ phase: 'red' }, 20)).toEqual([]);
+  });
+
+  it('leaves every other incident as it was', () => {
+    const d = createDirector();
+    d.firstAlarm({ phase: 'start' }, 10);
+    d.events(incident, state, 10);
+    d.firstAlarm({ phase: 'red' }, 11);
+    expect(sounds(d.events(incident, state, 30))).toContain('sfx.incident');
+  });
+
+  it('plays as usual when the screen is already red before the event arrives', () => {
+    const d = createDirector();
+    d.firstAlarm({ phase: 'start' }, 10);
+    expect(d.firstAlarm({ phase: 'red' }, 10)).toEqual([]);
+    expect(sounds(d.events(incident, state, 10))).toContain('sfx.incident');
+  });
+});
+
 describe('filmed launch', () => {
   const s = state({ era: { id: 'preinternet' }, products: [{ id: 'p1', version: 1 }] });
   const scene = { active: true, productId: 'p1', first: true, press: 2, cheer: 2.4, seconds: 5.5 };
