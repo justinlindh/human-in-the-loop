@@ -27,6 +27,13 @@ function play() {
     for (const c of o.children) n += shown(c);
     return n;
   };
+  // How tall the blinking lights drawn on something are together: next to nothing while it is shrunk.
+  const lights = (o) => {
+    const at = R.scene.getObjectByName('led_batch').children[0]?.geometry.attributes.position, on = new THREE.Box3(), v = new THREE.Vector3();
+    const box = new THREE.Box3().setFromObject(o).expandByScalar(0.05);
+    for (let i = 0; i < (at?.count ?? 0); i++) if (box.containsPoint(v.fromBufferAttribute(at, i))) on.expandByPoint(v);
+    return on.isEmpty() ? 0 : +(on.max.y - on.min.y).toFixed(3);
+  };
   const buy = (S, id, x) => S.office.placed.push({ id, itemId: 'desk', level: 1, x, y: 1, rot: 0 });
   // What a purchase still has to make in the very frame it is bought.
   const late = (S) => { const n = madeKits(); clock.tick(); R.sync(S); return madeKits() - n; };
@@ -94,13 +101,23 @@ function play() {
     const owned = S.office.placed.find((p) => p.id === 'my_' + itemId);
     if (owned) owned.level = +level; else S.office.placed.push({ id: 'my_' + itemId, itemId, level: +level, x: 1, y: 1, rot: 0 });
     // The finished piece as it takes over, before it can turn see-through for somebody behind it.
-    let standIn = 0, finished = 0;
-    run(S, 2, () => { last = kits()[0] ?? last; if (kits()[0]) standIn = shown(last); else if (last) finished ||= shown(real('my_' + itemId)); });
+    let standIn = 0, finished = 0, lit = null;
+    run(S, 2, () => {
+      last = kits()[0] ?? last;
+      if (kits()[0]) standIn = shown(last);
+      else if (last && !finished) { finished = shown(real('my_' + itemId)); lit = lights(real('my_' + itemId)); }
+    });
     // The alarm light on the wall of screens stays off until something is wrong.
     model.userData.noc?.beacon?.removeFromParent();
     const whole = new THREE.Box3().setFromObject(model), kit = new THREE.Box3();
     for (const p of Object.values(parts)) kit.expandByObject(p);
-    out.others[key] = { standIn, finished, played: last?.children.map((p) => p.name.replace('kit_', '')).sort(), whole: round(whole), kit: round(kit), after: kits().length, scale: real('my_' + itemId).scale.x };
+    out.others[key] = { standIn, finished, lit, stillLit: lights(real('my_' + itemId)), played: last?.children.map((p) => p.name.replace('kit_', '')).sort(), whole: round(whole), kit: round(kit), after: kits().length, scale: real('my_' + itemId).scale.x };
+  }
+  out.coolers = {};
+  for (const era of ['preinternet', 'classic', 'web2', 'agents']) {
+    const model = buildPlacedModel({ itemId: 'water_cooler', level: 1 }, 1, null, 0, era), { parts } = kitOf(model), kit = new THREE.Box3();
+    for (const p of Object.values(parts)) kit.expandByObject(p);
+    out.coolers[era] = { parts: Object.keys(parts).sort(), whole: round(new THREE.Box3().setFromObject(model)), kit: round(kit) };
   }
   // The operations center upgraded in every view: its wall of screens, on the real one and on the stand-in.
   const big = S.office.placed.find((p) => p.id === 'my_noc');
@@ -181,6 +198,19 @@ describe('a bought desk', () => {
     for (const [id, o] of Object.entries(out.others)) {
       expect(o.finished, id).toBeGreaterThan(100);
       expect(o.standIn, id).toBe(o.finished);
+    }
+  });
+
+  it('has its lights on from the first frame of the finished piece', () => {
+    for (const level of [1, 2, 3]) expect(out.others['server_rack_l' + level].stillLit).toBeGreaterThan(0.3);
+    for (const [id, o] of Object.entries(out.others)) expect(o.lit, id).toBeCloseTo(o.stillLit, 2);
+  });
+
+  it('goes up from the same five parts in every shape the water cooler has had', () => {
+    expect(new Set(Object.values(out.coolers).map((c) => c.whole.join())).size).toBe(4);
+    for (const [era, c] of Object.entries(out.coolers)) {
+      expect(c.parts, era).toEqual(Object.keys(KITS.water_cooler.steps).sort());
+      c.whole.forEach((v, i) => expect(c.kit[i], `${era} ${i}`).toBeCloseTo(v, 2));
     }
   });
 
