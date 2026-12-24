@@ -95,6 +95,15 @@ A 15.7 s original aggressive rap for the scene where staff wreck the jammed prin
   Nopu! Nopu! Tebi pomi la!
   ```
 
+### `moments/y2k_clock.ogg`
+
+The sound of the countdown to the year 2000: a clock ticking faster over a rising drone, a stop at midnight, then single ticks.
+
+| Part | Source |
+|---|---|
+| tick | freesound.org 'Tick Tock' by StarNinjas37, CC0 1.0 (https://freesound.org/people/StarNinjas37/sounds/547305/) |
+| drone | Stable Audio 3 Small SFX, generated locally, seed 0, prompt "slow tense rising drone swelling louder and higher to a peak, suspense build up, no drums" |
+
 ## City pop set
 
 One style for the big moments, generated locally. Each take was screened, widened above 200 Hz, lifted slightly above 7 kHz where noted, and mastered to -18 LUFS.

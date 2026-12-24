@@ -19,7 +19,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED } from './manifest.js';
 import { B } from '../sim/balance.js';
 
 function mulberry32(seed) {
@@ -567,6 +567,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
         level = music.sung ? 0 : Math.min(rule.level, music.level ?? rule.level);
         lowpass = Math.min(rule.lowpass, music.lowpass ?? rule.lowpass);
       }
+      const hushed = [...momentsOn].some((k) => SILENT_MOMENTS.has(k));
+      if (hushed) level = 0;
       if (level !== music.level || lowpass !== music.lowpass || highpass !== (music.highpass ?? null)) {
         const fade = endedRed && !level ? RED.endFade : highpass && !music.highpass ? RED.fadeIn : !highpass && music.highpass ? RED.fadeOut : 0.4;
         music.level = level; music.lowpass = lowpass; music.highpass = highpass;
@@ -605,8 +607,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       const dp = !!(hold || stopped);
       if (dp !== music.dancePaused) { music.dancePaused = dp; out.push({ op: 'dancePause', paused: dp }); }
       // The genre pick for a music night: start loading the tracks so the real one plays.
-      // A decision that can stage a cued moment: load the cue while the player reads it.
-      const cue = Object.values(MOMENT_CUES).find((m) => m.eventId === state?.pendingDecision?.eventId);
+      // A cued moment that may be coming: load its cue ahead, say while the player reads the decision.
+      const cue = Object.values(MOMENT_CUES).find((m) => (m.eventId ? m.eventId === state?.pendingDecision?.eventId : m.due(state)));
       if (cue && music.momentLoaded !== cue.file) { music.momentLoaded = cue.file; out.push({ op: 'preload', ids: [cue.file] }); }
       // Each music night's pick loads them again: the tracks leave memory once one has played.
       const nightPick = isMusicNightDecision(state?.pendingDecision);
@@ -616,7 +618,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       // paused, in lockdown, on the title, and on Low.
       const working = (state?.staff ?? []).filter((p) => p.mood !== 'away' && !p.remote && ['project', 'maintenance', 'support', 'security', 'sales', 'marketing'].includes(p.assignment?.type)).length;
       const total = Math.max(1, (state?.staff ?? []).length);
-      const tg = q === 'low' || ctx.title || hold || stopped || state?.lockdown && state.week < (state.lockdown.until ?? Infinity) ? 0 : Math.round((WORLD.typingMax * Math.min(1, working / total)) * 20) / 20;
+      const tg = q === 'low' || ctx.title || hold || stopped || hushed || state?.lockdown && state.week < (state.lockdown.until ?? Infinity) ? 0 : Math.round((WORLD.typingMax * Math.min(1, working / total)) * 20) / 20;
       if (tg !== typing) { typing = tg; out.push({ op: 'loop', id: 'ambience/typing', bus: 'ambience', gain: tg, fade: 1.5 }); }
       out.push(...officeProps(state, t, stopped || hold));
       if (!state?.staff || ctx.title) return out;

@@ -172,7 +172,14 @@ export function createCameraRig(canvas) {
   let lastInput = -1e9;
   let followRate = 10;
   const touched = () => { lastInput = performance.now(); followRate = 10; };
+  // While another camera draws the picture, the player can't move this one unseen.
+  let locked = false;
+  function lock(on) {
+    locked = on;
+    if (on) onBlur();
+  }
   const onDown = (e) => {
+    if (locked) return;
     touched();
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     dragging = true;
@@ -207,6 +214,7 @@ export function createCameraRig(canvas) {
   };
   const onWheel = (e) => {
     e.preventDefault();
+    if (locked) return;
     touched();
     zoomGoal = THREE.MathUtils.clamp(zoomGoal * Math.exp(-e.deltaY * 0.0015), ZOOM_MIN, zoomMax());
   };
@@ -217,12 +225,13 @@ export function createCameraRig(canvas) {
   };
   // A quarter turn of the view: -1 is Q's way, +1 is E's.
   function rotate(dir) {
+    if (locked) return;
     touched();
     yawGoal += Math.sign(dir) * Math.PI / 2;
     refit();
   }
   const onKeyDown = (e) => {
-    if (ignore(e)) return;
+    if (locked || ignore(e)) return;
     const k = e.key.toLowerCase();
     if (k === 'q' || k === 'e') rotate(k === 'q' ? -1 : 1);
     else if (PAN_KEYS.has(k)) { touched(); keys.add(k); }
@@ -321,7 +330,7 @@ export function createCameraRig(canvas) {
   }
 
   return {
-    camera, target, setBounds, setInset, resize, update, shake, focus, jump, dispose, rotate, windowAt, lookFor,
+    camera, target, setBounds, setInset, resize, update, shake, focus, jump, dispose, rotate, lock, windowAt, lookFor,
     panels: () => panelsOver(canvas),
     get yaw() { return yaw; },
     // Which of the four views the camera is turning to, 0 to 3 (0 is the starting view).

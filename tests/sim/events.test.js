@@ -186,7 +186,7 @@ describe('decisions', () => {
     const s = busy();
     raise(s, 'four_day_week_review');
     resolve(s, 0);
-    expect(s.modifiers).toHaveLength(2);
+    expect(s.modifiers.map((m) => m.key).sort()).toEqual(['meaningRecovery', 'output', 'staminaDrain']);
     expect(s.modifiers.every((m) => m.untilWeek === s.week + 260)).toBe(true);
     expect(s.scheduled.some((x) => x.kind === 'event' && x.payload.eventId === 'four_day_week_review' && x.week === s.week + 260)).toBe(true);
     expect(EVENTS.four_day_week_review.choices[0].hint).toContain('260 weeks');
