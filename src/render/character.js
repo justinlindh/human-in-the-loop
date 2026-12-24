@@ -14,7 +14,7 @@ import { createTrail, hairTrail, SCARF_TRAIL } from './trail.js';
 import { rigClips, rigEnabled } from './rig.js';
 import { createFaceGeometry, eyeColors, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
-import { tiredPose } from './tired.js';
+import { rousedPose, tiredPose, tiredTurn } from './tired.js';
 
 // Chibi assembly from the named parts in chibi.glb, animated with plain transforms.
 // Pivots: neck (head parts), waist (torso parts), shoulder (arm), wrist (hand), hip (leg), ankle (shoe).
@@ -602,6 +602,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   // Animation state
   let anim = 'idle';
+  let rouseTo = false, roused = false, armsClear = false;   // a tired person sat up for somebody (rouse)
   let t = rand() * 10;
   let animT = 0;
   let blinkIn = 2 + rand() * 3;
@@ -1193,7 +1194,10 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       }
       case 'tired':
-        tiredPose(tgt, t, phase, TYPE_REACH);
+        // Slumping again waits for the turn on one elbow, which is the shortest way down from there.
+        if (rouseTo) roused = true; else if (roused && tiredTurn(t, phase).turn === 'prop') roused = false;
+        armsClear = roused && rousedPose(tgt, cur, TYPE_REACH);
+        if (!roused) tiredPose(tgt, t, phase, TYPE_REACH);
         break;
       case 'desknap': {
         // A short nap on folded arms, gently breathing: sat back like burnout so the head rests on
@@ -1770,6 +1774,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     // there is room for: beside a shelf the shoulders still turn, but the head stays over the feet.
     setPass(side, ahead = 0, lean = 1) { passTo = tighten(side); passBowTo = tighten(ahead); passLeanTo = lean; },
     get pass() { return { side: pass, ahead: passBow }; },
+    // Somebody has a tired person's attention: they sit up from the desk, and slump again some seconds after.
+    // `leaning` is whether their arms are still on it.
+    rouse(on) { rouseTo = on; },
+    get roused() { return anim === 'tired' && roused; },
+    get leaning() { return anim === 'tired' && !(roused && armsClear); },
     // While on, a strong reaction shows on the face only: the head keeps facing what a scene set it to.
     setHeadSteady(on) { headSteady = !!on; },
     // Mouth opening for speech, 0..1 (a voice take's loudness envelope).
