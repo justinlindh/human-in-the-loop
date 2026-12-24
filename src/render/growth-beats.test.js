@@ -53,6 +53,14 @@ describe('when everything in a scene falls', () => {
     expect(pathBeats({ long: true }).end).toBeLessThan(8.7);
     expect(pathBeats({ long: false }).end).toBeLessThan(5.6);
   });
+  it('has one number, and ends sooner, when their pay is not known', () => {
+    for (const long of [true, false]) {
+      const b = pathBeats({ long, pay: false });
+      expect(b.stats).toHaveLength(1);
+      expect(b.down).toBeLessThan(b.stats[0]);
+      expect(b.end).toBeLessThan(pathBeats({ long }).end - 0.5);
+    }
+  });
   it('shows a legend no card before the halo, after a held breath of more than a second', () => {
     expect(LEGEND.halo - LEGEND.hush).toBeGreaterThan(1);
     expect(LEGEND.card).toBeGreaterThan(LEGEND.halo);

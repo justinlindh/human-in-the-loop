@@ -94,6 +94,26 @@ function play() {
   out.waiting = take().length;
   run(8);
   out.late = take();
+
+  // With a water cooler right where the camera would stand for one of them, and nobody's raise known.
+  S.office.placed = [...S.office.placed, { id: 'cooler', itemId: 'water_cooler', level: 1, x: 3, y: 8, rot: 0 }];
+  for (const p of S.staff) { p.path = null; p.legend = false; p.seniority = 'senior'; }
+  run(5);
+  out.covered = {};
+  for (const id of seated) {
+    for (let i = 0; i < 40 && R.walkOf(id).anim !== 'typing'; i++) run(1);
+    later(600);
+    take();
+    person(id).path = 'ux_lead';
+    R.sync(S);
+    tell('hitl:pathPicked', { staffId: id, pathId: 'ux_lead' });
+    if (G.debug) out.covered[id] = G.debug.cover;
+    if (G.debug && id !== a && id !== b && !out.noRaise) { run(9); out.noRaise = take(); }
+    R.endSpotlight();
+    run(1);
+    person(id).path = null;
+    run(2);
+  }
   console.log('OUT' + JSON.stringify(out));
   process.exit(0);`;
 }
@@ -140,6 +160,13 @@ describe('a career path picked in a menu', () => {
     expect(out.cutPlaying).toBe('full');
     expect(whats(out.cut)).toEqual(['open', 'skip']);
     expect(out.cutPlates).toBe(0);
+  });
+  it('is never filmed from behind a water cooler', () => {
+    expect(out.covered.s1).toBeDefined();
+    for (const share of Object.values(out.covered)) expect(share).toBeLessThanOrEqual(0.2);
+  });
+  it('has one number for someone whose raise is not known', () => {
+    expect(whats(out.noRaise)).toEqual(['open', 'stat0', 'means', 'close']);
   });
 });
 
