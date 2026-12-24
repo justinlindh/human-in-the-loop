@@ -8,10 +8,12 @@ How often the game interrupts the player, checked at each release. It plays whol
 
 Each row's line has the start and speed, the rate, the limit, and the five questions, letters or prompts that started the most interruptions with how many a game: `classic 1x: <rate> interruptions a minute, limit <limit>. Most often: <id> <n> a game, ...`. A failure prints the same line. A name is the event's id, or the kind of the prompt or letter, so it can be searched for in `src/data/`. A passing run hides the lines unless `--silent=false` is given.
 
-A release plays it on GitHub with the other whole-game files (`scripts/release-remote.sh`); a PR never does. To play it for a branch, push the branch and run it there, since 800 games keep four cores busy for a long while:
+A release plays it on GitHub, each start in a shard of its own (`scripts/release-remote.sh`); a PR never does. `INTERRUPTIONS_START=classic` or `INTERRUPTIONS_START=preinternet` plays one start, any other name is an error, and without it both are played. To play it for a branch, push the branch and run it there, since 800 games keep four cores busy for a long while:
 
 ```
 node scripts/remote-balance.mjs exec --shards 1 -- npx vitest run tests/sim/interruptions.full.test.js --silent=false
 ```
+
+The 1x rows are the ones that catch a new question. At 2x the game spaces questions out, so one more barely moves the rate: those rows guard the spacing itself (`src/pacing.js`, `B.attention`).
 
 designer owns `LIMITS`. When a row fails, look first at what the line names and at what the release added; raise a limit only on designer's word. `ROOM` is three standard errors of a row over these seeds, so it changes with `SEEDS`.

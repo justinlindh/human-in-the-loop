@@ -6,7 +6,10 @@ import { Worker } from 'node:worker_threads';
 // (scripts/pace.js), per minute of running play, with ones close together counted once. designer owns LIMITS.
 // ROOM is three standard errors of a row's rate over these seeds, so a game sitting on its limit doesn't fail by chance.
 const SEEDS = 200;
-const STARTS = ['classic', 'preinternet'];
+// INTERRUPTIONS_START=<start> plays that start alone, so two machines can share the work; unset plays both.
+const ALL = ['classic', 'preinternet'], ONLY = process.env.INTERRUPTIONS_START;
+if (ONLY !== undefined && !ALL.includes(ONLY)) throw new Error(`INTERRUPTIONS_START=${ONLY} is not a start this check plays: give ${ALL.join(' or ')}`);
+const STARTS = ONLY === undefined ? ALL : [ONLY];
 const LIMITS = { 1: 0.48, 2: 0.43 };
 const ROOM = 0.006;
 const NAMED = 5;
