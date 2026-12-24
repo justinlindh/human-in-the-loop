@@ -118,7 +118,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'skip', 'nextskip', 'compare', 'costing', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'yakcard', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'skip', 'nextskip', 'compare', 'costing', 'startbar', 'nextmenu','fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 
 const args = parseArgs(process.argv.slice(2));
@@ -1489,6 +1489,58 @@ const CHECKS = {
         try { await tap(page.locator('.prodcard .pname:visible').first()); } catch { /* the gate also lapses by itself */ }
         await wait(page, 300);
       }
+    }
+    return { fails };
+  },
+
+  // New Product on a short phone: Start building shows without a scroll, and the warnings are one line
+  // beside it that opens them.
+  async startbar({ page, tap, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('ui', 'next');
+    url.searchParams.set('mock', 'floor');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const s = window.__HITL.state;
+      s.pendingDecision = null;
+      s.asks = [];
+      const eng = s.staff.find((p) => p.role === 'engineer');
+      eng.away = null;
+      eng.assignment = { type: 'maintenance', targetId: null };
+    });
+    await wait(page, 500);
+    await page.setViewportSize({ width: 375, height: 667 });
+    await wait(page, 500);
+    try {
+      await tap(page.locator('.nx-menu .nx-item:visible', { hasText: 'Products' }).first());
+      await wait(page, 700);
+      await tap(page.locator('.nx-slot-team:visible').first());
+    } catch { return { fails: ['New Product cannot be opened'] }; }
+    await page.evaluate(() => document.querySelectorAll('.nx-pictures .picker .pick:not(.on)').forEach((b) => b.click()));
+    // Whether the middle of the element is the element itself, so nothing lies over it and it is on screen.
+    const shown = (sel) => page.evaluate((q) => {
+      const e = [...document.querySelectorAll(q)].find((n) => n.getBoundingClientRect().height);
+      if (!e) return false;
+      const r = e.getBoundingClientRect();
+      return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 8)));
+    }, sel);
+    for (const [width, height] of [[320, 568], [375, 667], [667, 375], [844, 390]]) {
+      const where = `${width}x${height}`;
+      await page.setViewportSize({ width, height });
+      await wait(page, 700);
+      if (!await shown('.nx-pictures .nx-figures .btn')) fails.push(`${where}: Start building is not in view`);
+      if (!await shown('.nx-riskkey')) { fails.push(`${where}: the warning line is not in view`); await shot(`startbar-${width}`); continue; }
+      await tap(page.locator('.nx-riskkey'));
+      await wait(page, 500);
+      if (!await shown('.nx-risks > div')) fails.push(`${where}: pressing the warning line shows no warning`);
+      if (!await shown('.nx-pictures .nx-figures .btn')) fails.push(`${where}: Start building leaves the view with the warnings open`);
+      await shot(`startbar-${width}`);
+      await tap(page.locator('.nx-riskkey'));
+      await wait(page, 300);
     }
     return { fails };
   },
