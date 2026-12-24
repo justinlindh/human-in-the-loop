@@ -39,6 +39,18 @@ export function oversightProvided(state) {
     * Math.max(0, 1 + modifierBonus(state, 'oversight') + itemBonus(state, 'oversight'));
 }
 
+// What the agents cost, as a multiple of their price: good checkers send less work round again. It goes by the
+// average Rigor of the people on the job, and hours nobody covers count as B.checkingCost.uncheckedRigor.
+export function checkingCostMult(state) {
+  const need = oversightRequired(state);
+  if (need <= 0) return 1;
+  const { evenRigor, uncheckedRigor, perPoint } = B.checkingCost;
+  const eyes = overseers(state);
+  const cover = Math.min(1, oversightProvided(state) / need);
+  const rigor = eyes.length ? sum(eyes, (p) => p.skills.reliability) / eyes.length : uncheckedRigor;
+  return 1 - perPoint * (cover * rigor + (1 - cover) * uncheckedRigor - evenRigor);
+}
+
 registerAction('setAutomation', (ctx, { fn, level, model }) => {
   const { state } = ctx;
   if (!FUNCTIONS.includes(fn)) return { ok: false, reason: 'Unknown function' };
