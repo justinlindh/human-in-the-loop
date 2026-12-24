@@ -84,6 +84,8 @@ const BIG = PLAY({ weeks: 900, until: '(s.cash = Math.max(s.cash, 2e7), s.office
 
 const NO_STANDUP = `(() => { const R = window.__hitlRender; const h = R.handleEvents.bind(R); R.handleEvents = (ev, s) => h((ev ?? []).filter((e) => e.type !== 'standup'), s); })()`;
 const FOUNDERS_IN = `for (const p of window.__HITL.state.staff) if (p.founder) p.remote = false;`;
+// Whatever has been knocked to the floor: at this angle a pen lying behind someone reads as hanging in the air.
+const NO_LITTER = `(() => { const g = window.__hitlRender.scene.getObjectByName('loose'); if (g) g.visible = false; })()`;
 
 export const ITEMS = [
   hq('hq-desk', 7, [{ at: 0, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 7, target: { js: `(${DESK})()` }, zoom: 8 }]),
@@ -111,7 +113,8 @@ export const ITEMS = [
   ...[['million-hq', 'setupMillion', 16, `${FILM}; ${NO_CHIPS}`, NO_STANDUP, FOUNDERS_IN],['goodbye-hq', 'setupGoodbye', 10, PLAIN]].map(([id, stage, seconds, hide, quiet, cast = '']) => ({
     id, title: id, query: 'seed=1&speed=1&time=day', warmup: 2, seconds,
     setup: `(async () => { await ${BIG}; ${CAST}; ${cast} ${hide}; const C = await import('/src/render/checks.js'); window.__stage = () => C.${stage}(window.__hitlRender, window.__HITL.state); })()`,
-    actions: [...CLEAR_EARLY, ...(quiet ? [{ at: 0, js: quiet }] : []), { at: 2, js: 'window.__stage()' }] })),
+    actions: [...CLEAR_EARLY, ...(quiet ? [{ at: 0, js: quiet }] : []), { at: 2, js: 'window.__stage()' },
+      ...(id === 'million-hq' ? Array.from({ length: seconds - 2 }, (_, i) => ({ at: i + 2, js: NO_LITTER })) : [])] })),
   { id: 'goodbye', title:'goodbye', query: 'seed=1&speed=1&time=day', warmup: 2, seconds: 10,
     setup: `(async () => { await ${PLAY({ weeks: 60 })}; ${CAST}; ${PLAIN}; const C = await import('/src/render/checks.js'); window.__stage = () => C.setupGoodbye(window.__hitlRender, window.__HITL.state); })()`,
     actions: [...CLEAR_EARLY, { at: 2, js: 'window.__stage()' }] },
