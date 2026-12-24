@@ -234,6 +234,17 @@ const SPECS = {
     share('reads', 'face within 80 deg of the camera, or an emote over the head', (x) => x.faceCam <= 80 || !!x.emote, 0.8),
     share('visible', 'body >= 50% unblocked (seated behind a desk)', (x) => x.visible >= 0.5, 0.8),
   ] },
+  // The first $1M month: one walks up with the giant check, the other takes an end, and they bounce it.
+  ...Object.fromEntries(['carrier', 'partner'].flatMap((role) => [['million', ''], ['million_hq', '_hq']].map(([scenario, tag]) => [`million.${role}${tag}`, { moment: 'million', scenario, beat: 'cheer', role, rules: [
+    share('bouncing', 'they bounce the check between them', (x) => x.anim === 'bouncecheck', 0.95),
+    share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.95),
+    share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.9),
+    share('clearOfHead', 'the check is in front of their head, not in it', (x) => x.heldHeadDepth <= 1e-6, 1),
+    share('clearOfBody', 'the check is in front of their body, not in it', (x) => x.heldTorsoDepth <= 1e-6, 1),
+    // The check covers them from the chest down.
+    share('visible', 'body >= 30% unblocked, over the check', (x) => x.visible >= 0.3, 0.9),
+    noFade,
+  ] }]))),
   'y2k.countdown': { moment: 'y2k', beat: 'countdown', role: 'watcher', rules: Y2K_RULES },
   'y2k.nothing': { moment: 'y2k', beat: 'nothing', role: 'watcher', rules: Y2K_RULES },
   'y2k.invoice': { moment: 'y2k', beat: 'invoice', role: 'watcher', rules: Y2K_RULES },
@@ -644,6 +655,9 @@ const SCENARIOS = {
   // A new product goes out, with the camera in close: the company's first, and a later one's short scene.
   launch: { query: 'mock=floor', patch: {}, seconds: 7, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S, { first: true })" },
   launch_again: { moment: 'launch', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S)" },
+  // The giant check for the first $1M month (million.js): they walk to their place first.
+  million: { query: 'mock=floor', patch: {}, seconds: 22, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupMillion(R, S)" },
+  million_hq: { moment: 'million', query: 'mock=hq', patch: {}, seconds: 22, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupMillion(R, S)" },
   // Promotions, career paths and legends at their own desk (growth-scene.js).
   growth_path: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 9, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S)" },
   growth_legend: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 10, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { kind: 'legend', nth: 1 })" },

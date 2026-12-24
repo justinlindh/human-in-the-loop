@@ -1930,6 +1930,73 @@ export function setupGrowthScene(R, S, { kind = 'path', nth = 0, small = false, 
   return small || R.growthScenes.debug?.id === p.id ? p.id : null;
 }
 
+// The first month with $1M in income (million.js), as if it had just been reached.
+export function setupMillion(R, S) {
+  const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; R.sync(S); };
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  R.million.reset();
+  goal(false);
+  goal(true);
+  R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S);
+}
+
+// The giant check held up in each of the four views. The two of them stand in no furniture and in nobody,
+// the check is in nothing and nobody, both keep hold of it, and the camera sees it over whatever is in front.
+export async function runMillionChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [], cast = new THREE.Raycaster(), eye = new THREE.Vector3(), from = new THREE.Vector3();
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  for (let view = 0; view < 4; view++) {
+    setupMillion(R, S);
+    const out = { frames: 0, inside: 0, pair: 0, prop: 0, seen: 1, grip: 0, by: null, hides: null }, { targets, drawn } = R.office.sightBlockers({ shell: true });
+    // The scene keeps its distance from the one before it, so the later views wait a minute for theirs.
+    for (let i = 0; i < 30 * 110 && !(out.frames && R.million.debug.phase !== 'show'); i++) {
+      frame();
+      const d = R.million.debug;
+      if (d.phase !== 'show') continue;
+      out.frames++;
+      if (out.frames % 5 || d.held.scale.x < 0.99) continue;
+      const pair = R.million.cast, bodies = S.staff.filter((p) => !R.walkOf(p.id)?.hidden).map((p) => [p.id, charOf(R.scene, p.id)]).filter(([, b]) => b);
+      const close = bodies.filter(([, b]) => Math.hypot(b.position.x - d.held.position.x, b.position.z - d.held.position.z) < 2);
+      const near = [...R.office.placed.entries()].filter(([, e]) => Math.hypot(e.obj.position.x - d.held.position.x, e.obj.position.z - d.held.position.z) < 2.2);
+      const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; out.by = who; } };
+      for (const { id } of pair) {
+        const body = bodies.find(([q]) => q === id)[1];
+        for (const [item, e] of near) worst('inside', bodyInside(body, meshes(e.obj)), `${id} in ${item}`);
+        for (const [q, b] of close) if (q !== id) worst('pair', bodyInside(body, meshes(b), false), `${id} in ${q}`);
+      }
+      d.held.updateMatrixWorld(true);
+      const pts = vertices(d.held, 1);
+      for (const [item, e] of near) worst('prop', insideCount(pts, meshes(e.obj)) / pts.length, `check in ${item}`);
+      for (const [q, b] of close) {
+        // Their hands are on its edge.
+        const solid = meshes(b).filter((m) => !/arm|hand/i.test(m.userData.part ?? m.name));
+        worst('prop', insideCount(pts, solid) / pts.length, `check in ${q}`);
+      }
+      // The first one alone until the other has taken an end.
+      out.grip = Math.max(out.grip, ...(d.t > 1.8 ? pair : pair.slice(0, 1)).flatMap((c) => c.hands.map((h) => Math.abs(d.held.worldToLocal(from.set(h.x, h.y, h.z)).y - 0.31))));
+      // How much of its face the overhead camera sees, which it is turned to.
+      eye.set(Math.sin(d.held.rotation.y), Math.SQRT1_2, Math.cos(d.held.rotation.y)).normalize();
+      const all = [...targets, ...bodies.map(([, b]) => b)];
+      let clear = 0, n = 0;
+      for (const x of [-0.7, -0.35, 0, 0.35, 0.7]) for (const y of [-0.27, 0, 0.27]) {
+        cast.set(d.held.localToWorld(from.set(x, y, 0.03)), eye); cast.far = 40; n++;
+        const hit = solidHits(cast, all).find((h) => drawn(h.object));
+        if (hit) out.hides = hit.object.material?.name || hit.object.name || 'mesh'; else clear++;
+      }
+      out.seen = Math.min(out.seen, clear / n);
+    }
+    for (let i = 0; i < 60; i++) frame();
+    const hung = !!R.million.debug.hung;
+    const pass = out.frames > 120 && out.inside < 0.01 && out.pair < 0.01 && out.prop < 0.01 && out.grip < 0.1 && out.seen >= 0.8 && hung;
+    results.push({ name: `moment:million:${view}`, pass, seconds: +(out.frames / 30).toFixed(2), insidePct: +(100 * out.inside).toFixed(1), pairPct: +(100 * out.pair).toFixed(1), checkInsidePct: +(100 * out.prop).toFixed(1), by: out.by, gripM: +out.grip.toFixed(3), checkSeen: +out.seen.toFixed(2), hides: out.hides, hung });
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  return results;
+}
+
 // Both full scenes, for two people in each of the four views. Nobody in them stands in furniture, in their
 // rolled-out chair or in each other; both hands are on the plate while it is held up, and it is in the
 // picture and in nobody's body; the camera goes through nothing, sees the face on the last cheer, and nobody's head fills the picture.

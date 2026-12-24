@@ -22,6 +22,8 @@ export const GROUPS = {
   respond: ['moment:respond:rack', 'moment:respond:desk', 'moment:respond:stuck', 'moment:respond:through', 'moment:respond:caught'],
   training: ['moment:training:'],
   launch: ['moment:launch:'],
+  million: ['moment:million:'],
+  'million-hq': ['hq:moment:million:'],
   growth_scene: ['moment:growth_scene:'],
   'growth_scene-hq': ['hq:moment:growth_scene:'],
   'growth_scene-dotcom': ['dotcom:moment:growth_scene:'],

@@ -123,6 +123,11 @@ export const launchPage = async () => {
   return C.runLaunchChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const millionPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runMillionChecks(window.__hitlRender, window.__HITL.state);
+};
+
 export const growthScenePage = async () => {
   const C = await import('/src/render/checks.js');
   return C.runGrowthSceneChecks(window.__hitlRender, window.__HITL.state);
@@ -188,6 +193,8 @@ export const OWN_PAGES = {
   respond: { mock: 'floor', rig: false, fn: respondPage },
   training: { mock: 'floor', rig: true, fn: trainingPage },
   launch: { mock: 'floor', rig: true, fn: launchPage },
+  million: { mock: 'floor', rig: true, fn: millionPage },
+  'million-hq': { mock: 'hq', rig: false, fn: millionPage, prefix: 'hq:' },
   growth_scene: { mock: 'floor', rig: true, fn: growthScenePage },
   'growth_scene-hq': { mock: 'hq', rig: false, fn: growthScenePage, prefix: 'hq:' },
   'growth_scene-dotcom': { mock: 'floor', rig: false, era: 'dotcom', fn: growthScenePage, prefix: 'dotcom:' },

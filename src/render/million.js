@@ -66,7 +66,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
     };
     const checks = {
       room: (q) => free(q, q.walk),
-      seen: (q) => !sees || [-0.6, 0.6].every((side) => [0.3, 0.8].every((y) => { const p = at(q, side, IN_FRONT); return sees([p.x, y, p.z], [p.x + d[0] * SIGHT_M, y + SIGHT_M / Math.SQRT2, p.z + d[1] * SIGHT_M]); })),
+      seen: (q) => !sees || [-0.7, -0.35, 0, 0.35, 0.7].every((side) => [0.08, 0.4, 0.8].every((y) => { const p = at(q, side, IN_FRONT); return sees([p.x, y, p.z], [p.x + d[0] * SIGHT_M, y + SIGHT_M / Math.SQRT2, p.z + d[1] * SIGHT_M]); })),
     };
     const far = (r, q) => hypot(r.pos.x - q.x, r.pos.z - q.z);
     const score = (q) => hypot(q.x, q.z) + 0.25 * (far(a, q) + far(b, q));
@@ -104,6 +104,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
     s.held = check.held(state.companyName ?? 'Our Company');
     s.held.scale.setScalar(0.001);
     parent.add(s.held);
+    for (const r of people()) r.temp.stage.held = s.held;
     s.key = spotlights.begin(KIND, () => finish(), () => BEATS.end - (run?.t ?? BEATS.end), () => s.view.mid, () => run === s);
     for (const r of people()) { r.temp.keepPos = true; r.temp.tick = (o, dt) => stand(o, dt); r.char.express('delighted', { hold: BEATS.end }); }
     s.a.temp.anim = 'holdcheck';
