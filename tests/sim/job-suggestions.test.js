@@ -30,7 +30,6 @@ describe('jobSuggestions', () => {
   it('suggests one job from each group, in the group order, ready for the assign action', () => {
     const s = company();
     const p = person(s, 'engineer', 'senior');
-    person(s, 'engineer', 'junior', { name: 'Ana Lima', assignment: { type: 'support', targetId: null } });
     addProduct(s, { customers: 9000 });
     const j = project(s);
     const before = snapshot(s);
@@ -38,7 +37,7 @@ describe('jobSuggestions', () => {
     expect(snapshot(s)).toBe(before);
     assertFinite(out);
     expect(out.map((x) => x.group)).toEqual(ORDER);
-    expect(types(out)).toEqual(['support', 'project', 'mentor']);
+    expect(types(out)).toEqual(['support', 'project', 'hardProblem']);
     expect(out[1].assignment).toEqual({ type: 'project', targetId: j.id });
     for (const x of out) {
       expect(Object.keys(x).sort()).toEqual(['assignment', 'change', 'group', 'label', 'worse']);
@@ -52,10 +51,9 @@ describe('jobSuggestions', () => {
     }
   });
 
-  it('shows the change the job makes: upkeep covered, weeks left, how fast a junior learns', () => {
+  it('shows the change the job makes: upkeep covered, weeks left, Meaning', () => {
     const s = company();
     const p = person(s, 'engineer', 'senior');
-    person(s, 'engineer', 'junior', { name: 'Ana Lima' });
     addProduct(s, { customers: 100000 });
     s.automation.support.level = supportLoad(s).need / B.autoSupportHours;
     const j = project(s);
@@ -64,9 +62,9 @@ describe('jobSuggestions', () => {
     expect(out[0].change).toEqual([{ label: 'Maintenance covered', from: 0, to: expect.any(Number), unit: 'pct' }]);
     expect(out[1].label).toBe('Build Legalese');
     expect(out[1].change).toEqual([{ label: 'People on Legalese', from: 0, to: 1, unit: 'count' }]);
-    expect(out[2].label).toBe('Mentor Ana');
-    expect(out[2].change[0]).toMatchObject({ from: 100, unit: 'pct' });
-    expect(out[2].change[0].to).toBeGreaterThan(100);
+    expect(out[2].label).toBe('Hard problem');
+    expect(out[2].change[0]).toMatchObject({ label: 'Meaning a week', unit: 'points' });
+    expect(out[2].change[0].to).toBeGreaterThan(out[2].change[0].from);
     person(s, 'engineer', 'mid', { assignment: { type: 'project', targetId: j.id } });
     out = jobSuggestions(s, p.id);
     const weeks = out.find((x) => x.assignment.type === 'project').change[0];
@@ -92,7 +90,7 @@ describe('jobSuggestions', () => {
     s.automation.support.level = 0.9 * (need - have) / B.autoSupportHours;
     expect(supportLoad(s).have).toBeLessThan(need);
     const out = jobSuggestions(s, p.id);
-    expect(types(out)).toEqual(['support', 'project', 'mentor']);
+    expect(types(out)).toEqual(['support', 'maintenance', 'project']);
     expect(out[0].change[0].label).toBe('Tickets covered');
   });
 

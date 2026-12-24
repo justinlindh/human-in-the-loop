@@ -1,8 +1,6 @@
-// The inbox as the UI sees it (#17): folders, the unread badge, thread lines, the sound rule and the
-// envelope button. All of it is derived from state.mail; the UI never writes mail, it only dispatches
-// readMail, answerMail and archiveMail.
-import { h, toggleClass, setText } from './dom.js';
-import { icon } from './icons.js';
+// The inbox as the UI sees it (#17): folders, the unread count, thread lines and the sound rule. All of
+// it is derived from state.mail; the UI never writes mail, it only dispatches readMail, answerMail and
+// archiveMail.
 import { B } from '../sim/balance.js';
 
 // Category chips: a short name and an accent, so a sender reads at a glance.
@@ -67,32 +65,3 @@ export const letterArrived = (events, s) => events.some((e) => {
   const m = e.type === 'mail' ? inboxOf(s).find((x) => x.id === e.mailId) : null;
   return !!m && m.category !== 'spam' && hasOpenChoice(m);
 });
-
-// The envelope in the top bar: an unread pip, hidden at zero, and the whole button hidden until mail exists.
-export function createMailButton({ open }) {
-  const pip = h('span.mailcount', { 'aria-hidden': 'true' });
-  const el = h('button.btn.small.mailbtn', { type: 'button', title: 'Mail (I)', 'aria-label': 'Mail', onclick: () => open() }, icon('mail', { size: 18 }), pip);
-  el.style.display = 'none';
-  let shown = null;
-  let lastCount = 0;
-  return {
-    el,
-    update(s) {
-      const on = mailOn(s);
-      if (on !== shown) {
-        shown = on;
-        el.style.display = on ? '' : 'none';
-        // The phone top bar makes room for the envelope by dropping the PAUSED word (the pause button shows it too).
-        el.parentElement?.classList.toggle('has-mail', on);
-      }
-      const n = unreadCount(s);
-      toggleClass(pip, 'show', n > 0);
-      // A new letter restarts the three pulses.
-      if (n > lastCount) { el.classList.remove('pulse'); void el.offsetWidth; }
-      lastCount = n;
-      toggleClass(el, 'pulse', n > 0);
-      setText(pip, n > 9 ? '9+' : String(n || ''));
-      el.setAttribute('aria-label', n > 0 ? `Mail, ${n} unread` : 'Mail');
-    },
-  };
-}

@@ -250,17 +250,17 @@ describe('a dated question goes ahead of everyday ones (#2239)', () => {
 describe('the office never takes anyone off a job (#2239)', () => {
   const jobs = (s) => s.staff.map((p) => p.assignment.type);
 
-  it.each(['maintenance', 'support', 'mentor', 'hardProblem'])('a grumbling senior on %s stays there', (type) => {
+  it.each(['maintenance', 'support', 'hardProblem'])('a grumbling senior on %s stays there', (type) => {
     const s = company();
     const who = s.staff.at(-1);
     who.seniority = 'senior';
-    who.assignment = { type, targetId: type === 'mentor' ? s.staff.at(-2).id : null };
+    who.assignment = { type, targetId: null };
     const before = jobs(s);
     expect(quiet(s, 'senior_grumble', who.id)).toBeTruthy();
     expect(jobs(s)).toEqual(before);
   });
 
-  it.each(['junior_asks_mentor', 'junior_overwhelmed'])('%s pairs them with an idle senior, never a working one', (id) => {
+  it.each(['junior_asks_mentor', 'junior_overwhelmed'])('%s pairs them with someone, who keeps the job they have', (id) => {
     for (const type of ['idle', 'support']) {
       const s = company();
       const junior = s.staff.at(-1);
@@ -269,8 +269,8 @@ describe('the office never takes anyone off a job (#2239)', () => {
       const mentor = freeMentor(s, junior);
       const before = jobs(s);
       quiet(s, id, junior.id);
-      if (type === 'idle') expect(mentor.assignment, id).toEqual({ type: 'mentor', targetId: junior.id });
-      else expect(jobs(s), id).toEqual(before);
+      expect(mentor.menteeId, id).toBe(junior.id);
+      expect(jobs(s), id).toEqual(before);
     }
   });
 

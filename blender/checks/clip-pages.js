@@ -138,6 +138,11 @@ export const goodbyePage = async () => {
   return C.runGoodbyeChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const fridgePage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runFridgeChecks(window.__hitlRender, window.__HITL.state);
+};
+
 // The offices somebody is old enough in the company to leave.
 export const GOODBYES = ['floor', 'hq'];
 
@@ -200,6 +205,7 @@ export const OWN_PAGES = {
   celebrations: { mock: 'floor', rig: false, fn: celebrationsPage },
   respond: { mock: 'floor', rig: false, fn: respondPage },
   training: { mock: 'floor', rig: true, fn: trainingPage },
+  fridge: { mock: 'floor', rig: true, fn: fridgePage },
   launch: { mock: 'floor', rig: true, fn: launchPage },
   million: { mock: 'floor', rig: true, fn: millionPage },
   'million-hq': { mock: 'hq', rig: false, fn: millionPage, prefix: 'hq:' },

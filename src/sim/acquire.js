@@ -3,7 +3,7 @@ import { registerAction, registerSystem } from './registry.js';
 import { int, pick, range, shuffle } from './rng.js';
 import { newId, dateOf, clamp } from './util.js';
 import { eraAtLeast } from './eras.js';
-import { totalMrr } from './products.js';
+import { fullSize, salesForce, totalMrr } from './products.js';
 import { generateStaff } from './staff.js';
 import { assignSeats, deskCapacity } from './office.js';
 import { emitChat } from './chat.js';
@@ -63,6 +63,14 @@ export function dealBlocker(state) {
   if (!live.length) return 'The listings have closed';
   if (!live.some((c) => state.cash >= c.price)) return 'Not enough cash';
   return 'No desks for their team';
+}
+
+// What a listed company would bring in a year here: its revenue at the price customers pay a company of the joint size,
+// with the salespeople there are. It counts the full size even while an older save grows into the rule, because it
+// promises a whole year. Null when nobody by that id is for sale.
+export function forSaleIncome(state, targetId) {
+  const deal = liveListings(state).find((c) => c.id === targetId);
+  return deal ? Math.round(deal.arr * salesForce(state, fullSize(state, deal.arr / 12)).priceLift) : null;
 }
 
 // Buys a listed company: its product, its customers, and its team (one free desk each).

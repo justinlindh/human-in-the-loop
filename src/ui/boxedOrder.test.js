@@ -5,7 +5,7 @@ import { newInventory } from '../sim/boxed.js';
 import { goalText } from '../sim/goals.js';
 import { GOALS } from '../data/goals.js';
 import { batchOptions, masterLine, stockLine } from './panels/boxedOrder.js';
-import { needsYou } from './hud.js';
+import { needList as needsYou } from './needs.js';
 import { addProduct } from '../../tests/sim/helpers.js';
 
 function boxedGame() {

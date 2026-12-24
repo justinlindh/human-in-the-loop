@@ -8,7 +8,7 @@ import { STATS } from '../stats.js';
 import { skillName } from '../growth.js';
 import { energyOf, strainOf, STRAIN_WARN, meaningShown } from '../v2content.js';
 import { idleStaff } from '../needs.js';
-import { doingText } from './common.js';
+import { doingText, mentoringText } from './common.js';
 import { jobTitle, faceOf } from './peopleList.js';
 
 const SENIORITY = { junior: 0, mid: 1, senior: 2 };
@@ -23,7 +23,6 @@ export function columns(s) {
     { id: 'pay', label: 'Pay a week', num: true, key: (p) => p.salary ?? 0, text: (p) => fmtMoney(p.salary ?? 0) },
     { id: 'energy', label: 'Energy', num: true, ...whole(energyOf) },
     meaningShown(s) ? { id: 'meaning', label: 'Meaning', num: true, ...whole((p) => p.meaning) } : null,
-    { id: 'knowledge', label: 'Know-how', num: true, ...whole((p) => p.knowledge) },
     ...STATS.map((x) => ({ id: x.id, label: skillName(x.id), num: true, ...whole((p) => p.skills?.[x.id] ?? 0) })),
   ].filter(Boolean);
 }
@@ -69,7 +68,7 @@ export function compareView(ctx, { openCard, back, assign }) {
           // Choosing a job is not a press on the row.
           if (idle.has(p.id)) return h('td.nx-c-doing.nx-c-idle', { onclick: (e) => e.stopPropagation() }, assign(s, p));
           const text = h('span');
-          bind((st) => { const cur = st.staff.find((x) => x.id === p.id); if (cur) setText(text, doingText(st, cur)); });
+          bind((st) => { const cur = st.staff.find((x) => x.id === p.id); if (cur) setText(text, [doingText(st, cur), cur.menteeId ? mentoringText(st, cur) : null].filter(Boolean).join(', ')); });
           return h('td.nx-c-doing', null, text);
         }
         const td = h(`td.nx-c-${c.id}${c.num ? '.num' : ''}`);
@@ -106,7 +105,7 @@ export function compareView(ctx, { openCard, back, assign }) {
   }
 
   const view = liveView((s) => [meaningShown(s) ? 1 : 0, s.outage?.responderIds?.join(), idleStaff(s).map((p) => p.id).join(),
-    ...s.staff.map((p) => `${p.id}${p.role}${p.seniority}${faceOf(p)}${p.assignment?.type}${p.assignment?.targetId}`)].join('|'), render);
+    ...s.staff.map((p) => `${p.id}${p.role}${p.seniority}${p.mood}${faceOf(p)}${p.assignment?.type}${p.assignment?.targetId}${p.menteeId ?? ''}`)].join('|'), render);
   view.el.classList.add('nx-c');
   view.order = order;
   return view;

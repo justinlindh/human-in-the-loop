@@ -10,6 +10,7 @@ import { lineChart, stackedChart, sample } from '../charts.js';
 import { wrapperRisk } from './marketing.js';
 import { hypeJab } from '../../sim/marketing.js';
 import { retireOptions, retireBanner, ipoRows, ipoChecklist } from '../retire.js';
+import * as sim from '../../sim/index.js';
 import { B } from '../../sim/balance.js';
 import { PURPOSE_INFO } from '../../data/purpose.js';
 import { deskCapacity } from '../../sim/office.js';
@@ -368,7 +369,13 @@ function acquisitionsView(ctx, s, bind) {
       if (ctx.act({ type: 'acquire', targetId: c.id }).ok) ctx.sfx('confirm');
     });
     const why = h('span.why.small');
+    const revenue = h('b.num');
+    const back = h('b.num');
     bind((st) => {
+      // What it would really bring in here, at the joint size; the listed figure without the sim's function.
+      const income = sim.forSaleIncome?.(st, c.id) ?? c.arr;
+      setText(revenue, money(income));
+      setText(back, income > 0 ? `${(c.price / income).toFixed(1)} yr` : '-');
       const need = c.staff ?? 0;
       const free = Math.max(0, deskCapacity(st) - st.staff.length);
       const r = st.cash < c.price ? 'Not enough cash' : free < need ? `Needs ${need} free desk${need === 1 ? '' : 's'} (${free} free)` : '';
@@ -380,10 +387,10 @@ function acquisitionsView(ctx, s, bind) {
         h('div', { style: { minWidth: 0, flex: 1 } }, h('b.aname', { text: c.name }), h('div.small.muted', { text: categoryName(c.categoryId) })),
         h('span', { class: left <= 4 ? 'pill expiring' : 'pill', title: 'The offer ends then' }, icon('hourglass', { size: 12 }), ` ${left} wk left`)),
       h('div.row.wrap.acqstats', null,
-        h('div.acqstat', null, h('span.small.muted', { text: 'Revenue a year' }), h('b.num', { text: money(c.arr) })),
+        h('div.acqstat', null, h('span.small.muted', { text: 'Revenue a year' }), revenue),
         h('div.acqstat', null, h('span.small.muted', { text: 'Price' }), h('b.num', { text: money(c.price) })),
         h('div.acqstat', null, h('span.small.muted', { text: 'People joining' }), h('b.num', { text: String(c.staff ?? 0) })),
-        h('div.acqstat', null, h('span.small.muted', { text: 'Pays back in' }), h('b.num', { text: c.arr > 0 ? `${(c.price / c.arr).toFixed(1)} yr` : '-' }))),
+        h('div.acqstat', null, h('span.small.muted', { text: 'Pays back in' }), back)),
       h('div.row', null, h('span.small.muted', { text: `Each person needs a free desk.` }), h('span.spacer'), why, acq));
   }));
 }

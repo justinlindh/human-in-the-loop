@@ -1,11 +1,11 @@
 // What meaning is, and what would bring it back for one person: only things this company can give them now.
 export function meaningHelp(s, p) {
   const others = s.staff.filter((x) => x.id !== p.id);
-  const mentored = (junior) => others.some((m) => m.assignment.type === 'mentor' && m.assignment.targetId === junior.id);
+  const mentored = (junior) => s.staff.some((m) => m.menteeId === junior.id);
   const ways = [];
   if (p.seniority === 'junior') {
     if (others.some((x) => x.seniority !== 'junior')) ways.push('having a mentor');
-  } else if (p.assignment.type === 'mentor' || others.some((x) => x.seniority === 'junior' && !mentored(x))) ways.push('mentoring a junior');
+  } else if (p.menteeId ||others.some((x) => x.seniority === 'junior' && !mentored(x))) ways.push('mentoring a junior');
   if (p.seniority === 'senior') ways.push('a hard problem');
   if (s.projects.some((j) => j.kind === 'craft')) ways.push('the craft project');
   if (s.policies?.sabbatical) ways.push('a sabbatical');

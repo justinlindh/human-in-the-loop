@@ -12,6 +12,7 @@ import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
 import { pictureView } from './newPictures.js';
 import { fillInProduct } from '../../sim/fill-in.js';
+import { priceOf } from '../price.js';
 import { brokenTime, marketSize } from '../../sim/products.js';
 import { categoryOutlook } from '../../sim/market.js';
 import { modelCostPerCustomer } from '../../sim/economy.js';
@@ -59,6 +60,7 @@ export function buildPanel(ctx, arg) {
   const newView = liveView(
     (s) => [form.category, form.angle, form.model, form.size, s.market.unlockedCategories.join(), s.market.unlockedAngles.join(),
       Object.values(s.models).map((m) => `${m.available}${m.deprecated}${m.capability}`).join(), s.officeStage, s.era?.id,
+      priceOf(s, CATEGORIES[0].id).text,
       s.staff.map((p) => `${p.id}${faceOf(p)}${p.assignment.type}${p.assignment.targetId}`).join(), s.outage?.responderIds?.join()].join('|'),
     (s, bind) => renderNew(s, bind));
 

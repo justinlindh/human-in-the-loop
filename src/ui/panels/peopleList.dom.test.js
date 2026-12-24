@@ -31,7 +31,7 @@ describe('the people list', () => {
     s.staff[1].assignment = { type: 'idle', targetId: null };
     s.products[0].customers = 1000;
     // Customers and nobody on support, counted as of now.
-    expect(note('support')).toBe('nobody on it, 0% covered');
+    expect(note('support')).toBe('nobody on it, 0% covered, customers are leaving');
     expect(groupsOf(s).find((g) => g.key === 'maintenance')).toMatchObject({ note: 'nobody on it', people: [] });
   });
 

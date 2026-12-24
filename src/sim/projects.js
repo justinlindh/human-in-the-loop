@@ -300,7 +300,7 @@ function complete(ctx, j) {
     ctx.emit({ type: 'toast', text: `${pr.name} migrated. Nothing broke. Probably.`, tone: 'good' });
   } else if (j.kind === 'refactor') {
     bumpDebt(state, -state.comprehensionDebt * B.debtRefactorShare);
-    for (const p of team) p.knowledge = Math.min(100, p.knowledge + 10);
+    for (const p of team) p.xp += B.refactorXp;
     ctx.emit({ type: 'toast', text: 'The Big Refactor is done. People understand things again.', tone: 'good' });
   } else if (j.kind === 'research' && RESEARCH[j.researchId] && !state.research.done.includes(j.researchId)) {
     const r = periodCopy(state, 'research', RESEARCH[j.researchId]);

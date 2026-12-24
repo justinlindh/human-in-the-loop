@@ -202,6 +202,6 @@ export function picker({ options = [], value = '', placeholder = 'Choose...', on
 // Row fields for a person: portrait, role pill, level, and busy or free from their assignment.
 export function personOption(p, { value = p.id, label = p.name, sub, stat, busy, free } = {}) {
   const idle = p.assignment?.type === 'idle';
-  return { value, label, person: p, role: p.role, sub, stat: stat ?? `Lv${p.level}`, busy: busy ?? (idle ? null : true), free: free ?? idle, disabled: p.mood === 'away' };
+  return { value, label, person: p, role: p.role, sub, stat: stat ?? `Lv${p.level}`, busy: busy === undefined ? (idle ? null : true) : busy, free: free ?? idle, disabled: p.mood === 'away' };
 }
 
