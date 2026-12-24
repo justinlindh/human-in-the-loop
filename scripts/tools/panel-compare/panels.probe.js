@@ -25,7 +25,7 @@ const { moveAvailable } = await load('./officePrompt.js');
 const { createGameOver } = await load('./gameover.js');
 const { createPostBar } = await load('./yakPosts.js');
 const { overseerCandidates } = await load('./panels/automation.js');
-// The new interface (?ui=next) has its own screen and question card; its panels are the ones above.
+// The screen around the panels, and the question card.
 const { createNextUI } = await load('./next/index.js');
 const { createQuestion } = await load('./next/question.js');
 const { EVENTS = {} } = await load('../data/events.js');

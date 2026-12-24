@@ -3,7 +3,7 @@
 // click through the UI, screenshot at several sizes). Exits 1 on a console error or a failed expect.
 //
 //   node scripts/tools/drive.mjs --seed 11 --play squads:90 --sizes desktop,phone --out shots/x \
-//     --steps '[{"click":".menu button","text":"Staff"},{"shot":"staff"}]'
+//     --steps '[{"menu":"staff"},{"shot":"staff"}]'
 //
 // Game:    --mock <name> | --seed <N> [--query 'k=v&k=v'] [--quality high] [--wait 1500] [--speed 0] [--settle 1500]
 // State:   --play <bot>:<weeks> [--until '<js over s>']   bot plays a seeded game (real game only)
@@ -16,7 +16,7 @@
 // Steps:   --steps '<json array>' | --steps-file <f>, run in order at every size:
 //   {"click": "<css>", "text": "<regex>", "nth": 0, "optional": true, "timeout": ms}   the visible matches; tap on touch, click otherwise
 //   {"dismiss": true} closes toasts and info cards and takes an open decision's first choice
-//   {"menu": "build|staff|office|reports|models|..."}   opens that menu in either interface (?ui=next too)
+//   {"menu": "build|staff|office|reports|models|..."}   opens that menu's panel
 //   {"answer": n}   presses choice n (0 first) on the open question card, and Agree where it asks for it
 //   {"wait": ms}   {"waitFor": "<js>", "timeout": ms}   {"press": "Escape"}   {"dismiss": true}
 //   {"eval": "<js>", "as": "key"}   {"count": "<css>", "as": "key"}   {"expect": "<js>", "msg": "..."}
@@ -29,7 +29,7 @@ import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { PAGE_LOAD_TIMEOUT, glMode, holdRenderLock, launchChromium } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
-import { MENUS, NEXT_MENUS, SURFACES, menuButton } from './ui-surfaces.mjs';
+import { MENUS, SURFACES, openMenu } from './ui-surfaces.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -127,10 +127,8 @@ async function runStep(page, st, ctx) {
     if (ctx.touch) await loc.tap(to); else await loc.click(to);
     await page.waitForTimeout(st.after ?? 300);
   } else if (st.menu) {
-    if (!NEXT_MENUS[st.menu] && await page.locator('.nx-menu').filter({ visible: true }).count()) throw new Error(`drive: the new interface's bar has no key for "${st.menu}" (it has ${Object.keys(NEXT_MENUS).join(', ')})`);
-    const loc = menuButton(page, st.menu);
     const to = { timeout: st.timeout ?? 10000 };
-    if (ctx.touch) await loc.tap(to); else await loc.click(to);
+    await openMenu(page, st.menu, (loc) => (ctx.touch ? loc.tap(to) : loc.click(to)));
     await page.waitForTimeout(st.after ?? 300);
   } else if ('answer' in st) {
     const to = { timeout: st.timeout ?? 10000 };
