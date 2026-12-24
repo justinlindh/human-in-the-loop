@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
-import { dispatch, tick } from '../../src/sim/index.js';
+import { createGame, dispatch, tick } from '../../src/sim/index.js';
 import { applyEffects } from '../../src/sim/effects.js';
 import { runBot } from '../../src/sim/bots.js';
 import { makeCtx } from '../../src/sim/registry.js';
@@ -52,6 +52,14 @@ describe('the longest service of anyone who left', () => {
     }
     expect(s.staff).not.toContain(p);
     expect(served(s)).toBeGreaterThanOrEqual(420);
+  });
+
+  it('counts nobody who left before the player took the company over', () => {
+    const s = createGame({ seed: 2, startEra: 'agents', startMode: 'takeover' });
+    expect(s.flags.departures).toBeGreaterThan(0);
+    expect(served(s)).toBeUndefined();
+    leave(s, hired(s, 50));
+    expect(served(s)).toBe(50);
   });
 
   it('matches the resign events of whole games, and survives a save', () => {
