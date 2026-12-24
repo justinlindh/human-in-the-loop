@@ -3,13 +3,6 @@
 .hitl .kindtag.perk { background: #e6f4ff; }
 .hitl .kindtag.work { background: #fff1d6; }
 
-/* The HUD sound switch: the speaker over a small bead on its wire. */
-/* The wire sits over the key's foot, so the key stays the size of its neighbours. */
-.hitl .chip.speed .btn.mute { position: relative; }
-.hitl .muteicon { display: inline-block; transform: translateY(-3px); }
-.hitl .mute .wire { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); width: 1.7em; height: 0.55em; }
-.hitl .mute .wire .knob { border-width: 1px; box-shadow: none; }
-
 /* The staged-moment caption: one line above the bottom menu that fades in and out. */
 .hitl .moment-cap {
   position: absolute; left: 50%; bottom: calc(var(--bottom-h, 6em) + 1.2em); transform: translate(-50%, 0.4em);

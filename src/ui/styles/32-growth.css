@@ -1,5 +1,4 @@
-/* ---------- growth (#549): the staff row's New pip, the card's Growth section, the portrait toast ---------- */
-.hitl .pill.tiny.grew { background: var(--yellow); color: var(--ink); border: 0.1em solid var(--ink); font-weight: 700; }
+/* ---------- growth (#549): the card's Growth section and the portrait toast ---------- */
 .hitl .section.growth .gsince { font-size: 0.82em; padding: 0.3em 0.5em; border-radius: 0.5em; background: #fff4d6; margin-bottom: 0.4em; }
 .hitl .section.growth .gtl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2em; max-height: 11em; overflow-y: auto; font-size: 0.82em; }
 .hitl .section.growth .gtl li { display: flex; gap: 0.4em; align-items: baseline; }
