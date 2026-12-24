@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Before a push:
+# - notes which teammate is pushing each branch (scripts/tools/branch-lane.sh); never refuses for it.
 # - refuses the media branches on the game's repository: they live in the media repository.
 # - refuses to push to a branch whose pull request is already merged or closed: those commits would
 #   never reach main. Put them on a new branch and open a new PR instead.
@@ -43,6 +44,7 @@ else
   echo "pre-push: gh not found; merged-PR check skipped" >&2
 fi
 [ $status -eq 0 ] || exit $status
+[ -f scripts/tools/branch-lane.sh ] && { bash scripts/tools/branch-lane.sh record <<<"$refs" >/dev/null 2>&1 || true; }
 
 # The test gate: only for pushes that add commits.
 code_push=0
