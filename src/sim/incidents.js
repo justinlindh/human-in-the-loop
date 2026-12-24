@@ -312,11 +312,18 @@ function explain(state, kind, model, fn) {
   }
   const agent = fn ?? rogueFunction(state, kind);
   const level = state.automation[agent]?.level ?? 0;
-  const cov = pct(coverage(state));
-  if (cov < 100) hurt.push(`People checked only ${cov}% of what the agents needed`);
+  // The wording follows the real share; a partial check never rounds to nothing or to everything.
+  const share = coverage(state);
+  const cov = clamp(pct(share), 1, 99);
+  let checked = `got only ${cov}% of the checking it needed`;
+  if (!overseers(state).length) {
+    checked = 'had nobody checking its work';
+    hurt.push("Nobody was checking the agents' work");
+  } else if (share < 1) hurt.push(`People checked only ${cov}% of what the agents needed`);
+  else checked = 'slipped past the people checking it';
   const sandbox = researchBonus(state, 'rogueDamage');
   if (sandbox < 0) helped.push(`The sandbox kept the damage ${pct(-sandbox)}% smaller`);
-  return { cause: `the ${agent} agent at level ${level} got only ${cov}% of the checking it needed`, helped, hurt };
+  return { cause: `the ${agent} agent at level ${level} ${checked}`, helped, hurt };
 }
 
 // A chat line from a pool with its placeholders filled; falls back to a line that needs none.
