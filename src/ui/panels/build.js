@@ -1,6 +1,7 @@
 import { h, setText, setWidth, setClass, fmtMoney, fmtNum, dateOf, calendarDate, toggleClass } from '../dom.js';
 import { CATEGORIES, ANGLES, MODELS, B, MODEL, CATEGORY, ROLES, trendMult, trendPct } from '../content.js';
-import { portrait, liveView, stars, ideaBy, tabs, confirmButton } from '../widgets.js';
+import { portrait, liveView, stars, ideaBy, tabs, confirmButton, moodFace } from '../widgets.js';
+import { faceOf } from './peopleList.js';
 import { icon } from '../icons.js';
 import { researchView } from './research.js';
 import { ERA, agentsHere } from '../v2content.js';
@@ -53,11 +54,11 @@ export function buildPanel(ctx, arg) {
   const newView = liveView(
     (s) => [form.category, form.angle, form.model, form.size, s.market.unlockedCategories.join(), s.market.unlockedAngles.join(),
       Object.values(s.models).map((m) => `${m.available}${m.deprecated}${m.capability}`).join(), s.officeStage, s.era?.id,
-      s.staff.map((p) => `${p.id}${p.mood}${p.assignment.type}${p.assignment.targetId}`).join(), s.outage?.responderIds?.join()].join('|'),
+      s.staff.map((p) => `${p.id}${faceOf(p)}${p.assignment.type}${p.assignment.targetId}`).join(), s.outage?.responderIds?.join()].join('|'),
     (s, bind) => renderNew(s, bind));
 
   const projView = liveView(
-    (s) => [y2kSeason(s), s.flags.y2k?.contracts, s.projects.map((j) => `${j.id}${j.userTest?.fixed ?? ''}`).join(), (s.squads ?? []).map((q) => `${q.name}${q.posting.type}${q.posting.targetId}`).join(), s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}`).join(),
+    (s) => [y2kSeason(s), s.flags.y2k?.contracts, s.projects.map((j) => `${j.id}${j.userTest?.fixed ?? ''}`).join(), (s.squads ?? []).map((q) => `${q.name}${q.posting.type}${q.posting.targetId}`).join(), s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${faceOf(p)}`).join(),
       s.products.map((p) => `${p.id}${p.killed}${p.migrationDueWeek}${p.version}${p.score}`).join(), s.unlocks?.marketing].join('|'),
     (s, bind) => renderProjects(s, bind));
 
@@ -300,7 +301,7 @@ export function buildPanel(ctx, arg) {
           h('span.bestskill.pb', { title: `Best skill: ${b.skill} (drives ${b.product})` }, icon(b.icon, { size: 12 }), ` ${b.skill}`));
       })(),
       h('span.pr', { style: { background: ROLES[p.role]?.color } }),
-      h('span.pm', null, icon(`mood.${p.mood === 'away' ? 'away' : p.mood}`)),
+      h('span.pm', null, moodFace(faceOf(p), 16)),
       tag);
       toggleClass(row, 'on', form.team.has(p.id));
       rows.set(p.id, { row, tag });

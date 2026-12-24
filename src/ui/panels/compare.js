@@ -9,7 +9,7 @@ import { skillName } from '../growth.js';
 import { energyOf, strainOf, STRAIN_WARN, meaningShown } from '../v2content.js';
 import { idleStaff } from '../needs.js';
 import { doingText } from './common.js';
-import { jobTitle } from './peopleList.js';
+import { jobTitle, faceOf } from './peopleList.js';
 
 const SENIORITY = { junior: 0, mid: 1, senior: 2 };
 const whole = (get) => ({ key: get, text: (p) => String(Math.round(get(p))) });
@@ -62,7 +62,7 @@ export function compareView(ctx, { openCard, back, assign }) {
         if (c.id === 'name') {
           // The same tags the list gives, so the two never disagree about how someone is.
           const flag = p.mood === 'burnout' ? 'Burnt out' : p.mood === 'coasting' ? MOOD_INFO.coasting.name : null;
-          return h('td.nx-c-name', null, h(`button.nx-c-open${flag ? '.nx-flagged' : ''}`, { type: 'button' }, withMood(portrait(p, 28), p.mood, 16), h('b', { text: p.name }),
+          return h('td.nx-c-name', null, h(`button.nx-c-open${flag ? '.nx-flagged' : ''}`, { type: 'button' }, withMood(portrait(p, 28), faceOf(p), 16), h('b', { text: p.name }),
             flag ? h('span.nx-p-flag.nx-p-bad', { text: flag }) : null));
         }
         if (c.id === 'doing') {
@@ -106,7 +106,7 @@ export function compareView(ctx, { openCard, back, assign }) {
   }
 
   const view = liveView((s) => [meaningShown(s) ? 1 : 0, s.outage?.responderIds?.join(), idleStaff(s).map((p) => p.id).join(),
-    ...s.staff.map((p) => `${p.id}${p.role}${p.seniority}${p.mood}${p.assignment?.type}${p.assignment?.targetId}`)].join('|'), render);
+    ...s.staff.map((p) => `${p.id}${p.role}${p.seniority}${faceOf(p)}${p.assignment?.type}${p.assignment?.targetId}`)].join('|'), render);
   view.el.classList.add('nx-c');
   view.order = order;
   return view;
