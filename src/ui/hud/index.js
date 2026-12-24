@@ -730,7 +730,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
         else if (e.type === 'award' || (e.type === 'celebrate' && !e.staffId)) partyUntil = performance.now() + PARTY_MS;
       }
     },
-    // The game's news, is a line in the chat.
+    // The game's news is a line in the chat.
     // urgent (a warning) and important (news with no other home: an unlock, a company moment) wait until they
     // have been readable, under a panel or not. Routine news passes by as an ordinary line.
     news(text, s, action, { urgent = false, important = false, soon = false, stillTrue } = {}) { seedChat(s); if (calm.on && !layer.classList.contains('hud-chat') && yakLevel() !== 'off') unread++;say({ from: 'News', text, action }, s, { news: true, keep: urgent || important || soon, urgent, soon, stillTrue }); freshen(); },

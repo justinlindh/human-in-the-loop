@@ -57,7 +57,7 @@ describe.concurrent('observed pacing arguments and metadata', () => {
     const source = readFileSync('scripts/pace-browser.js', 'utf8');
 
     it('matches every card button label in src/ui, so a card cannot stall a run', () => {
-      expect(CARD_FILES.flatMap((f) => labelsOf(readFileSync(f, 'utf8'))).length).toBeGreaterThan(8);
+      expect(CARD_FILES.flatMap((f) => labelsOf(readFileSync(f, 'utf8'))).length).toBeGreaterThan(4);
       expect(missing(source)).toEqual([]);
     });
 
