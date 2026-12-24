@@ -535,26 +535,30 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     yak.classList.add('nx-fresh');
   }
 
-  // On a small window or a phone the chat rises into the needs list's room, so the list ends above it.
+  // On a small window or a phone the chat and the video call rise into the needs list's room, so the list ends above them.
   let needsCap = '';
+  const underNeeds = (el) => el?.offsetHeight && el.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < el.offsetLeft + el.offsetWidth;
   function clearNews() {
-    // Upright, the outage card stops above the news and scrolls. It gives the turn buttons a row too when
-    // that costs it no more than padding: its costs stay in view.
+    const call = layer.querySelector(':scope > .callgrid');
+    // Upright, the outage card stops above what rises from the bottom, and scrolls. It gives the turn
+    // buttons a row too when that costs it no more than padding: its costs stay in view.
     const card = layer.querySelector('.inccard');
     if (card) {
       let room = '';
-      if (innerWidth <= 480 && yak.offsetHeight) {
-        const down = yak.offsetTop - card.offsetTop;
+      const under = [yak, call].filter((el) => el?.offsetHeight).map((el) => el.offsetTop);
+      if (innerWidth <= 480 && under.length) {
+        const down = Math.min(...under) - card.offsetTop;
         const whole = card.scrollHeight + card.offsetHeight - card.clientHeight;
         room = `${Math.max(0, whole - (down - 56) <= 20 ? down - 56 : down - 8)}px`;
       }
       if (room !== card.style.maxHeight) card.style.maxHeight = room;
     }
     let cap = '';
-    if (root.dataset.size !== 'desktop' && yak.offsetHeight && !yak.classList.contains('nx-small-open')
-      && yak.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < yak.offsetLeft + yak.offsetWidth) {
-      // Upright, the turn buttons need a row between the list and the news.
-      cap = `${Math.max(0, yak.offsetTop - needs.offsetTop - 8 - (innerWidth <= 480 ? 56 : 0))}px`;
+    if (root.dataset.size !== 'desktop') {
+      const news = yak.classList.contains('nx-small-open') ? null : yak;
+      const tops = [news, call].filter(underNeeds).map((el) => el.offsetTop);
+      // Upright, the turn buttons need a row under the list.
+      if (tops.length) cap = `${Math.max(0, Math.min(...tops) - needs.offsetTop - 8 - (innerWidth <= 480 ? 56 : 0))}px`;
     }
     if (cap === needsCap) return;
     needsCap = cap;
