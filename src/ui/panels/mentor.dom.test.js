@@ -4,7 +4,7 @@ import { assignmentOptions, mentorOf, menteeOf, mentoringText } from './common.j
 
 const person = (id, name, seniority, extra = {}) => ({ id, name, seniority, role: 'engineer', mood: 'ok', assignment: { type: 'maintenance', targetId: null }, ...extra });
 const company = (mentor = {}, junior = {}) => ({
-  projects: [], policies: {}, flags: {},
+  projects: [], products: [], policies: {}, flags: {},
   staff: [person('s', 'Sam Lee', 'senior', { menteeId: 'j', ...mentor }), person('j', 'Priya Rao', 'junior', junior)],
 });
 
