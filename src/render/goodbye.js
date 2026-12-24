@@ -2,7 +2,9 @@
 // off with a packed box, stop, look back at it, and go. Their screen goes dark behind them.
 //
 // createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed }) ->
-//   { start(state, e), drives(r), drive(r, dt), keepsOut(r), deskId, update(dt), finish(), forget(), active, debug }
+//   { meet(state), start(state, e), drives(r), drive(r, dt), keepsOut(r), deskId, update(dt), finish(), forget(), active, debug }
+//   meet     a game begins or is loaded: one that has already said goodbye to somebody after this long
+//            films nobody else. Asked only then, since the state counts somebody in the week they go.
 //   start    a resign event, before the person is gone from recs: true when it is filmed.
 //   drives   whether this scene moves someone on their way out; drive does, one frame of it.
 //   keepsOut whether someone walking is about to step into the picture: they wait outside it.
@@ -69,13 +71,17 @@ export function along(from, path, far) {
 }
 
 export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed = () => 1 }) {
-  let run = null, refused = null;
+  let run = null, refused = null, hadOne = false;
+
+  // Someone who goes during a tick is counted before the week moves on, and filmed after it: a week less.
+  function meet(state) { hadOne = (state?.flags?.longestServedLeft ?? 0) + 1 >= VETERAN_WEEKS; }
 
   function start(state, e) {
     const r = recs.get(e.staffId);
     refused = null;
     const no = (why) => { refused = why; return false; };
     if (run || !r || e.fired || SHOWN_OUT.has(e.reason) || state.week - (r.staff.hiredWeek ?? state.week) < VETERAN_WEEKS) return false;
+    if (hadOne) return no('not the first');
     if (spotlights.current() || state.outage || speed() >= 4) return no('busy');
     const d = office.current.desks.find((q) => Math.hypot(q.seat.x - r.pos.x, q.seat.z - r.pos.z) < 0.4);
     if (!d?.screen || !r.char.seated || r.hidden || r.temp?.moment || r.path.length) return no('away from their desk');
@@ -166,7 +172,7 @@ export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, s
   }
 
   return {
-    start, drives, drive, keepsOut, update, finish, forget,
+    meet, start, drives, drive, keepsOut, update, finish, forget,
     get deskId() { return run?.d.id ?? null; }, get active() { return !!run; },
     // Who is being filmed and what they are doing, for the staging probe (moments.js extras).
     get goer() {

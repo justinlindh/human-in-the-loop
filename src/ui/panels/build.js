@@ -1,6 +1,7 @@
 import { h, setText, setWidth, setClass, fmtMoney, fmtNum, dateOf, calendarDate, toggleClass } from '../dom.js';
 import { CATEGORIES, ANGLES, MODELS, B, MODEL, CATEGORY, ROLES, trendMult, trendPct } from '../content.js';
-import { portrait, liveView, stars, ideaBy, tabs, confirmButton } from '../widgets.js';
+import { portrait, liveView, stars, ideaBy, tabs, confirmButton, moodFace } from '../widgets.js';
+import { faceOf } from './peopleList.js';
 import { icon } from '../icons.js';
 import { researchView } from './research.js';
 import { ERA, agentsHere } from '../v2content.js';
@@ -9,7 +10,7 @@ import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
-import { sentenceView } from './newSentence.js';
+import { pictureView } from './newPictures.js';
 import { fillInProduct } from '../../sim/fill-in.js';
 import { brokenTime, marketSize } from '../../sim/products.js';
 import { categoryOutlook } from '../../sim/market.js';
@@ -20,7 +21,7 @@ import { y2kProjectOpen, y2kSeason } from '../../sim/y2k.js';
 import { Y2K_PROJECT } from '../../data/y2k.js';
 import { hasInventory } from './inventory.js';
 import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
-import { testWork } from '../firstTest.js';
+import { testWork, testWait } from '../firstTest.js';
 
 // Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
@@ -31,7 +32,7 @@ export function buildPanel(ctx, arg) {
   let tab = arg?.projectId || arg?.productId ? 'projects' : 'new';
   const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null };
   let getPlan = null; // the team picker's plan for confirming: squads to post and people to assign
-  // A starter preset (from the tutorial): fields plus the founders as the team.
+  // A starter preset: fields plus the founders as the team.
   const preset = arg?.preset ?? null;
   if (preset) {
     const s0 = ctx.getState();
@@ -53,11 +54,11 @@ export function buildPanel(ctx, arg) {
   const newView = liveView(
     (s) => [form.category, form.angle, form.model, form.size, s.market.unlockedCategories.join(), s.market.unlockedAngles.join(),
       Object.values(s.models).map((m) => `${m.available}${m.deprecated}${m.capability}`).join(), s.officeStage, s.era?.id,
-      s.staff.map((p) => `${p.id}${p.mood}${p.assignment.type}${p.assignment.targetId}`).join(), s.outage?.responderIds?.join()].join('|'),
+      s.staff.map((p) => `${p.id}${faceOf(p)}${p.assignment.type}${p.assignment.targetId}`).join(), s.outage?.responderIds?.join()].join('|'),
     (s, bind) => renderNew(s, bind));
 
   const projView = liveView(
-    (s) => [y2kSeason(s), s.flags.y2k?.contracts, s.projects.map((j) => `${j.id}${j.userTest?.fixed ?? ''}`).join(), (s.squads ?? []).map((q) => `${q.name}${q.posting.type}${q.posting.targetId}`).join(), s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}`).join(),
+    (s) => [y2kSeason(s), s.flags.y2k?.contracts, s.projects.map((j) => `${j.id}${j.userTest?.fixed ?? ''}`).join(), (s.squads ?? []).map((q) => `${q.name}${q.posting.type}${q.posting.targetId}`).join(), s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${faceOf(p)}`).join(),
       s.products.map((p) => `${p.id}${p.killed}${p.migrationDueWeek}${p.version}${p.score}`).join(), s.unlocks?.marketing].join('|'),
     (s, bind) => renderProjects(s, bind));
 
@@ -65,8 +66,11 @@ export function buildPanel(ctx, arg) {
   const resView = researchView(ctx, { onStarted: (projectId) => { focusProject = projectId; tab = 'projects'; t.set(tab); render(); } });
   const viewFor = () => (tab === 'new' ? newView : tab === 'research' ? resView : projView);
 
+  // The new screen keeps its room for the pictures, so the inventory key waits on the Projects tab.
+  function inventoryHidden(s) { return !hasInventory(s) || (!!ctx.closeDrawer && tab === 'new'); }
+
   function render() {
-    inventoryLink.hidden = !hasInventory(ctx.getState());
+    inventoryLink.hidden = inventoryHidden(ctx.getState());
     host.replaceChildren(inventoryLink, viewFor().el);
     viewFor().update(ctx.getState(), true);
     if (tab === 'projects' && focusProject) {
@@ -87,7 +91,7 @@ export function buildPanel(ctx, arg) {
       form.team = new Set((builders.length ? builders : s.staff.filter((p) => isAvailable(p) && p.assignment.type === 'idle')).map((p) => p.id));
     }
     for (const id of [...form.team]) if (!s.staff.some((p) => p.id === id && isAvailable(p))) form.team.delete(id);
-    // The new interface's sentence arrives filled in; what the player or the tutorial chose stands.
+    // The new interface's form arrives filled in; what the player or a preset chose stands.
     if (ctx.closeDrawer && !form.category && !form.angle) {
       const fill = fillInProduct(s);
       Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model });
@@ -106,7 +110,7 @@ export function buildPanel(ctx, arg) {
     const nameRow = h('div.row', null, nameInput,
       h('button.btn.small', { onclick: () => { form.name = suggestName(form.category, ctx.getState().era.id, ctx.getState().seed); form.typed = false; nameInput.value = form.name; newView.update(ctx.getState()); }, title: 'Suggest a name' }, icon('dice'), ' Suggest'));
 
-    if (ctx.closeDrawer) return sentence(s, bind, nameRow);
+    if (ctx.closeDrawer) return byPicture(s, bind, nameRow);
 
     // Category grid
     const catGrid = h('div.tiles.cats');
@@ -238,10 +242,10 @@ export function buildPanel(ctx, arg) {
 
   const starterHint = () => h('div.starterhint', null, icon('idea', { size: 18 }), h('span', { text: 'A good first product is picked for you: Email × Summarizer on ChatGBT, small, with both founders. Great combos earn stars once they launch. Press Start building, or change anything.' }));
 
-  function sentence(s, bind, nameRow) {
+  function byPicture(s, bind, nameRow) {
     const { avail, strip, team } = teamPicker(s);
     const { startBtn, note, maintNote } = startParts(bind, { quiet: true });
-    return h('div', null, preset ? starterHint() : null, sentenceView({
+    return h('div', null, preset ? starterHint() : null, pictureView({
       s, bind, form, refresh: refreshNew, modelNeeded: modelNeeded(), nameRow, startBtn, note, maintNote, blocker,
       // Who builds it with nobody picked, or nothing where picking somebody is the only way to start.
       standIn: (st) => (blocker(st) ? null : agentsHere(st) ? 'agents' : 'automation'),
@@ -261,7 +265,7 @@ export function buildPanel(ctx, arg) {
       startBtn.disabled = !!reason;
       const solo = !reason && form.team.size === 0;
       setClass(note, reason ? 'small bad-t blockwhy' : solo ? 'small good-t blockwhy' : 'faint small');
-      // The sentence already says what is being started.
+      // The slots already say what is being started.
       setText(note, reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : quiet ? '' : `${CATEGORY[form.category]?.name} × ${ANGLES.find((a) => a.id === form.angle)?.name}${modelNeeded() ? ` on ${MODEL[form.model]?.name}` : ''}`));
     });
     return { startBtn, note, maintNote };
@@ -300,7 +304,7 @@ export function buildPanel(ctx, arg) {
           h('span.bestskill.pb', { title: `Best skill: ${b.skill} (drives ${b.product})` }, icon(b.icon, { size: 12 }), ` ${b.skill}`));
       })(),
       h('span.pr', { style: { background: ROLES[p.role]?.color } }),
-      h('span.pm', null, icon(`mood.${p.mood === 'away' ? 'away' : p.mood}`)),
+      h('span.pm', null, moodFace(faceOf(p), 16)),
       tag);
       toggleClass(row, 'on', form.team.has(p.id));
       rows.set(p.id, { row, tag });
@@ -346,7 +350,7 @@ export function buildPanel(ctx, arg) {
     form.name = suggestName(null, ctx.getState().era.id, ctx.getState().seed);
     form.team = null;
     form.angle = null;
-    // The sentence is filled in again from nothing; today's form keeps the kind of app picked.
+    // The new screen's form is filled in again from nothing; the classic one keeps the kind of app picked.
     if (ctx.closeDrawer) Object.assign(form, { category: null, typed: false, namedFor: null });
     tab = 'projects';
     t.set(tab);
@@ -405,7 +409,7 @@ export function buildPanel(ctx, arg) {
         if (!cur) return;
         const f = cur.pointsNeeded > 0 ? cur.progress / cur.pointsNeeded : 0;
         setWidth(fill, f);
-        setText(pct, `${Math.floor(Math.min(1, f) * 100)}%  ${fmtNum(cur.progress)}/${fmtNum(cur.pointsNeeded)}`);
+        setText(pct, testWait(st, cur) ?? `${Math.floor(Math.min(1, f) * 100)}%  ${fmtNum(cur.progress)}/${fmtNum(cur.pointsNeeded)}`);
         const mx = Math.max(1, ...STAT_INFO.map((x) => cur.stats?.[x.id] ?? 0));
         for (const x of statEls) { const v = cur.stats?.[x.st.id] ?? 0; setWidth(x.f, v / mx); setText(x.v, Math.round(v)); }
       });
@@ -470,7 +474,7 @@ export function buildPanel(ctx, arg) {
     el: host,
     tabs: t.el,
     update(s) {
-      inventoryLink.hidden = !hasInventory(s);
+      inventoryLink.hidden = inventoryHidden(s);
       t.setLabel('projects', `Projects (${s.projects.length})`);
       viewFor().update(s);
     },

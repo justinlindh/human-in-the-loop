@@ -18,20 +18,20 @@ describe('the people list', () => {
     expect(groups.flatMap((g) => g.people).filter((p) => p.id === s.staff[1].id)).toHaveLength(1);
   });
 
-  it('says how short maintenance and support are only when they are', () => {
+  it('counts who is on maintenance and support against what they need', () => {
     const s = game();
     s.staff[1].assignment = { type: 'maintenance', targetId: null };
     const note = (key) => groupsOf(s).find((g) => g.key === key)?.note;
     s.ops = { ...s.ops, maintenanceShortfall: 0, supportShortfall: 0 };
-    expect(note('maintenance')).toBe('');
+    expect(note('maintenance')).toBe('1 on it, enough');
     expect(note('support')).toBeFalsy();
     s.products = [{ id: 'p1', name: 'Ledger', customers: 1000000, status: 'live' }];
     s.ops = { ...s.ops, maintenanceShortfall: 0.5 };
-    expect(note('maintenance')).toBe('not enough');
+    expect(note('maintenance')).toBe('1 on it, not enough');
     s.staff[1].assignment = { type: 'idle', targetId: null };
     s.products[0].customers = 1000;
     // Customers and nobody on support, counted as of now.
-    expect(note('support')).toBe('0% covered');
+    expect(note('support')).toBe('nobody on it, 0% covered');
     expect(groupsOf(s).find((g) => g.key === 'maintenance')).toMatchObject({ note: 'nobody on it', people: [] });
   });
 
@@ -44,6 +44,16 @@ describe('the people list', () => {
     expect(face(s.staff[1]).dataset.icon).toBe('mood.coasting');
     expect(face(s.staff[1]).getAttribute('aria-label')).toBeTruthy();
     expect(face(s.staff[2] ?? s.staff[0]).dataset.icon).toBe('mood.ok');
+  });
+
+  it('never gives a worn-out person the smile', () => {
+    const s = game();
+    Object.assign(s.staff[0], { mood: 'ok', strain: 95 });
+    const list = peopleList({ getState: () => s }, { openCard: () => {}, compare: () => {} });
+    list.update(s, true);
+    const face = list.el.querySelector(`[data-staff="${s.staff[0].id}"] [data-icon^="mood."]`);
+    expect(face.dataset.icon).toBe('mood.coasting');
+    expect(face.getAttribute('aria-label')).toBe('Worn out');
   });
 
   it('says why someone is away', () => {

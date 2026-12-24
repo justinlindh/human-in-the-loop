@@ -29,6 +29,8 @@ const SHOT_ASPECT = 1.3;       // a window narrower than this gets a wider lens,
 const WIDEST = 84;             // degrees
 const { tan, log, exp, atan2, hypot, sin, cos, PI } = Math;
 const half = (fov) => tan((fov * PI) / 360);
+// Half the height of what a lens of `fov` degrees shows a metre away, in a window of this shape.
+export const lensHalf = (fov, aspect) => Math.max(half(fov), Math.min(half(WIDEST), (half(fov) * SHOT_ASPECT) / aspect));
 
 // Something in the office that wants a swoop asks here; swoops.js answers while it is set.
 let ask = null;
@@ -132,7 +134,7 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
       const own = k.view?.(camera.aspect), { pos, look: to, fov } = own ?? k;
       look = new THREE.Vector3(...to);
       const dx = pos[0] - look.x, dy = pos[1] - look.y, dz = pos[2] - look.z;
-      lens = own ? half(fov) : Math.max(half(fov), Math.min(half(WIDEST), (half(fov) * SHOT_ASPECT) / camera.aspect));
+      lens = own ? half(fov) : lensHalf(fov, camera.aspect);
       yaw = atan2(dx, dz); pitch = atan2(dy, hypot(dx, dz)); dist = hypot(dx, dy, dz);
     }
     if (near != null) yaw += Math.round((near - yaw) / (2 * PI)) * 2 * PI;
@@ -220,6 +222,8 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   return {
     camera, play, step, cancel, home, along,
     get active() { return !!shot; }, get kind() { return shot?.kind ?? null; }, get t() { return t; }, get settled() { return !!shot?.settled; },
+    // On its way in from the player's view, or on its way back to it.
+    get travelling() { return !!shot && (t < shot.keys[1].t || t > shot.keys.at(-2).t); },
   };
 }
 

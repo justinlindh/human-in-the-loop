@@ -11,6 +11,7 @@ const FLAGS = Object.entries({
   's-building-phone': '.nx.nx-building[data-size="phone"]',
   's-cmp': '.nx-cmp',
   's-redline': '.nx-redline:not([hidden])',
+  's-needsopen': '.nx-needs:not([hidden]):not(.nx-folded)',
   's-smallopen': '.nx-small-open',
   's-smallopen-phone': '.nx[data-size="phone"] .nx-small-open',
   's-smallcard': '.nx:not([data-size="desktop"]) .nx-small:not([hidden])',

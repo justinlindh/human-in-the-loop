@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The pictures the interface shows: every furniture item, as the game builds it, and the things of
 // topics.py for product categories, research, training, product sizes and eras. It also makes the marks
-// over people's heads (src/render/emotes.js) and the mood faces, which the topics manifest leaves out. All
+// over people's heads (src/render/emotes.js), the mood faces, and any kind without a size in SHOWN, which the topics manifest leaves out. All
 // are rendered in the interface kit's style (matt moulded plastic, no outline, lit from the upper left, a
 // clear background).
 //   node blender/icons/items.mjs [--only couch,cat.notes] [--check]
@@ -24,7 +24,7 @@ const ALL = [...Object.keys(PICTURES), ...TOPICS], isTopic = (id) => TOPICS.incl
 const fileOf = (id) => `${isTopic(id) ? 'topics' : 'items'}/${id}.webp`;
 // The size each kind of topic is shown at where the interface names none. A kind without one stays out of
 // the manifest, so the interface goes on showing its own glyph.
-const SHOWN = { cat: 30, research: 34, train: 36, size: 30, era: 24 };
+const SHOWN = { cat: 30, research: 34, train: 36, size: 30, era: 24, angle: 44, model: 44 };
 
 const argv = process.argv.slice(2), fail = (msg) => { console.error(`items: ${msg}`); process.exit(2); };
 let only = null, check = false;

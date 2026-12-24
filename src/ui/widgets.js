@@ -90,11 +90,13 @@ function upgradePending() {
 }
 
 // The small face for how someone is, named for a screen reader and a long press.
-export function moodFace(mood, size = 22) {
-  const id = MOOD_INFO[mood] ? mood : 'ok';
-  const el = icon(`mood.${id}`, { size, title: MOOD_INFO[id].name });
+// `worn` is someone low on energy whose mood has not turned yet: the flat face, never the smile.
+export function moodFace(mood, size = 22, says = null) {
+  const id = mood === 'worn' ? 'coasting' : MOOD_INFO[mood] ? mood : 'ok';
+  const name = says ?? (mood === 'worn' ? 'Worn out' : MOOD_INFO[id].name);
+  const el = icon(`mood.${id}`, { size, title: name });
   el.setAttribute('role', 'img');
-  el.setAttribute('aria-label', MOOD_INFO[id].name);
+  el.setAttribute('aria-label', name);
   return el;
 }
 

@@ -14,7 +14,7 @@
 // 'eager' acts every week exactly like the balance harness, so the game matches runBot.
 // --browser observes the real browser loop instead, with a player reading at human speed
 // ([--wpm 200] [--choose 4] [--menu-seconds 10], or --flat for the old bot timing) from a seeded,
-// [--era <id>] or [--load <save>] start; --query 'ui=next' adds URL parameters. See docs/toolkit/pace.md for its player policy, record
+// [--era <id>] or [--load <save>] start; --query 'k=v' adds URL parameters. See docs/toolkit/pace.md for its player policy, record
 // schema, sampling limits and screenshot evidence.
 import { MOMENT_KINDS } from '../src/render/spotlight-kinds.js';
 import { createGrowthMoments } from '../src/render/growth-moments.js';
@@ -23,11 +23,12 @@ import * as bots from '../src/sim/bots.js';
 import { needsAnswer, opensEarly } from '../src/sim/asks.js';
 const { createGame, tick, dispatch } = simApi;
 import { EVENTS } from '../src/data/events.js';
-import { createPacer, createAttention, outsideClock,WEEK_SECONDS, readSeconds } from '../src/pacing.js';
+import { createPacer, createAttention, outsideClock, markPressing,WEEK_SECONDS, readSeconds } from '../src/pacing.js';
 import { B } from '../src/sim/balance.js';
 import { speechMax } from '../src/render/speech-budget.js';
 import { createYakPacer, importantChat } from '../src/yak-pacing.js';
 import { PIP_SYSTEMS } from '../src/ui/unlockPips.js';
+import { quietNewLaunch } from '../src/ui/launchCard.js';
 
 // Modelled human time, in real seconds. Each range is [min, max], drawn uniformly.
 const HUMAN = {
@@ -384,8 +385,9 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
         case 'launch': {
           counts.launches++;
           const p = state.products.find((x) => x.id === e.productId);
-          // As in the page: only a new product gets a card.
-          const popup = !p || p.version <= 1;
+          // As in the page: the sim says which launches get a card.
+          const popup = e.card;
+          if (quietNewLaunch(e, state)) clock.beat();
           if (p?.version === 1 && firsts.launch === null) { firsts.launch = t; milestone('first launch'); }
           log('launch', `${p?.name ?? e.productId} v${p?.version ?? '?'} score ${p ? r1(p.score) : '?'}${popup ? '' : ' (no popup)'}`);
           if (popup) launchQueue.push(p?.name ?? e.productId);
@@ -529,7 +531,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       const decision = !!state.pendingDecision && !aside;
       const out = clock.tick(frame, {
         aside,
-        running, held, speed, asks, expiry: queued && !!B.pacing?.askExpiry,
+        running, held, speed, asks: markPressing(state, asks), expiry: queued && !!B.pacing?.askExpiry,
         openExpiry: !!B.pacing?.shownExpiry,
         drought: B.pacing?.droughtRule ? { pending: !!state.droughtPending, queued } : null,
         shown: [

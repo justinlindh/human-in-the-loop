@@ -27,6 +27,12 @@ function unlockWeek(id, unlocks) {
   return 0;
 }
 
+function markEdges(el) {
+  const max = el.scrollWidth - el.clientWidth;
+  el.classList.toggle('more-right', max > 2 && el.scrollLeft < max - 2);
+  el.classList.toggle('more-left', max > 2 && el.scrollLeft > 2);
+}
+
 // Menu ids in bar order: by unlock week, so a new menu appends. Without unlocks, the order of MENU.
 export function menuOrder(unlocks) {
   const ids = MENU.map((m) => m.id);
@@ -60,11 +66,7 @@ export function createMenu({ bottom, panelRoot, panels, ctx, onChange, sections 
   menu.style.setProperty('--slots', String(MENU.length));
   bottom.append(menu);
   // When the menu scrolls sideways (phones), fade the edge that has more buttons past it.
-  const edges = () => {
-    const max = menu.scrollWidth - menu.clientWidth;
-    menu.classList.toggle('more-right', max > 2 && menu.scrollLeft < max - 2);
-    menu.classList.toggle('more-left', max > 2 && menu.scrollLeft > 2);
-  };
+  const edges = () => markEdges(menu);
   menu.addEventListener('scroll', edges, { passive: true });
   addEventListener('resize', edges);
   requestAnimationFrame(edges);
@@ -84,6 +86,29 @@ export function createMenu({ bottom, panelRoot, panels, ctx, onChange, sections 
     current = null;
     onChange?.(null, was);
     return true;
+  }
+
+  // A strip of tabs on one line can open on a tab that is off its end.
+  function showHeldTab(strip) {
+    const held = strip?.querySelector('.tab.on');
+    if (!held) return;
+    // Clear of the faded edges, which are this wide.
+    const fade = strip.scrollWidth > strip.clientWidth ? 3 * (parseFloat(getComputedStyle(strip).fontSize) || 0) : 0;
+    const tab = held.getBoundingClientRect(), box = strip.getBoundingClientRect();
+    const past = tab.right - box.right + fade;
+    const short = box.left + fade - tab.left;
+    if (past > 0) strip.scrollLeft += past;
+    else if (short > 0) strip.scrollLeft -= short;
+  }
+
+  // A sideways strip says which ends go on past its edge, as it scrolls, resizes or refills.
+  function watchEdges(strip) {
+    if (!strip) return;
+    const mark = () => markEdges(strip);
+    strip.addEventListener('scroll', mark, { passive: true });
+    if (globalThis.ResizeObserver) new ResizeObserver(mark).observe(strip);
+    new MutationObserver(mark).observe(strip, { childList: true, characterData: true, subtree: true });
+    mark();
   }
 
   function open(id, arg) {
@@ -111,6 +136,10 @@ export function createMenu({ bottom, panelRoot, panels, ctx, onChange, sections 
     current = { id, inst, el, dock };
     if (buttons[id]) toggleClass(buttons[id], 'active', true);
     inst.update?.(ctx.getState(), true);
+    showHeldTab(inst.tabs);
+    watchEdges(switcher);
+    watchEdges(inst.tabs);
+    inst.tabs?.addEventListener('click', () => requestAnimationFrame(() => showHeldTab(inst.tabs)));
     onChange?.(id, null);
   }
 

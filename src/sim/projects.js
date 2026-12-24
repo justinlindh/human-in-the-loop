@@ -19,7 +19,7 @@ import { emitChat } from './chat.js';
 import { squadsAfterProject } from './squads.js';
 import { bumpDebt } from './debt.js';
 import { raiseDecision } from './events.js';
-import { startFirstTest, endFirstTest, firstTestReviews } from './first-test.js';
+import { startFirstTest, holdFirstLaunch, endFirstTest, firstTestReviews } from './first-test.js';
 import { askFunding, fundingOpen } from './funding.js';
 import { applyCompatibility, compatibleLaunch } from './web2.js';
 import { y2kProjectOpen } from './y2k.js';
@@ -357,8 +357,8 @@ export function projectsSystem(ctx) {
       const n = Math.round(c.pts[best]);
       if (n > 0) ctx.emit({ type: 'bubble', staffId: c.staffId, text: `+${n} ${STAT_LABEL[best]}`, tone: best });
     }
-    if (j.progress >= j.pointsNeeded) complete(ctx, j);
-    else openingBeats(ctx, j);
+    if (j.progress < j.pointsNeeded) openingBeats(ctx, j);
+    else if (!holdFirstLaunch(state, j)) complete(ctx, j);
   }
 }
 

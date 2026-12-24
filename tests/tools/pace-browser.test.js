@@ -24,7 +24,7 @@ describe.concurrent('observed pacing arguments and metadata', () => {
 
   it('finds every measurement hook it relies on in the game source', () => {
     expect(missingHooks()).toEqual([]);
-    expect(Object.keys(HOOK_SITES).sort()).toEqual(['src/main.js', ...['advisor', 'chat', 'dom', 'hud', 'incident', 'toasts'].map((x) => `src/ui/${x}.js`)]);
+    expect(Object.keys(HOOK_SITES).sort()).toEqual(['src/main.js', ...['advisor', 'chat', 'dom', 'incident', 'toasts'].map((x) => `src/ui/${x}.js`)]);
   });
 
   it('names the file and the missing hook when one is removed', () => {
@@ -36,10 +36,9 @@ describe.concurrent('observed pacing arguments and metadata', () => {
   });
 
   describe('the page player\'s dismiss pattern', () => {
-    const CARD_FILES = ['src/ui/popups.js', 'src/ui/announce.js', 'src/ui/tutorial.js', 'src/ui/index.js'];
+    const CARD_FILES = ['src/ui/popups.js', 'src/ui/announce.js', 'src/ui/index.js'];
     // Card buttons that are not a dismissal, with why the pattern leaves them out.
     const NOT_DISMISSALS = {
-      Next: 'advances a tour step; the player ends the tour with Skip tour',
       'Show me': 'opens the office menu; the same card has Later',
     };
     const patternOf = (src) => {

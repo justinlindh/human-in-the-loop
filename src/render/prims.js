@@ -152,30 +152,70 @@ export function mergeStatic(root) {
 // Merges the given meshes into one mesh per material (and shadow flags), in `root`'s space.
 // The inputs are left untouched so they can be shown again when the batch is dropped.
 export function batchMeshes(meshes, root) {
+  const merge = spreadMerge(meshes, root);
+  merge.step(Infinity);
+  merge.show();
+  return merge.group;
+}
+
+// The same, a bit at a time. The meshes have to stay where they are, relative to `root`, until it is done.
+//   step(points)  copies that many more; true once all are in. A mesh joins the group when all of it is
+//                 there, drawing nothing yet: a frame that renders the group uploads it.
+//   show()        the finished meshes draw, all from the same frame.
+//   group         what to add to `root`.
+export function spreadMerge(meshes, root) {
   root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const buckets = new Map();
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), buckets = new Map();
   for (const o of meshes) {
     const key = `${o.material.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}`;
     let b = buckets.get(key);
-    if (!b) { b = { material: o.material, cast: o.castShadow, receive: o.receiveShadow, noAO: !!o.userData.noAO, geos: [] }; buckets.set(key, b); }
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
-    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    b.geos.push(g);
+    if (!b) { b = { material: o.material, cast: o.castShadow, receive: o.receiveShadow, noAO: !!o.userData.noAO, parts: [], count: 0 }; buckets.set(key, b); }
+    const { index, attributes } = o.geometry, count = (index ?? attributes.position).count;
+    b.parts.push({ index, attributes, count, matrix: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld) });
+    b.count += count;
   }
-  const out = new THREE.Group();
-  out.name = 'batch';
-  for (const b of buckets.values()) {
-    const g = mergeGeometries(b.geos, false);
-    for (const x of b.geos) x.dispose();
-    if (!g) continue;
-    g.userData.merged = true;
-    const m = new THREE.Mesh(g, b.material);
-    m.castShadow = b.cast; m.receiveShadow = b.receive;
-    if (b.noAO) m.userData.noAO = true;
-    out.add(m);
+  const group = new THREE.Group();
+  group.name = 'batch';
+
+  function* fill(left) {
+    const v = new THREE.Vector3(), turn = new THREE.Matrix3();
+    for (const { material, cast, receive, noAO, parts, count } of buckets.values()) {
+      const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), uv = new Float32Array(count * 2), box = new THREE.Box3();
+      let n = 0;
+      for (const { index, attributes: a, count: points, matrix } of parts) {
+        turn.getNormalMatrix(matrix);
+        for (let k = 0; k < points; k++, n++) {
+          const i = index ? index.getX(k) : k;
+          v.fromBufferAttribute(a.position, i).applyMatrix4(matrix);
+          box.expandByPoint(v);
+          v.toArray(position, n * 3);
+          v.fromBufferAttribute(a.normal, i).applyNormalMatrix(turn).toArray(normal, n * 3);
+          if (a.uv) { uv[n * 2] = a.uv.getX(i); uv[n * 2 + 1] = a.uv.getY(i); }
+          if (--left <= 0) left = yield;
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.boundingBox = box;
+      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      g.setDrawRange(0, 0);
+      g.userData.merged = true;
+      const m = new THREE.Mesh(g, material);
+      m.castShadow = cast; m.receiveShadow = receive;
+      if (noAO) m.userData.noAO = true;
+      m.frustumCulled = false;   // uploaded wherever the camera looks
+      group.add(m);
+    }
   }
-  return out;
+  let filling = null, done = false;
+  return {
+    group,
+    step(points) {
+      if (!done) ({ done } = filling ? filling.next(points) : (filling = fill(points)).next());
+      return done;
+    },
+    show() { for (const m of group.children) { m.geometry.setDrawRange(0, Infinity); m.frustumCulled = true; } },
+  };
 }

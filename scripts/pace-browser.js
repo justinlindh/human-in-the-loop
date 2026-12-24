@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { glMode, holdRenderLock, launchChromium } from './lib/gl.js';
 import { waitForBoot } from './lib/boot.js';
 import { parseSize } from './tools/drive.mjs';
-import { NEXT_MENUS, SURFACES_INSTALL } from './tools/ui-surfaces.mjs';
+import { MENU_KEYS, SURFACES_INSTALL } from './tools/ui-surfaces.mjs';
 import { BOTS } from '../src/sim/bots.js';
 
 export const KINDS = ['decision', 'toast', 'yak', 'yak-prompt', 'mail', 'advisor-prompt', 'office-prompt', 'panel', 'card', 'tutorial'];
@@ -23,7 +23,6 @@ export const HOOK_SITES = {
   'src/ui/toasts.js': ['__hitlHooks?.origin?.()', 'dataset.toastId', 'dataset.toastTag'],
   'src/ui/chat.js': ['__hitlHooks?.chatTag?.(m.id)', '__hitlHooks?.opened?.(el)'],
   'src/ui/incident.js': ['__hitlHooks?.opened?.(el)'],
-  'src/ui/hud.js': ['dataset.needKey'],
   'src/ui/advisor.js': ['el.dataset.adviceKey'],
 };
 
@@ -115,7 +114,7 @@ export function readPresentations() {
       actionable: actions.length > 0 || el.matches('button,.clickable'), actions,
       origin: el.dataset.toastTag || el.dataset.tag || el.__paceOrigin || 'game', ...extra });
   };
-  // Where either interface puts these (scripts/tools/ui-surfaces.mjs).
+  // Where the interface puts these (scripts/tools/ui-surfaces.mjs).
   const ui = window.__uiSurfaces;
   // An element with no id of its own in the page keeps one for as long as it lives.
   const own = (el) => (el.__paceId ??= `line${(P.lines = (P.lines ?? 0) + 1)}`);
@@ -138,7 +137,7 @@ export function readPresentations() {
     if (!el.dataset.toastId) throw new Error('pace: toast metadata is missing');
     add(el, 'toast', el.dataset.toastId);
   }
-  // ?ui=next says the news in its chat, where today's has toasts.
+  // News is said in the chat's lines, and counts with the toasts.
   for (const el of document.querySelectorAll(ui.news)) add(el, 'toast', own(el));
   for (const el of document.querySelectorAll(ui.chatLine)) add(el, 'yak', own(el), { rootId: null, replyTo: null, opportunity: null });
   const asked = (s.chatPrompts ?? []).find((p) => p.size === 'small' && !p.resolved);
@@ -153,7 +152,7 @@ export function readPresentations() {
   }
   for (const el of document.querySelectorAll('.yprompt:not(.done)')) add(el, 'yak-prompt', el.dataset.prompt, { chatId: el.closest('.msg')?.dataset.id });
   for (const el of document.querySelectorAll('.advitem')) add(el, 'advisor-prompt', el.dataset.adviceKey);
-  for (const el of document.querySelectorAll('.needrow[data-need-key^="office-move-"]')) add(el, 'office-prompt', el.dataset.needKey);
+  for (const el of document.querySelectorAll('[data-need-key^="office-move-"]')) add(el, 'office-prompt', el.dataset.needKey);
   return rows;
 }
 
@@ -340,7 +339,7 @@ export async function installPlayer(o) {
         const post = active.find((x) => x.kind === 'yak' && x.id === r.chatId);
         if (!due(`prompt:${r.id}`, dwell((post?.words ?? 0) + (r.words ?? 0), true))) continue;
         const el = document.querySelector(`.yprompt[data-prompt="${CSS.escape(r.id)}"]`);
-        // A small question ?ui=next asks in its own box has no post to open: its replies are there.
+        // A small question asked in its own box has no post to open: its replies are there.
         const replies = shown(el) ? el.querySelectorAll('button.yp-opt') : document.querySelectorAll(ui.smallReply);
         const b = pick([...replies], botChoice('prompt', r.id));
         if (b) click(b);
@@ -369,7 +368,7 @@ export async function installPlayer(o) {
       }
       // Menu time: a management panel open for the minutes of running play it is owed.
       if (o.menuSeconds && !P.task && !busy && P.owed >= o.menuSeconds && !window.__HITL_UI.isBusy()) {
-        const staff = [...document.querySelectorAll('button')].find((b) => shown(b) && !b.closest('.panel') && (/Staff$/.test(b.textContent.trim()) || (b.matches('.nx-menu .nx-item') && b.textContent.trim().startsWith(o.peopleWord))));
+        const staff = [...document.querySelectorAll('.nx-menu .nx-item')].find((b) => shown(b) && b.textContent.trim().startsWith(o.peopleWord));
         if (click(staff)) { P.task = { kind: 'menu', until: t + P.owed }; P.owed = 0; }
       } else if (P.task?.kind === 'menu' && t >= P.task.until) { closePanel(); P.task = null; }
     }
@@ -429,7 +428,7 @@ export async function runBrowserPacing(args) {
   for (const [key, n] of [['seed', seed], ['weeks', weeks], ['sample-minute', sampleMinute]]) {
     if (!Number.isInteger(n)) throw new Error(`pace: --${key} needs an integer`);
   }
-  if (args.query === true) throw new Error('pace: --query needs a value, like ui=next');
+  if (args.query === true) throw new Error('pace: --query needs a value, like seed=2');
   const query = new URLSearchParams({ seed: String(seed), speed: '0', snap: '1', quality: 'low' });
   for (const [k, v] of new URLSearchParams(args.query ?? '')) query.set(k, v);
   const out = resolve(String(args.out ?? 'shots/pace-browser'));
@@ -466,7 +465,7 @@ export async function runBrowserPacing(args) {
       return { week: H.state.week, era: H.state.era?.id };
     }, { seed, era: args.era ?? null, saved });
     if (start.error) throw new Error(`pace: ${start.error}`);
-    await page.evaluate(installPlayer, { bot, speed, reader: readPresentations.toString(), dwell: dwellSeconds.toString(), wpm, choose, flat, menuSeconds, peopleWord: NEXT_MENUS.staff });
+    await page.evaluate(installPlayer, { bot, speed, reader: readPresentations.toString(), dwell: dwellSeconds.toString(), wpm, choose, flat, menuSeconds, peopleWord: MENU_KEYS.staff });
     const records = [], samples = [];
     let result, lastProgress = -1;
     while (true) {

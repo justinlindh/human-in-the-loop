@@ -27,7 +27,7 @@ import * as THREE from 'three';
 import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, offLine, endShot, MOVE, GOODBYE, ENDING } from './swoop.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
-import { solidHits } from './solid-hits.js';
+import { solidTester } from './solid-hits.js';
 
 const HANDS_OFF_MS = 4000;   // the player steered the camera this recently: leave it alone
 const SEEN_S = 1;            // a swoop that ran this long counts as seen
@@ -73,7 +73,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     tell({ phase: 'wide', skipped });
   }
 
-  const free = () => swoopsOn() && !swoop.active && !busy() && !rig.dragging && performance.now() - rig.lastInput >= HANDS_OFF_MS;
+  const free = (closing = false) => swoopsOn() && !swoop.active && !busy(closing) &&!rig.dragging && performance.now() - rig.lastInput >= HANDS_OFF_MS;
 
   function onEnd(kind, skipped) {
     const staff = getStaff();
@@ -89,6 +89,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     // The printer's own zoom is under the swoop; whoever pressed wants the view they had before it.
     if (skipped) staff?.giveViewBack();
     if (kind === 'training') staff?.training.filmed(skipped);
+    if (kind === 'growth_scene') staff?.growthScenes.filmed(skipped);
   }
 
   function beforeMove() {
@@ -176,24 +177,19 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (!swoop.home(ENDING.home)) swoop.cancel();
   }
 
-  // clear(p, q, extra): nothing in the office stands between two points, or within `extra` metres past q.
+  // clear(p, q, extra, rough): nothing in the office stands between two points, or within `extra` metres
+  // past q. rough: a quick guess, for rating many places (solidTester).
   // near: only the furniture round that point, without the walls, for a search that asks often.
   function sight(near = null) {
     const { targets: all, drawn } = getOffice().sightBlockers({ shell: !near });
     const targets = near ? all.filter((o) => Math.hypot(o.position.x - near.x, o.position.z - near.z) < ROUND) : all;
-    const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3();
-    let last = null;
-    const hides = (o) => solidHits(ray, o).some((h) => drawn(h.object));
-    return (p, q, extra = 0) => {
+    const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3(), meets = solidTester(targets, drawn);
+    return (p, q, extra = 0, rough = false) => {
       from.set(...p);
       way.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
       ray.far = way.length() + extra;
       ray.set(from, way.normalize());
-      // What hid the last point asked about most likely hides this one.
-      if (last && hides(last)) return false;
-      const by = targets.find(hides);
-      last = by ?? last;
-      return !by;
+      return !meets(ray, rough);
     };
   }
   // The printer in plain sight, and whoever has the bat, and nothing within a hand's breadth of the lens.
@@ -223,16 +219,19 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // { side, end }: the side of the desk the camera comes to, 1 for the left arm of whoever sits there
   // and -1 for the right (character.js's arms), and where it is for the cheer. heads: where everyone
   // else's are. launch_again is a later launch's. For a goodbye it is { mark, lens }: which of `marks`
-  // they stop at to look back, and where the camera stands; its heads are models or points. For the printer it is { lens }, where the camera stands.
-  // A training scene brings its own shot (`keys`); with `plan` it only asks whether the camera is
+  // they stop at to look back, and where the camera stands; its heads are models or points. For the
+  // printer it is { lens }, where the camera stands.
+  // A training scene, a career path and a legend bring their own shot (`keys`); the last two ask as a
+  // menu closes, which doesn't hold them off; with `plan` it only asks whether the camera is
   // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see,
   // and 'filming' is whether some other moment has the camera.
   setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
-    if (kind === 'training' && ended) return swoop.kind === 'training' ? swoop.cancel() : false;
-    if (!free()) return null;
-    if (kind === 'training') return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
+    const own = kind === 'training' || kind === 'growth_scene';
+    if (own && ended) return swoop.kind === kind ? swoop.cancel() : false;
+    if (!free(kind === 'growth_scene')) return null;
+    if (own) return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
       const clear = sight(), shot = kind === 'launch' ? launchShot : againShot;
@@ -291,6 +290,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     dispose() { setSwoopAsk(null); swoop.cancel(true); },
     camera: swoop.camera,
     get active() { return swoop.active; },
+    // On its way to or from a career path or a legend, which it may reach over the top of a column.
+    get overColumns() { return swoop.kind === 'growth_scene' && swoop.travelling; },
     // Checks: what is playing, how far in, and where the camera is.
     get debug() { return swoop.active ? { kind: swoop.kind, t: +swoop.t.toFixed(2), pos: swoop.camera.position.toArray().map((v) => +v.toFixed(2)), fov: +swoop.camera.fov.toFixed(1) } : null; },
   };

@@ -5,7 +5,7 @@ import { createOffice } from './office.js';
 afterEach(() => { document.body.replaceChildren(); delete document.elementFromPoint; });
 
 // Chairs by desk id, as screen points.
-function office(chairs, { spotlight = null } = {}) {
+function office(chairs, { spotlight = null, view } = {}) {
   const layer = document.createElement('div');
   layer.className = 'hitl';
   const root = document.createElement('div');
@@ -13,6 +13,7 @@ function office(chairs, { spotlight = null } = {}) {
   document.body.append(layer);
   const renderer = {
     spotlight: () => spotlight,
+    view,
     screenRectOf: ({ kind, id }) => (kind === 'seat' && chairs[id] ? { left: chairs[id][0], top: chairs[id][1], width: 0, height: 0 } : null),
   };
   const o = createOffice({ root, getRenderer: () => renderer });
@@ -31,6 +32,25 @@ it('looks for something over a mark that has not moved only twice a second', () 
   expect(hit.mock.calls.length).toBe(once);
   t.place(1500);
   expect(hit.mock.calls.length).toBe(2 * once);
+});
+
+it('follows a moving camera every frame, without looking for cover any more often', () => {
+  const chairs = { d1: [100, 200] };
+  const view = { x: 0 };
+  const t = office(chairs, { view: () => view });
+  const hit = vi.fn(() => null);
+  document.elementFromPoint = hit;
+  const el = t.show(true, 1000);
+  const once = hit.mock.calls.length;
+  for (let i = 1; i <= 5; i++) {
+    view.x = i; chairs.d1 = [100 + i * 10, 200];
+    t.place(1000 + i * 16);
+    expect(el.style.transform).toBe(`translate(${100 + i * 10}px, 200px)`);
+  }
+  expect(hit.mock.calls.length).toBe(once);
+  chairs.d1 = [900, 200];
+  t.place(1096);
+  expect(el.style.transform).toBe('translate(150px, 200px)');
 });
 
 it('marks the chair with a named "+" that opens hiring', () => {
@@ -57,4 +77,21 @@ it('shows nothing when no chair is in view, or during a filmed moment', () => {
   expect(office({ off: [-50, 200] }).show(true).hidden).toBe(true);
   document.body.replaceChildren();
   expect(office({ d1: [100, 200] }, { spotlight: { kind: 'launch' } }).show(true).hidden).toBe(true);
+});
+
+it('leaves out a mark that would lie over the incident card, until the card goes', () => {
+  const t = office({ d1: [100, 200] });
+  document.elementFromPoint = () => null;
+  const rect = (left, top) => () => ({ left, top, right: left + 100, bottom: top + 40, width: 100 });
+  const el = t.show(false, 1000);
+  el.firstElementChild.getBoundingClientRect = rect(100, 200);
+  const card = document.createElement('div');
+  card.className = 'inccard';
+  card.getBoundingClientRect = rect(150, 210);
+  t.root.parentElement.append(card);
+  t.place(1100);
+  expect(el.style.visibility).toBe('hidden');
+  card.remove();
+  t.place(1200);
+  expect(el.style.visibility).toBe('');
 });

@@ -12,6 +12,7 @@ import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
 import { checkLightSkip } from './light-skip.js';
 import { createFly } from './fly.js';
 import { createSwoops } from './swoops.js';
+import { createMoveWave } from './move-wave.js';
 import { createFirstPerson } from './firstperson.js';
 import { setRingsShown, setFaceMorphs } from './character.js';
 import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard, buildCrowdBoard } from './debug.js';
@@ -153,8 +154,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const floating = createLabels(labelLayer);
   // Nothing is thrown about for anyone who asked for less motion.
   const lessMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const loose = createLoose({ parent: scene, getOffice: () => office, ground: groundY, low: () => q === 'low' || !!lessMotion?.matches });
-  setTrailing(() => q !== 'low' && !lessMotion?.matches);
+  const plain = () => q === 'low' || !!lessMotion?.matches;
+  // Nothing jumps off desks that are not up yet.
+  const loose = createLoose({ parent: scene, getOffice: () => office, ground: groundY, low: plain, bare: () => moveWave.on });
+  setTrailing(() => !plain());
   const fx = createFx({ scene, overlayEl: labelsEl, loose });
   const assembly = createAssembly({ parent: () => office.floorGroup, puff: fx.puff });
   const loops = createLoops({ parent: scene, exposure: renderer.toneMappingExposure });
@@ -218,9 +221,11 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   // holds it off; a paused game doesn't, since the office still moves in while paused.
   const swoops = createSwoops({
     rig, getOffice: () => office, getStaff: () => staff, getSurroundings: () => surroundings,
-    busy: () => fp.mode !== 'off' || fly.active || !!build?.mode || decisionOpen || menuOpen || (menuPaused && !speedZero),
+    // closing: asked from the call that ends a stop, when whatever stopped the game still counts as open.
+    busy: (closing = false) => fp.mode !== 'off' || fly.active || !!build?.mode || (!closing && (decisionOpen || menuOpen || (menuPaused && !speedZero))),
   });
   let swoopDrawn = false;
+  const moveWave = createMoveWave({ getOffice: () => office, playing: () => swoops.kind === 'office_move' && !plain() });
   // First-person views (firstperson.js). The overhead view is saved on entry and put back on exit.
   let overhead = null, drawCam = rig.camera;
   const fp = createFirstPerson({ getOffice: () => office, getStaff: () => staff, onAutoExit: () => { leaveFirstPerson(); announceFirstPerson(); } });
@@ -362,13 +367,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     noc = nocLook(state);
     screens.setNoc(noc, q === 'low');
     const changed = office.setPlaced(state.office?.placed ?? []);
-    // Furniture with steps of its own (assemble.js KITS) puts itself together when it is bought;
-    // everything else drops in whole, as all of it does on Low or with reduced motion.
-    const whole = q === 'low' || !!lessMotion?.matches;
+    // Furniture with steps of its own (assemble.js KITS) puts itself together when it is bought or
+    // upgraded; everything else drops in whole, as all of it does on Low or with reduced motion.
+    const whole = plain();
     if (stageJustBuilt) kitsCut = false;
     if (!whole && !kitsCut) { assembly.prepare(office.samples(Object.keys(KITS))); kitsCut = true; }
-    if (!stageJustBuilt) for (const c of changed) if (whole || !c.isNew || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
-    if (swoopIn) swoops.move();
+    else if (!whole && changed.some((c) => c.isNew && kindOf(c.obj.userData.itemId) === 'desk')) assembly.add(office.samples(['desk']));
+    if (!stageJustBuilt) for (const c of changed) if (whole || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
+    if (swoopIn && swoops.move()) moveWave.begin(rig.yaw, new Set(state.staff.map((s) => s.deskId)));
     props?.sync(state);
     // Placement validity depends on cash, the week, and what is placed; recheck when any changes.
     const sig = `${state.week}|${state.cash}|${changed.length}|${state.office?.placed?.length ?? 0}`;
@@ -432,6 +438,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get swoop() { return swoops; },
     // Checks: someone back from training (training.js), its debug.
     get training() { return staff?.training ?? null; },
+    // Checks: the promotion and legend scenes (growth-scene.js), their debug.
+    get growthScenes() { return staff?.growthScenes ?? null; },
+    // Checks: the giant check for the first $1M month (million.js), its debug.
+    get million() { return staff?.million ?? null; },
     get flying() { return fly.active ? { t: +fly.t.toFixed(2), warnings: fly.warnings.slice() } : null; },
     setRig(on) { setRigEnabled(on); },
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
@@ -489,7 +499,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get hoverPlaced() { return build?.hoverId ?? null; },
     // Steps characters, labels, and effects without drawing (for headless verification).
     advance(seconds, step = 1 / 30) {
-      for (let t = 0; t < seconds; t += step) { office?.update(step, { yaw: rig.yaw, env: lighting.env }); staff?.update(step); floating.update(step); fx.update(step); assembly.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); held.release(company); }
+      for (let t = 0; t < seconds; t += step) { moveWave.update(step); office?.update(step, { yaw: rig.yaw, env: lighting.env }); staff?.update(step); floating.update(step); fx.update(step); assembly.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); held.release(company); }
     },
     // Where a picked thing is on screen, for anchoring UI (tooltips): { left, top, width, height } in
     // client pixels, from its bounding box. kind: 'staff' | 'item' (as pick() returns); null if absent.
@@ -600,6 +610,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const paused = (speedZero || menuPaused) && swoops.kind !== 'ending';
       const simDt = paused ? 0 : dt;
       held.tick(dt, paused);
+      moveWave.update(dt);
       office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, building: !!build?.mode });
       nocT += dt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
@@ -607,11 +618,12 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       surroundings?.update(dt, lighting.env);
       screens.setWindowView(surroundings?.windowView ?? null);
       // In first person and in a swoop nobody is hidden behind a column the way the overhead view hides
-      // them (a swoop's shots keep clear of columns), and a faded one reads as a ghost: all solid.
+      // them (a swoop's shots keep clear of columns), and a faded one reads as a ghost: all solid, but
+      // for any that the camera flies close by on its way.
       // The same goes for a board and whoever stands at the far side of it.
       if (staff && office && (!flying || fly.path.fade)) {
         const whole = inside || swooping;
-        office.fadeColumns(cam, whole ? [] : staff.positions(), dt);
+        office.fadeColumns(cam, whole ? [] : staff.positions(), dt, swoops.overColumns);
         office.fadeBoards(cam, whole ? [] : staff.standing(), dt);
       }
       // A screen takeover is a staged moment: it plays on behind a decision card.
@@ -727,6 +739,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     standAt(id, x, z) { return staff?.standAt(id, x, z) ?? false; },
     walkTo(id, x, z) { return staff?.walkTo(id, x, z) ?? false; },
     get pets() { return staff?.pets ?? null; },
+    get moveWave() { return moveWave.debug; },
     get robot() { return staff?.robot ?? null; },
     get incentivesFrame() { return staff?.incentives.frameAt ?? null; },
     get stats() { return { growth: staff?.officeGrowth.stats ?? null, perkVisits: staff?.perks.visiting ?? 0, standup: staff?.standup ?? null, labels: floating.count, confetti: fx.liveConfetti, staff: staff?.count ?? 0, leavers: staff?.leaverCount ?? 0 }; },
