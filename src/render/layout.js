@@ -198,6 +198,7 @@ const PINCH_COST = 8;
 // HEAD_ROOM to it, and how much longer than the first way the way round may be.
 const TIGHT_COST = 3, ROUND_MAX = 1.5;
 const NAV_MARGIN = 0.12;
+const SHUN_COST = 6;   // extra cost of a cell on floor that people had rather go round
 // A window sill's reach into the room past the wall's inner face (office.js SILL_Z and its depth), and
 // the height under which a walking head reaches it.
 const SILL_IN = 0.15, HEAD_TOP = 1.2;
@@ -220,16 +221,19 @@ export function pathLength(from, path) {
   for (const q of path ?? []) { n += Math.hypot(q.x - at.x, q.z - at.z); at = q; }
   return n;
 }
-export function createNav(L, obstacles, cell = 0.35) {
+// shun: rects of free floor that a way only crosses when going round is long.
+export function createNav(L, obstacles, cell = 0.35, { shun = [] } = {}) {
   const nx = Math.ceil(L.W / cell), nz = Math.ceil(L.D / cell);
-  const blocked = new Uint8Array(nx * nz);
+  const blocked = new Uint8Array(nx * nz), shunned = shun.length ? new Uint8Array(nx * nz) : null;
+  const inRect = (x, z) => (r) => { const m = r.margin ?? NAV_MARGIN; return x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m; };
   const ix = (x) => Math.floor((x + L.W / 2) / cell);
   const iz = (z) => Math.floor((z + L.D / 2) / cell);
   for (let i = 0; i < nx; i++) {
     for (let k = 0; k < nz; k++) {
       const x = -L.W / 2 + (i + 0.5) * cell, z = -L.D / 2 + (k + 0.5) * cell;
       const edge = x < -L.W / 2 + 0.35 || z < -L.D / 2 + 0.35 || x > L.W / 2 - 0.2 || z > L.D / 2 - 0.2;
-      if (edge || obstacles.some((r) => { const m = r.margin ?? NAV_MARGIN; return x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m; })) blocked[i + k * nx] = 1;
+      if (edge || obstacles.some(inRect(x, z))) blocked[i + k * nx] = 1;
+      else if (shunned && shun.some(inRect(x, z))) shunned[i + k * nx] = 1;
     }
   }
   const N0 = nx * nz, grid0 = blocked;
@@ -322,7 +326,7 @@ export function createNav(L, obstacles, cell = 0.35) {
           const n = a + b * nx;
           if (blocked[n] || closed[n]) continue;
           if (di && dk && (blocked[ci + di + ck * nx] || blocked[ci + (ck + dk) * nx])) continue;
-          const cost = g[cur] + (di && dk ? Math.SQRT2 : 1) + (near?.[n] ? NEAR_COST + (pinched()[n] ? PINCH_COST : 0) : 0) + (tightCells?.[n] ? TIGHT_COST : 0);
+          const cost = g[cur] + (di && dk ? Math.SQRT2 : 1) + (near?.[n] ? NEAR_COST + (pinched()[n] ? PINCH_COST : 0) : 0) + (tightCells?.[n] ? TIGHT_COST : 0) + (shunned?.[n] ? SHUN_COST : 0);
           if (cost < g[n]) {
             g[n] = cost;
             came[n] = cur;

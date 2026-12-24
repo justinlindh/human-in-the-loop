@@ -62,6 +62,20 @@ const AGENT_WORK = [
   (ctx, t, ink) => { ctx.strokeStyle = ink; ctx.lineWidth = 6; ctx.beginPath(); for (let i = 0; i < 16; i++) { const y = 126 + ((i + Math.floor(t * 4)) % 8 === 0 ? -22 : (i + Math.floor(t * 4)) % 8 === 1 ? 18 : 0); if (i) ctx.lineTo(12 + i * 16, y); else ctx.moveTo(12, y); } ctx.stroke(); },
 ];
 
+// Every function's face on one canvas, so all the agents' stations draw at once (agents.js): how many tiles
+// across and down, in FNS order.
+const AGENT_TILES = [2, 3];
+function onTiles(v, draw) {
+  const { ctx } = v;
+  for (let seed = 0; seed < AGENT_INK.length; seed++) {
+    ctx.save();
+    ctx.translate((seed % AGENT_TILES[0]) * W, Math.floor(seed / AGENT_TILES[0]) * H);
+    ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+    draw({ ctx, seed, kind: 'agent' });
+    ctx.restore();
+  }
+}
+
 const DRAW = {
   // An agent's face: two eyes that look about and blink, over the work it does.
   agent(v, t) {
@@ -72,6 +86,7 @@ const DRAW = {
     for (const x of [82, 174]) { ctx.beginPath(); ctx.roundRect(x - 24 + look, shut ? 46 : 14, 48, shut ? 10 : 72, shut ? 5 : 22); ctx.fill(); }
     AGENT_WORK[seed](ctx, s, ink);
   },
+  agents(v, t) { onTiles(v, (f) => (v.red ? DRAW.red(f, t) : DRAW.agent(f, t))); },
   code(v, t) {
     const { ctx } = v;
     ctx.fillStyle = P.screen_bg;
@@ -347,7 +362,7 @@ export function createScreens({ low = () => false } = {}) {
     if (v) return v;
     const [kind, seedStr] = key.split(':');
     const seed = Number(seedStr ?? 0);
-    v = { kind, seed, ...makeCanvas(), lines: kind === 'code' ? codeLines(seed + 1, 40) : null };
+    v = { kind, seed, ...(kind === 'agents' ? makeCanvas(W * AGENT_TILES[0], H * AGENT_TILES[1]) : makeCanvas()), lines: kind === 'code' ? codeLines(seed + 1, 40) : null };
     const static_ = kind === 'gray' || kind === 'off';
     v.static = static_;
     const mat = new THREE.MeshBasicMaterial({ map: v.tex, color: new THREE.Color().setScalar(kind === 'gray' || kind === 'off' ? 1 : brightness) });
@@ -379,6 +394,17 @@ export function createScreens({ low = () => false } = {}) {
 
   // The face of an agent that does function `fn`'s work.
   const agentMaterial = (fn) => variant(`agent:${FNS.indexOf(fn)}`).mat;
+  // All six faces, as tiles.
+  const agentsMaterial = () => variant('agents:0').mat;
+  // Those faces show the red alarm instead, as the desks do in an outage.
+  function setAgentsRed(on) {
+    const v = variant('agents:0');
+    if (!!v.red === on) return;
+    v.red = v.mat.userData.red = on;
+    if (overlay) return;
+    DRAW.agents(v, t);
+    v.tex.needsUpdate = true;
+  }
 
   // Desk screens cycle through a fixed variant list by desk index.
   function deskMaterial(i) {
@@ -467,6 +493,7 @@ export function createScreens({ low = () => false } = {}) {
   // The takeover drawn on one screen. Under the skull, an outage's red screens swap between the skull
   // and their INCIDENT alarm about once a second, each variant out of step with the others.
   function takeover(v, t) {
+    if (v.kind === 'agents') { onTiles(v, (f) => OVERLAY[overlay](f, t)); return; }
     if (overlay === 'skull' && v.kind === 'red' && Math.floor(t * SWAP_HZ + v.seed * 0.5) % 2) DRAW.red(v, t);
     else OVERLAY[overlay](v, t);
   }
@@ -551,7 +578,7 @@ export function createScreens({ low = () => false } = {}) {
     acc = 0;
     for (const v of pool.values()) {
       if (overlay) takeover(v, t);
-      else if (v.static || (v.kind === 'agent' && low())) continue;
+      else if (v.static || (v.kind.startsWith('agent') && low())) continue;
       else if (v.kind === 'factory' && (v.low = low()) && v.key === factoryKey(v.seed, t - (v.t0 ?? 0), { stall: !!v.stall, loop: v.t0 == null, low: true })) continue;
       else DRAW[v.kind](v, t);
       v.tex.needsUpdate = true;
@@ -565,5 +592,5 @@ export function createScreens({ low = () => false } = {}) {
     for (const m of mats) if (m.userData.bright) m.color.setScalar(b * (m.userData.eraGlow ?? 1));
   }
 
-  return { material, agentMaterial, startFactory, deskMaterial, wallMaterial: () => wallMat, windowMaterial: () => winMat, setWindowView,setAutomation, alarm, update, setBrightness, setEra, setOverlay, nocMaterial, setNoc, nocMisread, get nocAllClear() { return noc.misread > 0 && MISREAD_S - noc.misread < MISREAD_GREEN; }, get overlay() { return overlay; } };
+  return { material, agentMaterial, agentsMaterial, setAgentsRed, agentTiles: AGENT_TILES, startFactory, deskMaterial, wallMaterial: () => wallMat, windowMaterial: () => winMat, setWindowView,setAutomation, alarm, update, setBrightness, setEra, setOverlay, nocMaterial, setNoc, nocMisread, get nocAllClear() { return noc.misread > 0 && MISREAD_S - noc.misread < MISREAD_GREEN; }, get overlay() { return overlay; } };
 }

@@ -4,7 +4,7 @@ import { createFirstPerson } from './firstperson.js';
 
 // A 10 x 8 m room with one desk-sized block, the door on the +z wall, and staff as plain records.
 function world({ obstacles = [{ x0: -0.5, x1: 0.5, z0: -1, z1: 0 }], people = {} } = {}) {
-  const office = { current: { L: { W: 10, D: 8 }, zones: { door: { x: 0, z: 3.7 } } }, obstacles: () => obstacles };
+  const office = { current: { L: { W: 10, D: 8 }, zones: { door: { x: 0, z: 3.7 } } }, obstacles: () => obstacles, agentFloor: [] };
   const staff = {
     people,
     charOf: (id) => (people[id] ? { probe: () => people[id] } : null),
@@ -49,6 +49,14 @@ test('a blocked diagonal slides along the furniture instead of stopping', () => 
   for (let i = 0; i < 20; i++) { fp.input({ moveZ: 1, moveX: 1 }); fp.step(1 / 60); }
   expect(Math.abs(fp.camera.position.x)).toBeGreaterThan(0.3);
   expect(fp.camera.position.z).toBeGreaterThanOrEqual(0.2 - 1e-9);
+});
+
+test("an agent's bot blocks the player's own walk", () => {
+  const { fp, office } = world({ obstacles: [] });
+  office.agentFloor = [{ x0: -0.25, x1: 0.25, z0: -0.25, z1: 0.25 }];
+  fp.walk({ x: 0, z: 2, yaw: Math.PI });
+  for (let i = 0; i < 300; i++) { fp.input({ moveZ: 1 }); fp.step(1 / 60); }
+  expect(fp.camera.position.z).toBeGreaterThanOrEqual(0.45 - 1e-9);
 });
 
 test('people block a walker too', () => {

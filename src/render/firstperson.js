@@ -80,7 +80,7 @@ export function createFirstPerson({ getOffice, getStaff, onAutoExit = () => {} }
     const office = getOffice(), L = office?.current?.L;
     if (!L) return true;
     if (Math.abs(x) > L.W / 2 - BODY_R || Math.abs(z) > L.D / 2 - BODY_R) return true;
-    for (const o of office.obstacles()) if (x > o.x0 - BODY_R && x < o.x1 + BODY_R && z > o.z0 - BODY_R && z < o.z1 + BODY_R) return true;
+    for (const o of [...office.obstacles(), ...office.agentFloor]) if (x > o.x0 - BODY_R && x < o.x1 + BODY_R && z > o.z0 - BODY_R && z < o.z1 + BODY_R) return true;
     for (const p of getStaff()?.positions() ?? []) if (Math.hypot(p.x - x, p.z - z) < PERSON_R + BODY_R) return true;
     return false;
   }

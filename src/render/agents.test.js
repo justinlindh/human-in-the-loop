@@ -1,5 +1,7 @@
-import { expect, it } from 'vitest';
-import { agentKeys, assignPlaces, covers, planStations, FNS } from './agents.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { agentKeys, assignPlaces, covers, givesWay, planStations, FNS } from './agents.js';
 import { createNav, stageLayout } from './layout.js';
 
 const dials = (level) => Object.fromEntries(FNS.map((fn) => [fn, { level }]));
@@ -37,6 +39,141 @@ it('keeps people at their desks in view of the default camera', () => {
   const plan = planStations({ ...at, seats });
   expect(hidden(plan)).toBe(0);
   expect(plan.length).toBeGreaterThanOrEqual(24);
+});
+
+it('keeps what is written on a whiteboard in view', () => {
+  const L = stageLayout(1), door = { x: L.door.x + 0.5 - L.W / 2, z: L.door.y + 0.5 - L.D / 2 };
+  const rects = [{ x0: -1, x1: 1, z0: -0.2, z1: 0.2 }], boards = [-0.5, 0, 0.5].map((x) => ({ x, z: 0 })), written = { far: 0.95, side: 0.4 };
+  const at = { L, nav: createNav(L, rects), rects, door, most: 80 };
+  const hiding = (plan) => plan.filter((p) => boards.some((b) => covers(p.x, p.z, b, written))).length;
+  expect(hiding(planStations(at))).toBeGreaterThan(0);
+  expect(hiding(planStations({ ...at, boards }))).toBe(0);
+});
+
+it('tells which of the four views a station hides somebody from', () => {
+  const s = { x: 0, z: 0 }, hides = (x, z) => [0, 1, 2, 3].filter((view) => covers(x, z, s, { view }));
+  expect([hides(0.6, 0.6), hides(0.6, -0.6), hides(-0.6, -0.6), hides(-0.6, 0.6)]).toEqual([[0], [1], [2], [3]]);
+  expect(hides(2, 2)).toEqual([]);
+});
+
+it('gives way to whoever needs its floor, and to a staged scene it would hide', () => {
+  const p = { x: 0, z: 0, rect: { x0: -0.25, x1: 0.25, z0: -0.25, z1: 0.25 } }, gives = (who, view) => givesWay(p, { path: [], ...who }, view);
+  expect(gives({ x: 0.4, z: 0 })).toBe(true);
+  expect(gives({ x: 0.4, z: 0, seated: true })).toBe(false);
+  expect(gives({ x: 0.8, z: 0 })).toBe(false);
+  // On their way over it, but only once they are near.
+  expect(gives({ x: -1.5, z: 0, path: [{ x: 3, z: 0 }] })).toBe(true);
+  expect(gives({ x: -4, z: 0, path: [{ x: 3, z: 0 }] })).toBe(false);
+  expect(gives({ x: -1.5, z: 0, path: [{ x: -1.5, z: 1 }, { x: 3, z: 1 }] })).toBe(false);
+  expect(gives({ x: -1, z: 1.6, path: [{ x: -1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 0 }] })).toBe(false);
+  expect(gives({ x: -1, z: 1, path: [{ x: -1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 0 }] })).toBe(true);
+  // Behind it, as the camera sees them, in view 0 and in view 2.
+  expect([0, 2].map((view) => gives({ x: -1.2, z: -1.2, staged: true }, view))).toEqual([true, false]);
+  expect([0, 2].map((view) => gives({ x: 1.2, z: 1.2, staged: true }, view))).toEqual([false, true]);
+  expect(gives({ x: -1.2, z: -1.2 }, 0)).toBe(false);
+  // Where a staged person is going to stand counts already.
+  expect(gives({ x: -6, z: 6, staged: true, path: [{ x: -1.2, z: -1.2 }] }, 0)).toBe(true);
+});
+
+// The whole renderer on the studio engine, in a process of its own: the dials go up, the view turns, an outage
+// comes, the dials go down again. Then a minute in a full garage, and a move to an office without agents.
+const ROOT = resolve(__dirname, '../..');
+function play() { return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { createMockSim } = await at('src/dev/mockSim.js');
+  let S = createMockSim({ scenario: 'floor', seed: 7 }).state;
+  const { R, clock } = await createRuntime({ state: S, quality: 'medium' });
+  const dial = (level) => { for (const f of Object.keys(S.automation)) S.automation[f].level = level; };
+  const run = (seconds) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); } };
+  const heard = [], glances = [];
+  window.addEventListener('hitl:agents', (e) => heard.push(e.detail));
+  dial(0); run(3);
+  const old = R.agents.count;
+  heard.length = 0;
+  dial(1); run(1);
+  const early = R.agents.units.filter((u) => u.k > 0).length;
+  run(7);
+  const units = R.agents.units, faces = R.agents.group.children.find((m) => m.name === 'faces');
+  // How far the screens look away from the camera, at most, in degrees.
+  const away = () => {
+    const p = faces.geometry.attributes.position, V = (i) => [p.getX(i), p.getY(i), p.getZ(i)], cam = Math.PI / 4 + R.yawStep * Math.PI / 2;
+    let worst = 0;
+    for (let i = 0; i < faces.geometry.drawRange.count / 6; i++) {
+      const [a, b] = [V(i * 4), V(i * 4 + 1)], ux = b[0] - a[0], uz = b[2] - a[2];
+      const yaw = Math.atan2(-uz, ux);
+      worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(yaw - cam), Math.cos(yaw - cam))));
+    }
+    return Math.round(worst * 180 / Math.PI);
+  };
+  const lit = () => faces.geometry.drawRange.count / 6, views = [away()], shown = [lit()];
+  for (let v = 0; v < 3; v++) { R.rotateView(1); run(3); views.push(away()); shown.push(lit()); }
+  const up = heard.splice(0);
+  const free = units.filter((u) => u.id.startsWith('desk:')).length, floor = R.office.agentFloor.length;
+  const red = [!!faces.material.userData.red];
+  for (const o of [{ productId: 'none', weeks: 1 }, null]) { S.outage = o; run(0.2); red.push(!!faces.material.userData.red); }
+  dial(0); run(8);
+  const down = heard.splice(0), left = R.agents.units.length, still = R.office.agentFloor.length;
+
+  S = createMockSim({ scenario: 'garage', seed: 7 }).state;
+  dial(1); run(6);
+  // Metres between the nearest bot that is up and anybody on their feet, and how many bots ducked.
+  let near = 9, ducked = new Set();
+  for (let i = 0; i < 60 * 30; i++) {
+    clock.tick(); R.sync(S); R.render(1 / 30, { draw: false });
+    const who = R.agents.people().filter((p) => !p.seated);
+    for (const u of R.agents.units) if (u.x !== undefined) {
+      if (u.duck) ducked.add(u.id);
+      if (u.duck < 0.5) for (const p of who) near = Math.min(near, Math.max(Math.abs(p.x - u.x), Math.abs(p.z - u.z)));
+    }
+  }
+  heard.length = 0;
+  S = createMockSim({ scenario: 'floor', seed: 7 }).state;
+  dial(0); run(1);
+  console.log('RESULT ' + JSON.stringify({ old, early, units: units.length, free, floor, views, shown, red, up, down, left, still, near, ducked: ducked.size, moved: heard }));
+  process.exit(0);
+`; }
+
+describe('in the office', () => {
+  let out;
+  beforeAll(() => {
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', play()], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
+    const line = run.stdout.split('\n').find((l) => l.startsWith('RESULT '));
+    if (!line) throw new Error(run.stderr.slice(-2000));
+    out = JSON.parse(line.slice(7));
+  }, 120000);
+
+  it('brings the agents up one after another, a free desk first, and says so', () => {
+    expect(out.old).toBe(0);
+    expect(out.early).toBeGreaterThan(1);
+    expect(out.early).toBeLessThan(12);
+    expect(out.units).toBe(24);
+    expect(out.free).toBeGreaterThan(0);
+    expect(out.free).toBeLessThan(24);
+    expect(out.floor).toBe(24 - out.free);
+    expect(out.up.map((h) => h.phase)).toEqual([...Array(out.free).fill('desk'), ...Array(24 - out.free).fill('in')]);
+    expect(out.up.map((h) => h.running)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
+  });
+  it('turns their screens to the camera in all four views', () => {
+    for (const n of out.shown) expect(n).toBeGreaterThan(8);
+    for (const deg of out.views) expect(deg).toBeLessThanOrEqual(46);
+  });
+  it('turns their screens red for as long as an outage lasts', () => {
+    expect(out.red).toEqual([false, true, false]);
+  });
+  it('lets nobody walk into a bot: it ducks first', () => {
+    expect(out.ducked).toBeGreaterThan(0);
+    expect(out.near).toBeGreaterThan(0.33);
+  });
+  it('says that nobody runs any more when the next office has no agents', () => {
+    expect(out.moved).toEqual([{ phase: 'here', fn: null, running: 0 }]);
+  });
+  it('sends them all away when the dials go down, and gives the floor back', () => {
+    expect(out.down.map((h) => h.phase)).toEqual(Array(24).fill('out'));
+    expect(out.down.at(-1).running).toBe(0);
+    expect(out.left).toBe(0);
+    expect(out.still).toBe(0);
+  });
 });
 
 it.each([0, 1, 2])('finds places in office %i that keep all the floor reachable from the door', (stage) => {
