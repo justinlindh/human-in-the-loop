@@ -20,6 +20,12 @@ describe('how many are on it and how many it needs', () => {
     expect(staffingNote(company('engineer', 0), 'maintenance')).toBe('1 on it, enough');
     expect(staffingNote(company('designer', 0), 'maintenance')).toBe('1 on it, not enough');
   });
+  it('does not say enough after somebody is taken off, before a week has run', () => {
+    const s = company('engineer', 150000);
+    s.ops.maintenanceShortfall = 0;
+    expect(staffingNote(s, 'maintenance')).toMatch(/^1 of \d+$/);
+    expect(upkeepRow(s)).toBeUndefined();
+  });
   it('counts support with the share covered', () => {
     expect(staffingNote(company('engineer', 400000, 'support'), 'support')).toMatch(/^1 of \d+, \d+% covered$/);
     expect(staffingNote(company('engineer', 0, 'support'), 'support')).toBe('');
