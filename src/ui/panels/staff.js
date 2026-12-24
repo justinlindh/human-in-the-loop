@@ -17,11 +17,12 @@ import { trainOffer, trainReason } from '../../sim/training.js';
 import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
 import { createWire } from '../next/beads.js';
-import { peopleList } from './peopleList.js';
+import { peopleList, groupsOf } from './peopleList.js';
 import { compareView } from './compare.js';
 import { personPage } from './personPage.js';
+import { touchUI } from '../media.js';
 import { recordStats, recordLine, recordLeaders, hasRecord } from '../record.js';
-import { meaningShown, TIRED_STAMINA, energyOf, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
+import { meaningShown, energyOf, isTired, strainOf, STRAIN_WARN, agentsHere } from '../v2content.js';
 
 // Career path picker for a senior with pathPending.
 // What grew since a card was last opened, as short phrases.
@@ -100,8 +101,13 @@ function pathBadge(p) {
 }
 
 const SEN_ORDER = { junior: 0, mid: 1, senior: 2 };
+// The face says burnt out; the line says which cause it is and what it takes. With Energy to spare it is
+// low meaning. Spent Energy comes back only with time away from work.
+const burnoutWhy = (p) => (p.mood !== 'burnout' ? null
+  : strainOf(p) < B.strainRecoveredBelow ? 'Burnt out: the work feels empty' : 'Burnt out: needs time off to recover');
 const COLS = [
   { id: 'name', label: 'Name', key: (p) => p.name },
+  { id: 'energy', label: 'Energy', key: (p) => energyOf(p) },
   { id: 'role', label: 'Role', key: (p) => p.role },
   { id: 'level', label: 'Level', key: (p) => SEN_ORDER[p.seniority] * 100 + p.level },
   { id: 'salary', label: 'Pay/wk', key: (p) => p.salary ?? 0 },
@@ -158,7 +164,7 @@ export function staffPanel(ctx, arg) {
     (s, bind) => renderDetail(s, bind));
   if (ctx.next) detail.el.classList.add('nx-pp');
   const hire = hireView(ctx);
-  if (arg?.tab === 'hire') hire.focus(arg.job, arg.desk);
+  if (arg?.tab === 'hire') hire.focus(arg.job, arg.desk, arg.candidateId);
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
   let sqShown = null;
   // On the new screen the team is a list by what people do, with everyone's figures side by side behind Compare.
@@ -191,23 +197,37 @@ export function staffPanel(ctx, arg) {
     if (body) body.scrollTop = v === team() ? listAt : 0;
   }
 
+  // The team as the table shows it.
+  function tableOrder(s) {
+    const col = COLS.find((c) => c.id === sort.col && (meaningShown(s) || c.id !== 'meaning')) ?? COLS.find((c) => c.id === 'role');
+    return [...s.staff].sort((a, b) => {
+      const ka = col.key(a), kb = col.key(b);
+      return (ka < kb ? -1 : ka > kb ? 1 : 0) * sort.dir || a.name.localeCompare(b.name);
+    });
+  }
+
+  // Previous and Next on a person's page follow the list the player came from.
+  function step(by) {
+    const s = ctx.getState();
+    const order = !ctx.next ? tableOrder(s) : comparing ? compare.order(s) : groupsOf(s).flatMap((g) => g.people);
+    const at = order.findIndex((x) => x.id === detailId);
+    if (at < 0) return;
+    detailId = order[(at + by + order.length) % order.length].id;
+    sinceFor = null;
+    landing = null;
+    render();
+  }
+
   function renderTable(s, bind) {
-    // Before Meaning is revealed, the column shows stamina with a tired marker.
     const showM = meaningShown(s);
-    const energy = (p) => p.stamina ?? 0;
-    const tiredOut = (p) => (p.stamina ?? 100) < TIRED_STAMINA;
-    const cols = COLS.map((c) => (c.id === 'meaning' && !showM ? { ...c, label: 'Energy', key: energy } : c));
+    const cols = COLS.filter((c) => showM || c.id !== 'meaning');
     const head = h('tr', null, ...cols.map((c) => {
-      const th = h('th', { onclick: () => { sort = sort.col === c.id ? { col: c.id, dir: -sort.dir } : { col: c.id, dir: c.id === 'meaning' ? 1 : 1 }; table.update(ctx.getState(), true); } },
+      const th = h(`th.c-${c.id}`, { onclick: () => { sort = sort.col === c.id ? { col: c.id, dir: -sort.dir } : { col: c.id, dir: c.id === 'meaning' ? 1 : 1 }; table.update(ctx.getState(), true); } },
         c.label, sort.col === c.id ? h('span.sort', null, ' ', icon(sort.dir > 0 ? 'sort.up' : 'sort.down')) : null);
       toggleClass(th, 'on', sort.col === c.id);
       return th;
     }));
-    const col = cols.find((c) => c.id === sort.col);
-    const rows = [...s.staff].sort((a, b) => {
-      const ka = col.key(a), kb = col.key(b);
-      return (ka < kb ? -1 : ka > kb ? 1 : 0) * sort.dir || a.name.localeCompare(b.name);
-    });
+    const rows = tableOrder(s);
     const body = h('tbody');
     // Track record leaders, recomputed once a week rather than per row per frame.
     let leaders = new Map(), leadersWeek = null;
@@ -220,7 +240,9 @@ export function staffPanel(ctx, arg) {
       grew.style.display = ctx.growth?.hasUnseen(p.id) ? '' : 'none';
       let recWeek = null;
       const tired = h('span.tired', { title: 'Running low on energy' }, icon('battery.low', { size: 16 }));
-      const mWire = createWire('stamina');
+      const eWire = createWire('stamina');
+      const eVal = h('span.num');
+      const mWire = showM ? createWire('stamina') : null;
       const mVal = h('span.num');
       const kWire = createWire('know');
       const kVal = h('span.num');
@@ -230,11 +252,12 @@ export function staffPanel(ctx, arg) {
           s.outage?.responderIds?.includes(p.id) ? h('span.pill.tiny.bad', { title: 'Responding to the outage; back to their work at the all-clear' }, icon('tray.outage', { size: 11 }), ' Responding') : null,
           squadOf(s, p.id) ? h('span.pill.tiny.squadpill', { title: 'Squad' }, icon('team', { size: 11 }), ` ${squadOf(s, p.id).name}`) : null,
           p.remote ? h('span.pill.tiny.remote', { title: 'Working from home this week' }, icon('home', { size: 11 }), ' Home') : null, pathBadge(p), grew, top, rec))),
+        h('td.ecol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', { dataset: { label: 'Energy' } }, h('span.mico', null, icon(`mood.${p.mood}`, { size: 24 })), eWire.el, eVal, tired)),
         h('td.rcol', null, roleChip(p.role)),
         h('td.lcol', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
         h('td.paycol.num', null, pay),
         h('td.bestcol', null, bestChip(p)),
-        h('td.mcol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', { dataset: { label: showM ? 'Meaning' : 'Energy' } }, h('span.mico', null, icon(`mood.${p.mood}`, { size: 19 })), mWire.el, mVal, tired)),
+        showM ? h('td.mcol', null, h('div.row', { dataset: { label: 'Meaning' } }, mWire.el, mVal)) : null,
         h('td.kcol', null, h('div.row', null, kWire.el, kVal)),
         h('td.acol', null, assignSelect(ctx, s, p)),
         h('td.tr', null, ...traitChips(p.traits, s)));
@@ -244,12 +267,16 @@ export function staffPanel(ctx, arg) {
         const cur = st.staff.find((x) => x.id === p.id);
         if (!cur) return;
         setText(pay, fmtMoney(cur.salary ?? 0));
-        const v = showM ? cur.meaning : energy(cur);
-        mWire.set(v, { jump: true });
-        const worn = tiredOut(cur);
-        mWire.tint(showM ? moodColor(cur) : worn ? 'var(--debt)' : '');
-        setText(mVal, Math.round(v));
+        const worn = isTired(cur);
+        eWire.set(energyOf(cur), { jump: true });
+        eWire.tint(worn ? 'var(--debt)' : '');
+        setText(eVal, energyOf(cur));
         tired.style.display = worn ? '' : 'none';
+        if (mWire) {
+          mWire.set(cur.meaning, { jump: true });
+          mWire.tint(moodColor(cur));
+          setText(mVal, Math.round(cur.meaning));
+        }
         kWire.set(cur.knowledge, { jump: true });
         setText(kVal, Math.round(cur.knowledge));
         if (st.week !== recWeek) {
@@ -276,7 +303,7 @@ export function staffPanel(ctx, arg) {
         h('span', { class: juniors && mentored < juniors ? 'pill warn' : 'pill' }, icon('mentor'), ` ${mentored}/${juniors} juniors mentored`),
         h('span.spacer'),
         h('button.btn.small.primary.main', { onclick: () => { tab = 'hire'; t.set('hire'); render(); } }, icon('hire'), ' Hire people')),
-      h('table.stafftable', null, h('thead', null, head), body),
+      h(showM ? 'table.stafftable.hasm' : 'table.stafftable', null, h('thead', null, head), body),
     ];
   }
 
@@ -401,28 +428,35 @@ export function staffPanel(ctx, arg) {
     // Running on empty for a while: say so, with the two levers that help right now.
     const strain = strainOf(p);
     const onProject = p.assignment.type === 'project';
-    const emptyCard = !ctx.next && strain >= STRAIN_WARN ?h('div.card.emptywarn', null,
+    const emptyCard = !ctx.next && !away && strain >= STRAIN_WARN ? h('div.card.emptywarn', null,
       icon('battery.low', { size: 22 }),
-      h('div', { style: { flex: 1, minWidth: 0 } }, h('b', { text: `Running on empty (strain ${Math.round(strain)})` }),
-        h('div.small', { text: 'Too much load for too long. Keep this up and burnout comes next, then a resignation letter.' })),
+      h('div', { style: { flex: 1, minWidth: 0 } }, h('b', { text: `Running on empty (Energy ${energyOf(p)})` }),
+        h('div.small', { text: p.mood === 'burnout'
+          ? 'Still at work with nothing left. Time off is what brings them back.'
+          : 'Too much load for too long. Keep this up and burnout comes next, then a resignation letter.' })),
       h('div.row.wrap', null,
         h('button.btn.small', { disabled: p.assignment.type === 'idle', title: onProject ? 'Take them off their project for now' : '', onclick: () => { if (assign('idle').ok) ctx.sfx('click'); } }, 'Lighter load'),
-        h('button.btn.small.go', { disabled: away || booked, title: 'Two weeks away. Strain drops fast.', onclick: () => { if (ctx.act({ type: 'timeOff', staffId: p.id }).ok) ctx.sfx('confirm'); } }, booked ? 'Leave booked' : 'Time off'))) : null;
+        h('button.btn.small.go', { disabled: away || booked, title: 'Two weeks away. Energy comes back fast.', onclick: () => { if (ctx.act({ type: 'timeOff', staffId: p.id }).ok) ctx.sfx('confirm'); } }, booked ? 'Leave booked' : 'Time off'))) : null;
     // Time off is offered on the running-on-empty card, and here for a burnt-out person or when an advisor points at it.
     const hiTime = landing?.focus === 'timeOff' ? '.advhi' : '';
     if (!emptyCard && (ctx.next || p.mood === 'burnout' || landing?.focus === 'timeOff')) {
-      acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Time off'), h('span.small.muted', { text: ctx.next ? 'Two weeks away. Energy comes back fast.' : 'Two weeks away. Strain drops fast.' }),
+      acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Time off'), h('span.small.muted', { text: 'Two weeks away. Energy comes back fast.' }),
         h(`button.btn.small.go${hiTime}`, { disabled: away || booked, onclick: () => { if (ctx.act({ type: 'timeOff', staffId: p.id }).ok) ctx.sfx('confirm'); } }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));
     }
     if (landing?.focus === 'timeOff') emptyCard?.querySelector('.btn.go')?.classList.add('advhi');
     if (landing?.focus && landing.note) (acts.querySelector('.advhi') ?? emptyCard?.querySelector('.advhi'))?.before(h('div.small.advnote', { text: landing.note }));
+    const why = h('div.small.moodwhy');
+    bind((st) => { const c = st.staff.find((x) => x.id === p.id); const text = c && burnoutWhy(c); setText(why, text ?? ''); why.style.display = text ? '' : 'none'; });
+    const pager = s.staff.length < 2 ? null : h('div.pager', null,
+      h('button.btn.small.pnav', { type: 'button', title: 'Previous person (left arrow)', onclick: () => step(-1) }, icon('arrow.back'), ' Previous'),
+      h('button.btn.small.pnav', { type: 'button', title: 'Next person (right arrow)', onclick: () => step(1) }, 'Next ', icon('caret.right')));
     if (ctx.next) {
       return personPage(ctx, s, p, bind, {
-        back, landing: landingCard, acts, assign: assignSelect(ctx, s, p, !!landing?.assign), leave: fire,
+        pager, back, landing: landingCard, acts, assign: assignSelect(ctx, s, p, !!landing?.assign), leave: fire,
         path: p.pathPending ? h('button.btn.primary', { onclick: () => openPathPicker(ctx, p.id) }, icon('path'), ' Choose a career path') : null,
         growth: [
           h('div.row', null, h('b.num', { text: `Lv ${p.level}` }), h('div.bar', { style: { flex: 1 } }, xpFill), xpText),
-          h('div.small.muted', { text: `Salary ${fmtMoney(p.salary)}/wk · hired week ${p.hiredWeek}` }),
+          h('div.small.muted', { text: `Hired week ${p.hiredWeek}` }),
           p.path ? h('div.pathinfo', null, h('b', null, p.legend ? icon('legend') : icon('path'), ` ${p.legend ? 'Legend ' : ''}${PATHS[p.path]?.name ?? p.path}`),
             h('div.small.muted', { text: PATHS[p.path]?.desc ?? '' })) : null,
           h('div.section', null, h('h3', null, 'Condition'),
@@ -448,7 +482,8 @@ export function staffPanel(ctx, arg) {
       });
     }
     return [
-      h('div.row', null, back, h('span.spacer'), h('span.faint.small', { text: 'Tip: click people in the office to open this.' })),
+      h('div.row.wrap.detailbar', null, back, h('span.spacer'), pager),
+      h('div.faint.small.detailtip', { text: `Tip: ${touchUI() ? 'tap' : 'click'} people in the office to open this.` }),
       landingCard,
       emptyCard,
       h('div.detail', null,
@@ -460,18 +495,20 @@ export function staffPanel(ctx, arg) {
           h('div.small.muted', { text: `Salary ${fmtMoney(p.salary)}/wk · hired week ${p.hiredWeek}` }),
           recBox,
           h('div.moodbadge', { style: { background: mood.color } }, icon(`mood.${p.mood}`), ` ${mood.name}`),
+          why,
+          // The job picker comes before the longer matter: on a phone what follows it is off the screen.
+          h('div.small', null, h('b', { text: 'Doing: ' }), doingText(s, p)),
+          assignSelect(ctx, s, p, !!landing?.assign),
           p.pathPending ? h('button.btn.primary', { onclick: () => openPathPicker(ctx, p.id) }, icon('path'), ' Choose a career path')
             : p.path ? h('div.pathinfo', null, h('b', null, p.legend ? icon('legend') : icon('path'), ` ${p.legend ? 'Legend ' : ''}${PATHS[p.path]?.name ?? p.path}`),
               h('div.small.muted', { text: PATHS[p.path]?.desc ?? '' })) : null,
-          h('div.small', null, h('b', { text: 'Doing: ' }), doingText(s, p)),
-          ctx.firstPerson?.available() ? h('button.btn.small.seeas', { type: 'button', title: 'Look through their eyes', onclick: () => ctx.firstPerson.seeAs(p.id, p.name.split(' ')[0]) }, 'See as ', p.name.split(' ')[0]) : null,
-          assignSelect(ctx, s, p, !!landing?.assign)),
+          ctx.firstPerson?.available() ? h('button.btn.small.seeas', { type: 'button', title: 'Look through their eyes', onclick: () => ctx.firstPerson.seeAs(p.id, p.name.split(' ')[0]) }, 'See as ', p.name.split(' ')[0]) : null),
         h('div.dmid', null,
-          h('div.section', null, h('h3', null, 'Skills', h('span.aside', null, strengthChip(p))),
-            ...STATS.map((st) => statBar(h('span.skname', null, icon(st.icon, { size: 14 }), ` ${st.skill}`), (c) => c.skills[st.id], st.color, 100, (v) => Math.round(v), `drives ${st.product}`))),
           h('div.section', null, h('h3', null, 'Condition'),
-            showM ? statBar('Meaning', (c) => c.meaning, moodColor(p)) : null,
-            statBar('Stamina', (c) => c.stamina, (c) => ((c.stamina ?? 100) < TIRED_STAMINA ? 'var(--debt)' : 'var(--stamina)')),
+            statBar('Energy', energyOf, (c) => (isTired(c) ? 'var(--debt)' : 'var(--stamina)')),
+            showM ? statBar('Meaning', (c) => c.meaning, moodColor(p)) : null),
+          h('div.section', null, h('h3', null, 'Skills', h('span.aside', null, strengthChip(p))),
+            ...STATS.map((st) => statBar(h('span.skname', null, icon(st.icon, { size: 14 }), ` ${st.skill}`), (c) => c.skills[st.id], st.color, 100, (v) => Math.round(v), `drives ${st.product}`)),
             statBar('Know-how', (c) => c.knowledge, '#3fb6b0'),
             statBar('Speed', (c) => c.speed, '#9b6bff', 1.2, (v) => `${v.toFixed(2)}x`)),
           showM ? h('div.section', null, h('h3', null, 'Meaning lately'), spark) : null),
@@ -493,6 +530,12 @@ export function staffPanel(ctx, arg) {
   return {
     el: host,
     tabs: t.el,
+    // Left and right walk the team while a person's page is open.
+    onKey(e) {
+      if (tab !== 'team' || !detailId || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return false;
+      step(e.key === 'ArrowLeft' ? -1 : 1);
+      return true;
+    },
     update(s) {
       t.setLabel('team', `Team (${s.staff.length})`);
       t.setLabel('hire', `Hire (${s.candidates.length})`);
@@ -504,8 +547,9 @@ export function staffPanel(ctx, arg) {
     },
     show(a) {
       if (a?.tab === 'squads') { if (tab !== 'squads') { tab = 'squads'; detailId = null; t.set('squads'); render(); } squads.focus(a.squadId); }
-      else if (a?.tab === 'hire') { hire.focus(a.job, a.desk); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
+      else if (a?.tab === 'hire') { hire.focus(a.job, a.desk, a.candidateId); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
       else if (a?.staffId) { tab = 'team'; detailId = a.staffId; landing = landingOf(a); t.set('team'); render(); showFocus(); }
+      else if (a?.tab === 'team') { tab = 'team'; detailId = null; landing = null; t.set('team'); render(); }
     },
   };
 }

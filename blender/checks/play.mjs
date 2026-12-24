@@ -7,6 +7,7 @@
 //        [--choose 'event_id=1,other=0'] [--default-choice 0] [--decision-hold 2]
 //        [--out clip.mp4] [--log log.json] [--log-js '<js over S, R>'] [--every 1]
 //        [--focus-yield] [--panels] [--ease-rate 4] [--keep-frames] [--size 1280x720] [--software] [--timeout 600]
+//        [--query 'ui=next']   page parameters, as the game's address takes them
 //
 // The snapshot loads through the title screen's Continue path and the game's own loop runs on
 // virtual time (loop-page.mjs), so decision freezes, spotlights and the UI behave as for a player.
@@ -93,7 +94,7 @@ await server.listen();
 const { browser } = await launchChromium(chromium, { mode: glMode({ argv }), label: 'play' });
 let code = 0;
 try {
-  const { page, errors } = await openLoopPage(browser, server.resolvedUrls.local[0], file, { width: W, height: H_PX });
+  const { page, errors } = await openLoopPage(browser, server.resolvedUrls.local[0], file, { width: W, height: H_PX, query: opt('query') });
   const started = await page.evaluate(({ focus, zoom }) => {
     const H = window.__HITL, R = window.__hitlRender;
     const r = H.controls.continueGame();

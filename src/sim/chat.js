@@ -11,6 +11,7 @@ import { ITEMS } from '../data/items.js';
 import { incumbentFor } from '../data/incumbents.js';
 import { eraLines } from './eras.js';
 import { talkSystem } from './talk.js';
+import { idleSaidEnough } from './idle.js';
 
 const REACTIONS = {
   win: ['🎉', '🚀', '👏', '🔥', '💯'],
@@ -216,11 +217,13 @@ export function chatSystem(ctx) {
   const p = pick(ctx.rng, team);
   const key = chatterKey(state, p);
   const pool = eraLines(state, periodChatter(state, key, CHATTER[key])).filter((line) => !recent.includes(line));
+  // Someone who keeps quiet still picks a line, so the game's random numbers stay the same.
+  const quiet = key === 'idle' && idleSaidEnough(state, p);
   for (let tries = 0; tries < 4 && pool.length; tries++) {
     const line = pick(ctx.rng, pool);
     const text = fillChat(state, ctx.rng, line, { speaker: p });
     if (text !== null) {
-      emitChat(ctx, { person: p, text });
+      if (!quiet) emitChat(ctx, { person: p, text });
       recent.push(line);
       break;
     }

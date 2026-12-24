@@ -2,7 +2,7 @@ import { B } from '../sim/balance.js';
 import { GROWTH, DEAL } from './growth-tune.js';
 import { createMomentSpeech } from './moment-speech.js';
 import { createSpeechBudget } from './speech-budget.js';
-import { createStandupSpeech, standupContext, standupRevision, standupText } from './standup-speech.js';
+import { createStandupSpeech, standupContext, standupRevision, standupText, silentMark } from './standup-speech.js';
 import * as THREE from 'three';
 import { createCharacter, LYING, RETAIL_BOX_TINTS } from './character.js';
 import { wardrobeEra } from './wardrobe.js';
@@ -2255,8 +2255,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // The last step of a frame: everyone on the floor, pets included, is drawn clear of everyone else
   // (crowd.js).
-  const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z) });
+  const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z), room: (x, z) => office.nav().room(x, z) });
   const STAND_TURN = 0.8;  // how far someone standing turns for a passer, against a walker's 1
+  const LEAN_M = 0.16;     // how far the lean away from a passer takes a head sideways (PASS in character.js)
   const NO_WAY = [], crowdList = [], robotBody = { id: 'robot', give: 0, r: 0.28, petsOnly: true };
 
   // How freely someone gives way. Whoever is seated, lying, at an item or in place in a scene stays
@@ -2305,9 +2306,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // of turns to the side they come from, and leans out of their way.
   function turnFor(b) {
     const ry = b.id.char.root.rotation.y, c = Math.cos(ry), s = Math.sin(ry), left = b.tx * c - b.tz * s;
-    if (!b.still) return b.id.char.setPass(left);
+    const pass = (side, ahead) => {
+      const away = -Math.sign(side) * LEAN_M;
+      b.id.char.setPass(side, ahead, side ? crowd.leanRoom(b, away * c, -away * s) : 1);
+    };
+    if (!b.still) return pass(left);
     const from = b.fx * c - b.fz * s, ahead = b.tx * s + b.tz * c;
-    return b.id.char.setPass((Math.abs(from) > Math.abs(left) ? from : left) * STAND_TURN, ahead * STAND_TURN);
+    return pass((Math.abs(from) > Math.abs(left) ? from : left) * STAND_TURN, ahead * STAND_TURN);
   }
 
   // The walk grid doesn't know where people are: someone right behind another going the same way holds
@@ -2896,7 +2901,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let standupCount = 0;
 
   function deskStandup(lines) {
-    for (const l of lines) emote(recs.get(l.staffId), l.text ? 'lightbulb' : 'zzz', 1.4);
+    for (const l of lines) {
+      const r = recs.get(l.staffId), mark = l.text ? 'lightbulb' : r && silentMark(r.staff, isTired(r.staff));
+      if (mark) emote(r, mark, 1.4);
+    }
     // While a staged standup is still talking, the desk week stays silent so bubbles never overlap.
     if (speed >= 4 || standup) return;
     const said = lines.filter((l) => l.text).sort((a, b) => a.text.length - b.text.length)[0];
@@ -3065,6 +3073,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       st.speech.step(dt, l => {
         const r = recs.get(l.staffId);
         if (!r || r.hidden || !r.temp?.standup) return 'drop';
+        // Nothing to say and nothing to show: the turn passes to the next person.
+        if (!l.text && !silentMark(r.staff, isTired(r.staff))) return 'drop';
         return r.path.length || training.hushes(r) ? 'wait' : 'play';
       }, l => {
         const r = recs.get(l.staffId);
@@ -3078,7 +3088,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
           }
           return seconds;
         }
-        emote(r, r.staff.mood === 'burnout' ? 'zzz' : 'sweat', B.standupSilenceSeconds);
+        emote(r, silentMark(r.staff, isTired(r.staff)), B.standupSilenceSeconds);
         return B.standupSilenceSeconds;
       });
       if (st.speech.done) { st.phase = 'close'; st.t = 0; }
@@ -3358,6 +3368,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     shown(id) { const r = recs.get(id); return !!r && !r.hidden && r.mode === 'placed'; },
     // Floor positions of everyone visible, for effects that react to where people are.
     positions() { const out = []; for (const r of recs.values()) if (!r.hidden) out.push(r.pos); return out; },
+    // The same, of those on their feet and not on their way somewhere.
+    standing() { const out = []; for (const r of recs.values()) if (!r.hidden && !r.char.seated && !r.path.length) out.push(r.pos); return out; },
     // Everyone drawn within r of (x, z) on the floor, but `except`: [{ char, d, x, z }] with d their distance
     // and (x, z) where they stand.
     charsNear(x, z, r, except = null) {

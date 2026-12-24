@@ -87,7 +87,7 @@
     "hq-eras/low": {
       "calls": 530,
       "triangles": 565000,
-      "programs": 20,
+      "programs": 21,
       "textures": 58
     },
     "hq-eras/high": {
@@ -111,7 +111,7 @@
     "hq-web2/low": {
       "calls": 530,
       "triangles": 565000,
-      "programs": 19,
+      "programs": 20,
       "textures": 58
     },
     "hq-web2/high": {

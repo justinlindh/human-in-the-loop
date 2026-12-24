@@ -52,7 +52,7 @@ it('the outage clock says recall for a boxed product and down for a service', ()
 it('the all-clear says the disks are back for a boxed product and "back up" for a service', () => {
   const s = game(1);
   const p = addProduct(s);
-  const r = { productId: p.id, kind: 'supply_chain', severity: 3, weeks: 2 };
+  const r = { productId: p.id, kind: 'supply_chain', severity: 3, wentDown: true, weeks: 2 };
   expect(backUpTitle(s, r)).toBe(`${p.name} is back up · SEV3`);
   p.boxed = { stock: 0 };
   expect(backUpTitle(s, r)).toBe(`${p.name}'s fixed disks are back on shelves · SEV3`);

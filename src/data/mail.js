@@ -87,7 +87,7 @@ export const MAIL_TEMPLATES = [
     subject: ['Unlock 10x productivity with {model}', 'Your team deserves better tooling'],
     body: ['Hi! Companies like {company} are switching to us and seeing results. Which results? Great ones.\n\nCan I steal 15 minutes for a demo? I will bring slides. Many slides.'],
     options: [
-      { label: 'Take the 15 minutes', hint: 'Institutional knowledge up a little; a founder\'s strain up a little', effects: { ik: N.pitchKnowledge, strain: N.pitchStrain }, reply: 'Fine. Fifteen minutes. I am setting a timer.' },
+      { label: 'Take the 15 minutes', hint: 'Institutional knowledge up a little; a founder\'s energy down a little', effects: { ik: N.pitchKnowledge, strain: N.pitchStrain }, reply: 'Fine. Fifteen minutes. I am setting a timer.' },
       { label: 'Unsubscribe', hint: 'Nothing happens', effects: {}, reply: 'Please remove us from your list.' },
     ],
     ignored: { effects: {} } },

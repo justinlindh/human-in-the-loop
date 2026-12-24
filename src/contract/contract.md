@@ -95,6 +95,7 @@ Product = {
   userTest,      // null, or { problem, fixed }, copied from its project at launch (see "The first user test")
   scoreReason,   // saved; why the last version shipped scored what it did (see "Why a launch scored what it did"); null for an acquired product, and in a save without it until the next release
   scoreParts,    // saved; what that score was made of, kept so the next update can be compared with it. sim's own: UI and render never read it
+  launchNote,    // boolean, saved; true from a launch without a card until the player dismisses its note (see "Which launches get a card"); false in a save without it
 }
 ```
 
@@ -111,7 +112,7 @@ Product = {
                                           // at Yak's "Important only" level every message is still logged, and only important ones (incidents, wins, or flagged) raise unread counts; a bot post counts only when flagged
                                           // image: optional { id, alt } on posts that carry a picture (a meme); id is a meme image id from src/data/memes.js, and ui maps it to its files;
                                           // alt is the picture's short caption and equals text, so readers of text alone still get a sensible line; ui shows text when the image is missing
-{ type: 'launch', productId, boxed, orderPending, prevScore, scoreReason }   // boxed and orderPending: see "Boxed economy (#2066)"
+{ type: 'launch', productId, boxed, orderPending, prevScore, scoreReason, card }   // boxed and orderPending: see "Boxed economy (#2066)"; card: see "Which launches get a card"
                                           // emitted for a first launch and for each shipped update. prevScore: the product's score before an update, null on a first launch;
                                           // scoreReason: why it scored what it did, never null (see "Why a launch scored what it did").
                                           // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>. <scoreReason.text>." on a drop (tone 'warn' for a drop of 0.5 or more, 'info' for a smaller one),
@@ -154,6 +155,7 @@ Product = {
 { type: 'setPolicy', id, on }
 { type: 'runCampaign', channel, productId, projectId }   // exactly one of productId / projectId
 { type: 'setOwner', productId, staffId }
+{ type: 'dismissLaunchNote', productId }   // see "Which launches get a card"
 { type: 'killProduct', productId }
 { type: 'upgradeOffice' }
 { type: 'buyAudit' }
@@ -347,7 +349,10 @@ FIRST_TEST_PROBLEMS   // sim data, { [problem]: { stuck, work, fixed, notFixed }
 - **Watch in silence** (choice 0) sets `fixed: true` and adds `B.firstTest.fixWork` to the work the project needs. **Explain** (1) and **Skip** (2) set `fixed: false`. Explain raises team meaning, and Skip takes `B.firstTest.skipWork` off the work.
 - At launch, `fixed: true` adds `B.firstTest.reviewBonus` to every outlet's score, at most 10 each, before their mean is taken. `reviewBase` doesn't include it, so a later update keeps the bonus in `score`.
 - One quote at launch is about the problem: the highest score's after `fixed: true`, the lowest score's after `fixed: false`. Its score doesn't change.
-- The question never runs out. If the project is cancelled or finishes before the question was shown, the question goes away unseen, `fixed` stays null, and the launch doesn't mention the problem.
+- The question never runs out. If the project is cancelled before the question was shown, the question goes away unseen and `fixed` stays null.
+- A first product whose work is done holds its launch until the question has been shown, for `B.firstTest.holdWeeks` weeks at most from the week the work was done. It stops waiting as soon as the game warns about cash (`cashWarning(state)`, checked every week of the hold), so waiting never costs a company that is short of money. Either way it then launches, the question goes away unseen, `fixed` stays null, and the launch doesn't mention the problem.
+- `awaitsFirstTest(state, project) -> boolean` (pure, from `src/sim/index.js`) is true while a project's work is done and the question is still waiting to be shown. ui says then what the launch waits for.
+- Once the work is done, Skip's hint and effect say that the product launches right away.
 - ui shows `work` as the project's current work while `fixed` is true and the project isn't finished.
 - Updates and later products never have a `userTest`. Old saves load a missing one as null, and a test that was already answered stays as it was.
 
@@ -662,14 +667,15 @@ state.outage = null | { productId, kind, severity, weeks, unrecoverable,
 - Old saves: an outage without these fields loads with `responderIds: []`, `etaWeeks: null`, zero costs and `cause: ''`.
 
 ```
-{ type: 'incidentResolved', productId, kind, severity, weeks, cost: { cash, brand, customers }, responderIds, helped: [text], hurt: [text] }
+{ type: 'incidentResolved', productId, kind, severity, wentDown /*bool*/, weeks, cost: { cash, brand, customers }, responderIds, helped: [text], hurt: [text] }
 ```
 
 - Fires when an outage clears, or in the same week for a severity 4 or 5 incident that takes nothing down (a breach, a phishing hit). Caught incidents never fire it.
+- `wentDown` is false when this incident took nothing down itself, including one that hits while another outage is already open. `weeks` is 0 then, and also for an outage fixed in its first week, so ui says "back up" and how long only when `wentDown` is true, and calls 0 weeks "within the week".
 - `helped` and `hurt` are short plain lines, e.g. 'Priya caught it early', 'Messy code (34) made this 1.9x harder to fix'.
 - The postmortem, by kind:
-  - Agent kinds: the SEV decision (same eventIds, `INCIDENT_EVENT[kind]`) is raised from `incidentResolved` instead of at the alarm, with `vars` carrying `incidentWeeks`, `incidentCost`, `incidentResponders`, `incidentHelped` and `incidentHurt` (the event's weeks, cost, responderIds, helped and hurt), so the summary and the write-up's responders survive a save and reload while the decision is pending. It keeps its first two choices, drops "Publish a public postmortem", and adds the two below.
-  - Security kinds: the decision stays at the alarm, since its choices respond to the attack (pay the ransom, restore from backups). The resolution card offers only the two below, as a small follow-up decision (`incident_postmortem`), whose `vars` carry the same five keys.
+  - Agent kinds: the SEV decision (same eventIds, `INCIDENT_EVENT[kind]`) is raised from `incidentResolved` instead of at the alarm, with `vars` carrying `incidentKind`, `incidentSeverity`, `incidentDown`, `incidentWeeks`, `incidentCost`, `incidentResponders`, `incidentHelped` and `incidentHurt` (the event's kind, severity, wentDown, weeks, cost, responderIds, helped and hurt; a decision saved without the first three shows neither the severity nor "back up"), so the summary and the write-up's responders survive a save and reload while the decision is pending. It keeps its first two choices, drops "Publish a public postmortem", and adds the two below.
+  - Security kinds: the decision stays at the alarm, since its choices respond to the attack (pay the ransom, restore from backups). The resolution card offers only the two below, as a small follow-up decision (`incident_postmortem`), whose `vars` carry the same keys.
   - "Write it up properly": responders respond `B.postmortemWeeks` (1) more week, tech debt -`B.postmortemDebt` (5), responders' knowledge +`B.postmortemKnowledge` (3), and each responder loses `B.postmortemMeaning` meaning unless Blameless Postmortems is on.
   - "Patch and move on": tech debt +`B.patchDebt` (3).
 
@@ -867,7 +873,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
   // kind: 'decision' | 'prompt' | 'letter'; priority: 'emergency' | 'normal' | 'low'
   // attackId: string | null, the same on an attack's own card and on the rescue card ('outage_unfixable') for the outage it caused; null on every other ask,
   //   the attack's postmortem included. An outage no attack caused gives its rescue card an id of its own
-  // rush: true on an ask that is useless if it comes late ('outage_unfixable'), else false
+  // rush: true on an ask that is useless if it comes late ('outage_unfixable', and 'first_user_test' with `B.pacing.firstTest` on), else false
   // ref is sim-only (event id and subject, or mail template and context); ui and render read the other fields
 ```
 
@@ -982,6 +988,7 @@ state.droughtPending: boolean   // saves without it load false
   - its `attackId` is set and equals the `attackId` of the last ask presented. The two count as one interruption, and the gap to the next ask runs from the second of them;
   - it is a `rush` ask, whatever was presented before it.
 - A follow-up still waits while a card or panel is open, like any ask.
+- **A launch that waits for its question (#2904):** while `awaitsFirstTest` is true, `first_user_test` opens `B.attention.launchBreath` seconds of running play after the last card or panel closes, instead of `followUpGap` and `panelBreath`.
 - A follow-up opens ahead of every other waiting ask, whatever their priority or age: one from the same attack first, then a `rush` ask. So a rescue card can open before its own attack's card, which then follows it.
 - **The scene first (#2613):** while the office shows an incident, no ask opens and none's waiting time runs. This holds from the step the incident happens in, so its cards never open ahead of its scene.
   - The scene counts as on while the spotlight is an `outage` one or render's `askHold()` is true: `askHold() -> boolean`, true while an incident is being shown or is about to be. Without render, or without a scene, asks open as above.
@@ -1163,6 +1170,21 @@ scoreReason: { cause, effect, text }   // on the launch event, and on the produc
 - UI and render show `text` as it is and never build a reason themselves. `cause` and `effect` are for an icon or a color.
 - Every launch shows its score and this text in the office on the day: a new product on the banner over the crowd, an update in the bubble over the team. When a launch is filmed, the banner comes after the film.
 - Reading it draws no game randomness, and it changes no score.
+
+### Which launches get a card (#2777)
+
+```js
+launch.card: boolean                              // on the launch event: true when this launch deserves the card that stops the clock
+product.launchNote: boolean                       // saved; true from a new product's launch with card false until the player dismisses the note
+{ type: 'dismissLaunchNote', productId }          // -> { ok: true }; clears it. Refused with 'No note for that product' when there is none
+```
+
+- `card` is true for the company's first product, the first one it launches in a category, a score of 9 or more or under 5, and a boxed product that waits for its first order (`orderPending`). An update never gets a card: its `card` is false, and it leaves no note.
+- The sim decides, so UI, the attention clock and the pacing tools all follow the same rule. It draws no game randomness.
+- **The note stays until the player dismisses it,** at any speed and through a save and a load. It doesn't stop the clock and holds no question back. It goes when the product is shut down or sold.
+- UI shows one note at a time, the newest by `launchedWeek`, with the number of others waiting. Pressing it opens the full card.
+- **The quiet after it:** a new product's launch with `card` false starts the attention clock's quiet run, as the closing of a card does.
+- The classic interface shows a card for every new product and no notes.
 
 ### The first $1M month (#2817)
 

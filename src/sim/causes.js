@@ -204,7 +204,7 @@ function helpersFor(state, type) {
   const picked = new Set((skilled.length < 2 ? [...skilled, ...able] : skilled).filter((p, i, all) => all.indexOf(p) === i).slice(0, B.causes.helpers));
   const rates = projectRates(state);
   return able.filter((p) => picked.has(p)).map((p) => ({
-    staffId: p.id, skill, value: skill && p.skills[skill], seniority: p.seniority, stamina: p.stamina,
+    staffId: p.id, skill, value: skill && p.skills[skill], seniority: p.seniority, energy: Math.round(100 - (p.strain ?? 0)),
     leaves: p.assignment.type === 'idle' ? null : { ...p.assignment }, ...withoutThem(state, p, rates),
   }));
 }

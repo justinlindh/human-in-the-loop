@@ -48,6 +48,8 @@ describe('studio compose', () => {
     expect(state.robot).toMatchObject({ status: 'broken', cause: 'unplug' });
     expect(state.office.placed.map((p) => p.itemId)).toEqual(['desk', 'office_robot']);
     expect(state.staff.map((p) => [p.id, p.appearance.build])).toEqual([['fixer', 1]]);
+    // A posed person is somewhat short of rested, and not tired enough to look it.
+    expect(state.staff[0].strain).toBe(40);
     expect(script).toEqual([
       { frame: 0, who: 'fixer', op: 'place', at: [5, 4.6], toward: 'robot' },
       { frame: 12, who: 'fixer', op: 'gesture', name: 'slap' },
