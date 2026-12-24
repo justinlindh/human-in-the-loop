@@ -28,6 +28,7 @@ import { B } from '../src/sim/balance.js';
 import { speechMax } from '../src/render/speech-budget.js';
 import { createYakPacer, importantChat } from '../src/yak-pacing.js';
 import { PIP_SYSTEMS } from '../src/ui/unlockPips.js';
+import { quietNewLaunch } from '../src/ui/launchCard.js';
 
 // Modelled human time, in real seconds. Each range is [min, max], drawn uniformly.
 const HUMAN = {
@@ -384,8 +385,9 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
         case 'launch': {
           counts.launches++;
           const p = state.products.find((x) => x.id === e.productId);
-          // As in the page: only a new product gets a card.
-          const popup = !p || p.version <= 1;
+          // As in the page: the sim says which launches get a card.
+          const popup = e.card;
+          if (quietNewLaunch(e, state)) clock.beat();
           if (p?.version === 1 && firsts.launch === null) { firsts.launch = t; milestone('first launch'); }
           log('launch', `${p?.name ?? e.productId} v${p?.version ?? '?'} score ${p ? r1(p.score) : '?'}${popup ? '' : ' (no popup)'}`);
           if (popup) launchQueue.push(p?.name ?? e.productId);
