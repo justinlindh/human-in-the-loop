@@ -323,7 +323,8 @@ describe('the rest of the game', () => {
       },
     });
     const { chatLog, leftBehind, ...rest } = state;
-    const { missed, missedLines, ...flags } = rest.flags;
+    // outageChat says which messages in the log were about an outage, so it goes with the chat.
+    const { missed, missedLines, outageChat, ...flags } = rest.flags;
     const wrote = chatLog.filter((m) => String(m.id).startsWith('lb')).length;
     return { fired, lines: Math.max(lines, wrote, missedLines?.length ?? 0), left: leftBehind.length, game: JSON.stringify({ ...rest, flags }) };
   }
