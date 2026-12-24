@@ -123,13 +123,7 @@ const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement',
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 // Open bugs a case runs into. A result that is exactly one of these is printed as KNOWN with its
 // issue and does not fail the run; anything else in the same case still does.
-const KNOWN = {
-  toasts: {
-    issue: 3041,
-    is: (fails, missed) => fails.length === 1 && fails[0] === 'the long test toast left the screen before every tap (3 tries)'
-      && missed.length > 0 && missed.every((m) => m === '.toasts .toast: covered by nav.nx-frame.nx-menu'),
-  },
-};
+const KNOWN = {};
 
 const args = parseArgs(process.argv.slice(2));
 if (args.list) {
