@@ -118,7 +118,8 @@ new_mail_since() {
   jq -R -e --arg s "$1" 'fromjson? | select(.type == "user" and (.timestamp // "") > $s and ((.message.content // "") | tostring | contains("<teammate-message")))' "$t" >/dev/null 2>&1
 }
 
-since="$(date -u +%FT%T.%3NZ)"
+# Milliseconds always three digits, since transcript times are compared as strings; not every `date` pads them.
+now="$EPOCHREALTIME"; since="$(TZ=UTC0 printf '%(%FT%T)T' "${now%[.,]*}").${now: -6:3}Z"
 gates
 if [ -n "$recheck" ]; then
   if new_mail_since "$recheck"; then echo "held: $name has a new message since the check"; exit 3; fi

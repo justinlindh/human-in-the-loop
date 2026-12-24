@@ -34,7 +34,7 @@ case "\$1" in
   list-panes) echo "%1 live env claude --agent-name \${PANE_NAME:-lane} --team-name s" ;;
   # arrive: a teammate message reaches the lane (and is read at once, so its inbox stays empty) while the wait
   # for an idle pane goes on: it shows only in the transcript.
-  capture-pane) [ -f "$tmp/arrive" ] && { printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":"<teammate-message teammate_id=\\\\"team-lead\\\\">new ask"}}\n' "\$(date -u +%FT%T.%3NZ)" >>"$tmp/t1.jsonl"; rm -f "$tmp/arrive"; }
+  capture-pane) [ -f "$tmp/arrive" ] && { printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":"<teammate-message teammate_id=\\\\"team-lead\\\\">new ask"}}\n' "\$(n=\$EPOCHREALTIME; TZ=UTC0 printf '%(%FT%T)T' "\${n%[.,]*}"; printf '.%sZ' "\${n: -6:3}")" >>"$tmp/t1.jsonl"; rm -f "$tmp/arrive"; }
     if [ -f "$tmp/zoom" ]; then
       text="\$(cat "$tmp/inbox-text" 2>/dev/null)"
       # wrap: a narrow pane shows the text on two rows.
