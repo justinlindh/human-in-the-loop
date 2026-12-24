@@ -1721,9 +1721,11 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // What a line of sight can be blocked by, for staging raycasts: each placed item's own meshes
   // (tested per mesh, so their bounds cull a ray early; the merged idle batch would put every
   // triangle in one mesh), and with shell the walls, floor and columns too. A mesh blocks when it
-  // is drawn, or when the batch draws it for it. The raycaster ignores visibility, so the caller asks.
+  // is drawn, or when the batch draws it for it, or when it is a board that has turned see-through
+  // (it is whole again as soon as a shot begins). The raycaster ignores visibility, so the caller asks.
   function sightBlockers({ shell = false } = {}) {
     const hidden = new Set(batch ? [...batch.members, ...batch.swaps] : []);
+    for (const e of placed.values()) if (e.panel && !e.panel.whole) for (const m of e.panel.meshes) hidden.add(m);
     const targets = [...placed.values()].filter((e) => e.obj.visible).map((e) => e.obj);
     if (shell && cur) for (const c of cur.root.children) if (c !== cur.furniture) targets.push(c);
     const drawn = (m) => { if (hidden.has(m)) return true; for (let o = m; o; o = o.parent) if (!o.visible) return false; return true; };
@@ -1740,8 +1742,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     get placed() { return placed; },
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
-    // Desks as one bought now would look, unmerged: between them they have every piece a desk can come with.
-    sampleDesks: () => [0, 1, 2].map((seed) => buildPlacedModel({ itemId: 'desk', level: 1 }, cur.stage, screens, seed, era, artEra)),
+    // These items as they would look bought now, unmerged. Three desks: between them they have every piece
+    // a desk can come with.
+    samples: (ids) => ids.flatMap((itemId) => (itemId === 'desk' ? [0, 1, 2] : [0]).map((seed) => buildPlacedModel({ itemId, level: 1 }, cur.stage, screens, seed, era, artEra))),
     // What the furniture stands in.
     get floorGroup() { return cur?.furniture; },
     get bounds() { return cur?.bounds; },

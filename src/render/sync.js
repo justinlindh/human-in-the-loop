@@ -348,17 +348,18 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       return { x: p.x + (k % 3) * 0.6, z: p.z + Math.floor(k / 3) * 0.6, yaw: Math.PI, anim: 'idle', key: `ov-${k}` };
     }
     // The NOC crew (security assignment) sits at the NOC while humans watch it: up on their feet during an
-    // alert, and in a quiet stretch the first of them dozes off. Anyone past the seats stands behind.
+    // alert, and in a quiet stretch the first of them dozes off. Anyone past the seats stands behind. The
+    // keys say where, so they go to their new place when it is moved or upgraded.
     const noc = cur.dyn.noc && { ...cur.dyn.noc, ...nocRoom(cur.dyn.noc) };
     if (type === 'security' && noc && roleIndex.noc.mode === 'humans') {
       const k = roleIndex.security, { alert, quiet } = roleIndex.noc;
       const seat = !alert && noc.seats[k];
       if (seat) {
         const anim = quiet && k === 0 ? 'desknap' : noc.level === 1 ? 'sit' : 'typing';
-        return { x: seat.x, z: seat.z, yaw: seat.yaw, anim, seated: true, nap: seat.nap, dozing: anim === 'desknap', uses: noc.id, key: `noc-seat-${k}-${noc.id}-${anim}` };
+        return { x: seat.x, z: seat.z, yaw: seat.yaw, anim, seated: true, nap: seat.nap, dozing: anim === 'desknap', uses: noc.id, key: `noc-seat-${k}-${seat.x.toFixed(2)},${seat.z.toFixed(2)}-${anim}` };
       }
       const st = noc.stands[(alert ? k : k - noc.seats.length) % noc.stands.length];
-      return { x: st.x, z: st.z, yaw: st.yaw, anim: 'idle', key: `noc-stand-${k}-${noc.id}-${alert ? 'a' : ''}` };
+      return { x: st.x, z: st.z, yaw: st.yaw, anim: 'idle', key: `noc-stand-${k}-${st.x.toFixed(2)},${st.z.toFixed(2)}-${alert ? 'a' : ''}` };
     }
     if (type === 'hardProblem') {
       // With every place taken, they think at their desk until one comes free.

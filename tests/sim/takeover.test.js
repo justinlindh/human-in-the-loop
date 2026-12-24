@@ -66,8 +66,9 @@ describe('era takeover', () => {
     const { founding, flags, ...company } = first;
     const { founding: oldFounding, flags: oldFlags, ...oldCompany } = original;
     const { botDecorFull, botStandup, ...playerFlags } = oldFlags;
-    expect(flags).toEqual(playerFlags);
-    expect(company).toEqual(oldCompany);
+    // The predecessor's launches don't count for the player (launch-note.test.js).
+    expect(flags).toEqual({ ...playerFlags, launchedIn: {} });
+    expect(company).toEqual({ ...oldCompany, products: oldCompany.products.map((p) => ({ ...p, launchNote: false })) });
     expect(founding).toEqual({ ...oldFounding, startMode: 'takeover', takeoverEra: startEra,
       takeoverWeek: first.week, takeoverBot: 'sensible', eraScoreMult: B.takeover.scoreMult[startEra] });
     expect(founding.eraScoreMult).toBeLessThan(B.eraStarts[startEra].scoreMult);

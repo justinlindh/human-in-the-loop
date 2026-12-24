@@ -89,7 +89,7 @@ export function createSquadStrip({ ctx, picked, pool, targetProjectId = null, on
         lead ? portrait(lead, 26) : icon('team', { size: 18 }),
         h('span.sqtxt', null, h('b', { text: sq.name }),
           h('span.small.sqcount', { text: st.reason ?? count }),
-          h('span.sqcoh', null, h('i', { style: { width: `${Math.round(Math.max(0, Math.min(1, sq.cohesion ?? 0)) * 100)}%` } }))));
+          h('span.sqchipcoh', null, h('i', { style: { width: `${Math.round(Math.max(0, Math.min(1, sq.cohesion ?? 0)) * 100)}%` } }))));
       const chev = h('button.sqchev', { type: 'button', 'aria-label': `Who can come from ${sq.name}`, 'aria-expanded': open.has(sq.id) ? 'true' : 'false',
         onclick: () => { if (open.has(sq.id)) open.delete(sq.id); else open.add(sq.id); render(); } }, icon(open.has(sq.id) ? 'caret.down' : 'caret.right', { size: 14 }));
       const chip = h('div.sqchip', { class: `${on ? 'on' : ''} ${can ? '' : 'off'}`.trim() }, main, chev);

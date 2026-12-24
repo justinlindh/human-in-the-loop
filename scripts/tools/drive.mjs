@@ -44,6 +44,12 @@ function parseArgs(argv) {
   }
   return out;
 }
+const NEEDS_ARG = ['seed', 'mock', 'play', 'until', 'sizes', 'quality', 'query', 'steps', 'steps-file', 'setup', 'setup-file', 'out', 'name', 'json'];
+export function checkArgs(args) {
+  const bare = NEEDS_ARG.find((k) => args[k] === true);
+  if (bare) throw new Error(`drive: --${bare} wants a value`);
+  return args;
+}
 const SIZES = { desktop: [1920, 1080, false], laptop: [1440, 900, false], small: [1024, 640, false], hd720: [1280, 720, false], phone: [390, 844, true] };
 export function parseSize(name) {
   if (SIZES[name]) return { name, w: SIZES[name][0], h: SIZES[name][1], touch: SIZES[name][2] };
@@ -165,6 +171,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const args = parseArgs(process.argv.slice(2));
   let sizes, steps, seeded = {};
   try {
+    checkArgs(args);
     seeded = await storageEntries({ saves: args.saves, storageFile: args['storage-file'], seed: args.seed === undefined || args.seed === true ? 1 : args.seed });
     sizes = String(args.sizes ?? 'desktop').split(',').map(parseSize);
     steps = checkSteps(args.steps ? JSON.parse(args.steps) : args['steps-file'] ? JSON.parse(readFileSync(args['steps-file'], 'utf8')) : []);

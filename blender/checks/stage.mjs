@@ -243,6 +243,7 @@ const SPECS = {
   'farewell.bystander': farewellSpec('farewell', ['sad'], 'moved on: bystanders look sad'),
   'farewell_poached.bystander': farewellSpec('farewell_poached', ['sideeye'], 'poached: bystanders side-eye them'),
   'farewell_exposed.bystander': farewellSpec('farewell_exposed', ['shocked', 'sideeye'], 'an AI found out: shocked, then side-eye'),
+  'farewell_burnout.bystander': farewellSpec('farewell_burnout', ['worried', 'sad'], 'burnt out: worried, then sad'),
   // Someone plays the factory game at their desk, then snaps back to work as a founder walks by.
   'game.play': { moment: 'game', scenario: 'game', beat: 'play', role: 'player', rules: [
     share('playing', 'leaning in over the desk in the game pose', (x) => x.anim === 'gamesit', 0.9),
@@ -625,6 +626,8 @@ const SCENARIOS = {
     setup: "(await import('/src/render/checks.js')).setupFired(R, S, { reason: 'poached' })" },
   farewell_exposed: { moment: 'farewell', query: 'mock=floor', patch: {}, seconds: 3.5,
     setup: "(await import('/src/render/checks.js')).setupFired(R, S, { reason: 'exposed' })" },
+  farewell_burnout: { moment: 'farewell', query: 'mock=floor', patch: {}, seconds: 3.5,
+    setup: "(await import('/src/render/checks.js')).setupFired(R, S, { reason: 'burnout' })" },
   ai_interview: { query: 'mock=floor', patch: {}, seconds: 9,
     setup: "(await import('/src/render/checks.js')).setupAiInterview(R, S)" },
   click: { query: 'mock=floor', patch: {}, seconds: 2,
