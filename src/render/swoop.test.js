@@ -594,7 +594,7 @@ describe('when one plays', () => {
   });
 
   it('holds the clock for the whole office move, and lets go after it', () => {
-    expect(move()).toEqual({ wait: MOVE.fall });
+    expect(move()).toEqual({ wait: MOVE.fall, back: false });
     let frames = 0;
     while (swoops.step(1 / 60)) { frames++; expect(swoops.spotlight(live[0])).toMatchObject({ kind: 'office_move', holds: true }); }
     expect(frames).toBeGreaterThan(295);
