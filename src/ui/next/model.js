@@ -74,7 +74,7 @@ export const beforeFirstProduct = (s) => s.stats?.launches === 0 && !s.projects.
 
 // The rows of "things need you", most urgent first. `left(key)` says whether the player left that problem.
 export function needRows(s, extra = [], left = () => false) {
-  return needList(s, { extra, left, full: true }).map((n) => ({
+  return needList(s, { extra, left }).map((n) => ({
     key: n.key, tone: n.urgent ? 'danger' : 'ask', icon: n.icon, title: n.text, note: n.note ?? '',
     verb: n.verb ?? 'Look', go: n.go, quick: n.quick, person: n.person ?? null, leave: n.leave ?? [n.key], level: n.level ?? 0,
     ...toProduct(n, s),

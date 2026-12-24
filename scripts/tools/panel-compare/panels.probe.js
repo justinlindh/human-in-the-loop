@@ -125,7 +125,7 @@ it('dumps what the interface shows', () => {
   const sized = { cards: 0, company: 0 };
   for (const [name, s] of Object.entries(states)) {
     const o = out[name] = { week: s.week, stage: s.officeStage, expansion: s.office?.expansion };
-    const ctx = { next: true, getState: () => s, act: () => ({ ok: true }), sfx: () => {}, toast: () => {}, open: () => {}, openModal: (m) => { o.modal = m.body.textContent; return () => {}; }, growth: { hasUnseen: () => false, unseen: () => null, take: () => null }, build: null };
+    const ctx = { getState: () => s, act: () => ({ ok: true }), sfx: () => {}, toast: () => {}, open: () => {}, openModal: (m) => { o.modal = m.body.textContent; return () => {}; }, growth: { hasUnseen: () => false, unseen: () => null, take: () => null }, build: null };
     for (const id of Object.keys(PANELS)) o[`panel.${id}`] = attempt(() => {
       const p = PANELS[id].build(ctx); p.update?.(s, true);
       const t = p.el.textContent + [...p.el.querySelectorAll('[title],[data-tip],button')].map((e) => `|${e.title ?? ''}${e.dataset.tip ?? ''}${e.disabled ? '(off)' : ''}`).join('');

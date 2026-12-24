@@ -12,7 +12,7 @@ const company = (role, customers, job = 'maintenance') => {
   s.ops.maintenanceShortfall = 1;
   return s;
 };
-const upkeepRow = (s) => needList(s, { full: true }).find((r) => r.key.startsWith('upkeep'));
+const upkeepRow = (s) => needList(s).find((r) => r.key.startsWith('upkeep'));
 
 describe('how many are on it and how many it needs', () => {
   it('counts maintenance, and says when it is enough', () => {
