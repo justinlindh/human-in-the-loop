@@ -365,7 +365,10 @@ export const ITEMS = [
     // The reviews card and the Marketing unlock are closed as soon as the film ends, which leaves the
     // launch sign over the founders.
     actions: [...CLEAR_EARLY, ...[12.8, 13, 13.3, 13.6, 14, 14.5, 15, 16].map((at) => ({ at, js: `(() => { for (const b of document.querySelectorAll('button')) if (b.getClientRects().length && ['Nice!', 'Got it'].includes(b.textContent.trim())) b.click(); })()` })), ...CAMLOG(22)], screenshots: [11, 14, 16, 19],
-    out: [{ path: 'moments/launch.mp4', size: '1280x720', from: 7, seconds: 11, loop: 'none' }],
+    // The page's loop opens on the laptop going live beside the red button, so its still picture says
+    // what the loop is about; the wide opening follows at the end.
+    out: [{ path: 'moments/launch.mp4', size: '1280x720', from: 7, seconds: 11, loop: 'none' },
+      { path: 'media/loops/launch.mp4', size: '1280x720', from: 7, seconds: 11, loop: 'none', wrap: 2.73, crf: 27, webm: true, webmCrf: 39, poster: 'img/loops/launch.webp' }],
   },
   {
     id: 'site-hq-night', title: 'Landing page: the HQ at night', ...OFFICE(500, HQ, 'night', FACES.hq), still: true,
@@ -519,8 +522,10 @@ export const ITEMS = [
     setup: `(async () => { await ${PLAY({ weeks: 400, bot: 'squads', until: 's.squads.length >= 2 && s.squads.some((q) => q.cohesion >= 0.5)', after: IN_OFFICE })}; ${BARE}; })()`,
     actions: [...CLEAR_EARLY, { at: 3.3, js: KEY('t', 'KeyT') }, { at: 4, js: CLICK_STARTS('Squads') }],
     screenshots: [4.6],
-    // Cropped to the Squads tab card, starting at its own top edge, with the office below.
-    out: [{ path: 'img/squads.webp', size: '1280x720', crop: { x: 240 / 1920, y: 135 / 1080, w: 1680 / 1920, h: 945 / 1080 }, publishAs: 'site-still-squads' }], publish: true,
+    // Close on the People panel, about half the width so it reads at page size, with a strip of the office
+    // beside it. It starts above the panel's header and ends below the second squad's members. 16:10, as
+    // the page's feature cards show it.
+    out: [{ path: 'img/squads.webp', size: '1280x800', crop: { x: 858 / 1920, y: 105 / 1080, w: 1062 / 1920, h: 664 / 1080 }, publishAs: 'site-still-squads' }], publish: true,
   },
 
   {
@@ -539,7 +544,7 @@ export const ITEMS = [
     screenshots: [10, 14, 18],
     // Cropped round the smoking rack and the bill card, from after the incident footer has left
     // the card (so the blend at the loop point never changes the card) and people have stopped walking.
-    out: [{ ...LOOP('automation', 16.5, 4.3, { x: 480 / 1920, y: 230 / 1080, w: 1440 / 1920, h: 810 / 1080 }, 29), xfade: 0.8 }],
+    out: [{ ...LOOP('automation', 16.5, 4.3, { x: 624 / 1920, y: 254 / 1080, w: 1296 / 1920, h: 810 / 1080 }, 29), size: '1280x800', xfade: 0.8 }],
   },
 
   // New on the page: Yak, the Office Space nods, and decisions you can see.
@@ -547,7 +552,8 @@ export const ITEMS = [
     // A meme posted mid-outage backfires: 😬 reactions and the team's replies under it, in #random.
     // The large Yak keeps the game running (the maximised one pauses it). A stored game, the week before an
     // outage on the Office Floor, so the replies arrive in time for the still.
-    id: 'site-yak-backfire', title: 'Landing page: a meme mid-outage, and the replies', query: 'seed=2&speed=1', warmup: 0.5, still: true,
+    // Recorded at 4K, so the crop round the meme and its replies stays at native pixels.
+    id: 'site-yak-backfire', title: 'Landing page: a meme mid-outage, and the replies', query: 'seed=2&speed=1', warmup: 0.5, still: true, record: '3840x2160',
     setup: `(async () => { await ${PIN_LOAD('yak-outage')}; const s = window.__HITL.state; ${CHAT_HISTORY} ${IDLE}; ${YAK_ONLY}; ${YAK_HELPERS} })()`,
     actions: [
       ...CLEAR_EARLY, ...DISMISS_AT([4, 5, 6, 12, 18, 24, 28, 30, 31, 32, 32.5, 32.9], { escape: false }),
@@ -569,10 +575,10 @@ export const ITEMS = [
       ...[11.5, 16, 22, 28, 32, 48, 59].map((at) => ({ at, js: `[...document.querySelectorAll('.chat.yak button')].find((b) => b.getClientRects().length && b.textContent.trim().startsWith('#random'))?.click()` })),
       { at: 59.5, js: "(async () => { const m = document.querySelector('.chat.yak .msg[data-id=\"' + CSS.escape(window.__yakMeme.id) + '\"]'); m?.scrollIntoView({ block: 'start' }); const img = m?.querySelector('.ymeme-img'); if (!img) throw new Error('yak: missing displayed image'); await img.decode(); })()" },
       { at: 60, js: 'window.__frameYak()' },
-      YAK_CHECK(60.1, { crop: [232 / 1920, 50 / 1080, 1450 / 1920, 906 / 1080] }),
+      YAK_CHECK(60.1, { crop: [470 / 1920, 338 / 1080, 980 / 1920, 612 / 1080] }),
     ],
     screenshots: [11.1, 60.1],
-    out: [{ path: 'img/yak-backfire.webp', size: '1280x800', from: 60.1, crop: { x: 232 / 1920, y: 50 / 1080, w: 1450 / 1920, h: 906 / 1080 } }], publish: true,
+    out: [{ path: 'img/yak-backfire.webp', size: '1280x800', from: 60.1, crop: { x: 470 / 1920, y: 338 / 1080, w: 980 / 1920, h: 612 / 1080 } }], publish: true,
   },
   {
     // No follow camera: the game's own swoop lies beside the printer for the blows, and a follow turns it off.
