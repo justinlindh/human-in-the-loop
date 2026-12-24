@@ -204,6 +204,35 @@ function play() {
   run(8);
   out.placeless = take();
 
+  // A new legend whose job is away from their desk, in the middle of a standup.
+  const e = S.staff.map((p) => p.id).find((id) => ![a, b, c, d, 's6'].includes(id) && R.walkOf(id).anim === 'typing');
+  const job = person(e).assignment, lines = S.staff.map((p) => ({ staffId: p.id, text: 'Today I look at a thing.' }));
+  // A week back counts as a loaded game, so this standup is held in person however recent the last one was.
+  const standup = () => { S.week -= 1; R.handleEvents([{ type: 'standup', mode: 'daily', lines }], S); };
+  const meeting = () => S.staff.filter((p) => R.walkOf(p.id)?.temp?.standup).map((p) => p.id);
+  person(e).assignment = { type: 'oversight' };
+  run(20);
+  out.awayFrom = R.walkOf(e).anim;
+  standup();
+  run(6);
+  out.met = meeting().includes(e);
+  person(e).legend = true;
+  person(e).growth = [...(person(e).growth ?? []), { week: S.week, kind: 'legend', detail: {} }];
+  R.handleEvents([{ type: 'celebrate', staffId: e }], S);
+  run(30);
+  out.backAt = R.walkOf(e).anim;
+  // Nobody even gets up for the next one.
+  standup();
+  out.metAgain = meeting().length;
+  run(3);
+  later(600);
+  tell('hitl:stopOver');
+  out.fromDesk = G.debug && { id: G.debug.id === e, size: G.debug.size };
+  run(9);
+  person(e).assignment = job;
+  run(20);
+  take();
+
   // Camera scenes switched off: the event comes seconds after the growth entry, and there is still one card.
   tell('hitl:cameraSettings', { swoops: false });
   person(a).legend = true;
@@ -303,6 +332,13 @@ describe('a new legend', () => {
     expect(whats(out.legend)).toEqual(['open', 'means', 'close']);
     expect(out.legend[0]).toMatchObject({ kind: 'legend', size: 'full' });
     expect(out.stillLit).toBe(true);
+  });
+  it('waits at their desk, wherever their job is, and a standup gives way to it', () => {
+    expect(out.awayFrom).toBe('idle');
+    expect(out.met).toBe(true);
+    expect(out.backAt).toBe('typing');
+    expect(out.metAgain).toBe(0);
+    expect(out.fromDesk).toEqual({ id: true, size: 'full' });
   });
   it('has one small card with camera scenes off, though it is told of twice', () => {
     expect(out.once.filter((h) => h.what === 'open')).toHaveLength(1);
