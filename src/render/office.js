@@ -1742,8 +1742,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     get placed() { return placed; },
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
-    // Desks as one bought now would look, unmerged: between them they have every piece a desk can come with.
-    sampleDesks: () => [0, 1, 2].map((seed) => buildPlacedModel({ itemId: 'desk', level: 1 }, cur.stage, screens, seed, era, artEra)),
+    // These items as they would look bought now, unmerged. Three desks: between them they have every piece
+    // a desk can come with.
+    samples: (ids) => ids.flatMap((itemId) => (itemId === 'desk' ? [0, 1, 2] : [0]).map((seed) => buildPlacedModel({ itemId, level: 1 }, cur.stage, screens, seed, era, artEra))),
     // What the furniture stands in.
     get floorGroup() { return cur?.furniture; },
     get bounds() { return cur?.bounds; },

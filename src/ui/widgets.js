@@ -89,6 +89,20 @@ function upgradePending() {
   }
 }
 
+// The small face for how someone is, named for a screen reader and a long press.
+export function moodFace(mood, size = 22) {
+  const id = MOOD_INFO[mood] ? mood : 'ok';
+  const el = icon(`mood.${id}`, { size, title: MOOD_INFO[id].name });
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', MOOD_INFO[id].name);
+  return el;
+}
+
+// A portrait with that face on its corner, so it takes no room in the row.
+export function withMood(face, mood, size = 18) {
+  return h('span.nx-p-face', null, face, moodFace(mood, size));
+}
+
 // Head-and-shoulders portrait element for a person (staff, candidate, or founder archetype).
 export function portrait(person, size = 48) {
   const url = rendered(person, size);
