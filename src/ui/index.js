@@ -25,6 +25,7 @@ import { createGrowth, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { createNewMarks, openedMarks } from './newMarks.js';
+import { newNotes } from './newNotes.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
 import { createProductPage } from './productPage.js';
@@ -244,7 +245,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         });
         // The new screen says at the top of the panel what the mark was about.
         const body = nextWanted() && notes.length ? layer.querySelector(':scope > .panel-wrap > .panel .panel-body') : null;
-        body?.prepend(...notes.map((text) => h('div.nx-newnote', { text })));
+        body?.prepend(...newNotes(notes, { phone: phoneLayout() }));
       }
       sfx(id ? 'open' : 'close');
       if (!popups.open) toasts.setDock(id ? menu.dockEl : null);
