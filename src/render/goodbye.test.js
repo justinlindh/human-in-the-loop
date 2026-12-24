@@ -10,7 +10,7 @@ function play() {
   const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
   const { createRuntime } = await at('scripts/studio/runtime.mjs');
   const { createMockSim } = await at('src/dev/mockSim.js');
-  const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
+  let S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   const { R, clock } = await createRuntime({ state: S, quality: 'medium' });
   const { setupGoodbye } = await at('src/render/checks.js');
   const frame = () => { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); };
@@ -19,8 +19,8 @@ function play() {
   run(6);
   const out = {};
   // The rules on who is filmed: each asks for somebody the scene could otherwise film.
-  const who = S.staff.find((p) => !p.founder && R.isSeated(p.id));
   const ask = (e, years = 9, speed = 1) => {
+    const who = S.staff.find((p) => !p.founder && R.isSeated(p.id));
     R.perks.hold = true;
     dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
     R.swoop.setGame('ask' + Math.random());
@@ -58,6 +58,8 @@ function play() {
     g.gone = R.stats.leavers === 0;
     return g;
   };
+  // The state counts the first of them in the week they go, before the scene is asked for.
+  (S.flags ??= {}).longestServedLeft = 9 * 52;
   out.full = after(follow(watch(), 8));
   run(5);
   const cut = follow(watch(), 1);
@@ -74,6 +76,14 @@ function play() {
   S.staff = S.staff.filter((p) => p !== last);
   run(0.5);
   out.off = { active: R.goodbyes.active, leavers: R.stats.leavers };
+  // The game saved and loaded again, on a page that has filmed nobody.
+  const load = (longest) => {
+    S = JSON.parse(JSON.stringify(S));
+    if (longest == null) delete S.flags.longestServedLeft; else S.flags.longestServedLeft = longest;
+    run(8);
+    return { filmed: ask({}), refused: R.goodbyes.refused };
+  };
+  out.loaded = { after: load(8 * 52), newer: load(8 * 52 - 1), older: load(null) };
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -153,5 +163,11 @@ describe('someone leaving after years at the company', () => {
 
   it('plays the ordinary goodbye with camera swoops off', () => {
     expect(r.off).toEqual({ active: false, leavers: 1 });
+  });
+
+  it('films nobody in a loaded game that has had its goodbye, and still can in one that has not', () => {
+    expect(r.loaded.after).toEqual({ filmed: false, refused: 'not the first' });
+    expect(r.loaded.newer).toEqual({ filmed: true, refused: null });
+    expect(r.loaded.older).toEqual({ filmed: true, refused: null });
   });
 });
