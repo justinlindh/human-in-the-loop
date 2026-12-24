@@ -27,23 +27,23 @@ beat() {
 end_card() { kit_end "$P/end.mp4" humanintheloopgame.com "$1"; parts+=("$P/end.mp4"); }
 
 if [ "$which" = a ]; then
-  # Human Resources: beats start at 0 7 10 13 21 30 36 44 54 60 67 74 80.
-  beat 1-3-garage-opening 2 7
-  beat trail-hire 0 3
-  beat trail-build 1 3
-  beat moment-user-test 4 8
-  beat 5-1-first-launch 8 9
-  beat site-loop-move 1 6
-  beat site-loop-incident 7.8 8
+  # Human Resources: beats start at 0 6 11.5 18.5 26.5 33 41 51 57 63 69 75. The office only grows:
+  # garage to the incident's floor to the headquarters.
+  beat 1-3-garage-opening 2 6
+  beat hire-garage 2.5 5.5
+  beat moment-user-test-clean 4 7
+  beat 5-1-first-launch 8 8
+  beat site-loop-move 1 6.5
+  beat site-loop-incident-clean 7.8 8
   beat share-printer 22.5 10
-  beat million "${MILLION_FROM:-3}" 6
-  beat agents-arrive 5 7
-  beat goodbye 1.5 7
+  beat million-hq 7.5 6
+  beat agents-arrive 5 6
+  beat goodbye-hq 1.5 6
   beat hq-pull 1.5 6
   end_card 6
-  lines=(1 8 14 22 37 55 61 75 81)
+  lines=(1 7 12.5 19.5 34 52 58 70 76)
   voice="$AU/A_human_resources" bed="$AU/A_human_resources/music_resources_s42102.wav"
-  quiet='between(t,44,54)'
+  quiet='between(t,41,51)'
 else
   # One Desk: a year on screen at each desk, always in the same framing.
   beat d1990 1.5 6.5 1990
@@ -68,19 +68,21 @@ fi
 
 kit_cut "$P/picture.mp4" "${parts[@]}"
 
-# The bed sits under the voice at full level and drops out while the printer track runs; the game's
-# own sounds sit a little under both.
+# The bed ducks under each of the narrator's lines and drops out while the printer track runs; the
+# game's own sounds sit under the voice.
 inputs=(-i "$P/picture.mp4" -i "$bed")
-fc="[0:a]volume=0.6[g];[1:a]volume=0:enable='${quiet}'[m];"
-mix="[g][m]"
+fc="[0:a]volume=0.6[g];[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=0:enable='${quiet}'[m];"
+voices=""
 i=2
 for at in "${lines[@]}"; do
   inputs+=(-i "$voice/line_$(printf %02d $((i - 1))).wav")
   ms=$(awk -v a="$at" 'BEGIN{printf "%d", a*1000}')
   fc+="[$i:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[l$i];"
-  mix+="[l$i]"
+  voices+="[l$i]"
   i=$((i + 1))
 done
-fc+="${mix}amix=inputs=${i}:normalize=0:duration=first,volume=2,alimiter=limit=0.89:level=false[a]"
+fc+="${voices}amix=inputs=$((i - 2)):normalize=0:duration=longest,apad,asplit[v][key];"
+fc+="[m][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[duck];"
+fc+="[g][duck][v]amix=inputs=3:normalize=0:duration=first,volume=2,alimiter=limit=0.89:level=false[a]"
 _kit_ff "${inputs[@]}" -filter_complex "$fc" -map 0:v -map "[a]" -c:v copy $(_kit_aenc) -movflags +faststart "$OUT"
 echo "$OUT $(_kit_dur "$OUT")"

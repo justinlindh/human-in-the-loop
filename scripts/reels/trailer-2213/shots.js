@@ -1,7 +1,7 @@
 // The #2213 rough cuts' shots. Each is a capture item recorded through the real game, with the same
 // two founders (their faces and names) put into its save.
 //   node scripts/capture.js --manifest scripts/reels/trailer-2213/shots.js --size 1280x720 --fps 30 --only <ids>
-import { CLEAN, CLEAR_EARLY, CLICK, CLICK_STARTS, FOLLOW, ITEMS as CAPTURE, KEY, PIN_PACING, PLAY } from '../../capture-manifest.js';
+import { CLEAN, CLEAR_EARLY, CLICK_STARTS, FOLLOW, ITEMS as CAPTURE, KEY, PIN_PACING, PLAY } from '../../capture-manifest.js';
 import { ITEMS as MEDIA } from '../../feature-media/manifest.js';
 
 const PLAIN = `(() => { const st = document.createElement('style'); st.textContent = '#ui, #ui * { visibility: hidden !important; } .hitl-lbl, .hitl-leads { display: none !important; }'; document.head.append(st); })()`;
@@ -23,6 +23,8 @@ const CAST = `dispatchEvent(new CustomEvent('hitl:audioSettings', { detail: { ma
 // The moment caption's Skip button is interface, not story.
 const FILM = `${CLEAN}; document.getElementById('clean-shot').textContent += ' #ui .mcap-skip { display: none !important; }'`;
 const recast = (item) => ({ ...item, setup: `(async () => { ${item.setup ? `await ${item.setup};` : ''} ${PIN_PACING} ${CAST}; ${FILM}; })()` });
+// The hire button names the candidate; the tab "Hire (5)" starts the same way.
+const CLICK_HIRE = `[...document.querySelectorAll('button')].find((b) => b.getClientRects().length && /^Hire [^(]/.test(b.textContent.trim()))?.click()`;
 // A shot with no decision or incident card over it.
 const noCard = (it) => ({ ...it, setup: `(async () => { await ${it.setup}; document.getElementById('clean-shot').textContent += ' #ui .modal.decision, #ui .nx-card, #ui .inccard { display: none !important; }'; })()` });
 const from = (list, id) => { const it = list.find((i) => i.id === id); if (!it) throw new Error(`no item ${id}`); return it; };
@@ -87,7 +89,7 @@ export const ITEMS = [
   // Hiring while still in the garage, so the story's office only ever grows.
   { id: 'hire-garage', title: 'hire-garage', query: 'seed=1&speed=1&time=day', warmup: 2, seconds: 14,
     setup: `(async () => { await ${PLAY({ weeks: 200, until: "s.office.stage === 0 && s.week > 6 && s.candidates.length && s.staff.length < (sim.deskCapacity?.(s) ?? s.office.placed.filter((p) => p.itemId === 'desk').length)", after: 's.cash = Math.max(s.cash, 50000);' })}; ${CAST}; ${FILM}; })()`,
-    actions: [...CLEAR_EARLY, { at: 1, js: KEY('t', 'KeyT') }, { at: 1.6, js: CLICK_STARTS('Hire') }, { at: 3.6, js: CLICK('Hire') }, { at: 4.6, js: KEY('Escape') }] },
+    actions: [...CLEAR_EARLY, { at: 1, js: KEY('t', 'KeyT') }, { at: 1.6, js: CLICK_STARTS('Hire') }, { at: 3.6, js: CLICK_HIRE }, { at: 4.6, js: KEY('Escape') }] },
   ...['moment-user-test', 'site-loop-launch', 'site-loop-incident', 'site-cheque', 'site-loop-automation', 'era-arrival', 'moment-desk-build', 'growth-late', 'moment-printer'].map((id) => recast(from(MEDIA, id))),
   noCard(recast(from(MEDIA, 'site-loop-move'))),
   { ...noCard(recast(from(MEDIA, 'site-loop-era'))), id: 'agents-arrive' },
