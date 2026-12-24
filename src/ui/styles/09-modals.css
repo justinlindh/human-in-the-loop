@@ -58,6 +58,8 @@
 .hitl .rquote { font-style: italic; color: var(--ink-soft); font-size: 0.9em; margin-top: 0.2em; }
 .hitl .final { display: flex; align-items: center; gap: 0.7em; justify-content: center; padding: 0.4em; opacity: 0; transform: scale(1.6); transition: opacity 200ms, transform 360ms cubic-bezier(.2,1.8,.4,1); }
 .hitl .final.in { opacity: 1; transform: none; }
+.hitl .final { flex-wrap: wrap; }
+.hitl .final .scorereason { flex-basis: 100%; text-align: center; font-weight: 700; }
 .hitl .final b { font-size: 2.6em; line-height: 1; }
 .hitl .final .verdict { font-weight: 700; font-size: 1.2em; background: var(--ink); color: var(--cream); padding: 0.15em 0.7em; border-radius: 0.6em; transform: rotate(-3deg); }
 

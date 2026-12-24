@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { makeTemp, toolTmp } from '../../scripts/tools/tmp.mjs';
-import { affectsSomeone, authorLane, failingChecks, findTeam, siteLane, worktreeBranches } from '../../scripts/tools/pr-watch-service.mjs';
+import { affectsSomeone, authorLane, codeStamp, failingChecks, findTeam, siteLane, worktreeBranches } from '../../scripts/tools/pr-watch-service.mjs';
 
 const SERVICE = resolve(__dirname, '../../scripts/tools/pr-watch-service.mjs');
 const MEMBERS = ['team-lead', 'reviewer', 'reviewer2', 'tools', 'tools2', 'integrator', 'sim', 'art', 'ui', 'video'];
@@ -522,6 +522,22 @@ describe('pr-watch-service parts', () => {
     expect(authorLane('art/a', MEMBERS, new Map([['art/a', '/src/gamedev-art-outdoors']]))).toBe('art');
   });
 
+  it('stamps its code with every file it imports, so a change to one restarts it', () => {
+    const dir = makeTemp('pr-watch-code-');
+    try {
+      writeFileSync(join(dir, 'main.mjs'), "import { a } from './a.mjs';\n");
+      writeFileSync(join(dir, 'a.mjs'), "export { b } from './b.mjs';\n");
+      writeFileSync(join(dir, 'b.mjs'), 'export const b = 1;\n');
+      const stamp = () => codeStamp(join(dir, 'main.mjs'));
+      const first = stamp();
+      expect(stamp()).toBe(first);
+      writeFileSync(join(dir, 'b.mjs'), 'export const b = 2;\n');
+      expect(stamp()).not.toBe(first);
+      rmSync(join(dir, 'b.mjs'));
+      expect(stamp()).not.toBe(first);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
   it("finds a branch's worktree after the lane has switched away from it", () => {
     const root = makeTemp('pr-watch-wt-');
     const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'ignore' });
@@ -535,6 +551,9 @@ describe('pr-watch-service parts', () => {
       const found = worktreeBranches(main);
       expect(found.get('ui/second')).toBe(ui2);
       expect(found.get('ui/first')).toBe(ui2);
+      // A scratch checkout of a lane's branch doesn't take it over.
+      git(main, 'worktree', 'add', '-q', join(root, 'scratch'), 'ui/first');
+      expect(worktreeBranches(main).get('ui/first')).toBe(ui2);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 

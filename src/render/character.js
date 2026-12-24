@@ -617,6 +617,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   const cur = { bodyY: 0, bodyZ: 0, pitch: 0, lean: 0, headX: 0, headY: 0, headZ: 0, legL: 0, legR: 0, armLX: 0, armLY: 0, armLZ: 0.1, armRX: 0, armRY: 0, armRZ: -0.1, squash: 1, twist: 0, tip: 0 };
   let passTo = 0, pass = 0;   // which side someone is squeezing past on (1 their left, -1 their right) and how tightly
   let passBowTo = 0, passBow = 0;   // the same in front (up to 1) or behind (down to -1)
+  let passLeanTo = 1, passLean = 1;   // how much of the sideways lean there is room for
   let headSteady = false;   // a scene has given them something to face, so a reaction leaves the head be
   const tgt = { ...cur };
   const phase = rand() * Math.PI * 2;
@@ -730,13 +731,15 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     const on = PASSING.has(anim) && !held ? 1 - Math.exp(-dt * PASS.rate) : 1 - Math.exp(-dt * PASS.offRate);
     pass += ((PASSING.has(anim) && !held ? passTo : 0) - pass) * on;
     passBow += ((PASSING.has(anim) && !held ? passBowTo : 0) - passBow) * on;
+    passLean += (passLeanTo - passLean) * on;
     const p = Math.abs(pass);
     if (p < 0.01 && Math.abs(passBow) < 0.01) return;
     torso.rotation.x -= passBow * PASS.bow;
     torso.rotation.y += pass * PASS.twist;
-    torso.rotation.z += pass * PASS.roll;
+    const roll = pass * PASS.roll * passLean;
+    torso.rotation.z += roll;
     // The head stays more upright than the body, so the face still shows.
-    headGroup.rotation.z -= pass * PASS.roll * PASS.level;
+    headGroup.rotation.z -= roll * PASS.level;
     if (!faceLook) headGroup.rotation.y += pass * PASS.look;
     const near = arms[pass > 0 ? 1 : 0].shoulder.rotation;
     near.x += (PASS.armX - near.x) * p;
@@ -1687,8 +1690,9 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     root, head: headGroup, dealBell: () => (dealProp === 'box' ? retailBox : bell), setDealProp, setShadows, setAnim, setHeld, setMoveSpeed, setAnimRate, update, breathe, setEmote, setTint, setMood, setLegend, setTired, setNap, setRingScale, dispose, pickProxy,
     express, lookAt,
     // Someone is squeezing past: on the left (up to 1) or right (down to -1), and in front (up to 1) or
-    // behind (down to -1), nearer 0 the more room there is.
-    setPass(side, ahead = 0) { passTo = tighten(side); passBowTo = tighten(ahead); },
+    // behind (down to -1), nearer 0 the more room there is. `lean` is the share of the sideways lean
+    // there is room for: beside a shelf the shoulders still turn, but the head stays over the feet.
+    setPass(side, ahead = 0, lean = 1) { passTo = tighten(side); passBowTo = tighten(ahead); passLeanTo = lean; },
     get pass() { return { side: pass, ahead: passBow }; },
     // While on, a strong reaction shows on the face only: the head keeps facing what a scene set it to.
     setHeadSteady(on) { headSteady = !!on; },

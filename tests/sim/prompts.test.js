@@ -254,7 +254,7 @@ describe('issue #1568: the same prompt does not keep coming back', () => {
   it('over a long game no template opens more than its yearly cap in any year, nor twice from one poster within the gap', () => {
     for (const bot of ['balanced', 'recklessHumans', 'automateAll']) {
       const opened = [];
-      runBot(bot, 5, 780, { onWeek: (s, ev) => {
+      runBot(bot, 6, 780, { onWeek: (s, ev) => {
         for (const e of ev) if (e.type === 'chatPrompt') { const p = s.chatPrompts.find((x) => x.id === e.promptId); opened.push({ kind: p.kind, week: p.week, from: p.fromId }); }
       } });
       expect(opened.length, bot).toBeGreaterThan(5);

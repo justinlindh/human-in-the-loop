@@ -40,6 +40,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
   const scened = new Set(); // waiting products whose launch scene has ended
   // The renderer announces a launch scene's start and end: { active, productId }. It ends once, played out or not.
   addEventListener('hitl:launchScene', (e) => { const { active, productId } = e.detail ?? {}; if (active === false && queue.includes(productId)) scened.add(productId); });
+  // Pressing the office's launch sign asks for that launch's full card: { productId }.
+  addEventListener('hitl:launchSign', (e) => openLaunch(e.detail?.productId));
   let playSinceCard = Infinity; // ms of running play since the last launch card closed, for the gap between cards
   let cardClosedAt = -Infinity; // the attention clock's play seconds when the last launch card closed
   let lastT = pnow();
@@ -218,7 +220,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       h('div.rev-top', null, pressOutlet(r.outlet), h(`span.rscore.num.${tier(r.score)}`, { text: String(r.score) })),
       h('div.rquote', { text: `"${r.quote}"` })));
     const verdict = VERDICT.find(([min]) => p.score >= min)?.[1] ?? '';
-    const final = h(`div.final.${tier(p.score)}`, null, h('span.small', { text: 'Review average' }), h('b.num', { text: p.score.toFixed(1) }), h('span.verdict', { text: verdict }));
+    const final = h(`div.final.${tier(p.score)}`, null, h('span.small', { text: 'Review average' }), h('b.num', { text: p.score.toFixed(1) }), h('span.verdict', { text: verdict }),
+      p.scoreReason ? h('span.scorereason', { text: p.scoreReason.text }) : null);
     // A boxed product with nothing ordered asks for its first batch here; the team orders the smallest one
     // after a couple of weeks if the player leaves it.
     const orders = awaitingFirstOrder(p) ? orderRow(ctx, p, { onOrdered: () => closeLaunch() }) : null;
@@ -246,6 +249,20 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     return true;
   }
 
+  // A new product's card opens at once, whether it is still waiting its turn or was already closed. An
+  // update has no card, so its sign leads to the product's report. A card or letter on screen stays.
+  function openLaunch(productId) {
+    const s = ctx.getState();
+    const p = s?.products.find((x) => x.id === productId && !x.killed);
+    if (!p || launch || letter || s.gameOver || (shown && !elsewhere(shown))) return;
+    if (p.version > 1) { ctx.open?.('reports', { productId }); return; }
+    const i = queue.indexOf(productId);
+    if (i >= 0) queue.splice(i, 1);
+    // The card that was asked for stays that launch's own: the others waiting keep their turn, and the gap
+    // between cards runs from when this one closes, as after any card.
+    if (showLaunch(s, productId)) launch.asked = true;
+  }
+
   // Several launches waiting at once share one card: each product's review average, verdict, best
   // quote and its own next-step shortcuts, so no result arrives on its own long after the fact.
   function showBatch(s, ids) {
@@ -261,6 +278,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
         h('div.lbhead', null, icon('launch', { size: 18 }), h('b', { text: p.version > 1 ? `${p.name} v${p.version}` : p.name }),
           h('span.small.muted', { text: p.version > 1 ? 'update' : 'new' }), h('span.spacer'),
           h(`span.lbscore.num.${tier(p.score)}`, { text: p.score.toFixed(1) }), h('span.verdict.small', { text: verdict })),
+        p.scoreReason ? h('div.small.scorereason', { text: p.scoreReason.text }) : null,
         best ? h('div.batch-review', null, pressOutlet(best.outlet, { compact: true }), h('div.rquote.small', { text: `"${best.quote}"` })) : null,
         (() => {
           if (!awaitingFirstOrder(p)) return null;
@@ -338,7 +356,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     if (d && d === shown) interview?.sync();
     if (!d && shown) hide();
     // A launch that lands while a launch card is open joins that card.
-    if (launch && queue.length && !shown && !holdLaunch) {
+    if (launch && !launch.asked && queue.length && !shown && !holdLaunch) {
       const ids = [...new Set([...[].concat(launch.productId), ...queue.splice(0)])];
       launch.timers.forEach(pClear);
       resumeSpeed = launch.prevSpeed;
