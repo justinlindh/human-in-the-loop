@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from './prims.js';
 import { LEVELS } from './assemble-levels.js';
+import { FRIDGE_KIT } from './fridge.js';
 
 // Bought furniture puts itself together. A desk's legs land, the drawers slide under, the top drops on,
 // then the screen, the keys and the chair; a bookshelf fills up shelf by shelf; a whiteboard is hung on
@@ -125,6 +126,7 @@ export const KITS = {
   bookshelf: { steps: BOOKSHELF_STEPS, part: bookshelfPart, lands: 'frame', dust: 0.6 },
   whiteboard: { steps: WHITEBOARD_STEPS, part: whiteboardPart, lands: 'legs', dust: 0.6 },
   foosball: { steps: FOOSBALL_STEPS, part: foosballPart, lands: 'legs', dust: 0.6 },
+  fridge: FRIDGE_KIT,
   ...LEVELS,
 };
 const kitFor = (kind, model) => KITS[kind] ?? KITS[model];
@@ -134,7 +136,7 @@ const LIVE = { screen: (u) => u.screen, rug: (u) => u.rug, glow: (u) => u.noc?.g
 const ownName = (o, model) => Object.keys(LIVE).find((k) => o === LIVE[k](model.userData));
 // Each mesh a piece shows. The operations center's alarm light is left out: the real one shows it only
 // while something is wrong.
-const eachShown = (model, use) => model.traverse((o) => { if (o.isMesh && o.visible && o !== model.userData.noc?.beacon) use(o); });
+const eachShown = (model, use) => { for (const part of model.children) part.traverseVisible((o) => { if (o.isMesh && o !== model.userData.noc?.beacon) use(o); }); };
 
 // Kits by the shape of the piece they were made from: { key, parts: { name: { foot, meshes } } }. Two
 // pieces share one when they have the same meshes in the same places, and the same ones share a material;
