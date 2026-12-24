@@ -4,7 +4,8 @@
 import { h, fmtMoney } from './dom.js';
 import { B } from '../sim/balance.js';
 import { roleName } from './content.js';
-import { portrait } from './widgets.js';
+import { portrait, confirmButton } from './widgets.js';
+import { productMoney, productTrend, weekMoney } from './panels/yourProducts.js';
 import { assignmentText, projectLabel } from './panels/common.js';
 import { STRAIN_WARN, strainOf } from './v2content.js';
 import { customerChange, productCauses, CAUSE_JOBS } from '../sim/causes.js';
@@ -91,6 +92,30 @@ function outage(ctx, s, p, o) {
   ];
 }
 
+// The week's sum for this product, line by line.
+function week(s, p) {
+  const m = productMoney(s, p);
+  const row = (label, amount, cls = '') => h(`div${cls}`, null, h('span', { text: label }), h('b.num', { text: weekMoney(amount) }));
+  return h('section.nx-causes', null,
+    h('div.nx-sechead', null, h('b', { text: 'What it brings in a week' }), h('span', { text: productTrend(s, p).word })),
+    h('div.yp-week', null,
+      m.monthly || !p.boxed ? row(p.boxed ? 'Service income' : 'Subscriptions', m.monthly) : null,
+      p.boxed ? row('Box sales', m.boxes) : null,
+      m.model ? row('AI model for its customers', -m.model) : null,
+      row('Brings in', m.net, '.yp-net')),
+    h('p.small.muted', { text: 'Salaries and rent are the company\'s, not split over products.' }));
+}
+
+function actions(ctx, s, p, leave) {
+  const updating = s.projects.some((j) => j.kind === 'update' && j.productId === p.id);
+  return h('div.yp-acts', null,
+    updating ? h('span.pill.good', { text: 'Updating...' })
+      : h('button.btn.blue', { type: 'button', onclick: () => { if (ctx.act({ type: 'startProject', kind: 'update', productId: p.id }).ok) ctx.sfx?.('confirm'); } }, 'Update'),
+    !s.unlocks || s.unlocks.marketing != null ? h('button.btn', { type: 'button', text: 'Promote', onclick: () => leave('marketing', { productId: p.id }) }) : null,
+    h('span.spacer'),
+    confirmButton('Kill', 'Really kill?', 'danger', () => ctx.act({ type: 'killProduct', productId: p.id })));
+}
+
 // The buttons for a cause that no person fixes.
 function fixButton(ctx, p, cause) {
   const button = (text, run) => h('button.btn', { type: 'button', text, onclick: run });
@@ -151,13 +176,14 @@ export function createProductPage(ctx) {
         : [h('p', { text: 'Nothing is costing it customers right now.' })]),
       rest.filter((c) => c.cost).length > 1 ? h('p.nx-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;
     return [
-      ...(o ? [...outage(ctx, s, p, o), list] : [
+      ...(o ? [...outage(ctx, s, p, o), week(s, p), list] : [
         h('div.nx-pstate', null,
           h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
             h(`span.nx-trend${net < 0 ? '.nx-losing' : ''}`, { text: trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
-        ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
+        week(s, p), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
       p.scoreReason ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
+      actions(ctx, s, p, leave),
       h('button.btn.nx-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),
     ];
   }
@@ -169,6 +195,8 @@ export function createProductPage(ctx) {
     const sig = JSON.stringify([causes, s.outage, customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x))),
       causes.map((c) => (c.fix === 'staff' && !c.helpers.length ? runwayAfterHire(s, { job: CAUSE_JOBS[c.key] }) : null)),
       p.version, p.scoreReason?.text,
+      Object.values(productMoney(s, p)).map(weekMoney), productTrend(s, p).word,
+      s.projects.some((j) => j.kind === 'update' && j.productId === p.id), s.unlocks?.marketing,
       // What each responder's row says moves with their job, which the outage itself does not record.
       (s.outage?.responderIds ?? []).map((id) => { const q = s.staff.find((x) => x.id === id); return q ? `${q.mood}${held(s, q)}` : ''; })]);
     if (!force && sig === page.sig) return;
