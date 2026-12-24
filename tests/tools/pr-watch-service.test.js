@@ -235,24 +235,54 @@ describe('pr-watch-service', () => {
   it('moves a review by hand, and keeps it moved over the verdict it had', () => {
     const t = setup();
     const head = (c) => pr(1, 'sim/a', { headRefOid: '1'.padEnd(40, c) });
-    const verdict = 'abc loop-reviewer https://example/review/1 reviewer';
+    const verdict = 'abc loop-reviewer https://example/review/1 reviewer 2000-01-01T00:00:00Z';
     try {
       t.empty();
       t.world({ prs: [head('b')], verdict });
       expect(t.once().status).toBe(0);
       expect(t.told().reviewer).toHaveLength(1);
       t.drain();
+      t.drain();
       expect(t.run('--move', '1', 'reviewer2').status).toBe(0);
       // A pass that died after taking the move still has it.
       renameSync(join(t.dir, 'state.json.moves'), join(t.dir, 'state.json.moves.taken'));
       expect(t.once().status).toBe(0);
       expect(t.told().reviewer2).toEqual([expect.stringMatching(/^PR #1 \(sim\/a\) at 1bbbbbbb is ready/)]);
+      expect(t.told().reviewer).toEqual(["PR #1 (sim/a): its review has moved to reviewer2. Don't review it."]);
       t.drain();
       // The next head, before reviewer2 has posted anything, is theirs too.
       t.world({ prs: [head('c')], verdict });
       expect(t.once().status).toBe(0);
       expect(t.told().reviewer2).toEqual([expect.stringMatching(/at 1ccccccc is ready/)]);
       expect(t.told().reviewer).toBeUndefined();
+    } finally { t.done(); }
+  }, 120000);
+
+  it('keeps a PR moved after it was sent back, until a later verdict', () => {
+    const t = setup();
+    const head = (c, review) => pr(1, 'sim/a', { headRefOid: '1'.padEnd(40, c) }, 'SUCCESS', review);
+    const by = (at) => `abc loop-reviewer https://example/review/1 reviewer ${at}`;
+    const verdict = by('2000-01-01T00:00:00Z');
+    try {
+      t.empty();
+      t.world({ prs: [head('b')] });
+      expect(t.once().status).toBe(0);
+      t.world({ prs: [head('b', 'FAILURE')], verdict });
+      expect(t.once().status).toBe(0);
+      t.drain();
+      expect(t.run('--move', '1', 'reviewer2').status).toBe(0);
+      expect(t.once().status).toBe(0);
+      expect(t.told().reviewer2).toBeUndefined();
+      for (const c of ['c', 'd']) {
+        t.drain();
+        t.world({ prs: [head(c)], verdict });
+        expect(t.once().status).toBe(0);
+        expect(t.told()).toEqual({ reviewer2: [expect.stringContaining(`at 1${c.repeat(7)} is ready`)] });
+      }
+      t.drain();
+      t.world({ prs: [head('e')], verdict: by('2999-01-01T00:00:00Z') });
+      expect(t.once().status).toBe(0);
+      expect(t.told()).toEqual({ reviewer: [expect.stringContaining('at 1eeeeeee is ready')] });
     } finally { t.done(); }
   }, 120000);
 

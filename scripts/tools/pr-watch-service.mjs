@@ -30,7 +30,7 @@
 //   node scripts/tools/pr-watch-service.mjs --move <pr> <reviewer>
 //   --move           hands a PR's review to another reviewer (site#<n> for the site's), instead of
 //                    telling them by hand; the next pass applies it
-//   --once          one pass, then exit 0
+//   --once           one pass, then exit 0
 //   --dry-run        print who would be told what on this pass; writes no inbox and no state
 //   --interval       seconds between passes (default 60)
 //   --status-every   minutes between status lines in the log (default 10), so a dead service shows
@@ -243,10 +243,10 @@ export function prEvents(pr, { repo = null, required, trusted, lane, assign, ver
 // when GitHub cannot say. `reviewer` is the teammate its `Reviewer:` line names, when it has one.
 function lastVerdict(repo, n) {
   const r = spawnSync('gh', ['api', `repos/${repo ?? '{owner}/{repo}'}/pulls/${n}/reviews?per_page=100`, '--jq',
-    '[.[] | select((.body // "") | test("^\\\\*\\\\*Verdict: (pass|changes requested)\\\\*\\\\*"))] | last // empty | "\\(.commit_id) \\(.user.login) \\(.html_url) \\(.body | split("\\n") | map(select(startswith("Reviewer: "))) | first // "" | ltrimstr("Reviewer: ") | rtrimstr("\\r"))"'], { encoding: 'utf8', cwd: REPO });
+    '[.[] | select((.body // "") | test("^\\\\*\\\\*Verdict: (pass|changes requested)\\\\*\\\\*"))] | last // empty | "\\(.commit_id) \\(.user.login) \\(.html_url) \\(.body | split("\\n") | map(select(startswith("Reviewer: "))) | first // "" | ltrimstr("Reviewer: ") | rtrimstr("\\r")) \\(.submitted_at)"'], { encoding: 'utf8', cwd: REPO });
   if (r.status !== 0) return undefined;
-  const [sha, login, url, reviewer] = r.stdout.trim().split(' ');
-  return login ? { sha, login, url, reviewer } : null;
+  const [sha, login, url, reviewer, at] = r.stdout.trim().split(' ');
+  return login ? { sha, login, url, reviewer, at } : null;
 }
 
 // The open PRs' bodies, drafts and branches, or null when gh cannot say.
@@ -320,7 +320,7 @@ function takeMoves(dryRun) {
   const taken = `${movesFile()}.taken`;
   if (!dryRun && !existsSync(taken) && existsSync(movesFile())) renameSync(movesFile(), taken);
   const text = dryRun ? read(taken) + read(movesFile()) : read(taken);
-  return text.split('\n').map((l) => l.split(' ')).filter((p) => p.length === 2);
+  return text.split('\n').map((l) => l.split(' ')).filter((p) => p.length === 3);
 }
 
 function move(id, to) {
@@ -332,7 +332,7 @@ function move(id, to) {
   const can = [...team.reviewers, ...(pr.branch.startsWith('tools/') && team.members.includes('integrator') ? ['integrator'] : [])];
   if (!can.includes(to)) return `${to || 'no one'} cannot take ${id}: give ${can.join(' or ') || 'a team with a reviewer'}`;
   mkdirSync(dirname(movesFile()), { recursive: true });
-  appendFileSync(movesFile(), `${id} ${to}\n`);
+  appendFileSync(movesFile(), `${id} ${to} ${Date.now()}\n`);
   return null;
 }
 
@@ -363,24 +363,29 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
       sentBack: !p.headRefName.startsWith('dependabot/') && (p.mergeable === 'CONFLICTING' || failingChecks(p, required).length > 0) })));
   // Reviews moved by hand (--move). The new reviewer is told of the current head, even if once before.
   const moved = takeMoves(dryRun);
-  for (const [id, to] of moved) {
+  // A reviewer who was sent the PR is told it is no longer theirs.
+  state.movedAt ??= {};
+  const released = [];
+  for (const [id, to, at] of moved) {
+    const from = state.assigned[id];
+    if (from && from !== to && Object.keys(state.sent).some((k) => k.startsWith(`${id}@`) && k.endsWith(`:ready>${from}`))) {
+      const it = id.startsWith('site#') ? `Site PR ${SITE}#${id.slice(5)}` : `PR #${id}`;
+      released.push({ event: 'released', key: `${id}@${at}:released>${from}`, to: from, text: `${it} (${state.open[id]?.branch}): its review has moved to ${to}. Don't review it.` });
+    }
     state.assigned[id] = to;
+    state.movedAt[id] = Number(at);
     for (const k of Object.keys(state.sent)) if (k.startsWith(`${id}@`) && k.endsWith(`:ready>${to}`)) delete state.sent[k];
     log(`${dryRun ? 'would move' : 'moved'} ${id} to ${to}`);
   }
   // Whoever gave the last verdict has the next head, however the review reached them. Looked up once
-  // for each new head, and each verdict is followed once, so a later --move stands.
-  state.followed ??= {};
+  // for each new head. A verdict given before a --move doesn't count against it.
   state.looked ??= {};
   for (const p of rs.length ? waiting : []) {
     if (state.looked[p.id] === p.head) continue;
     const v = lastVerdict(p.repo, p.n);
     if (v === undefined) continue;
     state.looked[p.id] = p.head;
-    if (rs.includes(v?.reviewer) && state.followed[p.id] !== v.url) {
-      state.assigned[p.id] = v.reviewer;
-      state.followed[p.id] = v.url;
-    }
+    if (rs.includes(v?.reviewer) && !(Date.parse(v.at) <= state.movedAt[p.id])) state.assigned[p.id] = v.reviewer;
   }
   const unjudged = waiting.filter((p) => !p.sentBack);
   const load = (r) => unjudged.filter((p) => state.assigned[p.id] === r && !heldByVerdict(p.repo, p.n, p.head)).length;
@@ -408,7 +413,7 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
     const was = state.sent[key];
     return !was || (!was.seeded && was.to === 'team-lead' && to !== 'team-lead');
   };
-  const events = [];
+  const events = [...released];
   for (const { repo, snap, prs, required } of repos) {
     // A PR's lane is fixed once found, so a later branch switch in a worktree can't move it. team-lead
     // may only be standing in for a lane not yet on the team, and the branch prefix's own lane for one
@@ -439,7 +444,7 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
       delete state.open[id];
       delete state.assigned[id];
       delete state.looked[id];
-      delete state.followed[id];
+      delete state.movedAt?.[id];
       if (!info.lane) continue;
       const to = laneFor(info.branch, info.lane);
       const it = repo ? `Site PR ${repo}#${n} (${info.branch})` : `PR #${n} (${info.branch})`;
