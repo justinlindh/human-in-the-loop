@@ -9,7 +9,7 @@ import { createBuilds, crewOf } from './builds.js';
 import { createLaunchNote } from './launchNote.js';
 import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
-import { portraitImg } from '../widgets.js';
+import { portraitImg, moodFace } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr, liveProducts, groupEffects } from '../hud.js';
 import { boxRevenue } from '../../sim/boxed.js';
@@ -82,7 +82,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const incomeStat = fig('Income', h('div.nx-figrow', null, income, boxes));
   const incomeName = incomeStat.firstChild;
   // Income and team give up their place where the bar is short of room.
-  const teamStat = fig('Team', team);
+  const teamMood = h('span.nx-teammood');
+  let moodShown = null;
+  const teamStat = fig('Team', h('div.nx-teamrow', null, teamMood, team));
   for (const el of [incomeStat, teamStat]) el.classList.add('nx-s-extra');
   // What has been shown stays for as long as this company is on screen.
   const seenYet = new WeakMap();
@@ -434,6 +436,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       setText(boxes, boxed && !boxesOnly ? `+${sales} boxes` : '');
       setHidden(boxes, !boxed || boxesOnly);
       setText(team, `${s.staff.length} of ${capacityOf(s)}`);
+      // One face for the team: flat as soon as anyone here is burnt out or coasting.
+      const mood = s.staff.some((p) => p.mood === 'burnout' || p.mood === 'coasting') ? 'coasting' : 'ok';
+      if (mood !== moodShown) teamMood.replaceChildren(moodFace((moodShown = mood), 20));
       const flow = s.debtFlow?.net;
       setText(debt.rate, Number.isFinite(flow) && Math.abs(flow) >= 0.05 ? `${flow > 0 ? '+' : ''}${flow.toFixed(1)}/wk` : '');
 

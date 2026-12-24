@@ -12,7 +12,7 @@ The shared form of the one-off playwright scripts: it starts vite, launches Chro
 - **Both interfaces:** `--query ui=next` runs the new one. `menu`, `answer` and `dismiss` work on both; a `click` on a selector of your own works only where that element is. A company founded on the title screen under `?ui=next` has no weeks until its first product starts (`?seed` and `--mock` games run at once).
 - **Game clock:** the page's clocks (weeks, Yak, the day) run in fixed 1/64 s logic steps, so game time follows the wall clock at any frame rate (a frame owes at most one second of catch-up). `H.step(seconds)` in a `--setup` or `eval` runs those same steps by hand with no drawing and returns how many it took: `H.step(17)` at speed 1 is two weeks.
 - **Sizes:** `desktop` 1920x1080, `laptop` 1440x900, `small` 1024x640, `hd720`, `phone` 390x844 with touch, or `WxH` and `WxHt` (touch).
-- **Output:** `<out>/<name>-<shot>-<size>.png` (default `shots/drive/drive-...`); `--clip` records a WebM per size; `--json` writes the eval, count, expect and setup results.
+- **Output:** `<out>/<name>-<shot>-<size>.png` (default `shots/drive/drive-...`); `--clip` records a WebM per size; `--json <file>` writes the eval, count, expect and setup results. A flag that takes a value and gets none (a bare `--json` or `--out`) exits 2.
 
 An incident played to its postmortem at two sizes (ui's `incident.mjs`, 72 lines):
 

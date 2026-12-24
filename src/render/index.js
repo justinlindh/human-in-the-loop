@@ -28,7 +28,7 @@ import { isSoftwareRenderer } from '../quality.js';
 import { createProbe } from './probe.js';
 import { createLabels } from './labels.js';
 import { createFx } from './fx.js';
-import { createAssembly } from './assemble.js';
+import { createAssembly, KITS } from './assemble.js';
 import { createLoops } from './loops.js';
 import { createLoose } from './loose.js';
 import { createStaffSync } from './sync.js';
@@ -276,7 +276,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let lastT = -1;
   let pendingUpgrade = false;
   let stageJustBuilt = false;
-  let desksCut = false;   // the desks sold in this office and era are ready to go up in parts
+  let kitsCut = false;    // the furniture sold in this office and era is ready to go up in parts
   let company = null;  // the state object of the company on show: another object is another company
   let buildSig = '';
   let partyDim = 0;
@@ -356,18 +356,18 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (office.setEra(state.era?.id ?? 'classic', artEra)) {
       screens.setEra(office.era, !stageJustBuilt && !firstSync);
       lighting.setEraTone(office.era);
-      desksCut = false;
+      kitsCut = false;
     }
     firstSync = false;
     noc = nocLook(state);
     screens.setNoc(noc, q === 'low');
     const changed = office.setPlaced(state.office?.placed ?? []);
-    // A bought desk puts itself together; everything else drops in whole, as all of it does on Low or
-    // with reduced motion.
+    // Furniture with steps of its own (assemble.js KITS) puts itself together when it is bought;
+    // everything else drops in whole, as all of it does on Low or with reduced motion.
     const whole = q === 'low' || !!lessMotion?.matches;
-    if (stageJustBuilt) desksCut = false;
-    if (!whole && !desksCut) { assembly.prepare(office.sampleDesks()); desksCut = true; }
-    if (!stageJustBuilt) for (const c of changed) if (whole || !c.isNew || kindOf(c.obj.userData.itemId) !== 'desk' || !assembly.start(c.obj, office.unmerged(c.id))) fx.pop(c.obj);
+    if (stageJustBuilt) kitsCut = false;
+    if (!whole && !kitsCut) { assembly.prepare(office.samples(Object.keys(KITS))); kitsCut = true; }
+    if (!stageJustBuilt) for (const c of changed) if (whole || !c.isNew || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
     if (swoopIn) swoops.move();
     props?.sync(state);
     // Placement validity depends on cash, the week, and what is placed; recheck when any changes.
