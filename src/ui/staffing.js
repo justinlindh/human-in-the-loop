@@ -30,8 +30,9 @@ function supportNote(s) {
   const on = supporters.length;
   if (have / need >= 0.995) return on ? `${on} on it, enough` : '';
   const covered = `${Math.round((have / need) * 100)}% covered`;
-  if (!on) return `nobody on it, ${covered}`;
-  return peopleHours > 0 ? `${on} of ${on + Math.ceil((need - have) / (peopleHours / on))}, ${covered}` : covered;
+  const lost = 'customers are leaving';
+  if (!on) return `nobody on it, ${covered}, ${lost}`;
+  return peopleHours > 0 ? `${on} of ${on + Math.ceil((need - have) / (peopleHours / on))}, ${covered}, ${lost}` : `${covered}, ${lost}`;
 }
 
 function maintenanceNote(s) {
