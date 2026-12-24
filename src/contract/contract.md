@@ -558,10 +558,11 @@ Advice = {
   since          // the game week this topic's current episode began: when its key started applying. A key that stops applying and later returns starts a new episode; a tier change within an episode keeps since
   options        // [{ text, target }]: two or three things the player could do about it, each a real action available now
                  // text: short, a suggestion not an order ('Put someone on sales', 'Send Priya on time off'); no menu name in it, the target names the place
-                 // target: { panel, arg?, assign?, tab?, focus?, note? }: the menu where it's done, as in Advice.target, plus optional landing hints for ui:
+                 // target: { panel, arg?, assign?, tab?, focus?, menteeId?, note? }: the menu where it's done, as in Advice.target, plus optional landing hints for ui:
                  //   assign: { type, targetId|null }, with panel 'staff' and a staffId arg: the assignment ui preselects and highlights in that person's work picker
                  //   tab: 'hire', with panel 'staff' and no arg: open the Hire tab
-                 //   focus: 'training'|'timeOff', with panel 'staff' and a staffId arg: highlight that control on the person's screen
+                 //   focus: 'training'|'timeOff'|'mentor', with panel 'staff' and a staffId arg: highlight that control on the person's screen
+                 //   menteeId: with focus 'mentor', whose arg is the mentor: the junior ui preselects there; it takes effect only when the player confirms
                  //   note: one line ui shows beside the control saying why ('Working next to Priya on Ledgerly v2 spreads what she knows.')
 }
 ```
