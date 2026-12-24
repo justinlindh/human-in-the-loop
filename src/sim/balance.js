@@ -197,6 +197,9 @@ export const B = {
   },
   // How many left rows of the "things need you" list a save keeps, and the longest key one may have.
   needsLeft: { max: 100, keyLength: 80 },
+  // When the list first suggests a hire: this many weeks after the first launch, once the cash lasts this many
+  // weeks with the cheapest candidate on the payroll. Only the interface reads these.
+  firstHire: { afterLaunchWeeks: 8, runwayWeeks: 52 },
   // How many of the office's own decisions a save keeps, newest ones (office-log.js).
   officeLog: { kept: 40 },
   // The latest week the Office and Company menus arrive, and the team size that brings Office before that (menus.js).
@@ -212,6 +215,8 @@ export const B = {
   incentiveMusicEvery: 3,
   // desk_squeeze: weeks to add a promised desk, and the poster's meaning lost when it never comes.
   deskPromiseWeeks: 4, deskPromiseBroken: 3,
+  // idleLineWeeks: how many weeks in a row someone with nothing to do talks about it, in Yak and at standups.
+  idleLineWeeks: 4,
   chatLogSize: 80, eventGraceWeeks: 10, decisionGapWeeks: 3, reactionMax: 6, chatMemory: 24,
   readMinimumSeconds: 2.5, readSecondsPerWord: 0.25, readFadeSeconds: 0.4,
   // readSeconds in src/pacing.js: a line's hold at 1x, its cap, the reading-speed floor, and the shortening at 2x and 4x.

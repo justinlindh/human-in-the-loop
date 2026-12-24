@@ -41,7 +41,7 @@ const KINDS = {
   },
 };
 // The yellow rows, with what was left taken out.
-const asks = (s, left) => needRows(s, [], left.for(s)).filter((r) => r.tone !== 'danger');
+const asks = (s, left) => needRows(s, [], left.for(s)).filter((r) => r.tone !== 'danger' && r.key !== 'firstHire');
 const leaveAll = (s, left) => { for (const r of asks(s, left)) left.leave(r.leave, r.level); };
 // The store over one game in progress, writing through the sim's own actions.
 const storeFor = (s) => createLeftNeeds({ act: (a) => dispatch(s, a), live: () => s });

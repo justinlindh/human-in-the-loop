@@ -10,7 +10,7 @@ import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
-import { weeklyNet, totalMrr, liveProducts } from '../hud.js';
+import { weeklyNet, totalMrr, liveProducts, groupEffects } from '../hud.js';
 import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
@@ -29,6 +29,7 @@ import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
 import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
+import { companySheet, fallenNumbers, SAYS } from './companySheet.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
 import { countsAsNew } from '../yakCount.js';
@@ -88,9 +89,15 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const weekStat = fig('Each week', h('div.nx-figrow', null, week, runway));
   weekStat.prepend(delta);
   const money = h('button.nx-money', { type: 'button', onclick: () => go(['money']) }, cash);
+  // One press to everything the bar has no room for. On a phone it is a key that names what is low; elsewhere
+  // the calendar offers it while an effect or a payment is waiting.
+  const openNumbers = () => ui.openNumbers(companySheet(getState(), seenYet.get(getState())));
+  const more = h('button.nx-btn.nx-numbers', { type: 'button', hidden: true, onclick: openNumbers });
+  const about = h('button.nx-btn.nx-about', { type: 'button', onclick: openNumbers });
+  let moreSig = '';
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
-    money,
+    money, more,
     weekStat, incomeStat, teamStat,
     brand.el, know.el, debt.el,
     calendar);
@@ -98,10 +105,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // ---- time
   const SPEEDS = [[0, 'II', 'Pause (Space)'], [1, '1x', 'Normal speed (1)'], [2, '2x', 'Fast (2)'], [4, '4x', 'Fastest (3)']];
   // A small screen has room for one running speed: that key shows the current one and steps through the rest.
-  let lastSpeed = 1;
+  let lastSpeed = 1, heldByDrawer = false;
   const speedBtns = SPEEDS.map(([k, text, title]) => h('button.nx-btn.nx-speed', { type: 'button','aria-label': title, text, onclick: () => {
     const single = speedBtns.some((b) => b.classList.contains('nx-other') && getComputedStyle(b).display === 'none');
-    const cycles = single && k > 0 && controls.getSpeed?.() === k;
+    // A speed pressed while a drawer holds the clock means run: the drawer goes.
+    const resumes = heldByDrawer && k > 0;
+    if (resumes) closeDrawer();
+    const cycles = !resumes && single && k > 0 && controls.getSpeed?.() === k;
     ui.setSpeed(cycles ? (k === 4 ? 1 : k * 2) : k);
   } }));
   const stopped = h('div.nx-stopped', { hidden: true, text: 'Stopped for your answer' });
@@ -159,10 +169,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const tips = createTips({ root, seen: (key) => ui.act({ type: 'seeTip', key }) });
   createFigureTips({ root, figures: [
     [weekStat, 'What the company gained or lost this week, with everything counted.'],
-    [incomeStat, 'What customers pay you each month for your live products.'],
-    [teamStat, 'People here, out of the room you have for them.'],
-    [brand.el, 'Brand brings more sign-ups, and fewer customers leave. It is slow to build.'],
-    [know.el, 'Know-how is how well your people understand your own systems.'],
+    [incomeStat, SAYS.Income],
+    [teamStat, SAYS.Team],
+    [brand.el, SAYS.Brand],
+    [know.el, SAYS['Know-how']],
     [debt.el, 'Messy code is code nobody here understands any more. Attacks get through more easily, and outages take longer to fix.'],
   ] });
   const numbers = createNumbers({
@@ -218,15 +228,17 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
     // The yellow button is the one that opens the thing, unless the quick action is the fix itself.
     const lead = !!r.quick?.lead;
-    const see = h(`button.nx-btn${lead ? '' : '.nx-turn'}`, { type: 'button', text: r.verb, onclick: () => go(r.go) });
-    const quick = r.quick ? h(`button.nx-btn${lead ? '.nx-turn' : ''}`, { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null;
+    // A small screen's list folds itself away once one of its rows has been dealt with.
+    const dealt = () => { unfolded = false; needsSig = ''; slowAt = -Infinity; };
+    const see = h(`button.nx-btn${lead ? '' : '.nx-turn'}`, { type: 'button', text: r.verb, onclick: () => { dealt(); go(r.go); } });
+    const quick = r.quick ? h(`button.nx-btn${lead ? '.nx-turn' : ''}`, { type: 'button', text: r.quick.label, onclick: () => { dealt(); ui.act(r.quick.action); } }) : null;
     return h(`div.nx-row.nx-t-${r.tone}`, null, pic,
       h('div.nx-rowbody', null, h('b', { text: r.title }), r.note ? h('span', { text: r.note }) : null,
         h('div.nx-acts', null,
           ...(lead ? [quick, see] : [see, quick]),
           // The row leads to the product, so a hidden outage card has its own way back.
           r.key === 'outage' && ui.incidentHidden?.() ? h('button.nx-btn', { type: 'button', text: 'Show the card', onclick: () => { closeDrawer(); ui.showIncident(); if (root.dataset.size === 'phone') unfolded = false; needsSig = ''; slowAt = -Infinity; } }) : null,
-          r.tone !== 'danger' && !r.stays ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); needsSig = ''; slowAt = -Infinity; } }) : null)));
+          r.tone !== 'danger' && !r.stays ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); dealt(); } }) : null)));
   }
 
   function renderNeeds(s, rows, folded) {
@@ -234,7 +246,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     toggleClass(needs, 'nx-folded', folded);
     if (!rows.length) return needs.replaceChildren();
     const head = h('button.nx-needhead', { type: 'button', onclick: () => { unfolded = !unfolded; needsSig = ''; } },
-      h('span.nx-count', { text: String(rows.length) }), h('b', { text: folded ? rows[0].title : `${rows.length === 1 ? 'thing needs' : 'things need'} you` }));
+      h('span.nx-count', { text: String(rows.length) }), h('b', { text: folded ? rows[0].title : `${rows.length === 1 ? 'thing needs' : 'things need'} you` }),
+      root.dataset.size === 'desktop' ? null : h('span.nx-fold', { 'aria-hidden': 'true', text: folded ? '▾' : '▴' }));
+    head.setAttribute('aria-expanded', String(!folded));
     const shown = allRows ? rows : rows.slice(0, SHOWN);
     const rest = rows.length - SHOWN;
     const more = rest > 0 ? h('button.nx-btn.nx-more', { type: 'button', text: allRows ? 'Show fewer' : `and ${rest} more`, onclick: () => { allRows = !allRows; needsSig = ''; } }) : null;
@@ -302,15 +316,19 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setText(cash, sum);
     if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);
     toggleClass(cash, 'nx-neg', s.cash < 0);
+    toggleClass(cash, 'nx-long', sum.length > 7);
     const speed = controls.getSpeed?.() ?? 0;
     if (speed > 0) lastSpeed = speed;
-    speedBtns.forEach((b, i) => {
-      toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision ? 0 : speed));
-      toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
-    });
-    setHidden(stopped, !s.pendingDecision);
     // Before time has started there is nothing to pause or hurry.
     const waiting = clockHeld(s);
+    // A drawer can hold the clock at a running speed, so the keys and the line under them say it is stopped.
+    heldByDrawer = !s.pendingDecision && !waiting && speed > 0 && !!drawerClose() && ui.isBusy?.() === true;
+    speedBtns.forEach((b, i) => {
+      toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision || heldByDrawer ? 0 : speed));
+      toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
+    });
+    setHidden(stopped, !s.pendingDecision && !heldByDrawer);
+    setText(stopped, heldByDrawer ? 'Stopped while this is open' : 'Stopped for your answer');
     toggleClass(root, 'nx-unstarted', waiting);
     lastS = s;
     builds.update(s, size);
@@ -417,13 +435,28 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(runway, 'nx-warn', counted && (holding || (!broke && weeksLeft > 12 && weeksLeft <= 30)));
 
       const list = dates(s, signals.committed);
-      // With nothing coming up, the bar has no calendar strip.
-      setHidden(calendar, !waiting && !list.length);
-      const sig = waiting ? 'unstarted' : list.map((x) => `${x.text}${x.in}`).join('|');
+      const effects = groupEffects(s, Infinity).length;
+      const waits = effects > 0 || signals.committed.length > 0;
+      // With nothing coming up and nothing to explain, the bar has no calendar strip.
+      setHidden(calendar, !waiting && !list.length && !waits);
+      setText(about, effects ? 'Effects' : 'Payments');
+      // A new company has nothing to put behind the phone's key.
+      setHidden(more, !(waits || ['income', 'brand', 'ik'].some((k) => seen.has(k))));
+      const sig = waiting ? 'unstarted' : `${waits}|${list.map((x) => `${x.text}${x.in}`).join('|')}`;
       if (sig !== calSig) {
         calSig = sig;
         calendar.replaceChildren(...(waiting ? [h('span.nx-now', { text: 'Time starts with your first product' })]
-          : [h('span.nx-now', { text: 'Now' }), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
+          : [h('span.nx-now', { text: 'Now' }), ...(waits ? [about] : []), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
+      }
+      const low = fallenNumbers(s, seen);
+      const paid = signals.committed.length;
+      const note = [effects && `${effects} effect${effects === 1 ? '' : 's'}`, paid && `${paid} payment${paid === 1 ? '' : 's'}`].filter(Boolean);
+      if (`${low}|${note}` !== moreSig) {
+        moreSig = `${low}|${note}`;
+        toggleClass(more, 'nx-low', !!low.length);
+        more.replaceChildren(...(low.length ? low.map((t) => h('b', { text: t })) : [h('b', { text: 'Numbers' })]),
+          ...(low.length ? [] : note.map((t) => h('span', { text: t }))));
+        more.setAttribute('aria-label', `Company numbers. ${[...low.map((t) => t.replace('▼', 'down ')), ...note].join('. ')}`);
       }
 
       // A small question is already on screen in the chat, so it has no row.
