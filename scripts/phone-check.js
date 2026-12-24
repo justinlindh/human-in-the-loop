@@ -258,6 +258,9 @@ async function tappable(loc) {
   }
 }
 const PEOPLE_MS = 60000; // how long the renderer gets to put people in the office
+// Cases about controls only the classic interface has (its decision card, chat panel, toasts from the
+// office and left column), so they run with it.
+const CLASSIC = new Set(['decision', 'yak', 'yakcard', 'yakdecision', 'toasts', 'fit']);
 
 // The renderer puts people in the office once its models have loaded, which on a busy machine is well after
 // the game is ready. Until then nobody can be tapped and an event about a person is ignored. Every case that
@@ -527,7 +530,7 @@ const CHECKS = {
       for (const kind of ui ? ['launch', 'era'] : ['launch', 'era', 'ten']) {
         const url = new URL(page.url());
         url.searchParams.set('mock', 'floor');
-        if (ui) url.searchParams.set('ui', ui); else url.searchParams.delete('ui');
+        url.searchParams.set('ui', ui || 'old');
         await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
         await waitForBoot(page, { timeout: 90000 });
         await wait(page, 800);
@@ -1491,7 +1494,7 @@ const CHECKS = {
     if (!cap) fails.push('a spotlight plays with no caption');
     await wait(page, 600);
     const underYak = await page.evaluate(() => {
-      const c = document.querySelector('.moment-cap.show')?.getBoundingClientRect(), y = document.querySelector('.hitl .bottom > .chat')?.getBoundingClientRect();
+      const c = document.querySelector('.moment-cap.show')?.getBoundingClientRect(), y = document.querySelector('.hitl .nx-yak')?.getBoundingClientRect();
       return !!c && !!y && y.width > 0 && Math.min(c.right, y.right) - Math.max(c.left, y.left) > 1 && Math.min(c.bottom, y.bottom) - Math.max(c.top, y.top) > 1;
     });
     if (underYak) fails.push('Yak covers the caption');
@@ -1501,13 +1504,15 @@ const CHECKS = {
     });
     await wait(page, 900);
     if (await page.locator('.mcap-text').textContent() !== cap) fails.push('an overlapping moment replaced the spotlight caption');
+    // A warning from the office is a toast on the classic screen and a news line on the new one.
+    const warned = () => page.locator('.toast .tt, .nx-line').filter({ hasText: 'Spotlight queue check' }).count();
     if (await page.locator('.toast .tt').filter({ hasText: 'Spotlight queue check' }).count()) fails.push('a queued warning interrupted the spotlight');
     await shot('skip');
     try { await tap(page.locator('.moment-cap .mcap-skip')); } catch { fails.push('Skip is not tappable'); }
     await wait(page, 500);
     if (await spot()) fails.push('tapping Skip did not end the moment');
     await wait(page, 900);
-    if (!await page.locator('.toast .tt').filter({ hasText: 'Spotlight queue check' }).count()) fails.push('the queued warning did not resume after Skip');
+    if (!await warned()) fails.push('the warning did not show after Skip');
     await page.evaluate(() => { const H = window.__HITL; const p = H.state.staff.find((x) => x.mood !== 'away'); H.emit([{ type: 'incentive', staffId: p.id, reward: 'waffle_party' }]); });
     if (!await spot()) fails.push('no spotlight before menu cancellation');
     await page.evaluate(() => window.__HITL_UI.openStaff(window.__HITL.state.staff[0].id));
@@ -1533,7 +1538,10 @@ const CHECKS = {
     const empty = await awaitPeople(page, 'placement');
     if (empty) return { fails: [empty] };
     await clearDecisions(page); await wait(page, 300);
-    try { await tap(page.locator('.mbtn[data-menu="office"]')); } catch { return { fails: ['Office menu not tappable'] }; }
+    // The new screen shows the Office menu once the company has earned it.
+    await page.evaluate(() => { const u = window.__HITL.state.unlocks; if (u) u.office ??= 0; });
+    await wait(page, 600);
+    try { await tap(page.locator('.nx-menu .nx-item', { hasText: 'Office' })); } catch { return { fails: ['Office menu not tappable'] }; }
     await wait(page, 600);
     try { await tap(page.locator('button:has-text("Place") >> visible=true').first()); } catch { return { fails: ['no Place button'] }; }
     await wait(page, 600);
@@ -1559,7 +1567,8 @@ const CHECKS = {
     if (empty) return { fails: [empty] };
     await page.evaluate(() => { window.__HITL.setSpeed(0); window.__clicks = 0; addEventListener('hitl:characterClick', () => window.__clicks++); });
     await wait(page, 400);
-    const find = () => page.evaluate(({ w, h }) => { const r = window.__HITL.controls.renderer; for (let y = h * 0.3; y < h * 0.85; y += 6) for (let x = w * 0.1; x < w * 0.9; x += 6) { const p = r.pick(x, y); if (p?.kind === 'staff') return { x, y }; } return null; }, { w: vp.width, h: vp.height });
+    // A person with nothing of the interface on or close to them, since a touch beside a button goes to it.
+    const find = () => page.evaluate(({ w, h }) => { const r = window.__HITL.controls.renderer; const clear = (x, y) => [-20, 0, 20].every((a) => [-20, 0, 20].every((b) => document.elementFromPoint(x + a, y + b)?.tagName === 'CANVAS')); for (let y = h * 0.3; y < h * 0.85; y += 6) for (let x = w * 0.1; x < w * 0.9; x += 6) { const p = r.pick(x, y); if (p?.kind === 'staff' && clear(x, y)) return { x, y }; } return null; }, { w: vp.width, h: vp.height });
     const tipShown = () => page.evaluate(() => [...document.querySelectorAll('.gtip')].some((t) => t.style.display !== 'none' && t.getBoundingClientRect().width));
     let who = await find();
     if (!who) return { fails: ['no person on screen to tap'] };
@@ -1572,8 +1581,9 @@ const CHECKS = {
     if (tip) fails.push('two fingers resting on a person popped a long-press tip');
     await page.keyboard.press('Escape'); await wait(page, 300);
     who = await find();
+    if (!who) { await shot('tap-person'); return { fails: [...fails, 'no person on screen to tap after the two-finger rest'] }; }
     await page.touchscreen.tap(who.x, who.y); await wait(page, 700);
-    const opened = await page.evaluate(() => window.__clicks > 0 && [...document.querySelectorAll('.stafftable, .detail')].some((e) => e.getBoundingClientRect().width));
+    const opened = await page.evaluate(() => window.__clicks > 0 && [...document.querySelectorAll('.stafftable, .detail, .nx-pp-head')].some((e) => e.getBoundingClientRect().width));
     await shot('tap-person');
     if (!opened) fails.push(`a tap on a person did not open them (under the finger: ${await under(page, who)}; clicks heard: ${await page.evaluate(() => window.__clicks)})`);
     await page.keyboard.press('Escape'); await wait(page, 300);
@@ -1618,7 +1628,7 @@ const CHECKS = {
     for (const ui of ['', 'next']) {
       const tag = ui || 'today';
       const url = new URL(base);
-      if (ui) url.searchParams.set('ui', ui);
+      url.searchParams.set('ui', ui || 'old');
       await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
       await waitForBoot(page, { timeout: 90000 });
       await wait(page, 800);
@@ -1703,7 +1713,7 @@ const CHECKS = {
     for (const ui of ['', 'next']) {
       const tag = ui || 'today';
       const url = new URL(base);
-      if (ui) url.searchParams.set('ui', ui);
+      url.searchParams.set('ui', ui || 'old');
       await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
       await waitForBoot(page, { timeout: 90000 });
       await wait(page, 800);
@@ -1783,7 +1793,7 @@ const CHECKS = {
 // pair before it has printed, so the output reads as a one-job run.
 async function runPair(browser, { d, c }, log) {
   let g;
-  try { g = await openGame(browser, d, log); } catch (e) {
+  try { g = await openGame(browser, d, log, CLASSIC.has(c) ? 'ui=old' : ''); } catch (e) {
     const r = { fails: [e.gameDidNotLoad ? `game didn't load, twice: ${e.message}` : `could not open the game: ${String(e.message ?? e).split('\n')[0]}`] };
     log(`FAIL  ${d.padEnd(15)} ${c.padEnd(10)} ${r.fails[0]}`);
     return { d, c, ...r };
