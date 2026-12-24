@@ -83,7 +83,8 @@ export function createBigCheck({ office }) {
   }
   function hang(company) {
     const { L, root } = office.current, w = CHECK.w + 2 * FRAME.rim;
-    const spot = wallSpot(L, { x: Math.floor(L.W / 2), y: 0 }, office.wallBusy.concat(office.hungSpans?.() ?? []), w);
+    // Nearest the middle of the back wall: the era's own pieces make room for it.
+    const spot = wallSpot(L, { x: Math.floor(L.W / 2), y: 0 }, office.wallBusy.filter((b) => !b.decor).concat(office.hungSpans?.() ?? []), w);
     const onX = spot.wall === 'x', check = held(company);
     hung = new THREE.Group();
     hung.name = 'framed_check';
