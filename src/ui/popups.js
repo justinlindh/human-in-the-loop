@@ -13,6 +13,7 @@ import { letterView } from './letterView.js';
 import { hasOpenChoice } from './mail.js';
 import { interviewBlock } from './interviewCard.js';
 import { orderRow, masterLine } from './panels/boxedOrder.js';
+import { pressesControl, tabWithin } from './switch.js';
 import { awaitingFirstOrder } from '../sim/boxed.js';
 
 const LEADERSHIP_IDS = new Set(['ceo_replace_support', 'four_day_week', 'ai_first_mandate', 'rebrand', 'pivot_pitch', 'open_plan_office',
@@ -432,9 +433,12 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
 
   // Returns true when the modal consumed the key.
   function onKey(e) {
+    // A letter or a launch card holds the screen, so Tab goes round it.
+    if (e.key === 'Tab' && (letter || launch)) { e.preventDefault(); tabWithin(backdrop, e.shiftKey); return true; }
+    const onCard = pressesControl(e) && backdrop.contains(e.target);
     if (letter) {
       const n = Number(e.key);
-      e.preventDefault();
+      if (!onCard) e.preventDefault();
       // Archive (ignore) is the way to skip a letter; Escape does not close it.
       if (n >= 1 && n <= letter.options.length && letter.options[n - 1].available !== false) letter.answer(n - 1);
       return true;
@@ -450,6 +454,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     if (decisionKey(e)) { e.preventDefault(); return true; }
     const n = Number(e.key);
     if (n >= 1 && n <= shown.choices.length) { e.preventDefault(); choose(n - 1); return true; }
+    // Space on a focused control presses it, on this card or beside it; with nothing focused the card holds it.
+    if (e.code === 'Space' && pressesControl(e)) return true;
     if (e.code === 'Space' || e.key === 'Escape' || /^[a-z]$/i.test(e.key)) { e.preventDefault(); return true; }
     return false;
   }

@@ -221,7 +221,8 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   // The foot stays over the foot of the drawer, so it carries the mark for what it covers.
   requestAnimationFrame(() => {
     box = foot.closest('.panel-body');
-    if (box) bar.append(moreBelow(box));
+    // In the figures' row, before Start: a short phone draws it as an arrow there.
+    if (box) startBtn.before(moreBelow(box));
   });
   return el;
 }

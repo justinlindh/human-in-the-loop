@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { makeTemp, toolTmp } from '../../scripts/tools/tmp.mjs';
 import { affectsSomeone, authorLane, codeStamp, failingChecks, findTeam, pushedLanes, siteLane, worktreeBranches } from '../../scripts/tools/pr-watch-service.mjs';
@@ -43,13 +43,14 @@ else console.log('');
   const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, HITL_TEAMS_DIR: join(dir, 'teams'), HITL_PR_WATCH_STATE: join(dir, 'state.json'), HITL_BRANCH_LANES: join(dir, 'branch-lanes'),
     HITL_PR_WATCH_LOG: join(dir, 'watch.log'), HITL_PR_SNAPSHOT: join(dir, 'snap.json') };
   const world = (w) => writeFileSync(join(dir, 'world.json'), JSON.stringify(w));
-  const once = (...args) => spawnSync(process.execPath, [SERVICE, '--once', ...args], { env, encoding: 'utf8', timeout: 60000 });
+  const run = (...args) => spawnSync(process.execPath, [SERVICE, ...args], { env, encoding: 'utf8', timeout: 60000 });
+  const once = (...args) => run('--once', ...args);
   const inbox = (name) => { try { return JSON.parse(readFileSync(join(team, 'inboxes', `${name}.json`), 'utf8')); } catch { return []; } };
   // What a lane's harness does on delivery: empties the inbox.
   const drain = () => { for (const n of MEMBERS) if (existsSync(join(team, 'inboxes', `${n}.json`))) writeFileSync(join(team, 'inboxes', `${n}.json`), '[]'); };
   const told = () => Object.fromEntries(MEMBERS.map((n) => [n, inbox(n).map((m) => m.text)]).filter(([, t]) => t.length));
   const empty = () => writeFileSync(join(dir, 'state.json'), JSON.stringify({ sent: {}, open: {}, assigned: {}, next: 0, pending: [] }));
-  return { dir, team, world, once, inbox, drain, told, empty, done: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, team, world, run, once, inbox, drain, told, empty, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 const PRS = [
@@ -228,6 +229,77 @@ describe('pr-watch-service', () => {
       expect(t.once().status).toBe(0);
       expect(t.told().reviewer2).toEqual([expect.stringMatching(/^PR #1 \(tools\/a\) at 1bbbbbbb is ready/)]);
       expect(t.told().reviewer).toBeUndefined();
+    } finally { t.done(); }
+  }, 120000);
+
+  it('moves a review by hand, and keeps it moved over the verdict it had', () => {
+    const t = setup();
+    const head = (c) => pr(1, 'sim/a', { headRefOid: '1'.padEnd(40, c) });
+    const verdict = 'abc loop-reviewer https://example/review/1 reviewer 2000-01-01T00:00:00Z';
+    try {
+      t.empty();
+      t.world({ prs: [head('b')], verdict });
+      expect(t.once().status).toBe(0);
+      expect(t.told().reviewer).toHaveLength(1);
+      t.drain();
+      t.drain();
+      expect(t.run('--move', '1', 'reviewer2').status).toBe(0);
+      // A pass that died after taking the move still has it.
+      renameSync(join(t.dir, 'state.json.moves'), join(t.dir, 'state.json.moves.taken'));
+      expect(t.once().status).toBe(0);
+      expect(t.told().reviewer2).toEqual([expect.stringMatching(/^PR #1 \(sim\/a\) at 1bbbbbbb is ready/)]);
+      expect(t.told().reviewer).toEqual(["PR #1 (sim/a): its review has moved to reviewer2. Don't review it."]);
+      t.drain();
+      // The next head, before reviewer2 has posted anything, is theirs too.
+      t.world({ prs: [head('c')], verdict });
+      expect(t.once().status).toBe(0);
+      expect(t.told().reviewer2).toEqual([expect.stringMatching(/at 1ccccccc is ready/)]);
+      expect(t.told().reviewer).toBeUndefined();
+    } finally { t.done(); }
+  }, 120000);
+
+  it('keeps a PR moved after it was sent back, until a later verdict', () => {
+    const t = setup();
+    const head = (c, review) => pr(1, 'sim/a', { headRefOid: '1'.padEnd(40, c) }, 'SUCCESS', review);
+    const by = (at) => `abc loop-reviewer https://example/review/1 reviewer ${at}`;
+    const verdict = by('2000-01-01T00:00:00Z');
+    try {
+      t.empty();
+      t.world({ prs: [head('b')] });
+      expect(t.once().status).toBe(0);
+      t.world({ prs: [head('b', 'FAILURE')], verdict });
+      expect(t.once().status).toBe(0);
+      t.drain();
+      expect(t.run('--move', '1', 'reviewer2').status).toBe(0);
+      expect(t.once().status).toBe(0);
+      expect(t.told().reviewer2).toBeUndefined();
+      for (const c of ['c', 'd']) {
+        t.drain();
+        t.world({ prs: [head(c)], verdict });
+        expect(t.once().status).toBe(0);
+        expect(t.told()).toEqual({ reviewer2: [expect.stringContaining(`at 1${c.repeat(7)} is ready`)] });
+      }
+      t.drain();
+      t.world({ prs: [head('e')], verdict: by('2999-01-01T00:00:00Z') });
+      expect(t.once().status).toBe(0);
+      expect(t.told()).toEqual({ reviewer: [expect.stringContaining('at 1eeeeeee is ready')] });
+    } finally { t.done(); }
+  }, 120000);
+
+  it.each([
+    [['--move', '1'], 'takes a PR and a reviewer'],
+    [['--move', '1', 'sim'], 'sim cannot take 1: give reviewer or reviewer2'],
+    [['--move', '1', 'integrator'], 'integrator cannot take 1'],
+    [['--move', '99', 'reviewer2'], 'not an open PR'],
+    [['extra'], 'unexpected extra'],
+  ])('refuses %j and records nothing', (args, says) => {
+    const t = setup();
+    try {
+      writeFileSync(join(t.dir, 'state.json'), JSON.stringify({ sent: {}, open: { 1: { branch: 'sim/a' } }, assigned: {}, next: 0, pending: [] }));
+      const r = t.run(...args);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain(says);
+      expect(existsSync(join(t.dir, 'state.json.moves'))).toBe(false);
     } finally { t.done(); }
   }, 120000);
 

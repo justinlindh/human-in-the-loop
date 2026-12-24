@@ -315,6 +315,82 @@ describe('productCauses', () => {
     expect(amount).toBe(Math.round(Number(weeklyNet.toPrecision(2))));
   });
 
+  // What a week of the next year brings in on average, with the shelf always stocked and the product kept as it is.
+  function yearOfSales(installed, over = {}) {
+    const { s, p } = company({ boxed: { ...newInventory(), stock: 1e7, installed }, customers: 0, mrr: 0, score: 8, novelty: 1, ...over });
+    const { health, novelty, uptime, hype } = p;
+    let net = 0;
+    for (let i = 0; i < 52; i++) {
+      productsSystem(makeCtx(s));
+      net += p.boxed.weeklyNet;
+      s.week++;
+      Object.assign(p, { health, novelty, uptime, hype });
+    }
+    return net / 52;
+  }
+  const oldBox = (installed, over = {}) => company({ boxed: { ...newInventory(), stock: 500, installed }, customers: 0, mrr: 0, score: 8, novelty: 1, ...over });
+
+  it('costs a boxed product what the cause takes from an average week of the next year', () => {
+    let last = Infinity;
+    for (const installed of [0, 200, 400]) {
+      const { s, p } = oldBox(installed);
+      const { amount } = cause(s, p, 'age').cost;
+      const real = yearOfSales(installed, { novelty: Math.min(5.3, 1 + B.updateFreshness) }) - yearOfSales(installed);
+      expect(real, `${installed} copies in use`).toBeGreaterThan(0);
+      expect(Math.abs(amount - real) / real, `${installed} copies in use`).toBeLessThan(0.1);
+      expect(amount).toBeLessThanOrEqual(last);
+      last = amount;
+    }
+  });
+
+  it('counts a boxed product\'s year the same with an empty shelf or a full one', () => {
+    const costs = (stock) => {
+      const { s, p } = oldBox(0);
+      p.boxed.stock = stock;
+      return productCauses(s, p.id).filter((c) => c.cost?.kind === 'upTo').map((c) => [c.key, c.cost]);
+    };
+    expect(costs(0).length).toBeGreaterThan(0);
+    expect(costs(5000)).toEqual(expect.arrayContaining(costs(0)));
+  });
+
+  it('gives a boxed product\'s cause no cost when it takes nothing within the year, and still names it', () => {
+    // More copies in use than the whole market would want, so nobody buys with or without the cause.
+    const { s, p } = oldBox(1e7);
+    const all = productCauses(s, p.id);
+    expect(all.map((c) => c.key)).toContain('age');
+    expect(all.map((c) => c.cost)).toEqual(all.map(() => null));
+  });
+
+  it('does not let a cause that costs nothing within the year cap the ones below it', () => {
+    let seen = 0;
+    const { s, p } = oldBox(0);
+    // Copycats a little worse for it than its age, held in second place by last week's order. With nearly enough
+    // copies in use already, only the bigger of the two still brings in a buyer.
+    for (let clones = 1; clones <= 2; clones += 0.05) for (let share = 0.3; share <= 0.5; share += 0.005) {
+      s.market.categories[p.category].clones = clones;
+      p.boxed.installed = share * marketSize(s, p.category);
+      p.causeOrder = ['age', 'copies'];
+      const [first, second] = productCauses(s, p.id);
+      if (first?.key !== 'age' || first.cost || !second?.cost) continue;
+      expect(second.cost.amount).toBeGreaterThan(0);
+      expect(Number.isFinite(second.cost.amount)).toBe(true);
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('never shows a boxed cause costing more than one above it that has a cost', () => {
+    const { s, p } = oldBox(0);
+    const size = marketSize(s, p.category);
+    for (let clones = 0; clones <= 12; clones++) for (const share of [0, 0.02, 0.05, 0.1, 0.3]) for (const order of [['age', 'copies'], ['copies', 'age'], []]) {
+      s.market.categories[p.category].clones = clones;
+      p.boxed.installed = size * share;
+      p.causeOrder = order;
+      const amounts = productCauses(s, p.id).filter((c) => c.cost).map((c) => c.cost.amount);
+      expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
+    }
+  });
+
   it('counts only the buyers who found the shelf empty in the week it sold out', () => {
     const buyers = afterWeek(100000).p.boxed.unitsSold;
     expect(buyers).toBeGreaterThan(2);

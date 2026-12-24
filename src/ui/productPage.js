@@ -37,11 +37,19 @@ const num = (n) => Math.round(n).toLocaleString('en-US');
 // Which way the count is going in the week ahead.
 const trend = (net) => (net < 0 ? `losing ${num(-net)} a week` : net > 0 ? `gaining ${num(net)} a week` : 'holding steady');
 
-// What a cause costs the product now, from the sim's estimate; never worded as something a fix would bring in.
+// What a cause costs the product, from the sim's estimate; never worded as something a fix would bring in. A
+// weekly estimate is a boxed product's, averaged over the coming year.
 export function costWords({ amount, per, kind }) {
   const sum = amount < 100 ? 'under $100' : null;
   if (kind === 'missed') return `missed ${sum ?? `about ${fmtMoney(amount)}`} of sales this week`;
-  return `costs ${sum ?? `up to ${fmtMoney(amount)}`} a ${per}`;
+  return `costs ${sum ?? `up to ${fmtMoney(amount)}`} a ${per}${per === 'week' ? ' over the next year' : ''}`;
+}
+
+// The line under a cause. A boxed product's cause with no amount and nothing urgent about it would lose no
+// sales this year, and says so, or its row would look broken.
+export function causeCost(p, c) {
+  if (c.cost) return costWords(c.cost);
+  return p.boxed && !c.urgent ? 'loses no sales this year: everyone who wants it has a copy' : null;
 }
 
 // What an outage is holding up for someone on it: the game puts them there, whatever they were doing.
@@ -169,7 +177,7 @@ export function createProductPage(ctx) {
       h('div.nx-sechead', null, h('b', { text: o ? 'What else is costing it' : 'What is costing it' }), rest.length ? h('span', { text: 'biggest first' }) : null),
       ...(rest.length ? rest.flatMap((c) => [h(`div.nx-cause${c.urgent ? '.nx-urgent' : ''}`, { dataset: { cause: c.key } },
         h('div.nx-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
-          c.cost ? h('span.nx-cost', { text: costWords(c.cost) }) : null,
+          causeCost(p, c) ? h('span.nx-cost', { text: causeCost(p, c) }) : null,
           !o && c.fix === 'staff' && c.helpers.length ? h('span.nx-above', { text: 'The people above can help' }) : null),
         o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave }, p, c)),
       o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null])

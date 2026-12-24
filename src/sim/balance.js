@@ -186,8 +186,8 @@ export const B = {
   // Why a product is failing (#2248): a cause is named when it costs minShare or more of the product's steady
   // revenue, `shown` at most, and moves up only when moveUp times the one above it; `helpers` people at most. A
   // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product
-  // costs what wearWeeks of wear would.
-  causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, shown: 3, moveUp: 1.2, helpers: 4 },
+  // costs what wearWeeks of wear would. A boxed product's cause shows its average weekly cost over costWeeks.
+  causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, costWeeks: 52, shown: 3, moveUp: 1.2, helpers: 4 },
   // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
   hireWarnWeeks: 26,
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more: two years, so that a

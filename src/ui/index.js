@@ -62,7 +62,7 @@ import { createStopWatch } from './stopWatch.js';
 import { retireOptions, ipoChecklist } from './retire.js';
 import { dealBeats } from './deals.js';
 import { letterArrived, mailOn } from './mail.js';
-import { pressesControl, letGoIn } from './switch.js';
+import { pressesControl, letGoIn, tabWithin } from './switch.js';
 import { watchStateClasses } from './stateClasses.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
@@ -437,12 +437,12 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   // Overlays take keys in stacking order: settings, title, popups, game over.
   ui.modalKey = (e) => {
-    if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); if (!pressesControl(e)) e.preventDefault(); return true; }
+    if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); if (e.key === 'Tab') tabWithin(ctx.modal?.back ?? layer, e.shiftKey); if (!pressesControl(e)) e.preventDefault(); return true; }
     if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (e.key === 'Tab') settings.tab(e.shiftKey); if (!pressesControl(e)) e.preventDefault(); return true; }
     if (title.isOpen) return true;
     if (chat.onKey(e)) return true;
     if (popups.onKey(e)) return true;
-    if (gameover.open || gameover.holding) { e.preventDefault(); return true; }
+    if (gameover.open || gameover.holding) { if (e.key === 'Tab') tabWithin(gameover.el, e.shiftKey); if (!pressesControl(e)) e.preventDefault(); return true; }
     return false;
   };
 

@@ -10,6 +10,8 @@
 //   land(raw, events, state)  this tick's events, before (raw) and after training.land: returns those the
 //                       rest of the office still reacts to.
 //   legend(id)          someone has become a legend, whom no training card tells of.
+//   awaits(id)          a new legend whose scene is still to come, or playing: they stay at their desk for it.
+//   wanted              whether a new legend who is in the office still has their scene to come.
 //   hidesHalo(id)       a new legend whose moment is still to come: no halo yet.
 //   hidesPlate(id)      someone whose nameplate is not on their desk yet, or is in the way of the camera.
 //   keepsOut(r)         whether someone walking waits where they are while a scene is filmed.
@@ -544,6 +546,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   }
   return {
     land, legend, keepsOut, filmed, update, posed, reset,
+    awaits: (id) => legends.some((w) => w.id === id) || (run?.kind === 'legend' && run.id === id),
+    get wanted() { return legends.some((w) => { const r = recs.get(w.id); return r && !r.hidden && !r.goal?.hidden; }); },
     hidesHalo: (id) => legends.some((w) => w.id === id) || waiting.some((w) => w.kind === 'legend' && w.id === id) || (run?.kind === 'legend' && run.id === id && run.lit === undefined),
     hidesPlate: (id) => run?.size === 'full' && (run.id === id ? run.kind === 'path' && !run.placed : inFront(recs.get(id))),
     setSpeed(k) { speed = k; },

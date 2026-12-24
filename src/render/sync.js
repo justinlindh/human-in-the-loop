@@ -341,6 +341,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!training.atDesk(s)) r.readAt = null;
     else if (!desk) return readingSpot(r);
     else return { ...seated(desk), anim: 'study', key: `study-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}` };
+    const atOwn = () => ({ ...seated(desk), key: `desk-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}-${s.mood}-${isTired(s) ? 't' : ''}`, thinking: type === 'hardProblem' });
+    // A new legend's scene is at their own desk, and begins the moment a card or menu closes.
+    if (desk && growthScenes.awaits(s.id)) return atOwn();
     // Ahead of their own job's place: a mentor's visit to their junior's desk takes them away from it.
     const junior = visits.with(s, lastState.staff, playTime, !!roleIndex.noc?.alert, bothFree);
     const seat = junior && recs.get(junior.id)?.seat, md = seat != null ? office.deskById(seat) : null;
@@ -385,7 +388,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const at = boardPlace(s.id, Z.whiteboard ?? { ...openSpot(), yaw: Math.PI });
       if (at) return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `hp-${at.x.toFixed(2)},${at.z.toFixed(2)}`, thinking: true };
     }
-    if (desk) return { ...seated(desk), key: `desk-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}-${s.mood}-${isTired(s) ? 't' : ''}`, thinking: type === 'hardProblem' };
+    if (desk) return atOwn();
     const W =Z.wander?.length ? Z.wander : [Z.door];
     const w = W[r.id.length % W.length];
     return { x: w.x + fixed('nodesk-x', s.id) - 0.5, z: w.z + fixed('nodesk-z', s.id) - 0.5, yaw: fixed('nodesk-yaw', s.id) * 6.28, anim: 'idle', key: 'nodesk' };
@@ -2211,7 +2214,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const besideIncident = ({ x, z }) => { if (!incidents.active || !hub) return false; const h = hubAt(); return Math.hypot(x - h.x, z - h.z) < RESPOND.noBreaks; };
   // The borrowed light is a party's or a music night's first, and an open fridge's otherwise.
   const lamp = (...a) => { if (!incentives.party && !incentives.dance) setAccent(...a); };
-  const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance || incidents.holding, shut: besideIncident, low, lamp, meeting: (r) => visits.meeting(r.id, playTime) });
+  const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance || incidents.holding, shut: besideIncident, low, lamp, meeting: (r) => visits.meeting(r.id, playTime) || growthScenes.awaits(r.id) });
   const pets = createPets({ office, recs, emote, parent: group, getProps, loose, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut(), alarmed, filming: () => !!spotlights.current() || !!askSwoop('filming') });
   const robot = createRobot({ office, recs, emote, parent: group, walkTo, restingPets: () => pets.resting(), inView: (q) => moments.inView(q, { body: true, walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
   robotOut = () => robot.blocker();
@@ -2990,8 +2993,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (week < lastStagedWeek) { lastStagedWeek = -Infinity; lastStagedAt = -Infinity; }   // a new or loaded game
     // In person only now and then (by real play time, so speed doesn't change how often); a
     // standup still talking is never cut off by the next, and the weeks between stay at the desks. So does one
-    // that would take the floor from the $1M check: the week after it is the standup's.
-    const stage = !standup && speed < 4 && playTime - lastStagedAt >= STAGE_GAP_S && !million.wanted;
+    // that would take the floor from the $1M check, or a new legend from their desk: the week after is the standup's.
+    const stage = !standup && speed < 4 && playTime - lastStagedAt >= STAGE_GAP_S && !million.wanted && !growthScenes.wanted;
     // Not someone at a workshop, nor anyone whose training card is still to come: a standup would keep them from
     // it. Nor anyone working on an outage.
     const fixing = responderIds(state);
@@ -3338,6 +3341,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     moments.update(dt, lastState);
     training.update(dt);
     growthScenes.update(dt);
+    if (growthScenes.wanted && standup?.people.some(({ r }) => growthScenes.awaits(r.id))) cutStandup();
     million.update(dt);
     nameplates.sync((id) => growthScenes.hidesPlate(id) || office.waiting(recs.get(id)?.seat));
     tiredDesks.update();

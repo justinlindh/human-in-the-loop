@@ -1169,7 +1169,7 @@ brokenTime(state, product, health = product.health) -> { days, amount, often, wo
 ```js
 productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first. When the biggest three would all be fixed by an update, the last place goes to the biggest other cause that can be fixed now
 // detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
-// cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage, and for an empty shelf that turned no buyer away this week
+// cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage, for an empty shelf that turned no buyer away this week, and for a boxed product's 'upTo' cause that would cost nothing in the next 52 weeks
 //   amount: whole dollars above 0, rounded to two digits that count (850, 1200, 13000)
 //   per: 'month' | 'week'
 //   kind: 'upTo', an estimate | 'missed', the sales an empty shelf missed this week, counting only the buyers it turned away, always per week
@@ -1187,7 +1187,8 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, hel
 - Causes are ranked by the revenue each one costs. Nothing here draws game randomness.
 - `cost` says what a cause costs, never what fixing it brings in: "costs up to $13K a month" for 'upTo', "missed about $900 of sales this week" for 'missed', and "under $100" below 100. UI never writes it as a gain.
 - `per` matches the unit the product's income is shown in, so an amount can be read against it.
-- An 'upTo' amount is never more than that of an 'upTo' cause above it. The order holds until a lower cause is clearly bigger, so sim sends the amount of the one above until then.
+- For a boxed product, an 'upTo' amount is the average a week over the next 52 weeks, after the retailer's share: from the copies in use today, with and without the cause, as if the shelf stays stocked. UI says so: "costs up to $3.4K a week over the next year". A 'missed' amount is this week's alone.
+- An 'upTo' amount is never more than that of an 'upTo' cause above it that has one. The order holds until a lower cause is clearly bigger, so sim sends the amount of the one above until then.
 - The amounts overlap and add up to more than the product could earn. UI shows no total and marks no cause as the best to fix, and when two or more causes have an amount, a line under the list says "These overlap, so don't add them up."
 - A boxed product that is worn and short of upkeep has two causes, one per fix: its health ('patch') and its upkeep ('staff').
 - Everything a player reads calls this job maintenance. `upkeep` is only its name in ids and in this text.

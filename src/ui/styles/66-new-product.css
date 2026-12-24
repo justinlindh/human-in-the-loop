@@ -8,7 +8,9 @@
 .hitl .nx-later { font-size: 0.85em; color: var(--ink-soft); }
 .hitl .nx-startfoot { position: sticky; bottom: -1em; z-index: 1; display: flex; flex-direction: column; gap: 0.3em; margin-bottom: -1em; padding: 0.4em 0.2em 1em; background: var(--paper); border-top: 0.13em solid var(--line); }
 .hitl .nx-startfoot .blockwhy:empty { display: none; }
-.hitl .nx-bar > .more-below { position: absolute; bottom: 100%; left: 0; right: 0; }
+/* The foot gives the mark a strip of its own, so it never lies over a choice, a price or the name. */
+.hitl .nx-figures > .more-below { position: static; order: -1; flex: 1 0 100%; width: auto; height: 1.1em; display: flex; justify-content: center; }
+.hitl .nx-figures > .more-below span { position: static; transform: none; font-size: 0.72em; line-height: 1.5; }
 .hitl .nx-warning, .hitl .nx-leaving { font-weight: 700; color: var(--debt-ink); }
 .hitl .nx-leaving[hidden] { display: none; }
 .hitl .nx-figures { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.4em 1em; }
@@ -41,6 +43,12 @@
   .hitl .nx-figures .btn.big { flex: 0 1 auto; min-width: 0; margin-left: auto; padding: 0.2em 0.4em; }
 }
 @media (max-height: 500px) { .hitl .nx-risks { max-height: 14vh; } }
+/* On a short phone every line of height shows more of a picture, so the mark is an arrow in Start's row. */
+@media (max-height: 500px), (max-width: 500px) and (max-height: 700px) {
+  .hitl .nx-figures > .more-below { order: 0; flex: none; height: auto; align-self: center; }
+  .hitl .nx-figures > .more-below span { font-size: 0; padding: 0 0.3rem; line-height: 1.4rem; }
+  .hitl .nx-figures > .more-below span::after { content: '\25BE'; font-size: 0.9rem; }
+}
 /* Shorter still, a bar of two rows covers the pictures: the warning key, the figures and Start share one, and
    what only describes the choice makes way. */
 @media (max-height: 500px), (max-width: 500px) and (max-height: 600px) {
@@ -48,10 +56,19 @@
   .hitl .nx-risks, .hitl .nx-bar > .small, .hitl .nx-bar > .blockwhy { flex: 1 0 100%; }
   .hitl .nx-figures { display: contents; }
   .hitl .nx-figures > span { display: flex; flex-direction: column; }
+  /* The figures are items of the bar here: the arrow stands between them and the warning key. */
+  .hitl .nx-figures > .more-below { order: 1; }
   .hitl .nx-riskkey:not([hidden]) { order: 2; width: auto; flex: 1 1 0; min-width: 3.2em; min-height: 44px; }
   .hitl .nx-figures .btn.big { order: 3; flex: 0 1 auto; min-width: 0; min-height: 44px; margin-left: auto; line-height: 1.1; }
   .hitl .nx-bar > .small, .hitl .nx-bar > .blockwhy { order: 4; }
   .hitl .nx-pictures .nx-pair, .hitl .nx-pictures .nx-about { display: none; }
+}
+/* The narrowest phone has no spare width in that row: the arrow is bare, the gaps close up and Start drops
+   its picture, so it stays on the row. */
+@media (max-width: 360px) and (max-height: 600px) {
+  .hitl .nx-bar { column-gap: 0.2em; }
+  .hitl .nx-figures > .more-below span { padding: 0 0.1rem; }
+  .hitl .nx-figures .btn.big > .ic { display: none; }
 }
 /* With no width for a line of warning beside the figures, the key is the sign and the count. */
 @media (max-height: 400px) and (max-width: 700px), (max-width: 500px) and (max-height: 600px) {

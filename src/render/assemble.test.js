@@ -52,6 +52,11 @@ function play() {
     out.offices[name] = { before, up, shrunk, parts: played, same, whole: round(whole), kit: round(kit), after: kits().length, scale: real('new1').scale.x };
   }
   const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
+  // Bought as the office comes up, before its parts are cut.
+  run(S, 0.1);
+  S.office.placed.push({ id: 'early', itemId: 'arcade', level: 3, x: 1, y: 1, rot: 0 });
+  out.early = { late: late(S), up: kits().length, there: !!real('early') };
+  S.office.placed = S.office.placed.filter((p) => p.id !== 'early');
   run(S, 14);
   for (let lot = 0; lot < 4; lot++) {
     for (let i = 0; i < 3; i++) buy(S, 'lot' + lot + i, 1 + i);
@@ -88,13 +93,14 @@ function play() {
     const { parts } = kitOf(model);
     const owned = S.office.placed.find((p) => p.id === 'my_' + itemId);
     if (owned) owned.level = +level; else S.office.placed.push({ id: 'my_' + itemId, itemId, level: +level, x: 1, y: 1, rot: 0 });
-    let standIn = 0;
-    run(S, 2, () => { last = kits()[0] ?? last; if (kits()[0]) standIn = shown(last); });
+    // The finished piece as it takes over, before it can turn see-through for somebody behind it.
+    let standIn = 0, finished = 0;
+    run(S, 2, () => { last = kits()[0] ?? last; if (kits()[0]) standIn = shown(last); else if (last) finished ||= shown(real('my_' + itemId)); });
     // The alarm light on the wall of screens stays off until something is wrong.
     model.userData.noc?.beacon?.removeFromParent();
     const whole = new THREE.Box3().setFromObject(model), kit = new THREE.Box3();
     for (const p of Object.values(parts)) kit.expandByObject(p);
-    out.others[key] = { standIn, finished: shown(real('my_' + itemId)), played: last?.children.map((p) => p.name.replace('kit_', '')).sort(), whole: round(whole), kit: round(kit), after: kits().length, scale: real('my_' + itemId).scale.x };
+    out.others[key] = { standIn, finished, played: last?.children.map((p) => p.name.replace('kit_', '')).sort(), whole: round(whole), kit: round(kit), after: kits().length, scale: real('my_' + itemId).scale.x };
   }
   // The operations center upgraded in every view: its wall of screens, on the real one and on the stand-in.
   const big = S.office.placed.find((p) => p.id === 'my_noc');
@@ -140,6 +146,10 @@ describe('a bought desk', () => {
   it('leaves nothing to make when a piece is bought: in any office, for three desks at once, or for any other piece or level', () => {
     expect(Object.keys(out.late).length).toBe(4 + 4 + Object.keys(KITS).length - 1);
     for (const [name, n] of Object.entries(out.late)) expect(n, name).toBe(0);
+  });
+
+  it('drops in whole, with nothing to make, when it is bought before its parts are ready', () => {
+    expect(out.early).toEqual({ late: 0, up: 0, there: true });
   });
 
   it('shares its parts with another of the same, which stays whole when the first is done', () => {

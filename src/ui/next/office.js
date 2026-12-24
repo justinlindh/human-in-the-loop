@@ -99,15 +99,18 @@ export function createOffice({ root, getRenderer }) {
     spots.forEach((spot, i) => spot && move(layer.children[i], ...spot));
   }
 
-  // The marks draw above the incident card, so one that would lie over it is left out. Hidden by
+  // The marks draw above the interface, so one that would lie over the incident card, the bar, the keys,
+  // the needs list or the camera buttons is left out: the needs list offers the same things. Hidden by
   // visibility: it keeps its box, to be measured again.
   function clearCard() {
-    const card = root.closest('.hitl')?.querySelector('.inccard')?.getBoundingClientRect();
+    const layerEl = root.closest('.hitl') ?? root;
+    const taken = ['.inccard', '.nx-top', '.nx-keys', '.nx-needs', '.fp-walk', '.camrot']
+      .map((sel) => layerEl.querySelector(sel)?.getBoundingClientRect()).filter((r) => r?.width);
     const over = marks.map((_, i) => {
       const el = layer.children[i];
-      if (!card?.width || el.hidden) return false;
+      if (!taken.length || el.hidden) return false;
       const b = el.firstElementChild.getBoundingClientRect();
-      return b.left < card.right && b.right > card.left && b.top < card.bottom && b.bottom > card.top;
+      return taken.some((c) => b.left < c.right && b.right > c.left && b.top < c.bottom && b.bottom > c.top);
     });
     over.forEach((covered, i) => {
       const el = layer.children[i];
