@@ -162,9 +162,10 @@ function normalize(state) {
   for (const p of state.products) p.reviewBase ??= p.score;
   for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; p.scoreReason ??= null; p.scoreParts ??= null; }
   for (const p of state.products) p.launchNote ??= false;
-  // Without a record of the categories launched in, they are those of every product but the ones bought with a company,
-  // which have no reviews and no reason for their score.
-  state.flags.launchedIn ??= Object.fromEntries(state.products.filter((p) => p.reviews?.length || p.scoreReason).map((p) => [p.category, true]));
+  // Without a record of the categories launched in, they are those of every product but the ones from before a takeover
+  // and the ones bought with a company, which have no reviews and no reason for their score.
+  const launched = (p) => (p.reviews?.length || p.scoreReason) && p.launchedWeek > (state.founding?.takeoverWeek ?? -1);
+  state.flags.launchedIn ??= Object.fromEntries(state.products.filter(launched).map((p) => [p.category, true]));
   // A company saved before menus arrived one by one has them all, and shows no tips.
   if (!('tipsSeen' in state)) {
     state.tipsSeen = null;

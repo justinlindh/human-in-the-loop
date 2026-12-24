@@ -8,6 +8,7 @@ import { newInventory } from '../../src/sim/boxed.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { runBot } from '../../src/sim/bots.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
+import { CATEGORIES } from '../../src/data/categories.js';
 import { game, addProduct, addDesks, expectFail } from './helpers.js';
 
 const memory = () => {
@@ -149,4 +150,33 @@ describe('issue #2777: the note a launch without a card leaves', () => {
   it('a new company has launched nowhere', () => {
     expect(reload(createGame({ seed: 4 })).flags.launchedIn).toEqual({});
   });
+});
+
+describe('issue #2777: a company the player took over', () => {
+  const taken = () => createGame({ seed: 1, startEra: 'chatgbt', startMode: 'takeover' });
+
+  it('starts with no notes, and its own launch in a category it already sells in gets the card', () => {
+    const s = taken();
+    expect(s.products.length).toBeGreaterThan(0);
+    expect(s.products.filter((p) => p.launchNote)).toEqual([]);
+    expect(s.flags.launchedIn).toEqual({});
+    const { category } = s.products[0];
+    s.week++;
+    expect([launch(s, category, 6), launch(s, category, 6)].map(({ event }) => event.card)).toEqual([true, false]);
+  });
+
+  it('counts only the launches since the takeover in an older save', () => {
+    const s = taken();
+    const sold = s.products.map((p) => p.category), category = Object.keys(CATEGORIES).find((c) => !sold.includes(c));
+    s.week++;
+    addProduct(s, { category, reviews: s.products[0].reviews });
+    expect(reload(s, (o) => { delete o.flags.launchedIn; }).flags.launchedIn).toEqual({ [category]: true });
+  });
+});
+
+it('issue #2777: a launch works in a state with no record of the categories', () => {
+  const s = game();
+  delete s.flags.launchedIn;
+  expect(launch(s, 'notes', 6).event.card).toBe(true);
+  expect(s.flags.launchedIn).toEqual({ notes: true });
 });
