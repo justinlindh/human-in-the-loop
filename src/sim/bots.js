@@ -9,7 +9,7 @@ import { tick } from './tick.js';
 import { dispatch as rawDispatch } from './actions.js';
 import { FUNCTIONS } from './state.js';
 import { liveProducts } from './projects.js';
-import { totalMrr } from './products.js';
+import { totalMrr, officeStage } from './products.js';
 import { weeklyCosts, weeklyRevenue, moonshotWeekly } from './economy.js';
 import { campaignCost } from './marketing.js';
 import { botProductName } from '../data/product-names.js';
@@ -210,7 +210,7 @@ function decorate(s) {
 }
 
 function upgradeIfRich(s, cushion, careful = false) {
-  const next = OFFICE_STAGES[s.officeStage + 1];
+  const next = officeStage(s, s.officeStage + 1);
   if (!next || s.cash < next.upgradeCost * cushion) return [];
   const rentJump = next.rent - OFFICE_STAGES[s.officeStage].rent;
   if (careful && net(s) - rentJump < 0) return [];
