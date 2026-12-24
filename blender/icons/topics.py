@@ -1,5 +1,5 @@
-"""The things pictured for product categories, research, training, product sizes and eras, the marks over
-people's heads and the mood faces. They exist only as pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
+"""The things pictured for product categories, research, training, product sizes, eras and review outlets, the marks
+over people's heads and the mood faces. They exist only as pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
 current scene, Z up, facing -Y. Helpers start with an underscore.
 
 Shapes are few and fat, with wide round edges, so they read at 24 px. items.mjs notes a fingerprint of
@@ -21,6 +21,8 @@ VIEWS = {'cat.notes': FACE, 'cat.email': FACE, 'cat.pm': FACE, 'cat.crm': FACE, 
          'research.squish': (30, 18), 'research.onboarding_kit': (30, 34), 'train.conference': (30, 14), 'train.course': (32, 26),
          'era.preinternet': (30, 18), 'era.dotcom': (18, 14), 'era.web2': (24, 16), 'era.classic': (24, 24), 'era.chatgbt': (24, 14),
          'era.agents': (26, 14), 'era.consolidation': (22, 14), 'era.plateau': (24, 22),
+         'press.techcrunchy': (22, 16), 'press.vergence': (12, 10), 'press.hackerolds': (20, 12), 'press.wiredish': (18, 12),
+         'press.byteregister': (26, 20), 'press.desktopreview': (26, 14), 'press.sharewarecircular': (18, 12),
          'mark.sweat': MARK, 'mark.sparkle': MARK, 'mark.storm': MARK, 'mark.lightbulb': MARK, 'mark.heart': MARK, 'mark.zzz': MARK,
          'mark.exclamation': MARK, 'mark.music': MARK, 'mark.typing': MARK, 'mark.tired': MARK, 'mark.music_like': MARK,
          'mark.music_dislike': MARK, 'mark.study': MARK, 'mood.ok': MOOD, 'mood.coasting': MOOD, 'mood.burnout': MOOD, 'mood.away': MARK}
@@ -639,6 +641,107 @@ def era_plateau():
     _cliff('grass', (0.575, 0.84), (0.575, 0.99), 'leaf', bevel=0.05)
     _tube('mast', [(0.0, 0, 0.96), (0.0, 0, 1.72)], 0.045, 'plastic_charcoal')
     _slab('flag', [(0.03, 1.28), (0.03, 1.7), (0.64, 1.49)], 0.09, 0, 'role_sales', bevel=0.025)
+
+
+# Review outlets
+
+def press_techcrunchy():
+    # A biscuit in the shape of a microchip, with a bite out of its corner.
+    bite = [(x, z) for at in ((0.55, 0.9, 0.19, 270, 177), (0.36, 1.1, 0.19, 270, 158)) for x, _, z in _arc(*at, n=8)]
+    _slab('biscuit', [*bite, *_round(1.1, 1.1, 0.16, 0, 0.62)[7:]], 0.26, 0.0, 'wood_honey', bevel=0.04)
+    for i, at in enumerate((-0.3, 0.0, 0.3)):
+        box(f'left{i}', (0.2, 0.1, 0.13), (-0.6, 0, 0.62 + at), 'gold', bevel=0.035, segments=3)
+        box(f'low{i}', (0.13, 0.1, 0.2), (at, 0, 0.02), 'gold', bevel=0.035, segments=3)
+    box('right', (0.2, 0.1, 0.13), (0.6, 0, 0.32), 'gold', bevel=0.035, segments=3)
+    box('top', (0.13, 0.1, 0.2), (-0.3, 0, 1.22), 'gold', bevel=0.035, segments=3)
+    for i, (x, z, r) in enumerate(((-0.24, 0.88, 0.14), (0.1, 0.62, 0.14), (-0.27, 0.38, 0.13), (0.3, 0.32, 0.12))):
+        uvsphere(f'choc{i}', r, (x, -0.12, z), 'coffee', seg=28, rings=18, scale=(1, 0.6, 1))
+    for i, (x, z, r) in enumerate(((0.56, 1.1, 0.085), (0.66, 0.9, 0.055))):
+        uvsphere(f'crumb{i}', r, (x, -0.02, z), 'wood_honey', seg=20, rings=14)
+
+
+def press_vergence():
+    # Two eyes that meet on the same small thing.
+    for sx in (-1, 1):
+        torus(f'rim{sx}', 0.4, 0.105, (sx * 0.47, 0, 0.72), 'led_red', rot=FRONT, major_seg=64, minor_seg=18).scale = (1, 1, 1.42)
+        cyl(f'white{sx}', 0.4, 0.12, (sx * 0.47, 0, 0.72), 'paper', verts=64, bevel=0.02, rot=FRONT).scale = (1, 1, 1.42)
+        cyl(f'iris{sx}', 0.2, 0.08, (sx * 0.35, -0.08, 0.6), 'role_support', verts=48, bevel=0.03, segments=4, rot=FRONT)
+        cyl(f'pupil{sx}', 0.13, 0.06, (sx * 0.31, -0.13, 0.58), 'eye', verts=40, bevel=0.025, segments=4, rot=FRONT)
+        uvsphere(f'shine{sx}', 0.045, (sx * 0.31 - 0.045, -0.16, 0.635), 'paper', seg=20, rings=14)
+    uvsphere('bridge', 0.15, (0, -0.02, 0.74), 'led_red', seg=36, rings=24, scale=(1, 0.8, 1.7))
+
+
+def press_hackerolds():
+    # A computer old enough to have grown a moustache.
+    box('monitor', (1.2, 0.6, 1.08), (0, 0.1, 0.62), 'wall_trim', bevel=0.13, segments=6)
+    _slab('screen', _round(0.94, 0.7, 0.14, 0, 0.7), 0.08, -0.21, 'screen_bg', bevel=0.03)
+    for sx in (-1, 1):
+        _tube(f'eye{sx}', [(sx * 0.21, -0.27, 0.66), (sx * 0.21, -0.27, 0.8)], 0.075, 'screen_green')
+        o = uvsphere(f'brow{sx}', 0.2, (sx * 0.24, -0.27, 1.0), 'paper', seg=32, rings=20, scale=(1.15, 0.5, 0.45))
+        o.rotation_euler = (0, sx * math.radians(14), 0)
+        o = uvsphere(f'tash{sx}', 0.24, (sx * 0.21, -0.32, 0.36), 'paper', seg=36, rings=24, scale=(1.15, 0.6, 0.62))
+        o.rotation_euler = (0, sx * math.radians(24), 0)
+        uvsphere(f'tip{sx}', 0.12, (sx * 0.47, -0.32, 0.23), 'paper', seg=28, rings=18, scale=(1.1, 0.7, 0.8))
+
+
+def press_wiredish():
+    # A cable that almost spells something, with one bent prong.
+    line = [(-0.7, 1.12), (-0.66, 0.66), (-0.5, 0.18), (-0.26, 0.2), (-0.12, 0.6), (0.06, 0.62), (0.18, 0.2), (0.42, 0.16), (0.52, 0.42), (0.54, 0.74)]
+    ends, pts = [line[0], *line, line[-1]], []
+    for a, b, c, d in zip(ends, ends[1:], ends[2:], ends[3:]):
+        for t in (i / 8 for i in range(8)):
+            pts.append(tuple(0.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - s) * t * t + (3 * q - p - 3 * r + s) * t ** 3) for p, q, r, s in zip(a, b, c, d)))
+    _tube('cable', [(x, 0, z) for x, z in [*pts, line[-1]]], 0.14, 'role_support')
+    _slab('plug', [(0.36, 0.66), (0.74, 0.66), (0.92, 0.84), (0.92, 1.14), (0.18, 1.14), (0.18, 0.84)], 0.44, 0, 'plastic_charcoal', bevel=0.07)
+    _tube('prong', [(0.36, 0, 1.12), (0.36, 0, 1.46)], 0.08, 'metal_dark')
+    _tube('bent', [(0.72, 0, 1.12), (0.72, 0, 1.28), (0.92, 0, 1.42)], 0.08, 'metal_dark')
+
+
+def press_byteregister():
+    # A cash register that rings up in ones and noughts.
+    box('drawer', (1.2, 0.96, 0.3), (0, 0, 0.15), 'fabric_navy', bevel=0.06, segments=4)
+    _slab('pull', _round(0.34, 0.1, 0.045, 0, 0.15), 0.07, -0.5, 'gold', bevel=0.025)
+    body = _slab('body', [(-0.42, 0.28), (0.44, 0.28), (0.44, 0.98), (0.14, 0.98), (-0.42, 0.5)], 1.1, 0, 'role_engineer', bevel=0.06)
+    body.rotation_euler = (0, 0, math.pi / 2)
+    slope = math.atan2(0.48, 0.56)
+    for r, t in enumerate((0.27, 0.68)):
+        for c in range(4):
+            cyl(f'key{r}{c}', 0.1, 0.12, (-0.36 + c * 0.24, -0.42 + 0.56 * t - 0.02, 0.5 + 0.48 * t + 0.03), 'role_marketer' if c == 3 else 'paper', verts=28, bevel=0.035, segments=4, rot=(slope, 0, 0))
+    _slab('sign', _round(0.94, 0.46, 0.1, 0, 1.2), 0.3, 0.26, 'role_engineer', bevel=0.06)
+    _slab('glass', _round(0.76, 0.3, 0.06, 0, 1.21), 0.05, 0.1, 'screen_bg', bevel=0.02)
+    for x, digit in ((-0.2, 1), (0.02, 0), (0.24, 1)):
+        if digit:
+            _tube(f'one{x}', [(x, 0.06, 1.13), (x, 0.06, 1.29)], 0.036, 'screen_green')
+        else:
+            torus(f'nought{x}', 0.078, 0.034, (x, 0.06, 1.21), 'screen_green', rot=FRONT, major_seg=32, minor_seg=12).scale = (0.85, 1, 1.1)
+    _tube('crank', [(0.56, 0.05, 0.62), (0.72, 0.05, 0.62), (0.72, -0.08, 0.96)], 0.045, 'metal_soft')
+    uvsphere('knob', 0.095, (0.72, -0.09, 1.02), 'led_red', seg=28, rings=18)
+
+
+def press_desktopreview():
+    # A glossy monthly with a computer on its cover and a star for it.
+    _slab('back', _round(1.16, 1.32, 0.05, 0.03, 0.66), 0.05, 0.09, 'out_orange', bevel=0.02)
+    _slab('pages', _round(1.12, 1.26, 0.04, 0.02, 0.66), 0.12, 0.02, 'paper_sheet', bevel=0.015)
+    _slab('cover', _round(1.16, 1.32, 0.05, 0, 0.66), 0.05, -0.06, 'out_orange', bevel=0.02)
+    _slab('title', _round(0.92, 0.2, 0.06, 0, 1.13), 0.06, -0.09, 'role_marketer', bevel=0.02)
+    _slab('case', _round(0.8, 0.62, 0.1, 0, 0.62), 0.14, -0.13, 'paper', bevel=0.045)
+    _slab('screen', _round(0.6, 0.42, 0.07, 0, 0.64), 0.05, -0.21, 'screen_blue', bevel=0.018)
+    _slab('foot', _round(0.9, 0.16, 0.06, 0, 0.22), 0.2, -0.14, 'paper', bevel=0.045)
+    _slab('star', _star(0.44, 0.24, 0.42, 0.2, 5), 0.18, -0.32, 'role_marketer', bevel=0.045)
+
+
+def press_sharewarecircular():
+    # A disk that goes round and round.
+    for i in range(2):
+        a = 180 * i
+        _tube(f'way{i}', _arc(0, 0.7, 0.76, a + 22, a + 150, y=0.04), 0.095, 'role_marketer')
+        t = math.radians(a + 158)
+        put = lambda u, v: ((0.76 + v) * math.cos(t) - u * math.sin(t), 0.7 + (0.76 + v) * math.sin(t) + u * math.cos(t))
+        _slab(f'head{i}', [put(-0.1, -0.25), put(-0.1, 0.25), put(0.27, 0.0)], 0.2, 0.04, 'role_marketer', bevel=0.05)
+    _slab('disk', [(-0.55, 0.13), (0.55, 0.13), (0.55, 1.12), (0.4, 1.27), (-0.55, 1.27)], 0.18, -0.22, 'role_sales', bevel=0.045)
+    _slab('shutter', _round(0.54, 0.34, 0.05, 0.0, 1.09), 0.06, -0.32, 'metal_soft', bevel=0.02)
+    _slab('label', _round(0.8, 0.56, 0.06, 0.0, 0.45), 0.05, -0.32, 'paper', bevel=0.02)
+    _heart('heart', 0.0, 0.46, 0.23, -0.37, 'led_red')
 
 
 # Marks over people's heads. The game draws them about 30 px tall, so each is one or two very fat shapes,
