@@ -199,7 +199,7 @@ export const B = {
   // How many left rows of the "things need you" list a save keeps, and the longest key one may have.
   needsLeft: { max: 100, keyLength: 80 },
   // When the list first suggests a hire: this many weeks after the first launch, once the cash lasts this many
-  // weeks with the cheapest candidate on the payroll.
+  // weeks with the cheapest candidate on the payroll. Only the interface reads these.
   firstHire: { afterLaunchWeeks: 8, runwayWeeks: 52 },
   // How many of the office's own decisions a save keeps, newest ones (office-log.js).
   officeLog: { kept: 40 },
