@@ -448,6 +448,8 @@
 .hitl .nx[data-size="phone"] .nx-stat { grid-column: 2; grid-row: 2 / span 2; padding-right: var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-time { left: 6px; right: 6px; top: 118px; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
 .hitl .nx[data-size="phone"] .nx-needs { left: 6px; right: 6px; width: auto; top: 182px; max-height: calc(100% - 374px); }
+/* The line saying why the game is paused takes a row under an upright phone's keys. */
+@media (max-width: 480px) { .hitl .nx[data-size="phone"].nx-told .nx-needs { margin-top: 36px; } }
 .hitl .nx[data-size="phone"] .nx-menu { left: 5px; right: 5px; bottom: 5px; transform: none; justify-content: space-evenly; gap: 2px; padding: var(--space-1); }
 .hitl .nx[data-size="phone"] .nx-item { font-size: var(--text-label); height: 66px; }
 .hitl .nx[data-size="phone"] .nx-item img { width: 40px; height: 40px; }
