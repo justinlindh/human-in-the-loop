@@ -365,7 +365,10 @@ export const ITEMS = [
     // The reviews card and the Marketing unlock are closed as soon as the film ends, which leaves the
     // launch sign over the founders.
     actions: [...CLEAR_EARLY, ...[12.8, 13, 13.3, 13.6, 14, 14.5, 15, 16].map((at) => ({ at, js: `(() => { for (const b of document.querySelectorAll('button')) if (b.getClientRects().length && ['Nice!', 'Got it'].includes(b.textContent.trim())) b.click(); })()` })), ...CAMLOG(22)], screenshots: [11, 14, 16, 19],
-    out: [{ path: 'moments/launch.mp4', size: '1280x720', from: 7, seconds: 11, loop: 'none' }],
+    // The page's loop opens on the laptop going live beside the red button, so its still picture says
+    // what the loop is about; the wide opening follows at the end.
+    out: [{ path: 'moments/launch.mp4', size: '1280x720', from: 7, seconds: 11, loop: 'none' },
+      { path: 'media/loops/launch.mp4', size: '1280x720', from: 7, seconds: 11, loop: 'none', wrap: 2.6, crf: 27, webm: true, webmCrf: 39, poster: 'img/loops/launch.webp' }],
   },
   {
     id: 'site-hq-night', title: 'Landing page: the HQ at night', ...OFFICE(500, HQ, 'night', FACES.hq), still: true,
@@ -519,8 +522,9 @@ export const ITEMS = [
     setup: `(async () => { await ${PLAY({ weeks: 400, bot: 'squads', until: 's.squads.length >= 2 && s.squads.some((q) => q.cohesion >= 0.5)', after: IN_OFFICE })}; ${BARE}; })()`,
     actions: [...CLEAR_EARLY, { at: 3.3, js: KEY('t', 'KeyT') }, { at: 4, js: CLICK_STARTS('Squads') }],
     screenshots: [4.6],
-    // Cropped to the People panel with a margin above its header, and the office beside it.
-    out: [{ path: 'img/squads.webp', size: '1280x720', crop: { x: 178 / 1920, y: 100 / 1080, w: 1742 / 1920, h: 980 / 1080 }, publishAs: 'site-still-squads' }], publish: true,
+    // Close on the People panel, about half the width so it reads at page size, with a strip of the office
+    // beside it. It starts above the panel's header and ends below the second squad's members.
+    out: [{ path: 'img/squads.webp', size: '1280x720', crop: { x: 740 / 1920, y: 105 / 1080, w: 1180 / 1920, h: 664 / 1080 }, publishAs: 'site-still-squads' }], publish: true,
   },
 
   {
