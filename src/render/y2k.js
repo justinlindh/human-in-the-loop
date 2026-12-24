@@ -103,7 +103,8 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
     const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.3), new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide, roughness: 0.9 }));
     paper.rotation.x = -Math.PI / 2; paper.position.set(-0.14, 0.32, 0.26); paper.visible = false; obj.add(paper);
-    const clock = office.clock, line = !low() && clock?.up ? rowSpots(clock, recs.size, clear) : null;
+    // With the clock's wall cut away in the player's view, only the close camera would see it.
+    const clock = office.clock, line = !low() && clock && (clock.up || askSwoop('y2k', { plan: true })) ? rowSpots(clock, recs.size, clear) : null;
     const available = [...recs.values()].filter((r) => r.mode === 'placed' && !r.hidden && r.staff.mood !== 'away' && !r.staff.remote && !r.temp?.moment && !r.temp?.party);
     if (line && available.length >= FEWEST) { gatherAtClock(state, f, { clock, line, available, obj, paper, source }); return; }
     // The rack when it has room for half the team, else each desk computer in turn: a desk hemmed in
@@ -148,13 +149,20 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
     scene.id = dispatch('start', 'y2k_rollover');
     seen.add(f);
   }
+  // The dial goes where the clock is, and is out of sight with it: its wall cut away, or no clock up.
+  function hangDial() {
+    const clock = office.clock;
+    dial.mesh.visible = !!clock?.up;
+    if (!clock) return;
+    dial.mesh.position.set(clock.x + Math.sin(clock.rotY) * DIAL_OUT, clock.y + DIAL_Y, clock.z + Math.cos(clock.rotY) * DIAL_OUT);
+    dial.mesh.rotation.y = clock.rotY;
+  }
   // The nearest of them, each to the spot that makes the walks shortest together.
   function gatherAtClock(state, f, { clock, line, available, obj, paper, source }) {
     const { row } = line, sin = Math.sin(clock.rotY), cos = Math.cos(clock.rotY);
     dial ??= dialFace();
-    dial.mesh.position.set(clock.x + sin * DIAL_OUT, clock.y + DIAL_Y, clock.z + cos * DIAL_OUT);
-    dial.mesh.rotation.y = clock.rotY;
     parent.add(dial.mesh);
+    hangDial();
     dial.show('23:59');
     const at = new THREE.Vector3(clock.x + cos * row.a + sin * row.out * 0.7, 0.8, clock.z - sin * row.a + cos * row.out * 0.7);
     const far = (r) => Math.hypot(r.pos.x - at.x, r.pos.z - at.z);
@@ -182,7 +190,7 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
     if (!m.asked && m.t >= midnight - Y2K.midnight) {
       m.asked = true;
       const c = m.clock, there = m.people.filter((r) => wayLeft(r) / r.speed < Y2K.in);
-      if (there.length >= FEWEST) m.film = askSwoop('y2k', { clock: { x: c.x, y: c.y + DIAL_Y, z: c.z }, rotY: c.rotY, row: m.row, head: HEAD_Y, heads: [...recs.values()].filter((r) => !r.hidden).map(headOf) });
+      if (there.length >= FEWEST) m.film = askSwoop('y2k', { clock: { x: c.x, y: c.y + DIAL_Y, z: c.z, wall: c.wall }, rotY: c.rotY, row: m.row, head: HEAD_Y, heads: [...recs.values()].filter((r) => !r.hidden).map(headOf) });
       m.people.forEach((r, i) => r.char.express(FACES[i % FACES.length], { hold: midnight - m.t + DUCK[1] }));
     }
     const left = midnight - m.t, down = left <= DUCK[0] && left > -DUCK[1];
@@ -192,7 +200,8 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
   }
   function update(dt, state) {
     const f = state.flags?.y2k;
-    if (scene && (scene.f !== f || f?.stage !== 'rollover')) end();
+    if (dial) hangDial();
+    if (scene &&(scene.f !== f || f?.stage !== 'rollover')) end();
     if (!scene && f?.stage === 'rollover' && !seen.has(f)) start(state, f);
     fall = THREE.MathUtils.clamp(fall + (scene ? dt : -dt) / NIGHTFALL, 0, 1);
     const m = scene;

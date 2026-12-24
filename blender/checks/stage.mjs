@@ -81,6 +81,11 @@ const Y2K_RULES = [
   visibleRule, noFade,
 ];
 
+// The same, lined up at the clock on the wall, with the close camera on them for the last seconds.
+const y2kClock = (beat, rules) => ({ moment: 'y2k', scenario: 'y2k_clock', beat, role: 'watcher', rules: [
+  share('watching', 'they face the clock within 45 degrees', (x) => x.targetAngle <= 45, 0.8), ...rules, noFade,
+] });
+
 const FUMES_RULES = [
   { metric: 'handHz', want: '>= 3 Hz', test: (xs) => motion(xs).hz, pass: (v) => v >= 3 },
   { metric: 'handAmp', want: '<= 0.15 m', test: (xs) => motion(xs).amp, pass: (v) => v > 0.005 && v <= 0.15 },
@@ -276,6 +281,14 @@ const SPECS = {
   'y2k.countdown': { moment: 'y2k', beat: 'countdown', role: 'watcher', rules: Y2K_RULES },
   'y2k.nothing': { moment: 'y2k', beat: 'nothing', role: 'watcher', rules: Y2K_RULES },
   'y2k.invoice': { moment: 'y2k', beat: 'invoice', role: 'watcher', rules: Y2K_RULES },
+  'y2k.clock_countdown': y2kClock('countdown', [
+    share('face', 'a tense face', (x) => ['worried', 'shocked', 'gritted', 'panicked', 'questioning'].includes(x.face), 0.8),
+    share('filmFace', 'face within 60 deg of the close camera and >= 50% unblocked, as it passes', (x) => (x.film?.faceCam ?? 180) <= 60 && x.film.visible >= 0.5, 0.2),
+  ]),
+  'y2k.clock_nothing': y2kClock('nothing', [
+    share('ducks', 'they duck as it turns, and come back up', (x) => x.anim === 'flinch', 0.2),
+  ]),
+  'y2k.clock_invoice': y2kClock('invoice', []),
   'growth.honoree': { moment: 'growth', beat: 'cheer', role: 'honoree', rules: [
     share('celebrating', 'honoree celebrates throughout the beat', (x) => x.anim === 'celebrate', 0.9),
     share('facingCamera', 'honoree faces within 70 deg of the camera', (x) => x.faceCam <= 70, 0.9),
@@ -772,6 +785,8 @@ const SCENARIOS = {
     setup: "(await import('/src/render/checks.js')).setupMusic(R, S, { standup: true })" },
   petcat: { moment: 'pet', query: 'mock=floor', patch: {}, seconds: 6,
     setup: "(await import('/src/render/checks.js')).setupPetPasser(R, S, 'cat', 2.104, 1.0)" },
+  y2k_clock: { moment: 'y2k', query: 'mock=floor', era: 'dotcom', patch: {}, seconds: 20,
+    setup: "(await import('/src/render/checks.js')).setupY2kClock(R, S)" },
   y2k: { query: 'mock=garage', patch: {}, seconds: 20,
     steps: [{ at: 0, js: "S.flags.y2k = { stage: 'rollover', rolloverWeek: S.week, printerId: 'y2k-printer' }; S.office.props = [{ id: 'y2k-printer', prop: 'printer', x: 4, y: 0, since: S.week }];" }] },
   letter: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'resignation_letter', subjectId: 's6', stage: { prop: 'envelope', anchor: 'subjectDesk', x: 12, y: 2 } } }, seconds: 16 },

@@ -1719,8 +1719,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   let buildMode = false;
 
   const camDir = new THREE.Vector2();
-  // inside: a first-person view, which sees every wall (no cutaway). building: build mode is on.
-  function update(dt, { yaw = Math.PI / 4, env, inside = false, building = false } = {}) {
+  // inside: a first-person view, which sees every wall (no cutaway). facing: a wall the close camera
+  // looks at, which shows as well. building: build mode is on.
+  function update(dt, { yaw = Math.PI / 4, env, inside = false, facing = null, building = false } = {}) {
     if (!cur) return;
     buildMode = building;
     if (eraQueue.length) rebuildForEra();
@@ -1728,7 +1729,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     camDir.set(Math.sin(yaw), Math.cos(yaw));
     for (const key of WALL_KEYS) {
       const [ox, oz] = OUTWARD[key];
-      cur.walls[key].visible = inside || ox * camDir.x + oz * camDir.y < 0.2;
+      cur.walls[key].visible = inside || key === facing || ox * camDir.x + oz * camDir.y < 0.2;
     }
     hangWithWalls(building);
     if (unseen) { unseen = false; if (!batch && placed.size) buildBatch(); }

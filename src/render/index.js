@@ -625,7 +625,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const simDt = paused ? 0 : dt;
       held.tick(dt, paused);
       moveWave.update(dt);
-      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, building: !!build?.mode });
+      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, facing: swoops.facing, building: !!build?.mode });
       nocT += dt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
       surroundings?.setViewYaw(rig.yaw, inside);
