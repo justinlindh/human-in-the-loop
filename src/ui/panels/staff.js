@@ -549,6 +549,7 @@ export function staffPanel(ctx, arg) {
       if (a?.tab === 'squads') { if (tab !== 'squads') { tab = 'squads'; detailId = null; t.set('squads'); render(); } squads.focus(a.squadId); }
       else if (a?.tab === 'hire') { hire.focus(a.job, a.desk, a.candidateId); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
       else if (a?.staffId) { tab = 'team'; detailId = a.staffId; landing = landingOf(a); t.set('team'); render(); showFocus(); }
+      else if (a?.tab === 'team') { tab = 'team'; detailId = null; landing = null; t.set('team'); render(); }
     },
   };
 }

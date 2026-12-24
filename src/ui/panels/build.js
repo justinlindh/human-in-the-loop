@@ -351,6 +351,9 @@ export function buildPanel(ctx, arg) {
     tab = 'projects';
     t.set(tab);
     render();
+    // With the drawer out of the way time runs, the new work shows under the keys, and anything it raises
+    // comes up over the office.
+    ctx.closeDrawer?.();
   }
 
   function renderProjects(s, bind) {

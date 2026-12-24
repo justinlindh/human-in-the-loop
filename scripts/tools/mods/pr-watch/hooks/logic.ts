@@ -26,12 +26,24 @@ export type Decision = {
   enrich?: { head: string; failing: string[] }
 }
 
+// What an exit that is not a verdict on the PR means, for the error line.
+const EXITS: Record<number, string> = {
+  [-1]: 'the look could not be run',
+  2: 'a check or the review failed, in words not recognised',
+  8: 'pushing the merge of main failed',
+  64: 'bad usage of wait-for.sh',
+  124: 'the look ran out of time',
+  127: 'a command is missing',
+}
+
 // One look is `wait-for.sh <pr> --merged --timeout 0`: it reads GitHub once, merges main into the
 // branch when due, and leaves through its timeout (124) when nothing has happened.
 export function parseLook(exitCode: number, stdout: string, pr: number): Look {
   const text = stdout.trim()
   const lines = text.split('\n')
-  const last = lines[lines.length - 1] ?? ''
+  // wait-for.sh says what happened on its own lines; anything a command printed after them is not the cause.
+  const own = lines.filter(l => l.startsWith('[wait-for '))
+  const last = own[own.length - 1] ?? lines[lines.length - 1] ?? ''
   const at = (re: RegExp) => lines.map(l => re.exec(l)).filter((m): m is RegExpExecArray => m !== null).pop()
 
   if (exitCode === 0 && new RegExp(`#${pr} merged`).test(text)) return { kind: 'merged' }
@@ -39,8 +51,11 @@ export function parseLook(exitCode: number, stdout: string, pr: number): Look {
   if (exitCode === 2) {
     const m = at(new RegExp(`#${pr} at (\\w+): failing: (.*)$`))
     if (m) return { kind: 'failed', head: m[1], failing: m[2].trim().split(/\s+/) }
+    // A changes-requested verdict leaves through the same exit, on a line of its own.
+    const c = at(new RegExp(`#${pr} at (\\w+): changes (?:were )?requested`))
+    if (c) return { kind: 'failed', head: c[1], failing: ['review=failure'] }
   }
-  if (exitCode === 4) return { kind: 'conflict', detail: last }
+  if (exitCode === 3 || exitCode === 4) return { kind: 'conflict', detail: last }
   if (exitCode === 5) return { kind: 'tests-failed', detail: lines.slice(-6).join('\n') }
   if (exitCode === 7) return { kind: 'wrong-worktree', detail: last }
   if (exitCode === 124 && text.includes(`timed out waiting on #${pr}`)) {
@@ -52,7 +67,8 @@ export function parseLook(exitCode: number, stdout: string, pr: number): Look {
     }
     return { kind: 'waiting', head: '', review: 'none', waiting: [], running: [], allPassed: false }
   }
-  return { kind: 'error', detail: `exit ${exitCode}: ${last || '(no output)'}` }
+  const meaning = EXITS[exitCode]
+  return { kind: 'error', detail: `exit ${exitCode}${meaning ? `, ${meaning}` : ''}: ${last || '(no output)'}` }
 }
 
 const VERDICTS = new Set(['success', 'failure', 'error'])

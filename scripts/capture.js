@@ -112,7 +112,9 @@ function shim({ fps, seed, audioSeconds }) {
   window.clearTimeout = (id) => { timers.delete(id); };
   window.clearInterval = (id) => { timers.delete(id); };
   window.requestAnimationFrame = (cb) => { const id = seq++; rafs.push({ id, cb }); return id; };
-  window.cancelAnimationFrame = (id) => { rafs = rafs.filter((r) => r.id !== id); };
+  // The frame being run, which a callback in it can still cancel from, as in a browser.
+  let due = [];
+  window.cancelAnimationFrame = (id) => { rafs = rafs.filter((r) => r.id !== id); due = due.filter((r) => r.id !== id); };
   const run = (fn, a) => { try { if (typeof fn === 'function') fn(...a); } catch (e) { console.error(e); } };
   // Sound on the virtual clock: the page's AudioContext is an offline one whose currentTime follows
   // virtual time, so everything scheduled lands where its frames are; it is rendered after the clip.
@@ -178,9 +180,9 @@ function shim({ fps, seed, audioSeconds }) {
         run(next.t.fn, next.t.a);
       }
       now = end;
-      const list = rafs;
+      due = rafs;
       rafs = [];
-      for (const r of list) run(r.cb, [now]);
+      while (due.length) run(due.shift().cb, [now]);
       for (const a of document.getAnimations()) {
         a.pause();
         a.currentTime = (Number(a.currentTime) || 0) + ms;
