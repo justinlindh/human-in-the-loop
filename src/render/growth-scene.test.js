@@ -138,6 +138,28 @@ function play() {
     run(2);
   }
   turnView();
+
+  // The camera flies in over the top of a column: how solid the nearest is on the way, and while it stays.
+  out.columns = { passing: 1, staying: 1, near: 9 };
+  for (let i = 0; i < 40 && R.walkOf(a).anim !== 'typing'; i++) run(1);
+  later(600);
+  person(a).path = 'ux_lead';
+  R.sync(S);
+  tell('hitl:pathPicked', { staffId: a, pathId: 'ux_lead' });
+  out.flown = G.debug?.size;
+  for (let i = 0; i < 300 && G.debug; i++) {
+    clock.tick(); R.sync(S); R.render(1 / 30, { draw: false });
+    const g = G.debug, { x, y, z } = R.swoop.camera.position;
+    if (!g || !R.swoop.active) break;
+    for (const c of R.office.current.columns) {
+      const gap = Math.hypot(x - c.x, Math.max(0, y - c.h), z - c.z);
+      if (gap < out.columns.near) { out.columns.near = gap; out.columns.passing = c.fade; }
+      if (g.t > g.beats.stats[0] && g.t < g.beats.close) out.columns.staying = Math.min(out.columns.staying, c.fade);
+    }
+  }
+  R.endSpotlight();
+  person(a).path = null;
+  run(3);
   S.office.placed = [...S.office.placed, { id: 'cooler', itemId: 'water_cooler', level: 1, x: 3, y: 8, rot: 0 }];
 
   // With the cooler by the way in to someone's desk, where the easiest clear view has their plate edge-on.
@@ -245,6 +267,12 @@ describe('a career path picked in a menu', () => {
   it('stops where a plate off to one side is not edge-on', () => {
     expect(Object.keys(out.aside).length).toBeGreaterThan(1);
     for (const square of Object.values(out.aside)) expect(square).toBeGreaterThan(0.4);
+  });
+  it('clears a column away only while the camera flies close by it', () => {
+    expect(out.flown).toBe('full');
+    expect(out.columns.near).toBeLessThan(1.2);
+    expect(out.columns.passing).toBeLessThan(0.05);
+    expect(out.columns.staying).toBe(1);
   });
   it('sees the plate on the desk from a side it can be read from', () => {
     expect(out.beside.square).toBeGreaterThan(0.4);

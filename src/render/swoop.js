@@ -215,6 +215,8 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   return {
     camera, play, step, cancel, home,
     get active() { return !!shot; }, get kind() { return shot?.kind ?? null; }, get t() { return t; }, get settled() { return !!shot?.settled; },
+    // On its way in from the player's view, or on its way back to it.
+    get travelling() { return !!shot && (t < shot.keys[1].t || t > shot.keys.at(-2).t); },
   };
 }
 
