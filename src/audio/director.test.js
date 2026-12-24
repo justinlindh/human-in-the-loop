@@ -207,6 +207,21 @@ describe('audio director', () => {
     expect(createDirector().events([{ type: 'resign', staffId: 's1', fired: true }], s, 30).some((c) => c.cue === 'sfx.door')).toBe(false);
   });
 
+  it('sounds one alarm for an incident that opens an outage, whichever call comes first', () => {
+    const incident = [{ type: 'incident', caught: false }];
+    const down = { ...state(), outage: { productId: 'p1' } };
+    const alarms = (cmds) => cmds.map((c) => c.cue).filter((c) => c === 'sfx.outage' || c === 'sfx.incident');
+    const a = createDirector();
+    a.update(state(), 0, { speed: 1 });
+    expect(alarms([...a.events(incident, down, 20), ...a.update(down, 20, { speed: 1 })])).toEqual(['sfx.outage']);
+    const b = createDirector();
+    b.update(state(), 0, { speed: 1 });
+    expect(alarms([...b.update(down, 20, { speed: 1 }), ...b.events(incident, down, 20)])).toEqual(['sfx.outage']);
+    // Later incidents, the outage still on, get the short piece, spaced out.
+    expect(alarms(b.events(incident, down, 30))).toEqual(['sfx.incident']);
+    expect(alarms(b.events(incident, down, 31))).toEqual([]);
+  });
+
   it('plays pets and coffee rarely, only with a pet or a coffee machine', () => {
     const d = createDirector();
     const s = state({ pets: [{ id: 'pet1', species: 'dog', ownerId: 's1' }], office: { placed: [{ itemId: 'espresso' }] } });
@@ -979,6 +994,20 @@ describe('filmed first alarm', () => {
     d.events(incident, state, 10);
     d.update(state, 11, { running: true, title: false, spotlight: { kind: 'first_alarm' } });
     expect(sounds(d.firstAlarm({ phase: 'red' }, 11.35))).toEqual(today);
+  });
+
+  it('keeps the whole alarm for the red screen when the filmed incident opens an outage', () => {
+    // One object, as the game's state is: a new one is a new company.
+    const down = { ...state };
+    const d = createDirector();
+    d.update(down, 0, { running: true, title: false });
+    d.firstAlarm({ phase: 'start' }, 10);
+    down.outage = { productId: 'p1' };
+    expect(sounds(d.events(incident, down, 10))).toEqual([]);
+    expect(sounds(d.update(down, 11, { running: true, title: false, spotlight: { kind: 'first_alarm' } }))).not.toContain('sfx.outage');
+    const red = sounds(d.firstAlarm({ phase: 'red' }, 11.35));
+    expect(red).toContain('sfx.outage');
+    expect(red).not.toContain('sfx.incident');
   });
 
   it('leaves every other incident as it was', () => {

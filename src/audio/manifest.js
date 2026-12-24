@@ -342,8 +342,10 @@ export const SPOTLIGHT_KEEP = {
   music_night: { cues: ['music.night', 'sfx.reward'], cheers: true },
   promotion: { cues: ['sfx.promotion', 'sfx.levelUp', 'sfx.trait'], cheers: true },
   legend: { cues: ['sfx.promotion', 'stinger.win'], cheers: true },
-  first_alarm: { cues: ['sfx.incident'], cheers: false },
+  first_alarm: { cues: ['sfx.incident', 'sfx.outage'], cheers: false },
 };
+// How long the outage alarm covers the incident that opened it.
+export const OUTAGE_ALARM_S = 1.5;
 export const SPOTLIGHT_DEFAULT = { cues: [], cheers: true, stingers: true };
 export const MOMENT_CUES = {
   printer_jam: { eventId: 'printer_jam', file: 'moments/printer_smash', gain: 0.9 },

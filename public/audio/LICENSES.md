@@ -183,13 +183,13 @@ All are CC0 1.0 (public domain), from Kenney's packs (kenney.nl) and from freeso
 |---|---|
 | `sfx/hire.ogg` | Kenney (kenney.nl), CC0 1.0: music-jingles PIZZI02 |
 | `sfx/resign.ogg` | Kenney (kenney.nl), CC0 1.0: rpg-audio doorClose_1 |
-| `sfx/alarm.ogg` | Kenney (kenney.nl), CC0 1.0: digital-audio lowThreeTone |
+| `sfx/alarm.ogg` | the incident alert: the first half second of `sfx/outage.ogg`'s recording, 6 dB under it |
 | `sfx/save.ogg` | Kenney (kenney.nl), CC0 1.0: digital-audio threeTone1 |
 | `sfx/award.ogg` | Kenney (kenney.nl), CC0 1.0: music-jingles STEEL00 |
 | `sfx/reward.ogg` | Kenney (kenney.nl), CC0 1.0: rpg-audio handleCoins |
 | `sfx/bad.ogg` | Kenney (kenney.nl), CC0 1.0: digital-audio lowDown |
 | `sfx/pop.ogg` | Kenney (kenney.nl), CC0 1.0: interface-sounds pluck_001 |
-| `sfx/outage.ogg` | Kenney (kenney.nl), CC0 1.0: digital-audio phaserDown1 |
+| `sfx/outage.ogg` | the outage alarm, one blast: freesound.org 'Diving alarm from USS Woodrow Wilson' by mkjunker, CC0 1.0 (https://freesound.org/people/mkjunker/sounds/156672/), trimmed, high-passed at 60 Hz, at -16 dBFS RMS with no high-shelf cut |
 | `sfx/fixed.ogg` | Kenney (kenney.nl), CC0 1.0: digital-audio powerUp2 |
 | `sfx/door.ogg` | Kenney (kenney.nl), CC0 1.0: rpg-audio doorOpen_1 |
 | `sfx/move.ogg` | Kenney (kenney.nl), CC0 1.0: impact-sounds impactSoft_heavy_001 |
