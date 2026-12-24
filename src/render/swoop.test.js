@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, ALARM, ENDING, buttonAt } from './swoop.js';
+import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, ALARM, Y2K, ENDING, buttonAt } from './swoop.js';
 import { createSwoops } from './swoops.js';
 import { createMomentCamera } from './momentcam.js';
 import { showMarks } from './emotes.js';
@@ -280,6 +280,30 @@ describe('the first of the worst incidents', () => {
       expect(alarmShot({ ...d, ok: (p, q, i) => i === 1 }).who).toBe(1);
       expect(alarmShot({ ...d, ok: () => false })).toBe(null);
     });
+  });
+});
+
+describe('the last seconds of 1999', () => {
+  const HEAD = 1.02, clock = { x: 0, y: 1.6, z: -4 }, row = { a: 0.9, half: 0.9, out: 1.9 }, line = clock.z + row.out;
+  // Desks along the wall hide whoever is down from a lens in front of them.
+  const desks = (p, q) => p[2] > line || q[1] > 0.6;
+  const shot = (yaw, ok) => y2kShot({ clock, rotY: 0, row, head: HEAD, yaw, ok });
+  const at = (keys, t) => keys.find((k) => k.t === t);
+
+  it('are watched from in front while they come up', () => {
+    for (const yaw of VIEWS) expect(at(shot(yaw).keys, Y2K.front).pos[2]).toBeLessThan(line);
+  });
+  it('are filmed from behind to the end where desks leave no room in front', () => {
+    for (const yaw of VIEWS) {
+      const { keys } = shot(yaw, desks);
+      keys.slice(1).forEach((k, i) => expect(k.t).toBeGreaterThan(keys[i].t));
+      expect(keys.at(-1)).toEqual({ t: Y2K.seconds, overhead: true });
+      for (const k of keys) if (k.t >= Y2K.clock && k.pos) expect(k.pos[2]).toBeGreaterThan(line + 1);
+      expect(at(keys, Y2K.leave).look).toEqual(at(keys, Y2K.clock).look);
+    }
+  });
+  it('are not filmed where the camera has no room behind them', () => {
+    for (const yaw of VIEWS) expect(shot(yaw, (p) => p[2] < line)).toBe(null);
   });
 });
 

@@ -477,7 +477,8 @@ export function y2kShot({ clock, rotY, row, head, yaw, ok = () => true }) {
   const at = (a, o, y) => [clock.x + cos(rotY) * a + sin(rotY) * o, y, clock.z - sin(rotY) * a + cos(rotY) * o];
   const dial = [clock.x, clock.y, clock.z], near = Math.sign(sin(yaw - rotY)) || 1;
   const mid = at(row.a, row.out, head);
-  for (const side of [near, -near]) {
+  // With no room in front from either end it stays behind them until it leaves.
+  for (const fronts of [[...(row.half > LONG_ROW ? Y2K_FRONT_LONG : []), ...Y2K_FRONT], null]) for (const side of [near, -near]) {
     const along = (k, past = 0) => row.a + side * (row.half * k + past);
     const faces = Y2K_FACES.map(([o, past, start]) => ({ from: at(along(start), row.out - o, head + 0.1), held: at(along(1, past), row.out - o, head + 0.12) }))
       .find(({ from, held }) => ok(from, at(along(0.5), row.out, head)) && ok(held, mid) && ok(held, at(along(-1), row.out, head)));
@@ -489,10 +490,10 @@ export function y2kShot({ clock, rotY, row, head, yaw, ok = () => true }) {
       const a = Math.atan2(mid[0] - p[0], mid[2] - p[2]) + s * Math.min(1, fov / 57 * 0.8);
       return ok(p, [p[0] + sin(a) * 0.9, p[1], p[2] + cos(a) * 0.9]);
     });
-    const front = [...(row.half > LONG_ROW ? Y2K_FRONT_LONG : []), ...Y2K_FRONT].map(([past, o, y, fov]) => ({ pos: at(along(1, past), row.out - Math.min(o, row.out - 0.3), y), last: at(along(1, past - 0.25), row.out - Math.min(o, row.out - 0.3), y - 0.08), fov }))
+    const front = fronts?.map(([past, o, y, fov]) => ({ pos: at(along(1, past), row.out - Math.min(o, row.out - 0.3), y), last: at(along(1, past - 0.25), row.out - Math.min(o, row.out - 0.3), y - 0.08), fov }))
       .find(({ pos, last, fov }) => all(pos) && all(last) && roomy(pos, fov) && roomy(last, fov));
     const round = at(along(1, 0.8), row.out + 0.35, head + 0.4), back = at(along(1, 0.9), row.out + 0.3, 1.5);
-    if (!faces || !behind || !front || !ok(round, mid) || !ok(back, mid)) continue;
+    if (!faces || !behind || !ok(round, mid) || (fronts && (!front || !ok(back, mid)))) continue;
     // Between the clock and the row, so that both are in the picture.
     const both = at(row.a * 0.6, row.out * 0.55, clock.y * 0.5 - 0.12), them = at(along(0.12), row.out + 0.1, CROUCH_Y + 0.08);
     return { side, keys: [
@@ -502,12 +503,18 @@ export function y2kShot({ clock, rotY, row, head, yaw, ok = () => true }) {
       { t: Y2K.faces, pos: faces.held, look: at(along(0.2), row.out, head - 0.04), fov: 40 },
       { t: Y2K.round, pos: round, look: at(along(0.1), row.out - 0.7, head + 0.1), fov: 42 },
       { t: Y2K.clock, pos: behind.pos, look: both, fov: behind.fov },
-      { t: Y2K.turn, pos: behind.last, look: both, fov: behind.fov - 1 },
-      { t: (Y2K.turn + Y2K.front) / 2, pos: back, look: at(along(0.4), row.out, CROUCH_Y + 0.1), fov: 48 },
-      { t: Y2K.front, pos: front.pos, look: them, fov: front.fov },
-      { t: Y2K.up, pos: front.last, look: them, fov: front.fov },
-      { t: Y2K.leave, pos: front.last, look: at(along(0.12), row.out + 0.1, head - 0.3), fov: front.fov },
-      { t: Y2K.leave + Y2K.over, pos: at(along(0.4), row.out - 0.9, 2.7), look: mid, fov: 42 },
+      ...(front ? [
+        { t: Y2K.turn, pos: behind.last, look: both, fov: behind.fov - 1 },
+        { t: (Y2K.turn + Y2K.front) / 2, pos: back, look: at(along(0.4), row.out, CROUCH_Y + 0.1), fov: 48 },
+        { t: Y2K.front, pos: front.pos, look: them, fov: front.fov },
+        { t: Y2K.up, pos: front.last, look: them, fov: front.fov },
+        { t: Y2K.leave, pos: front.last, look: at(along(0.12), row.out + 0.1, head - 0.3), fov: front.fov },
+        { t: Y2K.leave + Y2K.over, pos: at(along(0.4), row.out - 0.9, 2.7), look: mid, fov: 42 },
+      ] : [
+        { t: Y2K.leave, pos: behind.last, look: both, fov: behind.fov - 1 },
+        // Up from where it is: over their heads it would have to turn right round on the way.
+        { t: Y2K.leave + Y2K.over, pos: at(along(0.6), row.out + 1.8, 2.9), look: mid, fov: 44 },
+      ]),
       { t: Y2K.seconds, overhead: true },
     ] };
   }
