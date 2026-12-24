@@ -813,6 +813,34 @@ const CHECKS = {
         .map((b) => b.getAttribute('aria-label') ?? 'their frame'));
       if (off.length) fails.push(`${width}x${height}: keys off the screen: ${off.join(', ')}`);
     }
+    // A phone's notice stands where it can be read, over nothing of the menu's.
+    for (const [width, height] of [[390, 844], [320, 568], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await clearCards(page);
+      await wait(page, 800);
+      await page.evaluate(() => {
+        window.__HITL_UI?.freezeToasts?.(true);
+        const H = window.__HITL;
+        // Right after a press a notice counts as its answer, and shows even over a playing scene.
+        dispatchEvent(new PointerEvent('pointerdown'));
+        H.emit([{ type: 'incident', productId: H.state.products.at(-1).id, severity: 4, caught: false }]);
+      });
+      await wait(page, 800);
+      await shot(`next-notice-${width}`);
+      const covered = await page.evaluate(() => {
+        const t = [...document.querySelectorAll('.toasts .toast')].find((e) => e.getClientRects().length);
+        if (!t) return 'no notice shows';
+        const r = t.getBoundingClientRect();
+        // A notice with nothing to press lets taps through, so it is given them while it is looked for.
+        const was = t.style.pointerEvents;
+        t.style.pointerEvents = 'auto';
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        t.style.pointerEvents = was;
+        return t.contains(hit) ? null : `the notice lies under ${hit?.closest('[class]')?.className ?? 'something'}`;
+      });
+      if (covered) fails.push(`${width}x${height}: ${covered}`);
+      await page.evaluate(() => window.__HITL_UI?.freezeToasts?.(false));
+    }
     return { fails };
   },
 
