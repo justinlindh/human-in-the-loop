@@ -5,6 +5,7 @@
 // is the Office panel's own test: the sim's officeGateReason passes and the cash covers it.
 import { officeGateReason, officeStage } from '../sim/products.js';
 import { fmtMoney } from './dom.js';
+import { leftAfter } from './officeLeft.js';
 import { companyKey } from './saveKey.js';
 
 const STABLE_WEEKS = 2;
@@ -52,9 +53,11 @@ export function createOfficePrompt() {
     rows(s) {
       const next = current(s);
       if (!next) return [];
+      const low = leftAfter(s, { ...s, officeStage: s.officeStage + 1 }, next.upgradeCost);
+      const gets = low ? `leaves ${low.weeks} in the bank` : 'has room for more people';
       return [{
         key: `office-move-${s.officeStage}`, icon: 'office', text: `You can move to the ${next.name}`,
-        note: `It costs ${fmtMoney(next.upgradeCost)} and has room for more people. There's no hurry.`, verb: 'See the office',
+        note: `It costs ${fmtMoney(next.upgradeCost)} and ${gets}. There's no hurry.`, verb: 'See the office',
         go: ['office'], later: { label: 'Later', run: () => markSeen(s) },
       }];
     },

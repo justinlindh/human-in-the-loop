@@ -2,13 +2,15 @@ import { describe, it, expect, vi } from 'vitest';
 import { OFFICE_STAGES } from '../data/office.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { officeStage } from '../sim/products.js';
+import { createGame } from '../sim/index.js';
 import { fmtMoney } from './dom.js';
 import { companyKey } from './saveKey.js';
 
 vi.mock('../sim/products.js', async (load) => ({ ...(await load()), officeGateReason: () => null }));
 
 const cost = OFFICE_STAGES[1].upgradeCost;
-const state = (week, cash) => ({ week, cash, officeStage: 0, flags: {} });
+const base = createGame({ seed: 1 });
+const state = (week, cash) => ({ ...base, week, cash, officeStage: 0, founding: {}, flags: {} });
 
 describe('office move prompt', () => {
   it('waits two weeks of the move being possible, and starts over after a dip', () => {
@@ -42,6 +44,16 @@ describe('office move prompt', () => {
     for (let w = 60; w <= 62; w++) p.current({ ...state(w, price), ...early });
     expect(price).not.toBe(cost);
     expect(p.rows({ ...state(62, price), ...early })[0].note).toContain(fmtMoney(price));
+  });
+
+  it('says what is left when a move takes most of the money', () => {
+    const note = (cash) => {
+      const p = createOfficePrompt();
+      for (let w = 135; w <= 137; w++) p.current(state(w, cash));
+      return p.rows(state(137, cash))[0].note;
+    };
+    expect(note(cost)).toContain('leaves less than a week of costs in the bank');
+    expect(note(cost * 1000)).toContain('has room for more people');
   });
 
   it('keys saved records to the company, not only the reused slot', () => {

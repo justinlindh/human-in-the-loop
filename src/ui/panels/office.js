@@ -10,7 +10,8 @@ import { officeStage } from '../../sim/products.js';
 import { deskCap, nextExpansion, failingHours } from '../../sim/office.js';
 import { touchUI } from '../media.js';
 import { hasBoombox, radioCard } from '../radio.js';
-import { gateRows } from '../officeGate.js';
+import { gateRows, fmtHave } from '../officeGate.js';
+import { leftAfter } from '../officeLeft.js';
 import { createChecklist } from '../next/checklist.js';
 import { B } from '../content.js';
 
@@ -59,8 +60,9 @@ const laterLine = (n) => (n ? h('div.small.muted.laterline', null, icon('lock', 
 
 // The move to the next office, or the next expansion: what it needs, what you get, and the button, which
 // only turns yellow once every need is met. With all of them met the list folds into one line.
-function moveCard(ctx, bind, { stage, cost, title, ready, gets, label }) {
+function moveCard(ctx, bind, { stage, cost, title, ready, gets, label, after, doing }) {
   const list = createChecklist(title);
+  const thin = h('div.small.warn.moveleft');
   const done = h('b.moveready', { text: ready });
   const btn = h('button.btn', { onclick: () => { if (ctx.act({ type: 'upgradeOffice' }).ok) ctx.sfx('confirm'); } }, icon('office'), ` ${label}`);
   bind((st) => {
@@ -71,8 +73,11 @@ function moveCard(ctx, bind, { stage, cost, title, ready, gets, label }) {
     done.hidden = !open;
     btn.disabled = !open;
     toggleClass(btn, 'go', open);
+    const low = open ? leftAfter(st, after(st), cost) : null;
+    thin.hidden = !low;
+    if (low) setText(thin, `${doing} leaves ${fmtHave(low.left)} in the bank, ${low.weeks}.`);
   });
-  return h('div.movecard', null, list.el, h('div.movefoot', null, h('div.movegets', null, done, h('div.small.muted', { text: gets })), btn));
+  return h('div.movecard', null, list.el, h('div.movefoot', null, h('div.movegets', null, done, h('div.small.muted', { text: gets }), thin), btn));
 }
 
 // Rent as the sim charges it (the work policy can discount it).
@@ -129,6 +134,7 @@ export function officePanel(ctx, arg) {
         right = moveCard(ctx, bind, {
           stage: next, cost: next.upgradeCost, title: `To move to the ${next.name}`, label: `Move · ${fmtMoney(next.upgradeCost)}`,
           ready: `Ready to move to the ${next.name}: everything's in place.`, gets: `More floor, ${desksAt}${fmtMoney(rent)}/wk rent. Your furniture comes along.`,
+          doing: 'Moving', after: (st) => ({ ...st, officeStage: stageIx + 1 }),
         });
       } else {
         // At the HQ: expansion steps raise the desk cap.
@@ -140,6 +146,7 @@ export function officePanel(ctx, arg) {
             stage: step, cost: step.upgradeCost, title: `To build ${name} (step ${step.step} of ${stage.expansions.length})`,
             label: `Build · ${fmtMoney(step.upgradeCost)}`, ready: `Ready to build ${name}: everything's in place.`,
             gets: `Room for ${B.expansionDeskStep} more desks, ${fmtMoney(step.rent)}/wk more rent.`,
+            doing: 'Building', after: (st) => ({ ...st, office: { ...st.office, expansion: (st.office.expansion ?? 0) + 1 } }),
           });
         }
       }
