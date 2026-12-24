@@ -27,6 +27,8 @@
 @media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
   .hitl .nx[data-size="phone"] .nx-launchnote { position: absolute; left: 108px; bottom: calc(100% + 14px); width: 258px; }
 }
-/* On a phone the note would cover an open question or crowd an open panel; it comes back once that is gone. */
-.hitl.nx-asking .nx[data-size="phone"] .nx-launchnote,
-.hitl.s-drawer .nx[data-size="phone"] .nx-launchnote { display: none; }
+/* A small window has no room beside an outage card either. */
+.hitl.incident-open .nx[data-size="small"] .nx-launchnote { display: none; }
+/* The note never covers an open question or panel; it comes back once that is gone. */
+.hitl.nx-asking .nx .nx-launchnote,
+.hitl.s-drawer .nx .nx-launchnote { display: none; }
