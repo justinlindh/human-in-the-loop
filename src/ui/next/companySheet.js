@@ -35,7 +35,7 @@ function income(s) {
   return [`${fmtMoney(totalMrr(s))}/mo`, sales].filter(Boolean).join(' + ');
 }
 
-const SAYS = {
+export const SAYS = {
   Brand: 'Brand brings more sign-ups, and fewer customers leave. It is slow to build.',
   'Know-how': 'Know-how is how well your people understand your own systems.',
   Income: 'What customers pay you each month for your live products.',

@@ -382,6 +382,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.incidentHidden = () => incidentCard.hidden;
   const next = nextWanted() ? createNextUI({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
+    resolutionFor: (d, s) => resolutions.forDecision(d, s),
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
     // No card, film or placement has the screen, so a tip can be read.
     quiet: () => !(holdForMoment() || spotlightActive() || ctx.modal || buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),

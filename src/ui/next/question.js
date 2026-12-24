@@ -5,12 +5,28 @@ import { h, setText, fmtMoney } from '../dom.js';
 import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount } from './model.js';
 import { meaningShown } from '../v2content.js';
+import { backUpTitle, recoveryText } from '../incident.js';
+
+// What the incident behind a postmortem question was: the product, how long, and what it took.
+function afterLines(s, r) {
+  const { cash = 0, brand = 0, customers = 0 } = r.cost ?? {};
+  const users = Math.round(Math.abs(customers));
+  const lost = [
+    cash && `${fmtMoney(Math.abs(cash))} cash`,
+    brand && `${Math.round(Math.abs(brand) * 10) / 10} brand`,
+    users && `${users.toLocaleString('en-US')} customer${users === 1 ? '' : 's'}`,
+  ].filter(Boolean);
+  return h('div.nx-after', null,
+    h('b', { text: r.severity != null ? backUpTitle(s, r) : recoveryText(s, r) }),
+    h('span', null, `Took ${r.weeks} week${r.weeks === 1 ? '' : 's'} · `,
+      h(lost.length ? 'span.nx-bad' : 'span', { text: lost.length ? `Lost ${lost.join(', ')}` : 'Lost nothing' })));
+}
 
 const HEADS = [['cash', 'Cash'], ['strain', 'Energy'], ['brand', 'Brand'], ['score', 'Final score']];
 // The score has no figure of its own now: only what a choice takes from it.
 const fmt = (key, v) => (v == null ? '' : key === 'cash' ? fmtMoney(v) : key === 'score' ? `${v > 0 ? '+' : ''}${v}%` : String(v));
 
-export function createQuestion({ root, choose, onPreview }) {
+export function createQuestion({ root, choose, onPreview, resolutionFor = () => null }) {
   const el = h('div.nx-card', { role: 'dialog', 'aria-modal': 'false', hidden: true, 'data-occludes': '' });
   const below = h('div.nx-below', { text: 'More below ▾', hidden: true });
   let scroller = el;
@@ -19,6 +35,7 @@ export function createQuestion({ root, choose, onPreview }) {
   addEventListener('resize', more);
   root.append(el);
   let shown = null;
+  let after = null;
   let views = [];
   let cells = null;
   let label = null;
@@ -149,6 +166,7 @@ export function createQuestion({ root, choose, onPreview }) {
     // replaceChildren writes a missing part out as the word "null", so those are left out first.
     const above = [
       h('div.nx-title', null, h('h2', { text: d.title })),
+      after && afterLines(s, after),
       asker ? h('div.nx-asker', null, portrait(asker, 56), h('div', null, h('b', { text: asker.name }), roleChip(asker.role))) : null,
       h('p', { text: d.text }),
       table,
@@ -167,7 +185,17 @@ export function createQuestion({ root, choose, onPreview }) {
   return {
     update(s, d) {
       latest = s;
+      const res = d ? resolutionFor(d, s) : null;
+      // The incident's own summary can arrive after its question, and takes the place of the one built from it.
+      if (d && d === shown && res !== after) {
+        after = res;
+        const old = el.querySelector('.nx-after');
+        if (res && old) old.replaceWith(afterLines(s, res));
+        else if (res) el.querySelector('.nx-title').after(afterLines(s, res));
+        else old?.remove();
+      }
       if (d === shown) return;
+      after = res;
       shown = d;
       el.hidden = !d;
       if (d) build(s, d);

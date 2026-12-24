@@ -535,6 +535,9 @@ describe('pr-watch-service parts', () => {
       const found = worktreeBranches(main);
       expect(found.get('ui/second')).toBe(ui2);
       expect(found.get('ui/first')).toBe(ui2);
+      // A scratch checkout of a lane's branch doesn't take it over.
+      git(main, 'worktree', 'add', '-q', join(root, 'scratch'), 'ui/first');
+      expect(worktreeBranches(main).get('ui/first')).toBe(ui2);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 

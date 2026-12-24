@@ -601,6 +601,17 @@ const CHECKS = {
         return b.width > 0 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
       });
       if (under) fails.push(`${when}: the keys cover the top bar`);
+      // A phone's bar has no room for them; wherever the name and date show, they show whole.
+      const cut = await page.evaluate(() => {
+        const out = [];
+        const name = document.querySelector('.nx-name'), date = document.querySelector('.nx-date');
+        // Tall letters overflow a tight line box by a few pixels; a hidden line overflows it by most of one.
+        if (name?.offsetWidth && (name.scrollWidth > name.clientWidth + 1
+          || name.scrollHeight - name.clientHeight > parseFloat(getComputedStyle(name).fontSize) / 2)) out.push('the company name is cut off');
+        if (date?.offsetWidth && date.offsetHeight > parseFloat(getComputedStyle(date).fontSize) * 2) out.push('the date wraps');
+        return out;
+      });
+      for (const c of cut) fails.push(`${when}: ${c}`);
     };
     await longHud(page);
     await wait(page, 800);
@@ -678,11 +689,36 @@ const CHECKS = {
     await bar('a losing week at 1024x640');
     // The narrowest full bars, with a company name as long as the founding field takes.
     await page.evaluate(() => { window.__HITL.state.companyName = 'Single Pane Of Glass Co.'.padEnd(24, 'M').slice(0, 24); });
-    for (const [width, height] of [[1400, 900], [1440, 900], [1536, 864], [1700, 956], [1920, 1080]]) {
+    for (const [width, height] of [[1400, 900], [1440, 900], [1536, 864], [1700, 956], [1728, 1117], [1920, 1080]]) {
       await page.setViewportSize({ width, height });
       await wait(page, 800);
       await shot(`next-losing-${width}`);
       await bar(`a losing week at ${width}x${height}`);
+    }
+    // A press on a figure or meter says what it does, on the screen, and a second press puts it away.
+    for (const [width, height] of [[1400, 900], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await wait(page, 800);
+      const figures = page.locator('.nx-top .nx-explains:visible');
+      const count = await figures.count();
+      if (!count) fails.push(`${width}x${height}: no figure to press`);
+      for (let i = 0; i < count; i++) {
+        const figure = figures.nth(i);
+        try { await tap(figure); } catch { fails.push(`${width}x${height}: figure ${i + 1} cannot be tapped`); continue; }
+        await wait(page, 300);
+        const tip = await page.evaluate(() => {
+          const t = document.querySelector('.nx-figtip');
+          if (!t?.offsetWidth) return null;
+          const r = t.getBoundingClientRect();
+          return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+        });
+        if (tip === null) fails.push(`${width}x${height}: figure ${i + 1} explains nothing when pressed`);
+        else if (!tip) fails.push(`${width}x${height}: figure ${i + 1}'s explanation is off the screen`);
+        if (i === 0) await shot(`next-figure-${width}`);
+        await tap(figure);
+        await wait(page, 300);
+        if (await page.locator('.nx-figtip:visible').count()) fails.push(`${width}x${height}: figure ${i + 1}'s explanation stays after a second press`);
+      }
     }
     // A phone keeps every key and the frame round them on the screen.
     for (const [width, height] of [[390, 844], [320, 568]]) {
@@ -1314,6 +1350,14 @@ const CHECKS = {
     });
     fails.push(...bad);
     await shot('compare');
+    // An upright tablet, with every column showing: they all fit.
+    await page.evaluate(() => { window.__HITL.state.unlocks.meaning ??= 1; });
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await wait(page, 900);
+    const spare = await page.evaluate(() => document.querySelector('.nx-c-scroll').clientWidth - document.querySelector('.nx-cmp').offsetWidth);
+    if (spare < -1) fails.push(`an upright tablet cuts off ${-spare}px of the table`);
+    await shot('compare-upright');
+    await page.setViewportSize(vp);
     return { fails };
   },
 

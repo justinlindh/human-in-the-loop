@@ -676,9 +676,9 @@ staff · raised by a rule · staged: visitor_chair
 
 | Choice | Effects |
 |---|---|
-| Watch in silence | team meaning -1; Learning speed +15% for 8 weeks ("Lessons from the user test") |
-| Explain everything as they go | team meaning +3 |
-| Skip it and keep building | Output +5% for 4 weeks ("Heads down") |
+| Watch in silence | userTest: watch |
+| Explain everything as they go | team meaning +3; userTest: explain |
+| Skip it and keep building | userTest: skip |
 
 ## The office closes `lockdown_start`
 
