@@ -324,8 +324,9 @@ export function isMusicNightDecision(d) {
 export const MUSIC_BARS = 8;          // placeholder bed length in bars
 export const PLAYLIST_MIN_S = 120;    // an era with several beds switches after this much unpaused listening
 export const PLAYLIST_LOOKAHEAD_S = 0.5; // how early the switch is scheduled before its bar line
-// Staged moments (hitl:moment from the renderer) with a music cue timed to the staging: the
-// decision that can lead to one, and the file that plays from its start event.
+// Staged moments (hitl:moment from the renderer) with a cue timed to the staging: the file that plays
+// from its start event, and what says it may be coming, so the file is loaded by then: the decision
+// that can lead to it, or a test of the state.
 // Impacts on a staged moment's hits (hitl:moment phase 'hit', fired on the frame each lands).
 export const MOMENT_HITS = { printer_jam: 'sfx.printerSmash' };
 // While a moment or spotlight plays, unrelated one-shot sounds hold off; the player's own clicks stay.
@@ -343,7 +344,11 @@ export const SPOTLIGHT_KEEP = {
 export const SPOTLIGHT_DEFAULT = { cues: [], cheers: true, stingers: true };
 export const MOMENT_CUES = {
   printer_jam: { eventId: 'printer_jam', file: 'moments/printer_smash', gain: 0.9 },
+  // The ticking up to midnight, the silence, and the tick that says nothing happened.
+  y2k_rollover: { due: (s) => !!s?.flags?.y2k && s.flags.y2k.stage !== 'after', file: 'moments/y2k_clock', gain: 1 },
 };
+// Moments whose own sound has the room to itself: the music and the typing stop until they end.
+export const SILENT_MOMENTS = new Set(['y2k_rollover']);
 // A moment staged as a scene with named beats (hitl:moment phases 'beat' and 'hit'): a looping bed from the beat
 // named by loop.startBeat (a beat only the scene's own staging emits) until a hit in stopLoopOn or the end, a cue
 // per beat, and a cue per hit. A moment that never emits the start beat plays nothing.

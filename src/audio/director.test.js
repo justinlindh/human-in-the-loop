@@ -693,6 +693,23 @@ describe('audio director', () => {
     expect(d.moment(null, 5)).toEqual([]);
   });
 
+  it('gives the millennium countdown the room to itself and waits with it when the game stops', () => {
+    const d = createDirector();
+    const s = { ...state(), flags: { y2k: { stage: 'rollover' } } };
+    const running = { speed: 1, running: true };
+    const loads = (cmds) => cmds.some((c) => c.op === 'preload' && c.ids.includes(MOMENT_CUES.y2k_rollover.file));
+    const mix = (cmds) => cmds.find((c) => c.op === 'musicMix')?.level;
+    expect(loads(d.update(s, 1, running))).toBe(true);
+    const start = d.moment({ phase: 'start', key: 'y2k_rollover', id: 'y2k-1' }, 2);
+    expect(start).toEqual([expect.objectContaining({ op: 'moment', file: 'moments/y2k_clock', id: 'y2k-1' })]);
+    const during = d.update(s, 2.1, running);
+    expect(mix(during)).toBe(0);
+    expect(d.update(s, 3, { speed: 1, running: false })).toContainEqual({ op: 'dancePause', paused: true });
+    expect(d.update(s, 4, running)).toContainEqual({ op: 'dancePause', paused: false });
+    expect(d.moment({ phase: 'end', key: 'y2k_rollover', id: 'y2k-1' }, 20)).toEqual([{ op: 'momentStop', id: 'y2k-1' }]);
+    expect(mix(d.update(s, 20.1, running))).toBeGreaterThan(0);
+  });
+
   it('cheers a quick post that lands and winces at one that backfires', () => {
     const d = createDirector();
     const s = state();
