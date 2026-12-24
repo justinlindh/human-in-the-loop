@@ -28,7 +28,7 @@ beforeAll(() => {
   return Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, () => new Promise((resolve, reject) => {
     const w = new Worker(new URL('./interruptions-worker.js', import.meta.url));
     const next = () => { const job = jobs.pop(); if (job) w.postMessage(job); else w.terminate().then(resolve, reject); };
-    w.on('message', (game) => { add(game); next(); });
+    w.on('message', (game) => { try { add(game); next(); } catch (e) { w.terminate(); reject(e); } });
     w.once('error', reject);
     next();
   })));
