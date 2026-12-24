@@ -5,7 +5,7 @@ import { PIN_PACING, CLEAR_CARDS, CLICK, KEY, CAMLOG, FITTED_VIEW } from '../../
 import { LOAD_PIN } from '../../trailer/pins.js';
 
 const OPEN = (pin = 'launch') => `(async () => { ${PIN_PACING} await ${LOAD_PIN(pin)}; ${CLEAR_CARDS}; window.__HITL.setSpeed(1); })()`;
-const NO_PANELS = `(() => { const st = document.createElement('style'); st.textContent = '#ui .toasts, #ui .tray, #ui .tray-toggle, #ui .chat.yak, #ui .camhint { display: none !important; }'; document.head.append(st); })()`;
+const NO_PANELS = `(() => { const st = document.createElement('style'); st.textContent = '#ui .toasts, #ui .tray, #ui .tray-toggle, #ui .chat.yak, #ui .camhint, #ui .nx > :not(.nx-card, .nx-below, .nx-top, .nx-time, .nx-menu) { display: none !important; }'; document.head.append(st); })()`;
 const CARDS_AWAY = Array.from({ length: 24 }, (_, i) => ({ at: i + 0.2, js: CLEAR_CARDS }));
 
 // Presses and releases a key code on the window, as a keyboard would.

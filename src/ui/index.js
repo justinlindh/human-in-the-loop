@@ -13,7 +13,7 @@ import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
 import { createMenu, MENU, menuOrder } from './menu.js';
 import { createNextUI, nextWanted } from './next/index.js';
-import { sectionsFor, menuHidden } from './next/model.js';
+import { sectionsFor, menuHidden, menuFor } from './next/model.js';
 import { PANELS } from './panels/index.js';
 import { forgetOverseers } from './panels/automation.js';
 import { createPopups, launchToastCarded } from './popups.js';
@@ -24,7 +24,7 @@ import { goalList, goalsCount } from './panels/goals.js';
 import { createGrowth, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
-import { createNewMarks } from './newMarks.js';
+import { createNewMarks, openedMarks } from './newMarks.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
 import { createProductPage } from './productPage.js';
@@ -234,9 +234,15 @@ export function createUI({ root, getState, dispatch, controls }) {
     } : undefined,
     onChange: (id) => {
       if (id === 'office') officePrompt.opened(getState());
-      if (id && newMenus.delete(id)) {
-        menu.setNew(id, false);
-        const notes = marks.opened(id);
+      // The new screen has one key over several panels, and opening it takes the key's mark off whichever
+      // of them it was about.
+      const opened = openedMarks(newMenus, id, nextWanted() ? menuFor : undefined);
+      if (opened.length) {
+        const notes = opened.flatMap((m) => {
+          newMenus.delete(m);
+          menu.setNew(m, false);
+          return marks.opened(m);
+        });
         // The new screen says at the top of the panel what the mark was about.
         const body = nextWanted() && notes.length ? layer.querySelector(':scope > .panel-wrap > .panel .panel-body') : null;
         body?.prepend(...notes.map((text) => h('div.nx-newnote', { text })));
@@ -371,6 +377,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     body.append(lineChart({ weeks: hist.map((x) => calendarWeek(s, x.week)), w: W, h: Math.round(W * 0.55), fmt: (v) => fmtMoney(v), series: [{ color: '#e8930c', values: hist.map((x) => x.cash) }] }));
   }
   ui.openMoney = moneyModal;
+  ui.openNumbers = (body) => ctx.openModal({ title: 'Company numbers', iconName: 'money', body, cls: 'small nx-sheetmodal' });
   ctx.build = buildMode;
   ctx.isBusy = () => isBusy();
 
@@ -453,6 +460,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (!ctx.modal && announcer.onKey(e)) return;
     if (ui.modalKey?.(e)) return;
     if (buildMode.onKey(e)) return;
+    if (menu.onKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
     if (e.code === 'Space' && !pressesControl(e)) { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
@@ -559,9 +567,14 @@ export function createUI({ root, getState, dispatch, controls }) {
     toasts.setWeek(state.week);
     advisors.update(state);
     mailBtn.update(state);
-    // The office move's New pip follows its Needs you row.
+    // The office move's New pip follows its Needs you row. On the new screen it is a mark like any other,
+    // which opening Office takes off.
     const movePip = !!officePrompt.current(state);
-    if (movePip !== lastMovePip) { lastMovePip = movePip; if (!newMenus.has('office')) menu.setNew('office', movePip); }
+    if (movePip !== lastMovePip) {
+      lastMovePip = movePip;
+      if (nextWanted()) { if (movePip) markNew('office'); }
+      else if (!newMenus.has('office')) menu.setNew('office', movePip);
+    }
     // Low quality is read by the stylesheet (beads lose their shine).
     const quality = controls.getQuality?.() === 'low' ? 'low' : 'high';
     if (layer.dataset.quality !== quality) layer.dataset.quality = quality;

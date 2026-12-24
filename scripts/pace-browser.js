@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { glMode, holdRenderLock, launchChromium } from './lib/gl.js';
 import { waitForBoot } from './lib/boot.js';
 import { parseSize } from './tools/drive.mjs';
+import { NEXT_MENUS, SURFACES_INSTALL } from './tools/ui-surfaces.mjs';
 import { BOTS } from '../src/sim/bots.js';
 
 export const KINDS = ['decision', 'toast', 'yak', 'yak-prompt', 'mail', 'advisor-prompt', 'office-prompt', 'panel', 'card', 'tutorial'];
@@ -114,7 +115,11 @@ export function readPresentations() {
       actionable: actions.length > 0 || el.matches('button,.clickable'), actions,
       origin: el.dataset.toastTag || el.dataset.tag || el.__paceOrigin || 'game', ...extra });
   };
-  for (const el of document.querySelectorAll('.modal,.announce,.panel,.coach,.inccard,.callgrid,.go-card,.chat.max')) {
+  // Where either interface puts these (scripts/tools/ui-surfaces.mjs).
+  const ui = window.__uiSurfaces;
+  // An element with no id of its own in the page keeps one for as long as it lives.
+  const own = (el) => (el.__paceId ??= `line${(P.lines = (P.lines ?? 0) + 1)}`);
+  for (const el of document.querySelectorAll(`.modal,.announce,.panel,.coach,.inccard,.callgrid,.go-card,.chat.max,${ui.question},${ui.tip}`)) {
     const title = el.matches('.inccard') ? `incident:${s.outage?.productId}:${s.outage?.kind}`
       : el.matches('.chat.max') ? 'Yak'
       : el.querySelector('h1,h2')?.textContent ?? el.querySelector('b')?.textContent ?? el.textContent.slice(0, 80);
@@ -124,8 +129,8 @@ export function readPresentations() {
       add(el, 'mail', m?.id ?? title);
       continue;
     }
-    const decision = el.matches('.decision');
-    const kind = decision ? 'decision' : el.matches('.coach') ? 'tutorial' : el.matches('.announce,.launch,.go-card') ? 'card' : 'panel';
+    const decision = el.matches(`.decision,${ui.question}`);
+    const kind = decision ? 'decision' : el.matches(`.coach,${ui.tip}`) ? 'tutorial' :el.matches('.announce,.launch,.go-card') ? 'card' : 'panel';
     add(el, kind, decision ? s.pendingDecision?.id ?? s.pendingDecision?.eventId ?? title : title,
       decision ? { eventId: s.pendingDecision?.eventId } : {});
   }
@@ -133,6 +138,11 @@ export function readPresentations() {
     if (!el.dataset.toastId) throw new Error('pace: toast metadata is missing');
     add(el, 'toast', el.dataset.toastId);
   }
+  // ?ui=next says the news in its chat, where today's has toasts.
+  for (const el of document.querySelectorAll(ui.news)) add(el, 'toast', own(el));
+  for (const el of document.querySelectorAll(ui.chatLine)) add(el, 'yak', own(el), { rootId: null, replyTo: null, opportunity: null });
+  const asked = (s.chatPrompts ?? []).find((p) => p.size === 'small' && !p.resolved);
+  if (asked) for (const el of document.querySelectorAll(ui.smallQuestion)) add(el, 'yak-prompt', asked.id, { chatId: asked.chatId });
   for (const el of document.querySelectorAll('.msg[data-id]')) {
     const prompt = el.querySelector('.yprompt:not(.done)');
     const canReply = !!prompt && [...prompt.querySelectorAll('button:not(:disabled)')].some(visible);
@@ -265,6 +275,8 @@ export async function installPlayer(o) {
   const click = (el) => { if (!shown(el) || el.disabled) return false; P.player(() => el.click()); return true; };
   const closePanel = () => click(document.querySelector('.panel-head button.x'))
     || P.player(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })));
+  const ui = window.__uiSurfaces;
+  const firstShown = (selector) => [...document.querySelectorAll(selector)].find(shown);
   const openPrompts = () => (H.state.chatPrompts ?? []).filter((p) => !p.resolved);
   const openMail = () => (H.state.mail ?? []).filter((m) => m.options?.length && !m.resolved && !m.archived);
   // The bot's own choice for one prompt or letter, from a copy of the game, so the click is the one the bot would make.
@@ -309,7 +321,7 @@ export async function installPlayer(o) {
       if (r.kind === 'decision' && H.state.pendingDecision && due(key, dwell(r.words ?? r.text, r.actionable, r.kind))) P.player(() => bots.botDecide(o.bot, H.state, on));
       if (['card', 'tutorial'].includes(r.kind) || (r.kind === 'panel' && !P.task)) {
         if (!due(key, dwell(r.words ?? r.text, r.actionable, r.kind))) continue;
-        const b = [...document.querySelectorAll('.modal button,.announce button,.coach button,.panel-head button')]
+        const b = [...document.querySelectorAll(`.modal button,.announce button,.coach button,.panel-head button,${ui.tip} button`)]
           .find((x) => x.checkVisibility() && /^(Got it|Onward|Nice!|Let the team order|Later|Skip tour|Close|See the decision)$/.test(x.textContent.trim()));
         if (b) click(b);
       }
@@ -328,7 +340,9 @@ export async function installPlayer(o) {
         const post = active.find((x) => x.kind === 'yak' && x.id === r.chatId);
         if (!due(`prompt:${r.id}`, dwell((post?.words ?? 0) + (r.words ?? 0), true))) continue;
         const el = document.querySelector(`.yprompt[data-prompt="${CSS.escape(r.id)}"]`);
-        const b = pick([...(el?.querySelectorAll('button.yp-opt') ?? [])], botChoice('prompt', r.id));
+        // A small question ?ui=next asks in its own box has no post to open: its replies are there.
+        const replies = shown(el) ? el.querySelectorAll('button.yp-opt') : document.querySelectorAll(ui.smallReply);
+        const b = pick([...replies], botChoice('prompt', r.id));
         if (b) click(b);
       }
       // One waiting out of view: the Reply mark while Yak is collapsed, else the channel tab marked for a
@@ -336,11 +350,11 @@ export async function installPlayer(o) {
       if (openPrompts().length && !active.some((x) => x.kind === 'yak-prompt')) {
         const tab = [...document.querySelectorAll('button.ctab.prompt')].find((b) => shown(b) && !b.classList.contains('on'));
         const el = document.querySelector(`.yprompt[data-prompt="${CSS.escape(openPrompts()[0].id)}"]`);
-        if (!click(document.querySelector('button.ymark')) && !click(tab) && el) P.player(() => el.scrollIntoView({ block: 'center' }));
+        if (!click(firstShown(ui.openChat)) && !click(tab) && el) P.player(() => el.scrollIntoView({ block: 'center' }));
       }
       // Mail: open the inbox when a letter needs an answer, read each one, answer it, then close the inbox.
       const busy = H.state.pendingDecision || shown(letterCard) || active.some((x) => ['decision', 'card', 'tutorial'].includes(x.kind));
-      if (!P.task && !busy && openMail().length && !window.__HITL_UI.isBusy() && click(document.querySelector('button.mailbtn'))) P.task = { kind: 'mail', id: null };
+      if (!P.task && !busy && openMail().length && !window.__HITL_UI.isBusy() && click(firstShown(ui.mail))) P.task = { kind: 'mail', id: null };
       else if (P.task?.kind === 'mail') {
         const letter = P.task.id && H.state.mail.find((m) => m.id === P.task.id);
         if (!P.task.id || !letter || letter.resolved) {
@@ -355,7 +369,7 @@ export async function installPlayer(o) {
       }
       // Menu time: a management panel open for the minutes of running play it is owed.
       if (o.menuSeconds && !P.task && !busy && P.owed >= o.menuSeconds && !window.__HITL_UI.isBusy()) {
-        const staff = [...document.querySelectorAll('button')].find((b) => shown(b) && !b.closest('.panel') && /Staff$/.test(b.textContent.trim()));
+        const staff = [...document.querySelectorAll('button')].find((b) => shown(b) && !b.closest('.panel') && (/Staff$/.test(b.textContent.trim()) || (b.matches('.nx-menu .nx-item') && b.textContent.trim().startsWith(o.peopleWord))));
         if (click(staff)) { P.task = { kind: 'menu', until: t + P.owed }; P.owed = 0; }
       } else if (P.task?.kind === 'menu' && t >= P.task.until) { closePanel(); P.task = null; }
     }
@@ -415,6 +429,9 @@ export async function runBrowserPacing(args) {
   for (const [key, n] of [['seed', seed], ['weeks', weeks], ['sample-minute', sampleMinute]]) {
     if (!Number.isInteger(n)) throw new Error(`pace: --${key} needs an integer`);
   }
+  if (args.query === true) throw new Error('pace: --query needs a value, like ui=next');
+  const query = new URLSearchParams({ seed: String(seed), speed: '0', snap: '1', quality: 'low' });
+  for (const [k, v] of new URLSearchParams(args.query ?? '')) query.set(k, v);
   const out = resolve(String(args.out ?? 'shots/pace-browser'));
   mkdirSync(out, { recursive: true });
   const missing = missingHooks();
@@ -430,11 +447,12 @@ export async function runBrowserPacing(args) {
       ({ browser } = await launchChromium(chromium, { mode, label: 'pace' }));
     } finally { console.log = log; }
     const context = await browser.newContext({ viewport: { width: size.w, height: size.h }, hasTouch: size.touch, isMobile: size.touch, deviceScaleFactor: 1 });
+    await context.addInitScript(SURFACES_INSTALL);
     await context.addInitScript(installObservation);
     const page = await context.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    await page.goto(`${server.resolvedUrls.local[0]}?seed=${seed}&speed=0&snap=1&quality=low`, { waitUntil: 'load' });
+    await page.goto(`${server.resolvedUrls.local[0]}?${query}`, { waitUntil: 'load' });
     await waitForBoot(page);
     // Another start: a new company founded in that era, or a stored game through the game's own load.
     const start = await page.evaluate(({ seed, era, saved }) => {
@@ -448,7 +466,7 @@ export async function runBrowserPacing(args) {
       return { week: H.state.week, era: H.state.era?.id };
     }, { seed, era: args.era ?? null, saved });
     if (start.error) throw new Error(`pace: ${start.error}`);
-    await page.evaluate(installPlayer, { bot, speed, reader: readPresentations.toString(), dwell: dwellSeconds.toString(), wpm, choose, flat, menuSeconds });
+    await page.evaluate(installPlayer, { bot, speed, reader: readPresentations.toString(), dwell: dwellSeconds.toString(), wpm, choose, flat, menuSeconds, peopleWord: NEXT_MENUS.staff });
     const records = [], samples = [];
     let result, lastProgress = -1;
     while (true) {
@@ -472,7 +490,7 @@ export async function runBrowserPacing(args) {
     const policy = flat
       ? 'weekly bot management after 2s; decision reading 8s; other cards 6s; Yak prompts and mail answered in the weekly turn'
       : `human: every surface stays words/${wpm} wpm plus ${choose}s to choose; Yak prompts and mail answered through the UI with the bot's choice after their reading time; ${menuSeconds}s of menus per running minute; weekly bot management after 2s`;
-    const report = { mode: 'browser', clock: 'performance.now (real elapsed seconds)', seed, speed, bot,
+    const report = { mode: 'browser', clock: 'performance.now (real elapsed seconds)', seed, speed, bot, query: args.query ?? null,
       start: args.load ? { load: String(args.load), ...start } : { era: start.era, week: start.week },
       timing: flat ? { flat: true } : { wpm, choose, menuSeconds }, policy,
       elapsedSeconds: result.t, weeks: result.week, gameOver: result.gameOver,

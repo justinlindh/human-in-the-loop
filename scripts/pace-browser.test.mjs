@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { missingHooks, installObservation, readPresentations, collectPresentations, summarize } from './pace-browser.js';
 import { launchChromium, glMode, holdRenderLock } from './lib/gl.js';
+import { SURFACES_INSTALL } from './tools/ui-surfaces.mjs';
 
 holdRenderLock(glMode());
 
@@ -36,6 +37,7 @@ describe('browser pacing presentations', () => {
   async function fixture(html = '') {
     await page?.close();
     page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    await page.addInitScript(SURFACES_INSTALL);
     await page.addInitScript(installObservation);
     await page.goto(`${server.resolvedUrls.local[0]}pace-fixture`);
     await page.evaluate(({ html, reader }) => {
@@ -195,6 +197,22 @@ describe('browser pacing presentations', () => {
     const r = await page.evaluate(collectPresentations);
     assert.deepEqual(r.missed, []);
     assert.deepEqual(r.expired.map((m) => m.key), ['yak-prompt:cp2']);
+  });
+
+  it('reads the new interface\'s question, news, chat line and small question', async () => {
+    await fixture(`
+      <div class="nx-card"><div class="nx-title"><h2>The incubator house</h2></div><button class="nx-choice">Move in</button></div>
+      <div class="nx-line nx-news">Desks are in</div>
+      <div class="nx-line">Morning</div>
+      <div class="nx-small"><div class="nx-reply"><button class="nx-btn">Sure</button></div></div>
+      <div class="nx-tip">Time is running.<button>Got it</button></div>
+    `);
+    await page.evaluate(() => { window.__HITL.state.chatPrompts = [{ id: 'p3', chatId: 'm3', size: 'small' }]; });
+    const { fresh } = await page.evaluate(collectPresentations);
+    assert.deepEqual(fresh.map((r) => r.kind).sort(), ['decision', 'toast', 'tutorial', 'yak', 'yak-prompt']);
+    assert.equal(fresh.find((r) => r.kind === 'decision').id, 'd1');
+    assert.equal(fresh.find((r) => r.kind === 'yak-prompt').id, 'p3');
+    assert.deepEqual((await page.evaluate(collectPresentations)).fresh, []);
   });
 
   it('fails closed when a measurement hook is gone from the game', () => {

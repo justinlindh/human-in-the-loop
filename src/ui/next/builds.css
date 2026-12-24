@@ -60,4 +60,11 @@
   .hitl .nx[data-size="phone"].nx-building .nx-line b { margin-right: 0.4em; }
   .hitl .nx[data-size="phone"].nx-building .nx-line span { display: inline; }
 }
+@media (min-width: 481px) and (max-height: 370px) and (pointer: coarse) {
+  /* Too short for the line of builds and a chat line together: only news being held comes up, and the rest
+     waits behind the chat's key. */
+  .hitl:not(.nx-chat) .nx[data-size="phone"].nx-building .nx-yak:not(:has(.nx-line.nx-kept:not(.nx-read)), .nx-small-open) { display: none; }
+  /* The line starts to the right of that key. */
+  .hitl .nx[data-size="phone"] .nx-builds { left: calc(var(--size-key) + 14px); width: 312px; }
+}
 @media (prefers-reduced-motion: reduce) { .hitl .nx .nx-build.nx-almost, .hitl .nx .nx-build.nx-shipped { animation: none; } }
