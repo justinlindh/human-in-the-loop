@@ -618,6 +618,7 @@ function runBoardChecks(R, S, step) {
 function runDozeChecks(R, S, step) {
   const results = [], keep = { staff: S.staff, placed: S.office.placed, log: S.incidentLog };
   const donor = S.staff[0], isHead = (o) => o.userData.part === 'head';
+  const SETTLE = 6, BREATH = 30;   // looks, five frames apart
   const headOf = (id) => { const root = charOf(R.scene, id); root.updateMatrixWorld(true); return { root, meshes: meshes(root).filter(isHead) }; };
   const into = (a, targets) => {
     const pts = vertices(a.root, 6, isHead);
@@ -633,11 +634,13 @@ function runDozeChecks(R, S, step) {
     // How many of the two extra people stand within reach of the end seats.
     const ends = ids.slice(level).filter((id) => !R.isSeated(id) && seated.some((s) => at(s).distanceTo(at(id)) < 1)).length;
     let head = 0, inDesk = 0, pair = null;
-    for (let i = 0; i < 1800 && napped.size < (quiet ? 1 : level); i++) {
+    // A tired crew until everyone has nodded off; a quiet one's sleeper through more than a whole breath,
+    // since a head may touch the next one for only part of it.
+    for (let i = 0; quiet ? i < SETTLE + BREATH : i < 1800 && napped.size < level; i++) {
       step(5);
       for (const id of seated) {
         const nap = R.perks.peek(id)?.temp;
-        if (quiet ? id !== ids[0] || i < 6 : nap?.anim !== 'desknap' || nap.t > 1.5) continue;
+        if (quiet ? id !== ids[0] || i < SETTLE : nap?.anim !== 'desknap' || nap.t > 1.5) continue;
         napped.add(id);
         const me = headOf(id);
         inDesk = Math.max(inDesk, into(me, desk));
