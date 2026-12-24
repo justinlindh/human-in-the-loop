@@ -35,6 +35,7 @@ const CUT_COST = 8, AWAY_COST = 0.8;          // for a plate the picture's edge 
 const ASIDE = 0.56;                       // they stand this far left of the middle; the card has the right
 const ROOM_FAR = 4.6, ROOM_LENS = 50, ROOM_RISE = 0.66;   // the camera takes in a legend's room from here, over the screens
 const OPEN_M = 6;                             // metres of its way in that are clear
+const COLUMN_M = 0.8;                         // the camera keeps this far from the middle of a column
 const GRID = [16, 4], COVER_COST = 14;         // sight lines across and down a picture; what one full of something near costs
 const MOST_COVERED = 0.2;                    // no career path is filmed with more of the picture than this behind something near
 const ROOM_WIDE = 0.8, FACE_WORTH = 0.15;    // half that picture's width, per metre from the camera; what a face in it is worth
@@ -188,6 +189,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     for (const strict of kind === 'path' ? [3, 2, 1, 0] : [2, 1, 0]) for (const { yaw, d, rt, pos, near, look, faces, behind, cover } of views) {
       const lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
       if (others.some((o) => offLine(o.pos, lens, stand) < CLEAR_M)) continue;
+      // The way in curves down to the lens, so beside a column it would clip the top.
+      if ((office.current.columns ?? []).some((c) => wide[1] < c.h + COLUMN_M && hypot(c.x - wide[0], c.z - wide[2]) < COLUMN_M)) continue;
       if (kind === 'path' && (cover > MOST_COVERED || covered(sees, lens, look, LENS, FAR - 0.7) > MOST_COVERED)) continue;
       if (![lens, pos(near), wide].every((c) => sees([x, HEAD_Y, z], c, 0.3) && (!strict || sees(held, c)) && (kind !== 'path' || sees([at.x, at.y + 0.13, at.z], c)))) continue;
       if (strict > 2 && ![-HELD_HALF, HELD_HALF].every((s) => sees([held[0] + rt[0] * s, PLATE_Y, held[2] + rt[1] * s], lens))) continue;

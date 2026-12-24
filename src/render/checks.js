@@ -1947,7 +1947,7 @@ export async function runGrowthSceneChecks(R, S, { dt = 1 / 30 } = {}) {
         if (!run) break;
         out.frames++;
         const { film, hands } = R.probe(id), root = charOf(R.scene, id);
-        if (film && run.t > run.beats.stats?.[1] || run.t > run.beats.halo + 0.5) if (film && run.t < run.beats.close && film.faceCam < out.face) { out.face = film.faceCam; out.seen = film.visible; }
+        if (film && run.t > run.beats.stats?.at(-1) || run.t > run.beats.halo + 0.5) if (film && run.t < run.beats.close && film.faceCam < out.face) { out.face = film.faceCam; out.seen = film.visible; }
         R.swoop.camera.getWorldPosition(pos);
         if (R.swoop.active) {
           if (i && pos.y < 4) {
