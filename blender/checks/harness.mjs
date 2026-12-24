@@ -167,6 +167,14 @@ export async function startHarness({ gpu = wantGpu(), browsers = 1, auditDraws =
         // no final draw; unlike __advance this follows render's complete update path. Seeded parity
         // with __step requires the caller to initialize draw resources via __settle first.
         window.__sample = (n) => { for (let i = 0; i < n; i++) { window.__tick(1000 / 30); R.sync?.(window.__HITL.state); R.render(1 / 30, { draw: false }); } };
+        // The renderer holds the office while the models an era or a radio needs are loading, and stepped
+        // frames give a load no turn to finish. Await this after a state change and before stepping.
+        window.__assets = async () => {
+          const S = window.__HITL.state;
+          const { eraArtWanted } = await import('/src/render/era-art.js');
+          const { loadModels, ERA_MODELS, BOOMBOX_MODELS } = await import('/src/render/models.js');
+          await loadModels([...(eraArtWanted(S) ? ERA_MODELS : []), ...(S.radio ? BOOMBOX_MODELS : [])]);
+        };
         // The same n frames, drawing only the last: every update still runs each frame, so the final
         // picture is identical to __step(n), without paying for the frames nobody looks at.
         window.__settle = (n) => { for (let i = 0; i < n; i++) { window.__tick(1000 / 30); R.sync?.(window.__HITL.state); R.render(1 / 30, { draw: i === n - 1 }); } };
