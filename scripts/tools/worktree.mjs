@@ -16,13 +16,14 @@
 //   signals    false installs no SIGINT, SIGTERM or SIGHUP handler, for an owner that leaves those at
 //              their default action so it can be ended during a long synchronous stretch (a handler would
 //              only run afterwards); something else (reaper.mjs) must then remove the tree
-//   onTmp      called with the temp directory as soon as it exists, before anything is put in it
+//   onTmp      called with the temp directory's path just before it is made
 // The worktree and everything spawned through wt.spawn (each child in its own process group) are
 // removed on every way out: dispose(), an exception in withWorktree, process.exit(), an uncaught
 // error, SIGINT, SIGTERM and SIGHUP. A run that was SIGKILLed leaves its tree behind; the next
 // createWorktree in any process removes trees whose owner process is gone.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, symlinkSync, copyFileSync, mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { rmSync, symlinkSync, copyFileSync, mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir, constants as osConstants } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { toolTmp } from './tmp.mjs';
@@ -81,8 +82,11 @@ export async function createWorktree({ repo = process.cwd(), rev = 'HEAD', label
   hook(signals);
   reapStale();
   repo = resolve(repo);
-  const tmp = mkdtempSync(join(toolTmp(), `${PREFIX}${label}-`));
+  // Named and reported before it is made: a signal at its default action can end this process at any
+  // instruction, and a directory nobody has heard of, with no owner.json yet, is never removed.
+  const tmp = join(toolTmp(), `${PREFIX}${label}-${randomBytes(6).toString('hex')}`);
   onTmp?.(tmp);
+  mkdirSync(tmp, { mode: 0o700 });
   writeFileSync(join(tmp, 'owner.json'), JSON.stringify({ pid: process.pid, repo }));
   const path = join(tmp, 'tree');
   const children = new Set();
