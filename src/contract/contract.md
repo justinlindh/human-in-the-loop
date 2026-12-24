@@ -1290,10 +1290,10 @@ state.leftBehind   // [{ deskId, staffId, thing, untilWeek }], saved; [] when no
 - At most one entry per desk. When a second person leaves the same desk, their entry replaces the first.
 - The entry stays when somebody new gets the desk, and when the desk is moved. The sim drops it at `untilWeek`, or at once when the desk is sold or gone.
 - The tick or action that emits `resign` adds the entry. Render draws the thing once the person has got up, in a spot that stays free with somebody sitting there, and on Low too.
-- After somebody was let go, by the player or by the consultants, a colleague writes a line in #general the week after. It is an ordinary chat line, so UI needs nothing new. The rules for who writes and the lines are on #3134.
+- After somebody was let go, by the player or by the consultants, a colleague writes a line in #general the week after. It is a chat line with `important` set, because Quiet Yak drops the others; UI needs nothing new. The rules for who writes and the lines are on #3134.
 - No number in the game changes. The colleague and the line come from a random stream of their own.
 - All of it sits behind `B.leftBehind.enabled`. While that is false the list stays empty and nobody writes, so a seeded game matches one without the feature.
-- A save without the list loads with an empty one.
+- A save without the list loads with an empty one, and a company the player takes over starts with an empty one.
 
 ### How a product's customers change
 
