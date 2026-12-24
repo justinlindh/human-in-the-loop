@@ -70,6 +70,7 @@ export function createBigCheck({ office }) {
     g.name = 'big_check';
     const front = new THREE.Mesh(new THREE.PlaneGeometry(CHECK.w - 0.03, CHECK.h - 0.03), material(company));
     front.position.z = CHECK.thick / 2 + 0.002;
+    g.userData.face = front;
     g.add(mesh(roundedBox(CHECK.w, CHECK.h, CHECK.thick, 0.012), paint('paper'), 0, 0, 0), front);
     return g;
   }

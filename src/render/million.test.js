@@ -102,6 +102,44 @@ function across(width, height) {
   process.exit(0);
 `;
 }
+// The company moves to a bigger office while the scene waits for a question to close.
+function moving() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'floor', quality: 'medium', width: 1280, height: 720 });
+  const S = made ?? state, M = R.million, out = { shown: 0, party: 0 };
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
+  const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
+  goal(false); run(70);
+  S.pendingDecision = { id: 'q' };
+  goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S);
+  run(3);
+  const before = R.office.current;
+  S.officeStage = 2; S.office.placed = [];
+  run(3);
+  out.moved = R.office.current !== before;
+  out.waiting = M.debug.waiting !== null && !M.debug.hung;
+  S.pendingDecision = null;
+  run(125, () => {
+    if (M.debug.phase === 'show') out.shown++;
+    if (M.debug.hung) out.popped = Math.min(out.popped ?? 9, M.debug.hung.scale.x);
+    out.party = Math.max(out.party, S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'company_party').length);
+  });
+  out.hung = !!M.debug.hung;
+  // Later the company moves on, and then takes another name: how small the check on the wall gets.
+  const smallest = (change) => {
+    const was = M.debug.hung; let least = 9;
+    change();
+    run(1, () => { if (M.debug.hung) least = Math.min(least, M.debug.hung.scale.x); });
+    return { again: !!M.debug.hung && M.debug.hung !== was, least };
+  };
+  out.later = smallest(() => { S.officeStage = 1; S.office.placed = []; });
+  out.renamed = smallest(() => { S.companyName = 'Another Name'; });
+  console.log('RESULT ' + JSON.stringify(out));
+  process.exit(0);
+`;
+}
 // A career path is picked and a legend is due, with menus closing, while the check is up.
 function crowded() {
   return `
@@ -199,7 +237,17 @@ describe('the first $1M month', () => {
     expect(got.both).toBe(0);
     expect(got.later).toEqual({ kind: 'legend', own: true });
   }, 240000);
-  it('ends at a press',() => { expect(out.cut).toEqual({ cut: true, hung: true }); });
+  it('still plays in the new office when the company moves while it waits, and pops onto the wall only once', () => {
+    const got = played(moving());
+    if (process.env.SHOW) console.log(JSON.stringify(got));
+    expect(got.popped).toBeLessThan(0.7);
+    expect(got.later).toEqual({ again: true, least: 1 });
+    expect(got.renamed).toEqual({ again: true, least: 1 });
+    expect(got).toMatchObject({ moved: true, waiting: true, hung: true });
+    expect(got.shown).toBeGreaterThan(140);
+    expect(got.party).toBeGreaterThan(0);
+  }, 240000);
+  it('ends at a press', () => { expect(out.cut).toEqual({ cut: true, hung: true }); });
   it('throws the ordinary party when no place comes free', () => {
     expect(out.late.party).toBeGreaterThan(5);
     expect(out.late).toMatchObject({ shows: 0, hung: true });
