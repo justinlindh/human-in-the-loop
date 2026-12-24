@@ -9,10 +9,13 @@ const unseenFirst = (state, ev) => !!ev?.firstAsk && !(state.firstAsksSeen ?? []
 
 // Whether a roll of this event goes to the player rather than being settled by the office.
 export const asksFirst = (state, ev) => unseenFirst(state, ev)
-  && (ev.firstAsk === 'always' || (!(state.asks ?? []).length && !state.pendingDecision));
+  && (ev.firstAsk !== 'whenQuiet' || (!(state.asks ?? []).length && !state.pendingDecision));
+
+// Whether its question can't run out: the player hasn't seen an `untilSeen` event yet.
+export const waitsUntilSeen = (state, ev) => ev?.firstAsk === 'untilSeen' && unseenFirst(state, ev);
 
 // Whether a question that matters is already waiting, so another roll of it does nothing.
-export const firstAskWaiting = (state, ev) => ev.firstAsk === 'always' && unseenFirst(state, ev)
+export const firstAskWaiting = (state, ev) => ev.firstAsk !== 'whenQuiet' && unseenFirst(state, ev)
   && (state.asks ?? []).some((a) => a.ref?.eventId === ev.id);
 
 export function noteFirstAskSeen(state, eventId) {

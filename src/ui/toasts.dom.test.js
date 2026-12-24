@@ -78,6 +78,16 @@ it('shows the queued toast after presentation time, not after the wall clock sta
 });
 
 // How push() marks news raised just after the player's own tap: it skips the queue, so several can stack.
+it("a phone's notice takes the new words of news about the same subject", () => {
+  vi.spyOn(globalThis, 'matchMedia').mockReturnValue({ matches: true, addEventListener: () => {} });
+  const root = document.createElement('div');
+  document.body.append(root);
+  const toasts = createToasts(root);
+  toasts.push('Ana joined the team', 'bad', { subject: 'join' });
+  toasts.push('Ana and Bo joined the team', 'bad', { subject: 'join' });
+  expect(stackTexts(toasts)).toEqual(['Ana and Bo joined the team']);
+});
+
 const followsTap = { player: true, timed: true };
 const stackTexts =(toasts) => [...toasts.el.querySelectorAll('.toast:not(.out) .tt')].map((n) => n.textContent);
 

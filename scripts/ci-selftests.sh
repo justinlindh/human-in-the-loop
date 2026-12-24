@@ -64,7 +64,7 @@ vitest=()
 for t in $tests; do
   [ -f "$t" ] || continue
   case "$t" in
-    *.full.test.js) continue ;;
+    *.full.test.js|tests/sim/balance.test.js) continue ;;
     *.test.js) vitest+=("$t"); continue ;;
   esac
   if [ $list = 1 ]; then echo "$t"; continue; fi

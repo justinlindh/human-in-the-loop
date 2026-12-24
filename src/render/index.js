@@ -643,6 +643,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       }
       // A screen takeover is a staged moment: it plays on behind a decision card.
       screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);
+      // Before the lights on the racks, which are drawn where the finished piece stands in this frame.
+      assembly.update(dt);
       // A decision holds the office still, except the moment it stages (unless the game is paused).
       staff?.update(dt, { paused, moments: paused && !speedZero });
       lightHour();
@@ -650,7 +652,6 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       held.release(company, { decisionOpen, menuOpen, frozen: menuPaused, speedZero });
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
       fx.update(simDt, dt);
-      assembly.update(dt);
       loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too
       props?.update(dt, simDt);
       build?.update(dt, scene);

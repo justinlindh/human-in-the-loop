@@ -36,7 +36,7 @@ const QUIET_TEST_CHOICES = [
 // quiet: 'notice': news, not a question. It always takes its default choice and its quietLine tells the player.
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
 // alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
-// firstAsk: 'always' | 'whenQuiet': a question until the player has seen it once in this company (listed in first-asks.js).
+// firstAsk: 'always' | 'whenQuiet' | 'untilSeen': a question until the player has seen it once in this company (listed in first-asks.js).
 // dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
 // happensUnseen: its default choice happens even if the player never saw the question; any other unseen question changes nothing.
 // size: 'company' | 'ordinary' | 'small' overrides how big the decision is (src/sim/sizes.js); with 'company', `agree: true`
@@ -961,7 +961,7 @@ const list = [
     choices: [
       { label: 'We are', hint: `Your savings and a credit card. Nobody to answer to. ${fundingHint('bootstrapped')}`, effects: { funding: 'bootstrapped' }, outcome: 'You both agree not to look at the balance on weekends.' },
       { label: 'Friends and family', hint: `More time, and questions at dinner. ${fundingHint('family')}`, agree: true, effects: { funding: 'family' }, outcome: 'An aunt signs first. She wants to know when it will be finished.' },
-      { label: 'An investor', hint: `They know people. They will want growth, and later automation. ${fundingHint('preseed')}`, agree: true, effects: { funding: 'preseed' }, outcome: 'The money lands on a Friday. The first question about growth lands on Monday.' },
+      { label: 'An investor', hint: `They know people. They will want growth. ${fundingHint('preseed')}`, agree: true, effects: { funding: 'preseed' }, outcome: 'The money lands on a Friday. The first question about growth lands on Monday.' },
     ],
   },
   // Purpose: the mission, and the decisions that test it
