@@ -3,7 +3,7 @@
 import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
 import { projectLabel, automatedProject } from '../panels/common.js';
-import { testWork } from '../firstTest.js';
+import { testWork, testWait } from '../firstTest.js';
 
 const KINDS = new Set(['new', 'update']);
 const SHOWN = { desktop: 3, small: 2, phone: 1 };
@@ -104,15 +104,18 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
       for (const j of order) {
         let r = rows.get(j.id);
         if (!r) { r = row(j.id); rows.set(j.id, r); }
-        const why = stuckWhy(s, j);
+        // A build whose work is done and waits for its question isn't stuck, whoever is on it.
+        const waiting = testWait(s, j);
+        const why = waiting ? null : stuckWhy(s, j);
         const left = weeksLeft(j, seen.get(j.id).pace);
         const done = share(j);
         setText(r.name, projectLabel(s, j));
         const work = testWork(j);
         setText(r.work, work ?? '');
         setHidden(r.work, !work);
-        setText(r.note, why ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
+        setText(r.note, why ?? waiting ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
         toggleClass(r.el, 'nx-stuck', !!why);
+        toggleClass(r.el, 'nx-waiting', !why && !!waiting);
         toggleClass(r.el, 'nx-almost', !why && done >= ALMOST);
         r.wire.set(done * 100);
       }

@@ -30,6 +30,18 @@ describe('what is being built', () => {
     expect(weeksLeft(job({ progress: 40 }), 20)).toBe(3);
   });
 
+  it('says when a finished first product waits for its user test', () => {
+    const s = game([job({ progress: 100, userTest: { fixed: null } })]);
+    s.asks = [{ ref: { eventId: 'first_user_test' } }];
+    const builds = createBuilds({ open: () => {}, watch: () => {} });
+    document.body.append(builds.el);
+    builds.update(s, 'desktop');
+    expect(builds.el.querySelector('.nx-bnote').textContent).toBe('Waiting for the user test');
+    s.asks = [];
+    builds.update(s, 'desktop');
+    expect(builds.el.querySelector('.nx-bnote').textContent).toBe('100%');
+  });
+
   it('never folds a stuck one away', () => {
     const builds = createBuilds({ open: () => {}, watch: () => {} });
     document.body.append(builds.el);

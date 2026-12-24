@@ -83,7 +83,8 @@ function play() {
     run(8);
     return { filmed: ask({}), refused: R.goodbyes.refused };
   };
-  out.loaded = { after: load(8 * 52), newer: load(8 * 52 - 1), older: load(null) };
+  // The state counts one week less than the scene does for somebody who left on the very week.
+  out.loaded = { after: load(8 * 52 - 1), newer: load(8 * 52 - 2), older: load(null) };
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
