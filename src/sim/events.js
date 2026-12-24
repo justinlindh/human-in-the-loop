@@ -127,6 +127,8 @@ function takeIncident(state, eventId, vars) {
   const inc = waiting.splice(at, 1)[0];
   Object.assign(vars, { incidentWeeks: inc.weeks, incidentCost: { ...inc.cost }, incidentResponders: [...inc.responderIds],
     incidentHelped: [...inc.helped], incidentHurt: [...inc.hurt] });
+  // A save can hold a waiting incident without wentDown: its card then doesn't claim anything went down.
+  if (inc.wentDown !== undefined) Object.assign(vars, { incidentKind: inc.kind, incidentSeverity: inc.severity, incidentDown: inc.wentDown });
   return inc;
 }
 

@@ -30,8 +30,9 @@ export function costPills(cost = {}) {
 // The summary block: how long, what it cost, what helped and hurt, and who fixed it.
 export function resolutionBlock(s, r) {
   const names = (r.responderIds ?? []).map((id) => s.staff.find((p) => p.id === id)).filter(Boolean).map(first);
+  const took = tookText(s, r);
   return h('div.incres', null,
-    h('div.incpills', null, h('span.pill', { text: `Took ${r.weeks} week${r.weeks === 1 ? '' : 's'}` }), ...costPills(r.cost).map((t) => h('span.pill', { text: t }))),
+    h('div.incpills', null, took ? h('span.pill', { text: took }) : null, ...costPills(r.cost).map((t) => h('span.pill', { text: t }))),
     (r.helped?.length || r.hurt?.length) ? h('ul.inclines', null,
       ...(r.helped ?? []).map((t) => h('li.good', null, h('b', { text: '+ ' }), t)),
       ...(r.hurt ?? []).map((t) => h('li.bad', null, h('b', { text: '- ' }), t))) : null,
@@ -44,8 +45,29 @@ export const outageClock = (p, weeks) => {
   return { short: `${weeks}w ${word}`, long: weeks ? `${p?.boxed ? 'Recall' : 'Down'} ${weeks} week${weeks === 1 ? '' : 's'}` : `${p?.boxed ? 'Recall' : 'Down'} this week` };
 };
 
-export const recoveryText = (s, r) => outageRecoveryLine(s.products.find((p) => p.id === r.productId), r.kind);
-export const backUpTitle = (s, r) => `${recoveryText(s, r)} · ${sevText(r.severity)}`;
+const productOf = (s, r) => s.products.find((x) => x.id === r.productId);
+// Only what the incident really did is claimed: `wentDown` is true, false, or unknown for one a save kept
+// without saying. A product that was shut down, or is down (again), is neither "back up" nor without an outage.
+export const recoveryText = (s, r) => {
+  const p = productOf(s, r);
+  const name = p?.name ?? 'the product';
+  if (r.wentDown && p?.killed) return `${name} was shut down`;
+  if (r.wentDown === undefined || s.outage?.productId === r.productId) return `The ${name} incident is over`;
+  if (r.wentDown) return outageRecoveryLine(p, r.kind);
+  return `No ${p?.boxed ? 'recall' : 'outage'} for ${name}`;
+};
+// Weeks it was out before it was fixed, or null when nothing went down or it was shut down instead.
+export const fixedAfter = (s, r) => (!r.wentDown || productOf(s, r)?.killed ? null : r.weeks);
+export const tookText = (s, r) => {
+  const weeks = fixedAfter(s, r);
+  return weeks == null ? null : weeks ? `Took ${weeks} week${weeks === 1 ? '' : 's'}` : 'Fixed within the week';
+};
+export const backUpTitle = (s, r) => [recoveryText(s, r), r.severity ? sevText(r.severity) : null].filter(Boolean).join(' · ');
+
+// Whether a resolution is the incident whose figures a postmortem carries in its vars.
+const sameIncident = (a, v) => a.weeks === v.incidentWeeks
+  && (v.incidentKind === undefined || (a.kind === v.incidentKind && a.severity === v.incidentSeverity))
+  && ['cash', 'brand', 'customers'].every((k) => (a.cost?.[k] ?? 0) === (v.incidentCost?.[k] ?? 0));
 
 // Resolutions seen recently, for the postmortem decision that follows one (it may wait behind another decision).
 export function createResolutions(max = 6) {
@@ -53,17 +75,25 @@ export function createResolutions(max = 6) {
   const fallbacks = new WeakMap(); // decision -> the summary built from its own vars, one object per decision
   return {
     add(e) { list.push(e); if (list.length > max) list.shift(); },
-    // The resolution a postmortem decision is about: its product, newest first.
-    // Without a matching resolution, a decision about a product that is still down is not a postmortem.
+    // The resolution a postmortem decision is about. A decision that carries its incident's figures gets
+    // that incident, however many the product has had since. One without them gets its product's newest,
+    // and is not a postmortem while that product is still down.
     forDecision(d, s = null) {
       if (!d || !POSTMORTEM_IDS.has(d.eventId)) return null;
-      for (let i = list.length - 1; i >= 0; i--) if (list[i].productId === d.subjectId) return list[i];
-      if (s?.outage?.productId === d.subjectId) return null;
+      const own = d.vars?.incidentHelped ? d.vars : null;
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].productId === d.subjectId && (!own || sameIncident(list[i], own))) return list[i];
+      }
+      if (!own && s?.outage?.productId === d.subjectId) return null;
       if (!fallbacks.has(d)) {
-        const last = s?.flags?.lastIncident?.productId === d.subjectId ? s.flags.lastIncident : null;
-        fallbacks.set(d, { productId: d.subjectId, severity: last?.severity ?? null, weeks: d.vars?.incidentWeeks ?? last?.weeks ?? 0,
-          cost: d.vars?.incidentCost ?? last?.cost ?? {}, responderIds: d.vars?.incidentResponders ?? last?.responderIds ?? [],
-          helped: d.vars?.incidentHelped ?? [], hurt: d.vars?.incidentHurt ?? [] });
+        let last = s?.flags?.lastIncident?.productId === d.subjectId ? s.flags.lastIncident : null;
+        if (own && last && !sameIncident(last, own)) last = null;
+        // A decision's own figures without its kind say nothing about severity or downtime either.
+        const facts = !own ? last : own.incidentKind === undefined ? null
+          : { kind: own.incidentKind, severity: own.incidentSeverity, wentDown: own.incidentDown };
+        fallbacks.set(d, { productId: d.subjectId, kind: facts?.kind ?? last?.kind, severity: facts?.severity ?? null, wentDown: facts?.wentDown,
+          weeks: own?.incidentWeeks ?? last?.weeks ?? 0, cost: own?.incidentCost ?? last?.cost ?? {},
+          responderIds: own?.incidentResponders ?? last?.responderIds ?? [], helped: own?.incidentHelped ?? [], hurt: own?.incidentHurt ?? [] });
       }
       return fallbacks.get(d);
     },

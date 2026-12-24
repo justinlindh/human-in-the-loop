@@ -55,7 +55,7 @@ const FACEPALMER = { js: `(() => {
 // The first dancer of a music night.
 const DANCER = { js: "(() => { const R = window.__hitlRender, id = R.incentives?.dance?.dancers?.[0]; if (id == null) return null; let o = null; R.scene.traverse((x) => { if (!o && x.userData.staffId === id) o = x.parent; }); if (!o) return null; const v = o.getWorldPosition(new o.position.constructor()); return { x: v.x, z: v.z }; })()" };
 // Hides the docked era card, so an era beat shows the office redressing itself.
-const NO_ERA_CARD = (at) => ({ at, js: "(() => { const st = document.createElement('style'); st.textContent = '#ui .announce-back.docked, #ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, .hitl-say, .hitl-leads { display: none !important; }'; document.head.append(st); })()" });
+const NO_ERA_CARD = (at) => ({ at, js: "(() => { const st = document.createElement('style'); st.textContent = '#ui .announce-back.docked, #ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .camrot, #ui .camhint, #ui .fp-walk, #ui .nx > :not(.nx-card, .nx-below), .hitl-say, .hitl-leads { display: none !important; }'; document.head.append(st); })()" });
 
 // Optional scenes that can be captured without appearing in the cut.
 export const DEFERRED_CAPTURES = [];

@@ -86,5 +86,5 @@
 
 - A normal week at work costs 2.5 energy and gives 1.5 back. A week idle gives 5, and a week away 20.
 - Output is full down to 70 energy, then falls evenly, by 30% at 0. At 15 energy someone burns out.
-- Everyone takes 2 weeks of vacation a year, with at most 15% of the team away at once.
+- Everyone takes 1 week of vacation a year, with at most 15% of the team away at once.
 - An outage, Crunch Mode or a push (Founder hustle, Lockdown sprint, Rivalry, Heads down, Family expectations, Performance plan pressure) postpones a vacation by 4 weeks and costs 6 energy, at most 2 times in a row.

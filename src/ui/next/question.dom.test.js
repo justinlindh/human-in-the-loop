@@ -33,6 +33,23 @@ describe('the question card', () => {
     expect(also()[1]).toContain('Team Meaning');
   });
 
+  it('says what the incident behind a postmortem took, and takes a later summary', () => {
+    const s = createGame({ seed: 11 });
+    let res = { productId: 'p1', severity: 4, wentDown: true, weeks: 3, cost: { cash: 4200, brand: 3, customers: 120 } };
+    s.products = [{ id: 'p1', name: 'Chatly' }];
+    const d = { eventId: 'none', title: 'Postmortem', text: 'What now?', choices: [{ label: 'Write it up' }] };
+    const card = createQuestion({ root: document.body, choose: () => {}, onPreview: () => {}, resolutionFor: () => res });
+    card.update(s, d);
+    const lines = () => document.querySelector('.nx-after').textContent;
+    expect(lines()).toContain('Chatly is back up · SEV2');
+    expect(lines()).toContain('Took 3 weeks');
+    expect(lines()).toContain('Lost $4,200 cash, 3 brand, 120 customers');
+    res = { ...res, weeks: 1, cost: {} };
+    card.update(s, d);
+    expect(document.querySelectorAll('.nx-after')).toHaveLength(1);
+    expect(lines()).toContain('Took 1 week · Lost nothing');
+  });
+
   it('asks for Agree on every choice of a company-changing question', () => {
     const s = createGame({ seed: 11 });
     const taken = [];

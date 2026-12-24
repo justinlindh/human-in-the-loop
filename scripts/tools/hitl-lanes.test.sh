@@ -64,7 +64,7 @@ F
 chmod +x "$tmp/bin/gh" "$tmp/bin/tmux"
 export PATH="$tmp/bin:$PATH" RESET_POLL=0 RESET_IDLE_GRACE=0 RESET_KEY_GAP=0 RESET_SETTLE=0 PANE_REDRAW=0 PANE_GAP=0 HITL_RESET_RESTATE_WAIT=0 CLAUDE_PROJECTS_DIR="$tmp"
 # A repository whose worktrees say which of the lanes sharing a prefix wrote a branch.
-export HITL_LANE_REPO="$tmp/gamedev"
+export HITL_LANE_REPO="$tmp/gamedev" HITL_BRANCH_LANES="$tmp/branch-lanes"
 g() { git -C "$HITL_LANE_REPO" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; }
 git init -q "$HITL_LANE_REPO"; g commit -q --allow-empty -m base
 g worktree add -q -b tools/topic "$tmp/gamedev-tools2"
@@ -89,7 +89,20 @@ pr_row() { # <branch> <verdict or comment, oldest first>...: a pr list row
   printf '%s\n' "${bodies[@]}" | jq -Rsc --arg b "$b" '{number: 7, headRefName: $b, reviewDecision: "", reviews: [split("\n")[:-1][] | {body: ., state: "COMMENTED", commit: {oid: "v"}}]}'
 }
 { echo '['; pr_row lane/topic changes; echo ','; pr_row other/topic changes; echo ']'; } >"$tmp/prs.json"
-ac lane --check; [ $rc -eq 3 ] && grep -qx 'held: lane has a PR with changes requested' "$tmp/out" || fail "held by changes requested: $rc $(cat "$tmp/out")"
+ac lane --check; [ $rc -eq 3 ] && grep -qx 'held: lane has PR #7 with changes requested' "$tmp/out" || fail "held by changes requested: $rc $(cat "$tmp/out")"
+# A handoff that names the PR as open work releases the hold; naming it only in the open threads doesn't.
+handoff_is() { printf '%b\n' "$@" >"$mem/handoffs/lane.md"; ac lane --check; }
+mkdir -p "$mem/handoffs"
+for form in '## Next command\n\n`gh pr view 7 --json state`' 'Next: fix #7 once the job reports.' '**Next:** the review of PR 7' \
+  '## 1. Open the other PR (#7 merges after it)\ndo it\n\n## 2. #7 change requested (reviewer2)\nfix it\n\n## Open threads\n- reviewer2: owe the new #7 head.' \
+  '## Open threads\n- none\n\n## Later\n#7' 'Open threads: nobody.\n\nThen fix #7.'; do
+  handoff_is "$form"; [ $rc -eq 0 ] && grep -q "^note: #7 waits on a fix that lane's handoff names as open work" "$tmp/out" || fail "the fix named as open work is let through ($form): $rc $(cat "$tmp/out")"
+done
+for form in '## Open threads\n- #7 has changes requested' '## Open threads\n\n- reviewer2: verdict\n\n### Waiting\n- #7' \
+  '**Open threads:**\n\n- reviewer2: owes a verdict on #7' 'Open threads: reviewer2 on #7.' '## Next command\n\nfix #71 and #70'; do
+  handoff_is "$form"; [ $rc -eq 3 ] || fail "a PR named only in the threads, or not at all, holds ($form): $rc $(cat "$tmp/out")"
+done
+rm "$mem/handoffs/lane.md"
 ac --check lane; [ $rc -eq 3 ] || fail "--check may come first: $rc"
 echo "[$(pr_row lane/topic changes comment)]" >"$tmp/prs.json"
 ac lane --check; [ $rc -eq 3 ] || fail "a plain comment after the verdict does not release the lane: $rc $(cat "$tmp/out")"
@@ -118,13 +131,25 @@ ac tools --check; [ $rc -eq 0 ] || fail "another lane's PR on a shared prefix do
 echo "[$(pr_row tools/mine changes)]" >"$tmp/prs.json"
 ac tools --check; [ $rc -eq 3 ] || fail "a lane's own PR on a shared prefix holds it: $rc $(cat "$tmp/out")"
 ac tools2 --check; [ $rc -eq 0 ] || fail "and not the other: $rc $(cat "$tmp/out")"
-# A branch no worktree has or remembers could be any of the prefix's lanes, so it holds each of them.
+# A branch no worktree has or remembers could be any of the prefix's lanes: it holds none, and each is told.
 echo "[$(pr_row tools/gone changes)]" >"$tmp/prs.json"
-for n in tools tools2; do ac $n --check; [ $rc -eq 3 ] || fail "an unknown writer on a shared prefix holds $n: $rc $(cat "$tmp/out")"; done
-ac lane --check; [ $rc -eq 0 ] || fail "and no lane on another prefix: $rc $(cat "$tmp/out")"
+for n in tools tools2; do ac $n --check; [ $rc -eq 0 ] && grep -qx 'note: #7 waits on a fix and no worktree says which of .*tools.* wrote it: not held for it' "$tmp/out" || fail "an unknown writer on a shared prefix is reported to $n: $rc $(cat "$tmp/out")"; done
+ac lane --check; [ $rc -eq 0 ] && ! grep -q '^note:' "$tmp/out" || fail "and not to a lane on another prefix: $rc $(cat "$tmp/out")"
+# The push record names the writer of such a branch.
+echo 'tools/gone tools2' >"$HITL_BRANCH_LANES"
+ac tools2 --check; [ $rc -eq 3 ] || fail "the pusher of a branch is held for it: $rc $(cat "$tmp/out")"
+ac tools --check; [ $rc -eq 0 ] && ! grep -q '^note:' "$tmp/out" || fail "and nobody else: $rc $(cat "$tmp/out")"
+rm "$HITL_BRANCH_LANES"
+# A scratch checkout of a lane's branch does not hide that the lane's worktree had it.
+g -C "$tmp/gamedev-tools" switch -q -c tools/left; g -C "$tmp/gamedev-tools" switch -q -c tools/after
+g worktree add -q "$tmp/scratch" tools/left
+echo "[$(pr_row tools/left changes)]" >"$tmp/prs.json"
+ac tools --check; [ $rc -eq 3 ] || fail "a branch in a scratch checkout is still its lane's: $rc $(cat "$tmp/out")"
+ac tools2 --check; [ $rc -eq 0 ] && ! grep -q '^note:' "$tmp/out" || fail "and nobody else's: $rc $(cat "$tmp/out")"
+g worktree remove "$tmp/scratch"; g -C "$tmp/gamedev-tools" switch -q tools/mine
 jq '.members += [{name: "art"}, {name: "lab-outdoors"}]' "$teams/session-a/config.json" >"$tmp/config" && cp "$tmp/config" "$teams/session-a/config.json"
 echo "[$(pr_row art/gone changes)]" >"$tmp/prs.json"
-for n in art lab-outdoors; do ac $n --check; [ $rc -eq 3 ] || fail "an unknown writer of an art branch holds $n: $rc $(cat "$tmp/out")"; done
+for n in art lab-outdoors; do ac $n --check; [ $rc -eq 0 ] && grep -q '^note: #7 waits' "$tmp/out" || fail "an unknown writer of an art branch is reported to $n: $rc $(cat "$tmp/out")"; done
 g worktree add -q -b art/outdoor "$tmp/gamedev-art-outdoor"
 echo "[$(pr_row art/outdoor changes)]" >"$tmp/prs.json"
 ac lab-outdoors --check; [ $rc -eq 3 ] || fail "an art branch in gamedev-art-* is lab-outdoors': $rc $(cat "$tmp/out")"

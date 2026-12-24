@@ -65,9 +65,10 @@ async function signatureOf($: EngineInterface, w: PrWatch): Promise<string | und
 
 // The existing waiter, once: it reads GitHub, merges main into the branch when due and leaves.
 async function look($: EngineInterface, w: PrWatch) {
+  // gh adds a hint to what `pr view` prints when it sees an agent session, which these two mark.
   const argv = [
     'timeout', '-k', '5', String(LOOK_SECONDS),
-    'bash', 'scripts/wait-for.sh', String(w.number), '--merged', '--timeout', '0', '--poll', '1',
+    'env', '-u', 'AI_AGENT', '-u', 'CLAUDECODE', 'bash', 'scripts/wait-for.sh', String(w.number), '--merged', '--timeout', '0', '--poll', '1',
     '--test', 'npm run test:push', ...(w.update ? [] : ['--no-update']),
   ]
   const r = await run($, argv, w.cwd, (LOOK_SECONDS + 10) * 1000)

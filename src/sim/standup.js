@@ -3,6 +3,7 @@ import { chance, createRng, int, pick, shuffle } from './rng.js';
 import { registerSystem } from './registry.js';
 import { emitChat } from './chat.js';
 import { menteeOf, mentorOf } from './staff.js';
+import { idleSaidEnough } from './idle.js';
 import { STANDUP, STANDUP_EXCHANGES } from '../data/standup.js';
 import { eraAllowsText, eraLines } from './eras.js';
 
@@ -10,8 +11,9 @@ export const standupMode = (state) => (state.policies.daily_standups ? 'daily' :
 
 const first = (p) => p.name.split(' ')[0];
 
-// Picks a line for one person from what they are doing this week; '' means they say nothing.
-function lineFor(ctx, p, outageSpeakers) {
+// Picks a line for one person from what they are doing this week; '' means they say nothing. Someone who has said
+// often enough that they have nothing to do goes into `quiet`.
+function lineFor(ctx, p, outageSpeakers, quiet) {
   const { state, rng } = ctx;
   const lines = (key) => eraLines(state, STANDUP[key]);
   // A line nobody has used lately, remembered so updates do not repeat week after week.
@@ -65,7 +67,10 @@ function lineFor(ctx, p, outageSpeakers) {
     return fill(choose('maintenance', liveName), { product: liveName });
   }
   const byRole = { support: 'support', sales: 'sales', marketing: 'marketing', security: 'security' }[a.type];
-  if (!byRole) return fill(choose('idle'));
+  if (!byRole) {
+    if (idleSaidEnough(state, p)) quiet.add(p.id);
+    return fill(choose('idle'));
+  }
   const live = state.products.filter((x) => !x.killed);
   const liveName = live.length ? pick(rng, live).name : null;
   return fill(choose(byRole, liveName), { product: liveName });
@@ -142,14 +147,18 @@ export function standupSystem(ctx) {
   const speakers = shuffle(ctx.rng, present).slice(0, Math.min(present.length, int(ctx.rng, 3, 5)));
   // Keep outage context beside the lines so the standup event keeps its contract shape.
   const outageSpeakers = new Set();
-  const updates = speakers.map((p) => ({ staffId: p.id, text: lineFor(ctx, p, outageSpeakers) }));
+  const quiet = new Set();
+  const updates = speakers.map((p) => ({ staffId: p.id, text: lineFor(ctx, p, outageSpeakers, quiet) }));
   const talkRng = standupRng(state);
   const talk = mode === 'daily' && chance(talkRng, B.standupConversationChance);
   if (!talk) delete state.flags.standupConversation;
   const lines = talk ? standupConversation(state, speakers, updates, talkRng) : updates;
   const by = state.flags.standupRecentBy ?? {};
   for (const id of Object.keys(by)) if (!state.staff.some((p) => p.id === id)) delete by[id];
-  ctx.emit({ type: 'standup', mode, lines });
+  // Silence comes last, so it changes neither who attends nor the game's random numbers.
+  const said = lines.map((l) => (quiet.has(l.staffId) && updates.includes(l) ? { ...l, text: '' } : l));
+  if (state.flags.standupConversation) state.flags.standupConversation.lines = said.map((l) => ({ ...l }));
+  ctx.emit({ type: 'standup', mode, lines: said });
   if (mode === 'daily') {
     for (const p of speakers) p.meaning = Math.min(100, p.meaning + B.standupDailyMeaning);
     // Round a meeting table, everyone in the meeting hears how the rest of the system works.
@@ -160,7 +169,7 @@ export function standupSystem(ctx) {
   } else {
     // Async updates are easy to skip: about half the speakers actually post.
     for (const l of lines) {
-      if (l.text && chance(ctx.rng, B.asyncStandupPostChance)) emitChat(ctx, { channel: 'standup', person: state.staff.find((p) => p.id === l.staffId), text: l.text, outage: outageSpeakers.has(l.staffId) });
+      if (l.text && chance(ctx.rng, B.asyncStandupPostChance) && !quiet.has(l.staffId)) emitChat(ctx, { channel: 'standup', person: state.staff.find((p) => p.id === l.staffId), text: l.text, outage: outageSpeakers.has(l.staffId) });
     }
   }
 }

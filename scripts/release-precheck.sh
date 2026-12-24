@@ -76,7 +76,9 @@ report() { # <name> <warn over seconds, 0 for never>
 budget="$(sed -n '/^perf_budget() {/,/^}/p' scripts/ci-local.sh 2>/dev/null)"
 {
   if [ -n "$budget" ]; then
-    printf 'SELF=%q LOGS=%q\nexport HITL_GL=gpu\n%s\nperf_budget\n' "$tree/scripts" "$logs" "$budget"
+    # The wait for a GPU slot ends (exit 75) while the group below still has time to report it.
+    wait="${RENDER_LOCK_WAIT:-600}"; [ "$wait" -le 600 ] || wait=600
+    printf 'SELF=%q LOGS=%q\nexport HITL_GL=gpu RENDER_LOCK_WAIT=%q\n%s\nperf_budget\n' "$tree/scripts" "$logs" "$wait" "$budget"
   else
     echo 'echo "no perf_budget function in scripts/ci-local.sh"; exit 1'
   fi
@@ -89,11 +91,15 @@ run timeout 900 nice -n 5 bash scripts/lib/run-parallel.sh \
   "$(part toolkit 'node scripts/toolkit.mjs --check')" \
   "$(part watched-media 'bash scripts/watched-media.test.sh')" \
   "$(part perf-budget "bash $(printf %q "$work/perf-budget.sh")")" >"$logs/run.log" 2>&1
-if read -r r _ 2>/dev/null <"$logs/perf-budget.rc" && [ "$r" = 75 ]; then
-  echo "release-precheck: no GPU slot came free, so perf-budget was not run ($logs/perf-budget.log)" >&2
+unrun=0
+if read -r r _ 2>/dev/null <"$logs/perf-budget.rc" && [ "$r" = 75 ]; then unrun=1; fi
+for n in "${names[@]}"; do [ $unrun = 1 ] && [ "$n" = perf-budget ] || report "$n" 0; done
+# A part that failed outweighs one that could not run.
+if [ $unrun = 1 ]; then
+  echo "release-precheck: no GPU slot came free, so perf-budget and the render parts were not run ($logs/perf-budget.log)" >&2
+  [ $failed = 0 ] || exit 1
   exit 2
 fi
-for n in "${names[@]}"; do report "$n" 0; done
 # Which scenes are over budget, without opening the log.
 grep '^FAIL ' "$logs/perf-budget.log" 2>/dev/null | sed 's/^/  /'
 
@@ -109,6 +115,7 @@ HITL_GL=gpu run nice -n 5 bash scripts/with-render-lock.sh --gpu --timeout $limi
 rc=$?
 if [ $rc = 75 ]; then
   echo "release-precheck: no GPU slot came free, so the render parts were not run ($logs/render.log)" >&2
+  [ $failed = 0 ] || exit 1
   exit 2
 fi
 for n in "${names[@]}"; do report "$n" $((limit / 2)); done

@@ -80,7 +80,7 @@ export function sourceTitle(s, id) {
 }
 
 // Modifiers sharing a label and end week (one decision's effects) show as one row.
-export function groupEffects(s) {
+export function groupEffects(s, most = 4) {
   const out = new Map();
   for (const m of s.modifiers ?? []) {
     if (!(m.untilWeek > s.week)) continue;
@@ -88,8 +88,11 @@ export function groupEffects(s) {
     if (!out.has(k)) out.set(k, { label: m.label, untilWeek: m.untilWeek, from: sourceTitle(s, m.source), parts: [] });
     out.get(k).parts.push(m);
   }
-  return [...out.values()].slice(0, 4);
+  return [...out.values()].slice(0, most);
 }
+
+// One part of an effect in the player's words: what it changes, by how much, and what that is.
+export const effectLine = (m) => ({ text: `${keyLabel(m.key)} ${fmtValue(m)}`, good: isGood(m), blurb: effectBlurb(m.key) });
 
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
 

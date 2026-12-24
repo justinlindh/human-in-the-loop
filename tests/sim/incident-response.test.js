@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createGame } from '../../src/sim/index.js';
 import { incidentsSystem, startOutage, clearOutage, fixCapacity, landIncident, responding, fixRanking } from '../../src/sim/incidents.js';
 import { processScheduled } from '../../src/sim/effects.js';
+import { raiseDecision } from '../../src/sim/events.js';
 import { workSystem } from '../../src/sim/work.js';
 import { productsSystem } from '../../src/sim/products.js';
 import { B } from '../../src/sim/balance.js';
@@ -165,6 +166,29 @@ describe('incidents close with a summary (#830)', () => {
     expect(s.pendingDecision.choices.map((x) => x.label)).toEqual(['Write it up properly', 'Patch and move on']);
   });
 
+  it('says whether this incident took the product down itself (#2888)', () => {
+    const resolvedIn = (c) => c.events.find((e) => e.type === 'incidentResolved');
+    const s = quiet(game());
+    addProduct(s, { customers: 1000 });
+    team(s, 3);
+    s.comprehensionDebt = 0;
+    const breach = makeCtx(s);
+    landIncident(breach, { kind: 'data_exfiltration', severity: 4, caught: false, model: null });
+    expect(resolvedIn(breach).wentDown).toBe(false);
+
+    landIncident(makeCtx(s), { kind: 'db_wipe', severity: 5, caught: false, model: 'grokk' });
+    expect(s.outage.kind).toBe('db_wipe');
+    const during = makeCtx(s);
+    landIncident(during, { kind: 'pricing_rewrite', severity: 5, caught: false, model: 'grokk' });
+    expect(s.outage.kind).toBe('db_wipe');
+    expect(resolvedIn(during)).toMatchObject({ kind: 'pricing_rewrite', wentDown: false, weeks: 0 });
+
+    // Fixed before a week has passed: no weeks, but it was down.
+    const fixed = makeCtx(s);
+    clearOutage(fixed, '');
+    expect(resolvedIn(fixed)).toMatchObject({ kind: 'db_wipe', wentDown: true, weeks: 0 });
+  });
+
   it('an attack that takes a product down asks at the alarm, and follows up at the all-clear', () => {
     const s = quiet(game());
     addProduct(s, { customers: 1000 });
@@ -326,7 +350,7 @@ describe('the postmortem (#830)', () => {
 });
 
 describe('saves (#830)', () => {
-  const summary = (e) => ({ incidentWeeks: e.weeks, incidentCost: e.cost, incidentResponders: e.responderIds, incidentHelped: e.helped, incidentHurt: e.hurt });
+  const summary = (e) => ({ incidentKind: e.kind, incidentSeverity: e.severity, incidentDown: e.wentDown, incidentWeeks: e.weeks, incidentCost: e.cost, incidentResponders: e.responderIds, incidentHelped: e.helped, incidentHurt: e.hurt });
 
   it("a pending postmortem keeps its incident's summary in vars through a save and reload", () => {
     const st = store();
@@ -364,6 +388,17 @@ describe('saves (#830)', () => {
     processScheduled(makeCtx(s));
     expect(s.pendingDecision.eventId).toBe('incident_postmortem');
     expect(s.pendingDecision.vars).toMatchObject(summary(done));
+  });
+
+  it('an incident saved before its card opened, without wentDown, gives the card none of the three new keys', () => {
+    const s = quiet(game());
+    const p = addProduct(s, { customers: 1000 });
+    s.flags.postmortemQueue = [{ eventId: 'incident_postmortem', week: s.week, kind: 'ransomware', label: 'ransomware', productId: p.id,
+      severity: 4, weeks: 2, cost: { cash: 10, brand: 1, customers: 5 }, responderIds: [], helped: [], hurt: [] }];
+    expect(raiseDecision(makeCtx(s), 'incident_postmortem', p.id)).toBe(true);
+    const { vars } = s.pendingDecision;
+    expect(vars.incidentWeeks).toBe(2);
+    for (const k of ['incidentKind', 'incidentSeverity', 'incidentDown']) expect(vars, k).not.toHaveProperty(k);
   });
 
   it('an outage from an old save loads with the new fields filled', () => {

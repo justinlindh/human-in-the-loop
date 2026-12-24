@@ -2,7 +2,7 @@ import { B } from '../sim/balance.js';
 import { GROWTH, DEAL } from './growth-tune.js';
 import { createMomentSpeech } from './moment-speech.js';
 import { createSpeechBudget } from './speech-budget.js';
-import { createStandupSpeech, standupContext, standupRevision, standupText } from './standup-speech.js';
+import { createStandupSpeech, standupContext, standupRevision, standupText, silentMark } from './standup-speech.js';
 import * as THREE from 'three';
 import { createCharacter, LYING, RETAIL_BOX_TINTS } from './character.js';
 import { wardrobeEra } from './wardrobe.js';
@@ -35,6 +35,7 @@ import { MISREAD_GREEN } from './screens.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
 import { createCrowd } from './crowd.js';
 import { createLaunches } from './launch.js';
+import { createLaunchSigns } from './launch-sign.js';
 import { createIncidentScene } from './incident-scene.js';
 import { between, draw, fixed } from './rand.js';
 
@@ -746,6 +747,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function forgetCompany() {
     if (standup) endStandup();
     dropScenes();
+    launchSigns.reset();
     interview.reset();
     loose?.clear();
     for (const r of [...recs.values(), ...leavers]) disposeRec(r);
@@ -764,6 +766,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     lastState = state;
     if (!state?.pendingDecision) releaseFaces(['decision', 'emergency']);
     if (!state?.gameOver) releaseFaces(['won', 'lost']);
+    launchSigns.sync(state);
     growth.sync(state);
     // What someone gained in training is told by the card about them, if there is one, not by a celebration as well.
     for (const p of state?.staff ?? []) if (training.covers(p.id, state.week)) growth.drop(p.id);
@@ -946,6 +949,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // The first launch that can be filmed is. The company's party waits until the camera is back.
     const party = () => { const p = heldParty; heldParty = null; if (p) companyParty(p.cause); };
     (events ?? []).some((e) => e.type === 'launch' && launches.start(state, e, party));
+    for (const e of events ?? []) if (e.type === 'launch') launchSigns.launch(e, state);
     for (const e of events ?? []) {
       switch (e.type) {
         case 'hire': if (e.staffId) hired.add(e.staffId); break;
@@ -1663,9 +1667,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function showBanner(cause) {
     if (!partyCast.length) return;
     partyAt.position.set(partyCast.reduce((v, r) => v + r.pos.x, 0) / partyCast.length, 0, partyCast.reduce((v, r) => v + r.pos.z, 0) / partyCast.length);
+    partyBanner = true;
+    // A launch puts up a sign of its own over them, with the score.
+    if (launchSigns.party(cause, { x: partyAt.position.x, z: partyAt.position.z })) return;
     if (!partyAt.parent) group.add(partyAt);
     labels.banner?.(cause, partyAt);
-    partyBanner = true;
   }
   // cause: what the company is celebrating (celebrate.cause: "Product 5 launched", "Product of the
   // Year: Product 5"), shown as a banner over the crowd. No cause, no banner.
@@ -2181,6 +2187,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   robotOut = () => robot.blocker();
   const momentCam = createMomentCamera(rig);
   const spotlights = createSpotlights({ camera: momentCam });
+  const launchSigns = createLaunchSigns({ labels, recs, office, filming: () => launches.active, speed: () => speed });
   let heldParty = null;
   const launches = createLaunches({ office, recs, spotlights, low, fx, speed: () => speed, parent: group });
   const radio = createRadio({ office, parent: group, low });
@@ -2248,8 +2255,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // The last step of a frame: everyone on the floor, pets included, is drawn clear of everyone else
   // (crowd.js).
-  const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z) });
+  const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z), room: (x, z) => office.nav().room(x, z) });
   const STAND_TURN = 0.8;  // how far someone standing turns for a passer, against a walker's 1
+  const LEAN_M = 0.16;     // how far the lean away from a passer takes a head sideways (PASS in character.js)
   const NO_WAY = [], crowdList = [], robotBody = { id: 'robot', give: 0, r: 0.28, petsOnly: true };
 
   // How freely someone gives way. Whoever is seated, lying, at an item or in place in a scene stays
@@ -2298,9 +2306,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // of turns to the side they come from, and leans out of their way.
   function turnFor(b) {
     const ry = b.id.char.root.rotation.y, c = Math.cos(ry), s = Math.sin(ry), left = b.tx * c - b.tz * s;
-    if (!b.still) return b.id.char.setPass(left);
+    const pass = (side, ahead) => {
+      const away = -Math.sign(side) * LEAN_M;
+      b.id.char.setPass(side, ahead, side ? crowd.leanRoom(b, away * c, -away * s) : 1);
+    };
+    if (!b.still) return pass(left);
     const from = b.fx * c - b.fz * s, ahead = b.tx * s + b.tz * c;
-    return b.id.char.setPass((Math.abs(from) > Math.abs(left) ? from : left) * STAND_TURN, ahead * STAND_TURN);
+    return pass((Math.abs(from) > Math.abs(left) ? from : left) * STAND_TURN, ahead * STAND_TURN);
   }
 
   // The walk grid doesn't know where people are: someone right behind another going the same way holds
@@ -2889,7 +2901,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let standupCount = 0;
 
   function deskStandup(lines) {
-    for (const l of lines) emote(recs.get(l.staffId), l.text ? 'lightbulb' : 'zzz', 1.4);
+    for (const l of lines) {
+      const r = recs.get(l.staffId), mark = l.text ? 'lightbulb' : r && silentMark(r.staff, isTired(r.staff));
+      if (mark) emote(r, mark, 1.4);
+    }
     // While a staged standup is still talking, the desk week stays silent so bubbles never overlap.
     if (speed >= 4 || standup) return;
     const said = lines.filter((l) => l.text).sort((a, b) => a.text.length - b.text.length)[0];
@@ -3058,6 +3073,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       st.speech.step(dt, l => {
         const r = recs.get(l.staffId);
         if (!r || r.hidden || !r.temp?.standup) return 'drop';
+        // Nothing to say and nothing to show: the turn passes to the next person.
+        if (!l.text && !silentMark(r.staff, isTired(r.staff))) return 'drop';
         return r.path.length || training.hushes(r) ? 'wait' : 'play';
       }, l => {
         const r = recs.get(l.staffId);
@@ -3071,7 +3088,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
           }
           return seconds;
         }
-        emote(r, r.staff.mood === 'burnout' ? 'zzz' : 'sweat', B.standupSilenceSeconds);
+        emote(r, silentMark(r.staff, isTired(r.staff)), B.standupSilenceSeconds);
         return B.standupSilenceSeconds;
       });
       if (st.speech.done) { st.phase = 'close'; st.t = 0; }
@@ -3238,6 +3255,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     incentives.update(dt);
     interview.update(dt);
     launches.update(dt);
+    launchSigns.update(dt);
     moments.update(dt, lastState);
     training.update(dt);
     tiredDesks.update();
@@ -3350,6 +3368,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     shown(id) { const r = recs.get(id); return !!r && !r.hidden && r.mode === 'placed'; },
     // Floor positions of everyone visible, for effects that react to where people are.
     positions() { const out = []; for (const r of recs.values()) if (!r.hidden) out.push(r.pos); return out; },
+    // The same, of those on their feet and not on their way somewhere.
+    standing() { const out = []; for (const r of recs.values()) if (!r.hidden && !r.char.seated && !r.path.length) out.push(r.pos); return out; },
     // Everyone drawn within r of (x, z) on the floor, but `except`: [{ char, d, x, z }] with d their distance
     // and (x, z) where they stand.
     charsNear(x, z, r, except = null) {

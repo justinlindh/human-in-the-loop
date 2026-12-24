@@ -5,8 +5,12 @@ import { fmtMoney } from './dom.js';
 import { projectLabel, stalledProject } from './panels/common.js';
 import { strainOf, STRAIN_WARN } from './v2content.js';
 import { clearedByRetailer } from './panels/boxedOrder.js';
+import { capacityOf } from './content.js';
+import { deskCost, deskFits, desksNeeded, hireFee } from './panels/hire.js';
+import { runwayAfterHire } from '../sim/hire-runway.js';
 import { needsSignals } from '../sim/needs.js';
-import { brokenTime } from '../sim/products.js';
+import { brokenTime, maintenanceNeed, shortOf } from '../sim/products.js';
+import { planWork } from '../sim/work.js';
 import { outageHeadline, rogueRisk } from '../sim/incidents.js';
 import { overseers } from '../sim/automation.js';
 import { jobAfterLeave } from '../sim/staff.js';
@@ -33,14 +37,22 @@ export const exhaustedStaff = (s) => s.staff
   .filter((p) => p.mood !== 'away' && p.mood !== 'burnout' && !s.flags?.leaveBooked?.[p.id] && strainOf(p) >= STRAIN_WARN)
   .sort((a, b) => strainOf(b) - strainOf(a));
 
-// How many more people maintenance needs: the shortfall in units of what one person on it covers now. With
-// nobody on it, its own row says so.
+const onUpkeep = (s) => s.staff.filter((p) => p.assignment?.type === 'maintenance' && p.mood !== 'away').length;
+
+// How many more people maintenance needs: what is missing, in units of what one person on it covers now.
+// Infinity where the people on it cover nothing, so no head count would tell. With nobody on it, its own row
+// says so. The week's recorded shortfall can predate who is on it, so the sum is worked again from the team.
 export function upkeepShort(s) {
-  const short = s.ops?.maintenanceShortfall ?? 0;
-  const on = s.staff.filter((p) => p.assignment?.type === 'maintenance' && p.mood !== 'away').length;
-  if (!(short > 0.05) || !on) return 0;
-  return Math.max(1, Math.ceil((on * short) / Math.max(0.05, 1 - short)));
+  const on = onUpkeep(s);
+  if (!on || !((s.ops?.maintenanceShortfall ?? 0) > 0.05)) return 0;
+  const need = maintenanceNeed(s);
+  const cover = planWork(s).maintenance;
+  if (!(shortOf(cover, need) > 0.05)) return 0;
+  return cover > 0 ? Math.max(1, Math.ceil((on * (need - cover)) / cover)) : Infinity;
 }
+
+// Whether that many more is more than the office has room for, so a head count is not the advice to give.
+export const upkeepBeyond = (s, short) => short > Math.max(1, capacityOf(s) - onUpkeep(s));
 
 // Why a failing product keeps failing: 'box' (copies already sold only mend with a patch), 'move' (its move to
 // a new model is overdue), 'maint' (maintenance is short), or null while it is mending by itself.
@@ -140,7 +152,9 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
         note: `${one ? 'It breaks' : 'They break'} more every week until someone is on maintenance.` });
     } else {
       out.push({ ...row, key: `upkeep:${short}`, text: one ? `${one} is slowly wearing out` : 'Your products are slowly wearing out',
-        note: `${short === 1 ? 'One more person' : `${short} more people`} on maintenance should stop it.` });
+        note: short === Infinity ? 'Nobody on maintenance can keep it up. It takes an engineer.'
+          : upkeepBeyond(s, short) ? 'More hands than you have room for. An update, or a stronger engineer on it, would help.'
+            : `${short === 1 ? 'One more person' : `${short} more people`} on maintenance should stop it.` });
     }
   }
   if (weak.length) out.push(failingRow(s, weak));
@@ -183,6 +197,8 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
       text: `${first(p)} can choose a career path`, note: "It makes them better at one thing. There's no hurry.",
     });
   }
+  // The new screen also says who is burnt out, unhappy or without a desk; today's shows that on its team chip.
+  if (full) out.push(...peopleRows(s, left));
   const drained = exhaustedStaff(s).filter((p) => !left(`strain:${p.id}`));
   if (drained.length) {
     const [p] = drained;
@@ -203,8 +219,60 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
       go: many ? ['pick', 'idle'] : ['staff', { staffId: idle[0].id }],
     });
   }
+  if (full && !left(FIRST_HIRE)) out.push(...firstHireRow(s));
   for (const r of extra) if (!left(r.key)) out.push({ ...r, leave: [r.key] });
   return out;
+}
+
+const FIRST_HIRE = 'firstHire';
+
+// Says once that the company can carry another person: nobody has been hired yet, the first product has been
+// out a while, and the cash lasts long enough with the cheapest candidate on the payroll. Left once, it stays
+// left; it goes and comes back by itself as the cash does.
+function firstHireRow(s) {
+  if (s.stats?.hires || !s.candidates?.length || !s.products.length) return [];
+  if (s.week - Math.min(...s.products.map((p) => p.launchedWeek)) < B.firstHire.afterLaunchWeeks) return [];
+  const desks = desksNeeded(s);
+  const c = s.candidates.reduce((a, b) => (a.salary <= b.salary ? a : b));
+  const fee = hireFee(c, s);
+  const desk = desks * deskCost();
+  if (s.cash < fee + desk) return [];
+  const { weeks: lasts } = runwayAfterHire({ ...s, cash: s.cash - desk }, { candidateId: c.id });
+  if (lasts !== null && lasts < B.firstHire.runwayWeeks) return [];
+  if (desks && !deskFits(s)) return [];
+  const extras = `${fmtMoney(fee)} to hire${desk ? ` and ${fmtMoney(desk)} for ${desks === 1 ? 'a desk' : `${desks} desks`}` : ''}`;
+  return [{
+    key: FIRST_HIRE, icon: 'team', verb: 'See who', go: ['staff', { tab: 'hire', candidateId: c.id }], leave: [FIRST_HIRE],
+    text: 'You can afford to hire', note: `${first(c)} asks ${fmtMoney(c.salary)}/wk, plus ${extras}.`,
+  }];
+}
+
+const here = (s) => s.staff.filter((p) => p.mood !== 'away');
+const PEOPLE = [
+  { kind: 'burnout', icon: 'battery.low', of: (s) => here(s).filter((p) => p.mood === 'burnout'),
+    one: 'is burnt out', many: 'are burnt out', note: 'Time off is what brings them back.' },
+  { kind: 'coasting', icon: 'mood.coasting', of: (s) => here(s).filter((p) => p.mood === 'coasting'),
+    one: 'is unhappy', many: 'are unhappy', note: 'Coasting like this, people can quit.' },
+  { kind: 'deskless', icon: 'office', of: (s) => here(s).filter((p) => p.deskId === null),
+    one: 'has no desk', many: 'have no desk', note: 'A free desk is taken as soon as there is one.' },
+];
+
+// One row for each kind of trouble a person is in. One person's row leads to them, or to a desk for them.
+function peopleRows(s, left) {
+  return PEOPLE.flatMap(({ kind, icon, of, one, many, note }) => {
+    const who = of(s).filter((p) => !left(`${kind}:${p.id}`));
+    if (!who.length) return [];
+    const [p] = who;
+    const single = who.length === 1;
+    const row = {
+      key: `${kind}:${single ? p.id : who.length}`, icon, leave: who.map((x) => `${kind}:${x.id}`), person: single ? p : null,
+      text: single ? `${first(p)} ${one}` : `${who.length} people ${many}`, note,
+    };
+    if (kind === 'deskless') return [{ ...row, verb: 'Get a desk', go: ['office', { focus: 'desk' }] }];
+    const rest = kind === 'burnout' && single && !s.flags?.leaveBooked?.[p.id]
+      ? { label: `Give ${weeks(B.timeOffWeeks)} off`, action: { type: 'timeOff', staffId: p.id }, lead: true } : undefined;
+    return [{ ...row, verb: single ? `See ${first(p)}` : 'See who', go: single ? ['staff', { staffId: p.id }] : ['staff'], quick: rest }];
+  });
 }
 
 // Someone is on the job, or is away and comes back to it.
@@ -224,12 +292,13 @@ export function standing(s) {
   for (const j of s.projects) if (stalledProject(s, j)) keys.add(`proj:${j.id}`);
   for (const p of s.staff) if (p.mood !== 'away' && strainOf(p) >= B.strainRecoveredBelow) keys.add(`strain:${p.id}`);
   if (!checked(s) && agentRisk(s) > 0) keys.add('oversight');
+  for (const { kind, of } of PEOPLE) for (const p of of(s)) keys.add(`${kind}:${p.id}`);
   return keys;
 }
 
 // Which left problems are forgotten once solved, so the same trouble starting again is a new row. A quiet one
 // waits out its weeks instead, and anything else stays left for good.
-export const comesBack = (key) => /^(weak:|mig:|proj:|strain:|prompt:|path:|oversight$)/.test(key);
+export const comesBack = (key) => /^(weak:|mig:|proj:|strain:|prompt:|path:|burnout:|coasting:|deskless:|oversight$)/.test(key);
 
 // Opens what a row's button points at.
 export function goNeed(ui, go) {

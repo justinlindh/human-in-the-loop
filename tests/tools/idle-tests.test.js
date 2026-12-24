@@ -16,8 +16,9 @@ const { appendFileSync, existsSync } = require('node:fs');
 const args = process.argv.slice(2), at = (f) => args[args.indexOf(f) + 1];
 const shards = Number(at('--shards')), script = args[args.length - 1];
 const first = Number(/shard\\}\\+(\\d+)/.exec(script)[1]);
-appendFileSync(process.env.FAKE_CALLS, shards + '\\n');
+// The handler is in place before the call is on record, so a test that has read the record may interrupt.
 process.on('SIGINT', () => { appendFileSync(process.env.FAKE_CALLS, 'cancelled\\n'); process.exit(130); });
+appendFileSync(process.env.FAKE_CALLS, shards + '\\n');
 if (process.env.FAKE_HANG) setInterval(() => {}, 1000);
 else {
   console.log('remote-balance: queued (https://github.com/o/r/actions/runs/7)');
@@ -50,7 +51,7 @@ beforeEach(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const idle = (extra = {}, ...args) => spawnSync('node', [tool, '--sha', sha, ...args], { cwd: root, env: { ...env, ...extra }, encoding: 'utf8', timeout: 120000 });
-const calls = () => (existsSync(env.FAKE_CALLS) ? readFileSync(env.FAKE_CALLS, 'utf8').trim().split('\n') : []);
+const calls = () => (existsSync(env.FAKE_CALLS) ? readFileSync(env.FAKE_CALLS, 'utf8').split('\n').filter(Boolean) : []);
 const inbox = () => { try { return JSON.parse(readFileSync(join(env.HOME, 'teams/t/inboxes/team-lead.json'), 'utf8')); } catch { return []; } };
 // A place in the line, held by a process that is here: this one.
 const place = () => {
@@ -62,7 +63,7 @@ describe('scripts/tools/idle-tests.mjs', () => {
   it('plays the three parts once, and keeps a balance pass where a release looks', () => {
     const r = idle();
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(calls()).toEqual(['1', '7', '4']);
+    expect(calls()).toEqual(['1', '7', '6']);
     expect(readdirSync(join(env.HOME, '.cache/hitl-ci/balance'))).toHaveLength(1);
     expect(readdirSync(join(env.HITL_IDLE_DIR, 'passed')).sort()).toEqual(['balance', 'exits', 'full'].map((p) => `${sha}.${p}.out`));
     expect(idle().status).toBe(0);

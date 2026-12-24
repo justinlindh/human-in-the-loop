@@ -339,14 +339,14 @@ describe('time off during a workshop starts after it lands', () => {
     return { s, p };
   };
   const who = (s, p) => s.staff.find((x) => x.id === p.id);
-  // The workshop lands with them at their desk, and they leave in the week after.
+  // The workshop lands with them at their desk, they work the week after, and all their weeks away are still to come.
   const landsThenLeaves = (s, p, weeks, label) => {
     expect(who(s, p).mood).not.toBe('away');
     expect(landed(tick(s)).map((e) => e.staffId)).toEqual([p.id]);
     expect(who(s, p).mood).not.toBe('away');
     tick(s);
     expect(who(s, p)).toMatchObject({ mood: 'away', assignment: { type: 'sabbatical', targetId: null } });
-    expect(who(s, p).sabbaticalWeeksLeft).toBe(weeks - 1);
+    expect(who(s, p).sabbaticalWeeksLeft).toBe(weeks);
     expect(s.flags[`awayFor_${p.id}`]).toBe(label);
   };
 
@@ -366,7 +366,7 @@ describe('time off during a workshop starts after it lands', () => {
     expect(r.events.filter((e) => e.type === 'toast').map((e) => e.text)).toEqual([`${p.name} is taking two weeks off, right after the workshop.`]);
     expect(p.assignment.type).toBe('project');
     landsThenLeaves(s, p, B.timeOffWeeks, 'Time off');
-    tick(s);
+    for (let i = 0; i < B.timeOffWeeks; i++) { expect(who(s, p).mood).toBe('away'); tick(s); }
     expect(who(s, p)).toMatchObject({ mood: 'ok', assignment: { type: 'project', targetId: 'jx' } });
   });
 
