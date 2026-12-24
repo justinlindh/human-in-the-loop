@@ -114,7 +114,7 @@ export function peopleList(ctx, { openCard, compare }) {
           h('b', { text: job.label }),
           ...job.change.map((c) => h('span', { text: changeText(c) })),
           ...job.worse.map((c) => h('span.nx-p-worse', { text: changeText(c) })))),
-        h('button.btn.nx-p-job.nx-p-else', { type: 'button', onclick: () => openCard(p.id) }, h('b', { text: 'Something else' }), h('span', { text: 'Every job they can do' }))));
+        h('button.btn.nx-p-job.nx-p-else', { type: 'button', onclick: () => openCard(p.id, { work: true }) }, h('b', { text: 'Something else' }), h('span', { text: 'Every job they can do' }))));
   }
 
   function row(s, p, worn, bind) {
