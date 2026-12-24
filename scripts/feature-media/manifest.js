@@ -575,6 +575,8 @@ export const ITEMS = [
       })()` },
       ...[11.5, 16, 22, 28, 32, 48, 59].map((at) => ({ at, js: `[...document.querySelectorAll('.chat.yak button')].find((b) => b.getClientRects().length && b.textContent.trim().startsWith('#random'))?.click()` })),
       { at: 59.5, js: "(async () => { const m = document.querySelector('.chat.yak .msg[data-id=\"' + CSS.escape(window.__yakMeme.id) + '\"]'); m?.scrollIntoView({ block: 'start' }); const img = m?.querySelector('.ymeme-img'); if (!img) throw new Error('yak: missing displayed image'); await img.decode(); })()" },
+      // A question can be raised at any point in the run up; the picture is of the chat alone.
+      { at: 59.9, js: NO_CARD },
       { at: 60, js: 'window.__frameYak()' },
       YAK_CHECK(60.1, { crop: [470 / 1920, 338 / 1080, 980 / 1920, 612 / 1080] }),
     ],
