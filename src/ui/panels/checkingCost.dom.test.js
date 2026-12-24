@@ -1,0 +1,39 @@
+// @vitest-environment happy-dom
+import { describe, it, expect } from 'vitest';
+import { checkingLine } from './automation.js';
+import { automationWeeklyCost } from '../../sim/economy.js';
+import { createMockSim } from '../../dev/mockSim.js';
+
+// A company with engineering on the agents, and the first `checkers` people checking them at the given Rigor.
+function company(checkers, rigor) {
+  const s = createMockSim({ scenario: 'hq' }).state;
+  for (const fn of Object.keys(s.automation)) s.automation[fn].level = fn === 'engineering' ? 0.5 : 0;
+  s.staff.forEach((p, i) => {
+    p.mood = 'ok';
+    p.assignment = { type: i < checkers ? 'oversight' : 'idle', targetId: null };
+    p.skills.reliability = rigor;
+  });
+  return s;
+}
+
+describe('what checking the agents costs, in words', () => {
+  it('says nothing without automation', () => {
+    const s = company(2, 90);
+    s.automation.engineering.level = 0;
+    expect(automationWeeklyCost(s, 'engineering')).toBe(0);
+    expect(checkingLine(s)).toBe(null);
+  });
+
+  it('warns when nobody is checking', () => {
+    expect(checkingLine(company(0, 90))).toMatchObject({ good: false, text: expect.stringMatching(/^Nobody is checking: that adds \$/) });
+  });
+
+  it('counts good checking as a saving', () => {
+    const s = company(100, 95);
+    expect(checkingLine(s)).toMatchObject({ good: true, text: expect.stringMatching(/^Good checking saves \$/) });
+  });
+
+  it('blames low Rigor when every hour is covered', () => {
+    expect(checkingLine(company(100, 45)).text).toMatch(/^Low Rigor on checking adds \$/);
+  });
+});
