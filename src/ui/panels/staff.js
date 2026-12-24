@@ -4,7 +4,7 @@ import { meaningHelp } from '../meaningHelp.js';
 import { h, setText, setWidth, fmtMoney, toggleClass } from '../dom.js';
 import { B, MOOD_INFO, capacityOf, traitInfo, roleName } from '../content.js';
 import { portrait, portraitLive, roleChip, seniorityChip, traitChips, liveView, tabs, confirmButton, sparkline, moodColor } from '../widgets.js';
-import { assignmentOptions, doingText, mentorOf, isAvailable } from './common.js';
+import { assignmentOptions, doingText, mentorOf, menteeOf, mentoringText, isAvailable, countingSkill } from './common.js';
 import { icon } from '../icons.js';
 import { STATS, strengthChip } from '../stats.js';
 import { hireView } from './hire.js';
@@ -60,7 +60,7 @@ export function openTraining(ctx, staffId) {
     const fill = () => {
       const offer = trainOffer(ctx.getState(), p.id, t.id, t.skill ? focus : null);
       const lines = offer ? offerLines(offer) : [`+${t.xp} XP`, t.skill && `+${t.skill} to one skill`, t.meaning && `+${t.meaning} meaning`,
-        t.knowledge && `+${t.knowledge} know-how`, t.brand && 'a little brand'].filter(Boolean);
+        t.brand && 'a little brand'].filter(Boolean);
       setText(gives, lines.join(' \u00b7 '));
     };
     fill();
@@ -100,7 +100,8 @@ function pathBadge(p) {
   return h('span.pill.pathb.tiny', { title: PATHS[p.path]?.desc ?? '' }, p.legend ? icon('legend', { size: 11 }) : null, `${p.legend ? ' Legend ' : ''}${PATHS[p.path]?.name ?? p.path}`);
 }
 
-const SEN_ORDER = { junior: 0, mid: 1, senior: 2 };
+const LEVEL_WHAT = 'Each level: more work done, and better at fixing outages.';
+const SEN_ORDER ={ junior: 0, mid: 1, senior: 2 };
 // The face says burnt out; the line says which cause it is and what it takes. With Energy to spare it is
 // low meaning. Spent Energy comes back only with time away from work.
 const burnoutWhy = (p) => (p.mood !== 'burnout' ? null
@@ -113,7 +114,6 @@ const COLS = [
   { id: 'salary', label: 'Pay/wk', key: (p) => p.salary ?? 0 },
   { id: 'best', label: 'Best at', key: (p) => STATS.findIndex((x) => x.id === STATS.reduce((m, y) => ((p.skills?.[y.id] ?? 0) > (p.skills?.[m.id] ?? 0) ? y : m), STATS[0]).id) },
   { id: 'meaning', label: 'Meaning', key: (p) => p.meaning },
-  { id: 'knowledge', label: 'Know-how', key: (p) => p.knowledge },
   { id: 'assignment', label: 'Doing', key: (p) => p.assignment.type },
   { id: 'traits', label: 'Traits', key: (p) => p.traits.length },
 ];
@@ -128,7 +128,7 @@ function assignSelect(ctx, s, p, highlight = false) {
     title: 'What they work on',
     value: `${p.assignment.type}:${p.assignment.targetId ?? ''}`,
     disabled: p.mood === 'away',
-    options: Object.values(groups).flat(),
+    options: Object.values(groups).flat().map((o) => (ctx.next ? { ...o, sub: countingSkill(p, o.type) } : o)),
     onChange: (v, o) => ctx.act({ type: 'assign', staffId: p.id, assignment: { type: o.type, targetId: o.targetId } }),
   });
   if (highlight) pk.el.classList.add('advhi');
@@ -138,7 +138,7 @@ function assignSelect(ctx, s, p, highlight = false) {
 // The landing hints an advisor option's target carries (assign, focus, note); null when it has none.
 export function landingOf(a) {
   if (!a || !(a.assign || a.focus || a.note)) return null;
-  return { assign: a.assign ?? null, focus: ['training', 'timeOff'].includes(a.focus) ? a.focus : null, note: typeof a.note === 'string' ? a.note : '' };
+  return { assign: a.assign ?? null, focus: ['training', 'timeOff', 'mentor'].includes(a.focus) ? a.focus : null, menteeId: a.menteeId ?? null, note: typeof a.note === 'string' ? a.note : '' };
 }
 
 export function staffPanel(ctx, arg) {
@@ -157,10 +157,10 @@ export function staffPanel(ctx, arg) {
   const table = liveView(
     (s) => [sort.col, sort.dir, meaningShown(s), s.projects.map((j) => j.id).join(), s.policies?.sabbatical ? 1 : 0, (s.outage?.responderIds ?? []).join(),
       (s.squads ?? []).map((sq) => `${sq.name}:${sq.memberIds.join()}`).join(';'),
-      s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}${p.seniority}${p.level}${p.path}${p.pathPending}${p.legend}${p.remote ? 'r' : ''}${p.salary}`).join()].join('|'),
+      s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.menteeId ?? ''}${p.mood}${p.seniority}${p.level}${p.path}${p.pathPending}${p.legend}${p.remote ? 'r' : ''}${p.salary}`).join()].join('|'),
     (s, bind) => renderTable(s, bind));
   const detail = liveView(
-    (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), ...(ctx.next ? [more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id)] : [])].join('|') : 'gone'; },
+    (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, s.staff.map((x) => `${x.menteeId ?? ''}${x.mood}`).join(), p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), ...(ctx.next ? [more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id)] : [])].join('|') : 'gone'; },
     (s, bind) => renderDetail(s, bind));
   if (ctx.next) detail.el.classList.add('nx-pp');
   const hire = hireView(ctx);
@@ -246,21 +246,19 @@ export function staffPanel(ctx, arg) {
       const eVal = h('span.num');
       const mWire = showM ? createWire('stamina') : null;
       const mVal = h('span.num');
-      const kWire = createWire('know');
-      const kVal = h('span.num');
       const pay = h('span', { title: 'Weekly salary. It is part of the weekly payroll on the Cash card.' });
       const tr = h('tr', { onclick: () => { detailId = p.id; render(); }, title: 'Click for details' },
         h('td.nm', null, h('div.row', null, portrait(p, 30), h('div', null, h('b', { text: p.name }), p.founder ? h('span.pill.ink.tiny', { text: 'Founder' }) : null,
           s.outage?.responderIds?.includes(p.id) ? h('span.pill.tiny.bad', { title: 'Responding to the outage; back to their work at the all-clear' }, icon('tray.outage', { size: 11 }), ' Responding') : null,
           squadOf(s, p.id) ? h('span.pill.tiny.squadpill', { title: 'Squad' }, icon('team', { size: 11 }), ` ${squadOf(s, p.id).name}`) : null,
-          p.remote ? h('span.pill.tiny.remote', { title: 'Working from home this week' }, icon('home', { size: 11 }), ' Home') : null, pathBadge(p), grew, top, rec))),
+          p.remote ? h('span.pill.tiny.remote', { title: 'Working from home this week' }, icon('home', { size: 11 }), ' Home') : null,
+          p.menteeId ? h('span.pill.tiny', null, icon('mentor', { size: 11 }), ` ${mentoringText(s, p)}`) : null, pathBadge(p), grew, top, rec))),
         h('td.ecol', { title: MOOD_INFO[p.mood]?.name }, h('div.row', { dataset: { label: 'Energy' } }, h('span.mico', null, icon(`mood.${p.mood}`, { size: 24 })), eWire.el, eVal, tired)),
         h('td.rcol', null, roleChip(p.role)),
         h('td.lcol', null, seniorityChip(p.seniority), h('span.num.lv', { text: ` Lv${p.level}` })),
         h('td.paycol.num', null, pay),
         h('td.bestcol', null, bestChip(p)),
         showM ? h('td.mcol', null, h('div.row', { dataset: { label: 'Meaning' } }, mWire.el, mVal)) : null,
-        h('td.kcol', null, h('div.row', null, kWire.el, kVal)),
         h('td.acol', null, assignSelect(ctx, s, p)),
         h('td.tr', null, ...traitChips(p.traits, s)));
       toggleClass(tr, 'sad', p.mood === 'burnout');
@@ -279,8 +277,6 @@ export function staffPanel(ctx, arg) {
           mWire.tint(moodColor(cur));
           setText(mVal, Math.round(cur.meaning));
         }
-        kWire.set(cur.knowledge, { jump: true });
-        setText(kVal, Math.round(cur.knowledge));
         if (st.week !== recWeek) {
           recWeek = st.week;
           const line = recordLine(cur, 2);
@@ -376,28 +372,44 @@ export function staffPanel(ctx, arg) {
     const assign = (type, targetId = null) => ctx.act({ type: 'assign', staffId: p.id, assignment: { type, targetId } });
     // Leave given during a workshop starts the week after it lands; until then they still count as at work.
     const booked = !!s.flags?.leaveBooked?.[p.id];
+    const first = (x) => x.name.split(' ')[0];
+    const setMentee = (staffId, menteeId) => ctx.act({ type: 'setMentee', staffId, menteeId });
+    const stopButton = (mentorId) => h('button.btn.small.mstop', { type: 'button', onclick: () => setMentee(mentorId, null) }, 'Stop mentoring');
+    let mentorAct = null;
     if (p.seniority === 'junior') {
       const m = mentorOf(s, p);
       const mentors = s.staff.filter((x) => x.seniority !== 'junior' && isAvailable(x) && x.id !== p.id);
+      // A junior has one mentor, so changing stops the old one first and puts them back if the new one is refused.
+      const pick = (id) => {
+        if (m) setMentee(m.id, null);
+        const had = s.staff.find((x) => x.id === id)?.menteeId ?? null;
+        if (!setMentee(id, p.id).ok && m) { setMentee(m.id, p.id); if (had) setMentee(id, had); }
+      };
       const sel = picker({
         key: `mentor:${p.id}`, placeholder: m ? `Mentor: ${m.name}` : 'Pick a mentor...', keepValue: false, title: 'Who mentors them',
-        options: mentors.filter((x) => x !== m).map((x) => personOption(x, { sub: `${x.seniority[0].toUpperCase()}${x.seniority.slice(1)} ${roleName(x.role).toLowerCase()}` })),
-        onChange: (id) => ctx.act({ type: 'assign', staffId: id, assignment: { type: 'mentor', targetId: p.id } }),
+        options: mentors.filter((x) => x !== m).map((x) => {
+          const other = menteeOf(s, x);
+          return personOption(x, { sub: `${x.seniority[0].toUpperCase()}${x.seniority.slice(1)} ${roleName(x.role).toLowerCase()}`, busy: other ? `Mentoring ${first(other)}` : null });
+        }),
+        onChange: pick,
       }).el;
       const mentorHint = eraAtLeast(s, 'chatgbt')
         ? m ? 'Learning fast, and less bothered by automation.' : 'Without a mentor, juniors grow slowly while automation eats their practice work.'
         : m ? 'Learning fast with someone to ask for help.' : 'Without a mentor, juniors have fewer chances to learn from experienced colleagues.';
-      acts.append(h('div.act', null, h('b', null, icon('mentor'), ' Mentor'), h('span.small.muted', { text: mentorHint }), sel));
+      mentorAct = h('div.act.mentoract', null, h('b', null, icon('mentor'), ' Mentor'), h('span.small.muted', { text: mentorHint }), sel, m ? stopButton(m.id) : null);
     } else {
+      const junior = menteeOf(s, p);
       const juniors = s.staff.filter((x) => x.seniority === 'junior');
       const sel = picker({
-        placeholder: p.assignment.type === 'mentor' ? `Mentoring ${s.staff.find((x) => x.id === p.assignment.targetId)?.name ?? ''}` : juniors.length ? 'Mentor a junior...' : 'No juniors to mentor',
+        placeholder: junior ? `Mentoring ${junior.name}` : juniors.length ? 'Mentor a junior...' : 'No juniors to mentor',
         key: `mentee:${p.id}`, keepValue: false, disabled: away || !juniors.length, title: 'Mentor a junior',
-        options: juniors.map((x) => personOption(x, { busy: mentorOf(s, x) ? `Has ${mentorOf(s, x).name.split(' ')[0]}` : null, free: !mentorOf(s, x) ? true : false })),
-        onChange: (id) => assign('mentor', id),
+        options: juniors.filter((x) => x !== junior).map((x) => personOption(x, { busy: mentorOf(s, x) ? `Has ${first(mentorOf(s, x))}` : null, free: !mentorOf(s, x) })),
+        onChange: (id) => setMentee(p.id, id),
       }).el;
-      acts.append(h('div.act', null, h('b', null, icon('mentor'), ' Mentor a junior'), h('span.small.muted', { text: 'Grows the next generation. Restores meaning.' }), sel));
+      mentorAct = h('div.act.mentoract', null, h('b', null, icon('mentor'), ' Mentor a junior'),
+        h('span.small.muted', { text: 'Beside their own job. Grows the next generation and restores meaning.' }), sel, junior ? stopButton(p.id) : null);
     }
+    acts.append(mentorAct);
     if (p.seniority === 'senior') {
       acts.append(h('div.act', null, h('b', null, icon('hardProblem'), ' Hard problem'), h('span.small.muted', { text: 'Something gnarly only a human can crack. Ideas and meaning.' }),
         h('button.btn.small', { disabled: away || p.assignment.type === 'hardProblem', onclick: () => assign('hardProblem') }, p.assignment.type === 'hardProblem' ? 'On it' : 'Assign')));
@@ -407,7 +419,7 @@ export function staffPanel(ctx, arg) {
     acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Sabbatical'), h('span.small.muted', { text: s.policies?.sabbatical ? `${B.sabbaticalWeeks ?? 4} weeks off. Comes back refreshed.` : 'Needs the Sabbatical Program policy.' }),
       h('button.btn.small', { disabled: away || booked, onclick: () => assign('sabbatical') }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));
     const trainWait = away ? null : trainReason(s, p.id);
-    acts.append(h('div.act', null, h('b', null, icon('training'), ' Training'), h('span.small.muted', { text: trainWait ?? 'Workshop, conference, or course. XP, skills, meaning, know-how.' }),
+    acts.append(h('div.act', null, h('b', null, icon('training'), ' Training'), h('span.small.muted', { text: trainWait ?? 'Workshop, conference, or course. XP, skills and meaning.' }),
       h('button.btn.small.blue', { disabled: away, onclick: () => openTraining(ctx, p.id) }, 'Pick a program')));
     const fire = p.founder
       ? h('button.btn.small.danger', { disabled: true, title: 'Founders cannot be fired' }, 'Founder')
@@ -419,15 +431,18 @@ export function staffPanel(ctx, arg) {
     // Advice to train someone who can't go is not shown.
     const hint = landing?.focus === 'training' && trainReason(s, p.id) ? null : landing;
     if (hint?.focus === 'training') acts.querySelector('.act .btn.blue')?.classList.add('advhi');
-    const suggested = landing?.assign ? assignmentOptions(s, p).find((o) => o.type === landing.assign.type && (o.targetId ?? null) === (landing.assign.targetId ?? null)) : null;
+    // An advisor's mentoring suggestion names the junior, and waits for Confirm like a job.
+    const pupil = hint?.focus === 'mentor' ? s.staff.find((x) => x.id === hint.menteeId && p.menteeId !== x.id) ?? null : null;
+    if (hint?.focus === 'mentor') mentorAct.classList.add('advhi');
+    const suggested = pupil ? { label: `Mentor ${pupil.name}`, action: { type: 'setMentee', staffId: p.id, menteeId: pupil.id } } : landing?.assign ? assignmentOptions(s, p).find((o) => o.type === landing.assign.type && (o.targetId ?? null) === (landing.assign.targetId ?? null)) : null;
     const landingCard = hint && (suggested || hint.note || hint.focus) ? h('div.card.landing', null,
       icon('idea', { size: 20 }),
       h('div', { style: { flex: 1, minWidth: 0 } },
-        suggested ? h("b", { text: `Suggested for ${p.name.split(" ")[0]}: ${suggested.label}` }) : h('b', { text: hint.focus === 'training' ? 'Suggested: training' : hint.focus === 'timeOff' ? 'Suggested: time off' : 'Advisor' }),
+        suggested ? h("b", { text: `Suggested for ${p.name.split(" ")[0]}: ${suggested.label}` }) : h('b', { text: hint.focus === 'training' ? 'Suggested: training' : hint.focus === 'timeOff' ? 'Suggested: time off' : hint.focus === 'mentor' ? 'Suggested: mentoring' : 'Advisor' }),
         hint.note ? h('div.small', { text: hint.note }) : null,
         suggested ? h('div.small.muted', { text: 'Nothing changes until you confirm.' }) : null),
       suggested ? h('div.row.wrap', null,
-        h('button.btn.small.go', { onclick: () => { if (ctx.act({ type: 'assign', staffId: p.id, assignment: { type: suggested.type, targetId: suggested.targetId } }).ok) { ctx.sfx('confirm'); landing = null; render(); } } }, 'Confirm'),
+        h('button.btn.small.go', { onclick: () => { if (ctx.act(suggested.action ?? { type: 'assign', staffId: p.id, assignment: { type: suggested.type, targetId: suggested.targetId } }).ok) { ctx.sfx('confirm'); landing = null; render(); } } }, 'Confirm'),
         h('button.btn.small', { onclick: () => { landing = null; render(); } }, 'Not now')) : null) : null;
 
     const mood = MOOD_INFO[p.mood] ?? MOOD_INFO.ok;
@@ -469,9 +484,7 @@ export function staffPanel(ctx, arg) {
           h('div.section', null, h('h3', null, 'Condition'),
             h('div.moodbadge', { style: { background: mood.color } }, icon(`mood.${p.mood}`), ` ${mood.name}`),
             showM ? statBar('Meaning', (c) => c.meaning, moodColor(p)) : null,
-            showM ? h('div.small.muted.meaningwhy', { text: meaningHelp(s, p) }) : null,
-            statBar('Know-how', (c) => c.knowledge, '#3fb6b0'),
-            statBar('Speed', (c) => c.speed, '#9b6bff', 1.2, (v) => `${v.toFixed(2)}x`)),
+            showM ? h('div.small.muted.meaningwhy', { text: meaningHelp(s, p) }) : null),
           showM ? h('div.section', null, h('h3', null, 'Meaning lately'), spark) : null,
           p.traits.length ? h('div.section', null, h('h3', null, 'Traits'), ...p.traits.map((id) => { const ti = traitInfo(id, s); return h('div.traitrow', null, h('span.pill.trait', { text: ti.name }), h('span.small.muted', { text: ti.desc })); })) : null,
           recBox,
@@ -499,12 +512,14 @@ export function staffPanel(ctx, arg) {
           h('h2.dname', { text: p.name }),
           h('div.row.wrap', null, roleChip(p.role), seniorityChip(p.seniority), p.founder ? h('span.pill.ink', { text: 'Founder' }) : null),
           h('div.row', null, h('b.num', { text: `Lv ${p.level}` }), h('div.bar', { style: { flex: 1 } }, xpFill), xpText),
+          h('div.small.muted.levelwhat', { text: LEVEL_WHAT }),
           h('div.small.muted', { text: `Salary ${fmtMoney(p.salary)}/wk · hired week ${p.hiredWeek}` }),
           recBox,
           h('div.moodbadge', { style: { background: mood.color } }, icon(`mood.${p.mood}`), ` ${mood.name}`),
           why,
           // The job picker comes before the longer matter: on a phone what follows it is off the screen.
           h('div.small', null, h('b', { text: 'Doing: ' }), doingText(s, p)),
+          mentoringText(s, p) ? h('div.small.mentoring', { text: mentoringText(s, p) }) : null,
           assignSelect(ctx, s, p, !!landing?.assign),
           p.pathPending ? h('button.btn.primary', { onclick: () => openPathPicker(ctx, p.id) }, icon('path'), ' Choose a career path')
             : p.path ? h('div.pathinfo', null, h('b', null, p.legend ? icon('legend') : icon('path'), ` ${p.legend ? 'Legend ' : ''}${PATHS[p.path]?.name ?? p.path}`),
@@ -515,9 +530,7 @@ export function staffPanel(ctx, arg) {
             statBar('Energy', energyOf, (c) => (isTired(c) ? 'var(--debt)' : 'var(--stamina)')),
             showM ? statBar('Meaning', (c) => c.meaning, moodColor(p)) : null),
           h('div.section', null, h('h3', null, 'Skills', h('span.aside', null, strengthChip(p))),
-            ...STATS.map((st) => statBar(h('span.skname', null, icon(st.icon, { size: 14 }), ` ${st.skill}`), (c) => c.skills[st.id], st.color, 100, (v) => Math.round(v), `drives ${st.product}`)),
-            statBar('Know-how', (c) => c.knowledge, '#3fb6b0'),
-            statBar('Speed', (c) => c.speed, '#9b6bff', 1.2, (v) => `${v.toFixed(2)}x`)),
+            ...STATS.map((st) => statBar(h('span.skname', null, icon(st.icon, { size: 14 }), ` ${st.skill}`), (c) => c.skills[st.id], st.color, 100, (v) => Math.round(v), `drives ${st.product}`))),
           showM ? h('div.section', null, h('h3', null, 'Meaning lately'), spark) : null),
         h('div.dright', null,
           h('div.section', null, h('h3', null, 'Traits'),

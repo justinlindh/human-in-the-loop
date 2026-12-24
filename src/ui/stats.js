@@ -12,6 +12,9 @@ export const STATS = [
 ];
 export const STAT = Object.fromEntries(STATS.map((s) => [s.id, s]));
 
+// The jobs where one skill decides how much gets done. A project uses all four.
+export const JOB_SKILL = { support: 'polish', sales: 'features', marketing: 'novelty', security: 'reliability', oversight: 'reliability' };
+
 // The skills that matter most for each role, in order.
 const ROLE_SKILLS = {
   engineer: ['features', 'reliability'], designer: ['polish', 'novelty'], marketer: ['novelty', 'polish'],

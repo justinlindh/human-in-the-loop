@@ -8,6 +8,7 @@ import { modelCostPerCustomer } from '../../sim/economy.js';
 import { compatibilityMult } from '../../sim/web2.js';
 import { startPreview, nameList } from './startPreview.js';
 import { moreBelow } from '../moreBelow.js';
+import { priceOf } from '../price.js';
 
 const SIZE_WORD = { small: 'small', medium: 'medium', large: 'large' };
 
@@ -80,7 +81,7 @@ export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRo
       trendNote(trendMult(s, 'category', id)),
       fit === undefined && !mine ? 'not tried yet' : null,
     ].filter(Boolean).join(' · ');
-    kinds.push(option(form.category === id, false, pick('category', id), c.name, fmtMoney(boxed ? B.preinternet.price : c.price),
+    kinds.push(option(form.category === id, false, pick('category', id), c.name, boxed ? fmtMoney(B.preinternet.price) : priceOf(s, id).text,
       fit !== undefined ? h('span.nx-onote', null, stars(fit), ` with ${ANGLE[form.angle].name}`) : null, words || null));
   }
 
@@ -171,6 +172,8 @@ export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRo
 
   const el = h('div.nx-start', null, line, pair,
     group('category', 'What kind of app?', boxed ? 'price of a box' : 'what a customer pays, each month', h('div.nx-grid', null, ...kinds),
+      // Why prices are not the category's own, the same for every kind. A box keeps its fixed price.
+      ...(boxed || !form.category ? [] : priceOf(s, form.category).why.map((text) => h('div.nx-later.nx-pricewhy', { text }))),
       later.length ? h('div.nx-later', { text: `Later: ${later.join(', ')}` }) : null),
     group('angle', 'Made how?', null, h('div.nx-grid', null, ...made),
       madeLater.length ? h('div.nx-later', { text: `Later: ${madeLater.join(', ')}` }) : null),
