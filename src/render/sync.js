@@ -341,7 +341,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const seat = junior && recs.get(junior.id)?.seat, md = seat != null ? office.deskById(seat) : null;
     if (md) {
       const at = mentorSpot(md);
-      return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `mentor-${junior.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true };
+      return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `mentor-${junior.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true, junior: junior.id };
     }
     if (type === 'oversight') {
       const wall = [...office.placed.values()].find((it) => it.itemId === 'monitoring_wall');
@@ -2609,10 +2609,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (r.emoteT > 0) { r.emoteT -= dt; if (r.emoteT <= 0) c.setEmote(null); }
 
     // A mentor who has just come over shows it at once: the visit may end before their next mood emote.
+    // Their junior turns round to them from the chair.
     if (r.heartDue && !r.path.length && !r.temp && !r.hidden && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.2) {
       r.heartDue = false;
       visits.arrived(r.id, playTime);
       emote(r, 'heart', 2);
+      const junior = recs.get(r.goal.junior);
+      if (junior?.char.seated && !junior.temp) faceToward(junior, r);
     }
 
     // Mood emotes now and then, so state reads without UI.

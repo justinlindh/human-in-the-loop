@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { createVisits, juniorOf, VISIT } from './mentoring.js';
 
 const person = (id, over = {}) => ({ id, mood: 'ok', remote: false, menteeId: null, assignment: { type: 'project', targetId: 'p1' }, ...over });
@@ -65,4 +67,36 @@ describe('mentors at their junior\'s desk', () => {
     expect(play(300, { m })).toEqual([{ from: 0, to: 299.5 }]);
     expect(play(300, { m, j: { ...junior, mood: 'away' } })).toEqual([]);
   });
+
+  // The whole renderer on the studio engine, in a process of its own.
+  it('get there in a real office, and the junior turns round to them', () => {
+    const ROOT = resolve(__dirname, '../..');
+    const body = `
+      const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+      const { createRuntime } = await at('scripts/studio/runtime.mjs');
+      const { createGame } = await at('src/sim/index.js');
+      const S = createGame({ seed: 7 }), [m, j] = S.staff;
+      const transform = (f, s) => (f.endsWith('/render/sync.js') ? s.replace('const recs = new Map();', 'const recs = globalThis.recs = new Map();') : s);
+      const { R, clock } = await createRuntime({ state: S, quality: 'medium', transform });
+      m.menteeId = j.id;
+      const out = { apart: Infinity, turn: 0, heart: false, back: false };
+      for (let i = 0; i < 100 * 30 && !out.back; i++) {
+        clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30);
+        const a = recs.get(m.id), b = recs.get(j.id);
+        if (a.goal.mentoring && !a.path.length) {
+          out.apart = Math.min(out.apart, Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z));
+          out.turn = Math.max(out.turn, Math.abs(Math.atan2(Math.sin(b.yaw - b.goal.yaw), Math.cos(b.yaw - b.goal.yaw))));
+          out.heart ||= a.char.emote === 'heart';
+        } else if (out.heart) out.back = a.char.seated && !a.path.length;
+      }
+      console.log('RESULT ' + JSON.stringify(out));
+      process.exit(0);`;
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', body], { encoding: 'utf8', timeout: 110000, env: { ...process.env, NODE_OPTIONS: '' } });
+    const line = run.stdout.split('\n').find((l) => l.startsWith('RESULT '));
+    if (!line) throw new Error(run.stderr.slice(-800) || run.stdout.slice(-400));
+    const out = JSON.parse(line.slice(7));
+    expect(out.apart).toBeLessThan(1.3);
+    expect(out.turn).toBeGreaterThan(0.6);
+    expect(out).toMatchObject({ heart: true, back: true });
+  }, 120000);
 });
