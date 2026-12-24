@@ -5,6 +5,8 @@ import { roundedBox, roundedCylinder, mesh } from './prims.js';
 import { PALETTE as P } from './palette.js';
 import { loadRig } from './rig.js';
 import { between, draw, shuffled } from './rand.js';
+import { pickSpot, spotDebug } from './spots.js';
+import { askSwoop } from './swoop.js';
 
 // Incentive rewards. { type: 'incentive', staffId, reward } where reward is 'balloons' (on the
 // winner's desk until the next award), 'caricature' (a framed big-head portrait on the wall), or
@@ -41,6 +43,62 @@ function frameSpot(L, busy) {
     }
   }
   return null;
+}
+
+// A Waffle Party with no meeting table: the cart stands in the open, its front to the camera, with the
+// winner beside it and the others in an arc before them. Metres right of the cart and toward the camera,
+// for a winner on the cart's right (side 1); side -1 is the mirror image.
+const BESIDE = [0.8, -0.1], ARC = [[-1.9, 1.1], [-1.25, 1.75], [1.8, 1.25]];
+const CART = [[-0.45, 0], [0, 0], [0.45, 0]], CART_R = 0.3;   // the floor the cart covers, as circles
+const STAND_R = 0.25;
+const PILLAR_M = 0.6;           // a column this near the winner on screen, before them, would lie over them
+const SIGHT_M = 20;             // how far toward the overhead camera the view of the winner has to be free
+const VEIL_COST = 4;
+const CROWD_COST = 0.4;        // for each of the others whose place is taken, in metres of open floor
+const fromCart = (c, yaw, side, [u, v]) => ({ x: c.x + Math.cos(yaw) * u * side + Math.sin(yaw) * v, z: c.z - Math.sin(yaw) * u * side + Math.cos(yaw) * v });
+
+// Where such a party goes, { x, z, side }: the cart and the winner on free floor, the winner in view of
+// the camera, with as much open floor round them as there is. null when no place has all of that.
+//   L       the office's { W, D }; yaw: the camera's
+//   blocked (x, z, radius) -> whether furniture or a wall is there; sees(from, to) -> a free sight line
+//   columns the office's see-through columns, [{ x, z, h }]
+export function partySpot({ L, yaw, blocked, sees = null, columns = [], debug = undefined }) {
+  const cam = [Math.sin(yaw), Math.cos(yaw)], candidates = [];
+  for (let x = -L.W / 2 + 0.8; x <= L.W / 2 - 0.8; x += 0.3) for (let z = -L.D / 2 + 0.8; z <= L.D / 2 - 0.8; z += 0.3) for (const side of [1, -1]) candidates.push({ x, z, side });
+  // How far round the cart the floor is clear, in steps of 0.3 m up to 2.1 m.
+  const open = (c) => {
+    for (let r = 0.6; r <= 2.1; r += 0.3) for (let a = 0; a < 12; a++) if (blocked(c.x + Math.cos(a * Math.PI / 6) * r, c.z + Math.sin(a * Math.PI / 6) * r, 0)) return r;
+    return 2.4;
+  };
+  return pickSpot({ x: 0, z: 0 }, {
+    candidates,
+    needs: ['cart', 'winner', 'column', 'seen'],
+    checks: {
+      cart: (c) => CART.every((p) => { const q = fromCart(c, yaw, 1, p); return !blocked(q.x, q.z, CART_R); }),
+      winner: (c) => { const q = fromCart(c, yaw, c.side, BESIDE); return !blocked(q.x, q.z, STAND_R); },
+      column: (c) => {
+        const q = fromCart(c, yaw, c.side, BESIDE);
+        return !columns.some((p) => {
+          const x = p.x - q.x, z = p.z - q.z, deep = x * cam[0] + z * cam[1];
+          return deep > 0 && deep < p.h * Math.SQRT2 + 1 && Math.abs(x * cam[1] - z * cam[0]) < PILLAR_M;
+        });
+      },
+      seen: (c) => {
+        const q = fromCart(c, yaw, c.side, BESIDE);
+        return !sees || [-0.15, 0.15].every((u) => [0.3, 0.6, 0.95].every((y) => {
+          const x = q.x + cam[1] * u, z = q.z - cam[0] * u;
+          return sees([x, y, z], [x + cam[0] * SIGHT_M, y + SIGHT_M / Math.SQRT2, z + cam[1] * SIGHT_M]);
+        }));
+      },
+    },
+    score: (c) => {
+      const taken = ARC.filter((p) => { const q = fromCart(c, yaw, c.side, p); return blocked(q.x, q.z, STAND_R); }).length;
+      // Anything on the floor just before the winner hides part of them, small props the sight line misses too.
+      const veiled = [0.4, 0.7, 1, 1.3].some((d) => { const q = fromCart(c, yaw, c.side, [BESIDE[0], BESIDE[1] + d]); return blocked(q.x, q.z, 0.15); });
+      return (veiled ? VEIL_COST : 0) + taken * CROWD_COST - open(c) + Math.hypot(c.x, c.z) * 0.02 + (c.side < 0 ? 0.01 : 0);
+    },
+    debug, moment: 'waffle_party', search: 'party',
+  });
 }
 
 const PARTY_S = 15;
@@ -245,12 +303,15 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     const yaw = getYaw();
     const cam = { x: Math.sin(yaw), z: Math.cos(yaw) };
     const right = { x: Math.cos(yaw), z: -Math.sin(yaw) };
-    let center, rotY, tl, td;
+    let center, rotY, tl, td, side = 1;
     if (Z.meeting) { center = { x: Z.meeting.x, z: Z.meeting.z }; rotY = Z.meeting.rotY; tl = Z.meeting.L; td = Z.meeting.D; }
     else {
       // No meeting table: the cart is the table. It parks with its front to the camera and the
-      // winner stands behind it, eating off the top.
-      center = openSpot(L); rotY = 0; tl = 1.2; td = 0.8;
+      // winner stands beside it, eating off the top.
+      const nav = office.nav();
+      const spot = partySpot({ L, yaw, blocked: (x, z, r) => nav.isBlocked(x, z, r), sees: askSwoop('sight'), columns: office.current.columns, debug: spotDebug(office) });
+      if (spot) side = spot.side;
+      center = spot ? { x: spot.x, z: spot.z } : openSpot(L); rotY = 0; tl = 1.2; td = 0.8;
     }
     const c = Math.cos(rotY), s = Math.sin(rotY);
     const w = (lx, lz) => ({ x: center.x + c * lx + s * lz, z: center.z - s * lx + c * lz });
@@ -268,18 +329,15 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     if (!inside(at(back, 2.5))) dir = inside(at(right, 3)) ? right : { x: -right.x, z: -right.z };
     const cartDir = dir === back ? right : { x: -dir.x, z: -dir.z };
     // Watchers crowd in on the camera side, in an arc that leaves the camera's line to the winner
-    // open: two to the left, one to the right, a step closer to the camera than the table.
-    const ARC = [[-1.9, 1.1], [-1.25, 1.75], [1.8, 1.25]];
+    // open: two on the side away from the winner, one on theirs, a step closer to the camera than the table.
     const frontArc = (i) => {
-      const [u, v] = ARC[i % ARC.length];
-      const p = { x: center.x + right.x * u + cam.x * v, z: center.z + right.z * u + cam.z * v };
-      return inside(p) ? p : { x: center.x + right.x * u * 0.7 + cam.x * v * 0.7, z: center.z + right.z * u * 0.7 + cam.z * v * 0.7 };
+      const spot = ARC[i % ARC.length], p = fromCart(center, yaw, side, spot);
+      return inside(p) ? p : fromCart(center, yaw, side, spot.map((n) => n * 0.7));
     };
     if (!Z.meeting) {
-      // The winner stands beside the cart (screen right), turned a little toward it, facing us.
-      const stand = { x: center.x + right.x * 0.8 - cam.x * 0.1, z: center.z + right.z * 0.8 - cam.z * 0.1 };
+      // The winner stands beside the cart, turned a little toward it, facing us.
       return {
-        center, seat: { ...stand, yaw: Math.atan2(cam.x, cam.z) - 0.5 }, plate: { x: center.x - cam.x * 0.08, z: center.z - cam.z * 0.08 }, plateY: 0.82 * 1.3 + 0.02,
+        center, seat: { ...fromCart(center, yaw, side, BESIDE), yaw: yaw - 0.5 * side }, plate: { x: center.x - cam.x * 0.08, z: center.z - cam.z * 0.08 }, plateY: 0.82 * 1.3 + 0.02,
         sit: false, tableLen: 1.4, rotY, yaw, bannerAt: at(dir, 1.05),
         cart: center, cartYaw: yaw,
         watch: frontArc,
