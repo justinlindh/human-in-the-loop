@@ -14,7 +14,7 @@ const DIAL_Y = 0.2, DIAL_OUT = 0.1, HEAD_Y = 0.95;   // metres: the clock's face
 const FACES = ['worried', 'shocked', 'gritted', 'panicked', 'worried', 'questioning'];
 const DUCK = [0.3, 0.9];   // seconds before and after midnight that everyone is down
 const NIGHTFALL = 3;      // seconds for night to fall, and for the day to come back
-const HURRY = 2.5,JOG = 1.9;   // metres a second: the fastest anyone comes, and from where it is a run
+const HURRY = 2.8, JOG = 1.9;   // metres a second: the fastest anyone comes, and from where it is a run
 // How far somebody still has to walk.
 const wayLeft = (r) => { let n = 0, a = r.pos; for (const b of r.path) { n += Math.hypot(b.x - a.x, b.z - a.z); a = b; } return n; };
 
@@ -175,8 +175,6 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
       r.temp = { anim: 'idle', t: Infinity, goal: spots[i], moment: 'y2k', stage: { beat: 'gather', role: 'watcher', target: dial.mesh } };
       r.char.lookAt(dial.mesh, { hold: duration });
       walkTo(r, spots[i]);
-      r.speed = Math.min(HURRY, Math.max(r.speed, wayLeft(r) / (Y.gatherSeconds + Y.countdownSeconds - Y2K.midnight + Y2K.in - 0.4)));
-      if (r.speed > JOG) r.walkAnim = 'run';
     });
     scene = { obj, paper, source, people, t: 0, lastCaption: '', f, at, row, clock };
     scene.spot = spotlights?.begin('y2k_rollover', end, duration, () => scene?.at ?? at);
@@ -187,6 +185,12 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
   const headOf = (r) => (r.temp?.moment === 'y2k' && r.temp.goal ? { x: r.temp.goal.x, y: HEAD_Y, z: r.temp.goal.z } : r.char.head.getWorldPosition(new THREE.Vector3()));
   // The close camera, so timed that the clock turns with it on the clock; then the faces and the ducking.
   function atClock(m, midnight) {
+    // Getting up and going round each other takes time that they make up on the way.
+    const due = midnight - Y2K.midnight + Y2K.in - 0.4 - m.t;
+    if (due > 0) for (const r of m.people) if (r.temp?.moment === 'y2k' && r.path.length) {
+      r.speed = Math.min(HURRY, Math.max(r.speed, wayLeft(r) / due));
+      if (r.speed > JOG) r.walkAnim = 'run';
+    }
     if (!m.asked && m.t >= midnight - Y2K.midnight) {
       m.asked = true;
       const c = m.clock, there = m.people.filter((r) => wayLeft(r) / r.speed < Y2K.in);
@@ -201,7 +205,7 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
   function update(dt, state) {
     const f = state.flags?.y2k;
     if (dial) hangDial();
-    if (scene &&(scene.f !== f || f?.stage !== 'rollover')) end();
+    if (scene && (scene.f !== f || f?.stage !== 'rollover')) end();
     if (!scene && f?.stage === 'rollover' && !seen.has(f)) start(state, f);
     fall = THREE.MathUtils.clamp(fall + (scene ? dt : -dt) / NIGHTFALL, 0, 1);
     const m = scene;
