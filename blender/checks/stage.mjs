@@ -145,6 +145,15 @@ const goodbyeLook = (scenario, face) => ({ moment: 'goodbye', scenario, beat: 'l
   share('framed', 'most of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.6, 0.9),
 ] });
 
+// The first of the worst incidents: whoever sees it first. The shock is from beside them, with their red
+// screen in the picture; then the camera comes in on their face, and leaves during the same beat.
+const alarmFace = (scenario, beat, face, deg, min) => ({ moment: 'first_alarm', scenario, beat, role: 'watcher', rules: [
+  filmed,
+  share('recoil', 'they start back from the screen', (x) => x.anim === 'recoil' || x.anim === 'recoilhold', 0.95),
+  share('look', `a ${face} face`, (x) => x.face === face, 0.8),
+  share('filmFace', `face within ${deg} deg of the close camera and >= 60% unblocked (seated behind a desk)`, (x) => (x.film?.faceCam ?? 180) <= deg && x.film.visible >= 0.6, min),
+] });
+
 // The end of a run, while the camera is beside a founder's desk.
 const endingFace = (scenario, face) => ({ moment: 'ending', scenario, beat: 'face', role: 'star', rules: [
   filmed,
@@ -260,6 +269,10 @@ const SPECS = {
   'goodbye.go': { moment: 'goodbye', scenario: 'goodbye', beat: 'go', role: 'leaver', rules: [
     share('carrying', 'they walk on with the box', (x) => x.anim === 'carry', 0.9),
   ] },
+  ...Object.fromEntries(['garage', 'floor', 'hq'].flatMap((mock) => [
+    [`first_alarm.shock_${mock}`, alarmFace(`first_alarm_${mock}`, 'shock', 'shocked', 90, 0.9)],
+    [`first_alarm.dread_${mock}`, alarmFace(`first_alarm_${mock}`, 'dread', 'panicked', 60, 0.4)],
+  ])),
   'y2k.countdown': { moment: 'y2k', beat: 'countdown', role: 'watcher', rules: Y2K_RULES },
   'y2k.nothing': { moment: 'y2k', beat: 'nothing', role: 'watcher', rules: Y2K_RULES },
   'y2k.invoice': { moment: 'y2k', beat: 'invoice', role: 'watcher', rules: Y2K_RULES },
@@ -706,6 +719,7 @@ const SCENARIOS = {
   fridge: { query: 'mock=floor', patch: {}, seconds: 26, setup: "window.__advance(120); await (await import('/src/render/checks.js')).setupFridge(R, S)" },
   fridge_gone: { moment: 'fridge', query: 'mock=floor', patch: {}, seconds: 26, setup: "window.__advance(120); await (await import('/src/render/checks.js')).setupFridge(R, S, { gone: true })" },
   goodbye: { query: 'mock=hq', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGoodbye(R, S)" },
+  ...Object.fromEntries(['garage', 'floor', 'hq'].map((mock) => [`first_alarm_${mock}`, { moment: 'first_alarm', query: `mock=${mock}`, patch: {}, seconds: 4.3, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupFirstAlarm(R, S)" }])),
   goodbye_burnout: { moment: 'goodbye', query: 'mock=floor', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGoodbye(R, S, { reason: 'burnout' })" },
   ending_won: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S)" },
   ending_lost: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S, { won: false })" },

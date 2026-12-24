@@ -19,15 +19,17 @@ export const SWOOP_KINDS = {
   launch_again: { everyTime: true, unlimited: true, uncounted: true, quiet: 60, after: { launch: 300, launch_again: 300 } },
   // The first person to leave after years at the company (goodbye.js): never on the heels of anything big.
   goodbye: { quiet: SCENE_GAP_S, after: { training: SCENE_GAP_S, growth_scene: SCENE_GAP_S } },
+  // The first incident of the worst kind (first-alarm.js). A later one gets the ordinary zoom.
+  first_alarm: { after: { training: SCENE_GAP_S, growth_scene: SCENE_GAP_S } },
   // Someone back from a course (training.js), which plays without the close camera when it can't have it.
   training: {
     everyTime: true, unlimited: true, uncounted: true,
-    after: { office_move: SCENE_GAP_S, printer_jam: SCENE_GAP_S, launch: SCENE_GAP_S, launch_again: SCENE_GAP_S, goodbye: SCENE_GAP_S, growth_scene: SCENE_GAP_S },
+    after: { office_move: SCENE_GAP_S, printer_jam: SCENE_GAP_S, launch: SCENE_GAP_S, launch_again: SCENE_GAP_S, goodbye: SCENE_GAP_S, first_alarm: SCENE_GAP_S, growth_scene: SCENE_GAP_S },
   },
   // A career path just picked, or a new legend (growth-scene.js, which says when one is due).
   growth_scene: {
     everyTime: true, unlimited: true, uncounted: true,
-    after: { office_move: SCENE_GAP_S, printer_jam: SCENE_GAP_S, launch: SCENE_GAP_S, launch_again: SCENE_GAP_S, goodbye: SCENE_GAP_S, training: SCENE_GAP_S, growth_scene: SCENE_GAP_S },
+    after: { office_move: SCENE_GAP_S, printer_jam: SCENE_GAP_S, launch: SCENE_GAP_S, launch_again: SCENE_GAP_S, goodbye: SCENE_GAP_S, first_alarm: SCENE_GAP_S, training: SCENE_GAP_S, growth_scene: SCENE_GAP_S },
   },
 };
 
